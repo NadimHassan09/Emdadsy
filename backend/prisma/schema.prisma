@@ -1,0 +1,3176 @@
+// EMDAD 3PL WMS — Phase 1 Prisma schema
+//
+// The full improved_schema.sql is applied as a raw baseline migration
+// (prisma/migrations/0_init/migration.sql). This file therefore only models
+// the subset of tables that Phase 1 operates on. Tables for tasks, qc_*,
+// billing, allocations, reservations, idempotency_keys, etc. exist in the
+// database but are intentionally not surfaced to the application yet.
+
+generator client {
+  provider      = "prisma-client-js"
+  binaryTargets = ["native"]
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ---------------------------------------------------------------------------
+// ENUMS (must match improved_schema.sql verbatim)
+// ---------------------------------------------------------------------------
+
+enum CompanyStatus {
+  active
+  paused
+  offboarding
+  closed
+  restricted
+  suspended
+  archived
+  purged
+
+  @@map("company_status")
+}
+
+enum BillingCycleStatus {
+  active
+  expired
+  renewed
+
+  @@map("billing_cycle_status")
+}
+
+enum BillingInvoiceStatus {
+  draft
+  unpaid
+  paid
+  cancelled
+  open      @map("open") // deprecated — migrated to unpaid
+  overdue   @map("overdue") // deprecated — migrated to unpaid
+
+  @@map("billing_invoice_status")
+}
+
+enum BillingInvoiceSource {
+  cycle
+  ad_hoc
+
+  @@map("billing_invoice_source")
+}
+
+enum BillingDiscountType {
+  fixed
+  percentage
+
+  @@map("billing_discount_type")
+}
+
+enum BillingInvoiceLineSource {
+  system
+  manual
+  order
+
+  @@map("billing_invoice_line_source")
+}
+
+enum BillingInvoiceLineType {
+  subscription
+  inbound
+  outbound
+  packaging
+  quality_check
+  excess_volume
+  excess_weight
+  manual
+  order_charge
+  fulfillment_inbound
+  fulfillment_outbound
+  fulfillment_oms
+  emdad_shipping
+  storage_fee
+
+  @@map("billing_invoice_line_type")
+}
+
+enum BillingChargeKind {
+  inbound_order
+  outbound_order
+  oms_order
+  storage
+  shipping_fee
+
+  @@map("billing_charge_kind")
+}
+
+enum BillingCycleType {
+  monthly
+  quarterly
+
+  @@map("billing_cycle_type")
+}
+
+enum UserRole {
+  super_admin
+  wh_manager
+  wh_operator
+  finance
+  viewer
+  inventory_controller
+  client_admin
+  client_staff
+
+  @@map("user_role")
+}
+
+enum UserStatus {
+  active
+  inactive
+
+  @@map("user_status")
+}
+
+enum BackupJobType {
+  manual
+  scheduled
+  upload
+  restore
+  factory_reset
+  pre_snapshot
+
+  @@map("backup_job_type")
+}
+
+enum BackupJobStatus {
+  pending
+  running
+  completed
+  failed
+  cancelled
+
+  @@map("backup_job_status")
+}
+
+enum BackupScheduleFrequency {
+  daily
+  weekly
+  monthly
+
+  @@map("backup_schedule_frequency")
+}
+
+enum BackupStorageDestination {
+  local
+  google_drive
+
+  @@map("backup_storage_destination")
+}
+
+enum BackupStoragePolicy {
+  local_only
+  drive_only
+  local_and_drive
+
+  @@map("backup_storage_policy")
+}
+
+enum BackupDriveSyncStatus {
+  pending
+  synced
+  failed
+
+  @@map("backup_drive_sync_status")
+}
+
+enum WarehouseStatus {
+  active
+  inactive
+
+  @@map("warehouse_status")
+}
+
+enum LocationType {
+  warehouse
+  view
+  input
+  qc
+  internal
+  packing
+  output
+  quarantine
+  scrap
+  transit
+  iss
+  fridge
+
+  @@map("location_type")
+}
+
+enum LocationStatus {
+  active
+  blocked
+  archived
+
+  @@map("location_status")
+}
+
+enum ProductUom {
+  piece
+  kg
+  litre
+  carton
+  pallet
+  box
+  roll
+
+  @@map("product_uom")
+}
+
+enum ProductTrackingType {
+  none
+  lot
+  package
+
+  @@map("product_tracking_type")
+}
+
+enum ProductStatus {
+  active
+  suspended
+  archived
+
+  @@map("product_status")
+}
+
+enum StockStatus {
+  available
+  quarantined
+  /// Received into a receiving/staging bin but not yet put away: counts toward on-hand, excluded from picking/allocation.
+  awaiting_putaway
+
+  @@map("stock_status")
+}
+
+enum MovementType {
+  inbound_receive
+  outbound_pick
+  putaway
+  qc_quarantine
+  qc_release
+  adjustment_positive
+  adjustment_negative
+  scrap
+  internal_transfer
+  return_receive
+  transit_out
+  transit_in
+
+  @@map("movement_type")
+}
+
+enum LedgerRefType {
+  inbound_order
+  outbound_order
+  adjustment
+  transfer
+  qc_alert
+  return_order
+  cycle_count
+
+  @@map("ledger_ref_type")
+}
+
+enum InboundOrderStatus {
+  draft
+  pending_approval
+  confirmed
+  in_progress
+  partially_received
+  completed
+  cancelled
+
+  @@map("inbound_order_status")
+}
+
+enum DiscrepancyType {
+  none
+  short
+  over
+  wrong_item
+
+  @@map("discrepancy_type")
+}
+
+enum InboundQcStatus {
+  not_required
+  pending
+  passed
+  failed
+
+  @@map("inbound_qc_status")
+}
+
+enum OutboundOrderStatus {
+  draft
+  pending_approval
+  pending_stock
+  confirmed
+  allocated
+  picking
+  packing
+  waiting_for_shipping_method
+  waiting_for_shipping_details
+  ready_to_ship
+  out_for_delivery
+  shipped
+  /// Warehouse will not run: commercial fulfillment recorded outside WMS.
+  /// Valid for new orders (recordExternalFulfillment) and historical commercial-only rows.
+  externally_fulfilled
+  delivered
+  returned
+  cancelled
+
+  @@map("outbound_order_status")
+}
+
+enum OutboundLineStatus {
+  pending
+  picking
+  done
+  short
+  cancelled
+
+  @@map("outbound_line_status")
+}
+
+enum ReturnOrderStatus {
+  draft
+  confirmed
+  receiving
+  inspecting
+  completed
+  cancelled
+
+  @@map("return_order_status")
+}
+
+enum ReturnLineStatus {
+  pending
+  received
+  inspected
+  posted
+
+  @@map("return_line_status")
+}
+
+enum ReturnItemCondition {
+  new
+  good
+  damaged
+  unusable
+
+  @@map("return_item_condition")
+}
+
+enum ReturnItemDisposition {
+  restock
+  quarantine
+  scrap
+  damaged
+  discard
+  inspection_required
+
+  @@map("return_item_disposition")
+}
+
+enum InboundSourceType {
+  purchase
+  return
+  transfer
+
+  @@map("inbound_source_type")
+}
+
+enum OmsPaymentMethod {
+  COD
+  PREPAID
+  CREDIT
+
+  @@map("oms_payment_method")
+}
+
+enum OmsCodStatus {
+  pending
+  collected
+  remitted
+  settled
+
+  @@map("oms_cod_status")
+}
+
+enum OmsAllocationStatus {
+  none
+  allocated
+  released
+  fulfilled
+
+  @@map("oms_allocation_status")
+}
+
+enum OmsOrderStatus {
+  draft
+  /// Client-created; awaiting client confirmation of the order.
+  waiting_for_confirmation
+  pending_approval
+  /// Client confirmed; awaiting warehouse/admin approval to start fulfillment.
+  confirmed_waiting_for_admin_approval
+  /// Legacy commercial in-fulfillment state (kept for history; new writes use processing).
+  pending
+  rejected
+  approved
+  confirmed
+  /// Primary commercial in-fulfillment state after admin approve / admin create.
+  processing
+  allocated
+  picking
+  packing
+  ready_to_ship
+  out_for_delivery
+  shipped
+  delivered
+  failed_delivery
+  /// Return created; warehouse has not confirmed physical receipt.
+  return_pending_receipt
+  completed
+  returned
+  cancelled
+
+  @@map("oms_order_status")
+}
+
+enum CodRecordStatus {
+  pending
+  available
+  paid_out
+  returned
+
+  @@map("cod_record_status")
+}
+
+enum CodGenerationStatus {
+  none
+  pending
+  ok
+  failed
+
+  @@map("cod_generation_status")
+}
+
+enum ShippingMethod {
+  manual
+  carrier
+
+  @@map("shipping_method")
+}
+
+enum ShippingProviderConnectionStatus {
+  disconnected
+  connected
+
+  @@map("shipping_provider_connection_status")
+}
+
+enum CarrierShipmentStatus {
+  pending
+  created
+  failed
+
+  @@map("carrier_shipment_status")
+}
+
+enum BulkShippingJobStatus {
+  pending
+  processing
+  completed
+  completed_with_errors
+  failed
+  cancelled
+
+  @@map("bulk_shipping_job_status")
+}
+
+enum BulkShippingItemStatus {
+  pending
+  processing
+  succeeded
+  skipped
+  failed
+
+  @@map("bulk_shipping_item_status")
+}
+
+enum ShippingPackageType {
+  box
+  envelope
+
+  @@map("shipping_package_type")
+}
+
+enum ShippingDeliveryType {
+  address
+  hub
+
+  @@map("shipping_delivery_type")
+}
+
+enum ShippingPickupType {
+  address
+  hub
+
+  @@map("shipping_pickup_type")
+}
+
+enum ShippingPayer {
+  sender
+  receiver
+  reseller
+
+  @@map("shipping_payer")
+}
+
+enum OmsReturnStatus {
+  requested
+  approved
+  rejected
+  completed
+  cancelled
+
+  @@map("oms_return_status")
+}
+
+enum OmsSalesChannelType {
+  shopify
+  woocommerce
+  salla
+  zid
+  custom_rest
+
+  @@map("oms_sales_channel_type")
+}
+
+enum ReservationStatus {
+  active
+  fulfilled
+  released
+
+  @@map("reservation_status")
+}
+
+enum PackageStatus {
+  in_warehouse
+  shipped
+  returned
+  scrapped
+
+  @@map("package_status")
+}
+
+enum NotificationChannel {
+  in_app
+  email
+  both
+
+  @@map("notification_channel")
+}
+
+enum AdjustmentStatus {
+  draft
+  approved
+  cancelled
+
+  @@map("adjustment_status")
+}
+
+enum CycleCountStatus {
+  scheduled
+  in_progress
+  pending_review
+  completed
+  cancelled
+
+  @@map("cycle_count_status")
+}
+
+enum CycleCountLineStatus {
+  pending
+  counted
+  skipped
+
+  @@map("cycle_count_line_status")
+}
+
+enum CycleCountSource {
+  scheduled
+  manual
+
+  @@map("cycle_count_source")
+}
+
+enum VarianceReasonCode {
+  damaged
+  lost
+  misplaced
+  theft_suspected
+  counting_mistake
+  operational_correction
+  unknown
+
+  @@map("variance_reason_code")
+}
+
+enum CycleCountVarianceStatus {
+  pending_review
+  approved
+  rejected
+  posted
+
+  @@map("cycle_count_variance_status")
+}
+
+enum WorkerOperationalStatus {
+  active
+  inactive
+
+  @@map("worker_operational_status")
+}
+
+enum WorkerOperationalRole {
+  picker
+  packer
+  qa
+  receiver
+  dispatcher
+
+  @@map("worker_operational_role")
+}
+
+enum WorkflowReferenceType {
+  inbound_order
+  outbound_order
+
+  @@map("workflow_reference_type")
+}
+
+enum WorkflowInstanceStatus {
+  pending
+  in_progress
+  completed
+  cancelled
+  degraded
+
+  @@map("workflow_instance_status")
+}
+
+enum WorkflowNodeStatus {
+  pending
+  in_progress
+  completed
+  skipped
+
+  @@map("workflow_node_status")
+}
+
+enum WorkflowStepKind {
+  receiving
+  qc
+  putaway
+  pick
+  pack
+  shipping_details
+  dispatch
+  routing
+
+  @@map("workflow_step_kind")
+}
+
+enum WarehouseTaskStatus {
+  pending
+  assigned
+  in_progress
+  completed
+  blocked
+  cancelled
+  failed
+  retry_pending
+
+  @@map("warehouse_task_status")
+}
+
+enum ApiCredentialScope {
+  oms
+  inbound
+  outbound
+
+  @@map("api_credential_scope")
+}
+
+enum WarehouseTaskType {
+  receiving
+  qc
+  putaway
+  putaway_quarantine
+  pick
+  pack
+  shipping_details
+  dispatch
+  routing
+
+  @@map("warehouse_task_type")
+}
+
+// ---------------------------------------------------------------------------
+// CORE TABLES
+// ---------------------------------------------------------------------------
+
+model Company {
+  id                 String           @id @default(uuid()) @db.Uuid
+  name               String
+  tradeName          String?          @map("trade_name")
+  contactEmail       String           @map("contact_email")
+  contactPhone       String?          @map("contact_phone")
+  address            String?
+  city               String?
+  country            String           @default("SA")
+  vatNumber          String?          @map("vat_number")
+  billingCycle       BillingCycleType @default(monthly) @map("billing_cycle")
+  paymentTermsDays   Int              @default(30) @map("payment_terms_days")
+  status             CompanyStatus    @default(active)
+  notes              String?
+  logoPath           String?          @map("logo_path")
+  workflowUxSettings Json?            @map("workflow_ux_settings") @db.JsonB
+  suspendedAt        DateTime?        @map("suspended_at") @db.Timestamptz(6)
+  suspendedBy        String?          @map("suspended_by") @db.Uuid
+  suspensionReason   String?          @map("suspension_reason")
+  archivedAt         DateTime?        @map("archived_at") @db.Timestamptz(6)
+  archivedBy         String?          @map("archived_by") @db.Uuid
+  archiveReason      String?          @map("archive_reason")
+  purgedAt           DateTime?        @map("purged_at") @db.Timestamptz(6)
+  createdAt          DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime         @default(now()) @map("updated_at") @db.Timestamptz(6)
+
+  users                     User[]
+  products                  Product[]
+  inboundOrders             InboundOrder[]
+  outboundOrders            OutboundOrder[]
+  returnOrders              ReturnOrder[]
+  currentStock              CurrentStock[]
+  ledgerEntries             InventoryLedger[]
+  stockAdjustments          StockAdjustment[]
+  cycleCountSchedules       CycleCountSchedule[]
+  cycleCounts               CycleCount[]
+  cycleCountVariances       CycleCountVariance[]
+  cycleCountProductHistory  CycleCountProductHistory[]
+  workers                   Worker[]
+  workflowInstances         WorkflowInstance[]
+  notifications             Notification[]
+  userCompanyAccess         UserCompanyAccess[]
+  billingPlans              BillingPlan[]
+  billingCycles             BillingCycle[]
+  invoices                  Invoice[]
+  orderManualCharges        OrderManualCharge[]
+  documents                 Document[]
+  finalContracts            FinalContract[]
+  stockReservations         StockReservation[]
+  omsOrderEvents            OmsOrderEvent[]
+  omsOrders                 OmsOrder[]
+  omsSalesChannels          OmsSalesChannel[]
+  omsIntegrationEvents      OmsIntegrationEvent[]
+  codRecords                CodRecord[]
+  omsReturns                OmsReturn[]
+  apiCredentials            ApiCredential[]
+  clientWebhookEndpoints    ClientWebhookEndpoint[]
+  inboundSourceAllocations  InboundSourceAllocation[]
+  shippingFeeGroups         ShippingFeeGroup[]
+  shippingFeeGroupLocations ShippingFeeGroupLocation[]
+  financialAccount          ClientFinancialAccount?
+  billingChargeRules        BillingChargeRule[]
+  financialTransactions     FinancialTransaction[]
+  payoutRequests            ClientPayoutRequest[]
+
+  @@map("companies")
+}
+
+model BillingPlan {
+  id                        String   @id @default(uuid()) @db.Uuid
+  companyId                 String   @map("company_id") @db.Uuid
+  active                    Boolean  @default(true)
+  /// When true, expired active cycles automatically start the next cycle.
+  autoRenew                 Boolean  @default(true) @map("auto_renew")
+  cycleLengthDays           Int      @map("cycle_length_days")
+  fixedSubscriptionFee      Decimal  @default(0) @map("fixed_subscription_fee") @db.Decimal(12, 2)
+  inboundOrderFee           Decimal  @default(0) @map("inbound_order_fee") @db.Decimal(10, 4)
+  outboundOrderFee          Decimal  @default(0) @map("outbound_order_fee") @db.Decimal(10, 4)
+  outboundBaseFee           Decimal  @default(0) @map("outbound_base_fee") @db.Decimal(12, 2)
+  outboundIncludedItems     Int      @default(0) @map("outbound_included_items")
+  outboundAdditionalItemFee Decimal  @default(0) @map("outbound_additional_item_fee") @db.Decimal(12, 2)
+  packagingFee              Decimal  @default(0) @map("packaging_fee") @db.Decimal(10, 4)
+  qualityCheckFee           Decimal  @default(0) @map("quality_check_fee") @db.Decimal(10, 4)
+  excessVolumeFeePerDay     Decimal  @default(0) @map("excess_volume_fee_per_day") @db.Decimal(10, 4)
+  excessWeightFeePerDay     Decimal  @default(0) @map("excess_weight_fee_per_day") @db.Decimal(10, 4)
+  reservedVolume            Decimal  @default(0) @map("reserved_volume") @db.Decimal(14, 4)
+  reservedWeight            Decimal  @default(0) @map("reserved_weight") @db.Decimal(14, 4)
+  createdAt                 DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt                 DateTime @default(now()) @map("updated_at") @db.Timestamptz(6)
+
+  company       Company        @relation(fields: [companyId], references: [id])
+  billingCycles BillingCycle[]
+
+  @@index([companyId], map: "idx_billing_plans_company")
+  @@map("billing_plans")
+}
+
+model BillingCycle {
+  id            String             @id @default(uuid()) @db.Uuid
+  companyId     String             @map("company_id") @db.Uuid
+  billingPlanId String             @map("billing_plan_id") @db.Uuid
+  startsAt      DateTime           @map("starts_at") @db.Timestamptz(6)
+  endsAt        DateTime           @map("ends_at") @db.Timestamptz(6)
+  status        BillingCycleStatus @default(active)
+  rateSnapshot  Json               @default("{}") @map("rate_snapshot") @db.JsonB
+  createdAt     DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime           @default(now()) @map("updated_at") @db.Timestamptz(6)
+
+  company     Company     @relation(fields: [companyId], references: [id])
+  billingPlan BillingPlan @relation(fields: [billingPlanId], references: [id])
+  invoices    Invoice[]
+
+  @@index([companyId, status], map: "idx_billing_cycles_company")
+  @@map("billing_cycles")
+}
+
+model Invoice {
+  id                      String               @id @default(uuid()) @db.Uuid
+  companyId               String               @map("company_id") @db.Uuid
+  billingCycleId          String?              @map("billing_cycle_id") @db.Uuid
+  invoiceSource           BillingInvoiceSource @default(cycle) @map("invoice_source")
+  invoiceNumber           String               @unique @default("") @map("invoice_number")
+  status                  BillingInvoiceStatus @default(draft)
+  subtotalAmount          Decimal              @default(0) @map("subtotal_amount") @db.Decimal(14, 2)
+  discountType            BillingDiscountType? @map("discount_type")
+  discountValue           Decimal?             @map("discount_value") @db.Decimal(14, 4)
+  discountAmount          Decimal              @default(0) @map("discount_amount") @db.Decimal(14, 2)
+  vatPercentage           Decimal              @default(0) @map("vat_percentage") @db.Decimal(8, 4)
+  vatAmount               Decimal              @default(0) @map("vat_amount") @db.Decimal(14, 2)
+  grandTotal              Decimal              @default(0) @map("grand_total") @db.Decimal(14, 2)
+  totalAmount             Decimal              @default(0) @map("total_amount") @db.Decimal(14, 2)
+  issuedAt                DateTime?            @map("issued_at") @db.Timestamptz(6)
+  dueDate                 DateTime?            @map("due_date") @db.Date
+  /// On-demand invoices cover an arbitrary period (no fixed cycle).
+  periodStart             DateTime?            @map("period_start") @db.Date
+  periodEnd               DateTime?            @map("period_end") @db.Date
+  /// Amount already deducted from the client's COD/finance balance for this invoice.
+  settledAmount           Decimal              @default(0) @map("settled_amount") @db.Decimal(14, 2)
+  settledAt               DateTime?            @map("settled_at") @db.Timestamptz(6)
+  /// Client balance right before and after the deduction (statement: had X, owed Y, remaining Z).
+  settledBalanceBefore    Decimal?             @map("settled_balance_before") @db.Decimal(15, 4)
+  settledBalanceAfter     Decimal?             @map("settled_balance_after") @db.Decimal(15, 4)
+  settlementTransactionId String?              @map("settlement_transaction_id") @db.Uuid
+  createdAt               DateTime             @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt               DateTime             @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  company      Company            @relation(fields: [companyId], references: [id])
+  billingCycle BillingCycle?      @relation(fields: [billingCycleId], references: [id])
+  lines        InvoiceLine[]
+  orderItems   InvoiceOrderItem[]
+
+  @@index([companyId], map: "idx_invoices_company")
+  @@index([billingCycleId], map: "idx_invoices_cycle")
+  @@map("invoices")
+}
+
+model InvoiceLine {
+  id            String                   @id @default(uuid()) @db.Uuid
+  invoiceId     String                   @map("invoice_id") @db.Uuid
+  type          BillingInvoiceLineType
+  lineSource    BillingInvoiceLineSource @default(system) @map("line_source")
+  description   String?
+  quantity      Decimal                  @db.Decimal(15, 4)
+  unitPrice     Decimal                  @map("unit_price") @db.Decimal(10, 4)
+  totalPrice    Decimal                  @map("total_price") @db.Decimal(14, 2)
+  orderChargeId String?                  @map("order_charge_id") @db.Uuid
+  createdAt     DateTime                 @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  invoice Invoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+
+  @@index([invoiceId], map: "idx_invoice_lines_invoice")
+  @@index([invoiceId, lineSource], map: "idx_invoice_lines_source")
+  @@map("invoice_lines")
+}
+
+model OrderManualCharge {
+  id            String   @id @default(uuid()) @db.Uuid
+  companyId     String   @map("company_id") @db.Uuid
+  referenceType String   @map("reference_type")
+  referenceId   String   @map("reference_id") @db.Uuid
+  description   String
+  quantity      Decimal  @default(1) @db.Decimal(15, 4)
+  unitPrice     Decimal  @default(0) @map("unit_price") @db.Decimal(12, 4)
+  totalPrice    Decimal  @default(0) @map("total_price") @db.Decimal(14, 2)
+  createdBy     String?  @map("created_by") @db.Uuid
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  company Company @relation(fields: [companyId], references: [id])
+
+  @@index([referenceType, referenceId], map: "idx_order_manual_charges_ref")
+  @@index([companyId], map: "idx_order_manual_charges_company")
+  @@map("order_manual_charges")
+}
+
+/// Per-client choice of what is charged and how the fee scales (flat base plus extra lines and extra weight).
+model BillingChargeRule {
+  id               String            @id @default(uuid()) @db.Uuid
+  companyId        String            @map("company_id") @db.Uuid
+  kind             BillingChargeKind
+  enabled          Boolean           @default(false)
+  baseFee          Decimal           @default(0) @map("base_fee") @db.Decimal(12, 4)
+  includedLines    Int               @default(1) @map("included_lines")
+  extraLineFee     Decimal           @default(0) @map("extra_line_fee") @db.Decimal(12, 4)
+  includedWeightKg Decimal           @default(0) @map("included_weight_kg") @db.Decimal(12, 4)
+  extraKgFee       Decimal           @default(0) @map("extra_kg_fee") @db.Decimal(12, 4)
+  createdAt        DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime          @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@unique([companyId, kind], map: "uq_billing_charge_rules_company_kind")
+  @@map("billing_charge_rules")
+}
+
+/// One order on an on-demand invoice. An order can be on one active invoice only (no double billing).
+model InvoiceOrderItem {
+  id                        String   @id @default(uuid()) @db.Uuid
+  invoiceId                 String   @map("invoice_id") @db.Uuid
+  companyId                 String   @map("company_id") @db.Uuid
+  orderKind                 String   @map("order_kind") @db.VarChar(16)
+  orderId                   String   @map("order_id") @db.Uuid
+  orderNumber               String   @map("order_number")
+  orderStatus               String   @map("order_status")
+  linesCount                Int      @default(0) @map("lines_count")
+  weightKg                  Decimal  @default(0) @map("weight_kg") @db.Decimal(14, 4)
+  /// False when the order is listed for information only (for example cancelled) and not charged.
+  charged                   Boolean  @default(true)
+  fulfillmentFee            Decimal  @default(0) @map("fulfillment_fee") @db.Decimal(14, 2)
+  /// EMDAD tariff to the client. Zero when it was already debited from the balance at dispatch.
+  shippingFee               Decimal  @default(0) @map("shipping_fee") @db.Decimal(14, 2)
+  shippingFeeAlreadySettled Boolean  @default(false) @map("shipping_fee_already_settled")
+  /// Admin only: external carrier cost converted to USD. Never shown to the client.
+  carrierCostUsd            Decimal? @map("carrier_cost_usd") @db.Decimal(14, 4)
+  /// False once the invoice is cancelled, which frees the order to be billed again.
+  active                    Boolean  @default(true)
+  createdAt                 DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  invoice Invoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+
+  @@index([invoiceId], map: "idx_invoice_order_items_invoice")
+  @@index([orderKind, orderId, active], map: "idx_invoice_order_items_order")
+  @@map("invoice_order_items")
+}
+
+enum DocumentType {
+  grn
+  delivery_note
+  final_contract
+
+  @@map("document_type")
+}
+
+/// Immutable generated PDF documents (GRN / Delivery Note). One row per
+/// (type, source task, language). Files are written once and never mutated.
+model Document {
+  id             String       @id @default(uuid()) @db.Uuid
+  companyId      String       @map("company_id") @db.Uuid
+  type           DocumentType
+  /// 'inbound_order' | 'outbound_order'
+  referenceType  String       @map("reference_type")
+  referenceId    String       @map("reference_id") @db.Uuid
+  /// Source warehouse task that triggered generation (receiving / dispatch).
+  taskId         String?      @map("task_id") @db.Uuid
+  documentNumber String       @map("document_number")
+  fileName       String       @map("file_name")
+  filePath       String       @map("file_path")
+  language       String       @default("en")
+  hash           String
+  fileSize       Int          @default(0) @map("file_size")
+  generatedBy    String?      @map("generated_by") @db.Uuid
+  createdAt      DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  company Company @relation(fields: [companyId], references: [id])
+
+  @@unique([type, taskId, language], map: "uq_document_task_lang")
+  @@index([companyId, type], map: "idx_documents_company_type")
+  @@index([referenceType, referenceId], map: "idx_documents_reference")
+  @@map("documents")
+}
+
+/// 3PL warehouse service agreement between provider and client.
+model FinalContract {
+  id                     String   @id @default(uuid()) @db.Uuid
+  companyId              String   @map("company_id") @db.Uuid
+  contractNumber         String   @unique @map("contract_number")
+  issueDate              DateTime @map("issue_date") @db.Date
+  clientCompanyName      String   @map("client_company_name")
+  clientCompanyType      String?  @map("client_company_type")
+  clientAddress          String?  @map("client_address")
+  clientPhone            String?  @map("client_phone")
+  clientEmail            String?  @map("client_email")
+  clientTaxId            String?  @map("client_tax_id")
+  clientSignatoryName    String?  @map("client_signatory_name")
+  clientSignatoryTitle   String?  @map("client_signatory_title")
+  rateStorage            Decimal  @map("rate_storage") @db.Decimal(12, 2)
+  rateInboundHandling    Decimal  @map("rate_inbound_handling") @db.Decimal(12, 2)
+  rateOutboundHandling   Decimal  @map("rate_outbound_handling") @db.Decimal(12, 2)
+  rateValueAddedServices Decimal  @map("rate_value_added_services") @db.Decimal(12, 2)
+  rateReturnProcessing   Decimal  @map("rate_return_processing") @db.Decimal(12, 2)
+  createdBy              String?  @map("created_by") @db.Uuid
+  createdAt              DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt              DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  company Company @relation(fields: [companyId], references: [id])
+
+  @@index([companyId], map: "idx_final_contracts_company")
+  @@index([issueDate], map: "idx_final_contracts_issue_date")
+  @@map("final_contracts")
+}
+
+/// Per-task overrides for GRN / DN PDF fields (editable from the contracts catalog).
+model DocumentSlotOverride {
+  taskId          String   @id @map("task_id") @db.Uuid
+  clientReference String?  @map("client_reference")
+  notes           String?
+  supplier        String?
+  poNumber        String?  @map("po_number")
+  operatorName    String?  @map("operator_name")
+  destination     String?
+  carrier         String?
+  trackingNumber  String?  @map("tracking_number")
+  vehicle         String?
+  driver          String?
+  updatedAt       DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@map("document_slot_overrides")
+}
+
+/// Explicit internal-user grants to operate on a 3PL client tenant (Phase 1.1).
+model UserCompanyAccess {
+  userId    String   @map("user_id") @db.Uuid
+  companyId String   @map("company_id") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@id([userId, companyId])
+  @@index([companyId])
+  @@map("user_company_access")
+}
+
+model User {
+  id             String     @id @default(uuid()) @db.Uuid
+  companyId      String?    @map("company_id") @db.Uuid
+  email          String     @unique
+  passwordHash   String     @map("password_hash")
+  fullName       String     @map("full_name")
+  phone          String?
+  role           UserRole
+  status         UserStatus @default(active)
+  avatarPath     String?    @map("avatar_path")
+  /// Optional custom role (O-11). Built-in `role` stays for backward-compatible guards.
+  customRoleId   String?    @map("custom_role_id") @db.Uuid
+  /// Stable Google account id (`sub`). Null until the user links Google Sign-In.
+  googleSub      String?    @unique @map("google_sub")
+  googleEmail    String?    @map("google_email")
+  googleLinkedAt DateTime?  @map("google_linked_at") @db.Timestamptz(6)
+  tokenVersion   Int        @default(0) @map("token_version")
+  lastLoginAt    DateTime?  @map("last_login_at") @db.Timestamptz(6)
+  lastActivityAt DateTime?  @map("last_activity_at") @db.Timestamptz(6)
+  createdAt      DateTime   @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime   @default(now()) @map("updated_at") @db.Timestamptz(6)
+
+  company                      Company?                     @relation(fields: [companyId], references: [id])
+  customRole                   CustomRole?                  @relation(fields: [customRoleId], references: [id], onDelete: SetNull)
+  inboundOrdersOwned           InboundOrder[]               @relation("InboundCreatedBy")
+  outboundOrdersOwned          OutboundOrder[]              @relation("OutboundCreatedBy")
+  returnOrdersOwned            ReturnOrder[]                @relation("ReturnCreatedBy")
+  returnOrdersCancelled        ReturnOrder[]                @relation("ReturnCancelledBy")
+  ledgerEntries                InventoryLedger[]
+  stockAdjustmentsCreated      StockAdjustment[]            @relation("AdjustmentCreatedBy")
+  stockAdjustmentsApproved     StockAdjustment[]            @relation("AdjustmentApprovedBy")
+  worker                       Worker?
+  taskAssignmentsAssigned      TaskAssignment[]             @relation("TaskAssignedBy")
+  taskEvents                   TaskEvent[]                  @relation("TaskEventActor")
+  warehouseTasksCompleted      WarehouseTask[]              @relation("WarehouseTaskCompleter")
+  notifications                Notification[]
+  companyAccess                UserCompanyAccess[]
+  authRefreshSessions          AuthRefreshSession[]
+  cycleCountSchedulesCreated   CycleCountSchedule[]         @relation("CycleCountScheduleCreator")
+  cycleCountsCreated           CycleCount[]                 @relation("CycleCountCreator")
+  cycleCountLinesCounted       CycleCountLine[]             @relation("CycleCountLineCounter")
+  cycleCountVariancesReviewed  CycleCountVariance[]         @relation("CycleCountVarianceReviewer")
+  returnLinesInspected         ReturnOrderLine[]            @relation("ReturnLineInspector")
+  backupJobsTriggered          BackupJob[]                  @relation("BackupTriggeredBy")
+  backupSchedulesCreated       BackupSchedule[]             @relation("BackupScheduleCreatedBy")
+  backupSchedulesUpdated       BackupSchedule[]             @relation("BackupScheduleUpdatedBy")
+  backupDriveIntegrations      BackupDriveIntegration[]     @relation("BackupDriveConnectedBy")
+  backupStorageSettingsUpdated BackupStorageSettings[]      @relation("BackupStorageSettingsUpdatedBy")
+  omsOrderEventsCreated        OmsOrderEvent[]              @relation("OmsOrderEventCreatedBy")
+  omsOrdersOwned               OmsOrder[]                   @relation("OmsOrderCreatedBy")
+  omsOrdersCancelled           OmsOrder[]                   @relation("OmsOrderCancelledBy")
+  omsOrdersApproved            OmsOrder[]                   @relation("OmsOrderApprovedBy")
+  omsOrdersRejected            OmsOrder[]                   @relation("OmsOrderRejectedBy")
+  omsBatchesCreated            OmsBatch[]                   @relation("OmsBatchCreatedBy")
+  codRecordsCreated            CodRecord[]                  @relation("CodRecordCreatedBy")
+  codAdjustmentsCreated        CodAdjustment[]              @relation("CodAdjustmentCreatedBy")
+  omsReturnsOwned              OmsReturn[]                  @relation("OmsReturnCreatedBy")
+  omsReturnsApproved           OmsReturn[]                  @relation("OmsReturnApprovedBy")
+  omsReturnsRejected           OmsReturn[]                  @relation("OmsReturnRejectedBy")
+  shippingProviderConnections  ShippingProviderConnection[] @relation("ShippingProviderConnectedBy")
+  shippingOriginAddressUpdated ShippingOriginAddress[]      @relation("ShippingOriginAddressUpdatedBy")
+  shippingFxSettingsUpdated    ShippingFxSettings[]         @relation("ShippingFxSettingsUpdatedBy")
+  googleOAuthSettings          GoogleOAuthSettings[]        @relation("GoogleOAuthSettingsUpdatedBy")
+  clientGoogleToken            ClientGoogleToken?           @relation("ClientGoogleToken")
+  passwordResetTokens          PasswordResetToken[]         @relation("PasswordResetTokens")
+  bulkShippingJobsTriggered    BulkShippingJob[]            @relation("BulkShippingTriggeredBy")
+  apiCredentialsCreated        ApiCredential[]              @relation("ApiCredentialCreatedBy")
+  apiCredentialsRevoked        ApiCredential[]              @relation("ApiCredentialRevokedBy")
+
+  @@index([customRoleId], map: "idx_users_custom_role_id")
+  @@map("users")
+}
+
+/// O-11 — Super-admin–defined role with editable module×action permissions.
+model CustomRole {
+  id          String   @id @default(uuid()) @db.Uuid
+  name        String   @db.VarChar(80)
+  description String?
+  isActive    Boolean  @default(true) @map("is_active")
+  createdBy   String?  @map("created_by") @db.Uuid
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  permissions CustomRolePermission[]
+  users       User[]
+
+  @@unique([name])
+  @@map("custom_roles")
+}
+
+model CustomRolePermission {
+  id      String  @id @default(uuid()) @db.Uuid
+  roleId  String  @map("role_id") @db.Uuid
+  module  String  @db.VarChar(64)
+  action  String  @db.VarChar(32)
+  allowed Boolean @default(true)
+
+  role CustomRole @relation(fields: [roleId], references: [id], onDelete: Cascade)
+
+  @@unique([roleId, module, action], map: "uq_custom_role_permissions_role_module_action")
+  @@index([roleId], map: "idx_custom_role_permissions_role")
+  @@map("custom_role_permissions")
+}
+
+model ApiCredential {
+  id              String             @id @default(uuid()) @db.Uuid
+  companyId       String             @map("company_id") @db.Uuid
+  name            String
+  scope           ApiCredentialScope
+  apiKey          String             @unique @map("api_key")
+  keyPrefix       String             @map("key_prefix")
+  secretHash      String             @map("secret_hash")
+  isActive        Boolean            @default(true) @map("is_active")
+  lastUsedAt      DateTime?          @map("last_used_at") @db.Timestamptz(6)
+  createdByUserId String             @map("created_by_user_id") @db.Uuid
+  createdAt       DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime           @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  revokedAt       DateTime?          @map("revoked_at") @db.Timestamptz(6)
+  revokedByUserId String?            @map("revoked_by_user_id") @db.Uuid
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  creator User    @relation("ApiCredentialCreatedBy", fields: [createdByUserId], references: [id])
+  revoker User?   @relation("ApiCredentialRevokedBy", fields: [revokedByUserId], references: [id])
+
+  @@index([companyId, createdAt(sort: Desc)], map: "idx_api_credentials_company")
+  @@map("api_credentials")
+}
+
+model BackupStorageSettings {
+  id                String              @id @default("00000000-0000-4000-8000-0000000000d1") @db.Uuid
+  defaultPolicy     BackupStoragePolicy @default(local_and_drive) @map("default_policy")
+  /// Seconds between manual backup *starts*. Default 15 minutes.
+  manualCooldownSec Int                 @default(900) @map("manual_cooldown_sec")
+  updatedByUserId   String?             @map("updated_by_user_id") @db.Uuid
+  updatedAt         DateTime            @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  updatedBy User? @relation("BackupStorageSettingsUpdatedBy", fields: [updatedByUserId], references: [id])
+
+  @@map("backup_storage_settings")
+}
+
+model BackupSchedule {
+  id              String                  @id @default(uuid()) @db.Uuid
+  enabled         Boolean                 @default(true)
+  frequency       BackupScheduleFrequency
+  hour            Int                     @db.SmallInt
+  minute          Int                     @db.SmallInt
+  retentionDays   Int                     @default(7) @map("retention_days")
+  storagePolicy   BackupStoragePolicy?    @map("storage_policy")
+  lastRunAt       DateTime?               @map("last_run_at") @db.Timestamptz(6)
+  createdByUserId String                  @map("created_by_user_id") @db.Uuid
+  updatedByUserId String                  @map("updated_by_user_id") @db.Uuid
+  createdAt       DateTime                @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime                @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  createdBy  User        @relation("BackupScheduleCreatedBy", fields: [createdByUserId], references: [id])
+  updatedBy  User        @relation("BackupScheduleUpdatedBy", fields: [updatedByUserId], references: [id])
+  backupJobs BackupJob[]
+
+  @@index([enabled], map: "idx_backup_schedules_enabled")
+  @@map("backup_schedules")
+}
+
+model BackupDriveIntegration {
+  id                    String   @id @default(uuid()) @db.Uuid
+  encryptedRefreshToken String   @map("encrypted_refresh_token") @db.Text
+  encryptedFolderId     String   @map("encrypted_folder_id") @db.Text
+  connectedByUserId     String   @map("connected_by_user_id") @db.Uuid
+  connectedAt           DateTime @map("connected_at") @db.Timestamptz(6)
+  createdAt             DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt             DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  connectedBy User @relation("BackupDriveConnectedBy", fields: [connectedByUserId], references: [id])
+
+  @@map("backup_drive_integrations")
+}
+
+model BackupJob {
+  id                  String                   @id @default(uuid()) @db.Uuid
+  type                BackupJobType
+  status              BackupJobStatus          @default(pending)
+  label               String?
+  triggeredByUserId   String                   @map("triggered_by_user_id") @db.Uuid
+  artifactPath        String?                  @map("artifact_path")
+  dumpFilename        String?                  @map("dump_filename")
+  manifest            Json?                    @db.JsonB
+  progressPercent     Int                      @default(0) @map("progress_percent") @db.SmallInt
+  bytesWritten        BigInt                   @default(0) @map("bytes_written")
+  errorMessage        String?                  @map("error_message")
+  parentJobId         String?                  @map("parent_job_id") @db.Uuid
+  backupScheduleId    String?                  @map("backup_schedule_id") @db.Uuid
+  storagePolicy       BackupStoragePolicy      @default(local_and_drive) @map("storage_policy")
+  storageDestination  BackupStorageDestination @default(local) @map("storage_destination")
+  localArtifactPurged Boolean                  @default(false) @map("local_artifact_purged")
+  gdriveFileId        String?                  @map("gdrive_file_id")
+  gdriveSyncedAt      DateTime?                @map("gdrive_synced_at") @db.Timestamptz(6)
+  gdriveSyncStatus    BackupDriveSyncStatus?   @map("gdrive_sync_status")
+  gdriveSyncError     String?                  @map("gdrive_sync_error")
+  gdriveSyncAttempts  Int                      @default(0) @map("gdrive_sync_attempts")
+  gdriveNextRetryAt   DateTime?                @map("gdrive_next_retry_at") @db.Timestamptz(6)
+  startedAt           DateTime?                @map("started_at") @db.Timestamptz(6)
+  completedAt         DateTime?                @map("completed_at") @db.Timestamptz(6)
+  createdAt           DateTime                 @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt           DateTime                 @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  triggeredBy    User            @relation("BackupTriggeredBy", fields: [triggeredByUserId], references: [id])
+  parentJob      BackupJob?      @relation("BackupJobParent", fields: [parentJobId], references: [id], onDelete: SetNull)
+  childJobs      BackupJob[]     @relation("BackupJobParent")
+  backupSchedule BackupSchedule? @relation(fields: [backupScheduleId], references: [id], onDelete: SetNull)
+
+  @@index([status, createdAt(sort: Desc)], map: "idx_backup_jobs_status_created")
+  @@index([triggeredByUserId, createdAt(sort: Desc)], map: "idx_backup_jobs_triggered_by")
+  @@index([parentJobId], map: "idx_backup_jobs_parent_job")
+  @@index([backupScheduleId, createdAt(sort: Desc)], map: "idx_backup_jobs_schedule")
+  @@map("backup_jobs")
+}
+
+/// Server-side refresh token family (Phase 6.5 replay protection).
+model AuthRefreshSession {
+  id           String    @id @default(uuid()) @db.Uuid
+  userId       String    @map("user_id") @db.Uuid
+  currentJti   String    @unique @map("current_jti") @db.Uuid
+  tokenVersion Int       @map("token_version")
+  expiresAt    DateTime  @map("expires_at") @db.Timestamptz(6)
+  revokedAt    DateTime? @map("revoked_at") @db.Timestamptz(6)
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  rotatedAt    DateTime  @default(now()) @map("rotated_at") @db.Timestamptz(6)
+
+  user      User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  rotations AuthRefreshRotation[]
+
+  @@index([userId])
+  @@index([userId, revokedAt])
+  @@map("auth_refresh_sessions")
+}
+
+/// Idempotent replay of parallel refresh with the same presented JTI.
+model AuthRefreshRotation {
+  sessionId String   @map("session_id") @db.Uuid
+  fromJti   String   @map("from_jti") @db.Uuid
+  toJti     String   @map("to_jti") @db.Uuid
+  rotatedAt DateTime @default(now()) @map("rotated_at") @db.Timestamptz(6)
+
+  session AuthRefreshSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  @@id([sessionId, fromJti])
+  @@map("auth_refresh_rotations")
+}
+
+model Warehouse {
+  id                 String          @id @default(uuid()) @db.Uuid
+  name               String
+  code               String          @unique
+  address            String?
+  city               String?
+  country            String          @default("SA")
+  status             WarehouseStatus @default(active)
+  workflowUxSettings Json?           @map("workflow_ux_settings") @db.JsonB
+  createdAt          DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime        @default(now()) @map("updated_at") @db.Timestamptz(6)
+
+  locations                Location[]
+  currentStock             CurrentStock[]
+  stockAdjustments         StockAdjustment[]
+  cycleCountSchedules      CycleCountSchedule[]
+  cycleCounts              CycleCount[]
+  cycleCountVariances      CycleCountVariance[]
+  cycleCountProductHistory CycleCountProductHistory[]
+  workers                  Worker[]
+  workflowInstances        WorkflowInstance[]
+  returnOrders             ReturnOrder[]
+
+  @@map("warehouses")
+}
+
+model Location {
+  id                 String         @id @default(uuid()) @db.Uuid
+  warehouseId        String         @map("warehouse_id") @db.Uuid
+  parentId           String?        @map("parent_id") @db.Uuid
+  name               String
+  fullPath           String         @map("full_path")
+  type               LocationType   @default(internal)
+  barcode            String         @unique
+  sortOrder          Int            @default(0) @map("sort_order")
+  status             LocationStatus @default(active)
+  maxWeightKg        Decimal?       @map("max_weight_kg") @db.Decimal(10, 2)
+  maxCbm             Decimal?       @map("max_cbm") @db.Decimal(10, 4)
+  maxPalletPositions Int?           @map("max_pallet_positions")
+  aisle              String?
+  rack               String?
+  bin                String?
+  coordX             Decimal?       @map("coord_x") @db.Decimal(10, 3)
+  coordY             Decimal?       @map("coord_y") @db.Decimal(10, 3)
+  createdAt          DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime       @default(now()) @map("updated_at") @db.Timestamptz(6)
+
+  warehouse            Warehouse             @relation(fields: [warehouseId], references: [id])
+  parent               Location?             @relation("LocationParent", fields: [parentId], references: [id])
+  children             Location[]            @relation("LocationParent")
+  currentStock         CurrentStock[]
+  stockAdjustmentLines StockAdjustmentLine[]
+  cycleCountLines      CycleCountLine[]
+  cycleCountVariances  CycleCountVariance[]
+  packages             Package[]
+  returnOrderLines     ReturnOrderLine[]
+  stockReservations    StockReservation[]
+
+  @@index([warehouseId, parentId, sortOrder], map: "idx_locations_wh_parent_sort")
+  @@map("locations")
+}
+
+model Product {
+  id                String              @id @default(uuid()) @db.Uuid
+  companyId         String              @map("company_id") @db.Uuid
+  categoryId        String?             @map("category_id") @db.Uuid
+  name              String
+  sku               String
+  barcode           String?
+  description       String?
+  trackingType      ProductTrackingType @default(none) @map("tracking_type")
+  uom               ProductUom          @default(piece)
+  weightKg          Decimal?            @map("weight_kg") @db.Decimal(10, 4)
+  volumeCbm         Decimal?            @map("volume_cbm") @db.Decimal(10, 6)
+  lengthCm          Decimal?            @map("length_cm") @db.Decimal(8, 2)
+  widthCm           Decimal?            @map("width_cm") @db.Decimal(8, 2)
+  heightCm          Decimal?            @map("height_cm") @db.Decimal(8, 2)
+  expiryTracking    Boolean             @default(false) @map("expiry_tracking")
+  minStockThreshold Int                 @default(0) @map("min_stock_threshold")
+  status            ProductStatus       @default(active)
+  imagePath         String?             @map("image_path")
+  createdAt         DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime            @default(now()) @map("updated_at") @db.Timestamptz(6)
+
+  company                  Company                    @relation(fields: [companyId], references: [id])
+  lots                     Lot[]
+  currentStock             CurrentStock[]
+  inboundLines             InboundOrderLine[]
+  outboundLines            OutboundOrderLine[]
+  returnOrderLines         ReturnOrderLine[]
+  packages                 Package[]
+  ledgerEntries            InventoryLedger[]
+  stockAdjustmentLines     StockAdjustmentLine[]
+  cycleCountLines          CycleCountLine[]
+  cycleCountVariances      CycleCountVariance[]
+  cycleCountProductHistory CycleCountProductHistory[]
+  stockReservations        StockReservation[]
+  omsOrderLines            OmsOrderLine[]
+  omsReturnLines           OmsReturnLine[]
+  inboundSourceAllocations InboundSourceAllocation[]
+
+  @@unique([companyId, sku], map: "uq_product_sku_per_company")
+  @@map("products")
+}
+
+model Lot {
+  id              String    @id @default(uuid()) @db.Uuid
+  productId       String    @map("product_id") @db.Uuid
+  lotNumber       String    @map("lot_number")
+  expiryDate      DateTime? @map("expiry_date") @db.Date
+  manufactureDate DateTime? @map("manufacture_date") @db.Date
+  receivedAt      DateTime  @default(now()) @map("received_at") @db.Timestamptz(6)
+  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  product                  Product                   @relation(fields: [productId], references: [id])
+  currentStock             CurrentStock[]
+  ledgerEntries            InventoryLedger[]
+  stockAdjustmentLines     StockAdjustmentLine[]
+  cycleCountLines          CycleCountLine[]
+  cycleCountVariances      CycleCountVariance[]
+  returnOrderLines         ReturnOrderLine[]
+  packages                 Package[]
+  stockReservations        StockReservation[]
+  inboundSourceAllocations InboundSourceAllocation[]
+
+  @@unique([productId, lotNumber], map: "uq_lot_per_product")
+  @@map("lots")
+}
+
+model CurrentStock {
+  id                String      @id @default(uuid()) @db.Uuid
+  companyId         String      @map("company_id") @db.Uuid
+  productId         String      @map("product_id") @db.Uuid
+  locationId        String      @map("location_id") @db.Uuid
+  warehouseId       String      @map("warehouse_id") @db.Uuid
+  lotId             String?     @map("lot_id") @db.Uuid
+  packageId         String?     @map("package_id") @db.Uuid
+  quantityOnHand    Decimal     @default(0) @map("quantity_on_hand") @db.Decimal(15, 4)
+  quantityReserved  Decimal     @default(0) @map("quantity_reserved") @db.Decimal(15, 4)
+  /// Generated column in PostgreSQL: quantityOnHand - quantityReserved
+  quantityAvailable Decimal     @map("quantity_available") @db.Decimal(15, 4)
+  status            StockStatus @default(available)
+  version           Int         @default(0)
+  lastMovementAt    DateTime?   @map("last_movement_at") @db.Timestamptz(6)
+
+  company   Company   @relation(fields: [companyId], references: [id])
+  product   Product   @relation(fields: [productId], references: [id])
+  location  Location  @relation(fields: [locationId], references: [id])
+  warehouse Warehouse @relation(fields: [warehouseId], references: [id])
+  lot       Lot?      @relation(fields: [lotId], references: [id])
+
+  @@map("current_stock")
+}
+
+/// `inventory_ledger` is partitioned by month in PostgreSQL. Prisma sees it as
+/// a regular table — partitioning is transparent. The composite primary key
+/// (id, created_at) is required by Postgres for partitioning but Prisma still
+/// only needs `id` to address rows.
+model InventoryLedger {
+  id             String        @default(uuid()) @db.Uuid
+  companyId      String        @map("company_id") @db.Uuid
+  productId      String        @map("product_id") @db.Uuid
+  lotId          String?       @map("lot_id") @db.Uuid
+  packageId      String?       @map("package_id") @db.Uuid
+  fromLocationId String?       @map("from_location_id") @db.Uuid
+  toLocationId   String?       @map("to_location_id") @db.Uuid
+  movementType   MovementType  @map("movement_type")
+  quantity       Decimal       @db.Decimal(15, 4)
+  quantityBefore Decimal?      @map("quantity_before") @db.Decimal(15, 4)
+  quantityAfter  Decimal?      @map("quantity_after") @db.Decimal(15, 4)
+  referenceType  LedgerRefType @map("reference_type")
+  referenceId    String        @map("reference_id") @db.Uuid
+  operatorId     String        @map("operator_id") @db.Uuid
+  idempotencyKey String?       @map("idempotency_key")
+  notes          String?
+  createdAt      DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  company  Company @relation(fields: [companyId], references: [id])
+  product  Product @relation(fields: [productId], references: [id])
+  lot      Lot?    @relation(fields: [lotId], references: [id])
+  operator User    @relation(fields: [operatorId], references: [id])
+
+  @@id([id, createdAt])
+  @@map("inventory_ledger")
+}
+
+model StockAdjustment {
+  id           String           @id @default(uuid()) @db.Uuid
+  companyId    String           @map("company_id") @db.Uuid
+  warehouseId  String           @map("warehouse_id") @db.Uuid
+  cycleCountId String?          @map("cycle_count_id") @db.Uuid
+  reason       String
+  status       AdjustmentStatus @default(draft)
+  approvedBy   String?          @map("approved_by") @db.Uuid
+  approvedAt   DateTime?        @map("approved_at") @db.Timestamptz(6)
+  createdBy    String           @map("created_by") @db.Uuid
+  createdAt    DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime         @default(now()) @map("updated_at") @db.Timestamptz(6)
+
+  company    Company               @relation(fields: [companyId], references: [id])
+  warehouse  Warehouse             @relation(fields: [warehouseId], references: [id])
+  cycleCount CycleCount?           @relation(fields: [cycleCountId], references: [id])
+  creator    User                  @relation("AdjustmentCreatedBy", fields: [createdBy], references: [id])
+  approver   User?                 @relation("AdjustmentApprovedBy", fields: [approvedBy], references: [id])
+  lines      StockAdjustmentLine[]
+  variances  CycleCountVariance[]
+
+  @@index([cycleCountId])
+  @@map("stock_adjustments")
+}
+
+model StockAdjustmentLine {
+  id                   String  @id @default(uuid()) @db.Uuid
+  adjustmentId         String  @map("adjustment_id") @db.Uuid
+  productId            String  @map("product_id") @db.Uuid
+  locationId           String  @map("location_id") @db.Uuid
+  lotId                String? @map("lot_id") @db.Uuid
+  quantityBefore       Decimal @map("quantity_before") @db.Decimal(15, 4)
+  quantityAfter        Decimal @map("quantity_after") @db.Decimal(15, 4)
+  reasonNote           String? @map("reason_note")
+  cycleCountVarianceId String? @unique @map("cycle_count_variance_id") @db.Uuid
+
+  adjustment         StockAdjustment     @relation(fields: [adjustmentId], references: [id], onDelete: Cascade)
+  product            Product             @relation(fields: [productId], references: [id])
+  location           Location            @relation(fields: [locationId], references: [id])
+  lot                Lot?                @relation(fields: [lotId], references: [id])
+  cycleCountVariance CycleCountVariance? @relation(fields: [cycleCountVarianceId], references: [id])
+
+  @@map("stock_adjustment_lines")
+}
+
+// ---------------------------------------------------------------------------
+// CYCLE COUNT (Phase 7.1)
+// ---------------------------------------------------------------------------
+
+/// Warehouse admin recurrence config — one row per company + warehouse.
+model CycleCountSchedule {
+  id                String    @id @default(uuid()) @db.Uuid
+  companyId         String    @map("company_id") @db.Uuid
+  warehouseId       String    @map("warehouse_id") @db.Uuid
+  intervalDays      Int       @map("interval_days")
+  enabled           Boolean   @default(true)
+  includeZeroOnHand Boolean   @default(false) @map("include_zero_on_hand")
+  lastRunAt         DateTime? @map("last_run_at") @db.Timestamptz(6)
+  nextRunAt         DateTime? @map("next_run_at") @db.Timestamptz(6)
+  createdBy         String    @map("created_by") @db.Uuid
+  createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime  @default(now()) @map("updated_at") @db.Timestamptz(6)
+
+  company   Company      @relation(fields: [companyId], references: [id])
+  warehouse Warehouse    @relation(fields: [warehouseId], references: [id])
+  creator   User         @relation("CycleCountScheduleCreator", fields: [createdBy], references: [id])
+  counts    CycleCount[]
+
+  @@unique([companyId, warehouseId], map: "cycle_count_schedules_company_warehouse_uidx")
+  @@index([enabled, nextRunAt], map: "idx_cycle_count_schedules_due")
+  @@map("cycle_count_schedules")
+}
+
+/// Operational count session (header). Inventory is not mutated on complete in Phase 7.1.
+model CycleCount {
+  id                String           @id @default(uuid()) @db.Uuid
+  scheduleId        String?          @map("schedule_id") @db.Uuid
+  companyId         String           @map("company_id") @db.Uuid
+  warehouseId       String           @map("warehouse_id") @db.Uuid
+  status            CycleCountStatus @default(scheduled)
+  source            CycleCountSource
+  snapshotAt        DateTime?        @map("snapshot_at") @db.Timestamptz(6)
+  blindCount        Boolean          @default(true) @map("blind_count")
+  assignedWorkerId  String?          @map("assigned_worker_id") @db.Uuid
+  executingWorkerId String?          @map("executing_worker_id") @db.Uuid
+  createdBy         String           @map("created_by") @db.Uuid
+  startedAt         DateTime?        @map("started_at") @db.Timestamptz(6)
+  completedAt       DateTime?        @map("completed_at") @db.Timestamptz(6)
+  notes             String?
+  createdAt         DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime         @default(now()) @map("updated_at") @db.Timestamptz(6)
+
+  company          Company              @relation(fields: [companyId], references: [id])
+  warehouse        Warehouse            @relation(fields: [warehouseId], references: [id])
+  schedule         CycleCountSchedule?  @relation(fields: [scheduleId], references: [id])
+  assignedWorker   Worker?              @relation("CycleCountSessionAssignee", fields: [assignedWorkerId], references: [id])
+  executingWorker  Worker?              @relation("CycleCountExecutingWorker", fields: [executingWorkerId], references: [id])
+  creator          User                 @relation("CycleCountCreator", fields: [createdBy], references: [id])
+  lines            CycleCountLine[]
+  variances        CycleCountVariance[]
+  stockAdjustments StockAdjustment[]
+
+  @@index([companyId, warehouseId, status], map: "idx_cycle_counts_company_wh_status")
+  @@index([assignedWorkerId, status], map: "idx_cycle_counts_worker_status")
+  @@index([executingWorkerId], map: "idx_cycle_counts_executing_worker")
+  @@index([scheduleId])
+  @@map("cycle_counts")
+}
+
+/// Per location / lot grain — expected qty frozen at snapshot time.
+model CycleCountLine {
+  id                  String               @id @default(uuid()) @db.Uuid
+  cycleCountId        String               @map("cycle_count_id") @db.Uuid
+  productId           String               @map("product_id") @db.Uuid
+  locationId          String               @map("location_id") @db.Uuid
+  lotId               String?              @map("lot_id") @db.Uuid
+  expectedQuantity    Decimal              @map("expected_quantity") @db.Decimal(15, 4)
+  actualQuantity      Decimal?             @map("actual_quantity") @db.Decimal(15, 4)
+  discrepancyQuantity Decimal?             @map("discrepancy_quantity") @db.Decimal(15, 4)
+  status              CycleCountLineStatus @default(pending)
+  assignedWorkerId    String?              @map("assigned_worker_id") @db.Uuid
+  countedBy           String?              @map("counted_by") @db.Uuid
+  countedAt           DateTime?            @map("counted_at") @db.Timestamptz(6)
+  countNotes          String?              @map("count_notes")
+  createdAt           DateTime             @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  cycleCount     CycleCount          @relation(fields: [cycleCountId], references: [id], onDelete: Cascade)
+  product        Product             @relation(fields: [productId], references: [id])
+  location       Location            @relation(fields: [locationId], references: [id])
+  lot            Lot?                @relation(fields: [lotId], references: [id])
+  assignedWorker Worker?             @relation("CycleCountLineAssignee", fields: [assignedWorkerId], references: [id])
+  counter        User?               @relation("CycleCountLineCounter", fields: [countedBy], references: [id])
+  variance       CycleCountVariance?
+
+  @@index([cycleCountId])
+  @@index([productId])
+  @@index([assignedWorkerId, status], map: "idx_cycle_count_lines_worker_status")
+  @@map("cycle_count_lines")
+}
+
+/// Inventory discrepancy from a counted cycle count line — review before adjustment.
+model CycleCountVariance {
+  id                  String                   @id @default(uuid()) @db.Uuid
+  cycleCountId        String                   @map("cycle_count_id") @db.Uuid
+  cycleCountLineId    String                   @unique @map("cycle_count_line_id") @db.Uuid
+  companyId           String                   @map("company_id") @db.Uuid
+  warehouseId         String                   @map("warehouse_id") @db.Uuid
+  productId           String                   @map("product_id") @db.Uuid
+  locationId          String                   @map("location_id") @db.Uuid
+  lotId               String?                  @map("lot_id") @db.Uuid
+  expectedQuantity    Decimal                  @map("expected_quantity") @db.Decimal(15, 4)
+  actualQuantity      Decimal                  @map("actual_quantity") @db.Decimal(15, 4)
+  discrepancyQuantity Decimal                  @map("discrepancy_quantity") @db.Decimal(15, 4)
+  reasonCode          VarianceReasonCode?      @map("reason_code")
+  status              CycleCountVarianceStatus @default(pending_review)
+  reviewNotes         String?                  @map("review_notes")
+  reviewedBy          String?                  @map("reviewed_by") @db.Uuid
+  reviewedAt          DateTime?                @map("reviewed_at") @db.Timestamptz(6)
+  stockAdjustmentId   String?                  @map("stock_adjustment_id") @db.Uuid
+  postedAt            DateTime?                @map("posted_at") @db.Timestamptz(6)
+  createdAt           DateTime                 @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt           DateTime                 @default(now()) @map("updated_at") @db.Timestamptz(6)
+
+  cycleCount      CycleCount           @relation(fields: [cycleCountId], references: [id], onDelete: Cascade)
+  cycleCountLine  CycleCountLine       @relation(fields: [cycleCountLineId], references: [id], onDelete: Cascade)
+  company         Company              @relation(fields: [companyId], references: [id])
+  warehouse       Warehouse            @relation(fields: [warehouseId], references: [id])
+  product         Product              @relation(fields: [productId], references: [id])
+  location        Location             @relation(fields: [locationId], references: [id])
+  lot             Lot?                 @relation(fields: [lotId], references: [id])
+  reviewer        User?                @relation("CycleCountVarianceReviewer", fields: [reviewedBy], references: [id])
+  stockAdjustment StockAdjustment?     @relation(fields: [stockAdjustmentId], references: [id])
+  adjustmentLine  StockAdjustmentLine?
+
+  @@index([cycleCountId, status], map: "idx_cycle_count_variances_count_status")
+  @@index([companyId, status], map: "idx_cycle_count_variances_company_status")
+  @@map("cycle_count_variances")
+}
+
+/// Product-level last count + next due for recurrence (updated when a count completes).
+model CycleCountProductHistory {
+  id               String    @id @default(uuid()) @db.Uuid
+  companyId        String    @map("company_id") @db.Uuid
+  warehouseId      String    @map("warehouse_id") @db.Uuid
+  productId        String    @map("product_id") @db.Uuid
+  lastCountedAt    DateTime  @map("last_counted_at") @db.Timestamptz(6)
+  lastCycleCountId String?   @map("last_cycle_count_id") @db.Uuid
+  nextDueAt        DateTime? @map("next_due_at") @db.Timestamptz(6)
+  completionCount  Int       @default(1) @map("completion_count")
+  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime  @default(now()) @map("updated_at") @db.Timestamptz(6)
+
+  company   Company   @relation(fields: [companyId], references: [id])
+  warehouse Warehouse @relation(fields: [warehouseId], references: [id])
+  product   Product   @relation(fields: [productId], references: [id])
+
+  @@unique([companyId, warehouseId, productId], map: "cycle_count_product_history_uidx")
+  @@index([companyId, warehouseId, nextDueAt], map: "idx_cycle_count_product_history_due")
+  @@map("cycle_count_product_history")
+}
+
+// ---------------------------------------------------------------------------
+// INBOUND
+// ---------------------------------------------------------------------------
+
+model InboundOrder {
+  id                  String             @id @default(uuid()) @db.Uuid
+  companyId           String             @map("company_id") @db.Uuid
+  /// DEFAULT '' — populated by trigger fn_inbound_order_number on INSERT
+  orderNumber         String             @unique @default("") @map("order_number")
+  status              InboundOrderStatus @default(draft)
+  expectedArrivalDate DateTime           @map("expected_arrival_date") @db.Date
+  clientReference     String?            @map("client_reference")
+  notes               String?
+  sourceType          InboundSourceType? @map("source_type")
+  storeChannel        String?            @map("store_channel")
+  externalReference   String?            @map("external_reference")
+  confirmedAt         DateTime?          @map("confirmed_at") @db.Timestamptz(6)
+  completedAt         DateTime?          @map("completed_at") @db.Timestamptz(6)
+  cancelledAt         DateTime?          @map("cancelled_at") @db.Timestamptz(6)
+  cancelledBy         String?            @map("cancelled_by") @db.Uuid
+  /// admin | workers — Admin Execution plans dock/putaway; Confirm runs full facade.
+  executionMode       String?            @map("execution_mode") @db.VarChar(16)
+  executionPlan       Json?              @map("execution_plan")
+  createdBy           String             @map("created_by") @db.Uuid
+  createdAt           DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt           DateTime           @default(now()) @map("updated_at") @db.Timestamptz(6)
+
+  company           Company                   @relation(fields: [companyId], references: [id])
+  creator           User                      @relation("InboundCreatedBy", fields: [createdBy], references: [id])
+  lines             InboundOrderLine[]
+  sourceAllocations InboundSourceAllocation[]
+
+  @@map("inbound_orders")
+}
+
+model InboundOrderLine {
+  id                 String          @id @default(uuid()) @db.Uuid
+  inboundOrderId     String          @map("inbound_order_id") @db.Uuid
+  productId          String          @map("product_id") @db.Uuid
+  expectedQuantity   Decimal         @map("expected_quantity") @db.Decimal(15, 4)
+  receivedQuantity   Decimal         @default(0) @map("received_quantity") @db.Decimal(15, 4)
+  expectedLotNumber  String?         @map("expected_lot_number")
+  expectedExpiryDate DateTime?       @map("expected_expiry_date") @db.Date
+  discrepancyType    DiscrepancyType @default(none) @map("discrepancy_type")
+  discrepancyNotes   String?         @map("discrepancy_notes")
+  qcStatus           InboundQcStatus @default(not_required) @map("qc_status")
+  lineNumber         Int             @map("line_number")
+  createdAt          DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime        @default(now()) @map("updated_at") @db.Timestamptz(6)
+
+  order             InboundOrder              @relation(fields: [inboundOrderId], references: [id], onDelete: Cascade)
+  product           Product                   @relation(fields: [productId], references: [id])
+  sourceAllocations InboundSourceAllocation[]
+
+  @@map("inbound_order_lines")
+}
+
+// ---------------------------------------------------------------------------
+// OUTBOUND
+// ---------------------------------------------------------------------------
+
+model OutboundOrder {
+  id                     String                @id @default(uuid()) @db.Uuid
+  companyId              String                @map("company_id") @db.Uuid
+  /// DEFAULT '' — populated by trigger fn_outbound_order_number on INSERT
+  orderNumber            String                @unique @default("") @map("order_number")
+  status                 OutboundOrderStatus   @default(draft)
+  destinationAddress     String                @map("destination_address")
+  requiredShipDate       DateTime              @map("required_ship_date") @db.Date
+  carrier                String?
+  trackingNumber         String?               @map("tracking_number")
+  clientReference        String?               @map("client_reference")
+  notes                  String?
+  requiresPacking        Boolean               @default(true) @map("requires_packing")
+  recipientName          String?               @map("recipient_name")
+  recipientPhone         String?               @map("recipient_phone")
+  city                   String?
+  district               String?
+  addressLine1           String?               @map("address_line1")
+  addressLine2           String?               @map("address_line2")
+  deliveryInstructions   String?               @map("delivery_instructions")
+  paymentMethod          OmsPaymentMethod?     @map("payment_method")
+  subtotal               Decimal?              @db.Decimal(15, 4)
+  shippingFee            Decimal?              @map("shipping_fee") @db.Decimal(15, 4)
+  codAmount              Decimal?              @map("cod_amount") @db.Decimal(15, 4)
+  currency               String?               @default("USD")
+  /// Collection currency sent to the carrier. Null means the order currency. Never overwrites codAmount.
+  codCollectionCurrency  String?               @map("cod_collection_currency") @db.VarChar(8)
+  codCollectionAmount    Decimal?              @map("cod_collection_amount") @db.Decimal(15, 4)
+  codFxRate              Decimal?              @map("cod_fx_rate") @db.Decimal(18, 6)
+  codFxSource            String?               @map("cod_fx_source") @db.VarChar(64)
+  codFxAt                DateTime?             @map("cod_fx_at") @db.Timestamptz(6)
+  codCollectedAt         DateTime?             @map("cod_collected_at") @db.Timestamptz(6)
+  codRemittedAt          DateTime?             @map("cod_remitted_at") @db.Timestamptz(6)
+  codStatus              OmsCodStatus?         @map("cod_status")
+  allocationStatus       OmsAllocationStatus   @default(none) @map("allocation_status")
+  allocatedAt            DateTime?             @map("allocated_at") @db.Timestamptz(6)
+  outForDeliveryAt       DateTime?             @map("out_for_delivery_at") @db.Timestamptz(6)
+  deliveredAt            DateTime?             @map("delivered_at") @db.Timestamptz(6)
+  returnedAt             DateTime?             @map("returned_at") @db.Timestamptz(6)
+  /// Sprint 1: retained internally (CSV history, dashboard grouping). Optional; hidden from create/edit UI.
+  storeChannel           String?               @map("store_channel")
+  externalReference      String?               @map("external_reference")
+  confirmedAt            DateTime?             @map("confirmed_at") @db.Timestamptz(6)
+  pickingStartedAt       DateTime?             @map("picking_started_at") @db.Timestamptz(6)
+  shippedAt              DateTime?             @map("shipped_at") @db.Timestamptz(6)
+  cancelledAt            DateTime?             @map("cancelled_at") @db.Timestamptz(6)
+  cancelledBy            String?               @map("cancelled_by") @db.Uuid
+  /// admin | workers — Admin Execution; Confirm runs full pick/pack/dispatch facade.
+  executionMode          String?               @map("execution_mode") @db.VarChar(16)
+  executionPlan          Json?                 @map("execution_plan")
+  /// Unset until Waiting for Shipping Method. Never default to manual.
+  shippingMethod         ShippingMethod?       @map("shipping_method")
+  shippingProviderCode   String?               @map("shipping_provider_code")
+  shippingReceiverLat    Decimal?              @map("shipping_receiver_lat") @db.Decimal(12, 8)
+  shippingReceiverLng    Decimal?              @map("shipping_receiver_lng") @db.Decimal(12, 8)
+  shippingPackageType    ShippingPackageType?  @map("shipping_package_type")
+  shippingContents       String?               @map("shipping_contents")
+  shippingDeliveryType   ShippingDeliveryType? @map("shipping_delivery_type")
+  shippingPickupType     ShippingPickupType?   @map("shipping_pickup_type")
+  shippingPayer          ShippingPayer?        @map("shipping_payer")
+  shippingWeightKg       Decimal?              @map("shipping_weight_kg") @db.Decimal(12, 4)
+  shippingVolumeCbm      Decimal?              @map("shipping_volume_cbm") @db.Decimal(12, 6)
+  /// Carton layout for carrier handoff: [{ lines: [{ productId, quantity }], lengthCm, widthCm, heightCm }]
+  shippingPackages       Json?                 @map("shipping_packages")
+  shippingPhoneCountry   String?               @map("shipping_phone_country")
+  /// Opaque sub-carrier routing token from quote (e.g. "SILA_SY:{courier_id}"). Null for Babel orders.
+  shippingServiceId      String?               @map("shipping_service_id")
+  /// Provider hub/branch id for Hub Delivery. Null for home delivery and carriers without hubs.
+  shippingHubId          String?               @map("shipping_hub_id") @db.VarChar(64)
+  /// Soft-assigned quote amount from Shipping Details (not COD). Used for batch cost analysis.
+  shippingQuotedPrice    Decimal?              @map("shipping_quoted_price") @db.Decimal(15, 4)
+  shippingQuotedCurrency String?               @map("shipping_quoted_currency") @db.VarChar(8)
+  /// Babel Express neighbourhood id (source of truth for quote/create). Snapshot tables hold city/area.
+  babelNeighbourhoodId   Int?                  @map("babel_neighbourhood_id")
+  createdBy              String                @map("created_by") @db.Uuid
+  createdAt              DateTime              @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt              DateTime              @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  company           Company                   @relation(fields: [companyId], references: [id])
+  creator           User                      @relation("OutboundCreatedBy", fields: [createdBy], references: [id])
+  lines             OutboundOrderLine[]
+  returnOrders      ReturnOrder[]
+  stockReservations StockReservation[]
+  omsEvents         OmsOrderEvent[]
+  integrationEvents OmsIntegrationEvent[]
+  omsOrder          OmsOrder?
+  carrierShipments  CarrierShipment[]
+  bulkShippingItems BulkShippingJobItem[]
+  sourceAllocations InboundSourceAllocation[]
+
+  @@map("outbound_orders")
+}
+
+model OutboundOrderLine {
+  id                String             @id @default(uuid()) @db.Uuid
+  outboundOrderId   String             @map("outbound_order_id") @db.Uuid
+  productId         String             @map("product_id") @db.Uuid
+  requestedQuantity Decimal            @map("requested_quantity") @db.Decimal(15, 4)
+  pickedQuantity    Decimal            @default(0) @map("picked_quantity") @db.Decimal(15, 4)
+  specificLotId     String?            @map("specific_lot_id") @db.Uuid
+  status            OutboundLineStatus @default(pending)
+  lineNumber        Int                @map("line_number")
+  unitPrice         Decimal?           @map("unit_price") @db.Decimal(15, 4)
+  lineTotal         Decimal?           @map("line_total") @db.Decimal(15, 4)
+  discountAmount    Decimal?           @map("discount_amount") @db.Decimal(15, 4)
+  createdAt         DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime           @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  order             OutboundOrder             @relation(fields: [outboundOrderId], references: [id], onDelete: Cascade)
+  product           Product                   @relation(fields: [productId], references: [id])
+  returnOrderLines  ReturnOrderLine[]
+  stockReservations StockReservation[]
+  sourceAllocations InboundSourceAllocation[]
+
+  @@map("outbound_order_lines")
+}
+
+model OmsOrder {
+  id                          String                @id @default(uuid()) @db.Uuid
+  companyId                   String                @map("company_id") @db.Uuid
+  outboundOrderId             String?               @unique @map("outbound_order_id") @db.Uuid
+  /// DEFAULT '' — populated by trigger fn_oms_order_number on INSERT
+  orderNumber                 String                @unique @default("") @map("order_number")
+  status                      OmsOrderStatus        @default(draft)
+  destinationAddress          String                @default("") @map("destination_address")
+  requiredShipDate            DateTime              @map("required_ship_date") @db.Date
+  carrier                     String?
+  trackingNumber              String?               @map("tracking_number")
+  clientReference             String?               @map("client_reference")
+  notes                       String?
+  requiresPacking             Boolean               @default(true) @map("requires_packing")
+  recipientName               String?               @map("recipient_name")
+  recipientPhone              String?               @map("recipient_phone")
+  city                        String?
+  district                    String?
+  addressLine1                String?               @map("address_line1")
+  addressLine2                String?               @map("address_line2")
+  deliveryInstructions        String?               @map("delivery_instructions")
+  paymentMethod               OmsPaymentMethod?     @map("payment_method")
+  subtotal                    Decimal?              @db.Decimal(15, 4)
+  shippingFee                 Decimal?              @map("shipping_fee") @db.Decimal(15, 4)
+  codAmount                   Decimal?              @map("cod_amount") @db.Decimal(15, 4)
+  currency                    String?               @default("USD")
+  /// Collection currency sent to the carrier. Null means the order currency. Never overwrites codAmount.
+  codCollectionCurrency       String?               @map("cod_collection_currency") @db.VarChar(8)
+  codCollectionAmount         Decimal?              @map("cod_collection_amount") @db.Decimal(15, 4)
+  codFxRate                   Decimal?              @map("cod_fx_rate") @db.Decimal(18, 6)
+  codFxSource                 String?               @map("cod_fx_source") @db.VarChar(64)
+  codFxAt                     DateTime?             @map("cod_fx_at") @db.Timestamptz(6)
+  codCollectedAt              DateTime?             @map("cod_collected_at") @db.Timestamptz(6)
+  codRemittedAt               DateTime?             @map("cod_remitted_at") @db.Timestamptz(6)
+  codStatus                   OmsCodStatus?         @map("cod_status")
+  codGenerationStatus         CodGenerationStatus   @default(none) @map("cod_generation_status")
+  allocationStatus            OmsAllocationStatus   @default(none) @map("allocation_status")
+  allocatedAt                 DateTime?             @map("allocated_at") @db.Timestamptz(6)
+  outForDeliveryAt            DateTime?             @map("out_for_delivery_at") @db.Timestamptz(6)
+  deliveryFailedAt            DateTime?             @map("delivery_failed_at") @db.Timestamptz(6)
+  deliveredAt                 DateTime?             @map("delivered_at") @db.Timestamptz(6)
+  returnedAt                  DateTime?             @map("returned_at") @db.Timestamptz(6)
+  /// Sprint 1: retained internally (CSV history, OmsSalesChannel integrations). Optional; not a workflow prerequisite; hidden from Admin/Client create/edit UI.
+  storeChannel                String?               @map("store_channel")
+  externalReference           String?               @map("external_reference")
+  /// Client/API import: order is traceable but not approvable until shipping/delivery info is completed.
+  needsInformation            Boolean               @default(false) @map("needs_information")
+  importBatchId               String?               @map("import_batch_id") @db.Uuid
+  confirmedAt                 DateTime?             @map("confirmed_at") @db.Timestamptz(6)
+  cancelledAt                 DateTime?             @map("cancelled_at") @db.Timestamptz(6)
+  cancelledBy                 String?               @map("cancelled_by") @db.Uuid
+  /// Written only when entering cancelled. Cleared on undo. Never refreshed while already cancelled.
+  cancelledFromStatus         OmsOrderStatus?       @map("cancelled_from_status")
+  cancelledFromOutboundStatus OutboundOrderStatus?  @map("cancelled_from_outbound_status")
+  submittedAt                 DateTime?             @map("submitted_at") @db.Timestamptz(6)
+  approvedAt                  DateTime?             @map("approved_at") @db.Timestamptz(6)
+  approvedBy                  String?               @map("approved_by") @db.Uuid
+  rejectedAt                  DateTime?             @map("rejected_at") @db.Timestamptz(6)
+  rejectedBy                  String?               @map("rejected_by") @db.Uuid
+  rejectionReason             String?               @map("rejection_reason")
+  /// Unset until Waiting for Shipping Method. Never default to manual.
+  shippingMethod              ShippingMethod?       @map("shipping_method")
+  shippingProviderCode        String?               @map("shipping_provider_code")
+  shippingReceiverLat         Decimal?              @map("shipping_receiver_lat") @db.Decimal(12, 8)
+  shippingReceiverLng         Decimal?              @map("shipping_receiver_lng") @db.Decimal(12, 8)
+  shippingPackageType         ShippingPackageType?  @map("shipping_package_type")
+  shippingContents            String?               @map("shipping_contents")
+  shippingDeliveryType        ShippingDeliveryType? @map("shipping_delivery_type")
+  shippingPickupType          ShippingPickupType?   @map("shipping_pickup_type")
+  shippingPayer               ShippingPayer?        @map("shipping_payer")
+  shippingWeightKg            Decimal?              @map("shipping_weight_kg") @db.Decimal(12, 4)
+  shippingVolumeCbm           Decimal?              @map("shipping_volume_cbm") @db.Decimal(12, 6)
+  shippingPhoneCountry        String?               @map("shipping_phone_country")
+  /// Opaque sub-carrier routing token from quote (e.g. "SILA_SY:{courier_id}"). Null for Babel orders.
+  shippingServiceId           String?               @map("shipping_service_id")
+  /// Provider hub/branch id for Hub Delivery. Null for home delivery and carriers without hubs.
+  shippingHubId               String?               @map("shipping_hub_id") @db.VarChar(64)
+  /// Babel Express neighbourhood id — only Babel geo id required on OMS for quote/create.
+  babelNeighbourhoodId        Int?                  @map("babel_neighbourhood_id")
+  /// Set when the client shipping rate is locked. Later rate-config edits do not rewrite it.
+  clientShippingRateAppliedAt DateTime?             @map("client_shipping_rate_applied_at") @db.Timestamptz(6)
+  clientShippingRateGroupId   String?               @map("client_shipping_rate_group_id") @db.Uuid
+  clientShippingRateWeightKg  Decimal?              @map("client_shipping_rate_weight_kg") @db.Decimal(12, 4)
+  clientShippingRateBreakdown Json?                 @map("client_shipping_rate_breakdown") @db.JsonB
+  createdBy                   String                @map("created_by") @db.Uuid
+  createdAt                   DateTime              @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt                   DateTime              @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  company           Company                   @relation(fields: [companyId], references: [id])
+  outboundOrder     OutboundOrder?            @relation(fields: [outboundOrderId], references: [id], onDelete: SetNull)
+  creator           User                      @relation("OmsOrderCreatedBy", fields: [createdBy], references: [id])
+  canceller         User?                     @relation("OmsOrderCancelledBy", fields: [cancelledBy], references: [id])
+  approver          User?                     @relation("OmsOrderApprovedBy", fields: [approvedBy], references: [id])
+  rejector          User?                     @relation("OmsOrderRejectedBy", fields: [rejectedBy], references: [id])
+  lines             OmsOrderLine[]
+  omsEvents         OmsOrderEvent[]
+  codRecord         CodRecord?
+  omsReturns        OmsReturn[]
+  batchMemberships  OmsBatchOrder[]
+  sourceAllocations InboundSourceAllocation[]
+
+  @@index([companyId, createdAt(sort: Desc)], map: "idx_oms_orders_created")
+  @@index([companyId, status], map: "idx_oms_orders_status")
+  @@index([importBatchId], map: "idx_oms_orders_import_batch")
+  @@index([babelNeighbourhoodId], map: "idx_oms_orders_babel_neighbourhood")
+  @@map("oms_orders")
+}
+
+/// Persistent operational group of OMS orders. Does not replace order status.
+model OmsBatch {
+  id          String   @id @default(uuid()) @db.Uuid
+  batchNumber String   @unique @map("batch_number")
+  name        String?
+  createdBy   String   @map("created_by") @db.Uuid
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  creator User            @relation("OmsBatchCreatedBy", fields: [createdBy], references: [id])
+  orders  OmsBatchOrder[]
+
+  @@index([createdAt(sort: Desc)], map: "idx_oms_batches_created")
+  @@map("oms_batches")
+}
+
+model OmsBatchOrder {
+  id         String    @id @default(uuid()) @db.Uuid
+  batchId    String    @map("batch_id") @db.Uuid
+  omsOrderId String    @map("oms_order_id") @db.Uuid
+  issueNote  String?   @map("issue_note")
+  removedAt  DateTime? @map("removed_at") @db.Timestamptz(6)
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  batch OmsBatch @relation(fields: [batchId], references: [id], onDelete: Cascade)
+  order OmsOrder @relation(fields: [omsOrderId], references: [id], onDelete: Cascade)
+
+  @@unique([batchId, omsOrderId], map: "uq_oms_batch_order")
+  @@index([omsOrderId], map: "idx_oms_batch_orders_order")
+  @@map("oms_batch_orders")
+}
+
+model OmsOrderLine {
+  id                String   @id @default(uuid()) @db.Uuid
+  omsOrderId        String   @map("oms_order_id") @db.Uuid
+  productId         String   @map("product_id") @db.Uuid
+  requestedQuantity Decimal  @map("requested_quantity") @db.Decimal(15, 4)
+  specificLotId     String?  @map("specific_lot_id") @db.Uuid
+  lineNumber        Int      @map("line_number")
+  unitPrice         Decimal? @map("unit_price") @db.Decimal(15, 4)
+  lineTotal         Decimal? @map("line_total") @db.Decimal(15, 4)
+  discountAmount    Decimal? @map("discount_amount") @db.Decimal(15, 4)
+  createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  order             OmsOrder                  @relation(fields: [omsOrderId], references: [id], onDelete: Cascade)
+  product           Product                   @relation(fields: [productId], references: [id])
+  sourceAllocations InboundSourceAllocation[]
+
+  @@index([omsOrderId], map: "idx_oms_order_lines_order")
+  @@map("oms_order_lines")
+}
+
+model InboundSourceAllocation {
+  id                  String   @id @default(uuid()) @db.Uuid
+  companyId           String   @map("company_id") @db.Uuid
+  omsOrderId          String   @map("oms_order_id") @db.Uuid
+  omsOrderLineId      String?  @map("oms_order_line_id") @db.Uuid
+  outboundOrderId     String?  @map("outbound_order_id") @db.Uuid
+  outboundOrderLineId String?  @map("outbound_order_line_id") @db.Uuid
+  productId           String   @map("product_id") @db.Uuid
+  inboundOrderId      String   @map("inbound_order_id") @db.Uuid
+  inboundOrderLineId  String?  @map("inbound_order_line_id") @db.Uuid
+  lotId               String?  @map("lot_id") @db.Uuid
+  quantity            Decimal  @db.Decimal(15, 4)
+  status              String   @default("allocated") @db.VarChar(32)
+  createdAt           DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt           DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  company           Company            @relation(fields: [companyId], references: [id])
+  omsOrder          OmsOrder           @relation(fields: [omsOrderId], references: [id], onDelete: Cascade)
+  omsOrderLine      OmsOrderLine?      @relation(fields: [omsOrderLineId], references: [id], onDelete: SetNull)
+  outboundOrder     OutboundOrder?     @relation(fields: [outboundOrderId], references: [id], onDelete: SetNull)
+  outboundOrderLine OutboundOrderLine? @relation(fields: [outboundOrderLineId], references: [id], onDelete: SetNull)
+  product           Product            @relation(fields: [productId], references: [id])
+  inboundOrder      InboundOrder       @relation(fields: [inboundOrderId], references: [id], onDelete: Cascade)
+  inboundOrderLine  InboundOrderLine?  @relation(fields: [inboundOrderLineId], references: [id], onDelete: SetNull)
+  lot               Lot?               @relation(fields: [lotId], references: [id])
+
+  @@index([omsOrderId], map: "idx_source_alloc_oms_order")
+  @@index([outboundOrderId], map: "idx_source_alloc_outbound_order")
+  @@index([inboundOrderId], map: "idx_source_alloc_inbound_order")
+  @@index([companyId, productId, status], map: "idx_source_alloc_company_prod_status")
+  @@map("inbound_source_allocations")
+}
+
+/// Drives current_stock.quantity_reserved via DB trigger (see 0_init migration).
+model StockReservation {
+  id                  String            @id @default(uuid()) @db.Uuid
+  companyId           String            @map("company_id") @db.Uuid
+  productId           String            @map("product_id") @db.Uuid
+  locationId          String            @map("location_id") @db.Uuid
+  lotId               String?           @map("lot_id") @db.Uuid
+  outboundOrderId     String            @map("outbound_order_id") @db.Uuid
+  outboundOrderLineId String?           @map("outbound_order_line_id") @db.Uuid
+  quantity            Decimal           @db.Decimal(15, 4)
+  status              ReservationStatus @default(active)
+  createdAt           DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt           DateTime          @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  company           Company            @relation(fields: [companyId], references: [id])
+  product           Product            @relation(fields: [productId], references: [id])
+  location          Location           @relation(fields: [locationId], references: [id])
+  lot               Lot?               @relation(fields: [lotId], references: [id])
+  outboundOrder     OutboundOrder      @relation(fields: [outboundOrderId], references: [id], onDelete: Cascade)
+  outboundOrderLine OutboundOrderLine? @relation(fields: [outboundOrderLineId], references: [id], onDelete: SetNull)
+
+  @@index([outboundOrderId], map: "idx_reservations_order")
+  @@index([companyId, productId, status], map: "idx_reservations_company")
+  @@map("stock_reservations")
+}
+
+model OmsOrderEvent {
+  id              String   @id @default(uuid()) @db.Uuid
+  omsOrderId      String?  @map("oms_order_id") @db.Uuid
+  outboundOrderId String?  @map("outbound_order_id") @db.Uuid
+  companyId       String   @map("company_id") @db.Uuid
+  eventType       String   @map("event_type")
+  payload         Json?
+  createdBy       String?  @map("created_by") @db.Uuid
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  omsOrder      OmsOrder?      @relation(fields: [omsOrderId], references: [id], onDelete: Cascade)
+  outboundOrder OutboundOrder? @relation(fields: [outboundOrderId], references: [id], onDelete: SetNull)
+  company       Company        @relation(fields: [companyId], references: [id])
+  creator       User?          @relation("OmsOrderEventCreatedBy", fields: [createdBy], references: [id])
+
+  @@index([outboundOrderId, createdAt(sort: Desc)], map: "idx_oms_order_events_order")
+  @@index([omsOrderId, createdAt(sort: Desc)], map: "idx_oms_order_events_oms")
+  @@map("oms_order_events")
+}
+
+model CodRecord {
+  id                     String          @id @default(uuid()) @db.Uuid
+  companyId              String          @map("company_id") @db.Uuid
+  omsOrderId             String          @unique @map("oms_order_id") @db.Uuid
+  /// Never mutated after create — Current Amount = original + sum(adjustments).
+  originalAmount         Decimal         @map("original_amount") @db.Decimal(15, 4)
+  currency               String          @default("USD")
+  status                 CodRecordStatus @default(pending)
+  notes                  String?
+  createdBy              String          @map("created_by") @db.Uuid
+  createdAt              DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt              DateTime        @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  availableAt            DateTime?       @map("available_at") @db.Timestamptz(6)
+  paidOutAt              DateTime?       @map("paid_out_at") @db.Timestamptz(6)
+  carrierCollectedAt     DateTime?       @map("carrier_collected_at") @db.Timestamptz(6)
+  carrierRemittedAt      DateTime?       @map("carrier_remitted_at") @db.Timestamptz(6)
+  collectionConfirmedBy  String?         @map("collection_confirmed_by") @db.Uuid
+  remittanceConfirmedBy  String?         @map("remittance_confirmed_by") @db.Uuid
+  remittanceReference    String?         @map("remittance_reference")
+  creditedToAccountAt    DateTime?       @map("credited_to_account_at") @db.Timestamptz(6)
+  financialTransactionId String?         @map("financial_transaction_id") @db.Uuid
+  /// Amount in the account currency (USD). The finance account is USD only; SYP is converted when the record is created.
+  accountAmount          Decimal?        @map("account_amount") @db.Decimal(15, 4)
+  accountFxRate          Decimal?        @map("account_fx_rate") @db.Decimal(18, 8)
+  accountFxSource        String?         @map("account_fx_source")
+
+  company     Company         @relation(fields: [companyId], references: [id])
+  omsOrder    OmsOrder        @relation(fields: [omsOrderId], references: [id], onDelete: Cascade)
+  creator     User            @relation("CodRecordCreatedBy", fields: [createdBy], references: [id])
+  adjustments CodAdjustment[]
+
+  @@index([companyId, status], map: "idx_cod_records_company_status")
+  @@map("cod_records")
+}
+
+model CodAdjustment {
+  id          String   @id @default(uuid()) @db.Uuid
+  codRecordId String   @map("cod_record_id") @db.Uuid
+  omsReturnId String?  @unique @map("oms_return_id") @db.Uuid
+  /// Signed amount; returns are typically negative.
+  amount      Decimal  @db.Decimal(15, 4)
+  reason      String?
+  createdBy   String   @map("created_by") @db.Uuid
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  codRecord CodRecord  @relation(fields: [codRecordId], references: [id], onDelete: Cascade)
+  omsReturn OmsReturn? @relation(fields: [omsReturnId], references: [id], onDelete: SetNull)
+  creator   User       @relation("CodAdjustmentCreatedBy", fields: [createdBy], references: [id])
+
+  @@index([codRecordId], map: "idx_cod_adjustments_record")
+  @@map("cod_adjustments")
+}
+
+model OmsReturn {
+  id                     String          @id @default(uuid()) @db.Uuid
+  companyId              String          @map("company_id") @db.Uuid
+  omsOrderId             String          @map("oms_order_id") @db.Uuid
+  warehouseReturnId      String?         @unique @map("warehouse_return_id") @db.Uuid
+  /// DEFAULT '' — populated by DB trigger fn_oms_return_number (next_seq_number('OR'))
+  returnNumber           String          @unique @default("") @map("return_number")
+  status                 OmsReturnStatus @default(requested)
+  reason                 String?
+  notes                  String?
+  rejectionReason        String?         @map("rejection_reason")
+  /// Carrier return stages: 'return_created' | 'returning_to_sender' | 'returned_to_sender' | 'warehouse_confirmed'
+  carrierReturnStage     String?         @map("carrier_return_stage") @db.VarChar(32)
+  carrierOriginalStatus  String?         @map("carrier_original_status")
+  carrierAwb             String?         @map("carrier_awb")
+  carrierReturnCreatedAt DateTime?       @map("carrier_return_created_at") @db.Timestamptz(6)
+  carrierReturningAt     DateTime?       @map("carrier_returning_at") @db.Timestamptz(6)
+  carrierReturnedAt      DateTime?       @map("carrier_returned_at") @db.Timestamptz(6)
+  warehouseConfirmedAt   DateTime?       @map("warehouse_confirmed_at") @db.Timestamptz(6)
+  warehouseConfirmedBy   String?         @map("warehouse_confirmed_by") @db.Uuid
+  /// Admin Mode: 'admin' | 'workers' (defaults to admin when null)
+  executionMode          String?         @map("execution_mode") @db.VarChar(16)
+  /// Inbound-shaped plan: warehouseId, receivingDockId, putaway splits per line
+  executionPlan          Json?           @map("execution_plan")
+  createdBy              String          @map("created_by") @db.Uuid
+  approvedBy             String?         @map("approved_by") @db.Uuid
+  rejectedBy             String?         @map("rejected_by") @db.Uuid
+  approvedAt             DateTime?       @map("approved_at") @db.Timestamptz(6)
+  rejectedAt             DateTime?       @map("rejected_at") @db.Timestamptz(6)
+  completedAt            DateTime?       @map("completed_at") @db.Timestamptz(6)
+  createdAt              DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt              DateTime        @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  company         Company         @relation(fields: [companyId], references: [id])
+  omsOrder        OmsOrder        @relation(fields: [omsOrderId], references: [id], onDelete: Cascade)
+  warehouseReturn ReturnOrder?    @relation(fields: [warehouseReturnId], references: [id], onDelete: SetNull)
+  creator         User            @relation("OmsReturnCreatedBy", fields: [createdBy], references: [id])
+  approver        User?           @relation("OmsReturnApprovedBy", fields: [approvedBy], references: [id])
+  rejector        User?           @relation("OmsReturnRejectedBy", fields: [rejectedBy], references: [id])
+  lines           OmsReturnLine[]
+  codAdjustment   CodAdjustment?
+
+  @@index([companyId, status], map: "idx_oms_returns_company_status")
+  @@index([omsOrderId], map: "idx_oms_returns_order")
+  @@map("oms_returns")
+}
+
+model OmsReturnLine {
+  id          String   @id @default(uuid()) @db.Uuid
+  omsReturnId String   @map("oms_return_id") @db.Uuid
+  productId   String   @map("product_id") @db.Uuid
+  quantity    Decimal  @db.Decimal(15, 4)
+  unitPrice   Decimal? @map("unit_price") @db.Decimal(15, 4)
+  lineTotal   Decimal? @map("line_total") @db.Decimal(15, 4)
+  lotId       String?  @map("lot_id") @db.Uuid
+  lineNumber  Int      @map("line_number")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  omsReturn OmsReturn @relation(fields: [omsReturnId], references: [id], onDelete: Cascade)
+  product   Product   @relation(fields: [productId], references: [id])
+
+  @@index([omsReturnId], map: "idx_oms_return_lines_return")
+  @@map("oms_return_lines")
+}
+
+model OmsSalesChannel {
+  id                String              @id @default(uuid()) @db.Uuid
+  companyId         String              @map("company_id") @db.Uuid
+  channelType       OmsSalesChannelType @map("channel_type")
+  name              String
+  externalStoreId   String?             @map("external_store_id")
+  webhookSecretHash String              @map("webhook_secret_hash")
+  isActive          Boolean             @default(true) @map("is_active")
+  config            Json?
+  lastSyncAt        DateTime?           @map("last_sync_at") @db.Timestamptz(6)
+  createdAt         DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime            @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  company           Company               @relation(fields: [companyId], references: [id])
+  integrationEvents OmsIntegrationEvent[]
+
+  @@index([companyId], map: "idx_oms_sales_channels_company")
+  @@map("oms_sales_channels")
+}
+
+model OmsIntegrationEvent {
+  id              String   @id @default(uuid()) @db.Uuid
+  companyId       String   @map("company_id") @db.Uuid
+  salesChannelId  String?  @map("sales_channel_id") @db.Uuid
+  outboundOrderId String?  @map("outbound_order_id") @db.Uuid
+  eventType       String   @map("event_type")
+  externalId      String?  @map("external_id")
+  payload         Json?
+  status          String   @default("received")
+  errorMessage    String?  @map("error_message")
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  company       Company          @relation(fields: [companyId], references: [id])
+  salesChannel  OmsSalesChannel? @relation(fields: [salesChannelId], references: [id], onDelete: SetNull)
+  outboundOrder OutboundOrder?   @relation(fields: [outboundOrderId], references: [id], onDelete: SetNull)
+
+  @@index([companyId, createdAt(sort: Desc)], map: "idx_oms_integration_events_company")
+  @@index([salesChannelId, createdAt(sort: Desc)], map: "idx_oms_integration_events_channel")
+  @@map("oms_integration_events")
+}
+
+// ---------------------------------------------------------------------------
+// RETURNS
+// ---------------------------------------------------------------------------
+
+model Package {
+  id          String        @id @default(uuid()) @db.Uuid
+  productId   String        @map("product_id") @db.Uuid
+  lotId       String?       @map("lot_id") @db.Uuid
+  locationId  String?       @map("location_id") @db.Uuid
+  packageCode String        @unique @map("package_code")
+  status      PackageStatus @default(in_warehouse)
+  receivedAt  DateTime      @default(now()) @map("received_at") @db.Timestamptz(6)
+  createdAt   DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime      @default(now()) @map("updated_at") @db.Timestamptz(6)
+
+  product          Product           @relation(fields: [productId], references: [id])
+  lot              Lot?              @relation(fields: [lotId], references: [id])
+  location         Location?         @relation(fields: [locationId], references: [id])
+  returnOrders     ReturnOrder[]
+  returnOrderLines ReturnOrderLine[]
+
+  @@index([productId], map: "idx_packages_product")
+  @@map("packages")
+}
+
+model ReturnOrder {
+  id                      String            @id @default(uuid()) @db.Uuid
+  companyId               String            @map("company_id") @db.Uuid
+  warehouseId             String?           @map("warehouse_id") @db.Uuid
+  /// DEFAULT '' — populated by trigger fn_return_order_number on INSERT
+  orderNumber             String            @unique @default("") @map("order_number")
+  originalOutboundOrderId String?           @map("original_outbound_order_id") @db.Uuid
+  packageId               String?           @map("package_id") @db.Uuid
+  shipmentReference       String?           @map("shipment_reference")
+  clientReference         String?           @map("client_reference")
+  status                  ReturnOrderStatus @default(draft)
+  notes                   String?
+  confirmedAt             DateTime?         @map("confirmed_at") @db.Timestamptz(6)
+  receivingStartedAt      DateTime?         @map("receiving_started_at") @db.Timestamptz(6)
+  inspectingStartedAt     DateTime?         @map("inspecting_started_at") @db.Timestamptz(6)
+  completedAt             DateTime?         @map("completed_at") @db.Timestamptz(6)
+  cancelledAt             DateTime?         @map("cancelled_at") @db.Timestamptz(6)
+  cancelledBy             String?           @map("cancelled_by") @db.Uuid
+  createdBy               String            @map("created_by") @db.Uuid
+  createdAt               DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt               DateTime          @default(now()) @map("updated_at") @db.Timestamptz(6)
+
+  company          Company           @relation(fields: [companyId], references: [id])
+  warehouse        Warehouse?        @relation(fields: [warehouseId], references: [id])
+  creator          User              @relation("ReturnCreatedBy", fields: [createdBy], references: [id])
+  canceller        User?             @relation("ReturnCancelledBy", fields: [cancelledBy], references: [id])
+  originalOutbound OutboundOrder?    @relation(fields: [originalOutboundOrderId], references: [id])
+  package          Package?          @relation(fields: [packageId], references: [id])
+  lines            ReturnOrderLine[]
+  omsReturn        OmsReturn?
+
+  @@index([companyId], map: "idx_return_orders_company")
+  @@map("return_orders")
+}
+
+model ReturnOrderLine {
+  id                  String                 @id @default(uuid()) @db.Uuid
+  returnOrderId       String                 @map("return_order_id") @db.Uuid
+  productId           String                 @map("product_id") @db.Uuid
+  outboundOrderLineId String?                @map("outbound_order_line_id") @db.Uuid
+  packageId           String?                @map("package_id") @db.Uuid
+  lotId               String?                @map("lot_id") @db.Uuid
+  expectedQuantity    Decimal                @map("expected_quantity") @db.Decimal(15, 4)
+  receivedQuantity    Decimal                @default(0) @map("received_quantity") @db.Decimal(15, 4)
+  postedQuantity      Decimal                @default(0) @map("posted_quantity") @db.Decimal(15, 4)
+  lineStatus          ReturnLineStatus       @default(pending) @map("line_status")
+  condition           ReturnItemCondition?
+  disposition         ReturnItemDisposition?
+  targetLocationId    String?                @map("target_location_id") @db.Uuid
+  inspectionNotes     String?                @map("inspection_notes")
+  inspectedAt         DateTime?              @map("inspected_at") @db.Timestamptz(6)
+  inspectedBy         String?                @map("inspected_by") @db.Uuid
+  postedAt            DateTime?              @map("posted_at") @db.Timestamptz(6)
+  lineNumber          Int                    @default(1) @map("line_number")
+  createdAt           DateTime               @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt           DateTime               @default(now()) @map("updated_at") @db.Timestamptz(6)
+
+  returnOrder       ReturnOrder        @relation(fields: [returnOrderId], references: [id], onDelete: Cascade)
+  product           Product            @relation(fields: [productId], references: [id])
+  outboundOrderLine OutboundOrderLine? @relation(fields: [outboundOrderLineId], references: [id])
+  package           Package?           @relation(fields: [packageId], references: [id])
+  lot               Lot?               @relation(fields: [lotId], references: [id])
+  targetLocation    Location?          @relation(fields: [targetLocationId], references: [id])
+  inspector         User?              @relation("ReturnLineInspector", fields: [inspectedBy], references: [id])
+
+  @@index([returnOrderId], map: "idx_return_lines")
+  @@index([returnOrderId, lineStatus], map: "idx_return_lines_status")
+  @@map("return_order_lines")
+}
+
+// ---------------------------------------------------------------------------
+// WORKFLOW — TASK ENGINE (additive; does not alter ledger partitioning)
+// ---------------------------------------------------------------------------
+
+model LedgerIdempotency {
+  /// Deterministic ledger write key; duplicate inserts short-circuit to prior row.
+  idempotencyKey String   @id @map("idempotency_key") @db.VarChar(512)
+  /// `inventory_ledger.id` UUID (composite PK `(id, created_at)` unchanged in DB).
+  ledgerId       String   @map("ledger_id") @db.Uuid
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@map("ledger_idempotency")
+}
+
+model Worker {
+  id          String                  @id @default(uuid()) @db.Uuid
+  companyId   String                  @map("company_id") @db.Uuid
+  warehouseId String?                 @map("warehouse_id") @db.Uuid
+  displayName String                  @map("display_name")
+  userId      String?                 @unique @map("user_id") @db.Uuid
+  status      WorkerOperationalStatus @default(active)
+  createdAt   DateTime                @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime                @default(now()) @map("updated_at") @db.Timestamptz(6)
+
+  company                 Company                @relation(fields: [companyId], references: [id])
+  warehouse               Warehouse?             @relation(fields: [warehouseId], references: [id])
+  user                    User?                  @relation(fields: [userId], references: [id])
+  roles                   WorkerRoleAssignment[]
+  taskAssignments         TaskAssignment[]
+  skills                  WorkerSkill[]
+  cycleCountsAssigned     CycleCount[]           @relation("CycleCountSessionAssignee")
+  cycleCountsExecuting    CycleCount[]           @relation("CycleCountExecutingWorker")
+  cycleCountLinesAssigned CycleCountLine[]       @relation("CycleCountLineAssignee")
+
+  @@index([companyId])
+  @@index([warehouseId])
+  @@map("workers")
+}
+
+model WorkerRoleAssignment {
+  workerId String                @map("worker_id") @db.Uuid
+  role     WorkerOperationalRole
+
+  worker Worker @relation(fields: [workerId], references: [id], onDelete: Cascade)
+
+  @@id([workerId, role])
+  @@map("worker_role_assignments")
+}
+
+model WorkerSkill {
+  id             String    @id @default(uuid()) @db.Uuid
+  workerId       String    @map("worker_id") @db.Uuid
+  skillCode      String    @map("skill_code")
+  proficiency    Int       @default(1)
+  certifiedUntil DateTime? @map("certified_until") @db.Timestamptz(6)
+
+  worker Worker @relation(fields: [workerId], references: [id], onDelete: Cascade)
+
+  @@unique([workerId, skillCode])
+  @@map("worker_skills")
+}
+
+model WarehouseTaskRequiredSkill {
+  taskId             String @map("task_id") @db.Uuid
+  skillCode          String @map("skill_code")
+  minimumProficiency Int    @default(1) @map("minimum_proficiency")
+
+  task WarehouseTask @relation(fields: [taskId], references: [id], onDelete: Cascade)
+
+  @@id([taskId, skillCode])
+  @@map("warehouse_task_required_skills")
+}
+
+model WorkflowInstance {
+  id             String                 @id @default(uuid()) @db.Uuid
+  companyId      String                 @map("company_id") @db.Uuid
+  warehouseId    String                 @map("warehouse_id") @db.Uuid
+  referenceType  WorkflowReferenceType  @map("reference_type")
+  referenceId    String                 @map("reference_id") @db.Uuid
+  definitionCode String                 @map("definition_code")
+  status         WorkflowInstanceStatus @default(pending)
+  metadata       Json?                  @db.JsonB
+  createdAt      DateTime               @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime               @default(now()) @map("updated_at") @db.Timestamptz(6)
+
+  company   Company         @relation(fields: [companyId], references: [id])
+  warehouse Warehouse       @relation(fields: [warehouseId], references: [id])
+  nodes     WorkflowNode[]
+  tasks     WarehouseTask[]
+
+  @@index([companyId])
+  @@index([referenceType, referenceId])
+  @@index([warehouseId, companyId], map: "idx_workflow_instances_wh_company")
+  // Partial unique (migration 20260629140000): workflow_instances_one_active_per_reference_uidx
+  // — one row per reference while status ∈ pending | in_progress | degraded
+  @@map("workflow_instances")
+}
+
+model WorkflowNode {
+  id           String             @id @default(uuid()) @db.Uuid
+  instanceId   String             @map("instance_id") @db.Uuid
+  stepKind     WorkflowStepKind   @map("step_kind")
+  status       WorkflowNodeStatus @default(pending)
+  sequence     Int
+  parentNodeId String?            @map("parent_node_id") @db.Uuid
+  metadata     Json?              @db.JsonB
+  createdAt    DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime           @default(now()) @map("updated_at") @db.Timestamptz(6)
+
+  instance WorkflowInstance @relation(fields: [instanceId], references: [id], onDelete: Cascade)
+  parent   WorkflowNode?    @relation("WorkflowNodeHierarchy", fields: [parentNodeId], references: [id])
+  children WorkflowNode[]   @relation("WorkflowNodeHierarchy")
+  tasks    WarehouseTask[]
+
+  @@index([instanceId])
+  @@map("workflow_nodes")
+}
+
+model WarehouseTask {
+  id                   String              @id @default(uuid()) @db.Uuid
+  workflowInstanceId   String              @map("workflow_instance_id") @db.Uuid
+  workflowNodeId       String?             @map("workflow_node_id") @db.Uuid
+  taskType             WarehouseTaskType   @map("task_type")
+  status               WarehouseTaskStatus @default(pending)
+  priority             Int                 @default(0)
+  dueAt                DateTime?           @map("due_at") @db.Timestamptz(6)
+  payload              Json                @db.JsonB
+  payloadSchemaVersion Int                 @default(1) @map("payload_schema_version")
+  lockVersion          Int                 @default(0) @map("lock_version")
+  correlationId        String?             @map("correlation_id")
+  leaseExpiresAt       DateTime?           @map("lease_expires_at") @db.Timestamptz(6)
+  slaMinutes           Int?                @map("sla_minutes")
+  escalationLevel      Int                 @default(0) @map("escalation_level")
+  startedAt            DateTime?           @map("started_at") @db.Timestamptz(6)
+  completedAt          DateTime?           @map("completed_at") @db.Timestamptz(6)
+  completedById        String?             @map("completed_by") @db.Uuid
+  failureReason        String?             @map("failure_reason")
+  executionState       Json?               @map("execution_state") @db.JsonB
+  createdAt            DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt            DateTime            @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  workflowInstance WorkflowInstance             @relation(fields: [workflowInstanceId], references: [id], onDelete: Cascade)
+  workflowNode     WorkflowNode?                @relation(fields: [workflowNodeId], references: [id])
+  assignments      TaskAssignment[]
+  events           TaskEvent[]
+  requiredSkills   WarehouseTaskRequiredSkill[]
+  completedBy      User?                        @relation("WarehouseTaskCompleter", fields: [completedById], references: [id])
+
+  @@index([workflowInstanceId])
+  @@index([status, taskType])
+  @@index([updatedAt(sort: Desc)], map: "idx_warehouse_tasks_updated_at_desc")
+  @@index([status, updatedAt(sort: Desc)], map: "idx_warehouse_tasks_status_updated_at_desc")
+  @@map("warehouse_tasks")
+}
+
+model TaskAssignment {
+  id           String    @id @default(uuid()) @db.Uuid
+  taskId       String    @map("task_id") @db.Uuid
+  workerId     String    @map("worker_id") @db.Uuid
+  assignedAt   DateTime  @default(now()) @map("assigned_at") @db.Timestamptz(6)
+  assignedById String?   @map("assigned_by") @db.Uuid
+  unassignedAt DateTime? @map("unassigned_at") @db.Timestamptz(6)
+
+  task       WarehouseTask @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  worker     Worker        @relation(fields: [workerId], references: [id])
+  assignedBy User?         @relation("TaskAssignedBy", fields: [assignedById], references: [id])
+
+  @@index([workerId])
+  @@index([taskId])
+  @@map("task_assignments")
+}
+
+model TaskEvent {
+  id        String   @id @default(uuid()) @db.Uuid
+  taskId    String   @map("task_id") @db.Uuid
+  event     String
+  actorId   String?  @map("actor_id") @db.Uuid
+  payload   Json?    @db.JsonB
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  task  WarehouseTask @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  actor User?         @relation("TaskEventActor", fields: [actorId], references: [id])
+
+  @@index([taskId])
+  @@map("task_events")
+}
+
+model Notification {
+  id            String              @id @default(uuid()) @db.Uuid
+  companyId     String?             @map("company_id") @db.Uuid
+  userId        String?             @map("user_id") @db.Uuid
+  type          String
+  title         String
+  body          String
+  referenceType String?             @map("reference_type")
+  referenceId   String?             @map("reference_id") @db.Uuid
+  channel       NotificationChannel @default(in_app)
+  isRead        Boolean             @default(false) @map("is_read")
+  readAt        DateTime?           @map("read_at") @db.Timestamptz(6)
+  emailSent     Boolean             @default(false) @map("email_sent")
+  emailSentAt   DateTime?           @map("email_sent_at") @db.Timestamptz(6)
+  createdAt     DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  company Company? @relation(fields: [companyId], references: [id])
+  user    User?    @relation(fields: [userId], references: [id])
+
+  @@index([userId, isRead], map: "idx_notifications_user")
+  @@index([companyId, isRead], map: "idx_notifications_company")
+  @@map("notifications")
+}
+
+/// Lead capture submissions from external HTML landing pages (public form).
+model LeadFormSubmission {
+  id           String   @id @default(uuid()) @db.Uuid
+  fullName     String   @map("full_name")
+  phone        String
+  email        String
+  activityType String   @map("activity_type")
+  message      String?
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime @default(now()) @map("updated_at") @db.Timestamptz(6)
+
+  @@index([createdAt(sort: Desc)], map: "idx_lead_form_submissions_created_at_desc")
+  @@index([activityType], map: "idx_lead_form_submissions_activity_type")
+  @@map("lead_form_submissions")
+}
+
+/// Snapshot of Babel Express city list (refreshable via BabelGeoSyncService — not eternal truth).
+model BabelCity {
+  id       Int         @id
+  name     String
+  syncedAt DateTime    @default(now()) @map("synced_at") @db.Timestamptz(6)
+  areas    BabelArea[]
+
+  @@map("babel_cities")
+}
+
+model BabelArea {
+  id             Int                  @id
+  cityId         Int                  @map("city_id")
+  name           String
+  syncedAt       DateTime             @default(now()) @map("synced_at") @db.Timestamptz(6)
+  city           BabelCity            @relation(fields: [cityId], references: [id], onDelete: Cascade)
+  neighbourhoods BabelNeighbourhood[]
+
+  @@index([cityId], map: "idx_babel_areas_city")
+  @@map("babel_areas")
+}
+
+model BabelNeighbourhood {
+  id       Int       @id
+  areaId   Int       @map("area_id")
+  name     String
+  syncedAt DateTime  @default(now()) @map("synced_at") @db.Timestamptz(6)
+  area     BabelArea @relation(fields: [areaId], references: [id], onDelete: Cascade)
+
+  @@index([areaId], map: "idx_babel_neighbourhoods_area")
+  @@index([name], map: "idx_babel_neighbourhoods_name")
+  @@map("babel_neighbourhoods")
+}
+
+/// Catalog of shipping carriers (code-seeded; not Admin-created).
+model ShippingProvider {
+  id        String   @id @default(uuid()) @db.Uuid
+  code      String   @unique
+  name      String
+  enabled   Boolean  @default(true)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  connection ShippingProviderConnection?
+  shipments  CarrierShipment[]
+
+  @@map("shipping_providers")
+}
+
+/// Encrypted reseller credentials for a shipping provider (one connection per provider).
+model ShippingProviderConnection {
+  id                String                           @id @default(uuid()) @db.Uuid
+  providerId        String                           @unique @map("provider_id") @db.Uuid
+  status            ShippingProviderConnectionStatus @default(disconnected)
+  encryptedUsername String?                          @map("encrypted_username") @db.Text
+  encryptedPassword String?                          @map("encrypted_password") @db.Text
+  connectedByUserId String?                          @map("connected_by_user_id") @db.Uuid
+  lastTestedAt      DateTime?                        @map("last_tested_at") @db.Timestamptz(6)
+  lastTestStatus    String?                          @map("last_test_status")
+  lastErrorSafe     String?                          @map("last_error_safe")
+  webhookSecret     String?                          @map("webhook_secret")
+  silaEventSyncAt   DateTime?                        @map("sila_event_sync_at") @db.Timestamptz(6)
+  createdAt         DateTime                         @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime                         @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  provider    ShippingProvider @relation(fields: [providerId], references: [id], onDelete: Cascade)
+  connectedBy User?            @relation("ShippingProviderConnectedBy", fields: [connectedByUserId], references: [id], onDelete: SetNull)
+
+  @@map("shipping_provider_connections")
+}
+
+/// Single pickup address used by every carrier. Set once by a super admin.
+model ShippingOriginAddress {
+  id              String   @id @default("default")
+  contactName     String   @map("contact_name")
+  phone           String
+  city            String
+  district        String?
+  street          String
+  lat             Decimal? @db.Decimal(10, 7)
+  lng             Decimal? @db.Decimal(10, 7)
+  updatedByUserId String?  @map("updated_by_user_id") @db.Uuid
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  updatedBy User? @relation("ShippingOriginAddressUpdatedBy", fields: [updatedByUserId], references: [id], onDelete: SetNull)
+
+  @@map("shipping_origin_address")
+}
+
+/// Single USD→SYP rate used for COD collection. Manual until an automatic source succeeds.
+model ShippingFxSettings {
+  id               String    @id @default("default")
+  mode             String    @default("manual") @db.VarChar(16)
+  manualRate       Decimal?  @map("manual_rate") @db.Decimal(18, 6)
+  autoSource       String?   @map("auto_source") @db.VarChar(64)
+  lastAutoRate     Decimal?  @map("last_auto_rate") @db.Decimal(18, 6)
+  lastAutoAt       DateTime? @map("last_auto_at") @db.Timestamptz(6)
+  lastError        String?   @map("last_error")
+  /// How often the automatic source is asked again.
+  refreshHours     Int       @default(6) @map("refresh_hours")
+  /// An automatic rate older than this is not used for conversion.
+  staleHours       Int       @default(24) @map("stale_hours")
+  /// A fetched rate replaces the active one only when it moved by at least this percent (keeps rates stable).
+  minChangePercent Decimal   @default(0.5) @map("min_change_percent") @db.Decimal(6, 3)
+  updatedByUserId  String?   @map("updated_by_user_id") @db.Uuid
+  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  updatedBy User? @relation("ShippingFxSettingsUpdatedBy", fields: [updatedByUserId], references: [id], onDelete: SetNull)
+
+  @@map("shipping_fx_settings")
+}
+
+/// Singleton weight and currency assumptions for client shipping rates.
+/// Amounts are what EMDAD charges the client. They are not carrier costs.
+model ShippingFeeSettings {
+  id               String   @id @default("default")
+  currency         String   @default("USD") @db.VarChar(8)
+  baseWeightKg     Decimal? @map("base_weight_kg") @db.Decimal(12, 4)
+  incrementKg      Decimal? @map("increment_kg") @db.Decimal(12, 4)
+  incrementCharge  Decimal? @map("increment_charge") @db.Decimal(15, 4)
+  /// ceil_partial: each started increment above the included weight is billed in full.
+  roundingPolicy   String   @default("ceil_partial") @map("rounding_policy") @db.VarChar(32)
+  externalPerKg    Decimal? @map("external_per_kg") @db.Decimal(15, 4)
+  externalCurrency String?  @map("external_currency") @db.VarChar(8)
+  updatedByUserId  String?  @map("updated_by_user_id") @db.Uuid
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@map("shipping_fee_settings")
+}
+
+/// A pricing group of existing Syria hierarchy locations. One location belongs to one group per scope.
+model ShippingFeeGroup {
+  id           String   @id @default(uuid()) @db.Uuid
+  companyId    String?  @map("company_id") @db.Uuid
+  nameAr       String   @map("name_ar")
+  nameEn       String?  @map("name_en")
+  /// Display label chosen by the admin (region, rural, mixed, custom). Not a resolver rule.
+  areaCategory String   @default("custom") @map("area_category") @db.VarChar(32)
+  baseRate     Decimal  @map("base_rate") @db.Decimal(15, 4)
+  active       Boolean  @default(true)
+  sortOrder    Int      @default(0) @map("sort_order")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  company   Company?                   @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  locations ShippingFeeGroupLocation[]
+
+  @@index([companyId], map: "idx_shipping_fee_groups_company")
+  @@index([active, sortOrder], map: "idx_shipping_fee_groups_active_sort")
+  @@map("shipping_fee_groups")
+}
+
+model ShippingFeeGroupLocation {
+  id               String  @id @default(uuid()) @db.Uuid
+  groupId          String  @map("group_id") @db.Uuid
+  companyId        String? @map("company_id") @db.Uuid
+  /// governorate [+ city/region] [+ town], joined by the hierarchy separator. Exact key, not a name search.
+  locationKey      String  @map("location_key")
+  level            String  @db.VarChar(16)
+  governorate      String
+  cityRegion       String? @map("city_region")
+  townNeighborhood String? @map("town_neighborhood")
+
+  group   ShippingFeeGroup @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  company Company?         @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@index([groupId], map: "idx_shipping_fee_group_locations_group")
+  @@index([companyId, locationKey], map: "idx_shipping_fee_group_locations_lookup")
+  @@map("shipping_fee_group_locations")
+}
+
+/// Idempotent carrier shipment records for outbound orders.
+model CarrierShipment {
+  id                         String                @id @default(uuid()) @db.Uuid
+  outboundOrderId            String                @map("outbound_order_id") @db.Uuid
+  providerId                 String                @map("provider_id") @db.Uuid
+  providerCode               String                @map("provider_code")
+  externalAwb                String?               @map("external_awb")
+  trackingNumber             String?               @map("tracking_number")
+  status                     CarrierShipmentStatus @default(pending)
+  shippingCost               Decimal?              @map("shipping_cost") @db.Decimal(15, 4)
+  currency                   String?
+  lastErrorSafe              String?               @map("last_error_safe")
+  rawResultMeta              Json?                 @map("raw_result_meta") @db.JsonB
+  lastTrackingStatus         String?               @map("last_tracking_status")
+  originalCarrierStatus      String?               @map("original_carrier_status")
+  originalCarrierDescription String?               @map("original_carrier_description")
+  lastTrackingAt             DateTime?             @map("last_tracking_at") @db.Timestamptz(6)
+  nextPollAt                 DateTime?             @map("next_poll_at") @db.Timestamptz(6)
+  pollAttemptsCount          Int                   @default(0) @map("poll_attempts_count")
+  /// Set when a pre-dispatch carrier cancel unlinks this shipment from the active order view.
+  supersededAt               DateTime?             @map("superseded_at") @db.Timestamptz(6)
+  /// Provider event time of the cost currently stored in shippingCost. Older events must not overwrite it.
+  shippingCostEventAt        DateTime?             @map("shipping_cost_event_at") @db.Timestamptz(6)
+  shippingCostSource         String?               @map("shipping_cost_source") @db.VarChar(16)
+  costPaidAt                 DateTime?             @map("cost_paid_at") @db.Timestamptz(6)
+  costPaidReference          String?               @map("cost_paid_reference")
+  createdAt                  DateTime              @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt                  DateTime              @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  outboundOrder OutboundOrder          @relation(fields: [outboundOrderId], references: [id], onDelete: Cascade)
+  provider      ShippingProvider       @relation(fields: [providerId], references: [id])
+  events        CarrierShipmentEvent[]
+  costChanges   CarrierCostChange[]
+
+  @@index([outboundOrderId], map: "idx_carrier_shipments_outbound")
+  @@index([providerId, status], map: "idx_carrier_shipments_provider")
+  @@index([externalAwb], map: "idx_carrier_shipments_awb")
+  @@map("carrier_shipments")
+}
+
+/// Audit log and idempotency tracking for external carrier webhook and polling events.
+model CarrierShipmentEvent {
+  id                    String    @id @default(uuid()) @db.Uuid
+  carrierShipmentId     String?   @map("carrier_shipment_id") @db.Uuid
+  providerCode          String    @map("provider_code")
+  externalEventId       String?   @map("external_event_id")
+  awb                   String?
+  eventType             String    @map("event_type")
+  normalizedStatus      String?   @map("normalized_status")
+  originalCarrierStatus String?   @map("original_carrier_status")
+  eventDescription      String?   @map("event_description")
+  eventTimestamp        DateTime? @map("event_timestamp") @db.Timestamptz(6)
+  sourceType            String?   @map("source_type") @db.VarChar(32)
+  isCarrierEvent        Boolean   @default(true) @map("is_carrier_event")
+  locationText          String?   @map("location_text")
+  notes                 String?
+  status                String    @default("processed")
+  payloadHash           String    @map("payload_hash")
+  payload               Json      @db.JsonB
+  errorMessage          String?   @map("error_message")
+  processedAt           DateTime? @map("processed_at") @db.Timestamptz(6)
+  createdAt             DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  carrierShipment CarrierShipment? @relation(fields: [carrierShipmentId], references: [id], onDelete: SetNull)
+
+  @@index([providerCode, externalEventId], map: "idx_carrier_events_provider_event_id")
+  @@index([awb], map: "idx_carrier_events_awb")
+  @@index([payloadHash], map: "idx_carrier_events_payload_hash")
+  @@index([carrierShipmentId, eventTimestamp(sort: Desc)], map: "idx_carrier_events_shipment_time")
+  @@map("carrier_shipment_events")
+}
+
+/// Auditable actual carrier cost changes. Does not touch the client shipping fee.
+model CarrierCostChange {
+  id                String    @id @default(uuid()) @db.Uuid
+  carrierShipmentId String    @map("carrier_shipment_id") @db.Uuid
+  previousAmount    Decimal?  @map("previous_amount") @db.Decimal(15, 4)
+  previousCurrency  String?   @map("previous_currency") @db.VarChar(8)
+  amount            Decimal   @db.Decimal(15, 4)
+  currency          String?   @db.VarChar(8)
+  providerCode      String    @map("provider_code")
+  externalEventId   String?   @map("external_event_id")
+  eventAt           DateTime? @map("event_at") @db.Timestamptz(6)
+  source            String    @db.VarChar(16)
+  applied           Boolean   @default(true)
+  skipReason        String?   @map("skip_reason")
+  createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  carrierShipment CarrierShipment @relation(fields: [carrierShipmentId], references: [id], onDelete: Cascade)
+
+  @@index([carrierShipmentId, createdAt(sort: Desc)], map: "idx_carrier_cost_changes_shipment")
+  @@index([providerCode, externalEventId], map: "idx_carrier_cost_changes_event")
+  @@map("carrier_cost_changes")
+}
+
+/// Admin bulk shipping processing job (audit + progress).
+model BulkShippingJob {
+  id                 String                @id @default(uuid()) @db.Uuid
+  status             BulkShippingJobStatus @default(pending)
+  triggeredByUserId  String                @map("triggered_by_user_id") @db.Uuid
+  totalCount         Int                   @map("total_count")
+  successCount       Int                   @default(0) @map("success_count")
+  failedCount        Int                   @default(0) @map("failed_count")
+  skippedCount       Int                   @default(0) @map("skipped_count")
+  progressPercent    Int                   @default(0) @map("progress_percent") @db.SmallInt
+  estimatedTotalCost Decimal?              @map("estimated_total_cost") @db.Decimal(15, 4)
+  estimatedCurrency  String?               @map("estimated_currency")
+  errorMessage       String?               @map("error_message")
+  startedAt          DateTime?             @map("started_at") @db.Timestamptz(6)
+  completedAt        DateTime?             @map("completed_at") @db.Timestamptz(6)
+  createdAt          DateTime              @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime              @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  triggeredBy User                  @relation("BulkShippingTriggeredBy", fields: [triggeredByUserId], references: [id])
+  items       BulkShippingJobItem[]
+
+  @@index([status, createdAt(sort: Desc)], map: "idx_bulk_shipping_jobs_status_created")
+  @@index([triggeredByUserId, createdAt(sort: Desc)], map: "idx_bulk_shipping_jobs_triggered_by")
+  @@map("bulk_shipping_jobs")
+}
+
+model BulkShippingJobItem {
+  id                      String                 @id @default(uuid()) @db.Uuid
+  jobId                   String                 @map("job_id") @db.Uuid
+  outboundOrderId         String                 @map("outbound_order_id") @db.Uuid
+  status                  BulkShippingItemStatus @default(pending)
+  selectedProviderCode    String                 @map("selected_provider_code")
+  recommendedProviderCode String?                @map("recommended_provider_code")
+  quotedPrice             Decimal?               @map("quoted_price") @db.Decimal(15, 4)
+  quotedCurrency          String?                @map("quoted_currency")
+  externalAwb             String?                @map("external_awb")
+  labelCapability         String?                @map("label_capability") @db.VarChar(32)
+  lastErrorSafe           String?                @map("last_error_safe")
+  processedAt             DateTime?              @map("processed_at") @db.Timestamptz(6)
+  createdAt               DateTime               @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt               DateTime               @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  job           BulkShippingJob @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  outboundOrder OutboundOrder   @relation(fields: [outboundOrderId], references: [id], onDelete: Cascade)
+
+  @@unique([jobId, outboundOrderId], map: "uq_bulk_shipping_job_item_order")
+  @@index([jobId, status], map: "idx_bulk_shipping_job_items_job_status")
+  @@index([outboundOrderId], map: "idx_bulk_shipping_job_items_outbound")
+  @@map("bulk_shipping_job_items")
+}
+
+// ==========================================
+// Financial Management System (MVP)
+// ==========================================
+
+enum FinancialAccountStatus {
+  active
+  restricted
+  frozen
+
+  @@map("financial_account_status")
+}
+
+enum FinancialTransactionType {
+  credit
+  debit
+
+  @@map("financial_transaction_type")
+}
+
+enum FinancialTransactionCategory {
+  cod_credit
+  shipping_fee
+  manual_adjustment
+  payout_disbursement
+  return_fee
+  subscription_fee
+  fulfillment_fee
+  other
+
+  @@map("financial_transaction_category")
+}
+
+enum FinancialTransactionStatus {
+  posted
+  reversed
+
+  @@map("financial_transaction_status")
+}
+
+enum ClientPayoutStatus {
+  requested
+  approved
+  rejected
+  paid
+  failed
+
+  @@map("client_payout_status")
+}
+
+model ClientFinancialAccount {
+  id                String                 @id @default(uuid()) @db.Uuid
+  companyId         String                 @unique @map("company_id") @db.Uuid
+  currentBalance    Decimal                @default(0) @map("current_balance") @db.Decimal(15, 4)
+  availableBalance  Decimal                @default(0) @map("available_balance") @db.Decimal(15, 4)
+  pendingBalance    Decimal                @default(0) @map("pending_balance") @db.Decimal(15, 4)
+  payoutLocked      Decimal                @default(0) @map("payout_locked") @db.Decimal(15, 4)
+  totalCredits      Decimal                @default(0) @map("total_credits") @db.Decimal(15, 4)
+  totalDebits       Decimal                @default(0) @map("total_debits") @db.Decimal(15, 4)
+  currency          String                 @default("USD")
+  status            FinancialAccountStatus @default(active)
+  lastTransactionAt DateTime?              @map("last_transaction_at") @db.Timestamptz(6)
+  createdAt         DateTime               @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime               @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@index([status], map: "idx_financial_accounts_status")
+  @@map("client_financial_accounts")
+}
+
+model FinancialTransaction {
+  id                String                       @id @default(uuid()) @db.Uuid
+  companyId         String                       @map("company_id") @db.Uuid
+  transactionNumber String                       @unique @map("transaction_number") @db.VarChar(64)
+  type              FinancialTransactionType
+  category          FinancialTransactionCategory
+  amount            Decimal                      @db.Decimal(15, 4)
+  currency          String                       @default("USD")
+  description       String
+  referenceType     String?                      @map("reference_type") @db.VarChar(64)
+  referenceId       String?                      @map("reference_id") @db.VarChar(128)
+  status            FinancialTransactionStatus   @default(posted)
+  idempotencyKey    String?                      @unique @map("idempotency_key") @db.VarChar(128)
+  metadata          Json?                        @db.JsonB
+  createdBy         String?                      @map("created_by") @db.Uuid
+  createdAt         DateTime                     @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime                     @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@index([companyId, createdAt(sort: Desc)], map: "idx_financial_txns_company_created")
+  @@index([referenceType, referenceId], map: "idx_financial_txns_reference")
+  @@index([category], map: "idx_financial_txns_category")
+  @@map("financial_transactions")
+}
+
+model ClientPayoutRequest {
+  id              String             @id @default(uuid()) @db.Uuid
+  payoutNumber    String             @unique @map("payout_number") @db.VarChar(64)
+  companyId       String             @map("company_id") @db.Uuid
+  amount          Decimal            @db.Decimal(15, 4)
+  currency        String             @default("USD")
+  status          ClientPayoutStatus @default(requested)
+  bankName        String?            @map("bank_name")
+  accountHolder   String?            @map("account_holder")
+  accountNumber   String?            @map("account_number")
+  iban            String?            @map("iban")
+  notes           String?
+  rejectionReason String?            @map("rejection_reason")
+  payoutReference String?            @map("payout_reference")
+  requestedBy     String?            @map("requested_by") @db.Uuid
+  reviewedBy      String?            @map("reviewed_by") @db.Uuid
+  reviewedAt      DateTime?          @map("reviewed_at") @db.Timestamptz(6)
+  paidAt          DateTime?          @map("paid_at") @db.Timestamptz(6)
+  createdAt       DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime           @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@index([companyId, status], map: "idx_client_payouts_company_status")
+  @@index([status, createdAt(sort: Desc)], map: "idx_client_payouts_status_created")
+  @@map("client_payout_requests")
+}
+
+model FinancialPolicy {
+  id          String   @id @default(uuid()) @db.Uuid
+  key         String   @unique @db.VarChar(64)
+  value       String
+  description String?
+  updatedBy   String?  @map("updated_by") @db.Uuid
+  updatedAt   DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@map("financial_policies")
+}
+
+/// A URL a client registers to hear about order changes. The signing secret is stored encrypted.
+model ClientWebhookEndpoint {
+  id                  String    @id @default(uuid()) @db.Uuid
+  companyId           String    @map("company_id") @db.Uuid
+  url                 String
+  secretEnc           String    @map("secret_enc")
+  isActive            Boolean   @default(true) @map("is_active")
+  consecutiveFailures Int       @default(0) @map("consecutive_failures")
+  lastSuccessAt       DateTime? @map("last_success_at") @db.Timestamptz(6)
+  lastFailureAt       DateTime? @map("last_failure_at") @db.Timestamptz(6)
+  lastError           String?   @map("last_error")
+  /// Orders changed after this moment have not been looked at yet.
+  cursorAt            DateTime  @default(now()) @map("cursor_at") @db.Timestamptz(6)
+  createdByUserId     String?   @map("created_by_user_id") @db.Uuid
+  createdAt           DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt           DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  company    Company                   @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  deliveries ClientWebhookDelivery[]
+  states     ClientWebhookOrderState[]
+
+  @@index([companyId], map: "idx_client_webhook_endpoints_company")
+  @@map("client_webhook_endpoints")
+}
+
+/// The last status already announced to an endpoint for an order, so only real changes are sent.
+model ClientWebhookOrderState {
+  endpointId String   @map("endpoint_id") @db.Uuid
+  orderId    String   @map("order_id") @db.Uuid
+  lastStatus String   @map("last_status") @db.VarChar(40)
+  updatedAt  DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  endpoint ClientWebhookEndpoint @relation(fields: [endpointId], references: [id], onDelete: Cascade)
+
+  @@id([endpointId, orderId])
+  @@map("client_webhook_order_state")
+}
+
+model ClientWebhookDelivery {
+  id             String    @id @default(uuid()) @db.Uuid
+  endpointId     String    @map("endpoint_id") @db.Uuid
+  event          String    @db.VarChar(40)
+  orderNumber    String?   @map("order_number")
+  payload        Json
+  /// pending | delivered | failed
+  status         String    @default("pending") @db.VarChar(16)
+  attempts       Int       @default(0)
+  nextAttemptAt  DateTime  @default(now()) @map("next_attempt_at") @db.Timestamptz(6)
+  lastHttpStatus Int?      @map("last_http_status")
+  lastError      String?   @map("last_error")
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  deliveredAt    DateTime? @map("delivered_at") @db.Timestamptz(6)
+
+  endpoint ClientWebhookEndpoint @relation(fields: [endpointId], references: [id], onDelete: Cascade)
+
+  @@index([status, nextAttemptAt], map: "idx_client_webhook_deliveries_due")
+  @@index([endpointId, createdAt(sort: Desc)], map: "idx_client_webhook_deliveries_endpoint")
+  @@map("client_webhook_deliveries")
+}
+
+model GoogleOAuthSettings {
+  id                   String    @id @default("default")
+  /// AES-256-GCM encrypted Google OAuth Client ID
+  encryptedClientId    String?   @map("encrypted_client_id") @db.Text
+  /// AES-256-GCM encrypted Google OAuth Client Secret
+  encryptedClientSecret String?  @map("encrypted_client_secret") @db.Text
+  redirectUri          String?   @map("redirect_uri") @db.Text
+  lastTestAt           DateTime? @map("last_test_at") @db.Timestamptz(6)
+  lastTestStatus       String?   @map("last_test_status") @db.VarChar(16)
+  lastTestError        String?   @map("last_test_error") @db.Text
+  updatedByUserId      String?   @map("updated_by_user_id") @db.Uuid
+  createdAt            DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt            DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  updatedBy User? @relation("GoogleOAuthSettingsUpdatedBy", fields: [updatedByUserId], references: [id], onDelete: SetNull)
+
+  @@map("google_oauth_settings")
+}
+
+model PasswordResetToken {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  code      String   @db.VarChar(6)
+  expiresAt DateTime @map("expires_at") @db.Timestamptz(6)
+  used      Boolean  @default(false)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  user User @relation("PasswordResetTokens", fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("password_reset_tokens")
+}
+
+model ClientGoogleToken {
+  id           String   @id @default(uuid()) @db.Uuid
+  userId       String   @unique @map("user_id") @db.Uuid
+  accessToken  String   @map("access_token") @db.Text
+  refreshToken String?  @map("refresh_token") @db.Text
+  expiresAt    DateTime @map("expires_at") @db.Timestamptz(6)
+  scope        String?  @db.Text
+  sheetId      String?  @map("sheet_id") @db.Text
+  sheetUrl     String?  @map("sheet_url") @db.Text
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user User @relation("ClientGoogleToken", fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("client_google_tokens")
+}

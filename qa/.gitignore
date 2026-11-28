@@ -1,0 +1,7 @@
+test-results/
+reports/
+.auth/
+playwright-report/
+
+.env.qa
+.env.qa.*

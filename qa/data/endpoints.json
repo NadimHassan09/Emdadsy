@@ -1,0 +1,6989 @@
+[
+ {
+  "id": "E001",
+  "module": "adjustments",
+  "method": "POST",
+  "path": "/adjustments",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": []
+ },
+ {
+  "id": "E002",
+  "module": "adjustments",
+  "method": "GET",
+  "path": "/adjustments",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": []
+ },
+ {
+  "id": "E003",
+  "module": "adjustments",
+  "method": "GET",
+  "path": "/adjustments/:id",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E004",
+  "module": "adjustments",
+  "method": "PATCH",
+  "path": "/adjustments/:id",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E005",
+  "module": "adjustments",
+  "method": "POST",
+  "path": "/adjustments/:id/lines",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E006",
+  "module": "adjustments",
+  "method": "PATCH",
+  "path": "/adjustments/:id/lines/:lineId",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": [
+   "id",
+   "lineId"
+  ]
+ },
+ {
+  "id": "E007",
+  "module": "adjustments",
+  "method": "POST",
+  "path": "/adjustments/:id/approve",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E008",
+  "module": "adjustments",
+  "method": "POST",
+  "path": "/adjustments/:id/cancel",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E009",
+  "module": "audit-logs",
+  "method": "GET",
+  "path": "/audit-logs/policy",
+  "realm": "admin",
+  "public": false,
+  "guards": [
+   "RolesGuard"
+  ],
+  "params": []
+ },
+ {
+  "id": "E010",
+  "module": "audit-logs",
+  "method": "GET",
+  "path": "/audit-logs/export",
+  "realm": "admin",
+  "public": false,
+  "guards": [
+   "RolesGuard"
+  ],
+  "params": []
+ },
+ {
+  "id": "E011",
+  "module": "audit-logs",
+  "method": "GET",
+  "path": "/audit-logs/archival-candidates",
+  "realm": "admin",
+  "public": false,
+  "guards": [
+   "RolesGuard"
+  ],
+  "params": []
+ },
+ {
+  "id": "E012",
+  "module": "audit-logs",
+  "method": "GET",
+  "path": "/audit-logs",
+  "realm": "admin",
+  "public": false,
+  "guards": [
+   "RolesGuard"
+  ],
+  "params": []
+ },
+ {
+  "id": "E013",
+  "module": "audit-logs",
+  "method": "GET",
+  "path": "/audit-logs/:id",
+  "realm": "admin",
+  "public": false,
+  "guards": [
+   "RolesGuard"
+  ],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E014",
+  "module": "auth",
+  "method": "POST",
+  "path": "/auth/login",
+  "realm": "admin",
+  "public": true,
+  "guards": [],
+  "params": []
+ },
+ {
+  "id": "E015",
+  "module": "auth",
+  "method": "POST",
+  "path": "/auth/refresh",
+  "realm": "admin",
+  "public": true,
+  "guards": [],
+  "params": []
+ },
+ {
+  "id": "E016",
+  "module": "auth",
+  "method": "POST",
+  "path": "/auth/logout",
+  "realm": "admin",
+  "public": true,
+  "guards": [],
+  "params": []
+ },
+ {
+  "id": "E017",
+  "module": "auth",
+  "method": "GET",
+  "path": "/auth/me",
+  "realm": "admin",
+  "public": true,
+  "guards": [],
+  "params": []
+ },
+ {
+  "id": "E018",
+  "module": "auth",
+  "method": "GET",
+  "path": "/auth/google/status",
+  "realm": "admin",
+  "public": true,
+  "guards": [],
+  "params": []
+ },
+ {
+  "id": "E019",
+  "module": "auth",
+  "method": "GET",
+  "path": "/auth/google/login",
+  "realm": "admin",
+  "public": true,
+  "guards": [],
+  "params": []
+ },
+ {
+  "id": "E020",
+  "module": "auth",
+  "method": "GET",
+  "path": "/auth/google/link",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": []
+ },
+ {
+  "id": "E021",
+  "module": "auth",
+  "method": "GET",
+  "path": "/auth/google/callback",
+  "realm": "admin",
+  "public": true,
+  "guards": [],
+  "params": []
+ },
+ {
+  "id": "E022",
+  "module": "auth",
+  "method": "POST",
+  "path": "/auth/google/unlink",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": []
+ },
+ {
+  "id": "E023",
+  "module": "auth",
+  "method": "POST",
+  "path": "/auth/avatar",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": []
+ },
+ {
+  "id": "E024",
+  "module": "auth",
+  "method": "DELETE",
+  "path": "/auth/avatar",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": []
+ },
+ {
+  "id": "E025",
+  "module": "auth",
+  "method": "PATCH",
+  "path": "/auth/profile",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": []
+ },
+ {
+  "id": "E026",
+  "module": "auth",
+  "method": "POST",
+  "path": "/auth/change-password",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": []
+ },
+ {
+  "id": "E027",
+  "module": "auth",
+  "method": "POST",
+  "path": "/auth/request-reset",
+  "realm": "admin",
+  "public": true,
+  "guards": [],
+  "params": []
+ },
+ {
+  "id": "E028",
+  "module": "auth",
+  "method": "POST",
+  "path": "/auth/reset-password",
+  "realm": "admin",
+  "public": true,
+  "guards": [],
+  "params": []
+ },
+ {
+  "id": "E029",
+  "module": "backups",
+  "method": "GET",
+  "path": "/integrations/google-drive/auth-url",
+  "realm": "admin",
+  "public": false,
+  "guards": [
+   "RolesGuard"
+  ],
+  "params": []
+ },
+ {
+  "id": "E030",
+  "module": "backups",
+  "method": "GET",
+  "path": "/integrations/google-drive/callback",
+  "realm": "admin",
+  "public": true,
+  "guards": [
+   "RolesGuard"
+  ],
+  "params": []
+ },
+ {
+  "id": "E031",
+  "module": "backups",
+  "method": "DELETE",
+  "path": "/integrations/google-drive",
+  "realm": "admin",
+  "public": false,
+  "guards": [
+   "RolesGuard"
+  ],
+  "params": []
+ },
+ {
+  "id": "E032",
+  "module": "backups",
+  "method": "POST",
+  "path": "/integrations/google-drive/test",
+  "realm": "admin",
+  "public": false,
+  "guards": [
+   "RolesGuard"
+  ],
+  "params": []
+ },
+ {
+  "id": "E033",
+  "module": "backups",
+  "method": "GET",
+  "path": "/integrations/google-drive/status",
+  "realm": "admin",
+  "public": false,
+  "guards": [
+   "RolesGuard"
+  ],
+  "params": []
+ },
+ {
+  "id": "E034",
+  "module": "backups",
+  "method": "GET",
+  "path": "/backups/manual-cooldown",
+  "realm": "admin",
+  "public": false,
+  "guards": [
+   "RolesGuard",
+   "SuperAdminGuard"
+  ],
+  "params": []
+ },
+ {
+  "id": "E035",
+  "module": "backups",
+  "method": "PUT",
+  "path": "/backups/manual-cooldown",
+  "realm": "admin",
+  "public": false,
+  "guards": [
+   "RolesGuard",
+   "SuperAdminGuard"
+  ],
+  "params": []
+ },
+ {
+  "id": "E036",
+  "module": "backups",
+  "method": "GET",
+  "path": "/backups/retention/policies",
+  "realm": "admin",
+  "public": false,
+  "guards": [
+   "RolesGuard"
+  ],
+  "params": []
+ },
+ {
+  "id": "E037",
+  "module": "backups",
+  "method": "GET",
+  "path": "/backups/retention/preview",
+  "realm": "admin",
+  "public": false,
+  "guards": [
+   "RolesGuard"
+  ],
+  "params": []
+ },
+ {
+  "id": "E038",
+  "module": "backups",
+  "method": "POST",
+  "path": "/backups/retention/cleanup",
+  "realm": "admin",
+  "public": false,
+  "guards": [
+   "RolesGuard"
+  ],
+  "params": []
+ },
+ {
+  "id": "E039",
+  "module": "backups",
+  "method": "GET",
+  "path": "/backups/retention/drive/policies",
+  "realm": "admin",
+  "public": false,
+  "guards": [
+   "RolesGuard"
+  ],
+  "params": []
+ },
+ {
+  "id": "E040",
+  "module": "backups",
+  "method": "GET",
+  "path": "/backups/retention/drive/preview",
+  "realm": "admin",
+  "public": false,
+  "guards": [
+   "RolesGuard"
+  ],
+  "params": []
+ },
+ {
+  "id": "E041",
+  "module": "backups",
+  "method": "POST",
+  "path": "/backups/retention/drive/cleanup",
+  "realm": "admin",
+  "public": false,
+  "guards": [
+   "RolesGuard"
+  ],
+  "params": []
+ },
+ {
+  "id": "E042",
+  "module": "backups",
+  "method": "GET",
+  "path": "/backups/schedules",
+  "realm": "admin",
+  "public": false,
+  "guards": [
+   "RolesGuard"
+  ],
+  "params": []
+ },
+ {
+  "id": "E043",
+  "module": "backups",
+  "method": "GET",
+  "path": "/backups/schedules/:id",
+  "realm": "admin",
+  "public": false,
+  "guards": [
+   "RolesGuard"
+  ],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E044",
+  "module": "backups",
+  "method": "POST",
+  "path": "/backups/schedules",
+  "realm": "admin",
+  "public": false,
+  "guards": [
+   "RolesGuard"
+  ],
+  "params": []
+ },
+ {
+  "id": "E045",
+  "module": "backups",
+  "method": "PATCH",
+  "path": "/backups/schedules/:id",
+  "realm": "admin",
+  "public": false,
+  "guards": [
+   "RolesGuard"
+  ],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E046",
+  "module": "backups",
+  "method": "POST",
+  "path": "/backups/schedules/:id/run-now",
+  "realm": "admin",
+  "public": false,
+  "guards": [
+   "RolesGuard"
+  ],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E047",
+  "module": "backups",
+  "method": "GET",
+  "path": "/backups/storage-policy",
+  "realm": "admin",
+  "public": false,
+  "guards": [
+   "RolesGuard"
+  ],
+  "params": []
+ },
+ {
+  "id": "E048",
+  "module": "backups",
+  "method": "PUT",
+  "path": "/backups/storage-policy",
+  "realm": "admin",
+  "public": false,
+  "guards": [
+   "RolesGuard"
+  ],
+  "params": []
+ },
+ {
+  "id": "E049",
+  "module": "backups",
+  "method": "GET",
+  "path": "/backups/health",
+  "realm": "admin",
+  "public": false,
+  "guards": [
+   "RolesGuard"
+  ],
+  "params": []
+ },
+ {
+  "id": "E050",
+  "module": "backups",
+  "method": "POST",
+  "path": "/backups/health/evaluate-alerts",
+  "realm": "admin",
+  "public": false,
+  "guards": [
+   "RolesGuard"
+  ],
+  "params": []
+ },
+ {
+  "id": "E051",
+  "module": "backups",
+  "method": "GET",
+  "path": "/backups/operations/active",
+  "realm": "admin",
+  "public": false,
+  "guards": [
+   "RolesGuard"
+  ],
+  "params": []
+ },
+ {
+  "id": "E052",
+  "module": "backups",
+  "method": "POST",
+  "path": "/backups/upload",
+  "realm": "admin",
+  "public": false,
+  "guards": [
+   "RolesGuard"
+  ],
+  "params": []
+ },
+ {
+  "id": "E053",
+  "module": "backups",
+  "method": "POST",
+  "path": "/backups/factory-reset",
+  "realm": "admin",
+  "public": false,
+  "guards": [
+   "RolesGuard"
+  ],
+  "params": []
+ },
+ {
+  "id": "E054",
+  "module": "backups",
+  "method": "POST",
+  "path": "/backups",
+  "realm": "admin",
+  "public": false,
+  "guards": [
+   "RolesGuard"
+  ],
+  "params": []
+ },
+ {
+  "id": "E055",
+  "module": "backups",
+  "method": "GET",
+  "path": "/backups",
+  "realm": "admin",
+  "public": false,
+  "guards": [
+   "RolesGuard"
+  ],
+  "params": []
+ },
+ {
+  "id": "E056",
+  "module": "backups",
+  "method": "POST",
+  "path": "/backups/:id/sync-drive",
+  "realm": "admin",
+  "public": false,
+  "guards": [
+   "RolesGuard"
+  ],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E057",
+  "module": "backups",
+  "method": "POST",
+  "path": "/backups/:id/restore",
+  "realm": "admin",
+  "public": false,
+  "guards": [
+   "RolesGuard"
+  ],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E058",
+  "module": "backups",
+  "method": "GET",
+  "path": "/backups/:id/status",
+  "realm": "admin",
+  "public": false,
+  "guards": [
+   "RolesGuard"
+  ],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E059",
+  "module": "backups",
+  "method": "POST",
+  "path": "/backups/:id/download-url",
+  "realm": "admin",
+  "public": false,
+  "guards": [
+   "RolesGuard"
+  ],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E060",
+  "module": "backups",
+  "method": "GET",
+  "path": "/backups/:id/download",
+  "realm": "admin",
+  "public": false,
+  "guards": [
+   "RolesGuard"
+  ],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E061",
+  "module": "backups",
+  "method": "GET",
+  "path": "/backups/:id",
+  "realm": "admin",
+  "public": false,
+  "guards": [
+   "RolesGuard"
+  ],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E062",
+  "module": "billing",
+  "method": "GET",
+  "path": "/billing/storage-usage",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": []
+ },
+ {
+  "id": "E063",
+  "module": "billing",
+  "method": "GET",
+  "path": "/billing/incentive-check",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": []
+ },
+ {
+  "id": "E064",
+  "module": "billing",
+  "method": "GET",
+  "path": "/billing/invoice-orders",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": []
+ },
+ {
+  "id": "E065",
+  "module": "billing",
+  "method": "GET",
+  "path": "/billing/capacity",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": []
+ },
+ {
+  "id": "E066",
+  "module": "billing",
+  "method": "GET",
+  "path": "/billing/companies/:companyId/storage",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": [
+   "companyId"
+  ]
+ },
+ {
+  "id": "E067",
+  "module": "billing",
+  "method": "GET",
+  "path": "/billing/plans",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": []
+ },
+ {
+  "id": "E068",
+  "module": "billing",
+  "method": "GET",
+  "path": "/billing/plans/:id",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E069",
+  "module": "billing",
+  "method": "POST",
+  "path": "/billing/plans",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": []
+ },
+ {
+  "id": "E070",
+  "module": "billing",
+  "method": "PATCH",
+  "path": "/billing/plans/:id",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E071",
+  "module": "billing",
+  "method": "POST",
+  "path": "/billing/plans/:id/renew",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E072",
+  "module": "billing",
+  "method": "GET",
+  "path": "/billing/cycles",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": []
+ },
+ {
+  "id": "E073",
+  "module": "billing",
+  "method": "GET",
+  "path": "/billing/cycles/expiring-soon",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": []
+ },
+ {
+  "id": "E074",
+  "module": "billing",
+  "method": "GET",
+  "path": "/billing/cycles/:id",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E075",
+  "module": "billing",
+  "method": "POST",
+  "path": "/billing/cycles/:id/renew",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E076",
+  "module": "billing",
+  "method": "GET",
+  "path": "/billing/invoices",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": []
+ },
+ {
+  "id": "E077",
+  "module": "billing",
+  "method": "GET",
+  "path": "/billing/invoices/export",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": []
+ },
+ {
+  "id": "E078",
+  "module": "billing",
+  "method": "POST",
+  "path": "/billing/invoices/ad-hoc",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": []
+ },
+ {
+  "id": "E079",
+  "module": "billing",
+  "method": "GET",
+  "path": "/billing/charge-rules/:companyId",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": [
+   "companyId"
+  ]
+ },
+ {
+  "id": "E080",
+  "module": "billing",
+  "method": "PUT",
+  "path": "/billing/charge-rules/:companyId",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": [
+   "companyId"
+  ]
+ },
+ {
+  "id": "E081",
+  "module": "billing",
+  "method": "POST",
+  "path": "/billing/invoices/on-demand/preview",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": []
+ },
+ {
+  "id": "E082",
+  "module": "billing",
+  "method": "POST",
+  "path": "/billing/invoices/on-demand",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": []
+ },
+ {
+  "id": "E083",
+  "module": "billing",
+  "method": "POST",
+  "path": "/billing/invoices/:id/settle",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E084",
+  "module": "billing",
+  "method": "GET",
+  "path": "/billing/invoices/:id/breakdown",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E085",
+  "module": "billing",
+  "method": "PATCH",
+  "path": "/billing/invoices/:id/order-items/:orderItemId",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": [
+   "id",
+   "orderItemId"
+  ]
+ },
+ {
+  "id": "E086",
+  "module": "billing",
+  "method": "GET",
+  "path": "/billing/dashboard/summary",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": []
+ },
+ {
+  "id": "E087",
+  "module": "billing",
+  "method": "GET",
+  "path": "/billing/dashboard/expiring-buckets",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": []
+ },
+ {
+  "id": "E088",
+  "module": "billing",
+  "method": "GET",
+  "path": "/billing/preview",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": []
+ },
+ {
+  "id": "E089",
+  "module": "billing",
+  "method": "GET",
+  "path": "/billing/dashboard/overdue-clients",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": []
+ },
+ {
+  "id": "E090",
+  "module": "billing",
+  "method": "GET",
+  "path": "/billing/dashboard/recent-invoices",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": []
+ },
+ {
+  "id": "E091",
+  "module": "billing",
+  "method": "GET",
+  "path": "/billing/dashboard/suspended-accounts",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": []
+ },
+ {
+  "id": "E092",
+  "module": "billing",
+  "method": "GET",
+  "path": "/billing/invoices/:id",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E093",
+  "module": "billing",
+  "method": "GET",
+  "path": "/billing/invoices/:id/pdf",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E094",
+  "module": "billing",
+  "method": "PATCH",
+  "path": "/billing/invoices/:id",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E095",
+  "module": "billing",
+  "method": "POST",
+  "path": "/billing/invoices/:id/issue",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E096",
+  "module": "billing",
+  "method": "PATCH",
+  "path": "/billing/invoices/:id/status",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E097",
+  "module": "billing",
+  "method": "POST",
+  "path": "/billing/invoices/:id/lines",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E098",
+  "module": "billing",
+  "method": "PATCH",
+  "path": "/billing/invoices/:id/lines/:lineId",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": [
+   "id",
+   "lineId"
+  ]
+ },
+ {
+  "id": "E099",
+  "module": "billing",
+  "method": "DELETE",
+  "path": "/billing/invoices/:id/lines/:lineId",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": [
+   "id",
+   "lineId"
+  ]
+ },
+ {
+  "id": "E100",
+  "module": "billing",
+  "method": "GET",
+  "path": "/billing/order-charges",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": []
+ },
+ {
+  "id": "E101",
+  "module": "billing",
+  "method": "POST",
+  "path": "/billing/order-charges",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": []
+ },
+ {
+  "id": "E102",
+  "module": "billing",
+  "method": "PATCH",
+  "path": "/billing/order-charges/:id",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E103",
+  "module": "billing",
+  "method": "DELETE",
+  "path": "/billing/order-charges/:id",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E104",
+  "module": "client-portal",
+  "method": "GET",
+  "path": "/client/apis",
+  "realm": "client",
+  "public": false,
+  "guards": [
+   "JwtClientAuthGuard"
+  ],
+  "params": []
+ },
+ {
+  "id": "E105",
+  "module": "client-portal",
+  "method": "POST",
+  "path": "/client/apis",
+  "realm": "client",
+  "public": false,
+  "guards": [
+   "JwtClientAuthGuard"
+  ],
+  "params": []
+ },
+ {
+  "id": "E106",
+  "module": "client-portal",
+  "method": "GET",
+  "path": "/client/apis/docs/:scope",
+  "realm": "client",
+  "public": false,
+  "guards": [
+   "JwtClientAuthGuard"
+  ],
+  "params": [
+   "scope"
+  ]
+ },
+ {
+  "id": "E107",
+  "module": "client-portal",
+  "method": "POST",
+  "path": "/client/apis/:id/regenerate",
+  "realm": "client",
+  "public": false,
+  "guards": [
+   "JwtClientAuthGuard"
+  ],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E108",
+  "module": "client-portal",
+  "method": "POST",
+  "path": "/client/apis/:id/revoke",
+  "realm": "client",
+  "public": false,
+  "guards": [
+   "JwtClientAuthGuard"
+  ],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E109",
+  "module": "client-portal",
+  "method": "PATCH",
+  "path": "/client/apis/:id/enabled",
+  "realm": "client",
+  "public": false,
+  "guards": [
+   "JwtClientAuthGuard"
+  ],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E110",
+  "module": "client-portal",
+  "method": "GET",
+  "path": "/client/apis/:id/docs",
+  "realm": "client",
+  "public": false,
+  "guards": [
+   "JwtClientAuthGuard"
+  ],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E111",
+  "module": "client-portal",
+  "method": "POST",
+  "path": "/client/auth/login",
+  "realm": "client",
+  "public": true,
+  "guards": [],
+  "params": []
+ },
+ {
+  "id": "E112",
+  "module": "client-portal",
+  "method": "POST",
+  "path": "/client/auth/logout",
+  "realm": "client",
+  "public": true,
+  "guards": [],
+  "params": []
+ },
+ {
+  "id": "E113",
+  "module": "client-portal",
+  "method": "GET",
+  "path": "/client/auth/me",
+  "realm": "client",
+  "public": false,
+  "guards": [],
+  "params": []
+ },
+ {
+  "id": "E114",
+  "module": "client-portal",
+  "method": "POST",
+  "path": "/client/auth/avatar",
+  "realm": "client",
+  "public": false,
+  "guards": [],
+  "params": []
+ },
+ {
+  "id": "E115",
+  "module": "client-portal",
+  "method": "DELETE",
+  "path": "/client/auth/avatar",
+  "realm": "client",
+  "public": false,
+  "guards": [],
+  "params": []
+ },
+ {
+  "id": "E116",
+  "module": "client-portal",
+  "method": "PATCH",
+  "path": "/client/auth/profile",
+  "realm": "client",
+  "public": false,
+  "guards": [],
+  "params": []
+ },
+ {
+  "id": "E117",
+  "module": "client-portal",
+  "method": "POST",
+  "path": "/client/auth/change-password",
+  "realm": "client",
+  "public": false,
+  "guards": [],
+  "params": []
+ },
+ {
+  "id": "E118",
+  "module": "client-portal",
+  "method": "POST",
+  "path": "/client/auth/request-reset",
+  "realm": "client",
+  "public": true,
+  "guards": [],
+  "params": []
+ },
+ {
+  "id": "E119",
+  "module": "client-portal",
+  "method": "POST",
+  "path": "/client/auth/reset-password",
+  "realm": "client",
+  "public": true,
+  "guards": [],
+  "params": []
+ },
+ {
+  "id": "E120",
+  "module": "client-portal",
+  "method": "GET",
+  "path": "/client/auth/google/status",
+  "realm": "client",
+  "public": true,
+  "guards": [],
+  "params": []
+ },
+ {
+  "id": "E121",
+  "module": "client-portal",
+  "method": "GET",
+  "path": "/client/auth/google/login",
+  "realm": "client",
+  "public": true,
+  "guards": [],
+  "params": []
+ },
+ {
+  "id": "E122",
+  "module": "client-portal",
+  "method": "GET",
+  "path": "/client/auth/google/callback",
+  "realm": "client",
+  "public": true,
+  "guards": [],
+  "params": []
+ },
+ {
+  "id": "E123",
+  "module": "client-portal",
+  "method": "GET",
+  "path": "/client/auth/google/link",
+  "realm": "client",
+  "public": false,
+  "guards": [],
+  "params": []
+ },
+ {
+  "id": "E124",
+  "module": "client-portal",
+  "method": "GET",
+  "path": "/client/auth/google/link-callback",
+  "realm": "client",
+  "public": true,
+  "guards": [],
+  "params": []
+ },
+ {
+  "id": "E125",
+  "module": "client-portal",
+  "method": "POST",
+  "path": "/client/auth/google/unlink",
+  "realm": "client",
+  "public": false,
+  "guards": [],
+  "params": []
+ },
+ {
+  "id": "E126",
+  "module": "client-portal",
+  "method": "GET",
+  "path": "/client/billing/access",
+  "realm": "client",
+  "public": false,
+  "guards": [
+   "JwtClientAuthGuard"
+  ],
+  "params": []
+ },
+ {
+  "id": "E127",
+  "module": "client-portal",
+  "method": "GET",
+  "path": "/client/billing/summary",
+  "realm": "client",
+  "public": false,
+  "guards": [
+   "JwtClientAuthGuard"
+  ],
+  "params": []
+ },
+ {
+  "id": "E128",
+  "module": "client-portal",
+  "method": "GET",
+  "path": "/client/billing/invoices",
+  "realm": "client",
+  "public": false,
+  "guards": [
+   "JwtClientAuthGuard"
+  ],
+  "params": []
+ },
+ {
+  "id": "E129",
+  "module": "client-portal",
+  "method": "GET",
+  "path": "/client/billing/invoices/export",
+  "realm": "client",
+  "public": false,
+  "guards": [
+   "JwtClientAuthGuard"
+  ],
+  "params": []
+ },
+ {
+  "id": "E130",
+  "module": "client-portal",
+  "method": "GET",
+  "path": "/client/billing/invoices/:id/breakdown",
+  "realm": "client",
+  "public": false,
+  "guards": [
+   "JwtClientAuthGuard"
+  ],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E131",
+  "module": "client-portal",
+  "method": "GET",
+  "path": "/client/billing/invoices/:id",
+  "realm": "client",
+  "public": false,
+  "guards": [
+   "JwtClientAuthGuard"
+  ],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E132",
+  "module": "client-portal",
+  "method": "GET",
+  "path": "/client/dashboard/overview",
+  "realm": "client",
+  "public": false,
+  "guards": [
+   "JwtClientAuthGuard"
+  ],
+  "params": []
+ },
+ {
+  "id": "E133",
+  "module": "client-portal",
+  "method": "POST",
+  "path": "/v1/inbound/orders",
+  "realm": "admin",
+  "public": false,
+  "guards": [
+   "ApiKeyGuard"
+  ],
+  "params": []
+ },
+ {
+  "id": "E134",
+  "module": "client-portal",
+  "method": "GET",
+  "path": "/v1/inbound/orders",
+  "realm": "admin",
+  "public": false,
+  "guards": [
+   "ApiKeyGuard"
+  ],
+  "params": []
+ },
+ {
+  "id": "E135",
+  "module": "client-portal",
+  "method": "GET",
+  "path": "/v1/inbound/orders/:idOrNumber",
+  "realm": "admin",
+  "public": false,
+  "guards": [
+   "ApiKeyGuard"
+  ],
+  "params": [
+   "idOrNumber"
+  ]
+ },
+ {
+  "id": "E136",
+  "module": "client-portal",
+  "method": "POST",
+  "path": "/v1/oms/orders",
+  "realm": "admin",
+  "public": false,
+  "guards": [
+   "ApiKeyGuard"
+  ],
+  "params": []
+ },
+ {
+  "id": "E137",
+  "module": "client-portal",
+  "method": "GET",
+  "path": "/v1/oms/orders",
+  "realm": "admin",
+  "public": false,
+  "guards": [
+   "ApiKeyGuard"
+  ],
+  "params": []
+ },
+ {
+  "id": "E138",
+  "module": "client-portal",
+  "method": "GET",
+  "path": "/v1/oms/orders/:idOrNumber",
+  "realm": "admin",
+  "public": false,
+  "guards": [
+   "ApiKeyGuard"
+  ],
+  "params": [
+   "idOrNumber"
+  ]
+ },
+ {
+  "id": "E139",
+  "module": "client-portal",
+  "method": "POST",
+  "path": "/v1/outbound/orders",
+  "realm": "admin",
+  "public": false,
+  "guards": [
+   "ApiKeyGuard"
+  ],
+  "params": []
+ },
+ {
+  "id": "E140",
+  "module": "client-portal",
+  "method": "GET",
+  "path": "/v1/outbound/orders",
+  "realm": "admin",
+  "public": false,
+  "guards": [
+   "ApiKeyGuard"
+  ],
+  "params": []
+ },
+ {
+  "id": "E141",
+  "module": "client-portal",
+  "method": "GET",
+  "path": "/v1/outbound/orders/:idOrNumber",
+  "realm": "admin",
+  "public": false,
+  "guards": [
+   "ApiKeyGuard"
+  ],
+  "params": [
+   "idOrNumber"
+  ]
+ },
+ {
+  "id": "E142",
+  "module": "client-portal",
+  "method": "GET",
+  "path": "/client/inbound-orders",
+  "realm": "client",
+  "public": false,
+  "guards": [
+   "JwtClientAuthGuard"
+  ],
+  "params": []
+ },
+ {
+  "id": "E143",
+  "module": "client-portal",
+  "method": "GET",
+  "path": "/client/inbound-orders/import/template",
+  "realm": "client",
+  "public": false,
+  "guards": [
+   "JwtClientAuthGuard"
+  ],
+  "params": []
+ },
+ {
+  "id": "E144",
+  "module": "client-portal",
+  "method": "POST",
+  "path": "/client/inbound-orders/import",
+  "realm": "client",
+  "public": false,
+  "guards": [
+   "JwtClientAuthGuard"
+  ],
+  "params": []
+ },
+ {
+  "id": "E145",
+  "module": "client-portal",
+  "method": "GET",
+  "path": "/client/inbound-orders/export/columns",
+  "realm": "client",
+  "public": false,
+  "guards": [
+   "JwtClientAuthGuard"
+  ],
+  "params": []
+ },
+ {
+  "id": "E146",
+  "module": "client-portal",
+  "method": "POST",
+  "path": "/client/inbound-orders/export",
+  "realm": "client",
+  "public": false,
+  "guards": [
+   "JwtClientAuthGuard"
+  ],
+  "params": []
+ },
+ {
+  "id": "E147",
+  "module": "client-portal",
+  "method": "GET",
+  "path": "/client/inbound-orders/:id",
+  "realm": "client",
+  "public": false,
+  "guards": [
+   "JwtClientAuthGuard"
+  ],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E148",
+  "module": "client-portal",
+  "method": "POST",
+  "path": "/client/inbound-orders",
+  "realm": "client",
+  "public": false,
+  "guards": [
+   "JwtClientAuthGuard"
+  ],
+  "params": []
+ },
+ {
+  "id": "E149",
+  "module": "client-portal",
+  "method": "PATCH",
+  "path": "/client/inbound-orders/:id",
+  "realm": "client",
+  "public": false,
+  "guards": [
+   "JwtClientAuthGuard"
+  ],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E150",
+  "module": "client-portal",
+  "method": "DELETE",
+  "path": "/client/inbound-orders/:id",
+  "realm": "client",
+  "public": false,
+  "guards": [
+   "JwtClientAuthGuard"
+  ],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E151",
+  "module": "client-portal",
+  "method": "POST",
+  "path": "/client/products/:id/image",
+  "realm": "client",
+  "public": false,
+  "guards": [
+   "JwtClientAuthGuard"
+  ],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E152",
+  "module": "client-portal",
+  "method": "DELETE",
+  "path": "/client/products/:id/image",
+  "realm": "client",
+  "public": false,
+  "guards": [
+   "JwtClientAuthGuard"
+  ],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E153",
+  "module": "client-portal",
+  "method": "GET",
+  "path": "/client/media/products/:id",
+  "realm": "client",
+  "public": false,
+  "guards": [
+   "JwtClientAuthGuard"
+  ],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E154",
+  "module": "client-portal",
+  "method": "GET",
+  "path": "/client/notifications",
+  "realm": "client",
+  "public": false,
+  "guards": [
+   "JwtClientAuthGuard"
+  ],
+  "params": []
+ },
+ {
+  "id": "E155",
+  "module": "client-portal",
+  "method": "PATCH",
+  "path": "/client/notifications/:id/read",
+  "realm": "client",
+  "public": false,
+  "guards": [
+   "JwtClientAuthGuard"
+  ],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E156",
+  "module": "client-portal",
+  "method": "POST",
+  "path": "/client/notifications/read-all",
+  "realm": "client",
+  "public": false,
+  "guards": [
+   "JwtClientAuthGuard"
+  ],
+  "params": []
+ },
+ {
+  "id": "E157",
+  "module": "client-portal",
+  "method": "GET",
+  "path": "/client/oms/returns",
+  "realm": "client",
+  "public": false,
+  "guards": [
+   "JwtClientAuthGuard"
+  ],
+  "params": []
+ },
+ {
+  "id": "E158",
+  "module": "client-portal",
+  "method": "GET",
+  "path": "/client/oms/returns/export",
+  "realm": "client",
+  "public": false,
+  "guards": [
+   "JwtClientAuthGuard"
+  ],
+  "params": []
+ },
+ {
+  "id": "E159",
+  "module": "client-portal",
+  "method": "GET",
+  "path": "/client/oms/returns/:id",
+  "realm": "client",
+  "public": false,
+  "guards": [
+   "JwtClientAuthGuard"
+  ],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E160",
+  "module": "client-portal",
+  "method": "POST",
+  "path": "/client/oms/returns",
+  "realm": "client",
+  "public": false,
+  "guards": [
+   "JwtClientAuthGuard"
+  ],
+  "params": []
+ },
+ {
+  "id": "E161",
+  "module": "client-portal",
+  "method": "GET",
+  "path": "/client/oms/orders",
+  "realm": "client",
+  "public": false,
+  "guards": [
+   "JwtClientAuthGuard"
+  ],
+  "params": []
+ },
+ {
+  "id": "E162",
+  "module": "client-portal",
+  "method": "GET",
+  "path": "/client/oms/orders/nav-counts",
+  "realm": "client",
+  "public": false,
+  "guards": [
+   "JwtClientAuthGuard"
+  ],
+  "params": []
+ },
+ {
+  "id": "E163",
+  "module": "client-portal",
+  "method": "GET",
+  "path": "/client/oms/orders/status-summary",
+  "realm": "client",
+  "public": false,
+  "guards": [
+   "JwtClientAuthGuard"
+  ],
+  "params": []
+ },
+ {
+  "id": "E164",
+  "module": "client-portal",
+  "method": "GET",
+  "path": "/client/oms/orders/import/template",
+  "realm": "client",
+  "public": false,
+  "guards": [
+   "JwtClientAuthGuard"
+  ],
+  "params": []
+ },
+ {
+  "id": "E165",
+  "module": "client-portal",
+  "method": "POST",
+  "path": "/client/oms/orders/import",
+  "realm": "client",
+  "public": false,
+  "guards": [
+   "JwtClientAuthGuard"
+  ],
+  "params": []
+ },
+ {
+  "id": "E166",
+  "module": "client-portal",
+  "method": "POST",
+  "path": "/client/oms/orders",
+  "realm": "client",
+  "public": false,
+  "guards": [
+   "JwtClientAuthGuard"
+  ],
+  "params": []
+ },
+ {
+  "id": "E167",
+  "module": "client-portal",
+  "method": "POST",
+  "path": "/client/oms/orders/confirm-bulk",
+  "realm": "client",
+  "public": false,
+  "guards": [
+   "JwtClientAuthGuard"
+  ],
+  "params": []
+ },
+ {
+  "id": "E168",
+  "module": "client-portal",
+  "method": "POST",
+  "path": "/client/oms/orders/cancel-bulk",
+  "realm": "client",
+  "public": false,
+  "guards": [
+   "JwtClientAuthGuard"
+  ],
+  "params": []
+ },
+ {
+  "id": "E169",
+  "module": "client-portal",
+  "method": "GET",
+  "path": "/client/oms/orders/export/columns",
+  "realm": "client",
+  "public": false,
+  "guards": [
+   "JwtClientAuthGuard"
+  ],
+  "params": []
+ },
+ {
+  "id": "E170",
+  "module": "client-portal",
+  "method": "POST",
+  "path": "/client/oms/orders/export",
+  "realm": "client",
+  "public": false,
+  "guards": [
+   "JwtClientAuthGuard"
+  ],
+  "params": []
+ },
+ {
+  "id": "E171",
+  "module": "client-portal",
+  "method": "PATCH",
+  "path": "/client/oms/orders/:id",
+  "realm": "client",
+  "public": false,
+  "guards": [
+   "JwtClientAuthGuard"
+  ],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E172",
+  "module": "client-portal",
+  "method": "DELETE",
+  "path": "/client/oms/orders/:id",
+  "realm": "client",
+  "public": false,
+  "guards": [
+   "JwtClientAuthGuard"
+  ],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E173",
+  "module": "client-portal",
+  "method": "POST",
+  "path": "/client/oms/orders/:id/confirm",
+  "realm": "client",
+  "public": false,
+  "guards": [
+   "JwtClientAuthGuard"
+  ],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E174",
+  "module": "client-portal",
+  "method": "POST",
+  "path": "/client/oms/orders/:id/cancel",
+  "realm": "client",
+  "public": false,
+  "guards": [
+   "JwtClientAuthGuard"
+  ],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E175",
+  "module": "client-portal",
+  "method": "POST",
+  "path": "/client/oms/orders/:id/cancel-revert",
+  "realm": "client",
+  "public": false,
+  "guards": [
+   "JwtClientAuthGuard"
+  ],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E176",
+  "module": "client-portal",
+  "method": "GET",
+  "path": "/client/oms/orders/:id",
+  "realm": "client",
+  "public": false,
+  "guards": [
+   "JwtClientAuthGuard"
+  ],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E177",
+  "module": "client-portal",
+  "method": "GET",
+  "path": "/client/oms/orders/:id/timeline",
+  "realm": "client",
+  "public": false,
+  "guards": [
+   "JwtClientAuthGuard"
+  ],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E178",
+  "module": "client-portal",
+  "method": "GET",
+  "path": "/client/oms/orders/:id/shipping-movement",
+  "realm": "client",
+  "public": false,
+  "guards": [
+   "JwtClientAuthGuard"
+  ],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E179",
+  "module": "client-portal",
+  "method": "GET",
+  "path": "/client/oms/cod-report/export",
+  "realm": "client",
+  "public": false,
+  "guards": [
+   "JwtClientAuthGuard"
+  ],
+  "params": []
+ },
+ {
+  "id": "E180",
+  "module": "client-portal",
+  "method": "GET",
+  "path": "/client/oms/cod-report",
+  "realm": "client",
+  "public": false,
+  "guards": [
+   "JwtClientAuthGuard"
+  ],
+  "params": []
+ },
+ {
+  "id": "E181",
+  "module": "client-portal",
+  "method": "GET",
+  "path": "/client/outbound-orders",
+  "realm": "client",
+  "public": false,
+  "guards": [
+   "JwtClientAuthGuard"
+  ],
+  "params": []
+ },
+ {
+  "id": "E182",
+  "module": "client-portal",
+  "method": "GET",
+  "path": "/client/outbound-orders/import/template",
+  "realm": "client",
+  "public": false,
+  "guards": [
+   "JwtClientAuthGuard"
+  ],
+  "params": []
+ },
+ {
+  "id": "E183",
+  "module": "client-portal",
+  "method": "POST",
+  "path": "/client/outbound-orders/import",
+  "realm": "client",
+  "public": false,
+  "guards": [
+   "JwtClientAuthGuard"
+  ],
+  "params": []
+ },
+ {
+  "id": "E184",
+  "module": "client-portal",
+  "method": "GET",
+  "path": "/client/outbound-orders/export/columns",
+  "realm": "client",
+  "public": false,
+  "guards": [
+   "JwtClientAuthGuard"
+  ],
+  "params": []
+ },
+ {
+  "id": "E185",
+  "module": "client-portal",
+  "method": "POST",
+  "path": "/client/outbound-orders/export",
+  "realm": "client",
+  "public": false,
+  "guards": [
+   "JwtClientAuthGuard"
+  ],
+  "params": []
+ },
+ {
+  "id": "E186",
+  "module": "client-portal",
+  "method": "GET",
+  "path": "/client/outbound-orders/:id",
+  "realm": "client",
+  "public": false,
+  "guards": [
+   "JwtClientAuthGuard"
+  ],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E187",
+  "module": "client-portal",
+  "method": "POST",
+  "path": "/client/outbound-orders",
+  "realm": "client",
+  "public": false,
+  "guards": [
+   "JwtClientAuthGuard"
+  ],
+  "params": []
+ },
+ {
+  "id": "E188",
+  "module": "client-portal",
+  "method": "PATCH",
+  "path": "/client/outbound-orders/:id",
+  "realm": "client",
+  "public": false,
+  "guards": [
+   "JwtClientAuthGuard"
+  ],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E189",
+  "module": "client-portal",
+  "method": "DELETE",
+  "path": "/client/outbound-orders/:id",
+  "realm": "client",
+  "public": false,
+  "guards": [
+   "JwtClientAuthGuard"
+  ],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E190",
+  "module": "client-portal",
+  "method": "GET",
+  "path": "/client/products",
+  "realm": "client",
+  "public": false,
+  "guards": [
+   "JwtClientAuthGuard"
+  ],
+  "params": []
+ },
+ {
+  "id": "E191",
+  "module": "client-portal",
+  "method": "GET",
+  "path": "/client/products/export",
+  "realm": "client",
+  "public": false,
+  "guards": [
+   "JwtClientAuthGuard"
+  ],
+  "params": []
+ },
+ {
+  "id": "E192",
+  "module": "client-portal",
+  "method": "GET",
+  "path": "/client/products/:id",
+  "realm": "client",
+  "public": false,
+  "guards": [
+   "JwtClientAuthGuard"
+  ],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E193",
+  "module": "client-portal",
+  "method": "POST",
+  "path": "/client/products",
+  "realm": "client",
+  "public": false,
+  "guards": [
+   "JwtClientAuthGuard"
+  ],
+  "params": []
+ },
+ {
+  "id": "E194",
+  "module": "client-portal",
+  "method": "PATCH",
+  "path": "/client/products/:id",
+  "realm": "client",
+  "public": false,
+  "guards": [
+   "JwtClientAuthGuard"
+  ],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E195",
+  "module": "client-portal",
+  "method": "DELETE",
+  "path": "/client/products/:id",
+  "realm": "client",
+  "public": false,
+  "guards": [
+   "JwtClientAuthGuard"
+  ],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E196",
+  "module": "client-portal",
+  "method": "GET",
+  "path": "/client/returns",
+  "realm": "client",
+  "public": false,
+  "guards": [
+   "JwtClientAuthGuard"
+  ],
+  "params": []
+ },
+ {
+  "id": "E197",
+  "module": "client-portal",
+  "method": "GET",
+  "path": "/client/returns/outbound-quota/:outboundId",
+  "realm": "client",
+  "public": false,
+  "guards": [
+   "JwtClientAuthGuard"
+  ],
+  "params": [
+   "outboundId"
+  ]
+ },
+ {
+  "id": "E198",
+  "module": "client-portal",
+  "method": "GET",
+  "path": "/client/returns/:id",
+  "realm": "client",
+  "public": false,
+  "guards": [
+   "JwtClientAuthGuard"
+  ],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E199",
+  "module": "client-portal",
+  "method": "POST",
+  "path": "/client/returns",
+  "realm": "client",
+  "public": false,
+  "guards": [
+   "JwtClientAuthGuard"
+  ],
+  "params": []
+ },
+ {
+  "id": "E200",
+  "module": "client-portal",
+  "method": "GET",
+  "path": "/client/sheets/google/authorize",
+  "realm": "client",
+  "public": false,
+  "guards": [
+   "JwtClientAuthGuard"
+  ],
+  "params": []
+ },
+ {
+  "id": "E201",
+  "module": "client-portal",
+  "method": "GET",
+  "path": "/client/sheets/google/callback",
+  "realm": "client",
+  "public": true,
+  "guards": [],
+  "params": []
+ },
+ {
+  "id": "E202",
+  "module": "client-portal",
+  "method": "GET",
+  "path": "/client/sheets/google/status",
+  "realm": "client",
+  "public": false,
+  "guards": [
+   "JwtClientAuthGuard"
+  ],
+  "params": []
+ },
+ {
+  "id": "E203",
+  "module": "client-portal",
+  "method": "GET",
+  "path": "/client/sheets/google/create-sheet",
+  "realm": "client",
+  "public": false,
+  "guards": [
+   "JwtClientAuthGuard"
+  ],
+  "params": []
+ },
+ {
+  "id": "E204",
+  "module": "client-portal",
+  "method": "DELETE",
+  "path": "/client/sheets/google/disconnect",
+  "realm": "client",
+  "public": false,
+  "guards": [
+   "JwtClientAuthGuard"
+  ],
+  "params": []
+ },
+ {
+  "id": "E205",
+  "module": "client-portal",
+  "method": "GET",
+  "path": "/client/shipping/geo/boundary",
+  "realm": "client",
+  "public": false,
+  "guards": [
+   "JwtClientAuthGuard"
+  ],
+  "params": []
+ },
+ {
+  "id": "E206",
+  "module": "client-portal",
+  "method": "POST",
+  "path": "/client/shipping/address/resolve-from-pin",
+  "realm": "client",
+  "public": false,
+  "guards": [
+   "JwtClientAuthGuard"
+  ],
+  "params": []
+ },
+ {
+  "id": "E207",
+  "module": "client-portal",
+  "method": "POST",
+  "path": "/client/shipping/address/resolve-from-names",
+  "realm": "client",
+  "public": false,
+  "guards": [
+   "JwtClientAuthGuard"
+  ],
+  "params": []
+ },
+ {
+  "id": "E208",
+  "module": "client-portal",
+  "method": "POST",
+  "path": "/client/shipping/babel/resolve-neighbourhood",
+  "realm": "client",
+  "public": false,
+  "guards": [
+   "JwtClientAuthGuard"
+  ],
+  "params": []
+ },
+ {
+  "id": "E209",
+  "module": "client-portal",
+  "method": "GET",
+  "path": "/client/stock/availability",
+  "realm": "client",
+  "public": false,
+  "guards": [
+   "JwtClientAuthGuard"
+  ],
+  "params": []
+ },
+ {
+  "id": "E210",
+  "module": "client-portal",
+  "method": "GET",
+  "path": "/client/stock/export",
+  "realm": "client",
+  "public": false,
+  "guards": [
+   "JwtClientAuthGuard"
+  ],
+  "params": []
+ },
+ {
+  "id": "E211",
+  "module": "client-portal",
+  "method": "GET",
+  "path": "/client/stock",
+  "realm": "client",
+  "public": false,
+  "guards": [
+   "JwtClientAuthGuard"
+  ],
+  "params": []
+ },
+ {
+  "id": "E212",
+  "module": "client-portal",
+  "method": "GET",
+  "path": "/client/webhooks",
+  "realm": "client",
+  "public": false,
+  "guards": [
+   "JwtClientAuthGuard"
+  ],
+  "params": []
+ },
+ {
+  "id": "E213",
+  "module": "client-portal",
+  "method": "POST",
+  "path": "/client/webhooks",
+  "realm": "client",
+  "public": false,
+  "guards": [
+   "JwtClientAuthGuard"
+  ],
+  "params": []
+ },
+ {
+  "id": "E214",
+  "module": "client-portal",
+  "method": "POST",
+  "path": "/client/webhooks/:id/rotate-secret",
+  "realm": "client",
+  "public": false,
+  "guards": [
+   "JwtClientAuthGuard"
+  ],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E215",
+  "module": "client-portal",
+  "method": "POST",
+  "path": "/client/webhooks/:id/test",
+  "realm": "client",
+  "public": false,
+  "guards": [
+   "JwtClientAuthGuard"
+  ],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E216",
+  "module": "client-portal",
+  "method": "PATCH",
+  "path": "/client/webhooks/:id/enabled",
+  "realm": "client",
+  "public": false,
+  "guards": [
+   "JwtClientAuthGuard"
+  ],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E217",
+  "module": "client-portal",
+  "method": "GET",
+  "path": "/client/webhooks/:id/deliveries",
+  "realm": "client",
+  "public": false,
+  "guards": [
+   "JwtClientAuthGuard"
+  ],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E218",
+  "module": "client-portal",
+  "method": "DELETE",
+  "path": "/client/webhooks/:id",
+  "realm": "client",
+  "public": false,
+  "guards": [
+   "JwtClientAuthGuard"
+  ],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E219",
+  "module": "cod",
+  "method": "GET",
+  "path": "/cod/records",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": []
+ },
+ {
+  "id": "E220",
+  "module": "cod",
+  "method": "POST",
+  "path": "/cod/status-by-scan",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": []
+ },
+ {
+  "id": "E221",
+  "module": "cod",
+  "method": "GET",
+  "path": "/cod/records/export",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": []
+ },
+ {
+  "id": "E222",
+  "module": "cod",
+  "method": "GET",
+  "path": "/cod/records/export.pdf",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": []
+ },
+ {
+  "id": "E223",
+  "module": "cod",
+  "method": "GET",
+  "path": "/cod/records/:id",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E224",
+  "module": "cod",
+  "method": "GET",
+  "path": "/cod/by-order/:omsOrderId",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": [
+   "omsOrderId"
+  ]
+ },
+ {
+  "id": "E225",
+  "module": "cod",
+  "method": "POST",
+  "path": "/cod/orders/:omsOrderId/retry",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": [
+   "omsOrderId"
+  ]
+ },
+ {
+  "id": "E226",
+  "module": "cod",
+  "method": "PATCH",
+  "path": "/cod/records/:id/status",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E227",
+  "module": "cod",
+  "method": "POST",
+  "path": "/cod/records/:id/adjustments",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E228",
+  "module": "companies",
+  "method": "GET",
+  "path": "/companies",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": []
+ },
+ {
+  "id": "E229",
+  "module": "companies",
+  "method": "GET",
+  "path": "/companies/:id",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E230",
+  "module": "companies",
+  "method": "GET",
+  "path": "/companies/:id/lifecycle",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E231",
+  "module": "companies",
+  "method": "POST",
+  "path": "/companies",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": []
+ },
+ {
+  "id": "E232",
+  "module": "companies",
+  "method": "PATCH",
+  "path": "/companies/:id",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E233",
+  "module": "companies",
+  "method": "POST",
+  "path": "/companies/:id/logo",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E234",
+  "module": "companies",
+  "method": "DELETE",
+  "path": "/companies/:id/logo",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E235",
+  "module": "companies",
+  "method": "POST",
+  "path": "/companies/:id/suspend",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E236",
+  "module": "companies",
+  "method": "POST",
+  "path": "/companies/:id/archive",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E237",
+  "module": "companies",
+  "method": "POST",
+  "path": "/companies/:id/restore",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E238",
+  "module": "companies",
+  "method": "POST",
+  "path": "/companies/:id/close",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E239",
+  "module": "companies",
+  "method": "POST",
+  "path": "/companies/:id/purge",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E240",
+  "module": "companies",
+  "method": "DELETE",
+  "path": "/companies/:id",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E241",
+  "module": "cycle-count",
+  "method": "GET",
+  "path": "/cycle-count/execution/tasks",
+  "realm": "admin",
+  "public": false,
+  "guards": [
+   "RolesGuard"
+  ],
+  "params": []
+ },
+ {
+  "id": "E242",
+  "module": "cycle-count",
+  "method": "GET",
+  "path": "/cycle-count/execution/tasks/:id",
+  "realm": "admin",
+  "public": false,
+  "guards": [
+   "RolesGuard"
+  ],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E243",
+  "module": "cycle-count",
+  "method": "POST",
+  "path": "/cycle-count/execution/tasks/:id/claim",
+  "realm": "admin",
+  "public": false,
+  "guards": [
+   "RolesGuard"
+  ],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E244",
+  "module": "cycle-count",
+  "method": "POST",
+  "path": "/cycle-count/execution/tasks/:id/lines/:lineId/count",
+  "realm": "admin",
+  "public": false,
+  "guards": [
+   "RolesGuard"
+  ],
+  "params": [
+   "id",
+   "lineId"
+  ]
+ },
+ {
+  "id": "E245",
+  "module": "cycle-count",
+  "method": "POST",
+  "path": "/cycle-count/execution/tasks/:id/lines/:lineId/skip",
+  "realm": "admin",
+  "public": false,
+  "guards": [
+   "RolesGuard"
+  ],
+  "params": [
+   "id",
+   "lineId"
+  ]
+ },
+ {
+  "id": "E246",
+  "module": "cycle-count",
+  "method": "POST",
+  "path": "/cycle-count/execution/tasks/:id/finish",
+  "realm": "admin",
+  "public": false,
+  "guards": [
+   "RolesGuard"
+  ],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E247",
+  "module": "cycle-count",
+  "method": "GET",
+  "path": "/cycle-count/variances/reason-codes",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": []
+ },
+ {
+  "id": "E248",
+  "module": "cycle-count",
+  "method": "GET",
+  "path": "/cycle-count/variances",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": []
+ },
+ {
+  "id": "E249",
+  "module": "cycle-count",
+  "method": "GET",
+  "path": "/cycle-count/variances/:id",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E250",
+  "module": "cycle-count",
+  "method": "PATCH",
+  "path": "/cycle-count/variances/:id/review",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E251",
+  "module": "cycle-count",
+  "method": "POST",
+  "path": "/cycle-count/schedules",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": []
+ },
+ {
+  "id": "E252",
+  "module": "cycle-count",
+  "method": "GET",
+  "path": "/cycle-count/schedules",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": []
+ },
+ {
+  "id": "E253",
+  "module": "cycle-count",
+  "method": "GET",
+  "path": "/cycle-count/product-history",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": []
+ },
+ {
+  "id": "E254",
+  "module": "cycle-count",
+  "method": "POST",
+  "path": "/cycle-count/counts",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": []
+ },
+ {
+  "id": "E255",
+  "module": "cycle-count",
+  "method": "GET",
+  "path": "/cycle-count/counts",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": []
+ },
+ {
+  "id": "E256",
+  "module": "cycle-count",
+  "method": "GET",
+  "path": "/cycle-count/counts/:id",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E257",
+  "module": "cycle-count",
+  "method": "POST",
+  "path": "/cycle-count/counts/:id/start",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E258",
+  "module": "cycle-count",
+  "method": "PATCH",
+  "path": "/cycle-count/counts/:id/assign",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E259",
+  "module": "cycle-count",
+  "method": "PATCH",
+  "path": "/cycle-count/counts/:id/lines/:lineId/assign",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": [
+   "id",
+   "lineId"
+  ]
+ },
+ {
+  "id": "E260",
+  "module": "cycle-count",
+  "method": "POST",
+  "path": "/cycle-count/counts/:id/lines/:lineId/count",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": [
+   "id",
+   "lineId"
+  ]
+ },
+ {
+  "id": "E261",
+  "module": "cycle-count",
+  "method": "POST",
+  "path": "/cycle-count/counts/:id/lines/:lineId/skip",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": [
+   "id",
+   "lineId"
+  ]
+ },
+ {
+  "id": "E262",
+  "module": "cycle-count",
+  "method": "POST",
+  "path": "/cycle-count/counts/:id/submit-review",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E263",
+  "module": "cycle-count",
+  "method": "GET",
+  "path": "/cycle-count/counts/:id/variances",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E264",
+  "module": "cycle-count",
+  "method": "GET",
+  "path": "/cycle-count/counts/:id/adjustments",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E265",
+  "module": "cycle-count",
+  "method": "POST",
+  "path": "/cycle-count/counts/:id/reconcile",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E266",
+  "module": "cycle-count",
+  "method": "POST",
+  "path": "/cycle-count/counts/:id/post-reconciliation",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E267",
+  "module": "cycle-count",
+  "method": "POST",
+  "path": "/cycle-count/counts/:id/complete",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E268",
+  "module": "cycle-count",
+  "method": "POST",
+  "path": "/cycle-count/counts/:id/cancel",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E269",
+  "module": "dashboard",
+  "method": "GET",
+  "path": "/dashboard/open-orders-charts",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": []
+ },
+ {
+  "id": "E270",
+  "module": "dashboard",
+  "method": "GET",
+  "path": "/dashboard/overview",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": []
+ },
+ {
+  "id": "E271",
+  "module": "final-contracts",
+  "method": "GET",
+  "path": "/final-contracts",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": []
+ },
+ {
+  "id": "E272",
+  "module": "final-contracts",
+  "method": "GET",
+  "path": "/final-contracts/:id",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E273",
+  "module": "final-contracts",
+  "method": "POST",
+  "path": "/final-contracts",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": []
+ },
+ {
+  "id": "E274",
+  "module": "final-contracts",
+  "method": "PATCH",
+  "path": "/final-contracts/:id",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E275",
+  "module": "financial",
+  "method": "GET",
+  "path": "/client/finances/account",
+  "realm": "client",
+  "public": false,
+  "guards": [
+   "JwtClientAuthGuard"
+  ],
+  "params": []
+ },
+ {
+  "id": "E276",
+  "module": "financial",
+  "method": "GET",
+  "path": "/client/finances/transactions/export",
+  "realm": "client",
+  "public": false,
+  "guards": [
+   "JwtClientAuthGuard"
+  ],
+  "params": []
+ },
+ {
+  "id": "E277",
+  "module": "financial",
+  "method": "GET",
+  "path": "/client/finances/transactions",
+  "realm": "client",
+  "public": false,
+  "guards": [
+   "JwtClientAuthGuard"
+  ],
+  "params": []
+ },
+ {
+  "id": "E278",
+  "module": "financial",
+  "method": "GET",
+  "path": "/client/finances/payouts",
+  "realm": "client",
+  "public": false,
+  "guards": [
+   "JwtClientAuthGuard"
+  ],
+  "params": []
+ },
+ {
+  "id": "E279",
+  "module": "financial",
+  "method": "POST",
+  "path": "/client/finances/payouts/request",
+  "realm": "client",
+  "public": false,
+  "guards": [
+   "JwtClientAuthGuard"
+  ],
+  "params": []
+ },
+ {
+  "id": "E280",
+  "module": "financial",
+  "method": "GET",
+  "path": "/client/finances/cod",
+  "realm": "client",
+  "public": false,
+  "guards": [
+   "JwtClientAuthGuard"
+  ],
+  "params": []
+ },
+ {
+  "id": "E281",
+  "module": "financial",
+  "method": "GET",
+  "path": "/finance/overview",
+  "realm": "admin",
+  "public": false,
+  "guards": [
+   "InternalAdminGuard"
+  ],
+  "params": []
+ },
+ {
+  "id": "E282",
+  "module": "financial",
+  "method": "POST",
+  "path": "/finance/accounts/reconcile",
+  "realm": "admin",
+  "public": false,
+  "guards": [
+   "InternalAdminGuard"
+  ],
+  "params": []
+ },
+ {
+  "id": "E283",
+  "module": "financial",
+  "method": "GET",
+  "path": "/finance/accounts",
+  "realm": "admin",
+  "public": false,
+  "guards": [
+   "InternalAdminGuard"
+  ],
+  "params": []
+ },
+ {
+  "id": "E284",
+  "module": "financial",
+  "method": "GET",
+  "path": "/finance/accounts/:companyId",
+  "realm": "admin",
+  "public": false,
+  "guards": [
+   "InternalAdminGuard"
+  ],
+  "params": [
+   "companyId"
+  ]
+ },
+ {
+  "id": "E285",
+  "module": "financial",
+  "method": "GET",
+  "path": "/finance/transactions",
+  "realm": "admin",
+  "public": false,
+  "guards": [
+   "InternalAdminGuard"
+  ],
+  "params": []
+ },
+ {
+  "id": "E286",
+  "module": "financial",
+  "method": "GET",
+  "path": "/finance/transactions/export",
+  "realm": "admin",
+  "public": false,
+  "guards": [
+   "InternalAdminGuard"
+  ],
+  "params": []
+ },
+ {
+  "id": "E287",
+  "module": "financial",
+  "method": "POST",
+  "path": "/finance/transactions/adjustment",
+  "realm": "admin",
+  "public": false,
+  "guards": [
+   "InternalAdminGuard"
+  ],
+  "params": []
+ },
+ {
+  "id": "E288",
+  "module": "financial",
+  "method": "GET",
+  "path": "/finance/cod",
+  "realm": "admin",
+  "public": false,
+  "guards": [
+   "InternalAdminGuard"
+  ],
+  "params": []
+ },
+ {
+  "id": "E289",
+  "module": "financial",
+  "method": "POST",
+  "path": "/finance/cod/:id/confirm-collection",
+  "realm": "admin",
+  "public": false,
+  "guards": [
+   "InternalAdminGuard"
+  ],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E290",
+  "module": "financial",
+  "method": "POST",
+  "path": "/finance/cod/:id/confirm-remittance",
+  "realm": "admin",
+  "public": false,
+  "guards": [
+   "InternalAdminGuard"
+  ],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E291",
+  "module": "financial",
+  "method": "GET",
+  "path": "/finance/payouts",
+  "realm": "admin",
+  "public": false,
+  "guards": [
+   "InternalAdminGuard"
+  ],
+  "params": []
+ },
+ {
+  "id": "E292",
+  "module": "financial",
+  "method": "PATCH",
+  "path": "/finance/payouts/:id/review",
+  "realm": "admin",
+  "public": false,
+  "guards": [
+   "InternalAdminGuard"
+  ],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E293",
+  "module": "financial",
+  "method": "POST",
+  "path": "/finance/payouts/:id/record-paid",
+  "realm": "admin",
+  "public": false,
+  "guards": [
+   "InternalAdminGuard"
+  ],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E294",
+  "module": "financial",
+  "method": "GET",
+  "path": "/finance/policies",
+  "realm": "admin",
+  "public": false,
+  "guards": [
+   "InternalAdminGuard"
+  ],
+  "params": []
+ },
+ {
+  "id": "E295",
+  "module": "financial",
+  "method": "PUT",
+  "path": "/finance/policies/:key",
+  "realm": "admin",
+  "public": false,
+  "guards": [
+   "InternalAdminGuard"
+  ],
+  "params": [
+   "key"
+  ]
+ },
+ {
+  "id": "E296",
+  "module": "financial",
+  "method": "GET",
+  "path": "/finance/carrier-costs",
+  "realm": "admin",
+  "public": false,
+  "guards": [
+   "InternalAdminGuard"
+  ],
+  "params": []
+ },
+ {
+  "id": "E297",
+  "module": "financial",
+  "method": "POST",
+  "path": "/finance/carrier-costs/:id/mark-paid",
+  "realm": "admin",
+  "public": false,
+  "guards": [
+   "InternalAdminGuard"
+  ],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E298",
+  "module": "financial",
+  "method": "GET",
+  "path": "/finance/float/in-transit",
+  "realm": "admin",
+  "public": false,
+  "guards": [
+   "InternalAdminGuard"
+  ],
+  "params": []
+ },
+ {
+  "id": "E299",
+  "module": "financial",
+  "method": "POST",
+  "path": "/finance/float/reconcile",
+  "realm": "admin",
+  "public": false,
+  "guards": [
+   "InternalAdminGuard"
+  ],
+  "params": []
+ },
+ {
+  "id": "E300",
+  "module": "forms",
+  "method": "POST",
+  "path": "/forms/submit",
+  "realm": "admin",
+  "public": true,
+  "guards": [],
+  "params": []
+ },
+ {
+  "id": "E301",
+  "module": "forms",
+  "method": "GET",
+  "path": "/forms",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": []
+ },
+ {
+  "id": "E302",
+  "module": "forms",
+  "method": "GET",
+  "path": "/forms/activity-types",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": []
+ },
+ {
+  "id": "E303",
+  "module": "forms",
+  "method": "GET",
+  "path": "/forms/:id",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E304",
+  "module": "forms",
+  "method": "DELETE",
+  "path": "/forms/:id",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E305",
+  "module": "inbound",
+  "method": "POST",
+  "path": "/inbound-orders",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": []
+ },
+ {
+  "id": "E306",
+  "module": "inbound",
+  "method": "GET",
+  "path": "/inbound-orders",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": []
+ },
+ {
+  "id": "E307",
+  "module": "inbound",
+  "method": "GET",
+  "path": "/inbound-orders/export",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": []
+ },
+ {
+  "id": "E308",
+  "module": "inbound",
+  "method": "GET",
+  "path": "/inbound-orders/export/columns",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": []
+ },
+ {
+  "id": "E309",
+  "module": "inbound",
+  "method": "POST",
+  "path": "/inbound-orders/export",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": []
+ },
+ {
+  "id": "E310",
+  "module": "inbound",
+  "method": "GET",
+  "path": "/inbound-orders/import/template",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": []
+ },
+ {
+  "id": "E311",
+  "module": "inbound",
+  "method": "POST",
+  "path": "/inbound-orders/import/validate",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": []
+ },
+ {
+  "id": "E312",
+  "module": "inbound",
+  "method": "POST",
+  "path": "/inbound-orders/import",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": []
+ },
+ {
+  "id": "E313",
+  "module": "inbound",
+  "method": "GET",
+  "path": "/inbound-orders/:id",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E314",
+  "module": "inbound",
+  "method": "PATCH",
+  "path": "/inbound-orders/:id/plan",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E315",
+  "module": "inbound",
+  "method": "POST",
+  "path": "/inbound-orders/:id/approve",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E316",
+  "module": "inbound",
+  "method": "POST",
+  "path": "/inbound-orders/:id/complete-receiving",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E317",
+  "module": "inbound",
+  "method": "POST",
+  "path": "/inbound-orders/:id/complete-putaway",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E318",
+  "module": "inbound",
+  "method": "POST",
+  "path": "/inbound-orders/:id/execute-admin",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E319",
+  "module": "inbound",
+  "method": "POST",
+  "path": "/inbound-orders/:id/confirm",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E320",
+  "module": "inbound",
+  "method": "POST",
+  "path": "/inbound-orders/:id/cancel",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E321",
+  "module": "inbound",
+  "method": "DELETE",
+  "path": "/inbound-orders/:id",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E322",
+  "module": "inbound",
+  "method": "POST",
+  "path": "/inbound-orders/:id/lines/:lineId/receive",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": [
+   "id",
+   "lineId"
+  ]
+ },
+ {
+  "id": "E323",
+  "module": "inventory",
+  "method": "GET",
+  "path": "/inventory/stock/by-product",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": []
+ },
+ {
+  "id": "E324",
+  "module": "inventory",
+  "method": "GET",
+  "path": "/inventory/stock/by-product/export",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": []
+ },
+ {
+  "id": "E325",
+  "module": "inventory",
+  "method": "GET",
+  "path": "/inventory/stock/balance-history",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": []
+ },
+ {
+  "id": "E326",
+  "module": "inventory",
+  "method": "GET",
+  "path": "/inventory/stock",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": []
+ },
+ {
+  "id": "E327",
+  "module": "inventory",
+  "method": "GET",
+  "path": "/inventory/ledger/entry",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": []
+ },
+ {
+  "id": "E328",
+  "module": "inventory",
+  "method": "GET",
+  "path": "/inventory/ledger/export",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": []
+ },
+ {
+  "id": "E329",
+  "module": "inventory",
+  "method": "GET",
+  "path": "/inventory/ledger",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": []
+ },
+ {
+  "id": "E330",
+  "module": "inventory",
+  "method": "GET",
+  "path": "/inventory/availability",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": []
+ },
+ {
+  "id": "E331",
+  "module": "inventory",
+  "method": "GET",
+  "path": "/inventory/consistency/validate",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": []
+ },
+ {
+  "id": "E332",
+  "module": "inventory",
+  "method": "POST",
+  "path": "/inventory/internal-transfer",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": []
+ },
+ {
+  "id": "E333",
+  "module": "locations",
+  "method": "POST",
+  "path": "/locations",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": []
+ },
+ {
+  "id": "E334",
+  "module": "locations",
+  "method": "GET",
+  "path": "/locations",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": []
+ },
+ {
+  "id": "E335",
+  "module": "locations",
+  "method": "GET",
+  "path": "/locations/lookup",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": []
+ },
+ {
+  "id": "E336",
+  "module": "locations",
+  "method": "GET",
+  "path": "/locations/purge-context",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": []
+ },
+ {
+  "id": "E337",
+  "module": "locations",
+  "method": "PATCH",
+  "path": "/locations/:id",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E338",
+  "module": "locations",
+  "method": "DELETE",
+  "path": "/locations/:id/permanent",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E339",
+  "module": "locations",
+  "method": "DELETE",
+  "path": "/locations/:id",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E340",
+  "module": "locations",
+  "method": "GET",
+  "path": "/locations/:id",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E341",
+  "module": "notifications",
+  "method": "GET",
+  "path": "/notifications",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": []
+ },
+ {
+  "id": "E342",
+  "module": "notifications",
+  "method": "PATCH",
+  "path": "/notifications/:id/read",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E343",
+  "module": "notifications",
+  "method": "POST",
+  "path": "/notifications/read-all",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": []
+ },
+ {
+  "id": "E344",
+  "module": "observability",
+  "method": "GET",
+  "path": "/ops/health/live",
+  "realm": "admin",
+  "public": true,
+  "guards": [],
+  "params": []
+ },
+ {
+  "id": "E345",
+  "module": "observability",
+  "method": "GET",
+  "path": "/ops/health/ready",
+  "realm": "admin",
+  "public": true,
+  "guards": [
+   "OpsProbeGuard"
+  ],
+  "params": []
+ },
+ {
+  "id": "E346",
+  "module": "observability",
+  "method": "GET",
+  "path": "/ops/diagnostics",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": []
+ },
+ {
+  "id": "E347",
+  "module": "observability",
+  "method": "GET",
+  "path": "/ops/policy",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": []
+ },
+ {
+  "id": "E348",
+  "module": "oms-returns",
+  "method": "GET",
+  "path": "/oms/returns",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": []
+ },
+ {
+  "id": "E349",
+  "module": "oms-returns",
+  "method": "GET",
+  "path": "/oms/returns/export",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": []
+ },
+ {
+  "id": "E350",
+  "module": "oms-returns",
+  "method": "POST",
+  "path": "/oms/returns",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": []
+ },
+ {
+  "id": "E351",
+  "module": "oms-returns",
+  "method": "POST",
+  "path": "/oms/returns/express",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": []
+ },
+ {
+  "id": "E352",
+  "module": "oms-returns",
+  "method": "POST",
+  "path": "/oms/returns/express/validate",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": []
+ },
+ {
+  "id": "E353",
+  "module": "oms-returns",
+  "method": "POST",
+  "path": "/oms/returns/preview",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": []
+ },
+ {
+  "id": "E354",
+  "module": "oms-returns",
+  "method": "POST",
+  "path": "/oms/returns/import/validate",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": []
+ },
+ {
+  "id": "E355",
+  "module": "oms-returns",
+  "method": "POST",
+  "path": "/oms/returns/import",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": []
+ },
+ {
+  "id": "E356",
+  "module": "oms-returns",
+  "method": "GET",
+  "path": "/oms/returns/:id",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E357",
+  "module": "oms-returns",
+  "method": "PATCH",
+  "path": "/oms/returns/:id/plan",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E358",
+  "module": "oms-returns",
+  "method": "POST",
+  "path": "/oms/returns/:id/approve",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E359",
+  "module": "oms-returns",
+  "method": "POST",
+  "path": "/oms/returns/:id/complete-receiving",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E360",
+  "module": "oms-returns",
+  "method": "POST",
+  "path": "/oms/returns/:id/complete-putaway",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E361",
+  "module": "oms-returns",
+  "method": "POST",
+  "path": "/oms/returns/:id/reject",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E362",
+  "module": "oms-returns",
+  "method": "POST",
+  "path": "/oms/returns/:id/confirm",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E363",
+  "module": "oms-returns",
+  "method": "POST",
+  "path": "/oms/returns/confirm-bulk",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": []
+ },
+ {
+  "id": "E364",
+  "module": "oms-returns",
+  "method": "POST",
+  "path": "/oms/returns/confirm-by-scan",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": []
+ },
+ {
+  "id": "E365",
+  "module": "oms-returns",
+  "method": "POST",
+  "path": "/oms/returns/:id/rollback",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E366",
+  "module": "oms",
+  "method": "POST",
+  "path": "/oms/batches",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": []
+ },
+ {
+  "id": "E367",
+  "module": "oms",
+  "method": "GET",
+  "path": "/oms/batches",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": []
+ },
+ {
+  "id": "E368",
+  "module": "oms",
+  "method": "GET",
+  "path": "/oms/batches/:id/instructions/pdf",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E369",
+  "module": "oms",
+  "method": "POST",
+  "path": "/oms/batches/:id/labels/pdf",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E370",
+  "module": "oms",
+  "method": "GET",
+  "path": "/oms/batches/:id",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E371",
+  "module": "oms",
+  "method": "POST",
+  "path": "/oms/batches/:id/orders",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E372",
+  "module": "oms",
+  "method": "POST",
+  "path": "/oms/batches/:id/remove-orders",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E373",
+  "module": "oms",
+  "method": "POST",
+  "path": "/oms/batches/:id/flag-orders",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E374",
+  "module": "oms",
+  "method": "POST",
+  "path": "/oms/batches/:id/clear-flags",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E375",
+  "module": "oms",
+  "method": "POST",
+  "path": "/oms/batches/:id/cancel-shipments",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E376",
+  "module": "oms",
+  "method": "GET",
+  "path": "/oms/dashboard",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": []
+ },
+ {
+  "id": "E377",
+  "module": "oms",
+  "method": "GET",
+  "path": "/oms/dashboard/order-summary",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": []
+ },
+ {
+  "id": "E378",
+  "module": "oms",
+  "method": "GET",
+  "path": "/oms/orders",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": []
+ },
+ {
+  "id": "E379",
+  "module": "oms",
+  "method": "GET",
+  "path": "/oms/orders/nav-counts",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": []
+ },
+ {
+  "id": "E380",
+  "module": "oms",
+  "method": "GET",
+  "path": "/oms/orders/export",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": []
+ },
+ {
+  "id": "E381",
+  "module": "oms",
+  "method": "GET",
+  "path": "/oms/orders/export/columns",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": []
+ },
+ {
+  "id": "E382",
+  "module": "oms",
+  "method": "POST",
+  "path": "/oms/orders/export",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": []
+ },
+ {
+  "id": "E383",
+  "module": "oms",
+  "method": "GET",
+  "path": "/oms/orders/import/template",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": []
+ },
+ {
+  "id": "E384",
+  "module": "oms",
+  "method": "POST",
+  "path": "/oms/orders/import/validate",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": []
+ },
+ {
+  "id": "E385",
+  "module": "oms",
+  "method": "POST",
+  "path": "/oms/orders/import",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": []
+ },
+ {
+  "id": "E386",
+  "module": "oms",
+  "method": "POST",
+  "path": "/oms/orders",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": []
+ },
+ {
+  "id": "E387",
+  "module": "oms",
+  "method": "POST",
+  "path": "/oms/orders/scan-shipping-transition",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": []
+ },
+ {
+  "id": "E388",
+  "module": "oms",
+  "method": "POST",
+  "path": "/oms/orders/approve-bulk",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": []
+ },
+ {
+  "id": "E389",
+  "module": "oms",
+  "method": "POST",
+  "path": "/oms/orders/confirm-bulk",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": []
+ },
+ {
+  "id": "E390",
+  "module": "oms",
+  "method": "POST",
+  "path": "/oms/orders/cancel-bulk",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": []
+ },
+ {
+  "id": "E391",
+  "module": "oms",
+  "method": "POST",
+  "path": "/oms/orders/cancel-shipments-bulk",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": []
+ },
+ {
+  "id": "E392",
+  "module": "oms",
+  "method": "POST",
+  "path": "/oms/orders/delivered-bulk",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": []
+ },
+ {
+  "id": "E393",
+  "module": "oms",
+  "method": "POST",
+  "path": "/oms/orders/failed-delivery-bulk",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": []
+ },
+ {
+  "id": "E394",
+  "module": "oms",
+  "method": "POST",
+  "path": "/oms/orders/returned-bulk",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": []
+ },
+ {
+  "id": "E395",
+  "module": "oms",
+  "method": "POST",
+  "path": "/oms/orders/adjust-shipping-fee-bulk",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": []
+ },
+ {
+  "id": "E396",
+  "module": "oms",
+  "method": "POST",
+  "path": "/oms/orders/waybills/export-excel",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": []
+ },
+ {
+  "id": "E397",
+  "module": "oms",
+  "method": "POST",
+  "path": "/oms/orders/waybills/pdf",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": []
+ },
+ {
+  "id": "E398",
+  "module": "oms",
+  "method": "POST",
+  "path": "/oms/orders/instructions/pdf",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": []
+ },
+ {
+  "id": "E399",
+  "module": "oms",
+  "method": "POST",
+  "path": "/oms/orders/instructions/zip",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": []
+ },
+ {
+  "id": "E400",
+  "module": "oms",
+  "method": "GET",
+  "path": "/oms/orders/:id",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E401",
+  "module": "oms",
+  "method": "GET",
+  "path": "/oms/orders/:id/traceability",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E402",
+  "module": "oms",
+  "method": "PATCH",
+  "path": "/oms/orders/:id",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E403",
+  "module": "oms",
+  "method": "DELETE",
+  "path": "/oms/orders/:id",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E404",
+  "module": "oms",
+  "method": "POST",
+  "path": "/oms/orders/:id/confirm",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E405",
+  "module": "oms",
+  "method": "POST",
+  "path": "/oms/orders/:id/approve",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E406",
+  "module": "oms",
+  "method": "POST",
+  "path": "/oms/orders/:id/adjust-shipping-fee",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E407",
+  "module": "oms",
+  "method": "POST",
+  "path": "/oms/orders/:id/adjust-carrier-cost",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E408",
+  "module": "oms",
+  "method": "POST",
+  "path": "/oms/orders/:id/reject",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E409",
+  "module": "oms",
+  "method": "POST",
+  "path": "/oms/orders/:id/cancel",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E410",
+  "module": "oms",
+  "method": "POST",
+  "path": "/oms/orders/:id/cancel-shipment",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E411",
+  "module": "oms",
+  "method": "POST",
+  "path": "/oms/orders/:id/cancel-revert",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E412",
+  "module": "oms",
+  "method": "POST",
+  "path": "/oms/orders/:id/failed-delivery",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E413",
+  "module": "oms",
+  "method": "POST",
+  "path": "/oms/orders/:id/complete",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E414",
+  "module": "oms",
+  "method": "POST",
+  "path": "/oms/orders/:id/allocate",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E415",
+  "module": "oms",
+  "method": "POST",
+  "path": "/oms/orders/:id/release-allocation",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E416",
+  "module": "oms",
+  "method": "POST",
+  "path": "/oms/orders/:id/out-for-delivery",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E417",
+  "module": "oms",
+  "method": "POST",
+  "path": "/oms/orders/:id/external-fulfillment",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E418",
+  "module": "oms",
+  "method": "POST",
+  "path": "/oms/orders/:id/delivered",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E419",
+  "module": "oms",
+  "method": "POST",
+  "path": "/oms/orders/:id/delivery-revert",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E420",
+  "module": "oms",
+  "method": "POST",
+  "path": "/oms/orders/:id/confirm-return-receipt",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E421",
+  "module": "oms",
+  "method": "POST",
+  "path": "/oms/orders/:id/undo-confirmed-return",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E422",
+  "module": "oms",
+  "method": "POST",
+  "path": "/oms/orders/:id/rollback-return",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E423",
+  "module": "oms",
+  "method": "POST",
+  "path": "/oms/orders/:id/returned",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E424",
+  "module": "oms",
+  "method": "POST",
+  "path": "/oms/orders/:id/cod/collect",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E425",
+  "module": "oms",
+  "method": "POST",
+  "path": "/oms/orders/:id/cod/settle",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E426",
+  "module": "oms",
+  "method": "GET",
+  "path": "/oms/orders/:id/timeline",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E427",
+  "module": "oms",
+  "method": "GET",
+  "path": "/oms/orders/:id/shipping-movement",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E428",
+  "module": "oms",
+  "method": "GET",
+  "path": "/oms/orders/:id/instructions/pdf",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E429",
+  "module": "oms",
+  "method": "GET",
+  "path": "/oms/orders/:id/waybill",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E430",
+  "module": "oms",
+  "method": "GET",
+  "path": "/oms/orders/:id/waybill/pdf",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E431",
+  "module": "oms",
+  "method": "GET",
+  "path": "/oms/sales-channels",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": []
+ },
+ {
+  "id": "E432",
+  "module": "oms",
+  "method": "POST",
+  "path": "/oms/sales-channels",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": []
+ },
+ {
+  "id": "E433",
+  "module": "oms",
+  "method": "POST",
+  "path": "/oms/webhooks/inbound/:channelId",
+  "realm": "admin",
+  "public": true,
+  "guards": [],
+  "params": [
+   "channelId"
+  ]
+ },
+ {
+  "id": "E434",
+  "module": "outbound",
+  "method": "POST",
+  "path": "/outbound-orders",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": []
+ },
+ {
+  "id": "E435",
+  "module": "outbound",
+  "method": "POST",
+  "path": "/outbound-orders/quick-directed",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": []
+ },
+ {
+  "id": "E436",
+  "module": "outbound",
+  "method": "GET",
+  "path": "/outbound-orders",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": []
+ },
+ {
+  "id": "E437",
+  "module": "outbound",
+  "method": "GET",
+  "path": "/outbound-orders/export",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": []
+ },
+ {
+  "id": "E438",
+  "module": "outbound",
+  "method": "GET",
+  "path": "/outbound-orders/export/columns",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": []
+ },
+ {
+  "id": "E439",
+  "module": "outbound",
+  "method": "POST",
+  "path": "/outbound-orders/export",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": []
+ },
+ {
+  "id": "E440",
+  "module": "outbound",
+  "method": "GET",
+  "path": "/outbound-orders/import/template",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": []
+ },
+ {
+  "id": "E441",
+  "module": "outbound",
+  "method": "POST",
+  "path": "/outbound-orders/import/validate",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": []
+ },
+ {
+  "id": "E442",
+  "module": "outbound",
+  "method": "POST",
+  "path": "/outbound-orders/import",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": []
+ },
+ {
+  "id": "E443",
+  "module": "outbound",
+  "method": "POST",
+  "path": "/outbound-orders/bulk/process",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": []
+ },
+ {
+  "id": "E444",
+  "module": "outbound",
+  "method": "POST",
+  "path": "/outbound-orders/bulk/complete-picking",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": []
+ },
+ {
+  "id": "E445",
+  "module": "outbound",
+  "method": "POST",
+  "path": "/outbound-orders/bulk/complete-packing",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": []
+ },
+ {
+  "id": "E446",
+  "module": "outbound",
+  "method": "POST",
+  "path": "/outbound-orders/bulk/complete-dispatch",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": []
+ },
+ {
+  "id": "E447",
+  "module": "outbound",
+  "method": "POST",
+  "path": "/outbound-orders/bulk/complete-shipping-details",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": []
+ },
+ {
+  "id": "E448",
+  "module": "outbound",
+  "method": "POST",
+  "path": "/outbound-orders/bulk/shipping-details/preview",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": []
+ },
+ {
+  "id": "E449",
+  "module": "outbound",
+  "method": "POST",
+  "path": "/outbound-orders/bulk/shipping-details",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": []
+ },
+ {
+  "id": "E450",
+  "module": "outbound",
+  "method": "GET",
+  "path": "/outbound-orders/:id",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E451",
+  "module": "outbound",
+  "method": "PATCH",
+  "path": "/outbound-orders/:id/plan",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E452",
+  "module": "outbound",
+  "method": "POST",
+  "path": "/outbound-orders/:id/approve",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E453",
+  "module": "outbound",
+  "method": "POST",
+  "path": "/outbound-orders/:id/complete-picking",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E454",
+  "module": "outbound",
+  "method": "POST",
+  "path": "/outbound-orders/:id/complete-packing",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E455",
+  "module": "outbound",
+  "method": "POST",
+  "path": "/outbound-orders/:id/select-shipping-method",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E456",
+  "module": "outbound",
+  "method": "PATCH",
+  "path": "/outbound-orders/:id/shipping-details",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E457",
+  "module": "outbound",
+  "method": "POST",
+  "path": "/outbound-orders/:id/shipping-details/send",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E458",
+  "module": "outbound",
+  "method": "POST",
+  "path": "/outbound-orders/:id/complete-shipping-details",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E459",
+  "module": "outbound",
+  "method": "POST",
+  "path": "/outbound-orders/:id/complete-dispatch",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E460",
+  "module": "outbound",
+  "method": "POST",
+  "path": "/outbound-orders/:id/execute-admin",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E461",
+  "module": "outbound",
+  "method": "POST",
+  "path": "/outbound-orders/:id/confirm",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E462",
+  "module": "outbound",
+  "method": "POST",
+  "path": "/outbound-orders/:id/cancel",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E463",
+  "module": "outbound",
+  "method": "DELETE",
+  "path": "/outbound-orders/:id",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E464",
+  "module": "products",
+  "method": "POST",
+  "path": "/products",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": []
+ },
+ {
+  "id": "E465",
+  "module": "products",
+  "method": "GET",
+  "path": "/products",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": []
+ },
+ {
+  "id": "E466",
+  "module": "products",
+  "method": "GET",
+  "path": "/products/export",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": []
+ },
+ {
+  "id": "E467",
+  "module": "products",
+  "method": "GET",
+  "path": "/products/next-sku",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": []
+ },
+ {
+  "id": "E468",
+  "module": "products",
+  "method": "POST",
+  "path": "/products/:id/suspend",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E469",
+  "module": "products",
+  "method": "POST",
+  "path": "/products/:id/unsuspend",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E470",
+  "module": "products",
+  "method": "DELETE",
+  "path": "/products/:id/hard",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E471",
+  "module": "products",
+  "method": "GET",
+  "path": "/products/:id/lots",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E472",
+  "module": "products",
+  "method": "PATCH",
+  "path": "/products/:id",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E473",
+  "module": "products",
+  "method": "DELETE",
+  "path": "/products/:id",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E474",
+  "module": "products",
+  "method": "GET",
+  "path": "/products/:id",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E475",
+  "module": "realtime",
+  "method": "GET",
+  "path": "/realtime/version",
+  "realm": "admin",
+  "public": false,
+  "guards": [
+   "JwtAuthGuard"
+  ],
+  "params": []
+ },
+ {
+  "id": "E476",
+  "module": "realtime",
+  "method": "GET",
+  "path": "/realtime/presence/online",
+  "realm": "admin",
+  "public": false,
+  "guards": [
+   "JwtAuthGuard"
+  ],
+  "params": []
+ },
+ {
+  "id": "E477",
+  "module": "reports",
+  "method": "GET",
+  "path": "/reports/policy",
+  "realm": "admin",
+  "public": false,
+  "guards": [
+   "RolesGuard"
+  ],
+  "params": []
+ },
+ {
+  "id": "E478",
+  "module": "reports",
+  "method": "GET",
+  "path": "/reports/:reportId/kpis",
+  "realm": "admin",
+  "public": false,
+  "guards": [
+   "RolesGuard"
+  ],
+  "params": [
+   "reportId"
+  ]
+ },
+ {
+  "id": "E479",
+  "module": "reports",
+  "method": "GET",
+  "path": "/reports/:reportId/aggregate",
+  "realm": "admin",
+  "public": false,
+  "guards": [
+   "RolesGuard"
+  ],
+  "params": [
+   "reportId"
+  ]
+ },
+ {
+  "id": "E480",
+  "module": "reports",
+  "method": "GET",
+  "path": "/reports/:reportId/export",
+  "realm": "admin",
+  "public": false,
+  "guards": [
+   "RolesGuard"
+  ],
+  "params": [
+   "reportId"
+  ]
+ },
+ {
+  "id": "E481",
+  "module": "reports",
+  "method": "GET",
+  "path": "/reports/:reportId/run",
+  "realm": "admin",
+  "public": false,
+  "guards": [
+   "RolesGuard"
+  ],
+  "params": [
+   "reportId"
+  ]
+ },
+ {
+  "id": "E482",
+  "module": "returns",
+  "method": "POST",
+  "path": "/return-orders",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": []
+ },
+ {
+  "id": "E483",
+  "module": "returns",
+  "method": "GET",
+  "path": "/return-orders",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": []
+ },
+ {
+  "id": "E484",
+  "module": "returns",
+  "method": "GET",
+  "path": "/return-orders/outbound-quota/:outboundId",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": [
+   "outboundId"
+  ]
+ },
+ {
+  "id": "E485",
+  "module": "returns",
+  "method": "GET",
+  "path": "/return-orders/:id",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E486",
+  "module": "returns",
+  "method": "POST",
+  "path": "/return-orders/:id/confirm",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E487",
+  "module": "returns",
+  "method": "POST",
+  "path": "/return-orders/:id/start-receiving",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E488",
+  "module": "returns",
+  "method": "POST",
+  "path": "/return-orders/:id/complete",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E489",
+  "module": "returns",
+  "method": "POST",
+  "path": "/return-orders/:id/cancel",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E490",
+  "module": "returns",
+  "method": "POST",
+  "path": "/return-orders/:id/lines/:lineId/receive",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": [
+   "id",
+   "lineId"
+  ]
+ },
+ {
+  "id": "E491",
+  "module": "returns",
+  "method": "POST",
+  "path": "/return-orders/:id/lines/:lineId/inspect",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": [
+   "id",
+   "lineId"
+  ]
+ },
+ {
+  "id": "E492",
+  "module": "returns",
+  "method": "POST",
+  "path": "/return-orders/:id/lines/:lineId/apply-disposition",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": [
+   "id",
+   "lineId"
+  ]
+ },
+ {
+  "id": "E493",
+  "module": "returns",
+  "method": "POST",
+  "path": "/return-orders/:id/post-inventory",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E494",
+  "module": "settings",
+  "method": "GET",
+  "path": "/settings/google-oauth",
+  "realm": "admin",
+  "public": false,
+  "guards": [
+   "SuperAdminGuard"
+  ],
+  "params": []
+ },
+ {
+  "id": "E495",
+  "module": "settings",
+  "method": "PUT",
+  "path": "/settings/google-oauth",
+  "realm": "admin",
+  "public": false,
+  "guards": [
+   "SuperAdminGuard"
+  ],
+  "params": []
+ },
+ {
+  "id": "E496",
+  "module": "settings",
+  "method": "POST",
+  "path": "/settings/google-oauth/test",
+  "realm": "admin",
+  "public": false,
+  "guards": [
+   "SuperAdminGuard"
+  ],
+  "params": []
+ },
+ {
+  "id": "E497",
+  "module": "shipping",
+  "method": "GET",
+  "path": "/shipping/fee-rates",
+  "realm": "admin",
+  "public": false,
+  "guards": [
+   "RolesGuard",
+   "SuperAdminGuard"
+  ],
+  "params": []
+ },
+ {
+  "id": "E498",
+  "module": "shipping",
+  "method": "GET",
+  "path": "/shipping/fee-rates/locations",
+  "realm": "admin",
+  "public": false,
+  "guards": [
+   "RolesGuard",
+   "SuperAdminGuard"
+  ],
+  "params": []
+ },
+ {
+  "id": "E499",
+  "module": "shipping",
+  "method": "PUT",
+  "path": "/shipping/fee-rates/settings",
+  "realm": "admin",
+  "public": false,
+  "guards": [
+   "RolesGuard",
+   "SuperAdminGuard"
+  ],
+  "params": []
+ },
+ {
+  "id": "E500",
+  "module": "shipping",
+  "method": "POST",
+  "path": "/shipping/fee-rates/groups",
+  "realm": "admin",
+  "public": false,
+  "guards": [
+   "RolesGuard",
+   "SuperAdminGuard"
+  ],
+  "params": []
+ },
+ {
+  "id": "E501",
+  "module": "shipping",
+  "method": "PUT",
+  "path": "/shipping/fee-rates/groups/:id",
+  "realm": "admin",
+  "public": false,
+  "guards": [
+   "RolesGuard",
+   "SuperAdminGuard"
+  ],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E502",
+  "module": "shipping",
+  "method": "PATCH",
+  "path": "/shipping/fee-rates/groups/:id/active",
+  "realm": "admin",
+  "public": false,
+  "guards": [
+   "RolesGuard",
+   "SuperAdminGuard"
+  ],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E503",
+  "module": "shipping",
+  "method": "POST",
+  "path": "/shipping/fee-rates/preview",
+  "realm": "admin",
+  "public": false,
+  "guards": [
+   "RolesGuard",
+   "SuperAdminGuard"
+  ],
+  "params": []
+ },
+ {
+  "id": "E504",
+  "module": "shipping",
+  "method": "POST",
+  "path": "/shipping/webhooks/:providerCode",
+  "realm": "admin",
+  "public": true,
+  "guards": [],
+  "params": [
+   "providerCode"
+  ]
+ },
+ {
+  "id": "E505",
+  "module": "shipping",
+  "method": "GET",
+  "path": "/shipping/orders/:omsOrderId/carrier-costs",
+  "realm": "admin",
+  "public": false,
+  "guards": [
+   "InternalAdminGuard",
+   "RolesGuard"
+  ],
+  "params": [
+   "omsOrderId"
+  ]
+ },
+ {
+  "id": "E506",
+  "module": "shipping",
+  "method": "GET",
+  "path": "/shipping/providers",
+  "realm": "admin",
+  "public": false,
+  "guards": [
+   "InternalAdminGuard",
+   "RolesGuard"
+  ],
+  "params": []
+ },
+ {
+  "id": "E507",
+  "module": "shipping",
+  "method": "GET",
+  "path": "/shipping/fx",
+  "realm": "admin",
+  "public": false,
+  "guards": [
+   "InternalAdminGuard",
+   "RolesGuard"
+  ],
+  "params": []
+ },
+ {
+  "id": "E508",
+  "module": "shipping",
+  "method": "PUT",
+  "path": "/shipping/fx",
+  "realm": "admin",
+  "public": false,
+  "guards": [
+   "InternalAdminGuard",
+   "RolesGuard"
+  ],
+  "params": []
+ },
+ {
+  "id": "E509",
+  "module": "shipping",
+  "method": "POST",
+  "path": "/shipping/fx/test-source",
+  "realm": "admin",
+  "public": false,
+  "guards": [
+   "InternalAdminGuard",
+   "RolesGuard"
+  ],
+  "params": []
+ },
+ {
+  "id": "E510",
+  "module": "shipping",
+  "method": "GET",
+  "path": "/shipping/origin-address",
+  "realm": "admin",
+  "public": false,
+  "guards": [
+   "InternalAdminGuard",
+   "RolesGuard"
+  ],
+  "params": []
+ },
+ {
+  "id": "E511",
+  "module": "shipping",
+  "method": "PUT",
+  "path": "/shipping/origin-address",
+  "realm": "admin",
+  "public": false,
+  "guards": [
+   "InternalAdminGuard",
+   "RolesGuard"
+  ],
+  "params": []
+ },
+ {
+  "id": "E512",
+  "module": "shipping",
+  "method": "POST",
+  "path": "/shipping/providers/:code/connect",
+  "realm": "admin",
+  "public": false,
+  "guards": [
+   "InternalAdminGuard",
+   "RolesGuard"
+  ],
+  "params": [
+   "code"
+  ]
+ },
+ {
+  "id": "E513",
+  "module": "shipping",
+  "method": "POST",
+  "path": "/shipping/providers/:code/test",
+  "realm": "admin",
+  "public": false,
+  "guards": [
+   "InternalAdminGuard",
+   "RolesGuard"
+  ],
+  "params": [
+   "code"
+  ]
+ },
+ {
+  "id": "E514",
+  "module": "shipping",
+  "method": "POST",
+  "path": "/shipping/providers/:code/disconnect",
+  "realm": "admin",
+  "public": false,
+  "guards": [
+   "InternalAdminGuard",
+   "RolesGuard"
+  ],
+  "params": [
+   "code"
+  ]
+ },
+ {
+  "id": "E515",
+  "module": "shipping",
+  "method": "GET",
+  "path": "/shipping/geo/boundary",
+  "realm": "admin",
+  "public": false,
+  "guards": [
+   "InternalAdminGuard",
+   "RolesGuard"
+  ],
+  "params": []
+ },
+ {
+  "id": "E516",
+  "module": "shipping",
+  "method": "POST",
+  "path": "/shipping/babel/geo/sync",
+  "realm": "admin",
+  "public": false,
+  "guards": [
+   "InternalAdminGuard",
+   "RolesGuard"
+  ],
+  "params": []
+ },
+ {
+  "id": "E517",
+  "module": "shipping",
+  "method": "GET",
+  "path": "/shipping/babel/geo/meta",
+  "realm": "admin",
+  "public": false,
+  "guards": [
+   "InternalAdminGuard",
+   "RolesGuard"
+  ],
+  "params": []
+ },
+ {
+  "id": "E518",
+  "module": "shipping",
+  "method": "GET",
+  "path": "/shipping/babel/geo/cities",
+  "realm": "admin",
+  "public": false,
+  "guards": [
+   "InternalAdminGuard",
+   "RolesGuard"
+  ],
+  "params": []
+ },
+ {
+  "id": "E519",
+  "module": "shipping",
+  "method": "GET",
+  "path": "/shipping/babel/geo/cities/:cityId/areas",
+  "realm": "admin",
+  "public": false,
+  "guards": [
+   "InternalAdminGuard",
+   "RolesGuard"
+  ],
+  "params": [
+   "cityId"
+  ]
+ },
+ {
+  "id": "E520",
+  "module": "shipping",
+  "method": "GET",
+  "path": "/shipping/babel/geo/areas/:areaId/neighbourhoods",
+  "realm": "admin",
+  "public": false,
+  "guards": [
+   "InternalAdminGuard",
+   "RolesGuard"
+  ],
+  "params": [
+   "areaId"
+  ]
+ },
+ {
+  "id": "E521",
+  "module": "shipping",
+  "method": "POST",
+  "path": "/shipping/address/resolve-from-pin",
+  "realm": "admin",
+  "public": false,
+  "guards": [
+   "InternalAdminGuard",
+   "RolesGuard"
+  ],
+  "params": []
+ },
+ {
+  "id": "E522",
+  "module": "shipping",
+  "method": "POST",
+  "path": "/shipping/address/resolve-from-names",
+  "realm": "admin",
+  "public": false,
+  "guards": [
+   "InternalAdminGuard",
+   "RolesGuard"
+  ],
+  "params": []
+ },
+ {
+  "id": "E523",
+  "module": "shipping",
+  "method": "POST",
+  "path": "/shipping/babel/resolve-neighbourhood",
+  "realm": "admin",
+  "public": false,
+  "guards": [
+   "InternalAdminGuard",
+   "RolesGuard"
+  ],
+  "params": []
+ },
+ {
+  "id": "E524",
+  "module": "shipping",
+  "method": "POST",
+  "path": "/shipping/rates",
+  "realm": "admin",
+  "public": false,
+  "guards": [
+   "InternalAdminGuard",
+   "RolesGuard"
+  ],
+  "params": []
+ },
+ {
+  "id": "E525",
+  "module": "shipping",
+  "method": "POST",
+  "path": "/shipping/shipments/:outboundOrderId/retry",
+  "realm": "admin",
+  "public": false,
+  "guards": [
+   "InternalAdminGuard",
+   "RolesGuard"
+  ],
+  "params": [
+   "outboundOrderId"
+  ]
+ },
+ {
+  "id": "E526",
+  "module": "shipping",
+  "method": "POST",
+  "path": "/shipping/shipments/:outboundOrderId/sync-tracking",
+  "realm": "admin",
+  "public": false,
+  "guards": [
+   "InternalAdminGuard",
+   "RolesGuard"
+  ],
+  "params": [
+   "outboundOrderId"
+  ]
+ },
+ {
+  "id": "E527",
+  "module": "shipping",
+  "method": "POST",
+  "path": "/shipping/providers/:providerCode/register-webhook",
+  "realm": "admin",
+  "public": false,
+  "guards": [
+   "InternalAdminGuard",
+   "RolesGuard"
+  ],
+  "params": [
+   "providerCode"
+  ]
+ },
+ {
+  "id": "E528",
+  "module": "shipping",
+  "method": "POST",
+  "path": "/shipping/shipments/:outboundOrderId/refresh-sila-awb",
+  "realm": "admin",
+  "public": false,
+  "guards": [
+   "InternalAdminGuard",
+   "RolesGuard"
+  ],
+  "params": [
+   "outboundOrderId"
+  ]
+ },
+ {
+  "id": "E529",
+  "module": "shipping",
+  "method": "GET",
+  "path": "/shipping/bulk/eligible",
+  "realm": "admin",
+  "public": false,
+  "guards": [
+   "InternalAdminGuard",
+   "RolesGuard"
+  ],
+  "params": []
+ },
+ {
+  "id": "E530",
+  "module": "shipping",
+  "method": "POST",
+  "path": "/shipping/bulk/preview",
+  "realm": "admin",
+  "public": false,
+  "guards": [
+   "InternalAdminGuard",
+   "RolesGuard"
+  ],
+  "params": []
+ },
+ {
+  "id": "E531",
+  "module": "shipping",
+  "method": "POST",
+  "path": "/shipping/bulk/jobs",
+  "realm": "admin",
+  "public": false,
+  "guards": [
+   "InternalAdminGuard",
+   "RolesGuard"
+  ],
+  "params": []
+ },
+ {
+  "id": "E532",
+  "module": "shipping",
+  "method": "GET",
+  "path": "/shipping/bulk/jobs/:id",
+  "realm": "admin",
+  "public": false,
+  "guards": [
+   "InternalAdminGuard",
+   "RolesGuard"
+  ],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E533",
+  "module": "shipping",
+  "method": "POST",
+  "path": "/shipping/bulk/jobs/:id/items/:outboundOrderId/retry",
+  "realm": "admin",
+  "public": false,
+  "guards": [
+   "InternalAdminGuard",
+   "RolesGuard"
+  ],
+  "params": [
+   "id",
+   "outboundOrderId"
+  ]
+ },
+ {
+  "id": "E534",
+  "module": "shipping",
+  "method": "GET",
+  "path": "/shipping/bulk/jobs/:id/labels",
+  "realm": "admin",
+  "public": false,
+  "guards": [
+   "InternalAdminGuard",
+   "RolesGuard"
+  ],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E535",
+  "module": "users",
+  "method": "GET",
+  "path": "/users",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": []
+ },
+ {
+  "id": "E536",
+  "module": "users",
+  "method": "GET",
+  "path": "/users/custom-roles",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": []
+ },
+ {
+  "id": "E537",
+  "module": "users",
+  "method": "POST",
+  "path": "/users/custom-roles",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": []
+ },
+ {
+  "id": "E538",
+  "module": "users",
+  "method": "PATCH",
+  "path": "/users/custom-roles/:roleId",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": [
+   "roleId"
+  ]
+ },
+ {
+  "id": "E539",
+  "module": "users",
+  "method": "DELETE",
+  "path": "/users/custom-roles/:roleId",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": [
+   "roleId"
+  ]
+ },
+ {
+  "id": "E540",
+  "module": "users",
+  "method": "GET",
+  "path": "/users/:id/worker-profile",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E541",
+  "module": "users",
+  "method": "PUT",
+  "path": "/users/:id/worker-profile",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E542",
+  "module": "users",
+  "method": "GET",
+  "path": "/users/:id",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E543",
+  "module": "users",
+  "method": "POST",
+  "path": "/users",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": []
+ },
+ {
+  "id": "E544",
+  "module": "users",
+  "method": "PATCH",
+  "path": "/users/:id",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E545",
+  "module": "users",
+  "method": "POST",
+  "path": "/users/:id/suspend",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E546",
+  "module": "users",
+  "method": "DELETE",
+  "path": "/users/:id",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E547",
+  "module": "warehouse-workflow",
+  "method": "GET",
+  "path": "/analytics/overview",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": []
+ },
+ {
+  "id": "E548",
+  "module": "warehouse-workflow",
+  "method": "GET",
+  "path": "/tasks",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": []
+ },
+ {
+  "id": "E549",
+  "module": "warehouse-workflow",
+  "method": "GET",
+  "path": "/tasks/:id/path-order",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E550",
+  "module": "warehouse-workflow",
+  "method": "PUT",
+  "path": "/tasks/:id/progress",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E551",
+  "module": "warehouse-workflow",
+  "method": "PUT",
+  "path": "/tasks/:id/plan",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E552",
+  "module": "warehouse-workflow",
+  "method": "POST",
+  "path": "/tasks/:id/lease",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E553",
+  "module": "warehouse-workflow",
+  "method": "POST",
+  "path": "/tasks/:id/lease/release",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E554",
+  "module": "warehouse-workflow",
+  "method": "GET",
+  "path": "/tasks/:id",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E555",
+  "module": "warehouse-workflow",
+  "method": "POST",
+  "path": "/tasks/:id/assign",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E556",
+  "module": "warehouse-workflow",
+  "method": "POST",
+  "path": "/tasks/:id/unassign",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E557",
+  "module": "warehouse-workflow",
+  "method": "POST",
+  "path": "/tasks/:id/start",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E558",
+  "module": "warehouse-workflow",
+  "method": "POST",
+  "path": "/tasks/:id/complete",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E559",
+  "module": "warehouse-workflow",
+  "method": "POST",
+  "path": "/tasks/:id/admin-confirm",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E560",
+  "module": "warehouse-workflow",
+  "method": "POST",
+  "path": "/tasks/:id/cancel",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E561",
+  "module": "warehouse-workflow",
+  "method": "POST",
+  "path": "/tasks/:id/skip",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E562",
+  "module": "warehouse-workflow",
+  "method": "POST",
+  "path": "/tasks/:id/retry",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E563",
+  "module": "warehouse-workflow",
+  "method": "POST",
+  "path": "/tasks/:id/resolve",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E564",
+  "module": "warehouse-workflow",
+  "method": "POST",
+  "path": "/tasks/:id/fail",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E565",
+  "module": "warehouse-workflow",
+  "method": "POST",
+  "path": "/tasks/:id/reopen",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E566",
+  "module": "warehouse-workflow",
+  "method": "GET",
+  "path": "/workers",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": []
+ },
+ {
+  "id": "E567",
+  "module": "warehouse-workflow",
+  "method": "GET",
+  "path": "/workers/load",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": []
+ },
+ {
+  "id": "E568",
+  "module": "warehouse-workflow",
+  "method": "GET",
+  "path": "/workers/unlinked",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": []
+ },
+ {
+  "id": "E569",
+  "module": "warehouse-workflow",
+  "method": "POST",
+  "path": "/workers",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": []
+ },
+ {
+  "id": "E570",
+  "module": "warehouse-workflow",
+  "method": "GET",
+  "path": "/workers/:id",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E571",
+  "module": "warehouse-workflow",
+  "method": "GET",
+  "path": "/workflows/context-settings",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": []
+ },
+ {
+  "id": "E572",
+  "module": "warehouse-workflow",
+  "method": "GET",
+  "path": "/workflows/instances/by-reference",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": []
+ },
+ {
+  "id": "E573",
+  "module": "warehouse-workflow",
+  "method": "GET",
+  "path": "/workflows/instances/:instanceId/graph",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": [
+   "instanceId"
+  ]
+ },
+ {
+  "id": "E574",
+  "module": "warehouse-workflow",
+  "method": "GET",
+  "path": "/workflows/references/:referenceType/:referenceId",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": [
+   "referenceType",
+   "referenceId"
+  ]
+ },
+ {
+  "id": "E575",
+  "module": "warehouse-workflow",
+  "method": "POST",
+  "path": "/workflows/inbound/:orderId/start",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": [
+   "orderId"
+  ]
+ },
+ {
+  "id": "E576",
+  "module": "warehouse-workflow",
+  "method": "POST",
+  "path": "/workflows/outbound/:orderId/start",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": [
+   "orderId"
+  ]
+ },
+ {
+  "id": "E577",
+  "module": "warehouse-workflow",
+  "method": "POST",
+  "path": "/workflows/instances/:instanceId/recover",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": [
+   "instanceId"
+  ]
+ },
+ {
+  "id": "E578",
+  "module": "warehouses",
+  "method": "POST",
+  "path": "/warehouses",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": []
+ },
+ {
+  "id": "E579",
+  "module": "warehouses",
+  "method": "GET",
+  "path": "/warehouses",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": []
+ },
+ {
+  "id": "E580",
+  "module": "warehouses",
+  "method": "GET",
+  "path": "/warehouses/next-code",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": []
+ },
+ {
+  "id": "E581",
+  "module": "warehouses",
+  "method": "PATCH",
+  "path": "/warehouses/:id",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E582",
+  "module": "warehouses",
+  "method": "DELETE",
+  "path": "/warehouses/:id",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E583",
+  "module": "warehouses",
+  "method": "GET",
+  "path": "/warehouses/:id",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E584",
+  "module": "warehouses",
+  "method": "PATCH",
+  "path": "/warehouses/:id/status",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E585",
+  "module": "pdf",
+  "method": "GET",
+  "path": "/documents/catalog",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": []
+ },
+ {
+  "id": "E586",
+  "module": "pdf",
+  "method": "GET",
+  "path": "/documents",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": []
+ },
+ {
+  "id": "E587",
+  "module": "pdf",
+  "method": "GET",
+  "path": "/documents/slot/:taskId",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": [
+   "taskId"
+  ]
+ },
+ {
+  "id": "E588",
+  "module": "pdf",
+  "method": "PATCH",
+  "path": "/documents/slot/:taskId",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": [
+   "taskId"
+  ]
+ },
+ {
+  "id": "E589",
+  "module": "pdf",
+  "method": "POST",
+  "path": "/documents/:id/link",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E590",
+  "module": "pdf",
+  "method": "GET",
+  "path": "/documents/public/:id/:filename",
+  "realm": "admin",
+  "public": true,
+  "guards": [],
+  "params": [
+   "id",
+   "filename"
+  ]
+ },
+ {
+  "id": "E591",
+  "module": "pdf",
+  "method": "GET",
+  "path": "/documents/:id/file",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": [
+   "id"
+  ]
+ },
+ {
+  "id": "E592",
+  "module": "pdf",
+  "method": "POST",
+  "path": "/documents/grn/:taskId",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": [
+   "taskId"
+  ]
+ },
+ {
+  "id": "E593",
+  "module": "pdf",
+  "method": "POST",
+  "path": "/documents/dn/:taskId",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": [
+   "taskId"
+  ]
+ },
+ {
+  "id": "E594",
+  "module": "pdf",
+  "method": "POST",
+  "path": "/documents/final-contract/:contractId",
+  "realm": "admin",
+  "public": false,
+  "guards": [],
+  "params": [
+   "contractId"
+  ]
+ }
+]

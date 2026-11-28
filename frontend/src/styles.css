@@ -1,0 +1,35 @@
+@import '../../shared/design-system-next/globals.css';
+
+/* Admin chrome. hover-lift + animate-enter live in @ds globals. */
+.glass {
+  background: rgba(255, 255, 255, 0.72);
+  backdrop-filter: blur(16px) saturate(1.8);
+}
+
+.input-premium:focus {
+  border-color: var(--color-brand-500);
+  box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.12);
+  outline: none;
+}
+
+/*
+ * Portaled modals — sit above app chrome (topbar, sidebar, sub-nav).
+ * Matches client portal portal rules; uses --z-max so nothing in the shell overlaps the dialog.
+ */
+#ds-portal-root > div.fixed {
+  position: fixed !important;
+  inset: 0 !important;
+  z-index: var(--z-max, 100) !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  padding: 1rem !important;
+  box-sizing: border-box !important;
+}
+
+#ds-portal-root [role='dialog'] {
+  position: relative !important;
+  width: 100% !important;
+  max-height: min(90dvh, calc(100vh - 2rem)) !important;
+  margin: 0 auto !important;
+}

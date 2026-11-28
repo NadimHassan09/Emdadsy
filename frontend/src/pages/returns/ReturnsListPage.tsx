@@ -1,0 +1,428 @@
+import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMemo, useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+
+import { ReturnsApi, type ReturnOrderListItem, type ReturnOrderStatus } from '../../api/returns';
+import { Alert, FILTER_APPLY_BUTTON_CLASS, StatusCardNav, STATUS_CARD_TONES, type StatusCardItem } from '@ds';
+import { AdminListPageShell } from '../../components/AdminListPageShell';
+import { Button } from '../../components/Button';
+import { Column, DataTable } from '../../components/DataTable';
+import { FilterPanel } from '../../components/FilterPanel';
+import { NewReturnModal } from '../../components/returns/NewReturnModal';
+import { ServerPaginationBar } from '../../components/ServerPaginationBar';
+import { StatusBadge } from '../../components/StatusBadge';
+import { TextField } from '../../components/TextField';
+import { useToast } from '../../components/ToastProvider';
+import { QK } from '../../constants/query-keys';
+import { useDefaultWarehouseId } from '../../hooks/useDefaultWarehouse';
+import { useTenantCompanyId } from '../../hooks/useTenantCompanyId';
+import { useFilters } from '../../hooks/useFilters';
+import {
+  TASK_LIST_DEFAULT_PAGE_SIZE,
+  useServerPagination,
+} from '../../hooks/useServerPagination';
+import {
+  formatReturnListDisposition,
+  formatReturnListQuantities,
+} from '../../lib/return-list-summary';
+
+type FilterDraft = {
+  status: string;
+  orderSearch: string;
+  createdFrom: string;
+  createdTo: string;
+};
+
+function formatDt(iso: string | null | undefined, locale: string): string {
+  if (!iso) return '—';
+  return new Date(iso).toLocaleString(locale, {
+    month: 'short',
+    day: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+}
+
+export function ReturnsListPage() {
+  const navigate = useNavigate();
+  const qc = useQueryClient();
+  const toast = useToast();
+  const isArabic =
+    typeof window !== 'undefined' &&
+    (window.localStorage.getItem('wms-ui-language') === 'AR' || document.documentElement.dir === 'rtl');
+  const t = (en: string, ar: string) => (isArabic ? ar : en);
+  const locale = isArabic ? 'ar-SY' : 'en-GB';
+
+  const { warehouseId: wid } = useDefaultWarehouseId();
+  const companyId = useTenantCompanyId();
+  const [createOpen, setCreateOpen] = useState(false);
+
+  const initial = useMemo<FilterDraft>(
+    () => ({ status: '', orderSearch: '', createdFrom: '', createdTo: '' }),
+    [],
+  );
+  const { draftFilters, appliedFilters, setDraft, applyFilters, applyPatch, resetFilters } = useFilters(initial);
+
+  const listParams = useMemo(
+    () => ({
+      companyId: companyId || undefined,
+      status: (appliedFilters.status as ReturnOrderStatus) || undefined,
+      orderSearch: appliedFilters.orderSearch.trim() || undefined,
+      createdFrom: appliedFilters.createdFrom || undefined,
+      createdTo: appliedFilters.createdTo || undefined,
+    }),
+    [appliedFilters, companyId],
+  );
+
+  const pagination = useServerPagination<ReturnOrderListItem>({
+    filterKey: listParams,
+    queryKey: QK.returns.list(listParams),
+    fetchPage: (offset, limit) => ReturnsApi.list({ ...listParams, offset, limit }),
+    enabled: !!companyId,
+    defaultPageSize: TASK_LIST_DEFAULT_PAGE_SIZE,
+  });
+
+  const createMut = useMutation({
+    mutationFn: ReturnsApi.create,
+    onSuccess: (order) => {
+      toast.success(t('Return created.', 'تم إنشاء الإرجاع.'));
+      qc.invalidateQueries({ queryKey: ['return-orders', 'list'], exact: false });
+      setCreateOpen(false);
+      navigate(`/returns/${order.id}`);
+    },
+    onError: (e: Error) => toast.error(e.message),
+  });
+
+  const cols: Column<ReturnOrderListItem>[] = useMemo(
+    () => [
+      {
+        header: t('Return #', 'رقم الإرجاع'),
+        accessor: (r) => (
+          <Link to={`/returns/${r.id}`} className="font-mono text-xs font-semibold text-text-link hover:underline">
+            {r.orderNumber}
+          </Link>
+        ),
+        width: '120px',
+      },
+      {
+        header: t('Status', 'الحالة'),
+        accessor: (r) => <StatusBadge status={r.status} />,
+        width: '110px',
+      },
+      {
+        header: t('Products', 'المنتجات'),
+        accessor: (r) => (
+          <span className="text-xs text-text-body" title={r.summary?.productSummary}>
+            {r.summary?.productSummary ?? '—'}
+          </span>
+        ),
+        width: '140px',
+      },
+      {
+        header: t('Qty', 'الكمية'),
+        accessor: (r) => (
+          <span className="font-mono text-xs text-text-body">
+            {formatReturnListQuantities(r.summary)}
+          </span>
+        ),
+        width: '96px',
+        className: 'text-right',
+      },
+      {
+        header: t('Outbound', 'الصادر'),
+        accessor: (r) =>
+          r.originalOutbound ? (
+            <Link
+              to={`/orders/outbound/${r.originalOutbound.id}`}
+              className="font-mono text-[11px] text-text-link hover:underline"
+            >
+              {r.originalOutbound.orderNumber}
+            </Link>
+          ) : (
+            '—'
+          ),
+        width: '110px',
+      },
+      {
+        header: t('Disposition', 'التصرف'),
+        accessor: (r) => (
+          <span className="text-xs text-text-body">
+            {formatReturnListDisposition(r.summary, isArabic)}
+          </span>
+        ),
+        width: '100px',
+      },
+      {
+        header: t('Created', 'أُنشئ'),
+        accessor: (r) => (
+          <span className="whitespace-nowrap text-[11px] text-text-body">{formatDt(r.createdAt, locale)}</span>
+        ),
+        width: '120px',
+      },
+      {
+        header: t('Processed', 'معالج'),
+        accessor: (r) => (
+          <span className="whitespace-nowrap text-[11px] text-text-body">{formatDt(r.completedAt, locale)}</span>
+        ),
+        width: '120px',
+      },
+      {
+        header: '',
+        accessor: (r) => {
+          const canProcess =
+            r.status === 'confirmed' ||
+            r.status === 'receiving' ||
+            r.status === 'inspecting';
+          if (!canProcess) return null;
+          return (
+            <Link to={`/returns/${r.id}/process`}>
+              <Button variant="primary" className="!px-2 !py-1 text-xs">
+                {t('Process', 'معالجة')}
+              </Button>
+            </Link>
+          );
+        },
+        width: '88px',
+        className: 'text-right',
+      },
+    ],
+    [isArabic, locale],
+  );
+
+  const statusItems: StatusCardItem[] = useMemo(
+    () => [
+      {
+        value: '',
+        label: t('All', 'الكل'),
+        count: pagination.total,
+        ...STATUS_CARD_TONES.slate,
+      },
+      {
+        value: 'draft',
+        label: t('Draft', 'مسودة'),
+        ...STATUS_CARD_TONES.slate,
+      },
+      {
+        value: 'confirmed',
+        label: t('Confirmed', 'مؤكد'),
+        ...STATUS_CARD_TONES.blue,
+      },
+      {
+        value: 'receiving',
+        label: t('Receiving', 'استلام'),
+        ...STATUS_CARD_TONES.cyan,
+      },
+      {
+        value: 'inspecting',
+        label: t('Inspecting', 'فحص'),
+        ...STATUS_CARD_TONES.amber,
+      },
+      {
+        value: 'completed',
+        label: t('Completed', 'مكتمل'),
+        ...STATUS_CARD_TONES.emerald,
+      },
+      {
+        value: 'cancelled',
+        label: t('Cancelled', 'ملغي'),
+        ...STATUS_CARD_TONES.rose,
+      },
+    ],
+    [pagination.total, isArabic],
+  );
+
+  const handleSelectStatus = (newStatus: string) => {
+    applyPatch({ status: newStatus });
+    setDraft((prev) => ({ ...prev, status: newStatus }));
+  };
+
+  const pagerLabels = {
+    previous: t('Previous', 'السابق'),
+    next: t('Next', 'التالي'),
+    rowsPerPageAria: t('Rows per page', 'صفوف لكل صفحة'),
+    rowsSuffix: t('rows', 'صفوف'),
+    ofWord: t('of', 'من'),
+    resultsSuffix: t('results', 'نتيجة'),
+  };
+
+  const createButton = (
+    <Button
+      variant="primary"
+      size="md"
+      onClick={() => setCreateOpen(true)}
+      disabled={!companyId || !wid}
+      className={FILTER_APPLY_BUTTON_CLASS}
+    >
+      {t('+ New return', '+ إرجاع جديد')}
+    </Button>
+  );
+
+  return (
+    <AdminListPageShell
+      icon="fa-rotate-left"
+      title={t('Returns', 'الإرجاعات')}
+      subtitle={t(
+        'Receive, inspect, and restock customer returns.',
+        'استلام وفحص وإعادة مخزون إرجاعات العملاء.',
+      )}
+      isArabic={isArabic}
+      actions={createButton}
+    >
+      {!companyId ? (
+        <Alert
+          variant="warning"
+          title={t('Select a tenant company to list returns.', 'حدد شركة المستأجر لعرض الإرجاعات.')}
+          className="mb-4"
+        />
+      ) : null}
+
+      <div className="mb-4">
+        <StatusCardNav
+          items={statusItems}
+          value={appliedFilters.status}
+          onChange={handleSelectStatus}
+        />
+      </div>
+
+      <FilterPanel
+        title={t('Filters', 'الفلاتر')}
+        onApply={applyFilters}
+        onReset={resetFilters}
+        loading={pagination.isFetching}
+        applyLabel={t('Apply filters', 'تطبيق الفلاتر')}
+        resetLabel={t('Reset filters', 'إعادة تعيين الفلاتر')}
+        className="mb-4"
+        compact={
+          <TextField
+            label={t('Search', 'بحث')}
+            value={draftFilters.orderSearch}
+            onChange={(e) => setDraft({ ...draftFilters, orderSearch: e.target.value })}
+            placeholder={t('Return #, reference…', 'رقم الإرجاع، مرجع…')}
+          />
+        }
+        activeCount={[appliedFilters.orderSearch, appliedFilters.status, appliedFilters.createdFrom, appliedFilters.createdTo].filter((v) => String(v).trim()).length}
+        advancedLabel={t('Advanced Filtering', 'تصفية متقدمة')}
+        collapseLabel={t('Collapsed', 'إخفاء')}
+      >
+          <TextField
+            label={t('Search', 'بحث')}
+            value={draftFilters.orderSearch}
+            onChange={(e) => setDraft({ ...draftFilters, orderSearch: e.target.value })}
+            placeholder={t('Return #, reference…', 'رقم الإرجاع، مرجع…')}
+          />
+          <TextField
+            label={t('Created from', 'من تاريخ')}
+            type="date"
+            value={draftFilters.createdFrom}
+            onChange={(e) => setDraft({ ...draftFilters, createdFrom: e.target.value })}
+          />
+          <TextField
+            label={t('Created to', 'إلى تاريخ')}
+            type="date"
+            value={draftFilters.createdTo}
+            onChange={(e) => setDraft({ ...draftFilters, createdTo: e.target.value })}
+          />
+      </FilterPanel>
+
+      {pagination.isError ? (
+        <Alert
+          variant="error"
+          title={t('Could not load returns', 'تعذر تحميل الإرجاعات')}
+          description={(pagination.error as Error).message}
+          className="mb-4"
+        />
+      ) : null}
+
+      <div className="hidden md:block">
+        <DataTable
+          columns={cols}
+          rows={pagination.rows}
+          rowKey={(r) => r.id}
+          loading={pagination.isInitialLoading || !companyId}
+          onRowClick={(r) => navigate(`/returns/${r.id}`)}
+          serverPagination={pagination.serverPagination}
+          empty={t('No returns match the filters.', 'لا توجد إرجاعات مطابقة.')}
+        />
+      </div>
+
+      <div className="space-y-2 md:hidden">
+        {pagination.rows.map((r) => (
+          <article
+            key={r.id}
+            className="rounded-lg border border-border bg-surface-card p-3 shadow-sm"
+          >
+            <div className="flex items-start justify-between gap-2">
+              <Link to={`/returns/${r.id}`} className="font-mono text-sm font-semibold text-text-link">
+                {r.orderNumber}
+              </Link>
+              <StatusBadge status={r.status} />
+            </div>
+            <dl className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1 text-xs text-text-body">
+              <div className="col-span-2">
+                <dt className="text-text-faint">{t('Products', 'المنتجات')}</dt>
+                <dd>{r.summary?.productSummary ?? '—'}</dd>
+              </div>
+              <div>
+                <dt className="text-text-faint">{t('Qty', 'الكمية')}</dt>
+                <dd className="font-mono">{formatReturnListQuantities(r.summary)}</dd>
+              </div>
+              <div>
+                <dt className="text-text-faint">{t('Disposition', 'التصرف')}</dt>
+                <dd>{formatReturnListDisposition(r.summary, isArabic)}</dd>
+              </div>
+              <div>
+                <dt className="text-text-faint">{t('Outbound', 'الصادر')}</dt>
+                <dd>{r.originalOutbound?.orderNumber ?? '—'}</dd>
+              </div>
+              <div>
+                <dt className="text-text-faint">{t('Created', 'أُنشئ')}</dt>
+                <dd>{formatDt(r.createdAt, locale)}</dd>
+              </div>
+              <div>
+                <dt className="text-text-faint">{t('Processed', 'معالج')}</dt>
+                <dd>{formatDt(r.completedAt, locale)}</dd>
+              </div>
+            </dl>
+            <div className="mt-3 flex gap-2">
+              <Link to={`/returns/${r.id}`} className="flex-1">
+                <Button variant="ghost" className="w-full !py-2 text-xs">
+                  {t('Details', 'التفاصيل')}
+                </Button>
+              </Link>
+              {(r.status === 'confirmed' ||
+                r.status === 'receiving' ||
+                r.status === 'inspecting') && (
+                <Link to={`/returns/${r.id}/process`} className="flex-1">
+                  <Button variant="primary" className="w-full !py-2 text-xs">
+                    {t('Process', 'معالجة')}
+                  </Button>
+                </Link>
+              )}
+            </div>
+          </article>
+        ))}
+        {pagination.rows.length === 0 && !pagination.isInitialLoading ? (
+          <p className="text-center text-sm text-text-muted">{t('No returns found.', 'لا إرجاعات.')}</p>
+        ) : null}
+        {pagination.total > 0 ? (
+          <ServerPaginationBar
+            pagination={pagination.serverPagination}
+            loading={pagination.isFetching}
+            labels={pagerLabels}
+            className="mt-3"
+          />
+        ) : null}
+      </div>
+
+      <NewReturnModal
+        open={createOpen}
+        onClose={() => setCreateOpen(false)}
+        loading={createMut.isPending}
+        warehouseId={wid ?? ''}
+        defaultCompanyId={companyId ?? ''}
+        onSubmit={(input) => createMut.mutate(input)}
+        isArabic={isArabic}
+      />
+    </AdminListPageShell>
+  );
+}

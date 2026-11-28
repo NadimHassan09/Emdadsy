@@ -1,0 +1,746 @@
+[
+ {
+  "app": "admin",
+  "route": "/dashboard/overview",
+  "kind": "dashboard",
+  "seq": 1
+ },
+ {
+  "app": "admin",
+  "route": "/products",
+  "kind": "list",
+  "seq": 2
+ },
+ {
+  "app": "admin",
+  "route": "/locations",
+  "kind": "list",
+  "seq": 3
+ },
+ {
+  "app": "admin",
+  "route": "/warehouses",
+  "kind": "list",
+  "seq": 4
+ },
+ {
+  "app": "admin",
+  "route": "/inventory/stock",
+  "kind": "list",
+  "seq": 5
+ },
+ {
+  "app": "admin",
+  "route": "/inventory/ledger",
+  "kind": "list",
+  "seq": 6
+ },
+ {
+  "app": "admin",
+  "route": "/inventory/adjustments",
+  "kind": "list",
+  "seq": 7
+ },
+ {
+  "app": "admin",
+  "route": "/orders/inbound",
+  "kind": "list",
+  "seq": 8
+ },
+ {
+  "app": "admin",
+  "route": "/orders/inbound/new",
+  "kind": "form",
+  "seq": 9
+ },
+ {
+  "app": "admin",
+  "route": "/orders/outbound",
+  "kind": "list",
+  "seq": 10
+ },
+ {
+  "app": "admin",
+  "route": "/orders/outbound/new",
+  "kind": "form",
+  "seq": 11
+ },
+ {
+  "app": "admin",
+  "route": "/orders/oms",
+  "kind": "list",
+  "seq": 12
+ },
+ {
+  "app": "admin",
+  "route": "/orders/oms/new",
+  "kind": "form",
+  "seq": 13
+ },
+ {
+  "app": "admin",
+  "route": "/oms/dashboard",
+  "kind": "dashboard",
+  "seq": 14
+ },
+ {
+  "app": "admin",
+  "route": "/oms/batches",
+  "kind": "list",
+  "seq": 15
+ },
+ {
+  "app": "admin",
+  "route": "/oms/cod",
+  "kind": "list",
+  "seq": 16
+ },
+ {
+  "app": "admin",
+  "route": "/oms/returns",
+  "kind": "list",
+  "seq": 17
+ },
+ {
+  "app": "admin",
+  "route": "/contracts/grn",
+  "kind": "list",
+  "seq": 18
+ },
+ {
+  "app": "admin",
+  "route": "/contracts/dn",
+  "kind": "list",
+  "seq": 19
+ },
+ {
+  "app": "admin",
+  "route": "/contracts/final-contract",
+  "kind": "list",
+  "seq": 20
+ },
+ {
+  "app": "admin",
+  "route": "/tasks",
+  "kind": "list",
+  "seq": 21
+ },
+ {
+  "app": "admin",
+  "route": "/cycle-count",
+  "kind": "list",
+  "seq": 22
+ },
+ {
+  "app": "admin",
+  "route": "/cycle-count/my-tasks",
+  "kind": "list",
+  "seq": 23
+ },
+ {
+  "app": "admin",
+  "route": "/returns",
+  "kind": "list",
+  "seq": 24
+ },
+ {
+  "app": "admin",
+  "route": "/internal",
+  "kind": "list",
+  "seq": 25
+ },
+ {
+  "app": "admin",
+  "route": "/reports/warehouse-analysis",
+  "kind": "report",
+  "seq": 26
+ },
+ {
+  "app": "admin",
+  "route": "/reports/inventory",
+  "kind": "report",
+  "seq": 27
+ },
+ {
+  "app": "admin",
+  "route": "/reports/product-moves",
+  "kind": "report",
+  "seq": 28
+ },
+ {
+  "app": "admin",
+  "route": "/reports/stock-aging",
+  "kind": "report",
+  "seq": 29
+ },
+ {
+  "app": "admin",
+  "route": "/reports/lot-expiry",
+  "kind": "report",
+  "seq": 30
+ },
+ {
+  "app": "admin",
+  "route": "/reports/capacity-utilization",
+  "kind": "report",
+  "seq": 31
+ },
+ {
+  "app": "admin",
+  "route": "/reports/return-rate",
+  "kind": "report",
+  "seq": 32
+ },
+ {
+  "app": "admin",
+  "route": "/reports/revenue-by-client",
+  "kind": "report",
+  "seq": 33
+ },
+ {
+  "app": "admin",
+  "route": "/reports/receivables-aging",
+  "kind": "report",
+  "seq": 34
+ },
+ {
+  "app": "admin",
+  "route": "/reports/worker-productivity",
+  "kind": "report",
+  "seq": 35
+ },
+ {
+  "app": "admin",
+  "route": "/reports/order-cycle-time",
+  "kind": "report",
+  "seq": 36
+ },
+ {
+  "app": "admin",
+  "route": "/reports/inbound-accuracy",
+  "kind": "report",
+  "seq": 37
+ },
+ {
+  "app": "admin",
+  "route": "/reports/outbound-fill-rate",
+  "kind": "report",
+  "seq": 38
+ },
+ {
+  "app": "admin",
+  "route": "/reports/sla-compliance",
+  "kind": "report",
+  "seq": 39
+ },
+ {
+  "app": "admin",
+  "route": "/reports/merchant-orders",
+  "kind": "report",
+  "seq": 40
+ },
+ {
+  "app": "admin",
+  "route": "/reports/sales-report",
+  "kind": "report",
+  "seq": 41
+ },
+ {
+  "app": "admin",
+  "route": "/reports/delivery-report",
+  "kind": "report",
+  "seq": 42
+ },
+ {
+  "app": "admin",
+  "route": "/reports/allocation-report",
+  "kind": "report",
+  "seq": 43
+ },
+ {
+  "app": "admin",
+  "route": "/reports/inventory-reserved",
+  "kind": "report",
+  "seq": 44
+ },
+ {
+  "app": "admin",
+  "route": "/clients",
+  "kind": "list",
+  "seq": 45
+ },
+ {
+  "app": "admin",
+  "route": "/forms",
+  "kind": "list",
+  "seq": 46
+ },
+ {
+  "app": "admin",
+  "route": "/finance/overview",
+  "kind": "dashboard",
+  "seq": 47
+ },
+ {
+  "app": "admin",
+  "route": "/finance/accounts",
+  "kind": "list",
+  "seq": 48
+ },
+ {
+  "app": "admin",
+  "route": "/finance/transactions",
+  "kind": "list",
+  "seq": 49
+ },
+ {
+  "app": "admin",
+  "route": "/finance/cod",
+  "kind": "list",
+  "seq": 50
+ },
+ {
+  "app": "admin",
+  "route": "/finance/payouts",
+  "kind": "list",
+  "seq": 51
+ },
+ {
+  "app": "admin",
+  "route": "/finance/carrier-costs",
+  "kind": "list",
+  "seq": 52
+ },
+ {
+  "app": "admin",
+  "route": "/finance/float",
+  "kind": "settings",
+  "seq": 53
+ },
+ {
+  "app": "admin",
+  "route": "/finance/policies",
+  "kind": "settings",
+  "seq": 54
+ },
+ {
+  "app": "admin",
+  "route": "/users/custom-roles",
+  "kind": "form",
+  "seq": 55
+ },
+ {
+  "app": "admin",
+  "route": "/billing/dashboard",
+  "kind": "dashboard",
+  "seq": 56
+ },
+ {
+  "app": "admin",
+  "route": "/billing/plans",
+  "kind": "list",
+  "seq": 57
+ },
+ {
+  "app": "admin",
+  "route": "/billing/plans/new",
+  "kind": "form",
+  "seq": 58
+ },
+ {
+  "app": "admin",
+  "route": "/billing/templates",
+  "kind": "list",
+  "seq": 59
+ },
+ {
+  "app": "admin",
+  "route": "/billing/invoices",
+  "kind": "list",
+  "seq": 60
+ },
+ {
+  "app": "admin",
+  "route": "/billing/invoices/on-demand",
+  "kind": "form",
+  "seq": 61
+ },
+ {
+  "app": "admin",
+  "route": "/billing/charge-rules",
+  "kind": "form",
+  "seq": 62
+ },
+ {
+  "app": "admin",
+  "route": "/users/warehouse_users",
+  "kind": "list",
+  "seq": 63
+ },
+ {
+  "app": "admin",
+  "route": "/users/client_users",
+  "kind": "list",
+  "seq": 64
+ },
+ {
+  "app": "admin",
+  "route": "/audit-logs",
+  "kind": "list",
+  "seq": 65
+ },
+ {
+  "app": "admin",
+  "route": "/notifications",
+  "kind": "list",
+  "seq": 66
+ },
+ {
+  "app": "admin",
+  "route": "/profile",
+  "kind": "form",
+  "seq": 67
+ },
+ {
+  "app": "admin",
+  "route": "/backups",
+  "kind": "dashboard",
+  "seq": 68
+ },
+ {
+  "app": "admin",
+  "route": "/backups/schedules",
+  "kind": "list",
+  "seq": 69
+ },
+ {
+  "app": "admin",
+  "route": "/backups/retention",
+  "kind": "settings",
+  "seq": 70
+ },
+ {
+  "app": "admin",
+  "route": "/backups/health",
+  "kind": "dashboard",
+  "seq": 71
+ },
+ {
+  "app": "admin",
+  "route": "/backups/google-drive",
+  "kind": "redirect",
+  "seq": 72
+ },
+ {
+  "app": "admin",
+  "route": "/backups/google-oauth-settings",
+  "kind": "redirect",
+  "seq": 73
+ },
+ {
+  "app": "admin",
+  "route": "/shipping/companies",
+  "kind": "settings",
+  "seq": 74
+ },
+ {
+  "app": "admin",
+  "route": "/shipping/fee-rates",
+  "kind": "list",
+  "seq": 75
+ },
+ {
+  "app": "admin",
+  "route": "/products/:sku",
+  "kind": "detail",
+  "seq": 76
+ },
+ {
+  "app": "admin",
+  "route": "/orders/inbound/:id",
+  "kind": "detail",
+  "seq": 77
+ },
+ {
+  "app": "admin",
+  "route": "/orders/outbound/:id",
+  "kind": "detail",
+  "seq": 78
+ },
+ {
+  "app": "admin",
+  "route": "/orders/oms/:id",
+  "kind": "detail",
+  "seq": 79
+ },
+ {
+  "app": "admin",
+  "route": "/orders/oms/:id/waybill",
+  "kind": "detail",
+  "seq": 80
+ },
+ {
+  "app": "admin",
+  "route": "/oms/batches/:id",
+  "kind": "detail",
+  "seq": 81
+ },
+ {
+  "app": "admin",
+  "route": "/oms/returns/:id",
+  "kind": "detail",
+  "seq": 82
+ },
+ {
+  "app": "admin",
+  "route": "/clients/:id",
+  "kind": "detail",
+  "seq": 83
+ },
+ {
+  "app": "admin",
+  "route": "/billing/invoices/:id",
+  "kind": "detail",
+  "seq": 84
+ },
+ {
+  "app": "admin",
+  "route": "/inventory/adjustments/:id",
+  "kind": "detail",
+  "seq": 85
+ },
+ {
+  "app": "admin",
+  "route": "/tasks/:id",
+  "kind": "detail",
+  "seq": 86
+ },
+ {
+  "app": "admin",
+  "route": "/locations/:warehouseId",
+  "kind": "list",
+  "seq": 87
+ },
+ {
+  "app": "admin",
+  "route": "/users/warehouse_users/:id",
+  "kind": "detail",
+  "seq": 88
+ },
+ {
+  "app": "client",
+  "route": "/login",
+  "kind": "auth",
+  "seq": 0
+ },
+ {
+  "app": "client",
+  "route": "/account-inactive",
+  "kind": "detail",
+  "seq": 0
+ },
+ {
+  "app": "client",
+  "route": "/dashboard",
+  "kind": "dashboard",
+  "seq": 0
+ },
+ {
+  "app": "client",
+  "route": "/products",
+  "kind": "list",
+  "seq": 0
+ },
+ {
+  "app": "client",
+  "route": "/products/new",
+  "kind": "form",
+  "seq": 0
+ },
+ {
+  "app": "client",
+  "route": "/products/:id",
+  "kind": "detail",
+  "seq": 0
+ },
+ {
+  "app": "client",
+  "route": "/products/:id/edit",
+  "kind": "form",
+  "seq": 0
+ },
+ {
+  "app": "client",
+  "route": "/inbound-orders",
+  "kind": "list",
+  "seq": 0
+ },
+ {
+  "app": "client",
+  "route": "/inbound-orders/new",
+  "kind": "form",
+  "seq": 0
+ },
+ {
+  "app": "client",
+  "route": "/inbound-orders/:id",
+  "kind": "detail",
+  "seq": 0
+ },
+ {
+  "app": "client",
+  "route": "/outbound-orders",
+  "kind": "list",
+  "seq": 0
+ },
+ {
+  "app": "client",
+  "route": "/outbound-orders/new",
+  "kind": "form",
+  "seq": 0
+ },
+ {
+  "app": "client",
+  "route": "/outbound-orders/:id",
+  "kind": "detail",
+  "seq": 0
+ },
+ {
+  "app": "client",
+  "route": "/outbound-orders/returns",
+  "kind": "list",
+  "seq": 0
+ },
+ {
+  "app": "client",
+  "route": "/outbound-orders/returns/new",
+  "kind": "form",
+  "seq": 0
+ },
+ {
+  "app": "client",
+  "route": "/outbound-orders/returns/:id",
+  "kind": "detail",
+  "seq": 0
+ },
+ {
+  "app": "client",
+  "route": "/ecommerce-orders",
+  "kind": "list",
+  "seq": 0
+ },
+ {
+  "app": "client",
+  "route": "/ecommerce-orders/new",
+  "kind": "form",
+  "seq": 0
+ },
+ {
+  "app": "client",
+  "route": "/ecommerce-orders/:id",
+  "kind": "detail",
+  "seq": 0
+ },
+ {
+  "app": "client",
+  "route": "/ecommerce-orders/returns",
+  "kind": "list",
+  "seq": 0
+ },
+ {
+  "app": "client",
+  "route": "/ecommerce-orders/returns/new",
+  "kind": "form",
+  "seq": 0
+ },
+ {
+  "app": "client",
+  "route": "/ecommerce-orders/returns/:id",
+  "kind": "detail",
+  "seq": 0
+ },
+ {
+  "app": "client",
+  "route": "/my-profits",
+  "kind": "report",
+  "seq": 0
+ },
+ {
+  "app": "client",
+  "route": "/finances",
+  "kind": "dashboard",
+  "seq": 0
+ },
+ {
+  "app": "client",
+  "route": "/billing",
+  "kind": "dashboard",
+  "seq": 0
+ },
+ {
+  "app": "client",
+  "route": "/invoices",
+  "kind": "list",
+  "seq": 0
+ },
+ {
+  "app": "client",
+  "route": "/invoices/:id",
+  "kind": "detail",
+  "seq": 0
+ },
+ {
+  "app": "client",
+  "route": "/billing/invoices/:id",
+  "kind": "redirect",
+  "seq": 0
+ },
+ {
+  "app": "client",
+  "route": "/sheets",
+  "kind": "form",
+  "seq": 0
+ },
+ {
+  "app": "client",
+  "route": "/apis",
+  "kind": "settings",
+  "seq": 0
+ },
+ {
+  "app": "client",
+  "route": "/notifications",
+  "kind": "list",
+  "seq": 0
+ },
+ {
+  "app": "client",
+  "route": "/profile",
+  "kind": "form",
+  "seq": 0
+ },
+ {
+  "app": "client",
+  "route": "/cod-reports",
+  "kind": "redirect",
+  "seq": 0
+ },
+ {
+  "app": "client",
+  "route": "/returns",
+  "kind": "redirect",
+  "seq": 0
+ },
+ {
+  "app": "client",
+  "route": "/returns/new",
+  "kind": "redirect",
+  "seq": 0
+ },
+ {
+  "app": "client",
+  "route": "/returns/:id",
+  "kind": "redirect",
+  "seq": 0
+ }
+]

@@ -1,0 +1,56 @@
+# Dependencies
+node_modules/
+# Temporary exception: shared/lib resolves libphonenumber-js from here.
+# Remove after the shared package is installed as part of the build.
+!shared/node_modules/
+!shared/node_modules/**
+
+# Build output
+dist/
+*.tsbuildinfo
+
+# Environment files and secrets
+.env
+.env.*
+!.env.example
+qa/env.qa.local
+.auth/
+*.pem
+*.key
+.deploy-backup/
+
+# Runtime data
+/backend/storage/
+/backups/
+/backend/backups/
+*.dump
+*.sql.gz
+*.log
+/logs/
+/backend/logs/
+nohup.out
+
+# SQL is ignored except source files
+*.sql
+!backend/prisma/migrations/**/*.sql
+!docker/postgres-init.sql
+
+# Data exports
+*.xlsx
+*.csv
+
+# Test output
+qa/reports/
+test-results/
+playwright-report/
+.playwright-mcp/
+
+# Local tools and generated files
+.claude/
+.cursor/
+.agents/
+graphify-out/
+/scratch/
+/tmp/
+.vscode/
+.DS_Store
