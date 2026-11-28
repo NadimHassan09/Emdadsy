@@ -34,15 +34,22 @@ cd frontend && cp .env.example .env && npm ci && npm run dev
 cd client-frontend && cp .env.example .env && npm ci && npm run dev
 ```
 
+## Branches
+
+- `develop`: day-to-day work. Feature branches start from `develop` and merge back into it.
+- `main`: release branch. Only tested work is merged into it from `develop`.
+
+There are no staging or production branches.
+
 ## Release flow (agreed, automation not written yet)
 
-1. Change the code in this repository (`main`).
-2. CI checks pass.
-3. Publish to the **staging** directory on the server and test there.
-4. If staging passes, publish from staging to **production** with the publish and migration scripts.
-5. If it fails, fix in the repository and publish to staging again.
+1. Develop on your own machine and push to GitHub.
+2. Merge `develop` into `main`. This will trigger the CD pipeline, which publishes to **staging only**.
+3. Test the release on staging.
+4. If it passes, publish from the staging directory to production with the publish and migration scripts.
+5. If it fails, fix it in the repository and release to staging again.
 
-Never edit code directly on the server.
+GitHub never publishes to production directly. Never edit code on the server.
 
 `deploy/` and `ecosystem*.config.js` still contain the current server's paths.
 
