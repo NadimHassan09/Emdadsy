@@ -63,7 +63,7 @@ Both members must touch some of the same files. One branch per issue (two for M2
 
 | Shared file or area | Merges first | Then |
 |---|---|---|
-| `oms/oms-orders.service.ts`, `shipping/shipping.service.ts` | M2-08 | M1-01, 02, 03, 07, 10 |
+| `oms/oms-orders.service.ts`, `oms/dto/oms-order.dto.ts`, `shipping/shipping.service.ts` | M2-08 | M1-01, 02, 03, 07, 10 |
 | `OmsOrderCreatePage.tsx`, `OmsOrderFormModal.tsx`, `OmsSingleShippingModal.tsx` | M2-08 | M1-07 |
 | `OmsOrdersListPage.tsx` | M2-07, M2-09 | M1-02 |
 | `cod/`, `OmsCodReturnsPages.tsx` | M2-09 | M1-02, M1-05 |
