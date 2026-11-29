@@ -45,7 +45,7 @@ Member 1's P1 issues and what each waits for:
 | 7 | **M2-05** | Must come before 07 | No |
 | 8 | **M2-07** | Last blocker of M1-02 | No (decided from the client's wording) |
 | 9 | **M2-02a, part 2**: global design (fonts, layout, `design-v2/`) | Big, but blocks no one | No |
-| 10 | **M2-04** | P3; M1-09 (also P3) waits for it | **Owner Q1, Q2** (AI provider and personal data); the template part can start before |
+| 10 | **M2-04** | P3; M1-09 (also P3) waits for it | Owner Q1, Q2 answered: Gemini with the client's key, no personal data |
 | 11 | **M2-02b** | Must wait for M1-01, M1-07 and M1-11 | — |
 
 Before 1, as its own small PR, comes **test setup**: jsdom and Testing Library for the admin
@@ -477,9 +477,14 @@ helper).
 - Accept Arabic column names as alternatives to the English ones.
 - Keep the rest; the Arabic/English guide sheet stays.
 
-**Do (the AI part after owner Q1 and Q2).**
-- `backend/src/modules/ai/` with one `AiService` interface and a provider behind it. It is off
-  when the key is missing, with a timeout, a size limit and no logging of personal data.
+**Owner answers (2026-11-29, see OWNER-QUESTIONS.md):** the provider is **Google Gemini**, with
+the client's own API key entered in the system (not a key of ours in `.env`); **no personal data**
+is sent, and it is removed on our server before the request.
+
+**Do (the AI part).**
+- `backend/src/modules/ai/` with one `AiService` interface and a Gemini provider behind it. It is
+  off when no key is set, with a timeout, a size limit and no logging of personal data. The key
+  is stored encrypted and never shown back in full. M1-09 (AI reports) reuses this module.
 - AI only **proposes** corrections. The existing validation still decides what is accepted.
 - Import becomes two steps: preview (parsed rows, AI proposals marked, every address editable),
   then confirm. Nothing is saved before confirmation.
@@ -495,7 +500,8 @@ helper).
 | Preview then cancel | Nothing saved |
 | Preview, edit an address, confirm | Edited value saved |
 | Same file confirmed twice | Duplicates detected as today |
-| Owner Q2 = no personal data | Test that the request to the provider contains no name, phone or address |
+| No personal data (owner Q2) | The request to Gemini contains no name, phone, email or address, even when those columns hold odd values |
+| Invalid key / quota used up | Clear message; import continues without AI |
 | File at the row limit (`order-import.limits.ts`) | Same limit as today |
 
 ---
