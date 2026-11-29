@@ -36,14 +36,14 @@ Member 1's P1 issues and what each waits for:
 
 | # | Issue | Why here | Needs an answer first |
 | --- | --- | --- | --- |
-| 1 | **M2-08** | Unblocks 5 Member 1 issues; facts already checked (Babel accepts an empty street) | No |
-| 2 | **M2-01** | The only P1 issue of Member 2; small; touches no shared file | No |
+| 1 | **M2-08** | Unblocks 5 Member 1 issues; facts already checked (Babel accepts an empty street) | No (done: PR #12) |
+| 2 | **M2-01** | The only P1 issue of Member 2; small; touches no shared file | No (the filter only; full multi-warehouse operations are a separate project, owner Q2) |
 | 3 | **M2-03** | With 08, frees the order detail page for M1-01 and M1-02 | No |
 | 4 | **M2-02a, part 1**: list API and the two columns | Frees the client order service, so M1-01 can start | No |
 | 5 | **M2-06** | Must come before 09 | No |
-| 6 | **M2-09** | Frees the orders list and COD pages for M1-02 and M1-05 | No (confirm once per list, decided from data; the status lock is M1-02) |
+| 6 | **M2-09** | Frees the orders list and COD pages for M1-02 and M1-05 | No (owner Q3: scan first, remove single orders, confirm once; the status lock is M1-02) |
 | 7 | **M2-05** | Must come before 07 | No |
-| 8 | **M2-07** | Last blocker of M1-02 | No (decided from the client's wording) |
+| 8 | **M2-07** | Last blocker of M1-02 | No (owner Q5 waybill rule; client access still open, Q6) |
 | 9 | **M2-02a, part 2**: global design (fonts, layout, `design-v2/`) | Big, but blocks no one | No |
 | 10 | **M2-04** | P3; M1-09 (also P3) waits for it | Owner Q1, Q2 answered: Gemini with the client's key, no personal data |
 | 11 | **M2-02b** | Must wait for M1-01, M1-07 and M1-11 | — |
@@ -168,6 +168,17 @@ The `qa/` specs that pin it (staging only):
 - Decided: the dropdown is built from the warehouses list, so it shows Aleppo (and any warehouse
   added later, such as Damascus) with no code change. Mention to the client on delivery that no
   Damascus warehouse exists in the system yet.
+
+**Owner answers (2026-11-29).**
+- Q1: `WH-001` (Aleppo) is the real warehouse. The second record (`new`) is an empty test
+  warehouse and must not be treated as a real one, so the dropdown must not offer it. A
+  warehouse's city is warehouse data (set and changed by an admin), never read from its name.
+- Q2: the owner wants **full multi-warehouse operations**: a configurable default warehouse,
+  choosing a warehouse with enough stock when approving orders (single and bulk), default
+  receiving / picking / packing / returns locations per warehouse, and returns going back to the
+  warehouse that shipped the order. **That is not M2-01.** It is a separate, large project that
+  touches approval, picking, packing and returns (Member 1's areas too); it needs its own plan
+  and owner, agreed between both members. M2-01 stays the client's request: the filter.
 
 **Do.**
 - A dropdown built from `WarehousesApi.list()`: "All" plus each warehouse, by name, no
@@ -351,8 +362,10 @@ scanner, written in the PR).
 - The backend refuses `paid_out` on `/cod/status-by-scan` with 400 and a clear message, both en
   and ar. The page is not the only caller.
 - Manual payout stays: the record page and "Set N selected".
-- Confirmation (decided from production data, see DATA-FINDINGS.md: most status changes happen in runs of 10 or more): scan builds the list, then "Apply X to N orders?" with the
-  list, then apply and show the result per row.
+- Confirmation (owner Q3, "scan first, confirm once"; production data agrees, most status
+  changes happen in runs of 10 or more): scanning adds each order to a visible list with no
+  prompt per scan; the employee can **remove single orders from the list**; one Approve /
+  Confirm applies the status to what is left, then shows the result per row.
 - Put the confirmation in the pages' handlers, not in the modals.
 - Do not add the transition lock here; that is M1-02.
 
@@ -370,6 +383,8 @@ confirmation).
 | One of them already in that status | "No change" for that one; others updated |
 | One of them not found / other company | Error row; others still applied |
 | Same order scanned twice before confirming | Applied once |
+| Scan 5, remove 2 from the list, confirm (owner Q3) | Only the 3 left are changed |
+| Scan 3, remove all, confirm | Nothing sent; confirm disabled or "nothing to apply" |
 | Company-limited admin, reference shared with another company | Finds their own order |
 | Orders list status-by-scan | Same confirmation behaviour |
 
@@ -430,18 +445,30 @@ confirmation).
 - Production: cancelled 1,823 (18 with tracking); waiting for confirmation 6; waiting for admin
   approval 5; processing 9.
 
-**Decided from the client's wording** ("في أي وقت بمجرد التحديد": at any time once selected, not
-only when ready; nothing about the client portal):
-- Every selected order gets a label, whatever its status.
-- An order that is not confirmed yet gets an EMDAD label with the order QR and a clear "NOT
-  CONFIRMED / غير مؤكد" mark, and no carrier or tracking number.
-- A cancelled order gets its label with a "CANCELLED / ملغى" mark.
-- Admin portal only.
+**Owner rule (Q5, 2026-11-29). This replaces our earlier "every selected order gets a label"
+reading of the client's wording.**
+- No label before the **Ready to Ship / Waiting for Shipping Confirmation** stage (waiting for
+  confirmation, waiting for admin approval, processing, picking, packing: none).
+- From that stage on:
+  - **carrier orders**: only once the carrier and the tracking number are saved; otherwise no
+    label and a clear "shipping information not available yet" reason;
+  - **manual orders** (no external carrier): printable.
+- **Cancelled orders**: a label with a clear "CANCELLED / ملغى" mark only if the order had
+  reached that stage before it was cancelled and meets the same carrier / manual rule. A
+  cancelled order that never reached it gets none. If the cancellation is undone, the restored
+  status decides again.
+- **Bulk**: the same rule per order; orders that are not eligible are listed with their reason,
+  never printed as incomplete labels.
+- Admin portal only: client access to waybills is still open with the owner (Q6).
+- Today's `shippingLabelReadiness()` (`oms-label-ready.ts`) already starts at `ready_to_ship`
+  and needs tracking; it lacks the manual-order case and the cancelled case. Check which order
+  and outbound statuses the "Waiting for Shipping Confirmation" stage badge
+  (`OmsStageBadge.tsx`) covers before fixing the set.
 
 **Do.**
-- One shared rule for single and bulk labels: which statuses get a label, and with which mark
-  ("NOT CONFIRMED", "CANCELLED").
-- Allow any selection.
+- One shared rule for single, bulk, batch and preview labels: eligible or not, the reason, and
+  the "CANCELLED" mark. The single endpoint gets the check it lacks today.
+- Allow any selection; print the eligible orders.
 - Return the skipped orders and the reason in the response (a header or a JSON summary), and
   show them after the download.
 - Refuse more than 500 ids with a clear message instead of cutting silently.
@@ -451,8 +478,13 @@ helper).
 
 | Case | Expected |
 | --- | --- |
-| Mixed selection: ready, unconfirmed, cancelled, delivered | All get labels; unconfirmed and cancelled carry their mark |
-| Only unconfirmed orders | Labels made (no more "No shipping labels are available") |
+| Mixed selection: ready with tracking, unconfirmed, packing, delivered | Ready and delivered printed; unconfirmed and packing listed as skipped with the reason |
+| Only orders before Ready to Ship | No PDF; clear message listing why |
+| Carrier order at Ready to Ship without a tracking number | Skipped: "shipping information not available yet" |
+| Manual order at Ready to Ship | Printed |
+| Cancelled after Ready to Ship, tracking saved | Printed with the "CANCELLED / ملغى" mark |
+| Cancelled before Ready to Ship | Skipped, even though it is cancelled |
+| Cancellation undone | Rule follows the restored status |
 | Ids from another company (company-limited admin) | Not included; reported as skipped |
 | Unknown id, duplicate ids, empty strings | Ignored or reported; no crash |
 | 500 ids / 501 ids | 500 works; 501 refused clearly |
@@ -471,11 +503,18 @@ helper).
   service.
 - There is no AI code or key in the backend.
 
-**Decided for the template** (no owner question; the template has 15 columns today):
-- Remove `product_name`: the importer ignores it.
-- Make `country_code` optional, with Syria as the default: about 96% of stored phones are Syrian.
-- Accept Arabic column names as alternatives to the English ones.
+**Template** (the template has 15 columns today). Owner Q9 (2026-11-29): simplify the template,
+use drop-down lists for locations and products where practical, and reduce formatting errors.
+The **header language and any column removal or merge are still open** with the owner, so:
+- **Waits for the owner:** removing `product_name` (the importer ignores it) and the header
+  language.
+- Decided: make `country_code` optional, with Syria as the default (about 96% of stored phones
+  are Syrian); accept Arabic column names as alternatives (no column is removed).
 - Keep the rest; the Arabic/English guide sheet stays.
+- AI corrects only small errors the owner listed: hamza / spelling variants of supported city
+  names, unambiguous date formats (dashes instead of slashes), a missing or wrong `+` phone
+  prefix. It never makes an unsupported city or invalid value acceptable; unclear values are
+  refused.
 
 **Owner answers (2026-11-29, see OWNER-QUESTIONS.md):** the provider is **Google Gemini**, with
 the client's own API key entered in the system (not a key of ours in `.env`); **no personal data**
