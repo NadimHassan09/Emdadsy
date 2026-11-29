@@ -27,6 +27,7 @@ import {
   isValidRecipientName,
   phoneFromStoredValue,
 } from '../../../shared/lib/recipient-contact';
+import { streetForCreate } from '../../../shared/lib/order-street';
 import {
   clearListUiCache,
   readListUiCache,
@@ -315,14 +316,7 @@ export function OmsOrderCreatePage(): ReactElement {
       setError(addressValidation.error ?? 'Invalid address selection.');
       return;
     }
-    if (!addressLine2.trim()) {
-      setError('Street / Detailed Address is required (must be more than 10 characters).');
-      return;
-    }
-    if (addressLine2.trim().length <= 10) {
-      setError('Street / Detailed Address must be more than 10 characters.');
-      return;
-    }
+    // M2-08: the street is optional.
     if (!paymentMethod) {
       setError('Payment method is required.');
       return;
@@ -368,7 +362,7 @@ export function OmsOrderCreatePage(): ReactElement {
       city: city.trim() || undefined,
       district: district.trim() || undefined,
       addressLine1: addressLine1.trim() || undefined,
-      addressLine2: addressLine2.trim() || undefined,
+      addressLine2: streetForCreate(addressLine2),
       shippingReceiverLat: deliveryLat.trim() ? Number(deliveryLat) : undefined,
       shippingReceiverLng: deliveryLng.trim() ? Number(deliveryLng) : undefined,
       notes: notes.trim() || undefined,
@@ -463,15 +457,14 @@ export function OmsOrderCreatePage(): ReactElement {
             />
             <div className="md:col-span-2">
               <TextField
-                label="Street / Detailed Address *"
+                label="Street / Detailed Address (optional)"
                 value={addressLine2}
                 onChange={(e) => setAddressLine2(e.target.value)}
                 disabled={loading}
-                placeholder="Street name, building, floor (more than 10 characters)…"
-                required
+                placeholder="Street name, building, floor…"
               />
               <p className="mt-1 text-xs text-text-muted">
-                Must be more than 10 characters / يجب أن يكون العنوان أكثر من 10 أحرف
+                Add it if you have it / أضفه إن توفر — الشارع، البناء، الطابق
               </p>
             </div>
           </div>

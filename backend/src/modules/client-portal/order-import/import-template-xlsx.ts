@@ -289,8 +289,8 @@ const OMS_INSTRUCTIONS: Array<{ ar: string; en: string }> = [
     en: 'Currency is fixed to USD — there is no currency column. Prices and COD are in USD.',
   },
   {
-    ar: 'الأعمدة الإلزامية: order_number, required_ship_date, recipient_name, country_code, recipient_phone, governorate, city, neighborhood, street, payment_method, sku, quantity, unit_price.',
-    en: 'Required columns: order_number, required_ship_date, recipient_name, country_code, recipient_phone, governorate, city, neighborhood, street, payment_method, sku, quantity, unit_price.',
+    ar: 'الأعمدة الإلزامية: order_number, required_ship_date, recipient_name, country_code, recipient_phone, governorate, city, neighborhood, payment_method, sku, quantity, unit_price.',
+    en: 'Required columns: order_number, required_ship_date, recipient_name, country_code, recipient_phone, governorate, city, neighborhood, payment_method, sku, quantity, unit_price.',
   },
   {
     ar: 'product_name للتوضيح فقط ويتم تجاهله عند الاستيراد. استخدم SKU المنتج كما في النظام.',
@@ -313,8 +313,8 @@ const OMS_INSTRUCTIONS: Array<{ ar: string; en: string }> = [
     en: 'Payment method: COD, Prepaid, or Credit only.',
   },
   {
-    ar: 'سطر الشارع (التفصيل) إلزامي وأطول من 10 أحرف.',
-    en: 'Street / detailed address is required and must be more than 10 characters.',
+    ar: 'عمود الشارع (street) اختياري: اكتب اسم الشارع أو رقم البناء أو الطابق إن توفر، أو اتركه فارغاً.',
+    en: 'The street column is optional: add the street name, building or floor when you have it, or leave it empty.',
   },
   {
     ar: 'عدة أسطر بنفس order_number = نفس الطلبية بمنتجات متعددة. اترك الحقول على مستوى الطلبية متطابقة.',

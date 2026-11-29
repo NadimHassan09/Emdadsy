@@ -152,7 +152,11 @@ describe('preflightCarrierShipment', () => {
     });
     expect(shortResult.ok).toBe(false);
     if (!shortResult.ok) {
-      expect(shortResult.failure.message).toContain('receiver.address Must be more than 10 characters');
+      // M2-08: the street is optional, so the message tells the admin what to add.
+      expect(shortResult.failure.code).toBe('SHIPMENT_RECEIVER_ADDRESS');
+      expect(shortResult.failure.message).toContain('more than 10 characters');
+      expect(shortResult.failure.requiredAction).toMatch(/neighbourhood or the street/);
+      expect(shortResult.failure.messageAr).toContain('أضف الحي أو الشارع');
     }
   });
 });

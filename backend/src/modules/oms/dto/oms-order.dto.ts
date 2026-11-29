@@ -18,6 +18,7 @@ import {
 } from 'class-validator';
 import { OmsPaymentMethod } from '@prisma/client';
 
+import { optionalStreetTransform } from '../../../common/utils/optional-street';
 import { IsUuidLoose } from '../../../common/validators/is-uuid-loose';
 import { IsRecipientName, IsRecipientPhone } from '../../../common/validators/is-recipient-contact';
 import { ShippingConfigDto } from '../../shipping/dto/shipping-config.dto';
@@ -102,10 +103,11 @@ export class CreateOmsOrderDto extends ShippingConfigDto {
   @IsString()
   addressLine1?: string;
 
+  /** M2-08: optional; blank becomes null (stored as NULL, and clears the street on edit). */
   @IsOptional()
+  @Transform(optionalStreetTransform)
   @IsString()
-  @MinLength(11, { message: 'Street / detailed address (addressLine2) must be more than 10 characters.' })
-  addressLine2?: string;
+  addressLine2?: string | null;
 
   @IsOptional()
   @IsString()
@@ -173,10 +175,11 @@ export class UpdateOmsOrderDto extends ShippingConfigDto {
   @IsString()
   addressLine1?: string;
 
+  /** M2-08: optional; blank becomes null (stored as NULL, and clears the street on edit). */
   @IsOptional()
+  @Transform(optionalStreetTransform)
   @IsString()
-  @MinLength(11, { message: 'Street / detailed address (addressLine2) must be more than 10 characters.' })
-  addressLine2?: string;
+  addressLine2?: string | null;
 
   @IsOptional()
   @IsString()

@@ -14,6 +14,7 @@ import {
   DEFAULT_PHONE_COUNTRY,
   isValidRecipientName,
 } from '../../../shared/lib/recipient-contact';
+import { streetForCreate } from '../../../shared/lib/order-street';
 import { fetchProductAvailability } from '../services/clientInventoryService';
 import {
   createClientOmsOrder,
@@ -41,10 +42,8 @@ function label(text: string, isArabic: boolean): string {
     'Recipient phone is required.': 'رقم هاتف المستلم مطلوب.',
     'Governorate, City/Region, and Town/Neighborhood are required.':
       'المحافظة والمدينة/المنطقة والبلدة/الحي مطلوبة.',
-    'Street / detailed address is required and must be more than 10 characters.':
-      'العنوان التفصيلي / الشارع مطلوب ويجب أن يتجاوز 10 أحرف.',
-    'Street / detailed address must be more than 10 characters.':
-      'العنوان التفصيلي / الشارع يجب أن يتجاوز 10 أحرف.',
+    'Street / Detailed Address (optional)': 'العنوان التفصيلي / الشارع (اختياري)',
+    'Street name, building, floor…': 'اسم الشارع، البناء، الطابق…',
     'Name can only contain Arabic or English letters and spaces.':
       'الاسم يقبل حروف عربية أو إنجليزية ومسافات فقط.',
     Governorate: 'المحافظة',
@@ -271,15 +270,7 @@ export function CreateEcommerceOrderPage(): ReactElement {
       setError(t('Governorate, City/Region, and Town/Neighborhood are required.'));
       return;
     }
-    const trimmedAddressLine2 = addressLine2.trim();
-    if (!trimmedAddressLine2) {
-      setError(t('Street / detailed address is required and must be more than 10 characters.'));
-      return;
-    }
-    if (trimmedAddressLine2.length <= 10) {
-      setError(t('Street / detailed address must be more than 10 characters.'));
-      return;
-    }
+    // M2-08: the street is optional.
     if (!paymentMethod) {
       setError(t('Payment method is required.'));
       return;
@@ -294,7 +285,7 @@ export function CreateEcommerceOrderPage(): ReactElement {
       city: city.trim() || undefined,
       district: district.trim() || undefined,
       addressLine1: addressLine1.trim() || undefined,
-      addressLine2: addressLine2.trim() || undefined,
+      addressLine2: streetForCreate(addressLine2),
       shippingReceiverLat: deliveryLat.trim() ? Number(deliveryLat) : undefined,
       shippingReceiverLng: deliveryLng.trim() ? Number(deliveryLng) : undefined,
       notes: notes.trim() || undefined,
@@ -385,22 +376,12 @@ export function CreateEcommerceOrderPage(): ReactElement {
               addressLine1Required
             />
             <TextField
-              label={t('Street / Detailed Address')}
+              label={t('Street / Detailed Address (optional)')}
               value={addressLine2}
               onChange={(e) => setAddressLine2(e.target.value)}
               disabled={fieldsDisabled}
               placeholder={t('Street name, building, floor…')}
               className="md:col-span-2"
-              required
-              error={
-                contactSubmitted
-                  ? !addressLine2.trim()
-                    ? t('Street / detailed address is required and must be more than 10 characters.')
-                    : addressLine2.trim().length <= 10
-                      ? t('Street / detailed address must be more than 10 characters.')
-                      : undefined
-                  : undefined
-              }
             />
           </div>
           <DeliveryLocationMap

@@ -302,9 +302,9 @@ export function canonicalApiDocs(scope: ApiCredentialScope): CanonicalApiDocs {
       },
       {
         name: 'address.*',
-        required: 'Yes (governorate, city, neighborhood, street)',
+        required: 'Yes (governorate, city, neighborhood); street is optional',
         description:
-          'Arabic hierarchy: governorate, city, neighborhood, and street. street (detailed address) is required and must be more than 10 characters (e.g. street name, building number, floor).',
+          'Arabic hierarchy: governorate, city, neighborhood, and street. street (detailed address) is optional, up to 200 characters — send the street name, building number or floor when you have them.',
       },
       {
         name: 'lines[].sku / quantity / unitPrice',

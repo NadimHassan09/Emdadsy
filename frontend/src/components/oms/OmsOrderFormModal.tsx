@@ -31,6 +31,7 @@ import {
   isValidRecipientName,
   phoneFromStoredValue,
 } from '../../../../shared/lib/recipient-contact';
+import { streetForCreate, streetForUpdate } from '../../../../shared/lib/order-street';
 
 type LineDraft = { productId: string; requestedQuantity: string; unitPrice: string };
 
@@ -212,13 +213,7 @@ export function OmsOrderFormModal({
         if (!addressValidation.valid) {
           throw new Error(addressValidation.error ?? 'Invalid address selection.');
         }
-        if (!addressLine2.trim()) {
-          throw new Error('Street / Detailed Address is required (must be more than 10 characters).');
-        }
-        if (addressLine2.trim().length <= 10) {
-          throw new Error('Street / Detailed Address must be more than 10 characters.');
-        }
-
+        // M2-08: the street is optional.
         const payload: CreateOmsOrderInput = {
           companyId: effectiveCompanyId,
           requiredShipDate,
@@ -227,7 +222,7 @@ export function OmsOrderFormModal({
           city: city || undefined,
           district: district || undefined,
           addressLine1: addressLine1 || undefined,
-          addressLine2: addressLine2 || undefined,
+          addressLine2: streetForCreate(addressLine2),
           shippingReceiverLat: deliveryLat.trim() ? Number(deliveryLat) : undefined,
           shippingReceiverLng: deliveryLng.trim() ? Number(deliveryLng) : undefined,
           notes: notes || undefined,
@@ -241,9 +236,6 @@ export function OmsOrderFormModal({
       }
 
       if (!initial) throw new Error('Order not loaded.');
-      if (addressLine2.trim() && addressLine2.trim().length <= 10) {
-        throw new Error('Street / Detailed Address must be more than 10 characters.');
-      }
       if (city || district || addressLine1) {
         const addressValidation = validateSyrianAddressHierarchy({
           city: city || initial.city || undefined,
@@ -261,7 +253,8 @@ export function OmsOrderFormModal({
           city,
           district,
           addressLine1,
-          addressLine2: addressLine2 || undefined,
+          // M2-08: an emptied street is sent as null so it is really cleared.
+          addressLine2: streetForUpdate(addressLine2),
           shippingReceiverLat: deliveryLat.trim() ? Number(deliveryLat) : undefined,
           shippingReceiverLng: deliveryLng.trim() ? Number(deliveryLng) : undefined,
           requiredShipDate,
@@ -278,7 +271,7 @@ export function OmsOrderFormModal({
         city,
         district,
         addressLine1,
-        addressLine2: addressLine2 || undefined,
+        addressLine2: streetForUpdate(addressLine2),
         shippingReceiverLat: deliveryLat.trim() ? Number(deliveryLat) : undefined,
         shippingReceiverLng: deliveryLng.trim() ? Number(deliveryLng) : undefined,
         requiredShipDate,
@@ -403,14 +396,13 @@ export function OmsOrderFormModal({
           />
           <div>
             <TextField
-              label="Street / Detailed Address *"
+              label="Street / Detailed Address (optional)"
               value={addressLine2}
               onChange={(e) => setAddressLine2(e.target.value)}
-              placeholder="Street name, building, floor (more than 10 characters)…"
-              required
+              placeholder="Street name, building, floor…"
             />
             <p className="mt-1 text-xs text-text-muted">
-              Must be more than 10 characters / يجب أن يكون العنوان أكثر من 10 أحرف
+              Add it if you have it / أضفه إن توفر — الشارع، البناء، الطابق
             </p>
           </div>
         </div>

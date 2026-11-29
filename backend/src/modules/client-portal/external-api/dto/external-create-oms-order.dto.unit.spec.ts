@@ -99,7 +99,7 @@ describe('ExternalCreateOmsOrderDto', () => {
     expect(dto.paymentMethod).toBe('PREPAID');
   });
 
-  it('rejects missing or short street address (<= 10 characters)', async () => {
+  it('accepts a missing or short street address (M2-08: the street is optional)', async () => {
     const missingStreetDto = plainToInstance(ExternalCreateOmsOrderDto, {
       ...validPayload,
       address: {
@@ -109,7 +109,7 @@ describe('ExternalCreateOmsOrderDto', () => {
       },
     });
     const missingErrors = await validate(missingStreetDto);
-    expect(missingErrors.some((e) => e.property === 'address')).toBe(true);
+    expect(missingErrors.some((e) => e.property === 'address')).toBe(false);
 
     const shortStreetDto = plainToInstance(ExternalCreateOmsOrderDto, {
       ...validPayload,
@@ -121,6 +121,15 @@ describe('ExternalCreateOmsOrderDto', () => {
       },
     });
     const shortErrors = await validate(shortStreetDto);
-    expect(shortErrors.some((e) => e.property === 'address')).toBe(true);
+    expect(shortErrors.some((e) => e.property === 'address')).toBe(false);
+  });
+
+  it('still refuses a street over 200 characters', async () => {
+    const dto = plainToInstance(ExternalCreateOmsOrderDto, {
+      ...validPayload,
+      address: { ...validPayload.address, street: 'x'.repeat(201) },
+    });
+    const errors = await validate(dto);
+    expect(errors.some((e) => e.property === 'address')).toBe(true);
   });
 });

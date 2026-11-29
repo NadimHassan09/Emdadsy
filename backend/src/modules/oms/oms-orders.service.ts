@@ -470,16 +470,7 @@ export class OmsOrdersService {
     assertCalendarDateNotBeforeToday(dto.requiredShipDate, 'Required ship date');
     assertAndNormalizeRecipientContact(dto);
     assertOmsCreatePaymentMethodRequired(dto.paymentMethod);
-    if (!dto.addressLine2?.trim()) {
-      throw new BadRequestException(
-        'Street / detailed address is required and must be more than 10 characters.',
-      );
-    }
-    if (dto.addressLine2.trim().length <= 10) {
-      throw new BadRequestException(
-        'Street / detailed address must be more than 10 characters.',
-      );
-    }
+    // M2-08: the street is optional — no street check here.
     if (dto.outboundOrderId) {
       await this.assertOutboundLinkable(user, dto.outboundOrderId, companyId);
     }
@@ -608,17 +599,7 @@ export class OmsOrdersService {
         : null;
 
     if (!needsInformation) {
-      if (!canonicalAddressLine2) {
-        throw new BadRequestException(
-          'Street / detailed address is required and must be more than 10 characters.',
-        );
-      }
-      if (canonicalAddressLine2.length <= 10) {
-        throw new BadRequestException(
-          'Street / detailed address must be more than 10 characters.',
-        );
-      }
-
+      // M2-08: the street is optional; the location (governorate, city, neighbourhood) is not.
       const resolved = await resolveOmsDeliveryLocation(this.geo, {
         governorate: dto.city,
         city: dto.district,
@@ -1392,25 +1373,17 @@ export class OmsOrdersService {
 
   async update(id: string, user: AuthPrincipal, dto: UpdateOmsOrderDto) {
     const existing = await this.resolveOrder(id, user);
-    if (dto.addressLine2 !== undefined && dto.addressLine2 !== null) {
-      if (!dto.addressLine2.trim()) {
-        throw new BadRequestException(
-          'Street / detailed address is required and must be more than 10 characters.',
-        );
-      }
-      if (dto.addressLine2.trim().length <= 10) {
-        throw new BadRequestException(
-          'Street / detailed address must be more than 10 characters.',
-        );
-      }
-    }
+    // M2-08: the street is optional. undefined = not sent (keep it); null / '' / spaces = clear it.
+    const streetPatch =
+      dto.addressLine2 === undefined ? undefined : (dto.addressLine2?.trim() || null);
+    const streetAfter = streetPatch !== undefined ? streetPatch : existing.addressLine2;
     const contact = assertAndNormalizeRecipientContact(dto);
     const destination =
       dto.destinationAddress !== undefined
         ? composeDestinationAddress({
             destinationAddress: dto.destinationAddress,
             addressLine1: dto.addressLine1 ?? existing.addressLine1 ?? undefined,
-            addressLine2: dto.addressLine2 ?? existing.addressLine2 ?? undefined,
+            addressLine2: streetAfter ?? undefined,
             district: dto.district ?? existing.district ?? undefined,
             city: dto.city ?? existing.city ?? undefined,
           })
@@ -1437,7 +1410,7 @@ export class OmsOrdersService {
         governorate: dto.city !== undefined ? dto.city : existing.city,
         city: dto.district !== undefined ? dto.district : existing.district,
         neighborhood: dto.addressLine1 !== undefined ? dto.addressLine1 : existing.addressLine1,
-        street: dto.addressLine2 !== undefined ? dto.addressLine2 : existing.addressLine2,
+        street: streetAfter,
       });
       if (hasAddressUpdate && !resolved.complete) {
         const errorMsg =
@@ -1672,7 +1645,7 @@ export class OmsOrdersService {
           addressLine2:
             incompletePatch.addressLine2 !== undefined
               ? incompletePatch.addressLine2
-              : dto.addressLine2,
+              : streetPatch,
           deliveryInstructions: dto.deliveryInstructions,
           ...(incompletePatch.destinationAddress
             ? { destinationAddress: incompletePatch.destinationAddress }

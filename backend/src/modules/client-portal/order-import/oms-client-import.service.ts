@@ -193,17 +193,7 @@ export class OmsClientImportService {
         continue;
       }
 
-      const streetRaw = (group.fields.street ?? '').trim();
-      if (!streetRaw) {
-        invalid++;
-        pushErr('Street / detailed address is required and must be more than 10 characters.', 'street');
-        continue;
-      }
-      if (streetRaw.length <= 10) {
-        invalid++;
-        pushErr('Street / detailed address must be more than 10 characters.', 'street');
-        continue;
-      }
+      // M2-08: the street is optional (empty cell, number cell or short text are all fine).
 
       const delivery = await resolveOmsDeliveryLocation(this.geo, {
         governorate: group.fields.governorate,
@@ -322,7 +312,7 @@ export class OmsClientImportService {
         city: delivery.city,
         district: delivery.district,
         addressLine1: delivery.addressLine1,
-        addressLine2: delivery.addressLine2 ?? (group.fields.street || undefined),
+        addressLine2: delivery.addressLine2 ?? undefined,
         notes: group.fields.notes || undefined,
         storeChannel: group.fields.store_channel || undefined,
         paymentMethod: paymentResult.value,

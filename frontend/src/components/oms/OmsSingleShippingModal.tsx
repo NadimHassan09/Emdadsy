@@ -19,6 +19,7 @@ import {
   type CarrierShippingFormValue,
 } from '../shipping/carrier-shipping-form';
 import { QK } from '../../constants/query-keys';
+import { singleShippingCanSave } from '../../lib/oms-single-shipping';
 
 type Props = {
   open: boolean;
@@ -86,14 +87,15 @@ export function OmsSingleShippingModal({
     return hasOverPacking(packingSummary(form.cartons, form.catalog)) || Boolean(babelValidationError);
   }, [form, babelValidationError]);
 
-  const canSave =
-    Boolean(form) &&
-    !quotesRefreshing &&
-    !packingInvalid &&
-    (!isBabel || !babelValidationError) &&
-    Boolean(form?.shippingProviderCode?.trim()) &&
-    Boolean(form?.addressLine2?.trim() && form.addressLine2.trim().length > 10) &&
-    selectedCarrierAvailable;
+  const canSave = singleShippingCanSave({
+    hasForm: Boolean(form),
+    quotesRefreshing,
+    packingInvalid,
+    isBabel,
+    babelValidationError,
+    providerCode: form?.shippingProviderCode,
+    selectedCarrierAvailable,
+  });
 
   const invalidate = () => {
     if (outboundId) {

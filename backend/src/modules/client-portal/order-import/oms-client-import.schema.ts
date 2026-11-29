@@ -65,7 +65,7 @@ export const OMS_ORDER_LEVEL_FIELDS = [
   'store_channel',
 ] as const;
 
-/** Every import file must include these columns (product_name is optional). */
+/** Every import file must include these columns (product_name and street are optional — M2-08). */
 export const OMS_CLIENT_IMPORT_REQUIRED_COLUMNS = [
   'order_number',
   'required_ship_date',
@@ -75,7 +75,6 @@ export const OMS_CLIENT_IMPORT_REQUIRED_COLUMNS = [
   'governorate',
   'city',
   'neighborhood',
-  'street',
   'payment_method',
   'sku',
   'quantity',
