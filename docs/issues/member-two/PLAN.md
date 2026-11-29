@@ -37,15 +37,15 @@ Member 1's P1 issues and what each waits for:
 | # | Issue | Why here | Needs an answer first |
 | --- | --- | --- | --- |
 | 1 | **M2-08** | Unblocks 5 Member 1 issues; facts already checked (Babel accepts an empty street) | No |
-| 2 | **M2-01** | The only P1 issue of Member 2; small; touches no shared file | Q1 (the code is the same either way) |
+| 2 | **M2-01** | The only P1 issue of Member 2; small; touches no shared file | No |
 | 3 | **M2-03** | With 08, frees the order detail page for M1-01 and M1-02 | No |
 | 4 | **M2-02a, part 1**: list API and the two columns | Frees the client order service, so M1-01 can start | No |
 | 5 | **M2-06** | Must come before 09 | No |
-| 6 | **M2-09** | Frees the orders list and COD pages for M1-02 and M1-05 | No (confirm once per list, decided from data; the lock itself is M1-02, owner Q2) |
+| 6 | **M2-09** | Frees the orders list and COD pages for M1-02 and M1-05 | No (confirm once per list, decided from data; the status lock is M1-02) |
 | 7 | **M2-05** | Must come before 07 | No |
-| 8 | **M2-07** | Last blocker of M1-02 | **Q3, Q4** |
+| 8 | **M2-07** | Last blocker of M1-02 | No (decided from the client's wording) |
 | 9 | **M2-02a, part 2**: global design (fonts, layout, `design-v2/`) | Big, but blocks no one | No |
-| 10 | **M2-04** | P3; M1-09 (also P3) waits for it | **Q5, Q6, Q7** |
+| 10 | **M2-04** | P3; M1-09 (also P3) waits for it | **Owner Q1, Q2** (AI provider and personal data); the template part can start before |
 | 11 | **M2-02b** | Must wait for M1-01, M1-07 and M1-11 | — |
 
 Before 1, as its own small PR, comes **test setup**: jsdom and Testing Library for the admin
@@ -57,7 +57,6 @@ How this differs from the README's suggested order (08, 05, 07, 06, 09, 03, 02a,
 - 01 moves up because it is the client's only P1 issue in this list and is independent.
 - 06 and 09 come before 05 and 07 because they also free M1-05 (P1).
 
-If the owner is slow to answer Q3, do 06 and 09 first and 05 before 07.
 
 ---
 
@@ -165,7 +164,10 @@ The `qa/` specs that pin it (staging only):
 - The backend already handles "All": `stock-by-product.query.ts` filters by
   `cs.warehouse_id` only when it is given, and groups by product with `SUM(...)`. So All gives
   one row per product, summed. The export DTO also takes an optional `warehouseId`.
-- Production: `WH-001` holds all stock (210 stock rows, 25,046 units). Warehouse `new` is active and empty. No product is in two warehouses. `WH-001` is the Aleppo warehouse; `new` has 0 locations; there is no Damascus warehouse. See owner Q1.
+- Production: `WH-001` holds all stock (210 stock rows, 25,046 units). Warehouse `new` is active and empty. No product is in two warehouses. `WH-001` is the Aleppo warehouse; `new` has 0 locations; there is no Damascus warehouse.
+- Decided: the dropdown is built from the warehouses list, so it shows Aleppo (and any warehouse
+  added later, such as Damascus) with no code change. Mention to the client on delivery that no
+  Damascus warehouse exists in the system yet.
 
 **Do.**
 - A dropdown built from `WarehousesApi.list()`: "All" plus each warehouse, by name, no
@@ -428,7 +430,15 @@ confirmation).
 - Production: cancelled 1,823 (18 with tracking); waiting for confirmation 6; waiting for admin
   approval 5; processing 9.
 
-**Do (after owner Q3 and Q4).**
+**Decided from the client's wording** ("في أي وقت بمجرد التحديد": at any time once selected, not
+only when ready; nothing about the client portal):
+- Every selected order gets a label, whatever its status.
+- An order that is not confirmed yet gets an EMDAD label with the order QR and a clear "NOT
+  CONFIRMED / غير مؤكد" mark, and no carrier or tracking number.
+- A cancelled order gets its label with a "CANCELLED / ملغى" mark.
+- Admin portal only.
+
+**Do.**
 - One shared rule for single and bulk labels: which statuses get a label, and with which mark
   ("NOT CONFIRMED", "CANCELLED").
 - Allow any selection.
@@ -441,7 +451,7 @@ helper).
 
 | Case | Expected |
 | --- | --- |
-| Mixed selection: ready, unconfirmed, cancelled, delivered | All get labels per owner Q3; unconfirmed and cancelled marked |
+| Mixed selection: ready, unconfirmed, cancelled, delivered | All get labels; unconfirmed and cancelled carry their mark |
 | Only unconfirmed orders | Labels made (no more "No shipping labels are available") |
 | Ids from another company (company-limited admin) | Not included; reported as skipped |
 | Unknown id, duplicate ids, empty strings | Ignored or reported; no crash |
@@ -461,7 +471,13 @@ helper).
   service.
 - There is no AI code or key in the backend.
 
-**Do (after owner Q5, Q6, Q7).**
+**Decided for the template** (no owner question; the template has 15 columns today):
+- Remove `product_name`: the importer ignores it.
+- Make `country_code` optional, with Syria as the default: about 96% of stored phones are Syrian.
+- Accept Arabic column names as alternatives to the English ones.
+- Keep the rest; the Arabic/English guide sheet stays.
+
+**Do (the AI part after owner Q1 and Q2).**
 - `backend/src/modules/ai/` with one `AiService` interface and a provider behind it. It is off
   when the key is missing, with a timeout, a size limit and no logging of personal data.
 - AI only **proposes** corrections. The existing validation still decides what is accepted.
@@ -479,7 +495,7 @@ helper).
 | Preview then cancel | Nothing saved |
 | Preview, edit an address, confirm | Edited value saved |
 | Same file confirmed twice | Duplicates detected as today |
-| Owner Q6 = no personal data | Test that the request to the provider contains no name, phone or address |
+| Owner Q2 = no personal data | Test that the request to the provider contains no name, phone or address |
 | File at the row limit (`order-import.limits.ts`) | Same limit as today |
 
 ---
@@ -495,7 +511,7 @@ These were checked in code or production. Each is handled inside the issue named
 | The client tracking scrubber never removes Arabic carrier names, does not know Fatih or Joud, and returns "Babel" unchanged when the text is only the name. | M2-02 part 1 |
 | The client order list still returns tracking numbers that the client order page hides. | M2-02 part 1 |
 | Sila: 518 shipments but only 22 stored tracking events. | Member 1, M1-01 |
-| COD status has no transition rule (paid out was reverted 12 times). | Member 1, M1-02 (owner Q2) |
+| COD status has no transition rule (paid out was reverted 12 times). | Member 1, M1-02 |
 | A single waybill has no readiness check; the bulk download has one and silently skips cancelled orders that the list offers. | M2-07 |
 | The admin CSV service still has unreachable import code with the 10-character rule. | M2-08 |
 | The COD scan lookup searches every company before checking ownership. | M2-09 |

@@ -39,7 +39,7 @@ Of 122 `ArrivedToHub` events:
 - 84 are in the order's destination governorate;
 - 38 are in another city, mostly Aleppo, where the EMDAD warehouse is.
 
-**Rule (no owner question needed):** if the hub's city is in the destination governorate, show
+**Rule (no question needed):** if the hub's city is in the destination governorate, show
 "arrived in the delivery city"; otherwise show "arrived at the departure centre". For orders
 delivered inside Aleppo, both are the same city, so show "arrived in the delivery city".
 
@@ -47,8 +47,8 @@ delivered inside Aleppo, both are the same city, so show "arrived in the deliver
 
 Only 28 "no answer", 2 "phone off" and 4 "failed" texts appear in all carrier events (on 11, 2 and
 2 shipments), and only 4 `DeliveryFailed` events. Babel's `DeliveryContact` type never appears.
-Automatic Failed Delivery will therefore mostly count manual entries (M1-01). The threshold is owner
-question Q10.
+Automatic Failed Delivery will therefore mostly count manual entries (M1-01). The threshold is for Member 1
+to settle with the owner.
 
 ## Staff change statuses in batches (M2-09, M2-06)
 
@@ -74,13 +74,14 @@ least 200 scans (M2-06).
 | COD moved back from paid out (12) | 11 | 1 | 0 |
 
 384 more orders were rolled back from "accidental fulfilment" by a repair script. Proposed lock
-rule: owner question Q2.
+rule: for Member 1 (M1-02).
 
 ## Warehouses (M2-01)
 
 - `WH-001` is the Aleppo warehouse (Sheikh Najjar). It has 10 locations and all the stock.
 - `new` (the second warehouse record) was created on 2026-10-20, never edited, and has 0 locations.
-- There is no Damascus warehouse. Owner question Q1.
+- There is no Damascus warehouse. The M2-01 filter lists whatever warehouses exist, so it needs no
+  answer; tell the client on delivery.
 
 ## Smaller facts
 
@@ -106,7 +107,7 @@ From the production backend logs (May to November 2026):
 - Test cases: a return of a lot-tracked product (from the admin page, by scan and as an express
   return); two returns created at the same moment; quantity limits at 0, 1 and the full quantity.
 - Cycle Count: nobody has ever created a count in production; the list was only opened (68
-  times). The errors must happen in the browser before any request. Owner question Q12 asks for
+  times). The errors must happen in the browser before any request. Member 1 should ask the owner for
   the steps.
 
 ## Returned items all go back to stock (M1-05)
@@ -114,23 +115,23 @@ From the production backend logs (May to November 2026):
 All 5,617 return lines have disposition `restock` and no condition. The database already supports a
 condition (`good`, `damaged`, `unusable`) and a disposition (`quarantine`, `scrap`, `damaged`…),
 but the Aleppo warehouse has no scrap or quarantine location (it has 10: internal 6, input, output,
-packing, iss). Owner question Q13.
+packing, iss). Where damaged items should go is for Member 1 (M1-05) to settle with the owner.
 
 ## Money between EMDAD and clients (M1-11)
 
 The finance ledger (`financial_transactions`) has 0 rows. There are 65 invoices (36 unpaid, 26
 draft, 3 paid) and 2,736 COD records (135 available, 605 paid out). No payout requests. Owner
-question Q17.
+question for Member 1 (M1-11): is "net" the COD owed to the client minus unpaid invoices?
 
 ## Reports actually used (M1-09)
 
-Since May: Inventory 41 runs, Warehouse analysis 31; every other report 1–2 runs. Owner question Q8.
+Since May: Inventory 41 runs, Warehouse analysis 31; every other report 1–2 runs. For Member 1 (M1-09): whether the others can be removed.
 
 ## Migrations: production and the repository differ (both members)
 
 - Production has `20260704140000_final_contracts` and
   `20260818150000_shipping_method_unset_until_stage` applied, but the files are not in the
-  repository. Owner question Q18.
+  repository. The team should ask whoever deploys production where the files are.
 - `develop` has one migration that production does not have yet:
   `20261223120100_oms_field_delivery_return_backfill`. It changes data. Rehearsed on the local
   copy, on release it will:
