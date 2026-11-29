@@ -23,6 +23,8 @@
       "@ds": ["../shared/design-system-next/ui/index.ts"],
       "@ds/*": ["../shared/design-system-next/ui/*"],
       "@tanstack/react-query": ["./node_modules/@tanstack/react-query"],
+      "libphonenumber-js": ["./node_modules/libphonenumber-js"],
+      "libphonenumber-js/max": ["./node_modules/libphonenumber-js/max"],
       "react": ["./node_modules/@types/react"],
       "react/jsx-runtime": ["./node_modules/@types/react/jsx-runtime"],
       "react-dom": ["./node_modules/@types/react-dom"],

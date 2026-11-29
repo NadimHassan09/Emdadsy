@@ -10,21 +10,26 @@ Warehouse and order management system for a 3PL operator.
 | `frontend/` | Admin portal (React + Vite) |
 | `client-frontend/` | Client portal (React + Vite) |
 | `shared/` | Design system, shared helpers, Syria location data |
-| `qa/` | Playwright test suite (staging only) |
-| `deploy/` | Nginx configuration and certificate script |
+| `qa/` | Playwright test suite (runs against staging) |
 | `docker/`, `docker-compose.yml` | Local PostgreSQL |
-| `ecosystem*.config.js` | PM2 process definitions |
-| `docs/` | Notes the test suite reads, and known issues |
+| `docs/` | Known issues |
 
 ## Local development
 
-Requirements: Node.js, npm, PostgreSQL 16.
+Requirements: Node.js, npm, Docker (or a local PostgreSQL 16).
 
 ```bash
 docker compose up -d
 cp backend/.env.example backend/.env        # fill in the required values
-cd backend && npm ci && npm run db:generate && npm run db:migrate && npm run start:dev
+cd backend && npm ci && npm run db:generate
+npx prisma db push && npm run db:bootstrap && npm run db:seed
+npm run start:dev
 ```
+
+`npm run db:migrate` fails on an empty database, so local setup uses `db push`. The local database is
+**incomplete compared with staging and production** (see [known issues](docs/KNOWN-ISSUES.md)).
+
+The seed creates demo users with a public password. Use it for local databases only.
 
 ```bash
 cd frontend && cp .env.example .env && npm ci && npm run dev
@@ -51,6 +56,6 @@ There are no staging or production branches.
 
 GitHub never publishes to production directly. Never edit code on the server.
 
-`deploy/` and `ecosystem*.config.js` still contain the current server's paths.
+Server configuration (web server, process manager, environment files) lives on the server, not here.
 
 Read [docs/KNOWN-ISSUES.md](docs/KNOWN-ISSUES.md) before the first deployment.

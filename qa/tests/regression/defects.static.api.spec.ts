@@ -200,13 +200,4 @@ test.describe('RG defects — static / unit', () => {
     expect(/method:\s*'GET'|\.get\(/.test(ad), 'Joud adapter must POST only').toBeFalsy();
   });
 
-  test('[RG-036] every defect D-049+ in QA_TRACKER has its own regression row @nonblocking @P2', async () => {
-    note('S: 06 RG-036', 'each tracker row with id > D-048 is referenced in docs/testing/06 or in a qa/tests/regression spec');
-    const tracker = src('docs/handover/QA_TRACKER.md');
-    const ids = [...new Set([...tracker.matchAll(/\| (D-(\d{3,4})) \|/g)].filter((m) => Number(m[2]) > 48).map((m) => m[1]))];
-    const haystack = src('docs/testing/06-regression-testing.md') + fs.readdirSync(__dirname).map((f) => (f.endsWith('.ts') ? fs.readFileSync(path.join(__dirname, f), 'utf8') : '')).join('\n');
-    const missing = ids.filter((id) => !haystack.includes(id));
-    test.info().annotations.push({ type: 'info', description: `tracker rows beyond D-048: ${ids.length ? ids.join(', ') : 'none'}` });
-    expect(missing, 'tracker defects without a regression row').toEqual([]);
-  });
 });

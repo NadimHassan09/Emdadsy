@@ -1,9 +1,5 @@
 # Dependencies
 node_modules/
-# Temporary exception: shared/lib resolves libphonenumber-js from here.
-# Remove after the shared package is installed as part of the build.
-!shared/node_modules/
-!shared/node_modules/**
 
 # Build output
 dist/
@@ -54,3 +50,9 @@ graphify-out/
 /tmp/
 .vscode/
 .DS_Store
+
+# Server configuration lives on the server, not in this repository
+ecosystem*.config.js
+pm2-backend-cluster.js
+/deploy/
+/tests/

@@ -4,7 +4,6 @@
   "description": "EMDAD 3PL WMS / OMS: root package for the QA suite",
   "scripts": {
     "test:integration": "cd backend && npm run test:integration:sprint2",
-    "qa:gen": "python3 qa/generators/gen_data.py",
     "qa:api": "playwright test -c qa/playwright.config.ts --project=api",
     "qa:ui": "playwright test -c qa/playwright.config.ts --project=\"admin-*\" --project=\"client-*\"",
     "qa:blocking": "playwright test -c qa/playwright.config.ts --grep @blocking"
