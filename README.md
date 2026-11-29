@@ -26,6 +26,9 @@ npx prisma db push && npm run db:bootstrap && npm run db:seed
 npm run start:dev
 ```
 
+For a database with production's exact structure (needed by the integration tests), restore the
+[schema snapshot](backend/prisma/snapshot/README.md) instead of `db push`.
+
 `npm run db:migrate` fails on an empty database, so local setup uses `db push`. The local database is
 **incomplete compared with staging and production** (see [known issues](docs/KNOWN-ISSUES.md)).
 

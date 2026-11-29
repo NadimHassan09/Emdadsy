@@ -7,6 +7,8 @@
 ## Local database
 - `prisma migrate deploy` fails on an empty database at `20260608141000_backup_storage_settings_uuid` (updates a UUID column with the text `default`).
 - `db push` + `db:bootstrap` + `db:seed` works but gives 93 tables, 5 functions, 4 triggers and 0 check constraints; the production database has 118, 31, 39 and 54. Behaviour that depends on the database can differ locally.
+- For a database with production's exact structure, restore `backend/prisma/snapshot` instead (see its README). CI does this. With it, all integration tests pass.
+- The production app's database user is a superuser, so the 36 row-level security policies are bypassed in production but enforced on staging (non-superuser). Owner decision.
 
 ## Security
 - `backend/prisma/seed.ts` creates demo users (`@emdad.example`, `@acme.example`) with a password written in the file. Active accounts with these domains exist in the current server databases: disable them or change their passwords.

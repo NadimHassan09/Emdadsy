@@ -75,10 +75,8 @@ jobs:
 
   backend-db:
     name: Backend (database integration tests)
-    # NON-BLOCKING for now: the local database recipe (db push + bootstrap + seed) is known to be
-    # incomplete compared with production (docs/KNOWN-ISSUES.md). Make this blocking once the
-    # migrations are baselined and `prisma migrate deploy` works on an empty database.
-    continue-on-error: true
+    # The test database has production's exact structure (backend/prisma/snapshot), and this
+    # PR's new migrations are applied on top of it: a migration rehearsal on every pull request.
     runs-on: ubuntu-latest
     timeout-minutes: 20
     services:
@@ -111,14 +109,15 @@ jobs:
           cache: npm
           cache-dependency-path: backend/package-lock.json
       - run: npm ci --no-audit --no-fund
-      - name: Install PostgreSQL extensions
-        run: psql "postgresql://postgres:postgres@localhost:5432/wms_db" -f ../docker/postgres-init.sql
       - run: npm run db:generate
-      - name: Build the database (local recipe)
+      - name: Restore production's structure (no data)
         run: |
-          npx prisma db push --skip-generate --accept-data-loss
-          npm run db:bootstrap
-          npm run db:seed
+          psql "postgresql://postgres:postgres@localhost:5432/wms_db" -q -v ON_ERROR_STOP=1 -f prisma/snapshot/production-schema.sql
+          psql "postgresql://postgres:postgres@localhost:5432/wms_db" -q -v ON_ERROR_STOP=1 -f prisma/snapshot/production-migrations.sql
+      - name: Apply migrations newer than production (rehearsal)
+        run: npx prisma migrate deploy
+      - name: Seed test data
+        run: npm run db:seed
       # Each suite runs even if an earlier one failed, so one run reports every failure.
       - run: npm run test:integration:sprint2
       - if: ${{ !cancelled() }}
@@ -126,7 +125,8 @@ jobs:
       - if: ${{ !cancelled() }}
         run: npm run test:integration:audit
       - if: ${{ !cancelled() }}
-        name: Try migrations on an empty database (expected to fail until baselined)
+        name: Try migrations on an empty database (known to fail until baselined; does not block)
+        continue-on-error: true
         run: |
           psql "postgresql://postgres:postgres@localhost:5432/postgres" -c "CREATE DATABASE wms_migrate_check"
           psql "postgresql://postgres:postgres@localhost:5432/wms_migrate_check" -f ../docker/postgres-init.sql
@@ -171,7 +171,7 @@ jobs:
   result:
     name: CI result
     if: always()
-    needs: [migrations, backend, frontend, client-frontend]
+    needs: [migrations, backend, backend-db, frontend, client-frontend]
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:

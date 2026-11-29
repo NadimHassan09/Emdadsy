@@ -29,9 +29,11 @@ required job fails, so jobs can be added later without changing the rules.
 - **Backend**: `npm ci`, `prisma validate`, `prisma generate`, type check, unit tests, build.
   One unit test renders a PDF and needs Chrome at `/usr/bin/google-chrome` (or
   `PUPPETEER_EXECUTABLE_PATH`). On Windows or macOS that test fails locally unless Chrome is found.
-- **Backend (database)**: integration tests against PostgreSQL 16 built with the local recipe.
-  **Non-blocking** until the migrations are baselined (see `KNOWN-ISSUES.md`); its last step
-  records whether `migrate deploy` works on an empty database.
+- **Backend (database)**: restores production's structure from `backend/prisma/snapshot`
+  (no data), runs `prisma migrate deploy` so the PR's new migrations are rehearsed on top of it,
+  seeds, and runs the integration tests. Blocking. Its last step records whether `migrate deploy`
+  works on an empty database (known to fail; does not block). Refresh the snapshot after each
+  production release ([how](../backend/prisma/snapshot/README.md)).
 - **Admin portal**: Vitest unit tests and production build.
 - **Client portal**: production build.
 
