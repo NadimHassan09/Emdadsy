@@ -119,10 +119,14 @@ jobs:
           npx prisma db push --skip-generate --accept-data-loss
           npm run db:bootstrap
           npm run db:seed
+      # Each suite runs even if an earlier one failed, so one run reports every failure.
       - run: npm run test:integration:sprint2
-      - run: npm run test:integration:barcode
-      - run: npm run test:integration:audit
-      - name: Try migrations on an empty database (expected to fail until baselined)
+      - if: ${{ !cancelled() }}
+        run: npm run test:integration:barcode
+      - if: ${{ !cancelled() }}
+        run: npm run test:integration:audit
+      - if: ${{ !cancelled() }}
+        name: Try migrations on an empty database (expected to fail until baselined)
         run: |
           psql "postgresql://postgres:postgres@localhost:5432/postgres" -c "CREATE DATABASE wms_migrate_check"
           psql "postgresql://postgres:postgres@localhost:5432/wms_migrate_check" -f ../docker/postgres-init.sql
