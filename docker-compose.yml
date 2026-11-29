@@ -1,23 +1,99 @@
+# EMDAD WMS: the whole application in four containers.
+#
+#   docker compose up -d --build   build the images and start everything
+#   docker compose down            stop and remove the containers (data is kept)
+#   docker compose down -v         ALSO DELETES the database and uploads volumes
+#
+# Works with no configuration files: safe local defaults are built in.
+# Per-machine settings (never committed):
+#   .env                  compose-level: project name, mode, ports, database password  (see .env.example)
+#   backend/.env          backend settings and secrets                               (see backend/.env.example)
+#   frontend/.env         admin build-time values                                    (see frontend/.env.example)
+#   client-frontend/.env  client portal build-time values                            (see client-frontend/.env.example)
+#
+# Data lives in Docker volumes on THIS machine's disk, never in an image or in Git.
+# Volume names start with the project name, so emdad-staging and emdad-prod never share data.
+
+name: emdad
+
 services:
-  postgres:
-    image: postgres:16-alpine
-    container_name: emdad-wms-postgres
+  db:
+    build:
+      context: .
+      dockerfile: docker/postgres/Dockerfile
+    image: ${COMPOSE_PROJECT_NAME:-emdad}-db:${IMAGE_TAG:-local}
     restart: unless-stopped
     environment:
-      POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: postgres
-      POSTGRES_DB: wms_db
-    ports:
-      - "5432:5432"
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      POSTGRES_DB: ${POSTGRES_DB:-wms_db}
     volumes:
-      - postgres_data:/var/lib/postgresql/data
-      - ./docker/postgres-init.sql:/docker-entrypoint-initdb.d/00-init.sql:ro
+      - db_data:/var/lib/postgresql/data
+    # No published port: only the backend reaches the database.
+    # Open a shell with: docker compose exec db psql -U postgres -d wms_db
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres -d wms_db"]
+      # Over TCP on purpose: during first-time setup PostgreSQL answers only on its local
+      # socket, so a socket check would report "healthy" before the structure is loaded.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
       interval: 5s
       timeout: 5s
-      retries: 10
+      retries: 20
+      # The first start loads production's structure, which takes a while.
+      start_period: 120s
+    mem_limit: ${DB_MEM_LIMIT:-1g}
+
+  backend:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    image: ${COMPOSE_PROJECT_NAME:-emdad}-backend:${IMAGE_TAG:-local}
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    env_file:
+      - path: ./backend/.env
+        required: false
+    # These are decided by the compose setup and override backend/.env.
+    environment:
+      NODE_ENV: ${NODE_ENV:-development}
+      PORT: "3000"
+      DATABASE_URL: postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@db:5432/${POSTGRES_DB:-wms_db}?schema=public
+      SEED_DEMO_DATA: ${SEED_DEMO_DATA:-true}
+    volumes:
+      - backend_storage:/app/storage
+      - backend_backups:/app/backups
+    # The admin and client containers forward /api to it. Also published on the host for
+    # health checks and host Nginx, always on 127.0.0.1 only (never reachable from outside).
+    ports:
+      - "127.0.0.1:${BACKEND_PORT:-3000}:3000"
+    mem_limit: ${BACKEND_MEM_LIMIT:-2g}
+
+  admin:
+    build:
+      context: .
+      dockerfile: frontend/Dockerfile
+    image: ${COMPOSE_PROJECT_NAME:-emdad}-admin:${IMAGE_TAG:-local}
+    restart: unless-stopped
+    depends_on:
+      - backend
+    ports:
+      - "${BIND_ADDRESS:-127.0.0.1}:${ADMIN_PORT:-8080}:80"
+    mem_limit: ${WEB_MEM_LIMIT:-128m}
+
+  client:
+    build:
+      context: .
+      dockerfile: client-frontend/Dockerfile
+    image: ${COMPOSE_PROJECT_NAME:-emdad}-client:${IMAGE_TAG:-local}
+    restart: unless-stopped
+    depends_on:
+      - backend
+    ports:
+      - "${BIND_ADDRESS:-127.0.0.1}:${CLIENT_PORT:-8081}:80"
+    mem_limit: ${WEB_MEM_LIMIT:-128m}
 
 volumes:
-  postgres_data:
-    driver: local
+  db_data:
+  backend_storage:
+  backend_backups:

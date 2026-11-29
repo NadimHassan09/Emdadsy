@@ -1,2 +1,8 @@
-# Auto detect text files and perform LF normalization
 * text=auto
+
+# Scripts and files that run inside Linux containers must keep Unix line endings,
+# even when the repository is checked out on Windows.
+*.sh text eol=lf
+Dockerfile text eol=lf
+*.conf.template text eol=lf
+*.sql text eol=lf
