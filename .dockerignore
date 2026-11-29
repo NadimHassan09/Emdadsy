@@ -1,0 +1,30 @@
+# Keep build contexts small and free of secrets, data and local builds.
+.git
+**/node_modules
+**/dist
+**/.vite
+**/coverage
+**/*.log
+
+# Real env files never enter an image. The frontends' .env files are the exception:
+# they hold only public build-time values that Vite bakes into the JavaScript anyway.
+**/.env
+**/.env.*
+!**/.env.example
+!frontend/.env
+!client-frontend/.env
+
+# Runtime data
+backend/storage
+backend/backups
+backups
+
+# Not needed by any image
+qa
+docs
+frontend/e2e
+test-results
+playwright-report
+.claude
+.cursor
+.vscode

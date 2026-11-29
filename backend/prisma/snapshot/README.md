@@ -12,16 +12,19 @@ because many of those objects come from migration SQL that `schema.prisma` does 
 CI uses it in the "Backend (database integration tests)" job. Every pull request's new
 migrations are therefore applied to production's real structure before they reach staging.
 
-## Local test database
+## Local database (Docker)
+
+`docker compose up` does this automatically: on the first start with an empty data volume the `db`
+container loads `docker/postgres-init.sql`, `production-schema.sql` and `production-migrations.sql`
+(see `docker/postgres/Dockerfile`), and the `backend` container then runs `prisma migrate deploy`
+and, locally, the seed. To rebuild the local database from scratch: `docker compose down -v && docker compose up -d`
+(this deletes local data and uploads).
+
+Run the integration tests against it (the runtime image has no TypeScript sources, so use the build stage):
 
 ```bash
-docker compose up -d                       # local PostgreSQL 16 (extensions from docker/postgres-init.sql)
-psql "postgresql://postgres:postgres@localhost:5432/postgres" -c "CREATE DATABASE wms_test"
-psql "postgresql://postgres:postgres@localhost:5432/wms_test" -v ON_ERROR_STOP=1 -f backend/prisma/snapshot/production-schema.sql
-psql "postgresql://postgres:postgres@localhost:5432/wms_test" -v ON_ERROR_STOP=1 -f backend/prisma/snapshot/production-migrations.sql
-cd backend
-DATABASE_URL="postgresql://postgres:postgres@localhost:5432/wms_test?schema=public" npx prisma migrate deploy
-DATABASE_URL="postgresql://postgres:postgres@localhost:5432/wms_test?schema=public" npm run db:seed
+docker build --target build -f backend/Dockerfile -t emdad-backend-buildstage .
+docker run --rm --network emdad_default -e NODE_ENV=test   -e JWT_SECRET=local-test-only-secret-xx -e CLIENT_JWT_SECRET=local-test-only-secret-yy -e REDIS_ENABLED=false   -e "DATABASE_URL=postgresql://postgres:postgres@db:5432/wms_db?schema=public"   emdad-backend-buildstage npm run test:integration:sprint2
 ```
 
 The local `postgres` user is a superuser, so row-level security policies exist but are not
