@@ -10,6 +10,7 @@ import { CreateOmsReturnModal } from '../components/oms/CreateOmsReturnModal';
 import { OmsOrderTrackingPanel } from '../components/oms/OmsOrderTrackingPanel';
 import { OmsShipmentMovementPanel } from '../components/oms/OmsShipmentMovementPanel';
 import { OmsStatusBadge } from '../components/oms/OmsStatusBadge';
+import { WhatsAppButton } from '../components/oms/WhatsAppButton';
 import { Button } from '../components/Button';
 import { ConfirmModal } from '../components/ConfirmModal';
 import { Modal } from '../components/Modal';
@@ -605,7 +606,7 @@ export function OmsOrderDetailPage() {
             <Card.Body className="px-4 py-4 sm:px-5">
               <div className="grid grid-cols-1 gap-x-6 gap-y-3 sm:grid-cols-2">
                 <Field label="Recipient" value={order.recipientName ?? '—'} />
-                <Field label="Phone" value={order.recipientPhone ?? '—'} />
+                <Field label="Phone" value={<>{order.recipientPhone ?? '—'}<WhatsAppButton order={order} /></>} />
                 <Field label="Governorate" value={order.city ?? '—'} />
                 <Field label="City / Region" value={order.district ?? '—'} />
                 <Field label="Town / Neighborhood" value={order.addressLine1 ?? '—'} />
