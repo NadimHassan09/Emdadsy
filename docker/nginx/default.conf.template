@@ -1,0 +1,66 @@
+# Web server for a built frontend (admin or client portal).
+# Serves the single-page app and forwards API, websocket and media paths to the backend.
+# ${BACKEND_UPSTREAM} is filled in by the nginx image when the container starts.
+
+map $http_upgrade $connection_upgrade {
+  default upgrade;
+  ''      close;
+}
+
+# Behind host Nginx (TLS on servers) keep the original https scheme; locally it is http.
+map $http_x_forwarded_proto $forwarded_proto {
+  default $http_x_forwarded_proto;
+  ''      $scheme;
+}
+
+server {
+  listen 80;
+  server_name _;
+  root /usr/share/nginx/html;
+
+  # Docker's internal DNS: resolve the backend at request time, so this container
+  # starts (and recovers) even while the backend is restarting.
+  resolver 127.0.0.11 valid=10s ipv6=off;
+  set $backend ${BACKEND_UPSTREAM};
+
+  client_max_body_size 200m;
+
+  proxy_http_version 1.1;
+  proxy_set_header Host              $host;
+  proxy_set_header X-Real-IP         $remote_addr;
+  proxy_set_header X-Forwarded-For   $proxy_add_x_forwarded_for;
+  proxy_set_header X-Forwarded-Proto $forwarded_proto;
+
+  location /api/ {
+    proxy_pass $backend;
+    proxy_read_timeout 90s;
+    proxy_send_timeout 90s;
+  }
+
+  location /media/ {
+    proxy_pass $backend;
+  }
+
+  location ~ ^/(realtime|socket\.io)/ {
+    proxy_pass $backend;
+    proxy_set_header Upgrade    $http_upgrade;
+    proxy_set_header Connection $connection_upgrade;
+    proxy_read_timeout 3600s;
+    proxy_send_timeout 3600s;
+  }
+
+  location = /version.json {
+    add_header Cache-Control "no-cache, no-store, must-revalidate";
+    try_files $uri =404;
+  }
+
+  location /assets/ {
+    add_header Cache-Control "public, max-age=31536000, immutable";
+    try_files $uri =404;
+  }
+
+  location / {
+    add_header Cache-Control "no-cache";
+    try_files $uri $uri/ /index.html;
+  }
+}

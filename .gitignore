@@ -29,6 +29,7 @@ nohup.out
 # SQL is ignored except source files
 *.sql
 !backend/prisma/migrations/**/*.sql
+!backend/prisma/snapshot/*.sql
 !docker/postgres-init.sql
 
 # Data exports

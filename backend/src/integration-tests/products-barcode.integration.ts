@@ -9,6 +9,7 @@ import { AuditLogService } from '../common/audit/audit-log.service';
 import { CompanyAccessService } from '../common/company-access/company-access.service';
 import { PrismaService } from '../common/prisma/prisma.service';
 import { ProductsService } from '../modules/products/products.service';
+import { BillingAccessService } from '../modules/billing/billing-access.service';
 import { RealtimeService } from '../modules/realtime/realtime.service';
 
 type TestCase = { name: string; run: () => Promise<void> };
@@ -40,7 +41,12 @@ function realtimeMock(): RealtimeService {
     emitProductCreated: () => undefined,
     emitProductUpdated: () => undefined,
     emitProductArchived: () => undefined,
+    emitAuditLogCreated: () => undefined,
   } as unknown as RealtimeService;
+}
+
+function billingAccessMock(): BillingAccessService {
+  return { assertOperationalBilling: async () => undefined } as unknown as BillingAccessService;
 }
 
 function buildProductsService(prisma: PrismaService): ProductsService {
@@ -51,8 +57,8 @@ function buildProductsService(prisma: PrismaService): ProductsService {
     assertSameCompany: () => undefined,
     requireActiveTenant: () => companyId,
   } as unknown as CompanyAccessService;
-  const audit = new AuditLogService(prisma);
-  return new ProductsService(prisma, companyAccess, audit, realtimeMock());
+  const audit = new AuditLogService(prisma, realtimeMock());
+  return new ProductsService(prisma, companyAccess, audit, realtimeMock(), billingAccessMock());
 }
 
 async function deleteProduct(prisma: PrismaClient, id: string) {

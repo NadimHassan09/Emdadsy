@@ -1,0 +1,195 @@
+# CI: proves a commit installs, type-checks, passes unit and integration tests, builds from a
+# clean clone, and that the Docker images build and run the whole application.
+#
+# Runs on:
+#   - every pull request into develop or main
+#   - every push to develop
+#   - pushes to main, through cd-staging.yml (which calls this file and deploys only if it passes)
+#
+# Branch rules in GitHub should require the single check "CI result" on develop and main.
+# Nothing here talks to the server, and no secrets are used.
+
+name: CI
+
+on:
+  pull_request:
+    branches: [develop, main]
+  push:
+    branches: [develop]
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  # Safe to cancel: CI only reads code. (The deploy job never cancels; see cd-staging.yml.)
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  # Same major version as the server (Node 22).
+  NODE_VERSION: '22'
+  # PDF generation uses the system Chrome on the server; CI does not need the download.
+  PUPPETEER_SKIP_DOWNLOAD: 'true'
+
+jobs:
+  migrations:
+    name: Migration guard
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Check that existing migrations are untouched
+        run: bash .github/scripts/check-migrations.sh "${{ github.event.pull_request.base.sha }}"
+
+  backend:
+    name: Backend (unit tests + build)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+      - name: Check system Chrome (the PDF/waybill unit test renders with it)
+        run: google-chrome --version
+      - run: npm ci --no-audit --no-fund
+      - run: npx prisma validate
+        env:
+          # validate needs a syntactically valid URL; no database is contacted.
+          DATABASE_URL: postgresql://ci:ci@localhost:5432/ci
+      - run: npm run db:generate
+      - run: npx tsc --noEmit -p tsconfig.json
+      - name: Type-check integration tests (excluded from the build, so they drift silently)
+        run: npx tsc -p tsconfig.integration.json
+      - run: npm run test:unit
+      - run: npm run build
+
+  backend-db:
+    name: Backend (database integration tests)
+    # The test database has production's exact structure (backend/prisma/snapshot), and this
+    # PR's new migrations are applied on top of it: a migration rehearsal on every pull request.
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: wms_db
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d wms_db"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/wms_db?schema=public
+      NODE_ENV: test
+      JWT_SECRET: ci-only-jwt-secret-not-real
+      CLIENT_JWT_SECRET: ci-only-client-jwt-secret-not-real
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - run: npm run db:generate
+      - name: Restore production's structure (no data)
+        run: |
+          psql "postgresql://postgres:postgres@localhost:5432/wms_db" -q -v ON_ERROR_STOP=1 -f prisma/snapshot/production-schema.sql
+          psql "postgresql://postgres:postgres@localhost:5432/wms_db" -q -v ON_ERROR_STOP=1 -f prisma/snapshot/production-migrations.sql
+      - name: Apply migrations newer than production (rehearsal)
+        run: npx prisma migrate deploy
+      - name: Seed test data
+        run: npm run db:seed
+      # Each suite runs even if an earlier one failed, so one run reports every failure.
+      - run: npm run test:integration:sprint2
+      - if: ${{ !cancelled() }}
+        run: npm run test:integration:barcode
+      - if: ${{ !cancelled() }}
+        run: npm run test:integration:audit
+      - if: ${{ !cancelled() }}
+        name: Try migrations on an empty database (known to fail until baselined; does not block)
+        continue-on-error: true
+        run: |
+          psql "postgresql://postgres:postgres@localhost:5432/postgres" -c "CREATE DATABASE wms_migrate_check"
+          psql "postgresql://postgres:postgres@localhost:5432/wms_migrate_check" -f ../docker/postgres-init.sql
+          DATABASE_URL="postgresql://postgres:postgres@localhost:5432/wms_migrate_check?schema=public" npx prisma migrate deploy
+
+  frontend:
+    name: Admin portal (unit tests + build)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - run: npm run test:rbac
+      - run: npm run build
+
+  client-frontend:
+    name: Client portal (build)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: client-frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: client-frontend/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - run: npm run build
+
+  # One stable check name for branch rules, so adding or renaming jobs never needs a settings change.
+  docker:
+    name: Docker (images + full stack)
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the four images and test the running application
+        run: bash .github/scripts/docker-smoke.sh
+
+  result:
+    name: CI result
+    if: always()
+    needs: [migrations, backend, backend-db, frontend, client-frontend, docker]
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Fail if any required job failed
+        run: |
+          echo '${{ toJSON(needs) }}'
+          if echo '${{ toJSON(needs.*.result) }}' | grep -qE '"(failure|cancelled)"'; then
+            echo "A required CI job failed or was cancelled."
+            exit 1
+          fi
+          echo "All required CI jobs passed (skipped jobs are allowed, for example the PR-only migration guard)."

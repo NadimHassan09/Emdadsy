@@ -11,33 +11,32 @@ Warehouse and order management system for a 3PL operator.
 | `client-frontend/` | Client portal (React + Vite) |
 | `shared/` | Design system, shared helpers, Syria location data |
 | `qa/` | Playwright test suite (runs against staging) |
-| `docker/`, `docker-compose.yml` | Local PostgreSQL |
-| `docs/` | Known issues |
+| `docker/`, `docker-compose.yml`, `*/Dockerfile` | Docker setup (see [docs/DOCKER.md](docs/DOCKER.md)) |
+| `docs/` | Docker, CI/CD, staging, known issues |
 
 ## Local development
 
-Requirements: Node.js, npm, Docker (or a local PostgreSQL 16).
+Requirements: **Docker** (Docker Desktop on Windows/macOS) and Git. Nothing else.
 
 ```bash
-docker compose up -d
-cp backend/.env.example backend/.env        # fill in the required values
-cd backend && npm ci && npm run db:generate
-npx prisma db push && npm run db:bootstrap && npm run db:seed
-npm run start:dev
+docker compose up -d --build     # build the four images and start everything
+docker compose down              # stop (data is kept)
 ```
 
-`npm run db:migrate` fails on an empty database, so local setup uses `db push`. The local database is
-**incomplete compared with staging and production** (see [known issues](docs/KNOWN-ISSUES.md)).
+| URL | App | Demo login (local only) |
+| --- | --- | --- |
+| http://localhost:8080 | Admin portal | `superadmin@emdad.example` / `demo123` |
+| http://localhost:8081 | Client portal | `client@acme.example` / `demo123` |
 
-The seed creates demo users with a public password. Use it for local databases only.
+- Four containers: `db` (PostgreSQL 16), `backend`, `admin`, `client`.
+- The first start builds the database from production's structure ([schema snapshot](backend/prisma/snapshot/README.md)),
+  applies newer migrations and loads demo data. Data stays in Docker volumes on your machine.
+- After changing code: `docker compose up -d --build` (only changed images rebuild).
+- No configuration files are needed locally. To change settings copy the `.env.example` files
+  (root, `backend/`, `frontend/`, `client-frontend/`) to `.env`; never commit `.env` files.
+- `docker compose down -v` **deletes** the local database and uploads.
 
-```bash
-cd frontend && cp .env.example .env && npm ci && npm run dev
-```
-
-```bash
-cd client-frontend && cp .env.example .env && npm ci && npm run dev
-```
+Details, server use and troubleshooting: [docs/DOCKER.md](docs/DOCKER.md).
 
 ## Branches
 
@@ -46,7 +45,9 @@ cd client-frontend && cp .env.example .env && npm ci && npm run dev
 
 There are no staging or production branches.
 
-## Release flow (agreed, automation not written yet)
+## Release flow
+
+CI and the staging deploy are described in [docs/CI-CD.md](docs/CI-CD.md). The production publish is not automated.
 
 1. Develop on your own machine and push to GitHub.
 2. Merge `develop` into `main`. This will trigger the CD pipeline, which publishes to **staging only**.
