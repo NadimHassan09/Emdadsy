@@ -4,9 +4,15 @@
 - Migration `20261223120100_oms_field_delivery_return_backfill` changes existing data and is not applied in production. Decide before the next `prisma migrate deploy`.
 - Migration `20260818150000_shipping_method_unset_until_stage` is recorded as applied in the existing databases but its file is missing. A database built only from migrations may differ from production.
 
+## Local database
+- `prisma migrate deploy` fails on an empty database at `20260608141000_backup_storage_settings_uuid` (updates a UUID column with the text `default`).
+- `db push` + `db:bootstrap` + `db:seed` works but gives 93 tables, 5 functions, 4 triggers and 0 check constraints; the production database has 118, 31, 39 and 54. Behaviour that depends on the database can differ locally.
+
+## Security
+- `backend/prisma/seed.ts` creates demo users (`@emdad.example`, `@acme.example`) with a password written in the file. Active accounts with these domains exist in the current server databases: disable them or change their passwords.
+
 ## Build
 - This tree has not been built from a clean clone yet.
-- `shared/node_modules` is committed as a temporary workaround.
 
 ## Tests
 - Some tests under `qa/` have known failures; the last full run predates the latest source changes.

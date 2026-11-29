@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { execSync } from 'node:child_process';
+import path from 'node:path';
 import { request as pwRequest } from '@playwright/test';
 import { newApi } from '../../lib/api';
 import { note, blocked } from '../../lib/tags';
@@ -146,7 +147,7 @@ test.describe('SAN plan checks', () => {
     note('S: doc 07', '"Database schema is up to date"');
     if (!process.env.DATABASE_URL) blocked('DATABASE_URL not set (read-only prisma migrate status)');
     let out = '';
-    try { out = sh('npx prisma migrate status 2>&1', '/var/www/emdad-sy-3pl-wms-staging/backend'); } catch (e: any) { out = String(e.stdout ?? e.message); }
+    try { out = sh('npx prisma migrate status 2>&1', path.resolve(__dirname, '../../../backend')); } catch (e: any) { out = String(e.stdout ?? e.message); }
     expect(out).toMatch(/up to date/i);
   });
 

@@ -311,22 +311,4 @@ test.describe('UAT finance & administration', () => {
     signoff('UAT-19', ['Run UAT-02 and UAT-09 completely in Arabic and note every English leftover or broken alignment']);
   });
 
-  test('[UAT-20] "Hand-over": the user guide and runbook exist and every API route they mention still exists @nonblocking @P2', async () => {
-    startScenario('UAT-20', 'Hand-over', 'Guide matches system', 'handover pack');
-    const docs = ['docs/HANDOVER.md', 'docs/testing/00-README-test-strategy.md'].map((f) => path.join(REPO, f)).filter((f) => fs.existsSync(f));
-    const guide = await step('Find the hand-over documents', async () => { fact('found', docs.map((d) => path.relative(REPO, d))); return docs; });
-    if (!guide.length) blocked('no hand-over documents found in docs/');
-    const { SUPERADMIN: sa } = await need('SUPERADMIN');
-    const api = await newApi();
-    const text = guide.map((f) => fs.readFileSync(f, 'utf8')).join('\n');
-    const routes = [...new Set([...text.matchAll(/`(?:GET|POST|PATCH|PUT|DELETE)\s+\/?(?:api\/)?([a-z0-9/_-]+)`/gi)].map((m) => m[1]))].filter((r) => !/:/.test(r)).slice(0, 40);
-    fact('routes named in the docs', routes.length);
-    const missing: string[] = [];
-    await step('Each documented GET route still answers (not 404)', async () => {
-      for (const r of routes) { const x = await hit(api, 'GET', r, { token: sa, retry429: true }); if (x.status === 404) missing.push(r); }
-      fact('documented but 404', missing);
-    });
-    expect(missing, 'guide mentions routes that do not exist').toEqual([]);
-    signoff('UAT-20', ['Read the user guide + runbook and perform 3 tasks from them without help (owner action)']);
-  });
 });

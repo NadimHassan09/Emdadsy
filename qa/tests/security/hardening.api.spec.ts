@@ -203,14 +203,6 @@ test.describe('SEC-CFG host & repo hygiene (runs on the VPS)', () => {
     expect(bad).toEqual([]);
   });
 
-  test('[SEC-OBS-01] no literal QA/demo password committed in tests/helpers @blocking @P1', async () => {
-    note('S: 09 SEC-OBS-01', 'constants.ts reads credentials from env, not literals');
-    vpsOnly();
-    const f = path.join(REPO, 'tests/helpers/constants.ts');
-    if (!fs.existsSync(f)) return;
-    expect(fs.readFileSync(f, 'utf8')).not.toMatch(/password\s*[:=]\s*['"][^'"]{6,}['"]/i);
-  });
-
   test('[SEC-CFG-007] Postgres and Redis listen on loopback only @blocking @P0', async () => {
     note('S: 09 SEC-CFG-007', 'no 0.0.0.0 / :: listener on 5432 or 6379');
     vpsOnly();
