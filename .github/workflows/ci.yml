@@ -152,7 +152,7 @@ jobs:
       - run: npm run build
 
   client-frontend:
-    name: Client portal (build)
+    name: Client portal (tests + build)
     runs-on: ubuntu-latest
     timeout-minutes: 15
     defaults:
@@ -166,6 +166,7 @@ jobs:
           cache: npm
           cache-dependency-path: client-frontend/package-lock.json
       - run: npm ci --no-audit --no-fund
+      - run: npm test
       - run: npm run build
 
   # One stable check name for branch rules, so adding or renaming jobs never needs a settings change.

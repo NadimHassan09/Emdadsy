@@ -9,7 +9,7 @@ feature/* ──PR──► develop ──PR──► main ──► CD staging 
 
 | Workflow | When | What |
 | --- | --- | --- |
-| `ci.yml` | PR into `develop` or `main`, push to `develop` | Migration guard, backend unit + integration tests and build, admin portal tests and build, client portal build, Docker images and the whole application running in containers |
+| `ci.yml` | PR into `develop` or `main`, push to `develop` | Migration guard, backend unit + integration tests and build, admin portal tests and build, client portal tests and build, Docker images and the whole application running in containers |
 | `cd-staging.yml` | Push to `main` (a merged PR) | Runs `ci.yml` on the merge commit; if it passes, sends that commit to the server, which builds it and releases it as **staging** |
 
 GitHub never connects to production. Production is published from staging by a separate,
@@ -35,7 +35,7 @@ required job fails, so jobs can be added later without changing the rules.
   an empty database (known to fail; does not block). Refresh the snapshot after each production
   release ([how](../backend/prisma/snapshot/README.md)).
 - **Admin portal**: Vitest unit tests and production build.
-- **Client portal**: production build.
+- **Client portal**: Vitest unit tests (`npm test`, files `src/**/*.unit.spec.ts`) and production build.
 - **Docker** (`.github/scripts/docker-smoke.sh`, also runs on a developer machine): builds the
   four images one at a time, starts everything on a fresh database (built from the snapshot,
   migrated, seeded), and checks: backend ready, both portals and their `/api` proxy, admin and
