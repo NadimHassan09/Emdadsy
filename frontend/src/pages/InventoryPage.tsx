@@ -6,6 +6,7 @@ import { Alert, StatusCardNav, STATUS_CARD_TONES, type StatusCardItem } from '@d
 
 import { CompaniesApi } from '../api/companies';
 import { InventoryApi, ProductStockSummaryRow } from '../api/inventory';
+import { WarehousesApi } from '../api/warehouses';
 import { AdminListPageShell } from '../components/AdminListPageShell';
 import { BarcodeImageModal } from '../components/BarcodeImageModal';
 import { BarcodeScanModal } from '../components/BarcodeScanModal';
@@ -17,12 +18,19 @@ import { SelectField } from '../components/SelectField';
 import { TextField } from '../components/TextField';
 import { useToast } from '../components/ToastProvider';
 import { QK } from '../constants/query-keys';
-import { useDefaultWarehouseId } from '../hooks/useDefaultWarehouse';
 import {
   CHUNK_SIZE_STANDARD,
   useChunkedServerPagination,
 } from '../hooks/useChunkedServerPagination';
 import { useFilters } from '../hooks/useFilters';
+import {
+  INVENTORY_FILTER_DEFAULTS,
+  buildInventoryStockParams,
+  effectiveInventoryWarehouseId,
+  inventoryWarehouseListState,
+  inventoryWarehouseOptions,
+  type InventorySearchCategory,
+} from '../lib/inventory-warehouse-filter';
 import { fmtSignedDelta, ledgerMovementCategory } from '../lib/ledger-display';
 
 const fmtQty = (s: string): string => {
@@ -68,48 +76,6 @@ function LastMovementCell({ row }: { row: ProductStockSummaryRow }) {
   );
 }
 
-type InventorySearchCategory = 'name' | 'sku' | 'barcode' | 'lotNumber' | 'inboundOrderNumber';
-
-type InvDraftFilters = {
-  companyId: string;
-  searchCategory: InventorySearchCategory;
-  searchQuery: string;
-};
-
-function inventorySearchParams(
-  filters: InvDraftFilters,
-  warehouseId: string | undefined,
-): {
-  warehouseId?: string;
-  companyId?: string;
-  productName?: string;
-  sku?: string;
-  productBarcode?: string;
-  lotNumber?: string;
-  inboundOrderNumber?: string;
-} {
-  const q = filters.searchQuery.trim();
-  const base = {
-    warehouseId: warehouseId || undefined,
-    companyId: filters.companyId.trim() || undefined,
-  };
-  if (!q) return base;
-  switch (filters.searchCategory) {
-    case 'name':
-      return { ...base, productName: q };
-    case 'sku':
-      return { ...base, sku: q };
-    case 'barcode':
-      return { ...base, productBarcode: q };
-    case 'lotNumber':
-      return { ...base, lotNumber: q };
-    case 'inboundOrderNumber':
-      return { ...base, inboundOrderNumber: q };
-    default:
-      return base;
-  }
-}
-
 export function InventoryPage() {
   const isArabic =
     typeof window !== 'undefined' &&
@@ -117,7 +83,17 @@ export function InventoryPage() {
   const t = (en: string, ar: string) => (isArabic ? ar : en);
   const navigate = useNavigate();
   const toast = useToast();
-  const { warehouseId: warehouseIdForced } = useDefaultWarehouseId();
+  // Same cache entry as the default-warehouse hook (active warehouses with their location counts).
+  const warehousesQuery = useQuery({
+    queryKey: [...QK.warehouses, false] as const,
+    queryFn: () => WarehousesApi.list(false),
+    staleTime: 30 * 60_000,
+  });
+  const warehouseList = inventoryWarehouseListState({
+    isLoading: warehousesQuery.isPending,
+    isError: warehousesQuery.isError,
+    data: warehousesQuery.data,
+  });
   const [scanOpen, setScanOpen] = useState(false);
   const [exportingKind, setExportingKind] = useState<'xlsx' | 'csv' | null>(null);
   const [barcodePreview, setBarcodePreview] = useState<{ value: string; name: string } | null>(
@@ -125,7 +101,7 @@ export function InventoryPage() {
   );
 
   const downloadStockExport = async (format: 'xlsx' | 'csv') => {
-    if (exportingKind || !warehouseIdForced) return;
+    if (exportingKind || !warehouseList.ready) return;
     setExportingKind(format);
     try {
       const blob = await InventoryApi.exportStockByProduct({
@@ -152,15 +128,6 @@ export function InventoryPage() {
     }
   };
 
-  const initialInvFilters = useMemo<InvDraftFilters>(
-    () => ({
-      companyId: '',
-      searchCategory: 'name',
-      searchQuery: '',
-    }),
-    [],
-  );
-
   const searchCategoryOptions = useMemo(
     () => [
       { value: 'name', label: t('Product name', 'اسم المنتج') },
@@ -173,7 +140,21 @@ export function InventoryPage() {
   );
 
   const { draftFilters, appliedFilters, setDraft, applyFilters, applyPatch, resetFilters } =
-    useFilters(initialInvFilters);
+    useFilters(INVENTORY_FILTER_DEFAULTS);
+
+  const warehouseOptions = useMemo(
+    () => inventoryWarehouseOptions(warehousesQuery.data, t('All', 'الكل')),
+    [warehousesQuery.data, isArabic],
+  );
+  // A remembered warehouse that is no longer offered (or not yet known) counts as "All".
+  const appliedWarehouseId = effectiveInventoryWarehouseId(
+    appliedFilters.warehouseId,
+    warehousesQuery.data,
+  );
+  const draftWarehouseId = effectiveInventoryWarehouseId(
+    draftFilters.warehouseId,
+    warehousesQuery.data,
+  );
 
   const companies = useQuery({
     queryKey: QK.companies,
@@ -182,8 +163,8 @@ export function InventoryPage() {
   });
 
   const summaryParams = useMemo(
-    () => inventorySearchParams(appliedFilters, warehouseIdForced || undefined),
-    [appliedFilters, warehouseIdForced],
+    () => buildInventoryStockParams(appliedFilters, appliedWarehouseId),
+    [appliedFilters, appliedWarehouseId],
   );
 
   const pagination = useChunkedServerPagination<ProductStockSummaryRow>({
@@ -193,7 +174,7 @@ export function InventoryPage() {
       InventoryApi.stockByProductSummary({ ...summaryParams, offset, limit }),
     rtQueryKeyPrefix: QK.inventoryStockByProduct,
     chunkQueryKeyPrefix: 'inventory-stock-by-product-chunk',
-    enabled: !!warehouseIdForced,
+    enabled: warehouseList.ready,
   });
 
   const [stockStatusFilter, setStockStatusFilter] = useState('');
@@ -333,7 +314,7 @@ export function InventoryPage() {
           <button
             type="button"
             className="inline-flex items-center gap-2 rounded-md border border-border bg-bg-surface px-3 py-2 text-sm font-semibold text-text-strong transition hover:bg-surface-hover disabled:opacity-50"
-            disabled={!!exportingKind || !warehouseIdForced}
+            disabled={!!exportingKind || !warehouseList.ready}
             onClick={() => void downloadStockExport('xlsx')}
           >
             <i
@@ -347,7 +328,7 @@ export function InventoryPage() {
           <button
             type="button"
             className="inline-flex items-center gap-2 rounded-md border border-border bg-bg-surface px-3 py-2 text-sm font-semibold text-text-strong transition hover:bg-surface-hover disabled:opacity-50"
-            disabled={!!exportingKind || !warehouseIdForced}
+            disabled={!!exportingKind || !warehouseList.ready}
             onClick={() => void downloadStockExport('csv')}
           >
             <i
@@ -361,7 +342,7 @@ export function InventoryPage() {
         </div>
       }
     >
-      {!warehouseIdForced && (
+      {warehouseList.noWarehouses && (
         <Alert
           variant="warning"
           title={t('Warehouse not configured', 'المستودع غير محدد')}
@@ -371,6 +352,22 @@ export function InventoryPage() {
           )}
           className="mb-4"
         />
+      )}
+
+      {warehouseList.failed && (
+        <Alert
+          variant="warning"
+          title={t('Warehouses could not be loaded', 'تعذّر تحميل المستودعات')}
+          description={t(
+            'Showing stock from all warehouses. The warehouse filter is unavailable until the list loads.',
+            'يُعرض مخزون كل المستودعات. فلتر المستودع غير متاح حتى يتم تحميل القائمة.',
+          )}
+          className="mb-4"
+        >
+          <Alert.Action onClick={() => void warehousesQuery.refetch()}>
+            {t('Retry', 'إعادة المحاولة')}
+          </Alert.Action>
+        </Alert>
       )}
 
       {pagination.isError && (
@@ -413,10 +410,17 @@ export function InventoryPage() {
             className={draftFilters.searchCategory !== 'name' ? 'font-mono' : undefined}
           />
         }
-        activeCount={[appliedFilters.searchQuery, appliedFilters.companyId].filter((v) => String(v).trim()).length}
+        activeCount={[appliedFilters.searchQuery, appliedFilters.companyId, appliedWarehouseId].filter((v) => String(v).trim()).length}
         advancedLabel={t('Advanced Filtering', 'تصفية متقدمة')}
         collapseLabel={t('Collapsed', 'إخفاء')}
       >
+        <SelectField
+          label={t('Warehouse', 'المستودع')}
+          name="warehouseId"
+          value={draftWarehouseId}
+          onChange={(e) => setDraft({ warehouseId: e.target.value })}
+          options={warehouseOptions}
+        />
         <TextField
           label={t('Search', 'بحث')}
           value={draftFilters.searchQuery}
@@ -459,12 +463,8 @@ export function InventoryPage() {
         columns={summaryColumns}
         rows={displayedRows}
         rowKey={(r) => r.productId}
-        loading={pagination.isInitialLoading || !warehouseIdForced}
-        empty={
-          warehouseIdForced
-            ? 'No on-hand stock matches the current filters.'
-            : 'Warehouse not resolved yet.'
-        }
+        loading={pagination.isInitialLoading || !warehouseList.ready}
+        empty="No on-hand stock matches the current filters."
         onRowClick={(r) => navigate(`/inventory/product/${r.productId}`)}
         serverPagination={pagination.serverPagination}
         labels={{
