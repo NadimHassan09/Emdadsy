@@ -13,11 +13,11 @@ import {
   Matches,
   MaxLength,
   Min,
-  MinLength,
   ValidateNested,
 } from 'class-validator';
 import { OmsPaymentMethod } from '@prisma/client';
 
+import { optionalStreetTransform } from '../../../../common/utils/optional-street';
 import { IsRecipientName } from '../../../../common/validators/is-recipient-contact';
 
 export class ExternalOmsAddressDto {
@@ -36,11 +36,12 @@ export class ExternalOmsAddressDto {
   @MaxLength(80)
   neighborhood!: string;
 
+  /** M2-08: optional; blank becomes null. The 200-character maximum stays. */
+  @IsOptional()
+  @Transform(optionalStreetTransform)
   @IsString()
-  @IsNotEmpty({ message: 'Street / detailed address is required.' })
-  @MinLength(11, { message: 'Street / detailed address must be more than 10 characters.' })
   @MaxLength(200)
-  street!: string;
+  street?: string | null;
 }
 
 export class ExternalOmsLineDto {

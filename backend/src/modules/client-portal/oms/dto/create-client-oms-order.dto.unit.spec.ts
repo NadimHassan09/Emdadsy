@@ -5,7 +5,7 @@ import { validate } from 'class-validator';
 
 import { CreateClientOmsOrderDto } from './create-client-oms-order.dto';
 
-describe('CreateClientOmsOrderDto addressLine2 validation (F-04)', () => {
+describe('CreateClientOmsOrderDto addressLine2 validation (F-04, optional since M2-08)', () => {
   const baseValidPayload = {
     requiredShipDate: '2026-10-30',
     recipientName: 'Ahmad Mohamad',
@@ -22,62 +22,44 @@ describe('CreateClientOmsOrderDto addressLine2 validation (F-04)', () => {
     ],
   };
 
-  it('accepts valid addressLine2 with 11 or more characters', async () => {
-    const dto = plainToInstance(CreateClientOmsOrderDto, baseValidPayload);
+  const streetErrors = async (payload: Record<string, unknown>) => {
+    const dto = plainToInstance(CreateClientOmsOrderDto, payload);
     const errors = await validate(dto);
-    const addressLine2Errors = errors.filter((e) => e.property === 'addressLine2');
-    expect(addressLine2Errors).toHaveLength(0);
-  });
+    return { dto, errors: errors.filter((e) => e.property === 'addressLine2') };
+  };
 
-  it('rejects missing addressLine2', async () => {
-    const { addressLine2: _, ...payloadWithoutAddressLine2 } = baseValidPayload;
-    const dto = plainToInstance(CreateClientOmsOrderDto, payloadWithoutAddressLine2);
-    const errors = await validate(dto);
-    const addressLine2Error = errors.find((e) => e.property === 'addressLine2');
-    expect(addressLine2Error).toBeDefined();
-  });
-
-  it('rejects whitespace-only addressLine2', async () => {
-    const dto = plainToInstance(CreateClientOmsOrderDto, {
-      ...baseValidPayload,
-      addressLine2: '            ',
-    });
-    const errors = await validate(dto);
-    const addressLine2Error = errors.find((e) => e.property === 'addressLine2');
-    expect(addressLine2Error).toBeDefined();
-    expect(addressLine2Error?.constraints?.isNotEmpty || addressLine2Error?.constraints?.minLength).toBeDefined();
-  });
-
-  it('rejects addressLine2 with 10 characters', async () => {
-    const dto = plainToInstance(CreateClientOmsOrderDto, {
-      ...baseValidPayload,
-      addressLine2: '1234567890',
-    });
-    const errors = await validate(dto);
-    const addressLine2Error = errors.find((e) => e.property === 'addressLine2');
-    expect(addressLine2Error).toBeDefined();
-    expect(addressLine2Error?.constraints?.minLength).toContain('more than 10 characters');
-  });
-
-  it('rejects addressLine2 with 11 characters when padded with spaces totaling <= 10 after trim', async () => {
-    const dto = plainToInstance(CreateClientOmsOrderDto, {
-      ...baseValidPayload,
-      addressLine2: '   123456   ', // 6 chars when trimmed
-    });
-    const errors = await validate(dto);
-    const addressLine2Error = errors.find((e) => e.property === 'addressLine2');
-    expect(addressLine2Error).toBeDefined();
-    expect(addressLine2Error?.constraints?.minLength).toBeDefined();
-  });
-
-  it('accepts addressLine2 that has 11 characters exactly when trimmed', async () => {
-    const dto = plainToInstance(CreateClientOmsOrderDto, {
-      ...baseValidPayload,
-      addressLine2: ' 12345678901 ',
-    });
-    const errors = await validate(dto);
-    const addressLine2Errors = errors.filter((e) => e.property === 'addressLine2');
-    expect(addressLine2Errors).toHaveLength(0);
+  it('accepts a long addressLine2 and trims it', async () => {
+    const { dto, errors } = await streetErrors({ ...baseValidPayload, addressLine2: ' 12345678901 ' });
+    expect(errors).toHaveLength(0);
     expect(dto.addressLine2).toBe('12345678901');
+  });
+
+  it('accepts a missing addressLine2 (M2-08: the street is optional)', async () => {
+    const { addressLine2: _, ...payloadWithoutAddressLine2 } = baseValidPayload;
+    const { errors } = await streetErrors(payloadWithoutAddressLine2);
+    expect(errors).toHaveLength(0);
+  });
+
+  it('turns a whitespace-only addressLine2 into null', async () => {
+    const { dto, errors } = await streetErrors({ ...baseValidPayload, addressLine2: '            ' });
+    expect(errors).toHaveLength(0);
+    expect(dto.addressLine2).toBeNull();
+  });
+
+  it('accepts a 10-character addressLine2', async () => {
+    const { dto, errors } = await streetErrors({ ...baseValidPayload, addressLine2: '1234567890' });
+    expect(errors).toHaveLength(0);
+    expect(dto.addressLine2).toBe('1234567890');
+  });
+
+  it('accepts a short padded addressLine2 and trims it', async () => {
+    const { dto, errors } = await streetErrors({ ...baseValidPayload, addressLine2: '   123456   ' });
+    expect(errors).toHaveLength(0);
+    expect(dto.addressLine2).toBe('123456');
+  });
+
+  it('still refuses an addressLine2 that is not text', async () => {
+    const { errors } = await streetErrors({ ...baseValidPayload, addressLine2: 12345 });
+    expect(errors.length).toBeGreaterThan(0);
   });
 });

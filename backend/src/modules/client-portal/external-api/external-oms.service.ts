@@ -109,22 +109,13 @@ export class ExternalOmsService {
       });
     }
 
-    if (!dto.address?.street?.trim()) {
-      throwApiValidation('Order payload is incomplete.', {
-        'address.street': 'Street / detailed address is required and must be more than 10 characters.',
-      });
-    }
-    if (dto.address.street.trim().length <= 10) {
-      throwApiValidation('Order payload is invalid.', {
-        'address.street': 'Street / detailed address must be more than 10 characters.',
-      });
-    }
+    // M2-08: address.street is optional.
 
     const address = resolveSyriaAddress({
       governorate: dto.address.governorate,
       city: dto.address.city,
       neighborhood: dto.address.neighborhood,
-      street: dto.address.street,
+      street: dto.address.street ?? undefined,
     });
     if (!address.ok) {
       throwApiValidation('Delivery address is invalid.', address.fields);
@@ -172,7 +163,7 @@ export class ExternalOmsService {
         city: address.value.governorate,
         district: address.value.city,
         addressLine1: address.value.neighborhood,
-        addressLine2: address.value.street || dto.address.street.trim(),
+        addressLine2: address.value.street ?? undefined,
         notes: dto.notes,
         storeChannel: dto.storeChannel,
         paymentMethod: dto.paymentMethod,

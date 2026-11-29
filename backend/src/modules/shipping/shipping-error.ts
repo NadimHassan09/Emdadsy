@@ -181,6 +181,28 @@ export function classifyShippingError(raw: string, ctx: ShippingErrorContext = {
     );
   }
 
+  // M2-08: the street is optional, so a short receiver address means the neighbourhood is
+  // missing too (e.g. only "city, governorate"). Tell the admin what to add.
+  if (/receiver\.address/i.test(text)) {
+    return failure(
+      {
+        code: 'SHIPMENT_RECEIVER_ADDRESS',
+        category: 'validation',
+        field: 'addressLine1',
+        recoverable: true,
+        retrySafe: true,
+        message:
+          'The delivery address is too short for this carrier (it needs more than 10 characters). Add the neighbourhood or the street.',
+        messageAr:
+          'عنوان التسليم قصير جداً لشركة الشحن (يجب أن يزيد عن 10 أحرف). أضف الحي أو الشارع.',
+        currentValue: null,
+        requiredAction: 'Add the neighbourhood or the street for this order, save, then retry.',
+        requiredActionAr: 'أضف الحي أو الشارع لهذا الطلب، احفظ، ثم أعد الإرسال.',
+      },
+      ctx,
+    );
+  }
+
   if (/sender\.neighbourhood|sender neighbourhood|حي المرسل|senderNeighborhood/i.test(text)) {
     return failure(
       {

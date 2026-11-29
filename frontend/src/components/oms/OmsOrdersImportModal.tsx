@@ -122,8 +122,8 @@ export function OmsOrdersImportModal({ open, onClose, onImported }: Props) {
       <div className="space-y-4 text-sm text-text-body">
         <p>
           {t([
-            'Pick a client, download the client CSV/Excel template, then upload once. Same validation as the client portal (complete rows only). Street / detailed address is required and must be more than 10 characters.',
-            'اختر عميلًا، نزّل قالب العميل CSV/Excel، ثم ارفع الملف مرة واحدة. نفس قواعد التحقق في بوابة العميل (صفوف مكتملة فقط). حقل العنوان التفصيلي (الشارع) إلزامي ويجب أن يكون أكثر من 10 أحرف.',
+            'Pick a client, download the client CSV/Excel template, then upload once. Same validation as the client portal (complete rows only). The street / detailed address is optional.',
+            'اختر عميلًا، نزّل قالب العميل CSV/Excel، ثم ارفع الملف مرة واحدة. نفس قواعد التحقق في بوابة العميل (صفوف مكتملة فقط). حقل العنوان التفصيلي (الشارع) اختياري.',
           ])}
         </p>
 

@@ -578,7 +578,8 @@ export interface UpdateOmsOrderInput extends ShippingConfigPayload {
   city?: string;
   district?: string;
   addressLine1?: string;
-  addressLine2?: string;
+  /** null clears the street (M2-08). */
+  addressLine2?: string | null;
   deliveryInstructions?: string;
   destinationAddress?: string;
   requiredShipDate?: string;

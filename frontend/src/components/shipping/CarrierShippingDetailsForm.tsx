@@ -555,15 +555,14 @@ export function CarrierShippingDetailsForm({
         />
         <div>
           <TextField
-            label="Street / Detailed Address *"
+            label="Street / Detailed Address (optional)"
             value={value.addressLine2}
             onChange={(e) => onChange(patch(value, { addressLine2: e.target.value }))}
             disabled={readOnly}
-            placeholder="Street, building, floor (more than 10 characters)…"
-            required
+            placeholder="Street, building, floor…"
           />
           <p className="mt-1 text-xs text-text-muted">
-            Must be more than 10 characters / يجب أن يكون العنوان أكثر من 10 أحرف
+            Add it if you have it / أضفه إن توفر — الشارع، البناء، الطابق
           </p>
         </div>
       </section>

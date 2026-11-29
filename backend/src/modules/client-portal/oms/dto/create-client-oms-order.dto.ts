@@ -17,6 +17,7 @@ import {
 } from 'class-validator';
 import { OmsPaymentMethod } from '@prisma/client';
 
+import { optionalStreetTransform } from '../../../../common/utils/optional-street';
 import { IsUuidLoose } from '../../../../common/validators/is-uuid-loose';
 import { IsRecipientName, IsRecipientPhone } from '../../../../common/validators/is-recipient-contact';
 
@@ -71,11 +72,11 @@ export class CreateClientOmsOrderDto {
   @MinLength(1)
   addressLine1!: string;
 
+  /** M2-08: optional; blank becomes null. */
+  @IsOptional()
+  @Transform(optionalStreetTransform)
   @IsString()
-  @IsNotEmpty({ message: 'Street / detailed address is required and must be more than 10 characters.' })
-  @Transform(({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim() : value))
-  @MinLength(11, { message: 'Street / detailed address must be more than 10 characters.' })
-  addressLine2!: string;
+  addressLine2?: string | null;
 
   @IsOptional()
   @Type(() => Number)

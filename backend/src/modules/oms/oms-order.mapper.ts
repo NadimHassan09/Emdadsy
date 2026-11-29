@@ -324,7 +324,7 @@ export function serializeOmsOrder(order: OmsOrderWithRelations) {
 export function composeDestinationAddress(input: {
   destinationAddress?: string;
   addressLine1?: string;
-  addressLine2?: string;
+  addressLine2?: string | null;
   district?: string;
   city?: string;
 }): string {

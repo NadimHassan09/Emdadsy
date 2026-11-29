@@ -1,6 +1,8 @@
 import { OmsPaymentMethod } from '@prisma/client';
-import { IsDateString, IsEnum, IsOptional, IsString, MaxLength, MinLength } from 'class-validator';
+import { Transform } from 'class-transformer';
+import { IsDateString, IsEnum, IsOptional, IsString, MaxLength } from 'class-validator';
 
+import { optionalStreetTransform } from '../../../../common/utils/optional-street';
 import { IsRecipientName, IsRecipientPhone } from '../../../../common/validators/is-recipient-contact';
 
 /** What a client may change on an order that the admin has not approved yet. */
@@ -31,10 +33,11 @@ export class UpdateClientOmsOrderDto {
   @IsString()
   addressLine1?: string;
 
+  /** M2-08: optional; blank becomes null, which clears the street. */
   @IsOptional()
+  @Transform(optionalStreetTransform)
   @IsString()
-  @MinLength(11, { message: 'Street / detailed address must be more than 10 characters.' })
-  addressLine2?: string;
+  addressLine2?: string | null;
 
   @IsOptional()
   @IsString()

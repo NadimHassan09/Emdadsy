@@ -611,14 +611,7 @@ export class OmsOrdersCsvService {
         lines: lineDtos,
       };
 
-      if (g.fields.address_line2 && g.fields.address_line2.trim().length <= 10) {
-        errors.push({
-          rowNumber: g.headerRow,
-          externalReference: ref,
-          reason: 'Street / detailed address (address_line2) must be more than 10 characters.',
-        });
-        continue;
-      }
+      // M2-08: the street (address_line2) is optional and may be short.
 
       const dto = plainToInstance(CreateOmsOrderDto, plain);
       const dtoErrors = validateSync(dto, {
