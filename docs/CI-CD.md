@@ -72,6 +72,8 @@ ten dumps are kept.
 
 ### Staging on the server
 
+Day-to-day guide for developers: [STAGING.md](STAGING.md).
+
 | What | Where |
 | --- | --- |
 | Admin portal | https://staging-admin.emdadsy.com (host Nginx → `127.0.0.1:8180`) |

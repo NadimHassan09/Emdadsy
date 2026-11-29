@@ -21,5 +21,7 @@
 - Creating `viewer` and `inventory_controller` system users is blocked by the database check `chk_user_company_role` (open decision).
 
 ## Old server directories
+- Production's database has 799 `documents.file_path` rows pointing into the old staging directory (and the old staging database had 382 pointing into production's). Staging is fixed (its copy now uses `/app/storage`); production still reads those PDFs from `/var/www/emdad-sy-3pl-wms-staging`, so keep that folder until production is fixed.
+- Old staging (PM2 `emdad-wms-backend-staging`, host database `wms_db_staging`) is stopped but kept as a fallback since the Docker cutover ([STAGING.md](STAGING.md)).
 - The existing production directory must not be updated with `git pull` from an old branch that stops tracking `node_modules`, `dist` or `backend/storage`: the pull would delete them. Move uploads outside the code directory first.
 - Secrets that were ever committed to the previous repository must be rotated.
