@@ -56,8 +56,12 @@ env files never in Git; staging and production fully independent; one heavy buil
 - First start takes about 50 s (structure load). VERIFIED.
 
 ### Backend (`backend`)
-- Start sequence (`docker-entrypoint.sh`): `prisma migrate deploy` → seed **only if** `SEED_DEMO_DATA=true` →
-  `node dist/src/main.js`. Seed with `NODE_ENV=production` is refused (container exits).
+- Start sequence (`docker-entrypoint.sh`): `prisma migrate deploy` → demo seed → `node dist/src/main.js`.
+  The demo seed runs only if `SEED_DEMO_DATA=true` **and** the `users` table is empty (a brand-new database).
+  A database that already has users (used before, or restored from a backup) is never seeded, and a failed seed
+  only logs a warning. Reason (VERIFIED): after a backup was restored locally, the demo user id belonged to
+  another account, the seed failed with a unique-id error, and the container restarted forever.
+  `SEED_DEMO_DATA=true` with `NODE_ENV=production` is refused (container exits).
 - Image env: `NODE_ENV=production`, `PUPPETEER_EXECUTABLE_PATH=/usr/bin/chromium`,
   `BACKUP_PG_DUMP_PATH`/`BACKUP_PG_RESTORE_PATH` = PostgreSQL 16 tools, `BACKUP_STORAGE_PATH=/app/backups`.
 - Compose **overrides** `NODE_ENV`, `PORT=3000`, `DATABASE_URL` (built from `POSTGRES_*`, host `db`) and
