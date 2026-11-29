@@ -1,4 +1,5 @@
-# CI: proves a commit installs, type-checks, passes unit tests and builds from a clean clone.
+# CI: proves a commit installs, type-checks, passes unit and integration tests, builds from a
+# clean clone, and that the Docker images build and run the whole application.
 #
 # Runs on:
 #   - every pull request into develop or main
@@ -168,10 +169,19 @@ jobs:
       - run: npm run build
 
   # One stable check name for branch rules, so adding or renaming jobs never needs a settings change.
+  docker:
+    name: Docker (images + full stack)
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the four images and test the running application
+        run: bash .github/scripts/docker-smoke.sh
+
   result:
     name: CI result
     if: always()
-    needs: [migrations, backend, backend-db, frontend, client-frontend]
+    needs: [migrations, backend, backend-db, frontend, client-frontend, docker]
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:
