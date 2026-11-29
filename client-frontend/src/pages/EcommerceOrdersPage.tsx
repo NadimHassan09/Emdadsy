@@ -13,6 +13,8 @@ import {
   countNonEmptyFilters,
   FILTER_COMPACT_SEARCH_CLASS,
   FILTER_FIELD_CONTROL_CLASS,
+  normalizeStatusKey,
+  statusMeta,
 } from '@ds';
 import {
   CHUNK_SIZE_STANDARD,
@@ -33,6 +35,13 @@ import {
   clientOmsCommercialStatusLabel,
   mapClientOmsCommercialDisplayStatus,
 } from '../lib/client-oms-commercial-status';
+import {
+  contentsSummary,
+  latestMovementRelative,
+  latestMovementText,
+  latestMovementTime,
+  latestMovementTone,
+} from '../lib/client-order-columns';
 import { isClientArabic } from '../lib/client-ui-language';
 import { isProductionClientPortal } from '../lib/production-client-portal';
 import {
@@ -68,6 +77,8 @@ function labelText(label: string, isArabic: boolean): string {
     Channel: 'القناة',
     Total: 'الإجمالي',
     Created: 'تاريخ الإنشاء',
+    Contents: 'محتوى الشحنة',
+    'Latest movement': 'آخر حركة',
     'No online orders yet': 'لا توجد طلبات إلكترونية بعد',
     'Create an order from your store channel to track it here.':
       'أنشئ طلباً من قناة متجرك لتتبعه هنا.',
@@ -672,14 +683,16 @@ export function EcommerceOrdersPage(): ReactElement {
                   <th className="px-5 py-3 text-left">{t('Order #')}</th>
                   <th className="px-5 py-3 text-left">{t('Status')}</th>
                   <th className="px-5 py-3 text-left">{t('Recipient')}</th>
+                  <th className="px-5 py-3 text-left">{t('City')}</th>
+                  <th className="px-5 py-3 text-left">{t('Contents')}</th>
+                  <th className="px-5 py-3 text-left">{t('Latest movement')}</th>
                   <th className="px-5 py-3 text-left">{t('Total')}</th>
-                  <th className="px-5 py-3 text-right">{t('Created')}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-border-subtle">
                 {Array.from({ length: 6 }).map((_, rowIdx) => (
                   <tr key={`sk-${rowIdx}`}>
-                    {Array.from({ length: allowBulkActions ? 6 : 5 }).map((__, colIdx) => (
+                    {Array.from({ length: allowBulkActions ? 8 : 7 }).map((__, colIdx) => (
                       <td key={colIdx} className="px-5 py-3.5">
                         <Skeleton height={14} width={colIdx === 0 ? '70%' : '55%'} />
                       </td>
@@ -810,12 +823,23 @@ export function EcommerceOrdersPage(): ReactElement {
                     <th className="px-5 py-3 text-left">{t('Status')}</th>
                     <th className="px-5 py-3 text-left">{t('Recipient')}</th>
                     <th className="px-5 py-3 text-left">{t('City')}</th>
+                    <th className="px-5 py-3 text-left">{t('Contents')}</th>
+                    <th className="px-5 py-3 text-left">{t('Latest movement')}</th>
                     <th className="px-5 py-3 text-left">{t('Total')}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border-subtle">
                   {rows.map((row) => {
                     const checked = selectedIds.has(row.id);
+                    const summary = contentsSummary(row.contents, isArabic);
+                    const contents = summary.full;
+                    const movement = latestMovementText(row.latestMovement, isArabic);
+                    const movementAt = latestMovementTime(row.latestMovement, isArabic);
+                    const movementAgo = latestMovementRelative(row.latestMovement, isArabic);
+                    const movementDot = (
+                      statusMeta[normalizeStatusKey(latestMovementTone(row.latestMovement))] ??
+                      statusMeta.draft
+                    ).dot;
                     return (
                       <tr
                         key={row.id}
@@ -863,6 +887,45 @@ export function EcommerceOrdersPage(): ReactElement {
                         </td>
                         <td className="px-5 py-3.5 text-text-body">{row.recipientName || '—'}</td>
                         <td className="px-5 py-3.5 text-text-body">{row.city?.trim() || '—'}</td>
+                        <td className="max-w-xs px-5 py-3.5" title={contents}>
+                          <div className="flex min-w-0 items-center gap-1.5">
+                            <span className="truncate text-text-body" dir="auto">{summary.first}</span>
+                            {summary.firstQty ? (
+                              <span className="shrink-0 text-xs tabular-nums text-text-muted">
+                                ×{summary.firstQty}
+                              </span>
+                            ) : null}
+                            {summary.more > 0 ? (
+                              <span className="shrink-0 rounded-full border border-status-neutral-border bg-status-neutral-bg px-1.5 text-xs font-semibold tabular-nums text-status-neutral-fg">
+                                +{summary.more}
+                              </span>
+                            ) : null}
+                          </div>
+                        </td>
+                        <td className="max-w-xs px-5 py-3.5">
+                          <div className="flex min-w-0 items-start gap-2">
+                            {row.latestMovement ? (
+                              <span
+                                className={`mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full ${movementDot}`}
+                                aria-hidden="true"
+                              />
+                            ) : null}
+                            <div className="flex min-w-0 flex-col gap-0.5">
+                              <span className="truncate text-text-body" dir="auto" title={movement}>
+                                {movement}
+                              </span>
+                              {movementAgo ? (
+                                <time
+                                  className="text-xs tabular-nums text-text-muted"
+                                  dateTime={row.latestMovement?.at ?? undefined}
+                                  title={movementAt}
+                                >
+                                  {movementAgo}
+                                </time>
+                              ) : null}
+                            </div>
+                          </div>
+                        </td>
                         <td className="px-5 py-3.5 font-medium text-text-strong">
                           {row.total == null
                             ? '—'
