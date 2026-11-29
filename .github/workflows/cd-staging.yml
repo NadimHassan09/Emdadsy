@@ -1,8 +1,10 @@
 # CD to STAGING only. GitHub never connects to production.
 #
 # Flow: merge into main -> CI runs again on the merge commit -> if it passes, the commit's source
-# is streamed over SSH to the server, where a server-side script builds and releases it in the
-# staging directory. The server script is not in this repository (server files live on the server).
+# is streamed over SSH to the server, where a server-side command (/usr/local/sbin/emdad-staging)
+# builds the Docker images, backs up the staging database, applies migrations, switches the
+# containers and checks health, going back to the previous release if the new one is unhealthy.
+# That command is not in this repository (server files live on the server); see docs/CI-CD.md.
 #
 # Inert until set up: the deploy job runs only when the repository variable
 # STAGING_DEPLOY_ENABLED is "true".
@@ -37,7 +39,8 @@ jobs:
     needs: ci
     if: vars.STAGING_DEPLOY_ENABLED == 'true' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    # Image builds on the shared 2-CPU server: about 10-25 minutes.
+    timeout-minutes: 60
     # One deploy at a time, and never cancel a running one: it may be in the middle of a migration.
     # A newer merge waits and then deploys the newer commit.
     concurrency:
@@ -65,7 +68,7 @@ jobs:
           # which reads the archive from stdin and the commit id from the command line.
           git archive --format=tar.gz "$GITHUB_SHA" \
             | ssh -i ~/.ssh/deploy_key -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes \
-                  -o ServerAliveInterval=30 "$USER@$HOST" "$GITHUB_SHA"
+                  -o ServerAliveInterval=30 -o ServerAliveCountMax=10 "$USER@$HOST" "$GITHUB_SHA"
 
       - name: Check the public staging URLs
         run: |
@@ -73,8 +76,8 @@ jobs:
           for url in \
             https://staging-admin.emdadsy.com/ \
             https://staging-client.emdadsy.com/ \
-            https://staging-admin.emdadsy.com/api/ops/health/live; do
-            code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 20 "$url")
+            https://staging-admin.emdadsy.com/api/ops/health/live             https://staging-client.emdadsy.com/api/ops/health/live; do
+            code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 20 --retry 3 --retry-all-errors "$url" || true)
             echo "$code $url"
             [ "$code" = "200" ] || { echo "Unexpected status from $url"; exit 1; }
           done
