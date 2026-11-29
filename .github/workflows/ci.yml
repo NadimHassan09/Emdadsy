@@ -68,6 +68,8 @@ jobs:
           DATABASE_URL: postgresql://ci:ci@localhost:5432/ci
       - run: npm run db:generate
       - run: npx tsc --noEmit -p tsconfig.json
+      - name: Type-check integration tests (excluded from the build, so they drift silently)
+        run: npx tsc -p tsconfig.integration.json
       - run: npm run test:unit
       - run: npm run build
 

@@ -9,6 +9,7 @@ import { AuditLogService } from '../common/audit/audit-log.service';
 import { CompanyAccessService } from '../common/company-access/company-access.service';
 import { PrismaService } from '../common/prisma/prisma.service';
 import { ProductsService } from '../modules/products/products.service';
+import { BillingAccessService } from '../modules/billing/billing-access.service';
 import { RealtimeService } from '../modules/realtime/realtime.service';
 
 function realtimeMock(): RealtimeService {
@@ -16,7 +17,12 @@ function realtimeMock(): RealtimeService {
     emitProductCreated: () => undefined,
     emitProductUpdated: () => undefined,
     emitProductArchived: () => undefined,
+    emitAuditLogCreated: () => undefined,
   } as unknown as RealtimeService;
+}
+
+function billingAccessMock(): BillingAccessService {
+  return { assertOperationalBilling: async () => undefined } as unknown as BillingAccessService;
 }
 
 type AuditRow = {
@@ -91,8 +97,8 @@ async function deleteProduct(prisma: PrismaClient, id: string) {
 async function testProductCreateAudit() {
   const raw = new PrismaClient();
   const prisma = raw as unknown as PrismaService;
-  const audit = new AuditLogService(prisma);
-  const products = new ProductsService(prisma, companyAccessMock(), audit, realtimeMock());
+  const audit = new AuditLogService(prisma, realtimeMock());
+  const products = new ProductsService(prisma, companyAccessMock(), audit, realtimeMock(), billingAccessMock());
   const user = await superAdmin(raw);
   const tag = Date.now().toString(36);
   const sku = `AUDIT-${tag}`.toUpperCase();
@@ -125,8 +131,8 @@ async function testProductCreateAudit() {
 async function testProductUpdateAuditHasBeforeAfter() {
   const raw = new PrismaClient();
   const prisma = raw as unknown as PrismaService;
-  const audit = new AuditLogService(prisma);
-  const products = new ProductsService(prisma, companyAccessMock(), audit, realtimeMock());
+  const audit = new AuditLogService(prisma, realtimeMock());
+  const products = new ProductsService(prisma, companyAccessMock(), audit, realtimeMock(), billingAccessMock());
   const user = await superAdmin(raw);
   const tag = Date.now().toString(36);
   const sku = `AUDIT-U-${tag}`.toUpperCase();
@@ -154,7 +160,7 @@ async function testProductUpdateAuditHasBeforeAfter() {
 async function testAuditSurvivesCommittedTransaction() {
   const raw = new PrismaClient();
   const prisma = raw as unknown as PrismaService;
-  const audit = new AuditLogService(prisma);
+  const audit = new AuditLogService(prisma, realtimeMock());
   const user = await superAdmin(raw);
   const productId = randomUUID();
   const tag = Date.now().toString(36);
@@ -192,8 +198,8 @@ async function testAuditSurvivesCommittedTransaction() {
 async function testNoDuplicateAuditOnRetry() {
   const raw = new PrismaClient();
   const prisma = raw as unknown as PrismaService;
-  const audit = new AuditLogService(prisma);
-  const products = new ProductsService(prisma, companyAccessMock(), audit, realtimeMock());
+  const audit = new AuditLogService(prisma, realtimeMock());
+  const products = new ProductsService(prisma, companyAccessMock(), audit, realtimeMock(), billingAccessMock());
   const user = await superAdmin(raw);
   const tag = Date.now().toString(36);
   const barcode = `BC-AUDIT-${tag}`;

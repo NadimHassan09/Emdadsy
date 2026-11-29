@@ -21,6 +21,10 @@ import { ConfigService } from '@nestjs/config';
 import { OutboundService } from '../../modules/outbound/outbound.service';
 import { WorkflowBootstrapService } from '../../modules/warehouse-workflow/workflow-bootstrap.service';
 import { WorkflowEngineService } from '../../modules/warehouse-workflow/workflow-engine.service';
+import { BillingAccessService } from '../../modules/billing/billing-access.service';
+import { BillingInvoiceCalculationService } from '../../modules/billing/billing-invoice-calculation.service';
+import { DocumentGenerationService } from '../../pdf/document-generation.service';
+import { ShippingHandoffHookService } from '../../modules/outbound/shipping-handoff-hook.service';
 
 type ServiceDeps = {
   prisma: PrismaService;
@@ -98,15 +102,43 @@ function companyAccessMock(): CompanyAccessService {
   } as unknown as CompanyAccessService;
 }
 
+/** Billing and PDF side effects are fire-and-forget after task/order completion; not under test here. */
+function billingInvoiceCalcMock(): BillingInvoiceCalculationService {
+  return {
+    recalculateForCompany: async () => undefined,
+  } as unknown as BillingInvoiceCalculationService;
+}
+
+function billingAccessMock(): BillingAccessService {
+  return {
+    assertOperationalBilling: async () => undefined,
+  } as unknown as BillingAccessService;
+}
+
+function documentGenerationMock(): DocumentGenerationService {
+  return {
+    generateGrnForReceiving: async () => undefined,
+    generateDnForDispatch: async () => undefined,
+  } as unknown as DocumentGenerationService;
+}
+
 export async function createServiceDeps(): Promise<ServiceDeps> {
   const prisma = new PrismaService();
   await prisma.$connect();
+  return { prisma, ...buildTaskServices(prisma, companyAccessMock()) };
+}
 
-  const companyAccess = companyAccessMock();
+function buildTaskServices(
+  prisma: PrismaService,
+  companyAccess: CompanyAccessService,
+): Omit<ServiceDeps, 'prisma'> {
   const consistency = new InventoryConsistencyService(prisma, companyAccess);
   const stock = new StockHelpers(consistency);
   const ledger = new LedgerIdempotencyService(prisma);
-  const effects = new TaskInventoryEffectsService(stock, ledger);
+  const shippingHandoff = {
+    onReadyForShipping: async () => undefined,
+  } as unknown as ShippingHandoffHookService;
+  const effects = new TaskInventoryEffectsService(stock, ledger, shippingHandoff);
 
   const realtimeCalls = { taskUpdates: 0 };
   const notificationCalls = { completed: 0 };
@@ -156,9 +188,11 @@ export async function createServiceDeps(): Promise<ServiceDeps> {
     notifications,
     companyAccess,
     audit,
+    billingInvoiceCalcMock(),
+    documentGenerationMock(),
   );
 
-  return { prisma, tasks, stock, consistency, realtimeCalls, notificationCalls };
+  return { tasks, stock, consistency, realtimeCalls, notificationCalls };
 }
 
 function configMock(flags: Record<string, string>): ConfigService {
@@ -198,16 +232,21 @@ export async function createOutboundServiceDeps(opts?: {
       patch as unknown as ReturnType<AuditLogService['fromPrincipal']>,
   } as unknown as AuditLogService;
 
+  const { tasks } = buildTaskServices(prisma, companyAccess);
+
   const outbound = new OutboundService(
     prisma,
     stock,
     ledger,
     config,
     workflowBootstrap,
+    tasks,
     realtime,
     notifications,
     companyAccess,
     audit,
+    billingAccessMock(),
+    billingInvoiceCalcMock(),
   );
 
   return { prisma, outbound, stock, engine };
