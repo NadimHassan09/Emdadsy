@@ -1,0 +1,84 @@
+# CD to STAGING only. GitHub never connects to production.
+#
+# Flow: merge into main -> CI runs again on the merge commit -> if it passes, the commit's source
+# is streamed over SSH to the server, where a server-side script builds and releases it in the
+# staging directory. The server script is not in this repository (server files live on the server).
+#
+# Inert until set up: the deploy job runs only when the repository variable
+# STAGING_DEPLOY_ENABLED is "true".
+#
+# Setup in GitHub (Settings -> Secrets and variables -> Actions). Repository-level secrets are
+# used because environment secrets need a paid plan for private repositories. On GitHub Pro/Team,
+# move them to an environment "staging" limited to the main branch and add `environment: staging`.
+#   secrets   STAGING_SSH_HOST         server address
+#             STAGING_SSH_USER         the restricted deploy user
+#             STAGING_SSH_KEY          private key whose public half is locked to the deploy
+#                                      command in the server's authorized_keys
+#             STAGING_SSH_KNOWN_HOSTS  output of `ssh-keyscan -t ed25519 <host>` (pins the host key)
+#   variable  STAGING_DEPLOY_ENABLED   "true" (repository variable)
+
+name: CD staging
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ci:
+    name: CI
+    uses: ./.github/workflows/ci.yml
+
+  deploy:
+    name: Deploy to staging
+    needs: ci
+    if: vars.STAGING_DEPLOY_ENABLED == 'true' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    # One deploy at a time, and never cancel a running one: it may be in the middle of a migration.
+    # A newer merge waits and then deploys the newer commit.
+    concurrency:
+      group: deploy-staging
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Prepare SSH
+        env:
+          SSH_KEY: ${{ secrets.STAGING_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.STAGING_SSH_KNOWN_HOSTS }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+
+      - name: Stream source to the server and release it
+        env:
+          HOST: ${{ secrets.STAGING_SSH_HOST }}
+          USER: ${{ secrets.STAGING_SSH_USER }}
+        run: |
+          # The server's authorized_keys forces this key to run only the staging deploy command,
+          # which reads the archive from stdin and the commit id from the command line.
+          git archive --format=tar.gz "$GITHUB_SHA" \
+            | ssh -i ~/.ssh/deploy_key -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes \
+                  -o ServerAliveInterval=30 "$USER@$HOST" "$GITHUB_SHA"
+
+      - name: Check the public staging URLs
+        run: |
+          set -e
+          for url in \
+            https://staging-admin.emdadsy.com/ \
+            https://staging-client.emdadsy.com/ \
+            https://staging-admin.emdadsy.com/api/ops/health/live; do
+            code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 20 "$url")
+            echo "$code $url"
+            [ "$code" = "200" ] || { echo "Unexpected status from $url"; exit 1; }
+          done
+
+      - name: Remove the key
+        if: always()
+        run: rm -f ~/.ssh/deploy_key

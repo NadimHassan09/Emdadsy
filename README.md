@@ -46,7 +46,9 @@ cd client-frontend && cp .env.example .env && npm ci && npm run dev
 
 There are no staging or production branches.
 
-## Release flow (agreed, automation not written yet)
+## Release flow
+
+CI and the staging deploy are described in [docs/CI-CD.md](docs/CI-CD.md). The production publish is not automated.
 
 1. Develop on your own machine and push to GitHub.
 2. Merge `develop` into `main`. This will trigger the CD pipeline, which publishes to **staging only**.
