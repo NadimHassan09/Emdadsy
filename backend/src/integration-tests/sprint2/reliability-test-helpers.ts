@@ -269,6 +269,7 @@ export async function createDraftOutboundFixture(prisma: PrismaService): Promise
   const productId = randomUUID();
   const outboundOrderId = randomUUID();
   const outboundOrderLineId = randomUUID();
+  const dockLocationId = randomUUID();
 
   await prisma.company.create({
     data: {
@@ -307,6 +308,18 @@ export async function createDraftOutboundFixture(prisma: PrismaService): Promise
       status: 'active',
     },
   });
+  // Dispatch dock (an `output` location): confirm/release requires a complete execution plan.
+  await prisma.location.create({
+    data: {
+      id: dockLocationId,
+      warehouseId,
+      name: `DOCK ${tag}`,
+      fullPath: `/DOCK/${tag}`,
+      type: 'output',
+      barcode: `DK${tag}`,
+      status: 'active',
+    },
+  });
   await prisma.product.create({
     data: {
       id: productId,
@@ -327,6 +340,13 @@ export async function createDraftOutboundFixture(prisma: PrismaService): Promise
       createdBy: userId,
       status: 'draft',
       requiresPacking: false,
+      executionPlan: {
+        warehouseId,
+        dispatchDockId: dockLocationId,
+        requiresPacking: false,
+        lines: [{ productId, orderLineId: outboundOrderLineId, expectedQty: 5 }],
+        planUpdatedAt: new Date().toISOString(),
+      },
     },
   });
   await prisma.outboundOrderLine.create({
