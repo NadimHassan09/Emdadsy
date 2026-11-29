@@ -156,6 +156,32 @@ function liveAwbPending(order: OmsOrderWithRelations): boolean {
   return !active.trackingNumber?.trim();
 }
 
+/** When the order reached its current status (its own timestamp), else its last update. */
+const STATUS_DATE_FIELD: Partial<Record<string, string>> = {
+  waiting_for_confirmation: 'submittedAt',
+  pending_approval: 'submittedAt',
+  confirmed_waiting_for_admin_approval: 'confirmedAt',
+  confirmed: 'confirmedAt',
+  approved: 'approvedAt',
+  processing: 'approvedAt',
+  pending: 'approvedAt',
+  allocated: 'allocatedAt',
+  out_for_delivery: 'outForDeliveryAt',
+  shipped: 'outForDeliveryAt',
+  delivered: 'deliveredAt',
+  completed: 'deliveredAt',
+  failed_delivery: 'deliveryFailedAt',
+  returned: 'returnedAt',
+  cancelled: 'cancelledAt',
+  rejected: 'rejectedAt',
+};
+
+export function omsStatusChangedAt(order: OmsOrderWithRelations): Date | null {
+  const field = STATUS_DATE_FIELD[order.status];
+  const own = field ? ((order as unknown as Record<string, unknown>)[field] as Date | null | undefined) : null;
+  return own ?? order.updatedAt ?? null;
+}
+
 export function serializeOmsOrderListItem(order: OmsOrderWithRelations) {
   const carrierName = resolveShippingCarrierName(order);
   const explicitMethod = order.shippingMethod ?? order.outboundOrder?.shippingMethod ?? null;
@@ -205,8 +231,13 @@ export function serializeOmsOrderListItem(order: OmsOrderWithRelations) {
         text: ev.eventDescription || ev.originalCarrierStatus || ev.normalizedStatus || null,
         at: ev.eventTimestamp ?? null,
         location: ev.locationText ?? null,
+        normalizedStatus: ev.normalizedStatus ?? null,
+        /** Carrier wording only (no status-code fallback); used for the client list. */
+        description: ev.eventDescription || ev.originalCarrierStatus || null,
       };
     })(),
+    /** When the order reached its current status (client "latest movement" fallback). */
+    statusChangedAt: omsStatusChangedAt(order),
     linkedOutboundOrder: order.outboundOrder
       ? {
           id: order.outboundOrder.id,

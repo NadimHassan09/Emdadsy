@@ -26,6 +26,7 @@ import { ClientCodReportQueryDto } from './dto/client-cod-report-query.dto';
 import { ClientOmsStatusSummaryQueryDto } from './dto/client-oms-status-summary-query.dto';
 import { ListClientOmsOrdersQueryDto } from './dto/list-client-oms-orders-query.dto';
 import { scrubInternalKeys } from '../shared/client-payload-scrub';
+import { clientLatestMovement } from './client-latest-movement';
 import { portalCodStatusFromRecord } from './portal-cod-status.util';
 import { ClientSheetsGoogleService } from '../sheets/client-sheets-google.service';
 
@@ -72,6 +73,22 @@ function stripClientCarrierCosts<T extends Record<string, unknown>>(order: T): T
   return scrubInternalKeys(next);
 }
 
+/**
+ * M2-02a: one row of the client Orders table. Adds the cleaned latest movement (computed before
+ * the carrier event is stripped) and hides tracking numbers, as the client detail page does.
+ */
+function clientListItem(item: Record<string, unknown>): Record<string, unknown> {
+  const latestMovement = clientLatestMovement(item as Parameters<typeof clientLatestMovement>[0]);
+  const next = stripClientCarrierCosts(item) as Record<string, unknown>;
+  next.latestMovement = latestMovement;
+  next.trackingNumber = null;
+  const linked = next.linkedOutboundOrder;
+  if (linked && typeof linked === 'object') {
+    next.linkedOutboundOrder = { ...(linked as Record<string, unknown>), trackingNumber: null };
+  }
+  return next;
+}
+
 function matchesPortalCodFilter(
   portalStatus: string | null | undefined,
   filter?: string,
@@ -102,7 +119,7 @@ export class ClientOmsOrdersService {
     const result = await this.omsOrders.list(user, scoped);
     return {
       ...result,
-      items: result.items.map((item) => stripClientCarrierCosts(item as Record<string, unknown>)),
+      items: result.items.map((item) => clientListItem(item as Record<string, unknown>)),
     };
   }
 

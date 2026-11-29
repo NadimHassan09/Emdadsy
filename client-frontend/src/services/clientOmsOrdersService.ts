@@ -1,3 +1,4 @@
+import type { ClientLatestMovement, ClientOrderContentsLine } from '../lib/client-order-columns';
 import { apiClient } from './apiClient';
 
 export type ClientOmsCodStatus = 'pending' | 'collected' | 'remitted' | 'settled' | 'returned';
@@ -70,6 +71,10 @@ export interface ClientOmsOrderListItem {
   createdAt: string;
   updatedAt: string;
   needsInformation?: boolean;
+  /** M2-02a: products in the order. */
+  contents?: ClientOrderContentsLine[];
+  /** M2-02a: latest movement, cleaned of carrier names by the server. */
+  latestMovement?: ClientLatestMovement | null;
 }
 
 export interface ClientOmsOrderPage {
