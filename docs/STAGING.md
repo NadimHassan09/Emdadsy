@@ -26,6 +26,9 @@ To get a change onto staging:
 
 You never need to log in to the server to deploy.
 
+During a deploy or rollback the containers are recreated, so staging is unavailable for about
+20 to 30 seconds (open pages reconnect by themselves).
+
 ## What the deploy does (on the server)
 
 `/usr/local/sbin/emdad-staging <commit>`, called by the GitHub job over SSH:
@@ -108,6 +111,13 @@ otherwise.
 - Automatic rollback: a deliberately broken release was detected and the previous release was
   back and healthy within about 80 seconds; the deploy was reported as failed.
 - The GitHub deploy key: refuses every command except a commit id, has no shell, cannot forward ports.
+- First deploy by GitHub (merge of `develop` into `main`, commit `2203fe3`): CI and deploy green;
+  on the server 247 s (cached build, verified backup, migrations, switch, health checks).
+- Manual rollback to the previous release and back: about 24 seconds each.
+- `rollback --with-database`: safety dump taken, database replaced by the pre-deploy dump (all
+  tables, RLS policies and rows back), previous release healthy; then rolled forward again.
+- In a browser: the admin portal logs in, the dashboard shows the staging data, the websocket
+  connects (HTTP 101 through host Nginx).
 
 ## The 2026-11-29 cutover (what changed on the server)
 
