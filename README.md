@@ -12,7 +12,7 @@ Warehouse and order management system for a 3PL operator.
 | `shared/` | Design system, shared helpers, Syria location data |
 | `qa/` | Playwright test suite (runs against staging) |
 | `docker/`, `docker-compose.yml`, `*/Dockerfile` | Docker setup (see [docs/DOCKER.md](docs/DOCKER.md)) |
-| `docs/` | Docker, CI/CD, known issues |
+| `docs/` | Docker, CI/CD, staging, known issues |
 
 ## Local development
 
