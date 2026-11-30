@@ -41,6 +41,7 @@
   "exclude": [
     "**/*.spec.ts",
     "**/*.unit.spec.ts",
+    "**/*.spec.tsx",
     "../shared/design-system-next/**/*.spec.ts",
     "../shared/design-system-next/**/*.unit.spec.ts"
   ]
