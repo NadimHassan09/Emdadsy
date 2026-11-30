@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   ConflictException,
   Injectable,
   NotFoundException,
@@ -8,6 +9,7 @@ import { CompanyStatus, Prisma } from '@prisma/client';
 import { AuthPrincipal } from '../../common/auth/current-user.types';
 import { CompanyAccessService } from '../../common/company-access/company-access.service';
 import { PrismaService } from '../../common/prisma/prisma.service';
+import { BillingPlansService } from '../billing/billing-plans.service';
 import { ImageProcessingService } from '../media/image-processing.service';
 import { MediaStorageService } from '../media/media-storage.service';
 import { toAvatarPublicUrl } from '../media/avatar-url';
@@ -55,6 +57,7 @@ export class CompaniesService {
     private readonly companyAccess: CompanyAccessService,
     private readonly images: ImageProcessingService,
     private readonly storage: MediaStorageService,
+    private readonly billingPlans: BillingPlansService,
   ) {}
 
   async list(user: AuthPrincipal, query: ListCompaniesQueryDto) {
@@ -96,8 +99,14 @@ export class CompaniesService {
     return mapCompany(company);
   }
 
-  async create(dto: CreateCompanyDto) {
-    const company = await this.prisma.company.create({
+  /** Creates the client together with its billing plan and first cycle. Nothing is kept if either fails. */
+  async create(dto: CreateCompanyDto, user: AuthPrincipal | null = null) {
+    if (!dto.billingPlan) {
+      throw new BadRequestException('A billing plan is required to create a client.');
+    }
+    await this.billingPlans.assertNewPlanAllowed(null, dto.billingPlan);
+    const { company, plan } = await this.prisma.$transaction(async (tx) => {
+      const company = await tx.company.create({
       data: {
         name: dto.name.trim(),
         tradeName: dto.tradeName?.trim() || null,
@@ -111,6 +120,10 @@ export class CompaniesService {
       },
       select: COMPANY_LIST_SELECT,
     });
+      const plan = await this.billingPlans.createInTransaction(tx, company.id, dto.billingPlan, user?.id ?? null);
+      return { company, plan };
+    });
+    this.billingPlans.afterPlanCreated(user, plan);
     return mapCompany(company);
   }
 

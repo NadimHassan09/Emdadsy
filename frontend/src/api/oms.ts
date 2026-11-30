@@ -1365,6 +1365,18 @@ export const CodApi = {
     return api.patch<CodRecord>(`/cod/records/${id}/status`, { status }).then((r) => r.data);
   },
 
+  /** Same rules as one record; records that cannot change come back in skipped with the reason. */
+  setStatusBulk(ids: string[], status: 'pending' | 'available') {
+    return api
+      .post<{ changed: string[]; skipped: Array<{ id: string; reason: string }> }>('/cod/records/status-bulk', { ids, status })
+      .then((r) => r.data);
+  },
+
+  /** Correct the COD amount with a reason (Super Admin / Finance). The original amount is kept. */
+  correctAmount(id: string, input: { amount: number; reason: string }) {
+    return api.post<CodRecord>(`/cod/records/${id}/correct-amount`, input).then((r) => r.data);
+  },
+
   setStatusByScan(code: string, status: CodRecordStatus) {
     return api
       .post<CodSetStatusByScanResponse>('/cod/status-by-scan', { code, status })

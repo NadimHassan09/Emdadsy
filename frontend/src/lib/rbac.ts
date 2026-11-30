@@ -197,7 +197,7 @@ const NAV_CATALOG: Array<NavItemDef & { roles: InternalRole[] }> = [
   {
     labelKey: 'Finance',
     iconKey: 'Reports',
-    to: '/finance/overview',
+    to: '/finance/dashboard',
     match: (p) => p.startsWith('/finance'),
     roles: ['super_admin', 'wh_manager', 'finance', 'viewer'],
   },

@@ -19,6 +19,7 @@ import { BillingCyclesService } from './billing-cycles.service';
 import { BillingInvoiceCalculationService } from './billing-invoice-calculation.service';
 import { BillingInvoicesService } from './billing-invoices.service';
 import { BillingPlansService } from './billing-plans.service';
+import { BillingPlanRatesService } from './billing-plan-rates.service';
 import { BillingUsageProcessorService } from './billing-usage-processor.service';
 import { BillingUsageService } from './billing-usage.service';
 import { OrderManualChargesService } from './order-manual-charges.service';
@@ -37,6 +38,7 @@ import { CompanyAccessModule } from '../../common/company-access/company-access.
     BillingPreviewService,
     BillingInvoiceOverdueProcessorService,
     BillingPlansService,
+    BillingPlanRatesService,
     BillingCyclesService,
     BillingInvoicesService,
     BillingInvoiceCalculationService,
@@ -55,6 +57,7 @@ import { CompanyAccessModule } from '../../common/company-access/company-access.
     BillingVolumeCapacityService,
     BillingInvoiceCalculationService,
     BillingPlansService,
+    BillingPlanRatesService,
     BillingCyclesService,
     BillingInvoicesService,
     BillingUsageService,

@@ -84,6 +84,7 @@ export function OmsOrderDetailPage() {
   const [editShippingFeeOpen, setEditShippingFeeOpen] = useState(false);
   const [revertOpen, setRevertOpen] = useState(false);
   const [shippingFeeAfter, setShippingFeeAfter] = useState('');
+  const [shippingFeeAfterReason, setShippingFeeAfterReason] = useState('');
   const [rejectReason, setRejectReason] = useState('');
   const [revertReason, setRevertReason] = useState('');
 
@@ -149,12 +150,14 @@ export function OmsOrderDetailPage() {
     mutationFn: () => {
       const fee = shippingFeeAfter.trim();
       if (!fee) throw new Error('Enter a shipping fee.');
-      return OmsApi.update(id, { shippingFee: Number(fee) });
+      if (!shippingFeeAfterReason.trim()) throw new Error('Enter a reason. The client sees it.');
+      return OmsApi.adjustShippingFee(id, { shippingFee: Number(fee), reason: shippingFeeAfterReason.trim() });
     },
     onSuccess: () => {
       toast.success('Shipping fee updated.');
       setShippingFeeAfterOpen(false);
       setShippingFeeAfter('');
+      setShippingFeeAfterReason('');
       invalidate();
     },
     onError: (e: Error) => toast.error(e.message),
@@ -369,12 +372,8 @@ export function OmsOrderDetailPage() {
   const canCreateReturn = isOmsReturnEligibleStatus(order.status);
   const canDelete = isOmsOrderDeletable(order.status);
   const canRetryCod = order.codGenerationStatus === 'failed';
-  const canEditShippingFee =
-    !user ||
-    user?.role === 'super_admin' ||
-    user?.role === 'wh_manager' ||
-    user?.role === 'admin' ||
-    user?.authGroup === 'ADMIN';
+  // Shipping-fee changes move money: Super Admin and Finance only, always with a reason.
+  const canEditShippingFee = user?.role === 'super_admin' || user?.role === 'finance';
 
   return (
     <div className="space-y-5 animate-enter">
@@ -1075,6 +1074,12 @@ export function OmsOrderDetailPage() {
             value={shippingFeeAfter}
             onChange={(e) => setShippingFeeAfter(e.target.value)}
             placeholder={order.shippingFee ?? '0'}
+          />
+          <TextField
+            label="Reason (shown to the client)"
+            required
+            value={shippingFeeAfterReason}
+            onChange={(e) => setShippingFeeAfterReason(e.target.value)}
           />
           <div className="flex justify-end gap-2">
             <Button variant="danger" onClick={() => setShippingFeeAfterOpen(false)}>

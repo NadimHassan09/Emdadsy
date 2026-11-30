@@ -32,6 +32,13 @@ import {
   type CompanyFormErrors,
 } from '../lib/company-form-validation';
 import { MODAL_CANCEL_BUTTON_CLASS } from '../lib/modal-button-styles';
+import {
+  EMPTY_NEW_CLIENT_PLAN,
+  toNewClientPlanPayload,
+  validateNewClientPlan,
+  type NewClientPlanErrors,
+  type NewClientPlanForm,
+} from '../lib/new-client-plan';
 import { useDebounced } from '../lib/useDebounced';
 
 type ClientListFilters = {
@@ -110,6 +117,8 @@ export function ClientsPage() {
   const [lifecycleRow, setLifecycleRow] = useState<CompanyListRow | null>(null);
   const [openActionId, setOpenActionId] = useState<string | null>(null);
   const [createForm, setCreateForm] = useState<CreateCompanyPayload>(emptyCreate);
+  const [createPlan, setCreatePlan] = useState<NewClientPlanForm>(EMPTY_NEW_CLIENT_PLAN);
+  const [createPlanErrors, setCreatePlanErrors] = useState<NewClientPlanErrors>({});
   const [createErrors, setCreateErrors] = useState<CompanyFormErrors>({});
   const [editErrors, setEditErrors] = useState<CompanyFormErrors>({});
   const [createLogoFile, setCreateLogoFile] = useState<File | null>(null);
@@ -172,6 +181,8 @@ export function ClientsPage() {
       toast.success('Company created.');
       setCreateOpen(false);
       setCreateForm(emptyCreate);
+      setCreatePlan(EMPTY_NEW_CLIENT_PLAN);
+      setCreatePlanErrors({});
       setCreateLogoFile(null);
       setCreateErrors({});
       setOpenActionId(null);
@@ -214,6 +225,8 @@ export function ClientsPage() {
   const closeCreate = () => {
     if (!createMut.isPending) {
       setCreateForm(emptyCreate);
+      setCreatePlan(EMPTY_NEW_CLIENT_PLAN);
+      setCreatePlanErrors({});
       setCreateLogoFile(null);
       setCreateErrors({});
       setCreateOpen(false);
@@ -242,7 +255,9 @@ export function ClientsPage() {
     };
     const errors = validateCompanyForm(fields, { isArabic, requireCity: true });
     setCreateErrors(errors);
-    if (Object.keys(errors).length > 0) {
+    const planErrors = validateNewClientPlan(createPlan, t);
+    setCreatePlanErrors(planErrors);
+    if (Object.keys(errors).length > 0 || Object.keys(planErrors).length > 0) {
       toast.error(t('Please fix the highlighted fields.', 'يرجى تصحيح الحقول المحددة.'));
       return;
     }
@@ -256,6 +271,7 @@ export function ClientsPage() {
       ...(clean.contactPhone ? { contactPhone: clean.contactPhone } : {}),
       ...(clean.address ? { address: clean.address } : {}),
       ...(clean.notes ? { notes: clean.notes } : {}),
+      billingPlan: toNewClientPlanPayload(createPlan),
     });
   };
 
@@ -596,6 +612,89 @@ export function ClientsPage() {
               setCreateErrors((err) => ({ ...err, notes: undefined }));
             }}
           />
+          <fieldset className="space-y-3 rounded-md border border-border p-3">
+            <legend className="px-1 text-sm font-semibold">{t('Billing plan', 'خطة الفوترة')}</legend>
+            <p className="text-xs text-text-muted">
+              {t(
+                'Every client needs a plan. Leave a rate at 0 to not charge it.',
+                'كل عميل يحتاج إلى خطة. اترك السعر 0 لعدم احتسابه.',
+              )}
+            </p>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <TextField
+                label={t('Cycle length (days)', 'مدة الدورة (أيام)')}
+                required
+                inputMode="decimal"
+                name="plan-cycleLengthDays"
+                value={createPlan.cycleLengthDays}
+                error={createPlanErrors.cycleLengthDays}
+                onChange={(e) => {
+                  setCreatePlan((p) => ({ ...p, cycleLengthDays: e.target.value }));
+                  setCreatePlanErrors((err) => ({ ...err, cycleLengthDays: undefined }));
+                }}
+              />
+              <TextField
+                label={t('Subscription per cycle (USD)', 'الاشتراك لكل دورة (دولار)')}
+                required
+                inputMode="decimal"
+                name="plan-fixedSubscriptionFee"
+                value={createPlan.fixedSubscriptionFee}
+                error={createPlanErrors.fixedSubscriptionFee}
+                onChange={(e) => {
+                  setCreatePlan((p) => ({ ...p, fixedSubscriptionFee: e.target.value }));
+                  setCreatePlanErrors((err) => ({ ...err, fixedSubscriptionFee: undefined }));
+                }}
+              />
+              <TextField
+                label={t('Fee per OMS order (USD)', 'رسوم طلب OMS (دولار)')}
+                required
+                inputMode="decimal"
+                name="plan-omsOrderFee"
+                value={createPlan.omsOrderFee}
+                error={createPlanErrors.omsOrderFee}
+                onChange={(e) => {
+                  setCreatePlan((p) => ({ ...p, omsOrderFee: e.target.value }));
+                  setCreatePlanErrors((err) => ({ ...err, omsOrderFee: undefined }));
+                }}
+              />
+              <TextField
+                label={t('COD fee (%)', 'رسوم الدفع عند الاستلام (%)')}
+                required
+                inputMode="decimal"
+                name="plan-codFeePercent"
+                value={createPlan.codFeePercent}
+                error={createPlanErrors.codFeePercent}
+                onChange={(e) => {
+                  setCreatePlan((p) => ({ ...p, codFeePercent: e.target.value }));
+                  setCreatePlanErrors((err) => ({ ...err, codFeePercent: undefined }));
+                }}
+              />
+              <TextField
+                label={t('Fee per inbound order (USD)', 'رسوم طلب الإدخال (دولار)')}
+                required
+                inputMode="decimal"
+                name="plan-inboundOrderFee"
+                value={createPlan.inboundOrderFee}
+                error={createPlanErrors.inboundOrderFee}
+                onChange={(e) => {
+                  setCreatePlan((p) => ({ ...p, inboundOrderFee: e.target.value }));
+                  setCreatePlanErrors((err) => ({ ...err, inboundOrderFee: undefined }));
+                }}
+              />
+              <TextField
+                label={t('Fee per outbound order (USD)', 'رسوم طلب الإخراج (دولار)')}
+                required
+                inputMode="decimal"
+                name="plan-outboundOrderFee"
+                value={createPlan.outboundOrderFee}
+                error={createPlanErrors.outboundOrderFee}
+                onChange={(e) => {
+                  setCreatePlan((p) => ({ ...p, outboundOrderFee: e.target.value }));
+                  setCreatePlanErrors((err) => ({ ...err, outboundOrderFee: undefined }));
+                }}
+              />
+            </div>
+          </fieldset>
         </form>
       </Modal>
 

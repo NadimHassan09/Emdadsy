@@ -1,3 +1,4 @@
+import { CarrierCostService } from './carrier-cost.service';
 import { carrierConstraintViolation } from './carrier-constraints';
 import {
   BadRequestException,
@@ -231,6 +232,7 @@ export class ShippingService implements OnModuleInit {
     private readonly babelAddress: BabelAddressAdapter,
     private readonly addressResolve: AddressResolveService,
     private readonly fx: ShippingFxService,
+    private readonly carrierCost: CarrierCostService,
   ) {}
 
   async onModuleInit(): Promise<void> {
@@ -1734,6 +1736,8 @@ export class ShippingService implements OnModuleInit {
         }
       });
 
+      // The quote is the carrier cost until the carrier reports its own.
+      await this.carrierCost.recordQuotedCostSafely(claimId);
       this.emitOutboundShippingUpdate(order.companyId, outboundOrderId, order.status);
     } catch (err) {
       const raw = safeErrorMessage(err);

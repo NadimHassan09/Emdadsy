@@ -16,6 +16,10 @@ export type BillingPlanRow = {
   fixedSubscriptionFee: string;
   inboundOrderFee: string;
   outboundOrderFee: string;
+  /** Fee per OMS order (USD). */
+  omsOrderFee?: string;
+  /** Percent of the collected COD amount. */
+  codFeePercent?: string;
   outboundBaseFee: string;
   outboundIncludedItems: number;
   outboundAdditionalItemFee: string;
@@ -146,6 +150,8 @@ export type CreateBillingPlanPayload = {
   fixedSubscriptionFee?: number;
   inboundOrderFee?: number;
   outboundOrderFee?: number;
+  omsOrderFee?: number;
+  codFeePercent?: number;
   outboundBaseFee?: number;
   outboundIncludedItems?: number;
   outboundAdditionalItemFee?: number;

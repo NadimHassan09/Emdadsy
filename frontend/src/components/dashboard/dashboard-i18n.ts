@@ -57,6 +57,7 @@ const AR: Record<string, string> = {
   'New Inbound': 'وارد جديد',
   'New Outbound': 'صادر جديد',
   'Create Invoice': 'إنشاء فاتورة',
+  Settlements: 'التسويات',
   'New Contract': 'عقد جديد',
   'More Actions': 'المزيد',
   Products: 'المنتجات',

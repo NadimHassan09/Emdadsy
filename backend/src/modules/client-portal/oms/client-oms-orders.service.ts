@@ -1,4 +1,4 @@
-import { BadRequestException, ForbiddenException, Injectable } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 
 import { clientAuthPrincipal } from '../../../common/auth/client-auth-principal';
@@ -549,6 +549,23 @@ export class ClientOmsOrdersService {
       providerName: null,
       providerCode: null,
     };
+  }
+
+  /** Imdad shipping-fee changes on the client's own order: old, new, when and why (not who). */
+  async shippingFeeHistory(client: ClientPrincipal, id: string) {
+    const order = await this.prisma.omsOrder.findFirst({ where: { id, companyId: client.companyId }, select: { id: true } });
+    if (!order) throw new NotFoundException('Order not found.');
+    const rows = await this.prisma.omsOrderShippingFeeChange.findMany({
+      where: { omsOrderId: id, companyId: client.companyId },
+      orderBy: { createdAt: 'asc' },
+      select: { previousAmount: true, newAmount: true, reason: true, createdAt: true },
+    });
+    return rows.map((r) => ({
+      from: r.previousAmount?.toFixed(2) ?? null,
+      to: r.newAmount.toFixed(2),
+      reason: r.reason,
+      at: r.createdAt,
+    }));
   }
 
   async timeline(client: ClientPrincipal, id: string) {

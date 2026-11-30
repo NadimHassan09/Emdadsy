@@ -1,12 +1,16 @@
 import { Type } from 'class-transformer';
 import {
+  ArrayMaxSize,
+  IsArray,
   IsDateString,
   IsEnum,
   IsIn,
   IsNumber,
   IsOptional,
   IsString,
+  IsUUID,
   MaxLength,
+  Min,
 } from 'class-validator';
 import { CodRecordStatus } from '@prisma/client';
 
@@ -88,4 +92,25 @@ export class SetCodStatusByScanDto {
 
   @IsEnum(CodRecordStatus)
   status!: CodRecordStatus;
+}
+
+export class BulkCodStatusDto {
+  @IsArray()
+  @ArrayMaxSize(500)
+  @IsUUID('all', { each: true })
+  ids!: string[];
+
+  @IsIn(['pending', 'available'])
+  status!: 'pending' | 'available';
+}
+
+export class CorrectCodAmountDto {
+  @Type(() => Number)
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @Min(0)
+  amount!: number;
+
+  @IsString()
+  @MaxLength(500)
+  reason!: string;
 }

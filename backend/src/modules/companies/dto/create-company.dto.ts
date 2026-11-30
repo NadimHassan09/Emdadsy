@@ -1,12 +1,16 @@
-import { Transform } from 'class-transformer';
+import { Transform, Type } from 'class-transformer';
 import {
+  IsDefined,
   IsEmail,
   IsOptional,
   IsString,
   Matches,
   MaxLength,
   MinLength,
+  ValidateNested,
 } from 'class-validator';
+
+import { BillingPlanFieldsDto } from '../../billing/dto/create-billing-plan.dto';
 
 import {
   COMPANY_CITY_PATTERN,
@@ -30,6 +34,9 @@ function TrimEmptyToUndefined() {
     return t === '' ? undefined : t;
   });
 }
+
+/** The plan a new client starts on. Every client must have one; a plan where all rates are 0 is allowed. */
+export class NewCompanyBillingPlanDto extends BillingPlanFieldsDto {}
 
 export class CreateCompanyDto {
   @Trim()
@@ -84,4 +91,9 @@ export class CreateCompanyDto {
   @IsString()
   @MaxLength(2000, { message: COMPANY_FIELD_MESSAGES.notes })
   notes?: string;
+
+  @IsDefined({ message: 'A billing plan is required to create a client.' })
+  @ValidateNested()
+  @Type(() => NewCompanyBillingPlanDto)
+  billingPlan!: NewCompanyBillingPlanDto;
 }

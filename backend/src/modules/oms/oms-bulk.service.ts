@@ -6,6 +6,7 @@ import { isInternalAdminRole } from '../../common/auth/rbac-policy';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { runPool } from '../../common/utils/async-pool';
 import { AdjustShippingFeeBulkDto } from './dto/adjust-shipping-fee.dto';
+import { canAdjustOrderShippingFee } from '../settlements/settlement-permissions';
 import { OmsOrdersService } from './oms-orders.service';
 
 export type OmsBulkResultItem = {
@@ -394,8 +395,8 @@ export class OmsBulkService {
     user: AuthPrincipal,
     dto: AdjustShippingFeeBulkDto,
   ): Promise<OmsBulkShippingFeeResponse> {
-    if (!isInternalAdminRole(user.role)) {
-      throw new ForbiddenException('Only Admin and Super Admin users can adjust shipping fees.');
+    if (!canAdjustOrderShippingFee(user.role)) {
+      throw new ForbiddenException('Only Super Admin and Finance users can adjust shipping fees.');
     }
 
     let itemsToProcess: Array<{ id: string; shippingFee: number; reason?: string }> = [];

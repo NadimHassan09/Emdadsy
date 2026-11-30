@@ -1,3 +1,4 @@
+import type { NewClientPlanPayload } from '../lib/new-client-plan';
 import { api } from './client';
 
 export type CompanyStatus =
@@ -83,6 +84,8 @@ export type CustomerLifecycleContext = {
 };
 
 export type CreateCompanyPayload = {
+  /** Required: a client is always created with its billing plan. */
+  billingPlan?: NewClientPlanPayload;
   name: string;
   tradeName?: string;
   contactEmail: string;

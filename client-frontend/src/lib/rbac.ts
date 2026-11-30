@@ -84,8 +84,8 @@ const NAV_CATALOG: Array<ClientNavItem & { roles: ClientPortalRole[] }> = [
     roles: ['client_admin'],
   },
   {
-    label: 'Financial Account',
-    labelAr: 'الحساب المالي',
+    label: 'Settlements',
+    labelAr: 'التسويات',
     iconKey: 'Billing',
     to: '/finances',
     roles: ['client_admin', 'client_staff'],

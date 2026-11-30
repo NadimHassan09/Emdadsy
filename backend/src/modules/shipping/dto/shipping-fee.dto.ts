@@ -137,3 +137,30 @@ export class PreviewShippingFeeDto {
   @Min(0.0001)
   weightKg!: number;
 }
+
+/** Change the Imdad shipping fee charged on one order. */
+export class AdjustOrderShippingFeeDto {
+  @Type(() => Number)
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @Min(0)
+  amount!: number;
+
+  @IsString()
+  @MaxLength(500)
+  reason!: string;
+}
+
+/** Manual carrier-cost correction (e.g. from the carrier's statement). */
+export class CorrectCarrierCostDto {
+  @Type(() => Number)
+  @IsNumber({ maxDecimalPlaces: 4 })
+  @Min(0)
+  amount!: number;
+
+  @IsIn(['USD', 'SYP', 'SYP_NEW'])
+  currency!: 'USD' | 'SYP' | 'SYP_NEW';
+
+  @IsString()
+  @MaxLength(500)
+  reason!: string;
+}

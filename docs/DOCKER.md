@@ -254,3 +254,29 @@ in-app backup/restore from the UI inside Docker; memory use under real load with
   It will run on production's next `migrate deploy` (still OPEN for the owner).
 - The backend image keeps dev dependencies (§3).
 - `docker compose down -v` deletes data. It is documented in `README.md` and here; never script it on servers.
+
+## 10. Finance release (settlements): one-time steps
+
+The finance redesign (plans with OMS fee and COD %, default shipping price list, settlements) needs these
+steps once, on staging first, then production. Run commands inside the backend container
+(`docker compose exec backend ...`).
+
+1. **Owner approves the default shipping price list** before release. Proposal from production data (2026-11-30):
+   $3.50 for every governorate, $4.50 for Hasakah. The migration creates $3.50 everywhere; Hasakah is changed in
+   Shipping Fee Rates after approval.
+2. **Shipping weight settings** (base weight, increment, increment charge) must be filled in Shipping Fee Rates.
+   Production has none, so no order gets a fee until they are set.
+3. **Set `FINANCE_CUTOVER_AT`** (ISO date, UTC) in the backend environment: the day the new rules start.
+   Orders dispatched before it are settled COD-only (their fees were in the legacy cycle invoices).
+   Without it, settlements refuse to start and cycle invoices keep the old behaviour.
+4. **Database migrations** run as usual (`prisma migrate deploy` in the entrypoint):
+   `20261231120000_finance_plan_rates_shipping_defaults` and `20261231130000_settlements` (additive only).
+5. **Dry run** (writes nothing; counts and totals only):
+   `npm run finance:migrate-history -- --review-file=/tmp/finance-review.json`
+   On the 2026-11-30 production copy: 37 clients, 15 drafts, 135 order lines, available COD $8,077.00 (reconciles
+   with the database), 24 legacy invoices $3,243.50, net $4,833.50, 72 carrier quotes stored as costs, 22 orders
+   to review (21 delivered COD orders without a COD record, 1 cancelled order with an open COD).
+6. **Apply** after the owner reviews the dry run: `npm run finance:migrate-history -- --apply`.
+   It creates one **Draft** per client (nothing issued or paid; legacy invoices untouched). Safe to run again:
+   clients that already have their migration draft are skipped.
+7. Finance reviews each draft in Admin > Finance > Settlements before issuing it.

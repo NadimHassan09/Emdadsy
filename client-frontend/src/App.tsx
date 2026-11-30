@@ -84,7 +84,8 @@ const CreateProductPage     = lazyPage(() => import('./pages/CreateProductPage')
 const EditProductPage       = lazyPage(() => import('./pages/EditProductPage'),       'EditProductPage');
 const ProductDetailPage     = lazyPage(() => import('./pages/ProductDetailPage'),     'ProductDetailPage');
 const DashboardPage         = lazyPage(() => import('./pages/DashboardPage'),         'DashboardPage');
-const ClientFinancesPage    = lazyPage(() => import('./pages/ClientFinancesPage'),    'ClientFinancesPage');
+const ClientSettlementsPage = lazyPage(() => import('./pages/ClientSettlementsPage'), 'ClientSettlementsPage');
+const ClientSettlementDetailPage = lazyPage(() => import('./pages/ClientSettlementDetailPage'), 'ClientSettlementDetailPage');
 const BillingPage           = lazyPage(() => import('./pages/BillingPage'),           'BillingPage');
 const InvoicesPage          = lazyPage(() => import('./pages/InvoicesPage'),          'InvoicesPage');
 const BillingInvoiceDetailPage = lazyPage(() => import('./pages/BillingInvoiceDetailPage'), 'BillingInvoiceDetailPage');
@@ -303,7 +304,15 @@ function AppRoutes(): ReactElement {
               path="finances"
               element={
                 <RequireRouteAccess>
-                  <ClientFinancesPage />
+                  <ClientSettlementsPage />
+                </RequireRouteAccess>
+              }
+            />
+            <Route
+              path="finances/:id"
+              element={
+                <RequireRouteAccess>
+                  <ClientSettlementDetailPage />
                 </RequireRouteAccess>
               }
             />

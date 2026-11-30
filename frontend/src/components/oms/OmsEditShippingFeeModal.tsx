@@ -162,9 +162,12 @@ export function OmsEditShippingFeeModal({
           isArabic ? 'يرجى إدخال رسوم شحن صحيحة وغير سالبة.' : 'Enter a valid non-negative shipping fee.',
         );
       }
+      if (!commonReason.trim()) {
+        throw new Error(isArabic ? 'أدخل سبب التعديل. سيظهر للعميل.' : 'Enter a reason. The client sees it.');
+      }
       return OmsApi.adjustShippingFee(singleOrder.id, {
         shippingFee: num,
-        reason: commonReason.trim() || undefined,
+        reason: commonReason.trim(),
       });
     },
     onSuccess: (data) => {
@@ -199,11 +202,15 @@ export function OmsEditShippingFeeModal({
               : `Invalid shipping fee for order ${o.orderNumber}.`,
           );
         }
-        return {
-          id: o.id,
-          shippingFee: num,
-          reason: val?.reason?.trim() || commonReason.trim() || undefined,
-        };
+        const reason = val?.reason?.trim() || commonReason.trim();
+        if (!reason) {
+          throw new Error(
+            isArabic
+              ? `أدخل سبب التعديل للطلب ${o.orderNumber} (أو سبباً مشتركاً).`
+              : `Enter a reason for order ${o.orderNumber} (or a common reason).`,
+          );
+        }
+        return { id: o.id, shippingFee: num, reason };
       });
 
       return OmsApi.adjustShippingFeeBulk({ items, reason: commonReason.trim() || undefined });
@@ -497,7 +504,7 @@ export function OmsEditShippingFeeModal({
 
             {/* Optional Common Reason */}
             <TextField
-              label={isArabic ? 'سبب مشترك للتعديل (اختياري)' : 'Common reason (optional)'}
+              label={isArabic ? 'سبب التعديل (مطلوب، يظهر للعميل)' : 'Reason (required, shown to the client)'}
               value={commonReason}
               onChange={(e) => setCommonReason(e.target.value)}
               placeholder={

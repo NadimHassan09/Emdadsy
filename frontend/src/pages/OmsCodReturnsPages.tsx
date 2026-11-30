@@ -25,6 +25,7 @@ import { QK } from '../constants/query-keys';
 import { companyFilterComboboxOptions } from '../lib/company-filter-options';
 import { buildCodListParams } from '../lib/oms-cod-list-params';
 import { ConfirmReturnByScanModal } from '../components/ConfirmReturnByScanModal';
+import { settlementLabel } from '../lib/settlement-view';
 import { CreateOmsReturnModal } from '../components/oms/CreateOmsReturnModal';
 import { ExpressReturnModal } from '../components/oms/ExpressReturnModal';
 import { OmsOrderScanSearchModal } from '../components/oms/OmsOrderScanSearchModal';
@@ -87,6 +88,11 @@ const COD_RECORD_STATUS_OPTIONS: { value: CodRecordStatus; label: string }[] = [
   { value: 'returned', label: 'Returned' },
 ];
 
+/** The COD page only moves COD between pending and available. Paid out comes from a settlement; returned from the return flow. */
+const COD_PAGE_STATUS_OPTIONS = COD_RECORD_STATUS_OPTIONS.filter(
+  (o): o is { value: 'pending' | 'available'; label: string } => o.value === 'pending' || o.value === 'available',
+);
+
 const COD_STATUS_FILTER_OPTIONS = [
   { value: '', label: 'All statuses' },
   ...COD_RECORD_STATUS_OPTIONS,
@@ -125,7 +131,11 @@ export function OmsCodPage() {
   const qc = useQueryClient();
   const [statusScan, setStatusScan] = useState<CodRecordStatus | null>(null);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
-  const [bulkStatus, setBulkStatus] = useState<CodRecordStatus>('available');
+  const [bulkStatus, setBulkStatus] = useState<'pending' | 'available'>('available');
+  /** A status change waiting for the user's confirmation (one record or the selected ones). */
+  const [pendingChange, setPendingChange] = useState<
+    { ids: string[]; status: 'pending' | 'available'; bulk: boolean } | null
+  >(null);
 
   const { draftFilters, appliedFilters, setDraft, applyFilters, applyPatch, resetFilters } =
     useFilters({
@@ -212,30 +222,29 @@ export function OmsCodPage() {
   });
 
   const bulkStatusMut = useMutation({
-    mutationFn: async (ids: string[]) => {
-      const results: Array<{ id: string; ok: boolean; error?: string }> = [];
-      for (const id of ids) {
-        try {
-          await CodApi.setStatus(id, bulkStatus);
-          results.push({ id, ok: true });
-        } catch (err) {
-          results.push({ id, ok: false, error: err instanceof Error ? err.message : 'Failed' });
-        }
-      }
-      return results;
-    },
-    onSuccess: (results) => {
-      const ok = results.filter((r) => r.ok).length;
-      const failed = results.length - ok;
+    mutationFn: ({ ids, status }: { ids: string[]; status: 'pending' | 'available' }) => CodApi.setStatusBulk(ids, status),
+    onSuccess: (res) => {
+      const ok = res.changed.length;
+      const failed = res.skipped.length;
       const msg = isArabic
-        ? `تم تحديث ${ok}${failed ? `، فشل ${failed}` : ''}.`
-        : `Updated ${ok}${failed ? `, ${failed} failed` : ''}.`;
-      if (failed) toast.error(msg);
-      else toast.success(msg);
+        ? `تم تحديث ${ok}${failed ? `، تم تخطي ${failed}` : ''}.`
+        : `Updated ${ok}${failed ? `, skipped ${failed}` : ''}.`;
+      if (failed) {
+        const reasons = [...new Set(res.skipped.map((r) => r.reason))].slice(0, 3).join(' · ');
+        toast.error(`${msg} ${reasons}`);
+      } else toast.success(msg);
       setSelectedIds(new Set());
       void qc.invalidateQueries({ queryKey: ['oms-cod-records'] });
     },
+    onError: (e: Error) => toast.error(e.message),
   });
+
+  const confirmPendingChange = () => {
+    if (!pendingChange) return;
+    if (pendingChange.bulk) bulkStatusMut.mutate({ ids: pendingChange.ids, status: pendingChange.status });
+    else statusMut.mutate({ id: pendingChange.ids[0], status: pendingChange.status });
+    setPendingChange(null);
+  };
 
   const handleCodStatusScan = async (raw: string) => {
     const target = statusScan;
@@ -353,7 +362,15 @@ export function OmsCodPage() {
     },
     {
       header: 'Actions',
-      accessor: (row) => (
+      accessor: (row) =>
+        row.status === 'paid_out' || row.status === 'returned' ? (
+          <span
+            className="text-xs text-text-muted"
+            title={row.status === 'paid_out' ? settlementLabel('paidOutBySettlement', isArabic) : undefined}
+          >
+            {COD_RECORD_STATUS_OPTIONS.find((o) => o.value === row.status)?.label ?? row.status}
+          </span>
+        ) : (
         <div
           className="w-[7.75rem]"
           onClick={(e) => e.stopPropagation()}
@@ -366,12 +383,12 @@ export function OmsCodPage() {
             disabled={statusMut.isPending}
             className={`input-premium w-full rounded-md border px-2 py-1 text-xs font-semibold ${COD_STATUS_SELECT_CLASS[row.status]}`}
             onChange={(e) => {
-              const next = e.target.value as CodRecordStatus;
+              const next = e.target.value as 'pending' | 'available';
               if (next === row.status) return;
-              statusMut.mutate({ id: row.id, status: next });
+              setPendingChange({ ids: [row.id], status: next, bulk: false });
             }}
           >
-            {COD_RECORD_STATUS_OPTIONS.map((opt) => (
+            {COD_PAGE_STATUS_OPTIONS.map((opt) => (
               <option key={opt.value} value={opt.value}>
                 {opt.label}
               </option>
@@ -609,18 +626,14 @@ export function OmsCodPage() {
       </AdvancedFilterSection>
 
       <div className="flex flex-wrap items-center gap-2 rounded-xl border border-border-subtle bg-surface px-3 py-2">
-        {COD_RECORD_STATUS_OPTIONS.map((opt) => (
+        {COD_PAGE_STATUS_OPTIONS.map((opt) => (
           <Button
             key={opt.value}
             type="button"
-            variant={opt.value === 'returned' ? 'secondary' : 'primary'}
+            variant="primary"
             size="sm"
             onClick={() => setStatusScan(opt.value)}
-            className={
-              opt.value === 'returned'
-                ? 'gap-1.5 border-rose-300 text-rose-700 hover:bg-rose-50 dark:border-rose-800 dark:text-rose-300 dark:hover:bg-rose-950/40'
-                : 'gap-1.5'
-            }
+            className="gap-1.5"
           >
             <i className="fa-solid fa-qrcode text-xs" aria-hidden="true" />
             <span>{codStatusScanCopy(opt.value, isArabic).button}</span>
@@ -629,10 +642,10 @@ export function OmsCodPage() {
         <select
           aria-label={isArabic ? 'حالة التحديد' : 'Bulk status'}
           value={bulkStatus}
-          onChange={(e) => setBulkStatus(e.target.value as CodRecordStatus)}
+          onChange={(e) => setBulkStatus(e.target.value as 'pending' | 'available')}
           className={FILTER_COMPACT_SELECT_CLASS}
         >
-          {COD_RECORD_STATUS_OPTIONS.map((opt) => (
+          {COD_PAGE_STATUS_OPTIONS.map((opt) => (
             <option key={opt.value} value={opt.value}>
               {opt.label}
             </option>
@@ -643,7 +656,7 @@ export function OmsCodPage() {
           variant="secondary"
           size="sm"
           disabled={selectedIds.size === 0 || bulkStatusMut.isPending}
-          onClick={() => bulkStatusMut.mutate([...selectedIds])}
+          onClick={() => setPendingChange({ ids: [...selectedIds], status: bulkStatus, bulk: true })}
         >
           {isArabic ? `تغيير ${selectedIds.size}` : `Set ${selectedIds.size} selected`}
         </Button>
@@ -663,6 +676,33 @@ export function OmsCodPage() {
         empty="No COD records match the filters."
         onRowClick={(row) => navigate(`/oms/cod/${row.id}`)}
       />
+
+      <Modal
+        open={pendingChange != null}
+        onClose={() => setPendingChange(null)}
+        title={isArabic ? 'تأكيد تغيير الحالة' : 'Confirm status change'}
+        footer={
+          <>
+            <Button type="button" variant="secondary" onClick={() => setPendingChange(null)}>
+              {isArabic ? 'إلغاء' : 'Cancel'}
+            </Button>
+            <Button type="button" variant="primary" onClick={confirmPendingChange}>
+              {isArabic ? 'تأكيد' : 'Confirm'}
+            </Button>
+          </>
+        }
+      >
+        <p className="text-sm">
+          {pendingChange?.status === 'available'
+            ? settlementLabel('codConfirmAvailable', isArabic)
+            : settlementLabel('codConfirmPending', isArabic)}
+        </p>
+        {pendingChange && pendingChange.ids.length > 1 ? (
+          <p className="mt-2 text-xs text-text-muted">
+            {isArabic ? `عدد السجلات: ${pendingChange.ids.length}` : `${pendingChange.ids.length} records`}
+          </p>
+        ) : null}
+      </Modal>
 
       <OmsOrderScanSearchModal
         open={statusScan != null}

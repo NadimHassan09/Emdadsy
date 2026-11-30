@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Link, useParams } from 'react-router-dom';
 
 import { Alert, Card, ListPageHeader, Skeleton } from '@ds';
@@ -8,6 +8,11 @@ import type { CodRecordStatus } from '../api/oms';
 import { CodApi } from '../api/oms';
 import { Column, DataTable } from '../components/DataTable';
 import { useToast } from '../components/ToastProvider';
+import { Button } from '../components/Button';
+import { Modal } from '../components/Modal';
+import { TextField } from '../components/TextField';
+import { useAuth } from '../auth/AuthContext';
+import { settlementLabel } from '../lib/settlement-view';
 
 const COD_RECORD_STATUS_OPTIONS: { value: CodRecordStatus; label: string }[] = [
   { value: 'pending', label: 'Pending' },
@@ -66,10 +71,32 @@ export function OmsCodDetailPage() {
     void qc.invalidateQueries({ queryKey: ['oms-cod-records'] });
   };
 
+  const { user } = useAuth();
+  const canCorrect = user?.role === 'super_admin' || user?.role === 'finance';
+  const isArabic =
+    typeof window !== 'undefined' &&
+    (window.localStorage.getItem('wms-ui-language') === 'AR' || document.documentElement.dir === 'rtl');
+  const [confirmStatus, setConfirmStatus] = useState<'pending' | 'available' | null>(null);
+  const [correctOpen, setCorrectOpen] = useState(false);
+  const [correctAmount, setCorrectAmount] = useState('');
+  const [correctReason, setCorrectReason] = useState('');
+
   const statusMut = useMutation({
     mutationFn: (status: CodRecordStatus) => CodApi.setStatus(id, status),
     onSuccess: () => {
       toast.success('COD status updated.');
+      invalidate();
+    },
+    onError: (e: Error) => toast.error(e.message),
+  });
+
+  const correctMut = useMutation({
+    mutationFn: () => CodApi.correctAmount(id, { amount: Number(correctAmount), reason: correctReason }),
+    onSuccess: () => {
+      toast.success('COD amount corrected.');
+      setCorrectOpen(false);
+      setCorrectAmount('');
+      setCorrectReason('');
       invalidate();
     },
     onError: (e: Error) => toast.error(e.message),
@@ -148,7 +175,18 @@ export function OmsCodDetailPage() {
         title={`COD · ${orderLabel}`}
         subtitle={record.company?.name ?? undefined}
         actions={
-          <div className="min-w-[180px]" onClick={(e) => e.stopPropagation()}>
+          <div className="flex flex-wrap items-end gap-2" onClick={(e) => e.stopPropagation()}>
+            {canCorrect && record.status !== 'returned' ? (
+              <Button variant="secondary" onClick={() => setCorrectOpen(true)}>
+                Correct amount
+              </Button>
+            ) : null}
+            {record.status === 'paid_out' || record.status === 'returned' ? (
+              <span className="text-sm text-text-muted" title={settlementLabel('paidOutBySettlement', isArabic)}>
+                {COD_RECORD_STATUS_OPTIONS.find((o) => o.value === record.status)?.label}
+              </span>
+            ) : (
+          <div className="min-w-[180px]">
             <label className="block min-w-0">
               <span className="mb-1 block text-xs font-medium text-text-muted">Status</span>
               <select
@@ -158,12 +196,12 @@ export function OmsCodDetailPage() {
                 disabled={statusMut.isPending}
                 className={`input-premium w-full rounded-lg border px-3 py-2 text-sm font-semibold ${COD_STATUS_SELECT_CLASS[record.status]}`}
                 onChange={(e) => {
-                  const next = e.target.value as CodRecordStatus;
+                  const next = e.target.value as 'pending' | 'available';
                   if (next === record.status) return;
-                  statusMut.mutate(next);
+                  setConfirmStatus(next);
                 }}
               >
-                {COD_RECORD_STATUS_OPTIONS.map((opt) => (
+                {COD_RECORD_STATUS_OPTIONS.filter((opt) => opt.value === 'pending' || opt.value === 'available').map((opt) => (
                   <option key={opt.value} value={opt.value}>
                     {opt.label}
                   </option>
@@ -171,8 +209,56 @@ export function OmsCodDetailPage() {
               </select>
             </label>
           </div>
+            )}
+          </div>
         }
       />
+
+      <Modal
+        open={confirmStatus != null}
+        onClose={() => setConfirmStatus(null)}
+        title="Confirm status change"
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => setConfirmStatus(null)}>Cancel</Button>
+            <Button
+              onClick={() => {
+                if (confirmStatus) statusMut.mutate(confirmStatus);
+                setConfirmStatus(null);
+              }}
+            >
+              Confirm
+            </Button>
+          </>
+        }
+      >
+        <p className="text-sm">
+          {confirmStatus === 'available'
+            ? settlementLabel('codConfirmAvailable', isArabic)
+            : settlementLabel('codConfirmPending', isArabic)}
+        </p>
+      </Modal>
+
+      <Modal
+        open={correctOpen}
+        onClose={() => !correctMut.isPending && setCorrectOpen(false)}
+        title="Correct COD amount"
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => setCorrectOpen(false)} disabled={correctMut.isPending}>Cancel</Button>
+            <Button loading={correctMut.isPending} onClick={() => correctMut.mutate()}>Save correction</Button>
+          </>
+        }
+      >
+        <div className="space-y-3">
+          <p className="text-sm text-text-muted">
+            The original amount is kept. The difference is saved as an adjustment with your reason. If this COD was
+            already settled, the difference appears as a correction in the next settlement.
+          </p>
+          <TextField label={`Correct amount (${record.currency})`} type="number" min={0} step="0.01" required value={correctAmount} onChange={(e) => setCorrectAmount(e.target.value)} />
+          <TextField label="Reason" required value={correctReason} onChange={(e) => setCorrectReason(e.target.value)} />
+        </div>
+      </Modal>
 
       <div className="grid gap-5 lg:grid-cols-2">
         <Card padding="none">

@@ -1,28 +1,25 @@
 import { PillSubNav } from '../PillSubNav';
+import { FINANCE_NAV_ITEMS } from '../../lib/settlement-view';
 
-const FINANCE_TABS = [
-  { key: 'overview', label: 'Overview', labelAr: 'نظرة عامة', to: '/finance/overview' },
-  { key: 'accounts', label: 'Client Accounts', labelAr: 'حسابات العملاء', to: '/finance/accounts' },
-  { key: 'transactions', label: 'Transactions', labelAr: 'الحركات المالية', to: '/finance/transactions' },
-  { key: 'cod', label: 'COD Management', labelAr: 'إدارة الدفع عند الاستلام', to: '/finance/cod' },
-  { key: 'payouts', label: 'Payouts', labelAr: 'المسحوبات', to: '/finance/payouts' },
-  { key: 'carrier-costs', label: 'Carrier Costs', labelAr: 'تكاليف شركات الشحن', to: '/finance/carrier-costs' },
-  { key: 'float', label: 'Float & Recon', labelAr: 'الفلوت والتسوية', to: '/finance/float' },
-  { key: 'policies', label: 'Policies', labelAr: 'السياسات المالية', to: '/finance/policies' },
-  { key: 'legacy-billing', label: 'Legacy Billing', labelAr: 'الفوترة السابقة (أرشيف)', to: '/billing/invoices' },
-];
+function isArabicUi(): boolean {
+  return (
+    typeof window !== 'undefined' &&
+    (window.localStorage.getItem('wms-ui-language') === 'AR' || document.documentElement.dir === 'rtl')
+  );
+}
 
+/** Finance tabs: the dashboard and settlements. Older finance pages redirect here. */
 export function FinanceNav({ actions }: { actions?: React.ReactNode }) {
-
+  const ar = isArabicUi();
   return (
     <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
       <div className="min-w-0 flex-1">
         <PillSubNav
           ariaLabel="Financial Management navigation"
           className="mb-0"
-          items={FINANCE_TABS.map((tab) => ({
+          items={FINANCE_NAV_ITEMS.map((tab) => ({
             key: tab.key,
-            label: tab.label,
+            label: ar ? tab.label.ar : tab.label.en,
             to: tab.to,
           }))}
         />

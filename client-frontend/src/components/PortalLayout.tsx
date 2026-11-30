@@ -293,8 +293,8 @@ export function PortalLayout(): ReactElement {
     {
       to: '/finances',
       icon: 'fa-wallet',
-      label: isArabic ? 'الحساب المالي' : 'Financial Account',
-      keywords: ['finances', 'finance', 'balance', 'payout', 'statement', 'رصيد', 'سحب', 'مالية', 'كشف حساب'],
+      label: isArabic ? 'التسويات' : 'Settlements',
+      keywords: ['settlements', 'settlement', 'cod', 'finances', 'finance', 'balance', 'payout', 'statement', 'تسوية', 'تسويات', 'رصيد', 'سحب', 'مالية', 'كشف حساب'],
     },
     {
       to: '/billing',

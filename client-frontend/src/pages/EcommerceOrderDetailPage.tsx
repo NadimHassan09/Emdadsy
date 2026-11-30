@@ -6,6 +6,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Alert, Card, Skeleton, StatusBadge } from '@ds';
 
 import { ClientOrderTrackingPanel } from '../components/ClientOrderTrackingPanel';
+import { ShippingFeeHistoryCard } from '../components/ClientPlanCards';
 import { ClientShipmentMovementPanel } from '../components/ClientShipmentMovementPanel';
 import {
   clientOmsCommercialStatusBadgeKey,
@@ -385,6 +386,7 @@ export function EcommerceOrderDetailPage(): ReactElement {
           </div>
 
           <ClientOrderTrackingPanel order={data} />
+          <ShippingFeeHistoryCard omsOrderId={id} />
           <ClientShipmentMovementPanel order={data} />
         </>
       ) : null}

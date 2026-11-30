@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, ParseUUIDPipe, Patch, Post, Put, Query, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Patch, Post, Put, Query, UseGuards } from '@nestjs/common';
 
 import { AuthGroup } from '../../common/auth/auth-groups';
 import { CurrentUser } from '../../common/auth/current-user.decorator';
@@ -51,6 +51,12 @@ export class ShippingFeeController {
   @Patch('groups/:id/active')
   setActive(@Param('id', ParseUUIDPipe) id: string, @Body() dto: SetShippingFeeGroupActiveDto) {
     return this.fees.setGroupActive(id, dto);
+  }
+
+  /** The default price list groups cannot be deleted. */
+  @Delete('groups/:id')
+  deleteGroup(@Param('id', ParseUUIDPipe) id: string) {
+    return this.fees.deleteGroup(id);
   }
 
   @Post('preview')

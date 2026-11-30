@@ -5,6 +5,7 @@ import {
   IsInt,
   IsNumber,
   IsOptional,
+  Max,
   Min,
 } from 'class-validator';
 
@@ -65,6 +66,21 @@ export class UpdateBillingPlanDto {
   @IsNumber()
   @Min(0)
   outboundBaseFee?: number;
+
+  /** Fee per OMS order in USD (covers fulfilment and outbound of that order). */
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @Min(0)
+  omsOrderFee?: number;
+
+  /** Percent of the collected COD amount, 0 to 100. */
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @Min(0)
+  @Max(100)
+  codFeePercent?: number;
 
   @IsOptional()
   @Type(() => Number)

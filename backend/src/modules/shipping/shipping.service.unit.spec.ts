@@ -124,6 +124,7 @@ describe('ShippingService.ensureShipmentForOutbound', () => {
         resolveBabelNeighbourhoodId: jest.fn(async () => null),
       } as any,
       { usableRate: jest.fn(async () => null) } as any,
+      { recordQuotedCostSafely: jest.fn(async () => undefined) } as any,
     );
 
     return { service, prisma, createShipment, registry };

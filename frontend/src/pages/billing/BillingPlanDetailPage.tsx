@@ -271,6 +271,11 @@ export function BillingPlanDetailPage() {
                 label="Outbound order price"
                 value={`${formatDecimal(plan.outboundOrderFee)} ${CURRENCY}`}
               />
+              <DetailField
+                label="OMS order price"
+                value={`${formatDecimal(plan.omsOrderFee ?? '0')} ${CURRENCY}`}
+              />
+              <DetailField label="COD fee" value={`${formatDecimal(plan.codFeePercent ?? '0')} %`} />
               <DetailField label="Billing cycle" value={`${plan.cycleLengthDays} days`} />
               <DetailField
                 label="Auto-renewal"

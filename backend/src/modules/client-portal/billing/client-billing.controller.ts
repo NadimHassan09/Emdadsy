@@ -25,6 +25,11 @@ export class ClientBillingController {
     private readonly onDemand: BillingOnDemandService,
   ) {}
 
+  @Get('plan')
+  plan(@ClientUser() client: ClientPrincipal) {
+    return this.billing.getMyPlan(client);
+  }
+
   @Get('access')
   access(@ClientUser() client: ClientPrincipal) {
     return this.billing.getAccess(client);

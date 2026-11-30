@@ -448,6 +448,15 @@ enum OmsOrderStatus {
   @@map("oms_order_status")
 }
 
+enum SettlementStatus {
+  draft
+  issued
+  settled
+  cancelled
+
+  @@map("settlement_status")
+}
+
 enum CodRecordStatus {
   pending
   available
@@ -758,44 +767,48 @@ model Company {
   createdAt          DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt          DateTime         @default(now()) @map("updated_at") @db.Timestamptz(6)
 
-  users                     User[]
-  products                  Product[]
-  inboundOrders             InboundOrder[]
-  outboundOrders            OutboundOrder[]
-  returnOrders              ReturnOrder[]
-  currentStock              CurrentStock[]
-  ledgerEntries             InventoryLedger[]
-  stockAdjustments          StockAdjustment[]
-  cycleCountSchedules       CycleCountSchedule[]
-  cycleCounts               CycleCount[]
-  cycleCountVariances       CycleCountVariance[]
-  cycleCountProductHistory  CycleCountProductHistory[]
-  workers                   Worker[]
-  workflowInstances         WorkflowInstance[]
-  notifications             Notification[]
-  userCompanyAccess         UserCompanyAccess[]
-  billingPlans              BillingPlan[]
-  billingCycles             BillingCycle[]
-  invoices                  Invoice[]
-  orderManualCharges        OrderManualCharge[]
-  documents                 Document[]
-  finalContracts            FinalContract[]
-  stockReservations         StockReservation[]
-  omsOrderEvents            OmsOrderEvent[]
-  omsOrders                 OmsOrder[]
-  omsSalesChannels          OmsSalesChannel[]
-  omsIntegrationEvents      OmsIntegrationEvent[]
-  codRecords                CodRecord[]
-  omsReturns                OmsReturn[]
-  apiCredentials            ApiCredential[]
-  clientWebhookEndpoints    ClientWebhookEndpoint[]
-  inboundSourceAllocations  InboundSourceAllocation[]
-  shippingFeeGroups         ShippingFeeGroup[]
-  shippingFeeGroupLocations ShippingFeeGroupLocation[]
-  financialAccount          ClientFinancialAccount?
-  billingChargeRules        BillingChargeRule[]
-  financialTransactions     FinancialTransaction[]
-  payoutRequests            ClientPayoutRequest[]
+  users                      User[]
+  products                   Product[]
+  inboundOrders              InboundOrder[]
+  outboundOrders             OutboundOrder[]
+  returnOrders               ReturnOrder[]
+  currentStock               CurrentStock[]
+  ledgerEntries              InventoryLedger[]
+  stockAdjustments           StockAdjustment[]
+  cycleCountSchedules        CycleCountSchedule[]
+  cycleCounts                CycleCount[]
+  cycleCountVariances        CycleCountVariance[]
+  cycleCountProductHistory   CycleCountProductHistory[]
+  workers                    Worker[]
+  workflowInstances          WorkflowInstance[]
+  notifications              Notification[]
+  userCompanyAccess          UserCompanyAccess[]
+  billingPlans               BillingPlan[]
+  billingCycles              BillingCycle[]
+  invoices                   Invoice[]
+  orderManualCharges         OrderManualCharge[]
+  documents                  Document[]
+  finalContracts             FinalContract[]
+  stockReservations          StockReservation[]
+  omsOrderEvents             OmsOrderEvent[]
+  omsOrders                  OmsOrder[]
+  omsSalesChannels           OmsSalesChannel[]
+  omsIntegrationEvents       OmsIntegrationEvent[]
+  codRecords                 CodRecord[]
+  omsReturns                 OmsReturn[]
+  apiCredentials             ApiCredential[]
+  clientWebhookEndpoints     ClientWebhookEndpoint[]
+  inboundSourceAllocations   InboundSourceAllocation[]
+  shippingFeeGroups          ShippingFeeGroup[]
+  shippingFeeGroupLocations  ShippingFeeGroupLocation[]
+  financialAccount           ClientFinancialAccount?
+  billingChargeRules         BillingChargeRule[]
+  financialTransactions      FinancialTransaction[]
+  payoutRequests             ClientPayoutRequest[]
+  billingPlanRateRevisions   BillingPlanRateRevision[]
+  omsOrderShippingFeeChanges OmsOrderShippingFeeChange[]
+  settlements                Settlement[]
+  settlementLines            SettlementLine[]
 
   @@map("companies")
 }
@@ -819,14 +832,41 @@ model BillingPlan {
   excessWeightFeePerDay     Decimal  @default(0) @map("excess_weight_fee_per_day") @db.Decimal(10, 4)
   reservedVolume            Decimal  @default(0) @map("reserved_volume") @db.Decimal(14, 4)
   reservedWeight            Decimal  @default(0) @map("reserved_weight") @db.Decimal(14, 4)
+  /// Fee per OMS order (covers fulfilment and outbound of that order).
+  omsOrderFee               Decimal  @default(0) @map("oms_order_fee") @db.Decimal(12, 2)
+  /// Percent of the collected COD amount, 0 to 100 with two decimals.
+  codFeePercent             Decimal  @default(0) @map("cod_fee_percent") @db.Decimal(5, 2)
   createdAt                 DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt                 DateTime @default(now()) @map("updated_at") @db.Timestamptz(6)
 
-  company       Company        @relation(fields: [companyId], references: [id])
+  company       Company                   @relation(fields: [companyId], references: [id])
   billingCycles BillingCycle[]
+  rateRevisions BillingPlanRateRevision[]
 
   @@index([companyId], map: "idx_billing_plans_company")
   @@map("billing_plans")
+}
+
+/// Rates in force from effectiveFrom. An order is charged with the revision in force when it was created.
+model BillingPlanRateRevision {
+  id                   String   @id @default(uuid()) @db.Uuid
+  companyId            String   @map("company_id") @db.Uuid
+  billingPlanId        String   @map("billing_plan_id") @db.Uuid
+  effectiveFrom        DateTime @map("effective_from") @db.Timestamptz(6)
+  omsOrderFee          Decimal  @map("oms_order_fee") @db.Decimal(12, 2)
+  codFeePercent        Decimal  @map("cod_fee_percent") @db.Decimal(5, 2)
+  inboundOrderFee      Decimal  @map("inbound_order_fee") @db.Decimal(10, 4)
+  outboundOrderFee     Decimal  @map("outbound_order_fee") @db.Decimal(10, 4)
+  fixedSubscriptionFee Decimal  @map("fixed_subscription_fee") @db.Decimal(12, 2)
+  changedByUserId      String?  @map("changed_by_user_id") @db.Uuid
+  createdAt            DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  company     Company     @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  billingPlan BillingPlan @relation(fields: [billingPlanId], references: [id], onDelete: Cascade)
+  changedBy   User?       @relation("BillingPlanRateRevisionChangedBy", fields: [changedByUserId], references: [id])
+
+  @@index([companyId, effectiveFrom], map: "idx_billing_plan_rate_revisions_company")
+  @@map("billing_plan_rate_revisions")
 }
 
 model BillingCycle {
@@ -1142,6 +1182,9 @@ model User {
   bulkShippingJobsTriggered    BulkShippingJob[]            @relation("BulkShippingTriggeredBy")
   apiCredentialsCreated        ApiCredential[]              @relation("ApiCredentialCreatedBy")
   apiCredentialsRevoked        ApiCredential[]              @relation("ApiCredentialRevokedBy")
+
+  billingPlanRateRevisions   BillingPlanRateRevision[]   @relation("BillingPlanRateRevisionChangedBy")
+  omsOrderShippingFeeChanges OmsOrderShippingFeeChange[] @relation("OmsOrderShippingFeeChangeActor")
 
   @@index([customRoleId], map: "idx_users_custom_role_id")
   @@map("users")
@@ -1976,18 +2019,19 @@ model OmsOrder {
   createdAt                   DateTime              @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt                   DateTime              @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  company           Company                   @relation(fields: [companyId], references: [id])
-  outboundOrder     OutboundOrder?            @relation(fields: [outboundOrderId], references: [id], onDelete: SetNull)
-  creator           User                      @relation("OmsOrderCreatedBy", fields: [createdBy], references: [id])
-  canceller         User?                     @relation("OmsOrderCancelledBy", fields: [cancelledBy], references: [id])
-  approver          User?                     @relation("OmsOrderApprovedBy", fields: [approvedBy], references: [id])
-  rejector          User?                     @relation("OmsOrderRejectedBy", fields: [rejectedBy], references: [id])
-  lines             OmsOrderLine[]
-  omsEvents         OmsOrderEvent[]
-  codRecord         CodRecord?
-  omsReturns        OmsReturn[]
-  batchMemberships  OmsBatchOrder[]
-  sourceAllocations InboundSourceAllocation[]
+  company            Company                     @relation(fields: [companyId], references: [id])
+  outboundOrder      OutboundOrder?              @relation(fields: [outboundOrderId], references: [id], onDelete: SetNull)
+  creator            User                        @relation("OmsOrderCreatedBy", fields: [createdBy], references: [id])
+  canceller          User?                       @relation("OmsOrderCancelledBy", fields: [cancelledBy], references: [id])
+  approver           User?                       @relation("OmsOrderApprovedBy", fields: [approvedBy], references: [id])
+  rejector           User?                       @relation("OmsOrderRejectedBy", fields: [rejectedBy], references: [id])
+  lines              OmsOrderLine[]
+  omsEvents          OmsOrderEvent[]
+  codRecord          CodRecord?
+  shippingFeeChanges OmsOrderShippingFeeChange[]
+  omsReturns         OmsReturn[]
+  batchMemberships   OmsBatchOrder[]
+  sourceAllocations  InboundSourceAllocation[]
 
   @@index([companyId, createdAt(sort: Desc)], map: "idx_oms_orders_created")
   @@index([companyId, status], map: "idx_oms_orders_status")
@@ -2754,6 +2798,8 @@ model ShippingFeeGroup {
   baseRate     Decimal  @map("base_rate") @db.Decimal(15, 4)
   active       Boolean  @default(true)
   sortOrder    Int      @default(0) @map("sort_order")
+  /// Part of the mandatory global default price list: cannot be deleted or switched off.
+  isDefault    Boolean  @default(false) @map("is_default")
   createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt    DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
 
@@ -2870,6 +2916,9 @@ model CarrierCostChange {
   source            String    @db.VarChar(16)
   applied           Boolean   @default(true)
   skipReason        String?   @map("skip_reason")
+  /// Required for manual corrections.
+  reason            String?
+  actorUserId       String?   @map("actor_user_id") @db.Uuid
   createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
 
   carrierShipment CarrierShipment @relation(fields: [carrierShipmentId], references: [id], onDelete: Cascade)
@@ -3126,18 +3175,18 @@ model ClientWebhookDelivery {
 }
 
 model GoogleOAuthSettings {
-  id                   String    @id @default("default")
+  id                    String    @id @default("default")
   /// AES-256-GCM encrypted Google OAuth Client ID
-  encryptedClientId    String?   @map("encrypted_client_id") @db.Text
+  encryptedClientId     String?   @map("encrypted_client_id") @db.Text
   /// AES-256-GCM encrypted Google OAuth Client Secret
-  encryptedClientSecret String?  @map("encrypted_client_secret") @db.Text
-  redirectUri          String?   @map("redirect_uri") @db.Text
-  lastTestAt           DateTime? @map("last_test_at") @db.Timestamptz(6)
-  lastTestStatus       String?   @map("last_test_status") @db.VarChar(16)
-  lastTestError        String?   @map("last_test_error") @db.Text
-  updatedByUserId      String?   @map("updated_by_user_id") @db.Uuid
-  createdAt            DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt            DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  encryptedClientSecret String?   @map("encrypted_client_secret") @db.Text
+  redirectUri           String?   @map("redirect_uri") @db.Text
+  lastTestAt            DateTime? @map("last_test_at") @db.Timestamptz(6)
+  lastTestStatus        String?   @map("last_test_status") @db.VarChar(16)
+  lastTestError         String?   @map("last_test_error") @db.Text
+  updatedByUserId       String?   @map("updated_by_user_id") @db.Uuid
+  createdAt             DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt             DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   updatedBy User? @relation("GoogleOAuthSettingsUpdatedBy", fields: [updatedByUserId], references: [id], onDelete: SetNull)
 
@@ -3173,4 +3222,111 @@ model ClientGoogleToken {
   user User @relation("ClientGoogleToken", fields: [userId], references: [id], onDelete: Cascade)
 
   @@map("client_google_tokens")
+}
+
+/// Client shipping-fee changes on an OMS order: old, new, who, when, why. Shown to the client.
+model OmsOrderShippingFeeChange {
+  id             String   @id @default(uuid()) @db.Uuid
+  omsOrderId     String   @map("oms_order_id") @db.Uuid
+  companyId      String   @map("company_id") @db.Uuid
+  previousAmount Decimal? @map("previous_amount") @db.Decimal(15, 4)
+  newAmount      Decimal  @map("new_amount") @db.Decimal(15, 4)
+  reason         String
+  actorUserId    String?  @map("actor_user_id") @db.Uuid
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  omsOrder OmsOrder @relation(fields: [omsOrderId], references: [id], onDelete: Cascade)
+  company  Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  actor    User?    @relation("OmsOrderShippingFeeChangeActor", fields: [actorUserId], references: [id])
+
+  @@index([omsOrderId, createdAt], map: "idx_oms_order_shipping_fee_changes_order")
+  @@map("oms_order_shipping_fee_changes")
+}
+
+/// A client settlement: COD collected minus Imdad fees for a set of orders. Draft -> Issued -> Settled.
+model Settlement {
+  id               String           @id @default(uuid()) @db.Uuid
+  number           String           @unique @default(dbgenerated("('STL-'::text || lpad((nextval('settlement_number_seq'::regclass))::text, 6, '0'::text))"))
+  companyId        String           @map("company_id") @db.Uuid
+  status           SettlementStatus @default(draft)
+  idempotencyKey   String?          @map("idempotency_key")
+  summary          Json             @default("{}") @db.JsonB
+  net              Decimal          @default(0) @db.Decimal(14, 2)
+  attention        Json             @default("[]") @db.JsonB
+  negativeHandling String?          @map("negative_handling") @db.VarChar(16)
+  reference        String?
+  settleReason     String?          @map("settle_reason")
+  cancelReason     String?          @map("cancel_reason")
+  createdById      String?          @map("created_by_id") @db.Uuid
+  issuedById       String?          @map("issued_by_id") @db.Uuid
+  issuedAt         DateTime?        @map("issued_at") @db.Timestamptz(6)
+  settledById      String?          @map("settled_by_id") @db.Uuid
+  settledAt        DateTime?        @map("settled_at") @db.Timestamptz(6)
+  cancelledById    String?          @map("cancelled_by_id") @db.Uuid
+  cancelledAt      DateTime?        @map("cancelled_at") @db.Timestamptz(6)
+  createdAt        DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime         @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  company Company          @relation(fields: [companyId], references: [id])
+  lines   SettlementLine[]
+
+  @@unique([companyId, idempotencyKey], map: "settlements_company_idempotency_key")
+  @@index([companyId, status], map: "idx_settlements_company_status")
+  @@map("settlements")
+}
+
+/// One line of a settlement. Partial unique indexes (SQL only) keep one active settlement per item.
+model SettlementLine {
+  id                    String   @id @default(uuid()) @db.Uuid
+  settlementId          String   @map("settlement_id") @db.Uuid
+  companyId             String   @map("company_id") @db.Uuid
+  kind                  String   @db.VarChar(16)
+  holds                 Boolean  @default(true)
+  omsOrderId            String?  @map("oms_order_id") @db.Uuid
+  inboundOrderId        String?  @map("inbound_order_id") @db.Uuid
+  outboundOrderId       String?  @map("outbound_order_id") @db.Uuid
+  invoiceId             String?  @map("invoice_id") @db.Uuid
+  referenceSettlementId String?  @map("reference_settlement_id") @db.Uuid
+  orderNumber           String?  @map("order_number")
+  title                 String?
+  description           String?
+  basis                 String?  @db.VarChar(16)
+  preCutover            Boolean  @default(false) @map("pre_cutover")
+  cod                   Decimal? @db.Decimal(14, 2)
+  codFee                Decimal? @map("cod_fee") @db.Decimal(14, 2)
+  codFeePercent         Decimal? @map("cod_fee_percent") @db.Decimal(5, 2)
+  fulfillmentFee        Decimal? @map("fulfillment_fee") @db.Decimal(14, 2)
+  shippingFee           Decimal? @map("shipping_fee") @db.Decimal(14, 2)
+  amount                Decimal? @db.Decimal(14, 2)
+  net                   Decimal  @default(0) @db.Decimal(14, 2)
+  flags                 String[] @default([])
+  notes                 String[] @default([])
+  overrides             Json     @default("{}") @db.JsonB
+  reason                String?
+  sourceFingerprint     String?  @map("source_fingerprint")
+  invoiceStatusBefore   String?  @map("invoice_status_before")
+  createdAt             DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  settlement Settlement @relation(fields: [settlementId], references: [id], onDelete: Cascade)
+  company    Company    @relation(fields: [companyId], references: [id])
+
+  @@index([settlementId], map: "idx_settlement_lines_settlement")
+  @@index([omsOrderId], map: "idx_settlement_lines_oms_order")
+  @@map("settlement_lines")
+}
+
+/// Audit trail of settlement actions (who, when, why). Kept when a draft is deleted.
+model SettlementEvent {
+  id           String   @id @default(uuid()) @db.Uuid
+  settlementId String?  @map("settlement_id") @db.Uuid
+  companyId    String   @map("company_id") @db.Uuid
+  action       String   @db.VarChar(32)
+  reason       String?
+  actorId      String?  @map("actor_id") @db.Uuid
+  payload      Json     @default("{}") @db.JsonB
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([settlementId, createdAt], map: "idx_settlement_events_settlement")
+  @@index([companyId, createdAt], map: "idx_settlement_events_company")
+  @@map("settlement_events")
 }

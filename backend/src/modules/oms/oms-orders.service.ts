@@ -21,6 +21,7 @@ import { AuditLogService } from '../../common/audit/audit-log.service';
 import { readCompanyIdCatalogFilter } from '../../common/auth/company-read-scope';
 import { AuthPrincipal } from '../../common/auth/current-user.types';
 import { isInternalAdminRole } from '../../common/auth/rbac-policy';
+import { canAdjustOrderShippingFee, canCorrectCarrierCost } from '../settlements/settlement-permissions';
 import { CompanyAccessService } from '../../common/company-access/company-access.service';
 import { DomainException, InvalidStateException } from '../../common/errors/domain-exceptions';
 import { PrismaService } from '../../common/prisma/prisma.service';
@@ -2842,8 +2843,12 @@ export class OmsOrdersService {
     dto: { shippingFee: number; reason?: string },
     context?: { mode?: 'single' | 'bulk'; bulkBatchId?: string },
   ) {
-    if (!isInternalAdminRole(user.role)) {
-      throw new ForbiddenException('Only Admin and Super Admin users can adjust shipping fees.');
+    if (!canAdjustOrderShippingFee(user.role)) {
+      throw new ForbiddenException('Only Super Admin and Finance users can adjust shipping fees.');
+    }
+    const feeReason = dto.reason?.trim() ?? '';
+    if (!feeReason) {
+      throw new BadRequestException('Enter a reason for changing the shipping fee. The client sees it.');
     }
 
     if (
@@ -2925,6 +2930,19 @@ export class OmsOrdersService {
         });
       }
 
+      if (!diff.isZero() || order.shippingFee == null) {
+        await tx.omsOrderShippingFeeChange.create({
+          data: {
+            omsOrderId: order.id,
+            companyId: order.companyId,
+            previousAmount: order.shippingFee,
+            newAmount: newFee,
+            reason: feeReason,
+            actorUserId: user.id,
+          },
+        });
+      }
+
       const mode = context?.mode ?? 'single';
       await this.events.record(tx, {
         omsOrderId: order.id,
@@ -2977,8 +2995,8 @@ export class OmsOrdersService {
     id: string,
     dto: { carrierCostUsd: number; reason?: string },
   ) {
-    if (!isInternalAdminRole(user.role)) {
-      throw new ForbiddenException('Only Admin and Super Admin users can adjust carrier cost.');
+    if (!canCorrectCarrierCost(user.role)) {
+      throw new ForbiddenException('Only Super Admin and Finance users can adjust carrier cost.');
     }
 
     if (
@@ -3052,6 +3070,11 @@ export class OmsOrdersService {
         where: { id: full.id },
         data: {
           rawResultMeta: nextMeta as Prisma.InputJsonValue,
+          // The corrected cost becomes the shipment cost (USD) used for settlement margins;
+          // only carrier events newer than this correction can replace it.
+          shippingCost: newCost,
+          currency: 'USD',
+          shippingCostEventAt: new Date(),
           shippingCostSource: 'manual',
         },
       });
@@ -3067,7 +3090,8 @@ export class OmsOrdersService {
           eventAt: new Date(),
           source: 'manual',
           applied: true,
-          skipReason: reason,
+          reason,
+          actorUserId: user.id,
         },
       });
 

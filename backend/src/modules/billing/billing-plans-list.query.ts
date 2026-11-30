@@ -12,6 +12,8 @@ export type BillingPlanOverviewSqlRow = {
   inbound_order_fee: Prisma.Decimal;
   outbound_order_fee: Prisma.Decimal;
   outbound_base_fee: Prisma.Decimal;
+  oms_order_fee: Prisma.Decimal;
+  cod_fee_percent: Prisma.Decimal;
   outbound_included_items: number;
   outbound_additional_item_fee: Prisma.Decimal;
   packaging_fee: Prisma.Decimal;
@@ -78,6 +80,8 @@ export function billingPlansOverviewCountSql(
         p.inbound_order_fee,
         p.outbound_order_fee,
         p.outbound_base_fee,
+        p.oms_order_fee,
+        p.cod_fee_percent,
         p.outbound_included_items,
         p.outbound_additional_item_fee,
         p.packaging_fee,
@@ -158,6 +162,8 @@ export function billingPlansOverviewListSql(
         p.inbound_order_fee,
         p.outbound_order_fee,
         p.outbound_base_fee,
+        p.oms_order_fee,
+        p.cod_fee_percent,
         p.outbound_included_items,
         p.outbound_additional_item_fee,
         p.packaging_fee,

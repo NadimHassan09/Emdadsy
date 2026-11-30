@@ -21,6 +21,7 @@ import { AuthModule } from './modules/auth/auth.module';
 import { JwtAuthGuard } from './modules/auth/guards/jwt-auth.guard';
 import { ClientPortalModule } from './modules/client-portal/client-portal.module';
 import { BillingModule } from './modules/billing/billing.module';
+import { SettlementsModule } from './modules/settlements/settlements.module';
 import { CompaniesModule } from './modules/companies/companies.module';
 import { DashboardModule } from './modules/dashboard/dashboard.module';
 import { InboundModule } from './modules/inbound/inbound.module';
@@ -74,6 +75,7 @@ import { FinancialModule } from './modules/financial/financial.module';
     NotificationsModule,
     CompaniesModule,
     BillingModule,
+    SettlementsModule,
     DashboardModule,
     ClientPortalModule,
     UsersModule,

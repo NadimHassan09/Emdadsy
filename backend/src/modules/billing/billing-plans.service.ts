@@ -16,12 +16,14 @@ import { BillingInvoiceCalculationService } from './billing-invoice-calculation.
 import { BillingNotificationsService } from './billing-notifications.service';
 import { BillingUsageService } from './billing-usage.service';
 import { buildRateSnapshotFromPlan } from './billing-rate-snapshot.util';
+import { validatePlanRates } from './billing-plan-rates';
+import { BillingPlanRatesService } from './billing-plan-rates.service';
 import {
   billingPlansOverviewCountSql,
   billingPlansOverviewListSql,
   type BillingPlanOverviewSqlRow,
 } from './billing-plans-list.query';
-import { CreateBillingPlanDto } from './dto/create-billing-plan.dto';
+import { BillingPlanFieldsDto, CreateBillingPlanDto } from './dto/create-billing-plan.dto';
 import { ListBillingPlansQueryDto } from './dto/list-billing-plans-query.dto';
 import { UpdateBillingPlanDto } from './dto/update-billing-plan.dto';
 import { toAvatarPublicUrl } from '../media/avatar-url';
@@ -44,6 +46,8 @@ const PLAN_SELECT = {
   excessWeightFeePerDay: true,
   reservedVolume: true,
   reservedWeight: true,
+  omsOrderFee: true,
+  codFeePercent: true,
   createdAt: true,
   updatedAt: true,
 } satisfies Prisma.BillingPlanSelect;
@@ -59,6 +63,7 @@ export class BillingPlansService {
     private readonly billingAudit: BillingAuditService,
     private readonly billingNotifications: BillingNotificationsService,
     private readonly realtime: RealtimeService,
+    private readonly planRates: BillingPlanRatesService,
   ) {}
 
   async listPage(user: AuthPrincipal, query: ListBillingPlansQueryDto) {
@@ -113,9 +118,18 @@ export class BillingPlansService {
 
   async create(user: AuthPrincipal, dto: CreateBillingPlanDto) {
     const companyId = this.companyAccess.resolveWriteCompanyId(user, dto.companyId);
+    await this.assertNewPlanAllowed(companyId, dto);
+    const plan = await this.prisma.$transaction((tx) => this.createInTransaction(tx, companyId, dto, user.id));
+    this.afterPlanCreated(user, plan);
+    return plan;
+  }
+
+  /** Checks a new plan before it is written: rates, cycle length, capacity, and one active plan per client. */
+  async assertNewPlanAllowed(companyId: string | null, dto: BillingPlanFieldsDto) {
+    assertPlanShape(dto);
     await this.volumeCapacity.assertVolumeAllocation(dto.reservedVolume ?? 0);
     await this.volumeCapacity.assertWeightAllocation(dto.reservedWeight ?? 0);
-
+    if (!companyId) return;
     const existing = await this.prisma.billingPlan.findFirst({
       where: { companyId, active: true },
       select: { id: true },
@@ -125,47 +139,60 @@ export class BillingPlansService {
         'This client already has an active billing plan. Deactivate it before creating a new one.',
       );
     }
+  }
 
-    return this.prisma.$transaction(async (tx) => {
-      const plan = await tx.billingPlan.create({
-        data: {
-          companyId,
-          active: dto.active ?? true,
-          autoRenew: dto.autoRenew ?? true,
-          cycleLengthDays: dto.cycleLengthDays,
-          fixedSubscriptionFee: dto.fixedSubscriptionFee ?? 0,
-          inboundOrderFee: dto.inboundOrderFee ?? 0,
-          outboundOrderFee: dto.outboundOrderFee ?? dto.outboundBaseFee ?? 0,
-          outboundBaseFee: dto.outboundBaseFee ?? dto.outboundOrderFee ?? 0,
-          outboundIncludedItems: dto.outboundIncludedItems ?? 0,
-          outboundAdditionalItemFee: dto.outboundAdditionalItemFee ?? 0,
-          packagingFee: dto.packagingFee ?? 0,
-          qualityCheckFee: dto.qualityCheckFee ?? 0,
-          excessVolumeFeePerDay: dto.excessVolumeFeePerDay ?? 0,
-          excessWeightFeePerDay: dto.excessWeightFeePerDay ?? 0,
-          reservedVolume: dto.reservedVolume ?? 0,
-          reservedWeight: dto.reservedWeight ?? 0,
-        },
-        select: PLAN_SELECT,
-      });
+  /** Writes the plan, its first cycle and its first rate revision. Call inside a transaction. */
+  async createInTransaction(
+    tx: Prisma.TransactionClient,
+    companyId: string,
+    dto: BillingPlanFieldsDto,
+    userId: string | null,
+  ) {
+    const plan = await tx.billingPlan.create({
+      data: {
+        companyId,
+        active: dto.active ?? true,
+        autoRenew: dto.autoRenew ?? true,
+        cycleLengthDays: dto.cycleLengthDays,
+        fixedSubscriptionFee: dto.fixedSubscriptionFee ?? 0,
+        inboundOrderFee: dto.inboundOrderFee ?? 0,
+        outboundOrderFee: dto.outboundOrderFee ?? dto.outboundBaseFee ?? 0,
+        outboundBaseFee: dto.outboundBaseFee ?? dto.outboundOrderFee ?? 0,
+        outboundIncludedItems: dto.outboundIncludedItems ?? 0,
+        outboundAdditionalItemFee: dto.outboundAdditionalItemFee ?? 0,
+        packagingFee: dto.packagingFee ?? 0,
+        qualityCheckFee: dto.qualityCheckFee ?? 0,
+        excessVolumeFeePerDay: dto.excessVolumeFeePerDay ?? 0,
+        excessWeightFeePerDay: dto.excessWeightFeePerDay ?? 0,
+        reservedVolume: dto.reservedVolume ?? 0,
+        reservedWeight: dto.reservedWeight ?? 0,
+        omsOrderFee: dto.omsOrderFee ?? 0,
+        codFeePercent: dto.codFeePercent ?? 0,
+      },
+      select: PLAN_SELECT,
+    });
 
-      const startsAt = dto.cycleStartsAt ? new Date(dto.cycleStartsAt) : new Date();
-      const endsAt = new Date(startsAt);
-      endsAt.setUTCDate(endsAt.getUTCDate() + dto.cycleLengthDays);
+    const startsAt = dto.cycleStartsAt ? new Date(dto.cycleStartsAt) : new Date();
+    const endsAt = new Date(startsAt);
+    endsAt.setUTCDate(endsAt.getUTCDate() + dto.cycleLengthDays);
 
-      await tx.billingCycle.create({
-        data: {
-          companyId,
-          billingPlanId: plan.id,
-          startsAt,
-          endsAt,
-          status: 'active',
-          rateSnapshot: buildRateSnapshotFromPlan(plan),
-        },
-      });
+    await tx.billingCycle.create({
+      data: {
+        companyId,
+        billingPlanId: plan.id,
+        startsAt,
+        endsAt,
+        status: 'active',
+        rateSnapshot: buildRateSnapshotFromPlan(plan),
+      },
+    });
+    await this.planRates.recordRevision(tx, plan, plan.createdAt, userId);
+    return plan;
+  }
 
-      return plan;
-    }).then(async (plan) => {
+  /** Audit, invoice recalculation and realtime events once the plan is committed. */
+  afterPlanCreated(user: AuthPrincipal | null, plan: { id: string; companyId: string; active: boolean }) {
+    if (user) {
       void this.billingAudit.fromUser(user, {
         action: BILLING_AUDIT_ACTIONS.PLAN_CREATED,
         resourceType: 'billing_plan',
@@ -173,20 +200,20 @@ export class BillingPlansService {
         companyId: plan.companyId,
         newState: plan,
       });
-      void this.invoiceCalc.recalculateForCompany(plan.companyId, 'cycle_started');
-      this.realtime.emitPlanUpdated(plan.companyId, {
-        planId: plan.id,
-        companyId: plan.companyId,
-        active: plan.active,
-        action: 'plan_created',
-      });
-      return plan;
+    }
+    void this.invoiceCalc.recalculateForCompany(plan.companyId, 'cycle_started');
+    this.realtime.emitPlanUpdated(plan.companyId, {
+      planId: plan.id,
+      companyId: plan.companyId,
+      active: plan.active,
+      action: 'plan_created',
     });
   }
 
   async update(user: AuthPrincipal, id: string, dto: UpdateBillingPlanDto) {
-    await this.findById(user, id);
     const previous = await this.findById(user, id);
+    validatePlanRates(dto);
+    if (dto.cycleLengthDays != null) assertCycleLength(dto.cycleLengthDays);
     if (dto.reservedVolume != null) {
       await this.volumeCapacity.assertVolumeAllocation(dto.reservedVolume, id);
     }
@@ -228,9 +255,13 @@ export class BillingPlansService {
         excessWeightFeePerDay: dto.excessWeightFeePerDay,
         reservedVolume: dto.reservedVolume,
         reservedWeight: dto.reservedWeight,
+        omsOrderFee: dto.omsOrderFee,
+        codFeePercent: dto.codFeePercent,
       },
       select: PLAN_SELECT,
     });
+    // Per-order rates apply to orders created from now on, whatever the cycle apply mode.
+    await this.planRates.recordChange(this.prisma, previous, updated, user.id);
 
     if (applyMode === 'immediate') {
       const now = new Date();
@@ -487,6 +518,21 @@ export class BillingPlansService {
   }
 }
 
+function assertCycleLength(days: number) {
+  if (!Number.isInteger(days) || days < 1) {
+    throw new BadRequestException('The billing plan cycle length must be a whole number of days, at least 1.');
+  }
+}
+
+/** Service-level checks; controllers also validate the DTO, but other services call this directly. */
+function assertPlanShape(dto: BillingPlanFieldsDto) {
+  if (!dto || typeof dto !== 'object') {
+    throw new BadRequestException('A billing plan is required.');
+  }
+  assertCycleLength(dto.cycleLengthDays);
+  validatePlanRates(dto);
+}
+
 function mapOverviewSqlRow(row: BillingPlanOverviewSqlRow) {
   const plan = {
     id: row.plan_id,
@@ -506,6 +552,8 @@ function mapOverviewSqlRow(row: BillingPlanOverviewSqlRow) {
     excessWeightFeePerDay: row.excess_weight_fee_per_day.toString(),
     reservedVolume: row.reserved_volume.toString(),
     reservedWeight: row.reserved_weight.toString(),
+    omsOrderFee: row.oms_order_fee.toString(),
+    codFeePercent: row.cod_fee_percent.toString(),
     createdAt: row.plan_created_at.toISOString(),
     updatedAt: row.plan_updated_at.toISOString(),
   };

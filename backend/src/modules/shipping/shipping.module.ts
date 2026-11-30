@@ -1,3 +1,5 @@
+import { CarrierCostService } from './carrier-cost.service';
+import { ShippingFinanceController } from './shipping-finance.controller';
 import { Module } from '@nestjs/common';
 
 import { AuditModule } from '../../common/audit/audit.module';
@@ -45,8 +47,9 @@ import { SilaEventSyncService } from './sila-event-sync.service';
     InventoryModule,
     CodModule,
   ],
-  controllers: [ShippingController, ShippingWebhookController, ShippingFeeController],
+  controllers: [ShippingController, ShippingWebhookController, ShippingFeeController, ShippingFinanceController],
   providers: [
+    CarrierCostService,
     BabelExpressHttpClient,
     BabelExpressAdapter,
     BabelAddressAdapter,

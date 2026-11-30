@@ -197,6 +197,11 @@ export class ClientOmsOrdersController {
     return this.oms.findOne(client, id);
   }
 
+  @Get('orders/:id/shipping-fee-history')
+  shippingFeeHistory(@ClientUser() client: ClientPrincipal, @Param('id', ParseUuidLoosePipe) id: string) {
+    return this.oms.shippingFeeHistory(client, id);
+  }
+
   @Get('orders/:id/timeline')
   timeline(@ClientUser() client: ClientPrincipal, @Param('id', ParseUuidLoosePipe) id: string) {
     return this.oms.timeline(client, id);

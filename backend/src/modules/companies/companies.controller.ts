@@ -69,8 +69,8 @@ export class CompaniesController {
 
   @Post()
   @UseGuards(InternalAdminGuard)
-  create(@Body() dto: CreateCompanyDto) {
-    return this.companies.create(dto);
+  create(@CurrentUser() user: AuthPrincipal, @Body() dto: CreateCompanyDto) {
+    return this.companies.create(dto, user);
   }
 
   @Patch(':id')

@@ -1,4 +1,5 @@
 import { useMemo, type ReactElement, type ReactNode } from 'react';
+import { ClientPlanRatesCard } from '../components/ClientPlanCards';
 import { useQuery } from '@tanstack/react-query';
 import {
   Cell,
@@ -303,6 +304,8 @@ export function BillingPage(): ReactElement {
           <p className="text-xs text-text-muted">{t('Manage your subscription and resource usage')}</p>
         </div>
       </div>
+
+      <ClientPlanRatesCard />
 
         {summaryQuery.isError ? (
         <Alert

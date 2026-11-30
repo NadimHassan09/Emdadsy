@@ -1,6 +1,7 @@
 import { isSyrianPound } from '../../common/money/currency';
 import {
   BadRequestException,
+  ForbiddenException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -22,6 +23,12 @@ import { withTenantRls } from '../../common/prisma/tenant-rls';
 import { resolveBranding } from '../../pdf/branding';
 import { PdfService } from '../../pdf/pdf.service';
 import { CreateCodAdjustmentDto } from './dto/cod.dto';
+import { assertCodStatusChange } from './cod-status-rules';
+import {
+  assertAllowed,
+  canChangeCodStatus,
+  canManageSettlements,
+} from '../settlements/settlement-permissions';
 import { ListCodRecordsQueryDto } from './dto/list-cod-records-query.dto';
 import { RealtimeService } from '../realtime/realtime.service';
 import { buildTabularExport } from '../../common/utils/tabular-export.util';
@@ -728,7 +735,11 @@ export class CodRecordsService {
     };
   }
 
+  /** COD page and scan: pending <-> available only (see cod-status-rules). */
   async setStatus(id: string, user: AuthPrincipal, status: CodRecordStatus) {
+    if (!canChangeCodStatus(user.role)) {
+      throw new ForbiddenException('You do not have permission to change COD status.');
+    }
     const existing = await this.prisma.codRecord.findUnique({ where: { id } });
     if (!existing) throw new NotFoundException('COD record not found.');
     this.companyAccess.validateResourceOwnership(user, existing);
@@ -740,6 +751,18 @@ export class CodRecordsService {
       });
       return serialize(full!);
     }
+
+    const [order, held] = await Promise.all([
+      this.prisma.omsOrder.findUnique({ where: { id: existing.omsOrderId }, select: { status: true } }),
+      this.settlementHolding(existing.omsOrderId),
+    ]);
+    assertCodStatusChange({
+      from: existing.status,
+      to: status,
+      orderStatus: order?.status ?? null,
+      heldBySettlement: held,
+      via: 'cod_page',
+    });
 
     const now = new Date();
     const availableAt =
@@ -798,6 +821,88 @@ export class CodRecordsService {
       status,
     });
     return serialize(updated);
+  }
+
+  /**
+   * Same rules as setStatus for many records. Records that cannot change are skipped with the
+   * reason, so one bad record never blocks the rest.
+   */
+  async setStatusBulk(user: AuthPrincipal, ids: string[], status: CodRecordStatus) {
+    const unique = [...new Set(ids)].slice(0, 500);
+    const changed: string[] = [];
+    const skipped: Array<{ id: string; reason: string }> = [];
+    for (const id of unique) {
+      try {
+        const before = await this.prisma.codRecord.findUnique({ where: { id }, select: { status: true } });
+        if (before?.status === status) {
+          skipped.push({ id, reason: `Already ${status}.` });
+          continue;
+        }
+        await this.setStatus(id, user, status);
+        changed.push(id);
+      } catch (err) {
+        skipped.push({ id, reason: err instanceof Error ? err.message : 'Could not change this record.' });
+      }
+    }
+    return { changed, skipped };
+  }
+
+  /**
+   * Corrects the COD amount (for example a wrong amount at creation). The original amount is
+   * never changed: the difference is stored as an adjustment with the reason. A COD already paid
+   * out by a settlement becomes a correction line in the next settlement.
+   */
+  async correctAmount(id: string, user: AuthPrincipal, input: { amount: number | string; reason: string }) {
+    assertAllowed(canManageSettlements(user.role), 'correct a COD amount');
+    const reason = (input.reason ?? '').trim();
+    if (!reason) throw new BadRequestException('Enter a reason for correcting the COD amount.');
+    let amount: Prisma.Decimal;
+    try {
+      amount = new Prisma.Decimal(String(input.amount ?? ''));
+    } catch {
+      throw new BadRequestException('The COD amount must be a number.');
+    }
+    if (!amount.isFinite() || amount.lt(0) || amount.decimalPlaces() > 2) {
+      throw new BadRequestException('The COD amount must be 0 or more, with at most 2 decimals.');
+    }
+    const existing = await this.prisma.codRecord.findUnique({ where: { id }, include: { adjustments: true } });
+    if (!existing) throw new NotFoundException('COD record not found.');
+    this.companyAccess.validateResourceOwnership(user, existing);
+    if (existing.status === CodRecordStatus.returned) {
+      throw new InvalidStateException('A returned COD is changed by the return flow.');
+    }
+    const current = existing.adjustments.reduce((sum, a) => sum.plus(a.amount), new Prisma.Decimal(existing.originalAmount));
+    const delta = amount.minus(current);
+    if (delta.isZero()) throw new BadRequestException('The new COD amount is the same as the current one.');
+
+    const updated = await withTenantRls(this.prisma, user, async (tx) => {
+      await tx.codAdjustment.create({
+        data: { codRecordId: id, amount: delta, reason, createdBy: user.id },
+      });
+      await this.recordEvent(tx, {
+        omsOrderId: existing.omsOrderId,
+        companyId: existing.companyId,
+        eventType: 'cod.amount_corrected',
+        createdBy: user.id,
+        payload: { from: current.toFixed(2), to: amount.toFixed(2), reason },
+      });
+      return tx.codRecord.findUnique({ where: { id }, include: INCLUDE });
+    });
+    this.realtime.emitCodUpdated(updated!.companyId, {
+      orderId: updated!.omsOrderId,
+      codRecordId: id,
+      status: updated!.status,
+    });
+    return serialize(updated!);
+  }
+
+  /** The settlement (number) that currently holds this order's COD, if any. */
+  private async settlementHolding(omsOrderId: string): Promise<string | null> {
+    const line = await this.prisma.settlementLine.findFirst({
+      where: { omsOrderId, kind: 'oms', holds: true },
+      select: { settlement: { select: { number: true } } },
+    });
+    return line?.settlement.number ?? null;
   }
 
   async addManualAdjustment(

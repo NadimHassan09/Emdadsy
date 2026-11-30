@@ -17,6 +17,7 @@ const omsCodReturnsRedirect = (enabledTarget: string) => (
 );
 
 import { triggerAppUpdate } from './hooks/useUpdateDetector';
+import { LEGACY_FINANCE_REDIRECTS } from './lib/settlement-view';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Lazy page imports — each page becomes a separate JS chunk at build time.
@@ -134,20 +135,14 @@ const BillingPlanCreatePage     = lazyPage(() => import('./pages/billing/Billing
 const BillingPlanDetailPage     = lazyPage(() => import('./pages/billing/BillingPlanDetailPage'), 'BillingPlanDetailPage');
 const BillingPlanEditPage       = lazyPage(() => import('./pages/billing/BillingPlanEditPage'), 'BillingPlanEditPage');
 const BillingPlanTemplatesPage  = lazyPage(() => import('./pages/billing/BillingPlanTemplatesPage'), 'BillingPlanTemplatesPage');
-const BillingInvoicesPage       = lazyPage(() => import('./pages/billing/BillingInvoicesPage'), 'BillingInvoicesPage');
 const BillingInvoiceDetailPage  = lazyPage(() => import('./pages/billing/BillingInvoiceDetailPage'), 'BillingInvoiceDetailPage');
 const BillingOnDemandInvoicePage = lazyPage(() => import('./pages/billing/BillingOnDemandInvoicePage'), 'BillingOnDemandInvoicePage');
 const BillingChargeRulesPage    = lazyPage(() => import('./pages/billing/BillingChargeRulesPage'), 'BillingChargeRulesPage');
-const BillingDashboardPage      = lazyPage(() => import('./pages/billing/BillingDashboardPage'), 'BillingDashboardPage');
 const FormsPage                 = lazyPage(() => import('./pages/forms/FormsPage'), 'FormsPage');
-const FinancialOverviewPage     = lazyPage(() => import('./pages/finance/FinancialOverviewPage'), 'FinancialOverviewPage');
-const ClientAccountsPage        = lazyPage(() => import('./pages/finance/ClientAccountsPage'), 'ClientAccountsPage');
-const FinancialTransactionsPage = lazyPage(() => import('./pages/finance/FinancialTransactionsPage'), 'FinancialTransactionsPage');
-const CodFinancialPage          = lazyPage(() => import('./pages/finance/CodFinancialPage'), 'CodFinancialPage');
-const PayoutManagementPage      = lazyPage(() => import('./pages/finance/PayoutManagementPage'), 'PayoutManagementPage');
+const FinanceDashboardPage      = lazyPage(() => import('./pages/finance/FinanceDashboardPage'), 'FinanceDashboardPage');
+const SettlementsPage           = lazyPage(() => import('./pages/finance/SettlementsPage'), 'SettlementsPage');
+const SettlementDetailPage      = lazyPage(() => import('./pages/finance/SettlementDetailPage'), 'SettlementDetailPage');
 const CarrierCostsPage          = lazyPage(() => import('./pages/finance/CarrierCostsPage'), 'CarrierCostsPage');
-const FloatReconciliationPage   = lazyPage(() => import('./pages/finance/FloatReconciliationPage'), 'FloatReconciliationPage');
-const FinancialSettingsPage     = lazyPage(() => import('./pages/finance/FinancialSettingsPage'), 'FinancialSettingsPage');
 const CustomRolesPage           = lazyPage(() => import('./pages/settings/CustomRolesPage'), 'CustomRolesPage');
 
 /** Data router required for `useBlocker` (task execution exit guard). */
@@ -256,24 +251,21 @@ export const router = createBrowserRouter([
       { path: 'clients', element: <ClientsPage /> },
       { path: 'clients/:id', element: <CompanyDetailPage /> },
       { path: 'forms', element: <FormsPage /> },
-      { path: 'finance', element: <Navigate to="/finance/overview" replace /> },
-      { path: 'finance/overview', element: <FinancialOverviewPage /> },
-      { path: 'finance/accounts', element: <ClientAccountsPage /> },
-      { path: 'finance/transactions', element: <FinancialTransactionsPage /> },
-      { path: 'finance/cod', element: <CodFinancialPage /> },
-      { path: 'finance/payouts', element: <PayoutManagementPage /> },
+      // Old finance and billing pages were replaced by the dashboard and settlements.
+      ...Object.entries(LEGACY_FINANCE_REDIRECTS).map(([from, to]) => ({
+        path: from.slice(1),
+        element: <Navigate to={to} replace />,
+      })),
+      { path: 'finance/dashboard', element: <FinanceDashboardPage /> },
+      { path: 'finance/settlements', element: <SettlementsPage /> },
+      { path: 'finance/settlements/:id', element: <SettlementDetailPage /> },
       { path: 'finance/carrier-costs', element: <CarrierCostsPage /> },
-      { path: 'finance/float', element: <FloatReconciliationPage /> },
-      { path: 'finance/policies', element: <FinancialSettingsPage /> },
       { path: 'users/custom-roles', element: <CustomRolesPage /> },
-      { path: 'billing', element: <Navigate to="/billing/dashboard" replace /> },
-      { path: 'billing/dashboard', element: <BillingDashboardPage /> },
       { path: 'billing/plans', element: <BillingPlansPage /> },
       { path: 'billing/plans/new', element: <BillingPlanCreatePage /> },
       { path: 'billing/plans/:clientId/edit', element: <BillingPlanEditPage /> },
       { path: 'billing/plans/:clientId', element: <BillingPlanDetailPage /> },
       { path: 'billing/templates', element: <BillingPlanTemplatesPage /> },
-      { path: 'billing/invoices', element: <BillingInvoicesPage /> },
       { path: 'billing/invoices/on-demand', element: <BillingOnDemandInvoicePage /> },
       // Spec alias: INVOICE_REDESIGN_SPEC §5 treats /new as the on-demand create flow.
       { path: 'billing/invoices/new', element: <Navigate to="/billing/invoices/on-demand" replace /> },

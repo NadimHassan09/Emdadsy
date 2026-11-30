@@ -9,6 +9,8 @@ import { parseExportFormat } from '../../common/utils/tabular-export.util';
 import { CodRecordsService } from './cod-records.service';
 import { codExportContentDisposition } from './cod-export.util';
 import {
+  BulkCodStatusDto,
+  CorrectCodAmountDto,
   CreateCodAdjustmentDto,
   ListCodRecordsQueryDto,
   SetCodStatusByScanDto,
@@ -99,6 +101,22 @@ export class CodController {
     @Body() dto: UpdateCodStatusDto,
   ) {
     return this.cod.setStatus(id, user, dto.status as CodRecordStatus);
+  }
+
+  /** Many records at once (COD page). Records that cannot change are reported, not failed. */
+  @Post('records/status-bulk')
+  setStatusBulk(@CurrentUser() user: AuthPrincipal, @Body() dto: BulkCodStatusDto) {
+    return this.cod.setStatusBulk(user, dto.ids, dto.status as CodRecordStatus);
+  }
+
+  /** Correct the COD amount with a reason; the original amount is kept. */
+  @Post('records/:id/correct-amount')
+  correctAmount(
+    @CurrentUser() user: AuthPrincipal,
+    @Param('id', ParseUuidLoosePipe) id: string,
+    @Body() dto: CorrectCodAmountDto,
+  ) {
+    return this.cod.correctAmount(id, user, dto);
   }
 
   @Post('records/:id/adjustments')

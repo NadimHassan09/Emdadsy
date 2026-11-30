@@ -68,6 +68,8 @@ export function BillingPlanCreatePage() {
   const [fixedSubscriptionFee, setFixedSubscriptionFee] = useState('0');
   const [inboundOrderFee, setInboundOrderFee] = useState('0');
   const [outboundOrderFee, setOutboundOrderFee] = useState('0');
+  const [omsOrderFee, setOmsOrderFee] = useState('0');
+  const [codFeePercent, setCodFeePercent] = useState('0');
   const [cycleLengthDays, setCycleLengthDays] = useState('30');
   const [autoRenew, setAutoRenew] = useState(true);
 
@@ -129,6 +131,8 @@ export function BillingPlanCreatePage() {
       inboundOrderFee: numField(inboundOrderFee),
       outboundOrderFee: numField(outboundOrderFee),
       outboundBaseFee: numField(outboundOrderFee),
+      omsOrderFee: numField(omsOrderFee),
+      codFeePercent: numField(codFeePercent),
       autoRenew,
     };
     if (planType === 'template') {
@@ -289,6 +293,25 @@ export function BillingPlanCreatePage() {
                 step="0.01"
                 value={outboundOrderFee}
                 onChange={(e) => setOutboundOrderFee(e.target.value)}
+                disabled={fieldsReadOnly}
+              />
+              <TextField
+                label={`OMS order price (${CURRENCY})`}
+                type="number"
+                min={0}
+                step="0.01"
+                value={omsOrderFee}
+                onChange={(e) => setOmsOrderFee(e.target.value)}
+                disabled={fieldsReadOnly}
+              />
+              <TextField
+                label="COD fee (% of collected COD)"
+                type="number"
+                min={0}
+                max={100}
+                step="0.01"
+                value={codFeePercent}
+                onChange={(e) => setCodFeePercent(e.target.value)}
                 disabled={fieldsReadOnly}
               />
               <TextField

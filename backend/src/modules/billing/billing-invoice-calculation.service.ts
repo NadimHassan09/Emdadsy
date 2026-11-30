@@ -37,6 +37,14 @@ const RETIRED_USAGE_LINE_TYPES: BillingInvoiceLineType[] = [
   'excess_weight',
 ];
 
+/** FINANCE_CUTOVER_AT, or null before the new finance rules are switched on. */
+function financeCutoverOrNull(): Date | null {
+  const raw = process.env.FINANCE_CUTOVER_AT?.trim();
+  if (!raw) return null;
+  const at = new Date(raw);
+  return Number.isNaN(at.getTime()) ? null : at;
+}
+
 type CycleOrderMetrics = {
   inboundCount: number;
   outboundCount: number;
@@ -205,12 +213,18 @@ export class BillingInvoiceCalculationService {
     if (!rates) return null;
 
     const windowEnd = cycle.endsAt < now ? cycle.endsAt : now;
-    const metrics = await this.collectCycleMetrics(
-      companyId,
-      cycle.startsAt,
-      windowEnd,
+    // From the finance cutover, inbound/outbound/OMS order fees are charged in settlements.
+    // Cycle invoices keep the subscription, plus order fees only for orders before the cutover.
+    const cutover = financeCutoverOrNull();
+    const usageEnd = cutover && cutover < windowEnd ? cutover : windowEnd;
+    const hasUsageWindow = usageEnd > cycle.startsAt;
+    const metrics = hasUsageWindow
+      ? await this.collectCycleMetrics(companyId, cycle.startsAt, usageEnd)
+      : { inboundCount: 0, outboundCount: 0 };
+    const lines = this.computeLines(rates, metrics).filter(
+      (line) => line.type === 'subscription' || !cutover || hasUsageWindow,
     );
-    const lines = this.computeLines(rates, metrics);
+    const droppedUsageTypes = SYSTEM_LINE_TYPES.filter((t) => !lines.some((l) => l.type === t));
 
     const result = await this.prisma.$transaction(async (tx) => {
       const invoice = await this.getOrCreateDraftInvoice(tx, companyId, cycle.id);
@@ -220,7 +234,7 @@ export class BillingInvoiceCalculationService {
         where: {
           invoiceId: invoice.id,
           lineSource: BillingInvoiceLineSource.system,
-          type: { in: RETIRED_USAGE_LINE_TYPES },
+          type: { in: [...RETIRED_USAGE_LINE_TYPES, ...droppedUsageTypes] },
         },
       });
 

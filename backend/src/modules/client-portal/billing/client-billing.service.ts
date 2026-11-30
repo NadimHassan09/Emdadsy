@@ -57,6 +57,39 @@ export class ClientBillingService {
     private readonly access: BillingAccessService,
   ) {}
 
+  /**
+   * The signed-in client's own plan: the rates it is charged. Always its own company only.
+   * Null when the client has no plan (operations are blocked until one is assigned).
+   */
+  async getMyPlan(client: ClientPrincipal) {
+    const plan = await this.prisma.billingPlan.findFirst({
+      where: { companyId: client.companyId },
+      orderBy: [{ active: 'desc' }, { createdAt: 'desc' }],
+      select: {
+        active: true,
+        cycleLengthDays: true,
+        fixedSubscriptionFee: true,
+        omsOrderFee: true,
+        codFeePercent: true,
+        inboundOrderFee: true,
+        outboundOrderFee: true,
+        updatedAt: true,
+      },
+    });
+    if (!plan) return null;
+    return {
+      active: plan.active,
+      currency: 'USD',
+      cycleLengthDays: plan.cycleLengthDays,
+      fixedSubscriptionFee: plan.fixedSubscriptionFee.toFixed(2),
+      omsOrderFee: plan.omsOrderFee.toFixed(2),
+      codFeePercent: plan.codFeePercent.toFixed(2),
+      inboundOrderFee: plan.inboundOrderFee.toFixed(2),
+      outboundOrderFee: plan.outboundOrderFee.toFixed(2),
+      updatedAt: plan.updatedAt,
+    };
+  }
+
   getAccess(client: ClientPrincipal) {
     return this.access.getOperationalAccess(client.companyId);
   }

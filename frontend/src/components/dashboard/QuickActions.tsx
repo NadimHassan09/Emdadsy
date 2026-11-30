@@ -56,7 +56,7 @@ export function QuickActions({
     { key: 'inbound', label: t('New Inbound'), icon: PackageOpen, to: '/orders/inbound/new', tone: 'bg-brand-50 text-brand-700 dark:bg-brand-950/40 dark:text-brand-400' },
     { key: 'outbound', label: t('New Outbound'), icon: Truck, to: '/orders/outbound/new', tone: 'bg-amber-50 text-amber-600 dark:bg-amber-950/40 dark:text-amber-400' },
     canBilling
-      ? { key: 'invoice', label: t('Create Invoice'), icon: Receipt, to: '/billing/invoices', tone: 'bg-violet-50 text-violet-600 dark:bg-violet-950/40 dark:text-violet-400' }
+      ? { key: 'invoice', label: t('Settlements'), icon: Receipt, to: '/finance/settlements', tone: 'bg-violet-50 text-violet-600 dark:bg-violet-950/40 dark:text-violet-400' }
       : null,
     { key: 'contract', label: t('New Contract'), icon: FileText, to: '/contracts/grn', tone: 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-400' },
   ].filter(Boolean) as Action[];

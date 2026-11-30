@@ -1,7 +1,14 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 
+import { AuthPrincipal } from '../../common/auth/current-user.types';
 import { PrismaService } from '../../common/prisma/prisma.service';
+import { assertAllowed, canAdjustOrderShippingFee } from '../settlements/settlement-permissions';
+import {
+  isSupportedGovernorate,
+  normalizeGovernorate,
+  SUPPORTED_GOVERNORATES,
+} from './shipping-fee-default-template';
 import {
   quoteClientShippingRate,
   quoteExternalPerKg,
@@ -124,6 +131,7 @@ export class ShippingFeeService {
         },
         include: GROUP_INCLUDE,
       });
+      await this.assertDefaultCoverage(tx);
       return this.serializeGroup(created as any);
     });
   }
@@ -133,6 +141,11 @@ export class ShippingFeeService {
     if (!existing) throw new NotFoundException('Shipping fee group not found.');
     const locations = this.normalizeLocations(dto.locations);
     const companyId = dto.companyId !== undefined ? (dto.companyId ?? null) : existing.companyId;
+    if (existing.isDefault && (companyId != null || dto.active === false)) {
+      throw new BadRequestException(
+        'This group is part of the default price list. It must stay global and active; change its prices or locations instead.',
+      );
+    }
     return this.prisma.$transaction(async (tx) => {
       await this.releaseConflicts(tx, locations, id, companyId, dto.reassign === true);
       await tx.shippingFeeGroupLocation.deleteMany({ where: { groupId: id } });
@@ -159,20 +172,125 @@ export class ShippingFeeService {
         },
         include: GROUP_INCLUDE,
       });
+      await this.assertDefaultCoverage(tx);
       return this.serializeGroup(updated as any);
     });
   }
 
   async setGroupActive(id: string, dto: SetShippingFeeGroupActiveDto) {
-    try {
-      const updated = await this.prisma.shippingFeeGroup.update({
+    const existing = await this.prisma.shippingFeeGroup.findUnique({ where: { id } });
+    if (!existing) throw new NotFoundException('Shipping fee group not found.');
+    if (existing.isDefault && dto.active === false) {
+      throw new BadRequestException('The default price list cannot be switched off. Every destination needs a price.');
+    }
+    return this.prisma.$transaction(async (tx) => {
+      const updated = await tx.shippingFeeGroup.update({
         where: { id },
         data: { active: dto.active },
         include: GROUP_INCLUDE,
       });
+      await this.assertDefaultCoverage(tx);
       return this.serializeGroup(updated as any);
+    });
+  }
+
+  async deleteGroup(id: string) {
+    const existing = await this.prisma.shippingFeeGroup.findUnique({ where: { id } });
+    if (!existing) throw new NotFoundException('Shipping fee group not found.');
+    if (existing.isDefault) {
+      throw new BadRequestException('The default price list cannot be deleted. Every destination needs a price.');
+    }
+    await this.prisma.$transaction(async (tx) => {
+      await tx.shippingFeeGroup.delete({ where: { id } });
+      await this.assertDefaultCoverage(tx);
+    });
+    return { deleted: true, id };
+  }
+
+  /**
+   * Changes the Imdad shipping fee charged to the client on one order. A reason is required;
+   * the old value, new value, who and when are kept and shown to the client.
+   */
+  async adjustOrderFee(user: AuthPrincipal, omsOrderId: string, input: { amount: number | string; reason: string }) {
+    assertAllowed(canAdjustOrderShippingFee(user.role), "change an order's shipping fee");
+    const reason = (input.reason ?? '').trim();
+    if (!reason) throw new BadRequestException('Enter a reason for changing the shipping fee.');
+    let amount: Prisma.Decimal;
+    try {
+      amount = new Prisma.Decimal(String(input.amount ?? ''));
     } catch {
-      throw new NotFoundException('Shipping fee group not found.');
+      throw new BadRequestException('The shipping fee must be a number.');
+    }
+    if (!amount.isFinite() || amount.lt(0) || amount.decimalPlaces() > 2) {
+      throw new BadRequestException('The shipping fee must be 0 or more, with at most 2 decimals.');
+    }
+    return this.prisma.$transaction(async (tx) => {
+      // Lock the order row so two changes cannot both read the same previous value.
+      await tx.$queryRaw`SELECT id FROM oms_orders WHERE id = ${omsOrderId}::uuid FOR UPDATE`;
+      const order = await tx.omsOrder.findUnique({
+        where: { id: omsOrderId },
+        select: {
+          id: true,
+          companyId: true,
+          shippingFee: true,
+          subtotal: true,
+          outboundOrderId: true,
+          clientShippingRateAppliedAt: true,
+        },
+      });
+      if (!order) throw new NotFoundException('Order not found.');
+      if (order.shippingFee != null && order.shippingFee.eq(amount)) {
+        throw new BadRequestException('The new shipping fee is the same as the current one.');
+      }
+      const previous = order.shippingFee;
+      await tx.omsOrder.update({
+        where: { id: order.id },
+        data: {
+          shippingFee: amount,
+          ...(order.subtotal != null ? { subtotal: order.subtotal.sub(previous ?? 0).add(amount) } : {}),
+          // A manual fee is final: later automatic rate syncs must not overwrite it.
+          clientShippingRateAppliedAt: order.clientShippingRateAppliedAt ?? new Date(),
+        },
+      });
+      if (order.outboundOrderId) {
+        await tx.outboundOrder.update({ where: { id: order.outboundOrderId }, data: { shippingFee: amount } });
+      }
+      const change = await tx.omsOrderShippingFeeChange.create({
+        data: {
+          omsOrderId: order.id,
+          companyId: order.companyId,
+          previousAmount: previous,
+          newAmount: amount,
+          reason,
+          actorUserId: user.id,
+        },
+      });
+      return serializeFeeChange(change);
+    });
+  }
+
+  /** Shipping-fee changes on an order, oldest first: the first entry holds the original fee. */
+  async orderFeeHistory(omsOrderId: string, companyId?: string) {
+    const rows = await this.prisma.omsOrderShippingFeeChange.findMany({
+      where: { omsOrderId, ...(companyId ? { companyId } : {}) },
+      orderBy: { createdAt: 'asc' },
+    });
+    return rows.map(serializeFeeChange);
+  }
+
+  /** Every supported governorate must keep an active global price (the mandatory default list). */
+  private async assertDefaultCoverage(tx: Prisma.TransactionClient) {
+    const covered = await tx.shippingFeeGroupLocation.findMany({
+      where: { companyId: null, level: 'governorate', group: { active: true, companyId: null } },
+      select: { governorate: true },
+      distinct: ['governorate'],
+    });
+    const have = new Set(covered.map((row) => normalizeGovernorate(row.governorate)));
+    const missing = SUPPORTED_GOVERNORATES.filter((g) => !have.has(normalizeGovernorate(g)));
+    if (missing.length > 0) {
+      throw new BadRequestException(
+        `Every governorate needs an active default price. Missing after this change: ${missing.join(', ')}.`,
+      );
     }
   }
 
@@ -204,7 +322,10 @@ export class ShippingFeeService {
     },
   ) {
     const keys = candidateLocationKeys({
-      governorate: input.governorate,
+      // "ادلب", "حماه", "ديرالزور"... resolve to the governorate as stored on the price list.
+      governorate: isSupportedGovernorate(input.governorate)
+        ? normalizeGovernorate(input.governorate)
+        : input.governorate,
       cityRegion: input.cityRegion,
       townNeighborhood: input.townNeighborhood,
     });
@@ -627,6 +748,7 @@ export class ShippingFeeService {
     baseRate: Prisma.Decimal;
     active: boolean;
     sortOrder: number;
+    isDefault?: boolean;
     locations: Array<{
       id: string;
       level: string;
@@ -647,6 +769,7 @@ export class ShippingFeeService {
       baseRate: group.baseRate.toString(),
       active: group.active,
       sortOrder: group.sortOrder,
+      isDefault: group.isDefault === true,
       locations: group.locations.map((location) => ({
         id: location.id,
         level: location.level,
@@ -658,4 +781,22 @@ export class ShippingFeeService {
       })),
     };
   }
+}
+
+function serializeFeeChange(row: {
+  id: string;
+  previousAmount: Prisma.Decimal | null;
+  newAmount: Prisma.Decimal;
+  reason: string;
+  actorUserId: string | null;
+  createdAt: Date;
+}) {
+  return {
+    id: row.id,
+    from: row.previousAmount?.toFixed(2) ?? null,
+    to: row.newAmount.toFixed(2),
+    reason: row.reason,
+    actorId: row.actorUserId,
+    at: row.createdAt,
+  };
 }

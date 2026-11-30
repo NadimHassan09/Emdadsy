@@ -249,21 +249,12 @@ export const SECTION_SUB_NAV_CONFIGS: SectionSubNavConfig[] = [
   {
     ariaLabelKey: 'Billing navigation',
     matchSection: (p) => p.startsWith('/billing'),
+    // Billing is plans only: order fees, COD and subscriptions are settled in Finance -> Settlements.
     items: [
-      {
-        labelKey: 'Dashboard',
-        to: '/billing/dashboard',
-        match: (p) => p === '/billing/dashboard' || p === '/billing',
-      },
       {
         labelKey: 'Plans',
         to: '/billing/plans',
-        match: (p) => p.startsWith('/billing/plans'),
-      },
-      {
-        labelKey: 'Invoices',
-        to: '/billing/invoices',
-        match: (p) => p.startsWith('/billing/invoices'),
+        match: (p) => p.startsWith('/billing/plans') || p === '/billing',
       },
     ],
   },
