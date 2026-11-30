@@ -330,7 +330,24 @@ export function OmsWaybillView({ waybill, isArabic: _isArabic = true }: Props) {
               </span>
             </div>
             {waybill.recipient.address && (
-              <div style={{ fontSize: '10px', color: '#475569', paddingRight: '17px' }}>{waybill.recipient.address}</div>
+              // Same limit as the printed label (M2-05): 3 lines, full text on hover.
+              <div
+                title={waybill.recipient.address}
+                style={{
+                  fontSize: '10px',
+                  color: '#475569',
+                  paddingRight: '17px',
+                  lineHeight: 1.4,
+                  display: '-webkit-box',
+                  WebkitBoxOrient: 'vertical',
+                  WebkitLineClamp: 3,
+                  overflow: 'hidden',
+                  overflowWrap: 'anywhere',
+                  unicodeBidi: 'plaintext',
+                }}
+              >
+                {waybill.recipient.address}
+              </div>
             )}
           </div>
         </div>

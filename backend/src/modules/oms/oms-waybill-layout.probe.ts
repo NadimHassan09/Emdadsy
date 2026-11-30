@@ -114,8 +114,52 @@ async function main(): Promise<void> {
       counts[String(count)] = (await PDFDocument.load(pdf)).getPageCount();
     }
 
+    // M2-05: the longest real street is 546 characters; some have long runs without spaces.
+    const longAddress = `حي الشيخ سعد، ${'شارع الجلاء بناء رقم ٣ '.repeat(22)}${'ب'.repeat(200)}`;
+    const longData: OmsWaybillData = {
+      ...fixture(3),
+      recipient: { ...fixture(3).recipient, address: longAddress },
+    };
+    const longHtml = await service.labelHtml(longData);
+    const longPdf = await render(longHtml);
+    const longPages = (await PDFDocument.load(longPdf)).getPageCount();
+    let longBlock = { lines: 0, cut: false, width: 0, labelWidth: 0 };
+    const browser2 = await launchBrowser();
+    try {
+      const page = await browser2.newPage();
+      await page.setContent(longHtml, { waitUntil: 'load' });
+      longBlock = (await page.evaluate(`(() => {
+        const el = document.querySelector('[data-waybill-address]');
+        const style = getComputedStyle(el);
+        const lineHeight = parseFloat(style.lineHeight);
+        return {
+          lines: Math.round(el.clientHeight / lineHeight),
+          cut: el.scrollHeight > el.clientHeight + 1,
+          width: el.getBoundingClientRect().width,
+          labelWidth: document.body.getBoundingClientRect().width,
+        };
+      })()`)) as typeof longBlock;
+    } finally {
+      await browser2.close();
+    }
+    const partPdf = await render(
+      await service.labelHtml({ ...longData, partIndex: 2, partTotal: 3, partBarcode: 'BABEL-P2', mainAwb: 'BABEL-MAIN' }),
+    );
+    const partPages = (await PDFDocument.load(partPdf)).getPageCount();
+    const bulk = await PDFDocument.create();
+    for (let i = 0; i < 3; i += 1) {
+      const source = await PDFDocument.load(await render(longHtml));
+      for (const p of await bulk.copyPages(source, source.getPageIndices())) bulk.addPage(p);
+    }
+
     const report = {
       onePages: oneDoc.getPageCount(),
+      longPages,
+      longLines: longBlock.lines,
+      longCut: longBlock.cut,
+      longFitsWidth: longBlock.width <= longBlock.labelWidth,
+      partPages,
+      bulkLongPages: bulk.getPageCount(),
       width: oneSize.width,
       height: oneSize.height,
       oneText,

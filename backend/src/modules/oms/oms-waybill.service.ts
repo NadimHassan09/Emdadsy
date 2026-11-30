@@ -7,10 +7,32 @@ import { PDFDocument } from 'pdf-lib';
 import * as XLSX from 'xlsx';
 
 import { shippingLabelReadiness } from './oms-label-ready';
+import { waybillAddressText } from './oms-waybill-address';
 import { esc, fontFace as cairoFontFace } from './oms-instruction-sheet';
 
 /** Every user-controlled value placed into the waybill HTML goes through this. */
 const h = (value: unknown): string => esc(String(value ?? ''));
+
+/**
+ * M2-05: the full address can be long (the longest real street is 546 characters), but the label
+ * is one 10 × 15 cm page. At most 3 lines, cut with "…"; long words without spaces wrap; long
+ * text is set a little smaller so more of it fits.
+ */
+const addressStyle = (text: string): string =>
+  [
+    `font-size: ${text.length > 120 ? 8 : 9}px`,
+    'color: #475569',
+    'margin-top: 0.4mm',
+    'padding-right: 4mm',
+    'line-height: 1.3',
+    'display: -webkit-box',
+    '-webkit-box-orient: vertical',
+    '-webkit-line-clamp: 3',
+    'overflow: hidden',
+    'overflow-wrap: anywhere',
+    'word-break: break-word',
+    'unicode-bidi: plaintext',
+  ].join('; ');
 import { BABEL_EXPRESS_CODE, SENA_EXPRESS_CODE, SILA_SY_CODE } from '../shipping/shipping.constants';
 import { resolveShippingCarrierName } from '../shipping/shipping-carrier-resolver';
 import {
@@ -283,7 +305,7 @@ export class OmsWaybillService {
         phone: order.recipientPhone || '—',
         city: order.city || '—',
         district: order.district || '',
-        address: order.addressLine1 || order.destinationAddress || '—',
+        address: waybillAddressText(order),
         instructions: order.deliveryInstructions || order.notes || '',
       },
       sender: {
@@ -592,7 +614,7 @@ export class OmsWaybillService {
                 <div style="display: flex; align-items: center; gap: 1.2mm; margin-top: 0.5mm; font-size: 9.5px; color: #334155;">
                   ${svg.pin}<span><strong>${h(data.recipient.city)}</strong>${data.recipient.district ? ` - ${h(data.recipient.district)}` : ''}</span>
                 </div>
-                ${data.recipient.address ? `<div style="font-size: 9px; color: #475569; margin-top: 0.4mm; padding-right: 4mm;">${h(data.recipient.address)}</div>` : ''}
+                ${data.recipient.address ? `<div data-waybill-address style="${addressStyle(data.recipient.address)}">${h(data.recipient.address)}</div>` : ''}
               </div>
             </div>
 
@@ -765,7 +787,7 @@ export class OmsWaybillService {
       'هاتف المستلم': order.recipientPhone || '—',
       'المدينة': order.city || '—',
       'الحي/المنطقة': order.district || '—',
-      'العنوان': order.addressLine1 || order.destinationAddress || '—',
+      'العنوان': waybillAddressText(order) || '—',
       'ملاحظات والتسليم': order.deliveryInstructions || order.notes || '—',
       'مبلغ COD': Number(order.codAmount ?? 0),
       'العملة': order.currency || 'USD',
