@@ -55,12 +55,9 @@ export class OmsBatchController {
     const batch = await this.batches.get(user, id);
     const members = new Set(batch.orders.map((row) => row.order.id));
     const ids = dto.ids.filter((orderId) => members.has(orderId));
-    const { buffer, filename, count } = await this.waybills.generateCombinedWaybillPdf(ids, user);
-    res.setHeader('Content-Type', 'application/pdf');
-    res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
-    res.setHeader('Content-Length', buffer.byteLength.toString());
-    res.setHeader('X-Label-Count', String(count));
-    res.end(buffer);
+    const result = await this.waybills.generateCombinedWaybillPdf(ids, user);
+    OmsWaybillService.labelPdfHeaders(result, (name, value) => res.setHeader(name, value));
+    res.end(result.buffer);
   }
 
   @Get(':id')

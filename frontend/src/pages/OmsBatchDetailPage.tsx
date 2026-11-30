@@ -18,6 +18,13 @@ import { isSyrianPound } from '../lib/money';
 import { QK } from '../constants/query-keys';
 import { useManagedFxSnapshot } from '../hooks/useManagedFxSnapshot';
 import { runInChunks } from '../lib/chunk-ids';
+import {
+  batchWaybillTargets,
+  canPrintWaybill,
+  mergeSkipCounts,
+  waybillDownloadMessage,
+  waybillSkipSummary,
+} from '../lib/oms-waybill-selection';
 import { isOmsAdminCancellableStatus } from '../lib/oms-order-cancel';
 import { omsOperationalStageLabel, orderOperationalStage, orderMainStatus } from '../lib/oms-operational-stage';
 import {
@@ -37,24 +44,6 @@ function useArabic() {
 
 function outboundId(order: OmsOrderListItem) {
   return order.outboundOrderId ?? order.linkedOutboundOrder?.id ?? null;
-}
-
-const CONFIRMED_SHIPPING = new Set([
-  'ready_to_ship',
-  'shipped',
-  'out_for_delivery',
-  'delivered',
-  'failed_delivery',
-  'return_pending_receipt',
-  'returned',
-]);
-
-function labelReadiness(order: OmsOrderListItem): 'ready' | 'missing' | 'unconfirmed' {
-  const confirmed =
-    CONFIRMED_SHIPPING.has(order.status) ||
-    CONFIRMED_SHIPPING.has(order.linkedOutboundOrder?.status ?? '');
-  if (!confirmed) return 'unconfirmed';
-  return 'ready';
 }
 
 function shipmentSent(order: OmsOrderListItem) {
@@ -358,7 +347,14 @@ export function OmsBatchDetailPage() {
   const cancelShipmentsEligible = scoped.filter(
     (order) => order.status === 'ready_to_ship' && orderOperationalStage(order) === 'shipping_confirmation',
   );
-  const printable = orders.filter((order) => labelReadiness(order) === 'ready');
+  // M2-07: the selection, or the whole batch when nothing is selected; never a fallback.
+  const waybillTargets = batchWaybillTargets(orders, selected);
+  const batchHasWaybills = orders.some((order) => canPrintWaybill(order));
+  const waybillTargetsBlockedReason = waybillTargets.ids.length
+    ? undefined
+    : isArabic
+      ? `لا توجد بوالص للطلبات المحددة: ${waybillSkipSummary(waybillTargets.skipped, true)}`
+      : `No waybills for the selected orders: ${waybillSkipSummary(waybillTargets.skipped, false)}`;
 
   async function refresh() {
     await Promise.all([
@@ -683,17 +679,16 @@ export function OmsBatchDetailPage() {
           ) : null}
 
           {(() => {
-            const basis = selected.size ? scoped : orders;
-            const ready = basis.filter((order) => labelReadiness(order) === 'ready');
-            const missing = basis.filter((order) => labelReadiness(order) === 'missing');
-            const confirmed = basis.filter((order) => labelReadiness(order) !== 'unconfirmed');
             if (!orders.length) return null;
+            const available = waybillTargets.ids.length;
+            const waiting = waybillTargets.skipped.awaiting_carrier_tracking ?? 0;
+            const notReady = waybillTargets.skipped.not_ready_to_ship ?? 0;
             return (
               <div className="mb-3 rounded-xl border border-border-subtle bg-surface px-3 py-2 text-xs text-text-muted">
                 <div>
                   {isArabic
-                    ? `تأكيد الشحن: ${confirmed.length} · بوليصات متاحة: ${ready.length} · بدون بوليصة: ${missing.length}`
-                    : `Shipping confirmed: ${confirmed.length} · Labels available: ${ready.length} · No label: ${missing.length}`}
+                    ? `بوالص متاحة: ${available} · بانتظار رقم التتبع: ${waiting} · غير جاهزة للشحن: ${notReady}`
+                    : `Waybills available: ${available} · Waiting for tracking: ${waiting} · Not ready to ship: ${notReady}`}
                 </div>
               </div>
             );
@@ -878,45 +873,39 @@ export function OmsBatchDetailPage() {
                 }
               />
               <Action
-                show={printable.length > 0}
+                show={batchHasWaybills}
                 busy={busy}
                 variant="secondary"
+                disabled={waybillTargets.ids.length === 0}
+                title={waybillTargetsBlockedReason}
                 label={
                   isArabic
-                    ? `تحميل بوالص الشحن PDF (${printable.length})`
-                    : `Download Waybills PDF (${printable.length})`
+                    ? `تحميل بوالص الشحن PDF (${waybillTargets.ids.length})`
+                    : `Download Waybills PDF (${waybillTargets.ids.length})`
                 }
                 onClick={() =>
                   void run('labels-download', async () => {
-                    const source = (selected.size ? scoped : printable)
-                      .filter((order) => labelReadiness(order) === 'ready');
-                    const ordered = (source.length ? source : printable)
-                      .slice()
-                      .sort((a, b) => a.orderNumber.localeCompare(b.orderNumber, undefined, { numeric: true }));
-                    await OmsApi.downloadBatchLabels(
-                      id,
-                      ordered.map((order) => order.id),
-                      'download',
+                    const result = await OmsApi.downloadBatchLabels(id, waybillTargets.ids, 'download');
+                    return waybillDownloadMessage(
+                      { count: result.count, skipped: mergeSkipCounts(waybillTargets.skipped, result.skipped) },
+                      isArabic,
                     );
                   })
                 }
               />
               <Action
-                show={printable.length > 0}
+                show={batchHasWaybills}
                 busy={busy}
                 variant="secondary"
+                disabled={waybillTargets.ids.length === 0}
+                title={waybillTargetsBlockedReason}
                 label={isArabic ? 'طباعة البوالص' : 'Print waybills'}
                 onClick={() =>
                   void run('labels-print', async () => {
-                    const source = (selected.size ? scoped : printable)
-                      .filter((order) => labelReadiness(order) === 'ready');
-                    const ordered = (source.length ? source : printable)
-                      .slice()
-                      .sort((a, b) => a.orderNumber.localeCompare(b.orderNumber, undefined, { numeric: true }));
-                    await OmsApi.downloadBatchLabels(
-                      id,
-                      ordered.map((order) => order.id),
-                      'print',
+                    const result = await OmsApi.downloadBatchLabels(id, waybillTargets.ids, 'print');
+                    return waybillDownloadMessage(
+                      { count: result.count, skipped: mergeSkipCounts(waybillTargets.skipped, result.skipped) },
+                      isArabic,
                     );
                   })
                 }
@@ -1160,12 +1149,16 @@ function Action({
   busy,
   onClick,
   variant = 'primary',
+  disabled = false,
+  title,
 }: {
   show: boolean;
   label: string;
   busy: string | null;
   onClick: () => void;
   variant?: 'primary' | 'secondary' | 'danger';
+  disabled?: boolean;
+  title?: string;
 }) {
   if (!show) return null;
   const className =
@@ -1175,7 +1168,7 @@ function Action({
         ? 'rounded-lg border border-emerald-700 bg-white px-3 py-1.5 text-xs font-semibold text-emerald-800 disabled:opacity-50'
         : 'rounded-lg bg-emerald-700 px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-50';
   return (
-    <button type="button" disabled={!!busy} onClick={onClick} className={className}>
+    <button type="button" disabled={!!busy || disabled} title={title} onClick={onClick} className={className}>
       {label}
     </button>
   );

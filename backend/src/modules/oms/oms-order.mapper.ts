@@ -14,6 +14,7 @@ import {
   pickActiveCarrierShipment,
 } from '../shipping/shipping-lifecycle.util';
 import { isCancellationUnconfirmed } from '../shipping/shipping-lookup.util';
+import { waybillEligibilityForOrder } from './oms-label-ready';
 
 export type OmsOrderLineWithProduct = OmsOrderLine & {
   product?: {
@@ -195,6 +196,8 @@ export function serializeOmsOrderListItem(order: OmsOrderWithRelations) {
     id: order.id,
     orderNumber: order.orderNumber,
     status: order.status,
+    /** M2-07: may this order's waybill be printed now, and why not (the server's one rule). */
+    waybill: waybillEligibilityForOrder(order),
     carrier: carrierName,
     shippingCarrierName: carrierName,
     awbPending,

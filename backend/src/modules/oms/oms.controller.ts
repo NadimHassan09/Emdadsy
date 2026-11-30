@@ -321,10 +321,7 @@ export class OmsController {
     @Res() res: Response,
   ): Promise<void> {
     const result = await this.waybillService.generateCombinedWaybillPdf(dto.orderIds, user);
-    res.setHeader('Content-Type', 'application/pdf');
-    res.setHeader('Content-Disposition', `attachment; filename="${result.filename}"`);
-    res.setHeader('Content-Length', result.buffer.byteLength.toString());
-    res.setHeader('X-Label-Count', String(result.count));
+    OmsWaybillService.labelPdfHeaders(result, (name, value) => res.setHeader(name, value));
     res.end(result.buffer);
   }
 
