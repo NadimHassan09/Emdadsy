@@ -10,6 +10,7 @@ import { useToast } from '../ToastProvider';
 import { QK } from '../../constants/query-keys';
 import { isOmsAdminCancellableStatus } from '../../lib/oms-order-cancel';
 import { isOmsOrderDeletable } from '../../lib/oms-order-delete';
+import { canPrintWaybill } from '../../lib/oms-waybill-selection';
 import { mapOmsCommercialDisplayStatus } from '../../lib/oms-commercial-status';
 import { orderOperationalStage } from '../../lib/oms-operational-stage';
 import { OmsOrderFormModal } from './OmsOrderFormModal';
@@ -18,28 +19,6 @@ import { OmsWaybillModal } from './OmsWaybillModal';
 import { OmsEditShippingFeeModal } from './OmsEditShippingFeeModal';
 import { CancelShipmentModal } from './CancelShipmentModal';
 import { useAuth } from '../../auth/AuthContext';
-
-const WAYBILL_STATUSES = new Set([
-  'ready_to_ship',
-  'shipped',
-  'out_for_delivery',
-  'delivered',
-  'failed_delivery',
-  'return_pending_receipt',
-  'returned',
-  'cancelled',
-]);
-
-function canOrderHaveWaybill(row: OmsOrderListItem) {
-  if (!WAYBILL_STATUSES.has(row.status)) return false;
-  return Boolean(
-    row.carrier?.trim() ||
-      row.shippingCarrierName?.trim() ||
-      row.trackingNumber?.trim() ||
-      row.isManualShipping ||
-      row.shippingMethod === 'manual',
-  );
-}
 
 export function useOmsOrderRowActions({
   isArabic,
@@ -346,7 +325,7 @@ export function useOmsOrderRowActions({
 
     items.push({ key: 'edit', label: isArabic ? 'تعديل' : 'Edit', onClick: () => setEditOrderId(row.id) });
 
-    if (canOrderHaveWaybill(row)) {
+    if (canPrintWaybill(row)) {
       items.push({
         key: 'waybill',
         label: isArabic ? 'بوليصة الشحن (طباعة / PDF)' : 'Shipping Waybill (Print / PDF)',

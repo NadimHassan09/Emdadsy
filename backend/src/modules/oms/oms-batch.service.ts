@@ -5,6 +5,7 @@ import { AuthPrincipal } from '../../common/auth/current-user.types';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { withTenantRls } from '../../common/prisma/tenant-rls';
 import { ShippingTrackingService } from '../shipping/shipping-tracking.service';
+import { ACTIVE_CARRIER_SHIPMENT_WHERE } from '../shipping/shipping-lifecycle.util';
 import { summarizeBatchMembers, type BatchMemberSnapshot } from './oms-batch-summary';
 import { serializeOmsOrderListItem, type OmsOrderWithRelations } from './oms-order.mapper';
 
@@ -141,7 +142,15 @@ export class OmsBatchService {
                       shippingQuotedPrice: true,
                       shippingQuotedCurrency: true,
                       carrierShipments: {
-                        select: { status: true, externalAwb: true, providerCode: true },
+                        where: ACTIVE_CARRIER_SHIPMENT_WHERE,
+                        select: {
+                          status: true,
+                          trackingNumber: true,
+                          externalAwb: true,
+                          providerCode: true,
+                          rawResultMeta: true,
+                          supersededAt: true,
+                        },
                       },
                     },
                   },

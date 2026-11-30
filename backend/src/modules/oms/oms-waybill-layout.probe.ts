@@ -26,6 +26,7 @@ function fixture(productCount: number): OmsWaybillData {
     carrier: 'إمداد اكسبرس (داخلي)',
     isCarrierAwbFromApi: false,
     shippingMethod: 'manual',
+    waybill: { printable: true, reason: null },
     createdAt: '2026-08-23T00:00:00.000Z',
     qrCodeData: 'OMS-2026-03301',
     company: { id: 'c1', name: 'Mr jad' },

@@ -47,6 +47,12 @@ import {
 import { useFilters } from '../hooks/useFilters';
 import { companyFilterComboboxOptions } from '../lib/company-filter-options';
 import { isOmsOrderDeletable } from '../lib/oms-order-delete';
+import {
+  canPrintWaybill,
+  mergeSkipCounts,
+  planWaybills,
+  waybillDownloadMessage,
+} from '../lib/oms-waybill-selection';
 import { isOmsAdminCancellableStatus } from '../lib/oms-order-cancel';
 import { mapOmsCommercialDisplayStatus } from '../lib/oms-commercial-status';
 import {
@@ -248,28 +254,6 @@ function OmsCarrierCell({
       <span className="truncate max-w-[120px] font-medium">{trimmedCarrier}</span>
     </span>
   );
-}
-
-function canOrderHaveWaybill(row: OmsOrderListItem): boolean {
-  const eligibleStatuses = [
-    'ready_to_ship',
-    'shipped',
-    'out_for_delivery',
-    'delivered',
-    'failed_delivery',
-    'return_pending_receipt',
-    'returned',
-    'cancelled',
-  ];
-  if (!eligibleStatuses.includes(row.status)) {
-    return false;
-  }
-  const hasCarrierOrTracking =
-    Boolean(row.carrier?.trim()) ||
-    Boolean(row.trackingNumber?.trim()) ||
-    row.isManualShipping ||
-    row.shippingMethod === 'manual';
-  return Boolean(hasCarrierOrTracking);
 }
 
 function FilterFieldLabel({ children }: { children: string }) {
@@ -735,7 +719,7 @@ export function OmsOrdersListPage() {
   );
 
   const waybillEligibleOrders = useMemo(
-    () => selectedOrders.filter((o) => canOrderHaveWaybill(o)),
+    () => selectedOrders.filter((o) => canPrintWaybill(o)),
     [selectedOrders],
   );
 
@@ -1186,9 +1170,21 @@ export function OmsOrdersListPage() {
 
   const handleWaybillsPdf = async (mode: 'download' | 'print') => {
     if (exportingWaybills || selectedIds.size === 0) return;
+    // M2-07: send only the printable orders; orders selected on another page are not loaded
+    // here, so the server decides for those (its count is what the file holds).
+    const loaded = new Set(selectedOrders.map((order) => order.id));
+    const plan = planWaybills(selectedOrders);
+    const ids = [...plan.ids, ...Array.from(selectedIds).filter((id) => !loaded.has(id))];
+    if (!ids.length) return;
     setExportingWaybills(true);
     try {
-      await OmsApi.downloadWaybillsPdf(Array.from(selectedIds), mode);
+      const result = await OmsApi.downloadWaybillsPdf(ids, mode);
+      toast.success(
+        waybillDownloadMessage(
+          { count: result.count, skipped: mergeSkipCounts(plan.skipped, result.skipped) },
+          isArabic,
+        ),
+      );
     } catch (e) {
       toast.error(
         e instanceof Error
@@ -1582,8 +1578,8 @@ export function OmsOrdersListPage() {
           onClick: () => setEditOrderId(row.id),
         });
 
-        // Waybill: ONLY if canOrderHaveWaybill(row) is true!
-        if (canOrderHaveWaybill(row)) {
+        // Waybill: only when the server says it can be printed now (M2-07).
+        if (canPrintWaybill(row)) {
           actionItems.push({
             key: 'waybill',
             label: isArabic ? 'بوليصة الشحن (طباعة / PDF)' : 'Shipping Waybill (Print / PDF)',

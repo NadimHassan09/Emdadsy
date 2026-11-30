@@ -6,7 +6,13 @@ import { OmsWaybillData, OmsWaybillItem, OmsWaybillPartInfo } from './oms-order.
 import { PDFDocument } from 'pdf-lib';
 import * as XLSX from 'xlsx';
 
-import { shippingLabelReadiness } from './oms-label-ready';
+import {
+  labelCarrierAwb,
+  waybillEligibility,
+  waybillSkipMessage,
+  WAYBILL_SKIP_TEXT,
+  type WaybillSkipReason,
+} from './oms-label-ready';
 import { waybillAddressText } from './oms-waybill-address';
 import { esc, fontFace as cairoFontFace } from './oms-instruction-sheet';
 
@@ -80,25 +86,8 @@ export class OmsWaybillService {
       rawResultMeta?: unknown;
     } | null,
   ): string | undefined {
-    const meta =
-      shipment?.rawResultMeta && typeof shipment.rawResultMeta === 'object'
-        ? (shipment.rawResultMeta as Record<string, unknown>)
-        : null;
-
-    if (!shipment) return undefined;
-    if (isAwbPendingReassignment(meta)) return undefined;
-
-    const storedTracking = shipment.trackingNumber?.trim() || '';
-    if (shipment.providerCode === SILA_SY_CODE) {
-      if (storedTracking && !isSilaPlatformIdentifier(storedTracking, meta)) return storedTracking;
-      const fromCargo = extractSilaCarrierAwb(meta);
-      if (fromCargo) return fromCargo;
-      return undefined;
-    }
-
-    const stored = storedTracking || shipment.externalAwb?.trim() || '';
-    if (!stored || isSilaPlatformIdentifier(stored)) return undefined;
-    return stored;
+    // Shared with the waybill rule (M2-07), so the PDF and the "can print" answer never disagree.
+    return labelCarrierAwb(shipment);
   }
 
   /**
@@ -206,7 +195,21 @@ export class OmsWaybillService {
       });
     }
 
-    let carrierName = 'إمداد اكسبرس (داخلي)';
+    // M2-07: one rule for every waybill output (preview, single PDF, bulk and batch PDF).
+    const waybill = waybillEligibility({
+      status: order.status,
+      outboundStatus: order.outboundOrder?.status,
+      shippingMethod: order.shippingMethod,
+      outboundShippingMethod: order.outboundOrder?.shippingMethod,
+      activeShipment: carrierShipment,
+    });
+    // A carrier order between carriers (old shipment cancelled, new one not created yet) is not
+    // an internal shipment, so it is never labelled as one.
+    const awaitingCarrier =
+      !carrierShipment &&
+      (order.shippingMethod === 'carrier' || order.outboundOrder?.shippingMethod === 'carrier');
+
+    let carrierName = awaitingCarrier ? 'بانتظار شركة الشحن' : 'إمداد اكسبرس (داخلي)';
     let carrierLogoUrl: string | undefined = undefined;
     let isCarrierAwbFromApi = false;
     const carrierTrackingNumber = this.resolveCarrierAwb(carrierShipment);
@@ -286,7 +289,8 @@ export class OmsWaybillService {
       carrier: carrierName,
       carrierLogoUrl,
       isCarrierAwbFromApi,
-      shippingMethod: carrierShipment ? 'carrier' : 'manual',
+      shippingMethod: carrierShipment || awaitingCarrier ? 'carrier' : 'manual',
+      waybill,
       shippingProviderCode:
         carrierShipment?.providerCode ||
         order.outboundOrder?.shippingProviderCode ||
@@ -337,6 +341,15 @@ export class OmsWaybillService {
     filename: string;
   }> {
     const data = await this.getWaybillData(orderId, user);
+    if (!data.waybill.printable && data.waybill.reason) {
+      throw new BadRequestException(
+        `No waybill for ${data.orderNumber}: ${waybillSkipMessage(data.waybill.reason)}`,
+      );
+    }
+    return this.renderWaybillPdf(data);
+  }
+
+  private async renderWaybillPdf(data: OmsWaybillData): Promise<{ buffer: Buffer; filename: string }> {
     if (data.partBarcodes && data.partBarcodes.length > 0) {
       const merged = await PDFDocument.create();
       for (let i = 0; i < data.partBarcodes.length; i++) {
@@ -695,58 +708,88 @@ export class OmsWaybillService {
     return html;
   }
 
-  /** One PDF, one label page per confirmed order, in the batch order that was requested. Page size stays 100×150 mm. */
+  /**
+   * One PDF, one label page per printable order, in the order that was requested (M2-07).
+   * Orders outside the user's company are ignored; every other order that is not printed is
+   * reported with its reason, so the count shown to the user matches the pages in the file.
+   * Page size stays 100×150 mm.
+   */
   async generateCombinedWaybillPdf(
     orderIds: string[],
     user: AuthPrincipal,
-  ): Promise<{ buffer: Buffer; filename: string; count: number }> {
+  ): Promise<{
+    buffer: Buffer;
+    filename: string;
+    count: number;
+    printedOrderNumbers: string[];
+    skipped: Array<{ orderId: string; orderNumber: string; reason: WaybillSkipReason }>;
+  }> {
     const unique = [...new Set(orderIds.map((id) => id.trim()).filter(Boolean))].slice(0, 500);
-    const orders = await this.prisma.omsOrder.findMany({
-      where: {
-        id: { in: unique },
-        ...(user.companyId ? { companyId: user.companyId } : {}),
-      },
-      include: {
-        outboundOrder: { include: { carrierShipments: true } },
-      },
-    });
-    const position = new Map(unique.map((orderId, index) => [orderId, index]));
-    const ready = orders
-      .filter((order) => {
-        const outbound = order.outboundOrder;
-        const created = outbound?.carrierShipments?.find(
-          (shipment) => shipment.status === 'created' && !shipment.supersededAt,
-        );
-        return (
-          shippingLabelReadiness({
-            status: order.status,
-            outboundStatus: outbound?.status,
-            trackingNumber:
-              order.trackingNumber ??
-              outbound?.trackingNumber ??
-              created?.trackingNumber ??
-              created?.externalAwb,
-            hasCreatedCarrierShipment: Boolean(created),
-          }) !== 'not_confirmed'
-        );
-      })
-      .sort((left, right) => (position.get(left.id) ?? 0) - (position.get(right.id) ?? 0));
-    if (ready.length === 0) {
-      throw new BadRequestException('No shipping labels are available for the selected orders.');
-    }
-
     const merged = await PDFDocument.create();
-    for (const order of ready) {
-      const { buffer } = await this.generateWaybillPdf(order.id, user);
+    const printedOrderNumbers: string[] = [];
+    const skipped: Array<{ orderId: string; orderNumber: string; reason: WaybillSkipReason }> = [];
+
+    for (const orderId of unique) {
+      let data: OmsWaybillData;
+      try {
+        data = await this.getWaybillData(orderId, user);
+      } catch (error) {
+        if (error instanceof NotFoundException) continue;
+        throw error;
+      }
+      if (!data.waybill.printable && data.waybill.reason) {
+        skipped.push({ orderId, orderNumber: data.orderNumber, reason: data.waybill.reason });
+        continue;
+      }
+      const { buffer } = await this.renderWaybillPdf(data);
       const source = await PDFDocument.load(buffer);
       const pages = await merged.copyPages(source, source.getPageIndices());
       for (const page of pages) merged.addPage(page);
+      printedOrderNumbers.push(data.orderNumber);
     }
+
+    if (printedOrderNumbers.length === 0) {
+      const counts = OmsWaybillService.skippedCounts(skipped);
+      const reasons = Object.keys(counts) as WaybillSkipReason[];
+      const en = reasons.map((reason) => `${counts[reason]} ${WAYBILL_SKIP_TEXT[reason].en}`).join(', ');
+      const ar = reasons.map((reason) => `${counts[reason]} ${WAYBILL_SKIP_TEXT[reason].ar}`).join('، ');
+      throw new BadRequestException(
+        reasons.length
+          ? `No shipping labels for the selected orders: ${en}. / لا توجد بوالص للطلبات المحددة: ${ar}.`
+          : 'No shipping labels are available for the selected orders. / لا توجد بوالص للطلبات المحددة.',
+      );
+    }
+
     return {
       buffer: Buffer.from(await merged.save()),
-      filename: `shipping-labels-${ready.length}.pdf`,
-      count: ready.length,
+      filename: `shipping-labels-${printedOrderNumbers.length}.pdf`,
+      count: printedOrderNumbers.length,
+      printedOrderNumbers,
+      skipped,
     };
+  }
+
+  static skippedCounts(
+    skipped: Array<{ reason: WaybillSkipReason }>,
+  ): Partial<Record<WaybillSkipReason, number>> {
+    const counts: Partial<Record<WaybillSkipReason, number>> = {};
+    for (const { reason } of skipped) counts[reason] = (counts[reason] ?? 0) + 1;
+    return counts;
+  }
+
+  /** Headers for a labels PDF: how many labels it holds, and why the other orders were skipped. */
+  static labelPdfHeaders(
+    result: { buffer?: Buffer; filename?: string; count: number; skipped: Array<{ reason: WaybillSkipReason }> },
+    setHeader: (name: string, value: string) => void,
+  ): void {
+    if (result.buffer) {
+      setHeader('Content-Type', 'application/pdf');
+      setHeader('Content-Length', String(result.buffer.length));
+    }
+    if (result.filename) setHeader('Content-Disposition', `attachment; filename="${result.filename}"`);
+    setHeader('X-Label-Count', String(result.count));
+    setHeader('X-Label-Skipped', JSON.stringify(OmsWaybillService.skippedCounts(result.skipped)));
+    setHeader('Access-Control-Expose-Headers', 'Content-Disposition, X-Label-Count, X-Label-Skipped');
   }
 
   async exportWaybillsExcel(orderIds: string[], user: AuthPrincipal): Promise<{

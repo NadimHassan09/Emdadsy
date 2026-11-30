@@ -1,4 +1,5 @@
 import { Prisma, type OmsPaymentMethod } from '@prisma/client';
+import type { WaybillEligibility } from './oms-label-ready';
 
 export interface OmsOrderLineExtras {
   unitPrice?: number;
@@ -94,6 +95,8 @@ export interface OmsWaybillData {
   carrierLogoUrl?: string;
   isCarrierAwbFromApi: boolean;
   shippingMethod: 'carrier' | 'manual';
+  /** M2-07: whether this waybill may be printed now, and why not. */
+  waybill: WaybillEligibility;
   shippingProviderCode?: string | null;
   createdAt: string;
   qrCodeData: string;

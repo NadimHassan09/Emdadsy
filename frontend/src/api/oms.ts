@@ -1,4 +1,5 @@
 import { PageResult, api } from './client';
+import type { WaybillSkipCounts, WaybillSkipReason } from '../lib/oms-waybill-selection';
 import type { ShippingConfigPayload, ShippingMethod, ShippingPackageType, ShippingDeliveryType, ShippingPickupType, ShippingPayer } from './shipping';
 
 export type OmsPaymentMethod = 'COD' | 'PREPAID' | 'CREDIT';
@@ -291,6 +292,8 @@ export interface OmsOrderListItem {
   id: string;
   orderNumber: string;
   status: OmsOrderStatus;
+  /** M2-07: the server's answer to "can this waybill be printed now, and why not". */
+  waybill?: { printable: boolean; reason: WaybillSkipReason | null } | null;
   companyId: string;
   company?: { id: string; name: string } | null;
   carrier?: string | null;
@@ -712,6 +715,35 @@ function filenameFromDisposition(disposition: unknown, fallback: string): string
   return match?.[1] || fallback;
 }
 
+/** M2-07: what the server put in a labels PDF (its count wins over what the page expected). */
+export type WaybillPdfResult = { count: number; skipped: WaybillSkipCounts };
+
+function readLabelHeaders(headers: Record<string, unknown>, fallbackCount: number): WaybillPdfResult {
+  const rawCount = Number(headers['x-label-count']);
+  let skipped: WaybillSkipCounts = {};
+  try {
+    const parsed = JSON.parse(String(headers['x-label-skipped'] ?? '{}'));
+    if (parsed && typeof parsed === 'object') skipped = parsed as WaybillSkipCounts;
+  } catch {
+    skipped = {};
+  }
+  return { count: Number.isFinite(rawCount) && rawCount >= 0 ? rawCount : fallbackCount, skipped };
+}
+
+/** A blob request's error body is a Blob, which the client interceptor cannot read: read it here. */
+async function blobRequestError(error: unknown): Promise<unknown> {
+  const data = (error as { response?: { data?: unknown } })?.response?.data;
+  if (!(data instanceof Blob)) return error;
+  try {
+    const body = JSON.parse(await data.text()) as { message?: unknown; error?: { message?: unknown } };
+    const message = body?.error?.message ?? body?.message;
+    const text = Array.isArray(message) ? message.join('; ') : typeof message === 'string' ? message : '';
+    return text ? new Error(text) : error;
+  } catch {
+    return error;
+  }
+}
+
 function saveOmsBlob(data: Blob, filename: string): void {
   const url = URL.createObjectURL(data);
   const anchor = document.createElement('a');
@@ -994,21 +1026,24 @@ export const OmsApi = {
     );
   },
 
-  async downloadWaybillsPdf(orderIds: string[], mode: 'download' | 'print' = 'download'): Promise<void> {
+  async downloadWaybillsPdf(
+    orderIds: string[],
+    mode: 'download' | 'print' = 'download',
+  ): Promise<WaybillPdfResult> {
     const { printPdfBlob } = await import('../lib/print-pdf-blob');
-    const response = await api.post<Blob>(
-      '/oms/orders/waybills/pdf',
-      { orderIds },
-      { responseType: 'blob' },
-    );
-    if (mode === 'print') {
-      printPdfBlob(response.data);
-      return;
-    }
-    saveOmsBlob(
-      response.data,
-      filenameFromDisposition(response.headers['content-disposition'], 'shipping-labels.pdf'),
-    );
+    const response = await api
+      .post<Blob>('/oms/orders/waybills/pdf', { orderIds }, { responseType: 'blob' })
+      .catch(async (error) => {
+        throw await blobRequestError(error);
+      });
+    const result = readLabelHeaders(response.headers, orderIds.length);
+    if (mode === 'print') printPdfBlob(response.data);
+    else
+      saveOmsBlob(
+        response.data,
+        filenameFromDisposition(response.headers['content-disposition'], 'shipping-labels.pdf'),
+      );
+    return result;
   },
 
   async exportWaybillsExcel(orderIds: string[]): Promise<void> {
@@ -1226,17 +1261,21 @@ export const OmsApi = {
     return api.get<OmsBatchDetail>(`/oms/batches/${id}`).then((r) => r.data);
   },
 
-  async downloadBatchLabels(id: string, ids: string[], mode: 'download' | 'print'): Promise<void> {
+  async downloadBatchLabels(id: string, ids: string[], mode: 'download' | 'print'): Promise<WaybillPdfResult> {
     const { printPdfBlob } = await import('../lib/print-pdf-blob');
-    const response = await api.post<Blob>(`/oms/batches/${id}/labels/pdf`, { ids }, { responseType: 'blob' });
-    if (mode === 'print') {
-      printPdfBlob(response.data);
-      return;
-    }
-    saveOmsBlob(
-      response.data,
-      filenameFromDisposition(response.headers['content-disposition'], `shipping-labels-${ids.length}.pdf`),
-    );
+    const response = await api
+      .post<Blob>(`/oms/batches/${id}/labels/pdf`, { ids }, { responseType: 'blob' })
+      .catch(async (error) => {
+        throw await blobRequestError(error);
+      });
+    const result = readLabelHeaders(response.headers, ids.length);
+    if (mode === 'print') printPdfBlob(response.data);
+    else
+      saveOmsBlob(
+        response.data,
+        filenameFromDisposition(response.headers['content-disposition'], `shipping-labels-${result.count}.pdf`),
+      );
+    return result;
   },
 
   async downloadBatchInstructionsPdf(id: string, kind: 'full' | 'picking' | 'packing' = 'full'): Promise<void> {
