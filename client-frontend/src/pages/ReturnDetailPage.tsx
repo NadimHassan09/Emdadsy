@@ -180,12 +180,12 @@ export function ReturnDetailPage(): ReactElement {
               <table className="w-full text-sm">
                 <thead className="bg-surface-card-muted text-xs uppercase text-text-muted font-semibold">
                   <tr>
-                    <th className="px-4 py-2.5 text-left">#</th>
-                    <th className="px-4 py-2.5 text-left">SKU</th>
-                    <th className="px-4 py-2.5 text-left">Product</th>
-                    <th className="px-4 py-2.5 text-right">Expected</th>
-                    <th className="px-4 py-2.5 text-right">Received</th>
-                    <th className="px-4 py-2.5 text-left">Status</th>
+                    <th className="px-4 py-2.5 text-start">#</th>
+                    <th className="px-4 py-2.5 text-start">SKU</th>
+                    <th className="px-4 py-2.5 text-start">Product</th>
+                    <th className="px-4 py-2.5 text-end">Expected</th>
+                    <th className="px-4 py-2.5 text-end">Received</th>
+                    <th className="px-4 py-2.5 text-start">Status</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border-subtle">
@@ -194,10 +194,10 @@ export function ReturnDetailPage(): ReactElement {
                       <td className="px-4 py-2.5 text-text-muted">{line.lineNumber}</td>
                       <td className="px-4 py-2.5 font-mono text-xs text-text-muted">{line.sku}</td>
                       <td className="px-4 py-2.5 font-medium text-text-strong">{line.name}</td>
-                      <td className="px-4 py-2.5 text-right text-text-body">
+                      <td className="px-4 py-2.5 text-end text-text-body">
                         {line.expectedQuantity}
                       </td>
-                      <td className="px-4 py-2.5 text-right font-semibold text-text-strong">
+                      <td className="px-4 py-2.5 text-end font-semibold text-text-strong">
                         {line.receivedQuantity}
                       </td>
                       <td className="px-4 py-2.5 text-text-body">

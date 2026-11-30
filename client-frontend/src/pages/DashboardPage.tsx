@@ -3,11 +3,9 @@ import { Link, useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { Cell, Pie, PieChart, ResponsiveContainer, Tooltip } from 'recharts';
 
-import { Alert, AdvancedFilterSection, Button, ListPageHeader, Skeleton, countNonEmptyFilters, FILTER_COMPACT_SELECT_CLASS, FILTER_FIELD_CONTROL_CLASS } from '@ds';
+import { StatusBadge, Card, Alert, AdvancedFilterSection, Button, ListPageHeader, Skeleton, countNonEmptyFilters, FILTER_COMPACT_SELECT_CLASS, FILTER_FIELD_CONTROL_CLASS } from '@ds';
 
 import { useAuth } from '../auth/AuthContext';
-import { Badge } from '../design-v2/Badge';
-import { Card } from '../design-v2/Card';
 import { useClientOperationalAccess } from '../hooks/useClientOperationalAccess';
 import { isClientArabic } from '../lib/client-ui-language';
 import {
@@ -245,7 +243,7 @@ function TopKpi({
 
   return (
     <Link to={to} className="no-underline block h-full">
-      <Card className={`p-5 h-full border ${tones.card}`} hover>
+      <Card padding="none" className={`p-5 h-full border ${tones.card}`} interactive>
         <div className="flex items-center gap-4">
           <div className={`w-12 h-12 rounded-xl ${tones.bg} flex items-center justify-center shrink-0`}>
             <i className={`fa-solid ${icon} ${tones.text} text-lg`} />
@@ -331,8 +329,9 @@ function FinanceCard({
 
     return (
     <Card
+      padding="none"
       className={`p-4 ${emphasize ? 'border-2 border-brand-500 bg-gradient-to-br from-brand-50/90 to-transparent dark:from-white/[0.04] shadow-lg shadow-brand-600/10' : ''}`}
-      hover
+      interactive
     >
       {to ? (
         <Link to={to} className="no-underline block">
@@ -719,7 +718,7 @@ export function DashboardPage(): ReactElement {
 
       {/* ✓ KEEP — Order movement pie + Order summary status row */}
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-4">
-        <Card className="xl:col-span-4 p-5">
+        <Card padding="none" className="xl:col-span-4 p-5">
           <div className="mb-3">
             <h2 className="text-base font-bold text-text-strong">{t('Order movement')}</h2>
             <p className="text-xs text-text-muted mt-0.5">{t('Last 7 days')}</p>
@@ -771,7 +770,7 @@ export function DashboardPage(): ReactElement {
           </ul>
         </Card>
 
-        <Card className="xl:col-span-8 p-5">
+        <Card padding="none" className="xl:col-span-8 p-5">
           <div className="mb-4">
             <h2 className="text-base font-bold text-text-strong">{t('Order summary')}</h2>
             <p className="text-xs text-text-muted mt-0.5">{t('Where are my orders?')}</p>
@@ -875,7 +874,7 @@ export function DashboardPage(): ReactElement {
       </div>
 
       {/* ✕ REPLACE — was Client Order Performance table → Live inventory (OMS / merchant) */}
-      <Card className="overflow-hidden">
+      <Card padding="none" className="overflow-hidden">
         <div className="p-5 border-b border-border-subtle flex items-center justify-between gap-3">
           <div>
             <h2 className="font-bold text-text-strong">{t('Live inventory')}</h2>
@@ -957,7 +956,7 @@ export function DashboardPage(): ReactElement {
 
       {/* ✕ REPLACE bottom chart | ✓ KEEP financial cards — OMS latest orders + finance stack */}
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-4">
-        <Card className="xl:col-span-8 overflow-hidden">
+        <Card padding="none" className="xl:col-span-8 overflow-hidden">
           <div className="p-5 border-b border-border-subtle flex items-center justify-between gap-3">
             <div>
               <h2 className="font-bold text-text-strong">{t('Orders needing attention')}</h2>
@@ -998,7 +997,7 @@ export function DashboardPage(): ReactElement {
                       <td className="px-5 py-3 text-text-body">{o.recipientName || '—'}</td>
                       <td className="px-5 py-3 text-text-muted text-xs">{o.storeChannel || '—'}</td>
                       <td className="px-5 py-3">
-                        <Badge status={o.status} />
+                        <StatusBadge status={o.status} />
                       </td>
                       <td className="px-5 py-3 text-end font-semibold tabular-nums text-text-strong">
                         {o.total != null ? `${o.total} ${o.currency || ''}`.trim() : '—'}
@@ -1058,7 +1057,7 @@ export function DashboardPage(): ReactElement {
       </div>
 
       {/* OMS merchant activity feed */}
-      <Card className="overflow-hidden">
+      <Card padding="none" className="overflow-hidden">
         <div className="p-5 border-b border-border-subtle">
           <h2 className="font-bold text-text-strong">{t('Recent activity')}</h2>
           <p className="text-xs text-text-muted mt-0.5">{t('What changed today?')}</p>
@@ -1080,7 +1079,7 @@ export function DashboardPage(): ReactElement {
                       <span className="text-[10px] font-bold uppercase text-brand-700 dark:text-brand-400 bg-brand-50 dark:bg-white/5 px-1.5 py-0.5 rounded">
                         {item.kind}
                 </span>
-                      {item.status ? <Badge status={item.status} /> : null}
+                      {item.status ? <StatusBadge status={item.status} /> : null}
                     </div>
                     <div className="text-sm font-semibold text-text-strong truncate">{item.title}</div>
                     <div className="text-xs text-text-muted mt-0.5 line-clamp-2">{item.subtitle}</div>

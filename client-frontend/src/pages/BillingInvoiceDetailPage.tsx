@@ -88,8 +88,8 @@ function ChargeRow({ label, amount, emphasize }: { label: string; amount: string
 
 function TimelineItem({ label, value }: { label: string; value: string }): ReactElement {
   return (
-    <li className="relative pl-5 pb-4 last:pb-0">
-      <span className="absolute left-0 top-1.5 h-2.5 w-2.5 rounded-full bg-brand-500 ring-4 ring-brand-50 dark:ring-white/5" />
+    <li className="relative ps-5 pb-4 last:pb-0">
+      <span className="absolute start-0 top-1.5 h-2.5 w-2.5 rounded-full bg-brand-500 ring-4 ring-brand-50 dark:ring-white/5" />
       <div className="text-xs text-text-muted">{label}</div>
       <div className="text-sm font-medium text-text-strong mt-0.5">{value}</div>
     </li>
@@ -234,11 +234,11 @@ export function BillingInvoiceDetailPage(): ReactElement {
                       <div className="overflow-x-auto">
                         <table className="min-w-full text-sm">
                           <thead>
-                            <tr className="border-b border-[var(--border-subtle)] text-left text-xs text-[var(--text-muted)]">
+                            <tr className="border-b border-[var(--border-subtle)] text-start text-xs text-[var(--text-muted)]">
                               <th className="px-2 py-2">{t('Order')}</th>
                               <th className="px-2 py-2">{t('Status')}</th>
-                              {sec.billed ? <th className="px-2 py-2 text-right">{t('Fulfillment')}</th> : null}
-                              {sec.kind === 'oms' ? <th className="px-2 py-2 text-right">{t('Shipping fee')}</th> : null}
+                              {sec.billed ? <th className="px-2 py-2 text-end">{t('Fulfillment')}</th> : null}
+                              {sec.kind === 'oms' ? <th className="px-2 py-2 text-end">{t('Shipping fee')}</th> : null}
                             </tr>
                           </thead>
                           <tbody>
@@ -246,9 +246,9 @@ export function BillingInvoiceDetailPage(): ReactElement {
                               <tr key={`${sec.kind}-${o.orderNumber}`} className="border-b border-[var(--border-subtle)]/60">
                                 <td className="px-2 py-2 font-mono">{o.orderNumber}</td>
                                 <td className="px-2 py-2">{o.status.replace(/_/g, ' ')}</td>
-                                {sec.billed ? <td className="px-2 py-2 text-right">{o.charged && o.fulfillmentFee != null ? `$${o.fulfillmentFee}` : '—'}</td> : null}
+                                {sec.billed ? <td className="px-2 py-2 text-end">{o.charged && o.fulfillmentFee != null ? `$${o.fulfillmentFee}` : '—'}</td> : null}
                                 {sec.kind === 'oms' ? (
-                                  <td className="px-2 py-2 text-right">
+                                  <td className="px-2 py-2 text-end">
                                     {o.shippingFee == null ? '—' : `$${o.shippingFee}${o.shippingFeeAlreadySettled ? ` (${t('already deducted')})` : ''}`}
                                   </td>
                                 ) : null}
@@ -259,8 +259,8 @@ export function BillingInvoiceDetailPage(): ReactElement {
                             <tfoot>
                               <tr className="font-semibold">
                                 <td className="px-2 py-2" colSpan={2}>{t('Total')}</td>
-                                {sec.billed ? <td className="px-2 py-2 text-right">${sec.fulfillmentTotal}</td> : null}
-                                {sec.kind === 'oms' ? <td className="px-2 py-2 text-right">{sec.shippingTotal ? `$${sec.shippingTotal}` : '—'}</td> : null}
+                                {sec.billed ? <td className="px-2 py-2 text-end">${sec.fulfillmentTotal}</td> : null}
+                                {sec.kind === 'oms' ? <td className="px-2 py-2 text-end">{sec.shippingTotal ? `$${sec.shippingTotal}` : '—'}</td> : null}
                               </tr>
                             </tfoot>
                           ) : null}
@@ -334,7 +334,7 @@ export function BillingInvoiceDetailPage(): ReactElement {
           </DetailSection>
 
           <DetailSection title={t('Invoice timeline')}>
-            <ul className="border-l border-border ml-1.5 space-y-0">
+            <ul className="border-s border-border ms-1.5 space-y-0">
               <TimelineItem label={t('Invoice created')} value={formatDate(data.createdAt)} />
               {data.issuedAt ? (
                 <TimelineItem label={t('Invoice issued')} value={formatDate(data.issuedAt)} />

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState, type ReactElement } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 
-import { Alert, Badge, Button, EmptyState, Skeleton, StatusCardNav, STATUS_CARD_TONES, type StatusCardItem } from '@ds';
+import { Card, ListPageHeader, TableFooterPagination, useDebouncedValue, Alert, Badge, Button, EmptyState, Skeleton, StatusCardNav, STATUS_CARD_TONES, type StatusCardItem } from '@ds';
 import {
   CHUNK_SIZE_STANDARD,
   useChunkedServerPagination,
@@ -11,10 +11,6 @@ import { useCachedState } from '../hooks/useCachedState';
 
 import { useAuth } from '../auth/AuthContext';
 import { AnchoredDropdown } from '../components/AnchoredDropdown';
-import { Card } from '../design-v2/Card';
-import { ListPageHeader } from '../design-v2/ListPageHeader';
-import { TableFooterPagination } from '../design-v2/TableFooterPagination';
-import { useDebouncedValue } from '../design-v2/useDebouncedValue';
 import { useClientOperationalAccess } from '../hooks/useClientOperationalAccess';
 import { isClientArabic } from '../lib/client-ui-language';
 import { isClientAdmin } from '../lib/rbac';
@@ -334,31 +330,31 @@ export function ProductsPage(): ReactElement {
         onChange={(val) => setStatusFilter(val as any)}
       />
 
-      <Card className="p-4">
+      <Card padding="none" className="p-4">
         <div className="relative">
-          <i className="fa-solid fa-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-text-faint text-xs" />
+          <i className="fa-solid fa-magnifying-glass absolute left-3 rtl:left-auto rtl:right-3 top-1/2 -translate-y-1/2 text-text-faint text-xs" />
           <input
             type="search"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder={t('Search name or SKU...')}
-            className="w-full pl-9 pr-4 py-2 bg-surface-sunken border border-border-strong text-text-strong placeholder:text-text-faint rounded-lg text-sm input-premium"
+            className="w-full pl-9 pr-4 rtl:pl-4 rtl:pr-9 py-2 bg-surface-sunken border border-border-strong text-text-strong placeholder:text-text-faint rounded-lg text-sm focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/20"
           />
         </div>
       </Card>
 
-      <Card className="overflow-hidden">
+      <Card padding="none" className="overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
             <thead className="bg-surface-card-muted text-xs uppercase text-text-muted font-semibold">
               <tr>
-                <th className="px-5 py-3 text-left">{t('Product')}</th>
-                <th className="px-5 py-3 text-left">{t('SKU')}</th>
-                <th className="px-5 py-3 text-right">{t('Available')}</th>
-                <th className="px-5 py-3 text-right">{t('Reserved')}</th>
-                <th className="px-5 py-3 text-right">{t('On hand')}</th>
-                <th className="px-5 py-3 text-left">{t('Status')}</th>
-                <th className="px-5 py-3 text-right">{t('Actions')}</th>
+                <th className="px-5 py-3 text-start">{t('Product')}</th>
+                <th className="px-5 py-3 text-start">{t('SKU')}</th>
+                <th className="px-5 py-3 text-end">{t('Available')}</th>
+                <th className="px-5 py-3 text-end">{t('Reserved')}</th>
+                <th className="px-5 py-3 text-end">{t('On hand')}</th>
+                <th className="px-5 py-3 text-start">{t('Status')}</th>
+                <th className="px-5 py-3 text-end">{t('Actions')}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-border-subtle">
@@ -449,13 +445,13 @@ export function ProductsPage(): ReactElement {
                         </div>
                       </td>
                       <td className="px-5 py-3.5 text-text-body font-mono text-xs">{p.sku}</td>
-                      <td className="px-5 py-3.5 text-right font-semibold tabular-nums text-text-strong">
+                      <td className="px-5 py-3.5 text-end font-semibold tabular-nums text-text-strong">
                         {fmtQty(p.totalAvailable ?? String(available))}
                       </td>
-                      <td className="px-5 py-3.5 text-right tabular-nums text-text-muted">
+                      <td className="px-5 py-3.5 text-end tabular-nums text-text-muted">
                         {fmtQty(p.totalReserved)}
                       </td>
-                      <td className="px-5 py-3.5 text-right tabular-nums text-text-body">
+                      <td className="px-5 py-3.5 text-end tabular-nums text-text-body">
                         {fmtQty(p.totalOnHand ?? String(onHand))}
                       </td>
                       <td className="px-5 py-3.5">
@@ -463,7 +459,7 @@ export function ProductsPage(): ReactElement {
                           {healthLabel}
                         </Badge>
                       </td>
-                      <td className="px-5 py-3.5 text-right">
+                      <td className="px-5 py-3.5 text-end">
                         <div className="inline-flex" onClick={(e) => e.stopPropagation()}>
                           <AnchoredDropdown
                             open={openActionId === p.id}

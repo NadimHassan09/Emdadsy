@@ -2,10 +2,8 @@ import type { ReactElement, ReactNode } from 'react';
 import { isAxiosError } from 'axios';
 import { Link, useParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { Alert, Card, Skeleton } from '@ds';
+import { StatusBadge, ListPageHeader, Alert, Card, Skeleton } from '@ds';
 
-import { Badge } from '../design-v2/Badge';
-import { ListPageHeader } from '../design-v2/ListPageHeader';
 import { isClientArabic } from '../lib/client-ui-language';
 import { fetchClientProduct } from '../services/clientProductsService';
 
@@ -146,7 +144,7 @@ export function ProductDetailPage(): ReactElement {
               <span className="min-w-0 truncate">{data?.name ?? t('Product details')}</span>
               {data ? (
                 <span className="shrink-0">
-                  <Badge status={data.status} />
+                  <StatusBadge status={data.status} />
                 </span>
               ) : null}
             </span>

@@ -34,10 +34,10 @@ const UOM_OPTIONS = [
 
 const GENERATE_BUTTON_CLASS =
   `${FILTER_PRIMARY_BUTTON_CLASS} !h-11 shrink-0 whitespace-nowrap ` +
-  '!rounded-l-none !rounded-r-[10px] !border-l-0 px-3 py-0 text-xs sm:text-sm';
+  '!rounded-s-none !rounded-e-[10px] !border-s-0 px-3 py-0 text-xs sm:text-sm';
 
 const JOINED_INPUT_CLASS =
-  `${FILTER_FIELD_CONTROL_CLASS} !rounded-r-none border-r-0 focus:z-10`;
+  `${FILTER_FIELD_CONTROL_CLASS} !rounded-e-none border-e-0 focus:z-10`;
 
 function label(text: string, isArabic: boolean): string {
   if (!isArabic) return text;

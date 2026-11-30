@@ -351,7 +351,7 @@ export function DeliveryLocationMap({
           )}
         </MapContainer>
 
-        <div className="absolute bottom-2 left-2 right-2 z-[1000] flex flex-wrap items-center justify-between gap-2">
+        <div className="absolute bottom-2 inset-x-2 z-[1000] flex flex-wrap items-center justify-between gap-2">
           <p className="rounded bg-white/95 px-2 py-1 text-[11px] text-text-muted shadow">
             {hasDraft
               ? t(

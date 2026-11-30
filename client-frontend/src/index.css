@@ -1,31 +1,21 @@
 @import '../../shared/design-system-next/globals.css';
 
-/* Client portal chrome (glass / tabs). hover-lift + animate-enter live in @ds globals. */
-.glass {
-  background: rgba(255, 255, 255, 0.72);
-  backdrop-filter: blur(16px) saturate(1.8);
+@import './styles/arabic-font.css';
+
+/*
+ * One font stack for both languages: Inter for Latin text and digits, then the Arabic face for
+ * Arabic letters (an Arabic name on an English page renders properly too). Overrides the shared
+ * tokens so `body`, `[lang='ar']` and Tailwind `font-sans` all resolve to it.
+ */
+:root {
+  --font-sans: 'Inter', 'EMDAD Arabic', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto,
+    'Noto Sans', sans-serif;
+  --font-arabic: 'Inter', 'EMDAD Arabic', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Tahoma,
+    sans-serif;
 }
-.input-premium:focus {
-  border-color: var(--color-brand-500);
-  box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.12);
-  outline: none;
-}
-.tab-active {
-  position: relative;
-}
-.tab-active::after {
-  content: '';
-  position: absolute;
-  bottom: -1px;
-  left: 0;
-  right: 0;
-  height: 2px;
-  background: #10b981;
-  border-radius: 2px 2px 0 0;
-}
-#client-portal-root,
-#client-portal-root body {
-  font-family: 'Inter', system-ui, sans-serif;
+
+/* Inter reads best slightly tightened; Arabic letters must never be tracked (it breaks joining). */
+html:not([dir='rtl']) #client-portal-root {
   letter-spacing: -0.011em;
 }
 #client-portal-root ::-webkit-scrollbar {
@@ -36,7 +26,7 @@
   background: transparent;
 }
 #client-portal-root ::-webkit-scrollbar-thumb {
-  background: #cbd5e1;
+  background: var(--border-strong);
   border-radius: 10px;
 }
 

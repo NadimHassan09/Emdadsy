@@ -523,7 +523,7 @@ export function CreateOutboundOrderPage(): ReactElement {
           {shortages.length > 0 ? (
             <div className="rounded-md border border-status-danger-border bg-status-danger-bg p-3 text-xs text-status-danger-fg">
               <strong className="block">{t('Order cannot be created — insufficient stock:')}</strong>
-              <ul className="mt-1 list-disc pl-4">
+              <ul className="mt-1 list-disc ps-4">
                 {shortages.map((s) => {
                   const p = products.data?.items.find((x) => x.id === s.productId);
                   return (

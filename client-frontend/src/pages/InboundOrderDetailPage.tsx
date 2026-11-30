@@ -149,12 +149,12 @@ export function InboundOrderDetailPage(): ReactElement {
               <table className="w-full text-sm">
                 <thead className="bg-surface-card-muted text-xs uppercase text-text-muted font-semibold">
                   <tr>
-                    <th className="px-4 py-2.5 text-left">#</th>
-                    <th className="px-4 py-2.5 text-left">Image</th>
-                    <th className="px-4 py-2.5 text-left">Product</th>
-                    <th className="px-4 py-2.5 text-left">SKU</th>
-                    <th className="px-4 py-2.5 text-right">Expected</th>
-                    <th className="px-4 py-2.5 text-right">Received</th>
+                    <th className="px-4 py-2.5 text-start">#</th>
+                    <th className="px-4 py-2.5 text-start">Image</th>
+                    <th className="px-4 py-2.5 text-start">Product</th>
+                    <th className="px-4 py-2.5 text-start">SKU</th>
+                    <th className="px-4 py-2.5 text-end">Expected</th>
+                    <th className="px-4 py-2.5 text-end">Received</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border-subtle">
@@ -187,10 +187,10 @@ export function InboundOrderDetailPage(): ReactElement {
                         <td className="px-4 py-2.5 font-mono text-xs text-text-muted">
                           {line.product.sku}
                         </td>
-                        <td className="px-4 py-2.5 text-right text-text-body">
+                        <td className="px-4 py-2.5 text-end text-text-body">
                           {fmtQty(line.expectedQuantity)}
                         </td>
-                        <td className="px-4 py-2.5 text-right font-semibold text-text-strong">
+                        <td className="px-4 py-2.5 text-end font-semibold text-text-strong">
                           {fmtQty(line.receivedQuantity)}
                         </td>
                       </tr>
