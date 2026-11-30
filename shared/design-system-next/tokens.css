@@ -260,7 +260,7 @@
                    'Segoe UI', Roboto, Ubuntu, Cantarell, 'Noto Sans', sans-serif;
     --font-mono:   'JetBrains Mono', 'Fira Code', ui-monospace, SFMono-Regular,
                    Menlo, Consolas, monospace;
-    --font-arabic: 'IBM Plex Arabic', 'Noto Naskh Arabic', 'Cairo',
+    --font-arabic: 'IBM Plex Sans Arabic', 'Noto Naskh Arabic', 'Cairo',
                    'Segoe UI', Tahoma, Arial, sans-serif;
 
     --text-2xs: 0.6429rem;
