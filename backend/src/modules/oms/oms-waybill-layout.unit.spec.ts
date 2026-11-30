@@ -66,6 +66,12 @@ describe('shipping waybill label layout', () => {
       threePages: number;
       manyPages: number;
       qrHeight: number;
+      longPages: number;
+      longLines: number;
+      longCut: boolean;
+      longFitsWidth: boolean;
+      partPages: number;
+      bulkLongPages: number;
     };
 
     expect(report.onePages).toBe(1);
@@ -80,5 +86,13 @@ describe('shipping waybill label layout', () => {
     expect(report.manyPages).toBe(1);
     expect(report.qrHeight).toBeGreaterThan(60);
     expect(report.qrHeight).toBeLessThan(100);
+
+    // M2-05: a 546-character street with a 200-character word still fits one label.
+    expect(report.longPages).toBe(1);
+    expect(report.longLines).toBeLessThanOrEqual(3);
+    expect(report.longCut).toBe(true);
+    expect(report.longFitsWidth).toBe(true);
+    expect(report.partPages).toBe(1);
+    expect(report.bulkLongPages).toBe(3);
   }, 120_000);
 });
