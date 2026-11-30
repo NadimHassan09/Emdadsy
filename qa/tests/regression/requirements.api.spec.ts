@@ -6,7 +6,7 @@ import { execFileSync } from 'node:child_process';
 import { newApi, itemsOf, unwrap, ZERO_UUID } from '../../lib/api';
 import { note, blocked } from '../../lib/tags';
 import { creds } from '../../lib/env';
-import { as, getJson, list, collect, num, src } from './_rg';
+import { as, getJson, list, collect, num, src, clientCompanyId } from './_rg';
 
 // covers: RG-101, RG-105, RG-106, RG-108, RG-109, RG-110, RG-114, RG-120, RG-121, RG-122, RG-123, RG-124, RG-125, RG-126, RG-127, RG-129, RG-131, RG-132, RG-133
 /**
@@ -29,7 +29,7 @@ test.describe('RG requirements — API', () => {
     const pdf = await c.api.get(`oms/orders/${order.id}/waybill/pdf`, { headers: c.h });
     expect(pdf.status(), 'waybill pdf').toBe(200);
     expect((await pdf.body()).subarray(0, 4).toString()).toBe('%PDF');
-    const t = await c.api.get('oms/orders/import/template', { headers: c.h });
+    const t = await c.api.get(`oms/orders/import/template?companyId=${await clientCompanyId(c)}`, { headers: c.h });
     expect(t.status()).toBe(200);
     expect((await t.body()).subarray(0, 2).toString(), 'xlsx = zip').toBe('PK');
     const prov = await getJson(c, 'shipping/providers');
@@ -118,13 +118,15 @@ test.describe('RG requirements — API', () => {
   test('[RG-114] import template has instructions and dropdowns covering all 14 governorates (B16/B22/B23) @blocking @P1', async () => {
     note('S: 06 RG-114 (E2E-OMS-010, UT-IMP-002)', 'the .xlsx has an instruction sheet, list-type data validations, and all 14 governorates somewhere in its lists');
     const c = await as('SUPERADMIN');
-    const t = await c.api.get('oms/orders/import/template', { headers: c.h });
+    const t = await c.api.get(`oms/orders/import/template?companyId=${await clientCompanyId(c)}`, { headers: c.h });
     expect(t.status()).toBe(200);
     const f = path.join(os.tmpdir(), `qa-rg114-${process.pid}.xlsx`);
     fs.writeFileSync(f, await t.body());
     const xml = execFileSync('unzip', ['-p', f, '*.xml'], { maxBuffer: 64 * 1024 * 1024 }).toString('utf8');
     const wb = execFileSync('unzip', ['-p', f, 'xl/workbook.xml']).toString('utf8');
-    expect(/instruction|تعليمات|guide|إرشاد|ملاحظ/i.test(wb), 'instruction sheet'.concat(' — expected ', String(/instruction|تعليمات|guide|إرشاد|ملاحظ/i))).toBeTruthy();
+    // M2-04: the online-orders guide sheet is called "How to fill".
+    const guide = /instruction|how to fill|تعليمات|guide|إرشاد|ملاحظ/i;
+    expect(guide.test(wb), 'instruction sheet'.concat(' — expected ', String(guide))).toBeTruthy();
     expect(/<dataValidation[^>]+type="list"/.test(xml), 'dropdown validations'.concat(' — expected ', String(/<dataValidation[^>]+type="list"/))).toBeTruthy();
     const hay = norm(xml);
     expect(GOVS.filter((g) => !hay.includes(norm(g))), 'governorates missing from the template').toEqual([]);

@@ -1,8 +1,15 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useRef, useState, type ChangeEvent } from 'react';
 
-import { Button } from '@ds';
+import { Alert, Button } from '@ds';
 
+import {
+  ONLINE_ORDERS_IMPORT_ACCEPT,
+  onlineOrdersTemplateNotice,
+  templateProblemMessage,
+  templateProblemOf,
+  type TemplateProblem,
+} from '../../../../shared/lib/order-import-template';
 import { CompaniesApi } from '../../api/companies';
 import {
   OmsApi,
@@ -43,11 +50,14 @@ function downloadText(filename: string, body: string): void {
 
 export function OmsOrdersImportModal({ open, onClose, onImported }: Props) {
   const toast = useToast();
-  const { t } = useWmsTranslation();
+  const { t, isArabic } = useWmsTranslation();
+  const lang = isArabic ? 'ar' : 'en';
   const inputRef = useRef<HTMLInputElement>(null);
   const [companyId, setCompanyId] = useState('');
   const [file, setFile] = useState<File | null>(null);
   const [result, setResult] = useState<any | null>(null);
+  const [problem, setProblem] = useState<TemplateProblem | null>(null);
+  const [downloading, setDownloading] = useState(false);
 
   const companiesQuery = useQuery({
     queryKey: QK.companies,
@@ -63,7 +73,16 @@ export function OmsOrdersImportModal({ open, onClose, onImported }: Props) {
     setCompanyId('');
     setFile(null);
     setResult(null);
+    setProblem(null);
     if (inputRef.current) inputRef.current.value = '';
+  };
+
+  const downloadTemplate = () => {
+    if (!companyId) return;
+    setDownloading(true);
+    OmsApi.downloadImportTemplate(companyId)
+      .catch((err: Error) => toast.error(err.message))
+      .finally(() => setDownloading(false));
   };
 
   const close = () => {
@@ -84,18 +103,37 @@ export function OmsOrdersImportModal({ open, onClose, onImported }: Props) {
           `تم استيراد ${imported} طلب/طلبات. فشل: ${failed}.`,
         ]),
       );
+      setProblem(null);
       onImported();
     },
-    onError: (err: Error) => toast.error(err.message),
+    onError: (err: Error) => {
+      const p = templateProblemOf(err);
+      setProblem(p);
+      if (!p) toast.error(err.message);
+    },
   });
 
   const onFile = (e: ChangeEvent<HTMLInputElement>) => {
     const next = e.target.files?.[0] ?? null;
     setFile(next);
     setResult(null);
+    setProblem(null);
   };
 
   const busy = importMut.isPending;
+  const notice = onlineOrdersTemplateNotice(lang);
+  const problemText = problem ? templateProblemMessage(problem, lang) : null;
+  const downloadButton = (label: string) => (
+    <Button
+      variant="secondary"
+      size="sm"
+      disabled={!companyId || busy || downloading}
+      loading={downloading}
+      onClick={downloadTemplate}
+    >
+      {label}
+    </Button>
+  );
 
   return (
     <Modal
@@ -120,10 +158,10 @@ export function OmsOrdersImportModal({ open, onClose, onImported }: Props) {
       }
     >
       <div className="space-y-4 text-sm text-text-body">
-        <p>
+        <p className="text-text-muted">
           {t([
-            'Pick a client, download the client CSV/Excel template, then upload once. Same validation as the client portal (complete rows only). The street / detailed address is optional.',
-            'اختر عميلًا، نزّل قالب العميل CSV/Excel، ثم ارفع الملف مرة واحدة. نفس قواعد التحقق في بوابة العميل (صفوف مكتملة فقط). حقل العنوان التفصيلي (الشارع) اختياري.',
+            "Pick the client first. The template lists that client's products, so each client gets their own copy.",
+            'اختر العميل أولاً. القالب يعرض منتجات هذا العميل، لذلك لكل عميل نسخته الخاصة.',
           ])}
         </p>
 
@@ -139,28 +177,31 @@ export function OmsOrdersImportModal({ open, onClose, onImported }: Props) {
           />
         </div>
 
-        <div className="flex flex-wrap gap-2">
-          <Button
-            variant="secondary"
-            size="sm"
-            disabled={!companyId || busy}
-            onClick={() => {
-              void OmsApi.downloadImportTemplate().catch((err: Error) => toast.error(err.message));
-            }}
-          >
-            {t(['Download client template', 'تنزيل قالب العميل'])}
-          </Button>
-        </div>
+        <Alert
+          variant="info"
+          title={notice.title}
+          description={notice.body}
+          action={downloadButton(t(['Download client template', 'تنزيل قالب العميل']))}
+        />
 
         <div>
           <input
             ref={inputRef}
             type="file"
-            accept=".csv,.xlsx,.xls,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+            accept={ONLINE_ORDERS_IMPORT_ACCEPT}
             disabled={!companyId || busy}
             onChange={onFile}
           />
         </div>
+
+        {problemText ? (
+          <Alert
+            variant="warning"
+            title={problemText.title}
+            description={problemText.body}
+            action={downloadButton(t(['Download the latest template', 'نزّل أحدث قالب']))}
+          />
+        ) : null}
 
         {result ? (
           <div className="rounded-lg border border-border-subtle bg-surface-card-muted/50 p-3 space-y-2">

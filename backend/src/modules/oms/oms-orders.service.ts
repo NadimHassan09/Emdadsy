@@ -460,6 +460,16 @@ export class OmsOrdersService {
     });
   }
 
+  /** M2-04: the trader's active products for the SKU drop-down of the import template. */
+  async listProductsForImportTemplate(companyId: string): Promise<Array<{ sku: string; name: string }>> {
+    return this.prisma.product.findMany({
+      where: { companyId, status: 'active' },
+      select: { sku: true, name: true },
+      orderBy: { sku: 'asc' },
+      take: 5000,
+    });
+  }
+
   /**
    * Reuse create-path business checks without writing (import validate phase).
    * Throws the same BadRequest/NotFound as create would.

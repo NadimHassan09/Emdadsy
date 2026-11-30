@@ -1,3 +1,4 @@
+import { ONLINE_ORDERS_TEMPLATE_FILENAME } from '../../../shared/lib/order-import-template';
 import { PageResult, api } from './client';
 import type { WaybillSkipCounts, WaybillSkipReason } from '../lib/oms-waybill-selection';
 import type { ShippingConfigPayload, ShippingMethod, ShippingPackageType, ShippingDeliveryType, ShippingPickupType, ShippingPayer } from './shipping';
@@ -896,13 +897,15 @@ export const OmsApi = {
     URL.revokeObjectURL(url);
   },
 
-  async downloadImportTemplate(): Promise<void> {
+  /** M2-04 — the chosen client's own template (their products fill the SKU list). */
+  async downloadImportTemplate(companyId: string): Promise<void> {
     const response = await api.get<Blob>('/oms/orders/import/template', {
+      params: { companyId },
       responseType: 'blob',
     });
     const disposition = response.headers['content-disposition'] as string | undefined;
     const match = disposition?.match(/filename="([^"]+)"/);
-    const filename = match?.[1] ?? 'oms-orders-import-template.csv';
+    const filename = match?.[1] ?? ONLINE_ORDERS_TEMPLATE_FILENAME;
     const url = URL.createObjectURL(response.data);
     const anchor = document.createElement('a');
     anchor.href = url;

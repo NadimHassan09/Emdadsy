@@ -29,7 +29,7 @@ import {
 import { ClientUser } from '../auth/client-user.decorator';
 import { JwtClientAuthGuard } from '../auth/jwt-client-auth.guard';
 import { ClientOmsExportService } from '../order-export/client-oms-export.service';
-import { sendImportTemplateResponse } from '../order-import/import-template-xlsx';
+import { sendXlsxTemplateResponse } from '../order-import/import-template-xlsx';
 import { OmsClientImportService } from '../order-import/oms-client-import.service';
 import { ClientOmsOrdersService } from './client-oms-orders.service';
 import {
@@ -76,18 +76,11 @@ export class ClientOmsOrdersController {
     return this.oms.statusSummary(client, query);
   }
 
+  /** M2-04: always the Excel template, listing this trader's own products. */
   @Get('orders/import/template')
   @Header('Cache-Control', 'no-store')
-  async importTemplate(
-    @Query('format') format: string | undefined,
-    @Res() res: Response,
-  ) {
-    await sendImportTemplateResponse(
-      res,
-      format,
-      () => this.importSvc.getImportTemplate(),
-      () => this.importSvc.getImportTemplateXlsx(),
-    );
+  async importTemplate(@ClientUser() client: ClientPrincipal, @Res() res: Response) {
+    await sendXlsxTemplateResponse(res, () => this.importSvc.getImportTemplateXlsx(client.companyId));
   }
 
   @Post('orders/import')

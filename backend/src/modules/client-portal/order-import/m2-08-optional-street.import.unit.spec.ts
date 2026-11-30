@@ -9,6 +9,7 @@ import { ShippingGeoService } from '../../shipping/shipping-geo.service';
 import { OmsClientImportService } from './oms-client-import.service';
 import { OMS_CLIENT_IMPORT_REQUIRED_COLUMNS } from './oms-client-import.schema';
 import { buildOmsImportTemplateXlsx } from './import-template-xlsx';
+import { OMS_TEMPLATE_STAMP, OMS_TEMPLATE_VERSION } from './oms-import-template-stamp';
 import { canonicalApiDocs } from '../external-api/canonical-api-docs';
 
 /**
@@ -65,6 +66,15 @@ describe('M2-08 optional street — Excel import', () => {
   function xlsxBuffer(rows: unknown[][]): Buffer {
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(rows), 'Orders');
+    // M2-04: only files made from our template (fixed stamp) are accepted.
+    XLSX.utils.book_append_sheet(
+      wb,
+      XLSX.utils.aoa_to_sheet([
+        ['stamp', OMS_TEMPLATE_STAMP],
+        ['version', OMS_TEMPLATE_VERSION],
+      ]),
+      '_emdad',
+    );
     return XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' });
   }
 
@@ -146,9 +156,10 @@ describe('M2-08 optional street — Excel import', () => {
   });
 
   it('D4: the template help (ar/en) no longer says the street is required or more than 10 characters', async () => {
-    const { buffer } = await buildOmsImportTemplateXlsx();
+    const { buffer } = await buildOmsImportTemplateXlsx([]);
     const wb = XLSX.read(buffer, { type: 'buffer' });
-    const text = (XLSX.utils.sheet_to_json(wb.Sheets.Instructions, { header: 1 }) as unknown[][])
+    // M2-04: the guide sheet is now "How to fill".
+    const text = (XLSX.utils.sheet_to_json(wb.Sheets['How to fill'], { header: 1 }) as unknown[][])
       .flat()
       .map(String)
       .join('\n');

@@ -2,12 +2,9 @@ import ExcelJS from 'exceljs';
 
 import {
   buildInboundImportTemplateXlsx,
-  buildOmsImportTemplateXlsx,
   buildOutboundImportTemplateXlsx,
   excelColumnLetter,
 } from './import-template-xlsx';
-import { parseSpreadsheetTable } from './spreadsheet.parse';
-import { OMS_CLIENT_IMPORT_HEADERS } from './oms-client-import.schema';
 import {
   validateImportCountryCode,
   validateImportRecipientPhone,
@@ -23,33 +20,7 @@ describe('excelColumnLetter', () => {
 });
 
 describe('OMS import template xlsx', () => {
-  it('builds a workbook with Orders, Instructions, Lists, Areas and dropdowns', async () => {
-    const { filename, buffer, meta } = await buildOmsImportTemplateXlsx();
-    expect(filename).toBe('oms-orders-import-template.xlsx');
-    expect(buffer.byteLength).toBeGreaterThan(10_000);
-    expect(meta.governorateCount).toBe(14);
-    expect(meta.cityCount).toBeGreaterThan(100);
-    expect(meta.areaCount).toBeGreaterThan(1000);
-
-    const workbook = new ExcelJS.Workbook();
-    await workbook.xlsx.load(buffer as unknown as ArrayBuffer);
-    expect(workbook.getWorksheet('Orders')).toBeTruthy();
-    expect(workbook.getWorksheet('Instructions')).toBeTruthy();
-    expect(workbook.getWorksheet('Lists')).toBeTruthy();
-    expect(workbook.getWorksheet('Areas')).toBeTruthy();
-
-    const orders = workbook.getWorksheet('Orders')!;
-    const headers = (orders.getRow(1).values as unknown[]).slice(1).map(String);
-    for (const h of OMS_CLIENT_IMPORT_HEADERS) {
-      expect(headers).toContain(h);
-    }
-    expect(headers).not.toContain('currency');
-
-    // Parsed import table should read Orders (not Instructions)
-    const table = parseSpreadsheetTable(buffer, 'oms-orders-import-template.xlsx');
-    expect(table[0]?.[0]).toBe('order_number');
-    expect(table.some((r) => r[0] === 'WA-20260901-001')).toBe(true);
-  }, 60_000);
+  // The online-orders template is covered by m2-04-template.unit.spec.ts.
 
   it('builds inbound and outbound xlsx templates with Instructions', async () => {
     const inbound = await buildInboundImportTemplateXlsx();

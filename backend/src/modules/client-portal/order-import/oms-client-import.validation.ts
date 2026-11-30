@@ -169,8 +169,9 @@ export function validateImportCountryCode(
   if (!trimmed) {
     return { ok: false, message: 'Country code is required.' };
   }
-  // Accept "+963", "963", "SY", "SYR" — strip leading + and spaces.
-  const cleaned = trimmed.replace(/\s+/g, '').replace(/^\+/, '');
+  // Accept "+963", "963", "SY", "SYR" and the template drop-down values ("963 Syria", M2-04).
+  const withoutName = trimmed.replace(/^(\+?\s*\d+)\s+[^\d+].*$/, '$1');
+  const cleaned = withoutName.replace(/\s+/g, '').replace(/^\+/, '');
   const upper = cleaned.toUpperCase();
   let callingCode: string;
   if (upper === 'SY' || upper === 'SYR') {
@@ -293,28 +294,33 @@ export function validateImportAsciiNonNegativeInt(
   return { ok: true, value: n };
 }
 
-const ASCII_DECIMAL_POSITIVE_PATTERN = /^\d+(\.\d+)?$/;
+/**
+ * M2-04 — numbers as traders type them: Arabic digits (٠-٩, ۰-۹), the Arabic decimal sign (٫)
+ * and thousands sign (٬) are converted; spaces are dropped. "١٢٫٥" → "12.5".
+ */
+export function normalizeImportNumberText(raw: string): string {
+  return normalizeArabicIndicDigits(String(raw ?? '').trim())
+    .replace(/٫/g, '.')
+    .replace(/٬/g, '')
+    .replace(/\s+/g, '');
+}
+
+const SIGNED_DECIMAL = /^-?\d+(\.\d+)?$/;
+const MAX_DECIMALS = 4;
 
 export function validateImportPositiveQuantity(
   raw: string,
   fieldLabel: string,
 ): { ok: true; value: number } | { ok: false; message: string } {
-  const value = raw.trim();
+  const value = normalizeImportNumberText(raw);
   if (!value) {
     return { ok: false, message: `${fieldLabel} is required.` };
   }
-  if (!ASCII_DECIMAL_POSITIVE_PATTERN.test(value)) {
-    return {
-      ok: false,
-      message: `${fieldLabel} must contain English digits only (0-9) and optional decimal point, with no letters, symbols, or Arabic digits.`,
-    };
+  if (!SIGNED_DECIMAL.test(value)) {
+    return { ok: false, message: `${fieldLabel} must be a number, for example 2.` };
   }
-  const parts = value.split('.');
-  if (parts[1] && parts[1].length > 4) {
-    return {
-      ok: false,
-      message: `${fieldLabel} cannot have more than 4 decimal places.`,
-    };
+  if ((value.split('.')[1] ?? '').length > MAX_DECIMALS) {
+    return { ok: false, message: `${fieldLabel} cannot have more than ${MAX_DECIMALS} decimal places.` };
   }
   const n = Number(value);
   if (!Number.isFinite(n) || n <= 0) {
@@ -323,3 +329,72 @@ export function validateImportPositiveQuantity(
   return { ok: true, value: n };
 }
 
+/** M2-04 — unit price: decimals allowed like the order form (up to 4 places, 0 or more). */
+export function validateImportUnitPrice(
+  raw: string,
+): { ok: true; value: number } | { ok: false; message: string } {
+  const value = normalizeImportNumberText(raw);
+  if (!value) {
+    return { ok: false, message: 'Unit price is required.' };
+  }
+  if (!SIGNED_DECIMAL.test(value)) {
+    return { ok: false, message: 'Unit price must be a number, for example 12.50.' };
+  }
+  if ((value.split('.')[1] ?? '').length > MAX_DECIMALS) {
+    return { ok: false, message: `Unit price cannot have more than ${MAX_DECIMALS} decimal places.` };
+  }
+  const n = Number(value);
+  if (!Number.isFinite(n) || n < 0) {
+    return { ok: false, message: 'Unit price cannot be negative.' };
+  }
+  if (n > 99_999_999) {
+    return { ok: false, message: 'Unit price must not exceed 99,999,999.' };
+  }
+  return { ok: true, value: n };
+}
+
+/** M2-04 — the trader's own order ref is optional; Arabic digits become English digits. */
+export function validateImportOrderRef(
+  raw: string,
+): { ok: true; value: string | null } | { ok: false; message: string } {
+  const value = normalizeArabicIndicDigits(String(raw ?? '').trim());
+  if (!value) return { ok: true, value: null };
+  if (!ORDER_NUMBER_PATTERN.test(value)) {
+    return {
+      ok: false,
+      message:
+        'Order ref may only contain English letters, digits (0-9), hyphen (-) and underscore (_).',
+    };
+  }
+  return { ok: true, value };
+}
+
+/**
+ * M2-04 — ship date from the template's day / month / year columns.
+ * All three empty = today. Older files with one date column are still read.
+ */
+export function parseImportShipDateColumns(
+  fields: Record<string, string | undefined>,
+  todayYmd: string,
+): { ok: true; ymd: string } | { ok: false; message: string } {
+  const parts = ['ship_day', 'ship_month', 'ship_year'].map((k) => normalizeImportNumberText(fields[k] ?? ''));
+  const filled = parts.filter(Boolean).length;
+  if (filled === 0) {
+    const legacy = (fields.required_ship_date ?? '').trim();
+    return legacy ? parseImportMdYDate(legacy, 'Ship date') : { ok: true, ymd: todayYmd };
+  }
+  if (filled < 3) {
+    return {
+      ok: false,
+      message: 'Fill in the ship day, month and year, or leave all three empty to ship today.',
+    };
+  }
+  if (!parts.every((p) => /^\d+(\.0+)?$/.test(p))) {
+    return { ok: false, message: 'Ship day, month and year must be whole numbers, for example 5 / 6 / 2027.' };
+  }
+  const [day, month, year] = parts.map((p) => Math.trunc(Number(p))) as [number, number, number];
+  if (year < 1000) {
+    return { ok: false, message: 'Ship year must have four digits, for example 2027.' };
+  }
+  return ymdFromParts(year, month, day, 'Ship date');
+}

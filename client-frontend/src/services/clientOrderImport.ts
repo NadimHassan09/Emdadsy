@@ -1,3 +1,4 @@
+import { ONLINE_ORDERS_TEMPLATE_FILENAME } from '../../../shared/lib/order-import-template';
 import { apiClient } from './apiClient';
 
 export type ClientOrderImportError = {
@@ -65,7 +66,8 @@ export async function downloadClientImportTemplate(kind: ClientOrderImportKind):
   const response = await apiClient.get<Blob>(TEMPLATE_PATH[kind], { responseType: 'blob' });
   const disposition = response.headers['content-disposition'] as string | undefined;
   const match = disposition?.match(/filename="([^"]+)"/);
-  const filename = match?.[1] ?? `${kind}-orders-import-template.csv`;
+  const filename =
+    match?.[1] ?? (kind === 'oms' ? ONLINE_ORDERS_TEMPLATE_FILENAME : `${kind}-orders-import-template.xlsx`);
   triggerDownload(response.data, filename);
 }
 
