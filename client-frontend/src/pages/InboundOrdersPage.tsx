@@ -2,6 +2,10 @@ import { useEffect, useMemo, useState, type ReactElement } from 'react';
 import { useNavigate } from 'react-router-dom';
 
 import {
+  StatusBadge,
+  Card,
+  ListPageHeader,
+  TableFooterPagination,
   Alert,
   AdvancedFilterSection,
   countNonEmptyFilters,
@@ -18,10 +22,6 @@ import {
 import { useCachedState } from '../hooks/useCachedState';
 import { useFilters } from '../hooks/useFilters';
 
-import { Badge } from '../design-v2/Badge';
-import { Card } from '../design-v2/Card';
-import { ListPageHeader } from '../design-v2/ListPageHeader';
-import { TableFooterPagination } from '../design-v2/TableFooterPagination';
 import { ClientOrderImportModal } from '../components/ClientOrderImportModal';
 import { ClientOmsOrdersExportModal } from '../components/ClientOmsOrdersExportModal';
 import { useClientOperationalAccess } from '../hooks/useClientOperationalAccess';
@@ -311,12 +311,12 @@ export function InboundOrdersPage(): ReactElement {
         }}
         compact={
           <div className="relative min-w-0 flex-1 sm:max-w-sm">
-            <i className="fa-solid fa-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-text-faint text-xs" />
+            <i className="fa-solid fa-magnifying-glass absolute left-3 rtl:left-auto rtl:right-3 top-1/2 -translate-y-1/2 text-text-faint text-xs" />
             <input
               value={draftFilters.search}
               onChange={(e) => setDraft({ search: e.target.value })}
               placeholder={t('Search order number...')}
-              className={FILTER_COMPACT_SEARCH_CLASS}
+              className={`${FILTER_COMPACT_SEARCH_CLASS} rtl:pl-4 rtl:pr-9`}
             />
           </div>
         }
@@ -350,7 +350,7 @@ export function InboundOrdersPage(): ReactElement {
         </div>
       </AdvancedFilterSection>
 
-      <Card className="overflow-hidden">
+      <Card padding="none" className="overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
             {allowExportUi && selectedIds.size > 0 ? (
@@ -374,7 +374,7 @@ export function InboundOrdersPage(): ReactElement {
             <thead className="bg-surface-card-muted text-xs uppercase text-text-muted font-semibold">
               <tr>
                 {allowExportUi ? (
-                  <th className="w-10 px-3 py-3 text-left">
+                  <th className="w-10 px-3 py-3 text-start">
                     <input
                       type="checkbox"
                       className="h-4 w-4 rounded border-border-strong text-brand-600 focus:ring-brand-500"
@@ -389,11 +389,11 @@ export function InboundOrdersPage(): ReactElement {
                     />
                   </th>
                 ) : null}
-                <th className="px-5 py-3 text-left">{t('Order #')}</th>
-                <th className="px-5 py-3 text-left">{t('Status')}</th>
-                <th className="px-5 py-3 text-left">{t('Expected Arrival')}</th>
-                <th className="px-5 py-3 text-left">{t('Lines')}</th>
-                <th className="px-5 py-3 text-right">{t('Created')}</th>
+                <th className="px-5 py-3 text-start">{t('Order #')}</th>
+                <th className="px-5 py-3 text-start">{t('Status')}</th>
+                <th className="px-5 py-3 text-start">{t('Expected Arrival')}</th>
+                <th className="px-5 py-3 text-start">{t('Lines')}</th>
+                <th className="px-5 py-3 text-end">{t('Created')}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-border-subtle">
@@ -434,15 +434,15 @@ export function InboundOrdersPage(): ReactElement {
                       {row.orderNumber || '—'}
                     </td>
                     <td className="px-5 py-3.5">
-                      <Badge status={mapClientInboundDisplayStatus(row.status)}>
+                      <StatusBadge status={mapClientInboundDisplayStatus(row.status)}>
                         {clientInboundStatusLabel(row.status, isArabic)}
-                      </Badge>
+                      </StatusBadge>
                     </td>
                     <td className="px-5 py-3.5 text-text-body">
                       {new Date(row.expectedArrivalDate).toLocaleDateString()}
                     </td>
                     <td className="px-5 py-3.5 text-text-body">{row._count?.lines ?? 0}</td>
-                    <td className="px-5 py-3.5 text-right text-text-muted text-xs">
+                    <td className="px-5 py-3.5 text-end text-text-muted text-xs">
                       {new Date(row.createdAt).toLocaleString()}
                     </td>
                   </tr>

@@ -1,10 +1,9 @@
 import { useEffect, useState, type ReactElement } from 'react';
 
-import { Button, Skeleton } from '@ds';
+import { ListPageHeader, Button, Skeleton } from '@ds';
 
 import { OmsSheet } from '../components/sheets/OmsSheet';
 import { WmsOrdersSheet } from '../components/sheets/WmsOrdersSheet';
-import { ListPageHeader } from '../design-v2/ListPageHeader';
 import { isClientArabic } from '../lib/client-ui-language';
 import { isGoogleAuthUiEnabled } from '../lib/google-auth-ui';
 import {
@@ -129,13 +128,13 @@ export function SheetsPage(): ReactElement {
               {t('Disconnect', 'قطع الربط')}
             </Button>
             <span className="text-xs text-emerald-600 dark:text-emerald-400">
-              <i className="fa fa-check-circle mr-1" />
+              <i className="fa fa-check-circle me-1" />
               {t('Connected', 'مرتبط')}
             </span>
           </>
         ) : (
           <Button type="button" variant="secondary" onClick={() => void handleConnect()} disabled={googleWorking}>
-            <i className="fab fa-google mr-1.5" />
+            <i className="fab fa-google me-1.5" />
             {t('Connect with Google', 'ربط بجوجل')}
           </Button>
         )}

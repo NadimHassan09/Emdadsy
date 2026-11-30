@@ -1,9 +1,8 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
-import { Alert, Badge, Button, Modal, Skeleton, TextField } from '@ds';
+import { Card, Alert, Badge, Button, Modal, Skeleton, TextField } from '@ds';
 
-import { Card } from '../design-v2/Card';
 import {
   createWebhook,
   deleteWebhook,
@@ -53,7 +52,7 @@ export function WebhooksSection({ isArabic }: { isArabic: boolean }) {
   });
 
   return (
-    <Card className="space-y-3 p-4">
+    <Card padding="none" className="space-y-3 p-4">
       <div>
         <h2 className="text-base font-semibold">{t('Webhooks', 'ويب هوك')}</h2>
         <p className="text-sm text-neutral-500">

@@ -131,7 +131,7 @@ export function ClientOrderImportModal({
           accept=".csv,.xlsx,.xls,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
           onChange={onFile}
           disabled={busy || disabled}
-          className="block w-full text-sm text-text-body file:mr-3 file:rounded-lg file:border-0 file:bg-surface-card-muted file:px-3 file:py-2 file:text-sm file:font-medium"
+          className="block w-full text-sm text-text-body file:me-3 file:rounded-lg file:border-0 file:bg-surface-card-muted file:px-3 file:py-2 file:text-sm file:font-medium"
         />
         {file ? (
           <p className="text-xs text-text-muted">

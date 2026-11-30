@@ -1,10 +1,8 @@
 import { useMemo, useState, type ReactElement } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
-import { Alert, Badge, Button, EmptyState, Modal, Skeleton, TextField } from '@ds';
+import { Card, ListPageHeader, Alert, Badge, Button, EmptyState, Modal, Skeleton, TextField } from '@ds';
 
-import { Card } from '../design-v2/Card';
-import { ListPageHeader } from '../design-v2/ListPageHeader';
 import { WebhooksSection } from '../components/WebhooksSection';
 import { isClientArabic } from '../lib/client-ui-language';
 import {
@@ -149,7 +147,7 @@ export function ApisPage(): ReactElement {
           description={t('Create a key for Shopify, your website, or an ERP.')}
         />
       ) : (
-        <Card className="overflow-x-auto">
+        <Card padding="none" className="overflow-x-auto">
           <table className="min-w-full text-sm">
             <thead>
               <tr className="border-b text-start text-neutral-500">

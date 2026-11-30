@@ -1,4 +1,4 @@
-/** @deprecated Import Card from `@ds`. Thin bridge for leftover design-v2 imports. */
+/** @deprecated Kept only for BillingPage until PR 2b (M2-02b) restyles it; use `@ds` everywhere else. */
 import type { HTMLAttributes, ReactElement } from 'react';
 import { Card as DsCard, cn } from '@ds';
 

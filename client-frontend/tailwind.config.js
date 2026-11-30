@@ -20,9 +20,6 @@ export default {
   ],
   theme: {
     extend: {
-      fontFamily: {
-        sans: ['Inter', 'system-ui', 'sans-serif'],
-      },
       colors: {
         slate: { 850: '#151F32', 950: '#020617' },
       },

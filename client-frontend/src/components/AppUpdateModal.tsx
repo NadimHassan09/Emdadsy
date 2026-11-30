@@ -23,8 +23,8 @@ export function AppUpdateModal() {
     >
       <div className="relative w-full max-w-md overflow-hidden rounded-2xl bg-white dark:bg-slate-900 shadow-2xl border border-slate-200 dark:border-slate-800 p-6 sm:p-7 text-center">
         {/* Ambient background glow */}
-        <div className="pointer-events-none absolute -top-16 -left-16 h-36 w-36 rounded-full bg-emerald-500/15 blur-2xl" />
-        <div className="pointer-events-none absolute -bottom-16 -right-16 h-36 w-36 rounded-full bg-teal-500/15 blur-2xl" />
+        <div className="pointer-events-none absolute -top-16 -start-16 h-36 w-36 rounded-full bg-emerald-500/15 blur-2xl" />
+        <div className="pointer-events-none absolute -bottom-16 -end-16 h-36 w-36 rounded-full bg-teal-500/15 blur-2xl" />
 
         {/* Header Icon */}
         <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-100 dark:border-emerald-800/60 text-emerald-600 dark:text-emerald-400 shadow-sm">

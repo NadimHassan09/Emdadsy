@@ -3,6 +3,10 @@ import { useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 
 import {
+  StatusBadge,
+  Card,
+  ListPageHeader,
+  TableFooterPagination,
   AdvancedFilterSection,
   Button,
   countNonEmptyFilters,
@@ -18,11 +22,7 @@ import {
 import { useCachedState } from '../hooks/useCachedState';
 import { useFilters } from '../hooks/useFilters';
 
-import { Badge } from '../design-v2/Badge';
-import { Card } from '../design-v2/Card';
-import { ListPageHeader } from '../design-v2/ListPageHeader';
 import { StorePillTabs } from '../design-v2/StorePillTabs';
-import { TableFooterPagination } from '../design-v2/TableFooterPagination';
 import { isClientArabic } from '../lib/client-ui-language';
 import {
   downloadClientCodReportExcel,
@@ -217,7 +217,7 @@ export function CodReportsPage(): ReactElement {
       />
 
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-        <Card className="p-6" hover>
+        <Card padding="none" className="p-6" interactive>
           <div className="flex items-center gap-2 text-sm font-medium text-text-muted mb-4">
             <div className="w-6 h-6 rounded-md bg-brand-50 dark:bg-white/5 flex items-center justify-center">
               <i className="fa-solid fa-boxes-packing text-brand-600 dark:text-brand-400 text-xs" />
@@ -227,7 +227,7 @@ export function CodReportsPage(): ReactElement {
           <div className="text-3xl font-bold text-text-strong">{summaryQuery.isPending ? '—' : (summary?.orderCount ?? 0)}</div>
           <div className="text-xs text-text-muted mt-1">{t('Matching filters')}</div>
         </Card>
-        <Card className="p-6" hover>
+        <Card padding="none" className="p-6" interactive>
           <div className="flex items-center gap-2 text-sm font-medium text-text-muted mb-4">
             <div className="w-6 h-6 rounded-md bg-status-warning-bg flex items-center justify-center">
               <i className="fa-solid fa-money-bill-wave text-status-warning-fg text-xs" />
@@ -283,7 +283,7 @@ export function CodReportsPage(): ReactElement {
         </div>
       </AdvancedFilterSection>
 
-      <Card className="overflow-hidden">
+      <Card padding="none" className="overflow-hidden">
         {pagination.isInitialLoading ? (
           <div className="px-5 py-10 text-center text-text-faint text-sm">…</div>
         ) : pagination.rows.length === 0 ? (
@@ -300,11 +300,11 @@ export function CodReportsPage(): ReactElement {
               <table className="w-full text-sm">
                 <thead className="bg-surface-card-muted text-xs uppercase text-text-muted font-semibold">
                   <tr>
-                    <th className="px-5 py-3 text-left">{t('Order #')}</th>
-                    <th className="px-5 py-3 text-left">{t('Client')}</th>
-                    <th className="px-5 py-3 text-left">{t('COD amount')}</th>
-                    <th className="px-5 py-3 text-left">{t('COD status')}</th>
-                    <th className="px-5 py-3 text-right">{t('Created')}</th>
+                    <th className="px-5 py-3 text-start">{t('Order #')}</th>
+                    <th className="px-5 py-3 text-start">{t('Client')}</th>
+                    <th className="px-5 py-3 text-start">{t('COD amount')}</th>
+                    <th className="px-5 py-3 text-start">{t('COD status')}</th>
+                    <th className="px-5 py-3 text-end">{t('Created')}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border-subtle">
@@ -319,8 +319,8 @@ export function CodReportsPage(): ReactElement {
                       <td className="px-5 py-3.5 font-medium text-text-strong">
                         {row.codAmount != null ? `${row.codAmount}${row.currency ? ` ${row.currency}` : ''}` : '—'}
                       </td>
-                      <td className="px-5 py-3.5">{row.codStatus ? <Badge status={row.codStatus} /> : '—'}</td>
-                      <td className="px-5 py-3.5 text-right text-text-muted text-xs">{new Date(row.createdAt).toLocaleDateString()}</td>
+                      <td className="px-5 py-3.5">{row.codStatus ? <StatusBadge status={row.codStatus} /> : '—'}</td>
+                      <td className="px-5 py-3.5 text-end text-text-muted text-xs">{new Date(row.createdAt).toLocaleDateString()}</td>
                     </tr>
                   ))}
                 </tbody>

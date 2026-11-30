@@ -2,16 +2,13 @@ import { useMemo, useState, type ReactElement } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 
-import { Button, StatusCardNav, STATUS_CARD_TONES, type StatusCardItem } from '@ds';
+import { StatusBadge, Card, TableFooterPagination, Button, StatusCardNav, STATUS_CARD_TONES, type StatusCardItem } from '@ds';
 import {
   CHUNK_SIZE_STANDARD,
   useChunkedServerPagination,
 } from '../hooks/useChunkedServerPagination';
 import { useCachedState } from '../hooks/useCachedState';
 
-import { Badge } from '../design-v2/Badge';
-import { Card } from '../design-v2/Card';
-import { TableFooterPagination } from '../design-v2/TableFooterPagination';
 import {
   formatCycleLabel,
   formatDate,
@@ -185,20 +182,20 @@ export function InvoicesPage(): ReactElement {
         onChange={(val) => setStatusFilter(val)}
       />
 
-      <Card className="overflow-hidden">
+      <Card padding="none" className="overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
             <thead className="bg-surface-card-muted text-xs uppercase text-text-muted font-semibold">
               <tr>
-                <th className="px-5 py-3 text-left">{t('Invoice #')}</th>
-                <th className="px-5 py-3 text-left">{t('Invoice date')}</th>
-                <th className="px-5 py-3 text-left">{t('Billing period')}</th>
-                <th className="px-5 py-3 text-left">{t('Due date')}</th>
-                <th className="px-5 py-3 text-right">{t('Amount')}</th>
-                <th className="px-5 py-3 text-left">{t('Currency')}</th>
-                <th className="px-5 py-3 text-left">{t('Payment status')}</th>
-                <th className="px-5 py-3 text-left">{t('Payment date')}</th>
-                <th className="px-5 py-3 text-right">{t('Actions')}</th>
+                <th className="px-5 py-3 text-start">{t('Invoice #')}</th>
+                <th className="px-5 py-3 text-start">{t('Invoice date')}</th>
+                <th className="px-5 py-3 text-start">{t('Billing period')}</th>
+                <th className="px-5 py-3 text-start">{t('Due date')}</th>
+                <th className="px-5 py-3 text-end">{t('Amount')}</th>
+                <th className="px-5 py-3 text-start">{t('Currency')}</th>
+                <th className="px-5 py-3 text-start">{t('Payment status')}</th>
+                <th className="px-5 py-3 text-start">{t('Payment date')}</th>
+                <th className="px-5 py-3 text-end">{t('Actions')}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-border-subtle">
@@ -231,15 +228,15 @@ export function InvoicesPage(): ReactElement {
                       {formatCycleLabel(inv.billingCycle)}
                     </td>
                     <td className="px-5 py-3.5 text-text-muted text-xs">{formatDate(inv.dueDate)}</td>
-                    <td className="px-5 py-3.5 text-right font-semibold text-text-strong">
+                    <td className="px-5 py-3.5 text-end font-semibold text-text-strong">
                       {formatDecimal(inv.grandTotal ?? inv.totalAmount)}
                     </td>
                     <td className="px-5 py-3.5 text-text-body">{CURRENCY}</td>
                     <td className="px-5 py-3.5">
-                      <Badge status={inv.status}>{humanizeInvoiceStatus(inv.status)}</Badge>
+                      <StatusBadge status={inv.status}>{humanizeInvoiceStatus(inv.status)}</StatusBadge>
                     </td>
                     <td className="px-5 py-3.5 text-text-muted text-xs">{paymentDateFor(inv)}</td>
-                    <td className="px-5 py-3.5 text-right">
+                    <td className="px-5 py-3.5 text-end">
                       <div className="inline-flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
                         <button
                           type="button"

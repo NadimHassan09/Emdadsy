@@ -3,6 +3,8 @@ import { useMutation, useQuery } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 
 import {
+  Card,
+  TableFooterPagination,
   Alert,
   AdvancedFilterSection,
   Button,
@@ -23,9 +25,7 @@ import {
 import { useCachedState } from '../hooks/useCachedState';
 import { useFilters } from '../hooks/useFilters';
 
-import { Card } from '../design-v2/Card';
 import { StorePillTabs } from '../design-v2/StorePillTabs';
-import { TableFooterPagination } from '../design-v2/TableFooterPagination';
 import { ClientOrderImportModal } from '../components/ClientOrderImportModal';
 import { ClientOmsOrdersExportModal } from '../components/ClientOmsOrdersExportModal';
 import { ClientOmsOrdersStatusNav } from '../components/ClientOmsOrdersStatusNav';
@@ -534,12 +534,12 @@ export function EcommerceOrdersPage(): ReactElement {
         compact={
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
             <div className="relative min-w-0 flex-1 sm:max-w-sm">
-              <i className="fa-solid fa-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-text-faint text-xs" />
+              <i className="fa-solid fa-magnifying-glass absolute left-3 rtl:left-auto rtl:right-3 top-1/2 -translate-y-1/2 text-text-faint text-xs" />
               <input
                 value={draftFilters.search}
                 onChange={(e) => setDraft({ search: e.target.value })}
                 placeholder={t('Search order number...')}
-                className={FILTER_COMPACT_SEARCH_CLASS}
+                className={`${FILTER_COMPACT_SEARCH_CLASS} rtl:pl-4 rtl:pr-9`}
               />
             </div>
           </div>
@@ -673,20 +673,20 @@ export function EcommerceOrdersPage(): ReactElement {
         onStatusChange={(status) => applyPatch({ status })}
       />
 
-      <Card className="overflow-hidden">
+      <Card padding="none" className="overflow-hidden">
         {pagination.isInitialLoading ? (
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead className="bg-surface-card-muted text-xs uppercase text-text-muted font-semibold">
                 <tr>
                   {allowBulkActions ? <th className="w-10 px-3 py-3" /> : null}
-                  <th className="px-5 py-3 text-left">{t('Order #')}</th>
-                  <th className="px-5 py-3 text-left">{t('Status')}</th>
-                  <th className="px-5 py-3 text-left">{t('Recipient')}</th>
-                  <th className="px-5 py-3 text-left">{t('City')}</th>
-                  <th className="px-5 py-3 text-left">{t('Contents')}</th>
-                  <th className="px-5 py-3 text-left">{t('Latest movement')}</th>
-                  <th className="px-5 py-3 text-left">{t('Total')}</th>
+                  <th className="px-5 py-3 text-start">{t('Order #')}</th>
+                  <th className="px-5 py-3 text-start">{t('Status')}</th>
+                  <th className="px-5 py-3 text-start">{t('Recipient')}</th>
+                  <th className="px-5 py-3 text-start">{t('City')}</th>
+                  <th className="px-5 py-3 text-start">{t('Contents')}</th>
+                  <th className="px-5 py-3 text-start">{t('Latest movement')}</th>
+                  <th className="px-5 py-3 text-start">{t('Total')}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-border-subtle">
@@ -800,7 +800,7 @@ export function EcommerceOrdersPage(): ReactElement {
                 <thead className="bg-surface-card-muted text-xs uppercase text-text-muted font-semibold">
                   <tr>
                     {allowBulkActions ? (
-                      <th className="w-10 px-3 py-3 text-left">
+                      <th className="w-10 px-3 py-3 text-start">
                         <input
                           type="checkbox"
                           className="h-4 w-4 rounded border-border-strong text-brand-600 focus:ring-brand-500 disabled:opacity-40"
@@ -819,13 +819,13 @@ export function EcommerceOrdersPage(): ReactElement {
                         />
                       </th>
                     ) : null}
-                    <th className="px-5 py-3 text-left">{t('Order #')}</th>
-                    <th className="px-5 py-3 text-left">{t('Status')}</th>
-                    <th className="px-5 py-3 text-left">{t('Recipient')}</th>
-                    <th className="px-5 py-3 text-left">{t('City')}</th>
-                    <th className="px-5 py-3 text-left">{t('Contents')}</th>
-                    <th className="px-5 py-3 text-left">{t('Latest movement')}</th>
-                    <th className="px-5 py-3 text-left">{t('Total')}</th>
+                    <th className="px-5 py-3 text-start">{t('Order #')}</th>
+                    <th className="px-5 py-3 text-start">{t('Status')}</th>
+                    <th className="px-5 py-3 text-start">{t('Recipient')}</th>
+                    <th className="px-5 py-3 text-start">{t('City')}</th>
+                    <th className="px-5 py-3 text-start">{t('Contents')}</th>
+                    <th className="px-5 py-3 text-start">{t('Latest movement')}</th>
+                    <th className="px-5 py-3 text-start">{t('Total')}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border-subtle">

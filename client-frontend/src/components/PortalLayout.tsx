@@ -3,7 +3,7 @@
  * Visual language: approved AIDesigner "Shell/Chrome" pattern (Modern Enterprise Hybrid).
  */
 import { Suspense, useEffect, useRef, useState, type ReactElement } from 'react';
-import { Outlet, useLocation, useNavigate } from 'react-router-dom';
+import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 
 import {
@@ -404,15 +404,16 @@ export function PortalLayout(): ReactElement {
   const navContent = buildNavContent();
   const navContentDesktop = buildNavContent(sidebarCollapsed);
 
+  // Same mark as the admin panel and the sign-in page (white on the dark sidebar).
   const brandLogo = (
-    <div className="flex items-center gap-3">
-      <div className="w-8 h-8 bg-brand-500 rounded-lg flex items-center justify-center shadow-[0_0_15px_-3px_rgba(16,185,129,0.4)] shrink-0">
-        <i className="fa-solid fa-warehouse text-white text-sm" aria-hidden />
-      </div>
-      <span className="font-bold text-[15px] tracking-tight" style={{ color: '#f4f4f5' }}>
-        EMDAD
-      </span>
-    </div>
+    <Link
+      to="/dashboard"
+      className="flex shrink-0 items-center rounded-lg focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-white/30"
+      aria-label={isArabic ? 'إمداد — لوحة التحكم' : 'EMDAD — Dashboard'}
+      onClick={() => setMobileNavOpen(false)}
+    >
+      <img src="/emdad-logo.png" alt="EMDAD" className="h-7 w-auto object-contain brightness-0 invert" />
+    </Link>
   );
 
   const profileButton = (compact?: boolean) => (
@@ -531,7 +532,7 @@ export function PortalLayout(): ReactElement {
                       <div
                         id="client-global-search-results"
                         role="listbox"
-                        className="absolute left-0 right-0 top-11 z-50 overflow-hidden rounded-xl border border-border bg-surface-panel shadow-xl"
+                        className="absolute inset-x-0 top-11 z-50 overflow-hidden rounded-xl border border-border bg-surface-panel shadow-xl"
                       >
                         <p className="px-3 py-2 text-[10px] font-bold uppercase tracking-wide text-text-faint border-b border-border-subtle">
                           {isArabic ? 'انتقال سريع' : 'Quick jump'}

@@ -50,7 +50,7 @@ function emptyRow(): Row {
   return { key: newKey(), date: tomorrow, address: '', reference: '', notes: '', productId: '', quantity: '1', dirty: true };
 }
 
-const cell = 'border-b border-r border-neutral-200 p-0 dark:border-neutral-700';
+const cell = 'border-b border-e border-neutral-200 p-0 dark:border-neutral-700';
 const input =
   'w-full min-w-[7rem] bg-transparent px-2 py-1.5 text-sm outline-none focus:bg-emerald-50 disabled:cursor-not-allowed disabled:opacity-60 dark:focus:bg-emerald-950/30';
 
@@ -203,7 +203,7 @@ export function WmsOrdersSheet({ kind, isArabic }: { kind: WmsSheetKind; isArabi
       <div className="overflow-x-auto rounded-md border border-neutral-200 dark:border-neutral-700">
         <table className="min-w-full border-collapse text-start">
           <thead className="sticky top-0 bg-neutral-50 text-xs text-neutral-600 dark:bg-neutral-800 dark:text-neutral-300">
-            <tr>{head.map((h, i) => <th key={i} className="border-b border-r px-2 py-2 font-medium">{h}</th>)}</tr>
+            <tr>{head.map((h, i) => <th key={i} className="border-b border-e px-2 py-2 font-medium">{h}</th>)}</tr>
           </thead>
           <tbody>
             {shown.length === 0 ? (

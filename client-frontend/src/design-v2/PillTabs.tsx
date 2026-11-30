@@ -1,6 +1,6 @@
 import type { ReactElement, ReactNode } from 'react';
 
-import { cx } from './cx';
+import { cn as cx } from '@ds';
 
 export interface PillTabItem {
   id: string;
