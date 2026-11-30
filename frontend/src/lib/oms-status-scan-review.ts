@@ -1,0 +1,96 @@
+import { OmsApi, type OmsOrderListItem } from '../api/oms';
+import { omsCommercialStatusLabel } from './oms-commercial-status';
+import { normalizeWaybillScan, orderMatchesWaybillScan, waybillScanAttempts } from './oms-waybill-scan';
+import { errorText, type ApplyOutcome, type LookupOutcome, type ReviewEntry } from './scanner/scan-review';
+
+/** The orders-list "… by QR" windows. */
+export type OrderScanAction = 'confirm' | 'approve' | 'ready' | 'handover' | 'delivered' | 'failed';
+
+/** `code`: what was scanned, kept for Ready / Handover so the server still checks that waybill. */
+export type OrderReviewPayload = { orderId: string; code: string };
+
+type Check = { allowed: readonly string[]; already?: readonly string[]; en: string; ar: string };
+
+const OUT_FOR_DELIVERY = ['shipped', 'out_for_delivery'] as const;
+
+/** The status each action needs (the server checks again on Apply). */
+const CHECKS: Record<OrderScanAction, Check> = {
+  confirm: { allowed: ['waiting_for_confirmation'], en: 'is not waiting for confirmation.', ar: 'ليس بانتظار التأكيد.' },
+  approve: {
+    allowed: ['confirmed_waiting_for_admin_approval', 'pending_approval', 'pending'],
+    en: 'is not waiting for approval.',
+    ar: 'ليس بانتظار الاعتماد.',
+  },
+  ready: {
+    allowed: ['processing'],
+    already: ['ready_to_ship'],
+    en: 'is not waiting to be marked ready to ship.',
+    ar: 'ليس بانتظار تأكيد الجاهزية للشحن.',
+  },
+  handover: { allowed: ['ready_to_ship'], already: OUT_FOR_DELIVERY, en: 'is not ready to ship.', ar: 'ليس جاهزًا للشحن.' },
+  delivered: { allowed: OUT_FOR_DELIVERY, already: ['delivered'], en: 'is not out for delivery.', ar: 'ليس خارجًا للتسليم.' },
+  failed: { allowed: OUT_FOR_DELIVERY, en: 'is not out for delivery.', ar: 'ليس خارجًا للتسليم.' },
+};
+
+async function findOrder(code: string): Promise<{ order?: OmsOrderListItem; ambiguous?: boolean }> {
+  for (const attempt of waybillScanAttempts(code)) {
+    const page = await OmsApi.list({ orderSearch: attempt, limit: 25 });
+    const exact = page.items.filter(
+      (item) => orderMatchesWaybillScan(item, code) || orderMatchesWaybillScan(item, attempt),
+    );
+    if (exact.length > 1) return { ambiguous: true };
+    if (exact.length === 1) return { order: exact[0] };
+  }
+  return {};
+}
+
+/** Read-only: which order the waybill is, and whether this action can be applied to it. */
+export async function orderReviewLookup(
+  raw: string,
+  kind: OrderScanAction,
+  isArabic: boolean,
+): Promise<LookupOutcome<OrderReviewPayload>> {
+  const t = (en: string, ar: string) => (isArabic ? ar : en);
+  const code = normalizeWaybillScan(raw);
+  if (!code) return { ok: false, message: t('The scanned code is empty.', 'الرمز فارغ.') };
+  try {
+    const { order, ambiguous } = await findOrder(code);
+    if (ambiguous) return { ok: false, message: t(`${code} matches more than one order.`, `الرمز ${code} يطابق أكثر من طلب.`) };
+    if (!order) return { ok: false, message: t(`No order found for ${code}.`, `لا يوجد طلب للرمز ${code}.`) };
+    const check = CHECKS[kind];
+    const noChange = !!check.already?.includes(order.status);
+    if (!noChange && !check.allowed.includes(order.status)) {
+      return { ok: false, message: `${order.orderNumber} ${t(check.en, check.ar)}` };
+    }
+    return {
+      ok: true,
+      entry: {
+        id: order.id,
+        title: order.orderNumber,
+        from: omsCommercialStatusLabel(order.status, isArabic),
+        noChange,
+        payload: { orderId: order.id, code },
+      },
+    };
+  } catch (error) {
+    return { ok: false, message: errorText(error, t('Could not look up the waybill.', 'تعذر البحث عن البوليصة.')) };
+  }
+}
+
+export async function orderReviewApply(entry: ReviewEntry<OrderReviewPayload>, kind: OrderScanAction): Promise<ApplyOutcome> {
+  if (entry.noChange) return { state: 'unchanged' };
+  const { orderId, code } = entry.payload;
+  try {
+    if (kind === 'ready' || kind === 'handover') {
+      const result = await OmsApi.scanShippingTransition({ code, action: kind === 'ready' ? 'ready_to_ship' : 'handover' });
+      return result.alreadyApplied ? { state: 'unchanged' } : { state: 'ok' };
+    }
+    if (kind === 'confirm') await OmsApi.confirm(orderId);
+    else if (kind === 'approve') await OmsApi.approve(orderId);
+    else if (kind === 'delivered') await OmsApi.delivered(orderId);
+    else await OmsApi.failedDelivery(orderId);
+    return { state: 'ok' };
+  } catch (error) {
+    return { state: 'error', message: errorText(error, `Could not update ${entry.title}.`) };
+  }
+}

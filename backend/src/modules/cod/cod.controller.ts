@@ -24,6 +24,13 @@ export class CodController {
     return this.cod.list(user, query);
   }
 
+  /** M2-09: read-only — what a scanned waybill points at, before the employee confirms the list. */
+  @Get('lookup-by-scan')
+  @Header('Cache-Control', 'no-store')
+  lookupByScan(@CurrentUser() user: AuthPrincipal, @Query('code') code: string) {
+    return this.cod.lookupByScan(user, code ?? '');
+  }
+
   @Post('status-by-scan')
   setStatusByScan(
     @CurrentUser() user: AuthPrincipal,

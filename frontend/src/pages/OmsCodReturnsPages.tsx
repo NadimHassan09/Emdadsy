@@ -27,7 +27,8 @@ import { buildCodListParams } from '../lib/oms-cod-list-params';
 import { ConfirmReturnByScanModal } from '../components/ConfirmReturnByScanModal';
 import { CreateOmsReturnModal } from '../components/oms/CreateOmsReturnModal';
 import { ExpressReturnModal } from '../components/oms/ExpressReturnModal';
-import { OmsOrderScanSearchModal } from '../components/oms/OmsOrderScanSearchModal';
+import { ScanThenReview } from '../components/scanner/ScanThenReview';
+import { COD_SCAN_STATUSES, codReviewApply, codReviewLookup, codStatusLabel } from '../lib/oms-cod-scan-review';
 import { Column, DataTable } from '../components/DataTable';
 import { useToast } from '../components/ToastProvider';
 import {
@@ -47,23 +48,18 @@ import {
 function codStatusScanCopy(
   status: CodRecordStatus | null,
   isArabic: boolean,
-): { title: string; hint: string; button: string } {
-  const labels: Record<CodRecordStatus, { en: string; ar: string }> = {
-    pending: { en: 'Pending', ar: 'معلق' },
-    available: { en: 'Available', ar: 'متاح' },
-    paid_out: { en: 'Paid out', ar: 'تم الصرف' },
-    returned: { en: 'Returned', ar: 'مرتجع' },
-  };
+): { title: string; hint: string; button: string; label: string } {
   if (!status) {
-    return { title: '', hint: '', button: '' };
+    return { title: '', hint: '', button: '', label: '' };
   }
-  const label = isArabic ? labels[status].ar : labels[status].en;
+  const label = codStatusLabel(status, isArabic);
   return {
     title: isArabic ? `${label} بالـ QR` : `${label} by QR`,
     hint: isArabic
-      ? `امسح QR البوليصة لتحويل حالة COD إلى «${label}». إذا كانت الحالة نفسها مسبقاً فلن يحدث تغيير.`
-      : `Scan the waybill QR to set COD status to “${label}”. If it is already that status, nothing changes.`,
+      ? `امسح QR البوالص واحدة تلو الأخرى. لا يتغير شيء حتى تراجع القائمة وتضغط «تطبيق»؛ الطلبات التي حالتها «${label}» مسبقاً لن تتغير.`
+      : `Scan the waybill QRs one after another. Nothing changes until you check the list and press Apply; orders already “${label}” stay as they are.`,
     button: isArabic ? `${label} بالـ QR` : `${label} by QR`,
+    label,
   };
 }
 
@@ -236,37 +232,6 @@ export function OmsCodPage() {
       void qc.invalidateQueries({ queryKey: ['oms-cod-records'] });
     },
   });
-
-  const handleCodStatusScan = async (raw: string) => {
-    const target = statusScan;
-    if (!target) return { ok: false, message: '' };
-    const label =
-      COD_RECORD_STATUS_OPTIONS.find((o) => o.value === target)?.label ?? target;
-    try {
-      const result = await CodApi.setStatusByScan(raw, target);
-      if (result.action === 'updated') {
-        void qc.invalidateQueries({ queryKey: ['oms-cod-records'] });
-        return {
-          ok: true,
-          message: isArabic
-            ? `${result.orderNumber} — تم التحويل إلى ${label}`
-            : `${result.orderNumber} — set to ${label}`,
-        };
-      }
-      // Already in target status: no write, soft success so scanning can continue.
-      return {
-        ok: true,
-        message: isArabic
-          ? `${result.orderNumber} — الحالة ${label} مسبقاً (بدون تغيير)`
-          : `${result.orderNumber} — already ${label} (no change)`,
-      };
-    } catch (e) {
-      return {
-        ok: false,
-        message: e instanceof Error ? e.message : isArabic ? 'فشل المسح.' : 'Scan failed.',
-      };
-    }
-  };
 
   const pageIds = pagination.rows.map((row) => row.id);
   const allPageSelected = pageIds.length > 0 && pageIds.every((id) => selectedIds.has(id));
@@ -609,21 +574,21 @@ export function OmsCodPage() {
       </AdvancedFilterSection>
 
       <div className="flex flex-wrap items-center gap-2 rounded-xl border border-border-subtle bg-surface px-3 py-2">
-        {COD_RECORD_STATUS_OPTIONS.map((opt) => (
+        {COD_SCAN_STATUSES.map((value) => (
           <Button
-            key={opt.value}
+            key={value}
             type="button"
-            variant={opt.value === 'returned' ? 'secondary' : 'primary'}
+            variant={value === 'returned' ? 'secondary' : 'primary'}
             size="sm"
-            onClick={() => setStatusScan(opt.value)}
+            onClick={() => setStatusScan(value)}
             className={
-              opt.value === 'returned'
+              value === 'returned'
                 ? 'gap-1.5 border-rose-300 text-rose-700 hover:bg-rose-50 dark:border-rose-800 dark:text-rose-300 dark:hover:bg-rose-950/40'
                 : 'gap-1.5'
             }
           >
             <i className="fa-solid fa-qrcode text-xs" aria-hidden="true" />
-            <span>{codStatusScanCopy(opt.value, isArabic).button}</span>
+            <span>{codStatusScanCopy(value, isArabic).button}</span>
           </Button>
         ))}
         <select
@@ -649,8 +614,8 @@ export function OmsCodPage() {
         </Button>
         <span className="text-xs text-text-muted">
           {isArabic
-            ? 'اختر الحالة ثم امسح QR البوليصة. إذا كانت الحالة نفسها فلن يحدث تغيير.'
-            : 'Choose a status, then scan the waybill QR. If already that status, nothing changes.'}
+            ? 'اختر الحالة ثم امسح البوالص. راجع القائمة واضغط «تطبيق»؛ لا يتغير شيء قبل ذلك.'
+            : 'Choose a status, then scan the waybills. Check the list and press Apply; nothing changes before that.'}
         </span>
       </div>
 
@@ -664,15 +629,17 @@ export function OmsCodPage() {
         onRowClick={(row) => navigate(`/oms/cod/${row.id}`)}
       />
 
-      <OmsOrderScanSearchModal
+      <ScanThenReview
         open={statusScan != null}
-        keepOpen
         isArabic={isArabic}
         title={codStatusScanCopy(statusScan, isArabic).title}
         hint={codStatusScanCopy(statusScan, isArabic).hint}
-        submitLabel={isArabic ? 'تسجيل' : 'Record'}
+        submitLabel={isArabic ? 'إضافة' : 'Add'}
+        targetLabel={codStatusScanCopy(statusScan, isArabic).label}
         onClose={() => setStatusScan(null)}
-        onScan={handleCodStatusScan}
+        lookup={(code) => codReviewLookup(code, statusScan ?? 'pending', isArabic)}
+        apply={(entry) => codReviewApply(entry, statusScan ?? 'pending')}
+        onApplied={() => void qc.invalidateQueries({ queryKey: ['oms-cod-records'] })}
       />
     </AdminListPageShell>
   );

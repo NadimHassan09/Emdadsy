@@ -552,23 +552,11 @@ export class CodRecordsService {
   }
 
   /**
-   * Resolve a waybill QR / tracking / order number to a COD record and set its status.
-   * When the record is already in the target status, returns without writing.
+   * M2-09: the waybill QR / tracking / order number → the order and its COD record. Read-only.
+   * Limited to the admin's own company, so a reference another company also uses finds theirs, and
+   * another company's order is simply "not found" (nothing about it is revealed).
    */
-  async setStatusByScan(
-    user: AuthPrincipal,
-    rawCode: string,
-    status: CodRecordStatus,
-  ): Promise<{
-    ok: boolean;
-    action: 'updated' | 'unchanged';
-    codRecordId: string;
-    orderNumber: string;
-    clientName: string;
-    previousStatus: CodRecordStatus;
-    status: CodRecordStatus;
-    message: string;
-  }> {
+  private async findCodByScanCode(user: AuthPrincipal, rawCode: string) {
     const trimmed = (rawCode || '').trim();
     if (!trimmed) {
       throw new BadRequestException('Please scan or enter a valid code.');
@@ -594,6 +582,14 @@ export class CodRecordsService {
 
     const uuidRe =
       /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+    const tenantId = this.companyAccess.requireReadTenantScope(user);
+    const inTenant = tenantId ? { companyId: tenantId } : {};
+    const orderSelect = {
+      id: true,
+      companyId: true,
+      orderNumber: true,
+      company: { select: { name: true } },
+    } as const;
 
     let matchedOrder: {
       id: string;
@@ -606,6 +602,7 @@ export class CodRecordsService {
       const isUuid = uuidRe.test(candidate);
       const order = await this.prisma.omsOrder.findFirst({
         where: {
+          ...inTenant,
           OR: [
             ...(isUuid ? [{ id: candidate }] : []),
             { orderNumber: { equals: candidate, mode: 'insensitive' } },
@@ -613,12 +610,7 @@ export class CodRecordsService {
             { trackingNumber: { equals: candidate, mode: 'insensitive' } },
           ],
         },
-        select: {
-          id: true,
-          companyId: true,
-          orderNumber: true,
-          company: { select: { name: true } },
-        },
+        select: orderSelect,
       });
       if (order) {
         matchedOrder = order;
@@ -630,21 +622,14 @@ export class CodRecordsService {
       for (const candidate of candidates) {
         const outbound = await this.prisma.outboundOrder.findFirst({
           where: {
+            ...inTenant,
+            omsOrder: { isNot: null },
             OR: [
               { trackingNumber: { equals: candidate, mode: 'insensitive' } },
               { orderNumber: { equals: candidate, mode: 'insensitive' } },
             ],
           },
-          select: {
-            omsOrder: {
-              select: {
-                id: true,
-                companyId: true,
-                orderNumber: true,
-                company: { select: { name: true } },
-              },
-            },
-          },
+          select: { omsOrder: { select: orderSelect } },
         });
         if (outbound?.omsOrder) {
           matchedOrder = outbound.omsOrder;
@@ -653,24 +638,14 @@ export class CodRecordsService {
 
         const carrierShipment = await this.prisma.carrierShipment.findFirst({
           where: {
+            ...(tenantId ? { outboundOrder: { companyId: tenantId } } : {}),
             OR: [
               { trackingNumber: { equals: candidate, mode: 'insensitive' } },
               { externalAwb: { equals: candidate, mode: 'insensitive' } },
             ],
           },
           select: {
-            outboundOrder: {
-              select: {
-                omsOrder: {
-                  select: {
-                    id: true,
-                    companyId: true,
-                    orderNumber: true,
-                    company: { select: { name: true } },
-                  },
-                },
-              },
-            },
+            outboundOrder: { select: { omsOrder: { select: orderSelect } } },
           },
         });
         if (carrierShipment?.outboundOrder?.omsOrder) {
@@ -699,8 +674,62 @@ export class CodRecordsService {
     }
     this.companyAccess.validateResourceOwnership(user, record);
 
-    const orderNumber = matchedOrder.orderNumber;
-    const clientName = matchedOrder.company?.name ?? '—';
+    return { order: matchedOrder, record };
+  }
+
+  /**
+   * M2-09 "scan first, confirm once": what a scanned code points at, without changing anything.
+   * The page lists these, the employee checks the list, and only then are the statuses applied.
+   */
+  async lookupByScan(
+    user: AuthPrincipal,
+    rawCode: string,
+  ): Promise<{
+    codRecordId: string;
+    omsOrderId: string;
+    orderNumber: string;
+    clientName: string;
+    status: CodRecordStatus;
+  }> {
+    const { order, record } = await this.findCodByScanCode(user, rawCode);
+    return {
+      codRecordId: record.id,
+      omsOrderId: order.id,
+      orderNumber: order.orderNumber,
+      clientName: order.company?.name ?? '—',
+      status: record.status,
+    };
+  }
+
+  /**
+   * Resolve a waybill QR / tracking / order number to a COD record and set its status.
+   * When the record is already in the target status, returns without writing.
+   * M2-09: "Paid out" is never set by scan (money handed over is confirmed on the record).
+   */
+  async setStatusByScan(
+    user: AuthPrincipal,
+    rawCode: string,
+    status: CodRecordStatus,
+  ): Promise<{
+    ok: boolean;
+    action: 'updated' | 'unchanged';
+    codRecordId: string;
+    orderNumber: string;
+    clientName: string;
+    previousStatus: CodRecordStatus;
+    status: CodRecordStatus;
+    message: string;
+  }> {
+    if (status === 'paid_out') {
+      throw new BadRequestException(
+        'Paid out cannot be set by scan. Change it on the COD record, or select the records and use "Set selected". / ' +
+          'لا يمكن تعيين "تم الصرف" بالمسح. غيّرها من سجل التحصيل، أو حدّد السجلات واستخدم "تعيين المحدد".',
+      );
+    }
+
+    const { order, record } = await this.findCodByScanCode(user, rawCode);
+    const orderNumber = order.orderNumber;
+    const clientName = order.company?.name ?? '—';
 
     if (record.status === status) {
       return {
