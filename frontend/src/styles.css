@@ -1,4 +1,16 @@
 @import '../../shared/design-system-next/globals.css';
+@import './styles/arabic-font.css';
+
+/*
+ * One font stack for both languages: Inter for Latin text and digits, then the Arabic face for
+ * Arabic letters. Overrides the shared tokens so `body`, `[lang='ar']` and `font-sans` use it.
+ */
+:root {
+  --font-sans: 'Inter', 'EMDAD Arabic', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto,
+    'Noto Sans', sans-serif;
+  --font-arabic: 'Inter', 'EMDAD Arabic', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Tahoma,
+    sans-serif;
+}
 
 /* Admin chrome. hover-lift + animate-enter live in @ds globals. */
 .glass {
