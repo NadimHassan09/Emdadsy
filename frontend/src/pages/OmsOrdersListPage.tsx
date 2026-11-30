@@ -18,6 +18,7 @@ import { OmsBulkShippingDetailsModal } from '../components/oms/OmsBulkShippingDe
 import { OmsCreateBatchModal } from '../components/oms/OmsCreateBatchModal';
 import { OmsAddToBatchModal } from '../components/oms/OmsAddToBatchModal';
 import { OmsOrderScanSearchModal } from '../components/oms/OmsOrderScanSearchModal';
+import { ScanThenReview } from '../components/scanner/ScanThenReview';
 import { OmsSingleShippingModal } from '../components/oms/OmsSingleShippingModal';
 import { BulkActionResultModal } from '../components/oms/BulkActionResultModal';
 import { BulkShippingProcessingModal } from '../components/shipping/BulkShippingProcessingModal';
@@ -39,11 +40,7 @@ import { OmsStageBadge } from '../components/oms/OmsStageBadge';
 import { OmsOrdersStatusNav } from '../components/oms/OmsOrdersStatusNav';
 import { useToast } from '../components/ToastProvider';
 import { QK } from '../constants/query-keys';
-import {
-  normalizeWaybillScan,
-  orderMatchesWaybillScan,
-  waybillScanAttempts,
-} from '../lib/oms-waybill-scan';
+import { orderReviewApply, orderReviewLookup, type OrderScanAction } from '../lib/oms-status-scan-review';
 import {
   useChunkedServerPagination,
 } from '../hooks/useChunkedServerPagination';
@@ -283,7 +280,21 @@ function FilterFieldLabel({ children }: { children: string }) {
   );
 }
 
-type OmsQrStatusAction = 'confirm' | 'approve' | 'ready' | 'handover' | 'delivered' | 'failed';
+type OmsQrStatusAction = OrderScanAction;
+
+/** M2-09: the status the scanned orders get, as shown in the review list. */
+function statusScanTarget(action: OmsQrStatusAction | null, isArabic: boolean): string {
+  const labels: Record<OmsQrStatusAction, [string, string]> = {
+    confirm: ['Confirmed', 'مؤكد'],
+    approve: ['Approved', 'معتمد'],
+    ready: ['Ready to ship', 'جاهز للشحن'],
+    handover: ['Out for delivery', 'خارج للتسليم'],
+    delivered: ['Delivered', 'تم التسليم'],
+    failed: ['Failed delivery', 'تعذر التسليم'],
+  };
+  if (!action) return '';
+  return labels[action][isArabic ? 1 : 0];
+}
 
 const MAX_PAGE_SIZE = 1000;
 const PAGE_SIZE_PRESETS = ['50', '100', '200', '500', '1000'] as const;
@@ -1082,139 +1093,6 @@ export function OmsOrdersListPage() {
       toast.error(e instanceof Error ? e.message : 'Bulk failed delivery failed.');
     } finally {
       setLoadingAction(null);
-    }
-  };
-
-  const handleWaybillStatusScan = async (raw: string) => {
-    const kind = statusScan;
-    if (!kind) return { ok: false, message: '' };
-    const code = normalizeWaybillScan(raw);
-    if (!code) {
-      return {
-        ok: false,
-        message: isArabic ? 'الرمز فارغ.' : 'The scanned code is empty.',
-      };
-    }
-
-    if (kind === 'ready' || kind === 'handover') {
-      try {
-        const result = await OmsApi.scanShippingTransition({
-          code,
-          action: kind === 'ready' ? 'ready_to_ship' : 'handover',
-        });
-        void qc.invalidateQueries({ queryKey: QK.omsOrders });
-        const done =
-          kind === 'ready'
-            ? isArabic
-              ? `${result.orderNumber} — جاهز للشحن`
-              : `${result.orderNumber} — ready to ship`
-            : isArabic
-              ? `${result.orderNumber} — خرج للتسليم`
-              : `${result.orderNumber} — out for delivery`;
-        return { ok: true, message: done };
-      } catch (error) {
-        return {
-          ok: false,
-          message:
-            error instanceof Error && error.message && error.message !== 'undefined'
-              ? error.message
-              : isArabic
-                ? 'تعذر تسجيل مسح البوليصة.'
-                : 'Could not record the waybill scan.',
-        };
-      }
-    }
-
-    let order: OmsOrderListItem | undefined;
-    for (const attempt of waybillScanAttempts(code)) {
-      const page = await OmsApi.list({ orderSearch: attempt, limit: 25 });
-      const exact = page.items.filter(
-        (item) => orderMatchesWaybillScan(item, code) || orderMatchesWaybillScan(item, attempt),
-      );
-      if (exact.length > 1) {
-        return {
-          ok: false,
-          message: isArabic
-            ? `الرمز ${code} يطابق أكثر من طلب.`
-            : `${code} matches more than one order.`,
-        };
-      }
-      if (exact.length === 1) {
-        order = exact[0];
-        break;
-      }
-    }
-    if (!order) {
-      return {
-        ok: false,
-        message: isArabic ? `لا يوجد طلب للرمز ${code}.` : `No order found for ${code}.`,
-      };
-    }
-
-    const outForDelivery = order.status === 'shipped' || order.status === 'out_for_delivery';
-    const label = order.orderNumber;
-    const wrongState = (en: string, ar: string) => ({
-      ok: false,
-      message: isArabic ? `${label} ${ar}` : `${label} ${en}`,
-    });
-    try {
-      if (kind === 'confirm') {
-        if (order.status !== 'waiting_for_confirmation') {
-          return wrongState('is not waiting for confirmation.', 'ليس بانتظار التأكيد.');
-        }
-        await OmsApi.confirm(order.id);
-        void qc.invalidateQueries({ queryKey: QK.omsOrders });
-        return {
-          ok: true,
-          message: isArabic ? `${label} — تم التأكيد` : `${label} — confirmed`,
-        };
-      }
-
-      if (kind === 'approve') {
-        const approvable =
-          order.status === 'confirmed_waiting_for_admin_approval' ||
-          order.status === 'pending_approval' ||
-          order.status === 'pending';
-        if (!approvable) {
-          return wrongState('is not waiting for approval.', 'ليس بانتظار الاعتماد.');
-        }
-        await OmsApi.approve(order.id);
-        void qc.invalidateQueries({ queryKey: QK.omsOrders });
-        return {
-          ok: true,
-          message: isArabic ? `${label} — تم الاعتماد` : `${label} — approved`,
-        };
-      }
-
-      if (!outForDelivery) {
-        return wrongState('is not out for delivery.', 'ليس خارجًا للتسليم.');
-      }
-      if (kind === 'delivered') {
-        await OmsApi.delivered(order.id);
-        void qc.invalidateQueries({ queryKey: QK.omsOrders });
-        return {
-          ok: true,
-          message: isArabic ? `${label} — تم التسليم` : `${label} — delivered`,
-        };
-      }
-      await OmsApi.failedDelivery(order.id);
-      void qc.invalidateQueries({ queryKey: QK.omsOrders });
-      void qc.invalidateQueries({ queryKey: ['oms-returns'] });
-      return {
-        ok: true,
-        message: isArabic ? `${label} — تعذر التسليم` : `${label} — failed delivery`,
-      };
-    } catch (error) {
-      // Backend assertOmsTransition errors surface here verbatim.
-      return {
-        ok: false,
-        message:
-          error instanceof Error
-            ? error.message
-            : isArabic
-              ? `تعذر تحديث ${label}.`
-              : `Could not update ${label}.`,
-      };
     }
   };
 
@@ -2730,15 +2608,22 @@ export function OmsOrdersListPage() {
           toast.success(isArabic ? `أُضيف إلى القائمة: ${code}` : `Added to the list: ${code}`);
         }}
       />
-      <OmsOrderScanSearchModal
+      <ScanThenReview
         open={statusScan != null}
-        keepOpen
         isArabic={isArabic}
         title={statusScanCopy(statusScan, isArabic).title}
-        hint={statusScanCopy(statusScan, isArabic).hint}
-        submitLabel={isArabic ? 'تسجيل' : 'Record'}
+        hint={`${statusScanCopy(statusScan, isArabic).hint} ${
+          isArabic ? 'لا يتغير شيء حتى تراجع القائمة وتضغط «تطبيق».' : 'Nothing changes until you check the list and press Apply.'
+        }`}
+        submitLabel={isArabic ? 'إضافة' : 'Add'}
+        targetLabel={statusScanTarget(statusScan, isArabic)}
         onClose={() => setStatusScan(null)}
-        onScan={handleWaybillStatusScan}
+        lookup={(code) => orderReviewLookup(code, statusScan ?? 'confirm', isArabic)}
+        apply={(entry) => orderReviewApply(entry, statusScan ?? 'confirm')}
+        onApplied={() => {
+          void qc.invalidateQueries({ queryKey: QK.omsOrders });
+          if (statusScan === 'failed') void qc.invalidateQueries({ queryKey: ['oms-returns'] });
+        }}
       />
     </AdminListPageShell>
   );

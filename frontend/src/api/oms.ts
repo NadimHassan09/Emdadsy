@@ -1365,6 +1365,19 @@ export const CodApi = {
     return api.patch<CodRecord>(`/cod/records/${id}/status`, { status }).then((r) => r.data);
   },
 
+  /** M2-09: read-only — the order and COD record a scanned waybill points at. */
+  lookupByScan(code: string) {
+    return api
+      .get<{
+        codRecordId: string;
+        omsOrderId: string;
+        orderNumber: string;
+        clientName: string;
+        status: CodRecordStatus;
+      }>('/cod/lookup-by-scan', { params: { code } })
+      .then((r) => r.data);
+  },
+
   setStatusByScan(code: string, status: CodRecordStatus) {
     return api
       .post<CodSetStatusByScanResponse>('/cod/status-by-scan', { code, status })
