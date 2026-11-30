@@ -36,6 +36,7 @@ import { Prisma, PrismaClient } from '@prisma/client';
 import { AppModule } from '../app.module';
 import { AuthPrincipal } from '../common/auth/current-user.types';
 import { ClientPrincipal } from '../common/auth/client-principal.types';
+import { prepareTestAppEnvironment } from '../test-support/test-app-env';
 import { feature, method, MissingFeatureError } from '../test-support/feature';
 import { BillingAccessService } from '../modules/billing/billing-access.service';
 import { BillingCycleProcessorService } from '../modules/billing/billing-cycle-processor.service';
@@ -1114,7 +1115,7 @@ const cases: Array<[string, () => Promise<void>]> = [
 ];
 
 async function main() {
-  process.env.REDIS_ENABLED = process.env.REDIS_ENABLED ?? 'false';
+  prepareTestAppEnvironment();
   app = await NestFactory.createApplicationContext(AppModule, { logger: ['error'] });
   const seedAdmin = await prisma.user.findFirst({ where: { email: 'superadmin@emdad.example' } });
   if (!seedAdmin) throw new Error('Seed user superadmin@emdad.example not found (run on a seeded test database).');

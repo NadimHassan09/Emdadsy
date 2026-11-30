@@ -10,6 +10,7 @@ import { NestFactory } from '@nestjs/core';
 import { Prisma, PrismaClient } from '@prisma/client';
 
 import { AppModule } from '../app.module';
+import { prepareTestAppEnvironment } from '../test-support/test-app-env';
 import { feature, MissingFeatureError } from '../test-support/feature';
 
 const prisma = new PrismaClient();
@@ -72,7 +73,7 @@ async function M3() {
 }
 
 async function main() {
-  process.env.REDIS_ENABLED = process.env.REDIS_ENABLED ?? 'false';
+  prepareTestAppEnvironment();
   let failed = 0;
   for (const [name, run] of [
     ['M1 migration dry run reconciles with the database', M1],

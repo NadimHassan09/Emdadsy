@@ -21,6 +21,35 @@ Applies to Member 1 and Member 2, for every issue in `member-one/` and `member-t
 8. **Never against production, never live carriers.** Carrier calls are mocked. Data created
    on staging starts with `QA-`.
 
+## Tests accumulate: every finished feature becomes a permanent gate
+
+When a feature is merged into `develop`, its tests stay in CI for good. Every later pull request
+into `develop`, from anyone, must pass them together with all earlier tests. This is how we
+know new work did not break something that already worked.
+
+1. **Add your feature's tests to CI in the same PR as the feature.** Unit specs are picked up by
+   name; a database suite needs its `test:integration:<name>` script **and** a step in the
+   "Backend (database integration tests)" job of `ci.yml`. Add your feature to the table below.
+2. **Never delete, skip or weaken another feature's test to make your PR pass.** If your change
+   breaks one, fix your change. A red "CI result" means the PR does not merge.
+3. **When a protected behaviour must change on purpose** (the owner changed a rule), update that
+   test to the new rule in the same PR (rule 6 above), and say in the PR description which
+   test changed and who approved the new behaviour.
+4. **Database suites must run anywhere, not only in Docker.** CI runs them on a GitHub runner as
+   a normal user, without Redis. A suite that starts the whole app calls
+   `prepareTestAppEnvironment()` from `backend/src/test-support/test-app-env.ts` before
+   `NestFactory` (Redis off, backups off and written to a temporary folder).
+5. **Merges go into `develop` only.** `main` receives `develop` after CI is green there. Never
+   open a pull request from a feature branch into `main`.
+
+### Protected features (their tests must keep passing)
+
+| Feature | What is protected | Tests | CI job / step |
+| --- | --- | --- | --- |
+| Finance: settlements, plan rates, shipping fees, COD rules | Plan OMS fee and COD %, rate in force at order creation, client must have a plan, default shipping price list, fee changes with reason and history, carrier cost from quote and manual correction, settlement building and totals, Draft -> Issued -> Settled lifecycle, one active settlement per order, corrections after settlement, negative net handling, client view without carrier data, COD status rules, subscription-only cycle invoices, historical migration | `backend/src/integration-tests/finance-settlements.integration.ts` (58 cases), `backend/src/modules/settlements/*.unit.spec.ts`, `backend/src/modules/billing/billing-plan-rates.unit.spec.ts`, `backend/src/modules/shipping/shipping-fee-default-template.unit.spec.ts`, `backend/src/modules/cod/cod-status-rules.unit.spec.ts`, `backend/src/modules/oms/oms-shipping-fee-adjustment.unit.spec.ts`, `frontend/src/lib/settlement-view.unit.spec.ts` | Backend; Backend (database) step "Finance, settlements and COD"; Admin portal |
+| Inventory warehouse filter (M2-01) | Warehouse filter on the admin Inventory page | `backend/src/integration-tests/inventory-warehouse-filter.integration.ts` | Backend (database) |
+| Reliability (sprint 2), product barcodes, audit | Concurrent confirms, barcode uniqueness, audit rows | `sprint2-reliability`, `products-barcode`, `audit-mutations` integration suites | Backend (database) |
+
 ## Where each kind of test goes (and what CI runs)
 
 | What you are testing | Test file | Run locally | CI job |
