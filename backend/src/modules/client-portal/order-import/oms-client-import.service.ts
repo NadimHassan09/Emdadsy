@@ -10,32 +10,22 @@ import { CreateOmsOrderDto } from '../../oms/dto/oms-order.dto';
 import { resolveOmsDeliveryLocation } from '../../oms/oms-delivery-resolution';
 import { OmsOrdersService } from '../../oms/oms-orders.service';
 import { ShippingGeoService } from '../../shipping/shipping-geo.service';
-import {
-  getOmsClientImportTemplate,
-  OMS_CLIENT_IMPORT_ALIASES,
-  OMS_CLIENT_IMPORT_REQUIRED_COLUMNS,
-  OMS_LEGACY_REJECTED_HEADERS,
-  OMS_ORDER_LEVEL_FIELDS,
-} from './oms-client-import.schema';
+import { OMS_ORDER_LEVEL_FIELDS } from './oms-client-import.schema';
 import { buildOmsImportTemplateXlsx } from './import-template-xlsx';
+import { readOmsTemplateRows } from './oms-template-reader';
 import { assertDiscreteUomPositiveIntegerQuantity } from '../../../common/utils/discrete-uom-quantity';
 import {
-  parseImportShipDateMdY,
-  validateImportAsciiNonNegativeInt,
-  validateImportAsciiPositiveInt,
+  parseImportShipDateColumns,
   validateImportCountryCode,
-  validateImportOrderNumber,
+  validateImportOrderRef,
   validateImportPaymentMethod,
   validateImportPositiveQuantity,
   validateImportRecipientName,
   validateImportRecipientPhone,
+  validateImportUnitPrice,
 } from './oms-client-import.validation';
-import {
-  assertImportTable,
-  groupRowsByOrderNumber,
-} from './order-import.grouping';
+import { groupRowsByOrderNumber } from './order-import.grouping';
 import type { ClientOrderImportSummary, ImportRowError } from './order-import.types';
-import { parseSpreadsheetTable } from './spreadsheet.parse';
 
 @Injectable()
 export class OmsClientImportService {
@@ -44,12 +34,15 @@ export class OmsClientImportService {
     private readonly geo: ShippingGeoService,
   ) {}
 
-  getImportTemplate() {
-    return getOmsClientImportTemplate();
+  /** M2-04: the template lists the trader's own products in its SKU drop-down. */
+  async getImportTemplateXlsx(companyId: string) {
+    const products = await this.omsOrders.listProductsForImportTemplate(companyId);
+    return buildOmsImportTemplateXlsx(products);
   }
 
-  getImportTemplateXlsx() {
-    return buildOmsImportTemplateXlsx();
+  /** Admin download: the admin picks the client company first. */
+  getImportTemplateXlsxFor(user: AuthPrincipal, companyIdRaw?: string) {
+    return this.getImportTemplateXlsx(this.omsOrders.resolveImportCompanyId(user, companyIdRaw));
   }
 
   async importFile(
@@ -73,14 +66,12 @@ export class OmsClientImportService {
   ): Promise<ClientOrderImportSummary> {
     const companyId = this.omsOrders.resolveImportCompanyId(user, companyIdRaw);
     await this.omsOrders.assertBillingAllowed(companyId);
-    const table = parseSpreadsheetTable(fileBuffer, originalName);
-    const { dataRows } = assertImportTable(
-      table,
-      OMS_CLIENT_IMPORT_ALIASES,
-      OMS_CLIENT_IMPORT_REQUIRED_COLUMNS,
-      OMS_LEGACY_REJECTED_HEADERS,
-    );
-    const groups = groupRowsByOrderNumber(dataRows, 'order_number', OMS_ORDER_LEVEL_FIELDS);
+    // M2-04: only our template is accepted (stamp + version), read from its header row.
+    const dataRows = readOmsTemplateRows(fileBuffer, originalName);
+    const groups = groupRowsByOrderNumber(dataRows, 'order_number', OMS_ORDER_LEVEL_FIELDS, {
+      allowMissingOrderNumber: true,
+    });
+    const today = calendarTodayYmdServerLocal();
     const batchId = randomUUID();
     const errors: ImportRowError[] = [];
     const createdOrderNumbers: string[] = [];
@@ -109,13 +100,14 @@ export class OmsClientImportService {
         });
       };
 
-      const orderNumberResult = validateImportOrderNumber(group.orderNumber);
-      if (!orderNumberResult.ok) {
+      // M2-04: the order ref is optional (null = this row is its own order).
+      const refResult = validateImportOrderRef(group.orderNumber);
+      if (!refResult.ok) {
         invalid++;
-        pushErr(orderNumberResult.message, 'order_number');
+        pushErr(refResult.message, 'order_number');
         continue;
       }
-      const orderNumber = orderNumberResult.value;
+      const orderRef = refResult.value;
 
       if (group.conflict) {
         invalid++;
@@ -124,7 +116,9 @@ export class OmsClientImportService {
       }
 
 
-      const existing = await this.omsOrders.findExistingByExternalReference(user, companyId, orderNumber);
+      const existing = orderRef
+        ? await this.omsOrders.findExistingByExternalReference(user, companyId, orderRef)
+        : null;
       if (existing) {
         duplicate++;
         pushErr(
@@ -134,15 +128,15 @@ export class OmsClientImportService {
         continue;
       }
 
-      const shipDateResult = parseImportShipDateMdY(group.fields.required_ship_date ?? '');
+      const shipDateResult = parseImportShipDateColumns(group.fields, today);
       if (!shipDateResult.ok) {
         invalid++;
-        pushErr(shipDateResult.message, 'required_ship_date');
+        pushErr(shipDateResult.message, 'ship_date');
         continue;
       }
-      if (shipDateResult.ymd < calendarTodayYmdServerLocal()) {
+      if (shipDateResult.ymd < today) {
         invalid++;
-        pushErr('Required ship date cannot be before today.', 'required_ship_date');
+        pushErr('Ship date cannot be before today.', 'ship_date');
         continue;
       }
 
@@ -153,7 +147,10 @@ export class OmsClientImportService {
         continue;
       }
 
-      const countryResult = validateImportCountryCode(group.fields.country_code ?? '');
+      // M2-04: an empty country code means Syria.
+      const countryResult = (group.fields.country_code ?? '').trim()
+        ? validateImportCountryCode(group.fields.country_code ?? '')
+        : ({ ok: true, callingCode: '963', iso: 'SY' } as const);
       if (!countryResult.ok) {
         invalid++;
         pushErr(countryResult.message, 'country_code');
@@ -279,10 +276,7 @@ export class OmsClientImportService {
           lineInvalid = true;
           break;
         }
-        const priceResult = validateImportAsciiNonNegativeInt(
-          line.values.unit_price ?? '',
-          'Unit price',
-        );
+        const priceResult = validateImportUnitPrice(line.values.unit_price ?? '');
         if (!priceResult.ok) {
           invalid++;
           pushErr(priceResult.message, 'unit_price', line.rowNumber);
@@ -317,8 +311,8 @@ export class OmsClientImportService {
         storeChannel: group.fields.store_channel || undefined,
         paymentMethod: paymentResult.value,
         currency: 'USD',
-        externalReference: orderNumber,
-        clientReference: orderNumber,
+        externalReference: orderRef ?? undefined,
+        clientReference: orderRef ?? undefined,
         shippingReceiverLat: delivery.lat ?? undefined,
         shippingReceiverLng: delivery.lng ?? undefined,
         lines: lines.map((l) => ({

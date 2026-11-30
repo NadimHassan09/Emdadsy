@@ -25,22 +25,26 @@ export const OMS_CLIENT_IMPORT_HEADERS = [
 ] as const;
 
 export const OMS_CLIENT_IMPORT_ALIASES: HeaderAliasMap = {
-  order_number: ['external_reference', 'order_no', 'order number', 'external_order_id'],
+  order_number: ['external_reference', 'order_no', 'order number', 'external_order_id', 'order ref', 'order_ref'],
   required_ship_date: ['ship_date', 'required ship date'],
-  recipient_name: ['customer', 'customer_name', 'recipient'],
+  recipient_name: ['customer', 'customer_name', 'recipient', 'recipient name'],
   country_code: ['phone_country', 'dial_code', 'country code', 'phone_country_code'],
   recipient_phone: ['phone', 'customer_phone', 'national_phone'],
   governorate: ['gov'],
   city: ['area', 'city_area'],
   neighborhood: ['town'],
-  street: ['detailed_address', 'detailed address', 'address in details', 'street address'],
+  street: ['detailed_address', 'detailed address', 'address in details', 'street address', 'street / building'],
   payment_method: ['payment', 'payment method'],
   notes: ['note'],
   store_channel: ['channel'],
   sku: ['product_sku', 'product sku'],
   product_name: ['product', 'item_name', 'product name'],
   quantity: ['qty', 'requested_quantity'],
-  unit_price: ['price', 'unit price'],
+  unit_price: ['price', 'unit price', 'unit price (usd)'],
+  // M2-04: the ship date is three columns in the template.
+  ship_day: ['ship day'],
+  ship_month: ['ship month'],
+  ship_year: ['ship year'],
 };
 
 export const OMS_LEGACY_REJECTED_HEADERS = [
@@ -53,6 +57,9 @@ export const OMS_LEGACY_REJECTED_HEADERS = [
 
 export const OMS_ORDER_LEVEL_FIELDS = [
   'required_ship_date',
+  'ship_day',
+  'ship_month',
+  'ship_year',
   'recipient_name',
   'country_code',
   'recipient_phone',
@@ -65,12 +72,13 @@ export const OMS_ORDER_LEVEL_FIELDS = [
   'store_channel',
 ] as const;
 
-/** Every import file must include these columns (product_name and street are optional — M2-08). */
+/**
+ * Columns every upload must have (M2-04). The order ref, country code, street, product name
+ * and the ship date columns are optional: an empty ref makes each row its own order, an empty
+ * country means Syria, and an empty ship date means today.
+ */
 export const OMS_CLIENT_IMPORT_REQUIRED_COLUMNS = [
-  'order_number',
-  'required_ship_date',
   'recipient_name',
-  'country_code',
   'recipient_phone',
   'governorate',
   'city',

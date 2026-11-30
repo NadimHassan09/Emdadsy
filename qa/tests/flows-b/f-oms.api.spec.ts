@@ -190,24 +190,23 @@ test.describe('E2E OMS misc (read-only / validation)', () => {
     expect(valid.text).not.toMatch(/address neighborhood/i);
   });
 
-  test('[E2E-OMS-010] Import OMS orders: template (AR+EN) then messy file gives row errors, nothing half-imported @blocking @P0', async () => {
-    note('S B16/B22/B23', 'template downloadable with expected columns; a messy file whose every row is invalid yields row-level errors and creates no order', []);
+  test('[E2E-OMS-010] Import OMS orders: only the client\'s Excel template is accepted; a CSV is refused whole, nothing imported @blocking @P0', async () => {
+    note('S B16/B22/B23; M2-04', "the admin template is per client and downloads as .xlsx; a CSV (or any file that is not the template) is refused with IMPORT_TEMPLATE_REQUIRED and creates no order", []);
     const a = await ctx('SUPERADMIN');
-    const tpl = await call(a, 'GET', 'oms/orders/import/template?format=csv');
-    expect(tpl.status, why(tpl)).toBe(200);
-    const head = tpl.text.replace(/^﻿/, '').split('\n')[0];
-    for (const col of ['governorate', 'sku', 'country_code']) expect(head).toContain(col);
     const companyId = await testCompanyId(a);
+    const noCompany = await call(a, 'GET', 'oms/orders/import/template');
+    expect(noCompany.status, 'the admin template needs the client company').toBe(400);
+    const tpl = await a.api.get(`oms/orders/import/template?companyId=${companyId}`, { headers: a.h, failOnStatusCode: false });
+    expect(tpl.status(), 'client template').toBe(200);
+    expect((await tpl.body()).subarray(0, 2).toString(), 'xlsx = zip').toBe('PK');
+    expect(tpl.headers()['content-disposition'] ?? '').toMatch(/EMDAD-online-orders-template\.xlsx/);
     const tot = async () => { const q = await call(a, 'GET', `oms/orders?limit=1&companyId=${companyId}`); return num(q.data?.total ?? q.data?.meta?.total ?? q.body?.meta?.total ?? -1); };
     const before = await tot();
-    const cols = head.split(',').map((c) => c.trim().replace(/"/g, ''));
-    const val: Record<string, string> = { sku: 'QA-NOSUCH-SKU', phone: 'abc', recipient_phone: 'abc', governorate: 'zzz-unknown', quantity: '0', order_number: `${QA}-messy` };
-    const csv = `${head}\n${cols.map((c) => val[c] ?? '').join(',')}\n`;
+    const csv = `recipient_name,recipient_phone,governorate,city,neighborhood,sku,quantity,unit_price,payment_method\nQA messy,abc,zzz-unknown,x,y,QA-NOSUCH-SKU,0,1,COD\n`;
     const r = await a.api.post('oms/orders/import', { headers: a.h, multipart: { companyId, file: { name: 'QA-messy.csv', mimeType: 'text/csv', buffer: Buffer.from(csv, 'utf8') } }, failOnStatusCode: false });
-    expect(r.status(), 'messy import must not 500').toBeLessThan(500);
-    const body = await r.text();
-    expect(body).toMatch(/error|invalid|row|rejected|failed|"imported":\s*0|created":\s*0/i);
-    expect(await tot(), 'no order created by an all-invalid file').toBe(before);
+    expect(r.status(), 'a CSV is refused cleanly').toBe(400);
+    expect(await r.text()).toMatch(/IMPORT_TEMPLATE_REQUIRED/);
+    expect(await tot(), 'no order created by a refused file').toBe(before);
   });
 
   test('[E2E-OMS-011] Batches: create from QA orders, summary counters, picking ≠ packing documents @nonblocking @P0', async () => {

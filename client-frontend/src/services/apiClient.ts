@@ -59,13 +59,15 @@ apiClient.interceptors.response.use(
     }
     return response;
   },
-  (error: AxiosError<{ success?: false; error?: { message?: string } }>) => {
+  (error: AxiosError<{ success?: false; error?: { message?: string; code?: string } }>) => {
     const status = error.response?.status;
 
-    // Surface backend error message first, regardless of status
+    // Surface backend error message first, regardless of status. The code stays on the error
+    // so a screen can react to a specific problem (e.g. an import file that is not our template).
     const apiMessage = error.response?.data?.error?.message;
     if (apiMessage) {
-      return Promise.reject(new Error(apiMessage));
+      const code = error.response?.data?.error?.code;
+      return Promise.reject(Object.assign(new Error(apiMessage), code ? { code } : {}));
     }
 
     const url = String(error.config?.url ?? '');

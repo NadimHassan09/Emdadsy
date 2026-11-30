@@ -35,6 +35,14 @@ export async function getJson(c: Ctx, p: string): Promise<{ status: number; body
 
 export const list = async (c: Ctx, p: string): Promise<any[]> => itemsOf((await getJson(c, p)).data);
 
+/** A client company (the test one when present). The admin online-orders template is per client (M2-04). */
+export async function clientCompanyId(c: Ctx): Promise<string> {
+  const pick = (rows: any[]) => rows.find((r) => r?.id)?.id as string | undefined;
+  const id = pick(await list(c, 'companies?search=test')) ?? pick(await list(c, 'companies'));
+  if (!id) blocked('no client company to build an import template for');
+  return id!;
+}
+
 /** Recursively collect values of keys matching a pattern. */
 export function collect(o: any, key: RegExp, out: any[] = [], depth = 0): any[] {
   if (!o || typeof o !== 'object' || depth > 8) return out;

@@ -107,6 +107,8 @@ export function groupRowsByOrderNumber(
   rows: SpreadsheetRow[],
   orderNumberField: string,
   orderLevelFields: readonly string[],
+  /** M2-04: online orders may have no ref; each such row is then its own order. */
+  options: { allowMissingOrderNumber?: boolean } = {},
 ): GroupedImportOrder[] {
   const groups = new Map<string, GroupedImportOrder>();
   const order: string[] = [];
@@ -119,7 +121,9 @@ export function groupRowsByOrderNumber(
         rowNumbers: [row.rowNumber],
         fields: { ...row.values },
         lines: [row],
-        conflict: { field: orderNumberField, error: 'Order number is required.' },
+        ...(options.allowMissingOrderNumber
+          ? {}
+          : { conflict: { field: orderNumberField, error: 'Order number is required.' } }),
       };
       groups.set(`__missing__:${row.rowNumber}`, orphan);
       order.push(`__missing__:${row.rowNumber}`);

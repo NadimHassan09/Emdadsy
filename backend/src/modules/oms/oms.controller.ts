@@ -48,7 +48,7 @@ import { OmsOrdersExportDto } from './dto/oms-orders-export.dto';
 import { ExportWaybillsDto } from './dto/export-waybills.dto';
 import { OmsWaybillService } from './oms-waybill.service';
 import { OmsInstructionPdfService } from './oms-instruction-pdf.service';
-import { sendImportTemplateResponse } from '../client-portal/order-import/import-template-xlsx';
+import { sendXlsxTemplateResponse } from '../client-portal/order-import/import-template-xlsx';
 import { OmsClientImportService } from '../client-portal/order-import/oms-client-import.service';
 import { OmsShippingScanService } from './oms-shipping-scan.service';
 import { ScanShippingTransitionDto } from './dto/scan-shipping-transition.dto';
@@ -151,17 +151,19 @@ export class OmsController {
     return result.body;
   }
 
+  /** M2-04: the client company's Excel template (their products in the SKU list). */
   @Get('orders/import/template')
   @Header('Cache-Control', 'no-store')
   async importTemplate(
-    @Query('format') format: string | undefined,
+    @CurrentUser() user: AuthPrincipal,
+    @Query('companyId') companyId: string | undefined,
     @Res() res: Response,
   ) {
-    await sendImportTemplateResponse(
-      res,
-      format,
-      () => this.clientImport.getImportTemplate(),
-      () => this.clientImport.getImportTemplateXlsx(),
+    if (!companyId?.trim()) {
+      throw new BadRequestException('Pick the client company first: companyId is required.');
+    }
+    await sendXlsxTemplateResponse(res, () =>
+      this.clientImport.getImportTemplateXlsxFor(user, companyId.trim()),
     );
   }
 
