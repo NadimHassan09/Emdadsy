@@ -1,3 +1,4 @@
+import type { ImportPreview } from '../../../shared/lib/order-import-preview';
 import { ONLINE_ORDERS_TEMPLATE_FILENAME } from '../../../shared/lib/order-import-template';
 import { apiClient } from './apiClient';
 
@@ -19,6 +20,8 @@ export type ClientOrderImportSummary = {
   createdOrderNumbers: string[];
   incompleteOrderNumbers: string[];
   errors: ClientOrderImportError[];
+  /** Online orders left out because a name still needs the trader's choice. */
+  needsChoice?: number;
 };
 
 export type ClientOrderImportKind = 'oms' | 'inbound' | 'outbound';
@@ -71,12 +74,23 @@ export async function downloadClientImportTemplate(kind: ClientOrderImportKind):
   triggerDownload(response.data, filename);
 }
 
+/** M2-04: online orders are checked first; nothing is created. `choices` holds the trader's picks. */
+export async function previewClientOnlineOrders(file: File, choices: string): Promise<ImportPreview> {
+  const form = new FormData();
+  form.append('file', file);
+  form.append('choices', choices);
+  const { data } = await apiClient.post<ImportPreview>('/oms/orders/import/preview', form);
+  return data;
+}
+
 export async function importClientOrders(
   kind: ClientOrderImportKind,
   file: File,
+  choices?: string,
 ): Promise<ClientOrderImportSummary> {
   const form = new FormData();
   form.append('file', file);
+  if (kind === 'oms' && choices !== undefined) form.append('choices', choices);
   const { data } = await apiClient.post<ClientOrderImportSummary>(IMPORT_PATH[kind], form);
   return data;
 }

@@ -435,6 +435,38 @@ export class OmsOrdersService {
     );
   }
 
+  /**
+   * M2-04: orders without a ref can't be matched by ref. An order with the same recipient phone,
+   * the same ship day and the same products is probably the same order imported twice.
+   */
+  async findPossibleDuplicateOrders(
+    user: AuthPrincipal,
+    companyId: string,
+    match: { recipientPhone: string; requiredShipDate: string; productIds: string[] },
+  ): Promise<Array<{ orderNumber: string }>> {
+    this.companyAccess.assertCompanyAccess(user, companyId);
+    const wanted = [...new Set(match.productIds)].sort();
+    const rows = await withTenantRls(this.prisma, user, async (tx) =>
+      tx.omsOrder.findMany({
+        where: {
+          companyId,
+          recipientPhone: match.recipientPhone,
+          requiredShipDate: new Date(match.requiredShipDate),
+          status: { notIn: [OmsOrderStatus.cancelled, OmsOrderStatus.rejected] },
+        },
+        select: { orderNumber: true, lines: { select: { productId: true } } },
+        orderBy: { createdAt: 'desc' },
+        take: 20,
+      }),
+    );
+    return rows
+      .filter((r) => {
+        const have = [...new Set(r.lines.map((l) => l.productId))].sort();
+        return have.length === wanted.length && have.every((id, i) => id === wanted[i]);
+      })
+      .map((r) => ({ orderNumber: r.orderNumber }));
+  }
+
   async findExistingByOrderNumber(user: AuthPrincipal, companyId: string, orderNumber: string) {
     this.companyAccess.assertCompanyAccess(user, companyId);
     return withTenantRls(this.prisma, user, async (tx) =>

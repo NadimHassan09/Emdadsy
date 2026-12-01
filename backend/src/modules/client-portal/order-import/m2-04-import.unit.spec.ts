@@ -126,6 +126,7 @@ describe('M2-04 reading an uploaded online-orders file', () => {
         { id: 'prod-kg', sku: 'RICE-KG', uom: ProductUom.kg },
       ]),
       findExistingByExternalReference: findExisting,
+      findPossibleDuplicateOrders: jest.fn().mockResolvedValue([]),
       create: jest.fn().mockImplementation((_u: unknown, payload: Record<string, unknown>) => {
         created.push(payload);
         return Promise.resolve({ orderNumber: `ORD-${created.length}` });

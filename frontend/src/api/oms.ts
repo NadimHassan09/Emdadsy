@@ -1,3 +1,4 @@
+import type { ImportPreview } from '../../../shared/lib/order-import-preview';
 import { ONLINE_ORDERS_TEMPLATE_FILENAME } from '../../../shared/lib/order-import-template';
 import { PageResult, api } from './client';
 import type { WaybillSkipCounts, WaybillSkipReason } from '../lib/oms-waybill-selection';
@@ -922,10 +923,20 @@ export const OmsApi = {
       .then((r) => r.data);
   },
 
-  importOrders(file: File, companyId: string): Promise<OmsImportExecuteResult> {
+/** M2-04: check a client's file first; nothing is created. `choices` holds the picks made so far. */
+  previewImport(file: File, companyId: string, choices: string): Promise<ImportPreview> {
     const body = new FormData();
     body.append('file', file);
     body.append('companyId', companyId);
+    body.append('choices', choices);
+    return api.post<ImportPreview>('/oms/orders/import/preview', body).then((r) => r.data);
+  },
+
+  importOrders(file: File, companyId: string, choices?: string): Promise<OmsImportExecuteResult> {
+    const body = new FormData();
+    body.append('file', file);
+    body.append('companyId', companyId);
+    if (choices !== undefined) body.append('choices', choices);
     return api.post<OmsImportExecuteResult>('/oms/orders/import', body).then((r) => r.data);
   },
 

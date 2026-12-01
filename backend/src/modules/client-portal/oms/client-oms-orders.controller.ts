@@ -83,6 +83,26 @@ export class ClientOmsOrdersController {
     await sendXlsxTemplateResponse(res, () => this.importSvc.getImportTemplateXlsx(client.companyId));
   }
 
+  /** M2-04: check the file first; nothing is created. Called again after each pick. */
+  @Post('orders/import/preview')
+  @Throttle({ default: { limit: 60, ttl: 60_000 } })
+  @UseInterceptors(
+    FileInterceptor('file', {
+      storage: memoryStorage(),
+      limits: { fileSize: 5 * 1024 * 1024 },
+    }),
+  )
+  async previewImport(
+    @ClientUser() client: ClientPrincipal,
+    @UploadedFile() file: Express.Multer.File | undefined,
+    @Body('choices') choices?: string,
+  ) {
+    if (!file?.buffer?.length) {
+      throw new BadRequestException('Excel file is required.');
+    }
+    return this.importSvc.previewFile(client, file.buffer, file.originalname, choices);
+  }
+
   @Post('orders/import')
   @Throttle({ default: { limit: 20, ttl: 60_000 } })
   @UseInterceptors(
@@ -94,11 +114,12 @@ export class ClientOmsOrdersController {
   async importOrders(
     @ClientUser() client: ClientPrincipal,
     @UploadedFile() file: Express.Multer.File | undefined,
+    @Body('choices') choices?: string,
   ) {
     if (!file?.buffer?.length) {
-      throw new BadRequestException('Excel or CSV file is required.');
+      throw new BadRequestException('Excel file is required.');
     }
-    return this.importSvc.importFile(client, file.buffer, file.originalname);
+    return this.importSvc.importFile(client, file.buffer, file.originalname, choices);
   }
 
   @Post('orders')

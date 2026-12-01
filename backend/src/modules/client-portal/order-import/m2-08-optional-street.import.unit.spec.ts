@@ -90,6 +90,7 @@ describe('M2-08 optional street — Excel import', () => {
         .fn()
         .mockResolvedValue([{ id: 'prod-1', sku: 'SKU-1', uom: ProductUom.piece }]),
       findExistingByExternalReference: jest.fn().mockResolvedValue(null),
+      findPossibleDuplicateOrders: jest.fn().mockResolvedValue([]),
       create: jest.fn().mockImplementation((_u: unknown, payload: Record<string, unknown>) => {
         created.push(payload);
         return Promise.resolve({ orderNumber: `ORD-${created.length}` });
