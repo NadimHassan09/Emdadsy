@@ -181,6 +181,36 @@ export class OmsController {
     );
   }
 
+  /** M2-04: check a client's file first; nothing is created. Called again after each pick. */
+  @Post('orders/import/preview')
+  @Throttle({ default: { limit: 60, ttl: 60_000 } })
+  @UseInterceptors(
+    FileInterceptor('file', {
+      storage: memoryStorage(),
+      limits: { fileSize: 5 * 1024 * 1024 },
+    }),
+  )
+  async previewImport(
+    @CurrentUser() user: AuthPrincipal,
+    @UploadedFile() file: Express.Multer.File | undefined,
+    @Body('companyId') companyId?: string,
+    @Body('choices') choices?: string,
+  ) {
+    if (!file?.buffer?.length) {
+      throw new BadRequestException('Excel file is required.');
+    }
+    if (!companyId?.trim()) {
+      throw new BadRequestException('companyId is required.');
+    }
+    return this.clientImport.previewFileForCompany(
+      user,
+      companyId.trim(),
+      file.buffer,
+      file.originalname,
+      choices,
+    );
+  }
+
   @Post('orders/import')
   @Throttle({ default: { limit: 5, ttl: 60_000 } })
   @UseInterceptors(
@@ -193,9 +223,10 @@ export class OmsController {
     @CurrentUser() user: AuthPrincipal,
     @UploadedFile() file: Express.Multer.File | undefined,
     @Body('companyId') companyId?: string,
+    @Body('choices') choices?: string,
   ) {
     if (!file?.buffer?.length) {
-      throw new BadRequestException('CSV file is required.');
+      throw new BadRequestException('Excel file is required.');
     }
     if (!companyId?.trim()) {
       throw new BadRequestException('companyId is required.');
@@ -205,6 +236,7 @@ export class OmsController {
       companyId.trim(),
       file.buffer,
       file.originalname,
+      choices,
     );
     return {
       ...summary,
@@ -215,6 +247,7 @@ export class OmsController {
       errors: summary.errors.map((e) => ({
         rowNumber: e.rowNumber,
         externalReference: e.orderNumber,
+        field: e.field ?? null,
         reason: e.error,
       })),
     };

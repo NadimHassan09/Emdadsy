@@ -1,4 +1,7 @@
+import { BadRequestException } from '@nestjs/common';
 import { OmsPaymentMethod } from '@prisma/client';
+
+import { foldArabicLetters } from '../../../common/utils/arabic-text-normalize';
 
 import {
   evaluateRecipientPhone,
@@ -12,6 +15,7 @@ import {
   recipientPhoneParts,
   countryDisplayName,
 } from '../../../common/validators/recipient-contact';
+import { IMPORT_ADDRESS_FIELDS, type ImportAddressField } from './oms-address-matcher';
 import { excelSerialToYmd } from './spreadsheet.parse';
 
 const ORDER_NUMBER_PATTERN = /^[A-Za-z0-9-_]+$/;
@@ -250,6 +254,77 @@ export function validateImportPaymentMethod(
     ok: false,
     message: 'Payment method must be exactly one of: COD, Prepaid, or Credit.',
   };
+}
+
+const PAYMENT_WORDS: Array<[OmsPaymentMethod, string[]]> = [
+  [OmsPaymentMethod.COD, ['cash on delivery', 'cash', 'الدفع عند الاستلام', 'دفع عند الاستلام', 'كاش']],
+  [OmsPaymentMethod.PREPAID, ['pre paid', 'paid', 'مدفوع', 'مدفوع مسبقا']],
+  [OmsPaymentMethod.CREDIT, ['اجل']],
+];
+const paymentKey = (raw: string) =>
+  foldArabicLetters(raw.normalize('NFKC').toLowerCase())
+    .replace(/[.\-_/]/g, (ch) => (ch === '.' ? '' : ' '))
+    .replace(/\s+/g, ' ')
+    .trim();
+const PAYMENT_CODES: Record<string, OmsPaymentMethod> = {
+  cod: OmsPaymentMethod.COD,
+  prepaid: OmsPaymentMethod.PREPAID,
+  credit: OmsPaymentMethod.CREDIT,
+};
+const PAYMENT_WORD_INDEX = new Map<string, OmsPaymentMethod>(
+  PAYMENT_WORDS.flatMap(([method, words]) => words.map((w) => [paymentKey(w), method] as const)),
+);
+
+/**
+ * M2-04: the template's drop-down gives COD / Prepaid / Credit. Pasted or typed words people use
+ * for the same thing ("cash", "الدفع عند الاستلام", "مدفوع", "آجل") are read too, and reported as
+ * corrected so the trader sees them.
+ */
+export function matchImportPaymentMethod(
+  raw: string,
+): { ok: true; value: OmsPaymentMethod; corrected: boolean } | { ok: false; message: string } {
+  const key = paymentKey(raw ?? '');
+  if (!key) return { ok: false, message: 'Payment method is required.' };
+  const code = PAYMENT_CODES[key];
+  if (code) return { ok: true, value: code, corrected: false };
+  const word = PAYMENT_WORD_INDEX.get(key);
+  if (word) return { ok: true, value: word, corrected: true };
+  return {
+    ok: false,
+    message: `Unknown payment method "${raw.trim()}". Use one of: COD, Prepaid, or Credit.`,
+  };
+}
+
+export type ImportChoice = { row: number; field: ImportAddressField; value: string };
+
+const MAX_IMPORT_CHOICES = 5000;
+
+function choicesError(detail: string): BadRequestException {
+  return new BadRequestException({ code: 'IMPORT_CHOICES_INVALID', message: `Invalid choices: ${detail}` });
+}
+
+/** M2-04: the trader's picks sent with the file (multipart field `choices`, a JSON list). */
+export function parseImportChoices(raw: unknown): ImportChoice[] {
+  if (raw === undefined || raw === null || raw === '') return [];
+  if (typeof raw !== 'string') throw choicesError('expected a JSON list.');
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    throw choicesError('not valid JSON.');
+  }
+  if (!Array.isArray(parsed)) throw choicesError('expected a JSON list.');
+  if (parsed.length > MAX_IMPORT_CHOICES) throw choicesError('too many choices.');
+  return parsed.map((item, i) => {
+    const c = (item ?? {}) as Record<string, unknown>;
+    const value = typeof c.value === 'string' ? c.value.trim() : '';
+    if (typeof c.row !== 'number' || !Number.isInteger(c.row) || c.row < 1) throw choicesError(`item ${i + 1} has no row.`);
+    if (!IMPORT_ADDRESS_FIELDS.includes(c.field as ImportAddressField)) {
+      throw choicesError(`item ${i + 1} has an unknown column.`);
+    }
+    if (!value || value.length > 200) throw choicesError(`item ${i + 1} has no value.`);
+    return { row: c.row, field: c.field as ImportAddressField, value };
+  });
 }
 
 export function validateImportAsciiPositiveInt(

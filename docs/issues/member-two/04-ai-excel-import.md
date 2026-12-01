@@ -46,3 +46,11 @@ Simplify the Excel template, use AI to fix date and wording errors automatically
 ## Questions to settle before coding
 
 - Which AI provider and key, and may customer names, phones and addresses be sent to it? Ask the owner before sending real data.
+
+## Status
+
+Finished without AI (decided with the owner for v1):
+
+- Part 1: online orders import only from the EMDAD Excel template, with drop-down lists for governorate, city, neighborhood and payment, and a 3-column ship date.
+- Part 2: a preview before anything is saved. Each order is ready, needs a choice, or has errors; every problem is listed. Address names that got around the drop-downs are corrected or offered as choices (only under their parent; names of 4 letters or fewer are never guessed). Payment words are mapped. Possible duplicates are flagged. Only ready orders are created on confirm.
+- AI correction is left for later; the owner's chatbot-to-Excel idea is tracked separately.

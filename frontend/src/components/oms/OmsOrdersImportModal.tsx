@@ -1,8 +1,18 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useRef, useState, type ChangeEvent } from 'react';
 
-import { Alert, Button } from '@ds';
+import { Alert, Button, Spinner } from '@ds';
 
+import {
+  choicesPayload,
+  confirmImportLabel,
+  previewStatusLabel,
+  withPick,
+  withoutPick,
+  type ImportChoiceField,
+  type ImportPicks,
+  type ImportPreview,
+} from '../../../../shared/lib/order-import-preview';
 import {
   ONLINE_ORDERS_IMPORT_ACCEPT,
   onlineOrdersTemplateNotice,
@@ -19,6 +29,7 @@ import { Modal } from '../Modal';
 import { useToast } from '../ToastProvider';
 import { useWmsTranslation } from '../../lib/ui-i18n';
 import { QK } from '../../constants/query-keys';
+import { OmsImportPreviewPanel } from './OmsImportPreviewPanel';
 
 type Props = {
   open: boolean;
@@ -27,15 +38,16 @@ type Props = {
 };
 
 function errorsToCsv(
-  errors: Array<{ rowNumber: number; externalReference?: string | null; orderNumber?: string | null; reason?: string; error?: string }>,
+  errors: Array<{ rowNumber: number; externalReference?: string | null; orderNumber?: string | null; field?: string | null; reason?: string; error?: string }>,
 ): string {
-  const lines = ['row_number,external_reference,reason'];
+  const lines = ['row_number,external_reference,field,reason'];
   for (const e of errors) {
     const ref = (e.externalReference ?? e.orderNumber ?? '').replace(/"/g, '""');
+    const field = (e.field ?? '').replace(/"/g, '""');
     const reason = (e.reason ?? e.error ?? '').replace(/"/g, '""');
-    lines.push(`${e.rowNumber},"${ref}","${reason}"`);
+    lines.push(`${e.rowNumber},"${ref}","${field}","${reason}"`);
   }
-  return `\uFEFF${lines.join('\n')}`;
+  return `﻿${lines.join('\n')}`;
 }
 
 function downloadText(filename: string, body: string): void {
@@ -58,6 +70,9 @@ export function OmsOrdersImportModal({ open, onClose, onImported }: Props) {
   const [result, setResult] = useState<any | null>(null);
   const [problem, setProblem] = useState<TemplateProblem | null>(null);
   const [downloading, setDownloading] = useState(false);
+  // M2-04: the file is checked first; the admin's picks are sent with each check.
+  const [preview, setPreview] = useState<ImportPreview | null>(null);
+  const [picks, setPicks] = useState<ImportPicks>({});
 
   const companiesQuery = useQuery({
     queryKey: QK.companies,
@@ -69,12 +84,18 @@ export function OmsOrdersImportModal({ open, onClose, onImported }: Props) {
   const companyOptions =
     companiesQuery.data?.map((c) => ({ value: c.id, label: c.name })) ?? [];
 
-  const reset = () => {
-    setCompanyId('');
+  const clearFile = () => {
     setFile(null);
     setResult(null);
     setProblem(null);
+    setPreview(null);
+    setPicks({});
     if (inputRef.current) inputRef.current.value = '';
+  };
+
+  const reset = () => {
+    setCompanyId('');
+    clearFile();
   };
 
   const downloadTemplate = () => {
@@ -91,10 +112,31 @@ export function OmsOrdersImportModal({ open, onClose, onImported }: Props) {
     onClose();
   };
 
+  const previewMut = useMutation({
+    mutationFn: ({ f, p }: { f: File; p: ImportPicks }) =>
+      OmsApi.previewImport(f, companyId, choicesPayload(p)),
+    onSuccess: (data) => {
+      setPreview(data);
+      setProblem(null);
+    },
+    onError: (err: Error) => {
+      setPreview(null);
+      const p = templateProblemOf(err);
+      setProblem(p);
+      if (!p) toast.error(err.message);
+    },
+  });
+
+  const check = (f: File, p: ImportPicks) => {
+    setPicks(p);
+    previewMut.mutate({ f, p });
+  };
+
   const importMut = useMutation({
-    mutationFn: (f: File) => OmsApi.importOrders(f, companyId),
+    mutationFn: (f: File) => OmsApi.importOrders(f, companyId, choicesPayload(picks)),
     onSuccess: (data: any) => {
       setResult(data);
+      setPreview(null);
       const imported = data.imported ?? data.created ?? 0;
       const failed = data.failed ?? data.invalid ?? 0;
       toast.success(
@@ -118,11 +160,28 @@ export function OmsOrdersImportModal({ open, onClose, onImported }: Props) {
     setFile(next);
     setResult(null);
     setProblem(null);
+    setPreview(null);
+    setPicks({});
+    if (next && companyId) check(next, {});
   };
 
-  const busy = importMut.isPending;
+  const onCompany = (id: string) => {
+    // The preview and picks belong to one client's file.
+    if (id !== companyId) clearFile();
+    setCompanyId(id);
+  };
+
+  const onPick = (row: number, field: ImportChoiceField, value: string) => {
+    if (file) check(file, withPick(picks, row, field, value));
+  };
+  const onUndoPick = (row: number, field: ImportChoiceField) => {
+    if (file) check(file, withoutPick(picks, row, field));
+  };
+
+  const busy = importMut.isPending || previewMut.isPending;
   const notice = onlineOrdersTemplateNotice(lang);
   const problemText = problem ? templateProblemMessage(problem, lang) : null;
+  const showPreview = preview && !result;
   const downloadButton = (label: string) => (
     <Button
       variant="secondary"
@@ -143,16 +202,16 @@ export function OmsOrdersImportModal({ open, onClose, onImported }: Props) {
       widthClass="max-w-2xl"
       footer={
         <div className="flex flex-wrap justify-end gap-2">
-          <Button variant="secondary" onClick={close} disabled={busy}>
+          <Button variant="secondary" onClick={close} disabled={importMut.isPending}>
             {t(['Close', 'إغلاق'])}
           </Button>
           <Button
             variant="primary"
-            disabled={!file || !companyId || busy}
+            disabled={!file || !companyId || !showPreview || preview.ready === 0 || busy}
             loading={importMut.isPending}
             onClick={() => file && importMut.mutate(file)}
           >
-            {t(['Import', 'استيراد'])}
+            {showPreview ? confirmImportLabel(preview.ready, lang) : t(['Import', 'استيراد'])}
           </Button>
         </div>
       }
@@ -169,7 +228,7 @@ export function OmsOrdersImportModal({ open, onClose, onImported }: Props) {
           <Combobox
             label={t(['Client company', 'شركة العميل'])}
             value={companyId}
-            onChange={setCompanyId}
+            onChange={onCompany}
             options={companyOptions}
             placeholder={t(['Select company…', 'اختر الشركة…'])}
             disabled={busy}
@@ -203,12 +262,52 @@ export function OmsOrdersImportModal({ open, onClose, onImported }: Props) {
           />
         ) : null}
 
+        {previewMut.isPending ? (
+          <p className="flex items-center gap-2 text-xs text-text-muted">
+            <Spinner size="sm" />
+            {t(['Checking the file…', 'جارٍ فحص الملف…'])}
+          </p>
+        ) : null}
+
+        {showPreview ? (
+          <div className="space-y-3">
+            <p className="text-text-muted">
+              {t(['Orders detected', 'الطلبات المكتشفة'])}: {preview.ordersDetected} ·{' '}
+              {previewStatusLabel('ready', lang)}: {preview.ready} ·{' '}
+              {previewStatusLabel('needs_choice', lang)}: {preview.needsChoice} ·{' '}
+              {previewStatusLabel('error', lang)}: {preview.withErrors}
+            </p>
+            <OmsImportPreviewPanel
+              preview={preview}
+              lang={lang}
+              picks={picks}
+              busy={busy}
+              onPick={onPick}
+              onUndoPick={onUndoPick}
+            />
+            {preview.withErrors > 0 || preview.needsChoice > 0 ? (
+              <p className="text-xs text-text-muted">
+                {t([
+                  'Only ready orders are imported. Fix the others in the file and upload it again, or pick the right names above.',
+                  'تُستورد الطلبات الجاهزة فقط. صحّح الطلبات الأخرى في الملف وارفعه من جديد، أو اختر الأسماء الصحيحة في الأعلى.',
+                ])}
+              </p>
+            ) : null}
+          </div>
+        ) : null}
+
         {result ? (
           <div className="rounded-lg border border-border-subtle bg-surface-card-muted/50 p-3 space-y-2">
             <p>
               {t(['Created', 'تم الإنشاء'])}: {result.imported ?? result.created ?? 0} ·{' '}
               {t(['Failed', 'فشل'])}: {result.failed ?? result.invalid ?? 0} ·{' '}
               {t(['Duplicates', 'مكررات'])}: {result.skippedDuplicates ?? result.duplicate ?? 0}
+              {result.needsChoice ? (
+                <>
+                  {' · '}
+                  {previewStatusLabel('needs_choice', lang)}: {result.needsChoice}
+                </>
+              ) : null}
             </p>
             {(result.errors?.length ?? 0) > 0 ? (
               <Button

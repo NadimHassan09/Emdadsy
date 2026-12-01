@@ -5,7 +5,7 @@ export type SyriaAddressHierarchy = Record<string, Record<string, string[]>>;
 
 const HIERARCHY = hierarchyJson as SyriaAddressHierarchy;
 
-const LOCATION_ALIASES: Record<string, string> = {
+export const LOCATION_ALIASES: Record<string, string> = {
   'deir ez-zor': 'دير الزور',
   'deir-ez-zor': 'دير الزور',
   'deir ezzor': 'دير الزور',
