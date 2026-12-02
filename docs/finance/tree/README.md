@@ -71,7 +71,7 @@ docs/finance/tree/
 | `affects` | Area IDs from [IMPACT-MAP.md](../IMPACT-MAP.md) |
 | `decisions` | IDs from [DECISIONS.md](../DECISIONS.md) |
 | `historicalRefs` | IDs from [HISTORICAL-ANOMALIES.md](../HISTORICAL-ANOMALIES.md) (only when the anomaly exposes a future defect) |
-| `tests[].gate` | CI job that runs it: `backend` (Jest unit) · `backend-db` (database suite; needs `script`) · `frontend` · `client-frontend` · `docker` |
+| `tests[].gate` | CI job that runs it: `backend` (Jest unit) · `backend-db` (database suite; needs `script`) · `frontend` · `client-frontend` · `docker` · `finance-tree` (tree tool self-tests) |
 
 ## What the validator enforces
 
