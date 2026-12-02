@@ -48,7 +48,7 @@ export function formatCodReportDate(value: Date | string | null | undefined): st
 export function formatCodMoney(value: number): string {
   return roundMoney(value).toLocaleString('en-US', {
     minimumFractionDigits: 2,
-    maximumFractionDigits: 4,
+    maximumFractionDigits: 2,
   });
 }
 

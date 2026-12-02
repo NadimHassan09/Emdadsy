@@ -2,7 +2,7 @@
 
 # Finance, Billing and COD: problem tree
 
-Leaves: analysing 130 · in-progress 3 · done 5 · dropped 6
+Leaves: analysing 125 · done 13 · dropped 6
 
 ## Overview (root, areas and problems)
 
@@ -73,15 +73,15 @@ flowchart LR
 - **ROOT** A reliable, auditable, integrated COD, Billing and Settlement system _(root · proposed)_
   - **FIN-0001** Foundations: access, money rules, audit, test harness _(area · proposed · partial)_
     - **FIN-0002** Finance permissions enforced by the backend _(leaf · done · partial)_
-    - **FIN-0003** Client responses never contain carrier cost, margin or drafts _(leaf · in-progress · partial)_
-    - **FIN-0004** Settlement currency and conversion of non-USD amounts _(leaf · analysing · broken)_
-    - **FIN-0005** One rounding rule for every financial amount _(leaf · analysing · partial)_
-    - **FIN-0006** Audit trail for every financial change _(leaf · analysing · partial)_
+    - **FIN-0003** Client responses never contain carrier cost, margin or drafts _(leaf · done · partial)_
+    - **FIN-0004** Settlement currency and conversion of non-USD amounts _(leaf · done · broken)_
+    - **FIN-0005** One rounding rule for every financial amount _(leaf · done · partial)_
+    - **FIN-0006** Audit trail for every financial change _(leaf · done · partial)_
     - **FIN-0007** Finance database test suite runs in CI _(leaf · done · missing)_
     - **FIN-0008** Problem-tree validator in CI _(leaf · done · missing)_
-    - **FIN-0009** Missing-value pattern: safe default, marker, notification, bulk correction _(leaf · analysing · missing)_
-    - **FIN-0211** New finance tables keep tenant isolation (row-level security) _(leaf · analysing · missing)_
-  - **FIN-0010** Order data completeness: every charge has its inputs _(area · proposed · partial · waiting on FIN-0009)_
+    - **FIN-0009** Missing-value pattern: safe default, marker, notification, bulk correction _(leaf · done · missing)_
+    - **FIN-0211** New finance tables keep tenant isolation (row-level security) _(leaf · done · missing)_
+  - **FIN-0010** Order data completeness: every charge has its inputs _(area · proposed · partial)_
     - **FIN-0011** Weight required on new products _(leaf · analysing · missing)_
     - **FIN-0012** Billable weight and units of an order _(leaf · analysing · partial · waiting on FIN-0011)_
     - **FIN-0013** Payment method and COD amount on every new order _(leaf · analysing · unknown)_
@@ -89,24 +89,24 @@ flowchart LR
     - **FIN-0021** Shipping Fee Rates configuration is truthful _(problem · proposed · broken)_
       - **FIN-0022** Page shows invented weight defaults (10 kg, +per 5 kg) _(leaf · analysing · broken)_
       - **FIN-0023** Custom weight policy of a pricing group is never saved _(leaf · analysing · broken)_
-      - **FIN-0024** Approval blocked when weight settings are incomplete _(leaf · analysing · broken · waiting on FIN-0009)_
+      - **FIN-0024** Approval blocked when weight settings are incomplete _(leaf · analysing · broken)_
     - **FIN-0025** Every OMS creation path stores a fee or a marked default _(problem · proposed · partial · waiting on FIN-0021, FIN-0012)_
-      - **FIN-0031** Fee skip reasons are recorded and notified _(leaf · analysing · missing · waiting on FIN-0009)_
+      - **FIN-0031** Fee skip reasons are recorded and notified _(leaf · analysing · missing)_
       - **FIN-0026** Fee on create: Admin OMS create page (EP-01) _(leaf · analysing · partial · waiting on FIN-0031)_
       - **FIN-0027** Fee on create: Client portal OMS create (EP-02) _(leaf · analysing · partial · waiting on FIN-0031)_
       - **FIN-0028** Fee on create: Client Excel import (EP-03) _(leaf · analysing · partial · waiting on FIN-0031)_
       - **FIN-0029** Fee on create: Admin CSV import (EP-04) _(leaf · analysing · partial · waiting on FIN-0031)_
       - **FIN-0030** Fee on create: External API v1/oms (EP-05) _(leaf · analysing · partial · waiting on FIN-0031)_
     - **FIN-0032** When the shipping fee is fixed, and recalculation on edits _(leaf · analysing · partial)_
-    - **FIN-0033** Shipping fee for non-USD orders _(leaf · analysing · broken · waiting on FIN-0004)_
+    - **FIN-0033** Shipping fee for non-USD orders _(leaf · analysing · broken)_
     - **FIN-0034** Carrier cost: one stored value per order, internal only _(problem · proposed · partial)_
       - **FIN-0035** Single effective carrier cost (carrier value vs manual override) _(leaf · analysing · partial)_
-      - **FIN-0213** Carrier cost in SYP kept with its USD equivalent and rate _(leaf · analysing · missing · waiting on FIN-0035, FIN-0005)_
+      - **FIN-0213** Carrier cost in SYP kept with its USD equivalent and rate _(leaf · analysing · missing · waiting on FIN-0035)_
       - **FIN-0221** Retire the automatic exchange-rate module _(leaf · analysing · partial)_
       - **FIN-0036** Late or repeated carrier cost updates are idempotent _(leaf · analysing · partial)_
-      - **FIN-0037** Missing carrier cost is flagged _(leaf · analysing · missing · waiting on FIN-0009)_
-      - **FIN-0038** Margin = shipping fee - carrier cost, admin only _(leaf · analysing · partial · waiting on FIN-0035, FIN-0003)_
-    - **FIN-0039** Admin fee and carrier cost edits carry a reason and audit _(leaf · analysing · partial · waiting on FIN-0006)_
+      - **FIN-0037** Missing carrier cost is flagged _(leaf · analysing · missing)_
+      - **FIN-0038** Margin = shipping fee - carrier cost, admin only _(leaf · analysing · partial · waiting on FIN-0035)_
+    - **FIN-0039** Admin fee and carrier cost edits carry a reason and audit _(leaf · analysing · partial)_
   - **FIN-0040** COD lifecycle follows the order and is never lost _(area · proposed · partial · waiting on FIN-0001)_
     - **FIN-0210** Admin COD status cards show real counts _(leaf · done · broken)_
     - **FIN-0041** COD generated on every delivered path _(leaf · analysing · partial · waiting on FIN-0013)_
@@ -117,27 +117,27 @@ flowchart LR
     - **FIN-0046** Return received cancels the COD reliably _(leaf · analysing · partial)_
     - **FIN-0047** Return pending receipt keeps the COD until received _(leaf · analysing · working)_
     - **FIN-0048** Return revert restores the COD according to the current state _(leaf · analysing · broken · waiting on FIN-0046)_
-    - **FIN-0049** Original and current amount; correction with mandatory reason _(leaf · analysing · partial · waiting on FIN-0006)_
+    - **FIN-0049** Original and current amount; correction with mandatory reason _(leaf · analysing · partial)_
     - **FIN-0050** Partial return: COD = delivered portion _(leaf · analysing · partial · waiting on FIN-0046)_
     - **FIN-0051** One source of truth for COD state _(leaf · analysing · partial)_
     - **FIN-0222** Partially delivered marker on orders (not a status) _(leaf · analysing · missing · waiting on FIN-0050)_
-    - **FIN-0052** Client COD view shows only real COD records _(leaf · in-progress · broken · waiting on FIN-0003)_
+    - **FIN-0052** Client COD view shows only real COD records _(leaf · done · broken)_
     - **FIN-0054** COD status model: staff statuses, system statuses, settled _(leaf · analysing · partial)_
   - **FIN-0060** Every client has one plan with the target price structure _(area · proposed · partial · waiting on FIN-0001)_
     - **FIN-0061** Plan required at company creation _(leaf · analysing · missing · waiting on FIN-0062)_
     - **FIN-0062** Plan holds subscription, per-type fulfillment rules and COD % _(leaf · analysing · partial · waiting on FIN-0063)_
-    - **FIN-0063** Fulfillment fee formula (base, weight steps, unit steps) _(leaf · analysing · partial · waiting on FIN-0012, FIN-0005)_
+    - **FIN-0063** Fulfillment fee formula (base, weight steps, unit steps) _(leaf · analysing · partial · waiting on FIN-0012)_
     - **FIN-0064** Price preserved per order _(leaf · analysing · missing · waiting on FIN-0062)_
     - **FIN-0065** Plan templates / New Plan workflow _(leaf · analysing · partial)_
     - **FIN-0066** Redesigned admin plan form _(leaf · analysing · missing · waiting on FIN-0062)_
     - **FIN-0068** Plan change during a cycle _(leaf · analysing · unknown · waiting on FIN-0062)_
     - **FIN-0215** Suspended company: client portal read only, no new orders _(leaf · analysing · unknown)_
     - **FIN-0069** Operational gate consistent with "every client has a plan" _(leaf · analysing · partial · waiting on FIN-0061, FIN-0173)_
-    - **FIN-0070** COD percentage fee _(leaf · analysing · missing · waiting on FIN-0062, FIN-0005)_
+    - **FIN-0070** COD percentage fee _(leaf · analysing · missing · waiting on FIN-0062)_
   - **FIN-0075** Eligibility: which items are chargeable and when _(area · proposed · partial · waiting on FIN-0040, FIN-0060)_
     - **FIN-0076** "Left the warehouse" transition for OMS and outbound _(leaf · analysing · partial)_
     - **FIN-0077** Cancelled OMS orders: mandatory reason and exclusion from settlements _(problem · proposed · partial)_
-      - **FIN-0181** Mandatory reason on every staff cancel path _(leaf · analysing · missing · waiting on FIN-0006)_
+      - **FIN-0181** Mandatory reason on every staff cancel path _(leaf · analysing · missing)_
       - **FIN-0182** Outbound-cancel sync records a system reason _(leaf · analysing · missing · waiting on FIN-0181)_
       - **FIN-0183** Cancellation reason shown in the Admin OMS Orders page _(leaf · analysing · missing · waiting on FIN-0181)_
       - **FIN-0184** Cancelled orders are excluded by the single eligibility rule _(leaf · analysing · missing)_
@@ -170,15 +170,15 @@ flowchart LR
     - **FIN-0093** Database guarantees an item is in at most one settlement _(leaf · analysing · missing · waiting on FIN-0092)_
     - **FIN-0094** Draft builder per client with optional period _(leaf · analysing · missing · waiting on FIN-0093, FIN-0078, FIN-0079, FIN-0080, FIN-0081, FIN-0082, FIN-0070, FIN-0063, FIN-0184)_
     - **FIN-0095** Admin adds and removes eligible lines _(leaf · analysing · missing · waiting on FIN-0094)_
-    - **FIN-0096** Custom and correction lines with reason and audit _(leaf · analysing · missing · waiting on FIN-0094, FIN-0006, FIN-0186)_
-    - **FIN-0097** Net calculation and sign convention _(leaf · analysing · missing · waiting on FIN-0094, FIN-0005)_
+    - **FIN-0096** Custom and correction lines with reason and audit _(leaf · analysing · missing · waiting on FIN-0094, FIN-0186)_
+    - **FIN-0097** Net calculation and sign convention _(leaf · analysing · missing · waiting on FIN-0094)_
     - **FIN-0098** Lifecycle Draft -> Issued -> Settled, immutable when settled _(leaf · analysing · missing · waiting on FIN-0097)_
     - **FIN-0099** Correcting a Settled settlement _(leaf · analysing · missing · waiting on FIN-0098, FIN-0096)_
     - **FIN-0100** Cancelling an Issued settlement _(leaf · analysing · unknown · waiting on FIN-0098)_
     - **FIN-0101** Undoing a wrong "Settled" _(leaf · analysing · unknown · waiting on FIN-0098)_
     - **FIN-0102** Editing an Issued settlement and "finalize" _(leaf · analysing · unknown · waiting on FIN-0098)_
     - **FIN-0103** Carried-forward amounts _(leaf · analysing · unknown · waiting on FIN-0098)_
-    - **FIN-0214** Admin edits an order's shipping fee while processing a settlement _(leaf · analysing · missing · waiting on FIN-0095, FIN-0038, FIN-0006)_
+    - **FIN-0214** Admin edits an order's shipping fee while processing a settlement _(leaf · analysing · missing · waiting on FIN-0095, FIN-0038)_
     - **FIN-0104** Source changes after an item is in a draft or issued settlement _(leaf · analysing · missing · waiting on FIN-0095, FIN-0098)_
     - **FIN-0105** Settling a settlement settles its COD, which is then locked _(leaf · analysing · missing · waiting on FIN-0098, FIN-0054)_
     - **FIN-0106** Available -> Pending while the COD is in a Draft or Issued settlement _(leaf · analysing · missing · waiting on FIN-0095)_
@@ -198,10 +198,10 @@ flowchart LR
     - **FIN-0128** Admin COD page per target _(leaf · analysing · partial · waiting on FIN-0049, FIN-0054, FIN-0105)_
     - **FIN-0129** Admin billing page: plans list and edit _(leaf · analysing · partial · waiting on FIN-0066)_
     - **FIN-0130** Retire obsolete admin finance pages _(leaf · analysing · partial · waiting on FIN-0091, FIN-0175)_
-  - **FIN-0140** Client portal finance pages _(area · proposed · partial · waiting on FIN-0090, FIN-0003)_
+  - **FIN-0140** Client portal finance pages _(area · proposed · partial · waiting on FIN-0090)_
     - **FIN-0141** Client settlements list and detail (Issued and Settled only) _(leaf · analysing · missing · waiting on FIN-0098)_
     - **FIN-0142** Client statement views reconcile like the admin views _(leaf · analysing · missing · waiting on FIN-0141)_
-    - **FIN-0143** Client COD page read only _(leaf · in-progress · partial · waiting on FIN-0052)_
+    - **FIN-0143** Client COD page read only _(leaf · done · partial)_
     - **FIN-0144** Client billing page informational _(leaf · analysing · partial · waiting on FIN-0062)_
     - **FIN-0145** Retire client invoices and finances (payout) pages _(leaf · analysing · partial · waiting on FIN-0091, FIN-0174)_
   - **FIN-0150** Resource volume: reserved and consumed _(area · proposed · partial · waiting on FIN-0010)_
@@ -210,7 +210,7 @@ flowchart LR
     - **FIN-0153** How volume is charged _(leaf · dropped · unknown · waiting on FIN-0151)_
   - **FIN-0195** Permanent deletion of cancelled orders _(area · proposed · broken · waiting on FIN-0077, FIN-0092)_
     - **FIN-0189** Deletion allowed only when no reference makes it unsafe _(leaf · analysing · missing)_
-    - **FIN-0190** Deletion writes a permanent audit record and removes the COD with the order _(leaf · analysing · missing · waiting on FIN-0189, FIN-0006)_
+    - **FIN-0190** Deletion writes a permanent audit record and removes the COD with the order _(leaf · analysing · missing · waiting on FIN-0189)_
     - **FIN-0191** Who may delete; client-portal delete endpoint _(leaf · analysing · broken)_
   - **FIN-0198** Carrier events never decide the OMS transaction _(area · proposed · partial · waiting on FIN-0077)_
     - **FIN-0199** Classify carrier events: pre-handover, post-handover, ambiguous _(leaf · analysing · partial)_
@@ -268,7 +268,7 @@ flowchart LR
 
 ### FIN-0003 Client responses never contain carrier cost, margin or drafts
 
-- Kind / status: leaf · in-progress · partial
+- Kind / status: leaf · done · partial
 - Parent: FIN-0001
 - Why it matters: Carrier cost is internal (R-041); a deny-list leaks any field whose name does not match.
 - Expected behaviour: Client finance responses are built from explicit allow-listed fields; a test fails if a carrier/margin field appears.
@@ -277,10 +277,12 @@ flowchart LR
 - requirement (owner: TARGET.md R-041, I-03): Carrier cost is never shown to the client.
 - capability (test: backend/src/modules/client-portal/shared/client-payload-scrub.ts:7): Deny-list scrub with unit tests.
 - Verification: Unit test of each client finance serializer against a payload containing internal fields.
+- Test (unit, gate backend): `backend/src/modules/client-portal/billing/client-finance-allowlist.unit.spec.ts`: FIN-0003 invoice, cycle and lines keep only allow-listed fields; FIN-0003 breakdown orders never carry carrier cost or margin; FIN-0003 plan keeps only allow-listed fields; FIN-0003 draft invoices are never shown to the client
+- Test (integration, gate backend-db, test:integration:finance): `backend/src/integration-tests/finance/finance.integration.ts`: FIN-0003 client invoice list never shows drafts or internal fields
 
 ### FIN-0004 Settlement currency and conversion of non-USD amounts
 
-- Kind / status: leaf · analysing · broken
+- Kind / status: leaf · done · broken
 - Parent: FIN-0001
 - Why it matters: Fees refuse orders whose currency differs from the fee currency, so those orders are never charged.
 - Expected behaviour: Every client-facing amount is USD; a new order, price or COD in another currency is refused with a clear message. Carrier costs may be USD or SYP (FIN-0213).
@@ -293,10 +295,11 @@ flowchart LR
 - requirement (owner: DECISIONS.md D-008 (approved, P8)): Client-facing amounts USD only; carrier fees USD or SYP, internal.
 - requirement (owner: TARGET.md Q-11 (answered, owner P9, 2026-12-02)): Every amount between Emdad and the trader is USD only (new orders in another currency are refused). Carrier costs may be USD or SYP; an SYP cost keeps its original SYP amount plus a USD equivalent from a reliable exchange-rate source, both stored. Admins compare the shipping fee charged with the USD carrier cost per order and may edit the shipping fee during settlement processing. Never shown to the trader.
 - Verification: Unit tests of conversion with a recorded rate; database test of a non-USD order reaching a settlement.
+- Test (unit, gate backend): `backend/src/common/money/usd-only.unit.spec.ts`: FIN-0004 orders in another currency are refused with a clear message; FIN-0004 USD in any letter case, or no currency, is accepted
 
 ### FIN-0005 One rounding rule for every financial amount
 
-- Kind / status: leaf · analysing · partial
+- Kind / status: leaf · done · partial
 - Parent: FIN-0001
 - Why it matters: Views must reconcile to the same total (R-131).
 - Expected behaviour: Half-up to 2 decimals per line; totals = sum of rounded lines; one shared money helper used by every calculation.
@@ -306,19 +309,22 @@ flowchart LR
 - capability (code: backend/src/modules/billing/on-demand/billing-fulfillment-pricing.util.ts:22-24): roundMoney: half-up to 2 decimals in the fulfillment util.
 - requirement (owner: TARGET.md Q-12 (answered, owner P9, 2026-12-02)): Half-up to 2 decimals per line; totals = sum of rounded lines.
 - Verification: Unit tests (gate backend) for the rule (boundary values .005).
+- Test (unit, gate backend): `backend/src/common/money/money.unit.spec.ts`: FIN-0005 half-up to 2 decimals, including the binary edge cases; FIN-0005 a total is the sum of the rounded lines; FIN-0005 billing and COD export use the shared rule
 
 ### FIN-0006 Audit trail for every financial change
 
-- Kind / status: leaf · analysing · partial
+- Kind / status: leaf · done · partial
 - Parent: FIN-0001
 - Why it matters: Financial history must never be destroyed (I-07); deletes today break it.
-- Expected behaviour: Every create/change/invalidate of COD, charges, plans and settlements records who, when, why, before and after.
+- Expected behaviour: One audit pattern (recordFinanceAudit): who, when, why, before and after, written in the same transaction as the change; manual corrections need a reason. COD changes and missing-value corrections use it; later milestones (charges, plans, settlements) use the same helper.
 - Needed by: FIN-0039, FIN-0049, FIN-0181, FIN-0096, FIN-0214, FIN-0190
 - Affects: SVC.cod, SVC.settlements, SVC.billing-plans, DB.cod, DB.settlement
 - requirement (owner: TARGET.md I-07): Reverts, corrections and status changes keep an audit trail.
 - capability (code: backend/src/modules/cod/cod-records.service.ts:534-545): COD changes write OmsOrderEvent rows.
 - capability (code: backend/src/modules/billing/billing-audit.service.ts): Billing audit service exists.
 - Verification: Finance database suite (gate backend-db, FIN-0007): each mutation leaves one audit row with reason.
+- Test (unit, gate backend): `backend/src/common/finance/finance-audit.unit.spec.ts`: FIN-0006 a row keeps who, why, before and after; FIN-0006 a manual correction without a reason is refused; FIN-0006 a row without before and after is refused; FIN-0006 system changes are recorded with a system actor
+- Test (integration, gate backend-db, test:integration:finance): `backend/src/integration-tests/finance/finance.integration.ts`: FIN-0006 COD status change and adjustment each write one finance audit row
 
 ### FIN-0007 Finance database test suite runs in CI
 
@@ -347,26 +353,31 @@ flowchart LR
 
 ### FIN-0009 Missing-value pattern: safe default, marker, notification, bulk correction
 
-- Kind / status: leaf · analysing · missing
+- Kind / status: leaf · done · missing
 - Parent: FIN-0001
 - Why it matters: Owner principle: never crash, never guess, keep the fact that a value was missing, and let people fix it fast.
-- Expected behaviour: Waiting on D-009; then a shared marker per field, admin notification, filtered list and bulk edit.
+- Expected behaviour: A missing financial value gets a safe default and a marker (finance_missing_values), finance writers are notified, and the Needs attention page lists, filters and bulk-corrects them (value checked, reason required, audited). Fields become correctable when their milestone registers them.
 - Needed by: FIN-0010, FIN-0024, FIN-0031, FIN-0037
 - Affects: SVC.notifications, SVC.shipping-fee, SVC.carrier-cost, ADMIN.oms-order
 - Decisions: D-009
 - requirement (owner: FINANCE-KNOWLEDGE.md section 0 (owner, 2026-12-01)): Safe default + "was missing" marker + notify + bulk correction; no invented values.
 - capability (code: backend/src/modules/notifications/notifications.service.ts:250): Notification infrastructure for admins exists.
 - Verification: Finance database suite (gate backend-db, FIN-0007): an order created without weight gets fee from weight 0, a marker and one admin notification.
+- Test (integration, gate backend-db, test:integration:finance): `backend/src/integration-tests/finance/finance.integration.ts`: FIN-0009 a missing value is flagged once and finance staff are notified; FIN-0009 bulk correction writes the value, resolves the markers and audits each; FIN-0009 a field without a registered correction is refused and nothing changes
+- Test (unit, gate backend): `backend/src/modules/finance/missing-values/registered-fields.unit.spec.ts`: FIN-0009 an order shipping fee can be corrected with a 2-decimal USD amount
+- Test (unit, gate frontend): `frontend/src/lib/finance-access.unit.spec.ts`: FIN-0009 needs attention page and menu are for finance writers only; FIN-0009 only open, correctable rows can be ticked; a correction needs a value and a reason
 
 ### FIN-0211 New finance tables keep tenant isolation (row-level security)
 
-- Kind / status: leaf · analysing · missing
+- Kind / status: leaf · done · missing
 - Parent: FIN-0001
 - Why it matters: The database has 36 row-level security policies; a new finance table without one could expose one client to another.
 - Expected behaviour: Every new finance table (settlements, lines, requests, markers, cancellation records, archive) gets the same tenant policy pattern as existing company-scoped tables and is reached through withTenantRls; a database test proves a client principal sees only its company.
 - Affects: DB.settlement, DB.cancellation, DB.deleted-order-archive, PERM.finance
 - capability (code: backend/src/modules/cod/cod-records.service.ts:410): Existing tables use RLS policies and withTenantRls.
 - Verification: Finance database suite (gate backend-db, FIN-0007): cross-company read refused for each new table.
+- Test (unit, gate backend): `backend/src/modules/finance/finance-rls-tables.unit.spec.ts`: FIN-0211 every finance_* table in the schema is listed for row-level security; FIN-0211 every listed table gets the standard policies, ENABLE and FORCE in a migration
+- Test (integration, gate backend-db, test:integration:finance): `backend/src/integration-tests/finance/finance.integration.ts`: FIN-0211 a client principal sees only its own company finance rows
 
 ### FIN-0010 Order data completeness: every charge has its inputs
 
@@ -857,7 +868,7 @@ flowchart LR
 
 ### FIN-0052 Client COD view shows only real COD records
 
-- Kind / status: leaf · in-progress · broken
+- Kind / status: leaf · done · broken
 - Parent: FIN-0040
 - Why it matters: COD orders without a record (not delivered) appear in the client report.
 - Expected behaviour: Client sees own COD records only: original, current, Pending or Available; invalidated/cancelled not counted.
@@ -1856,7 +1867,7 @@ flowchart LR
 
 ### FIN-0143 Client COD page read only
 
-- Kind / status: leaf · in-progress · partial
+- Kind / status: leaf · done · partial
 - Parent: FIN-0140
 - Why it matters: Page exists; data rules fixed in FIN-0052.
 - Expected behaviour: Original and current; Pending or Available; no actions.

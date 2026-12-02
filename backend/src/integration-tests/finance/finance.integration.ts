@@ -5,11 +5,25 @@
  */
 import { strict as assert } from 'node:assert';
 
-import { PrismaClient, UserRole } from '@prisma/client';
+import { randomUUID } from 'node:crypto';
+
+import { Prisma, PrismaClient, UserRole } from '@prisma/client';
 
 import { CompanyAccessService } from '../../common/company-access/company-access.service';
 import { ClientOmsOrdersService } from '../../modules/client-portal/oms/client-oms-orders.service';
 import { CodRecordsService } from '../../modules/cod/cod-records.service';
+import { ClientBillingService } from '../../modules/client-portal/billing/client-billing.service';
+import { FINANCE_RLS_TABLES } from '../../modules/finance/finance-rls-tables';
+import {
+  registerMissingValueField,
+  unregisterMissingValueField,
+  validateMoneyValue,
+} from '../../modules/finance/missing-values/missing-value-fields';
+import {
+  MISSING_VALUE_NOTIFICATION_TYPE,
+  MissingValuesService,
+  flagMissingValue,
+} from '../../modules/finance/missing-values/missing-values.service';
 
 import {
   FINANCE_TEST_COMPANY_ID,
@@ -180,6 +194,247 @@ async function clientSeesOnlyRealCod() {
   }
 }
 
+// ---- Milestone 2: audit, missing values, currency, isolation -----------------------------------
+
+async function financeAudits(resourceId: string, action: string) {
+  return prisma.$queryRaw<{ previous_state: unknown; new_state: Record<string, unknown>; actor_role: string }[]>`
+    SELECT previous_state, new_state, actor_role FROM audit_logs
+    WHERE resource_id = ${resourceId}::uuid AND action = ${action} ORDER BY created_at`;
+}
+
+async function codChangesAreAudited() {
+  const f = await createDeliveredCodOrder(prisma, { codAmount: '20.00' });
+  try {
+    await cod.setStatus(f.codRecordId, await staff('finance'), 'available');
+    await cod.addManualAdjustment(f.codRecordId, await staff('finance'), { amount: -2.5, reason: 'carrier short' });
+    const status = await financeAudits(f.codRecordId, 'finance.cod.status_changed');
+    assert.equal(status.length, 1, 'one status audit row');
+    assert.deepEqual(status[0].previous_state, { status: 'pending', availableAt: null });
+    assert.equal(status[0].new_state.status, 'available');
+    assert.equal(status[0].actor_role, 'finance');
+    const adj = await financeAudits(f.codRecordId, 'finance.cod.adjusted');
+    assert.equal(adj.length, 1, 'one adjustment audit row');
+    assert.deepEqual(adj[0].previous_state, { currentAmount: '20' });
+    assert.equal(adj[0].new_state.currentAmount, '17.5');
+    assert.equal(adj[0].new_state.reason, 'carrier short');
+  } finally {
+    await f.cleanup();
+  }
+}
+
+/** A temporary second company, so isolation can be shown between two tenants. */
+async function withOtherCompany<T>(fn: (companyId: string) => Promise<T>): Promise<T> {
+  const other = await prisma.company.create({
+    data: { name: `Finance suite other ${randomUUID().slice(0, 6)}`, contactEmail: 'other@finance-suite.local' },
+  });
+  try {
+    return await fn(other.id);
+  } finally {
+    await prisma.financeMissingValue.deleteMany({ where: { companyId: other.id } });
+    await prisma.company.delete({ where: { id: other.id } });
+  }
+}
+
+async function cleanupMarkers(ids: string[]) {
+  await prisma.notification.deleteMany({ where: { referenceType: 'finance_missing_value', referenceId: { in: ids } } });
+  await prisma.financeMissingValue.deleteMany({ where: { id: { in: ids } } });
+}
+
+const TEST_FIELD = { entityType: 'finance_suite_entity', field: 'test_fee' };
+
+async function missingValueFlaggedOnce() {
+  const entityId = randomUUID();
+  const ids: string[] = [];
+  try {
+    const first = await prisma.$transaction((tx) =>
+      flagMissingValue(tx, { companyId: FINANCE_TEST_COMPANY_ID, entityId, defaultValue: '0.00', ...TEST_FIELD }),
+    );
+    ids.push(first.id);
+    const again = await prisma.$transaction((tx) =>
+      flagMissingValue(tx, { companyId: FINANCE_TEST_COMPANY_ID, entityId, defaultValue: '0.00', ...TEST_FIELD }),
+    );
+    assert.equal(first.created, true);
+    assert.equal(again.created, false, 'the same missing value is flagged once');
+    assert.equal(again.id, first.id);
+    const staffCount = await prisma.user.count({
+      where: { status: 'active', role: { in: ['super_admin', 'wh_manager', 'finance'] } },
+    });
+    const notes = await prisma.notification.count({
+      where: { type: MISSING_VALUE_NOTIFICATION_TYPE, referenceId: first.id },
+    });
+    assert.equal(notes, staffCount, 'each finance staff member is notified once');
+  } finally {
+    await cleanupMarkers(ids);
+  }
+}
+
+async function missingValuesBulkCorrected() {
+  const applied: string[] = [];
+  registerMissingValueField({
+    key: `${TEST_FIELD.entityType}.${TEST_FIELD.field}`,
+    label: { en: 'Test fee', ar: 'Test fee' },
+    validate: validateMoneyValue,
+    apply: async (_tx, marker, value) => {
+      applied.push(`${marker.entityId}=${value}`);
+    },
+  });
+  const ids: string[] = [];
+  try {
+    for (let i = 0; i < 2; i++) {
+      const r = await prisma.$transaction((tx) =>
+        flagMissingValue(tx, {
+          companyId: FINANCE_TEST_COMPANY_ID,
+          entityId: randomUUID(),
+          defaultValue: '0.00',
+          ...TEST_FIELD,
+        }),
+      );
+      ids.push(r.id);
+    }
+    const svc = new MissingValuesService(prisma as never, new CompanyAccessService(prisma as never));
+    const admin = await staff('finance');
+    await refused(svc.bulkCorrect(admin, { ids, value: '12.345', reason: 'from carrier invoice' }), 400);
+    assert.equal(applied.length, 0, 'an invalid value changes nothing');
+
+    const listed = await svc.list(admin, { field: TEST_FIELD.field } as never);
+    assert.ok(ids.every((id) => listed.items.some((m: { id: string }) => m.id === id)), 'listed by field filter');
+
+    const res = await svc.bulkCorrect(admin, { ids, value: '12.50', reason: 'from carrier invoice' });
+    assert.equal(res.updated, 2);
+    assert.equal(applied.length, 2, 'the value is written to each record');
+    const rows = await prisma.financeMissingValue.findMany({ where: { id: { in: ids } } });
+    assert.ok(rows.every((r) => r.status === 'resolved' && r.correctedValue === '12.50' && r.resolvedBy));
+    for (const r of rows) {
+      const audit = await financeAudits(r.entityId, 'finance.missing_value.corrected');
+      assert.equal(audit.length, 1, 'one audit row per correction');
+      assert.equal(audit[0].new_state.reason, 'from carrier invoice');
+    }
+    await refused(svc.bulkCorrect(admin, { ids, value: '1.00', reason: 'again' }), 400);
+  } finally {
+    unregisterMissingValueField(`${TEST_FIELD.entityType}.${TEST_FIELD.field}`);
+    await cleanupMarkers(ids);
+  }
+}
+
+async function unregisteredFieldRefused() {
+  const ids: string[] = [];
+  try {
+    const r = await prisma.$transaction((tx) =>
+      flagMissingValue(tx, {
+        companyId: FINANCE_TEST_COMPANY_ID,
+        entityType: 'finance_suite_entity',
+        entityId: randomUUID(),
+        field: 'not_registered',
+        defaultValue: null,
+      }),
+    );
+    ids.push(r.id);
+    const svc = new MissingValuesService(prisma as never, new CompanyAccessService(prisma as never));
+    await refused(svc.bulkCorrect(await staff('finance'), { ids, value: '1.00', reason: 'test' }), 400);
+    await refused(svc.bulkCorrect(await staff('viewer'), { ids, value: '1.00', reason: 'test' }), 403);
+    const row = await prisma.financeMissingValue.findUniqueOrThrow({ where: { id: r.id } });
+    assert.equal(row.status, 'open', 'nothing is written for a field without a registered correction');
+  } finally {
+    await cleanupMarkers(ids);
+  }
+}
+
+/** A role without BYPASSRLS, so the policies apply as they do for the application. */
+async function asRlsProbe<T>(role: string, companyId: string, fn: (tx: Prisma.TransactionClient) => Promise<T>) {
+  await prisma.$executeRawUnsafe(`DO $$ BEGIN
+    IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'finance_rls_probe') THEN
+      CREATE ROLE finance_rls_probe NOLOGIN NOBYPASSRLS;
+    END IF; END $$;`);
+  for (const t of FINANCE_RLS_TABLES) {
+    await prisma.$executeRawUnsafe(`GRANT SELECT ON ${t} TO finance_rls_probe`);
+  }
+  return prisma.$transaction(async (tx) => {
+    await tx.$executeRawUnsafe('SET LOCAL ROLE finance_rls_probe');
+    await tx.$executeRaw`SELECT set_config('app.user_role', ${role}, true)`;
+    await tx.$executeRaw`SELECT set_config('app.current_company_id', ${companyId}, true)`;
+    return fn(tx);
+  });
+}
+
+async function clientSeesOnlyOwnMarkers() {
+  const meta = await prisma.$queryRaw<{ relname: string; relrowsecurity: boolean; relforcerowsecurity: boolean; policies: number }[]>`
+    SELECT c.relname, c.relrowsecurity, c.relforcerowsecurity,
+           (SELECT count(*)::int FROM pg_policies p WHERE p.tablename = c.relname) AS policies
+    FROM pg_class c WHERE c.relname = ANY(${[...FINANCE_RLS_TABLES]})`;
+  assert.equal(meta.length, FINANCE_RLS_TABLES.length, 'every finance table exists');
+  for (const m of meta) {
+    assert.ok(m.relrowsecurity && m.relforcerowsecurity, `${m.relname} has ENABLE and FORCE`);
+    assert.equal(m.policies, 3, `${m.relname} has the three standard policies`);
+  }
+
+  await withOtherCompany(async (otherId) => {
+    const mine = await prisma.$transaction((tx) =>
+      flagMissingValue(tx, { companyId: FINANCE_TEST_COMPANY_ID, entityId: randomUUID(), defaultValue: null, ...TEST_FIELD }),
+    );
+    const theirs = await prisma.$transaction((tx) =>
+      flagMissingValue(tx, { companyId: otherId, entityId: randomUUID(), defaultValue: null, ...TEST_FIELD }),
+    );
+    try {
+      const ids = [mine.id, theirs.id];
+      const clientSees = await asRlsProbe('client_admin', FINANCE_TEST_COMPANY_ID, (tx) =>
+        tx.financeMissingValue.findMany({ where: { id: { in: ids } }, select: { id: true } }),
+      );
+      assert.deepEqual(clientSees.map((r) => r.id), [mine.id], 'a client sees only its own company');
+      const noCompany = await asRlsProbe('client_admin', '', (tx) =>
+        tx.financeMissingValue.count({ where: { id: { in: ids } } }),
+      );
+      assert.equal(noCompany, 0, 'a client without a company sees nothing');
+      const staffSees = await asRlsProbe('finance', '', (tx) =>
+        tx.financeMissingValue.count({ where: { id: { in: ids } } }),
+      );
+      assert.equal(staffSees, 2, 'finance staff see every company');
+    } finally {
+      await cleanupMarkers([mine.id, theirs.id]);
+    }
+  });
+}
+
+async function clientNeverSeesDraftInvoices() {
+  const tag = randomUUID().slice(0, 8);
+  const made = await Promise.all(
+    (['draft', 'unpaid'] as const).map((status) =>
+      prisma.invoice.create({
+        data: {
+          companyId: FINANCE_TEST_COMPANY_ID,
+          invoiceNumber: `FIN-SUITE-${status}-${tag}`,
+          invoiceSource: 'ad_hoc',
+          status,
+          totalAmount: new Prisma.Decimal('9.99'),
+        },
+      }),
+    ),
+  );
+  const [draft, unpaid] = made;
+  try {
+    const svc = new ClientBillingService(prisma as never, null as never, null as never, null as never, null as never);
+    const client = {
+      id: await seedAdminId(prisma),
+      email: null,
+      fullName: 'Finance suite',
+      role: 'client_admin' as const,
+      companyId: FINANCE_TEST_COMPANY_ID,
+      companyName: 'QA',
+    };
+    const page = await svc.listInvoicesPage(client as never, { limit: 200, offset: 0 });
+    const ids = page.items.map((i) => i.id);
+    assert.ok(ids.includes(unpaid.id), 'issued invoice listed');
+    assert.ok(!ids.includes(draft.id), 'draft invoice never listed');
+    assert.equal(page.statusCounts.draft, undefined, 'no draft count for the client');
+    const draftFilter = await svc.listInvoicesPage(client as never, { limit: 200, offset: 0, status: 'draft' });
+    assert.ok(!draftFilter.items.some((i) => i.id === draft.id), 'asking for drafts does not show them');
+    const row = page.items.find((i) => i.id === unpaid.id) as Record<string, unknown>;
+    assert.equal((row.billingCycle as unknown) ?? null, null);
+    assert.ok(!('rateSnapshot' in row) && !('settledBalanceBefore' in row), 'allow-listed fields only');
+  } finally {
+    await prisma.invoice.deleteMany({ where: { id: { in: made.map((m) => m.id) } } });
+  }
+}
+
 const cases = [
   { name: 'FIN-0007 harness connects to the seeded database', run: harnessConnects },
   {
@@ -191,6 +446,12 @@ const cases = [
   { name: 'FIN-0002 a refused role cannot change a COD record (row unchanged)', run: rolesOnCodStatus },
   { name: 'FIN-0210 status counts match the database and ignore the status filter', run: statusCountsAddUp },
   { name: 'FIN-0052 client COD report lists only orders with a COD record', run: clientSeesOnlyRealCod },
+  { name: 'FIN-0006 COD status change and adjustment each write one finance audit row', run: codChangesAreAudited },
+  { name: 'FIN-0009 a missing value is flagged once and finance staff are notified', run: missingValueFlaggedOnce },
+  { name: 'FIN-0009 bulk correction writes the value, resolves the markers and audits each', run: missingValuesBulkCorrected },
+  { name: 'FIN-0009 a field without a registered correction is refused and nothing changes', run: unregisteredFieldRefused },
+  { name: 'FIN-0211 a client principal sees only its own company finance rows', run: clientSeesOnlyOwnMarkers },
+  { name: 'FIN-0003 client invoice list never shows drafts or internal fields', run: clientNeverSeesDraftInvoices },
 ];
 
 async function main() {

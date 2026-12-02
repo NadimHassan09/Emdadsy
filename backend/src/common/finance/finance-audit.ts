@@ -1,0 +1,97 @@
+import { Prisma } from '@prisma/client';
+
+import { redactSecretsForStorage } from '../audit/audit-log-redaction.util';
+import { AuthPrincipal } from '../auth/current-user.types';
+
+/**
+ * FIN-0006: one audit pattern for every financial change.
+ * The audit row is written inside the same transaction as the change, so a change without its
+ * audit row cannot be saved (unlike the best-effort operational audit).
+ * Each row keeps who (actor), when (created_at), why (reason), and the state before and after.
+ */
+export const FINANCE_AUDIT_ACTIONS = {
+  COD_STATUS_CHANGED: 'finance.cod.status_changed',
+  COD_ADJUSTED: 'finance.cod.adjusted',
+  MISSING_VALUE_CORRECTED: 'finance.missing_value.corrected',
+} as const;
+
+export type FinanceAuditAction = (typeof FINANCE_AUDIT_ACTIONS)[keyof typeof FINANCE_AUDIT_ACTIONS];
+
+/** Manual corrections must say why. */
+const REASON_REQUIRED = new Set<string>([
+  FINANCE_AUDIT_ACTIONS.COD_ADJUSTED,
+  FINANCE_AUDIT_ACTIONS.MISSING_VALUE_CORRECTED,
+]);
+
+export type FinanceAuditActor =
+  | Pick<AuthPrincipal, 'id' | 'email' | 'role'>
+  | { system: string };
+
+export type FinanceAuditInput = {
+  action: FinanceAuditAction;
+  resourceType: string;
+  resourceId: string;
+  companyId: string | null;
+  reason?: string | null;
+  before: Record<string, unknown> | null;
+  after: Record<string, unknown> | null;
+};
+
+export type FinanceAuditRow = {
+  actorId: string | null;
+  actorEmail: string;
+  actorName: string;
+  actorRole: string;
+  companyId: string | null;
+  action: string;
+  resourceType: string;
+  resourceId: string;
+  previousState: Record<string, unknown> | null;
+  newState: Record<string, unknown>;
+};
+
+/** Builds and checks the row; throws when a required part is missing. */
+export function buildFinanceAuditRow(actor: FinanceAuditActor, input: FinanceAuditInput): FinanceAuditRow {
+  if (!input.action.startsWith('finance.')) throw new Error('Finance audit action must start with "finance.".');
+  if (!input.resourceType?.trim() || !input.resourceId?.trim()) {
+    throw new Error('Finance audit needs the changed record (type and id).');
+  }
+  if (!input.before && !input.after) throw new Error('Finance audit needs the state before or after.');
+  const reason = input.reason?.trim() || null;
+  if (REASON_REQUIRED.has(input.action) && !reason) {
+    throw new Error(`Finance audit ${input.action} needs a reason.`);
+  }
+  const isSystem = 'system' in actor;
+  const email = isSystem ? `${actor.system}@system.local` : actor.email ?? `user-${actor.id}@unknown.local`;
+  return {
+    actorId: isSystem ? null : actor.id,
+    actorEmail: email,
+    actorName: isSystem ? actor.system : email,
+    actorRole: isSystem ? 'system' : actor.role,
+    companyId: input.companyId,
+    action: input.action,
+    resourceType: input.resourceType,
+    resourceId: input.resourceId,
+    previousState: input.before,
+    newState: { ...(input.after ?? {}), reason },
+  };
+}
+
+/** Writes the audit row in the caller's transaction. */
+export async function recordFinanceAudit(
+  tx: Prisma.TransactionClient,
+  actor: FinanceAuditActor,
+  input: FinanceAuditInput,
+): Promise<void> {
+  const row = buildFinanceAuditRow(actor, input);
+  const json = (v: unknown) => (v ? JSON.stringify(redactSecretsForStorage(v)) : null);
+  await tx.$executeRaw(Prisma.sql`
+    INSERT INTO audit_logs (
+      actor_id, actor_email, actor_name, actor_role, company_id,
+      action, resource_type, resource_id, previous_state, new_state
+    ) VALUES (
+      ${row.actorId}::uuid, ${row.actorEmail}, ${row.actorName}, ${row.actorRole}, ${row.companyId}::uuid,
+      ${row.action}, ${row.resourceType}, ${row.resourceId}::uuid,
+      ${json(row.previousState)}::jsonb, ${json(row.newState)}::jsonb
+    )`);
+}

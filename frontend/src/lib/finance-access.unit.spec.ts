@@ -45,3 +45,25 @@ describe('FIN-0002 / FIN-0043 admin COD rules', () => {
     expect(needsAvailableConfirmation('available', 'pending')).toBe(false);
   });
 });
+
+describe('FIN-0009 needs attention page', () => {
+  it('FIN-0009 needs attention page and menu are for finance writers only', async () => {
+    const { canAccessPath } = await import('./rbac');
+    for (const role of ['super_admin', 'wh_manager', 'finance']) {
+      expect(canAccessPath(role, '/finance/needs-attention')).toBe(true);
+    }
+    for (const role of ['viewer', 'wh_operator', 'inventory_controller']) {
+      expect(canAccessPath(role, '/finance/needs-attention')).toBe(false);
+    }
+  });
+  it('FIN-0009 only open, correctable rows can be ticked; a correction needs a value and a reason', async () => {
+    const { bulkCorrectionProblem, isSelectableMissingValue } = await import('./missing-values');
+    expect(isSelectableMissingValue({ status: 'open', correctable: true })).toBe(true);
+    expect(isSelectableMissingValue({ status: 'open', correctable: false })).toBe(false);
+    expect(isSelectableMissingValue({ status: 'resolved', correctable: true })).toBe(false);
+    expect(bulkCorrectionProblem(0, '1', 'why', false)).toMatch(/Select/);
+    expect(bulkCorrectionProblem(2, ' ', 'why', false)).toMatch(/value/);
+    expect(bulkCorrectionProblem(2, '1.00', 'x', false)).toMatch(/reason/);
+    expect(bulkCorrectionProblem(2, '1.00', 'carrier invoice', false)).toBeNull();
+  });
+});

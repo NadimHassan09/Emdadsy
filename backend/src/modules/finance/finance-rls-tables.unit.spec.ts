@@ -1,0 +1,36 @@
+import { readFileSync, readdirSync } from 'node:fs';
+import { join } from 'node:path';
+
+import { FINANCE_RLS_TABLES } from './finance-rls-tables';
+
+const prismaDir = join(__dirname, '..', '..', '..', 'prisma');
+
+function allMigrationsSql(): string {
+  const dir = join(prismaDir, 'migrations');
+  return readdirSync(dir, { withFileTypes: true })
+    .filter((d) => d.isDirectory())
+    .map((d) => {
+      try {
+        return readFileSync(join(dir, d.name, 'migration.sql'), 'utf8');
+      } catch {
+        return '';
+      }
+    })
+    .join('\n');
+}
+
+describe('FIN-0211 finance tables keep tenant isolation', () => {
+  it('FIN-0211 every finance_* table in the schema is listed for row-level security', () => {
+    const schema = readFileSync(join(prismaDir, 'schema.prisma'), 'utf8');
+    const mapped = [...schema.matchAll(/@@map\("(finance_[a-z_]+)"\)/g)].map((m) => m[1]).sort();
+    expect(mapped).toEqual([...FINANCE_RLS_TABLES].sort());
+  });
+  it('FIN-0211 every listed table gets the standard policies, ENABLE and FORCE in a migration', () => {
+    const sql = allMigrationsSql();
+    for (const t of FINANCE_RLS_TABLES) {
+      expect(sql).toContain(`CALL apply_rls_policies('${t}')`);
+      expect(sql).toContain(`ALTER TABLE ${t} ENABLE ROW LEVEL SECURITY`);
+      expect(sql).toContain(`ALTER TABLE ${t} FORCE ROW LEVEL SECURITY`);
+    }
+  });
+});

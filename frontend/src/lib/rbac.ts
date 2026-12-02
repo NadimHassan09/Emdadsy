@@ -43,6 +43,8 @@ const OPS_ROLES: InternalRole[] = [
 const OPS_NO_FINANCE: InternalRole[] = ['super_admin', 'wh_manager', 'wh_operator', 'viewer', 'inventory_controller'];
 /** FIN-0002 (D-007, D-019): COD pages: finance readers plus warehouse operators. */
 const COD_READ_ROLES: InternalRole[] = ['super_admin', 'wh_manager', 'finance', 'viewer', 'wh_operator'];
+/** FIN-0009: same as backend finance `write` (finance-level.guard.ts). */
+const FINANCE_WRITE_ROLES: InternalRole[] = ['super_admin', 'wh_manager', 'finance'];
 /** High-privilege admin surfaces — not for workers. */
 const ADMIN_ROLES: InternalRole[] = ['super_admin', 'wh_manager'];
 
@@ -200,8 +202,15 @@ const NAV_CATALOG: Array<NavItemDef & { roles: InternalRole[] }> = [
     labelKey: 'Finance',
     iconKey: 'Reports',
     to: '/finance/overview',
-    match: (p) => p.startsWith('/finance'),
+    match: (p) => p.startsWith('/finance') && !p.startsWith('/finance/needs-attention'),
     roles: ['super_admin', 'wh_manager', 'finance', 'viewer'],
+  },
+  {
+    labelKey: 'Needs attention',
+    iconKey: 'Reports',
+    to: '/finance/needs-attention',
+    match: (p) => p.startsWith('/finance/needs-attention'),
+    roles: FINANCE_WRITE_ROLES,
   },
   {
     labelKey: 'Billing',
@@ -259,6 +268,7 @@ function routeGroup(pathname: string): string {
   const p = pathname.replace(/\/+$/, '') || '/';
   if (p === '/' || p.startsWith('/dashboard')) return 'dashboard';
   if (p === '/oms/cod' || p.startsWith('/oms/cod/')) return 'cod';
+  if (p.startsWith('/finance/needs-attention')) return 'finance-attention';
   if (p.startsWith('/oms')) return 'oms';
   if (p.startsWith('/reports')) return 'reports';
   if (p.startsWith('/orders')) return 'orders';
@@ -288,6 +298,7 @@ const ROUTE_GROUP_ROLES: Record<string, InternalRole[]> = {
   oms: OPS_ROLES,
   /** FIN-0002: same as backend `cod-read` (finance-level.guard.ts). */
   cod: COD_READ_ROLES,
+  'finance-attention': FINANCE_WRITE_ROLES,
   reports: OPS_ROLES,
   orders: OPS_ROLES,
   contracts: ALL_ROLES,

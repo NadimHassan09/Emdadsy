@@ -1,4 +1,4 @@
-import { ForbiddenException, Injectable } from '@nestjs/common';
+import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { UserRole } from '@prisma/client';
 
 import { clientAuthPrincipal } from '../../../common/auth/client-auth-principal';
@@ -14,7 +14,19 @@ import {
   type TabularExportFormat,
 } from '../../../common/utils/tabular-export.util';
 
+import {
+  CLIENT_VISIBLE_INVOICE_STATUSES,
+  isClientVisibleInvoice,
+  toClientCycle,
+  toClientInvoice,
+  toClientPlan,
+} from './client-finance-allowlist';
+
 const MS_PER_DAY = 86_400_000;
+
+/** FIN-0003: clients never see draft invoices. */
+const CLIENT_INVOICE_WHERE = { status: { in: [...CLIENT_VISIBLE_INVOICE_STATUSES] } };
+const CLIENT_STATUS_FILTERS = ['unpaid', 'paid', 'cancelled'] as const;
 
 export type ClientAccountStatus = 'active' | 'expiring' | 'restricted';
 
@@ -89,18 +101,21 @@ export class ClientBillingService {
     const accountStatus = deriveAccountStatus(company?.status ?? 'active', currentCycle);
 
     const currentInvoice = currentCycle
-      ? invoiceRows.find((inv) => inv.billingCycleId === currentCycle.id) ?? null
+      ? invoiceRows.find(
+          (inv) => inv.billingCycleId === currentCycle.id && isClientVisibleInvoice(inv.status),
+        ) ?? null
       : null;
 
+    // FIN-0003: every finance object passes through its allow-list.
     return {
       accountStatus,
       company: company ?? { id: companyId, name: '', status: 'active' },
-      plan,
-      currentCycle,
+      plan: toClientPlan(plan as never),
+      currentCycle: toClientCycle(currentCycle as never),
       daysRemaining,
       reservedVolume: plan?.reservedVolume ?? null,
       reservedWeight: plan?.reservedWeight ?? null,
-      currentInvoice,
+      currentInvoice: currentInvoice ? toClientInvoice(currentInvoice as never) : null,
     };
   }
 
@@ -113,13 +128,12 @@ export class ClientBillingService {
     const limit = Math.min(Math.max(params.limit, 1), 200);
     const offset = Math.max(params.offset, 0);
 
-    const allowedStatuses = ['draft', 'unpaid', 'paid', 'cancelled'] as const;
     const statusFilter =
-      params.status && allowedStatuses.includes(params.status as (typeof allowedStatuses)[number])
-        ? (params.status as (typeof allowedStatuses)[number])
+      params.status && CLIENT_STATUS_FILTERS.includes(params.status as (typeof CLIENT_STATUS_FILTERS)[number])
+        ? (params.status as (typeof CLIENT_STATUS_FILTERS)[number])
         : undefined;
 
-    const where = { companyId, ...(statusFilter ? { status: statusFilter } : {}) };
+    const where = { companyId, ...(statusFilter ? { status: statusFilter } : CLIENT_INVOICE_WHERE) };
 
     const [items, total, statusGroup] = await Promise.all([
       this.prisma.invoice.findMany({
@@ -159,7 +173,7 @@ export class ClientBillingService {
       this.prisma.invoice.count({ where }),
       this.prisma.invoice.groupBy({
         by: ['status'],
-        where: { companyId },
+        where: { companyId, ...CLIENT_INVOICE_WHERE },
         _count: { id: true },
       }),
     ]);
@@ -168,7 +182,6 @@ export class ClientBillingService {
       all: 0,
       unpaid: 0,
       paid: 0,
-      draft: 0,
       cancelled: 0,
     };
     for (const g of statusGroup) {
@@ -176,7 +189,7 @@ export class ClientBillingService {
       statusCounts.all += g._count.id;
     }
 
-    return { items, total, limit, offset, statusCounts };
+    return { items: items.map((i) => toClientInvoice(i as never)), total, limit, offset, statusCounts };
   }
 
   async exportInvoices(
@@ -186,13 +199,12 @@ export class ClientBillingService {
   ) {
     this.assertBillingAccess(client);
     const companyId = client.companyId;
-    const allowedStatuses = ['draft', 'unpaid', 'paid', 'cancelled'] as const;
     const statusFilter =
-      status && allowedStatuses.includes(status as (typeof allowedStatuses)[number])
-        ? (status as (typeof allowedStatuses)[number])
+      status && CLIENT_STATUS_FILTERS.includes(status as (typeof CLIENT_STATUS_FILTERS)[number])
+        ? (status as (typeof CLIENT_STATUS_FILTERS)[number])
         : undefined;
 
-    const where = { companyId, ...(statusFilter ? { status: statusFilter } : {}) };
+    const where = { companyId, ...(statusFilter ? { status: statusFilter } : CLIENT_INVOICE_WHERE) };
     const items = await this.prisma.invoice.findMany({
       where,
       orderBy: { createdAt: 'desc' },
@@ -262,12 +274,15 @@ export class ClientBillingService {
   async listInvoices(client: ClientPrincipal) {
     this.assertBillingAccess(client);
     const user = clientAuthPrincipal(client);
-    return this.invoices.list(user, client.companyId);
+    const rows = await this.invoices.list(user, client.companyId);
+    return rows.filter((r) => isClientVisibleInvoice(r.status)).map((r) => toClientInvoice(r as never));
   }
 
   async getInvoice(client: ClientPrincipal, id: string) {
     this.assertBillingAccess(client);
     const user = clientAuthPrincipal(client);
-    return this.invoices.findById(user, id);
+    const invoice = await this.invoices.findById(user, id);
+    if (!isClientVisibleInvoice(invoice.status)) throw new NotFoundException('Invoice not found.');
+    return toClientInvoice(invoice as never);
   }
 }

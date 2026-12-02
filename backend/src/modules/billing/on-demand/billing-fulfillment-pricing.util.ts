@@ -1,5 +1,7 @@
 import { Prisma } from '@prisma/client';
 
+import { roundMoney as sharedRoundMoney } from '../../../common/money/money';
+
 /** How a fulfillment fee scales with the order: a base fee, plus extra lines and extra weight. */
 export type FulfillmentRule = {
   enabled: boolean;
@@ -18,8 +20,9 @@ export type FulfillmentOrderMetrics = {
 
 const ZERO = new Prisma.Decimal(0);
 
+/** FIN-0005: the shared rule (half-up, 2 decimals). */
 export function roundMoney(value: Prisma.Decimal): Prisma.Decimal {
-  return value.toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP);
+  return sharedRoundMoney(value);
 }
 
 /**
