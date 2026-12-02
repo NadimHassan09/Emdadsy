@@ -21,6 +21,33 @@ there and the test runs that prove it (Definition of Done points 2, 3 and 5).
 ```
 
 
+## 2026-12-02: Milestone 2 implemented locally (FIN-0003, FIN-0004, FIN-0005, FIN-0006, FIN-0009, FIN-0211)
+- What changed: shared money rule (`common/money/money.ts`), USD-only order currency
+  (`common/money/usd-only.ts`), finance audit in the change's transaction
+  (`common/finance/finance-audit.ts`, used by COD status change and adjustment), missing-value
+  markers (`finance_missing_values` table with row-level security, flag helper, registry, API, admin
+  page Finance > Needs attention), client billing allow-lists with drafts hidden (backend and the
+  client portal's Draft card). Plan: `milestones/M2-TEST-PLAN.md`; delegated decisions: D-025.
+- Migration `20261231120000_finance_missing_values` (additive, P5), applied to the demo database.
+- Failing first: the shared-rule case failed on the COD export (4 decimals, binary maths); the draft
+  invoice case lists drafts on the old code.
+- Runs: finance database suite 13/13 (6 new); backend tsc clean; admin tsc clean; admin vitest
+  finance-access + rbac 20/20; tree build/check valid, self-tests 16/16. Backend unit tests run by
+  area (see the PR); the full suite runs in CI (the local machine runs out of memory on it).
+- Tree: FIN-0003, FIN-0004, FIN-0005, FIN-0006, FIN-0009, FIN-0211 done; FIN-0052 and FIN-0143 closed
+  now that FIN-0003 is done. All with registered tests (removal fails the finance-tree gate).
+- Environment: Docker Desktop crashed twice from low memory (about 1 GB free of 14 GB); restarted, the
+  demo database recovered on its own.
+
+## 2026-12-02: Milestone 1 merged into develop (PR #27)
+- CI run 46959194255 on `25e2bd2`: all 8 jobs passed (admin, backend unit, backend database,
+  client, Docker, finance tree, migration guard, CI result). No conflicts with develop.
+- Milestone 1 tests seen passing in that run: `finance-level.guard.unit.spec.ts`,
+  `cod-staff-status.unit.spec.ts`, `m2-09-cod-scan.unit.spec.ts` (backend 1,486 passed,
+  2 skipped); finance database cases FIN-0002, FIN-0043 (2), FIN-0052, FIN-0210; admin
+  `finance-access.unit.spec.ts` (5 tests); tree check valid, 165 nodes.
+- Merge commit `332d67c` on develop.
+
 ## 2026-12-02: Milestone 1 tests made permanent CI gates (FIN-0007, FIN-0008)
 - What changed: the Milestone 1 tests are registered on their tree leaves, so the
   `finance-tree` CI job fails if any of them is removed or renamed (new check: every registered

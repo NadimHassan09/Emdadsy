@@ -5,11 +5,11 @@
 | Status | Leaves | All nodes |
 | --- | --- | --- |
 | proposed | 0 | 20 |
-| analysing | 130 | 130 |
+| analysing | 125 | 125 |
 | needs-decision | 0 | 0 |
 | ready | 0 | 0 |
-| in-progress | 3 | 3 |
-| done | 5 | 5 |
+| in-progress | 0 | 0 |
+| done | 13 | 13 |
 | dropped | 6 | 7 |
 | **total** | **144** | **165** |
 
@@ -25,16 +25,22 @@ _None._
 
 _None._
 
-## In progress (3)
+## In progress (0)
 
-- FIN-0003 Client responses never contain carrier cost, margin or drafts
-- FIN-0052 Client COD view shows only real COD records
-- FIN-0143 Client COD page read only
+_None._
 
-## Done (5)
+## Done (13)
 
 - FIN-0002 Finance permissions enforced by the backend
+- FIN-0003 Client responses never contain carrier cost, margin or drafts
+- FIN-0004 Settlement currency and conversion of non-USD amounts
+- FIN-0005 One rounding rule for every financial amount
+- FIN-0006 Audit trail for every financial change
 - FIN-0007 Finance database test suite runs in CI
 - FIN-0008 Problem-tree validator in CI
+- FIN-0009 Missing-value pattern: safe default, marker, notification, bulk correction
+- FIN-0211 New finance tables keep tenant isolation (row-level security)
 - FIN-0210 Admin COD status cards show real counts
 - FIN-0043 Staff switch only Pending <-> Available; no manual Paid Out
+- FIN-0052 Client COD view shows only real COD records
+- FIN-0143 Client COD page read only

@@ -520,3 +520,15 @@ Rules:
   and payments to traders happen outside the system) and recorded as a delegated assumption. Between
   two simple options, the simpler and safer one. Milestones stay scope-specific and easy to test.
 - Approved by / date: owner, 2026-12-02 (P10).
+
+## D-025 Milestone 2 delegated decisions
+- Status: approved
+- Date proposed: 2026-12-02
+- Tree nodes: FIN-0006, FIN-0009, FIN-0211, FIN-0003, FIN-0005
+- Decision: (1) a financial change and its audit row are saved together or not at all; (2) missing
+  values use one shared marker table, and a correction is written only for fields a milestone
+  registers; (3) the Needs attention page is for finance writers (super_admin, wh_manager, finance);
+  (4) plans keep their current audit until the plan milestone; (5) the old `client/finances`
+  endpoints are left until the old systems are retired; (6) COD export amounts show 2 decimals.
+- Approved by / date: delegated by the owner's working rule D-024, 2026-12-02.
+

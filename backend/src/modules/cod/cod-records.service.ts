@@ -17,6 +17,7 @@ import { AuthPrincipal } from '../../common/auth/current-user.types';
 import { readCompanyIdCatalogFilter } from '../../common/auth/company-read-scope';
 import { CompanyAccessService } from '../../common/company-access/company-access.service';
 import { InvalidStateException } from '../../common/errors/domain-exceptions';
+import { FINANCE_AUDIT_ACTIONS, recordFinanceAudit } from '../../common/finance/finance-audit';
 import { assertFinanceLevel } from '../../common/auth/finance-level.guard';
 import { assertStaffCodTransition, isStaffCodStatus } from './cod-staff-status.rule';
 import { PrismaService } from '../../common/prisma/prisma.service';
@@ -813,6 +814,15 @@ export class CodRecordsService {
         createdBy: user.id,
         payload: { from: existing.status, to: status, codRecordId: id },
       });
+      // FIN-0006: saved with the change or not at all.
+      await recordFinanceAudit(tx, user, {
+        action: FINANCE_AUDIT_ACTIONS.COD_STATUS_CHANGED,
+        resourceType: 'cod_record',
+        resourceId: id,
+        companyId: row.companyId,
+        before: { status: existing.status, availableAt: existing.availableAt },
+        after: { status, availableAt },
+      });
       await tx.omsOrder.update({
         where: { id: row.omsOrderId },
         data: {
@@ -849,12 +859,14 @@ export class CodRecordsService {
       throw new InvalidStateException('Cannot adjust a returned COD record.');
     }
 
+    const reason = dto.reason?.trim() || 'Manual adjustment';
     const updated = await withTenantRls(this.prisma, user, async (tx) => {
+      const before = await tx.codRecord.findUnique({ where: { id }, include: INCLUDE });
       await tx.codAdjustment.create({
         data: {
           codRecordId: id,
           amount: new Prisma.Decimal(dto.amount),
-          reason: dto.reason?.trim() || 'Manual adjustment',
+          reason,
           createdBy: user.id,
         },
       });
@@ -865,7 +877,18 @@ export class CodRecordsService {
         createdBy: user.id,
         payload: { amount: dto.amount, reason: dto.reason, manual: true },
       });
-      return tx.codRecord.findUnique({ where: { id }, include: INCLUDE });
+      const after = await tx.codRecord.findUnique({ where: { id }, include: INCLUDE });
+      // FIN-0006: saved with the change or not at all.
+      await recordFinanceAudit(tx, user, {
+        action: FINANCE_AUDIT_ACTIONS.COD_ADJUSTED,
+        resourceType: 'cod_record',
+        resourceId: id,
+        companyId: existing.companyId,
+        reason,
+        before: { currentAmount: serialize(before!).currentAmount },
+        after: { currentAmount: serialize(after!).currentAmount, adjustment: String(dto.amount) },
+      });
+      return after;
     });
 
     return serialize(updated!);

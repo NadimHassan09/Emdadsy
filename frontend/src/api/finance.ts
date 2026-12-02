@@ -320,3 +320,52 @@ export const FinanceApi = {
     return res.data;
   },
 };
+
+/** FIN-0009: a financial value that was missing and replaced by a safe default. */
+export type MissingValueRow = {
+  id: string;
+  companyId: string;
+  company?: { id: string; name: string } | null;
+  entityType: string;
+  entityId: string;
+  entityLabel: string | null;
+  field: string;
+  defaultValue: string | null;
+  correctedValue: string | null;
+  status: 'open' | 'resolved';
+  createdAt: string;
+  resolvedAt: string | null;
+  /** False until the field's milestone registers how a correction is written. */
+  correctable: boolean;
+};
+
+export type MissingValuesPage = {
+  items: MissingValueRow[];
+  total: number;
+  limit: number;
+  offset: number;
+  counts: { all: number; open: number; resolved: number };
+};
+
+export type MissingValuesQuery = {
+  status?: 'open' | 'resolved' | 'all';
+  companyId?: string;
+  field?: string;
+  limit?: number;
+  offset?: number;
+};
+
+export const MissingValuesApi = {
+  missingValues(params: MissingValuesQuery) {
+    const clean = Object.fromEntries(Object.entries(params).filter(([, v]) => v !== '' && v !== undefined));
+    return api.get<MissingValuesPage>('/finance/missing-values', { params: clean }).then((r) => r.data);
+  },
+  missingValueFields() {
+    return api
+      .get<{ key: string; label: { en: string; ar: string } }[]>('/finance/missing-values/fields')
+      .then((r) => r.data);
+  },
+  bulkCorrect(body: { ids: string[]; value: string; reason: string }) {
+    return api.post<{ updated: number }>('/finance/missing-values/bulk-correct', body).then((r) => r.data);
+  },
+};

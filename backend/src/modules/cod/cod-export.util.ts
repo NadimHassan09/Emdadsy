@@ -1,5 +1,6 @@
 import ExcelJS from 'exceljs';
 import { CodRecordStatus } from '@prisma/client';
+import { moneyNumber } from '../../common/money/money';
 
 export type CodExportStatus = `${CodRecordStatus}`;
 
@@ -160,8 +161,9 @@ export function excelDate(value: Date | string | null | undefined): Date | strin
   return Number.isNaN(date.getTime()) ? '' : date;
 }
 
+/** FIN-0005: the shared rule (half-up, 2 decimals). */
 export function roundMoney(value: number): number {
-  return Math.round(value * 10000) / 10000;
+  return moneyNumber(value);
 }
 
 export function buildCodReportView(

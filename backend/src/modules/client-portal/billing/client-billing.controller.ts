@@ -1,4 +1,4 @@
-import { Controller, Get, Param, Query, Res, UseGuards } from '@nestjs/common';
+import { Controller, Get, NotFoundException, Param, Query, Res, UseGuards } from '@nestjs/common';
 import type { Response } from 'express';
 
 import { Public } from '../../../common/auth/public.decorator';
@@ -11,6 +11,7 @@ import { ClientUser } from '../auth/client-user.decorator';
 import { JwtClientAuthGuard } from '../auth/jwt-client-auth.guard';
 import { ClientBillingService } from './client-billing.service';
 import { BillingOnDemandService } from '../../billing/on-demand/billing-on-demand.service';
+import { isClientVisibleInvoice, toClientBreakdown } from './client-finance-allowlist';
 
 /**
  * Client portal billing — read-only, always scoped to the signed-in client's company.
@@ -71,8 +72,11 @@ export class ClientBillingController {
 
   /** Order counts, statuses and fees for the client's own invoice. External carrier costs are never included. */
   @Get('invoices/:id/breakdown')
-  invoiceBreakdown(@ClientUser() client: ClientPrincipal, @Param('id') id: string) {
-    return this.onDemand.breakdown({ companyId: client.companyId }, id, 'client');
+  async invoiceBreakdown(@ClientUser() client: ClientPrincipal, @Param('id') id: string) {
+    const breakdown = await this.onDemand.breakdown({ companyId: client.companyId }, id, 'client');
+    // FIN-0003: drafts are hidden and only allow-listed fields reach the client.
+    if (!isClientVisibleInvoice(breakdown.status)) throw new NotFoundException('Invoice not found.');
+    return toClientBreakdown(breakdown as never);
   }
 
   @Get('invoices/:id')

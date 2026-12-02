@@ -56,11 +56,11 @@ window.PROBLEM_TREE = {
    "waitingOn": [],
    "rollup": {
     "proposed": 0,
-    "analysing": 130,
+    "analysing": 125,
     "needs-decision": 0,
     "ready": 0,
-    "in-progress": 3,
-    "done": 5,
+    "in-progress": 0,
+    "done": 13,
     "dropped": 6
    }
   },
@@ -104,11 +104,11 @@ window.PROBLEM_TREE = {
    "waitingOn": [],
    "rollup": {
     "proposed": 0,
-    "analysing": 5,
+    "analysing": 0,
     "needs-decision": 0,
     "ready": 0,
-    "in-progress": 1,
-    "done": 3,
+    "in-progress": 0,
+    "done": 9,
     "dropped": 0
    }
   },
@@ -224,7 +224,7 @@ window.PROBLEM_TREE = {
    "id": "FIN-0003",
    "kind": "leaf",
    "title": "Client responses never contain carrier cost, margin or drafts",
-   "status": "in-progress",
+   "status": "done",
    "parent": "FIN-0001",
    "dependsOn": [],
    "classification": "partial",
@@ -253,7 +253,28 @@ window.PROBLEM_TREE = {
    "decisions": [],
    "historicalRefs": [],
    "verify": "Unit test of each client finance serializer against a payload containing internal fields.",
-   "tests": [],
+   "tests": [
+    {
+     "file": "backend/src/modules/client-portal/billing/client-finance-allowlist.unit.spec.ts",
+     "kind": "unit",
+     "gate": "backend",
+     "cases": [
+      "FIN-0003 invoice, cycle and lines keep only allow-listed fields",
+      "FIN-0003 breakdown orders never carry carrier cost or margin",
+      "FIN-0003 plan keeps only allow-listed fields",
+      "FIN-0003 draft invoices are never shown to the client"
+     ]
+    },
+    {
+     "file": "backend/src/integration-tests/finance/finance.integration.ts",
+     "kind": "integration",
+     "gate": "backend-db",
+     "script": "test:integration:finance",
+     "cases": [
+      "FIN-0003 client invoice list never shows drafts or internal fields"
+     ]
+    }
+   ],
    "notes": "",
    "depth": 2,
    "children": [],
@@ -268,8 +289,8 @@ window.PROBLEM_TREE = {
     "analysing": 0,
     "needs-decision": 0,
     "ready": 0,
-    "in-progress": 1,
-    "done": 0,
+    "in-progress": 0,
+    "done": 1,
     "dropped": 0
    }
   },
@@ -277,7 +298,7 @@ window.PROBLEM_TREE = {
    "id": "FIN-0004",
    "kind": "leaf",
    "title": "Settlement currency and conversion of non-USD amounts",
-   "status": "analysing",
+   "status": "done",
    "parent": "FIN-0001",
    "dependsOn": [],
    "classification": "broken",
@@ -321,7 +342,17 @@ window.PROBLEM_TREE = {
     "H-011"
    ],
    "verify": "Unit tests of conversion with a recorded rate; database test of a non-USD order reaching a settlement.",
-   "tests": [],
+   "tests": [
+    {
+     "file": "backend/src/common/money/usd-only.unit.spec.ts",
+     "kind": "unit",
+     "gate": "backend",
+     "cases": [
+      "FIN-0004 orders in another currency are refused with a clear message",
+      "FIN-0004 USD in any letter case, or no currency, is accepted"
+     ]
+    }
+   ],
    "notes": "",
    "depth": 2,
    "children": [],
@@ -331,11 +362,11 @@ window.PROBLEM_TREE = {
    "waitingOn": [],
    "rollup": {
     "proposed": 0,
-    "analysing": 1,
+    "analysing": 0,
     "needs-decision": 0,
     "ready": 0,
     "in-progress": 0,
-    "done": 0,
+    "done": 1,
     "dropped": 0
    }
   },
@@ -343,7 +374,7 @@ window.PROBLEM_TREE = {
    "id": "FIN-0005",
    "kind": "leaf",
    "title": "One rounding rule for every financial amount",
-   "status": "analysing",
+   "status": "done",
    "parent": "FIN-0001",
    "dependsOn": [],
    "classification": "partial",
@@ -373,7 +404,18 @@ window.PROBLEM_TREE = {
    ],
    "historicalRefs": [],
    "verify": "Unit tests (gate backend) for the rule (boundary values .005).",
-   "tests": [],
+   "tests": [
+    {
+     "file": "backend/src/common/money/money.unit.spec.ts",
+     "kind": "unit",
+     "gate": "backend",
+     "cases": [
+      "FIN-0005 half-up to 2 decimals, including the binary edge cases",
+      "FIN-0005 a total is the sum of the rounded lines",
+      "FIN-0005 billing and COD export use the shared rule"
+     ]
+    }
+   ],
    "notes": "",
    "depth": 2,
    "children": [],
@@ -386,11 +428,11 @@ window.PROBLEM_TREE = {
    "waitingOn": [],
    "rollup": {
     "proposed": 0,
-    "analysing": 1,
+    "analysing": 0,
     "needs-decision": 0,
     "ready": 0,
     "in-progress": 0,
-    "done": 0,
+    "done": 1,
     "dropped": 0
    }
   },
@@ -398,12 +440,12 @@ window.PROBLEM_TREE = {
    "id": "FIN-0006",
    "kind": "leaf",
    "title": "Audit trail for every financial change",
-   "status": "analysing",
+   "status": "done",
    "parent": "FIN-0001",
    "dependsOn": [],
    "classification": "partial",
    "why": "Financial history must never be destroyed (I-07); deletes today break it.",
-   "expected": "Every create/change/invalidate of COD, charges, plans and settlements records who, when, why, before and after.",
+   "expected": "One audit pattern (recordFinanceAudit): who, when, why, before and after, written in the same transaction as the change; manual corrections need a reason. COD changes and missing-value corrections use it; later milestones (charges, plans, settlements) use the same helper.",
    "affects": [
     "SVC.cod",
     "SVC.settlements",
@@ -434,7 +476,28 @@ window.PROBLEM_TREE = {
    "decisions": [],
    "historicalRefs": [],
    "verify": "Finance database suite (gate backend-db, FIN-0007): each mutation leaves one audit row with reason.",
-   "tests": [],
+   "tests": [
+    {
+     "file": "backend/src/common/finance/finance-audit.unit.spec.ts",
+     "kind": "unit",
+     "gate": "backend",
+     "cases": [
+      "FIN-0006 a row keeps who, why, before and after",
+      "FIN-0006 a manual correction without a reason is refused",
+      "FIN-0006 a row without before and after is refused",
+      "FIN-0006 system changes are recorded with a system actor"
+     ]
+    },
+    {
+     "file": "backend/src/integration-tests/finance/finance.integration.ts",
+     "kind": "integration",
+     "gate": "backend-db",
+     "script": "test:integration:finance",
+     "cases": [
+      "FIN-0006 COD status change and adjustment each write one finance audit row"
+     ]
+    }
+   ],
    "notes": "",
    "depth": 2,
    "children": [],
@@ -449,11 +512,11 @@ window.PROBLEM_TREE = {
    "waitingOn": [],
    "rollup": {
     "proposed": 0,
-    "analysing": 1,
+    "analysing": 0,
     "needs-decision": 0,
     "ready": 0,
     "in-progress": 0,
-    "done": 0,
+    "done": 1,
     "dropped": 0
    }
   },
@@ -572,12 +635,12 @@ window.PROBLEM_TREE = {
    "id": "FIN-0009",
    "kind": "leaf",
    "title": "Missing-value pattern: safe default, marker, notification, bulk correction",
-   "status": "analysing",
+   "status": "done",
    "parent": "FIN-0001",
    "dependsOn": [],
    "classification": "missing",
    "why": "Owner principle: never crash, never guess, keep the fact that a value was missing, and let people fix it fast.",
-   "expected": "Waiting on D-009; then a shared marker per field, admin notification, filtered list and bulk edit.",
+   "expected": "A missing financial value gets a safe default and a marker (finance_missing_values), finance writers are notified, and the Needs attention page lists, filters and bulk-corrects them (value checked, reason required, audited). Fields become correctable when their milestone registers them.",
    "affects": [
     "SVC.notifications",
     "SVC.shipping-fee",
@@ -603,7 +666,36 @@ window.PROBLEM_TREE = {
    ],
    "historicalRefs": [],
    "verify": "Finance database suite (gate backend-db, FIN-0007): an order created without weight gets fee from weight 0, a marker and one admin notification.",
-   "tests": [],
+   "tests": [
+    {
+     "file": "backend/src/integration-tests/finance/finance.integration.ts",
+     "kind": "integration",
+     "gate": "backend-db",
+     "script": "test:integration:finance",
+     "cases": [
+      "FIN-0009 a missing value is flagged once and finance staff are notified",
+      "FIN-0009 bulk correction writes the value, resolves the markers and audits each",
+      "FIN-0009 a field without a registered correction is refused and nothing changes"
+     ]
+    },
+    {
+     "file": "backend/src/modules/finance/missing-values/registered-fields.unit.spec.ts",
+     "kind": "unit",
+     "gate": "backend",
+     "cases": [
+      "FIN-0009 an order shipping fee can be corrected with a 2-decimal USD amount"
+     ]
+    },
+    {
+     "file": "frontend/src/lib/finance-access.unit.spec.ts",
+     "kind": "unit",
+     "gate": "frontend",
+     "cases": [
+      "FIN-0009 needs attention page and menu are for finance writers only",
+      "FIN-0009 only open, correctable rows can be ticked; a correction needs a value and a reason"
+     ]
+    }
+   ],
    "notes": "",
    "depth": 2,
    "children": [],
@@ -616,11 +708,11 @@ window.PROBLEM_TREE = {
    "waitingOn": [],
    "rollup": {
     "proposed": 0,
-    "analysing": 1,
+    "analysing": 0,
     "needs-decision": 0,
     "ready": 0,
     "in-progress": 0,
-    "done": 0,
+    "done": 1,
     "dropped": 0
    }
   },
@@ -628,7 +720,7 @@ window.PROBLEM_TREE = {
    "id": "FIN-0211",
    "kind": "leaf",
    "title": "New finance tables keep tenant isolation (row-level security)",
-   "status": "analysing",
+   "status": "done",
    "parent": "FIN-0001",
    "dependsOn": [],
    "classification": "missing",
@@ -651,7 +743,26 @@ window.PROBLEM_TREE = {
    "decisions": [],
    "historicalRefs": [],
    "verify": "Finance database suite (gate backend-db, FIN-0007): cross-company read refused for each new table.",
-   "tests": [],
+   "tests": [
+    {
+     "file": "backend/src/modules/finance/finance-rls-tables.unit.spec.ts",
+     "kind": "unit",
+     "gate": "backend",
+     "cases": [
+      "FIN-0211 every finance_* table in the schema is listed for row-level security",
+      "FIN-0211 every listed table gets the standard policies, ENABLE and FORCE in a migration"
+     ]
+    },
+    {
+     "file": "backend/src/integration-tests/finance/finance.integration.ts",
+     "kind": "integration",
+     "gate": "backend-db",
+     "script": "test:integration:finance",
+     "cases": [
+      "FIN-0211 a client principal sees only its own company finance rows"
+     ]
+    }
+   ],
    "notes": "",
    "depth": 2,
    "children": [],
@@ -659,11 +770,11 @@ window.PROBLEM_TREE = {
    "waitingOn": [],
    "rollup": {
     "proposed": 0,
-    "analysing": 1,
+    "analysing": 0,
     "needs-decision": 0,
     "ready": 0,
     "in-progress": 0,
-    "done": 0,
+    "done": 1,
     "dropped": 0
    }
   },
@@ -701,9 +812,7 @@ window.PROBLEM_TREE = {
     "FIN-0020",
     "FIN-0150"
    ],
-   "waitingOn": [
-    "FIN-0009"
-   ],
+   "waitingOn": [],
    "rollup": {
     "proposed": 0,
     "analysing": 3,
@@ -1106,9 +1215,7 @@ window.PROBLEM_TREE = {
    "depth": 3,
    "children": [],
    "dependents": [],
-   "waitingOn": [
-    "FIN-0009"
-   ],
+   "waitingOn": [],
    "rollup": {
     "proposed": 0,
     "analysing": 1,
@@ -1216,9 +1323,7 @@ window.PROBLEM_TREE = {
     "FIN-0029",
     "FIN-0030"
    ],
-   "waitingOn": [
-    "FIN-0009"
-   ],
+   "waitingOn": [],
    "rollup": {
     "proposed": 0,
     "analysing": 1,
@@ -1542,9 +1647,7 @@ window.PROBLEM_TREE = {
    "depth": 2,
    "children": [],
    "dependents": [],
-   "waitingOn": [
-    "FIN-0004"
-   ],
+   "waitingOn": [],
    "rollup": {
     "proposed": 0,
     "analysing": 1,
@@ -1687,8 +1790,7 @@ window.PROBLEM_TREE = {
    "children": [],
    "dependents": [],
    "waitingOn": [
-    "FIN-0035",
-    "FIN-0005"
+    "FIN-0035"
    ],
    "rollup": {
     "proposed": 0,
@@ -1820,9 +1922,7 @@ window.PROBLEM_TREE = {
    "depth": 3,
    "children": [],
    "dependents": [],
-   "waitingOn": [
-    "FIN-0009"
-   ],
+   "waitingOn": [],
    "rollup": {
     "proposed": 0,
     "analysing": 1,
@@ -1876,8 +1976,7 @@ window.PROBLEM_TREE = {
     "FIN-0167"
    ],
    "waitingOn": [
-    "FIN-0035",
-    "FIN-0003"
+    "FIN-0035"
    ],
    "rollup": {
     "proposed": 0,
@@ -1921,9 +2020,7 @@ window.PROBLEM_TREE = {
    "depth": 2,
    "children": [],
    "dependents": [],
-   "waitingOn": [
-    "FIN-0006"
-   ],
+   "waitingOn": [],
    "rollup": {
     "proposed": 0,
     "analysing": 1,
@@ -1987,8 +2084,8 @@ window.PROBLEM_TREE = {
     "analysing": 11,
     "needs-decision": 0,
     "ready": 0,
-    "in-progress": 1,
-    "done": 2,
+    "in-progress": 0,
+    "done": 3,
     "dropped": 1
    }
   },
@@ -2593,9 +2690,7 @@ window.PROBLEM_TREE = {
    "dependents": [
     "FIN-0128"
    ],
-   "waitingOn": [
-    "FIN-0006"
-   ],
+   "waitingOn": [],
    "rollup": {
     "proposed": 0,
     "analysing": 1,
@@ -2761,7 +2856,7 @@ window.PROBLEM_TREE = {
    "id": "FIN-0052",
    "kind": "leaf",
    "title": "Client COD view shows only real COD records",
-   "status": "in-progress",
+   "status": "done",
    "parent": "FIN-0040",
    "dependsOn": [
     "FIN-0003"
@@ -2813,16 +2908,14 @@ window.PROBLEM_TREE = {
    "dependents": [
     "FIN-0143"
    ],
-   "waitingOn": [
-    "FIN-0003"
-   ],
+   "waitingOn": [],
    "rollup": {
     "proposed": 0,
     "analysing": 0,
     "needs-decision": 0,
     "ready": 0,
-    "in-progress": 1,
-    "done": 0,
+    "in-progress": 0,
+    "done": 1,
     "dropped": 0
    }
   },
@@ -3103,8 +3196,7 @@ window.PROBLEM_TREE = {
     "FIN-0094"
    ],
    "waitingOn": [
-    "FIN-0012",
-    "FIN-0005"
+    "FIN-0012"
    ],
    "rollup": {
     "proposed": 0,
@@ -3454,8 +3546,7 @@ window.PROBLEM_TREE = {
     "FIN-0094"
    ],
    "waitingOn": [
-    "FIN-0062",
-    "FIN-0005"
+    "FIN-0062"
    ],
    "rollup": {
     "proposed": 0,
@@ -3719,9 +3810,7 @@ window.PROBLEM_TREE = {
     "FIN-0196",
     "FIN-0216"
    ],
-   "waitingOn": [
-    "FIN-0006"
-   ],
+   "waitingOn": [],
    "rollup": {
     "proposed": 0,
     "analysing": 1,
@@ -5489,7 +5578,6 @@ window.PROBLEM_TREE = {
    ],
    "waitingOn": [
     "FIN-0094",
-    "FIN-0006",
     "FIN-0186"
    ],
    "rollup": {
@@ -5547,8 +5635,7 @@ window.PROBLEM_TREE = {
     "FIN-0168"
    ],
    "waitingOn": [
-    "FIN-0094",
-    "FIN-0005"
+    "FIN-0094"
    ],
    "rollup": {
     "proposed": 0,
@@ -5889,8 +5976,7 @@ window.PROBLEM_TREE = {
    "dependents": [],
    "waitingOn": [
     "FIN-0095",
-    "FIN-0038",
-    "FIN-0006"
+    "FIN-0038"
    ],
    "rollup": {
     "proposed": 0,
@@ -6876,16 +6962,15 @@ window.PROBLEM_TREE = {
    ],
    "dependents": [],
    "waitingOn": [
-    "FIN-0090",
-    "FIN-0003"
+    "FIN-0090"
    ],
    "rollup": {
     "proposed": 0,
     "analysing": 4,
     "needs-decision": 0,
     "ready": 0,
-    "in-progress": 1,
-    "done": 0,
+    "in-progress": 0,
+    "done": 1,
     "dropped": 0
    }
   },
@@ -6991,7 +7076,7 @@ window.PROBLEM_TREE = {
    "id": "FIN-0143",
    "kind": "leaf",
    "title": "Client COD page read only",
-   "status": "in-progress",
+   "status": "done",
    "parent": "FIN-0140",
    "dependsOn": [
     "FIN-0052"
@@ -7027,16 +7112,14 @@ window.PROBLEM_TREE = {
    "depth": 2,
    "children": [],
    "dependents": [],
-   "waitingOn": [
-    "FIN-0052"
-   ],
+   "waitingOn": [],
    "rollup": {
     "proposed": 0,
     "analysing": 0,
     "needs-decision": 0,
     "ready": 0,
-    "in-progress": 1,
-    "done": 0,
+    "in-progress": 0,
+    "done": 1,
     "dropped": 0
    }
   },
@@ -7493,8 +7576,7 @@ window.PROBLEM_TREE = {
     "FIN-0165"
    ],
    "waitingOn": [
-    "FIN-0189",
-    "FIN-0006"
+    "FIN-0189"
    ],
    "rollup": {
     "proposed": 0,

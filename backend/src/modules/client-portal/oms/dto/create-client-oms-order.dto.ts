@@ -20,6 +20,7 @@ import { OmsPaymentMethod } from '@prisma/client';
 import { optionalStreetTransform } from '../../../../common/utils/optional-street';
 import { IsUuidLoose } from '../../../../common/validators/is-uuid-loose';
 import { IsRecipientName, IsRecipientPhone } from '../../../../common/validators/is-recipient-contact';
+import { IsTraderCurrency } from '../../../../common/money/usd-only';
 
 export class CreateClientOmsOrderLineDto {
   @IsUuidLoose()
@@ -105,8 +106,8 @@ export class CreateClientOmsOrderDto {
   @IsNotEmpty({ message: 'Payment method is required.' })
   paymentMethod!: OmsPaymentMethod;
 
-  @IsOptional()
-  @IsString()
+  /** FIN-0004: USD only. */
+  @IsTraderCurrency()
   currency?: string;
 
   @IsArray()

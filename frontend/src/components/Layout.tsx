@@ -68,6 +68,7 @@ function sidebarLabel(label: string, isArabic: boolean): string {
     Batches: 'المجموعات',
     COD: 'COD',
     'OMS Returns': 'مرتجعات OMS',
+    'Needs attention': 'بحاجة لمراجعة',
     Inventory: 'المخزون',
     Tasks: 'المهام',
     'Cycle count': 'الجرد الدوري',

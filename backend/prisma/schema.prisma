@@ -786,6 +786,7 @@ model Company {
   omsSalesChannels          OmsSalesChannel[]
   omsIntegrationEvents      OmsIntegrationEvent[]
   codRecords                CodRecord[]
+  financeMissingValues      FinanceMissingValue[]
   omsReturns                OmsReturn[]
   apiCredentials            ApiCredential[]
   clientWebhookEndpoints    ClientWebhookEndpoint[]
@@ -3173,4 +3174,29 @@ model ClientGoogleToken {
   user User @relation("ClientGoogleToken", fields: [userId], references: [id], onDelete: Cascade)
 
   @@map("client_google_tokens")
+}
+
+/// FIN-0009: a financial value that was missing and replaced by a safe default, waiting for an
+/// admin to correct it. Never an invented value: the default is recorded and marked.
+/// FIN-0211: tenant table with the standard row-level security policies.
+model FinanceMissingValue {
+  id             String    @id @default(uuid()) @db.Uuid
+  companyId      String    @map("company_id") @db.Uuid
+  entityType     String    @map("entity_type") @db.VarChar(40)
+  entityId       String    @map("entity_id") @db.Uuid
+  entityLabel    String?   @map("entity_label") @db.VarChar(120)
+  field          String    @db.VarChar(60)
+  defaultValue   String?   @map("default_value")
+  correctedValue String?   @map("corrected_value")
+  status         String    @default("open") @db.VarChar(16)
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  resolvedAt     DateTime? @map("resolved_at") @db.Timestamptz(6)
+  resolvedBy     String?   @map("resolved_by") @db.Uuid
+
+  company Company @relation(fields: [companyId], references: [id])
+
+  @@index([status, field], map: "idx_finance_missing_values_status_field")
+  @@index([companyId, status], map: "idx_finance_missing_values_company_status")
+  @@map("finance_missing_values")
 }

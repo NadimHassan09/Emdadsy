@@ -148,6 +148,7 @@ const PayoutManagementPage      = lazyPage(() => import('./pages/finance/PayoutM
 const CarrierCostsPage          = lazyPage(() => import('./pages/finance/CarrierCostsPage'), 'CarrierCostsPage');
 const FloatReconciliationPage   = lazyPage(() => import('./pages/finance/FloatReconciliationPage'), 'FloatReconciliationPage');
 const FinancialSettingsPage     = lazyPage(() => import('./pages/finance/FinancialSettingsPage'), 'FinancialSettingsPage');
+const NeedsAttentionPage        = lazyPage(() => import('./pages/finance/NeedsAttentionPage'), 'NeedsAttentionPage');
 const CustomRolesPage           = lazyPage(() => import('./pages/settings/CustomRolesPage'), 'CustomRolesPage');
 
 /** Data router required for `useBlocker` (task execution exit guard). */
@@ -265,6 +266,7 @@ export const router = createBrowserRouter([
       { path: 'finance/carrier-costs', element: <CarrierCostsPage /> },
       { path: 'finance/float', element: <FloatReconciliationPage /> },
       { path: 'finance/policies', element: <FinancialSettingsPage /> },
+      { path: 'finance/needs-attention', element: <NeedsAttentionPage /> },
       { path: 'users/custom-roles', element: <CustomRolesPage /> },
       { path: 'billing', element: <Navigate to="/billing/dashboard" replace /> },
       { path: 'billing/dashboard', element: <BillingDashboardPage /> },

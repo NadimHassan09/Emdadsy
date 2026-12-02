@@ -102,12 +102,7 @@ export function InvoicesPage(): ReactElement {
         count: statusCounts.paid ?? 0,
         ...STATUS_CARD_TONES.emerald,
       },
-      {
-        value: 'draft',
-        label: t('Draft'),
-        count: statusCounts.draft ?? 0,
-        ...STATUS_CARD_TONES.blue,
-      },
+      // FIN-0003: draft invoices are internal and never reach the client (no Draft card).
       {
         value: 'cancelled',
         label: t('Cancelled'),

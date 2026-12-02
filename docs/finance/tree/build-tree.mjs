@@ -49,6 +49,8 @@ const ANSWERS = {
   'D-012 implementation choice 2': 'Delegated technical decision (D-017): an internal cancel never contacts or waits for the carrier; a separate carrier-cancel request may be offered.',
 };
 const EXPECTED = {
+  'FIN-0006': 'One audit pattern (recordFinanceAudit): who, when, why, before and after, written in the same transaction as the change; manual corrections need a reason. COD changes and missing-value corrections use it; later milestones (charges, plans, settlements) use the same helper.',
+  'FIN-0009': 'A missing financial value gets a safe default and a marker (finance_missing_values), finance writers are notified, and the Needs attention page lists, filters and bulk-corrects them (value checked, reason required, audited). Fields become correctable when their milestone registers them.',
   'FIN-0004': 'Every client-facing amount is USD; a new order, price or COD in another currency is refused with a clear message. Carrier costs may be USD or SYP (FIN-0213).',
   'FIN-0005': 'Half-up to 2 decimals per line; totals = sum of rounded lines; one shared money helper used by every calculation.',
   'FIN-0032': 'Fixed when the order leaves the warehouse (D-004); edits before that recalculate; afterwards only an admin edit with a reason inside a Draft or Issued settlement (FIN-0214) or a correction line.',
@@ -93,9 +95,15 @@ const STATUS = {
   'FIN-0002': 'done',
   'FIN-0043': 'done',
   'FIN-0210': 'done',
-  'FIN-0052': 'in-progress', // code and test done in M1; closes with its dependency FIN-0003 in M2
-  'FIN-0143': 'in-progress', // code and test done in M1; closes after FIN-0052
-  'FIN-0003': 'in-progress',
+  'FIN-0052': 'done',
+  'FIN-0143': 'done',
+  'FIN-0003': 'done',
+  // Milestone 2
+  'FIN-0004': 'done',
+  'FIN-0005': 'done',
+  'FIN-0006': 'done',
+  'FIN-0009': 'done',
+  'FIN-0211': 'done',
 };
 
 // Permanent regression tests per leaf (the tree check fails if a listed case disappears).
@@ -161,6 +169,55 @@ const TESTS = {
   ],
   'FIN-0052': [db(['FIN-0052 client COD report lists only orders with a COD record'])],
   'FIN-0143': [{ file: COD_RULE, kind: 'unit', gate: 'backend', cases: ['FIN-0143 client COD routes are read only (GET)'] }],
+  // ---- Milestone 2
+  'FIN-0003': [
+    { file: 'backend/src/modules/client-portal/billing/client-finance-allowlist.unit.spec.ts', kind: 'unit', gate: 'backend', cases: [
+      'FIN-0003 invoice, cycle and lines keep only allow-listed fields',
+      'FIN-0003 breakdown orders never carry carrier cost or margin',
+      'FIN-0003 plan keeps only allow-listed fields',
+      'FIN-0003 draft invoices are never shown to the client',
+    ] },
+    db(['FIN-0003 client invoice list never shows drafts or internal fields']),
+  ],
+  'FIN-0004': [{ file: 'backend/src/common/money/usd-only.unit.spec.ts', kind: 'unit', gate: 'backend', cases: [
+    'FIN-0004 orders in another currency are refused with a clear message',
+    'FIN-0004 USD in any letter case, or no currency, is accepted',
+  ] }],
+  'FIN-0005': [{ file: 'backend/src/common/money/money.unit.spec.ts', kind: 'unit', gate: 'backend', cases: [
+    'FIN-0005 half-up to 2 decimals, including the binary edge cases',
+    'FIN-0005 a total is the sum of the rounded lines',
+    'FIN-0005 billing and COD export use the shared rule',
+  ] }],
+  'FIN-0006': [
+    { file: 'backend/src/common/finance/finance-audit.unit.spec.ts', kind: 'unit', gate: 'backend', cases: [
+      'FIN-0006 a row keeps who, why, before and after',
+      'FIN-0006 a manual correction without a reason is refused',
+      'FIN-0006 a row without before and after is refused',
+      'FIN-0006 system changes are recorded with a system actor',
+    ] },
+    db(['FIN-0006 COD status change and adjustment each write one finance audit row']),
+  ],
+  'FIN-0009': [
+    db([
+      'FIN-0009 a missing value is flagged once and finance staff are notified',
+      'FIN-0009 bulk correction writes the value, resolves the markers and audits each',
+      'FIN-0009 a field without a registered correction is refused and nothing changes',
+    ]),
+    { file: 'backend/src/modules/finance/missing-values/registered-fields.unit.spec.ts', kind: 'unit', gate: 'backend', cases: [
+      'FIN-0009 an order shipping fee can be corrected with a 2-decimal USD amount',
+    ] },
+    { file: ADMIN_FIN, kind: 'unit', gate: 'frontend', cases: [
+      'FIN-0009 needs attention page and menu are for finance writers only',
+      'FIN-0009 only open, correctable rows can be ticked; a correction needs a value and a reason',
+    ] },
+  ],
+  'FIN-0211': [
+    { file: 'backend/src/modules/finance/finance-rls-tables.unit.spec.ts', kind: 'unit', gate: 'backend', cases: [
+      'FIN-0211 every finance_* table in the schema is listed for row-level security',
+      'FIN-0211 every listed table gets the standard policies, ENABLE and FORCE in a migration',
+    ] },
+    db(['FIN-0211 a client principal sees only its own company finance rows']),
+  ],
 };
 const EXTRA = {
   'FIN-0068': [q('An order that left the warehouse under the old plan (price fixed by Q-08) but is not eligible yet when the plan changes: old price or new plan?', 'TARGET.md Q-37')],
