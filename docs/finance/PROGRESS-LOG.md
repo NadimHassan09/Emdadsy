@@ -21,6 +21,15 @@ there and the test runs that prove it (Definition of Done points 2, 3 and 5).
 ```
 
 
+## 2026-12-02: Milestone 1 merged into develop (PR #27)
+- CI run 46959194255 on `25e2bd2`: all 8 jobs passed (admin, backend unit, backend database,
+  client, Docker, finance tree, migration guard, CI result). No conflicts with develop.
+- Milestone 1 tests seen passing in that run: `finance-level.guard.unit.spec.ts`,
+  `cod-staff-status.unit.spec.ts`, `m2-09-cod-scan.unit.spec.ts` (backend 1,486 passed,
+  2 skipped); finance database cases FIN-0002, FIN-0043 (2), FIN-0052, FIN-0210; admin
+  `finance-access.unit.spec.ts` (5 tests); tree check valid, 165 nodes.
+- Merge commit `332d67c` on develop.
+
 ## 2026-12-02: Milestone 1 tests made permanent CI gates (FIN-0007, FIN-0008)
 - What changed: the Milestone 1 tests are registered on their tree leaves, so the
   `finance-tree` CI job fails if any of them is removed or renamed (new check: every registered
