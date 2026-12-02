@@ -13,6 +13,7 @@ import {
   Min,
   ValidateIf,
 } from 'class-validator';
+import { IsRequiredProductWeight } from '../../../../common/finance/product-weight';
 
 /** Client portal product create — `companyId` is taken from the JWT. */
 export class ClientCreateProductDto {
@@ -84,15 +85,7 @@ export class ClientCreateProductDto {
   @Max(999999.99)
   heightCm?: number;
 
-  @IsOptional()
-  @Transform(({ value }) => {
-    if (value === undefined || value === null || value === '') return undefined;
-    const n = Number(value);
-    return Number.isFinite(n) ? n : undefined;
-  })
-  @ValidateIf((_, v) => v !== undefined)
-  @IsNumber({ maxDecimalPlaces: 4 })
-  @Min(0)
-  @Max(999999.9999)
-  weightKg?: number;
+  /** FIN-0011: required on every new product. */
+  @IsRequiredProductWeight()
+  weightKg!: number;
 }

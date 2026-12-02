@@ -108,6 +108,7 @@ describe('ProductsService barcode enforcement', () => {
       companyId,
       name: 'Product A',
       sku: 'SKU1',
+      weightKg: 1,
       barcode: 'BC-UNIQUE-1',
     });
     expect(result).toEqual(created);
@@ -131,6 +132,7 @@ describe('ProductsService barcode enforcement', () => {
         companyId,
         name: 'Product B',
         sku: 'SKU2',
+        weightKg: 1,
         barcode: 'BC-DUP',
       }),
     ).rejects.toBeInstanceOf(ConflictException);

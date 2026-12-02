@@ -21,6 +21,25 @@ there and the test runs that prove it (Definition of Done points 2, 3 and 5).
 ```
 
 
+## 2026-12-03: Milestone 3 implemented locally (FIN-0011, FIN-0012, FIN-0013)
+- What changed: weight required on new products (admin, client portal, API) and never removable on
+  edit; active products without weight flagged on Needs attention at API start-up, the marker closes
+  when the weight is entered (product edit or bulk correction); one billable weight/units function
+  (`common/finance/order-metrics.ts`) used by on-demand billing; payment method and COD amount above 0
+  checked on order create, import preview, edit and approve (`common/finance/order-payment.ts`). Admin
+  product form and client new product page require the weight. Plan: `milestones/M3-TEST-PLAN.md`;
+  delegated decisions: D-026. No migration.
+- Failing first: the new DTO, payment and DB cases fail on the old code (weight optional, a COD order
+  at price 0 was accepted).
+- Runs: finance database suite 15/15 (2 new); products barcode 3/3 and audit 4/4 database checks (test
+  products now carry a weight); backend unit by area: common, finance, products and OMS 610 passed,
+  client portal 259 passed, billing/outbound/COD 105 passed; backend, admin and client tsc clean; admin
+  vitest 337/337; client vitest 70/70; tree build/check valid, self-tests 16/16.
+- Fixed along the way: the import preview checks duplicate lines before the payment rule (an existing
+  parity test expects that order); product edits without a weight change skip the transaction.
+- Tree: FIN-0011, FIN-0012, FIN-0013 done with registered tests; FIN-0013's old assumption replaced
+  by the traced fact (every creation path requires a payment method).
+
 ## 2026-12-03: Milestone 2 merged into develop (PR #28)
 - CI run 46982687020 on `49ec9e5`: all 8 jobs passed. Merge commit `c839591` on develop (merged on
   GitHub after the owner's test; no conflicts with develop).

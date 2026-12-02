@@ -5,11 +5,11 @@
 | Status | Leaves | All nodes |
 | --- | --- | --- |
 | proposed | 0 | 20 |
-| analysing | 125 | 125 |
+| analysing | 122 | 122 |
 | needs-decision | 0 | 0 |
 | ready | 0 | 0 |
 | in-progress | 0 | 0 |
-| done | 13 | 13 |
+| done | 16 | 16 |
 | dropped | 6 | 7 |
 | **total** | **144** | **165** |
 
@@ -29,7 +29,7 @@ _None._
 
 _None._
 
-## Done (13)
+## Done (16)
 
 - FIN-0002 Finance permissions enforced by the backend
 - FIN-0003 Client responses never contain carrier cost, margin or drafts
@@ -40,6 +40,9 @@ _None._
 - FIN-0008 Problem-tree validator in CI
 - FIN-0009 Missing-value pattern: safe default, marker, notification, bulk correction
 - FIN-0211 New finance tables keep tenant isolation (row-level security)
+- FIN-0011 Weight required on new products
+- FIN-0012 Billable weight and units of an order
+- FIN-0013 Payment method and COD amount on every new order
 - FIN-0210 Admin COD status cards show real counts
 - FIN-0043 Staff switch only Pending <-> Available; no manual Paid Out
 - FIN-0052 Client COD view shows only real COD records

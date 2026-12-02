@@ -47,7 +47,8 @@ export interface CreateProductInput {
   lengthCm?: number;
   widthCm?: number;
   heightCm?: number;
-  weightKg?: number;
+  /** FIN-0011: required, in kg, above 0. */
+  weightKg: number;
 }
 
 export interface UpdateProductInput {
@@ -61,7 +62,8 @@ export interface UpdateProductInput {
   lengthCm?: number | null;
   widthCm?: number | null;
   heightCm?: number | null;
-  weightKg?: number | null;
+  /** FIN-0011: leave out to keep the weight; it cannot be removed. */
+  weightKg?: number;
 }
 
 export interface ProductListQuery {

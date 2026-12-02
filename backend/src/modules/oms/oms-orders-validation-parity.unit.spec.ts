@@ -476,5 +476,22 @@ describe('OMS Orders Validation Parity (F-01, F-03, F-08)', () => {
       );
     });
   });
-});
 
+  describe('FIN-0013 payment method and COD amount', () => {
+    const zeroPriced: CreateOmsOrderDto = {
+      ...validSyrianAddressDto,
+      lines: [{ productId: 'prod-1', requestedQuantity: 2, unitPrice: 0 }],
+    };
+
+    it('FIN-0013 a COD order with no COD amount is refused before anything is written', async () => {
+      await expect(service.create(mockUser, zeroPriced)).rejects.toThrow(/COD amount above 0/);
+      expect(mockPrisma.$transaction).not.toHaveBeenCalled();
+      await expect(service.assertImportCreateReady(mockUser, zeroPriced)).rejects.toThrow(/COD amount above 0/);
+    });
+
+    it('FIN-0013 the same zero-priced order is accepted as prepaid', async () => {
+      const result = await service.create(mockUser, { ...zeroPriced, paymentMethod: OmsPaymentMethod.PREPAID });
+      expect(result).toBeDefined();
+    });
+  });
+});

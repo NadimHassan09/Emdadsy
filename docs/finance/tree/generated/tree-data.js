@@ -56,11 +56,11 @@ window.PROBLEM_TREE = {
    "waitingOn": [],
    "rollup": {
     "proposed": 0,
-    "analysing": 125,
+    "analysing": 122,
     "needs-decision": 0,
     "ready": 0,
     "in-progress": 0,
-    "done": 13,
+    "done": 16,
     "dropped": 6
    }
   },
@@ -815,11 +815,11 @@ window.PROBLEM_TREE = {
    "waitingOn": [],
    "rollup": {
     "proposed": 0,
-    "analysing": 3,
+    "analysing": 0,
     "needs-decision": 0,
     "ready": 0,
     "in-progress": 0,
-    "done": 0,
+    "done": 3,
     "dropped": 0
    }
   },
@@ -827,12 +827,12 @@ window.PROBLEM_TREE = {
    "id": "FIN-0011",
    "kind": "leaf",
    "title": "Weight required on new products",
-   "status": "analysing",
+   "status": "done",
    "parent": "FIN-0010",
    "dependsOn": [],
    "classification": "missing",
    "why": "82 of 122 products have no weight, so 2,090 orders cannot be priced by weight.",
-   "expected": "Product create/edit (both portals, imports, API) refuses a missing weight; existing products follow FIN-0009.",
+   "expected": "Product create (admin, client portal, API) refuses a missing weight or 0; an edit may change the weight but never remove it; existing active products without weight are listed on Needs attention (FIN-0009) and the marker closes when the weight is entered. There is no product import.",
    "affects": [
     "SVC.products",
     "ADMIN.products",
@@ -858,7 +858,35 @@ window.PROBLEM_TREE = {
     "H-002"
    ],
    "verify": "DTO unit test + database test for each product entry point.",
-   "tests": [],
+   "tests": [
+    {
+     "file": "backend/src/common/finance/product-weight.unit.spec.ts",
+     "kind": "unit",
+     "gate": "backend",
+     "cases": [
+      "FIN-0011 a new product without a weight, or with 0, is refused (admin and client)",
+      "FIN-0011 an edit may change the weight but not remove it"
+     ]
+    },
+    {
+     "file": "backend/src/modules/finance/missing-values/registered-fields.unit.spec.ts",
+     "kind": "unit",
+     "gate": "backend",
+     "cases": [
+      "FIN-0011 a product weight can be corrected with a weight above 0"
+     ]
+    },
+    {
+     "file": "backend/src/integration-tests/finance/finance.integration.ts",
+     "kind": "integration",
+     "gate": "backend-db",
+     "script": "test:integration:finance",
+     "cases": [
+      "FIN-0011 a new product needs a weight above 0 and an edit cannot remove it",
+      "FIN-0011 products without weight are flagged once and closed when the weight is entered"
+     ]
+    }
+   ],
    "notes": "",
    "depth": 2,
    "children": [],
@@ -868,11 +896,11 @@ window.PROBLEM_TREE = {
    "waitingOn": [],
    "rollup": {
     "proposed": 0,
-    "analysing": 1,
+    "analysing": 0,
     "needs-decision": 0,
     "ready": 0,
     "in-progress": 0,
-    "done": 0,
+    "done": 1,
     "dropped": 0
    }
   },
@@ -880,14 +908,14 @@ window.PROBLEM_TREE = {
    "id": "FIN-0012",
    "kind": "leaf",
    "title": "Billable weight and units of an order",
-   "status": "analysing",
+   "status": "done",
    "parent": "FIN-0010",
    "dependsOn": [
     "FIN-0011"
    ],
    "classification": "partial",
    "why": "Fulfillment fee is by weight and units (R-022); today units are counted as distinct lines.",
-   "expected": "One function: weight = sum(product weight x quantity); units = sum(quantity).",
+   "expected": "One function: weight = sum(product weight x quantity); units = sum(quantity); lines whose product has no weight are reported, never guessed.",
    "affects": [
     "SVC.billing-on-demand",
     "SVC.shipping-fee"
@@ -917,7 +945,17 @@ window.PROBLEM_TREE = {
    ],
    "historicalRefs": [],
    "verify": "Unit tests (gate backend) for the rule.",
-   "tests": [],
+   "tests": [
+    {
+     "file": "backend/src/common/finance/order-rules.unit.spec.ts",
+     "kind": "unit",
+     "gate": "backend",
+     "cases": [
+      "FIN-0012 weight is the sum of product weight x quantity and units the sum of quantities",
+      "FIN-0012 lines whose product has no weight are reported, not guessed"
+     ]
+    }
+   ],
    "notes": "",
    "depth": 2,
    "children": [],
@@ -925,16 +963,14 @@ window.PROBLEM_TREE = {
     "FIN-0025",
     "FIN-0063"
    ],
-   "waitingOn": [
-    "FIN-0011"
-   ],
+   "waitingOn": [],
    "rollup": {
     "proposed": 0,
-    "analysing": 1,
+    "analysing": 0,
     "needs-decision": 0,
     "ready": 0,
     "in-progress": 0,
-    "done": 0,
+    "done": 1,
     "dropped": 0
    }
   },
@@ -942,12 +978,12 @@ window.PROBLEM_TREE = {
    "id": "FIN-0013",
    "kind": "leaf",
    "title": "Payment method and COD amount on every new order",
-   "status": "analysing",
+   "status": "done",
    "parent": "FIN-0010",
    "dependsOn": [],
-   "classification": "unknown",
+   "classification": "partial",
    "why": "A delivered COD order needs a COD amount; COD 0 only for non-COD payment (R-016).",
-   "expected": "Every creation path stores a payment method; COD orders require COD amount > 0.",
+   "expected": "Every order creation path (admin, client portal, import, API) needs a payment method; a COD order needs a COD amount above 0 (from the item prices) when it is created, edited and approved.",
    "affects": [
     "SVC.oms-orders",
     "API.external",
@@ -962,9 +998,16 @@ window.PROBLEM_TREE = {
      "text": "Every order has a payment method; COD amount 0 only for non-COD payment."
     },
     {
-     "type": "assumption",
-     "evidence": "uncertain",
-     "text": "Creation paths may default the payment method; not yet traced (DTO field optional)."
+     "type": "capability",
+     "evidence": "code",
+     "ref": "backend/src/modules/oms/oms-orders.service.ts:142",
+     "text": "Every creation path (admin, client portal, import, API) requires a payment method; none defaults it."
+    },
+    {
+     "type": "capability",
+     "evidence": "code",
+     "ref": "backend/src/modules/oms/oms-orders.service.ts:824",
+     "text": "COD amount above 0 is checked at create, edit and approve (Milestone 3)."
     }
    ],
    "decisions": [],
@@ -972,7 +1015,28 @@ window.PROBLEM_TREE = {
     "H-003"
    ],
    "verify": "Database test per entry point (EP-01..05).",
-   "tests": [],
+   "tests": [
+    {
+     "file": "backend/src/common/finance/order-rules.unit.spec.ts",
+     "kind": "unit",
+     "gate": "backend",
+     "cases": [
+      "FIN-0013 an order without a payment method is refused",
+      "FIN-0013 a COD order needs a COD amount above 0",
+      "FIN-0013 a prepaid or credit order needs no COD amount",
+      "FIN-0013 the COD amount is price x quantity - discount, and none for other payments"
+     ]
+    },
+    {
+     "file": "backend/src/modules/oms/oms-orders-validation-parity.unit.spec.ts",
+     "kind": "unit",
+     "gate": "backend",
+     "cases": [
+      "FIN-0013 a COD order with no COD amount is refused before anything is written",
+      "FIN-0013 the same zero-priced order is accepted as prepaid"
+     ]
+    }
+   ],
    "notes": "",
    "depth": 2,
    "children": [],
@@ -982,11 +1046,11 @@ window.PROBLEM_TREE = {
    "waitingOn": [],
    "rollup": {
     "proposed": 0,
-    "analysing": 1,
+    "analysing": 0,
     "needs-decision": 0,
     "ready": 0,
     "in-progress": 0,
-    "done": 0,
+    "done": 1,
     "dropped": 0
    }
   },
@@ -1267,8 +1331,7 @@ window.PROBLEM_TREE = {
    ],
    "dependents": [],
    "waitingOn": [
-    "FIN-0021",
-    "FIN-0012"
+    "FIN-0021"
    ],
    "rollup": {
     "proposed": 0,
@@ -2205,9 +2268,7 @@ window.PROBLEM_TREE = {
     "FIN-0042",
     "FIN-0164"
    ],
-   "waitingOn": [
-    "FIN-0013"
-   ],
+   "waitingOn": [],
    "rollup": {
     "proposed": 0,
     "analysing": 1,
@@ -3195,9 +3256,7 @@ window.PROBLEM_TREE = {
     "FIN-0062",
     "FIN-0094"
    ],
-   "waitingOn": [
-    "FIN-0012"
-   ],
+   "waitingOn": [],
    "rollup": {
     "proposed": 0,
     "analysing": 1,

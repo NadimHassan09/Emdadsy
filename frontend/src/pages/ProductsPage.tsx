@@ -733,15 +733,15 @@ function CreateProductModal({
       expiryTracking,
       minStockThreshold:
         minStock.trim() === '' ? undefined : Math.max(0, parseInt(minStock, 10) || 0),
+      // FIN-0011: weight is required (the field is required, so it is never empty here).
+      weightKg: Number(weightKg),
     };
     const l = parseOptionalCreateDim(lengthCm);
     const w = parseOptionalCreateDim(widthCm);
     const h = parseOptionalCreateDim(heightCm);
-    const wt = parseOptionalCreateDim(weightKg);
     if (l !== undefined) input.lengthCm = l;
     if (w !== undefined) input.widthCm = w;
     if (h !== undefined) input.heightCm = h;
-    if (wt !== undefined) input.weightKg = wt;
     onSubmit(input);
   };
 
@@ -876,12 +876,17 @@ function CreateProductModal({
           </div>
         </div>
         <TextField
-          label={t(['Weight (kg, optional)', 'الوزن (كغ، اختياري)'])}
+          label={t(['Weight (kg)', 'الوزن (كغ)'])}
           type="number"
-          min={0}
+          required
+          min={0.0001}
           step="0.0001"
           value={weightKg}
           onChange={(e) => setWeightKg(e.target.value)}
+          hint={t([
+            'Required. Fulfillment and shipping fees use it.',
+            'مطلوب. تُحسب رسوم التجهيز والشحن منه.',
+          ])}
         />
       </form>
     </Modal>
@@ -948,7 +953,8 @@ function EditProductModal({ open, product, loading, onClose, onSubmit }: EditPro
       lengthCm: parseDimUpdate(lengthCm),
       widthCm: parseDimUpdate(widthCm),
       heightCm: parseDimUpdate(heightCm),
-      weightKg: parseDimUpdate(weightKg),
+      // FIN-0011: an empty field keeps the stored weight (it cannot be removed).
+      weightKg: parseOptionalCreateDim(weightKg),
     });
   };
 
@@ -1077,11 +1083,15 @@ function EditProductModal({ open, product, loading, onClose, onSubmit }: EditPro
         <TextField
           label={t(['Weight (kg)', 'الوزن (كغ)'])}
           type="number"
-          min={0}
+          required={product.weightKg != null && product.weightKg !== ''}
+          min={0.0001}
           step="0.0001"
           value={weightKg}
           onChange={(e) => setWeightKg(e.target.value)}
-          hint={t(['Clear to remove stored weight.', 'امسح الحقل لإزالة الوزن المخزّن.'])}
+          hint={t([
+            'Required for fees. It can be changed but not removed.',
+            'مطلوب لحساب الرسوم. يمكن تغييره لكن لا يمكن حذفه.',
+          ])}
         />
         <div className="rounded-md bg-surface-sunken p-3 text-xs text-text-muted">
           {t([

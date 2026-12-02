@@ -18,3 +18,16 @@ describe('FIN-0009 registered corrections', () => {
     await expect(def!.apply({ omsOrder: { updateMany } } as never, marker, '1.00')).rejects.toThrow(/not found/);
   });
 });
+
+describe('FIN-0011 product weight correction', () => {
+  it('FIN-0011 a product weight can be corrected with a weight above 0', async () => {
+    const def = getMissingValueField('product', 'weight_kg');
+    expect(def).toBeDefined();
+    expect(def!.validate('0.25')).toBeNull();
+    for (const bad of ['0', '-1', 'abc', '1.23456']) expect(def!.validate(bad)).not.toBeNull();
+    const updateMany = jest.fn().mockResolvedValue({ count: 1 });
+    const marker = { id: 'm', companyId: 'c', entityType: 'product', entityId: 'p', field: 'weight_kg' };
+    await def!.apply({ product: { updateMany } } as never, marker, '0.25');
+    expect(updateMany).toHaveBeenCalledWith(expect.objectContaining({ where: { id: 'p', companyId: 'c' } }));
+  });
+});

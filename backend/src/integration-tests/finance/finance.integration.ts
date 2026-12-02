@@ -12,6 +12,7 @@ import { Prisma, PrismaClient, UserRole } from '@prisma/client';
 import { CompanyAccessService } from '../../common/company-access/company-access.service';
 import { ClientOmsOrdersService } from '../../modules/client-portal/oms/client-oms-orders.service';
 import { CodRecordsService } from '../../modules/cod/cod-records.service';
+import { ProductsService } from '../../modules/products/products.service';
 import { ClientBillingService } from '../../modules/client-portal/billing/client-billing.service';
 import { FINANCE_RLS_TABLES } from '../../modules/finance/finance-rls-tables';
 import {
@@ -23,6 +24,7 @@ import {
   MISSING_VALUE_NOTIFICATION_TYPE,
   MissingValuesService,
   flagMissingValue,
+  flagProductsWithoutWeight,
 } from '../../modules/finance/missing-values/missing-values.service';
 
 import {
@@ -435,6 +437,76 @@ async function clientNeverSeesDraftInvoices() {
   }
 }
 
+// ---- Milestone 3: order data completeness ----------------------------------------------------
+
+function productsService() {
+  const audit = { log: async () => undefined, fromPrincipal: (_u: unknown, e: unknown) => e };
+  return new ProductsService(
+    prisma as never,
+    new CompanyAccessService(prisma as never),
+    audit as never,
+    { emitProductCreated: () => undefined, emitProductUpdated: () => undefined } as never,
+    { assertOperationalBilling: async () => undefined } as never,
+  );
+}
+
+async function productNeedsWeight() {
+  const svc = productsService();
+  const admin = await staff('super_admin');
+  const tag = randomUUID().slice(0, 8).toUpperCase();
+  const before = await prisma.product.count({ where: { companyId: FINANCE_TEST_COMPANY_ID } });
+  for (const weightKg of [undefined, 0]) {
+    await refused(
+      svc.create(admin, { companyId: FINANCE_TEST_COMPANY_ID, name: `No weight ${tag}`, sku: `FINW-${tag}`, weightKg } as never),
+      400,
+    );
+  }
+  assert.equal(
+    await prisma.product.count({ where: { companyId: FINANCE_TEST_COMPANY_ID } }),
+    before,
+    'a refused product writes nothing',
+  );
+  const made = await svc.create(admin, {
+    companyId: FINANCE_TEST_COMPANY_ID,
+    name: `With weight ${tag}`,
+    sku: `FINW-${tag}`,
+    weightKg: 0.25,
+  } as never);
+  try {
+    assert.equal(made.weightKg?.toFixed(2), '0.25');
+    await refused(svc.update(made.id, { weightKg: null } as never, admin), 400);
+    const row = await prisma.product.findUniqueOrThrow({ where: { id: made.id } });
+    assert.equal(row.weightKg?.toFixed(2), '0.25', 'the weight cannot be removed');
+  } finally {
+    await prisma.product.delete({ where: { id: made.id } });
+  }
+}
+
+async function weightlessProductsFlaggedAndClosed() {
+  const tag = randomUUID().slice(0, 8).toUpperCase();
+  const old = await prisma.product.create({
+    data: { companyId: FINANCE_TEST_COMPANY_ID, name: `Old product ${tag}`, sku: `FINOLD-${tag}`, weightKg: null },
+  });
+  try {
+    await flagProductsWithoutWeight(prisma as never);
+    await flagProductsWithoutWeight(prisma as never);
+    const markers = await prisma.financeMissingValue.findMany({
+      where: { entityType: 'product', entityId: old.id, field: 'weight_kg' },
+    });
+    assert.equal(markers.length, 1, 'flagged once however often the sweep runs');
+    assert.equal(markers[0].status, 'open');
+    assert.equal(markers[0].entityLabel, old.sku);
+
+    await productsService().update(old.id, { weightKg: 1.5 } as never, await staff('super_admin'));
+    const closed = await prisma.financeMissingValue.findUniqueOrThrow({ where: { id: markers[0].id } });
+    assert.equal(closed.status, 'resolved', 'entering the weight on the product closes the marker');
+    assert.equal(closed.correctedValue, '1.5');
+  } finally {
+    await prisma.financeMissingValue.deleteMany({ where: { entityId: old.id } });
+    await prisma.product.delete({ where: { id: old.id } });
+  }
+}
+
 const cases = [
   { name: 'FIN-0007 harness connects to the seeded database', run: harnessConnects },
   {
@@ -452,6 +524,8 @@ const cases = [
   { name: 'FIN-0009 a field without a registered correction is refused and nothing changes', run: unregisteredFieldRefused },
   { name: 'FIN-0211 a client principal sees only its own company finance rows', run: clientSeesOnlyOwnMarkers },
   { name: 'FIN-0003 client invoice list never shows drafts or internal fields', run: clientNeverSeesDraftInvoices },
+  { name: 'FIN-0011 a new product needs a weight above 0 and an edit cannot remove it', run: productNeedsWeight },
+  { name: 'FIN-0011 products without weight are flagged once and closed when the weight is entered', run: weightlessProductsFlaggedAndClosed },
 ];
 
 async function main() {

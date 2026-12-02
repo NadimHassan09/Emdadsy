@@ -51,6 +51,8 @@ function label(text: string, isArabic: boolean): string {
     Generate: 'إنشاء',
     Barcode: 'الباركود',
     Description: 'الوصف',
+    'Weight (kg)': 'الوزن (كغ)',
+    'Required. Fulfillment and shipping fees use it.': 'مطلوب. تُحسب رسوم التجهيز والشحن منه.',
     UoM: 'وحدة القياس',
     'Select unit...': 'اختر الوحدة...',
     'Inventory mode': 'وضع المخزون',
@@ -147,6 +149,7 @@ export function CreateProductPage(): ReactElement {
   const [sku, setSku] = useState('');
   const [barcode, setBarcode] = useState('');
   const [description, setDescription] = useState('');
+  const [weightKg, setWeightKg] = useState('');
   const [uom, setUom] = useState('piece');
   const [expiryTracking, setExpiryTracking] = useState(false);
   const [imageFile, setImageFile] = useState<File | null>(null);
@@ -195,6 +198,8 @@ export function CreateProductPage(): ReactElement {
       name: name.trim(),
       expiryTracking,
       uom: uom as CreateClientProductInput['uom'],
+      // FIN-0011: weight is required (the field is required, so it is never empty here).
+      weightKg: Number(weightKg),
     };
     const skuTrim = sku.trim();
     if (skuTrim) input.sku = skuTrim;
@@ -298,6 +303,17 @@ export function CreateProductPage(): ReactElement {
               value={description}
               onChange={(e) => setDescription(e.target.value)}
               rows={4}
+              disabled={fieldsDisabled}
+            />
+            <TextField
+              label={t('Weight (kg)')}
+              type="number"
+              required
+              min={0.0001}
+              step="0.0001"
+              value={weightKg}
+              onChange={(e) => setWeightKg(e.target.value)}
+              hint={t('Required. Fulfillment and shipping fees use it.')}
               disabled={fieldsDisabled}
             />
             <Combobox

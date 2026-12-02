@@ -14,6 +14,7 @@ import {
   Min,
   ValidateIf,
 } from 'class-validator';
+import { IsProductWeightUpdate } from '../../../common/finance/product-weight';
 
 /** Partial update; `companyId` is immutable. Lot tracking remains server-owned; expiry requirement is editable. */
 export class UpdateProductDto {
@@ -90,16 +91,7 @@ export class UpdateProductDto {
   @Max(999999.99)
   heightCm?: number | null;
 
-  @IsOptional()
-  @Transform(({ value }) => {
-    if (value === null) return null;
-    if (value === undefined || value === '') return undefined;
-    const n = Number(value);
-    return Number.isFinite(n) ? n : undefined;
-  })
-  @ValidateIf((_, v) => v !== undefined && v !== null)
-  @IsNumber({ maxDecimalPlaces: 4 })
-  @Min(0)
-  @Max(999999.9999)
-  weightKg?: number | null;
+  /** FIN-0011: may be changed, never removed. */
+  @IsProductWeightUpdate()
+  weightKg?: number;
 }

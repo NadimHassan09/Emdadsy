@@ -28,6 +28,7 @@ import {
   settlementStatement,
   type FulfillmentRule,
 } from './billing-fulfillment-pricing.util';
+import { orderBillableMetrics } from '../../../common/finance/order-metrics';
 
 export type OnDemandInclude = {
   inbound: boolean;
@@ -94,11 +95,11 @@ function endOfDayUtc(value: string): Date {
   return d;
 }
 
+/** FIN-0012: billable weight comes from the one shared function (sum of product weight x quantity). */
 function weightOf(lines: Array<{ qty: Prisma.Decimal.Value; weightKg: Prisma.Decimal | null | undefined }>): Prisma.Decimal {
-  return lines.reduce(
-    (sum, l) => sum.plus(new Prisma.Decimal(l.qty).times(l.weightKg ?? ZERO)),
-    ZERO,
-  );
+  return orderBillableMetrics(
+    lines.map((l) => ({ productId: '', quantity: l.qty, productWeightKg: l.weightKg })),
+  ).weightKg;
 }
 
 @Injectable()

@@ -42,6 +42,8 @@ import {
   ExcelSummaryStat,
 } from '../../common/utils/excel-export.util';
 import { buildTabularExport } from '../../common/utils/tabular-export.util';
+import { PRODUCT_WEIGHT_MESSAGE } from '../../common/finance/product-weight';
+import { resolveOpenMissingValue } from '../finance/missing-values/missing-values.service';
 
 /** Strip bidi/zero-width controls from SKU/barcode identifiers (SEC-INP-012). */
 function stripIdentifierControls(raw: string): string {
@@ -111,6 +113,8 @@ export class ProductsService {
   }
 
   async create(user: AuthPrincipal, dto: CreateProductDto) {
+    // FIN-0011: every new product has a weight (also enforced by the DTOs).
+    if (!(Number(dto.weightKg) > 0)) throw new BadRequestException(PRODUCT_WEIGHT_MESSAGE);
     const companyId = this.companyAccess.resolveWriteCompanyId(user, dto.companyId);
     await this.billingAccess.assertOperationalBilling(companyId);
     const clientBarcode = normalizeProductBarcode(dto.barcode);
@@ -573,8 +577,9 @@ export class ProductsService {
         dto.heightCm === null ? null : new Prisma.Decimal(dto.heightCm);
     }
     if (dto.weightKg !== undefined) {
-      data.weightKg =
-        dto.weightKg === null ? null : new Prisma.Decimal(dto.weightKg);
+      // FIN-0011: a weight can be changed, never removed.
+      if (!(Number(dto.weightKg) > 0)) throw new BadRequestException(PRODUCT_WEIGHT_MESSAGE);
+      data.weightKg = new Prisma.Decimal(dto.weightKg);
     }
     if (
       dto.lengthCm !== undefined ||
@@ -593,11 +598,27 @@ export class ProductsService {
     }
     const previousState = productAuditSnapshot(product);
     try {
-      const updated = await this.prisma.product.update({
-        where: { id },
-        data,
-        include: { company: { select: { id: true, name: true } } },
-      });
+      const write = (db: Prisma.TransactionClient | PrismaService) =>
+        db.product.update({
+          where: { id },
+          data,
+          include: { company: { select: { id: true, name: true } } },
+        });
+      // FIN-0009: entering the weight closes its "Needs attention" marker, in the same transaction.
+      const updated =
+        dto.weightKg === undefined
+          ? await write(this.prisma)
+          : await this.prisma.$transaction(async (tx) => {
+              const row = await write(tx);
+              await resolveOpenMissingValue(tx, {
+                entityType: 'product',
+                entityId: id,
+                field: 'weight_kg',
+                value: String(dto.weightKg),
+                userId: user.id,
+              });
+              return row;
+            });
       await this.audit.log(
         this.audit.fromPrincipal(user, {
           action: 'PRODUCT_UPDATED',

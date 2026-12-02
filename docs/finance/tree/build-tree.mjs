@@ -72,7 +72,9 @@ const EXPECTED = {
   'FIN-0023': 'The custom weight thresholds of a pricing group (included kg, increment kg, charge per increment) are saved and used by the fee calculation for that group; the default policy stays the global one.',
   'FIN-0050': 'A partial return reduces the current COD to the collected amount; the order shows a "partially delivered" marker (not a status) in both portals (FIN-0222).',
   'FIN-0063': 'Pure function: base covers base weight and units; every started weight step and every started unit step adds its price; weight = sum(product weight x quantity); units = sum(quantity).',
-  'FIN-0012': 'One function: weight = sum(product weight x quantity); units = sum(quantity).',
+  'FIN-0012': 'One function: weight = sum(product weight x quantity); units = sum(quantity); lines whose product has no weight are reported, never guessed.',
+  'FIN-0011': 'Product create (admin, client portal, API) refuses a missing weight or 0; an edit may change the weight but never remove it; existing active products without weight are listed on Needs attention (FIN-0009) and the marker closes when the weight is entered. There is no product import.',
+  'FIN-0013': 'Every order creation path (admin, client portal, import, API) needs a payment method; a COD order needs a COD amount above 0 (from the item prices) when it is created, edited and approved.',
   'FIN-0208': 'Carrier webhook updates are applied normally while the order\'s webhooks are enabled; once the COD is Available they are disabled for that order (FIN-0209), so a carrier can never change a cash-confirmed delivery.',
   'FIN-0209': 'Webhooks can be disabled per order (Order details) and per carrier (Carriers page); setting a COD to Available disables them for that order automatically; actor and time recorded; events received while disabled are stored and shown, never applied.',
   'FIN-0083': 'Suspended company: client portal fully read only (FIN-0215); orders already in progress are charged with the last active plan; no subscription waiver logic.',
@@ -104,6 +106,10 @@ const STATUS = {
   'FIN-0006': 'done',
   'FIN-0009': 'done',
   'FIN-0211': 'done',
+  // Milestone 3
+  'FIN-0011': 'done',
+  'FIN-0012': 'done',
+  'FIN-0013': 'done',
 };
 
 // Permanent regression tests per leaf (the tree check fails if a listed case disappears).
@@ -217,6 +223,36 @@ const TESTS = {
       'FIN-0211 every listed table gets the standard policies, ENABLE and FORCE in a migration',
     ] },
     db(['FIN-0211 a client principal sees only its own company finance rows']),
+  ],
+  // ---- Milestone 3
+  'FIN-0011': [
+    { file: 'backend/src/common/finance/product-weight.unit.spec.ts', kind: 'unit', gate: 'backend', cases: [
+      'FIN-0011 a new product without a weight, or with 0, is refused (admin and client)',
+      'FIN-0011 an edit may change the weight but not remove it',
+    ] },
+    { file: 'backend/src/modules/finance/missing-values/registered-fields.unit.spec.ts', kind: 'unit', gate: 'backend', cases: [
+      'FIN-0011 a product weight can be corrected with a weight above 0',
+    ] },
+    db([
+      'FIN-0011 a new product needs a weight above 0 and an edit cannot remove it',
+      'FIN-0011 products without weight are flagged once and closed when the weight is entered',
+    ]),
+  ],
+  'FIN-0012': [{ file: 'backend/src/common/finance/order-rules.unit.spec.ts', kind: 'unit', gate: 'backend', cases: [
+    'FIN-0012 weight is the sum of product weight x quantity and units the sum of quantities',
+    'FIN-0012 lines whose product has no weight are reported, not guessed',
+  ] }],
+  'FIN-0013': [
+    { file: 'backend/src/common/finance/order-rules.unit.spec.ts', kind: 'unit', gate: 'backend', cases: [
+      'FIN-0013 an order without a payment method is refused',
+      'FIN-0013 a COD order needs a COD amount above 0',
+      'FIN-0013 a prepaid or credit order needs no COD amount',
+      'FIN-0013 the COD amount is price x quantity - discount, and none for other payments',
+    ] },
+    { file: 'backend/src/modules/oms/oms-orders-validation-parity.unit.spec.ts', kind: 'unit', gate: 'backend', cases: [
+      'FIN-0013 a COD order with no COD amount is refused before anything is written',
+      'FIN-0013 the same zero-priced order is accepted as prepaid',
+    ] },
   ],
 };
 const EXTRA = {
@@ -451,13 +487,14 @@ leaf('FIN-0012', 'FIN-0010', 'Billable weight and units of an order', {
   verify: UNIT + '.',
 });
 leaf('FIN-0013', 'FIN-0010', 'Payment method and COD amount on every new order', {
-  classification: 'unknown',
+  classification: 'partial',
   why: 'A delivered COD order needs a COD amount; COD 0 only for non-COD payment (R-016).',
   expected: 'Every creation path stores a payment method; COD orders require COD amount > 0.',
   affects: ['SVC.oms-orders', 'API.external', 'CLIENT.oms-create', 'ADMIN.oms-order'],
   facts: [
     req('Every order has a payment method; COD amount 0 only for non-COD payment.', 'TARGET.md R-016'),
-    asm('Creation paths may default the payment method; not yet traced (DTO field optional).'),
+    cap('Every creation path (admin, client portal, import, API) requires a payment method; none defaults it.', M + 'oms/oms-orders.service.ts:142'),
+    cap('COD amount above 0 is checked at create, edit and approve (Milestone 3).', M + 'oms/oms-orders.service.ts:824'),
   ],
   historicalRefs: ['H-003'],
   verify: 'Database test per entry point (EP-01..05).',
