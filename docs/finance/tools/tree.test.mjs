@@ -184,7 +184,7 @@ test('decision log parser reads ids and statuses', () => {
   assert.deepEqual([...parseDecisions(md)], [['D-001', 'approved'], ['D-002', 'proposed']]);
 });
 
-test('a node missing compared with the last build is reported', () => {
+test('FIN-0008 a node missing compared with the last build is reported', () => {
   const t = loadJson(EXAMPLE);
   const previous = generateAll(t, 'example')['tree-data.js'];
   assert.deepEqual(findRemovedNodes(previous, t), []);

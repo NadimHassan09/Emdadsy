@@ -30,6 +30,7 @@ export const GATES = {
   frontend: { job: 'frontend', pattern: /^frontend\/src\/.+\.unit\.spec\.tsx?$/, what: 'frontend/src/**/*.unit.spec.ts(x) (Vitest)' },
   'client-frontend': { job: 'client-frontend', pattern: /^client-frontend\/src\/.+\.unit\.spec\.ts$/, what: 'client-frontend/src/**/*.unit.spec.ts (Vitest)' },
   docker: { job: 'docker', pattern: /.+/, what: 'a check run by the Docker job' },
+  'finance-tree': { job: 'finance-tree', pattern: /^docs\/finance\/tools\/.+\.test\.mjs$/, what: 'docs/finance/tools/*.test.mjs (node --test)' },
 };
 const ALLOWED_PARENT = { area: ['root'], problem: ['area', 'problem'], leaf: ['area', 'problem'] };
 const ID_RE = /^(ROOT|FIN-\d{4})$/;
