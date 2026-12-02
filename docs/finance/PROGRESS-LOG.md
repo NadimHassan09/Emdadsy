@@ -21,6 +21,14 @@ there and the test runs that prove it (Definition of Done points 2, 3 and 5).
 ```
 
 
+## 2026-12-03: Milestone 2 merged into develop (PR #28)
+- CI run 46982687020 on `49ec9e5`: all 8 jobs passed. Merge commit `c839591` on develop (merged on
+  GitHub after the owner's test; no conflicts with develop).
+- Milestone 2 tests seen passing in that run: backend unit `money`, `usd-only`, `finance-audit`,
+  `client-finance-allowlist`, `finance-rls-tables`, `registered-fields` (full backend suite 1,502
+  passed, 2 skipped); finance database suite 13/13 including FIN-0003, FIN-0006, FIN-0009 (3),
+  FIN-0211; admin `finance-access.unit.spec.ts` (7 tests); tree check valid, 165 nodes.
+
 ## 2026-12-02: Milestone 2 implemented locally (FIN-0003, FIN-0004, FIN-0005, FIN-0006, FIN-0009, FIN-0211)
 - What changed: shared money rule (`common/money/money.ts`), USD-only order currency
   (`common/money/usd-only.ts`), finance audit in the change's transaction
