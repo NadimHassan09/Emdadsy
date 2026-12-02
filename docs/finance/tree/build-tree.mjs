@@ -88,11 +88,79 @@ const DROP = {
 };
 // Milestone progress (a leaf is done only after its tests pass in CI).
 const STATUS = {
-  'FIN-0002': 'in-progress',
-  'FIN-0043': 'in-progress',
-  'FIN-0210': 'in-progress',
-  'FIN-0052': 'in-progress',
-  'FIN-0143': 'in-progress',
+  'FIN-0007': 'done',
+  'FIN-0008': 'done',
+  'FIN-0002': 'done',
+  'FIN-0043': 'done',
+  'FIN-0210': 'done',
+  'FIN-0052': 'in-progress', // code and test done in M1; closes with its dependency FIN-0003 in M2
+  'FIN-0143': 'in-progress', // code and test done in M1; closes after FIN-0052
+  'FIN-0003': 'in-progress',
+};
+
+// Permanent regression tests per leaf (the tree check fails if a listed case disappears).
+const FIN_DB = 'backend/src/integration-tests/finance/finance.integration.ts';
+const COD_RULE = 'backend/src/modules/cod/cod-staff-status.unit.spec.ts';
+const GUARD = 'backend/src/common/auth/finance-level.guard.unit.spec.ts';
+const ADMIN_FIN = 'frontend/src/lib/finance-access.unit.spec.ts';
+const db = (cases) => ({ file: FIN_DB, kind: 'integration', gate: 'backend-db', script: 'test:integration:finance', cases });
+const TESTS = {
+  'FIN-0007': [db([
+    'FIN-0007 harness connects to the seeded database',
+    'FIN-0007 fixture creates a delivered COD order with a COD record and removes it',
+  ])],
+  'FIN-0008': [{ file: 'docs/finance/tools/tree.test.mjs', kind: 'unit', gate: 'finance-tree', cases: [
+    'FIN-0008 a node missing compared with the last build is reported',
+    'FIN-0008 a registered test case missing from its file is reported',
+  ] }],
+  'FIN-0002': [
+    { file: GUARD, kind: 'unit', gate: 'backend', cases: [
+      'FIN-0002 finance write allowed only for super_admin, wh_manager, finance',
+      'FIN-0002 finance read allowed also for viewer',
+      'FIN-0002 wh_operator may read COD and switch Pending and Available but not adjust, retry or touch plans',
+      'FIN-0002 inventory_controller has no finance access',
+      'FIN-0002 every COD route declares its finance access level',
+      'FIN-0002 plan write routes allow finance',
+      'FIN-0002 guard without a level fails closed',
+    ] },
+    db(['FIN-0002 a refused role cannot change a COD record (row unchanged)']),
+    { file: ADMIN_FIN, kind: 'unit', gate: 'frontend', cases: [
+      'FIN-0002 COD menu and page roles match the backend rule',
+      'FIN-0002 COD status change for writers and operators, not viewers',
+    ] },
+  ],
+  'FIN-0043': [
+    { file: COD_RULE, kind: 'unit', gate: 'backend', cases: [
+      'FIN-0043 pending to available allowed',
+      'FIN-0043 available to pending allowed',
+      'FIN-0043 paid_out is never a staff target',
+      'FIN-0043 returned is never a staff target',
+      'FIN-0043 a paid_out or returned record cannot be changed by staff',
+      'FIN-0043 DTOs accept only pending and available',
+    ] },
+    { file: 'backend/src/modules/cod/m2-09-cod-scan.unit.spec.ts', kind: 'unit', gate: 'backend', cases: [
+      'FIN-0043 B3: paid_out by hand is refused on the record page and for selected records; nothing written',
+      'FIN-0043 scan path refuses returned',
+    ] },
+    db([
+      'FIN-0043 setStatus to available then pending writes two status events',
+      'FIN-0043 paid_out and returned refused and record unchanged',
+    ]),
+    { file: ADMIN_FIN, kind: 'unit', gate: 'frontend', cases: [
+      'FIN-0043 detail page offers only Pending and Available',
+      'FIN-0043 scan offers only Pending and Available',
+      'FIN-0043 pending to available asks for confirmation',
+    ] },
+  ],
+  'FIN-0210': [
+    { file: COD_RULE, kind: 'unit', gate: 'backend', cases: [
+      'FIN-0210 counts ignore the status filter but keep the other filters',
+      'FIN-0210 every status has a count and all equals their sum',
+    ] },
+    db(['FIN-0210 status counts match the database and ignore the status filter']),
+  ],
+  'FIN-0052': [db(['FIN-0052 client COD report lists only orders with a COD record'])],
+  'FIN-0143': [{ file: COD_RULE, kind: 'unit', gate: 'backend', cases: ['FIN-0143 client COD routes are read only (GET)'] }],
 };
 const EXTRA = {
   'FIN-0068': [q('An order that left the warehouse under the old plan (price fixed by Q-08) but is not eligible yet when the plan changes: old price or new plan?', 'TARGET.md Q-37')],
@@ -125,7 +193,7 @@ function N(id, kind, parent, title, o = {}) {
     decisions: o.decisions ?? [],
     historicalRefs: o.historicalRefs ?? [],
     verify: o.verify ?? '',
-    tests: o.tests ?? [],
+    tests: TESTS[id] ?? o.tests ?? [],
     notes: DROP[id] ?? o.notes ?? '',
   });
 }

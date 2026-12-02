@@ -5,11 +5,11 @@
 | Status | Leaves | All nodes |
 | --- | --- | --- |
 | proposed | 0 | 20 |
-| analysing | 131 | 131 |
+| analysing | 130 | 130 |
 | needs-decision | 0 | 0 |
 | ready | 0 | 0 |
-| in-progress | 7 | 7 |
-| done | 0 | 0 |
+| in-progress | 3 | 3 |
+| done | 5 | 5 |
 | dropped | 6 | 7 |
 | **total** | **144** | **165** |
 
@@ -25,16 +25,16 @@ _None._
 
 _None._
 
-## In progress (7)
+## In progress (3)
+
+- FIN-0003 Client responses never contain carrier cost, margin or drafts
+- FIN-0052 Client COD view shows only real COD records
+- FIN-0143 Client COD page read only
+
+## Done (5)
 
 - FIN-0002 Finance permissions enforced by the backend
 - FIN-0007 Finance database test suite runs in CI
 - FIN-0008 Problem-tree validator in CI
 - FIN-0210 Admin COD status cards show real counts
 - FIN-0043 Staff switch only Pending <-> Available; no manual Paid Out
-- FIN-0052 Client COD view shows only real COD records
-- FIN-0143 Client COD page read only
-
-## Done (0)
-
-_None._

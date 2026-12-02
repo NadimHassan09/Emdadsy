@@ -56,11 +56,11 @@ window.PROBLEM_TREE = {
    "waitingOn": [],
    "rollup": {
     "proposed": 0,
-    "analysing": 131,
+    "analysing": 130,
     "needs-decision": 0,
     "ready": 0,
-    "in-progress": 7,
-    "done": 0,
+    "in-progress": 3,
+    "done": 5,
     "dropped": 6
    }
   },
@@ -104,11 +104,11 @@ window.PROBLEM_TREE = {
    "waitingOn": [],
    "rollup": {
     "proposed": 0,
-    "analysing": 6,
+    "analysing": 5,
     "needs-decision": 0,
     "ready": 0,
-    "in-progress": 3,
-    "done": 0,
+    "in-progress": 1,
+    "done": 3,
     "dropped": 0
    }
   },
@@ -116,7 +116,7 @@ window.PROBLEM_TREE = {
    "id": "FIN-0002",
    "kind": "leaf",
    "title": "Finance permissions enforced by the backend",
-   "status": "in-progress",
+   "status": "done",
    "parent": "FIN-0001",
    "dependsOn": [],
    "classification": "partial",
@@ -168,23 +168,17 @@ window.PROBLEM_TREE = {
    "verify": "Guard unit tests per role (gate backend) and a database test that a forbidden role gets 403.",
    "tests": [
     {
-     "file": "backend/src/common/auth/finance-access-policy.unit.spec.ts",
+     "file": "backend/src/common/auth/finance-level.guard.unit.spec.ts",
      "kind": "unit",
      "gate": "backend",
      "cases": [
       "FIN-0002 finance write allowed only for super_admin, wh_manager, finance",
       "FIN-0002 finance read allowed also for viewer",
       "FIN-0002 wh_operator may read COD and switch Pending and Available but not adjust, retry or touch plans",
-      "FIN-0002 inventory_controller has no finance access"
-     ]
-    },
-    {
-     "file": "backend/src/modules/cod/cod-finance-access.unit.spec.ts",
-     "kind": "unit",
-     "gate": "backend",
-     "cases": [
+      "FIN-0002 inventory_controller has no finance access",
       "FIN-0002 every COD route declares its finance access level",
-      "FIN-0002 plan write routes allow finance"
+      "FIN-0002 plan write routes allow finance",
+      "FIN-0002 guard without a level fails closed"
      ]
     },
     {
@@ -197,11 +191,12 @@ window.PROBLEM_TREE = {
      ]
     },
     {
-     "file": "frontend/src/lib/rbac-finance.unit.spec.ts",
+     "file": "frontend/src/lib/finance-access.unit.spec.ts",
      "kind": "unit",
      "gate": "frontend",
      "cases": [
-      "FIN-0002 COD menu and page roles match the backend rule"
+      "FIN-0002 COD menu and page roles match the backend rule",
+      "FIN-0002 COD status change for writers and operators, not viewers"
      ]
     }
    ],
@@ -220,8 +215,8 @@ window.PROBLEM_TREE = {
     "analysing": 0,
     "needs-decision": 0,
     "ready": 0,
-    "in-progress": 1,
-    "done": 0,
+    "in-progress": 0,
+    "done": 1,
     "dropped": 0
    }
   },
@@ -229,7 +224,7 @@ window.PROBLEM_TREE = {
    "id": "FIN-0003",
    "kind": "leaf",
    "title": "Client responses never contain carrier cost, margin or drafts",
-   "status": "analysing",
+   "status": "in-progress",
    "parent": "FIN-0001",
    "dependsOn": [],
    "classification": "partial",
@@ -270,10 +265,10 @@ window.PROBLEM_TREE = {
    "waitingOn": [],
    "rollup": {
     "proposed": 0,
-    "analysing": 1,
+    "analysing": 0,
     "needs-decision": 0,
     "ready": 0,
-    "in-progress": 0,
+    "in-progress": 1,
     "done": 0,
     "dropped": 0
    }
@@ -466,7 +461,7 @@ window.PROBLEM_TREE = {
    "id": "FIN-0007",
    "kind": "leaf",
    "title": "Finance database test suite runs in CI",
-   "status": "in-progress",
+   "status": "done",
    "parent": "FIN-0001",
    "dependsOn": [],
    "classification": "missing",
@@ -516,8 +511,8 @@ window.PROBLEM_TREE = {
     "analysing": 0,
     "needs-decision": 0,
     "ready": 0,
-    "in-progress": 1,
-    "done": 0,
+    "in-progress": 0,
+    "done": 1,
     "dropped": 0
    }
   },
@@ -525,7 +520,7 @@ window.PROBLEM_TREE = {
    "id": "FIN-0008",
    "kind": "leaf",
    "title": "Problem-tree validator in CI",
-   "status": "in-progress",
+   "status": "done",
    "parent": "FIN-0001",
    "dependsOn": [],
    "classification": "missing",
@@ -553,7 +548,8 @@ window.PROBLEM_TREE = {
      "kind": "unit",
      "gate": "finance-tree",
      "cases": [
-      "FIN-0008 a node missing compared with the last build is reported"
+      "FIN-0008 a node missing compared with the last build is reported",
+      "FIN-0008 a registered test case missing from its file is reported"
      ]
     }
    ],
@@ -567,8 +563,8 @@ window.PROBLEM_TREE = {
     "analysing": 0,
     "needs-decision": 0,
     "ready": 0,
-    "in-progress": 1,
-    "done": 0,
+    "in-progress": 0,
+    "done": 1,
     "dropped": 0
    }
   },
@@ -1991,8 +1987,8 @@ window.PROBLEM_TREE = {
     "analysing": 11,
     "needs-decision": 0,
     "ready": 0,
-    "in-progress": 3,
-    "done": 0,
+    "in-progress": 1,
+    "done": 2,
     "dropped": 1
    }
   },
@@ -2000,7 +1996,7 @@ window.PROBLEM_TREE = {
    "id": "FIN-0210",
    "kind": "leaf",
    "title": "Admin COD status cards show real counts",
-   "status": "in-progress",
+   "status": "done",
    "parent": "FIN-0040",
    "dependsOn": [],
    "classification": "broken",
@@ -2027,7 +2023,26 @@ window.PROBLEM_TREE = {
    "decisions": [],
    "historicalRefs": [],
    "verify": "Unit test of the count query (gate backend) + Finance database suite (gate backend-db, FIN-0007) + page test (gate frontend) + browser check.",
-   "tests": [],
+   "tests": [
+    {
+     "file": "backend/src/modules/cod/cod-staff-status.unit.spec.ts",
+     "kind": "unit",
+     "gate": "backend",
+     "cases": [
+      "FIN-0210 counts ignore the status filter but keep the other filters",
+      "FIN-0210 every status has a count and all equals their sum"
+     ]
+    },
+    {
+     "file": "backend/src/integration-tests/finance/finance.integration.ts",
+     "kind": "integration",
+     "gate": "backend-db",
+     "script": "test:integration:finance",
+     "cases": [
+      "FIN-0210 status counts match the database and ignore the status filter"
+     ]
+    }
+   ],
    "notes": "",
    "depth": 2,
    "children": [],
@@ -2038,8 +2053,8 @@ window.PROBLEM_TREE = {
     "analysing": 0,
     "needs-decision": 0,
     "ready": 0,
-    "in-progress": 1,
-    "done": 0,
+    "in-progress": 0,
+    "done": 1,
     "dropped": 0
    }
   },
@@ -2157,7 +2172,7 @@ window.PROBLEM_TREE = {
    "id": "FIN-0043",
    "kind": "leaf",
    "title": "Staff switch only Pending <-> Available; no manual Paid Out",
-   "status": "in-progress",
+   "status": "done",
    "parent": "FIN-0040",
    "dependsOn": [
     "FIN-0002"
@@ -2209,7 +2224,7 @@ window.PROBLEM_TREE = {
    "verify": "Transition unit tests per actor and target (gate backend); API test that paid_out/returned are refused (backend-db); page tests that only Pending/Available are offered and the dialog shows (gate frontend).",
    "tests": [
     {
-     "file": "backend/src/modules/cod/cod-staff-transition.unit.spec.ts",
+     "file": "backend/src/modules/cod/cod-staff-status.unit.spec.ts",
      "kind": "unit",
      "gate": "backend",
      "cases": [
@@ -2222,24 +2237,32 @@ window.PROBLEM_TREE = {
      ]
     },
     {
+     "file": "backend/src/modules/cod/m2-09-cod-scan.unit.spec.ts",
+     "kind": "unit",
+     "gate": "backend",
+     "cases": [
+      "FIN-0043 B3: paid_out by hand is refused on the record page and for selected records; nothing written",
+      "FIN-0043 scan path refuses returned"
+     ]
+    },
+    {
      "file": "backend/src/integration-tests/finance/finance.integration.ts",
      "kind": "integration",
      "gate": "backend-db",
      "script": "test:integration:finance",
      "cases": [
       "FIN-0043 setStatus to available then pending writes two status events",
-      "FIN-0043 paid_out refused and record unchanged",
-      "FIN-0043 scan path refuses returned"
+      "FIN-0043 paid_out and returned refused and record unchanged"
      ]
     },
     {
-     "file": "frontend/src/pages/OmsCodDetailPage.unit.spec.tsx",
+     "file": "frontend/src/lib/finance-access.unit.spec.ts",
      "kind": "unit",
      "gate": "frontend",
      "cases": [
       "FIN-0043 detail page offers only Pending and Available",
-      "FIN-0043 pending to available asks for confirmation",
-      "FIN-0043 bulk status offers only Pending and Available"
+      "FIN-0043 scan offers only Pending and Available",
+      "FIN-0043 pending to available asks for confirmation"
      ]
     }
    ],
@@ -2252,16 +2275,14 @@ window.PROBLEM_TREE = {
     "FIN-0106",
     "FIN-0128"
    ],
-   "waitingOn": [
-    "FIN-0002"
-   ],
+   "waitingOn": [],
    "rollup": {
     "proposed": 0,
     "analysing": 0,
     "needs-decision": 0,
     "ready": 0,
-    "in-progress": 1,
-    "done": 0,
+    "in-progress": 0,
+    "done": 1,
     "dropped": 0
    }
   },
@@ -2775,7 +2796,17 @@ window.PROBLEM_TREE = {
    "decisions": [],
    "historicalRefs": [],
    "verify": "Finance database suite (gate backend-db, FIN-0007) + client page test (gate client-frontend).",
-   "tests": [],
+   "tests": [
+    {
+     "file": "backend/src/integration-tests/finance/finance.integration.ts",
+     "kind": "integration",
+     "gate": "backend-db",
+     "script": "test:integration:finance",
+     "cases": [
+      "FIN-0052 client COD report lists only orders with a COD record"
+     ]
+    }
+   ],
    "notes": "",
    "depth": 2,
    "children": [],
@@ -4624,7 +4655,6 @@ window.PROBLEM_TREE = {
     "FIN-0094"
    ],
    "waitingOn": [
-    "FIN-0043",
     "FIN-0076"
    ],
    "rollup": {
@@ -5574,8 +5604,7 @@ window.PROBLEM_TREE = {
     "FIN-0141"
    ],
    "waitingOn": [
-    "FIN-0097",
-    "FIN-0002"
+    "FIN-0097"
    ],
    "rollup": {
     "proposed": 0,
@@ -5984,8 +6013,7 @@ window.PROBLEM_TREE = {
    ],
    "waitingOn": [
     "FIN-0098",
-    "FIN-0054",
-    "FIN-0043"
+    "FIN-0054"
    ],
    "rollup": {
     "proposed": 0,
@@ -6040,8 +6068,7 @@ window.PROBLEM_TREE = {
    "children": [],
    "dependents": [],
    "waitingOn": [
-    "FIN-0095",
-    "FIN-0043"
+    "FIN-0095"
    ],
    "rollup": {
     "proposed": 0,
@@ -6707,7 +6734,6 @@ window.PROBLEM_TREE = {
    "children": [],
    "dependents": [],
    "waitingOn": [
-    "FIN-0043",
     "FIN-0049",
     "FIN-0054",
     "FIN-0105"
@@ -6987,7 +7013,16 @@ window.PROBLEM_TREE = {
    "decisions": [],
    "historicalRefs": [],
    "verify": "Page test (gate client-frontend).",
-   "tests": [],
+   "tests": [
+    {
+     "file": "backend/src/modules/cod/cod-staff-status.unit.spec.ts",
+     "kind": "unit",
+     "gate": "backend",
+     "cases": [
+      "FIN-0143 client COD routes are read only (GET)"
+     ]
+    }
+   ],
    "notes": "",
    "depth": 2,
    "children": [],
@@ -7512,9 +7547,7 @@ window.PROBLEM_TREE = {
    "depth": 2,
    "children": [],
    "dependents": [],
-   "waitingOn": [
-    "FIN-0002"
-   ],
+   "waitingOn": [],
    "rollup": {
     "proposed": 0,
     "analysing": 1,
@@ -8107,9 +8140,7 @@ window.PROBLEM_TREE = {
    "depth": 2,
    "children": [],
    "dependents": [],
-   "waitingOn": [
-    "FIN-0002"
-   ],
+   "waitingOn": [],
    "rollup": {
     "proposed": 0,
     "analysing": 1,

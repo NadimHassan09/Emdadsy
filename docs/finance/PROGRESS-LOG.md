@@ -21,6 +21,21 @@ there and the test runs that prove it (Definition of Done points 2, 3 and 5).
 ```
 
 
+## 2026-12-02: Milestone 1 tests made permanent CI gates (FIN-0007, FIN-0008)
+- What changed: the Milestone 1 tests are registered on their tree leaves, so the
+  `finance-tree` CI job fails if any of them is removed or renamed (new check: every registered
+  test case must still be in its file, for every leaf that lists tests, done or not). The
+  `finance-tree` job now runs `node --test docs/finance/tools/*.test.mjs` (the directory form
+  failed on Linux in the first CI run of PR #27). New unit case
+  `FIN-0143 client COD routes are read only (GET)`.
+- Gates holding Milestone 1: backend unit (`finance-level.guard`, `cod-staff-status`,
+  `m2-09-cod-scan`), backend-db (`test:integration:finance`, 7 cases), admin frontend
+  (`finance-access.unit.spec.ts`), finance-tree (16 self-tests and the tree check).
+- Status: FIN-0007, FIN-0008, FIN-0002, FIN-0043, FIN-0210 done. FIN-0052 and FIN-0143 have
+  their code and tests done but stay in progress until their dependency FIN-0003 closes in M2.
+- Runs: `tree.mjs build` and `check` valid, 0 warnings; tree self-tests 16 passed; removing a
+  registered case was shown to fail the check.
+
 ## 2026-12-02: Milestone 1 implemented locally (FIN-0002, FIN-0043, FIN-0210, FIN-0052, FIN-0143, FIN-0003 COD)
 - What changed:
   - Backend: one finance role rule `common/auth/finance-level.guard.ts` (`write`, `read`, `cod-read`,

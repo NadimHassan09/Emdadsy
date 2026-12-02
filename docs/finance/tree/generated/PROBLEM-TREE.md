@@ -2,7 +2,7 @@
 
 # Finance, Billing and COD: problem tree
 
-Leaves: analysing 131 · in-progress 7 · dropped 6
+Leaves: analysing 130 · in-progress 3 · done 5 · dropped 6
 
 ## Overview (root, areas and problems)
 
@@ -72,13 +72,13 @@ flowchart LR
 
 - **ROOT** A reliable, auditable, integrated COD, Billing and Settlement system _(root · proposed)_
   - **FIN-0001** Foundations: access, money rules, audit, test harness _(area · proposed · partial)_
-    - **FIN-0002** Finance permissions enforced by the backend _(leaf · in-progress · partial)_
-    - **FIN-0003** Client responses never contain carrier cost, margin or drafts _(leaf · analysing · partial)_
+    - **FIN-0002** Finance permissions enforced by the backend _(leaf · done · partial)_
+    - **FIN-0003** Client responses never contain carrier cost, margin or drafts _(leaf · in-progress · partial)_
     - **FIN-0004** Settlement currency and conversion of non-USD amounts _(leaf · analysing · broken)_
     - **FIN-0005** One rounding rule for every financial amount _(leaf · analysing · partial)_
     - **FIN-0006** Audit trail for every financial change _(leaf · analysing · partial)_
-    - **FIN-0007** Finance database test suite runs in CI _(leaf · in-progress · missing)_
-    - **FIN-0008** Problem-tree validator in CI _(leaf · in-progress · missing)_
+    - **FIN-0007** Finance database test suite runs in CI _(leaf · done · missing)_
+    - **FIN-0008** Problem-tree validator in CI _(leaf · done · missing)_
     - **FIN-0009** Missing-value pattern: safe default, marker, notification, bulk correction _(leaf · analysing · missing)_
     - **FIN-0211** New finance tables keep tenant isolation (row-level security) _(leaf · analysing · missing)_
   - **FIN-0010** Order data completeness: every charge has its inputs _(area · proposed · partial · waiting on FIN-0009)_
@@ -108,10 +108,10 @@ flowchart LR
       - **FIN-0038** Margin = shipping fee - carrier cost, admin only _(leaf · analysing · partial · waiting on FIN-0035, FIN-0003)_
     - **FIN-0039** Admin fee and carrier cost edits carry a reason and audit _(leaf · analysing · partial · waiting on FIN-0006)_
   - **FIN-0040** COD lifecycle follows the order and is never lost _(area · proposed · partial · waiting on FIN-0001)_
-    - **FIN-0210** Admin COD status cards show real counts _(leaf · in-progress · broken)_
+    - **FIN-0210** Admin COD status cards show real counts _(leaf · done · broken)_
     - **FIN-0041** COD generated on every delivered path _(leaf · analysing · partial · waiting on FIN-0013)_
     - **FIN-0042** COD generation failure is visible and retryable _(leaf · analysing · partial · waiting on FIN-0041)_
-    - **FIN-0043** Staff switch only Pending <-> Available; no manual Paid Out _(leaf · in-progress · broken · waiting on FIN-0002)_
+    - **FIN-0043** Staff switch only Pending <-> Available; no manual Paid Out _(leaf · done · broken)_
     - **FIN-0044** Delivery revert invalidates the COD and keeps history _(leaf · analysing · broken)_
     - **FIN-0045** Delivery revert of an Available COD with balances _(leaf · dropped · broken · waiting on FIN-0044)_
     - **FIN-0046** Return received cancels the COD reliably _(leaf · analysing · partial)_
@@ -154,7 +154,7 @@ flowchart LR
       - **FIN-0204** Cancel invalidates COD and revert restores it, consistently _(leaf · analysing · missing · waiting on FIN-0196, FIN-0044)_
     - **FIN-0078** Inbound eligible when completed _(leaf · analysing · partial)_
     - **FIN-0079** Outbound (not OMS) eligible when dispatched; never double with OMS _(leaf · analysing · partial · waiting on FIN-0076)_
-    - **FIN-0080** Delivered OMS eligible only when its COD is Available _(leaf · analysing · missing · waiting on FIN-0043, FIN-0076)_
+    - **FIN-0080** Delivered OMS eligible only when its COD is Available _(leaf · analysing · missing · waiting on FIN-0076)_
     - **FIN-0081** Returned OMS: fees only, after the return is received _(leaf · analysing · missing · waiting on FIN-0046, FIN-0076)_
     - **FIN-0082** Subscription cycles accumulate until settled, never twice _(leaf · analysing · partial · waiting on FIN-0062)_
     - **FIN-0083** Subscription while the plan is inactive or the company suspended _(leaf · analysing · unknown · waiting on FIN-0082)_
@@ -172,7 +172,7 @@ flowchart LR
     - **FIN-0095** Admin adds and removes eligible lines _(leaf · analysing · missing · waiting on FIN-0094)_
     - **FIN-0096** Custom and correction lines with reason and audit _(leaf · analysing · missing · waiting on FIN-0094, FIN-0006, FIN-0186)_
     - **FIN-0097** Net calculation and sign convention _(leaf · analysing · missing · waiting on FIN-0094, FIN-0005)_
-    - **FIN-0098** Lifecycle Draft -> Issued -> Settled, immutable when settled _(leaf · analysing · missing · waiting on FIN-0097, FIN-0002)_
+    - **FIN-0098** Lifecycle Draft -> Issued -> Settled, immutable when settled _(leaf · analysing · missing · waiting on FIN-0097)_
     - **FIN-0099** Correcting a Settled settlement _(leaf · analysing · missing · waiting on FIN-0098, FIN-0096)_
     - **FIN-0100** Cancelling an Issued settlement _(leaf · analysing · unknown · waiting on FIN-0098)_
     - **FIN-0101** Undoing a wrong "Settled" _(leaf · analysing · unknown · waiting on FIN-0098)_
@@ -180,8 +180,8 @@ flowchart LR
     - **FIN-0103** Carried-forward amounts _(leaf · analysing · unknown · waiting on FIN-0098)_
     - **FIN-0214** Admin edits an order's shipping fee while processing a settlement _(leaf · analysing · missing · waiting on FIN-0095, FIN-0038, FIN-0006)_
     - **FIN-0104** Source changes after an item is in a draft or issued settlement _(leaf · analysing · missing · waiting on FIN-0095, FIN-0098)_
-    - **FIN-0105** Settling a settlement settles its COD, which is then locked _(leaf · analysing · missing · waiting on FIN-0098, FIN-0054, FIN-0043)_
-    - **FIN-0106** Available -> Pending while the COD is in a Draft or Issued settlement _(leaf · analysing · missing · waiting on FIN-0095, FIN-0043)_
+    - **FIN-0105** Settling a settlement settles its COD, which is then locked _(leaf · analysing · missing · waiting on FIN-0098, FIN-0054)_
+    - **FIN-0106** Available -> Pending while the COD is in a Draft or Issued settlement _(leaf · analysing · missing · waiting on FIN-0095)_
   - **FIN-0110** Client settlement request _(area · dropped · missing · waiting on FIN-0090)_
     - **FIN-0111** Request with message; one active; only with eligible items _(leaf · dropped · missing)_
     - **FIN-0112** Actionable admin notification and queue entry _(leaf · dropped · missing)_
@@ -195,7 +195,7 @@ flowchart LR
       - **FIN-0218** Settlement export (admin and client) _(leaf · analysing · missing · waiting on FIN-0125, FIN-0141)_
       - **FIN-0126** Separate Inbound, Outbound and OMS tables _(leaf · analysing · missing · waiting on FIN-0124)_
       - **FIN-0127** Carrier cost, margin and missing-information flags (admin only) _(leaf · analysing · missing · waiting on FIN-0124)_
-    - **FIN-0128** Admin COD page per target _(leaf · analysing · partial · waiting on FIN-0043, FIN-0049, FIN-0054, FIN-0105)_
+    - **FIN-0128** Admin COD page per target _(leaf · analysing · partial · waiting on FIN-0049, FIN-0054, FIN-0105)_
     - **FIN-0129** Admin billing page: plans list and edit _(leaf · analysing · partial · waiting on FIN-0066)_
     - **FIN-0130** Retire obsolete admin finance pages _(leaf · analysing · partial · waiting on FIN-0091, FIN-0175)_
   - **FIN-0140** Client portal finance pages _(area · proposed · partial · waiting on FIN-0090, FIN-0003)_
@@ -211,7 +211,7 @@ flowchart LR
   - **FIN-0195** Permanent deletion of cancelled orders _(area · proposed · broken · waiting on FIN-0077, FIN-0092)_
     - **FIN-0189** Deletion allowed only when no reference makes it unsafe _(leaf · analysing · missing)_
     - **FIN-0190** Deletion writes a permanent audit record and removes the COD with the order _(leaf · analysing · missing · waiting on FIN-0189, FIN-0006)_
-    - **FIN-0191** Who may delete; client-portal delete endpoint _(leaf · analysing · broken · waiting on FIN-0002)_
+    - **FIN-0191** Who may delete; client-portal delete endpoint _(leaf · analysing · broken)_
   - **FIN-0198** Carrier events never decide the OMS transaction _(area · proposed · partial · waiting on FIN-0077)_
     - **FIN-0199** Classify carrier events: pre-handover, post-handover, ambiguous _(leaf · analysing · partial)_
     - **FIN-0200** Carrier events on an internally cancelled order are recorded only _(leaf · analysing · broken)_
@@ -222,7 +222,7 @@ flowchart LR
     - **FIN-0208** Carrier corrections of Delivered are applied through the normal lifecycle _(leaf · analysing · broken · waiting on FIN-0044)_
     - **FIN-0219** Carrier status polling removed; webhooks only _(leaf · analysing · partial)_
     - **FIN-0220** Disable webhooks for a whole carrier from the Carriers page _(leaf · analysing · missing)_
-    - **FIN-0209** Per-shipment switch to stop carrier updates _(leaf · analysing · missing · waiting on FIN-0002)_
+    - **FIN-0209** Per-shipment switch to stop carrier updates _(leaf · analysing · missing)_
     - **FIN-0205** Sila status vocabulary matches the official list _(leaf · analysing · broken)_
     - **FIN-0206** Babel deleteShipment available for the optional carrier cancel _(leaf · analysing · missing)_
   - **FIN-0160** End-to-end scenarios across entry points _(area · proposed · missing · waiting on FIN-0090, FIN-0091)_
@@ -249,7 +249,7 @@ flowchart LR
 
 ### FIN-0002 Finance permissions enforced by the backend
 
-- Kind / status: leaf · in-progress · partial
+- Kind / status: leaf · done · partial
 - Parent: FIN-0001
 - Why it matters: Any internal role except viewer can change COD status or adjust COD today.
 - Expected behaviour: Per D-007 and D-019: finance writes (COD corrections, plans, settlements) only super_admin, wh_manager, finance; finance reads also viewer; wh_operator may read COD records and switch Pending <-> Available (single, bulk, scan) and nothing else; inventory_controller refused (403). Test list: milestones/M1-TEST-PLAN.md.
@@ -262,14 +262,13 @@ flowchart LR
 - requirement (owner: DECISIONS.md D-007 (approved)): Writes: super_admin, wh_manager, finance; reads also viewer.
 - requirement (owner: DECISIONS.md D-019 (approved, P8)): wh_operator may view COD and switch Pending <-> Available, nothing else in finance.
 - Verification: Guard unit tests per role (gate backend) and a database test that a forbidden role gets 403.
-- Test (unit, gate backend): `backend/src/common/auth/finance-access-policy.unit.spec.ts`: FIN-0002 finance write allowed only for super_admin, wh_manager, finance; FIN-0002 finance read allowed also for viewer; FIN-0002 wh_operator may read COD and switch Pending and Available but not adjust, retry or touch plans; FIN-0002 inventory_controller has no finance access
-- Test (unit, gate backend): `backend/src/modules/cod/cod-finance-access.unit.spec.ts`: FIN-0002 every COD route declares its finance access level; FIN-0002 plan write routes allow finance
+- Test (unit, gate backend): `backend/src/common/auth/finance-level.guard.unit.spec.ts`: FIN-0002 finance write allowed only for super_admin, wh_manager, finance; FIN-0002 finance read allowed also for viewer; FIN-0002 wh_operator may read COD and switch Pending and Available but not adjust, retry or touch plans; FIN-0002 inventory_controller has no finance access; FIN-0002 every COD route declares its finance access level; FIN-0002 plan write routes allow finance; FIN-0002 guard without a level fails closed
 - Test (integration, gate backend-db, test:integration:finance): `backend/src/integration-tests/finance/finance.integration.ts`: FIN-0002 a refused role cannot change a COD record (row unchanged)
-- Test (unit, gate frontend): `frontend/src/lib/rbac-finance.unit.spec.ts`: FIN-0002 COD menu and page roles match the backend rule
+- Test (unit, gate frontend): `frontend/src/lib/finance-access.unit.spec.ts`: FIN-0002 COD menu and page roles match the backend rule; FIN-0002 COD status change for writers and operators, not viewers
 
 ### FIN-0003 Client responses never contain carrier cost, margin or drafts
 
-- Kind / status: leaf · analysing · partial
+- Kind / status: leaf · in-progress · partial
 - Parent: FIN-0001
 - Why it matters: Carrier cost is internal (R-041); a deny-list leaks any field whose name does not match.
 - Expected behaviour: Client finance responses are built from explicit allow-listed fields; a test fails if a carrier/margin field appears.
@@ -323,7 +322,7 @@ flowchart LR
 
 ### FIN-0007 Finance database test suite runs in CI
 
-- Kind / status: leaf · in-progress · missing
+- Kind / status: leaf · done · missing
 - Parent: FIN-0001
 - Why it matters: Database behaviour must be proven by an integration suite in CI (methodology); none exists for finance.
 - Expected behaviour: A test:integration:finance script, run by the backend-db job and part of "CI result".
@@ -336,7 +335,7 @@ flowchart LR
 
 ### FIN-0008 Problem-tree validator in CI
 
-- Kind / status: leaf · in-progress · missing
+- Kind / status: leaf · done · missing
 - Parent: FIN-0001
 - Why it matters: Keeps the tree and its generated views honest on every pull request.
 - Expected behaviour: Per D-018: a CI step inside the "CI result" gate runs node --test docs/finance/tools and node docs/finance/tools/tree.mjs check.
@@ -344,7 +343,7 @@ flowchart LR
 - Decisions: D-018
 - requirement (owner: DECISIONS.md D-018 (approved, P8)): Tree check and its self-tests run in CI.
 - Verification: CI fails when problem-tree.json and generated/ disagree.
-- Test (unit, gate finance-tree): `docs/finance/tools/tree.test.mjs`: FIN-0008 a node missing compared with the last build is reported
+- Test (unit, gate finance-tree): `docs/finance/tools/tree.test.mjs`: FIN-0008 a node missing compared with the last build is reported; FIN-0008 a registered test case missing from its file is reported
 
 ### FIN-0009 Missing-value pattern: safe default, marker, notification, bulk correction
 
@@ -681,7 +680,7 @@ flowchart LR
 
 ### FIN-0210 Admin COD status cards show real counts
 
-- Kind / status: leaf · in-progress · broken
+- Kind / status: leaf · done · broken
 - Parent: FIN-0040
 - Why it matters: Per-status cards never receive a count (always "—"); "All statuses" shows the filtered list size, not a total (owner report 2026-12-02).
 - Expected behaviour: The backend returns counts per COD status for the current filters (ignoring the status filter itself); every card shows its count; totals add up to "All statuses".
@@ -689,6 +688,8 @@ flowchart LR
 - defect (observed: frontend/src/pages/OmsCodReturnsPages.tsx:163-192): Status cards have no count; All uses pagination.total.
 - requirement (owner: owner message 2026-12-02 item 4): Admin COD page counts must be correct.
 - Verification: Unit test of the count query (gate backend) + Finance database suite (gate backend-db, FIN-0007) + page test (gate frontend) + browser check.
+- Test (unit, gate backend): `backend/src/modules/cod/cod-staff-status.unit.spec.ts`: FIN-0210 counts ignore the status filter but keep the other filters; FIN-0210 every status has a count and all equals their sum
+- Test (integration, gate backend-db, test:integration:finance): `backend/src/integration-tests/finance/finance.integration.ts`: FIN-0210 status counts match the database and ignore the status filter
 
 ### FIN-0041 COD generated on every delivered path
 
@@ -719,7 +720,7 @@ flowchart LR
 
 ### FIN-0043 Staff switch only Pending <-> Available; no manual Paid Out
 
-- Kind / status: leaf · in-progress · broken
+- Kind / status: leaf · done · broken
 - Parent: FIN-0040
 - Why it matters: Any status, including Paid out and Returned, can be set by select, bulk or API, and Paid out can be undone.
 - Expected behaviour: The only staff-writable COD change is Pending <-> Available (single, bulk, scan, API), on a delivered order whose COD is not settled; Pending -> Available asks for confirmation; Paid out / settled and Returned are never accepted from staff; no page offers them.
@@ -733,9 +734,10 @@ flowchart LR
 - defect (code: frontend/src/pages/OmsCodDetailPage.tsx:12-17, 154-163): Detail select and bulk "Set selected" offer Paid out and Returned; select mutates immediately.
 - capability (code: backend/src/modules/cod/cod-records.service.ts:723-728): Scan already refuses Paid out.
 - Verification: Transition unit tests per actor and target (gate backend); API test that paid_out/returned are refused (backend-db); page tests that only Pending/Available are offered and the dialog shows (gate frontend).
-- Test (unit, gate backend): `backend/src/modules/cod/cod-staff-transition.unit.spec.ts`: FIN-0043 pending to available allowed; FIN-0043 available to pending allowed; FIN-0043 paid_out is never a staff target; FIN-0043 returned is never a staff target; FIN-0043 a paid_out or returned record cannot be changed by staff; FIN-0043 DTOs accept only pending and available
-- Test (integration, gate backend-db, test:integration:finance): `backend/src/integration-tests/finance/finance.integration.ts`: FIN-0043 setStatus to available then pending writes two status events; FIN-0043 paid_out refused and record unchanged; FIN-0043 scan path refuses returned
-- Test (unit, gate frontend): `frontend/src/pages/OmsCodDetailPage.unit.spec.tsx`: FIN-0043 detail page offers only Pending and Available; FIN-0043 pending to available asks for confirmation; FIN-0043 bulk status offers only Pending and Available
+- Test (unit, gate backend): `backend/src/modules/cod/cod-staff-status.unit.spec.ts`: FIN-0043 pending to available allowed; FIN-0043 available to pending allowed; FIN-0043 paid_out is never a staff target; FIN-0043 returned is never a staff target; FIN-0043 a paid_out or returned record cannot be changed by staff; FIN-0043 DTOs accept only pending and available
+- Test (unit, gate backend): `backend/src/modules/cod/m2-09-cod-scan.unit.spec.ts`: FIN-0043 B3: paid_out by hand is refused on the record page and for selected records; nothing written; FIN-0043 scan path refuses returned
+- Test (integration, gate backend-db, test:integration:finance): `backend/src/integration-tests/finance/finance.integration.ts`: FIN-0043 setStatus to available then pending writes two status events; FIN-0043 paid_out and returned refused and record unchanged
+- Test (unit, gate frontend): `frontend/src/lib/finance-access.unit.spec.ts`: FIN-0043 detail page offers only Pending and Available; FIN-0043 scan offers only Pending and Available; FIN-0043 pending to available asks for confirmation
 
 ### FIN-0044 Delivery revert invalidates the COD and keeps history
 
@@ -866,6 +868,7 @@ flowchart LR
 - defect (code: backend/src/modules/client-portal/oms/client-oms-orders.service.ts:628-650): Orders with codRecord null are added to the report, whatever their status (cancelled included).
 - requirement (owner: TARGET.md I-13): A cancelled order contributes nothing to client-facing totals.
 - Verification: Finance database suite (gate backend-db, FIN-0007) + client page test (gate client-frontend).
+- Test (integration, gate backend-db, test:integration:finance): `backend/src/integration-tests/finance/finance.integration.ts`: FIN-0052 client COD report lists only orders with a COD record
 
 ### FIN-0054 COD status model: staff statuses, system statuses, settled
 
@@ -1861,6 +1864,7 @@ flowchart LR
 - Affects: CLIENT.cod
 - capability (code: client-frontend/src/App.tsx:291-297): Route /my-profits renders CodReportsPage.
 - Verification: Page test (gate client-frontend).
+- Test (unit, gate backend): `backend/src/modules/cod/cod-staff-status.unit.spec.ts`: FIN-0143 client COD routes are read only (GET)
 
 ### FIN-0144 Client billing page informational
 

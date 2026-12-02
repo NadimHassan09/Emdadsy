@@ -53,3 +53,18 @@ describe('FIN-0210 COD status counts', () => {
     expect(counts).toEqual({ all: 5, pending: 3, available: 0, paid_out: 0, returned: 2 });
   });
 });
+
+describe('FIN-0143 client COD page read only', () => {
+  it('FIN-0143 client COD routes are read only (GET)', () => {
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    const { ClientOmsOrdersController } = require('../client-portal/oms/client-oms-orders.controller');
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    const { METHOD_METADATA, PATH_METADATA } = require('@nestjs/common/constants');
+    const proto = ClientOmsOrdersController.prototype;
+    const codRoutes = Object.getOwnPropertyNames(proto)
+      .map((name) => ({ name, path: String(Reflect.getMetadata(PATH_METADATA, proto[name]) ?? ''), method: Reflect.getMetadata(METHOD_METADATA, proto[name]) }))
+      .filter((r) => /cod/i.test(r.path));
+    expect(codRoutes.map((r) => r.path).sort()).toEqual(['cod-report', 'cod-report/export']);
+    for (const r of codRoutes) expect([r.path, r.method]).toEqual([r.path, 0 /* RequestMethod.GET */]);
+  });
+});

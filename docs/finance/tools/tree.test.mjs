@@ -27,7 +27,7 @@ function ctx(over = {}) {
     ciYaml: '  backend:\n  backend-db:\n      - run: npm run test:integration:finance\n  frontend:\n  client-frontend:\n  docker:\n',
     backendScripts: ['test:integration:finance'],
     fileExists: () => true,
-    readFile: () => 'FIN-0001 FIN-0002 FIN-0003 FIN-0004 ROOT',
+    readFile: () => 'FIN-0001 case FIN-0002 case FIN-0003 case FIN-0004 case ROOT case FIN-0001 children together',
     ...over,
   };
 }
@@ -191,4 +191,13 @@ test('FIN-0008 a node missing compared with the last build is reported', () => {
   const shrunk = { ...t, nodes: t.nodes.filter((n) => n.id !== 'FIN-0006' && n.id !== 'FIN-0003') };
   assert.deepEqual(findRemovedNodes(previous, shrunk), ['FIN-0003', 'FIN-0006']);
   assert.deepEqual(findRemovedNodes('', t), []);
+});
+
+test('FIN-0008 a registered test case missing from its file is reported', () => {
+  const area = node('FIN-0001', 'area', 'ROOT', { status: 'done', tests: [] });
+  const leaf = doneLeaf('FIN-0002', 'FIN-0001');
+  const ok = errorsOf(tree(root(), area, leaf));
+  assert.doesNotMatch(ok, /is not in the file/);
+  const gone = errorsOf(tree(root(), area, leaf), ctx({ readFile: () => 'FIN-0002 something else' }));
+  assert.match(gone, /test case "FIN-0002 case" is not in the file/);
 });
