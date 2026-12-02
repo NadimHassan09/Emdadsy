@@ -56,12 +56,12 @@ window.PROBLEM_TREE = {
    "waitingOn": [],
    "rollup": {
     "proposed": 0,
-    "analysing": 101,
-    "needs-decision": 30,
+    "analysing": 131,
+    "needs-decision": 0,
     "ready": 0,
-    "in-progress": 0,
+    "in-progress": 7,
     "done": 0,
-    "dropped": 1
+    "dropped": 6
    }
   },
   {
@@ -94,7 +94,8 @@ window.PROBLEM_TREE = {
     "FIN-0006",
     "FIN-0007",
     "FIN-0008",
-    "FIN-0009"
+    "FIN-0009",
+    "FIN-0211"
    ],
    "dependents": [
     "FIN-0040",
@@ -104,9 +105,9 @@ window.PROBLEM_TREE = {
    "rollup": {
     "proposed": 0,
     "analysing": 6,
-    "needs-decision": 2,
+    "needs-decision": 0,
     "ready": 0,
-    "in-progress": 0,
+    "in-progress": 3,
     "done": 0,
     "dropped": 0
    }
@@ -115,7 +116,7 @@ window.PROBLEM_TREE = {
    "id": "FIN-0002",
    "kind": "leaf",
    "title": "Finance permissions enforced by the backend",
-   "status": "analysing",
+   "status": "in-progress",
    "parent": "FIN-0001",
    "dependsOn": [],
    "classification": "partial",
@@ -165,7 +166,45 @@ window.PROBLEM_TREE = {
    ],
    "historicalRefs": [],
    "verify": "Guard unit tests per role (gate backend) and a database test that a forbidden role gets 403.",
-   "tests": [],
+   "tests": [
+    {
+     "file": "backend/src/common/auth/finance-access-policy.unit.spec.ts",
+     "kind": "unit",
+     "gate": "backend",
+     "cases": [
+      "FIN-0002 finance write allowed only for super_admin, wh_manager, finance",
+      "FIN-0002 finance read allowed also for viewer",
+      "FIN-0002 wh_operator may read COD and switch Pending and Available but not adjust, retry or touch plans",
+      "FIN-0002 inventory_controller has no finance access"
+     ]
+    },
+    {
+     "file": "backend/src/modules/cod/cod-finance-access.unit.spec.ts",
+     "kind": "unit",
+     "gate": "backend",
+     "cases": [
+      "FIN-0002 every COD route declares its finance access level",
+      "FIN-0002 plan write routes allow finance"
+     ]
+    },
+    {
+     "file": "backend/src/integration-tests/finance/finance.integration.ts",
+     "kind": "integration",
+     "gate": "backend-db",
+     "script": "test:integration:finance",
+     "cases": [
+      "FIN-0002 a refused role cannot change a COD record (row unchanged)"
+     ]
+    },
+    {
+     "file": "frontend/src/lib/rbac-finance.unit.spec.ts",
+     "kind": "unit",
+     "gate": "frontend",
+     "cases": [
+      "FIN-0002 COD menu and page roles match the backend rule"
+     ]
+    }
+   ],
    "notes": "",
    "depth": 2,
    "children": [],
@@ -178,10 +217,10 @@ window.PROBLEM_TREE = {
    "waitingOn": [],
    "rollup": {
     "proposed": 0,
-    "analysing": 1,
+    "analysing": 0,
     "needs-decision": 0,
     "ready": 0,
-    "in-progress": 0,
+    "in-progress": 1,
     "done": 0,
     "dropped": 0
    }
@@ -243,12 +282,12 @@ window.PROBLEM_TREE = {
    "id": "FIN-0004",
    "kind": "leaf",
    "title": "Settlement currency and conversion of non-USD amounts",
-   "status": "needs-decision",
+   "status": "analysing",
    "parent": "FIN-0001",
    "dependsOn": [],
    "classification": "broken",
    "why": "Fees refuse orders whose currency differs from the fee currency, so those orders are never charged.",
-   "expected": "Per D-008: every client-facing amount (COD, order fees, shipping fee, subscription, COD fee, settlement) is USD only; carrier fees may be USD or SYP and stay internal. Open on this leaf: a new order entered in another currency.",
+   "expected": "Every client-facing amount is USD; a new order, price or COD in another currency is refused with a clear message. Carrier costs may be USD or SYP (FIN-0213).",
    "affects": [
     "SVC.shipping-fee",
     "SVC.cod",
@@ -274,10 +313,10 @@ window.PROBLEM_TREE = {
      "text": "Client-facing amounts USD only; carrier fees USD or SYP, internal."
     },
     {
-     "type": "question",
-     "evidence": "uncertain",
-     "ref": "TARGET.md Q-11",
-     "text": "A new order entered in SYP (or another currency): refuse it, or convert at a recorded rate?"
+     "type": "requirement",
+     "evidence": "owner",
+     "ref": "TARGET.md Q-11 (answered, owner P9, 2026-12-02)",
+     "text": "Every amount between Emdad and the trader is USD only (new orders in another currency are refused). Carrier costs may be USD or SYP; an SYP cost keeps its original SYP amount plus a USD equivalent from a reliable exchange-rate source, both stored. Admins compare the shipping fee charged with the USD carrier cost per order and may edit the shipping fee during settlement processing. Never shown to the trader."
     }
    ],
    "decisions": [
@@ -297,8 +336,8 @@ window.PROBLEM_TREE = {
    "waitingOn": [],
    "rollup": {
     "proposed": 0,
-    "analysing": 0,
-    "needs-decision": 1,
+    "analysing": 1,
+    "needs-decision": 0,
     "ready": 0,
     "in-progress": 0,
     "done": 0,
@@ -309,12 +348,12 @@ window.PROBLEM_TREE = {
    "id": "FIN-0005",
    "kind": "leaf",
    "title": "One rounding rule for every financial amount",
-   "status": "needs-decision",
+   "status": "analysing",
    "parent": "FIN-0001",
    "dependsOn": [],
    "classification": "partial",
    "why": "Views must reconcile to the same total (R-131).",
-   "expected": "Waiting on Q-12 / D-008; one shared money helper used by every calculation.",
+   "expected": "Half-up to 2 decimals per line; totals = sum of rounded lines; one shared money helper used by every calculation.",
    "affects": [
     "SVC.settlements",
     "SVC.billing-on-demand",
@@ -328,10 +367,10 @@ window.PROBLEM_TREE = {
      "text": "roundMoney: half-up to 2 decimals in the fulfillment util."
     },
     {
-     "type": "question",
-     "evidence": "uncertain",
-     "ref": "TARGET.md Q-12",
-     "text": "Rounding per line half-up, totals = sum of rounded lines?"
+     "type": "requirement",
+     "evidence": "owner",
+     "ref": "TARGET.md Q-12 (answered, owner P9, 2026-12-02)",
+     "text": "Half-up to 2 decimals per line; totals = sum of rounded lines."
     }
    ],
    "decisions": [
@@ -344,6 +383,7 @@ window.PROBLEM_TREE = {
    "depth": 2,
    "children": [],
    "dependents": [
+    "FIN-0213",
     "FIN-0063",
     "FIN-0070",
     "FIN-0097"
@@ -351,8 +391,8 @@ window.PROBLEM_TREE = {
    "waitingOn": [],
    "rollup": {
     "proposed": 0,
-    "analysing": 0,
-    "needs-decision": 1,
+    "analysing": 1,
+    "needs-decision": 0,
     "ready": 0,
     "in-progress": 0,
     "done": 0,
@@ -408,6 +448,7 @@ window.PROBLEM_TREE = {
     "FIN-0049",
     "FIN-0181",
     "FIN-0096",
+    "FIN-0214",
     "FIN-0190"
    ],
    "waitingOn": [],
@@ -425,7 +466,7 @@ window.PROBLEM_TREE = {
    "id": "FIN-0007",
    "kind": "leaf",
    "title": "Finance database test suite runs in CI",
-   "status": "analysing",
+   "status": "in-progress",
    "parent": "FIN-0001",
    "dependsOn": [],
    "classification": "missing",
@@ -453,7 +494,18 @@ window.PROBLEM_TREE = {
    ],
    "historicalRefs": [],
    "verify": "ci.yml runs the script; the tree validator check for done nodes accepts it. Test list: milestones/M1-TEST-PLAN.md.",
-   "tests": [],
+   "tests": [
+    {
+     "file": "backend/src/integration-tests/finance/finance.integration.ts",
+     "kind": "integration",
+     "gate": "backend-db",
+     "script": "test:integration:finance",
+     "cases": [
+      "FIN-0007 harness connects to the seeded database",
+      "FIN-0007 fixture creates a delivered COD order with a COD record and removes it"
+     ]
+    }
+   ],
    "notes": "",
    "depth": 2,
    "children": [],
@@ -461,10 +513,10 @@ window.PROBLEM_TREE = {
    "waitingOn": [],
    "rollup": {
     "proposed": 0,
-    "analysing": 1,
+    "analysing": 0,
     "needs-decision": 0,
     "ready": 0,
-    "in-progress": 0,
+    "in-progress": 1,
     "done": 0,
     "dropped": 0
    }
@@ -473,7 +525,7 @@ window.PROBLEM_TREE = {
    "id": "FIN-0008",
    "kind": "leaf",
    "title": "Problem-tree validator in CI",
-   "status": "analysing",
+   "status": "in-progress",
    "parent": "FIN-0001",
    "dependsOn": [],
    "classification": "missing",
@@ -495,7 +547,16 @@ window.PROBLEM_TREE = {
    ],
    "historicalRefs": [],
    "verify": "CI fails when problem-tree.json and generated/ disagree.",
-   "tests": [],
+   "tests": [
+    {
+     "file": "docs/finance/tools/tree.test.mjs",
+     "kind": "unit",
+     "gate": "finance-tree",
+     "cases": [
+      "FIN-0008 a node missing compared with the last build is reported"
+     ]
+    }
+   ],
    "notes": "",
    "depth": 2,
    "children": [],
@@ -503,10 +564,10 @@ window.PROBLEM_TREE = {
    "waitingOn": [],
    "rollup": {
     "proposed": 0,
-    "analysing": 1,
+    "analysing": 0,
     "needs-decision": 0,
     "ready": 0,
-    "in-progress": 0,
+    "in-progress": 1,
     "done": 0,
     "dropped": 0
    }
@@ -568,6 +629,49 @@ window.PROBLEM_TREE = {
    }
   },
   {
+   "id": "FIN-0211",
+   "kind": "leaf",
+   "title": "New finance tables keep tenant isolation (row-level security)",
+   "status": "analysing",
+   "parent": "FIN-0001",
+   "dependsOn": [],
+   "classification": "missing",
+   "why": "The database has 36 row-level security policies; a new finance table without one could expose one client to another.",
+   "expected": "Every new finance table (settlements, lines, requests, markers, cancellation records, archive) gets the same tenant policy pattern as existing company-scoped tables and is reached through withTenantRls; a database test proves a client principal sees only its company.",
+   "affects": [
+    "DB.settlement",
+    "DB.cancellation",
+    "DB.deleted-order-archive",
+    "PERM.finance"
+   ],
+   "facts": [
+    {
+     "type": "capability",
+     "evidence": "code",
+     "ref": "backend/src/modules/cod/cod-records.service.ts:410",
+     "text": "Existing tables use RLS policies and withTenantRls."
+    }
+   ],
+   "decisions": [],
+   "historicalRefs": [],
+   "verify": "Finance database suite (gate backend-db, FIN-0007): cross-company read refused for each new table.",
+   "tests": [],
+   "notes": "",
+   "depth": 2,
+   "children": [],
+   "dependents": [],
+   "waitingOn": [],
+   "rollup": {
+    "proposed": 0,
+    "analysing": 1,
+    "needs-decision": 0,
+    "ready": 0,
+    "in-progress": 0,
+    "done": 0,
+    "dropped": 0
+   }
+  },
+  {
    "id": "FIN-0010",
    "kind": "area",
    "title": "Order data completeness: every charge has its inputs",
@@ -606,8 +710,8 @@ window.PROBLEM_TREE = {
    ],
    "rollup": {
     "proposed": 0,
-    "analysing": 2,
-    "needs-decision": 1,
+    "analysing": 3,
+    "needs-decision": 0,
     "ready": 0,
     "in-progress": 0,
     "done": 0,
@@ -671,14 +775,14 @@ window.PROBLEM_TREE = {
    "id": "FIN-0012",
    "kind": "leaf",
    "title": "Billable weight and units of an order",
-   "status": "needs-decision",
+   "status": "analysing",
    "parent": "FIN-0010",
    "dependsOn": [
     "FIN-0011"
    ],
    "classification": "partial",
    "why": "Fulfillment fee is by weight and units (R-022); today units are counted as distinct lines.",
-   "expected": "One function: weight = shipment weight if entered, else sum(product weight x qty); units = sum(qty). Waiting on Q-09a for the exact definition.",
+   "expected": "One function: weight = sum(product weight x quantity); units = sum(quantity).",
    "affects": [
     "SVC.billing-on-demand",
     "SVC.shipping-fee"
@@ -697,10 +801,10 @@ window.PROBLEM_TREE = {
      "text": "Shipping fee uses its own billable weight function."
     },
     {
-     "type": "question",
-     "evidence": "uncertain",
-     "ref": "TARGET.md Q-09a",
-     "text": "Is order weight the sum of product weight x quantity, and units the sum of quantities?"
+     "type": "requirement",
+     "evidence": "owner",
+     "ref": "TARGET.md Q-09a (answered, owner P9, 2026-12-02)",
+     "text": "A started step is charged in full; weight and unit increments both add; weight = sum(product weight x quantity), units = sum(quantity) (P10)."
     }
    ],
    "decisions": [
@@ -721,8 +825,8 @@ window.PROBLEM_TREE = {
    ],
    "rollup": {
     "proposed": 0,
-    "analysing": 0,
-    "needs-decision": 1,
+    "analysing": 1,
+    "needs-decision": 0,
     "ready": 0,
     "in-progress": 0,
     "done": 0,
@@ -822,8 +926,8 @@ window.PROBLEM_TREE = {
    ],
    "rollup": {
     "proposed": 0,
-    "analysing": 13,
-    "needs-decision": 3,
+    "analysing": 18,
+    "needs-decision": 0,
     "ready": 0,
     "in-progress": 0,
     "done": 0,
@@ -862,8 +966,8 @@ window.PROBLEM_TREE = {
    "waitingOn": [],
    "rollup": {
     "proposed": 0,
-    "analysing": 1,
-    "needs-decision": 2,
+    "analysing": 3,
+    "needs-decision": 0,
     "ready": 0,
     "in-progress": 0,
     "done": 0,
@@ -916,12 +1020,12 @@ window.PROBLEM_TREE = {
    "id": "FIN-0023",
    "kind": "leaf",
    "title": "Custom weight policy of a pricing group is never saved",
-   "status": "needs-decision",
+   "status": "analysing",
    "parent": "FIN-0021",
    "dependsOn": [],
    "classification": "broken",
    "why": "A \"custom\" group is priced with the global settings without anyone knowing.",
-   "expected": "Either the custom policy is stored and used by the fee calculation, or the option is removed (owner choice).",
+   "expected": "The custom weight thresholds of a pricing group (included kg, increment kg, charge per increment) are saved and used by the fee calculation for that group; the default policy stays the global one.",
    "affects": [
     "ADMIN.shipping-fee-rates",
     "API.shipping-fee",
@@ -941,9 +1045,10 @@ window.PROBLEM_TREE = {
      "text": "Group DTO has no policy fields."
     },
     {
-     "type": "question",
-     "evidence": "uncertain",
-     "text": "Should a pricing group be able to override the global weight policy?"
+     "type": "requirement",
+     "evidence": "owner",
+     "ref": "TARGET.md FIN-0023 (answered, owner P9, 2026-12-02)",
+     "text": "Fix it: custom weight thresholds of a pricing group are saved and used (P10)."
     }
    ],
    "decisions": [],
@@ -957,8 +1062,8 @@ window.PROBLEM_TREE = {
    "waitingOn": [],
    "rollup": {
     "proposed": 0,
-    "analysing": 0,
-    "needs-decision": 1,
+    "analysing": 1,
+    "needs-decision": 0,
     "ready": 0,
     "in-progress": 0,
     "done": 0,
@@ -969,14 +1074,14 @@ window.PROBLEM_TREE = {
    "id": "FIN-0024",
    "kind": "leaf",
    "title": "Approval blocked when weight settings are incomplete",
-   "status": "needs-decision",
+   "status": "analysing",
    "parent": "FIN-0021",
    "dependsOn": [
     "FIN-0009"
    ],
    "classification": "broken",
    "why": "With an active group and empty settings, approving any order throws.",
-   "expected": "Follows D-009: approval continues with the safe default and a marker, or is blocked with a clear admin message (owner choice).",
+   "expected": "Follows D-009: approval continues with a shipping fee of 0 marked \"was missing\", the admins are notified and the order appears in the Needs attention list; the fee is set by hand before or during settlement.",
    "affects": [
     "SVC.shipping-fee",
     "SVC.oms-orders"
@@ -989,9 +1094,10 @@ window.PROBLEM_TREE = {
      "text": "lock: true throws \"Shipping fee weight settings are incomplete.\""
     },
     {
-     "type": "question",
-     "evidence": "uncertain",
-     "text": "Block approval or approve with a marked safe default when the fee cannot be computed?"
+     "type": "requirement",
+     "evidence": "owner",
+     "ref": "DECISIONS.md D-009 (approved, P8)",
+     "text": "Safe default + marker + notification + bulk correction; never an invented value (applied here as a delegated decision under D-009)."
     }
    ],
    "decisions": [
@@ -1009,8 +1115,8 @@ window.PROBLEM_TREE = {
    ],
    "rollup": {
     "proposed": 0,
-    "analysing": 0,
-    "needs-decision": 1,
+    "analysing": 1,
+    "needs-decision": 0,
     "ready": 0,
     "in-progress": 0,
     "done": 0,
@@ -1358,12 +1464,12 @@ window.PROBLEM_TREE = {
    "id": "FIN-0032",
    "kind": "leaf",
    "title": "When the shipping fee is fixed, and recalculation on edits",
-   "status": "needs-decision",
+   "status": "analysing",
    "parent": "FIN-0020",
    "dependsOn": [],
    "classification": "partial",
    "why": "The fee is locked at approval and recomputed on destination change; the target asks to preserve the applicable price (R-023).",
-   "expected": "Waiting on Q-08 / D-004.",
+   "expected": "Fixed when the order leaves the warehouse (D-004); edits before that recalculate; afterwards only an admin edit with a reason inside a Draft or Issued settlement (FIN-0214) or a correction line.",
    "affects": [
     "SVC.shipping-fee",
     "SVC.oms-orders"
@@ -1382,10 +1488,10 @@ window.PROBLEM_TREE = {
      "text": "Approve locks; destination edit recomputes."
     },
     {
-     "type": "question",
-     "evidence": "uncertain",
-     "ref": "TARGET.md Q-08",
-     "text": "At which moment is the price fixed?"
+     "type": "requirement",
+     "evidence": "owner",
+     "ref": "TARGET.md Q-08 (answered, owner P9, 2026-12-02)",
+     "text": "The price is fixed when the order leaves the warehouse (D-004 option 1); mistakes are fixed in the settlement with corrections."
     }
    ],
    "decisions": [
@@ -1401,8 +1507,8 @@ window.PROBLEM_TREE = {
    "waitingOn": [],
    "rollup": {
     "proposed": 0,
-    "analysing": 0,
-    "needs-decision": 1,
+    "analysing": 1,
+    "needs-decision": 0,
     "ready": 0,
     "in-progress": 0,
     "done": 0,
@@ -1420,7 +1526,7 @@ window.PROBLEM_TREE = {
    ],
    "classification": "broken",
    "why": "Currency mismatch refuses the fee.",
-   "expected": "Follows D-008.",
+   "expected": "The shipping fee charged to the client is USD only (D-008, FIN-0004); non-USD carrier costs are handled by FIN-0213.",
    "affects": [
     "SVC.shipping-fee"
    ],
@@ -1476,6 +1582,8 @@ window.PROBLEM_TREE = {
    "depth": 2,
    "children": [
     "FIN-0035",
+    "FIN-0213",
+    "FIN-0221",
     "FIN-0036",
     "FIN-0037",
     "FIN-0038"
@@ -1484,7 +1592,7 @@ window.PROBLEM_TREE = {
    "waitingOn": [],
    "rollup": {
     "proposed": 0,
-    "analysing": 4,
+    "analysing": 6,
     "needs-decision": 0,
     "ready": 0,
     "in-progress": 0,
@@ -1528,8 +1636,111 @@ window.PROBLEM_TREE = {
    "depth": 3,
    "children": [],
    "dependents": [
+    "FIN-0213",
     "FIN-0038"
    ],
+   "waitingOn": [],
+   "rollup": {
+    "proposed": 0,
+    "analysing": 1,
+    "needs-decision": 0,
+    "ready": 0,
+    "in-progress": 0,
+    "done": 0,
+    "dropped": 0
+   }
+  },
+  {
+   "id": "FIN-0213",
+   "kind": "leaf",
+   "title": "Carrier cost in SYP kept with its USD equivalent and rate",
+   "status": "analysing",
+   "parent": "FIN-0034",
+   "dependsOn": [
+    "FIN-0035",
+    "FIN-0005"
+   ],
+   "classification": "missing",
+   "why": "Some carriers charge Emdad in SYP; margin must be in USD without losing the original amount (owner P9).",
+   "expected": "An SYP carrier cost stores the original SYP amount, the rate entered by the admin and its date, and the USD equivalent; the original is never overwritten; internal only. The old exchange-rate module is retired (FIN-0221).",
+   "affects": [
+    "SVC.carrier-cost",
+    "DB.carrier",
+    "ADMIN.settlements"
+   ],
+   "facts": [
+    {
+     "type": "requirement",
+     "evidence": "owner",
+     "ref": "TARGET.md Q-11 (answered, owner P9, 2026-12-02)",
+     "text": "SYP carrier cost: keep the original and its USD equivalent from a reliable rate source."
+    },
+    {
+     "type": "requirement",
+     "evidence": "owner",
+     "ref": "TARGET.md Q-38 (answered, owner P9, 2026-12-02)",
+     "text": "The admin enters the SYP rate by hand; no external source; the existing exchange-rate module is retired (P10, D-023)."
+    }
+   ],
+   "decisions": [],
+   "historicalRefs": [],
+   "verify": "Unit tests (gate backend) for the rule + Finance database suite (gate backend-db, FIN-0007): an SYP cost keeps both values; client responses contain neither.",
+   "tests": [],
+   "notes": "",
+   "depth": 3,
+   "children": [],
+   "dependents": [],
+   "waitingOn": [
+    "FIN-0035",
+    "FIN-0005"
+   ],
+   "rollup": {
+    "proposed": 0,
+    "analysing": 1,
+    "needs-decision": 0,
+    "ready": 0,
+    "in-progress": 0,
+    "done": 0,
+    "dropped": 0
+   }
+  },
+  {
+   "id": "FIN-0221",
+   "kind": "leaf",
+   "title": "Retire the automatic exchange-rate module",
+   "status": "analysing",
+   "parent": "FIN-0034",
+   "dependsOn": [],
+   "classification": "partial",
+   "why": "Rates are entered by hand (owner P10); an automatic source adds complexity.",
+   "expected": "No automatic rate fetching; SYP conversions use the rate an admin entered; historical rates stay readable.",
+   "affects": [
+    "SVC.shipping-fx"
+   ],
+   "facts": [
+    {
+     "type": "capability",
+     "evidence": "code",
+     "ref": "backend/src/modules/shipping/shipping-fx.service.ts; backend/src/modules/shipping/fx-source.ts",
+     "text": "Shipping FX service and source exist."
+    },
+    {
+     "type": "requirement",
+     "evidence": "owner",
+     "ref": "TARGET.md Q-38 (answered, owner P10)",
+     "text": "Admin enters the rate manually; retire the exchange-rate module."
+    }
+   ],
+   "decisions": [
+    "D-023"
+   ],
+   "historicalRefs": [],
+   "verify": "Unit tests (gate backend) for the rule.",
+   "tests": [],
+   "notes": "",
+   "depth": 3,
+   "children": [],
+   "dependents": [],
    "waitingOn": [],
    "rollup": {
     "proposed": 0,
@@ -1638,7 +1849,7 @@ window.PROBLEM_TREE = {
    ],
    "classification": "partial",
    "why": "Example: $3 fee, $2 carrier, $1 margin; x10 = 30/20/10.",
-   "expected": "Margin per line and per settlement for admins; never in client responses.",
+   "expected": "Per order, per line and per settlement for admins: shipping fee charged (USD), effective carrier cost (USD, with the original SYP amount and rate when it was SYP), margin and a loss flag; never in client responses.",
    "affects": [
     "SVC.settlements",
     "ADMIN.settlements"
@@ -1665,6 +1876,7 @@ window.PROBLEM_TREE = {
    "depth": 3,
    "children": [],
    "dependents": [
+    "FIN-0214",
     "FIN-0167"
    ],
    "waitingOn": [
@@ -1752,6 +1964,7 @@ window.PROBLEM_TREE = {
    "notes": "",
    "depth": 1,
    "children": [
+    "FIN-0210",
     "FIN-0041",
     "FIN-0042",
     "FIN-0043",
@@ -1763,6 +1976,7 @@ window.PROBLEM_TREE = {
     "FIN-0049",
     "FIN-0050",
     "FIN-0051",
+    "FIN-0222",
     "FIN-0052",
     "FIN-0054"
    ],
@@ -1774,12 +1988,59 @@ window.PROBLEM_TREE = {
    ],
    "rollup": {
     "proposed": 0,
-    "analysing": 10,
-    "needs-decision": 2,
+    "analysing": 11,
+    "needs-decision": 0,
     "ready": 0,
-    "in-progress": 0,
+    "in-progress": 3,
     "done": 0,
     "dropped": 1
+   }
+  },
+  {
+   "id": "FIN-0210",
+   "kind": "leaf",
+   "title": "Admin COD status cards show real counts",
+   "status": "in-progress",
+   "parent": "FIN-0040",
+   "dependsOn": [],
+   "classification": "broken",
+   "why": "Per-status cards never receive a count (always \"—\"); \"All statuses\" shows the filtered list size, not a total (owner report 2026-12-02).",
+   "expected": "The backend returns counts per COD status for the current filters (ignoring the status filter itself); every card shows its count; totals add up to \"All statuses\".",
+   "affects": [
+    "API.cod",
+    "ADMIN.cod"
+   ],
+   "facts": [
+    {
+     "type": "defect",
+     "evidence": "observed",
+     "ref": "frontend/src/pages/OmsCodReturnsPages.tsx:163-192",
+     "text": "Status cards have no count; All uses pagination.total."
+    },
+    {
+     "type": "requirement",
+     "evidence": "owner",
+     "ref": "owner message 2026-12-02 item 4",
+     "text": "Admin COD page counts must be correct."
+    }
+   ],
+   "decisions": [],
+   "historicalRefs": [],
+   "verify": "Unit test of the count query (gate backend) + Finance database suite (gate backend-db, FIN-0007) + page test (gate frontend) + browser check.",
+   "tests": [],
+   "notes": "",
+   "depth": 2,
+   "children": [],
+   "dependents": [],
+   "waitingOn": [],
+   "rollup": {
+    "proposed": 0,
+    "analysing": 0,
+    "needs-decision": 0,
+    "ready": 0,
+    "in-progress": 1,
+    "done": 0,
+    "dropped": 0
    }
   },
   {
@@ -1896,7 +2157,7 @@ window.PROBLEM_TREE = {
    "id": "FIN-0043",
    "kind": "leaf",
    "title": "Staff switch only Pending <-> Available; no manual Paid Out",
-   "status": "analysing",
+   "status": "in-progress",
    "parent": "FIN-0040",
    "dependsOn": [
     "FIN-0002"
@@ -1946,7 +2207,42 @@ window.PROBLEM_TREE = {
     "H-012"
    ],
    "verify": "Transition unit tests per actor and target (gate backend); API test that paid_out/returned are refused (backend-db); page tests that only Pending/Available are offered and the dialog shows (gate frontend).",
-   "tests": [],
+   "tests": [
+    {
+     "file": "backend/src/modules/cod/cod-staff-transition.unit.spec.ts",
+     "kind": "unit",
+     "gate": "backend",
+     "cases": [
+      "FIN-0043 pending to available allowed",
+      "FIN-0043 available to pending allowed",
+      "FIN-0043 paid_out is never a staff target",
+      "FIN-0043 returned is never a staff target",
+      "FIN-0043 a paid_out or returned record cannot be changed by staff",
+      "FIN-0043 DTOs accept only pending and available"
+     ]
+    },
+    {
+     "file": "backend/src/integration-tests/finance/finance.integration.ts",
+     "kind": "integration",
+     "gate": "backend-db",
+     "script": "test:integration:finance",
+     "cases": [
+      "FIN-0043 setStatus to available then pending writes two status events",
+      "FIN-0043 paid_out refused and record unchanged",
+      "FIN-0043 scan path refuses returned"
+     ]
+    },
+    {
+     "file": "frontend/src/pages/OmsCodDetailPage.unit.spec.tsx",
+     "kind": "unit",
+     "gate": "frontend",
+     "cases": [
+      "FIN-0043 detail page offers only Pending and Available",
+      "FIN-0043 pending to available asks for confirmation",
+      "FIN-0043 bulk status offers only Pending and Available"
+     ]
+    }
+   ],
    "notes": "",
    "depth": 2,
    "children": [],
@@ -1961,10 +2257,10 @@ window.PROBLEM_TREE = {
    ],
    "rollup": {
     "proposed": 0,
-    "analysing": 1,
+    "analysing": 0,
     "needs-decision": 0,
     "ready": 0,
-    "in-progress": 0,
+    "in-progress": 1,
     "done": 0,
     "dropped": 0
    }
@@ -2225,7 +2521,7 @@ window.PROBLEM_TREE = {
    "id": "FIN-0049",
    "kind": "leaf",
    "title": "Original and current amount; correction with mandatory reason",
-   "status": "needs-decision",
+   "status": "analysing",
    "parent": "FIN-0040",
    "dependsOn": [
     "FIN-0006"
@@ -2258,10 +2554,10 @@ window.PROBLEM_TREE = {
      "text": "Reason defaults to \"Manual adjustment\"."
     },
     {
-     "type": "question",
-     "evidence": "uncertain",
-     "ref": "TARGET.md Q-04",
-     "text": "Correcting a COD already in an Issued or Settled settlement?"
+     "type": "requirement",
+     "evidence": "owner",
+     "ref": "TARGET.md Q-04 (answered, owner P9, 2026-12-02)",
+     "text": "Refused while the COD is on an Issued or Settled settlement line; the change is made as a correction line instead."
     }
    ],
    "decisions": [
@@ -2281,8 +2577,8 @@ window.PROBLEM_TREE = {
    ],
    "rollup": {
     "proposed": 0,
-    "analysing": 0,
-    "needs-decision": 1,
+    "analysing": 1,
+    "needs-decision": 0,
     "ready": 0,
     "in-progress": 0,
     "done": 0,
@@ -2293,14 +2589,14 @@ window.PROBLEM_TREE = {
    "id": "FIN-0050",
    "kind": "leaf",
    "title": "Partial return: COD = delivered portion",
-   "status": "needs-decision",
+   "status": "analysing",
    "parent": "FIN-0040",
    "dependsOn": [
     "FIN-0046"
    ],
    "classification": "partial",
    "why": "Return lines reduce COD by their value; owner asked not to invent a workflow.",
-   "expected": "Waiting on Q-05.",
+   "expected": "A partial return reduces the current COD to the collected amount; the order shows a \"partially delivered\" marker (not a status) in both portals (FIN-0222).",
    "affects": [
     "SVC.oms-returns",
     "SVC.cod"
@@ -2313,10 +2609,10 @@ window.PROBLEM_TREE = {
      "text": "Return adjustment = sum of returned line totals."
     },
     {
-     "type": "question",
-     "evidence": "uncertain",
-     "ref": "TARGET.md Q-05",
-     "text": "Is partial delivery/return needed?"
+     "type": "requirement",
+     "evidence": "owner",
+     "ref": "TARGET.md Q-05 (answered, owner P9, 2026-12-02)",
+     "text": "No partial-delivery status: Delivered plus a return of the refused items; COD = collected amount; the order carries a visible \"partially delivered\" marker for admins and traders (P10)."
     }
    ],
    "decisions": [],
@@ -2326,14 +2622,16 @@ window.PROBLEM_TREE = {
    "notes": "",
    "depth": 2,
    "children": [],
-   "dependents": [],
+   "dependents": [
+    "FIN-0222"
+   ],
    "waitingOn": [
     "FIN-0046"
    ],
    "rollup": {
     "proposed": 0,
-    "analysing": 0,
-    "needs-decision": 1,
+    "analysing": 1,
+    "needs-decision": 0,
     "ready": 0,
     "in-progress": 0,
     "done": 0,
@@ -2394,10 +2692,55 @@ window.PROBLEM_TREE = {
    }
   },
   {
+   "id": "FIN-0222",
+   "kind": "leaf",
+   "title": "Partially delivered marker on orders (not a status)",
+   "status": "analysing",
+   "parent": "FIN-0040",
+   "dependsOn": [
+    "FIN-0050"
+   ],
+   "classification": "missing",
+   "why": "Owner P10: admins and traders must see an order was delivered only partly.",
+   "expected": "A delivered order with a partial return shows a \"partially delivered\" badge in admin and client order lists and details; the status stays Delivered.",
+   "affects": [
+    "ADMIN.oms-order",
+    "CLIENT.orders"
+   ],
+   "facts": [
+    {
+     "type": "requirement",
+     "evidence": "owner",
+     "ref": "TARGET.md Q-05 (answered, owner P10)",
+     "text": "Mark partially delivered orders with a badge, not a new status."
+    }
+   ],
+   "decisions": [],
+   "historicalRefs": [],
+   "verify": "Page tests + browser check in both portals.",
+   "tests": [],
+   "notes": "",
+   "depth": 2,
+   "children": [],
+   "dependents": [],
+   "waitingOn": [
+    "FIN-0050"
+   ],
+   "rollup": {
+    "proposed": 0,
+    "analysing": 1,
+    "needs-decision": 0,
+    "ready": 0,
+    "in-progress": 0,
+    "done": 0,
+    "dropped": 0
+   }
+  },
+  {
    "id": "FIN-0052",
    "kind": "leaf",
    "title": "Client COD view shows only real COD records",
-   "status": "analysing",
+   "status": "in-progress",
    "parent": "FIN-0040",
    "dependsOn": [
     "FIN-0003"
@@ -2444,10 +2787,10 @@ window.PROBLEM_TREE = {
    ],
    "rollup": {
     "proposed": 0,
-    "analysing": 1,
+    "analysing": 0,
     "needs-decision": 0,
     "ready": 0,
-    "in-progress": 0,
+    "in-progress": 1,
     "done": 0,
     "dropped": 0
    }
@@ -2545,6 +2888,7 @@ window.PROBLEM_TREE = {
     "FIN-0065",
     "FIN-0066",
     "FIN-0068",
+    "FIN-0215",
     "FIN-0069",
     "FIN-0070"
    ],
@@ -2556,8 +2900,8 @@ window.PROBLEM_TREE = {
    ],
    "rollup": {
     "proposed": 0,
-    "analysing": 4,
-    "needs-decision": 5,
+    "analysing": 10,
+    "needs-decision": 0,
     "ready": 0,
     "in-progress": 0,
     "done": 0,
@@ -2687,7 +3031,7 @@ window.PROBLEM_TREE = {
    "id": "FIN-0063",
    "kind": "leaf",
    "title": "Fulfillment fee formula (base, weight steps, unit steps)",
-   "status": "needs-decision",
+   "status": "analysing",
    "parent": "FIN-0060",
    "dependsOn": [
     "FIN-0012",
@@ -2695,7 +3039,7 @@ window.PROBLEM_TREE = {
    ],
    "classification": "partial",
    "why": "Today linear per kg and per extra SKU line.",
-   "expected": "Waiting on Q-09a / D-005; pure function with the P2 example as test.",
+   "expected": "Pure function: base covers base weight and units; every started weight step and every started unit step adds its price; weight = sum(product weight x quantity); units = sum(quantity).",
    "affects": [
     "SVC.billing-on-demand",
     "SVC.settlements"
@@ -2708,10 +3052,10 @@ window.PROBLEM_TREE = {
      "text": "computeFulfillmentFee: base + extra lines x fee + extra kg x fee."
     },
     {
-     "type": "question",
-     "evidence": "uncertain",
-     "ref": "TARGET.md Q-09a",
-     "text": "Partial step in full? Both increments add?"
+     "type": "requirement",
+     "evidence": "owner",
+     "ref": "TARGET.md Q-09a (answered, owner P9, 2026-12-02)",
+     "text": "A started step is charged in full; weight and unit increments both add; weight = sum(product weight x quantity), units = sum(quantity) (P10)."
     }
    ],
    "decisions": [
@@ -2733,8 +3077,8 @@ window.PROBLEM_TREE = {
    ],
    "rollup": {
     "proposed": 0,
-    "analysing": 0,
-    "needs-decision": 1,
+    "analysing": 1,
+    "needs-decision": 0,
     "ready": 0,
     "in-progress": 0,
     "done": 0,
@@ -2745,14 +3089,14 @@ window.PROBLEM_TREE = {
    "id": "FIN-0064",
    "kind": "leaf",
    "title": "Price preserved per order",
-   "status": "needs-decision",
+   "status": "analysing",
    "parent": "FIN-0060",
    "dependsOn": [
     "FIN-0062"
    ],
    "classification": "missing",
    "why": "Fees are computed from today's rules at invoice time, so a plan edit changes past charges.",
-   "expected": "Waiting on Q-08 / D-004: the rule snapshot and amount are stored on the order at the fixed moment.",
+   "expected": "Fees and the applied rule snapshot are stored on the order when it leaves the warehouse (D-004); later plan edits never change them; mistakes are corrected inside the settlement (FIN-0214, FIN-0096).",
    "affects": [
     "SVC.settlements",
     "DB.oms-order",
@@ -2773,10 +3117,10 @@ window.PROBLEM_TREE = {
      "text": "On-demand preview uses current rules."
     },
     {
-     "type": "question",
-     "evidence": "uncertain",
-     "ref": "TARGET.md Q-08",
-     "text": "Which moment fixes the price?"
+     "type": "requirement",
+     "evidence": "owner",
+     "ref": "TARGET.md Q-08 (answered, owner P9, 2026-12-02)",
+     "text": "The price is fixed when the order leaves the warehouse (D-004 option 1); mistakes are fixed in the settlement with corrections."
     }
    ],
    "decisions": [
@@ -2796,8 +3140,8 @@ window.PROBLEM_TREE = {
    ],
    "rollup": {
     "proposed": 0,
-    "analysing": 0,
-    "needs-decision": 1,
+    "analysing": 1,
+    "needs-decision": 0,
     "ready": 0,
     "in-progress": 0,
     "done": 0,
@@ -2808,12 +3152,12 @@ window.PROBLEM_TREE = {
    "id": "FIN-0065",
    "kind": "leaf",
    "title": "Plan templates / New Plan workflow",
-   "status": "needs-decision",
+   "status": "analysing",
    "parent": "FIN-0060",
    "dependsOn": [],
    "classification": "partial",
    "why": "Owner wants the separate workflow removed if not needed.",
-   "expected": "Waiting on Q-07.",
+   "expected": "Retired: the templates page and the separate \"New plan\" page are removed; a plan is created only inside company creation (FIN-0061) and edited from the company. Companies without a plan get a zero plan with a 30-day cycle in historical remediation (Phase 7).",
    "affects": [
     "ADMIN.billing-templates",
     "ADMIN.billing-plans"
@@ -2826,10 +3170,10 @@ window.PROBLEM_TREE = {
      "text": "Templates page and plan create page exist."
     },
     {
-     "type": "question",
-     "evidence": "uncertain",
-     "ref": "TARGET.md Q-07",
-     "text": "Remove templates entirely or keep as prefill inside company creation?"
+     "type": "requirement",
+     "evidence": "owner",
+     "ref": "TARGET.md Q-07 (answered, owner P9, 2026-12-02)",
+     "text": "Templates and the separate \"create new plan\" workflow are retired; every new company must get a plan at creation; companies without a plan get a zero plan with a 30-day cycle (historical remediation) for the admin to fix."
     }
    ],
    "decisions": [],
@@ -2843,8 +3187,8 @@ window.PROBLEM_TREE = {
    "waitingOn": [],
    "rollup": {
     "proposed": 0,
-    "analysing": 0,
-    "needs-decision": 1,
+    "analysing": 1,
+    "needs-decision": 0,
     "ready": 0,
     "in-progress": 0,
     "done": 0,
@@ -2902,23 +3246,29 @@ window.PROBLEM_TREE = {
    "id": "FIN-0068",
    "kind": "leaf",
    "title": "Plan change during a cycle",
-   "status": "needs-decision",
+   "status": "analysing",
    "parent": "FIN-0060",
    "dependsOn": [
     "FIN-0062"
    ],
    "classification": "unknown",
    "why": "Decides which price applies to subscription and orders after an edit.",
-   "expected": "Waiting on Q-06.",
+   "expected": "Changing a plan mid-cycle first creates a settlement Draft with the items already eligible; the admin is warned; orders that already left the warehouse keep the old price (D-004), the others follow the new plan.",
    "affects": [
     "SVC.billing-plans"
    ],
    "facts": [
     {
-     "type": "question",
-     "evidence": "uncertain",
-     "ref": "TARGET.md Q-06",
-     "text": "Mid-cycle plan change: immediately or from the next cycle?"
+     "type": "requirement",
+     "evidence": "owner",
+     "ref": "TARGET.md Q-06 (answered, owner P9, 2026-12-02)",
+     "text": "A plan change creates a settlement at once with the items already eligible under the old plan; orders still in progress follow the new plan and are settled in the next cycle; the admin is warned of this when changing the plan."
+    },
+    {
+     "type": "requirement",
+     "evidence": "owner",
+     "ref": "TARGET.md Q-37 (answered, owner P9, 2026-12-02)",
+     "text": "Old price: fixed when the order left the warehouse (P10)."
     }
    ],
    "decisions": [],
@@ -2934,8 +3284,50 @@ window.PROBLEM_TREE = {
    ],
    "rollup": {
     "proposed": 0,
-    "analysing": 0,
-    "needs-decision": 1,
+    "analysing": 1,
+    "needs-decision": 0,
+    "ready": 0,
+    "in-progress": 0,
+    "done": 0,
+    "dropped": 0
+   }
+  },
+  {
+   "id": "FIN-0215",
+   "kind": "leaf",
+   "title": "Suspended company: client portal read only, no new orders",
+   "status": "analysing",
+   "parent": "FIN-0060",
+   "dependsOn": [],
+   "classification": "unknown",
+   "why": "A suspended trader may still be owed money and must see it, but must not create new orders (owner P9).",
+   "expected": "While the company is suspended, every client order-creation path (portal, import, API) is refused with a clear message; orders, COD and settlements stay visible; staff see the suspension on the company.",
+   "affects": [
+    "SVC.billing-access",
+    "CLIENT.orders",
+    "API.client-orders"
+   ],
+   "facts": [
+    {
+     "type": "requirement",
+     "evidence": "owner",
+     "ref": "TARGET.md Q-18 (answered, owner P9, 2026-12-02)",
+     "text": "Suspended: read only, sees current orders and what Emdad owes, cannot create new orders."
+    }
+   ],
+   "decisions": [],
+   "historicalRefs": [],
+   "verify": "Finance database suite (gate backend-db, FIN-0007) + page test + browser check as a client of a suspended company.",
+   "tests": [],
+   "notes": "",
+   "depth": 2,
+   "children": [],
+   "dependents": [],
+   "waitingOn": [],
+   "rollup": {
+    "proposed": 0,
+    "analysing": 1,
+    "needs-decision": 0,
     "ready": 0,
     "in-progress": 0,
     "done": 0,
@@ -2994,7 +3386,7 @@ window.PROBLEM_TREE = {
    "id": "FIN-0070",
    "kind": "leaf",
    "title": "COD percentage fee",
-   "status": "needs-decision",
+   "status": "analysing",
    "parent": "FIN-0060",
    "dependsOn": [
     "FIN-0062",
@@ -3002,7 +3394,7 @@ window.PROBLEM_TREE = {
    ],
    "classification": "missing",
    "why": "10% of $100 = $10; not on returned orders.",
-   "expected": "Waiting on Q-10 (base amount and qualifying status).",
+   "expected": "COD fee = plan % x the collected COD (current amount after any partial return), charged when the COD is Available, never on a returned or cancelled order.",
    "affects": [
     "SVC.settlements"
    ],
@@ -3014,10 +3406,10 @@ window.PROBLEM_TREE = {
      "text": "COD fee = plan % x collected COD; none on returns."
     },
     {
-     "type": "question",
-     "evidence": "uncertain",
-     "ref": "TARGET.md Q-10",
-     "text": "Current or original amount; Available only?"
+     "type": "requirement",
+     "evidence": "owner",
+     "ref": "TARGET.md Q-10 (answered, owner P9, 2026-12-02)",
+     "text": "COD fee = plan % x the COD actually collected (current amount after partial returns), when Available, never on returns. Example: products $5 + $10, buyer returns the $5 one: fee on $10."
     }
    ],
    "decisions": [],
@@ -3036,8 +3428,8 @@ window.PROBLEM_TREE = {
    ],
    "rollup": {
     "proposed": 0,
-    "analysing": 0,
-    "needs-decision": 1,
+    "analysing": 1,
+    "needs-decision": 0,
     "ready": 0,
     "in-progress": 0,
     "done": 0,
@@ -3087,8 +3479,8 @@ window.PROBLEM_TREE = {
    ],
    "rollup": {
     "proposed": 0,
-    "analysing": 15,
-    "needs-decision": 6,
+    "analysing": 22,
+    "needs-decision": 0,
     "ready": 0,
     "in-progress": 0,
     "done": 0,
@@ -3099,12 +3491,12 @@ window.PROBLEM_TREE = {
    "id": "FIN-0076",
    "kind": "leaf",
    "title": "\"Left the warehouse\" transition for OMS and outbound",
-   "status": "needs-decision",
+   "status": "analysing",
    "parent": "FIN-0075",
    "dependsOn": [],
    "classification": "partial",
    "why": "Fulfillment fee becomes chargeable at that moment; today a status list with an updatedAt fallback.",
-   "expected": "Waiting on Q-09: one recorded timestamp per order when it leaves.",
+   "expected": "One recorded timestamp per order when its outbound becomes `shipped` (warehouse dispatch); OMS and plain outbound use the same moment.",
    "affects": [
     "SVC.oms-transitions",
     "SVC.settlements",
@@ -3125,10 +3517,10 @@ window.PROBLEM_TREE = {
      "text": "OMS_DISPATCHED / OUTBOUND_DISPATCHED lists; doneAt = shippedAt ?? updatedAt."
     },
     {
-     "type": "question",
-     "evidence": "uncertain",
-     "ref": "TARGET.md Q-09",
-     "text": "Which exact status marks \"left the warehouse\"?"
+     "type": "requirement",
+     "evidence": "owner",
+     "ref": "TARGET.md Q-09 (answered, owner P9, 2026-12-02)",
+     "text": "Outbound `shipped` (warehouse dispatch), recorded as a timestamp."
     }
    ],
    "decisions": [],
@@ -3146,8 +3538,8 @@ window.PROBLEM_TREE = {
    "waitingOn": [],
    "rollup": {
     "proposed": 0,
-    "analysing": 0,
-    "needs-decision": 1,
+    "analysing": 1,
+    "needs-decision": 0,
     "ready": 0,
     "in-progress": 0,
     "done": 0,
@@ -3223,6 +3615,7 @@ window.PROBLEM_TREE = {
     "FIN-0194",
     "FIN-0196",
     "FIN-0197",
+    "FIN-0216",
     "FIN-0204"
    ],
    "dependents": [
@@ -3232,8 +3625,8 @@ window.PROBLEM_TREE = {
    "waitingOn": [],
    "rollup": {
     "proposed": 0,
-    "analysing": 11,
-    "needs-decision": 3,
+    "analysing": 15,
+    "needs-decision": 0,
     "ready": 0,
     "in-progress": 0,
     "done": 0,
@@ -3292,7 +3685,8 @@ window.PROBLEM_TREE = {
    "dependents": [
     "FIN-0182",
     "FIN-0183",
-    "FIN-0196"
+    "FIN-0196",
+    "FIN-0216"
    ],
    "waitingOn": [
     "FIN-0006"
@@ -3747,7 +4141,7 @@ window.PROBLEM_TREE = {
    "id": "FIN-0193",
    "kind": "leaf",
    "title": "Cancel restores dispatched stock to its original locations by ledger movements",
-   "status": "needs-decision",
+   "status": "analysing",
    "parent": "FIN-0077",
    "dependsOn": [
     "FIN-0194",
@@ -3775,16 +4169,16 @@ window.PROBLEM_TREE = {
      "text": "Dispatch ledger rows carry location, lot and quantity."
     },
     {
-     "type": "question",
-     "evidence": "uncertain",
-     "ref": "TARGET.md Q-30",
-     "text": "Restore at cancel time, or only when the goods are confirmed physically back?"
+     "type": "requirement",
+     "evidence": "owner",
+     "ref": "TARGET.md Q-30 (answered, owner P9, 2026-12-02)",
+     "text": "At cancel time when there is no live carrier shipment; otherwise after the warehouse confirms the goods are back."
     },
     {
-     "type": "question",
-     "evidence": "uncertain",
-     "ref": "TARGET.md Q-32",
-     "text": "What if the original location or lot can no longer receive the stock?"
+     "type": "requirement",
+     "evidence": "owner",
+     "ref": "TARGET.md Q-32 (answered, owner P9, 2026-12-02)",
+     "text": "Refuse and let staff choose a location (audited)."
     }
    ],
    "decisions": [],
@@ -3805,8 +4199,8 @@ window.PROBLEM_TREE = {
    ],
    "rollup": {
     "proposed": 0,
-    "analysing": 0,
-    "needs-decision": 1,
+    "analysing": 1,
+    "needs-decision": 0,
     "ready": 0,
     "in-progress": 0,
     "done": 0,
@@ -3912,7 +4306,7 @@ window.PROBLEM_TREE = {
    "id": "FIN-0197",
    "kind": "leaf",
    "title": "Internal cancel does not wait for the carrier",
-   "status": "needs-decision",
+   "status": "analysing",
    "parent": "FIN-0077",
    "dependsOn": [],
    "classification": "broken",
@@ -3931,10 +4325,10 @@ window.PROBLEM_TREE = {
      "text": "Sila cancel requested first; pending, refused or retry blocks the cancel."
     },
     {
-     "type": "question",
-     "evidence": "uncertain",
-     "ref": "DECISIONS.md D-012 implementation choice 2",
-     "text": "Confirm: internal cancel never contacts the carrier automatically; optional separate carrier-cancel request."
+     "type": "requirement",
+     "evidence": "owner",
+     "ref": "DECISIONS.md D-012 implementation choice 2 (answered, owner P9, 2026-12-02)",
+     "text": "Delegated technical decision (D-017): an internal cancel never contacts or waits for the carrier; a separate carrier-cancel request may be offered."
     }
    ],
    "decisions": [
@@ -3952,8 +4346,70 @@ window.PROBLEM_TREE = {
    "waitingOn": [],
    "rollup": {
     "proposed": 0,
-    "analysing": 0,
-    "needs-decision": 1,
+    "analysing": 1,
+    "needs-decision": 0,
+    "ready": 0,
+    "in-progress": 0,
+    "done": 0,
+    "dropped": 0
+   }
+  },
+  {
+   "id": "FIN-0216",
+   "kind": "leaf",
+   "title": "Cancel a Delivered order until it is settled",
+   "status": "analysing",
+   "parent": "FIN-0077",
+   "dependsOn": [
+    "FIN-0181",
+    "FIN-0204"
+   ],
+   "classification": "missing",
+   "why": "Delivered orders cannot be cancelled today; the owner allows it until the order is settled (P9).",
+   "expected": "Staff may cancel a Delivered order after an \"Are you sure?\" confirmation and the mandatory reason; its COD is invalidated (FIN-0204); refused when the order is on a Settled settlement; while it is on a Draft or Issued settlement the cancel is refused until the admin removes its lines (same rule as D-011).",
+   "affects": [
+    "SVC.oms-orders",
+    "SVC.order-cancellation",
+    "ADMIN.oms-order"
+   ],
+   "facts": [
+    {
+     "type": "defect",
+     "evidence": "code",
+     "ref": "backend/src/modules/oms/oms-orders.service.ts:1867-1869",
+     "text": "Delivered orders cannot be cancelled today."
+    },
+    {
+     "type": "requirement",
+     "evidence": "owner",
+     "ref": "TARGET.md Q-29 (answered, owner P9, 2026-12-02)",
+     "text": "Cancel a Delivered order with \"Are you sure?\", as long as it is not settled."
+    },
+    {
+     "type": "assumption",
+     "evidence": "uncertain",
+     "text": "On a Draft or Issued settlement: refused until the lines are removed, by analogy with D-011."
+    }
+   ],
+   "decisions": [
+    "D-012",
+    "D-011"
+   ],
+   "historicalRefs": [],
+   "verify": "Finance database suite (gate backend-db, FIN-0007): cancel Delivered (COD invalidated), refused on Settled, refused on Issued until removed.",
+   "tests": [],
+   "notes": "",
+   "depth": 3,
+   "children": [],
+   "dependents": [],
+   "waitingOn": [
+    "FIN-0181",
+    "FIN-0204"
+   ],
+   "rollup": {
+    "proposed": 0,
+    "analysing": 1,
+    "needs-decision": 0,
     "ready": 0,
     "in-progress": 0,
     "done": 0,
@@ -3964,7 +4420,7 @@ window.PROBLEM_TREE = {
    "id": "FIN-0204",
    "kind": "leaf",
    "title": "Cancel invalidates COD and revert restores it, consistently",
-   "status": "needs-decision",
+   "status": "analysing",
    "parent": "FIN-0077",
    "dependsOn": [
     "FIN-0196",
@@ -3972,7 +4428,7 @@ window.PROBLEM_TREE = {
    ],
    "classification": "missing",
    "why": "Related financial records must be invalidated with the cancel and come back with the revert (R-034, R-037).",
-   "expected": "A COD existing at cancel time is invalidated with reason \"order cancelled\" (distinct from delivery-revert invalidation); the revert of that cancel reactivates it; an order never gets a COD from a revert. Whether a Delivered order (with COD) can be cancelled at all: Q-29.",
+   "expected": "A COD existing at cancel time is invalidated with reason \"order cancelled\" (distinct from delivery-revert invalidation); the revert of that cancel reactivates it; an order never gets a COD from a revert. Cancelling a Delivered order: FIN-0216.",
    "affects": [
     "SVC.cod",
     "SVC.order-cancellation"
@@ -3991,10 +4447,10 @@ window.PROBLEM_TREE = {
      "text": "Delivered orders cannot be cancelled today."
     },
     {
-     "type": "question",
-     "evidence": "uncertain",
-     "ref": "TARGET.md Q-29",
-     "text": "May staff cancel a Delivered order?"
+     "type": "requirement",
+     "evidence": "owner",
+     "ref": "TARGET.md Q-29 (answered, owner P9, 2026-12-02)",
+     "text": "Yes: staff may cancel a Delivered order after an \"Are you sure?\" confirmation (and the mandatory reason), as long as the order is not settled."
     }
    ],
    "decisions": [
@@ -4008,7 +4464,8 @@ window.PROBLEM_TREE = {
    "depth": 3,
    "children": [],
    "dependents": [
-    "FIN-0185"
+    "FIN-0185",
+    "FIN-0216"
    ],
    "waitingOn": [
     "FIN-0196",
@@ -4016,8 +4473,8 @@ window.PROBLEM_TREE = {
    ],
    "rollup": {
     "proposed": 0,
-    "analysing": 0,
-    "needs-decision": 1,
+    "analysing": 1,
+    "needs-decision": 0,
     "ready": 0,
     "in-progress": 0,
     "done": 0,
@@ -4071,14 +4528,14 @@ window.PROBLEM_TREE = {
    "id": "FIN-0079",
    "kind": "leaf",
    "title": "Outbound (not OMS) eligible when dispatched; never double with OMS",
-   "status": "needs-decision",
+   "status": "analysing",
    "parent": "FIN-0075",
    "dependsOn": [
     "FIN-0076"
    ],
    "classification": "partial",
    "why": "Cycle invoices count OMS-linked outbound orders too, charging twice.",
-   "expected": "Outbound linked to an OMS order is charged only as OMS (Q-21).",
+   "expected": "Plain outbound eligible when dispatched; an outbound that belongs to an OMS order is charged once, as OMS, never as outbound.",
    "affects": [
     "SVC.settlements",
     "SVC.billing-invoices"
@@ -4097,10 +4554,10 @@ window.PROBLEM_TREE = {
      "text": "On-demand excludes outbound with an OMS order."
     },
     {
-     "type": "question",
-     "evidence": "uncertain",
-     "ref": "TARGET.md Q-21",
-     "text": "Outbound inside an OMS order charged once as OMS?"
+     "type": "requirement",
+     "evidence": "owner",
+     "ref": "TARGET.md Q-21 (answered, owner P9, 2026-12-02)",
+     "text": "Yes, charged once as OMS, never as outbound."
     }
    ],
    "decisions": [],
@@ -4118,8 +4575,8 @@ window.PROBLEM_TREE = {
    ],
    "rollup": {
     "proposed": 0,
-    "analysing": 0,
-    "needs-decision": 1,
+    "analysing": 1,
+    "needs-decision": 0,
     "ready": 0,
     "in-progress": 0,
     "done": 0,
@@ -4296,24 +4753,30 @@ window.PROBLEM_TREE = {
    "id": "FIN-0083",
    "kind": "leaf",
    "title": "Subscription while the plan is inactive or the company suspended",
-   "status": "needs-decision",
+   "status": "analysing",
    "parent": "FIN-0075",
    "dependsOn": [
     "FIN-0082"
    ],
    "classification": "unknown",
    "why": "Decides whether cycles keep accruing.",
-   "expected": "Waiting on Q-18.",
+   "expected": "Suspended company: client portal fully read only (FIN-0215); orders already in progress are charged with the last active plan; no subscription waiver logic.",
    "affects": [
     "SVC.billing-plans",
     "JOB.billing-cycle"
    ],
    "facts": [
     {
-     "type": "question",
-     "evidence": "uncertain",
-     "ref": "TARGET.md Q-18",
-     "text": "Does the subscription accrue while inactive or suspended?"
+     "type": "requirement",
+     "evidence": "owner",
+     "ref": "TARGET.md Q-18 (answered, owner P9, 2026-12-02)",
+     "text": "Suspended company: the client portal is read only (orders and their progress, COD, settlements) and cannot create new orders. Subscription accrual while suspended: Q-39."
+    },
+    {
+     "type": "requirement",
+     "evidence": "owner",
+     "ref": "TARGET.md Q-39 (answered, owner P9, 2026-12-02)",
+     "text": "Suspended: fully read only (no orders, products or requests); orders already in progress are charged with the last active plan (P10)."
     }
    ],
    "decisions": [],
@@ -4329,8 +4792,8 @@ window.PROBLEM_TREE = {
    ],
    "rollup": {
     "proposed": 0,
-    "analysing": 0,
-    "needs-decision": 1,
+    "analysing": 1,
+    "needs-decision": 0,
     "ready": 0,
     "in-progress": 0,
     "done": 0,
@@ -4364,6 +4827,7 @@ window.PROBLEM_TREE = {
    "depth": 1,
    "children": [
     "FIN-0091",
+    "FIN-0212",
     "FIN-0092",
     "FIN-0093",
     "FIN-0094",
@@ -4376,6 +4840,7 @@ window.PROBLEM_TREE = {
     "FIN-0101",
     "FIN-0102",
     "FIN-0103",
+    "FIN-0214",
     "FIN-0104",
     "FIN-0105",
     "FIN-0106"
@@ -4392,8 +4857,8 @@ window.PROBLEM_TREE = {
    ],
    "rollup": {
     "proposed": 0,
-    "analysing": 15,
-    "needs-decision": 5,
+    "analysing": 22,
+    "needs-decision": 0,
     "ready": 0,
     "in-progress": 0,
     "done": 0,
@@ -4693,6 +5158,50 @@ window.PROBLEM_TREE = {
    }
   },
   {
+   "id": "FIN-0212",
+   "kind": "leaf",
+   "title": "Go-live switch: settlements replace invoices, ledger and payouts in one release",
+   "status": "analysing",
+   "parent": "FIN-0090",
+   "dependsOn": [],
+   "classification": "missing",
+   "why": "D-001 requires no period without a system of record; the settlement engine is built over several milestones.",
+   "expected": "Settlement features are built behind a server-side switch that is off by default; switching it on also switches off the retired flows (FIN-0171..FIN-0174) in the same deploy; the go-live date is the owner's call.",
+   "affects": [
+    "SVC.settlements",
+    "SVC.billing-invoices",
+    "SVC.financial-ledger"
+   ],
+   "facts": [
+    {
+     "type": "requirement",
+     "evidence": "owner",
+     "ref": "PLAN.md R1 (answered, owner P9, 2026-12-02)",
+     "text": "Yes: settlements are built behind an off-by-default switch, turned on together with the retirement at a go-live date the owner chooses."
+    }
+   ],
+   "decisions": [
+    "D-001"
+   ],
+   "historicalRefs": [],
+   "verify": "Finance database suite (gate backend-db, FIN-0007): switch off = old flows unchanged and no settlement routes; switch on = settlement routes on and retired writes refused.",
+   "tests": [],
+   "notes": "",
+   "depth": 2,
+   "children": [],
+   "dependents": [],
+   "waitingOn": [],
+   "rollup": {
+    "proposed": 0,
+    "analysing": 1,
+    "needs-decision": 0,
+    "ready": 0,
+    "in-progress": 0,
+    "done": 0,
+    "dropped": 0
+   }
+  },
+  {
    "id": "FIN-0092",
    "kind": "leaf",
    "title": "Settlement and line data model with source and rule snapshot",
@@ -4895,6 +5404,7 @@ window.PROBLEM_TREE = {
    "depth": 2,
    "children": [],
    "dependents": [
+    "FIN-0214",
     "FIN-0104",
     "FIN-0106"
    ],
@@ -5081,7 +5591,7 @@ window.PROBLEM_TREE = {
    "id": "FIN-0099",
    "kind": "leaf",
    "title": "Correcting a Settled settlement",
-   "status": "needs-decision",
+   "status": "analysing",
    "parent": "FIN-0090",
    "dependsOn": [
     "FIN-0098",
@@ -5089,16 +5599,16 @@ window.PROBLEM_TREE = {
    ],
    "classification": "missing",
    "why": "Settled is immutable; mistakes still happen.",
-   "expected": "Waiting on Q-14 / D-003.",
+   "expected": "Correction line in the client's next settlement, linked to the original line, with a reason; the Settled settlement never changes (D-003).",
    "affects": [
     "SVC.settlements"
    ],
    "facts": [
     {
-     "type": "question",
-     "evidence": "uncertain",
-     "ref": "TARGET.md Q-14",
-     "text": "Correction line in the next settlement or standalone correction settlement?"
+     "type": "requirement",
+     "evidence": "owner",
+     "ref": "TARGET.md Q-14 (answered, owner P9, 2026-12-02)",
+     "text": "Correction line in the next settlement, linked to the original (D-003 option 1)."
     }
    ],
    "decisions": [
@@ -5117,8 +5627,8 @@ window.PROBLEM_TREE = {
    ],
    "rollup": {
     "proposed": 0,
-    "analysing": 0,
-    "needs-decision": 1,
+    "analysing": 1,
+    "needs-decision": 0,
     "ready": 0,
     "in-progress": 0,
     "done": 0,
@@ -5129,23 +5639,23 @@ window.PROBLEM_TREE = {
    "id": "FIN-0100",
    "kind": "leaf",
    "title": "Cancelling an Issued settlement",
-   "status": "needs-decision",
+   "status": "analysing",
    "parent": "FIN-0090",
    "dependsOn": [
     "FIN-0098"
    ],
    "classification": "unknown",
    "why": "Decides whether lines are freed (K D5).",
-   "expected": "Waiting on Q-15.",
+   "expected": "An Issued settlement can be cancelled with a reason; its lines are freed and become eligible again; audited.",
    "affects": [
     "SVC.settlements"
    ],
    "facts": [
     {
-     "type": "question",
-     "evidence": "uncertain",
-     "ref": "TARGET.md Q-15",
-     "text": "Can an Issued settlement be cancelled, and does that free its lines?"
+     "type": "requirement",
+     "evidence": "owner",
+     "ref": "TARGET.md Q-15 (answered, owner P9, 2026-12-02)",
+     "text": "Allowed with a reason; frees its lines; audited."
     }
    ],
    "decisions": [],
@@ -5161,8 +5671,8 @@ window.PROBLEM_TREE = {
    ],
    "rollup": {
     "proposed": 0,
-    "analysing": 0,
-    "needs-decision": 1,
+    "analysing": 1,
+    "needs-decision": 0,
     "ready": 0,
     "in-progress": 0,
     "done": 0,
@@ -5173,23 +5683,23 @@ window.PROBLEM_TREE = {
    "id": "FIN-0101",
    "kind": "leaf",
    "title": "Undoing a wrong \"Settled\"",
-   "status": "needs-decision",
+   "status": "analysing",
    "parent": "FIN-0090",
    "dependsOn": [
     "FIN-0098"
    ],
    "classification": "unknown",
    "why": "Immutability vs human error (K D7).",
-   "expected": "Waiting on Q-16.",
+   "expected": "Never: a Settled settlement cannot be undone; mistakes are corrected with a correction line (FIN-0099).",
    "affects": [
     "SVC.settlements"
    ],
    "facts": [
     {
-     "type": "question",
-     "evidence": "uncertain",
-     "ref": "TARGET.md Q-16",
-     "text": "Allow undo of Settled (with audit) or never?"
+     "type": "requirement",
+     "evidence": "owner",
+     "ref": "TARGET.md Q-16 (answered, owner P9, 2026-12-02)",
+     "text": "Never."
     }
    ],
    "decisions": [],
@@ -5205,8 +5715,8 @@ window.PROBLEM_TREE = {
    ],
    "rollup": {
     "proposed": 0,
-    "analysing": 0,
-    "needs-decision": 1,
+    "analysing": 1,
+    "needs-decision": 0,
     "ready": 0,
     "in-progress": 0,
     "done": 0,
@@ -5217,24 +5727,24 @@ window.PROBLEM_TREE = {
    "id": "FIN-0102",
    "kind": "leaf",
    "title": "Editing an Issued settlement and \"finalize\"",
-   "status": "needs-decision",
+   "status": "analysing",
    "parent": "FIN-0090",
    "dependsOn": [
     "FIN-0098"
    ],
    "classification": "unknown",
    "why": "Client sees Issued amounts; edits must be visible and audited.",
-   "expected": "Waiting on Q-13.",
+   "expected": "Admins may edit an Issued settlement; every edit is audited and the client sees the change history; no finalize step besides Settled.",
    "affects": [
     "SVC.settlements",
     "CLIENT.settlements"
    ],
    "facts": [
     {
-     "type": "question",
-     "evidence": "uncertain",
-     "ref": "TARGET.md Q-13",
-     "text": "Does the client see a change history; is there a finalize step besides Settled?"
+     "type": "requirement",
+     "evidence": "owner",
+     "ref": "TARGET.md Q-13 (answered, owner P9, 2026-12-02)",
+     "text": "Edits to an Issued settlement are audited and visible to the client; no finalize step besides Settled."
     }
    ],
    "decisions": [],
@@ -5250,8 +5760,8 @@ window.PROBLEM_TREE = {
    ],
    "rollup": {
     "proposed": 0,
-    "analysing": 0,
-    "needs-decision": 1,
+    "analysing": 1,
+    "needs-decision": 0,
     "ready": 0,
     "in-progress": 0,
     "done": 0,
@@ -5262,24 +5772,24 @@ window.PROBLEM_TREE = {
    "id": "FIN-0103",
    "kind": "leaf",
    "title": "Carried-forward amounts",
-   "status": "needs-decision",
+   "status": "analysing",
    "parent": "FIN-0090",
    "dependsOn": [
     "FIN-0098"
    ],
    "classification": "unknown",
    "why": "Dashboard lists carried-forward amounts and adjustments (R-110).",
-   "expected": "Waiting on Q-19.",
+   "expected": "No carried-forward amounts: every settlement stands alone; once Settled nothing about its orders or fees can be edited; a later correction is a manual correction line in a new settlement. The dashboard shows no carried-forward figure.",
    "affects": [
     "SVC.settlements",
     "ADMIN.finance-dashboard"
    ],
    "facts": [
     {
-     "type": "question",
-     "evidence": "uncertain",
-     "ref": "TARGET.md Q-19",
-     "text": "Are negative or unpaid nets carried into the next settlement?"
+     "type": "requirement",
+     "evidence": "owner",
+     "ref": "TARGET.md Q-19 (answered, owner P9, 2026-12-02)",
+     "text": "No carried-forward amounts; once an order is settled nothing about its money or fees can be edited; corrections only as a manual correction line in a new settlement."
     }
    ],
    "decisions": [],
@@ -5297,8 +5807,66 @@ window.PROBLEM_TREE = {
    ],
    "rollup": {
     "proposed": 0,
-    "analysing": 0,
-    "needs-decision": 1,
+    "analysing": 1,
+    "needs-decision": 0,
+    "ready": 0,
+    "in-progress": 0,
+    "done": 0,
+    "dropped": 0
+   }
+  },
+  {
+   "id": "FIN-0214",
+   "kind": "leaf",
+   "title": "Admin edits an order's shipping fee while processing a settlement",
+   "status": "analysing",
+   "parent": "FIN-0090",
+   "dependsOn": [
+    "FIN-0095",
+    "FIN-0038",
+    "FIN-0006"
+   ],
+   "classification": "missing",
+   "why": "Admins compensate a loss on shipping by changing the fee charged for the order (owner P9).",
+   "expected": "On a Draft or Issued settlement an admin may change the shipping fee charged for an order, with a reason; the change is audited and recalculates the line, the totals and the margin; never on a Settled settlement.",
+   "affects": [
+    "SVC.settlements",
+    "ADMIN.settlements",
+    "DB.settlement"
+   ],
+   "facts": [
+    {
+     "type": "requirement",
+     "evidence": "owner",
+     "ref": "TARGET.md Q-11 (answered, owner P9, 2026-12-02)",
+     "text": "Edit the shipping fee charged for an order during settlement processing, reflected in the settlement calculations."
+    },
+    {
+     "type": "requirement",
+     "evidence": "owner",
+     "ref": "TARGET.md Q-19 (answered, owner P9, 2026-12-02)",
+     "text": "Once settled, no money or fee of the order can be edited; corrections only by a correction line."
+    }
+   ],
+   "decisions": [
+    "D-007"
+   ],
+   "historicalRefs": [],
+   "verify": "Finance database suite (gate backend-db, FIN-0007): edit on Draft and Issued recalculates; edit on Settled refused; reason required.",
+   "tests": [],
+   "notes": "",
+   "depth": 2,
+   "children": [],
+   "dependents": [],
+   "waitingOn": [
+    "FIN-0095",
+    "FIN-0038",
+    "FIN-0006"
+   ],
+   "rollup": {
+    "proposed": 0,
+    "analysing": 1,
+    "needs-decision": 0,
     "ready": 0,
     "in-progress": 0,
     "done": 0,
@@ -5489,7 +6057,7 @@ window.PROBLEM_TREE = {
    "id": "FIN-0110",
    "kind": "area",
    "title": "Client settlement request",
-   "status": "proposed",
+   "status": "dropped",
    "parent": "ROOT",
    "dependsOn": [
     "FIN-0090"
@@ -5507,7 +6075,7 @@ window.PROBLEM_TREE = {
    "historicalRefs": [],
    "verify": "",
    "tests": [],
-   "notes": "",
+   "notes": "Dropped 2026-12-02 (owner P9, Q-17): settlement requests are removed; traders ask the admin outside the system. Payout requests are still retired by FIN-0174.",
    "depth": 1,
    "children": [
     "FIN-0111",
@@ -5522,19 +6090,19 @@ window.PROBLEM_TREE = {
    ],
    "rollup": {
     "proposed": 0,
-    "analysing": 2,
-    "needs-decision": 1,
+    "analysing": 0,
+    "needs-decision": 0,
     "ready": 0,
     "in-progress": 0,
     "done": 0,
-    "dropped": 0
+    "dropped": 3
    }
   },
   {
    "id": "FIN-0111",
    "kind": "leaf",
    "title": "Request with message; one active; only with eligible items",
-   "status": "analysing",
+   "status": "dropped",
    "parent": "FIN-0110",
    "dependsOn": [
     "FIN-0113"
@@ -5565,30 +6133,28 @@ window.PROBLEM_TREE = {
    "historicalRefs": [],
    "verify": "Finance database suite (gate backend-db, FIN-0007).",
    "tests": [],
-   "notes": "",
+   "notes": "Dropped with FIN-0110 (Q-17).",
    "depth": 2,
    "children": [],
    "dependents": [
     "FIN-0112"
    ],
-   "waitingOn": [
-    "FIN-0113"
-   ],
+   "waitingOn": [],
    "rollup": {
     "proposed": 0,
-    "analysing": 1,
+    "analysing": 0,
     "needs-decision": 0,
     "ready": 0,
     "in-progress": 0,
     "done": 0,
-    "dropped": 0
+    "dropped": 1
    }
   },
   {
    "id": "FIN-0112",
    "kind": "leaf",
    "title": "Actionable admin notification and queue entry",
-   "status": "analysing",
+   "status": "dropped",
    "parent": "FIN-0110",
    "dependsOn": [
     "FIN-0111"
@@ -5612,28 +6178,26 @@ window.PROBLEM_TREE = {
    "historicalRefs": [],
    "verify": "Finance database suite (gate backend-db, FIN-0007) + page test.",
    "tests": [],
-   "notes": "",
+   "notes": "Dropped with FIN-0110 (Q-17).",
    "depth": 2,
    "children": [],
    "dependents": [],
-   "waitingOn": [
-    "FIN-0111"
-   ],
+   "waitingOn": [],
    "rollup": {
     "proposed": 0,
-    "analysing": 1,
+    "analysing": 0,
     "needs-decision": 0,
     "ready": 0,
     "in-progress": 0,
     "done": 0,
-    "dropped": 0
+    "dropped": 1
    }
   },
   {
    "id": "FIN-0113",
    "kind": "leaf",
    "title": "Request states and transitions",
-   "status": "needs-decision",
+   "status": "dropped",
    "parent": "FIN-0110",
    "dependsOn": [],
    "classification": "missing",
@@ -5644,17 +6208,17 @@ window.PROBLEM_TREE = {
    ],
    "facts": [
     {
-     "type": "question",
-     "evidence": "uncertain",
-     "ref": "TARGET.md Q-17",
-     "text": "Who moves requests between states; is completed automatic?"
+     "type": "requirement",
+     "evidence": "owner",
+     "ref": "TARGET.md Q-17 (answered, owner P9, 2026-12-02)",
+     "text": "Settlement requests are removed from the system; a trader asks the admin outside the system. R-090..R-093 retired."
     }
    ],
    "decisions": [],
    "historicalRefs": [],
    "verify": "Unit tests (gate backend) for the rule.",
    "tests": [],
-   "notes": "",
+   "notes": "Dropped with FIN-0110 (Q-17).",
    "depth": 2,
    "children": [],
    "dependents": [
@@ -5664,11 +6228,11 @@ window.PROBLEM_TREE = {
    "rollup": {
     "proposed": 0,
     "analysing": 0,
-    "needs-decision": 1,
+    "needs-decision": 0,
     "ready": 0,
     "in-progress": 0,
     "done": 0,
-    "dropped": 0
+    "dropped": 1
    }
   },
   {
@@ -5709,7 +6273,7 @@ window.PROBLEM_TREE = {
    ],
    "rollup": {
     "proposed": 0,
-    "analysing": 9,
+    "analysing": 10,
     "needs-decision": 0,
     "ready": 0,
     "in-progress": 0,
@@ -5790,6 +6354,7 @@ window.PROBLEM_TREE = {
     "FIN-0123",
     "FIN-0124",
     "FIN-0125",
+    "FIN-0218",
     "FIN-0126",
     "FIN-0127"
    ],
@@ -5797,7 +6362,7 @@ window.PROBLEM_TREE = {
    "waitingOn": [],
    "rollup": {
     "proposed": 0,
-    "analysing": 5,
+    "analysing": 6,
     "needs-decision": 0,
     "ready": 0,
     "in-progress": 0,
@@ -5916,6 +6481,12 @@ window.PROBLEM_TREE = {
      "evidence": "owner",
      "ref": "TARGET.md R-131",
      "text": "Views reconcile to the same total; amounts traceable."
+    },
+    {
+     "type": "requirement",
+     "evidence": "owner",
+     "ref": "TARGET.md Q-35 (answered, owner P9, 2026-12-02)",
+     "text": "Yes: settlements can be exported."
     }
    ],
    "decisions": [],
@@ -5925,9 +6496,64 @@ window.PROBLEM_TREE = {
    "notes": "",
    "depth": 3,
    "children": [],
-   "dependents": [],
+   "dependents": [
+    "FIN-0218"
+   ],
    "waitingOn": [
     "FIN-0124"
+   ],
+   "rollup": {
+    "proposed": 0,
+    "analysing": 1,
+    "needs-decision": 0,
+    "ready": 0,
+    "in-progress": 0,
+    "done": 0,
+    "dropped": 0
+   }
+  },
+  {
+   "id": "FIN-0218",
+   "kind": "leaf",
+   "title": "Settlement export (admin and client)",
+   "status": "analysing",
+   "parent": "FIN-0122",
+   "dependsOn": [
+    "FIN-0125",
+    "FIN-0141"
+   ],
+   "classification": "missing",
+   "why": "The owner wants settlements exportable (P9, Q-35).",
+   "expected": "Admins export any settlement and clients export their Issued and Settled settlements; the export reconciles to the on-screen totals; a client export never contains carrier cost or margin.",
+   "affects": [
+    "ADMIN.settlements",
+    "CLIENT.settlements",
+    "API.client-settlements"
+   ],
+   "facts": [
+    {
+     "type": "requirement",
+     "evidence": "owner",
+     "ref": "TARGET.md Q-35 (answered, owner P9, 2026-12-02)",
+     "text": "Add settlement export."
+    },
+    {
+     "type": "assumption",
+     "evidence": "uncertain",
+     "text": "Formats: Excel (the app already reads and writes Excel) and a printable PDF view; confirmed at M11 start."
+    }
+   ],
+   "decisions": [],
+   "historicalRefs": [],
+   "verify": "Unit test of the export content (gate backend) + browser download check in both portals.",
+   "tests": [],
+   "notes": "",
+   "depth": 3,
+   "children": [],
+   "dependents": [],
+   "waitingOn": [
+    "FIN-0125",
+    "FIN-0141"
    ],
    "rollup": {
     "proposed": 0,
@@ -6229,10 +6855,10 @@ window.PROBLEM_TREE = {
    ],
    "rollup": {
     "proposed": 0,
-    "analysing": 5,
+    "analysing": 4,
     "needs-decision": 0,
     "ready": 0,
-    "in-progress": 0,
+    "in-progress": 1,
     "done": 0,
     "dropped": 0
    }
@@ -6259,6 +6885,12 @@ window.PROBLEM_TREE = {
      "evidence": "owner",
      "ref": "TARGET.md R-121",
      "text": "Issued and Settled only, client sign convention, no actions."
+    },
+    {
+     "type": "requirement",
+     "evidence": "owner",
+     "ref": "TARGET.md Q-36 (answered, owner P9, 2026-12-02)",
+     "text": "Yes: in-app notification when a settlement is Issued and when it is Settled."
     }
    ],
    "decisions": [],
@@ -6269,6 +6901,7 @@ window.PROBLEM_TREE = {
    "depth": 2,
    "children": [],
    "dependents": [
+    "FIN-0218",
     "FIN-0142"
    ],
    "waitingOn": [
@@ -6332,7 +6965,7 @@ window.PROBLEM_TREE = {
    "id": "FIN-0143",
    "kind": "leaf",
    "title": "Client COD page read only",
-   "status": "analysing",
+   "status": "in-progress",
    "parent": "FIN-0140",
    "dependsOn": [
     "FIN-0052"
@@ -6364,10 +6997,10 @@ window.PROBLEM_TREE = {
    ],
    "rollup": {
     "proposed": 0,
-    "analysing": 1,
+    "analysing": 0,
     "needs-decision": 0,
     "ready": 0,
-    "in-progress": 0,
+    "in-progress": 1,
     "done": 0,
     "dropped": 0
    }
@@ -6483,7 +7116,7 @@ window.PROBLEM_TREE = {
    ],
    "classification": "partial",
    "why": "Reserved volume plus current consumption from stock (W-10).",
-   "expected": "R-100, R-101 without invented factors.",
+   "expected": "Volume is informational only and never charged (Q-20): consumption shown from stock; reserved-volume and excess-volume fees are not used in any charge.",
    "affects": [
     "SVC.billing-usage",
     "DB.billing-plan",
@@ -6508,11 +7141,11 @@ window.PROBLEM_TREE = {
    "rollup": {
     "proposed": 0,
     "analysing": 1,
-    "needs-decision": 2,
+    "needs-decision": 0,
     "ready": 0,
     "in-progress": 0,
     "done": 0,
-    "dropped": 0
+    "dropped": 2
    }
   },
   {
@@ -6565,7 +7198,7 @@ window.PROBLEM_TREE = {
    "id": "FIN-0152",
    "kind": "leaf",
    "title": "Weight-based operational volume",
-   "status": "needs-decision",
+   "status": "dropped",
    "parent": "FIN-0150",
    "dependsOn": [],
    "classification": "missing",
@@ -6582,17 +7215,17 @@ window.PROBLEM_TREE = {
      "text": "Do not invent a weight-to-volume factor."
     },
     {
-     "type": "question",
-     "evidence": "uncertain",
-     "ref": "TARGET.md Q-20",
-     "text": "Which conversion from weight, if any?"
+     "type": "requirement",
+     "evidence": "owner",
+     "ref": "TARGET.md Q-20 (answered, owner P9, 2026-12-02)",
+     "text": "No volume charging."
     }
    ],
    "decisions": [],
    "historicalRefs": [],
    "verify": "Unit tests (gate backend) for the rule.",
    "tests": [],
-   "notes": "",
+   "notes": "Dropped 2026-12-02 (owner P9, Q-20): no volume charging, so no weight-to-volume conversion is needed.",
    "depth": 2,
    "children": [],
    "dependents": [],
@@ -6600,18 +7233,18 @@ window.PROBLEM_TREE = {
    "rollup": {
     "proposed": 0,
     "analysing": 0,
-    "needs-decision": 1,
+    "needs-decision": 0,
     "ready": 0,
     "in-progress": 0,
     "done": 0,
-    "dropped": 0
+    "dropped": 1
    }
   },
   {
    "id": "FIN-0153",
    "kind": "leaf",
    "title": "How volume is charged",
-   "status": "needs-decision",
+   "status": "dropped",
    "parent": "FIN-0150",
    "dependsOn": [
     "FIN-0151"
@@ -6631,17 +7264,17 @@ window.PROBLEM_TREE = {
      "text": "excessVolumeFeePerDay / reservedVolume on BillingPlan."
     },
     {
-     "type": "question",
-     "evidence": "uncertain",
-     "ref": "TARGET.md Q-20",
-     "text": "Is volume part of the plan price, an over-reservation fee, or informational?"
+     "type": "requirement",
+     "evidence": "owner",
+     "ref": "TARGET.md Q-20 (answered, owner P9, 2026-12-02)",
+     "text": "No volume charging."
     }
    ],
    "decisions": [],
    "historicalRefs": [],
    "verify": "Finance database suite (gate backend-db, FIN-0007).",
    "tests": [],
-   "notes": "",
+   "notes": "Dropped 2026-12-02 (owner P9, Q-20): volume is never charged.",
    "depth": 2,
    "children": [],
    "dependents": [],
@@ -6651,11 +7284,11 @@ window.PROBLEM_TREE = {
    "rollup": {
     "proposed": 0,
     "analysing": 0,
-    "needs-decision": 1,
+    "needs-decision": 0,
     "ready": 0,
     "in-progress": 0,
     "done": 0,
-    "dropped": 0
+    "dropped": 1
    }
   },
   {
@@ -6696,8 +7329,8 @@ window.PROBLEM_TREE = {
    ],
    "rollup": {
     "proposed": 0,
-    "analysing": 2,
-    "needs-decision": 1,
+    "analysing": 3,
+    "needs-decision": 0,
     "ready": 0,
     "in-progress": 0,
     "done": 0,
@@ -6708,7 +7341,7 @@ window.PROBLEM_TREE = {
    "id": "FIN-0189",
    "kind": "leaf",
    "title": "Deletion allowed only when no reference makes it unsafe",
-   "status": "needs-decision",
+   "status": "analysing",
    "parent": "FIN-0195",
    "dependsOn": [],
    "classification": "missing",
@@ -6738,10 +7371,10 @@ window.PROBLEM_TREE = {
      "text": "Cascades: lines, events, COD and adjustments, OMS returns, batch memberships, inbound allocations."
     },
     {
-     "type": "question",
-     "evidence": "uncertain",
-     "ref": "TARGET.md Q-31",
-     "text": "Allow deletion when every dispatch movement was exactly reversed by a cancel-restore movement?"
+     "type": "requirement",
+     "evidence": "owner",
+     "ref": "TARGET.md Q-31 (answered, owner P9, 2026-12-02)",
+     "text": "Yes: deletable when every dispatch movement was exactly reversed; the outbound and its ledger stay."
     }
    ],
    "decisions": [
@@ -6761,8 +7394,8 @@ window.PROBLEM_TREE = {
    "waitingOn": [],
    "rollup": {
     "proposed": 0,
-    "analysing": 0,
-    "needs-decision": 1,
+    "analysing": 1,
+    "needs-decision": 0,
     "ready": 0,
     "in-progress": 0,
     "done": 0,
@@ -6934,6 +7567,8 @@ window.PROBLEM_TREE = {
     "FIN-0203",
     "FIN-0207",
     "FIN-0208",
+    "FIN-0219",
+    "FIN-0220",
     "FIN-0209",
     "FIN-0205",
     "FIN-0206"
@@ -6944,8 +7579,8 @@ window.PROBLEM_TREE = {
    ],
    "rollup": {
     "proposed": 0,
-    "analysing": 8,
-    "needs-decision": 2,
+    "analysing": 12,
+    "needs-decision": 0,
     "ready": 0,
     "in-progress": 0,
     "done": 0,
@@ -7269,14 +7904,14 @@ window.PROBLEM_TREE = {
    "id": "FIN-0208",
    "kind": "leaf",
    "title": "Carrier corrections of Delivered are applied through the normal lifecycle",
-   "status": "needs-decision",
+   "status": "analysing",
    "parent": "FIN-0198",
    "dependsOn": [
     "FIN-0044"
    ],
    "classification": "broken",
    "why": "Owner rule P7: the carrier manages the shipment and may correct a Delivered status; today such updates are blocked.",
-   "expected": "Carrier updates that move an order out of Delivered (to in transit, out for delivery, failed delivery or a return) are applied; the COD follows D-002 (invalidated, reactivated on a new delivery). Behaviour when that COD is Available or on a settlement line: Q-33. Not applied when carrier updates are disabled for the shipment (FIN-0209).",
+   "expected": "Carrier webhook updates are applied normally while the order's webhooks are enabled; once the COD is Available they are disabled for that order (FIN-0209), so a carrier can never change a cash-confirmed delivery.",
    "affects": [
     "SVC.shipping-tracking",
     "SVC.auto-return",
@@ -7302,10 +7937,10 @@ window.PROBLEM_TREE = {
      "text": "Fatih documents delivered -> in_transit; Sila final statuses may be corrected."
     },
     {
-     "type": "question",
-     "evidence": "uncertain",
-     "ref": "TARGET.md Q-33",
-     "text": "Carrier corrects Delivered while its COD is Available or on a Draft / Issued / Settled settlement line: what happens to the COD?"
+     "type": "requirement",
+     "evidence": "owner",
+     "ref": "TARGET.md Q-33 (answered, owner P9, 2026-12-02)",
+     "text": "Cannot happen by design: setting a COD to Available disables carrier webhooks for that order, so the carrier can no longer change it (P10, D-023)."
     }
    ],
    "decisions": [
@@ -7324,8 +7959,100 @@ window.PROBLEM_TREE = {
    ],
    "rollup": {
     "proposed": 0,
-    "analysing": 0,
-    "needs-decision": 1,
+    "analysing": 1,
+    "needs-decision": 0,
+    "ready": 0,
+    "in-progress": 0,
+    "done": 0,
+    "dropped": 0
+   }
+  },
+  {
+   "id": "FIN-0219",
+   "kind": "leaf",
+   "title": "Carrier status polling removed; webhooks only",
+   "status": "analysing",
+   "parent": "FIN-0198",
+   "dependsOn": [],
+   "classification": "partial",
+   "why": "Polling can set wrong statuses (owner P10).",
+   "expected": "No scheduled carrier status sync; carriers update orders only through webhooks.",
+   "affects": [
+    "JOB.shipping-sync",
+    "SVC.shipping-tracking"
+   ],
+   "facts": [
+    {
+     "type": "capability",
+     "evidence": "code",
+     "ref": "backend/src/modules/shipping/shipping-sync.scheduler.ts",
+     "text": "Shipping sync scheduler polls carriers."
+    },
+    {
+     "type": "requirement",
+     "evidence": "owner",
+     "ref": "TARGET.md Q-34 (answered, owner P10)",
+     "text": "Webhooks only, no polling."
+    }
+   ],
+   "decisions": [
+    "D-023"
+   ],
+   "historicalRefs": [],
+   "verify": "Unit tests (gate backend) for the rule: scheduler not registered / no status writes from polling.",
+   "tests": [],
+   "notes": "",
+   "depth": 2,
+   "children": [],
+   "dependents": [],
+   "waitingOn": [],
+   "rollup": {
+    "proposed": 0,
+    "analysing": 1,
+    "needs-decision": 0,
+    "ready": 0,
+    "in-progress": 0,
+    "done": 0,
+    "dropped": 0
+   }
+  },
+  {
+   "id": "FIN-0220",
+   "kind": "leaf",
+   "title": "Disable webhooks for a whole carrier from the Carriers page",
+   "status": "analysing",
+   "parent": "FIN-0198",
+   "dependsOn": [],
+   "classification": "missing",
+   "why": "Owner P10: per-carrier switch besides the per-order one.",
+   "expected": "An admin switch per carrier; while off, incoming webhooks are stored and shown but not applied; audited.",
+   "affects": [
+    "SVC.shipping-tracking",
+    "ADMIN.carriers"
+   ],
+   "facts": [
+    {
+     "type": "requirement",
+     "evidence": "owner",
+     "ref": "TARGET.md Q-34 (answered, owner P10)",
+     "text": "Disable the webhook of a certain carrier from the carriers page."
+    }
+   ],
+   "decisions": [
+    "D-023"
+   ],
+   "historicalRefs": [],
+   "verify": "Finance database suite (gate backend-db, FIN-0007) + browser check.",
+   "tests": [],
+   "notes": "",
+   "depth": 2,
+   "children": [],
+   "dependents": [],
+   "waitingOn": [],
+   "rollup": {
+    "proposed": 0,
+    "analysing": 1,
+    "needs-decision": 0,
     "ready": 0,
     "in-progress": 0,
     "done": 0,
@@ -7336,14 +8063,14 @@ window.PROBLEM_TREE = {
    "id": "FIN-0209",
    "kind": "leaf",
    "title": "Per-shipment switch to stop carrier updates",
-   "status": "needs-decision",
+   "status": "analysing",
    "parent": "FIN-0198",
    "dependsOn": [
     "FIN-0002"
    ],
    "classification": "missing",
    "why": "Exceptional cases: a carrier keeps sending unreliable statuses for one shipment (R-045).",
-   "expected": "On Order Details an authorized admin disables carrier updates for that shipment (actor, time, reason recorded); incoming events are still stored but marked not applied and never change the shipment or OMS order; other shipments and the integration are unaffected; staff manage the status manually. Scope (polling too), roles and re-enable: Q-34.",
+   "expected": "Webhooks can be disabled per order (Order details) and per carrier (Carriers page); setting a COD to Available disables them for that order automatically; actor and time recorded; events received while disabled are stored and shown, never applied.",
    "affects": [
     "DB.carrier-sync-switch",
     "SVC.shipping-tracking",
@@ -7364,10 +8091,10 @@ window.PROBLEM_TREE = {
      "text": "Carrier updates also arrive by polling every 10 minutes."
     },
     {
-     "type": "question",
-     "evidence": "uncertain",
-     "ref": "TARGET.md Q-34",
-     "text": "Does the switch also stop polling; who may use it; can it be re-enabled and are missed events applied?"
+     "type": "requirement",
+     "evidence": "owner",
+     "ref": "TARGET.md Q-34 (answered, owner P9, 2026-12-02)",
+     "text": "No polling at all: carriers update only through webhooks; webhooks can be disabled per carrier (Carriers page) and per order (Order details) (P10, D-023)."
     }
    ],
    "decisions": [
@@ -7385,8 +8112,8 @@ window.PROBLEM_TREE = {
    ],
    "rollup": {
     "proposed": 0,
-    "analysing": 0,
-    "needs-decision": 1,
+    "analysing": 1,
+    "needs-decision": 0,
     "ready": 0,
     "in-progress": 0,
     "done": 0,
@@ -7530,7 +8257,6 @@ window.PROBLEM_TREE = {
    "dependents": [],
    "waitingOn": [
     "FIN-0090",
-    "FIN-0110",
     "FIN-0091"
    ],
    "rollup": {

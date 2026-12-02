@@ -5,7 +5,7 @@ import { errorText, type ApplyOutcome, type LookupOutcome, type ReviewEntry } fr
  * M2-09: COD statuses that can be set by scanning. "Paid out" is not one of them: money handed over
  * is confirmed on the record, or with the selected records ("Set N selected").
  */
-export const COD_SCAN_STATUSES = ['pending', 'available', 'returned'] as const satisfies readonly CodRecordStatus[];
+export const COD_SCAN_STATUSES = ['pending', 'available'] as const satisfies readonly CodRecordStatus[];
 
 const LABELS: Record<CodRecordStatus, { en: string; ar: string }> = {
   pending: { en: 'Pending', ar: 'معلق' },

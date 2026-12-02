@@ -7,12 +7,30 @@ keep the tests of that node, its ancestors and its dependents passing.
 
 ## By node
 
-_No tests recorded yet._
+| Node | Status | Expected behaviour | Tests (file · cases · gate) | Also protects |
+| --- | --- | --- | --- | --- |
+| FIN-0002 Finance permissions enforced by the backend | in-progress | Per D-007 and D-019: finance writes (COD corrections, plans, settlements) only super_admin, wh_manager, finance; finance reads also viewer; wh_operator may read COD records and switch Pending <-> Available (single, bulk, scan) and nothing else; inventory_controller refused (403). Test list: milestones/M1-TEST-PLAN.md. | `backend/src/common/auth/finance-access-policy.unit.spec.ts` · FIN-0002 finance write allowed only for super_admin, wh_manager, finance; FIN-0002 finance read allowed also for viewer; FIN-0002 wh_operator may read COD and switch Pending and Available but not adjust, retry or touch plans; FIN-0002 inventory_controller has no finance access · backend<br/>`backend/src/modules/cod/cod-finance-access.unit.spec.ts` · FIN-0002 every COD route declares its finance access level; FIN-0002 plan write routes allow finance · backend<br/>`backend/src/integration-tests/finance/finance.integration.ts` · FIN-0002 a refused role cannot change a COD record (row unchanged) · backend-db (test:integration:finance)<br/>`frontend/src/lib/rbac-finance.unit.spec.ts` · FIN-0002 COD menu and page roles match the backend rule · frontend | FIN-0001, ROOT, FIN-0043, FIN-0098, FIN-0191, FIN-0209 |
+| FIN-0007 Finance database test suite runs in CI | in-progress | A test:integration:finance script, run by the backend-db job and part of "CI result". | `backend/src/integration-tests/finance/finance.integration.ts` · FIN-0007 harness connects to the seeded database; FIN-0007 fixture creates a delivered COD order with a COD record and removes it · backend-db (test:integration:finance) | FIN-0001, ROOT |
+| FIN-0008 Problem-tree validator in CI | in-progress | Per D-018: a CI step inside the "CI result" gate runs node --test docs/finance/tools and node docs/finance/tools/tree.mjs check. | `docs/finance/tools/tree.test.mjs` · FIN-0008 a node missing compared with the last build is reported · finance-tree | FIN-0001, ROOT |
+| FIN-0043 Staff switch only Pending <-> Available; no manual Paid Out | in-progress | The only staff-writable COD change is Pending <-> Available (single, bulk, scan, API), on a delivered order whose COD is not settled; Pending -> Available asks for confirmation; Paid out / settled and Returned are never accepted from staff; no page offers them. | `backend/src/modules/cod/cod-staff-transition.unit.spec.ts` · FIN-0043 pending to available allowed; FIN-0043 available to pending allowed; FIN-0043 paid_out is never a staff target; FIN-0043 returned is never a staff target; FIN-0043 a paid_out or returned record cannot be changed by staff; FIN-0043 DTOs accept only pending and available · backend<br/>`backend/src/integration-tests/finance/finance.integration.ts` · FIN-0043 setStatus to available then pending writes two status events; FIN-0043 paid_out refused and record unchanged; FIN-0043 scan path refuses returned · backend-db (test:integration:finance)<br/>`frontend/src/pages/OmsCodDetailPage.unit.spec.tsx` · FIN-0043 detail page offers only Pending and Available; FIN-0043 pending to available asks for confirmation; FIN-0043 bulk status offers only Pending and Available · frontend | FIN-0040, ROOT, FIN-0080, FIN-0105, FIN-0106, FIN-0128 |
 
 ## By test file
 
-_None yet._
+| Test file | Protects |
+| --- | --- |
+| `backend/src/common/auth/finance-access-policy.unit.spec.ts` | FIN-0002 |
+| `backend/src/integration-tests/finance/finance.integration.ts` | FIN-0002, FIN-0007, FIN-0043 |
+| `backend/src/modules/cod/cod-finance-access.unit.spec.ts` | FIN-0002 |
+| `backend/src/modules/cod/cod-staff-transition.unit.spec.ts` | FIN-0043 |
+| `docs/finance/tools/tree.test.mjs` | FIN-0008 |
+| `frontend/src/lib/rbac-finance.unit.spec.ts` | FIN-0002 |
+| `frontend/src/pages/OmsCodDetailPage.unit.spec.tsx` | FIN-0043 |
 
 ## By CI gate
 
-_None yet._
+| Gate (ci.yml job) | Nodes |
+| --- | --- |
+| backend (`backend`) | FIN-0002, FIN-0043 |
+| backend-db (`backend-db`) | FIN-0002, FIN-0007, FIN-0043 |
+| finance-tree (`finance-tree`) | FIN-0008 |
+| frontend (`frontend`) | FIN-0002, FIN-0043 |

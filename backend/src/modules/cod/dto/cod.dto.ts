@@ -13,6 +13,7 @@ import { CodRecordStatus } from '@prisma/client';
 import { PaginationDto } from '../../../common/dto/pagination.dto';
 import { EmptyToUndefined } from '../../../common/transformers/query-transform';
 import { IsUuidLoose } from '../../../common/validators/is-uuid-loose';
+import { STAFF_COD_STATUSES, type StaffCodStatus } from '../cod-staff-status.rule';
 
 export class ListCodRecordsQueryDto extends PaginationDto {
   @EmptyToUndefined()
@@ -76,9 +77,10 @@ export class CreateCodAdjustmentDto {
   reason?: string;
 }
 
+/** FIN-0043: staff set only Pending or Available. */
 export class UpdateCodStatusDto {
-  @IsEnum(CodRecordStatus)
-  status!: CodRecordStatus;
+  @IsIn(STAFF_COD_STATUSES)
+  status!: StaffCodStatus;
 }
 
 export class SetCodStatusByScanDto {
@@ -86,6 +88,6 @@ export class SetCodStatusByScanDto {
   @MaxLength(500)
   code!: string;
 
-  @IsEnum(CodRecordStatus)
-  status!: CodRecordStatus;
+  @IsIn(STAFF_COD_STATUSES)
+  status!: StaffCodStatus;
 }

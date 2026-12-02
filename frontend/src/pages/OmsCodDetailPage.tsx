@@ -8,14 +8,20 @@ import type { CodRecordStatus } from '../api/oms';
 import { CodApi } from '../api/oms';
 import { Column, DataTable } from '../components/DataTable';
 import { useToast } from '../components/ToastProvider';
+import { useAuth } from '../auth/AuthContext';
+import {
+  availableConfirmationText,
+  hasFinanceLevel,
+  isStaffCodStatus,
+  needsAvailableConfirmation,
+} from '../lib/finance-access';
 
 const COD_RECORD_STATUS_OPTIONS: { value: CodRecordStatus; label: string }[] = [
   { value: 'pending', label: 'Pending' },
   { value: 'available', label: 'Available' },
-  { value: 'paid_out', label: 'Paid out' },
-  { value: 'returned', label: 'Returned' },
 ];
 
+/** FIN-0043: tones for every status (Paid out / Returned are shown, never offered). */
 const COD_STATUS_SELECT_CLASS: Record<CodRecordStatus, string> = {
   pending:
     'border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-700/60 dark:bg-amber-950/40 dark:text-amber-100',
@@ -54,6 +60,8 @@ export function OmsCodDetailPage() {
   const { id = '' } = useParams<{ id: string }>();
   const toast = useToast();
   const qc = useQueryClient();
+  const { user } = useAuth();
+  const canChangeStatus = hasFinanceLevel(user?.role, 'cod-status');
 
   const detail = useQuery({
     queryKey: ['oms-cod-records', id],
@@ -148,6 +156,14 @@ export function OmsCodDetailPage() {
         title={`COD · ${orderLabel}`}
         subtitle={record.company?.name ?? undefined}
         actions={
+          !canChangeStatus || !isStaffCodStatus(record.status) ? (
+            <span
+              className={`inline-flex rounded-lg border px-3 py-2 text-sm font-semibold capitalize ${COD_STATUS_SELECT_CLASS[record.status]}`}
+              data-testid="cod-status-readonly"
+            >
+              {statusLabel(record.status)}
+            </span>
+          ) : (
           <div className="min-w-[180px]" onClick={(e) => e.stopPropagation()}>
             <label className="block min-w-0">
               <span className="mb-1 block text-xs font-medium text-text-muted">Status</span>
@@ -160,6 +176,13 @@ export function OmsCodDetailPage() {
                 onChange={(e) => {
                   const next = e.target.value as CodRecordStatus;
                   if (next === record.status) return;
+                  if (
+                    needsAvailableConfirmation(record.status, next) &&
+                    !window.confirm(availableConfirmationText(1, false))
+                  ) {
+                    e.target.value = record.status;
+                    return;
+                  }
                   statusMut.mutate(next);
                 }}
               >
@@ -171,6 +194,7 @@ export function OmsCodDetailPage() {
               </select>
             </label>
           </div>
+          )
         }
       />
 

@@ -17,6 +17,7 @@ import { Modal } from '../components/Modal';
 import { TextField } from '../components/TextField';
 import { useToast } from '../components/ToastProvider';
 import { useAuth } from '../auth/AuthContext';
+import { hasFinanceLevel } from '../lib/finance-access';
 import { OmsEditShippingFeeModal } from '../components/oms/OmsEditShippingFeeModal';
 import { CancelShipmentModal } from '../components/oms/CancelShipmentModal';
 import { QK } from '../constants/query-keys';
@@ -99,7 +100,8 @@ export function OmsOrderDetailPage() {
   const codQuery = useQuery({
     queryKey: ['cod-by-order', id],
     queryFn: () => CodApi.byOrder(id),
-    enabled: !!id,
+    // FIN-0002: COD is read only by finance readers and operators.
+    enabled: !!id && hasFinanceLevel(user?.role, 'cod-read'),
   });
 
   const canSeeCarrierCost =
@@ -368,7 +370,7 @@ export function OmsOrderDetailPage() {
   const canCancel = isOmsAdminCancellableStatus(order.status);
   const canCreateReturn = isOmsReturnEligibleStatus(order.status);
   const canDelete = isOmsOrderDeletable(order.status);
-  const canRetryCod = order.codGenerationStatus === 'failed';
+  const canRetryCod = order.codGenerationStatus === 'failed' && hasFinanceLevel(user?.role, 'write');
   const canEditShippingFee =
     !user ||
     user?.role === 'super_admin' ||

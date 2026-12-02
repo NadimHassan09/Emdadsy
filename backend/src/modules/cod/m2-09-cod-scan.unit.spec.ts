@@ -113,13 +113,14 @@ describe('M2-09 B — paid out cannot be set by scan', () => {
     const call = service.setStatusByScan(admin() as any, 'EMD-2025-00001', 'paid_out' as any);
     await expect(call).rejects.toBeInstanceOf(BadRequestException);
     await expect(service.setStatusByScan(admin() as any, 'EMD-2025-00001', 'paid_out' as any)).rejects.toThrow(
-      /paid out.*scan[\s\S]*تم الصرف/i,
+      /Pending or Available[\s\S]*معلق/,
     );
     expect(prisma.codRecord.update).not.toHaveBeenCalled();
     expect(prisma.omsOrderEvent.create).not.toHaveBeenCalled();
   });
 
-  it.each(['pending', 'available', 'returned'])('B2: status-by-scan with %s works as before', async (status) => {
+  // FIN-0043: only Pending and Available can be set by staff; Returned comes from the return flow.
+  it.each(['pending', 'available'])('B2: status-by-scan with %s works as before', async (status) => {
     const prisma = fakePrisma([ORDER_A], { 'oms-1': { id: 'cod-1', status: 'paid_out', companyId: CLIENT_A } });
     const { service } = build(prisma);
     const setStatus = jest.spyOn(service, 'setStatus').mockResolvedValue({} as any);
@@ -128,14 +129,17 @@ describe('M2-09 B — paid out cannot be set by scan', () => {
     expect(setStatus).toHaveBeenCalledWith('cod-1', expect.anything(), status);
   });
 
-  it('B3: the manual change to paid_out (record page and "Set N selected") still works and sets paidOutAt', async () => {
+  it('FIN-0043 B3: paid_out by hand is refused on the record page and for selected records; nothing written', async () => {
     const prisma = fakePrisma([ORDER_A], COD_A);
-    prisma.codRecord.update.mockResolvedValue({ id: 'cod-1', omsOrderId: 'oms-1', companyId: CLIENT_A });
     const { service } = build(prisma);
-    await service.setStatus('cod-1', admin() as any, 'paid_out' as any).catch(() => undefined); // serialize() may need more fields
-    expect(prisma.codRecord.update).toHaveBeenCalledWith(
-      expect.objectContaining({ data: expect.objectContaining({ status: 'paid_out', paidOutAt: expect.any(Date) }) }),
-    );
+    await expect(service.setStatus('cod-1', admin() as any, 'paid_out' as any)).rejects.toBeInstanceOf(BadRequestException);
+    expect(prisma.codRecord.update).not.toHaveBeenCalled();
+  });
+  it('FIN-0043 scan path refuses returned', async () => {
+    const prisma = fakePrisma([ORDER_A], COD_A);
+    const { service } = build(prisma);
+    await expect(service.setStatusByScan(admin() as any, 'EMD-2025-00001', 'returned' as any)).rejects.toBeInstanceOf(BadRequestException);
+    expect(prisma.codRecord.update).not.toHaveBeenCalled();
   });
 });
 

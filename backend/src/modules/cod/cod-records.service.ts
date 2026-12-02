@@ -17,6 +17,8 @@ import { AuthPrincipal } from '../../common/auth/current-user.types';
 import { readCompanyIdCatalogFilter } from '../../common/auth/company-read-scope';
 import { CompanyAccessService } from '../../common/company-access/company-access.service';
 import { InvalidStateException } from '../../common/errors/domain-exceptions';
+import { assertFinanceLevel } from '../../common/auth/finance-level.guard';
+import { assertStaffCodTransition, isStaffCodStatus } from './cod-staff-status.rule';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { withTenantRls } from '../../common/prisma/tenant-rls';
 import { resolveBranding } from '../../pdf/branding';
@@ -25,7 +27,12 @@ import { CreateCodAdjustmentDto } from './dto/cod.dto';
 import { ListCodRecordsQueryDto } from './dto/list-cod-records-query.dto';
 import { RealtimeService } from '../realtime/realtime.service';
 import { buildTabularExport } from '../../common/utils/tabular-export.util';
-import { buildCodRecordWhere } from './cod-list-filter.util';
+import {
+  buildCodRecordWhere,
+  buildCodStatusCountWhere,
+  toCodStatusCounts,
+  type CodListFilterInput,
+} from './cod-list-filter.util';
 import {
   buildCodPdfFooterTemplate,
   buildCodReportHtml,
@@ -162,12 +169,16 @@ export class CodRecordsService {
   }
 
   private resolveListWhere(user: AuthPrincipal, query: ListCodRecordsQueryDto) {
+    return buildCodRecordWhere(this.resolveListFilter(user, query));
+  }
+
+  private resolveListFilter(user: AuthPrincipal, query: ListCodRecordsQueryDto): CodListFilterInput {
     const companyId = readCompanyIdCatalogFilter(
       this.companyAccess,
       user,
       query.companyId,
     );
-    return buildCodRecordWhere({
+    return {
       companyId,
       status: query.status,
       omsOrderId: query.omsOrderId,
@@ -176,7 +187,7 @@ export class CodRecordsService {
       createdTo: query.createdTo,
       amountMin: query.amountMin,
       amountMax: query.amountMax,
-    });
+    };
   }
 
   async list(user: AuthPrincipal, query: ListCodRecordsQueryDto) {
@@ -200,6 +211,15 @@ export class CodRecordsService {
         offset: query.offset,
       };
     });
+  }
+
+  /** FIN-0210: count per status for the current filters (the status filter itself is ignored). */
+  async statusCounts(user: AuthPrincipal, query: ListCodRecordsQueryDto) {
+    const where = buildCodStatusCountWhere(this.resolveListFilter(user, query));
+    const rows = await withTenantRls(this.prisma, user, (tx) =>
+      tx.codRecord.groupBy({ by: ['status'], where, _count: { _all: true } }),
+    );
+    return toCodStatusCounts(rows);
   }
 
   private async loadExportDataset(
@@ -472,6 +492,7 @@ export class CodRecordsService {
   }
 
   async retryGeneration(omsOrderId: string, user: AuthPrincipal) {
+    assertFinanceLevel(user, 'write');
     return this.generateForDeliveredOrder(user, omsOrderId);
   }
 
@@ -720,12 +741,9 @@ export class CodRecordsService {
     status: CodRecordStatus;
     message: string;
   }> {
-    if (status === 'paid_out') {
-      throw new BadRequestException(
-        'Paid out cannot be set by scan. Change it on the COD record, or select the records and use "Set selected". / ' +
-          'لا يمكن تعيين "تم الصرف" بالمسح. غيّرها من سجل التحصيل، أو حدّد السجلات واستخدم "تعيين المحدد".',
-      );
-    }
+    // FIN-0002 / FIN-0043: checked before the lookup, so a refused request reads nothing.
+    assertFinanceLevel(user, 'cod-status');
+    if (!isStaffCodStatus(status)) assertStaffCodTransition('pending', status);
 
     const { order, record } = await this.findCodByScanCode(user, rawCode);
     const orderNumber = order.orderNumber;
@@ -761,6 +779,8 @@ export class CodRecordsService {
     const existing = await this.prisma.codRecord.findUnique({ where: { id } });
     if (!existing) throw new NotFoundException('COD record not found.');
     this.companyAccess.validateResourceOwnership(user, existing);
+    assertFinanceLevel(user, 'cod-status');
+    assertStaffCodTransition(existing.status, status);
 
     if (existing.status === status) {
       const full = await this.prisma.codRecord.findUnique({
@@ -770,21 +790,11 @@ export class CodRecordsService {
       return serialize(full!);
     }
 
+    // Only pending <-> available reaches this point (FIN-0043).
     const now = new Date();
-    const availableAt =
-      status === 'pending' || status === 'returned'
-        ? null
-        : status === 'available'
-          ? existing.availableAt ?? now
-          : existing.availableAt ?? now;
-    const paidOutAt = status === 'paid_out' ? existing.paidOutAt ?? now : null;
-
-    const legacyCodStatus =
-      status === 'pending' || status === 'returned'
-        ? 'pending'
-        : status === 'available'
-          ? 'collected'
-          : 'remitted';
+    const availableAt = status === 'available' ? existing.availableAt ?? now : null;
+    const paidOutAt = null;
+    const legacyCodStatus = status === 'available' ? 'collected' : 'pending';
 
     const updated = await withTenantRls(this.prisma, user, async (tx) => {
       const row = await tx.codRecord.update({
@@ -809,13 +819,7 @@ export class CodRecordsService {
           codStatus: legacyCodStatus,
           ...(status === 'available'
             ? { codCollectedAt: existing.availableAt ?? now }
-            : {}),
-          ...(status === 'paid_out'
-            ? { codRemittedAt: existing.paidOutAt ?? now }
-            : {}),
-          ...(status === 'pending' || status === 'returned'
-            ? { codCollectedAt: null, codRemittedAt: null }
-            : {}),
+            : { codCollectedAt: null, codRemittedAt: null }),
         },
       });
       return row;
@@ -834,6 +838,7 @@ export class CodRecordsService {
     user: AuthPrincipal,
     dto: CreateCodAdjustmentDto,
   ) {
+    assertFinanceLevel(user, 'write');
     const existing = await this.prisma.codRecord.findUnique({ where: { id } });
     if (!existing) throw new NotFoundException('COD record not found.');
     this.companyAccess.validateResourceOwnership(user, existing);

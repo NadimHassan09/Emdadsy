@@ -4,47 +4,18 @@
 
 | Status | Leaves | All nodes |
 | --- | --- | --- |
-| proposed | 0 | 21 |
-| analysing | 101 | 101 |
-| needs-decision | 30 | 30 |
+| proposed | 0 | 20 |
+| analysing | 131 | 131 |
+| needs-decision | 0 | 0 |
 | ready | 0 | 0 |
-| in-progress | 0 | 0 |
+| in-progress | 7 | 7 |
 | done | 0 | 0 |
-| dropped | 1 | 1 |
-| **total** | **132** | **153** |
+| dropped | 6 | 7 |
+| **total** | **144** | **165** |
 
-## Needs a decision (30)
+## Needs a decision (0)
 
-- FIN-0004 Settlement currency and conversion of non-USD amounts
-- FIN-0005 One rounding rule for every financial amount
-- FIN-0012 Billable weight and units of an order
-- FIN-0023 Custom weight policy of a pricing group is never saved
-- FIN-0024 Approval blocked when weight settings are incomplete
-- FIN-0032 When the shipping fee is fixed, and recalculation on edits
-- FIN-0049 Original and current amount; correction with mandatory reason
-- FIN-0050 Partial return: COD = delivered portion
-- FIN-0063 Fulfillment fee formula (base, weight steps, unit steps)
-- FIN-0064 Price preserved per order
-- FIN-0065 Plan templates / New Plan workflow
-- FIN-0068 Plan change during a cycle
-- FIN-0070 COD percentage fee
-- FIN-0076 "Left the warehouse" transition for OMS and outbound
-- FIN-0193 Cancel restores dispatched stock to its original locations by ledger movements
-- FIN-0197 Internal cancel does not wait for the carrier
-- FIN-0204 Cancel invalidates COD and revert restores it, consistently
-- FIN-0079 Outbound (not OMS) eligible when dispatched; never double with OMS
-- FIN-0083 Subscription while the plan is inactive or the company suspended
-- FIN-0099 Correcting a Settled settlement
-- FIN-0100 Cancelling an Issued settlement
-- FIN-0101 Undoing a wrong "Settled"
-- FIN-0102 Editing an Issued settlement and "finalize"
-- FIN-0103 Carried-forward amounts
-- FIN-0113 Request states and transitions
-- FIN-0152 Weight-based operational volume
-- FIN-0153 How volume is charged
-- FIN-0189 Deletion allowed only when no reference makes it unsafe
-- FIN-0208 Carrier corrections of Delivered are applied through the normal lifecycle
-- FIN-0209 Per-shipment switch to stop carrier updates
+_None._
 
 ## Ready to start (dependencies done) (0)
 
@@ -54,9 +25,15 @@ _None._
 
 _None._
 
-## In progress (0)
+## In progress (7)
 
-_None._
+- FIN-0002 Finance permissions enforced by the backend
+- FIN-0007 Finance database test suite runs in CI
+- FIN-0008 Problem-tree validator in CI
+- FIN-0210 Admin COD status cards show real counts
+- FIN-0043 Staff switch only Pending <-> Available; no manual Paid Out
+- FIN-0052 Client COD view shows only real COD records
+- FIN-0143 Client COD page read only
 
 ## Done (0)
 
