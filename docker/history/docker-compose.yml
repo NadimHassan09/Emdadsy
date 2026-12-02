@@ -1,0 +1,41 @@
+# EMDAD WMS: HISTORICAL database only (a restored production snapshot), kept apart from the
+# demo environment on purpose.
+#
+# Purpose: study historical data and, later, design audited corrections. It is NOT used to build
+# or test new features; that is the demo environment (docker-compose.yml, project emdad-demo).
+#
+#   docker compose -p emdad-history -f docker/history/docker-compose.yml up -d    start it
+#   docker compose -p emdad-history -f docker/history/docker-compose.yml exec history-db psql -U postgres -d emdad_history
+#   docker compose -p emdad-history -f docker/history/docker-compose.yml down     stop it (data is kept)
+#
+# Safety by design:
+# - Lives in its own folder and is always run with -p emdad-history, so the root .env
+#   (which selects the demo project) never applies to it. The volume name history_db_data
+#   cannot collide with the demo volume db_data even if the project name were wrong.
+# - Its own project name, so its own network, container and volume: nothing is shared with
+#   the demo environment, and the demo backend cannot even resolve this host name.
+# - No backend, no demo seed, no migrations, no published port.
+# - Plain PostgreSQL image without start-up scripts: a restored snapshot stays exactly as dumped.
+# - NEVER run `down -v` here: it deletes the restored historical data.
+
+name: emdad-history
+
+services:
+  history-db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: emdad_history
+    volumes:
+      - history_db_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres -d emdad_history"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    mem_limit: 1g
+
+volumes:
+  history_db_data:

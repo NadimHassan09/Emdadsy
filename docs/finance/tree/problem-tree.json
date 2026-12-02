@@ -1,0 +1,5314 @@
+{
+  "schemaVersion": 1,
+  "title": "Finance, Billing and COD: problem tree",
+  "nodes": [
+    {
+      "id": "ROOT",
+      "kind": "root",
+      "title": "A reliable, auditable, integrated COD, Billing and Settlement system",
+      "status": "proposed",
+      "parent": null,
+      "dependsOn": [],
+      "classification": null,
+      "why": "A reliable, auditable, integrated COD, Billing, and Settlement system that correctly calculates all financial obligations and balances for every future client and every future eligible order.",
+      "expected": "Every future client and eligible order produces correct, traceable COD, charges and settlements through every entry point; both portals show the same numbers in their own sign convention (TARGET.md).",
+      "affects": [],
+      "facts": [
+        {
+          "type": "requirement",
+          "evidence": "owner",
+          "ref": "TARGET.md section 1",
+          "text": "Root objective as stated by the owner (Prompt 2)."
+        }
+      ],
+      "decisions": [],
+      "historicalRefs": [],
+      "verify": "All leaf and parent regression tests pass together, plus the end-to-end scenarios in FIN-0160 run in the backend-db gate.",
+      "tests": [],
+      "notes": "Built 2026-12-01 from TARGET.md, CAPABILITIES.md and IMPACT-MAP.md. Historical cleanup is not in this tree (HISTORICAL-ANOMALIES.md)."
+    },
+    {
+      "id": "FIN-0001",
+      "kind": "area",
+      "title": "Foundations: access, money rules, audit, test harness",
+      "status": "proposed",
+      "parent": "ROOT",
+      "dependsOn": [],
+      "classification": "partial",
+      "why": "Every other branch relies on who may act, how money is rounded and converted, how history is kept and how finance behaviour is tested.",
+      "expected": "Shared rules exist once and are enforced by the backend and by CI.",
+      "affects": [
+        "PERM.finance",
+        "SVC.client-scrub",
+        "TEST.backend-db"
+      ],
+      "facts": [],
+      "decisions": [],
+      "historicalRefs": [],
+      "verify": "",
+      "tests": [],
+      "notes": ""
+    },
+    {
+      "id": "FIN-0002",
+      "kind": "leaf",
+      "title": "Finance permissions enforced by the backend",
+      "status": "analysing",
+      "parent": "FIN-0001",
+      "dependsOn": [],
+      "classification": "partial",
+      "why": "Any internal role except viewer can change COD status or adjust COD today.",
+      "expected": "Per D-007 and D-019: finance writes (COD corrections, plans, settlements) only super_admin, wh_manager, finance; finance reads also viewer; wh_operator may read COD records and switch Pending <-> Available (single, bulk, scan) and nothing else; inventory_controller refused (403). Test list: milestones/M1-TEST-PLAN.md.",
+      "affects": [
+        "API.cod",
+        "API.billing",
+        "API.settlements",
+        "PERM.finance"
+      ],
+      "facts": [
+        {
+          "type": "requirement",
+          "evidence": "owner",
+          "ref": "TARGET.md R-001",
+          "text": "Authorization is enforced in the backend, not only by hiding UI."
+        },
+        {
+          "type": "capability",
+          "evidence": "code",
+          "ref": "backend/src/modules/auth/strategies (typ client rejected)",
+          "text": "Internal and client tokens are separated by the JWT strategy."
+        },
+        {
+          "type": "defect",
+          "evidence": "code",
+          "ref": "backend/src/modules/cod/cod.controller.ts:18-118",
+          "text": "COD controller has no role guard; wh_operator can set COD status and add adjustments."
+        },
+        {
+          "type": "requirement",
+          "evidence": "owner",
+          "ref": "DECISIONS.md D-007 (approved)",
+          "text": "Writes: super_admin, wh_manager, finance; reads also viewer."
+        },
+        {
+          "type": "requirement",
+          "evidence": "owner",
+          "ref": "DECISIONS.md D-019 (approved, P8)",
+          "text": "wh_operator may view COD and switch Pending <-> Available, nothing else in finance."
+        }
+      ],
+      "decisions": [
+        "D-007",
+        "D-019"
+      ],
+      "historicalRefs": [],
+      "verify": "Guard unit tests per role (gate backend) and a database test that a forbidden role gets 403.",
+      "tests": [],
+      "notes": ""
+    },
+    {
+      "id": "FIN-0003",
+      "kind": "leaf",
+      "title": "Client responses never contain carrier cost, margin or drafts",
+      "status": "analysing",
+      "parent": "FIN-0001",
+      "dependsOn": [],
+      "classification": "partial",
+      "why": "Carrier cost is internal (R-041); a deny-list leaks any field whose name does not match.",
+      "expected": "Client finance responses are built from explicit allow-listed fields; a test fails if a carrier/margin field appears.",
+      "affects": [
+        "SVC.client-scrub",
+        "API.client-cod",
+        "API.client-settlements",
+        "API.client-billing"
+      ],
+      "facts": [
+        {
+          "type": "requirement",
+          "evidence": "owner",
+          "ref": "TARGET.md R-041, I-03",
+          "text": "Carrier cost is never shown to the client."
+        },
+        {
+          "type": "capability",
+          "evidence": "test",
+          "ref": "backend/src/modules/client-portal/shared/client-payload-scrub.ts:7",
+          "text": "Deny-list scrub with unit tests."
+        }
+      ],
+      "decisions": [],
+      "historicalRefs": [],
+      "verify": "Unit test of each client finance serializer against a payload containing internal fields.",
+      "tests": [],
+      "notes": ""
+    },
+    {
+      "id": "FIN-0004",
+      "kind": "leaf",
+      "title": "Settlement currency and conversion of non-USD amounts",
+      "status": "needs-decision",
+      "parent": "FIN-0001",
+      "dependsOn": [],
+      "classification": "broken",
+      "why": "Fees refuse orders whose currency differs from the fee currency, so those orders are never charged.",
+      "expected": "Per D-008: every client-facing amount (COD, order fees, shipping fee, subscription, COD fee, settlement) is USD only; carrier fees may be USD or SYP and stay internal. Open on this leaf: a new order entered in another currency.",
+      "affects": [
+        "SVC.shipping-fee",
+        "SVC.cod",
+        "SVC.settlements"
+      ],
+      "facts": [
+        {
+          "type": "defect",
+          "evidence": "code",
+          "ref": "backend/src/modules/shipping/shipping-fee.service.ts:303-310",
+          "text": "Order currency different from fee currency: fee refused."
+        },
+        {
+          "type": "capability",
+          "evidence": "code",
+          "ref": "backend/src/modules/cod/cod-records.service.ts:396-403",
+          "text": "SYP COD converted to USD account amount at creation with recorded rate."
+        },
+        {
+          "type": "requirement",
+          "evidence": "owner",
+          "ref": "DECISIONS.md D-008 (approved, P8)",
+          "text": "Client-facing amounts USD only; carrier fees USD or SYP, internal."
+        },
+        {
+          "type": "question",
+          "evidence": "uncertain",
+          "ref": "TARGET.md Q-11",
+          "text": "A new order entered in SYP (or another currency): refuse it, or convert at a recorded rate?"
+        }
+      ],
+      "decisions": [
+        "D-008"
+      ],
+      "historicalRefs": [
+        "H-011"
+      ],
+      "verify": "Unit tests of conversion with a recorded rate; database test of a non-USD order reaching a settlement.",
+      "tests": [],
+      "notes": ""
+    },
+    {
+      "id": "FIN-0005",
+      "kind": "leaf",
+      "title": "One rounding rule for every financial amount",
+      "status": "needs-decision",
+      "parent": "FIN-0001",
+      "dependsOn": [],
+      "classification": "partial",
+      "why": "Views must reconcile to the same total (R-131).",
+      "expected": "Waiting on Q-12 / D-008; one shared money helper used by every calculation.",
+      "affects": [
+        "SVC.settlements",
+        "SVC.billing-on-demand",
+        "SVC.shipping-fee"
+      ],
+      "facts": [
+        {
+          "type": "capability",
+          "evidence": "code",
+          "ref": "backend/src/modules/billing/on-demand/billing-fulfillment-pricing.util.ts:22-24",
+          "text": "roundMoney: half-up to 2 decimals in the fulfillment util."
+        },
+        {
+          "type": "question",
+          "evidence": "uncertain",
+          "ref": "TARGET.md Q-12",
+          "text": "Rounding per line half-up, totals = sum of rounded lines?"
+        }
+      ],
+      "decisions": [
+        "D-008"
+      ],
+      "historicalRefs": [],
+      "verify": "Unit tests (gate backend) for the rule (boundary values .005).",
+      "tests": [],
+      "notes": ""
+    },
+    {
+      "id": "FIN-0006",
+      "kind": "leaf",
+      "title": "Audit trail for every financial change",
+      "status": "analysing",
+      "parent": "FIN-0001",
+      "dependsOn": [],
+      "classification": "partial",
+      "why": "Financial history must never be destroyed (I-07); deletes today break it.",
+      "expected": "Every create/change/invalidate of COD, charges, plans and settlements records who, when, why, before and after.",
+      "affects": [
+        "SVC.cod",
+        "SVC.settlements",
+        "SVC.billing-plans",
+        "DB.cod",
+        "DB.settlement"
+      ],
+      "facts": [
+        {
+          "type": "requirement",
+          "evidence": "owner",
+          "ref": "TARGET.md I-07",
+          "text": "Reverts, corrections and status changes keep an audit trail."
+        },
+        {
+          "type": "capability",
+          "evidence": "code",
+          "ref": "backend/src/modules/cod/cod-records.service.ts:534-545",
+          "text": "COD changes write OmsOrderEvent rows."
+        },
+        {
+          "type": "capability",
+          "evidence": "code",
+          "ref": "backend/src/modules/billing/billing-audit.service.ts",
+          "text": "Billing audit service exists."
+        }
+      ],
+      "decisions": [],
+      "historicalRefs": [],
+      "verify": "Finance database suite (gate backend-db, FIN-0007): each mutation leaves one audit row with reason.",
+      "tests": [],
+      "notes": ""
+    },
+    {
+      "id": "FIN-0007",
+      "kind": "leaf",
+      "title": "Finance database test suite runs in CI",
+      "status": "analysing",
+      "parent": "FIN-0001",
+      "dependsOn": [],
+      "classification": "missing",
+      "why": "Database behaviour must be proven by an integration suite in CI (methodology); none exists for finance.",
+      "expected": "A test:integration:finance script, run by the backend-db job and part of \"CI result\".",
+      "affects": [
+        "TEST.backend-db"
+      ],
+      "facts": [
+        {
+          "type": "capability",
+          "evidence": "code",
+          "ref": "backend/package.json:19-22",
+          "text": "Integration suites in CI: sprint2, barcode, audit, inventory-warehouses only."
+        },
+        {
+          "type": "requirement",
+          "evidence": "owner",
+          "ref": "DECISIONS.md D-018 (approved, P8)",
+          "text": "Add test:integration:finance to the backend-db job."
+        }
+      ],
+      "decisions": [
+        "D-018"
+      ],
+      "historicalRefs": [],
+      "verify": "ci.yml runs the script; the tree validator check for done nodes accepts it. Test list: milestones/M1-TEST-PLAN.md.",
+      "tests": [],
+      "notes": ""
+    },
+    {
+      "id": "FIN-0008",
+      "kind": "leaf",
+      "title": "Problem-tree validator in CI",
+      "status": "analysing",
+      "parent": "FIN-0001",
+      "dependsOn": [],
+      "classification": "missing",
+      "why": "Keeps the tree and its generated views honest on every pull request.",
+      "expected": "Per D-018: a CI step inside the \"CI result\" gate runs node --test docs/finance/tools and node docs/finance/tools/tree.mjs check.",
+      "affects": [
+        "DOC.finance-tree"
+      ],
+      "facts": [
+        {
+          "type": "requirement",
+          "evidence": "owner",
+          "ref": "DECISIONS.md D-018 (approved, P8)",
+          "text": "Tree check and its self-tests run in CI."
+        }
+      ],
+      "decisions": [
+        "D-018"
+      ],
+      "historicalRefs": [],
+      "verify": "CI fails when problem-tree.json and generated/ disagree.",
+      "tests": [],
+      "notes": ""
+    },
+    {
+      "id": "FIN-0009",
+      "kind": "leaf",
+      "title": "Missing-value pattern: safe default, marker, notification, bulk correction",
+      "status": "analysing",
+      "parent": "FIN-0001",
+      "dependsOn": [],
+      "classification": "missing",
+      "why": "Owner principle: never crash, never guess, keep the fact that a value was missing, and let people fix it fast.",
+      "expected": "Waiting on D-009; then a shared marker per field, admin notification, filtered list and bulk edit.",
+      "affects": [
+        "SVC.notifications",
+        "SVC.shipping-fee",
+        "SVC.carrier-cost",
+        "ADMIN.oms-order"
+      ],
+      "facts": [
+        {
+          "type": "requirement",
+          "evidence": "owner",
+          "ref": "FINANCE-KNOWLEDGE.md section 0 (owner, 2026-12-01)",
+          "text": "Safe default + \"was missing\" marker + notify + bulk correction; no invented values."
+        },
+        {
+          "type": "capability",
+          "evidence": "code",
+          "ref": "backend/src/modules/notifications/notifications.service.ts:250",
+          "text": "Notification infrastructure for admins exists."
+        }
+      ],
+      "decisions": [
+        "D-009"
+      ],
+      "historicalRefs": [],
+      "verify": "Finance database suite (gate backend-db, FIN-0007): an order created without weight gets fee from weight 0, a marker and one admin notification.",
+      "tests": [],
+      "notes": ""
+    },
+    {
+      "id": "FIN-0010",
+      "kind": "area",
+      "title": "Order data completeness: every charge has its inputs",
+      "status": "proposed",
+      "parent": "ROOT",
+      "dependsOn": [
+        "FIN-0009"
+      ],
+      "classification": "partial",
+      "why": "Fees and COD can only be right if weight, units and payment data exist on every new order.",
+      "expected": "New products and orders cannot be created without the values charges need.",
+      "affects": [
+        "SVC.products",
+        "SVC.oms-orders",
+        "DB.product",
+        "DB.oms-order"
+      ],
+      "facts": [],
+      "decisions": [],
+      "historicalRefs": [],
+      "verify": "",
+      "tests": [],
+      "notes": ""
+    },
+    {
+      "id": "FIN-0011",
+      "kind": "leaf",
+      "title": "Weight required on new products",
+      "status": "analysing",
+      "parent": "FIN-0010",
+      "dependsOn": [],
+      "classification": "missing",
+      "why": "82 of 122 products have no weight, so 2,090 orders cannot be priced by weight.",
+      "expected": "Product create/edit (both portals, imports, API) refuses a missing weight; existing products follow FIN-0009.",
+      "affects": [
+        "SVC.products",
+        "ADMIN.products",
+        "CLIENT.products"
+      ],
+      "facts": [
+        {
+          "type": "requirement",
+          "evidence": "owner",
+          "ref": "FINANCE-KNOWLEDGE.md section 0",
+          "text": "Weight is required on new products and orders."
+        },
+        {
+          "type": "defect",
+          "evidence": "code",
+          "ref": "backend/src/modules/products/dto/create-product.dto.ts:95-106",
+          "text": "weightKg is optional in the product DTO."
+        }
+      ],
+      "decisions": [],
+      "historicalRefs": [
+        "H-001",
+        "H-002"
+      ],
+      "verify": "DTO unit test + database test for each product entry point.",
+      "tests": [],
+      "notes": ""
+    },
+    {
+      "id": "FIN-0012",
+      "kind": "leaf",
+      "title": "Billable weight and units of an order",
+      "status": "needs-decision",
+      "parent": "FIN-0010",
+      "dependsOn": [
+        "FIN-0011"
+      ],
+      "classification": "partial",
+      "why": "Fulfillment fee is by weight and units (R-022); today units are counted as distinct lines.",
+      "expected": "One function: weight = shipment weight if entered, else sum(product weight x qty); units = sum(qty). Waiting on Q-09a for the exact definition.",
+      "affects": [
+        "SVC.billing-on-demand",
+        "SVC.shipping-fee"
+      ],
+      "facts": [
+        {
+          "type": "capability",
+          "evidence": "code",
+          "ref": "backend/src/modules/billing/on-demand/billing-fulfillment-pricing.util.ts:13-17",
+          "text": "linesCount = number of SKU lines, weight = sum(qty x product weight)."
+        },
+        {
+          "type": "capability",
+          "evidence": "code",
+          "ref": "backend/src/modules/shipping/shipping-fee.service.ts:292",
+          "text": "Shipping fee uses its own billable weight function."
+        },
+        {
+          "type": "question",
+          "evidence": "uncertain",
+          "ref": "TARGET.md Q-09a",
+          "text": "Is order weight the sum of product weight x quantity, and units the sum of quantities?"
+        }
+      ],
+      "decisions": [
+        "D-005"
+      ],
+      "historicalRefs": [],
+      "verify": "Unit tests (gate backend) for the rule.",
+      "tests": [],
+      "notes": ""
+    },
+    {
+      "id": "FIN-0013",
+      "kind": "leaf",
+      "title": "Payment method and COD amount on every new order",
+      "status": "analysing",
+      "parent": "FIN-0010",
+      "dependsOn": [],
+      "classification": "unknown",
+      "why": "A delivered COD order needs a COD amount; COD 0 only for non-COD payment (R-016).",
+      "expected": "Every creation path stores a payment method; COD orders require COD amount > 0.",
+      "affects": [
+        "SVC.oms-orders",
+        "API.external",
+        "CLIENT.oms-create",
+        "ADMIN.oms-order"
+      ],
+      "facts": [
+        {
+          "type": "requirement",
+          "evidence": "owner",
+          "ref": "TARGET.md R-016",
+          "text": "Every order has a payment method; COD amount 0 only for non-COD payment."
+        },
+        {
+          "type": "assumption",
+          "evidence": "uncertain",
+          "text": "Creation paths may default the payment method; not yet traced (DTO field optional)."
+        }
+      ],
+      "decisions": [],
+      "historicalRefs": [
+        "H-003"
+      ],
+      "verify": "Database test per entry point (EP-01..05).",
+      "tests": [],
+      "notes": ""
+    },
+    {
+      "id": "FIN-0020",
+      "kind": "area",
+      "title": "Shipping fee charged to the client and carrier cost kept internal",
+      "status": "proposed",
+      "parent": "ROOT",
+      "dependsOn": [
+        "FIN-0010"
+      ],
+      "classification": "partial",
+      "why": "Shipping is a settlement deduction (R-040) and margin = fee - carrier cost (R-042).",
+      "expected": "Every new OMS order has a fee from Shipping Fee Rates (or a marked safe default) and a carrier cost or a \"missing\" marker.",
+      "affects": [
+        "SVC.shipping-fee",
+        "SVC.carrier-cost",
+        "DB.shipping-fee",
+        "DB.carrier"
+      ],
+      "facts": [],
+      "decisions": [],
+      "historicalRefs": [],
+      "verify": "",
+      "tests": [],
+      "notes": ""
+    },
+    {
+      "id": "FIN-0021",
+      "kind": "problem",
+      "title": "Shipping Fee Rates configuration is truthful",
+      "status": "proposed",
+      "parent": "FIN-0020",
+      "dependsOn": [],
+      "classification": "broken",
+      "why": "The page shows a policy that is not saved, so fees silently fail.",
+      "expected": "What the page shows is exactly what the backend uses.",
+      "affects": [
+        "ADMIN.shipping-fee-rates",
+        "API.shipping-fee"
+      ],
+      "facts": [],
+      "decisions": [],
+      "historicalRefs": [],
+      "verify": "",
+      "tests": [],
+      "notes": ""
+    },
+    {
+      "id": "FIN-0022",
+      "kind": "leaf",
+      "title": "Page shows invented weight defaults (10 kg, +per 5 kg)",
+      "status": "analysing",
+      "parent": "FIN-0021",
+      "dependsOn": [],
+      "classification": "broken",
+      "why": "Admins believe the policy is configured while the backend has none.",
+      "expected": "Unsaved values are shown as \"not configured\"; the calculator explains what is missing.",
+      "affects": [
+        "ADMIN.shipping-fee-rates"
+      ],
+      "facts": [
+        {
+          "type": "defect",
+          "evidence": "code",
+          "ref": "frontend/src/pages/shipping/ShippingFeeRatePage.tsx:118-130",
+          "text": "useState defaults 10/5 and fallback when the backend returns null."
+        }
+      ],
+      "decisions": [],
+      "historicalRefs": [
+        "H-006"
+      ],
+      "verify": "Page unit test (gate frontend) with null settings.",
+      "tests": [],
+      "notes": ""
+    },
+    {
+      "id": "FIN-0023",
+      "kind": "leaf",
+      "title": "Custom weight policy of a pricing group is never saved",
+      "status": "needs-decision",
+      "parent": "FIN-0021",
+      "dependsOn": [],
+      "classification": "broken",
+      "why": "A \"custom\" group is priced with the global settings without anyone knowing.",
+      "expected": "Either the custom policy is stored and used by the fee calculation, or the option is removed (owner choice).",
+      "affects": [
+        "ADMIN.shipping-fee-rates",
+        "API.shipping-fee",
+        "DB.shipping-fee"
+      ],
+      "facts": [
+        {
+          "type": "defect",
+          "evidence": "code",
+          "ref": "frontend/src/pages/shipping/ShippingFeeRatePage.tsx:232-235",
+          "text": "Custom policy state only displayed, not sent."
+        },
+        {
+          "type": "defect",
+          "evidence": "code",
+          "ref": "backend/src/modules/shipping/dto/shipping-fee.dto.ts:70-96",
+          "text": "Group DTO has no policy fields."
+        },
+        {
+          "type": "question",
+          "evidence": "uncertain",
+          "text": "Should a pricing group be able to override the global weight policy?"
+        }
+      ],
+      "decisions": [],
+      "historicalRefs": [],
+      "verify": "Unit test of the request body (gate frontend) and of fee calculation per group (gate backend).",
+      "tests": [],
+      "notes": ""
+    },
+    {
+      "id": "FIN-0024",
+      "kind": "leaf",
+      "title": "Approval blocked when weight settings are incomplete",
+      "status": "needs-decision",
+      "parent": "FIN-0021",
+      "dependsOn": [
+        "FIN-0009"
+      ],
+      "classification": "broken",
+      "why": "With an active group and empty settings, approving any order throws.",
+      "expected": "Follows D-009: approval continues with the safe default and a marker, or is blocked with a clear admin message (owner choice).",
+      "affects": [
+        "SVC.shipping-fee",
+        "SVC.oms-orders"
+      ],
+      "facts": [
+        {
+          "type": "defect",
+          "evidence": "code",
+          "ref": "backend/src/modules/shipping/shipping-fee.service.ts:264-273",
+          "text": "lock: true throws \"Shipping fee weight settings are incomplete.\""
+        },
+        {
+          "type": "question",
+          "evidence": "uncertain",
+          "text": "Block approval or approve with a marked safe default when the fee cannot be computed?"
+        }
+      ],
+      "decisions": [
+        "D-009"
+      ],
+      "historicalRefs": [],
+      "verify": "Finance database suite (gate backend-db, FIN-0007): approve with incomplete settings.",
+      "tests": [],
+      "notes": ""
+    },
+    {
+      "id": "FIN-0025",
+      "kind": "problem",
+      "title": "Every OMS creation path stores a fee or a marked default",
+      "status": "proposed",
+      "parent": "FIN-0020",
+      "dependsOn": [
+        "FIN-0021",
+        "FIN-0012"
+      ],
+      "classification": "partial",
+      "why": "All OMS paths share OmsOrdersService.create, which skips the fee silently.",
+      "expected": "Each entry point produces the same fee for the same order, or the marker from FIN-0031.",
+      "affects": [
+        "SVC.oms-orders",
+        "SVC.shipping-fee"
+      ],
+      "facts": [
+        {
+          "type": "capability",
+          "evidence": "code",
+          "ref": "backend/src/modules/oms/oms-orders.service.ts:911",
+          "text": "EP-01..05 all call OmsOrdersService.create -> syncClientRate."
+        }
+      ],
+      "decisions": [],
+      "historicalRefs": [],
+      "verify": "",
+      "tests": [],
+      "notes": ""
+    },
+    {
+      "id": "FIN-0031",
+      "kind": "leaf",
+      "title": "Fee skip reasons are recorded and notified",
+      "status": "analysing",
+      "parent": "FIN-0025",
+      "dependsOn": [
+        "FIN-0009"
+      ],
+      "classification": "missing",
+      "why": "no_configuration, missing_weight, no_rate and currency_mismatch return without trace.",
+      "expected": "The skip reason is stored on the order as a marker, the admin is notified, and a filtered list shows the orders.",
+      "affects": [
+        "SVC.shipping-fee",
+        "SVC.notifications",
+        "ADMIN.oms-order"
+      ],
+      "facts": [
+        {
+          "type": "defect",
+          "evidence": "code",
+          "ref": "backend/src/modules/shipping/shipping-fee.service.ts:259-311",
+          "text": "Non-lock path returns {applied:false, reason} and stores nothing."
+        }
+      ],
+      "decisions": [
+        "D-009"
+      ],
+      "historicalRefs": [
+        "H-005"
+      ],
+      "verify": "Finance database suite (gate backend-db, FIN-0007): one case per skip reason.",
+      "tests": [],
+      "notes": ""
+    },
+    {
+      "id": "FIN-0026",
+      "kind": "leaf",
+      "title": "Fee on create: Admin OMS create page (EP-01)",
+      "status": "analysing",
+      "parent": "FIN-0025",
+      "dependsOn": [
+        "FIN-0031"
+      ],
+      "classification": "partial",
+      "why": "Regression guard: this path must keep reaching the shared fee step.",
+      "expected": "An order created through this path has the same fee (or marker) as through the admin page.",
+      "affects": [
+        "ADMIN.oms-order",
+        "API.oms",
+        "SVC.shipping-fee"
+      ],
+      "facts": [
+        {
+          "type": "capability",
+          "evidence": "code",
+          "ref": "backend/src/modules/oms/oms-orders.service.ts:565",
+          "text": "Reaches OmsOrdersService.create, which calls syncClientRate."
+        }
+      ],
+      "decisions": [],
+      "historicalRefs": [],
+      "verify": "Finance database suite (gate backend-db, FIN-0007): create through this entry point and assert fee or marker.",
+      "tests": [],
+      "notes": ""
+    },
+    {
+      "id": "FIN-0027",
+      "kind": "leaf",
+      "title": "Fee on create: Client portal OMS create (EP-02)",
+      "status": "analysing",
+      "parent": "FIN-0025",
+      "dependsOn": [
+        "FIN-0031"
+      ],
+      "classification": "partial",
+      "why": "Regression guard: this path must keep reaching the shared fee step.",
+      "expected": "An order created through this path has the same fee (or marker) as through the admin page.",
+      "affects": [
+        "CLIENT.oms-create",
+        "API.client-oms",
+        "SVC.shipping-fee"
+      ],
+      "facts": [
+        {
+          "type": "capability",
+          "evidence": "code",
+          "ref": "backend/src/modules/client-portal/oms/client-oms-orders.service.ts:258",
+          "text": "Reaches OmsOrdersService.create, which calls syncClientRate."
+        }
+      ],
+      "decisions": [],
+      "historicalRefs": [],
+      "verify": "Finance database suite (gate backend-db, FIN-0007): create through this entry point and assert fee or marker.",
+      "tests": [],
+      "notes": ""
+    },
+    {
+      "id": "FIN-0028",
+      "kind": "leaf",
+      "title": "Fee on create: Client Excel import (EP-03)",
+      "status": "analysing",
+      "parent": "FIN-0025",
+      "dependsOn": [
+        "FIN-0031"
+      ],
+      "classification": "partial",
+      "why": "Regression guard: this path must keep reaching the shared fee step.",
+      "expected": "An order created through this path has the same fee (or marker) as through the admin page.",
+      "affects": [
+        "CLIENT.oms-create",
+        "SVC.shipping-fee"
+      ],
+      "facts": [
+        {
+          "type": "capability",
+          "evidence": "code",
+          "ref": "backend/src/modules/client-portal/order-import/oms-client-import.service.ts:329",
+          "text": "Reaches OmsOrdersService.create, which calls syncClientRate."
+        }
+      ],
+      "decisions": [],
+      "historicalRefs": [],
+      "verify": "Finance database suite (gate backend-db, FIN-0007): create through this entry point and assert fee or marker.",
+      "tests": [],
+      "notes": ""
+    },
+    {
+      "id": "FIN-0029",
+      "kind": "leaf",
+      "title": "Fee on create: Admin CSV import (EP-04)",
+      "status": "analysing",
+      "parent": "FIN-0025",
+      "dependsOn": [
+        "FIN-0031"
+      ],
+      "classification": "partial",
+      "why": "Regression guard: this path must keep reaching the shared fee step.",
+      "expected": "An order created through this path has the same fee (or marker) as through the admin page.",
+      "affects": [
+        "API.oms",
+        "SVC.shipping-fee"
+      ],
+      "facts": [
+        {
+          "type": "capability",
+          "evidence": "code",
+          "ref": "backend/src/modules/oms/oms-orders-csv.service.ts:310",
+          "text": "Reaches OmsOrdersService.create, which calls syncClientRate."
+        }
+      ],
+      "decisions": [],
+      "historicalRefs": [],
+      "verify": "Finance database suite (gate backend-db, FIN-0007): create through this entry point and assert fee or marker.",
+      "tests": [],
+      "notes": ""
+    },
+    {
+      "id": "FIN-0030",
+      "kind": "leaf",
+      "title": "Fee on create: External API v1/oms (EP-05)",
+      "status": "analysing",
+      "parent": "FIN-0025",
+      "dependsOn": [
+        "FIN-0031"
+      ],
+      "classification": "partial",
+      "why": "Regression guard: this path must keep reaching the shared fee step.",
+      "expected": "An order created through this path has the same fee (or marker) as through the admin page.",
+      "affects": [
+        "API.external",
+        "SVC.shipping-fee"
+      ],
+      "facts": [
+        {
+          "type": "capability",
+          "evidence": "code",
+          "ref": "backend/src/modules/client-portal/external-api/external-oms.service.ts:158",
+          "text": "Reaches OmsOrdersService.create, which calls syncClientRate."
+        }
+      ],
+      "decisions": [],
+      "historicalRefs": [],
+      "verify": "Finance database suite (gate backend-db, FIN-0007): create through this entry point and assert fee or marker.",
+      "tests": [],
+      "notes": ""
+    },
+    {
+      "id": "FIN-0032",
+      "kind": "leaf",
+      "title": "When the shipping fee is fixed, and recalculation on edits",
+      "status": "needs-decision",
+      "parent": "FIN-0020",
+      "dependsOn": [],
+      "classification": "partial",
+      "why": "The fee is locked at approval and recomputed on destination change; the target asks to preserve the applicable price (R-023).",
+      "expected": "Waiting on Q-08 / D-004.",
+      "affects": [
+        "SVC.shipping-fee",
+        "SVC.oms-orders"
+      ],
+      "facts": [
+        {
+          "type": "capability",
+          "evidence": "code",
+          "ref": "backend/src/modules/shipping/shipping-fee.service.ts:345-355",
+          "text": "clientShippingRateAppliedAt lock; later rate edits do not rewrite it."
+        },
+        {
+          "type": "capability",
+          "evidence": "code",
+          "ref": "backend/src/modules/oms/oms-orders.service.ts:1083",
+          "text": "Approve locks; destination edit recomputes."
+        },
+        {
+          "type": "question",
+          "evidence": "uncertain",
+          "ref": "TARGET.md Q-08",
+          "text": "At which moment is the price fixed?"
+        }
+      ],
+      "decisions": [
+        "D-004"
+      ],
+      "historicalRefs": [],
+      "verify": "Finance database suite (gate backend-db, FIN-0007): rate change after lock does not change the order fee.",
+      "tests": [],
+      "notes": ""
+    },
+    {
+      "id": "FIN-0033",
+      "kind": "leaf",
+      "title": "Shipping fee for non-USD orders",
+      "status": "analysing",
+      "parent": "FIN-0020",
+      "dependsOn": [
+        "FIN-0004"
+      ],
+      "classification": "broken",
+      "why": "Currency mismatch refuses the fee.",
+      "expected": "Follows D-008.",
+      "affects": [
+        "SVC.shipping-fee"
+      ],
+      "facts": [
+        {
+          "type": "defect",
+          "evidence": "code",
+          "ref": "backend/src/modules/shipping/shipping-fee.service.ts:303-310",
+          "text": "Mismatch returns currency_mismatch / throws on lock."
+        }
+      ],
+      "decisions": [],
+      "historicalRefs": [],
+      "verify": "Finance database suite (gate backend-db, FIN-0007).",
+      "tests": [],
+      "notes": ""
+    },
+    {
+      "id": "FIN-0034",
+      "kind": "problem",
+      "title": "Carrier cost: one stored value per order, internal only",
+      "status": "proposed",
+      "parent": "FIN-0020",
+      "dependsOn": [],
+      "classification": "partial",
+      "why": "Margin needs exactly one carrier cost per order (R-041, R-042).",
+      "expected": "One effective carrier cost per order with source and history; admin-only.",
+      "affects": [
+        "SVC.carrier-cost",
+        "DB.carrier"
+      ],
+      "facts": [],
+      "decisions": [],
+      "historicalRefs": [],
+      "verify": "",
+      "tests": [],
+      "notes": ""
+    },
+    {
+      "id": "FIN-0035",
+      "kind": "leaf",
+      "title": "Single effective carrier cost (carrier value vs manual override)",
+      "status": "analysing",
+      "parent": "FIN-0034",
+      "dependsOn": [],
+      "classification": "partial",
+      "why": "Cost lives in CarrierShipment.shippingCost and in rawResultMeta.carrierCostUsd; readers must agree.",
+      "expected": "One function returns the effective cost and its source; every reader uses it.",
+      "affects": [
+        "SVC.carrier-cost",
+        "SVC.settlements"
+      ],
+      "facts": [
+        {
+          "type": "capability",
+          "evidence": "code",
+          "ref": "backend/src/modules/billing/on-demand/billing-on-demand.service.ts:473-490",
+          "text": "Manual override preferred over carrier value when reading."
+        },
+        {
+          "type": "capability",
+          "evidence": "code",
+          "ref": "backend/src/modules/oms/oms-orders.service.ts:2985",
+          "text": "Manual override stored in rawResultMeta."
+        }
+      ],
+      "decisions": [],
+      "historicalRefs": [],
+      "verify": "Unit tests (gate backend) for the rule.",
+      "tests": [],
+      "notes": ""
+    },
+    {
+      "id": "FIN-0036",
+      "kind": "leaf",
+      "title": "Late or repeated carrier cost updates are idempotent",
+      "status": "analysing",
+      "parent": "FIN-0034",
+      "dependsOn": [],
+      "classification": "partial",
+      "why": "Webhooks can arrive late or twice (R-141).",
+      "expected": "The same event never changes the cost twice; an older event never overwrites a newer value; manual overrides are not silently replaced.",
+      "affects": [
+        "SVC.carrier-cost",
+        "SVC.shipping-tracking"
+      ],
+      "facts": [
+        {
+          "type": "capability",
+          "evidence": "test",
+          "ref": "backend/src/modules/shipping/carrier-cost.update.ts",
+          "text": "Cost extraction rules and history table with unit tests."
+        }
+      ],
+      "decisions": [],
+      "historicalRefs": [],
+      "verify": "Existing carrier-cost.update.unit.spec.ts plus a database replay test.",
+      "tests": [],
+      "notes": ""
+    },
+    {
+      "id": "FIN-0037",
+      "kind": "leaf",
+      "title": "Missing carrier cost is flagged",
+      "status": "analysing",
+      "parent": "FIN-0034",
+      "dependsOn": [
+        "FIN-0009"
+      ],
+      "classification": "missing",
+      "why": "1,751 of 1,790 active shipments have no cost; margin would be wrong silently.",
+      "expected": "Orders without carrier cost carry the D-009 marker and are listed for entry.",
+      "affects": [
+        "SVC.carrier-cost",
+        "ADMIN.settlements"
+      ],
+      "facts": [],
+      "decisions": [
+        "D-009"
+      ],
+      "historicalRefs": [
+        "H-007"
+      ],
+      "verify": "Finance database suite (gate backend-db, FIN-0007).",
+      "tests": [],
+      "notes": ""
+    },
+    {
+      "id": "FIN-0038",
+      "kind": "leaf",
+      "title": "Margin = shipping fee - carrier cost, admin only",
+      "status": "analysing",
+      "parent": "FIN-0034",
+      "dependsOn": [
+        "FIN-0035",
+        "FIN-0003"
+      ],
+      "classification": "partial",
+      "why": "Example: $3 fee, $2 carrier, $1 margin; x10 = 30/20/10.",
+      "expected": "Margin per line and per settlement for admins; never in client responses.",
+      "affects": [
+        "SVC.settlements",
+        "ADMIN.settlements"
+      ],
+      "facts": [
+        {
+          "type": "requirement",
+          "evidence": "owner",
+          "ref": "TARGET.md R-042",
+          "text": "Margin = fee - carrier cost, admin only."
+        },
+        {
+          "type": "capability",
+          "evidence": "code",
+          "ref": "backend/src/modules/billing/on-demand/billing-on-demand.service.ts:884-888",
+          "text": "Margin computed inside on-demand breakdown only."
+        }
+      ],
+      "decisions": [],
+      "historicalRefs": [],
+      "verify": "Unit tests (gate backend) for the rule with the target example.",
+      "tests": [],
+      "notes": ""
+    },
+    {
+      "id": "FIN-0039",
+      "kind": "leaf",
+      "title": "Admin fee and carrier cost edits carry a reason and audit",
+      "status": "analysing",
+      "parent": "FIN-0020",
+      "dependsOn": [
+        "FIN-0006"
+      ],
+      "classification": "partial",
+      "why": "Manual edits change what the client pays.",
+      "expected": "Every manual change records reason, who, when, before and after; blocked once the order is in a Settled settlement.",
+      "affects": [
+        "SVC.oms-orders",
+        "ADMIN.oms-order"
+      ],
+      "facts": [
+        {
+          "type": "capability",
+          "evidence": "code",
+          "ref": "backend/src/modules/oms/oms-orders.service.ts:2849",
+          "text": "adjustShippingFee / adjustCarrierCost exist."
+        }
+      ],
+      "decisions": [],
+      "historicalRefs": [],
+      "verify": "Finance database suite (gate backend-db, FIN-0007).",
+      "tests": [],
+      "notes": ""
+    },
+    {
+      "id": "FIN-0040",
+      "kind": "area",
+      "title": "COD lifecycle follows the order and is never lost",
+      "status": "proposed",
+      "parent": "ROOT",
+      "dependsOn": [
+        "FIN-0001"
+      ],
+      "classification": "partial",
+      "why": "COD is what Emdad owes the client; it must exist exactly when the order is delivered and keep its history.",
+      "expected": "W-01 in TARGET.md holds on every path.",
+      "affects": [
+        "SVC.cod",
+        "DB.cod",
+        "SVC.oms-returns",
+        "SVC.auto-return"
+      ],
+      "facts": [],
+      "decisions": [],
+      "historicalRefs": [],
+      "verify": "",
+      "tests": [],
+      "notes": ""
+    },
+    {
+      "id": "FIN-0041",
+      "kind": "leaf",
+      "title": "COD generated on every delivered path",
+      "status": "analysing",
+      "parent": "FIN-0040",
+      "dependsOn": [
+        "FIN-0013"
+      ],
+      "classification": "partial",
+      "why": "The webhook path only logs failures.",
+      "expected": "Admin single, bulk, webhook/polling and return-pending -> delivered all create exactly one COD record for a COD order.",
+      "affects": [
+        "SVC.cod",
+        "SVC.auto-return",
+        "SVC.oms-orders"
+      ],
+      "facts": [
+        {
+          "type": "requirement",
+          "evidence": "owner",
+          "ref": "TARGET.md R-010",
+          "text": "A COD record is generated when an OMS order is delivered."
+        },
+        {
+          "type": "capability",
+          "evidence": "code",
+          "ref": "backend/src/modules/cod/cod-records.service.ts:380-388",
+          "text": "Idempotent on omsOrderId (unique)."
+        },
+        {
+          "type": "defect",
+          "evidence": "code",
+          "ref": "backend/src/modules/shipping/shipping-auto-return.service.ts:996-1000",
+          "text": "Webhook path catches and logs only."
+        }
+      ],
+      "decisions": [],
+      "historicalRefs": [
+        "H-008"
+      ],
+      "verify": "Finance database suite (gate backend-db, FIN-0007): deliver through each path, twice, assert one record.",
+      "tests": [],
+      "notes": ""
+    },
+    {
+      "id": "FIN-0042",
+      "kind": "leaf",
+      "title": "COD generation failure is visible and retryable",
+      "status": "analysing",
+      "parent": "FIN-0040",
+      "dependsOn": [
+        "FIN-0041"
+      ],
+      "classification": "partial",
+      "why": "Zero amount or missing FX throw before the status is set on some paths.",
+      "expected": "Every failure sets codGenerationStatus failed with a reason, notifies admins, and retry works.",
+      "affects": [
+        "SVC.cod",
+        "ADMIN.cod"
+      ],
+      "facts": [
+        {
+          "type": "defect",
+          "evidence": "code",
+          "ref": "backend/src/modules/cod/cod-records.service.ts:390-403",
+          "text": "Zero amount / missing FX throw before the try block."
+        }
+      ],
+      "decisions": [],
+      "historicalRefs": [
+        "H-008"
+      ],
+      "verify": "Finance database suite (gate backend-db, FIN-0007).",
+      "tests": [],
+      "notes": ""
+    },
+    {
+      "id": "FIN-0043",
+      "kind": "leaf",
+      "title": "Staff switch only Pending <-> Available; no manual Paid Out",
+      "status": "analysing",
+      "parent": "FIN-0040",
+      "dependsOn": [
+        "FIN-0002"
+      ],
+      "classification": "broken",
+      "why": "Any status, including Paid out and Returned, can be set by select, bulk or API, and Paid out can be undone.",
+      "expected": "The only staff-writable COD change is Pending <-> Available (single, bulk, scan, API), on a delivered order whose COD is not settled; Pending -> Available asks for confirmation; Paid out / settled and Returned are never accepted from staff; no page offers them.",
+      "affects": [
+        "SVC.cod",
+        "API.cod",
+        "ADMIN.cod"
+      ],
+      "facts": [
+        {
+          "type": "requirement",
+          "evidence": "owner",
+          "ref": "TARGET.md R-011",
+          "text": "Authorized staff change COD between Pending and Available in either direction; Pending -> Available asks for confirmation."
+        },
+        {
+          "type": "requirement",
+          "evidence": "owner",
+          "ref": "TARGET.md R-017",
+          "text": "No manual Paid Out action anywhere; paid out is a consequence of a Settled settlement."
+        },
+        {
+          "type": "defect",
+          "evidence": "code",
+          "ref": "backend/src/modules/cod/dto/cod.dto.ts:79-82; backend/src/modules/cod/cod-records.service.ts:760-830",
+          "text": "UpdateCodStatusDto accepts any status; setStatus writes any target, including paid_out -> pending."
+        },
+        {
+          "type": "defect",
+          "evidence": "code",
+          "ref": "frontend/src/pages/OmsCodDetailPage.tsx:12-17, 154-163",
+          "text": "Detail select and bulk \"Set selected\" offer Paid out and Returned; select mutates immediately."
+        },
+        {
+          "type": "capability",
+          "evidence": "code",
+          "ref": "backend/src/modules/cod/cod-records.service.ts:723-728",
+          "text": "Scan already refuses Paid out."
+        }
+      ],
+      "decisions": [],
+      "historicalRefs": [
+        "H-012"
+      ],
+      "verify": "Transition unit tests per actor and target (gate backend); API test that paid_out/returned are refused (backend-db); page tests that only Pending/Available are offered and the dialog shows (gate frontend).",
+      "tests": [],
+      "notes": ""
+    },
+    {
+      "id": "FIN-0044",
+      "kind": "leaf",
+      "title": "Delivery revert invalidates the COD and keeps history",
+      "status": "analysing",
+      "parent": "FIN-0040",
+      "dependsOn": [],
+      "classification": "broken",
+      "why": "The record (and its adjustments) is deleted.",
+      "expected": "Per D-002: the same record is marked invalidated (reason, who, when), excluded from every total, never deleted; a later delivery reactivates it as Pending; status history keeps every step.",
+      "affects": [
+        "SVC.cod",
+        "SVC.oms-orders",
+        "DB.cod"
+      ],
+      "facts": [
+        {
+          "type": "requirement",
+          "evidence": "owner",
+          "ref": "TARGET.md R-012",
+          "text": "A delivery revert invalidates the COD; audit history kept."
+        },
+        {
+          "type": "defect",
+          "evidence": "code",
+          "ref": "backend/src/modules/cod/cod-records.service.ts:511",
+          "text": "codRecord.delete on delivery revert."
+        }
+      ],
+      "decisions": [
+        "D-002"
+      ],
+      "historicalRefs": [],
+      "verify": "Finance database suite (gate backend-db, FIN-0007): revert then deliver again.",
+      "tests": [],
+      "notes": ""
+    },
+    {
+      "id": "FIN-0045",
+      "kind": "leaf",
+      "title": "Delivery revert of an Available COD with balances",
+      "status": "dropped",
+      "parent": "FIN-0040",
+      "dependsOn": [
+        "FIN-0044"
+      ],
+      "classification": "broken",
+      "why": "Only pending balance is decremented; available COD stays in the ledger.",
+      "expected": "No stale amount remains in any total after a revert (moot if D-001 retires the ledger).",
+      "affects": [
+        "SVC.cod",
+        "SVC.financial-ledger"
+      ],
+      "facts": [
+        {
+          "type": "defect",
+          "evidence": "code",
+          "ref": "backend/src/modules/cod/cod-records.service.ts:512-523",
+          "text": "Only pending COD decrements pendingBalance."
+        }
+      ],
+      "decisions": [
+        "D-001"
+      ],
+      "historicalRefs": [],
+      "verify": "Finance database suite (gate backend-db, FIN-0007).",
+      "tests": [],
+      "notes": "Dropped 2026-12-01: D-001 approved retires ledger balances; stopping all balance writes is FIN-0173, and the revert itself is FIN-0044."
+    },
+    {
+      "id": "FIN-0046",
+      "kind": "leaf",
+      "title": "Return received cancels the COD reliably",
+      "status": "analysing",
+      "parent": "FIN-0040",
+      "dependsOn": [],
+      "classification": "partial",
+      "why": "Errors in the return COD step are swallowed, leaving COD active on returned orders.",
+      "expected": "Return completion and COD cancellation succeed or fail together; COD excluded from totals.",
+      "affects": [
+        "SVC.oms-returns",
+        "SVC.cod"
+      ],
+      "facts": [
+        {
+          "type": "requirement",
+          "evidence": "owner",
+          "ref": "TARGET.md R-013",
+          "text": "A return cancels the COD and excludes it from totals."
+        },
+        {
+          "type": "defect",
+          "evidence": "code",
+          "ref": "backend/src/modules/oms-returns/oms-returns.service.ts:1846-1897",
+          "text": "markReturnedForOrder / createReturnAdjustment inside empty catch."
+        }
+      ],
+      "decisions": [],
+      "historicalRefs": [],
+      "verify": "Finance database suite (gate backend-db, FIN-0007): force a COD error, assert the return does not complete silently.",
+      "tests": [],
+      "notes": ""
+    },
+    {
+      "id": "FIN-0047",
+      "kind": "leaf",
+      "title": "Return pending receipt keeps the COD until received",
+      "status": "analysing",
+      "parent": "FIN-0040",
+      "dependsOn": [],
+      "classification": "working",
+      "why": "The parcel may still be delivered (K section 2).",
+      "expected": "COD untouched while return_pending_receipt; delivered again keeps the same record.",
+      "affects": [
+        "SVC.cod",
+        "SVC.oms-transitions"
+      ],
+      "facts": [
+        {
+          "type": "capability",
+          "evidence": "code",
+          "ref": "backend/src/modules/oms/oms-order-transitions.ts:118-140",
+          "text": "delivered -> return_pending_receipt -> delivered transitions exist; COD only changes on return completion."
+        }
+      ],
+      "decisions": [],
+      "historicalRefs": [],
+      "verify": "Finance database suite (gate backend-db, FIN-0007) regression test.",
+      "tests": [],
+      "notes": ""
+    },
+    {
+      "id": "FIN-0048",
+      "kind": "leaf",
+      "title": "Return revert restores the COD according to the current state",
+      "status": "analysing",
+      "parent": "FIN-0040",
+      "dependsOn": [
+        "FIN-0046"
+      ],
+      "classification": "broken",
+      "why": "Rollback deletes the adjustment, forces pending, and leaves COD on an undelivered order.",
+      "expected": "Per D-002: adjustment kept (reversed, not deleted); rollback to out for delivery / ready to ship invalidates the COD; a later delivery reactivates it; history kept.",
+      "affects": [
+        "SVC.oms-returns",
+        "SVC.cod"
+      ],
+      "facts": [
+        {
+          "type": "requirement",
+          "evidence": "owner",
+          "ref": "TARGET.md R-013",
+          "text": "A return revert restores COD according to the current state."
+        },
+        {
+          "type": "defect",
+          "evidence": "code",
+          "ref": "backend/src/modules/oms-returns/oms-returns.service.ts:3099-3124",
+          "text": "codAdjustment.delete and status forced to pending."
+        }
+      ],
+      "decisions": [
+        "D-002"
+      ],
+      "historicalRefs": [
+        "H-009"
+      ],
+      "verify": "Finance database suite (gate backend-db, FIN-0007): rollback to out for delivery and to delivered.",
+      "tests": [],
+      "notes": ""
+    },
+    {
+      "id": "FIN-0049",
+      "kind": "leaf",
+      "title": "Original and current amount; correction with mandatory reason",
+      "status": "needs-decision",
+      "parent": "FIN-0040",
+      "dependsOn": [
+        "FIN-0006"
+      ],
+      "classification": "partial",
+      "why": "Reason is optional today; effect on issued/settled amounts undefined.",
+      "expected": "Reason required; correction blocked or turned into a correction line once in an Issued/Settled settlement (Q-04).",
+      "affects": [
+        "SVC.cod",
+        "API.cod",
+        "ADMIN.cod"
+      ],
+      "facts": [
+        {
+          "type": "requirement",
+          "evidence": "owner",
+          "ref": "TARGET.md R-014",
+          "text": "Original and current amounts; admin correction with reason."
+        },
+        {
+          "type": "capability",
+          "evidence": "code",
+          "ref": "backend/prisma/schema.prisma:2131-2160",
+          "text": "originalAmount never mutated; current = original + adjustments."
+        },
+        {
+          "type": "defect",
+          "evidence": "code",
+          "ref": "backend/src/modules/cod/cod-records.service.ts:852",
+          "text": "Reason defaults to \"Manual adjustment\"."
+        },
+        {
+          "type": "question",
+          "evidence": "uncertain",
+          "ref": "TARGET.md Q-04",
+          "text": "Correcting a COD already in an Issued or Settled settlement?"
+        }
+      ],
+      "decisions": [
+        "D-003"
+      ],
+      "historicalRefs": [],
+      "verify": "Finance database suite (gate backend-db, FIN-0007).",
+      "tests": [],
+      "notes": ""
+    },
+    {
+      "id": "FIN-0050",
+      "kind": "leaf",
+      "title": "Partial return: COD = delivered portion",
+      "status": "needs-decision",
+      "parent": "FIN-0040",
+      "dependsOn": [
+        "FIN-0046"
+      ],
+      "classification": "partial",
+      "why": "Return lines reduce COD by their value; owner asked not to invent a workflow.",
+      "expected": "Waiting on Q-05.",
+      "affects": [
+        "SVC.oms-returns",
+        "SVC.cod"
+      ],
+      "facts": [
+        {
+          "type": "capability",
+          "evidence": "code",
+          "ref": "backend/src/modules/oms-returns/oms-returns.service.ts:1866-1871",
+          "text": "Return adjustment = sum of returned line totals."
+        },
+        {
+          "type": "question",
+          "evidence": "uncertain",
+          "ref": "TARGET.md Q-05",
+          "text": "Is partial delivery/return needed?"
+        }
+      ],
+      "decisions": [],
+      "historicalRefs": [],
+      "verify": "Finance database suite (gate backend-db, FIN-0007).",
+      "tests": [],
+      "notes": ""
+    },
+    {
+      "id": "FIN-0051",
+      "kind": "leaf",
+      "title": "One source of truth for COD state",
+      "status": "analysing",
+      "parent": "FIN-0040",
+      "dependsOn": [],
+      "classification": "partial",
+      "why": "CodRecord.status, OmsOrder.codStatus and ledger carrier dates can disagree.",
+      "expected": "Follows D-001: one status set, the others derived or removed.",
+      "affects": [
+        "SVC.cod",
+        "SVC.financial-ledger",
+        "DB.cod",
+        "DB.oms-order"
+      ],
+      "facts": [
+        {
+          "type": "capability",
+          "evidence": "code",
+          "ref": "backend/src/modules/cod/cod-records.service.ts:780-816",
+          "text": "Legacy OmsOrder.codStatus mirrored in setStatus."
+        },
+        {
+          "type": "capability",
+          "evidence": "code",
+          "ref": "backend/src/modules/financial/financial-cod.service.ts:67-150",
+          "text": "Carrier collection/remittance confirmation in the ledger."
+        }
+      ],
+      "decisions": [
+        "D-001"
+      ],
+      "historicalRefs": [
+        "H-013"
+      ],
+      "verify": "Unit tests (gate backend) for the rule + Finance database suite (gate backend-db, FIN-0007).",
+      "tests": [],
+      "notes": ""
+    },
+    {
+      "id": "FIN-0052",
+      "kind": "leaf",
+      "title": "Client COD view shows only real COD records",
+      "status": "analysing",
+      "parent": "FIN-0040",
+      "dependsOn": [
+        "FIN-0003"
+      ],
+      "classification": "broken",
+      "why": "COD orders without a record (not delivered) appear in the client report.",
+      "expected": "Client sees own COD records only: original, current, Pending or Available; invalidated/cancelled not counted.",
+      "affects": [
+        "API.client-cod",
+        "CLIENT.cod"
+      ],
+      "facts": [
+        {
+          "type": "requirement",
+          "evidence": "owner",
+          "ref": "TARGET.md R-122",
+          "text": "Client COD page: own records, original and current, Pending or Available, read only."
+        },
+        {
+          "type": "defect",
+          "evidence": "code",
+          "ref": "backend/src/modules/client-portal/oms/client-oms-orders.service.ts:628-650",
+          "text": "Orders with codRecord null are added to the report, whatever their status (cancelled included)."
+        },
+        {
+          "type": "requirement",
+          "evidence": "owner",
+          "ref": "TARGET.md I-13",
+          "text": "A cancelled order contributes nothing to client-facing totals."
+        }
+      ],
+      "decisions": [],
+      "historicalRefs": [],
+      "verify": "Finance database suite (gate backend-db, FIN-0007) + client page test (gate client-frontend).",
+      "tests": [],
+      "notes": ""
+    },
+    {
+      "id": "FIN-0054",
+      "kind": "leaf",
+      "title": "COD status model: staff statuses, system statuses, settled",
+      "status": "analysing",
+      "parent": "FIN-0040",
+      "dependsOn": [],
+      "classification": "partial",
+      "why": "Rule and \"settled\" representation approved (R-017, R-018, D-010); \"invalidated\" still waits on D-002.",
+      "expected": "Staff-writable: Pending, Available. System-only: settled (written only by the Settled transition, with settlement link; D-010), invalidated (D-002), returned/cancelled by return. Legacy paid_out read-only, shown as \"Paid out before settlements\". Every change kept in the status history.",
+      "affects": [
+        "DB.cod",
+        "SVC.cod"
+      ],
+      "facts": [
+        {
+          "type": "requirement",
+          "evidence": "owner",
+          "ref": "TARGET.md R-017",
+          "text": "Paid out is not an editable COD status; settled follows the Settled settlement."
+        },
+        {
+          "type": "capability",
+          "evidence": "code",
+          "ref": "backend/prisma/schema.prisma:451-458",
+          "text": "CodRecordStatus: pending, available, paid_out, returned."
+        },
+        {
+          "type": "requirement",
+          "evidence": "owner",
+          "ref": "DECISIONS.md D-010 (approved)",
+          "text": "Settled is a system-written status linked to the settlement line, set with the Settled transition and guarded by the database; legacy paid_out read-only."
+        }
+      ],
+      "decisions": [
+        "D-002",
+        "D-010"
+      ],
+      "historicalRefs": [
+        "H-012"
+      ],
+      "verify": "Unit tests (gate backend) for the rule (status model) + Finance database suite (gate backend-db, FIN-0007) (history rows).",
+      "tests": [],
+      "notes": ""
+    },
+    {
+      "id": "FIN-0060",
+      "kind": "area",
+      "title": "Every client has one plan with the target price structure",
+      "status": "proposed",
+      "parent": "ROOT",
+      "dependsOn": [
+        "FIN-0001"
+      ],
+      "classification": "partial",
+      "why": "All Emdad charges come from the plan (R-020..R-023).",
+      "expected": "W-02 in TARGET.md.",
+      "affects": [
+        "SVC.billing-plans",
+        "DB.billing-plan",
+        "ADMIN.billing-plans"
+      ],
+      "facts": [],
+      "decisions": [],
+      "historicalRefs": [],
+      "verify": "",
+      "tests": [],
+      "notes": ""
+    },
+    {
+      "id": "FIN-0061",
+      "kind": "leaf",
+      "title": "Plan required at company creation",
+      "status": "analysing",
+      "parent": "FIN-0060",
+      "dependsOn": [
+        "FIN-0062"
+      ],
+      "classification": "missing",
+      "why": "6 of 33 companies have no active plan.",
+      "expected": "Company creation fails without a plan; plan and company are created together.",
+      "affects": [
+        "SVC.companies",
+        "API.companies",
+        "ADMIN.company-create",
+        "DB.company"
+      ],
+      "facts": [
+        {
+          "type": "requirement",
+          "evidence": "owner",
+          "ref": "TARGET.md R-020",
+          "text": "The plan is required at company creation."
+        },
+        {
+          "type": "defect",
+          "evidence": "code",
+          "ref": "backend/src/modules/companies/companies.service.ts:99",
+          "text": "Company create has no plan."
+        }
+      ],
+      "decisions": [],
+      "historicalRefs": [
+        "H-004"
+      ],
+      "verify": "Finance database suite (gate backend-db, FIN-0007) + page test (gate frontend).",
+      "tests": [],
+      "notes": ""
+    },
+    {
+      "id": "FIN-0062",
+      "kind": "leaf",
+      "title": "Plan holds subscription, per-type fulfillment rules and COD %",
+      "status": "analysing",
+      "parent": "FIN-0060",
+      "dependsOn": [
+        "FIN-0063"
+      ],
+      "classification": "partial",
+      "why": "Price data is split between BillingPlan and BillingChargeRule; units and COD % are missing.",
+      "expected": "One plan: subscription + cycle; inbound/outbound/OMS rules (base weight, base units, base price, weight step+price, unit step+price); COD %.",
+      "affects": [
+        "DB.billing-plan",
+        "SVC.billing-plans",
+        "API.billing"
+      ],
+      "facts": [
+        {
+          "type": "requirement",
+          "evidence": "owner",
+          "ref": "TARGET.md R-022",
+          "text": "Plan structure as in R-022."
+        },
+        {
+          "type": "capability",
+          "evidence": "code",
+          "ref": "backend/prisma/schema.prisma:803-948",
+          "text": "BillingPlan flat fees; BillingChargeRule lines/kg."
+        }
+      ],
+      "decisions": [
+        "D-001"
+      ],
+      "historicalRefs": [],
+      "verify": "Unit tests (gate backend) for the rule + Finance database suite (gate backend-db, FIN-0007).",
+      "tests": [],
+      "notes": ""
+    },
+    {
+      "id": "FIN-0063",
+      "kind": "leaf",
+      "title": "Fulfillment fee formula (base, weight steps, unit steps)",
+      "status": "needs-decision",
+      "parent": "FIN-0060",
+      "dependsOn": [
+        "FIN-0012",
+        "FIN-0005"
+      ],
+      "classification": "partial",
+      "why": "Today linear per kg and per extra SKU line.",
+      "expected": "Waiting on Q-09a / D-005; pure function with the P2 example as test.",
+      "affects": [
+        "SVC.billing-on-demand",
+        "SVC.settlements"
+      ],
+      "facts": [
+        {
+          "type": "capability",
+          "evidence": "test",
+          "ref": "backend/src/modules/billing/on-demand/billing-fulfillment-pricing.util.ts:31-41",
+          "text": "computeFulfillmentFee: base + extra lines x fee + extra kg x fee."
+        },
+        {
+          "type": "question",
+          "evidence": "uncertain",
+          "ref": "TARGET.md Q-09a",
+          "text": "Partial step in full? Both increments add?"
+        }
+      ],
+      "decisions": [
+        "D-005"
+      ],
+      "historicalRefs": [],
+      "verify": "Unit tests (gate backend) for the rule including boundaries (exactly at base, one gram over).",
+      "tests": [],
+      "notes": ""
+    },
+    {
+      "id": "FIN-0064",
+      "kind": "leaf",
+      "title": "Price preserved per order",
+      "status": "needs-decision",
+      "parent": "FIN-0060",
+      "dependsOn": [
+        "FIN-0062"
+      ],
+      "classification": "missing",
+      "why": "Fees are computed from today's rules at invoice time, so a plan edit changes past charges.",
+      "expected": "Waiting on Q-08 / D-004: the rule snapshot and amount are stored on the order at the fixed moment.",
+      "affects": [
+        "SVC.settlements",
+        "DB.oms-order",
+        "DB.outbound",
+        "DB.inbound"
+      ],
+      "facts": [
+        {
+          "type": "requirement",
+          "evidence": "owner",
+          "ref": "TARGET.md R-023",
+          "text": "Preserve the applicable price at order creation or completion."
+        },
+        {
+          "type": "defect",
+          "evidence": "code",
+          "ref": "backend/src/modules/billing/on-demand/billing-on-demand.service.ts:335-344",
+          "text": "On-demand preview uses current rules."
+        },
+        {
+          "type": "question",
+          "evidence": "uncertain",
+          "ref": "TARGET.md Q-08",
+          "text": "Which moment fixes the price?"
+        }
+      ],
+      "decisions": [
+        "D-004"
+      ],
+      "historicalRefs": [],
+      "verify": "Finance database suite (gate backend-db, FIN-0007): edit the plan after the moment; charge unchanged.",
+      "tests": [],
+      "notes": ""
+    },
+    {
+      "id": "FIN-0065",
+      "kind": "leaf",
+      "title": "Plan templates / New Plan workflow",
+      "status": "needs-decision",
+      "parent": "FIN-0060",
+      "dependsOn": [],
+      "classification": "partial",
+      "why": "Owner wants the separate workflow removed if not needed.",
+      "expected": "Waiting on Q-07.",
+      "affects": [
+        "ADMIN.billing-templates",
+        "ADMIN.billing-plans"
+      ],
+      "facts": [
+        {
+          "type": "capability",
+          "evidence": "code",
+          "ref": "frontend/src/router.tsx:272-275",
+          "text": "Templates page and plan create page exist."
+        },
+        {
+          "type": "question",
+          "evidence": "uncertain",
+          "ref": "TARGET.md Q-07",
+          "text": "Remove templates entirely or keep as prefill inside company creation?"
+        }
+      ],
+      "decisions": [],
+      "historicalRefs": [],
+      "verify": "Route test (gate frontend).",
+      "tests": [],
+      "notes": ""
+    },
+    {
+      "id": "FIN-0066",
+      "kind": "leaf",
+      "title": "Redesigned admin plan form",
+      "status": "analysing",
+      "parent": "FIN-0060",
+      "dependsOn": [
+        "FIN-0062"
+      ],
+      "classification": "missing",
+      "why": "The form must capture the new structure per order type.",
+      "expected": "One form used in company creation and plan edit, validating every field.",
+      "affects": [
+        "ADMIN.billing-plans",
+        "ADMIN.company-create"
+      ],
+      "facts": [
+        {
+          "type": "requirement",
+          "evidence": "owner",
+          "ref": "TARGET.md R-113",
+          "text": "View and edit client plans in a redesigned form."
+        }
+      ],
+      "decisions": [],
+      "historicalRefs": [],
+      "verify": "Page tests (gate frontend) + browser check.",
+      "tests": [],
+      "notes": ""
+    },
+    {
+      "id": "FIN-0068",
+      "kind": "leaf",
+      "title": "Plan change during a cycle",
+      "status": "needs-decision",
+      "parent": "FIN-0060",
+      "dependsOn": [
+        "FIN-0062"
+      ],
+      "classification": "unknown",
+      "why": "Decides which price applies to subscription and orders after an edit.",
+      "expected": "Waiting on Q-06.",
+      "affects": [
+        "SVC.billing-plans"
+      ],
+      "facts": [
+        {
+          "type": "question",
+          "evidence": "uncertain",
+          "ref": "TARGET.md Q-06",
+          "text": "Mid-cycle plan change: immediately or from the next cycle?"
+        }
+      ],
+      "decisions": [],
+      "historicalRefs": [],
+      "verify": "Finance database suite (gate backend-db, FIN-0007).",
+      "tests": [],
+      "notes": ""
+    },
+    {
+      "id": "FIN-0069",
+      "kind": "leaf",
+      "title": "Operational gate consistent with \"every client has a plan\"",
+      "status": "analysing",
+      "parent": "FIN-0060",
+      "dependsOn": [
+        "FIN-0061",
+        "FIN-0173"
+      ],
+      "classification": "partial",
+      "why": "The gate mixes plan, cycle and ledger account checks (cutover branch).",
+      "expected": "The gate reads one rule that matches the new model (D-001).",
+      "affects": [
+        "SVC.billing-access"
+      ],
+      "facts": [
+        {
+          "type": "capability",
+          "evidence": "code",
+          "ref": "backend/src/modules/billing/billing-access.service.ts:117-180",
+          "text": "getOperationalAccess: ledger account if cutover, else plan + active cycle."
+        }
+      ],
+      "decisions": [
+        "D-001"
+      ],
+      "historicalRefs": [],
+      "verify": "Unit tests (gate backend) for the rule.",
+      "tests": [],
+      "notes": ""
+    },
+    {
+      "id": "FIN-0070",
+      "kind": "leaf",
+      "title": "COD percentage fee",
+      "status": "needs-decision",
+      "parent": "FIN-0060",
+      "dependsOn": [
+        "FIN-0062",
+        "FIN-0005"
+      ],
+      "classification": "missing",
+      "why": "10% of $100 = $10; not on returned orders.",
+      "expected": "Waiting on Q-10 (base amount and qualifying status).",
+      "affects": [
+        "SVC.settlements"
+      ],
+      "facts": [
+        {
+          "type": "requirement",
+          "evidence": "owner",
+          "ref": "TARGET.md R-050, R-051",
+          "text": "COD fee = plan % x collected COD; none on returns."
+        },
+        {
+          "type": "question",
+          "evidence": "uncertain",
+          "ref": "TARGET.md Q-10",
+          "text": "Current or original amount; Available only?"
+        }
+      ],
+      "decisions": [],
+      "historicalRefs": [],
+      "verify": "Unit tests (gate backend) for the rule.",
+      "tests": [],
+      "notes": ""
+    },
+    {
+      "id": "FIN-0075",
+      "kind": "area",
+      "title": "Eligibility: which items are chargeable and when",
+      "status": "proposed",
+      "parent": "ROOT",
+      "dependsOn": [
+        "FIN-0040",
+        "FIN-0060"
+      ],
+      "classification": "partial",
+      "why": "A settlement can only be right if each item becomes eligible at the right moment, once.",
+      "expected": "R-030, R-031, R-063 hold for every order type.",
+      "affects": [
+        "SVC.settlements",
+        "SVC.oms-transitions"
+      ],
+      "facts": [],
+      "decisions": [],
+      "historicalRefs": [],
+      "verify": "",
+      "tests": [],
+      "notes": ""
+    },
+    {
+      "id": "FIN-0076",
+      "kind": "leaf",
+      "title": "\"Left the warehouse\" transition for OMS and outbound",
+      "status": "needs-decision",
+      "parent": "FIN-0075",
+      "dependsOn": [],
+      "classification": "partial",
+      "why": "Fulfillment fee becomes chargeable at that moment; today a status list with an updatedAt fallback.",
+      "expected": "Waiting on Q-09: one recorded timestamp per order when it leaves.",
+      "affects": [
+        "SVC.oms-transitions",
+        "SVC.settlements",
+        "DB.oms-order",
+        "DB.outbound"
+      ],
+      "facts": [
+        {
+          "type": "requirement",
+          "evidence": "owner",
+          "ref": "TARGET.md R-030",
+          "text": "Fee chargeable once the order leaves into delivery; stays chargeable when delivered or returned; never when cancelled at any stage."
+        },
+        {
+          "type": "capability",
+          "evidence": "code",
+          "ref": "backend/src/modules/billing/on-demand/billing-on-demand.service.ts:80-81",
+          "text": "OMS_DISPATCHED / OUTBOUND_DISPATCHED lists; doneAt = shippedAt ?? updatedAt."
+        },
+        {
+          "type": "question",
+          "evidence": "uncertain",
+          "ref": "TARGET.md Q-09",
+          "text": "Which exact status marks \"left the warehouse\"?"
+        }
+      ],
+      "decisions": [],
+      "historicalRefs": [],
+      "verify": "Finance database suite (gate backend-db, FIN-0007) per transition.",
+      "tests": [],
+      "notes": ""
+    },
+    {
+      "id": "FIN-0077",
+      "kind": "problem",
+      "title": "Cancelled OMS orders: mandatory reason and exclusion from settlements",
+      "status": "proposed",
+      "parent": "FIN-0075",
+      "dependsOn": [],
+      "classification": "partial",
+      "why": "Owner rule D-006: cancel stays allowed after dispatch, with a reason; a cancelled order is never eligible.",
+      "expected": "Every staff cancel stores a reason that admins can see; no settlement, total or dashboard ever includes a cancelled order; incurred carrier cost stays recorded internally.",
+      "affects": [
+        "SVC.oms-orders",
+        "SVC.oms-transitions",
+        "SVC.settlements",
+        "ADMIN.oms-order"
+      ],
+      "facts": [
+        {
+          "type": "requirement",
+          "evidence": "owner",
+          "ref": "TARGET.md R-032 (P6)",
+          "text": "Staff cancel at any stage before delivery, even with a live carrier shipment; confirmation dialog and mandatory reason."
+        },
+        {
+          "type": "requirement",
+          "evidence": "owner",
+          "ref": "TARGET.md R-033, I-13",
+          "text": "A cancelled OMS order is never eligible for settlement."
+        },
+        {
+          "type": "requirement",
+          "evidence": "owner",
+          "ref": "TARGET.md R-033a, I-14",
+          "text": "Cancelled = invalid order treated as never created; Returned = genuine order that came back."
+        },
+        {
+          "type": "capability",
+          "evidence": "code",
+          "ref": "backend/src/modules/oms/oms-order-transitions.ts:96-97; backend/src/modules/oms/oms-orders.service.ts:1887-1916",
+          "text": "Admin may cancel from shipped / out for delivery (Sila needs carrier confirmation)."
+        }
+      ],
+      "decisions": [
+        "D-006",
+        "D-012"
+      ],
+      "historicalRefs": [
+        "H-010",
+        "H-016",
+        "H-017"
+      ],
+      "verify": "",
+      "tests": [],
+      "notes": ""
+    },
+    {
+      "id": "FIN-0181",
+      "kind": "leaf",
+      "title": "Mandatory reason on every staff cancel path",
+      "status": "analysing",
+      "parent": "FIN-0077",
+      "dependsOn": [
+        "FIN-0006"
+      ],
+      "classification": "missing",
+      "why": "No cancel path stores a reason today (1,829 cancelled, 11 with a reason).",
+      "expected": "Single cancel, bulk cancel (one reason for the batch) and reject show an explicit confirmation dialog and refuse an empty reason; the reason is stored on the order and in its history event.",
+      "affects": [
+        "SVC.oms-orders",
+        "API.oms",
+        "ADMIN.oms-order",
+        "DB.oms-order"
+      ],
+      "facts": [
+        {
+          "type": "requirement",
+          "evidence": "owner",
+          "ref": "TARGET.md R-032",
+          "text": "A cancellation reason is mandatory and stored in the order history."
+        },
+        {
+          "type": "defect",
+          "evidence": "code",
+          "ref": "backend/src/modules/oms/oms.controller.ts:437-442; backend/src/modules/oms/oms-orders.service.ts:1985-1996",
+          "text": "Cancel endpoint takes no reason; event stores previous statuses only."
+        },
+        {
+          "type": "defect",
+          "evidence": "code",
+          "ref": "backend/src/modules/oms/oms-bulk.service.ts:287; backend/src/modules/oms/oms-orders.service.ts:1157",
+          "text": "Bulk cancel passes no reason; reject reason optional."
+        }
+      ],
+      "decisions": [
+        "D-006"
+      ],
+      "historicalRefs": [
+        "H-016"
+      ],
+      "verify": "Finance database suite (gate backend-db, FIN-0007): each path without a reason is refused; with a reason it is stored and in the event.",
+      "tests": [],
+      "notes": ""
+    },
+    {
+      "id": "FIN-0182",
+      "kind": "leaf",
+      "title": "Outbound-cancel sync records a system reason",
+      "status": "analysing",
+      "parent": "FIN-0077",
+      "dependsOn": [
+        "FIN-0181"
+      ],
+      "classification": "missing",
+      "why": "Cancelling an outbound before dispatch cancels its OMS order without a person or a reason.",
+      "expected": "The sync stores a system reason naming the outbound order and who cancelled it. Carrier-reported cancellations are not internal cancellations (FIN-0198).",
+      "affects": [
+        "SVC.oms-orders",
+        "SVC.order-cancellation"
+      ],
+      "facts": [
+        {
+          "type": "capability",
+          "evidence": "code",
+          "ref": "backend/src/modules/outbound/outbound.service.ts:2372-2402",
+          "text": "Outbound cancel syncs the OMS order."
+        }
+      ],
+      "decisions": [
+        "D-006"
+      ],
+      "historicalRefs": [],
+      "verify": "Finance database suite (gate backend-db, FIN-0007).",
+      "tests": [],
+      "notes": ""
+    },
+    {
+      "id": "FIN-0183",
+      "kind": "leaf",
+      "title": "Cancellation reason shown in the Admin OMS Orders page",
+      "status": "analysing",
+      "parent": "FIN-0077",
+      "dependsOn": [
+        "FIN-0181"
+      ],
+      "classification": "missing",
+      "why": "The team must review why an order was cancelled.",
+      "expected": "The reason (or \"reason not recorded\" for history) appears next to each cancelled order in the list and on the detail page; the cancel dialogs require it.",
+      "affects": [
+        "ADMIN.oms-order",
+        "API.oms"
+      ],
+      "facts": [
+        {
+          "type": "requirement",
+          "evidence": "owner",
+          "ref": "TARGET.md R-032",
+          "text": "Reason displayed next to the cancelled order in the Admin OMS Orders page."
+        }
+      ],
+      "decisions": [
+        "D-006"
+      ],
+      "historicalRefs": [],
+      "verify": "Page tests (gate frontend) + browser check.",
+      "tests": [],
+      "notes": ""
+    },
+    {
+      "id": "FIN-0184",
+      "kind": "leaf",
+      "title": "Cancelled orders are excluded by the single eligibility rule",
+      "status": "analysing",
+      "parent": "FIN-0077",
+      "dependsOn": [],
+      "classification": "missing",
+      "why": "Exclusion must not depend on status lists that happen to omit cancelled.",
+      "expected": "One eligibility function used by the draft builder, refresh, dashboard and every settlement total returns \"not eligible\" for a cancelled OMS order at any stage, ignoring its stored shipping fee, COD amount or carrier cost.",
+      "affects": [
+        "SVC.settlements",
+        "ADMIN.finance-dashboard"
+      ],
+      "facts": [
+        {
+          "type": "requirement",
+          "evidence": "owner",
+          "ref": "TARGET.md R-033",
+          "text": "No COD, COD fee, fulfillment fee or anything else from a cancelled order."
+        },
+        {
+          "type": "capability",
+          "evidence": "code",
+          "ref": "backend/src/modules/shipping/shipping-fee.service.ts:345-355",
+          "text": "Shipping fee stays stored on the cancelled order."
+        }
+      ],
+      "decisions": [
+        "D-006"
+      ],
+      "historicalRefs": [
+        "H-010"
+      ],
+      "verify": "Unit tests (gate backend) for the rule for every cancelled-from status + Finance database suite (gate backend-db, FIN-0007) (cancelled order with fee, COD amount and carrier cost produces no line).",
+      "tests": [],
+      "notes": ""
+    },
+    {
+      "id": "FIN-0185",
+      "kind": "leaf",
+      "title": "Revert restores the whole transaction, checking every item first",
+      "status": "analysing",
+      "parent": "FIN-0077",
+      "dependsOn": [
+        "FIN-0196",
+        "FIN-0193",
+        "FIN-0204"
+      ],
+      "classification": "partial",
+      "why": "Revert must undo the cancellation across OMS, outbound, stock and COD, and never restore records changed independently (R-037).",
+      "expected": "Per D-013: reason required; every item of the cancellation record is checked; if any check fails the revert is refused with the blockers listed; otherwise OMS and outbound status, reservations, stock (reversing the cancel-restore movements with new movements) and the COD invalidated by that cancel are restored in one transaction; preserved fee kept; a shipment changed by the carrier meanwhile is not revived; deleted orders cannot be reverted.",
+      "affects": [
+        "SVC.order-cancellation",
+        "SVC.inventory-ledger",
+        "SVC.cod",
+        "SVC.oms-transitions"
+      ],
+      "facts": [
+        {
+          "type": "requirement",
+          "evidence": "owner",
+          "ref": "TARGET.md R-037 (P6)",
+          "text": "Revert restores the state immediately before cancellation across related records; reason; audit; no blind restore."
+        },
+        {
+          "type": "capability",
+          "evidence": "code",
+          "ref": "backend/src/modules/oms/oms-orders.service.ts:2034-2160",
+          "text": "revertCancel restores OMS and outbound status and re-reserves stock; no reason."
+        }
+      ],
+      "decisions": [
+        "D-013"
+      ],
+      "historicalRefs": [],
+      "verify": "Finance database suite (gate backend-db, FIN-0007): revert from each cancelled-from status; blocked revert when stock or shipment changed; no duplicate ledger rows.",
+      "tests": [],
+      "notes": ""
+    },
+    {
+      "id": "FIN-0186",
+      "kind": "leaf",
+      "title": "No automatic charge or loss for a cancelled order; later costs only by explicit adjustment",
+      "status": "analysing",
+      "parent": "FIN-0077",
+      "dependsOn": [
+        "FIN-0184"
+      ],
+      "classification": "partial",
+      "why": "A cancelled order must not become billable again; a carrier cost found later needs an explicit, explained entry (R-034).",
+      "expected": "Margin, dashboard and settlement code never attribute a fee, COD or carrier cost of a cancelled order automatically; carrier cost stays on the shipment for admins as \"carrier cost on a cancelled order, needs review\"; the only way it reaches a settlement is an explicit adjustment or correction line with description and reason (FIN-0096).",
+      "affects": [
+        "SVC.carrier-cost",
+        "SVC.settlements",
+        "ADMIN.finance-dashboard"
+      ],
+      "facts": [
+        {
+          "type": "requirement",
+          "evidence": "owner",
+          "ref": "TARGET.md R-034 (P6)",
+          "text": "Later carrier cost or consequence only through an explicitly recorded adjustment or correction with description and reason."
+        },
+        {
+          "type": "capability",
+          "evidence": "code",
+          "ref": "backend/prisma/schema.prisma:2788-2826",
+          "text": "Carrier cost stored on the shipment independent of order status."
+        }
+      ],
+      "decisions": [
+        "D-012"
+      ],
+      "historicalRefs": [
+        "H-017"
+      ],
+      "verify": "Unit tests (gate backend) for the rule of margin/dashboard queries + Finance database suite (gate backend-db, FIN-0007).",
+      "tests": [],
+      "notes": ""
+    },
+    {
+      "id": "FIN-0187",
+      "kind": "leaf",
+      "title": "Client cancellation before approval, no reason required",
+      "status": "analysing",
+      "parent": "FIN-0077",
+      "dependsOn": [],
+      "classification": "working",
+      "why": "Clients cancel freely until admin approval; staff afterwards (R-035).",
+      "expected": "Per D-015: client tokens cancel (single and bulk) only from waiting_for_confirmation, confirmed_waiting_for_admin_approval and legacy pending_approval, with an optional reason field that never blocks; from processing onward cancel is refused server-side.",
+      "affects": [
+        "API.client-oms",
+        "CLIENT.oms-create",
+        "SVC.oms-transitions"
+      ],
+      "facts": [
+        {
+          "type": "requirement",
+          "evidence": "owner",
+          "ref": "TARGET.md R-035",
+          "text": "Client cancels without a reason while Waiting for Confirmation or Waiting for Admin Approval; not after approval."
+        },
+        {
+          "type": "capability",
+          "evidence": "code",
+          "ref": "backend/src/modules/oms/oms-orders.service.ts:1871-1885; backend/src/modules/oms/oms-order-transitions.ts:62-74",
+          "text": "Client status list in cancel() and client entries in the transition table."
+        }
+      ],
+      "decisions": [
+        "D-015"
+      ],
+      "historicalRefs": [],
+      "verify": "Transition unit tests per status for the client actor (gate backend) + Finance database suite (gate backend-db, FIN-0007) for the client route.",
+      "tests": [],
+      "notes": ""
+    },
+    {
+      "id": "FIN-0188",
+      "kind": "leaf",
+      "title": "Live carrier shipment on a cancelled order is recorded and listed, never a blocker",
+      "status": "analysing",
+      "parent": "FIN-0077",
+      "dependsOn": [
+        "FIN-0197"
+      ],
+      "classification": "missing",
+      "why": "D-012: cancel is allowed with a live shipment; the shipment state is tracked separately and staff must follow it up.",
+      "expected": "Cancelling with a live shipment succeeds; the shipment stays recorded with its own state; the order appears in a \"cancelled with live shipment\" list until staff resolve the shipment.",
+      "affects": [
+        "SVC.order-cancellation",
+        "SVC.shipping-tracking",
+        "ADMIN.oms-order"
+      ],
+      "facts": [
+        {
+          "type": "requirement",
+          "evidence": "owner",
+          "ref": "TARGET.md R-032 (P6)",
+          "text": "Never block cancellation because of the carrier state; record the shipment state separately."
+        }
+      ],
+      "decisions": [
+        "D-012"
+      ],
+      "historicalRefs": [
+        "H-017"
+      ],
+      "verify": "Finance database suite (gate backend-db, FIN-0007): cancel with a live shipment succeeds and is listed.",
+      "tests": [],
+      "notes": ""
+    },
+    {
+      "id": "FIN-0192",
+      "kind": "leaf",
+      "title": "Client confirmation asks \"Are you sure?\"; client undoes only its own cancels",
+      "status": "analysing",
+      "parent": "FIN-0077",
+      "dependsOn": [
+        "FIN-0187"
+      ],
+      "classification": "missing",
+      "why": "Accidental confirmations happen (R-035); a client can currently undo a staff cancel or rejection.",
+      "expected": "Per D-015: single and bulk confirm show an explicit \"Are you sure?\" step; client undo-cancel allowed only when the cancellation was made by a user of the same client company, and only back to a pre-approval status; enforced server-side.",
+      "affects": [
+        "CLIENT.oms-create",
+        "API.client-oms",
+        "SVC.oms-orders"
+      ],
+      "facts": [
+        {
+          "type": "requirement",
+          "evidence": "owner",
+          "ref": "TARGET.md R-035",
+          "text": "Confirmation requires an explicit \"Are you sure?\" step."
+        },
+        {
+          "type": "defect",
+          "evidence": "code",
+          "ref": "client-frontend/src/pages/EcommerceOrderDetailPage.tsx:195-197; client-frontend/src/pages/EcommerceOrdersPage.tsx:775-791",
+          "text": "Confirm mutates immediately (single and bulk)."
+        },
+        {
+          "type": "defect",
+          "evidence": "code",
+          "ref": "backend/src/modules/oms/oms-cancel-revert.ts:146-148",
+          "text": "Client undo-cancel does not check who cancelled."
+        }
+      ],
+      "decisions": [
+        "D-015"
+      ],
+      "historicalRefs": [],
+      "verify": "Page tests (gate client-frontend) + Finance database suite (gate backend-db, FIN-0007): client undo of a staff cancel refused.",
+      "tests": [],
+      "notes": ""
+    },
+    {
+      "id": "FIN-0193",
+      "kind": "leaf",
+      "title": "Cancel restores dispatched stock to its original locations by ledger movements",
+      "status": "needs-decision",
+      "parent": "FIN-0077",
+      "dependsOn": [
+        "FIN-0194",
+        "FIN-0196"
+      ],
+      "classification": "missing",
+      "why": "Cancelled means the transaction never happened, so its stock movement is reversed (R-038); 408 cancelled orders kept their stock taken.",
+      "expected": "For each outbound_pick row of the order, one restore movement to the same location and lot with the same quantity, keyed to the cancellation (no duplicates), recorded in the cancellation record; revert reverses them with new movements. Timing and unavailable locations: Q-30, Q-32.",
+      "affects": [
+        "SVC.inventory-ledger",
+        "SVC.order-cancellation",
+        "DB.inventory-ledger"
+      ],
+      "facts": [
+        {
+          "type": "requirement",
+          "evidence": "owner",
+          "ref": "TARGET.md R-038",
+          "text": "Restore stock to the original locations through movements and audit; revert without duplicates."
+        },
+        {
+          "type": "capability",
+          "evidence": "code",
+          "ref": "backend/src/modules/outbound/outbound.service.ts:2860-2890",
+          "text": "Dispatch ledger rows carry location, lot and quantity."
+        },
+        {
+          "type": "question",
+          "evidence": "uncertain",
+          "ref": "TARGET.md Q-30",
+          "text": "Restore at cancel time, or only when the goods are confirmed physically back?"
+        },
+        {
+          "type": "question",
+          "evidence": "uncertain",
+          "ref": "TARGET.md Q-32",
+          "text": "What if the original location or lot can no longer receive the stock?"
+        }
+      ],
+      "decisions": [],
+      "historicalRefs": [
+        "H-017"
+      ],
+      "verify": "Finance database suite (gate backend-db, FIN-0007): cancel after dispatch restores exact quantities; revert re-takes them; ledger and stock agree.",
+      "tests": [],
+      "notes": ""
+    },
+    {
+      "id": "FIN-0194",
+      "kind": "leaf",
+      "title": "Dispatch ledger key unique per dispatch, so stock and ledger never disagree",
+      "status": "analysing",
+      "parent": "FIN-0077",
+      "dependsOn": [],
+      "classification": "broken",
+      "why": "Stock is decremented before appendIfAbsent; a repeated dispatch with the same key would take stock without a ledger row.",
+      "expected": "The ledger row and the stock change are written together, keyed per dispatch attempt; a duplicate key never changes stock.",
+      "affects": [
+        "SVC.inventory-ledger",
+        "DB.inventory-ledger"
+      ],
+      "facts": [
+        {
+          "type": "defect",
+          "evidence": "code",
+          "ref": "backend/src/modules/outbound/outbound.service.ts:2870-2888",
+          "text": "Deterministic key per order/line/location/lot/qty; decrement happens before the idempotent append."
+        }
+      ],
+      "decisions": [],
+      "historicalRefs": [],
+      "verify": "Finance database suite (gate backend-db, FIN-0007): dispatch, cancel-restore, revert, dispatch again; stock equals ledger sum.",
+      "tests": [],
+      "notes": ""
+    },
+    {
+      "id": "FIN-0196",
+      "kind": "leaf",
+      "title": "Cancellation record: what each cancel changed",
+      "status": "analysing",
+      "parent": "FIN-0077",
+      "dependsOn": [
+        "FIN-0181"
+      ],
+      "classification": "missing",
+      "why": "Revert must undo exactly what the cancel did; today only the previous statuses are kept.",
+      "expected": "One record per cancellation: actor, reason, OMS and outbound status before, reservations released, stock-restore movements, COD state before, shipment state seen; written in the same transaction as the cancel; read by the revert.",
+      "affects": [
+        "DB.cancellation",
+        "SVC.order-cancellation"
+      ],
+      "facts": [
+        {
+          "type": "capability",
+          "evidence": "code",
+          "ref": "backend/src/modules/oms/oms-cancel-revert.ts:84-98",
+          "text": "Only cancelledFromStatus / cancelledFromOutboundStatus are stored."
+        }
+      ],
+      "decisions": [
+        "D-012",
+        "D-013"
+      ],
+      "historicalRefs": [],
+      "verify": "Finance database suite (gate backend-db, FIN-0007).",
+      "tests": [],
+      "notes": ""
+    },
+    {
+      "id": "FIN-0197",
+      "kind": "leaf",
+      "title": "Internal cancel does not wait for the carrier",
+      "status": "needs-decision",
+      "parent": "FIN-0077",
+      "dependsOn": [],
+      "classification": "broken",
+      "why": "Today a Sila cancel must be confirmed by the carrier before the order can be cancelled.",
+      "expected": "Proposed (D-012 implementation choice 2): the internal cancel completes on its own; an optional \"also ask the carrier to cancel\" (Sila only) is sent separately and its result is recorded on the shipment.",
+      "affects": [
+        "SVC.order-cancellation",
+        "SVC.shipping-tracking",
+        "ADMIN.oms-order"
+      ],
+      "facts": [
+        {
+          "type": "defect",
+          "evidence": "code",
+          "ref": "backend/src/modules/oms/oms-orders.service.ts:1887-1916",
+          "text": "Sila cancel requested first; pending, refused or retry blocks the cancel."
+        },
+        {
+          "type": "question",
+          "evidence": "uncertain",
+          "ref": "DECISIONS.md D-012 implementation choice 2",
+          "text": "Confirm: internal cancel never contacts the carrier automatically; optional separate carrier-cancel request."
+        }
+      ],
+      "decisions": [
+        "D-012"
+      ],
+      "historicalRefs": [],
+      "verify": "Finance database suite (gate backend-db, FIN-0007): Sila pending does not block the cancel.",
+      "tests": [],
+      "notes": ""
+    },
+    {
+      "id": "FIN-0204",
+      "kind": "leaf",
+      "title": "Cancel invalidates COD and revert restores it, consistently",
+      "status": "needs-decision",
+      "parent": "FIN-0077",
+      "dependsOn": [
+        "FIN-0196",
+        "FIN-0044"
+      ],
+      "classification": "missing",
+      "why": "Related financial records must be invalidated with the cancel and come back with the revert (R-034, R-037).",
+      "expected": "A COD existing at cancel time is invalidated with reason \"order cancelled\" (distinct from delivery-revert invalidation); the revert of that cancel reactivates it; an order never gets a COD from a revert. Whether a Delivered order (with COD) can be cancelled at all: Q-29.",
+      "affects": [
+        "SVC.cod",
+        "SVC.order-cancellation"
+      ],
+      "facts": [
+        {
+          "type": "requirement",
+          "evidence": "owner",
+          "ref": "TARGET.md R-037",
+          "text": "A COD valid because the order was delivered becomes valid again after revert; no COD for undelivered orders."
+        },
+        {
+          "type": "defect",
+          "evidence": "code",
+          "ref": "backend/src/modules/oms/oms-orders.service.ts:1867-1869",
+          "text": "Delivered orders cannot be cancelled today."
+        },
+        {
+          "type": "question",
+          "evidence": "uncertain",
+          "ref": "TARGET.md Q-29",
+          "text": "May staff cancel a Delivered order?"
+        }
+      ],
+      "decisions": [
+        "D-013",
+        "D-002"
+      ],
+      "historicalRefs": [],
+      "verify": "Finance database suite (gate backend-db, FIN-0007).",
+      "tests": [],
+      "notes": ""
+    },
+    {
+      "id": "FIN-0078",
+      "kind": "leaf",
+      "title": "Inbound eligible when completed",
+      "status": "analysing",
+      "parent": "FIN-0075",
+      "dependsOn": [],
+      "classification": "partial",
+      "why": "Inbound fee is charged once the inbound is complete.",
+      "expected": "Eligible from completedAt; never before; cancelled never.",
+      "affects": [
+        "SVC.settlements",
+        "DB.inbound"
+      ],
+      "facts": [
+        {
+          "type": "capability",
+          "evidence": "code",
+          "ref": "backend/src/modules/billing/on-demand/billing-on-demand.service.ts:308-335",
+          "text": "On-demand uses status completed + completedAt."
+        }
+      ],
+      "decisions": [],
+      "historicalRefs": [],
+      "verify": "Finance database suite (gate backend-db, FIN-0007).",
+      "tests": [],
+      "notes": ""
+    },
+    {
+      "id": "FIN-0079",
+      "kind": "leaf",
+      "title": "Outbound (not OMS) eligible when dispatched; never double with OMS",
+      "status": "needs-decision",
+      "parent": "FIN-0075",
+      "dependsOn": [
+        "FIN-0076"
+      ],
+      "classification": "partial",
+      "why": "Cycle invoices count OMS-linked outbound orders too, charging twice.",
+      "expected": "Outbound linked to an OMS order is charged only as OMS (Q-21).",
+      "affects": [
+        "SVC.settlements",
+        "SVC.billing-invoices"
+      ],
+      "facts": [
+        {
+          "type": "defect",
+          "evidence": "code",
+          "ref": "backend/src/modules/billing/billing-invoice-calculation.service.ts:309-330",
+          "text": "Cycle invoice counts every outbound with status shipped."
+        },
+        {
+          "type": "capability",
+          "evidence": "code",
+          "ref": "backend/src/modules/billing/on-demand/billing-on-demand.service.ts:363",
+          "text": "On-demand excludes outbound with an OMS order."
+        },
+        {
+          "type": "question",
+          "evidence": "uncertain",
+          "ref": "TARGET.md Q-21",
+          "text": "Outbound inside an OMS order charged once as OMS?"
+        }
+      ],
+      "decisions": [],
+      "historicalRefs": [],
+      "verify": "Finance database suite (gate backend-db, FIN-0007).",
+      "tests": [],
+      "notes": ""
+    },
+    {
+      "id": "FIN-0080",
+      "kind": "leaf",
+      "title": "Delivered OMS eligible only when its COD is Available",
+      "status": "analysing",
+      "parent": "FIN-0075",
+      "dependsOn": [
+        "FIN-0043",
+        "FIN-0076"
+      ],
+      "classification": "missing",
+      "why": "Pending COD has not reached Emdad yet.",
+      "expected": "A delivered COD order enters a settlement only with Available COD; non-COD delivered orders follow Q-10/Q-09.",
+      "affects": [
+        "SVC.settlements"
+      ],
+      "facts": [
+        {
+          "type": "requirement",
+          "evidence": "owner",
+          "ref": "TARGET.md R-063",
+          "text": "A delivered OMS order is eligible only when its COD is Available."
+        },
+        {
+          "type": "requirement",
+          "evidence": "owner",
+          "ref": "TARGET.md R-011",
+          "text": "Staff may move COD back to Pending; it then stops being eligible (see FIN-0106 while in a settlement)."
+        }
+      ],
+      "decisions": [],
+      "historicalRefs": [],
+      "verify": "Finance database suite (gate backend-db, FIN-0007).",
+      "tests": [],
+      "notes": ""
+    },
+    {
+      "id": "FIN-0081",
+      "kind": "leaf",
+      "title": "Returned OMS: fees only, after the return is received",
+      "status": "analysing",
+      "parent": "FIN-0075",
+      "dependsOn": [
+        "FIN-0046",
+        "FIN-0076"
+      ],
+      "classification": "missing",
+      "why": "Returned orders are charged fulfillment and shipping, no COD, no COD fee.",
+      "expected": "Eligible when the order is returned (received); never while return_pending_receipt.",
+      "affects": [
+        "SVC.settlements"
+      ],
+      "facts": [
+        {
+          "type": "requirement",
+          "evidence": "owner",
+          "ref": "TARGET.md R-063",
+          "text": "Returned OMS order eligible for fees only after the return is received and complete."
+        },
+        {
+          "type": "defect",
+          "evidence": "code",
+          "ref": "backend/src/modules/billing/on-demand/billing-on-demand.service.ts:80",
+          "text": "On-demand dispatched list includes returned but ignores COD."
+        }
+      ],
+      "decisions": [],
+      "historicalRefs": [],
+      "verify": "Finance database suite (gate backend-db, FIN-0007).",
+      "tests": [],
+      "notes": ""
+    },
+    {
+      "id": "FIN-0082",
+      "kind": "leaf",
+      "title": "Subscription cycles accumulate until settled, never twice",
+      "status": "analysing",
+      "parent": "FIN-0075",
+      "dependsOn": [
+        "FIN-0062"
+      ],
+      "classification": "partial",
+      "why": "Unpaid months 1-3 can enter one later settlement; a settled cycle never again.",
+      "expected": "Each cycle is an eligible item linked to at most one non-removed settlement line.",
+      "affects": [
+        "SVC.billing-plans",
+        "SVC.settlements",
+        "JOB.billing-cycle"
+      ],
+      "facts": [
+        {
+          "type": "requirement",
+          "evidence": "owner",
+          "ref": "TARGET.md R-063",
+          "text": "Unpaid cycles accumulate; once settled never included again."
+        },
+        {
+          "type": "capability",
+          "evidence": "code",
+          "ref": "backend/src/modules/billing/billing-cycle-processor.service.ts:30",
+          "text": "Billing cycles created/renewed by cron."
+        }
+      ],
+      "decisions": [],
+      "historicalRefs": [],
+      "verify": "Finance database suite (gate backend-db, FIN-0007).",
+      "tests": [],
+      "notes": ""
+    },
+    {
+      "id": "FIN-0083",
+      "kind": "leaf",
+      "title": "Subscription while the plan is inactive or the company suspended",
+      "status": "needs-decision",
+      "parent": "FIN-0075",
+      "dependsOn": [
+        "FIN-0082"
+      ],
+      "classification": "unknown",
+      "why": "Decides whether cycles keep accruing.",
+      "expected": "Waiting on Q-18.",
+      "affects": [
+        "SVC.billing-plans",
+        "JOB.billing-cycle"
+      ],
+      "facts": [
+        {
+          "type": "question",
+          "evidence": "uncertain",
+          "ref": "TARGET.md Q-18",
+          "text": "Does the subscription accrue while inactive or suspended?"
+        }
+      ],
+      "decisions": [],
+      "historicalRefs": [],
+      "verify": "Finance database suite (gate backend-db, FIN-0007).",
+      "tests": [],
+      "notes": ""
+    },
+    {
+      "id": "FIN-0090",
+      "kind": "area",
+      "title": "Settlement engine: draft, issue, settle, correct",
+      "status": "proposed",
+      "parent": "ROOT",
+      "dependsOn": [
+        "FIN-0075",
+        "FIN-0020"
+      ],
+      "classification": "missing",
+      "why": "The settlement is the single statement of who owes whom (W-06, W-07).",
+      "expected": "Settlements per client with traceable lines, correct net, immutable when settled.",
+      "affects": [
+        "SVC.settlements",
+        "DB.settlement",
+        "API.settlements"
+      ],
+      "facts": [],
+      "decisions": [],
+      "historicalRefs": [],
+      "verify": "",
+      "tests": [],
+      "notes": ""
+    },
+    {
+      "id": "FIN-0091",
+      "kind": "problem",
+      "title": "Settlement is the only system of record (retire invoices, ledger, payouts)",
+      "status": "proposed",
+      "parent": "FIN-0090",
+      "dependsOn": [],
+      "classification": "partial",
+      "why": "Three overlapping systems can charge the same order and show conflicting balances.",
+      "expected": "No code path creates or represents a new obligation outside settlements; retired data stays readable for audit (R-074, I-12).",
+      "affects": [
+        "SVC.billing-invoices",
+        "SVC.billing-on-demand",
+        "SVC.financial-ledger",
+        "DB.invoice",
+        "DB.ledger"
+      ],
+      "facts": [
+        {
+          "type": "requirement",
+          "evidence": "owner",
+          "ref": "TARGET.md R-074 (D-001 approved)",
+          "text": "Settlement is the only system of record; invoices, ledger balances and payouts retired; history read-only."
+        },
+        {
+          "type": "capability",
+          "evidence": "code",
+          "ref": "backend/src/modules/billing/on-demand/billing-on-demand.service.ts:616",
+          "text": "Cycle invoices, on-demand invoices and ledger coexist."
+        }
+      ],
+      "decisions": [
+        "D-001"
+      ],
+      "historicalRefs": [
+        "H-013"
+      ],
+      "verify": "",
+      "tests": [],
+      "notes": "Switch-off goes live in the same release as settlements, so there is never a period without a system of record."
+    },
+    {
+      "id": "FIN-0171",
+      "kind": "leaf",
+      "title": "Cycle invoices stop generating obligations",
+      "status": "analysing",
+      "parent": "FIN-0091",
+      "dependsOn": [],
+      "classification": "partial",
+      "why": "Approved D-001: only settlements may create or represent obligations.",
+      "expected": "The cron and triggers no longer create or change invoices; billing cycles remain only as subscription periods (FIN-0082).",
+      "affects": [
+        "JOB.billing-cycle",
+        "SVC.billing-invoices"
+      ],
+      "facts": [
+        {
+          "type": "capability",
+          "evidence": "code",
+          "ref": "backend/src/modules/billing/billing-cycle-processor.service.ts:30; backend/src/modules/billing/billing-invoice-calculation.service.ts:115",
+          "text": "Today: Cycle processor finalizes invoices; recalculation triggers rebuild lines."
+        }
+      ],
+      "decisions": [
+        "D-001"
+      ],
+      "historicalRefs": [
+        "H-014"
+      ],
+      "verify": "Finance database suite (gate backend-db, FIN-0007): the retired action is refused / writes nothing; history still readable.",
+      "tests": [],
+      "notes": ""
+    },
+    {
+      "id": "FIN-0172",
+      "kind": "leaf",
+      "title": "On-demand invoices and \"settle from balance\" retired",
+      "status": "analysing",
+      "parent": "FIN-0091",
+      "dependsOn": [],
+      "classification": "partial",
+      "why": "Approved D-001: only settlements may create or represent obligations.",
+      "expected": "Create, edit and settle endpoints refuse; reusable parts (fee util, carrier cost reading) move to settlements.",
+      "affects": [
+        "SVC.billing-on-demand",
+        "API.billing"
+      ],
+      "facts": [
+        {
+          "type": "capability",
+          "evidence": "code",
+          "ref": "backend/src/modules/billing/on-demand/billing-on-demand.service.ts:511, 616",
+          "text": "Today: Admin can create on-demand invoices and debit the ledger."
+        }
+      ],
+      "decisions": [
+        "D-001"
+      ],
+      "historicalRefs": [],
+      "verify": "Finance database suite (gate backend-db, FIN-0007): the retired action is refused / writes nothing; history still readable.",
+      "tests": [],
+      "notes": ""
+    },
+    {
+      "id": "FIN-0173",
+      "kind": "leaf",
+      "title": "Ledger balances no longer written or used for new obligations",
+      "status": "analysing",
+      "parent": "FIN-0091",
+      "dependsOn": [],
+      "classification": "partial",
+      "why": "Approved D-001: only settlements may create or represent obligations.",
+      "expected": "No code path writes ClientFinancialAccount balances or FinancialTransaction rows; nothing reads them to decide an obligation.",
+      "affects": [
+        "SVC.financial-ledger",
+        "SVC.cod"
+      ],
+      "facts": [
+        {
+          "type": "capability",
+          "evidence": "code",
+          "ref": "backend/src/modules/cod/cod-records.service.ts:422-433, 512-523; backend/src/modules/financial/financial-cod.service.ts:151",
+          "text": "Today: COD generation and revert move pending balance; carrier confirmation credits; invoices debit."
+        }
+      ],
+      "decisions": [
+        "D-001"
+      ],
+      "historicalRefs": [
+        "H-013"
+      ],
+      "verify": "Finance database suite (gate backend-db, FIN-0007): the retired action is refused / writes nothing; history still readable.",
+      "tests": [],
+      "notes": ""
+    },
+    {
+      "id": "FIN-0174",
+      "kind": "leaf",
+      "title": "Client payout requests retired",
+      "status": "analysing",
+      "parent": "FIN-0091",
+      "dependsOn": [],
+      "classification": "partial",
+      "why": "Approved D-001: only settlements may create or represent obligations.",
+      "expected": "Payout request endpoints refuse; the client asks for a settlement instead (FIN-0110).",
+      "affects": [
+        "SVC.financial-ledger",
+        "API.client-finances"
+      ],
+      "facts": [
+        {
+          "type": "capability",
+          "evidence": "code",
+          "ref": "backend/src/modules/financial/financial-payouts.service.ts:46; backend/src/modules/financial/client-financial.controller.ts:106",
+          "text": "Today: Clients can request payouts against ledger balance."
+        }
+      ],
+      "decisions": [
+        "D-001"
+      ],
+      "historicalRefs": [],
+      "verify": "Finance database suite (gate backend-db, FIN-0007): the retired action is refused / writes nothing; history still readable.",
+      "tests": [],
+      "notes": ""
+    },
+    {
+      "id": "FIN-0175",
+      "kind": "leaf",
+      "title": "Retired records readable for reference and audit",
+      "status": "analysing",
+      "parent": "FIN-0091",
+      "dependsOn": [],
+      "classification": "partial",
+      "why": "Approved D-001: only settlements may create or represent obligations.",
+      "expected": "Historical invoices, ledger transactions and payouts are readable (admin) without any action that changes them, and are never counted in settlement or dashboard totals.",
+      "affects": [
+        "DB.invoice",
+        "DB.ledger",
+        "ADMIN.finance-legacy"
+      ],
+      "facts": [
+        {
+          "type": "capability",
+          "evidence": "code",
+          "ref": "frontend/src/router.tsx:259-281",
+          "text": "Today: Old invoices, transactions and payouts are shown by active pages."
+        }
+      ],
+      "decisions": [
+        "D-001"
+      ],
+      "historicalRefs": [
+        "H-014"
+      ],
+      "verify": "Finance database suite (gate backend-db, FIN-0007): the retired action is refused / writes nothing; history still readable.",
+      "tests": [],
+      "notes": ""
+    },
+    {
+      "id": "FIN-0092",
+      "kind": "leaf",
+      "title": "Settlement and line data model with source and rule snapshot",
+      "status": "analysing",
+      "parent": "FIN-0090",
+      "dependsOn": [
+        "FIN-0064"
+      ],
+      "classification": "missing",
+      "why": "Every amount must be traceable to its order, cycle, fee rule or correction (R-062).",
+      "expected": "Settlement (client, period, status, payment reference, totals) and lines (type, source id, rule snapshot, amounts, carrier cost admin-only).",
+      "affects": [
+        "DB.settlement"
+      ],
+      "facts": [
+        {
+          "type": "requirement",
+          "evidence": "owner",
+          "ref": "TARGET.md R-062",
+          "text": "Lines traceable to their source and billing rule."
+        }
+      ],
+      "decisions": [],
+      "historicalRefs": [],
+      "verify": "Finance database suite (gate backend-db, FIN-0007) (migration applies; constraints hold).",
+      "tests": [],
+      "notes": ""
+    },
+    {
+      "id": "FIN-0093",
+      "kind": "leaf",
+      "title": "Database guarantees an item is in at most one settlement",
+      "status": "analysing",
+      "parent": "FIN-0090",
+      "dependsOn": [
+        "FIN-0092"
+      ],
+      "classification": "missing",
+      "why": "Today an application flag only; concurrent drafts could include the same order.",
+      "expected": "Unique constraint per (item type, item id) over non-removed lines.",
+      "affects": [
+        "DB.settlement"
+      ],
+      "facts": [
+        {
+          "type": "requirement",
+          "evidence": "owner",
+          "ref": "TARGET.md R-064, I-01",
+          "text": "Nothing is charged or settled twice."
+        },
+        {
+          "type": "defect",
+          "evidence": "code",
+          "ref": "backend/prisma/schema.prisma:974",
+          "text": "InvoiceOrderItem has a non-unique index with an active flag."
+        }
+      ],
+      "decisions": [],
+      "historicalRefs": [],
+      "verify": "Finance database suite (gate backend-db, FIN-0007): two concurrent drafts with the same order.",
+      "tests": [],
+      "notes": ""
+    },
+    {
+      "id": "FIN-0094",
+      "kind": "leaf",
+      "title": "Draft builder per client with optional period",
+      "status": "analysing",
+      "parent": "FIN-0090",
+      "dependsOn": [
+        "FIN-0093",
+        "FIN-0078",
+        "FIN-0079",
+        "FIN-0080",
+        "FIN-0081",
+        "FIN-0082",
+        "FIN-0070",
+        "FIN-0063",
+        "FIN-0184"
+      ],
+      "classification": "missing",
+      "why": "Collects all eligible unsettled items (W-06).",
+      "expected": "No period = all eligible unsettled items; with period = those in it.",
+      "affects": [
+        "SVC.settlements",
+        "API.settlements"
+      ],
+      "facts": [
+        {
+          "type": "requirement",
+          "evidence": "owner",
+          "ref": "TARGET.md R-060",
+          "text": "Per client, optional date period."
+        }
+      ],
+      "decisions": [],
+      "historicalRefs": [],
+      "verify": "Finance database suite (gate backend-db, FIN-0007).",
+      "tests": [],
+      "notes": ""
+    },
+    {
+      "id": "FIN-0095",
+      "kind": "leaf",
+      "title": "Admin adds and removes eligible lines",
+      "status": "analysing",
+      "parent": "FIN-0090",
+      "dependsOn": [
+        "FIN-0094"
+      ],
+      "classification": "missing",
+      "why": "Admin review of the draft (R-061).",
+      "expected": "Removing frees the item; adding only eligible unsettled items; refresh keeps removals (K D4).",
+      "affects": [
+        "SVC.settlements",
+        "ADMIN.settlements"
+      ],
+      "facts": [
+        {
+          "type": "requirement",
+          "evidence": "owner",
+          "ref": "TARGET.md R-061",
+          "text": "The admin can add or remove eligible lines."
+        },
+        {
+          "type": "requirement",
+          "evidence": "owner",
+          "ref": "FINANCE-KNOWLEDGE.md section 4, D4",
+          "text": "Refresh draft keeps removed lines removed, keeps edits and custom lines."
+        }
+      ],
+      "decisions": [],
+      "historicalRefs": [],
+      "verify": "Finance database suite (gate backend-db, FIN-0007).",
+      "tests": [],
+      "notes": ""
+    },
+    {
+      "id": "FIN-0096",
+      "kind": "leaf",
+      "title": "Custom and correction lines with reason and audit",
+      "status": "analysing",
+      "parent": "FIN-0090",
+      "dependsOn": [
+        "FIN-0094",
+        "FIN-0006",
+        "FIN-0186"
+      ],
+      "classification": "missing",
+      "why": "Other charges and adjustments must be explained; a cost found later for a cancelled order is entered only this way.",
+      "expected": "Custom line: description, amount, reason, who, when.",
+      "affects": [
+        "SVC.settlements",
+        "ADMIN.settlements"
+      ],
+      "facts": [
+        {
+          "type": "requirement",
+          "evidence": "owner",
+          "ref": "TARGET.md R-111",
+          "text": "Custom lines and corrections with description, reason and audit."
+        }
+      ],
+      "decisions": [],
+      "historicalRefs": [],
+      "verify": "Finance database suite (gate backend-db, FIN-0007).",
+      "tests": [],
+      "notes": ""
+    },
+    {
+      "id": "FIN-0097",
+      "kind": "leaf",
+      "title": "Net calculation and sign convention",
+      "status": "analysing",
+      "parent": "FIN-0090",
+      "dependsOn": [
+        "FIN-0094",
+        "FIN-0005"
+      ],
+      "classification": "missing",
+      "why": "Net = COD - charges; client positive = Emdad owes; admin reversed.",
+      "expected": "One calculation; presentation flips sign per audience; P2 examples reproduce exactly.",
+      "affects": [
+        "SVC.settlements",
+        "API.settlements",
+        "API.client-settlements"
+      ],
+      "facts": [
+        {
+          "type": "requirement",
+          "evidence": "owner",
+          "ref": "TARGET.md section 5",
+          "text": "Net = COD - Emdad charges; may be positive, negative or zero."
+        },
+        {
+          "type": "requirement",
+          "evidence": "owner",
+          "ref": "TARGET.md R-080",
+          "text": "Client positive = Emdad owes the client; admin reversed."
+        }
+      ],
+      "decisions": [],
+      "historicalRefs": [],
+      "verify": "Unit tests (gate backend) for the rule with the $40 and all-returned examples.",
+      "tests": [],
+      "notes": ""
+    },
+    {
+      "id": "FIN-0098",
+      "kind": "leaf",
+      "title": "Lifecycle Draft -> Issued -> Settled, immutable when settled",
+      "status": "analysing",
+      "parent": "FIN-0090",
+      "dependsOn": [
+        "FIN-0097",
+        "FIN-0002"
+      ],
+      "classification": "missing",
+      "why": "Settled is final; transfers happen outside the app.",
+      "expected": "Draft admin-only; Issued visible to client, editable by authorized admin; Settled requires payment reference and blocks every change.",
+      "affects": [
+        "SVC.settlements",
+        "API.settlements",
+        "DB.settlement"
+      ],
+      "facts": [
+        {
+          "type": "requirement",
+          "evidence": "owner",
+          "ref": "TARGET.md R-070..R-072",
+          "text": "Draft / Issued / Settled rules."
+        }
+      ],
+      "decisions": [],
+      "historicalRefs": [],
+      "verify": "Finance database suite (gate backend-db, FIN-0007): every mutation on a Settled settlement is refused.",
+      "tests": [],
+      "notes": ""
+    },
+    {
+      "id": "FIN-0099",
+      "kind": "leaf",
+      "title": "Correcting a Settled settlement",
+      "status": "needs-decision",
+      "parent": "FIN-0090",
+      "dependsOn": [
+        "FIN-0098",
+        "FIN-0096"
+      ],
+      "classification": "missing",
+      "why": "Settled is immutable; mistakes still happen.",
+      "expected": "Waiting on Q-14 / D-003.",
+      "affects": [
+        "SVC.settlements"
+      ],
+      "facts": [
+        {
+          "type": "question",
+          "evidence": "uncertain",
+          "ref": "TARGET.md Q-14",
+          "text": "Correction line in the next settlement or standalone correction settlement?"
+        }
+      ],
+      "decisions": [
+        "D-003"
+      ],
+      "historicalRefs": [],
+      "verify": "Finance database suite (gate backend-db, FIN-0007).",
+      "tests": [],
+      "notes": ""
+    },
+    {
+      "id": "FIN-0100",
+      "kind": "leaf",
+      "title": "Cancelling an Issued settlement",
+      "status": "needs-decision",
+      "parent": "FIN-0090",
+      "dependsOn": [
+        "FIN-0098"
+      ],
+      "classification": "unknown",
+      "why": "Decides whether lines are freed (K D5).",
+      "expected": "Waiting on Q-15.",
+      "affects": [
+        "SVC.settlements"
+      ],
+      "facts": [
+        {
+          "type": "question",
+          "evidence": "uncertain",
+          "ref": "TARGET.md Q-15",
+          "text": "Can an Issued settlement be cancelled, and does that free its lines?"
+        }
+      ],
+      "decisions": [],
+      "historicalRefs": [],
+      "verify": "Finance database suite (gate backend-db, FIN-0007).",
+      "tests": [],
+      "notes": ""
+    },
+    {
+      "id": "FIN-0101",
+      "kind": "leaf",
+      "title": "Undoing a wrong \"Settled\"",
+      "status": "needs-decision",
+      "parent": "FIN-0090",
+      "dependsOn": [
+        "FIN-0098"
+      ],
+      "classification": "unknown",
+      "why": "Immutability vs human error (K D7).",
+      "expected": "Waiting on Q-16.",
+      "affects": [
+        "SVC.settlements"
+      ],
+      "facts": [
+        {
+          "type": "question",
+          "evidence": "uncertain",
+          "ref": "TARGET.md Q-16",
+          "text": "Allow undo of Settled (with audit) or never?"
+        }
+      ],
+      "decisions": [],
+      "historicalRefs": [],
+      "verify": "Finance database suite (gate backend-db, FIN-0007).",
+      "tests": [],
+      "notes": ""
+    },
+    {
+      "id": "FIN-0102",
+      "kind": "leaf",
+      "title": "Editing an Issued settlement and \"finalize\"",
+      "status": "needs-decision",
+      "parent": "FIN-0090",
+      "dependsOn": [
+        "FIN-0098"
+      ],
+      "classification": "unknown",
+      "why": "Client sees Issued amounts; edits must be visible and audited.",
+      "expected": "Waiting on Q-13.",
+      "affects": [
+        "SVC.settlements",
+        "CLIENT.settlements"
+      ],
+      "facts": [
+        {
+          "type": "question",
+          "evidence": "uncertain",
+          "ref": "TARGET.md Q-13",
+          "text": "Does the client see a change history; is there a finalize step besides Settled?"
+        }
+      ],
+      "decisions": [],
+      "historicalRefs": [],
+      "verify": "Finance database suite (gate backend-db, FIN-0007).",
+      "tests": [],
+      "notes": ""
+    },
+    {
+      "id": "FIN-0103",
+      "kind": "leaf",
+      "title": "Carried-forward amounts",
+      "status": "needs-decision",
+      "parent": "FIN-0090",
+      "dependsOn": [
+        "FIN-0098"
+      ],
+      "classification": "unknown",
+      "why": "Dashboard lists carried-forward amounts and adjustments (R-110).",
+      "expected": "Waiting on Q-19.",
+      "affects": [
+        "SVC.settlements",
+        "ADMIN.finance-dashboard"
+      ],
+      "facts": [
+        {
+          "type": "question",
+          "evidence": "uncertain",
+          "ref": "TARGET.md Q-19",
+          "text": "Are negative or unpaid nets carried into the next settlement?"
+        }
+      ],
+      "decisions": [],
+      "historicalRefs": [],
+      "verify": "Finance database suite (gate backend-db, FIN-0007).",
+      "tests": [],
+      "notes": ""
+    },
+    {
+      "id": "FIN-0104",
+      "kind": "leaf",
+      "title": "Source changes after an item is in a draft or issued settlement",
+      "status": "analysing",
+      "parent": "FIN-0090",
+      "dependsOn": [
+        "FIN-0095",
+        "FIN-0098"
+      ],
+      "classification": "missing",
+      "why": "A return, revert or fee edit after inclusion must not leave a wrong line.",
+      "expected": "Draft lines refresh; issued lines are flagged for review; settled lines change only by correction.",
+      "affects": [
+        "SVC.settlements",
+        "SVC.cod",
+        "SVC.oms-orders"
+      ],
+      "facts": [
+        {
+          "type": "requirement",
+          "evidence": "owner",
+          "ref": "FINANCE-KNOWLEDGE.md section 4",
+          "text": "Refresh draft: add newly eligible, update changed lines."
+        }
+      ],
+      "decisions": [],
+      "historicalRefs": [],
+      "verify": "Finance database suite (gate backend-db, FIN-0007): return after inclusion in each state.",
+      "tests": [],
+      "notes": ""
+    },
+    {
+      "id": "FIN-0105",
+      "kind": "leaf",
+      "title": "Settling a settlement settles its COD, which is then locked",
+      "status": "analysing",
+      "parent": "FIN-0090",
+      "dependsOn": [
+        "FIN-0098",
+        "FIN-0054",
+        "FIN-0043"
+      ],
+      "classification": "missing",
+      "why": "Paid out must follow the settlement, never a person (R-017); a settled COD must never move back (R-018).",
+      "expected": "In the same transaction as Settled: every included COD is recognised as settled with its settlement link; afterwards no status or amount change on that COD is accepted from any path (COD page, bulk, scan, API, revert, return, adjustment); history and settlement audit preserved. Per D-010: system-written settled status + settlement link, database guard refusing changes on a settled COD.",
+      "affects": [
+        "SVC.settlements",
+        "SVC.cod",
+        "DB.cod",
+        "DB.settlement"
+      ],
+      "facts": [
+        {
+          "type": "requirement",
+          "evidence": "owner",
+          "ref": "TARGET.md R-017, R-075",
+          "text": "COD becomes settled automatically when its settlement reaches Settled."
+        },
+        {
+          "type": "requirement",
+          "evidence": "owner",
+          "ref": "TARGET.md R-018, I-11",
+          "text": "A COD in a Settled settlement can never return to Pending or Available or change the settlement."
+        },
+        {
+          "type": "capability",
+          "evidence": "code",
+          "ref": "backend/src/modules/cod/cod-records.service.ts:504-508, 840-842",
+          "text": "Delivery revert and manual adjustment already refuse a paid_out COD."
+        },
+        {
+          "type": "defect",
+          "evidence": "code",
+          "ref": "backend/src/modules/cod/cod-records.service.ts:760-830",
+          "text": "setStatus allows paid_out -> pending/available."
+        }
+      ],
+      "decisions": [
+        "D-010"
+      ],
+      "historicalRefs": [
+        "H-012"
+      ],
+      "verify": "Finance database suite (gate backend-db, FIN-0007): settle a settlement, then try every COD-changing path; all refused; settlement totals unchanged; history rows present.",
+      "tests": [],
+      "notes": "Later business events on a settled COD (return, revert, correction) are handled by FIN-0099 (D-003) and Q-04."
+    },
+    {
+      "id": "FIN-0106",
+      "kind": "leaf",
+      "title": "Available -> Pending while the COD is in a Draft or Issued settlement",
+      "status": "analysing",
+      "parent": "FIN-0090",
+      "dependsOn": [
+        "FIN-0095",
+        "FIN-0043"
+      ],
+      "classification": "missing",
+      "why": "Staff may move Available back to Pending (R-011) but only Available COD is eligible (R-063).",
+      "expected": "Per D-011: while the COD is on a non-removed line of a Draft or Issued settlement, Available -> Pending is refused with a message naming the settlement; after the admin removes the line (freeing the COD) the change is allowed.",
+      "affects": [
+        "SVC.cod",
+        "SVC.settlements",
+        "ADMIN.cod"
+      ],
+      "facts": [
+        {
+          "type": "requirement",
+          "evidence": "owner",
+          "ref": "TARGET.md R-011",
+          "text": "Pending <-> Available in either direction by authorized staff."
+        },
+        {
+          "type": "requirement",
+          "evidence": "owner",
+          "ref": "TARGET.md Q-22, DECISIONS.md D-011 (approved)",
+          "text": "Refused until the admin removes the line from that settlement."
+        }
+      ],
+      "decisions": [
+        "D-011"
+      ],
+      "historicalRefs": [],
+      "verify": "Finance database suite (gate backend-db, FIN-0007): COD on a draft line and on an issued line, change to Pending.",
+      "tests": [],
+      "notes": ""
+    },
+    {
+      "id": "FIN-0110",
+      "kind": "area",
+      "title": "Client settlement request",
+      "status": "proposed",
+      "parent": "ROOT",
+      "dependsOn": [
+        "FIN-0090"
+      ],
+      "classification": "missing",
+      "why": "Clients ask Emdad to prepare a settlement (W-09).",
+      "expected": "R-090..R-093.",
+      "affects": [
+        "SVC.settlement-requests",
+        "CLIENT.settlement-request",
+        "ADMIN.settlement-requests"
+      ],
+      "facts": [],
+      "decisions": [],
+      "historicalRefs": [],
+      "verify": "",
+      "tests": [],
+      "notes": ""
+    },
+    {
+      "id": "FIN-0111",
+      "kind": "leaf",
+      "title": "Request with message; one active; only with eligible items",
+      "status": "analysing",
+      "parent": "FIN-0110",
+      "dependsOn": [
+        "FIN-0113"
+      ],
+      "classification": "missing",
+      "why": "Prevents duplicate and empty requests.",
+      "expected": "Backend refuses a second active request and a request without eligible unsettled items.",
+      "affects": [
+        "SVC.settlement-requests",
+        "API.client-settlements",
+        "CLIENT.settlement-request"
+      ],
+      "facts": [
+        {
+          "type": "requirement",
+          "evidence": "owner",
+          "ref": "TARGET.md R-090..R-092",
+          "text": "Optional message; one active request; only when new eligible items exist."
+        },
+        {
+          "type": "capability",
+          "evidence": "code",
+          "ref": "backend/src/modules/financial/financial-payouts.service.ts:46",
+          "text": "Payout requests exist (different concept, to be retired per D-001)."
+        }
+      ],
+      "decisions": [],
+      "historicalRefs": [],
+      "verify": "Finance database suite (gate backend-db, FIN-0007).",
+      "tests": [],
+      "notes": ""
+    },
+    {
+      "id": "FIN-0112",
+      "kind": "leaf",
+      "title": "Actionable admin notification and queue entry",
+      "status": "analysing",
+      "parent": "FIN-0110",
+      "dependsOn": [
+        "FIN-0111"
+      ],
+      "classification": "missing",
+      "why": "Admins must see and act on requests.",
+      "expected": "One notification linking to the request; queue lists open requests.",
+      "affects": [
+        "SVC.notifications",
+        "ADMIN.settlement-requests"
+      ],
+      "facts": [
+        {
+          "type": "capability",
+          "evidence": "code",
+          "ref": "backend/src/modules/notifications/notifications.service.ts:250-318",
+          "text": "Admin notification helpers exist."
+        }
+      ],
+      "decisions": [],
+      "historicalRefs": [],
+      "verify": "Finance database suite (gate backend-db, FIN-0007) + page test.",
+      "tests": [],
+      "notes": ""
+    },
+    {
+      "id": "FIN-0113",
+      "kind": "leaf",
+      "title": "Request states and transitions",
+      "status": "needs-decision",
+      "parent": "FIN-0110",
+      "dependsOn": [],
+      "classification": "missing",
+      "why": "pending, reviewed, rejected, completed need owners and triggers.",
+      "expected": "Waiting on Q-17.",
+      "affects": [
+        "SVC.settlement-requests"
+      ],
+      "facts": [
+        {
+          "type": "question",
+          "evidence": "uncertain",
+          "ref": "TARGET.md Q-17",
+          "text": "Who moves requests between states; is completed automatic?"
+        }
+      ],
+      "decisions": [],
+      "historicalRefs": [],
+      "verify": "Unit tests (gate backend) for the rule.",
+      "tests": [],
+      "notes": ""
+    },
+    {
+      "id": "FIN-0120",
+      "kind": "area",
+      "title": "Admin portal finance pages",
+      "status": "proposed",
+      "parent": "ROOT",
+      "dependsOn": [
+        "FIN-0090"
+      ],
+      "classification": "partial",
+      "why": "Admins operate the whole flow (W-11).",
+      "expected": "R-110..R-113, R-130, R-131 in the admin portal.",
+      "affects": [
+        "ADMIN.finance-dashboard",
+        "ADMIN.settlements",
+        "ADMIN.cod",
+        "ADMIN.billing-plans"
+      ],
+      "facts": [],
+      "decisions": [],
+      "historicalRefs": [],
+      "verify": "",
+      "tests": [],
+      "notes": ""
+    },
+    {
+      "id": "FIN-0121",
+      "kind": "leaf",
+      "title": "Finance dashboard without double counting",
+      "status": "analysing",
+      "parent": "FIN-0120",
+      "dependsOn": [
+        "FIN-0103",
+        "FIN-0184",
+        "FIN-0186"
+      ],
+      "classification": "missing",
+      "why": "Owes/owed totals, available vs pending COD, unpaid subscriptions, drafts/issued table.",
+      "expected": "Every figure drills down to the items that make it; pending never counted as available.",
+      "affects": [
+        "ADMIN.finance-dashboard",
+        "API.settlements"
+      ],
+      "facts": [
+        {
+          "type": "requirement",
+          "evidence": "owner",
+          "ref": "TARGET.md R-110",
+          "text": "Dashboard contents."
+        }
+      ],
+      "decisions": [],
+      "historicalRefs": [],
+      "verify": "Finance database suite (gate backend-db, FIN-0007) for the aggregates + page test + browser check.",
+      "tests": [],
+      "notes": ""
+    },
+    {
+      "id": "FIN-0122",
+      "kind": "problem",
+      "title": "Admin settlement pages",
+      "status": "proposed",
+      "parent": "FIN-0120",
+      "dependsOn": [],
+      "classification": "missing",
+      "why": "List, create and statement detail (R-111).",
+      "expected": "Pages per R-111, R-130, R-131.",
+      "affects": [
+        "ADMIN.settlements"
+      ],
+      "facts": [],
+      "decisions": [],
+      "historicalRefs": [],
+      "verify": "",
+      "tests": [],
+      "notes": ""
+    },
+    {
+      "id": "FIN-0123",
+      "kind": "leaf",
+      "title": "Settlement list with client and status filters",
+      "status": "analysing",
+      "parent": "FIN-0122",
+      "dependsOn": [],
+      "classification": "missing",
+      "why": "Find drafts, issued and settled per client.",
+      "expected": "Filters by client and status; totals in admin sign convention.",
+      "affects": [
+        "ADMIN.settlements"
+      ],
+      "facts": [
+        {
+          "type": "requirement",
+          "evidence": "owner",
+          "ref": "TARGET.md R-111",
+          "text": "List filtered by client and status."
+        }
+      ],
+      "decisions": [],
+      "historicalRefs": [],
+      "verify": "Page test (gate frontend).",
+      "tests": [],
+      "notes": ""
+    },
+    {
+      "id": "FIN-0124",
+      "kind": "leaf",
+      "title": "Create settlement (client, optional period) and review draft",
+      "status": "analysing",
+      "parent": "FIN-0122",
+      "dependsOn": [
+        "FIN-0123"
+      ],
+      "classification": "missing",
+      "why": "Entry to W-06.",
+      "expected": "Create, add/remove lines, custom lines, issue, settle with payment reference.",
+      "affects": [
+        "ADMIN.settlements"
+      ],
+      "facts": [
+        {
+          "type": "requirement",
+          "evidence": "owner",
+          "ref": "TARGET.md R-111, W-07",
+          "text": "Create; review; add/remove; issue; settle."
+        }
+      ],
+      "decisions": [],
+      "historicalRefs": [],
+      "verify": "Page test + browser check.",
+      "tests": [],
+      "notes": ""
+    },
+    {
+      "id": "FIN-0125",
+      "kind": "leaf",
+      "title": "Statement views: Overview, COD, Fees, Summary reconcile",
+      "status": "analysing",
+      "parent": "FIN-0122",
+      "dependsOn": [
+        "FIN-0124"
+      ],
+      "classification": "missing",
+      "why": "A settlement behaves like a financial statement (R-131).",
+      "expected": "Every view totals to the same net; every amount links to its source.",
+      "affects": [
+        "ADMIN.settlements"
+      ],
+      "facts": [
+        {
+          "type": "requirement",
+          "evidence": "owner",
+          "ref": "TARGET.md R-131",
+          "text": "Views reconcile to the same total; amounts traceable."
+        }
+      ],
+      "decisions": [],
+      "historicalRefs": [],
+      "verify": "Unit test of the view model (one dataset -> equal totals) + browser check.",
+      "tests": [],
+      "notes": ""
+    },
+    {
+      "id": "FIN-0126",
+      "kind": "leaf",
+      "title": "Separate Inbound, Outbound and OMS tables",
+      "status": "analysing",
+      "parent": "FIN-0122",
+      "dependsOn": [
+        "FIN-0124"
+      ],
+      "classification": "missing",
+      "why": "Different columns per type; COD and COD fee only for OMS.",
+      "expected": "Three tables, each with its own columns.",
+      "affects": [
+        "ADMIN.settlements"
+      ],
+      "facts": [
+        {
+          "type": "requirement",
+          "evidence": "owner",
+          "ref": "TARGET.md R-130",
+          "text": "Separate tables per type."
+        }
+      ],
+      "decisions": [],
+      "historicalRefs": [],
+      "verify": "Page test.",
+      "tests": [],
+      "notes": ""
+    },
+    {
+      "id": "FIN-0127",
+      "kind": "leaf",
+      "title": "Carrier cost, margin and missing-information flags (admin only)",
+      "status": "analysing",
+      "parent": "FIN-0122",
+      "dependsOn": [
+        "FIN-0124"
+      ],
+      "classification": "missing",
+      "why": "Admins need margin and must see what is missing before issuing.",
+      "expected": "Carrier cost and margin columns; zero/missing values highlighted (K section 3).",
+      "affects": [
+        "ADMIN.settlements"
+      ],
+      "facts": [
+        {
+          "type": "requirement",
+          "evidence": "owner",
+          "ref": "TARGET.md R-111",
+          "text": "Carrier cost and margin for admins; missing information flagged."
+        },
+        {
+          "type": "requirement",
+          "evidence": "owner",
+          "ref": "FINANCE-KNOWLEDGE.md section 3",
+          "text": "A 0 fee is highlighted so the admin changes it by hand."
+        }
+      ],
+      "decisions": [],
+      "historicalRefs": [],
+      "verify": "Page test.",
+      "tests": [],
+      "notes": ""
+    },
+    {
+      "id": "FIN-0128",
+      "kind": "leaf",
+      "title": "Admin COD page per target",
+      "status": "analysing",
+      "parent": "FIN-0120",
+      "dependsOn": [
+        "FIN-0043",
+        "FIN-0049",
+        "FIN-0054",
+        "FIN-0105"
+      ],
+      "classification": "partial",
+      "why": "List exists; missing confirmation, invalid-COD flag, original/current clarity; offers a manual Paid out.",
+      "expected": "Filters (client, order, status, dates); original and current; Pending <-> Available only, with confirmation; no Paid out action; a settled COD shows its settlement (link) and offers no status change; invalid COD flagged and excluded from totals.",
+      "affects": [
+        "ADMIN.cod",
+        "API.cod"
+      ],
+      "facts": [
+        {
+          "type": "requirement",
+          "evidence": "owner",
+          "ref": "TARGET.md R-112",
+          "text": "COD page contents."
+        },
+        {
+          "type": "requirement",
+          "evidence": "owner",
+          "ref": "TARGET.md R-017",
+          "text": "The COD page reflects the settlement relationship instead of a manual Paid out."
+        },
+        {
+          "type": "capability",
+          "evidence": "code",
+          "ref": "frontend/src/pages/OmsCodReturnsPages.tsx",
+          "text": "List with filters, export, adjustments, bulk status."
+        }
+      ],
+      "decisions": [],
+      "historicalRefs": [],
+      "verify": "Page test + browser check.",
+      "tests": [],
+      "notes": ""
+    },
+    {
+      "id": "FIN-0129",
+      "kind": "leaf",
+      "title": "Admin billing page: plans list and edit",
+      "status": "analysing",
+      "parent": "FIN-0120",
+      "dependsOn": [
+        "FIN-0066"
+      ],
+      "classification": "partial",
+      "why": "Admins view and edit every client plan.",
+      "expected": "List of clients with plan summary; edit with the redesigned form.",
+      "affects": [
+        "ADMIN.billing-plans"
+      ],
+      "facts": [
+        {
+          "type": "capability",
+          "evidence": "code",
+          "ref": "frontend/src/router.tsx:271-274",
+          "text": "Plans list/detail/edit pages exist."
+        }
+      ],
+      "decisions": [],
+      "historicalRefs": [],
+      "verify": "Page test.",
+      "tests": [],
+      "notes": ""
+    },
+    {
+      "id": "FIN-0130",
+      "kind": "leaf",
+      "title": "Retire obsolete admin finance pages",
+      "status": "analysing",
+      "parent": "FIN-0120",
+      "dependsOn": [
+        "FIN-0091",
+        "FIN-0175"
+      ],
+      "classification": "partial",
+      "why": "Old invoices, on-demand, charge rules, ledger and payout pages would show conflicting numbers.",
+      "expected": "Per D-001: invoice, charge-rule, ledger and payout pages removed or read-only history. The Carrier Costs page (what Emdad owes carriers) is not a client obligation and stays (FIN-0186).",
+      "affects": [
+        "ADMIN.billing-invoices",
+        "ADMIN.billing-charge-rules",
+        "ADMIN.finance-legacy"
+      ],
+      "facts": [
+        {
+          "type": "capability",
+          "evidence": "code",
+          "ref": "frontend/src/router.tsx:259-281",
+          "text": "Routes /finance/* and /billing/invoices*, /billing/charge-rules."
+        }
+      ],
+      "decisions": [
+        "D-001"
+      ],
+      "historicalRefs": [],
+      "verify": "Route tests.",
+      "tests": [],
+      "notes": ""
+    },
+    {
+      "id": "FIN-0140",
+      "kind": "area",
+      "title": "Client portal finance pages",
+      "status": "proposed",
+      "parent": "ROOT",
+      "dependsOn": [
+        "FIN-0090",
+        "FIN-0003"
+      ],
+      "classification": "partial",
+      "why": "Clients see their own money, read only (W-12).",
+      "expected": "R-120..R-122, R-130, R-131 in the client portal, client sign convention.",
+      "affects": [
+        "CLIENT.settlements",
+        "CLIENT.cod",
+        "CLIENT.billing"
+      ],
+      "facts": [],
+      "decisions": [],
+      "historicalRefs": [],
+      "verify": "",
+      "tests": [],
+      "notes": ""
+    },
+    {
+      "id": "FIN-0141",
+      "kind": "leaf",
+      "title": "Client settlements list and detail (Issued and Settled only)",
+      "status": "analysing",
+      "parent": "FIN-0140",
+      "dependsOn": [
+        "FIN-0098"
+      ],
+      "classification": "missing",
+      "why": "Clients must never see drafts.",
+      "expected": "Totals, status, date, COD, fees, net, payment reference, breakdown; no actions.",
+      "affects": [
+        "CLIENT.settlements",
+        "API.client-settlements"
+      ],
+      "facts": [
+        {
+          "type": "requirement",
+          "evidence": "owner",
+          "ref": "TARGET.md R-121",
+          "text": "Issued and Settled only, client sign convention, no actions."
+        }
+      ],
+      "decisions": [],
+      "historicalRefs": [],
+      "verify": "Finance database suite (gate backend-db, FIN-0007): a draft is never returned to a client token + page test.",
+      "tests": [],
+      "notes": ""
+    },
+    {
+      "id": "FIN-0142",
+      "kind": "leaf",
+      "title": "Client statement views reconcile like the admin views",
+      "status": "analysing",
+      "parent": "FIN-0140",
+      "dependsOn": [
+        "FIN-0141"
+      ],
+      "classification": "missing",
+      "why": "Same numbers both sides (R-131).",
+      "expected": "Same view model as FIN-0125 minus carrier cost and margin, client sign.",
+      "affects": [
+        "CLIENT.settlements"
+      ],
+      "facts": [
+        {
+          "type": "requirement",
+          "evidence": "owner",
+          "ref": "TARGET.md R-130, R-131",
+          "text": "Separate tables and reconciling views."
+        }
+      ],
+      "decisions": [],
+      "historicalRefs": [],
+      "verify": "Unit test shared with FIN-0125.",
+      "tests": [],
+      "notes": ""
+    },
+    {
+      "id": "FIN-0143",
+      "kind": "leaf",
+      "title": "Client COD page read only",
+      "status": "analysing",
+      "parent": "FIN-0140",
+      "dependsOn": [
+        "FIN-0052"
+      ],
+      "classification": "partial",
+      "why": "Page exists; data rules fixed in FIN-0052.",
+      "expected": "Original and current; Pending or Available; no actions.",
+      "affects": [
+        "CLIENT.cod"
+      ],
+      "facts": [
+        {
+          "type": "capability",
+          "evidence": "code",
+          "ref": "client-frontend/src/App.tsx:291-297",
+          "text": "Route /my-profits renders CodReportsPage."
+        }
+      ],
+      "decisions": [],
+      "historicalRefs": [],
+      "verify": "Page test (gate client-frontend).",
+      "tests": [],
+      "notes": ""
+    },
+    {
+      "id": "FIN-0144",
+      "kind": "leaf",
+      "title": "Client billing page informational",
+      "status": "analysing",
+      "parent": "FIN-0140",
+      "dependsOn": [
+        "FIN-0062"
+      ],
+      "classification": "partial",
+      "why": "Rates, cycle, next billing date and usage; no carrier cost; no editing.",
+      "expected": "Read-only plan summary from the new plan model.",
+      "affects": [
+        "CLIENT.billing",
+        "API.client-billing"
+      ],
+      "facts": [
+        {
+          "type": "requirement",
+          "evidence": "owner",
+          "ref": "TARGET.md R-120",
+          "text": "Client billing page contents."
+        },
+        {
+          "type": "capability",
+          "evidence": "code",
+          "ref": "backend/src/modules/client-portal/billing/client-billing.service.ts",
+          "text": "Client billing service returns plan, cycles, invoices, access."
+        }
+      ],
+      "decisions": [],
+      "historicalRefs": [],
+      "verify": "Page test + serializer test (FIN-0003).",
+      "tests": [],
+      "notes": ""
+    },
+    {
+      "id": "FIN-0145",
+      "kind": "leaf",
+      "title": "Retire client invoices and finances (payout) pages",
+      "status": "analysing",
+      "parent": "FIN-0140",
+      "dependsOn": [
+        "FIN-0091",
+        "FIN-0174"
+      ],
+      "classification": "partial",
+      "why": "Old pages show numbers from retired systems.",
+      "expected": "Follows D-001.",
+      "affects": [
+        "CLIENT.billing",
+        "CLIENT.finances"
+      ],
+      "facts": [
+        {
+          "type": "capability",
+          "evidence": "code",
+          "ref": "client-frontend/src/App.tsx:303-351",
+          "text": "Routes /finances, /invoices, /billing/invoices/:id."
+        }
+      ],
+      "decisions": [
+        "D-001"
+      ],
+      "historicalRefs": [],
+      "verify": "Route tests.",
+      "tests": [],
+      "notes": ""
+    },
+    {
+      "id": "FIN-0150",
+      "kind": "area",
+      "title": "Resource volume: reserved and consumed",
+      "status": "proposed",
+      "parent": "ROOT",
+      "dependsOn": [
+        "FIN-0010"
+      ],
+      "classification": "partial",
+      "why": "Reserved volume plus current consumption from stock (W-10).",
+      "expected": "R-100, R-101 without invented factors.",
+      "affects": [
+        "SVC.billing-usage",
+        "DB.billing-plan",
+        "DB.product"
+      ],
+      "facts": [],
+      "decisions": [],
+      "historicalRefs": [],
+      "verify": "",
+      "tests": [],
+      "notes": ""
+    },
+    {
+      "id": "FIN-0151",
+      "kind": "leaf",
+      "title": "Consumption from products and quantities in stock",
+      "status": "analysing",
+      "parent": "FIN-0150",
+      "dependsOn": [],
+      "classification": "partial",
+      "why": "Missing dimensions count as 0 (108 of 122 products).",
+      "expected": "Consumption computed from stock; products without volume carry the D-009 marker.",
+      "affects": [
+        "SVC.billing-usage"
+      ],
+      "facts": [
+        {
+          "type": "capability",
+          "evidence": "code",
+          "ref": "backend/src/modules/billing/billing-usage.service.ts:15-45",
+          "text": "Used CBM = sum(qty x volume_cbm), missing = 0."
+        }
+      ],
+      "decisions": [
+        "D-009"
+      ],
+      "historicalRefs": [
+        "H-001"
+      ],
+      "verify": "Finance database suite (gate backend-db, FIN-0007).",
+      "tests": [],
+      "notes": ""
+    },
+    {
+      "id": "FIN-0152",
+      "kind": "leaf",
+      "title": "Weight-based operational volume",
+      "status": "needs-decision",
+      "parent": "FIN-0150",
+      "dependsOn": [],
+      "classification": "missing",
+      "why": "Dimensions may be impractical; no conversion is defined.",
+      "expected": "Waiting on Q-20; no factor invented.",
+      "affects": [
+        "SVC.billing-usage"
+      ],
+      "facts": [
+        {
+          "type": "requirement",
+          "evidence": "owner",
+          "ref": "TARGET.md R-101",
+          "text": "Do not invent a weight-to-volume factor."
+        },
+        {
+          "type": "question",
+          "evidence": "uncertain",
+          "ref": "TARGET.md Q-20",
+          "text": "Which conversion from weight, if any?"
+        }
+      ],
+      "decisions": [],
+      "historicalRefs": [],
+      "verify": "Unit tests (gate backend) for the rule.",
+      "tests": [],
+      "notes": ""
+    },
+    {
+      "id": "FIN-0153",
+      "kind": "leaf",
+      "title": "How volume is charged",
+      "status": "needs-decision",
+      "parent": "FIN-0150",
+      "dependsOn": [
+        "FIN-0151"
+      ],
+      "classification": "unknown",
+      "why": "Plan has reserved volume and excess-per-day fees; target does not say how volume is billed.",
+      "expected": "Waiting on Q-20.",
+      "affects": [
+        "SVC.billing-usage",
+        "SVC.settlements"
+      ],
+      "facts": [
+        {
+          "type": "capability",
+          "evidence": "code",
+          "ref": "backend/prisma/schema.prisma:803-830",
+          "text": "excessVolumeFeePerDay / reservedVolume on BillingPlan."
+        },
+        {
+          "type": "question",
+          "evidence": "uncertain",
+          "ref": "TARGET.md Q-20",
+          "text": "Is volume part of the plan price, an over-reservation fee, or informational?"
+        }
+      ],
+      "decisions": [],
+      "historicalRefs": [],
+      "verify": "Finance database suite (gate backend-db, FIN-0007).",
+      "tests": [],
+      "notes": ""
+    },
+    {
+      "id": "FIN-0195",
+      "kind": "area",
+      "title": "Permanent deletion of cancelled orders",
+      "status": "proposed",
+      "parent": "ROOT",
+      "dependsOn": [
+        "FIN-0077",
+        "FIN-0092"
+      ],
+      "classification": "broken",
+      "why": "Deletion must leave no orphan financial record and must not destroy audit or inventory traceability (R-036, I-15).",
+      "expected": "Per D-014.",
+      "affects": [
+        "SVC.oms-orders",
+        "API.oms",
+        "DB.oms-order",
+        "DB.cod"
+      ],
+      "facts": [],
+      "decisions": [],
+      "historicalRefs": [],
+      "verify": "",
+      "tests": [],
+      "notes": ""
+    },
+    {
+      "id": "FIN-0189",
+      "kind": "leaf",
+      "title": "Deletion allowed only when no reference makes it unsafe",
+      "status": "needs-decision",
+      "parent": "FIN-0195",
+      "dependsOn": [],
+      "classification": "missing",
+      "why": "Today any cancelled order is deleted, even with returns, inventory traceability or COD.",
+      "expected": "Per D-014: refused unless cancelled, never on any settlement line (incl. removed) and neither its COD, no return of any kind, no live carrier shipment, no stock movement on its outbound; the refusal names the blocking condition. Whether fully reversed stock counts as \"no stock movement\": Q-31.",
+      "affects": [
+        "SVC.oms-orders",
+        "DB.settlement"
+      ],
+      "facts": [
+        {
+          "type": "requirement",
+          "evidence": "owner",
+          "ref": "TARGET.md R-036",
+          "text": "Delete only when appropriate; never compromise auditability or integrity."
+        },
+        {
+          "type": "defect",
+          "evidence": "code",
+          "ref": "backend/src/modules/oms/oms-order-delete.policy.ts; backend/src/modules/oms/oms-orders.service.ts:1851-1859",
+          "text": "Only the status is checked before deleting."
+        },
+        {
+          "type": "capability",
+          "evidence": "code",
+          "ref": "backend/prisma/schema.prisma:2024-2218",
+          "text": "Cascades: lines, events, COD and adjustments, OMS returns, batch memberships, inbound allocations."
+        },
+        {
+          "type": "question",
+          "evidence": "uncertain",
+          "ref": "TARGET.md Q-31",
+          "text": "Allow deletion when every dispatch movement was exactly reversed by a cancel-restore movement?"
+        }
+      ],
+      "decisions": [
+        "D-014"
+      ],
+      "historicalRefs": [
+        "H-018"
+      ],
+      "verify": "Finance database suite (gate backend-db, FIN-0007): one refused case per condition; one allowed case.",
+      "tests": [],
+      "notes": ""
+    },
+    {
+      "id": "FIN-0190",
+      "kind": "leaf",
+      "title": "Deletion writes a permanent audit record and removes the COD with the order",
+      "status": "analysing",
+      "parent": "FIN-0195",
+      "dependsOn": [
+        "FIN-0189",
+        "FIN-0006"
+      ],
+      "classification": "missing",
+      "why": "Cascade deletes the order history (events) and no audit record is written today.",
+      "expected": "Per D-014 technical approach: in one transaction re-check the conditions, write a row in a dedicated append-only archive (order number, client, statuses, cancellation reason and actor, deletion reason and actor, time, JSON snapshot of order, lines, COD and history, events, cancellation record) plus an audit_logs entry, then delete the order and dependants (and the outbound when it has no ledger rows or shipments). Archive is evidence only, never used to restore.",
+      "affects": [
+        "SVC.oms-orders",
+        "DB.cod",
+        "DB.oms-order",
+        "DB.deleted-order-archive",
+        "SVC.audit-logs"
+      ],
+      "facts": [
+        {
+          "type": "requirement",
+          "evidence": "owner",
+          "ref": "TARGET.md R-036, I-15",
+          "text": "COD deleted with the order; no orphaned financial record."
+        },
+        {
+          "type": "capability",
+          "evidence": "code",
+          "ref": "backend/src/modules/audit-logs/audit-logs.service.ts:452-454",
+          "text": "audit_logs hides entries after 730 days (retention), so it cannot be the only record."
+        },
+        {
+          "type": "defect",
+          "evidence": "code",
+          "ref": "backend/src/modules/oms/oms-orders.service.ts:1851-1859, 1998-2010",
+          "text": "delete() writes no audit record; cancel() does."
+        }
+      ],
+      "decisions": [
+        "D-014",
+        "D-002"
+      ],
+      "historicalRefs": [
+        "H-018"
+      ],
+      "verify": "Finance database suite (gate backend-db, FIN-0007): after delete, no row references the order id and one audit record exists.",
+      "tests": [],
+      "notes": ""
+    },
+    {
+      "id": "FIN-0191",
+      "kind": "leaf",
+      "title": "Who may delete; client-portal delete endpoint",
+      "status": "analysing",
+      "parent": "FIN-0195",
+      "dependsOn": [
+        "FIN-0002"
+      ],
+      "classification": "broken",
+      "why": "Any internal role except viewer can delete today; the client delete endpoint is unreachable (always fails).",
+      "expected": "Per D-014: only super_admin and wh_manager delete, with a reason; the client-portal delete endpoint is removed (clients cancel).",
+      "affects": [
+        "API.oms",
+        "API.client-oms",
+        "PERM.finance"
+      ],
+      "facts": [
+        {
+          "type": "defect",
+          "evidence": "code",
+          "ref": "backend/src/modules/oms/oms.controller.ts:380-386",
+          "text": "DELETE oms/orders/:id has no role guard."
+        },
+        {
+          "type": "defect",
+          "evidence": "code",
+          "ref": "backend/src/modules/client-portal/oms/client-oms-orders.service.ts:370-379",
+          "text": "Client delete allows draft / waiting_for_confirmation but the shared delete requires cancelled."
+        }
+      ],
+      "decisions": [
+        "D-014"
+      ],
+      "historicalRefs": [],
+      "verify": "Guard unit tests + Finance database suite (gate backend-db, FIN-0007).",
+      "tests": [],
+      "notes": ""
+    },
+    {
+      "id": "FIN-0198",
+      "kind": "area",
+      "title": "Carrier events never decide the OMS transaction",
+      "status": "proposed",
+      "parent": "ROOT",
+      "dependsOn": [
+        "FIN-0077"
+      ],
+      "classification": "partial",
+      "why": "A carrier cancellation is not an internal cancellation (R-039); ambiguous events must reach staff, not change orders.",
+      "expected": "Per D-016 (proposed): every carrier event recorded and classified pre-handover / post-handover / ambiguous; only pre-handover problems unlink the shipment automatically; nothing cancels the order, restores stock or changes COD.",
+      "affects": [
+        "SVC.shipping-tracking",
+        "SVC.auto-return",
+        "INT.carriers",
+        "DB.carrier-events"
+      ],
+      "facts": [
+        {
+          "type": "requirement",
+          "evidence": "owner",
+          "ref": "TARGET.md R-039, I-18",
+          "text": "Carrier cancellation never by itself cancels the order, restores stock or changes COD."
+        }
+      ],
+      "decisions": [
+        "D-016"
+      ],
+      "historicalRefs": [],
+      "verify": "",
+      "tests": [],
+      "notes": ""
+    },
+    {
+      "id": "FIN-0199",
+      "kind": "leaf",
+      "title": "Classify carrier events: pre-handover, post-handover, ambiguous",
+      "status": "analysing",
+      "parent": "FIN-0198",
+      "dependsOn": [],
+      "classification": "partial",
+      "why": "The same word \"cancelled\" or \"rejected\" means different things before and after the carrier has the parcel.",
+      "expected": "Waiting on D-016: handover evidence = Sila received_by_courier or later, Babel status code after Created, or our dispatch; case 1 (pre-handover cancel/rejection) unlinks the shipment; case 2 (post-handover) follows the return lifecycle; case 3 (Babel not found we did not cause, Disposed, ShipmentLost, Sila lost_compensated, Sila pending_confirmation, unknown statuses, Joud cancel text) is flagged for staff with no automatic change.",
+      "affects": [
+        "SVC.shipping-tracking",
+        "INT.carriers"
+      ],
+      "facts": [
+        {
+          "type": "capability",
+          "evidence": "code",
+          "ref": "backend/src/modules/shipping/shipping-tracking.service.ts:744-830",
+          "text": "Pre-OFD carrier problems unlink the shipment without cancelling the order."
+        },
+        {
+          "type": "defect",
+          "evidence": "code",
+          "ref": "backend/src/modules/shipping/providers/sila-sy/sila-sy.adapter.ts:174-178",
+          "text": "Sila rejected / failed / undelivered all map to delivery failed."
+        },
+        {
+          "type": "capability",
+          "evidence": "observed",
+          "ref": "https://sila-sy.com/docs/api",
+          "text": "Sila docs: cancel only before courier receipt; after receipt only a return request."
+        },
+        {
+          "type": "capability",
+          "evidence": "observed",
+          "ref": "babel-express.com/api/v1/documents/webservice/openapi.yaml, webhooks.yaml",
+          "text": "Babel docs: status codes Created..ShipmentLost; no cancel webhook; deleteShipment; \"Shipment not found\" after deletion."
+        },
+        {
+          "type": "defect",
+          "evidence": "code",
+          "ref": "backend/src/modules/shipping/providers/babel-express/babel-express.adapter.ts:640-735",
+          "text": "Babel portal cancellation only visible as tracking \"not found\"."
+        }
+      ],
+      "decisions": [
+        "D-016"
+      ],
+      "historicalRefs": [
+        "H-019"
+      ],
+      "verify": "Unit tests per carrier and event (gate backend) using stored payload samples.",
+      "tests": [],
+      "notes": ""
+    },
+    {
+      "id": "FIN-0200",
+      "kind": "leaf",
+      "title": "Carrier events on an internally cancelled order are recorded only",
+      "status": "analysing",
+      "parent": "FIN-0198",
+      "dependsOn": [],
+      "classification": "broken",
+      "why": "A carrier \"delivered\" or \"returned\" event can move a cancelled order to delivered (and create COD) or start a return.",
+      "expected": "On a cancelled order every carrier event is stored and staff are notified; order status, COD and stock never change.",
+      "affects": [
+        "SVC.shipping-tracking",
+        "SVC.auto-return",
+        "SVC.cod"
+      ],
+      "facts": [
+        {
+          "type": "defect",
+          "evidence": "code",
+          "ref": "backend/src/modules/shipping/shipping-tracking.service.ts:93-109, 306-317",
+          "text": "Cancelled, delivered and returned share rank 4, so the regression guard lets such events through."
+        },
+        {
+          "type": "defect",
+          "evidence": "code",
+          "ref": "backend/src/modules/shipping/shipping-auto-return.service.ts:873-930",
+          "text": "Delivered handler does not check for cancelled."
+        }
+      ],
+      "decisions": [
+        "D-016"
+      ],
+      "historicalRefs": [
+        "H-019"
+      ],
+      "verify": "Finance database suite (gate backend-db, FIN-0007): delivered / returned / cancelled events on a cancelled order change nothing but the event log.",
+      "tests": [],
+      "notes": ""
+    },
+    {
+      "id": "FIN-0201",
+      "kind": "leaf",
+      "title": "Carrier cancel after handover never cancels the order",
+      "status": "analysing",
+      "parent": "FIN-0198",
+      "dependsOn": [
+        "FIN-0199"
+      ],
+      "classification": "broken",
+      "why": "Today a Sila cancel after out for delivery cancels the OMS order with no reason.",
+      "expected": "Waiting on D-016: a carrier never cancels after handover (Sila forbids it; Babel has no cancel event); any cancel-like signal after handover is treated as ambiguous (staff task: expect return, re-ship, or cancel internally with a reason); the Sila incoming-cancel path stops cancelling the OMS order; no stock or COD change.",
+      "affects": [
+        "SVC.shipping-tracking",
+        "SVC.notifications"
+      ],
+      "facts": [
+        {
+          "type": "defect",
+          "evidence": "code",
+          "ref": "backend/src/modules/shipping/shipping-tracking.service.ts:1023-1061",
+          "text": "Sila cancel -> OMS cancelled."
+        }
+      ],
+      "decisions": [
+        "D-016"
+      ],
+      "historicalRefs": [],
+      "verify": "Finance database suite (gate backend-db, FIN-0007).",
+      "tests": [],
+      "notes": ""
+    },
+    {
+      "id": "FIN-0202",
+      "kind": "leaf",
+      "title": "Carrier rejection before handover unlinks and lets staff re-ship",
+      "status": "analysing",
+      "parent": "FIN-0198",
+      "dependsOn": [],
+      "classification": "working",
+      "why": "The order stays valid when the carrier rejects or cancels a shipment request before pickup.",
+      "expected": "Shipment superseded and unlinked, order back to shipping details, staff notified (notification to add); no stock or COD change.",
+      "affects": [
+        "SVC.shipping-tracking"
+      ],
+      "facts": [
+        {
+          "type": "capability",
+          "evidence": "code",
+          "ref": "backend/src/modules/shipping/shipping-tracking.service.ts:744-830",
+          "text": "handlePreDispatchCarrierFailure supersedes, unlinks and flags the batch row."
+        }
+      ],
+      "decisions": [],
+      "historicalRefs": [],
+      "verify": "Regression Finance database suite (gate backend-db, FIN-0007).",
+      "tests": [],
+      "notes": ""
+    },
+    {
+      "id": "FIN-0203",
+      "kind": "leaf",
+      "title": "Carrier documentation read for all five carriers",
+      "status": "analysing",
+      "parent": "FIN-0198",
+      "dependsOn": [],
+      "classification": "working",
+      "why": "The event model must hold for every carrier, not only Babel and Sila.",
+      "expected": "Docs read: Sila, Babel (openapi + webhooks), Fatih v2, Sena merchant API and status codes, Joud Postman. Remaining unknowns (Joud statuses, Babel deleteShipment window, Sila processing, Sena cancel timing) are handled as ambiguous (case 3) until known.",
+      "affects": [
+        "INT.carriers"
+      ],
+      "facts": [
+        {
+          "type": "capability",
+          "evidence": "observed",
+          "ref": "fatihcargo.com/store/api-documentation",
+          "text": "Fatih v2: cancel only pending; return request after pickup; status may go backwards."
+        },
+        {
+          "type": "capability",
+          "evidence": "observed",
+          "ref": "syria.sena-express.com/dashboard/merchant/api-settings, /dashboard/shipments",
+          "text": "Sena: no merchant cancel API; 47 status codes incl. pickup and problem outcomes."
+        },
+        {
+          "type": "capability",
+          "evidence": "observed",
+          "ref": "documenter.getpostman.com/view/34576774/2sBXc8q4GM",
+          "text": "Joud Postman docs list only create_order, create_multi_orders, order, get_areas, get_sub_areas."
+        }
+      ],
+      "decisions": [],
+      "historicalRefs": [],
+      "verify": "Each carrier status list in the carrier unit tests.",
+      "tests": [],
+      "notes": ""
+    },
+    {
+      "id": "FIN-0207",
+      "kind": "leaf",
+      "title": "Fatih and Sena status mappings keep pickup and problem outcomes",
+      "status": "analysing",
+      "parent": "FIN-0198",
+      "dependsOn": [],
+      "classification": "broken",
+      "why": "Both mappers turn \"waiting for pickup\" into in transit (losing the handover fact) and mishandle lost / damaged.",
+      "expected": "Fatih: pending = pre-handover, lost / damaged flagged; Sena: every documented code mapped (pre-pickup, pickup, return stages, reverse_return, shipment_lost, shipment_damaged, delivered_with_issues, cod_mismatch), free-text statuses ambiguous.",
+      "affects": [
+        "INT.carriers",
+        "SVC.shipping-tracking"
+      ],
+      "facts": [
+        {
+          "type": "defect",
+          "evidence": "code",
+          "ref": "backend/src/modules/shipping/providers/fatih-cargo/fatih-cargo.mapper.ts:160-185",
+          "text": "Fatih pending -> in_transit; lost / damaged -> unknown."
+        },
+        {
+          "type": "defect",
+          "evidence": "code",
+          "ref": "backend/src/modules/shipping/providers/sena-express/sena-express.mapper.ts:150-190",
+          "text": "Sena pending / awaiting_pickup -> in_transit; lost / damaged -> delivery failed; real codes shipment_lost, refused_receipt, failed_delivery unknown."
+        }
+      ],
+      "decisions": [
+        "D-016"
+      ],
+      "historicalRefs": [],
+      "verify": "Unit test per documented status (gate backend).",
+      "tests": [],
+      "notes": ""
+    },
+    {
+      "id": "FIN-0208",
+      "kind": "leaf",
+      "title": "Carrier corrections of Delivered are applied through the normal lifecycle",
+      "status": "needs-decision",
+      "parent": "FIN-0198",
+      "dependsOn": [
+        "FIN-0044"
+      ],
+      "classification": "broken",
+      "why": "Owner rule P7: the carrier manages the shipment and may correct a Delivered status; today such updates are blocked.",
+      "expected": "Carrier updates that move an order out of Delivered (to in transit, out for delivery, failed delivery or a return) are applied; the COD follows D-002 (invalidated, reactivated on a new delivery). Behaviour when that COD is Available or on a settlement line: Q-33. Not applied when carrier updates are disabled for the shipment (FIN-0209).",
+      "affects": [
+        "SVC.shipping-tracking",
+        "SVC.auto-return",
+        "SVC.cod"
+      ],
+      "facts": [
+        {
+          "type": "requirement",
+          "evidence": "owner",
+          "ref": "TARGET.md R-044 (P7)",
+          "text": "Carrier updates, including corrections of Delivered, are applied normally; no automatic rule blocks them."
+        },
+        {
+          "type": "defect",
+          "evidence": "code",
+          "ref": "backend/src/modules/shipping/shipping-tracking.service.ts:306-317",
+          "text": "Regression guard blocks lower-rank events once the order is delivered or returned."
+        },
+        {
+          "type": "capability",
+          "evidence": "observed",
+          "ref": "fatihcargo.com/store/api-documentation; sila-sy.com/docs/api",
+          "text": "Fatih documents delivered -> in_transit; Sila final statuses may be corrected."
+        },
+        {
+          "type": "question",
+          "evidence": "uncertain",
+          "ref": "TARGET.md Q-33",
+          "text": "Carrier corrects Delivered while its COD is Available or on a Draft / Issued / Settled settlement line: what happens to the COD?"
+        }
+      ],
+      "decisions": [
+        "D-016",
+        "D-002"
+      ],
+      "historicalRefs": [],
+      "verify": "Finance database suite (gate backend-db, FIN-0007): delivered then carrier in_transit / return events change the order and COD per the lifecycle.",
+      "tests": [],
+      "notes": ""
+    },
+    {
+      "id": "FIN-0209",
+      "kind": "leaf",
+      "title": "Per-shipment switch to stop carrier updates",
+      "status": "needs-decision",
+      "parent": "FIN-0198",
+      "dependsOn": [
+        "FIN-0002"
+      ],
+      "classification": "missing",
+      "why": "Exceptional cases: a carrier keeps sending unreliable statuses for one shipment (R-045).",
+      "expected": "On Order Details an authorized admin disables carrier updates for that shipment (actor, time, reason recorded); incoming events are still stored but marked not applied and never change the shipment or OMS order; other shipments and the integration are unaffected; staff manage the status manually. Scope (polling too), roles and re-enable: Q-34.",
+      "affects": [
+        "DB.carrier-sync-switch",
+        "SVC.shipping-tracking",
+        "JOB.shipping-sync",
+        "ADMIN.oms-order"
+      ],
+      "facts": [
+        {
+          "type": "requirement",
+          "evidence": "owner",
+          "ref": "TARGET.md R-045 (P7)",
+          "text": "Admin can disable webhook processing for one shipment; history kept; actor and time recorded."
+        },
+        {
+          "type": "capability",
+          "evidence": "code",
+          "ref": "backend/src/modules/shipping/shipping-sync.scheduler.ts:24",
+          "text": "Carrier updates also arrive by polling every 10 minutes."
+        },
+        {
+          "type": "question",
+          "evidence": "uncertain",
+          "ref": "TARGET.md Q-34",
+          "text": "Does the switch also stop polling; who may use it; can it be re-enabled and are missed events applied?"
+        }
+      ],
+      "decisions": [
+        "D-016"
+      ],
+      "historicalRefs": [],
+      "verify": "Finance database suite (gate backend-db, FIN-0007): disabled shipment ignores webhook and poll events; other shipments still update; audit row written.",
+      "tests": [],
+      "notes": ""
+    },
+    {
+      "id": "FIN-0205",
+      "kind": "leaf",
+      "title": "Sila status vocabulary matches the official list",
+      "status": "analysing",
+      "parent": "FIN-0198",
+      "dependsOn": [],
+      "classification": "broken",
+      "why": "Six official statuses are missing; unknown values default to in transit, so lost_compensated would look like a parcel still travelling.",
+      "expected": "Every official Sila status mapped (received_by_courier, ready_for_pickup, with_distributor, awaiting_merchant, at_warehouse, lost_compensated ...); lost_compensated flagged for staff; undocumented values (rejected, undelivered) treated as ambiguous rather than delivery failed.",
+      "affects": [
+        "INT.carriers",
+        "SVC.shipping-tracking"
+      ],
+      "facts": [
+        {
+          "type": "defect",
+          "evidence": "code",
+          "ref": "backend/src/modules/shipping/providers/sila-sy/sila-sy.adapter.ts:160-200",
+          "text": "Mapping lacks official statuses; default branch returns in_transit."
+        },
+        {
+          "type": "capability",
+          "evidence": "observed",
+          "ref": "https://sila-sy.com/docs/api",
+          "text": "Official status list (19 values)."
+        }
+      ],
+      "decisions": [
+        "D-016"
+      ],
+      "historicalRefs": [],
+      "verify": "Unit test per official status (gate backend).",
+      "tests": [],
+      "notes": ""
+    },
+    {
+      "id": "FIN-0206",
+      "kind": "leaf",
+      "title": "Babel deleteShipment available for the optional carrier cancel",
+      "status": "analysing",
+      "parent": "FIN-0198",
+      "dependsOn": [],
+      "classification": "missing",
+      "why": "Our adapter says Babel cannot cancel by API, but the official API has deleteShipment.",
+      "expected": "The optional \"also ask the carrier to cancel\" step (D-012) uses deleteShipment for Babel and records the result on the shipment; a later \"Shipment not found\" for that AWB is then expected, not ambiguous.",
+      "affects": [
+        "INT.carriers",
+        "SVC.shipping-tracking"
+      ],
+      "facts": [
+        {
+          "type": "defect",
+          "evidence": "code",
+          "ref": "backend/src/modules/shipping/providers/babel-express/babel-express.adapter.ts:774-783",
+          "text": "cancelShipment returns cancel_unsupported for Babel."
+        },
+        {
+          "type": "capability",
+          "evidence": "observed",
+          "ref": "babel-express.com/api/v1/documents/webservice/openapi.yaml",
+          "text": "POST /deleteShipment: \"Cancels a shipment created by the authenticated reseller\"."
+        }
+      ],
+      "decisions": [
+        "D-016",
+        "D-012"
+      ],
+      "historicalRefs": [],
+      "verify": "Adapter unit test with the documented request/response.",
+      "tests": [],
+      "notes": ""
+    },
+    {
+      "id": "FIN-0160",
+      "kind": "area",
+      "title": "End-to-end scenarios across entry points",
+      "status": "proposed",
+      "parent": "ROOT",
+      "dependsOn": [
+        "FIN-0090",
+        "FIN-0110",
+        "FIN-0091"
+      ],
+      "classification": "missing",
+      "why": "The root is only met when realistic sequences produce correct settlements (R-141).",
+      "expected": "Each scenario runs in the finance database suite from order creation to settlement.",
+      "affects": [
+        "TEST.backend-db"
+      ],
+      "facts": [],
+      "decisions": [],
+      "historicalRefs": [],
+      "verify": "",
+      "tests": [],
+      "notes": ""
+    },
+    {
+      "id": "FIN-0161",
+      "kind": "leaf",
+      "title": "Scenario: Return after delivery",
+      "status": "analysing",
+      "parent": "FIN-0160",
+      "dependsOn": [
+        "FIN-0046",
+        "FIN-0081"
+      ],
+      "classification": "missing",
+      "why": "Required scenario (R-141 / TARGET.md section 5).",
+      "expected": "Delivered + Available COD, then returned: COD cancelled, fees charged once, no COD fee.",
+      "affects": [
+        "SVC.settlements",
+        "TEST.backend-db"
+      ],
+      "facts": [
+        {
+          "type": "requirement",
+          "evidence": "owner",
+          "ref": "TARGET.md R-141 / section 5",
+          "text": "Scenario: Return after delivery."
+        }
+      ],
+      "decisions": [],
+      "historicalRefs": [],
+      "verify": "Finance database suite (gate backend-db, FIN-0007) end-to-end test.",
+      "tests": [],
+      "notes": ""
+    },
+    {
+      "id": "FIN-0162",
+      "kind": "leaf",
+      "title": "Scenario: Reverted return",
+      "status": "analysing",
+      "parent": "FIN-0160",
+      "dependsOn": [
+        "FIN-0048"
+      ],
+      "classification": "missing",
+      "why": "Required scenario (R-141 / TARGET.md section 5).",
+      "expected": "Return rolled back to out for delivery then delivered: one active COD, history kept, no double fee.",
+      "affects": [
+        "SVC.settlements",
+        "TEST.backend-db"
+      ],
+      "facts": [
+        {
+          "type": "requirement",
+          "evidence": "owner",
+          "ref": "TARGET.md R-141 / section 5",
+          "text": "Scenario: Reverted return."
+        }
+      ],
+      "decisions": [],
+      "historicalRefs": [],
+      "verify": "Finance database suite (gate backend-db, FIN-0007) end-to-end test.",
+      "tests": [],
+      "notes": ""
+    },
+    {
+      "id": "FIN-0163",
+      "kind": "leaf",
+      "title": "Scenario: Reverted delivery",
+      "status": "analysing",
+      "parent": "FIN-0160",
+      "dependsOn": [
+        "FIN-0044"
+      ],
+      "classification": "missing",
+      "why": "Required scenario (R-141 / TARGET.md section 5).",
+      "expected": "Delivered then reverted: COD invalidated and out of totals; re-delivered: one active COD.",
+      "affects": [
+        "SVC.settlements",
+        "TEST.backend-db"
+      ],
+      "facts": [
+        {
+          "type": "requirement",
+          "evidence": "owner",
+          "ref": "TARGET.md R-141 / section 5",
+          "text": "Scenario: Reverted delivery."
+        }
+      ],
+      "decisions": [],
+      "historicalRefs": [],
+      "verify": "Finance database suite (gate backend-db, FIN-0007) end-to-end test.",
+      "tests": [],
+      "notes": ""
+    },
+    {
+      "id": "FIN-0164",
+      "kind": "leaf",
+      "title": "Scenario: Late or repeated webhook",
+      "status": "analysing",
+      "parent": "FIN-0160",
+      "dependsOn": [
+        "FIN-0041",
+        "FIN-0036"
+      ],
+      "classification": "missing",
+      "why": "Required scenario (R-141 / TARGET.md section 5).",
+      "expected": "Same delivered/cost event twice or out of order: one COD, cost not regressed.",
+      "affects": [
+        "SVC.settlements",
+        "TEST.backend-db"
+      ],
+      "facts": [
+        {
+          "type": "requirement",
+          "evidence": "owner",
+          "ref": "TARGET.md R-141 / section 5",
+          "text": "Scenario: Late or repeated webhook."
+        }
+      ],
+      "decisions": [],
+      "historicalRefs": [],
+      "verify": "Finance database suite (gate backend-db, FIN-0007) end-to-end test.",
+      "tests": [],
+      "notes": ""
+    },
+    {
+      "id": "FIN-0165",
+      "kind": "leaf",
+      "title": "Scenario: Cancel and revert across the transaction",
+      "status": "analysing",
+      "parent": "FIN-0160",
+      "dependsOn": [
+        "FIN-0184",
+        "FIN-0185",
+        "FIN-0186",
+        "FIN-0187",
+        "FIN-0188",
+        "FIN-0190",
+        "FIN-0200"
+      ],
+      "classification": "missing",
+      "why": "Required scenario (R-141 / TARGET.md section 5).",
+      "expected": "Client cancel before approval (no reason); staff cancel after dispatch with a live shipment (confirmation, reason): stock restored, nothing in any settlement; carrier delivered event afterwards changes nothing; revert restores status, stock and reservations with no duplicate movements; delete when allowed leaves no orphan and one archive record.",
+      "affects": [
+        "SVC.settlements",
+        "TEST.backend-db"
+      ],
+      "facts": [
+        {
+          "type": "requirement",
+          "evidence": "owner",
+          "ref": "TARGET.md R-141 / section 5",
+          "text": "Scenario: Cancel and revert across the transaction."
+        }
+      ],
+      "decisions": [],
+      "historicalRefs": [],
+      "verify": "Finance database suite (gate backend-db, FIN-0007) end-to-end test.",
+      "tests": [],
+      "notes": ""
+    },
+    {
+      "id": "FIN-0166",
+      "kind": "leaf",
+      "title": "Scenario: Order eligible after its period's subscription was settled",
+      "status": "analysing",
+      "parent": "FIN-0160",
+      "dependsOn": [
+        "FIN-0082",
+        "FIN-0094"
+      ],
+      "classification": "missing",
+      "why": "Required scenario (R-141 / TARGET.md section 5).",
+      "expected": "Late order enters the next settlement; subscription not charged again.",
+      "affects": [
+        "SVC.settlements",
+        "TEST.backend-db"
+      ],
+      "facts": [
+        {
+          "type": "requirement",
+          "evidence": "owner",
+          "ref": "TARGET.md R-141 / section 5",
+          "text": "Scenario: Order eligible after its period's subscription was settled."
+        }
+      ],
+      "decisions": [],
+      "historicalRefs": [],
+      "verify": "Finance database suite (gate backend-db, FIN-0007) end-to-end test.",
+      "tests": [],
+      "notes": ""
+    },
+    {
+      "id": "FIN-0167",
+      "kind": "leaf",
+      "title": "Scenario: Positive example from the target",
+      "status": "analysing",
+      "parent": "FIN-0160",
+      "dependsOn": [
+        "FIN-0097",
+        "FIN-0038"
+      ],
+      "classification": "missing",
+      "why": "Required scenario (R-141 / TARGET.md section 5).",
+      "expected": "10 x $10 COD; charges $60; net $40 (client) / -$40 (admin); margin $10.",
+      "affects": [
+        "SVC.settlements",
+        "TEST.backend-db"
+      ],
+      "facts": [
+        {
+          "type": "requirement",
+          "evidence": "owner",
+          "ref": "TARGET.md R-141 / section 5",
+          "text": "Scenario: Positive example from the target."
+        }
+      ],
+      "decisions": [],
+      "historicalRefs": [],
+      "verify": "Finance database suite (gate backend-db, FIN-0007) end-to-end test.",
+      "tests": [],
+      "notes": ""
+    },
+    {
+      "id": "FIN-0169",
+      "kind": "leaf",
+      "title": "Scenario: COD settled through its settlement",
+      "status": "analysing",
+      "parent": "FIN-0160",
+      "dependsOn": [
+        "FIN-0105"
+      ],
+      "classification": "missing",
+      "why": "Required scenario (R-141 / TARGET.md section 5).",
+      "expected": "Pending -> Available -> included -> settlement Settled: COD shows settled with the settlement link; every attempt to move it back is refused; totals unchanged.",
+      "affects": [
+        "SVC.settlements",
+        "TEST.backend-db"
+      ],
+      "facts": [
+        {
+          "type": "requirement",
+          "evidence": "owner",
+          "ref": "TARGET.md R-141 / section 5",
+          "text": "Scenario: COD settled through its settlement."
+        }
+      ],
+      "decisions": [],
+      "historicalRefs": [],
+      "verify": "Finance database suite (gate backend-db, FIN-0007) end-to-end test.",
+      "tests": [],
+      "notes": ""
+    },
+    {
+      "id": "FIN-0168",
+      "kind": "leaf",
+      "title": "Scenario: Negative example: everything returned",
+      "status": "analysing",
+      "parent": "FIN-0160",
+      "dependsOn": [
+        "FIN-0097",
+        "FIN-0081"
+      ],
+      "classification": "missing",
+      "why": "Required scenario (R-141 / TARGET.md section 5).",
+      "expected": "No COD, fees and subscription charged: client owes Emdad.",
+      "affects": [
+        "SVC.settlements",
+        "TEST.backend-db"
+      ],
+      "facts": [
+        {
+          "type": "requirement",
+          "evidence": "owner",
+          "ref": "TARGET.md R-141 / section 5",
+          "text": "Scenario: Negative example: everything returned."
+        }
+      ],
+      "decisions": [],
+      "historicalRefs": [],
+      "verify": "Finance database suite (gate backend-db, FIN-0007) end-to-end test.",
+      "tests": [],
+      "notes": ""
+    }
+  ]
+}

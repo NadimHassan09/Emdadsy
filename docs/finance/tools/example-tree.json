@@ -1,0 +1,143 @@
+{
+  "schemaVersion": 1,
+  "title": "EXAMPLE ONLY: not the real Finance tree (used to test the validator and demonstrate the viewer)",
+  "nodes": [
+    {
+      "id": "ROOT",
+      "kind": "root",
+      "title": "Example target: a parcel service charges correctly",
+      "status": "in-progress",
+      "parent": null,
+      "dependsOn": [],
+      "why": "Demonstrates the node fields; invented content.",
+      "expected": "Every example parcel is charged the right fee.",
+      "verify": "All example tests pass together.",
+      "tests": []
+    },
+    {
+      "id": "FIN-0001",
+      "kind": "area",
+      "title": "Example area: price list",
+      "status": "in-progress",
+      "parent": "ROOT",
+      "dependsOn": [],
+      "classification": "partial",
+      "why": "Fees come from the price list.",
+      "affects": [
+        "SVC.example-pricing"
+      ],
+      "facts": [
+        {
+          "type": "capability",
+          "evidence": "code",
+          "ref": "example/pricing.ts:10",
+          "text": "A price list exists but has no weight steps."
+        }
+      ]
+    },
+    {
+      "id": "FIN-0002",
+      "kind": "leaf",
+      "title": "Example leaf: base price per region",
+      "status": "done",
+      "parent": "FIN-0001",
+      "dependsOn": [],
+      "classification": "working",
+      "why": "Every parcel needs a base price.",
+      "expected": "A parcel to region R costs R's base price.",
+      "verify": "Unit test of the price lookup.",
+      "affects": [
+        "SVC.example-pricing"
+      ],
+      "facts": [
+        {
+          "type": "requirement",
+          "evidence": "owner",
+          "text": "Each region has one base price."
+        }
+      ],
+      "tests": [
+        {
+          "file": "backend/src/example/pricing.unit.spec.ts",
+          "kind": "unit",
+          "gate": "backend",
+          "cases": [
+            "FIN-0002 base price for a known region",
+            "FIN-0002 unknown region is refused"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "FIN-0003",
+      "kind": "leaf",
+      "title": "Example leaf: weight steps",
+      "status": "needs-decision",
+      "parent": "FIN-0001",
+      "dependsOn": [
+        "FIN-0002"
+      ],
+      "classification": "missing",
+      "why": "Heavier parcels cost more.",
+      "facts": [
+        {
+          "type": "question",
+          "evidence": "uncertain",
+          "text": "Is a partial step charged in full?"
+        }
+      ]
+    },
+    {
+      "id": "FIN-0004",
+      "kind": "area",
+      "title": "Example area: every entry point gets a fee",
+      "status": "proposed",
+      "parent": "ROOT",
+      "dependsOn": [
+        "FIN-0001"
+      ],
+      "why": "Parcels are created in several places."
+    },
+    {
+      "id": "FIN-0005",
+      "kind": "leaf",
+      "title": "Example leaf: form entry point",
+      "status": "ready",
+      "parent": "FIN-0004",
+      "dependsOn": [
+        "FIN-0003"
+      ],
+      "classification": "broken",
+      "why": "The form never asks for a fee.",
+      "expected": "Creating a parcel from the form stores its fee.",
+      "verify": "Database test creating a parcel through the form service.",
+      "facts": [
+        {
+          "type": "defect",
+          "evidence": "observed",
+          "ref": "demo: create parcel from form",
+          "text": "Fee stays empty."
+        }
+      ]
+    },
+    {
+      "id": "FIN-0006",
+      "kind": "leaf",
+      "title": "Example leaf: import entry point",
+      "status": "proposed",
+      "parent": "FIN-0004",
+      "dependsOn": [
+        "FIN-0003"
+      ],
+      "classification": "unknown",
+      "why": "Imports may bypass the form.",
+      "facts": [
+        {
+          "type": "assumption",
+          "evidence": "uncertain",
+          "text": "Imports use the same service as the form."
+        }
+      ]
+    }
+  ]
+}
