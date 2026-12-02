@@ -557,8 +557,9 @@ export class ClientOmsOrdersService {
   }
 
   /**
-   * Client COD report: prefer CodRecord (current amount + adjustments),
-   * fall back to OMS order COD fields for legacy rows without a CodRecord.
+   * Client COD report: built only from COD records (current amount + adjustments).
+   * FIN-0052: an order without a COD record (not delivered, or historical) is never shown as COD;
+   * a COD record exists only once the order is delivered (R-010).
    */
   async codReport(client: ClientPrincipal, query: ClientCodReportQueryDto) {
     const user = clientAuthPrincipal(client);
@@ -576,7 +577,7 @@ export class ClientOmsOrdersService {
         : undefined;
 
     return withTenantRls(this.prisma, user, async (tx) => {
-      const [codRecords, legacyOrders] = await Promise.all([
+      const [codRecords] = await Promise.all([
         tx.codRecord.findMany({
           where: {
             companyId: client.companyId,
@@ -626,36 +627,6 @@ export class ClientOmsOrdersService {
           },
           orderBy: { createdAt: 'desc' },
         }),
-        tx.omsOrder.findMany({
-          where: {
-            companyId: client.companyId,
-            paymentMethod: 'COD',
-            codRecord: null,
-            ...(createdAt ? { createdAt } : {}),
-            ...(query.storeChannel?.trim()
-              ? {
-                  storeChannel: {
-                    contains: query.storeChannel.trim(),
-                    mode: 'insensitive',
-                  },
-                }
-              : {}),
-          },
-          orderBy: { createdAt: 'desc' },
-          select: {
-            id: true,
-            orderNumber: true,
-            status: true,
-            recipientName: true,
-            codAmount: true,
-            codStatus: true,
-            codCollectedAt: true,
-            codRemittedAt: true,
-            currency: true,
-            createdAt: true,
-            deliveredAt: true,
-          },
-        }),
       ]);
 
       type Row = {
@@ -698,21 +669,6 @@ export class ClientOmsOrdersService {
         });
       }
 
-      for (const order of legacyOrders) {
-        rows.push({
-          id: order.id,
-          orderNumber: order.orderNumber,
-          status: order.status,
-          recipientName: order.recipientName,
-          codAmount: order.codAmount?.toString() ?? null,
-          codStatus: order.codStatus,
-          codCollectedAt: order.codCollectedAt,
-          codRemittedAt: order.codRemittedAt,
-          currency: order.currency,
-          createdAt: order.createdAt,
-          deliveredAt: order.deliveredAt,
-        });
-      }
 
       const filtered = rows.filter((r) =>
         matchesPortalCodFilter(r.codStatus, query.codStatus),

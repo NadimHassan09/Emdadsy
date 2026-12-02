@@ -46,6 +46,19 @@ jobs:
       - name: Check that existing migrations are untouched
         run: bash .github/scripts/check-migrations.sh "${{ github.event.pull_request.base.sha }}"
 
+  finance-tree:
+    name: Finance problem tree (validator + self-tests)
+    # docs/finance: the problem tree must stay valid and its generated views up to date (D-018).
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - run: node --test docs/finance/tools/*.test.mjs
+      - run: node docs/finance/tools/tree.mjs check
+
   backend:
     name: Backend (unit tests + build)
     runs-on: ubuntu-latest
@@ -128,6 +141,8 @@ jobs:
       - if: ${{ !cancelled() }}
         run: npm run test:integration:inventory-warehouses
       - if: ${{ !cancelled() }}
+        run: npm run test:integration:finance
+      - if: ${{ !cancelled() }}
         name: Try migrations on an empty database (known to fail until baselined; does not block)
         continue-on-error: true
         run: |
@@ -184,7 +199,7 @@ jobs:
   result:
     name: CI result
     if: always()
-    needs: [migrations, backend, backend-db, frontend, client-frontend, docker]
+    needs: [migrations, finance-tree, backend, backend-db, frontend, client-frontend, docker]
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:

@@ -4,8 +4,9 @@ First implementation milestone (D-017). Leaves, bottom-up: **FIN-0007** (finance
 CI) and **FIN-0008** (tree check in CI), then **FIN-0002** (finance permissions, D-007), then
 **FIN-0043** (staff switch only Pending <-> Available; no manual Paid Out; R-011, R-017).
 
-Status: **draft, waiting for the owner's approval of this test list** (the other exit items are
-decided: D-008, D-009, D-018 CI change, D-019 operators, docs PR).
+Status: **approved by the owner (2026-12-02)**; implemented locally 2026-12-02 (see PROGRESS-LOG.md).
+Added by the owner's items of 2026-12-02: **FIN-0210** (admin COD cards), **FIN-0052** (client COD only
+from COD records), **FIN-0143** (client COD page read only, already true), the COD part of **FIN-0003**.
 
 Rules for every leaf (METHODOLOGY.md): tests written first and seen failing; smallest change; every
 test name starts with the node ID; all suites, type checks and builds run; nothing committed until the
@@ -117,6 +118,31 @@ or when a tool self-test fails.
   existing database suites.
 
 ---
+
+## FIN-0210 Admin COD status cards show real counts
+
+**Change.** `GET /cod/records/status-counts` (same filters as the list, status filter ignored, `cod-read`);
+the admin COD page shows each card's count; "All statuses" is the sum.
+**Tests.** unit `FIN-0210 counts ignore the status filter but keep the other filters`, `FIN-0210 every
+status has a count and all equals their sum`; backend-db `FIN-0210 status counts match the database
+and ignore the status filter`.
+
+## FIN-0052 / FIN-0003 (COD) Client COD only from COD records
+
+**Change.** The client COD report (page, dashboard tiles, export) is built only from COD records; the
+fallback that listed COD orders without a record (undelivered or historical) is removed. Rows are built
+from an explicit allow-list (no carrier cost or internal fields).
+**Tests.** backend-db `FIN-0052 client COD report lists only orders with a COD record` (also checks the
+row keys for FIN-0003).
+
+## FIN-0143 Client COD page read only
+Already true on `develop` (only export buttons and order links); no change.
+
+## Delegated decisions (D-024)
+- Plan read routes (`GET /billing/plans*`) keep today's access; plans are redesigned in M8.
+- The Pending -> Available confirmation is a browser confirm dialog (same pattern as the billing pages).
+- Operators see the COD page and switch Pending / Available; viewers see it read only; the order page
+  hides COD for inventory controllers and "Retry COD" for non-finance roles.
 
 ## Decided for Milestone 1 (2026-12-02)
 - D-008 currency approved (USD only for client-facing amounts); rounding deferred to FIN-0005.

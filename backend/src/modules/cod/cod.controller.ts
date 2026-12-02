@@ -3,6 +3,7 @@ import type { Response } from 'express';
 import { CodRecordStatus } from '@prisma/client';
 
 import { CurrentUser } from '../../common/auth/current-user.decorator';
+import { FinanceAccess } from '../../common/auth/finance-level.guard';
 import { AuthPrincipal } from '../../common/auth/current-user.types';
 import { ParseUuidLoosePipe } from '../../common/pipes/parse-uuid-loose.pipe';
 import { parseExportFormat } from '../../common/utils/tabular-export.util';
@@ -20,18 +21,21 @@ export class CodController {
   constructor(private readonly cod: CodRecordsService) {}
 
   @Get('records')
+  @FinanceAccess('cod-read')
   list(@CurrentUser() user: AuthPrincipal, @Query() query: ListCodRecordsQueryDto) {
     return this.cod.list(user, query);
   }
 
   /** M2-09: read-only — what a scanned waybill points at, before the employee confirms the list. */
   @Get('lookup-by-scan')
+  @FinanceAccess('cod-read')
   @Header('Cache-Control', 'no-store')
   lookupByScan(@CurrentUser() user: AuthPrincipal, @Query('code') code: string) {
     return this.cod.lookupByScan(user, code ?? '');
   }
 
   @Post('status-by-scan')
+  @FinanceAccess('cod-status')
   setStatusByScan(
     @CurrentUser() user: AuthPrincipal,
     @Body() dto: SetCodStatusByScanDto,
@@ -39,7 +43,16 @@ export class CodController {
     return this.cod.setStatusByScan(user, dto.code, dto.status as CodRecordStatus);
   }
 
+  /** FIN-0210: one count per COD status for the current filters. Before `records/:id`. */
+  @Get('records/status-counts')
+  @FinanceAccess('cod-read')
+  @Header('Cache-Control', 'no-store')
+  statusCounts(@CurrentUser() user: AuthPrincipal, @Query() query: ListCodRecordsQueryDto) {
+    return this.cod.statusCounts(user, query);
+  }
+
   @Get('records/export')
+  @FinanceAccess('cod-read')
   @Header('Cache-Control', 'no-store')
   async exportRecords(
     @CurrentUser() user: AuthPrincipal,
@@ -63,6 +76,7 @@ export class CodController {
   }
 
   @Get('records/export.pdf')
+  @FinanceAccess('cod-read')
   @Header('Cache-Control', 'no-store')
   async exportRecordsPdf(
     @CurrentUser() user: AuthPrincipal,
@@ -76,6 +90,7 @@ export class CodController {
   }
 
   @Get('records/:id')
+  @FinanceAccess('cod-read')
   findOne(
     @CurrentUser() user: AuthPrincipal,
     @Param('id', ParseUuidLoosePipe) id: string,
@@ -84,6 +99,7 @@ export class CodController {
   }
 
   @Get('by-order/:omsOrderId')
+  @FinanceAccess('cod-read')
   byOrder(
     @CurrentUser() user: AuthPrincipal,
     @Param('omsOrderId', ParseUuidLoosePipe) omsOrderId: string,
@@ -92,6 +108,7 @@ export class CodController {
   }
 
   @Post('orders/:omsOrderId/retry')
+  @FinanceAccess('write')
   retry(
     @CurrentUser() user: AuthPrincipal,
     @Param('omsOrderId', ParseUuidLoosePipe) omsOrderId: string,
@@ -100,6 +117,7 @@ export class CodController {
   }
 
   @Patch('records/:id/status')
+  @FinanceAccess('cod-status')
   setStatus(
     @CurrentUser() user: AuthPrincipal,
     @Param('id', ParseUuidLoosePipe) id: string,
@@ -109,6 +127,7 @@ export class CodController {
   }
 
   @Post('records/:id/adjustments')
+  @FinanceAccess('write')
   adjust(
     @CurrentUser() user: AuthPrincipal,
     @Param('id', ParseUuidLoosePipe) id: string,

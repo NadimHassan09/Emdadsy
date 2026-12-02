@@ -1418,6 +1418,14 @@ export const CodApi = {
     return api.patch<CodRecord>(`/cod/records/${id}/status`, { status }).then((r) => r.data);
   },
 
+  /** FIN-0210: one count per COD status for the given filters (status filter ignored). */
+  statusCounts(params: Record<string, string | number | undefined> = {}) {
+    const { status: _ignored, limit: _l, offset: _o, ...rest } = params;
+    return api
+      .get<Record<CodRecordStatus | 'all', number>>('/cod/records/status-counts', { params: rest })
+      .then((r) => r.data);
+  },
+
   /** M2-09: read-only — the order and COD record a scanned waybill points at. */
   lookupByScan(code: string) {
     return api

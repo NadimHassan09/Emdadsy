@@ -66,7 +66,7 @@ Rules:
 - Refined by: D-014 (approved): the only exception is a COD deleted together with its permanently deleted cancelled order (archived first). D-013: a COD invalidated by a cancel is reactivated by the revert of that cancel.
 
 ## D-003 Correction of a Settled settlement
-- Status: proposed
+- Status: approved
 - Date proposed: 2026-12-01
 - Tree nodes: FIN-0099
 - Context: R-073, Q-14.
@@ -76,11 +76,12 @@ Rules:
   2. Standalone correction settlement linked to the original, issued and settled on its own.
 - Recommendation: option 1 for everyday corrections (the client sees it where it is paid); option 2
   only on explicit request. Owner to choose.
-- Decision:
-- Approved by / date:
+- Decision: option 1, a correction line in the client's next settlement, linked to the original line,
+  with a reason; the Settled settlement never changes. No carried-forward amounts (Q-19).
+- Approved by / date: owner, 2026-12-02, answers to the plan decisions (P9).
 
 ## D-004 When the price of an order is fixed
-- Status: proposed
+- Status: approved
 - Date proposed: 2026-12-01
 - Tree nodes: FIN-0064, FIN-0032
 - Context: R-023, Q-08. Shipping fee is locked at approval today; fulfillment fees are computed at
@@ -90,11 +91,13 @@ Rules:
   2. Fix at creation (shipping fee) and at leaving the warehouse (fulfillment fee).
   3. Fix both at creation.
 - Recommendation: none yet (owner's commercial choice).
-- Decision:
-- Approved by / date:
+- Decision: option 1, both fees are fixed when the order leaves the warehouse. A mistake after that is
+  corrected inside the settlement (shipping fee edit on a Draft or Issued settlement, FIN-0214, or a
+  correction line).
+- Approved by / date: owner, 2026-12-02, answers to the plan decisions (P9).
 
 ## D-005 Fulfillment fee formula
-- Status: proposed
+- Status: approved
 - Date proposed: 2026-12-01
 - Tree nodes: FIN-0063
 - Context: P2 example (base 5 kg / 3 units, +$1 per extra 5 kg, +$1 per extra 3 units); Q-09a.
@@ -103,8 +106,8 @@ Rules:
      sum(product weight x quantity), units = sum(quantity).
   2. Only full steps are charged (floor).
 - Recommendation: option 1 (same rounding as the shipping fee's `ceil_partial`).
-- Decision:
-- Approved by / date:
+- Decision: option 1.
+- Approved by / date: owner, 2026-12-02 (P10).
 
 ## D-006 Cancelling an order after it left the warehouse
 - Status: approved
@@ -459,3 +462,61 @@ Rules:
   plans, no settlements, no exports beyond what the COD page shows). `inventory_controller` stays with
   no finance access. Supersedes the operator part of D-007.
 - Approved by / date: owner, 2026-12-02, answers to the analysis-exit questions (P8).
+
+## D-020 Working alone: process permissions and the go-live switch
+- Status: approved
+- Date proposed: 2026-12-02
+- Tree nodes: FIN-0212 (and every milestone)
+- Context: PLAN.md sections 3 and 5 (P1..P6, R1).
+- Decision: P1 one PR per milestone to `develop` without asking, never merged by me; P2 admin and
+  client test dependencies installed in a throwaway container; P3 test users and data in the demo
+  database; P4 demo containers rebuilt after changes; P5 additive migrations; P6 continue with
+  unblocked leaves and batch questions. R1: settlements built behind an off-by-default switch, turned
+  on together with the retirement of the old systems at a go-live date the owner chooses.
+- Approved by / date: owner, 2026-12-02 (P9).
+
+## D-021 Carrier cost currency and shipping profitability
+- Status: approved
+- Date proposed: 2026-12-02
+- Tree nodes: FIN-0004, FIN-0033, FIN-0038, FIN-0213, FIN-0214
+- Context: Q-11; refines D-008.
+- Decision: every amount between Emdad and a trader is USD only; a new order in another currency is
+  refused. A carrier cost may be USD or SYP. An SYP cost keeps its original SYP amount and its USD
+  equivalent from a reliable exchange-rate source; both are stored, the original is never replaced.
+  Admins see, per order and per settlement, the shipping fee charged versus the carrier cost in USD
+  (loss or low margin visible) and may edit the shipping fee charged for an order while processing a
+  Draft or Issued settlement, with the change reflected in the settlement. Never shown to the trader.
+  Rate source, which day's rate, and source unavailable: Q-38.
+- Approved by / date: owner, 2026-12-02 (P9).
+
+## D-022 Scope removed: settlement requests and volume charging; templates retired
+- Status: approved
+- Date proposed: 2026-12-02
+- Tree nodes: FIN-0110..FIN-0113, FIN-0152, FIN-0153, FIN-0065
+- Context: Q-17, Q-20, Q-07.
+- Decision: the client settlement request is not built (traders ask the admin outside the system);
+  payout requests are still retired (FIN-0174). Volume is never charged; no weight-to-volume factor.
+  Plan templates and the separate "New plan" workflow are retired; a plan is created only with the
+  company. Companies without a plan get a zero plan with a 30-day cycle in historical remediation.
+- Approved by / date: owner, 2026-12-02 (P9).
+
+## D-023 Carrier updates by webhook only; manual exchange rate
+- Status: approved
+- Date proposed: 2026-12-02
+- Tree nodes: FIN-0208, FIN-0209, FIN-0219, FIN-0220, FIN-0213, FIN-0221
+- Context: Q-33, Q-34, Q-38.
+- Decision: carriers update orders only through webhooks; status polling is removed. Webhooks can be
+  disabled per carrier (Carriers page) and per order (Order details); setting a COD to Available
+  disables them for that order automatically, because Available means the cash was received. The SYP
+  rate for a carrier cost is entered by an admin; the automatic exchange-rate module is retired.
+- Approved by / date: owner, 2026-12-02 (P10).
+
+## D-024 Working rule for the remaining milestones
+- Status: approved
+- Date proposed: 2026-12-02
+- Context: owner P10; about 9 hours for M1..M16.
+- Decision: at most 0-5 questions per milestone, only ones that change everything; everything else is
+  assumed from approved decisions, the target and system capabilities (COD collection from carriers
+  and payments to traders happen outside the system) and recorded as a delegated assumption. Between
+  two simple options, the simpler and safer one. Milestones stay scope-specific and easy to test.
+- Approved by / date: owner, 2026-12-02 (P10).

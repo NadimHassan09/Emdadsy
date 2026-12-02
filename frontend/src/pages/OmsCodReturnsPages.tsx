@@ -29,6 +29,12 @@ import { CreateOmsReturnModal } from '../components/oms/CreateOmsReturnModal';
 import { ExpressReturnModal } from '../components/oms/ExpressReturnModal';
 import { ScanThenReview } from '../components/scanner/ScanThenReview';
 import { COD_SCAN_STATUSES, codReviewApply, codReviewLookup, codStatusLabel } from '../lib/oms-cod-scan-review';
+import {
+  availableConfirmationText,
+  hasFinanceLevel,
+  isStaffCodStatus,
+  needsAvailableConfirmation,
+} from '../lib/finance-access';
 import { Column, DataTable } from '../components/DataTable';
 import { useToast } from '../components/ToastProvider';
 import {
@@ -83,6 +89,9 @@ const COD_RECORD_STATUS_OPTIONS: { value: CodRecordStatus; label: string }[] = [
   { value: 'returned', label: 'Returned' },
 ];
 
+/** FIN-0043: the only statuses staff can choose (single, bulk, scan). */
+const STAFF_COD_STATUS_OPTIONS = COD_RECORD_STATUS_OPTIONS.filter((o) => isStaffCodStatus(o.value));
+
 const COD_STATUS_FILTER_OPTIONS = [
   { value: '', label: 'All statuses' },
   ...COD_RECORD_STATUS_OPTIONS,
@@ -122,6 +131,9 @@ export function OmsCodPage() {
   const [statusScan, setStatusScan] = useState<CodRecordStatus | null>(null);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
   const [bulkStatus, setBulkStatus] = useState<CodRecordStatus>('available');
+  const { user } = useAuth();
+  /** FIN-0002: viewers read only; writers and operators switch Pending / Available. */
+  const canChangeStatus = hasFinanceLevel(user?.role, 'cod-status');
 
   const { draftFilters, appliedFilters, setDraft, applyFilters, applyPatch, resetFilters } =
     useFilters({
@@ -160,36 +172,47 @@ export function OmsCodPage() {
     chunkQueryKeyPrefix: 'oms-cod-records-chunk',
   });
 
+  /** FIN-0210: real counts per status for the current filters (the status filter is ignored). */
+  const countsQuery = useQuery({
+    queryKey: ['oms-cod-records', 'status-counts', listParams],
+    queryFn: () => CodApi.statusCounts(listParams as Record<string, string | number | undefined>),
+  });
+  const counts = countsQuery.data;
+
   const codStatusItems: StatusCardItem[] = useMemo(
     () => [
       {
         value: '',
         label: isArabic ? 'كل الحالات' : 'All statuses',
-        count: pagination.total,
+        count: counts?.all,
         ...STATUS_CARD_TONES.slate,
       },
       {
         value: 'pending',
         label: isArabic ? 'معلق' : 'Pending',
+        count: counts?.pending,
         ...STATUS_CARD_TONES.amber,
       },
       {
         value: 'available',
         label: isArabic ? 'متاح' : 'Available',
+        count: counts?.available,
         ...STATUS_CARD_TONES.cyan,
       },
       {
         value: 'paid_out',
         label: isArabic ? 'تم الصرف' : 'Paid out',
+        count: counts?.paid_out,
         ...STATUS_CARD_TONES.emerald,
       },
       {
         value: 'returned',
         label: isArabic ? 'مرتجع' : 'Returned',
+        count: counts?.returned,
         ...STATUS_CARD_TONES.rose,
       },
     ],
-    [pagination.total, isArabic],
+    [counts, isArabic],
   );
 
   const handleSelectCodStatus = (newStatus: string) => {
@@ -318,7 +341,10 @@ export function OmsCodPage() {
     },
     {
       header: 'Actions',
-      accessor: (row) => (
+      accessor: (row) =>
+        !canChangeStatus || !isStaffCodStatus(row.status) ? (
+          <span className="text-xs text-text-muted">—</span>
+        ) : (
         <div
           className="w-[7.75rem]"
           onClick={(e) => e.stopPropagation()}
@@ -333,17 +359,24 @@ export function OmsCodPage() {
             onChange={(e) => {
               const next = e.target.value as CodRecordStatus;
               if (next === row.status) return;
+              if (
+                needsAvailableConfirmation(row.status, next) &&
+                !window.confirm(availableConfirmationText(1, isArabic))
+              ) {
+                e.target.value = row.status;
+                return;
+              }
               statusMut.mutate({ id: row.id, status: next });
             }}
           >
-            {COD_RECORD_STATUS_OPTIONS.map((opt) => (
+            {STAFF_COD_STATUS_OPTIONS.map((opt) => (
               <option key={opt.value} value={opt.value}>
                 {opt.label}
               </option>
             ))}
           </select>
         </div>
-      ),
+        ),
     },
   ];
 
@@ -573,19 +606,16 @@ export function OmsCodPage() {
         </div>
       </AdvancedFilterSection>
 
+      {canChangeStatus ? (
       <div className="flex flex-wrap items-center gap-2 rounded-xl border border-border-subtle bg-surface px-3 py-2">
         {COD_SCAN_STATUSES.map((value) => (
           <Button
             key={value}
             type="button"
-            variant={value === 'returned' ? 'secondary' : 'primary'}
+            variant="primary"
             size="sm"
             onClick={() => setStatusScan(value)}
-            className={
-              value === 'returned'
-                ? 'gap-1.5 border-rose-300 text-rose-700 hover:bg-rose-50 dark:border-rose-800 dark:text-rose-300 dark:hover:bg-rose-950/40'
-                : 'gap-1.5'
-            }
+            className="gap-1.5"
           >
             <i className="fa-solid fa-qrcode text-xs" aria-hidden="true" />
             <span>{codStatusScanCopy(value, isArabic).button}</span>
@@ -597,7 +627,7 @@ export function OmsCodPage() {
           onChange={(e) => setBulkStatus(e.target.value as CodRecordStatus)}
           className={FILTER_COMPACT_SELECT_CLASS}
         >
-          {COD_RECORD_STATUS_OPTIONS.map((opt) => (
+          {STAFF_COD_STATUS_OPTIONS.map((opt) => (
             <option key={opt.value} value={opt.value}>
               {opt.label}
             </option>
@@ -608,7 +638,15 @@ export function OmsCodPage() {
           variant="secondary"
           size="sm"
           disabled={selectedIds.size === 0 || bulkStatusMut.isPending}
-          onClick={() => bulkStatusMut.mutate([...selectedIds])}
+          onClick={() => {
+            if (
+              bulkStatus === 'available' &&
+              !window.confirm(availableConfirmationText(selectedIds.size, isArabic))
+            ) {
+              return;
+            }
+            bulkStatusMut.mutate([...selectedIds]);
+          }}
         >
           {isArabic ? `تغيير ${selectedIds.size}` : `Set ${selectedIds.size} selected`}
         </Button>
@@ -618,6 +656,7 @@ export function OmsCodPage() {
             : 'Choose a status, then scan the waybills. Check the list and press Apply; nothing changes before that.'}
         </span>
       </div>
+      ) : null}
 
       <DataTable
         columns={columns}

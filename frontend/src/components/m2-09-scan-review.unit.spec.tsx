@@ -165,8 +165,9 @@ async function scanAll(codes: string[]) {
 
 // ── COD page ─────────────────────────────────────────────────────────────────────────────────────
 describe('M2-09 P — COD page', () => {
-  it('P1: the scan buttons are Pending, Available and Returned — no "Paid out by QR"', () => {
-    expect(COD_SCAN_STATUSES).toEqual(['pending', 'available', 'returned']);
+  // FIN-0043: staff scan only Pending and Available; Returned is set by the return flow.
+  it('P1: the scan buttons are Pending and Available — no "Paid out" or "Returned" by QR', () => {
+    expect(COD_SCAN_STATUSES).toEqual(['pending', 'available']);
     const page = source('pages/OmsCodReturnsPages.tsx');
     expect(page).toMatch(/COD_SCAN_STATUSES\.map/);
     expect(page).not.toMatch(/COD_RECORD_STATUS_OPTIONS\.map\(\(opt\) => \(\s*<Button/);

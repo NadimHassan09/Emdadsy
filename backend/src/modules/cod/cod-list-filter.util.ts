@@ -41,3 +41,22 @@ export function buildCodRecordWhere(query: CodListFilterInput): Prisma.CodRecord
   }
   return where;
 }
+
+/** FIN-0210: the list filters without the status filter, so every status card gets a count. */
+export function buildCodStatusCountWhere(query: CodListFilterInput): Prisma.CodRecordWhereInput {
+  return buildCodRecordWhere({ ...query, status: undefined });
+}
+
+export type CodStatusCounts = Record<CodRecordStatus, number> & { all: number };
+
+/** FIN-0210: groupBy rows -> one count per status (0 when absent); `all` is their sum. */
+export function toCodStatusCounts(
+  rows: ReadonlyArray<{ status: CodRecordStatus; _count: { _all: number } }>,
+): CodStatusCounts {
+  const counts = { all: 0, pending: 0, available: 0, paid_out: 0, returned: 0 } as CodStatusCounts;
+  for (const r of rows) {
+    counts[r.status] = (counts[r.status] ?? 0) + r._count._all;
+    counts.all += r._count._all;
+  }
+  return counts;
+}

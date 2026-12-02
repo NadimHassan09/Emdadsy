@@ -20,6 +20,86 @@ there and the test runs that prove it (Definition of Done points 2, 3 and 5).
 - Not verified: (honest list)
 ```
 
+
+## 2026-12-02: Milestone 1 tests made permanent CI gates (FIN-0007, FIN-0008)
+- What changed: the Milestone 1 tests are registered on their tree leaves, so the
+  `finance-tree` CI job fails if any of them is removed or renamed (new check: every registered
+  test case must still be in its file, for every leaf that lists tests, done or not). The
+  `finance-tree` job now runs `node --test docs/finance/tools/*.test.mjs` (the directory form
+  failed on Linux in the first CI run of PR #27). New unit case
+  `FIN-0143 client COD routes are read only (GET)`.
+- Gates holding Milestone 1: backend unit (`finance-level.guard`, `cod-staff-status`,
+  `m2-09-cod-scan`), backend-db (`test:integration:finance`, 7 cases), admin frontend
+  (`finance-access.unit.spec.ts`), finance-tree (16 self-tests and the tree check).
+- Status: FIN-0007, FIN-0008, FIN-0002, FIN-0043, FIN-0210 done. FIN-0052 and FIN-0143 have
+  their code and tests done but stay in progress until their dependency FIN-0003 closes in M2.
+- Runs: `tree.mjs build` and `check` valid, 0 warnings; tree self-tests 16 passed; removing a
+  registered case was shown to fail the check.
+
+## 2026-12-02: Milestone 1 implemented locally (FIN-0002, FIN-0043, FIN-0210, FIN-0052, FIN-0143, FIN-0003 COD)
+- What changed:
+  - Backend: one finance role rule `common/auth/finance-level.guard.ts` (`write`, `read`, `cod-read`,
+    `cod-status`), applied to every COD route and to plan create / edit / renew (finance may now write
+    plans); also checked inside the COD service methods that change data. Staff COD status rule
+    `modules/cod/cod-staff-status.rule.ts`: only Pending <-> Available, never Paid out / Returned, and
+    never on a paid-out or returned record (single, bulk, scan, API; DTOs accept only the two).
+    `GET /cod/records/status-counts`. Client COD report built only from COD records (the fallback that
+    showed undelivered COD orders is removed).
+  - Admin UI: COD menu / page for finance readers and operators only; status choices only Pending and
+    Available with an "Are you sure?" on Available (single and bulk); scan offers Pending / Available;
+    viewers read only; status cards show real counts; order page hides COD for inventory controllers
+    and "Retry COD" for non-finance roles.
+- Tests first: `finance-level.guard.unit.spec.ts` failed (routes had no finance rule) and
+  `FIN-0052` (database) failed (an out-for-delivery order was listed) before the change.
+- Runs after the change: backend unit 1,485 passed (2 skipped); backend tsc clean; database suites:
+  finance 7/7, sprint2 pass, barcode 3/3, audit 4/4, inventory-warehouses 4/4; admin vitest 335 passed
+  (M2-09 P1 updated to the new rule; M2-01 D1 needs more than the default time on this machine and
+  passes with `--testTimeout=60000`); admin tsc clean; tree check valid.
+- Updated existing tests to the new rule: `m2-09-cod-scan.unit.spec.ts` B1 message, B2 statuses, B3
+  now refuses paid out; `m2-09-scan-review.unit.spec.tsx` P1.
+- Found, not finance: the demo database still has the old `chk_user_company_role` check, so viewer and
+  inventory_controller users cannot be created there.
+- Not verified yet: CI run; browser check (below in the next entry).
+
+## 2026-12-02: Owner answers to the plan decisions (P9)
+- What changed: answers recorded in TARGET.md section 8, DECISIONS.md (D-003 and D-004 approved; new
+  D-020 permissions and go-live switch, D-021 carrier cost currency, D-022 removed scope) and PLAN.md.
+  Tree: 161 nodes; new leaves FIN-0213 (SYP carrier cost with USD equivalent), FIN-0214 (shipping fee
+  edit in settlement processing), FIN-0215 (suspended company read only), FIN-0216 (cancel Delivered
+  until settled), FIN-0218 (settlement export); dropped FIN-0110..FIN-0113 (settlement requests) and
+  FIN-0152, FIN-0153 (volume charging); FIN-0024 resolved under D-009 (delegated). New questions Q-37,
+  Q-38, Q-39. Re-explained on request: Q-09a / D-005, Q-05, FIN-0023, Q-33, Q-34.
+- Runs: `tree.mjs build` and `check`: valid, 0 warnings; `node --test docs/finance/tools`: 15 passed.
+- Not verified: no application code changed in this step.
+## 2026-12-02: FIN-0007 and FIN-0008 implemented (Milestone 1, in progress)
+- Analysis phase closed: owner approved the Milestone 1 test list. Branch `feat/finance-m1`, stacked on
+  the docs PR branch `docs/finance-analysis` (latest `develop` + docs). Nothing committed yet.
+- What changed:
+  - FIN-0007: `backend/src/integration-tests/finance/finance.integration.ts` (suite) and
+    `finance-fixtures.ts` (delivered COD order + COD record, row counts, cleanup); npm script
+    `test:integration:finance`; `ci.yml` `backend-db` runs it.
+  - FIN-0008: `ci.yml` job `finance-tree` (`node --test docs/finance/tools`,
+    `tree.mjs check`) added to the "CI result" gate; validator gate `finance-tree`; guard self-test
+    named `FIN-0008 ...`.
+  - Tree: FIN-0002, FIN-0043 ready (tests listed); FIN-0007, FIN-0008 in progress.
+- Failed before the fix: yes. The suite was run before `finance-fixtures.ts` existed and failed with
+  `Cannot find module './finance-fixtures'`.
+- Runs after the fix (local, inside the existing `emdad-demo-backend:local` image on the demo
+  network; nothing installed; history database not touched):
+  - finance suite: 2/2 passed; the test company's products / OMS orders / COD records were 0 / 0 / 0
+    after the run.
+  - other database suites: sprint2 15/15, barcode 3/3, audit 4/4, inventory-warehouses 4/4.
+  - backend unit (Jest, full): run 3: 188 suites passed, 1 skipped; 1,469 tests passed, 2 skipped.
+    Run 1 had 1 failing test that did not reproduce (its name was not captured); treated as a
+    possibly timing-sensitive existing test, to watch in CI.
+  - type checks: `tsc --noEmit -p tsconfig.json` and `tsc -p tsconfig.integration.json` clean.
+  - backend build (`nest build` + PDF asset copy): OK.
+  - tree tools: 15/15 self-tests; `tree.mjs check` valid (153 nodes); `ci.yml` parses, `result`
+    needs `finance-tree`.
+- Not verified: the admin and client unit suites and the Docker job were not run locally (no change
+  to those parts; their dependencies are not installed on this machine); the first CI run will cover
+  them. CI evidence for FIN-0007 / FIN-0008 needs a push.
+
 ## 2026-12-02: Analysis exit items decided (P8)
 - Decided: D-008 (client-facing amounts USD only; carrier fees USD or SYP, internal), D-009 (shared
   missing-value mechanism), D-017 (decision rule, analysis exit), D-018 (CI change), D-019 (operators

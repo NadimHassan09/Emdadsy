@@ -30,6 +30,7 @@ export const GATES = {
   frontend: { job: 'frontend', pattern: /^frontend\/src\/.+\.unit\.spec\.tsx?$/, what: 'frontend/src/**/*.unit.spec.ts(x) (Vitest)' },
   'client-frontend': { job: 'client-frontend', pattern: /^client-frontend\/src\/.+\.unit\.spec\.ts$/, what: 'client-frontend/src/**/*.unit.spec.ts (Vitest)' },
   docker: { job: 'docker', pattern: /.+/, what: 'a check run by the Docker job' },
+  'finance-tree': { job: 'finance-tree', pattern: /^docs\/finance\/tools\/.+\.test\.mjs$/, what: 'docs/finance/tools/*.test.mjs (node --test)' },
 };
 const ALLOWED_PARENT = { area: ['root'], problem: ['area', 'problem'], leaf: ['area', 'problem'] };
 const ID_RE = /^(ROOT|FIN-\d{4})$/;
@@ -249,6 +250,7 @@ export function validate(tree, ctx) {
       if (questions.length) err(id, `status ${n.status} is not allowed while questions are open`);
     }
     if (n.status === 'done') checkDone(n, ctx, { byId, children }, err, warn);
+    checkTests(n, ctx, err);
     if (n.kind === 'leaf' && n.status === 'proposed' && !n.why?.trim()) warn(id, 'proposed leaf without "why"');
   }
 
@@ -283,7 +285,11 @@ function checkDone(n, ctx, { byId, children }, err, warn) {
   } else if (!(n.tests ?? []).length) {
     err(id, 'done, but no tests are listed (every resolved leaf leaves permanent tests behind)');
   }
+}
 
+/** Registered tests are checked on every node that lists them, done or not, so none can vanish. */
+function checkTests(n, ctx, err) {
+  const id = n.id;
   for (const [i, t] of (n.tests ?? []).entries()) {
     const where = `tests[${i}] ${t.file}`;
     const gate = GATES[t.gate];
@@ -293,7 +299,12 @@ function checkDone(n, ctx, { byId, children }, err, warn) {
       continue;
     }
     if (!gate.pattern.test(t.file)) err(id, `${where} is not a file the ${t.gate} gate runs (${gate.what})`);
-    if (!ctx.readFile(t.file).includes(id)) err(id, `${where} must mention ${id} in its test names (traceability)`);
+    const content = ctx.readFile(t.file);
+    if (!content.includes(id)) err(id, `${where} must mention ${id} in its test names (traceability)`);
+    // A registered test case may never disappear silently: removing or renaming it fails the check.
+    for (const c of t.cases ?? []) {
+      if (!content.includes(c)) err(id, `${where}: test case "${c}" is not in the file (removed or renamed)`);
+    }
     if (!new RegExp(`^  ${gate.job}:\\s*$`, 'm').test(ctx.ciYaml)) err(id, `${where}: CI job "${gate.job}" is not in ci.yml`);
     if (t.gate === 'backend-db' && t.script) {
       if (!ctx.backendScripts.includes(t.script)) err(id, `${where}: npm script ${t.script} is not in backend/package.json`);
@@ -506,7 +517,8 @@ export function generateAll(tree, src) {
  * exist, so file, CI and decision checks are satisfied by placeholders. Never used for the real tree.
  */
 export function exampleContext(tree) {
-  const ids = tree.nodes.map((n) => n.id).join(' ');
+  // Placeholder file content: every node ID and every registered case name.
+  const ids = tree.nodes.flatMap((n) => [n.id, ...(n.tests ?? []).flatMap((t) => t.cases ?? [])]).join(' | ');
   return {
     repoRoot: REPO_ROOT,
     decisions: new Map(),

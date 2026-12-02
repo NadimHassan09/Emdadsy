@@ -41,6 +41,8 @@ const OPS_ROLES: InternalRole[] = [
   'inventory_controller',
 ];
 const OPS_NO_FINANCE: InternalRole[] = ['super_admin', 'wh_manager', 'wh_operator', 'viewer', 'inventory_controller'];
+/** FIN-0002 (D-007, D-019): COD pages: finance readers plus warehouse operators. */
+const COD_READ_ROLES: InternalRole[] = ['super_admin', 'wh_manager', 'finance', 'viewer', 'wh_operator'];
 /** High-privilege admin surfaces — not for workers. */
 const ADMIN_ROLES: InternalRole[] = ['super_admin', 'wh_manager'];
 
@@ -156,7 +158,7 @@ const NAV_CATALOG: Array<NavItemDef & { roles: InternalRole[] }> = [
     to: '/oms/cod',
     match: (p) => p === '/oms/cod' || p.startsWith('/oms/cod/'),
     group: 'oms',
-    roles: OPS_ROLES,
+    roles: COD_READ_ROLES,
   },
   {
     labelKey: 'OMS Returns',
@@ -256,6 +258,7 @@ const NAV_CATALOG: Array<NavItemDef & { roles: InternalRole[] }> = [
 function routeGroup(pathname: string): string {
   const p = pathname.replace(/\/+$/, '') || '/';
   if (p === '/' || p.startsWith('/dashboard')) return 'dashboard';
+  if (p === '/oms/cod' || p.startsWith('/oms/cod/')) return 'cod';
   if (p.startsWith('/oms')) return 'oms';
   if (p.startsWith('/reports')) return 'reports';
   if (p.startsWith('/orders')) return 'orders';
@@ -283,6 +286,8 @@ function routeGroup(pathname: string): string {
 const ROUTE_GROUP_ROLES: Record<string, InternalRole[]> = {
   dashboard: OPS_ROLES,
   oms: OPS_ROLES,
+  /** FIN-0002: same as backend `cod-read` (finance-level.guard.ts). */
+  cod: COD_READ_ROLES,
   reports: OPS_ROLES,
   orders: OPS_ROLES,
   contracts: ALL_ROLES,

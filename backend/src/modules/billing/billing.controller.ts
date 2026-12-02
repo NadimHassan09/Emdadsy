@@ -16,6 +16,7 @@ import type { Response } from 'express';
 
 import { CurrentUser } from '../../common/auth/current-user.decorator';
 import { AuthPrincipal } from '../../common/auth/current-user.types';
+import { FinanceAccess } from '../../common/auth/finance-level.guard';
 import { InternalAdminGuard } from '../../common/auth/internal-admin.guard';
 import { ParseUuidLoosePipe } from '../../common/pipes/parse-uuid-loose.pipe';
 import { parseExportFormat, sendTabularExport } from '../../common/utils/tabular-export.util';
@@ -127,13 +128,13 @@ export class BillingController {
   }
 
   @Post('plans')
-  @UseGuards(InternalAdminGuard)
+  @FinanceAccess('write')
   createPlan(@CurrentUser() user: AuthPrincipal, @Body() dto: CreateBillingPlanDto) {
     return this.plans.create(user, dto);
   }
 
   @Patch('plans/:id')
-  @UseGuards(InternalAdminGuard)
+  @FinanceAccess('write')
   updatePlan(
     @CurrentUser() user: AuthPrincipal,
     @Param('id', ParseUuidLoosePipe) id: string,
@@ -143,7 +144,7 @@ export class BillingController {
   }
 
   @Post('plans/:id/renew')
-  @UseGuards(InternalAdminGuard)
+  @FinanceAccess('write')
   renewPlan(
     @CurrentUser() user: AuthPrincipal,
     @Param('id', ParseUuidLoosePipe) id: string,
