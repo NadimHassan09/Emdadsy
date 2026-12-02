@@ -2,7 +2,7 @@
 
 # Finance, Billing and COD: problem tree
 
-Leaves: analysing 125 · done 13 · dropped 6
+Leaves: analysing 122 · done 16 · dropped 6
 
 ## Overview (root, areas and problems)
 
@@ -82,15 +82,15 @@ flowchart LR
     - **FIN-0009** Missing-value pattern: safe default, marker, notification, bulk correction _(leaf · done · missing)_
     - **FIN-0211** New finance tables keep tenant isolation (row-level security) _(leaf · done · missing)_
   - **FIN-0010** Order data completeness: every charge has its inputs _(area · proposed · partial)_
-    - **FIN-0011** Weight required on new products _(leaf · analysing · missing)_
-    - **FIN-0012** Billable weight and units of an order _(leaf · analysing · partial · waiting on FIN-0011)_
-    - **FIN-0013** Payment method and COD amount on every new order _(leaf · analysing · unknown)_
+    - **FIN-0011** Weight required on new products _(leaf · done · missing)_
+    - **FIN-0012** Billable weight and units of an order _(leaf · done · partial)_
+    - **FIN-0013** Payment method and COD amount on every new order _(leaf · done · partial)_
   - **FIN-0020** Shipping fee charged to the client and carrier cost kept internal _(area · proposed · partial · waiting on FIN-0010)_
     - **FIN-0021** Shipping Fee Rates configuration is truthful _(problem · proposed · broken)_
       - **FIN-0022** Page shows invented weight defaults (10 kg, +per 5 kg) _(leaf · analysing · broken)_
       - **FIN-0023** Custom weight policy of a pricing group is never saved _(leaf · analysing · broken)_
       - **FIN-0024** Approval blocked when weight settings are incomplete _(leaf · analysing · broken)_
-    - **FIN-0025** Every OMS creation path stores a fee or a marked default _(problem · proposed · partial · waiting on FIN-0021, FIN-0012)_
+    - **FIN-0025** Every OMS creation path stores a fee or a marked default _(problem · proposed · partial · waiting on FIN-0021)_
       - **FIN-0031** Fee skip reasons are recorded and notified _(leaf · analysing · missing)_
       - **FIN-0026** Fee on create: Admin OMS create page (EP-01) _(leaf · analysing · partial · waiting on FIN-0031)_
       - **FIN-0027** Fee on create: Client portal OMS create (EP-02) _(leaf · analysing · partial · waiting on FIN-0031)_
@@ -109,7 +109,7 @@ flowchart LR
     - **FIN-0039** Admin fee and carrier cost edits carry a reason and audit _(leaf · analysing · partial)_
   - **FIN-0040** COD lifecycle follows the order and is never lost _(area · proposed · partial · waiting on FIN-0001)_
     - **FIN-0210** Admin COD status cards show real counts _(leaf · done · broken)_
-    - **FIN-0041** COD generated on every delivered path _(leaf · analysing · partial · waiting on FIN-0013)_
+    - **FIN-0041** COD generated on every delivered path _(leaf · analysing · partial)_
     - **FIN-0042** COD generation failure is visible and retryable _(leaf · analysing · partial · waiting on FIN-0041)_
     - **FIN-0043** Staff switch only Pending <-> Available; no manual Paid Out _(leaf · done · broken)_
     - **FIN-0044** Delivery revert invalidates the COD and keeps history _(leaf · analysing · broken)_
@@ -126,7 +126,7 @@ flowchart LR
   - **FIN-0060** Every client has one plan with the target price structure _(area · proposed · partial · waiting on FIN-0001)_
     - **FIN-0061** Plan required at company creation _(leaf · analysing · missing · waiting on FIN-0062)_
     - **FIN-0062** Plan holds subscription, per-type fulfillment rules and COD % _(leaf · analysing · partial · waiting on FIN-0063)_
-    - **FIN-0063** Fulfillment fee formula (base, weight steps, unit steps) _(leaf · analysing · partial · waiting on FIN-0012)_
+    - **FIN-0063** Fulfillment fee formula (base, weight steps, unit steps) _(leaf · analysing · partial)_
     - **FIN-0064** Price preserved per order _(leaf · analysing · missing · waiting on FIN-0062)_
     - **FIN-0065** Plan templates / New Plan workflow _(leaf · analysing · partial)_
     - **FIN-0066** Redesigned admin plan form _(leaf · analysing · missing · waiting on FIN-0062)_
@@ -391,23 +391,26 @@ flowchart LR
 
 ### FIN-0011 Weight required on new products
 
-- Kind / status: leaf · analysing · missing
+- Kind / status: leaf · done · missing
 - Parent: FIN-0010
 - Why it matters: 82 of 122 products have no weight, so 2,090 orders cannot be priced by weight.
-- Expected behaviour: Product create/edit (both portals, imports, API) refuses a missing weight; existing products follow FIN-0009.
+- Expected behaviour: Product create (admin, client portal, API) refuses a missing weight or 0; an edit may change the weight but never remove it; existing active products without weight are listed on Needs attention (FIN-0009) and the marker closes when the weight is entered. There is no product import.
 - Needed by: FIN-0012
 - Affects: SVC.products, ADMIN.products, CLIENT.products
 - Historical anomalies: H-001, H-002
 - requirement (owner: FINANCE-KNOWLEDGE.md section 0): Weight is required on new products and orders.
 - defect (code: backend/src/modules/products/dto/create-product.dto.ts:95-106): weightKg is optional in the product DTO.
 - Verification: DTO unit test + database test for each product entry point.
+- Test (unit, gate backend): `backend/src/common/finance/product-weight.unit.spec.ts`: FIN-0011 a new product without a weight, or with 0, is refused (admin and client); FIN-0011 an edit may change the weight but not remove it
+- Test (unit, gate backend): `backend/src/modules/finance/missing-values/registered-fields.unit.spec.ts`: FIN-0011 a product weight can be corrected with a weight above 0
+- Test (integration, gate backend-db, test:integration:finance): `backend/src/integration-tests/finance/finance.integration.ts`: FIN-0011 a new product needs a weight above 0 and an edit cannot remove it; FIN-0011 products without weight are flagged once and closed when the weight is entered
 
 ### FIN-0012 Billable weight and units of an order
 
-- Kind / status: leaf · analysing · partial
+- Kind / status: leaf · done · partial
 - Parent: FIN-0010
 - Why it matters: Fulfillment fee is by weight and units (R-022); today units are counted as distinct lines.
-- Expected behaviour: One function: weight = sum(product weight x quantity); units = sum(quantity).
+- Expected behaviour: One function: weight = sum(product weight x quantity); units = sum(quantity); lines whose product has no weight are reported, never guessed.
 - Depends on: FIN-0011
 - Needed by: FIN-0025, FIN-0063
 - Affects: SVC.billing-on-demand, SVC.shipping-fee
@@ -416,19 +419,23 @@ flowchart LR
 - capability (code: backend/src/modules/shipping/shipping-fee.service.ts:292): Shipping fee uses its own billable weight function.
 - requirement (owner: TARGET.md Q-09a (answered, owner P9, 2026-12-02)): A started step is charged in full; weight and unit increments both add; weight = sum(product weight x quantity), units = sum(quantity) (P10).
 - Verification: Unit tests (gate backend) for the rule.
+- Test (unit, gate backend): `backend/src/common/finance/order-rules.unit.spec.ts`: FIN-0012 weight is the sum of product weight x quantity and units the sum of quantities; FIN-0012 lines whose product has no weight are reported, not guessed
 
 ### FIN-0013 Payment method and COD amount on every new order
 
-- Kind / status: leaf · analysing · unknown
+- Kind / status: leaf · done · partial
 - Parent: FIN-0010
 - Why it matters: A delivered COD order needs a COD amount; COD 0 only for non-COD payment (R-016).
-- Expected behaviour: Every creation path stores a payment method; COD orders require COD amount > 0.
+- Expected behaviour: Every order creation path (admin, client portal, import, API) needs a payment method; a COD order needs a COD amount above 0 (from the item prices) when it is created, edited and approved.
 - Needed by: FIN-0041
 - Affects: SVC.oms-orders, API.external, CLIENT.oms-create, ADMIN.oms-order
 - Historical anomalies: H-003
 - requirement (owner: TARGET.md R-016): Every order has a payment method; COD amount 0 only for non-COD payment.
-- assumption (uncertain): Creation paths may default the payment method; not yet traced (DTO field optional).
+- capability (code: backend/src/modules/oms/oms-orders.service.ts:142): Every creation path (admin, client portal, import, API) requires a payment method; none defaults it.
+- capability (code: backend/src/modules/oms/oms-orders.service.ts:824): COD amount above 0 is checked at create, edit and approve (Milestone 3).
 - Verification: Database test per entry point (EP-01..05).
+- Test (unit, gate backend): `backend/src/common/finance/order-rules.unit.spec.ts`: FIN-0013 an order without a payment method is refused; FIN-0013 a COD order needs a COD amount above 0; FIN-0013 a prepaid or credit order needs no COD amount; FIN-0013 the COD amount is price x quantity - discount, and none for other payments
+- Test (unit, gate backend): `backend/src/modules/oms/oms-orders-validation-parity.unit.spec.ts`: FIN-0013 a COD order with no COD amount is refused before anything is written; FIN-0013 the same zero-priced order is accepted as prepaid
 
 ### FIN-0020 Shipping fee charged to the client and carrier cost kept internal
 

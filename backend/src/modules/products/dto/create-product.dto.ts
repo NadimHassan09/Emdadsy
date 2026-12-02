@@ -16,6 +16,7 @@ import {
 } from 'class-validator';
 
 import { IsUuidLoose } from '../../../common/validators/is-uuid-loose';
+import { IsRequiredProductWeight } from '../../../common/finance/product-weight';
 
 /** Lot tracking remains server-enforced (`trackingType: lot`). `expiryTracking` is optional (defaults false if omitted). */
 export class CreateProductDto {
@@ -93,15 +94,7 @@ export class CreateProductDto {
   heightCm?: number;
 
   /** Kilograms; stored as `weight_kg` (decimal 10,4). */
-  @IsOptional()
-  @Transform(({ value }) => {
-    if (value === undefined || value === null || value === '') return undefined;
-    const n = Number(value);
-    return Number.isFinite(n) ? n : undefined;
-  })
-  @ValidateIf((_, v) => v !== undefined)
-  @IsNumber({ maxDecimalPlaces: 4 })
-  @Min(0)
-  @Max(999999.9999)
-  weightKg?: number;
+  /** FIN-0011: required on every new product. */
+  @IsRequiredProductWeight()
+  weightKg!: number;
 }

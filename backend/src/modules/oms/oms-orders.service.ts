@@ -78,6 +78,7 @@ import {
   parseOutboundStatus,
 } from './oms-cancel-revert';
 import { assertOmsOrderDeletable } from './oms-order-delete.policy';
+import { assertOrderPayment, codAmountFromLines } from '../../common/finance/order-payment';
 import { OrderAllocationService } from './order-allocation.service';
 import { ShippingGeoService } from '../shipping/shipping-geo.service';
 import { ShippingFeeService } from '../shipping/shipping-fee.service';
@@ -523,6 +524,8 @@ export class OmsOrdersService {
       }
       seenProductIds.add(l.productId);
     }
+    // FIN-0013: the import preview refuses what create would refuse.
+    assertOrderPayment(dto.paymentMethod, codAmountFromLines(dto.paymentMethod, dto.lines));
     const resolved = await resolveOmsDeliveryLocation(this.geo, {
       governorate: dto.city,
       city: dto.district,
@@ -817,6 +820,8 @@ export class OmsOrdersService {
     const subtotal = linesSum.add(shippingFee);
     // COD is merchandise collection only — shipping fee is client billing, not receiver COD.
     const derivedCod = dto.paymentMethod === 'COD' ? linesSum : null;
+    // FIN-0013: every new order has a payment method; a COD order has a COD amount above 0.
+    assertOrderPayment(dto.paymentMethod, derivedCod);
 
     const codStatus = deriveCodStatus(dto.paymentMethod, derivedCod);
     const now = new Date();
@@ -1064,6 +1069,8 @@ export class OmsOrdersService {
         'This order is incomplete. Shipping/Delivery information must be completed before approval.',
       );
     }
+    // FIN-0013: an order without a payment method, or a COD order with no COD amount, never leaves.
+    assertOrderPayment(existing.paymentMethod, existing.codAmount);
 
     // Idempotent: already processing with outbound linked.
     if (
@@ -1667,6 +1674,10 @@ export class OmsOrdersService {
           : nextPayment !== 'COD' && dto.paymentMethod !== undefined
             ? null
             : undefined;
+      // FIN-0013: an edit may not leave an order without payment method or COD amount.
+      if (dto.paymentMethod !== undefined || dto.shippingFee !== undefined) {
+        assertOrderPayment(nextPayment, nextCod !== undefined ? nextCod : existing.codAmount);
+      }
 
       const row = await tx.omsOrder.update({
         where: { id: existing.id },

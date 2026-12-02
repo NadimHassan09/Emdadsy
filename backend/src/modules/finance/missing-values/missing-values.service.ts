@@ -1,4 +1,10 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  Logger,
+  NotFoundException,
+  OnApplicationBootstrap,
+} from '@nestjs/common';
 import { Prisma, UserStatus } from '@prisma/client';
 
 import { readCompanyIdCatalogFilter } from '../../../common/auth/company-read-scope';
@@ -71,12 +77,75 @@ export async function flagMissingValue(
   return { id: marker.id, created: true };
 }
 
+/** Closes the open marker of a value that was just entered on its own record (no-op if none). */
+export async function resolveOpenMissingValue(
+  tx: Prisma.TransactionClient,
+  input: { entityType: string; entityId: string; field: string; value: string; userId: string },
+): Promise<boolean> {
+  const res = await tx.financeMissingValue.updateMany({
+    where: { entityType: input.entityType, entityId: input.entityId, field: input.field, status: 'open' },
+    data: { status: 'resolved', correctedValue: input.value, resolvedAt: new Date(), resolvedBy: input.userId },
+  });
+  return res.count > 0;
+}
+
+/**
+ * FIN-0011 / FIN-0009: flags every existing product without a weight (none, or 0) that has no open
+ * marker yet. Sends one summary notification to finance writers instead of one per product.
+ * Safe to run many times; runs when the app starts.
+ */
+export async function flagProductsWithoutWeight(
+  db: Prisma.TransactionClient | PrismaService,
+): Promise<number> {
+  const inserted = await db.$executeRaw`
+    INSERT INTO finance_missing_values (company_id, entity_type, entity_id, entity_label, field, default_value)
+    SELECT p.company_id, 'product', p.id, LEFT(p.sku, 120), 'weight_kg', NULL
+    FROM products p
+    WHERE (p.weight_kg IS NULL OR p.weight_kg <= 0)
+      AND p.status = 'active'
+      AND NOT EXISTS (
+        SELECT 1 FROM finance_missing_values m
+        WHERE m.entity_type = 'product' AND m.entity_id = p.id AND m.field = 'weight_kg' AND m.status = 'open'
+      )`;
+  if (inserted > 0) {
+    const staff = await db.user.findMany({
+      where: { status: UserStatus.active, role: { in: [...FINANCE_LEVEL_ROLES.write] } },
+      select: { id: true },
+    });
+    if (staff.length) {
+      await db.notification.createMany({
+        data: staff.map((u) => ({
+          userId: u.id,
+          type: MISSING_VALUE_NOTIFICATION_TYPE,
+          title: 'Products without weight',
+          body: `${inserted} product(s) have no weight. Add it in Finance > Needs attention.`,
+          referenceType: 'finance_missing_value',
+        })),
+      });
+    }
+  }
+  return inserted;
+}
+
 @Injectable()
-export class MissingValuesService {
+export class MissingValuesService implements OnApplicationBootstrap {
   constructor(
     private readonly prisma: PrismaService,
     private readonly companyAccess: CompanyAccessService,
   ) {}
+
+  private readonly logger = new Logger(MissingValuesService.name);
+
+  /** FIN-0011: products created before weight was required show up in Needs attention. */
+  async onApplicationBootstrap(): Promise<void> {
+    if (process.env.NODE_ENV === 'test') return;
+    try {
+      const n = await flagProductsWithoutWeight(this.prisma);
+      if (n > 0) this.logger.log(`Flagged ${n} product(s) without weight.`);
+    } catch (err) {
+      this.logger.warn(`Could not flag products without weight: ${err instanceof Error ? err.message : String(err)}`);
+    }
+  }
 
   fields() {
     return listMissingValueFields();

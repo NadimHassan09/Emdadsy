@@ -21,3 +21,26 @@ registerMissingValueField({
     if (res.count !== 1) throw new Error('The order for this value was not found.');
   },
 });
+
+export const PRODUCT_WEIGHT_KG = 'product.weight_kg';
+
+/** FIN-0011: a weight in kg above 0 with at most 4 decimals. */
+export function validateWeightValue(value: string): string | null {
+  const v = value.trim();
+  return /^\d+(\.\d{1,4})?$/.test(v) && Number(v) > 0
+    ? null
+    : 'Enter a weight in kg above 0, like 0.25. / أدخل وزناً بالكيلوغرام أكبر من 0، مثل 0.25.';
+}
+
+registerMissingValueField({
+  key: PRODUCT_WEIGHT_KG,
+  label: { en: 'Product weight (kg)', ar: 'وزن المنتج (كغ)' },
+  validate: validateWeightValue,
+  apply: async (tx, marker, value) => {
+    const res = await tx.product.updateMany({
+      where: { id: marker.entityId, companyId: marker.companyId },
+      data: { weightKg: new Prisma.Decimal(value.trim()) },
+    });
+    if (res.count !== 1) throw new Error('The product for this value was not found.');
+  },
+});

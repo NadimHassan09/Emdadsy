@@ -532,3 +532,15 @@ Rules:
   endpoints are left until the old systems are retired; (6) COD export amounts show 2 decimals.
 - Approved by / date: delegated by the owner's working rule D-024, 2026-12-02.
 
+
+## D-026 Milestone 3 delegated decisions
+- Status: approved
+- Date proposed: 2026-12-03
+- Tree nodes: FIN-0011, FIN-0012, FIN-0013
+- Decision: (1) old products without weight are flagged once by a sweep at API start-up, with one
+  summary notification; (2) an old product without weight can still be edited when the weight is left
+  out, but a stored weight can never be removed; (3) the COD amount rule is also checked when an order
+  is approved, so older COD orders without an amount cannot reach the warehouse, and existing orders
+  are not changed; (4) the on-demand fee keeps counting SKU lines until FIN-0063; (5) a COD order's
+  amount comes from its item prices, with no separate field.
+- Approved by / date: delegated by the owner's working rule D-024, 2026-12-03.
