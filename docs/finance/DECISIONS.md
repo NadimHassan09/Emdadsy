@@ -1,0 +1,461 @@
+# Decision log
+
+Every business or design decision, with its context and the owner's approval. A decision is never
+taken silently: an assumption stays an assumption until a decision here approves it.
+
+Rules:
+- One entry per decision, with a heading `## D-###` (three digits, never reused).
+- `Status` is one of: `proposed`, `approved`, `rejected`, `superseded`.
+- Only `approved` decisions may be relied on by a node marked done (the tree validator checks this).
+- A changed decision is not edited in place: add a new entry that supersedes it, and set the old
+  one to `superseded by D-###`.
+- Problem-tree nodes reference decisions by ID in their `decisions` field.
+
+## Template
+
+```
+## D-### Short title
+- Status: proposed
+- Date proposed: YYYY-MM-DD
+- Tree nodes: FIN-####
+- Context: what is being decided and why now.
+- Options:
+  1. Option A: consequences.
+  2. Option B: consequences.
+- Recommendation: option and reason (only when the evidence supports one).
+- Decision: (filled when approved)
+- Approved by / date: (owner, YYYY-MM-DD, where: prompt or message)
+- Superseded by: (if any)
+```
+
+## D-001 One money model: settlements replace invoices, ledger and payouts
+- Status: approved
+- Date proposed: 2026-12-01
+- Tree nodes: FIN-0091 (and its leaves FIN-0171..FIN-0175), FIN-0051, FIN-0062, FIN-0069,
+  FIN-0130, FIN-0145
+- Context: `develop` has cycle invoices, on-demand invoices and a client ledger with payouts
+  (CAPABILITIES summary). They overlap, can charge the same order twice, and none implements the
+  target settlement. Historical ledger balances do not match COD records (H-013).
+- Options:
+  1. Settlement is the only system of record for what Emdad and the client owe; cycle and
+     on-demand invoices, the ledger balances and payout requests are retired (history kept read-only).
+  2. Keep the ledger as the record and build settlements on top of it.
+- Recommendation: option 1 (one source of truth; matches owner rule K section 3 "settlement
+  replaces old invoices"); reuse proven pieces (fulfillment fee util, carrier cost, scrub).
+- Decision: option 1. The settlement is the only system of record for what Emdad and each client
+  owe one another. Cycle and on-demand invoice workflows, client ledger balances and payout request
+  workflows are retired from active financial operations: they no longer generate, calculate or
+  independently represent new obligations. Their historical records are kept read-only for
+  reference and audit. No two systems may charge the same order or show conflicting balances.
+- Approved by / date: owner, 2026-12-01, message approving "Option 1" after the Prompt 2 review
+  (the same message added the COD rule recorded in TARGET.md R-011, R-017, R-018 and D-010, D-011).
+
+## D-002 A COD record is never deleted
+- Status: approved
+- Date proposed: 2026-12-01
+- Tree nodes: FIN-0044, FIN-0048, FIN-0054
+- Context: delivery revert deletes the COD record; return rollback deletes its adjustment (CAP-12,
+  CAP-14). Target R-012, I-07: invalidate, keep history.
+- Options:
+  1. Add an `invalidated` status (with reason, who, when); a new delivery reactivates the same
+     record or creates a new one linked to the old.
+  2. Keep deleting, rely on order events for history.
+- Recommendation: option 1.
+- Decision: option 1, one COD record per order: a delivery revert marks it `invalidated` (reason, who, when), excluded from every total; a later delivery reactivates the same record as Pending; every change stays in its status history. Never deleted.
+- Approved by / date: owner, 2026-12-01, answers to the D-002 / D-006 / D-007 questions (P4).
+- Refined by: D-014 (approved): the only exception is a COD deleted together with its permanently deleted cancelled order (archived first). D-013: a COD invalidated by a cancel is reactivated by the revert of that cancel.
+
+## D-003 Correction of a Settled settlement
+- Status: proposed
+- Date proposed: 2026-12-01
+- Tree nodes: FIN-0099
+- Context: R-073, Q-14.
+- Options:
+  1. Correction line in the client's next settlement, linked to the original line and with a reason
+     (the original stays untouched).
+  2. Standalone correction settlement linked to the original, issued and settled on its own.
+- Recommendation: option 1 for everyday corrections (the client sees it where it is paid); option 2
+  only on explicit request. Owner to choose.
+- Decision:
+- Approved by / date:
+
+## D-004 When the price of an order is fixed
+- Status: proposed
+- Date proposed: 2026-12-01
+- Tree nodes: FIN-0064, FIN-0032
+- Context: R-023, Q-08. Shipping fee is locked at approval today; fulfillment fees are computed at
+  invoice time from today's rules.
+- Options:
+  1. Fix both fees when the order leaves the warehouse (the chargeable moment, R-030).
+  2. Fix at creation (shipping fee) and at leaving the warehouse (fulfillment fee).
+  3. Fix both at creation.
+- Recommendation: none yet (owner's commercial choice).
+- Decision:
+- Approved by / date:
+
+## D-005 Fulfillment fee formula
+- Status: proposed
+- Date proposed: 2026-12-01
+- Tree nodes: FIN-0063
+- Context: P2 example (base 5 kg / 3 units, +$1 per extra 5 kg, +$1 per extra 3 units); Q-09a.
+- Options:
+  1. Started steps are charged in full (ceil); weight and unit increments both add; order weight =
+     sum(product weight x quantity), units = sum(quantity).
+  2. Only full steps are charged (floor).
+- Recommendation: option 1 (same rounding as the shipping fee's `ceil_partial`).
+- Decision:
+- Approved by / date:
+
+## D-006 Cancelling an order after it left the warehouse
+- Status: approved
+- Date proposed: 2026-12-01
+- Tree nodes: FIN-0077 (leaves FIN-0181..FIN-0187), FIN-0076, FIN-0094, FIN-0121, FIN-0165
+- Context: admins can cancel from shipped / out for delivery (`oms/oms-order-transitions.ts:96-97`);
+  397 historical cases (H-010). K: outside the warehouse an order is returned, not cancelled. P2: the
+  fee stays chargeable once the order left.
+- Options:
+  1. Remove cancel from shipped / out for delivery; such orders go through the return flow.
+  2. Keep the cancel but treat it as chargeable (fees charged, no COD).
+  3. (Owner, P4) Keep the cancel at every stage before delivery, with a mandatory reason; a cancelled
+     order is never eligible for settlement.
+- Recommendation: option 1 (not chosen).
+- Decision: option 3 (the owner's own rule, replacing options 1 and 2): cancelling an OMS order stays allowed after it left the warehouse (shipped, out for delivery), for mistakes, operational problems or test orders. Every staff cancellation requires a reason, stored in the order history and shown next to the order in the Admin OMS Orders page. A cancelled OMS order is never eligible for settlement, whatever stage it was cancelled from: no COD, no COD fee, no fulfillment fee, nothing from it in any settlement. This is an intentional rule; the reason is the audit trail. Internal carrier cost of such orders: D-012 (superseded by the owner's P5 meaning of Cancelled).
+- Approved by / date: owner, 2026-12-01, answers to the D-002 / D-006 / D-007 questions (P4).
+- Refined by: D-012 (approved, P6): cancel is an internal decision that the whole transaction is invalid; allowed even with a live carrier shipment, with confirmation and reason.
+
+## D-007 Who may perform finance actions
+- Status: approved
+- Date proposed: 2026-12-01
+- Tree nodes: FIN-0002
+- Context: Q-01; COD mutations are open to every internal role except viewer (CAP-02).
+- Options:
+  1. Finance writes: super_admin, wh_manager, finance; reads: plus viewer; operators none.
+  2. Finance writes: super_admin and finance only.
+- Recommendation: none yet (organisational choice).
+- Decision: option 1. Finance writes (COD Pending <-> Available, COD corrections, plans, settlements): super_admin, wh_manager, finance. Finance reads: the same plus viewer. wh_operator and inventory_controller: no finance access. "Authorized administrators and employees" in R-011 means these roles.
+- Refined by: D-019 (operators may view COD and switch Pending <-> Available, nothing else).
+- Approved by / date: owner, 2026-12-01, answers to the D-002 / D-006 / D-007 questions (P4).
+
+## D-008 Settlement currency and rounding
+- Status: approved
+- Date proposed: 2026-12-01
+- Tree nodes: FIN-0004, FIN-0005
+- Context: Q-11, Q-12. The finance account is USD; SYP COD is converted at creation; fees refuse a
+  currency mismatch.
+- Options:
+  1. Settlements in USD; non-USD amounts converted at a recorded rate when the amount is fixed;
+     every line rounded half-up to 2 decimals; totals = sum of rounded lines.
+  2. One settlement per currency.
+- Recommendation: option 1.
+- Decision (owner P8, currency): every client-facing amount is in **USD only**: COD, inbound,
+  outbound and OMS order fees, shipping fee, subscription, COD fee, settlement lines and totals.
+  **Carrier fees** (what the carrier charges Emdad) may be in USD or SYP; they are internal and never
+  shown to the client. Rounding was not part of the answer: it stays open as Q-12 on FIN-0005 and is
+  asked when that leaf is next (decision rule, D-017). How a new order entered in another currency is
+  handled is asked on FIN-0004 when it is next.
+- Approved by / date: owner, 2026-12-02, answers to the analysis-exit questions (P8).
+
+## D-009 Missing values: safe default, marker, notification, bulk correction
+- Status: approved
+- Date proposed: 2026-12-01
+- Tree nodes: FIN-0009
+- Context: owner principle (K section 0, B2 approval): weight 0 / fee 0 as safe default, keep the
+  "was missing" fact, notify admins, bulk correction. Applies to weight, shipping fee, carrier cost,
+  payment method review.
+- Options:
+  1. One shared mechanism (marker per field + admin notification + filtered list + bulk edit).
+  2. Per-field ad-hoc handling.
+- Recommendation: option 1.
+- Decision: option 1, one shared mechanism: safe default, a marker per field that keeps the fact the
+  value was missing, admin notification, filtered list and bulk edit; never an invented value.
+- Approved by / date: owner, 2026-12-02, answers to the analysis-exit questions (P8).
+
+## D-010 How "settled" is represented on a COD record
+- Status: approved
+- Date proposed: 2026-12-01
+- Tree nodes: FIN-0054, FIN-0105, FIN-0128
+- Context: approved rule (TARGET.md R-017, R-018): staff move COD only between Pending and
+  Available; "paid out / settled" is a consequence of the COD's settlement reaching Settled; a COD
+  in a Settled settlement can never move back. Today `paid_out` is a manually editable status
+  (`cod/dto/cod.dto.ts:79-82` accepts any status; detail page select and bulk "Set selected" offer
+  it, `frontend/src/pages/OmsCodDetailPage.tsx:12-17`; only scan refuses it,
+  `cod/cod-records.service.ts:723`), and a `paid_out` record can be set back to Pending or Available
+  (`cod/cod-records.service.ts:760-830`). 605 historical records are `paid_out` without any
+  settlement (H-012).
+- Options:
+  1. **Derived only.** The COD stores only Pending / Available (plus the system statuses of D-002).
+     "Settled" is computed from the COD's link to a line of a Settled settlement. Pure, but every
+     list, filter and total must join to settlements, and the lock exists only in application code.
+  2. **System-written status, settlement link as the authority.** The COD keeps a link to its
+     settlement line. When a settlement becomes Settled, the same database transaction sets its
+     COD records to `settled` (recording settlement, time and actor). No API, page, bulk action or
+     scan can write `settled`; a database guard refuses any status or amount change on a settled
+     COD. The status history keeps every previous value.
+- Recommendation: option 2. The settlement stays the proof, the COD page can filter and total
+  quickly, and the lock holds even if a future code path forgets to check. Legacy `paid_out` records
+  (no settlement) stay read-only, are shown as "Paid out before settlements", and are never eligible
+  again (owner rule K section 3). If Q-16 ever allows undoing a Settled settlement, only that audited
+  undo may release the lock.
+- Decision: option 2. The COD keeps a link to its settlement line; when the settlement becomes Settled, the same database transaction sets its COD records to `settled` (settlement, time, actor). No API, page, bulk action or scan can write `settled`; a database guard refuses any status or amount change on a settled COD; the status history keeps every previous value. Legacy `paid_out` records without a settlement stay read-only, shown as "Paid out before settlements", never eligible again. Only an audited undo of a Settled settlement, if Q-16 ever allows one, may release the lock.
+- Approved by / date: owner, 2026-12-01, message "D-010 is approved to be option 2, D-011 is approved to be option 1".
+
+## D-011 Moving a COD back to Pending while it is in a Draft or Issued settlement
+- Status: approved
+- Date proposed: 2026-12-01
+- Tree nodes: FIN-0106
+- Context: staff may move Available -> Pending (R-011), and only an Available COD is eligible
+  (R-063). A COD can sit in a Draft or Issued settlement that is not yet Settled. Moving it back to
+  Pending there would leave a line that is no longer eligible, or change a statement the client can
+  already see.
+- Options:
+  1. **Block** the change while the COD is on a non-removed line of a Draft or Issued settlement;
+     the admin first removes the line (which frees it), then moves the COD to Pending.
+  2. **Draft: allow and drop the line automatically** (with audit); **Issued: block.**
+  3. **Allow in both;** the line is flagged and the settlement cannot be issued / settled until the
+     flag is resolved.
+- Recommendation: option 1: no statement changes as a side effect of a COD page action, and the
+  admin sees exactly which settlement is affected.
+- Decision: option 1. While a COD is on a non-removed line of a Draft or Issued settlement, moving it from Available to Pending is refused with a message naming that settlement; the admin first removes the line (which frees the COD), then changes it to Pending.
+- Approved by / date: owner, 2026-12-01, message "D-010 is approved to be option 2, D-011 is approved to be option 1".
+
+## D-012 Internal cancellation is independent of the carrier shipment
+- Status: approved
+- Date proposed: 2026-12-01 (rewritten twice; final owner rule P6)
+- Tree nodes: FIN-0077, FIN-0181, FIN-0184, FIN-0186, FIN-0188, FIN-0193, FIN-0196, FIN-0197, FIN-0204
+- Context: P5 defined Cancelled as an invalid transaction; the first proposal was to refuse cancel
+  while a live carrier shipment exists. The owner rejected that (P6).
+- Decision (business, owner P6):
+  - An authorized admin or employee may cancel an OMS order at Shipped or Out for Delivery, **even
+    when a carrier shipment is still associated with it**. The system never blocks a cancellation
+    because of the carrier's state.
+  - Every staff cancellation shows an explicit confirmation dialog and requires a reason.
+  - Cancel means the employee decided the **entire OMS transaction is invalid** or was created
+    incorrectly. It is not a shipment-status update. The internal cancellation decision and the
+    external carrier shipment state are recorded separately.
+  - A cancelled order has no active COD eligibility, fulfillment fee, COD fee or settlement
+    eligibility; its related financial records are invalidated consistently, and enough history is
+    kept to revert and audit.
+  - A carrier cost or other consequence discovered afterwards is handled only by an explicitly
+    recorded adjustment or correction in a settlement, with a description and reason. Cancelled
+    orders are never turned back into billable orders and charges are never added silently.
+- Approved by / date: owner, 2026-12-01, message finalising D-012..D-015, Q-27, Q-28 (P6).
+- Implementation choices (proposed by analysis, not yet approved; see FIN-0196, FIN-0197):
+  1. Each cancellation writes one **cancellation record** listing everything it changed (OMS and
+     outbound statuses, released reservations, stock-restore movements, COD state before, shipment
+     state seen), so the revert (D-013) can undo exactly that.
+  2. Internal cancel no longer waits for or calls the carrier (today Sila cancel is requested first
+     and blocks, `oms/oms-orders.service.ts:1887-1916`). The cancel dialog may offer a separate,
+     optional "also ask the carrier to cancel" where the carrier supports it (Sila only; Babel has no
+     cancel API); its result is recorded on the shipment, not on the order.
+  3. A live shipment on a cancelled order is listed for staff follow-up; carrier events on a cancelled
+     order are recorded but never change the order, COD or stock (today a carrier "delivered" or
+     "returned" event can move a cancelled order back: Cancelled and Delivered share rank 4 in
+     `shipping/shipping-tracking.service.ts:93-109` and `handleCarrierDeliveredEvent` does not check
+     for cancelled, `shipping/shipping-auto-return.service.ts:873-1010`).
+- Open: Q-29 (may a Delivered order be cancelled?).
+
+## D-013 Reverting a cancellation restores the whole transaction
+- Status: approved
+- Date proposed: 2026-12-01
+- Tree nodes: FIN-0185, FIN-0196
+- Decision (business, owner P6): revert reverses the cancellation operation and restores the
+  transaction to the state immediately before cancellation, across related entities, not just the
+  OMS status: the outbound order, stock, COD and every other related record go back to their previous
+  valid states. A COD that was valid because the order was delivered becomes valid and visible again;
+  an order that was not delivered never gets a COD from a revert. Cancellation and revert are each one
+  consistent transaction. Staff must give a reason; the full audit history is kept; the order then
+  continues the normal lifecycle. Records that are no longer valid or were changed independently are
+  not restored blindly. A permanently deleted order cannot be reverted.
+- Approved by / date: owner, 2026-12-01 (P6).
+- Implementation choices (proposed by analysis):
+  1. Revert reads the cancellation record (D-012 choice 1) and **checks every item first**: stock still
+     available at the original locations/lots to re-take or re-reserve, outbound and carrier shipment
+     not changed since, COD not touched since, no newer order activity. If any check fails the revert
+     is refused and the blockers are listed for staff; nothing is partially restored.
+  2. Stock: the stock-restore movements of the cancel (Q-27) are reversed by new, distinct movements
+     keyed to the revert, never by deleting ledger rows. Reservations are re-created, not revived.
+  3. COD: only a COD that was valid at the moment of cancel and was invalidated **by that cancel** is
+     reactivated (its invalidation reason distinguishes it from a delivery-revert invalidation, D-002).
+  4. The preserved shipping fee and price snapshot stay as they were.
+  5. A carrier shipment cancelled or rejected by the carrier meanwhile is not revived; the order is
+     restored to the status that matches the shipment's real state (for example back to shipping
+     details) and staff are told why.
+- Existing behaviour to keep: restore of pre-cancel OMS/outbound status and re-reservation
+  (`oms/oms-orders.service.ts:2034-2160`). 97 reverts in history, 12 back to shipped / out for
+  delivery.
+
+## D-014 Permanent deletion of a cancelled OMS order
+- Status: approved
+- Date proposed: 2026-12-01
+- Tree nodes: FIN-0189, FIN-0190, FIN-0191
+- Decision (business, owner P6): an order must be cancelled first. Permanent deletion is allowed only
+  when **all** hold: the order is cancelled; it was never on any settlement line (including removed
+  lines), and neither was its COD; it has no return of any kind; it has no live carrier shipment; its
+  outbound order has no stock movement. Only super_admin and wh_manager may delete; the client portal
+  offers no permanent deletion. Deletion produces a permanent audit record with what was deleted, the
+  original cancellation reason, who deleted and the deletion reason. No COD or dependent record is
+  left orphaned. After deletion the order cannot be reverted; a new order must be created. The safety
+  conditions are not weakened without the owner's approval.
+- Approved by / date: owner, 2026-12-01 (P6).
+- Technical approach (delegated to analysis by the owner; recorded here, reviewable):
+  - **Physical delete of the operational rows, plus a permanent archive record.** In one transaction:
+    re-check every condition; write the archive record; delete the OMS order and its dependants (lines,
+    events, COD record and adjustments, batch memberships, inbound source allocations); delete the
+    linked outbound order too when it has no ledger rows and no carrier shipment (otherwise it stays,
+    cancelled, so ledger and carrier history keep their reference).
+  - **Archive in a dedicated append-only table** (one row per deleted order: order number, client,
+    statuses, cancellation reason and actor, deletion reason and actor, time, and a JSON snapshot of
+    the order, lines, COD and its history, events and the cancellation record) **plus** an
+    `audit_logs` entry. Not `audit_logs` alone: it has a 730-day retention window after which entries
+    are hidden from queries and partitions may be detached
+    (`audit-logs/audit-log-policy.config.ts:30`, `audit-logs/audit-logs.service.ts:340, 452-454`).
+  - The archive is evidence only and is never used to restore an order.
+  - Why not soft delete: the invalid transaction would stay in every operational table and every
+    query, total and export would have to exclude it forever; physical delete with an archive meets
+    "removed from the operational system" and keeps the audit.
+- Open: Q-34 (the "no stock movement" condition versus the stock restoration of Q-27).
+
+## D-015 Client cancellation and undo
+- Status: approved
+- Date proposed: 2026-12-01
+- Tree nodes: FIN-0187, FIN-0192
+- Decision (owner P6): a client cancels its own OMS order without a reason while it is **Waiting for
+  Confirmation** or **Waiting for Admin Approval**; an optional reason may be given, never required.
+  The client can undo only cancellations initiated by that client, and only back into those two
+  pre-approval stages. After admin approval the client can neither cancel nor revert in the client
+  portal; staff handle it under the staff rules (confirmation dialog, mandatory reason). Enforced in
+  the backend, not only the UI. Client confirmation asks "Are you sure?".
+- Approved by / date: owner, 2026-12-01 (P6).
+- Exact enforcement (analysis):
+  - Statuses: `waiting_for_confirmation`, `confirmed_waiting_for_admin_approval`, and legacy
+    `pending_approval` treated as Waiting for Admin Approval. Admin approval moves the order to
+    `processing`; from then on every client cancel and client undo is refused.
+  - Actor: a client token (`typ: client`, roles `client_admin` / `client_staff`); checks in the
+    service and the transition table, both server-side.
+  - Undo: allowed only when the cancellation was made by a user of the same client company (recorded
+    actor), never for a staff cancel or an admin rejection, and only when the restored status is one of
+    the two stages. "Same client" is read as the client company, not the individual user (any user of
+    that client may undo); say if it must be the same user.
+  - Today the undo checks only the restored status (`oms/oms-cancel-revert.ts:146-148`).
+
+## D-016 Carrier event handling model (Q-28)
+- Status: approved
+- Date proposed: 2026-12-01 (revised the same day from the carriers' official documentation)
+- Tree nodes: FIN-0198 (leaves FIN-0199..FIN-0203, FIN-0205..FIN-0209)
+- Context: owner rule P6: a carrier cancellation is not an internal cancellation and must never by
+  itself cancel the OMS order, restore stock or change COD. Evidence: CAPABILITIES.md CAP-51
+  (official Sila and Babel documentation, stored events, our code).
+- What the documentation settles:
+  - **Sila:** `cancelled` can only happen before the courier receives the parcel (case 1). After
+    receipt Sila refuses cancellation; the documented path is a return request, ending in `returned`
+    (case 2 is a return, never a cancel). `lost_compensated` is a separate final outcome.
+  - **Babel:** never sends a cancellation event; a cancellation (ours through `deleteShipment`, or
+    in the merchant portal) is seen only as tracking "Shipment not found". Possession is known from the
+    status code: `Created` = not yet in Babel's network; `ArrivedToHub` and later = with Babel. A
+    refused delivery goes DeliveryFailed -> CreatedFollowupShipment (followupType return, new AWB) ->
+    ReturnedToSender. `Disposed` and `ShipmentLost` are separate final outcomes.
+  - **Fatih Cargo:** cancel only while `pending` (not yet picked up); after pickup only a return
+    request, ending in `returning` / `returned`. `canceled` therefore always means "before pickup".
+    `lost` / `damaged` are final outcomes. Statuses can go backwards (`delivered` -> `in_transit`).
+  - **Sena Express:** no merchant cancel API; `cancelled` exists but when it can happen relative to
+    pickup is not documented. Pickup is visible (`merchant_pickup_scanned`, `picked_up`); refusal at the
+    door is `reverse_return`; lost / damaged / delivered with issues / COD mismatch are separate outcomes.
+  - **Deliveroo Joud:** no status list, webhook or cancel endpoint documented.
+- Possession per carrier (handover evidence):
+
+  | Carrier | Not yet with the carrier | With the carrier | Cancel possible |
+  | --- | --- | --- | --- |
+  | Sila | draft, new, awaiting_merchant, pending, ready_for_pickup | received_by_courier and later | only before courier receipt (`PUT /cancel`) |
+  | Babel | `Created` ("waiting for pickup from the merchant") | `Created` "received", ArrivedToHub and later | `deleteShipment` (window not documented) |
+  | Fatih | pending | in_transit and later | only `pending` (`POST /cancel`) |
+  | Sena | pending, awaiting_pickup, awaiting_address_confirmation, on_hold, customer_confirmed | merchant_pickup_scanned, picked_up, warehouse_pickup_received and later | no merchant API |
+  | Joud | not documented | not documented | not documented |
+
+- Proposed model:
+  1. Record every carrier event as received (already done) and classify it: **pre-handover**,
+     **post-handover**, or **ambiguous**.
+  2. Handover evidence: Sila status `received_by_courier` or later in the list; Babel status code
+     after `Created` (ArrivedToHub, EnRoute, OutForDelivery, ...); or our own warehouse dispatch.
+  3. **Case 1, pre-handover cancel or rejection** (Sila `cancelled` with courier_cancel confirmed /
+     already / not_needed; Babel "not found" while still `Created` and we asked `deleteShipment`):
+     mark the shipment cancelled and unlink it, return the order to shipping details, notify staff to
+     re-ship or decide. The OMS order stays valid; no stock or COD change.
+  4. **Case 2, post-handover** (Babel DeliveryFailed / return follow-up / ReturnedToSender; Sila
+     return request / `returned`; Sila `failed`): the order follows the return lifecycle (return
+     pending receipt, then returned when our warehouse receives it). A carrier event never cancels
+     the order.
+  5. **Case 3, ambiguous, staff decide** (record, flag the shipment, notify; no automatic change):
+     Babel "Shipment not found" that we did not cause, or after `Created`; Babel `Disposed`,
+     `ShipmentLost`; Sila `lost_compensated`; Sila `cancelled` with `pending_confirmation`; Sila
+     `processing` with a cancel; Fatih `lost` / `damaged`; Sena `cancelled` after pickup,
+     `shipment_lost`, `shipment_damaged`, `delivered_with_issues`, `cod_mismatch`,
+     `under_investigation`, free-text statuses; any status the mapping does not know; Joud status text
+     containing "cancel"; every event on an internally cancelled order.
+  5a. **Carrier status corrections** (superseded by the owner's clarification below): while the
+     carrier manages the shipment, its status updates are applied normally, including corrections of
+     a previously reported Delivered (for example Delivered -> in transit -> return). No automatic rule
+     blocks them.
+  6. Our own carrier cancel (optional step of D-012) uses Sila `PUT /cancel`, Babel
+     `deleteShipment` and Fatih `POST /cancel`; Sena and Joud have no cancel API (staff cancel in the
+     carrier portal and record it). The result is recorded on the shipment only.
+- Still open (minor, handled as ambiguous until known): Deliveroo Joud publishes no status list;
+  when Babel allows `deleteShipment`; Sila `processing` in terms of possession; when Sena `cancelled`
+  can happen; Sena `GET /shipment-statuses` (needs an API key) may add descriptions.
+- Decision: approved, with the owner's clarification (P7):
+  - **Normal operation:** as long as the shipment is managed by the carrier, its webhooks (and our
+    polling of the same carrier) keep updating the shipment and OMS order status from the carrier's
+    latest events, **including corrections of a previously reported Delivered** and a later move into
+    a return. The system does not reject such updates because the order was Delivered before, and
+    staff do not have to handle every carrier correction by hand. The consequences follow the normal
+    lifecycle (for example leaving Delivered invalidates the COD under D-002; delivered again
+    reactivates it).
+  - **Exceptional operation:** from the Order Details page an authorized admin can disable carrier
+    update processing for **one shipment** when its carrier updates are unreliable. From then on
+    incoming carrier events no longer change that shipment or its OMS order; staff manage its status
+    manually. It never disables the carrier integration or affects other shipments. Event history is
+    kept, and who disabled it and when is recorded.
+  - Unchanged from the proposal: case 1 / case 2 / case 3 classification; a carrier event never
+    cancels an OMS order internally (R-039); events on an internally cancelled order are recorded
+    only.
+- Approved by / date: owner, 2026-12-01, message approving D-016 with the webhook clarification (P7).
+- Implementation notes (analysis; confirm with Q-34): "webhook processing" is read as **all incoming
+  carrier updates** for that shipment, webhooks and our polling alike, because Babel and Sila updates
+  also arrive by polling (`shipping/shipping-sync.scheduler.ts:24`); otherwise the switch would not
+  stop them. Disabled events are still stored with a "not applied: carrier updates disabled" marker.
+  Today the tracking code blocks lower-rank updates once an order is delivered or returned
+  (`shipping/shipping-tracking.service.ts:306-317`), which contradicts normal operation (FIN-0208).
+- Open: Q-33 (a carrier correction of Delivered when its COD is already Available or on a settlement
+  line), Q-34 (scope, roles and re-enable of the per-shipment switch).
+
+## D-017 Decision management and analysis exit
+- Status: approved
+- Date proposed: 2026-12-01
+- Tree nodes: ROOT
+- Context: after the analysis of P2..P7 the owner asked for a finite process: clear exit criteria and a
+  rule that keeps questions from interrupting implementation.
+- Decision: the decision rule and the analysis exit criteria in METHODOLOGY.md ("Decision rule",
+  "Analysis exit and implementation start"); Milestone 1 = FIN-0007, FIN-0002, FIN-0043.
+- Approved by / date: owner, 2026-12-01 ("Approve the plan").
+
+## D-018 CI gates for the finance suite and the problem tree
+- Status: approved
+- Date proposed: 2026-12-01
+- Tree nodes: FIN-0007, FIN-0008
+- Context: Definition of Done needs database tests in CI; the tree must stay valid.
+- Decision: add the npm script `test:integration:finance`, run by the `backend-db` job of
+  `.github/workflows/ci.yml`, and a step running `node --test docs/finance/tools` and
+  `node docs/finance/tools/tree.mjs check` inside the "CI result" gate.
+- Approved by / date: owner, 2026-12-02, answers to the analysis-exit questions (P8).
+
+## D-019 Operators and COD status
+- Status: approved
+- Date proposed: 2026-12-01
+- Tree nodes: FIN-0002, FIN-0043
+- Context: today `wh_operator` sees and uses the admin COD page and scan screen
+  (`frontend/src/lib/rbac.ts:153-159`); D-007 removed all finance access from operators, while R-011
+  speaks of "authorized administrators and employees".
+- Decision: `wh_operator` may view COD records and switch them between Pending and Available (single,
+  bulk and scan, with the same confirmation); nothing else in finance (no COD amount corrections, no
+  plans, no settlements, no exports beyond what the COD page shows). `inventory_controller` stays with
+  no finance access. Supersedes the operator part of D-007.
+- Approved by / date: owner, 2026-12-02, answers to the analysis-exit questions (P8).

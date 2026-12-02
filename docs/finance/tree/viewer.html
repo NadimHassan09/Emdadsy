@@ -1,0 +1,248 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Problem Tree Viewer</title>
+<style>
+  :root {
+    --bg: #f7f7f5; --panel: #ffffff; --text: #1d1d1b; --muted: #6b6b66; --line: #e2e1dc;
+    --accent: #1f6f5c; --hover: #f0efe9; --sel: #e3f1ec; --dep: #fff4d6; --dependent: #e8eefc;
+    --s-proposed: #8a8a84; --s-analysing: #6d5bd0; --s-needs-decision: #c2410c; --s-ready: #2563eb;
+    --s-in-progress: #b45309; --s-done: #15803d; --s-dropped: #a3a3a3;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #161615; --panel: #1f1f1d; --text: #ecebe6; --muted: #a09f98; --line: #34332f;
+      --accent: #5fc4a8; --hover: #2a2a27; --sel: #1d3a32; --dep: #3b3220; --dependent: #222c44;
+      --s-proposed: #a3a39c; --s-analysing: #a594f9; --s-needs-decision: #fb923c; --s-ready: #60a5fa;
+      --s-in-progress: #fbbf24; --s-done: #4ade80; --s-dropped: #6b6b66;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; background: var(--bg); color: var(--text); }
+  header { padding: 12px 16px; border-bottom: 1px solid var(--line); background: var(--panel); display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; }
+  header h1 { font-size: 16px; margin: 0; }
+  .counts { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chip { display: inline-flex; align-items: center; gap: 4px; padding: 1px 8px; border-radius: 999px; border: 1px solid var(--line); font-size: 12px; white-space: nowrap; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+  .controls { padding: 10px 16px; display: flex; flex-wrap: wrap; gap: 8px; border-bottom: 1px solid var(--line); background: var(--panel); }
+  .controls input[type=search] { flex: 1 1 220px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--text); }
+  .controls select, .controls button { padding: 6px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--text); cursor: pointer; }
+  main { display: grid; grid-template-columns: minmax(320px, 1.1fr) minmax(320px, 1fr); height: calc(100vh - 112px); }
+  #tree { overflow: auto; padding: 8px 0; border-right: 1px solid var(--line); }
+  #detail { overflow: auto; padding: 16px 20px; background: var(--panel); }
+  .row { display: flex; align-items: center; gap: 6px; padding: 3px 12px; cursor: pointer; border-left: 3px solid transparent; }
+  .row:hover { background: var(--hover); }
+  .row.sel { background: var(--sel); border-left-color: var(--accent); }
+  .row.dep { background: var(--dep); }
+  .row.dependent { background: var(--dependent); }
+  .toggle { width: 16px; text-align: center; color: var(--muted); flex: none; user-select: none; }
+  .id { font-family: ui-monospace, Consolas, monospace; font-size: 12px; color: var(--muted); flex: none; }
+  .title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .kind { font-size: 11px; color: var(--muted); flex: none; }
+  .wait { font-size: 11px; color: var(--s-needs-decision); flex: none; }
+  .badge { font-size: 11px; padding: 0 6px; border-radius: 4px; color: #fff; flex: none; }
+  .rollup { margin-left: auto; font-size: 11px; color: var(--muted); flex: none; }
+  h2 { font-size: 17px; margin: 0 0 4px; }
+  h3 { font-size: 13px; margin: 18px 0 6px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+  .path { font-size: 12px; color: var(--muted); margin-bottom: 8px; }
+  .path a, .link { color: var(--accent); cursor: pointer; text-decoration: none; }
+  .link:hover, .path a:hover { text-decoration: underline; }
+  table { border-collapse: collapse; width: 100%; font-size: 13px; }
+  td, th { border-top: 1px solid var(--line); padding: 5px 6px; text-align: left; vertical-align: top; }
+  .empty { color: var(--muted); font-style: italic; }
+  code { font-family: ui-monospace, Consolas, monospace; font-size: 12px; overflow-wrap: anywhere; }
+  .legend { font-size: 12px; color: var(--muted); }
+  .error { padding: 24px; color: var(--s-needs-decision); }
+  @media (max-width: 800px) { main { grid-template-columns: 1fr; height: auto; } #tree { border-right: 0; max-height: 60vh; } }
+</style>
+</head>
+<body>
+<header>
+  <h1 id="title">Problem tree</h1>
+  <div class="counts" id="counts"></div>
+  <span class="legend">Yellow rows: what the selected node depends on. Blue rows: what depends on it.</span>
+</header>
+<div class="controls">
+  <input type="search" id="q" placeholder="Search id, title, text...">
+  <select id="fStatus"><option value="">All statuses</option></select>
+  <select id="fKind"><option value="">All kinds</option><option>area</option><option>problem</option><option>leaf</option></select>
+  <select id="fClass"><option value="">All classifications</option><option>working</option><option>partial</option><option>broken</option><option>configuration</option><option>missing</option><option>unknown</option></select>
+  <select id="fSpecial"><option value="">No extra filter</option><option value="waiting">Waiting on dependencies</option><option value="startable">Ready and startable</option><option value="questions">Has open questions</option><option value="assumptions">Has assumptions</option></select>
+  <button id="expandAll" type="button">Expand all</button>
+  <button id="collapseAll" type="button">Collapse all</button>
+</div>
+<main>
+  <div id="tree" role="tree"></div>
+  <div id="detail"><p class="empty">Select a node.</p></div>
+</main>
+<script>
+// Data comes from generated/tree-data.js (or ?data=<path> for another generated file).
+(function loadData() {
+  const src = new URLSearchParams(location.search).get('data') || 'generated/tree-data.js';
+  const s = document.createElement('script');
+  s.src = src;
+  s.onload = start;
+  s.onerror = () => { document.getElementById('tree').innerHTML = '<p class="error">Could not load ' + escapeHtml(src) + '. Run: node docs/finance/tools/tree.mjs build</p>'; };
+  document.head.appendChild(s);
+})();
+
+function escapeHtml(v) {
+  return String(v == null ? '' : v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+
+function start() {
+  const data = window.PROBLEM_TREE;
+  const byId = new Map(data.nodes.map((n) => [n.id, n]));
+  const open = new Set(data.nodes.filter((n) => n.depth < 2).map((n) => n.id));
+  let selected = null;
+  const $ = (id) => document.getElementById(id);
+  const statusColor = (s) => 'var(--s-' + s + ')';
+  const badge = (s) => '<span class="badge" style="background:' + statusColor(s) + '">' + escapeHtml(s) + '</span>';
+
+  $('title').textContent = data.title || 'Problem tree';
+  document.title = 'Problem Tree Viewer';
+  const leaves = data.nodes.filter((n) => n.kind === 'leaf');
+  $('counts').innerHTML = '<span class="chip">' + data.nodes.length + ' nodes · ' + leaves.length + ' leaves</span>' +
+    data.statuses.map((s) => {
+      const c = leaves.filter((n) => n.status === s).length;
+      return c ? '<span class="chip"><span class="dot" style="background:' + statusColor(s) + '"></span>' + escapeHtml(s) + ' ' + c + '</span>' : '';
+    }).join('') + (data.orphans.length ? '<span class="chip" style="color:var(--s-needs-decision)">unreachable: ' + escapeHtml(data.orphans.join(', ')) + '</span>' : '');
+  for (const s of data.statuses) $('fStatus').insertAdjacentHTML('beforeend', '<option>' + escapeHtml(s) + '</option>');
+
+  function text(n) {
+    return [n.id, n.title, n.why, n.expected, n.verify, n.notes, ...(n.facts || []).map((f) => f.text), ...(n.affects || [])].join(' ').toLowerCase();
+  }
+  function matches(n) {
+    const q = $('q').value.trim().toLowerCase();
+    if (q && !text(n).includes(q)) return false;
+    if ($('fStatus').value && n.status !== $('fStatus').value) return false;
+    if ($('fKind').value && n.kind !== $('fKind').value) return false;
+    if ($('fClass').value && n.classification !== $('fClass').value) return false;
+    const sp = $('fSpecial').value;
+    if (sp === 'waiting' && !n.waitingOn.length) return false;
+    if (sp === 'startable' && !(n.status === 'ready' && !n.waitingOn.length)) return false;
+    if (sp === 'questions' && !(n.facts || []).some((f) => f.type === 'question')) return false;
+    if (sp === 'assumptions' && !(n.facts || []).some((f) => f.type === 'assumption')) return false;
+    return true;
+  }
+  const filtering = () => $('q').value.trim() || $('fStatus').value || $('fKind').value || $('fClass').value || $('fSpecial').value;
+
+  function visibleSet() {
+    if (!filtering()) return null;
+    const keep = new Set();
+    for (const n of data.nodes) {
+      if (!matches(n)) continue;
+      let cur = n;
+      while (cur) { keep.add(cur.id); cur = cur.parent ? byId.get(cur.parent) : null; }
+    }
+    return keep;
+  }
+
+  function renderTree() {
+    const keep = visibleSet();
+    const deps = new Set(selected ? byId.get(selected).dependsOn || [] : []);
+    const dependents = new Set(selected ? byId.get(selected).dependents : []);
+    const rows = [];
+    const walk = (id) => {
+      const n = byId.get(id);
+      if (keep && !keep.has(id)) return;
+      const hasKids = n.children.length > 0;
+      const expanded = keep ? true : open.has(id);
+      const roll = n.kind !== 'leaf' && n.rollup ? Object.entries(n.rollup).filter(([, c]) => c).map(([s, c]) => s + ' ' + c).join(' · ') : '';
+      const cls = ['row', id === selected ? 'sel' : '', deps.has(id) ? 'dep' : '', dependents.has(id) ? 'dependent' : ''].join(' ');
+      rows.push('<div class="' + cls + '" role="treeitem" data-id="' + escapeHtml(id) + '" style="padding-left:' + (12 + n.depth * 18) + 'px">' +
+        '<span class="toggle" data-toggle="' + escapeHtml(id) + '">' + (hasKids ? (expanded ? '▾' : '▸') : '·') + '</span>' +
+        badge(n.status) + '<span class="id">' + escapeHtml(id) + '</span><span class="title">' + escapeHtml(n.title) + '</span>' +
+        '<span class="kind">' + escapeHtml(n.kind) + (n.classification ? ' · ' + escapeHtml(n.classification) : '') + '</span>' +
+        (n.waitingOn.length ? '<span class="wait" title="Waiting on ' + escapeHtml(n.waitingOn.join(', ')) + '">waiting ' + n.waitingOn.length + '</span>' : '') +
+        (roll ? '<span class="rollup">' + escapeHtml(roll) + '</span>' : '') + '</div>');
+      if (hasKids && expanded) n.children.forEach(walk);
+    };
+    const root = data.nodes.find((n) => n.kind === 'root');
+    if (root) walk(root.id);
+    $('tree').innerHTML = rows.join('') || '<p class="empty" style="padding:12px">No node matches the filters.</p>';
+  }
+
+  function link(id) {
+    const n = byId.get(id);
+    return n ? '<span class="link" data-go="' + escapeHtml(id) + '">' + escapeHtml(id) + '</span> ' + escapeHtml(n.title) + ' ' + badge(n.status) : escapeHtml(id);
+  }
+  function list(ids) {
+    return ids && ids.length ? '<ul>' + ids.map((i) => '<li>' + link(i) + '</li>').join('') + '</ul>' : '<p class="empty">None.</p>';
+  }
+  function para(label, value) {
+    return '<h3>' + label + '</h3>' + (value ? '<p>' + escapeHtml(value) + '</p>' : '<p class="empty">Not recorded.</p>');
+  }
+
+  function renderDetail() {
+    if (!selected) return;
+    const n = byId.get(selected);
+    const path = [];
+    let cur = n.parent ? byId.get(n.parent) : null;
+    while (cur) { path.unshift(cur.id); cur = cur.parent ? byId.get(cur.parent) : null; }
+    const facts = (n.facts || []).length
+      ? '<table><tr><th>Type</th><th>Evidence</th><th>Statement</th></tr>' + n.facts.map((f) =>
+          '<tr><td>' + escapeHtml(f.type) + '</td><td>' + escapeHtml(f.evidence) + (f.ref ? '<br><code>' + escapeHtml(f.ref) + '</code>' : '') + '</td><td>' + escapeHtml(f.text) + '</td></tr>').join('') + '</table>'
+      : '<p class="empty">None.</p>';
+    const tests = (n.tests || []).length
+      ? '<table><tr><th>File</th><th>Cases</th><th>Gate</th></tr>' + n.tests.map((t) =>
+          '<tr><td><code>' + escapeHtml(t.file) + '</code><br>' + escapeHtml(t.kind) + (t.script ? ' · ' + escapeHtml(t.script) : '') + '</td><td>' + (t.cases || []).map(escapeHtml).join('<br>') + '</td><td>' + escapeHtml(t.gate) + '</td></tr>').join('') + '</table>'
+      : '<p class="empty">No tests yet.</p>';
+    const roll = n.rollup ? Object.entries(n.rollup).filter(([, c]) => c).map(([s, c]) => '<span class="chip"><span class="dot" style="background:' + statusColor(s) + '"></span>' + escapeHtml(s) + ' ' + c + '</span>').join(' ') : '';
+    $('detail').innerHTML =
+      '<div class="path">' + (path.length ? path.map((p) => '<a data-go="' + escapeHtml(p) + '">' + escapeHtml(p) + '</a>').join(' › ') + ' ›' : 'Root') + '</div>' +
+      '<h2>' + escapeHtml(n.id) + ' ' + escapeHtml(n.title) + '</h2>' +
+      '<p>' + badge(n.status) + ' <span class="chip">' + escapeHtml(n.kind) + '</span>' + (n.classification ? ' <span class="chip">' + escapeHtml(n.classification) + '</span>' : '') + '</p>' +
+      (roll ? '<p>' + roll + '</p>' : '') +
+      para('Why it matters', n.why) + para('Expected behaviour or open question', n.expected) + para('How it is verified', n.verify) +
+      '<h3>Facts</h3>' + facts +
+      '<h3>Depends on</h3>' + list(n.dependsOn) +
+      (n.waitingOn.length ? '<h3>Waiting on (not done)</h3>' + list(n.waitingOn) : '') +
+      '<h3>Needed by</h3>' + list(n.dependents) +
+      '<h3>Children</h3>' + list(n.children) +
+      '<h3>Decisions</h3>' + ((n.decisions || []).length ? '<p>' + n.decisions.map(escapeHtml).join(', ') + ' (see DECISIONS.md)</p>' : '<p class="empty">None.</p>') +
+      ((n.historicalRefs || []).length ? '<h3>Historical anomalies</h3><p>' + n.historicalRefs.map(escapeHtml).join(', ') + '</p>' : '') +
+      '<h3>Affects</h3>' + ((n.affects || []).length ? '<p>' + n.affects.map((a) => '<code>' + escapeHtml(a) + '</code>').join(', ') + '</p>' : '<p class="empty">None recorded.</p>') +
+      '<h3>Tests (permanent regression protection)</h3>' + tests +
+      (n.notes ? para('Notes', n.notes) : '');
+  }
+
+  function select(id) {
+    selected = id;
+    let cur = byId.get(id);
+    while (cur && cur.parent) { open.add(cur.parent); cur = byId.get(cur.parent); }
+    renderTree();
+    renderDetail();
+    const row = document.querySelector('.row[data-id="' + CSS.escape(id) + '"]');
+    if (row) row.scrollIntoView({ block: 'nearest' });
+    history.replaceState(null, '', '#' + id);
+  }
+
+  $('tree').addEventListener('click', (e) => {
+    const t = e.target.closest('[data-toggle]');
+    if (t && byId.get(t.dataset.toggle).children.length) {
+      const id = t.dataset.toggle;
+      open.has(id) ? open.delete(id) : open.add(id);
+      renderTree();
+      return;
+    }
+    const row = e.target.closest('.row');
+    if (row) select(row.dataset.id);
+  });
+  $('detail').addEventListener('click', (e) => {
+    const g = e.target.closest('[data-go]');
+    if (g) select(g.dataset.go);
+  });
+  for (const id of ['q', 'fStatus', 'fKind', 'fClass', 'fSpecial']) $(id).addEventListener('input', renderTree);
+  $('expandAll').addEventListener('click', () => { data.nodes.forEach((n) => open.add(n.id)); renderTree(); });
+  $('collapseAll').addEventListener('click', () => { open.clear(); const r = data.nodes.find((n) => n.kind === 'root'); if (r) open.add(r.id); renderTree(); });
+
+  renderTree();
+  const initial = location.hash.slice(1);
+  select(byId.has(initial) ? initial : (data.nodes[0] && data.nodes[0].id));
+}
+</script>
+</body>
+</html>
