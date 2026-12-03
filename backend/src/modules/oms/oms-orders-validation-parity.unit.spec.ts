@@ -53,6 +53,9 @@ describe('OMS Orders Validation Parity (F-01, F-03, F-08)', () => {
               uom: ProductUom.piece,
               sku: `SKU-${id}`,
               weightKg: 1,
+              lengthCm: 10,
+              widthCm: 8,
+              heightCm: 4,
               volumeCbm: 0.01,
             })),
           );
@@ -477,6 +480,17 @@ describe('OMS Orders Validation Parity (F-01, F-03, F-08)', () => {
     });
   });
 
+  describe('FIN-0011 unmeasured products', () => {
+    it('FIN-0011 a new OMS order with a product that has no weight and dimensions is refused', async () => {
+      mockPrisma.product.findMany.mockResolvedValue([
+        { id: 'prod-1', companyId: 'co-1', status: 'ACTIVE', uom: ProductUom.piece, sku: 'NEW-1', weightKg: null, lengthCm: null, widthCm: null, heightCm: null },
+      ]);
+      await expect(service.create(mockUser, validSyrianAddressDto)).rejects.toThrow(/Not measured yet: NEW-1/);
+      await expect(service.assertImportCreateReady(mockUser, validSyrianAddressDto)).rejects.toThrow(/NEW-1/);
+      expect(mockPrisma.$transaction).not.toHaveBeenCalled();
+    });
+  });
+
   describe('FIN-0013 payment method and COD amount', () => {
     const zeroPriced: CreateOmsOrderDto = {
       ...validSyrianAddressDto,
@@ -489,8 +503,18 @@ describe('OMS Orders Validation Parity (F-01, F-03, F-08)', () => {
       await expect(service.assertImportCreateReady(mockUser, zeroPriced)).rejects.toThrow(/COD amount above 0/);
     });
 
-    it('FIN-0013 the same zero-priced order is accepted as prepaid', async () => {
-      const result = await service.create(mockUser, { ...zeroPriced, paymentMethod: OmsPaymentMethod.PREPAID });
+    it('FIN-0013 a zero-priced order is refused as prepaid or credit too; priced it is accepted', async () => {
+      for (const paymentMethod of [OmsPaymentMethod.PREPAID, OmsPaymentMethod.CREDIT]) {
+        await expect(service.create(mockUser, { ...zeroPriced, paymentMethod })).rejects.toThrow(
+          /order amount must be above 0/,
+        );
+      }
+      expect(mockPrisma.$transaction).not.toHaveBeenCalled();
+      const result = await service.create(mockUser, {
+        ...zeroPriced,
+        paymentMethod: OmsPaymentMethod.PREPAID,
+        lines: [{ productId: 'prod-1', requestedQuantity: 2, unitPrice: 0.5 }],
+      });
       expect(result).toBeDefined();
     });
   });

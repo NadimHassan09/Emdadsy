@@ -82,7 +82,7 @@ flowchart LR
     - **FIN-0009** Missing-value pattern: safe default, marker, notification, bulk correction _(leaf · done · missing)_
     - **FIN-0211** New finance tables keep tenant isolation (row-level security) _(leaf · done · missing)_
   - **FIN-0010** Order data completeness: every charge has its inputs _(area · proposed · partial)_
-    - **FIN-0011** Weight required on new products _(leaf · done · missing)_
+    - **FIN-0011** Weight and dimensions measured before a product is ordered _(leaf · done · missing)_
     - **FIN-0012** Billable weight and units of an order _(leaf · done · partial)_
     - **FIN-0013** Payment method and COD amount on every new order _(leaf · done · partial)_
   - **FIN-0020** Shipping fee charged to the client and carrier cost kept internal _(area · proposed · partial · waiting on FIN-0010)_
@@ -389,21 +389,26 @@ flowchart LR
 - Needed by: FIN-0020, FIN-0150
 - Affects: SVC.products, SVC.oms-orders, DB.product, DB.oms-order
 
-### FIN-0011 Weight required on new products
+### FIN-0011 Weight and dimensions measured before a product is ordered
 
 - Kind / status: leaf · done · missing
 - Parent: FIN-0010
 - Why it matters: 82 of 122 products have no weight, so 2,090 orders cannot be priced by weight.
-- Expected behaviour: Product create (admin, client portal, API) refuses a missing weight or 0; an edit may change the weight but never remove it; existing active products without weight are listed on Needs attention (FIN-0009) and the marker closes when the weight is entered. There is no product import.
+- Expected behaviour: Weight and dimensions are measured by warehouse staff: the client never enters them; staff may create a product without them. A product without weight, length, width and height (all above 0) can be used on inbound orders only; a new OMS or outbound order with it is refused. When its first inbound order is completed it is listed on Needs attention for warehouse staff (FIN-0009); entering the values on the product edit form closes the row. Once entered they can be changed, never removed.
 - Needed by: FIN-0012
 - Affects: SVC.products, ADMIN.products, CLIENT.products
+- Decisions: D-027
 - Historical anomalies: H-001, H-002
 - requirement (owner: FINANCE-KNOWLEDGE.md section 0): Weight is required on new products and orders.
 - defect (code: backend/src/modules/products/dto/create-product.dto.ts:95-106): weightKg is optional in the product DTO.
+- requirement (owner: DECISIONS.md D-027): The warehouse measures weight and dimensions after the first inbound; the client never enters them; no OMS or outbound order before that.
 - Verification: DTO unit test + database test for each product entry point.
-- Test (unit, gate backend): `backend/src/common/finance/product-weight.unit.spec.ts`: FIN-0011 a new product without a weight, or with 0, is refused (admin and client); FIN-0011 an edit may change the weight but not remove it
-- Test (unit, gate backend): `backend/src/modules/finance/missing-values/registered-fields.unit.spec.ts`: FIN-0011 a product weight can be corrected with a weight above 0
-- Test (integration, gate backend-db, test:integration:finance): `backend/src/integration-tests/finance/finance.integration.ts`: FIN-0011 a new product needs a weight above 0 and an edit cannot remove it; FIN-0011 products without weight are flagged once and closed when the weight is entered
+- Test (unit, gate backend): `backend/src/common/finance/product-measurements.unit.spec.ts`: FIN-0011 staff may create a product without weight and dimensions; when given they must be above 0; FIN-0011 the client cannot enter weight or dimensions; FIN-0011 an edit may change weight and dimensions but not remove them; FIN-0011 a product is measured only when weight, length, width and height are all above 0; FIN-0011 an order with an unmeasured product is refused and names it
+- Test (unit, gate backend): `backend/src/modules/oms/oms-orders-validation-parity.unit.spec.ts`: FIN-0011 a new OMS order with a product that has no weight and dimensions is refused
+- Test (unit, gate backend): `backend/src/modules/outbound/outbound-measured-products.unit.spec.ts`: FIN-0011 a new outbound order with a product that has no weight and dimensions is refused
+- Test (unit, gate backend): `backend/src/modules/finance/missing-values/registered-fields.unit.spec.ts`: FIN-0011 product measurements are listed but corrected only on the product form
+- Test (integration, gate backend-db, test:integration:finance): `backend/src/integration-tests/finance/finance.integration.ts`: FIN-0011 a product may be created without weight and dimensions; once entered they cannot be removed; FIN-0011 after its first completed inbound an unmeasured product is listed once and closed when measured
+- Test (unit, gate frontend): `frontend/src/lib/finance-access.unit.spec.ts`: FIN-0011 an open product measurement row links to the product edit form, others do not
 
 ### FIN-0012 Billable weight and units of an order
 
@@ -426,7 +431,7 @@ flowchart LR
 - Kind / status: leaf · done · partial
 - Parent: FIN-0010
 - Why it matters: A delivered COD order needs a COD amount; COD 0 only for non-COD payment (R-016).
-- Expected behaviour: Every order creation path (admin, client portal, import, API) needs a payment method; a COD order needs a COD amount above 0 (from the item prices) when it is created, edited and approved.
+- Expected behaviour: Every order creation path (admin, client portal, import, API) needs a payment method and an order amount (price x quantity - discount) above 0, so a COD amount is always positive; checked when an order is created, imported, edited and approved.
 - Needed by: FIN-0041
 - Affects: SVC.oms-orders, API.external, CLIENT.oms-create, ADMIN.oms-order
 - Historical anomalies: H-003
@@ -434,8 +439,8 @@ flowchart LR
 - capability (code: backend/src/modules/oms/oms-orders.service.ts:142): Every creation path (admin, client portal, import, API) requires a payment method; none defaults it.
 - capability (code: backend/src/modules/oms/oms-orders.service.ts:824): COD amount above 0 is checked at create, edit and approve (Milestone 3).
 - Verification: Database test per entry point (EP-01..05).
-- Test (unit, gate backend): `backend/src/common/finance/order-rules.unit.spec.ts`: FIN-0013 an order without a payment method is refused; FIN-0013 a COD order needs a COD amount above 0; FIN-0013 a prepaid or credit order needs no COD amount; FIN-0013 the COD amount is price x quantity - discount, and none for other payments
-- Test (unit, gate backend): `backend/src/modules/oms/oms-orders-validation-parity.unit.spec.ts`: FIN-0013 a COD order with no COD amount is refused before anything is written; FIN-0013 the same zero-priced order is accepted as prepaid
+- Test (unit, gate backend): `backend/src/common/finance/order-rules.unit.spec.ts`: FIN-0013 an order without a payment method is refused; FIN-0013 a COD order needs a COD amount above 0; FIN-0013 a prepaid or credit order needs an amount above 0 too; FIN-0013 the order amount is price x quantity - discount per line, never below 0
+- Test (unit, gate backend): `backend/src/modules/oms/oms-orders-validation-parity.unit.spec.ts`: FIN-0013 a COD order with no COD amount is refused before anything is written; FIN-0013 a zero-priced order is refused as prepaid or credit too; priced it is accepted
 
 ### FIN-0020 Shipping fee charged to the client and carrier cost kept internal
 

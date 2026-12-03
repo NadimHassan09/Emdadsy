@@ -19,6 +19,7 @@ import type {
   InboundQcTaskPayload,
   InboundReceivingPayload,
 } from './workflow-payload.contracts';
+import { flagUnmeasuredProducts } from '../finance/missing-values/missing-values.service';
 import { OrderNotificationTarget } from '../notifications/notifications.service';
 import type { TaskCompleteBody } from './task-payload.schema';
 
@@ -334,6 +335,9 @@ export class WorkflowOrchestrationService {
         completedAt: new Date(),
       },
     });
+    // FIN-0011: products received for the first time without weight and dimensions are listed
+    // on Needs attention for warehouse staff to measure.
+    await flagUnmeasuredProducts(tx, { inboundOrderId });
 
     return {
       companyId: order.companyId,

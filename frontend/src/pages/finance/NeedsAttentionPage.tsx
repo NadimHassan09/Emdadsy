@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
 
 import { Card, ListPageHeader } from '@ds';
 
@@ -8,7 +9,7 @@ import { MissingValuesApi, type MissingValueRow, type MissingValuesQuery } from 
 import { Button } from '../../components/Button';
 import { Column, DataTable } from '../../components/DataTable';
 import { useToast } from '../../components/ToastProvider';
-import { bulkCorrectionProblem, isSelectableMissingValue } from '../../lib/missing-values';
+import { bulkCorrectionProblem, editLinkForMissingValue, isSelectableMissingValue } from '../../lib/missing-values';
 
 const PAGE_SIZE = 50;
 
@@ -123,6 +124,10 @@ export function NeedsAttentionPage() {
           </span>
         ) : row.correctable ? (
           <span className="text-amber-700">{t('Needs value', 'بحاجة لقيمة')}</span>
+        ) : editLinkForMissingValue(row) ? (
+          <Link className="font-medium text-brand-600 underline" to={editLinkForMissingValue(row)!}>
+            {t('Measure and enter on the product', 'قِس المنتج وأدخل القيم عليه')}
+          </Link>
         ) : (
           <span className="text-text-muted">{t('Not correctable yet', 'لا يمكن تصحيحه بعد')}</span>
         ),
@@ -138,8 +143,8 @@ export function NeedsAttentionPage() {
         title={t('Needs attention', 'بحاجة لمراجعة')}
         icon="fa-triangle-exclamation"
         subtitle={t(
-          'Financial values that were missing. A safe default was used; correct them here.',
-          'قيم مالية كانت ناقصة. استُخدمت قيمة افتراضية آمنة؛ صححها هنا.',
+          'Missing financial values (a safe default was used; correct them here) and received products to measure (enter weight and dimensions on the product).',
+          'قيم مالية ناقصة (استُخدمت قيمة افتراضية آمنة؛ صححها هنا) ومنتجات مستلمة بحاجة للقياس (أدخل الوزن والأبعاد على المنتج).',
         )}
       />
 

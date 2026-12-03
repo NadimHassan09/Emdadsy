@@ -17,3 +17,17 @@ export function bulkCorrectionProblem(
   if (reason.trim().length < 3) return isArabic ? 'اذكر سبب التصحيح.' : 'Give a reason for the correction.';
   return null;
 }
+
+/**
+ * FIN-0011: a received product without weight and dimensions is not corrected here: staff measure it
+ * and enter the values on the product's edit form, which closes the row.
+ */
+export function editLinkForMissingValue(
+  row: Pick<MissingValueRow, 'status' | 'entityType' | 'entityId' | 'field'>,
+): string | null {
+  if (row.status !== 'open') return null;
+  if (row.entityType === 'product' && row.field === 'measurements') {
+    return `/products?edit=${encodeURIComponent(row.entityId)}`;
+  }
+  return null;
+}

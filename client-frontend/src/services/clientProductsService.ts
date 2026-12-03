@@ -67,8 +67,6 @@ export interface CreateClientProductInput {
   uom?: ClientProductUom;
   expiryTracking?: boolean;
   minStockThreshold?: number;
-  /** FIN-0011: required, in kg, above 0. */
-  weightKg: number;
 }
 
 export async function fetchClientProducts(params: {

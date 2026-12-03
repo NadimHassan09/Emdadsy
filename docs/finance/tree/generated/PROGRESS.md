@@ -40,7 +40,7 @@ _None._
 - FIN-0008 Problem-tree validator in CI
 - FIN-0009 Missing-value pattern: safe default, marker, notification, bulk correction
 - FIN-0211 New finance tables keep tenant isolation (row-level security)
-- FIN-0011 Weight required on new products
+- FIN-0011 Weight and dimensions measured before a product is ordered
 - FIN-0012 Billable weight and units of an order
 - FIN-0013 Payment method and COD amount on every new order
 - FIN-0210 Admin COD status cards show real counts

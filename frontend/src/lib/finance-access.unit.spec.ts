@@ -67,3 +67,13 @@ describe('FIN-0009 needs attention page', () => {
     expect(bulkCorrectionProblem(2, '1.00', 'carrier invoice', false)).toBeNull();
   });
 });
+
+describe('FIN-0011 products to measure', () => {
+  it('FIN-0011 an open product measurement row links to the product edit form, others do not', async () => {
+    const { editLinkForMissingValue } = await import('./missing-values');
+    const row = { status: 'open', entityType: 'product', entityId: 'p-1', field: 'measurements' };
+    expect(editLinkForMissingValue(row)).toBe('/products?edit=p-1');
+    expect(editLinkForMissingValue({ ...row, status: 'resolved' })).toBeNull();
+    expect(editLinkForMissingValue({ ...row, entityType: 'oms_order', field: 'shipping_fee' })).toBeNull();
+  });
+});

@@ -18,10 +18,13 @@ export type MissingValueField = {
   /** `entityType.field`, the key of the registry. */
   key: string;
   label: { en: string; ar: string };
-  /** Returns an error message, or null when the value is acceptable. */
-  validate: (value: string) => string | null;
+  /**
+   * Returns an error message, or null when the value is acceptable. Leave out (with `apply`) for a
+   * field that is listed but corrected on its own form, not from Needs attention.
+   */
+  validate?: (value: string) => string | null;
   /** Writes the corrected value to the record, inside the correction's transaction. */
-  apply: (tx: Prisma.TransactionClient, marker: MissingValueMarker, value: string) => Promise<void>;
+  apply?: (tx: Prisma.TransactionClient, marker: MissingValueMarker, value: string) => Promise<void>;
 };
 
 const FIELDS = new Map<string, MissingValueField>();

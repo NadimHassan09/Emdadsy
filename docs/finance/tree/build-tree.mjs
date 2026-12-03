@@ -8,7 +8,7 @@ const def = (text, ref, evidence = 'code') => ({ type: 'defect', evidence, ref, 
 const q = (text, ref) => ({ type: 'question', evidence: 'uncertain', ...(ref ? { ref } : {}), text });
 const asm = (text) => ({ type: 'assumption', evidence: 'uncertain', text });
 
-const APPROVED = new Set(['D-005', 'D-023', 'D-003', 'D-004', 'D-001', 'D-002', 'D-006', 'D-007', 'D-010', 'D-011', 'D-012', 'D-013', 'D-014', 'D-015', 'D-016', 'D-008', 'D-009', 'D-017', 'D-018', 'D-019']);
+const APPROVED = new Set(['D-005', 'D-023', 'D-003', 'D-004', 'D-001', 'D-002', 'D-006', 'D-007', 'D-010', 'D-011', 'D-012', 'D-013', 'D-014', 'D-015', 'D-016', 'D-008', 'D-009', 'D-017', 'D-018', 'D-019', 'D-027']);
 const nodes = [];
 
 // ---- Owner answers P9 (2026-12-02): question facts become requirements; expected texts updated.
@@ -73,8 +73,8 @@ const EXPECTED = {
   'FIN-0050': 'A partial return reduces the current COD to the collected amount; the order shows a "partially delivered" marker (not a status) in both portals (FIN-0222).',
   'FIN-0063': 'Pure function: base covers base weight and units; every started weight step and every started unit step adds its price; weight = sum(product weight x quantity); units = sum(quantity).',
   'FIN-0012': 'One function: weight = sum(product weight x quantity); units = sum(quantity); lines whose product has no weight are reported, never guessed.',
-  'FIN-0011': 'Product create (admin, client portal, API) refuses a missing weight or 0; an edit may change the weight but never remove it; existing active products without weight are listed on Needs attention (FIN-0009) and the marker closes when the weight is entered. There is no product import.',
-  'FIN-0013': 'Every order creation path (admin, client portal, import, API) needs a payment method; a COD order needs a COD amount above 0 (from the item prices) when it is created, edited and approved.',
+  'FIN-0011': 'Weight and dimensions are measured by warehouse staff: the client never enters them; staff may create a product without them. A product without weight, length, width and height (all above 0) can be used on inbound orders only; a new OMS or outbound order with it is refused. When its first inbound order is completed it is listed on Needs attention for warehouse staff (FIN-0009); entering the values on the product edit form closes the row. Once entered they can be changed, never removed.',
+  'FIN-0013': 'Every order creation path (admin, client portal, import, API) needs a payment method and an order amount (price x quantity - discount) above 0, so a COD amount is always positive; checked when an order is created, imported, edited and approved.',
   'FIN-0208': 'Carrier webhook updates are applied normally while the order\'s webhooks are enabled; once the COD is Available they are disabled for that order (FIN-0209), so a carrier can never change a cash-confirmed delivery.',
   'FIN-0209': 'Webhooks can be disabled per order (Order details) and per carrier (Carriers page); setting a COD to Available disables them for that order automatically; actor and time recorded; events received while disabled are stored and shown, never applied.',
   'FIN-0083': 'Suspended company: client portal fully read only (FIN-0215); orders already in progress are charged with the last active plan; no subscription waiver logic.',
@@ -226,17 +226,29 @@ const TESTS = {
   ],
   // ---- Milestone 3
   'FIN-0011': [
-    { file: 'backend/src/common/finance/product-weight.unit.spec.ts', kind: 'unit', gate: 'backend', cases: [
-      'FIN-0011 a new product without a weight, or with 0, is refused (admin and client)',
-      'FIN-0011 an edit may change the weight but not remove it',
+    { file: 'backend/src/common/finance/product-measurements.unit.spec.ts', kind: 'unit', gate: 'backend', cases: [
+      'FIN-0011 staff may create a product without weight and dimensions; when given they must be above 0',
+      'FIN-0011 the client cannot enter weight or dimensions',
+      'FIN-0011 an edit may change weight and dimensions but not remove them',
+      'FIN-0011 a product is measured only when weight, length, width and height are all above 0',
+      'FIN-0011 an order with an unmeasured product is refused and names it',
+    ] },
+    { file: 'backend/src/modules/oms/oms-orders-validation-parity.unit.spec.ts', kind: 'unit', gate: 'backend', cases: [
+      'FIN-0011 a new OMS order with a product that has no weight and dimensions is refused',
+    ] },
+    { file: 'backend/src/modules/outbound/outbound-measured-products.unit.spec.ts', kind: 'unit', gate: 'backend', cases: [
+      'FIN-0011 a new outbound order with a product that has no weight and dimensions is refused',
     ] },
     { file: 'backend/src/modules/finance/missing-values/registered-fields.unit.spec.ts', kind: 'unit', gate: 'backend', cases: [
-      'FIN-0011 a product weight can be corrected with a weight above 0',
+      'FIN-0011 product measurements are listed but corrected only on the product form',
     ] },
     db([
-      'FIN-0011 a new product needs a weight above 0 and an edit cannot remove it',
-      'FIN-0011 products without weight are flagged once and closed when the weight is entered',
+      'FIN-0011 a product may be created without weight and dimensions; once entered they cannot be removed',
+      'FIN-0011 after its first completed inbound an unmeasured product is listed once and closed when measured',
     ]),
+    { file: ADMIN_FIN, kind: 'unit', gate: 'frontend', cases: [
+      'FIN-0011 an open product measurement row links to the product edit form, others do not',
+    ] },
   ],
   'FIN-0012': [{ file: 'backend/src/common/finance/order-rules.unit.spec.ts', kind: 'unit', gate: 'backend', cases: [
     'FIN-0012 weight is the sum of product weight x quantity and units the sum of quantities',
@@ -246,12 +258,12 @@ const TESTS = {
     { file: 'backend/src/common/finance/order-rules.unit.spec.ts', kind: 'unit', gate: 'backend', cases: [
       'FIN-0013 an order without a payment method is refused',
       'FIN-0013 a COD order needs a COD amount above 0',
-      'FIN-0013 a prepaid or credit order needs no COD amount',
-      'FIN-0013 the COD amount is price x quantity - discount, and none for other payments',
+      'FIN-0013 a prepaid or credit order needs an amount above 0 too',
+      'FIN-0013 the order amount is price x quantity - discount per line, never below 0',
     ] },
     { file: 'backend/src/modules/oms/oms-orders-validation-parity.unit.spec.ts', kind: 'unit', gate: 'backend', cases: [
       'FIN-0013 a COD order with no COD amount is refused before anything is written',
-      'FIN-0013 the same zero-priced order is accepted as prepaid',
+      'FIN-0013 a zero-priced order is refused as prepaid or credit too; priced it is accepted',
     ] },
   ],
 };
@@ -460,7 +472,7 @@ area('FIN-0010', 'Order data completeness: every charge has its inputs', {
   expected: 'New products and orders cannot be created without the values charges need.',
   affects: ['SVC.products', 'SVC.oms-orders', 'DB.product', 'DB.oms-order'],
 });
-leaf('FIN-0011', 'FIN-0010', 'Weight required on new products', {
+leaf('FIN-0011', 'FIN-0010', 'Weight and dimensions measured before a product is ordered', {
   classification: 'missing',
   why: '82 of 122 products have no weight, so 2,090 orders cannot be priced by weight.',
   expected: 'Product create/edit (both portals, imports, API) refuses a missing weight; existing products follow FIN-0009.',
@@ -468,7 +480,9 @@ leaf('FIN-0011', 'FIN-0010', 'Weight required on new products', {
   facts: [
     req('Weight is required on new products and orders.', 'FINANCE-KNOWLEDGE.md section 0'),
     def('weightKg is optional in the product DTO.', M + 'products/dto/create-product.dto.ts:95-106'),
+    req('The warehouse measures weight and dimensions after the first inbound; the client never enters them; no OMS or outbound order before that.', 'DECISIONS.md D-027'),
   ],
+  decisions: ['D-027'],
   historicalRefs: ['H-001', 'H-002'],
   verify: 'DTO unit test + database test for each product entry point.',
 });

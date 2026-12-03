@@ -537,10 +537,29 @@ Rules:
 - Status: approved
 - Date proposed: 2026-12-03
 - Tree nodes: FIN-0011, FIN-0012, FIN-0013
-- Decision: (1) old products without weight are flagged once by a sweep at API start-up, with one
-  summary notification; (2) an old product without weight can still be edited when the weight is left
-  out, but a stored weight can never be removed; (3) the COD amount rule is also checked when an order
-  is approved, so older COD orders without an amount cannot reach the warehouse, and existing orders
-  are not changed; (4) the on-demand fee keeps counting SKU lines until FIN-0063; (5) a COD order's
-  amount comes from its item prices, with no separate field.
+- Decision: (1) products already received but never measured are listed once by a sweep at API
+  start-up, with one summary notification; (2) the measuring row is closed from the product edit
+  form (it needs four values, not one); (3) the measuring notification goes to super_admin,
+  wh_manager and wh_operator; the Needs attention page stays for super_admin, wh_manager and
+  finance; (4) orders created before this milestone are not changed and their approval is not
+  blocked by measurements (their outbound is made from the approved order); a new OMS or outbound
+  order is refused; (5) the order amount rule is also checked at approve, so an older order with
+  amount 0 cannot reach the warehouse; (6) the on-demand fee keeps counting SKU lines until FIN-0063;
+  (7) a COD order's amount comes from its item prices, with no separate field.
 - Approved by / date: delegated by the owner's working rule D-024, 2026-12-03.
+
+## D-027 Weight and dimensions are measured by the warehouse; order amount above 0
+- Status: approved
+- Date proposed: 2026-12-03
+- Tree nodes: FIN-0011, FIN-0013
+- Context: owner review of PR #29 (Milestone 3). A new product is often created before the goods
+  reach the warehouse, and the client's weight and dimensions cannot be trusted; requiring them at
+  creation would block the first inbound order (a deadlock).
+- Decision: the client never enters weight or dimensions. Staff may create a product with or
+  without them. A product without weight, length, width and height (all above 0) can be used on
+  inbound orders only. When its first inbound order is completed it is listed on Needs attention
+  for warehouse staff to measure; entering the values on the product edit form closes the row and
+  the product can then be used on OMS and outbound orders. Once entered they can be changed but not
+  removed. Every order needs an amount above 0 (a COD of 0 or below is never accepted, from the
+  client or from staff), whatever its payment method.
+- Approved by / date: owner, 2026-12-03 (PR #29 review).

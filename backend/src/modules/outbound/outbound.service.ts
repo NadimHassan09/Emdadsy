@@ -28,6 +28,7 @@ import {
   StockShortage,
 } from '../../common/errors/domain-exceptions';
 import { assertProductOrderableForOrders } from '../../common/utils/assert-product-orderable';
+import { assertProductsMeasured } from '../../common/finance/product-measurements';
 import { assertCalendarDateNotBeforeToday } from '../../common/utils/order-planning-date';
 import { assertDiscreteUomPositiveIntegerQuantity } from '../../common/utils/discrete-uom-quantity';
 import { PrismaService } from '../../common/prisma/prisma.service';
@@ -316,6 +317,9 @@ export class OutboundService {
         status: true,
         uom: true,
         weightKg: true,
+        lengthCm: true,
+        widthCm: true,
+        heightCm: true,
         volumeCbm: true,
       },
     });
@@ -331,6 +335,9 @@ export class OutboundService {
     for (const p of products) {
       assertProductOrderableForOrders(p.status);
     }
+    // FIN-0011: a product without weight and dimensions cannot be put on a new outbound order
+    // (an outbound made when an OMS order is approved was checked when that order was created).
+    if (!opts?.oms) assertProductsMeasured(products);
 
     const destination = dto.destinationAddress?.trim();
     if (!destination) {
@@ -883,6 +890,9 @@ export class OutboundService {
         status: true,
         uom: true,
         weightKg: true,
+        lengthCm: true,
+        widthCm: true,
+        heightCm: true,
         volumeCbm: true,
       },
     });
@@ -896,6 +906,8 @@ export class OutboundService {
       );
     }
     for (const p of products) assertProductOrderableForOrders(p.status);
+    // FIN-0011: a product without weight and dimensions cannot be put on a new order.
+    assertProductsMeasured(products);
     const productById = new Map(products.map((p) => [p.id, p]));
     for (const l of dto.lines) {
       const p = productById.get(l.productId)!;
@@ -3024,12 +3036,18 @@ export class OutboundService {
           barcode: true,
           status: true,
           uom: true,
+          weightKg: true,
+          lengthCm: true,
+          widthCm: true,
+          heightCm: true,
         },
       });
       if (!product) {
         throw new NotFoundException('Product not found for the given barcode or SKU.');
       }
       assertProductOrderableForOrders(product.status);
+      // FIN-0011: a product without weight and dimensions cannot be shipped out yet.
+      assertProductsMeasured([product]);
       assertDiscreteUomPositiveIntegerQuantity(product.uom, dto.quantity, 'Quantity');
 
       const requested = new Prisma.Decimal(dto.quantity);

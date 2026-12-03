@@ -47,8 +47,8 @@ export interface CreateProductInput {
   lengthCm?: number;
   widthCm?: number;
   heightCm?: number;
-  /** FIN-0011: required, in kg, above 0. */
-  weightKg: number;
+  /** FIN-0011: optional; the warehouse measures new products after their first inbound. */
+  weightKg?: number;
 }
 
 export interface UpdateProductInput {
@@ -59,10 +59,10 @@ export interface UpdateProductInput {
   description?: string;
   uom?: ProductUom;
   minStockThreshold?: number;
-  lengthCm?: number | null;
-  widthCm?: number | null;
-  heightCm?: number | null;
-  /** FIN-0011: leave out to keep the weight; it cannot be removed. */
+  /** FIN-0011: leave out to keep; weight and dimensions can be changed but not removed. */
+  lengthCm?: number;
+  widthCm?: number;
+  heightCm?: number;
   weightKg?: number;
 }
 
