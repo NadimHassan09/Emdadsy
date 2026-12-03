@@ -56,11 +56,11 @@ window.PROBLEM_TREE = {
    "waitingOn": [],
    "rollup": {
     "proposed": 0,
-    "analysing": 111,
+    "analysing": 97,
     "needs-decision": 0,
     "ready": 0,
-    "in-progress": 0,
-    "done": 27,
+    "in-progress": 1,
+    "done": 40,
     "dropped": 6
    }
   },
@@ -3285,11 +3285,11 @@ window.PROBLEM_TREE = {
    ],
    "rollup": {
     "proposed": 0,
-    "analysing": 10,
+    "analysing": 0,
     "needs-decision": 0,
     "ready": 0,
-    "in-progress": 0,
-    "done": 0,
+    "in-progress": 1,
+    "done": 9,
     "dropped": 0
    }
   },
@@ -3297,7 +3297,7 @@ window.PROBLEM_TREE = {
    "id": "FIN-0061",
    "kind": "leaf",
    "title": "Plan required at company creation",
-   "status": "analysing",
+   "status": "done",
    "parent": "FIN-0060",
    "dependsOn": [
     "FIN-0062"
@@ -3330,23 +3330,39 @@ window.PROBLEM_TREE = {
     "H-004"
    ],
    "verify": "Finance database suite (gate backend-db, FIN-0007) + page test (gate frontend).",
-   "tests": [],
+   "tests": [
+    {
+     "file": "backend/src/integration-tests/finance/finance-m8.cases.ts",
+     "kind": "integration",
+     "gate": "backend-db",
+     "script": "test:integration:finance",
+     "cases": [
+      "FIN-0061 a company cannot be created without a valid plan; with one, company, plan, rules and first cycle are saved together"
+     ]
+    },
+    {
+     "file": "frontend/src/components/billing/m8-billing-plan.unit.spec.tsx",
+     "kind": "unit",
+     "gate": "frontend",
+     "cases": [
+      "FIN-0061 the New company form includes the plan and sends it with the company"
+     ]
+    }
+   ],
    "notes": "",
    "depth": 2,
    "children": [],
    "dependents": [
     "FIN-0069"
    ],
-   "waitingOn": [
-    "FIN-0062"
-   ],
+   "waitingOn": [],
    "rollup": {
     "proposed": 0,
-    "analysing": 1,
+    "analysing": 0,
     "needs-decision": 0,
     "ready": 0,
     "in-progress": 0,
-    "done": 0,
+    "done": 1,
     "dropped": 0
    }
   },
@@ -3354,7 +3370,7 @@ window.PROBLEM_TREE = {
    "id": "FIN-0062",
    "kind": "leaf",
    "title": "Plan holds subscription, per-type fulfillment rules and COD %",
-   "status": "analysing",
+   "status": "done",
    "parent": "FIN-0060",
    "dependsOn": [
     "FIN-0063"
@@ -3386,7 +3402,20 @@ window.PROBLEM_TREE = {
    ],
    "historicalRefs": [],
    "verify": "Unit tests (gate backend) for the rule + Finance database suite (gate backend-db, FIN-0007).",
-   "tests": [],
+   "tests": [
+    {
+     "file": "backend/src/modules/billing/plan/plan-rules.unit.spec.ts",
+     "kind": "unit",
+     "gate": "backend",
+     "cases": [
+      "FIN-0062 a plan has a subscription, a cycle, one rule per order type and a COD %",
+      "FIN-0062 a missing plan or a missing order type rule is refused",
+      "FIN-0062 negative amounts, bad cycles, a COD % above 100 and fractional units are refused",
+      "FIN-0062 a step price without a step size is refused",
+      "FIN-0062 prices are compared in one canonical form"
+     ]
+    }
+   ],
    "notes": "",
    "depth": 2,
    "children": [],
@@ -3399,16 +3428,14 @@ window.PROBLEM_TREE = {
     "FIN-0082",
     "FIN-0144"
    ],
-   "waitingOn": [
-    "FIN-0063"
-   ],
+   "waitingOn": [],
    "rollup": {
     "proposed": 0,
-    "analysing": 1,
+    "analysing": 0,
     "needs-decision": 0,
     "ready": 0,
     "in-progress": 0,
-    "done": 0,
+    "done": 1,
     "dropped": 0
    }
   },
@@ -3416,7 +3443,7 @@ window.PROBLEM_TREE = {
    "id": "FIN-0063",
    "kind": "leaf",
    "title": "Fulfillment fee formula (base, weight steps, unit steps)",
-   "status": "analysing",
+   "status": "done",
    "parent": "FIN-0060",
    "dependsOn": [
     "FIN-0012",
@@ -3448,7 +3475,24 @@ window.PROBLEM_TREE = {
    ],
    "historicalRefs": [],
    "verify": "Unit tests (gate backend) for the rule including boundaries (exactly at base, one gram over).",
-   "tests": [],
+   "tests": [
+    {
+     "file": "backend/src/modules/billing/plan/plan-rules.unit.spec.ts",
+     "kind": "unit",
+     "gate": "backend",
+     "cases": [
+      "FIN-0063 an order exactly at the base weight and units pays the base price",
+      "FIN-0063 one gram over the base weight starts a whole weight step",
+      "FIN-0063 one unit over the base starts a whole unit step",
+      "FIN-0063 weight and unit increments both add",
+      "FIN-0063 exactly at a step boundary does not start the next step",
+      "FIN-0063 no step size means no step is charged; a zero rule charges nothing",
+      "FIN-0063 weight is the sum of product weight x quantity and units the sum of quantities",
+      "FIN-0063 a product without a weight counts 0 kg and is reported",
+      "FIN-0063 the fee is rounded half-up to 2 decimals"
+     ]
+    }
+   ],
    "notes": "",
    "depth": 2,
    "children": [],
@@ -3459,11 +3503,11 @@ window.PROBLEM_TREE = {
    "waitingOn": [],
    "rollup": {
     "proposed": 0,
-    "analysing": 1,
+    "analysing": 0,
     "needs-decision": 0,
     "ready": 0,
     "in-progress": 0,
-    "done": 0,
+    "done": 1,
     "dropped": 0
    }
   },
@@ -3471,7 +3515,7 @@ window.PROBLEM_TREE = {
    "id": "FIN-0064",
    "kind": "leaf",
    "title": "Price preserved per order",
-   "status": "analysing",
+   "status": "done",
    "parent": "FIN-0060",
    "dependsOn": [
     "FIN-0062"
@@ -3510,23 +3554,31 @@ window.PROBLEM_TREE = {
    ],
    "historicalRefs": [],
    "verify": "Finance database suite (gate backend-db, FIN-0007): edit the plan after the moment; charge unchanged.",
-   "tests": [],
+   "tests": [
+    {
+     "file": "backend/src/integration-tests/finance/finance-m8.cases.ts",
+     "kind": "integration",
+     "gate": "backend-db",
+     "script": "test:integration:finance",
+     "cases": [
+      "FIN-0064 the fee is fixed when the order leaves the warehouse; a later plan edit never changes it"
+     ]
+    }
+   ],
    "notes": "",
    "depth": 2,
    "children": [],
    "dependents": [
     "FIN-0092"
    ],
-   "waitingOn": [
-    "FIN-0062"
-   ],
+   "waitingOn": [],
    "rollup": {
     "proposed": 0,
-    "analysing": 1,
+    "analysing": 0,
     "needs-decision": 0,
     "ready": 0,
     "in-progress": 0,
-    "done": 0,
+    "done": 1,
     "dropped": 0
    }
   },
@@ -3534,7 +3586,7 @@ window.PROBLEM_TREE = {
    "id": "FIN-0065",
    "kind": "leaf",
    "title": "Plan templates / New Plan workflow",
-   "status": "analysing",
+   "status": "done",
    "parent": "FIN-0060",
    "dependsOn": [],
    "classification": "partial",
@@ -3561,7 +3613,16 @@ window.PROBLEM_TREE = {
    "decisions": [],
    "historicalRefs": [],
    "verify": "Route test (gate frontend).",
-   "tests": [],
+   "tests": [
+    {
+     "file": "frontend/src/components/billing/m8-billing-plan.unit.spec.tsx",
+     "kind": "unit",
+     "gate": "frontend",
+     "cases": [
+      "FIN-0065 the templates page and the separate New plan page are retired"
+     ]
+    }
+   ],
    "notes": "",
    "depth": 2,
    "children": [],
@@ -3569,11 +3630,11 @@ window.PROBLEM_TREE = {
    "waitingOn": [],
    "rollup": {
     "proposed": 0,
-    "analysing": 1,
+    "analysing": 0,
     "needs-decision": 0,
     "ready": 0,
     "in-progress": 0,
-    "done": 0,
+    "done": 1,
     "dropped": 0
    }
   },
@@ -3581,7 +3642,7 @@ window.PROBLEM_TREE = {
    "id": "FIN-0066",
    "kind": "leaf",
    "title": "Redesigned admin plan form",
-   "status": "analysing",
+   "status": "done",
    "parent": "FIN-0060",
    "dependsOn": [
     "FIN-0062"
@@ -3604,23 +3665,33 @@ window.PROBLEM_TREE = {
    "decisions": [],
    "historicalRefs": [],
    "verify": "Page tests (gate frontend) + browser check.",
-   "tests": [],
+   "tests": [
+    {
+     "file": "frontend/src/components/billing/m8-billing-plan.unit.spec.tsx",
+     "kind": "unit",
+     "gate": "frontend",
+     "cases": [
+      "FIN-0066 one form: subscription, cycle, COD % and the seven fields of each order type, no volume fee",
+      "FIN-0066 every field is validated before saving, like the API",
+      "FIN-0066 a field error is shown under its field and typing updates the value",
+      "FIN-0066 the form round-trips the API plan and detects a price change"
+     ]
+    }
+   ],
    "notes": "",
    "depth": 2,
    "children": [],
    "dependents": [
     "FIN-0129"
    ],
-   "waitingOn": [
-    "FIN-0062"
-   ],
+   "waitingOn": [],
    "rollup": {
     "proposed": 0,
-    "analysing": 1,
+    "analysing": 0,
     "needs-decision": 0,
     "ready": 0,
     "in-progress": 0,
-    "done": 0,
+    "done": 1,
     "dropped": 0
    }
   },
@@ -3628,7 +3699,7 @@ window.PROBLEM_TREE = {
    "id": "FIN-0068",
    "kind": "leaf",
    "title": "Plan change during a cycle",
-   "status": "analysing",
+   "status": "done",
    "parent": "FIN-0060",
    "dependsOn": [
     "FIN-0062"
@@ -3653,24 +3724,42 @@ window.PROBLEM_TREE = {
      "text": "Old price: fixed when the order left the warehouse (P10)."
     }
    ],
-   "decisions": [],
+   "decisions": [
+    "D-030"
+   ],
    "historicalRefs": [],
    "verify": "Finance database suite (gate backend-db, FIN-0007).",
-   "tests": [],
+   "tests": [
+    {
+     "file": "backend/src/integration-tests/finance/finance-m8.cases.ts",
+     "kind": "integration",
+     "gate": "backend-db",
+     "script": "test:integration:finance",
+     "cases": [
+      "FIN-0068 a plan price change records one pending settlement request with the warning; saving the same prices records none"
+     ]
+    },
+    {
+     "file": "frontend/src/components/billing/m8-billing-plan.unit.spec.tsx",
+     "kind": "unit",
+     "gate": "frontend",
+     "cases": [
+      "FIN-0068 a price change is confirmed after the settlement warning"
+     ]
+    }
+   ],
    "notes": "",
    "depth": 2,
    "children": [],
    "dependents": [],
-   "waitingOn": [
-    "FIN-0062"
-   ],
+   "waitingOn": [],
    "rollup": {
     "proposed": 0,
-    "analysing": 1,
+    "analysing": 0,
     "needs-decision": 0,
     "ready": 0,
     "in-progress": 0,
-    "done": 0,
+    "done": 1,
     "dropped": 0
    }
   },
@@ -3678,7 +3767,7 @@ window.PROBLEM_TREE = {
    "id": "FIN-0215",
    "kind": "leaf",
    "title": "Suspended company: client portal read only, no new orders",
-   "status": "analysing",
+   "status": "done",
    "parent": "FIN-0060",
    "dependsOn": [],
    "classification": "unknown",
@@ -3697,10 +3786,40 @@ window.PROBLEM_TREE = {
      "text": "Suspended: read only, sees current orders and what Emdad owes, cannot create new orders."
     }
    ],
-   "decisions": [],
+   "decisions": [
+    "D-030"
+   ],
    "historicalRefs": [],
    "verify": "Finance database suite (gate backend-db, FIN-0007) + page test + browser check as a client of a suspended company.",
-   "tests": [],
+   "tests": [
+    {
+     "file": "backend/src/modules/billing/billing-access.m8.unit.spec.ts",
+     "kind": "unit",
+     "gate": "backend",
+     "cases": [
+      "FIN-0215 creating anything for a suspended company is refused with a clear message",
+      "FIN-0215 a suspended company may sign in to the client portal, read only; archived may not",
+      "FIN-0215 a read-only client may read and manage its own session but change nothing else"
+     ]
+    },
+    {
+     "file": "backend/src/integration-tests/finance/finance-m8.cases.ts",
+     "kind": "integration",
+     "gate": "backend-db",
+     "script": "test:integration:finance",
+     "cases": [
+      "FIN-0215 a suspended company cannot create anything but its client billing page stays readable"
+     ]
+    },
+    {
+     "file": "client-frontend/src/lib/m8-billing-plan.unit.spec.ts",
+     "kind": "unit",
+     "gate": "client-frontend",
+     "cases": [
+      "FIN-0215 a suspended company sees a read-only banner and cannot create"
+     ]
+    }
+   ],
    "notes": "",
    "depth": 2,
    "children": [],
@@ -3708,11 +3827,11 @@ window.PROBLEM_TREE = {
    "waitingOn": [],
    "rollup": {
     "proposed": 0,
-    "analysing": 1,
+    "analysing": 0,
     "needs-decision": 0,
     "ready": 0,
     "in-progress": 0,
-    "done": 0,
+    "done": 1,
     "dropped": 0
    }
   },
@@ -3720,7 +3839,7 @@ window.PROBLEM_TREE = {
    "id": "FIN-0069",
    "kind": "leaf",
    "title": "Operational gate consistent with \"every client has a plan\"",
-   "status": "analysing",
+   "status": "in-progress",
    "parent": "FIN-0060",
    "dependsOn": [
     "FIN-0061",
@@ -3745,21 +3864,40 @@ window.PROBLEM_TREE = {
    ],
    "historicalRefs": [],
    "verify": "Unit tests (gate backend) for the rule.",
-   "tests": [],
+   "tests": [
+    {
+     "file": "backend/src/modules/billing/billing-access.m8.unit.spec.ts",
+     "kind": "unit",
+     "gate": "backend",
+     "cases": [
+      "FIN-0069 an active company with an active plan may operate, with or without a current cycle",
+      "FIN-0069 a company without an active plan is refused",
+      "FIN-0069 a restricted company is still refused (expired cycle without renewal)"
+     ]
+    },
+    {
+     "file": "backend/src/integration-tests/finance/finance-m8.cases.ts",
+     "kind": "integration",
+     "gate": "backend-db",
+     "script": "test:integration:finance",
+     "cases": [
+      "FIN-0069 an active company with an active plan may operate without a current cycle; without a plan it may not"
+     ]
+    }
+   ],
    "notes": "",
    "depth": 2,
    "children": [],
    "dependents": [],
    "waitingOn": [
-    "FIN-0061",
     "FIN-0173"
    ],
    "rollup": {
     "proposed": 0,
-    "analysing": 1,
+    "analysing": 0,
     "needs-decision": 0,
     "ready": 0,
-    "in-progress": 0,
+    "in-progress": 1,
     "done": 0,
     "dropped": 0
    }
@@ -3768,7 +3906,7 @@ window.PROBLEM_TREE = {
    "id": "FIN-0070",
    "kind": "leaf",
    "title": "COD percentage fee",
-   "status": "analysing",
+   "status": "done",
    "parent": "FIN-0060",
    "dependsOn": [
     "FIN-0062",
@@ -3797,23 +3935,33 @@ window.PROBLEM_TREE = {
    "decisions": [],
    "historicalRefs": [],
    "verify": "Unit tests (gate backend) for the rule.",
-   "tests": [],
+   "tests": [
+    {
+     "file": "backend/src/modules/billing/plan/plan-rules.unit.spec.ts",
+     "kind": "unit",
+     "gate": "backend",
+     "cases": [
+      "FIN-0070 10% of a collected $100 COD is $10",
+      "FIN-0070 the fee is on the current amount after a partial return",
+      "FIN-0070 no fee while Pending, nor on a returned, invalidated or cancelled order",
+      "FIN-0070 the COD fee is rounded half-up to 2 decimals"
+     ]
+    }
+   ],
    "notes": "",
    "depth": 2,
    "children": [],
    "dependents": [
     "FIN-0094"
    ],
-   "waitingOn": [
-    "FIN-0062"
-   ],
+   "waitingOn": [],
    "rollup": {
     "proposed": 0,
-    "analysing": 1,
+    "analysing": 0,
     "needs-decision": 0,
     "ready": 0,
     "in-progress": 0,
-    "done": 0,
+    "done": 1,
     "dropped": 0
    }
   },
@@ -3860,11 +4008,11 @@ window.PROBLEM_TREE = {
    ],
    "rollup": {
     "proposed": 0,
-    "analysing": 22,
+    "analysing": 20,
     "needs-decision": 0,
     "ready": 0,
     "in-progress": 0,
-    "done": 0,
+    "done": 2,
     "dropped": 0
    }
   },
@@ -5073,7 +5221,7 @@ window.PROBLEM_TREE = {
    "id": "FIN-0082",
    "kind": "leaf",
    "title": "Subscription cycles accumulate until settled, never twice",
-   "status": "analysing",
+   "status": "done",
    "parent": "FIN-0075",
    "dependsOn": [
     "FIN-0062"
@@ -5103,7 +5251,17 @@ window.PROBLEM_TREE = {
    "decisions": [],
    "historicalRefs": [],
    "verify": "Finance database suite (gate backend-db, FIN-0007).",
-   "tests": [],
+   "tests": [
+    {
+     "file": "backend/src/integration-tests/finance/finance-m8.cases.ts",
+     "kind": "integration",
+     "gate": "backend-db",
+     "script": "test:integration:finance",
+     "cases": [
+      "FIN-0082 an expired cycle renews once even when the processor runs twice; unpaid cycles accumulate with their own subscription"
+     ]
+    }
+   ],
    "notes": "",
    "depth": 2,
    "children": [],
@@ -5112,16 +5270,14 @@ window.PROBLEM_TREE = {
     "FIN-0094",
     "FIN-0166"
    ],
-   "waitingOn": [
-    "FIN-0062"
-   ],
+   "waitingOn": [],
    "rollup": {
     "proposed": 0,
-    "analysing": 1,
+    "analysing": 0,
     "needs-decision": 0,
     "ready": 0,
     "in-progress": 0,
-    "done": 0,
+    "done": 1,
     "dropped": 0
    }
   },
@@ -5129,7 +5285,7 @@ window.PROBLEM_TREE = {
    "id": "FIN-0083",
    "kind": "leaf",
    "title": "Subscription while the plan is inactive or the company suspended",
-   "status": "analysing",
+   "status": "done",
    "parent": "FIN-0075",
    "dependsOn": [
     "FIN-0082"
@@ -5155,24 +5311,34 @@ window.PROBLEM_TREE = {
      "text": "Suspended: fully read only (no orders, products or requests); orders already in progress are charged with the last active plan (P10)."
     }
    ],
-   "decisions": [],
+   "decisions": [
+    "D-030"
+   ],
    "historicalRefs": [],
    "verify": "Finance database suite (gate backend-db, FIN-0007).",
-   "tests": [],
+   "tests": [
+    {
+     "file": "backend/src/integration-tests/finance/finance-m8.cases.ts",
+     "kind": "integration",
+     "gate": "backend-db",
+     "script": "test:integration:finance",
+     "cases": [
+      "FIN-0083 a suspended company keeps accruing its subscription and stays suspended"
+     ]
+    }
+   ],
    "notes": "",
    "depth": 2,
    "children": [],
    "dependents": [],
-   "waitingOn": [
-    "FIN-0082"
-   ],
+   "waitingOn": [],
    "rollup": {
     "proposed": 0,
-    "analysing": 1,
+    "analysing": 0,
     "needs-decision": 0,
     "ready": 0,
     "in-progress": 0,
-    "done": 0,
+    "done": 1,
     "dropped": 0
    }
   },
@@ -5611,9 +5777,7 @@ window.PROBLEM_TREE = {
     "FIN-0093",
     "FIN-0195"
    ],
-   "waitingOn": [
-    "FIN-0064"
-   ],
+   "waitingOn": [],
    "rollup": {
     "proposed": 0,
     "analysing": 1,
@@ -5727,9 +5891,6 @@ window.PROBLEM_TREE = {
     "FIN-0079",
     "FIN-0080",
     "FIN-0081",
-    "FIN-0082",
-    "FIN-0070",
-    "FIN-0063",
     "FIN-0184"
    ],
    "rollup": {
@@ -6642,11 +6803,11 @@ window.PROBLEM_TREE = {
    ],
    "rollup": {
     "proposed": 0,
-    "analysing": 10,
+    "analysing": 9,
     "needs-decision": 0,
     "ready": 0,
     "in-progress": 0,
-    "done": 0,
+    "done": 1,
     "dropped": 0
    }
   },
@@ -7092,7 +7253,7 @@ window.PROBLEM_TREE = {
    "id": "FIN-0129",
    "kind": "leaf",
    "title": "Admin billing page: plans list and edit",
-   "status": "analysing",
+   "status": "done",
    "parent": "FIN-0120",
    "dependsOn": [
     "FIN-0066"
@@ -7114,21 +7275,28 @@ window.PROBLEM_TREE = {
    "decisions": [],
    "historicalRefs": [],
    "verify": "Page test.",
-   "tests": [],
+   "tests": [
+    {
+     "file": "frontend/src/components/billing/m8-billing-plan.unit.spec.tsx",
+     "kind": "unit",
+     "gate": "frontend",
+     "cases": [
+      "FIN-0129 the plans list shows subscription, OMS order fee and COD fee per client"
+     ]
+    }
+   ],
    "notes": "",
    "depth": 2,
    "children": [],
    "dependents": [],
-   "waitingOn": [
-    "FIN-0066"
-   ],
+   "waitingOn": [],
    "rollup": {
     "proposed": 0,
-    "analysing": 1,
+    "analysing": 0,
     "needs-decision": 0,
     "ready": 0,
     "in-progress": 0,
-    "done": 0,
+    "done": 1,
     "dropped": 0
    }
   },
@@ -7220,11 +7388,11 @@ window.PROBLEM_TREE = {
    ],
    "rollup": {
     "proposed": 0,
-    "analysing": 4,
+    "analysing": 3,
     "needs-decision": 0,
     "ready": 0,
     "in-progress": 0,
-    "done": 1,
+    "done": 2,
     "dropped": 0
    }
   },
@@ -7381,7 +7549,7 @@ window.PROBLEM_TREE = {
    "id": "FIN-0144",
    "kind": "leaf",
    "title": "Client billing page informational",
-   "status": "analysing",
+   "status": "done",
    "parent": "FIN-0140",
    "dependsOn": [
     "FIN-0062"
@@ -7410,21 +7578,47 @@ window.PROBLEM_TREE = {
    "decisions": [],
    "historicalRefs": [],
    "verify": "Page test + serializer test (FIN-0003).",
-   "tests": [],
+   "tests": [
+    {
+     "file": "backend/src/modules/client-portal/billing/client-billing-plan.m8.unit.spec.ts",
+     "kind": "unit",
+     "gate": "backend",
+     "cases": [
+      "FIN-0144 the client sees the subscription, cycle, COD % and the rule of each order type",
+      "FIN-0144 usage rows carry orders, units, weight and fees only (never carrier cost)"
+     ]
+    },
+    {
+     "file": "backend/src/integration-tests/finance/finance-m8.cases.ts",
+     "kind": "integration",
+     "gate": "backend-db",
+     "script": "test:integration:finance",
+     "cases": [
+      "FIN-0144 the client billing page shows rates, cycle, next billing date and usage, never carrier cost"
+     ]
+    },
+    {
+     "file": "client-frontend/src/lib/m8-billing-plan.unit.spec.ts",
+     "kind": "unit",
+     "gate": "client-frontend",
+     "cases": [
+      "FIN-0144 each order type rate is described in words, in English and Arabic",
+      "FIN-0144 the billing page shows rates, COD fee, next billing date and usage, never carrier cost"
+     ]
+    }
+   ],
    "notes": "",
    "depth": 2,
    "children": [],
    "dependents": [],
-   "waitingOn": [
-    "FIN-0062"
-   ],
+   "waitingOn": [],
    "rollup": {
     "proposed": 0,
-    "analysing": 1,
+    "analysing": 0,
     "needs-decision": 0,
     "ready": 0,
     "in-progress": 0,
-    "done": 0,
+    "done": 1,
     "dropped": 0
    }
   },
@@ -8903,7 +9097,6 @@ window.PROBLEM_TREE = {
    "children": [],
    "dependents": [],
    "waitingOn": [
-    "FIN-0082",
     "FIN-0094"
    ],
    "rollup": {

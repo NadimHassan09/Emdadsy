@@ -1,5 +1,5 @@
 import { Type } from 'class-transformer';
-import { IsBoolean, IsDateString, IsIn, IsInt, IsNumber, IsOptional, Min   Max,
+import { IsBoolean, IsDateString, IsIn, IsInt, IsNumber, IsOptional, Min, Max,
   ValidateNested,
 } from 'class-validator';
 

@@ -103,15 +103,15 @@ export function m8Cases(prisma: PrismaClient): Case[] {
     );
     const cleanup = async () => {
       const id = company.id;
-      const planIds = (await prisma.billingPlan.findMany({ where: { companyId: id }, select: { id: true } })).map((p) => p.id);
+      // audit_logs is append-only and references the company, so the company row stays (archived)
+      // with its audit rows; everything else the case made is removed.
       await prisma.orderFeeSnapshot.deleteMany({ where: { companyId: id } });
       await prisma.billingPlanChange.deleteMany({ where: { companyId: id } });
       await prisma.outboundOrder.deleteMany({ where: { companyId: id } });
       await prisma.product.deleteMany({ where: { companyId: id } });
       await prisma.billingCycle.deleteMany({ where: { companyId: id } });
-      await prisma.billingPlan.deleteMany({ where: { companyId: id } });
-      await prisma.$executeRaw`DELETE FROM audit_logs WHERE company_id = ${id}::uuid OR resource_id = ANY(${planIds}::uuid[])`;
-      await prisma.company.deleteMany({ where: { id } });
+      await prisma.billingPlan.updateMany({ where: { companyId: id }, data: { active: false } });
+      await prisma.company.update({ where: { id }, data: { status: 'archived' } });
     };
     return { companyId: company.id, cleanup };
   }

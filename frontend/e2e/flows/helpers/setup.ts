@@ -52,10 +52,8 @@ export async function api<T = any>(
   return (json && typeof json === 'object' && 'data' in json ? json.data : json) as T;
 }
 
-/** Billing account for Acme and the input, packing and output docks the warehouse flow needs. */
-async function ensureBaseData(request: APIRequestContext): Promise<{ inputId: string }> {
-  if (cachedDocks) return cachedDocks;
-  // Billing gate for products, orders and inbound: an active plan with a current cycle (Billing > Plans).
+/** Billing gate for products, orders and inbound: Acme needs an active plan (Billing > Plans). */
+export async function ensureAcmePlan(request: APIRequestContext): Promise<void> {
   const plan = await request.post(`${API}/billing/plans`, {
     headers: { Authorization: `Bearer ${await token(request)}` },
     data: { companyId: ACME_ID, cycleLengthDays: 365 },
@@ -65,6 +63,12 @@ async function ensureBaseData(request: APIRequestContext): Promise<{ inputId: st
     plan.ok() || /already has an active billing plan/i.test(planText),
     `POST /billing/plans: HTTP ${plan.status()} ${planText.slice(0, 400)}`,
   ).toBeTruthy();
+}
+
+/** Billing account for Acme and the input, packing and output docks the warehouse flow needs. */
+async function ensureBaseData(request: APIRequestContext): Promise<{ inputId: string }> {
+  if (cachedDocks) return cachedDocks;
+  await ensureAcmePlan(request);
   const ids: Record<string, string> = {};
   for (const type of ['input', 'packing', 'output'] as const) {
     const found = await api<any>(request, 'GET', `/locations/lookup?warehouseId=${WAREHOUSE_ID}&type=${type}&status=active&limit=1`);

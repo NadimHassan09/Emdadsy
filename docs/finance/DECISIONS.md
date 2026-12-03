@@ -589,3 +589,34 @@ Rules:
   (D-027); a return of a lot-tracked product finds the shipped lot from the picking ledger when the
   reservation was already released (the latest picked lot is used).
 - Approved by / date: delegated by the owner's working rule D-024, 2026-12-03.
+
+## D-030 Milestone 8 delegated decisions
+- Status: approved
+- Date proposed: 2026-12-03
+- Tree nodes: FIN-0061, FIN-0062, FIN-0063, FIN-0064, FIN-0065, FIN-0066, FIN-0068, FIN-0069, FIN-0070, FIN-0082, FIN-0083, FIN-0129, FIN-0144, FIN-0215
+- Decision: (1) fee formula (Q-09a, D-005): a started weight or unit step is charged in full and the
+  weight and unit increments both add; a step size of 0 charges no step; (2) a price change applies
+  the old price to every order that already left the warehouse (Q-37): the fee and the applied rule
+  are stored once per order in `order_fee_snapshots` when the outbound becomes shipped or delivered,
+  or the inbound completes; an OMS-linked outbound is charged once, as OMS (Q-21); (3) the COD fee
+  rate is stored in the same snapshot; the COD fee itself is computed on the current collected amount
+  when the COD is Available (Q-10) by the settlement (Milestone 10); (4) suspended company (Q-39,
+  simpler and safer option): the subscription keeps accruing, cycle renewal never lifts or downgrades
+  a suspension, no waiver logic; clients of a suspended company may sign in but every write is refused
+  (`COMPANY_SUSPENDED`) except their own session under `/client/auth/`; the API key refuses with the
+  same reason; (5) plan change mid-cycle (FIN-0068 interim): until Milestone 10 builds settlements, a
+  price change writes one `billing_plan_changes` row with `settlement_status = pending`, the old and new
+  prices and the warning text, plus a `finance.plan.changed` audit row; Milestone 10 turns the pending
+  rows into Draft settlements; saving the same prices records nothing; the current cycle keeps its
+  subscription, the next cycle uses the new one; (6) plans created before Milestone 8 have no order
+  rules: they read as zero rules (charging nothing) until an admin edits the plan, and the edit page
+  says so; (7) an inbound product without a weight counts 0 kg and the snapshot flags the line
+  (`unmeasuredLines`), it is never guessed (FIN-0012); (8) the operational gate needs an active
+  company and an active plan, no current cycle (first part of FIN-0069); the cutover ledger-account
+  branch stays until Milestone 13 (FIN-0173); (9) the templates page and the separate New plan page
+  are retired and redirect (`/billing/templates` to the plans list, `/billing/plans/new` to Clients,
+  New company); a company without a plan gets one from its plan edit page; (10) the reserved-volume
+  panel stays informational, never charged (Q-20); (11) the new `billing_*` tables follow
+  `billing_plans` and have no row level security of their own; client reads go through the client
+  allow-list (FIN-0003).
+- Approved by / date: delegated by the owner's working rule D-024, 2026-12-03.
