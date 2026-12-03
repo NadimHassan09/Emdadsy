@@ -2449,6 +2449,9 @@ export class OutboundService {
     }
 
     await withTenantRls(this.prisma, user, async (tx) => {
+      // FIN-0189 / D-041: an outbound that belongs to an OMS order is removed only through the OMS
+      // order's permanent deletion (safety conditions, archive record), never on its own.
+      await assertOutboundNotLinkedToOmsOrder(tx, id);
       // Safety net: these states never have stock movements. Refuse rather than
       // silently destroy ledger history if any unexpectedly exist.
       const ledgerCount = await tx.inventoryLedger.count({
@@ -3318,5 +3321,26 @@ export class OutboundService {
     void this.billingInvoiceCalc.recalculateForCompany(companyId, 'outbound_completed');
 
     return txResult;
+  }
+}
+
+/**
+ * FIN-0189 / D-041: refuse to delete an outbound order linked to an OMS order. The OMS order is
+ * deleted permanently instead (Delete permanently on its page), which removes the outbound with it
+ * when nothing else refers to it.
+ */
+export async function assertOutboundNotLinkedToOmsOrder(
+  db: Pick<Prisma.TransactionClient, 'omsOrder'>,
+  outboundOrderId: string,
+): Promise<void> {
+  const linked = await db.omsOrder.findFirst({
+    where: { outboundOrderId },
+    select: { orderNumber: true },
+  });
+  if (linked) {
+    throw new InvalidStateException(
+      `This outbound order belongs to OMS order ${linked.orderNumber}. ` +
+        'Delete the OMS order permanently instead; its outbound is removed with it when nothing else refers to it.',
+    );
   }
 }

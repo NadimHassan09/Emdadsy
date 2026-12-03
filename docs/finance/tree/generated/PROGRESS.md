@@ -5,11 +5,11 @@
 | Status | Leaves | All nodes |
 | --- | --- | --- |
 | proposed | 0 | 20 |
-| analysing | 97 | 97 |
+| analysing | 94 | 94 |
 | needs-decision | 0 | 0 |
 | ready | 0 | 0 |
 | in-progress | 1 | 1 |
-| done | 40 | 40 |
+| done | 43 | 43 |
 | dropped | 6 | 7 |
 | **total** | **144** | **165** |
 
@@ -29,7 +29,7 @@ _None._
 
 - FIN-0069 Operational gate consistent with "every client has a plan"
 
-## Done (40)
+## Done (43)
 
 - FIN-0002 Finance permissions enforced by the backend
 - FIN-0003 Client responses never contain carrier cost, margin or drafts
@@ -71,3 +71,6 @@ _None._
 - FIN-0129 Admin billing page: plans list and edit
 - FIN-0143 Client COD page read only
 - FIN-0144 Client billing page informational
+- FIN-0189 Deletion allowed only when no reference makes it unsafe
+- FIN-0190 Deletion writes a permanent audit record and removes the COD with the order
+- FIN-0191 Who may delete; client-portal delete endpoint

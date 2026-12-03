@@ -46,7 +46,8 @@ import {
 } from '../hooks/useChunkedServerPagination';
 import { useFilters } from '../hooks/useFilters';
 import { companyFilterComboboxOptions } from '../lib/company-filter-options';
-import { isOmsOrderDeletable } from '../lib/oms-order-delete';
+import { showPermanentDelete } from '../lib/oms-order-delete';
+import { DeleteOrderPermanentlyModal } from '../components/oms/DeleteOrderPermanentlyModal';
 import {
   canPrintWaybill,
   mergeSkipCounts,
@@ -569,15 +570,11 @@ export function OmsOrdersListPage() {
     setAdvancedOpen(false);
   };
 
-  const deleteMut = useMutation({
-    mutationFn: (id: string) => OmsApi.delete(id),
-    onSuccess: () => {
-      toast.success('E-commerce order deleted.');
-      setDeleteOrder(null);
-      void qc.invalidateQueries({ queryKey: QK.omsOrders });
-    },
-    onError: (e: Error) => toast.error(e.message),
-  });
+  const onDeletedPermanently = (orderNumber: string) => {
+    toast.success(isArabic ? `تم حذف ${orderNumber} نهائياً.` : `${orderNumber} was deleted permanently.`);
+    setDeleteOrder(null);
+    void qc.invalidateQueries({ queryKey: QK.omsOrders });
+  };
 
 
   useEffect(() => {
@@ -1601,10 +1598,10 @@ export function OmsOrdersListPage() {
           });
         }
 
-        if (isOmsOrderDeletable(row.status)) {
+        if (showPermanentDelete(row.status, user?.role)) {
           actionItems.push({
             key: 'delete',
-            label: isArabic ? 'حذف' : 'Delete',
+            label: isArabic ? 'حذف نهائي' : 'Delete permanently',
             danger: true,
             onClick: () => setDeleteOrder(row),
           });
@@ -2502,21 +2499,13 @@ export function OmsOrdersListPage() {
         />
       )}
 
-      <ConfirmModal
+      <DeleteOrderPermanentlyModal
         open={!!deleteOrder}
-        title="Delete OMS order?"
-        confirmLabel="Delete"
-        danger
-        loading={deleteMut.isPending}
-        onClose={() => !deleteMut.isPending && setDeleteOrder(null)}
-        onConfirm={() => {
-          if (deleteOrder) deleteMut.mutate(deleteOrder.id);
-        }}
-      >
-        {deleteOrder
-          ? `Delete ${deleteOrder.orderNumber}? This cannot be undone.`
-          : null}
-      </ConfirmModal>
+        order={deleteOrder ? { id: deleteOrder.id, orderNumber: deleteOrder.orderNumber } : null}
+        onClose={() => setDeleteOrder(null)}
+        onDeleted={onDeletedPermanently}
+        isArabic={isArabic}
+      />
 
       {/* ─── Single Order Cancel Confirmation Modal ──────────────────────────── */}
       <ConfirmModal

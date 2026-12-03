@@ -56,11 +56,11 @@ window.PROBLEM_TREE = {
    "waitingOn": [],
    "rollup": {
     "proposed": 0,
-    "analysing": 97,
+    "analysing": 94,
     "needs-decision": 0,
     "ready": 0,
     "in-progress": 1,
-    "done": 40,
+    "done": 43,
     "dropped": 6
    }
   },
@@ -7895,11 +7895,11 @@ window.PROBLEM_TREE = {
    ],
    "rollup": {
     "proposed": 0,
-    "analysing": 3,
+    "analysing": 0,
     "needs-decision": 0,
     "ready": 0,
     "in-progress": 0,
-    "done": 0,
+    "done": 3,
     "dropped": 0
    }
   },
@@ -7907,7 +7907,7 @@ window.PROBLEM_TREE = {
    "id": "FIN-0189",
    "kind": "leaf",
    "title": "Deletion allowed only when no reference makes it unsafe",
-   "status": "analysing",
+   "status": "done",
    "parent": "FIN-0195",
    "dependsOn": [],
    "classification": "missing",
@@ -7944,13 +7944,54 @@ window.PROBLEM_TREE = {
     }
    ],
    "decisions": [
-    "D-014"
+    "D-014",
+    "D-040",
+    "D-041"
    ],
    "historicalRefs": [
     "H-018"
    ],
    "verify": "Finance database suite (gate backend-db, FIN-0007): one refused case per condition; one allowed case.",
-   "tests": [],
+   "tests": [
+    {
+     "file": "backend/src/modules/oms/m14-order-deletion.unit.spec.ts",
+     "kind": "unit",
+     "gate": "backend",
+     "cases": [
+      "FIN-0189 a clean cancelled order has no blocker",
+      "FIN-0189 each blocking condition is named on its own",
+      "FIN-0189 a pending or invalidated COD alone does not block (it is removed with the order)",
+      "FIN-0189 Q-31: stock exactly put back counts as restored; partial or elsewhere does not"
+     ]
+    },
+    {
+     "file": "backend/src/integration-tests/finance/finance-m14.cases.ts",
+     "kind": "integration",
+     "gate": "backend-db",
+     "script": "test:integration:finance",
+     "cases": [
+      "FIN-0189 each blocking condition refuses the deletion and is named",
+      "FIN-0189 an order whose stock was exactly put back may be deleted; its outbound and ledger stay",
+      "FIN-0189 an outbound linked to an OMS order cannot be deleted on its own; the refusal names the OMS order"
+     ]
+    },
+    {
+     "file": "frontend/src/components/oms/m14-delete-permanently.unit.spec.tsx",
+     "kind": "unit",
+     "gate": "frontend",
+     "cases": [
+      "FIN-0189 a blocked order names the blocking condition and offers no delete"
+     ]
+    },
+    {
+     "file": "frontend/e2e/flows/m14-delete-cancelled-orders.spec.ts",
+     "kind": "e2e",
+     "gate": "e2e",
+     "cases": [
+      "FIN-0189 a cancelled order whose stock left the warehouse cannot be deleted; the dialog names why"
+     ]
+    }
+   ],
    "notes": "",
    "depth": 2,
    "children": [],
@@ -7960,11 +8001,11 @@ window.PROBLEM_TREE = {
    "waitingOn": [],
    "rollup": {
     "proposed": 0,
-    "analysing": 1,
+    "analysing": 0,
     "needs-decision": 0,
     "ready": 0,
     "in-progress": 0,
-    "done": 0,
+    "done": 1,
     "dropped": 0
    }
   },
@@ -7972,7 +8013,7 @@ window.PROBLEM_TREE = {
    "id": "FIN-0190",
    "kind": "leaf",
    "title": "Deletion writes a permanent audit record and removes the COD with the order",
-   "status": "analysing",
+   "status": "done",
    "parent": "FIN-0195",
    "dependsOn": [
     "FIN-0189",
@@ -8010,29 +8051,47 @@ window.PROBLEM_TREE = {
    ],
    "decisions": [
     "D-014",
-    "D-002"
+    "D-002",
+    "D-041"
    ],
    "historicalRefs": [
     "H-018"
    ],
    "verify": "Finance database suite (gate backend-db, FIN-0007): after delete, no row references the order id and one audit record exists.",
-   "tests": [],
+   "tests": [
+    {
+     "file": "backend/src/integration-tests/finance/finance-m14.cases.ts",
+     "kind": "integration",
+     "gate": "backend-db",
+     "script": "test:integration:finance",
+     "cases": [
+      "FIN-0190 deletion writes one archive row and one audit entry and removes the order with its COD",
+      "FIN-0190 the deleted-order archive is append-only"
+     ]
+    },
+    {
+     "file": "frontend/e2e/flows/m14-delete-cancelled-orders.spec.ts",
+     "kind": "e2e",
+     "gate": "e2e",
+     "cases": [
+      "FIN-0190 FIN-0191 a cancelled order is deleted permanently from its page with a reason and \"Are you sure?\""
+     ]
+    }
+   ],
    "notes": "",
    "depth": 2,
    "children": [],
    "dependents": [
     "FIN-0165"
    ],
-   "waitingOn": [
-    "FIN-0189"
-   ],
+   "waitingOn": [],
    "rollup": {
     "proposed": 0,
-    "analysing": 1,
+    "analysing": 0,
     "needs-decision": 0,
     "ready": 0,
     "in-progress": 0,
-    "done": 0,
+    "done": 1,
     "dropped": 0
    }
   },
@@ -8040,7 +8099,7 @@ window.PROBLEM_TREE = {
    "id": "FIN-0191",
    "kind": "leaf",
    "title": "Who may delete; client-portal delete endpoint",
-   "status": "analysing",
+   "status": "done",
    "parent": "FIN-0195",
    "dependsOn": [
     "FIN-0002"
@@ -8068,11 +8127,76 @@ window.PROBLEM_TREE = {
     }
    ],
    "decisions": [
-    "D-014"
+    "D-014",
+    "D-041"
    ],
    "historicalRefs": [],
    "verify": "Guard unit tests + Finance database suite (gate backend-db, FIN-0007).",
-   "tests": [],
+   "tests": [
+    {
+     "file": "backend/src/modules/oms/m14-order-deletion.unit.spec.ts",
+     "kind": "unit",
+     "gate": "backend",
+     "cases": [
+      "FIN-0191 only super_admin and wh_manager may delete"
+     ]
+    },
+    {
+     "file": "backend/src/modules/client-portal/oms/m14-no-client-delete.unit.spec.ts",
+     "kind": "unit",
+     "gate": "backend",
+     "cases": [
+      "FIN-0191 the client portal offers no order delete endpoint",
+      "FIN-0191 the admin OMS API has exactly one order delete and a delete check"
+     ]
+    },
+    {
+     "file": "backend/src/modules/client-portal/oms/client-oms-order-lock.unit.spec.ts",
+     "kind": "unit",
+     "gate": "backend",
+     "cases": [
+      "FIN-0191 the client may delete no order in any status"
+     ]
+    },
+    {
+     "file": "backend/src/integration-tests/finance/finance-m14.cases.ts",
+     "kind": "integration",
+     "gate": "backend-db",
+     "script": "test:integration:finance",
+     "cases": [
+      "FIN-0191 only super_admin and wh_manager may delete permanently; other roles are refused and nothing changes",
+      "FIN-0191 a permanent deletion without a reason is refused"
+     ]
+    },
+    {
+     "file": "frontend/src/components/oms/m14-delete-permanently.unit.spec.tsx",
+     "kind": "unit",
+     "gate": "frontend",
+     "cases": [
+      "FIN-0191 \"Delete permanently\" shows only on a cancelled order and only to super_admin and wh_manager",
+      "FIN-0191 a reason is required, then \"Are you sure?\", then the delete sends the reason",
+      "FIN-0191 the order page, the list and the batch rows all use the permanent delete dialog"
+     ]
+    },
+    {
+     "file": "client-frontend/src/lib/m14-no-order-delete.unit.spec.ts",
+     "kind": "unit",
+     "gate": "client-frontend",
+     "cases": [
+      "FIN-0191 no client code sends a DELETE for an OMS order",
+      "FIN-0191 the order sheet offers Cancel order for a saved order, never Delete"
+     ]
+    },
+    {
+     "file": "frontend/e2e/flows/m14-delete-cancelled-orders.spec.ts",
+     "kind": "e2e",
+     "gate": "e2e",
+     "cases": [
+      "FIN-0191 the orders list offers \"Delete permanently\" on a cancelled order only",
+      "FIN-0191 the client portal offers no delete: a saved order can only be cancelled"
+     ]
+    }
+   ],
    "notes": "",
    "depth": 2,
    "children": [],
@@ -8080,11 +8204,11 @@ window.PROBLEM_TREE = {
    "waitingOn": [],
    "rollup": {
     "proposed": 0,
-    "analysing": 1,
+    "analysing": 0,
     "needs-decision": 0,
     "ready": 0,
     "in-progress": 0,
-    "done": 0,
+    "done": 1,
     "dropped": 0
    }
   },
@@ -9050,7 +9174,6 @@ window.PROBLEM_TREE = {
     "FIN-0186",
     "FIN-0187",
     "FIN-0188",
-    "FIN-0190",
     "FIN-0200"
    ],
    "rollup": {

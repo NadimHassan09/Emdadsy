@@ -50,6 +50,9 @@ keep the tests of that node, its ancestors and its dependents passing.
 | FIN-0129 Admin billing page: plans list and edit | done | List of clients with plan summary; edit with the redesigned form. | `frontend/src/components/billing/m8-billing-plan.unit.spec.tsx` · FIN-0129 the plans list shows subscription, OMS order fee and COD fee per client · frontend | FIN-0120, ROOT |
 | FIN-0143 Client COD page read only | done | Original and current; Pending or Available; no actions. | `backend/src/modules/cod/cod-staff-status.unit.spec.ts` · FIN-0143 client COD routes are read only (GET) · backend | FIN-0140, ROOT |
 | FIN-0144 Client billing page informational | done | Read-only plan summary from the new plan model. | `backend/src/modules/client-portal/billing/client-billing-plan.m8.unit.spec.ts` · FIN-0144 the client sees the subscription, cycle, COD % and the rule of each order type; FIN-0144 usage rows carry orders, units, weight and fees only (never carrier cost) · backend<br/>`backend/src/integration-tests/finance/finance-m8.cases.ts` · FIN-0144 the client billing page shows rates, cycle, next billing date and usage, never carrier cost · backend-db (test:integration:finance)<br/>`client-frontend/src/lib/m8-billing-plan.unit.spec.ts` · FIN-0144 each order type rate is described in words, in English and Arabic; FIN-0144 the billing page shows rates, COD fee, next billing date and usage, never carrier cost · client-frontend | FIN-0140, ROOT |
+| FIN-0189 Deletion allowed only when no reference makes it unsafe | done | Per D-014: refused unless cancelled, never on any settlement line (incl. removed) and neither its COD, no return of any kind, no live carrier shipment, no stock movement on its outbound; the refusal names the blocking condition. Whether fully reversed stock counts as "no stock movement": Q-31. | `backend/src/modules/oms/m14-order-deletion.unit.spec.ts` · FIN-0189 a clean cancelled order has no blocker; FIN-0189 each blocking condition is named on its own; FIN-0189 a pending or invalidated COD alone does not block (it is removed with the order); FIN-0189 Q-31: stock exactly put back counts as restored; partial or elsewhere does not · backend<br/>`backend/src/integration-tests/finance/finance-m14.cases.ts` · FIN-0189 each blocking condition refuses the deletion and is named; FIN-0189 an order whose stock was exactly put back may be deleted; its outbound and ledger stay; FIN-0189 an outbound linked to an OMS order cannot be deleted on its own; the refusal names the OMS order · backend-db (test:integration:finance)<br/>`frontend/src/components/oms/m14-delete-permanently.unit.spec.tsx` · FIN-0189 a blocked order names the blocking condition and offers no delete · frontend<br/>`frontend/e2e/flows/m14-delete-cancelled-orders.spec.ts` · FIN-0189 a cancelled order whose stock left the warehouse cannot be deleted; the dialog names why · e2e | FIN-0195, ROOT, FIN-0190 |
+| FIN-0190 Deletion writes a permanent audit record and removes the COD with the order | done | Per D-014 technical approach: in one transaction re-check the conditions, write a row in a dedicated append-only archive (order number, client, statuses, cancellation reason and actor, deletion reason and actor, time, JSON snapshot of order, lines, COD and history, events, cancellation record) plus an audit_logs entry, then delete the order and dependants (and the outbound when it has no ledger rows or shipments). Archive is evidence only, never used to restore. | `backend/src/integration-tests/finance/finance-m14.cases.ts` · FIN-0190 deletion writes one archive row and one audit entry and removes the order with its COD; FIN-0190 the deleted-order archive is append-only · backend-db (test:integration:finance)<br/>`frontend/e2e/flows/m14-delete-cancelled-orders.spec.ts` · FIN-0190 FIN-0191 a cancelled order is deleted permanently from its page with a reason and "Are you sure?" · e2e | FIN-0195, ROOT, FIN-0165 |
+| FIN-0191 Who may delete; client-portal delete endpoint | done | Per D-014: only super_admin and wh_manager delete, with a reason; the client-portal delete endpoint is removed (clients cancel). | `backend/src/modules/oms/m14-order-deletion.unit.spec.ts` · FIN-0191 only super_admin and wh_manager may delete · backend<br/>`backend/src/modules/client-portal/oms/m14-no-client-delete.unit.spec.ts` · FIN-0191 the client portal offers no order delete endpoint; FIN-0191 the admin OMS API has exactly one order delete and a delete check · backend<br/>`backend/src/modules/client-portal/oms/client-oms-order-lock.unit.spec.ts` · FIN-0191 the client may delete no order in any status · backend<br/>`backend/src/integration-tests/finance/finance-m14.cases.ts` · FIN-0191 only super_admin and wh_manager may delete permanently; other roles are refused and nothing changes; FIN-0191 a permanent deletion without a reason is refused · backend-db (test:integration:finance)<br/>`frontend/src/components/oms/m14-delete-permanently.unit.spec.tsx` · FIN-0191 "Delete permanently" shows only on a cancelled order and only to super_admin and wh_manager; FIN-0191 a reason is required, then "Are you sure?", then the delete sends the reason; FIN-0191 the order page, the list and the batch rows all use the permanent delete dialog · frontend<br/>`client-frontend/src/lib/m14-no-order-delete.unit.spec.ts` · FIN-0191 no client code sends a DELETE for an OMS order; FIN-0191 the order sheet offers Cancel order for a saved order, never Delete · client-frontend<br/>`frontend/e2e/flows/m14-delete-cancelled-orders.spec.ts` · FIN-0191 the orders list offers "Delete permanently" on a cancelled order only; FIN-0191 the client portal offers no delete: a saved order can only be cancelled · e2e | FIN-0195, ROOT |
 
 ## By test file
 
@@ -62,23 +65,30 @@ keep the tests of that node, its ancestors and its dependents passing.
 | `backend/src/common/money/money.unit.spec.ts` | FIN-0005 |
 | `backend/src/common/money/usd-only.unit.spec.ts` | FIN-0004 |
 | `backend/src/common/prisma/prisma-transaction-defaults.unit.spec.ts` | FIN-0042 |
+| `backend/src/integration-tests/finance/finance-m14.cases.ts` | FIN-0189, FIN-0190, FIN-0191 |
 | `backend/src/integration-tests/finance/finance-m8.cases.ts` | FIN-0061, FIN-0064, FIN-0068, FIN-0215, FIN-0069, FIN-0082, FIN-0083, FIN-0144 |
 | `backend/src/integration-tests/finance/finance.integration.ts` | FIN-0002, FIN-0003, FIN-0006, FIN-0007, FIN-0009, FIN-0211, FIN-0011, FIN-0210, FIN-0041, FIN-0042, FIN-0043, FIN-0044, FIN-0046, FIN-0047, FIN-0048, FIN-0049, FIN-0050, FIN-0052, FIN-0054 |
 | `backend/src/modules/billing/billing-access.m8.unit.spec.ts` | FIN-0215, FIN-0069 |
 | `backend/src/modules/billing/plan/plan-rules.unit.spec.ts` | FIN-0062, FIN-0063, FIN-0070 |
 | `backend/src/modules/client-portal/billing/client-billing-plan.m8.unit.spec.ts` | FIN-0144 |
 | `backend/src/modules/client-portal/billing/client-finance-allowlist.unit.spec.ts` | FIN-0003 |
+| `backend/src/modules/client-portal/oms/client-oms-order-lock.unit.spec.ts` | FIN-0191 |
+| `backend/src/modules/client-portal/oms/m14-no-client-delete.unit.spec.ts` | FIN-0191 |
 | `backend/src/modules/cod/cod-lifecycle.unit.spec.ts` | FIN-0049, FIN-0050, FIN-0051, FIN-0222, FIN-0054 |
 | `backend/src/modules/cod/cod-staff-status.unit.spec.ts` | FIN-0210, FIN-0043, FIN-0143 |
 | `backend/src/modules/cod/m2-09-cod-scan.unit.spec.ts` | FIN-0043 |
 | `backend/src/modules/finance/finance-rls-tables.unit.spec.ts` | FIN-0211 |
 | `backend/src/modules/finance/missing-values/registered-fields.unit.spec.ts` | FIN-0009, FIN-0011 |
+| `backend/src/modules/oms/m14-order-deletion.unit.spec.ts` | FIN-0189, FIN-0191 |
 | `backend/src/modules/oms/oms-orders-validation-parity.unit.spec.ts` | FIN-0011, FIN-0013 |
 | `backend/src/modules/outbound/outbound-measured-products.unit.spec.ts` | FIN-0011 |
+| `client-frontend/src/lib/m14-no-order-delete.unit.spec.ts` | FIN-0191 |
 | `client-frontend/src/lib/m4-partially-delivered.unit.spec.ts` | FIN-0222 |
 | `client-frontend/src/lib/m8-billing-plan.unit.spec.ts` | FIN-0215, FIN-0144 |
 | `docs/finance/tools/tree.test.mjs` | FIN-0008 |
+| `frontend/e2e/flows/m14-delete-cancelled-orders.spec.ts` | FIN-0189, FIN-0190, FIN-0191 |
 | `frontend/src/components/billing/m8-billing-plan.unit.spec.tsx` | FIN-0061, FIN-0065, FIN-0066, FIN-0068, FIN-0129 |
+| `frontend/src/components/oms/m14-delete-permanently.unit.spec.tsx` | FIN-0189, FIN-0191 |
 | `frontend/src/components/oms/m4-cod-lifecycle.unit.spec.tsx` | FIN-0042, FIN-0222, FIN-0054 |
 | `frontend/src/lib/finance-access.unit.spec.ts` | FIN-0002, FIN-0009, FIN-0011, FIN-0043 |
 
@@ -86,8 +96,9 @@ keep the tests of that node, its ancestors and its dependents passing.
 
 | Gate (ci.yml job) | Nodes |
 | --- | --- |
-| backend (`backend`) | FIN-0002, FIN-0003, FIN-0004, FIN-0005, FIN-0006, FIN-0009, FIN-0211, FIN-0011, FIN-0012, FIN-0013, FIN-0210, FIN-0042, FIN-0043, FIN-0049, FIN-0050, FIN-0051, FIN-0222, FIN-0054, FIN-0062, FIN-0063, FIN-0215, FIN-0069, FIN-0070, FIN-0143, FIN-0144 |
-| backend-db (`backend-db`) | FIN-0002, FIN-0003, FIN-0006, FIN-0007, FIN-0009, FIN-0211, FIN-0011, FIN-0210, FIN-0041, FIN-0042, FIN-0043, FIN-0044, FIN-0046, FIN-0047, FIN-0048, FIN-0049, FIN-0050, FIN-0052, FIN-0054, FIN-0061, FIN-0064, FIN-0068, FIN-0215, FIN-0069, FIN-0082, FIN-0083, FIN-0144 |
-| client-frontend (`client-frontend`) | FIN-0222, FIN-0215, FIN-0144 |
+| backend (`backend`) | FIN-0002, FIN-0003, FIN-0004, FIN-0005, FIN-0006, FIN-0009, FIN-0211, FIN-0011, FIN-0012, FIN-0013, FIN-0210, FIN-0042, FIN-0043, FIN-0049, FIN-0050, FIN-0051, FIN-0222, FIN-0054, FIN-0062, FIN-0063, FIN-0215, FIN-0069, FIN-0070, FIN-0143, FIN-0144, FIN-0189, FIN-0191 |
+| backend-db (`backend-db`) | FIN-0002, FIN-0003, FIN-0006, FIN-0007, FIN-0009, FIN-0211, FIN-0011, FIN-0210, FIN-0041, FIN-0042, FIN-0043, FIN-0044, FIN-0046, FIN-0047, FIN-0048, FIN-0049, FIN-0050, FIN-0052, FIN-0054, FIN-0061, FIN-0064, FIN-0068, FIN-0215, FIN-0069, FIN-0082, FIN-0083, FIN-0144, FIN-0189, FIN-0190, FIN-0191 |
+| client-frontend (`client-frontend`) | FIN-0222, FIN-0215, FIN-0144, FIN-0191 |
+| e2e (`e2e`) | FIN-0189, FIN-0190, FIN-0191 |
 | finance-tree (`finance-tree`) | FIN-0008 |
-| frontend (`frontend`) | FIN-0002, FIN-0009, FIN-0011, FIN-0042, FIN-0043, FIN-0222, FIN-0054, FIN-0061, FIN-0065, FIN-0066, FIN-0068, FIN-0129 |
+| frontend (`frontend`) | FIN-0002, FIN-0009, FIN-0011, FIN-0042, FIN-0043, FIN-0222, FIN-0054, FIN-0061, FIN-0065, FIN-0066, FIN-0068, FIN-0129, FIN-0189, FIN-0191 |

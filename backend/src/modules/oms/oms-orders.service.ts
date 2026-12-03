@@ -78,7 +78,6 @@ import {
   snapshotOnEnteringCancelled,
   parseOutboundStatus,
 } from './oms-cancel-revert';
-import { assertOmsOrderDeletable } from './oms-order-delete.policy';
 import { assertOrderPayment, orderAmountFromLines } from '../../common/finance/order-payment';
 import { OrderAllocationService } from './order-allocation.service';
 import { ShippingGeoService } from '../shipping/shipping-geo.service';
@@ -1900,16 +1899,6 @@ export class OmsOrdersService {
 
     this.emitOms('order.updated', updated.companyId, updated.id, updated.status);
     return serializeOmsOrder(updated);
-  }
-
-  async delete(id: string, user: AuthPrincipal) {
-    const existing = await this.resolveOrder(id, user);
-    assertOmsOrderDeletable(existing.status);
-    await withTenantRls(this.prisma, user, async (tx) => {
-      await tx.omsOrder.delete({ where: { id: existing.id } });
-    });
-    this.emitOms('order.deleted', existing.companyId, existing.id, existing.status);
-    return { ok: true };
   }
 
   async cancel(id: string, user: AuthPrincipal, opts?: { strict?: boolean }) {

@@ -8,7 +8,7 @@ const def = (text, ref, evidence = 'code') => ({ type: 'defect', evidence, ref, 
 const q = (text, ref) => ({ type: 'question', evidence: 'uncertain', ...(ref ? { ref } : {}), text });
 const asm = (text) => ({ type: 'assumption', evidence: 'uncertain', text });
 
-const APPROVED = new Set(['D-005', 'D-023', 'D-003', 'D-004', 'D-001', 'D-002', 'D-006', 'D-007', 'D-010', 'D-011', 'D-012', 'D-013', 'D-014', 'D-015', 'D-016', 'D-008', 'D-009', 'D-017', 'D-018', 'D-019', 'D-027', 'D-028', 'D-030']);
+const APPROVED = new Set(['D-005', 'D-023', 'D-003', 'D-004', 'D-001', 'D-002', 'D-006', 'D-007', 'D-010', 'D-011', 'D-012', 'D-013', 'D-014', 'D-015', 'D-016', 'D-008', 'D-009', 'D-017', 'D-018', 'D-019', 'D-027', 'D-028', 'D-030', 'D-040', 'D-041']);
 const nodes = [];
 
 // ---- Owner answers P9 (2026-12-02): question facts become requirements; expected texts updated.
@@ -138,6 +138,10 @@ const STATUS = {
   'FIN-0129': 'done',
   'FIN-0144': 'done',
   'FIN-0215': 'done',
+  // Milestone 14
+  'FIN-0189': 'done',
+  'FIN-0190': 'done',
+  'FIN-0191': 'done',
 };
 
 // Permanent regression tests per leaf (the tree check fails if a listed case disappears).
@@ -153,6 +157,10 @@ const M8RULES = 'backend/src/modules/billing/plan/plan-rules.unit.spec.ts';
 const M8ACCESS = 'backend/src/modules/billing/billing-access.m8.unit.spec.ts';
 const M8FE = 'frontend/src/components/billing/m8-billing-plan.unit.spec.tsx';
 const M8CLIENT = 'client-frontend/src/lib/m8-billing-plan.unit.spec.ts';
+const M14U = 'backend/src/modules/oms/m14-order-deletion.unit.spec.ts';
+const M14FE = 'frontend/src/components/oms/m14-delete-permanently.unit.spec.tsx';
+const M14E2E = 'frontend/e2e/flows/m14-delete-cancelled-orders.spec.ts';
+const db14 = (cases) => ({ ...db(cases), file: 'backend/src/integration-tests/finance/finance-m14.cases.ts' });
 const TESTS = {
   // ---- Milestone 8
   'FIN-0061': [
@@ -380,6 +388,62 @@ const TESTS = {
     ] },
     { file: 'client-frontend/src/lib/m4-partially-delivered.unit.spec.ts', kind: 'unit', gate: 'client-frontend', cases: [
       'FIN-0222 the orders list and the order detail show the badge when the order is partially delivered',
+    ] },
+  ],
+  // ---- Milestone 14
+  'FIN-0189': [
+    { file: M14U, kind: 'unit', gate: 'backend', cases: [
+      'FIN-0189 a clean cancelled order has no blocker',
+      'FIN-0189 each blocking condition is named on its own',
+      'FIN-0189 a pending or invalidated COD alone does not block (it is removed with the order)',
+      'FIN-0189 Q-31: stock exactly put back counts as restored; partial or elsewhere does not',
+    ] },
+    db14([
+      'FIN-0189 each blocking condition refuses the deletion and is named',
+      'FIN-0189 an order whose stock was exactly put back may be deleted; its outbound and ledger stay',
+      'FIN-0189 an outbound linked to an OMS order cannot be deleted on its own; the refusal names the OMS order',
+    ]),
+    { file: M14FE, kind: 'unit', gate: 'frontend', cases: [
+      'FIN-0189 a blocked order names the blocking condition and offers no delete',
+    ] },
+    { file: M14E2E, kind: 'e2e', gate: 'e2e', cases: [
+      'FIN-0189 a cancelled order whose stock left the warehouse cannot be deleted; the dialog names why',
+    ] },
+  ],
+  'FIN-0190': [
+    db14([
+      'FIN-0190 deletion writes one archive row and one audit entry and removes the order with its COD',
+      'FIN-0190 the deleted-order archive is append-only',
+    ]),
+    { file: M14E2E, kind: 'e2e', gate: 'e2e', cases: [
+      'FIN-0190 FIN-0191 a cancelled order is deleted permanently from its page with a reason and "Are you sure?"',
+    ] },
+  ],
+  'FIN-0191': [
+    { file: M14U, kind: 'unit', gate: 'backend', cases: ['FIN-0191 only super_admin and wh_manager may delete'] },
+    { file: 'backend/src/modules/client-portal/oms/m14-no-client-delete.unit.spec.ts', kind: 'unit', gate: 'backend', cases: [
+      'FIN-0191 the client portal offers no order delete endpoint',
+      'FIN-0191 the admin OMS API has exactly one order delete and a delete check',
+    ] },
+    { file: 'backend/src/modules/client-portal/oms/client-oms-order-lock.unit.spec.ts', kind: 'unit', gate: 'backend', cases: [
+      'FIN-0191 the client may delete no order in any status',
+    ] },
+    db14([
+      'FIN-0191 only super_admin and wh_manager may delete permanently; other roles are refused and nothing changes',
+      'FIN-0191 a permanent deletion without a reason is refused',
+    ]),
+    { file: M14FE, kind: 'unit', gate: 'frontend', cases: [
+      'FIN-0191 "Delete permanently" shows only on a cancelled order and only to super_admin and wh_manager',
+      'FIN-0191 a reason is required, then "Are you sure?", then the delete sends the reason',
+      'FIN-0191 the order page, the list and the batch rows all use the permanent delete dialog',
+    ] },
+    { file: 'client-frontend/src/lib/m14-no-order-delete.unit.spec.ts', kind: 'unit', gate: 'client-frontend', cases: [
+      'FIN-0191 no client code sends a DELETE for an OMS order',
+      'FIN-0191 the order sheet offers Cancel order for a saved order, never Delete',
+    ] },
+    { file: M14E2E, kind: 'e2e', gate: 'e2e', cases: [
+      'FIN-0191 the orders list offers "Delete permanently" on a cancelled order only',
+      'FIN-0191 the client portal offers no delete: a saved order can only be cancelled',
     ] },
   ],
   // ---- Milestone 3
@@ -2003,7 +2067,7 @@ leaf('FIN-0189', 'FIN-0195', 'Deletion allowed only when no reference makes it u
     cap('Cascades: lines, events, COD and adjustments, OMS returns, batch memberships, inbound allocations.', 'backend/prisma/schema.prisma:2024-2218'),
     q('Allow deletion when every dispatch movement was exactly reversed by a cancel-restore movement?', 'TARGET.md Q-31'),
   ],
-  decisions: ['D-014'],
+  decisions: ['D-014', 'D-040', 'D-041'],
   historicalRefs: ['H-018'],
   verify: DB + ': one refused case per condition; one allowed case.',
 });
@@ -2018,7 +2082,7 @@ leaf('FIN-0190', 'FIN-0195', 'Deletion writes a permanent audit record and remov
     cap('audit_logs hides entries after 730 days (retention), so it cannot be the only record.', M + 'audit-logs/audit-logs.service.ts:452-454'),
     def('delete() writes no audit record; cancel() does.', M + 'oms/oms-orders.service.ts:1851-1859, 1998-2010'),
   ],
-  decisions: ['D-014', 'D-002'],
+  decisions: ['D-014', 'D-002', 'D-041'],
   historicalRefs: ['H-018'],
   verify: DB + ': after delete, no row references the order id and one audit record exists.',
 });
@@ -2032,7 +2096,7 @@ leaf('FIN-0191', 'FIN-0195', 'Who may delete; client-portal delete endpoint', {
     def('DELETE oms/orders/:id has no role guard.', M + 'oms/oms.controller.ts:380-386'),
     def('Client delete allows draft / waiting_for_confirmation but the shared delete requires cancelled.', M + 'client-portal/oms/client-oms-orders.service.ts:370-379'),
   ],
-  decisions: ['D-014'],
+  decisions: ['D-014', 'D-041'],
   verify: 'Guard unit tests + ' + DB + '.',
 });
 

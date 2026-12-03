@@ -41,6 +41,7 @@ import {
   seedAdminId,
 } from './finance-fixtures';
 import { m8Cases } from './finance-m8.cases';
+import { m14Cases } from './finance-m14.cases';
 
 const prisma = new PrismaClient();
 
@@ -845,6 +846,8 @@ const cases = [
   { name: 'FIN-0050 confirming receipt of a partial return lowers the COD and keeps the order delivered; the rest marks it returned', run: confirmReceiptOfPartialThenRest },
   // Milestone 8: billing plan.
   ...m8Cases(prisma),
+  // Milestone 14
+  ...m14Cases(prisma),
 ];
 
 async function main() {

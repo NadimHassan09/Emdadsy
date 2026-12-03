@@ -7,7 +7,6 @@ import { SearchableSelect, type SelectOption } from './SearchableSelect';
 import {
   cancelClientOmsOrder,
   createClientOmsOrder,
-  deleteClientOmsOrder,
   fetchClientOmsOrder,
   fetchClientOmsOrders,
   updateClientOmsOrder,
@@ -23,7 +22,6 @@ const EDITABLE: ClientOmsOrderStatus[] = [
   'pending_approval',
   'confirmed_waiting_for_admin_approval',
 ];
-const DELETABLE: ClientOmsOrderStatus[] = ['draft', 'waiting_for_confirmation'];
 
 type Row = {
   key: string;
@@ -160,10 +158,10 @@ export function OmsSheet({ isArabic }: { isArabic: boolean }) {
 
   const removeRow = async (row: Row) => {
     if (!row.id) { setRows((rs) => rs.filter((r) => r.key !== row.key)); return; }
-    const canDelete = row.status && DELETABLE.includes(row.status);
-    if (!window.confirm(canDelete ? t('Delete this order?', 'حذف هذا الطلب؟') : t('Cancel this order?', 'إلغاء هذا الطلب؟'))) return;
+    // FIN-0191 / D-014: the client portal never deletes a saved order; the client cancels it.
+    if (!window.confirm(t('Are you sure you want to cancel this order?', 'هل أنت متأكد من إلغاء هذا الطلب؟'))) return;
     try {
-      if (canDelete) await deleteClientOmsOrder(row.id); else await cancelClientOmsOrder(row.id);
+      await cancelClientOmsOrder(row.id);
       setRows((rs) => rs.filter((r) => r.key !== row.key));
     } catch (e) {
       const msg = (e as { response?: { data?: { message?: string } } })?.response?.data?.message;
@@ -280,7 +278,7 @@ export function OmsSheet({ isArabic }: { isArabic: boolean }) {
                       <td className={cell}><input className={input} type="number" min="0" step="1" value={r.unitPrice} onChange={(e) => patch(r.key, { unitPrice: e.target.value })} /></td>
                     </>
                   ) : (
-                    <td className={`${cell} px-2 text-sm`} colSpan={3} title={t('Products cannot be changed. Delete the order and add it again.', 'لا يمكن تغيير المنتجات. احذف الطلب وأضفه من جديد.')}>
+                    <td className={`${cell} px-2 text-sm`} colSpan={3} title={t('Products cannot be changed. Cancel the order and add it again.', 'لا يمكن تغيير المنتجات. ألغِ الطلب وأضفه من جديد.')}>
                       {r.linesSummary}
                     </td>
                   )}
@@ -288,8 +286,6 @@ export function OmsSheet({ isArabic }: { isArabic: boolean }) {
                   <td className={`${cell} whitespace-nowrap px-1`}>
                     {isNew ? (
                       <Button type="button" variant="ghost" onClick={() => void removeRow(r)}>{t('Remove', 'إزالة')}</Button>
-                    ) : r.status && DELETABLE.includes(r.status) ? (
-                      <Button type="button" variant="danger" onClick={() => void removeRow(r)}>{t('Delete', 'حذف')}</Button>
                     ) : (
                       <Button type="button" variant="ghost" onClick={() => void removeRow(r)} className="text-orange-600 hover:text-orange-700">{t('Cancel order', 'إلغاء الطلب')}</Button>
                     )}
