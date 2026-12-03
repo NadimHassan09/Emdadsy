@@ -3639,6 +3639,14 @@ window.PROBLEM_TREE = {
      "cases": [
       "FIN-0061 the New company form includes the plan and sends it with the company"
      ]
+    },
+    {
+     "file": "frontend/e2e/flows/m8-billing-plan.spec.ts",
+     "kind": "e2e",
+     "gate": "e2e",
+     "cases": [
+      "FIN-0061 FIN-0066 a new company is created with its plan; the plan page shows it"
+     ]
     }
    ],
    "notes": "",
@@ -3913,6 +3921,14 @@ window.PROBLEM_TREE = {
      "cases": [
       "FIN-0065 the templates page and the separate New plan page are retired"
      ]
+    },
+    {
+     "file": "frontend/e2e/flows/m8-billing-plan.spec.ts",
+     "kind": "e2e",
+     "gate": "e2e",
+     "cases": [
+      "FIN-0065 the old template and New plan links lead to the plans list and to New company"
+     ]
     }
    ],
    "notes": "",
@@ -4037,6 +4053,14 @@ window.PROBLEM_TREE = {
      "gate": "frontend",
      "cases": [
       "FIN-0068 a price change is confirmed after the settlement warning"
+     ]
+    },
+    {
+     "file": "frontend/e2e/flows/m8-billing-plan.spec.ts",
+     "kind": "e2e",
+     "gate": "e2e",
+     "cases": [
+      "FIN-0068 changing a price asks first, then saves with the settlement warning"
      ]
     }
    ],
@@ -7895,6 +7919,14 @@ window.PROBLEM_TREE = {
      "cases": [
       "FIN-0144 each order type rate is described in words, in English and Arabic",
       "FIN-0144 the billing page shows rates, COD fee, next billing date and usage, never carrier cost"
+     ]
+    },
+    {
+     "file": "frontend/e2e/flows/m8-billing-plan.spec.ts",
+     "kind": "e2e",
+     "gate": "e2e",
+     "cases": [
+      "FIN-0144 the client billing page shows the rates of each order type and the COD fee"
      ]
     }
    ],

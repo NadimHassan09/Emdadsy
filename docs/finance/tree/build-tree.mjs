@@ -198,6 +198,7 @@ const M8RULES = 'backend/src/modules/billing/plan/plan-rules.unit.spec.ts';
 const M8ACCESS = 'backend/src/modules/billing/billing-access.m8.unit.spec.ts';
 const M8FE = 'frontend/src/components/billing/m8-billing-plan.unit.spec.tsx';
 const M8CLIENT = 'client-frontend/src/lib/m8-billing-plan.unit.spec.ts';
+const flow8 = (cases) => ({ file: 'frontend/e2e/flows/m8-billing-plan.spec.ts', kind: 'e2e', gate: 'e2e', cases });
 const M14U = 'backend/src/modules/oms/m14-order-deletion.unit.spec.ts';
 const M14FE = 'frontend/src/components/oms/m14-delete-permanently.unit.spec.tsx';
 const M14E2E = 'frontend/e2e/flows/m14-delete-cancelled-orders.spec.ts';
@@ -207,6 +208,7 @@ const TESTS = {
   'FIN-0061': [
     M8DB(['FIN-0061 a company cannot be created without a valid plan; with one, company, plan, rules and first cycle are saved together']),
     { file: M8FE, kind: 'unit', gate: 'frontend', cases: ['FIN-0061 the New company form includes the plan and sends it with the company'] },
+    flow8(['FIN-0061 FIN-0066 a new company is created with its plan; the plan page shows it']),
   ],
   'FIN-0062': [{ file: M8RULES, kind: 'unit', gate: 'backend', cases: [
     'FIN-0062 a plan has a subscription, a cycle, one rule per order type and a COD %',
@@ -227,7 +229,10 @@ const TESTS = {
     'FIN-0063 the fee is rounded half-up to 2 decimals',
   ] }],
   'FIN-0064': [M8DB(['FIN-0064 the fee is fixed when the order leaves the warehouse; a later plan edit never changes it'])],
-  'FIN-0065': [{ file: M8FE, kind: 'unit', gate: 'frontend', cases: ['FIN-0065 the templates page and the separate New plan page are retired'] }],
+  'FIN-0065': [
+    { file: M8FE, kind: 'unit', gate: 'frontend', cases: ['FIN-0065 the templates page and the separate New plan page are retired'] },
+    flow8(['FIN-0065 the old template and New plan links lead to the plans list and to New company']),
+  ],
   'FIN-0066': [{ file: M8FE, kind: 'unit', gate: 'frontend', cases: [
     'FIN-0066 one form: subscription, cycle, COD % and the seven fields of each order type, no volume fee',
     'FIN-0066 every field is validated before saving, like the API',
@@ -237,6 +242,7 @@ const TESTS = {
   'FIN-0068': [
     M8DB(['FIN-0068 a plan price change records one pending settlement request with the warning; saving the same prices records none']),
     { file: M8FE, kind: 'unit', gate: 'frontend', cases: ['FIN-0068 a price change is confirmed after the settlement warning'] },
+    flow8(['FIN-0068 changing a price asks first, then saves with the settlement warning']),
   ],
   'FIN-0069': [
     { file: M8ACCESS, kind: 'unit', gate: 'backend', cases: [
@@ -265,6 +271,7 @@ const TESTS = {
       'FIN-0144 each order type rate is described in words, in English and Arabic',
       'FIN-0144 the billing page shows rates, COD fee, next billing date and usage, never carrier cost',
     ] },
+    flow8(['FIN-0144 the client billing page shows the rates of each order type and the COD fee']),
   ],
   'FIN-0215': [
     { file: M8ACCESS, kind: 'unit', gate: 'backend', cases: [

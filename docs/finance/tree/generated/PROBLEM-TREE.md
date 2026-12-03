@@ -986,6 +986,7 @@ flowchart LR
 - Verification: Finance database suite (gate backend-db, FIN-0007) + page test (gate frontend).
 - Test (integration, gate backend-db, test:integration:finance): `backend/src/integration-tests/finance/finance-m8.cases.ts`: FIN-0061 a company cannot be created without a valid plan; with one, company, plan, rules and first cycle are saved together
 - Test (unit, gate frontend): `frontend/src/components/billing/m8-billing-plan.unit.spec.tsx`: FIN-0061 the New company form includes the plan and sends it with the company
+- Test (e2e, gate e2e): `frontend/e2e/flows/m8-billing-plan.spec.ts`: FIN-0061 FIN-0066 a new company is created with its plan; the plan page shows it
 
 ### FIN-0062 Plan holds subscription, per-type fulfillment rules and COD %
 
@@ -1044,6 +1045,7 @@ flowchart LR
 - requirement (owner: TARGET.md Q-07 (answered, owner P9, 2026-12-02)): Templates and the separate "create new plan" workflow are retired; every new company must get a plan at creation; companies without a plan get a zero plan with a 30-day cycle (historical remediation) for the admin to fix.
 - Verification: Route test (gate frontend).
 - Test (unit, gate frontend): `frontend/src/components/billing/m8-billing-plan.unit.spec.tsx`: FIN-0065 the templates page and the separate New plan page are retired
+- Test (e2e, gate e2e): `frontend/e2e/flows/m8-billing-plan.spec.ts`: FIN-0065 the old template and New plan links lead to the plans list and to New company
 
 ### FIN-0066 Redesigned admin plan form
 
@@ -1072,6 +1074,7 @@ flowchart LR
 - Verification: Finance database suite (gate backend-db, FIN-0007).
 - Test (integration, gate backend-db, test:integration:finance): `backend/src/integration-tests/finance/finance-m8.cases.ts`: FIN-0068 a plan price change records one pending settlement request with the warning; saving the same prices records none
 - Test (unit, gate frontend): `frontend/src/components/billing/m8-billing-plan.unit.spec.tsx`: FIN-0068 a price change is confirmed after the settlement warning
+- Test (e2e, gate e2e): `frontend/e2e/flows/m8-billing-plan.spec.ts`: FIN-0068 changing a price asks first, then saves with the settlement warning
 
 ### FIN-0215 Suspended company: client portal read only, no new orders
 
@@ -1977,6 +1980,7 @@ flowchart LR
 - Test (unit, gate backend): `backend/src/modules/client-portal/billing/client-billing-plan.m8.unit.spec.ts`: FIN-0144 the client sees the subscription, cycle, COD % and the rule of each order type; FIN-0144 usage rows carry orders, units, weight and fees only (never carrier cost)
 - Test (integration, gate backend-db, test:integration:finance): `backend/src/integration-tests/finance/finance-m8.cases.ts`: FIN-0144 the client billing page shows rates, cycle, next billing date and usage, never carrier cost
 - Test (unit, gate client-frontend): `client-frontend/src/lib/m8-billing-plan.unit.spec.ts`: FIN-0144 each order type rate is described in words, in English and Arabic; FIN-0144 the billing page shows rates, COD fee, next billing date and usage, never carrier cost
+- Test (e2e, gate e2e): `frontend/e2e/flows/m8-billing-plan.spec.ts`: FIN-0144 the client billing page shows the rates of each order type and the COD fee
 
 ### FIN-0145 Retire client invoices and finances (payout) pages
 
