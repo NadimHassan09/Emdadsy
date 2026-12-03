@@ -22,13 +22,14 @@ import { OmsEditShippingFeeModal } from '../components/oms/OmsEditShippingFeeMod
 import { OmsCarrierCostModal } from '../components/oms/OmsCarrierCostModal';
 import { carrierCostLine, marginText } from '../lib/shipping-fee-rates';
 import { CancelShipmentModal } from '../components/oms/CancelShipmentModal';
+import { DeleteOrderPermanentlyModal } from '../components/oms/DeleteOrderPermanentlyModal';
 import { QK } from '../constants/query-keys';
 import {
   mapOmsCommercialDisplayStatus,
   omsCommercialStatusLabel,
 } from '../lib/oms-commercial-status';
 import { isOmsAdminCancellableStatus } from '../lib/oms-order-cancel';
-import { isOmsOrderDeletable } from '../lib/oms-order-delete';
+import { showPermanentDelete } from '../lib/oms-order-delete';
 import { isOmsReturnEligibleStatus } from '../lib/oms-return-eligibility';
 import { orderOperationalStage, orderMainStatus } from '../lib/oms-operational-stage';
 
@@ -131,15 +132,12 @@ export function OmsOrderDetailPage() {
     void qc.invalidateQueries({ queryKey: ['oms-returns', 'by-order', id] });
   };
 
-  const deleteMut = useMutation({
-    mutationFn: () => OmsApi.delete(id),
-    onSuccess: () => {
-      toast.success('OMS order deleted.');
-      void qc.invalidateQueries({ queryKey: QK.omsOrders });
-      navigate('/orders/oms');
-    },
-    onError: (e: Error) => toast.error(e.message),
-  });
+  const onDeletedPermanently = (orderNumber: string) => {
+    setDeleteOpen(false);
+    toast.success(`${orderNumber} was deleted permanently.`);
+    void qc.invalidateQueries({ queryKey: QK.omsOrders });
+    navigate('/orders/oms');
+  };
 
   const approveMut = useMutation({
     mutationFn: () => OmsApi.approve(id),
@@ -372,7 +370,7 @@ export function OmsOrderDetailPage() {
   const canUndoCancel = Boolean(order.canRevertCancel);
   const canCancel = isOmsAdminCancellableStatus(order.status);
   const canCreateReturn = isOmsReturnEligibleStatus(order.status);
-  const canDelete = isOmsOrderDeletable(order.status);
+  const canDelete = showPermanentDelete(order.status, user?.role);
   const canRetryCod = order.codGenerationStatus === 'failed' && hasFinanceLevel(user?.role, 'write');
   const canEditShippingFee =
     !user ||
@@ -553,8 +551,8 @@ export function OmsOrderDetailPage() {
               </Button>
             ) : null}
             {canDelete ? (
-              <Button variant="danger" onClick={() => setDeleteOpen(true)}>
-                Delete
+              <Button variant="danger" onClick={() => setDeleteOpen(true)} data-testid="delete-permanently">
+                Delete permanently
               </Button>
             ) : null}
           </div>
@@ -1063,21 +1061,12 @@ export function OmsOrderDetailPage() {
         onSaved={invalidate}
       />
 
-      <ConfirmModal
+      <DeleteOrderPermanentlyModal
         open={deleteOpen}
-        title="Delete this OMS order?"
-        confirmLabel="Delete"
-        cancelLabel="Cancel"
-        danger
-        loading={deleteMut.isPending}
-        onClose={() => !deleteMut.isPending && setDeleteOpen(false)}
-        onConfirm={() => deleteMut.mutate()}
-      >
-        <p className="text-sm">
-          This removes only the OMS commercial record. It does <strong>not</strong> cancel or delete
-          any linked warehouse outbound.
-        </p>
-      </ConfirmModal>
+        order={{ id: order.id, orderNumber: order.orderNumber }}
+        onClose={() => setDeleteOpen(false)}
+        onDeleted={onDeletedPermanently}
+      />
 
       <ConfirmModal
         open={cancelOpen}

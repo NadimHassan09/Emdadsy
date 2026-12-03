@@ -2,7 +2,7 @@
 
 # Finance, Billing and COD: problem tree
 
-Leaves: analysing 94 · done 44 · dropped 6
+Leaves: analysing 91 · done 47 · dropped 6
 
 ## Overview (root, areas and problems)
 
@@ -209,9 +209,9 @@ flowchart LR
     - **FIN-0152** Weight-based operational volume _(leaf · dropped · missing)_
     - **FIN-0153** How volume is charged _(leaf · dropped · unknown · waiting on FIN-0151)_
   - **FIN-0195** Permanent deletion of cancelled orders _(area · proposed · broken · waiting on FIN-0077, FIN-0092)_
-    - **FIN-0189** Deletion allowed only when no reference makes it unsafe _(leaf · analysing · missing)_
-    - **FIN-0190** Deletion writes a permanent audit record and removes the COD with the order _(leaf · analysing · missing · waiting on FIN-0189)_
-    - **FIN-0191** Who may delete; client-portal delete endpoint _(leaf · analysing · broken)_
+    - **FIN-0189** Deletion allowed only when no reference makes it unsafe _(leaf · done · missing)_
+    - **FIN-0190** Deletion writes a permanent audit record and removes the COD with the order _(leaf · done · missing)_
+    - **FIN-0191** Who may delete; client-portal delete endpoint _(leaf · done · broken)_
   - **FIN-0198** Carrier events never decide the OMS transaction _(area · proposed · partial · waiting on FIN-0077)_
     - **FIN-0199** Classify carrier events: pre-handover, post-handover, ambiguous _(leaf · analysing · partial)_
     - **FIN-0200** Carrier events on an internally cancelled order are recorded only _(leaf · analysing · broken)_
@@ -230,7 +230,7 @@ flowchart LR
     - **FIN-0162** Scenario: Reverted return _(leaf · analysing · missing)_
     - **FIN-0163** Scenario: Reverted delivery _(leaf · analysing · missing)_
     - **FIN-0164** Scenario: Late or repeated webhook _(leaf · analysing · missing)_
-    - **FIN-0165** Scenario: Cancel and revert across the transaction _(leaf · analysing · missing · waiting on FIN-0184, FIN-0185, FIN-0186, FIN-0187, FIN-0188, FIN-0190, FIN-0200)_
+    - **FIN-0165** Scenario: Cancel and revert across the transaction _(leaf · analysing · missing · waiting on FIN-0184, FIN-0185, FIN-0186, FIN-0187, FIN-0188, FIN-0200)_
     - **FIN-0166** Scenario: Order eligible after its period's subscription was settled _(leaf · analysing · missing · waiting on FIN-0082, FIN-0094)_
     - **FIN-0167** Scenario: Positive example from the target _(leaf · analysing · missing · waiting on FIN-0097)_
     - **FIN-0169** Scenario: COD settled through its settlement _(leaf · analysing · missing · waiting on FIN-0105)_
@@ -472,6 +472,7 @@ flowchart LR
 - defect (code: frontend/src/pages/shipping/ShippingFeeRatePage.tsx:118-130): useState defaults 10/5 and fallback when the backend returns null.
 - Verification: Page unit test (gate frontend) with null settings.
 - Test (unit, gate frontend): `frontend/src/lib/shipping-fee-rates.unit.spec.ts`: FIN-0022 unsaved weight settings are shown as not configured, never as 10 kg / 5 kg; FIN-0022 the calculator explains which settings are missing
+- Test (e2e, gate e2e): `frontend/e2e/flows/m5-shipping-fee.spec.ts`: FIN-0022 FIN-0033 weight settings: Cancel keeps the saved values; a non-USD currency is refused
 
 ### FIN-0023 Custom weight policy of a pricing group is never saved
 
@@ -486,6 +487,7 @@ flowchart LR
 - Verification: Unit test of the request body (gate frontend) and of fee calculation per group (gate backend).
 - Test (unit, gate backend): `backend/src/modules/shipping/shipping-fee-policy.unit.spec.ts`: FIN-0023 a group with its own weight thresholds uses them; other groups use the global policy; FIN-0023 a group keeps all three thresholds or none (then the global policy applies)
 - Test (unit, gate frontend): `frontend/src/lib/shipping-fee-rates.unit.spec.ts`: FIN-0023 a custom group sends its own thresholds; the global policy sends none; FIN-0023 an incomplete custom policy example says not configured, never "+$ per kg"
+- Test (e2e, gate e2e): `frontend/e2e/flows/m5-shipping-fee.spec.ts`: FIN-0023 a custom weight policy group stays custom after saving; an empty custom policy says not configured
 
 ### FIN-0024 Approval blocked when weight settings are incomplete
 
@@ -501,6 +503,7 @@ flowchart LR
 - Verification: Finance database suite (gate backend-db, FIN-0007): approve with incomplete settings.
 - Test (unit, gate backend): `backend/src/modules/shipping/shipping-fee-policy.unit.spec.ts`: FIN-0024 no weight policy at all gives no rule (never an invented 10 kg / 5 kg)
 - Test (integration, gate backend-db, test:integration:finance): `backend/src/integration-tests/finance/finance-m5.cases.ts`: FIN-0024 incomplete weight settings never block: fee 0, marked "was missing" and finance staff notified
+- Test (e2e, gate e2e): `frontend/e2e/flows/m5-shipping-fee.spec.ts`: FIN-0024 FIN-0031 an order whose fee cannot be calculated is approved with fee 0 and Needs attention says why
 
 ### FIN-0025 Every OMS creation path stores a fee or a marked default
 
@@ -528,6 +531,7 @@ flowchart LR
 - Test (integration, gate backend-db, test:integration:finance): `backend/src/integration-tests/finance/finance-m5.cases.ts`: FIN-0031 every fee skip reason is stored on the order marker
 - Test (unit, gate backend): `backend/src/common/finance/missing-reasons.unit.spec.ts`: FIN-0031 every shipping fee skip reason has a plain sentence, never a code; FIN-0031 the same code means different things for the fee and the carrier cost; FIN-0031 an unknown or empty reason gives no text
 - Test (unit, gate frontend): `frontend/src/lib/shipping-fee-rates.unit.spec.ts`: FIN-0031 Needs attention says why the fee or carrier cost is missing, in plain words
+- Test (e2e, gate e2e): `frontend/e2e/flows/m5-shipping-fee.spec.ts`: FIN-0024 FIN-0031 an order whose fee cannot be calculated is approved with fee 0 and Needs attention says why
 
 ### FIN-0026 Fee on create: Admin OMS create page (EP-01)
 
@@ -602,6 +606,7 @@ flowchart LR
 - requirement (owner: TARGET.md Q-08 (answered, owner P9, 2026-12-02)): The price is fixed when the order leaves the warehouse (D-004 option 1); mistakes are fixed in the settlement with corrections.
 - Verification: Finance database suite (gate backend-db, FIN-0007): rate change after lock does not change the order fee.
 - Test (integration, gate backend-db, test:integration:finance): `backend/src/integration-tests/finance/finance-m5.cases.ts`: FIN-0032 the fee is recalculated until the order leaves the warehouse, then fixed
+- Test (e2e, gate e2e): `frontend/e2e/flows/m5-shipping-fee.spec.ts`: FIN-0032 FIN-0035 the fee is fixed when the order leaves the warehouse; the client never sees cost, rate or margin
 
 ### FIN-0033 Shipping fee for non-USD orders
 
@@ -614,6 +619,7 @@ flowchart LR
 - defect (code: backend/src/modules/shipping/shipping-fee.service.ts:303-310): Mismatch returns currency_mismatch / throws on lock.
 - Verification: Finance database suite (gate backend-db, FIN-0007).
 - Test (unit, gate backend): `backend/src/modules/shipping/shipping-fee-policy.unit.spec.ts`: FIN-0033 the shipping fee currency is USD only
+- Test (e2e, gate e2e): `frontend/e2e/flows/m5-shipping-fee.spec.ts`: FIN-0022 FIN-0033 weight settings: Cancel keeps the saved values; a non-USD currency is refused
 
 ### FIN-0034 Carrier cost: one stored value per order, internal only
 
@@ -636,6 +642,7 @@ flowchart LR
 - Verification: Unit tests (gate backend) for the rule.
 - Test (unit, gate backend): `backend/src/common/finance/carrier-cost.unit.spec.ts`: FIN-0035 a manual cost wins over the carrier value and names its source; FIN-0035 an older manual cost kept in the shipment metadata is still read; FIN-0035 no cost at all is reported as missing, never as 0
 - Test (unit, gate backend): `backend/src/modules/client-portal/shared/client-payload-scrub.unit.spec.ts`: FIN-0035 the client timeline never shows carrier cost edits, their cost or their rate
+- Test (e2e, gate e2e): `frontend/e2e/flows/m5-shipping-fee.spec.ts`: FIN-0032 FIN-0035 the fee is fixed when the order leaves the warehouse; the client never sees cost, rate or margin
 
 ### FIN-0213 Carrier cost in SYP kept with its USD equivalent and rate
 
@@ -716,6 +723,7 @@ flowchart LR
 - Verification: Finance database suite (gate backend-db, FIN-0007).
 - Test (integration, gate backend-db, test:integration:finance): `backend/src/integration-tests/finance/finance-m5.cases.ts`: FIN-0039 a shipping fee or carrier cost edit needs a reason and writes a finance audit row
 - Test (unit, gate frontend): `frontend/src/lib/shipping-fee-rates.unit.spec.ts`: FIN-0039 a shipping fee or carrier cost change needs a reason of 3 characters or more
+- Test (e2e, gate e2e): `frontend/e2e/flows/m5-shipping-fee.spec.ts`: FIN-0039 a shipping fee change needs a reason and is recorded
 
 ### FIN-0040 COD lifecycle follows the order and is never lost
 
@@ -2016,48 +2024,61 @@ flowchart LR
 
 ### FIN-0189 Deletion allowed only when no reference makes it unsafe
 
-- Kind / status: leaf · analysing · missing
+- Kind / status: leaf · done · missing
 - Parent: FIN-0195
 - Why it matters: Today any cancelled order is deleted, even with returns, inventory traceability or COD.
 - Expected behaviour: Per D-014: refused unless cancelled, never on any settlement line (incl. removed) and neither its COD, no return of any kind, no live carrier shipment, no stock movement on its outbound; the refusal names the blocking condition. Whether fully reversed stock counts as "no stock movement": Q-31.
 - Needed by: FIN-0190
 - Affects: SVC.oms-orders, DB.settlement
-- Decisions: D-014
+- Decisions: D-014, D-040, D-041
 - Historical anomalies: H-018
 - requirement (owner: TARGET.md R-036): Delete only when appropriate; never compromise auditability or integrity.
 - defect (code: backend/src/modules/oms/oms-order-delete.policy.ts; backend/src/modules/oms/oms-orders.service.ts:1851-1859): Only the status is checked before deleting.
 - capability (code: backend/prisma/schema.prisma:2024-2218): Cascades: lines, events, COD and adjustments, OMS returns, batch memberships, inbound allocations.
 - requirement (owner: TARGET.md Q-31 (answered, owner P9, 2026-12-02)): Yes: deletable when every dispatch movement was exactly reversed; the outbound and its ledger stay.
 - Verification: Finance database suite (gate backend-db, FIN-0007): one refused case per condition; one allowed case.
+- Test (unit, gate backend): `backend/src/modules/oms/m14-order-deletion.unit.spec.ts`: FIN-0189 a clean cancelled order has no blocker; FIN-0189 each blocking condition is named on its own; FIN-0189 a pending or invalidated COD alone does not block (it is removed with the order); FIN-0189 Q-31: stock exactly put back counts as restored; partial or elsewhere does not
+- Test (integration, gate backend-db, test:integration:finance): `backend/src/integration-tests/finance/finance-m14.cases.ts`: FIN-0189 each blocking condition refuses the deletion and is named; FIN-0189 an order whose stock was exactly put back may be deleted; its outbound and ledger stay; FIN-0189 an outbound linked to an OMS order cannot be deleted on its own; the refusal names the OMS order
+- Test (unit, gate frontend): `frontend/src/components/oms/m14-delete-permanently.unit.spec.tsx`: FIN-0189 a blocked order names the blocking condition and offers no delete
+- Test (e2e, gate e2e): `frontend/e2e/flows/m14-delete-cancelled-orders.spec.ts`: FIN-0189 a cancelled order whose stock left the warehouse cannot be deleted; the dialog names why
 
 ### FIN-0190 Deletion writes a permanent audit record and removes the COD with the order
 
-- Kind / status: leaf · analysing · missing
+- Kind / status: leaf · done · missing
 - Parent: FIN-0195
 - Why it matters: Cascade deletes the order history (events) and no audit record is written today.
 - Expected behaviour: Per D-014 technical approach: in one transaction re-check the conditions, write a row in a dedicated append-only archive (order number, client, statuses, cancellation reason and actor, deletion reason and actor, time, JSON snapshot of order, lines, COD and history, events, cancellation record) plus an audit_logs entry, then delete the order and dependants (and the outbound when it has no ledger rows or shipments). Archive is evidence only, never used to restore.
 - Depends on: FIN-0189, FIN-0006
 - Needed by: FIN-0165
 - Affects: SVC.oms-orders, DB.cod, DB.oms-order, DB.deleted-order-archive, SVC.audit-logs
-- Decisions: D-014, D-002
+- Decisions: D-014, D-002, D-041
 - Historical anomalies: H-018
 - requirement (owner: TARGET.md R-036, I-15): COD deleted with the order; no orphaned financial record.
 - capability (code: backend/src/modules/audit-logs/audit-logs.service.ts:452-454): audit_logs hides entries after 730 days (retention), so it cannot be the only record.
 - defect (code: backend/src/modules/oms/oms-orders.service.ts:1851-1859, 1998-2010): delete() writes no audit record; cancel() does.
 - Verification: Finance database suite (gate backend-db, FIN-0007): after delete, no row references the order id and one audit record exists.
+- Test (integration, gate backend-db, test:integration:finance): `backend/src/integration-tests/finance/finance-m14.cases.ts`: FIN-0190 deletion writes one archive row and one audit entry and removes the order with its COD; FIN-0190 the deleted-order archive is append-only
+- Test (e2e, gate e2e): `frontend/e2e/flows/m14-delete-cancelled-orders.spec.ts`: FIN-0190 FIN-0191 a cancelled order is deleted permanently from its page with a reason and "Are you sure?"
 
 ### FIN-0191 Who may delete; client-portal delete endpoint
 
-- Kind / status: leaf · analysing · broken
+- Kind / status: leaf · done · broken
 - Parent: FIN-0195
 - Why it matters: Any internal role except viewer can delete today; the client delete endpoint is unreachable (always fails).
 - Expected behaviour: Per D-014: only super_admin and wh_manager delete, with a reason; the client-portal delete endpoint is removed (clients cancel).
 - Depends on: FIN-0002
 - Affects: API.oms, API.client-oms, PERM.finance
-- Decisions: D-014
+- Decisions: D-014, D-041
 - defect (code: backend/src/modules/oms/oms.controller.ts:380-386): DELETE oms/orders/:id has no role guard.
 - defect (code: backend/src/modules/client-portal/oms/client-oms-orders.service.ts:370-379): Client delete allows draft / waiting_for_confirmation but the shared delete requires cancelled.
 - Verification: Guard unit tests + Finance database suite (gate backend-db, FIN-0007).
+- Test (unit, gate backend): `backend/src/modules/oms/m14-order-deletion.unit.spec.ts`: FIN-0191 only super_admin and wh_manager may delete
+- Test (unit, gate backend): `backend/src/modules/client-portal/oms/m14-no-client-delete.unit.spec.ts`: FIN-0191 the client portal offers no order delete endpoint; FIN-0191 the admin OMS API has exactly one order delete and a delete check
+- Test (unit, gate backend): `backend/src/modules/client-portal/oms/client-oms-order-lock.unit.spec.ts`: FIN-0191 the client may delete no order in any status
+- Test (integration, gate backend-db, test:integration:finance): `backend/src/integration-tests/finance/finance-m14.cases.ts`: FIN-0191 only super_admin and wh_manager may delete permanently; other roles are refused and nothing changes; FIN-0191 a permanent deletion without a reason is refused
+- Test (unit, gate frontend): `frontend/src/components/oms/m14-delete-permanently.unit.spec.tsx`: FIN-0191 "Delete permanently" shows only on a cancelled order and only to super_admin and wh_manager; FIN-0191 a reason is required, then "Are you sure?", then the delete sends the reason; FIN-0191 the order page, the list and the batch rows all use the permanent delete dialog
+- Test (unit, gate client-frontend): `client-frontend/src/lib/m14-no-order-delete.unit.spec.ts`: FIN-0191 no client code sends a DELETE for an OMS order; FIN-0191 the order sheet offers Cancel order for a saved order, never Delete
+- Test (e2e, gate e2e): `frontend/e2e/flows/m14-delete-cancelled-orders.spec.ts`: FIN-0191 the orders list offers "Delete permanently" on a cancelled order only; FIN-0191 the client portal offers no delete: a saved order can only be cancelled
 
 ### FIN-0198 Carrier events never decide the OMS transaction
 

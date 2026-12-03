@@ -167,3 +167,55 @@ export async function createDeliveredCodOrder(
   expect(cod?.id, 'delivering the COD order creates its COD record').toBeTruthy();
   return { orderId: order.id, orderNumber: order.orderNumber, codRecordId: cod.id, productId };
 }
+
+export type CancelledOrder = { orderId: string; orderNumber: string };
+
+/** Milestone 14: a client COD order for Acme that is still waiting for the client's confirmation. */
+export async function createWaitingOrder(request: APIRequestContext): Promise<CancelledOrder> {
+  const { productId } = await createStockedProduct(request, 10);
+  const order = await api<any>(request, 'POST', '/oms/orders', {
+    companyId: ACME_ID,
+    requiredShipDate: today(),
+    recipientName: 'Browser Flow',
+    recipientPhone: '+963944123456',
+    shippingPhoneCountry: 'SY',
+    city: 'إدلب',
+    district: 'أبو الظهور',
+    addressLine1: 'أبو الظهور',
+    paymentMethod: 'COD',
+    currency: 'USD',
+    lines: [{ productId, requestedQuantity: 1, unitPrice: 7 }],
+  });
+  return { orderId: order.id, orderNumber: order.orderNumber };
+}
+
+/**
+ * Milestone 14: a cancelled COD order for Acme, cancelled with the same endpoint as the admin
+ * "Cancel order" button (`POST /oms/orders/:id/cancel`). With `dispatched`, the order is first taken
+ * through approval and dispatch, so stock left the warehouse (a deletion blocker until it is put back).
+ */
+export async function createCancelledOrder(
+  request: APIRequestContext,
+  opts: { dispatched?: boolean } = {},
+): Promise<CancelledOrder> {
+  const order = await createWaitingOrder(request);
+  await api(request, 'POST', `/oms/orders/${order.orderId}/confirm`);
+  if (opts.dispatched) {
+    const approved = await api<any>(request, 'POST', `/oms/orders/${order.orderId}/approve`, {});
+    let outboundId: string | undefined = approved?.outboundOrderId;
+    if (!outboundId) {
+      const detail = await api<any>(request, 'GET', `/oms/orders/${order.orderId}`);
+      outboundId = detail.outboundOrderId ?? detail.outboundOrder?.id;
+    }
+    expect(outboundId, 'approving the OMS order creates its outbound order').toBeTruthy();
+    const ob = `/outbound-orders/${outboundId}`;
+    await api(request, 'POST', `${ob}/approve`, {});
+    await api(request, 'POST', `${ob}/complete-picking`, {});
+    await api(request, 'POST', `${ob}/complete-packing`, {});
+    await api(request, 'POST', `${ob}/select-shipping-method`, { shippingMethod: 'manual' });
+    await api(request, 'POST', `${ob}/complete-shipping-details`, {});
+    await api(request, 'POST', `${ob}/complete-dispatch`, {});
+  }
+  await api(request, 'POST', `/oms/orders/${order.orderId}/cancel`);
+  return order;
+}

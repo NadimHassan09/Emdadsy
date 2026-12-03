@@ -20,3 +20,18 @@ export function omsOrderDeleteBlockedMessage(status: string | null | undefined):
     `This order is "${label}" and must stay available for operational history.`
   );
 }
+
+/** FIN-0191 / D-014: only these roles see "Delete permanently" (the backend enforces it too). */
+export const OMS_ORDER_DELETE_ROLES: readonly string[] = ['super_admin', 'wh_manager'];
+
+export function canRoleDeleteOmsOrder(role: string | null | undefined): boolean {
+  return !!role && OMS_ORDER_DELETE_ROLES.includes(role);
+}
+
+/** Same minimum as the backend (OMS_ORDER_DELETE_REASON_MIN). */
+export const OMS_ORDER_DELETE_REASON_MIN = 3;
+
+/** The admin shows "Delete permanently" only on a cancelled order and only to the delete roles. */
+export function showPermanentDelete(status: string | null | undefined, role: string | null | undefined): boolean {
+  return isOmsOrderDeletable(status) && canRoleDeleteOmsOrder(role);
+}

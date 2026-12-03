@@ -2003,6 +2003,32 @@ model OmsOrder {
   @@map("oms_orders")
 }
 
+/// FIN-0190 / D-014: permanent, append-only record of a permanently deleted OMS order. Evidence
+/// only (never used to restore). No foreign keys: the order, its COD and often its outbound are gone.
+model OmsDeletedOrderArchive {
+  id                  String    @id @default(uuid()) @db.Uuid
+  omsOrderId          String    @map("oms_order_id") @db.Uuid
+  orderNumber         String    @map("order_number")
+  companyId           String    @map("company_id") @db.Uuid
+  status              String
+  cancelledFromStatus String?   @map("cancelled_from_status")
+  cancelledAt         DateTime? @map("cancelled_at") @db.Timestamptz(6)
+  cancelledBy         String?   @map("cancelled_by") @db.Uuid
+  cancellationReason  String?   @map("cancellation_reason")
+  deletionReason      String    @map("deletion_reason")
+  deletedBy           String    @map("deleted_by") @db.Uuid
+  deletedByRole       String    @map("deleted_by_role")
+  deletedAt           DateTime  @default(now()) @map("deleted_at") @db.Timestamptz(6)
+  outboundOrderId     String?   @map("outbound_order_id") @db.Uuid
+  outboundDeleted     Boolean   @default(false) @map("outbound_deleted")
+  /// Order, lines, COD with adjustments, events, batches, source allocations, cancellation, outbound.
+  snapshot            Json      @db.JsonB
+
+  @@index([companyId, deletedAt(sort: Desc)], map: "idx_oms_deleted_order_archive_company")
+  @@index([omsOrderId], map: "idx_oms_deleted_order_archive_order")
+  @@map("oms_deleted_order_archive")
+}
+
 /// Persistent operational group of OMS orders. Does not replace order status.
 model OmsBatch {
   id          String   @id @default(uuid()) @db.Uuid

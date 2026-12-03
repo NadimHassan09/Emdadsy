@@ -40,6 +40,7 @@ import {
 import { OmsDashboardService } from './oms-dashboard.service';
 import { OmsOrdersCsvService } from './oms-orders-csv.service';
 import { OmsOrdersService } from './oms-orders.service';
+import { OmsOrderDeletionService } from './oms-order-deletion.service';
 import { OmsBulkService } from './oms-bulk.service';
 import { BulkApproveOmsOrdersDto } from './dto/bulk-approve-oms-orders.dto';
 import { ListOmsOrdersQueryDto } from './dto/list-oms-orders-query.dto';
@@ -66,6 +67,7 @@ export class OmsController {
     private readonly instructionPdf: OmsInstructionPdfService,
     private readonly shippingScan: OmsShippingScanService,
     private readonly traceability: InboundTraceabilityService,
+    private readonly deletion: OmsOrderDeletionService,
   ) {}
 
   @Get('dashboard')
@@ -410,12 +412,23 @@ export class OmsController {
     return this.orders.update(id, user, dto);
   }
 
+  /** FIN-0189: what would block a permanent deletion (shown in the confirmation dialog). */
+  @Get('orders/:id/delete-check')
+  deleteCheck(
+    @CurrentUser() user: AuthPrincipal,
+    @Param('id', ParseUuidLoosePipe) id: string,
+  ) {
+    return this.deletion.check(id, user);
+  }
+
+  /** FIN-0189..0191: permanent deletion of a cancelled order (super_admin, wh_manager; reason required). */
   @Delete('orders/:id')
   delete(
     @CurrentUser() user: AuthPrincipal,
     @Param('id', ParseUuidLoosePipe) id: string,
+    @Body() body?: { reason?: string },
   ) {
-    return this.orders.delete(id, user);
+    return this.deletion.deletePermanently(id, user, body?.reason);
   }
 
   @Post('orders/:id/confirm')

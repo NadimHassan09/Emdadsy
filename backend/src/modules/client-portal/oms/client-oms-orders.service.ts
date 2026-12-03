@@ -18,7 +18,6 @@ import {
 import { CreateClientOmsOrderDto } from './dto/create-client-oms-order.dto';
 import { UpdateClientOmsOrderDto } from './dto/update-client-oms-order.dto';
 import {
-  CLIENT_DELETABLE_OMS_STATUSES,
   CLIENT_EDITABLE_OMS_STATUSES,
   clientLockMessage,
 } from './client-oms-order-lock';
@@ -365,17 +364,6 @@ export class ClientOmsOrdersService {
     const result = await this.omsOrders.update(id, user, dto);
     this.sheets.syncCompanyOrders(client.companyId);
     return stripClientCarrierCosts(result as Record<string, unknown>) as unknown as typeof result;
-  }
-
-  async removeUnconfirmed(client: ClientPrincipal, id: string) {
-    const user = clientAuthPrincipal(client);
-    const existing = await this.omsOrders.findById(id, user);
-    if (!CLIENT_DELETABLE_OMS_STATUSES.has(String(existing.status))) {
-      throw new ForbiddenException(
-        'Only orders that are not confirmed yet can be deleted. Use Cancel for a confirmed order.',
-      );
-    }
-    return this.omsOrders.delete(id, user);
   }
 
   async confirm(client: ClientPrincipal, id: string) {

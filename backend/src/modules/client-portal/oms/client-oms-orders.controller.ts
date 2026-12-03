@@ -2,7 +2,6 @@ import {
   BadRequestException,
   Body,
   Controller,
-  Delete,
   Get,
   Header,
   Param,
@@ -184,11 +183,6 @@ export class ClientOmsOrdersController {
     @Body() dto: UpdateClientOmsOrderDto,
   ) {
     return this.oms.updateEditable(client, id, dto);
-  }
-
-  @Delete('orders/:id')
-  remove(@ClientUser() client: ClientPrincipal, @Param('id', ParseUuidLoosePipe) id: string) {
-    return this.oms.removeUnconfirmed(client, id);
   }
 
   @Post('orders/:id/confirm')

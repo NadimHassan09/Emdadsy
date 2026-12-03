@@ -21,6 +21,32 @@ there and the test runs that prove it (Definition of Done points 2, 3 and 5).
 ```
 
 
+## 2026-12-03: Milestone 14 Permanent deletion of cancelled orders (FIN-0189, FIN-0190, FIN-0191)
+- What changed: new `OmsOrderDeletionService` (the only OMS order delete): roles super_admin and
+  wh_manager, reason required, every D-014 condition re-checked in the deleting transaction with the
+  order locked, append-only archive table `oms_deleted_order_archive` plus an audit entry, COD removed
+  with the order, outbound removed only when nothing refers to it; `GET /oms/orders/:id/delete-check`.
+  Admin: "Delete permanently" dialog (reason, "Are you sure?", blockers named) on the order page, list
+  row menu and batch rows. Client portal: delete endpoint, service method and sheet button removed
+  (Cancel order only). Decisions D-040 (Q-31) and D-041. Test plan `milestones/M14-TEST-PLAN.md`.
+- Tests added: backend unit `m14-order-deletion.unit.spec.ts` (5), `m14-no-client-delete.unit.spec.ts`
+  (2); DB `finance-m14.cases.ts` (6, run by `test:integration:finance`); admin
+  `m14-delete-permanently.unit.spec.tsx` (4); client `m14-no-order-delete.unit.spec.ts` (2); browser
+  flows `e2e/flows/m14-delete-cancelled-orders.spec.ts` (4). Changed on purpose:
+  `client-oms-order-lock.unit.spec.ts` (client deletion removed).
+- Tree: FIN-0189, FIN-0190, FIN-0191 done with their tests; new tree gate `e2e` (the Playwright job).
+- Leader review additions: the admin and client outbound deletes refuse an outbound linked to an OMS
+  order (D-041 point 11; DB case "FIN-0189 an outbound linked to an OMS order cannot be deleted on its
+  own; the refusal names the OMS order").
+- Failed before the fix: not seen. Docker Desktop was down all session, so the tests were never run
+  against the old code; they were written together with the code.
+- Runs: GitHub CI on PR #35. Run 47053468027 (`62ea8e1`) passed migration guard, finance tree, backend
+  database (finance suite including the M14 cases), admin and client portals. All 9 jobs green on
+  `596c5ae` (backend unit, backend DB, admin, client, Docker, tree, migration guard and the browser
+  flows including the 4 M14 flows), as reported by the leader session.
+- Not verified: nothing ran locally (no local jest, vitest or tsc, no demo rebuild). The hands-on
+  browser walkthrough of the owner checklist is pending until Docker is back.
+
 ## 2026-12-03: Milestone 5 checked in the browser; five problems fixed
 - How: every checklist item was clicked through in the admin app and the client portal on a private
   stack (own API, admin and client containers on `wms_m5`); the shared demo was not touched.

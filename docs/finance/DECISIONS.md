@@ -316,7 +316,7 @@ Rules:
   - Why not soft delete: the invalid transaction would stay in every operational table and every
     query, total and export would have to exclude it forever; physical delete with an archive meets
     "removed from the operational system" and keeps the audit.
-- Open: Q-34 (the "no stock movement" condition versus the stock restoration of Q-27).
+- Resolved: Q-31 (the "no stock movement" condition versus the stock restoration of Q-27): owner P9 said yes; the exact rule is D-040 (Milestone 14).
 
 ## D-015 Client cancellation and undo
 - Status: approved
@@ -607,4 +607,51 @@ Rules:
   until then edits need a reason and are audited; (6) the five entry points are verified by unit
   regression guards plus the shared database fee-step tests; (7) existing adjust-fee tests got a
   reason added (no assertion removed) and the bulk fee edit needs a reason per row or a common one.
+- Approved by / date: delegated by the owner's working rule D-024, 2026-12-03.
+
+## D-040 Restored stock does not block a permanent deletion (Q-31)
+- Status: approved
+- Date proposed: 2026-12-03
+- Tree nodes: FIN-0189
+- Context: D-014 requires "no stock movement on its outbound order"; R-038 (Milestone 7) restores the
+  stock of an order cancelled after dispatch, so a strict reading would make every such order
+  undeletable. The owner answered Q-31 "yes" (P9).
+- Decision: the condition holds when every stock movement of the linked outbound is exactly reversed:
+  for each product, lot and location, the quantity taken out (`from_location`) equals the quantity
+  put back (`to_location`) in the inventory ledger rows of that outbound. A move inside the warehouse
+  followed by a dispatch is still stock taken. When the order is deleted, the outbound order and all
+  its ledger rows stay (cancelled), so the stock history keeps its reference; the archive row records
+  `outbound_deleted = false`. Every other D-014 condition is unchanged.
+- Approved by / date: owner answer to Q-31 (P9, 2026-12-02); exact rule delegated by the working
+  rule D-024, 2026-12-03.
+
+## D-041 Milestone 14 delegated decisions
+- Status: approved
+- Date proposed: 2026-12-03
+- Tree nodes: FIN-0189, FIN-0190, FIN-0191
+- Decision: (1) until settlements exist (Milestone 10), "was on a settlement line" is checked on the
+  on-demand invoice order items of the order or its outbound, **any** row (active or removed, charged or
+  informational); Milestone 10 must add its settlement lines (order and COD) to the same check
+  (`omsOrderDeleteBlockers`) with a test; (2) the COD condition blocks a COD that is paid out (legacy),
+  settled, or credited to the client's account (financial transaction written); a Pending, Available,
+  returned or invalidated COD is removed with the order; (3) a "live carrier shipment" is one that is not
+  superseded and is `created` or `pending` (the rule billing already uses); a failed or superseded
+  shipment does not block, but it keeps the outbound; (4) the outbound order is deleted with the order
+  only when it has no ledger rows, no carrier shipment of any status, no return order and no
+  document; otherwise it stays cancelled; (5) the deletion reason is required, 3 to 500 characters
+  (same minimum as the COD correction, D-028); (6) the refusal names every blocking condition at once,
+  both in the dialog before deleting (`GET /oms/orders/:id/delete-check`) and in the error of
+  `DELETE /oms/orders/:id`, which re-checks inside the deleting transaction with the order row locked;
+  (7) the archive is the append-only table `oms_deleted_order_archive` (UPDATE and DELETE raise), with
+  no screen yet: it is evidence read by support from the database or the audit log entry
+  `OMS_ORDER_DELETED_PERMANENTLY` that points at it; (8) the cancellation reason in the archive comes
+  from the `oms.cancelled` event (`payload.reason`), empty until staff cancellation reasons arrive
+  (Milestone 7); (9) the admin offers "Delete permanently" on the order page, the orders list row menu
+  and the batch page rows (no bulk delete exists, none added), shown only to super_admin and
+  wh_manager on a cancelled order; (10) the client portal sheet offers only "Cancel order" (with
+  "Are you sure?") for a saved order; its delete call and the client `DELETE /oms/orders/:id`
+  endpoint are removed. (11) an outbound order linked to an OMS order is never deleted on its own: the admin
+  `DELETE /outbound-orders/:id` and the client portal outbound delete refuse it (409, naming the OMS
+  order; the client check runs before its cancel, so nothing changes); the OMS order is deleted
+  permanently instead.
 - Approved by / date: delegated by the owner's working rule D-024, 2026-12-03.

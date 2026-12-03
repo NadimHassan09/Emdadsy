@@ -8,7 +8,7 @@ const def = (text, ref, evidence = 'code') => ({ type: 'defect', evidence, ref, 
 const q = (text, ref) => ({ type: 'question', evidence: 'uncertain', ...(ref ? { ref } : {}), text });
 const asm = (text) => ({ type: 'assumption', evidence: 'uncertain', text });
 
-const APPROVED = new Set(['D-005', 'D-023', 'D-003', 'D-004', 'D-001', 'D-002', 'D-006', 'D-007', 'D-010', 'D-011', 'D-012', 'D-013', 'D-014', 'D-015', 'D-016', 'D-008', 'D-009', 'D-017', 'D-018', 'D-019', 'D-027', 'D-028']);
+const APPROVED = new Set(['D-005', 'D-023', 'D-003', 'D-004', 'D-001', 'D-002', 'D-006', 'D-007', 'D-010', 'D-011', 'D-012', 'D-013', 'D-014', 'D-015', 'D-016', 'D-008', 'D-009', 'D-017', 'D-018', 'D-019', 'D-027', 'D-028', 'D-040', 'D-041']);
 const nodes = [];
 
 // ---- Owner answers P9 (2026-12-02): question facts become requirements; expected texts updated.
@@ -136,6 +136,10 @@ const STATUS = {
   'FIN-0050': 'done',
   'FIN-0051': 'done',
   'FIN-0222': 'done',
+  // Milestone 14
+  'FIN-0189': 'done',
+  'FIN-0190': 'done',
+  'FIN-0191': 'done',
   // Milestone 5
   'FIN-0022': 'done',
   'FIN-0023': 'done',
@@ -169,9 +173,15 @@ const FEE_PAGE = 'frontend/src/lib/shipping-fee-rates.unit.spec.ts';
 const ENTRY = 'backend/src/modules/oms/oms-fee-entry-points.unit.spec.ts';
 const unit = (file, cases) => ({ file, kind: 'unit', gate: 'backend', cases });
 const fe = (cases) => ({ file: FEE_PAGE, kind: 'unit', gate: 'frontend', cases });
+const M5E2E = 'frontend/e2e/flows/m5-shipping-fee.spec.ts';
+const flow5 = (cases) => ({ file: M5E2E, kind: 'e2e', gate: 'e2e', cases });
 const db = (cases) => ({ file: FIN_DB, kind: 'integration', gate: 'backend-db', script: 'test:integration:finance', cases });
 const LC = 'backend/src/modules/cod/cod-lifecycle.unit.spec.ts';
 const M4FE = 'frontend/src/components/oms/m4-cod-lifecycle.unit.spec.tsx';
+const M14U = 'backend/src/modules/oms/m14-order-deletion.unit.spec.ts';
+const M14FE = 'frontend/src/components/oms/m14-delete-permanently.unit.spec.tsx';
+const M14E2E = 'frontend/e2e/flows/m14-delete-cancelled-orders.spec.ts';
+const db14 = (cases) => ({ ...db(cases), file: 'backend/src/integration-tests/finance/finance-m14.cases.ts' });
 const TESTS = {
   'FIN-0007': [db([
     'FIN-0007 harness connects to the seeded database',
@@ -329,6 +339,62 @@ const TESTS = {
       'FIN-0222 the orders list and the order detail show the badge when the order is partially delivered',
     ] },
   ],
+  // ---- Milestone 14
+  'FIN-0189': [
+    { file: M14U, kind: 'unit', gate: 'backend', cases: [
+      'FIN-0189 a clean cancelled order has no blocker',
+      'FIN-0189 each blocking condition is named on its own',
+      'FIN-0189 a pending or invalidated COD alone does not block (it is removed with the order)',
+      'FIN-0189 Q-31: stock exactly put back counts as restored; partial or elsewhere does not',
+    ] },
+    db14([
+      'FIN-0189 each blocking condition refuses the deletion and is named',
+      'FIN-0189 an order whose stock was exactly put back may be deleted; its outbound and ledger stay',
+      'FIN-0189 an outbound linked to an OMS order cannot be deleted on its own; the refusal names the OMS order',
+    ]),
+    { file: M14FE, kind: 'unit', gate: 'frontend', cases: [
+      'FIN-0189 a blocked order names the blocking condition and offers no delete',
+    ] },
+    { file: M14E2E, kind: 'e2e', gate: 'e2e', cases: [
+      'FIN-0189 a cancelled order whose stock left the warehouse cannot be deleted; the dialog names why',
+    ] },
+  ],
+  'FIN-0190': [
+    db14([
+      'FIN-0190 deletion writes one archive row and one audit entry and removes the order with its COD',
+      'FIN-0190 the deleted-order archive is append-only',
+    ]),
+    { file: M14E2E, kind: 'e2e', gate: 'e2e', cases: [
+      'FIN-0190 FIN-0191 a cancelled order is deleted permanently from its page with a reason and "Are you sure?"',
+    ] },
+  ],
+  'FIN-0191': [
+    { file: M14U, kind: 'unit', gate: 'backend', cases: ['FIN-0191 only super_admin and wh_manager may delete'] },
+    { file: 'backend/src/modules/client-portal/oms/m14-no-client-delete.unit.spec.ts', kind: 'unit', gate: 'backend', cases: [
+      'FIN-0191 the client portal offers no order delete endpoint',
+      'FIN-0191 the admin OMS API has exactly one order delete and a delete check',
+    ] },
+    { file: 'backend/src/modules/client-portal/oms/client-oms-order-lock.unit.spec.ts', kind: 'unit', gate: 'backend', cases: [
+      'FIN-0191 the client may delete no order in any status',
+    ] },
+    db14([
+      'FIN-0191 only super_admin and wh_manager may delete permanently; other roles are refused and nothing changes',
+      'FIN-0191 a permanent deletion without a reason is refused',
+    ]),
+    { file: M14FE, kind: 'unit', gate: 'frontend', cases: [
+      'FIN-0191 "Delete permanently" shows only on a cancelled order and only to super_admin and wh_manager',
+      'FIN-0191 a reason is required, then "Are you sure?", then the delete sends the reason',
+      'FIN-0191 the order page, the list and the batch rows all use the permanent delete dialog',
+    ] },
+    { file: 'client-frontend/src/lib/m14-no-order-delete.unit.spec.ts', kind: 'unit', gate: 'client-frontend', cases: [
+      'FIN-0191 no client code sends a DELETE for an OMS order',
+      'FIN-0191 the order sheet offers Cancel order for a saved order, never Delete',
+    ] },
+    { file: M14E2E, kind: 'e2e', gate: 'e2e', cases: [
+      'FIN-0191 the orders list offers "Delete permanently" on a cancelled order only',
+      'FIN-0191 the client portal offers no delete: a saved order can only be cancelled',
+    ] },
+  ],
   // ---- Milestone 3
   'FIN-0011': [
     { file: 'backend/src/common/finance/product-measurements.unit.spec.ts', kind: 'unit', gate: 'backend', cases: [
@@ -372,10 +438,13 @@ const TESTS = {
     ] },
   ],
   // ---- Milestone 5
-  'FIN-0022': [fe([
-    'FIN-0022 unsaved weight settings are shown as not configured, never as 10 kg / 5 kg',
-    'FIN-0022 the calculator explains which settings are missing',
-  ])],
+  'FIN-0022': [
+    fe([
+      'FIN-0022 unsaved weight settings are shown as not configured, never as 10 kg / 5 kg',
+      'FIN-0022 the calculator explains which settings are missing',
+    ]),
+    flow5(['FIN-0022 FIN-0033 weight settings: Cancel keeps the saved values; a non-USD currency is refused']),
+  ],
   'FIN-0023': [
     unit(POLICY, [
       'FIN-0023 a group with its own weight thresholds uses them; other groups use the global policy',
@@ -385,10 +454,12 @@ const TESTS = {
       'FIN-0023 a custom group sends its own thresholds; the global policy sends none',
       'FIN-0023 an incomplete custom policy example says not configured, never "+$ per kg"',
     ]),
+    flow5(['FIN-0023 a custom weight policy group stays custom after saving; an empty custom policy says not configured']),
   ],
   'FIN-0024': [
     unit(POLICY, ['FIN-0024 no weight policy at all gives no rule (never an invented 10 kg / 5 kg)']),
     db5(['FIN-0024 incomplete weight settings never block: fee 0, marked "was missing" and finance staff notified']),
+    flow5(['FIN-0024 FIN-0031 an order whose fee cannot be calculated is approved with fee 0 and Needs attention says why']),
   ],
   'FIN-0031': [
     db5(['FIN-0031 every fee skip reason is stored on the order marker']),
@@ -398,6 +469,7 @@ const TESTS = {
       'FIN-0031 an unknown or empty reason gives no text',
     ]),
     fe(['FIN-0031 Needs attention says why the fee or carrier cost is missing, in plain words']),
+    flow5(['FIN-0024 FIN-0031 an order whose fee cannot be calculated is approved with fee 0 and Needs attention says why']),
   ],
   'FIN-0026': [
     unit('backend/src/modules/oms/oms-orders-validation-parity.unit.spec.ts', [
@@ -410,8 +482,11 @@ const TESTS = {
   ])],
   'FIN-0029': [unit(ENTRY, ['FIN-0029 an admin CSV import creates each order through the shared create, never approved at import'])],
   'FIN-0030': [unit(ENTRY, ['FIN-0030 an external API order is created through the shared create with no fee of its own'])],
-  'FIN-0032': [db5(['FIN-0032 the fee is recalculated until the order leaves the warehouse, then fixed'])],
-  'FIN-0033': [unit(POLICY, ['FIN-0033 the shipping fee currency is USD only'])],
+  'FIN-0032': [
+    db5(['FIN-0032 the fee is recalculated until the order leaves the warehouse, then fixed']),
+    flow5(['FIN-0032 FIN-0035 the fee is fixed when the order leaves the warehouse; the client never sees cost, rate or margin']),
+  ],
+  'FIN-0033': [unit(POLICY, ['FIN-0033 the shipping fee currency is USD only']), flow5(['FIN-0022 FIN-0033 weight settings: Cancel keeps the saved values; a non-USD currency is refused'])],
   'FIN-0035': [
     unit(CARRIER, [
       'FIN-0035 a manual cost wins over the carrier value and names its source',
@@ -421,6 +496,7 @@ const TESTS = {
     unit('backend/src/modules/client-portal/shared/client-payload-scrub.unit.spec.ts', [
       'FIN-0035 the client timeline never shows carrier cost edits, their cost or their rate',
     ]),
+    flow5(['FIN-0032 FIN-0035 the fee is fixed when the order leaves the warehouse; the client never sees cost, rate or margin']),
   ],
   'FIN-0213': [
     unit(CARRIER, [
@@ -443,6 +519,7 @@ const TESTS = {
   'FIN-0039': [
     db5(['FIN-0039 a shipping fee or carrier cost edit needs a reason and writes a finance audit row']),
     fe(['FIN-0039 a shipping fee or carrier cost change needs a reason of 3 characters or more']),
+    flow5(['FIN-0039 a shipping fee change needs a reason and is recorded']),
   ],
 };
 const EXTRA = {
@@ -2020,7 +2097,7 @@ leaf('FIN-0189', 'FIN-0195', 'Deletion allowed only when no reference makes it u
     cap('Cascades: lines, events, COD and adjustments, OMS returns, batch memberships, inbound allocations.', 'backend/prisma/schema.prisma:2024-2218'),
     q('Allow deletion when every dispatch movement was exactly reversed by a cancel-restore movement?', 'TARGET.md Q-31'),
   ],
-  decisions: ['D-014'],
+  decisions: ['D-014', 'D-040', 'D-041'],
   historicalRefs: ['H-018'],
   verify: DB + ': one refused case per condition; one allowed case.',
 });
@@ -2035,7 +2112,7 @@ leaf('FIN-0190', 'FIN-0195', 'Deletion writes a permanent audit record and remov
     cap('audit_logs hides entries after 730 days (retention), so it cannot be the only record.', M + 'audit-logs/audit-logs.service.ts:452-454'),
     def('delete() writes no audit record; cancel() does.', M + 'oms/oms-orders.service.ts:1851-1859, 1998-2010'),
   ],
-  decisions: ['D-014', 'D-002'],
+  decisions: ['D-014', 'D-002', 'D-041'],
   historicalRefs: ['H-018'],
   verify: DB + ': after delete, no row references the order id and one audit record exists.',
 });
@@ -2049,7 +2126,7 @@ leaf('FIN-0191', 'FIN-0195', 'Who may delete; client-portal delete endpoint', {
     def('DELETE oms/orders/:id has no role guard.', M + 'oms/oms.controller.ts:380-386'),
     def('Client delete allows draft / waiting_for_confirmation but the shared delete requires cancelled.', M + 'client-portal/oms/client-oms-orders.service.ts:370-379'),
   ],
-  decisions: ['D-014'],
+  decisions: ['D-014', 'D-041'],
   verify: 'Guard unit tests + ' + DB + '.',
 });
 
