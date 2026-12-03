@@ -21,6 +21,20 @@ there and the test runs that prove it (Definition of Done points 2, 3 and 5).
 ```
 
 
+## 2026-12-03: Milestone 15 Resource volume, informational (FIN-0151) and FIN-0221 (closes FIN-0034)
+- What changed: usage from stock with products without dimensions flagged (admin plan storage panel,
+  admin invoice storage view, client billing page); the storage preview carries no rate, amount or
+  invoice line type and the "Add to invoice" storage line is removed; the automatic exchange-rate
+  module is retired (no fetch, automatic mode refused, test-source endpoint removed, admin rate only,
+  old automatic rate readable as history). Decisions D-060, D-061. Plan: `milestones/M15-TEST-PLAN.md`.
+- Tests added: backend `m15-resource-volume.unit.spec.ts`, `m15-fx-retired.unit.spec.ts`; finance DB
+  `finance-m15.cases.ts` (3 cases); admin `m15-resource-volume.unit.spec.tsx`; client
+  `m15-storage.unit.spec.ts`; Playwright `m15-resource-volume.spec.ts` (3 flows). Seen failing first:
+  commit 27c57b2 (tests only) failed the backend job on PR #39.
+- QA-suite tests changed on purpose (ids kept): `[E2E-BIL-002]`, storage-usage unit case,
+  `[UT-FX-001..004, 007]`, `[RG-F3-005]`, `[RG-124]`.
+- Runs: tree build and check valid (165 nodes, 0 warnings); CI evidence in PR #39.
+
 ## 2026-12-03: Milestone 8 Billing plan (FIN-0061..0070, 0082, 0083, 0129, 0144, 0215)
 - What changed: plan with subscription, cycle, COD % and one fee rule per order type (migration
   `20270105120000_finance_m8_billing_plan`); fee formula with started steps (`plan-rules.ts`); fee fixed
