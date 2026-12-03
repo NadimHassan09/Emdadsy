@@ -644,6 +644,13 @@ Rules:
   `order_fee_snapshots`) gets the standard row-level security of FIN-0211 (the three policies, ENABLE
   and FORCE, as `finance_missing_values`), guarded by the FIN-0211 unit test and the finance
   database suite; the client allow-list (FIN-0003) still applies on top (leader review, 2026-12-03).
+  Their policies use `fn_finance_is_internal_role()`, whose role list is exactly the app's
+  `INTERNAL_ROLES` (super_admin, wh_manager, wh_operator, finance, viewer, inventory_controller), so a
+  fee or marker written while a viewer or inventory_controller action runs is never refused; the
+  shared `fn_is_internal_role()` of the older tables is unchanged. `finance_missing_values` had the
+  same gap and is fixed by the new migration `20270120120000_finance_rls_internal_roles` (the old
+  migration is not edited). A unit guard keeps the role list equal to `INTERNAL_ROLES`, and a database
+  case proves it with a temporary role without superuser or BYPASSRLS.
 - Approved by / date: delegated by the owner's working rule D-024, 2026-12-03.
 
 ## D-040 Restored stock does not block a permanent deletion (Q-31)

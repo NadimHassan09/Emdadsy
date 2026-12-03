@@ -378,8 +378,8 @@ flowchart LR
 - Verification: Finance database suite (gate backend-db, FIN-0007): cross-company read refused for each new table.
 - Test (unit, gate backend): `backend/src/modules/finance/finance-rls-tables.unit.spec.ts`: FIN-0211 every finance_* table in the schema is listed for row-level security; FIN-0211 every listed table gets the standard policies, ENABLE and FORCE in a migration
 - Test (integration, gate backend-db, test:integration:finance): `backend/src/integration-tests/finance/finance.integration.ts`: FIN-0211 a client principal sees only its own company finance rows
-- Test (unit, gate backend): `backend/src/modules/finance/finance-rls-tables.unit.spec.ts`: FIN-0211 every company-scoped table created by Milestone 8 is listed for row-level security; FIN-0211 every listed billing table gets the standard policies, ENABLE and FORCE in a migration
-- Test (integration, gate backend-db, test:integration:finance): `backend/src/integration-tests/finance/finance-m8.cases.ts`: FIN-0211 a client principal sees only its own company billing plan rows (fee rules, plan changes, fee snapshots)
+- Test (unit, gate backend): `backend/src/modules/finance/finance-rls-tables.unit.spec.ts`: FIN-0211 every company-scoped table created by Milestone 8 is listed for row-level security; FIN-0211 every listed billing table gets the standard policies, ENABLE and FORCE in a migration; FIN-0211 the finance policy role list is exactly the app internal roles; FIN-0211 every finance and billing table uses the finance policies
+- Test (integration, gate backend-db, test:integration:finance): `backend/src/integration-tests/finance/finance-m8.cases.ts`: FIN-0211 a client principal sees only its own company billing plan rows (fee rules, plan changes, fee snapshots); FIN-0211 without the RLS bypass, viewer and inventory_controller may write fee rows and a client never reads another company
 
 ### FIN-0010 Order data completeness: every charge has its inputs
 

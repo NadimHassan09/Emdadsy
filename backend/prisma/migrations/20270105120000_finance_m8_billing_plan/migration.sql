@@ -78,12 +78,44 @@ CREATE UNIQUE INDEX uq_order_fee_snapshots_order ON order_fee_snapshots(order_ki
 CREATE INDEX idx_order_fee_snapshots_company_fixed ON order_fee_snapshots(company_id, fixed_at);
 
 -- FIN-0211 (D-030): the company-scoped billing tables get the standard row-level security.
-CALL apply_rls_policies('billing_plan_fee_rules');
+-- Internal roles are exactly INTERNAL_ROLES of backend/src/common/prisma/tenant-rls.ts, so a fee
+-- written while a viewer or inventory_controller action runs (a dispatch, for example) is never
+-- refused. The shared fn_is_internal_role() of the older tables is left unchanged.
+CREATE OR REPLACE FUNCTION fn_finance_is_internal_role()
+RETURNS BOOLEAN LANGUAGE sql STABLE SECURITY DEFINER
+SET search_path = pg_catalog, public AS $$
+    SELECT current_setting('app.user_role', TRUE) IN
+        ('super_admin','wh_manager','wh_operator','finance','viewer','inventory_controller');
+$$;
+
+CREATE OR REPLACE PROCEDURE apply_finance_rls_policies(p_table TEXT)
+LANGUAGE plpgsql AS $$
+BEGIN
+    EXECUTE format('DROP POLICY IF EXISTS pol_internal_access ON %I', p_table);
+    EXECUTE format('DROP POLICY IF EXISTS pol_client_access ON %I', p_table);
+    EXECUTE format('DROP POLICY IF EXISTS pol_client_boundary ON %I', p_table);
+    EXECUTE format('
+        CREATE POLICY pol_internal_access ON %I
+        AS PERMISSIVE USING (fn_finance_is_internal_role())', p_table);
+    EXECUTE format('
+        CREATE POLICY pol_client_access ON %I
+        AS PERMISSIVE
+        USING (company_id IS NOT NULL AND company_id = fn_session_company_id())',
+        p_table);
+    EXECUTE format('
+        CREATE POLICY pol_client_boundary ON %I
+        AS RESTRICTIVE
+        USING (fn_finance_is_internal_role() OR company_id = fn_session_company_id())',
+        p_table);
+END;
+$$;
+
+CALL apply_finance_rls_policies('billing_plan_fee_rules');
 ALTER TABLE billing_plan_fee_rules ENABLE ROW LEVEL SECURITY;
 ALTER TABLE billing_plan_fee_rules FORCE ROW LEVEL SECURITY;
-CALL apply_rls_policies('billing_plan_changes');
+CALL apply_finance_rls_policies('billing_plan_changes');
 ALTER TABLE billing_plan_changes ENABLE ROW LEVEL SECURITY;
 ALTER TABLE billing_plan_changes FORCE ROW LEVEL SECURITY;
-CALL apply_rls_policies('order_fee_snapshots');
+CALL apply_finance_rls_policies('order_fee_snapshots');
 ALTER TABLE order_fee_snapshots ENABLE ROW LEVEL SECURITY;
 ALTER TABLE order_fee_snapshots FORCE ROW LEVEL SECURITY;

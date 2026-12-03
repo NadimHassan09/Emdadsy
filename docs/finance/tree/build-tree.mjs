@@ -393,8 +393,13 @@ const TESTS = {
     { file: 'backend/src/modules/finance/finance-rls-tables.unit.spec.ts', kind: 'unit', gate: 'backend', cases: [
       'FIN-0211 every company-scoped table created by Milestone 8 is listed for row-level security',
       'FIN-0211 every listed billing table gets the standard policies, ENABLE and FORCE in a migration',
+      'FIN-0211 the finance policy role list is exactly the app internal roles',
+      'FIN-0211 every finance and billing table uses the finance policies',
     ] },
-    M8DB(['FIN-0211 a client principal sees only its own company billing plan rows (fee rules, plan changes, fee snapshots)']),
+    M8DB([
+      'FIN-0211 a client principal sees only its own company billing plan rows (fee rules, plan changes, fee snapshots)',
+      'FIN-0211 without the RLS bypass, viewer and inventory_controller may write fee rows and a client never reads another company',
+    ]),
   ],
   // ---- Milestone 4
   'FIN-0054': [

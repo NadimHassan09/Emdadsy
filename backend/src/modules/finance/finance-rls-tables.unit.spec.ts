@@ -1,7 +1,8 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { BILLING_RLS_TABLES, FINANCE_RLS_TABLES } from './finance-rls-tables';
+import { INTERNAL_ROLES } from '../../common/prisma/tenant-rls';
+import { BILLING_RLS_TABLES, FINANCE_POLICY_TABLES, FINANCE_RLS_TABLES } from './finance-rls-tables';
 
 const prismaDir = join(__dirname, '..', '..', '..', 'prisma');
 
@@ -50,9 +51,24 @@ describe('FIN-0211 Milestone 8 billing tables keep tenant isolation', () => {
   it('FIN-0211 every listed billing table gets the standard policies, ENABLE and FORCE in a migration', () => {
     const sql = allMigrationsSql();
     for (const t of BILLING_RLS_TABLES) {
-      expect(sql).toContain(`CALL apply_rls_policies('${t}')`);
+      expect(sql).toContain(`CALL apply_finance_rls_policies('${t}')`);
       expect(sql).toContain(`ALTER TABLE ${t} ENABLE ROW LEVEL SECURITY`);
       expect(sql).toContain(`ALTER TABLE ${t} FORCE ROW LEVEL SECURITY`);
     }
+  });
+});
+
+describe('FIN-0211 finance policies know every internal role of the app', () => {
+  it('FIN-0211 the finance policy role list is exactly the app internal roles', () => {
+    const sql = allMigrationsSql();
+    const defs = [...sql.matchAll(/FUNCTION fn_finance_is_internal_role\(\)[\s\S]*?IN\s*\(([^)]*)\)/g)];
+    expect(defs.length).toBeGreaterThan(0);
+    const latest = defs[defs.length - 1][1];
+    const roles = [...latest.matchAll(/'([a-z_]+)'/g)].map((m) => m[1]).sort();
+    expect(roles).toEqual([...INTERNAL_ROLES].sort());
+  });
+  it('FIN-0211 every finance and billing table uses the finance policies', () => {
+    const sql = allMigrationsSql();
+    for (const t of FINANCE_POLICY_TABLES) expect(sql).toContain(`CALL apply_finance_rls_policies('${t}')`);
   });
 });

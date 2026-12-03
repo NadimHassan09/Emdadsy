@@ -12,3 +12,6 @@ export const FINANCE_RLS_TABLES = ['finance_missing_values'] as const;
  * not listed here; the client allow-list (FIN-0003) still applies on top.
  */
 export const BILLING_RLS_TABLES = ['billing_plan_fee_rules', 'billing_plan_changes', 'order_fee_snapshots'] as const;
+
+/** D-030: tables whose policies use fn_finance_is_internal_role() (the app's full internal role list). */
+export const FINANCE_POLICY_TABLES = [...FINANCE_RLS_TABLES, ...BILLING_RLS_TABLES] as const;

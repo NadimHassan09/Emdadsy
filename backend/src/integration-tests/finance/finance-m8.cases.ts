@@ -376,6 +376,83 @@ export function m8Cases(prisma: PrismaClient): Case[] {
       },
     },
     {
+      name: 'FIN-0211 without the RLS bypass, viewer and inventory_controller may write fee rows and a client never reads another company',
+      run: async () => {
+        const role = `m8_rls_${randomUUID().replace(/-/g, '').slice(0, 12)}`;
+        const tables = ['order_fee_snapshots', 'billing_plan_changes', 'billing_plan_fee_rules', 'finance_missing_values'];
+        const meta = await prisma.$queryRaw<{ rolsuper: boolean; rolbypassrls: boolean }[]>`SELECT rolsuper, rolbypassrls FROM pg_roles WHERE rolname = current_user`;
+        assert.ok(meta.length === 1, 'the suite knows its own database role');
+        const a = await newCompany();
+        const b = await newCompany();
+        try {
+          await prisma.$executeRawUnsafe(`CREATE ROLE ${role} NOLOGIN NOSUPERUSER NOBYPASSRLS`);
+          for (const t of tables) await prisma.$executeRawUnsafe(`GRANT SELECT, INSERT ON ${t} TO ${role}`);
+          const check = await prisma.$queryRawUnsafe<{ rolsuper: boolean; rolbypassrls: boolean }[]>(
+            `SELECT rolsuper, rolbypassrls FROM pg_roles WHERE rolname = '${role}'`,
+          );
+          assert.deepEqual(check[0], { rolsuper: false, rolbypassrls: false }, 'the probe role cannot bypass RLS');
+
+          const as = <T>(appRole: string, companyId: string, fn: (tx: Prisma.TransactionClient) => Promise<T>) =>
+            prisma.$transaction(async (tx) => {
+              await tx.$executeRawUnsafe(`SET LOCAL ROLE ${role}`);
+              await tx.$executeRaw`SELECT set_config('app.user_role', ${appRole}, true)`;
+              await tx.$executeRaw`SELECT set_config('app.current_company_id', ${companyId}, true)`;
+              return fn(tx);
+            });
+          const planOf = { [a.companyId]: await activePlanId(a.companyId), [b.companyId]: await activePlanId(b.companyId) };
+          const writeFeeRows = (companyId: string) => async (tx: Prisma.TransactionClient) => {
+            // Raw inserts (no RETURNING), the way a dispatch inside the app's tenant context writes them.
+            await tx.$executeRaw`
+              INSERT INTO order_fee_snapshots (company_id, order_kind, order_id, billing_plan_id, rule, weight_kg, units,
+                                               weight_steps, unit_steps, fulfillment_fee, cod_fee_percent)
+              VALUES (${companyId}::uuid, 'oms_order', ${randomUUID()}::uuid, ${planOf[companyId]}::uuid, '{}'::jsonb, 0, 0, 0, 0, 0, 0)`;
+            await tx.$executeRaw`
+              INSERT INTO billing_plan_changes (company_id, billing_plan_id, previous_prices, new_prices, warning)
+              VALUES (${companyId}::uuid, ${planOf[companyId]}::uuid, '{}'::jsonb, '{}'::jsonb, 'rls probe')`;
+            await tx.$executeRaw`
+              INSERT INTO finance_missing_values (company_id, entity_type, entity_id, field, default_value)
+              VALUES (${companyId}::uuid, 'rls_probe', ${randomUUID()}::uuid, 'probe', NULL)`;
+          };
+
+          // Internal app roles (company setting empty, as setTenantRlsContext does): writes succeed.
+          await as('inventory_controller', '', writeFeeRows(a.companyId));
+          await as('viewer', '', writeFeeRows(b.companyId));
+          assert.equal(await prisma.orderFeeSnapshot.count({ where: { companyId: { in: [a.companyId, b.companyId] } } }), 2);
+          assert.equal(await prisma.billingPlanChange.count({ where: { companyId: { in: [a.companyId, b.companyId] } } }), 2);
+
+          // A client of company A reads only company A, in every table.
+          const seen = await as('client_admin', a.companyId, async (tx) => {
+            const out: Record<string, string[]> = {};
+            for (const t of tables) {
+              const rows = await tx.$queryRawUnsafe<{ company_id: string }[]>(
+                `SELECT DISTINCT company_id::text FROM ${t} WHERE company_id = ANY($1::uuid[])`,
+                [a.companyId, b.companyId],
+              );
+              out[t] = rows.map((r) => r.company_id);
+            }
+            return out;
+          });
+          for (const t of tables) assert.deepEqual(seen[t], [a.companyId], `${t}: a client sees only its own company`);
+
+          // ...and cannot write a row for company B.
+          await assert.rejects(
+            as('client_admin', a.companyId, writeFeeRows(b.companyId)),
+            /row-level security/i,
+            'a client cannot write another company row',
+          );
+        } finally {
+          await prisma.financeMissingValue.deleteMany({ where: { entityType: 'rls_probe', companyId: { in: [a.companyId, b.companyId] } } });
+          await prisma.$executeRawUnsafe(`DO $$ BEGIN
+            IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = '${role}') THEN
+              EXECUTE 'DROP OWNED BY ${role}';
+              EXECUTE 'DROP ROLE ${role}';
+            END IF; END $$;`);
+          await a.cleanup();
+          await b.cleanup();
+        }
+      },
+    },
+    {
       name: 'FIN-0062 an active plan without order fee rates is listed once in Needs attention, notifies finance writers and closes when its rates are saved',
       run: async () => {
         const c = await newCompany();

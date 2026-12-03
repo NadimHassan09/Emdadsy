@@ -3,7 +3,7 @@ import { Prisma } from '@prisma/client';
 import { AuthPrincipal } from '../auth/current-user.types';
 import { PrismaService } from './prisma.service';
 
-const INTERNAL_ROLES = new Set<AuthPrincipal['role']>([
+export const INTERNAL_ROLES = new Set<AuthPrincipal['role']>([
   'super_admin',
   'wh_manager',
   'wh_operator',

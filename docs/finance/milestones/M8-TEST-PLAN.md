@@ -19,7 +19,11 @@ price, weight step and price, unit step and price); `billing_plan_changes` (old 
 Row-level security (FIN-0211, D-030 point 11): `billing_plan_fee_rules` (with its own `company_id`),
 `billing_plan_changes` and `order_fee_snapshots` get the standard policies, ENABLE and FORCE in the same
 migration. Tests: unit `finance-rls-tables.unit.spec.ts` (M8 cases); DB "FIN-0211 a client principal sees
-only its own company billing plan rows".
+only its own company billing plan rows". Policies use `fn_finance_is_internal_role()` (exactly the
+app's six internal roles; `finance_missing_values` moved to it by migration
+`20270120120000_finance_rls_internal_roles`). Tests: unit "FIN-0211 the finance policy role list is exactly
+the app internal roles"; DB "FIN-0211 without the RLS bypass, viewer and inventory_controller may write fee
+rows and a client never reads another company" (temporary role, no superuser, no BYPASSRLS, dropped after).
 
 Plans without rates (D-030 point 6): at start-up every active plan with no fee rules is listed once in
 Finance > Needs attention (`billing_plan.fee_rules`), finance writers are notified, and saving the rates
