@@ -21,6 +21,15 @@ there and the test runs that prove it (Definition of Done points 2, 3 and 5).
 ```
 
 
+## 2026-12-03: Milestone 4 follow-up: transaction time limit (FIN-0042)
+- Found by the new browser flows on a fresh stack: on a cold database, the delivery transaction that creates
+  the COD record took just over Prisma's 5 s default. The COD was not created; FIN-0042 stored the
+  failure on the order and Retry COD created it.
+- Change: every interactive transaction now defaults to 20 s to run and 10 s to get a connection
+  (`backend/src/common/prisma/prisma.service.ts`, `TRANSACTION_DEFAULTS`). This is a technical choice made
+  under D-024: the simpler, safer option, with no business rule changed.
+- Test: `prisma-transaction-defaults.unit.spec.ts` (2 cases, registered under FIN-0042).
+
 ## 2026-12-03: Milestone 4 COD lifecycle integrity (implemented locally)
 - What changed: migration `20261231130000_cod_lifecycle` (statuses invalidated and settled, invalidation
   fields, adjustment counter-entry link, order generation error); `cod/cod-lifecycle.ts` (every COD
