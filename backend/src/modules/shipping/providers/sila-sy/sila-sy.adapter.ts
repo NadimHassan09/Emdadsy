@@ -202,7 +202,8 @@ export function mapSilaStatus(raw: string | null | undefined): SilaStatusMapping
       return { normalized: 'in_transit', labelAr: 'جاهزة للاستلام من المندوب', color: 'default' };
     case 'processing':
       // Possession is not defined for `processing` (CAP-51): classified ambiguous, no order change.
-      return { normalized: 'in_transit', labelAr: 'قيد المعالجة', color: 'default' };
+      // The label stays the one staff already know.
+      return { normalized: 'in_transit', labelAr: 'تم تكوين الشحنة', color: 'default' };
     case 'received_by_courier':
       return { normalized: 'in_transit', labelAr: 'استلمها المندوب', color: 'info' };
     case 'at_warehouse':

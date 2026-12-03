@@ -41,7 +41,10 @@ there and the test runs that prove it (Definition of Done points 2, 3 and 5).
   `.github/scripts/docker-compose.e2e.yml`). Changed on purpose: two tests in
   `shipping-tracking.service.unit.spec.ts` (a carrier cancel after dispatch no longer sets failed
   delivery or cancels the order) and one in `sena-express.mapper.unit.spec.ts` (lost / damaged /
-  problem are unknown, not delivery failed).
+  problem are unknown, not delivery failed); also "12. Babel Disposed…" (now flagged) and
+  `babel-cancellation.reconciliation.unit.spec.ts` "8." (a cancel after handover no longer sets
+  failed delivery). All listed with reasons in D-055. The M5 flow helper `randomDestination` no
+  longer falls back to the city name as a town (random "Unknown town" failure).
 - Tree: the ten Milestone 6 leaves done with their tests.
 - Not in Milestone 6: removing polling (FIN-0219) and the per-carrier switch (FIN-0220), both D-023.
 - Runs: GitHub CI on the Milestone 6 PR (see the PR).

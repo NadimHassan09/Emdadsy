@@ -801,3 +801,26 @@ Rules:
   found" is pre-handover only when we deleted it ourselves and the order was not dispatched; otherwise
   it is ambiguous and flagged.
 - Approved by / date: delegated by the owner's working rule D-024, 2026-12-03.
+
+## D-055 Existing tests changed on purpose by Milestone 6
+- Status: approved
+- Date proposed: 2026-12-03
+- Tree nodes: FIN-0199, FIN-0201, FIN-0207
+- Decision: Milestone 6 deliberately changes the expected result of these existing tests, and only
+  that result; every other assertion stays, and none is deleted:
+  - `shipping-tracking.service.unit.spec.ts` "12. Babel Disposed is not a cancellation…": the action
+    is now `carrier_event_ambiguous_flagged` instead of `tracking_recorded:unknown`. Disposed is an
+    unclear outcome (D-016 case 3), so it is recorded and flagged for staff; the order still does not
+    change and the shipment is still not set to failed.
+  - `babel-cancellation.reconciliation.unit.spec.ts` "8. cancellation after handover…": a Babel cancel
+    at out for delivery used to set the order to failed delivery; FIN-0201 / D-016 say a carrier cancel
+    after handover never changes the order, so it is now flagged and the order is not updated at all
+    (stricter than before). The delivered case also accepts the flagged action.
+  - The two earlier changes in `shipping-tracking.service.unit.spec.ts` (cancel after dispatch) and
+    one in `sena-express.mapper.unit.spec.ts` (lost / damaged / problem map to unknown), same reason.
+  - The Sila `processing` label is unchanged (the `sila-sy.adapter.unit.spec.ts` timeline test keeps
+    its expectation): the code keeps the label staff already know.
+  Separately, the M5 browser flow helper `randomDestination` now picks only a city region that has
+  towns; it used to fall back to the city name as a town, which the API refuses at random. No
+  assertion changed.
+- Approved by / date: delegated by the owner's working rule D-024, 2026-12-03.

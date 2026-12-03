@@ -1067,7 +1067,9 @@ describe('ShippingTrackingService', () => {
       normalizedStatus: 'unknown',
       rawPayload: { type: 'Disposed', awb: 'AWB-LIFE' },
     });
-    expect(babel.action).toBe('tracking_recorded:unknown');
+    // Milestone 6 changed this on purpose (D-016 case 3, D-055): Disposed is an unclear outcome, so it
+    // is recorded and flagged for staff instead of only recorded. It still changes nothing.
+    expect(babel.action).toBe('carrier_event_ambiguous_flagged');
     expect(prismaMock.omsOrder.update).not.toHaveBeenCalled();
     expect(prismaMock.carrierShipment.update).not.toHaveBeenCalledWith(
       expect.objectContaining({

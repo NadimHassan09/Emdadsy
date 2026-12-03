@@ -266,12 +266,11 @@ describe('Babel cancellation reconciliation', () => {
       normalizedStatus: 'cancelled',
       rawPayload: { type: 'Cancelled', stage: 'ofd' },
     });
-    expect(ofd.action).toBe('order_carrier_cancelled_failed_delivery');
-    expect(prismaMock.omsOrder.update).toHaveBeenCalledWith(
-      expect.objectContaining({
-        data: expect.objectContaining({ status: 'failed_delivery' }),
-      }),
-    );
+    // Milestone 6 changed this on purpose (FIN-0201, D-016, D-055): a carrier cancel after handover
+    // used to set the order to failed delivery; now it is ambiguous, flagged for staff, and the
+    // order is not changed at all.
+    expect(ofd.action).toBe('carrier_event_ambiguous_flagged');
+    expect(prismaMock.omsOrder.update).not.toHaveBeenCalled();
     expect(prismaMock.omsOrder.update).not.toHaveBeenCalledWith(
       expect.objectContaining({
         data: expect.objectContaining({ status: 'processing' }),
@@ -290,7 +289,7 @@ describe('Babel cancellation reconciliation', () => {
       normalizedStatus: 'cancelled',
       rawPayload: { type: 'Cancelled', stage: 'delivered' },
     });
-    expect(delivered.action).toMatch(/tracking_recorded|order_carrier_cancelled_failed_delivery/);
+    expect(delivered.action).toMatch(/tracking_recorded|order_carrier_cancelled_failed_delivery|carrier_event_ambiguous_flagged/);
     expect(prismaMock.omsOrder.update).not.toHaveBeenCalledWith(
       expect.objectContaining({
         data: expect.objectContaining({ status: 'processing', trackingNumber: null }),
