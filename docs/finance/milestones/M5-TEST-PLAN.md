@@ -105,12 +105,32 @@ fixed, each with a test written first:
 3. **FIN-0035**: the client order timeline listed the carrier cost edits, and their payload carried
    the USD cost, the SYP amount and the rate. The client scrubber now drops carrier-cost events and
    any key containing `carrierCost`.
-4. **FIN-0038**: a loss was written `$-2.00`; it is now `-$2.00 � loss`.
+4. **FIN-0038**: a loss was written `$-2.00`; it is now `-$2.00 · loss`.
 5. **FIN-0023**: the example of an empty custom policy read `+$ per kg started`; it now says
    **Not configured**.
 
 Not clicked in the browser: a calculated (not staff-entered) fee staying fixed when the rate
 changes after dispatch. The database test FIN-0032 covers it.
 
-## Manual check (demo)
-See the checklist in the Milestone 5 PR and PROGRESS-LOG.md.
+## Owner checklist (page -> steps -> expected)
+Logins: admin `superadmin@emdad.example`, client `client@acme.example` (demo password).
+
+| # | Page | Steps | Expected |
+|---|------|-------|----------|
+| 1 | Shipping > Shipping Fee Rates | Open the page with no weight settings saved | Weight policy shows **Not configured**; no 10 kg / +$1 per 5 kg anywhere; the calculator lists the missing settings |
+| 2 | Same, Global Weight & Currency Settings | Change the currency to EUR, press Cancel | The page still shows USD (nothing unsaved stays) |
+| 3 | Same dialog | Save with currency EUR | Refused: "Shipping fees are charged in USD only" |
+| 4 | Same dialog | Save 3 kg included, 1 kg step, $0.5 per step | Table shows "Up to 3 kg, +$0.5 per started 1 kg" |
+| 5 | Add rate group | Acme, Damascus, base $4, Weight policy: Custom 2 kg / 1 kg / $1; save; reopen | Row says "Custom: Up to 2 kg, +$1 per started 1 kg"; the reopened drawer is still Custom 2 / 1 / 1 |
+| 6 | Same drawer, Weight policy step | Empty the custom fields | Example says **Not configured** (never "+$ per kg") |
+| 7 | Test a delivery price | Acme, Damascus, 5 kg | $7.00 (4 + 3 started kg x $1) |
+| 8 | OMS > New order (no weight settings saved) | Create and approve an order | Not blocked; fee 0 |
+| 9 | Finance > Needs attention | Filter shipping fee | The order is listed; **Why** says "The global weight policy is not configured"; the bell notification says it in words |
+| 10 | Order before dispatch | Save weight settings, edit the order | Fee recalculated; the Needs attention row closes |
+| 11 | Order detail, shipping fee Edit | Change the fee without a reason, then with "Agreed with client" | Save disabled without a reason; with it the fee changes and Audit logs show before, after and the reason |
+| 12 | Order detail, carrier cost (carrier sent 300 SYP) | Look at Actual carrier cost | "300.00 SYP · rate needed" |
+| 13 | Carrier cost Edit | Enter only the rate 120 with a reason | "$2.50 (300.00 SYP at 120 SYP/USD, date) · carrier"; margin = fee - 2.50 |
+| 14 | Carrier cost Edit | Enter $9 USD with a reason (fee 8) | "$9.00 · manual"; margin "-$1.00 · loss" in red |
+| 15 | Dispatch an order that has a carrier shipment but no cost | Plan, pick, ship, dispatch | Order shipped; Needs attention lists the carrier cost, Why "The carrier has not sent a cost"; a bulk correction of $3 closes it |
+| 16 | After dispatch | Change the rate group price | The shipped order's fee does not change |
+| 17 | Client portal > the same order | Open the order page and its timeline | The shipping fee shows; no carrier cost, rate, margin or carrier cost events anywhere |
