@@ -943,9 +943,12 @@ Rules:
 - Decision: a cancel invalidates the order's COD with the reason "Order cancelled" (the delivery-revert
   invalidation keeps its own reason). A paid out or settled COD is locked (D-010), so such an order
   cannot be cancelled. While the COD is on a Draft or Issued settlement the cancel is refused until the
-  admin removes the line (D-011 by analogy); that check is one function,
-  `assertOrderMayBeCancelledForSettlement`, which Milestone 10 fills in (until then no settlement
-  tables exist and it allows the cancel). Staff may cancel a Delivered order after a second, explicit
+  admin removes the line (D-011 by analogy), and a line on a Settled settlement refuses it for good.
+  That check is one function, `assertOrderMayBeCancelledForSettlement`
+  (`oms/oms-cancellation.settlement.ts`). It looks at the same lines as the permanent-deletion
+  check (D-041 item 1): lines of the order, its outbound order and its COD that are not removed, on
+  a settlement that is not cancelled. Milestone 10 part A merged first, so the check is real, not a
+  stub. Staff may cancel a Delivered order after a second, explicit
   "Are you sure?" naming the COD; its stock is not restored automatically (the goods are with the
   customer) and staff use "Goods are back" if they come back. The revert of that cancel puts the COD
   back to the status it had before (Pending or Available) only when it is still invalidated by that
@@ -978,4 +981,36 @@ Rules:
   changes neither stock nor ledger; and after a cancel restored the order's stock, a later dispatch of
   the same outbound uses a key with the dispatch attempt (`:attempt:<n>`), so it writes its own ledger
   rows. The first dispatch keeps today's key, so no historical key changes.
+- Approved by / date: delegated by the owner's working rule D-024, 2026-12-04.
+
+## D-097 Existing behaviour Milestone 7 changes on purpose (Milestone 7, FIN-0216, FIN-0187, FIN-0182)
+- Status: approved
+- Date proposed: 2026-12-04
+- Tree nodes: FIN-0216, FIN-0187, FIN-0182
+- Decision:
+  - (1) **Staff may cancel a Delivered order.** Staff means the admin or system actor; a client
+    still may not. Basis: Q-29, P9. The existing transitions test "blocks cancel from delivered"
+    is changed on purpose: it now expects admin allowed and client refused, and its comment cites
+    this decision.
+  - (2) **Client bulk cancel uses the same stages as a single client cancel.** Those stages are
+    Waiting for confirmation, Confirmed waiting for admin approval and Pending approval. It used
+    to allow Waiting for confirmation only. Basis: D-015.
+  - (3) **An outbound cancel now cancels its OMS order.** It uses the system actor and writes the
+    reason "Outbound order X was cancelled by Y.". Before, the rank guard left the OMS order in its
+    old stage.
+  - (4) **A staff cancel, bulk cancel and reject need a reason of at least 3 characters.** Before,
+    a reason was only needed for reject.
+  - No other existing test changes.
+- Approved by / date: delegated by the owner's working rule D-024, 2026-12-04.
+
+## D-098 Carrier events are readable by every staff user (Milestone 6 follow-up, FIN-0209)
+- Status: approved
+- Date proposed: 2026-12-04
+- Tree nodes: FIN-0209
+- Decision: the Milestone 6 owner checklist row 10 says a finance or operator user sees the carrier
+  events of an order without the switch or Mark as reviewed. The browser walk found the whole
+  controller behind `InternalAdminGuard`, so the list was refused. Reading now needs only a staff
+  group (`@Roles(ADMIN, OPERATOR)`, as for the order page). The switch and the review keep
+  `InternalAdminGuard` and the service's own super_admin / wh_manager check. Test:
+  `shipping/carrier-events.controller.unit.spec.ts`.
 - Approved by / date: delegated by the owner's working rule D-024, 2026-12-04.
