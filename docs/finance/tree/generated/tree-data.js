@@ -2370,6 +2370,15 @@ window.PROBLEM_TREE = {
      "cases": [
       "FIN-0042 a failed COD generation shows its reason on the order with Retry COD"
      ]
+    },
+    {
+     "file": "backend/src/common/prisma/prisma-transaction-defaults.unit.spec.ts",
+     "kind": "unit",
+     "gate": "backend",
+     "cases": [
+      "FIN-0042 transactions get at least 15 s to run and 5 s to get a connection",
+      "FIN-0042 the Prisma client is built with those defaults"
+     ]
     }
    ],
    "notes": "",
