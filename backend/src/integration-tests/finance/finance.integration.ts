@@ -758,6 +758,7 @@ async function confirmReceiptOfPartialThenRest() {
   const f = await createDeliveredCodOrder(prisma, { codAmount: '10.00' });
   try {
     const admin = await staff('super_admin');
+    const adminId: string = await seedAdminId(prisma);
     await prisma.omsOrderLine.updateMany({
       where: { omsOrderId: f.orderId },
       data: { requestedQuantity: new Prisma.Decimal(2), unitPrice: new Prisma.Decimal(5), lineTotal: new Prisma.Decimal(10) },
@@ -781,7 +782,7 @@ async function confirmReceiptOfPartialThenRest() {
       await prisma.omsOrderEvent.create({
         data: {
           omsOrderId: f.orderId, companyId: FINANCE_TEST_COMPANY_ID, eventType: 'oms.return_pending_receipt',
-          createdBy: admin.id, payload: { omsReturnId: ret.id, previousStatus: before.status },
+          createdBy: adminId, payload: { omsReturnId: ret.id, previousStatus: before.status },
         },
       });
       return ret.id;
