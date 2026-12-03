@@ -98,6 +98,10 @@ export type CompanyStorageSummary = {
   remainingStorageCbm: string;
   storageUsagePercent: number;
   basis: 'inventory_product_cbm';
+  /** FIN-0151: informational only, never charged. */
+  informational?: true;
+  /** Products in stock without dimensions: counted as 0 m3 (FIN-0151). */
+  missingDimensionProducts?: Array<{ productId: string; sku: string; name: string; quantity: number }>;
 };
 
 export type BillingDashboardSummary = {
@@ -490,9 +494,9 @@ export type StorageUsagePreview = {
   clientId: string;
   clientName: string;
   totalCbm: number;
-  rateUsd: number;
-  amount: number;
-  chargeLineType: string;
+  /** FIN-0151: volume is informational; the preview carries no rate, amount or invoice line type. */
+  informational: true;
+  missingDimensionCount: number;
   lines: Array<{
     productId: string;
     sku: string;

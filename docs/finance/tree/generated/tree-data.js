@@ -56,11 +56,11 @@ window.PROBLEM_TREE = {
    "waitingOn": [],
    "rollup": {
     "proposed": 0,
-    "analysing": 77,
+    "analysing": 75,
     "needs-decision": 0,
     "ready": 0,
     "in-progress": 1,
-    "done": 60,
+    "done": 62,
     "dropped": 6
    }
   },
@@ -1151,11 +1151,11 @@ window.PROBLEM_TREE = {
    ],
    "rollup": {
     "proposed": 0,
-    "analysing": 1,
+    "analysing": 0,
     "needs-decision": 0,
     "ready": 0,
     "in-progress": 0,
-    "done": 17,
+    "done": 18,
     "dropped": 0
    }
   },
@@ -1958,7 +1958,7 @@ window.PROBLEM_TREE = {
    "id": "FIN-0034",
    "kind": "problem",
    "title": "Carrier cost: one stored value per order, internal only",
-   "status": "proposed",
+   "status": "done",
    "parent": "FIN-0020",
    "dependsOn": [],
    "classification": "partial",
@@ -1972,7 +1972,17 @@ window.PROBLEM_TREE = {
    "decisions": [],
    "historicalRefs": [],
    "verify": "",
-   "tests": [],
+   "tests": [
+    {
+     "file": "backend/src/integration-tests/finance/finance-m15.cases.ts",
+     "kind": "integration",
+     "gate": "backend-db",
+     "script": "test:integration:finance",
+     "cases": [
+      "FIN-0221 FIN-0034 an SYP carrier cost converts with the rate an admin entered; an old automatic rate is history only"
+     ]
+    }
+   ],
    "notes": "",
    "depth": 2,
    "children": [
@@ -1987,11 +1997,11 @@ window.PROBLEM_TREE = {
    "waitingOn": [],
    "rollup": {
     "proposed": 0,
-    "analysing": 1,
+    "analysing": 0,
     "needs-decision": 0,
     "ready": 0,
     "in-progress": 0,
-    "done": 5,
+    "done": 6,
     "dropped": 0
    }
   },
@@ -2155,12 +2165,12 @@ window.PROBLEM_TREE = {
    "id": "FIN-0221",
    "kind": "leaf",
    "title": "Retire the automatic exchange-rate module",
-   "status": "analysing",
+   "status": "done",
    "parent": "FIN-0034",
    "dependsOn": [],
    "classification": "partial",
    "why": "Rates are entered by hand (owner P10); an automatic source adds complexity.",
-   "expected": "No automatic rate fetching; SYP conversions use the rate an admin entered; historical rates stay readable.",
+   "expected": "No rate is fetched from the internet: no automatic mode, no custom source, no source test endpoint, no refresh; every SYP conversion uses the rate a super admin entered; an old automatic rate is shown as read-only history and never used (D-061).",
    "affects": [
     "SVC.shipping-fx"
    ],
@@ -2179,11 +2189,41 @@ window.PROBLEM_TREE = {
     }
    ],
    "decisions": [
-    "D-023"
+    "D-023",
+    "D-061"
    ],
    "historicalRefs": [],
-   "verify": "Unit tests (gate backend) for the rule.",
-   "tests": [],
+   "verify": "Unit tests (gate backend) for the rule + Finance database suite (gate backend-db, FIN-0007).",
+   "tests": [
+    {
+     "file": "backend/src/modules/shipping/m15-fx-retired.unit.spec.ts",
+     "kind": "unit",
+     "gate": "backend",
+     "cases": [
+      "FIN-0221 reading the settings never fetches a rate, even for an old automatic row",
+      "FIN-0221 conversions use the rate an admin entered, never the last automatic rate",
+      "FIN-0221 switching to automatic is refused and the source test endpoint is gone",
+      "FIN-0221 no application code imports the retired rate fetchers"
+     ]
+    },
+    {
+     "file": "backend/src/integration-tests/finance/finance-m15.cases.ts",
+     "kind": "integration",
+     "gate": "backend-db",
+     "script": "test:integration:finance",
+     "cases": [
+      "FIN-0221 FIN-0034 an SYP carrier cost converts with the rate an admin entered; an old automatic rate is history only"
+     ]
+    },
+    {
+     "file": "frontend/src/components/billing/m15-resource-volume.unit.spec.tsx",
+     "kind": "unit",
+     "gate": "frontend",
+     "cases": [
+      "FIN-0221 the exchange-rate card offers only the manual rate"
+     ]
+    }
+   ],
    "notes": "",
    "depth": 3,
    "children": [],
@@ -2191,11 +2231,11 @@ window.PROBLEM_TREE = {
    "waitingOn": [],
    "rollup": {
     "proposed": 0,
-    "analysing": 1,
+    "analysing": 0,
     "needs-decision": 0,
     "ready": 0,
     "in-progress": 0,
-    "done": 0,
+    "done": 1,
     "dropped": 0
    }
   },
@@ -8067,11 +8107,11 @@ window.PROBLEM_TREE = {
    ],
    "rollup": {
     "proposed": 0,
-    "analysing": 1,
+    "analysing": 0,
     "needs-decision": 0,
     "ready": 0,
     "in-progress": 0,
-    "done": 0,
+    "done": 1,
     "dropped": 2
    }
   },
@@ -8079,12 +8119,12 @@ window.PROBLEM_TREE = {
    "id": "FIN-0151",
    "kind": "leaf",
    "title": "Consumption from products and quantities in stock",
-   "status": "analysing",
+   "status": "done",
    "parent": "FIN-0150",
    "dependsOn": [],
    "classification": "partial",
    "why": "Missing dimensions count as 0 (108 of 122 products).",
-   "expected": "Consumption computed from stock; products without volume carry the D-009 marker.",
+   "expected": "Consumption = on-hand stock x product volume (stored, or L x W x H / 1e6); a product without a positive length, width and height counts 0 m3 and is listed by name and SKU (D-009 marker) in the admin plan storage panel, the admin invoice storage view and the client billing page; no rate, amount or invoice line is derived from volume (D-060).",
    "affects": [
     "SVC.billing-usage"
    ],
@@ -8097,13 +8137,64 @@ window.PROBLEM_TREE = {
     }
    ],
    "decisions": [
-    "D-009"
+    "D-009",
+    "D-060"
    ],
    "historicalRefs": [
     "H-001"
    ],
    "verify": "Finance database suite (gate backend-db, FIN-0007).",
-   "tests": [],
+   "tests": [
+    {
+     "file": "backend/src/modules/billing/m15-resource-volume.unit.spec.ts",
+     "kind": "unit",
+     "gate": "backend",
+     "cases": [
+      "FIN-0151 consumption is stock x product volume; products without dimensions count 0 and are flagged",
+      "FIN-0151 company usage reports the products without dimensions next to the used volume",
+      "FIN-0151 the admin storage preview is informational: no rate, no amount, no invoice line type"
+     ]
+    },
+    {
+     "file": "backend/src/integration-tests/finance/finance-m15.cases.ts",
+     "kind": "integration",
+     "gate": "backend-db",
+     "script": "test:integration:finance",
+     "cases": [
+      "FIN-0151 consumption is computed from stock; a product without dimensions counts 0 and is flagged",
+      "FIN-0151 the admin storage preview lists consumption and flags, with no price, amount or invoice line type"
+     ]
+    },
+    {
+     "file": "frontend/src/components/billing/m15-resource-volume.unit.spec.tsx",
+     "kind": "unit",
+     "gate": "frontend",
+     "cases": [
+      "FIN-0151 the plan storage panel shows consumption and flags products without dimensions",
+      "FIN-0151 the flag reads correctly for one and many products, and is empty for none",
+      "FIN-0151 no admin screen turns volume into an invoice line or a price"
+     ]
+    },
+    {
+     "file": "client-frontend/src/lib/m15-storage.unit.spec.ts",
+     "kind": "unit",
+     "gate": "client-frontend",
+     "cases": [
+      "FIN-0151 the client flag names how many products are not counted, in English and Arabic",
+      "FIN-0151 the billing page shows the flag next to warehouse capacity and never prices volume"
+     ]
+    },
+    {
+     "file": "frontend/e2e/flows/m15-resource-volume.spec.ts",
+     "kind": "e2e",
+     "gate": "e2e",
+     "cases": [
+      "FIN-0151 the admin plan page shows consumption from stock and flags a product without dimensions",
+      "FIN-0151 the invoice storage view is information only and offers no invoice line",
+      "FIN-0151 the client billing page shows used volume and flags products without dimensions"
+     ]
+    }
+   ],
    "notes": "",
    "depth": 2,
    "children": [],
@@ -8113,11 +8204,11 @@ window.PROBLEM_TREE = {
    "waitingOn": [],
    "rollup": {
     "proposed": 0,
-    "analysing": 1,
+    "analysing": 0,
     "needs-decision": 0,
     "ready": 0,
     "in-progress": 0,
-    "done": 0,
+    "done": 1,
     "dropped": 0
    }
   },
@@ -8205,9 +8296,7 @@ window.PROBLEM_TREE = {
    "depth": 2,
    "children": [],
    "dependents": [],
-   "waitingOn": [
-    "FIN-0151"
-   ],
+   "waitingOn": [],
    "rollup": {
     "proposed": 0,
     "analysing": 0,

@@ -110,14 +110,17 @@ export function BillingOnDemandInvoicePage() {
             onClick={() => {
               void BillingApi.getStorageUsage(companyId, to)
                 .then((r) => {
+                  // FIN-0151: storage volume is information only, never priced.
                   setStorageNote(
-                    `${r.totalCbm.toFixed(3)} m³ × $${r.rateUsd} = $${r.amount.toFixed(2)} (${r.lines.length} SKUs)`,
+                    `${r.totalCbm.toFixed(3)} m³ used (${r.lines.length} SKUs${
+                      r.missingDimensionCount > 0 ? `, ${r.missingDimensionCount} without dimensions` : ''
+                    }); information only, not charged`,
                   );
                 })
                 .catch((e: Error) => toast.error(e.message));
             }}
           >
-            Calculate storage
+            Show storage used
           </Button>
           <Button
             type="button"

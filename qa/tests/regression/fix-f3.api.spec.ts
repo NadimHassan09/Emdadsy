@@ -47,7 +47,7 @@ test.describe('RG F3 — hardening', () => {
   });
 
   test('[RG-F3-005] FX test-source rejects loopback / private / metadata / non-https URLs with 400 @blocking @P0', async () => {
-    note('S: sprint F3 #4 (SSRF)', 'each blocked URL → 400');
+    note('S: sprint F3 #4 (SSRF); FIN-0221 / D-061 removed the test-source endpoint', 'each blocked URL → 400, or 404 now that the endpoint is retired; never fetched');
     const c = await as('SUPERADMIN');
     for (const u of [
       'https://127.0.0.1/rate', 'https://localhost/rate', 'https://169.254.169.254/latest/meta-data',
@@ -58,7 +58,7 @@ test.describe('RG F3 — hardening', () => {
         headers: c.h,
         data: { autoSourceKind: 'custom', customUrl: u },
       });
-      expect(r.status(), u).toBe(400);
+      expect([400, 404], u).toContain(r.status());
     }
   });
 

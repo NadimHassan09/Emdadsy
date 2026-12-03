@@ -699,3 +699,47 @@ Rules:
   order; the client check runs before its cancel, so nothing changes); the OMS order is deleted
   permanently instead.
 - Approved by / date: delegated by the owner's working rule D-024, 2026-12-03.
+
+## D-060 Milestone 15 delegated decisions (resource volume, informational only)
+- Status: approved
+- Date proposed: 2026-12-03
+- Tree nodes: FIN-0150, FIN-0151
+- Context: Q-20 (owner P9: volume is never charged), D-009, D-030 item 10.
+- Decision: (1) consumption = on-hand stock (archived products and empty stock excluded) x product
+  volume: the stored `volume_cbm`, or L x W x H / 1e6 when it is not stored; (2) a product "has no
+  dimensions" when its length, width or height is missing or not positive; it counts 0 m3, is never
+  guessed, and is listed by SKU and name (the D-009 marker for volume); the existing product
+  measurement marker raised after the first inbound (FIN-0011) stays the place where staff are asked to
+  measure; (3) the admin invoice storage view and `GET /billing/storage-usage` become information only:
+  the response carries `informational: true` and the count of products without dimensions, and no
+  longer carries `rateUsd`, `amount` or `chargeLineType`; the "Add to invoice" storage line (priced per
+  m3 from the storage charge rule) is removed; (4) the flag is shown in the admin plan storage panel,
+  the admin invoice storage view and the client billing page next to warehouse capacity; (5) the
+  on-demand storage fee (a flat fee per 30 days from the storage charge rule) is not a volume charge and
+  is unchanged; the plan fields reserved volume and excess volume fee per day stay as data, are not used
+  in any charge (excess lines are retired by the invoice calculation), and are not removed in this
+  milestone; (6) the two QA-suite tests that asserted a priced storage preview (`[E2E-BIL-002]`, the
+  storage-usage unit case in `u-billing-finance`) now assert that no rate or amount is returned; every
+  CBM assertion is kept.
+- Approved by / date: delegated by the owner's working rule D-024, 2026-12-03.
+
+## D-061 Retiring the automatic exchange-rate module (FIN-0221)
+- Status: approved
+- Date proposed: 2026-12-03
+- Tree nodes: FIN-0221, FIN-0034
+- Context: D-023 (owner P10: the SYP rate is entered by an admin; the automatic module is retired), Q-38.
+- Decision: (1) no rate is fetched from the internet: the settings read never refreshes, `PUT
+  /shipping/fx` with mode `automatic` is refused (400), and `POST /shipping/fx/test-source` is removed;
+  (2) every SYP conversion (COD collection, carrier cost, finance accounts, on-demand billing, bulk
+  shipping) uses only the rate a super admin entered (`manualRate`); without one the conversion is
+  refused as before, never guessed; (3) a rate fetched automatically before the retirement stays in the
+  table and is shown read-only as history ("Old automatic rate, history only, not used"); no data is
+  changed or deleted and no migration is needed; a deployment that was in automatic mode needs one
+  manual rate entered on Shipping companies before SYP conversions work again; (4) `fx-source.ts` and
+  `fx-custom-config.ts` stay in the code base only so their existing tests (and the QA suite's) keep
+  running; no application code imports them, which a unit test enforces; the stored custom-source
+  config file is left untouched; (5) the QA-suite tests that asserted automatic refresh, stale automatic
+  rates, the min-change replacement, the custom source save and the test-source endpoint keep their ids
+  and now assert the retired behaviour (no fetch, automatic refused, endpoint gone); (6) FIN-0034 is
+  closed because all its children are done.
+- Approved by / date: delegated by the owner's working rule D-024, 2026-12-03.

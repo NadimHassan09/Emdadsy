@@ -71,8 +71,11 @@ test.describe('UT billing (2.5)', () => {
       { assertCompanyAccess: () => undefined } as any, {} as any);
     const r = await svc.storageUsage({} as any, 'c');
     expect(r.totalCbm).toBe(5);
-    expect(r.rateUsd).toBe(10);
-    expect(r.amount).toBe(50);
+    // FIN-0151 / D-060: volume is informational; the preview carries no rate, amount or invoice line type.
+    expect(r).not.toHaveProperty('rateUsd');
+    expect(r).not.toHaveProperty('amount');
+    expect(r).not.toHaveProperty('chargeLineType');
+    expect((r as any).informational).toBe(true);
     expect(r.lines[1].missingDimensions).toBe(true);
     expect(r.lines[1].warning).toMatch(/Missing dimensions/);
     expect(r.lines[1].cbm).toBe(0);

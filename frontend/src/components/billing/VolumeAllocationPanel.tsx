@@ -1,5 +1,6 @@
 import type { BillingCapacitySummary, CompanyStorageSummary } from '../../api/billing';
 import { formatDecimal } from '../../lib/billing-plan-overview';
+import { missingDimensionsText, VOLUME_INFORMATIONAL_NOTE } from '../../lib/storage-volume';
 
 type Props = {
   capacity?: BillingCapacitySummary;
@@ -30,7 +31,7 @@ export function VolumeAllocationPanel({
   reservedVolume,
   loading,
   title = 'Storage utilization',
-  description = 'Used storage is calculated from current inventory quantity × product volume (CBM). Location dimensions are not used for billing.',
+  description = 'Used storage is calculated from current inventory quantity × product volume (CBM). Location dimensions are not used.',
 }: Props) {
   if (loading) {
     return <p className="text-sm text-text-muted">Loading storage utilization…</p>;
@@ -47,6 +48,7 @@ export function VolumeAllocationPanel({
     storage?.remainingStorageCbm ?? capacity?.remainingStorageCbm ?? capacity?.remainingAllocatableCbm ?? '0';
   const utilization =
     storage?.storageUsagePercent ?? capacity?.storageUsagePercent ?? 0;
+  const missing = storage?.missingDimensionProducts ?? [];
 
   return (
     <section className="rounded-lg border border-border bg-surface-card p-4 shadow-sm">
@@ -58,6 +60,22 @@ export function VolumeAllocationPanel({
         <Stat label="Remaining Storage" value={`${formatDecimal(remaining, 4)} CBM`} />
         <Stat label="Storage Utilization" value={`${Number(utilization).toFixed(1)}%`} />
       </dl>
+      <p className="mt-3 text-xs text-text-muted">{VOLUME_INFORMATIONAL_NOTE}</p>
+      {missing.length > 0 ? (
+        <div
+          role="status"
+          className="mt-3 rounded-md border border-status-warning-border bg-status-warning-bg px-3 py-2 text-sm text-status-warning-fg"
+        >
+          <p className="font-medium">{missingDimensionsText(missing.length)}</p>
+          <ul className="mt-1 list-disc ps-5 text-xs">
+            {missing.slice(0, 20).map((p) => (
+              <li key={p.productId}>
+                <span className="font-mono">{p.sku}</span> {p.name} ({p.quantity} in stock)
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
     </section>
   );
 }
