@@ -1,3 +1,4 @@
+import { COD_AVAILABLE_DISABLE_REASON, disableCarrierUpdatesInTx } from '../shipping/carrier-updates-switch';
 import { isSyrianPound } from '../../common/money/currency';
 import {
   BadRequestException,
@@ -823,6 +824,15 @@ export class CodRecordsService {
             : { codCollectedAt: null, codRemittedAt: null }),
         },
       });
+      // D-023 (Milestone 6): an Available COD stops carrier updates for its order.
+      if (status === 'available') {
+        await disableCarrierUpdatesInTx(tx, {
+          omsOrderId: row.omsOrderId,
+          actorId: null,
+          reason: COD_AVAILABLE_DISABLE_REASON,
+          automatic: true,
+        });
+      }
       return row;
     });
 

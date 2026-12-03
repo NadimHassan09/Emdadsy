@@ -172,10 +172,15 @@ export function mapSilaStatus(raw: string | null | undefined): SilaStatusMapping
         carrierReturnStage: 'returned_to_sender',
       };
     case 'failed':
-    case 'undelivered':
     case 'delivery_failed':
-    case 'rejected':
       return { normalized: 'delivery_failed', labelAr: 'فشل تسليم الشحنة', color: 'error' };
+    case 'rejected':
+    case 'undelivered':
+      // Not in Sila's documentation (D-050): recorded and flagged, never acted on.
+      return { normalized: 'unknown', labelAr: `حالة غير موثقة من صلة: ${status}`, color: 'warning' };
+    case 'lost_compensated':
+      // Final: Sila lost the parcel and compensates. Flagged for staff (ambiguous outcome).
+      return { normalized: 'unknown', labelAr: 'الشحنة مفقودة وتم التعويض', color: 'error' };
     case 'postponed':
     case 'postponed_delivery':
       // A postponement is a movement note. It must not move the OMS order.
@@ -185,21 +190,38 @@ export function mapSilaStatus(raw: string | null | undefined): SilaStatusMapping
     case 'cancelled':
     case 'canceled':
       return { normalized: 'cancelled', labelAr: 'تم إلغاء الشحنة', color: 'error' };
-    case 'processing':
     case 'pending':
     case 'created':
     case 'confirmed':
+    case 'draft':
+    case 'new':
       return { normalized: 'in_transit', labelAr: 'تم تكوين الشحنة', color: 'default' };
+    case 'awaiting_merchant':
+      return { normalized: 'in_transit', labelAr: 'بانتظار التاجر', color: 'default' };
+    case 'ready_for_pickup':
+      return { normalized: 'in_transit', labelAr: 'جاهزة للاستلام من المندوب', color: 'default' };
+    case 'processing':
+      // Possession is not defined for `processing` (CAP-51): classified ambiguous, no order change.
+      return { normalized: 'in_transit', labelAr: 'قيد المعالجة', color: 'default' };
+    case 'received_by_courier':
+      return { normalized: 'in_transit', labelAr: 'استلمها المندوب', color: 'info' };
+    case 'at_warehouse':
+      return { normalized: 'in_transit', labelAr: 'الشحنة في مستودع صلة', color: 'info' };
+    case 'with_distributor':
+      return { normalized: 'in_transit', labelAr: 'الشحنة مع الموزع', color: 'info' };
+    case 'shipped':
+      return { normalized: 'in_transit', labelAr: 'تم شحن الشحنة', color: 'info' };
     case 'in_transit':
     case 'received':
     case 'picked_up':
     case 'at_hub':
       return { normalized: 'in_transit', labelAr: 'الشحنة في الطريق', color: 'info' };
     default:
+      // D-050: an undocumented status never moves the order; it is recorded and flagged.
       return {
-        normalized: 'in_transit',
-        labelAr: status ? `تحديث حالة الشحنة: ${status}` : 'الشحنة في الطريق',
-        color: 'info',
+        normalized: 'unknown',
+        labelAr: status ? `تحديث حالة الشحنة: ${status}` : 'تحديث حالة الشحنة',
+        color: 'warning',
       };
   }
 }

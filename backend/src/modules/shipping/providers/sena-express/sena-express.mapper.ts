@@ -157,8 +157,14 @@ export function mapSenaStatusToNormalized(senaStatus?: string | null): Normalize
     case 'pending':
     case 'awaiting_pickup':
     case 'awaiting_address_confirmation':
+    case 'on_hold':
     case 'customer_confirmed':
     case 'rescheduled':
+    case 'merchant_pickup_scanned':
+    case 'picked_up':
+    case 'warehouse_pickup_received':
+    case 'logistic_partner_assigned':
+    case 'in_transit':
       return 'in_transit';
     case 'out_for_delivery':
       return 'out_for_delivery';
@@ -170,8 +176,12 @@ export function mapSenaStatusToNormalized(senaStatus?: string | null): Normalize
     case 'refused':
     case 'delivery_attempts_completed':
     case 'delivery_failed':
+    case 'reverse_return':
+      // reverse_return = refused at the door: a failed delivery; the return follows with in_return.
       return 'delivery_failed';
     case 'in_return':
+    case 'warehouse_return_received':
+    case 'return_handed_to_courier':
       return 'returning_to_sender';
     case 'returned_to_sender':
     case 'returned':
@@ -181,7 +191,14 @@ export function mapSenaStatusToNormalized(senaStatus?: string | null): Normalize
     case 'shipment_problem':
     case 'damaged':
     case 'lost':
-      return 'delivery_failed';
+    case 'shipment_lost':
+    case 'shipment_damaged':
+    case 'delivered_with_issues':
+    case 'cod_mismatch':
+    case 'under_investigation':
+    case 'out_of_delivery_area':
+      // Milestone 6 (D-050): unclear outcomes are recorded and flagged for staff, never acted on.
+      return 'unknown';
     default:
       return 'unknown';
   }

@@ -1,0 +1,19 @@
+import { IsBoolean, IsOptional, IsString, MaxLength } from 'class-validator';
+
+/** FIN-0209: stop or restart carrier updates for one order. The reason length is checked in the service. */
+export class SetCarrierUpdatesDto {
+  @IsBoolean()
+  enabled!: boolean;
+
+  @IsString()
+  @MaxLength(500)
+  reason!: string;
+}
+
+/** A staff member looked at a flagged carrier event. */
+export class ReviewCarrierEventDto {
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  note?: string;
+}
