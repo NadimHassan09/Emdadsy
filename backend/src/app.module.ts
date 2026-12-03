@@ -41,6 +41,7 @@ import { FinalContractsModule } from './modules/final-contracts/final-contracts.
 import { OmsModule } from './modules/oms/oms.module';
 import { CodModule } from './modules/cod/cod.module';
 import { FinanceModule } from './modules/finance/finance.module';
+import { SettlementsModule } from './modules/settlements/settlements.module';
 import { OmsReturnsModule } from './modules/oms-returns/oms-returns.module';
 import { SettingsModule } from './modules/settings/settings.module';
 import { ShippingModule } from './modules/shipping/shipping.module';
@@ -98,6 +99,7 @@ import { FinancialModule } from './modules/financial/financial.module';
     OmsModule,
     CodModule,
     FinanceModule,
+    SettlementsModule,
     OmsReturnsModule,
     ShippingModule,
     SettingsModule,

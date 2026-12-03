@@ -825,6 +825,62 @@ Rules:
   assertion changed.
 - Approved by / date: delegated by the owner's working rule D-024, 2026-12-03.
 
+## D-070 Milestone 10 part A delegated decisions (settlement foundation)
+- Status: approved
+- Date proposed: 2026-12-03
+- Tree nodes: FIN-0092, FIN-0093, FIN-0095, FIN-0096, FIN-0097, FIN-0098, FIN-0099, FIN-0100, FIN-0101, FIN-0102, FIN-0103, FIN-0104, FIN-0105, FIN-0106, FIN-0189, FIN-0212, FIN-0214
+- Decision: (1) go-live switch (FIN-0212, R1): one server setting `FINANCE_SETTLEMENTS_ENABLED`, off
+  unless `true`/`1`/`yes`/`on`; off, every settlement route (admin `/finance/settlements`, client
+  `/client/settlements`) answers 404 as if absent and the service refuses before touching the
+  database; `GET /finance/features` tells the admin app whether to show the Settlements menu;
+  `assertLegacyFinanceWritable()` is ready for Milestone 13 to refuse the retired invoice, ledger and
+  payout writes once the switch is on (not wired yet, so FIN-0212 stays in progress); compose passes
+  the setting with default `false`, only the throwaway e2e stack turns it on. (2) Data model
+  (FIN-0092): `settlements` (number `STL-YYYY-NNNNN` from a database sequence, client, optional
+  period, status, totals, payment reference, who and when per step), `settlement_lines` (type,
+  source type and id, COD record, fixed amounts, admin-only carrier cost and rule snapshot, reason,
+  corrected line, removal who/when/why) and `settlement_events` (the history); all three carry the
+  finance row-level security of D-030 (policies, ENABLE, FORCE), guarded by the FIN-0211 unit test and a
+  database case with a role without BYPASSRLS. (3) One active line per item (FIN-0093): partial unique
+  indexes on (source type, source id) and on the COD record over lines that are not removed; a
+  duplicate answers 409 naming the conflict, also when two drafts add the same item at once. (4) Money
+  (FIN-0097): line net = COD - (fulfillment + shipping + COD fee + subscription) +
+  adjustment, every amount half-up to cents per line, totals are sums of the active lines; the client
+  reads net (+ = Emdad owes the client), the admin reads -net; totals are recomputed after every line
+  change. (5) Lifecycle (FIN-0098, FIN-0100, FIN-0101): only Draft -> Issued -> Settled and Draft or
+  Issued -> Cancelled; a Draft may also be cancelled (with a reason, like Issued); cancelling removes
+  every active line ("Settlement cancelled: <reason>") so the items are eligible again; Settled and
+  Cancelled never change; database triggers refuse any other move, any change to a settled or
+  cancelled settlement or its lines, any delete of a settlement or line, and re-adding a removed line
+  (a new line is added instead). Issue refuses an empty settlement. (6) Edits on an Issued settlement
+  (FIN-0102) need a reason of 3+ characters and are listed in the history the client sees; draft-time
+  history stays internal. (7) Custom lines (FIN-0096): description, signed amount (never 0), reason;
+  correction lines (FIN-0099, D-003) only for a line of a Settled settlement of the same client, linked
+  to it, added to a Draft or Issued settlement. (8) Source changes (FIN-0104) are reviewed lazily, on
+  "Check sources", issue and settle: a Draft line takes the source's current amounts (an edited
+  shipping fee is kept); an Issued line is only flagged; a line whose COD is no longer Available or
+  whose item is no longer eligible is flagged in both; issue and settle are refused while a line is
+  flagged; "Apply source change" (reason required) updates an Issued line, otherwise the admin removes
+  it. A manual COD correction is allowed while the COD is on a Draft (the line follows) and refused on
+  an Issued settlement (Q-04). (9) Settling (FIN-0105, D-010): in one transaction, with the settlement
+  row locked, the settlement becomes Settled with its payment reference, then each COD on it becomes
+  `settled` with the settlement link, who and when, and its order's COD status follows; database
+  triggers then refuse any status, amount, order, company or link change and any delete of a settled
+  COD and any new adjustment on it, from any path, and a COD becomes `settled` only through a Settled
+  settlement of its own company. (10) COD hooks stay in `cod-records.service.ts` only (lock and settle,
+  no change to `cod-lifecycle.ts`, Milestone 6 overlap): Available -> Pending is refused while the COD
+  is on a Draft or Issued line, naming the settlement (FIN-0106, D-011). (11) Shipping fee edit
+  (FIN-0214): on an OMS order line of a Draft or Issued settlement, with a reason; the line, the
+  totals and the margin follow, the order keeps the new fee as a manual override, and one
+  `finance.shipping_fee.adjusted` audit row is written. (12) Part B boundary (FIN-0094): the
+  settlement module consumes an `EligibilitySource` (list, resolve) under the
+  `SETTLEMENT_ELIGIBILITY_SOURCE` token; until Milestone 9 eligibility is plugged in, the default
+  source offers nothing, so only custom and correction lines can be added in the app, and every leaf
+  that depends on FIN-0094 stays in progress. (13) D-041 item 1: an OMS order that was ever on a
+  settlement line (order, outbound or COD; active or removed) cannot be deleted permanently.
+  (14) No carried-forward amounts (FIN-0103): a settlement total is the sum of its own lines only.
+- Approved by / date: delegated by the owner's working rule D-024, 2026-12-03.
+
 ## D-090 Cancellation reason and the cancellation record (Milestone 7)
 - Status: approved
 - Date proposed: 2026-12-04

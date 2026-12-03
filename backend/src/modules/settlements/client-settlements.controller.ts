@@ -1,0 +1,131 @@
+import { Controller, Get, NotFoundException, Param, ParseUUIDPipe, UseGuards } from '@nestjs/common';
+import { Prisma, SettlementLine } from '@prisma/client';
+
+import { ClientPrincipal } from '../../common/auth/client-principal.types';
+import { AuthPrincipal } from '../../common/auth/current-user.types';
+import { Public } from '../../common/auth/public.decorator';
+import { RequiresSettlements } from '../../common/finance/go-live-switch';
+import { PrismaService } from '../../common/prisma/prisma.service';
+import { withTenantRls } from '../../common/prisma/tenant-rls';
+import { ClientUser } from '../client-portal/auth/client-user.decorator';
+import { JwtClientAuthGuard } from '../client-portal/auth/jwt-client-auth.guard';
+import { presentNet, whoOwes } from './settlement-rules';
+
+/** I-04: the client never sees a Draft; Cancelled stays visible only if it had been Issued. */
+const CLIENT_VISIBLE: Prisma.SettlementWhereInput = {
+  OR: [{ status: { in: ['issued', 'settled'] } }, { status: 'cancelled', issuedAt: { not: null } }],
+};
+
+function asPrincipal(client: ClientPrincipal): AuthPrincipal {
+  return {
+    id: client.id,
+    companyId: client.companyId,
+    role: client.role,
+    tenantScope: 'restricted',
+    authorizedCompanyIds: [client.companyId],
+  };
+}
+
+const money = (d: Prisma.Decimal) => d.toFixed(2);
+
+/** Allow-listed client view (no carrier cost, rule snapshot or staff ids). Client sign: + = Emdad owes you. */
+export function clientSettlementView(s: {
+  id: string;
+  number: string;
+  status: string;
+  periodFrom: Date | null;
+  periodTo: Date | null;
+  issuedAt: Date | null;
+  settledAt: Date | null;
+  cancelledAt: Date | null;
+  cancelReason: string | null;
+  paymentReference: string | null;
+  codTotal: Prisma.Decimal;
+  chargesTotal: Prisma.Decimal;
+  adjustmentsTotal: Prisma.Decimal;
+  net: Prisma.Decimal;
+}) {
+  return {
+    id: s.id,
+    number: s.number,
+    status: s.status,
+    periodFrom: s.periodFrom,
+    periodTo: s.periodTo,
+    issuedAt: s.issuedAt,
+    settledAt: s.settledAt,
+    cancelledAt: s.cancelledAt,
+    cancelReason: s.cancelReason,
+    paymentReference: s.paymentReference,
+    codTotal: money(s.codTotal),
+    chargesTotal: money(s.chargesTotal),
+    adjustmentsTotal: money(s.adjustmentsTotal),
+    net: presentNet(s.net, 'client').toFixed(2),
+    whoOwes: whoOwes(s.net),
+  };
+}
+
+export function clientLineView(l: SettlementLine) {
+  return {
+    id: l.id,
+    lineType: l.lineType,
+    sourceType: l.sourceType,
+    sourceId: l.sourceId,
+    description: l.description,
+    occurredAt: l.occurredAt,
+    codAmount: money(l.codAmount),
+    fulfillmentFee: money(l.fulfillmentFee),
+    shippingFee: money(l.shippingFee),
+    codFee: money(l.codFee),
+    subscriptionFee: money(l.subscriptionFee),
+    adjustment: money(l.adjustment),
+    net: money(l.net),
+    reason: l.reason,
+    correctsLineId: l.correctsLineId,
+    removedAt: l.removedAt,
+    removeReason: l.removeReason,
+  };
+}
+
+/** `GET /api/client/settlements`: the signed-in client's own Issued, Settled (and cancelled-after-issue) settlements. */
+@Public()
+@UseGuards(JwtClientAuthGuard)
+@RequiresSettlements()
+@Controller('client/settlements')
+export class ClientSettlementsController {
+  constructor(private readonly prisma: PrismaService) {}
+
+  @Get()
+  async list(@ClientUser() client: ClientPrincipal) {
+    return withTenantRls(this.prisma, asPrincipal(client), async (tx) => {
+      const rows = await tx.settlement.findMany({
+        where: { companyId: client.companyId, ...CLIENT_VISIBLE },
+        orderBy: [{ issuedAt: 'desc' }, { id: 'desc' }],
+        take: 200,
+      });
+      return { items: rows.map(clientSettlementView) };
+    });
+  }
+
+  @Get(':id')
+  async get(@ClientUser() client: ClientPrincipal, @Param('id', ParseUUIDPipe) id: string) {
+    return withTenantRls(this.prisma, asPrincipal(client), async (tx) => {
+      const s = await tx.settlement.findFirst({
+        where: { id, companyId: client.companyId, ...CLIENT_VISIBLE },
+        include: {
+          lines: { orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] },
+          // FIN-0102: the client sees the history from issue on (draft work stays internal).
+          events: { orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] },
+        },
+      });
+      if (!s) throw new NotFoundException('Settlement not found.');
+      const issuedAt = s.issuedAt ?? new Date(8.64e15);
+      return {
+        ...clientSettlementView(s),
+        lines: s.lines.filter((l) => !l.removedAt || l.removedAt >= issuedAt).map(clientLineView),
+        events: s.events
+          .filter((e) => e.createdAt >= issuedAt || e.action === 'issued')
+          .map((e) => ({ action: e.action, reason: e.reason, lineId: e.lineId, createdAt: e.createdAt })),
+      };
+    });
+  }
+}

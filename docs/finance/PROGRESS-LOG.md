@@ -59,6 +59,32 @@ there and the test runs that prove it (Definition of Done points 2, 3 and 5).
     `m14-delete-cancelled-orders.spec.ts` FIN-0191.
 - Not verified by hand: the text of the native confirm dialogs (pane limit; the e2e checks it).
 
+## 2026-12-03: Milestone 10 part A Settlement foundation (FIN-0212, FIN-0092..FIN-0106, FIN-0214)
+- What changed: settlements, lines and history behind the go-live switch `FINANCE_SETTLEMENTS_ENABLED`
+  (off = 404); `settlements` module (admin `/finance/settlements`, client `/client/settlements`,
+  `GET /finance/features`); one active line per item enforced by partial unique indexes; Draft -> Issued
+  -> Settled / Cancelled guarded by triggers; settling settles and locks its CODs (trigger); COD hooks in
+  `cod-records.service.ts` (D-011, Q-04); lazy source review (FIN-0104); shipping-fee edit with audit
+  (FIN-0214); `EligibilitySource` boundary for part B (FIN-0094); settlement lines block permanent
+  order deletion (D-041 item 1). Admin: Settlements list and detail pages, menu shown only while the
+  switch is on. Migration `20270125120000_finance_m10a_settlements` (additive). Decision D-070. Test
+  plan `milestones/M10A-TEST-PLAN.md`.
+- Tests added: backend unit `settlements.m10a.unit.spec.ts` (20) and 2 FIN-0092 cases in
+  `finance-rls-tables.unit.spec.ts`; DB `finance-m10a.cases.ts` (15); admin
+  `settlements.m10a.unit.spec.ts` (7); browser flows `e2e/flows/m10-settlements.spec.ts` (3).
+- Failed before the fix: not practical (new feature; the tables and routes did not exist).
+- Runs after the fix: backend settlements unit 20 passed; finance DB suite 64/64 on the first push
+  (CI run 47141448704), all M10 cases included; admin settlements and finance-access specs 15 passed.
+- CI: PR #38, run 47194630144 (after merging develop with M6): every job green.
+- Browser (demo, switch on, 2026-12-03): Settlements menu shown; draft STL-2026-00001 for Acme with
+  +50 / -10 custom lines = net 40.00 "Emdad owes the client $40.00"; Add refused without a reason;
+  Issued: Remove disabled without a reason; settled with a payment reference, no edit controls left,
+  history ends with Settled; STL-2026-00002: -5 / +20, issued, the +20 line removed with reason
+  "entered twice" (net -5.00, "Client owes Emdad $5.00", in history), cancelled with "wrong period".
+- Not verified: FIN-0094 and everything that needs real eligible items in the app (part B); the
+  Milestone 13 wiring of `assertLegacyFinanceWritable()`; the client portal settlement pages
+  (Milestone 11, the API exists).
+
 ## 2026-12-03: Milestone 6 Carrier events (FIN-0199..0203, FIN-0205..0209)
 - What changed: every carrier event is classified pre-handover / post-handover / ambiguous by
   `shipping/carrier-event-classification.ts` (each carrier's documented vocabulary) and stored with its

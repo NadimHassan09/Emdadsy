@@ -1,0 +1,60 @@
+/**
+ * Milestone 10 part A / part B boundary.
+ *
+ * Part A (this module) owns the settlement, its lines and their lifecycle. It never decides what is
+ * eligible. Part B (Milestone 9 eligibility + the FIN-0094 draft builder) provides an
+ * `EligibilitySource` under the `SETTLEMENT_ELIGIBILITY_SOURCE` token; until then the default source
+ * lists nothing, so only custom and correction lines can be added.
+ *
+ * Contract for part B:
+ *  - `list` returns the eligible items of one client that are not on any settlement line that is not
+ *    removed (the database also refuses a second active line, FIN-0093), optionally within a period.
+ *  - `resolve` returns the current state of one item (for adding it, and for FIN-0104 refresh and
+ *    review), or null when it is no longer eligible. Amounts are the fixed amounts (D-004), never
+ *    recomputed from today's plan.
+ *  - Every amount is in USD; `carrierCost` is internal and never shown to the client.
+ */
+import { SettlementLineType } from '@prisma/client';
+
+export const SETTLEMENT_ELIGIBILITY_SOURCE = Symbol('SETTLEMENT_ELIGIBILITY_SOURCE');
+
+/** What a line points to: `oms_order`, `inbound_order`, `outbound_order` or `billing_cycle`. */
+export type EligibleSourceType = 'oms_order' | 'inbound_order' | 'outbound_order' | 'billing_cycle';
+
+export type EligibleItemRef = { sourceType: EligibleSourceType; sourceId: string };
+
+export type EligibleItem = EligibleItemRef & {
+  lineType: Exclude<SettlementLineType, 'custom' | 'correction'>;
+  companyId: string;
+  description: string;
+  /** When the item became chargeable (left the warehouse, COD available, cycle start...). */
+  occurredAt: Date;
+  /** The COD the line settles (OMS orders with an Available COD only). */
+  codRecordId?: string | null;
+  codAmount?: string | number;
+  fulfillmentFee?: string | number;
+  shippingFee?: string | number;
+  codFee?: string | number;
+  subscriptionFee?: string | number;
+  carrierCost?: string | number | null;
+  /** The billing rule that produced the amounts (FIN-0092, R-062). */
+  ruleSnapshot: Record<string, unknown>;
+};
+
+export type EligibilityPeriod = { from?: Date | null; to?: Date | null };
+
+export interface EligibilitySource {
+  list(companyId: string, period?: EligibilityPeriod): Promise<EligibleItem[]>;
+  resolve(companyId: string, ref: EligibleItemRef): Promise<EligibleItem | null>;
+}
+
+/** Until Milestone 9 eligibility is plugged in: nothing is eligible. */
+export class NoEligibilitySource implements EligibilitySource {
+  async list(): Promise<EligibleItem[]> {
+    return [];
+  }
+
+  async resolve(): Promise<EligibleItem | null> {
+    return null;
+  }
+}

@@ -1,0 +1,179 @@
+import { useMutation, useQuery } from '@tanstack/react-query';
+import { useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+
+import { Card, ListPageHeader } from '@ds';
+
+import { CompaniesApi } from '../../api/companies';
+import { SettlementsApi, type Settlement, type SettlementStatus } from '../../api/settlements';
+import { useAuth } from '../../auth/AuthContext';
+import { Button } from '../../components/Button';
+import { Column, DataTable } from '../../components/DataTable';
+import { useToast } from '../../components/ToastProvider';
+import { adminOwesText, SETTLEMENT_STATUS_LABEL } from '../../lib/settlements';
+
+const PAGE_SIZE = 25;
+const WRITERS = new Set(['super_admin', 'wh_manager', 'finance']);
+
+export function apiErrorMessage(err: unknown, fallback: string): string {
+  const e = err as { response?: { data?: { error?: { message?: string }; message?: string | string[] } } };
+  const m = e.response?.data?.error?.message ?? e.response?.data?.message;
+  return Array.isArray(m) ? m.join(' ') : m ?? fallback;
+}
+
+/** Milestone 10 part A (FIN-0092): the admin settlement list; only reachable while the switch is on. */
+export function SettlementsPage() {
+  const isArabic =
+    typeof window !== 'undefined' &&
+    (window.localStorage.getItem('wms-ui-language') === 'AR' || document.documentElement.dir === 'rtl');
+  const t = (en: string, ar: string) => (isArabic ? ar : en);
+  const toast = useToast();
+  const navigate = useNavigate();
+  const { user } = useAuth();
+  const canWrite = !!user?.role && WRITERS.has(user.role);
+
+  const [status, setStatus] = useState<SettlementStatus | ''>('');
+  const [companyId, setCompanyId] = useState('');
+  const [page, setPage] = useState(1);
+  const [newCompanyId, setNewCompanyId] = useState('');
+  const [periodFrom, setPeriodFrom] = useState('');
+  const [periodTo, setPeriodTo] = useState('');
+
+  const params = { status: status || undefined, companyId: companyId || undefined, page, limit: PAGE_SIZE };
+  const list = useQuery({ queryKey: ['finance', 'settlements', params], queryFn: () => SettlementsApi.list(params) });
+  const companiesQuery = useQuery({ queryKey: ['companies', 'settlements'], queryFn: () => CompaniesApi.list() });
+
+  const create = useMutation({
+    mutationFn: () =>
+      SettlementsApi.create({
+        companyId: newCompanyId,
+        periodFrom: periodFrom || undefined,
+        periodTo: periodTo || undefined,
+      }),
+    onSuccess: (s) => {
+      toast.success(t(`Draft ${s.number} created.`, `تم إنشاء المسودة ${s.number}.`));
+      navigate(`/finance/settlements/${s.id}`);
+    },
+    onError: (err) => toast.error(apiErrorMessage(err, t('Could not create the draft.', 'تعذر إنشاء المسودة.'))),
+  });
+
+  const columns: Column<Settlement>[] = [
+    {
+      header: t('Number', 'الرقم'),
+      accessor: (s) => (
+        <Link className="font-medium text-brand-600 underline" to={`/finance/settlements/${s.id}`}>
+          {s.number}
+        </Link>
+      ),
+    },
+    { header: t('Client', 'العميل'), accessor: (s) => s.company?.name ?? '—' },
+    { header: t('Status', 'الحالة'), accessor: (s) => t(SETTLEMENT_STATUS_LABEL[s.status].en, SETTLEMENT_STATUS_LABEL[s.status].ar) },
+    { header: t('Lines', 'السطور'), accessor: (s) => s.lineCount ?? 0 },
+    { header: t('Amount', 'المبلغ'), accessor: (s) => <span data-testid="settlement-row-amount">{adminOwesText(s.adminAmount, s.whoOwes, isArabic)}</span> },
+    { header: t('Created', 'تاريخ الإنشاء'), accessor: (s) => new Date(s.createdAt).toLocaleDateString() },
+  ];
+
+  return (
+    <div className="space-y-4">
+      <ListPageHeader
+        title={t('Settlements', 'التسويات')}
+        icon="fa-scale-balanced"
+        subtitle={t(
+          'One settlement per client and period: COD collected less charges. A Draft is internal; Issued is shown to the client; Settled is final.',
+          'تسوية لكل عميل وفترة: التحصيل ناقص الرسوم. المسودة داخلية؛ الصادرة تظهر للعميل؛ المسددة نهائية.',
+        )}
+      />
+
+      {canWrite && (
+        <Card>
+          <div className="flex flex-wrap items-end gap-3 p-3">
+            <label className="flex flex-col gap-1 text-sm">
+              {t('Client', 'العميل')}
+              <select
+                data-testid="settlement-new-company"
+                className="rounded-md border border-border-subtle bg-surface px-2 py-1"
+                value={newCompanyId}
+                onChange={(e) => setNewCompanyId(e.target.value)}
+              >
+                <option value="">{t('Choose a client', 'اختر عميلاً')}</option>
+                {(companiesQuery.data ?? []).map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="flex flex-col gap-1 text-sm">
+              {t('From', 'من')}
+              <input type="date" className="rounded-md border border-border-subtle bg-surface px-2 py-1" value={periodFrom} onChange={(e) => setPeriodFrom(e.target.value)} />
+            </label>
+            <label className="flex flex-col gap-1 text-sm">
+              {t('To', 'إلى')}
+              <input type="date" className="rounded-md border border-border-subtle bg-surface px-2 py-1" value={periodTo} onChange={(e) => setPeriodTo(e.target.value)} />
+            </label>
+            <Button type="button" data-testid="settlement-create" disabled={!newCompanyId || create.isPending} onClick={() => create.mutate()}>
+              {t('New draft', 'مسودة جديدة')}
+            </Button>
+          </div>
+        </Card>
+      )}
+
+      <Card>
+        <div className="flex flex-wrap items-end gap-3 p-3">
+          <label className="flex flex-col gap-1 text-sm">
+            {t('Status', 'الحالة')}
+            <select
+              className="rounded-md border border-border-subtle bg-surface px-2 py-1"
+              value={status}
+              onChange={(e) => {
+                setStatus(e.target.value as SettlementStatus | '');
+                setPage(1);
+              }}
+            >
+              <option value="">{t('All', 'الكل')}</option>
+              {(Object.keys(SETTLEMENT_STATUS_LABEL) as SettlementStatus[]).map((s) => (
+                <option key={s} value={s}>
+                  {t(SETTLEMENT_STATUS_LABEL[s].en, SETTLEMENT_STATUS_LABEL[s].ar)}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="flex flex-col gap-1 text-sm">
+            {t('Client', 'العميل')}
+            <select
+              className="rounded-md border border-border-subtle bg-surface px-2 py-1"
+              value={companyId}
+              onChange={(e) => {
+                setCompanyId(e.target.value);
+                setPage(1);
+              }}
+            >
+              <option value="">{t('All clients', 'كل العملاء')}</option>
+              {(companiesQuery.data ?? []).map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+      </Card>
+
+      <DataTable
+        columns={columns}
+        rows={list.data?.items ?? []}
+        rowKey={(s) => s.id}
+        loading={list.isLoading}
+        empty={t('No settlements yet.', 'لا توجد تسويات بعد.')}
+        serverPagination={{
+          page,
+          pageSize: PAGE_SIZE,
+          total: list.data?.total ?? 0,
+          onPageChange: setPage,
+          onPageSizeChange: () => undefined,
+          pageSizeOptions: [PAGE_SIZE],
+        }}
+      />
+    </div>
+  );
+}
