@@ -178,7 +178,8 @@ test.describe('M5 shipping fee (browser)', () => {
     await expect(drawer.locator('input[type="number"]').nth(0)).toHaveValue('2');
     await expect(drawer.locator('input[type="number"]').nth(1)).toHaveValue('1');
     await expect(drawer.locator('input[type="number"]').nth(2)).toHaveValue('1');
-    await drawer.getByRole('button', { name: 'Cancel', exact: true }).click();
+    await drawer.getByRole('button', { name: 'Close' }).click();
+    await expect(drawer).toBeHidden();
 
     // The saved policy is the one the fee calculation uses: 5 kg = 4 + 3 started kg x $1.
     const quote = await api<any>(request, 'POST', '/shipping/fee-rates/preview', {
@@ -259,7 +260,9 @@ test.describe('M5 shipping fee (browser)', () => {
     const detail = client.waitForResponse((r) => r.url().endsWith(`/oms/orders/${order.orderId}`) && r.request().method() === 'GET');
     await client.goto(`/ecommerce-orders/${order.orderId}`);
     const body = await (await detail).text();
-    expect(body).not.toMatch(/carrierCost|carrier_cost|margin|fxRate|costUsd/i);
+    // Exact JSON keys: the client's own COD fields (codFxRate) are not carrier cost data.
+    expect(body).not.toMatch(/"(\w*carrierCost\w*|\w*carrier_cost\w*|\w*[mM]argin\w*|fxRate|costUsd|carrierShipments|rawResultMeta)"/i);
+    expect(body).not.toContain('carrier_cost_adjusted');
     await expect(client.getByText('Shipping fee', { exact: true }).first()).toBeVisible();
     await expect(client.locator('main')).not.toContainText(/carrier cost|margin|SYP\/USD/i);
     await clientCtx.close();
