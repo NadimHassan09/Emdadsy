@@ -743,6 +743,7 @@ flowchart LR
 - Verification: Finance database suite (gate backend-db, FIN-0007).
 - Test (integration, gate backend-db, test:integration:finance): `backend/src/integration-tests/finance/finance.integration.ts`: FIN-0042 a failed COD generation is stored, notified and retried
 - Test (unit, gate frontend): `frontend/src/components/oms/m4-cod-lifecycle.unit.spec.tsx`: FIN-0042 a failed COD generation shows its reason on the order with Retry COD
+- Test (unit, gate backend): `backend/src/common/prisma/prisma-transaction-defaults.unit.spec.ts`: FIN-0042 transactions get at least 15 s to run and 5 s to get a connection; FIN-0042 the Prisma client is built with those defaults
 
 ### FIN-0043 Staff switch only Pending <-> Available; no manual Paid Out
 
