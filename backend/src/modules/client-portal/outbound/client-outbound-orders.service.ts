@@ -12,7 +12,7 @@ import { assertClientMayChangeWmsOrder } from '../shared/client-order-lock';
 import { UpdateClientOutboundOrderDto } from './dto/update-client-outbound-order.dto';
 import { CreateOutboundOrderDto } from '../../outbound/dto/create-outbound.dto';
 import { ListOutboundQueryDto } from '../../outbound/dto/list-outbound-query.dto';
-import { OutboundService } from '../../outbound/outbound.service';
+import { OutboundService, assertOutboundNotLinkedToOmsOrder } from '../../outbound/outbound.service';
 import {
   CLIENT_OUTBOUND_IN_PROGRESS_STATUSES,
   ClientListOutboundQueryDto,
@@ -181,6 +181,8 @@ export class ClientOutboundOrdersService {
     const order = await this.outbound.findById(id, principal);
     if (order.companyId !== client.companyId) throw new NotFoundException('Outbound order not found.');
     assertClientMayChangeWmsOrder(order.status);
+    // FIN-0189: checked before the cancel, so a refused delete changes nothing.
+    await assertOutboundNotLinkedToOmsOrder(this.prisma, id);
     await this.outbound.cancel(id, principal);
     return this.outbound.remove(id, principal);
   }

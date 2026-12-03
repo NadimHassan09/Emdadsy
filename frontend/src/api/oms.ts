@@ -1102,8 +1102,19 @@ export const OmsApi = {
     return api.patch<OmsOrderDetail>(`/oms/orders/${id}`, input).then((r) => r.data);
   },
 
-  delete(id: string) {
-    return api.delete<{ ok: boolean }>(`/oms/orders/${id}`).then((r) => r.data);
+  /** FIN-0189: what would block a permanent deletion of this order. */
+  deleteCheck(id: string) {
+    return api.get<OmsOrderDeleteCheck>(`/oms/orders/${id}/delete-check`).then((r) => r.data);
+  },
+
+  /** FIN-0189..0191: permanent deletion of a cancelled order (super_admin, wh_manager; reason required). */
+  delete(id: string, reason: string) {
+    return api
+      .delete<{ ok: boolean; orderNumber: string; archiveId: string; outboundDeleted: boolean }>(
+        `/oms/orders/${id}`,
+        { data: { reason } },
+      )
+      .then((r) => r.data);
   },
 
   approve(id: string, shippingFee?: number) {
@@ -1717,3 +1728,12 @@ export interface OmsConfirmReturnByScanResponse {
   message: string;
 }
 
+/** Milestone 14: result of `GET /oms/orders/:id/delete-check`. */
+export type OmsOrderDeleteCheck = {
+  orderId: string;
+  orderNumber: string;
+  status: string;
+  allowedRole: boolean;
+  deletable: boolean;
+  blockers: Array<{ code: string; message: string }>;
+};

@@ -16,6 +16,7 @@ import { OmsDashboardService } from './oms-dashboard.service';
 import { OmsOrderEventsService } from './oms-order-events.service';
 import { OmsOrdersCsvService } from './oms-orders-csv.service';
 import { OmsOrdersService } from './oms-orders.service';
+import { OmsOrderDeletionService } from './oms-order-deletion.service';
 import { OmsOutboundSyncService } from './oms-outbound-sync.service';
 import { OmsSalesChannelService } from './sales-channels/oms-sales-channel.service';
 import { OmsWebhooksController } from './sales-channels/oms-webhooks.controller';
@@ -46,6 +47,7 @@ import { InboundTraceabilityService } from './inbound-traceability.service';
     OmsOrderEventsService,
     OmsOutboundSyncService,
     OmsOrdersService,
+    OmsOrderDeletionService,
     OmsBulkService,
     OmsOrdersCsvService,
     OmsDashboardService,

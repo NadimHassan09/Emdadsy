@@ -5,11 +5,11 @@
 | Status | Leaves | All nodes |
 | --- | --- | --- |
 | proposed | 0 | 20 |
-| analysing | 111 | 111 |
+| analysing | 108 | 108 |
 | needs-decision | 0 | 0 |
 | ready | 0 | 0 |
 | in-progress | 0 | 0 |
-| done | 27 | 27 |
+| done | 30 | 30 |
 | dropped | 6 | 7 |
 | **total** | **144** | **165** |
 
@@ -29,7 +29,7 @@ _None._
 
 _None._
 
-## Done (27)
+## Done (30)
 
 - FIN-0002 Finance permissions enforced by the backend
 - FIN-0003 Client responses never contain carrier cost, margin or drafts
@@ -58,3 +58,6 @@ _None._
 - FIN-0052 Client COD view shows only real COD records
 - FIN-0054 COD status model: staff statuses, system statuses, settled
 - FIN-0143 Client COD page read only
+- FIN-0189 Deletion allowed only when no reference makes it unsafe
+- FIN-0190 Deletion writes a permanent audit record and removes the COD with the order
+- FIN-0191 Who may delete; client-portal delete endpoint

@@ -40,6 +40,7 @@ import {
   createDeliveredCodOrder,
   seedAdminId,
 } from './finance-fixtures';
+import { m14Cases } from './finance-m14.cases';
 
 const prisma = new PrismaClient();
 
@@ -842,6 +843,8 @@ const cases = [
   { name: 'FIN-0054 the client COD report hides an invalidated COD', run: clientReportHidesInvalidatedAndReturnedTotals },
   { name: 'FIN-0047 a return waiting for receipt keeps the COD; delivered again keeps the same record', run: returnPendingReceiptKeepsCod },
   { name: 'FIN-0050 confirming receipt of a partial return lowers the COD and keeps the order delivered; the rest marks it returned', run: confirmReceiptOfPartialThenRest },
+  // Milestone 14
+  ...m14Cases(prisma),
 ];
 
 async function main() {

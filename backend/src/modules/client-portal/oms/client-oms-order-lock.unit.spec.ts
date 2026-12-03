@@ -10,7 +10,8 @@ describe('client OMS order lock', () => {
     }
   });
 
-  it('lets the client delete only unconfirmed orders', () => {
-    expect([...CLIENT_DELETABLE_OMS_STATUSES].sort()).toEqual(['draft', 'waiting_for_confirmation']);
+  // Milestone 14 (FIN-0191) deliberately removes client deletion: the client cancels instead.
+  it('FIN-0191 the client may delete no order in any status', () => {
+    expect([...CLIENT_DELETABLE_OMS_STATUSES]).toEqual([]);
   });
 });
