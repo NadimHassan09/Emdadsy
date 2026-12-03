@@ -147,6 +147,8 @@ const CarrierCostsPage          = lazyPage(() => import('./pages/finance/Carrier
 const FloatReconciliationPage   = lazyPage(() => import('./pages/finance/FloatReconciliationPage'), 'FloatReconciliationPage');
 const FinancialSettingsPage     = lazyPage(() => import('./pages/finance/FinancialSettingsPage'), 'FinancialSettingsPage');
 const NeedsAttentionPage        = lazyPage(() => import('./pages/finance/NeedsAttentionPage'), 'NeedsAttentionPage');
+const SettlementsPage           = lazyPage(() => import('./pages/finance/SettlementsPage'), 'SettlementsPage');
+const SettlementDetailPage      = lazyPage(() => import('./pages/finance/SettlementDetailPage'), 'SettlementDetailPage');
 const EligibleItemsPage         = lazyPage(() => import('./pages/finance/EligibleItemsPage'), 'EligibleItemsPage');
 const CustomRolesPage           = lazyPage(() => import('./pages/settings/CustomRolesPage'), 'CustomRolesPage');
 
@@ -266,6 +268,8 @@ export const router = createBrowserRouter([
       { path: 'finance/float', element: <FloatReconciliationPage /> },
       { path: 'finance/policies', element: <FinancialSettingsPage /> },
       { path: 'finance/needs-attention', element: <NeedsAttentionPage /> },
+      { path: 'finance/settlements', element: <SettlementsPage /> },
+      { path: 'finance/settlements/:id', element: <SettlementDetailPage /> },
       { path: 'finance/eligibility', element: <EligibleItemsPage /> },
       { path: 'users/custom-roles', element: <CustomRolesPage /> },
       { path: 'billing', element: <Navigate to="/billing/dashboard" replace /> },

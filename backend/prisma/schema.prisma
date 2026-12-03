@@ -93,6 +93,28 @@ enum BillingInvoiceLineType {
   @@map("billing_invoice_line_type")
 }
 
+/// FIN-0098 (Milestone 10): Draft -> Issued -> Settled; Draft | Issued -> Cancelled.
+enum SettlementStatus {
+  draft
+  issued
+  settled
+  cancelled
+
+  @@map("settlement_status")
+}
+
+/// FIN-0092 (Milestone 10).
+enum SettlementLineType {
+  oms_order
+  inbound_order
+  outbound_order
+  subscription_cycle
+  custom
+  correction
+
+  @@map("settlement_line_type")
+}
+
 enum BillingChargeKind {
   inbound_order
   outbound_order
@@ -801,6 +823,9 @@ model Company {
   billingChargeRules        BillingChargeRule[]
   billingPlanChanges        BillingPlanChange[]
   billingPlanFeeRules       BillingPlanFeeRule[]
+  settlements               Settlement[]
+  settlementLines           SettlementLine[]
+  settlementEvents          SettlementEvent[]
   orderFeeSnapshots         OrderFeeSnapshot[]
   financialTransactions     FinancialTransaction[]
   payoutRequests            ClientPayoutRequest[]
@@ -2274,14 +2299,119 @@ model CodRecord {
   invalidatedAt          DateTime?       @map("invalidated_at") @db.Timestamptz(6)
   invalidatedBy          String?         @map("invalidated_by") @db.Uuid
   invalidationReason     String?         @map("invalidation_reason")
+  /// FIN-0105 (D-010): the Settled settlement that settled this COD (written only by that transition).
+  settlementId           String?         @map("settlement_id") @db.Uuid
+  settledAt              DateTime?       @map("settled_at") @db.Timestamptz(6)
+  settledBy              String?         @map("settled_by") @db.Uuid
 
-  company     Company         @relation(fields: [companyId], references: [id])
-  omsOrder    OmsOrder        @relation(fields: [omsOrderId], references: [id], onDelete: Cascade)
-  creator     User            @relation("CodRecordCreatedBy", fields: [createdBy], references: [id])
-  adjustments CodAdjustment[]
+  company         Company          @relation(fields: [companyId], references: [id])
+  omsOrder        OmsOrder         @relation(fields: [omsOrderId], references: [id], onDelete: Cascade)
+  creator         User             @relation("CodRecordCreatedBy", fields: [createdBy], references: [id])
+  adjustments     CodAdjustment[]
+  settlement      Settlement?      @relation(fields: [settlementId], references: [id], onDelete: Restrict)
+  settlementLines SettlementLine[]
 
   @@index([companyId, status], map: "idx_cod_records_company_status")
+  @@index([settlementId], map: "idx_cod_records_settlement")
   @@map("cod_records")
+}
+
+/// FIN-0092 (Milestone 10): one financial statement for one client. Net is in the client's view
+/// (positive = Emdad owes the client); the admin view shows -net (FIN-0097).
+model Settlement {
+  id               String           @id @default(uuid()) @db.Uuid
+  companyId        String           @map("company_id") @db.Uuid
+  number           String           @unique(map: "uq_settlements_number") @db.VarChar(32)
+  status           SettlementStatus @default(draft)
+  periodFrom       DateTime?        @map("period_from") @db.Date
+  periodTo         DateTime?        @map("period_to") @db.Date
+  notes            String?
+  codTotal         Decimal          @default(0) @map("cod_total") @db.Decimal(14, 2)
+  chargesTotal     Decimal          @default(0) @map("charges_total") @db.Decimal(14, 2)
+  adjustmentsTotal Decimal          @default(0) @map("adjustments_total") @db.Decimal(14, 2)
+  net              Decimal          @default(0) @db.Decimal(14, 2)
+  paymentReference String?          @map("payment_reference")
+  createdBy        String           @map("created_by") @db.Uuid
+  createdAt        DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime         @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  issuedAt         DateTime?        @map("issued_at") @db.Timestamptz(6)
+  issuedBy         String?          @map("issued_by") @db.Uuid
+  settledAt        DateTime?        @map("settled_at") @db.Timestamptz(6)
+  settledBy        String?          @map("settled_by") @db.Uuid
+  cancelledAt      DateTime?        @map("cancelled_at") @db.Timestamptz(6)
+  cancelledBy      String?          @map("cancelled_by") @db.Uuid
+  cancelReason     String?          @map("cancel_reason")
+
+  company    Company           @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  lines      SettlementLine[]
+  events     SettlementEvent[]
+  codRecords CodRecord[]
+
+  @@index([companyId, status], map: "idx_settlements_company_status")
+  @@map("settlements")
+}
+
+/// FIN-0092: one traceable line (source + rule snapshot) or a custom / correction line.
+model SettlementLine {
+  id                String             @id @default(uuid()) @db.Uuid
+  settlementId      String             @map("settlement_id") @db.Uuid
+  companyId         String             @map("company_id") @db.Uuid
+  lineType          SettlementLineType @map("line_type")
+  sourceType        String?            @map("source_type") @db.VarChar(32)
+  sourceId          String?            @map("source_id") @db.Uuid
+  codRecordId       String?            @map("cod_record_id") @db.Uuid
+  description       String
+  occurredAt        DateTime?          @map("occurred_at") @db.Timestamptz(6)
+  codAmount         Decimal            @default(0) @map("cod_amount") @db.Decimal(14, 2)
+  fulfillmentFee    Decimal            @default(0) @map("fulfillment_fee") @db.Decimal(14, 2)
+  shippingFee       Decimal            @default(0) @map("shipping_fee") @db.Decimal(14, 2)
+  codFee            Decimal            @default(0) @map("cod_fee") @db.Decimal(14, 2)
+  subscriptionFee   Decimal            @default(0) @map("subscription_fee") @db.Decimal(14, 2)
+  adjustment        Decimal            @default(0) @db.Decimal(14, 2)
+  /// Internal only: never in a client response (I-03).
+  carrierCost       Decimal?           @map("carrier_cost") @db.Decimal(14, 2)
+  net               Decimal            @default(0) @db.Decimal(14, 2)
+  ruleSnapshot      Json?              @map("rule_snapshot") @db.JsonB
+  reason            String?
+  correctsLineId    String?            @map("corrects_line_id") @db.Uuid
+  shippingFeeEdited Boolean            @default(false) @map("shipping_fee_edited")
+  sourceChangedAt   DateTime?          @map("source_changed_at") @db.Timestamptz(6)
+  sourceChange      String?            @map("source_change")
+  createdBy         String             @map("created_by") @db.Uuid
+  createdAt         DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime           @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  removedAt         DateTime?          @map("removed_at") @db.Timestamptz(6)
+  removedBy         String?            @map("removed_by") @db.Uuid
+  removeReason      String?            @map("remove_reason")
+
+  settlement   Settlement       @relation(fields: [settlementId], references: [id], onDelete: Restrict)
+  company      Company          @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  codRecord    CodRecord?       @relation(fields: [codRecordId], references: [id], onDelete: Restrict)
+  correctsLine SettlementLine?  @relation("SettlementLineCorrection", fields: [correctsLineId], references: [id], onDelete: Restrict)
+  corrections  SettlementLine[] @relation("SettlementLineCorrection")
+
+  @@index([settlementId], map: "idx_settlement_lines_settlement")
+  @@index([companyId], map: "idx_settlement_lines_company")
+  @@map("settlement_lines")
+}
+
+/// FIN-0102: the history of a settlement; the client sees it once the settlement is Issued.
+model SettlementEvent {
+  id           String   @id @default(uuid()) @db.Uuid
+  settlementId String   @map("settlement_id") @db.Uuid
+  companyId    String   @map("company_id") @db.Uuid
+  lineId       String?  @map("line_id") @db.Uuid
+  action       String   @db.VarChar(48)
+  reason       String?
+  details      Json?    @db.JsonB
+  actorId      String?  @map("actor_id") @db.Uuid
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  settlement Settlement @relation(fields: [settlementId], references: [id], onDelete: Restrict)
+  company    Company    @relation(fields: [companyId], references: [id], onDelete: Restrict)
+
+  @@index([settlementId, createdAt], map: "idx_settlement_events_settlement")
+  @@map("settlement_events")
 }
 
 model CodAdjustment {

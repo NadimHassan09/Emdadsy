@@ -1,0 +1,134 @@
+import { Body, Controller, Get, Param, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common';
+
+import { CurrentUser } from '../../common/auth/current-user.decorator';
+import { AuthPrincipal } from '../../common/auth/current-user.types';
+import { FinanceAccess } from '../../common/auth/finance-level.guard';
+import { RequiresSettlements, settlementsEnabled } from '../../common/finance/go-live-switch';
+import {
+  AddSettlementItemsDto,
+  CorrectionLineDto,
+  CreateSettlementDto,
+  CustomLineDto,
+  ListSettlementsQueryDto,
+  ReasonDto,
+  RequiredReasonDto,
+  SettleDto,
+  ShippingFeeDto,
+} from './settlements.dto';
+import { SettlementsService } from './settlements.service';
+
+/** FIN-0212: tells the admin app whether to show settlements (the switch itself is server-side). */
+@Controller('finance/features')
+export class FinanceFeaturesController {
+  @Get()
+  @FinanceAccess('read')
+  features() {
+    return { settlementsEnabled: settlementsEnabled() };
+  }
+}
+
+/** Milestone 10 part A: admin settlements, behind the go-live switch (404 while off). */
+@RequiresSettlements()
+@Controller('finance/settlements')
+export class SettlementsController {
+  constructor(private readonly settlements: SettlementsService) {}
+
+  @Get()
+  @FinanceAccess('read')
+  list(@CurrentUser() user: AuthPrincipal, @Query() query: ListSettlementsQueryDto) {
+    return this.settlements.list(user, query);
+  }
+
+  @Post()
+  @FinanceAccess('write')
+  create(@CurrentUser() user: AuthPrincipal, @Body() dto: CreateSettlementDto) {
+    return this.settlements.createDraft(user, dto);
+  }
+
+  @Get(':id')
+  @FinanceAccess('read')
+  get(@CurrentUser() user: AuthPrincipal, @Param('id', ParseUUIDPipe) id: string) {
+    return this.settlements.get(user, id);
+  }
+
+  @Get(':id/eligible')
+  @FinanceAccess('write')
+  eligible(@CurrentUser() user: AuthPrincipal, @Param('id', ParseUUIDPipe) id: string) {
+    return this.settlements.eligible(user, id);
+  }
+
+  @Post(':id/items')
+  @FinanceAccess('write')
+  addItems(@CurrentUser() user: AuthPrincipal, @Param('id', ParseUUIDPipe) id: string, @Body() dto: AddSettlementItemsDto) {
+    return this.settlements.addItems(user, id, dto.items, dto.reason);
+  }
+
+  @Post(':id/lines/:lineId/remove')
+  @FinanceAccess('write')
+  removeLine(
+    @CurrentUser() user: AuthPrincipal,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('lineId', ParseUUIDPipe) lineId: string,
+    @Body() dto: ReasonDto,
+  ) {
+    return this.settlements.removeLine(user, id, lineId, dto.reason);
+  }
+
+  @Post(':id/custom-lines')
+  @FinanceAccess('write')
+  addCustom(@CurrentUser() user: AuthPrincipal, @Param('id', ParseUUIDPipe) id: string, @Body() dto: CustomLineDto) {
+    return this.settlements.addCustomLine(user, id, dto);
+  }
+
+  @Post(':id/correction-lines')
+  @FinanceAccess('write')
+  addCorrection(@CurrentUser() user: AuthPrincipal, @Param('id', ParseUUIDPipe) id: string, @Body() dto: CorrectionLineDto) {
+    return this.settlements.addCorrectionLine(user, id, dto);
+  }
+
+  @Patch(':id/lines/:lineId/shipping-fee')
+  @FinanceAccess('write')
+  shippingFee(
+    @CurrentUser() user: AuthPrincipal,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('lineId', ParseUUIDPipe) lineId: string,
+    @Body() dto: ShippingFeeDto,
+  ) {
+    return this.settlements.editShippingFee(user, id, lineId, dto);
+  }
+
+  @Post(':id/lines/:lineId/apply-source-change')
+  @FinanceAccess('write')
+  applySourceChange(
+    @CurrentUser() user: AuthPrincipal,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('lineId', ParseUUIDPipe) lineId: string,
+    @Body() dto: RequiredReasonDto,
+  ) {
+    return this.settlements.applySourceChange(user, id, lineId, dto.reason);
+  }
+
+  @Post(':id/refresh')
+  @FinanceAccess('write')
+  refresh(@CurrentUser() user: AuthPrincipal, @Param('id', ParseUUIDPipe) id: string) {
+    return this.settlements.refresh(user, id);
+  }
+
+  @Post(':id/issue')
+  @FinanceAccess('write')
+  issue(@CurrentUser() user: AuthPrincipal, @Param('id', ParseUUIDPipe) id: string) {
+    return this.settlements.issue(user, id);
+  }
+
+  @Post(':id/settle')
+  @FinanceAccess('write')
+  settle(@CurrentUser() user: AuthPrincipal, @Param('id', ParseUUIDPipe) id: string, @Body() dto: SettleDto) {
+    return this.settlements.settle(user, id, dto);
+  }
+
+  @Post(':id/cancel')
+  @FinanceAccess('write')
+  cancel(@CurrentUser() user: AuthPrincipal, @Param('id', ParseUUIDPipe) id: string, @Body() dto: RequiredReasonDto) {
+    return this.settlements.cancel(user, id, dto.reason);
+  }
+}

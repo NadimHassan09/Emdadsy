@@ -56,11 +56,11 @@ window.PROBLEM_TREE = {
    "waitingOn": [],
    "rollup": {
     "proposed": 0,
-    "analysing": 61,
+    "analysing": 45,
     "needs-decision": 0,
     "ready": 0,
-    "in-progress": 1,
-    "done": 76,
+    "in-progress": 15,
+    "done": 78,
     "dropped": 6
    }
   },
@@ -5937,11 +5937,11 @@ window.PROBLEM_TREE = {
    ],
    "rollup": {
     "proposed": 0,
-    "analysing": 22,
+    "analysing": 6,
     "needs-decision": 0,
     "ready": 0,
-    "in-progress": 0,
-    "done": 0,
+    "in-progress": 14,
+    "done": 2,
     "dropped": 0
    }
   },
@@ -6241,7 +6241,7 @@ window.PROBLEM_TREE = {
    "id": "FIN-0212",
    "kind": "leaf",
    "title": "Go-live switch: settlements replace invoices, ledger and payouts in one release",
-   "status": "analysing",
+   "status": "in-progress",
    "parent": "FIN-0090",
    "dependsOn": [],
    "classification": "missing",
@@ -6261,11 +6261,51 @@ window.PROBLEM_TREE = {
     }
    ],
    "decisions": [
-    "D-001"
+    "D-001",
+    "D-070"
    ],
    "historicalRefs": [],
    "verify": "Finance database suite (gate backend-db, FIN-0007): switch off = old flows unchanged and no settlement routes; switch on = settlement routes on and retired writes refused.",
-   "tests": [],
+   "tests": [
+    {
+     "file": "backend/src/modules/settlements/settlements.m10a.unit.spec.ts",
+     "kind": "unit",
+     "gate": "backend",
+     "cases": [
+      "FIN-0212 the switch is off unless set to true/1/yes/on",
+      "FIN-0212 off: settlement routes answer 404 and old finance writes stay allowed",
+      "FIN-0212 on: settlement routes open and old finance writes are refused (for M13)",
+      "FIN-0212 off: the service refuses before touching the database"
+     ]
+    },
+    {
+     "file": "backend/src/integration-tests/finance/finance-m10a.cases.ts",
+     "kind": "integration",
+     "gate": "backend-db",
+     "script": "test:integration:finance",
+     "cases": [
+      "FIN-0212 with the switch off every settlement action answers 404 and writes nothing; on, it works"
+     ]
+    },
+    {
+     "file": "frontend/src/lib/settlements.m10a.unit.spec.ts",
+     "kind": "unit",
+     "gate": "frontend",
+     "cases": [
+      "FIN-0212 hidden for everyone while the switch is off",
+      "FIN-0212 shown to finance readers only while the switch is on",
+      "FIN-0212 the Finance menu item is not active on the settlements pages"
+     ]
+    },
+    {
+     "file": "frontend/e2e/flows/m10-settlements.spec.ts",
+     "kind": "e2e",
+     "gate": "e2e",
+     "cases": [
+      "FIN-0212 the Settlements menu opens the settlement list"
+     ]
+    }
+   ],
    "notes": "",
    "depth": 2,
    "children": [],
@@ -6273,10 +6313,10 @@ window.PROBLEM_TREE = {
    "waitingOn": [],
    "rollup": {
     "proposed": 0,
-    "analysing": 1,
+    "analysing": 0,
     "needs-decision": 0,
     "ready": 0,
-    "in-progress": 0,
+    "in-progress": 1,
     "done": 0,
     "dropped": 0
    }
@@ -6285,7 +6325,7 @@ window.PROBLEM_TREE = {
    "id": "FIN-0092",
    "kind": "leaf",
    "title": "Settlement and line data model with source and rule snapshot",
-   "status": "analysing",
+   "status": "done",
    "parent": "FIN-0090",
    "dependsOn": [
     "FIN-0064"
@@ -6304,10 +6344,41 @@ window.PROBLEM_TREE = {
      "text": "Lines traceable to their source and billing rule."
     }
    ],
-   "decisions": [],
+   "decisions": [
+    "D-070"
+   ],
    "historicalRefs": [],
    "verify": "Finance database suite (gate backend-db, FIN-0007) (migration applies; constraints hold).",
-   "tests": [],
+   "tests": [
+    {
+     "file": "backend/src/modules/settlements/settlements.m10a.unit.spec.ts",
+     "kind": "unit",
+     "gate": "backend",
+     "cases": [
+      "FIN-0092 settlement numbers read STL-YYYY-00001",
+      "FIN-0092 the client view never carries the carrier cost, rule snapshot or staff ids"
+     ]
+    },
+    {
+     "file": "backend/src/modules/finance/finance-rls-tables.unit.spec.ts",
+     "kind": "unit",
+     "gate": "backend",
+     "cases": [
+      "FIN-0092 every company-scoped table created by Milestone 10 part A is listed for row-level security",
+      "FIN-0092 every settlement table gets the finance policies, ENABLE and FORCE in a migration"
+     ]
+    },
+    {
+     "file": "backend/src/integration-tests/finance/finance-m10a.cases.ts",
+     "kind": "integration",
+     "gate": "backend-db",
+     "script": "test:integration:finance",
+     "cases": [
+      "FIN-0092 a draft keeps each line with its amounts and rule snapshot; RLS shows a client only its own settlements",
+      "FIN-0092 an order that was ever on a settlement line, even a removed one, cannot be deleted permanently (D-041)"
+     ]
+    }
+   ],
    "notes": "",
    "depth": 2,
    "children": [],
@@ -6318,11 +6389,11 @@ window.PROBLEM_TREE = {
    "waitingOn": [],
    "rollup": {
     "proposed": 0,
-    "analysing": 1,
+    "analysing": 0,
     "needs-decision": 0,
     "ready": 0,
     "in-progress": 0,
-    "done": 0,
+    "done": 1,
     "dropped": 0
    }
   },
@@ -6330,7 +6401,7 @@ window.PROBLEM_TREE = {
    "id": "FIN-0093",
    "kind": "leaf",
    "title": "Database guarantees an item is in at most one settlement",
-   "status": "analysing",
+   "status": "done",
    "parent": "FIN-0090",
    "dependsOn": [
     "FIN-0092"
@@ -6355,26 +6426,44 @@ window.PROBLEM_TREE = {
      "text": "InvoiceOrderItem has a non-unique index with an active flag."
     }
    ],
-   "decisions": [],
+   "decisions": [
+    "D-070"
+   ],
    "historicalRefs": [],
    "verify": "Finance database suite (gate backend-db, FIN-0007): two concurrent drafts with the same order.",
-   "tests": [],
+   "tests": [
+    {
+     "file": "backend/src/modules/settlements/settlements.m10a.unit.spec.ts",
+     "kind": "unit",
+     "gate": "backend",
+     "cases": [
+      "FIN-0093 a second active line for the same item is a 409"
+     ]
+    },
+    {
+     "file": "backend/src/integration-tests/finance/finance-m10a.cases.ts",
+     "kind": "integration",
+     "gate": "backend-db",
+     "script": "test:integration:finance",
+     "cases": [
+      "FIN-0093 an item is on at most one active line: a second settlement is refused, even when both add at once"
+     ]
+    }
+   ],
    "notes": "",
    "depth": 2,
    "children": [],
    "dependents": [
     "FIN-0094"
    ],
-   "waitingOn": [
-    "FIN-0092"
-   ],
+   "waitingOn": [],
    "rollup": {
     "proposed": 0,
-    "analysing": 1,
+    "analysing": 0,
     "needs-decision": 0,
     "ready": 0,
     "in-progress": 0,
-    "done": 0,
+    "done": 1,
     "dropped": 0
    }
   },
@@ -6423,9 +6512,7 @@ window.PROBLEM_TREE = {
     "FIN-0097",
     "FIN-0166"
    ],
-   "waitingOn": [
-    "FIN-0093"
-   ],
+   "waitingOn": [],
    "rollup": {
     "proposed": 0,
     "analysing": 1,
@@ -6440,7 +6527,7 @@ window.PROBLEM_TREE = {
    "id": "FIN-0095",
    "kind": "leaf",
    "title": "Admin adds and removes eligible lines",
-   "status": "analysing",
+   "status": "in-progress",
    "parent": "FIN-0090",
    "dependsOn": [
     "FIN-0094"
@@ -6466,10 +6553,30 @@ window.PROBLEM_TREE = {
      "text": "Refresh draft keeps removed lines removed, keeps edits and custom lines."
     }
    ],
-   "decisions": [],
+   "decisions": [
+    "D-070"
+   ],
    "historicalRefs": [],
    "verify": "Finance database suite (gate backend-db, FIN-0007).",
-   "tests": [],
+   "tests": [
+    {
+     "file": "backend/src/integration-tests/finance/finance-m10a.cases.ts",
+     "kind": "integration",
+     "gate": "backend-db",
+     "script": "test:integration:finance",
+     "cases": [
+      "FIN-0095 removing a line frees its item for another settlement; on an Issued settlement it needs a reason"
+     ]
+    },
+    {
+     "file": "frontend/e2e/flows/m10-settlements.spec.ts",
+     "kind": "e2e",
+     "gate": "e2e",
+     "cases": [
+      "FIN-0095 FIN-0100 a line removed with a reason leaves the totals; an Issued settlement is cancelled with a reason"
+     ]
+    }
+   ],
    "notes": "",
    "depth": 2,
    "children": [],
@@ -6483,10 +6590,10 @@ window.PROBLEM_TREE = {
    ],
    "rollup": {
     "proposed": 0,
-    "analysing": 1,
+    "analysing": 0,
     "needs-decision": 0,
     "ready": 0,
-    "in-progress": 0,
+    "in-progress": 1,
     "done": 0,
     "dropped": 0
    }
@@ -6495,7 +6602,7 @@ window.PROBLEM_TREE = {
    "id": "FIN-0096",
    "kind": "leaf",
    "title": "Custom and correction lines with reason and audit",
-   "status": "analysing",
+   "status": "in-progress",
    "parent": "FIN-0090",
    "dependsOn": [
     "FIN-0094",
@@ -6517,10 +6624,38 @@ window.PROBLEM_TREE = {
      "text": "Custom lines and corrections with description, reason and audit."
     }
    ],
-   "decisions": [],
+   "decisions": [
+    "D-070"
+   ],
    "historicalRefs": [],
    "verify": "Finance database suite (gate backend-db, FIN-0007).",
-   "tests": [],
+   "tests": [
+    {
+     "file": "backend/src/integration-tests/finance/finance-m10a.cases.ts",
+     "kind": "integration",
+     "gate": "backend-db",
+     "script": "test:integration:finance",
+     "cases": [
+      "FIN-0096 a custom line always has a reason and its sign decides who owes whom"
+     ]
+    },
+    {
+     "file": "frontend/src/lib/settlements.m10a.unit.spec.ts",
+     "kind": "unit",
+     "gate": "frontend",
+     "cases": [
+      "FIN-0096 a custom amount is signed, at most 2 decimals and never 0"
+     ]
+    },
+    {
+     "file": "frontend/e2e/flows/m10-settlements.spec.ts",
+     "kind": "e2e",
+     "gate": "e2e",
+     "cases": [
+      "FIN-0096 FIN-0097 FIN-0098 a draft gets signed custom lines, is issued, then settled with a payment reference and locks"
+     ]
+    }
+   ],
    "notes": "",
    "depth": 2,
    "children": [],
@@ -6533,10 +6668,10 @@ window.PROBLEM_TREE = {
    ],
    "rollup": {
     "proposed": 0,
-    "analysing": 1,
+    "analysing": 0,
     "needs-decision": 0,
     "ready": 0,
-    "in-progress": 0,
+    "in-progress": 1,
     "done": 0,
     "dropped": 0
    }
@@ -6545,7 +6680,7 @@ window.PROBLEM_TREE = {
    "id": "FIN-0097",
    "kind": "leaf",
    "title": "Net calculation and sign convention",
-   "status": "analysing",
+   "status": "in-progress",
    "parent": "FIN-0090",
    "dependsOn": [
     "FIN-0094",
@@ -6573,10 +6708,49 @@ window.PROBLEM_TREE = {
      "text": "Client positive = Emdad owes the client; admin reversed."
     }
    ],
-   "decisions": [],
+   "decisions": [
+    "D-070"
+   ],
    "historicalRefs": [],
    "verify": "Unit tests (gate backend) for the rule with the $40 and all-returned examples.",
-   "tests": [],
+   "tests": [
+    {
+     "file": "backend/src/modules/settlements/settlements.m10a.unit.spec.ts",
+     "kind": "unit",
+     "gate": "backend",
+     "cases": [
+      "FIN-0097 the worked example: 10 x $10 COD less 10+10+30+10 charges = +$40 to the client",
+      "FIN-0097 everything returned: no COD, only charges, so the client owes Emdad",
+      "FIN-0097 adjustments add with their sign; removed lines do not count; zero is even",
+      "FIN-0097 each line is rounded half-up to cents before it is summed"
+     ]
+    },
+    {
+     "file": "backend/src/integration-tests/finance/finance-m10a.cases.ts",
+     "kind": "integration",
+     "gate": "backend-db",
+     "script": "test:integration:finance",
+     "cases": [
+      "FIN-0097 the worked example: ten $10 CODs less $60 of charges pay the client $40"
+     ]
+    },
+    {
+     "file": "frontend/src/lib/settlements.m10a.unit.spec.ts",
+     "kind": "unit",
+     "gate": "frontend",
+     "cases": [
+      "FIN-0097 the admin reads who owes whom from the admin amount"
+     ]
+    },
+    {
+     "file": "frontend/e2e/flows/m10-settlements.spec.ts",
+     "kind": "e2e",
+     "gate": "e2e",
+     "cases": [
+      "FIN-0096 FIN-0097 FIN-0098 a draft gets signed custom lines, is issued, then settled with a payment reference and locks"
+     ]
+    }
+   ],
    "notes": "",
    "depth": 2,
    "children": [],
@@ -6590,10 +6764,10 @@ window.PROBLEM_TREE = {
    ],
    "rollup": {
     "proposed": 0,
-    "analysing": 1,
+    "analysing": 0,
     "needs-decision": 0,
     "ready": 0,
-    "in-progress": 0,
+    "in-progress": 1,
     "done": 0,
     "dropped": 0
    }
@@ -6602,7 +6776,7 @@ window.PROBLEM_TREE = {
    "id": "FIN-0098",
    "kind": "leaf",
    "title": "Lifecycle Draft -> Issued -> Settled, immutable when settled",
-   "status": "analysing",
+   "status": "in-progress",
    "parent": "FIN-0090",
    "dependsOn": [
     "FIN-0097",
@@ -6624,10 +6798,49 @@ window.PROBLEM_TREE = {
      "text": "Draft / Issued / Settled rules."
     }
    ],
-   "decisions": [],
+   "decisions": [
+    "D-070"
+   ],
    "historicalRefs": [],
    "verify": "Finance database suite (gate backend-db, FIN-0007): every mutation on a Settled settlement is refused.",
-   "tests": [],
+   "tests": [
+    {
+     "file": "backend/src/modules/settlements/settlements.m10a.unit.spec.ts",
+     "kind": "unit",
+     "gate": "backend",
+     "cases": [
+      "FIN-0098 only Draft -> Issued -> Settled, and Draft/Issued -> Cancelled",
+      "FIN-0098 only Draft and Issued are editable; Issued edits need a reason",
+      "FIN-0098 the client never sees a Draft",
+      "FIN-0098 a trigger refusal is a 409 with its message"
+     ]
+    },
+    {
+     "file": "backend/src/integration-tests/finance/finance-m10a.cases.ts",
+     "kind": "integration",
+     "gate": "backend-db",
+     "script": "test:integration:finance",
+     "cases": [
+      "FIN-0098 Draft -> Issued -> Settled; a Settled settlement and its lines never change, even in SQL"
+     ]
+    },
+    {
+     "file": "frontend/src/lib/settlements.m10a.unit.spec.ts",
+     "kind": "unit",
+     "gate": "frontend",
+     "cases": [
+      "FIN-0098 Draft: edit, issue, cancel; Issued: edit with reason, settle, cancel; Settled/Cancelled: nothing"
+     ]
+    },
+    {
+     "file": "frontend/e2e/flows/m10-settlements.spec.ts",
+     "kind": "e2e",
+     "gate": "e2e",
+     "cases": [
+      "FIN-0096 FIN-0097 FIN-0098 a draft gets signed custom lines, is issued, then settled with a payment reference and locks"
+     ]
+    }
+   ],
    "notes": "",
    "depth": 2,
    "children": [],
@@ -6646,10 +6859,10 @@ window.PROBLEM_TREE = {
    ],
    "rollup": {
     "proposed": 0,
-    "analysing": 1,
+    "analysing": 0,
     "needs-decision": 0,
     "ready": 0,
-    "in-progress": 0,
+    "in-progress": 1,
     "done": 0,
     "dropped": 0
    }
@@ -6658,7 +6871,7 @@ window.PROBLEM_TREE = {
    "id": "FIN-0099",
    "kind": "leaf",
    "title": "Correcting a Settled settlement",
-   "status": "analysing",
+   "status": "in-progress",
    "parent": "FIN-0090",
    "dependsOn": [
     "FIN-0098",
@@ -6679,11 +6892,22 @@ window.PROBLEM_TREE = {
     }
    ],
    "decisions": [
-    "D-003"
+    "D-003",
+    "D-070"
    ],
    "historicalRefs": [],
    "verify": "Finance database suite (gate backend-db, FIN-0007).",
-   "tests": [],
+   "tests": [
+    {
+     "file": "backend/src/integration-tests/finance/finance-m10a.cases.ts",
+     "kind": "integration",
+     "gate": "backend-db",
+     "script": "test:integration:finance",
+     "cases": [
+      "FIN-0099 a mistake in a Settled settlement is corrected by a linked line in the next one, with a reason"
+     ]
+    }
+   ],
    "notes": "",
    "depth": 2,
    "children": [],
@@ -6694,10 +6918,10 @@ window.PROBLEM_TREE = {
    ],
    "rollup": {
     "proposed": 0,
-    "analysing": 1,
+    "analysing": 0,
     "needs-decision": 0,
     "ready": 0,
-    "in-progress": 0,
+    "in-progress": 1,
     "done": 0,
     "dropped": 0
    }
@@ -6706,7 +6930,7 @@ window.PROBLEM_TREE = {
    "id": "FIN-0100",
    "kind": "leaf",
    "title": "Cancelling an Issued settlement",
-   "status": "analysing",
+   "status": "in-progress",
    "parent": "FIN-0090",
    "dependsOn": [
     "FIN-0098"
@@ -6725,10 +6949,30 @@ window.PROBLEM_TREE = {
      "text": "Allowed with a reason; frees its lines; audited."
     }
    ],
-   "decisions": [],
+   "decisions": [
+    "D-070"
+   ],
    "historicalRefs": [],
    "verify": "Finance database suite (gate backend-db, FIN-0007).",
-   "tests": [],
+   "tests": [
+    {
+     "file": "backend/src/integration-tests/finance/finance-m10a.cases.ts",
+     "kind": "integration",
+     "gate": "backend-db",
+     "script": "test:integration:finance",
+     "cases": [
+      "FIN-0100 cancelling an Issued settlement needs a reason and frees its lines; a cancelled settlement never changes"
+     ]
+    },
+    {
+     "file": "frontend/e2e/flows/m10-settlements.spec.ts",
+     "kind": "e2e",
+     "gate": "e2e",
+     "cases": [
+      "FIN-0095 FIN-0100 a line removed with a reason leaves the totals; an Issued settlement is cancelled with a reason"
+     ]
+    }
+   ],
    "notes": "",
    "depth": 2,
    "children": [],
@@ -6738,10 +6982,10 @@ window.PROBLEM_TREE = {
    ],
    "rollup": {
     "proposed": 0,
-    "analysing": 1,
+    "analysing": 0,
     "needs-decision": 0,
     "ready": 0,
-    "in-progress": 0,
+    "in-progress": 1,
     "done": 0,
     "dropped": 0
    }
@@ -6750,7 +6994,7 @@ window.PROBLEM_TREE = {
    "id": "FIN-0101",
    "kind": "leaf",
    "title": "Undoing a wrong \"Settled\"",
-   "status": "analysing",
+   "status": "in-progress",
    "parent": "FIN-0090",
    "dependsOn": [
     "FIN-0098"
@@ -6769,10 +7013,21 @@ window.PROBLEM_TREE = {
      "text": "Never."
     }
    ],
-   "decisions": [],
+   "decisions": [
+    "D-070"
+   ],
    "historicalRefs": [],
    "verify": "Finance database suite (gate backend-db, FIN-0007).",
-   "tests": [],
+   "tests": [
+    {
+     "file": "backend/src/modules/settlements/settlements.m10a.unit.spec.ts",
+     "kind": "unit",
+     "gate": "backend",
+     "cases": [
+      "FIN-0101 a Settled settlement can never be undone or reopened"
+     ]
+    }
+   ],
    "notes": "",
    "depth": 2,
    "children": [],
@@ -6782,10 +7037,10 @@ window.PROBLEM_TREE = {
    ],
    "rollup": {
     "proposed": 0,
-    "analysing": 1,
+    "analysing": 0,
     "needs-decision": 0,
     "ready": 0,
-    "in-progress": 0,
+    "in-progress": 1,
     "done": 0,
     "dropped": 0
    }
@@ -6794,7 +7049,7 @@ window.PROBLEM_TREE = {
    "id": "FIN-0102",
    "kind": "leaf",
    "title": "Editing an Issued settlement and \"finalize\"",
-   "status": "analysing",
+   "status": "in-progress",
    "parent": "FIN-0090",
    "dependsOn": [
     "FIN-0098"
@@ -6814,10 +7069,30 @@ window.PROBLEM_TREE = {
      "text": "Edits to an Issued settlement are audited and visible to the client; no finalize step besides Settled."
     }
    ],
-   "decisions": [],
+   "decisions": [
+    "D-070"
+   ],
    "historicalRefs": [],
    "verify": "Finance database suite (gate backend-db, FIN-0007).",
-   "tests": [],
+   "tests": [
+    {
+     "file": "backend/src/integration-tests/finance/finance-m10a.cases.ts",
+     "kind": "integration",
+     "gate": "backend-db",
+     "script": "test:integration:finance",
+     "cases": [
+      "FIN-0102 the client sees its settlement from Issued on, with its own sign and history, never a Draft or internal fields"
+     ]
+    },
+    {
+     "file": "frontend/src/lib/settlements.m10a.unit.spec.ts",
+     "kind": "unit",
+     "gate": "frontend",
+     "cases": [
+      "FIN-0102 a reason is optional on a Draft and required on an Issued settlement"
+     ]
+    }
+   ],
    "notes": "",
    "depth": 2,
    "children": [],
@@ -6827,10 +7102,10 @@ window.PROBLEM_TREE = {
    ],
    "rollup": {
     "proposed": 0,
-    "analysing": 1,
+    "analysing": 0,
     "needs-decision": 0,
     "ready": 0,
-    "in-progress": 0,
+    "in-progress": 1,
     "done": 0,
     "dropped": 0
    }
@@ -6839,7 +7114,7 @@ window.PROBLEM_TREE = {
    "id": "FIN-0103",
    "kind": "leaf",
    "title": "Carried-forward amounts",
-   "status": "analysing",
+   "status": "in-progress",
    "parent": "FIN-0090",
    "dependsOn": [
     "FIN-0098"
@@ -6859,10 +7134,21 @@ window.PROBLEM_TREE = {
      "text": "No carried-forward amounts; once an order is settled nothing about its money or fees can be edited; corrections only as a manual correction line in a new settlement."
     }
    ],
-   "decisions": [],
+   "decisions": [
+    "D-070"
+   ],
    "historicalRefs": [],
    "verify": "Finance database suite (gate backend-db, FIN-0007).",
-   "tests": [],
+   "tests": [
+    {
+     "file": "backend/src/modules/settlements/settlements.m10a.unit.spec.ts",
+     "kind": "unit",
+     "gate": "backend",
+     "cases": [
+      "FIN-0103 no carried-forward amounts: a settlement total is the sum of its own lines only"
+     ]
+    }
+   ],
    "notes": "",
    "depth": 2,
    "children": [],
@@ -6874,10 +7160,10 @@ window.PROBLEM_TREE = {
    ],
    "rollup": {
     "proposed": 0,
-    "analysing": 1,
+    "analysing": 0,
     "needs-decision": 0,
     "ready": 0,
-    "in-progress": 0,
+    "in-progress": 1,
     "done": 0,
     "dropped": 0
    }
@@ -6886,7 +7172,7 @@ window.PROBLEM_TREE = {
    "id": "FIN-0214",
    "kind": "leaf",
    "title": "Admin edits an order's shipping fee while processing a settlement",
-   "status": "analysing",
+   "status": "in-progress",
    "parent": "FIN-0090",
    "dependsOn": [
     "FIN-0095",
@@ -6916,11 +7202,22 @@ window.PROBLEM_TREE = {
     }
    ],
    "decisions": [
-    "D-007"
+    "D-007",
+    "D-070"
    ],
    "historicalRefs": [],
    "verify": "Finance database suite (gate backend-db, FIN-0007): edit on Draft and Issued recalculates; edit on Settled refused; reason required.",
-   "tests": [],
+   "tests": [
+    {
+     "file": "backend/src/integration-tests/finance/finance-m10a.cases.ts",
+     "kind": "integration",
+     "gate": "backend-db",
+     "script": "test:integration:finance",
+     "cases": [
+      "FIN-0214 the shipping fee of an order line is edited on a Draft or Issued settlement with a reason; the order and audit follow"
+     ]
+    }
+   ],
    "notes": "",
    "depth": 2,
    "children": [],
@@ -6930,10 +7227,10 @@ window.PROBLEM_TREE = {
    ],
    "rollup": {
     "proposed": 0,
-    "analysing": 1,
+    "analysing": 0,
     "needs-decision": 0,
     "ready": 0,
-    "in-progress": 0,
+    "in-progress": 1,
     "done": 0,
     "dropped": 0
    }
@@ -6942,7 +7239,7 @@ window.PROBLEM_TREE = {
    "id": "FIN-0104",
    "kind": "leaf",
    "title": "Source changes after an item is in a draft or issued settlement",
-   "status": "analysing",
+   "status": "in-progress",
    "parent": "FIN-0090",
    "dependsOn": [
     "FIN-0095",
@@ -6964,10 +7261,30 @@ window.PROBLEM_TREE = {
      "text": "Refresh draft: add newly eligible, update changed lines."
     }
    ],
-   "decisions": [],
+   "decisions": [
+    "D-070"
+   ],
    "historicalRefs": [],
    "verify": "Finance database suite (gate backend-db, FIN-0007): return after inclusion in each state.",
-   "tests": [],
+   "tests": [
+    {
+     "file": "backend/src/modules/settlements/settlements.m10a.unit.spec.ts",
+     "kind": "unit",
+     "gate": "backend",
+     "cases": [
+      "FIN-0104 a COD correction is refused only while on an Issued settlement (Q-04)"
+     ]
+    },
+    {
+     "file": "backend/src/integration-tests/finance/finance-m10a.cases.ts",
+     "kind": "integration",
+     "gate": "backend-db",
+     "script": "test:integration:finance",
+     "cases": [
+      "FIN-0104 a source change refreshes a Draft line, flags an Issued line until applied with a reason, and a COD correction waits (Q-04)"
+     ]
+    }
+   ],
    "notes": "",
    "depth": 2,
    "children": [],
@@ -6978,10 +7295,10 @@ window.PROBLEM_TREE = {
    ],
    "rollup": {
     "proposed": 0,
-    "analysing": 1,
+    "analysing": 0,
     "needs-decision": 0,
     "ready": 0,
-    "in-progress": 0,
+    "in-progress": 1,
     "done": 0,
     "dropped": 0
    }
@@ -6990,7 +7307,7 @@ window.PROBLEM_TREE = {
    "id": "FIN-0105",
    "kind": "leaf",
    "title": "Settling a settlement settles its COD, which is then locked",
-   "status": "analysing",
+   "status": "in-progress",
    "parent": "FIN-0090",
    "dependsOn": [
     "FIN-0098",
@@ -7033,13 +7350,24 @@ window.PROBLEM_TREE = {
     }
    ],
    "decisions": [
-    "D-010"
+    "D-010",
+    "D-070"
    ],
    "historicalRefs": [
     "H-012"
    ],
    "verify": "Finance database suite (gate backend-db, FIN-0007): settle a settlement, then try every COD-changing path; all refused; settlement totals unchanged; history rows present.",
-   "tests": [],
+   "tests": [
+    {
+     "file": "backend/src/integration-tests/finance/finance-m10a.cases.ts",
+     "kind": "integration",
+     "gate": "backend-db",
+     "script": "test:integration:finance",
+     "cases": [
+      "FIN-0105 settling settles and locks its CODs; no COD path changes them afterwards"
+     ]
+    }
+   ],
    "notes": "Later business events on a settled COD (return, revert, correction) are handled by FIN-0099 (D-003) and Q-04.",
    "depth": 2,
    "children": [],
@@ -7052,10 +7380,10 @@ window.PROBLEM_TREE = {
    ],
    "rollup": {
     "proposed": 0,
-    "analysing": 1,
+    "analysing": 0,
     "needs-decision": 0,
     "ready": 0,
-    "in-progress": 0,
+    "in-progress": 1,
     "done": 0,
     "dropped": 0
    }
@@ -7064,7 +7392,7 @@ window.PROBLEM_TREE = {
    "id": "FIN-0106",
    "kind": "leaf",
    "title": "Available -> Pending while the COD is in a Draft or Issued settlement",
-   "status": "analysing",
+   "status": "in-progress",
    "parent": "FIN-0090",
    "dependsOn": [
     "FIN-0095",
@@ -7093,11 +7421,30 @@ window.PROBLEM_TREE = {
     }
    ],
    "decisions": [
-    "D-011"
+    "D-011",
+    "D-070"
    ],
    "historicalRefs": [],
    "verify": "Finance database suite (gate backend-db, FIN-0007): COD on a draft line and on an issued line, change to Pending.",
-   "tests": [],
+   "tests": [
+    {
+     "file": "backend/src/modules/settlements/settlements.m10a.unit.spec.ts",
+     "kind": "unit",
+     "gate": "backend",
+     "cases": [
+      "FIN-0106 Available -> Pending is refused while the COD is on a Draft or Issued settlement"
+     ]
+    },
+    {
+     "file": "backend/src/integration-tests/finance/finance-m10a.cases.ts",
+     "kind": "integration",
+     "gate": "backend-db",
+     "script": "test:integration:finance",
+     "cases": [
+      "FIN-0106 Available -> Pending is refused while the COD is on a Draft or Issued settlement; after removal it works"
+     ]
+    }
+   ],
    "notes": "",
    "depth": 2,
    "children": [],
@@ -7107,10 +7454,10 @@ window.PROBLEM_TREE = {
    ],
    "rollup": {
     "proposed": 0,
-    "analysing": 1,
+    "analysing": 0,
     "needs-decision": 0,
     "ready": 0,
-    "in-progress": 0,
+    "in-progress": 1,
     "done": 0,
     "dropped": 0
    }
@@ -8429,8 +8776,7 @@ window.PROBLEM_TREE = {
    ],
    "dependents": [],
    "waitingOn": [
-    "FIN-0077",
-    "FIN-0092"
+    "FIN-0077"
    ],
    "rollup": {
     "proposed": 0,
@@ -8485,7 +8831,8 @@ window.PROBLEM_TREE = {
    "decisions": [
     "D-014",
     "D-040",
-    "D-041"
+    "D-041",
+    "D-070"
    ],
    "historicalRefs": [
     "H-018"

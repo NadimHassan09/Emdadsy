@@ -8,7 +8,7 @@ const def = (text, ref, evidence = 'code') => ({ type: 'defect', evidence, ref, 
 const q = (text, ref) => ({ type: 'question', evidence: 'uncertain', ...(ref ? { ref } : {}), text });
 const asm = (text) => ({ type: 'assumption', evidence: 'uncertain', text });
 
-const APPROVED = new Set(['D-005', 'D-023', 'D-003', 'D-004', 'D-001', 'D-002', 'D-006', 'D-007', 'D-010', 'D-011', 'D-012', 'D-013', 'D-014', 'D-015', 'D-016', 'D-008', 'D-009', 'D-017', 'D-018', 'D-019', 'D-027', 'D-028', 'D-030', 'D-040', 'D-041']);
+const APPROVED = new Set(['D-005', 'D-023', 'D-003', 'D-004', 'D-001', 'D-002', 'D-006', 'D-007', 'D-010', 'D-011', 'D-012', 'D-013', 'D-014', 'D-015', 'D-016', 'D-008', 'D-009', 'D-017', 'D-018', 'D-019', 'D-027', 'D-028', 'D-030', 'D-040', 'D-041', 'D-070']);
 const nodes = [];
 
 // ---- Owner answers P9 (2026-12-02): question facts become requirements; expected texts updated.
@@ -106,6 +106,23 @@ const DROP = {
 };
 // Milestone progress (a leaf is done only after its tests pass in CI).
 const STATUS = {
+  // Milestone 10 part A: FIN-0092/FIN-0093 done; the rest waits on FIN-0094 (part B) or Milestone 13 (FIN-0212).
+  'FIN-0092': 'done',
+  'FIN-0093': 'done',
+  'FIN-0095': 'in-progress',
+  'FIN-0096': 'in-progress',
+  'FIN-0097': 'in-progress',
+  'FIN-0098': 'in-progress',
+  'FIN-0099': 'in-progress',
+  'FIN-0100': 'in-progress',
+  'FIN-0101': 'in-progress',
+  'FIN-0102': 'in-progress',
+  'FIN-0103': 'in-progress',
+  'FIN-0104': 'in-progress',
+  'FIN-0105': 'in-progress',
+  'FIN-0106': 'in-progress',
+  'FIN-0212': 'in-progress',
+  'FIN-0214': 'in-progress',
   'FIN-0007': 'done',
   'FIN-0008': 'done',
   'FIN-0002': 'done',
@@ -229,6 +246,11 @@ const M6SENA = 'backend/src/modules/shipping/providers/sena-express/sena-express
 const M6FE = 'frontend/src/components/oms/m6-carrier-events.unit.spec.tsx';
 const M6E2E = 'frontend/e2e/flows/m6-carrier-events.spec.ts';
 const flow6 = (cases) => ({ file: M6E2E, kind: 'e2e', gate: 'e2e', cases });
+const M10DB = (cases) => ({ file: 'backend/src/integration-tests/finance/finance-m10a.cases.ts', kind: 'integration', gate: 'backend-db', script: 'test:integration:finance', cases });
+const M10U = (cases) => ({ file: 'backend/src/modules/settlements/settlements.m10a.unit.spec.ts', kind: 'unit', gate: 'backend', cases });
+const M10RLS = (cases) => ({ file: 'backend/src/modules/finance/finance-rls-tables.unit.spec.ts', kind: 'unit', gate: 'backend', cases });
+const M10FE = (cases) => ({ file: 'frontend/src/lib/settlements.m10a.unit.spec.ts', kind: 'unit', gate: 'frontend', cases });
+const M10E2E = (cases) => ({ file: 'frontend/e2e/flows/m10-settlements.spec.ts', kind: 'e2e', gate: 'e2e', cases });
 const M9RULES = 'backend/src/modules/finance/eligibility/eligibility-rules.unit.spec.ts';
 const db9 = (cases) => ({ ...db(cases), file: 'backend/src/integration-tests/finance/finance-m9.cases.ts' });
 const M9FE = 'frontend/src/pages/finance/m9-eligible-items.unit.spec.tsx';
@@ -294,6 +316,159 @@ const TESTS = {
     ] },
     flow9(['FIN-0184 a cancelled order that left the warehouse is never eligible']),
   ],
+  // ---- Milestone 10 part A (settlement foundation, behind the go-live switch)
+  'FIN-0092': [
+    M10U([
+      'FIN-0092 settlement numbers read STL-YYYY-00001',
+      'FIN-0092 the client view never carries the carrier cost, rule snapshot or staff ids',
+    ]),
+    M10RLS([
+      'FIN-0092 every company-scoped table created by Milestone 10 part A is listed for row-level security',
+      'FIN-0092 every settlement table gets the finance policies, ENABLE and FORCE in a migration',
+    ]),
+    M10DB([
+      'FIN-0092 a draft keeps each line with its amounts and rule snapshot; RLS shows a client only its own settlements',
+      'FIN-0092 an order that was ever on a settlement line, even a removed one, cannot be deleted permanently (D-041)',
+    ]),
+  ],
+  'FIN-0093': [
+    M10U([
+      'FIN-0093 a second active line for the same item is a 409',
+    ]),
+    M10DB([
+      'FIN-0093 an item is on at most one active line: a second settlement is refused, even when both add at once',
+    ]),
+  ],
+  'FIN-0095': [
+    M10DB([
+      'FIN-0095 removing a line frees its item for another settlement; on an Issued settlement it needs a reason',
+    ]),
+    M10E2E([
+      'FIN-0095 FIN-0100 a line removed with a reason leaves the totals; an Issued settlement is cancelled with a reason',
+    ]),
+  ],
+  'FIN-0096': [
+    M10DB([
+      'FIN-0096 a custom line always has a reason and its sign decides who owes whom',
+    ]),
+    M10FE([
+      'FIN-0096 a custom amount is signed, at most 2 decimals and never 0',
+    ]),
+    M10E2E([
+      'FIN-0096 FIN-0097 FIN-0098 a draft gets signed custom lines, is issued, then settled with a payment reference and locks',
+    ]),
+  ],
+  'FIN-0097': [
+    M10U([
+      'FIN-0097 the worked example: 10 x $10 COD less 10+10+30+10 charges = +$40 to the client',
+      'FIN-0097 everything returned: no COD, only charges, so the client owes Emdad',
+      'FIN-0097 adjustments add with their sign; removed lines do not count; zero is even',
+      'FIN-0097 each line is rounded half-up to cents before it is summed',
+    ]),
+    M10DB([
+      'FIN-0097 the worked example: ten $10 CODs less $60 of charges pay the client $40',
+    ]),
+    M10FE([
+      'FIN-0097 the admin reads who owes whom from the admin amount',
+    ]),
+    M10E2E([
+      'FIN-0096 FIN-0097 FIN-0098 a draft gets signed custom lines, is issued, then settled with a payment reference and locks',
+    ]),
+  ],
+  'FIN-0098': [
+    M10U([
+      'FIN-0098 only Draft -> Issued -> Settled, and Draft/Issued -> Cancelled',
+      'FIN-0098 only Draft and Issued are editable; Issued edits need a reason',
+      'FIN-0098 the client never sees a Draft',
+      'FIN-0098 a trigger refusal is a 409 with its message',
+    ]),
+    M10DB([
+      'FIN-0098 Draft -> Issued -> Settled; a Settled settlement and its lines never change, even in SQL',
+    ]),
+    M10FE([
+      'FIN-0098 Draft: edit, issue, cancel; Issued: edit with reason, settle, cancel; Settled/Cancelled: nothing',
+    ]),
+    M10E2E([
+      'FIN-0096 FIN-0097 FIN-0098 a draft gets signed custom lines, is issued, then settled with a payment reference and locks',
+    ]),
+  ],
+  'FIN-0099': [
+    M10DB([
+      'FIN-0099 a mistake in a Settled settlement is corrected by a linked line in the next one, with a reason',
+    ]),
+  ],
+  'FIN-0100': [
+    M10DB([
+      'FIN-0100 cancelling an Issued settlement needs a reason and frees its lines; a cancelled settlement never changes',
+    ]),
+    M10E2E([
+      'FIN-0095 FIN-0100 a line removed with a reason leaves the totals; an Issued settlement is cancelled with a reason',
+    ]),
+  ],
+  'FIN-0101': [
+    M10U([
+      'FIN-0101 a Settled settlement can never be undone or reopened',
+    ]),
+  ],
+  'FIN-0102': [
+    M10DB([
+      'FIN-0102 the client sees its settlement from Issued on, with its own sign and history, never a Draft or internal fields',
+    ]),
+    M10FE([
+      'FIN-0102 a reason is optional on a Draft and required on an Issued settlement',
+    ]),
+  ],
+  'FIN-0103': [
+    M10U([
+      'FIN-0103 no carried-forward amounts: a settlement total is the sum of its own lines only',
+    ]),
+  ],
+  'FIN-0104': [
+    M10U([
+      'FIN-0104 a COD correction is refused only while on an Issued settlement (Q-04)',
+    ]),
+    M10DB([
+      'FIN-0104 a source change refreshes a Draft line, flags an Issued line until applied with a reason, and a COD correction waits (Q-04)',
+    ]),
+  ],
+  'FIN-0105': [
+    M10DB([
+      'FIN-0105 settling settles and locks its CODs; no COD path changes them afterwards',
+    ]),
+  ],
+  'FIN-0106': [
+    M10U([
+      'FIN-0106 Available -> Pending is refused while the COD is on a Draft or Issued settlement',
+    ]),
+    M10DB([
+      'FIN-0106 Available -> Pending is refused while the COD is on a Draft or Issued settlement; after removal it works',
+    ]),
+  ],
+  'FIN-0212': [
+    M10U([
+      'FIN-0212 the switch is off unless set to true/1/yes/on',
+      'FIN-0212 off: settlement routes answer 404 and old finance writes stay allowed',
+      'FIN-0212 on: settlement routes open and old finance writes are refused (for M13)',
+      'FIN-0212 off: the service refuses before touching the database',
+    ]),
+    M10DB([
+      'FIN-0212 with the switch off every settlement action answers 404 and writes nothing; on, it works',
+    ]),
+    M10FE([
+      'FIN-0212 hidden for everyone while the switch is off',
+      'FIN-0212 shown to finance readers only while the switch is on',
+      'FIN-0212 the Finance menu item is not active on the settlements pages',
+    ]),
+    M10E2E([
+      'FIN-0212 the Settlements menu opens the settlement list',
+    ]),
+  ],
+  'FIN-0214': [
+    M10DB([
+      'FIN-0214 the shipping fee of an order line is edited on a Draft or Issued settlement with a reason; the order and audit follow',
+    ]),
+  ],
+
   // ---- Milestone 6
   'FIN-0199': [
     unit(M6C, [
@@ -1926,7 +2101,7 @@ leaf('FIN-0212', 'FIN-0090', 'Go-live switch: settlements replace invoices, ledg
   expected: 'Settlement features are built behind a server-side switch that is off by default; switching it on also switches off the retired flows (FIN-0171..FIN-0174) in the same deploy; the go-live date is the owner\'s call.',
   affects: ['SVC.settlements', 'SVC.billing-invoices', 'SVC.financial-ledger'],
   facts: [q('Approve building settlements behind an off-by-default switch, turned on together with the retirement at a go-live you choose?', 'PLAN.md R1')],
-  decisions: ['D-001'],
+  decisions: ['D-001', 'D-070'],
   verify: DB + ': switch off = old flows unchanged and no settlement routes; switch on = settlement routes on and retired writes refused.',
 });
 
@@ -1938,6 +2113,7 @@ leaf('FIN-0092', 'FIN-0090', 'Settlement and line data model with source and rul
   affects: ['DB.settlement'],
   facts: [req('Lines traceable to their source and billing rule.', 'TARGET.md R-062')],
   verify: DB + ' (migration applies; constraints hold).',
+  decisions: ['D-070'],
 });
 leaf('FIN-0093', 'FIN-0090', 'Database guarantees an item is in at most one settlement', {
   classification: 'missing',
@@ -1950,6 +2126,7 @@ leaf('FIN-0093', 'FIN-0090', 'Database guarantees an item is in at most one sett
     def('InvoiceOrderItem has a non-unique index with an active flag.', 'backend/prisma/schema.prisma:974'),
   ],
   verify: DB + ': two concurrent drafts with the same order.',
+  decisions: ['D-070'],
 });
 leaf('FIN-0094', 'FIN-0090', 'Draft builder per client with optional period', {
   classification: 'missing',
@@ -1971,6 +2148,7 @@ leaf('FIN-0095', 'FIN-0090', 'Admin adds and removes eligible lines', {
     req('Refresh draft keeps removed lines removed, keeps edits and custom lines.', 'FINANCE-KNOWLEDGE.md section 4, D4'),
   ],
   verify: DB + '.',
+  decisions: ['D-070'],
 });
 leaf('FIN-0096', 'FIN-0090', 'Custom and correction lines with reason and audit', {
   classification: 'missing',
@@ -1980,6 +2158,7 @@ leaf('FIN-0096', 'FIN-0090', 'Custom and correction lines with reason and audit'
   affects: ['SVC.settlements', 'ADMIN.settlements'],
   facts: [req('Custom lines and corrections with description, reason and audit.', 'TARGET.md R-111')],
   verify: DB + '.',
+  decisions: ['D-070'],
 });
 leaf('FIN-0097', 'FIN-0090', 'Net calculation and sign convention', {
   classification: 'missing',
@@ -1992,6 +2171,7 @@ leaf('FIN-0097', 'FIN-0090', 'Net calculation and sign convention', {
     req('Client positive = Emdad owes the client; admin reversed.', 'TARGET.md R-080'),
   ],
   verify: UNIT + ' with the $40 and all-returned examples.',
+  decisions: ['D-070'],
 });
 leaf('FIN-0098', 'FIN-0090', 'Lifecycle Draft -> Issued -> Settled, immutable when settled', {
   classification: 'missing',
@@ -2001,6 +2181,7 @@ leaf('FIN-0098', 'FIN-0090', 'Lifecycle Draft -> Issued -> Settled, immutable wh
   affects: ['SVC.settlements', 'API.settlements', 'DB.settlement'],
   facts: [req('Draft / Issued / Settled rules.', 'TARGET.md R-070..R-072')],
   verify: DB + ': every mutation on a Settled settlement is refused.',
+  decisions: ['D-070'],
 });
 leaf('FIN-0099', 'FIN-0090', 'Correcting a Settled settlement', {
   classification: 'missing',
@@ -2009,7 +2190,7 @@ leaf('FIN-0099', 'FIN-0090', 'Correcting a Settled settlement', {
   expected: 'Waiting on Q-14 / D-003.',
   affects: ['SVC.settlements'],
   facts: [q('Correction line in the next settlement or standalone correction settlement?', 'TARGET.md Q-14')],
-  decisions: ['D-003'],
+  decisions: ['D-003', 'D-070'],
   verify: DB + '.',
 });
 leaf('FIN-0100', 'FIN-0090', 'Cancelling an Issued settlement', {
@@ -2020,6 +2201,7 @@ leaf('FIN-0100', 'FIN-0090', 'Cancelling an Issued settlement', {
   affects: ['SVC.settlements'],
   facts: [q('Can an Issued settlement be cancelled, and does that free its lines?', 'TARGET.md Q-15')],
   verify: DB + '.',
+  decisions: ['D-070'],
 });
 leaf('FIN-0101', 'FIN-0090', 'Undoing a wrong "Settled"', {
   classification: 'unknown',
@@ -2029,6 +2211,7 @@ leaf('FIN-0101', 'FIN-0090', 'Undoing a wrong "Settled"', {
   affects: ['SVC.settlements'],
   facts: [q('Allow undo of Settled (with audit) or never?', 'TARGET.md Q-16')],
   verify: DB + '.',
+  decisions: ['D-070'],
 });
 leaf('FIN-0102', 'FIN-0090', 'Editing an Issued settlement and "finalize"', {
   classification: 'unknown',
@@ -2038,6 +2221,7 @@ leaf('FIN-0102', 'FIN-0090', 'Editing an Issued settlement and "finalize"', {
   affects: ['SVC.settlements', 'CLIENT.settlements'],
   facts: [q('Does the client see a change history; is there a finalize step besides Settled?', 'TARGET.md Q-13')],
   verify: DB + '.',
+  decisions: ['D-070'],
 });
 leaf('FIN-0103', 'FIN-0090', 'Carried-forward amounts', {
   classification: 'unknown',
@@ -2047,6 +2231,7 @@ leaf('FIN-0103', 'FIN-0090', 'Carried-forward amounts', {
   affects: ['SVC.settlements', 'ADMIN.finance-dashboard'],
   facts: [q('Are negative or unpaid nets carried into the next settlement?', 'TARGET.md Q-19')],
   verify: DB + '.',
+  decisions: ['D-070'],
 });
 leaf('FIN-0214', 'FIN-0090', 'Admin edits an order\'s shipping fee while processing a settlement', {
   classification: 'missing',
@@ -2058,7 +2243,7 @@ leaf('FIN-0214', 'FIN-0090', 'Admin edits an order\'s shipping fee while process
     req('Edit the shipping fee charged for an order during settlement processing, reflected in the settlement calculations.', 'TARGET.md Q-11 (answered, owner P9, 2026-12-02)'),
     req('Once settled, no money or fee of the order can be edited; corrections only by a correction line.', 'TARGET.md Q-19 (answered, owner P9, 2026-12-02)'),
   ],
-  decisions: ['D-007'],
+  decisions: ['D-007', 'D-070'],
   verify: DB + ': edit on Draft and Issued recalculates; edit on Settled refused; reason required.',
 });
 
@@ -2070,6 +2255,7 @@ leaf('FIN-0104', 'FIN-0090', 'Source changes after an item is in a draft or issu
   affects: ['SVC.settlements', 'SVC.cod', 'SVC.oms-orders'],
   facts: [req('Refresh draft: add newly eligible, update changed lines.', 'FINANCE-KNOWLEDGE.md section 4')],
   verify: DB + ': return after inclusion in each state.',
+  decisions: ['D-070'],
 });
 
 leaf('FIN-0105', 'FIN-0090', 'Settling a settlement settles its COD, which is then locked', {
@@ -2084,7 +2270,7 @@ leaf('FIN-0105', 'FIN-0090', 'Settling a settlement settles its COD, which is th
     cap('Delivery revert and manual adjustment already refuse a paid_out COD.', M + 'cod/cod-records.service.ts:504-508, 840-842'),
     def('setStatus allows paid_out -> pending/available.', M + 'cod/cod-records.service.ts:760-830'),
   ],
-  decisions: ['D-010'],
+  decisions: ['D-010', 'D-070'],
   historicalRefs: ['H-012'],
   verify: DB + ': settle a settlement, then try every COD-changing path; all refused; settlement totals unchanged; history rows present.',
   notes: 'Later business events on a settled COD (return, revert, correction) are handled by FIN-0099 (D-003) and Q-04.',
@@ -2099,7 +2285,7 @@ leaf('FIN-0106', 'FIN-0090', 'Available -> Pending while the COD is in a Draft o
     req('Pending <-> Available in either direction by authorized staff.', 'TARGET.md R-011'),
     req('Refused until the admin removes the line from that settlement.', 'TARGET.md Q-22, DECISIONS.md D-011 (approved)'),
   ],
-  decisions: ['D-011'],
+  decisions: ['D-011', 'D-070'],
   verify: DB + ': COD on a draft line and on an issued line, change to Pending.',
 });
 
@@ -2382,7 +2568,7 @@ leaf('FIN-0189', 'FIN-0195', 'Deletion allowed only when no reference makes it u
     cap('Cascades: lines, events, COD and adjustments, OMS returns, batch memberships, inbound allocations.', 'backend/prisma/schema.prisma:2024-2218'),
     q('Allow deletion when every dispatch movement was exactly reversed by a cancel-restore movement?', 'TARGET.md Q-31'),
   ],
-  decisions: ['D-014', 'D-040', 'D-041'],
+  decisions: ['D-014', 'D-040', 'D-041', 'D-070'],
   historicalRefs: ['H-018'],
   verify: DB + ': one refused case per condition; one allowed case.',
 });
