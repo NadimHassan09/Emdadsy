@@ -761,6 +761,24 @@ window.PROBLEM_TREE = {
      "cases": [
       "FIN-0211 a client principal sees only its own company finance rows"
      ]
+    },
+    {
+     "file": "backend/src/modules/finance/finance-rls-tables.unit.spec.ts",
+     "kind": "unit",
+     "gate": "backend",
+     "cases": [
+      "FIN-0211 every company-scoped table created by Milestone 8 is listed for row-level security",
+      "FIN-0211 every listed billing table gets the standard policies, ENABLE and FORCE in a migration"
+     ]
+    },
+    {
+     "file": "backend/src/integration-tests/finance/finance-m8.cases.ts",
+     "kind": "integration",
+     "gate": "backend-db",
+     "script": "test:integration:finance",
+     "cases": [
+      "FIN-0211 a client principal sees only its own company billing plan rows (fee rules, plan changes, fee snapshots)"
+     ]
     }
    ],
    "notes": "",
@@ -3713,6 +3731,23 @@ window.PROBLEM_TREE = {
       "FIN-0062 negative amounts, bad cycles, a COD % above 100 and fractional units are refused",
       "FIN-0062 a step price without a step size is refused",
       "FIN-0062 prices are compared in one canonical form"
+     ]
+    },
+    {
+     "file": "backend/src/integration-tests/finance/finance-m8.cases.ts",
+     "kind": "integration",
+     "gate": "backend-db",
+     "script": "test:integration:finance",
+     "cases": [
+      "FIN-0062 an active plan without order fee rates is listed once in Needs attention, notifies finance writers and closes when its rates are saved"
+     ]
+    },
+    {
+     "file": "frontend/src/components/billing/m8-billing-plan.unit.spec.tsx",
+     "kind": "unit",
+     "gate": "frontend",
+     "cases": [
+      "FIN-0062 a plan without order fee rates in Needs attention links to its plan edit page"
      ]
     }
    ],

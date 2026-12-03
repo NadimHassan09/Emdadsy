@@ -16,6 +16,16 @@ Schema (additive, migration `20270105120000_finance_m8_billing_plan`): `billing_
 price, weight step and price, unit step and price); `billing_plan_changes` (old and new prices, warning,
 `settlement_status`); `order_fee_snapshots` (one row per order: kind, metrics, fee, applied rule, COD %).
 
+Row-level security (FIN-0211, D-030 point 11): `billing_plan_fee_rules` (with its own `company_id`),
+`billing_plan_changes` and `order_fee_snapshots` get the standard policies, ENABLE and FORCE in the same
+migration. Tests: unit `finance-rls-tables.unit.spec.ts` (M8 cases); DB "FIN-0211 a client principal sees
+only its own company billing plan rows".
+
+Plans without rates (D-030 point 6): at start-up every active plan with no fee rules is listed once in
+Finance > Needs attention (`billing_plan.fee_rules`), finance writers are notified, and saving the rates
+closes the marker. Tests: DB "FIN-0062 an active plan without order fee rates is listed once..."; admin
+"FIN-0062 a plan without order fee rates in Needs attention links to its plan edit page".
+
 Rules live in `backend/src/modules/billing/plan/plan-rules.ts` (pure) and
 `backend/src/modules/billing/plan/plan-store.ts` (database, inside the caller's transaction).
 
@@ -102,4 +112,5 @@ edit a price and confirm the settlement warning; old template and New plan links
 | Billing plans, Edit | Save without changes | Saved, no warning |
 | /billing/templates, /billing/plans/new | Open | Redirect to the plans list and to New company |
 | Client portal, Billing | Open as the client | Rates per order type, COD fee, next billing date, usage; no carrier cost |
+| Finance > Needs attention | Open with a plan that has no rates | Row "Billing plan order fee rates", link opens the plan edit page; saving rates closes it |
 | Client portal (suspended company) | Sign in, try New order | Read-only banner; creation refused with the suspended message |

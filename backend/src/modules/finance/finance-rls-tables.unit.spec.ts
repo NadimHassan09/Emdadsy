@@ -1,7 +1,7 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { FINANCE_RLS_TABLES } from './finance-rls-tables';
+import { BILLING_RLS_TABLES, FINANCE_RLS_TABLES } from './finance-rls-tables';
 
 const prismaDir = join(__dirname, '..', '..', '..', 'prisma');
 
@@ -28,6 +28,28 @@ describe('FIN-0211 finance tables keep tenant isolation', () => {
   it('FIN-0211 every listed table gets the standard policies, ENABLE and FORCE in a migration', () => {
     const sql = allMigrationsSql();
     for (const t of FINANCE_RLS_TABLES) {
+      expect(sql).toContain(`CALL apply_rls_policies('${t}')`);
+      expect(sql).toContain(`ALTER TABLE ${t} ENABLE ROW LEVEL SECURITY`);
+      expect(sql).toContain(`ALTER TABLE ${t} FORCE ROW LEVEL SECURITY`);
+    }
+  });
+});
+
+describe('FIN-0211 Milestone 8 billing tables keep tenant isolation', () => {
+  it('FIN-0211 every company-scoped table created by Milestone 8 is listed for row-level security', () => {
+    const dir = join(prismaDir, 'migrations');
+    const m8 = readdirSync(dir).find((d) => d.endsWith('_finance_m8_billing_plan'));
+    expect(m8).toBeDefined();
+    const sql = readFileSync(join(dir, m8!, 'migration.sql'), 'utf8');
+    const scoped = [...sql.matchAll(/CREATE TABLE ([a-z_]+) \(([\s\S]*?)\n\);/g)]
+      .filter((m) => /\bcompany_id\s+UUID\s+NOT NULL/.test(m[2]))
+      .map((m) => m[1])
+      .sort();
+    expect(scoped).toEqual([...BILLING_RLS_TABLES].sort());
+  });
+  it('FIN-0211 every listed billing table gets the standard policies, ENABLE and FORCE in a migration', () => {
+    const sql = allMigrationsSql();
+    for (const t of BILLING_RLS_TABLES) {
       expect(sql).toContain(`CALL apply_rls_policies('${t}')`);
       expect(sql).toContain(`ALTER TABLE ${t} ENABLE ROW LEVEL SECURITY`);
       expect(sql).toContain(`ALTER TABLE ${t} FORCE ROW LEVEL SECURITY`);

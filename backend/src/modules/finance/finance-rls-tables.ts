@@ -5,3 +5,10 @@
  * and the finance database suite proves a client principal sees only its own company's rows.
  */
 export const FINANCE_RLS_TABLES = ['finance_missing_values'] as const;
+
+/**
+ * Milestone 8 (D-030): the company-scoped billing tables carry the same row-level security.
+ * The unit guard fails when the Milestone 8 migration creates a table with `company_id` that is
+ * not listed here; the client allow-list (FIN-0003) still applies on top.
+ */
+export const BILLING_RLS_TABLES = ['billing_plan_fee_rules', 'billing_plan_changes', 'order_fee_snapshots'] as const;

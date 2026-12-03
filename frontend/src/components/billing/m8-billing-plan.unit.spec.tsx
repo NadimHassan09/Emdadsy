@@ -15,6 +15,7 @@ import {
   validatePlanForm,
   type PlanForm,
 } from '../../lib/billing-plan-form';
+import { editLinkForMissingValue, missingValueReason } from '../../lib/missing-values';
 import { PlanFields } from './PlanFields';
 
 afterEach(cleanup);
@@ -117,6 +118,13 @@ describe('Milestone 8 admin billing plan', () => {
     expect(page).toMatch(/planPricesChanged\(original, form\)/);
     expect(page).toMatch(/PLAN_CHANGE_WARNING_EN/);
     expect(page).toMatch(/Change plan and request settlement/);
+  });
+
+  it('FIN-0062 a plan without order fee rates in Needs attention links to its plan edit page', () => {
+    const row = { status: 'open' as const, entityType: 'billing_plan', entityId: 'plan-1', field: 'fee_rules', companyId: 'co-1' };
+    expect(editLinkForMissingValue(row)).toBe('/billing/plans/co-1/edit');
+    expect(editLinkForMissingValue({ ...row, status: 'resolved' })).toBeNull();
+    expect(missingValueReason({ field: 'fee_rules', reason: 'no_m8_rates' }, false)).toBe('The plan needs its Milestone 8 order fee rates');
   });
 
   it('FIN-0129 the plans list shows subscription, OMS order fee and COD fee per client', () => {

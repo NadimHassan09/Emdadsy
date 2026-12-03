@@ -19,6 +19,12 @@ import { PLAN_CHANGE_WARNING, type PlanInput } from '../../modules/billing/plan/
 import { subscriptionItems } from '../../modules/billing/plan/plan-store';
 import { ClientBillingService } from '../../modules/client-portal/billing/client-billing.service';
 import { CompaniesService } from '../../modules/companies/companies.service';
+import { BILLING_RLS_TABLES } from '../../modules/finance/finance-rls-tables';
+import {
+  PLAN_RATES_ENTITY,
+  PLAN_RATES_FIELD,
+  flagPlansWithoutRates,
+} from '../../modules/finance/missing-values/missing-values.service';
 import { OmsOutboundSyncService } from '../../modules/oms/oms-outbound-sync.service';
 
 import { seedAdminId } from './finance-fixtures';
@@ -120,6 +126,21 @@ export function m8Cases(prisma: PrismaClient): Case[] {
   async function auditCount(action: string, resourceId: string): Promise<number> {
     const rows = await prisma.$queryRaw<{ n: bigint }[]>`SELECT COUNT(*)::bigint AS n FROM audit_logs WHERE action = ${action} AND resource_id = ${resourceId}::uuid`;
     return Number(rows[0]?.n ?? 0);
+  }
+
+  /** Reads as a role without BYPASSRLS, with the app's tenant settings (same probe as FIN-0211). */
+  async function asBillingRlsProbe<T>(role: string, companyId: string, fn: (tx: Prisma.TransactionClient) => Promise<T>) {
+    await prisma.$executeRawUnsafe(`DO $$ BEGIN
+      IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'finance_rls_probe') THEN
+        CREATE ROLE finance_rls_probe NOLOGIN NOBYPASSRLS;
+      END IF; END $$;`);
+    for (const t of BILLING_RLS_TABLES) await prisma.$executeRawUnsafe(`GRANT SELECT ON ${t} TO finance_rls_probe`);
+    return prisma.$transaction(async (tx) => {
+      await tx.$executeRawUnsafe('SET LOCAL ROLE finance_rls_probe');
+      await tx.$executeRaw`SELECT set_config('app.user_role', ${role}, true)`;
+      await tx.$executeRaw`SELECT set_config('app.current_company_id', ${companyId}, true)`;
+      return fn(tx);
+    });
   }
 
   async function activePlanId(companyId: string) {
@@ -289,6 +310,105 @@ export function m8Cases(prisma: PrismaClient): Case[] {
           const items = await subscriptionItems(prisma as never, c.companyId);
           assert.deepEqual(items.map((i) => i.subscriptionFee), ['10.00', '12.00'], 'each cycle keeps the subscription fixed at its start');
         } finally {
+          await c.cleanup();
+        }
+      },
+    },
+    {
+      name: 'FIN-0211 a client principal sees only its own company billing plan rows (fee rules, plan changes, fee snapshots)',
+      run: async () => {
+        const meta = await prisma.$queryRaw<{ relname: string; relrowsecurity: boolean; relforcerowsecurity: boolean; policies: number }[]>`
+          SELECT c.relname, c.relrowsecurity, c.relforcerowsecurity,
+                 (SELECT count(*)::int FROM pg_policies p WHERE p.tablename = c.relname) AS policies
+          FROM pg_class c WHERE c.relname = ANY(${[...BILLING_RLS_TABLES]})`;
+        assert.equal(meta.length, BILLING_RLS_TABLES.length, 'every billing table exists');
+        for (const m of meta) {
+          assert.ok(m.relrowsecurity && m.relforcerowsecurity, `${m.relname} has ENABLE and FORCE`);
+          assert.equal(m.policies, 3, `${m.relname} has the three standard policies`);
+        }
+
+        const a = await newCompany();
+        const b = await newCompany();
+        try {
+          const ids = [a.companyId, b.companyId];
+          for (const companyId of ids) {
+            const planId = await activePlanId(companyId);
+            await prisma.billingPlanChange.create({
+              data: { companyId, billingPlanId: planId, previousPrices: {}, newPrices: {}, warning: 'rls probe' },
+            });
+            await prisma.orderFeeSnapshot.create({
+              data: {
+                companyId,
+                orderKind: 'oms_order',
+                orderId: randomUUID(),
+                billingPlanId: planId,
+                rule: {},
+                weightKg: new Prisma.Decimal(0),
+                units: new Prisma.Decimal(0),
+                weightSteps: 0,
+                unitSteps: 0,
+                fulfillmentFee: new Prisma.Decimal(0),
+                codFeePercent: new Prisma.Decimal(0),
+              },
+            });
+          }
+          const counts = (tx: Prisma.TransactionClient) =>
+            Promise.all([
+              tx.billingPlanFeeRule.count({ where: { companyId: { in: ids } } }),
+              tx.billingPlanChange.count({ where: { companyId: { in: ids } } }),
+              tx.orderFeeSnapshot.count({ where: { companyId: { in: ids } } }),
+            ]);
+          const ownRows = await asBillingRlsProbe('client_admin', a.companyId, (tx) =>
+            Promise.all([
+              tx.billingPlanFeeRule.findMany({ where: { companyId: { in: ids } }, select: { companyId: true } }),
+              tx.billingPlanChange.findMany({ where: { companyId: { in: ids } }, select: { companyId: true } }),
+              tx.orderFeeSnapshot.findMany({ where: { companyId: { in: ids } }, select: { companyId: true } }),
+            ]),
+          );
+          assert.deepEqual(ownRows.map((rows) => rows.length), [3, 1, 1], 'the client sees its own rows');
+          assert.ok(ownRows.every((rows) => rows.every((r) => r.companyId === a.companyId)), 'and nothing of the other company');
+          assert.deepEqual(await asBillingRlsProbe('client_admin', '', counts), [0, 0, 0], 'a client without a company sees nothing');
+          assert.deepEqual(await asBillingRlsProbe('finance', '', counts), [6, 2, 2], 'finance staff see every company');
+        } finally {
+          await a.cleanup();
+          await b.cleanup();
+        }
+      },
+    },
+    {
+      name: 'FIN-0062 an active plan without order fee rates is listed once in Needs attention, notifies finance writers and closes when its rates are saved',
+      run: async () => {
+        const c = await newCompany();
+        const started = new Date();
+        const planId = await activePlanId(c.companyId);
+        try {
+          // A plan from before Milestone 8: no fee rule rows.
+          await prisma.billingPlanFeeRule.deleteMany({ where: { billingPlanId: planId } });
+
+          assert.equal(await flagPlansWithoutRates(prisma, { planId }), 1, 'listed');
+          assert.equal(await flagPlansWithoutRates(prisma, { planId }), 0, 'listed only once');
+          const open = await prisma.financeMissingValue.findMany({
+            where: { entityType: PLAN_RATES_ENTITY, entityId: planId, field: PLAN_RATES_FIELD, status: 'open' },
+          });
+          assert.equal(open.length, 1);
+          assert.equal(open[0].companyId, c.companyId);
+          assert.equal(open[0].reason, 'no_m8_rates');
+          const notified = await prisma.notification.count({
+            where: { type: 'finance_missing_value', createdAt: { gte: started }, body: { contains: 'billing plan(s)' } },
+          });
+          assert.ok(notified >= 1, 'finance writers are notified');
+
+          await plans.update(await admin(), planId, { rules: planInput().rules } as never);
+          const after = await prisma.financeMissingValue.findUniqueOrThrow({ where: { id: open[0].id } });
+          assert.equal(after.status, 'resolved', 'saving the rates closes the marker');
+          assert.ok(after.resolvedBy, 'with the admin who saved them');
+          assert.equal(await prisma.billingPlanFeeRule.count({ where: { billingPlanId: planId, companyId: c.companyId } }), 3);
+          assert.equal(await flagPlansWithoutRates(prisma, { planId }), 0, 'a plan with rates is not listed again');
+        } finally {
+          await prisma.financeMissingValue.deleteMany({ where: { entityType: PLAN_RATES_ENTITY, entityId: planId } });
+          await prisma.notification.deleteMany({
+            where: { type: 'finance_missing_value', createdAt: { gte: started }, body: { contains: 'billing plan(s)' } },
+          });
           await c.cleanup();
         }
       },

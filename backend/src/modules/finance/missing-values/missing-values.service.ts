@@ -159,6 +159,53 @@ export async function flagUnmeasuredProducts(
   return inserted;
 }
 
+export const PLAN_RATES_ENTITY = 'billing_plan';
+export const PLAN_RATES_FIELD = 'fee_rules';
+export const PLAN_RATES_REASON = 'no_m8_rates';
+
+/**
+ * D-030 (Milestone 8): an active plan created before Milestone 8 has no order fee rules, so its
+ * orders would be charged nothing. Each such plan is listed once in Needs attention (one open
+ * marker per plan, however often it runs) and finance writers get one notification per run.
+ * Saving the plan's rates closes the marker (writePlanRules). Runs when the app starts.
+ */
+export async function flagPlansWithoutRates(
+  db: Prisma.TransactionClient | PrismaService,
+  opts: { planId?: string } = {},
+): Promise<number> {
+  const onlyPlan = opts.planId ? Prisma.sql`AND p.id = ${opts.planId}::uuid` : Prisma.empty;
+  const inserted = await db.$executeRaw`
+    INSERT INTO finance_missing_values (company_id, entity_type, entity_id, entity_label, field, reason, default_value)
+    SELECT p.company_id, ${PLAN_RATES_ENTITY}, p.id, LEFT(c.name, 120), ${PLAN_RATES_FIELD}, ${PLAN_RATES_REASON}, '0'
+    FROM billing_plans p
+    JOIN companies c ON c.id = p.company_id
+    WHERE p.active = true ${onlyPlan}
+      AND NOT EXISTS (SELECT 1 FROM billing_plan_fee_rules r WHERE r.billing_plan_id = p.id)
+      AND NOT EXISTS (
+        SELECT 1 FROM finance_missing_values m
+        WHERE m.entity_type = ${PLAN_RATES_ENTITY} AND m.entity_id = p.id
+          AND m.field = ${PLAN_RATES_FIELD} AND m.status = 'open'
+      )`;
+  if (inserted > 0) {
+    const staff = await db.user.findMany({
+      where: { status: UserStatus.active, role: { in: [...FINANCE_LEVEL_ROLES.write] } },
+      select: { id: true },
+    });
+    if (staff.length) {
+      await db.notification.createMany({
+        data: staff.map((u) => ({
+          userId: u.id,
+          type: MISSING_VALUE_NOTIFICATION_TYPE,
+          title: 'Financial value missing',
+          body: `${inserted} billing plan(s) from before the new billing model have no order fee rates; their orders are charged 0 until the rates are entered. Open Finance > Needs attention and edit each plan.`,
+          referenceType: 'finance_missing_value',
+        })),
+      });
+    }
+  }
+  return inserted;
+}
+
 @Injectable()
 export class MissingValuesService implements OnApplicationBootstrap {
   constructor(
@@ -176,6 +223,12 @@ export class MissingValuesService implements OnApplicationBootstrap {
       if (n > 0) this.logger.log(`Listed ${n} received product(s) to measure.`);
     } catch (err) {
       this.logger.warn(`Could not list products to measure: ${err instanceof Error ? err.message : String(err)}`);
+    }
+    try {
+      const n = await flagPlansWithoutRates(this.prisma);
+      if (n > 0) this.logger.log(`Listed ${n} billing plan(s) without order fee rates.`);
+    } catch (err) {
+      this.logger.warn(`Could not list plans without rates: ${err instanceof Error ? err.message : String(err)}`);
     }
   }
 

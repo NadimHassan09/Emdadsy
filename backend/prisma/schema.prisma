@@ -800,6 +800,7 @@ model Company {
   financialAccount          ClientFinancialAccount?
   billingChargeRules        BillingChargeRule[]
   billingPlanChanges        BillingPlanChange[]
+  billingPlanFeeRules       BillingPlanFeeRule[]
   orderFeeSnapshots         OrderFeeSnapshot[]
   financialTransactions     FinancialTransaction[]
   payoutRequests            ClientPayoutRequest[]
@@ -844,6 +845,7 @@ model BillingPlan {
 /// The base price covers the base weight and units; every started step adds its price (D-005).
 model BillingPlanFeeRule {
   id              String            @id @default(uuid()) @db.Uuid
+  companyId       String            @map("company_id") @db.Uuid
   billingPlanId   String            @map("billing_plan_id") @db.Uuid
   kind            BillingChargeKind
   baseWeightKg    Decimal           @default(0) @map("base_weight_kg") @db.Decimal(12, 3)
@@ -857,8 +859,10 @@ model BillingPlanFeeRule {
   updatedAt       DateTime          @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   billingPlan BillingPlan @relation(fields: [billingPlanId], references: [id], onDelete: Cascade)
+  company     Company     @relation(fields: [companyId], references: [id])
 
   @@unique([billingPlanId, kind], map: "uq_billing_plan_fee_rules_plan_kind")
+  @@index([companyId], map: "idx_billing_plan_fee_rules_company")
   @@map("billing_plan_fee_rules")
 }
 

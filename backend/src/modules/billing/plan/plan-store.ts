@@ -1,5 +1,10 @@
 import { BillingChargeKind, OutboundOrderStatus, Prisma } from '@prisma/client';
 
+import {
+  PLAN_RATES_ENTITY,
+  PLAN_RATES_FIELD,
+  resolveOpenMissingValue,
+} from '../../finance/missing-values/missing-values.service';
 import { buildRateSnapshotFromPlan } from '../billing-rate-snapshot.util';
 import {
   ORDER_TYPE_KIND,
@@ -93,16 +98,29 @@ function ruleData(rule: PlanFeeRule) {
   };
 }
 
-export async function writePlanRules(tx: Tx, planId: string, rules: PlanRulesInput): Promise<void> {
+export async function writePlanRules(
+  tx: Tx,
+  plan: { id: string; companyId: string },
+  rules: PlanRulesInput,
+  userId: string | null = null,
+): Promise<void> {
   for (const type of PLAN_ORDER_TYPES) {
     const kind = ORDER_TYPE_KIND[type] as BillingChargeKind;
     const data = ruleData(rules[type]);
     await tx.billingPlanFeeRule.upsert({
-      where: { billingPlanId_kind: { billingPlanId: planId, kind } },
-      create: { billingPlanId: planId, kind, ...data },
+      where: { billingPlanId_kind: { billingPlanId: plan.id, kind } },
+      create: { companyId: plan.companyId, billingPlanId: plan.id, kind, ...data },
       update: data,
     });
   }
+  // D-030: a plan from before Milestone 8 listed in Needs attention is closed once its rates are saved.
+  await resolveOpenMissingValue(tx, {
+    entityType: PLAN_RATES_ENTITY,
+    entityId: plan.id,
+    field: PLAN_RATES_FIELD,
+    value: 'rates saved',
+    userId,
+  });
 }
 
 export type CreatePlanOptions = {
@@ -134,7 +152,7 @@ export async function createPlanWithFirstCycle(
       codFeePercent: new Prisma.Decimal(String(input.codFeePercent)),
     },
   });
-  await writePlanRules(tx, plan.id, input.rules);
+  await writePlanRules(tx, { id: plan.id, companyId }, input.rules);
 
   const startsAt = opts.cycleStartsAt ?? new Date();
   const endsAt = new Date(startsAt);

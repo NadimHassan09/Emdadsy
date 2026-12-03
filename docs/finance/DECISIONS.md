@@ -628,16 +628,22 @@ Rules:
   prices and the warning text, plus a `finance.plan.changed` audit row; Milestone 10 turns the pending
   rows into Draft settlements; saving the same prices records nothing; the current cycle keeps its
   subscription, the next cycle uses the new one; (6) plans created before Milestone 8 have no order
-  rules: they read as zero rules (charging nothing) until an admin edits the plan, and the edit page
-  says so; (7) an inbound product without a weight counts 0 kg and the snapshot flags the line
+  rules: they read as zero rules (charging nothing) until an admin enters them, and this is never
+  silent: at start-up (the FIN-0011 sweep pattern) each active plan without rules gets one open
+  missing-value marker in Finance > Needs attention (`billing_plan.fee_rules`, reason "the plan needs
+  its Milestone 8 order fee rates", linking to the plan edit page) and finance writers are notified
+  (FIN-0009); saving the plan's rates closes the marker with the admin who saved them (leader review,
+  2026-12-03); (7) an inbound product without a weight counts 0 kg and the snapshot flags the line
   (`unmeasuredLines`), it is never guessed (FIN-0012); (8) the operational gate needs an active
   company and an active plan, no current cycle (first part of FIN-0069); the cutover ledger-account
   branch stays until Milestone 13 (FIN-0173); (9) the templates page and the separate New plan page
   are retired and redirect (`/billing/templates` to the plans list, `/billing/plans/new` to Clients,
   New company); a company without a plan gets one from its plan edit page; (10) the reserved-volume
-  panel stays informational, never charged (Q-20); (11) the new `billing_*` tables follow
-  `billing_plans` and have no row level security of their own; client reads go through the client
-  allow-list (FIN-0003).
+  panel stays informational, never charged (Q-20); (11) every new company-scoped table
+  (`billing_plan_fee_rules`, which now carries `company_id`, `billing_plan_changes`,
+  `order_fee_snapshots`) gets the standard row-level security of FIN-0211 (the three policies, ENABLE
+  and FORCE, as `finance_missing_values`), guarded by the FIN-0211 unit test and the finance
+  database suite; the client allow-list (FIN-0003) still applies on top (leader review, 2026-12-03).
 - Approved by / date: delegated by the owner's working rule D-024, 2026-12-03.
 
 ## D-040 Restored stock does not block a permanent deletion (Q-31)

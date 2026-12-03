@@ -378,6 +378,8 @@ flowchart LR
 - Verification: Finance database suite (gate backend-db, FIN-0007): cross-company read refused for each new table.
 - Test (unit, gate backend): `backend/src/modules/finance/finance-rls-tables.unit.spec.ts`: FIN-0211 every finance_* table in the schema is listed for row-level security; FIN-0211 every listed table gets the standard policies, ENABLE and FORCE in a migration
 - Test (integration, gate backend-db, test:integration:finance): `backend/src/integration-tests/finance/finance.integration.ts`: FIN-0211 a client principal sees only its own company finance rows
+- Test (unit, gate backend): `backend/src/modules/finance/finance-rls-tables.unit.spec.ts`: FIN-0211 every company-scoped table created by Milestone 8 is listed for row-level security; FIN-0211 every listed billing table gets the standard policies, ENABLE and FORCE in a migration
+- Test (integration, gate backend-db, test:integration:finance): `backend/src/integration-tests/finance/finance-m8.cases.ts`: FIN-0211 a client principal sees only its own company billing plan rows (fee rules, plan changes, fee snapshots)
 
 ### FIN-0010 Order data completeness: every charge has its inputs
 
@@ -1002,6 +1004,8 @@ flowchart LR
 - capability (code: backend/prisma/schema.prisma:803-948): BillingPlan flat fees; BillingChargeRule lines/kg.
 - Verification: Unit tests (gate backend) for the rule + Finance database suite (gate backend-db, FIN-0007).
 - Test (unit, gate backend): `backend/src/modules/billing/plan/plan-rules.unit.spec.ts`: FIN-0062 a plan has a subscription, a cycle, one rule per order type and a COD %; FIN-0062 a missing plan or a missing order type rule is refused; FIN-0062 negative amounts, bad cycles, a COD % above 100 and fractional units are refused; FIN-0062 a step price without a step size is refused; FIN-0062 prices are compared in one canonical form
+- Test (integration, gate backend-db, test:integration:finance): `backend/src/integration-tests/finance/finance-m8.cases.ts`: FIN-0062 an active plan without order fee rates is listed once in Needs attention, notifies finance writers and closes when its rates are saved
+- Test (unit, gate frontend): `frontend/src/components/billing/m8-billing-plan.unit.spec.tsx`: FIN-0062 a plan without order fee rates in Needs attention links to its plan edit page
 
 ### FIN-0063 Fulfillment fee formula (base, weight steps, unit steps)
 

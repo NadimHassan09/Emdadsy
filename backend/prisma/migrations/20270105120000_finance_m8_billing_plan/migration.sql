@@ -7,6 +7,7 @@ ALTER TABLE billing_plans ADD CONSTRAINT chk_billing_plans_cod_fee_percent
 -- FIN-0062: one fulfillment rule per order type (inbound_order, outbound_order, oms_order).
 CREATE TABLE billing_plan_fee_rules (
     id                UUID           NOT NULL DEFAULT gen_random_uuid(),
+    company_id        UUID           NOT NULL,
     billing_plan_id   UUID           NOT NULL,
     kind              billing_charge_kind NOT NULL,
     base_weight_kg    DECIMAL(12,3)  NOT NULL DEFAULT 0,
@@ -19,6 +20,8 @@ CREATE TABLE billing_plan_fee_rules (
     created_at        TIMESTAMPTZ(6) NOT NULL DEFAULT now(),
     updated_at        TIMESTAMPTZ(6) NOT NULL DEFAULT now(),
     CONSTRAINT billing_plan_fee_rules_pkey PRIMARY KEY (id),
+    CONSTRAINT billing_plan_fee_rules_company_id_fkey FOREIGN KEY (company_id)
+        REFERENCES companies(id) ON DELETE RESTRICT ON UPDATE CASCADE,
     CONSTRAINT billing_plan_fee_rules_billing_plan_id_fkey FOREIGN KEY (billing_plan_id)
         REFERENCES billing_plans(id) ON DELETE CASCADE ON UPDATE CASCADE,
     CONSTRAINT chk_billing_plan_fee_rules_kind CHECK (kind IN ('inbound_order', 'outbound_order', 'oms_order')),
@@ -27,6 +30,7 @@ CREATE TABLE billing_plan_fee_rules (
         AND weight_step_price >= 0 AND unit_step >= 0 AND unit_step_price >= 0)
 );
 CREATE UNIQUE INDEX uq_billing_plan_fee_rules_plan_kind ON billing_plan_fee_rules(billing_plan_id, kind);
+CREATE INDEX idx_billing_plan_fee_rules_company ON billing_plan_fee_rules(company_id);
 
 -- FIN-0068: a plan price change waiting for its settlement (consumed by the settlement builder, M10).
 CREATE TABLE billing_plan_changes (
@@ -72,3 +76,14 @@ CREATE TABLE order_fee_snapshots (
 );
 CREATE UNIQUE INDEX uq_order_fee_snapshots_order ON order_fee_snapshots(order_kind, order_id);
 CREATE INDEX idx_order_fee_snapshots_company_fixed ON order_fee_snapshots(company_id, fixed_at);
+
+-- FIN-0211 (D-030): the company-scoped billing tables get the standard row-level security.
+CALL apply_rls_policies('billing_plan_fee_rules');
+ALTER TABLE billing_plan_fee_rules ENABLE ROW LEVEL SECURITY;
+ALTER TABLE billing_plan_fee_rules FORCE ROW LEVEL SECURITY;
+CALL apply_rls_policies('billing_plan_changes');
+ALTER TABLE billing_plan_changes ENABLE ROW LEVEL SECURITY;
+ALTER TABLE billing_plan_changes FORCE ROW LEVEL SECURITY;
+CALL apply_rls_policies('order_fee_snapshots');
+ALTER TABLE order_fee_snapshots ENABLE ROW LEVEL SECURITY;
+ALTER TABLE order_fee_snapshots FORCE ROW LEVEL SECURITY;

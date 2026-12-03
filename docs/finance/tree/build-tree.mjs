@@ -210,13 +210,17 @@ const TESTS = {
     { file: M8FE, kind: 'unit', gate: 'frontend', cases: ['FIN-0061 the New company form includes the plan and sends it with the company'] },
     flow8(['FIN-0061 FIN-0066 a new company is created with its plan; the plan page shows it']),
   ],
-  'FIN-0062': [{ file: M8RULES, kind: 'unit', gate: 'backend', cases: [
-    'FIN-0062 a plan has a subscription, a cycle, one rule per order type and a COD %',
-    'FIN-0062 a missing plan or a missing order type rule is refused',
-    'FIN-0062 negative amounts, bad cycles, a COD % above 100 and fractional units are refused',
-    'FIN-0062 a step price without a step size is refused',
-    'FIN-0062 prices are compared in one canonical form',
-  ] }],
+  'FIN-0062': [
+    { file: M8RULES, kind: 'unit', gate: 'backend', cases: [
+      'FIN-0062 a plan has a subscription, a cycle, one rule per order type and a COD %',
+      'FIN-0062 a missing plan or a missing order type rule is refused',
+      'FIN-0062 negative amounts, bad cycles, a COD % above 100 and fractional units are refused',
+      'FIN-0062 a step price without a step size is refused',
+      'FIN-0062 prices are compared in one canonical form',
+    ] },
+    M8DB(['FIN-0062 an active plan without order fee rates is listed once in Needs attention, notifies finance writers and closes when its rates are saved']),
+    { file: M8FE, kind: 'unit', gate: 'frontend', cases: ['FIN-0062 a plan without order fee rates in Needs attention links to its plan edit page'] },
+  ],
   'FIN-0063': [{ file: M8RULES, kind: 'unit', gate: 'backend', cases: [
     'FIN-0063 an order exactly at the base weight and units pays the base price',
     'FIN-0063 one gram over the base weight starts a whole weight step',
@@ -386,6 +390,11 @@ const TESTS = {
       'FIN-0211 every listed table gets the standard policies, ENABLE and FORCE in a migration',
     ] },
     db(['FIN-0211 a client principal sees only its own company finance rows']),
+    { file: 'backend/src/modules/finance/finance-rls-tables.unit.spec.ts', kind: 'unit', gate: 'backend', cases: [
+      'FIN-0211 every company-scoped table created by Milestone 8 is listed for row-level security',
+      'FIN-0211 every listed billing table gets the standard policies, ENABLE and FORCE in a migration',
+    ] },
+    M8DB(['FIN-0211 a client principal sees only its own company billing plan rows (fee rules, plan changes, fee snapshots)']),
   ],
   // ---- Milestone 4
   'FIN-0054': [

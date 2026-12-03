@@ -310,7 +310,7 @@ export class BillingPlansService {
           reservedWeight: dto.reservedWeight,
         },
       });
-      if (dto.rules) await writePlanRules(tx, id, dto.rules);
+      if (dto.rules) await writePlanRules(tx, { id, companyId: previous.companyId }, dto.rules, user.id ?? null);
       const change = await recordPlanChangeIfPricesChanged(tx, {
         companyId: previous.companyId,
         planId: id,
