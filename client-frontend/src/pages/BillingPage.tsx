@@ -23,6 +23,12 @@ import { fetchClientOmsOrders } from '../services/clientOmsOrdersService';
 import { fetchClientOutboundOrders } from '../services/clientOutboundOrdersService';
 import { fetchClientReturns } from '../services/clientReturnsService';
 import { fetchStockPage } from '../services/stockService';
+import {
+  ORDER_TYPE_LABEL,
+  PLAN_ORDER_TYPES,
+  describeClientRule,
+  usageTotalFees,
+} from '../lib/billing-rates';
 
 const SALES_EMAIL = 'sales@emdadsy.com';
 const CURRENCY = 'USD';
@@ -105,6 +111,16 @@ function tLabel(label: string, isArabic: boolean): string {
     Reporting: 'التقارير',
     Notifications: 'الإشعارات',
     'm³': 'م³',
+    'COD fee': 'رسوم الدفع عند الاستلام',
+    'of collected COD': 'من المبلغ المحصّل',
+    'Your order fees': 'رسوم طلباتك',
+    'A started weight or unit step is charged in full. Fees are fixed when an order leaves the warehouse.':
+      'أي شريحة وزن أو وحدات تبدأ تُحتسب كاملة. تُثبَّت الرسوم عند مغادرة الطلب للمستودع.',
+    'Order type': 'نوع الطلب',
+    Fee: 'الرسوم',
+    'Orders this cycle': 'طلبات هذه الدورة',
+    'Fees this cycle': 'رسوم هذه الدورة',
+    'Total fees this cycle': 'إجمالي رسوم هذه الدورة',
   };
   return ar[label] ?? label;
 }
@@ -228,8 +244,8 @@ export function BillingPage(): ReactElement {
   const notice =
     summary != null
       ? buildBillingRestrictionCopy(
-          summary.accountStatus === 'restricted'
-            ? 'restricted'
+          summary.accountStatus === 'restricted' || summary.accountStatus === 'suspended'
+            ? summary.accountStatus
             : summary.accountStatus === 'expiring'
               ? 'expiring'
               : plan
@@ -288,7 +304,7 @@ export function BillingPage(): ReactElement {
     },
   ];
 
-  const estimatedDate = cycle?.endsAt ?? null;
+  const estimatedDate = summary?.nextBillingDate ?? cycle?.endsAt ?? null;
   // Avoid `mailto:` so browsers don't prompt to open other apps on the user's device.
   const salesCopyText = SALES_EMAIL;
 
@@ -391,16 +407,57 @@ export function BillingPage(): ReactElement {
                   </div>
                 </div>
                 <div>
-                  <div className="text-xs text-text-muted">{t('Capacity')}</div>
-                  <div className="text-sm font-semibold text-text-strong mt-1">
-                    {totalVolume > 0
-                      ? `${formatDecimal(totalVolume, 2)} ${t('m³')}`
-                      : '—'}
+                  <div className="text-xs text-text-muted">{t('COD fee')}</div>
+                  <div className="text-sm font-semibold text-text-strong mt-1" data-testid="client-plan-cod-fee">
+                    {plan ? `${formatDecimal(plan.codFeePercent ?? '0', 2)}% ${t('of collected COD')}` : '—'}
                   </div>
                 </div>
               </div>
             </div>
           </Card>
+
+          {/* FIN-0144 — Your rates and the fees fixed this cycle (read only, never carrier cost) */}
+          {plan ? (
+            <Card className="p-5" data-testid="client-plan-rates">
+              <SectionHeader
+                title={t('Your order fees')}
+                subtitle={t('A started weight or unit step is charged in full. Fees are fixed when an order leaves the warehouse.')}
+              />
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className="text-left text-xs text-text-muted">
+                    <th className="py-1 pr-3 font-medium">{t('Order type')}</th>
+                    <th className="py-1 pr-3 font-medium">{t('Fee')}</th>
+                    <th className="py-1 pr-3 font-medium">{t('Orders this cycle')}</th>
+                    <th className="py-1 font-medium">{t('Fees this cycle')}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {PLAN_ORDER_TYPES.map((type) => {
+                    const used = summary?.usage?.find((u) => u.type === type);
+                    return (
+                      <tr key={type} className="border-t border-border-subtle" data-testid={`client-plan-rate-${type}`}>
+                        <td className="py-2 pr-3 font-medium text-text-strong">
+                          {isArabic ? ORDER_TYPE_LABEL[type].ar : ORDER_TYPE_LABEL[type].en}
+                        </td>
+                        <td className="py-2 pr-3 text-text-body">{describeClientRule(plan.rules?.[type], isArabic)}</td>
+                        <td className="py-2 pr-3 text-text-body">{used?.orders ?? 0}</td>
+                        <td className="py-2 text-text-body">
+                          {formatDecimal(used?.fulfillmentFees ?? '0')} {CURRENCY}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+              <div className="mt-3 text-sm text-text-muted">
+                {t('Total fees this cycle')}:{' '}
+                <span className="font-semibold text-text-strong">
+                  {formatDecimal(usageTotalFees(summary?.usage))} {CURRENCY}
+                </span>
+              </div>
+            </Card>
+          ) : null}
 
           {/* Section 2 — Current Resource Usage */}
           <div>

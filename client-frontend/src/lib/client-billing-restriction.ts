@@ -15,6 +15,27 @@ export function buildBillingRestrictionCopy(
   _daysRemaining: number | null,
   isArabic: boolean,
 ): BillingRestrictionCopy {
+  // FIN-0215: a suspended company keeps a read-only portal.
+  if (accountStatus === 'suspended') {
+    return isArabic
+      ? {
+          variant: 'error',
+          title: 'الحساب موقوف (قراءة فقط)',
+          description:
+            'يمكنك متابعة طلباتك ومبالغ الدفع عند الاستلام والتسويات، لكن لا يمكن إنشاء طلبات أو منتجات أو طلبات جديدة. تواصل مع إمداد لإعادة التفعيل.',
+          actionBlockedReason: 'الحساب موقوف — للقراءة فقط.',
+          showBanner: true,
+        }
+      : {
+          variant: 'error',
+          title: 'Account suspended (read only)',
+          description:
+            'You can follow your orders, COD and settlements, but you cannot create new orders, products or requests. Contact Emdad to restore the account.',
+          actionBlockedReason: 'Account suspended — read only.',
+          showBanner: true,
+        };
+  }
+
   if (accountStatus === 'restricted') {
     return isArabic
       ? {

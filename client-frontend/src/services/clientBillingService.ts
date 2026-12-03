@@ -1,6 +1,8 @@
 import { apiClient } from './apiClient';
 
-export type ClientAccountStatus = 'active' | 'expiring' | 'restricted';
+import type { ClientPlanRule, ClientUsageRow, PlanOrderType } from '../lib/billing-rates';
+
+export type ClientAccountStatus = 'active' | 'expiring' | 'restricted' | 'suspended';
 
 export type ClientBillingPlan = {
   id: string;
@@ -19,6 +21,9 @@ export type ClientBillingPlan = {
   excessWeightFeePerDay: string;
   reservedVolume: string;
   reservedWeight: string;
+  /** Milestone 8 (FIN-0144). */
+  codFeePercent?: string;
+  rules?: Partial<Record<PlanOrderType, ClientPlanRule>>;
   createdAt: string;
   updatedAt: string;
 };
@@ -91,11 +96,15 @@ export type ClientBillingSummary = {
   reservedVolume: string | null;
   reservedWeight: string | null;
   currentInvoice: ClientInvoice | null;
+  /** Milestone 8 (FIN-0144): end of the current cycle, and usage since its start. */
+  nextBillingDate?: string | null;
+  usageFrom?: string | null;
+  usage?: ClientUsageRow[];
 };
 
 export type ClientBillingAccess = {
   operationalAllowed: boolean;
-  accountStatus: 'active' | 'expiring' | 'restricted' | 'no_plan';
+  accountStatus: 'active' | 'expiring' | 'restricted' | 'no_plan' | 'suspended';
   daysRemaining: number | null;
 };
 
