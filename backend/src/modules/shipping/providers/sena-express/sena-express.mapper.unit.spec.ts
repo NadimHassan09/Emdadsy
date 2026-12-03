@@ -88,16 +88,21 @@ describe('SenaExpressMapper', () => {
       expect(mapSenaStatusToNormalized('returned')).toBe('returned_to_sender');
     });
 
-    it('maps failure and problems to delivery_failed', () => {
+    it('maps delivery failures to delivery_failed', () => {
       expect(mapSenaStatusToNormalized('refused')).toBe('delivery_failed');
       expect(mapSenaStatusToNormalized('delivery_attempts_completed')).toBe('delivery_failed');
       expect(mapSenaStatusToNormalized('delivery_failed')).toBe('delivery_failed');
       expect(mapSenaStatusToNormalized('client_no_response')).toBe('delivery_failed');
       expect(mapSenaStatusToNormalized('customer_not_responding')).toBe('delivery_failed');
       expect(mapSenaStatusToNormalized('phone_off')).toBe('delivery_failed');
-      expect(mapSenaStatusToNormalized('shipment_problem')).toBe('delivery_failed');
-      expect(mapSenaStatusToNormalized('damaged')).toBe('delivery_failed');
-      expect(mapSenaStatusToNormalized('lost')).toBe('delivery_failed');
+    });
+
+    // Milestone 6 changed this on purpose (FIN-0207, D-050): lost / damaged / problem outcomes are
+    // ambiguous. They used to map to delivery_failed; now they are recorded and flagged, never acted on.
+    it('FIN-0207 maps lost, damaged and problem outcomes to unknown (recorded and flagged)', () => {
+      expect(mapSenaStatusToNormalized('shipment_problem')).toBe('unknown');
+      expect(mapSenaStatusToNormalized('damaged')).toBe('unknown');
+      expect(mapSenaStatusToNormalized('lost')).toBe('unknown');
     });
 
     it('maps cancelled to cancelled', () => {

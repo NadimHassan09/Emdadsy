@@ -2,7 +2,7 @@
 
 # Finance, Billing and COD: problem tree
 
-Leaves: analysing 75 · in-progress 1 · done 62 · dropped 6
+Leaves: analysing 65 · in-progress 1 · done 72 · dropped 6
 
 ## Overview (root, areas and problems)
 
@@ -213,24 +213,24 @@ flowchart LR
     - **FIN-0190** Deletion writes a permanent audit record and removes the COD with the order _(leaf · done · missing)_
     - **FIN-0191** Who may delete; client-portal delete endpoint _(leaf · done · broken)_
   - **FIN-0198** Carrier events never decide the OMS transaction _(area · proposed · partial · waiting on FIN-0077)_
-    - **FIN-0199** Classify carrier events: pre-handover, post-handover, ambiguous _(leaf · analysing · partial)_
-    - **FIN-0200** Carrier events on an internally cancelled order are recorded only _(leaf · analysing · broken)_
-    - **FIN-0201** Carrier cancel after handover never cancels the order _(leaf · analysing · broken · waiting on FIN-0199)_
-    - **FIN-0202** Carrier rejection before handover unlinks and lets staff re-ship _(leaf · analysing · working)_
-    - **FIN-0203** Carrier documentation read for all five carriers _(leaf · analysing · working)_
-    - **FIN-0207** Fatih and Sena status mappings keep pickup and problem outcomes _(leaf · analysing · broken)_
-    - **FIN-0208** Carrier corrections of Delivered are applied through the normal lifecycle _(leaf · analysing · broken)_
+    - **FIN-0199** Classify carrier events: pre-handover, post-handover, ambiguous _(leaf · done · partial)_
+    - **FIN-0200** Carrier events on an internally cancelled order are recorded only _(leaf · done · broken)_
+    - **FIN-0201** Carrier cancel after handover never cancels the order _(leaf · done · broken)_
+    - **FIN-0202** Carrier rejection before handover unlinks and lets staff re-ship _(leaf · done · working)_
+    - **FIN-0203** Carrier documentation read for all five carriers _(leaf · done · working)_
+    - **FIN-0207** Fatih and Sena status mappings keep pickup and problem outcomes _(leaf · done · broken)_
+    - **FIN-0208** Carrier corrections of Delivered are applied through the normal lifecycle _(leaf · done · broken)_
     - **FIN-0219** Carrier status polling removed; webhooks only _(leaf · analysing · partial)_
     - **FIN-0220** Disable webhooks for a whole carrier from the Carriers page _(leaf · analysing · missing)_
-    - **FIN-0209** Per-shipment switch to stop carrier updates _(leaf · analysing · missing)_
-    - **FIN-0205** Sila status vocabulary matches the official list _(leaf · analysing · broken)_
-    - **FIN-0206** Babel deleteShipment available for the optional carrier cancel _(leaf · analysing · missing)_
+    - **FIN-0209** Per-shipment switch to stop carrier updates _(leaf · done · missing)_
+    - **FIN-0205** Sila status vocabulary matches the official list _(leaf · done · broken)_
+    - **FIN-0206** Babel deleteShipment available for the optional carrier cancel _(leaf · done · missing)_
   - **FIN-0160** End-to-end scenarios across entry points _(area · proposed · missing · waiting on FIN-0090, FIN-0091)_
     - **FIN-0161** Scenario: Return after delivery _(leaf · analysing · missing · waiting on FIN-0081)_
     - **FIN-0162** Scenario: Reverted return _(leaf · analysing · missing)_
     - **FIN-0163** Scenario: Reverted delivery _(leaf · analysing · missing)_
     - **FIN-0164** Scenario: Late or repeated webhook _(leaf · analysing · missing)_
-    - **FIN-0165** Scenario: Cancel and revert across the transaction _(leaf · analysing · missing · waiting on FIN-0184, FIN-0185, FIN-0186, FIN-0187, FIN-0188, FIN-0200)_
+    - **FIN-0165** Scenario: Cancel and revert across the transaction _(leaf · analysing · missing · waiting on FIN-0184, FIN-0185, FIN-0186, FIN-0187, FIN-0188)_
     - **FIN-0166** Scenario: Order eligible after its period's subscription was settled _(leaf · analysing · missing · waiting on FIN-0094)_
     - **FIN-0167** Scenario: Positive example from the target _(leaf · analysing · missing · waiting on FIN-0097)_
     - **FIN-0169** Scenario: COD settled through its settlement _(leaf · analysing · missing · waiting on FIN-0105)_
@@ -2134,13 +2134,13 @@ flowchart LR
 
 ### FIN-0199 Classify carrier events: pre-handover, post-handover, ambiguous
 
-- Kind / status: leaf · analysing · partial
+- Kind / status: leaf · done · partial
 - Parent: FIN-0198
 - Why it matters: The same word "cancelled" or "rejected" means different things before and after the carrier has the parcel.
 - Expected behaviour: Waiting on D-016: handover evidence = Sila received_by_courier or later, Babel status code after Created, or our dispatch; case 1 (pre-handover cancel/rejection) unlinks the shipment; case 2 (post-handover) follows the return lifecycle; case 3 (Babel not found we did not cause, Disposed, ShipmentLost, Sila lost_compensated, Sila pending_confirmation, unknown statuses, Joud cancel text) is flagged for staff with no automatic change.
 - Needed by: FIN-0201
 - Affects: SVC.shipping-tracking, INT.carriers
-- Decisions: D-016
+- Decisions: D-016, D-050, D-051
 - Historical anomalies: H-019
 - capability (code: backend/src/modules/shipping/shipping-tracking.service.ts:744-830): Pre-OFD carrier problems unlink the shipment without cancelling the order.
 - defect (code: backend/src/modules/shipping/providers/sila-sy/sila-sy.adapter.ts:174-178): Sila rejected / failed / undelivered all map to delivery failed.
@@ -2148,81 +2148,104 @@ flowchart LR
 - capability (observed: babel-express.com/api/v1/documents/webservice/openapi.yaml, webhooks.yaml): Babel docs: status codes Created..ShipmentLost; no cancel webhook; deleteShipment; "Shipment not found" after deletion.
 - defect (code: backend/src/modules/shipping/providers/babel-express/babel-express.adapter.ts:640-735): Babel portal cancellation only visible as tracking "not found".
 - Verification: Unit tests per carrier and event (gate backend) using stored payload samples.
+- Test (unit, gate backend): `backend/src/modules/shipping/m6-carrier-event-classification.unit.spec.ts`: FIN-0199 classifies every documented status (not dispatched, no carrier history); FIN-0199 after our dispatch, problem events are post-handover and a cancel is ambiguous; FIN-0199 a cancel after the carrier reported possession is ambiguous even before our dispatch; FIN-0199 Joud cancels, Sila pending cancels and undocumented statuses are ambiguous
+- Test (unit, gate backend): `backend/src/modules/shipping/m6-carrier-events.unit.spec.ts`: FIN-0199 D-016 case 3: a lost parcel is recorded, flagged and staff are notified; the order does not change
+- Test (integration, gate backend-db, test:integration:finance): `backend/src/integration-tests/finance/finance-m6.cases.ts`: FIN-0199 a carrier webhook event is stored on the order with its classification
+- Test (unit, gate frontend): `frontend/src/components/oms/m6-carrier-events.unit.spec.tsx`: FIN-0199 each event shows its classification; an ambiguous one is flagged with a banner; FIN-0199 the admin order page shows the carrier events panel
+- Test (e2e, gate e2e): `frontend/e2e/flows/m6-carrier-events.spec.ts`: FIN-0199 an in-transit event after dispatch is shown "With the carrier" and applied
 
 ### FIN-0200 Carrier events on an internally cancelled order are recorded only
 
-- Kind / status: leaf · analysing · broken
+- Kind / status: leaf · done · broken
 - Parent: FIN-0198
 - Why it matters: A carrier "delivered" or "returned" event can move a cancelled order to delivered (and create COD) or start a return.
 - Expected behaviour: On a cancelled order every carrier event is stored and staff are notified; order status, COD and stock never change.
 - Needed by: FIN-0165
 - Affects: SVC.shipping-tracking, SVC.auto-return, SVC.cod
-- Decisions: D-016
+- Decisions: D-016, D-051
 - Historical anomalies: H-019
 - defect (code: backend/src/modules/shipping/shipping-tracking.service.ts:93-109, 306-317): Cancelled, delivered and returned share rank 4, so the regression guard lets such events through.
 - defect (code: backend/src/modules/shipping/shipping-auto-return.service.ts:873-930): Delivered handler does not check for cancelled.
 - Verification: Finance database suite (gate backend-db, FIN-0007): delivered / returned / cancelled events on a cancelled order change nothing but the event log.
+- Test (unit, gate backend): `backend/src/modules/shipping/m6-carrier-events.unit.spec.ts`: FIN-0200 an event on a cancelled order is recorded only and flagged for staff; FIN-0200 an in-transit event on a cancelled order is recorded and staff are told; nothing changes
+- Test (integration, gate backend-db, test:integration:finance): `backend/src/integration-tests/finance/finance-m6.cases.ts`: FIN-0200 a carrier event on a cancelled order is recorded only
+- Test (unit, gate frontend): `frontend/src/components/oms/m6-carrier-events.unit.spec.tsx`: FIN-0200 an event on a cancelled order says it was recorded only
+- Test (e2e, gate e2e): `frontend/e2e/flows/m6-carrier-events.spec.ts`: FIN-0200 a carrier event on a cancelled order is recorded only
 
 ### FIN-0201 Carrier cancel after handover never cancels the order
 
-- Kind / status: leaf · analysing · broken
+- Kind / status: leaf · done · broken
 - Parent: FIN-0198
 - Why it matters: Today a Sila cancel after out for delivery cancels the OMS order with no reason.
 - Expected behaviour: Waiting on D-016: a carrier never cancels after handover (Sila forbids it; Babel has no cancel event); any cancel-like signal after handover is treated as ambiguous (staff task: expect return, re-ship, or cancel internally with a reason); the Sila incoming-cancel path stops cancelling the OMS order; no stock or COD change.
 - Depends on: FIN-0199
 - Affects: SVC.shipping-tracking, SVC.notifications
-- Decisions: D-016
+- Decisions: D-016, D-051
 - defect (code: backend/src/modules/shipping/shipping-tracking.service.ts:1023-1061): Sila cancel -> OMS cancelled.
 - Verification: Finance database suite (gate backend-db, FIN-0007).
+- Test (unit, gate backend): `backend/src/modules/shipping/m6-carrier-events.unit.spec.ts`: FIN-0201 a carrier cancel after dispatch never cancels the order: ambiguous, flagged, nothing changes
+- Test (unit, gate backend): `backend/src/modules/shipping/shipping-tracking.service.unit.spec.ts`: FIN-0201 post-OFD cancel is ambiguous: flagged, the order is not changed and no return draft; FIN-0201 an unsolicited Sila cancel after dispatch does not cancel the OMS order; it is flagged
+- Test (integration, gate backend-db, test:integration:finance): `backend/src/integration-tests/finance/finance-m6.cases.ts`: FIN-0201 a carrier cancel after dispatch never cancels the order; it is flagged and staff are notified
+- Test (e2e, gate e2e): `frontend/e2e/flows/m6-carrier-events.spec.ts`: FIN-0201 FIN-0199 a carrier cancel after dispatch is shown as unclear and flagged; the order is not cancelled
 
 ### FIN-0202 Carrier rejection before handover unlinks and lets staff re-ship
 
-- Kind / status: leaf · analysing · working
+- Kind / status: leaf · done · working
 - Parent: FIN-0198
 - Why it matters: The order stays valid when the carrier rejects or cancels a shipment request before pickup.
 - Expected behaviour: Shipment superseded and unlinked, order back to shipping details, staff notified (notification to add); no stock or COD change.
 - Affects: SVC.shipping-tracking
+- Decisions: D-051
 - capability (code: backend/src/modules/shipping/shipping-tracking.service.ts:744-830): handlePreDispatchCarrierFailure supersedes, unlinks and flags the batch row.
 - Verification: Regression Finance database suite (gate backend-db, FIN-0007).
+- Test (unit, gate backend): `backend/src/modules/shipping/m6-carrier-events.unit.spec.ts`: FIN-0202 a pre-handover carrier cancel still unlinks the shipment (the order is not cancelled)
+- Test (integration, gate backend-db, test:integration:finance): `backend/src/integration-tests/finance/finance-m6.cases.ts`: FIN-0202 a carrier cancel before handover still unlinks the shipment and never cancels the order
 
 ### FIN-0203 Carrier documentation read for all five carriers
 
-- Kind / status: leaf · analysing · working
+- Kind / status: leaf · done · working
 - Parent: FIN-0198
 - Why it matters: The event model must hold for every carrier, not only Babel and Sila.
 - Expected behaviour: Docs read: Sila, Babel (openapi + webhooks), Fatih v2, Sena merchant API and status codes, Joud Postman. Remaining unknowns (Joud statuses, Babel deleteShipment window, Sila processing, Sena cancel timing) are handled as ambiguous (case 3) until known.
 - Affects: INT.carriers
+- Decisions: D-050
 - capability (observed: fatihcargo.com/store/api-documentation): Fatih v2: cancel only pending; return request after pickup; status may go backwards.
 - capability (observed: syria.sena-express.com/dashboard/merchant/api-settings, /dashboard/shipments): Sena: no merchant cancel API; 47 status codes incl. pickup and problem outcomes.
 - capability (observed: documenter.getpostman.com/view/34576774/2sBXc8q4GM): Joud Postman docs list only create_order, create_multi_orders, order, get_areas, get_sub_areas.
 - Verification: Each carrier status list in the carrier unit tests.
+- Test (unit, gate backend): `backend/src/modules/shipping/m6-carrier-event-classification.unit.spec.ts`: FIN-0203 every documented status of Sila, Babel, Fatih and Sena is covered by the vocabulary and has an expected class
 
 ### FIN-0207 Fatih and Sena status mappings keep pickup and problem outcomes
 
-- Kind / status: leaf · analysing · broken
+- Kind / status: leaf · done · broken
 - Parent: FIN-0198
 - Why it matters: Both mappers turn "waiting for pickup" into in transit (losing the handover fact) and mishandle lost / damaged.
 - Expected behaviour: Fatih: pending = pre-handover, lost / damaged flagged; Sena: every documented code mapped (pre-pickup, pickup, return stages, reverse_return, shipment_lost, shipment_damaged, delivered_with_issues, cod_mismatch), free-text statuses ambiguous.
 - Affects: INT.carriers, SVC.shipping-tracking
-- Decisions: D-016
+- Decisions: D-016, D-050
 - defect (code: backend/src/modules/shipping/providers/fatih-cargo/fatih-cargo.mapper.ts:160-185): Fatih pending -> in_transit; lost / damaged -> unknown.
 - defect (code: backend/src/modules/shipping/providers/sena-express/sena-express.mapper.ts:150-190): Sena pending / awaiting_pickup -> in_transit; lost / damaged -> delivery failed; real codes shipment_lost, refused_receipt, failed_delivery unknown.
 - Verification: Unit test per documented status (gate backend).
+- Test (unit, gate backend): `backend/src/modules/shipping/m6-carrier-event-classification.unit.spec.ts`: FIN-0207 Fatih and Sena map their documented statuses
+- Test (unit, gate backend): `backend/src/modules/shipping/providers/sena-express/sena-express.mapper.unit.spec.ts`: FIN-0207 maps lost, damaged and problem outcomes to unknown (recorded and flagged)
 
 ### FIN-0208 Carrier corrections of Delivered are applied through the normal lifecycle
 
-- Kind / status: leaf · analysing · broken
+- Kind / status: leaf · done · broken
 - Parent: FIN-0198
 - Why it matters: Owner rule P7: the carrier manages the shipment and may correct a Delivered status; today such updates are blocked.
 - Expected behaviour: Carrier webhook updates are applied normally while the order's webhooks are enabled; once the COD is Available they are disabled for that order (FIN-0209), so a carrier can never change a cash-confirmed delivery.
 - Depends on: FIN-0044
 - Affects: SVC.shipping-tracking, SVC.auto-return, SVC.cod
-- Decisions: D-016, D-002
+- Decisions: D-016, D-002, D-023, D-053
 - requirement (owner: TARGET.md R-044 (P7)): Carrier updates, including corrections of Delivered, are applied normally; no automatic rule blocks them.
 - defect (code: backend/src/modules/shipping/shipping-tracking.service.ts:306-317): Regression guard blocks lower-rank events once the order is delivered or returned.
 - capability (observed: fatihcargo.com/store/api-documentation; sila-sy.com/docs/api): Fatih documents delivered -> in_transit; Sila final statuses may be corrected.
 - requirement (owner: TARGET.md Q-33 (answered, owner P9, 2026-12-02)): Cannot happen by design: setting a COD to Available disables carrier webhooks for that order, so the carrier can no longer change it (P10, D-023).
 - Verification: Finance database suite (gate backend-db, FIN-0007): delivered then carrier in_transit / return events change the order and COD per the lifecycle.
+- Test (unit, gate backend): `backend/src/modules/shipping/m6-carrier-events.unit.spec.ts`: FIN-0208 a later carrier event corrects Delivered through the COD lifecycle; FIN-0208 a correction the COD blocks is flagged instead; an older event stays a blocked regression
+- Test (integration, gate backend-db, test:integration:finance): `backend/src/integration-tests/finance/finance-m6.cases.ts`: FIN-0208 a later carrier event corrects Delivered: the order leaves Delivered and its COD is invalidated; FIN-0208 a carrier correction of Delivered whose COD is paid out is refused and flagged; nothing changes
+- Test (e2e, gate e2e): `frontend/e2e/flows/m6-carrier-events.spec.ts`: FIN-0208 a later carrier event corrects Delivered and invalidates the COD; an Available COD stops carrier updates
 
 ### FIN-0219 Carrier status polling removed; webhooks only
 
@@ -2249,41 +2272,48 @@ flowchart LR
 
 ### FIN-0209 Per-shipment switch to stop carrier updates
 
-- Kind / status: leaf · analysing · missing
+- Kind / status: leaf · done · missing
 - Parent: FIN-0198
 - Why it matters: Exceptional cases: a carrier keeps sending unreliable statuses for one shipment (R-045).
 - Expected behaviour: Webhooks can be disabled per order (Order details) and per carrier (Carriers page); setting a COD to Available disables them for that order automatically; actor and time recorded; events received while disabled are stored and shown, never applied.
 - Depends on: FIN-0002
 - Affects: DB.carrier-sync-switch, SVC.shipping-tracking, JOB.shipping-sync, ADMIN.oms-order
-- Decisions: D-016
+- Decisions: D-016, D-023, D-052
 - requirement (owner: TARGET.md R-045 (P7)): Admin can disable webhook processing for one shipment; history kept; actor and time recorded.
 - capability (code: backend/src/modules/shipping/shipping-sync.scheduler.ts:24): Carrier updates also arrive by polling every 10 minutes.
 - requirement (owner: TARGET.md Q-34 (answered, owner P9, 2026-12-02)): No polling at all: carriers update only through webhooks; webhooks can be disabled per carrier (Carriers page) and per order (Order details) (P10, D-023).
 - Verification: Finance database suite (gate backend-db, FIN-0007): disabled shipment ignores webhook and poll events; other shipments still update; audit row written.
+- Test (unit, gate backend): `backend/src/modules/shipping/m6-carrier-events.unit.spec.ts`: FIN-0209 with carrier updates stopped, events are recorded for staff and never applied; FIN-0209 polling skips an order whose carrier updates are stopped
+- Test (integration, gate backend-db, test:integration:finance): `backend/src/integration-tests/finance/finance-m6.cases.ts`: FIN-0209 stopping carrier updates needs super_admin or wh_manager and a reason; events are then recorded, not applied; FIN-0209 a COD set to Available stops carrier updates automatically; restarting is refused while it stays Available
+- Test (unit, gate frontend): `frontend/src/components/oms/m6-carrier-events.unit.spec.tsx`: FIN-0209 "Stop carrier updates" needs a reason and "Are you sure?", then sends the reason; FIN-0209 stopped updates show who stopped them, events missed meanwhile, and a COD block on restarting; FIN-0209 only super_admin and wh_manager get the switch and the review button
+- Test (e2e, gate e2e): `frontend/e2e/flows/m6-carrier-events.spec.ts`: FIN-0209 "Stop carrier updates" with a reason: a later Delivered is recorded, not applied; restarting does not replay it
 
 ### FIN-0205 Sila status vocabulary matches the official list
 
-- Kind / status: leaf · analysing · broken
+- Kind / status: leaf · done · broken
 - Parent: FIN-0198
 - Why it matters: Six official statuses are missing; unknown values default to in transit, so lost_compensated would look like a parcel still travelling.
 - Expected behaviour: Every official Sila status mapped (received_by_courier, ready_for_pickup, with_distributor, awaiting_merchant, at_warehouse, lost_compensated ...); lost_compensated flagged for staff; undocumented values (rejected, undelivered) treated as ambiguous rather than delivery failed.
 - Affects: INT.carriers, SVC.shipping-tracking
-- Decisions: D-016
+- Decisions: D-016, D-050
 - defect (code: backend/src/modules/shipping/providers/sila-sy/sila-sy.adapter.ts:160-200): Mapping lacks official statuses; default branch returns in_transit.
 - capability (observed: https://sila-sy.com/docs/api): Official status list (19 values).
 - Verification: Unit test per official status (gate backend).
+- Test (unit, gate backend): `backend/src/modules/shipping/m6-carrier-event-classification.unit.spec.ts`: FIN-0205 Sila maps every documented status; undocumented ones never move the order
 
 ### FIN-0206 Babel deleteShipment available for the optional carrier cancel
 
-- Kind / status: leaf · analysing · missing
+- Kind / status: leaf · done · missing
 - Parent: FIN-0198
 - Why it matters: Our adapter says Babel cannot cancel by API, but the official API has deleteShipment.
 - Expected behaviour: The optional "also ask the carrier to cancel" step (D-012) uses deleteShipment for Babel and records the result on the shipment; a later "Shipment not found" for that AWB is then expected, not ambiguous.
 - Affects: INT.carriers, SVC.shipping-tracking
-- Decisions: D-016, D-012
+- Decisions: D-016, D-012, D-054
 - defect (code: backend/src/modules/shipping/providers/babel-express/babel-express.adapter.ts:774-783): cancelShipment returns cancel_unsupported for Babel.
 - capability (observed: babel-express.com/api/v1/documents/webservice/openapi.yaml): POST /deleteShipment: "Cancels a shipment created by the authenticated reseller".
 - Verification: Adapter unit test with the documented request/response.
+- Test (unit, gate backend): `backend/src/modules/shipping/m6-carrier-events.unit.spec.ts`: FIN-0206 Babel cancel calls POST /deleteShipment and reports a confirmed delete
+- Test (unit, gate backend): `backend/src/modules/shipping/m6-carrier-event-classification.unit.spec.ts`: FIN-0206 "Shipment not found" is pre-handover only after we deleted the shipment at Babel
 
 ### FIN-0160 End-to-end scenarios across entry points
 

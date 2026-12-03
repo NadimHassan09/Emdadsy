@@ -700,6 +700,129 @@ Rules:
   permanently instead.
 - Approved by / date: delegated by the owner's working rule D-024, 2026-12-03.
 
+## D-050 Carrier event classification (Milestone 6)
+- Status: approved
+- Date proposed: 2026-12-03
+- Tree nodes: FIN-0199, FIN-0203, FIN-0205, FIN-0207
+- Context: D-016 defines three cases (pre-handover, post-handover, ambiguous); the carriers' documents
+  (CAPABILITIES.md CAP-51) give each status's meaning.
+- Decision: every carrier event is classified before it may change anything, by a pure function
+  (`backend/src/modules/shipping/carrier-event-classification.ts`) that holds each carrier's documented
+  vocabulary (Sila 19 statuses, Babel 12 codes, Fatih v2 8 statuses, Sena 23 documented codes; Joud
+  has none). In order: (1) a documented unclear outcome is **ambiguous** (Sila `processing`,
+  `lost_compensated`, and the undocumented `rejected` / `undelivered`; Babel `Disposed`,
+  `ShipmentLost`; Fatih `lost`, `damaged`; Sena `shipment_lost`, `shipment_damaged`,
+  `delivered_with_issues`, `cod_mismatch`, `under_investigation`, `out_of_delivery_area`); (2) a status
+  the carrier does not document and the adapter does not understand either (normalized `unknown`) is
+  ambiguous; (3) a cancel is ambiguous after handover, for any Joud cancel text, and for a Sila cancel
+  still pending courier confirmation; before handover it is pre-handover; (4) a problem event (failed,
+  return) before our dispatch is pre-handover (D-016 case 1, the existing unlink), unless the carrier
+  earlier reported having the parcel (then ambiguous); (5) otherwise the status's documented possession
+  decides, then our dispatch. Handover evidence = our warehouse dispatch, or the shipment's previous
+  carrier status being a "carrier has it" status. The class and its reason are stored on the event
+  (`carrier_shipment_events.classification`, `classification_reason`). The Sila mapper now maps every
+  official status and turns undocumented values into `unknown` (they used to become delivery failed or
+  in transit); the Sena mapper maps the pickup and return-stage codes and turns lost / damaged / problem
+  outcomes into `unknown` (they used to become delivery failed). Both changes are deliberate and the
+  old tests were changed with them.
+- Approved by / date: delegated by the owner's working rule D-024, 2026-12-03.
+
+## D-051 What an ambiguous or recorded-only carrier event does (Milestone 6)
+- Status: approved
+- Date proposed: 2026-12-03
+- Tree nodes: FIN-0199, FIN-0200, FIN-0201, FIN-0202
+- Decision: (1) an ambiguous event is stored with `needs_review = true`, an order event
+  `carrier.tracking.<status>` (payload `recordedOnly`, `flagged`), and an in-app notification
+  (`carrier_event_flagged`) to every active super_admin and wh_manager; the order, outbound, COD,
+  returns and shipment do not change; (2) **a carrier event never cancels the order** (FIN-0201): the
+  old paths that cancelled the OMS order on an unsolicited Sila cancel, or set failed delivery on any
+  other carrier's cancel after dispatch, are removed; such a cancel is ambiguous; (3) every event on a
+  cancelled order is recorded only and flagged (FIN-0200), whatever it says; (4) a pre-handover cancel
+  or rejection keeps the existing unlink (shipment superseded, order back to shipping details, batch row
+  flagged), and never cancels the order (FIN-0202); (5) a flagged event is cleared by "Mark as reviewed"
+  on the order page (super_admin, wh_manager), which records who and when; it changes nothing else.
+- Approved by / date: delegated by the owner's working rule D-024, 2026-12-03.
+
+## D-052 The "stop carrier updates" switch (Milestone 6; Q-34 per D-023)
+- Status: approved
+- Date proposed: 2026-12-03
+- Tree nodes: FIN-0209
+- Context: the plan's leaf says "per shipment"; the owner's later D-023 says "per order" and "setting a
+  COD to Available disables them for that order automatically"; Q-34 is answered by D-023 (webhooks
+  only, switch per carrier and per order). D-023 wins over the plan's recommendations.
+- Decision: (1) the switch is **per order** (`oms_orders.carrier_updates_disabled_*`), so it survives a
+  replaced shipment; (2) super_admin and wh_manager only, reason 3 to 500 characters, "Are you sure?",
+  audit entries `OMS_CARRIER_UPDATES_DISABLED` / `_ENABLED` and order events
+  `carrier.updates_disabled` / `carrier.updates_enabled`; (3) while off, webhook and poll events are
+  stored (`status = ignored_updates_disabled`) and shown on the order page as "received while carrier
+  updates were stopped", never applied; the polling job and `syncShipmentByAwb` skip the order; (4) it
+  can be re-enabled; events received while it was off are **not replayed**; (5) setting a COD to
+  Available (the COD status buttons, and crediting a COD to the client account) turns it off
+  automatically (`carrier_updates_disabled_auto = true`); re-enabling is refused while the COD is
+  Available, paid out or settled; the migration applies the same rule to orders whose COD was already
+  Available or later; (6) the per-carrier switch (FIN-0220) and removing polling (FIN-0219) are not in
+  Milestone 6.
+- Approved by / date: owner D-023 (P10); details delegated by the working rule D-024, 2026-12-03.
+
+## D-053 Carrier corrections of Delivered (Milestone 6; Q-33 per D-023)
+- Status: approved
+- Date proposed: 2026-12-03
+- Tree nodes: FIN-0208
+- Context: R-044 (P7) says carrier corrections of Delivered are applied normally. Q-33 asked what
+  happens when that COD is Available or on a settlement line; D-023 answers it: an Available COD stops
+  carrier updates, so the carrier can no longer change a cash-confirmed delivery.
+- Decision: (1) a post-handover event that moves a Delivered order back (in transit -> Shipped, out for
+  delivery, failed delivery) is a correction only when it carries the carrier's own time and that time
+  is later than our delivery time; an event without a time or older than the delivery stays blocked as
+  an out-of-order regression (the existing guard, kept); (2) the correction runs in one transaction
+  like the manual delivery revert: the order row is locked, the COD is invalidated through the COD
+  lifecycle (`invalidateCodInTx`, FIN-0044), the order and its outbound leave Delivered (delivery time
+  cleared), and the order event `carrier.delivery_corrected` records the carrier status, both times and
+  whether the COD was invalidated; a later Delivered reactivates the same COD (FIN-0044); (3) when the
+  COD is not Pending (Available, paid out, settled, returned) the correction is refused, the event is
+  flagged and staff are told; nothing changes. **Hook for Milestone 10:** settlements must call the
+  same check before a correction: a COD on a Draft or Issued settlement line is flagged and blocks
+  issuing / settling, a Settled one raises a correction task, both from
+  `ShippingAutoReturnService.applyCarrierDeliveryCorrection` (where the COD status is read inside the
+  transaction) - with D-023 this can only happen if an admin re-enables updates after moving the COD
+  back to Pending.
+- Approved by / date: owner R-044 and D-023; details delegated by the working rule D-024, 2026-12-03.
+
+## D-054 Babel deleteShipment (Milestone 6)
+- Status: approved
+- Date proposed: 2026-12-03
+- Tree nodes: FIN-0206
+- Decision: Babel's cancel uses the official `POST /deleteShipment` with `{ awb }` (same body shape as
+  `trackShipment`); a `status: success` answer confirms the delete and the shipment is released as for
+  any confirmed carrier cancel, its meta marked `deletedAtCarrier`; any other answer is a refusal whose
+  message is shown, and the admin can still release the shipment by hand after cancelling it in the
+  Babel portal (the manual release that existed before). It is only reachable from the pre-dispatch
+  cancel (Babel does not document when a delete is allowed). A later tracking answer "Shipment not
+  found" is pre-handover only when we deleted it ourselves and the order was not dispatched; otherwise
+  it is ambiguous and flagged.
+- Approved by / date: delegated by the owner's working rule D-024, 2026-12-03.
+
+## D-055 Existing tests changed on purpose by Milestone 6
+- Status: approved
+- Date proposed: 2026-12-03
+- Tree nodes: FIN-0199, FIN-0201, FIN-0207
+- Decision: Milestone 6 deliberately changes the expected result of these existing tests, and only
+  that result; every other assertion stays, and none is deleted:
+  - `shipping-tracking.service.unit.spec.ts` "12. Babel Disposed is not a cancellation…": the action
+    is now `carrier_event_ambiguous_flagged` instead of `tracking_recorded:unknown`. Disposed is an
+    unclear outcome (D-016 case 3), so it is recorded and flagged for staff; the order still does not
+    change and the shipment is still not set to failed.
+  - `babel-cancellation.reconciliation.unit.spec.ts` "8. cancellation after handover…": a Babel cancel
+    at out for delivery used to set the order to failed delivery; FIN-0201 / D-016 say a carrier cancel
+    after handover never changes the order, so it is now flagged and the order is not updated at all
+    (stricter than before). The delivered case also accepts the flagged action.
+  - The two earlier changes in `shipping-tracking.service.unit.spec.ts` (cancel after dispatch) and
+    one in `sena-express.mapper.unit.spec.ts` (lost / damaged / problem map to unknown), same reason.
+  - The Sila `processing` label is unchanged (the `sila-sy.adapter.unit.spec.ts` timeline test keeps
+    its expectation): the code keeps the label staff already know.
+  Separately, the M5 browser flow helper `randomDestination` now picks only a city region that has
+  towns; it used to fall back to the city name as a town, which the API refuses at random. No
+  assertion changed.
 ## D-060 Milestone 15 delegated decisions (resource volume, informational only)
 - Status: approved
 - Date proposed: 2026-12-03

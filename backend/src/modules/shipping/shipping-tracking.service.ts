@@ -9,6 +9,7 @@ import {
   CarrierShipmentStatus,
   OmsOrderStatus,
   OutboundOrderStatus,
+  Prisma,
 } from '@prisma/client';
 
 import { PrismaService } from '../../common/prisma/prisma.service';
@@ -56,9 +57,16 @@ import {
   withSilaCancelMeta,
   type SilaCancelMeta,
 } from './providers/sila-sy/sila-meta.util';
-import { SILA_SY_CODE } from './shipping.constants';
+import { BABEL_EXPRESS_CODE, SILA_SY_CODE } from './shipping.constants';
 import { applyCarrierCostEvent } from './carrier-cost.store';
-import { snapshotOnEnteringCancelled } from '../oms/oms-cancel-revert';
+import {
+  CarrierEventClassification,
+  CLASSIFICATION_REASON_TEXT,
+  CarrierEventClassificationReason,
+  classifyCarrierEvent,
+} from './carrier-event-classification';
+import { notifyCarrierEventFlag } from './carrier-updates-switch';
+import { isDeletedByUsMeta } from './babel-delete-shipment';
 import {
   inactiveShipmentState,
   isProviderLookupNotFoundEvent,
@@ -268,7 +276,66 @@ export class ShippingTrackingService {
       };
     }
 
-    if (isProviderLookupNotFoundEvent(event)) {
+    // Milestone 6 (D-016, FIN-0199): classify before anything may change.
+    const preOfd = this.isPreOfd(omsOrder?.status, outbound?.status);
+    const lookupNotFound = isProviderLookupNotFoundEvent(event);
+    const silaPendingCancel =
+      event.providerCode === SILA_SY_CODE &&
+      event.normalizedStatus === 'cancelled' &&
+      isSilaPendingCancelMeta(carrierShipment?.rawResultMeta);
+    const { classification, reason: classificationReason } = classifyCarrierEvent({
+      providerCode: event.providerCode,
+      rawStatus: event.originalCarrierStatus || event.eventType,
+      normalizedStatus: event.normalizedStatus,
+      dispatched: !preOfd,
+      lastCarrierStatus: carrierShipment?.originalCarrierStatus ?? null,
+      silaPendingCancel,
+      lookupNotFound,
+      deletedByUs: isDeletedByUsMeta(carrierShipment?.rawResultMeta),
+    });
+    const recordOnly = (params: {
+      status: string;
+      actionTaken: string;
+      flag: boolean;
+      flagTitle?: string;
+      message?: string;
+    }) =>
+      this.recordCarrierEventOnly({
+        ...params,
+        event,
+        carrierShipment,
+        omsOrder,
+        companyId,
+        trimmedAwb,
+        payloadHash,
+        rawPayload,
+        classification,
+        classificationReason,
+      });
+
+    // FIN-0200: events on a cancelled order are recorded only; staff are told (the parcel may still
+    // be moving although the order is cancelled).
+    if (omsOrder && omsOrder.status === OmsOrderStatus.cancelled) {
+      return recordOnly({
+        status: 'recorded_order_cancelled',
+        actionTaken: 'order_cancelled_event_recorded',
+        flag: true,
+        flagTitle: 'Carrier event on a cancelled order',
+        message: 'The order is cancelled; the carrier event was recorded and did not change anything.',
+      });
+    }
+
+    // FIN-0209: carrier updates are off for this order. Recorded so staff see what was missed.
+    if (omsOrder && omsOrder.carrierUpdatesDisabledAt) {
+      return recordOnly({
+        status: 'ignored_updates_disabled',
+        actionTaken: 'carrier_updates_disabled_recorded',
+        flag: false,
+        message: 'Carrier updates are stopped for this order; the event was recorded only.',
+      });
+    }
+
+    if (lookupNotFound) {
       return this.persistUnconfirmedProviderLookup({
         event,
         carrierShipment,
@@ -276,10 +343,23 @@ export class ShippingTrackingService {
         trimmedAwb,
         payloadHash,
         rawPayload,
+        classification,
+        classificationReason,
       });
     }
 
-    const preOfd = this.isPreOfd(omsOrder?.status, outbound?.status);
+    // D-016 case 3: ambiguous events are recorded, flagged and staff are told. Nothing changes.
+    if (omsOrder && classification === 'ambiguous') {
+      return recordOnly({
+        status: 'processed',
+        actionTaken: silaPendingCancel
+          ? 'sila_cancel_pending_ignored_cargo_cancelled'
+          : 'carrier_event_ambiguous_flagged',
+        flag: true,
+        flagTitle: 'Carrier event needs a decision',
+      });
+    }
+
     const problemStatuses: NormalizedTrackingStatus[] = [
       'cancelled',
       'delivery_failed',
@@ -302,6 +382,42 @@ export class ShippingTrackingService {
       'returned_to_sender',
       'returned',
     ].includes(event.normalizedStatus);
+
+    // FIN-0208 (R-044): a later carrier event that corrects Delivered goes through the COD lifecycle.
+    if (omsOrder && this.isDeliveredCorrection(omsOrder, event, classification)) {
+      const correction = await this.autoReturn.applyCarrierDeliveryCorrection({
+        omsOrderId: omsOrder.id,
+        awb: trimmedAwb,
+        target: event.normalizedStatus === 'delivery_failed' ? 'failed_delivery' : event.normalizedStatus === 'out_for_delivery' ? 'out_for_delivery' : 'shipped',
+        carrierStatus: event.originalCarrierStatus || event.eventType,
+        eventTimestamp: event.timestamp!,
+      });
+      if (!correction.applied) {
+        return recordOnly({
+          status: 'processed',
+          actionTaken: 'delivery_correction_blocked_flagged',
+          flag: true,
+          flagTitle: 'Carrier corrected a delivered order',
+          message: correction.message,
+        });
+      }
+      return this.recordCarrierEventOnly({
+        event,
+        carrierShipment,
+        omsOrder,
+        companyId,
+        trimmedAwb,
+        payloadHash,
+        rawPayload,
+        classification,
+        classificationReason,
+        status: 'processed',
+        actionTaken: 'delivery_corrected_by_carrier',
+        flag: false,
+        message: correction.message,
+        updateShipment: true,
+      });
+    }
 
     let shouldUpdateStatus = true;
     // Pre-OFD carrier problems unlock shipping — never blocked as "regression".
@@ -401,12 +517,9 @@ export class ShippingTrackingService {
           }
 
           case 'cancelled': {
-            actionTaken = await this.applyIncomingCancel({
-              event,
-              omsOrder,
-              outbound,
-              carrierShipment,
-            });
+            // FIN-0201: a carrier cancel never cancels the order. After handover it is ambiguous
+            // (handled above); nothing reaches here, but never act on it if it does.
+            actionTaken = 'carrier_cancel_recorded';
             break;
           }
 
@@ -488,6 +601,9 @@ export class ShippingTrackingService {
         payloadHash,
         payload: rawPayload as any,
         processedAt: new Date(),
+        omsOrderId: omsOrder?.id ?? null,
+        classification,
+        classificationReason,
       },
     });
 
@@ -538,6 +654,8 @@ export class ShippingTrackingService {
             notes: event.notes,
             location: event.locationText,
             preOfd,
+            classification,
+            classificationReason,
           },
         },
       });
@@ -579,6 +697,8 @@ export class ShippingTrackingService {
     trimmedAwb: string;
     payloadHash: string;
     rawPayload: unknown;
+    classification?: CarrierEventClassification;
+    classificationReason?: CarrierEventClassificationReason;
   }): Promise<{ success: boolean; action: string; orderId?: string; message?: string }> {
     const { event, carrierShipment, omsOrder, trimmedAwb, payloadHash, rawPayload } = params;
     const storedExternalEventId = event.externalEventId;
@@ -594,6 +714,11 @@ export class ShippingTrackingService {
         payloadHash,
         payload: rawPayload as any,
         processedAt: new Date(),
+        omsOrderId: omsOrder?.id ?? null,
+        classification: params.classification ?? null,
+        classificationReason: params.classificationReason ?? null,
+        // A shipment we did not delete ourselves vanished: staff should look (D-016 case 3).
+        needsReview: params.classification === 'ambiguous' && !!omsOrder,
       },
     });
     if (carrierShipment?.id) {
@@ -798,11 +923,16 @@ export class ShippingTrackingService {
         provider: {
           include: { connection: true },
         },
+        outboundOrder: { select: { omsOrder: { select: { carrierUpdatesDisabledAt: true } } } },
       },
     });
 
     if (!shipment) {
       return { success: false, message: 'Shipment not found for this AWB' };
+    }
+    // FIN-0209 (Q-34): stopped carrier updates also stop polling.
+    if (shipment.outboundOrder?.omsOrder?.carrierUpdatesDisabledAt) {
+      return { success: false, message: 'Carrier updates are stopped for this order.' };
     }
 
     const code = providerCode || shipment.providerCode;
@@ -968,58 +1098,143 @@ export class ShippingTrackingService {
   }
 
   /**
-   * Incoming Sila cancel completes OMS only when Emdad did not already store
-   * pending_confirmation. Babel post-OFD cancel stays failed_delivery.
+   * FIN-0208: the carrier moved a Delivered order back (in transit, out for delivery or failed)
+   * with an event dated after our delivery time. Events without their own time, or older than the
+   * delivery, stay blocked as regressions (out-of-order webhooks).
    */
-  private async applyIncomingCancel(params: {
-    event: NormalizedTrackingEvent;
-    omsOrder: any;
-    outbound: any;
-    carrierShipment: any;
-  }): Promise<string> {
-    const { event, omsOrder, outbound, carrierShipment } = params;
-    if (event.providerCode === SILA_SY_CODE) {
-      const pending = readSilaCancelMeta(carrierShipment?.rawResultMeta);
-      if (pending?.state === 'pending_confirmation') {
-        return 'sila_cancel_pending_ignored_cargo_cancelled';
-      }
-      if (
-        omsOrder.status === OmsOrderStatus.delivered ||
-        omsOrder.status === OmsOrderStatus.returned ||
-        omsOrder.status === OmsOrderStatus.cancelled
-      ) {
-        return 'sila_cancel_ignored_terminal_oms';
-      }
-      const snap = snapshotOnEnteringCancelled(omsOrder.status, outbound?.status ?? null);
-      await this.prisma.omsOrder.update({
-        where: { id: omsOrder.id },
-        data: {
-          status: OmsOrderStatus.cancelled,
-          cancelledAt: new Date(),
-          cancelledFromStatus: snap.cancelledFromStatus,
-          cancelledFromOutboundStatus: snap.cancelledFromOutboundStatus,
-        },
-      });
-      if (outbound?.id && outbound.status !== OutboundOrderStatus.cancelled) {
-        await this.prisma.outboundOrder.update({
-          where: { id: outbound.id },
-          data: { status: OutboundOrderStatus.cancelled },
-        });
-      }
-      if (carrierShipment?.id) {
-        await this.writeSilaCancelMeta(carrierShipment.id, carrierShipment.rawResultMeta, null);
-      }
-      return 'order_cancelled_from_sila';
-    }
+  private isDeliveredCorrection(
+    omsOrder: any,
+    event: NormalizedTrackingEvent,
+    classification: CarrierEventClassification,
+  ): boolean {
+    if (omsOrder.status !== OmsOrderStatus.delivered) return false;
+    if (classification !== 'post_handover') return false;
+    if (!['in_transit', 'out_for_delivery', 'delivery_failed'].includes(event.normalizedStatus)) return false;
+    if (!event.timestamp || !omsOrder.deliveredAt) return false;
+    const at = new Date(event.timestamp).getTime();
+    const deliveredAt = new Date(omsOrder.deliveredAt).getTime();
+    return Number.isFinite(at) && Number.isFinite(deliveredAt) && at > deliveredAt;
+  }
 
-    await this.prisma.omsOrder.update({
-      where: { id: omsOrder.id },
+  /**
+   * Milestone 6: stores the carrier event on the order without applying it (cancelled order,
+   * updates stopped, ambiguous event, or a correction already applied in its own transaction).
+   * A flagged event is shown to staff on the order page and notified to super_admin / wh_manager.
+   */
+  private async recordCarrierEventOnly(params: {
+    event: NormalizedTrackingEvent;
+    carrierShipment: any;
+    omsOrder: any;
+    companyId: string | null | undefined;
+    trimmedAwb: string;
+    payloadHash: string;
+    rawPayload: unknown;
+    classification: CarrierEventClassification;
+    classificationReason: CarrierEventClassificationReason;
+    status: string;
+    actionTaken: string;
+    flag: boolean;
+    flagTitle?: string;
+    message?: string;
+    /** Keep the shipment's last carrier status current (only when the event was applied). */
+    updateShipment?: boolean;
+  }): Promise<{ success: boolean; action: string; orderId?: string; message?: string }> {
+    const { event, carrierShipment, omsOrder, companyId, trimmedAwb } = params;
+    const storedExternalEventId = event.deliveryId
+      ? `sila-delivery:${event.deliveryId}`
+      : event.externalEventId;
+    await this.prisma.carrierShipmentEvent.create({
       data: {
-        status: OmsOrderStatus.failed_delivery,
-        deliveryFailedAt: omsOrder.deliveryFailedAt || new Date(),
+        carrierShipmentId: carrierShipment?.id ?? null,
+        providerCode: event.providerCode,
+        externalEventId: storedExternalEventId,
+        awb: trimmedAwb,
+        eventType: event.eventType,
+        normalizedStatus: event.normalizedStatus,
+        originalCarrierStatus: event.originalCarrierStatus || event.eventType,
+        eventDescription: event.eventDescription || event.notes || null,
+        eventTimestamp: event.timestamp || new Date(),
+        sourceType: event.sourceType || 'webhook',
+        isCarrierEvent: event.isCarrierEvent ?? true,
+        locationText: event.locationText || null,
+        notes: event.notes || null,
+        status: params.status,
+        payloadHash: params.payloadHash,
+        payload: params.rawPayload as any,
+        processedAt: new Date(),
+        omsOrderId: omsOrder?.id ?? null,
+        classification: params.classification,
+        classificationReason: params.classificationReason,
+        needsReview: params.flag,
       },
     });
-    return 'order_carrier_cancelled_failed_delivery';
+
+    if (params.updateShipment && carrierShipment?.id) {
+      await this.prisma.carrierShipment.update({
+        where: { id: carrierShipment.id },
+        data: {
+          lastTrackingStatus: event.normalizedStatus,
+          originalCarrierStatus: event.originalCarrierStatus || event.eventType,
+          originalCarrierDescription: event.eventDescription || event.notes || null,
+          lastTrackingAt: new Date(),
+        },
+      });
+    }
+
+    if (omsOrder && companyId) {
+      await this.prisma.omsOrderEvent.create({
+        data: {
+          omsOrderId: omsOrder.id,
+          companyId,
+          eventType: `carrier.tracking.${event.normalizedStatus}`,
+          createdBy: omsOrder.createdBy,
+          payload: {
+            providerCode: event.providerCode,
+            awb: trimmedAwb,
+            eventType: event.eventType,
+            actionTaken: params.actionTaken,
+            notes: event.notes,
+            location: event.locationText,
+            classification: params.classification,
+            classificationReason: params.classificationReason,
+            recordedOnly: params.actionTaken !== 'delivery_corrected_by_carrier',
+            flagged: params.flag,
+          },
+        },
+      });
+
+      if (params.flag) {
+        try {
+          await notifyCarrierEventFlag(this.prisma as unknown as Prisma.TransactionClient, {
+            omsOrderId: omsOrder.id,
+            companyId,
+            orderNumber: omsOrder.orderNumber,
+            title: params.flagTitle || 'Carrier event needs a decision',
+            body: `${event.originalCarrierStatus || event.eventType}. ${
+              CLASSIFICATION_REASON_TEXT[params.classificationReason]
+            } ${params.message ?? 'Nothing was changed automatically.'}`,
+          });
+        } catch (err) {
+          this.logger.warn(`Could not notify staff about a flagged carrier event: ${(err as Error).message}`);
+        }
+      }
+
+      this.realtime.emitOmsOrderEvent(companyId, {
+        orderId: omsOrder.id,
+        status: omsOrder.status,
+        event: 'carrier.tracking_updated',
+      });
+    }
+
+    this.logger.log(
+      `Carrier event ${params.actionTaken} for order=${omsOrder?.orderNumber ?? trimmedAwb} (${params.classification}: ${params.classificationReason})`,
+    );
+    return {
+      success: true,
+      action: params.actionTaken,
+      orderId: omsOrder?.id,
+      ...(params.message ? { message: params.message } : {}),
+    };
   }
 
   /**
@@ -1402,7 +1617,12 @@ export class ShippingTrackingService {
         };
       }
 
-      if (cancelResult.errorCode === 'cancel_unsupported') {
+      // FIN-0206: when Babel refuses the delete, the admin may still release the shipment locally
+      // after cancelling it in the Babel portal (the same manual release as before deleteShipment).
+      const manualReleaseAllowed =
+        cancelResult.errorCode === 'cancel_unsupported' ||
+        (cancelResult.outcome === 'refused' && providerCode === BABEL_EXPRESS_CODE);
+      if (manualReleaseAllowed) {
         if (force) {
           await this.applyConfirmedShipmentCancellation({
             omsOrder,

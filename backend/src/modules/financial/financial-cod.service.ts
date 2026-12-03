@@ -1,3 +1,4 @@
+import { COD_AVAILABLE_DISABLE_REASON, disableCarrierUpdatesInTx } from '../shipping/carrier-updates-switch';
 import {
   BadRequestException,
   ForbiddenException,
@@ -278,6 +279,13 @@ export class FinancialCodService {
           financialTransactionId: txn.id,
         },
         include: { omsOrder: true, adjustments: true },
+      });
+      // D-023 (Milestone 6): an Available COD stops carrier updates for its order.
+      await disableCarrierUpdatesInTx(tx, {
+        omsOrderId: updated.omsOrderId,
+        actorId: null,
+        reason: COD_AVAILABLE_DISABLE_REASON,
+        automatic: true,
       });
 
       return updated;

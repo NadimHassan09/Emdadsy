@@ -179,6 +179,17 @@ const STATUS = {
   'FIN-0151': 'done',
   'FIN-0221': 'done',
   'FIN-0034': 'done',
+  // Milestone 6
+  'FIN-0199': 'done',
+  'FIN-0200': 'done',
+  'FIN-0201': 'done',
+  'FIN-0202': 'done',
+  'FIN-0203': 'done',
+  'FIN-0205': 'done',
+  'FIN-0206': 'done',
+  'FIN-0207': 'done',
+  'FIN-0208': 'done',
+  'FIN-0209': 'done',
 };
 
 // Permanent regression tests per leaf (the tree check fails if a listed case disappears).
@@ -211,6 +222,14 @@ const M14E2E = 'frontend/e2e/flows/m14-delete-cancelled-orders.spec.ts';
 const M15DB = (cases) => ({ file: 'backend/src/integration-tests/finance/finance-m15.cases.ts', kind: 'integration', gate: 'backend-db', script: 'test:integration:finance', cases });
 const M15E2E = 'frontend/e2e/flows/m15-resource-volume.spec.ts';
 const db14 = (cases) => ({ ...db(cases), file: 'backend/src/integration-tests/finance/finance-m14.cases.ts' });
+const db6 = (cases) => ({ ...db(cases), file: 'backend/src/integration-tests/finance/finance-m6.cases.ts' });
+const M6C = 'backend/src/modules/shipping/m6-carrier-event-classification.unit.spec.ts';
+const M6U = 'backend/src/modules/shipping/m6-carrier-events.unit.spec.ts';
+const M6TRK = 'backend/src/modules/shipping/shipping-tracking.service.unit.spec.ts';
+const M6SENA = 'backend/src/modules/shipping/providers/sena-express/sena-express.mapper.unit.spec.ts';
+const M6FE = 'frontend/src/components/oms/m6-carrier-events.unit.spec.tsx';
+const M6E2E = 'frontend/e2e/flows/m6-carrier-events.spec.ts';
+const flow6 = (cases) => ({ file: M6E2E, kind: 'e2e', gate: 'e2e', cases });
 const TESTS = {
   // ---- Milestone 15
   'FIN-0151': [
@@ -253,6 +272,85 @@ const TESTS = {
   // FIN-0034 closes with FIN-0221: SYP carrier cost conversion with the admin rate, on one database.
   'FIN-0034': [
     M15DB(['FIN-0221 FIN-0034 an SYP carrier cost converts with the rate an admin entered; an old automatic rate is history only']),
+  ],
+  // ---- Milestone 6
+  'FIN-0199': [
+    unit(M6C, [
+      'FIN-0199 classifies every documented status (not dispatched, no carrier history)',
+      'FIN-0199 after our dispatch, problem events are post-handover and a cancel is ambiguous',
+      'FIN-0199 a cancel after the carrier reported possession is ambiguous even before our dispatch',
+      'FIN-0199 Joud cancels, Sila pending cancels and undocumented statuses are ambiguous',
+    ]),
+    unit(M6U, ['FIN-0199 D-016 case 3: a lost parcel is recorded, flagged and staff are notified; the order does not change']),
+    db6(['FIN-0199 a carrier webhook event is stored on the order with its classification']),
+    { file: M6FE, kind: 'unit', gate: 'frontend', cases: [
+      'FIN-0199 each event shows its classification; an ambiguous one is flagged with a banner',
+      'FIN-0199 the admin order page shows the carrier events panel',
+    ] },
+    flow6(['FIN-0199 an in-transit event after dispatch is shown "With the carrier" and applied']),
+  ],
+  'FIN-0200': [
+    unit(M6U, [
+      'FIN-0200 an event on a cancelled order is recorded only and flagged for staff',
+      'FIN-0200 an in-transit event on a cancelled order is recorded and staff are told; nothing changes',
+    ]),
+    db6(['FIN-0200 a carrier event on a cancelled order is recorded only']),
+    { file: M6FE, kind: 'unit', gate: 'frontend', cases: ['FIN-0200 an event on a cancelled order says it was recorded only'] },
+    flow6(['FIN-0200 a carrier event on a cancelled order is recorded only']),
+  ],
+  'FIN-0201': [
+    unit(M6U, ['FIN-0201 a carrier cancel after dispatch never cancels the order: ambiguous, flagged, nothing changes']),
+    unit(M6TRK, [
+      'FIN-0201 post-OFD cancel is ambiguous: flagged, the order is not changed and no return draft',
+      'FIN-0201 an unsolicited Sila cancel after dispatch does not cancel the OMS order; it is flagged',
+    ]),
+    db6(['FIN-0201 a carrier cancel after dispatch never cancels the order; it is flagged and staff are notified']),
+    flow6(['FIN-0201 FIN-0199 a carrier cancel after dispatch is shown as unclear and flagged; the order is not cancelled']),
+  ],
+  'FIN-0202': [
+    unit(M6U, ['FIN-0202 a pre-handover carrier cancel still unlinks the shipment (the order is not cancelled)']),
+    db6(['FIN-0202 a carrier cancel before handover still unlinks the shipment and never cancels the order']),
+  ],
+  'FIN-0203': [
+    unit(M6C, ['FIN-0203 every documented status of Sila, Babel, Fatih and Sena is covered by the vocabulary and has an expected class']),
+  ],
+  'FIN-0205': [
+    unit(M6C, ['FIN-0205 Sila maps every documented status; undocumented ones never move the order']),
+  ],
+  'FIN-0206': [
+    unit(M6U, ['FIN-0206 Babel cancel calls POST /deleteShipment and reports a confirmed delete']),
+    unit(M6C, ['FIN-0206 "Shipment not found" is pre-handover only after we deleted the shipment at Babel']),
+  ],
+  'FIN-0207': [
+    unit(M6C, ['FIN-0207 Fatih and Sena map their documented statuses']),
+    unit(M6SENA, ['FIN-0207 maps lost, damaged and problem outcomes to unknown (recorded and flagged)']),
+  ],
+  'FIN-0208': [
+    unit(M6U, [
+      'FIN-0208 a later carrier event corrects Delivered through the COD lifecycle',
+      'FIN-0208 a correction the COD blocks is flagged instead; an older event stays a blocked regression',
+    ]),
+    db6([
+      'FIN-0208 a later carrier event corrects Delivered: the order leaves Delivered and its COD is invalidated',
+      'FIN-0208 a carrier correction of Delivered whose COD is paid out is refused and flagged; nothing changes',
+    ]),
+    flow6(['FIN-0208 a later carrier event corrects Delivered and invalidates the COD; an Available COD stops carrier updates']),
+  ],
+  'FIN-0209': [
+    unit(M6U, [
+      'FIN-0209 with carrier updates stopped, events are recorded for staff and never applied',
+      'FIN-0209 polling skips an order whose carrier updates are stopped',
+    ]),
+    db6([
+      'FIN-0209 stopping carrier updates needs super_admin or wh_manager and a reason; events are then recorded, not applied',
+      'FIN-0209 a COD set to Available stops carrier updates automatically; restarting is refused while it stays Available',
+    ]),
+    { file: M6FE, kind: 'unit', gate: 'frontend', cases: [
+      'FIN-0209 "Stop carrier updates" needs a reason and "Are you sure?", then sends the reason',
+      'FIN-0209 stopped updates show who stopped them, events missed meanwhile, and a COD block on restarting',
+      'FIN-0209 only super_admin and wh_manager get the switch and the review button',
+    ] },
+    flow6(['FIN-0209 "Stop carrier updates" with a reason: a later Delivered is recorded, not applied; restarting does not replay it']),
   ],
   // ---- Milestone 8
   'FIN-0061': [
@@ -2318,7 +2416,7 @@ leaf('FIN-0199', 'FIN-0198', 'Classify carrier events: pre-handover, post-handov
     cap('Babel docs: status codes Created..ShipmentLost; no cancel webhook; deleteShipment; "Shipment not found" after deletion.', 'babel-express.com/api/v1/documents/webservice/openapi.yaml, webhooks.yaml', 'observed'),
     def('Babel portal cancellation only visible as tracking "not found".', M + 'shipping/providers/babel-express/babel-express.adapter.ts:640-735'),
   ],
-  decisions: ['D-016'],
+  decisions: ['D-016', 'D-050', 'D-051'],
   historicalRefs: ['H-019'],
   verify: 'Unit tests per carrier and event (gate backend) using stored payload samples.',
 });
@@ -2331,7 +2429,7 @@ leaf('FIN-0200', 'FIN-0198', 'Carrier events on an internally cancelled order ar
     def('Cancelled, delivered and returned share rank 4, so the regression guard lets such events through.', M + 'shipping/shipping-tracking.service.ts:93-109, 306-317'),
     def('Delivered handler does not check for cancelled.', M + 'shipping/shipping-auto-return.service.ts:873-930'),
   ],
-  decisions: ['D-016'],
+  decisions: ['D-016', 'D-051'],
   historicalRefs: ['H-019'],
   verify: DB + ': delivered / returned / cancelled events on a cancelled order change nothing but the event log.',
 });
@@ -2342,7 +2440,7 @@ leaf('FIN-0201', 'FIN-0198', 'Carrier cancel after handover never cancels the or
   expected: 'Waiting on D-016: a carrier never cancels after handover (Sila forbids it; Babel has no cancel event); any cancel-like signal after handover is treated as ambiguous (staff task: expect return, re-ship, or cancel internally with a reason); the Sila incoming-cancel path stops cancelling the OMS order; no stock or COD change.',
   affects: ['SVC.shipping-tracking', 'SVC.notifications'],
   facts: [def('Sila cancel -> OMS cancelled.', M + 'shipping/shipping-tracking.service.ts:1023-1061')],
-  decisions: ['D-016'],
+  decisions: ['D-016', 'D-051'],
   verify: DB + '.',
 });
 leaf('FIN-0202', 'FIN-0198', 'Carrier rejection before handover unlinks and lets staff re-ship', {
@@ -2352,6 +2450,7 @@ leaf('FIN-0202', 'FIN-0198', 'Carrier rejection before handover unlinks and lets
   affects: ['SVC.shipping-tracking'],
   facts: [cap('handlePreDispatchCarrierFailure supersedes, unlinks and flags the batch row.', M + 'shipping/shipping-tracking.service.ts:744-830')],
   verify: 'Regression ' + DB + '.',
+  decisions: ['D-051'],
 });
 leaf('FIN-0203', 'FIN-0198', 'Carrier documentation read for all five carriers', {
   classification: 'working',
@@ -2364,6 +2463,7 @@ leaf('FIN-0203', 'FIN-0198', 'Carrier documentation read for all five carriers',
     cap('Joud Postman docs list only create_order, create_multi_orders, order, get_areas, get_sub_areas.', 'documenter.getpostman.com/view/34576774/2sBXc8q4GM', 'observed'),
   ],
   verify: 'Each carrier status list in the carrier unit tests.',
+  decisions: ['D-050'],
 });
 leaf('FIN-0207', 'FIN-0198', 'Fatih and Sena status mappings keep pickup and problem outcomes', {
   classification: 'broken',
@@ -2374,7 +2474,7 @@ leaf('FIN-0207', 'FIN-0198', 'Fatih and Sena status mappings keep pickup and pro
     def('Fatih pending -> in_transit; lost / damaged -> unknown.', M + 'shipping/providers/fatih-cargo/fatih-cargo.mapper.ts:160-185'),
     def('Sena pending / awaiting_pickup -> in_transit; lost / damaged -> delivery failed; real codes shipment_lost, refused_receipt, failed_delivery unknown.', M + 'shipping/providers/sena-express/sena-express.mapper.ts:150-190'),
   ],
-  decisions: ['D-016'],
+  decisions: ['D-016', 'D-050'],
   verify: 'Unit test per documented status (gate backend).',
 });
 leaf('FIN-0208', 'FIN-0198', 'Carrier corrections of Delivered are applied through the normal lifecycle', {
@@ -2389,7 +2489,7 @@ leaf('FIN-0208', 'FIN-0198', 'Carrier corrections of Delivered are applied throu
     cap('Fatih documents delivered -> in_transit; Sila final statuses may be corrected.', 'fatihcargo.com/store/api-documentation; sila-sy.com/docs/api', 'observed'),
     q('Carrier corrects Delivered while its COD is Available or on a Draft / Issued / Settled settlement line: what happens to the COD?', 'TARGET.md Q-33'),
   ],
-  decisions: ['D-016', 'D-002'],
+  decisions: ['D-016', 'D-002', 'D-023', 'D-053'],
   verify: DB + ': delivered then carrier in_transit / return events change the order and COD per the lifecycle.',
 });
 leaf('FIN-0219', 'FIN-0198', 'Carrier status polling removed; webhooks only', {
@@ -2422,7 +2522,7 @@ leaf('FIN-0209', 'FIN-0198', 'Per-shipment switch to stop carrier updates', {
     cap('Carrier updates also arrive by polling every 10 minutes.', M + 'shipping/shipping-sync.scheduler.ts:24'),
     q('Does the switch also stop polling; who may use it; can it be re-enabled and are missed events applied?', 'TARGET.md Q-34'),
   ],
-  decisions: ['D-016'],
+  decisions: ['D-016', 'D-023', 'D-052'],
   verify: DB + ': disabled shipment ignores webhook and poll events; other shipments still update; audit row written.',
 });
 leaf('FIN-0205', 'FIN-0198', 'Sila status vocabulary matches the official list', {
@@ -2434,7 +2534,7 @@ leaf('FIN-0205', 'FIN-0198', 'Sila status vocabulary matches the official list',
     def('Mapping lacks official statuses; default branch returns in_transit.', M + 'shipping/providers/sila-sy/sila-sy.adapter.ts:160-200'),
     cap('Official status list (19 values).', 'https://sila-sy.com/docs/api', 'observed'),
   ],
-  decisions: ['D-016'],
+  decisions: ['D-016', 'D-050'],
   verify: 'Unit test per official status (gate backend).',
 });
 leaf('FIN-0206', 'FIN-0198', 'Babel deleteShipment available for the optional carrier cancel', {
@@ -2446,7 +2546,7 @@ leaf('FIN-0206', 'FIN-0198', 'Babel deleteShipment available for the optional ca
     def('cancelShipment returns cancel_unsupported for Babel.', M + 'shipping/providers/babel-express/babel-express.adapter.ts:774-783'),
     cap('POST /deleteShipment: "Cancels a shipment created by the authenticated reseller".', 'babel-express.com/api/v1/documents/webservice/openapi.yaml', 'observed'),
   ],
-  decisions: ['D-016', 'D-012'],
+  decisions: ['D-016', 'D-012', 'D-054'],
   verify: 'Adapter unit test with the documented request/response.',
 });
 

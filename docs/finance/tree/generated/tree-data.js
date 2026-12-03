@@ -56,11 +56,11 @@ window.PROBLEM_TREE = {
    "waitingOn": [],
    "rollup": {
     "proposed": 0,
-    "analysing": 75,
+    "analysing": 65,
     "needs-decision": 0,
     "ready": 0,
     "in-progress": 1,
-    "done": 62,
+    "done": 72,
     "dropped": 6
    }
   },
@@ -8716,11 +8716,11 @@ window.PROBLEM_TREE = {
    ],
    "rollup": {
     "proposed": 0,
-    "analysing": 12,
+    "analysing": 2,
     "needs-decision": 0,
     "ready": 0,
     "in-progress": 0,
-    "done": 0,
+    "done": 10,
     "dropped": 0
    }
   },
@@ -8728,7 +8728,7 @@ window.PROBLEM_TREE = {
    "id": "FIN-0199",
    "kind": "leaf",
    "title": "Classify carrier events: pre-handover, post-handover, ambiguous",
-   "status": "analysing",
+   "status": "done",
    "parent": "FIN-0198",
    "dependsOn": [],
    "classification": "partial",
@@ -8771,13 +8771,61 @@ window.PROBLEM_TREE = {
     }
    ],
    "decisions": [
-    "D-016"
+    "D-016",
+    "D-050",
+    "D-051"
    ],
    "historicalRefs": [
     "H-019"
    ],
    "verify": "Unit tests per carrier and event (gate backend) using stored payload samples.",
-   "tests": [],
+   "tests": [
+    {
+     "file": "backend/src/modules/shipping/m6-carrier-event-classification.unit.spec.ts",
+     "kind": "unit",
+     "gate": "backend",
+     "cases": [
+      "FIN-0199 classifies every documented status (not dispatched, no carrier history)",
+      "FIN-0199 after our dispatch, problem events are post-handover and a cancel is ambiguous",
+      "FIN-0199 a cancel after the carrier reported possession is ambiguous even before our dispatch",
+      "FIN-0199 Joud cancels, Sila pending cancels and undocumented statuses are ambiguous"
+     ]
+    },
+    {
+     "file": "backend/src/modules/shipping/m6-carrier-events.unit.spec.ts",
+     "kind": "unit",
+     "gate": "backend",
+     "cases": [
+      "FIN-0199 D-016 case 3: a lost parcel is recorded, flagged and staff are notified; the order does not change"
+     ]
+    },
+    {
+     "file": "backend/src/integration-tests/finance/finance-m6.cases.ts",
+     "kind": "integration",
+     "gate": "backend-db",
+     "script": "test:integration:finance",
+     "cases": [
+      "FIN-0199 a carrier webhook event is stored on the order with its classification"
+     ]
+    },
+    {
+     "file": "frontend/src/components/oms/m6-carrier-events.unit.spec.tsx",
+     "kind": "unit",
+     "gate": "frontend",
+     "cases": [
+      "FIN-0199 each event shows its classification; an ambiguous one is flagged with a banner",
+      "FIN-0199 the admin order page shows the carrier events panel"
+     ]
+    },
+    {
+     "file": "frontend/e2e/flows/m6-carrier-events.spec.ts",
+     "kind": "e2e",
+     "gate": "e2e",
+     "cases": [
+      "FIN-0199 an in-transit event after dispatch is shown \"With the carrier\" and applied"
+     ]
+    }
+   ],
    "notes": "",
    "depth": 2,
    "children": [],
@@ -8787,11 +8835,11 @@ window.PROBLEM_TREE = {
    "waitingOn": [],
    "rollup": {
     "proposed": 0,
-    "analysing": 1,
+    "analysing": 0,
     "needs-decision": 0,
     "ready": 0,
     "in-progress": 0,
-    "done": 0,
+    "done": 1,
     "dropped": 0
    }
   },
@@ -8799,7 +8847,7 @@ window.PROBLEM_TREE = {
    "id": "FIN-0200",
    "kind": "leaf",
    "title": "Carrier events on an internally cancelled order are recorded only",
-   "status": "analysing",
+   "status": "done",
    "parent": "FIN-0198",
    "dependsOn": [],
    "classification": "broken",
@@ -8825,13 +8873,49 @@ window.PROBLEM_TREE = {
     }
    ],
    "decisions": [
-    "D-016"
+    "D-016",
+    "D-051"
    ],
    "historicalRefs": [
     "H-019"
    ],
    "verify": "Finance database suite (gate backend-db, FIN-0007): delivered / returned / cancelled events on a cancelled order change nothing but the event log.",
-   "tests": [],
+   "tests": [
+    {
+     "file": "backend/src/modules/shipping/m6-carrier-events.unit.spec.ts",
+     "kind": "unit",
+     "gate": "backend",
+     "cases": [
+      "FIN-0200 an event on a cancelled order is recorded only and flagged for staff",
+      "FIN-0200 an in-transit event on a cancelled order is recorded and staff are told; nothing changes"
+     ]
+    },
+    {
+     "file": "backend/src/integration-tests/finance/finance-m6.cases.ts",
+     "kind": "integration",
+     "gate": "backend-db",
+     "script": "test:integration:finance",
+     "cases": [
+      "FIN-0200 a carrier event on a cancelled order is recorded only"
+     ]
+    },
+    {
+     "file": "frontend/src/components/oms/m6-carrier-events.unit.spec.tsx",
+     "kind": "unit",
+     "gate": "frontend",
+     "cases": [
+      "FIN-0200 an event on a cancelled order says it was recorded only"
+     ]
+    },
+    {
+     "file": "frontend/e2e/flows/m6-carrier-events.spec.ts",
+     "kind": "e2e",
+     "gate": "e2e",
+     "cases": [
+      "FIN-0200 a carrier event on a cancelled order is recorded only"
+     ]
+    }
+   ],
    "notes": "",
    "depth": 2,
    "children": [],
@@ -8841,11 +8925,11 @@ window.PROBLEM_TREE = {
    "waitingOn": [],
    "rollup": {
     "proposed": 0,
-    "analysing": 1,
+    "analysing": 0,
     "needs-decision": 0,
     "ready": 0,
     "in-progress": 0,
-    "done": 0,
+    "done": 1,
     "dropped": 0
    }
   },
@@ -8853,7 +8937,7 @@ window.PROBLEM_TREE = {
    "id": "FIN-0201",
    "kind": "leaf",
    "title": "Carrier cancel after handover never cancels the order",
-   "status": "analysing",
+   "status": "done",
    "parent": "FIN-0198",
    "dependsOn": [
     "FIN-0199"
@@ -8874,25 +8958,59 @@ window.PROBLEM_TREE = {
     }
    ],
    "decisions": [
-    "D-016"
+    "D-016",
+    "D-051"
    ],
    "historicalRefs": [],
    "verify": "Finance database suite (gate backend-db, FIN-0007).",
-   "tests": [],
+   "tests": [
+    {
+     "file": "backend/src/modules/shipping/m6-carrier-events.unit.spec.ts",
+     "kind": "unit",
+     "gate": "backend",
+     "cases": [
+      "FIN-0201 a carrier cancel after dispatch never cancels the order: ambiguous, flagged, nothing changes"
+     ]
+    },
+    {
+     "file": "backend/src/modules/shipping/shipping-tracking.service.unit.spec.ts",
+     "kind": "unit",
+     "gate": "backend",
+     "cases": [
+      "FIN-0201 post-OFD cancel is ambiguous: flagged, the order is not changed and no return draft",
+      "FIN-0201 an unsolicited Sila cancel after dispatch does not cancel the OMS order; it is flagged"
+     ]
+    },
+    {
+     "file": "backend/src/integration-tests/finance/finance-m6.cases.ts",
+     "kind": "integration",
+     "gate": "backend-db",
+     "script": "test:integration:finance",
+     "cases": [
+      "FIN-0201 a carrier cancel after dispatch never cancels the order; it is flagged and staff are notified"
+     ]
+    },
+    {
+     "file": "frontend/e2e/flows/m6-carrier-events.spec.ts",
+     "kind": "e2e",
+     "gate": "e2e",
+     "cases": [
+      "FIN-0201 FIN-0199 a carrier cancel after dispatch is shown as unclear and flagged; the order is not cancelled"
+     ]
+    }
+   ],
    "notes": "",
    "depth": 2,
    "children": [],
    "dependents": [],
-   "waitingOn": [
-    "FIN-0199"
-   ],
+   "waitingOn": [],
    "rollup": {
     "proposed": 0,
-    "analysing": 1,
+    "analysing": 0,
     "needs-decision": 0,
     "ready": 0,
     "in-progress": 0,
-    "done": 0,
+    "done": 1,
     "dropped": 0
    }
   },
@@ -8900,7 +9018,7 @@ window.PROBLEM_TREE = {
    "id": "FIN-0202",
    "kind": "leaf",
    "title": "Carrier rejection before handover unlinks and lets staff re-ship",
-   "status": "analysing",
+   "status": "done",
    "parent": "FIN-0198",
    "dependsOn": [],
    "classification": "working",
@@ -8917,10 +9035,30 @@ window.PROBLEM_TREE = {
      "text": "handlePreDispatchCarrierFailure supersedes, unlinks and flags the batch row."
     }
    ],
-   "decisions": [],
+   "decisions": [
+    "D-051"
+   ],
    "historicalRefs": [],
    "verify": "Regression Finance database suite (gate backend-db, FIN-0007).",
-   "tests": [],
+   "tests": [
+    {
+     "file": "backend/src/modules/shipping/m6-carrier-events.unit.spec.ts",
+     "kind": "unit",
+     "gate": "backend",
+     "cases": [
+      "FIN-0202 a pre-handover carrier cancel still unlinks the shipment (the order is not cancelled)"
+     ]
+    },
+    {
+     "file": "backend/src/integration-tests/finance/finance-m6.cases.ts",
+     "kind": "integration",
+     "gate": "backend-db",
+     "script": "test:integration:finance",
+     "cases": [
+      "FIN-0202 a carrier cancel before handover still unlinks the shipment and never cancels the order"
+     ]
+    }
+   ],
    "notes": "",
    "depth": 2,
    "children": [],
@@ -8928,11 +9066,11 @@ window.PROBLEM_TREE = {
    "waitingOn": [],
    "rollup": {
     "proposed": 0,
-    "analysing": 1,
+    "analysing": 0,
     "needs-decision": 0,
     "ready": 0,
     "in-progress": 0,
-    "done": 0,
+    "done": 1,
     "dropped": 0
    }
   },
@@ -8940,7 +9078,7 @@ window.PROBLEM_TREE = {
    "id": "FIN-0203",
    "kind": "leaf",
    "title": "Carrier documentation read for all five carriers",
-   "status": "analysing",
+   "status": "done",
    "parent": "FIN-0198",
    "dependsOn": [],
    "classification": "working",
@@ -8969,10 +9107,21 @@ window.PROBLEM_TREE = {
      "text": "Joud Postman docs list only create_order, create_multi_orders, order, get_areas, get_sub_areas."
     }
    ],
-   "decisions": [],
+   "decisions": [
+    "D-050"
+   ],
    "historicalRefs": [],
    "verify": "Each carrier status list in the carrier unit tests.",
-   "tests": [],
+   "tests": [
+    {
+     "file": "backend/src/modules/shipping/m6-carrier-event-classification.unit.spec.ts",
+     "kind": "unit",
+     "gate": "backend",
+     "cases": [
+      "FIN-0203 every documented status of Sila, Babel, Fatih and Sena is covered by the vocabulary and has an expected class"
+     ]
+    }
+   ],
    "notes": "",
    "depth": 2,
    "children": [],
@@ -8980,11 +9129,11 @@ window.PROBLEM_TREE = {
    "waitingOn": [],
    "rollup": {
     "proposed": 0,
-    "analysing": 1,
+    "analysing": 0,
     "needs-decision": 0,
     "ready": 0,
     "in-progress": 0,
-    "done": 0,
+    "done": 1,
     "dropped": 0
    }
   },
@@ -8992,7 +9141,7 @@ window.PROBLEM_TREE = {
    "id": "FIN-0207",
    "kind": "leaf",
    "title": "Fatih and Sena status mappings keep pickup and problem outcomes",
-   "status": "analysing",
+   "status": "done",
    "parent": "FIN-0198",
    "dependsOn": [],
    "classification": "broken",
@@ -9017,11 +9166,29 @@ window.PROBLEM_TREE = {
     }
    ],
    "decisions": [
-    "D-016"
+    "D-016",
+    "D-050"
    ],
    "historicalRefs": [],
    "verify": "Unit test per documented status (gate backend).",
-   "tests": [],
+   "tests": [
+    {
+     "file": "backend/src/modules/shipping/m6-carrier-event-classification.unit.spec.ts",
+     "kind": "unit",
+     "gate": "backend",
+     "cases": [
+      "FIN-0207 Fatih and Sena map their documented statuses"
+     ]
+    },
+    {
+     "file": "backend/src/modules/shipping/providers/sena-express/sena-express.mapper.unit.spec.ts",
+     "kind": "unit",
+     "gate": "backend",
+     "cases": [
+      "FIN-0207 maps lost, damaged and problem outcomes to unknown (recorded and flagged)"
+     ]
+    }
+   ],
    "notes": "",
    "depth": 2,
    "children": [],
@@ -9029,11 +9196,11 @@ window.PROBLEM_TREE = {
    "waitingOn": [],
    "rollup": {
     "proposed": 0,
-    "analysing": 1,
+    "analysing": 0,
     "needs-decision": 0,
     "ready": 0,
     "in-progress": 0,
-    "done": 0,
+    "done": 1,
     "dropped": 0
    }
   },
@@ -9041,7 +9208,7 @@ window.PROBLEM_TREE = {
    "id": "FIN-0208",
    "kind": "leaf",
    "title": "Carrier corrections of Delivered are applied through the normal lifecycle",
-   "status": "analysing",
+   "status": "done",
    "parent": "FIN-0198",
    "dependsOn": [
     "FIN-0044"
@@ -9082,11 +9249,41 @@ window.PROBLEM_TREE = {
    ],
    "decisions": [
     "D-016",
-    "D-002"
+    "D-002",
+    "D-023",
+    "D-053"
    ],
    "historicalRefs": [],
    "verify": "Finance database suite (gate backend-db, FIN-0007): delivered then carrier in_transit / return events change the order and COD per the lifecycle.",
-   "tests": [],
+   "tests": [
+    {
+     "file": "backend/src/modules/shipping/m6-carrier-events.unit.spec.ts",
+     "kind": "unit",
+     "gate": "backend",
+     "cases": [
+      "FIN-0208 a later carrier event corrects Delivered through the COD lifecycle",
+      "FIN-0208 a correction the COD blocks is flagged instead; an older event stays a blocked regression"
+     ]
+    },
+    {
+     "file": "backend/src/integration-tests/finance/finance-m6.cases.ts",
+     "kind": "integration",
+     "gate": "backend-db",
+     "script": "test:integration:finance",
+     "cases": [
+      "FIN-0208 a later carrier event corrects Delivered: the order leaves Delivered and its COD is invalidated",
+      "FIN-0208 a carrier correction of Delivered whose COD is paid out is refused and flagged; nothing changes"
+     ]
+    },
+    {
+     "file": "frontend/e2e/flows/m6-carrier-events.spec.ts",
+     "kind": "e2e",
+     "gate": "e2e",
+     "cases": [
+      "FIN-0208 a later carrier event corrects Delivered and invalidates the COD; an Available COD stops carrier updates"
+     ]
+    }
+   ],
    "notes": "",
    "depth": 2,
    "children": [],
@@ -9094,11 +9291,11 @@ window.PROBLEM_TREE = {
    "waitingOn": [],
    "rollup": {
     "proposed": 0,
-    "analysing": 1,
+    "analysing": 0,
     "needs-decision": 0,
     "ready": 0,
     "in-progress": 0,
-    "done": 0,
+    "done": 1,
     "dropped": 0
    }
   },
@@ -9198,7 +9395,7 @@ window.PROBLEM_TREE = {
    "id": "FIN-0209",
    "kind": "leaf",
    "title": "Per-shipment switch to stop carrier updates",
-   "status": "analysing",
+   "status": "done",
    "parent": "FIN-0198",
    "dependsOn": [
     "FIN-0002"
@@ -9233,11 +9430,51 @@ window.PROBLEM_TREE = {
     }
    ],
    "decisions": [
-    "D-016"
+    "D-016",
+    "D-023",
+    "D-052"
    ],
    "historicalRefs": [],
    "verify": "Finance database suite (gate backend-db, FIN-0007): disabled shipment ignores webhook and poll events; other shipments still update; audit row written.",
-   "tests": [],
+   "tests": [
+    {
+     "file": "backend/src/modules/shipping/m6-carrier-events.unit.spec.ts",
+     "kind": "unit",
+     "gate": "backend",
+     "cases": [
+      "FIN-0209 with carrier updates stopped, events are recorded for staff and never applied",
+      "FIN-0209 polling skips an order whose carrier updates are stopped"
+     ]
+    },
+    {
+     "file": "backend/src/integration-tests/finance/finance-m6.cases.ts",
+     "kind": "integration",
+     "gate": "backend-db",
+     "script": "test:integration:finance",
+     "cases": [
+      "FIN-0209 stopping carrier updates needs super_admin or wh_manager and a reason; events are then recorded, not applied",
+      "FIN-0209 a COD set to Available stops carrier updates automatically; restarting is refused while it stays Available"
+     ]
+    },
+    {
+     "file": "frontend/src/components/oms/m6-carrier-events.unit.spec.tsx",
+     "kind": "unit",
+     "gate": "frontend",
+     "cases": [
+      "FIN-0209 \"Stop carrier updates\" needs a reason and \"Are you sure?\", then sends the reason",
+      "FIN-0209 stopped updates show who stopped them, events missed meanwhile, and a COD block on restarting",
+      "FIN-0209 only super_admin and wh_manager get the switch and the review button"
+     ]
+    },
+    {
+     "file": "frontend/e2e/flows/m6-carrier-events.spec.ts",
+     "kind": "e2e",
+     "gate": "e2e",
+     "cases": [
+      "FIN-0209 \"Stop carrier updates\" with a reason: a later Delivered is recorded, not applied; restarting does not replay it"
+     ]
+    }
+   ],
    "notes": "",
    "depth": 2,
    "children": [],
@@ -9245,11 +9482,11 @@ window.PROBLEM_TREE = {
    "waitingOn": [],
    "rollup": {
     "proposed": 0,
-    "analysing": 1,
+    "analysing": 0,
     "needs-decision": 0,
     "ready": 0,
     "in-progress": 0,
-    "done": 0,
+    "done": 1,
     "dropped": 0
    }
   },
@@ -9257,7 +9494,7 @@ window.PROBLEM_TREE = {
    "id": "FIN-0205",
    "kind": "leaf",
    "title": "Sila status vocabulary matches the official list",
-   "status": "analysing",
+   "status": "done",
    "parent": "FIN-0198",
    "dependsOn": [],
    "classification": "broken",
@@ -9282,11 +9519,21 @@ window.PROBLEM_TREE = {
     }
    ],
    "decisions": [
-    "D-016"
+    "D-016",
+    "D-050"
    ],
    "historicalRefs": [],
    "verify": "Unit test per official status (gate backend).",
-   "tests": [],
+   "tests": [
+    {
+     "file": "backend/src/modules/shipping/m6-carrier-event-classification.unit.spec.ts",
+     "kind": "unit",
+     "gate": "backend",
+     "cases": [
+      "FIN-0205 Sila maps every documented status; undocumented ones never move the order"
+     ]
+    }
+   ],
    "notes": "",
    "depth": 2,
    "children": [],
@@ -9294,11 +9541,11 @@ window.PROBLEM_TREE = {
    "waitingOn": [],
    "rollup": {
     "proposed": 0,
-    "analysing": 1,
+    "analysing": 0,
     "needs-decision": 0,
     "ready": 0,
     "in-progress": 0,
-    "done": 0,
+    "done": 1,
     "dropped": 0
    }
   },
@@ -9306,7 +9553,7 @@ window.PROBLEM_TREE = {
    "id": "FIN-0206",
    "kind": "leaf",
    "title": "Babel deleteShipment available for the optional carrier cancel",
-   "status": "analysing",
+   "status": "done",
    "parent": "FIN-0198",
    "dependsOn": [],
    "classification": "missing",
@@ -9332,11 +9579,29 @@ window.PROBLEM_TREE = {
    ],
    "decisions": [
     "D-016",
-    "D-012"
+    "D-012",
+    "D-054"
    ],
    "historicalRefs": [],
    "verify": "Adapter unit test with the documented request/response.",
-   "tests": [],
+   "tests": [
+    {
+     "file": "backend/src/modules/shipping/m6-carrier-events.unit.spec.ts",
+     "kind": "unit",
+     "gate": "backend",
+     "cases": [
+      "FIN-0206 Babel cancel calls POST /deleteShipment and reports a confirmed delete"
+     ]
+    },
+    {
+     "file": "backend/src/modules/shipping/m6-carrier-event-classification.unit.spec.ts",
+     "kind": "unit",
+     "gate": "backend",
+     "cases": [
+      "FIN-0206 \"Shipment not found\" is pre-handover only after we deleted the shipment at Babel"
+     ]
+    }
+   ],
    "notes": "",
    "depth": 2,
    "children": [],
@@ -9344,11 +9609,11 @@ window.PROBLEM_TREE = {
    "waitingOn": [],
    "rollup": {
     "proposed": 0,
-    "analysing": 1,
+    "analysing": 0,
     "needs-decision": 0,
     "ready": 0,
     "in-progress": 0,
-    "done": 0,
+    "done": 1,
     "dropped": 0
    }
   },
@@ -9621,8 +9886,7 @@ window.PROBLEM_TREE = {
     "FIN-0185",
     "FIN-0186",
     "FIN-0187",
-    "FIN-0188",
-    "FIN-0200"
+    "FIN-0188"
    ],
    "rollup": {
     "proposed": 0,

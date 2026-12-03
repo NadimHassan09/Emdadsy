@@ -34,6 +34,34 @@ there and the test runs that prove it (Definition of Done points 2, 3 and 5).
 - QA-suite tests changed on purpose (ids kept): `[E2E-BIL-002]`, storage-usage unit case,
   `[UT-FX-001..004, 007]`, `[RG-F3-005]`, `[RG-124]`.
 - Runs: tree build and check valid (165 nodes, 0 warnings); CI evidence in PR #39.
+## 2026-12-03: Milestone 6 Carrier events (FIN-0199..0203, FIN-0205..0209)
+- What changed: every carrier event is classified pre-handover / post-handover / ambiguous by
+  `shipping/carrier-event-classification.ts` (each carrier's documented vocabulary) and stored with its
+  class; ambiguous events and every event on a cancelled order are recorded only, flagged and notified
+  to super_admin and wh_manager; a carrier cancel never cancels the order (the Sila cancel and the
+  "cancel after dispatch = failed delivery" paths are removed); a pre-handover cancel still unlinks;
+  later-dated carrier corrections of Delivered go through the COD lifecycle
+  (`ShippingAutoReturnService.applyCarrierDeliveryCorrection`); per-order "Stop carrier updates" switch
+  (also stops polling; turned off automatically when the COD becomes Available, D-023); Babel cancel
+  uses `POST /deleteShipment`; Sila and Sena mappers cover their documented statuses. Admin order page:
+  "Carrier events" panel (classification badges, flag banner, Mark as reviewed, the switch with reason
+  and "Are you sure?"). Migration `20270121120000_finance_m6_carrier_events` (additive). Decisions
+  D-050 to D-054. Test plan `milestones/M6-TEST-PLAN.md`.
+- Tests added: backend unit `m6-carrier-event-classification.unit.spec.ts` (8),
+  `m6-carrier-events.unit.spec.ts` (11); DB `finance-m6.cases.ts` (8); admin
+  `m6-carrier-events.unit.spec.tsx` (6); browser flows `e2e/flows/m6-carrier-events.spec.ts` (5), which
+  send signed Fatih webhooks to the real endpoint (test-only secret in
+  `.github/scripts/docker-compose.e2e.yml`). Changed on purpose: two tests in
+  `shipping-tracking.service.unit.spec.ts` (a carrier cancel after dispatch no longer sets failed
+  delivery or cancels the order) and one in `sena-express.mapper.unit.spec.ts` (lost / damaged /
+  problem are unknown, not delivery failed); also "12. Babel Disposed…" (now flagged) and
+  `babel-cancellation.reconciliation.unit.spec.ts` "8." (a cancel after handover no longer sets
+  failed delivery). All listed with reasons in D-055. The M5 flow helper `randomDestination` no
+  longer falls back to the city name as a town (random "Unknown town" failure).
+- Tree: the ten Milestone 6 leaves done with their tests.
+- Not in Milestone 6: removing polling (FIN-0219) and the per-carrier switch (FIN-0220), both D-023.
+- Runs: GitHub CI on the Milestone 6 PR (see the PR).
+- Not verified: the browser walkthrough of the owner checklist is pending until Docker is back.
 
 ## 2026-12-03: Milestone 8 Billing plan (FIN-0061..0070, 0082, 0083, 0129, 0144, 0215)
 - What changed: plan with subscription, cycle, COD % and one fee rule per order type (migration

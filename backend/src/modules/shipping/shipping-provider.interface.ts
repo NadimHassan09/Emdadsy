@@ -322,7 +322,7 @@ export interface ShippingProvider {
   ): Promise<{ ok: boolean; message?: string }>;
 
   /**
-   * Ask the provider to cancel a cargo. Optional — Babel has no cancel API.
+   * Ask the provider to cancel a cargo. Optional. Babel uses POST /deleteShipment (FIN-0206).
    * Callers must not treat pending confirmation as a completed OMS cancel.
    */
   cancelShipment?(
@@ -339,4 +339,6 @@ export type ShippingCancelResult = {
   errorCode?: string;
   cargoStatus?: string;
   raw?: unknown;
+  /** The carrier deleted the shipment on our request (Babel deleteShipment, FIN-0206). */
+  deletedAtCarrier?: boolean;
 };
