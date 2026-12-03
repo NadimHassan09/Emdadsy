@@ -75,7 +75,9 @@ test.describe('M4 COD lifecycle (browser)', () => {
     await returnUnits(page, 1);
     await expect(statusBadge(page)).toContainText(/Return(ed| Received)/);
     await expect(page.getByText('Partially delivered')).toHaveCount(0);
-    await expect(fieldValue(page, 'Status', page.locator('section, div').filter({ hasText: 'COD RECORD' }).last())).toContainText(/returned/i);
+    await page.goto(`/oms/cod/${order.codRecordId}`);
+    await expect(page.getByTestId('cod-status-readonly')).toContainText(/returned/i);
+    await expect(page.getByRole('button', { name: 'Correct amount' })).toHaveCount(0);
   });
 
   test('FIN-0044 reverting a delivery invalidates the COD; delivering again brings the same record back', async ({ page, request }) => {

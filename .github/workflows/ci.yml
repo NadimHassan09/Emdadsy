@@ -210,11 +210,9 @@ jobs:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
           cache-dependency-path: frontend/package-lock.json
-      - name: Install Playwright and Chromium
+      - name: Install the admin portal packages (Playwright test runner)
         working-directory: frontend
-        run: |
-          npm ci --no-audit --no-fund
-          npx playwright install --with-deps chromium
+        run: npm ci --no-audit --no-fund
       - name: Start the application and run the browser flows
         run: bash .github/scripts/e2e-flows.sh
       - name: Keep the Playwright report (screenshots, video, trace) when a flow fails
