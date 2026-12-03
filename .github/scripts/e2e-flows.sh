@@ -58,6 +58,7 @@ done
 curl -fsS --max-time 5 "http://127.0.0.1:${BACKEND_PORT}/api/ops/health/ready" >/dev/null
 
 echo "== Browser user flows (Playwright)"
-cd frontend
-ADMIN_URL="http://127.0.0.1:${ADMIN_PORT}" CLIENT_URL="http://127.0.0.1:${CLIENT_PORT}" \
-  npx playwright test -c playwright.flows.config.ts
+# Playwright runs in its official image (the browser and its system libraries, pinned to the
+# @playwright/test version in package-lock.json), so the result does not depend on the runner's OS.
+PW_VERSION=$(node -p "require('./frontend/package-lock.json').packages['node_modules/@playwright/test'].version")
+docker run --rm --network host --ipc=host   -v "$PWD/frontend:/w" -w /w   -e CI="${CI:-}"   -e ADMIN_URL="http://127.0.0.1:${ADMIN_PORT}" -e CLIENT_URL="http://127.0.0.1:${CLIENT_PORT}"   "mcr.microsoft.com/playwright:v${PW_VERSION}-noble"   npx playwright test -c playwright.flows.config.ts
