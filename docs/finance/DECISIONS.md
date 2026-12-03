@@ -609,6 +609,50 @@ Rules:
   reason added (no assertion removed) and the bulk fee edit needs a reason per row or a common one.
 - Approved by / date: delegated by the owner's working rule D-024, 2026-12-03.
 
+## D-030 Milestone 8 delegated decisions
+- Status: approved
+- Date proposed: 2026-12-03
+- Tree nodes: FIN-0061, FIN-0062, FIN-0063, FIN-0064, FIN-0065, FIN-0066, FIN-0068, FIN-0069, FIN-0070, FIN-0082, FIN-0083, FIN-0129, FIN-0144, FIN-0215
+- Decision: (1) fee formula (Q-09a, D-005): a started weight or unit step is charged in full and the
+  weight and unit increments both add; a step size of 0 charges no step; (2) a price change applies
+  the old price to every order that already left the warehouse (Q-37): the fee and the applied rule
+  are stored once per order in `order_fee_snapshots` when the outbound becomes shipped or delivered,
+  or the inbound completes; an OMS-linked outbound is charged once, as OMS (Q-21); (3) the COD fee
+  rate is stored in the same snapshot; the COD fee itself is computed on the current collected amount
+  when the COD is Available (Q-10) by the settlement (Milestone 10); (4) suspended company (Q-39,
+  simpler and safer option): the subscription keeps accruing, cycle renewal never lifts or downgrades
+  a suspension, no waiver logic; clients of a suspended company may sign in but every write is refused
+  (`COMPANY_SUSPENDED`) except their own session under `/client/auth/`; the API key refuses with the
+  same reason; (5) plan change mid-cycle (FIN-0068 interim): until Milestone 10 builds settlements, a
+  price change writes one `billing_plan_changes` row with `settlement_status = pending`, the old and new
+  prices and the warning text, plus a `finance.plan.changed` audit row; Milestone 10 turns the pending
+  rows into Draft settlements; saving the same prices records nothing; the current cycle keeps its
+  subscription, the next cycle uses the new one; (6) plans created before Milestone 8 have no order
+  rules: they read as zero rules (charging nothing) until an admin enters them, and this is never
+  silent: at start-up (the FIN-0011 sweep pattern) each active plan without rules gets one open
+  missing-value marker in Finance > Needs attention (`billing_plan.fee_rules`, reason "the plan needs
+  its Milestone 8 order fee rates", linking to the plan edit page) and finance writers are notified
+  (FIN-0009); saving the plan's rates closes the marker with the admin who saved them (leader review,
+  2026-12-03); (7) an inbound product without a weight counts 0 kg and the snapshot flags the line
+  (`unmeasuredLines`), it is never guessed (FIN-0012); (8) the operational gate needs an active
+  company and an active plan, no current cycle (first part of FIN-0069); the cutover ledger-account
+  branch stays until Milestone 13 (FIN-0173); (9) the templates page and the separate New plan page
+  are retired and redirect (`/billing/templates` to the plans list, `/billing/plans/new` to Clients,
+  New company); a company without a plan gets one from its plan edit page; (10) the reserved-volume
+  panel stays informational, never charged (Q-20); (11) every new company-scoped table
+  (`billing_plan_fee_rules`, which now carries `company_id`, `billing_plan_changes`,
+  `order_fee_snapshots`) gets the standard row-level security of FIN-0211 (the three policies, ENABLE
+  and FORCE, as `finance_missing_values`), guarded by the FIN-0211 unit test and the finance
+  database suite; the client allow-list (FIN-0003) still applies on top (leader review, 2026-12-03).
+  Their policies use `fn_finance_is_internal_role()`, whose role list is exactly the app's
+  `INTERNAL_ROLES` (super_admin, wh_manager, wh_operator, finance, viewer, inventory_controller), so a
+  fee or marker written while a viewer or inventory_controller action runs is never refused; the
+  shared `fn_is_internal_role()` of the older tables is unchanged. `finance_missing_values` had the
+  same gap and is fixed by the new migration `20270120120000_finance_rls_internal_roles` (the old
+  migration is not edited). A unit guard keeps the role list equal to `INTERNAL_ROLES`, and a database
+  case proves it with a temporary role without superuser or BYPASSRLS.
+- Approved by / date: delegated by the owner's working rule D-024, 2026-12-03.
+
 ## D-040 Restored stock does not block a permanent deletion (Q-31)
 - Status: approved
 - Date proposed: 2026-12-03

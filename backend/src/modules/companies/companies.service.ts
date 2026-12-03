@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   ConflictException,
   Injectable,
   NotFoundException,
@@ -11,6 +12,9 @@ import { PrismaService } from '../../common/prisma/prisma.service';
 import { ImageProcessingService } from '../media/image-processing.service';
 import { MediaStorageService } from '../media/media-storage.service';
 import { toAvatarPublicUrl } from '../media/avatar-url';
+import { FINANCE_AUDIT_ACTIONS, recordFinanceAudit } from '../../common/finance/finance-audit';
+import { normalizePlanPrices, validatePlanInput } from '../billing/plan/plan-rules';
+import { createPlanWithFirstCycle } from '../billing/plan/plan-store';
 import { CreateCompanyDto } from './dto/create-company.dto';
 import { ListCompaniesQueryDto } from './dto/list-companies-query.dto';
 import { UpdateCompanyDto } from './dto/update-company.dto';
@@ -96,20 +100,40 @@ export class CompaniesService {
     return mapCompany(company);
   }
 
-  async create(dto: CreateCompanyDto) {
-    const company = await this.prisma.company.create({
-      data: {
-        name: dto.name.trim(),
-        tradeName: dto.tradeName?.trim() || null,
-        contactEmail: dto.contactEmail.trim().toLowerCase(),
-        country: dto.country.trim(),
-        city: dto.city.trim(),
-        contactPhone: dto.contactPhone?.trim() || null,
-        address: dto.address?.trim() || null,
-        notes: dto.notes?.trim() || null,
-        status: CompanyStatus.active,
-      },
-      select: COMPANY_LIST_SELECT,
+  /**
+   * FIN-0061: a company is created together with its billing plan (rules and first cycle), in one
+   * transaction with its finance audit row: no company without a plan.
+   */
+  async create(dto: CreateCompanyDto, user?: AuthPrincipal) {
+    const errors = validatePlanInput(dto.plan);
+    if (errors.length) throw new BadRequestException(errors.join(' '));
+    const company = await this.prisma.$transaction(async (tx) => {
+      const created = await tx.company.create({
+        data: {
+          name: dto.name.trim(),
+          tradeName: dto.tradeName?.trim() || null,
+          contactEmail: dto.contactEmail.trim().toLowerCase(),
+          country: dto.country.trim(),
+          city: dto.city.trim(),
+          contactPhone: dto.contactPhone?.trim() || null,
+          address: dto.address?.trim() || null,
+          notes: dto.notes?.trim() || null,
+          status: CompanyStatus.active,
+        },
+        select: COMPANY_LIST_SELECT,
+      });
+      const plan = await createPlanWithFirstCycle(tx, created.id, dto.plan, {
+        autoRenew: dto.plan.autoRenew ?? true,
+      });
+      await recordFinanceAudit(tx, user ?? { system: 'company-create' }, {
+        action: FINANCE_AUDIT_ACTIONS.PLAN_CREATED,
+        resourceType: 'billing_plan',
+        resourceId: plan.id,
+        companyId: created.id,
+        before: null,
+        after: { ...normalizePlanPrices(dto.plan), withCompany: true },
+      });
+      return created;
     });
     return mapCompany(company);
   }

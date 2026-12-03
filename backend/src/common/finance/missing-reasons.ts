@@ -10,6 +10,9 @@ const TEXT: Record<string, Record<string, string>> = {
     missing_weight: 'a product on the order has no weight',
     currency_mismatch: 'the order currency is not USD',
   },
+  fee_rules: {
+    no_m8_rates: 'the plan needs its Milestone 8 order fee rates',
+  },
   carrier_cost: {
     no_cost: 'the carrier has not sent a cost',
     no_rate: 'the SYP cost has no exchange rate yet',

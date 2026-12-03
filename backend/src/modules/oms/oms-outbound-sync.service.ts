@@ -17,6 +17,7 @@ import { OmsOrderEventsService } from './oms-order-events.service';
 import { OMS_PRE_FULFILLMENT, OMS_TERMINAL_STATUSES } from './oms-order-transitions';
 import { OrderAllocationService } from './order-allocation.service';
 import { copyShippingFieldsFromOms } from '../shipping/shipping-config.util';
+import { fixFeeWhenOutboundLeft } from '../billing/plan/plan-store';
 import { flagMissingCarrierCost } from '../shipping/carrier-cost.store';
 import { ShippingFeeService } from '../shipping/shipping-fee.service';
 
@@ -41,6 +42,10 @@ export class OmsOutboundSyncService {
     outboundOrderId: string,
     actorUserId?: string,
   ): Promise<void> {
+    // FIN-0064 (D-004): the fulfillment fee is fixed once, when the order leaves the warehouse
+    // (outbound shipped); an outbound made from an OMS order is charged as OMS only (Q-21).
+    await fixFeeWhenOutboundLeft(tx, outboundOrderId);
+
     const oms = await tx.omsOrder.findFirst({
       where: { outboundOrderId },
       select: {

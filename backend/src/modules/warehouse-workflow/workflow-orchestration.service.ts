@@ -20,6 +20,7 @@ import type {
   InboundReceivingPayload,
 } from './workflow-payload.contracts';
 import { flagUnmeasuredProducts } from '../finance/missing-values/missing-values.service';
+import { fixFeeWhenInboundCompleted } from '../billing/plan/plan-store';
 import { OrderNotificationTarget } from '../notifications/notifications.service';
 import type { TaskCompleteBody } from './task-payload.schema';
 
@@ -338,6 +339,8 @@ export class WorkflowOrchestrationService {
     // FIN-0011: products received for the first time without weight and dimensions are listed
     // on Needs attention for warehouse staff to measure.
     await flagUnmeasuredProducts(tx, { inboundOrderId });
+    // FIN-0064 (D-004): the inbound fulfillment fee is fixed when the inbound is completed.
+    await fixFeeWhenInboundCompleted(tx, inboundOrderId);
 
     return {
       companyId: order.companyId,

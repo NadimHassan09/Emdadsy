@@ -2,7 +2,7 @@
 
 # Finance, Billing and COD: problem tree
 
-Leaves: analysing 81 · done 57 · dropped 6
+Leaves: analysing 67 · in-progress 1 · done 70 · dropped 6
 
 ## Overview (root, areas and problems)
 
@@ -124,16 +124,16 @@ flowchart LR
     - **FIN-0052** Client COD view shows only real COD records _(leaf · done · broken)_
     - **FIN-0054** COD status model: staff statuses, system statuses, settled _(leaf · done · partial)_
   - **FIN-0060** Every client has one plan with the target price structure _(area · proposed · partial · waiting on FIN-0001)_
-    - **FIN-0061** Plan required at company creation _(leaf · analysing · missing · waiting on FIN-0062)_
-    - **FIN-0062** Plan holds subscription, per-type fulfillment rules and COD % _(leaf · analysing · partial · waiting on FIN-0063)_
-    - **FIN-0063** Fulfillment fee formula (base, weight steps, unit steps) _(leaf · analysing · partial)_
-    - **FIN-0064** Price preserved per order _(leaf · analysing · missing · waiting on FIN-0062)_
-    - **FIN-0065** Plan templates / New Plan workflow _(leaf · analysing · partial)_
-    - **FIN-0066** Redesigned admin plan form _(leaf · analysing · missing · waiting on FIN-0062)_
-    - **FIN-0068** Plan change during a cycle _(leaf · analysing · unknown · waiting on FIN-0062)_
-    - **FIN-0215** Suspended company: client portal read only, no new orders _(leaf · analysing · unknown)_
-    - **FIN-0069** Operational gate consistent with "every client has a plan" _(leaf · analysing · partial · waiting on FIN-0061, FIN-0173)_
-    - **FIN-0070** COD percentage fee _(leaf · analysing · missing · waiting on FIN-0062)_
+    - **FIN-0061** Plan required at company creation _(leaf · done · missing)_
+    - **FIN-0062** Plan holds subscription, per-type fulfillment rules and COD % _(leaf · done · partial)_
+    - **FIN-0063** Fulfillment fee formula (base, weight steps, unit steps) _(leaf · done · partial)_
+    - **FIN-0064** Price preserved per order _(leaf · done · missing)_
+    - **FIN-0065** Plan templates / New Plan workflow _(leaf · done · partial)_
+    - **FIN-0066** Redesigned admin plan form _(leaf · done · missing)_
+    - **FIN-0068** Plan change during a cycle _(leaf · done · unknown)_
+    - **FIN-0215** Suspended company: client portal read only, no new orders _(leaf · done · unknown)_
+    - **FIN-0069** Operational gate consistent with "every client has a plan" _(leaf · in-progress · partial · waiting on FIN-0173)_
+    - **FIN-0070** COD percentage fee _(leaf · done · missing)_
   - **FIN-0075** Eligibility: which items are chargeable and when _(area · proposed · partial · waiting on FIN-0040, FIN-0060)_
     - **FIN-0076** "Left the warehouse" transition for OMS and outbound _(leaf · analysing · partial)_
     - **FIN-0077** Cancelled OMS orders: mandatory reason and exclusion from settlements _(problem · proposed · partial)_
@@ -156,8 +156,8 @@ flowchart LR
     - **FIN-0079** Outbound (not OMS) eligible when dispatched; never double with OMS _(leaf · analysing · partial · waiting on FIN-0076)_
     - **FIN-0080** Delivered OMS eligible only when its COD is Available _(leaf · analysing · missing · waiting on FIN-0076)_
     - **FIN-0081** Returned OMS: fees only, after the return is received _(leaf · analysing · missing · waiting on FIN-0076)_
-    - **FIN-0082** Subscription cycles accumulate until settled, never twice _(leaf · analysing · partial · waiting on FIN-0062)_
-    - **FIN-0083** Subscription while the plan is inactive or the company suspended _(leaf · analysing · unknown · waiting on FIN-0082)_
+    - **FIN-0082** Subscription cycles accumulate until settled, never twice _(leaf · done · partial)_
+    - **FIN-0083** Subscription while the plan is inactive or the company suspended _(leaf · done · unknown)_
   - **FIN-0090** Settlement engine: draft, issue, settle, correct _(area · proposed · missing · waiting on FIN-0075, FIN-0020)_
     - **FIN-0091** Settlement is the only system of record (retire invoices, ledger, payouts) _(problem · proposed · partial)_
       - **FIN-0171** Cycle invoices stop generating obligations _(leaf · analysing · partial)_
@@ -166,9 +166,9 @@ flowchart LR
       - **FIN-0174** Client payout requests retired _(leaf · analysing · partial)_
       - **FIN-0175** Retired records readable for reference and audit _(leaf · analysing · partial)_
     - **FIN-0212** Go-live switch: settlements replace invoices, ledger and payouts in one release _(leaf · analysing · missing)_
-    - **FIN-0092** Settlement and line data model with source and rule snapshot _(leaf · analysing · missing · waiting on FIN-0064)_
+    - **FIN-0092** Settlement and line data model with source and rule snapshot _(leaf · analysing · missing)_
     - **FIN-0093** Database guarantees an item is in at most one settlement _(leaf · analysing · missing · waiting on FIN-0092)_
-    - **FIN-0094** Draft builder per client with optional period _(leaf · analysing · missing · waiting on FIN-0093, FIN-0078, FIN-0079, FIN-0080, FIN-0081, FIN-0082, FIN-0070, FIN-0063, FIN-0184)_
+    - **FIN-0094** Draft builder per client with optional period _(leaf · analysing · missing · waiting on FIN-0093, FIN-0078, FIN-0079, FIN-0080, FIN-0081, FIN-0184)_
     - **FIN-0095** Admin adds and removes eligible lines _(leaf · analysing · missing · waiting on FIN-0094)_
     - **FIN-0096** Custom and correction lines with reason and audit _(leaf · analysing · missing · waiting on FIN-0094, FIN-0186)_
     - **FIN-0097** Net calculation and sign convention _(leaf · analysing · missing · waiting on FIN-0094)_
@@ -196,13 +196,13 @@ flowchart LR
       - **FIN-0126** Separate Inbound, Outbound and OMS tables _(leaf · analysing · missing · waiting on FIN-0124)_
       - **FIN-0127** Carrier cost, margin and missing-information flags (admin only) _(leaf · analysing · missing · waiting on FIN-0124)_
     - **FIN-0128** Admin COD page per target _(leaf · analysing · partial · waiting on FIN-0105)_
-    - **FIN-0129** Admin billing page: plans list and edit _(leaf · analysing · partial · waiting on FIN-0066)_
+    - **FIN-0129** Admin billing page: plans list and edit _(leaf · done · partial)_
     - **FIN-0130** Retire obsolete admin finance pages _(leaf · analysing · partial · waiting on FIN-0091, FIN-0175)_
   - **FIN-0140** Client portal finance pages _(area · proposed · partial · waiting on FIN-0090)_
     - **FIN-0141** Client settlements list and detail (Issued and Settled only) _(leaf · analysing · missing · waiting on FIN-0098)_
     - **FIN-0142** Client statement views reconcile like the admin views _(leaf · analysing · missing · waiting on FIN-0141)_
     - **FIN-0143** Client COD page read only _(leaf · done · partial)_
-    - **FIN-0144** Client billing page informational _(leaf · analysing · partial · waiting on FIN-0062)_
+    - **FIN-0144** Client billing page informational _(leaf · done · partial)_
     - **FIN-0145** Retire client invoices and finances (payout) pages _(leaf · analysing · partial · waiting on FIN-0091, FIN-0174)_
   - **FIN-0150** Resource volume: reserved and consumed _(area · proposed · partial · waiting on FIN-0010)_
     - **FIN-0151** Consumption from products and quantities in stock _(leaf · analysing · partial)_
@@ -231,7 +231,7 @@ flowchart LR
     - **FIN-0163** Scenario: Reverted delivery _(leaf · analysing · missing)_
     - **FIN-0164** Scenario: Late or repeated webhook _(leaf · analysing · missing)_
     - **FIN-0165** Scenario: Cancel and revert across the transaction _(leaf · analysing · missing · waiting on FIN-0184, FIN-0185, FIN-0186, FIN-0187, FIN-0188)_
-    - **FIN-0166** Scenario: Order eligible after its period's subscription was settled _(leaf · analysing · missing · waiting on FIN-0082, FIN-0094)_
+    - **FIN-0166** Scenario: Order eligible after its period's subscription was settled _(leaf · analysing · missing · waiting on FIN-0094)_
     - **FIN-0167** Scenario: Positive example from the target _(leaf · analysing · missing · waiting on FIN-0097)_
     - **FIN-0169** Scenario: COD settled through its settlement _(leaf · analysing · missing · waiting on FIN-0105)_
     - **FIN-0168** Scenario: Negative example: everything returned _(leaf · analysing · missing · waiting on FIN-0097, FIN-0081)_
@@ -378,6 +378,8 @@ flowchart LR
 - Verification: Finance database suite (gate backend-db, FIN-0007): cross-company read refused for each new table.
 - Test (unit, gate backend): `backend/src/modules/finance/finance-rls-tables.unit.spec.ts`: FIN-0211 every finance_* table in the schema is listed for row-level security; FIN-0211 every listed table gets the standard policies, ENABLE and FORCE in a migration
 - Test (integration, gate backend-db, test:integration:finance): `backend/src/integration-tests/finance/finance.integration.ts`: FIN-0211 a client principal sees only its own company finance rows
+- Test (unit, gate backend): `backend/src/modules/finance/finance-rls-tables.unit.spec.ts`: FIN-0211 every company-scoped table created by Milestone 8 is listed for row-level security; FIN-0211 every listed billing table gets the standard policies, ENABLE and FORCE in a migration; FIN-0211 the finance policy role list is exactly the app internal roles; FIN-0211 every finance and billing table uses the finance policies
+- Test (integration, gate backend-db, test:integration:finance): `backend/src/integration-tests/finance/finance-m8.cases.ts`: FIN-0211 a client principal sees only its own company billing plan rows (fee rules, plan changes, fee snapshots); FIN-0211 without the RLS bypass, viewer and inventory_controller may write fee rows and a client never reads another company
 
 ### FIN-0010 Order data completeness: every charge has its inputs
 
@@ -973,7 +975,7 @@ flowchart LR
 
 ### FIN-0061 Plan required at company creation
 
-- Kind / status: leaf · analysing · missing
+- Kind / status: leaf · done · missing
 - Parent: FIN-0060
 - Why it matters: 6 of 33 companies have no active plan.
 - Expected behaviour: Company creation fails without a plan; plan and company are created together.
@@ -984,10 +986,13 @@ flowchart LR
 - requirement (owner: TARGET.md R-020): The plan is required at company creation.
 - defect (code: backend/src/modules/companies/companies.service.ts:99): Company create has no plan.
 - Verification: Finance database suite (gate backend-db, FIN-0007) + page test (gate frontend).
+- Test (integration, gate backend-db, test:integration:finance): `backend/src/integration-tests/finance/finance-m8.cases.ts`: FIN-0061 a company cannot be created without a valid plan; with one, company, plan, rules and first cycle are saved together
+- Test (unit, gate frontend): `frontend/src/components/billing/m8-billing-plan.unit.spec.tsx`: FIN-0061 the New company form includes the plan and sends it with the company
+- Test (e2e, gate e2e): `frontend/e2e/flows/m8-billing-plan.spec.ts`: FIN-0061 FIN-0066 a new company is created with its plan; the plan page shows it
 
 ### FIN-0062 Plan holds subscription, per-type fulfillment rules and COD %
 
-- Kind / status: leaf · analysing · partial
+- Kind / status: leaf · done · partial
 - Parent: FIN-0060
 - Why it matters: Price data is split between BillingPlan and BillingChargeRule; units and COD % are missing.
 - Expected behaviour: One plan: subscription + cycle; inbound/outbound/OMS rules (base weight, base units, base price, weight step+price, unit step+price); COD %.
@@ -998,10 +1003,13 @@ flowchart LR
 - requirement (owner: TARGET.md R-022): Plan structure as in R-022.
 - capability (code: backend/prisma/schema.prisma:803-948): BillingPlan flat fees; BillingChargeRule lines/kg.
 - Verification: Unit tests (gate backend) for the rule + Finance database suite (gate backend-db, FIN-0007).
+- Test (unit, gate backend): `backend/src/modules/billing/plan/plan-rules.unit.spec.ts`: FIN-0062 a plan has a subscription, a cycle, one rule per order type and a COD %; FIN-0062 a missing plan or a missing order type rule is refused; FIN-0062 negative amounts, bad cycles, a COD % above 100 and fractional units are refused; FIN-0062 a step price without a step size is refused; FIN-0062 prices are compared in one canonical form
+- Test (integration, gate backend-db, test:integration:finance): `backend/src/integration-tests/finance/finance-m8.cases.ts`: FIN-0062 an active plan without order fee rates is listed once in Needs attention, notifies finance writers and closes when its rates are saved
+- Test (unit, gate frontend): `frontend/src/components/billing/m8-billing-plan.unit.spec.tsx`: FIN-0062 a plan without order fee rates in Needs attention links to its plan edit page
 
 ### FIN-0063 Fulfillment fee formula (base, weight steps, unit steps)
 
-- Kind / status: leaf · analysing · partial
+- Kind / status: leaf · done · partial
 - Parent: FIN-0060
 - Why it matters: Today linear per kg and per extra SKU line.
 - Expected behaviour: Pure function: base covers base weight and units; every started weight step and every started unit step adds its price; weight = sum(product weight x quantity); units = sum(quantity).
@@ -1012,10 +1020,11 @@ flowchart LR
 - capability (test: backend/src/modules/billing/on-demand/billing-fulfillment-pricing.util.ts:31-41): computeFulfillmentFee: base + extra lines x fee + extra kg x fee.
 - requirement (owner: TARGET.md Q-09a (answered, owner P9, 2026-12-02)): A started step is charged in full; weight and unit increments both add; weight = sum(product weight x quantity), units = sum(quantity) (P10).
 - Verification: Unit tests (gate backend) for the rule including boundaries (exactly at base, one gram over).
+- Test (unit, gate backend): `backend/src/modules/billing/plan/plan-rules.unit.spec.ts`: FIN-0063 an order exactly at the base weight and units pays the base price; FIN-0063 one gram over the base weight starts a whole weight step; FIN-0063 one unit over the base starts a whole unit step; FIN-0063 weight and unit increments both add; FIN-0063 exactly at a step boundary does not start the next step; FIN-0063 no step size means no step is charged; a zero rule charges nothing; FIN-0063 weight is the sum of product weight x quantity and units the sum of quantities; FIN-0063 a product without a weight counts 0 kg and is reported; FIN-0063 the fee is rounded half-up to 2 decimals
 
 ### FIN-0064 Price preserved per order
 
-- Kind / status: leaf · analysing · missing
+- Kind / status: leaf · done · missing
 - Parent: FIN-0060
 - Why it matters: Fees are computed from today's rules at invoice time, so a plan edit changes past charges.
 - Expected behaviour: Fees and the applied rule snapshot are stored on the order when it leaves the warehouse (D-004); later plan edits never change them; mistakes are corrected inside the settlement (FIN-0214, FIN-0096).
@@ -1027,10 +1036,11 @@ flowchart LR
 - defect (code: backend/src/modules/billing/on-demand/billing-on-demand.service.ts:335-344): On-demand preview uses current rules.
 - requirement (owner: TARGET.md Q-08 (answered, owner P9, 2026-12-02)): The price is fixed when the order leaves the warehouse (D-004 option 1); mistakes are fixed in the settlement with corrections.
 - Verification: Finance database suite (gate backend-db, FIN-0007): edit the plan after the moment; charge unchanged.
+- Test (integration, gate backend-db, test:integration:finance): `backend/src/integration-tests/finance/finance-m8.cases.ts`: FIN-0064 the fee is fixed when the order leaves the warehouse; a later plan edit never changes it
 
 ### FIN-0065 Plan templates / New Plan workflow
 
-- Kind / status: leaf · analysing · partial
+- Kind / status: leaf · done · partial
 - Parent: FIN-0060
 - Why it matters: Owner wants the separate workflow removed if not needed.
 - Expected behaviour: Retired: the templates page and the separate "New plan" page are removed; a plan is created only inside company creation (FIN-0061) and edited from the company. Companies without a plan get a zero plan with a 30-day cycle in historical remediation (Phase 7).
@@ -1038,10 +1048,12 @@ flowchart LR
 - capability (code: frontend/src/router.tsx:272-275): Templates page and plan create page exist.
 - requirement (owner: TARGET.md Q-07 (answered, owner P9, 2026-12-02)): Templates and the separate "create new plan" workflow are retired; every new company must get a plan at creation; companies without a plan get a zero plan with a 30-day cycle (historical remediation) for the admin to fix.
 - Verification: Route test (gate frontend).
+- Test (unit, gate frontend): `frontend/src/components/billing/m8-billing-plan.unit.spec.tsx`: FIN-0065 the templates page and the separate New plan page are retired
+- Test (e2e, gate e2e): `frontend/e2e/flows/m8-billing-plan.spec.ts`: FIN-0065 the old template and New plan links lead to the plans list and to New company
 
 ### FIN-0066 Redesigned admin plan form
 
-- Kind / status: leaf · analysing · missing
+- Kind / status: leaf · done · missing
 - Parent: FIN-0060
 - Why it matters: The form must capture the new structure per order type.
 - Expected behaviour: One form used in company creation and plan edit, validating every field.
@@ -1050,32 +1062,41 @@ flowchart LR
 - Affects: ADMIN.billing-plans, ADMIN.company-create
 - requirement (owner: TARGET.md R-113): View and edit client plans in a redesigned form.
 - Verification: Page tests (gate frontend) + browser check.
+- Test (unit, gate frontend): `frontend/src/components/billing/m8-billing-plan.unit.spec.tsx`: FIN-0066 one form: subscription, cycle, COD % and the seven fields of each order type, no volume fee; FIN-0066 every field is validated before saving, like the API; FIN-0066 a field error is shown under its field and typing updates the value; FIN-0066 the form round-trips the API plan and detects a price change
 
 ### FIN-0068 Plan change during a cycle
 
-- Kind / status: leaf · analysing · unknown
+- Kind / status: leaf · done · unknown
 - Parent: FIN-0060
 - Why it matters: Decides which price applies to subscription and orders after an edit.
 - Expected behaviour: Changing a plan mid-cycle first creates a settlement Draft with the items already eligible; the admin is warned; orders that already left the warehouse keep the old price (D-004), the others follow the new plan.
 - Depends on: FIN-0062
 - Affects: SVC.billing-plans
+- Decisions: D-030
 - requirement (owner: TARGET.md Q-06 (answered, owner P9, 2026-12-02)): A plan change creates a settlement at once with the items already eligible under the old plan; orders still in progress follow the new plan and are settled in the next cycle; the admin is warned of this when changing the plan.
 - requirement (owner: TARGET.md Q-37 (answered, owner P9, 2026-12-02)): Old price: fixed when the order left the warehouse (P10).
 - Verification: Finance database suite (gate backend-db, FIN-0007).
+- Test (integration, gate backend-db, test:integration:finance): `backend/src/integration-tests/finance/finance-m8.cases.ts`: FIN-0068 a plan price change records one pending settlement request with the warning; saving the same prices records none
+- Test (unit, gate frontend): `frontend/src/components/billing/m8-billing-plan.unit.spec.tsx`: FIN-0068 a price change is confirmed after the settlement warning
+- Test (e2e, gate e2e): `frontend/e2e/flows/m8-billing-plan.spec.ts`: FIN-0068 changing a price asks first, then saves with the settlement warning
 
 ### FIN-0215 Suspended company: client portal read only, no new orders
 
-- Kind / status: leaf · analysing · unknown
+- Kind / status: leaf · done · unknown
 - Parent: FIN-0060
 - Why it matters: A suspended trader may still be owed money and must see it, but must not create new orders (owner P9).
 - Expected behaviour: While the company is suspended, every client order-creation path (portal, import, API) is refused with a clear message; orders, COD and settlements stay visible; staff see the suspension on the company.
 - Affects: SVC.billing-access, CLIENT.orders, API.client-orders
+- Decisions: D-030
 - requirement (owner: TARGET.md Q-18 (answered, owner P9, 2026-12-02)): Suspended: read only, sees current orders and what Emdad owes, cannot create new orders.
 - Verification: Finance database suite (gate backend-db, FIN-0007) + page test + browser check as a client of a suspended company.
+- Test (unit, gate backend): `backend/src/modules/billing/billing-access.m8.unit.spec.ts`: FIN-0215 creating anything for a suspended company is refused with a clear message; FIN-0215 a suspended company may sign in to the client portal, read only; archived may not; FIN-0215 a read-only client may read and manage its own session but change nothing else
+- Test (integration, gate backend-db, test:integration:finance): `backend/src/integration-tests/finance/finance-m8.cases.ts`: FIN-0215 a suspended company cannot create anything but its client billing page stays readable
+- Test (unit, gate client-frontend): `client-frontend/src/lib/m8-billing-plan.unit.spec.ts`: FIN-0215 a suspended company sees a read-only banner and cannot create
 
 ### FIN-0069 Operational gate consistent with "every client has a plan"
 
-- Kind / status: leaf · analysing · partial
+- Kind / status: leaf · in-progress · partial
 - Parent: FIN-0060
 - Why it matters: The gate mixes plan, cycle and ledger account checks (cutover branch).
 - Expected behaviour: The gate reads one rule that matches the new model (D-001).
@@ -1084,10 +1105,12 @@ flowchart LR
 - Decisions: D-001
 - capability (code: backend/src/modules/billing/billing-access.service.ts:117-180): getOperationalAccess: ledger account if cutover, else plan + active cycle.
 - Verification: Unit tests (gate backend) for the rule.
+- Test (unit, gate backend): `backend/src/modules/billing/billing-access.m8.unit.spec.ts`: FIN-0069 an active company with an active plan may operate, with or without a current cycle; FIN-0069 a company without an active plan is refused; FIN-0069 a restricted company is still refused (expired cycle without renewal)
+- Test (integration, gate backend-db, test:integration:finance): `backend/src/integration-tests/finance/finance-m8.cases.ts`: FIN-0069 an active company with an active plan may operate without a current cycle; without a plan it may not
 
 ### FIN-0070 COD percentage fee
 
-- Kind / status: leaf · analysing · missing
+- Kind / status: leaf · done · missing
 - Parent: FIN-0060
 - Why it matters: 10% of $100 = $10; not on returned orders.
 - Expected behaviour: COD fee = plan % x the collected COD (current amount after any partial return), charged when the COD is Available, never on a returned or cancelled order.
@@ -1097,6 +1120,7 @@ flowchart LR
 - requirement (owner: TARGET.md R-050, R-051): COD fee = plan % x collected COD; none on returns.
 - requirement (owner: TARGET.md Q-10 (answered, owner P9, 2026-12-02)): COD fee = plan % x the COD actually collected (current amount after partial returns), when Available, never on returns. Example: products $5 + $10, buyer returns the $5 one: fee on $10.
 - Verification: Unit tests (gate backend) for the rule.
+- Test (unit, gate backend): `backend/src/modules/billing/plan/plan-rules.unit.spec.ts`: FIN-0070 10% of a collected $100 COD is $10; FIN-0070 the fee is on the current amount after a partial return; FIN-0070 no fee while Pending, nor on a returned, invalidated or cancelled order; FIN-0070 the COD fee is rounded half-up to 2 decimals
 
 ### FIN-0075 Eligibility: which items are chargeable and when
 
@@ -1395,7 +1419,7 @@ flowchart LR
 
 ### FIN-0082 Subscription cycles accumulate until settled, never twice
 
-- Kind / status: leaf · analysing · partial
+- Kind / status: leaf · done · partial
 - Parent: FIN-0075
 - Why it matters: Unpaid months 1-3 can enter one later settlement; a settled cycle never again.
 - Expected behaviour: Each cycle is an eligible item linked to at most one non-removed settlement line.
@@ -1405,18 +1429,21 @@ flowchart LR
 - requirement (owner: TARGET.md R-063): Unpaid cycles accumulate; once settled never included again.
 - capability (code: backend/src/modules/billing/billing-cycle-processor.service.ts:30): Billing cycles created/renewed by cron.
 - Verification: Finance database suite (gate backend-db, FIN-0007).
+- Test (integration, gate backend-db, test:integration:finance): `backend/src/integration-tests/finance/finance-m8.cases.ts`: FIN-0082 an expired cycle renews once even when the processor runs twice; unpaid cycles accumulate with their own subscription
 
 ### FIN-0083 Subscription while the plan is inactive or the company suspended
 
-- Kind / status: leaf · analysing · unknown
+- Kind / status: leaf · done · unknown
 - Parent: FIN-0075
 - Why it matters: Decides whether cycles keep accruing.
 - Expected behaviour: Suspended company: client portal fully read only (FIN-0215); orders already in progress are charged with the last active plan; no subscription waiver logic.
 - Depends on: FIN-0082
 - Affects: SVC.billing-plans, JOB.billing-cycle
+- Decisions: D-030
 - requirement (owner: TARGET.md Q-18 (answered, owner P9, 2026-12-02)): Suspended company: the client portal is read only (orders and their progress, COD, settlements) and cannot create new orders. Subscription accrual while suspended: Q-39.
 - requirement (owner: TARGET.md Q-39 (answered, owner P9, 2026-12-02)): Suspended: fully read only (no orders, products or requests); orders already in progress are charged with the last active plan (P10).
 - Verification: Finance database suite (gate backend-db, FIN-0007).
+- Test (integration, gate backend-db, test:integration:finance): `backend/src/integration-tests/finance/finance-m8.cases.ts`: FIN-0083 a suspended company keeps accruing its subscription and stays suspended
 
 ### FIN-0090 Settlement engine: draft, issue, settle, correct
 
@@ -1876,7 +1903,7 @@ flowchart LR
 
 ### FIN-0129 Admin billing page: plans list and edit
 
-- Kind / status: leaf · analysing · partial
+- Kind / status: leaf · done · partial
 - Parent: FIN-0120
 - Why it matters: Admins view and edit every client plan.
 - Expected behaviour: List of clients with plan summary; edit with the redesigned form.
@@ -1884,6 +1911,7 @@ flowchart LR
 - Affects: ADMIN.billing-plans
 - capability (code: frontend/src/router.tsx:271-274): Plans list/detail/edit pages exist.
 - Verification: Page test.
+- Test (unit, gate frontend): `frontend/src/components/billing/m8-billing-plan.unit.spec.tsx`: FIN-0129 the plans list shows subscription, OMS order fee and COD fee per client
 
 ### FIN-0130 Retire obsolete admin finance pages
 
@@ -1944,7 +1972,7 @@ flowchart LR
 
 ### FIN-0144 Client billing page informational
 
-- Kind / status: leaf · analysing · partial
+- Kind / status: leaf · done · partial
 - Parent: FIN-0140
 - Why it matters: Rates, cycle, next billing date and usage; no carrier cost; no editing.
 - Expected behaviour: Read-only plan summary from the new plan model.
@@ -1953,6 +1981,10 @@ flowchart LR
 - requirement (owner: TARGET.md R-120): Client billing page contents.
 - capability (code: backend/src/modules/client-portal/billing/client-billing.service.ts): Client billing service returns plan, cycles, invoices, access.
 - Verification: Page test + serializer test (FIN-0003).
+- Test (unit, gate backend): `backend/src/modules/client-portal/billing/client-billing-plan.m8.unit.spec.ts`: FIN-0144 the client sees the subscription, cycle, COD % and the rule of each order type; FIN-0144 usage rows carry orders, units, weight and fees only (never carrier cost)
+- Test (integration, gate backend-db, test:integration:finance): `backend/src/integration-tests/finance/finance-m8.cases.ts`: FIN-0144 the client billing page shows rates, cycle, next billing date and usage, never carrier cost
+- Test (unit, gate client-frontend): `client-frontend/src/lib/m8-billing-plan.unit.spec.ts`: FIN-0144 each order type rate is described in words, in English and Arabic; FIN-0144 the billing page shows rates, COD fee, next billing date and usage, never carrier cost
+- Test (e2e, gate e2e): `frontend/e2e/flows/m8-billing-plan.spec.ts`: FIN-0144 the client billing page shows the rates of each order type and the COD fee
 
 ### FIN-0145 Retire client invoices and finances (payout) pages
 

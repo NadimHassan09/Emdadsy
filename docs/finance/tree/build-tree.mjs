@@ -8,7 +8,7 @@ const def = (text, ref, evidence = 'code') => ({ type: 'defect', evidence, ref, 
 const q = (text, ref) => ({ type: 'question', evidence: 'uncertain', ...(ref ? { ref } : {}), text });
 const asm = (text) => ({ type: 'assumption', evidence: 'uncertain', text });
 
-const APPROVED = new Set(['D-005', 'D-023', 'D-003', 'D-004', 'D-001', 'D-002', 'D-006', 'D-007', 'D-010', 'D-011', 'D-012', 'D-013', 'D-014', 'D-015', 'D-016', 'D-008', 'D-009', 'D-017', 'D-018', 'D-019', 'D-027', 'D-028', 'D-040', 'D-041']);
+const APPROVED = new Set(['D-005', 'D-023', 'D-003', 'D-004', 'D-001', 'D-002', 'D-006', 'D-007', 'D-010', 'D-011', 'D-012', 'D-013', 'D-014', 'D-015', 'D-016', 'D-008', 'D-009', 'D-017', 'D-018', 'D-019', 'D-027', 'D-028', 'D-030', 'D-040', 'D-041']);
 const nodes = [];
 
 // ---- Owner answers P9 (2026-12-02): question facts become requirements; expected texts updated.
@@ -136,6 +136,21 @@ const STATUS = {
   'FIN-0050': 'done',
   'FIN-0051': 'done',
   'FIN-0222': 'done',
+  // Milestone 8 (FIN-0069 only its first part: the cutover branch goes with FIN-0173 in Milestone 13)
+  'FIN-0061': 'done',
+  'FIN-0062': 'done',
+  'FIN-0063': 'done',
+  'FIN-0064': 'done',
+  'FIN-0065': 'done',
+  'FIN-0066': 'done',
+  'FIN-0068': 'done',
+  'FIN-0069': 'in-progress',
+  'FIN-0070': 'done',
+  'FIN-0082': 'done',
+  'FIN-0083': 'done',
+  'FIN-0129': 'done',
+  'FIN-0144': 'done',
+  'FIN-0215': 'done',
   // Milestone 14
   'FIN-0189': 'done',
   'FIN-0190': 'done',
@@ -189,6 +204,12 @@ const flow5 = (cases) => ({ file: M5E2E, kind: 'e2e', gate: 'e2e', cases });
 const db = (cases) => ({ file: FIN_DB, kind: 'integration', gate: 'backend-db', script: 'test:integration:finance', cases });
 const LC = 'backend/src/modules/cod/cod-lifecycle.unit.spec.ts';
 const M4FE = 'frontend/src/components/oms/m4-cod-lifecycle.unit.spec.tsx';
+const M8DB = (cases) => ({ file: 'backend/src/integration-tests/finance/finance-m8.cases.ts', kind: 'integration', gate: 'backend-db', script: 'test:integration:finance', cases });
+const M8RULES = 'backend/src/modules/billing/plan/plan-rules.unit.spec.ts';
+const M8ACCESS = 'backend/src/modules/billing/billing-access.m8.unit.spec.ts';
+const M8FE = 'frontend/src/components/billing/m8-billing-plan.unit.spec.tsx';
+const M8CLIENT = 'client-frontend/src/lib/m8-billing-plan.unit.spec.ts';
+const flow8 = (cases) => ({ file: 'frontend/e2e/flows/m8-billing-plan.spec.ts', kind: 'e2e', gate: 'e2e', cases });
 const M14U = 'backend/src/modules/oms/m14-order-deletion.unit.spec.ts';
 const M14FE = 'frontend/src/components/oms/m14-delete-permanently.unit.spec.tsx';
 const M14E2E = 'frontend/e2e/flows/m14-delete-cancelled-orders.spec.ts';
@@ -280,6 +301,88 @@ const TESTS = {
       'FIN-0209 only super_admin and wh_manager get the switch and the review button',
     ] },
     flow6(['FIN-0209 "Stop carrier updates" with a reason: a later Delivered is recorded, not applied; restarting does not replay it']),
+  ],
+  // ---- Milestone 8
+  'FIN-0061': [
+    M8DB(['FIN-0061 a company cannot be created without a valid plan; with one, company, plan, rules and first cycle are saved together']),
+    { file: M8FE, kind: 'unit', gate: 'frontend', cases: ['FIN-0061 the New company form includes the plan and sends it with the company'] },
+    flow8(['FIN-0061 FIN-0066 a new company is created with its plan; the plan page shows it']),
+  ],
+  'FIN-0062': [
+    { file: M8RULES, kind: 'unit', gate: 'backend', cases: [
+      'FIN-0062 a plan has a subscription, a cycle, one rule per order type and a COD %',
+      'FIN-0062 a missing plan or a missing order type rule is refused',
+      'FIN-0062 negative amounts, bad cycles, a COD % above 100 and fractional units are refused',
+      'FIN-0062 a step price without a step size is refused',
+      'FIN-0062 prices are compared in one canonical form',
+    ] },
+    M8DB(['FIN-0062 an active plan without order fee rates is listed once in Needs attention, notifies finance writers and closes when its rates are saved']),
+    { file: M8FE, kind: 'unit', gate: 'frontend', cases: ['FIN-0062 a plan without order fee rates in Needs attention links to its plan edit page'] },
+  ],
+  'FIN-0063': [{ file: M8RULES, kind: 'unit', gate: 'backend', cases: [
+    'FIN-0063 an order exactly at the base weight and units pays the base price',
+    'FIN-0063 one gram over the base weight starts a whole weight step',
+    'FIN-0063 one unit over the base starts a whole unit step',
+    'FIN-0063 weight and unit increments both add',
+    'FIN-0063 exactly at a step boundary does not start the next step',
+    'FIN-0063 no step size means no step is charged; a zero rule charges nothing',
+    'FIN-0063 weight is the sum of product weight x quantity and units the sum of quantities',
+    'FIN-0063 a product without a weight counts 0 kg and is reported',
+    'FIN-0063 the fee is rounded half-up to 2 decimals',
+  ] }],
+  'FIN-0064': [M8DB(['FIN-0064 the fee is fixed when the order leaves the warehouse; a later plan edit never changes it'])],
+  'FIN-0065': [
+    { file: M8FE, kind: 'unit', gate: 'frontend', cases: ['FIN-0065 the templates page and the separate New plan page are retired'] },
+    flow8(['FIN-0065 the old template and New plan links lead to the plans list and to New company']),
+  ],
+  'FIN-0066': [{ file: M8FE, kind: 'unit', gate: 'frontend', cases: [
+    'FIN-0066 one form: subscription, cycle, COD % and the seven fields of each order type, no volume fee',
+    'FIN-0066 every field is validated before saving, like the API',
+    'FIN-0066 a field error is shown under its field and typing updates the value',
+    'FIN-0066 the form round-trips the API plan and detects a price change',
+  ] }],
+  'FIN-0068': [
+    M8DB(['FIN-0068 a plan price change records one pending settlement request with the warning; saving the same prices records none']),
+    { file: M8FE, kind: 'unit', gate: 'frontend', cases: ['FIN-0068 a price change is confirmed after the settlement warning'] },
+    flow8(['FIN-0068 changing a price asks first, then saves with the settlement warning']),
+  ],
+  'FIN-0069': [
+    { file: M8ACCESS, kind: 'unit', gate: 'backend', cases: [
+      'FIN-0069 an active company with an active plan may operate, with or without a current cycle',
+      'FIN-0069 a company without an active plan is refused',
+      'FIN-0069 a restricted company is still refused (expired cycle without renewal)',
+    ] },
+    M8DB(['FIN-0069 an active company with an active plan may operate without a current cycle; without a plan it may not']),
+  ],
+  'FIN-0070': [{ file: M8RULES, kind: 'unit', gate: 'backend', cases: [
+    'FIN-0070 10% of a collected $100 COD is $10',
+    'FIN-0070 the fee is on the current amount after a partial return',
+    'FIN-0070 no fee while Pending, nor on a returned, invalidated or cancelled order',
+    'FIN-0070 the COD fee is rounded half-up to 2 decimals',
+  ] }],
+  'FIN-0082': [M8DB(['FIN-0082 an expired cycle renews once even when the processor runs twice; unpaid cycles accumulate with their own subscription'])],
+  'FIN-0083': [M8DB(['FIN-0083 a suspended company keeps accruing its subscription and stays suspended'])],
+  'FIN-0129': [{ file: M8FE, kind: 'unit', gate: 'frontend', cases: ['FIN-0129 the plans list shows subscription, OMS order fee and COD fee per client'] }],
+  'FIN-0144': [
+    { file: 'backend/src/modules/client-portal/billing/client-billing-plan.m8.unit.spec.ts', kind: 'unit', gate: 'backend', cases: [
+      'FIN-0144 the client sees the subscription, cycle, COD % and the rule of each order type',
+      'FIN-0144 usage rows carry orders, units, weight and fees only (never carrier cost)',
+    ] },
+    M8DB(['FIN-0144 the client billing page shows rates, cycle, next billing date and usage, never carrier cost']),
+    { file: M8CLIENT, kind: 'unit', gate: 'client-frontend', cases: [
+      'FIN-0144 each order type rate is described in words, in English and Arabic',
+      'FIN-0144 the billing page shows rates, COD fee, next billing date and usage, never carrier cost',
+    ] },
+    flow8(['FIN-0144 the client billing page shows the rates of each order type and the COD fee']),
+  ],
+  'FIN-0215': [
+    { file: M8ACCESS, kind: 'unit', gate: 'backend', cases: [
+      'FIN-0215 creating anything for a suspended company is refused with a clear message',
+      'FIN-0215 a suspended company may sign in to the client portal, read only; archived may not',
+      'FIN-0215 a read-only client may read and manage its own session but change nothing else',
+    ] },
+    M8DB(['FIN-0215 a suspended company cannot create anything but its client billing page stays readable']),
+    { file: M8CLIENT, kind: 'unit', gate: 'client-frontend', cases: ['FIN-0215 a suspended company sees a read-only banner and cannot create'] },
   ],
   'FIN-0007': [db([
     'FIN-0007 harness connects to the seeded database',
@@ -385,6 +488,16 @@ const TESTS = {
       'FIN-0211 every listed table gets the standard policies, ENABLE and FORCE in a migration',
     ] },
     db(['FIN-0211 a client principal sees only its own company finance rows']),
+    { file: 'backend/src/modules/finance/finance-rls-tables.unit.spec.ts', kind: 'unit', gate: 'backend', cases: [
+      'FIN-0211 every company-scoped table created by Milestone 8 is listed for row-level security',
+      'FIN-0211 every listed billing table gets the standard policies, ENABLE and FORCE in a migration',
+      'FIN-0211 the finance policy role list is exactly the app internal roles',
+      'FIN-0211 every finance and billing table uses the finance policies',
+    ] },
+    M8DB([
+      'FIN-0211 a client principal sees only its own company billing plan rows (fee rules, plan changes, fee snapshots)',
+      'FIN-0211 without the RLS bypass, viewer and inventory_controller may write fee rows and a client never reads another company',
+    ]),
   ],
   // ---- Milestone 4
   'FIN-0054': [
@@ -1360,6 +1473,7 @@ leaf('FIN-0068', 'FIN-0060', 'Plan change during a cycle', {
   expected: 'Waiting on Q-06.',
   affects: ['SVC.billing-plans'],
   facts: [q('Mid-cycle plan change: immediately or from the next cycle?', 'TARGET.md Q-06')],
+  decisions: ['D-030'],
   verify: DB + '.',
 });
 leaf('FIN-0215', 'FIN-0060', 'Suspended company: client portal read only, no new orders', {
@@ -1368,6 +1482,7 @@ leaf('FIN-0215', 'FIN-0060', 'Suspended company: client portal read only, no new
   expected: 'While the company is suspended, every client order-creation path (portal, import, API) is refused with a clear message; orders, COD and settlements stay visible; staff see the suspension on the company.',
   affects: ['SVC.billing-access', 'CLIENT.orders', 'API.client-orders'],
   facts: [req('Suspended: read only, sees current orders and what Emdad owes, cannot create new orders.', 'TARGET.md Q-18 (answered, owner P9, 2026-12-02)')],
+  decisions: ['D-030'],
   verify: DB + ' + page test + browser check as a client of a suspended company.',
 });
 
@@ -1680,6 +1795,7 @@ leaf('FIN-0083', 'FIN-0075', 'Subscription while the plan is inactive or the com
   expected: 'Waiting on Q-18.',
   affects: ['SVC.billing-plans', 'JOB.billing-cycle'],
   facts: [q('Does the subscription accrue while inactive or suspended?', 'TARGET.md Q-18')],
+  decisions: ['D-030'],
   verify: DB + '.',
 });
 

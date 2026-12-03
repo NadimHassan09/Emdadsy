@@ -5,6 +5,7 @@ import { PrismaService } from '../../common/prisma/prisma.service';
 import {
   BillingCycleExpiredException,
   BillingPlanRequiredException,
+  CompanySuspendedException,
   VolumeAllocationExceededException,
 } from '../../common/errors/billing-exceptions';
 
@@ -116,7 +117,7 @@ export class BillingAccessService {
    */
   async getOperationalAccess(companyId: string): Promise<{
     operationalAllowed: boolean;
-    accountStatus: 'active' | 'expiring' | 'restricted' | 'no_plan';
+    accountStatus: 'active' | 'expiring' | 'restricted' | 'no_plan' | 'suspended';
     daysRemaining: number | null;
   }> {
     const company = await this.prisma.company.findUnique({
@@ -125,6 +126,10 @@ export class BillingAccessService {
     });
     if (!company) {
       return { operationalAllowed: false, accountStatus: 'no_plan', daysRemaining: null };
+    }
+    // FIN-0215: a suspended company keeps a read-only portal.
+    if (company.status === CompanyStatus.suspended) {
+      return { operationalAllowed: false, accountStatus: 'suspended', daysRemaining: null };
     }
     if (BILLING_BLOCKED_STATUSES.includes(company.status)) {
       return { operationalAllowed: false, accountStatus: 'restricted', daysRemaining: null };
@@ -156,6 +161,8 @@ export class BillingAccessService {
       return { operationalAllowed: false, accountStatus: 'no_plan', daysRemaining: null };
     }
 
+    // FIN-0069 (first part): every client has a plan; the gate is the active plan. Cycles are
+    // subscription items (FIN-0082), not an access switch. The cutover branch goes in Milestone 13.
     const now = new Date();
     const cycle = await this.prisma.billingCycle.findFirst({
       where: {
@@ -167,7 +174,7 @@ export class BillingAccessService {
       select: { endsAt: true },
     });
     if (!cycle) {
-      return { operationalAllowed: false, accountStatus: 'restricted', daysRemaining: null };
+      return { operationalAllowed: true, accountStatus: 'active', daysRemaining: null };
     }
 
     const daysRemaining = Math.max(
@@ -186,6 +193,9 @@ export class BillingAccessService {
     });
     if (!company) {
       throw new BillingPlanRequiredException('Company not found.');
+    }
+    if (company.status === CompanyStatus.suspended) {
+      throw new CompanySuspendedException();
     }
     if (BILLING_BLOCKED_STATUSES.includes(company.status)) {
       throw new BillingCycleExpiredException();
@@ -213,19 +223,7 @@ export class BillingAccessService {
     if (!plan) {
       throw new BillingPlanRequiredException();
     }
-
-    const now = new Date();
-    const cycle = await this.prisma.billingCycle.findFirst({
-      where: {
-        companyId,
-        status: { in: ['active', 'renewed'] },
-        startsAt: { lte: now },
-        endsAt: { gt: now },
-      },
-      select: { id: true },
-    });
-    if (!cycle) {
-      throw new BillingCycleExpiredException();
-    }
+    // FIN-0069 (first part): an active plan is enough; an expired cycle without renewal already
+    // restricts the company (status checked above), so the cycle is not checked again here.
   }
 }

@@ -157,6 +157,12 @@ export class BillingCyclesService {
     if (!plan?.active) return null;
 
     const startsAt = expiredCycle.endsAt;
+    // FIN-0082: a period gets one cycle, never two (a repeated or concurrent run returns it).
+    const already = await tx.billingCycle.findFirst({
+      where: { companyId: expiredCycle.companyId, billingPlanId: plan.id, startsAt },
+      select: CYCLE_SELECT,
+    });
+    if (already) return already;
     const endsAt = new Date(startsAt);
     endsAt.setUTCDate(endsAt.getUTCDate() + plan.cycleLengthDays);
 

@@ -76,6 +76,13 @@ export class ApiKeyGuard implements CanActivate {
     if (!credential.isActive) {
       throw new ForbiddenException({ code: 'FORBIDDEN', message: 'This API key is disabled.' });
     }
+    if (credential.company.status === CompanyStatus.suspended) {
+      // FIN-0215: a suspended company cannot create orders through the API either.
+      throw new ForbiddenException({
+        code: 'COMPANY_SUSPENDED',
+        message: 'This account is suspended and read only: orders cannot be created or changed through the API. Contact Emdad to restore it.',
+      });
+    }
     if (credential.company.status !== CompanyStatus.active) {
       throw new ForbiddenException({
         code: 'FORBIDDEN',

@@ -20,7 +20,9 @@ import {
   toClientCycle,
   toClientInvoice,
   toClientPlan,
+  toClientUsage,
 } from './client-finance-allowlist';
+import { PLAN_ORDER_TYPES, ORDER_TYPE_KIND } from '../../billing/plan/plan-rules';
 
 const MS_PER_DAY = 86_400_000;
 
@@ -28,7 +30,7 @@ const MS_PER_DAY = 86_400_000;
 const CLIENT_INVOICE_WHERE = { status: { in: [...CLIENT_VISIBLE_INVOICE_STATUSES] } };
 const CLIENT_STATUS_FILTERS = ['unpaid', 'paid', 'cancelled'] as const;
 
-export type ClientAccountStatus = 'active' | 'expiring' | 'restricted';
+export type ClientAccountStatus = 'active' | 'expiring' | 'restricted' | 'suspended';
 
 type BillingCycleRow = Awaited<ReturnType<BillingCyclesService['list']>>[number];
 
@@ -52,6 +54,7 @@ function deriveAccountStatus(
   currentCycle: BillingCycleRow | null,
 ): ClientAccountStatus {
   if (companyStatus === 'restricted') return 'restricted';
+  if (companyStatus === 'suspended') return 'suspended';
   if (currentCycle) {
     const days = daysRemainingFromEnd(currentCycle.endsAt);
     if (days <= 7) return 'expiring';
@@ -106,9 +109,32 @@ export class ClientBillingService {
         ) ?? null
       : null;
 
+    // FIN-0144: usage in the current cycle = orders whose fee was fixed when they left the
+    // warehouse (never carrier cost). Without a current cycle, the last 30 days.
+    const usageFrom = currentCycle?.startsAt ?? new Date(Date.now() - 30 * MS_PER_DAY);
+    const usageRows = await this.prisma.orderFeeSnapshot.groupBy({
+      by: ['orderKind'],
+      where: { companyId, fixedAt: { gte: usageFrom } },
+      _count: { _all: true },
+      _sum: { units: true, weightKg: true, fulfillmentFee: true },
+    });
+    const usage = PLAN_ORDER_TYPES.map((type) => {
+      const row = usageRows.find((r) => r.orderKind === ORDER_TYPE_KIND[type]);
+      return {
+        type,
+        orders: row?._count._all ?? 0,
+        units: (row?._sum.units ?? 0).toString(),
+        weightKg: (row?._sum.weightKg ?? 0).toString(),
+        fulfillmentFees: Number(row?._sum.fulfillmentFee ?? 0).toFixed(2),
+      };
+    });
+
     // FIN-0003: every finance object passes through its allow-list.
     return {
       accountStatus,
+      nextBillingDate: currentCycle?.endsAt ?? null,
+      usageFrom,
+      usage: toClientUsage(usage),
       company: company ?? { id: companyId, name: '', status: 'active' },
       plan: toClientPlan(plan as never),
       currentCycle: toClientCycle(currentCycle as never),

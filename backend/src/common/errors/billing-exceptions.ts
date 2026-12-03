@@ -24,3 +24,12 @@ export class VolumeAllocationExceededException extends DomainException {
     super('VOLUME_ALLOCATION_EXCEEDED', message, 400, details);
   }
 }
+
+/** FIN-0215: a suspended company is read only; nothing new may be created for it. */
+export class CompanySuspendedException extends DomainException {
+  constructor(
+    message = 'This account is suspended and read only: new orders, products and requests cannot be created. Contact Emdad to restore it.',
+  ) {
+    super('COMPANY_SUSPENDED', message, 403);
+  }
+}

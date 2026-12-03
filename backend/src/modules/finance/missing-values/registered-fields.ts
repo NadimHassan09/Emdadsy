@@ -68,6 +68,17 @@ registerMissingValueField({
   },
 });
 
+export const BILLING_PLAN_FEE_RULES = 'billing_plan.fee_rules';
+
+/**
+ * D-030 (Milestone 8): a plan from before Milestone 8 without order fee rates. Listed only: an admin
+ * enters the rates on the plan's edit page, which closes the marker.
+ */
+registerMissingValueField({
+  key: BILLING_PLAN_FEE_RULES,
+  label: { en: 'Billing plan order fee rates (Milestone 8)', ar: 'أسعار رسوم الطلبات في خطة الفوترة' },
+});
+
 export const PRODUCT_MEASUREMENTS = 'product.measurements';
 
 /**

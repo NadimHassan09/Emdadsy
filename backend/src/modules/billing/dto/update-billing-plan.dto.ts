@@ -6,8 +6,11 @@ import {
   IsNumber,
   IsOptional,
   Min,
+  Max,
+  ValidateNested,
 } from 'class-validator';
 
+import { PlanRulesDto } from './plan-input.dto';
 import { IsUuidLoose } from '../../../common/validators/is-uuid-loose';
 
 export type BillingPlanApplyMode = 'immediate' | 'next_cycle';
@@ -113,4 +116,18 @@ export class UpdateBillingPlanDto {
   @IsNumber()
   @Min(0)
   reservedWeight?: number;
+
+  /** FIN-0070 (Milestone 8): COD fee percentage of the collected COD. */
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber()
+  @Min(0)
+  @Max(100)
+  codFeePercent?: number;
+
+  /** FIN-0062 (Milestone 8): one fulfillment rule per order type. */
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => PlanRulesDto)
+  rules?: PlanRulesDto;
 }

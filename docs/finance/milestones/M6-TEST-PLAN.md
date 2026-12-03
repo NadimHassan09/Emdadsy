@@ -11,7 +11,7 @@ D-050 to D-054 (delegated). The owner's D-023 answers Q-33 and Q-34 and is follo
 recommendations: the switch is per order, an Available COD turns it off, no polling once it is off.
 Removing polling (FIN-0219) and the per-carrier switch (FIN-0220) are later leaves.
 
-Schema (additive, migration `20270120120000_finance_m6_carrier_events`): `carrier_shipment_events`
+Schema (additive, migration `20270121120000_finance_m6_carrier_events`): `carrier_shipment_events`
 gets `oms_order_id`, `classification`, `classification_reason`, `needs_review`, `reviewed_at`,
 `reviewed_by`; `oms_orders` gets `carrier_updates_disabled_at / _by / _reason / _auto` (filled for
 orders whose COD was already Available or later).

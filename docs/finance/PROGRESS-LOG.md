@@ -32,7 +32,7 @@ there and the test runs that prove it (Definition of Done points 2, 3 and 5).
   (also stops polling; turned off automatically when the COD becomes Available, D-023); Babel cancel
   uses `POST /deleteShipment`; Sila and Sena mappers cover their documented statuses. Admin order page:
   "Carrier events" panel (classification badges, flag banner, Mark as reviewed, the switch with reason
-  and "Are you sure?"). Migration `20270120120000_finance_m6_carrier_events` (additive). Decisions
+  and "Are you sure?"). Migration `20270121120000_finance_m6_carrier_events` (additive). Decisions
   D-050 to D-054. Test plan `milestones/M6-TEST-PLAN.md`.
 - Tests added: backend unit `m6-carrier-event-classification.unit.spec.ts` (8),
   `m6-carrier-events.unit.spec.ts` (11); DB `finance-m6.cases.ts` (8); admin
@@ -46,6 +46,32 @@ there and the test runs that prove it (Definition of Done points 2, 3 and 5).
 - Not in Milestone 6: removing polling (FIN-0219) and the per-carrier switch (FIN-0220), both D-023.
 - Runs: GitHub CI on the Milestone 6 PR (see the PR).
 - Not verified: the browser walkthrough of the owner checklist is pending until Docker is back.
+
+## 2026-12-03: Milestone 8 Billing plan (FIN-0061..0070, 0082, 0083, 0129, 0144, 0215)
+- What changed: plan with subscription, cycle, COD % and one fee rule per order type (migration
+  `20270105120000_finance_m8_billing_plan`); fee formula with started steps (`plan-rules.ts`); fee fixed
+  once per order when it leaves the warehouse (`order_fee_snapshots`); plan required at company
+  creation (one transaction with first cycle and audit); redesigned plan form in New company and Edit
+  plan; templates and New plan retired (redirects); plan price change records a pending settlement
+  request with a warning (interim until Milestone 10); idempotent cycle renewal that never lifts a
+  suspension; operational gate needs an active plan only (cutover branch kept, FIN-0069 stays in
+  progress); suspended company: read-only client portal (`COMPANY_SUSPENDED`); client billing page shows
+  rates, COD fee, next billing date and usage. Delegated decisions: D-030.
+- Tests added: backend unit `plan-rules.unit.spec.ts`, `billing-access.m8.unit.spec.ts`,
+  `client-billing-plan.m8.unit.spec.ts`; finance DB `finance-m8.cases.ts` (8 cases); admin
+  `m8-billing-plan.unit.spec.tsx`; client `m8-billing-plan.unit.spec.ts`; browser flow
+  `frontend/e2e/flows/m8-billing-plan.spec.ts` (4 flows). Test plan: `milestones/M8-TEST-PLAN.md`.
+- Failed before the fix: not practical (new features; local Docker was down for the whole milestone).
+- Runs after the fix (GitHub CI only; local Docker returned HTTP 500 throughout):
+  - backend unit 1,581 passed, 2 skipped (211 suites); finance database suite 47/47 including the 8 M8
+    cases; admin 35 files / 362 tests; client portal 8 files / 76 tests; browser flows 21 passed
+    (4 new M8 flows); tree tools 16/16; Docker smoke test passed.
+- CI: run 47088220317 on `8195bbf`, all 9 jobs green (PR #36). The earlier runs failed on a DTO typo,
+  DB test cleanup touching the append-only `audit_logs`, a cycle date constraint in a test and the
+  flow's request shape; all fixed in test code or the typo, no behaviour change.
+- Not verified: the hands-on browser click-through of the M8 checklist (pending until local Docker is
+  back); old `qa/` scripts (not in CI) still open `/billing/plans/new` and `/billing/templates`, which now
+  redirect.
 
 ## 2026-12-03: Milestone 14 Permanent deletion of cancelled orders (FIN-0189, FIN-0190, FIN-0191)
 - What changed: new `OmsOrderDeletionService` (the only OMS order delete): roles super_admin and
