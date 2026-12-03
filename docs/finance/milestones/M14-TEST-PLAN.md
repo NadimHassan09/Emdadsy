@@ -18,14 +18,18 @@ Schema (additive, migration `20270114120000_finance_m14_deleted_order_archive`):
 | Admin batch page rows (`useOmsOrderRowActions`) | same `OmsApi.delete` | same | same dialog and service |
 | Client portal sheet `/sheets` (Delivery orders tab) | "Delete" on draft / waiting -> `deleteClientOmsOrder` -> client `DELETE /oms/orders/:id` -> `ClientOmsOrdersService.removeUnconfirmed` -> shared delete (always failed: not cancelled) | broken | removed: a saved order shows only "Cancel order" with "Are you sure?" (`cancelClientOmsOrder`) |
 | Client `DELETE /oms/orders/:id` (`ClientOmsOrdersController.remove`) | see above | unreachable | removed |
+| Admin outbound `DELETE /outbound-orders/:id`; client outbound delete | `OutboundService.remove` | deleted a cancelled outbound of an OMS order | refused when linked to an OMS order |
 
 `OmsOrdersService.delete` and `ClientOmsOrdersService.removeUnconfirmed` are removed, so
 `OmsOrderDeletionService` is the only code that deletes an OMS order (outside test fixtures). The
 database suite constructs that service and calls exactly `check` and `deletePermanently`.
 
-Not an OMS order delete, left as is (follow-up): the outbound `DELETE /outbound-orders/:id`
-(`OutboundService.remove`) can delete a cancelled outbound linked to an OMS order without stock
-movements; the OMS order keeps its row (its outbound link is set to null).
+Outbound deletes (`DELETE /outbound-orders/:id` -> `OutboundService.remove`, and the client portal
+outbound delete -> `ClientOutboundOrdersService.removeUnapproved`) used to remove a cancelled outbound
+linked to an OMS order, leaving the OMS order without its outbound. Both now refuse it (409, naming the
+OMS order; D-041 point 11); the client check runs before its cancel. DB test "FIN-0189 an outbound
+linked to an OMS order cannot be deleted on its own; the refusal names the OMS order" calls
+`OutboundService.remove`.
 
 ---
 

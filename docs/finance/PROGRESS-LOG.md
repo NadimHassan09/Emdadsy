@@ -35,7 +35,17 @@ there and the test runs that prove it (Definition of Done points 2, 3 and 5).
   flows `e2e/flows/m14-delete-cancelled-orders.spec.ts` (4). Changed on purpose:
   `client-oms-order-lock.unit.spec.ts` (client deletion removed).
 - Tree: FIN-0189, FIN-0190, FIN-0191 done with their tests; new tree gate `e2e` (the Playwright job).
-- Runs: see the PR (Docker Desktop was down during this session, so the suites ran in CI).
+- Leader review additions: the admin and client outbound deletes refuse an outbound linked to an OMS
+  order (D-041 point 11; DB case "FIN-0189 an outbound linked to an OMS order cannot be deleted on its
+  own; the refusal names the OMS order").
+- Failed before the fix: not seen. Docker Desktop was down all session, so the tests were never run
+  against the old code; they were written together with the code.
+- Runs: GitHub CI on PR #35. Run 47053468027 (`62ea8e1`) passed migration guard, finance tree, backend
+  database (finance suite including the M14 cases), admin and client portals. All 9 jobs green on
+  `596c5ae` (backend unit, backend DB, admin, client, Docker, tree, migration guard and the browser
+  flows including the 4 M14 flows), as reported by the leader session.
+- Not verified: nothing ran locally (no local jest, vitest or tsc, no demo rebuild). The hands-on
+  browser walkthrough of the owner checklist is pending until Docker is back.
 
 ## 2026-12-03: Milestone 4 merged into develop (PR #31)
 - CI run 47036705727 on `5676221`, all 8 jobs passed; merge commit `422aac8` after the owner's test

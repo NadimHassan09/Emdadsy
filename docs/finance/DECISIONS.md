@@ -631,5 +631,8 @@ Rules:
   and the batch page rows (no bulk delete exists, none added), shown only to super_admin and
   wh_manager on a cancelled order; (10) the client portal sheet offers only "Cancel order" (with
   "Are you sure?") for a saved order; its delete call and the client `DELETE /oms/orders/:id`
-  endpoint are removed.
+  endpoint are removed. (11) an outbound order linked to an OMS order is never deleted on its own: the admin
+  `DELETE /outbound-orders/:id` and the client portal outbound delete refuse it (409, naming the OMS
+  order; the client check runs before its cancel, so nothing changes); the OMS order is deleted
+  permanently instead.
 - Approved by / date: delegated by the owner's working rule D-024, 2026-12-03.
