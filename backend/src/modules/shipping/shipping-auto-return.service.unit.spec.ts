@@ -271,9 +271,12 @@ describe('ShippingAutoReturnService', () => {
           companyId: 'comp-1',
           outboundOrderId: 'out-1',
           outboundOrder: { id: 'out-1' },
+          lines: [{ productId: 'prod-1', requestedQuantity: 2 }],
         },
       };
       prismaMock.omsReturn.findUnique.mockResolvedValueOnce(omsReturn);
+      // Every ordered unit came back: a full return.
+      prismaMock.omsReturnLine.findMany.mockResolvedValueOnce([{ productId: 'prod-1', quantity: 2 }]);
       prismaMock.stockReservation.findFirst.mockResolvedValueOnce({
         location: { warehouseId: 'wh-1' },
       });

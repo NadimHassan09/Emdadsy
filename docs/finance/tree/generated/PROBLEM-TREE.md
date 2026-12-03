@@ -862,7 +862,8 @@ flowchart LR
 - capability (code: backend/src/modules/oms-returns/oms-returns.service.ts:1866-1871): Return adjustment = sum of returned line totals.
 - requirement (owner: TARGET.md Q-05 (answered, owner P9, 2026-12-02)): No partial-delivery status: Delivered plus a return of the refused items; COD = collected amount; the order carries a visible "partially delivered" marker for admins and traders (P10).
 - Verification: Finance database suite (gate backend-db, FIN-0007).
-- Test (integration, gate backend-db, test:integration:finance): `backend/src/integration-tests/finance/finance.integration.ts`: FIN-0050 a partial return lowers the COD once and keeps it pending
+- Test (integration, gate backend-db, test:integration:finance): `backend/src/integration-tests/finance/finance.integration.ts`: FIN-0050 a partial return lowers the COD once and keeps it pending; FIN-0050 confirming receipt of a partial return lowers the COD and keeps the order delivered; the rest marks it returned
+- Test (unit, gate backend): `backend/src/modules/cod/cod-lifecycle.unit.spec.ts`: FIN-0050 the order is fully returned only when every ordered unit came back
 
 ### FIN-0051 One source of truth for COD state
 

@@ -3,7 +3,7 @@ import { validateSync } from 'class-validator';
 
 import { portalCodStatusFromRecord } from '../client-portal/oms/portal-cod-status.util';
 import { isPartiallyDelivered } from '../oms/oms-order.mapper';
-import { COD_ACTIVE_STATUSES, legacyOrderCodStatus } from './cod-lifecycle';
+import { COD_ACTIVE_STATUSES, legacyOrderCodStatus, returnCoversWholeOrder } from './cod-lifecycle';
 import { collectionStatusLabel, payoutStatusLabel } from './cod-export.util';
 import { toCodStatusCounts } from './cod-list-filter.util';
 import { CreateCodAdjustmentDto } from './dto/cod.dto';
@@ -47,5 +47,14 @@ describe('FIN-0222 partially delivered marker', () => {
     expect(isPartiallyDelivered({ status: 'delivered', omsReturns: [{ status: 'requested' }] })).toBe(false);
     expect(isPartiallyDelivered({ status: 'returned', omsReturns: [{ status: 'completed' }] })).toBe(false);
     expect(isPartiallyDelivered({ status: 'delivered' })).toBe(false);
+  });
+});
+
+describe('FIN-0050 partial or full return', () => {
+  it('FIN-0050 the order is fully returned only when every ordered unit came back', () => {
+    const order = [{ productId: 'a', requestedQuantity: 2 }, { productId: 'b', requestedQuantity: 1 }];
+    expect(returnCoversWholeOrder(order, [{ productId: 'a', quantity: 1 }])).toBe(false);
+    expect(returnCoversWholeOrder(order, [{ productId: 'a', quantity: 2 }])).toBe(false);
+    expect(returnCoversWholeOrder(order, [{ productId: 'a', quantity: 1 }, { productId: 'a', quantity: 1 }, { productId: 'b', quantity: 1 }])).toBe(true);
   });
 });

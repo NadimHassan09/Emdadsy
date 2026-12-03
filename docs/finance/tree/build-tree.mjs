@@ -264,7 +264,13 @@ const TESTS = {
     { file: LC, kind: 'unit', gate: 'backend', cases: ['FIN-0049 a manual COD correction always carries a reason'] },
     db(['FIN-0049 a manual COD correction needs a reason, an active COD and leaves the amount above 0']),
   ],
-  'FIN-0050': [db(['FIN-0050 a partial return lowers the COD once and keeps it pending'])],
+  'FIN-0050': [
+    db([
+      'FIN-0050 a partial return lowers the COD once and keeps it pending',
+      'FIN-0050 confirming receipt of a partial return lowers the COD and keeps the order delivered; the rest marks it returned',
+    ]),
+    { file: LC, kind: 'unit', gate: 'backend', cases: ['FIN-0050 the order is fully returned only when every ordered unit came back'] },
+  ],
   'FIN-0051': [{ file: LC, kind: 'unit', gate: 'backend', cases: [
     'FIN-0051 the order COD status is always derived from the COD record',
   ] }],

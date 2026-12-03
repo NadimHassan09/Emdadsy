@@ -1,4 +1,10 @@
-import { markCodReturnedInTx } from '../cod/cod-lifecycle';
+import {
+  applyReturnAdjustmentInTx,
+  markCodReturnedInTx,
+  returnCoversWholeOrder,
+  returnLinesValue,
+} from '../cod/cod-lifecycle';
+import { omsStatusBeforeReturn } from '../oms/oms-return-eligibility';
 import { syncOutboundOnOmsTerminal } from '../oms/oms-outbound-terminal-sync';
 import { BadRequestException, ForbiddenException, Injectable, Logger } from '@nestjs/common';
 import {
@@ -555,6 +561,8 @@ export class ShippingAutoReturnService {
         }));
 
     const now = new Date();
+    let partial = false;
+    let orderStatusAfter: OmsOrderStatus = OmsOrderStatus.returned;
 
     // Execute atomic restock transaction
     await this.prisma.$transaction(async (tx) => {
@@ -598,19 +606,37 @@ export class ShippingAutoReturnService {
         },
       });
 
-      // 3. Mark OMS Order returned
-      await tx.omsOrder.update({
-        where: { id: order.id },
-        data: {
-          status: OmsOrderStatus.returned,
-          returnedAt: now,
-        },
+      // 3. FIN-0050: a partial return lowers the COD by the returned lines and the order goes back to
+      // its status before the return (Delivered → "Partially delivered" badge). Only a return that
+      // brings back every ordered unit marks the order and its COD returned. Same transaction (FIN-0046).
+      const completedLines = await tx.omsReturnLine.findMany({
+        where: { omsReturn: { omsOrderId: order.id, status: OmsReturnStatus.completed } },
+        select: { productId: true, quantity: true },
       });
-      // FIN-0046: the COD becomes returned in the same transaction (never best effort).
-      await markCodReturnedInTx(tx, { omsOrderId: order.id, actor: user, reason: 'warehouse_return_confirmed' });
+      partial = !returnCoversWholeOrder(order.lines, completedLines);
+      if (partial) {
+        orderStatusAfter = await omsStatusBeforeReturn(tx, order.id);
+        await tx.omsOrder.update({ where: { id: order.id }, data: { status: orderStatusAfter } });
+        await applyReturnAdjustmentInTx(tx, {
+          omsReturnId: omsReturn.id,
+          omsOrderId: order.id,
+          amount: returnLinesValue(omsReturn.lines),
+          reason: omsReturn.reason || `Partial return ${omsReturn.returnNumber}`,
+          actor: user,
+        });
+      } else {
+        await tx.omsOrder.update({
+          where: { id: order.id },
+          data: {
+            status: OmsOrderStatus.returned,
+            returnedAt: now,
+          },
+        });
+        await markCodReturnedInTx(tx, { omsOrderId: order.id, actor: user, reason: 'warehouse_return_confirmed' });
+      }
 
-      // 4. Mark Outbound Order returned if linked
-      if (order.outboundOrder?.id) {
+      // 4. Mark Outbound Order returned if linked (full return only)
+      if (!partial && order.outboundOrder?.id) {
         await tx.outboundOrder.update({
           where: { id: order.outboundOrder.id },
           data: {
@@ -632,6 +658,7 @@ export class ShippingAutoReturnService {
             returnNumber: omsReturn.returnNumber,
             restockedLocationId: returnLocId,
             linesCount: linesToRestock.length,
+            partial,
           },
         },
       });
@@ -642,7 +669,7 @@ export class ShippingAutoReturnService {
     if (order.companyId) {
       this.realtime.emitOmsOrderEvent(order.companyId, {
         orderId: order.id,
-        status: OmsOrderStatus.returned,
+        status: orderStatusAfter,
         event: 'return.warehouse_confirmed',
       });
       this.realtime.emitOmsReturnEvent(order.companyId, {

@@ -42,7 +42,7 @@ import {
   assertOmsReturnAdminStageAction,
   nextOmsReturnAdminAction,
 } from './oms-return-admin-stages';
-import { isOmsReturnEligibleStatus } from '../oms/oms-return-eligibility';
+import { isOmsReturnEligibleStatus, omsStatusBeforeReturn } from '../oms/oms-return-eligibility';
 import {
   applyReturnAdjustmentInTx,
   markCodReturnedInTx,
@@ -1839,7 +1839,15 @@ export class OmsReturnsService {
 
     for (const ol of order.lines) {
       const ret = returnedByProduct.get(ol.productId) ?? new Prisma.Decimal(0);
-      if (ret.lessThan(ol.requestedQuantity)) return;
+      if (ret.lessThan(ol.requestedQuantity)) {
+        // FIN-0050: a partial return is complete: the order goes back to its status before the
+        // return (Delivered shows the "Partially delivered" badge) instead of waiting forever.
+        if (order.status === OmsOrderStatus.return_pending_receipt) {
+          const back = await omsStatusBeforeReturn(tx, omsOrderId);
+          await tx.omsOrder.update({ where: { id: omsOrderId }, data: { status: back } });
+        }
+        return;
+      }
     }
 
     await tx.omsOrder.update({

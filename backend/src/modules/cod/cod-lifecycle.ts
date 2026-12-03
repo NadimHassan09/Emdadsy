@@ -268,6 +268,34 @@ export async function rollBackReturnCodInTx(
   await invalidateCodInTx(tx, params);
 }
 
+/**
+ * FIN-0050: does this return (with the earlier completed ones) bring back every ordered unit?
+ * Only then is the order fully returned; otherwise it stays delivered and the COD is lowered.
+ */
+export function returnCoversWholeOrder(
+  orderLines: ReadonlyArray<{ productId: string; requestedQuantity: Prisma.Decimal | number | string }>,
+  returnedLines: ReadonlyArray<{ productId: string; quantity: Prisma.Decimal | number | string }>,
+): boolean {
+  const returned = new Map<string, Prisma.Decimal>();
+  for (const l of returnedLines) {
+    returned.set(l.productId, (returned.get(l.productId) ?? new Prisma.Decimal(0)).add(l.quantity));
+  }
+  return orderLines.every((ol) =>
+    (returned.get(ol.productId) ?? new Prisma.Decimal(0)).greaterThanOrEqualTo(ol.requestedQuantity),
+  );
+}
+
+/** FIN-0050: value of the returned lines (line total, else unit price x quantity). */
+export function returnLinesValue(
+  lines: ReadonlyArray<{ quantity: Prisma.Decimal; unitPrice: Prisma.Decimal | null; lineTotal: Prisma.Decimal | null }>,
+): Prisma.Decimal {
+  return lines.reduce((sum, l) => {
+    if (l.lineTotal != null) return sum.add(l.lineTotal);
+    if (l.unitPrice != null) return sum.add(l.unitPrice.mul(l.quantity));
+    return sum;
+  }, new Prisma.Decimal(0));
+}
+
 /** FIN-0042: COD generation failed: the reason is stored and finance writers are notified. */
 export async function recordCodGenerationFailure(
   db: Tx,

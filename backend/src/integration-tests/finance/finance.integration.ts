@@ -17,6 +17,8 @@ import {
   rollBackReturnCodInTx,
 } from '../../modules/cod/cod-lifecycle';
 import { CodRecordsService } from '../../modules/cod/cod-records.service';
+import { ExpectedReturnHoldService } from '../../modules/inventory/expected-return-hold.service';
+import { ShippingAutoReturnService } from '../../modules/shipping/shipping-auto-return.service';
 import { ProductsService } from '../../modules/products/products.service';
 import { ClientBillingService } from '../../modules/client-portal/billing/client-billing.service';
 import { FINANCE_RLS_TABLES } from '../../modules/finance/finance-rls-tables';
@@ -747,6 +749,63 @@ async function returnPendingReceiptKeepsCod() {
   }
 }
 
+/**
+ * The real "Confirm return receipt" service call (owner report, OMS-2026-00147): a return of part of
+ * the order lowers the COD and puts the order back to Delivered; returning the rest marks it returned.
+ * Stock movements are stubbed: this case checks the order and COD outcome only.
+ */
+async function confirmReceiptOfPartialThenRest() {
+  const f = await createDeliveredCodOrder(prisma, { codAmount: '10.00' });
+  try {
+    const admin = await staff('super_admin');
+    await prisma.omsOrderLine.updateMany({
+      where: { omsOrderId: f.orderId },
+      data: { requestedQuantity: new Prisma.Decimal(2), unitPrice: new Prisma.Decimal(5), lineTotal: new Prisma.Decimal(10) },
+    });
+    const location = await prisma.location.findFirstOrThrow({ where: { status: 'active' }, select: { id: true } });
+    const svc = new ShippingAutoReturnService(
+      prisma as never,
+      { emitOmsOrderEvent: () => undefined, emitOmsReturnEvent: () => undefined } as never,
+      { upsertPositiveWithMeta: async () => undefined } as never,
+      { appendIfAbsent: async () => undefined } as never,
+      cod as never,
+      new ExpectedReturnHoldService(prisma as never),
+    );
+    const startReturn = async () => {
+      const ret = await createReturn(f.orderId);
+      await prisma.omsReturnLine.create({
+        data: { omsReturnId: ret.id, productId: f.productId, quantity: 1, unitPrice: 5, lineTotal: 5, lineNumber: 1 },
+      });
+      const before = await prisma.omsOrder.findUniqueOrThrow({ where: { id: f.orderId }, select: { status: true } });
+      await prisma.omsOrder.update({ where: { id: f.orderId }, data: { status: 'return_pending_receipt' } });
+      await prisma.omsOrderEvent.create({
+        data: {
+          omsOrderId: f.orderId, companyId: FINANCE_TEST_COMPANY_ID, eventType: 'oms.return_pending_receipt',
+          createdBy: admin.id, payload: { omsReturnId: ret.id, previousStatus: before.status },
+        },
+      });
+      return ret.id;
+    };
+
+    const first = await svc.confirmWarehouseReturnReceipt(admin, await startReturn(), undefined, location.id);
+    assert.equal(first.success, true, first.message);
+    let order = await prisma.omsOrder.findUniqueOrThrow({ where: { id: f.orderId } });
+    assert.equal(order.status, 'delivered', 'a partial return puts the order back to Delivered');
+    let rec = await cod.findById(f.codRecordId, admin);
+    assert.equal(rec.status, 'pending', 'the COD stays active');
+    assert.equal(rec.currentAmount, '5', 'the COD is lowered by the returned line');
+
+    const second = await svc.confirmWarehouseReturnReceipt(admin, await startReturn(), undefined, location.id);
+    assert.equal(second.success, true, second.message);
+    order = await prisma.omsOrder.findUniqueOrThrow({ where: { id: f.orderId } });
+    assert.equal(order.status, 'returned', 'returning the rest marks the order returned');
+    rec = await cod.findById(f.codRecordId, admin);
+    assert.equal(rec.status, 'returned');
+  } finally {
+    await f.cleanup();
+  }
+}
+
 const cases = [
   { name: 'FIN-0007 harness connects to the seeded database', run: harnessConnects },
   {
@@ -781,6 +840,7 @@ const cases = [
   { name: 'FIN-0049 a manual COD correction needs a reason, an active COD and leaves the amount above 0', run: manualAdjustmentNeedsReasonAndActiveCod },
   { name: 'FIN-0054 the client COD report hides an invalidated COD', run: clientReportHidesInvalidatedAndReturnedTotals },
   { name: 'FIN-0047 a return waiting for receipt keeps the COD; delivered again keeps the same record', run: returnPendingReceiptKeepsCod },
+  { name: 'FIN-0050 confirming receipt of a partial return lowers the COD and keeps the order delivered; the rest marks it returned', run: confirmReceiptOfPartialThenRest },
 ];
 
 async function main() {
