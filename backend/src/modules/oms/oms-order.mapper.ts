@@ -183,6 +183,17 @@ export function omsStatusChangedAt(order: OmsOrderWithRelations): Date | null {
   return own ?? order.updatedAt ?? null;
 }
 
+/**
+ * FIN-0222: a delivered order with a completed return was delivered only partly. A badge, not a
+ * status: the order stays Delivered.
+ */
+export function isPartiallyDelivered(order: {
+  status: string;
+  omsReturns?: Array<{ status?: string | null }> | null;
+}): boolean {
+  return order.status === 'delivered' && (order.omsReturns ?? []).some((r) => r.status === 'completed');
+}
+
 export function serializeOmsOrderListItem(order: OmsOrderWithRelations) {
   const carrierName = resolveShippingCarrierName(order);
   const explicitMethod = order.shippingMethod ?? order.outboundOrder?.shippingMethod ?? null;
@@ -196,6 +207,7 @@ export function serializeOmsOrderListItem(order: OmsOrderWithRelations) {
     id: order.id,
     orderNumber: order.orderNumber,
     status: order.status,
+    partiallyDelivered: isPartiallyDelivered(order),
     /** M2-07: may this order's waybill be printed now, and why not (the server's one rule). */
     waybill: waybillEligibilityForOrder(order),
     carrier: carrierName,
@@ -281,6 +293,7 @@ export function serializeOmsOrder(order: OmsOrderWithRelations) {
   );
   return {
     ...order,
+    partiallyDelivered: isPartiallyDelivered(order),
     deliveryFailedAt: (order as any).deliveryFailedAt ?? null,
     activeReturn: activeReturn
       ? {

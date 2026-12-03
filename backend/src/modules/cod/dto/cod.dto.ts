@@ -1,4 +1,4 @@
-import { Type } from 'class-transformer';
+import { Transform, Type } from 'class-transformer';
 import {
   IsDateString,
   IsEnum,
@@ -7,6 +7,7 @@ import {
   IsOptional,
   IsString,
   MaxLength,
+  MinLength,
 } from 'class-validator';
 import { CodRecordStatus } from '@prisma/client';
 
@@ -67,14 +68,19 @@ export class ListCodRecordsQueryDto extends PaginationDto {
   format?: 'xlsx' | 'csv';
 }
 
+export const COD_ADJUSTMENT_REASON_MESSAGE =
+  'A reason is required to correct the COD amount. / يجب ذكر سبب تعديل مبلغ الدفع عند الاستلام.';
+
 export class CreateCodAdjustmentDto {
   @IsNumber({ maxDecimalPlaces: 4 })
   amount!: number;
 
-  @IsOptional()
-  @IsString()
+  /** FIN-0049: a correction of the current amount always says why. */
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
+  @IsString({ message: COD_ADJUSTMENT_REASON_MESSAGE })
+  @MinLength(3, { message: COD_ADJUSTMENT_REASON_MESSAGE })
   @MaxLength(500)
-  reason?: string;
+  reason!: string;
 }
 
 /** FIN-0043: staff set only Pending or Available. */

@@ -63,7 +63,7 @@ export type CodFinancialRow = {
   originalAmount: string;
   currentAmount: string;
   currency: string;
-  status: 'pending' | 'available' | 'paid_out' | 'returned';
+  status: 'pending' | 'available' | 'paid_out' | 'returned' | 'invalidated' | 'settled';
   carrierCollectedAt: string | null;
   carrierRemittedAt: string | null;
   remittanceReference: string | null;

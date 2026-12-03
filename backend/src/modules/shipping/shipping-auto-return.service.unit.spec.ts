@@ -43,6 +43,10 @@ describe('ShippingAutoReturnService', () => {
       omsOrderEvent: {
         create: jest.fn(),
       },
+      codRecord: {
+        findUnique: jest.fn().mockResolvedValue(null),
+        update: jest.fn(),
+      },
       $transaction: jest.fn((cb) => cb(prismaMock)),
     };
 
@@ -267,9 +271,12 @@ describe('ShippingAutoReturnService', () => {
           companyId: 'comp-1',
           outboundOrderId: 'out-1',
           outboundOrder: { id: 'out-1' },
+          lines: [{ productId: 'prod-1', requestedQuantity: 2 }],
         },
       };
       prismaMock.omsReturn.findUnique.mockResolvedValueOnce(omsReturn);
+      // Every ordered unit came back: a full return.
+      prismaMock.omsReturnLine.findMany.mockResolvedValueOnce([{ productId: 'prod-1', quantity: 2 }]);
       prismaMock.stockReservation.findFirst.mockResolvedValueOnce({
         location: { warehouseId: 'wh-1' },
       });
@@ -327,8 +334,8 @@ describe('ShippingAutoReturnService', () => {
         }),
       );
 
-      // COD return synced
-      expect(codRecordsMock.markReturnedForOrder).toHaveBeenCalledWith('ord-1', user);
+      // FIN-0046: the COD is marked returned inside the same transaction
+      expect(prismaMock.codRecord.findUnique).toHaveBeenCalledWith({ where: { omsOrderId: 'ord-1' } });
     });
 
     it('does not restock twice when the return is already completed', async () => {

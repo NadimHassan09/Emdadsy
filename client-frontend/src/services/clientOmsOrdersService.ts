@@ -71,6 +71,8 @@ export interface ClientOmsOrderListItem {
   createdAt: string;
   updatedAt: string;
   needsInformation?: boolean;
+  /** FIN-0222: delivered, with a completed return (a badge; the status stays Delivered). */
+  partiallyDelivered?: boolean;
   /** M2-02a: products in the order. */
   contents?: ClientOrderContentsLine[];
   /** M2-02a: latest movement, cleaned of carrier names by the server. */
@@ -132,6 +134,7 @@ export interface ClientOmsOrderDetail {
   revertCancelToStatus?: string | null;
   canRevertCancel?: boolean;
   needsInformation?: boolean;
+  partiallyDelivered?: boolean;
   importBatchId?: string | null;
   company?: { id: string; name: string } | null;
   linkedOutboundOrder?: { id: string; orderNumber: string; status: string } | null;

@@ -1,4 +1,4 @@
-import { OmsOrderStatus } from '@prisma/client';
+import { OmsOrderStatus, Prisma } from '@prisma/client';
 
 /** Raw OMS statuses that may start / complete a return request. */
 export const OMS_RETURN_ELIGIBLE_STATUSES: ReadonlySet<OmsOrderStatus> = new Set([
@@ -14,4 +14,23 @@ export function isOmsReturnEligibleStatus(
 ): boolean {
   if (!status) return false;
   return OMS_RETURN_ELIGIBLE_STATUSES.has(status as OmsOrderStatus);
+}
+
+/**
+ * FIN-0050: the order status recorded when its return started (from the `oms.return_pending_receipt`
+ * event), so a partial return can put the order back (Delivered when unknown).
+ */
+export async function omsStatusBeforeReturn(
+  tx: Prisma.TransactionClient,
+  omsOrderId: string,
+): Promise<OmsOrderStatus> {
+  const ev = await tx.omsOrderEvent.findFirst({
+    where: { omsOrderId, eventType: 'oms.return_pending_receipt' },
+    orderBy: { createdAt: 'desc' },
+    select: { payload: true },
+  });
+  const prev = (ev?.payload as { previousStatus?: string } | null)?.previousStatus;
+  return prev && prev in OmsOrderStatus && prev !== OmsOrderStatus.return_pending_receipt
+    ? (prev as OmsOrderStatus)
+    : OmsOrderStatus.delivered;
 }

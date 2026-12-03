@@ -563,3 +563,29 @@ Rules:
   removed. Every order needs an amount above 0 (a COD of 0 or below is never accepted, from the
   client or from staff), whatever its payment method.
 - Approved by / date: owner, 2026-12-03 (PR #29 review).
+
+## D-028 Milestone 4 delegated decisions
+- Status: approved
+- Date proposed: 2026-12-03
+- Tree nodes: FIN-0041, FIN-0042, FIN-0044, FIN-0046, FIN-0047, FIN-0048, FIN-0049, FIN-0050, FIN-0051, FIN-0054, FIN-0222
+- Decision: (1) `invalidated` and `settled` are new COD record statuses written only by the system;
+  staff still set only Pending and Available (FIN-0043); (2) a delivery revert, or a return rolled
+  back to before delivery, marks the record invalidated with reason, who and when; it is never
+  deleted, leaves every total and the client COD views, and a later delivery brings the same record
+  back as Pending (D-002); (3) a rolled back return keeps its COD adjustment and adds one linked
+  counter-entry (never a delete); (4) a paid out (legacy) or settled COD is locked: revert, return
+  and manual correction are refused with a clear message; (5) every COD generation failure stores its
+  reason on the order (`codGenerationError`), notifies finance writers (super_admin, finance) and is
+  retried with Retry COD by a finance writer; (6) a return's COD change runs in the same transaction
+  as the return completion, so a COD error leaves the return not completed and visible for retry;
+  (7) the order's legacy `codStatus` is always derived from the COD record (D-001) and is empty for a
+  returned or invalidated COD; (8) a manual correction needs a reason of at least 3 characters and is
+  refused on a returned or invalidated COD as well; (9) "Partially delivered" is a badge on a
+  Delivered order with at least one completed return, in admin and client lists and details; the
+  status stays Delivered; (10) the old client finance COD list (retired in Milestone 13) hides
+  invalidated records from clients; its pending balance already counts only Pending.
+  (11) Owner review fixes: the COD record page has a **Correct amount** form (new amount and reason;
+  finance writers only, Pending or Available COD only) and a correction must leave the COD above 0
+  (D-027); a return of a lot-tracked product finds the shipped lot from the picking ledger when the
+  reservation was already released (the latest picked lot is used).
+- Approved by / date: delegated by the owner's working rule D-024, 2026-12-03.

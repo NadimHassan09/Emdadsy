@@ -24,7 +24,16 @@ import { PrismaService } from '../../common/prisma/prisma.service';
 import { withTenantRls } from '../../common/prisma/tenant-rls';
 import { resolveBranding } from '../../pdf/branding';
 import { PdfService } from '../../pdf/pdf.service';
-import { CreateCodAdjustmentDto } from './dto/cod.dto';
+import { COD_ADJUSTMENT_REASON_MESSAGE, CreateCodAdjustmentDto } from './dto/cod.dto';
+import {
+  CodLockedError,
+  applyReturnAdjustmentInTx,
+  invalidateCodInTx,
+  legacyOrderCodStatus,
+  markCodReturnedInTx,
+  reactivateCodInTx,
+  recordCodGenerationFailure,
+} from './cod-lifecycle';
 import { ListCodRecordsQueryDto } from './dto/list-cod-records-query.dto';
 import { RealtimeService } from '../realtime/realtime.service';
 import { buildTabularExport } from '../../common/utils/tabular-export.util';
@@ -82,6 +91,8 @@ function serialize(record: {
   updatedAt: Date;
   availableAt: Date | null;
   paidOutAt: Date | null;
+  invalidatedAt?: Date | null;
+  invalidationReason?: string | null;
   company?: { id: string; name: string } | null;
   omsOrder?: {
     id: string;
@@ -102,6 +113,7 @@ function serialize(record: {
     amount: Prisma.Decimal;
     reason: string | null;
     omsReturnId: string | null;
+    reversesAdjustmentId?: string | null;
     createdAt: Date;
     createdBy: string;
   }>;
@@ -127,11 +139,14 @@ function serialize(record: {
     updatedAt: record.updatedAt,
     availableAt: record.availableAt,
     paidOutAt: record.paidOutAt,
+    invalidatedAt: record.invalidatedAt ?? null,
+    invalidationReason: record.invalidationReason ?? null,
     adjustments: record.adjustments.map((a) => ({
       id: a.id,
       amount: a.amount.toString(),
       reason: a.reason,
       omsReturnId: a.omsReturnId,
+      reversesAdjustmentId: a.reversesAdjustmentId ?? null,
       createdAt: a.createdAt,
       createdBy: a.createdBy,
     })),
@@ -402,23 +417,38 @@ export class CodRecordsService {
       include: INCLUDE,
     });
     if (existing) {
+      // FIN-0044: delivered again after a revert: the same record comes back as Pending.
+      if (existing.status === CodRecordStatus.invalidated) {
+        await withTenantRls(this.prisma, user, (tx) =>
+          reactivateCodInTx(tx, { omsOrderId, actor: user, reason: 'Delivered again' }),
+        );
+        const again = await this.prisma.codRecord.findUniqueOrThrow({ where: { omsOrderId }, include: INCLUDE });
+        this.realtime.emitCodUpdated(order.companyId, { orderId: omsOrderId, codRecordId: again.id, status: again.status });
+        return serialize(again);
+      }
       await this.prisma.omsOrder.update({
         where: { id: omsOrderId },
-        data: { codGenerationStatus: CodGenerationStatus.ok },
+        data: { codGenerationStatus: CodGenerationStatus.ok, codGenerationError: null },
       });
       return serialize(existing);
     }
 
+    // FIN-0042: every reason COD cannot be created is stored on the order and staff are notified.
+    const fail = async (message: string): Promise<never> => {
+      await recordCodGenerationFailure(this.prisma, order, message);
+      throw new BadRequestException(message);
+    };
+
     // Prefer stored COD (merchandise). Do not fall back to order.subtotal (includes shipping fee / billing).
     const amount = order.codAmount ?? new Prisma.Decimal(0);
-    if (amount.isZero()) {
-      throw new BadRequestException('COD amount is zero; cannot generate COD record.');
+    if (amount.lte(0)) {
+      return fail('The COD amount is 0, so no COD record was created. Correct the item prices first.');
     }
 
     // The finance account is USD only: convert the COD to USD before it counts as pending.
     const accountAmount = toAccountAmount(amount, order.currency, await readManagedUsdToSypRate(this.prisma));
     if (!accountAmount) {
-      throw new BadRequestException(
+      return fail(
         'No USD/SYP exchange rate is available, so this SYP COD cannot be added to the client account. Set the rate on Shipping Companies first.',
       );
     }
@@ -454,7 +484,8 @@ export class CodRecordsService {
           where: { id: omsOrderId },
           data: {
             codGenerationStatus: CodGenerationStatus.ok,
-            codStatus: 'pending',
+            codGenerationError: null,
+            codStatus: legacyOrderCodStatus(CodRecordStatus.pending),
           },
         });
         await this.recordEvent(tx, {
@@ -484,10 +515,11 @@ export class CodRecordsService {
           return serialize(again);
         }
       }
-      await this.prisma.omsOrder.update({
-        where: { id: omsOrderId },
-        data: { codGenerationStatus: CodGenerationStatus.failed },
-      });
+      await recordCodGenerationFailure(
+        this.prisma,
+        order,
+        `COD could not be created: ${err instanceof Error ? err.message : String(err)}`,
+      );
       throw err;
     }
   }
@@ -498,79 +530,38 @@ export class CodRecordsService {
   }
 
   /**
-   * Delivery revert voids the COD record so it no longer appears to admin/client,
-   * and so a later Mark delivered can regenerate cleanly (unique omsOrderId).
+   * FIN-0044 (D-002): a delivery revert invalidates the COD record (reason, who, when). It is never
+   * deleted; it leaves every total, and a later delivery brings the same record back as Pending.
    */
   async voidForDeliveryRevert(user: AuthPrincipal, omsOrderId: string, reason: string) {
     const order = await this.prisma.omsOrder.findUnique({ where: { id: omsOrderId } });
     if (!order) throw new NotFoundException('OMS order not found.');
     this.companyAccess.validateResourceOwnership(user, order);
 
-    const existing = await this.prisma.codRecord.findUnique({
-      where: { omsOrderId },
-      include: { adjustments: true },
-    });
-    if (!existing) {
-      await this.prisma.omsOrder.update({
-        where: { id: omsOrderId },
-        data: {
-          codGenerationStatus: CodGenerationStatus.none,
-          codStatus: order.paymentMethod === 'COD' ? 'pending' : null,
-          codCollectedAt: null,
-          codRemittedAt: null,
-        },
+    let result: { codRecordId: string } | null;
+    try {
+      result = await withTenantRls(this.prisma, user, async (tx) => {
+        const done = await invalidateCodInTx(tx, { omsOrderId, actor: user, reason });
+        if (!done) {
+          await tx.omsOrder.update({
+            where: { id: omsOrderId },
+            data: { codGenerationStatus: CodGenerationStatus.none, codGenerationError: null, codStatus: null },
+          });
+        }
+        return done;
       });
-      return null;
+    } catch (err) {
+      if (err instanceof CodLockedError) throw new InvalidStateException(err.message);
+      throw err;
     }
-
-    if (existing.status === CodRecordStatus.paid_out) {
-      throw new InvalidStateException(
-        'Cannot revert delivery while COD is paid out. Reverse payout first.',
-      );
-    }
-
-    await withTenantRls(this.prisma, user, async (tx) => {
-      await tx.codRecord.delete({ where: { id: existing.id } });
-      if (existing.status === CodRecordStatus.pending) {
-        await tx.clientFinancialAccount.updateMany({
-          where: { companyId: existing.companyId },
-          data: {
-            pendingBalance: {
-              decrement:
-                existing.accountAmount ??
-                (isSyrianPound(existing.currency) ? new Prisma.Decimal(0) : existing.originalAmount),
-            },
-          },
-        });
-      }
-      await tx.omsOrder.update({
-        where: { id: omsOrderId },
-        data: {
-          codGenerationStatus: CodGenerationStatus.none,
-          codStatus: order.paymentMethod === 'COD' ? 'pending' : null,
-          codCollectedAt: null,
-          codRemittedAt: null,
-        },
-      });
-      await this.recordEvent(tx, {
-        omsOrderId,
-        companyId: order.companyId,
-        eventType: 'cod.voided_on_delivery_revert',
-        createdBy: user.id,
-        payload: {
-          previousCodRecordId: existing.id,
-          previousAmount: existing.originalAmount.toString(),
-          reason,
-        },
-      });
-    });
+    if (!result) return null;
 
     this.realtime.emitCodUpdated(order.companyId, {
       orderId: omsOrderId,
-      codRecordId: existing.id,
-      status: 'voided',
+      codRecordId: result.codRecordId,
+      status: CodRecordStatus.invalidated,
     });
-    return { voided: true as const, previousCodRecordId: existing.id };
+    return { invalidated: true as const, codRecordId: result.codRecordId };
   }
 
   /**
@@ -795,7 +786,7 @@ export class CodRecordsService {
     const now = new Date();
     const availableAt = status === 'available' ? existing.availableAt ?? now : null;
     const paidOutAt = null;
-    const legacyCodStatus = status === 'available' ? 'collected' : 'pending';
+    const legacyCodStatus = legacyOrderCodStatus(status);
 
     const updated = await withTenantRls(this.prisma, user, async (tx) => {
       const row = await tx.codRecord.update({
@@ -855,11 +846,28 @@ export class CodRecordsService {
     if (existing.status === CodRecordStatus.paid_out) {
       throw new InvalidStateException('Cannot adjust a paid-out COD record.');
     }
+    if (existing.status === CodRecordStatus.settled) {
+      throw new InvalidStateException('Cannot adjust a settled COD record.');
+    }
     if (existing.status === CodRecordStatus.returned) {
       throw new InvalidStateException('Cannot adjust a returned COD record.');
     }
+    if (existing.status === CodRecordStatus.invalidated) {
+      throw new InvalidStateException('Cannot adjust an invalidated COD record (its delivery was reverted).');
+    }
 
-    const reason = dto.reason?.trim() || 'Manual adjustment';
+    // FIN-0049: never a default reason.
+    const reason = dto.reason?.trim() ?? '';
+    if (reason.length < 3) throw new BadRequestException(COD_ADJUSTMENT_REASON_MESSAGE);
+    // D-027: a COD is never 0 or below, so a correction must leave it above 0.
+    const sums = await this.prisma.codAdjustment.aggregate({ where: { codRecordId: id }, _sum: { amount: true } });
+    const nextAmount = existing.originalAmount.plus(sums._sum.amount ?? 0).plus(dto.amount);
+    if (new Prisma.Decimal(dto.amount).isZero()) {
+      throw new BadRequestException('The correction does not change the COD amount.');
+    }
+    if (nextAmount.lte(0)) {
+      throw new BadRequestException('The COD amount must stay above 0. For a full return, complete the return instead.');
+    }
     const updated = await withTenantRls(this.prisma, user, async (tx) => {
       const before = await tx.codRecord.findUnique({ where: { id }, include: INCLUDE });
       await tx.codAdjustment.create({
@@ -895,8 +903,8 @@ export class CodRecordsService {
   }
 
   /**
-   * Idempotent COD adjustment from completed OMS return (negative amount).
-   * When current balance reaches zero (full return), status becomes `returned`.
+   * Idempotent COD adjustment from a completed OMS return (negative amount). Used for retries;
+   * the return flows call `applyReturnAdjustmentInTx` inside their own transaction (FIN-0046).
    */
   async createReturnAdjustment(params: {
     user: AuthPrincipal;
@@ -906,125 +914,36 @@ export class CodRecordsService {
     amount: Prisma.Decimal;
     reason?: string;
   }) {
-    const existingAdj = await this.prisma.codAdjustment.findUnique({
-      where: { omsReturnId: params.omsReturnId },
-    });
-    if (existingAdj) {
-      await this.syncReturnedStatusIfNeeded(params.omsOrderId, params.user);
-      const record = await this.prisma.codRecord.findUnique({
-        where: { id: existingAdj.codRecordId },
-        include: INCLUDE,
-      });
-      return record ? serialize(record) : null;
-    }
-
-    const cod = await this.prisma.codRecord.findUnique({
-      where: { omsOrderId: params.omsOrderId },
-      include: { adjustments: true },
-    });
-    if (!cod) {
-      throw new BadRequestException(
-        'No COD record for this order; cannot create return adjustment.',
-      );
-    }
-
-    const signed = params.amount.isPositive()
-      ? params.amount.negated()
-      : params.amount;
-
-    const updated = await withTenantRls(this.prisma, params.user, async (tx) => {
-      await tx.codAdjustment.create({
-        data: {
-          codRecordId: cod.id,
-          omsReturnId: params.omsReturnId,
-          amount: signed,
-          reason: params.reason?.trim() || 'OMS return completed',
-          createdBy: params.user.id,
-        },
-      });
-      await this.recordEvent(tx, {
+    const done = await withTenantRls(this.prisma, params.user, async (tx) => {
+      const res = await applyReturnAdjustmentInTx(tx, {
+        omsReturnId: params.omsReturnId,
         omsOrderId: params.omsOrderId,
-        companyId: params.companyId,
-        eventType: 'cod.adjustment_created',
-        createdBy: params.user.id,
-        payload: {
-          omsReturnId: params.omsReturnId,
-          amount: signed.toString(),
-        },
+        amount: params.amount,
+        reason: params.reason,
+        actor: params.user,
       });
-
-      return tx.codRecord.findUnique({ where: { id: cod.id }, include: INCLUDE });
+      const order = await tx.omsOrder.findUnique({ where: { id: params.omsOrderId }, select: { status: true } });
+      if (order?.status === OmsOrderStatus.returned) {
+        await markCodReturnedInTx(tx, { omsOrderId: params.omsOrderId, actor: params.user, reason: 'oms_status_returned' });
+      }
+      return res;
     });
-
-    if (updated) {
-      this.realtime.emitCodUpdated(updated.companyId, {
-        orderId: updated.omsOrderId,
-        codRecordId: updated.id,
-        status: updated.status,
-      });
+    if (!done) return null;
+    const record = await this.prisma.codRecord.findUnique({ where: { id: done.codRecordId }, include: INCLUDE });
+    if (record) {
+      this.realtime.emitCodUpdated(record.companyId, { orderId: record.omsOrderId, codRecordId: record.id, status: record.status });
     }
-
-    // After a return adjustment, sync COD only if OMS is already returned
-    // (or will be marked returned by maybeMarkOmsFullyReturned → markReturnedForOrder).
-    await this.syncReturnedStatusIfNeeded(params.omsOrderId, params.user);
-
-    return serialize(updated!);
+    return record ? serialize(record) : null;
   }
 
-  /**
-   * Mark COD as returned when the OMS order is fully returned (even if COD
-   * amount was already zero / no further adjustment).
-   */
+  /** Marks COD as returned when the OMS order is fully returned (used for retries). */
   async markReturnedForOrder(omsOrderId: string, user: AuthPrincipal) {
-    return this.syncReturnedStatusIfNeeded(omsOrderId, user, true);
-  }
-
-  private async syncReturnedStatusIfNeeded(
-    omsOrderId: string,
-    user: AuthPrincipal,
-    force = false,
-  ) {
-    const cod = await this.prisma.codRecord.findUnique({
-      where: { omsOrderId },
-      include: { adjustments: true, omsOrder: { select: { status: true } } },
-    });
-    if (!cod || cod.status === CodRecordStatus.returned) return null;
-
-    const shouldReturn =
-      force || cod.omsOrder?.status === OmsOrderStatus.returned;
-
-    if (!shouldReturn) return null;
-
-    const updated = await withTenantRls(this.prisma, user, async (tx) => {
-      const row = await tx.codRecord.update({
-        where: { id: cod.id },
-        data: {
-          status: CodRecordStatus.returned,
-          availableAt: null,
-          paidOutAt: null,
-        },
-        include: INCLUDE,
-      });
-      await this.recordEvent(tx, {
-        omsOrderId,
-        companyId: cod.companyId,
-        eventType: 'cod.status_changed',
-        createdBy: user.id,
-        payload: {
-          from: cod.status,
-          to: CodRecordStatus.returned,
-          codRecordId: cod.id,
-          reason: force ? 'oms_order_returned' : 'oms_status_returned',
-        },
-      });
-      return row;
-    });
-
-    this.realtime.emitCodUpdated(updated.companyId, {
-      orderId: updated.omsOrderId,
-      codRecordId: updated.id,
-      status: updated.status,
-    });
-    return serialize(updated);
+    const done = await withTenantRls(this.prisma, user, (tx) =>
+      markCodReturnedInTx(tx, { omsOrderId, actor: user, reason: 'oms_order_returned' }),
+    );
+    if (!done) return null;
+    const record = await this.prisma.codRecord.findUniqueOrThrow({ where: { id: done.codRecordId }, include: INCLUDE });
+    this.realtime.emitCodUpdated(record.companyId, { orderId: record.omsOrderId, codRecordId: record.id, status: record.status });
+    return serialize(record);
   }
 }

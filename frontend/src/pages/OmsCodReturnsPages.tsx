@@ -15,7 +15,7 @@ import type { Tone } from '@ds';
 import { useAuth } from '../auth/AuthContext';
 import { getReturnStatusOptions, getReturnStatusDisplay, RETURN_STATUS_TONE } from '../lib/oms-return-status';
 import { CompaniesApi } from '../api/companies';
-import type { CodRecord, CodRecordStatus, OmsReturn } from '../api/oms';
+import { COD_STATUS_LABELS, type CodRecord, type CodRecordStatus, type OmsReturn } from '../api/oms';
 import { CodApi, OmsReturnsApi } from '../api/oms';
 import { AdminListPageShell } from '../components/AdminListPageShell';
 import { Button } from '../components/Button';
@@ -85,8 +85,10 @@ function fmtMoney(value: string | null | undefined, currency?: string | null): s
 const COD_RECORD_STATUS_OPTIONS: { value: CodRecordStatus; label: string }[] = [
   { value: 'pending', label: 'Pending' },
   { value: 'available', label: 'Available' },
-  { value: 'paid_out', label: 'Paid out' },
+  { value: 'paid_out', label: COD_STATUS_LABELS.paid_out.en },
   { value: 'returned', label: 'Returned' },
+  { value: 'invalidated', label: COD_STATUS_LABELS.invalidated.en },
+  { value: 'settled', label: 'Settled' },
 ];
 
 /** FIN-0043: the only statuses staff can choose (single, bulk, scan). */
@@ -102,6 +104,8 @@ const COD_STATUS_TONE: Record<CodRecordStatus, Tone> = {
   available: 'brand',
   paid_out: 'success',
   returned: 'danger',
+  invalidated: 'neutral',
+  settled: 'success',
 };
 
 const COD_STATUS_SELECT_CLASS: Record<CodRecordStatus, string> = {
@@ -113,6 +117,10 @@ const COD_STATUS_SELECT_CLASS: Record<CodRecordStatus, string> = {
     'border-emerald-300 bg-emerald-50 text-emerald-900 dark:border-emerald-700/60 dark:bg-emerald-950/40 dark:text-emerald-100',
   returned:
     'border-rose-300 bg-rose-50 text-rose-900 dark:border-rose-700/60 dark:bg-rose-950/40 dark:text-rose-100',
+  invalidated:
+    'border-slate-300 bg-slate-50 text-slate-700 dark:border-slate-600 dark:bg-slate-800/60 dark:text-slate-200',
+  settled:
+    'border-teal-300 bg-teal-50 text-teal-900 dark:border-teal-700/60 dark:bg-teal-950/40 dark:text-teal-100',
 };
 
 
@@ -201,7 +209,7 @@ export function OmsCodPage() {
       },
       {
         value: 'paid_out',
-        label: isArabic ? 'تم الصرف' : 'Paid out',
+        label: isArabic ? COD_STATUS_LABELS.paid_out.ar : COD_STATUS_LABELS.paid_out.en,
         count: counts?.paid_out,
         ...STATUS_CARD_TONES.emerald,
       },
@@ -210,6 +218,12 @@ export function OmsCodPage() {
         label: isArabic ? 'مرتجع' : 'Returned',
         count: counts?.returned,
         ...STATUS_CARD_TONES.rose,
+      },
+      {
+        value: 'invalidated',
+        label: isArabic ? COD_STATUS_LABELS.invalidated.ar : COD_STATUS_LABELS.invalidated.en,
+        count: counts?.invalidated,
+        ...STATUS_CARD_TONES.slate,
       },
     ],
     [counts, isArabic],

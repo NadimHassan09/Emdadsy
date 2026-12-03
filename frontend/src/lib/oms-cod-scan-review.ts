@@ -1,4 +1,4 @@
-import { CodApi, type CodRecordStatus } from '../api/oms';
+import { CodApi, COD_STATUS_LABELS, type CodRecordStatus } from '../api/oms';
 import { errorText, type ApplyOutcome, type LookupOutcome, type ReviewEntry } from './scanner/scan-review';
 
 /**
@@ -7,12 +7,7 @@ import { errorText, type ApplyOutcome, type LookupOutcome, type ReviewEntry } fr
  */
 export const COD_SCAN_STATUSES = ['pending', 'available'] as const satisfies readonly CodRecordStatus[];
 
-const LABELS: Record<CodRecordStatus, { en: string; ar: string }> = {
-  pending: { en: 'Pending', ar: 'معلق' },
-  available: { en: 'Available', ar: 'متاح' },
-  paid_out: { en: 'Paid out', ar: 'تم الصرف' },
-  returned: { en: 'Returned', ar: 'مرتجع' },
-};
+const LABELS = COD_STATUS_LABELS;
 
 export function codStatusLabel(status: string, isArabic: boolean): string {
   const l = LABELS[status as CodRecordStatus];

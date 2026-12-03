@@ -303,6 +303,8 @@ export class FinancialCodService {
     const where: Prisma.CodRecordWhereInput = {
       ...(companyIdFilter ? { companyId: companyIdFilter } : {}),
       ...(params.status ? { status: params.status as any } : {}),
+      // FIN-0044: a client never sees a COD whose delivery was reverted.
+      ...(user?.companyId ? { NOT: { status: 'invalidated' as const } } : {}),
       ...(params.search
         ? {
             OR: [

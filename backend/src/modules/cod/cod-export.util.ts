@@ -114,6 +114,7 @@ export function summarizeCodRecords(records: CodExportRecord[]): CodExportSummar
     row.recordCount += 1;
     switch (record.status) {
       case 'paid_out':
+      case 'settled':
         row.collected += amount;
         row.paidOut += amount;
         break;
@@ -143,8 +144,12 @@ export function collectionStatusLabel(status: CodExportStatus): string {
     case 'available':
     case 'paid_out':
       return 'Collected';
+    case 'settled':
+      return 'Collected';
     case 'returned':
       return 'Returned';
+    case 'invalidated':
+      return 'Invalidated (delivery reverted)';
     case 'pending':
     default:
       return 'Not collected';
@@ -152,7 +157,8 @@ export function collectionStatusLabel(status: CodExportStatus): string {
 }
 
 export function payoutStatusLabel(status: CodExportStatus): string {
-  return status === 'paid_out' ? 'Paid out' : 'Not paid out';
+  if (status === 'settled') return 'Settled';
+  return status === 'paid_out' ? 'Paid out before settlements' : 'Not paid out';
 }
 
 export function excelDate(value: Date | string | null | undefined): Date | string {

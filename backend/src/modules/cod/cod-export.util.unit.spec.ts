@@ -103,7 +103,7 @@ describe('COD Excel export helpers', () => {
     expect(collectionStatusLabel('available')).toBe('Collected');
     expect(collectionStatusLabel('paid_out')).toBe('Collected');
     expect(collectionStatusLabel('pending')).toBe('Not collected');
-    expect(payoutStatusLabel('paid_out')).toBe('Paid out');
+    expect(payoutStatusLabel('paid_out')).toBe('Paid out before settlements');
     expect(payoutStatusLabel('available')).toBe('Not paid out');
   });
 

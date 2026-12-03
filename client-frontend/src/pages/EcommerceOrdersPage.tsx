@@ -883,6 +883,11 @@ export function EcommerceOrdersPage(): ReactElement {
                                 {t('Incomplete Order')}
                               </StatusBadge>
                             ) : null}
+                            {row.partiallyDelivered ? (
+                              <StatusBadge status="pending" isArabic={isArabic}>
+                                {isArabic ? 'سُلّم جزئياً' : 'Partially delivered'}
+                              </StatusBadge>
+                            ) : null}
                           </div>
                         </td>
                         <td className="px-5 py-3.5 text-text-body">{row.recipientName || '—'}</td>

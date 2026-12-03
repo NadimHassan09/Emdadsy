@@ -60,10 +60,15 @@ describe('OmsReturnsService - rollbackReturn', () => {
         findUnique: jest.fn(),
         findMany: jest.fn(),
         delete: jest.fn(),
+        create: jest.fn(),
       },
       codRecord: {
         findUnique: jest.fn(),
+        findUniqueOrThrow: jest.fn(),
         update: jest.fn(),
+      },
+      clientFinancialAccount: {
+        updateMany: jest.fn(),
       },
       inventoryLedger: {
         findFirst: jest.fn().mockResolvedValue(null),
@@ -343,13 +348,18 @@ describe('OmsReturnsService - rollbackReturn', () => {
         id: 'adj-1',
         codRecordId: 'cod-1',
         amount: new Prisma.Decimal('-50000'),
+        reversedBy: null,
       });
       prismaMock.codAdjustment.findMany.mockResolvedValueOnce([]);
-      prismaMock.codRecord.findUnique.mockResolvedValueOnce({
+      const codRow = {
         id: 'cod-1',
+        omsOrderId: 'order-1',
+        companyId: 'company-1',
         status: 'returned',
         originalAmount: new Prisma.Decimal('50000'),
-      });
+      };
+      prismaMock.codRecord.findUniqueOrThrow.mockResolvedValueOnce(codRow);
+      prismaMock.codRecord.findUnique.mockResolvedValueOnce(codRow);
 
       const result = await service.rollbackReturn('ret-1', whManagerUser, { targetStatus: 'out_for_delivery' });
 
@@ -395,13 +405,18 @@ describe('OmsReturnsService - rollbackReturn', () => {
         }),
       });
 
-      // Verify COD adjustment deleted and status restored to pending
-      expect(prismaMock.codAdjustment.delete).toHaveBeenCalledWith({
-        where: { id: 'adj-1' },
+      // FIN-0048: the adjustment is kept and cancelled by a linked counter-entry; the COD is invalidated
+      expect(prismaMock.codAdjustment.delete).not.toHaveBeenCalled();
+      expect(prismaMock.codAdjustment.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({
+          codRecordId: 'cod-1',
+          amount: new Prisma.Decimal('50000'),
+          reversesAdjustmentId: 'adj-1',
+        }),
       });
       expect(prismaMock.codRecord.update).toHaveBeenCalledWith({
         where: { id: 'cod-1' },
-        data: { status: 'pending' },
+        data: expect.objectContaining({ status: 'invalidated' }),
       });
 
       // Verify audit event
