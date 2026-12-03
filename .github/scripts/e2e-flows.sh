@@ -18,6 +18,8 @@ export ADMIN_PORT="${E2E_ADMIN_PORT:-28080}"
 export CLIENT_PORT="${E2E_CLIENT_PORT:-28081}"
 export NODE_ENV=development
 export SEED_DEMO_DATA=true
+# FIN-0212: the flows test settlements, which exist only while the switch is on.
+export FINANCE_SETTLEMENTS_ENABLED=true
 # Test-only settings for this throwaway stack (Milestone 6: the Fatih webhook test secret).
 export COMPOSE_PATH_SEPARATOR=:
 export COMPOSE_FILE="docker-compose.yml:.github/scripts/docker-compose.e2e.yml"

@@ -13,5 +13,12 @@ export const FINANCE_RLS_TABLES = ['finance_missing_values'] as const;
  */
 export const BILLING_RLS_TABLES = ['billing_plan_fee_rules', 'billing_plan_changes', 'order_fee_snapshots'] as const;
 
+/**
+ * Milestone 10 part A (D-070): settlements, their lines and their history carry the same finance
+ * row-level security. The unit guard fails when the Milestone 10 migration creates a table with
+ * `company_id` that is not listed here.
+ */
+export const SETTLEMENT_RLS_TABLES = ['settlements', 'settlement_lines', 'settlement_events'] as const;
+
 /** D-030: tables whose policies use fn_finance_is_internal_role() (the app's full internal role list). */
-export const FINANCE_POLICY_TABLES = [...FINANCE_RLS_TABLES, ...BILLING_RLS_TABLES] as const;
+export const FINANCE_POLICY_TABLES = [...FINANCE_RLS_TABLES, ...BILLING_RLS_TABLES, ...SETTLEMENT_RLS_TABLES] as const;

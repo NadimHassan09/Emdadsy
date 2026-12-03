@@ -5,11 +5,11 @@
 | Status | Leaves | All nodes |
 | --- | --- | --- |
 | proposed | 0 | 20 |
-| analysing | 67 | 67 |
+| analysing | 51 | 51 |
 | needs-decision | 0 | 0 |
 | ready | 0 | 0 |
-| in-progress | 1 | 1 |
-| done | 70 | 70 |
+| in-progress | 15 | 15 |
+| done | 72 | 72 |
 | dropped | 6 | 7 |
 | **total** | **144** | **165** |
 
@@ -25,11 +25,25 @@ _None._
 
 _None._
 
-## In progress (1)
+## In progress (15)
 
 - FIN-0069 Operational gate consistent with "every client has a plan"
+- FIN-0212 Go-live switch: settlements replace invoices, ledger and payouts in one release
+- FIN-0095 Admin adds and removes eligible lines
+- FIN-0096 Custom and correction lines with reason and audit
+- FIN-0097 Net calculation and sign convention
+- FIN-0098 Lifecycle Draft -> Issued -> Settled, immutable when settled
+- FIN-0099 Correcting a Settled settlement
+- FIN-0100 Cancelling an Issued settlement
+- FIN-0101 Undoing a wrong "Settled"
+- FIN-0102 Editing an Issued settlement and "finalize"
+- FIN-0103 Carried-forward amounts
+- FIN-0214 Admin edits an order's shipping fee while processing a settlement
+- FIN-0104 Source changes after an item is in a draft or issued settlement
+- FIN-0105 Settling a settlement settles its COD, which is then locked
+- FIN-0106 Available -> Pending while the COD is in a Draft or Issued settlement
 
-## Done (70)
+## Done (72)
 
 - FIN-0002 Finance permissions enforced by the backend
 - FIN-0003 Client responses never contain carrier cost, margin or drafts
@@ -85,6 +99,8 @@ _None._
 - FIN-0070 COD percentage fee
 - FIN-0082 Subscription cycles accumulate until settled, never twice
 - FIN-0083 Subscription while the plan is inactive or the company suspended
+- FIN-0092 Settlement and line data model with source and rule snapshot
+- FIN-0093 Database guarantees an item is in at most one settlement
 - FIN-0129 Admin billing page: plans list and edit
 - FIN-0143 Client COD page read only
 - FIN-0144 Client billing page informational
