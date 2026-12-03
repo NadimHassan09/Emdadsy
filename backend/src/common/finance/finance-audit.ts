@@ -13,6 +13,9 @@ export const FINANCE_AUDIT_ACTIONS = {
   COD_STATUS_CHANGED: 'finance.cod.status_changed',
   COD_ADJUSTED: 'finance.cod.adjusted',
   MISSING_VALUE_CORRECTED: 'finance.missing_value.corrected',
+  // Milestone 8: a plan created with its company (FIN-0061) and a plan price change (FIN-0068).
+  PLAN_CREATED: 'finance.plan.created',
+  PLAN_CHANGED: 'finance.plan.changed',
 } as const;
 
 export type FinanceAuditAction = (typeof FINANCE_AUDIT_ACTIONS)[keyof typeof FINANCE_AUDIT_ACTIONS];

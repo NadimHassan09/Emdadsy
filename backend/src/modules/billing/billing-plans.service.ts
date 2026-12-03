@@ -25,6 +25,22 @@ import { CreateBillingPlanDto } from './dto/create-billing-plan.dto';
 import { ListBillingPlansQueryDto } from './dto/list-billing-plans-query.dto';
 import { UpdateBillingPlanDto } from './dto/update-billing-plan.dto';
 import { toAvatarPublicUrl } from '../media/avatar-url';
+import { FINANCE_AUDIT_ACTIONS, recordFinanceAudit } from '../../common/finance/finance-audit';
+import {
+  normalizePlanPrices,
+  validatePlanInput,
+  type PlanInput,
+  type PlanRulesInput,
+} from './plan/plan-rules';
+import {
+  createPlanWithFirstCycle,
+  cycleRateSnapshot,
+  readPlanInput,
+  recordPlanChangeIfPricesChanged,
+  rulesFromRows,
+  writePlanRules,
+  zeroRules,
+} from './plan/plan-store';
 
 const PLAN_SELECT = {
   id: true,
@@ -44,9 +60,53 @@ const PLAN_SELECT = {
   excessWeightFeePerDay: true,
   reservedVolume: true,
   reservedWeight: true,
+  codFeePercent: true,
   createdAt: true,
   updatedAt: true,
+  feeRules: {
+    select: {
+      kind: true,
+      baseWeightKg: true,
+      baseUnits: true,
+      basePrice: true,
+      weightStepKg: true,
+      weightStepPrice: true,
+      unitStep: true,
+      unitStepPrice: true,
+    },
+  },
 } satisfies Prisma.BillingPlanSelect;
+
+type PlanRow = Prisma.BillingPlanGetPayload<{ select: typeof PLAN_SELECT }>;
+
+/** Milestone 8 view of a plan: the legacy columns plus `rules` per order type and the COD %. */
+export function toPlanView(plan: PlanRow) {
+  const { feeRules, ...rest } = plan;
+  const prices = normalizePlanPrices({
+    cycleLengthDays: plan.cycleLengthDays,
+    fixedSubscriptionFee: plan.fixedSubscriptionFee,
+    codFeePercent: plan.codFeePercent,
+    rules: rulesFromRows(feeRules),
+  });
+  return { ...rest, rules: prices.rules, hasRules: feeRules.length > 0 };
+}
+
+function planInputFromDto(
+  dto: { cycleLengthDays?: number; fixedSubscriptionFee?: number; codFeePercent?: number; rules?: PlanRulesInput },
+  base: PlanInput,
+): PlanInput {
+  return {
+    cycleLengthDays: dto.cycleLengthDays ?? base.cycleLengthDays,
+    fixedSubscriptionFee: dto.fixedSubscriptionFee ?? base.fixedSubscriptionFee,
+    codFeePercent: dto.codFeePercent ?? base.codFeePercent,
+    rules: dto.rules ?? base.rules,
+  };
+}
+
+function assertValidPlan(input: PlanInput): void {
+  const errors = validatePlanInput(input);
+  if (errors.length) throw new BadRequestException(errors.join(' '));
+}
 
 @Injectable()
 export class BillingPlansService {
@@ -78,15 +138,36 @@ export class BillingPlansService {
       ),
     ]);
 
+    // FIN-0129: each row carries the Milestone 8 prices (rules per order type and COD %).
+    const mapped = items.map(mapOverviewSqlRow);
+    const planIds = mapped.map((m) => m.plan.id).filter(Boolean);
+    const extras = planIds.length
+      ? await this.prisma.billingPlan.findMany({
+          where: { id: { in: planIds } },
+          select: PLAN_SELECT,
+        })
+      : [];
+    const byId = new Map(extras.map((p) => [p.id, toPlanView(p)]));
+    for (const m of mapped) {
+      const view = byId.get(m.plan.id);
+      if (view) {
+        Object.assign(m.plan, {
+          codFeePercent: view.codFeePercent.toString(),
+          rules: view.rules,
+          hasRules: view.hasRules,
+        });
+      }
+    }
+
     return {
-      items: items.map(mapOverviewSqlRow),
+      items: mapped,
       total: countRows[0]?.total ?? 0,
       limit: query.limit,
       offset: query.offset,
     };
   }
 
-  list(user: AuthPrincipal, companyId?: string) {
+  async list(user: AuthPrincipal, companyId?: string) {
     const where: Prisma.BillingPlanWhereInput = {};
     if (companyId) {
       this.companyAccess.assertCompanyAccess(user, companyId);
@@ -94,11 +175,12 @@ export class BillingPlansService {
     } else if (user.tenantScope === 'restricted') {
       where.companyId = { in: user.authorizedCompanyIds };
     }
-    return this.prisma.billingPlan.findMany({
+    const rows = await this.prisma.billingPlan.findMany({
       where,
       orderBy: { createdAt: 'desc' },
       select: PLAN_SELECT,
     });
+    return rows.map(toPlanView);
   }
 
   async findById(user: AuthPrincipal, id: string) {
@@ -108,7 +190,7 @@ export class BillingPlansService {
     });
     if (!plan) throw new NotFoundException('Billing plan not found.');
     this.companyAccess.assertCompanyAccess(user, plan.companyId);
-    return plan;
+    return toPlanView(plan);
   }
 
   async create(user: AuthPrincipal, dto: CreateBillingPlanDto) {
@@ -126,14 +208,20 @@ export class BillingPlansService {
       );
     }
 
+    const input = planInputFromDto(dto, {
+      cycleLengthDays: dto.cycleLengthDays,
+      fixedSubscriptionFee: 0,
+      codFeePercent: 0,
+      rules: zeroRules(),
+    });
+    assertValidPlan(input);
+
     return this.prisma.$transaction(async (tx) => {
-      const plan = await tx.billingPlan.create({
-        data: {
-          companyId,
-          active: dto.active ?? true,
-          autoRenew: dto.autoRenew ?? true,
-          cycleLengthDays: dto.cycleLengthDays,
-          fixedSubscriptionFee: dto.fixedSubscriptionFee ?? 0,
+      const created = await createPlanWithFirstCycle(tx, companyId, input, {
+        active: dto.active ?? true,
+        autoRenew: dto.autoRenew ?? true,
+        cycleStartsAt: dto.cycleStartsAt ? new Date(dto.cycleStartsAt) : undefined,
+        legacy: {
           inboundOrderFee: dto.inboundOrderFee ?? 0,
           outboundOrderFee: dto.outboundOrderFee ?? dto.outboundBaseFee ?? 0,
           outboundBaseFee: dto.outboundBaseFee ?? dto.outboundOrderFee ?? 0,
@@ -146,25 +234,9 @@ export class BillingPlansService {
           reservedVolume: dto.reservedVolume ?? 0,
           reservedWeight: dto.reservedWeight ?? 0,
         },
-        select: PLAN_SELECT,
       });
-
-      const startsAt = dto.cycleStartsAt ? new Date(dto.cycleStartsAt) : new Date();
-      const endsAt = new Date(startsAt);
-      endsAt.setUTCDate(endsAt.getUTCDate() + dto.cycleLengthDays);
-
-      await tx.billingCycle.create({
-        data: {
-          companyId,
-          billingPlanId: plan.id,
-          startsAt,
-          endsAt,
-          status: 'active',
-          rateSnapshot: buildRateSnapshotFromPlan(plan),
-        },
-      });
-
-      return plan;
+      const plan = await tx.billingPlan.findUniqueOrThrow({ where: { id: created.id }, select: PLAN_SELECT });
+      return toPlanView(plan);
     }).then(async (plan) => {
       void this.billingAudit.fromUser(user, {
         action: BILLING_AUDIT_ACTIONS.PLAN_CREATED,
@@ -210,26 +282,54 @@ export class BillingPlansService {
           ? dto.outboundOrderFee
           : undefined;
 
-    const updated = await this.prisma.billingPlan.update({
-      where: { id },
-      data: {
-        active: dto.active,
-        autoRenew: dto.autoRenew,
-        cycleLengthDays: dto.cycleLengthDays,
-        fixedSubscriptionFee: dto.fixedSubscriptionFee,
-        inboundOrderFee: dto.inboundOrderFee,
-        outboundOrderFee,
-        outboundBaseFee,
-        outboundIncludedItems: dto.outboundIncludedItems,
-        outboundAdditionalItemFee: dto.outboundAdditionalItemFee,
-        packagingFee: dto.packagingFee,
-        qualityCheckFee: dto.qualityCheckFee,
-        excessVolumeFeePerDay: dto.excessVolumeFeePerDay,
-        excessWeightFeePerDay: dto.excessWeightFeePerDay,
-        reservedVolume: dto.reservedVolume,
-        reservedWeight: dto.reservedWeight,
-      },
-      select: PLAN_SELECT,
+    // FIN-0062 / FIN-0068: validate the resulting plan, save it with its rules, and record a price
+    // change (it asks Milestone 10 for a settlement of the items eligible under the old plan).
+    const before = await readPlanInput(this.prisma as unknown as Prisma.TransactionClient, id);
+    const nextInput = planInputFromDto(dto, before);
+    assertValidPlan(nextInput);
+
+    const { updated, planChange } = await this.prisma.$transaction(async (tx) => {
+      await tx.billingPlan.update({
+        where: { id },
+        data: {
+          active: dto.active,
+          autoRenew: dto.autoRenew,
+          cycleLengthDays: dto.cycleLengthDays,
+          fixedSubscriptionFee: dto.fixedSubscriptionFee,
+          codFeePercent: dto.codFeePercent,
+          inboundOrderFee: dto.inboundOrderFee,
+          outboundOrderFee,
+          outboundBaseFee,
+          outboundIncludedItems: dto.outboundIncludedItems,
+          outboundAdditionalItemFee: dto.outboundAdditionalItemFee,
+          packagingFee: dto.packagingFee,
+          qualityCheckFee: dto.qualityCheckFee,
+          excessVolumeFeePerDay: dto.excessVolumeFeePerDay,
+          excessWeightFeePerDay: dto.excessWeightFeePerDay,
+          reservedVolume: dto.reservedVolume,
+          reservedWeight: dto.reservedWeight,
+        },
+      });
+      if (dto.rules) await writePlanRules(tx, id, dto.rules);
+      const change = await recordPlanChangeIfPricesChanged(tx, {
+        companyId: previous.companyId,
+        planId: id,
+        changedBy: user.id ?? null,
+        previous: normalizePlanPrices(before),
+        next: normalizePlanPrices(nextInput),
+      });
+      if (change) {
+        await recordFinanceAudit(tx, user, {
+          action: FINANCE_AUDIT_ACTIONS.PLAN_CHANGED,
+          resourceType: 'billing_plan',
+          resourceId: id,
+          companyId: previous.companyId,
+          before: normalizePlanPrices(before),
+          after: { ...normalizePlanPrices(nextInput), planChangeId: change.id, settlement: 'pending' },
+        });
+      }
+      const row = await tx.billingPlan.findUniqueOrThrow({ where: { id }, select: PLAN_SELECT });
+      return { updated: toPlanView(row), planChange: change };
     });
 
     if (applyMode === 'immediate') {
@@ -249,7 +349,7 @@ export class BillingPlansService {
       if (liveCycle) {
         await this.prisma.billingCycle.update({
           where: { id: liveCycle.id },
-          data: { rateSnapshot: buildRateSnapshotFromPlan(updated) },
+          data: { rateSnapshot: cycleRateSnapshot(updated, nextInput) },
         });
         void this.invoiceCalc.recalculateForCompany(
           updated.companyId,
@@ -264,7 +364,7 @@ export class BillingPlansService {
       resourceId: id,
       companyId: updated.companyId,
       previousState: previous,
-      newState: { ...updated, applyMode },
+      newState: { ...updated, applyMode, planChangeId: planChange?.id ?? null },
     });
 
     this.realtime.emitPlanUpdated(updated.companyId, {
@@ -274,7 +374,10 @@ export class BillingPlansService {
       action: 'plan_updated',
     });
 
-    return updated;
+    return {
+      ...updated,
+      planChange: planChange ? { id: planChange.id, warning: planChange.warning } : null,
+    };
   }
 
   /**

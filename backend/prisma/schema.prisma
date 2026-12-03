@@ -799,6 +799,8 @@ model Company {
   shippingFeeGroupLocations ShippingFeeGroupLocation[]
   financialAccount          ClientFinancialAccount?
   billingChargeRules        BillingChargeRule[]
+  billingPlanChanges        BillingPlanChange[]
+  orderFeeSnapshots         OrderFeeSnapshot[]
   financialTransactions     FinancialTransaction[]
   payoutRequests            ClientPayoutRequest[]
 
@@ -824,14 +826,86 @@ model BillingPlan {
   excessWeightFeePerDay     Decimal  @default(0) @map("excess_weight_fee_per_day") @db.Decimal(10, 4)
   reservedVolume            Decimal  @default(0) @map("reserved_volume") @db.Decimal(14, 4)
   reservedWeight            Decimal  @default(0) @map("reserved_weight") @db.Decimal(14, 4)
+  /// FIN-0070: COD fee = this percentage x the collected COD (Milestone 8).
+  codFeePercent             Decimal  @default(0) @map("cod_fee_percent") @db.Decimal(5, 2)
   createdAt                 DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt                 DateTime @default(now()) @map("updated_at") @db.Timestamptz(6)
 
-  company       Company        @relation(fields: [companyId], references: [id])
+  company       Company              @relation(fields: [companyId], references: [id])
   billingCycles BillingCycle[]
+  feeRules      BillingPlanFeeRule[]
+  changes       BillingPlanChange[]
 
   @@index([companyId], map: "idx_billing_plans_company")
   @@map("billing_plans")
+}
+
+/// FIN-0062 (Milestone 8): one fulfillment rule per order type (inbound_order, outbound_order, oms_order).
+/// The base price covers the base weight and units; every started step adds its price (D-005).
+model BillingPlanFeeRule {
+  id              String            @id @default(uuid()) @db.Uuid
+  billingPlanId   String            @map("billing_plan_id") @db.Uuid
+  kind            BillingChargeKind
+  baseWeightKg    Decimal           @default(0) @map("base_weight_kg") @db.Decimal(12, 3)
+  baseUnits       Int               @default(0) @map("base_units")
+  basePrice       Decimal           @default(0) @map("base_price") @db.Decimal(12, 2)
+  weightStepKg    Decimal           @default(0) @map("weight_step_kg") @db.Decimal(12, 3)
+  weightStepPrice Decimal           @default(0) @map("weight_step_price") @db.Decimal(12, 2)
+  unitStep        Int               @default(0) @map("unit_step")
+  unitStepPrice   Decimal           @default(0) @map("unit_step_price") @db.Decimal(12, 2)
+  createdAt       DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime          @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  billingPlan BillingPlan @relation(fields: [billingPlanId], references: [id], onDelete: Cascade)
+
+  @@unique([billingPlanId, kind], map: "uq_billing_plan_fee_rules_plan_kind")
+  @@map("billing_plan_fee_rules")
+}
+
+/// FIN-0068 (Milestone 8): a price change of a plan. Each row asks for a settlement Draft with the items
+/// already eligible under the old plan; the settlement builder (Milestone 10) consumes `pending` rows.
+model BillingPlanChange {
+  id               String    @id @default(uuid()) @db.Uuid
+  companyId        String    @map("company_id") @db.Uuid
+  billingPlanId    String    @map("billing_plan_id") @db.Uuid
+  changedBy        String?   @map("changed_by") @db.Uuid
+  previousPrices   Json      @map("previous_prices") @db.JsonB
+  newPrices        Json      @map("new_prices") @db.JsonB
+  warning          String
+  settlementStatus String    @default("pending") @map("settlement_status") @db.VarChar(16)
+  settlementId     String?   @map("settlement_id") @db.Uuid
+  consumedAt       DateTime? @map("consumed_at") @db.Timestamptz(6)
+  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  company     Company     @relation(fields: [companyId], references: [id])
+  billingPlan BillingPlan @relation(fields: [billingPlanId], references: [id])
+
+  @@index([companyId, settlementStatus], map: "idx_billing_plan_changes_company_status")
+  @@map("billing_plan_changes")
+}
+
+/// FIN-0064 (Milestone 8, D-004): the fulfillment fee and the rule that produced it, fixed once when the
+/// order leaves the warehouse (inbound: completed). Later plan edits never change it.
+model OrderFeeSnapshot {
+  id             String            @id @default(uuid()) @db.Uuid
+  companyId      String            @map("company_id") @db.Uuid
+  orderKind      BillingChargeKind @map("order_kind")
+  orderId        String            @map("order_id") @db.Uuid
+  billingPlanId  String?           @map("billing_plan_id") @db.Uuid
+  rule           Json              @db.JsonB
+  weightKg       Decimal           @map("weight_kg") @db.Decimal(14, 3)
+  units          Decimal           @db.Decimal(15, 4)
+  weightSteps    Int               @map("weight_steps")
+  unitSteps      Int               @map("unit_steps")
+  fulfillmentFee Decimal           @map("fulfillment_fee") @db.Decimal(12, 2)
+  codFeePercent  Decimal           @map("cod_fee_percent") @db.Decimal(5, 2)
+  fixedAt        DateTime          @default(now()) @map("fixed_at") @db.Timestamptz(6)
+
+  company Company @relation(fields: [companyId], references: [id])
+
+  @@unique([orderKind, orderId], map: "uq_order_fee_snapshots_order")
+  @@index([companyId, fixedAt], map: "idx_order_fee_snapshots_company_fixed")
+  @@map("order_fee_snapshots")
 }
 
 model BillingCycle {

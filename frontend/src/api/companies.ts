@@ -1,3 +1,4 @@
+import type { PlanPayload } from '../lib/billing-plan-form';
 import { api } from './client';
 
 export type CompanyStatus =
@@ -91,6 +92,8 @@ export type CreateCompanyPayload = {
   contactPhone?: string;
   address?: string;
   notes?: string;
+  /** FIN-0061: every company is created with its billing plan. */
+  plan: PlanPayload;
 };
 
 export type UpdateCompanyPayload = {

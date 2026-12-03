@@ -60,9 +60,24 @@ export const CLIENT_PLAN_FIELDS = [
   'excessWeightFeePerDay',
   'reservedVolume',
   'reservedWeight',
+  'codFeePercent',
   'createdAt',
   'updatedAt',
 ] as const;
+
+/** FIN-0144: the plan's fulfillment rule per order type (prices only). */
+export const CLIENT_PLAN_RULE_FIELDS = [
+  'baseWeightKg',
+  'baseUnits',
+  'basePrice',
+  'weightStepKg',
+  'weightStepPrice',
+  'unitStep',
+  'unitStepPrice',
+] as const;
+
+/** FIN-0144: usage in the current cycle per order type (fees fixed when the orders left). */
+export const CLIENT_USAGE_FIELDS = ['type', 'orders', 'units', 'weightKg', 'fulfillmentFees'] as const;
 
 export const CLIENT_BREAKDOWN_FIELDS = ['invoiceId', 'invoiceNumber', 'status', 'period', 'total', 'statement'] as const;
 export const CLIENT_BREAKDOWN_SECTION_FIELDS = [
@@ -106,7 +121,21 @@ export function toClientInvoice(invoice: Row) {
 }
 
 export function toClientPlan(plan: Row | null | undefined) {
-  return plan ? pick(plan, CLIENT_PLAN_FIELDS) : null;
+  if (!plan) return null;
+  const out: Row = pick(plan, CLIENT_PLAN_FIELDS);
+  if (plan.rules && typeof plan.rules === 'object') {
+    const rules: Row = {};
+    for (const type of ['inbound', 'outbound', 'oms'] as const) {
+      const r = (plan.rules as Row)[type];
+      if (r && typeof r === 'object') rules[type] = pick(r as Row, CLIENT_PLAN_RULE_FIELDS);
+    }
+    out.rules = rules;
+  }
+  return out;
+}
+
+export function toClientUsage(rows: Row[]) {
+  return rows.map((r) => pick(r, CLIENT_USAGE_FIELDS));
 }
 
 export function toClientCycle(cycle: Row | null | undefined) {

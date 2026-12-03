@@ -1,3 +1,4 @@
+import type { PlanOrderType, PlanPayload, RuleKey } from '../lib/billing-plan-form';
 import { api, type PageResult } from './client';
 
 export type BillingCycleStatus = 'active' | 'expired' | 'renewed';
@@ -30,6 +31,13 @@ export type BillingPlanRow = {
   templateId?: string | null;
   templateName?: string | null;
   pendingChanges?: Record<string, unknown> | null;
+  /** Milestone 8: COD fee % and one fulfillment rule per order type. */
+  codFeePercent?: string;
+  rules?: Record<PlanOrderType, Record<RuleKey, string>>;
+  /** False for a plan created before Milestone 8 that has no rules yet. */
+  hasRules?: boolean;
+  /** Returned by a plan edit that changed prices (FIN-0068). */
+  planChange?: { id: string; warning: string } | null;
   createdAt: string;
   updatedAt: string;
 };
@@ -158,6 +166,8 @@ export type CreateBillingPlanPayload = {
   cycleStartsAt?: string;
   planType?: BillingPlanType;
   templateId?: string | null;
+  codFeePercent?: number;
+  rules?: PlanPayload['rules'];
 };
 
 export type UpdateBillingPlanPayload = Partial<

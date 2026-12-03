@@ -1,12 +1,16 @@
-import { Transform } from 'class-transformer';
+import { Transform, Type } from 'class-transformer';
 import {
+  IsDefined,
   IsEmail,
   IsOptional,
   IsString,
   Matches,
   MaxLength,
   MinLength,
+  ValidateNested,
 } from 'class-validator';
+
+import { PlanInputDto } from '../../billing/dto/plan-input.dto';
 
 import {
   COMPANY_CITY_PATTERN,
@@ -84,4 +88,10 @@ export class CreateCompanyDto {
   @IsString()
   @MaxLength(2000, { message: COMPANY_FIELD_MESSAGES.notes })
   notes?: string;
+
+  /** FIN-0061: every company is created with its billing plan (saved together). */
+  @IsDefined({ message: 'A billing plan is required to create a company.' })
+  @ValidateNested()
+  @Type(() => PlanInputDto)
+  plan!: PlanInputDto;
 }

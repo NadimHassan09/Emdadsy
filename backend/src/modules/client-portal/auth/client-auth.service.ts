@@ -6,7 +6,9 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
-import { CompanyStatus, UserRole, UserStatus } from '@prisma/client';
+import { UserRole, UserStatus } from '@prisma/client';
+
+import { canSignInToClientPortal } from '../../../common/auth/client-portal-account-access';
 import type { Request, Response } from 'express';
 
 import { ClientPrincipal } from '../../../common/auth/client-principal.types';
@@ -82,7 +84,8 @@ export class ClientAuthService {
       where: { id: user.companyId },
       select: { status: true, name: true },
     });
-    if (!company || company.status !== CompanyStatus.active) {
+    // FIN-0215: a suspended company signs in read only.
+    if (!company || !canSignInToClientPortal(company.status)) {
       throw new ForbiddenException(
         'Your account is currently inactive. Please contact support for assistance.',
       );

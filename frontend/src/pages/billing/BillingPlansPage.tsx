@@ -25,6 +25,7 @@ import {
   FILTER_FIELD_LABEL_GAP_CLASS,
 } from '../../components/filter-panel-styles';
 import { adminMediaSrc } from '../../lib/admin-media';
+import { describeRule } from '../../lib/billing-plan-form';
 import {
   formatDate,
   formatDecimal,
@@ -209,13 +210,23 @@ export function BillingPlansPage() {
         return <span className="text-sm text-text-body">{text}</span>;
       },
     },
+    // FIN-0129: plan summary in the Milestone 8 model (no volume charge, D-022).
     {
-      header: 'Reserved volume',
-      accessor: (r) => `${formatDecimal(r.plan.reservedVolume, 2)} m³`,
+      header: 'Subscription',
+      accessor: (r) => `${formatDecimal(r.plan.fixedSubscriptionFee)} ${CURRENCY}`,
     },
     {
-      header: 'Price',
-      accessor: (r) => `${formatDecimal(r.plan.fixedSubscriptionFee)} ${CURRENCY}`,
+      header: 'OMS order fee',
+      accessor: (r) =>
+        r.plan.hasRules === false ? (
+          <BillingLabel text="Rules not set" variant="warning" />
+        ) : (
+          <span className="text-xs text-text-body">{describeRule(r.plan.rules?.oms)}</span>
+        ),
+    },
+    {
+      header: 'COD fee',
+      accessor: (r) => `${formatDecimal(r.plan.codFeePercent ?? '0', 2)}%`,
     },
     {
       header: 'Billing cycle',
@@ -379,19 +390,14 @@ export function BillingPlansPage() {
     <AdminListPageShell
       icon="fa-file-invoice-dollar"
       title="Billing plans"
-      subtitle="Subscription storage billing by client — reserved volume, price, and cycle."
+      subtitle="Every client's plan: subscription per cycle, order fees per type and COD fee."
       actions={
         canMutate ? (
+          // FIN-0065: templates and the separate "New plan" page are retired; a plan is created
+          // with its company (Clients > New company) and edited from here.
           <div className="flex flex-wrap gap-2">
-            <Button
-              variant="secondary"
-              className="!border-brand-600 !bg-white !text-brand-700 hover:!bg-brand-50 hover:!text-brand-800"
-              onClick={() => navigate('/billing/templates')}
-            >
-              Create plan template
-            </Button>
-            <Button variant="brand" onClick={() => navigate('/billing/plans/new')}>
-              + Create plan
+            <Button variant="brand" onClick={() => navigate('/clients?create=1')}>
+              + New company with plan
             </Button>
           </div>
         ) : undefined

@@ -1,0 +1,379 @@
+/**
+ * Milestone 8 (Billing plan) cases of the finance database suite. Each case calls the service a
+ * real button calls (company create, plan edit, warehouse dispatch sync, cycle processor, client
+ * billing page) on a throwaway company it creates and removes.
+ */
+import { strict as assert } from 'node:assert';
+
+import { randomUUID } from 'node:crypto';
+
+import { CompanyStatus, Prisma, PrismaClient, UserRole } from '@prisma/client';
+
+import { CompanyAccessService } from '../../common/company-access/company-access.service';
+import { BillingAccessService } from '../../modules/billing/billing-access.service';
+import { BillingCycleProcessorService } from '../../modules/billing/billing-cycle-processor.service';
+import { BillingCyclesService } from '../../modules/billing/billing-cycles.service';
+import { BillingInvoicesService } from '../../modules/billing/billing-invoices.service';
+import { BillingPlansService } from '../../modules/billing/billing-plans.service';
+import { PLAN_CHANGE_WARNING, type PlanInput } from '../../modules/billing/plan/plan-rules';
+import { subscriptionItems } from '../../modules/billing/plan/plan-store';
+import { ClientBillingService } from '../../modules/client-portal/billing/client-billing.service';
+import { CompaniesService } from '../../modules/companies/companies.service';
+import { OmsOutboundSyncService } from '../../modules/oms/oms-outbound-sync.service';
+
+import { seedAdminId } from './finance-fixtures';
+
+type Case = { name: string; run: () => Promise<void> };
+
+const RULE = {
+  baseWeightKg: 5,
+  baseUnits: 3,
+  basePrice: 2,
+  weightStepKg: 5,
+  weightStepPrice: 1,
+  unitStep: 3,
+  unitStepPrice: 1,
+};
+
+export function planInput(over: Partial<PlanInput> = {}): PlanInput {
+  return {
+    cycleLengthDays: 30,
+    fixedSubscriptionFee: 10,
+    codFeePercent: 10,
+    rules: { inbound: { ...RULE }, outbound: { ...RULE }, oms: { ...RULE } },
+    ...over,
+  };
+}
+
+const noop = () => undefined;
+const stubAudit = { fromUser: async () => undefined, system: async () => undefined };
+const stubRealtime = new Proxy({}, { get: () => noop });
+const stubInvoiceCalc = { recalculateForCompany: async () => undefined, finalizeCycleInvoice: async () => undefined };
+const stubNotifications = new Proxy({}, { get: () => async () => undefined });
+
+export function m8Cases(prisma: PrismaClient): Case[] {
+  const access = new CompanyAccessService(prisma as never);
+  const companies = new CompaniesService(prisma as never, access, null as never, null as never);
+  const plans = new BillingPlansService(
+    prisma as never,
+    access,
+    { assertVolumeAllocation: async () => undefined, assertWeightAllocation: async () => undefined } as never,
+    null as never,
+    stubInvoiceCalc as never,
+    stubAudit as never,
+    stubNotifications as never,
+    stubRealtime as never,
+  );
+  const cycles = new BillingCyclesService(prisma as never, access, stubAudit as never);
+  const processor = new BillingCycleProcessorService(
+    prisma as never,
+    cycles,
+    stubInvoiceCalc as never,
+    stubNotifications as never,
+    stubAudit as never,
+    null as never,
+    stubRealtime as never,
+  );
+  const billingAccess = new BillingAccessService(prisma as never);
+  const sync = new OmsOutboundSyncService(prisma as never, { record: async () => undefined } as never, null as never);
+
+  async function admin() {
+    return {
+      id: await seedAdminId(prisma),
+      role: 'super_admin' as UserRole,
+      companyId: null,
+      tenantScope: 'all' as const,
+      authorizedCompanyIds: [],
+      email: 'finance-suite@emdad.example',
+    } as never;
+  }
+
+  /** Company + plan through the company-create button path; returns its cleanup. */
+  async function newCompany(input: PlanInput = planInput()) {
+    const tag = randomUUID().slice(0, 8);
+    const company = await companies.create(
+      {
+        name: `Finance M8 ${tag}`,
+        contactEmail: `m8-${tag}@emdad.example`,
+        country: 'Syria',
+        city: 'Damascus',
+        plan: input,
+      } as never,
+      await admin(),
+    );
+    const cleanup = async () => {
+      const id = company.id;
+      const planIds = (await prisma.billingPlan.findMany({ where: { companyId: id }, select: { id: true } })).map((p) => p.id);
+      await prisma.orderFeeSnapshot.deleteMany({ where: { companyId: id } });
+      await prisma.billingPlanChange.deleteMany({ where: { companyId: id } });
+      await prisma.outboundOrder.deleteMany({ where: { companyId: id } });
+      await prisma.product.deleteMany({ where: { companyId: id } });
+      await prisma.billingCycle.deleteMany({ where: { companyId: id } });
+      await prisma.billingPlan.deleteMany({ where: { companyId: id } });
+      await prisma.$executeRaw`DELETE FROM audit_logs WHERE company_id = ${id}::uuid OR resource_id = ANY(${planIds}::uuid[])`;
+      await prisma.company.deleteMany({ where: { id } });
+    };
+    return { companyId: company.id, cleanup };
+  }
+
+  async function activePlanId(companyId: string) {
+    const p = await prisma.billingPlan.findFirstOrThrow({ where: { companyId, active: true }, select: { id: true } });
+    return p.id;
+  }
+
+  /** An outbound order that left the warehouse: 2 units of a 6 kg product = 12 kg, 2 units. */
+  async function shippedOutbound(companyId: string) {
+    const createdBy = await seedAdminId(prisma);
+    const tag = randomUUID().slice(0, 8);
+    const product = await prisma.product.create({
+      data: { companyId, name: `M8 product ${tag}`, sku: `M8-${tag}`, weightKg: new Prisma.Decimal(6) },
+      select: { id: true },
+    });
+    const outbound = await prisma.outboundOrder.create({
+      data: {
+        companyId,
+        status: 'shipped',
+        shippedAt: new Date(),
+        destinationAddress: 'Damascus',
+        requiredShipDate: new Date(),
+        createdBy,
+        lines: { create: [{ productId: product.id, requestedQuantity: 2, pickedQuantity: 2, lineNumber: 1 }] },
+      },
+      select: { id: true },
+    });
+    return outbound.id;
+  }
+
+  return [
+    {
+      name: 'FIN-0061 a company cannot be created without a valid plan; with one, company, plan, rules and first cycle are saved together',
+      run: async () => {
+        const before = await prisma.company.count();
+        await assert.rejects(
+          companies.create({ name: 'No plan', contactEmail: 'np@emdad.example', country: 'Syria', city: 'Damascus' } as never, await admin()),
+          /A billing plan is required/,
+        );
+        await assert.rejects(
+          companies.create(
+            { name: 'Bad plan', contactEmail: 'bp@emdad.example', country: 'Syria', city: 'Damascus', plan: planInput({ codFeePercent: 120 }) } as never,
+            await admin(),
+          ),
+          /COD fee must be a percentage/,
+        );
+        assert.equal(await prisma.company.count(), before, 'a refused company leaves nothing behind');
+
+        const c = await newCompany();
+        try {
+          const plan = await prisma.billingPlan.findFirstOrThrow({
+            where: { companyId: c.companyId, active: true },
+            include: { feeRules: true, billingCycles: true },
+          });
+          assert.equal(plan.fixedSubscriptionFee.toFixed(2), '10.00');
+          assert.equal(plan.codFeePercent.toFixed(2), '10.00');
+          assert.equal(plan.cycleLengthDays, 30);
+          assert.deepEqual(plan.feeRules.map((r) => r.kind).sort(), ['inbound_order', 'oms_order', 'outbound_order']);
+          assert.equal(plan.billingCycles.length, 1, 'one first cycle');
+          const audit = await prisma.auditLog.count({ where: { action: 'finance.plan.created', resourceId: plan.id } });
+          assert.equal(audit, 1, 'the plan creation is audited with the company');
+        } finally {
+          await c.cleanup();
+        }
+      },
+    },
+    {
+      name: 'FIN-0064 the fee is fixed when the order leaves the warehouse; a later plan edit never changes it',
+      run: async () => {
+        const c = await newCompany();
+        try {
+          const outboundId = await shippedOutbound(c.companyId);
+          // Warehouse dispatch path: every outbound status change calls syncFromOutbound in its transaction.
+          await prisma.$transaction((tx) => sync.syncFromOutbound(tx, outboundId));
+          let snap = await prisma.orderFeeSnapshot.findUniqueOrThrow({
+            where: { orderKind_orderId: { orderKind: 'outbound_order', orderId: outboundId } },
+          });
+          // 12 kg -> 2 started weight steps; 2 units -> within the 3 base units: 2 + 2 x 1 = 4.00.
+          assert.equal(snap.fulfillmentFee.toFixed(2), '4.00');
+          assert.equal(snap.weightSteps, 2);
+          assert.equal(snap.unitSteps, 0);
+          assert.equal(snap.codFeePercent.toFixed(2), '10.00');
+
+          // Admin edits the plan (Billing > Plans > Edit).
+          await plans.update(await admin(), await activePlanId(c.companyId), {
+            rules: { inbound: RULE, outbound: { ...RULE, basePrice: 50 }, oms: RULE },
+            codFeePercent: 20,
+          } as never);
+          await prisma.$transaction((tx) => sync.syncFromOutbound(tx, outboundId));
+          snap = await prisma.orderFeeSnapshot.findUniqueOrThrow({
+            where: { orderKind_orderId: { orderKind: 'outbound_order', orderId: outboundId } },
+          });
+          assert.equal(snap.fulfillmentFee.toFixed(2), '4.00', 'the price fixed when it left is kept');
+          assert.equal(snap.codFeePercent.toFixed(2), '10.00');
+          assert.equal(await prisma.orderFeeSnapshot.count({ where: { companyId: c.companyId } }), 1, 'fixed once');
+
+          // An order leaving after the edit follows the new plan (Q-06).
+          const later = await shippedOutbound(c.companyId);
+          await prisma.$transaction((tx) => sync.syncFromOutbound(tx, later));
+          const laterSnap = await prisma.orderFeeSnapshot.findUniqueOrThrow({
+            where: { orderKind_orderId: { orderKind: 'outbound_order', orderId: later } },
+          });
+          assert.equal(laterSnap.fulfillmentFee.toFixed(2), '52.00');
+        } finally {
+          await c.cleanup();
+        }
+      },
+    },
+    {
+      name: 'FIN-0068 a plan price change records one pending settlement request with the warning; saving the same prices records none',
+      run: async () => {
+        const c = await newCompany();
+        try {
+          const planId = await activePlanId(c.companyId);
+          const res = (await plans.update(await admin(), planId, { fixedSubscriptionFee: 15 } as never)) as {
+            planChange: { id: string; warning: string } | null;
+          };
+          assert.ok(res.planChange, 'the change is returned with its warning');
+          assert.equal(res.planChange.warning, PLAN_CHANGE_WARNING);
+          const rows = await prisma.billingPlanChange.findMany({ where: { companyId: c.companyId } });
+          assert.equal(rows.length, 1);
+          assert.equal(rows[0].settlementStatus, 'pending', 'waiting for the settlement builder (Milestone 10)');
+          assert.equal((rows[0].previousPrices as { fixedSubscriptionFee: string }).fixedSubscriptionFee, '10.00');
+          assert.equal((rows[0].newPrices as { fixedSubscriptionFee: string }).fixedSubscriptionFee, '15.00');
+          assert.equal(await prisma.auditLog.count({ where: { action: 'finance.plan.changed', resourceId: planId } }), 1);
+
+          const same = (await plans.update(await admin(), planId, { fixedSubscriptionFee: 15 } as never)) as {
+            planChange: unknown;
+          };
+          assert.equal(same.planChange, null);
+          assert.equal(await prisma.billingPlanChange.count({ where: { companyId: c.companyId } }), 1);
+
+          await assert.rejects(
+            plans.update(await admin(), planId, { rules: { inbound: { ...RULE, weightStepKg: 0 }, outbound: RULE, oms: RULE } } as never),
+            /weight step price needs a weight step/,
+          );
+        } finally {
+          await c.cleanup();
+        }
+      },
+    },
+    {
+      name: 'FIN-0082 an expired cycle renews once even when the processor runs twice; unpaid cycles accumulate with their own subscription',
+      run: async () => {
+        const c = await newCompany();
+        try {
+          const first = await prisma.billingCycle.findFirstOrThrow({ where: { companyId: c.companyId } });
+          const past = new Date(Date.now() - 2 * 86_400_000);
+          await prisma.billingCycle.update({
+            where: { id: first.id },
+            data: { startsAt: new Date(past.getTime() - 30 * 86_400_000), endsAt: past },
+          });
+          await plans.update(await admin(), await activePlanId(c.companyId), { fixedSubscriptionFee: 12 } as never);
+
+          await processor.processExpiredCycles({ companyId: c.companyId });
+          await processor.processExpiredCycles({ companyId: c.companyId });
+          // A second, concurrent renewal of the same period returns the existing cycle.
+          await prisma.$transaction((tx) =>
+            cycles.createNextCycleFromPlan(tx, { companyId: c.companyId, billingPlanId: first.billingPlanId, endsAt: past }),
+          );
+
+          const all = await prisma.billingCycle.findMany({ where: { companyId: c.companyId }, orderBy: { startsAt: 'asc' } });
+          assert.equal(all.length, 2, 'one expired cycle and exactly one next cycle');
+          assert.equal(all[0].status, 'expired');
+          assert.equal(all[1].startsAt.getTime(), past.getTime(), 'the next cycle starts when the old one ended');
+
+          const items = await subscriptionItems(prisma as never, c.companyId);
+          assert.deepEqual(items.map((i) => i.subscriptionFee), ['10.00', '12.00'], 'each cycle keeps the subscription fixed at its start');
+        } finally {
+          await c.cleanup();
+        }
+      },
+    },
+    {
+      name: 'FIN-0083 a suspended company keeps accruing its subscription and stays suspended',
+      run: async () => {
+        const c = await newCompany();
+        try {
+          const first = await prisma.billingCycle.findFirstOrThrow({ where: { companyId: c.companyId } });
+          await prisma.billingCycle.update({ where: { id: first.id }, data: { endsAt: new Date(Date.now() - 86_400_000) } });
+          await prisma.company.update({ where: { id: c.companyId }, data: { status: CompanyStatus.suspended } });
+
+          await processor.processExpiredCycles({ companyId: c.companyId });
+
+          const company = await prisma.company.findUniqueOrThrow({ where: { id: c.companyId } });
+          assert.equal(company.status, 'suspended', 'a renewal never lifts a suspension');
+          assert.equal(await prisma.billingCycle.count({ where: { companyId: c.companyId } }), 2, 'the next cycle accrues');
+        } finally {
+          await c.cleanup();
+        }
+      },
+    },
+    {
+      name: 'FIN-0215 a suspended company cannot create anything but its client billing page stays readable',
+      run: async () => {
+        const c = await newCompany();
+        try {
+          await prisma.company.update({ where: { id: c.companyId }, data: { status: CompanyStatus.suspended } });
+          await assert.rejects(billingAccess.assertOperationalBilling(c.companyId), (e: { code?: string }) => e.code === 'COMPANY_SUSPENDED');
+          const accessView = await billingAccess.getOperationalAccess(c.companyId);
+          assert.equal(accessView.operationalAllowed, false);
+          assert.equal(accessView.accountStatus, 'suspended');
+
+          const client = { id: randomUUID(), role: 'client_admin', companyId: c.companyId, companyName: 'x', email: null, fullName: 'x', readOnly: true };
+          const svc = new ClientBillingService(
+            prisma as never,
+            plans,
+            cycles,
+            new BillingInvoicesService(prisma as never, access, null as never, null as never, null as never, null as never),
+            billingAccess,
+          );
+          const summary = await svc.getSummary(client as never);
+          assert.equal(summary.accountStatus, 'suspended');
+          assert.ok(summary.plan, 'the plan is still visible');
+        } finally {
+          await c.cleanup();
+        }
+      },
+    },
+    {
+      name: 'FIN-0069 an active company with an active plan may operate without a current cycle; without a plan it may not',
+      run: async () => {
+        const c = await newCompany();
+        try {
+          await prisma.billingCycle.deleteMany({ where: { companyId: c.companyId } });
+          await billingAccess.assertOperationalBilling(c.companyId);
+          await prisma.billingPlan.updateMany({ where: { companyId: c.companyId }, data: { active: false } });
+          await assert.rejects(billingAccess.assertOperationalBilling(c.companyId), (e: { code?: string }) => e.code === 'BILLING_PLAN_REQUIRED');
+        } finally {
+          await c.cleanup();
+        }
+      },
+    },
+    {
+      name: 'FIN-0144 the client billing page shows rates, cycle, next billing date and usage, never carrier cost',
+      run: async () => {
+        const c = await newCompany();
+        try {
+          const outboundId = await shippedOutbound(c.companyId);
+          await prisma.$transaction((tx) => sync.syncFromOutbound(tx, outboundId));
+          const client = { id: randomUUID(), role: 'client_admin', companyId: c.companyId, companyName: 'x', email: null, fullName: 'x' };
+          const svc = new ClientBillingService(
+            prisma as never,
+            plans,
+            cycles,
+            new BillingInvoicesService(prisma as never, access, null as never, null as never, null as never, null as never),
+            billingAccess,
+          );
+          const summary = (await svc.getSummary(client as never)) as Record<string, any>;
+          assert.equal(summary.plan.fixedSubscriptionFee.toString(), '10');
+          assert.equal(summary.plan.codFeePercent.toString(), '10');
+          assert.equal(summary.plan.rules.oms.basePrice, '2.00');
+          assert.ok(summary.nextBillingDate, 'next billing date = end of the current cycle');
+          const outbound = summary.usage.find((u: { type: string }) => u.type === 'outbound');
+          assert.deepEqual(outbound, { type: 'outbound', orders: 1, units: '2', weightKg: '12', fulfillmentFees: '4.00' });
+          assert.equal(/carrierCost|margin|rateSnapshot/.test(JSON.stringify(summary)), false);
+        } finally {
+          await c.cleanup();
+        }
+      },
+    },
+  ];
+}

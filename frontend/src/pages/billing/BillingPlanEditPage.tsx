@@ -1,79 +1,51 @@
 import { FormEvent, useEffect, useMemo, useState } from 'react';
-import type { ReactNode } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
-import {
-  BillingApi,
-  type BillingApplyMode,
-  type BillingPlanType,
-  type UpdateBillingPlanPayload,
-} from '../../api/billing';
+import { BillingApi, type BillingPlanRow } from '../../api/billing';
 import { useAuth } from '../../auth/AuthContext';
 import { Button } from '../../components/Button';
-import { Combobox } from '../../components/Combobox';
+import { PlanFields } from '../../components/billing/PlanFields';
 import { Modal } from '../../components/Modal';
-import { SelectField } from '../../components/SelectField';
-import { TextField } from '../../components/TextField';
 import { useToast } from '../../components/ToastProvider';
 import { QK } from '../../constants/query-keys';
+import {
+  PLAN_CHANGE_WARNING_AR,
+  PLAN_CHANGE_WARNING_EN,
+  emptyPlanForm,
+  planFormFromPlan,
+  planPayload,
+  planPricesChanged,
+  validatePlanForm,
+  type PlanForm,
+  type PlanFormErrors,
+} from '../../lib/billing-plan-form';
 import { MODAL_CANCEL_BUTTON_CLASS } from '../../lib/modal-button-styles';
 import { Alert, AppPageHeader, Breadcrumb, Card, Skeleton } from '@ds';
 
-const CURRENCY = 'USD';
 const FORM_ID = 'billing-plan-edit-form';
 
-function numField(v: string): number {
-  const n = Number(v.trim());
-  return Number.isFinite(n) ? n : 0;
-}
-
-function FormSection({
-  title,
-  description,
-  children,
-  bordered = true,
-}: {
-  title: string;
-  description?: string;
-  children: ReactNode;
-  bordered?: boolean;
-}) {
-  return (
-    <div
-      className={
-        bordered
-          ? 'grid gap-6 border-b border-border-subtle pb-6 last:border-b-0 last:pb-0 lg:grid-cols-[minmax(200px,240px)_1fr]'
-          : 'grid gap-6 lg:grid-cols-[minmax(200px,240px)_1fr]'
-      }
-    >
-      <div>
-        <h2 className="text-sm font-semibold text-text-strong">{title}</h2>
-        {description ? <p className="mt-1 text-xs text-text-muted">{description}</p> : null}
-      </div>
-      <div className="grid gap-4 sm:grid-cols-2">{children}</div>
-    </div>
-  );
-}
-
+/**
+ * FIN-0066 / FIN-0068 / FIN-0129: edit a client's plan with the redesigned form. A price change is
+ * confirmed after a warning: it creates a settlement with the items already eligible under the
+ * old plan (Milestone 10 builds it).
+ */
 export function BillingPlanEditPage() {
   const { clientId = '' } = useParams<{ clientId: string }>();
   const navigate = useNavigate();
   const toast = useToast();
   const qc = useQueryClient();
   const { user } = useAuth();
+  const isArabic =
+    typeof window !== 'undefined' &&
+    (window.localStorage.getItem('wms-ui-language') === 'AR' || document.documentElement.dir === 'rtl');
+  const t = (en: string, ar: string) => (isArabic ? ar : en);
   const canMutate = user?.role === 'super_admin' || user?.role === 'wh_manager';
 
-  const [planType, setPlanType] = useState<BillingPlanType>('custom');
-  const [templateId, setTemplateId] = useState('');
-  const [reservedVolume, setReservedVolume] = useState('0');
-  const [fixedSubscriptionFee, setFixedSubscriptionFee] = useState('0');
-  const [inboundOrderFee, setInboundOrderFee] = useState('0');
-  const [outboundOrderFee, setOutboundOrderFee] = useState('0');
-  const [cycleLengthDays, setCycleLengthDays] = useState('30');
+  const [form, setForm] = useState<PlanForm>(emptyPlanForm);
+  const [errors, setErrors] = useState<PlanFormErrors>({});
   const [autoRenew, setAutoRenew] = useState(true);
-  const [applyModalOpen, setApplyModalOpen] = useState(false);
-  const [pendingPayload, setPendingPayload] = useState<UpdateBillingPlanPayload | null>(null);
+  const [confirmOpen, setConfirmOpen] = useState(false);
 
   const detailQuery = useQuery({
     queryKey: QK.billing.planDetail(clientId),
@@ -81,99 +53,62 @@ export function BillingPlanEditPage() {
     enabled: !!clientId && canMutate,
   });
 
-  const templatesQuery = useQuery({
-    queryKey: [...QK.billing.templates, 'active'],
-    queryFn: () => BillingApi.listTemplates({ activeOnly: true }),
-    enabled: canMutate,
-  });
-
   const plan = detailQuery.data?.plan ?? null;
   const company = detailQuery.data?.company;
+  const original = useMemo(() => planFormFromPlan(plan), [plan]);
 
   useEffect(() => {
     if (!plan) return;
-    setPlanType(plan.planType === 'template' ? 'template' : 'custom');
-    setTemplateId(plan.templateId ?? '');
-    setReservedVolume(plan.reservedVolume);
-    setFixedSubscriptionFee(plan.fixedSubscriptionFee);
-    setInboundOrderFee(plan.inboundOrderFee);
-    setOutboundOrderFee(plan.outboundOrderFee);
-    setCycleLengthDays(String(plan.cycleLengthDays));
+    setForm(planFormFromPlan(plan));
     setAutoRenew(plan.autoRenew !== false);
   }, [plan]);
 
-  const selectedTemplate = useMemo(
-    () => (templatesQuery.data ?? []).find((t) => t.id === templateId) ?? null,
-    [templatesQuery.data, templateId],
-  );
+  const done = (saved: BillingPlanRow) => {
+    setConfirmOpen(false);
+    toast.success(
+      saved.planChange
+        ? t('Plan saved. A settlement was requested for the items under the old plan.', 'تم حفظ الخطة وطُلبت تسوية للعناصر حسب الخطة القديمة.')
+        : t('Billing plan saved.', 'تم حفظ خطة الفوترة.'),
+    );
+    void qc.invalidateQueries({ queryKey: QK.billing.plans });
+    void qc.invalidateQueries({ queryKey: QK.billing.planDetail(clientId) });
+    navigate(`/billing/plans/${clientId}`);
+  };
 
-  useEffect(() => {
-    if (planType !== 'template' || !selectedTemplate) return;
-    setReservedVolume(selectedTemplate.reservedVolume);
-    setFixedSubscriptionFee(selectedTemplate.fixedSubscriptionFee);
-    setCycleLengthDays(String(selectedTemplate.cycleLengthDays));
-  }, [planType, selectedTemplate]);
-
-  const updateMut = useMutation({
-    mutationFn: ({
-      id,
-      payload,
-    }: {
-      id: string;
-      payload: UpdateBillingPlanPayload;
-    }) => BillingApi.updatePlan(id, payload),
-    onSuccess: () => {
-      toast.success('Billing plan updated.');
-      setApplyModalOpen(false);
-      setPendingPayload(null);
-      void qc.invalidateQueries({ queryKey: QK.billing.plans });
-      void qc.invalidateQueries({ queryKey: QK.billing.planDetail(clientId) });
-      void qc.invalidateQueries({ queryKey: QK.billing.capacity });
-      navigate(`/billing/plans/${clientId}`);
+  const saveMut = useMutation({
+    mutationFn: async () => {
+      const payload = { ...planPayload(form), autoRenew };
+      if (plan) return BillingApi.updatePlan(plan.id, payload);
+      // A company created before Milestone 8 without a plan gets one here.
+      return BillingApi.createPlan({ companyId: clientId, ...payload });
     },
+    onSuccess: done,
     onError: (err: Error) => toast.error(err.message),
   });
 
-  const fieldsReadOnly = planType === 'template';
-
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
-    if (!plan) return;
-    if (planType === 'template' && !templateId) {
-      toast.error('Select a plan template.');
+    const found = validatePlanForm(form);
+    setErrors(found);
+    if (Object.keys(found).length > 0) {
+      toast.error(t('Please fix the highlighted fields.', 'يرجى تصحيح الحقول المحددة.'));
       return;
     }
-    const payload: UpdateBillingPlanPayload = {
-      planType,
-      templateId: planType === 'template' ? templateId : null,
-      reservedVolume: numField(reservedVolume),
-      fixedSubscriptionFee: numField(fixedSubscriptionFee),
-      inboundOrderFee: numField(inboundOrderFee),
-      outboundOrderFee: numField(outboundOrderFee),
-      outboundBaseFee: numField(outboundOrderFee),
-      cycleLengthDays: Math.max(1, Math.floor(numField(cycleLengthDays)) || 30),
-      autoRenew,
-    };
-    setPendingPayload(payload);
-    setApplyModalOpen(true);
+    if (plan && planPricesChanged(original, form)) {
+      setConfirmOpen(true);
+      return;
+    }
+    saveMut.mutate();
   };
 
-  const applyWithMode = (applyMode: BillingApplyMode) => {
-    if (!plan || !pendingPayload) return;
-    updateMut.mutate({ id: plan.id, payload: { ...pendingPayload, applyMode } });
-  };
-
-  const pageTitle = company ? `Edit plan — ${company.name}` : 'Edit billing plan';
+  const pageTitle = company
+    ? `${t('Edit plan', 'تعديل الخطة')} — ${company.name}`
+    : t('Edit billing plan', 'تعديل خطة الفوترة');
 
   if (!canMutate) {
     return (
       <div className="space-y-4">
-        <Breadcrumb
-          items={[
-            { label: 'Billing plans', href: '/billing/plans' },
-            { label: 'Edit plan' },
-          ]}
-        />
+        <Breadcrumb items={[{ label: 'Billing plans', href: '/billing/plans' }, { label: 'Edit plan' }]} />
         <Alert variant="error" title="You do not have permission to edit billing plans." />
       </div>
     );
@@ -185,34 +120,30 @@ export function BillingPlanEditPage() {
         <Breadcrumb
           className="mb-3"
           items={[
-            { label: 'Billing plans', href: '/billing/plans' },
-            ...(company
-              ? [{ label: company.name, href: `/billing/plans/${clientId}` }]
-              : []),
-            { label: 'Edit' },
+            { label: t('Billing plans', 'خطط الفوترة'), href: '/billing/plans' },
+            ...(company ? [{ label: company.name, href: `/billing/plans/${clientId}` }] : []),
+            { label: t('Edit', 'تعديل') },
           ]}
         />
         <AppPageHeader
           title={pageTitle}
-          description="Update reserved volume, subscription and per-order prices, and billing cycle."
+          description={t(
+            'Subscription per cycle, the fulfillment rule of each order type and the COD fee.',
+            'الاشتراك لكل دورة، وقاعدة رسوم كل نوع طلب، ورسوم الدفع عند الاستلام.',
+          )}
           actions={
-            plan ? (
+            detailQuery.data ? (
               <>
                 <Button
                   type="button"
                   variant="danger"
                   onClick={() => navigate(`/billing/plans/${clientId}`)}
-                  disabled={updateMut.isPending}
+                  disabled={saveMut.isPending}
                 >
-                  Cancel
+                  {t('Cancel', 'إلغاء')}
                 </Button>
-                <Button
-                  type="submit"
-                  form={FORM_ID}
-                  variant="brand"
-                  loading={updateMut.isPending}
-                >
-                  Save changes
+                <Button type="submit" form={FORM_ID} variant="brand" loading={saveMut.isPending}>
+                  {t('Save plan', 'حفظ الخطة')}
                 </Button>
               </>
             ) : undefined
@@ -225,189 +156,78 @@ export function BillingPlanEditPage() {
           <div className="space-y-3">
             <Skeleton className="h-4 w-1/3" />
             <Skeleton className="h-10 w-full" />
-            <Skeleton className="h-10 w-full" />
           </div>
         </Card>
       ) : null}
+      {detailQuery.isError ? <Alert variant="error" title={t('Could not load billing plan.', 'تعذر تحميل خطة الفوترة.')} /> : null}
 
-      {detailQuery.isError ? (
-        <Alert variant="error" title="Could not load billing plan." />
-      ) : null}
-
-      {!plan && !detailQuery.isPending ? (
-        <Alert
-          variant="warning"
-          title="No active billing plan"
-          description="This client has no active billing plan to edit."
-        />
-      ) : null}
-
-      {plan ? (
-        <form id={FORM_ID} onSubmit={handleSubmit} className="space-y-4">
-          <Card padding="none" elevation="flat">
-            <Card.Body className="space-y-6">
-              <FormSection
-                title="Plan mode"
-                description="Switch between custom terms or a predefined template."
-              >
-                <SelectField
-                  label="Plan mode"
-                  value={planType}
-                  onChange={(e) => {
-                    const next = e.target.value as BillingPlanType;
-                    setPlanType(next);
-                    if (next === 'custom') setTemplateId('');
-                  }}
-                  options={[
-                    { value: 'custom', label: 'Custom' },
-                    { value: 'template', label: 'Template' },
-                  ]}
-                />
-
-                {planType === 'template' ? (
-                  <Combobox
-                    label="Template"
-                    value={templateId}
-                    onChange={setTemplateId}
-                    options={(templatesQuery.data ?? []).map((t) => ({
-                      value: t.id,
-                      label: t.name,
-                      hint: `${t.reservedVolume} m³ · ${t.fixedSubscriptionFee} ${CURRENCY} · ${t.cycleLengthDays}d`,
-                    }))}
-                    placeholder="Select template…"
-                    emptyMessage="No active templates"
-                    required
-                  />
-                ) : (
-                  <div />
-                )}
-              </FormSection>
-
-              <FormSection
-                title="Billing terms"
-                description={
-                  planType === 'template'
-                    ? 'Template fields are read-only. Switch to Custom to override volume, prices, or cycle.'
-                    : 'Set reserved storage, fixed subscription, per-order fees, and billing cycle length.'
-                }
-                bordered={false}
-              >
-                <TextField
-                  label="Reserved volume (m³)"
-                  type="number"
-                  min={0}
-                  step="0.01"
-                  value={reservedVolume}
-                  onChange={(e) => setReservedVolume(e.target.value)}
-                  disabled={fieldsReadOnly}
-                  required
-                />
-                <TextField
-                  label={`Fixed plan price (${CURRENCY})`}
-                  type="number"
-                  min={0}
-                  step="0.01"
-                  value={fixedSubscriptionFee}
-                  onChange={(e) => setFixedSubscriptionFee(e.target.value)}
-                  disabled={fieldsReadOnly}
-                  required
-                />
-                <TextField
-                  label={`Inbound order price (${CURRENCY})`}
-                  type="number"
-                  min={0}
-                  step="0.01"
-                  value={inboundOrderFee}
-                  onChange={(e) => setInboundOrderFee(e.target.value)}
-                  disabled={fieldsReadOnly}
-                />
-                <TextField
-                  label={`Outbound order price (${CURRENCY})`}
-                  type="number"
-                  min={0}
-                  step="0.01"
-                  value={outboundOrderFee}
-                  onChange={(e) => setOutboundOrderFee(e.target.value)}
-                  disabled={fieldsReadOnly}
-                />
-                <TextField
-                  label="Billing cycle (days)"
-                  type="number"
-                  min={1}
-                  step="1"
-                  value={cycleLengthDays}
-                  onChange={(e) => setCycleLengthDays(e.target.value)}
-                  disabled={fieldsReadOnly}
-                  required
-                />
-                <label className="flex items-start gap-2.5 sm:col-span-2">
-                  <input
-                    type="checkbox"
-                    className="mt-1 h-4 w-4 rounded border-border-strong text-brand-600 focus:ring-brand-500"
-                    checked={autoRenew}
-                    onChange={(e) => setAutoRenew(e.target.checked)}
-                  />
-                  <span>
-                    <span className="block text-sm font-medium text-text-strong">Auto-renewal</span>
-                    <span className="mt-0.5 block text-xs text-text-muted">
-                      When enabled, a new billing cycle starts automatically when the current one
-                      ends. When disabled, the client is restricted until renewed manually.
-                    </span>
-                  </span>
-                </label>
-              </FormSection>
-            </Card.Body>
-          </Card>
-        </form>
+      {detailQuery.data ? (
+        <Card padding="lg" elevation="flat">
+          {!plan ? (
+            <Alert
+              className="mb-4"
+              variant="warning"
+              title={t('This client has no plan yet', 'لا توجد خطة لهذا العميل بعد')}
+              description={t('Saving creates its plan and first cycle.', 'الحفظ يُنشئ خطته ودورته الأولى.')}
+            />
+          ) : plan.hasRules === false ? (
+            <Alert
+              className="mb-4"
+              variant="info"
+              title={t('Plan from before the new billing model', 'خطة من قبل نموذج الفوترة الجديد')}
+              description={t(
+                'Its order rules are not set yet (shown as 0). Enter them and save.',
+                'قواعد الطلبات غير محددة بعد (تظهر 0). أدخلها واحفظ.',
+              )}
+            />
+          ) : null}
+          <form id={FORM_ID} onSubmit={handleSubmit} noValidate className="space-y-4">
+            <PlanFields
+              value={form}
+              errors={errors}
+              isArabic={isArabic}
+              disabled={saveMut.isPending}
+              onChange={(next) => {
+                setForm(next);
+                setErrors({});
+              }}
+            />
+            <label className="flex items-center gap-2 text-sm text-text-strong">
+              <input
+                type="checkbox"
+                checked={autoRenew}
+                onChange={(e) => setAutoRenew(e.target.checked)}
+                disabled={saveMut.isPending}
+              />
+              {t('Start the next cycle automatically', 'بدء الدورة التالية تلقائياً')}
+            </label>
+          </form>
+        </Card>
       ) : null}
 
       <Modal
-        open={applyModalOpen}
-        onClose={() => {
-          if (updateMut.isPending) return;
-          setApplyModalOpen(false);
-          setPendingPayload(null);
-        }}
-        title="When should this change take effect?"
-        widthClass="max-w-md"
+        open={confirmOpen}
+        onClose={() => !saveMut.isPending && setConfirmOpen(false)}
+        title={t('Change the plan now?', 'تغيير الخطة الآن؟')}
+        widthClass="max-w-lg"
         footer={
           <>
             <Button
-              type="button"
               variant="danger"
               className={MODAL_CANCEL_BUTTON_CLASS}
-              disabled={updateMut.isPending}
-              onClick={() => {
-                setApplyModalOpen(false);
-                setPendingPayload(null);
-              }}
-            >
-              Cancel
-            </Button>
-            <Button
               type="button"
-              variant="secondary"
-              loading={updateMut.isPending}
-              onClick={() => applyWithMode('next_cycle')}
+              onClick={() => setConfirmOpen(false)}
+              disabled={saveMut.isPending}
             >
-              Apply starting next cycle
+              {t('Cancel', 'إلغاء')}
             </Button>
-            <Button
-              type="button"
-              variant="brand"
-              loading={updateMut.isPending}
-              onClick={() => applyWithMode('immediate')}
-            >
-              Apply immediately
+            <Button type="button" variant="brand" loading={saveMut.isPending} onClick={() => saveMut.mutate()}>
+              {t('Change plan and request settlement', 'تغيير الخطة وطلب التسوية')}
             </Button>
           </>
         }
       >
-        <p className="text-sm text-text-body">
-          <strong>Apply immediately</strong> refreshes the active cycle rate card and recalculates
-          the current draft invoice. <strong>Apply starting next cycle</strong> updates the plan
-          only — the current draft keeps its existing rates. Finalized invoices are never changed.
-        </p>
+        <Alert variant="warning" title={t('A settlement will be created', 'ستُنشأ تسوية')} description={t(PLAN_CHANGE_WARNING_EN, PLAN_CHANGE_WARNING_AR)} />
       </Modal>
     </div>
   );
