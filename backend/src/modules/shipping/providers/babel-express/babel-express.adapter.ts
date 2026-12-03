@@ -1,3 +1,4 @@
+import { babelDeleteSucceeded } from '../../babel-delete-shipment';
 import * as crypto from 'crypto';
 import { Injectable, Logger } from '@nestjs/common';
 
@@ -771,15 +772,35 @@ export class BabelExpressAdapter implements ShippingProvider {
     }
   }
 
+  /**
+   * FIN-0206 (D-054): official `POST /deleteShipment` cancels a shipment created by us. Called
+   * only by the pre-dispatch cancel. Babel sends no cancel webhook; a later tracking lookup answers
+   * "Shipment not found".
+   */
   async cancelShipment(
-    _credentials: ShippingCredentials,
-    _providerId: string,
+    credentials: ShippingCredentials,
+    providerId: string,
   ): Promise<ShippingCancelResult> {
+    const awb = (providerId || '').trim();
+    if (!awb) {
+      return { outcome: 'refused', errorCode: 'missing_awb', message: 'No Babel AWB to delete.' };
+    }
+    const res = await this.http.post<{ status?: string; errorMessage?: string }>('deleteShipment', credentials, {
+      awb,
+    });
+    if (babelDeleteSucceeded(res)) {
+      return {
+        outcome: 'cancelled',
+        deletedAtCarrier: true,
+        message: `Babel Express deleted shipment ${awb}. Order returned to Shipping Details.`,
+        raw: res,
+      };
+    }
     return {
       outcome: 'refused',
-      errorCode: 'cancel_unsupported',
-      message:
-        'Babel Express API does not support automated cancellation via API. Please cancel the shipment directly in the Babel merchant portal.',
+      errorCode: 'carrier_refused',
+      message: `Babel Express refused to delete shipment ${awb}: ${res?.errorMessage || 'no reason given'}. Cancel it in the Babel merchant portal, then release it here.`,
+      raw: res,
     };
   }
 }

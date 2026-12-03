@@ -36,6 +36,8 @@ export class ShippingSyncScheduler {
           status: 'created',
           providerCode: { not: SILA_SY_CODE },
           externalAwb: { not: null },
+          // FIN-0209 (Q-34): orders whose carrier updates are stopped are not polled.
+          NOT: { outboundOrder: { omsOrder: { carrierUpdatesDisabledAt: { not: null } } } },
           AND: [
             {
               OR: [

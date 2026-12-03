@@ -2082,6 +2082,12 @@ model OmsOrder {
   clientShippingRateGroupId   String?               @map("client_shipping_rate_group_id") @db.Uuid
   clientShippingRateWeightKg  Decimal?              @map("client_shipping_rate_weight_kg") @db.Decimal(12, 4)
   clientShippingRateBreakdown Json?                 @map("client_shipping_rate_breakdown") @db.JsonB
+  /// FIN-0209 (D-023, D-052): carrier updates stopped for this order. Events are still recorded, never applied.
+  carrierUpdatesDisabledAt     DateTime?            @map("carrier_updates_disabled_at") @db.Timestamptz(6)
+  carrierUpdatesDisabledBy     String?              @map("carrier_updates_disabled_by") @db.Uuid
+  carrierUpdatesDisabledReason String?              @map("carrier_updates_disabled_reason")
+  /// True when the system stopped them (the COD became Available, D-023).
+  carrierUpdatesDisabledAuto   Boolean              @default(false) @map("carrier_updates_disabled_auto")
   createdBy                   String                @map("created_by") @db.Uuid
   createdAt                   DateTime              @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt                   DateTime              @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
@@ -2098,6 +2104,7 @@ model OmsOrder {
   omsReturns        OmsReturn[]
   batchMemberships  OmsBatchOrder[]
   sourceAllocations InboundSourceAllocation[]
+  carrierEvents     CarrierShipmentEvent[]
 
   @@index([companyId, createdAt(sort: Desc)], map: "idx_oms_orders_created")
   @@index([companyId, status], map: "idx_oms_orders_status")
@@ -3109,13 +3116,24 @@ model CarrierShipmentEvent {
   errorMessage          String?   @map("error_message")
   processedAt           DateTime? @map("processed_at") @db.Timestamptz(6)
   createdAt             DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  /// Milestone 6 (D-016): the OMS order the event was matched to, and its classification.
+  omsOrderId            String?   @map("oms_order_id") @db.Uuid
+  /// pre_handover | post_handover | ambiguous (FIN-0199)
+  classification        String?   @db.VarChar(16)
+  classificationReason  String?   @map("classification_reason") @db.VarChar(64)
+  /// Staff flag (D-016 case 3, FIN-0200, FIN-0208): someone must look at this event.
+  needsReview           Boolean   @default(false) @map("needs_review")
+  reviewedAt            DateTime? @map("reviewed_at") @db.Timestamptz(6)
+  reviewedBy            String?   @map("reviewed_by") @db.Uuid
 
   carrierShipment CarrierShipment? @relation(fields: [carrierShipmentId], references: [id], onDelete: SetNull)
+  omsOrder        OmsOrder?        @relation(fields: [omsOrderId], references: [id], onDelete: SetNull)
 
   @@index([providerCode, externalEventId], map: "idx_carrier_events_provider_event_id")
   @@index([awb], map: "idx_carrier_events_awb")
   @@index([payloadHash], map: "idx_carrier_events_payload_hash")
   @@index([carrierShipmentId, eventTimestamp(sort: Desc)], map: "idx_carrier_events_shipment_time")
+  @@index([omsOrderId, createdAt(sort: Desc)], map: "idx_carrier_events_oms_order")
   @@map("carrier_shipment_events")
 }
 
