@@ -5,11 +5,11 @@
 | Status | Leaves | All nodes |
 | --- | --- | --- |
 | proposed | 0 | 20 |
-| analysing | 71 | 71 |
+| analysing | 61 | 61 |
 | needs-decision | 0 | 0 |
 | ready | 0 | 0 |
 | in-progress | 1 | 1 |
-| done | 66 | 66 |
+| done | 76 | 76 |
 | dropped | 6 | 7 |
 | **total** | **144** | **165** |
 
@@ -29,7 +29,7 @@ _None._
 
 - FIN-0069 Operational gate consistent with "every client has a plan"
 
-## Done (66)
+## Done (76)
 
 - FIN-0002 Finance permissions enforced by the backend
 - FIN-0003 Client responses never contain carrier cost, margin or drafts
@@ -97,3 +97,13 @@ _None._
 - FIN-0189 Deletion allowed only when no reference makes it unsafe
 - FIN-0190 Deletion writes a permanent audit record and removes the COD with the order
 - FIN-0191 Who may delete; client-portal delete endpoint
+- FIN-0199 Classify carrier events: pre-handover, post-handover, ambiguous
+- FIN-0200 Carrier events on an internally cancelled order are recorded only
+- FIN-0201 Carrier cancel after handover never cancels the order
+- FIN-0202 Carrier rejection before handover unlinks and lets staff re-ship
+- FIN-0203 Carrier documentation read for all five carriers
+- FIN-0207 Fatih and Sena status mappings keep pickup and problem outcomes
+- FIN-0208 Carrier corrections of Delivered are applied through the normal lifecycle
+- FIN-0209 Per-shipment switch to stop carrier updates
+- FIN-0205 Sila status vocabulary matches the official list
+- FIN-0206 Babel deleteShipment available for the optional carrier cancel

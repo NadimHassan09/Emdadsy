@@ -34,6 +34,8 @@ import { ShippingAutoReturnService } from './shipping-auto-return.service';
 import { ShippingTrackingService } from './shipping-tracking.service';
 import { ShippingSyncScheduler } from './shipping-sync.scheduler';
 import { SilaEventSyncService } from './sila-event-sync.service';
+import { CarrierEventsController } from './carrier-events.controller';
+import { CarrierEventsService } from './carrier-events.service';
 
 @Module({
   imports: [
@@ -45,7 +47,7 @@ import { SilaEventSyncService } from './sila-event-sync.service';
     InventoryModule,
     CodModule,
   ],
-  controllers: [ShippingController, ShippingWebhookController, ShippingFeeController],
+  controllers: [ShippingController, ShippingWebhookController, ShippingFeeController, CarrierEventsController],
   providers: [
     BabelExpressHttpClient,
     BabelExpressAdapter,
@@ -71,6 +73,7 @@ import { SilaEventSyncService } from './sila-event-sync.service';
     SilaEventSyncService,
     ShippingSyncScheduler,
     ShippingFeeService,
+    CarrierEventsService,
   ],
   exports: [
     ShippingFxService,

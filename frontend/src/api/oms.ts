@@ -1108,6 +1108,25 @@ export const OmsApi = {
     return api.patch<OmsOrderDetail>(`/oms/orders/${id}`, input).then((r) => r.data);
   },
 
+  /** Milestone 6 (FIN-0199, FIN-0209): carrier events with their classification, the switch and flags. */
+  carrierEvents(id: string) {
+    return api.get<OmsCarrierEvents>(`/oms/orders/${id}/carrier-events`).then((r) => r.data);
+  },
+
+  /** FIN-0209: stop or restart carrier updates for this order (super_admin, wh_manager; reason required). */
+  setCarrierUpdates(id: string, enabled: boolean, reason: string) {
+    return api
+      .post<{ ok: boolean; enabled: boolean; changed: boolean }>(`/oms/orders/${id}/carrier-updates`, { enabled, reason })
+      .then((r) => r.data);
+  },
+
+  /** Milestone 6: mark a flagged carrier event as looked at. */
+  reviewCarrierEvent(id: string, eventId: string, note?: string) {
+    return api
+      .post<{ ok: boolean; alreadyReviewed: boolean }>(`/oms/orders/${id}/carrier-events/${eventId}/review`, note ? { note } : {})
+      .then((r) => r.data);
+  },
+
   /** FIN-0189: what would block a permanent deletion of this order. */
   deleteCheck(id: string) {
     return api.get<OmsOrderDeleteCheck>(`/oms/orders/${id}/delete-check`).then((r) => r.data);
@@ -1746,6 +1765,44 @@ export interface OmsConfirmReturnByScanResponse {
 }
 
 /** Milestone 14: result of `GET /oms/orders/:id/delete-check`. */
+/** Milestone 6: one carrier event as the admin order page shows it. */
+export type OmsCarrierEvent = {
+  id: string;
+  at: string;
+  receivedAt: string;
+  providerCode: string;
+  carrierStatus: string;
+  description: string | null;
+  normalizedStatus: string | null;
+  classification: 'pre_handover' | 'post_handover' | 'ambiguous' | null;
+  classificationReason: string | null;
+  classificationText: string | null;
+  recordStatus: string;
+  missedWhileStopped: boolean;
+  needsReview: boolean;
+  reviewedAt: string | null;
+  reviewedBy: string | null;
+  source: string | null;
+};
+
+export type OmsCarrierEvents = {
+  orderId: string;
+  orderNumber: string;
+  updates: {
+    enabled: boolean;
+    disabledAt: string | null;
+    disabledBy: string | null;
+    disabledByName: string | null;
+    reason: string | null;
+    automatic: boolean;
+    canSwitch: boolean;
+    reenableBlockedReason: string | null;
+    missedCount: number;
+  };
+  openFlags: number;
+  events: OmsCarrierEvent[];
+};
+
 export type OmsOrderDeleteCheck = {
   orderId: string;
   orderNumber: string;
