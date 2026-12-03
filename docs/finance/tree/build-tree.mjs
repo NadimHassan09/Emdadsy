@@ -151,6 +151,13 @@ const STATUS = {
   'FIN-0129': 'done',
   'FIN-0144': 'done',
   'FIN-0215': 'done',
+  // Milestone 9
+  'FIN-0076': 'done',
+  'FIN-0078': 'done',
+  'FIN-0079': 'done',
+  'FIN-0080': 'done',
+  'FIN-0081': 'done',
+  'FIN-0184': 'done',
   // Milestone 14
   'FIN-0189': 'done',
   'FIN-0190': 'done',
@@ -203,7 +210,71 @@ const M14U = 'backend/src/modules/oms/m14-order-deletion.unit.spec.ts';
 const M14FE = 'frontend/src/components/oms/m14-delete-permanently.unit.spec.tsx';
 const M14E2E = 'frontend/e2e/flows/m14-delete-cancelled-orders.spec.ts';
 const db14 = (cases) => ({ ...db(cases), file: 'backend/src/integration-tests/finance/finance-m14.cases.ts' });
+const M9RULES = 'backend/src/modules/finance/eligibility/eligibility-rules.unit.spec.ts';
+const db9 = (cases) => ({ ...db(cases), file: 'backend/src/integration-tests/finance/finance-m9.cases.ts' });
+const M9FE = 'frontend/src/pages/finance/m9-eligible-items.unit.spec.tsx';
+const flow9 = (cases) => ({ file: 'frontend/e2e/flows/m9-eligible-items.spec.ts', kind: 'e2e', gate: 'e2e', cases });
 const TESTS = {
+  // ---- Milestone 9
+  'FIN-0076': [
+    { file: M9RULES, kind: 'unit', gate: 'backend', cases: [
+      'FIN-0076 the left-the-warehouse statuses are shipped and every later outbound status, never before dispatch',
+      'FIN-0076 the period is from inclusive, to exclusive; an unknown moment is kept (flagged by the service)',
+    ] },
+    db9([
+      'FIN-0076 the outbound records one left-the-warehouse moment when it is dispatched; it is never changed later',
+      'FIN-0076 the period filters on the eligibility moment (from inclusive, to exclusive); an item without a price is flagged',
+    ]),
+    { file: M9FE, kind: 'unit', gate: 'frontend', cases: ['FIN-0076 the chosen "to" day is included: the API receives the next day as its exclusive end'] },
+    flow9(['FIN-0076 a period that ends before today hides today']),
+  ],
+  'FIN-0078': [
+    { file: M9RULES, kind: 'unit', gate: 'backend', cases: ['FIN-0078 inbound is eligible from completedAt, never before completion'] },
+    db9(['FIN-0078 an inbound is eligible once completed, with the fee fixed at completion; before completion or cancelled never']),
+    flow9(['FIN-0080 FIN-0078 a delivered COD order becomes eligible only once its COD is Available; the inbound that stocked it is eligible']),
+  ],
+  'FIN-0079': [
+    { file: M9RULES, kind: 'unit', gate: 'backend', cases: [
+      'FIN-0079 a plain outbound is eligible once it left the warehouse, at its shipped timestamp, also when delivered or returned',
+      'FIN-0079 an outbound made from an OMS order is never eligible as outbound (charged once, as OMS)',
+    ] },
+    db9(['FIN-0079 a plain outbound is eligible when dispatched; an OMS outbound is never eligible as outbound, only once as OMS']),
+    { file: M9FE, kind: 'unit', gate: 'frontend', cases: ['FIN-0079 every row links to its own source order'] },
+  ],
+  'FIN-0080': [
+    { file: M9RULES, kind: 'unit', gate: 'backend', cases: [
+      'FIN-0080 a delivered COD order is eligible only with Available COD, from the later of delivery and Available',
+      'FIN-0080 a delivered COD order with %s COD is not eligible (%s)',
+      'FIN-0080 a delivered COD order without a COD record is not eligible (Retry COD first)',
+      'FIN-0080 a delivered prepaid or credit order is eligible from delivery, without COD',
+      'FIN-0080 orders still in progress are never eligible',
+    ] },
+    db9(['FIN-0080 a delivered COD order is eligible only while its COD is Available; Pending again removes it']),
+    { file: M9FE, kind: 'unit', gate: 'frontend', cases: ['FIN-0080 FIN-0081 FIN-0184 the page lists eligible items with fee and COD, and excluded orders with the reason; it has no action button'] },
+    flow9(['FIN-0080 FIN-0078 a delivered COD order becomes eligible only once its COD is Available; the inbound that stocked it is eligible']),
+  ],
+  'FIN-0081': [
+    { file: M9RULES, kind: 'unit', gate: 'backend', cases: ['FIN-0081 a returned order is eligible for fees only after the return is received; never while pending receipt'] },
+    db9(['FIN-0081 a returned order is eligible for fees only after the return is received; never while pending receipt']),
+    flow9(['FIN-0081 a returned order is eligible for fees only after the return is received']),
+  ],
+  'FIN-0184': [
+    { file: M9RULES, kind: 'unit', gate: 'backend', cases: [
+      'FIN-0184 an OMS order cancelled from %s is never eligible, even delivered with Available COD',
+      'FIN-0184 an OMS order whose outbound was cancelled is excluded even when the OMS status says delivered',
+      'FIN-0184 a rejected (legacy) OMS order is excluded as cancelled',
+      'FIN-0184 cancelled outbound and inbound orders are excluded; the rule lists exactly the cancelled statuses',
+    ] },
+    db9([
+      'FIN-0184 a cancelled order with a fixed fee, an Available COD and a shipping fee produces no item',
+      'FIN-0184 the eligibility preview is read only and refused to roles without finance access',
+    ]),
+    { file: M9FE, kind: 'unit', gate: 'frontend', cases: [
+      'FIN-0184 finance readers (and only they) can open the page, like the backend read level',
+      'FIN-0184 the page and its menu entry are registered',
+    ] },
+    flow9(['FIN-0184 a cancelled order that left the warehouse is never eligible']),
+  ],
   // ---- Milestone 8
   'FIN-0061': [
     M8DB(['FIN-0061 a company cannot be created without a valid plan; with one, company, plan, rules and first cycle are saved together']),

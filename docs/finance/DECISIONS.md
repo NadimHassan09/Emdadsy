@@ -699,3 +699,46 @@ Rules:
   order; the client check runs before its cancel, so nothing changes); the OMS order is deleted
   permanently instead.
 - Approved by / date: delegated by the owner's working rule D-024, 2026-12-03.
+
+## D-080 Milestone 9 delegated decisions
+- Status: approved
+- Date proposed: 2026-12-03
+- Tree nodes: FIN-0076, FIN-0078, FIN-0079, FIN-0080, FIN-0081, FIN-0184
+- Note: D-080 to D-089 are reserved for Milestone 9 (leader, 2026-12-03).
+- Decision: (1) **one eligibility rule** (`backend/src/modules/finance/eligibility/eligibility-rules.ts`,
+  pure functions) used by the read-only `EligibilityService`; the settlement draft builder (Milestone 10,
+  FIN-0094) calls `listEligibleItems(companyId, periodStart, periodEnd, tx)` and removes items already on
+  a settlement line ("eligible" is not "unsettled"); each item carries its kind, source id, order number,
+  eligibility basis and moment, the "left the warehouse" moment, the stored shipping fee, the Available
+  COD (record id and current amount) and the fee snapshot fixed in Milestone 8 (`order_fee_snapshots`);
+  (2) **left the warehouse** (FIN-0076, Q-09) is the outbound `shipped_at`: a database trigger records it
+  when the outbound first reaches `shipped`, `out_for_delivery`, `delivered` or `returned` from a status
+  before departure, if no writer set it, and never changes or clears it afterwards (a re-dispatch keeps
+  the first moment); historical rows are not backfilled (A2): an eligible item without the moment or
+  without a fee snapshot is kept and flagged (`left_warehouse_missing`, `date_missing`,
+  `fee_not_fixed`), never guessed and never dropped; Milestone 8's fee snapshot uses the same four
+  statuses; (3) **eligibility moments**: inbound from `completed_at` (FIN-0078); a plain outbound from
+  `shipped_at`, and it stays eligible when delivered or returned (R-030), not when fulfilled outside the
+  warehouse (`externally_fulfilled`, no Emdad fulfillment); a delivered COD OMS order from the later of
+  delivery and COD Available, only while the COD is Available (FIN-0080; Pending, invalidated or
+  returned COD: not eligible; settled or paid out: already settled; no COD record: not eligible until
+  Retry COD); a delivered PREPAID or CREDIT order from delivery, without COD; legacy `completed` counts as
+  delivered; a returned order from `returned_at`, fees and shipping only, no COD and no COD fee
+  (FIN-0081); `return_pending_receipt`, `failed_delivery` and every status before delivery are not
+  eligible; an order without a payment method is treated as COD when it has a COD record; (4) **charged
+  once as OMS** (FIN-0079, Q-21): an outbound linked to an OMS order is never an eligible outbound item;
+  the legacy cycle-invoice count (`billing-invoice-calculation.service.ts`, which counts every shipped
+  outbound) is **not** changed: it is retired with the old invoices in Milestone 13 (FIN-0171), and
+  changing it now would drop the only charge those legacy invoices have for OMS orders; (5) **single
+  cancellation exclusion** (FIN-0184): `cancellationExclusion()` excludes an OMS order that is
+  `cancelled` or `rejected` (legacy) or whose outbound is cancelled, and a cancelled outbound or inbound,
+  whatever fee, COD, shipping fee or carrier cost is stored; Milestone 7 extends this one function (for
+  example with the cancellation record of FIN-0196) and no caller keeps its own list; (6) **period**:
+  `from` inclusive, `to` exclusive on the eligibility moment; no period = every eligible item (R-060);
+  the admin page sends the day after the chosen "to" day so that day is included; (7) the COD fee itself
+  is not computed here: the item carries the COD amount and the COD % of the snapshot, the settlement
+  computes the fee (D-030 (3)); (8) **admin preview** Finance > Eligible items (`GET
+  /finance/eligibility?companyId&from&to`, finance `read`: super_admin, wh_manager, finance, viewer;
+  same roles for the page): read only, eligible items with totals, plus up to 100 recent orders that are
+  not eligible with the reason; it writes nothing (no fee snapshot is created by reading).
+- Approved by / date: delegated by the owner's working rule D-024, 2026-12-03.

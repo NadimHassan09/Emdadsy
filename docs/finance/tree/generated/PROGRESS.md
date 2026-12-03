@@ -5,11 +5,11 @@
 | Status | Leaves | All nodes |
 | --- | --- | --- |
 | proposed | 0 | 20 |
-| analysing | 77 | 77 |
+| analysing | 71 | 71 |
 | needs-decision | 0 | 0 |
 | ready | 0 | 0 |
 | in-progress | 1 | 1 |
-| done | 60 | 60 |
+| done | 66 | 66 |
 | dropped | 6 | 7 |
 | **total** | **144** | **165** |
 
@@ -29,7 +29,7 @@ _None._
 
 - FIN-0069 Operational gate consistent with "every client has a plan"
 
-## Done (60)
+## Done (66)
 
 - FIN-0002 Finance permissions enforced by the backend
 - FIN-0003 Client responses never contain carrier cost, margin or drafts
@@ -83,6 +83,12 @@ _None._
 - FIN-0068 Plan change during a cycle
 - FIN-0215 Suspended company: client portal read only, no new orders
 - FIN-0070 COD percentage fee
+- FIN-0076 "Left the warehouse" transition for OMS and outbound
+- FIN-0184 Cancelled orders are excluded by the single eligibility rule
+- FIN-0078 Inbound eligible when completed
+- FIN-0079 Outbound (not OMS) eligible when dispatched; never double with OMS
+- FIN-0080 Delivered OMS eligible only when its COD is Available
+- FIN-0081 Returned OMS: fees only, after the return is received
 - FIN-0082 Subscription cycles accumulate until settled, never twice
 - FIN-0083 Subscription while the plan is inactive or the company suspended
 - FIN-0129 Admin billing page: plans list and edit

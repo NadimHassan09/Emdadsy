@@ -41,6 +41,7 @@ import {
   seedAdminId,
 } from './finance-fixtures';
 import { m8Cases } from './finance-m8.cases';
+import { m9Cases } from './finance-m9.cases';
 import { m14Cases } from './finance-m14.cases';
 import { m5Cases } from './finance-m5.cases';
 
@@ -851,6 +852,8 @@ const cases = [
   ...m14Cases(prisma),
   // Milestone 5: shipping fee and carrier cost.
   ...m5Cases(prisma),
+  // Milestone 9: eligibility.
+  ...m9Cases(prisma),
 ];
 
 async function main() {

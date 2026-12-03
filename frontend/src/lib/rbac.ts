@@ -269,6 +269,7 @@ function routeGroup(pathname: string): string {
   if (p === '/' || p.startsWith('/dashboard')) return 'dashboard';
   if (p === '/oms/cod' || p.startsWith('/oms/cod/')) return 'cod';
   if (p.startsWith('/finance/needs-attention')) return 'finance-attention';
+  if (p.startsWith('/finance/eligibility')) return 'finance-eligibility';
   if (p.startsWith('/oms')) return 'oms';
   if (p.startsWith('/reports')) return 'reports';
   if (p.startsWith('/orders')) return 'orders';
@@ -299,6 +300,8 @@ const ROUTE_GROUP_ROLES: Record<string, InternalRole[]> = {
   /** FIN-0002: same as backend `cod-read` (finance-level.guard.ts). */
   cod: COD_READ_ROLES,
   'finance-attention': FINANCE_WRITE_ROLES,
+  /** Milestone 9: same as backend finance `read` (finance-level.guard.ts). */
+  'finance-eligibility': ['super_admin', 'wh_manager', 'finance', 'viewer'],
   reports: OPS_ROLES,
   orders: OPS_ROLES,
   contracts: ALL_ROLES,
