@@ -1147,7 +1147,7 @@ flowchart LR
 - Test (unit, gate backend): `backend/src/modules/finance/eligibility/eligibility-rules.unit.spec.ts`: FIN-0076 the left-the-warehouse statuses are shipped and every later outbound status, never before dispatch; FIN-0076 the period is from inclusive, to exclusive; an unknown moment is kept (flagged by the service)
 - Test (integration, gate backend-db, test:integration:finance): `backend/src/integration-tests/finance/finance-m9.cases.ts`: FIN-0076 the outbound records one left-the-warehouse moment when it is dispatched; it is never changed later; FIN-0076 the period filters on the eligibility moment (from inclusive, to exclusive); an item without a price is flagged
 - Test (unit, gate frontend): `frontend/src/pages/finance/m9-eligible-items.unit.spec.tsx`: FIN-0076 the chosen "to" day is included: the API receives the next day as its exclusive end
-- Test (e2e, gate e2e): `frontend/e2e/flows/m9-eligible-items.spec.ts`: FIN-0076 a period that ends before today hides today
+- Test (e2e, gate e2e): `frontend/e2e/flows/m9-eligible-items.spec.ts`: FIN-0076 a period that ends before today hides the items of today
 
 ### FIN-0077 Cancelled OMS orders: mandatory reason and exclusion from settlements
 

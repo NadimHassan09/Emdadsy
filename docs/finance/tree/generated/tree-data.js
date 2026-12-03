@@ -4442,7 +4442,7 @@ window.PROBLEM_TREE = {
      "kind": "e2e",
      "gate": "e2e",
      "cases": [
-      "FIN-0076 a period that ends before today hides today"
+      "FIN-0076 a period that ends before today hides the items of today"
      ]
     }
    ],

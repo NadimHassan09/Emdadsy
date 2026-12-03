@@ -245,7 +245,7 @@ const TESTS = {
       'FIN-0076 the period filters on the eligibility moment (from inclusive, to exclusive); an item without a price is flagged',
     ]),
     { file: M9FE, kind: 'unit', gate: 'frontend', cases: ['FIN-0076 the chosen "to" day is included: the API receives the next day as its exclusive end'] },
-    flow9(['FIN-0076 a period that ends before today hides today']),
+    flow9(['FIN-0076 a period that ends before today hides the items of today']),
   ],
   'FIN-0078': [
     { file: M9RULES, kind: 'unit', gate: 'backend', cases: ['FIN-0078 inbound is eligible from completedAt, never before completion'] },
