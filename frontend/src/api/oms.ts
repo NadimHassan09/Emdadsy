@@ -1464,7 +1464,7 @@ export const CodApi = {
       .then((r) => r.data);
   },
 
-  addAdjustment(id: string, input: { amount: number; reason?: string }) {
+  addAdjustment(id: string, input: { amount: number; reason: string }) {
     return api.post<CodRecord>(`/cod/records/${id}/adjustments`, input).then((r) => r.data);
   },
 

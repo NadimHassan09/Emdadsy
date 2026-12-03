@@ -859,6 +859,15 @@ export class CodRecordsService {
     // FIN-0049: never a default reason.
     const reason = dto.reason?.trim() ?? '';
     if (reason.length < 3) throw new BadRequestException(COD_ADJUSTMENT_REASON_MESSAGE);
+    // D-027: a COD is never 0 or below, so a correction must leave it above 0.
+    const sums = await this.prisma.codAdjustment.aggregate({ where: { codRecordId: id }, _sum: { amount: true } });
+    const nextAmount = existing.originalAmount.plus(sums._sum.amount ?? 0).plus(dto.amount);
+    if (new Prisma.Decimal(dto.amount).isZero()) {
+      throw new BadRequestException('The correction does not change the COD amount.');
+    }
+    if (nextAmount.lte(0)) {
+      throw new BadRequestException('The COD amount must stay above 0. For a full return, complete the return instead.');
+    }
     const updated = await withTenantRls(this.prisma, user, async (tx) => {
       const before = await tx.codRecord.findUnique({ where: { id }, include: INCLUDE });
       await tx.codAdjustment.create({

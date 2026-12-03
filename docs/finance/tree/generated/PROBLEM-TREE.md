@@ -848,7 +848,7 @@ flowchart LR
 - requirement (owner: TARGET.md Q-04 (answered, owner P9, 2026-12-02)): Refused while the COD is on an Issued or Settled settlement line; the change is made as a correction line instead.
 - Verification: Finance database suite (gate backend-db, FIN-0007).
 - Test (unit, gate backend): `backend/src/modules/cod/cod-lifecycle.unit.spec.ts`: FIN-0049 a manual COD correction always carries a reason
-- Test (integration, gate backend-db, test:integration:finance): `backend/src/integration-tests/finance/finance.integration.ts`: FIN-0049 a manual COD correction needs a reason and an active COD
+- Test (integration, gate backend-db, test:integration:finance): `backend/src/integration-tests/finance/finance.integration.ts`: FIN-0049 a manual COD correction needs a reason, an active COD and leaves the amount above 0
 
 ### FIN-0050 Partial return: COD = delivered portion
 

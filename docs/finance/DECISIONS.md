@@ -584,4 +584,8 @@ Rules:
   Delivered order with at least one completed return, in admin and client lists and details; the
   status stays Delivered; (10) the old client finance COD list (retired in Milestone 13) hides
   invalidated records from clients; its pending balance already counts only Pending.
+  (11) Owner review fixes: the COD record page has a **Correct amount** form (new amount and reason;
+  finance writers only, Pending or Available COD only) and a correction must leave the COD above 0
+  (D-027); a return of a lot-tracked product finds the shipped lot from the picking ledger when the
+  reservation was already released (the latest picked lot is used).
 - Approved by / date: delegated by the owner's working rule D-024, 2026-12-03.

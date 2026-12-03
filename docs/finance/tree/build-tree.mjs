@@ -262,7 +262,7 @@ const TESTS = {
   'FIN-0048': [db(['FIN-0048 a rolled back return keeps its adjustment, adds one counter-entry and invalidates the COD'])],
   'FIN-0049': [
     { file: LC, kind: 'unit', gate: 'backend', cases: ['FIN-0049 a manual COD correction always carries a reason'] },
-    db(['FIN-0049 a manual COD correction needs a reason and an active COD']),
+    db(['FIN-0049 a manual COD correction needs a reason, an active COD and leaves the amount above 0']),
   ],
   'FIN-0050': [db(['FIN-0050 a partial return lowers the COD once and keeps it pending'])],
   'FIN-0051': [{ file: LC, kind: 'unit', gate: 'backend', cases: [

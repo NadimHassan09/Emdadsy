@@ -2856,7 +2856,7 @@ window.PROBLEM_TREE = {
      "gate": "backend-db",
      "script": "test:integration:finance",
      "cases": [
-      "FIN-0049 a manual COD correction needs a reason and an active COD"
+      "FIN-0049 a manual COD correction needs a reason, an active COD and leaves the amount above 0"
      ]
     }
    ],

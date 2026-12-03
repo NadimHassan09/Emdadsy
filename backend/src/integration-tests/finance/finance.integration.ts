@@ -697,7 +697,11 @@ async function manualAdjustmentNeedsReasonAndActiveCod() {
     const fin = await staff('finance');
     await refused(cod.addManualAdjustment(f.codRecordId, fin, { amount: -1, reason: '  ' }), 400);
     await refused(cod.addManualAdjustment(f.codRecordId, fin, { amount: -1 } as never), 400);
-    assert.equal(await prisma.codAdjustment.count({ where: { codRecordId: f.codRecordId } }), 0);
+    await refused(cod.addManualAdjustment(f.codRecordId, fin, { amount: -20, reason: 'down to zero' }), 400);
+    await cod.addManualAdjustment(f.codRecordId, fin, { amount: -5, reason: 'carrier short' });
+    const after = await cod.findById(f.codRecordId, fin);
+    assert.equal(after.currentAmount, '15', 'a correction above 0 is saved');
+    assert.equal(await prisma.codAdjustment.count({ where: { codRecordId: f.codRecordId } }), 1);
     await cod.voidForDeliveryRevert(await staff('super_admin'), f.orderId, 'reverted');
     await refused(cod.addManualAdjustment(f.codRecordId, fin, { amount: -1, reason: 'carrier short' }), 409);
   } finally {
@@ -774,7 +778,7 @@ const cases = [
   { name: 'FIN-0046 a return whose COD change fails is not saved', run: returnAdjustmentErrorRollsBackTheReturn },
   { name: 'FIN-0050 a partial return lowers the COD once and keeps it pending', run: partialReturnLowersCodOnce },
   { name: 'FIN-0048 a rolled back return keeps its adjustment, adds one counter-entry and invalidates the COD', run: rollbackReversesAdjustmentAndInvalidates },
-  { name: 'FIN-0049 a manual COD correction needs a reason and an active COD', run: manualAdjustmentNeedsReasonAndActiveCod },
+  { name: 'FIN-0049 a manual COD correction needs a reason, an active COD and leaves the amount above 0', run: manualAdjustmentNeedsReasonAndActiveCod },
   { name: 'FIN-0054 the client COD report hides an invalidated COD', run: clientReportHidesInvalidatedAndReturnedTotals },
   { name: 'FIN-0047 a return waiting for receipt keeps the COD; delivered again keeps the same record', run: returnPendingReceiptKeepsCod },
 ];

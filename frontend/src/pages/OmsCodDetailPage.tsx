@@ -1,12 +1,15 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { type ReactNode } from 'react';
+import { type ReactNode, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 
 import { Alert, Card, ListPageHeader, Skeleton } from '@ds';
 
 import { COD_STATUS_LABELS, type CodRecordStatus } from '../api/oms';
 import { CodApi } from '../api/oms';
+import { Button } from '../components/Button';
 import { Column, DataTable } from '../components/DataTable';
+import { Modal } from '../components/Modal';
+import { TextField } from '../components/TextField';
 import { useToast } from '../components/ToastProvider';
 import { useAuth } from '../auth/AuthContext';
 import {
@@ -66,6 +69,10 @@ export function OmsCodDetailPage() {
   const qc = useQueryClient();
   const { user } = useAuth();
   const canChangeStatus = hasFinanceLevel(user?.role, 'cod-status');
+  const canCorrect = hasFinanceLevel(user?.role, 'write');
+  const [correctOpen, setCorrectOpen] = useState(false);
+  const [newAmount, setNewAmount] = useState('');
+  const [reason, setReason] = useState('');
 
   const detail = useQuery({
     queryKey: ['oms-cod-records', id],
@@ -82,6 +89,18 @@ export function OmsCodDetailPage() {
     mutationFn: (status: CodRecordStatus) => CodApi.setStatus(id, status),
     onSuccess: () => {
       toast.success('COD status updated.');
+      invalidate();
+    },
+    onError: (e: Error) => toast.error(e.message),
+  });
+
+  const correctMut = useMutation({
+    mutationFn: (input: { amount: number; reason: string }) => CodApi.addAdjustment(id, input),
+    onSuccess: () => {
+      toast.success('COD amount corrected.');
+      setCorrectOpen(false);
+      setNewAmount('');
+      setReason('');
       invalidate();
     },
     onError: (e: Error) => toast.error(e.message),
@@ -119,6 +138,20 @@ export function OmsCodDetailPage() {
   }
 
   const record = detail.data;
+  /** FIN-0049: only an active COD (Pending or Available) can be corrected. */
+  const correctable = record.status === 'pending' || record.status === 'available';
+  const target = Number(newAmount);
+  const delta = Math.round((target - Number(record.currentAmount)) * 10000) / 10000;
+  const correctionProblem =
+    newAmount.trim() === '' || !Number.isFinite(target)
+      ? 'Enter the new amount.'
+      : target <= 0
+        ? 'The COD amount must be above 0.'
+        : delta === 0
+          ? 'The new amount is the same as the current amount.'
+          : reason.trim().length < 3
+            ? 'A reason is required (at least 3 characters).'
+            : null;
   const orderLabel = record.omsOrder?.orderNumber ?? record.omsOrderId.slice(0, 8);
 
   const adjustmentCols: Column<(typeof record.adjustments)[number]>[] = [
@@ -280,6 +313,12 @@ export function OmsCodDetailPage() {
       <Card padding="none">
         <Card.Header>
           <Card.Title>Adjustments</Card.Title>
+          {canCorrect && correctable ? (
+            <Button variant="secondary" onClick={() => setCorrectOpen(true)}>
+              <i className="fa-solid fa-pen text-xs me-1.5" aria-hidden="true" />
+              Correct amount
+            </Button>
+          ) : null}
         </Card.Header>
         <Card.Body className="px-0 py-0 sm:px-0">
           <DataTable
@@ -290,6 +329,46 @@ export function OmsCodDetailPage() {
           />
         </Card.Body>
       </Card>
+
+      <Modal open={correctOpen} onClose={() => setCorrectOpen(false)} title="Correct COD amount">
+        <div className="space-y-4">
+          <p className="text-sm text-text-body">
+            Current amount: <strong>{fmtMoney(record.currentAmount, record.currency)}</strong>. The original
+            amount ({fmtMoney(record.originalAmount, record.currency)}) is kept; the correction is added as an
+            adjustment with your reason.
+          </p>
+          <TextField
+            label={`New amount (${record.currency})`}
+            type="number"
+            min="0"
+            step="0.01"
+            value={newAmount}
+            onChange={(e) => setNewAmount(e.target.value)}
+          />
+          <TextField label="Reason" value={reason} onChange={(e) => setReason(e.target.value)} />
+          {newAmount.trim() !== '' && Number.isFinite(target) && delta !== 0 ? (
+            <p className="text-xs text-text-muted">
+              Adjustment: {delta > 0 ? '+' : ''}
+              {delta} {record.currency}
+            </p>
+          ) : null}
+          {correctionProblem && (newAmount || reason) ? (
+            <p className="text-xs text-status-error-fg">{correctionProblem}</p>
+          ) : null}
+          <div className="flex justify-end gap-2">
+            <Button variant="secondary" onClick={() => setCorrectOpen(false)}>
+              Cancel
+            </Button>
+            <Button
+              disabled={!!correctionProblem}
+              loading={correctMut.isPending}
+              onClick={() => correctMut.mutate({ amount: delta, reason: reason.trim() })}
+            >
+              Save correction
+            </Button>
+          </div>
+        </div>
+      </Modal>
     </div>
   );
 }

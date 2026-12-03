@@ -2536,7 +2536,21 @@ export class OmsReturnsService {
       orderBy: { createdAt: 'desc' },
       select: { lotId: true },
     });
-    return reservation?.lotId ?? null;
+    if (reservation?.lotId) return reservation.lotId;
+
+    // Reservations are released once the order ships; the picked lot stays in the ledger.
+    const picked = await this.prisma.inventoryLedger.findFirst({
+      where: {
+        referenceType: LedgerRefType.outbound_order,
+        referenceId: outboundOrderId,
+        movementType: MovementType.outbound_pick,
+        productId,
+        lotId: { not: null },
+      },
+      orderBy: { createdAt: 'desc' },
+      select: { lotId: true },
+    });
+    return picked?.lotId ?? null;
   }
 
   /**
