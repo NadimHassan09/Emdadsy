@@ -90,6 +90,7 @@ describe('Manual Carrier Cost Adjustment', () => {
     mockPrisma = {
       omsOrder: {
         findUnique: jest.fn().mockResolvedValue(orderRow),
+        findFirst: jest.fn().mockImplementation(() => Promise.resolve(orderRow)),
       },
       carrierShipment: {
         findUnique: jest.fn().mockResolvedValue({
@@ -100,10 +101,15 @@ describe('Manual Carrier Cost Adjustment', () => {
           rawResultMeta: shipmentRow.rawResultMeta,
         }),
         update: jest.fn().mockImplementation(({ data }) => {
-          shipmentRow.rawResultMeta = data.rawResultMeta;
-          shipmentRow.shippingCostSource = data.shippingCostSource;
+          // Milestone 5: the manual cost is kept in its own columns (FIN-0035).
+          Object.assign(shipmentRow, data);
           return Promise.resolve(shipmentRow);
         }),
+        findMany: jest.fn().mockImplementation(() => Promise.resolve(orderRow.outboundOrder.carrierShipments)),
+        findUniqueOrThrow: jest.fn().mockImplementation(() => Promise.resolve({ ...shipmentRow, outboundOrderId: 'outbound-1' })),
+      },
+      financeMissingValue: {
+        updateMany: jest.fn().mockResolvedValue({ count: 0 }),
       },
       carrierCostChange: {
         create: jest.fn().mockResolvedValue({ id: 'cc-1' }),

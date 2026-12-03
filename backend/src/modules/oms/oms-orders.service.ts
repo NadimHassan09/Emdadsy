@@ -82,7 +82,10 @@ import { assertOmsOrderDeletable } from './oms-order-delete.policy';
 import { assertOrderPayment, orderAmountFromLines } from '../../common/finance/order-payment';
 import { OrderAllocationService } from './order-allocation.service';
 import { ShippingGeoService } from '../shipping/shipping-geo.service';
-import { ShippingFeeService } from '../shipping/shipping-fee.service';
+import { SHIPPING_FEE_FIELD, ShippingFeeService } from '../shipping/shipping-fee.service';
+import { setCarrierCostRate, setManualCarrierCost } from '../shipping/carrier-cost.store';
+import { resolveOpenMissingValue } from '../finance/missing-values/missing-values.service';
+import { FINANCE_AUDIT_ACTIONS, recordFinanceAudit } from '../../common/finance/finance-audit';
 import { ShippingService } from '../shipping/shipping.service';
 import { ShippingTrackingService } from '../shipping/shipping-tracking.service';
 import { ShippingAutoReturnService } from '../shipping/shipping-auto-return.service';
@@ -188,6 +191,12 @@ const ORDER_INCLUDE = {
           currency: true,
           rawResultMeta: true,
           supersededAt: true,
+          // Milestone 5 (FIN-0035, FIN-0213): manual cost, admin rate, stored USD equivalent.
+          manualCostAmount: true,
+          manualCostCurrency: true,
+          costFxRate: true,
+          costFxRateDate: true,
+          costUsd: true,
           // Last thing the carrier reported, shown as a quick column in the orders list.
           events: {
             where: { isCarrierEvent: true },
@@ -953,7 +962,8 @@ export class OmsOrdersService {
         });
       }
 
-      await this.shippingFees.syncClientRate(tx, created.id, { lock: provisionOutbound });
+      // FIN-0025: the shared fee step; D-004 fixes the fee only when the order leaves the warehouse.
+      await this.shippingFees.syncClientRate(tx, created.id, { lock: false });
 
       if (provisionOutbound) {
         await this.sync.createOutboundFromOms(tx, {
@@ -1130,7 +1140,9 @@ export class OmsOrdersService {
         if (again?.outboundOrderId) return again;
         throw new InvalidStateException('Order changed state concurrently; retry.');
       }
-      const rated = await this.shippingFees.syncClientRate(tx, existing.id, { lock: true });
+      // FIN-0024: approval is never blocked by the fee; a missing fee is marked (D-009) and the fee
+      // is fixed only when the order leaves the warehouse (D-004).
+      const rated = await this.shippingFees.syncClientRate(tx, existing.id, { lock: false });
       if (!rated.applied && rated.reason !== 'already_applied' && dto.shippingFee != null) {
         const linesSum = existing.lines.reduce((sum, l) => {
           if (l.lineTotal != null) return sum.add(l.lineTotal);
@@ -1147,7 +1159,16 @@ export class OmsOrdersService {
             // Keep COD on merchandise lines only when fee is set at approve.
             codAmount:
               existing.paymentMethod === 'COD' ? linesSum : existing.codAmount ?? undefined,
+            clientShippingRateBreakdown: { manualOverride: true, source: 'approve', newFee: ship.toString() },
           },
+        });
+        // A fee entered at approve answers the "fee missing" marker.
+        await resolveOpenMissingValue(tx, {
+          entityType: 'oms_order',
+          entityId: existing.id,
+          field: SHIPPING_FEE_FIELD,
+          value: ship.toFixed(2),
+          userId: user.id,
         });
       }
 
@@ -1864,6 +1885,13 @@ export class OmsOrdersService {
                 : undefined,
             },
           });
+        }
+      } else if (!existing.clientShippingRateAppliedAt) {
+        // FIN-0032: until the fee is fixed, every edit (lines, weight) recalculates it.
+        const rated = await this.shippingFees.syncClientRate(tx, row.id, { lock: false });
+        if (rated.applied || rated.reason !== 'already_applied') {
+          refreshed =
+            (await tx.omsOrder.findUnique({ where: { id: row.id }, include: ORDER_INCLUDE })) ?? row;
         }
       }
 
@@ -2917,6 +2945,11 @@ export class OmsOrdersService {
     ) {
       throw new BadRequestException('Shipping fee must be a valid non-negative number.');
     }
+    // FIN-0039: every manual change of what the client pays says why.
+    const reason = typeof dto.reason === 'string' ? dto.reason.trim() : '';
+    if (reason.length < 3) {
+      throw new BadRequestException('A reason is required when adjusting the shipping fee. / السبب مطلوب عند تعديل رسوم الشحن.');
+    }
 
     const result = await withTenantRls(this.prisma, user, async (tx) => {
       const order = await tx.omsOrder.findUnique({
@@ -2989,6 +3022,23 @@ export class OmsOrdersService {
         });
       }
 
+      await recordFinanceAudit(tx, user, {
+        action: FINANCE_AUDIT_ACTIONS.SHIPPING_FEE_ADJUSTED,
+        resourceType: 'oms_order',
+        resourceId: order.id,
+        companyId: order.companyId,
+        reason,
+        before: { shippingFee: previousFee.toFixed(2), fixedAt: order.clientShippingRateAppliedAt?.toISOString() ?? null },
+        after: { shippingFee: newFee.toFixed(2), mode: context?.mode ?? 'single' },
+      });
+      await resolveOpenMissingValue(tx, {
+        entityType: 'oms_order',
+        entityId: order.id,
+        field: SHIPPING_FEE_FIELD,
+        value: newFee.toFixed(2),
+        userId: user.id,
+      });
+
       const mode = context?.mode ?? 'single';
       await this.events.record(tx, {
         omsOrderId: order.id,
@@ -3032,24 +3082,32 @@ export class OmsOrdersService {
   }
 
   /**
-   * Manual override of the INTERNAL carrier cost in USD (what EMDAD pays).
-   * Admin / Super Admin only. Does not notify the carrier.
-   * Stored on the active carrier shipment as rawResultMeta.carrierCostUsd (no DB migration).
+   * Manual change of the INTERNAL carrier cost (what EMDAD pays). Admin / Super Admin only; never
+   * sent to the carrier. FIN-0039: reason required and audited. FIN-0213: the cost may be entered in
+   * USD or SYP (with the admin's rate), or only the rate may be entered for the carrier's SYP cost.
    */
   async adjustCarrierCost(
     user: AuthPrincipal,
     id: string,
-    dto: { carrierCostUsd: number; reason?: string },
+    dto: {
+      carrierCostUsd?: number;
+      amount?: number;
+      currency?: string;
+      fxRate?: number;
+      fxRateDate?: string;
+      reason?: string;
+    },
   ) {
     if (!isInternalAdminRole(user.role)) {
       throw new ForbiddenException('Only Admin and Super Admin users can adjust carrier cost.');
     }
-
-    if (
-      typeof dto.carrierCostUsd !== 'number' ||
-      !Number.isFinite(dto.carrierCostUsd) ||
-      dto.carrierCostUsd < 0
-    ) {
+    const rateOnly = dto.amount == null && dto.carrierCostUsd == null;
+    const amount = dto.amount ?? dto.carrierCostUsd;
+    if (rateOnly) {
+      if (typeof dto.fxRate !== 'number') {
+        throw new BadRequestException('Enter a carrier cost, or the exchange rate for the carrier SYP cost.');
+      }
+    } else if (typeof amount !== 'number' || !Number.isFinite(amount) || amount < 0) {
       throw new BadRequestException('Carrier cost must be a valid non-negative number.');
     }
 
@@ -3072,69 +3130,18 @@ export class OmsOrdersService {
         throw new ForbiddenException('Access to company resource denied.');
       }
 
-      const shipment = pickActiveCarrierShipment(order.outboundOrder?.carrierShipments ?? []);
-      if (!shipment) {
-        throw new BadRequestException('Order has no active carrier shipment to adjust.');
-      }
+      const result = rateOnly
+        ? await setCarrierCostRate(tx, user, { omsOrderId: order.id, fxRate: dto.fxRate as number, fxRateDate: dto.fxRateDate, reason })
+        : await setManualCarrierCost(tx, user, {
+            omsOrderId: order.id,
+            amount: amount as number,
+            currency: dto.amount != null ? dto.currency : 'USD',
+            fxRate: dto.fxRate,
+            fxRateDate: dto.fxRateDate,
+            reason,
+          });
 
-      // Re-read full shipment row (list include may omit fields used for audit).
-      const full = await tx.carrierShipment.findUnique({
-        where: { id: shipment.id },
-        select: {
-          id: true,
-          providerCode: true,
-          shippingCost: true,
-          currency: true,
-          rawResultMeta: true,
-        },
-      });
-      if (!full) {
-        throw new BadRequestException('Order has no active carrier shipment to adjust.');
-      }
-
-      const prevMeta =
-        full.rawResultMeta && typeof full.rawResultMeta === 'object' && !Array.isArray(full.rawResultMeta)
-          ? { ...(full.rawResultMeta as Record<string, unknown>) }
-          : {};
-      const previousRaw = prevMeta.carrierCostUsd;
-      const previousCostUsd =
-        previousRaw != null && previousRaw !== ''
-          ? new Prisma.Decimal(String(previousRaw))
-          : null;
-      const newCost = new Prisma.Decimal(dto.carrierCostUsd);
-
-      const nextMeta: Record<string, unknown> = {
-        ...prevMeta,
-        carrierCostUsd: newCost.toFixed(4),
-        carrierCostUsdManual: true,
-        carrierCostUsdAdjustedAt: new Date().toISOString(),
-        carrierCostUsdAdjustedByUserId: user.id,
-        carrierCostUsdAdjustmentReason: reason,
-      };
-
-      await tx.carrierShipment.update({
-        where: { id: full.id },
-        data: {
-          rawResultMeta: nextMeta as Prisma.InputJsonValue,
-          shippingCostSource: 'manual',
-        },
-      });
-
-      await tx.carrierCostChange.create({
-        data: {
-          carrierShipmentId: full.id,
-          previousAmount: previousCostUsd ?? full.shippingCost,
-          previousCurrency: previousCostUsd != null ? 'USD' : full.currency,
-          amount: newCost,
-          currency: 'USD',
-          providerCode: full.providerCode,
-          eventAt: new Date(),
-          source: 'manual',
-          applied: true,
-          skipReason: reason,
-        },
-      });
-
+      const usd4 = (v: string | null) => (v == null ? null : new Prisma.Decimal(v).toFixed(4));
       await this.events.record(tx, {
         omsOrderId: order.id,
         outboundOrderId: order.outboundOrderId ?? undefined,
@@ -3144,9 +3151,13 @@ export class OmsOrdersService {
         payload: {
           orderId: order.id,
           orderNumber: order.orderNumber,
-          carrierShipmentId: full.id,
-          previousCarrierCostUsd: previousCostUsd?.toFixed(4) ?? null,
-          newCarrierCostUsd: newCost.toFixed(4),
+          carrierShipmentId: result.shipmentId,
+          previousCarrierCostUsd: usd4(result.before.usd),
+          newCarrierCostUsd: usd4(result.after.usd),
+          originalAmount: result.after.originalAmount,
+          originalCurrency: result.after.originalCurrency,
+          fxRate: result.after.fxRate,
+          fxRateDate: result.after.fxRateDate,
           reason,
           actorUserId: user.id,
           timestamp: new Date().toISOString(),

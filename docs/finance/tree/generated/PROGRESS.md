@@ -5,11 +5,11 @@
 | Status | Leaves | All nodes |
 | --- | --- | --- |
 | proposed | 0 | 20 |
-| analysing | 122 | 122 |
+| analysing | 105 | 105 |
 | needs-decision | 0 | 0 |
 | ready | 0 | 0 |
 | in-progress | 0 | 0 |
-| done | 16 | 16 |
+| done | 33 | 33 |
 | dropped | 6 | 7 |
 | **total** | **144** | **165** |
 
@@ -29,7 +29,7 @@ _None._
 
 _None._
 
-## Done (16)
+## Done (33)
 
 - FIN-0002 Finance permissions enforced by the backend
 - FIN-0003 Client responses never contain carrier cost, margin or drafts
@@ -43,6 +43,23 @@ _None._
 - FIN-0011 Weight and dimensions measured before a product is ordered
 - FIN-0012 Billable weight and units of an order
 - FIN-0013 Payment method and COD amount on every new order
+- FIN-0022 Page shows invented weight defaults (10 kg, +per 5 kg)
+- FIN-0023 Custom weight policy of a pricing group is never saved
+- FIN-0024 Approval blocked when weight settings are incomplete
+- FIN-0031 Fee skip reasons are recorded and notified
+- FIN-0026 Fee on create: Admin OMS create page (EP-01)
+- FIN-0027 Fee on create: Client portal OMS create (EP-02)
+- FIN-0028 Fee on create: Client Excel import (EP-03)
+- FIN-0029 Fee on create: Admin CSV import (EP-04)
+- FIN-0030 Fee on create: External API v1/oms (EP-05)
+- FIN-0032 When the shipping fee is fixed, and recalculation on edits
+- FIN-0033 Shipping fee for non-USD orders
+- FIN-0035 Single effective carrier cost (carrier value vs manual override)
+- FIN-0213 Carrier cost in SYP kept with its USD equivalent and rate
+- FIN-0036 Late or repeated carrier cost updates are idempotent
+- FIN-0037 Missing carrier cost is flagged
+- FIN-0038 Margin = shipping fee - carrier cost, admin only
+- FIN-0039 Admin fee and carrier cost edits carry a reason and audit
 - FIN-0210 Admin COD status cards show real counts
 - FIN-0043 Staff switch only Pending <-> Available; no manual Paid Out
 - FIN-0052 Client COD view shows only real COD records

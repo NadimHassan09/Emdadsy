@@ -1,12 +1,16 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 
+import { effectiveCarrierCost } from '../../common/finance/carrier-cost';
 import { PrismaService } from '../../common/prisma/prisma.service';
+import { flagMissingValue, resolveOpenMissingValue } from '../finance/missing-values/missing-values.service';
 import {
+  groupWeightPolicy,
   quoteClientShippingRate,
   quoteExternalPerKg,
   SHIPPING_FEE_ROUNDING_POLICY,
   ShippingFeeValidationError,
+  weightRuleFor,
 } from './shipping-fee.calculator';
 import {
   assertKnownLocation,
@@ -25,6 +29,28 @@ import {
 } from './dto/shipping-fee.dto';
 
 type Db = PrismaService | Prisma.TransactionClient;
+
+/** Needs attention marker field on the OMS order (entity `oms_order`), FIN-0031. */
+export const SHIPPING_FEE_FIELD = 'shipping_fee';
+
+/** Reasons the fee step could not compute a fee; each is stored on the order's marker (FIN-0031). */
+export const SHIPPING_FEE_SKIP_REASONS = [
+  'no_configuration',
+  'weight_settings_incomplete',
+  'no_rate',
+  'missing_weight',
+  'currency_mismatch',
+] as const;
+export type ShippingFeeSkipReason = (typeof SHIPPING_FEE_SKIP_REASONS)[number];
+
+function policyOrBadRequest<T>(fn: () => T): T {
+  try {
+    return fn();
+  } catch (err) {
+    if (err instanceof ShippingFeeValidationError) throw new BadRequestException(err.message);
+    throw err;
+  }
+}
 
 const GROUP_INCLUDE = {
   locations: { orderBy: { governorate: 'asc' as const } },
@@ -74,11 +100,15 @@ export class ShippingFeeService {
   }
 
   async updateSettings(dto: UpdateShippingFeeSettingsDto, userId: string) {
-    this.assertWeightSettings(dto);
     const currency = dto.currency.trim().toUpperCase();
     const externalCurrency = dto.externalCurrency?.trim()
       ? dto.externalCurrency.trim().toUpperCase()
       : currency;
+    // FIN-0033 (D-008, D-021): every amount charged to a trader is in USD.
+    if (currency !== 'USD' || externalCurrency !== 'USD') {
+      throw new BadRequestException('Shipping fees are charged in USD only. / رسوم الشحن بالدولار فقط.');
+    }
+    this.assertWeightSettings(dto);
     await this.ensureSettings();
     const saved = await this.prisma.shippingFeeSettings.update({
       where: { id: 'default' },
@@ -99,6 +129,7 @@ export class ShippingFeeService {
 
   async createGroup(dto: UpsertShippingFeeGroupDto) {
     const locations = this.normalizeLocations(dto.locations);
+    const policy = policyOrBadRequest(() => groupWeightPolicy(dto));
     const companyId = dto.companyId ?? null;
     return this.prisma.$transaction(async (tx) => {
       await this.releaseConflicts(tx, locations, null, companyId, dto.reassign === true);
@@ -109,6 +140,7 @@ export class ShippingFeeService {
           nameEn: dto.nameEn?.trim() || null,
           areaCategory: dto.areaCategory,
           baseRate: new Prisma.Decimal(dto.baseRate),
+          ...policy,
           active: dto.active !== false,
           sortOrder: dto.sortOrder ?? 0,
           locations: {
@@ -132,6 +164,7 @@ export class ShippingFeeService {
     const existing = await this.prisma.shippingFeeGroup.findUnique({ where: { id } });
     if (!existing) throw new NotFoundException('Shipping fee group not found.');
     const locations = this.normalizeLocations(dto.locations);
+    const policy = policyOrBadRequest(() => groupWeightPolicy(dto));
     const companyId = dto.companyId !== undefined ? (dto.companyId ?? null) : existing.companyId;
     return this.prisma.$transaction(async (tx) => {
       await this.releaseConflicts(tx, locations, id, companyId, dto.reassign === true);
@@ -144,6 +177,7 @@ export class ShippingFeeService {
           nameEn: dto.nameEn?.trim() || null,
           areaCategory: dto.areaCategory,
           baseRate: new Prisma.Decimal(dto.baseRate),
+          ...policy,
           active: dto.active !== false,
           sortOrder: dto.sortOrder ?? existing.sortOrder,
           locations: {
@@ -237,8 +271,12 @@ export class ShippingFeeService {
   }
 
   /**
-   * Writes the client shipping rate onto an unlocked order.
-   * Locked orders keep the rate that was applied unless force is true (e.g. destination changed).
+   * The shared shipping fee step (FIN-0025), run on create, approve, edits and when the order leaves
+   * the warehouse. It never blocks: when no fee can be computed the order keeps a safe default of 0
+   * and is listed on Needs attention with the reason (FIN-0024, FIN-0031, D-009).
+   *
+   * `lock: true` fixes the fee (D-004: when the order leaves the warehouse, FIN-0032); a fixed fee is
+   * never recalculated unless `force` (destination changed). A fee entered by staff is kept.
    * Carrier costs are never read here.
    */
   async syncClientRate(
@@ -257,21 +295,11 @@ export class ShippingFeeService {
       return { applied: false, reason: 'already_applied' };
     }
 
-    const activeGroups = await db.shippingFeeGroup.count({ where: { active: true } });
-    if (activeGroups === 0) return { applied: false, reason: 'no_configuration' };
-
     const settings = await db.shippingFeeSettings.findUnique({ where: { id: 'default' } });
-    if (
-      !settings ||
-      settings.baseWeightKg == null ||
-      settings.incrementKg == null ||
-      settings.incrementCharge == null
-    ) {
-      if (opts.lock) {
-        throw new BadRequestException('Shipping fee weight settings are incomplete.');
-      }
-      return { applied: false, reason: 'weight_settings_incomplete' };
-    }
+    const skipped = (reason: ShippingFeeSkipReason) => this.markFeeMissing(db, order, reason, opts.lock);
+
+    const activeGroups = await db.shippingFeeGroup.count({ where: { active: true } });
+    if (activeGroups === 0) return skipped('no_configuration');
 
     const match = await this.resolveDestinationGroup(db, {
       companyId: order.companyId,
@@ -279,62 +307,31 @@ export class ShippingFeeService {
       cityRegion: order.district,
       townNeighborhood: order.addressLine1,
     });
-    if (!match) {
-      if (opts.lock) {
-        throw new BadRequestException({
-          message:
-            'No active shipping fee rate covers this destination. Add it to a pricing group or activate the group that already contains it.',
-          code: 'NO_FEE_RATE',
-        });
-      }
-      return { applied: false, reason: 'no_rate' };
-    }
+    const rule = weightRuleFor(settings, match?.group ?? null);
+    if (!rule) return skipped('weight_settings_incomplete');
+    if (!match) return skipped('no_rate');
 
     const weightKg = this.billableWeightKg(order);
-    if (weightKg == null) {
-      if (opts.lock) {
-        throw new BadRequestException(
-          'Billable weight is missing or zero. Enter the shipment weight before applying the client shipping rate.',
-        );
-      }
-      return { applied: false, reason: 'missing_weight' };
-    }
+    if (weightKg == null) return skipped('missing_weight');
 
     const orderCurrency = (order.currency || 'USD').toUpperCase();
-    if (orderCurrency !== settings.currency.toUpperCase()) {
-      if (opts.lock) {
-        throw new BadRequestException(
-          `Order currency ${orderCurrency} does not match the shipping fee currency ${settings.currency}.`,
-        );
-      }
-      return { applied: false, reason: 'currency_mismatch' };
-    }
+    if (orderCurrency !== (settings?.currency ?? 'USD').toUpperCase()) return skipped('currency_mismatch');
 
-    let quote;
-    try {
-      quote = quoteClientShippingRate({
+    const quote = policyOrBadRequest(() =>
+      quoteClientShippingRate({
         baseRate: Number(match.group.baseRate),
-        baseWeightKg: Number(settings.baseWeightKg),
-        incrementKg: Number(settings.incrementKg),
-        incrementCharge: Number(settings.incrementCharge),
+        baseWeightKg: rule.baseWeightKg,
+        incrementKg: rule.incrementKg,
+        incrementCharge: rule.incrementCharge,
         weightKg,
-      });
-    } catch (err) {
-      if (err instanceof ShippingFeeValidationError) {
-        throw new BadRequestException(err.message);
-      }
-      throw err;
-    }
+      }),
+    );
 
-    const linesSum = order.lines.reduce((sum, line) => {
-      if (line.lineTotal != null) return sum.add(line.lineTotal);
-      if (line.unitPrice != null) return sum.add(line.unitPrice.mul(line.requestedQuantity));
-      return sum;
-    }, new Prisma.Decimal(0));
     const fee = new Prisma.Decimal(quote.amount);
     const breakdown = {
       ...quote,
-      currency: settings.currency,
+      currency: settings?.currency ?? 'USD',
+      weightPolicy: rule.source,
       groupId: match.group.id,
       groupNameAr: match.group.nameAr,
       locationKey: match.locationKey,
@@ -346,7 +343,7 @@ export class ShippingFeeService {
       where: { id: order.id },
       data: {
         shippingFee: fee,
-        subtotal: linesSum.add(fee),
+        subtotal: this.linesSum(order).add(fee),
         clientShippingRateGroupId: match.group.id,
         clientShippingRateWeightKg: new Prisma.Decimal(weightKg),
         clientShippingRateBreakdown: breakdown,
@@ -361,7 +358,87 @@ export class ShippingFeeService {
       });
     }
 
+    await resolveOpenMissingValue(db as Prisma.TransactionClient, {
+      entityType: 'oms_order',
+      entityId: order.id,
+      field: SHIPPING_FEE_FIELD,
+      value: fee.toFixed(2),
+      userId: null,
+    });
+
     return { applied: true, reason: opts.lock ? 'locked' : 'preview_saved', amount: fee.toString() };
+  }
+
+  private linesSum(order: {
+    lines: Array<{ lineTotal: Prisma.Decimal | null; unitPrice: Prisma.Decimal | null; requestedQuantity: Prisma.Decimal }>;
+  }) {
+    return order.lines.reduce((sum, line) => {
+      if (line.lineTotal != null) return sum.add(line.lineTotal);
+      if (line.unitPrice != null) return sum.add(line.unitPrice.mul(line.requestedQuantity));
+      return sum;
+    }, new Prisma.Decimal(0));
+  }
+
+  /**
+   * FIN-0024 / FIN-0031 (D-009): no computable fee. A fee entered by staff stays as it is; otherwise
+   * the order gets the safe default 0 and an open marker with the reason (finance staff notified).
+   * When fixing (order left the warehouse) the fee is fixed as it stands, so later rate changes never
+   * alter it; it is corrected on Needs attention or the order page.
+   */
+  private async markFeeMissing(
+    db: Db,
+    order: {
+      id: string;
+      companyId: string;
+      orderNumber: string;
+      outboundOrderId: string | null;
+      shippingFee: Prisma.Decimal | null;
+      clientShippingRateAppliedAt: Date | null;
+      clientShippingRateBreakdown: Prisma.JsonValue;
+      lines: Array<{ lineTotal: Prisma.Decimal | null; unitPrice: Prisma.Decimal | null; requestedQuantity: Prisma.Decimal }>;
+    },
+    reason: ShippingFeeSkipReason,
+    lock: boolean,
+  ): Promise<{ applied: false; reason: string }> {
+    const breakdown =
+      order.clientShippingRateBreakdown && typeof order.clientShippingRateBreakdown === 'object'
+        ? (order.clientShippingRateBreakdown as Record<string, unknown>)
+        : null;
+    const computedBefore = Boolean(breakdown?.groupId) && !breakdown?.manualOverride;
+    const staffFee = !computedBefore && order.shippingFee != null && order.shippingFee.gt(0);
+    const fixedAt = lock ? (order.clientShippingRateAppliedAt ?? new Date()) : order.clientShippingRateAppliedAt;
+
+    if (staffFee) {
+      if (lock && !order.clientShippingRateAppliedAt) {
+        await db.omsOrder.update({ where: { id: order.id }, data: { clientShippingRateAppliedAt: fixedAt } });
+      }
+      return { applied: false, reason };
+    }
+
+    const zero = new Prisma.Decimal(0);
+    await db.omsOrder.update({
+      where: { id: order.id },
+      data: {
+        shippingFee: zero,
+        subtotal: this.linesSum(order),
+        clientShippingRateGroupId: null,
+        clientShippingRateBreakdown: { skipped: true, reason },
+        clientShippingRateAppliedAt: fixedAt,
+      },
+    });
+    if (order.outboundOrderId) {
+      await db.outboundOrder.update({ where: { id: order.outboundOrderId }, data: { shippingFee: zero } });
+    }
+    await flagMissingValue(db as Prisma.TransactionClient, {
+      companyId: order.companyId,
+      entityType: 'oms_order',
+      entityId: order.id,
+      entityLabel: order.orderNumber,
+      field: SHIPPING_FEE_FIELD,
+      reason,
+      defaultValue: '0',
+    });
+    return { applied: false, reason };
   }
 
   async carrierCostHistoryForOrder(omsOrderId: string) {
@@ -388,6 +465,14 @@ export class ShippingFeeService {
                 currency: true,
                 shippingCostEventAt: true,
                 shippingCostSource: true,
+                manualCostAmount: true,
+                manualCostCurrency: true,
+                manualCostReason: true,
+                manualCostAt: true,
+                costFxRate: true,
+                costFxRateDate: true,
+                costUsd: true,
+                rawResultMeta: true,
                 externalAwb: true,
                 costChanges: { orderBy: { createdAt: 'desc' }, take: 30 },
               },
@@ -413,6 +498,10 @@ export class ShippingFeeService {
         actualCostEventAt: shipment.shippingCostEventAt,
         actualCostSource: shipment.shippingCostSource,
         awb: shipment.externalAwb,
+        // FIN-0035 / FIN-0213: the one effective cost (USD), with the original and the admin rate.
+        effective: effectiveCarrierCost(shipment),
+        manualReason: shipment.manualCostReason,
+        manualAt: shipment.manualCostAt,
         history: shipment.costChanges.map((change) => ({
           id: change.id,
           previousAmount: change.previousAmount?.toString() ?? null,
@@ -458,13 +547,6 @@ export class ShippingFeeService {
       }
     }
 
-    if (
-      settings.baseWeightKg == null ||
-      settings.incrementKg == null ||
-      settings.incrementCharge == null
-    ) {
-      throw new BadRequestException('Configure the base weight, increment, and additional charge first.');
-    }
     const match = await this.resolveDestinationGroup(this.prisma, {
       companyId: input.companyId,
       governorate: input.governorate,
@@ -477,16 +559,25 @@ export class ShippingFeeService {
         code: 'NO_FEE_RATE',
       });
     }
+    const rule = weightRuleFor(settings, match.group);
+    if (!rule) {
+      throw new BadRequestException({
+        message:
+          'The weight policy is not configured: enter the base weight included, the additional weight increment and the charge per increment.',
+        code: 'WEIGHT_POLICY_NOT_CONFIGURED',
+      });
+    }
     try {
       const quote = quoteClientShippingRate({
         baseRate: Number(match.group.baseRate),
-        baseWeightKg: Number(settings.baseWeightKg),
-        incrementKg: Number(settings.incrementKg),
-        incrementCharge: Number(settings.incrementCharge),
+        baseWeightKg: rule.baseWeightKg,
+        incrementKg: rule.incrementKg,
+        incrementCharge: rule.incrementCharge,
         weightKg: input.weightKg,
       });
       return {
         scope: 'local' as const,
+        weightPolicy: rule.source,
         currency: settings.currency,
         groupId: match.group.id,
         groupNameAr: match.group.nameAr,
@@ -625,6 +716,9 @@ export class ShippingFeeService {
     nameEn: string | null;
     areaCategory: string;
     baseRate: Prisma.Decimal;
+    baseWeightKg?: Prisma.Decimal | null;
+    incrementKg?: Prisma.Decimal | null;
+    incrementCharge?: Prisma.Decimal | null;
     active: boolean;
     sortOrder: number;
     locations: Array<{
@@ -645,6 +739,9 @@ export class ShippingFeeService {
       nameEn: group.nameEn,
       areaCategory: group.areaCategory,
       baseRate: group.baseRate.toString(),
+      baseWeightKg: group.baseWeightKg?.toString() ?? null,
+      incrementKg: group.incrementKg?.toString() ?? null,
+      incrementCharge: group.incrementCharge?.toString() ?? null,
       active: group.active,
       sortOrder: group.sortOrder,
       locations: group.locations.map((location) => ({

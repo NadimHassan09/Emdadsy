@@ -2,7 +2,7 @@
 
 # Finance, Billing and COD: problem tree
 
-Leaves: analysing 122 · done 16 · dropped 6
+Leaves: analysing 105 · done 33 · dropped 6
 
 ## Overview (root, areas and problems)
 
@@ -87,26 +87,26 @@ flowchart LR
     - **FIN-0013** Payment method and COD amount on every new order _(leaf · done · partial)_
   - **FIN-0020** Shipping fee charged to the client and carrier cost kept internal _(area · proposed · partial · waiting on FIN-0010)_
     - **FIN-0021** Shipping Fee Rates configuration is truthful _(problem · proposed · broken)_
-      - **FIN-0022** Page shows invented weight defaults (10 kg, +per 5 kg) _(leaf · analysing · broken)_
-      - **FIN-0023** Custom weight policy of a pricing group is never saved _(leaf · analysing · broken)_
-      - **FIN-0024** Approval blocked when weight settings are incomplete _(leaf · analysing · broken)_
+      - **FIN-0022** Page shows invented weight defaults (10 kg, +per 5 kg) _(leaf · done · broken)_
+      - **FIN-0023** Custom weight policy of a pricing group is never saved _(leaf · done · broken)_
+      - **FIN-0024** Approval blocked when weight settings are incomplete _(leaf · done · broken)_
     - **FIN-0025** Every OMS creation path stores a fee or a marked default _(problem · proposed · partial · waiting on FIN-0021)_
-      - **FIN-0031** Fee skip reasons are recorded and notified _(leaf · analysing · missing)_
-      - **FIN-0026** Fee on create: Admin OMS create page (EP-01) _(leaf · analysing · partial · waiting on FIN-0031)_
-      - **FIN-0027** Fee on create: Client portal OMS create (EP-02) _(leaf · analysing · partial · waiting on FIN-0031)_
-      - **FIN-0028** Fee on create: Client Excel import (EP-03) _(leaf · analysing · partial · waiting on FIN-0031)_
-      - **FIN-0029** Fee on create: Admin CSV import (EP-04) _(leaf · analysing · partial · waiting on FIN-0031)_
-      - **FIN-0030** Fee on create: External API v1/oms (EP-05) _(leaf · analysing · partial · waiting on FIN-0031)_
-    - **FIN-0032** When the shipping fee is fixed, and recalculation on edits _(leaf · analysing · partial)_
-    - **FIN-0033** Shipping fee for non-USD orders _(leaf · analysing · broken)_
+      - **FIN-0031** Fee skip reasons are recorded and notified _(leaf · done · missing)_
+      - **FIN-0026** Fee on create: Admin OMS create page (EP-01) _(leaf · done · partial)_
+      - **FIN-0027** Fee on create: Client portal OMS create (EP-02) _(leaf · done · partial)_
+      - **FIN-0028** Fee on create: Client Excel import (EP-03) _(leaf · done · partial)_
+      - **FIN-0029** Fee on create: Admin CSV import (EP-04) _(leaf · done · partial)_
+      - **FIN-0030** Fee on create: External API v1/oms (EP-05) _(leaf · done · partial)_
+    - **FIN-0032** When the shipping fee is fixed, and recalculation on edits _(leaf · done · partial)_
+    - **FIN-0033** Shipping fee for non-USD orders _(leaf · done · broken)_
     - **FIN-0034** Carrier cost: one stored value per order, internal only _(problem · proposed · partial)_
-      - **FIN-0035** Single effective carrier cost (carrier value vs manual override) _(leaf · analysing · partial)_
-      - **FIN-0213** Carrier cost in SYP kept with its USD equivalent and rate _(leaf · analysing · missing · waiting on FIN-0035)_
+      - **FIN-0035** Single effective carrier cost (carrier value vs manual override) _(leaf · done · partial)_
+      - **FIN-0213** Carrier cost in SYP kept with its USD equivalent and rate _(leaf · done · missing)_
       - **FIN-0221** Retire the automatic exchange-rate module _(leaf · analysing · partial)_
-      - **FIN-0036** Late or repeated carrier cost updates are idempotent _(leaf · analysing · partial)_
-      - **FIN-0037** Missing carrier cost is flagged _(leaf · analysing · missing)_
-      - **FIN-0038** Margin = shipping fee - carrier cost, admin only _(leaf · analysing · partial · waiting on FIN-0035)_
-    - **FIN-0039** Admin fee and carrier cost edits carry a reason and audit _(leaf · analysing · partial)_
+      - **FIN-0036** Late or repeated carrier cost updates are idempotent _(leaf · done · partial)_
+      - **FIN-0037** Missing carrier cost is flagged _(leaf · done · missing)_
+      - **FIN-0038** Margin = shipping fee - carrier cost, admin only _(leaf · done · partial)_
+    - **FIN-0039** Admin fee and carrier cost edits carry a reason and audit _(leaf · done · partial)_
   - **FIN-0040** COD lifecycle follows the order and is never lost _(area · proposed · partial · waiting on FIN-0001)_
     - **FIN-0210** Admin COD status cards show real counts _(leaf · done · broken)_
     - **FIN-0041** COD generated on every delivered path _(leaf · analysing · partial)_
@@ -178,7 +178,7 @@ flowchart LR
     - **FIN-0101** Undoing a wrong "Settled" _(leaf · analysing · unknown · waiting on FIN-0098)_
     - **FIN-0102** Editing an Issued settlement and "finalize" _(leaf · analysing · unknown · waiting on FIN-0098)_
     - **FIN-0103** Carried-forward amounts _(leaf · analysing · unknown · waiting on FIN-0098)_
-    - **FIN-0214** Admin edits an order's shipping fee while processing a settlement _(leaf · analysing · missing · waiting on FIN-0095, FIN-0038)_
+    - **FIN-0214** Admin edits an order's shipping fee while processing a settlement _(leaf · analysing · missing · waiting on FIN-0095)_
     - **FIN-0104** Source changes after an item is in a draft or issued settlement _(leaf · analysing · missing · waiting on FIN-0095, FIN-0098)_
     - **FIN-0105** Settling a settlement settles its COD, which is then locked _(leaf · analysing · missing · waiting on FIN-0098, FIN-0054)_
     - **FIN-0106** Available -> Pending while the COD is in a Draft or Issued settlement _(leaf · analysing · missing · waiting on FIN-0095)_
@@ -229,10 +229,10 @@ flowchart LR
     - **FIN-0161** Scenario: Return after delivery _(leaf · analysing · missing · waiting on FIN-0046, FIN-0081)_
     - **FIN-0162** Scenario: Reverted return _(leaf · analysing · missing · waiting on FIN-0048)_
     - **FIN-0163** Scenario: Reverted delivery _(leaf · analysing · missing · waiting on FIN-0044)_
-    - **FIN-0164** Scenario: Late or repeated webhook _(leaf · analysing · missing · waiting on FIN-0041, FIN-0036)_
+    - **FIN-0164** Scenario: Late or repeated webhook _(leaf · analysing · missing · waiting on FIN-0041)_
     - **FIN-0165** Scenario: Cancel and revert across the transaction _(leaf · analysing · missing · waiting on FIN-0184, FIN-0185, FIN-0186, FIN-0187, FIN-0188, FIN-0190, FIN-0200)_
     - **FIN-0166** Scenario: Order eligible after its period's subscription was settled _(leaf · analysing · missing · waiting on FIN-0082, FIN-0094)_
-    - **FIN-0167** Scenario: Positive example from the target _(leaf · analysing · missing · waiting on FIN-0097, FIN-0038)_
+    - **FIN-0167** Scenario: Positive example from the target _(leaf · analysing · missing · waiting on FIN-0097)_
     - **FIN-0169** Scenario: COD settled through its settlement _(leaf · analysing · missing · waiting on FIN-0105)_
     - **FIN-0168** Scenario: Negative example: everything returned _(leaf · analysing · missing · waiting on FIN-0097, FIN-0081)_
 
@@ -463,18 +463,19 @@ flowchart LR
 
 ### FIN-0022 Page shows invented weight defaults (10 kg, +per 5 kg)
 
-- Kind / status: leaf · analysing · broken
+- Kind / status: leaf · done · broken
 - Parent: FIN-0021
 - Why it matters: Admins believe the policy is configured while the backend has none.
-- Expected behaviour: Unsaved values are shown as "not configured"; the calculator explains what is missing.
+- Expected behaviour: Weight settings the backend does not have are shown as "Not configured" (never 10 kg / 5 kg); the calculator lists which settings are missing.
 - Affects: ADMIN.shipping-fee-rates
 - Historical anomalies: H-006
 - defect (code: frontend/src/pages/shipping/ShippingFeeRatePage.tsx:118-130): useState defaults 10/5 and fallback when the backend returns null.
 - Verification: Page unit test (gate frontend) with null settings.
+- Test (unit, gate frontend): `frontend/src/lib/shipping-fee-rates.unit.spec.ts`: FIN-0022 unsaved weight settings are shown as not configured, never as 10 kg / 5 kg; FIN-0022 the calculator explains which settings are missing
 
 ### FIN-0023 Custom weight policy of a pricing group is never saved
 
-- Kind / status: leaf · analysing · broken
+- Kind / status: leaf · done · broken
 - Parent: FIN-0021
 - Why it matters: A "custom" group is priced with the global settings without anyone knowing.
 - Expected behaviour: The custom weight thresholds of a pricing group (included kg, increment kg, charge per increment) are saved and used by the fee calculation for that group; the default policy stays the global one.
@@ -483,19 +484,23 @@ flowchart LR
 - defect (code: backend/src/modules/shipping/dto/shipping-fee.dto.ts:70-96): Group DTO has no policy fields.
 - requirement (owner: TARGET.md FIN-0023 (answered, owner P9, 2026-12-02)): Fix it: custom weight thresholds of a pricing group are saved and used (P10).
 - Verification: Unit test of the request body (gate frontend) and of fee calculation per group (gate backend).
+- Test (unit, gate backend): `backend/src/modules/shipping/shipping-fee-policy.unit.spec.ts`: FIN-0023 a group with its own weight thresholds uses them; other groups use the global policy; FIN-0023 a group keeps all three thresholds or none (then the global policy applies)
+- Test (unit, gate frontend): `frontend/src/lib/shipping-fee-rates.unit.spec.ts`: FIN-0023 a custom group sends its own thresholds; the global policy sends none
 
 ### FIN-0024 Approval blocked when weight settings are incomplete
 
-- Kind / status: leaf · analysing · broken
+- Kind / status: leaf · done · broken
 - Parent: FIN-0021
 - Why it matters: With an active group and empty settings, approving any order throws.
-- Expected behaviour: Follows D-009: approval continues with a shipping fee of 0 marked "was missing", the admins are notified and the order appears in the Needs attention list; the fee is set by hand before or during settlement.
+- Expected behaviour: Follows D-009: missing or incomplete weight settings never block create or approve; the order gets a shipping fee of 0 with a "was missing" marker naming the reason, finance staff are notified, and the order is listed on Needs attention until the fee is entered.
 - Depends on: FIN-0009
 - Affects: SVC.shipping-fee, SVC.oms-orders
 - Decisions: D-009
 - defect (code: backend/src/modules/shipping/shipping-fee.service.ts:264-273): lock: true throws "Shipping fee weight settings are incomplete."
 - requirement (owner: DECISIONS.md D-009 (approved, P8)): Safe default + marker + notification + bulk correction; never an invented value (applied here as a delegated decision under D-009).
 - Verification: Finance database suite (gate backend-db, FIN-0007): approve with incomplete settings.
+- Test (unit, gate backend): `backend/src/modules/shipping/shipping-fee-policy.unit.spec.ts`: FIN-0024 no weight policy at all gives no rule (never an invented 10 kg / 5 kg)
+- Test (integration, gate backend-db, test:integration:finance): `backend/src/integration-tests/finance/finance-m5.cases.ts`: FIN-0024 incomplete weight settings never block: fee 0, marked "was missing" and finance staff notified
 
 ### FIN-0025 Every OMS creation path stores a fee or a marked default
 
@@ -509,10 +514,10 @@ flowchart LR
 
 ### FIN-0031 Fee skip reasons are recorded and notified
 
-- Kind / status: leaf · analysing · missing
+- Kind / status: leaf · done · missing
 - Parent: FIN-0025
 - Why it matters: no_configuration, missing_weight, no_rate and currency_mismatch return without trace.
-- Expected behaviour: The skip reason is stored on the order as a marker, the admin is notified, and a filtered list shows the orders.
+- Expected behaviour: Every skip (no_configuration, weight_settings_incomplete, no_rate, missing_weight, currency_mismatch) stores the reason on the order's missing-value marker, notifies finance staff and lists the order on Needs attention (filter: shipping fee); a fee entered by staff is kept; a later successful calculation closes the marker.
 - Depends on: FIN-0009
 - Needed by: FIN-0026, FIN-0027, FIN-0028, FIN-0029, FIN-0030
 - Affects: SVC.shipping-fee, SVC.notifications, ADMIN.oms-order
@@ -520,65 +525,71 @@ flowchart LR
 - Historical anomalies: H-005
 - defect (code: backend/src/modules/shipping/shipping-fee.service.ts:259-311): Non-lock path returns {applied:false, reason} and stores nothing.
 - Verification: Finance database suite (gate backend-db, FIN-0007): one case per skip reason.
+- Test (integration, gate backend-db, test:integration:finance): `backend/src/integration-tests/finance/finance-m5.cases.ts`: FIN-0031 every fee skip reason is stored on the order marker
 
 ### FIN-0026 Fee on create: Admin OMS create page (EP-01)
 
-- Kind / status: leaf · analysing · partial
+- Kind / status: leaf · done · partial
 - Parent: FIN-0025
 - Why it matters: Regression guard: this path must keep reaching the shared fee step.
-- Expected behaviour: An order created through this path has the same fee (or marker) as through the admin page.
+- Expected behaviour: Admin create runs the shared fee step (recalculated, not fixed at creation); same fee or marker as every other entry point.
 - Depends on: FIN-0031
 - Affects: ADMIN.oms-order, API.oms, SVC.shipping-fee
 - capability (code: backend/src/modules/oms/oms-orders.service.ts:565): Reaches OmsOrdersService.create, which calls syncClientRate.
 - Verification: Finance database suite (gate backend-db, FIN-0007): create through this entry point and assert fee or marker.
+- Test (unit, gate backend): `backend/src/modules/oms/oms-orders-validation-parity.unit.spec.ts`: FIN-0026 admin create runs the shared fee step for the new order and never fixes the fee at creation
 
 ### FIN-0027 Fee on create: Client portal OMS create (EP-02)
 
-- Kind / status: leaf · analysing · partial
+- Kind / status: leaf · done · partial
 - Parent: FIN-0025
 - Why it matters: Regression guard: this path must keep reaching the shared fee step.
-- Expected behaviour: An order created through this path has the same fee (or marker) as through the admin page.
+- Expected behaviour: Client portal create goes through the shared create and fee step; the client can never set a fee.
 - Depends on: FIN-0031
 - Affects: CLIENT.oms-create, API.client-oms, SVC.shipping-fee
 - capability (code: backend/src/modules/client-portal/oms/client-oms-orders.service.ts:258): Reaches OmsOrdersService.create, which calls syncClientRate.
 - Verification: Finance database suite (gate backend-db, FIN-0007): create through this entry point and assert fee or marker.
+- Test (unit, gate backend): `backend/src/modules/oms/oms-fee-entry-points.unit.spec.ts`: FIN-0027 a client portal order is created through the shared create and the client cannot set a fee
 
 ### FIN-0028 Fee on create: Client Excel import (EP-03)
 
-- Kind / status: leaf · analysing · partial
+- Kind / status: leaf · done · partial
 - Parent: FIN-0025
 - Why it matters: Regression guard: this path must keep reaching the shared fee step.
-- Expected behaviour: An order created through this path has the same fee (or marker) as through the admin page.
+- Expected behaviour: Every row of a client Excel import goes through the shared create and fee step; the file never sets a fee.
 - Depends on: FIN-0031
 - Affects: CLIENT.oms-create, SVC.shipping-fee
 - capability (code: backend/src/modules/client-portal/order-import/oms-client-import.service.ts:329): Reaches OmsOrdersService.create, which calls syncClientRate.
 - Verification: Finance database suite (gate backend-db, FIN-0007): create through this entry point and assert fee or marker.
+- Test (unit, gate backend): `backend/src/modules/client-portal/order-import/m2-04-import.unit.spec.ts`: FIN-0028 every imported order goes through the shared order create (fee step) with no fee from the file
 
 ### FIN-0029 Fee on create: Admin CSV import (EP-04)
 
-- Kind / status: leaf · analysing · partial
+- Kind / status: leaf · done · partial
 - Parent: FIN-0025
 - Why it matters: Regression guard: this path must keep reaching the shared fee step.
-- Expected behaviour: An order created through this path has the same fee (or marker) as through the admin page.
+- Expected behaviour: Every row of an admin CSV import goes through the shared create and fee step; never approved at import.
 - Depends on: FIN-0031
 - Affects: API.oms, SVC.shipping-fee
 - capability (code: backend/src/modules/oms/oms-orders-csv.service.ts:310): Reaches OmsOrdersService.create, which calls syncClientRate.
 - Verification: Finance database suite (gate backend-db, FIN-0007): create through this entry point and assert fee or marker.
+- Test (unit, gate backend): `backend/src/modules/oms/oms-fee-entry-points.unit.spec.ts`: FIN-0029 an admin CSV import creates each order through the shared create, never approved at import
 
 ### FIN-0030 Fee on create: External API v1/oms (EP-05)
 
-- Kind / status: leaf · analysing · partial
+- Kind / status: leaf · done · partial
 - Parent: FIN-0025
 - Why it matters: Regression guard: this path must keep reaching the shared fee step.
-- Expected behaviour: An order created through this path has the same fee (or marker) as through the admin page.
+- Expected behaviour: An external API order goes through the shared create and fee step with no fee of its own.
 - Depends on: FIN-0031
 - Affects: API.external, SVC.shipping-fee
 - capability (code: backend/src/modules/client-portal/external-api/external-oms.service.ts:158): Reaches OmsOrdersService.create, which calls syncClientRate.
 - Verification: Finance database suite (gate backend-db, FIN-0007): create through this entry point and assert fee or marker.
+- Test (unit, gate backend): `backend/src/modules/oms/oms-fee-entry-points.unit.spec.ts`: FIN-0030 an external API order is created through the shared create with no fee of its own
 
 ### FIN-0032 When the shipping fee is fixed, and recalculation on edits
 
-- Kind / status: leaf · analysing · partial
+- Kind / status: leaf · done · partial
 - Parent: FIN-0020
 - Why it matters: The fee is locked at approval and recomputed on destination change; the target asks to preserve the applicable price (R-023).
 - Expected behaviour: Fixed when the order leaves the warehouse (D-004); edits before that recalculate; afterwards only an admin edit with a reason inside a Draft or Issued settlement (FIN-0214) or a correction line.
@@ -588,10 +599,11 @@ flowchart LR
 - capability (code: backend/src/modules/oms/oms-orders.service.ts:1083): Approve locks; destination edit recomputes.
 - requirement (owner: TARGET.md Q-08 (answered, owner P9, 2026-12-02)): The price is fixed when the order leaves the warehouse (D-004 option 1); mistakes are fixed in the settlement with corrections.
 - Verification: Finance database suite (gate backend-db, FIN-0007): rate change after lock does not change the order fee.
+- Test (integration, gate backend-db, test:integration:finance): `backend/src/integration-tests/finance/finance-m5.cases.ts`: FIN-0032 the fee is recalculated until the order leaves the warehouse, then fixed
 
 ### FIN-0033 Shipping fee for non-USD orders
 
-- Kind / status: leaf · analysing · broken
+- Kind / status: leaf · done · broken
 - Parent: FIN-0020
 - Why it matters: Currency mismatch refuses the fee.
 - Expected behaviour: The shipping fee charged to the client is USD only (D-008, FIN-0004); non-USD carrier costs are handled by FIN-0213.
@@ -599,6 +611,7 @@ flowchart LR
 - Affects: SVC.shipping-fee
 - defect (code: backend/src/modules/shipping/shipping-fee.service.ts:303-310): Mismatch returns currency_mismatch / throws on lock.
 - Verification: Finance database suite (gate backend-db, FIN-0007).
+- Test (unit, gate backend): `backend/src/modules/shipping/shipping-fee-policy.unit.spec.ts`: FIN-0033 the shipping fee currency is USD only
 
 ### FIN-0034 Carrier cost: one stored value per order, internal only
 
@@ -610,19 +623,20 @@ flowchart LR
 
 ### FIN-0035 Single effective carrier cost (carrier value vs manual override)
 
-- Kind / status: leaf · analysing · partial
+- Kind / status: leaf · done · partial
 - Parent: FIN-0034
 - Why it matters: Cost lives in CarrierShipment.shippingCost and in rawResultMeta.carrierCostUsd; readers must agree.
-- Expected behaviour: One function returns the effective cost and its source; every reader uses it.
+- Expected behaviour: One function returns the effective carrier cost (manual wins over the carrier value, older manual values in the shipment metadata still read) with its source; missing is reported, never 0. The order page, billing and margin all use it.
 - Needed by: FIN-0213, FIN-0038
 - Affects: SVC.carrier-cost, SVC.settlements
 - capability (code: backend/src/modules/billing/on-demand/billing-on-demand.service.ts:473-490): Manual override preferred over carrier value when reading.
 - capability (code: backend/src/modules/oms/oms-orders.service.ts:2985): Manual override stored in rawResultMeta.
 - Verification: Unit tests (gate backend) for the rule.
+- Test (unit, gate backend): `backend/src/common/finance/carrier-cost.unit.spec.ts`: FIN-0035 a manual cost wins over the carrier value and names its source; FIN-0035 an older manual cost kept in the shipment metadata is still read; FIN-0035 no cost at all is reported as missing, never as 0
 
 ### FIN-0213 Carrier cost in SYP kept with its USD equivalent and rate
 
-- Kind / status: leaf · analysing · missing
+- Kind / status: leaf · done · missing
 - Parent: FIN-0034
 - Why it matters: Some carriers charge Emdad in SYP; margin must be in USD without losing the original amount (owner P9).
 - Expected behaviour: An SYP carrier cost stores the original SYP amount, the rate entered by the admin and its date, and the USD equivalent; the original is never overwritten; internal only. The old exchange-rate module is retired (FIN-0221).
@@ -631,6 +645,9 @@ flowchart LR
 - requirement (owner: TARGET.md Q-11 (answered, owner P9, 2026-12-02)): SYP carrier cost: keep the original and its USD equivalent from a reliable rate source.
 - requirement (owner: TARGET.md Q-38 (answered, owner P9, 2026-12-02)): The admin enters the SYP rate by hand; no external source; the existing exchange-rate module is retired (P10, D-023).
 - Verification: Unit tests (gate backend) for the rule + Finance database suite (gate backend-db, FIN-0007): an SYP cost keeps both values; client responses contain neither.
+- Test (unit, gate backend): `backend/src/common/finance/carrier-cost.unit.spec.ts`: FIN-0213 an SYP cost keeps the SYP amount, the admin rate and date, and the USD equivalent; FIN-0213 an SYP cost without a rate has no USD value and is flagged as missing a rate; FIN-0213 client responses never carry the carrier cost, rate or margin
+- Test (integration, gate backend-db, test:integration:finance): `backend/src/integration-tests/finance/finance-m5.cases.ts`: FIN-0213 an SYP carrier cost keeps the SYP amount, the admin rate and date, and the USD equivalent
+- Test (unit, gate frontend): `frontend/src/lib/shipping-fee-rates.unit.spec.ts`: FIN-0213 an SYP carrier cost shows its SYP amount, rate and USD; a missing one says why
 
 ### FIN-0221 Retire the automatic exchange-rate module
 
@@ -646,30 +663,32 @@ flowchart LR
 
 ### FIN-0036 Late or repeated carrier cost updates are idempotent
 
-- Kind / status: leaf · analysing · partial
+- Kind / status: leaf · done · partial
 - Parent: FIN-0034
 - Why it matters: Webhooks can arrive late or twice (R-141).
-- Expected behaviour: The same event never changes the cost twice; an older event never overwrites a newer value; manual overrides are not silently replaced.
+- Expected behaviour: The same carrier event never changes the cost twice; an older event never overwrites a newer value; a manual cost is never replaced by a later carrier value (the carrier value is still recorded).
 - Needed by: FIN-0164
 - Affects: SVC.carrier-cost, SVC.shipping-tracking
 - capability (test: backend/src/modules/shipping/carrier-cost.update.ts): Cost extraction rules and history table with unit tests.
 - Verification: Existing carrier-cost.update.unit.spec.ts plus a database replay test.
+- Test (integration, gate backend-db, test:integration:finance): `backend/src/integration-tests/finance/finance-m5.cases.ts`: FIN-0036 a repeated or older carrier cost event changes nothing; a manual cost is not replaced
 
 ### FIN-0037 Missing carrier cost is flagged
 
-- Kind / status: leaf · analysing · missing
+- Kind / status: leaf · done · missing
 - Parent: FIN-0034
 - Why it matters: 1,751 of 1,790 active shipments have no cost; margin would be wrong silently.
-- Expected behaviour: Orders without carrier cost carry the D-009 marker and are listed for entry.
+- Expected behaviour: When an order with a carrier shipment leaves the warehouse without a carrier cost (or an SYP cost without a rate), it gets a missing-value marker and is listed on Needs attention; entering the cost or the rate closes it.
 - Depends on: FIN-0009
 - Affects: SVC.carrier-cost, ADMIN.settlements
 - Decisions: D-009
 - Historical anomalies: H-007
 - Verification: Finance database suite (gate backend-db, FIN-0007).
+- Test (integration, gate backend-db, test:integration:finance): `backend/src/integration-tests/finance/finance-m5.cases.ts`: FIN-0037 an order that leaves the warehouse without a carrier cost is flagged; the cost closes it
 
 ### FIN-0038 Margin = shipping fee - carrier cost, admin only
 
-- Kind / status: leaf · analysing · partial
+- Kind / status: leaf · done · partial
 - Parent: FIN-0034
 - Why it matters: Example: $3 fee, $2 carrier, $1 margin; x10 = 30/20/10.
 - Expected behaviour: Per order, per line and per settlement for admins: shipping fee charged (USD), effective carrier cost (USD, with the original SYP amount and rate when it was SYP), margin and a loss flag; never in client responses.
@@ -679,17 +698,20 @@ flowchart LR
 - requirement (owner: TARGET.md R-042): Margin = fee - carrier cost, admin only.
 - capability (code: backend/src/modules/billing/on-demand/billing-on-demand.service.ts:884-888): Margin computed inside on-demand breakdown only.
 - Verification: Unit tests (gate backend) for the rule with the target example.
+- Test (unit, gate backend): `backend/src/common/finance/carrier-cost.unit.spec.ts`: FIN-0038 margin = shipping fee - carrier cost with the target example (3 - 2 = 1; x10 = 30 / 20 / 10); FIN-0038 a carrier cost above the fee is a visible loss; no cost means no margin
 
 ### FIN-0039 Admin fee and carrier cost edits carry a reason and audit
 
-- Kind / status: leaf · analysing · partial
+- Kind / status: leaf · done · partial
 - Parent: FIN-0020
 - Why it matters: Manual edits change what the client pays.
-- Expected behaviour: Every manual change records reason, who, when, before and after; blocked once the order is in a Settled settlement.
+- Expected behaviour: Every manual shipping fee or carrier cost change needs a reason (3+ characters) and writes one finance audit row (who, when, why, before, after). The block once the order is in a Settled settlement arrives with settlements (FIN-0214, Milestone 10).
 - Depends on: FIN-0006
 - Affects: SVC.oms-orders, ADMIN.oms-order
 - capability (code: backend/src/modules/oms/oms-orders.service.ts:2849): adjustShippingFee / adjustCarrierCost exist.
 - Verification: Finance database suite (gate backend-db, FIN-0007).
+- Test (integration, gate backend-db, test:integration:finance): `backend/src/integration-tests/finance/finance-m5.cases.ts`: FIN-0039 a shipping fee or carrier cost edit needs a reason and writes a finance audit row
+- Test (unit, gate frontend): `frontend/src/lib/shipping-fee-rates.unit.spec.ts`: FIN-0039 a shipping fee or carrier cost change needs a reason of 3 characters or more
 
 ### FIN-0040 COD lifecycle follows the order and is never lost
 

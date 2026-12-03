@@ -518,4 +518,18 @@ describe('OMS Orders Validation Parity (F-01, F-03, F-08)', () => {
       expect(result).toBeDefined();
     });
   });
+  describe('FIN-0026 shipping fee on the admin create page (EP-01)', () => {
+    it('FIN-0026 admin create runs the shared fee step for the new order and never fixes the fee at creation', async () => {
+      const fees = (service as any).shippingFees.syncClientRate as jest.Mock;
+      (service as any).sync = { createOutboundFromOms: jest.fn().mockResolvedValue(undefined) };
+      await service.create(mockUser, validSyrianAddressDto);
+      await service.create(mockUser, validSyrianAddressDto, { provisionOutbound: true });
+      expect(fees).toHaveBeenCalledTimes(2);
+      for (const call of fees.mock.calls) {
+        expect(call[1]).toBe('oms-order-1');
+        // D-004: the fee is fixed only when the order leaves the warehouse.
+        expect(call[2]).toMatchObject({ lock: false });
+      }
+    });
+  });
 });

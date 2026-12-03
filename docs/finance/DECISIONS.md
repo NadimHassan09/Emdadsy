@@ -563,3 +563,23 @@ Rules:
   removed. Every order needs an amount above 0 (a COD of 0 or below is never accepted, from the
   client or from staff), whatever its payment method.
 - Approved by / date: owner, 2026-12-03 (PR #29 review).
+
+## D-029 Milestone 5 delegated decisions
+- Status: approved
+- Date proposed: 2026-12-03
+- Tree nodes: FIN-0022, FIN-0023, FIN-0024, FIN-0031, FIN-0026..FIN-0030, FIN-0032, FIN-0033,
+  FIN-0035, FIN-0213, FIN-0036, FIN-0037, FIN-0038, FIN-0039
+- Note: D-028 is reserved for Milestone 4, built in parallel.
+- Decision: (1) a pricing group's area category is a display label only; the group uses its own
+  weight policy when all three values (included kg, increment kg, charge per increment) are set,
+  otherwise the global policy; (2) when the fee cannot be calculated a fee already entered by staff
+  is kept; the fee is fixed when the order leaves the warehouse even when it is 0 with a marker;
+  (3) a missing carrier cost is flagged at dispatch only for orders with a carrier shipment, and the
+  marker closes itself when the cost or the rate arrives; (4) the admin's SYP rate is SYP per 1 USD in
+  the same pound unit as the carrier amount; on-demand billing keeps the old platform rate for a
+  carrier SYP cost without an admin rate until FIN-0221 retires it; (5) the block on fee and carrier
+  cost edits once the order is in a Settled settlement arrives with settlements (Milestone 10);
+  until then edits need a reason and are audited; (6) the five entry points are verified by unit
+  regression guards plus the shared database fee-step tests; (7) existing adjust-fee tests got a
+  reason added (no assertion removed) and the bulk fee edit needs a reason per row or a common one.
+- Approved by / date: delegated by the owner's working rule D-024, 2026-12-03.

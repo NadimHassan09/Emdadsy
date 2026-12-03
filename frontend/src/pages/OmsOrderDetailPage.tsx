@@ -19,6 +19,8 @@ import { useToast } from '../components/ToastProvider';
 import { useAuth } from '../auth/AuthContext';
 import { hasFinanceLevel } from '../lib/finance-access';
 import { OmsEditShippingFeeModal } from '../components/oms/OmsEditShippingFeeModal';
+import { OmsCarrierCostModal } from '../components/oms/OmsCarrierCostModal';
+import { carrierCostLine } from '../lib/shipping-fee-rates';
 import { CancelShipmentModal } from '../components/oms/CancelShipmentModal';
 import { QK } from '../constants/query-keys';
 import {
@@ -83,6 +85,7 @@ export function OmsOrderDetailPage() {
   const [returnOpen, setReturnOpen] = useState(false);
   const [shippingFeeAfterOpen, setShippingFeeAfterOpen] = useState(false);
   const [editShippingFeeOpen, setEditShippingFeeOpen] = useState(false);
+  const [carrierCostOpen, setCarrierCostOpen] = useState(false);
   const [revertOpen, setRevertOpen] = useState(false);
   const [shippingFeeAfter, setShippingFeeAfter] = useState('');
   const [rejectReason, setRejectReason] = useState('');
@@ -917,12 +920,39 @@ export function OmsOrderDetailPage() {
                 {canSeeCarrierCost ? (
                   <Field
                     label="Actual carrier cost"
-                    value={fmtMoney(
-                      order.linkedOutboundOrder?.shippingCost != null
-                        ? String(order.linkedOutboundOrder.shippingCost)
-                        : null,
-                      order.linkedOutboundOrder?.shippingCostCurrency,
-                    )}
+                    value={
+                      <div className="flex items-center justify-end gap-2">
+                        {/* FIN-0035 / FIN-0213 / FIN-0037: the effective cost (manual wins); missing is shown, never 0. */}
+                        <span className={order.carrierCost?.usd == null ? 'font-semibold text-amber-700' : ''}>
+                          {carrierCostLine(order.carrierCost, 'en')}
+                        </span>
+                        {canSeeCarrierHistory ? (
+                          <button
+                            type="button"
+                            onClick={() => setCarrierCostOpen(true)}
+                            className="inline-flex items-center gap-1 rounded border border-border-subtle bg-white px-2 py-0.5 text-xs font-semibold text-text-strong shadow-2xs hover:bg-surface-hover"
+                          >
+                            <i className="fa-solid fa-pen text-[10px]" aria-hidden="true" />
+                            Edit
+                          </button>
+                        ) : null}
+                      </div>
+                    }
+                  />
+                ) : null}
+                {canSeeCarrierCost ? (
+                  <Field
+                    label="Shipping margin"
+                    value={
+                      order.shippingMargin?.margin != null ? (
+                        <span className={order.shippingMargin.loss ? 'font-semibold text-red-700' : 'font-semibold'}>
+                          ${order.shippingMargin.margin}
+                          {order.shippingMargin.loss ? ' · loss' : ''}
+                        </span>
+                      ) : (
+                        <span className="text-text-muted">No carrier cost yet</span>
+                      )
+                    }
                   />
                 ) : null}
                 <Field
@@ -1137,6 +1167,17 @@ export function OmsOrderDetailPage() {
         onClose={() => setReturnOpen(false)}
         initialOrderId={id}
         onSuccess={() => invalidate()}
+      />
+
+      <OmsCarrierCostModal
+        open={carrierCostOpen}
+        onClose={() => setCarrierCostOpen(false)}
+        orderId={id}
+        current={order.carrierCost}
+        onSuccess={() => {
+          invalidate();
+          void carrierCostQuery.refetch();
+        }}
       />
 
       <OmsEditShippingFeeModal

@@ -1,0 +1,132 @@
+/**
+ * Milestone 5: what the Shipping Fee Rates page shows and sends.
+ * FIN-0022: settings the backend does not have are shown as "not configured", never as invented
+ * defaults; the calculator says which values are missing.
+ * FIN-0023: a group with a custom weight policy sends its thresholds; the global policy sends none.
+ */
+export type FeeSettingsFromServer = {
+  currency: string;
+  baseWeightKg: string | null;
+  incrementKg: string | null;
+  incrementCharge: string | null;
+};
+
+export type SettingsForm = {
+  baseWeightKg: string;
+  incrementKg: string;
+  incrementCharge: string;
+  configured: boolean;
+};
+
+type Lang = 'en' | 'ar';
+
+const blank = (v: string | null | undefined) => v == null || String(v).trim() === '';
+
+export function settingsFormFromServer(s: FeeSettingsFromServer | null | undefined): SettingsForm {
+  const baseWeightKg = s?.baseWeightKg ?? '';
+  const incrementKg = s?.incrementKg ?? '';
+  const incrementCharge = s?.incrementCharge ?? '';
+  return {
+    baseWeightKg,
+    incrementKg,
+    incrementCharge,
+    configured: !blank(baseWeightKg) && !blank(incrementKg) && !blank(incrementCharge),
+  };
+}
+
+const LABELS: Record<'base' | 'step' | 'charge', Record<Lang, string>> = {
+  base: { en: 'Base weight included (kg)', ar: 'الوزن الأساسي المشمول (كغ)' },
+  step: { en: 'Additional weight increment (kg)', ar: 'زيادة الوزن الإضافية (كغ)' },
+  charge: { en: 'Charge per increment (USD)', ar: 'الرسم لكل زيادة (دولار)' },
+};
+
+export function missingWeightSettings(s: FeeSettingsFromServer | null | undefined, lang: Lang): string[] {
+  const out: string[] = [];
+  if (blank(s?.baseWeightKg)) out.push(LABELS.base[lang]);
+  if (blank(s?.incrementKg)) out.push(LABELS.step[lang]);
+  if (blank(s?.incrementCharge)) out.push(LABELS.charge[lang]);
+  return out;
+}
+
+export function weightPolicyLabel(s: FeeSettingsFromServer | null | undefined, lang: Lang): string {
+  const f = settingsFormFromServer(s);
+  if (!f.configured) return lang === 'ar' ? 'غير مُعدّ' : 'Not configured';
+  return lang === 'ar'
+    ? `حتى ${f.baseWeightKg} كغ، +$${f.incrementCharge} لكل ${f.incrementKg} كغ تبدأ`
+    : `Up to ${f.baseWeightKg} kg, +$${f.incrementCharge} per started ${f.incrementKg} kg`;
+}
+
+export type GroupDraft = {
+  nameAr: string;
+  nameEn: string;
+  areaCategory: 'region' | 'rural' | 'mixed' | 'custom';
+  baseRate: string;
+  active: boolean;
+  locations: unknown[];
+  companyId?: string | null;
+  reassign?: boolean;
+  policyMode: 'default' | 'custom';
+  customIncWeight: string;
+  customStepWeight: string;
+  customStepCharge: string;
+};
+
+export function groupRequestBody(d: GroupDraft) {
+  const own = d.policyMode === 'custom';
+  return {
+    ...(d.companyId !== undefined ? { companyId: d.companyId || null } : {}),
+    nameAr: d.nameAr.trim(),
+    nameEn: d.nameEn.trim() || null,
+    areaCategory: d.areaCategory,
+    baseRate: Number(d.baseRate),
+    active: d.active,
+    locations: d.locations,
+    ...(d.reassign ? { reassign: true } : {}),
+    baseWeightKg: own ? Number(d.customIncWeight) : null,
+    incrementKg: own ? Number(d.customStepWeight) : null,
+    incrementCharge: own ? Number(d.customStepCharge) : null,
+  };
+}
+
+/** The group's saved policy as the drawer state (custom only when it has its own thresholds). */
+export function groupPolicyFromServer(g: {
+  baseWeightKg?: string | null;
+  incrementKg?: string | null;
+  incrementCharge?: string | null;
+}): Pick<GroupDraft, 'policyMode' | 'customIncWeight' | 'customStepWeight' | 'customStepCharge'> {
+  const own = !blank(g.baseWeightKg) && !blank(g.incrementKg) && !blank(g.incrementCharge);
+  return {
+    policyMode: own ? 'custom' : 'default',
+    customIncWeight: g.baseWeightKg ?? '',
+    customStepWeight: g.incrementKg ?? '',
+    customStepCharge: g.incrementCharge ?? '',
+  };
+}
+
+/** FIN-0035 / FIN-0213: the effective carrier cost as the backend sends it (admin only). */
+export type CarrierCostView = {
+  usd: string | null;
+  source: 'manual' | 'carrier' | null;
+  originalAmount: string | null;
+  originalCurrency: string | null;
+  fxRate: string | null;
+  fxRateDate: string | null;
+  missing: 'no_cost' | 'no_rate' | 'no_shipment' | null;
+};
+
+export function carrierCostLine(c: CarrierCostView | null | undefined, lang: Lang): string {
+  const ar = lang === 'ar';
+  if (!c || (c.usd == null && c.originalAmount == null)) return ar ? 'غير متوفرة' : 'Missing';
+  const source = c.source === 'manual' ? (ar ? 'يدوي' : 'manual') : ar ? 'شركة الشحن' : 'carrier';
+  if (c.usd == null) return `${c.originalAmount} ${c.originalCurrency} · ${ar ? 'يلزم سعر الصرف' : 'rate needed'}`;
+  if (c.originalCurrency && c.originalCurrency !== 'USD') {
+    const at = ar ? 'بسعر' : 'at';
+    return `$${c.usd} (${c.originalAmount} ${c.originalCurrency} ${at} ${c.fxRate} SYP/USD, ${c.fxRateDate}) · ${source}`;
+  }
+  return `$${c.usd} · ${source}`;
+}
+
+/** FIN-0039: a shipping fee change needs a reason of at least 3 characters (as the backend). */
+export function hasFeeReason(reason: string | null | undefined): boolean {
+  return (reason ?? '').trim().length >= 3;
+}

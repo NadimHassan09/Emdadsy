@@ -26,6 +26,8 @@ export type FlagMissingValueInput = {
   entityId: string;
   entityLabel?: string | null;
   field: string;
+  /** Why it is missing (for example a shipping fee skip reason, FIN-0031). */
+  reason?: string | null;
   /** The safe default that was used instead (recorded, never presented as a real value). */
   defaultValue: string | null;
 };
@@ -41,9 +43,15 @@ export async function flagMissingValue(
 ): Promise<{ id: string; created: boolean }> {
   const open = await tx.financeMissingValue.findFirst({
     where: { entityType: input.entityType, entityId: input.entityId, field: input.field, status: 'open' },
-    select: { id: true },
+    select: { id: true, reason: true },
   });
-  if (open) return { id: open.id, created: false };
+  if (open) {
+    // Same open marker; keep the latest reason (the value may now be missing for another cause).
+    if (input.reason !== undefined && (input.reason ?? null) !== open.reason) {
+      await tx.financeMissingValue.update({ where: { id: open.id }, data: { reason: input.reason ?? null } });
+    }
+    return { id: open.id, created: false };
+  }
 
   const marker = await tx.financeMissingValue.create({
     data: {
@@ -52,6 +60,7 @@ export async function flagMissingValue(
       entityId: input.entityId,
       entityLabel: input.entityLabel ?? null,
       field: input.field,
+      reason: input.reason ?? null,
       defaultValue: input.defaultValue,
     },
     select: { id: true },
@@ -68,7 +77,9 @@ export async function flagMissingValue(
         userId: u.id,
         type: MISSING_VALUE_NOTIFICATION_TYPE,
         title: 'Financial value missing',
-        body: `${what}: ${input.field} was missing; a default was used. Correct it in Finance > Needs attention.`,
+        body: `${what}: ${input.field} was missing${input.reason ? ` (${input.reason})` : ''}; ${
+          input.defaultValue == null ? 'no value was used' : 'a default was used'
+        }. Correct it in Finance > Needs attention.`,
         referenceType: 'finance_missing_value',
         referenceId: marker.id,
       })),
@@ -80,7 +91,7 @@ export async function flagMissingValue(
 /** Closes the open marker of a value that was just entered on its own record (no-op if none). */
 export async function resolveOpenMissingValue(
   tx: Prisma.TransactionClient,
-  input: { entityType: string; entityId: string; field: string; value: string; userId: string },
+  input: { entityType: string; entityId: string; field: string; value: string; userId: string | null },
 ): Promise<boolean> {
   const res = await tx.financeMissingValue.updateMany({
     where: { entityType: input.entityType, entityId: input.entityId, field: input.field, status: 'open' },

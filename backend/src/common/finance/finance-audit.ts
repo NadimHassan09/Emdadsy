@@ -13,6 +13,8 @@ export const FINANCE_AUDIT_ACTIONS = {
   COD_STATUS_CHANGED: 'finance.cod.status_changed',
   COD_ADJUSTED: 'finance.cod.adjusted',
   MISSING_VALUE_CORRECTED: 'finance.missing_value.corrected',
+  SHIPPING_FEE_ADJUSTED: 'finance.shipping_fee.adjusted',
+  CARRIER_COST_ADJUSTED: 'finance.carrier_cost.adjusted',
 } as const;
 
 export type FinanceAuditAction = (typeof FINANCE_AUDIT_ACTIONS)[keyof typeof FINANCE_AUDIT_ACTIONS];
@@ -21,6 +23,8 @@ export type FinanceAuditAction = (typeof FINANCE_AUDIT_ACTIONS)[keyof typeof FIN
 const REASON_REQUIRED = new Set<string>([
   FINANCE_AUDIT_ACTIONS.COD_ADJUSTED,
   FINANCE_AUDIT_ACTIONS.MISSING_VALUE_CORRECTED,
+  FINANCE_AUDIT_ACTIONS.SHIPPING_FEE_ADJUSTED,
+  FINANCE_AUDIT_ACTIONS.CARRIER_COST_ADJUSTED,
 ]);
 
 export type FinanceAuditActor =

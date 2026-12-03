@@ -2753,6 +2753,10 @@ model ShippingFeeGroup {
   /// Display label chosen by the admin (region, rural, mixed, custom). Not a resolver rule.
   areaCategory String   @default("custom") @map("area_category") @db.VarChar(32)
   baseRate     Decimal  @map("base_rate") @db.Decimal(15, 4)
+  /// FIN-0023: a "custom" group's own weight policy. All three set, or all null (global policy).
+  baseWeightKg    Decimal? @map("base_weight_kg") @db.Decimal(12, 4)
+  incrementKg     Decimal? @map("increment_kg") @db.Decimal(12, 4)
+  incrementCharge Decimal? @map("increment_charge") @db.Decimal(15, 4)
   active       Boolean  @default(true)
   sortOrder    Int      @default(0) @map("sort_order")
   createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
@@ -2811,6 +2815,17 @@ model CarrierShipment {
   shippingCostSource         String?               @map("shipping_cost_source") @db.VarChar(16)
   costPaidAt                 DateTime?             @map("cost_paid_at") @db.Timestamptz(6)
   costPaidReference          String?               @map("cost_paid_reference")
+  /// FIN-0035 / FIN-0039: a manual carrier cost entered by an admin (wins over the carrier's value).
+  manualCostAmount           Decimal?              @map("manual_cost_amount") @db.Decimal(15, 4)
+  manualCostCurrency         String?               @map("manual_cost_currency") @db.VarChar(8)
+  manualCostReason           String?               @map("manual_cost_reason")
+  manualCostAt               DateTime?             @map("manual_cost_at") @db.Timestamptz(6)
+  manualCostBy               String?               @map("manual_cost_by") @db.Uuid
+  /// FIN-0213 (D-021, D-023): SYP per 1 USD entered by an admin for this shipment's SYP cost, and its date.
+  costFxRate                 Decimal?              @map("cost_fx_rate") @db.Decimal(18, 6)
+  costFxRateDate             DateTime?             @map("cost_fx_rate_date") @db.Date
+  /// USD equivalent of the effective carrier cost, stored next to the original (never replaces it).
+  costUsd                    Decimal?              @map("cost_usd") @db.Decimal(15, 4)
   createdAt                  DateTime              @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt                  DateTime              @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
 
@@ -3186,6 +3201,8 @@ model FinanceMissingValue {
   entityId       String    @map("entity_id") @db.Uuid
   entityLabel    String?   @map("entity_label") @db.VarChar(120)
   field          String    @db.VarChar(60)
+  /// Why the value is missing (for example a shipping fee skip reason, FIN-0031).
+  reason         String?   @db.VarChar(60)
   defaultValue   String?   @map("default_value")
   correctedValue String?   @map("corrected_value")
   status         String    @default("open") @db.VarChar(16)

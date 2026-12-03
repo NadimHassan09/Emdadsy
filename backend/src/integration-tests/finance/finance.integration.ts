@@ -33,6 +33,7 @@ import {
   createDeliveredCodOrder,
   seedAdminId,
 } from './finance-fixtures';
+import { m5Cases } from './finance-m5.cases';
 
 const prisma = new PrismaClient();
 
@@ -540,6 +541,8 @@ const cases = [
     name: 'FIN-0011 after its first completed inbound an unmeasured product is listed once and closed when measured',
     run: measuredAfterFirstInbound,
   },
+  // Milestone 5: shipping fee and carrier cost.
+  ...m5Cases(prisma),
 ];
 
 async function main() {

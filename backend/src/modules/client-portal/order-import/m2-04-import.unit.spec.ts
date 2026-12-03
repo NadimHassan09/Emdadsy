@@ -288,4 +288,12 @@ describe('M2-04 reading an uploaded online-orders file', () => {
       expect(summary.errors[0]?.field).toBe(field);
     });
   });
+  describe('FIN-0028 shipping fee on the client Excel import (EP-03)', () => {
+    it('FIN-0028 every imported order goes through the shared order create (fee step) with no fee from the file', async () => {
+      const summary = await run(ourFile([line(), line({ sku: 'SKU-2' })]));
+      expect(summary.created).toBe(2);
+      expect(created).toHaveLength(2);
+      expect(created.every((p) => p.shippingFee === undefined)).toBe(true);
+    });
+  });
 });
