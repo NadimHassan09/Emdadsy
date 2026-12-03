@@ -85,7 +85,7 @@ test.describe('M9 eligible items (browser)', () => {
     await expect(row).toContainText('Returned: fees only');
   });
 
-  test('FIN-0076 a period that ends before today hides today's items; an end before the start is refused', async ({ page, request }) => {
+  test('FIN-0076 a period that ends before today hides the items of today; an end before the start is refused', async ({ page, request }) => {
     const order = await createDeliveredCodOrder(request, { quantity: 1, unitPrice: 3 });
     await loginAdmin(page);
     await openEligibleItems(page);
