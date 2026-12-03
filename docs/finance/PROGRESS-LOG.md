@@ -21,6 +21,21 @@ there and the test runs that prove it (Definition of Done points 2, 3 and 5).
 ```
 
 
+## 2026-12-03: Milestone 4 merged into develop (PR #31)
+- CI run 47036705727 on `5676221`, all 8 jobs passed; merge commit `422aac8` after the owner's test
+  ("Tested, merge it"). No conflicts with develop.
+- The run before it (on `ffa44cd`) failed only on the integration build's type check in the new
+  FIN-0050 receipt case; fixed in `5676221` (test code only, no behaviour change).
+- Tests seen passing in that run: backend unit 1,525 passed, 2 skipped (201 suites); finance database
+  suite 25/25 including the M4 cases (FIN-0041, 0042, 0044, 0046, 0047, 0048, 0049, 0050 partial and
+  receipt, 0054); admin 32 test files; client portal 6 test files; tree tools 16/16.
+- Checked by hand in the browser before the merge (rule from the owner's review):
+  - COD correction (10 → 8 USD, reason required, 0 refused).
+  - Partial return on a new delivered COD order: no lotId error; receipt put the order back to
+    Delivered with the "Partially delivered" badge in admin and client portal, and lowered the COD from
+    10 to 5 USD.
+  - Returning the rest marked the order Return Received and the COD returned.
+
 ## 2026-12-03: Milestone 4 COD lifecycle integrity (implemented locally)
 - What changed: migration `20261231130000_cod_lifecycle` (statuses invalidated and settled, invalidation
   fields, adjustment counter-entry link, order generation error); `cod/cod-lifecycle.ts` (every COD
