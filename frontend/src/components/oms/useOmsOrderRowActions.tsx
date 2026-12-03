@@ -9,7 +9,8 @@ import { RowActionsMenu } from '../RowActionsMenu';
 import { useToast } from '../ToastProvider';
 import { QK } from '../../constants/query-keys';
 import { isOmsAdminCancellableStatus } from '../../lib/oms-order-cancel';
-import { isOmsOrderDeletable } from '../../lib/oms-order-delete';
+import { showPermanentDelete } from '../../lib/oms-order-delete';
+import { DeleteOrderPermanentlyModal } from './DeleteOrderPermanentlyModal';
 import { canPrintWaybill } from '../../lib/oms-waybill-selection';
 import { mapOmsCommercialDisplayStatus } from '../../lib/oms-commercial-status';
 import { orderOperationalStage } from '../../lib/oms-operational-stage';
@@ -128,15 +129,11 @@ export function useOmsOrderRowActions({
     },
     onError: (error: Error) => toast.error(error.message),
   });
-  const deleteMut = useMutation({
-    mutationFn: (orderId: string) => OmsApi.delete(orderId),
-    onSuccess: () => {
-      toast.success(isArabic ? 'تم حذف الطلب.' : 'Order deleted.');
-      setDeleteOrder(null);
-      refresh();
-    },
-    onError: (error: Error) => toast.error(error.message),
-  });
+  const onDeletedPermanently = (orderNumber: string) => {
+    toast.success(isArabic ? `تم حذف ${orderNumber} نهائياً.` : `${orderNumber} was deleted permanently.`);
+    setDeleteOrder(null);
+    refresh();
+  };
 
 
 
@@ -347,8 +344,8 @@ export function useOmsOrderRowActions({
       });
     }
 
-    if (isOmsOrderDeletable(row.status)) {
-      items.push({ key: 'delete', label: isArabic ? 'حذف' : 'Delete', danger: true, onClick: () => setDeleteOrder(row) });
+    if (showPermanentDelete(row.status, user?.role)) {
+      items.push({ key: 'delete', label: isArabic ? 'حذف نهائي' : 'Delete permanently', danger: true, onClick: () => setDeleteOrder(row) });
     }
 
     return (
@@ -383,23 +380,13 @@ export function useOmsOrderRowActions({
         }}
         isArabic={isArabic}
       />
-      <ConfirmModal
+      <DeleteOrderPermanentlyModal
         open={Boolean(deleteOrder)}
-        title={isArabic ? 'حذف الطلب؟' : 'Delete OMS order?'}
-        confirmLabel={isArabic ? 'حذف' : 'Delete'}
-        danger
-        loading={deleteMut.isPending}
-        onClose={() => !deleteMut.isPending && setDeleteOrder(null)}
-        onConfirm={() => {
-          if (deleteOrder) deleteMut.mutate(deleteOrder.id);
-        }}
-      >
-        {deleteOrder
-          ? isArabic
-            ? `حذف ${deleteOrder.orderNumber}؟ لا يمكن التراجع.`
-            : `Delete ${deleteOrder.orderNumber}? This cannot be undone.`
-          : null}
-      </ConfirmModal>
+        order={deleteOrder ? { id: deleteOrder.id, orderNumber: deleteOrder.orderNumber } : null}
+        onClose={() => setDeleteOrder(null)}
+        onDeleted={onDeletedPermanently}
+        isArabic={isArabic}
+      />
       <ConfirmModal
         open={Boolean(cancelOrder)}
         title={

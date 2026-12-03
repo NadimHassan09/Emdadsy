@@ -437,7 +437,4 @@ export async function updateClientOmsOrder(
   return data;
 }
 
-/** Allowed only for orders the client has not confirmed yet. */
-export async function deleteClientOmsOrder(id: string): Promise<void> {
-  await apiClient.delete(`/oms/orders/${id}`);
-}
+/* FIN-0191 / D-014: there is no client delete. A client cancels its order; staff delete a cancelled order. */

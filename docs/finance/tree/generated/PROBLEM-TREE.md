@@ -2,7 +2,7 @@
 
 # Finance, Billing and COD: problem tree
 
-Leaves: analysing 111 · done 27 · dropped 6
+Leaves: analysing 108 · done 30 · dropped 6
 
 ## Overview (root, areas and problems)
 
@@ -209,9 +209,9 @@ flowchart LR
     - **FIN-0152** Weight-based operational volume _(leaf · dropped · missing)_
     - **FIN-0153** How volume is charged _(leaf · dropped · unknown · waiting on FIN-0151)_
   - **FIN-0195** Permanent deletion of cancelled orders _(area · proposed · broken · waiting on FIN-0077, FIN-0092)_
-    - **FIN-0189** Deletion allowed only when no reference makes it unsafe _(leaf · analysing · missing)_
-    - **FIN-0190** Deletion writes a permanent audit record and removes the COD with the order _(leaf · analysing · missing · waiting on FIN-0189)_
-    - **FIN-0191** Who may delete; client-portal delete endpoint _(leaf · analysing · broken)_
+    - **FIN-0189** Deletion allowed only when no reference makes it unsafe _(leaf · done · missing)_
+    - **FIN-0190** Deletion writes a permanent audit record and removes the COD with the order _(leaf · done · missing)_
+    - **FIN-0191** Who may delete; client-portal delete endpoint _(leaf · done · broken)_
   - **FIN-0198** Carrier events never decide the OMS transaction _(area · proposed · partial · waiting on FIN-0077)_
     - **FIN-0199** Classify carrier events: pre-handover, post-handover, ambiguous _(leaf · analysing · partial)_
     - **FIN-0200** Carrier events on an internally cancelled order are recorded only _(leaf · analysing · broken)_
@@ -230,7 +230,7 @@ flowchart LR
     - **FIN-0162** Scenario: Reverted return _(leaf · analysing · missing)_
     - **FIN-0163** Scenario: Reverted delivery _(leaf · analysing · missing)_
     - **FIN-0164** Scenario: Late or repeated webhook _(leaf · analysing · missing · waiting on FIN-0036)_
-    - **FIN-0165** Scenario: Cancel and revert across the transaction _(leaf · analysing · missing · waiting on FIN-0184, FIN-0185, FIN-0186, FIN-0187, FIN-0188, FIN-0190, FIN-0200)_
+    - **FIN-0165** Scenario: Cancel and revert across the transaction _(leaf · analysing · missing · waiting on FIN-0184, FIN-0185, FIN-0186, FIN-0187, FIN-0188, FIN-0200)_
     - **FIN-0166** Scenario: Order eligible after its period's subscription was settled _(leaf · analysing · missing · waiting on FIN-0082, FIN-0094)_
     - **FIN-0167** Scenario: Positive example from the target _(leaf · analysing · missing · waiting on FIN-0097, FIN-0038)_
     - **FIN-0169** Scenario: COD settled through its settlement _(leaf · analysing · missing · waiting on FIN-0105)_
@@ -1990,48 +1990,61 @@ flowchart LR
 
 ### FIN-0189 Deletion allowed only when no reference makes it unsafe
 
-- Kind / status: leaf · analysing · missing
+- Kind / status: leaf · done · missing
 - Parent: FIN-0195
 - Why it matters: Today any cancelled order is deleted, even with returns, inventory traceability or COD.
 - Expected behaviour: Per D-014: refused unless cancelled, never on any settlement line (incl. removed) and neither its COD, no return of any kind, no live carrier shipment, no stock movement on its outbound; the refusal names the blocking condition. Whether fully reversed stock counts as "no stock movement": Q-31.
 - Needed by: FIN-0190
 - Affects: SVC.oms-orders, DB.settlement
-- Decisions: D-014
+- Decisions: D-014, D-040, D-041
 - Historical anomalies: H-018
 - requirement (owner: TARGET.md R-036): Delete only when appropriate; never compromise auditability or integrity.
 - defect (code: backend/src/modules/oms/oms-order-delete.policy.ts; backend/src/modules/oms/oms-orders.service.ts:1851-1859): Only the status is checked before deleting.
 - capability (code: backend/prisma/schema.prisma:2024-2218): Cascades: lines, events, COD and adjustments, OMS returns, batch memberships, inbound allocations.
 - requirement (owner: TARGET.md Q-31 (answered, owner P9, 2026-12-02)): Yes: deletable when every dispatch movement was exactly reversed; the outbound and its ledger stay.
 - Verification: Finance database suite (gate backend-db, FIN-0007): one refused case per condition; one allowed case.
+- Test (unit, gate backend): `backend/src/modules/oms/m14-order-deletion.unit.spec.ts`: FIN-0189 a clean cancelled order has no blocker; FIN-0189 each blocking condition is named on its own; FIN-0189 a pending or invalidated COD alone does not block (it is removed with the order); FIN-0189 Q-31: stock exactly put back counts as restored; partial or elsewhere does not
+- Test (integration, gate backend-db, test:integration:finance): `backend/src/integration-tests/finance/finance-m14.cases.ts`: FIN-0189 each blocking condition refuses the deletion and is named; FIN-0189 an order whose stock was exactly put back may be deleted; its outbound and ledger stay
+- Test (unit, gate frontend): `frontend/src/components/oms/m14-delete-permanently.unit.spec.tsx`: FIN-0189 a blocked order names the blocking condition and offers no delete
+- Test (e2e, gate e2e): `frontend/e2e/flows/m14-delete-cancelled-orders.spec.ts`: FIN-0189 a cancelled order whose stock left the warehouse cannot be deleted; the dialog names why
 
 ### FIN-0190 Deletion writes a permanent audit record and removes the COD with the order
 
-- Kind / status: leaf · analysing · missing
+- Kind / status: leaf · done · missing
 - Parent: FIN-0195
 - Why it matters: Cascade deletes the order history (events) and no audit record is written today.
 - Expected behaviour: Per D-014 technical approach: in one transaction re-check the conditions, write a row in a dedicated append-only archive (order number, client, statuses, cancellation reason and actor, deletion reason and actor, time, JSON snapshot of order, lines, COD and history, events, cancellation record) plus an audit_logs entry, then delete the order and dependants (and the outbound when it has no ledger rows or shipments). Archive is evidence only, never used to restore.
 - Depends on: FIN-0189, FIN-0006
 - Needed by: FIN-0165
 - Affects: SVC.oms-orders, DB.cod, DB.oms-order, DB.deleted-order-archive, SVC.audit-logs
-- Decisions: D-014, D-002
+- Decisions: D-014, D-002, D-041
 - Historical anomalies: H-018
 - requirement (owner: TARGET.md R-036, I-15): COD deleted with the order; no orphaned financial record.
 - capability (code: backend/src/modules/audit-logs/audit-logs.service.ts:452-454): audit_logs hides entries after 730 days (retention), so it cannot be the only record.
 - defect (code: backend/src/modules/oms/oms-orders.service.ts:1851-1859, 1998-2010): delete() writes no audit record; cancel() does.
 - Verification: Finance database suite (gate backend-db, FIN-0007): after delete, no row references the order id and one audit record exists.
+- Test (integration, gate backend-db, test:integration:finance): `backend/src/integration-tests/finance/finance-m14.cases.ts`: FIN-0190 deletion writes one archive row and one audit entry and removes the order with its COD; FIN-0190 the deleted-order archive is append-only
+- Test (e2e, gate e2e): `frontend/e2e/flows/m14-delete-cancelled-orders.spec.ts`: FIN-0190 FIN-0191 a cancelled order is deleted permanently from its page with a reason and "Are you sure?"
 
 ### FIN-0191 Who may delete; client-portal delete endpoint
 
-- Kind / status: leaf · analysing · broken
+- Kind / status: leaf · done · broken
 - Parent: FIN-0195
 - Why it matters: Any internal role except viewer can delete today; the client delete endpoint is unreachable (always fails).
 - Expected behaviour: Per D-014: only super_admin and wh_manager delete, with a reason; the client-portal delete endpoint is removed (clients cancel).
 - Depends on: FIN-0002
 - Affects: API.oms, API.client-oms, PERM.finance
-- Decisions: D-014
+- Decisions: D-014, D-041
 - defect (code: backend/src/modules/oms/oms.controller.ts:380-386): DELETE oms/orders/:id has no role guard.
 - defect (code: backend/src/modules/client-portal/oms/client-oms-orders.service.ts:370-379): Client delete allows draft / waiting_for_confirmation but the shared delete requires cancelled.
 - Verification: Guard unit tests + Finance database suite (gate backend-db, FIN-0007).
+- Test (unit, gate backend): `backend/src/modules/oms/m14-order-deletion.unit.spec.ts`: FIN-0191 only super_admin and wh_manager may delete
+- Test (unit, gate backend): `backend/src/modules/client-portal/oms/m14-no-client-delete.unit.spec.ts`: FIN-0191 the client portal offers no order delete endpoint; FIN-0191 the admin OMS API has exactly one order delete and a delete check
+- Test (unit, gate backend): `backend/src/modules/client-portal/oms/client-oms-order-lock.unit.spec.ts`: FIN-0191 the client may delete no order in any status
+- Test (integration, gate backend-db, test:integration:finance): `backend/src/integration-tests/finance/finance-m14.cases.ts`: FIN-0191 only super_admin and wh_manager may delete permanently; other roles are refused and nothing changes; FIN-0191 a permanent deletion without a reason is refused
+- Test (unit, gate frontend): `frontend/src/components/oms/m14-delete-permanently.unit.spec.tsx`: FIN-0191 "Delete permanently" shows only on a cancelled order and only to super_admin and wh_manager; FIN-0191 a reason is required, then "Are you sure?", then the delete sends the reason; FIN-0191 the order page, the list and the batch rows all use the permanent delete dialog
+- Test (unit, gate client-frontend): `client-frontend/src/lib/m14-no-order-delete.unit.spec.ts`: FIN-0191 no client code sends a DELETE for an OMS order; FIN-0191 the order sheet offers Cancel order for a saved order, never Delete
+- Test (e2e, gate e2e): `frontend/e2e/flows/m14-delete-cancelled-orders.spec.ts`: FIN-0191 the orders list offers "Delete permanently" on a cancelled order only; FIN-0191 the client portal offers no delete: a saved order can only be cancelled
 
 ### FIN-0198 Carrier events never decide the OMS transaction
 

@@ -21,6 +21,22 @@ there and the test runs that prove it (Definition of Done points 2, 3 and 5).
 ```
 
 
+## 2026-12-03: Milestone 14 Permanent deletion of cancelled orders (FIN-0189, FIN-0190, FIN-0191)
+- What changed: new `OmsOrderDeletionService` (the only OMS order delete): roles super_admin and
+  wh_manager, reason required, every D-014 condition re-checked in the deleting transaction with the
+  order locked, append-only archive table `oms_deleted_order_archive` plus an audit entry, COD removed
+  with the order, outbound removed only when nothing refers to it; `GET /oms/orders/:id/delete-check`.
+  Admin: "Delete permanently" dialog (reason, "Are you sure?", blockers named) on the order page, list
+  row menu and batch rows. Client portal: delete endpoint, service method and sheet button removed
+  (Cancel order only). Decisions D-040 (Q-31) and D-041. Test plan `milestones/M14-TEST-PLAN.md`.
+- Tests added: backend unit `m14-order-deletion.unit.spec.ts` (5), `m14-no-client-delete.unit.spec.ts`
+  (2); DB `finance-m14.cases.ts` (6, run by `test:integration:finance`); admin
+  `m14-delete-permanently.unit.spec.tsx` (4); client `m14-no-order-delete.unit.spec.ts` (2); browser
+  flows `e2e/flows/m14-delete-cancelled-orders.spec.ts` (4). Changed on purpose:
+  `client-oms-order-lock.unit.spec.ts` (client deletion removed).
+- Tree: FIN-0189, FIN-0190, FIN-0191 done with their tests; new tree gate `e2e` (the Playwright job).
+- Runs: see the PR (Docker Desktop was down during this session, so the suites ran in CI).
+
 ## 2026-12-03: Milestone 4 merged into develop (PR #31)
 - CI run 47036705727 on `5676221`, all 8 jobs passed; merge commit `422aac8` after the owner's test
   ("Tested, merge it"). No conflicts with develop.
