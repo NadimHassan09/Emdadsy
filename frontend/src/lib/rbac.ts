@@ -48,7 +48,13 @@ const FINANCE_WRITE_ROLES: InternalRole[] = ['super_admin', 'wh_manager', 'finan
 /** High-privilege admin surfaces — not for workers. */
 const ADMIN_ROLES: InternalRole[] = ['super_admin', 'wh_manager'];
 
-const NAV_CATALOG: Array<NavItemDef & { roles: InternalRole[] }> = [
+/** FIN-0212: same as backend finance `read`. */
+const FINANCE_READ_ROLES: InternalRole[] = ['super_admin', 'wh_manager', 'finance', 'viewer'];
+
+/** Features behind a server-side switch (FIN-0212): their menu shows only while the switch is on. */
+export type NavFeatures = { settlementsEnabled?: boolean };
+
+const NAV_CATALOG: Array<NavItemDef & { roles: InternalRole[]; feature?: keyof NavFeatures }> = [
   {
     labelKey: 'Dashboard',
     iconKey: 'Dashboard',
@@ -202,8 +208,17 @@ const NAV_CATALOG: Array<NavItemDef & { roles: InternalRole[] }> = [
     labelKey: 'Finance',
     iconKey: 'Reports',
     to: '/finance/overview',
-    match: (p) => p.startsWith('/finance') && !p.startsWith('/finance/needs-attention'),
+    match: (p) =>
+      p.startsWith('/finance') && !p.startsWith('/finance/needs-attention') && !p.startsWith('/finance/settlements'),
     roles: ['super_admin', 'wh_manager', 'finance', 'viewer'],
+  },
+  {
+    labelKey: 'Settlements',
+    iconKey: 'Reports',
+    to: '/finance/settlements',
+    match: (p) => p.startsWith('/finance/settlements'),
+    roles: FINANCE_READ_ROLES,
+    feature: 'settlementsEnabled',
   },
   {
     labelKey: 'Needs attention',
@@ -269,6 +284,7 @@ function routeGroup(pathname: string): string {
   if (p === '/' || p.startsWith('/dashboard')) return 'dashboard';
   if (p === '/oms/cod' || p.startsWith('/oms/cod/')) return 'cod';
   if (p.startsWith('/finance/needs-attention')) return 'finance-attention';
+  if (p.startsWith('/finance/settlements')) return 'finance-settlements';
   if (p.startsWith('/oms')) return 'oms';
   if (p.startsWith('/reports')) return 'reports';
   if (p.startsWith('/orders')) return 'orders';
@@ -299,6 +315,7 @@ const ROUTE_GROUP_ROLES: Record<string, InternalRole[]> = {
   /** FIN-0002: same as backend `cod-read` (finance-level.guard.ts). */
   cod: COD_READ_ROLES,
   'finance-attention': FINANCE_WRITE_ROLES,
+  'finance-settlements': FINANCE_READ_ROLES,
   reports: OPS_ROLES,
   orders: OPS_ROLES,
   contracts: ALL_ROLES,
@@ -367,12 +384,13 @@ export function defaultHomePath(role: string | undefined): string {
   return '/dashboard/overview';
 }
 
-export function navItemsForRole(role: string | undefined): NavItemDef[] {
+export function navItemsForRole(role: string | undefined, features: NavFeatures = {}): NavItemDef[] {
   const r = normalizeInternalRole(role);
   if (!r) return [];
   const showOmsCodReturns = isOmsCodReturnsUiEnabled();
   return NAV_CATALOG.filter((item) => item.roles.includes(r))
     .filter((item) => showOmsCodReturns || !isOmsCodReturnsPath(item.to))
+    .filter((item) => !item.feature || features[item.feature] === true)
     .map(({ labelKey, iconKey, to, match, group }) => ({
       labelKey,
       iconKey,
