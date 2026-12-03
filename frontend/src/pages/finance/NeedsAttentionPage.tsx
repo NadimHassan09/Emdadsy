@@ -9,7 +9,12 @@ import { MissingValuesApi, type MissingValueRow, type MissingValuesQuery } from 
 import { Button } from '../../components/Button';
 import { Column, DataTable } from '../../components/DataTable';
 import { useToast } from '../../components/ToastProvider';
-import { bulkCorrectionProblem, editLinkForMissingValue, isSelectableMissingValue } from '../../lib/missing-values';
+import {
+  bulkCorrectionProblem,
+  editLinkForMissingValue,
+  isSelectableMissingValue,
+  missingValueReason,
+} from '../../lib/missing-values';
 
 const PAGE_SIZE = 50;
 
@@ -114,6 +119,7 @@ export function NeedsAttentionPage() {
     { header: t('Client', 'العميل'), accessor: (row) => row.company?.name ?? '—' },
     { header: t('Record', 'السجل'), accessor: (row) => row.entityLabel ?? row.entityId.slice(0, 8) },
     { header: t('Field', 'الحقل'), accessor: (row) => fieldLabel(row) },
+    { header: t('Why', 'السبب'), accessor: (row) => missingValueReason(row, isArabic) },
     { header: t('Default used', 'القيمة الافتراضية'), accessor: (row) => row.defaultValue ?? '—' },
     {
       header: t('Status', 'الحالة'),

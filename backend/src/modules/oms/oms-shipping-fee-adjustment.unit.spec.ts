@@ -112,6 +112,10 @@ describe('Manual Shipping Fee Adjustment', () => {
       invoice: {
         findFirst: jest.fn().mockResolvedValue(null),
       },
+      // Milestone 5 (FIN-0039): the fee marker is closed in the same transaction.
+      financeMissingValue: {
+        updateMany: jest.fn().mockResolvedValue({ count: 0 }),
+      },
       $executeRaw: jest.fn().mockResolvedValue(0),
       $transaction: jest.fn(async (fn: (tx: any) => Promise<any>) => fn(mockPrisma)),
     };
@@ -142,21 +146,21 @@ describe('Manual Shipping Fee Adjustment', () => {
   describe('Authorization checks', () => {
     it('rejects unauthorized wh_operator', async () => {
       await expect(
-        ordersService.adjustShippingFee(unauthorizedOperator, 'order-1', { shippingFee: 10 }),
+        ordersService.adjustShippingFee(unauthorizedOperator, 'order-1', { shippingFee: 10, reason: 'Test adjustment' }),
       ).rejects.toThrow(ForbiddenException);
     });
 
     it('rejects client_admin', async () => {
       await expect(
-        ordersService.adjustShippingFee(clientAdminUser, 'order-1', { shippingFee: 10 }),
+        ordersService.adjustShippingFee(clientAdminUser, 'order-1', { shippingFee: 10, reason: 'Test adjustment' }),
       ).rejects.toThrow(ForbiddenException);
     });
 
     it('allows super_admin and wh_manager', async () => {
-      const res1 = await ordersService.adjustShippingFee(superAdminUser, 'order-1', { shippingFee: 8 });
+      const res1 = await ordersService.adjustShippingFee(superAdminUser, 'order-1', { shippingFee: 8, reason: 'Test adjustment' });
       expect(res1.shippingFee).toBe('8');
 
-      const res2 = await ordersService.adjustShippingFee(whManagerUser, 'order-1', { shippingFee: 12 });
+      const res2 = await ordersService.adjustShippingFee(whManagerUser, 'order-1', { shippingFee: 12, reason: 'Test adjustment' });
       expect(res2.shippingFee).toBe('12');
     });
   });
@@ -164,32 +168,32 @@ describe('Manual Shipping Fee Adjustment', () => {
   describe('Validation', () => {
     it('rejects negative shipping fees', async () => {
       await expect(
-        ordersService.adjustShippingFee(superAdminUser, 'order-1', { shippingFee: -5 }),
+        ordersService.adjustShippingFee(superAdminUser, 'order-1', { shippingFee: -5, reason: 'Test adjustment' }),
       ).rejects.toThrow(BadRequestException);
     });
 
     it('rejects non-numeric shipping fees', async () => {
       await expect(
-        ordersService.adjustShippingFee(superAdminUser, 'order-1', { shippingFee: NaN }),
+        ordersService.adjustShippingFee(superAdminUser, 'order-1', { shippingFee: NaN, reason: 'Test adjustment' }),
       ).rejects.toThrow(BadRequestException);
     });
 
     it('accepts zero shipping fee', async () => {
-      const res = await ordersService.adjustShippingFee(superAdminUser, 'order-1', { shippingFee: 0 });
+      const res = await ordersService.adjustShippingFee(superAdminUser, 'order-1', { shippingFee: 0, reason: 'Test adjustment' });
       expect(res.shippingFee).toBe('0');
       expect(res.subtotal).toBe('100'); // 100 merchandise + 0 shipping
     });
 
     it('throws NotFoundException if order does not exist', async () => {
       await expect(
-        ordersService.adjustShippingFee(superAdminUser, 'non-existent', { shippingFee: 10 }),
+        ordersService.adjustShippingFee(superAdminUser, 'non-existent', { shippingFee: 10, reason: 'Test adjustment' }),
       ).rejects.toThrow(NotFoundException);
     });
   });
 
   describe('Order status eligibility & invariants', () => {
     it('allows adjustment on delivered orders without changing order status', async () => {
-      const res = await ordersService.adjustShippingFee(superAdminUser, 'order-1', { shippingFee: 15 });
+      const res = await ordersService.adjustShippingFee(superAdminUser, 'order-1', { shippingFee: 15, reason: 'Test adjustment' });
       expect(res.status).toBe('delivered');
       expect(mockPrisma.omsOrder.update).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -199,29 +203,29 @@ describe('Manual Shipping Fee Adjustment', () => {
     });
 
     it('allows adjustment on cancelled orders without changing status', async () => {
-      const res = await ordersService.adjustShippingFee(superAdminUser, 'order-cancelled', { shippingFee: 15 });
+      const res = await ordersService.adjustShippingFee(superAdminUser, 'order-cancelled', { shippingFee: 15, reason: 'Test adjustment' });
       expect(res.status).toBe('cancelled');
     });
 
     it('allows adjustment on returned orders without changing status', async () => {
-      const res = await ordersService.adjustShippingFee(superAdminUser, 'order-returned', { shippingFee: 20 });
+      const res = await ordersService.adjustShippingFee(superAdminUser, 'order-returned', { shippingFee: 20, reason: 'Test adjustment' });
       expect(res.status).toBe('returned');
     });
 
     it('allows adjustment on waiting_for_confirmation orders without changing status', async () => {
-      const res = await ordersService.adjustShippingFee(superAdminUser, 'order-waiting', { shippingFee: 10 });
+      const res = await ordersService.adjustShippingFee(superAdminUser, 'order-waiting', { shippingFee: 10, reason: 'Test adjustment' });
       expect(res.status).toBe('waiting_for_confirmation');
     });
 
     it('updates dependent subtotal correctly', async () => {
       // Line total is 100, new fee is 25 => subtotal should be 125
-      const res = await ordersService.adjustShippingFee(superAdminUser, 'order-1', { shippingFee: 25 });
+      const res = await ordersService.adjustShippingFee(superAdminUser, 'order-1', { shippingFee: 25, reason: 'Test adjustment' });
       expect(res.subtotal).toBe('125');
       expect(res.difference).toBe('20'); // 25 - 5
     });
 
     it('does not mutate carrier quotes, tracking numbers, or carrier shipment records', async () => {
-      await ordersService.adjustShippingFee(superAdminUser, 'order-1', { shippingFee: 25 });
+      await ordersService.adjustShippingFee(superAdminUser, 'order-1', { shippingFee: 25, reason: 'Test adjustment' });
       // Only updates outboundOrder.shippingFee, never carrier fields
       expect(mockPrisma.outboundOrder.update).toHaveBeenCalledWith({
         where: { id: 'outbound-1' },
@@ -323,8 +327,8 @@ describe('Manual Shipping Fee Adjustment', () => {
     it('handles partial failures and reports individual error details', async () => {
       const res = await bulkService.adjustShippingFeeBulk(superAdminUser, {
         items: [
-          { id: 'order-1', shippingFee: 10 },
-          { id: 'order-nonexistent', shippingFee: 10 },
+          { id: 'order-1', shippingFee: 10, reason: 'Test adjustment' },
+          { id: 'order-nonexistent', shippingFee: 10, reason: 'Test adjustment' },
         ],
       });
 

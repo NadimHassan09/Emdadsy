@@ -1,3 +1,5 @@
+import { Prisma } from '@prisma/client';
+
 /**
  * Client shipping rate math.
  *
@@ -104,4 +106,68 @@ export function quoteExternalPerKg(weightKg: number, perKg: number): number {
   }
   assertFiniteNonNegative(perKg, 'External price per kilogram');
   return roundMoney(weightKg * perKg);
+}
+
+type DecimalLike = { toString(): string } | number | string | null | undefined;
+
+const num = (v: DecimalLike): number | null => {
+  if (v === null || v === undefined || v === '') return null;
+  const n = Number(v.toString());
+  return Number.isFinite(n) ? n : null;
+};
+
+export type ResolvedWeightRule = ShippingFeeWeightRule & { source: 'group' | 'global' };
+
+/**
+ * FIN-0023: a group with its own (custom) thresholds uses them; every other group uses the global
+ * policy. Returns null when no complete policy exists (FIN-0024: never an invented default).
+ * The area category is only a display label and plays no part here.
+ */
+export function weightRuleFor(
+  settings: { baseWeightKg: DecimalLike; incrementKg: DecimalLike; incrementCharge: DecimalLike } | null | undefined,
+  group:
+    | { areaCategory?: string | null; baseWeightKg?: DecimalLike; incrementKg?: DecimalLike; incrementCharge?: DecimalLike }
+    | null
+    | undefined,
+): ResolvedWeightRule | null {
+  const pick = (src: typeof settings, source: 'group' | 'global'): ResolvedWeightRule | null => {
+    if (!src) return null;
+    const baseWeightKg = num(src.baseWeightKg);
+    const incrementKg = num(src.incrementKg);
+    const incrementCharge = num(src.incrementCharge);
+    if (baseWeightKg == null || incrementKg == null || incrementCharge == null) return null;
+    return { baseWeightKg, incrementKg, incrementCharge, source };
+  };
+  const own = pick(group as typeof settings, 'group');
+  if (own) return own;
+  return pick(settings, 'global');
+}
+
+/**
+ * FIN-0023: the weight policy columns a group stores: all three thresholds (its own custom policy)
+ * or none (it uses the global policy).
+ */
+export function groupWeightPolicy(dto: {
+  baseWeightKg?: number | null;
+  incrementKg?: number | null;
+  incrementCharge?: number | null;
+}): { baseWeightKg: Prisma.Decimal | null; incrementKg: Prisma.Decimal | null; incrementCharge: Prisma.Decimal | null } {
+  const none = { baseWeightKg: null, incrementKg: null, incrementCharge: null };
+  const given = [dto.baseWeightKg, dto.incrementKg, dto.incrementCharge].filter((v) => v !== null && v !== undefined);
+  if (given.length === 0) return none;
+  if (given.length !== 3) {
+    throw new ShippingFeeValidationError(
+      'A custom weight policy needs all three values: included weight, increment, and charge per increment.',
+    );
+  }
+  assertWeightRule({
+    baseWeightKg: Number(dto.baseWeightKg),
+    incrementKg: Number(dto.incrementKg),
+    incrementCharge: Number(dto.incrementCharge),
+  });
+  return {
+    baseWeightKg: new Prisma.Decimal(String(dto.baseWeightKg)),
+    incrementKg: new Prisma.Decimal(String(dto.incrementKg)),
+    incrementCharge: new Prisma.Decimal(String(dto.incrementCharge)),
+  };
 }

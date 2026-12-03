@@ -330,6 +330,8 @@ export type MissingValueRow = {
   entityId: string;
   entityLabel: string | null;
   field: string;
+  /** FIN-0031: why it is missing (for example a shipping fee skip reason). */
+  reason?: string | null;
   defaultValue: string | null;
   correctedValue: string | null;
   status: 'open' | 'resolved';

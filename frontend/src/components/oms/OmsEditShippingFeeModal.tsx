@@ -4,6 +4,7 @@ import { useMutation } from '@tanstack/react-query';
 import { Alert, Badge, Button, Modal, TextField } from '@ds';
 import { OmsApi, type OmsBulkShippingFeeResponse } from '../../api/oms';
 import { useToast } from '../ToastProvider';
+import { hasFeeReason } from '../../lib/shipping-fee-rates';
 
 export interface EditableShippingFeeOrder {
   id: string;
@@ -433,7 +434,7 @@ export function OmsEditShippingFeeModal({
             </div>
 
             <TextField
-              label={isArabic ? 'سبب التعديل (اختياري)' : 'Adjustment Reason (optional)'}
+              label={isArabic ? 'سبب التعديل (مطلوب)' : 'Adjustment reason (required)'}
               value={commonReason}
               onChange={(e) => setCommonReason(e.target.value)}
               placeholder={
@@ -447,7 +448,11 @@ export function OmsEditShippingFeeModal({
               <Button variant="secondary" onClick={onClose} disabled={isPending}>
                 {isArabic ? 'إلغاء' : 'Cancel'}
               </Button>
-              <Button loading={singleMut.isPending} onClick={() => singleMut.mutate()}>
+              <Button
+                loading={singleMut.isPending}
+                disabled={!hasFeeReason(commonReason)}
+                onClick={() => singleMut.mutate()}
+              >
                 {isArabic ? 'حفظ التعديل' : 'Save Fee'}
               </Button>
             </div>
@@ -497,7 +502,11 @@ export function OmsEditShippingFeeModal({
 
             {/* Optional Common Reason */}
             <TextField
-              label={isArabic ? 'سبب مشترك للتعديل (اختياري)' : 'Common reason (optional)'}
+              label={
+                isArabic
+                  ? 'سبب مشترك للتعديل (مطلوب ما لم يكن لكل سطر سببه)'
+                  : 'Common reason (required unless every row has its own)'
+              }
               value={commonReason}
               onChange={(e) => setCommonReason(e.target.value)}
               placeholder={
@@ -641,6 +650,15 @@ export function OmsEditShippingFeeModal({
                               isArabic
                                 ? `يرجى إدخال قيمة صحيحة للطلب ${o.orderNumber}.`
                                 : `Please enter a valid shipping fee for ${o.orderNumber}.`,
+                            );
+                            return;
+                          }
+                          // FIN-0039: every change of what the client pays says why.
+                          if (!hasFeeReason(individualValues[o.id]?.reason) && !hasFeeReason(commonReason)) {
+                            toast.error(
+                              isArabic
+                                ? `أدخل سبب التعديل للطلب ${o.orderNumber}.`
+                                : `Enter a reason for ${o.orderNumber}.`,
                             );
                             return;
                           }

@@ -3,6 +3,7 @@ import { ONLINE_ORDERS_TEMPLATE_FILENAME } from '../../../shared/lib/order-impor
 import { PageResult, api } from './client';
 import type { WaybillSkipCounts, WaybillSkipReason } from '../lib/oms-waybill-selection';
 import type { ShippingConfigPayload, ShippingMethod, ShippingPackageType, ShippingDeliveryType, ShippingPickupType, ShippingPayer } from './shipping';
+import type { CarrierCostView } from '../lib/shipping-fee-rates';
 
 export type OmsPaymentMethod = 'COD' | 'PREPAID' | 'CREDIT';
 export type OmsCodStatus = 'pending' | 'collected' | 'remitted' | 'settled';
@@ -382,6 +383,11 @@ export interface OmsOrderDetail extends OmsOrderListItem {
   paymentMethod?: OmsPaymentMethod | null;
   subtotal?: string | null;
   shippingFee?: string | null;
+  /** Admin only (FIN-0035 / FIN-0213): the effective carrier cost, never sent to clients. */
+  carrierCost?: CarrierCostView | null;
+  /** Admin only (FIN-0038): shipping fee charged - carrier cost. */
+  shippingMargin?: { feeUsd: string; costUsd: string | null; margin: string | null; loss: boolean } | null;
+  clientShippingRateAppliedAt?: string | null;
   codAmount?: string | null;
   codStatus?: OmsCodStatus | null;
   codCollectedAt?: string | null;
@@ -1129,7 +1135,18 @@ export const OmsApi = {
       .then((r) => r.data);
   },
 
-  adjustCarrierCost(id: string, input: { carrierCostUsd: number; reason?: string }) {
+  /** FIN-0039 / FIN-0213: USD or SYP (with the admin rate), or only the rate for the carrier's SYP cost. */
+  adjustCarrierCost(
+    id: string,
+    input: {
+      carrierCostUsd?: number;
+      amount?: number;
+      currency?: 'USD' | 'SYP';
+      fxRate?: number;
+      fxRateDate?: string;
+      reason: string;
+    },
+  ) {
     return api.post(`/oms/orders/${id}/adjust-carrier-cost`, input).then((r) => r.data);
   },
 

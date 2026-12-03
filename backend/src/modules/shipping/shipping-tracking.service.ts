@@ -57,7 +57,7 @@ import {
   type SilaCancelMeta,
 } from './providers/sila-sy/sila-meta.util';
 import { SILA_SY_CODE } from './shipping.constants';
-import { decideCarrierCostUpdate } from './carrier-cost.update';
+import { applyCarrierCostEvent } from './carrier-cost.store';
 import { snapshotOnEnteringCancelled } from '../oms/oms-cancel-revert';
 import {
   inactiveShipmentState,
@@ -568,57 +568,8 @@ export class ShippingTrackingService {
     carrierShipment: { id: string; shippingCost?: unknown; currency?: string | null; shippingCostEventAt?: Date | null },
     event: NormalizedTrackingEvent,
   ): Promise<string> {
-    const applied = await this.prisma.carrierCostChange.findMany({
-      where: {
-        carrierShipmentId: carrierShipment.id,
-        applied: true,
-        externalEventId: { not: null },
-      },
-      select: { externalEventId: true },
-    });
-    const currentAmount =
-      carrierShipment.shippingCost == null ? null : Number(carrierShipment.shippingCost);
-    const decision = decideCarrierCostUpdate({
-      providerCode: event.providerCode,
-      raw: event.rawPayload,
-      externalEventId: event.externalEventId,
-      eventAt: event.timestamp ?? null,
-      stored: {
-        amount: currentAmount != null && Number.isFinite(currentAmount) ? currentAmount : null,
-        currency: carrierShipment.currency ?? null,
-        eventAt: carrierShipment.shippingCostEventAt ?? null,
-        appliedEventIds: applied
-          .map((row) => row.externalEventId)
-          .filter((id): id is string => Boolean(id)),
-      },
-    });
-    if (decision.action !== 'applied') return decision.action;
-
-    const eventAt = event.timestamp ?? new Date();
-    await this.prisma.carrierShipment.update({
-      where: { id: carrierShipment.id },
-      data: {
-        shippingCost: decision.amount,
-        ...(decision.currency ? { currency: decision.currency } : {}),
-        shippingCostEventAt: eventAt,
-        shippingCostSource: event.costSource ?? 'webhook',
-      },
-    });
-    await this.prisma.carrierCostChange.create({
-      data: {
-        carrierShipmentId: carrierShipment.id,
-        previousAmount: decision.previousAmount,
-        previousCurrency: decision.previousCurrency,
-        amount: decision.amount,
-        currency: decision.currency,
-        providerCode: event.providerCode,
-        externalEventId: event.externalEventId ?? null,
-        eventAt,
-        source: event.costSource ?? 'webhook',
-        applied: true,
-      },
-    });
-    return 'carrier_cost_updated';
+    // FIN-0036 / FIN-0213: shared with every other carrier cost write (USD equivalent + marker).
+    return applyCarrierCostEvent(this.prisma, carrierShipment, event);
   }
 
   private async persistUnconfirmedProviderLookup(params: {

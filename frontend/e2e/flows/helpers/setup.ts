@@ -37,7 +37,7 @@ async function token(request: APIRequestContext): Promise<string> {
 /** Call the API as the demo super admin; fails the test with the server's message on an error. */
 export async function api<T = any>(
   request: APIRequestContext,
-  method: 'GET' | 'POST' | 'PATCH',
+  method: 'GET' | 'POST' | 'PATCH' | 'PUT',
   path: string,
   body?: unknown,
 ): Promise<T> {

@@ -86,6 +86,25 @@ export class UpsertShippingFeeGroupDto {
   @Min(0)
   baseRate!: number;
 
+  /** FIN-0023: a "custom" group's own weight policy (all three, or none for the global policy). */
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber()
+  @Min(0.0001)
+  baseWeightKg?: number | null;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber()
+  @Min(0.0001)
+  incrementKg?: number | null;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber()
+  @Min(0)
+  incrementCharge?: number | null;
+
   @IsOptional()
   @IsBoolean()
   active?: boolean;

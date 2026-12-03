@@ -56,11 +56,11 @@ window.PROBLEM_TREE = {
    "waitingOn": [],
    "rollup": {
     "proposed": 0,
-    "analysing": 108,
+    "analysing": 91,
     "needs-decision": 0,
     "ready": 0,
     "in-progress": 0,
-    "done": 30,
+    "done": 47,
     "dropped": 6
    }
   },
@@ -1130,11 +1130,11 @@ window.PROBLEM_TREE = {
    ],
    "rollup": {
     "proposed": 0,
-    "analysing": 18,
+    "analysing": 1,
     "needs-decision": 0,
     "ready": 0,
     "in-progress": 0,
-    "done": 0,
+    "done": 17,
     "dropped": 0
    }
   },
@@ -1170,11 +1170,11 @@ window.PROBLEM_TREE = {
    "waitingOn": [],
    "rollup": {
     "proposed": 0,
-    "analysing": 3,
+    "analysing": 0,
     "needs-decision": 0,
     "ready": 0,
     "in-progress": 0,
-    "done": 0,
+    "done": 3,
     "dropped": 0
    }
   },
@@ -1182,12 +1182,12 @@ window.PROBLEM_TREE = {
    "id": "FIN-0022",
    "kind": "leaf",
    "title": "Page shows invented weight defaults (10 kg, +per 5 kg)",
-   "status": "analysing",
+   "status": "done",
    "parent": "FIN-0021",
    "dependsOn": [],
    "classification": "broken",
    "why": "Admins believe the policy is configured while the backend has none.",
-   "expected": "Unsaved values are shown as \"not configured\"; the calculator explains what is missing.",
+   "expected": "Weight settings the backend does not have are shown as \"Not configured\" (never 10 kg / 5 kg); the calculator lists which settings are missing.",
    "affects": [
     "ADMIN.shipping-fee-rates"
    ],
@@ -1204,7 +1204,25 @@ window.PROBLEM_TREE = {
     "H-006"
    ],
    "verify": "Page unit test (gate frontend) with null settings.",
-   "tests": [],
+   "tests": [
+    {
+     "file": "frontend/src/lib/shipping-fee-rates.unit.spec.ts",
+     "kind": "unit",
+     "gate": "frontend",
+     "cases": [
+      "FIN-0022 unsaved weight settings are shown as not configured, never as 10 kg / 5 kg",
+      "FIN-0022 the calculator explains which settings are missing"
+     ]
+    },
+    {
+     "file": "frontend/e2e/flows/m5-shipping-fee.spec.ts",
+     "kind": "e2e",
+     "gate": "e2e",
+     "cases": [
+      "FIN-0022 FIN-0033 weight settings: Cancel keeps the saved values; a non-USD currency is refused"
+     ]
+    }
+   ],
    "notes": "",
    "depth": 3,
    "children": [],
@@ -1212,11 +1230,11 @@ window.PROBLEM_TREE = {
    "waitingOn": [],
    "rollup": {
     "proposed": 0,
-    "analysing": 1,
+    "analysing": 0,
     "needs-decision": 0,
     "ready": 0,
     "in-progress": 0,
-    "done": 0,
+    "done": 1,
     "dropped": 0
    }
   },
@@ -1224,7 +1242,7 @@ window.PROBLEM_TREE = {
    "id": "FIN-0023",
    "kind": "leaf",
    "title": "Custom weight policy of a pricing group is never saved",
-   "status": "analysing",
+   "status": "done",
    "parent": "FIN-0021",
    "dependsOn": [],
    "classification": "broken",
@@ -1258,7 +1276,34 @@ window.PROBLEM_TREE = {
    "decisions": [],
    "historicalRefs": [],
    "verify": "Unit test of the request body (gate frontend) and of fee calculation per group (gate backend).",
-   "tests": [],
+   "tests": [
+    {
+     "file": "backend/src/modules/shipping/shipping-fee-policy.unit.spec.ts",
+     "kind": "unit",
+     "gate": "backend",
+     "cases": [
+      "FIN-0023 a group with its own weight thresholds uses them; other groups use the global policy",
+      "FIN-0023 a group keeps all three thresholds or none (then the global policy applies)"
+     ]
+    },
+    {
+     "file": "frontend/src/lib/shipping-fee-rates.unit.spec.ts",
+     "kind": "unit",
+     "gate": "frontend",
+     "cases": [
+      "FIN-0023 a custom group sends its own thresholds; the global policy sends none",
+      "FIN-0023 an incomplete custom policy example says not configured, never \"+$ per kg\""
+     ]
+    },
+    {
+     "file": "frontend/e2e/flows/m5-shipping-fee.spec.ts",
+     "kind": "e2e",
+     "gate": "e2e",
+     "cases": [
+      "FIN-0023 a custom weight policy group stays custom after saving; an empty custom policy says not configured"
+     ]
+    }
+   ],
    "notes": "",
    "depth": 3,
    "children": [],
@@ -1266,11 +1311,11 @@ window.PROBLEM_TREE = {
    "waitingOn": [],
    "rollup": {
     "proposed": 0,
-    "analysing": 1,
+    "analysing": 0,
     "needs-decision": 0,
     "ready": 0,
     "in-progress": 0,
-    "done": 0,
+    "done": 1,
     "dropped": 0
    }
   },
@@ -1278,14 +1323,14 @@ window.PROBLEM_TREE = {
    "id": "FIN-0024",
    "kind": "leaf",
    "title": "Approval blocked when weight settings are incomplete",
-   "status": "analysing",
+   "status": "done",
    "parent": "FIN-0021",
    "dependsOn": [
     "FIN-0009"
    ],
    "classification": "broken",
    "why": "With an active group and empty settings, approving any order throws.",
-   "expected": "Follows D-009: approval continues with a shipping fee of 0 marked \"was missing\", the admins are notified and the order appears in the Needs attention list; the fee is set by hand before or during settlement.",
+   "expected": "Follows D-009: missing or incomplete weight settings never block create or approve; the order gets a shipping fee of 0 with a \"was missing\" marker naming the reason, finance staff are notified, and the order is listed on Needs attention until the fee is entered.",
    "affects": [
     "SVC.shipping-fee",
     "SVC.oms-orders"
@@ -1309,7 +1354,33 @@ window.PROBLEM_TREE = {
    ],
    "historicalRefs": [],
    "verify": "Finance database suite (gate backend-db, FIN-0007): approve with incomplete settings.",
-   "tests": [],
+   "tests": [
+    {
+     "file": "backend/src/modules/shipping/shipping-fee-policy.unit.spec.ts",
+     "kind": "unit",
+     "gate": "backend",
+     "cases": [
+      "FIN-0024 no weight policy at all gives no rule (never an invented 10 kg / 5 kg)"
+     ]
+    },
+    {
+     "file": "backend/src/integration-tests/finance/finance-m5.cases.ts",
+     "kind": "integration",
+     "gate": "backend-db",
+     "script": "test:integration:finance",
+     "cases": [
+      "FIN-0024 incomplete weight settings never block: fee 0, marked \"was missing\" and finance staff notified"
+     ]
+    },
+    {
+     "file": "frontend/e2e/flows/m5-shipping-fee.spec.ts",
+     "kind": "e2e",
+     "gate": "e2e",
+     "cases": [
+      "FIN-0024 FIN-0031 an order whose fee cannot be calculated is approved with fee 0 and Needs attention says why"
+     ]
+    }
+   ],
    "notes": "",
    "depth": 3,
    "children": [],
@@ -1317,11 +1388,11 @@ window.PROBLEM_TREE = {
    "waitingOn": [],
    "rollup": {
     "proposed": 0,
-    "analysing": 1,
+    "analysing": 0,
     "needs-decision": 0,
     "ready": 0,
     "in-progress": 0,
-    "done": 0,
+    "done": 1,
     "dropped": 0
    }
   },
@@ -1370,11 +1441,11 @@ window.PROBLEM_TREE = {
    ],
    "rollup": {
     "proposed": 0,
-    "analysing": 6,
+    "analysing": 0,
     "needs-decision": 0,
     "ready": 0,
     "in-progress": 0,
-    "done": 0,
+    "done": 6,
     "dropped": 0
    }
   },
@@ -1382,14 +1453,14 @@ window.PROBLEM_TREE = {
    "id": "FIN-0031",
    "kind": "leaf",
    "title": "Fee skip reasons are recorded and notified",
-   "status": "analysing",
+   "status": "done",
    "parent": "FIN-0025",
    "dependsOn": [
     "FIN-0009"
    ],
    "classification": "missing",
    "why": "no_configuration, missing_weight, no_rate and currency_mismatch return without trace.",
-   "expected": "The skip reason is stored on the order as a marker, the admin is notified, and a filtered list shows the orders.",
+   "expected": "Every skip (no_configuration, weight_settings_incomplete, no_rate, missing_weight, currency_mismatch) stores the reason on the order's missing-value marker, notifies finance staff and lists the order on Needs attention (filter: shipping fee); a fee entered by staff is kept; a later successful calculation closes the marker.",
    "affects": [
     "SVC.shipping-fee",
     "SVC.notifications",
@@ -1410,7 +1481,43 @@ window.PROBLEM_TREE = {
     "H-005"
    ],
    "verify": "Finance database suite (gate backend-db, FIN-0007): one case per skip reason.",
-   "tests": [],
+   "tests": [
+    {
+     "file": "backend/src/integration-tests/finance/finance-m5.cases.ts",
+     "kind": "integration",
+     "gate": "backend-db",
+     "script": "test:integration:finance",
+     "cases": [
+      "FIN-0031 every fee skip reason is stored on the order marker"
+     ]
+    },
+    {
+     "file": "backend/src/common/finance/missing-reasons.unit.spec.ts",
+     "kind": "unit",
+     "gate": "backend",
+     "cases": [
+      "FIN-0031 every shipping fee skip reason has a plain sentence, never a code",
+      "FIN-0031 the same code means different things for the fee and the carrier cost",
+      "FIN-0031 an unknown or empty reason gives no text"
+     ]
+    },
+    {
+     "file": "frontend/src/lib/shipping-fee-rates.unit.spec.ts",
+     "kind": "unit",
+     "gate": "frontend",
+     "cases": [
+      "FIN-0031 Needs attention says why the fee or carrier cost is missing, in plain words"
+     ]
+    },
+    {
+     "file": "frontend/e2e/flows/m5-shipping-fee.spec.ts",
+     "kind": "e2e",
+     "gate": "e2e",
+     "cases": [
+      "FIN-0024 FIN-0031 an order whose fee cannot be calculated is approved with fee 0 and Needs attention says why"
+     ]
+    }
+   ],
    "notes": "",
    "depth": 3,
    "children": [],
@@ -1424,11 +1531,11 @@ window.PROBLEM_TREE = {
    "waitingOn": [],
    "rollup": {
     "proposed": 0,
-    "analysing": 1,
+    "analysing": 0,
     "needs-decision": 0,
     "ready": 0,
     "in-progress": 0,
-    "done": 0,
+    "done": 1,
     "dropped": 0
    }
   },
@@ -1436,14 +1543,14 @@ window.PROBLEM_TREE = {
    "id": "FIN-0026",
    "kind": "leaf",
    "title": "Fee on create: Admin OMS create page (EP-01)",
-   "status": "analysing",
+   "status": "done",
    "parent": "FIN-0025",
    "dependsOn": [
     "FIN-0031"
    ],
    "classification": "partial",
    "why": "Regression guard: this path must keep reaching the shared fee step.",
-   "expected": "An order created through this path has the same fee (or marker) as through the admin page.",
+   "expected": "Admin create runs the shared fee step (recalculated, not fixed at creation); same fee or marker as every other entry point.",
    "affects": [
     "ADMIN.oms-order",
     "API.oms",
@@ -1460,21 +1567,28 @@ window.PROBLEM_TREE = {
    "decisions": [],
    "historicalRefs": [],
    "verify": "Finance database suite (gate backend-db, FIN-0007): create through this entry point and assert fee or marker.",
-   "tests": [],
+   "tests": [
+    {
+     "file": "backend/src/modules/oms/oms-orders-validation-parity.unit.spec.ts",
+     "kind": "unit",
+     "gate": "backend",
+     "cases": [
+      "FIN-0026 admin create runs the shared fee step for the new order and never fixes the fee at creation"
+     ]
+    }
+   ],
    "notes": "",
    "depth": 3,
    "children": [],
    "dependents": [],
-   "waitingOn": [
-    "FIN-0031"
-   ],
+   "waitingOn": [],
    "rollup": {
     "proposed": 0,
-    "analysing": 1,
+    "analysing": 0,
     "needs-decision": 0,
     "ready": 0,
     "in-progress": 0,
-    "done": 0,
+    "done": 1,
     "dropped": 0
    }
   },
@@ -1482,14 +1596,14 @@ window.PROBLEM_TREE = {
    "id": "FIN-0027",
    "kind": "leaf",
    "title": "Fee on create: Client portal OMS create (EP-02)",
-   "status": "analysing",
+   "status": "done",
    "parent": "FIN-0025",
    "dependsOn": [
     "FIN-0031"
    ],
    "classification": "partial",
    "why": "Regression guard: this path must keep reaching the shared fee step.",
-   "expected": "An order created through this path has the same fee (or marker) as through the admin page.",
+   "expected": "Client portal create goes through the shared create and fee step; the client can never set a fee.",
    "affects": [
     "CLIENT.oms-create",
     "API.client-oms",
@@ -1506,21 +1620,28 @@ window.PROBLEM_TREE = {
    "decisions": [],
    "historicalRefs": [],
    "verify": "Finance database suite (gate backend-db, FIN-0007): create through this entry point and assert fee or marker.",
-   "tests": [],
+   "tests": [
+    {
+     "file": "backend/src/modules/oms/oms-fee-entry-points.unit.spec.ts",
+     "kind": "unit",
+     "gate": "backend",
+     "cases": [
+      "FIN-0027 a client portal order is created through the shared create and the client cannot set a fee"
+     ]
+    }
+   ],
    "notes": "",
    "depth": 3,
    "children": [],
    "dependents": [],
-   "waitingOn": [
-    "FIN-0031"
-   ],
+   "waitingOn": [],
    "rollup": {
     "proposed": 0,
-    "analysing": 1,
+    "analysing": 0,
     "needs-decision": 0,
     "ready": 0,
     "in-progress": 0,
-    "done": 0,
+    "done": 1,
     "dropped": 0
    }
   },
@@ -1528,14 +1649,14 @@ window.PROBLEM_TREE = {
    "id": "FIN-0028",
    "kind": "leaf",
    "title": "Fee on create: Client Excel import (EP-03)",
-   "status": "analysing",
+   "status": "done",
    "parent": "FIN-0025",
    "dependsOn": [
     "FIN-0031"
    ],
    "classification": "partial",
    "why": "Regression guard: this path must keep reaching the shared fee step.",
-   "expected": "An order created through this path has the same fee (or marker) as through the admin page.",
+   "expected": "Every row of a client Excel import goes through the shared create and fee step; the file never sets a fee.",
    "affects": [
     "CLIENT.oms-create",
     "SVC.shipping-fee"
@@ -1551,21 +1672,28 @@ window.PROBLEM_TREE = {
    "decisions": [],
    "historicalRefs": [],
    "verify": "Finance database suite (gate backend-db, FIN-0007): create through this entry point and assert fee or marker.",
-   "tests": [],
+   "tests": [
+    {
+     "file": "backend/src/modules/client-portal/order-import/m2-04-import.unit.spec.ts",
+     "kind": "unit",
+     "gate": "backend",
+     "cases": [
+      "FIN-0028 every imported order goes through the shared order create (fee step) with no fee from the file"
+     ]
+    }
+   ],
    "notes": "",
    "depth": 3,
    "children": [],
    "dependents": [],
-   "waitingOn": [
-    "FIN-0031"
-   ],
+   "waitingOn": [],
    "rollup": {
     "proposed": 0,
-    "analysing": 1,
+    "analysing": 0,
     "needs-decision": 0,
     "ready": 0,
     "in-progress": 0,
-    "done": 0,
+    "done": 1,
     "dropped": 0
    }
   },
@@ -1573,14 +1701,14 @@ window.PROBLEM_TREE = {
    "id": "FIN-0029",
    "kind": "leaf",
    "title": "Fee on create: Admin CSV import (EP-04)",
-   "status": "analysing",
+   "status": "done",
    "parent": "FIN-0025",
    "dependsOn": [
     "FIN-0031"
    ],
    "classification": "partial",
    "why": "Regression guard: this path must keep reaching the shared fee step.",
-   "expected": "An order created through this path has the same fee (or marker) as through the admin page.",
+   "expected": "Every row of an admin CSV import goes through the shared create and fee step; never approved at import.",
    "affects": [
     "API.oms",
     "SVC.shipping-fee"
@@ -1596,21 +1724,28 @@ window.PROBLEM_TREE = {
    "decisions": [],
    "historicalRefs": [],
    "verify": "Finance database suite (gate backend-db, FIN-0007): create through this entry point and assert fee or marker.",
-   "tests": [],
+   "tests": [
+    {
+     "file": "backend/src/modules/oms/oms-fee-entry-points.unit.spec.ts",
+     "kind": "unit",
+     "gate": "backend",
+     "cases": [
+      "FIN-0029 an admin CSV import creates each order through the shared create, never approved at import"
+     ]
+    }
+   ],
    "notes": "",
    "depth": 3,
    "children": [],
    "dependents": [],
-   "waitingOn": [
-    "FIN-0031"
-   ],
+   "waitingOn": [],
    "rollup": {
     "proposed": 0,
-    "analysing": 1,
+    "analysing": 0,
     "needs-decision": 0,
     "ready": 0,
     "in-progress": 0,
-    "done": 0,
+    "done": 1,
     "dropped": 0
    }
   },
@@ -1618,14 +1753,14 @@ window.PROBLEM_TREE = {
    "id": "FIN-0030",
    "kind": "leaf",
    "title": "Fee on create: External API v1/oms (EP-05)",
-   "status": "analysing",
+   "status": "done",
    "parent": "FIN-0025",
    "dependsOn": [
     "FIN-0031"
    ],
    "classification": "partial",
    "why": "Regression guard: this path must keep reaching the shared fee step.",
-   "expected": "An order created through this path has the same fee (or marker) as through the admin page.",
+   "expected": "An external API order goes through the shared create and fee step with no fee of its own.",
    "affects": [
     "API.external",
     "SVC.shipping-fee"
@@ -1641,21 +1776,28 @@ window.PROBLEM_TREE = {
    "decisions": [],
    "historicalRefs": [],
    "verify": "Finance database suite (gate backend-db, FIN-0007): create through this entry point and assert fee or marker.",
-   "tests": [],
+   "tests": [
+    {
+     "file": "backend/src/modules/oms/oms-fee-entry-points.unit.spec.ts",
+     "kind": "unit",
+     "gate": "backend",
+     "cases": [
+      "FIN-0030 an external API order is created through the shared create with no fee of its own"
+     ]
+    }
+   ],
    "notes": "",
    "depth": 3,
    "children": [],
    "dependents": [],
-   "waitingOn": [
-    "FIN-0031"
-   ],
+   "waitingOn": [],
    "rollup": {
     "proposed": 0,
-    "analysing": 1,
+    "analysing": 0,
     "needs-decision": 0,
     "ready": 0,
     "in-progress": 0,
-    "done": 0,
+    "done": 1,
     "dropped": 0
    }
   },
@@ -1663,7 +1805,7 @@ window.PROBLEM_TREE = {
    "id": "FIN-0032",
    "kind": "leaf",
    "title": "When the shipping fee is fixed, and recalculation on edits",
-   "status": "analysing",
+   "status": "done",
    "parent": "FIN-0020",
    "dependsOn": [],
    "classification": "partial",
@@ -1698,7 +1840,25 @@ window.PROBLEM_TREE = {
    ],
    "historicalRefs": [],
    "verify": "Finance database suite (gate backend-db, FIN-0007): rate change after lock does not change the order fee.",
-   "tests": [],
+   "tests": [
+    {
+     "file": "backend/src/integration-tests/finance/finance-m5.cases.ts",
+     "kind": "integration",
+     "gate": "backend-db",
+     "script": "test:integration:finance",
+     "cases": [
+      "FIN-0032 the fee is recalculated until the order leaves the warehouse, then fixed"
+     ]
+    },
+    {
+     "file": "frontend/e2e/flows/m5-shipping-fee.spec.ts",
+     "kind": "e2e",
+     "gate": "e2e",
+     "cases": [
+      "FIN-0032 FIN-0035 the fee is fixed when the order leaves the warehouse; the client never sees cost, rate or margin"
+     ]
+    }
+   ],
    "notes": "",
    "depth": 2,
    "children": [],
@@ -1706,11 +1866,11 @@ window.PROBLEM_TREE = {
    "waitingOn": [],
    "rollup": {
     "proposed": 0,
-    "analysing": 1,
+    "analysing": 0,
     "needs-decision": 0,
     "ready": 0,
     "in-progress": 0,
-    "done": 0,
+    "done": 1,
     "dropped": 0
    }
   },
@@ -1718,7 +1878,7 @@ window.PROBLEM_TREE = {
    "id": "FIN-0033",
    "kind": "leaf",
    "title": "Shipping fee for non-USD orders",
-   "status": "analysing",
+   "status": "done",
    "parent": "FIN-0020",
    "dependsOn": [
     "FIN-0004"
@@ -1740,7 +1900,24 @@ window.PROBLEM_TREE = {
    "decisions": [],
    "historicalRefs": [],
    "verify": "Finance database suite (gate backend-db, FIN-0007).",
-   "tests": [],
+   "tests": [
+    {
+     "file": "backend/src/modules/shipping/shipping-fee-policy.unit.spec.ts",
+     "kind": "unit",
+     "gate": "backend",
+     "cases": [
+      "FIN-0033 the shipping fee currency is USD only"
+     ]
+    },
+    {
+     "file": "frontend/e2e/flows/m5-shipping-fee.spec.ts",
+     "kind": "e2e",
+     "gate": "e2e",
+     "cases": [
+      "FIN-0022 FIN-0033 weight settings: Cancel keeps the saved values; a non-USD currency is refused"
+     ]
+    }
+   ],
    "notes": "",
    "depth": 2,
    "children": [],
@@ -1748,11 +1925,11 @@ window.PROBLEM_TREE = {
    "waitingOn": [],
    "rollup": {
     "proposed": 0,
-    "analysing": 1,
+    "analysing": 0,
     "needs-decision": 0,
     "ready": 0,
     "in-progress": 0,
-    "done": 0,
+    "done": 1,
     "dropped": 0
    }
   },
@@ -1789,11 +1966,11 @@ window.PROBLEM_TREE = {
    "waitingOn": [],
    "rollup": {
     "proposed": 0,
-    "analysing": 6,
+    "analysing": 1,
     "needs-decision": 0,
     "ready": 0,
     "in-progress": 0,
-    "done": 0,
+    "done": 5,
     "dropped": 0
    }
   },
@@ -1801,12 +1978,12 @@ window.PROBLEM_TREE = {
    "id": "FIN-0035",
    "kind": "leaf",
    "title": "Single effective carrier cost (carrier value vs manual override)",
-   "status": "analysing",
+   "status": "done",
    "parent": "FIN-0034",
    "dependsOn": [],
    "classification": "partial",
    "why": "Cost lives in CarrierShipment.shippingCost and in rawResultMeta.carrierCostUsd; readers must agree.",
-   "expected": "One function returns the effective cost and its source; every reader uses it.",
+   "expected": "One function returns the effective carrier cost (manual wins over the carrier value, older manual values in the shipment metadata still read) with its source; missing is reported, never 0. The order page, billing and margin all use it.",
    "affects": [
     "SVC.carrier-cost",
     "SVC.settlements"
@@ -1828,7 +2005,34 @@ window.PROBLEM_TREE = {
    "decisions": [],
    "historicalRefs": [],
    "verify": "Unit tests (gate backend) for the rule.",
-   "tests": [],
+   "tests": [
+    {
+     "file": "backend/src/common/finance/carrier-cost.unit.spec.ts",
+     "kind": "unit",
+     "gate": "backend",
+     "cases": [
+      "FIN-0035 a manual cost wins over the carrier value and names its source",
+      "FIN-0035 an older manual cost kept in the shipment metadata is still read",
+      "FIN-0035 no cost at all is reported as missing, never as 0"
+     ]
+    },
+    {
+     "file": "backend/src/modules/client-portal/shared/client-payload-scrub.unit.spec.ts",
+     "kind": "unit",
+     "gate": "backend",
+     "cases": [
+      "FIN-0035 the client timeline never shows carrier cost edits, their cost or their rate"
+     ]
+    },
+    {
+     "file": "frontend/e2e/flows/m5-shipping-fee.spec.ts",
+     "kind": "e2e",
+     "gate": "e2e",
+     "cases": [
+      "FIN-0032 FIN-0035 the fee is fixed when the order leaves the warehouse; the client never sees cost, rate or margin"
+     ]
+    }
+   ],
    "notes": "",
    "depth": 3,
    "children": [],
@@ -1839,11 +2043,11 @@ window.PROBLEM_TREE = {
    "waitingOn": [],
    "rollup": {
     "proposed": 0,
-    "analysing": 1,
+    "analysing": 0,
     "needs-decision": 0,
     "ready": 0,
     "in-progress": 0,
-    "done": 0,
+    "done": 1,
     "dropped": 0
    }
   },
@@ -1851,7 +2055,7 @@ window.PROBLEM_TREE = {
    "id": "FIN-0213",
    "kind": "leaf",
    "title": "Carrier cost in SYP kept with its USD equivalent and rate",
-   "status": "analysing",
+   "status": "done",
    "parent": "FIN-0034",
    "dependsOn": [
     "FIN-0035",
@@ -1882,21 +2086,47 @@ window.PROBLEM_TREE = {
    "decisions": [],
    "historicalRefs": [],
    "verify": "Unit tests (gate backend) for the rule + Finance database suite (gate backend-db, FIN-0007): an SYP cost keeps both values; client responses contain neither.",
-   "tests": [],
+   "tests": [
+    {
+     "file": "backend/src/common/finance/carrier-cost.unit.spec.ts",
+     "kind": "unit",
+     "gate": "backend",
+     "cases": [
+      "FIN-0213 an SYP cost keeps the SYP amount, the admin rate and date, and the USD equivalent",
+      "FIN-0213 an SYP cost without a rate has no USD value and is flagged as missing a rate",
+      "FIN-0213 client responses never carry the carrier cost, rate or margin"
+     ]
+    },
+    {
+     "file": "backend/src/integration-tests/finance/finance-m5.cases.ts",
+     "kind": "integration",
+     "gate": "backend-db",
+     "script": "test:integration:finance",
+     "cases": [
+      "FIN-0213 an SYP carrier cost keeps the SYP amount, the admin rate and date, and the USD equivalent"
+     ]
+    },
+    {
+     "file": "frontend/src/lib/shipping-fee-rates.unit.spec.ts",
+     "kind": "unit",
+     "gate": "frontend",
+     "cases": [
+      "FIN-0213 an SYP carrier cost shows its SYP amount, rate and USD; a missing one says why"
+     ]
+    }
+   ],
    "notes": "",
    "depth": 3,
    "children": [],
    "dependents": [],
-   "waitingOn": [
-    "FIN-0035"
-   ],
+   "waitingOn": [],
    "rollup": {
     "proposed": 0,
-    "analysing": 1,
+    "analysing": 0,
     "needs-decision": 0,
     "ready": 0,
     "in-progress": 0,
-    "done": 0,
+    "done": 1,
     "dropped": 0
    }
   },
@@ -1952,12 +2182,12 @@ window.PROBLEM_TREE = {
    "id": "FIN-0036",
    "kind": "leaf",
    "title": "Late or repeated carrier cost updates are idempotent",
-   "status": "analysing",
+   "status": "done",
    "parent": "FIN-0034",
    "dependsOn": [],
    "classification": "partial",
    "why": "Webhooks can arrive late or twice (R-141).",
-   "expected": "The same event never changes the cost twice; an older event never overwrites a newer value; manual overrides are not silently replaced.",
+   "expected": "The same carrier event never changes the cost twice; an older event never overwrites a newer value; a manual cost is never replaced by a later carrier value (the carrier value is still recorded).",
    "affects": [
     "SVC.carrier-cost",
     "SVC.shipping-tracking"
@@ -1973,7 +2203,17 @@ window.PROBLEM_TREE = {
    "decisions": [],
    "historicalRefs": [],
    "verify": "Existing carrier-cost.update.unit.spec.ts plus a database replay test.",
-   "tests": [],
+   "tests": [
+    {
+     "file": "backend/src/integration-tests/finance/finance-m5.cases.ts",
+     "kind": "integration",
+     "gate": "backend-db",
+     "script": "test:integration:finance",
+     "cases": [
+      "FIN-0036 a repeated or older carrier cost event changes nothing; a manual cost is not replaced"
+     ]
+    }
+   ],
    "notes": "",
    "depth": 3,
    "children": [],
@@ -1983,11 +2223,11 @@ window.PROBLEM_TREE = {
    "waitingOn": [],
    "rollup": {
     "proposed": 0,
-    "analysing": 1,
+    "analysing": 0,
     "needs-decision": 0,
     "ready": 0,
     "in-progress": 0,
-    "done": 0,
+    "done": 1,
     "dropped": 0
    }
   },
@@ -1995,14 +2235,14 @@ window.PROBLEM_TREE = {
    "id": "FIN-0037",
    "kind": "leaf",
    "title": "Missing carrier cost is flagged",
-   "status": "analysing",
+   "status": "done",
    "parent": "FIN-0034",
    "dependsOn": [
     "FIN-0009"
    ],
    "classification": "missing",
    "why": "1,751 of 1,790 active shipments have no cost; margin would be wrong silently.",
-   "expected": "Orders without carrier cost carry the D-009 marker and are listed for entry.",
+   "expected": "When an order with a carrier shipment leaves the warehouse without a carrier cost (or an SYP cost without a rate), it gets a missing-value marker and is listed on Needs attention; entering the cost or the rate closes it.",
    "affects": [
     "SVC.carrier-cost",
     "ADMIN.settlements"
@@ -2015,7 +2255,17 @@ window.PROBLEM_TREE = {
     "H-007"
    ],
    "verify": "Finance database suite (gate backend-db, FIN-0007).",
-   "tests": [],
+   "tests": [
+    {
+     "file": "backend/src/integration-tests/finance/finance-m5.cases.ts",
+     "kind": "integration",
+     "gate": "backend-db",
+     "script": "test:integration:finance",
+     "cases": [
+      "FIN-0037 an order that leaves the warehouse without a carrier cost is flagged; the cost closes it"
+     ]
+    }
+   ],
    "notes": "",
    "depth": 3,
    "children": [],
@@ -2023,11 +2273,11 @@ window.PROBLEM_TREE = {
    "waitingOn": [],
    "rollup": {
     "proposed": 0,
-    "analysing": 1,
+    "analysing": 0,
     "needs-decision": 0,
     "ready": 0,
     "in-progress": 0,
-    "done": 0,
+    "done": 1,
     "dropped": 0
    }
   },
@@ -2035,7 +2285,7 @@ window.PROBLEM_TREE = {
    "id": "FIN-0038",
    "kind": "leaf",
    "title": "Margin = shipping fee - carrier cost, admin only",
-   "status": "analysing",
+   "status": "done",
    "parent": "FIN-0034",
    "dependsOn": [
     "FIN-0035",
@@ -2065,7 +2315,25 @@ window.PROBLEM_TREE = {
    "decisions": [],
    "historicalRefs": [],
    "verify": "Unit tests (gate backend) for the rule with the target example.",
-   "tests": [],
+   "tests": [
+    {
+     "file": "backend/src/common/finance/carrier-cost.unit.spec.ts",
+     "kind": "unit",
+     "gate": "backend",
+     "cases": [
+      "FIN-0038 margin = shipping fee - carrier cost with the target example (3 - 2 = 1; x10 = 30 / 20 / 10)",
+      "FIN-0038 a carrier cost above the fee is a visible loss; no cost means no margin"
+     ]
+    },
+    {
+     "file": "frontend/src/lib/shipping-fee-rates.unit.spec.ts",
+     "kind": "unit",
+     "gate": "frontend",
+     "cases": [
+      "FIN-0038 a negative margin is written -$2.00 and marked as a loss"
+     ]
+    }
+   ],
    "notes": "",
    "depth": 3,
    "children": [],
@@ -2073,16 +2341,14 @@ window.PROBLEM_TREE = {
     "FIN-0214",
     "FIN-0167"
    ],
-   "waitingOn": [
-    "FIN-0035"
-   ],
+   "waitingOn": [],
    "rollup": {
     "proposed": 0,
-    "analysing": 1,
+    "analysing": 0,
     "needs-decision": 0,
     "ready": 0,
     "in-progress": 0,
-    "done": 0,
+    "done": 1,
     "dropped": 0
    }
   },
@@ -2090,14 +2356,14 @@ window.PROBLEM_TREE = {
    "id": "FIN-0039",
    "kind": "leaf",
    "title": "Admin fee and carrier cost edits carry a reason and audit",
-   "status": "analysing",
+   "status": "done",
    "parent": "FIN-0020",
    "dependsOn": [
     "FIN-0006"
    ],
    "classification": "partial",
    "why": "Manual edits change what the client pays.",
-   "expected": "Every manual change records reason, who, when, before and after; blocked once the order is in a Settled settlement.",
+   "expected": "Every manual shipping fee or carrier cost change needs a reason (3+ characters) and writes one finance audit row (who, when, why, before, after). The block once the order is in a Settled settlement arrives with settlements (FIN-0214, Milestone 10).",
    "affects": [
     "SVC.oms-orders",
     "ADMIN.oms-order"
@@ -2113,7 +2379,33 @@ window.PROBLEM_TREE = {
    "decisions": [],
    "historicalRefs": [],
    "verify": "Finance database suite (gate backend-db, FIN-0007).",
-   "tests": [],
+   "tests": [
+    {
+     "file": "backend/src/integration-tests/finance/finance-m5.cases.ts",
+     "kind": "integration",
+     "gate": "backend-db",
+     "script": "test:integration:finance",
+     "cases": [
+      "FIN-0039 a shipping fee or carrier cost edit needs a reason and writes a finance audit row"
+     ]
+    },
+    {
+     "file": "frontend/src/lib/shipping-fee-rates.unit.spec.ts",
+     "kind": "unit",
+     "gate": "frontend",
+     "cases": [
+      "FIN-0039 a shipping fee or carrier cost change needs a reason of 3 characters or more"
+     ]
+    },
+    {
+     "file": "frontend/e2e/flows/m5-shipping-fee.spec.ts",
+     "kind": "e2e",
+     "gate": "e2e",
+     "cases": [
+      "FIN-0039 a shipping fee change needs a reason and is recorded"
+     ]
+    }
+   ],
    "notes": "",
    "depth": 2,
    "children": [],
@@ -2121,11 +2413,11 @@ window.PROBLEM_TREE = {
    "waitingOn": [],
    "rollup": {
     "proposed": 0,
-    "analysing": 1,
+    "analysing": 0,
     "needs-decision": 0,
     "ready": 0,
     "in-progress": 0,
-    "done": 0,
+    "done": 1,
     "dropped": 0
    }
   },
@@ -6232,8 +6524,7 @@ window.PROBLEM_TREE = {
    "children": [],
    "dependents": [],
    "waitingOn": [
-    "FIN-0095",
-    "FIN-0038"
+    "FIN-0095"
    ],
    "rollup": {
     "proposed": 0,
@@ -8923,9 +9214,7 @@ window.PROBLEM_TREE = {
    "depth": 2,
    "children": [],
    "dependents": [],
-   "waitingOn": [
-    "FIN-0036"
-   ],
+   "waitingOn": [],
    "rollup": {
     "proposed": 0,
     "analysing": 1,
@@ -9073,8 +9362,7 @@ window.PROBLEM_TREE = {
    "children": [],
    "dependents": [],
    "waitingOn": [
-    "FIN-0097",
-    "FIN-0038"
+    "FIN-0097"
    ],
    "rollup": {
     "proposed": 0,
