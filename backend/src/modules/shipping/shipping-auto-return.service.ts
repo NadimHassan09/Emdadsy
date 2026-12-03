@@ -1,5 +1,7 @@
 import {
+  CodLockedError,
   applyReturnAdjustmentInTx,
+  invalidateCodInTx,
   markCodReturnedInTx,
   returnCoversWholeOrder,
   returnLinesValue,
@@ -1041,6 +1043,129 @@ export class ShippingAutoReturnService {
       actionTaken,
       message: `Order ${order.orderNumber} marked delivered.`,
     };
+  }
+
+  /**
+   * Milestone 6, FIN-0208 (R-044, D-053): the carrier corrected a Delivered order (a later event
+   * says in transit, out for delivery or failed). Applied like the manual delivery revert, in one
+   * transaction: the COD is invalidated through the COD lifecycle (FIN-0044), the order and its
+   * outbound leave Delivered, and the event `carrier.delivery_corrected` is recorded. A later
+   * Delivered reactivates the same COD. Refused (and flagged by the caller) when the COD is no
+   * longer Pending: Available stops carrier updates (D-023), paid out / settled cannot change.
+   */
+  async applyCarrierDeliveryCorrection(params: {
+    omsOrderId: string;
+    awb: string;
+    target: 'shipped' | 'out_for_delivery' | 'failed_delivery';
+    carrierStatus: string;
+    eventTimestamp: Date;
+  }): Promise<{ applied: boolean; message: string }> {
+    const adminUser = await this.prisma.user.findFirst({
+      where: { role: 'super_admin' },
+      select: { id: true, email: true },
+    });
+    const actor = {
+      id: adminUser?.id || '00000000-0000-4000-8000-0000000000aa',
+      email: adminUser?.email ?? undefined,
+      role: 'super_admin' as const,
+    };
+    const at = new Date(params.eventTimestamp);
+
+    let result: { applied: boolean; message: string; companyId?: string; status?: OmsOrderStatus };
+    try {
+      result = await this.prisma.$transaction(async (tx) => {
+        await tx.$queryRaw`SELECT id FROM oms_orders WHERE id = ${params.omsOrderId}::uuid FOR UPDATE`;
+        const order = await tx.omsOrder.findUnique({
+          where: { id: params.omsOrderId },
+          select: {
+            id: true,
+            orderNumber: true,
+            companyId: true,
+            status: true,
+            deliveredAt: true,
+            outboundOrderId: true,
+            carrierUpdatesDisabledAt: true,
+          },
+        });
+        if (!order || order.status !== OmsOrderStatus.delivered) {
+          return { applied: false, message: 'The order is no longer Delivered; nothing was changed.' };
+        }
+        if (order.carrierUpdatesDisabledAt) {
+          return { applied: false, message: 'Carrier updates are stopped for this order; nothing was changed.' };
+        }
+        const cod = await tx.codRecord.findUnique({
+          where: { omsOrderId: order.id },
+          select: { status: true },
+        });
+        if (cod && cod.status !== 'pending' && cod.status !== 'invalidated') {
+          return {
+            applied: false,
+            message: `The COD is ${cod.status}, so the delivery was not changed. Check with the carrier and correct it by hand.`,
+          };
+        }
+        const invalidated = await invalidateCodInTx(tx, {
+          omsOrderId: order.id,
+          actor,
+          reason: `The carrier corrected the delivery (${params.carrierStatus}).`,
+        });
+        await tx.omsOrder.update({
+          where: { id: order.id },
+          data: {
+            status: params.target,
+            deliveredAt: null,
+            ...(params.target === 'out_for_delivery' ? { outForDeliveryAt: at } : {}),
+            ...(params.target === 'failed_delivery' ? { deliveryFailedAt: at } : {}),
+          },
+        });
+        if (order.outboundOrderId) {
+          await syncOutboundOnOmsTerminal(tx, order.outboundOrderId, 'delivery_reverted');
+          await tx.outboundOrder.update({
+            where: { id: order.outboundOrderId },
+            data: {
+              deliveredAt: null,
+              ...(params.target === 'out_for_delivery' ? { status: OutboundOrderStatus.out_for_delivery } : {}),
+            },
+          });
+        }
+        await tx.omsOrderEvent.create({
+          data: {
+            omsOrderId: order.id,
+            companyId: order.companyId,
+            eventType: 'carrier.delivery_corrected',
+            createdBy: actor.id,
+            payload: {
+              awb: params.awb,
+              carrierStatus: params.carrierStatus,
+              from: 'delivered',
+              to: params.target,
+              eventTimestamp: at.toISOString(),
+              previousDeliveredAt: order.deliveredAt ? order.deliveredAt.toISOString() : null,
+              codInvalidated: !!invalidated,
+            },
+          },
+        });
+        return {
+          applied: true,
+          message: `The carrier corrected the delivery of ${order.orderNumber}; the order is now ${params.target}${
+            invalidated ? ' and its COD is invalidated' : ''
+          }.`,
+          companyId: order.companyId,
+          status: params.target as OmsOrderStatus,
+        };
+      });
+    } catch (err) {
+      if (err instanceof CodLockedError) return { applied: false, message: `${err.message} The delivery was not changed.` };
+      throw err;
+    }
+
+    if (result.applied && result.companyId) {
+      this.realtime.emitOmsOrderEvent(result.companyId, {
+        orderId: params.omsOrderId,
+        status: result.status!,
+        event: 'carrier.delivery_corrected',
+      });
+    }
+    return { applied: result.applied, message: result.message };
   }
 
   /**

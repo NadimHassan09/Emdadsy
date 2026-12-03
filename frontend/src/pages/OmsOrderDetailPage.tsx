@@ -9,6 +9,7 @@ import { OmsOrderFormModal } from '../components/oms/OmsOrderFormModal';
 import { CreateOmsReturnModal } from '../components/oms/CreateOmsReturnModal';
 import { OmsOrderTrackingPanel } from '../components/oms/OmsOrderTrackingPanel';
 import { OmsShipmentMovementPanel } from '../components/oms/OmsShipmentMovementPanel';
+import { OmsCarrierEventsPanel } from '../components/oms/OmsCarrierEventsPanel';
 import { OmsStatusBadge } from '../components/oms/OmsStatusBadge';
 import { WhatsAppButton } from '../components/oms/WhatsAppButton';
 import { Button } from '../components/Button';
@@ -1052,6 +1053,9 @@ export function OmsOrderDetailPage() {
       <OmsOrderTrackingPanel order={order} />
 
       <OmsShipmentMovementPanel order={order} />
+
+      {/* Milestone 6: carrier events with their classification, the switch and staff flags. */}
+      <OmsCarrierEventsPanel orderId={order.id} />
 
       <OmsOrderFormModal
         open={editOpen}

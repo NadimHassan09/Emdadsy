@@ -1,0 +1,7 @@
+# Browser user flows only (.github/scripts/e2e-flows.sh): test-only settings for the throwaway e2e
+# stack. Never used by the demo, staging or production stacks.
+services:
+  backend:
+    environment:
+      # Milestone 6: the flows send signed Fatih Cargo webhooks with this test-only secret.
+      FATIH_WEBHOOK_SECRET: e2e-fatih-webhook-test-secret

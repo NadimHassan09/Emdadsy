@@ -383,7 +383,9 @@ describe('ShippingTrackingService', () => {
     );
   });
 
-  it('post-OFD cancel maps to failed_delivery without a return draft', async () => {
+  // Milestone 6 changed this on purpose (FIN-0201, D-016): a carrier cancel after dispatch used to
+  // set the order to failed_delivery; it is now ambiguous: recorded and flagged, the order unchanged.
+  it('FIN-0201 post-OFD cancel is ambiguous: flagged, the order is not changed and no return draft', async () => {
     prismaMock.carrierShipmentEvent.findFirst.mockResolvedValueOnce(null);
     prismaMock.carrierShipment.findFirst.mockResolvedValueOnce({
       id: 'ship-post',
@@ -418,10 +420,11 @@ describe('ShippingTrackingService', () => {
 
     const res = await service.processTrackingEvent(event);
     expect(res.success).toBe(true);
-    expect(res.action).toBe('order_carrier_cancelled_failed_delivery');
-    expect(prismaMock.omsOrder.update).toHaveBeenCalledWith(
+    expect(res.action).toBe('carrier_event_ambiguous_flagged');
+    expect(prismaMock.omsOrder.update).not.toHaveBeenCalled();
+    expect(prismaMock.carrierShipmentEvent.create).toHaveBeenCalledWith(
       expect.objectContaining({
-        data: expect.objectContaining({ status: 'failed_delivery' }),
+        data: expect.objectContaining({ classification: 'ambiguous', needsReview: true }),
       }),
     );
     expect(autoReturnMock.processCarrierReturnEvent).not.toHaveBeenCalled();
@@ -582,7 +585,9 @@ describe('ShippingTrackingService', () => {
     );
   });
 
-  it('cancels OMS on unsolicited Sila cancel when not pending', async () => {
+  // Milestone 6 changed this on purpose (FIN-0201, D-016): an unsolicited Sila cancel after dispatch
+  // used to cancel the OMS order; a carrier event never cancels the order now. It is flagged instead.
+  it('FIN-0201 an unsolicited Sila cancel after dispatch does not cancel the OMS order; it is flagged', async () => {
     prismaMock.carrierShipmentEvent.findFirst.mockResolvedValueOnce(null);
     prismaMock.carrierShipment.findFirst.mockResolvedValueOnce({
       id: 'ship-unsol',
@@ -609,9 +614,13 @@ describe('ShippingTrackingService', () => {
       normalizedStatus: 'cancelled',
       rawPayload: { id: 'sila-unsol', new_status: 'cancelled' },
     });
-    expect(res.action).toBe('order_cancelled_from_sila');
-    expect(prismaMock.omsOrder.update).toHaveBeenCalledWith(
-      expect.objectContaining({ data: expect.objectContaining({ status: 'cancelled' }) }),
+    expect(res.action).toBe('carrier_event_ambiguous_flagged');
+    expect(prismaMock.omsOrder.update).not.toHaveBeenCalled();
+    expect(prismaMock.outboundOrder.update).not.toHaveBeenCalled();
+    expect(prismaMock.carrierShipmentEvent.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ classification: 'ambiguous', classificationReason: 'cancel_after_handover' }),
+      }),
     );
   });
 
@@ -1058,7 +1067,9 @@ describe('ShippingTrackingService', () => {
       normalizedStatus: 'unknown',
       rawPayload: { type: 'Disposed', awb: 'AWB-LIFE' },
     });
-    expect(babel.action).toBe('tracking_recorded:unknown');
+    // Milestone 6 changed this on purpose (D-016 case 3, D-055): Disposed is an unclear outcome, so it
+    // is recorded and flagged for staff instead of only recorded. It still changes nothing.
+    expect(babel.action).toBe('carrier_event_ambiguous_flagged');
     expect(prismaMock.omsOrder.update).not.toHaveBeenCalled();
     expect(prismaMock.carrierShipment.update).not.toHaveBeenCalledWith(
       expect.objectContaining({

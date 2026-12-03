@@ -34,19 +34,25 @@ type Destination = { governorate: string; cityRegion: string; town: string };
 async function randomDestination(request: APIRequestContext): Promise<Destination> {
   const pick = <T>(xs: T[]) => xs[Math.floor(Math.random() * xs.length)];
   const { governorates } = await api<{ governorates: string[] }>(request, 'GET', '/shipping/fee-rates/locations');
-  const governorate = pick(governorates.filter((g) => g !== 'إدلب'));
-  const { cityRegions } = await api<{ cityRegions: string[] }>(
-    request,
-    'GET',
-    `/shipping/fee-rates/locations?governorate=${encodeURIComponent(governorate)}`,
-  );
-  const cityRegion = pick(cityRegions);
-  const { towns } = await api<{ towns: string[] }>(
-    request,
-    'GET',
-    `/shipping/fee-rates/locations?governorate=${encodeURIComponent(governorate)}&cityRegion=${encodeURIComponent(cityRegion)}`,
-  );
-  return { governorate, cityRegion, town: towns.length ? pick(towns) : cityRegion };
+  // Some city regions have no towns in the catalogue; a town-level group needs a real town, so keep
+  // picking until one has towns (the old fallback to the city name was refused as "Unknown town").
+  for (let attempt = 0; attempt < 30; attempt += 1) {
+    const governorate = pick(governorates.filter((g) => g !== 'إدلب'));
+    const { cityRegions } = await api<{ cityRegions: string[] }>(
+      request,
+      'GET',
+      `/shipping/fee-rates/locations?governorate=${encodeURIComponent(governorate)}`,
+    );
+    if (!cityRegions.length) continue;
+    const cityRegion = pick(cityRegions);
+    const { towns } = await api<{ towns: string[] }>(
+      request,
+      'GET',
+      `/shipping/fee-rates/locations?governorate=${encodeURIComponent(governorate)}&cityRegion=${encodeURIComponent(cityRegion)}`,
+    );
+    if (towns.length) return { governorate, cityRegion, town: pick(towns) };
+  }
+  throw new Error('No city region with towns found in the location catalogue');
 }
 
 /** An Acme rate group for one town that uses the global weight policy. */

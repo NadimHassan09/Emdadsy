@@ -18,6 +18,10 @@ export ADMIN_PORT="${E2E_ADMIN_PORT:-28080}"
 export CLIENT_PORT="${E2E_CLIENT_PORT:-28081}"
 export NODE_ENV=development
 export SEED_DEMO_DATA=true
+# Test-only settings for this throwaway stack (Milestone 6: the Fatih webhook test secret).
+export COMPOSE_PATH_SEPARATOR=:
+export COMPOSE_FILE="docker-compose.yml:.github/scripts/docker-compose.e2e.yml"
+E2E_FATIH_WEBHOOK_SECRET=e2e-fatih-webhook-test-secret
 
 case "$COMPOSE_PROJECT_NAME" in
   emdad-demo|emdad|emdad-staging|emdad-prod)
@@ -61,4 +65,4 @@ echo "== Browser user flows (Playwright)"
 # Playwright runs in its official image (the browser and its system libraries, pinned to the
 # @playwright/test version in package-lock.json), so the result does not depend on the runner's OS.
 PW_VERSION=$(node -p "require('./frontend/package-lock.json').packages['node_modules/@playwright/test'].version")
-docker run --rm --network host --ipc=host   -v "$PWD/frontend:/w" -w /w   -e CI="${CI:-}"   -e ADMIN_URL="http://127.0.0.1:${ADMIN_PORT}" -e CLIENT_URL="http://127.0.0.1:${CLIENT_PORT}"   "mcr.microsoft.com/playwright:v${PW_VERSION}-noble"   npx playwright test -c playwright.flows.config.ts
+docker run --rm --network host --ipc=host   -v "$PWD/frontend:/w" -w /w   -e CI="${CI:-}"   -e ADMIN_URL="http://127.0.0.1:${ADMIN_PORT}" -e CLIENT_URL="http://127.0.0.1:${CLIENT_PORT}"   -e FATIH_WEBHOOK_SECRET="${E2E_FATIH_WEBHOOK_SECRET}"   "mcr.microsoft.com/playwright:v${PW_VERSION}-noble"   npx playwright test -c playwright.flows.config.ts
