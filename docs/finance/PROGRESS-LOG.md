@@ -21,6 +21,21 @@ there and the test runs that prove it (Definition of Done points 2, 3 and 5).
 ```
 
 
+## 2026-12-03: Milestone 3 revised after the owner's review of PR #29 (D-027)
+- What changed: weight and dimensions are no longer required at creation. The client portal has no
+  weight or dimension fields (the API refuses them from the client). A product without weight,
+  length, width and height can be used on inbound orders only; new OMS orders (create, import, API)
+  and outbound orders (create, import, quick outbound) with it are refused. Completing an inbound
+  order lists its unmeasured products on Needs attention for warehouse staff (notification to
+  super_admin, wh_manager, wh_operator); the row opens the product's edit form, where entering the
+  four values closes it. Values can be changed, never removed. Every order now needs an amount above
+  0 whatever the payment method (a COD of 0 or below is refused, from client or staff).
+- Replaced: the "weight required" rule, the start-up weight sweep and the bulk weight correction.
+- Runs: finance database suite 15/15 (2 replaced cases); barcode 3/3; audit 4/4; backend unit tests
+  by area: common/finance/products/OMS/outbound/warehouse-workflow 673 passed; client portal,
+  shipping, billing, COD and inbound 742 passed; backend, admin and client tsc clean; admin vitest
+  338/338; client vitest 70/70; tree valid, self-tests 16/16.
+
 ## 2026-12-03: Milestone 3 implemented locally (FIN-0011, FIN-0012, FIN-0013)
 - What changed: weight required on new products (admin, client portal, API) and never removable on
   edit; active products without weight flagged on Needs attention at API start-up, the marker closes

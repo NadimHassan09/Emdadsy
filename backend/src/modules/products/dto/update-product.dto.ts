@@ -14,7 +14,7 @@ import {
   Min,
   ValidateIf,
 } from 'class-validator';
-import { IsProductWeightUpdate } from '../../../common/finance/product-weight';
+import { IsMeasurementUpdate } from '../../../common/finance/product-measurements';
 
 /** Partial update; `companyId` is immutable. Lot tracking remains server-owned; expiry requirement is editable. */
 export class UpdateProductDto {
@@ -52,46 +52,16 @@ export class UpdateProductDto {
   @Min(0)
   minStockThreshold?: number;
 
-  @IsOptional()
-  @Transform(({ value }) => {
-    if (value === null) return null;
-    if (value === undefined || value === '') return undefined;
-    const n = Number(value);
-    return Number.isFinite(n) ? n : undefined;
-  })
-  @ValidateIf((_, v) => v !== undefined && v !== null)
-  @IsNumber({ maxDecimalPlaces: 2 })
-  @Min(0)
-  @Max(999999.99)
-  lengthCm?: number | null;
+  /** FIN-0011: leave out to keep; can be changed but never removed (no empty, null or 0). */
+  @IsMeasurementUpdate(2, 999999.99)
+  lengthCm?: number;
 
-  @IsOptional()
-  @Transform(({ value }) => {
-    if (value === null) return null;
-    if (value === undefined || value === '') return undefined;
-    const n = Number(value);
-    return Number.isFinite(n) ? n : undefined;
-  })
-  @ValidateIf((_, v) => v !== undefined && v !== null)
-  @IsNumber({ maxDecimalPlaces: 2 })
-  @Min(0)
-  @Max(999999.99)
-  widthCm?: number | null;
+  @IsMeasurementUpdate(2, 999999.99)
+  widthCm?: number;
 
-  @IsOptional()
-  @Transform(({ value }) => {
-    if (value === null) return null;
-    if (value === undefined || value === '') return undefined;
-    const n = Number(value);
-    return Number.isFinite(n) ? n : undefined;
-  })
-  @ValidateIf((_, v) => v !== undefined && v !== null)
-  @IsNumber({ maxDecimalPlaces: 2 })
-  @Min(0)
-  @Max(999999.99)
-  heightCm?: number | null;
+  @IsMeasurementUpdate(2, 999999.99)
+  heightCm?: number;
 
-  /** FIN-0011: may be changed, never removed. */
-  @IsProductWeightUpdate()
+  @IsMeasurementUpdate(4, 999999.9999)
   weightKg?: number;
 }

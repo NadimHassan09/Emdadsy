@@ -42,8 +42,15 @@ import {
   ExcelSummaryStat,
 } from '../../common/utils/excel-export.util';
 import { buildTabularExport } from '../../common/utils/tabular-export.util';
-import { PRODUCT_WEIGHT_MESSAGE } from '../../common/finance/product-weight';
-import { resolveOpenMissingValue } from '../finance/missing-values/missing-values.service';
+import {
+  MEASUREMENT_FIELDS,
+  MEASUREMENT_REMOVE_MESSAGE,
+  isProductMeasured,
+} from '../../common/finance/product-measurements';
+import {
+  PRODUCT_MEASUREMENTS_FIELD,
+  resolveOpenMissingValue,
+} from '../finance/missing-values/missing-values.service';
 
 /** Strip bidi/zero-width controls from SKU/barcode identifiers (SEC-INP-012). */
 function stripIdentifierControls(raw: string): string {
@@ -113,8 +120,6 @@ export class ProductsService {
   }
 
   async create(user: AuthPrincipal, dto: CreateProductDto) {
-    // FIN-0011: every new product has a weight (also enforced by the DTOs).
-    if (!(Number(dto.weightKg) > 0)) throw new BadRequestException(PRODUCT_WEIGHT_MESSAGE);
     const companyId = this.companyAccess.resolveWriteCompanyId(user, dto.companyId);
     await this.billingAccess.assertOperationalBilling(companyId);
     const clientBarcode = normalizeProductBarcode(dto.barcode);
@@ -564,22 +569,12 @@ export class ProductsService {
     if (dto.minStockThreshold !== undefined) {
       data.minStockThreshold = dto.minStockThreshold;
     }
-    if (dto.lengthCm !== undefined) {
-      data.lengthCm =
-        dto.lengthCm === null ? null : new Prisma.Decimal(dto.lengthCm);
-    }
-    if (dto.widthCm !== undefined) {
-      data.widthCm =
-        dto.widthCm === null ? null : new Prisma.Decimal(dto.widthCm);
-    }
-    if (dto.heightCm !== undefined) {
-      data.heightCm =
-        dto.heightCm === null ? null : new Prisma.Decimal(dto.heightCm);
-    }
-    if (dto.weightKg !== undefined) {
-      // FIN-0011: a weight can be changed, never removed.
-      if (!(Number(dto.weightKg) > 0)) throw new BadRequestException(PRODUCT_WEIGHT_MESSAGE);
-      data.weightKg = new Prisma.Decimal(dto.weightKg);
+    // FIN-0011: weight and dimensions can be changed, never removed (also enforced by the DTO).
+    const measurementsSent = MEASUREMENT_FIELDS.filter((f) => dto[f] !== undefined);
+    for (const f of measurementsSent) {
+      const v = dto[f] as number | null;
+      if (v == null || !(Number(v) > 0)) throw new BadRequestException(MEASUREMENT_REMOVE_MESSAGE);
+      data[f] = new Prisma.Decimal(v);
     }
     if (
       dto.lengthCm !== undefined ||
@@ -604,19 +599,22 @@ export class ProductsService {
           data,
           include: { company: { select: { id: true, name: true } } },
         });
-      // FIN-0009: entering the weight closes its "Needs attention" marker, in the same transaction.
+      // FIN-0011: once weight and dimensions are all entered, the product's "Needs attention"
+      // marker closes in the same transaction and the product can be ordered.
       const updated =
-        dto.weightKg === undefined
+        measurementsSent.length === 0
           ? await write(this.prisma)
           : await this.prisma.$transaction(async (tx) => {
               const row = await write(tx);
-              await resolveOpenMissingValue(tx, {
-                entityType: 'product',
-                entityId: id,
-                field: 'weight_kg',
-                value: String(dto.weightKg),
-                userId: user.id,
-              });
+              if (isProductMeasured(row)) {
+                await resolveOpenMissingValue(tx, {
+                  entityType: 'product',
+                  entityId: id,
+                  field: PRODUCT_MEASUREMENTS_FIELD,
+                  value: `${row.weightKg} kg, ${row.lengthCm} x ${row.widthCm} x ${row.heightCm} cm`,
+                  userId: user.id,
+                });
+              }
               return row;
             });
       await this.audit.log(

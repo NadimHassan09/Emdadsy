@@ -5,7 +5,7 @@ import {
   NotFoundException,
   OnApplicationBootstrap,
 } from '@nestjs/common';
-import { Prisma, UserStatus } from '@prisma/client';
+import { Prisma, UserRole, UserStatus } from '@prisma/client';
 
 import { readCompanyIdCatalogFilter } from '../../../common/auth/company-read-scope';
 import { AuthPrincipal } from '../../../common/auth/current-user.types';
@@ -89,36 +89,53 @@ export async function resolveOpenMissingValue(
   return res.count > 0;
 }
 
+export const PRODUCT_MEASUREMENTS_FIELD = 'measurements';
+export const PRODUCT_MEASUREMENT_NOTIFICATION_TYPE = 'product_needs_measuring';
+/** Warehouse staff who measure products (and admins). */
+const MEASURING_ROLES: UserRole[] = [UserRole.super_admin, UserRole.wh_manager, UserRole.wh_operator];
+
 /**
- * FIN-0011 / FIN-0009: flags every existing product without a weight (none, or 0) that has no open
- * marker yet. Sends one summary notification to finance writers instead of one per product.
- * Safe to run many times; runs when the app starts.
+ * FIN-0011 / FIN-0009: lists for measuring every active product that has been received on a
+ * completed inbound order (only `inboundOrderId` when given) but has no weight, length, width or
+ * height yet. One open marker per product, however often it runs; one notification per run to
+ * warehouse staff. Runs when an inbound order is completed and when the app starts.
  */
-export async function flagProductsWithoutWeight(
+export async function flagUnmeasuredProducts(
   db: Prisma.TransactionClient | PrismaService,
+  opts: { inboundOrderId?: string } = {},
 ): Promise<number> {
+  const onlyOrder = opts.inboundOrderId
+    ? Prisma.sql`AND o.id = ${opts.inboundOrderId}::uuid`
+    : Prisma.empty;
   const inserted = await db.$executeRaw`
     INSERT INTO finance_missing_values (company_id, entity_type, entity_id, entity_label, field, default_value)
-    SELECT p.company_id, 'product', p.id, LEFT(p.sku, 120), 'weight_kg', NULL
+    SELECT p.company_id, 'product', p.id, LEFT(p.sku, 120), ${PRODUCT_MEASUREMENTS_FIELD}, NULL
     FROM products p
-    WHERE (p.weight_kg IS NULL OR p.weight_kg <= 0)
-      AND p.status = 'active'
+    WHERE p.status = 'active'
+      AND (COALESCE(p.weight_kg, 0) <= 0 OR COALESCE(p.length_cm, 0) <= 0
+           OR COALESCE(p.width_cm, 0) <= 0 OR COALESCE(p.height_cm, 0) <= 0)
+      AND EXISTS (
+        SELECT 1 FROM inbound_order_lines l
+        JOIN inbound_orders o ON o.id = l.inbound_order_id
+        WHERE l.product_id = p.id AND o.status = 'completed' ${onlyOrder}
+      )
       AND NOT EXISTS (
         SELECT 1 FROM finance_missing_values m
-        WHERE m.entity_type = 'product' AND m.entity_id = p.id AND m.field = 'weight_kg' AND m.status = 'open'
+        WHERE m.entity_type = 'product' AND m.entity_id = p.id
+          AND m.field = ${PRODUCT_MEASUREMENTS_FIELD} AND m.status = 'open'
       )`;
   if (inserted > 0) {
     const staff = await db.user.findMany({
-      where: { status: UserStatus.active, role: { in: [...FINANCE_LEVEL_ROLES.write] } },
+      where: { status: UserStatus.active, role: { in: MEASURING_ROLES } },
       select: { id: true },
     });
     if (staff.length) {
       await db.notification.createMany({
         data: staff.map((u) => ({
           userId: u.id,
-          type: MISSING_VALUE_NOTIFICATION_TYPE,
-          title: 'Products without weight',
-          body: `${inserted} product(s) have no weight. Add it in Finance > Needs attention.`,
+          type: PRODUCT_MEASUREMENT_NOTIFICATION_TYPE,
+          title: 'Products to measure',
+          body: `${inserted} received product(s) have no weight and dimensions. Measure them and enter them on the product (Finance > Needs attention). They cannot be ordered until then.`,
           referenceType: 'finance_missing_value',
         })),
       });
@@ -136,14 +153,14 @@ export class MissingValuesService implements OnApplicationBootstrap {
 
   private readonly logger = new Logger(MissingValuesService.name);
 
-  /** FIN-0011: products created before weight was required show up in Needs attention. */
+  /** FIN-0011: products already received but never measured show up in Needs attention. */
   async onApplicationBootstrap(): Promise<void> {
     if (process.env.NODE_ENV === 'test') return;
     try {
-      const n = await flagProductsWithoutWeight(this.prisma);
-      if (n > 0) this.logger.log(`Flagged ${n} product(s) without weight.`);
+      const n = await flagUnmeasuredProducts(this.prisma);
+      if (n > 0) this.logger.log(`Listed ${n} received product(s) to measure.`);
     } catch (err) {
-      this.logger.warn(`Could not flag products without weight: ${err instanceof Error ? err.message : String(err)}`);
+      this.logger.warn(`Could not list products to measure: ${err instanceof Error ? err.message : String(err)}`);
     }
   }
 
@@ -183,7 +200,7 @@ export class MissingValuesService implements OnApplicationBootstrap {
       }
       const items = rows.map((r) => ({
         ...r,
-        correctable: Boolean(getMissingValueField(r.entityType, r.field)),
+        correctable: Boolean(getMissingValueField(r.entityType, r.field)?.apply),
       }));
       return { items, total, limit, offset, counts };
     });
@@ -204,7 +221,7 @@ export class MissingValuesService implements OnApplicationBootstrap {
       }
       for (const m of markers) {
         const def = getMissingValueField(m.entityType, m.field);
-        if (!def) {
+        if (!def?.apply || !def.validate) {
           throw new BadRequestException(
             `"${m.field}" cannot be corrected here yet. / لا يمكن تصحيح "${m.field}" هنا بعد.`,
           );
@@ -215,7 +232,7 @@ export class MissingValuesService implements OnApplicationBootstrap {
 
       const now = new Date();
       for (const m of markers) {
-        await getMissingValueField(m.entityType, m.field)!.apply(tx, m, value);
+        await getMissingValueField(m.entityType, m.field)!.apply!(tx, m, value);
         await tx.financeMissingValue.update({
           where: { id: m.id },
           data: { status: 'resolved', correctedValue: value, resolvedAt: now, resolvedBy: user.id },

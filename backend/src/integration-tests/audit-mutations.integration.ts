@@ -104,7 +104,6 @@ async function testProductCreateAudit() {
   const sku = `AUDIT-${tag}`.toUpperCase();
 
   const created = await products.create(user, {
-    weightKg: 1, // FIN-0011: weight is required on new products
     companyId,
     name: `Audit integration ${tag}`,
     sku,
@@ -139,7 +138,6 @@ async function testProductUpdateAuditHasBeforeAfter() {
   const sku = `AUDIT-U-${tag}`.toUpperCase();
 
   const created = await products.create(user, {
-    weightKg: 1, // FIN-0011: weight is required on new products
     companyId,
     name: `Before ${tag}`,
     sku,
@@ -207,7 +205,6 @@ async function testNoDuplicateAuditOnRetry() {
   const barcode = `BC-AUDIT-${tag}`;
 
   const first = await products.create(user, {
-    weightKg: 1, // FIN-0011: weight is required on new products
     companyId,
     name: `Dup A ${tag}`,
     sku: `DUP-A-${tag}`.toUpperCase(),
@@ -218,7 +215,6 @@ async function testNoDuplicateAuditOnRetry() {
   let duplicateRejected = false;
   try {
     await products.create(user, {
-      weightKg: 1, // FIN-0011: weight is required on new products
       companyId,
       name: `Dup B ${tag}`,
       sku: `DUP-B-${tag}`.toUpperCase(),

@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { FormEvent, useEffect, useMemo, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 
 import { Alert, Button as DsButton, Card, StatusCardNav, STATUS_CARD_TONES, type StatusCardItem } from '@ds';
 
@@ -56,13 +56,6 @@ function parseOptionalCreateDim(s: string): number | undefined {
   return Number.isFinite(n) ? n : undefined;
 }
 
-/** Empty input clears the dimension in the database. */
-function parseDimUpdate(s: string): number | null {
-  const t = s.trim();
-  if (!t) return null;
-  const n = Number(t);
-  return Number.isFinite(n) ? n : null;
-}
 
 type ProductDraftFilters = {
   search: string;
@@ -119,6 +112,29 @@ export function ProductsPage() {
 
   const [openCreate, setOpenCreate] = useState(false);
   const [editProduct, setEditProduct] = useState<Product | null>(null);
+  // FIN-0011: Needs attention links here with ?edit=<productId> to enter weight and dimensions.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const editParam = searchParams.get('edit');
+  useEffect(() => {
+    if (!editParam) return;
+    let cancelled = false;
+    ProductsApi.get(editParam)
+      .then((p) => {
+        if (!cancelled) setEditProduct(p);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [editParam]);
+  const closeEdit = () => {
+    setEditProduct(null);
+    if (editParam) {
+      const next = new URLSearchParams(searchParams);
+      next.delete('edit');
+      setSearchParams(next, { replace: true });
+    }
+  };
   const [openActionId, setOpenActionId] = useState<string | null>(null);
   const [barcodePreview, setBarcodePreview] = useState<{ value: string; name: string } | null>(null);
   const [exportingKind, setExportingKind] = useState<'xlsx' | 'csv' | null>(null);
@@ -623,7 +639,7 @@ export function ProductsPage() {
         open={!!editProduct}
         product={editProduct}
         loading={updateMut.isPending}
-        onClose={() => setEditProduct(null)}
+        onClose={closeEdit}
         onSubmit={(input) =>
           editProduct && updateMut.mutate({ id: editProduct.id, input })
         }
@@ -733,15 +749,15 @@ function CreateProductModal({
       expiryTracking,
       minStockThreshold:
         minStock.trim() === '' ? undefined : Math.max(0, parseInt(minStock, 10) || 0),
-      // FIN-0011: weight is required (the field is required, so it is never empty here).
-      weightKg: Number(weightKg),
     };
     const l = parseOptionalCreateDim(lengthCm);
     const w = parseOptionalCreateDim(widthCm);
     const h = parseOptionalCreateDim(heightCm);
+    const wt = parseOptionalCreateDim(weightKg);
     if (l !== undefined) input.lengthCm = l;
     if (w !== undefined) input.widthCm = w;
     if (h !== undefined) input.heightCm = h;
+    if (wt !== undefined) input.weightKg = wt;
     onSubmit(input);
   };
 
@@ -852,7 +868,7 @@ function CreateProductModal({
             <TextField
               label={t(['Length', 'الطول'])}
               type="number"
-              min={0}
+              min={0.01}
               step="0.01"
               value={lengthCm}
               onChange={(e) => setLengthCm(e.target.value)}
@@ -860,7 +876,7 @@ function CreateProductModal({
             <TextField
               label={t(['Width', 'العرض'])}
               type="number"
-              min={0}
+              min={0.01}
               step="0.01"
               value={widthCm}
               onChange={(e) => setWidthCm(e.target.value)}
@@ -868,7 +884,7 @@ function CreateProductModal({
             <TextField
               label={t(['Height', 'الارتفاع'])}
               type="number"
-              min={0}
+              min={0.01}
               step="0.01"
               value={heightCm}
               onChange={(e) => setHeightCm(e.target.value)}
@@ -876,16 +892,15 @@ function CreateProductModal({
           </div>
         </div>
         <TextField
-          label={t(['Weight (kg)', 'الوزن (كغ)'])}
+          label={t(['Weight (kg, optional)', 'الوزن (كغ، اختياري)'])}
           type="number"
-          required
           min={0.0001}
           step="0.0001"
           value={weightKg}
           onChange={(e) => setWeightKg(e.target.value)}
           hint={t([
-            'Required. Fulfillment and shipping fees use it.',
-            'مطلوب. تُحسب رسوم التجهيز والشحن منه.',
+            'Optional. The warehouse measures new products after their first inbound; until weight and dimensions are entered the product can only be used on inbound orders.',
+            'اختياري. يقيس المستودع المنتجات الجديدة بعد أول طلب وارد؛ وحتى إدخال الوزن والأبعاد لا يمكن استخدام المنتج إلا في الطلبات الواردة.',
           ])}
         />
       </form>
@@ -950,10 +965,10 @@ function EditProductModal({ open, product, loading, onClose, onSubmit }: EditPro
       description: description.trim(),
       uom: uom as UpdateProductInput['uom'],
       minStockThreshold: minParsed,
-      lengthCm: parseDimUpdate(lengthCm),
-      widthCm: parseDimUpdate(widthCm),
-      heightCm: parseDimUpdate(heightCm),
-      // FIN-0011: an empty field keeps the stored weight (it cannot be removed).
+      // FIN-0011: an empty field keeps the stored value (weight and dimensions cannot be removed).
+      lengthCm: parseOptionalCreateDim(lengthCm),
+      widthCm: parseOptionalCreateDim(widthCm),
+      heightCm: parseOptionalCreateDim(heightCm),
       weightKg: parseOptionalCreateDim(weightKg),
     });
   };
@@ -1054,7 +1069,8 @@ function EditProductModal({ open, product, loading, onClose, onSubmit }: EditPro
             <TextField
               label={t(['Length', 'الطول'])}
               type="number"
-              min={0}
+              required={product.lengthCm != null && product.lengthCm !== ''}
+              min={0.01}
               step="0.01"
               value={lengthCm}
               onChange={(e) => setLengthCm(e.target.value)}
@@ -1062,7 +1078,8 @@ function EditProductModal({ open, product, loading, onClose, onSubmit }: EditPro
             <TextField
               label={t(['Width', 'العرض'])}
               type="number"
-              min={0}
+              required={product.widthCm != null && product.widthCm !== ''}
+              min={0.01}
               step="0.01"
               value={widthCm}
               onChange={(e) => setWidthCm(e.target.value)}
@@ -1070,14 +1087,18 @@ function EditProductModal({ open, product, loading, onClose, onSubmit }: EditPro
             <TextField
               label={t(['Height', 'الارتفاع'])}
               type="number"
-              min={0}
+              required={product.heightCm != null && product.heightCm !== ''}
+              min={0.01}
               step="0.01"
               value={heightCm}
               onChange={(e) => setHeightCm(e.target.value)}
             />
           </div>
           <p className="mt-1 text-xs text-text-muted">
-            {t(['Clear a field to remove that dimension.', 'امسح الحقل لإزالة هذا البُعد.'])}
+            {t([
+              'Measured by the warehouse. Can be changed but not removed.',
+              'يقيسها المستودع. يمكن تغييرها لكن لا يمكن حذفها.',
+            ])}
           </p>
         </div>
         <TextField
@@ -1089,8 +1110,8 @@ function EditProductModal({ open, product, loading, onClose, onSubmit }: EditPro
           value={weightKg}
           onChange={(e) => setWeightKg(e.target.value)}
           hint={t([
-            'Required for fees. It can be changed but not removed.',
-            'مطلوب لحساب الرسوم. يمكن تغييره لكن لا يمكن حذفه.',
+            'Measured by the warehouse. Can be changed but not removed. Fees use it.',
+            'يقيسه المستودع. يمكن تغييره لكن لا يمكن حذفه. تُحسب الرسوم منه.',
           ])}
         />
         <div className="rounded-md bg-surface-sunken p-3 text-xs text-text-muted">

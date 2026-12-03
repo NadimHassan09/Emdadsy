@@ -78,7 +78,6 @@ async function testArchivedBarcodeReuse() {
   const skuB = `ARCH-B-${tag}`.toUpperCase();
 
   const archived = await service.create(user, {
-    weightKg: 1, // FIN-0011: weight is required on new products
     companyId,
     name: `Archived barcode holder ${tag}`,
     sku: skuA,
@@ -87,7 +86,6 @@ async function testArchivedBarcodeReuse() {
   await service.softDelete(archived.id, user);
 
   const replacement = await service.create(user, {
-    weightKg: 1, // FIN-0011: weight is required on new products
     companyId,
     name: `Replacement active product ${tag}`,
     sku: skuB,
@@ -111,13 +109,11 @@ async function testConcurrentBarcodeUpdates() {
   const skuB = `RACE-B-${tag}`.toUpperCase();
 
   const a = await service.create(user, {
-    weightKg: 1, // FIN-0011: weight is required on new products
     companyId,
     name: `Race A ${tag}`,
     sku: skuA,
   });
   const b = await service.create(user, {
-    weightKg: 1, // FIN-0011: weight is required on new products
     companyId,
     name: `Race B ${tag}`,
     sku: skuB,
@@ -150,7 +146,6 @@ async function testConcurrentCreateAndUpdateRace() {
   const skuNew = `NEW-${tag}`.toUpperCase();
 
   const holder = await service.create(user, {
-    weightKg: 1, // FIN-0011: weight is required on new products
     companyId,
     name: `Holder ${tag}`,
     sku: skuHold,
@@ -158,7 +153,6 @@ async function testConcurrentCreateAndUpdateRace() {
 
   const results = await Promise.allSettled([
     service.create(user, {
-      weightKg: 1, // FIN-0011: weight is required on new products
       companyId,
       name: `Concurrent create ${tag}`,
       sku: skuNew,

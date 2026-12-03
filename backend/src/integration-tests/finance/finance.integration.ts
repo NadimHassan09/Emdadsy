@@ -24,7 +24,7 @@ import {
   MISSING_VALUE_NOTIFICATION_TYPE,
   MissingValuesService,
   flagMissingValue,
-  flagProductsWithoutWeight,
+  flagUnmeasuredProducts,
 } from '../../modules/finance/missing-values/missing-values.service';
 
 import {
@@ -450,60 +450,68 @@ function productsService() {
   );
 }
 
-async function productNeedsWeight() {
+async function measurementsOptionalButNotRemovable() {
   const svc = productsService();
   const admin = await staff('super_admin');
   const tag = randomUUID().slice(0, 8).toUpperCase();
-  const before = await prisma.product.count({ where: { companyId: FINANCE_TEST_COMPANY_ID } });
-  for (const weightKg of [undefined, 0]) {
-    await refused(
-      svc.create(admin, { companyId: FINANCE_TEST_COMPANY_ID, name: `No weight ${tag}`, sku: `FINW-${tag}`, weightKg } as never),
-      400,
-    );
-  }
-  assert.equal(
-    await prisma.product.count({ where: { companyId: FINANCE_TEST_COMPANY_ID } }),
-    before,
-    'a refused product writes nothing',
-  );
   const made = await svc.create(admin, {
     companyId: FINANCE_TEST_COMPANY_ID,
-    name: `With weight ${tag}`,
-    sku: `FINW-${tag}`,
-    weightKg: 0.25,
+    name: `Not measured ${tag}`,
+    sku: `FINM-${tag}`,
   } as never);
   try {
-    assert.equal(made.weightKg?.toFixed(2), '0.25');
-    await refused(svc.update(made.id, { weightKg: null } as never, admin), 400);
+    assert.equal(made.weightKg, null, 'a new product may be created without weight and dimensions');
+    await svc.update(made.id, { weightKg: 0.25, lengthCm: 10, widthCm: 8, heightCm: 4 } as never, admin);
+    for (const f of ['weightKg', 'lengthCm', 'widthCm', 'heightCm']) {
+      await refused(svc.update(made.id, { [f]: null } as never, admin), 400);
+    }
     const row = await prisma.product.findUniqueOrThrow({ where: { id: made.id } });
     assert.equal(row.weightKg?.toFixed(2), '0.25', 'the weight cannot be removed');
+    assert.equal(row.heightCm?.toFixed(0), '4', 'the dimensions cannot be removed');
   } finally {
     await prisma.product.delete({ where: { id: made.id } });
   }
 }
 
-async function weightlessProductsFlaggedAndClosed() {
+async function measuredAfterFirstInbound() {
   const tag = randomUUID().slice(0, 8).toUpperCase();
-  const old = await prisma.product.create({
-    data: { companyId: FINANCE_TEST_COMPANY_ID, name: `Old product ${tag}`, sku: `FINOLD-${tag}`, weightKg: null },
+  const product = await prisma.product.create({
+    data: { companyId: FINANCE_TEST_COMPANY_ID, name: `New product ${tag}`, sku: `FINNEW-${tag}` },
   });
+  const inbound = await prisma.inboundOrder.create({
+    data: {
+      companyId: FINANCE_TEST_COMPANY_ID,
+      expectedArrivalDate: new Date(),
+      createdBy: await seedAdminId(prisma),
+      status: 'confirmed',
+      lines: { create: [{ productId: product.id, expectedQuantity: 2, lineNumber: 1 }] },
+    },
+  });
+  const markers = () =>
+    prisma.financeMissingValue.findMany({ where: { entityType: 'product', entityId: product.id, field: 'measurements' } });
   try {
-    await flagProductsWithoutWeight(prisma as never);
-    await flagProductsWithoutWeight(prisma as never);
-    const markers = await prisma.financeMissingValue.findMany({
-      where: { entityType: 'product', entityId: old.id, field: 'weight_kg' },
-    });
-    assert.equal(markers.length, 1, 'flagged once however often the sweep runs');
-    assert.equal(markers[0].status, 'open');
-    assert.equal(markers[0].entityLabel, old.sku);
+    await flagUnmeasuredProducts(prisma as never, { inboundOrderId: inbound.id });
+    assert.equal((await markers()).length, 0, 'not listed before its inbound order is completed');
 
-    await productsService().update(old.id, { weightKg: 1.5 } as never, await staff('super_admin'));
-    const closed = await prisma.financeMissingValue.findUniqueOrThrow({ where: { id: markers[0].id } });
-    assert.equal(closed.status, 'resolved', 'entering the weight on the product closes the marker');
-    assert.equal(closed.correctedValue, '1.5');
+    await prisma.inboundOrder.update({ where: { id: inbound.id }, data: { status: 'completed', completedAt: new Date() } });
+    await flagUnmeasuredProducts(prisma as never, { inboundOrderId: inbound.id });
+    await flagUnmeasuredProducts(prisma as never);
+    const listed = await markers();
+    assert.equal(listed.length, 1, 'listed once however often it runs');
+    assert.equal(listed[0].status, 'open');
+    assert.equal(listed[0].entityLabel, product.sku);
+
+    const admin = await staff('super_admin');
+    await productsService().update(product.id, { weightKg: 1.5 } as never, admin);
+    assert.equal((await markers())[0].status, 'open', 'weight alone is not enough');
+    await productsService().update(product.id, { lengthCm: 20, widthCm: 10, heightCm: 5 } as never, admin);
+    const closed = (await markers())[0];
+    assert.equal(closed.status, 'resolved', 'weight and dimensions entered on the product close the marker');
+    assert.match(closed.correctedValue ?? '', /1\.5.*kg.*20.*10.*5.*cm/);
   } finally {
-    await prisma.financeMissingValue.deleteMany({ where: { entityId: old.id } });
-    await prisma.product.delete({ where: { id: old.id } });
+    await prisma.financeMissingValue.deleteMany({ where: { entityId: product.id } });
+    await prisma.inboundOrder.delete({ where: { id: inbound.id } });
+    await prisma.product.delete({ where: { id: product.id } });
   }
 }
 
@@ -524,8 +532,14 @@ const cases = [
   { name: 'FIN-0009 a field without a registered correction is refused and nothing changes', run: unregisteredFieldRefused },
   { name: 'FIN-0211 a client principal sees only its own company finance rows', run: clientSeesOnlyOwnMarkers },
   { name: 'FIN-0003 client invoice list never shows drafts or internal fields', run: clientNeverSeesDraftInvoices },
-  { name: 'FIN-0011 a new product needs a weight above 0 and an edit cannot remove it', run: productNeedsWeight },
-  { name: 'FIN-0011 products without weight are flagged once and closed when the weight is entered', run: weightlessProductsFlaggedAndClosed },
+  {
+    name: 'FIN-0011 a product may be created without weight and dimensions; once entered they cannot be removed',
+    run: measurementsOptionalButNotRemovable,
+  },
+  {
+    name: 'FIN-0011 after its first completed inbound an unmeasured product is listed once and closed when measured',
+    run: measuredAfterFirstInbound,
+  },
 ];
 
 async function main() {

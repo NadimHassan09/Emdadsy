@@ -3,6 +3,7 @@ import { BadRequestException } from '@nestjs/common';
 import { orderBillableMetrics } from './order-metrics';
 import {
   COD_AMOUNT_REQUIRED_MESSAGE,
+  ORDER_AMOUNT_REQUIRED_MESSAGE,
   PAYMENT_METHOD_REQUIRED_MESSAGE,
   assertOrderPayment,
   orderPaymentProblem,
@@ -17,11 +18,13 @@ describe('FIN-0013 order payment rule', () => {
   it('FIN-0013 a COD order needs a COD amount above 0', () => {
     expect(orderPaymentProblem('COD', null)).toBe(COD_AMOUNT_REQUIRED_MESSAGE);
     expect(orderPaymentProblem('COD', '0')).toBe(COD_AMOUNT_REQUIRED_MESSAGE);
+    expect(orderPaymentProblem('COD', '-5')).toBe(COD_AMOUNT_REQUIRED_MESSAGE);
     expect(orderPaymentProblem('COD', '0.01')).toBeNull();
   });
-  it('FIN-0013 a prepaid or credit order needs no COD amount', () => {
-    expect(orderPaymentProblem('PREPAID', null)).toBeNull();
-    expect(orderPaymentProblem('CREDIT', 0)).toBeNull();
+  it('FIN-0013 a prepaid or credit order needs an amount above 0 too', () => {
+    expect(orderPaymentProblem('PREPAID', null)).toBe(ORDER_AMOUNT_REQUIRED_MESSAGE);
+    expect(orderPaymentProblem('CREDIT', 0)).toBe(ORDER_AMOUNT_REQUIRED_MESSAGE);
+    expect(orderPaymentProblem('PREPAID', '0.5')).toBeNull();
   });
 });
 
@@ -48,16 +51,16 @@ describe('FIN-0012 billable weight and units', () => {
   });
 });
 
-describe('FIN-0013 COD amount from lines', () => {
-  it('FIN-0013 the COD amount is price x quantity - discount, and none for other payments', () => {
-    const { codAmountFromLines } = jest.requireActual('./order-payment');
+describe('FIN-0013 order amount from lines', () => {
+  it('FIN-0013 the order amount is price x quantity - discount per line, never below 0', () => {
+    const { orderAmountFromLines } = jest.requireActual('./order-payment');
     const lines = [
       { requestedQuantity: 2, unitPrice: 5, discountAmount: 1 },
       { requestedQuantity: 1, unitPrice: null },
       { requestedQuantity: 1, unitPrice: 1, discountAmount: 3 },
     ];
-    expect(codAmountFromLines('COD', lines).toFixed(2)).toBe('9.00');
-    expect(codAmountFromLines('PREPAID', lines)).toBeNull();
-    expect(codAmountFromLines('COD', [{ requestedQuantity: 1, unitPrice: 0 }]).toFixed(2)).toBe('0.00');
+    expect(orderAmountFromLines(lines).toFixed(2)).toBe('9.00');
+    expect(orderAmountFromLines([{ requestedQuantity: 1, unitPrice: 0 }]).toFixed(2)).toBe('0.00');
+    expect(orderAmountFromLines([{ requestedQuantity: 3, lineTotal: '4.50' }]).toFixed(2)).toBe('4.50');
   });
 });

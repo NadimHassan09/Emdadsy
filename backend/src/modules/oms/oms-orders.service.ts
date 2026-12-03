@@ -28,6 +28,7 @@ import { withTenantRls } from '../../common/prisma/tenant-rls';
 import { assertDiscreteUomPositiveIntegerQuantity } from '../../common/utils/discrete-uom-quantity';
 import { assertCalendarDateNotBeforeToday } from '../../common/utils/order-planning-date';
 import { assertProductOrderableForOrders } from '../../common/utils/assert-product-orderable';
+import { assertProductsMeasured } from '../../common/finance/product-measurements';
 import { normalizeRecipientContact } from '../../common/validators/recipient-contact';
 import { RealtimeService } from '../realtime/realtime.service';
 import { adminOutboundListItem } from '../realtime/realtime-client.payload';
@@ -78,7 +79,7 @@ import {
   parseOutboundStatus,
 } from './oms-cancel-revert';
 import { assertOmsOrderDeletable } from './oms-order-delete.policy';
-import { assertOrderPayment, codAmountFromLines } from '../../common/finance/order-payment';
+import { assertOrderPayment, orderAmountFromLines } from '../../common/finance/order-payment';
 import { OrderAllocationService } from './order-allocation.service';
 import { ShippingGeoService } from '../shipping/shipping-geo.service';
 import { ShippingFeeService } from '../shipping/shipping-fee.service';
@@ -525,7 +526,7 @@ export class OmsOrdersService {
       seenProductIds.add(l.productId);
     }
     // FIN-0013: the import preview refuses what create would refuse.
-    assertOrderPayment(dto.paymentMethod, codAmountFromLines(dto.paymentMethod, dto.lines));
+    assertOrderPayment(dto.paymentMethod, orderAmountFromLines(dto.lines));
     const resolved = await resolveOmsDeliveryLocation(this.geo, {
       governorate: dto.city,
       city: dto.district,
@@ -557,6 +558,9 @@ export class OmsOrdersService {
         uom: true,
         sku: true,
         weightKg: true,
+        lengthCm: true,
+        widthCm: true,
+        heightCm: true,
         volumeCbm: true,
       },
     });
@@ -570,6 +574,8 @@ export class OmsOrdersService {
       );
     }
     for (const p of products) assertProductOrderableForOrders(p.status);
+    // FIN-0011: a product without weight and dimensions cannot be put on a new order.
+    assertProductsMeasured(products);
     const productById = new Map(products.map((p) => [p.id, p]));
     for (const l of dto.lines) {
       const p = productById.get(l.productId)!;
@@ -716,7 +722,7 @@ export class OmsOrdersService {
     const productIds = Array.from(new Set(dto.lines.map((l) => l.productId)));
     const products = await this.prisma.product.findMany({
       where: { id: { in: productIds } },
-      select: { id: true, companyId: true, status: true, uom: true, sku: true, weightKg: true, volumeCbm: true },
+      select: { id: true, companyId: true, status: true, uom: true, sku: true, weightKg: true, lengthCm: true, widthCm: true, heightCm: true, volumeCbm: true },
     });
     if (products.length !== productIds.length) {
       throw new NotFoundException('One or more products not found.');
@@ -728,6 +734,8 @@ export class OmsOrdersService {
       );
     }
     for (const p of products) assertProductOrderableForOrders(p.status);
+    // FIN-0011: a product without weight and dimensions cannot be put on a new order.
+    assertProductsMeasured(products);
     const productById = new Map(products.map((p) => [p.id, p]));
 
     const seenProductIds = new Set<string>();
@@ -820,8 +828,8 @@ export class OmsOrdersService {
     const subtotal = linesSum.add(shippingFee);
     // COD is merchandise collection only — shipping fee is client billing, not receiver COD.
     const derivedCod = dto.paymentMethod === 'COD' ? linesSum : null;
-    // FIN-0013: every new order has a payment method; a COD order has a COD amount above 0.
-    assertOrderPayment(dto.paymentMethod, derivedCod);
+    // FIN-0013: every new order has a payment method and an amount above 0 (the COD amount for COD).
+    assertOrderPayment(dto.paymentMethod, linesSum);
 
     const codStatus = deriveCodStatus(dto.paymentMethod, derivedCod);
     const now = new Date();
@@ -1069,8 +1077,11 @@ export class OmsOrdersService {
         'This order is incomplete. Shipping/Delivery information must be completed before approval.',
       );
     }
-    // FIN-0013: an order without a payment method, or a COD order with no COD amount, never leaves.
-    assertOrderPayment(existing.paymentMethod, existing.codAmount);
+    // FIN-0013: an order without a payment method or with an amount of 0 (COD 0) never leaves.
+    assertOrderPayment(
+      existing.paymentMethod,
+      existing.paymentMethod === 'COD' ? existing.codAmount : orderAmountFromLines(existing.lines),
+    );
 
     // Idempotent: already processing with outbound linked.
     if (
@@ -1674,9 +1685,9 @@ export class OmsOrdersService {
           : nextPayment !== 'COD' && dto.paymentMethod !== undefined
             ? null
             : undefined;
-      // FIN-0013: an edit may not leave an order without payment method or COD amount.
+      // FIN-0013: an edit may not leave an order without payment method or with an amount of 0.
       if (dto.paymentMethod !== undefined || dto.shippingFee !== undefined) {
-        assertOrderPayment(nextPayment, nextCod !== undefined ? nextCod : existing.codAmount);
+        assertOrderPayment(nextPayment, nextPayment === 'COD' && nextCod == null ? existing.codAmount : linesSum);
       }
 
       const row = await tx.omsOrder.update({

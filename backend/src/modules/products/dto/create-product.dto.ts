@@ -16,7 +16,7 @@ import {
 } from 'class-validator';
 
 import { IsUuidLoose } from '../../../common/validators/is-uuid-loose';
-import { IsRequiredProductWeight } from '../../../common/finance/product-weight';
+import { IsOptionalMeasurement } from '../../../common/finance/product-measurements';
 
 /** Lot tracking remains server-enforced (`trackingType: lot`). `expiryTracking` is optional (defaults false if omitted). */
 export class CreateProductDto {
@@ -57,44 +57,17 @@ export class CreateProductDto {
   @Min(0)
   minStockThreshold?: number;
 
-  @IsOptional()
-  @Transform(({ value }) => {
-    if (value === undefined || value === null || value === '') return undefined;
-    const n = Number(value);
-    return Number.isFinite(n) ? n : undefined;
-  })
-  @ValidateIf((_, v) => v !== undefined)
-  @IsNumber({ maxDecimalPlaces: 2 })
-  @Min(0)
-  @Max(999999.99)
+  /** FIN-0011: optional for staff (above 0 when given); measured by the warehouse after the first inbound. */
+  @IsOptionalMeasurement(2, 999999.99)
   lengthCm?: number;
 
-  @IsOptional()
-  @Transform(({ value }) => {
-    if (value === undefined || value === null || value === '') return undefined;
-    const n = Number(value);
-    return Number.isFinite(n) ? n : undefined;
-  })
-  @ValidateIf((_, v) => v !== undefined)
-  @IsNumber({ maxDecimalPlaces: 2 })
-  @Min(0)
-  @Max(999999.99)
+  @IsOptionalMeasurement(2, 999999.99)
   widthCm?: number;
 
-  @IsOptional()
-  @Transform(({ value }) => {
-    if (value === undefined || value === null || value === '') return undefined;
-    const n = Number(value);
-    return Number.isFinite(n) ? n : undefined;
-  })
-  @ValidateIf((_, v) => v !== undefined)
-  @IsNumber({ maxDecimalPlaces: 2 })
-  @Min(0)
-  @Max(999999.99)
+  @IsOptionalMeasurement(2, 999999.99)
   heightCm?: number;
 
   /** Kilograms; stored as `weight_kg` (decimal 10,4). */
-  /** FIN-0011: required on every new product. */
-  @IsRequiredProductWeight()
-  weightKg!: number;
+  @IsOptionalMeasurement(4, 999999.9999)
+  weightKg?: number;
 }

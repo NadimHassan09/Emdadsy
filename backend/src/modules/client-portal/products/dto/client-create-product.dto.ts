@@ -13,7 +13,6 @@ import {
   Min,
   ValidateIf,
 } from 'class-validator';
-import { IsRequiredProductWeight } from '../../../../common/finance/product-weight';
 
 /** Client portal product create — `companyId` is taken from the JWT. */
 export class ClientCreateProductDto {
@@ -49,43 +48,6 @@ export class ClientCreateProductDto {
   @Min(0)
   minStockThreshold?: number;
 
-  @IsOptional()
-  @Transform(({ value }) => {
-    if (value === undefined || value === null || value === '') return undefined;
-    const n = Number(value);
-    return Number.isFinite(n) ? n : undefined;
-  })
-  @ValidateIf((_, v) => v !== undefined)
-  @IsNumber({ maxDecimalPlaces: 2 })
-  @Min(0)
-  @Max(999999.99)
-  lengthCm?: number;
-
-  @IsOptional()
-  @Transform(({ value }) => {
-    if (value === undefined || value === null || value === '') return undefined;
-    const n = Number(value);
-    return Number.isFinite(n) ? n : undefined;
-  })
-  @ValidateIf((_, v) => v !== undefined)
-  @IsNumber({ maxDecimalPlaces: 2 })
-  @Min(0)
-  @Max(999999.99)
-  widthCm?: number;
-
-  @IsOptional()
-  @Transform(({ value }) => {
-    if (value === undefined || value === null || value === '') return undefined;
-    const n = Number(value);
-    return Number.isFinite(n) ? n : undefined;
-  })
-  @ValidateIf((_, v) => v !== undefined)
-  @IsNumber({ maxDecimalPlaces: 2 })
-  @Min(0)
-  @Max(999999.99)
-  heightCm?: number;
-
-  /** FIN-0011: required on every new product. */
-  @IsRequiredProductWeight()
-  weightKg!: number;
+  // FIN-0011: no weight or dimensions here: the warehouse measures the product after its first
+  // inbound order. Sending them is refused (unknown fields are not allowed).
 }
