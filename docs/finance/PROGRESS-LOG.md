@@ -67,6 +67,30 @@ there and the test runs that prove it (Definition of Done points 2, 3 and 5).
   self-tests 16/16.
 - Not verified: not checked in a browser yet (demo rebuild waits for the owner); the block on edits
   once an order is in a Settled settlement comes with Milestone 10.
+## 2026-12-03: Milestone 4 merged into develop (PR #31)
+- CI run 47036705727 on `5676221`, all 8 jobs passed; merge commit `422aac8` after the owner's test
+  ("Tested, merge it"). No conflicts with develop.
+- The run before it (on `ffa44cd`) failed only on the integration build's type check in the new
+  FIN-0050 receipt case; fixed in `5676221` (test code only, no behaviour change).
+- Tests seen passing in that run: backend unit 1,525 passed, 2 skipped (201 suites); finance database
+  suite 25/25 including the M4 cases (FIN-0041, 0042, 0044, 0046, 0047, 0048, 0049, 0050 partial and
+  receipt, 0054); admin 32 test files; client portal 6 test files; tree tools 16/16.
+- Checked by hand in the browser before the merge (rule from the owner's review):
+  - COD correction (10 → 8 USD, reason required, 0 refused).
+  - Partial return on a new delivered COD order: no lotId error; receipt put the order back to
+    Delivered with the "Partially delivered" badge in admin and client portal, and lowered the COD from
+    10 to 5 USD.
+  - Returning the rest marked the order Return Received and the COD returned.
+
+## 2026-12-03: Milestone 4 follow-up: transaction time limit (FIN-0042)
+- Found by the new browser flows on a fresh stack: on a cold database, the delivery transaction that creates
+  the COD record took just over Prisma's 5 s default. The COD was not created; FIN-0042 stored the
+  failure on the order and Retry COD created it.
+- Change: every interactive transaction now defaults to 20 s to run and 10 s to get a connection
+  (`backend/src/common/prisma/prisma.service.ts`, `TRANSACTION_DEFAULTS`). This is a technical choice made
+  under D-024: the simpler, safer option, with no business rule changed.
+- Test: `prisma-transaction-defaults.unit.spec.ts` (2 cases, registered under FIN-0042).
+
 ## 2026-12-03: Milestone 4 COD lifecycle integrity (implemented locally)
 - What changed: migration `20261231130000_cod_lifecycle` (statuses invalidated and settled, invalidation
   fields, adjustment counter-entry link, order generation error); `cod/cod-lifecycle.ts` (every COD
