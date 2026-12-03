@@ -37,7 +37,12 @@ there and the test runs that prove it (Definition of Done points 2, 3 and 5).
 - Failed before the fix: not practical (new feature; the tables and routes did not exist).
 - Runs after the fix: backend settlements unit 20 passed; finance DB suite 64/64 on the first push
   (CI run 47141448704), all M10 cases included; admin settlements and finance-access specs 15 passed.
-- CI: PR #38 (see the PR for the final run after merging develop with M6).
+- CI: PR #38, run 47194630144 (after merging develop with M6): every job green.
+- Browser (demo, switch on, 2026-12-03): Settlements menu shown; draft STL-2026-00001 for Acme with
+  +50 / -10 custom lines = net 40.00 "Emdad owes the client $40.00"; Add refused without a reason;
+  Issued: Remove disabled without a reason; settled with a payment reference, no edit controls left,
+  history ends with Settled; STL-2026-00002: -5 / +20, issued, the +20 line removed with reason
+  "entered twice" (net -5.00, "Client owes Emdad $5.00", in history), cancelled with "wrong period".
 - Not verified: FIN-0094 and everything that needs real eligible items in the app (part B); the
   Milestone 13 wiring of `assertLegacyFinanceWritable()`; the client portal settlement pages
   (Milestone 11, the API exists).

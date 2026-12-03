@@ -143,7 +143,7 @@ export function SettlementDetailPage() {
           <span data-testid="settlement-status">
             {t(SETTLEMENT_STATUS_LABEL[s.status].en, SETTLEMENT_STATUS_LABEL[s.status].ar)}
             {s.paymentReference ? ` · ${t('Payment', 'الدفع')}: ${s.paymentReference}` : ''}
-            {s.cancelReason ? ` · ${t('Cancelled', 'ملغاة')}: ${s.cancelReason}` : ''}
+            {s.cancelReason ? ` · ${t('Reason', 'السبب')}: ${s.cancelReason}` : ''}
           </span>
         }
       />
