@@ -50,7 +50,7 @@ describe('FIN-0210 COD status counts', () => {
       { status: 'pending', _count: { _all: 3 } },
       { status: 'returned', _count: { _all: 2 } },
     ]);
-    expect(counts).toEqual({ all: 5, pending: 3, available: 0, paid_out: 0, returned: 2 });
+    expect(counts).toEqual({ all: 5, pending: 3, available: 0, paid_out: 0, returned: 2, invalidated: 0, settled: 0 });
   });
 });
 

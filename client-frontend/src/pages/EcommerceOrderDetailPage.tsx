@@ -186,6 +186,11 @@ export function EcommerceOrderDetailPage(): ReactElement {
                   {t('Incomplete Order')}
                 </StatusBadge>
               ) : null}
+              {data.partiallyDelivered ? (
+                <StatusBadge status="pending" isArabic={isArabic}>
+                  {isArabic ? 'سُلّم جزئياً' : 'Partially delivered'}
+                </StatusBadge>
+              ) : null}
             </div>
             {canConfirm || canCancel || canUndoCancel ? (
               <div className="flex flex-wrap items-center gap-2">

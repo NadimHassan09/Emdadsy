@@ -2,7 +2,7 @@
 
 # Finance, Billing and COD: problem tree
 
-Leaves: analysing 122 · done 16 · dropped 6
+Leaves: analysing 111 · done 27 · dropped 6
 
 ## Overview (root, areas and problems)
 
@@ -109,20 +109,20 @@ flowchart LR
     - **FIN-0039** Admin fee and carrier cost edits carry a reason and audit _(leaf · analysing · partial)_
   - **FIN-0040** COD lifecycle follows the order and is never lost _(area · proposed · partial · waiting on FIN-0001)_
     - **FIN-0210** Admin COD status cards show real counts _(leaf · done · broken)_
-    - **FIN-0041** COD generated on every delivered path _(leaf · analysing · partial)_
-    - **FIN-0042** COD generation failure is visible and retryable _(leaf · analysing · partial · waiting on FIN-0041)_
+    - **FIN-0041** COD generated on every delivered path _(leaf · done · partial)_
+    - **FIN-0042** COD generation failure is visible and retryable _(leaf · done · partial)_
     - **FIN-0043** Staff switch only Pending <-> Available; no manual Paid Out _(leaf · done · broken)_
-    - **FIN-0044** Delivery revert invalidates the COD and keeps history _(leaf · analysing · broken)_
-    - **FIN-0045** Delivery revert of an Available COD with balances _(leaf · dropped · broken · waiting on FIN-0044)_
-    - **FIN-0046** Return received cancels the COD reliably _(leaf · analysing · partial)_
-    - **FIN-0047** Return pending receipt keeps the COD until received _(leaf · analysing · working)_
-    - **FIN-0048** Return revert restores the COD according to the current state _(leaf · analysing · broken · waiting on FIN-0046)_
-    - **FIN-0049** Original and current amount; correction with mandatory reason _(leaf · analysing · partial)_
-    - **FIN-0050** Partial return: COD = delivered portion _(leaf · analysing · partial · waiting on FIN-0046)_
-    - **FIN-0051** One source of truth for COD state _(leaf · analysing · partial)_
-    - **FIN-0222** Partially delivered marker on orders (not a status) _(leaf · analysing · missing · waiting on FIN-0050)_
+    - **FIN-0044** Delivery revert invalidates the COD and keeps history _(leaf · done · broken)_
+    - **FIN-0045** Delivery revert of an Available COD with balances _(leaf · dropped · broken)_
+    - **FIN-0046** Return received cancels the COD reliably _(leaf · done · partial)_
+    - **FIN-0047** Return pending receipt keeps the COD until received _(leaf · done · working)_
+    - **FIN-0048** Return revert restores the COD according to the current state _(leaf · done · broken)_
+    - **FIN-0049** Original and current amount; correction with mandatory reason _(leaf · done · partial)_
+    - **FIN-0050** Partial return: COD = delivered portion _(leaf · done · partial)_
+    - **FIN-0051** One source of truth for COD state _(leaf · done · partial)_
+    - **FIN-0222** Partially delivered marker on orders (not a status) _(leaf · done · missing)_
     - **FIN-0052** Client COD view shows only real COD records _(leaf · done · broken)_
-    - **FIN-0054** COD status model: staff statuses, system statuses, settled _(leaf · analysing · partial)_
+    - **FIN-0054** COD status model: staff statuses, system statuses, settled _(leaf · done · partial)_
   - **FIN-0060** Every client has one plan with the target price structure _(area · proposed · partial · waiting on FIN-0001)_
     - **FIN-0061** Plan required at company creation _(leaf · analysing · missing · waiting on FIN-0062)_
     - **FIN-0062** Plan holds subscription, per-type fulfillment rules and COD % _(leaf · analysing · partial · waiting on FIN-0063)_
@@ -151,11 +151,11 @@ flowchart LR
       - **FIN-0196** Cancellation record: what each cancel changed _(leaf · analysing · missing · waiting on FIN-0181)_
       - **FIN-0197** Internal cancel does not wait for the carrier _(leaf · analysing · broken)_
       - **FIN-0216** Cancel a Delivered order until it is settled _(leaf · analysing · missing · waiting on FIN-0181, FIN-0204)_
-      - **FIN-0204** Cancel invalidates COD and revert restores it, consistently _(leaf · analysing · missing · waiting on FIN-0196, FIN-0044)_
+      - **FIN-0204** Cancel invalidates COD and revert restores it, consistently _(leaf · analysing · missing · waiting on FIN-0196)_
     - **FIN-0078** Inbound eligible when completed _(leaf · analysing · partial)_
     - **FIN-0079** Outbound (not OMS) eligible when dispatched; never double with OMS _(leaf · analysing · partial · waiting on FIN-0076)_
     - **FIN-0080** Delivered OMS eligible only when its COD is Available _(leaf · analysing · missing · waiting on FIN-0076)_
-    - **FIN-0081** Returned OMS: fees only, after the return is received _(leaf · analysing · missing · waiting on FIN-0046, FIN-0076)_
+    - **FIN-0081** Returned OMS: fees only, after the return is received _(leaf · analysing · missing · waiting on FIN-0076)_
     - **FIN-0082** Subscription cycles accumulate until settled, never twice _(leaf · analysing · partial · waiting on FIN-0062)_
     - **FIN-0083** Subscription while the plan is inactive or the company suspended _(leaf · analysing · unknown · waiting on FIN-0082)_
   - **FIN-0090** Settlement engine: draft, issue, settle, correct _(area · proposed · missing · waiting on FIN-0075, FIN-0020)_
@@ -180,7 +180,7 @@ flowchart LR
     - **FIN-0103** Carried-forward amounts _(leaf · analysing · unknown · waiting on FIN-0098)_
     - **FIN-0214** Admin edits an order's shipping fee while processing a settlement _(leaf · analysing · missing · waiting on FIN-0095, FIN-0038)_
     - **FIN-0104** Source changes after an item is in a draft or issued settlement _(leaf · analysing · missing · waiting on FIN-0095, FIN-0098)_
-    - **FIN-0105** Settling a settlement settles its COD, which is then locked _(leaf · analysing · missing · waiting on FIN-0098, FIN-0054)_
+    - **FIN-0105** Settling a settlement settles its COD, which is then locked _(leaf · analysing · missing · waiting on FIN-0098)_
     - **FIN-0106** Available -> Pending while the COD is in a Draft or Issued settlement _(leaf · analysing · missing · waiting on FIN-0095)_
   - **FIN-0110** Client settlement request _(area · dropped · missing · waiting on FIN-0090)_
     - **FIN-0111** Request with message; one active; only with eligible items _(leaf · dropped · missing)_
@@ -195,7 +195,7 @@ flowchart LR
       - **FIN-0218** Settlement export (admin and client) _(leaf · analysing · missing · waiting on FIN-0125, FIN-0141)_
       - **FIN-0126** Separate Inbound, Outbound and OMS tables _(leaf · analysing · missing · waiting on FIN-0124)_
       - **FIN-0127** Carrier cost, margin and missing-information flags (admin only) _(leaf · analysing · missing · waiting on FIN-0124)_
-    - **FIN-0128** Admin COD page per target _(leaf · analysing · partial · waiting on FIN-0049, FIN-0054, FIN-0105)_
+    - **FIN-0128** Admin COD page per target _(leaf · analysing · partial · waiting on FIN-0105)_
     - **FIN-0129** Admin billing page: plans list and edit _(leaf · analysing · partial · waiting on FIN-0066)_
     - **FIN-0130** Retire obsolete admin finance pages _(leaf · analysing · partial · waiting on FIN-0091, FIN-0175)_
   - **FIN-0140** Client portal finance pages _(area · proposed · partial · waiting on FIN-0090)_
@@ -219,17 +219,17 @@ flowchart LR
     - **FIN-0202** Carrier rejection before handover unlinks and lets staff re-ship _(leaf · analysing · working)_
     - **FIN-0203** Carrier documentation read for all five carriers _(leaf · analysing · working)_
     - **FIN-0207** Fatih and Sena status mappings keep pickup and problem outcomes _(leaf · analysing · broken)_
-    - **FIN-0208** Carrier corrections of Delivered are applied through the normal lifecycle _(leaf · analysing · broken · waiting on FIN-0044)_
+    - **FIN-0208** Carrier corrections of Delivered are applied through the normal lifecycle _(leaf · analysing · broken)_
     - **FIN-0219** Carrier status polling removed; webhooks only _(leaf · analysing · partial)_
     - **FIN-0220** Disable webhooks for a whole carrier from the Carriers page _(leaf · analysing · missing)_
     - **FIN-0209** Per-shipment switch to stop carrier updates _(leaf · analysing · missing)_
     - **FIN-0205** Sila status vocabulary matches the official list _(leaf · analysing · broken)_
     - **FIN-0206** Babel deleteShipment available for the optional carrier cancel _(leaf · analysing · missing)_
   - **FIN-0160** End-to-end scenarios across entry points _(area · proposed · missing · waiting on FIN-0090, FIN-0091)_
-    - **FIN-0161** Scenario: Return after delivery _(leaf · analysing · missing · waiting on FIN-0046, FIN-0081)_
-    - **FIN-0162** Scenario: Reverted return _(leaf · analysing · missing · waiting on FIN-0048)_
-    - **FIN-0163** Scenario: Reverted delivery _(leaf · analysing · missing · waiting on FIN-0044)_
-    - **FIN-0164** Scenario: Late or repeated webhook _(leaf · analysing · missing · waiting on FIN-0041, FIN-0036)_
+    - **FIN-0161** Scenario: Return after delivery _(leaf · analysing · missing · waiting on FIN-0081)_
+    - **FIN-0162** Scenario: Reverted return _(leaf · analysing · missing)_
+    - **FIN-0163** Scenario: Reverted delivery _(leaf · analysing · missing)_
+    - **FIN-0164** Scenario: Late or repeated webhook _(leaf · analysing · missing · waiting on FIN-0036)_
     - **FIN-0165** Scenario: Cancel and revert across the transaction _(leaf · analysing · missing · waiting on FIN-0184, FIN-0185, FIN-0186, FIN-0187, FIN-0188, FIN-0190, FIN-0200)_
     - **FIN-0166** Scenario: Order eligible after its period's subscription was settled _(leaf · analysing · missing · waiting on FIN-0082, FIN-0094)_
     - **FIN-0167** Scenario: Positive example from the target _(leaf · analysing · missing · waiting on FIN-0097, FIN-0038)_
@@ -716,7 +716,7 @@ flowchart LR
 
 ### FIN-0041 COD generated on every delivered path
 
-- Kind / status: leaf · analysing · partial
+- Kind / status: leaf · done · partial
 - Parent: FIN-0040
 - Why it matters: The webhook path only logs failures.
 - Expected behaviour: Admin single, bulk, webhook/polling and return-pending -> delivered all create exactly one COD record for a COD order.
@@ -728,10 +728,11 @@ flowchart LR
 - capability (code: backend/src/modules/cod/cod-records.service.ts:380-388): Idempotent on omsOrderId (unique).
 - defect (code: backend/src/modules/shipping/shipping-auto-return.service.ts:996-1000): Webhook path catches and logs only.
 - Verification: Finance database suite (gate backend-db, FIN-0007): deliver through each path, twice, assert one record.
+- Test (integration, gate backend-db, test:integration:finance): `backend/src/integration-tests/finance/finance.integration.ts`: FIN-0041 every delivered path creates the COD once
 
 ### FIN-0042 COD generation failure is visible and retryable
 
-- Kind / status: leaf · analysing · partial
+- Kind / status: leaf · done · partial
 - Parent: FIN-0040
 - Why it matters: Zero amount or missing FX throw before the status is set on some paths.
 - Expected behaviour: Every failure sets codGenerationStatus failed with a reason, notifies admins, and retry works.
@@ -740,6 +741,8 @@ flowchart LR
 - Historical anomalies: H-008
 - defect (code: backend/src/modules/cod/cod-records.service.ts:390-403): Zero amount / missing FX throw before the try block.
 - Verification: Finance database suite (gate backend-db, FIN-0007).
+- Test (integration, gate backend-db, test:integration:finance): `backend/src/integration-tests/finance/finance.integration.ts`: FIN-0042 a failed COD generation is stored, notified and retried
+- Test (unit, gate frontend): `frontend/src/components/oms/m4-cod-lifecycle.unit.spec.tsx`: FIN-0042 a failed COD generation shows its reason on the order with Retry COD
 
 ### FIN-0043 Staff switch only Pending <-> Available; no manual Paid Out
 
@@ -764,7 +767,7 @@ flowchart LR
 
 ### FIN-0044 Delivery revert invalidates the COD and keeps history
 
-- Kind / status: leaf · analysing · broken
+- Kind / status: leaf · done · broken
 - Parent: FIN-0040
 - Why it matters: The record (and its adjustments) is deleted.
 - Expected behaviour: Per D-002: the same record is marked invalidated (reason, who, when), excluded from every total, never deleted; a later delivery reactivates it as Pending; status history keeps every step.
@@ -774,6 +777,7 @@ flowchart LR
 - requirement (owner: TARGET.md R-012): A delivery revert invalidates the COD; audit history kept.
 - defect (code: backend/src/modules/cod/cod-records.service.ts:511): codRecord.delete on delivery revert.
 - Verification: Finance database suite (gate backend-db, FIN-0007): revert then deliver again.
+- Test (integration, gate backend-db, test:integration:finance): `backend/src/integration-tests/finance/finance.integration.ts`: FIN-0044 a delivery revert invalidates the COD; delivering again reactivates the same record
 
 ### FIN-0045 Delivery revert of an Available COD with balances
 
@@ -790,7 +794,7 @@ flowchart LR
 
 ### FIN-0046 Return received cancels the COD reliably
 
-- Kind / status: leaf · analysing · partial
+- Kind / status: leaf · done · partial
 - Parent: FIN-0040
 - Why it matters: Errors in the return COD step are swallowed, leaving COD active on returned orders.
 - Expected behaviour: Return completion and COD cancellation succeed or fail together; COD excluded from totals.
@@ -799,20 +803,22 @@ flowchart LR
 - requirement (owner: TARGET.md R-013): A return cancels the COD and excludes it from totals.
 - defect (code: backend/src/modules/oms-returns/oms-returns.service.ts:1846-1897): markReturnedForOrder / createReturnAdjustment inside empty catch.
 - Verification: Finance database suite (gate backend-db, FIN-0007): force a COD error, assert the return does not complete silently.
+- Test (integration, gate backend-db, test:integration:finance): `backend/src/integration-tests/finance/finance.integration.ts`: FIN-0046 a return whose COD change fails is not saved
 
 ### FIN-0047 Return pending receipt keeps the COD until received
 
-- Kind / status: leaf · analysing · working
+- Kind / status: leaf · done · working
 - Parent: FIN-0040
 - Why it matters: The parcel may still be delivered (K section 2).
 - Expected behaviour: COD untouched while return_pending_receipt; delivered again keeps the same record.
 - Affects: SVC.cod, SVC.oms-transitions
 - capability (code: backend/src/modules/oms/oms-order-transitions.ts:118-140): delivered -> return_pending_receipt -> delivered transitions exist; COD only changes on return completion.
 - Verification: Finance database suite (gate backend-db, FIN-0007) regression test.
+- Test (integration, gate backend-db, test:integration:finance): `backend/src/integration-tests/finance/finance.integration.ts`: FIN-0047 a return waiting for receipt keeps the COD; delivered again keeps the same record
 
 ### FIN-0048 Return revert restores the COD according to the current state
 
-- Kind / status: leaf · analysing · broken
+- Kind / status: leaf · done · broken
 - Parent: FIN-0040
 - Why it matters: Rollback deletes the adjustment, forces pending, and leaves COD on an undelivered order.
 - Expected behaviour: Per D-002: adjustment kept (reversed, not deleted); rollback to out for delivery / ready to ship invalidates the COD; a later delivery reactivates it; history kept.
@@ -824,13 +830,14 @@ flowchart LR
 - requirement (owner: TARGET.md R-013): A return revert restores COD according to the current state.
 - defect (code: backend/src/modules/oms-returns/oms-returns.service.ts:3099-3124): codAdjustment.delete and status forced to pending.
 - Verification: Finance database suite (gate backend-db, FIN-0007): rollback to out for delivery and to delivered.
+- Test (integration, gate backend-db, test:integration:finance): `backend/src/integration-tests/finance/finance.integration.ts`: FIN-0048 a rolled back return keeps its adjustment, adds one counter-entry and invalidates the COD
 
 ### FIN-0049 Original and current amount; correction with mandatory reason
 
-- Kind / status: leaf · analysing · partial
+- Kind / status: leaf · done · partial
 - Parent: FIN-0040
 - Why it matters: Reason is optional today; effect on issued/settled amounts undefined.
-- Expected behaviour: Reason required; correction blocked or turned into a correction line once in an Issued/Settled settlement (Q-04).
+- Expected behaviour: A manual correction needs a reason (at least 3 characters, never a default) and is refused on a paid out, settled, returned or invalidated COD; the original amount never changes. Correction lines inside an Issued settlement follow D-003 in Milestone 10.
 - Depends on: FIN-0006
 - Needed by: FIN-0128
 - Affects: SVC.cod, API.cod, ADMIN.cod
@@ -840,10 +847,12 @@ flowchart LR
 - defect (code: backend/src/modules/cod/cod-records.service.ts:852): Reason defaults to "Manual adjustment".
 - requirement (owner: TARGET.md Q-04 (answered, owner P9, 2026-12-02)): Refused while the COD is on an Issued or Settled settlement line; the change is made as a correction line instead.
 - Verification: Finance database suite (gate backend-db, FIN-0007).
+- Test (unit, gate backend): `backend/src/modules/cod/cod-lifecycle.unit.spec.ts`: FIN-0049 a manual COD correction always carries a reason
+- Test (integration, gate backend-db, test:integration:finance): `backend/src/integration-tests/finance/finance.integration.ts`: FIN-0049 a manual COD correction needs a reason and an active COD
 
 ### FIN-0050 Partial return: COD = delivered portion
 
-- Kind / status: leaf · analysing · partial
+- Kind / status: leaf · done · partial
 - Parent: FIN-0040
 - Why it matters: Return lines reduce COD by their value; owner asked not to invent a workflow.
 - Expected behaviour: A partial return reduces the current COD to the collected amount; the order shows a "partially delivered" marker (not a status) in both portals (FIN-0222).
@@ -853,10 +862,11 @@ flowchart LR
 - capability (code: backend/src/modules/oms-returns/oms-returns.service.ts:1866-1871): Return adjustment = sum of returned line totals.
 - requirement (owner: TARGET.md Q-05 (answered, owner P9, 2026-12-02)): No partial-delivery status: Delivered plus a return of the refused items; COD = collected amount; the order carries a visible "partially delivered" marker for admins and traders (P10).
 - Verification: Finance database suite (gate backend-db, FIN-0007).
+- Test (integration, gate backend-db, test:integration:finance): `backend/src/integration-tests/finance/finance.integration.ts`: FIN-0050 a partial return lowers the COD once and keeps it pending
 
 ### FIN-0051 One source of truth for COD state
 
-- Kind / status: leaf · analysing · partial
+- Kind / status: leaf · done · partial
 - Parent: FIN-0040
 - Why it matters: CodRecord.status, OmsOrder.codStatus and ledger carrier dates can disagree.
 - Expected behaviour: Follows D-001: one status set, the others derived or removed.
@@ -866,10 +876,11 @@ flowchart LR
 - capability (code: backend/src/modules/cod/cod-records.service.ts:780-816): Legacy OmsOrder.codStatus mirrored in setStatus.
 - capability (code: backend/src/modules/financial/financial-cod.service.ts:67-150): Carrier collection/remittance confirmation in the ledger.
 - Verification: Unit tests (gate backend) for the rule + Finance database suite (gate backend-db, FIN-0007).
+- Test (unit, gate backend): `backend/src/modules/cod/cod-lifecycle.unit.spec.ts`: FIN-0051 the order COD status is always derived from the COD record
 
 ### FIN-0222 Partially delivered marker on orders (not a status)
 
-- Kind / status: leaf · analysing · missing
+- Kind / status: leaf · done · missing
 - Parent: FIN-0040
 - Why it matters: Owner P10: admins and traders must see an order was delivered only partly.
 - Expected behaviour: A delivered order with a partial return shows a "partially delivered" badge in admin and client order lists and details; the status stays Delivered.
@@ -877,6 +888,9 @@ flowchart LR
 - Affects: ADMIN.oms-order, CLIENT.orders
 - requirement (owner: TARGET.md Q-05 (answered, owner P10)): Mark partially delivered orders with a badge, not a new status.
 - Verification: Page tests + browser check in both portals.
+- Test (unit, gate backend): `backend/src/modules/cod/cod-lifecycle.unit.spec.ts`: FIN-0222 only a delivered order with a completed return is partially delivered
+- Test (unit, gate frontend): `frontend/src/components/oms/m4-cod-lifecycle.unit.spec.tsx`: FIN-0222 a delivered order with a completed return shows a Partially delivered badge beside Delivered; FIN-0222 the order list and the order detail pass the marker to the badge
+- Test (unit, gate client-frontend): `client-frontend/src/lib/m4-partially-delivered.unit.spec.ts`: FIN-0222 the orders list and the order detail show the badge when the order is partially delivered
 
 ### FIN-0052 Client COD view shows only real COD records
 
@@ -895,7 +909,7 @@ flowchart LR
 
 ### FIN-0054 COD status model: staff statuses, system statuses, settled
 
-- Kind / status: leaf · analysing · partial
+- Kind / status: leaf · done · partial
 - Parent: FIN-0040
 - Why it matters: Rule and "settled" representation approved (R-017, R-018, D-010); "invalidated" still waits on D-002.
 - Expected behaviour: Staff-writable: Pending, Available. System-only: settled (written only by the Settled transition, with settlement link; D-010), invalidated (D-002), returned/cancelled by return. Legacy paid_out read-only, shown as "Paid out before settlements". Every change kept in the status history.
@@ -907,6 +921,9 @@ flowchart LR
 - capability (code: backend/prisma/schema.prisma:451-458): CodRecordStatus: pending, available, paid_out, returned.
 - requirement (owner: DECISIONS.md D-010 (approved)): Settled is a system-written status linked to the settlement line, set with the Settled transition and guarded by the database; legacy paid_out read-only.
 - Verification: Unit tests (gate backend) for the rule (status model) + Finance database suite (gate backend-db, FIN-0007) (history rows).
+- Test (unit, gate backend): `backend/src/modules/cod/cod-lifecycle.unit.spec.ts`: FIN-0054 invalidated and returned COD never count in totals; every status has a label
+- Test (integration, gate backend-db, test:integration:finance): `backend/src/integration-tests/finance/finance.integration.ts`: FIN-0054 the client COD report hides an invalidated COD
+- Test (unit, gate frontend): `frontend/src/components/oms/m4-cod-lifecycle.unit.spec.tsx`: FIN-0054 every COD status has one wording; legacy paid out reads "Paid out before settlements"
 
 ### FIN-0060 Every client has one plan with the target price structure
 

@@ -1353,7 +1353,12 @@ export function OmsOrdersListPage() {
     {
       header: isArabic ? 'الحالة' : 'Status',
       accessor: (row) => (
-        <OmsStatusBadge status={orderMainStatus(row)} isArabic={isArabic} needsInformation={row.needsInformation} />
+        <OmsStatusBadge
+          status={orderMainStatus(row)}
+          isArabic={isArabic}
+          needsInformation={row.needsInformation}
+          partiallyDelivered={row.partiallyDelivered}
+        />
       ),
     },
     ...(shouldShowOmsStageColumn(appliedFilters.status)

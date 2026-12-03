@@ -559,13 +559,31 @@ export function OmsOrderDetailPage() {
       />
 
       <div className="flex flex-wrap items-center gap-2">
-        <OmsStatusBadge status={orderMainStatus(order)} needsInformation={order.needsInformation} />
+        <OmsStatusBadge
+          status={orderMainStatus(order)}
+          needsInformation={order.needsInformation}
+          partiallyDelivered={order.partiallyDelivered}
+        />
         {order.rejectionReason ? (
           <span className="rounded-full bg-status-error-bg px-2 py-0.5 text-xs font-medium text-status-error-fg">
             Rejected: {order.rejectionReason}
           </span>
         ) : null}
       </div>
+
+      {order.codGenerationStatus === 'failed' ? (
+        <div
+          role="alert"
+          data-testid="cod-generation-failed"
+          className="rounded-lg border border-status-error-border bg-status-error-bg px-4 py-3 text-sm text-status-error-fg"
+        >
+          <div className="font-semibold">COD not created</div>
+          <div className="mt-0.5">
+            {order.codGenerationError || 'The COD record could not be created for this delivered order.'}
+            {canRetryCod ? ' Fix the cause, then use Retry COD.' : ' A finance user can retry it.'}
+          </div>
+        </div>
+      ) : null}
 
       {order.needsInformation ? (
         <Alert variant="warning" title="Incomplete Order">

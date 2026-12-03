@@ -1,3 +1,4 @@
+import { markCodReturnedInTx } from '../cod/cod-lifecycle';
 import { syncOutboundOnOmsTerminal } from '../oms/oms-outbound-terminal-sync';
 import { BadRequestException, ForbiddenException, Injectable, Logger } from '@nestjs/common';
 import {
@@ -605,6 +606,8 @@ export class ShippingAutoReturnService {
           returnedAt: now,
         },
       });
+      // FIN-0046: the COD becomes returned in the same transaction (never best effort).
+      await markCodReturnedInTx(tx, { omsOrderId: order.id, actor: user, reason: 'warehouse_return_confirmed' });
 
       // 4. Mark Outbound Order returned if linked
       if (order.outboundOrder?.id) {
@@ -634,16 +637,6 @@ export class ShippingAutoReturnService {
       });
     });
 
-    // 6. Adjust COD
-    try {
-      await this.codRecords.markReturnedForOrder(order.id, user);
-    } catch (codErr) {
-      this.logger.warn(
-        `COD adjustment on warehouse return confirmation for order ${order.orderNumber}: ${
-          codErr instanceof Error ? codErr.message : String(codErr)
-        }`,
-      );
-    }
 
     // 7. Realtime events
     if (order.companyId) {

@@ -93,7 +93,8 @@ export function CodFinancialPage() {
               <option value="">All Statuses</option>
               <option value="pending">Pending (Held)</option>
               <option value="available">Available (Credited)</option>
-              <option value="paid_out">Paid Out</option>
+              <option value="paid_out">Paid out before settlements</option>
+              <option value="invalidated">Invalidated (delivery reverted)</option>
               <option value="returned">Returned</option>
             </select>
           </div>

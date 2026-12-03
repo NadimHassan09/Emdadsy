@@ -4,7 +4,7 @@ import { Link, useParams } from 'react-router-dom';
 
 import { Alert, Card, ListPageHeader, Skeleton } from '@ds';
 
-import type { CodRecordStatus } from '../api/oms';
+import { COD_STATUS_LABELS, type CodRecordStatus } from '../api/oms';
 import { CodApi } from '../api/oms';
 import { Column, DataTable } from '../components/DataTable';
 import { useToast } from '../components/ToastProvider';
@@ -31,6 +31,10 @@ const COD_STATUS_SELECT_CLASS: Record<CodRecordStatus, string> = {
     'border-emerald-300 bg-emerald-50 text-emerald-900 dark:border-emerald-700/60 dark:bg-emerald-950/40 dark:text-emerald-100',
   returned:
     'border-rose-300 bg-rose-50 text-rose-900 dark:border-rose-700/60 dark:bg-rose-950/40 dark:text-rose-100',
+  invalidated:
+    'border-slate-300 bg-slate-50 text-slate-700 dark:border-slate-600 dark:bg-slate-800/60 dark:text-slate-200',
+  settled:
+    'border-teal-300 bg-teal-50 text-teal-900 dark:border-teal-700/60 dark:bg-teal-950/40 dark:text-teal-100',
 };
 
 function Field({ label, value }: { label: string; value: ReactNode }) {
@@ -53,7 +57,7 @@ function fmtDate(value: string | null | undefined): string {
 }
 
 function statusLabel(status: CodRecordStatus): string {
-  return status.replace(/_/g, ' ');
+  return COD_STATUS_LABELS[status]?.en ?? status.replace(/_/g, ' ');
 }
 
 export function OmsCodDetailPage() {
@@ -206,6 +210,12 @@ export function OmsCodDetailPage() {
           <Card.Body className="px-4 py-4 sm:px-5">
             <div className="grid gap-3 sm:grid-cols-2">
               <Field label="Status" value={statusLabel(record.status)} />
+              {record.status === 'invalidated' ? (
+                <Field
+                  label="Invalidated"
+                  value={`${fmtDate(record.invalidatedAt)}${record.invalidationReason ? ` — ${record.invalidationReason}` : ''}`}
+                />
+              ) : null}
               <Field label="Currency" value={record.currency || '—'} />
               <Field
                 label="Original amount"

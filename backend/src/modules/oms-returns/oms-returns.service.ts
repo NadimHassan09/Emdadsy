@@ -44,6 +44,11 @@ import {
 } from './oms-return-admin-stages';
 import { isOmsReturnEligibleStatus } from '../oms/oms-return-eligibility';
 import {
+  applyReturnAdjustmentInTx,
+  markCodReturnedInTx,
+  rollBackReturnCodInTx,
+} from '../cod/cod-lifecycle';
+import {
   assertOmsOrderUuid,
   dedupeExpressReturnInputs,
   expressReturnStatusRejectReason,
@@ -1636,8 +1641,11 @@ export class OmsReturnsService {
     if (!omsReturn) return null;
 
     if (omsReturn.status === OmsReturnStatus.completed) {
-      // Retry COD adjustment if needed
-      await this.applyCodAdjustment(user, omsReturn);
+      // Retry the COD step if it is missing (idempotent per return).
+      await withTenantRls(this.prisma, user, async (tx) => {
+        await this.applyCodAdjustmentInTx(tx, user, omsReturn);
+        await this.maybeMarkOmsFullyReturnedInTx(tx, user, omsReturn.omsOrderId);
+      });
       return this.findById(omsReturn.id, user);
     }
 
@@ -1645,29 +1653,32 @@ export class OmsReturnsService {
       return null;
     }
 
-    await this.prisma.omsReturn.update({
-      where: { id: omsReturn.id },
-      data: {
-        status: OmsReturnStatus.completed,
-        completedAt: new Date(),
-      },
+    // FIN-0046: the return is completed together with its COD change, or not at all.
+    await withTenantRls(this.prisma, user, async (tx) => {
+      await tx.omsReturn.update({
+        where: { id: omsReturn.id },
+        data: {
+          status: OmsReturnStatus.completed,
+          completedAt: new Date(),
+        },
+      });
+
+      await tx.omsOrderEvent.create({
+        data: {
+          omsOrderId: omsReturn.omsOrderId,
+          companyId: omsReturn.companyId,
+          eventType: 'oms_return.completed',
+          createdBy: user.id,
+          payload: { omsReturnId: omsReturn.id, warehouseReturnId },
+        },
+      });
+
+      await this.applyCodAdjustmentInTx(tx, user, omsReturn);
+
+      // OMS status → returned ONLY after goods received/complete AND all qty returned.
+      // Requested/approved alone must never set OMS returned.
+      await this.maybeMarkOmsFullyReturnedInTx(tx, user, omsReturn.omsOrderId);
     });
-
-    await this.prisma.omsOrderEvent.create({
-      data: {
-        omsOrderId: omsReturn.omsOrderId,
-        companyId: omsReturn.companyId,
-        eventType: 'oms_return.completed',
-        createdBy: user.id,
-        payload: { omsReturnId: omsReturn.id, warehouseReturnId },
-      },
-    });
-
-    await this.applyCodAdjustment(user, omsReturn);
-
-    // OMS status → returned ONLY after goods received/complete AND all qty returned.
-    // Requested/approved alone must never set OMS returned.
-    await this.maybeMarkOmsFullyReturned(user, omsReturn.omsOrderId);
 
     const completed = await this.findById(omsReturn.id, user);
     this.emitReturn(
@@ -1794,18 +1805,24 @@ export class OmsReturnsService {
     return true;
   }
 
-  private async maybeMarkOmsFullyReturned(
+  private async maybeMarkOmsFullyReturned(user: AuthPrincipal, omsOrderId: string): Promise<void> {
+    await withTenantRls(this.prisma, user, (tx) => this.maybeMarkOmsFullyReturnedInTx(tx, user, omsOrderId));
+  }
+
+  /** FIN-0046: the order becomes returned together with its COD, in the caller's transaction. */
+  private async maybeMarkOmsFullyReturnedInTx(
+    tx: Prisma.TransactionClient,
     user: AuthPrincipal,
     omsOrderId: string,
   ): Promise<void> {
-    const order = await this.prisma.omsOrder.findUnique({
+    const order = await tx.omsOrder.findUnique({
       where: { id: omsOrderId },
       include: { lines: true },
     });
     if (!order || !isOmsReturnEligibleStatus(order.status)) return;
 
     // Only completed returns count toward "goods received / fully returned".
-    const completedLines = await this.prisma.omsReturnLine.findMany({
+    const completedLines = await tx.omsReturnLine.findMany({
       where: {
         omsReturn: {
           omsOrderId,
@@ -1825,14 +1842,14 @@ export class OmsReturnsService {
       if (ret.lessThan(ol.requestedQuantity)) return;
     }
 
-    await this.prisma.omsOrder.update({
+    await tx.omsOrder.update({
       where: { id: omsOrderId },
       data: {
         status: OmsOrderStatus.returned,
         returnedAt: new Date(),
       },
     });
-    await this.prisma.omsOrderEvent.create({
+    await tx.omsOrderEvent.create({
       data: {
         omsOrderId,
         companyId: order.companyId,
@@ -1843,14 +1860,15 @@ export class OmsReturnsService {
         },
       },
     });
-    try {
-      await this.cod.markReturnedForOrder(omsOrderId, user);
-    } catch {
-      // COD mark is best-effort; return completion already succeeded.
-    }
+    await markCodReturnedInTx(tx, { omsOrderId, actor: user, reason: 'oms_order_returned' });
   }
 
-  private async applyCodAdjustment(
+  /**
+   * FIN-0046 / FIN-0050: lowers the COD by the value of the returned lines, in the caller's
+   * transaction. Errors are not swallowed: the return does not complete without its COD change.
+   */
+  private async applyCodAdjustmentInTx(
+    tx: Prisma.TransactionClient,
     user: AuthPrincipal,
     omsReturn: {
       id: string;
@@ -1870,27 +1888,13 @@ export class OmsReturnsService {
       return sum;
     }, new Prisma.Decimal(0));
 
-    if (amount.isZero()) {
-      try {
-        await this.cod.markReturnedForOrder(omsReturn.omsOrderId, user);
-      } catch {
-        // ignore
-      }
-      return;
-    }
-
-    try {
-      await this.cod.createReturnAdjustment({
-        user,
-        omsReturnId: omsReturn.id,
-        companyId: omsReturn.companyId,
-        omsOrderId: omsReturn.omsOrderId,
-        amount,
-        reason: omsReturn.reason ?? undefined,
-      });
-    } catch {
-      // Inventory stays completed; admin can retry via WH return complete again
-    }
+    await applyReturnAdjustmentInTx(tx, {
+      omsReturnId: omsReturn.id,
+      omsOrderId: omsReturn.omsOrderId,
+      amount,
+      reason: omsReturn.reason,
+      actor: user,
+    });
   }
 
   /**
@@ -2895,7 +2899,7 @@ export class OmsReturnsService {
         });
 
         // Step I: Safe COD rollback handling
-        await this.handleCodRollbackReversal(tx, omsReturn.id);
+        await this.handleCodRollbackReversal(tx, omsReturn.id, order.id, user, 'out_for_delivery');
       });
 
       // Realtime events
@@ -3057,7 +3061,7 @@ export class OmsReturnsService {
       });
 
       // Step H: Safe COD rollback handling
-      await this.handleCodRollbackReversal(tx, omsReturn.id);
+      await this.handleCodRollbackReversal(tx, omsReturn.id, order.id, user, 'ready_to_ship');
     });
 
     // Realtime events
@@ -3096,33 +3100,19 @@ export class OmsReturnsService {
     };
   }
 
-  private async handleCodRollbackReversal(tx: any, omsReturnId: string): Promise<void> {
-    const codAdj = await tx.codAdjustment.findUnique({
-      where: { omsReturnId },
+  /** FIN-0048 (D-002): the adjustment is kept and reversed; the COD is invalidated, never deleted. */
+  private async handleCodRollbackReversal(
+    tx: Prisma.TransactionClient,
+    omsReturnId: string,
+    omsOrderId: string,
+    user: AuthPrincipal,
+    restoredStatus: string,
+  ): Promise<void> {
+    await rollBackReturnCodInTx(tx, {
+      omsReturnId,
+      omsOrderId,
+      actor: user,
+      reason: `Return rolled back; order back to ${restoredStatus}`,
     });
-    if (codAdj) {
-      await tx.codAdjustment.delete({
-        where: { id: codAdj.id },
-      });
-      const remainingAdjs = await tx.codAdjustment.findMany({
-        where: { codRecordId: codAdj.codRecordId },
-      });
-      const codRec = await tx.codRecord.findUnique({
-        where: { id: codAdj.codRecordId },
-      });
-      if (codRec && codRec.status === 'returned') {
-        const totalAdjusted = remainingAdjs.reduce(
-          (sum: any, a: any) => sum.add(a.amount),
-          new Prisma.Decimal(0),
-        );
-        const currentBalance = codRec.originalAmount.add(totalAdjusted);
-        if (currentBalance.greaterThan(0)) {
-          await tx.codRecord.update({
-            where: { id: codRec.id },
-            data: { status: 'pending' },
-          });
-        }
-      }
-    }
   }
 }
