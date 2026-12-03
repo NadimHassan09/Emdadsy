@@ -36,7 +36,7 @@ type LedgerSearchCategory = 'name' | 'sku' | 'barcode';
 type LedgerDraft = {
   searchQuery: string;
   searchCategory: LedgerSearchCategory;
-  movementType: '' | 'inbound' | 'outbound' | 'return';
+  movementType: '' | 'inbound' | 'outbound' | 'oms' | 'return' | 'adjustment';
   includeInternal: boolean;
   companyId: string;
   createdFrom: string;
@@ -152,7 +152,7 @@ export function InventoryLedgerPage() {
         header: t('Movement type', 'نوع الحركة'),
         accessor: (r) => (
           <span className="text-sm font-medium text-text-strong">
-            {ledgerMovementLabel(ledgerMovementCategory(r.movementType))}
+            {ledgerMovementLabel(ledgerMovementCategory(r.movementType, r.isOms), isArabic)}
           </span>
         ),
         width: '130px',
@@ -255,7 +255,9 @@ export function InventoryLedgerPage() {
             { value: '', label: t('All (filtered)', 'الكل (مفلتر)') },
             { value: 'inbound', label: t('Inbound', 'وارد') },
             { value: 'outbound', label: t('Outbound', 'صادر') },
+            { value: 'oms', label: t('OMS', 'طلب OMS') },
             { value: 'return', label: t('Return', 'مرتجع') },
+            { value: 'adjustment', label: t('Adjustment', 'تعديل') },
           ]}
         />
         <label className="flex cursor-pointer items-start gap-2.5 pt-6">

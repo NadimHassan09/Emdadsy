@@ -7,7 +7,8 @@ import { CronLeaderService } from '../../common/cron/cron-leader.service';
 import { CycleCountService } from './cycle-count.service';
 
 /**
- * Daily auto-generation of scheduled cycle counts.
+ * Periodic auto-generation of scheduled cycle counts (runs every minute so custom
+ * Aleppo schedule times such as 23:05 fire right on time and notify warehouse staff).
  * Uses the first active internal admin as the technical `createdBy` actor.
  */
 @Injectable()
@@ -25,9 +26,9 @@ export class CycleCountSchedulerService implements OnModuleInit {
     await this.resolveSystemUser();
   }
 
-  @Cron('0 3 * * *')
+  @Cron('* * * * *')
   async tick() {
-    await this.cronLeader.runExclusive('cycle-count-scheduler', 7200, () => this.runTick());
+    await this.cronLeader.runExclusive('cycle-count-scheduler', 55, () => this.runTick());
   }
 
   private async runTick() {

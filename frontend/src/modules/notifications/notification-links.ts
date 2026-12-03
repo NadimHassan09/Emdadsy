@@ -18,6 +18,8 @@ export function adminNotificationHref(notification: AppNotification): string | u
       return `/billing/invoices/${referenceId}`;
     case 'billing_cycle':
       return `/billing/dashboard`;
+    case 'cycle_count':
+      return `/cycle-count/${referenceId}`;
     default:
       return undefined;
   }

@@ -1,7 +1,10 @@
-import { IsBoolean, IsIn, IsInt, IsOptional } from 'class-validator';
+import { IsBoolean, IsInt, IsOptional, Max, Min } from 'class-validator';
 
 import { IsUuidLoose } from '../../../common/validators/is-uuid-loose';
-import { CYCLE_COUNT_INTERVAL_DAYS } from '../cycle-count.constants';
+import {
+  MAX_CYCLE_COUNT_INTERVAL_DAYS,
+  MIN_CYCLE_COUNT_INTERVAL_DAYS,
+} from '../cycle-count.constants';
 
 export class UpsertCycleCountScheduleDto {
   @IsOptional()
@@ -12,8 +15,21 @@ export class UpsertCycleCountScheduleDto {
   warehouseId!: string;
 
   @IsInt()
-  @IsIn([...CYCLE_COUNT_INTERVAL_DAYS])
+  @Min(MIN_CYCLE_COUNT_INTERVAL_DAYS)
+  @Max(MAX_CYCLE_COUNT_INTERVAL_DAYS)
   intervalDays!: number;
+
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(23)
+  runHour?: number;
+
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(59)
+  runMinute?: number;
 
   @IsOptional()
   @IsBoolean()

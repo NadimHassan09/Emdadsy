@@ -770,8 +770,9 @@ model Company {
   currentStock              CurrentStock[]
   ledgerEntries             InventoryLedger[]
   stockAdjustments          StockAdjustment[]
-  cycleCountSchedules       CycleCountSchedule[]
-  cycleCounts               CycleCount[]
+  cycleCountSchedules        CycleCountSchedule[]
+  cycleCountProductSchedules CycleCountProductSchedule[]
+  cycleCounts                CycleCount[]
   cycleCountVariances       CycleCountVariance[]
   cycleCountProductHistory  CycleCountProductHistory[]
   workers                   Worker[]
@@ -1195,7 +1196,8 @@ model User {
   notifications                Notification[]
   companyAccess                UserCompanyAccess[]
   authRefreshSessions          AuthRefreshSession[]
-  cycleCountSchedulesCreated   CycleCountSchedule[]         @relation("CycleCountScheduleCreator")
+  cycleCountSchedulesCreated        CycleCountSchedule[]        @relation("CycleCountScheduleCreator")
+  cycleCountProductSchedulesCreated CycleCountProductSchedule[] @relation("CycleCountProductScheduleCreator")
   cycleCountsCreated           CycleCount[]                 @relation("CycleCountCreator")
   cycleCountLinesCounted       CycleCountLine[]             @relation("CycleCountLineCounter")
   cycleCountVariancesReviewed  CycleCountVariance[]         @relation("CycleCountVarianceReviewer")
@@ -1421,8 +1423,9 @@ model Warehouse {
   locations                Location[]
   currentStock             CurrentStock[]
   stockAdjustments         StockAdjustment[]
-  cycleCountSchedules      CycleCountSchedule[]
-  cycleCounts              CycleCount[]
+  cycleCountSchedules        CycleCountSchedule[]
+  cycleCountProductSchedules CycleCountProductSchedule[]
+  cycleCounts                CycleCount[]
   cycleCountVariances      CycleCountVariance[]
   cycleCountProductHistory CycleCountProductHistory[]
   workers                  Worker[]
@@ -1501,7 +1504,8 @@ model Product {
   stockAdjustmentLines     StockAdjustmentLine[]
   cycleCountLines          CycleCountLine[]
   cycleCountVariances      CycleCountVariance[]
-  cycleCountProductHistory CycleCountProductHistory[]
+  cycleCountProductHistory   CycleCountProductHistory[]
+  cycleCountProductSchedules CycleCountProductSchedule[]
   stockReservations        StockReservation[]
   omsOrderLines            OmsOrderLine[]
   omsReturnLines           OmsReturnLine[]
@@ -1647,6 +1651,8 @@ model CycleCountSchedule {
   companyId         String    @map("company_id") @db.Uuid
   warehouseId       String    @map("warehouse_id") @db.Uuid
   intervalDays      Int       @map("interval_days")
+  runHour           Int       @default(9) @map("run_hour")
+  runMinute         Int       @default(0) @map("run_minute")
   enabled           Boolean   @default(true)
   includeZeroOnHand Boolean   @default(false) @map("include_zero_on_hand")
   lastRunAt         DateTime? @map("last_run_at") @db.Timestamptz(6)
@@ -1663,6 +1669,32 @@ model CycleCountSchedule {
   @@unique([companyId, warehouseId], map: "cycle_count_schedules_company_warehouse_uidx")
   @@index([enabled, nextRunAt], map: "idx_cycle_count_schedules_due")
   @@map("cycle_count_schedules")
+}
+
+/// Optional per-product cycle count schedule override (e.g. every 3 days at 16:00 Asia/Damascus).
+model CycleCountProductSchedule {
+  id           String    @id @default(uuid()) @db.Uuid
+  companyId    String    @map("company_id") @db.Uuid
+  warehouseId  String    @map("warehouse_id") @db.Uuid
+  productId    String    @map("product_id") @db.Uuid
+  intervalDays Int       @map("interval_days")
+  runHour      Int       @default(9) @map("run_hour")
+  runMinute    Int       @default(0) @map("run_minute")
+  enabled      Boolean   @default(true)
+  lastRunAt    DateTime? @map("last_run_at") @db.Timestamptz(6)
+  nextRunAt    DateTime? @map("next_run_at") @db.Timestamptz(6)
+  createdBy    String    @map("created_by") @db.Uuid
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime  @default(now()) @map("updated_at") @db.Timestamptz(6)
+
+  company   Company   @relation(fields: [companyId], references: [id])
+  warehouse Warehouse @relation(fields: [warehouseId], references: [id])
+  product   Product   @relation(fields: [productId], references: [id], onDelete: Cascade)
+  creator   User      @relation("CycleCountProductScheduleCreator", fields: [createdBy], references: [id])
+
+  @@unique([companyId, warehouseId, productId], map: "cycle_count_product_schedules_company_wh_product_uidx")
+  @@index([enabled, nextRunAt], map: "idx_cycle_count_product_schedules_due")
+  @@map("cycle_count_product_schedules")
 }
 
 /// Operational count session (header). Inventory is not mutated on complete in Phase 7.1.

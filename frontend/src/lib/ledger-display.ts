@@ -29,6 +29,7 @@ export function fmtSignedDelta(n: number): string {
 export type LedgerMovementCategory =
   | 'inbound'
   | 'outbound'
+  | 'oms'
   | 'return'
   | 'adjustment'
   | 'transfer'
@@ -38,14 +39,15 @@ export type LedgerMovementCategory =
 const MOVEMENT_INBOUND = new Set(['inbound', 'inbound_receive', 'transit_in']);
 const MOVEMENT_OUTBOUND = new Set(['outbound', 'outbound_pick', 'transit_out']);
 const MOVEMENT_RETURN = new Set(['return', 'return_receive']);
-const MOVEMENT_TRANSFER = new Set(['transfer', 'internal_transfer']);
+const MOVEMENT_TRANSFER = new Set(['transfer', 'internal_transfer', 'putaway']);
 const MOVEMENT_SCRAP = new Set(['scrap']);
 const MOVEMENT_QC = new Set(['qc', 'qc_quarantine', 'qc_release']);
 
-export function ledgerMovementCategory(raw: string): LedgerMovementCategory {
+export function ledgerMovementCategory(raw: string, isOms = false): LedgerMovementCategory {
   const k = raw.trim();
+  if (k === 'oms') return 'oms';
   if (MOVEMENT_INBOUND.has(k)) return 'inbound';
-  if (MOVEMENT_OUTBOUND.has(k)) return 'outbound';
+  if (MOVEMENT_OUTBOUND.has(k)) return isOms ? 'oms' : 'outbound';
   if (MOVEMENT_RETURN.has(k)) return 'return';
   if (MOVEMENT_TRANSFER.has(k)) return 'transfer';
   if (MOVEMENT_SCRAP.has(k)) return 'scrap';
@@ -53,22 +55,24 @@ export function ledgerMovementCategory(raw: string): LedgerMovementCategory {
   return 'adjustment';
 }
 
-export function ledgerMovementLabel(cat: LedgerMovementCategory): string {
+export function ledgerMovementLabel(cat: LedgerMovementCategory, isArabic = false): string {
   switch (cat) {
     case 'inbound':
-      return 'Inbound';
+      return isArabic ? 'وارد' : 'Inbound';
     case 'outbound':
-      return 'Outbound';
+      return isArabic ? 'صادر' : 'Outbound';
+    case 'oms':
+      return isArabic ? 'طلب OMS' : 'OMS';
     case 'return':
-      return 'Return';
+      return isArabic ? 'مرتجع' : 'Return';
     case 'transfer':
-      return 'Transfer';
+      return isArabic ? 'تحويل' : 'Transfer';
     case 'scrap':
-      return 'Scrap';
+      return isArabic ? 'إتلاف' : 'Scrap';
     case 'qc':
-      return 'QC';
+      return isArabic ? 'فحص جودة' : 'QC';
     case 'adjustment':
-      return 'Adjustment';
+      return isArabic ? 'تعديل' : 'Adjustment';
     default:
       return cat;
   }
@@ -139,13 +143,21 @@ export function ledgerEntryDetailPath(ledgerId: string, createdAt: string, compa
   return companyId ? `${base}?companyId=${encodeURIComponent(companyId)}` : base;
 }
 
-/** Admin UI path for the ledger row's source document (order or adjustment). */
-export function ledgerReferenceAdminPath(referenceType: string, referenceId: string): string | null {
+/** Admin UI path for the ledger row's source document (order, OMS order, cycle count, or adjustment). */
+export function ledgerReferenceAdminPath(
+  referenceType: string,
+  referenceId: string,
+  omsOrderId?: string | null,
+): string | null {
   switch (referenceType) {
     case 'inbound_order':
       return `/orders/inbound/${referenceId}`;
     case 'outbound_order':
-      return `/orders/outbound/${referenceId}`;
+      return omsOrderId ? `/orders/oms/${omsOrderId}` : `/orders/outbound/${referenceId}`;
+    case 'return_order':
+      return `/returns/${referenceId}`;
+    case 'cycle_count':
+      return `/cycle-count/${referenceId}`;
     case 'adjustment':
       return `/inventory/adjustments/${encodeURIComponent(referenceId)}`;
     default:
