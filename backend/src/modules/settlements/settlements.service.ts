@@ -1,0 +1,716 @@
+import { BadRequestException, ConflictException, Inject, Injectable, NotFoundException, Optional } from '@nestjs/common';
+import { CodRecordStatus, Prisma, Settlement, SettlementLine, SettlementLineType, SettlementStatus } from '@prisma/client';
+
+import { readCompanyIdCatalogFilter } from '../../common/auth/company-read-scope';
+import { AuthPrincipal } from '../../common/auth/current-user.types';
+import { assertFinanceLevel } from '../../common/auth/finance-level.guard';
+import { CompanyAccessService } from '../../common/company-access/company-access.service';
+import { InvalidStateException } from '../../common/errors/domain-exceptions';
+import { FINANCE_AUDIT_ACTIONS, FinanceAuditAction, recordFinanceAudit } from '../../common/finance/finance-audit';
+import { assertSettlementsEnabled } from '../../common/finance/go-live-switch';
+import { roundMoney, toDecimal } from '../../common/money/money';
+import { PrismaService } from '../../common/prisma/prisma.service';
+import { withTenantRls } from '../../common/prisma/tenant-rls';
+import { legacyOrderCodStatus } from '../cod/cod-lifecycle';
+import {
+  EligibilitySource,
+  EligibleItem,
+  EligibleItemRef,
+  NoEligibilitySource,
+  SETTLEMENT_ELIGIBILITY_SOURCE,
+} from './eligibility-source';
+import {
+  isEditable,
+  lineAmounts,
+  presentNet,
+  reasonRequired,
+  settlementNumber,
+  settlementTotals,
+  SOURCED_LINE_TYPES,
+  validReason,
+  whoOwes,
+} from './settlement-rules';
+
+type Tx = Prisma.TransactionClient;
+
+export const SETTLEMENT_REASON_MESSAGE = 'Give a reason of at least 3 characters. / اذكر سبباً من 3 أحرف على الأقل.';
+
+/** What the settlement history records (FIN-0102); the client sees these once Issued. */
+export const SETTLEMENT_ACTIONS = {
+  CREATED: 'created',
+  LINES_ADDED: 'lines_added',
+  LINE_REMOVED: 'line_removed',
+  CUSTOM_LINE_ADDED: 'custom_line_added',
+  CORRECTION_LINE_ADDED: 'correction_line_added',
+  SHIPPING_FEE_EDITED: 'shipping_fee_edited',
+  LINE_REFRESHED: 'line_refreshed',
+  ISSUED: 'issued',
+  SETTLED: 'settled',
+  CANCELLED: 'cancelled',
+} as const;
+
+const LINE_ORDER: Prisma.SettlementLineOrderByWithRelationInput[] = [{ createdAt: 'asc' }, { id: 'asc' }];
+
+@Injectable()
+export class SettlementsService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly companyAccess: CompanyAccessService,
+    @Optional() @Inject(SETTLEMENT_ELIGIBILITY_SOURCE) source?: EligibilitySource,
+  ) {
+    this.source = source ?? new NoEligibilitySource();
+  }
+
+  private readonly source: EligibilitySource;
+
+  // ------------------------------------------------------------------ reads
+
+  async list(user: AuthPrincipal, query: { companyId?: string; status?: SettlementStatus; page?: number; limit?: number }) {
+    assertSettlementsEnabled();
+    assertFinanceLevel(user, 'read');
+    const companyId = readCompanyIdCatalogFilter(this.companyAccess, user, query.companyId);
+    const limit = Math.min(Math.max(Number(query.limit) || 25, 1), 100);
+    const page = Math.max(Number(query.page) || 1, 1);
+    const where: Prisma.SettlementWhereInput = {
+      ...(companyId ? { companyId } : {}),
+      ...(query.status ? { status: query.status } : {}),
+    };
+    return withTenantRls(this.prisma, user, async (tx) => {
+      const [rows, total] = await Promise.all([
+        tx.settlement.findMany({
+          where,
+          orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+          skip: (page - 1) * limit,
+          take: limit,
+          include: { company: { select: { id: true, name: true } }, _count: { select: { lines: { where: { removedAt: null } } } } },
+        }),
+        tx.settlement.count({ where }),
+      ]);
+      return {
+        items: rows.map((s) => ({ ...adminSettlementView(s), company: s.company, lineCount: s._count.lines })),
+        total,
+        page,
+        limit,
+      };
+    });
+  }
+
+  async get(user: AuthPrincipal, id: string) {
+    assertSettlementsEnabled();
+    assertFinanceLevel(user, 'read');
+    return withTenantRls(this.prisma, user, (tx) => this.detail(tx, user, id));
+  }
+
+  private async detail(tx: Tx, user: AuthPrincipal, id: string) {
+    const s = await tx.settlement.findUnique({
+      where: { id },
+      include: {
+        company: { select: { id: true, name: true } },
+        lines: { orderBy: LINE_ORDER },
+        events: { orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] },
+      },
+    });
+    if (!s) throw new NotFoundException('Settlement not found.');
+    this.companyAccess.validateResourceOwnership(user, s);
+    return {
+      ...adminSettlementView(s),
+      company: s.company,
+      lines: s.lines.map(adminLineView),
+      events: s.events,
+    };
+  }
+
+  /** Eligible items for the client (part B fills this; FIN-0094 builds drafts from it). */
+  async eligible(user: AuthPrincipal, id: string) {
+    assertSettlementsEnabled();
+    assertFinanceLevel(user, 'write');
+    const s = await this.prisma.settlement.findUnique({ where: { id } });
+    if (!s) throw new NotFoundException('Settlement not found.');
+    this.companyAccess.validateResourceOwnership(user, s);
+    return this.source.list(s.companyId, { from: s.periodFrom, to: s.periodTo });
+  }
+
+  // ------------------------------------------------------------------ writes
+
+  /** FIN-0092: an empty Draft for one client, optionally for a period (the builder is FIN-0094). */
+  async createDraft(
+    user: AuthPrincipal,
+    dto: { companyId: string; periodFrom?: string | null; periodTo?: string | null; notes?: string | null },
+  ) {
+    assertSettlementsEnabled();
+    assertFinanceLevel(user, 'write');
+    if (!dto.companyId) throw new BadRequestException('Choose the client.');
+    this.companyAccess.validateResourceOwnership(user, { companyId: dto.companyId });
+    const periodFrom = dto.periodFrom ? new Date(dto.periodFrom) : null;
+    const periodTo = dto.periodTo ? new Date(dto.periodTo) : null;
+    if (periodFrom && periodTo && periodFrom > periodTo) {
+      throw new BadRequestException('The period must start before it ends.');
+    }
+    return withTenantRls(this.prisma, user, async (tx) => {
+      const company = await tx.company.findUnique({ where: { id: dto.companyId }, select: { id: true } });
+      if (!company) throw new NotFoundException('Client not found.');
+      const [{ n }] = await tx.$queryRaw<{ n: bigint }[]>`SELECT nextval('settlement_number_seq') AS n`;
+      const s = await tx.settlement.create({
+        data: {
+          companyId: dto.companyId,
+          number: settlementNumber(new Date().getUTCFullYear(), n),
+          periodFrom,
+          periodTo,
+          notes: dto.notes?.trim() || null,
+          createdBy: user.id,
+        },
+      });
+      await this.event(tx, s, user, SETTLEMENT_ACTIONS.CREATED, null, { periodFrom, periodTo });
+      await this.audit(tx, user, FINANCE_AUDIT_ACTIONS.SETTLEMENT_CREATED, s, null, null, { status: s.status, number: s.number });
+      return this.detail(tx, user, s.id);
+    });
+  }
+
+  /** FIN-0095: adds eligible items (each must be eligible now and on no other line). */
+  async addItems(user: AuthPrincipal, id: string, refs: EligibleItemRef[], reason?: string | null) {
+    if (!refs?.length) throw new BadRequestException('Choose at least one item.');
+    return this.mutate(user, id, async (tx, s) => {
+      const why = this.reasonFor(s.status, reason);
+      const added: string[] = [];
+      for (const ref of refs) {
+        const item = await this.source.resolve(s.companyId, ref);
+        if (!item || item.companyId !== s.companyId) {
+          throw new InvalidStateException(`${ref.sourceType} ${ref.sourceId} is not eligible for this client's settlement.`);
+        }
+        const line = await this.insertSourcedLine(tx, s, item, user);
+        added.push(line.id);
+      }
+      await this.event(tx, s, user, SETTLEMENT_ACTIONS.LINES_ADDED, why, { lineIds: added, refs });
+    });
+  }
+
+  /** FIN-0095: removing a line frees its item (it becomes eligible again). */
+  async removeLine(user: AuthPrincipal, id: string, lineId: string, reason?: string | null) {
+    return this.mutate(user, id, async (tx, s) => {
+      const why = this.reasonFor(s.status, reason);
+      const line = await this.activeLine(tx, s.id, lineId);
+      await tx.settlementLine.update({
+        where: { id: line.id },
+        data: { removedAt: new Date(), removedBy: user.id, removeReason: why },
+      });
+      await this.event(tx, s, user, SETTLEMENT_ACTIONS.LINE_REMOVED, why, { lineId: line.id, description: line.description }, line.id);
+    });
+  }
+
+  /** FIN-0096: a custom line (+ = Emdad owes the client, - = the client owes Emdad), always with a reason. */
+  async addCustomLine(user: AuthPrincipal, id: string, dto: { description: string; amount: number | string; reason: string }) {
+    return this.mutate(user, id, async (tx, s) => {
+      const why = validReason(dto.reason);
+      if (!why) throw new BadRequestException(SETTLEMENT_REASON_MESSAGE);
+      const description = dto.description?.trim();
+      if (!description) throw new BadRequestException('Describe the line.');
+      const amount = this.nonZeroAmount(dto.amount);
+      const a = lineAmounts({ adjustment: amount });
+      const line = await tx.settlementLine.create({
+        data: {
+          settlementId: s.id,
+          companyId: s.companyId,
+          lineType: 'custom',
+          description,
+          adjustment: a.adjustment,
+          net: a.net,
+          reason: why,
+          createdBy: user.id,
+        },
+      });
+      await this.event(tx, s, user, SETTLEMENT_ACTIONS.CUSTOM_LINE_ADDED, why, { lineId: line.id, amount: a.adjustment.toFixed(2) }, line.id);
+    });
+  }
+
+  /**
+   * FIN-0099 (D-003): a mistake in a Settled settlement is corrected by a line in the client's next
+   * (Draft or Issued) settlement, linked to the original line, with a reason. The Settled one never changes.
+   */
+  async addCorrectionLine(
+    user: AuthPrincipal,
+    id: string,
+    dto: { correctsLineId: string; amount: number | string; reason: string; description?: string | null },
+  ) {
+    return this.mutate(user, id, async (tx, s) => {
+      const why = validReason(dto.reason);
+      if (!why) throw new BadRequestException(SETTLEMENT_REASON_MESSAGE);
+      const original = await tx.settlementLine.findUnique({
+        where: { id: dto.correctsLineId },
+        include: { settlement: { select: { number: true, status: true, companyId: true } } },
+      });
+      if (!original || original.settlement.companyId !== s.companyId) {
+        throw new NotFoundException('The line to correct was not found for this client.');
+      }
+      if (original.settlement.status !== 'settled' || original.removedAt) {
+        throw new InvalidStateException('Only a line of a Settled settlement is corrected with a correction line.');
+      }
+      const amount = this.nonZeroAmount(dto.amount);
+      const a = lineAmounts({ adjustment: amount });
+      const line = await tx.settlementLine.create({
+        data: {
+          settlementId: s.id,
+          companyId: s.companyId,
+          lineType: 'correction',
+          description: dto.description?.trim() || `Correction of ${original.settlement.number}: ${original.description}`,
+          adjustment: a.adjustment,
+          net: a.net,
+          reason: why,
+          correctsLineId: original.id,
+          createdBy: user.id,
+        },
+      });
+      await this.event(
+        tx,
+        s,
+        user,
+        SETTLEMENT_ACTIONS.CORRECTION_LINE_ADDED,
+        why,
+        { lineId: line.id, correctsLineId: original.id, correctsSettlement: original.settlement.number, amount: a.adjustment.toFixed(2) },
+        line.id,
+      );
+    });
+  }
+
+  /**
+   * FIN-0214: on a Draft or Issued settlement an admin may change the shipping fee charged for an
+   * order, with a reason; the line, the totals and the margin follow, and the order keeps the new fee.
+   */
+  async editShippingFee(user: AuthPrincipal, id: string, lineId: string, dto: { shippingFee: number | string; reason: string }) {
+    return this.mutate(user, id, async (tx, s) => {
+      const why = validReason(dto.reason);
+      if (!why) throw new BadRequestException(SETTLEMENT_REASON_MESSAGE);
+      const line = await this.activeLine(tx, s.id, lineId);
+      if (line.lineType !== 'oms_order' || !line.sourceId) {
+        throw new BadRequestException('Only an OMS order line has a shipping fee.');
+      }
+      const fee = toDecimal(dto.shippingFee);
+      if (!/^\d+(\.\d{1,2})?$/.test(String(dto.shippingFee).trim()) || fee.isNegative()) {
+        throw new BadRequestException('Enter a shipping fee like 3.50 (0 or more, at most 2 decimals).');
+      }
+      const a = lineAmounts({ ...line, shippingFee: fee });
+      await tx.settlementLine.update({
+        where: { id: line.id },
+        data: { shippingFee: a.shippingFee, net: a.net, shippingFeeEdited: true },
+      });
+      const order = await tx.omsOrder.findFirst({
+        where: { id: line.sourceId, companyId: s.companyId },
+        select: { id: true, shippingFee: true },
+      });
+      if (order) {
+        await tx.omsOrder.update({
+          where: { id: order.id },
+          data: {
+            shippingFee: a.shippingFee,
+            clientShippingRateAppliedAt: new Date(),
+            clientShippingRateBreakdown: {
+              manualOverride: true,
+              source: 'settlement',
+              settlementId: s.id,
+              previousFee: order.shippingFee?.toString() ?? null,
+              newFee: a.shippingFee.toFixed(2),
+            },
+          },
+        });
+      }
+      const before = { shippingFee: line.shippingFee.toFixed(2), net: line.net.toFixed(2) };
+      const after = { shippingFee: a.shippingFee.toFixed(2), net: a.net.toFixed(2) };
+      await this.event(tx, s, user, SETTLEMENT_ACTIONS.SHIPPING_FEE_EDITED, why, { lineId: line.id, before, after }, line.id);
+      await recordFinanceAudit(tx, user, {
+        action: FINANCE_AUDIT_ACTIONS.SHIPPING_FEE_ADJUSTED,
+        resourceType: 'oms_order',
+        resourceId: line.sourceId,
+        companyId: s.companyId,
+        reason: why,
+        before: { ...before, settlementId: s.id },
+        after: { ...after, settlementId: s.id },
+      });
+    });
+  }
+
+  /**
+   * FIN-0104: re-reads every sourced line. Draft: the line follows its source (an edited shipping fee
+   * is kept). Issued: nothing changes by itself; a difference is flagged for review. A line whose item
+   * is no longer eligible, or whose COD is no longer Available with the same amount, is flagged.
+   */
+  async refresh(user: AuthPrincipal, id: string) {
+    return this.mutate(user, id, async (tx, s) => {
+      await this.reviewSources(tx, s, user);
+    });
+  }
+
+  /** FIN-0104: an Issued line flagged for review takes its source's current amounts, with a reason. */
+  async applySourceChange(user: AuthPrincipal, id: string, lineId: string, reason: string) {
+    return this.mutate(user, id, async (tx, s) => {
+      const why = validReason(reason);
+      if (!why) throw new BadRequestException(SETTLEMENT_REASON_MESSAGE);
+      const line = await this.activeLine(tx, s.id, lineId);
+      const item = await this.currentItem(tx, s.companyId, line);
+      if (!item.ok) throw new InvalidStateException(`${item.problem}. Remove the line instead.`);
+      const before = lineMoney(line);
+      const a = this.amountsFor(item.item, line);
+      await tx.settlementLine.update({
+        where: { id: line.id },
+        data: { ...a.data, sourceChangedAt: null, sourceChange: null },
+      });
+      await this.event(tx, s, user, SETTLEMENT_ACTIONS.LINE_REFRESHED, why, { lineId: line.id, before, after: a.money }, line.id);
+    });
+  }
+
+  /** FIN-0098: Draft -> Issued (the client sees it from now on). */
+  async issue(user: AuthPrincipal, id: string) {
+    return this.mutate(user, id, async (tx, s) => {
+      if (s.status !== 'draft') throw new InvalidStateException('Only a Draft settlement can be issued.');
+      const flagged = await this.reviewSources(tx, s, user);
+      if (flagged > 0) {
+        throw new InvalidStateException(`${flagged} line(s) need review before issuing (their source changed).`);
+      }
+      const lines = await tx.settlementLine.count({ where: { settlementId: s.id, removedAt: null } });
+      if (lines === 0) throw new InvalidStateException('Add at least one line before issuing.');
+      await this.recomputeTotals(tx, s.id);
+      const issued = await tx.settlement.update({ where: { id: s.id }, data: { status: 'issued', issuedAt: new Date(), issuedBy: user.id } });
+      await this.event(tx, s, user, SETTLEMENT_ACTIONS.ISSUED, null, { net: issued.net.toFixed(2) });
+      await this.audit(tx, user, FINANCE_AUDIT_ACTIONS.SETTLEMENT_STATUS_CHANGED, s, null, { status: 'draft' }, { status: 'issued', net: issued.net.toFixed(2) });
+    }, { skipTotals: true });
+  }
+
+  /**
+   * FIN-0098 / FIN-0105: Issued -> Settled with a payment reference. In the same transaction every COD
+   * on the settlement becomes `settled` with the settlement link; the database then refuses any change
+   * to the settlement, its lines and those CODs (D-010, I-02).
+   */
+  async settle(user: AuthPrincipal, id: string, dto: { paymentReference: string }) {
+    const reference = dto.paymentReference?.trim();
+    if (!reference) throw new BadRequestException('Enter the payment reference. / أدخل مرجع الدفع.');
+    return this.mutate(user, id, async (tx, s) => {
+      if (s.status !== 'issued') throw new InvalidStateException('Only an Issued settlement can be settled.');
+      const flagged = await this.reviewSources(tx, s, user);
+      if (flagged > 0) {
+        throw new InvalidStateException(`${flagged} line(s) need review before settling (their source changed).`);
+      }
+      const totals = await this.recomputeTotals(tx, s.id);
+      const now = new Date();
+      await tx.settlement.update({
+        where: { id: s.id },
+        data: { status: 'settled', settledAt: now, settledBy: user.id, paymentReference: reference },
+      });
+      const codLines = await tx.settlementLine.findMany({
+        where: { settlementId: s.id, removedAt: null, codRecordId: { not: null } },
+        select: { codRecordId: true },
+      });
+      for (const { codRecordId } of codLines) {
+        const rec = await tx.codRecord.update({
+          where: { id: codRecordId! },
+          data: { status: CodRecordStatus.settled, settlementId: s.id, settledAt: now, settledBy: user.id },
+        });
+        await tx.omsOrder.update({ where: { id: rec.omsOrderId }, data: { codStatus: legacyOrderCodStatus(CodRecordStatus.settled) } });
+        await tx.omsOrderEvent.create({
+          data: {
+            omsOrderId: rec.omsOrderId,
+            companyId: rec.companyId,
+            eventType: 'cod.status_changed',
+            createdBy: user.id,
+            payload: { from: 'available', to: 'settled', codRecordId: rec.id, settlementId: s.id, settlementNumber: s.number },
+          },
+        });
+      }
+      await this.event(tx, s, user, SETTLEMENT_ACTIONS.SETTLED, null, {
+        paymentReference: reference,
+        net: totals.net.toFixed(2),
+        codSettled: codLines.length,
+      });
+      await this.audit(tx, user, FINANCE_AUDIT_ACTIONS.SETTLEMENT_STATUS_CHANGED, s, null, { status: 'issued' }, {
+        status: 'settled',
+        paymentReference: reference,
+        net: totals.net.toFixed(2),
+      });
+    }, { skipTotals: true });
+  }
+
+  /** FIN-0100: a Draft or Issued settlement is cancelled with a reason; its lines are freed. */
+  async cancel(user: AuthPrincipal, id: string, reason: string) {
+    return this.mutate(user, id, async (tx, s) => {
+      const why = validReason(reason);
+      if (!why) throw new BadRequestException(SETTLEMENT_REASON_MESSAGE);
+      const now = new Date();
+      await tx.settlementLine.updateMany({
+        where: { settlementId: s.id, removedAt: null },
+        data: { removedAt: now, removedBy: user.id, removeReason: `Settlement cancelled: ${why}` },
+      });
+      await this.recomputeTotals(tx, s.id);
+      await tx.settlement.update({
+        where: { id: s.id },
+        data: { status: 'cancelled', cancelledAt: now, cancelledBy: user.id, cancelReason: why },
+      });
+      await this.event(tx, s, user, SETTLEMENT_ACTIONS.CANCELLED, why, null);
+      await this.audit(tx, user, FINANCE_AUDIT_ACTIONS.SETTLEMENT_STATUS_CHANGED, s, why, { status: s.status }, { status: 'cancelled' });
+    }, { skipTotals: true });
+  }
+
+  // ------------------------------------------------------------------ helpers
+
+  /** Locks the settlement, checks it may change, runs `fn`, recomputes the totals, returns the detail. */
+  private async mutate(
+    user: AuthPrincipal,
+    id: string,
+    fn: (tx: Tx, s: LockedSettlement) => Promise<void>,
+    opts: { skipTotals?: boolean } = {},
+  ) {
+    assertSettlementsEnabled();
+    assertFinanceLevel(user, 'write');
+    try {
+      return await withTenantRls(this.prisma, user, async (tx) => {
+        const locked = await tx.$queryRaw<LockedSettlement[]>`
+          SELECT id, company_id AS "companyId", number, status::text AS status
+          FROM settlements WHERE id = ${id}::uuid FOR UPDATE`;
+        const s = locked[0];
+        if (!s) throw new NotFoundException('Settlement not found.');
+        this.companyAccess.validateResourceOwnership(user, s);
+        if (!isEditable(s.status)) {
+          throw new InvalidStateException(
+            s.status === 'settled'
+              ? 'This settlement is Settled and can never change. Correct it with a correction line in the next settlement.'
+              : 'This settlement is cancelled and cannot change.',
+          );
+        }
+        await fn(tx, s);
+        if (!opts.skipTotals) await this.recomputeTotals(tx, s.id);
+        return this.detail(tx, user, s.id);
+      });
+    } catch (err) {
+      throw mapDbError(err);
+    }
+  }
+
+  private reasonFor(status: SettlementStatus, reason?: string | null): string | null {
+    const why = validReason(reason);
+    if (reasonRequired(status) && !why) {
+      throw new BadRequestException(`This settlement is Issued (the client sees it): ${SETTLEMENT_REASON_MESSAGE}`);
+    }
+    return why;
+  }
+
+  private nonZeroAmount(raw: number | string): Prisma.Decimal {
+    const text = String(raw ?? '').trim();
+    if (!/^-?\d+(\.\d{1,2})?$/.test(text)) throw new BadRequestException('Enter an amount like 12.50 or -12.50 (at most 2 decimals).');
+    const v = toDecimal(text);
+    if (v.isZero()) throw new BadRequestException('The amount cannot be 0.');
+    return v;
+  }
+
+  private async activeLine(tx: Tx, settlementId: string, lineId: string): Promise<SettlementLine> {
+    const line = await tx.settlementLine.findFirst({ where: { id: lineId, settlementId, removedAt: null } });
+    if (!line) throw new NotFoundException('Line not found on this settlement.');
+    return line;
+  }
+
+  private amountsFor(item: EligibleItem, keep?: Pick<SettlementLine, 'shippingFee' | 'shippingFeeEdited'>) {
+    const shippingFee = keep?.shippingFeeEdited ? keep.shippingFee : item.shippingFee;
+    const a = lineAmounts({ ...item, shippingFee });
+    return {
+      data: {
+        codAmount: a.codAmount,
+        fulfillmentFee: a.fulfillmentFee,
+        shippingFee: a.shippingFee,
+        codFee: a.codFee,
+        subscriptionFee: a.subscriptionFee,
+        net: a.net,
+        carrierCost: item.carrierCost == null ? null : roundMoney(item.carrierCost),
+        ruleSnapshot: item.ruleSnapshot as Prisma.InputJsonValue,
+        description: item.description,
+      },
+      money: {
+        codAmount: a.codAmount.toFixed(2),
+        fulfillmentFee: a.fulfillmentFee.toFixed(2),
+        shippingFee: a.shippingFee.toFixed(2),
+        codFee: a.codFee.toFixed(2),
+        subscriptionFee: a.subscriptionFee.toFixed(2),
+        net: a.net.toFixed(2),
+      },
+    };
+  }
+
+  private async insertSourcedLine(tx: Tx, s: LockedSettlement, item: EligibleItem, user: AuthPrincipal) {
+    if (!SOURCED_LINE_TYPES.includes(item.lineType)) throw new BadRequestException('Unknown item type.');
+    if (item.codRecordId) {
+      const cod = await tx.codRecord.findUnique({ where: { id: item.codRecordId } });
+      if (!cod || cod.companyId !== s.companyId || cod.status !== CodRecordStatus.available) {
+        throw new InvalidStateException('Only an Available COD of this client can be settled.');
+      }
+    }
+    const a = this.amountsFor(item);
+    return tx.settlementLine.create({
+      data: {
+        settlementId: s.id,
+        companyId: s.companyId,
+        lineType: item.lineType,
+        sourceType: item.sourceType,
+        sourceId: item.sourceId,
+        codRecordId: item.codRecordId ?? null,
+        occurredAt: item.occurredAt,
+        createdBy: user.id,
+        ...a.data,
+      },
+    });
+  }
+
+  /** The current state of a sourced line's item and COD, or why it can no longer be settled as it is. */
+  private async currentItem(
+    tx: Tx,
+    companyId: string,
+    line: SettlementLine,
+  ): Promise<{ ok: true; item: EligibleItem } | { ok: false; problem: string }> {
+    if (line.codRecordId) {
+      const cod = await tx.codRecord.findUnique({
+        where: { id: line.codRecordId },
+        include: { adjustments: { select: { amount: true } } },
+      });
+      if (!cod || cod.status !== CodRecordStatus.available) {
+        return { ok: false, problem: `The COD is now ${cod?.status ?? 'missing'}` };
+      }
+    }
+    const item = line.sourceType && line.sourceId
+      ? await this.source.resolve(companyId, { sourceType: line.sourceType as EligibleItemRef['sourceType'], sourceId: line.sourceId })
+      : null;
+    if (!item) return { ok: false, problem: 'The item is no longer eligible' };
+    return { ok: true, item };
+  }
+
+  /**
+   * FIN-0104: Draft lines follow their source; Issued lines are flagged. Returns the number of lines
+   * still flagged afterwards.
+   */
+  private async reviewSources(tx: Tx, s: LockedSettlement, user: AuthPrincipal): Promise<number> {
+    const lines = await tx.settlementLine.findMany({
+      where: { settlementId: s.id, removedAt: null, lineType: { in: SOURCED_LINE_TYPES } },
+    });
+    let flagged = 0;
+    for (const line of lines) {
+      const now = await this.currentItem(tx, s.companyId, line);
+      if (!now.ok) {
+        flagged += 1;
+        if (line.sourceChange !== now.problem) {
+          await tx.settlementLine.update({ where: { id: line.id }, data: { sourceChangedAt: new Date(), sourceChange: now.problem } });
+        }
+        continue;
+      }
+      const next = this.amountsFor(now.item, line);
+      const changed = JSON.stringify(next.money) !== JSON.stringify(lineMoney(line));
+      if (!changed) {
+        if (line.sourceChangedAt) await tx.settlementLine.update({ where: { id: line.id }, data: { sourceChangedAt: null, sourceChange: null } });
+        continue;
+      }
+      if (s.status === 'draft') {
+        await tx.settlementLine.update({ where: { id: line.id }, data: { ...next.data, sourceChangedAt: null, sourceChange: null } });
+        await this.event(tx, s, user, SETTLEMENT_ACTIONS.LINE_REFRESHED, 'Source changed (draft refresh)', {
+          lineId: line.id,
+          before: lineMoney(line),
+          after: next.money,
+        }, line.id);
+      } else {
+        flagged += 1;
+        const problem = `The amounts changed (net ${lineMoney(line).net} -> ${next.money.net})`;
+        if (line.sourceChange !== problem) {
+          await tx.settlementLine.update({ where: { id: line.id }, data: { sourceChangedAt: new Date(), sourceChange: problem } });
+        }
+      }
+    }
+    return flagged;
+  }
+
+  private async recomputeTotals(tx: Tx, settlementId: string) {
+    const lines = await tx.settlementLine.findMany({ where: { settlementId } });
+    const totals = settlementTotals(lines);
+    await tx.settlement.update({ where: { id: settlementId }, data: totals });
+    return totals;
+  }
+
+  private async event(
+    tx: Tx,
+    s: { id: string; companyId: string },
+    user: AuthPrincipal,
+    action: string,
+    reason: string | null,
+    details: Record<string, unknown> | null,
+    lineId?: string,
+  ) {
+    await tx.settlementEvent.create({
+      data: {
+        settlementId: s.id,
+        companyId: s.companyId,
+        lineId: lineId ?? null,
+        action,
+        reason,
+        details: (details ?? undefined) as Prisma.InputJsonValue | undefined,
+        actorId: user.id,
+      },
+    });
+  }
+
+  private async audit(
+    tx: Tx,
+    user: AuthPrincipal,
+    action: FinanceAuditAction,
+    s: { id: string; companyId: string },
+    reason: string | null,
+    before: Record<string, unknown> | null,
+    after: Record<string, unknown> | null,
+  ) {
+    await recordFinanceAudit(tx, user, { action, resourceType: 'settlement', resourceId: s.id, companyId: s.companyId, reason, before, after });
+  }
+}
+
+type LockedSettlement = { id: string; companyId: string; number: string; status: SettlementStatus };
+
+function lineMoney(l: Pick<SettlementLine, 'codAmount' | 'fulfillmentFee' | 'shippingFee' | 'codFee' | 'subscriptionFee' | 'net'>) {
+  return {
+    codAmount: l.codAmount.toFixed(2),
+    fulfillmentFee: l.fulfillmentFee.toFixed(2),
+    shippingFee: l.shippingFee.toFixed(2),
+    codFee: l.codFee.toFixed(2),
+    subscriptionFee: l.subscriptionFee.toFixed(2),
+    net: l.net.toFixed(2),
+  };
+}
+
+type MoneyFields = 'net' | 'codTotal' | 'chargesTotal' | 'adjustmentsTotal';
+
+/** Admin view: amounts as stored plus the admin sign (+ = the client owes Emdad). */
+export function adminSettlementView<T extends Pick<Settlement, MoneyFields>>(s: T) {
+  const { company: _c, lines: _l, events: _e, _count: _n, ...rest } = s as T & Record<string, unknown>;
+  return {
+    ...(rest as Omit<T, MoneyFields | 'company' | 'lines' | 'events' | '_count'>),
+    codTotal: s.codTotal.toFixed(2),
+    chargesTotal: s.chargesTotal.toFixed(2),
+    adjustmentsTotal: s.adjustmentsTotal.toFixed(2),
+    net: s.net.toFixed(2),
+    adminAmount: presentNet(s.net, 'admin').toFixed(2),
+    whoOwes: whoOwes(s.net),
+  };
+}
+
+export function adminLineView(l: SettlementLine) {
+  return {
+    ...l,
+    codAmount: l.codAmount.toFixed(2),
+    fulfillmentFee: l.fulfillmentFee.toFixed(2),
+    shippingFee: l.shippingFee.toFixed(2),
+    codFee: l.codFee.toFixed(2),
+    subscriptionFee: l.subscriptionFee.toFixed(2),
+    adjustment: l.adjustment.toFixed(2),
+    carrierCost: l.carrierCost?.toFixed(2) ?? null,
+    margin: l.carrierCost == null ? null : l.shippingFee.minus(l.carrierCost).toFixed(2),
+    net: l.net.toFixed(2),
+    lineType: l.lineType as SettlementLineType,
+  };
+}
+
+/** Database guarantees turned into clear answers. */
+export function mapDbError(err: unknown): unknown {
+  if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
+    return new ConflictException('This item is already on another settlement. / هذا العنصر موجود في تسوية أخرى.');
+  }
+  const message = err instanceof Error ? err.message : '';
+  const m = message.match(/(A (settled|cancelled) settlement cannot change\.|The lines of a \w+ settlement cannot change\.|This COD is settled and cannot change\.|A COD becomes settled only through its Settled settlement\.)/);
+  if (m && !(err instanceof InvalidStateException)) return new InvalidStateException(m[1]);
+  return err;
+}
