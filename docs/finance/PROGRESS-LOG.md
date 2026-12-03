@@ -21,6 +21,15 @@ there and the test runs that prove it (Definition of Done points 2, 3 and 5).
 ```
 
 
+## 2026-12-03: Milestone 3 merged into develop (PR #29 and PR #30)
+- PR #29 (`04f0909`, first version) was merged on GitHub before the owner's review (merge `ed13763`).
+  The review fixes (D-027) went in through PR #30: CI run 47002181392 on `e1e6622`, all 8 jobs passed;
+  merge commit `d508dd0` after the owner's test ("Tested, merge it"). No conflicts with develop.
+- Milestone 3 tests seen passing in that run: backend unit `product-measurements`, `order-rules`,
+  `outbound-measured-products`, OMS parity (FIN-0011, FIN-0013), `registered-fields` (full backend
+  suite 1,518 passed, 2 skipped); finance database suite 15/15 including both FIN-0011 cases; admin
+  `finance-access.unit.spec.ts` (FIN-0011 case); tree check valid, 165 nodes.
+
 ## 2026-12-03: Milestone 3 revised after the owner's review of PR #29 (D-027)
 - What changed: weight and dimensions are no longer required at creation. The client portal has no
   weight or dimension fields (the API refuses them from the client). A product without weight,
