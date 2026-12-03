@@ -15,6 +15,7 @@ import {
 } from '../shipping/shipping-lifecycle.util';
 import { isCancellationUnconfirmed } from '../shipping/shipping-lookup.util';
 import { waybillEligibilityForOrder } from './oms-label-ready';
+import { effectiveCarrierCost, shippingMargin } from '../../common/finance/carrier-cost';
 
 export type OmsOrderLineWithProduct = OmsOrderLine & {
   product?: {
@@ -46,6 +47,13 @@ export type OmsOrderWithRelations = OmsOrder & {
       providerCode?: string | null;
       rawResultMeta?: any;
       supersededAt?: Date | string | null;
+      shippingCost?: Prisma.Decimal | null;
+      currency?: string | null;
+      manualCostAmount?: Prisma.Decimal | null;
+      manualCostCurrency?: string | null;
+      costFxRate?: Prisma.Decimal | null;
+      costFxRateDate?: Date | null;
+      costUsd?: Prisma.Decimal | null;
       events?: Array<{
         eventDescription?: string | null;
         originalCarrierStatus?: string | null;
@@ -320,14 +328,18 @@ export function serializeOmsOrder(order: OmsOrderWithRelations) {
     destinationAddress: buildLegacyDestination(order),
     subtotal,
     shippingFee: dec(order.shippingFee),
-    /** Admin-only: manual USD override of what EMDAD pays the carrier (from shipment meta). */
+    /** Admin-only (FIN-0035): what EMDAD pays the carrier in USD, from the one effective-cost rule. */
     carrierCostUsd: (() => {
-      const meta = activeShipment?.rawResultMeta;
-      if (!meta || typeof meta !== 'object' || Array.isArray(meta)) return null;
-      const raw = (meta as Record<string, unknown>).carrierCostUsd;
-      if (raw == null || raw === '') return null;
-      return String(raw);
+      const usd = activeShipment ? effectiveCarrierCost(activeShipment).usd : null;
+      return usd == null ? null : Number(usd).toFixed(4);
     })(),
+    /** Admin-only (FIN-0213): source, original amount and currency, admin rate and date, or why missing. */
+    carrierCost: activeShipment ? effectiveCarrierCost(activeShipment) : null,
+    /** Admin-only (FIN-0038): fee charged - carrier cost, with a loss flag. Removed from client payloads. */
+    shippingMargin: shippingMargin(
+      order.shippingFee,
+      activeShipment ? effectiveCarrierCost(activeShipment).usd : null,
+    ),
     clientShippingRateAppliedAt: (order as { clientShippingRateAppliedAt?: Date | null }).clientShippingRateAppliedAt ?? null,
     clientShippingRateWeightKg: dec(
       (order as { clientShippingRateWeightKg?: Prisma.Decimal | null }).clientShippingRateWeightKg,

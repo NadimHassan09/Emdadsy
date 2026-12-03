@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { FormEvent, useEffect, useMemo, useRef, useState } from 'react';
+import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, Navigate } from 'react-router-dom';
 import { Drawer } from '@ds';
 
@@ -11,6 +11,14 @@ import { TextField } from '../../components/TextField';
 import { useToast } from '../../components/ToastProvider';
 import { defaultHomePath } from '../../lib/rbac';
 import { useWmsTranslation } from '../../lib/ui-i18n';
+import {
+  additionalChargeText,
+  groupPolicyFromServer,
+  groupRequestBody,
+  missingWeightSettings,
+  settingsFormFromServer,
+  weightPolicyLabel,
+} from '../../lib/shipping-fee-rates';
 import {
   listCities,
   listDistricts,
@@ -34,6 +42,10 @@ type FeeGroup = {
   nameEn: string | null;
   areaCategory: 'region' | 'rural' | 'mixed' | 'custom';
   baseRate: string;
+  /** FIN-0023: the group's own weight policy (all three, or null for the global policy). */
+  baseWeightKg?: string | null;
+  incrementKg?: string | null;
+  incrementCharge?: string | null;
   active: boolean;
   sortOrder: number;
   locations: FeeLocation[];
@@ -87,7 +99,8 @@ function formatLocationLabel(location: FeeLocation | DraftLocation): string {
 
 export function ShippingFeeRatePage() {
   const { user } = useAuth();
-  const { t } = useWmsTranslation();
+  const { t, isArabic } = useWmsTranslation();
+  const lang = isArabic ? 'ar' : 'en';
   const toast = useToast();
   const queryClient = useQueryClient();
   const isSuperAdmin = user?.role === 'super_admin';
@@ -115,23 +128,37 @@ export function ShippingFeeRatePage() {
 
   // Global settings state
   const [currency, setCurrency] = useState('USD');
-  const [baseWeightKg, setBaseWeightKg] = useState('10');
-  const [incrementKg, setIncrementKg] = useState('5');
-  const [incrementCharge, setIncrementCharge] = useState('1');
+  // FIN-0022: start empty; a value appears only when the backend has it (never an invented default).
+  const [baseWeightKg, setBaseWeightKg] = useState('');
+  const [incrementKg, setIncrementKg] = useState('');
+  const [incrementCharge, setIncrementCharge] = useState('');
   const [externalPerKg, setExternalPerKg] = useState('');
   const [externalCurrency, setExternalCurrency] = useState('');
   const [showSettingsModal, setShowSettingsModal] = useState(false);
 
-  useEffect(() => {
+  // FIN-0022: the form always shows what the backend has saved; closing the dialog without
+  // saving puts the saved values back (an unsaved edit never shows elsewhere on the page).
+  const loadSettingsForm = useCallback(() => {
     const s = configQuery.data?.settings;
     if (!s) return;
     setCurrency(s.currency || 'USD');
-    setBaseWeightKg(s.baseWeightKg ?? '10');
-    setIncrementKg(s.incrementKg ?? '5');
-    setIncrementCharge(s.incrementCharge ?? '1');
+    const form = settingsFormFromServer(s);
+    setBaseWeightKg(form.baseWeightKg);
+    setIncrementKg(form.incrementKg);
+    setIncrementCharge(form.incrementCharge);
     setExternalPerKg(s.externalPerKg ?? '');
     setExternalCurrency(s.externalCurrency ?? '');
   }, [configQuery.data?.settings]);
+  useEffect(() => loadSettingsForm(), [loadSettingsForm]);
+  const closeSettingsModal = () => {
+    setShowSettingsModal(false);
+    loadSettingsForm();
+  };
+
+  // FIN-0022: what the backend really has saved (null values = not configured).
+  const savedSettings = configQuery.data?.settings;
+  const settingsReady = settingsFormFromServer(savedSettings).configured;
+  const missingSettings = missingWeightSettings(savedSettings, lang);
 
   const saveSettings = useMutation({
     mutationFn: () =>
@@ -230,9 +257,9 @@ export function ShippingFeeRatePage() {
 
   // Policy mode in Step 3
   const [policyMode, setPolicyMode] = useState<'default' | 'custom'>('default');
-  const [customIncWeight, setCustomIncWeight] = useState('10');
-  const [customStepWeight, setCustomStepWeight] = useState('5');
-  const [customStepCharge, setCustomStepCharge] = useState('1');
+  const [customIncWeight, setCustomIncWeight] = useState('');
+  const [customStepWeight, setCustomStepWeight] = useState('');
+  const [customStepCharge, setCustomStepCharge] = useState('');
 
   function openNew() {
     setEditingId('new');
@@ -246,6 +273,9 @@ export function ShippingFeeRatePage() {
     setSelectedLocations([]);
     setLocationSearch('');
     setPolicyMode('default');
+    setCustomIncWeight('');
+    setCustomStepWeight('');
+    setCustomStepCharge('');
   }
 
   function openEdit(group: FeeGroup) {
@@ -267,7 +297,12 @@ export function ShippingFeeRatePage() {
       })),
     );
     setLocationSearch('');
-    setPolicyMode('default');
+    // FIN-0023: show the group's saved policy (custom only when it has its own thresholds).
+    const policy = groupPolicyFromServer(group);
+    setPolicyMode(policy.policyMode);
+    setCustomIncWeight(policy.customIncWeight);
+    setCustomStepWeight(policy.customStepWeight);
+    setCustomStepCharge(policy.customStepCharge);
   }
 
   // Quick-start templates: pre-fill the drawer with common Syrian rate structures
@@ -500,12 +535,13 @@ export function ShippingFeeRatePage() {
   // Save group mutation
   const saveGroup = useMutation({
     mutationFn: async (reassign: boolean) => {
-      const body = {
+      // FIN-0023: the custom weight thresholds are sent and saved with the group.
+      const body = groupRequestBody({
         companyId: drawerCompanyId.trim() ? drawerCompanyId.trim() : null,
-        nameAr: nameAr.trim(),
-        nameEn: nameEn.trim() || null,
+        nameAr,
+        nameEn,
         areaCategory,
-        baseRate: Number(baseRate),
+        baseRate,
         active,
         locations: selectedLocations.map(({ level, governorate: gov, cityRegion, townNeighborhood }) => ({
           level,
@@ -514,7 +550,11 @@ export function ShippingFeeRatePage() {
           townNeighborhood: townNeighborhood ?? null,
         })),
         reassign,
-      };
+        policyMode,
+        customIncWeight,
+        customStepWeight,
+        customStepCharge,
+      });
       if (editingId === 'new') return api.post('/shipping/fee-rates/groups', body);
       return api.put(`/shipping/fee-rates/groups/${editingId}`, body);
     },
@@ -927,10 +967,25 @@ export function ShippingFeeRatePage() {
                       </td>
 
                       <td className="py-3.5 px-4 text-xs text-text-muted">
-                        <div>Up to {baseWeightKg} kg</div>
-                        <div className="text-[11px]">
-                          +${incrementCharge} per {incrementKg} kg
-                        </div>
+                        {/* FIN-0022 / FIN-0023: the policy the backend really uses for this group. */}
+                        {group.baseWeightKg && group.incrementKg && group.incrementCharge ? (
+                          <div>
+                            <span className="font-semibold">{t(['Custom', 'مخصصة'])}: </span>
+                            {weightPolicyLabel(
+                              {
+                                currency,
+                                baseWeightKg: group.baseWeightKg,
+                                incrementKg: group.incrementKg,
+                                incrementCharge: group.incrementCharge,
+                              },
+                              lang,
+                            )}
+                          </div>
+                        ) : (
+                          <div className={settingsReady ? '' : 'text-amber-700 font-semibold'}>
+                            {weightPolicyLabel(savedSettings, lang)}
+                          </div>
+                        )}
                       </td>
 
                       <td className="py-3.5 px-4">
@@ -1119,6 +1174,16 @@ export function ShippingFeeRatePage() {
           </div>
 
           {/* Calculator Output */}
+          {!settingsReady && (
+            <div className="mb-3 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800">
+              <b>{t(['The global weight policy is not configured.', 'سياسة الوزن العامة غير مُعدّة.'])}</b>{' '}
+              {t([
+                'Groups without their own policy cannot price an order until these are saved; such orders get a fee of 0 and appear on Needs attention. Missing:',
+                'لا يمكن تسعير الطلبات في المجموعات التي ليس لها سياسة خاصة حتى تُحفظ هذه القيم؛ تُسجَّل رسومها 0 وتظهر في قائمة "تحتاج متابعة". الناقص:',
+              ])}{' '}
+              {missingSettings.join(isArabic ? '، ' : ', ')}
+            </div>
+          )}
           {calcResult ? (
             calcResult.error ? (
               <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-amber-900 text-sm">
@@ -1729,12 +1794,7 @@ export function ShippingFeeRatePage() {
                     <strong className="text-sm font-bold text-text-strong block">
                       {t(['Use system default weight policy (Recommended)', 'استخدام سياسة الوزن العامة (موصى به)'])}
                     </strong>
-                    <p className="text-xs text-text-muted mt-0.5">
-                      {t([
-                        `Standard base threshold of ${baseWeightKg} kg, with +$${incrementCharge} charged for each started ${incrementKg} kg.`,
-                        `الوزن الأساسي المشمول ${baseWeightKg} كغ، مع زيادة $${incrementCharge} لكل ${incrementKg} كغ إضافية تبدأ.`,
-                      ])}
-                    </p>
+                    <p className="text-xs text-text-muted mt-0.5">{weightPolicyLabel(savedSettings, lang)}</p>
                   </div>
                 </label>
 
@@ -1823,14 +1883,19 @@ export function ShippingFeeRatePage() {
                   <div className="flex justify-between border-b border-border-subtle pb-1.5">
                     <span className="text-text-muted">{t(['Weight included', 'الوزن المشمول'])}</span>
                     <strong className="text-text-strong">
-                      Up to {policyMode === 'custom' ? customIncWeight : baseWeightKg} kg
+                      {(policyMode === 'custom' ? customIncWeight : savedSettings?.baseWeightKg)
+                        ? `${policyMode === 'custom' ? customIncWeight : savedSettings?.baseWeightKg} kg`
+                        : t(['Not configured', 'غير مُعدّ'])}
                     </strong>
                   </div>
                   <div className="flex justify-between">
                     <span className="text-text-muted">{t(['Additional charge', 'الكلفة الإضافية'])}</span>
                     <strong className="text-text-strong">
-                      +${policyMode === 'custom' ? customStepCharge : incrementCharge} per{' '}
-                      {policyMode === 'custom' ? customStepWeight : incrementKg} kg started
+                      {policyMode === 'custom'
+                        ? additionalChargeText(customStepCharge, customStepWeight, lang)
+                        : settingsReady
+                          ? additionalChargeText(savedSettings?.incrementCharge, savedSettings?.incrementKg, lang)
+                          : t(['Not configured', 'غير مُعدّ'])}
                     </strong>
                   </div>
                 </div>
@@ -1924,7 +1989,7 @@ export function ShippingFeeRatePage() {
               </h3>
               <button
                 type="button"
-                onClick={() => setShowSettingsModal(false)}
+                onClick={closeSettingsModal}
                 className="text-text-muted hover:text-text-strong font-bold"
               >
                 ✕
@@ -1965,7 +2030,7 @@ export function ShippingFeeRatePage() {
               </div>
 
               <div className="flex justify-end gap-2 pt-3 border-t border-border-subtle">
-                <Button variant="secondary" onClick={() => setShowSettingsModal(false)}>
+                <Button variant="secondary" onClick={closeSettingsModal}>
                   {t(['Cancel', 'إلغاء'])}
                 </Button>
                 <Button variant="primary" type="submit" disabled={saveSettings.isPending}>

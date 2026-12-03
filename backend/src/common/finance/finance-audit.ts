@@ -16,6 +16,8 @@ export const FINANCE_AUDIT_ACTIONS = {
   // Milestone 8: a plan created with its company (FIN-0061) and a plan price change (FIN-0068).
   PLAN_CREATED: 'finance.plan.created',
   PLAN_CHANGED: 'finance.plan.changed',
+  SHIPPING_FEE_ADJUSTED: 'finance.shipping_fee.adjusted',
+  CARRIER_COST_ADJUSTED: 'finance.carrier_cost.adjusted',
 } as const;
 
 export type FinanceAuditAction = (typeof FINANCE_AUDIT_ACTIONS)[keyof typeof FINANCE_AUDIT_ACTIONS];
@@ -24,6 +26,8 @@ export type FinanceAuditAction = (typeof FINANCE_AUDIT_ACTIONS)[keyof typeof FIN
 const REASON_REQUIRED = new Set<string>([
   FINANCE_AUDIT_ACTIONS.COD_ADJUSTED,
   FINANCE_AUDIT_ACTIONS.MISSING_VALUE_CORRECTED,
+  FINANCE_AUDIT_ACTIONS.SHIPPING_FEE_ADJUSTED,
+  FINANCE_AUDIT_ACTIONS.CARRIER_COST_ADJUSTED,
 ]);
 
 export type FinanceAuditActor =

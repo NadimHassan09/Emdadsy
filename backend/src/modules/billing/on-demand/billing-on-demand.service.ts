@@ -9,6 +9,7 @@ import {
   FinancialTransactionType,
   Prisma,
 } from '@prisma/client';
+import { effectiveCarrierCost } from '../../../common/finance/carrier-cost';
 
 import { AuthPrincipal } from '../../../common/auth/current-user.types';
 import { CompanyAccessService } from '../../../common/company-access/company-access.service';
@@ -433,7 +434,16 @@ export class BillingOnDemandService {
             shippedAt: true,
             carrierShipments: {
               where: { supersededAt: null, status: { in: ['created', 'pending'] } },
-              select: { providerCode: true, shippingCost: true, currency: true, rawResultMeta: true },
+              select: {
+                providerCode: true,
+                shippingCost: true,
+                currency: true,
+                rawResultMeta: true,
+                manualCostAmount: true,
+                manualCostCurrency: true,
+                costFxRate: true,
+                costFxRateDate: true,
+              },
             },
           },
         },
@@ -471,22 +481,15 @@ export class BillingOnDemandService {
       const feeUsd = o.shippingFee ? this.toUsd(o.shippingFee, o.currency, rate) : ZERO;
       const alreadySettled = settledShipping.has(o.id);
 
+      // FIN-0035: one effective-cost rule (manual wins, admin SYP rate, FIN-0213). An SYP cost with no
+      // admin rate keeps the older platform-rate conversion until that module is retired (FIN-0221).
       let carrierCost: Prisma.Decimal | null = null;
       for (const s of o.outboundOrder?.carrierShipments ?? []) {
-        const meta =
-          s.rawResultMeta && typeof s.rawResultMeta === 'object' && !Array.isArray(s.rawResultMeta)
-            ? (s.rawResultMeta as Record<string, unknown>)
-            : null;
-        const manual = meta?.carrierCostUsd;
-        if (manual != null && manual !== '') {
-          const usd = new Prisma.Decimal(String(manual));
-          if (usd.isFinite()) {
-            carrierCost = (carrierCost ?? ZERO).plus(usd);
-            continue;
-          }
+        const eff = effectiveCarrierCost(s);
+        let usd: Prisma.Decimal | null = eff.usd != null ? new Prisma.Decimal(eff.usd) : null;
+        if (usd == null && eff.missing === 'no_rate' && eff.source === 'carrier' && s.shippingCost != null) {
+          usd = this.toUsd(s.shippingCost, s.currency, rate, s.providerCode);
         }
-        if (s.shippingCost == null) continue;
-        const usd = this.toUsd(s.shippingCost, s.currency, rate, s.providerCode);
         if (usd) carrierCost = (carrierCost ?? ZERO).plus(usd);
       }
 

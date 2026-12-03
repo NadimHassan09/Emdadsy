@@ -1,5 +1,6 @@
 import { Prisma } from '@prisma/client';
 
+import { pickActiveCarrierShipment } from '../../shipping/shipping-lifecycle.util';
 import { registerMissingValueField, validateMoneyValue } from './missing-value-fields';
 
 /**
@@ -14,11 +15,56 @@ registerMissingValueField({
   validate: validateMoneyValue,
   apply: async (tx, marker, value) => {
     // Only the order the marker belongs to, and only inside its own company.
+    const fee = new Prisma.Decimal(value.trim());
     const res = await tx.omsOrder.updateMany({
       where: { id: marker.entityId, companyId: marker.companyId },
-      data: { shippingFee: new Prisma.Decimal(value.trim()) },
+      data: {
+        shippingFee: fee,
+        // M5 (FIN-0032): a fee entered by staff is the order's fixed fee; the rates never overwrite it.
+        clientShippingRateAppliedAt: new Date(),
+        clientShippingRateBreakdown: { manualOverride: true, source: 'needs_attention', newFee: fee.toString() },
+      },
     });
     if (res.count !== 1) throw new Error('The order for this value was not found.');
+  },
+});
+
+export const OMS_ORDER_CARRIER_COST = 'oms_order.carrier_cost';
+
+/**
+ * FIN-0037: an order that left the warehouse without a known carrier cost (USD). Correcting it here
+ * enters a manual USD cost on the order's active shipment; an SYP cost and its rate are entered on
+ * the order page.
+ */
+registerMissingValueField({
+  key: OMS_ORDER_CARRIER_COST,
+  label: { en: 'Order carrier cost (USD, internal)', ar: 'تكلفة شركة الشحن للطلب (دولار، داخلية)' },
+  validate: validateMoneyValue,
+  apply: async (tx, marker, value) => {
+    const order = await tx.omsOrder.findFirst({
+      where: { id: marker.entityId, companyId: marker.companyId },
+      select: { outboundOrderId: true },
+    });
+    const shipments = order?.outboundOrderId
+      ? await tx.carrierShipment.findMany({
+          where: { outboundOrderId: order.outboundOrderId },
+          select: { id: true, status: true, supersededAt: true },
+        })
+      : [];
+    const shipment = pickActiveCarrierShipment(shipments);
+    if (!shipment) throw new Error('The order for this value has no active carrier shipment.');
+    const amount = new Prisma.Decimal(value.trim());
+    await tx.carrierShipment.update({
+      where: { id: shipment.id },
+      data: {
+        manualCostAmount: amount,
+        manualCostCurrency: 'USD',
+        manualCostReason: 'Needs attention correction',
+        manualCostAt: new Date(),
+        shippingCostSource: 'manual',
+        costUsd: amount,
+      },
+    });
   },
 });
 

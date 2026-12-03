@@ -18,6 +18,8 @@ import { OMS_PRE_FULFILLMENT, OMS_TERMINAL_STATUSES } from './oms-order-transiti
 import { OrderAllocationService } from './order-allocation.service';
 import { copyShippingFieldsFromOms } from '../shipping/shipping-config.util';
 import { fixFeeWhenOutboundLeft } from '../billing/plan/plan-store';
+import { flagMissingCarrierCost } from '../shipping/carrier-cost.store';
+import { ShippingFeeService } from '../shipping/shipping-fee.service';
 
 type Tx = Prisma.TransactionClient;
 
@@ -28,6 +30,7 @@ export class OmsOutboundSyncService {
     private readonly events: OmsOrderEventsService,
     private readonly allocation: OrderAllocationService,
     @Optional() private readonly realtime?: RealtimeService,
+    @Optional() private readonly shippingFees?: ShippingFeeService,
   ) {}
 
   /**
@@ -98,6 +101,10 @@ export class OmsOutboundSyncService {
         },
         data: { status: 'fulfilled' },
       });
+      // D-004 (FIN-0032): the shipping fee is fixed when the order leaves the warehouse;
+      // FIN-0037: an order leaving without a known carrier cost is listed for entry.
+      await this.shippingFees?.syncClientRate(tx, oms.id, { lock: true });
+      await flagMissingCarrierCost(tx, oms.id);
     }
 
     const eventType =

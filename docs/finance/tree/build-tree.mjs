@@ -73,6 +73,19 @@ const EXPECTED = {
   'FIN-0023': 'The custom weight thresholds of a pricing group (included kg, increment kg, charge per increment) are saved and used by the fee calculation for that group; the default policy stays the global one.',
   'FIN-0050': 'A partial return reduces the current COD to the collected amount; the order shows a "partially delivered" marker (not a status) in both portals (FIN-0222).',
   'FIN-0063': 'Pure function: base covers base weight and units; every started weight step and every started unit step adds its price; weight = sum(product weight x quantity); units = sum(quantity).',
+  // ---- Milestone 5 (D-029)
+  'FIN-0022': 'Weight settings the backend does not have are shown as "Not configured" (never 10 kg / 5 kg); the calculator lists which settings are missing.',
+  'FIN-0024': 'Follows D-009: missing or incomplete weight settings never block create or approve; the order gets a shipping fee of 0 with a "was missing" marker naming the reason, finance staff are notified, and the order is listed on Needs attention until the fee is entered.',
+  'FIN-0031': 'Every skip (no_configuration, weight_settings_incomplete, no_rate, missing_weight, currency_mismatch) stores the reason on the order\'s missing-value marker, notifies finance staff and lists the order on Needs attention (filter: shipping fee); a fee entered by staff is kept; a later successful calculation closes the marker.',
+  'FIN-0026': 'Admin create runs the shared fee step (recalculated, not fixed at creation); same fee or marker as every other entry point.',
+  'FIN-0027': 'Client portal create goes through the shared create and fee step; the client can never set a fee.',
+  'FIN-0028': 'Every row of a client Excel import goes through the shared create and fee step; the file never sets a fee.',
+  'FIN-0029': 'Every row of an admin CSV import goes through the shared create and fee step; never approved at import.',
+  'FIN-0030': 'An external API order goes through the shared create and fee step with no fee of its own.',
+  'FIN-0035': 'One function returns the effective carrier cost (manual wins over the carrier value, older manual values in the shipment metadata still read) with its source; missing is reported, never 0. The order page, billing and margin all use it.',
+  'FIN-0036': 'The same carrier event never changes the cost twice; an older event never overwrites a newer value; a manual cost is never replaced by a later carrier value (the carrier value is still recorded).',
+  'FIN-0037': 'When an order with a carrier shipment leaves the warehouse without a carrier cost (or an SYP cost without a rate), it gets a missing-value marker and is listed on Needs attention; entering the cost or the rate closes it.',
+  'FIN-0039': 'Every manual shipping fee or carrier cost change needs a reason (3+ characters) and writes one finance audit row (who, when, why, before, after). The block once the order is in a Settled settlement arrives with settlements (FIN-0214, Milestone 10).',
   'FIN-0012': 'One function: weight = sum(product weight x quantity); units = sum(quantity); lines whose product has no weight are reported, never guessed.',
   'FIN-0011': 'Weight and dimensions are measured by warehouse staff: the client never enters them; staff may create a product without them. A product without weight, length, width and height (all above 0) can be used on inbound orders only; a new OMS or outbound order with it is refused. When its first inbound order is completed it is listed on Needs attention for warehouse staff (FIN-0009); entering the values on the product edit form closes the row. Once entered they can be changed, never removed.',
   'FIN-0013': 'Every order creation path (admin, client portal, import, API) needs a payment method and an order amount (price x quantity - discount) above 0, so a COD amount is always positive; checked when an order is created, imported, edited and approved.',
@@ -142,6 +155,24 @@ const STATUS = {
   'FIN-0189': 'done',
   'FIN-0190': 'done',
   'FIN-0191': 'done',
+  // Milestone 5
+  'FIN-0022': 'done',
+  'FIN-0023': 'done',
+  'FIN-0024': 'done',
+  'FIN-0031': 'done',
+  'FIN-0026': 'done',
+  'FIN-0027': 'done',
+  'FIN-0028': 'done',
+  'FIN-0029': 'done',
+  'FIN-0030': 'done',
+  'FIN-0032': 'done',
+  'FIN-0033': 'done',
+  'FIN-0035': 'done',
+  'FIN-0213': 'done',
+  'FIN-0036': 'done',
+  'FIN-0037': 'done',
+  'FIN-0038': 'done',
+  'FIN-0039': 'done',
 };
 
 // Permanent regression tests per leaf (the tree check fails if a listed case disappears).
@@ -149,6 +180,16 @@ const FIN_DB = 'backend/src/integration-tests/finance/finance.integration.ts';
 const COD_RULE = 'backend/src/modules/cod/cod-staff-status.unit.spec.ts';
 const GUARD = 'backend/src/common/auth/finance-level.guard.unit.spec.ts';
 const ADMIN_FIN = 'frontend/src/lib/finance-access.unit.spec.ts';
+const FIN_DB_M5 = 'backend/src/integration-tests/finance/finance-m5.cases.ts';
+const db5 = (cases) => ({ file: FIN_DB_M5, kind: 'integration', gate: 'backend-db', script: 'test:integration:finance', cases });
+const CARRIER = 'backend/src/common/finance/carrier-cost.unit.spec.ts';
+const POLICY = 'backend/src/modules/shipping/shipping-fee-policy.unit.spec.ts';
+const FEE_PAGE = 'frontend/src/lib/shipping-fee-rates.unit.spec.ts';
+const ENTRY = 'backend/src/modules/oms/oms-fee-entry-points.unit.spec.ts';
+const unit = (file, cases) => ({ file, kind: 'unit', gate: 'backend', cases });
+const fe = (cases) => ({ file: FEE_PAGE, kind: 'unit', gate: 'frontend', cases });
+const M5E2E = 'frontend/e2e/flows/m5-shipping-fee.spec.ts';
+const flow5 = (cases) => ({ file: M5E2E, kind: 'e2e', gate: 'e2e', cases });
 const db = (cases) => ({ file: FIN_DB, kind: 'integration', gate: 'backend-db', script: 'test:integration:finance', cases });
 const LC = 'backend/src/modules/cod/cod-lifecycle.unit.spec.ts';
 const M4FE = 'frontend/src/components/oms/m4-cod-lifecycle.unit.spec.tsx';
@@ -487,6 +528,90 @@ const TESTS = {
       'FIN-0013 a COD order with no COD amount is refused before anything is written',
       'FIN-0013 a zero-priced order is refused as prepaid or credit too; priced it is accepted',
     ] },
+  ],
+  // ---- Milestone 5
+  'FIN-0022': [
+    fe([
+      'FIN-0022 unsaved weight settings are shown as not configured, never as 10 kg / 5 kg',
+      'FIN-0022 the calculator explains which settings are missing',
+    ]),
+    flow5(['FIN-0022 FIN-0033 weight settings: Cancel keeps the saved values; a non-USD currency is refused']),
+  ],
+  'FIN-0023': [
+    unit(POLICY, [
+      'FIN-0023 a group with its own weight thresholds uses them; other groups use the global policy',
+      'FIN-0023 a group keeps all three thresholds or none (then the global policy applies)',
+    ]),
+    fe([
+      'FIN-0023 a custom group sends its own thresholds; the global policy sends none',
+      'FIN-0023 an incomplete custom policy example says not configured, never "+$ per kg"',
+    ]),
+    flow5(['FIN-0023 a custom weight policy group stays custom after saving; an empty custom policy says not configured']),
+  ],
+  'FIN-0024': [
+    unit(POLICY, ['FIN-0024 no weight policy at all gives no rule (never an invented 10 kg / 5 kg)']),
+    db5(['FIN-0024 incomplete weight settings never block: fee 0, marked "was missing" and finance staff notified']),
+    flow5(['FIN-0024 FIN-0031 an order whose fee cannot be calculated is approved with fee 0 and Needs attention says why']),
+  ],
+  'FIN-0031': [
+    db5(['FIN-0031 every fee skip reason is stored on the order marker']),
+    unit('backend/src/common/finance/missing-reasons.unit.spec.ts', [
+      'FIN-0031 every shipping fee skip reason has a plain sentence, never a code',
+      'FIN-0031 the same code means different things for the fee and the carrier cost',
+      'FIN-0031 an unknown or empty reason gives no text',
+    ]),
+    fe(['FIN-0031 Needs attention says why the fee or carrier cost is missing, in plain words']),
+    flow5(['FIN-0024 FIN-0031 an order whose fee cannot be calculated is approved with fee 0 and Needs attention says why']),
+  ],
+  'FIN-0026': [
+    unit('backend/src/modules/oms/oms-orders-validation-parity.unit.spec.ts', [
+      'FIN-0026 admin create runs the shared fee step for the new order and never fixes the fee at creation',
+    ]),
+  ],
+  'FIN-0027': [unit(ENTRY, ['FIN-0027 a client portal order is created through the shared create and the client cannot set a fee'])],
+  'FIN-0028': [unit('backend/src/modules/client-portal/order-import/m2-04-import.unit.spec.ts', [
+    'FIN-0028 every imported order goes through the shared order create (fee step) with no fee from the file',
+  ])],
+  'FIN-0029': [unit(ENTRY, ['FIN-0029 an admin CSV import creates each order through the shared create, never approved at import'])],
+  'FIN-0030': [unit(ENTRY, ['FIN-0030 an external API order is created through the shared create with no fee of its own'])],
+  'FIN-0032': [
+    db5(['FIN-0032 the fee is recalculated until the order leaves the warehouse, then fixed']),
+    flow5(['FIN-0032 FIN-0035 the fee is fixed when the order leaves the warehouse; the client never sees cost, rate or margin']),
+  ],
+  'FIN-0033': [unit(POLICY, ['FIN-0033 the shipping fee currency is USD only']), flow5(['FIN-0022 FIN-0033 weight settings: Cancel keeps the saved values; a non-USD currency is refused'])],
+  'FIN-0035': [
+    unit(CARRIER, [
+      'FIN-0035 a manual cost wins over the carrier value and names its source',
+      'FIN-0035 an older manual cost kept in the shipment metadata is still read',
+      'FIN-0035 no cost at all is reported as missing, never as 0',
+    ]),
+    unit('backend/src/modules/client-portal/shared/client-payload-scrub.unit.spec.ts', [
+      'FIN-0035 the client timeline never shows carrier cost edits, their cost or their rate',
+    ]),
+    flow5(['FIN-0032 FIN-0035 the fee is fixed when the order leaves the warehouse; the client never sees cost, rate or margin']),
+  ],
+  'FIN-0213': [
+    unit(CARRIER, [
+      'FIN-0213 an SYP cost keeps the SYP amount, the admin rate and date, and the USD equivalent',
+      'FIN-0213 an SYP cost without a rate has no USD value and is flagged as missing a rate',
+      'FIN-0213 client responses never carry the carrier cost, rate or margin',
+    ]),
+    db5(['FIN-0213 an SYP carrier cost keeps the SYP amount, the admin rate and date, and the USD equivalent']),
+    fe(['FIN-0213 an SYP carrier cost shows its SYP amount, rate and USD; a missing one says why']),
+  ],
+  'FIN-0036': [db5(['FIN-0036 a repeated or older carrier cost event changes nothing; a manual cost is not replaced'])],
+  'FIN-0037': [db5(['FIN-0037 an order that leaves the warehouse without a carrier cost is flagged; the cost closes it'])],
+  'FIN-0038': [
+    unit(CARRIER, [
+      'FIN-0038 margin = shipping fee - carrier cost with the target example (3 - 2 = 1; x10 = 30 / 20 / 10)',
+      'FIN-0038 a carrier cost above the fee is a visible loss; no cost means no margin',
+    ]),
+    fe(['FIN-0038 a negative margin is written -$2.00 and marked as a loss']),
+  ],
+  'FIN-0039': [
+    db5(['FIN-0039 a shipping fee or carrier cost edit needs a reason and writes a finance audit row']),
+    fe(['FIN-0039 a shipping fee or carrier cost change needs a reason of 3 characters or more']),
+    flow5(['FIN-0039 a shipping fee change needs a reason and is recorded']),
   ],
 };
 const EXTRA = {

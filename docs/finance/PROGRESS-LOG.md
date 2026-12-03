@@ -47,6 +47,52 @@ there and the test runs that prove it (Definition of Done points 2, 3 and 5).
 - Not verified: nothing ran locally (no local jest, vitest or tsc, no demo rebuild). The hands-on
   browser walkthrough of the owner checklist is pending until Docker is back.
 
+## 2026-12-03: Milestone 5 checked in the browser; five problems fixed
+- How: every checklist item was clicked through in the admin app and the client portal on a private
+  stack (own API, admin and client containers on `wms_m5`); the shared demo was not touched.
+- Found and fixed (test written first for each, details in `milestones/M5-TEST-PLAN.md`):
+  FIN-0022 Cancel left the unsaved currency on the page; FIN-0031 Needs attention had no reason and
+  the notification showed codes (now a Why column and plain words); FIN-0035 the client order
+  timeline carried the carrier cost edits with their USD cost, SYP amount and rate (the client
+  scrubber now drops those events and any `*carrierCost*` key); FIN-0038 a loss was written `$-2.00`
+  (now `-$2.00 · loss`); FIN-0023 an empty custom policy example read `+$ per kg started` (now
+  Not configured).
+- Tests added: `missing-reasons.unit.spec.ts` (3), one case in `client-payload-scrub.unit.spec.ts`,
+  three in admin `shipping-fee-rates.unit.spec.ts`. Each failed first.
+- Runs: client portal unit 261 passed (1 skipped); common/finance, finance, shipping 438 passed;
+  finance database suite 22/22 (after moving aside two rate groups made during the browser check, which clash with the fixtures; restored afterwards); backend tsc clean; admin tsc clean and vitest 346/346; client tsc
+  clean; tree valid, self-tests 16/16.
+- Not clicked: a calculated (not staff-entered) fee staying fixed when the rate changes after
+  dispatch (database test FIN-0032 covers it). Still open: the client timeline shows the staff
+  reason of a shipping fee edit (not cost data; left as is).
+
+## 2026-12-03: Milestone 5 implemented locally (shipping fee and carrier cost)
+- Leaves: FIN-0022, FIN-0023, FIN-0024, FIN-0031, FIN-0026..FIN-0030, FIN-0032, FIN-0033,
+  FIN-0035, FIN-0213, FIN-0036, FIN-0037, FIN-0038, FIN-0039. Delegated decisions: D-029.
+- What changed: the Shipping Fee Rates page shows "Not configured" instead of invented weight
+  defaults and lists missing settings; a pricing group's own weight policy is saved and used. The fee
+  step never blocks: a skipped fee is 0 with a reason-bearing missing-value marker, finance staff
+  are notified, staff-entered fees are kept; the fee is recalculated until the order leaves the
+  warehouse and fixed then (D-004); USD only. One effective carrier cost (manual wins, legacy read,
+  missing never 0); SYP cost kept with the admin rate, date and USD equivalent; margin with a loss
+  flag on the admin order page; carrier cost edit modal; missing carrier cost flagged at dispatch.
+  Shipping fee and carrier cost edits need a reason and write a finance audit row.
+- Migration: `20270103120000_finance_m5_shipping_fee_carrier_cost` (group policy columns, marker
+  reason, carrier cost manual/rate/USD columns). No new finance table, so no RLS change.
+- Tests added: `carrier-cost.unit.spec.ts` (8), `shipping-fee-policy.unit.spec.ts` (4),
+  `oms-fee-entry-points.unit.spec.ts` (3), one case each in `oms-orders-validation-parity` and
+  `m2-04-import`, database `finance-m5.cases.ts` (7), admin `shipping-fee-rates.unit.spec.ts` (5).
+- Failed before the fix: carrier-cost, policy and admin specs (modules and exports missing);
+  FIN-0026 (admin create fixed the fee at creation); the database cases need the new columns. The
+  entry-point guards FIN-0027..FIN-0030 already passed (regression guards).
+- Runs (own database `wms_m5`, snapshot + migrations + seed): finance database suite 22/22;
+  sprint2, barcode 3/3, audit 4/4, inventory-warehouses 4/4 passed; backend unit tests by area:
+  common/finance, shipping, finance, billing 462 passed; OMS and client portal 708 passed
+  (2 skipped); every other backend area (common, outbound, warehouse workflow, COD, inbound and the rest) 414 passed; backend and integration tsc clean; the API starts and injects the fee
+  service into the dispatch sync; admin tsc clean and vitest 343/343; client tsc clean; tree valid,
+  self-tests 16/16.
+- Not verified: not checked in a browser yet (demo rebuild waits for the owner); the block on edits
+  once an order is in a Settled settlement comes with Milestone 10.
 ## 2026-12-03: Milestone 4 merged into develop (PR #31)
 - CI run 47036705727 on `5676221`, all 8 jobs passed; merge commit `422aac8` after the owner's test
   ("Tested, merge it"). No conflicts with develop.

@@ -42,6 +42,7 @@ import {
 } from './finance-fixtures';
 import { m8Cases } from './finance-m8.cases';
 import { m14Cases } from './finance-m14.cases';
+import { m5Cases } from './finance-m5.cases';
 
 const prisma = new PrismaClient();
 
@@ -848,6 +849,8 @@ const cases = [
   ...m8Cases(prisma),
   // Milestone 14
   ...m14Cases(prisma),
+  // Milestone 5: shipping fee and carrier cost.
+  ...m5Cases(prisma),
 ];
 
 async function main() {
