@@ -21,6 +21,32 @@ there and the test runs that prove it (Definition of Done points 2, 3 and 5).
 ```
 
 
+## 2026-12-03: Milestone 8 Billing plan (FIN-0061..0070, 0082, 0083, 0129, 0144, 0215)
+- What changed: plan with subscription, cycle, COD % and one fee rule per order type (migration
+  `20270105120000_finance_m8_billing_plan`); fee formula with started steps (`plan-rules.ts`); fee fixed
+  once per order when it leaves the warehouse (`order_fee_snapshots`); plan required at company
+  creation (one transaction with first cycle and audit); redesigned plan form in New company and Edit
+  plan; templates and New plan retired (redirects); plan price change records a pending settlement
+  request with a warning (interim until Milestone 10); idempotent cycle renewal that never lifts a
+  suspension; operational gate needs an active plan only (cutover branch kept, FIN-0069 stays in
+  progress); suspended company: read-only client portal (`COMPANY_SUSPENDED`); client billing page shows
+  rates, COD fee, next billing date and usage. Delegated decisions: D-030.
+- Tests added: backend unit `plan-rules.unit.spec.ts`, `billing-access.m8.unit.spec.ts`,
+  `client-billing-plan.m8.unit.spec.ts`; finance DB `finance-m8.cases.ts` (8 cases); admin
+  `m8-billing-plan.unit.spec.tsx`; client `m8-billing-plan.unit.spec.ts`; browser flow
+  `frontend/e2e/flows/m8-billing-plan.spec.ts` (4 flows). Test plan: `milestones/M8-TEST-PLAN.md`.
+- Failed before the fix: not practical (new features; local Docker was down for the whole milestone).
+- Runs after the fix (GitHub CI only; local Docker returned HTTP 500 throughout):
+  - backend unit 1,581 passed, 2 skipped (211 suites); finance database suite 47/47 including the 8 M8
+    cases; admin 35 files / 362 tests; client portal 8 files / 76 tests; browser flows 21 passed
+    (4 new M8 flows); tree tools 16/16; Docker smoke test passed.
+- CI: run 47088220317 on `8195bbf`, all 9 jobs green (PR #36). The earlier runs failed on a DTO typo,
+  DB test cleanup touching the append-only `audit_logs`, a cycle date constraint in a test and the
+  flow's request shape; all fixed in test code or the typo, no behaviour change.
+- Not verified: the hands-on browser click-through of the M8 checklist (pending until local Docker is
+  back); old `qa/` scripts (not in CI) still open `/billing/plans/new` and `/billing/templates`, which now
+  redirect.
+
 ## 2026-12-03: Milestone 14 Permanent deletion of cancelled orders (FIN-0189, FIN-0190, FIN-0191)
 - What changed: new `OmsOrderDeletionService` (the only OMS order delete): roles super_admin and
   wh_manager, reason required, every D-014 condition re-checked in the deleting transaction with the
