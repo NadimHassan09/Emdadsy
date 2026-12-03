@@ -69,7 +69,7 @@ async function createApprovedOrder(request: APIRequestContext, dest: Destination
   const order = await api<any>(request, 'POST', '/oms/orders', {
     companyId: ACME_ID,
     requiredShipDate: today(),
-    recipientName: 'Browser Flow M5',
+    recipientName: 'Browser Flow Fee',
     recipientPhone: '+963944123456',
     shippingPhoneCountry: 'SY',
     city: dest.governorate,
@@ -113,7 +113,7 @@ async function openSettings(page: Page) {
 /** Open a rate group's drawer on its Weight policy step. */
 async function openWeightStep(page: Page, groupName: string): Promise<Locator> {
   const row = page.getByRole('row').filter({ hasText: groupName });
-  await row.getByRole('button', { name: 'Edit' }).click();
+  await row.locator('button[title="Edit"], button[aria-label="Edit"]').first().click();
   const drawer = page.getByRole('dialog');
   await drawer.getByRole('button', { name: 'Next: Destinations →' }).click();
   await drawer.getByRole('button', { name: 'Next: Weight policy →' }).click();
