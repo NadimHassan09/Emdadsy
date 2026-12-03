@@ -18,7 +18,7 @@ async function planInput(page: Page, name: string, value: string) {
 }
 
 async function companyIdByName(request: Parameters<typeof api>[0], name: string): Promise<string> {
-  const found = await api<any>(request, 'GET', `/companies?search=${encodeURIComponent(name)}&limit=5`);
+  const found = await api<any>(request, 'GET', `/companies?search=${encodeURIComponent(name)}`);
   const items: any[] = Array.isArray(found) ? found : (found?.items ?? found?.data ?? []);
   const company = items.find((c) => c.name === name);
   expect(company, `company ${name} was created`).toBeTruthy();
@@ -65,8 +65,11 @@ test.describe('M8 billing plan (browser)', () => {
   test('FIN-0068 changing a price asks first, then saves with the settlement warning', async ({ page, request }) => {
     // A fresh company so the edit never touches the shared demo plan.
     const name = `E2E Plan Edit ${unique()}`;
+    const rule = (basePrice: number) => ({
+      baseWeightKg: 0, baseUnits: 0, basePrice, weightStepKg: 0, weightStepPrice: 0, unitStep: 0, unitStepPrice: 0,
+    });
     const plan = { cycleLengthDays: 30, fixedSubscriptionFee: 10, codFeePercent: 5, rules: {
-      inbound: { basePrice: 1 }, outbound: { basePrice: 1 }, oms: { basePrice: 2 },
+      inbound: rule(1), outbound: rule(1), oms: rule(2),
     } };
     await api(request, 'POST', '/companies', { name, contactEmail: `e2e-${unique()}@example.com`, country: 'SY', city: 'Damascus', plan });
     const companyId = await companyIdByName(request, name);

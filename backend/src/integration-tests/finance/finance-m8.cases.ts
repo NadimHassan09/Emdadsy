@@ -116,6 +116,12 @@ export function m8Cases(prisma: PrismaClient): Case[] {
     return { companyId: company.id, cleanup };
   }
 
+  /** audit_logs is a raw partitioned table (no Prisma model). */
+  async function auditCount(action: string, resourceId: string): Promise<number> {
+    const rows = await prisma.$queryRaw<{ n: bigint }[]>`SELECT COUNT(*)::bigint AS n FROM audit_logs WHERE action = ${action} AND resource_id = ${resourceId}::uuid`;
+    return Number(rows[0]?.n ?? 0);
+  }
+
   async function activePlanId(companyId: string) {
     const p = await prisma.billingPlan.findFirstOrThrow({ where: { companyId, active: true }, select: { id: true } });
     return p.id;
@@ -173,7 +179,7 @@ export function m8Cases(prisma: PrismaClient): Case[] {
           assert.equal(plan.cycleLengthDays, 30);
           assert.deepEqual(plan.feeRules.map((r) => r.kind).sort(), ['inbound_order', 'oms_order', 'outbound_order']);
           assert.equal(plan.billingCycles.length, 1, 'one first cycle');
-          const audit = await prisma.auditLog.count({ where: { action: 'finance.plan.created', resourceId: plan.id } });
+          const audit = await auditCount('finance.plan.created', plan.id);
           assert.equal(audit, 1, 'the plan creation is audited with the company');
         } finally {
           await c.cleanup();
@@ -238,7 +244,7 @@ export function m8Cases(prisma: PrismaClient): Case[] {
           assert.equal(rows[0].settlementStatus, 'pending', 'waiting for the settlement builder (Milestone 10)');
           assert.equal((rows[0].previousPrices as { fixedSubscriptionFee: string }).fixedSubscriptionFee, '10.00');
           assert.equal((rows[0].newPrices as { fixedSubscriptionFee: string }).fixedSubscriptionFee, '15.00');
-          assert.equal(await prisma.auditLog.count({ where: { action: 'finance.plan.changed', resourceId: planId } }), 1);
+          assert.equal(await auditCount('finance.plan.changed', planId), 1);
 
           const same = (await plans.update(await admin(), planId, { fixedSubscriptionFee: 15 } as never)) as {
             planChange: unknown;
@@ -293,7 +299,11 @@ export function m8Cases(prisma: PrismaClient): Case[] {
         const c = await newCompany();
         try {
           const first = await prisma.billingCycle.findFirstOrThrow({ where: { companyId: c.companyId } });
-          await prisma.billingCycle.update({ where: { id: first.id }, data: { endsAt: new Date(Date.now() - 86_400_000) } });
+          const past = new Date(Date.now() - 86_400_000);
+          await prisma.billingCycle.update({
+            where: { id: first.id },
+            data: { startsAt: new Date(past.getTime() - 30 * 86_400_000), endsAt: past },
+          });
           await prisma.company.update({ where: { id: c.companyId }, data: { status: CompanyStatus.suspended } });
 
           await processor.processExpiredCycles({ companyId: c.companyId });
