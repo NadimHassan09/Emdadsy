@@ -67,6 +67,31 @@ there and the test runs that prove it (Definition of Done points 2, 3 and 5).
   self-tests 16/16.
 - Not verified: not checked in a browser yet (demo rebuild waits for the owner); the block on edits
   once an order is in a Settled settlement comes with Milestone 10.
+## 2026-12-03: Milestone 4 COD lifecycle integrity (implemented locally)
+- What changed: migration `20261231130000_cod_lifecycle` (statuses invalidated and settled, invalidation
+  fields, adjustment counter-entry link, order generation error); `cod/cod-lifecycle.ts` (every COD
+  lifecycle change inside the caller's transaction); COD service, OMS returns, shipping auto-return,
+  client COD report, old client COD list; admin COD labels, Invalidated card, failed-COD banner with
+  Retry COD; Partially delivered badge in both portals. Decisions D-028.
+- Tests added: finance DB suite 9 cases (FIN-0041, 0042, 0044, 0046, 0047, 0048, 0049, 0050, 0054);
+  `cod-lifecycle.unit.spec.ts` (FIN-0049, 0051, 0054, 0222); admin `m4-cod-lifecycle.unit.spec.tsx`;
+  client `m4-partially-delivered.unit.spec.ts`. Updated to the new behaviour (not weakened): rollback
+  spec (counter-entry instead of delete), shipping auto-return spec (COD marked inside the
+  transaction), export label and status counts specs.
+- Runs (local demo database): finance DB 24/24; backend unit cod, oms-returns, shipping, client-portal,
+  oms, common, financial: all passed (1,306 and 755 in two runs); admin vitest 342 + tsc; client vitest
+  71 + tsc; tree check valid, tools 16 passed.
+- CI: pending (PR to develop).
+- Not verified: full backend suite runs in CI only (memory on this machine).
+
+## 2026-12-03: Milestone 3 merged into develop (PR #29 and PR #30)
+- PR #29 (`04f0909`, first version) was merged on GitHub before the owner's review (merge `ed13763`).
+  The review fixes (D-027) went in through PR #30: CI run 47002181392 on `e1e6622`, all 8 jobs passed;
+  merge commit `d508dd0` after the owner's test ("Tested, merge it"). No conflicts with develop.
+- Milestone 3 tests seen passing in that run: backend unit `product-measurements`, `order-rules`,
+  `outbound-measured-products`, OMS parity (FIN-0011, FIN-0013), `registered-fields` (full backend
+  suite 1,518 passed, 2 skipped); finance database suite 15/15 including both FIN-0011 cases; admin
+  `finance-access.unit.spec.ts` (FIN-0011 case); tree check valid, 165 nodes.
 
 ## 2026-12-03: Milestone 3 revised after the owner's review of PR #29 (D-027)
 - What changed: weight and dimensions are no longer required at creation. The client portal has no

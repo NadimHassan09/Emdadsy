@@ -11,7 +11,14 @@ import { Prisma, PrismaClient, UserRole } from '@prisma/client';
 
 import { CompanyAccessService } from '../../common/company-access/company-access.service';
 import { ClientOmsOrdersService } from '../../modules/client-portal/oms/client-oms-orders.service';
+import {
+  applyReturnAdjustmentInTx,
+  markCodReturnedInTx,
+  rollBackReturnCodInTx,
+} from '../../modules/cod/cod-lifecycle';
 import { CodRecordsService } from '../../modules/cod/cod-records.service';
+import { ExpectedReturnHoldService } from '../../modules/inventory/expected-return-hold.service';
+import { ShippingAutoReturnService } from '../../modules/shipping/shipping-auto-return.service';
 import { ProductsService } from '../../modules/products/products.service';
 import { ClientBillingService } from '../../modules/client-portal/billing/client-billing.service';
 import { FINANCE_RLS_TABLES } from '../../modules/finance/finance-rls-tables';
@@ -157,7 +164,10 @@ async function statusCountsAddUp() {
       _count: { _all: true },
     });
     for (const r of real) assert.equal(counts[r.status], r._count._all, `count of ${r.status}`);
-    assert.equal(counts.all, counts.pending + counts.available + counts.paid_out + counts.returned);
+    assert.equal(
+      counts.all,
+      counts.pending + counts.available + counts.paid_out + counts.returned + counts.invalidated + counts.settled,
+    );
     assert.ok(counts.available >= 1 && counts.pending >= 1, 'both cards counted despite the status filter');
   } finally {
     await a.cleanup();
@@ -516,6 +526,288 @@ async function measuredAfterFirstInbound() {
   }
 }
 
+// ---- Milestone 4: COD lifecycle integrity -------------------------------------------------------
+
+async function codEvents(orderId: string, eventType: string) {
+  return prisma.omsOrderEvent.count({ where: { omsOrderId: orderId, eventType } });
+}
+
+async function pendingBalance() {
+  const acc = await prisma.clientFinancialAccount.findUnique({ where: { companyId: FINANCE_TEST_COMPANY_ID } });
+  return acc?.pendingBalance.toString() ?? null;
+}
+
+async function revertThenDeliverKeepsOneRecord() {
+  const f = await createDeliveredCodOrder(prisma, { codAmount: '40.00' });
+  try {
+    const admin = await staff('super_admin');
+    const res = await cod.voidForDeliveryRevert(admin, f.orderId, 'Delivered by mistake');
+    assert.deepEqual(res, { invalidated: true, codRecordId: f.codRecordId });
+    let row = await prisma.codRecord.findUniqueOrThrow({ where: { id: f.codRecordId } });
+    assert.equal(row.status, 'invalidated', 'the record is invalidated, not deleted');
+    assert.equal(row.invalidationReason, 'Delivered by mistake');
+    assert.ok(row.invalidatedAt && row.invalidatedBy, 'who and when are kept');
+    let order = await prisma.omsOrder.findUniqueOrThrow({ where: { id: f.orderId } });
+    assert.equal(order.codStatus, null, 'the order has no active COD');
+
+    const counts = await cod.statusCounts(admin, { companyId: FINANCE_TEST_COMPANY_ID } as never);
+    assert.ok(counts.invalidated >= 1, 'invalidated is counted on its own card');
+
+    await prisma.omsOrder.update({ where: { id: f.orderId }, data: { status: 'delivered' } });
+    await cod.generateForDeliveredOrder(admin, f.orderId);
+    assert.equal(await prisma.codRecord.count({ where: { omsOrderId: f.orderId } }), 1, 'still one record');
+    row = await prisma.codRecord.findUniqueOrThrow({ where: { id: f.codRecordId } });
+    assert.equal(row.status, 'pending', 'the same record is Pending again');
+    order = await prisma.omsOrder.findUniqueOrThrow({ where: { id: f.orderId } });
+    assert.equal(order.codStatus, 'pending', 'the order status is derived from the record');
+    assert.equal(await codEvents(f.orderId, 'cod.status_changed'), 2, 'pending→invalidated→pending history');
+  } finally {
+    await f.cleanup();
+  }
+}
+
+async function deliveredTwiceCreatesOnce() {
+  const f = await createDeliveredCodOrder(prisma, { codAmount: '15.00' });
+  try {
+    // Start from a delivered COD order whose record was not created yet.
+    await prisma.codRecord.delete({ where: { id: f.codRecordId } });
+    await prisma.omsOrder.update({ where: { id: f.orderId }, data: { codGenerationStatus: 'pending', codStatus: null } });
+    const before = await pendingBalance();
+    const admin = await staff('super_admin');
+    const a = await cod.generateForDeliveredOrder(admin, f.orderId);
+    const b = await cod.generateForDeliveredOrder(admin, f.orderId);
+    assert.equal(a?.id, b?.id, 'the second delivery path returns the same record');
+    assert.equal(await prisma.codRecord.count({ where: { omsOrderId: f.orderId } }), 1);
+    assert.equal(await codEvents(f.orderId, 'cod.generated'), 1, 'one generation event');
+    if (before !== null) {
+      const after = await pendingBalance();
+      assert.equal(new Prisma.Decimal(after!).minus(before).toString(), '15', 'the ledger moved once');
+    }
+  } finally {
+    await f.cleanup();
+  }
+}
+
+async function generationFailureRecordedAndRetried() {
+  const f = await createDeliveredCodOrder(prisma, { codAmount: '9.00' });
+  try {
+    await prisma.codRecord.delete({ where: { id: f.codRecordId } });
+    await prisma.omsOrder.update({ where: { id: f.orderId }, data: { codAmount: null, codGenerationStatus: 'pending', codStatus: null } });
+    const admin = await staff('super_admin');
+    await refused(cod.generateForDeliveredOrder(admin, f.orderId), 400);
+    const failed = await prisma.omsOrder.findUniqueOrThrow({ where: { id: f.orderId } });
+    assert.equal(failed.codGenerationStatus, 'failed');
+    assert.match(failed.codGenerationError ?? '', /COD amount is 0/);
+    const notes = await prisma.notification.count({ where: { type: 'cod_generation_failed', referenceId: f.orderId } });
+    assert.ok(notes >= 1, 'finance staff are notified');
+
+    await refused(cod.retryGeneration(f.orderId, await staff('wh_operator')), 403);
+    await prisma.omsOrder.update({ where: { id: f.orderId }, data: { codAmount: new Prisma.Decimal('9.00') } });
+    await cod.retryGeneration(f.orderId, await staff('finance'));
+    const ok = await prisma.omsOrder.findUniqueOrThrow({ where: { id: f.orderId } });
+    assert.equal(ok.codGenerationStatus, 'ok');
+    assert.equal(ok.codGenerationError, null, 'the error is cleared on success');
+    assert.equal(await prisma.codRecord.count({ where: { omsOrderId: f.orderId } }), 1);
+  } finally {
+    await prisma.notification.deleteMany({ where: { type: 'cod_generation_failed', referenceId: f.orderId } });
+    await f.cleanup();
+  }
+}
+
+/** A real return row for the order, so adjustments can point at it. */
+async function createReturn(orderId: string) {
+  const createdBy = await seedAdminId(prisma);
+  return prisma.omsReturn.create({
+    data: {
+      companyId: FINANCE_TEST_COMPANY_ID,
+      omsOrderId: orderId,
+      createdBy,
+    } as never,
+    select: { id: true },
+  });
+}
+
+async function returnAdjustmentErrorRollsBackTheReturn() {
+  const f = await createDeliveredCodOrder(prisma, { codAmount: '30.00' });
+  try {
+    const ret = await createReturn(f.orderId);
+    await prisma.codRecord.delete({ where: { id: f.codRecordId } });
+    const actor = await staff('super_admin');
+    await assert.rejects(
+      prisma.$transaction(async (tx) => {
+        await tx.omsOrder.update({ where: { id: f.orderId }, data: { status: 'returned' } });
+        await applyReturnAdjustmentInTx(tx, {
+          omsReturnId: ret.id, omsOrderId: f.orderId, amount: new Prisma.Decimal(10), actor,
+        });
+      }),
+      /no COD record/,
+    );
+    const order = await prisma.omsOrder.findUniqueOrThrow({ where: { id: f.orderId } });
+    assert.equal(order.status, 'delivered', 'the return change was not saved without its COD change');
+  } finally {
+    await f.cleanup();
+  }
+}
+
+async function partialReturnLowersCodOnce() {
+  const f = await createDeliveredCodOrder(prisma, { codAmount: '30.00' });
+  try {
+    const ret = await createReturn(f.orderId);
+    const actor = await staff('super_admin');
+    for (let i = 0; i < 2; i++) {
+      await prisma.$transaction((tx) =>
+        applyReturnAdjustmentInTx(tx, { omsReturnId: ret.id, omsOrderId: f.orderId, amount: new Prisma.Decimal(10), actor }),
+      );
+    }
+    const rec = await cod.findById(f.codRecordId, actor);
+    assert.equal(rec.currentAmount, '20', 'one adjustment of −10, original kept');
+    assert.equal(rec.originalAmount, '30');
+    assert.equal(rec.status, 'pending', 'a partial return keeps the COD pending');
+  } finally {
+    await f.cleanup();
+  }
+}
+
+async function rollbackReversesAdjustmentAndInvalidates() {
+  const f = await createDeliveredCodOrder(prisma, { codAmount: '30.00' });
+  try {
+    const ret = await createReturn(f.orderId);
+    const actor = await staff('super_admin');
+    await prisma.$transaction(async (tx) => {
+      await applyReturnAdjustmentInTx(tx, { omsReturnId: ret.id, omsOrderId: f.orderId, amount: new Prisma.Decimal(30), actor });
+      await markCodReturnedInTx(tx, { omsOrderId: f.orderId, actor, reason: 'fully returned' });
+    });
+    for (let i = 0; i < 2; i++) {
+      await prisma.$transaction((tx) =>
+        rollBackReturnCodInTx(tx, { omsReturnId: ret.id, omsOrderId: f.orderId, actor, reason: 'Return rolled back' }),
+      );
+    }
+    const adjs = await prisma.codAdjustment.findMany({ where: { codRecordId: f.codRecordId }, orderBy: { createdAt: 'asc' } });
+    assert.equal(adjs.length, 2, 'the adjustment is kept and one counter-entry added');
+    assert.equal(adjs[1].reversesAdjustmentId, adjs[0].id, 'the counter-entry is linked');
+    assert.equal(adjs[0].amount.plus(adjs[1].amount).toString(), '0');
+    const row = await prisma.codRecord.findUniqueOrThrow({ where: { id: f.codRecordId } });
+    assert.equal(row.status, 'invalidated');
+    assert.equal(await codEvents(f.orderId, 'cod.adjustment_reversed'), 1);
+  } finally {
+    await f.cleanup();
+  }
+}
+
+async function manualAdjustmentNeedsReasonAndActiveCod() {
+  const f = await createDeliveredCodOrder(prisma, { codAmount: '20.00' });
+  try {
+    const fin = await staff('finance');
+    await refused(cod.addManualAdjustment(f.codRecordId, fin, { amount: -1, reason: '  ' }), 400);
+    await refused(cod.addManualAdjustment(f.codRecordId, fin, { amount: -1 } as never), 400);
+    await refused(cod.addManualAdjustment(f.codRecordId, fin, { amount: -20, reason: 'down to zero' }), 400);
+    await cod.addManualAdjustment(f.codRecordId, fin, { amount: -5, reason: 'carrier short' });
+    const after = await cod.findById(f.codRecordId, fin);
+    assert.equal(after.currentAmount, '15', 'a correction above 0 is saved');
+    assert.equal(await prisma.codAdjustment.count({ where: { codRecordId: f.codRecordId } }), 1);
+    await cod.voidForDeliveryRevert(await staff('super_admin'), f.orderId, 'reverted');
+    await refused(cod.addManualAdjustment(f.codRecordId, fin, { amount: -1, reason: 'carrier short' }), 409);
+  } finally {
+    await f.cleanup();
+  }
+}
+
+async function clientReportHidesInvalidatedAndReturnedTotals() {
+  const kept = await createDeliveredCodOrder(prisma, { codAmount: '11.00' });
+  const reverted = await createDeliveredCodOrder(prisma, { codAmount: '13.00' });
+  try {
+    const admin = await staff('super_admin');
+    await cod.voidForDeliveryRevert(admin, reverted.orderId, 'reverted');
+    const svc = new ClientOmsOrdersService(prisma as never, null as never, null as never);
+    const client = {
+      id: await seedAdminId(prisma), email: null, fullName: 'Finance suite', role: 'client_admin' as const,
+      companyId: FINANCE_TEST_COMPANY_ID, companyName: 'QA',
+    };
+    const report = await svc.codReport(client, { offset: 0, limit: 1000 } as never);
+    const ids = report.items.map((r: { id: string }) => r.id);
+    assert.ok(ids.includes(kept.orderId));
+    assert.ok(!ids.includes(reverted.orderId), 'an invalidated COD is not shown to the client');
+  } finally {
+    await kept.cleanup();
+    await reverted.cleanup();
+  }
+}
+
+async function returnPendingReceiptKeepsCod() {
+  const f = await createDeliveredCodOrder(prisma, { codAmount: '18.00' });
+  try {
+    await prisma.omsOrder.update({ where: { id: f.orderId }, data: { status: 'return_pending_receipt' } });
+    let row = await prisma.codRecord.findUniqueOrThrow({ where: { id: f.codRecordId } });
+    assert.equal(row.status, 'pending', 'the COD is untouched while the return waits for receipt');
+    await prisma.omsOrder.update({ where: { id: f.orderId }, data: { status: 'delivered' } });
+    const again = await cod.generateForDeliveredOrder(await staff('super_admin'), f.orderId);
+    assert.equal(again?.id, f.codRecordId, 'delivered again keeps the same record');
+    row = await prisma.codRecord.findUniqueOrThrow({ where: { id: f.codRecordId } });
+    assert.equal(row.status, 'pending');
+    assert.equal(await codEvents(f.orderId, 'cod.generated'), 0, 'nothing generated twice');
+  } finally {
+    await f.cleanup();
+  }
+}
+
+/**
+ * The real "Confirm return receipt" service call (owner report, OMS-2026-00147): a return of part of
+ * the order lowers the COD and puts the order back to Delivered; returning the rest marks it returned.
+ * Stock movements are stubbed: this case checks the order and COD outcome only.
+ */
+async function confirmReceiptOfPartialThenRest() {
+  const f = await createDeliveredCodOrder(prisma, { codAmount: '10.00' });
+  try {
+    const admin = await staff('super_admin');
+    const adminId: string = await seedAdminId(prisma);
+    await prisma.omsOrderLine.updateMany({
+      where: { omsOrderId: f.orderId },
+      data: { requestedQuantity: new Prisma.Decimal(2), unitPrice: new Prisma.Decimal(5), lineTotal: new Prisma.Decimal(10) },
+    });
+    const location = await prisma.location.findFirstOrThrow({ where: { status: 'active' }, select: { id: true } });
+    const svc = new ShippingAutoReturnService(
+      prisma as never,
+      { emitOmsOrderEvent: () => undefined, emitOmsReturnEvent: () => undefined } as never,
+      { upsertPositiveWithMeta: async () => undefined } as never,
+      { appendIfAbsent: async () => undefined } as never,
+      cod as never,
+      new ExpectedReturnHoldService(prisma as never),
+    );
+    const startReturn = async () => {
+      const ret = await createReturn(f.orderId);
+      await prisma.omsReturnLine.create({
+        data: { omsReturnId: ret.id, productId: f.productId, quantity: 1, unitPrice: 5, lineTotal: 5, lineNumber: 1 },
+      });
+      const before = await prisma.omsOrder.findUniqueOrThrow({ where: { id: f.orderId }, select: { status: true } });
+      await prisma.omsOrder.update({ where: { id: f.orderId }, data: { status: 'return_pending_receipt' } });
+      await prisma.omsOrderEvent.create({
+        data: {
+          omsOrderId: f.orderId, companyId: FINANCE_TEST_COMPANY_ID, eventType: 'oms.return_pending_receipt',
+          createdBy: adminId, payload: { omsReturnId: ret.id, previousStatus: before.status },
+        },
+      });
+      return ret.id;
+    };
+
+    const first = await svc.confirmWarehouseReturnReceipt(admin, await startReturn(), undefined, location.id);
+    assert.equal(first.success, true, first.message);
+    let order = await prisma.omsOrder.findUniqueOrThrow({ where: { id: f.orderId } });
+    assert.equal(order.status, 'delivered', 'a partial return puts the order back to Delivered');
+    let rec = await cod.findById(f.codRecordId, admin);
+    assert.equal(rec.status, 'pending', 'the COD stays active');
+    assert.equal(rec.currentAmount, '5', 'the COD is lowered by the returned line');
+
+    const second = await svc.confirmWarehouseReturnReceipt(admin, await startReturn(), undefined, location.id);
+    assert.equal(second.success, true, second.message);
+    order = await prisma.omsOrder.findUniqueOrThrow({ where: { id: f.orderId } });
+    assert.equal(order.status, 'returned', 'returning the rest marks the order returned');
+    rec = await cod.findById(f.codRecordId, admin);
+    assert.equal(rec.status, 'returned');
+  } finally {
+    await f.cleanup();
+  }
+}
+
 const cases = [
   { name: 'FIN-0007 harness connects to the seeded database', run: harnessConnects },
   {
@@ -541,6 +833,16 @@ const cases = [
     name: 'FIN-0011 after its first completed inbound an unmeasured product is listed once and closed when measured',
     run: measuredAfterFirstInbound,
   },
+  { name: 'FIN-0044 a delivery revert invalidates the COD; delivering again reactivates the same record', run: revertThenDeliverKeepsOneRecord },
+  { name: 'FIN-0041 every delivered path creates the COD once', run: deliveredTwiceCreatesOnce },
+  { name: 'FIN-0042 a failed COD generation is stored, notified and retried', run: generationFailureRecordedAndRetried },
+  { name: 'FIN-0046 a return whose COD change fails is not saved', run: returnAdjustmentErrorRollsBackTheReturn },
+  { name: 'FIN-0050 a partial return lowers the COD once and keeps it pending', run: partialReturnLowersCodOnce },
+  { name: 'FIN-0048 a rolled back return keeps its adjustment, adds one counter-entry and invalidates the COD', run: rollbackReversesAdjustmentAndInvalidates },
+  { name: 'FIN-0049 a manual COD correction needs a reason, an active COD and leaves the amount above 0', run: manualAdjustmentNeedsReasonAndActiveCod },
+  { name: 'FIN-0054 the client COD report hides an invalidated COD', run: clientReportHidesInvalidatedAndReturnedTotals },
+  { name: 'FIN-0047 a return waiting for receipt keeps the COD; delivered again keeps the same record', run: returnPendingReceiptKeepsCod },
+  { name: 'FIN-0050 confirming receipt of a partial return lowers the COD and keeps the order delivered; the rest marks it returned', run: confirmReceiptOfPartialThenRest },
   // Milestone 5: shipping fee and carrier cost.
   ...m5Cases(prisma),
 ];

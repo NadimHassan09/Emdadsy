@@ -1,5 +1,5 @@
 import { BadRequestException, ForbiddenException, Injectable } from '@nestjs/common';
-import { Prisma } from '@prisma/client';
+import { CodRecordStatus, Prisma } from '@prisma/client';
 
 import { clientAuthPrincipal } from '../../../common/auth/client-auth-principal';
 import { ClientPrincipal } from '../../../common/auth/client-principal.types';
@@ -581,6 +581,8 @@ export class ClientOmsOrdersService {
         tx.codRecord.findMany({
           where: {
             companyId: client.companyId,
+            // FIN-0044: an invalidated COD (delivery reverted) is not shown to the client.
+            status: { not: CodRecordStatus.invalidated },
             ...(createdAt
               ? {
                   omsOrder: {
@@ -677,7 +679,9 @@ export class ClientOmsOrdersService {
 
       const total = filtered.length;
       const page = filtered.slice(query.offset, query.offset + query.limit);
+      // FIN-0054: returned COD is listed but never counted in the total.
       const totalCodAmount = filtered.reduce((sum, r) => {
+        if (r.codStatus === 'returned') return sum;
         const n = Number(r.codAmount);
         return sum + (Number.isFinite(n) ? n : 0);
       }, 0);

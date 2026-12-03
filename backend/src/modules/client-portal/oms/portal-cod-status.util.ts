@@ -12,6 +12,10 @@ export function portalCodStatusFromRecord(status: CodRecordStatus): string {
       return 'remitted';
     case CodRecordStatus.returned:
       return 'returned';
+    case CodRecordStatus.settled:
+      return 'settled';
+    case CodRecordStatus.invalidated:
+      return 'invalidated';
     case CodRecordStatus.pending:
     default:
       return 'pending';

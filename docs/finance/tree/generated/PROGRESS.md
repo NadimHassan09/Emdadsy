@@ -5,11 +5,11 @@
 | Status | Leaves | All nodes |
 | --- | --- | --- |
 | proposed | 0 | 20 |
-| analysing | 105 | 105 |
+| analysing | 94 | 94 |
 | needs-decision | 0 | 0 |
 | ready | 0 | 0 |
 | in-progress | 0 | 0 |
-| done | 33 | 33 |
+| done | 44 | 44 |
 | dropped | 6 | 7 |
 | **total** | **144** | **165** |
 
@@ -29,7 +29,7 @@ _None._
 
 _None._
 
-## Done (33)
+## Done (44)
 
 - FIN-0002 Finance permissions enforced by the backend
 - FIN-0003 Client responses never contain carrier cost, margin or drafts
@@ -61,6 +61,17 @@ _None._
 - FIN-0038 Margin = shipping fee - carrier cost, admin only
 - FIN-0039 Admin fee and carrier cost edits carry a reason and audit
 - FIN-0210 Admin COD status cards show real counts
+- FIN-0041 COD generated on every delivered path
+- FIN-0042 COD generation failure is visible and retryable
 - FIN-0043 Staff switch only Pending <-> Available; no manual Paid Out
+- FIN-0044 Delivery revert invalidates the COD and keeps history
+- FIN-0046 Return received cancels the COD reliably
+- FIN-0047 Return pending receipt keeps the COD until received
+- FIN-0048 Return revert restores the COD according to the current state
+- FIN-0049 Original and current amount; correction with mandatory reason
+- FIN-0050 Partial return: COD = delivered portion
+- FIN-0051 One source of truth for COD state
+- FIN-0222 Partially delivered marker on orders (not a status)
 - FIN-0052 Client COD view shows only real COD records
+- FIN-0054 COD status model: staff statuses, system statuses, settled
 - FIN-0143 Client COD page read only

@@ -453,6 +453,10 @@ enum CodRecordStatus {
   available
   paid_out
   returned
+  /// FIN-0044 / D-002: delivery reverted (or return rolled back); kept, excluded from totals.
+  invalidated
+  /// D-010: written only by the Settled settlement transition (Milestone 10).
+  settled
 
   @@map("cod_record_status")
 }
@@ -1925,6 +1929,8 @@ model OmsOrder {
   codRemittedAt               DateTime?             @map("cod_remitted_at") @db.Timestamptz(6)
   codStatus                   OmsCodStatus?         @map("cod_status")
   codGenerationStatus         CodGenerationStatus   @default(none) @map("cod_generation_status")
+  /// FIN-0042: why the last COD generation failed (cleared when it succeeds).
+  codGenerationError          String?               @map("cod_generation_error")
   allocationStatus            OmsAllocationStatus   @default(none) @map("allocation_status")
   allocatedAt                 DateTime?             @map("allocated_at") @db.Timestamptz(6)
   outForDeliveryAt            DateTime?             @map("out_for_delivery_at") @db.Timestamptz(6)
@@ -2154,6 +2160,9 @@ model CodRecord {
   accountAmount          Decimal?        @map("account_amount") @db.Decimal(15, 4)
   accountFxRate          Decimal?        @map("account_fx_rate") @db.Decimal(18, 8)
   accountFxSource        String?         @map("account_fx_source")
+  invalidatedAt          DateTime?       @map("invalidated_at") @db.Timestamptz(6)
+  invalidatedBy          String?         @map("invalidated_by") @db.Uuid
+  invalidationReason     String?         @map("invalidation_reason")
 
   company     Company         @relation(fields: [companyId], references: [id])
   omsOrder    OmsOrder        @relation(fields: [omsOrderId], references: [id], onDelete: Cascade)
@@ -2173,10 +2182,14 @@ model CodAdjustment {
   reason      String?
   createdBy   String   @map("created_by") @db.Uuid
   createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  /// FIN-0048: set on a counter-entry that cancels a reverted return adjustment (both are kept).
+  reversesAdjustmentId String? @unique @map("reverses_adjustment_id") @db.Uuid
 
   codRecord CodRecord  @relation(fields: [codRecordId], references: [id], onDelete: Cascade)
   omsReturn OmsReturn? @relation(fields: [omsReturnId], references: [id], onDelete: SetNull)
   creator   User       @relation("CodAdjustmentCreatedBy", fields: [createdBy], references: [id])
+  reverses   CodAdjustment? @relation("CodAdjustmentReversal", fields: [reversesAdjustmentId], references: [id], onDelete: NoAction)
+  reversedBy CodAdjustment? @relation("CodAdjustmentReversal")
 
   @@index([codRecordId], map: "idx_cod_adjustments_record")
   @@map("cod_adjustments")

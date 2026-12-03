@@ -53,7 +53,15 @@ export type CodStatusCounts = Record<CodRecordStatus, number> & { all: number };
 export function toCodStatusCounts(
   rows: ReadonlyArray<{ status: CodRecordStatus; _count: { _all: number } }>,
 ): CodStatusCounts {
-  const counts = { all: 0, pending: 0, available: 0, paid_out: 0, returned: 0 } as CodStatusCounts;
+  const counts = {
+    all: 0,
+    pending: 0,
+    available: 0,
+    paid_out: 0,
+    returned: 0,
+    invalidated: 0,
+    settled: 0,
+  } as CodStatusCounts;
   for (const r of rows) {
     counts[r.status] = (counts[r.status] ?? 0) + r._count._all;
     counts.all += r._count._all;

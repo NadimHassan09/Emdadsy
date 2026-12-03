@@ -8,7 +8,7 @@ const def = (text, ref, evidence = 'code') => ({ type: 'defect', evidence, ref, 
 const q = (text, ref) => ({ type: 'question', evidence: 'uncertain', ...(ref ? { ref } : {}), text });
 const asm = (text) => ({ type: 'assumption', evidence: 'uncertain', text });
 
-const APPROVED = new Set(['D-005', 'D-023', 'D-003', 'D-004', 'D-001', 'D-002', 'D-006', 'D-007', 'D-010', 'D-011', 'D-012', 'D-013', 'D-014', 'D-015', 'D-016', 'D-008', 'D-009', 'D-017', 'D-018', 'D-019', 'D-027']);
+const APPROVED = new Set(['D-005', 'D-023', 'D-003', 'D-004', 'D-001', 'D-002', 'D-006', 'D-007', 'D-010', 'D-011', 'D-012', 'D-013', 'D-014', 'D-015', 'D-016', 'D-008', 'D-009', 'D-017', 'D-018', 'D-019', 'D-027', 'D-028']);
 const nodes = [];
 
 // ---- Owner answers P9 (2026-12-02): question facts become requirements; expected texts updated.
@@ -49,6 +49,7 @@ const ANSWERS = {
   'D-012 implementation choice 2': 'Delegated technical decision (D-017): an internal cancel never contacts or waits for the carrier; a separate carrier-cancel request may be offered.',
 };
 const EXPECTED = {
+  'FIN-0049': 'A manual correction needs a reason (at least 3 characters, never a default) and is refused on a paid out, settled, returned or invalidated COD; the original amount never changes. Correction lines inside an Issued settlement follow D-003 in Milestone 10.',
   'FIN-0006': 'One audit pattern (recordFinanceAudit): who, when, why, before and after, written in the same transaction as the change; manual corrections need a reason. COD changes and missing-value corrections use it; later milestones (charges, plans, settlements) use the same helper.',
   'FIN-0009': 'A missing financial value gets a safe default and a marker (finance_missing_values), finance writers are notified, and the Needs attention page lists, filters and bulk-corrects them (value checked, reason required, audited). Fields become correctable when their milestone registers them.',
   'FIN-0004': 'Every client-facing amount is USD; a new order, price or COD in another currency is refused with a clear message. Carrier costs may be USD or SYP (FIN-0213).',
@@ -123,6 +124,18 @@ const STATUS = {
   'FIN-0011': 'done',
   'FIN-0012': 'done',
   'FIN-0013': 'done',
+  // Milestone 4
+  'FIN-0054': 'done',
+  'FIN-0044': 'done',
+  'FIN-0041': 'done',
+  'FIN-0042': 'done',
+  'FIN-0046': 'done',
+  'FIN-0047': 'done',
+  'FIN-0048': 'done',
+  'FIN-0049': 'done',
+  'FIN-0050': 'done',
+  'FIN-0051': 'done',
+  'FIN-0222': 'done',
   // Milestone 5
   'FIN-0022': 'done',
   'FIN-0023': 'done',
@@ -157,6 +170,8 @@ const ENTRY = 'backend/src/modules/oms/oms-fee-entry-points.unit.spec.ts';
 const unit = (file, cases) => ({ file, kind: 'unit', gate: 'backend', cases });
 const fe = (cases) => ({ file: FEE_PAGE, kind: 'unit', gate: 'frontend', cases });
 const db = (cases) => ({ file: FIN_DB, kind: 'integration', gate: 'backend-db', script: 'test:integration:finance', cases });
+const LC = 'backend/src/modules/cod/cod-lifecycle.unit.spec.ts';
+const M4FE = 'frontend/src/components/oms/m4-cod-lifecycle.unit.spec.tsx';
 const TESTS = {
   'FIN-0007': [db([
     'FIN-0007 harness connects to the seeded database',
@@ -262,6 +277,53 @@ const TESTS = {
       'FIN-0211 every listed table gets the standard policies, ENABLE and FORCE in a migration',
     ] },
     db(['FIN-0211 a client principal sees only its own company finance rows']),
+  ],
+  // ---- Milestone 4
+  'FIN-0054': [
+    { file: LC, kind: 'unit', gate: 'backend', cases: [
+      'FIN-0054 invalidated and returned COD never count in totals; every status has a label',
+    ] },
+    db(['FIN-0054 the client COD report hides an invalidated COD']),
+    { file: M4FE, kind: 'unit', gate: 'frontend', cases: [
+      'FIN-0054 every COD status has one wording; legacy paid out reads "Paid out before settlements"',
+    ] },
+  ],
+  'FIN-0044': [db(['FIN-0044 a delivery revert invalidates the COD; delivering again reactivates the same record'])],
+  'FIN-0041': [db(['FIN-0041 every delivered path creates the COD once'])],
+  'FIN-0042': [
+    db(['FIN-0042 a failed COD generation is stored, notified and retried']),
+    { file: M4FE, kind: 'unit', gate: 'frontend', cases: [
+      'FIN-0042 a failed COD generation shows its reason on the order with Retry COD',
+    ] },
+  ],
+  'FIN-0046': [db(['FIN-0046 a return whose COD change fails is not saved'])],
+  'FIN-0047': [db(['FIN-0047 a return waiting for receipt keeps the COD; delivered again keeps the same record'])],
+  'FIN-0048': [db(['FIN-0048 a rolled back return keeps its adjustment, adds one counter-entry and invalidates the COD'])],
+  'FIN-0049': [
+    { file: LC, kind: 'unit', gate: 'backend', cases: ['FIN-0049 a manual COD correction always carries a reason'] },
+    db(['FIN-0049 a manual COD correction needs a reason, an active COD and leaves the amount above 0']),
+  ],
+  'FIN-0050': [
+    db([
+      'FIN-0050 a partial return lowers the COD once and keeps it pending',
+      'FIN-0050 confirming receipt of a partial return lowers the COD and keeps the order delivered; the rest marks it returned',
+    ]),
+    { file: LC, kind: 'unit', gate: 'backend', cases: ['FIN-0050 the order is fully returned only when every ordered unit came back'] },
+  ],
+  'FIN-0051': [{ file: LC, kind: 'unit', gate: 'backend', cases: [
+    'FIN-0051 the order COD status is always derived from the COD record',
+  ] }],
+  'FIN-0222': [
+    { file: LC, kind: 'unit', gate: 'backend', cases: [
+      'FIN-0222 only a delivered order with a completed return is partially delivered',
+    ] },
+    { file: M4FE, kind: 'unit', gate: 'frontend', cases: [
+      'FIN-0222 a delivered order with a completed return shows a Partially delivered badge beside Delivered',
+      'FIN-0222 the order list and the order detail pass the marker to the badge',
+    ] },
+    { file: 'client-frontend/src/lib/m4-partially-delivered.unit.spec.ts', kind: 'unit', gate: 'client-frontend', cases: [
+      'FIN-0222 the orders list and the order detail show the badge when the order is partially delivered',
+    ] },
   ],
   // ---- Milestone 3
   'FIN-0011': [

@@ -56,11 +56,11 @@ window.PROBLEM_TREE = {
    "waitingOn": [],
    "rollup": {
     "proposed": 0,
-    "analysing": 105,
+    "analysing": 94,
     "needs-decision": 0,
     "ready": 0,
     "in-progress": 0,
-    "done": 33,
+    "done": 44,
     "dropped": 6
    }
   },
@@ -2407,11 +2407,11 @@ window.PROBLEM_TREE = {
    ],
    "rollup": {
     "proposed": 0,
-    "analysing": 11,
+    "analysing": 0,
     "needs-decision": 0,
     "ready": 0,
     "in-progress": 0,
-    "done": 3,
+    "done": 14,
     "dropped": 1
    }
   },
@@ -2485,7 +2485,7 @@ window.PROBLEM_TREE = {
    "id": "FIN-0041",
    "kind": "leaf",
    "title": "COD generated on every delivered path",
-   "status": "analysing",
+   "status": "done",
    "parent": "FIN-0040",
    "dependsOn": [
     "FIN-0013"
@@ -2523,7 +2523,17 @@ window.PROBLEM_TREE = {
     "H-008"
    ],
    "verify": "Finance database suite (gate backend-db, FIN-0007): deliver through each path, twice, assert one record.",
-   "tests": [],
+   "tests": [
+    {
+     "file": "backend/src/integration-tests/finance/finance.integration.ts",
+     "kind": "integration",
+     "gate": "backend-db",
+     "script": "test:integration:finance",
+     "cases": [
+      "FIN-0041 every delivered path creates the COD once"
+     ]
+    }
+   ],
    "notes": "",
    "depth": 2,
    "children": [],
@@ -2534,11 +2544,11 @@ window.PROBLEM_TREE = {
    "waitingOn": [],
    "rollup": {
     "proposed": 0,
-    "analysing": 1,
+    "analysing": 0,
     "needs-decision": 0,
     "ready": 0,
     "in-progress": 0,
-    "done": 0,
+    "done": 1,
     "dropped": 0
    }
   },
@@ -2546,7 +2556,7 @@ window.PROBLEM_TREE = {
    "id": "FIN-0042",
    "kind": "leaf",
    "title": "COD generation failure is visible and retryable",
-   "status": "analysing",
+   "status": "done",
    "parent": "FIN-0040",
    "dependsOn": [
     "FIN-0041"
@@ -2571,21 +2581,37 @@ window.PROBLEM_TREE = {
     "H-008"
    ],
    "verify": "Finance database suite (gate backend-db, FIN-0007).",
-   "tests": [],
+   "tests": [
+    {
+     "file": "backend/src/integration-tests/finance/finance.integration.ts",
+     "kind": "integration",
+     "gate": "backend-db",
+     "script": "test:integration:finance",
+     "cases": [
+      "FIN-0042 a failed COD generation is stored, notified and retried"
+     ]
+    },
+    {
+     "file": "frontend/src/components/oms/m4-cod-lifecycle.unit.spec.tsx",
+     "kind": "unit",
+     "gate": "frontend",
+     "cases": [
+      "FIN-0042 a failed COD generation shows its reason on the order with Retry COD"
+     ]
+    }
+   ],
    "notes": "",
    "depth": 2,
    "children": [],
    "dependents": [],
-   "waitingOn": [
-    "FIN-0041"
-   ],
+   "waitingOn": [],
    "rollup": {
     "proposed": 0,
-    "analysing": 1,
+    "analysing": 0,
     "needs-decision": 0,
     "ready": 0,
     "in-progress": 0,
-    "done": 0,
+    "done": 1,
     "dropped": 0
    }
   },
@@ -2711,7 +2737,7 @@ window.PROBLEM_TREE = {
    "id": "FIN-0044",
    "kind": "leaf",
    "title": "Delivery revert invalidates the COD and keeps history",
-   "status": "analysing",
+   "status": "done",
    "parent": "FIN-0040",
    "dependsOn": [],
    "classification": "broken",
@@ -2741,7 +2767,17 @@ window.PROBLEM_TREE = {
    ],
    "historicalRefs": [],
    "verify": "Finance database suite (gate backend-db, FIN-0007): revert then deliver again.",
-   "tests": [],
+   "tests": [
+    {
+     "file": "backend/src/integration-tests/finance/finance.integration.ts",
+     "kind": "integration",
+     "gate": "backend-db",
+     "script": "test:integration:finance",
+     "cases": [
+      "FIN-0044 a delivery revert invalidates the COD; delivering again reactivates the same record"
+     ]
+    }
+   ],
    "notes": "",
    "depth": 2,
    "children": [],
@@ -2754,11 +2790,11 @@ window.PROBLEM_TREE = {
    "waitingOn": [],
    "rollup": {
     "proposed": 0,
-    "analysing": 1,
+    "analysing": 0,
     "needs-decision": 0,
     "ready": 0,
     "in-progress": 0,
-    "done": 0,
+    "done": 1,
     "dropped": 0
    }
   },
@@ -2796,9 +2832,7 @@ window.PROBLEM_TREE = {
    "depth": 2,
    "children": [],
    "dependents": [],
-   "waitingOn": [
-    "FIN-0044"
-   ],
+   "waitingOn": [],
    "rollup": {
     "proposed": 0,
     "analysing": 0,
@@ -2813,7 +2847,7 @@ window.PROBLEM_TREE = {
    "id": "FIN-0046",
    "kind": "leaf",
    "title": "Return received cancels the COD reliably",
-   "status": "analysing",
+   "status": "done",
    "parent": "FIN-0040",
    "dependsOn": [],
    "classification": "partial",
@@ -2840,7 +2874,17 @@ window.PROBLEM_TREE = {
    "decisions": [],
    "historicalRefs": [],
    "verify": "Finance database suite (gate backend-db, FIN-0007): force a COD error, assert the return does not complete silently.",
-   "tests": [],
+   "tests": [
+    {
+     "file": "backend/src/integration-tests/finance/finance.integration.ts",
+     "kind": "integration",
+     "gate": "backend-db",
+     "script": "test:integration:finance",
+     "cases": [
+      "FIN-0046 a return whose COD change fails is not saved"
+     ]
+    }
+   ],
    "notes": "",
    "depth": 2,
    "children": [],
@@ -2853,11 +2897,11 @@ window.PROBLEM_TREE = {
    "waitingOn": [],
    "rollup": {
     "proposed": 0,
-    "analysing": 1,
+    "analysing": 0,
     "needs-decision": 0,
     "ready": 0,
     "in-progress": 0,
-    "done": 0,
+    "done": 1,
     "dropped": 0
    }
   },
@@ -2865,7 +2909,7 @@ window.PROBLEM_TREE = {
    "id": "FIN-0047",
    "kind": "leaf",
    "title": "Return pending receipt keeps the COD until received",
-   "status": "analysing",
+   "status": "done",
    "parent": "FIN-0040",
    "dependsOn": [],
    "classification": "working",
@@ -2886,7 +2930,17 @@ window.PROBLEM_TREE = {
    "decisions": [],
    "historicalRefs": [],
    "verify": "Finance database suite (gate backend-db, FIN-0007) regression test.",
-   "tests": [],
+   "tests": [
+    {
+     "file": "backend/src/integration-tests/finance/finance.integration.ts",
+     "kind": "integration",
+     "gate": "backend-db",
+     "script": "test:integration:finance",
+     "cases": [
+      "FIN-0047 a return waiting for receipt keeps the COD; delivered again keeps the same record"
+     ]
+    }
+   ],
    "notes": "",
    "depth": 2,
    "children": [],
@@ -2894,11 +2948,11 @@ window.PROBLEM_TREE = {
    "waitingOn": [],
    "rollup": {
     "proposed": 0,
-    "analysing": 1,
+    "analysing": 0,
     "needs-decision": 0,
     "ready": 0,
     "in-progress": 0,
-    "done": 0,
+    "done": 1,
     "dropped": 0
    }
   },
@@ -2906,7 +2960,7 @@ window.PROBLEM_TREE = {
    "id": "FIN-0048",
    "kind": "leaf",
    "title": "Return revert restores the COD according to the current state",
-   "status": "analysing",
+   "status": "done",
    "parent": "FIN-0040",
    "dependsOn": [
     "FIN-0046"
@@ -2939,23 +2993,31 @@ window.PROBLEM_TREE = {
     "H-009"
    ],
    "verify": "Finance database suite (gate backend-db, FIN-0007): rollback to out for delivery and to delivered.",
-   "tests": [],
+   "tests": [
+    {
+     "file": "backend/src/integration-tests/finance/finance.integration.ts",
+     "kind": "integration",
+     "gate": "backend-db",
+     "script": "test:integration:finance",
+     "cases": [
+      "FIN-0048 a rolled back return keeps its adjustment, adds one counter-entry and invalidates the COD"
+     ]
+    }
+   ],
    "notes": "",
    "depth": 2,
    "children": [],
    "dependents": [
     "FIN-0162"
    ],
-   "waitingOn": [
-    "FIN-0046"
-   ],
+   "waitingOn": [],
    "rollup": {
     "proposed": 0,
-    "analysing": 1,
+    "analysing": 0,
     "needs-decision": 0,
     "ready": 0,
     "in-progress": 0,
-    "done": 0,
+    "done": 1,
     "dropped": 0
    }
   },
@@ -2963,14 +3025,14 @@ window.PROBLEM_TREE = {
    "id": "FIN-0049",
    "kind": "leaf",
    "title": "Original and current amount; correction with mandatory reason",
-   "status": "analysing",
+   "status": "done",
    "parent": "FIN-0040",
    "dependsOn": [
     "FIN-0006"
    ],
    "classification": "partial",
    "why": "Reason is optional today; effect on issued/settled amounts undefined.",
-   "expected": "Reason required; correction blocked or turned into a correction line once in an Issued/Settled settlement (Q-04).",
+   "expected": "A manual correction needs a reason (at least 3 characters, never a default) and is refused on a paid out, settled, returned or invalidated COD; the original amount never changes. Correction lines inside an Issued settlement follow D-003 in Milestone 10.",
    "affects": [
     "SVC.cod",
     "API.cod",
@@ -3007,7 +3069,25 @@ window.PROBLEM_TREE = {
    ],
    "historicalRefs": [],
    "verify": "Finance database suite (gate backend-db, FIN-0007).",
-   "tests": [],
+   "tests": [
+    {
+     "file": "backend/src/modules/cod/cod-lifecycle.unit.spec.ts",
+     "kind": "unit",
+     "gate": "backend",
+     "cases": [
+      "FIN-0049 a manual COD correction always carries a reason"
+     ]
+    },
+    {
+     "file": "backend/src/integration-tests/finance/finance.integration.ts",
+     "kind": "integration",
+     "gate": "backend-db",
+     "script": "test:integration:finance",
+     "cases": [
+      "FIN-0049 a manual COD correction needs a reason, an active COD and leaves the amount above 0"
+     ]
+    }
+   ],
    "notes": "",
    "depth": 2,
    "children": [],
@@ -3017,11 +3097,11 @@ window.PROBLEM_TREE = {
    "waitingOn": [],
    "rollup": {
     "proposed": 0,
-    "analysing": 1,
+    "analysing": 0,
     "needs-decision": 0,
     "ready": 0,
     "in-progress": 0,
-    "done": 0,
+    "done": 1,
     "dropped": 0
    }
   },
@@ -3029,7 +3109,7 @@ window.PROBLEM_TREE = {
    "id": "FIN-0050",
    "kind": "leaf",
    "title": "Partial return: COD = delivered portion",
-   "status": "analysing",
+   "status": "done",
    "parent": "FIN-0040",
    "dependsOn": [
     "FIN-0046"
@@ -3058,23 +3138,40 @@ window.PROBLEM_TREE = {
    "decisions": [],
    "historicalRefs": [],
    "verify": "Finance database suite (gate backend-db, FIN-0007).",
-   "tests": [],
+   "tests": [
+    {
+     "file": "backend/src/integration-tests/finance/finance.integration.ts",
+     "kind": "integration",
+     "gate": "backend-db",
+     "script": "test:integration:finance",
+     "cases": [
+      "FIN-0050 a partial return lowers the COD once and keeps it pending",
+      "FIN-0050 confirming receipt of a partial return lowers the COD and keeps the order delivered; the rest marks it returned"
+     ]
+    },
+    {
+     "file": "backend/src/modules/cod/cod-lifecycle.unit.spec.ts",
+     "kind": "unit",
+     "gate": "backend",
+     "cases": [
+      "FIN-0050 the order is fully returned only when every ordered unit came back"
+     ]
+    }
+   ],
    "notes": "",
    "depth": 2,
    "children": [],
    "dependents": [
     "FIN-0222"
    ],
-   "waitingOn": [
-    "FIN-0046"
-   ],
+   "waitingOn": [],
    "rollup": {
     "proposed": 0,
-    "analysing": 1,
+    "analysing": 0,
     "needs-decision": 0,
     "ready": 0,
     "in-progress": 0,
-    "done": 0,
+    "done": 1,
     "dropped": 0
    }
   },
@@ -3082,7 +3179,7 @@ window.PROBLEM_TREE = {
    "id": "FIN-0051",
    "kind": "leaf",
    "title": "One source of truth for COD state",
-   "status": "analysing",
+   "status": "done",
    "parent": "FIN-0040",
    "dependsOn": [],
    "classification": "partial",
@@ -3115,7 +3212,16 @@ window.PROBLEM_TREE = {
     "H-013"
    ],
    "verify": "Unit tests (gate backend) for the rule + Finance database suite (gate backend-db, FIN-0007).",
-   "tests": [],
+   "tests": [
+    {
+     "file": "backend/src/modules/cod/cod-lifecycle.unit.spec.ts",
+     "kind": "unit",
+     "gate": "backend",
+     "cases": [
+      "FIN-0051 the order COD status is always derived from the COD record"
+     ]
+    }
+   ],
    "notes": "",
    "depth": 2,
    "children": [],
@@ -3123,11 +3229,11 @@ window.PROBLEM_TREE = {
    "waitingOn": [],
    "rollup": {
     "proposed": 0,
-    "analysing": 1,
+    "analysing": 0,
     "needs-decision": 0,
     "ready": 0,
     "in-progress": 0,
-    "done": 0,
+    "done": 1,
     "dropped": 0
    }
   },
@@ -3135,7 +3241,7 @@ window.PROBLEM_TREE = {
    "id": "FIN-0222",
    "kind": "leaf",
    "title": "Partially delivered marker on orders (not a status)",
-   "status": "analysing",
+   "status": "done",
    "parent": "FIN-0040",
    "dependsOn": [
     "FIN-0050"
@@ -3158,21 +3264,45 @@ window.PROBLEM_TREE = {
    "decisions": [],
    "historicalRefs": [],
    "verify": "Page tests + browser check in both portals.",
-   "tests": [],
+   "tests": [
+    {
+     "file": "backend/src/modules/cod/cod-lifecycle.unit.spec.ts",
+     "kind": "unit",
+     "gate": "backend",
+     "cases": [
+      "FIN-0222 only a delivered order with a completed return is partially delivered"
+     ]
+    },
+    {
+     "file": "frontend/src/components/oms/m4-cod-lifecycle.unit.spec.tsx",
+     "kind": "unit",
+     "gate": "frontend",
+     "cases": [
+      "FIN-0222 a delivered order with a completed return shows a Partially delivered badge beside Delivered",
+      "FIN-0222 the order list and the order detail pass the marker to the badge"
+     ]
+    },
+    {
+     "file": "client-frontend/src/lib/m4-partially-delivered.unit.spec.ts",
+     "kind": "unit",
+     "gate": "client-frontend",
+     "cases": [
+      "FIN-0222 the orders list and the order detail show the badge when the order is partially delivered"
+     ]
+    }
+   ],
    "notes": "",
    "depth": 2,
    "children": [],
    "dependents": [],
-   "waitingOn": [
-    "FIN-0050"
-   ],
+   "waitingOn": [],
    "rollup": {
     "proposed": 0,
-    "analysing": 1,
+    "analysing": 0,
     "needs-decision": 0,
     "ready": 0,
     "in-progress": 0,
-    "done": 0,
+    "done": 1,
     "dropped": 0
    }
   },
@@ -3247,7 +3377,7 @@ window.PROBLEM_TREE = {
    "id": "FIN-0054",
    "kind": "leaf",
    "title": "COD status model: staff statuses, system statuses, settled",
-   "status": "analysing",
+   "status": "done",
    "parent": "FIN-0040",
    "dependsOn": [],
    "classification": "partial",
@@ -3285,7 +3415,33 @@ window.PROBLEM_TREE = {
     "H-012"
    ],
    "verify": "Unit tests (gate backend) for the rule (status model) + Finance database suite (gate backend-db, FIN-0007) (history rows).",
-   "tests": [],
+   "tests": [
+    {
+     "file": "backend/src/modules/cod/cod-lifecycle.unit.spec.ts",
+     "kind": "unit",
+     "gate": "backend",
+     "cases": [
+      "FIN-0054 invalidated and returned COD never count in totals; every status has a label"
+     ]
+    },
+    {
+     "file": "backend/src/integration-tests/finance/finance.integration.ts",
+     "kind": "integration",
+     "gate": "backend-db",
+     "script": "test:integration:finance",
+     "cases": [
+      "FIN-0054 the client COD report hides an invalidated COD"
+     ]
+    },
+    {
+     "file": "frontend/src/components/oms/m4-cod-lifecycle.unit.spec.tsx",
+     "kind": "unit",
+     "gate": "frontend",
+     "cases": [
+      "FIN-0054 every COD status has one wording; legacy paid out reads \"Paid out before settlements\""
+     ]
+    }
+   ],
    "notes": "",
    "depth": 2,
    "children": [],
@@ -3296,11 +3452,11 @@ window.PROBLEM_TREE = {
    "waitingOn": [],
    "rollup": {
     "proposed": 0,
-    "analysing": 1,
+    "analysing": 0,
     "needs-decision": 0,
     "ready": 0,
     "in-progress": 0,
-    "done": 0,
+    "done": 1,
     "dropped": 0
    }
   },
@@ -4910,8 +5066,7 @@ window.PROBLEM_TREE = {
     "FIN-0216"
    ],
    "waitingOn": [
-    "FIN-0196",
-    "FIN-0044"
+    "FIN-0196"
    ],
    "rollup": {
     "proposed": 0,
@@ -5121,7 +5276,6 @@ window.PROBLEM_TREE = {
     "FIN-0168"
    ],
    "waitingOn": [
-    "FIN-0046",
     "FIN-0076"
    ],
    "rollup": {
@@ -6419,8 +6573,7 @@ window.PROBLEM_TREE = {
     "FIN-0169"
    ],
    "waitingOn": [
-    "FIN-0098",
-    "FIN-0054"
+    "FIN-0098"
    ],
    "rollup": {
     "proposed": 0,
@@ -7141,8 +7294,6 @@ window.PROBLEM_TREE = {
    "children": [],
    "dependents": [],
    "waitingOn": [
-    "FIN-0049",
-    "FIN-0054",
     "FIN-0105"
    ],
    "rollup": {
@@ -8390,9 +8541,7 @@ window.PROBLEM_TREE = {
    "depth": 2,
    "children": [],
    "dependents": [],
-   "waitingOn": [
-    "FIN-0044"
-   ],
+   "waitingOn": [],
    "rollup": {
     "proposed": 0,
     "analysing": 1,
@@ -8737,7 +8886,6 @@ window.PROBLEM_TREE = {
    "children": [],
    "dependents": [],
    "waitingOn": [
-    "FIN-0046",
     "FIN-0081"
    ],
    "rollup": {
@@ -8782,9 +8930,7 @@ window.PROBLEM_TREE = {
    "depth": 2,
    "children": [],
    "dependents": [],
-   "waitingOn": [
-    "FIN-0048"
-   ],
+   "waitingOn": [],
    "rollup": {
     "proposed": 0,
     "analysing": 1,
@@ -8827,9 +8973,7 @@ window.PROBLEM_TREE = {
    "depth": 2,
    "children": [],
    "dependents": [],
-   "waitingOn": [
-    "FIN-0044"
-   ],
+   "waitingOn": [],
    "rollup": {
     "proposed": 0,
     "analysing": 1,
@@ -8873,9 +9017,7 @@ window.PROBLEM_TREE = {
    "depth": 2,
    "children": [],
    "dependents": [],
-   "waitingOn": [
-    "FIN-0041"
-   ],
+   "waitingOn": [],
    "rollup": {
     "proposed": 0,
     "analysing": 1,

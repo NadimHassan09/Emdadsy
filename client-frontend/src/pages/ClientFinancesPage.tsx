@@ -626,7 +626,7 @@ export function ClientFinancesPage(): ReactElement {
                   <option value="">{t('All COD Statuses', 'كل حالات التحصيل', isAr)}</option>
                   <option value="pending">{t('Pending / Held', 'قيد التحصيل (معلّق)', isAr)}</option>
                   <option value="available">{t('Available (Credited)', 'متاح (تمت إضافته للرصيد)', isAr)}</option>
-                  <option value="paid_out">{t('Paid Out', 'تم سحبه', isAr)}</option>
+                  <option value="paid_out">{t('Paid out before settlements', 'صُرف قبل التسويات', isAr)}</option>
                   <option value="returned">{t('Returned', 'مرتجع', isAr)}</option>
                 </select>
               </div>
@@ -690,7 +690,11 @@ export function ClientFinancesPage(): ReactElement {
                                     : 'neutral'
                             }
                           >
-                            {row.status}
+                            {row.status === 'paid_out'
+                              ? t('Paid out before settlements', 'صُرف قبل التسويات', isAr)
+                              : row.status === 'settled'
+                                ? t('Settled', 'مُسوّى', isAr)
+                                : row.status}
                           </Badge>
                         </td>
                         <td className="px-4 py-3 text-xs">

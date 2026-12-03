@@ -31,7 +31,18 @@ export type OmsOrderStatus =
   | 'returned'
   | 'cancelled';
 
-export type CodRecordStatus = 'pending' | 'available' | 'paid_out' | 'returned';
+/** FIN-0054: staff set Pending / Available; the rest are written by the system. */
+export type CodRecordStatus = 'pending' | 'available' | 'paid_out' | 'returned' | 'invalidated' | 'settled';
+
+/** FIN-0054: one wording for every COD status in the admin app. */
+export const COD_STATUS_LABELS: Record<CodRecordStatus, { en: string; ar: string }> = {
+  pending: { en: 'Pending', ar: 'معلق' },
+  available: { en: 'Available', ar: 'متاح' },
+  paid_out: { en: 'Paid out before settlements', ar: 'صُرف قبل التسويات' },
+  returned: { en: 'Returned', ar: 'مرتجع' },
+  invalidated: { en: 'Invalidated (delivery reverted)', ar: 'ملغى (أُلغي التسليم)' },
+  settled: { en: 'Settled', ar: 'مُسوّى' },
+};
 export type CodGenerationStatus = 'none' | 'pending' | 'ok' | 'failed';
 
 export type OmsWaybillData = {
@@ -159,6 +170,8 @@ export interface CodRecord {
   updatedAt: string;
   availableAt: string | null;
   paidOutAt: string | null;
+  invalidatedAt?: string | null;
+  invalidationReason?: string | null;
   adjustments: CodRecordAdjustment[];
 }
 
@@ -295,6 +308,8 @@ export interface OmsOrderListItem {
   id: string;
   orderNumber: string;
   status: OmsOrderStatus;
+  /** FIN-0222: delivered, with a completed return. */
+  partiallyDelivered?: boolean;
   /** M2-07: the server's answer to "can this waybill be printed now, and why not". */
   waybill?: { printable: boolean; reason: WaybillSkipReason | null } | null;
   companyId: string;
@@ -398,6 +413,10 @@ export interface OmsOrderDetail extends OmsOrderListItem {
     createdAt: string;
   } | null;
   codGenerationStatus?: CodGenerationStatus | null;
+  /** FIN-0042: why COD could not be created (shown with Retry COD). */
+  codGenerationError?: string | null;
+  /** FIN-0222: delivered, with a completed return (a badge; the status stays Delivered). */
+  partiallyDelivered?: boolean;
   submittedAt?: string | null;
   confirmedAt?: string | null;
   approvedAt?: string | null;
@@ -1462,7 +1481,7 @@ export const CodApi = {
       .then((r) => r.data);
   },
 
-  addAdjustment(id: string, input: { amount: number; reason?: string }) {
+  addAdjustment(id: string, input: { amount: number; reason: string }) {
     return api.post<CodRecord>(`/cod/records/${id}/adjustments`, input).then((r) => r.data);
   },
 
