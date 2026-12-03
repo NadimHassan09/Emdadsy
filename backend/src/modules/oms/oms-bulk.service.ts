@@ -277,14 +277,15 @@ export class OmsBulkService {
     };
   }
 
-  async cancelBulk(user: AuthPrincipal, ids: string[]): Promise<OmsBulkCancelResponse> {
+  /** FIN-0181: one reason for the whole batch (checked per order by `cancel`). */
+  async cancelBulk(user: AuthPrincipal, ids: string[], reason?: string): Promise<OmsBulkCancelResponse> {
     const uniqueIds = this.uniqueIds(ids);
     const { successes, failures } = await runPool<string, OmsBulkResultItem, OmsBulkFailureItem>(
       uniqueIds,
       OmsBulkService.BULK_CONCURRENCY,
       async (id) => {
         try {
-          const order = await this.orders.cancel(id, user);
+          const order = await this.orders.cancel(id, user, { reason, source: 'bulk_cancel' });
           return {
             ok: true as const,
             value: {

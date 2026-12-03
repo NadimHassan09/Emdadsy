@@ -1,4 +1,5 @@
 import { normalizeCurrency } from '../../common/money/currency';
+import { dispatchKeyForAttempt } from '../oms/oms-cancellation.rules';
 import {
   BadRequestException,
   Inject,
@@ -2411,7 +2412,7 @@ export class OutboundService {
         data: { status: 'cancelled', cancelledAt: new Date(), cancelledBy: user.id },
         include: ORDER_INCLUDE,
       });
-      await this.omsSync?.syncFromOutbound(tx, id, user.id);
+      await this.omsSync?.syncFromOutbound(tx, id, user.id, { outboundStatusBefore: previousStatus });
       return row;
     });
     this.realtime.emitOutboundOrderUpdated(cancelled.companyId, {
@@ -2886,6 +2887,15 @@ export class OutboundService {
         const take = Prisma.Decimal.min(remaining, row.quantityAvailable);
         if (take.lessThanOrEqualTo(0)) continue;
 
+        // FIN-0194 (D-096): key per dispatch attempt, checked before stock changes.
+        const idempotencyKey = dispatchKeyForAttempt(
+          `bm:outbound:${orderId}:${line.productId}:line:${line.id}:loc:${row.locationId}:lot:${row.lotId ?? 'null'}:${take.toString()}`,
+          await this.ledger.dispatchAttempt(tx, orderId),
+        );
+        if (await this.ledger.has(tx, idempotencyKey)) {
+          remaining = remaining.minus(take);
+          continue;
+        }
         const meta = await this.stock.decrementWithMeta(tx, {
           companyId: order.companyId,
           productId: line.productId,
@@ -2894,7 +2904,6 @@ export class OutboundService {
           quantity: take.toString(),
         });
 
-        const idempotencyKey = `bm:outbound:${orderId}:${line.productId}:line:${line.id}:loc:${row.locationId}:lot:${row.lotId ?? 'null'}:${take.toString()}`;
         await this.ledger.appendIfAbsent(tx, idempotencyKey, {
           companyId: order.companyId,
           productId: line.productId,

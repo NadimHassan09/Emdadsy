@@ -33,6 +33,7 @@ import { OmsClientImportService } from '../order-import/oms-client-import.servic
 import { ClientOmsOrdersService } from './client-oms-orders.service';
 import {
   BulkCancelClientOmsOrdersDto,
+  ClientCancelReasonDto,
   BulkConfirmClientOmsOrdersDto,
   ClientOmsOrdersExportDto,
 } from './dto/bulk-confirm-client-oms-orders.dto';
@@ -141,7 +142,7 @@ export class ClientOmsOrdersController {
     @ClientUser() client: ClientPrincipal,
     @Body() dto: BulkCancelClientOmsOrdersDto,
   ) {
-    return this.oms.cancelBulk(client, dto.ids);
+    return this.oms.cancelBulk(client, dto.ids, dto.reason);
   }
 
   @Get('orders/export/columns')
@@ -191,13 +192,21 @@ export class ClientOmsOrdersController {
   }
 
   @Post('orders/:id/cancel')
-  cancel(@ClientUser() client: ClientPrincipal, @Param('id', ParseUuidLoosePipe) id: string) {
-    return this.oms.cancel(client, id);
+  cancel(
+    @ClientUser() client: ClientPrincipal,
+    @Param('id', ParseUuidLoosePipe) id: string,
+    @Body() dto: ClientCancelReasonDto = {},
+  ) {
+    return this.oms.cancel(client, id, dto?.reason);
   }
 
   @Post('orders/:id/cancel-revert')
-  cancelRevert(@ClientUser() client: ClientPrincipal, @Param('id', ParseUuidLoosePipe) id: string) {
-    return this.oms.revertCancel(client, id);
+  cancelRevert(
+    @ClientUser() client: ClientPrincipal,
+    @Param('id', ParseUuidLoosePipe) id: string,
+    @Body() dto: ClientCancelReasonDto = {},
+  ) {
+    return this.oms.revertCancel(client, id, dto?.reason);
   }
 
   @Get('orders/:id')

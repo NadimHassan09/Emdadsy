@@ -824,3 +824,102 @@ Rules:
   towns; it used to fall back to the city name as a town, which the API refuses at random. No
   assertion changed.
 - Approved by / date: delegated by the owner's working rule D-024, 2026-12-03.
+
+## D-090 Cancellation reason and the cancellation record (Milestone 7)
+- Status: approved
+- Date proposed: 2026-12-04
+- Tree nodes: FIN-0181, FIN-0182, FIN-0183, FIN-0196
+- Decision: every staff cancel (single, bulk with one reason for the batch, reject) needs a reason of
+  at least 3 characters after trimming, refused server-side otherwise; the dialog asks "Are you sure?"
+  before sending. The reason is stored on the order (`oms_orders.cancellation_reason`, shown in OMS
+  Orders; "Reason not recorded" for older cancels), in the `oms.cancelled` event and in one
+  `oms_order_cancellations` record written in the cancel transaction. The record keeps who (staff,
+  client or system), the source (cancel, bulk cancel, reject, outbound cancel, client cancel), the OMS
+  and outbound status before, reservations released, the stock-restore movements, the COD status
+  before and whether this cancel invalidated it, and the carrier shipment seen. Only one record per
+  order is open (not reverted) at a time. An outbound cancel that cancels its OMS order writes a system
+  reason naming the outbound order and who cancelled it (FIN-0182). The migration copies the existing
+  rejection reason of rejected orders into the new column; no other history is rewritten.
+- Approved by / date: delegated by the owner's working rule D-024, 2026-12-04.
+
+## D-091 When and where cancelled stock goes back (Milestone 7; Q-30 and Q-32 as answered in P9)
+- Status: approved
+- Date proposed: 2026-12-04
+- Tree nodes: FIN-0193, FIN-0194
+- Decision: when the order's stock already left the warehouse, the cancel restores it at cancel time if
+  there is no live carrier shipment: one `return_receive` ledger movement (reference: the outbound order) per original
+  `outbound_pick` row, to the same location and lot with the same quantity, keyed to the cancellation
+  (never twice). With a live carrier shipment the record says "waiting for the goods to come back" and
+  staff press "Goods are back" on the order when the warehouse has them; the same movements are then
+  written. A cancel is never refused because of stock (D-012): if an original location can no longer
+  hold stock (inactive or blocked) the stock waits, and "Goods are back" asks staff to choose another
+  location for that row, which is recorded and audited (Q-32). Ledger rows are never deleted.
+- Approved by / date: delegated by the owner's working rule D-024, 2026-12-04.
+
+## D-092 An internal cancel never waits for the carrier (Milestone 7, FIN-0197)
+- Status: approved
+- Date proposed: 2026-12-04
+- Tree nodes: FIN-0197, FIN-0188
+- Decision: implementation choice 2 of D-012. The cancel no longer calls Sila first and is never
+  refused because a carrier cancel is pending, refused or must be retried. The staff cancel dialog
+  offers "Also ask the carrier to cancel" only for a live Sila shipment; that request is sent after the
+  cancel is saved and its result (sent, pending, refused, retry) is stored on the cancellation record
+  and on the shipment. A failed carrier request never undoes the cancel.
+- Approved by / date: delegated by the owner's working rule D-024, 2026-12-04.
+
+## D-093 Cancelled orders with a live carrier shipment (Milestone 7, FIN-0188, FIN-0186)
+- Status: approved
+- Date proposed: 2026-12-04
+- Tree nodes: FIN-0188, FIN-0186
+- Decision: "live" uses the existing rule (`isActiveCarrierShipment`: not superseded, not failed). A
+  cancel with a live shipment is recorded with the shipment it saw and listed in OMS Orders under the
+  filter "Cancelled with a live carrier shipment", with the carrier cost when known ("carrier cost on a
+  cancelled order, needs review"). wh_manager and super_admin close an item with "Mark shipment
+  handled" and a note. The carrier cost stays on the shipment; it only reaches a settlement through an
+  explicit adjustment or correction line (FIN-0096). Carrier events on the order stay recorded only
+  (Milestone 6).
+- Approved by / date: delegated by the owner's working rule D-024, 2026-12-04.
+
+## D-094 COD on cancel and revert; cancelling a Delivered order (Milestone 7, FIN-0204, FIN-0216)
+- Status: approved
+- Date proposed: 2026-12-04
+- Tree nodes: FIN-0204, FIN-0216
+- Decision: a cancel invalidates the order's COD with the reason "Order cancelled" (the delivery-revert
+  invalidation keeps its own reason). A paid out or settled COD is locked (D-010), so such an order
+  cannot be cancelled. While the COD is on a Draft or Issued settlement the cancel is refused until the
+  admin removes the line (D-011 by analogy); that check is one function,
+  `assertOrderMayBeCancelledForSettlement`, which Milestone 10 fills in (until then no settlement
+  tables exist and it allows the cancel). Staff may cancel a Delivered order after a second, explicit
+  "Are you sure?" naming the COD; its stock is not restored automatically (the goods are with the
+  customer) and staff use "Goods are back" if they come back. The revert of that cancel puts the COD
+  back to the status it had before (Pending or Available) only when it is still invalidated by that
+  cancel; an order that had no COD never gets one from a revert.
+- Approved by / date: delegated by the owner's working rule D-024, 2026-12-04.
+
+## D-095 What a revert checks and restores (Milestone 7, FIN-0185, FIN-0192)
+- Status: approved
+- Date proposed: 2026-12-04
+- Tree nodes: FIN-0185, FIN-0192, FIN-0187
+- Decision: a staff revert needs a reason (3+ characters) and shows first what will be restored or why
+  it cannot ("Revert" opens a preview from `GET .../cancel-revert/preview`). It is refused, with every
+  blocker listed and nothing changed, when: the outbound changed since the cancel; the COD changed
+  since; stock restored by the cancel is no longer available at those locations to take again; the
+  carrier cancelled or failed the shipment meanwhile (staff re-create the shipment instead); or the
+  order was deleted. Otherwise one transaction restores the OMS and outbound status, reservations
+  (re-created), stock (new movements keyed to the revert that take back exactly what the cancel
+  restored), the COD (D-094), keeps the fixed fees, closes the cancellation record and clears the
+  reason. A client undoes only a cancel made by a user of its own company (the record says client),
+  only back to Waiting for Confirmation or Waiting for Admin Approval, with an optional reason. Client
+  bulk cancel accepts both pre-approval statuses (D-015). A cancel from before Milestone 7 has no record;
+  its revert keeps the old behaviour (status and reservations) and needs the reason too.
+- Approved by / date: delegated by the owner's working rule D-024, 2026-12-04.
+
+## D-096 Dispatch ledger key per dispatch (Milestone 7, FIN-0194)
+- Status: approved
+- Date proposed: 2026-12-04
+- Tree nodes: FIN-0194
+- Decision: every dispatch path checks the idempotency key before changing stock, so a repeated key
+  changes neither stock nor ledger; and after a cancel restored the order's stock, a later dispatch of
+  the same outbound uses a key with the dispatch attempt (`:attempt:<n>`), so it writes its own ledger
+  rows. The first dispatch keeps today's key, so no historical key changes.
+- Approved by / date: delegated by the owner's working rule D-024, 2026-12-04.

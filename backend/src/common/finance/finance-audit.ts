@@ -18,6 +18,8 @@ export const FINANCE_AUDIT_ACTIONS = {
   PLAN_CHANGED: 'finance.plan.changed',
   SHIPPING_FEE_ADJUSTED: 'finance.shipping_fee.adjusted',
   CARRIER_COST_ADJUSTED: 'finance.carrier_cost.adjusted',
+  // Milestone 7: stock of a cancelled order put back after the goods came back (FIN-0193).
+  OMS_CANCEL_STOCK_RESTORED: 'finance.oms.cancel_stock_restored',
 } as const;
 
 export type FinanceAuditAction = (typeof FINANCE_AUDIT_ACTIONS)[keyof typeof FINANCE_AUDIT_ACTIONS];

@@ -98,6 +98,8 @@ const ALLOWED: Partial<Record<TransitionKey, OmsOrderStatus>> = {
   // Out for Delivery (raw shipped / out_for_delivery) — admin only
   [`${OmsOrderStatus.shipped}|cancel|admin`]: OmsOrderStatus.cancelled,
   [`${OmsOrderStatus.out_for_delivery}|cancel|admin`]: OmsOrderStatus.cancelled,
+  // FIN-0216 (P9 Q-29, D-094): staff may cancel a Delivered order until it is settled.
+  [`${OmsOrderStatus.delivered}|cancel|admin`]: OmsOrderStatus.cancelled,
 
   // Reject (admin only, pre-fulfillment)
   [`${OmsOrderStatus.confirmed_waiting_for_admin_approval}|reject|admin`]:

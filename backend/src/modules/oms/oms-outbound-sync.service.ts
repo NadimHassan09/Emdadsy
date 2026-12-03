@@ -20,6 +20,8 @@ import { copyShippingFieldsFromOms } from '../shipping/shipping-config.util';
 import { fixFeeWhenOutboundLeft } from '../billing/plan/plan-store';
 import { flagMissingCarrierCost } from '../shipping/carrier-cost.store';
 import { ShippingFeeService } from '../shipping/shipping-fee.service';
+import { OmsCancellationService } from './oms-cancellation.service';
+import { outboundCancelReason } from './oms-cancellation.rules';
 
 type Tx = Prisma.TransactionClient;
 
@@ -31,6 +33,7 @@ export class OmsOutboundSyncService {
     private readonly allocation: OrderAllocationService,
     @Optional() private readonly realtime?: RealtimeService,
     @Optional() private readonly shippingFees?: ShippingFeeService,
+    @Optional() private readonly cancellation?: OmsCancellationService,
   ) {}
 
   /**
@@ -41,6 +44,7 @@ export class OmsOutboundSyncService {
     tx: Tx,
     outboundOrderId: string,
     actorUserId?: string,
+    opts?: { outboundStatusBefore?: OutboundOrderStatus | null },
   ): Promise<void> {
     // FIN-0064 (D-004): the fulfillment fee is fixed once, when the order leaves the warehouse
     // (outbound shipped); an outbound made from an OMS order is charged as OMS only (Q-21).
@@ -64,6 +68,14 @@ export class OmsOutboundSyncService {
       select: { id: true, status: true, requiresPacking: true },
     });
     if (!outbound) return;
+
+    // FIN-0182 (D-090): cancelling the outbound cancels its OMS order with a system reason that
+    // names the outbound order and who cancelled it.
+    if (outbound.status === OutboundOrderStatus.cancelled) {
+      if (!this.cancellation || !actorUserId) return;
+      await this.cancelFromOutbound(tx, { omsId: oms.id, outboundOrderId, actorUserId, outboundStatusBefore: opts?.outboundStatusBefore ?? null });
+      return;
+    }
 
     const next = mapOutboundStatusToOms(outbound.status);
     if (next == null || next === oms.status) return;
@@ -134,6 +146,38 @@ export class OmsOutboundSyncService {
       orderId: oms.id,
       status: next,
       event: eventType,
+    });
+  }
+
+  private async cancelFromOutbound(
+    tx: Tx,
+    p: { omsId: string; outboundOrderId: string; actorUserId: string; outboundStatusBefore: OutboundOrderStatus | null },
+  ): Promise<void> {
+    const [order, ob, user] = await Promise.all([
+      tx.omsOrder.findUnique({
+        where: { id: p.omsId },
+        select: { id: true, companyId: true, status: true, outboundOrderId: true },
+      }),
+      tx.outboundOrder.findUnique({ where: { id: p.outboundOrderId }, select: { orderNumber: true } }),
+      tx.user.findUnique({ where: { id: p.actorUserId }, select: { id: true, email: true, role: true, fullName: true } }),
+    ]);
+    if (!order || !ob || !user || order.status === OmsOrderStatus.cancelled) return;
+    const claimed = await tx.omsOrder.updateMany({
+      where: { id: order.id, status: order.status },
+      data: { updatedAt: new Date() },
+    });
+    if (claimed.count !== 1) return;
+    await this.cancellation!.cancelInTx(tx, {
+      order,
+      actor: { kind: 'system', principal: { id: user.id, email: user.email, role: user.role } },
+      source: 'outbound_cancel',
+      reason: outboundCancelReason(ob.orderNumber, user.fullName),
+      outboundStatusBefore: p.outboundStatusBefore,
+    });
+    this.realtime?.emitOmsOrderEvent(order.companyId, {
+      orderId: order.id,
+      status: OmsOrderStatus.cancelled,
+      event: 'oms.cancelled',
     });
   }
 

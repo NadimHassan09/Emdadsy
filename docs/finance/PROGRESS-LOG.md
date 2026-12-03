@@ -21,6 +21,44 @@ there and the test runs that prove it (Definition of Done points 2, 3 and 5).
 ```
 
 
+## 2026-12-03: Owner checklists of Milestones 6 and 14 walked in the browser
+- Where: a throwaway local stack (compose project `emdad-walk`, develop code plus the e2e test-only
+  Fatih secret, demo seed), admin on 28180 and client portal on 28181; Docker and browser through the
+  queues. Carrier webhooks were signed and sent like Fatih's; orders were prepared through the same
+  endpoints as the buttons.
+- M6 (10 rows):
+  - Rows 1-9 pass as written. Row 1 showed the banner "1 carrier event(s) need a decision".
+  - Row 4: Continue stays disabled at 2 characters; "Are you sure? Carrier updates will stop for
+    this order." appears; the result is "Carrier updates: stopped" with the reason.
+  - Row 5: the delivered event was "Received while carrier updates were stopped. Not applied."; the
+    order stayed shipped.
+  - Row 6: after the restart: "Carrier updates restarted. Events received while they were stopped
+    are not replayed."
+  - Row 9: "Carrier updates were stopped automatically" appears; the restart is disabled, with "The
+    COD is available, so carrier updates stay stopped (D-023)".
+  - Row 9 caveat: the COD page asks with a native `confirm()`, which the browser pane cannot answer.
+    So the status was set through the same endpoint as the select (`PATCH /cod/records/:id/status`).
+  - **Row 10 failed.** A finance user saw no switch and no Mark as reviewed, which is correct. But
+    the events list said "This action requires warehouse manager or super admin access." The class
+    of `CarrierEventsController` carried `InternalAdminGuard`. The database cases call the service
+    directly, so they never met the guard.
+  - Row 10 fix (D-098, in the Milestone 7 branch): reading is open to every staff group; the switch
+    and the review keep the guard and the service checks. Test:
+    `shipping/carrier-events.controller.unit.spec.ts` (FIN-0209, 2 cases).
+- M14 (7 rows): all pass.
+  - Rows 1-3: Delete permanently on a cancelled order. The dialog text, reason box and disabled
+    Continue are there. "Are you sure? OMS-2026-00007 will be deleted permanently. This cannot be
+    undone." appears. The toast follows, then the list, and the API answers "OMS order not found."
+  - Row 4: a dispatched-then-cancelled order shows "This order cannot be deleted:" and the stock
+    reason. There is no reason box, and Continue is disabled.
+  - Row 5: the row menu of a shipped order has no Delete permanently; on a cancelled order it opens
+    the same dialog.
+  - Row 6: the finance user sees no Delete permanently.
+  - Row 7: the client Sheets row shows only "Cancel order". Clicking it raised the `confirm()`
+    prompt; the pane answered Cancel and the order stayed. The accept path is the e2e
+    `m14-delete-cancelled-orders.spec.ts` FIN-0191.
+- Not verified by hand: the text of the native confirm dialogs (pane limit; the e2e checks it).
+
 ## 2026-12-03: Milestone 6 Carrier events (FIN-0199..0203, FIN-0205..0209)
 - What changed: every carrier event is classified pre-handover / post-handover / ambiguous by
   `shipping/carrier-event-classification.ts` (each carrier's documented vocabulary) and stored with its
