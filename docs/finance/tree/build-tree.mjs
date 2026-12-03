@@ -315,13 +315,24 @@ const TESTS = {
       'FIN-0023 a group with its own weight thresholds uses them; other groups use the global policy',
       'FIN-0023 a group keeps all three thresholds or none (then the global policy applies)',
     ]),
-    fe(['FIN-0023 a custom group sends its own thresholds; the global policy sends none']),
+    fe([
+      'FIN-0023 a custom group sends its own thresholds; the global policy sends none',
+      'FIN-0023 an incomplete custom policy example says not configured, never "+$ per kg"',
+    ]),
   ],
   'FIN-0024': [
     unit(POLICY, ['FIN-0024 no weight policy at all gives no rule (never an invented 10 kg / 5 kg)']),
     db5(['FIN-0024 incomplete weight settings never block: fee 0, marked "was missing" and finance staff notified']),
   ],
-  'FIN-0031': [db5(['FIN-0031 every fee skip reason is stored on the order marker'])],
+  'FIN-0031': [
+    db5(['FIN-0031 every fee skip reason is stored on the order marker']),
+    unit('backend/src/common/finance/missing-reasons.unit.spec.ts', [
+      'FIN-0031 every shipping fee skip reason has a plain sentence, never a code',
+      'FIN-0031 the same code means different things for the fee and the carrier cost',
+      'FIN-0031 an unknown or empty reason gives no text',
+    ]),
+    fe(['FIN-0031 Needs attention says why the fee or carrier cost is missing, in plain words']),
+  ],
   'FIN-0026': [
     unit('backend/src/modules/oms/oms-orders-validation-parity.unit.spec.ts', [
       'FIN-0026 admin create runs the shared fee step for the new order and never fixes the fee at creation',
@@ -335,11 +346,16 @@ const TESTS = {
   'FIN-0030': [unit(ENTRY, ['FIN-0030 an external API order is created through the shared create with no fee of its own'])],
   'FIN-0032': [db5(['FIN-0032 the fee is recalculated until the order leaves the warehouse, then fixed'])],
   'FIN-0033': [unit(POLICY, ['FIN-0033 the shipping fee currency is USD only'])],
-  'FIN-0035': [unit(CARRIER, [
-    'FIN-0035 a manual cost wins over the carrier value and names its source',
-    'FIN-0035 an older manual cost kept in the shipment metadata is still read',
-    'FIN-0035 no cost at all is reported as missing, never as 0',
-  ])],
+  'FIN-0035': [
+    unit(CARRIER, [
+      'FIN-0035 a manual cost wins over the carrier value and names its source',
+      'FIN-0035 an older manual cost kept in the shipment metadata is still read',
+      'FIN-0035 no cost at all is reported as missing, never as 0',
+    ]),
+    unit('backend/src/modules/client-portal/shared/client-payload-scrub.unit.spec.ts', [
+      'FIN-0035 the client timeline never shows carrier cost edits, their cost or their rate',
+    ]),
+  ],
   'FIN-0213': [
     unit(CARRIER, [
       'FIN-0213 an SYP cost keeps the SYP amount, the admin rate and date, and the USD equivalent',
@@ -351,10 +367,13 @@ const TESTS = {
   ],
   'FIN-0036': [db5(['FIN-0036 a repeated or older carrier cost event changes nothing; a manual cost is not replaced'])],
   'FIN-0037': [db5(['FIN-0037 an order that leaves the warehouse without a carrier cost is flagged; the cost closes it'])],
-  'FIN-0038': [unit(CARRIER, [
-    'FIN-0038 margin = shipping fee - carrier cost with the target example (3 - 2 = 1; x10 = 30 / 20 / 10)',
-    'FIN-0038 a carrier cost above the fee is a visible loss; no cost means no margin',
-  ])],
+  'FIN-0038': [
+    unit(CARRIER, [
+      'FIN-0038 margin = shipping fee - carrier cost with the target example (3 - 2 = 1; x10 = 30 / 20 / 10)',
+      'FIN-0038 a carrier cost above the fee is a visible loss; no cost means no margin',
+    ]),
+    fe(['FIN-0038 a negative margin is written -$2.00 and marked as a loss']),
+  ],
   'FIN-0039': [
     db5(['FIN-0039 a shipping fee or carrier cost edit needs a reason and writes a finance audit row']),
     fe(['FIN-0039 a shipping fee or carrier cost change needs a reason of 3 characters or more']),

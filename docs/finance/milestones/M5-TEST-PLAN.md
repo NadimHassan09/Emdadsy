@@ -93,5 +93,24 @@ why, before and after. The edit modals require the reason.
 7. Existing adjust-fee tests got a reason added (no assertion removed); the bulk fee edit needs a
    reason per row or a common one.
 
+## Browser check (2026-12-03, private stack on wms_m5)
+Every checklist item was clicked through in the admin app and the client portal (own API, admin
+and client containers on `wms_m5`; the shared demo was not touched). Five problems were found and
+fixed, each with a test written first:
+1. **FIN-0022**: Cancel in the weight-settings dialog left the unsaved currency (EUR) on the page.
+   The dialog now reloads the saved values when it closes.
+2. **FIN-0031**: Needs attention did not say why a fee was missing, and the notification showed
+   codes (`weight_settings_incomplete`). The page has a **Why** column and the notification is
+   plain words (`missing-reasons.ts`, `missingValueReason`).
+3. **FIN-0035**: the client order timeline listed the carrier cost edits, and their payload carried
+   the USD cost, the SYP amount and the rate. The client scrubber now drops carrier-cost events and
+   any key containing `carrierCost`.
+4. **FIN-0038**: a loss was written `$-2.00`; it is now `-$2.00 · loss`.
+5. **FIN-0023**: the example of an empty custom policy read `+$ per kg started`; it now says
+   **Not configured**.
+
+Not clicked in the browser: a calculated (not staff-entered) fee staying fixed when the rate
+changes after dispatch. The database test FIN-0032 covers it.
+
 ## Manual check (demo)
 See the checklist in the Milestone 5 PR and PROGRESS-LOG.md.

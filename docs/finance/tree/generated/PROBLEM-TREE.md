@@ -485,7 +485,7 @@ flowchart LR
 - requirement (owner: TARGET.md FIN-0023 (answered, owner P9, 2026-12-02)): Fix it: custom weight thresholds of a pricing group are saved and used (P10).
 - Verification: Unit test of the request body (gate frontend) and of fee calculation per group (gate backend).
 - Test (unit, gate backend): `backend/src/modules/shipping/shipping-fee-policy.unit.spec.ts`: FIN-0023 a group with its own weight thresholds uses them; other groups use the global policy; FIN-0023 a group keeps all three thresholds or none (then the global policy applies)
-- Test (unit, gate frontend): `frontend/src/lib/shipping-fee-rates.unit.spec.ts`: FIN-0023 a custom group sends its own thresholds; the global policy sends none
+- Test (unit, gate frontend): `frontend/src/lib/shipping-fee-rates.unit.spec.ts`: FIN-0023 a custom group sends its own thresholds; the global policy sends none; FIN-0023 an incomplete custom policy example says not configured, never "+$ per kg"
 
 ### FIN-0024 Approval blocked when weight settings are incomplete
 
@@ -526,6 +526,8 @@ flowchart LR
 - defect (code: backend/src/modules/shipping/shipping-fee.service.ts:259-311): Non-lock path returns {applied:false, reason} and stores nothing.
 - Verification: Finance database suite (gate backend-db, FIN-0007): one case per skip reason.
 - Test (integration, gate backend-db, test:integration:finance): `backend/src/integration-tests/finance/finance-m5.cases.ts`: FIN-0031 every fee skip reason is stored on the order marker
+- Test (unit, gate backend): `backend/src/common/finance/missing-reasons.unit.spec.ts`: FIN-0031 every shipping fee skip reason has a plain sentence, never a code; FIN-0031 the same code means different things for the fee and the carrier cost; FIN-0031 an unknown or empty reason gives no text
+- Test (unit, gate frontend): `frontend/src/lib/shipping-fee-rates.unit.spec.ts`: FIN-0031 Needs attention says why the fee or carrier cost is missing, in plain words
 
 ### FIN-0026 Fee on create: Admin OMS create page (EP-01)
 
@@ -633,6 +635,7 @@ flowchart LR
 - capability (code: backend/src/modules/oms/oms-orders.service.ts:2985): Manual override stored in rawResultMeta.
 - Verification: Unit tests (gate backend) for the rule.
 - Test (unit, gate backend): `backend/src/common/finance/carrier-cost.unit.spec.ts`: FIN-0035 a manual cost wins over the carrier value and names its source; FIN-0035 an older manual cost kept in the shipment metadata is still read; FIN-0035 no cost at all is reported as missing, never as 0
+- Test (unit, gate backend): `backend/src/modules/client-portal/shared/client-payload-scrub.unit.spec.ts`: FIN-0035 the client timeline never shows carrier cost edits, their cost or their rate
 
 ### FIN-0213 Carrier cost in SYP kept with its USD equivalent and rate
 
@@ -699,6 +702,7 @@ flowchart LR
 - capability (code: backend/src/modules/billing/on-demand/billing-on-demand.service.ts:884-888): Margin computed inside on-demand breakdown only.
 - Verification: Unit tests (gate backend) for the rule with the target example.
 - Test (unit, gate backend): `backend/src/common/finance/carrier-cost.unit.spec.ts`: FIN-0038 margin = shipping fee - carrier cost with the target example (3 - 2 = 1; x10 = 30 / 20 / 10); FIN-0038 a carrier cost above the fee is a visible loss; no cost means no margin
+- Test (unit, gate frontend): `frontend/src/lib/shipping-fee-rates.unit.spec.ts`: FIN-0038 a negative margin is written -$2.00 and marked as a loss
 
 ### FIN-0039 Admin fee and carrier cost edits carry a reason and audit
 

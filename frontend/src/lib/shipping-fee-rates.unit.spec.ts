@@ -1,13 +1,16 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  additionalChargeText,
   carrierCostLine,
   groupRequestBody,
   hasFeeReason,
+  marginText,
   missingWeightSettings,
   settingsFormFromServer,
   weightPolicyLabel,
 } from './shipping-fee-rates';
+import { missingValueReason } from './missing-values';
 
 const EMPTY = { currency: 'USD', baseWeightKg: null, incrementKg: null, incrementCharge: null };
 
@@ -64,5 +67,29 @@ describe('Milestone 5: Shipping Fee Rates page (FIN-0022, FIN-0023)', () => {
       '300.00 SYP · rate needed',
     );
     expect(carrierCostLine(null, 'en')).toBe('Missing');
+  });
+
+  it('FIN-0031 Needs attention says why the fee or carrier cost is missing, in plain words', () => {
+    expect(missingValueReason({ field: 'shipping_fee', reason: 'weight_settings_incomplete' }, false)).toBe(
+      'The global weight policy is not configured',
+    );
+    expect(missingValueReason({ field: 'carrier_cost', reason: 'no_rate' }, false)).toBe(
+      'The SYP cost has no exchange rate yet',
+    );
+    expect(missingValueReason({ field: 'shipping_fee', reason: 'no_rate' }, true)).toBe('لا توجد مجموعة أسعار تغطي الوجهة');
+    expect(missingValueReason({ field: 'shipping_fee', reason: null }, false)).toBe('—');
+  });
+
+  it('FIN-0023 an incomplete custom policy example says not configured, never "+$ per kg"', () => {
+    expect(additionalChargeText('', '', 'en')).toBe('Not configured');
+    expect(additionalChargeText('1', '', 'en')).toBe('Not configured');
+    expect(additionalChargeText(null, '1', 'ar')).toBe('غير مُعدّ');
+    expect(additionalChargeText('1', '0.5', 'en')).toBe('+$1 per 0.5 kg started');
+  });
+
+  it('FIN-0038 a negative margin is written -$2.00 and marked as a loss', () => {
+    expect(marginText({ margin: '-2.00', loss: true }, 'en')).toBe('-$2.00 · loss');
+    expect(marginText({ margin: '5.00', loss: false }, 'en')).toBe('$5.00');
+    expect(marginText({ margin: '-2.00', loss: true }, 'ar')).toBe('-$2.00 · خسارة');
   });
 });

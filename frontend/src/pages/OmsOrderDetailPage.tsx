@@ -20,7 +20,7 @@ import { useAuth } from '../auth/AuthContext';
 import { hasFinanceLevel } from '../lib/finance-access';
 import { OmsEditShippingFeeModal } from '../components/oms/OmsEditShippingFeeModal';
 import { OmsCarrierCostModal } from '../components/oms/OmsCarrierCostModal';
-import { carrierCostLine } from '../lib/shipping-fee-rates';
+import { carrierCostLine, marginText } from '../lib/shipping-fee-rates';
 import { CancelShipmentModal } from '../components/oms/CancelShipmentModal';
 import { QK } from '../constants/query-keys';
 import {
@@ -946,8 +946,7 @@ export function OmsOrderDetailPage() {
                     value={
                       order.shippingMargin?.margin != null ? (
                         <span className={order.shippingMargin.loss ? 'font-semibold text-red-700' : 'font-semibold'}>
-                          ${order.shippingMargin.margin}
-                          {order.shippingMargin.loss ? ' · loss' : ''}
+                          {marginText(order.shippingMargin, 'en')}
                         </span>
                       ) : (
                         <span className="text-text-muted">No carrier cost yet</span>

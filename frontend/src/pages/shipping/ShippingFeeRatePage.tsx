@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { FormEvent, useEffect, useMemo, useRef, useState } from 'react';
+import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, Navigate } from 'react-router-dom';
 import { Drawer } from '@ds';
 
@@ -12,6 +12,7 @@ import { useToast } from '../../components/ToastProvider';
 import { defaultHomePath } from '../../lib/rbac';
 import { useWmsTranslation } from '../../lib/ui-i18n';
 import {
+  additionalChargeText,
   groupPolicyFromServer,
   groupRequestBody,
   missingWeightSettings,
@@ -135,7 +136,9 @@ export function ShippingFeeRatePage() {
   const [externalCurrency, setExternalCurrency] = useState('');
   const [showSettingsModal, setShowSettingsModal] = useState(false);
 
-  useEffect(() => {
+  // FIN-0022: the form always shows what the backend has saved; closing the dialog without
+  // saving puts the saved values back (an unsaved edit never shows elsewhere on the page).
+  const loadSettingsForm = useCallback(() => {
     const s = configQuery.data?.settings;
     if (!s) return;
     setCurrency(s.currency || 'USD');
@@ -146,6 +149,11 @@ export function ShippingFeeRatePage() {
     setExternalPerKg(s.externalPerKg ?? '');
     setExternalCurrency(s.externalCurrency ?? '');
   }, [configQuery.data?.settings]);
+  useEffect(() => loadSettingsForm(), [loadSettingsForm]);
+  const closeSettingsModal = () => {
+    setShowSettingsModal(false);
+    loadSettingsForm();
+  };
 
   // FIN-0022: what the backend really has saved (null values = not configured).
   const savedSettings = configQuery.data?.settings;
@@ -1883,11 +1891,11 @@ export function ShippingFeeRatePage() {
                   <div className="flex justify-between">
                     <span className="text-text-muted">{t(['Additional charge', 'الكلفة الإضافية'])}</span>
                     <strong className="text-text-strong">
-                      {policyMode === 'custom' || settingsReady
-                        ? `+$${policyMode === 'custom' ? customStepCharge : savedSettings?.incrementCharge} per ${
-                            policyMode === 'custom' ? customStepWeight : savedSettings?.incrementKg
-                          } kg started`
-                        : t(['Not configured', 'غير مُعدّ'])}
+                      {policyMode === 'custom'
+                        ? additionalChargeText(customStepCharge, customStepWeight, lang)
+                        : settingsReady
+                          ? additionalChargeText(savedSettings?.incrementCharge, savedSettings?.incrementKg, lang)
+                          : t(['Not configured', 'غير مُعدّ'])}
                     </strong>
                   </div>
                 </div>
@@ -1981,7 +1989,7 @@ export function ShippingFeeRatePage() {
               </h3>
               <button
                 type="button"
-                onClick={() => setShowSettingsModal(false)}
+                onClick={closeSettingsModal}
                 className="text-text-muted hover:text-text-strong font-bold"
               >
                 ✕
@@ -2022,7 +2030,7 @@ export function ShippingFeeRatePage() {
               </div>
 
               <div className="flex justify-end gap-2 pt-3 border-t border-border-subtle">
-                <Button variant="secondary" onClick={() => setShowSettingsModal(false)}>
+                <Button variant="secondary" onClick={closeSettingsModal}>
                   {t(['Cancel', 'إلغاء'])}
                 </Button>
                 <Button variant="primary" type="submit" disabled={saveSettings.isPending}>

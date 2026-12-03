@@ -1283,7 +1283,8 @@ window.PROBLEM_TREE = {
      "kind": "unit",
      "gate": "frontend",
      "cases": [
-      "FIN-0023 a custom group sends its own thresholds; the global policy sends none"
+      "FIN-0023 a custom group sends its own thresholds; the global policy sends none",
+      "FIN-0023 an incomplete custom policy example says not configured, never \"+$ per kg\""
      ]
     }
    ],
@@ -1464,6 +1465,24 @@ window.PROBLEM_TREE = {
      "script": "test:integration:finance",
      "cases": [
       "FIN-0031 every fee skip reason is stored on the order marker"
+     ]
+    },
+    {
+     "file": "backend/src/common/finance/missing-reasons.unit.spec.ts",
+     "kind": "unit",
+     "gate": "backend",
+     "cases": [
+      "FIN-0031 every shipping fee skip reason has a plain sentence, never a code",
+      "FIN-0031 the same code means different things for the fee and the carrier cost",
+      "FIN-0031 an unknown or empty reason gives no text"
+     ]
+    },
+    {
+     "file": "frontend/src/lib/shipping-fee-rates.unit.spec.ts",
+     "kind": "unit",
+     "gate": "frontend",
+     "cases": [
+      "FIN-0031 Needs attention says why the fee or carrier cost is missing, in plain words"
      ]
     }
    ],
@@ -1948,6 +1967,14 @@ window.PROBLEM_TREE = {
       "FIN-0035 an older manual cost kept in the shipment metadata is still read",
       "FIN-0035 no cost at all is reported as missing, never as 0"
      ]
+    },
+    {
+     "file": "backend/src/modules/client-portal/shared/client-payload-scrub.unit.spec.ts",
+     "kind": "unit",
+     "gate": "backend",
+     "cases": [
+      "FIN-0035 the client timeline never shows carrier cost edits, their cost or their rate"
+     ]
     }
    ],
    "notes": "",
@@ -2240,6 +2267,14 @@ window.PROBLEM_TREE = {
      "cases": [
       "FIN-0038 margin = shipping fee - carrier cost with the target example (3 - 2 = 1; x10 = 30 / 20 / 10)",
       "FIN-0038 a carrier cost above the fee is a visible loss; no cost means no margin"
+     ]
+    },
+    {
+     "file": "frontend/src/lib/shipping-fee-rates.unit.spec.ts",
+     "kind": "unit",
+     "gate": "frontend",
+     "cases": [
+      "FIN-0038 a negative margin is written -$2.00 and marked as a loss"
      ]
     }
    ],

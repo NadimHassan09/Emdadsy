@@ -21,6 +21,25 @@ there and the test runs that prove it (Definition of Done points 2, 3 and 5).
 ```
 
 
+## 2026-12-03: Milestone 5 checked in the browser; five problems fixed
+- How: every checklist item was clicked through in the admin app and the client portal on a private
+  stack (own API, admin and client containers on `wms_m5`); the shared demo was not touched.
+- Found and fixed (test written first for each, details in `milestones/M5-TEST-PLAN.md`):
+  FIN-0022 Cancel left the unsaved currency on the page; FIN-0031 Needs attention had no reason and
+  the notification showed codes (now a Why column and plain words); FIN-0035 the client order
+  timeline carried the carrier cost edits with their USD cost, SYP amount and rate (the client
+  scrubber now drops those events and any `*carrierCost*` key); FIN-0038 a loss was written `$-2.00`
+  (now `-$2.00 · loss`); FIN-0023 an empty custom policy example read `+$ per kg started` (now
+  Not configured).
+- Tests added: `missing-reasons.unit.spec.ts` (3), one case in `client-payload-scrub.unit.spec.ts`,
+  three in admin `shipping-fee-rates.unit.spec.ts`. Each failed first.
+- Runs: client portal unit 261 passed (1 skipped); common/finance, finance, shipping 438 passed;
+  finance database suite 22/22 (after moving aside two rate groups made during the browser check, which clash with the fixtures; restored afterwards); backend tsc clean; admin tsc clean and vitest 346/346; client tsc
+  clean; tree valid, self-tests 16/16.
+- Not clicked: a calculated (not staff-entered) fee staying fixed when the rate changes after
+  dispatch (database test FIN-0032 covers it). Still open: the client timeline shows the staff
+  reason of a shipping fee edit (not cost data; left as is).
+
 ## 2026-12-03: Milestone 5 implemented locally (shipping fee and carrier cost)
 - Leaves: FIN-0022, FIN-0023, FIN-0024, FIN-0031, FIN-0026..FIN-0030, FIN-0032, FIN-0033,
   FIN-0035, FIN-0213, FIN-0036, FIN-0037, FIN-0038, FIN-0039. Delegated decisions: D-029.

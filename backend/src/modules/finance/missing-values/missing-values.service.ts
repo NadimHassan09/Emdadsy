@@ -12,6 +12,7 @@ import { AuthPrincipal } from '../../../common/auth/current-user.types';
 import { FINANCE_LEVEL_ROLES, assertFinanceLevel } from '../../../common/auth/finance-level.guard';
 import { CompanyAccessService } from '../../../common/company-access/company-access.service';
 import { FINANCE_AUDIT_ACTIONS, recordFinanceAudit } from '../../../common/finance/finance-audit';
+import { missingReasonText } from '../../../common/finance/missing-reasons';
 import { PrismaService } from '../../../common/prisma/prisma.service';
 import { withTenantRls } from '../../../common/prisma/tenant-rls';
 import { getMissingValueField, listMissingValueFields } from './missing-value-fields';
@@ -72,12 +73,15 @@ export async function flagMissingValue(
   });
   if (staff.length) {
     const what = input.entityLabel ?? input.entityId.slice(0, 8);
+    // FIN-0031: plain words, never codes (the field's label and why it is missing).
+    const label = getMissingValueField(input.entityType, input.field)?.label.en ?? input.field;
+    const why = missingReasonText(input.field, input.reason) ?? input.reason;
     await tx.notification.createMany({
       data: staff.map((u) => ({
         userId: u.id,
         type: MISSING_VALUE_NOTIFICATION_TYPE,
         title: 'Financial value missing',
-        body: `${what}: ${input.field} was missing${input.reason ? ` (${input.reason})` : ''}; ${
+        body: `${what}: ${label} was missing${why ? ` (${why})` : ''}; ${
           input.defaultValue == null ? 'no value was used' : 'a default was used'
         }. Correct it in Finance > Needs attention.`,
         referenceType: 'finance_missing_value',

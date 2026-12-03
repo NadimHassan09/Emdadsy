@@ -126,6 +126,26 @@ export function carrierCostLine(c: CarrierCostView | null | undefined, lang: Lan
   return `$${c.usd} · ${source}`;
 }
 
+/** FIN-0023: the "Additional charge" line of the example; an incomplete policy is not configured. */
+export function additionalChargeText(
+  charge: string | number | null | undefined,
+  stepKg: string | number | null | undefined,
+  lang: Lang,
+): string {
+  if (blank(charge == null ? null : String(charge)) || blank(stepKg == null ? null : String(stepKg))) {
+    return lang === 'ar' ? 'غير مُعدّ' : 'Not configured';
+  }
+  return lang === 'ar' ? `+$${charge} لكل ${stepKg} كغ تبدأ` : `+$${charge} per ${stepKg} kg started`;
+}
+
+/** FIN-0038: shipping margin as money, sign before the dollar (-$2.00), with the loss flag. */
+export function marginText(m: { margin: string | number | null; loss: boolean }, lang: Lang): string {
+  if (m.margin == null) return '—';
+  const n = Number(m.margin);
+  const money = `${n < 0 ? '-' : ''}$${Math.abs(n).toFixed(2)}`;
+  return m.loss ? `${money} · ${lang === 'ar' ? 'خسارة' : 'loss'}` : money;
+}
+
 /** FIN-0039: a shipping fee change needs a reason of at least 3 characters (as the backend). */
 export function hasFeeReason(reason: string | null | undefined): boolean {
   return (reason ?? '').trim().length >= 3;

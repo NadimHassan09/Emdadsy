@@ -31,3 +31,26 @@ export function editLinkForMissingValue(
   }
   return null;
 }
+
+/** FIN-0031: why the value is missing, in plain words (the same code can differ per field). */
+const REASONS: Record<string, Record<string, { en: string; ar: string }>> = {
+  shipping_fee: {
+    no_configuration: { en: 'No shipping fee rates are set up', ar: 'لم يتم إعداد أسعار رسوم الشحن' },
+    weight_settings_incomplete: { en: 'The global weight policy is not configured', ar: 'سياسة الوزن العامة غير مُعدّة' },
+    no_rate: { en: 'No rate group covers the destination', ar: 'لا توجد مجموعة أسعار تغطي الوجهة' },
+    missing_weight: { en: 'A product on the order has no weight', ar: 'منتج في الطلب بلا وزن' },
+    currency_mismatch: { en: 'The order currency is not USD', ar: 'عملة الطلب ليست الدولار' },
+  },
+  carrier_cost: {
+    no_cost: { en: 'The carrier has not sent a cost', ar: 'لم ترسل شركة الشحن التكلفة' },
+    no_rate: { en: 'The SYP cost has no exchange rate yet', ar: 'تكلفة الليرة السورية بلا سعر صرف بعد' },
+    no_shipment: { en: 'The order has no carrier shipment', ar: 'لا توجد شحنة لدى شركة الشحن' },
+  },
+};
+
+export function missingValueReason(row: { field: string; reason?: string | null }, isArabic: boolean): string {
+  if (!row.reason) return '—';
+  const text = REASONS[row.field]?.[row.reason];
+  if (!text) return row.reason;
+  return isArabic ? text.ar : text.en;
+}
