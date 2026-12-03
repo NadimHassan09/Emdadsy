@@ -5398,7 +5398,8 @@
           "script": "test:integration:finance",
           "cases": [
             "FIN-0189 each blocking condition refuses the deletion and is named",
-            "FIN-0189 an order whose stock was exactly put back may be deleted; its outbound and ledger stay"
+            "FIN-0189 an order whose stock was exactly put back may be deleted; its outbound and ledger stay",
+            "FIN-0189 an outbound linked to an OMS order cannot be deleted on its own; the refusal names the OMS order"
           ]
         },
         {

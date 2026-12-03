@@ -2004,7 +2004,7 @@ flowchart LR
 - requirement (owner: TARGET.md Q-31 (answered, owner P9, 2026-12-02)): Yes: deletable when every dispatch movement was exactly reversed; the outbound and its ledger stay.
 - Verification: Finance database suite (gate backend-db, FIN-0007): one refused case per condition; one allowed case.
 - Test (unit, gate backend): `backend/src/modules/oms/m14-order-deletion.unit.spec.ts`: FIN-0189 a clean cancelled order has no blocker; FIN-0189 each blocking condition is named on its own; FIN-0189 a pending or invalidated COD alone does not block (it is removed with the order); FIN-0189 Q-31: stock exactly put back counts as restored; partial or elsewhere does not
-- Test (integration, gate backend-db, test:integration:finance): `backend/src/integration-tests/finance/finance-m14.cases.ts`: FIN-0189 each blocking condition refuses the deletion and is named; FIN-0189 an order whose stock was exactly put back may be deleted; its outbound and ledger stay
+- Test (integration, gate backend-db, test:integration:finance): `backend/src/integration-tests/finance/finance-m14.cases.ts`: FIN-0189 each blocking condition refuses the deletion and is named; FIN-0189 an order whose stock was exactly put back may be deleted; its outbound and ledger stay; FIN-0189 an outbound linked to an OMS order cannot be deleted on its own; the refusal names the OMS order
 - Test (unit, gate frontend): `frontend/src/components/oms/m14-delete-permanently.unit.spec.tsx`: FIN-0189 a blocked order names the blocking condition and offers no delete
 - Test (e2e, gate e2e): `frontend/e2e/flows/m14-delete-cancelled-orders.spec.ts`: FIN-0189 a cancelled order whose stock left the warehouse cannot be deleted; the dialog names why
 

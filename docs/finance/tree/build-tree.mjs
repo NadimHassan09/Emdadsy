@@ -309,6 +309,7 @@ const TESTS = {
     db14([
       'FIN-0189 each blocking condition refuses the deletion and is named',
       'FIN-0189 an order whose stock was exactly put back may be deleted; its outbound and ledger stay',
+      'FIN-0189 an outbound linked to an OMS order cannot be deleted on its own; the refusal names the OMS order',
     ]),
     { file: M14FE, kind: 'unit', gate: 'frontend', cases: [
       'FIN-0189 a blocked order names the blocking condition and offers no delete',

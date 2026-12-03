@@ -11,6 +11,7 @@ import { Prisma, PrismaClient, UserRole } from '@prisma/client';
 import { AuditLogService } from '../../common/audit/audit-log.service';
 import { CompanyAccessService } from '../../common/company-access/company-access.service';
 import { OmsOrderDeletionService } from '../../modules/oms/oms-order-deletion.service';
+import { OutboundService } from '../../modules/outbound/outbound.service';
 
 import { FINANCE_TEST_COMPANY_ID, seedAdminId } from './finance-fixtures';
 
@@ -383,7 +384,24 @@ export function m14Cases(prisma: PrismaClient): Case[] {
     }
   }
 
+  async function outboundOfOmsOrderNotDeletable() {
+    const f = await createCancelledOrder({ outbound: true });
+    try {
+      const outbound = new OutboundService(
+        prisma as never, null as never, null as never, null as never, null as never, null as never,
+        realtime, null as never, new CompanyAccessService(prisma as never),
+        new AuditLogService(prisma as never, realtime), null as never, null as never,
+      );
+      await refused(outbound.remove(f.outboundId!, await staff('super_admin')), 409, /belongs to OMS order .*Delete the OMS order permanently/);
+      assert.equal(await prisma.outboundOrder.count({ where: { id: f.outboundId! } }), 1, 'the outbound is still there');
+      assert.equal(await prisma.omsOrder.findUniqueOrThrow({ where: { id: f.orderId } }).then((o) => o.outboundOrderId), f.outboundId);
+    } finally {
+      await f.cleanup();
+    }
+  }
+
   return [
+    { name: 'FIN-0189 an outbound linked to an OMS order cannot be deleted on its own; the refusal names the OMS order', run: outboundOfOmsOrderNotDeletable },
     { name: 'FIN-0191 only super_admin and wh_manager may delete permanently; other roles are refused and nothing changes', run: onlyManagersDelete },
     { name: 'FIN-0191 a permanent deletion without a reason is refused', run: reasonRequired },
     { name: 'FIN-0189 each blocking condition refuses the deletion and is named', run: eachConditionBlocks },
