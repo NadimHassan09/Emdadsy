@@ -275,10 +275,11 @@ export function m6Cases(prisma: PrismaClient): Case[] {
           assert.equal(view.updates.enabled, true);
           assert.equal(view.updates.missedCount, 1, 'the missed event is shown');
           assert.equal((await orderRow(f)).status, 'out_for_delivery', 'the missed event is not replayed');
-          const audit = await prisma.auditLog.count({
-            where: { resourceId: f.orderId, action: { in: ['OMS_CARRIER_UPDATES_DISABLED', 'OMS_CARRIER_UPDATES_ENABLED'] } },
-          });
-          assert.equal(audit, 2);
+          const audit = await prisma.$queryRaw<{ action: string }[]>`
+            SELECT action FROM audit_logs
+            WHERE resource_id = ${f.orderId}::uuid
+              AND action IN ('OMS_CARRIER_UPDATES_DISABLED', 'OMS_CARRIER_UPDATES_ENABLED')`;
+          assert.equal(audit.length, 2);
         } finally {
           await f.cleanup();
         }
