@@ -5639,7 +5639,8 @@ window.PROBLEM_TREE = {
      "gate": "backend-db",
      "script": "test:integration:finance",
      "cases": [
-      "FIN-0080 a delivered COD order is eligible only while its COD is Available; Pending again removes it"
+      "FIN-0080 a delivered COD order is eligible only while its COD is Available; Pending again removes it",
+      "FIN-0080 the Milestone 10 eligibility source gives the fixed amounts and the COD fee, leaves out an item on a settlement line and still resolves it"
      ]
     },
     {

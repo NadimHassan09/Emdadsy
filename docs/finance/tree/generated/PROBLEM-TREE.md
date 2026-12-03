@@ -1418,7 +1418,7 @@ flowchart LR
 - requirement (owner: TARGET.md R-011): Staff may move COD back to Pending; it then stops being eligible (see FIN-0106 while in a settlement).
 - Verification: Finance database suite (gate backend-db, FIN-0007).
 - Test (unit, gate backend): `backend/src/modules/finance/eligibility/eligibility-rules.unit.spec.ts`: FIN-0080 a delivered COD order is eligible only with Available COD, from the later of delivery and Available; FIN-0080 a delivered COD order with %s COD is not eligible (%s); FIN-0080 a delivered COD order without a COD record is not eligible (Retry COD first); FIN-0080 a delivered prepaid or credit order is eligible from delivery, without COD; FIN-0080 orders still in progress are never eligible
-- Test (integration, gate backend-db, test:integration:finance): `backend/src/integration-tests/finance/finance-m9.cases.ts`: FIN-0080 a delivered COD order is eligible only while its COD is Available; Pending again removes it
+- Test (integration, gate backend-db, test:integration:finance): `backend/src/integration-tests/finance/finance-m9.cases.ts`: FIN-0080 a delivered COD order is eligible only while its COD is Available; Pending again removes it; FIN-0080 the Milestone 10 eligibility source gives the fixed amounts and the COD fee, leaves out an item on a settlement line and still resolves it
 - Test (unit, gate frontend): `frontend/src/pages/finance/m9-eligible-items.unit.spec.tsx`: FIN-0080 FIN-0081 FIN-0184 the page lists eligible items with fee and COD, and excluded orders with the reason; it has no action button
 - Test (e2e, gate e2e): `frontend/e2e/flows/m9-eligible-items.spec.ts`: FIN-0080 FIN-0078 a delivered COD order becomes eligible only once its COD is Available; the inbound that stocked it is eligible
 

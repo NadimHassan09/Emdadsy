@@ -864,6 +864,15 @@ Rules:
   /finance/eligibility?companyId&from&to`, finance `read`: super_admin, wh_manager, finance, viewer;
   same roles for the page): read only, eligible items with totals, plus up to 100 recent orders that are
   not eligible with the reason; it writes nothing (no fee snapshot is created by reading).
+  (9) **Milestone 10 contract** (`settlements/eligibility-source.ts`, merged with part A): the adapter
+  `Milestone9EligibilitySource` (exported by `FinanceModule`; part B wires it with `useExisting`)
+  implements `EligibilitySource`: `list` returns eligible order items plus every subscription cycle that
+  started (`subscription_cycle`, `billing_cycle`), without items on a settlement line that is not
+  removed; `resolve` returns an item whether or not it is on a line (refresh and review), or null when
+  no longer eligible; the COD fee is the current Available COD x the COD % fixed in the fee snapshot,
+  half-up to 2 decimals; the carrier cost is the USD cost of the active carrier shipment (null when
+  unknown); an item without a fixed fee carries no `fulfillmentFee` and its `ruleSnapshot.flags` says
+  why; an item without a known moment uses its departure or fee-fixing time and is flagged.
 - Approved by / date: delegated by the owner's working rule D-024, 2026-12-03.
 
 ## D-070 Milestone 10 part A delegated decisions (settlement foundation)

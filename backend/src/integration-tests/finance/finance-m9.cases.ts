@@ -16,7 +16,9 @@ import { fixFeeWhenInboundCompleted } from '../../modules/billing/plan/plan-stor
 import { CodRecordsService } from '../../modules/cod/cod-records.service';
 import { CompaniesService } from '../../modules/companies/companies.service';
 import { EligibilityService, type EligibleItem } from '../../modules/finance/eligibility/eligibility.service';
+import { Milestone9EligibilitySource } from '../../modules/finance/eligibility/settlement-eligibility.source';
 import { OmsOutboundSyncService } from '../../modules/oms/oms-outbound-sync.service';
+import { SettlementsService } from '../../modules/settlements/settlements.service';
 
 import { seedAdminId } from './finance-fixtures';
 import { planInput } from './finance-m8.cases';
@@ -142,6 +144,9 @@ export function m9Cases(prisma: PrismaClient): Case[] {
     });
     return rec.id;
   }
+
+  const source = new Milestone9EligibilitySource(prisma as never, eligibility);
+  const settlements = new SettlementsService(prisma as never, access, source);
 
   const ids = (items: EligibleItem[]) => items.map((i) => `${i.kind}:${i.sourceId}`).sort();
 
@@ -398,6 +403,60 @@ export function m9Cases(prisma: PrismaClient): Case[] {
           assert.equal(await prisma.orderFeeSnapshot.count({ where: { companyId: c.companyId } }), 1, 'no snapshot created by reading');
         } finally {
           await c.cleanup();
+        }
+      },
+    },
+    {
+      name: 'FIN-0080 the Milestone 10 eligibility source gives the fixed amounts and the COD fee, leaves out an item on a settlement line and still resolves it',
+      run: async () => {
+        const c = await newCompany();
+        const before = process.env.FINANCE_SETTLEMENTS_ENABLED;
+        process.env.FINANCE_SETTLEMENTS_ENABLED = 'true';
+        try {
+          const o = await dispatchedOms(c, 'COD');
+          const codId = (await deliver(c, o.omsId))!;
+          await cod.setStatus(codId, await staff('finance'), 'available');
+          const cancelled = await dispatchedOms(c, 'PREPAID');
+          await prisma.omsOrder.update({ where: { id: cancelled.omsId }, data: { status: 'cancelled' } });
+
+          const listed = await source.list(c.companyId);
+          const order = listed.find((i) => i.sourceId === o.omsId)!;
+          assert.ok(order, 'the Available COD order is listed');
+          assert.deepEqual(
+            {
+              lineType: order.lineType,
+              sourceType: order.sourceType,
+              codRecordId: order.codRecordId,
+              codAmount: order.codAmount,
+              fulfillmentFee: order.fulfillmentFee,
+              shippingFee: order.shippingFee,
+              codFee: order.codFee,
+            },
+            // 20.00 x 10% = 2.00; 2 kg / 2 units within the base: 2.00.
+            { lineType: 'oms_order', sourceType: 'oms_order', codRecordId: codId, codAmount: '20.00', fulfillmentFee: '2.00', shippingFee: '4.00', codFee: '2.00' },
+          );
+          assert.equal(listed.some((i) => i.sourceId === cancelled.omsId), false, 'a cancelled order is never listed');
+          assert.equal(listed.filter((i) => i.sourceType === 'billing_cycle').length, 1, 'the first subscription cycle is listed');
+          assert.ok((order.ruleSnapshot.feeSnapshot as { snapshotId?: string } | null)?.snapshotId, 'the fee snapshot travels with the line');
+
+          // The draft builder path: create a draft and add the item (Milestone 10 part A service).
+          const s = await settlements.createDraft(await staff(), { companyId: c.companyId });
+          await settlements.addItems(await staff(), s.id, [{ sourceType: 'oms_order', sourceId: o.omsId }]);
+          const line = await prisma.settlementLine.findFirstOrThrow({ where: { settlementId: s.id, sourceId: o.omsId } });
+          assert.equal(line.codFee.toFixed(2), '2.00');
+          assert.equal(line.fulfillmentFee.toFixed(2), '2.00');
+
+          const after = await source.list(c.companyId);
+          assert.equal(after.some((i) => i.sourceId === o.omsId), false, 'an item on an active line is not listed again');
+          const resolved = await source.resolve(c.companyId, { sourceType: 'oms_order', sourceId: o.omsId });
+          assert.equal(resolved?.codAmount, '20.00', 'resolve still returns it for refresh and review');
+          assert.equal(await source.resolve(c.companyId, { sourceType: 'oms_order', sourceId: cancelled.omsId }), null);
+        } finally {
+          if (before === undefined) delete process.env.FINANCE_SETTLEMENTS_ENABLED;
+          else process.env.FINANCE_SETTLEMENTS_ENABLED = before;
+          // Settlements and their lines are never deleted (D-010): the company is archived with them.
+          await prisma.billingPlan.updateMany({ where: { companyId: c.companyId }, data: { active: false } });
+          await prisma.company.update({ where: { id: c.companyId }, data: { status: 'archived' } });
         }
       },
     },

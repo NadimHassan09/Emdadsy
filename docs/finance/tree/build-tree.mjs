@@ -290,7 +290,10 @@ const TESTS = {
       'FIN-0080 a delivered prepaid or credit order is eligible from delivery, without COD',
       'FIN-0080 orders still in progress are never eligible',
     ] },
-    db9(['FIN-0080 a delivered COD order is eligible only while its COD is Available; Pending again removes it']),
+    db9([
+      'FIN-0080 a delivered COD order is eligible only while its COD is Available; Pending again removes it',
+      'FIN-0080 the Milestone 10 eligibility source gives the fixed amounts and the COD fee, leaves out an item on a settlement line and still resolves it',
+    ]),
     { file: M9FE, kind: 'unit', gate: 'frontend', cases: ['FIN-0080 FIN-0081 FIN-0184 the page lists eligible items with fee and COD, and excluded orders with the reason; it has no action button'] },
     flow9(['FIN-0080 FIN-0078 a delivered COD order becomes eligible only once its COD is Available; the inbound that stocked it is eligible']),
   ],
