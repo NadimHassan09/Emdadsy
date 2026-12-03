@@ -43,7 +43,8 @@ export class BillingCycleProcessorService {
     }
   }
 
-  async processExpiredCycles(): Promise<number> {
+  /** `companyId` limits a run to one company (the finance database suite uses it). */
+  async processExpiredCycles(opts: { companyId?: string } = {}): Promise<number> {
     const cutoverPolicy = await this.prisma.financialPolicy.findUnique({
       where: { key: 'cutover_active' },
       select: { value: true },
@@ -58,6 +59,7 @@ export class BillingCycleProcessorService {
       where: {
         status: { in: ['active', 'renewed'] },
         endsAt: { lte: now },
+        ...(opts.companyId ? { companyId: opts.companyId } : {}),
       },
       select: {
         id: true,
@@ -114,8 +116,10 @@ export class BillingCycleProcessorService {
         if (shouldAutoRenew) {
           const next = await this.billingCycles.createNextCycleFromPlan(tx, cycle);
           if (next) {
-            await tx.company.update({
-              where: { id: cycle.companyId },
+            // FIN-0083 (Q-39): the subscription keeps accruing while the company is suspended,
+            // but a renewal only lifts the billing restriction, never a suspension.
+            await tx.company.updateMany({
+              where: { id: cycle.companyId, status: { in: [CompanyStatus.active, CompanyStatus.restricted] } },
               data: { status: CompanyStatus.active },
             });
             renewedCompanyId = cycle.companyId;
@@ -127,8 +131,9 @@ export class BillingCycleProcessorService {
           }
         }
 
-        await tx.company.update({
-          where: { id: cycle.companyId },
+        // FIN-0083: a suspended (or paused) company keeps its status; only an active one is restricted.
+        await tx.company.updateMany({
+          where: { id: cycle.companyId, status: CompanyStatus.active },
           data: { status: CompanyStatus.restricted },
         });
         this.log.warn(

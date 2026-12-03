@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Alert, Card, ListPageHeader, Skeleton } from '@ds';
 import { BillingApi } from '../../api/billing';
 import { VolumeAllocationPanel } from '../../components/billing/VolumeAllocationPanel';
+import { describeRule } from '../../lib/billing-plan-form';
 import { Button } from '../../components/Button';
 import { DataTable, type Column } from '../../components/DataTable';
 import { StatusBadge } from '../../components/StatusBadge';
@@ -157,7 +158,7 @@ export function BillingPlanDetailPage() {
           canMutate ? (
             <div className="flex flex-wrap gap-2">
               {!plan ? (
-                <Button variant="brand" onClick={() => navigate('/billing/plans/new')}>
+                <Button variant="brand" onClick={() => navigate(`/billing/plans/${clientId}/edit`)}>
                   Create plan
                 </Button>
               ) : (
@@ -208,7 +209,7 @@ export function BillingPlanDetailPage() {
         <div className="rounded-xl border border-dashed border-border-strong bg-surface-sunken p-6 text-center">
           <p className="text-sm text-text-body">This client has no billing plan yet.</p>
           {canMutate ? (
-            <Button className="mt-3" variant="brand" onClick={() => navigate('/billing/plans/new')}>
+            <Button className="mt-3" variant="brand" onClick={() => navigate(`/billing/plans/${clientId}/edit`)}>
               Create billing plan
             </Button>
           ) : null}
@@ -247,30 +248,15 @@ export function BillingPlanDetailPage() {
             </div>
             <dl className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
               <DetailField label="Client" value={company?.name ?? '—'} />
+              {/* FIN-0129: the Milestone 8 plan (subscription, order fees per type, COD fee). */}
               <DetailField
-                label="Plan type"
-                value={
-                  plan.planType === 'template'
-                    ? `Template${plan.templateName ? ` · ${plan.templateName}` : ''}`
-                    : 'Custom'
-                }
-              />
-              <DetailField
-                label="Reserved volume"
-                value={`${formatDecimal(plan.reservedVolume, 2)} m³`}
-              />
-              <DetailField
-                label="Fixed plan price"
+                label="Subscription per cycle"
                 value={`${formatDecimal(plan.fixedSubscriptionFee)} ${CURRENCY}`}
               />
-              <DetailField
-                label="Inbound order price"
-                value={`${formatDecimal(plan.inboundOrderFee)} ${CURRENCY}`}
-              />
-              <DetailField
-                label="Outbound order price"
-                value={`${formatDecimal(plan.outboundOrderFee)} ${CURRENCY}`}
-              />
+              <DetailField label="COD fee" value={`${formatDecimal(plan.codFeePercent ?? '0', 2)}% of collected COD`} />
+              <DetailField label="Inbound order fee" value={plan.hasRules === false ? 'Not set yet' : describeRule(plan.rules?.inbound)} />
+              <DetailField label="Outbound order fee" value={plan.hasRules === false ? 'Not set yet' : describeRule(plan.rules?.outbound)} />
+              <DetailField label="OMS order fee" value={plan.hasRules === false ? 'Not set yet' : describeRule(plan.rules?.oms)} />
               <DetailField label="Billing cycle" value={`${plan.cycleLengthDays} days`} />
               <DetailField
                 label="Auto-renewal"

@@ -1,7 +1,12 @@
 import { ForbiddenException, Injectable, UnauthorizedException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { PassportStrategy } from '@nestjs/passport';
-import { CompanyStatus, UserRole, UserStatus } from '@prisma/client';
+import { UserRole, UserStatus } from '@prisma/client';
+
+import {
+  canSignInToClientPortal,
+  isClientPortalReadOnly,
+} from '../../../../common/auth/client-portal-account-access';
 import { Request } from 'express';
 import { ExtractJwt, Strategy } from 'passport-jwt';
 
@@ -65,8 +70,9 @@ export class JwtClientStrategy extends PassportStrategy(Strategy, 'jwt-client') 
     if (user.companyId === null || !CLIENT_ROLES.includes(user.role)) {
       throw new UnauthorizedException('Session is no longer valid.');
     }
-    // Immediately lock out users whose company has been suspended/archived/purged.
-    if (!user.company || user.company.status !== CompanyStatus.active) {
+    // Immediately lock out users whose company has been archived/purged/closed. A suspended
+    // company keeps a read-only portal (FIN-0215).
+    if (!user.company || !canSignInToClientPortal(user.company.status)) {
       throw new ForbiddenException('Your account is currently inactive. Please contact support.');
     }
     return {
@@ -76,6 +82,7 @@ export class JwtClientStrategy extends PassportStrategy(Strategy, 'jwt-client') 
       role: user.role as ClientPrincipal['role'],
       companyId: user.companyId,
       companyName: user.company?.name ?? '',
+      readOnly: isClientPortalReadOnly(user.company.status),
     };
   }
 }

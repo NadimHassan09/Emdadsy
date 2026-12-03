@@ -23,9 +23,13 @@ export function bulkCorrectionProblem(
  * and enter the values on the product's edit form, which closes the row.
  */
 export function editLinkForMissingValue(
-  row: Pick<MissingValueRow, 'status' | 'entityType' | 'entityId' | 'field'>,
+  row: Pick<MissingValueRow, 'status' | 'entityType' | 'entityId' | 'field'> & { companyId?: string },
 ): string | null {
   if (row.status !== 'open') return null;
+  // D-030: a plan from before Milestone 8 gets its order fee rates on the plan edit page.
+  if (row.entityType === 'billing_plan' && row.field === 'fee_rules' && row.companyId) {
+    return `/billing/plans/${encodeURIComponent(row.companyId)}/edit`;
+  }
   if (row.entityType === 'product' && row.field === 'measurements') {
     return `/products?edit=${encodeURIComponent(row.entityId)}`;
   }
@@ -40,6 +44,9 @@ const REASONS: Record<string, Record<string, { en: string; ar: string }>> = {
     no_rate: { en: 'No rate group covers the destination', ar: 'لا توجد مجموعة أسعار تغطي الوجهة' },
     missing_weight: { en: 'A product on the order has no weight', ar: 'منتج في الطلب بلا وزن' },
     currency_mismatch: { en: 'The order currency is not USD', ar: 'عملة الطلب ليست الدولار' },
+  },
+  fee_rules: {
+    no_m8_rates: { en: 'The plan needs its Milestone 8 order fee rates', ar: 'الخطة تحتاج أسعار رسوم الطلبات الجديدة' },
   },
   carrier_cost: {
     no_cost: { en: 'The carrier has not sent a cost', ar: 'لم ترسل شركة الشحن التكلفة' },

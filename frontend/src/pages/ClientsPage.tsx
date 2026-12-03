@@ -21,6 +21,14 @@ import { Modal } from '../components/Modal';
 import { SelectField } from '../components/SelectField';
 import { StatusBadge } from '../components/StatusBadge';
 import { TextField } from '../components/TextField';
+import { PlanFields } from '../components/billing/PlanFields';
+import {
+  emptyPlanForm,
+  planPayload,
+  validatePlanForm,
+  type PlanForm,
+  type PlanFormErrors,
+} from '../lib/billing-plan-form';
 import { useToast } from '../components/ToastProvider';
 import { QK } from '../constants/query-keys';
 import { useAuth } from '../auth/AuthContext';
@@ -50,7 +58,7 @@ const STATUS_OPTIONS = [
   { value: 'closed', label: 'Closed' },
 ];
 
-const emptyCreate: CreateCompanyPayload = {
+const emptyCreate: Omit<CreateCompanyPayload, 'plan'> = {
   name: '',
   contactEmail: '',
   tradeName: '',
@@ -109,7 +117,10 @@ export function ClientsPage() {
   const [editRow, setEditRow] = useState<CompanyListRow | null>(null);
   const [lifecycleRow, setLifecycleRow] = useState<CompanyListRow | null>(null);
   const [openActionId, setOpenActionId] = useState<string | null>(null);
-  const [createForm, setCreateForm] = useState<CreateCompanyPayload>(emptyCreate);
+  const [createForm, setCreateForm] = useState<Omit<CreateCompanyPayload, 'plan'>>(emptyCreate);
+  // FIN-0061: the plan is part of company creation.
+  const [planForm, setPlanForm] = useState<PlanForm>(emptyPlanForm);
+  const [planErrors, setPlanErrors] = useState<PlanFormErrors>({});
   const [createErrors, setCreateErrors] = useState<CompanyFormErrors>({});
   const [editErrors, setEditErrors] = useState<CompanyFormErrors>({});
   const [createLogoFile, setCreateLogoFile] = useState<File | null>(null);
@@ -172,6 +183,8 @@ export function ClientsPage() {
       toast.success('Company created.');
       setCreateOpen(false);
       setCreateForm(emptyCreate);
+      setPlanForm(emptyPlanForm());
+      setPlanErrors({});
       setCreateLogoFile(null);
       setCreateErrors({});
       setOpenActionId(null);
@@ -214,6 +227,8 @@ export function ClientsPage() {
   const closeCreate = () => {
     if (!createMut.isPending) {
       setCreateForm(emptyCreate);
+      setPlanForm(emptyPlanForm());
+      setPlanErrors({});
       setCreateLogoFile(null);
       setCreateErrors({});
       setCreateOpen(false);
@@ -242,7 +257,9 @@ export function ClientsPage() {
     };
     const errors = validateCompanyForm(fields, { isArabic, requireCity: true });
     setCreateErrors(errors);
-    if (Object.keys(errors).length > 0) {
+    const pErrors = validatePlanForm(planForm);
+    setPlanErrors(pErrors);
+    if (Object.keys(errors).length > 0 || Object.keys(pErrors).length > 0) {
       toast.error(t('Please fix the highlighted fields.', 'يرجى تصحيح الحقول المحددة.'));
       return;
     }
@@ -256,6 +273,7 @@ export function ClientsPage() {
       ...(clean.contactPhone ? { contactPhone: clean.contactPhone } : {}),
       ...(clean.address ? { address: clean.address } : {}),
       ...(clean.notes ? { notes: clean.notes } : {}),
+      plan: planPayload(planForm),
     });
   };
 
@@ -473,7 +491,7 @@ export function ClientsPage() {
         open={createOpen}
         onClose={closeCreate}
         title={t('New company', 'شركة جديدة')}
-        widthClass="max-w-xl"
+        widthClass="max-w-3xl"
         footer={
           <>
             <Button
@@ -596,6 +614,26 @@ export function ClientsPage() {
               setCreateErrors((err) => ({ ...err, notes: undefined }));
             }}
           />
+          <div className="border-t border-border-subtle pt-3">
+            <h3 className="text-sm font-semibold text-text-strong">{t('Billing plan', 'خطة الفوترة')}</h3>
+            <p className="mb-3 text-xs text-text-muted">
+              {t(
+                'Required: every company has a plan from the start. It can be edited later from Billing > Plans.',
+                'مطلوبة: لكل شركة خطة منذ البداية، ويمكن تعديلها لاحقاً من الفوترة > الخطط.',
+              )}
+            </p>
+            <PlanFields
+              value={planForm}
+              errors={planErrors}
+              isArabic={isArabic}
+              disabled={createMut.isPending}
+              idPrefix="create-plan"
+              onChange={(next) => {
+                setPlanForm(next);
+                setPlanErrors({});
+              }}
+            />
+          </div>
         </form>
       </Modal>
 

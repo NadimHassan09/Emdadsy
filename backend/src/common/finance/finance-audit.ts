@@ -13,6 +13,9 @@ export const FINANCE_AUDIT_ACTIONS = {
   COD_STATUS_CHANGED: 'finance.cod.status_changed',
   COD_ADJUSTED: 'finance.cod.adjusted',
   MISSING_VALUE_CORRECTED: 'finance.missing_value.corrected',
+  // Milestone 8: a plan created with its company (FIN-0061) and a plan price change (FIN-0068).
+  PLAN_CREATED: 'finance.plan.created',
+  PLAN_CHANGED: 'finance.plan.changed',
   SHIPPING_FEE_ADJUSTED: 'finance.shipping_fee.adjusted',
   CARRIER_COST_ADJUSTED: 'finance.carrier_cost.adjusted',
 } as const;

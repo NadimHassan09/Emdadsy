@@ -25,7 +25,8 @@ export function useClientOperationalAccess(isArabic = false) {
     accountStatus,
     daysRemaining,
     isLoading: access.isLoading,
-    isRestricted: accountStatus === 'restricted' || accountStatus === 'no_plan',
+    isRestricted:
+      accountStatus === 'restricted' || accountStatus === 'no_plan' || accountStatus === 'suspended',
     isExpiring: accountStatus === 'expiring',
     restriction,
     actionBlockedReason: restriction.actionBlockedReason,

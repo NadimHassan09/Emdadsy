@@ -8,4 +8,6 @@ export interface ClientPrincipal {
   role: Extract<UserRole, 'client_admin' | 'client_staff'>;
   companyId: string;
   companyName: string;
+  /** FIN-0215: the company is suspended; the portal is read only. */
+  readOnly?: boolean;
 }

@@ -5,11 +5,11 @@
 | Status | Leaves | All nodes |
 | --- | --- | --- |
 | proposed | 0 | 20 |
-| analysing | 91 | 91 |
+| analysing | 77 | 77 |
 | needs-decision | 0 | 0 |
 | ready | 0 | 0 |
-| in-progress | 0 | 0 |
-| done | 47 | 47 |
+| in-progress | 1 | 1 |
+| done | 60 | 60 |
 | dropped | 6 | 7 |
 | **total** | **144** | **165** |
 
@@ -25,11 +25,11 @@ _None._
 
 _None._
 
-## In progress (0)
+## In progress (1)
 
-_None._
+- FIN-0069 Operational gate consistent with "every client has a plan"
 
-## Done (47)
+## Done (60)
 
 - FIN-0002 Finance permissions enforced by the backend
 - FIN-0003 Client responses never contain carrier cost, margin or drafts
@@ -74,7 +74,20 @@ _None._
 - FIN-0222 Partially delivered marker on orders (not a status)
 - FIN-0052 Client COD view shows only real COD records
 - FIN-0054 COD status model: staff statuses, system statuses, settled
+- FIN-0061 Plan required at company creation
+- FIN-0062 Plan holds subscription, per-type fulfillment rules and COD %
+- FIN-0063 Fulfillment fee formula (base, weight steps, unit steps)
+- FIN-0064 Price preserved per order
+- FIN-0065 Plan templates / New Plan workflow
+- FIN-0066 Redesigned admin plan form
+- FIN-0068 Plan change during a cycle
+- FIN-0215 Suspended company: client portal read only, no new orders
+- FIN-0070 COD percentage fee
+- FIN-0082 Subscription cycles accumulate until settled, never twice
+- FIN-0083 Subscription while the plan is inactive or the company suspended
+- FIN-0129 Admin billing page: plans list and edit
 - FIN-0143 Client COD page read only
+- FIN-0144 Client billing page informational
 - FIN-0189 Deletion allowed only when no reference makes it unsafe
 - FIN-0190 Deletion writes a permanent audit record and removes the COD with the order
 - FIN-0191 Who may delete; client-portal delete endpoint
