@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   Param,
   Patch,
@@ -22,6 +23,7 @@ import { ListProductHistoryQueryDto } from './dto/list-product-history-query.dto
 import { SkipCycleCountLineDto } from './dto/skip-cycle-count-line.dto';
 import { SubmitLineCountDto } from './dto/submit-line-count.dto';
 import { UpsertCycleCountScheduleDto } from './dto/upsert-cycle-count-schedule.dto';
+import { UpsertProductCycleCountScheduleDto } from './dto/upsert-product-cycle-count-schedule.dto';
 import { CycleCountVarianceService } from './cycle-count-variance.service';
 
 @Controller('cycle-count')
@@ -46,6 +48,33 @@ export class CycleCountController {
     @Query('companyId') companyId?: string,
   ) {
     return this.cycleCounts.listSchedules(user, companyId);
+  }
+
+  @Get('product-schedules')
+  listProductSchedules(
+    @CurrentUser() user: AuthPrincipal,
+    @Query('companyId') companyId?: string,
+    @Query('warehouseId') warehouseId?: string,
+  ) {
+    return this.cycleCounts.listProductSchedules(user, { companyId, warehouseId });
+  }
+
+  @Post('product-schedules')
+  @UseGuards(InternalAdminGuard)
+  upsertProductSchedule(
+    @CurrentUser() user: AuthPrincipal,
+    @Body() dto: UpsertProductCycleCountScheduleDto,
+  ) {
+    return this.cycleCounts.upsertProductSchedule(user, dto);
+  }
+
+  @Delete('product-schedules/:id')
+  @UseGuards(InternalAdminGuard)
+  deleteProductSchedule(
+    @CurrentUser() user: AuthPrincipal,
+    @Param('id', ParseUuidLoosePipe) id: string,
+  ) {
+    return this.cycleCounts.deleteProductSchedule(user, id);
   }
 
   @Get('product-history')
@@ -161,6 +190,15 @@ export class CycleCountController {
     @Param('id', ParseUuidLoosePipe) id: string,
   ) {
     return this.variances.postReconciliation(user, id);
+  }
+
+  @Post('counts/:id/confirm')
+  @UseGuards(InternalAdminGuard)
+  confirmAndComplete(
+    @CurrentUser() user: AuthPrincipal,
+    @Param('id', ParseUuidLoosePipe) id: string,
+  ) {
+    return this.cycleCounts.confirmAndComplete(user, id);
   }
 
   @Post('counts/:id/complete')

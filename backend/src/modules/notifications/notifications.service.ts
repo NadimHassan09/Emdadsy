@@ -19,6 +19,13 @@ const ADMIN_NOTIFY_ROLES: UserRole[] = [
 
 const SLA_MANAGER_NOTIFY_ROLES: UserRole[] = [UserRole.super_admin, UserRole.wh_manager];
 
+const CYCLE_COUNT_NOTIFY_ROLES: UserRole[] = [
+  UserRole.super_admin,
+  UserRole.wh_manager,
+  UserRole.wh_operator,
+  UserRole.inventory_controller,
+];
+
 export type OrderNotificationTarget = {
   companyId: string;
   orderId: string;
@@ -244,6 +251,104 @@ export class NotificationsService {
       referenceType: 'product',
       referenceId: input.productId,
     });
+  }
+
+  /** Notify warehouse staff when a scheduled cycle count is due / generated (idempotent per count). */
+  async notifyCycleCountDue(input: {
+    cycleCountId: string;
+    companyId: string;
+    companyName: string;
+    warehouseId: string;
+    warehouseCode: string;
+    warehouseName: string;
+    lineCount: number;
+    productLabel?: string;
+  }): Promise<number> {
+    const type = 'cycle_count_due';
+    const existing = await this.prisma.notification.findFirst({
+      where: {
+        type,
+        referenceType: 'cycle_count',
+        referenceId: input.cycleCountId,
+      },
+      select: { id: true },
+    });
+    if (existing) return 0;
+
+    const recipients = await this.prisma.user.findMany({
+      where: {
+        status: UserStatus.active,
+        role: { in: CYCLE_COUNT_NOTIFY_ROLES },
+      },
+      select: { id: true },
+    });
+    if (recipients.length === 0) return 0;
+
+    const title = input.productLabel
+      ? `Cycle count due — ${input.productLabel}`
+      : `Cycle count due — ${input.warehouseCode}`;
+    const scopeText = input.productLabel
+      ? `${input.productLabel} (${input.lineCount} location(s))`
+      : `${input.lineCount} location(s)`;
+    const body = `Scheduled cycle count ready at ${input.warehouseName} (${input.warehouseCode}) for ${input.companyName}: ${scopeText}. Verify physical quantities and record any discrepancies.`;
+
+    await this.prisma.notification.createMany({
+      data: recipients.map((recipient) => ({
+        userId: recipient.id,
+        type,
+        title,
+        body,
+        referenceType: 'cycle_count',
+        referenceId: input.cycleCountId,
+        channel: NotificationChannel.in_app,
+      })),
+    });
+
+    await this.emitRecentAdminNotifications({
+      type,
+      referenceType: 'cycle_count',
+      referenceId: input.cycleCountId,
+    });
+
+    return recipients.length;
+  }
+
+  /** Notify an assigned warehouse employee when they are assigned a cycle count task. */
+  async notifyCycleCountAssigned(input: {
+    cycleCountId: string;
+    userId: string;
+    companyName: string;
+    warehouseCode: string;
+    warehouseName: string;
+    lineCount: number;
+  }): Promise<number> {
+    const type = 'cycle_count_assigned';
+    const existing = await this.prisma.notification.findFirst({
+      where: {
+        userId: input.userId,
+        type,
+        referenceType: 'cycle_count',
+        referenceId: input.cycleCountId,
+      },
+      select: { id: true },
+    });
+    if (existing) return 0;
+
+    const created = await this.prisma.notification.create({
+      data: {
+        userId: input.userId,
+        type,
+        title: `Cycle count task assigned — ${input.warehouseCode}`,
+        body: `You have been assigned to count ${input.lineCount} location(s) at ${input.warehouseName} (${input.warehouseCode}) for ${input.companyName}. Enter actual quantities per lot and shelf, then confirm to update stock.`,
+        referenceType: 'cycle_count',
+        referenceId: input.cycleCountId,
+        channel: NotificationChannel.in_app,
+      },
+    });
+    this.realtime.emitNotificationCreated(notificationPayload(created), {
+      userId: input.userId,
+    });
+    return 1;
   }
 
   /** Notify warehouse staff when a client order awaits approval. */

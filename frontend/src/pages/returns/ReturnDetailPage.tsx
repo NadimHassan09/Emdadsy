@@ -15,6 +15,10 @@ import { StatusBadge } from '../../components/StatusBadge';
 import { useToast } from '../../components/ToastProvider';
 import { QK } from '../../constants/query-keys';
 import { dispositionLabel } from '../../lib/return-labels';
+import {
+  canCancelReturnOrder,
+  resolveReturnDetailActionState,
+} from '../../lib/m1-04-returns-helpers';
 import { isOperatorRole } from '../../lib/rbac';
 import { useAuth } from '../../auth/AuthContext';
 
@@ -117,6 +121,9 @@ export function ReturnDetailPage() {
       order.status === 'receiving' ||
       order.status === 'inspecting');
 
+  const canCancel = canCancelReturnOrder(order?.status, order?.lines ?? []);
+  const detailActions = resolveReturnDetailActionState(order?.status, order?.lines ?? []);
+
   const lineCols: Column<ReturnOrderLine>[] = useMemo(
     () => [
       {
@@ -126,8 +133,17 @@ export function ReturnDetailPage() {
       },
       {
         header: t('Product', 'المنتج'),
-        accessor: (l) => l.product.name,
-        width: '140px',
+        accessor: (l) => (
+          <div>
+            <div>{l.product.name}</div>
+            {l.lot ? (
+              <div className="font-mono text-[11px] text-text-muted">
+                {t('Lot', 'دفعة')}: {l.lot.lotNumber}
+              </div>
+            ) : null}
+          </div>
+        ),
+        width: '160px',
       },
       {
         header: t('Expected', 'المتوقع'),
@@ -186,14 +202,14 @@ export function ReturnDetailPage() {
           className="inline-flex items-center gap-1.5 text-sm font-medium text-text-muted transition-colors hover:text-text-strong"
         >
           <i className="fa-solid fa-arrow-left rtl:rotate-180 text-xs" aria-hidden="true" />
-          {t('Back to returns', 'العودة إلى الإرجاعات')}
+          {t('Back to outbound order returns', 'العودة إلى مرتجعات أوامر الصادر')}
         </Link>
         <p className="text-sm text-text-muted">{t('Loading…', 'جاري التحميل…')}</p>
       </div>
     );
   }
 
-  if (!order) {
+  if (detail.isError || !order) {
     return (
       <div className="space-y-5 animate-enter pb-8">
         <Link
@@ -201,9 +217,17 @@ export function ReturnDetailPage() {
           className="inline-flex items-center gap-1.5 text-sm font-medium text-text-muted transition-colors hover:text-text-strong"
         >
           <i className="fa-solid fa-arrow-left rtl:rotate-180 text-xs" aria-hidden="true" />
-          {t('Back to returns', 'العودة إلى الإرجاعات')}
+          {t('Back to outbound order returns', 'العودة إلى مرتجعات أوامر الصادر')}
         </Link>
-        <Alert variant="error" title={t('Return not found.', 'الإرجاع غير موجود.')} />
+        <Alert
+          variant="error"
+          title={t('Could not load outbound order return.', 'تعذر تحميل إرجاع أمر الصادر.')}
+          description={
+            detail.isError
+              ? (detail.error as Error)?.message
+              : t('Outbound order return not found.', 'إرجاع أمر الصادر غير موجود.')
+          }
+        />
       </div>
     );
   }
@@ -263,7 +287,7 @@ export function ReturnDetailPage() {
         className="inline-flex items-center gap-1.5 text-sm font-medium text-text-muted transition-colors hover:text-text-strong"
       >
         <i className="fa-solid fa-arrow-left rtl:rotate-180 text-xs" aria-hidden="true" />
-        {t('Back to returns', 'العودة إلى الإرجاعات')}
+        {t('Back to outbound order returns', 'العودة إلى مرتجعات أوامر الصادر')}
       </Link>
 
       <ListPageHeader
@@ -290,15 +314,23 @@ export function ReturnDetailPage() {
             {!isOperator &&
             (order.status === 'receiving' || order.status === 'inspecting') ? (
               <>
-                <Button variant="ghost" disabled={busy} onClick={() => postMut.mutate()}>
+                <Button
+                  variant="ghost"
+                  disabled={busy || !detailActions.canPostInventory}
+                  onClick={() => postMut.mutate()}
+                >
                   {t('Post inventory', 'ترحيل المخزون')}
                 </Button>
-                <Button variant="primary" disabled={busy} onClick={() => completeMut.mutate()}>
+                <Button
+                  variant="primary"
+                  disabled={busy || !detailActions.canComplete}
+                  onClick={() => completeMut.mutate()}
+                >
                   {t('Complete', 'إكمال')}
                 </Button>
               </>
             ) : null}
-            {order.status === 'draft' ? (
+            {canCancel ? (
               <Button variant="ghost" disabled={busy} onClick={() => setCancelOpen(true)}>
                 {t('Cancel', 'إلغاء')}
               </Button>
@@ -322,8 +354,8 @@ export function ReturnDetailPage() {
         loading={cancelMut.isPending}
       >
         {t(
-          'Only draft returns with no received quantity can be cancelled.',
-          'يمكن إلغاء مسودات الإرجاع دون كميات مستلمة فقط.',
+          'Returns with no received quantity can be cancelled.',
+          'يمكن إلغاء الإرجاعات التي لم تُستلم منها أي كمية بعد.',
         )}
       </ConfirmModal>
     </div>

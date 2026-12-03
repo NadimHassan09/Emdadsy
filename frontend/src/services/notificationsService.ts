@@ -69,5 +69,8 @@ export function notificationHref(notification: AppNotification): string | undefi
   if (notification.referenceType === 'billing_cycle') {
     return `/billing/dashboard`;
   }
+  if (notification.referenceType === 'cycle_count' && notification.referenceId) {
+    return `/cycle-count/${notification.referenceId}`;
+  }
   return undefined;
 }
