@@ -22,6 +22,7 @@ import { assertFinanceLevel } from '../../common/auth/finance-level.guard';
 import { assertStaffCodTransition, isStaffCodStatus } from './cod-staff-status.rule';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { withTenantRls } from '../../common/prisma/tenant-rls';
+import { assertCodMayBeCorrected, assertCodMayLeaveAvailable } from '../settlements/settlement-cod';
 import { resolveBranding } from '../../pdf/branding';
 import { PdfService } from '../../pdf/pdf.service';
 import { COD_ADJUSTMENT_REASON_MESSAGE, CreateCodAdjustmentDto } from './dto/cod.dto';
@@ -789,6 +790,10 @@ export class CodRecordsService {
     const legacyCodStatus = legacyOrderCodStatus(status);
 
     const updated = await withTenantRls(this.prisma, user, async (tx) => {
+      // FIN-0106 (D-011): not while the COD is on a Draft or Issued settlement.
+      if (existing.status === CodRecordStatus.available && status !== CodRecordStatus.available) {
+        await assertCodMayLeaveAvailable(tx, id);
+      }
       const row = await tx.codRecord.update({
         where: { id },
         data: {
@@ -869,6 +874,8 @@ export class CodRecordsService {
       throw new BadRequestException('The COD amount must stay above 0. For a full return, complete the return instead.');
     }
     const updated = await withTenantRls(this.prisma, user, async (tx) => {
+      // Q-04: not while the COD is on an Issued settlement (use a settlement line instead).
+      await assertCodMayBeCorrected(tx, id);
       const before = await tx.codRecord.findUnique({ where: { id }, include: INCLUDE });
       await tx.codAdjustment.create({
         data: {
