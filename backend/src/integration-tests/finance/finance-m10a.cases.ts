@@ -13,10 +13,12 @@ import { ConflictException, NotFoundException } from '@nestjs/common';
 import { Prisma, PrismaClient, UserRole } from '@prisma/client';
 
 import { ClientPrincipal } from '../../common/auth/client-principal.types';
+import { AuditLogService } from '../../common/audit/audit-log.service';
 import { CompanyAccessService } from '../../common/company-access/company-access.service';
 import { InvalidStateException } from '../../common/errors/domain-exceptions';
 import { CodRecordsService } from '../../modules/cod/cod-records.service';
 import { CompaniesService } from '../../modules/companies/companies.service';
+import { OmsOrderDeletionService } from '../../modules/oms/oms-order-deletion.service';
 import { SETTLEMENT_RLS_TABLES } from '../../modules/finance/finance-rls-tables';
 import { ClientSettlementsController } from '../../modules/settlements/client-settlements.controller';
 import { EligibilitySource, EligibleItem, EligibleItemRef } from '../../modules/settlements/eligibility-source';
@@ -82,6 +84,8 @@ export function m10aCases(prisma: PrismaClient): Case[] {
     { get: () => undefined } as never,
   );
   const client = new ClientSettlementsController(prisma as never);
+  const realtime = { emitOmsOrderEvent: () => undefined, emitAuditLogCreated: () => undefined } as never;
+  const deletion = new OmsOrderDeletionService(prisma as never, access, new AuditLogService(prisma as never, realtime), realtime);
 
   async function admin() {
     return {
@@ -548,6 +552,28 @@ export function m10aCases(prisma: PrismaClient): Case[] {
               settlements.addCorrectionLine(user, next.id, { correctsLineId: dl.lines[0].id as string, amount: '1', reason: 'not settled' }),
               /Only a line of a Settled settlement/,
             );
+          } finally {
+            await c.archive();
+          }
+        }),
+    },
+    {
+      name: 'FIN-0092 an order that was ever on a settlement line, even a removed one, cannot be deleted permanently (D-041)',
+      run: () =>
+        switchOn(async () => {
+          const c = await newCompany();
+          try {
+            const user = await admin();
+            const o = await availableCodOrder(c.companyId);
+            const s = await settlements.createDraft(user, { companyId: c.companyId });
+            const d = await settlements.addItems(user, s.id, [o.ref]);
+            await settlements.removeLine(user, s.id, d.lines[0].id as string);
+            await prisma.omsOrder.update({ where: { id: o.orderId }, data: { status: 'cancelled' } });
+            const check = await deletion.check(o.orderId, user);
+            assert.equal(check.deletable, false);
+            assert.ok(check.blockers.some((b) => b.code === 'on_invoice_or_settlement'));
+            await assert.rejects(deletion.deletePermanently(o.orderId, user, 'duplicate order'), /settlement/);
+            assert.equal(await prisma.omsOrder.count({ where: { id: o.orderId } }), 1);
           } finally {
             await c.archive();
           }

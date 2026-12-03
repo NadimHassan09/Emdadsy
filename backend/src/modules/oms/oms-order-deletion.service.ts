@@ -223,13 +223,24 @@ export class OmsOrderDeletionService {
     order: { id: string; status: unknown; outboundOrderId: string | null },
   ): Promise<OmsOrderDeleteFacts> {
     const outboundId = order.outboundOrderId;
-    const [billingLineCount, cod, omsReturns, wmsReturns, shipments, stockMovements] = await Promise.all([
-      // "Settlement line" until Milestone 10: any invoice order item, active or removed, charged or not.
+    const [invoiceLineCount, settlementLineCount, cod, omsReturns, wmsReturns, shipments, stockMovements] = await Promise.all([
+      // Legacy invoice lines: any invoice order item, active or removed, charged or not (D-041).
       tx.invoiceOrderItem.count({
         where: {
           OR: [
             { orderKind: 'oms', orderId: order.id },
             ...(outboundId ? [{ orderKind: 'outbound', orderId: outboundId }] : []),
+          ],
+        },
+      }),
+      // Milestone 10 (D-041 item 1): any settlement line of the order, its outbound or its COD,
+      // active or removed, in any settlement status.
+      tx.settlementLine.count({
+        where: {
+          OR: [
+            { sourceType: 'oms_order', sourceId: order.id },
+            ...(outboundId ? [{ sourceType: 'outbound_order', sourceId: outboundId }] : []),
+            { codRecord: { omsOrderId: order.id } },
           ],
         },
       }),
@@ -263,7 +274,7 @@ export class OmsOrderDeletionService {
     ]);
     return {
       status: String(order.status),
-      billingLineCount,
+      billingLineCount: invoiceLineCount + settlementLineCount,
       codStatus: cod ? String(cod.status) : null,
       codCredited: !!cod && (!!cod.financialTransactionId || !!cod.creditedToAccountAt),
       returnCount: omsReturns + wmsReturns,

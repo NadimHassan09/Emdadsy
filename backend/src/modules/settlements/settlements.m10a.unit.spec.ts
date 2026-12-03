@@ -134,6 +134,18 @@ describe('FIN-0098 lifecycle', () => {
     }
   });
 
+  it('FIN-0101 a Settled settlement can never be undone or reopened', () => {
+    for (const to of ['draft', 'issued', 'cancelled'] as const) expect(canMove('settled', to)).toBe(false);
+    expect(isEditable('settled')).toBe(false);
+  });
+
+  it('FIN-0103 no carried-forward amounts: a settlement total is the sum of its own lines only', () => {
+    const previous = settlementTotals([lineAmounts({ codAmount: 0, fulfillmentFee: 25 })]);
+    expect(previous.net.toFixed(2)).toBe('-25.00');
+    const next = settlementTotals([lineAmounts({ codAmount: 10, codFee: 1 })]);
+    expect(next.net.toFixed(2)).toBe('9.00');
+  });
+
   it('FIN-0098 only Draft and Issued are editable; Issued edits need a reason', () => {
     expect(isEditable('draft')).toBe(true);
     expect(isEditable('issued')).toBe(true);
