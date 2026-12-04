@@ -39,11 +39,11 @@ there and the test runs that prove it (Definition of Done points 2, 3 and 5).
 - Failed before the fix: browser walk found a cancelled Delivered order could be reverted to an
   earlier stage (against D-094); the cancellation panel showed "Reason not recorded" while loading;
   non-cancelled rows showed it in the list. All fixed, with unit and DB cases for the revert.
-- Runs (local, develop 9af45fe merged): backend tsc (both configs), build and jest by folder all
-  pass (oms 439 passed, 1 skipped; shipping 433; client-portal 265, 1 skipped); DB suites sprint2,
-  barcode 3/3, audit 4/4, inventory-warehouses 4, finance 98/98, m1-04 pass; admin tsc, vitest
-  410/410, build; client tsc, vitest 83/83, build; full browser flows 40/40; tree check valid, tree
-  tool tests 16/16.
+- Runs (local, develop 588c96e merged): backend tsc (both configs), build and jest by folder all
+  pass (oms 439 passed, 1 skipped; shipping 433; settlements 30; client-portal 265, 1 skipped); DB
+  suites sprint2, barcode 3/3, audit 4/4, inventory-warehouses 4, finance 102/102, m1-04 and m1-09
+  pass; admin tsc, vitest 424/424, build; client tsc, vitest 89/89, build; full browser flows 44/44;
+  tree check valid, tree tool tests 16/16. The browser walk below ran on develop 9af45fe.
 - Browser (private local stack, by hand): M7 checklist rows 1-10 and 12, 7b and 13 (M6 row 10 again)
   as expected. Row 11 and the Undo confirm: the pane cannot accept a native dialog, so the question
   was read there and accepting it is covered by the browser flow. The revert, reason-column and
