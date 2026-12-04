@@ -21,6 +21,28 @@ there and the test runs that prove it (Definition of Done points 2, 3 and 5).
 ```
 
 
+## 2026-12-04: Milestone 9 Eligibility (FIN-0076, FIN-0078..FIN-0081, FIN-0184)
+- What changed: one pure eligibility rule (`finance/eligibility/eligibility-rules.ts`) with the single
+  cancellation hook (FIN-0184); `EligibilityService.listEligibleItems`; read-only admin preview
+  Finance > Eligible items (newest first, excluded orders with the reason);
+  `Milestone9EligibilitySource` implements Milestone 10's `EligibilitySource` (not yet wired, part B).
+  Migration `20270126120000_finance_m9_left_warehouse` (additive trigger on `outbound_orders`).
+  Decision D-080. Test plan `milestones/M9-TEST-PLAN.md`.
+- Tests added: backend unit `eligibility-rules.unit.spec.ts`; DB `finance-m9.cases.ts` (9); admin
+  `m9-eligible-items.unit.spec.tsx`; browser flows `e2e/flows/m9-eligible-items.spec.ts` (4).
+- Failed before the fix: not practical (new feature). The first full local flow run failed 3 of the 4
+  M9 flows (new items on page 2 of an oldest-first table; ambiguous date label); both fixed.
+- Runs (local, with develop e4d1f66 merged): backend tsc (both configs); jest finance, billing,
+  settlements, shipping, oms: 1009 passed, 1 skipped; finance DB suite 85/85; admin vitest 400/400
+  and client vitest 78/78 (60 s per-test limit: the M2-01 warehouse-filter test passes alone but
+  exceeds the default 5 s under full-suite load on this machine) and tsc for both; full browser flows
+  36/36; tree check valid, tree tool tests 16/16.
+- Browser (private local stack, by hand): owner checklist rows 1-9 and 11 as expected.
+- CI: PR #40 (final gate; run recorded in the PR).
+- Not verified: checklist row 10 (roles) was not clicked, it is covered by DB and admin unit tests;
+  non-zero fees were not seen in the browser (Acme has a zero plan; covered by DB cases); nothing
+  was run against production, staging or historical data.
+
 ## 2026-12-03: Milestone 15 Resource volume, informational (FIN-0151) and FIN-0221 (closes FIN-0034)
 - What changed: usage from stock with products without dimensions flagged (admin plan storage panel,
   admin invoice storage view, client billing page); the storage preview carries no rate, amount or
