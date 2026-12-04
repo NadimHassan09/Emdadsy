@@ -4,12 +4,12 @@
 
 | Status | Leaves | All nodes |
 | --- | --- | --- |
-| proposed | 0 | 20 |
-| analysing | 45 | 45 |
+| proposed | 0 | 19 |
+| analysing | 43 | 43 |
 | needs-decision | 0 | 0 |
 | ready | 0 | 0 |
 | in-progress | 15 | 15 |
-| done | 78 | 78 |
+| done | 80 | 81 |
 | dropped | 6 | 7 |
 | **total** | **144** | **165** |
 
@@ -43,7 +43,7 @@ _None._
 - FIN-0105 Settling a settlement settles its COD, which is then locked
 - FIN-0106 Available -> Pending while the COD is in a Draft or Issued settlement
 
-## Done (78)
+## Done (81)
 
 - FIN-0002 Finance permissions enforced by the backend
 - FIN-0003 Client responses never contain carrier cost, margin or drafts
@@ -68,8 +68,10 @@ _None._
 - FIN-0030 Fee on create: External API v1/oms (EP-05)
 - FIN-0032 When the shipping fee is fixed, and recalculation on edits
 - FIN-0033 Shipping fee for non-USD orders
+- FIN-0034 Carrier cost: one stored value per order, internal only
 - FIN-0035 Single effective carrier cost (carrier value vs manual override)
 - FIN-0213 Carrier cost in SYP kept with its USD equivalent and rate
+- FIN-0221 Retire the automatic exchange-rate module
 - FIN-0036 Late or repeated carrier cost updates are idempotent
 - FIN-0037 Missing carrier cost is flagged
 - FIN-0038 Margin = shipping fee - carrier cost, admin only
@@ -110,6 +112,7 @@ _None._
 - FIN-0129 Admin billing page: plans list and edit
 - FIN-0143 Client COD page read only
 - FIN-0144 Client billing page informational
+- FIN-0151 Consumption from products and quantities in stock
 - FIN-0189 Deletion allowed only when no reference makes it unsafe
 - FIN-0190 Deletion writes a permanent audit record and removes the COD with the order
 - FIN-0191 Who may delete; client-portal delete endpoint

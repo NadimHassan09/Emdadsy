@@ -21,6 +21,26 @@ there and the test runs that prove it (Definition of Done points 2, 3 and 5).
 ```
 
 
+## 2026-12-03: Milestone 15 Resource volume, informational (FIN-0151) and FIN-0221 (closes FIN-0034)
+- What changed: usage from stock with products without dimensions flagged (admin plan storage panel,
+  admin invoice storage view, client billing page); the storage preview carries no rate, amount or
+  invoice line type and the "Add to invoice" storage line is removed; the automatic exchange-rate
+  module is retired (no fetch, automatic mode refused, test-source endpoint removed, admin rate only,
+  old automatic rate readable as history). Decisions D-060, D-061. Plan: `milestones/M15-TEST-PLAN.md`.
+- Tests added: backend `m15-resource-volume.unit.spec.ts`, `m15-fx-retired.unit.spec.ts`; finance DB
+  `finance-m15.cases.ts` (3 cases); admin `m15-resource-volume.unit.spec.tsx`; client
+  `m15-storage.unit.spec.ts`; Playwright `m15-resource-volume.spec.ts` (3 flows). Seen failing first:
+  commit 27c57b2 (tests only) failed the backend job on PR #39.
+- QA-suite tests changed on purpose (ids kept): `[E2E-BIL-002]`, storage-usage unit case,
+  `[UT-FX-001..004, 007]`, `[RG-F3-005]`, `[RG-124]`.
+- Runs (local, 2026-12-04, with `develop` 3c81321 merged): backend unit for billing, shipping,
+  financial and client dashboard 489/489; finance DB suite 76/76; admin `tsc` and vitest 394/394;
+  client `tsc` and vitest 78/78; full Playwright flows 32/32; tree build and check valid. The first
+  local runs found a storage amount still added to the invoice summary's client total (fixed) and a
+  loose text match in the M15 flow (fixed).
+- Browser (demo): checklist rows 1, 3-5 and 7-9 passed (row 2 data set up through the demo API).
+- Not verified by hand: rows 6 (client billing page; covered by the Playwright flow) and 10 (SYP
+  conversion; covered by the finance DB suite). CI evidence in PR #39.
 ## 2026-12-03: Milestone 10 part A Settlement foundation (FIN-0212, FIN-0092..FIN-0106, FIN-0214)
 - What changed: settlements, lines and history behind the go-live switch `FINANCE_SETTLEMENTS_ENABLED`
   (off = 404); `settlements` module (admin `/finance/settlements`, client `/client/settlements`,
