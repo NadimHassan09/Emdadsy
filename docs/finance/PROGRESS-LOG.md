@@ -21,6 +21,18 @@ there and the test runs that prove it (Definition of Done points 2, 3 and 5).
 ```
 
 
+## 2026-12-04: M1-02 Delivery revert refused while the COD is Available (D-112, FIN-0044, FIN-0002)
+- What changed: "Revert delivery" is refused while the COD is Available ("Move the COD back to Pending
+  first, then revert the delivery."), for every role; only super_admin, wh_manager and finance may
+  revert (403 otherwise; the button is hidden for other roles); the revert and the COD invalidation run
+  in one transaction with the order row locked. The revert still lands on Shipped (D-112 item 1).
+- Tests added: `cod/m1-02-delivery-revert.unit.spec.ts` (5), `finance-m1-02.cases.ts` (6),
+  `frontend/src/lib/oms-delivery-revert.unit.spec.ts` (3), browser flow
+  `e2e/flows/m4-cod-lifecycle.spec.ts` "M1-02 D-112 an Available COD blocks Revert delivery".
+- Failed before the fix: yes, 3 of the database cases (an Available COD was invalidated and the order
+  reverted) and the wh_operator case.
+- Runs (local): see the pull request.
+
 ## 2026-12-05: D-111 A missing plan rule is never settled at 0 (FIN-0094)
 - What changed: a fee snapshot with `missingRule` / `missingPlan` is never eligible (Milestone 9 layer);
   the draft, the builder message and Eligible items list these orders with the reason and link to Needs

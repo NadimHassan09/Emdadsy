@@ -97,6 +97,40 @@ test.describe('M4 COD lifecycle (browser)', () => {
     await expect(page.getByText('e2e wrong scan')).toBeVisible();
     await expect(page.getByRole('button', { name: 'Correct amount' })).toHaveCount(0);
   });
+
+  test('M1-02 D-112 an Available COD blocks Revert delivery until it is moved back to Pending', async ({ page, request }) => {
+    const order = await createDeliveredCodOrder(request, { quantity: 1, unitPrice: 6 });
+    await loginAdmin(page);
+
+    // Staff confirm the cash was received: the COD is Available.
+    await page.goto(`/oms/cod/${order.codRecordId}`);
+    page.once('dialog', (d) => void d.accept());
+    await page.getByLabel('COD status').selectOption('available');
+    await expect(page.getByText(/status updated/i).first()).toBeVisible();
+
+    await page.goto(`/orders/oms/${order.orderId}`);
+    await page.getByRole('button', { name: 'Revert delivery' }).click();
+    let dialog = page.getByRole('dialog');
+    await expect(dialog.getByText('Move the COD back to Pending first, then revert the delivery.', { exact: false })).toBeVisible();
+    await dialog.getByLabel('Reason (required)').fill('e2e wrong scan');
+    await expect(dialog.getByRole('button', { name: 'Revert to shipped' })).toBeDisabled();
+    await dialog.getByRole('button', { name: 'Cancel' }).click();
+
+    // Back to Pending, the revert goes through (D-112: it still lands on Shipped until M1-01).
+    await page.goto(`/oms/cod/${order.codRecordId}`);
+    await page.getByLabel('COD status').selectOption('pending');
+    await expect(page.getByText(/status updated/i).first()).toBeVisible();
+    await page.reload();
+    await expect(page.getByLabel('COD status')).toHaveValue('pending');
+    await page.goto(`/orders/oms/${order.orderId}`);
+    await page.getByRole('button', { name: 'Revert delivery' }).click();
+    dialog = page.getByRole('dialog');
+    await expect(dialog.getByText('Move the COD back to Pending first, then revert the delivery.', { exact: false })).toHaveCount(0);
+    await dialog.getByLabel('Reason (required)').fill('e2e wrong scan');
+    await dialog.getByRole('button', { name: 'Revert to shipped' }).click();
+    await expect(dialog).toBeHidden();
+    await expect(page.getByText('Delivery reverted to shipped.')).toBeVisible();
+  });
 });
 
 /** Create a return for `qty` units of the order's only product and confirm its warehouse receipt. */

@@ -50,6 +50,7 @@ import { m15Cases } from './finance-m15.cases';
 import { m5Cases } from './finance-m5.cases';
 import { m6Cases } from './finance-m6.cases';
 import { m7Cases } from './finance-m7.cases';
+import { m102Cases } from './finance-m1-02.cases';
 
 const prisma = new PrismaClient();
 
@@ -870,6 +871,8 @@ const cases = [
   ...m9Cases(prisma),
   // Milestone 15: resource volume (informational) and the retired automatic exchange rate.
   ...m15Cases(prisma),
+  // M1-02: delivery revert refused while the COD is Available; lands on Out for delivery.
+  ...m102Cases(prisma),
 ];
 
 async function main() {

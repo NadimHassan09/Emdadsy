@@ -27,6 +27,7 @@ import {
 
 import { AuditLogService } from '../../common/audit/audit-log.service';
 import { readCompanyIdCatalogFilter } from '../../common/auth/company-read-scope';
+import { assertFinanceLevel } from '../../common/auth/finance-level.guard';
 import { AuthPrincipal } from '../../common/auth/current-user.types';
 import { isInternalAdminRole } from '../../common/auth/rbac-policy';
 import { CompanyAccessService } from '../../common/company-access/company-access.service';
@@ -2648,33 +2649,42 @@ export class OmsOrdersService {
       throw new BadRequestException('A reason is required to revert delivery.');
     }
 
+    // D-112 (D-007): a revert invalidates the COD, a finance write: super_admin, wh_manager, finance.
+    assertFinanceLevel(user, 'write');
     const existing = await this.resolveOrder(id, user);
     assertOmsTransition(existing.status, 'delivery_revert', 'admin');
 
-    // Void COD before status leave Delivered so portals stop showing a stale COD record.
-    await this.cod.voidForDeliveryRevert(user, existing.id, reason);
+    // M1-02: one transaction with the order row locked, so the COD is voided only when the order
+    // really leaves Delivered, and an Available COD refuses the whole revert with nothing changed.
+    const { row: updated, voided } = await withTenantRls(this.prisma, user, async (tx) => {
+      await tx.$queryRaw`SELECT id FROM oms_orders WHERE id = ${existing.id}::uuid FOR UPDATE`;
+      const current = await tx.omsOrder.findUniqueOrThrow({ where: { id: existing.id }, select: { status: true } });
+      const next = assertOmsTransition(current.status, 'delivery_revert', 'admin');
 
-    const updated = await withTenantRls(this.prisma, user, async (tx) => {
+      // Void COD before status leaves Delivered so portals stop showing a stale COD record.
+      const voided = await this.cod.voidForDeliveryRevertInTx(tx, user, existing.id, reason);
+
       const row = await tx.omsOrder.update({
-        where: { id },
+        where: { id: existing.id },
         data: {
-          status: OmsOrderStatus.shipped,
+          status: next,
           deliveredAt: null,
         },
         include: ORDER_INCLUDE,
       });
       await syncOutboundOnOmsTerminal(tx, row.outboundOrderId, 'delivery_reverted');
       await this.events.record(tx, {
-        omsOrderId: id,
+        omsOrderId: row.id,
         outboundOrderId: row.outboundOrderId ?? undefined,
         companyId: row.companyId,
         eventType: 'oms.delivery_reverted',
         createdBy: user.id,
-        payload: { reason, previousStatus: OmsOrderStatus.delivered },
+        payload: { reason, previousStatus: OmsOrderStatus.delivered, newStatus: next },
       });
-      return row;
+      return { row, voided };
     });
 
+    if (voided) this.cod.emitDeliveryRevertVoid(updated.companyId, updated.id, voided.codRecordId);
     this.emitOms('oms.delivery_reverted', updated.companyId, updated.id, updated.status);
     await this.notifications
       ?.dismissAdminOrderEventNotification(

@@ -30,6 +30,7 @@ import { COD_ADJUSTMENT_REASON_MESSAGE, CreateCodAdjustmentDto } from './dto/cod
 import {
   CodLockedError,
   applyReturnAdjustmentInTx,
+  deliveryRevertCodBlock,
   invalidateCodInTx,
   legacyOrderCodStatus,
   markCodReturnedInTx,
@@ -555,34 +556,57 @@ export class CodRecordsService {
    * deleted; it leaves every total, and a later delivery brings the same record back as Pending.
    */
   async voidForDeliveryRevert(user: AuthPrincipal, omsOrderId: string, reason: string) {
+    assertFinanceLevel(user, 'write'); // D-112 (D-007)
     const order = await this.prisma.omsOrder.findUnique({ where: { id: omsOrderId } });
     if (!order) throw new NotFoundException('OMS order not found.');
     this.companyAccess.validateResourceOwnership(user, order);
 
-    let result: { codRecordId: string } | null;
+    const result = await withTenantRls(this.prisma, user, (tx) =>
+      this.voidForDeliveryRevertInTx(tx, user, omsOrderId, reason),
+    );
+    if (!result) return null;
+    this.emitDeliveryRevertVoid(order.companyId, omsOrderId, result.codRecordId);
+    return { invalidated: true as const, codRecordId: result.codRecordId };
+  }
+
+  /**
+   * FIN-0044 inside the caller's transaction, so "Revert delivery" changes the order and its COD
+   * together or not at all. M1-02: refused while the COD is Available ("Move the COD back to Pending
+   * first", same pattern as D-011); a paid out or settled COD stays locked (D-010).
+   */
+  async voidForDeliveryRevertInTx(
+    tx: Prisma.TransactionClient,
+    user: AuthPrincipal,
+    omsOrderId: string,
+    reason: string,
+  ): Promise<{ codRecordId: string } | null> {
+    const rec = await tx.codRecord.findUnique({ where: { omsOrderId }, select: { status: true } });
+    const blocked = deliveryRevertCodBlock(rec?.status);
+    if (blocked) throw new InvalidStateException(blocked);
+
+    let done: { codRecordId: string } | null;
     try {
-      result = await withTenantRls(this.prisma, user, async (tx) => {
-        const done = await invalidateCodInTx(tx, { omsOrderId, actor: user, reason });
-        if (!done) {
-          await tx.omsOrder.update({
-            where: { id: omsOrderId },
-            data: { codGenerationStatus: CodGenerationStatus.none, codGenerationError: null, codStatus: null },
-          });
-        }
-        return done;
-      });
+      done = await invalidateCodInTx(tx, { omsOrderId, actor: user, reason });
     } catch (err) {
       if (err instanceof CodLockedError) throw new InvalidStateException(err.message);
       throw err;
     }
-    if (!result) return null;
+    if (!done) {
+      await tx.omsOrder.update({
+        where: { id: omsOrderId },
+        data: { codGenerationStatus: CodGenerationStatus.none, codGenerationError: null, codStatus: null },
+      });
+    }
+    return done;
+  }
 
-    this.realtime.emitCodUpdated(order.companyId, {
+  /** Tells open portals that a delivery revert invalidated this COD (call after the commit). */
+  emitDeliveryRevertVoid(companyId: string, omsOrderId: string, codRecordId: string) {
+    this.realtime.emitCodUpdated(companyId, {
       orderId: omsOrderId,
-      codRecordId: result.codRecordId,
+      codRecordId,
       status: CodRecordStatus.invalidated,
     });
-    return { invalidated: true as const, codRecordId: result.codRecordId };
   }
 
   /**
