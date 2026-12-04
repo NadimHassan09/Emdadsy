@@ -8,6 +8,7 @@ const FINANCE_TABS = [
   { key: 'payouts', label: 'Payouts', labelAr: 'المسحوبات', to: '/finance/payouts' },
   { key: 'carrier-costs', label: 'Carrier Costs', labelAr: 'تكاليف شركات الشحن', to: '/finance/carrier-costs' },
   { key: 'float', label: 'Float & Recon', labelAr: 'الفلوت والتسوية', to: '/finance/float' },
+  { key: 'eligibility', label: 'Eligible items', labelAr: 'العناصر المؤهلة', to: '/finance/eligibility' },
   { key: 'policies', label: 'Policies', labelAr: 'السياسات المالية', to: '/finance/policies' },
   { key: 'legacy-billing', label: 'Legacy Billing', labelAr: 'الفوترة السابقة (أرشيف)', to: '/billing/invoices' },
 ];

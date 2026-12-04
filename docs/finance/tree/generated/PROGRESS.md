@@ -5,11 +5,11 @@
 | Status | Leaves | All nodes |
 | --- | --- | --- |
 | proposed | 0 | 19 |
-| analysing | 49 | 49 |
+| analysing | 43 | 43 |
 | needs-decision | 0 | 0 |
 | ready | 0 | 0 |
 | in-progress | 15 | 15 |
-| done | 74 | 75 |
+| done | 80 | 81 |
 | dropped | 6 | 7 |
 | **total** | **144** | **165** |
 
@@ -43,7 +43,7 @@ _None._
 - FIN-0105 Settling a settlement settles its COD, which is then locked
 - FIN-0106 Available -> Pending while the COD is in a Draft or Issued settlement
 
-## Done (75)
+## Done (81)
 
 - FIN-0002 Finance permissions enforced by the backend
 - FIN-0003 Client responses never contain carrier cost, margin or drafts
@@ -99,6 +99,12 @@ _None._
 - FIN-0068 Plan change during a cycle
 - FIN-0215 Suspended company: client portal read only, no new orders
 - FIN-0070 COD percentage fee
+- FIN-0076 "Left the warehouse" transition for OMS and outbound
+- FIN-0184 Cancelled orders are excluded by the single eligibility rule
+- FIN-0078 Inbound eligible when completed
+- FIN-0079 Outbound (not OMS) eligible when dispatched; never double with OMS
+- FIN-0080 Delivered OMS eligible only when its COD is Available
+- FIN-0081 Returned OMS: fees only, after the return is received
 - FIN-0082 Subscription cycles accumulate until settled, never twice
 - FIN-0083 Subscription while the plan is inactive or the company suspended
 - FIN-0092 Settlement and line data model with source and rule snapshot
