@@ -7,6 +7,7 @@ import {
   type InvoiceBreakdownSection,
   type StorageUsagePreview,
 } from '../../api/billing';
+import { missingDimensionsText, VOLUME_INFORMATIONAL_NOTE } from '../../lib/storage-volume';
 import { OmsApi } from '../../api/oms';
 import { Button } from '../Button';
 import { useToast } from '../ToastProvider';
@@ -155,21 +156,20 @@ export function InvoiceBreakdownPanel({
         }
       }
     }
-    const storage = storagePreview?.amount ?? 0;
+    // FIN-0151 (D-060): storage volume is information only and never part of the client total.
     const incentive = incentivePreview?.discountAmount ?? 0;
-    const clientTotal = inboundF + outboundF + omsF + omsShip + storage + incentive;
+    const clientTotal = inboundF + outboundF + omsF + omsShip + incentive;
     return {
       inboundF,
       outboundF,
       omsF,
       omsShip,
       omsCarrier,
-      storage,
       incentive,
       clientTotal,
       margin: clientTotal - omsCarrier,
     };
-  }, [data, storagePreview, incentivePreview]);
+  }, [data, incentivePreview]);
 
   if (query.isLoading) return <p className="text-sm text-text-muted">Loading order breakdown…</p>;
 
@@ -344,29 +344,24 @@ export function InvoiceBreakdownPanel({
         <div className="grid gap-3 border-t border-border pt-4 md:grid-cols-2">
           <div className="space-y-2 rounded-lg border border-border p-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h3 className="text-sm font-semibold text-text-strong">Storage fee</h3>
+              <h3 className="text-sm font-semibold text-text-strong">Storage used (information only)</h3>
               <Button
                 type="button"
                 size="sm"
                 variant="secondary"
-                disabled={!editable}
                 onClick={() => {
                   void BillingApi.getStorageUsage(companyId, to || undefined)
-                    .then((r) => {
-                      setStoragePreview(r);
-                      toast.success(`Storage: ${r.totalCbm.toFixed(3)} m³ → ${money(r.amount)}`);
-                    })
-                    .catch((e: Error) => toast.error(e.message || 'Could not calculate storage.'));
+                    .then((r) => setStoragePreview(r))
+                    .catch((e: Error) => toast.error(e.message || 'Could not read storage used.'));
                 }}
               >
-                Calculate storage
+                Show storage used
               </Button>
             </div>
             {storagePreview ? (
               <>
                 <p className="text-sm text-text-muted">
-                  {storagePreview.totalCbm.toFixed(3)} m³ × ${storagePreview.rateUsd}/m³ ={' '}
-                  {money(storagePreview.amount)}
+                  {storagePreview.totalCbm.toFixed(3)} m³ used
                 </p>
                 <div className="max-h-56 overflow-auto rounded border border-border">
                   <table className="w-full text-xs">
@@ -377,7 +372,6 @@ export function InvoiceBreakdownPanel({
                         <th className="px-2 py-1.5 text-right">Qty</th>
                         <th className="px-2 py-1.5">L×W×H</th>
                         <th className="px-2 py-1.5 text-right">CBM</th>
-                        <th className="px-2 py-1.5 text-right">Subtotal</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -386,7 +380,6 @@ export function InvoiceBreakdownPanel({
                           l.l != null && l.w != null && l.h != null
                             ? `${l.l}×${l.w}×${l.h}`
                             : '—';
-                        const lineAmount = Number(l.cbm) * Number(storagePreview.rateUsd);
                         return (
                           <tr key={l.productId} className="border-b border-border/50">
                             <td className="px-2 py-1 font-mono">{l.sku}</td>
@@ -403,42 +396,21 @@ export function InvoiceBreakdownPanel({
                             <td className="px-2 py-1 text-right tabular-nums">
                               {Number(l.cbm).toFixed(4)}
                             </td>
-                            <td className="px-2 py-1 text-right tabular-nums">{money(lineAmount)}</td>
                           </tr>
                         );
                       })}
                     </tbody>
                   </table>
                 </div>
-                {storagePreview.lines.some((l) => l.missingDimensions) ? (
+                {storagePreview.missingDimensionCount > 0 ? (
                   <p className="text-xs text-amber-700">
-                    Missing dimensions — update product to include in calculation.
+                    {missingDimensionsText(storagePreview.missingDimensionCount)}
                   </p>
                 ) : null}
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="primary"
-                  disabled={!editable || storagePreview.amount <= 0}
-                  onClick={() => {
-                    void BillingApi.addManualLine(invoiceId, {
-                      description: `Storage ${storagePreview.totalCbm.toFixed(3)} m³ @ $${storagePreview.rateUsd}/m³`,
-                      quantity: storagePreview.totalCbm,
-                      unitPrice: storagePreview.rateUsd,
-                      type: 'storage_fee',
-                    })
-                      .then(() => {
-                        invalidate();
-                        toast.success('Storage line added.');
-                      })
-                      .catch(() => toast.error('Could not add storage line.'));
-                  }}
-                >
-                  Add to invoice
-                </Button>
+                <p className="text-xs text-text-muted">{VOLUME_INFORMATIONAL_NOTE}</p>
               </>
             ) : (
-              <p className="text-xs text-text-muted">Uses live on-hand stock × product dimensions.</p>
+              <p className="text-xs text-text-muted">{VOLUME_INFORMATIONAL_NOTE}</p>
             )}
           </div>
 
@@ -529,10 +501,6 @@ export function InvoiceBreakdownPanel({
             <div className="flex justify-between gap-2">
               <dt className="text-text-muted">OMS carrier cost</dt>
               <dd className="tabular-nums">{money(grand.omsCarrier)}</dd>
-            </div>
-            <div className="flex justify-between gap-2">
-              <dt className="text-text-muted">Storage</dt>
-              <dd className="tabular-nums">{money(grand.storage)}</dd>
             </div>
             <div className="flex justify-between gap-2">
               <dt className="text-text-muted">Incentive</dt>

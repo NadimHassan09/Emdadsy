@@ -200,13 +200,16 @@ test.describe('RG requirements — API', () => {
   });
 
   test('[RG-124] FX: manual / automatic / custom source with change threshold (owner #9/#10) @blocking @P1', async () => {
-    note('S: 06 RG-124 (E2E-FX-001)', 'GET shipping/fx → 200 with mode manual|automatic, a source, and a minimum-change threshold; DTO supports builtin + custom source (url + json path)');
+    note('S: 06 RG-124 (E2E-FX-001); FIN-0221 / D-061 retired the automatic source (owner P10)', 'GET shipping/fx → 200 in manual mode with the old automatic rate as history; PUT with mode automatic → 400; the DTO still parses the old fields');
     const c = await as('SUPERADMIN');
     const r = await getJson(c, 'shipping/fx');
     expect(r.status, r.text.slice(0, 200)).toBe(200);
     const txt = JSON.stringify(r.data);
     expect(/manual|automatic/.test(txt), 'mode'.concat(' — expected ', String(/manual|automatic/))).toBeTruthy();
-    expect(/minChange|threshold|min_change/i.test(txt), 'threshold'.concat(' — expected ', String(/minChange|threshold|min_change/i))).toBeTruthy();
+    expect(r.data?.mode, 'manual mode only (FIN-0221)').toBe('manual');
+    expect(/retiredAutomaticRate/.test(txt), 'old automatic rate readable as history').toBeTruthy();
+    const auto = await c.api.put('shipping/fx', { headers: c.h, data: { mode: 'automatic', autoSourceKind: 'builtin' } });
+    expect(auto.status(), 'switching to automatic is refused').toBe(400);
     const dto = src('backend/src/modules/shipping/dto/upsert-shipping-fx.dto.ts');
     for (const k of ['manualRate', 'autoSourceKind', 'customUrl', 'customJsonPath']) expect(dto, k).toContain(k);
   });

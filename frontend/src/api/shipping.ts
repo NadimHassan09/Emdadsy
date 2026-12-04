@@ -451,55 +451,23 @@ export function isShippingConfigLocked(outboundStatus: string | null | undefined
   return SHIPPING_LOCKED_OUTBOUND_STATUSES.has(outboundStatus);
 }
 
-export type ShippingFxCustomPublic = {
-  enabled: boolean;
-  url: string;
-  jsonPath: string;
-  rateUnit: 'old_syp' | 'new_syp';
-  authHeaderName: string | null;
-  authConfigured: boolean;
-};
-
+/** FIN-0221: manual USD/SYP rate only; an old automatic rate is read-only history. */
 export type ShippingFxSettings = {
-  mode: 'manual' | 'automatic';
+  mode: 'manual';
   direction: string;
   manualRate: number | null;
-  autoSource: string | null;
-  autoSourceKind: 'builtin' | 'custom';
-  custom: ShippingFxCustomPublic;
   activeRate: number | null;
-  activeSource: string | null;
+  activeSource: 'manual' | null;
   lastSuccessfulAt: string | null;
   stale: boolean;
   usable: boolean;
-  lastError: string | null;
-  refreshHours: number;
-  staleHours: number;
-  minChangePercent: number;
+  retiredAutomaticRate: { rate: number; at: string | null; source: string | null } | null;
   updatedAt: string | null;
 };
 
 export type ShippingFxSaveBody = {
-  mode: 'manual' | 'automatic';
-  manualRate?: number;
-  autoSourceKind?: 'builtin' | 'custom';
-  customUrl?: string;
-  customJsonPath?: string;
-  customRateUnit?: 'old_syp' | 'new_syp';
-  customAuthHeaderName?: string;
-  customAuthHeaderValue?: string;
-  refreshHours?: number;
-  staleHours?: number;
-  minChangePercent?: number;
-};
-
-export type ShippingFxTestBody = {
-  autoSourceKind?: 'builtin' | 'custom';
-  customUrl?: string;
-  customJsonPath?: string;
-  customRateUnit?: 'old_syp' | 'new_syp';
-  customAuthHeaderName?: string;
-  customAuthHeaderValue?: string;
+  mode: 'manual';
+  manualRate: number;
 };
 
 export const ShippingApi = {
@@ -509,17 +477,6 @@ export const ShippingApi = {
 
   saveFx(body: ShippingFxSaveBody): Promise<ShippingFxSettings> {
     return api.put<ShippingFxSettings>('/shipping/fx', body).then((r) => r.data);
-  },
-
-  testFxSource(
-    body: ShippingFxTestBody = {},
-  ): Promise<{ ok: boolean; rate?: number; source?: string; error?: string }> {
-    return api
-      .post<{ ok: boolean; rate?: number; source?: string; error?: string }>(
-        '/shipping/fx/test-source',
-        body,
-      )
-      .then((r) => r.data);
   },
 
   getOriginAddress(): Promise<ShippingOriginAddress | null> {

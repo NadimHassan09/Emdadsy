@@ -2,7 +2,7 @@
 
 # Finance, Billing and COD: problem tree
 
-Leaves: analysing 51 · in-progress 15 · done 72 · dropped 6
+Leaves: analysing 49 · in-progress 15 · done 74 · dropped 6
 
 ## Overview (root, areas and problems)
 
@@ -14,7 +14,7 @@ flowchart LR
   FIN_0020["FIN-0020<br/>Shipping fee charged to the client and carrier cost kept internal<br/>proposed · 18 leaves"]
   FIN_0021["FIN-0021<br/>Shipping Fee Rates configuration is truthful<br/>proposed · 3 leaves"]
   FIN_0025["FIN-0025<br/>Every OMS creation path stores a fee or a marked default<br/>proposed · 6 leaves"]
-  FIN_0034["FIN-0034<br/>Carrier cost: one stored value per order, internal only<br/>proposed · 6 leaves"]
+  FIN_0034["FIN-0034<br/>Carrier cost: one stored value per order, internal only<br/>done · 6 leaves"]
   FIN_0040["FIN-0040<br/>COD lifecycle follows the order and is never lost<br/>proposed · 15 leaves"]
   FIN_0060["FIN-0060<br/>Every client has one plan with the target price structure<br/>proposed · 10 leaves"]
   FIN_0075["FIN-0075<br/>Eligibility: which items are chargeable and when<br/>proposed · 22 leaves"]
@@ -99,10 +99,10 @@ flowchart LR
       - **FIN-0030** Fee on create: External API v1/oms (EP-05) _(leaf · done · partial)_
     - **FIN-0032** When the shipping fee is fixed, and recalculation on edits _(leaf · done · partial)_
     - **FIN-0033** Shipping fee for non-USD orders _(leaf · done · broken)_
-    - **FIN-0034** Carrier cost: one stored value per order, internal only _(problem · proposed · partial)_
+    - **FIN-0034** Carrier cost: one stored value per order, internal only _(problem · done · partial)_
       - **FIN-0035** Single effective carrier cost (carrier value vs manual override) _(leaf · done · partial)_
       - **FIN-0213** Carrier cost in SYP kept with its USD equivalent and rate _(leaf · done · missing)_
-      - **FIN-0221** Retire the automatic exchange-rate module _(leaf · analysing · partial)_
+      - **FIN-0221** Retire the automatic exchange-rate module _(leaf · done · partial)_
       - **FIN-0036** Late or repeated carrier cost updates are idempotent _(leaf · done · partial)_
       - **FIN-0037** Missing carrier cost is flagged _(leaf · done · missing)_
       - **FIN-0038** Margin = shipping fee - carrier cost, admin only _(leaf · done · partial)_
@@ -205,9 +205,9 @@ flowchart LR
     - **FIN-0144** Client billing page informational _(leaf · done · partial)_
     - **FIN-0145** Retire client invoices and finances (payout) pages _(leaf · analysing · partial · waiting on FIN-0091, FIN-0174)_
   - **FIN-0150** Resource volume: reserved and consumed _(area · proposed · partial · waiting on FIN-0010)_
-    - **FIN-0151** Consumption from products and quantities in stock _(leaf · analysing · partial)_
+    - **FIN-0151** Consumption from products and quantities in stock _(leaf · done · partial)_
     - **FIN-0152** Weight-based operational volume _(leaf · dropped · missing)_
-    - **FIN-0153** How volume is charged _(leaf · dropped · unknown · waiting on FIN-0151)_
+    - **FIN-0153** How volume is charged _(leaf · dropped · unknown)_
   - **FIN-0195** Permanent deletion of cancelled orders _(area · proposed · broken · waiting on FIN-0077)_
     - **FIN-0189** Deletion allowed only when no reference makes it unsafe _(leaf · done · missing)_
     - **FIN-0190** Deletion writes a permanent audit record and removes the COD with the order _(leaf · done · missing)_
@@ -625,11 +625,12 @@ flowchart LR
 
 ### FIN-0034 Carrier cost: one stored value per order, internal only
 
-- Kind / status: problem · proposed · partial
+- Kind / status: problem · done · partial
 - Parent: FIN-0020
 - Why it matters: Margin needs exactly one carrier cost per order (R-041, R-042).
 - Expected behaviour: One effective carrier cost per order with source and history; admin-only.
 - Affects: SVC.carrier-cost, DB.carrier
+- Test (integration, gate backend-db, test:integration:finance): `backend/src/integration-tests/finance/finance-m15.cases.ts`: FIN-0221 FIN-0034 an SYP carrier cost converts with the rate an admin entered; an old automatic rate is history only
 
 ### FIN-0035 Single effective carrier cost (carrier value vs manual override)
 
@@ -663,15 +664,18 @@ flowchart LR
 
 ### FIN-0221 Retire the automatic exchange-rate module
 
-- Kind / status: leaf · analysing · partial
+- Kind / status: leaf · done · partial
 - Parent: FIN-0034
 - Why it matters: Rates are entered by hand (owner P10); an automatic source adds complexity.
-- Expected behaviour: No automatic rate fetching; SYP conversions use the rate an admin entered; historical rates stay readable.
+- Expected behaviour: No rate is fetched from the internet: no automatic mode, no custom source, no source test endpoint, no refresh; every SYP conversion uses the rate a super admin entered; an old automatic rate is shown as read-only history and never used (D-061).
 - Affects: SVC.shipping-fx
-- Decisions: D-023
+- Decisions: D-023, D-061
 - capability (code: backend/src/modules/shipping/shipping-fx.service.ts; backend/src/modules/shipping/fx-source.ts): Shipping FX service and source exist.
 - requirement (owner: TARGET.md Q-38 (answered, owner P10)): Admin enters the rate manually; retire the exchange-rate module.
-- Verification: Unit tests (gate backend) for the rule.
+- Verification: Unit tests (gate backend) for the rule + Finance database suite (gate backend-db, FIN-0007).
+- Test (unit, gate backend): `backend/src/modules/shipping/m15-fx-retired.unit.spec.ts`: FIN-0221 reading the settings never fetches a rate, even for an old automatic row; FIN-0221 conversions use the rate an admin entered, never the last automatic rate; FIN-0221 switching to automatic is refused and the source test endpoint is gone; FIN-0221 no application code imports the retired rate fetchers
+- Test (integration, gate backend-db, test:integration:finance): `backend/src/integration-tests/finance/finance-m15.cases.ts`: FIN-0221 FIN-0034 an SYP carrier cost converts with the rate an admin entered; an old automatic rate is history only
+- Test (unit, gate frontend): `frontend/src/components/billing/m15-resource-volume.unit.spec.tsx`: FIN-0221 the exchange-rate card offers only the manual rate
 
 ### FIN-0036 Late or repeated carrier cost updates are idempotent
 
@@ -2055,16 +2059,21 @@ flowchart LR
 
 ### FIN-0151 Consumption from products and quantities in stock
 
-- Kind / status: leaf · analysing · partial
+- Kind / status: leaf · done · partial
 - Parent: FIN-0150
 - Why it matters: Missing dimensions count as 0 (108 of 122 products).
-- Expected behaviour: Consumption computed from stock; products without volume carry the D-009 marker.
+- Expected behaviour: Consumption = on-hand stock x product volume (stored, or L x W x H / 1e6); a product without a positive length, width and height counts 0 m3 and is listed by name and SKU (D-009 marker) in the admin plan storage panel, the admin invoice storage view and the client billing page; no rate, amount or invoice line is derived from volume (D-060).
 - Needed by: FIN-0153
 - Affects: SVC.billing-usage
-- Decisions: D-009
+- Decisions: D-009, D-060
 - Historical anomalies: H-001
 - capability (code: backend/src/modules/billing/billing-usage.service.ts:15-45): Used CBM = sum(qty x volume_cbm), missing = 0.
 - Verification: Finance database suite (gate backend-db, FIN-0007).
+- Test (unit, gate backend): `backend/src/modules/billing/m15-resource-volume.unit.spec.ts`: FIN-0151 consumption is stock x product volume; products without dimensions count 0 and are flagged; FIN-0151 company usage reports the products without dimensions next to the used volume; FIN-0151 the admin storage preview is informational: no rate, no amount, no invoice line type
+- Test (integration, gate backend-db, test:integration:finance): `backend/src/integration-tests/finance/finance-m15.cases.ts`: FIN-0151 consumption is computed from stock; a product without dimensions counts 0 and is flagged; FIN-0151 the admin storage preview lists consumption and flags, with no price, amount or invoice line type
+- Test (unit, gate frontend): `frontend/src/components/billing/m15-resource-volume.unit.spec.tsx`: FIN-0151 the plan storage panel shows consumption and flags products without dimensions; FIN-0151 the flag reads correctly for one and many products, and is empty for none; FIN-0151 no admin screen turns volume into an invoice line or a price
+- Test (unit, gate client-frontend): `client-frontend/src/lib/m15-storage.unit.spec.ts`: FIN-0151 the client flag names how many products are not counted, in English and Arabic; FIN-0151 the billing page shows the flag next to warehouse capacity and never prices volume
+- Test (e2e, gate e2e): `frontend/e2e/flows/m15-resource-volume.spec.ts`: FIN-0151 the admin plan page shows consumption from stock and flags a product without dimensions; FIN-0151 the invoice storage view is information only and offers no invoice line; FIN-0151 the client billing page shows used volume and flags products without dimensions
 
 ### FIN-0152 Weight-based operational volume
 

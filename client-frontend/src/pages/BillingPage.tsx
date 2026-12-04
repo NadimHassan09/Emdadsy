@@ -14,6 +14,7 @@ import { Badge } from '../design-v2/Badge';
 import { Card } from '../design-v2/Card';
 import { formatDate, formatDecimal } from '../lib/billing-display';
 import { buildBillingRestrictionCopy } from '../lib/client-billing-restriction';
+import { clientMissingDimensionsText } from '../lib/storage-volume';
 import { isClientArabic } from '../lib/client-ui-language';
 import { CopyEmailButton } from '../components/CopyEmailButton';
 import { fetchClientBillingSummary } from '../services/clientBillingService';
@@ -266,6 +267,10 @@ export function BillingPage(): ReactElement {
       : totalVolume > 0
         ? Math.max(0, totalVolume - usedVolume)
         : null;
+
+  // FIN-0151: products without dimensions are not counted in the used volume; the client sees which.
+  const missingDimensionProducts = storage?.missingDimensionProducts ?? [];
+  const missingDimensionsNote = clientMissingDimensionsText(missingDimensionProducts.length, isArabic);
 
   const skuCount = stockQuery.data?.total ?? overviewQuery.data?.productsCount ?? 0;
   const totalItems = useMemo(() => {
@@ -559,6 +564,17 @@ export function BillingPage(): ReactElement {
                     {remainingVolume != null ? formatDecimal(remainingVolume, 2) : '—'} {t('m³')}
                   </span>
                 </div>
+                {missingDimensionsNote ? (
+                  <div role="status" className="mt-3 rounded-md bg-status-warning-bg px-3 py-2 text-xs text-status-warning-fg">
+                    <p className="font-medium">{missingDimensionsNote}</p>
+                    <p className="mt-1">
+                      {missingDimensionProducts
+                        .slice(0, 10)
+                        .map((p) => p.sku)
+                        .join(', ')}
+                    </p>
+                  </div>
+                ) : null}
               </Card>
             </div>
           </div>
