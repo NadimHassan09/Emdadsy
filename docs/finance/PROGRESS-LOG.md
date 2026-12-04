@@ -21,6 +21,22 @@ there and the test runs that prove it (Definition of Done points 2, 3 and 5).
 ```
 
 
+## 2026-12-04: Milestone 10 part B Draft builder (FIN-0094 and the leaves that waited on it)
+- What changed: settlements use Milestone 9 eligibility (`Milestone9EligibilitySource`); "Build from
+  eligible items" fills a draft at the fixed snapshot prices, leaving out items whose fee is not fixed;
+  a period includes its last day; `resolveMany` reads eligibility once per call; "Items ready to settle"
+  shows amounts, flags and Select all. Decisions D-107..D-110. No schema change. FIN-0094, FIN-0095..0106,
+  FIN-0121, FIN-0128, FIN-0141, FIN-0142, FIN-0214, FIN-0218 done (FIN-0096/0099/0121 after Milestone 7).
+- Tests added: `settlements.m10b.unit.spec.ts` (4), `finance-m10b.cases.ts` (4),
+  `m10b-draft-builder.unit.spec.tsx` (3), `e2e/flows/m10b-draft-builder.spec.ts` (2).
+- Runs (local, develop with Milestone 7 and AI Reports merged): finance database suite 106/106; backend
+  unit (cod, settlements, finance, oms) 600/600, 1 skipped (the waybill layout test needs a D:	mp
+  folder on Windows); admin 427/427 and build; client 89/89 and build; full browser flows 46/46. Demo
+  walked: build (50 items, 7 left out for no fixed fee), remove and add back, issue, settle, COD page
+  settled links, client view (+8.00 where the admin shows -8.00), a second build finds nothing.
+- Observation (not changed): Milestone 8 fixes a 0 fee when the plan has no rule for the order type
+  (`missingRule`); such items are taken by the builder and highlighted as zero fees.
+
 ## 2026-12-04: Milestone 7 Cancellation and revert (FIN-0181..FIN-0188, FIN-0192..FIN-0194, FIN-0196, FIN-0197, FIN-0204, FIN-0216)
 - What changed: one cancellation record per cancel (`oms_order_cancellations`) with reason, actor,
   stock, COD and carrier result; staff reason of 3+ characters; stock goes back at cancel when no
