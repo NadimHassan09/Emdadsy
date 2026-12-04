@@ -78,6 +78,8 @@ const INCLUDE = {
     },
   },
   adjustments: { orderBy: { createdAt: 'asc' as const } },
+  // FIN-0128: the settlement that settled this COD (link from the COD page).
+  settlement: { select: { id: true, number: true } },
 } satisfies Prisma.CodRecordInclude;
 
 function serialize(record: {
@@ -95,6 +97,8 @@ function serialize(record: {
   paidOutAt: Date | null;
   invalidatedAt?: Date | null;
   invalidationReason?: string | null;
+  settledAt?: Date | null;
+  settlement?: { id: string; number: string } | null;
   company?: { id: string; name: string } | null;
   omsOrder?: {
     id: string;
@@ -143,6 +147,8 @@ function serialize(record: {
     paidOutAt: record.paidOutAt,
     invalidatedAt: record.invalidatedAt ?? null,
     invalidationReason: record.invalidationReason ?? null,
+    settledAt: record.settledAt ?? null,
+    settlement: record.settlement ?? null,
     adjustments: record.adjustments.map((a) => ({
       id: a.id,
       amount: a.amount.toString(),
@@ -234,10 +240,23 @@ export class CodRecordsService {
   /** FIN-0210: count per status for the current filters (the status filter itself is ignored). */
   async statusCounts(user: AuthPrincipal, query: ListCodRecordsQueryDto) {
     const where = buildCodStatusCountWhere(this.resolveListFilter(user, query));
-    const rows = await withTenantRls(this.prisma, user, (tx) =>
-      tx.codRecord.groupBy({ by: ['status'], where, _count: { _all: true } }),
-    );
-    return toCodStatusCounts(rows);
+    return withTenantRls(this.prisma, user, async (tx) => {
+      const rows = await tx.codRecord.groupBy({ by: ['status'], where, _count: { _all: true }, _sum: { originalAmount: true } });
+      // FIN-0128 (D-103): current amount per status (original + adjustments); the total leaves Invalid COD out.
+      const adj = await Promise.all(
+        rows.map((r) =>
+          tx.codAdjustment.aggregate({ where: { codRecord: { AND: [where, { status: r.status }] } }, _sum: { amount: true } }),
+        ),
+      );
+      const amounts: Record<string, string> = {};
+      let valid = new Prisma.Decimal(0);
+      rows.forEach((r, i) => {
+        const amount = new Prisma.Decimal(r._sum.originalAmount ?? 0).plus(adj[i]._sum.amount ?? 0);
+        amounts[r.status] = amount.toFixed(2);
+        if (r.status !== 'invalidated') valid = valid.plus(amount);
+      });
+      return { ...toCodStatusCounts(rows), amounts: { ...amounts, allValid: valid.toFixed(2) } };
+    });
   }
 
   private async loadExportDataset(

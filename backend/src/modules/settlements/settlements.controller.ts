@@ -1,4 +1,7 @@
-import { Body, Controller, Get, Param, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common';
+import { Body, Controller, Get, Param, ParseUUIDPipe, Patch, Post, Query, Res } from '@nestjs/common';
+import type { Response } from 'express';
+
+import { parseExportFormat, sendTabularExport } from '../../common/utils/tabular-export.util';
 
 import { CurrentUser } from '../../common/auth/current-user.decorator';
 import { AuthPrincipal } from '../../common/auth/current-user.types';
@@ -37,6 +40,25 @@ export class SettlementsController {
   @FinanceAccess('read')
   list(@CurrentUser() user: AuthPrincipal, @Query() query: ListSettlementsQueryDto) {
     return this.settlements.list(user, query);
+  }
+
+  /** FIN-0121: the finance dashboard (declared before `:id`). */
+  @Get('dashboard')
+  @FinanceAccess('read')
+  dashboard(@CurrentUser() user: AuthPrincipal, @Query('companyId') companyId?: string) {
+    return this.settlements.dashboard(user, { companyId: companyId || undefined });
+  }
+
+  /** FIN-0218: Excel (default) or CSV of one settlement. */
+  @Get(':id/export')
+  @FinanceAccess('read')
+  async export(
+    @CurrentUser() user: AuthPrincipal,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Query('format') format: string | undefined,
+    @Res() res: Response,
+  ) {
+    return sendTabularExport(res, await this.settlements.exportOne(user, id, parseExportFormat(format)));
   }
 
   @Post()
