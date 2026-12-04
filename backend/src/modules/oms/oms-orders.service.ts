@@ -88,7 +88,8 @@ import { assertOrderPayment, orderAmountFromLines } from '../../common/finance/o
 import { OrderAllocationService } from './order-allocation.service';
 import { ShippingGeoService } from '../shipping/shipping-geo.service';
 import { SHIPPING_FEE_FIELD, ShippingFeeService } from '../shipping/shipping-fee.service';
-import { setCarrierCostRate, setManualCarrierCost } from '../shipping/carrier-cost.store';
+import { effectiveCarrierCost } from '../../common/finance/carrier-cost';
+import { SHIPMENT_COST_SELECT, setCarrierCostRate, setManualCarrierCost } from '../shipping/carrier-cost.store';
 import { resolveOpenMissingValue } from '../finance/missing-values/missing-values.service';
 import { FINANCE_AUDIT_ACTIONS, recordFinanceAudit } from '../../common/finance/finance-audit';
 import { ShippingService } from '../shipping/shipping.service';
@@ -2221,8 +2222,22 @@ export class OmsOrdersService {
 
   /** FIN-0188: cancelled orders whose carrier shipment is still live and not handled. */
   async listCancelledLiveShipments(user: AuthPrincipal) {
-    const rows = await withTenantRls(this.prisma, user, (tx) => this.cancellation!.listLiveShipments(tx));
+    // FIN-0186 (D-093): staff also see what the carrier charges for it; clients never do.
+    const staff = !String(user.role).startsWith('client');
+    const { rows, shipments } = await withTenantRls(this.prisma, user, async (tx) => {
+      const rows = await this.cancellation!.listLiveShipments(tx);
+      const outboundIds = staff ? rows.map((r) => r.outboundOrderId).filter((v): v is string => !!v) : [];
+      const shipments = outboundIds.length
+        ? await tx.carrierShipment.findMany({ where: { outboundOrderId: { in: outboundIds } }, select: SHIPMENT_COST_SELECT })
+        : [];
+      return { rows, shipments };
+    });
+    const costOf = (outboundOrderId: string | null) => {
+      const active = pickActiveCarrierShipment(shipments.filter((s) => s.outboundOrderId === outboundOrderId));
+      return active ? effectiveCarrierCost(active).usd : null;
+    };
     return rows.map((r) => ({
+      ...(staff ? { carrierCostUsd: costOf(r.outboundOrderId) } : {}),
       orderId: r.omsOrderId,
       orderNumber: r.omsOrder.orderNumber,
       companyId: r.companyId,

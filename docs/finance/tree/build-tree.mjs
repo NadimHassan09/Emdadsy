@@ -69,6 +69,8 @@ const EXPECTED = {
   'FIN-0101': 'Never: a Settled settlement cannot be undone; mistakes are corrected with a correction line (FIN-0099).',
   'FIN-0102': 'Admins may edit an Issued settlement; every edit is audited and the client sees the change history; no finalize step besides Settled.',
   'FIN-0103': 'No carried-forward amounts: every settlement stands alone; once Settled nothing about its orders or fees can be edited; a later correction is a manual correction line in a new settlement. The dashboard shows no carried-forward figure.',
+  'FIN-0151': 'Consumption = on-hand stock x product volume (stored, or L x W x H / 1e6); a product without a positive length, width and height counts 0 m3 and is listed by name and SKU (D-009 marker) in the admin plan storage panel, the admin invoice storage view and the client billing page; no rate, amount or invoice line is derived from volume (D-060).',
+  'FIN-0221': 'No rate is fetched from the internet: no automatic mode, no custom source, no source test endpoint, no refresh; every SYP conversion uses the rate a super admin entered; an old automatic rate is shown as read-only history and never used (D-061).',
   'FIN-0150': 'Volume is informational only and never charged (Q-20): consumption shown from stock; reserved-volume and excess-volume fees are not used in any charge.',
   'FIN-0023': 'The custom weight thresholds of a pricing group (included kg, increment kg, charge per increment) are saved and used by the fee calculation for that group; the default policy stays the global one.',
   'FIN-0050': 'A partial return reduces the current COD to the collected amount; the order shows a "partially delivered" marker (not a status) in both portals (FIN-0222).',
@@ -168,6 +170,13 @@ const STATUS = {
   'FIN-0129': 'done',
   'FIN-0144': 'done',
   'FIN-0215': 'done',
+  // Milestone 9
+  'FIN-0076': 'done',
+  'FIN-0078': 'done',
+  'FIN-0079': 'done',
+  'FIN-0080': 'done',
+  'FIN-0081': 'done',
+  'FIN-0184': 'done',
   // Milestone 14
   'FIN-0189': 'done',
   'FIN-0190': 'done',
@@ -190,6 +199,10 @@ const STATUS = {
   'FIN-0037': 'done',
   'FIN-0038': 'done',
   'FIN-0039': 'done',
+  // Milestone 15 (+ FIN-0221, the last open child of FIN-0034)
+  'FIN-0151': 'done',
+  'FIN-0221': 'done',
+  'FIN-0034': 'done',
   // Milestone 6
   'FIN-0199': 'done',
   'FIN-0200': 'done',
@@ -203,6 +216,7 @@ const STATUS = {
   'FIN-0209': 'done',
   // Milestone 7
   'FIN-0181': 'done',
+  'FIN-0186': 'done',
   'FIN-0182': 'done',
   'FIN-0183': 'done',
   'FIN-0185': 'done',
@@ -244,6 +258,8 @@ const flow8 = (cases) => ({ file: 'frontend/e2e/flows/m8-billing-plan.spec.ts', 
 const M14U = 'backend/src/modules/oms/m14-order-deletion.unit.spec.ts';
 const M14FE = 'frontend/src/components/oms/m14-delete-permanently.unit.spec.tsx';
 const M14E2E = 'frontend/e2e/flows/m14-delete-cancelled-orders.spec.ts';
+const M15DB = (cases) => ({ file: 'backend/src/integration-tests/finance/finance-m15.cases.ts', kind: 'integration', gate: 'backend-db', script: 'test:integration:finance', cases });
+const M15E2E = 'frontend/e2e/flows/m15-resource-volume.spec.ts';
 const db14 = (cases) => ({ ...db(cases), file: 'backend/src/integration-tests/finance/finance-m14.cases.ts' });
 const db6 = (cases) => ({ ...db(cases), file: 'backend/src/integration-tests/finance/finance-m6.cases.ts' });
 const M6C = 'backend/src/modules/shipping/m6-carrier-event-classification.unit.spec.ts';
@@ -266,6 +282,10 @@ const flow7 = (cases) => ({ file: 'frontend/e2e/flows/m7-cancellation.spec.ts', 
 const u7 = (cases) => unit(M7U, cases);
 const fe7 = (cases) => ({ file: M7FE, kind: 'unit', gate: 'frontend', cases });
 const cl7 = (cases) => ({ file: M7CL, kind: 'unit', gate: 'client-frontend', cases });
+const M9RULES = 'backend/src/modules/finance/eligibility/eligibility-rules.unit.spec.ts';
+const db9 = (cases) => ({ ...db(cases), file: 'backend/src/integration-tests/finance/finance-m9.cases.ts' });
+const M9FE = 'frontend/src/pages/finance/m9-eligible-items.unit.spec.tsx';
+const flow9 = (cases) => ({ file: 'frontend/e2e/flows/m9-eligible-items.spec.ts', kind: 'e2e', gate: 'e2e', cases });
 const TESTS = {
   // ---- Milestone 7 (cancellation and revert)
   'FIN-0181': [
@@ -292,6 +312,10 @@ const TESTS = {
       'FIN-0185 a clear revert shows what comes back, needs a reason and asks "Are you sure?"',
     ]),
     flow7(['FIN-0193 FIN-0185 a dispatched order without a live shipment gets its stock back at cancel; the revert shows what comes back and takes it again']),
+  ],
+  'FIN-0186': [
+    db7(['FIN-0186 the carrier cost of a cancelled order is listed for staff to review and never charged by itself']),
+    fe7(['FIN-0186 the live-shipment list shows the carrier cost of a cancelled order as needing review']),
   ],
   'FIN-0187': [
     u7([
@@ -349,6 +373,116 @@ const TESTS = {
     db7(['FIN-0216 staff cancel a Delivered order (stock waits, COD invalidated); a client may not']),
     fe7(['FIN-0216 a Delivered order is cancelled one at a time, with a warning naming the COD']),
     flow7(['FIN-0216 FIN-0204 a Delivered order is cancelled with a COD warning; its stock waits until "Goods are back"']),
+  ],
+  // ---- Milestone 9
+  'FIN-0076': [
+    { file: M9RULES, kind: 'unit', gate: 'backend', cases: [
+      'FIN-0076 the left-the-warehouse statuses are shipped and every later outbound status, never before dispatch',
+      'FIN-0076 the period is from inclusive, to exclusive; an unknown moment is kept (flagged by the service)',
+    ] },
+    db9([
+      'FIN-0076 the outbound records one left-the-warehouse moment when it is dispatched; it is never changed later',
+      'FIN-0076 the period filters on the eligibility moment (from inclusive, to exclusive); an item without a price is flagged',
+    ]),
+    { file: M9FE, kind: 'unit', gate: 'frontend', cases: ['FIN-0076 the chosen "to" day is included: the API receives the next day as its exclusive end'] },
+    flow9(['FIN-0076 a period that ends before today hides the items of today']),
+  ],
+  'FIN-0078': [
+    { file: M9RULES, kind: 'unit', gate: 'backend', cases: ['FIN-0078 inbound is eligible from completedAt, never before completion'] },
+    db9(['FIN-0078 an inbound is eligible once completed, with the fee fixed at completion; before completion or cancelled never']),
+    flow9(['FIN-0080 FIN-0078 a delivered COD order becomes eligible only once its COD is Available; the inbound that stocked it is eligible']),
+  ],
+  'FIN-0079': [
+    { file: M9RULES, kind: 'unit', gate: 'backend', cases: [
+      'FIN-0079 a plain outbound is eligible once it left the warehouse, at its shipped timestamp, also when delivered or returned',
+      'FIN-0079 an outbound made from an OMS order is never eligible as outbound (charged once, as OMS)',
+    ] },
+    db9(['FIN-0079 a plain outbound is eligible when dispatched; an OMS outbound is never eligible as outbound, only once as OMS']),
+    { file: M9FE, kind: 'unit', gate: 'frontend', cases: ['FIN-0079 every row links to its own source order'] },
+  ],
+  'FIN-0080': [
+    { file: M9RULES, kind: 'unit', gate: 'backend', cases: [
+      'FIN-0080 a delivered COD order is eligible only with Available COD, from the later of delivery and Available',
+      'FIN-0080 a delivered COD order with %s COD is not eligible (%s)',
+      'FIN-0080 a delivered COD order without a COD record is not eligible (Retry COD first)',
+      'FIN-0080 a delivered prepaid or credit order is eligible from delivery, without COD',
+      'FIN-0080 orders still in progress are never eligible',
+    ] },
+    db9([
+      'FIN-0080 a delivered COD order is eligible only while its COD is Available; Pending again removes it',
+      'FIN-0080 the Milestone 10 eligibility source gives the fixed amounts and the COD fee, leaves out an item on a settlement line and still resolves it',
+    ]),
+    { file: M9FE, kind: 'unit', gate: 'frontend', cases: ['FIN-0080 FIN-0081 FIN-0184 the page lists eligible items with fee and COD, and excluded orders with the reason; it has no action button'] },
+    flow9(['FIN-0080 FIN-0078 a delivered COD order becomes eligible only once its COD is Available; the inbound that stocked it is eligible']),
+  ],
+  'FIN-0081': [
+    { file: M9RULES, kind: 'unit', gate: 'backend', cases: ['FIN-0081 a returned order is eligible for fees only after the return is received; never while pending receipt'] },
+    db9(['FIN-0081 a returned order is eligible for fees only after the return is received; never while pending receipt']),
+    flow9(['FIN-0081 a returned order is eligible for fees only after the return is received']),
+  ],
+  'FIN-0184': [
+    { file: M9RULES, kind: 'unit', gate: 'backend', cases: [
+      'FIN-0184 an OMS order cancelled from %s is never eligible, even delivered with Available COD',
+      'FIN-0184 an OMS order whose outbound was cancelled is excluded even when the OMS status says delivered',
+      'FIN-0184 a rejected (legacy) OMS order is excluded as cancelled',
+      'FIN-0184 cancelled outbound and inbound orders are excluded; the rule lists exactly the cancelled statuses',
+      'FIN-0184 an OMS order with a cancellation that was not reverted stays excluded whatever its status says',
+    ] },
+    db7([
+      'FIN-0184 (Milestone 7 side) a cancelled order keeps no live COD: the cancel invalidates it',
+      'FIN-0184 an order with an open cancellation record is never listed as eligible, even if its status is written back',
+    ]),
+    db9([
+      'FIN-0184 a cancelled order with a fixed fee, an Available COD and a shipping fee produces no item',
+      'FIN-0184 the eligibility preview is read only and refused to roles without finance access',
+    ]),
+    { file: M9FE, kind: 'unit', gate: 'frontend', cases: [
+      'FIN-0184 finance readers (and only they) can open the page, like the backend read level',
+      'FIN-0184 the page and its menu entry are registered',
+    ] },
+    flow9(['FIN-0184 a cancelled order that left the warehouse is never eligible']),
+  ],
+  // ---- Milestone 15
+  'FIN-0151': [
+    unit('backend/src/modules/billing/m15-resource-volume.unit.spec.ts', [
+      'FIN-0151 consumption is stock x product volume; products without dimensions count 0 and are flagged',
+      'FIN-0151 company usage reports the products without dimensions next to the used volume',
+      'FIN-0151 the admin storage preview is informational: no rate, no amount, no invoice line type',
+    ]),
+    M15DB([
+      'FIN-0151 consumption is computed from stock; a product without dimensions counts 0 and is flagged',
+      'FIN-0151 the admin storage preview lists consumption and flags, with no price, amount or invoice line type',
+    ]),
+    { file: 'frontend/src/components/billing/m15-resource-volume.unit.spec.tsx', kind: 'unit', gate: 'frontend', cases: [
+      'FIN-0151 the plan storage panel shows consumption and flags products without dimensions',
+      'FIN-0151 the flag reads correctly for one and many products, and is empty for none',
+      'FIN-0151 no admin screen turns volume into an invoice line or a price',
+    ] },
+    { file: 'client-frontend/src/lib/m15-storage.unit.spec.ts', kind: 'unit', gate: 'client-frontend', cases: [
+      'FIN-0151 the client flag names how many products are not counted, in English and Arabic',
+      'FIN-0151 the billing page shows the flag next to warehouse capacity and never prices volume',
+    ] },
+    { file: M15E2E, kind: 'e2e', gate: 'e2e', cases: [
+      'FIN-0151 the admin plan page shows consumption from stock and flags a product without dimensions',
+      'FIN-0151 the invoice storage view is information only and offers no invoice line',
+      'FIN-0151 the client billing page shows used volume and flags products without dimensions',
+    ] },
+  ],
+  'FIN-0221': [
+    unit('backend/src/modules/shipping/m15-fx-retired.unit.spec.ts', [
+      'FIN-0221 reading the settings never fetches a rate, even for an old automatic row',
+      'FIN-0221 conversions use the rate an admin entered, never the last automatic rate',
+      'FIN-0221 switching to automatic is refused and the source test endpoint is gone',
+      'FIN-0221 no application code imports the retired rate fetchers',
+    ]),
+    M15DB(['FIN-0221 FIN-0034 an SYP carrier cost converts with the rate an admin entered; an old automatic rate is history only']),
+    { file: 'frontend/src/components/billing/m15-resource-volume.unit.spec.tsx', kind: 'unit', gate: 'frontend', cases: [
+      'FIN-0221 the exchange-rate card offers only the manual rate',
+    ] },
+  ],
+  // FIN-0034 closes with FIN-0221: SYP carrier cost conversion with the admin rate, on one database.
+  'FIN-0034': [
+    M15DB(['FIN-0221 FIN-0034 an SYP carrier cost converts with the rate an admin entered; an old automatic rate is history only']),
   ],
   // ---- Milestone 10 part A (settlement foundation, behind the go-live switch)
   'FIN-0092': [
@@ -1407,8 +1541,8 @@ leaf('FIN-0221', 'FIN-0034', 'Retire the automatic exchange-rate module', {
   expected: 'No automatic rate fetching; SYP conversions use the rate an admin entered; historical rates stay readable.',
   affects: ['SVC.shipping-fx'],
   facts: [cap('Shipping FX service and source exist.', M + 'shipping/shipping-fx.service.ts; ' + M + 'shipping/fx-source.ts'), req('Admin enters the rate manually; retire the exchange-rate module.', 'TARGET.md Q-38 (answered, owner P10)')],
-  decisions: ['D-023'],
-  verify: UNIT + '.',
+  decisions: ['D-023', 'D-061'],
+  verify: UNIT + ' + ' + DB + '.',
 });
 
 leaf('FIN-0036', 'FIN-0034', 'Late or repeated carrier cost updates are idempotent', {
@@ -2559,7 +2693,7 @@ leaf('FIN-0151', 'FIN-0150', 'Consumption from products and quantities in stock'
   expected: 'Consumption computed from stock; products without volume carry the D-009 marker.',
   affects: ['SVC.billing-usage'],
   facts: [cap('Used CBM = sum(qty x volume_cbm), missing = 0.', M + 'billing/billing-usage.service.ts:15-45')],
-  decisions: ['D-009'],
+  decisions: ['D-009', 'D-060'],
   historicalRefs: ['H-001'],
   verify: DB + '.',
 });

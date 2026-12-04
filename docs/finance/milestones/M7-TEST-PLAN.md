@@ -47,6 +47,7 @@ Decisions: D-006, D-011, D-012, D-013, D-015 (owner); D-090 to D-098 (delegated,
 | 5 | Admin, delivered COD order | Cancel -> warning naming the COD -> reason -> "Are you sure? ... The COD will be invalidated." -> confirm | Cancelled; COD Invalidated "Order cancelled"; stock "The goods are with the customer." |
 | 6 | same | **Goods are back** -> **Continue** -> "Are you sure?" -> confirm | Stock put back; no **Revert cancellation** for a cancelled Delivered order (D-094) |
 | 7 | Admin, dispatched order with a live carrier shipment | Cancel | Listed under "Cancelled with a live carrier shipment"; stock "waiting for the goods" |
+| 7b | Admin, OMS Orders, open the live-shipment banner | Read the row | Carrier cost shown as "needs review" (or "unknown"), never charged automatically (FIN-0186) |
 | 8 | same | **Goods are back** | Stock restored; **Mark shipment handled** removes it from the list |
 | 9 | Admin, OMS Orders | Select two orders -> **Cancel** with one reason | Both cancelled with that reason |
 | 10 | Admin, outbound order page | Cancel the outbound of an approved OMS order | OMS order cancelled; reason names the outbound order and the user |

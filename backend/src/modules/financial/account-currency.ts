@@ -13,16 +13,18 @@ export type AccountAmount = {
   fxSource: string | null;
 };
 
-/** The admin-managed 1 USD = R SYP rate, or null when none is usable. */
+/**
+ * The admin-entered 1 USD = R SYP rate, or null when none is entered. FIN-0221 (D-061): an old
+ * automatically fetched rate is history only and never used for a conversion.
+ */
 export async function readManagedUsdToSypRate(
   prisma: Pick<PrismaService, 'shippingFxSettings'>,
 ): Promise<{ rate: number; source: string } | null> {
   const row = await prisma.shippingFxSettings.findFirst();
   if (!row) return null;
-  const rate = row.mode === 'automatic' ? row.lastAutoRate : row.manualRate;
-  const n = rate == null ? NaN : Number(rate);
+  const n = row.manualRate == null ? NaN : Number(row.manualRate);
   if (!Number.isFinite(n) || n <= 0) return null;
-  return { rate: n, source: row.mode === 'automatic' ? row.autoSource ?? 'automatic' : 'manual' };
+  return { rate: n, source: 'manual' };
 }
 
 /**

@@ -31,6 +31,17 @@ export function OmsCancelledLiveShipmentsBanner({ isArabic = false }: { isArabic
                 {r.orderNumber}
               </Link>{' '}
               · {r.shipment?.providerCode ?? ''} {r.shipment?.awb ?? ''} · {r.reason ?? t('Reason not recorded', 'السبب غير مسجّل')}
+              {r.carrierCostUsd !== undefined ? (
+                <span data-testid="cancelled-live-shipment-cost">
+                  {' · '}
+                  {r.carrierCostUsd === null
+                    ? t('Carrier cost unknown: needs review', 'تكلفة شركة الشحن غير معروفة: تحتاج مراجعة')
+                    : t(
+                        `Carrier cost ${r.carrierCostUsd} USD on a cancelled order, needs review`,
+                        `تكلفة شحن ${r.carrierCostUsd} دولار على طلب ملغى، تحتاج مراجعة`,
+                      )}
+                </span>
+              ) : null}
             </li>
           ))}
         </ul>

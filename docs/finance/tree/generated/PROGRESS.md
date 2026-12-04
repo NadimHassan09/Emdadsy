@@ -4,12 +4,12 @@
 
 | Status | Leaves | All nodes |
 | --- | --- | --- |
-| proposed | 0 | 20 |
-| analysing | 38 | 38 |
+| proposed | 0 | 19 |
+| analysing | 29 | 29 |
 | needs-decision | 0 | 0 |
 | ready | 0 | 0 |
 | in-progress | 15 | 15 |
-| done | 85 | 85 |
+| done | 94 | 95 |
 | dropped | 6 | 7 |
 | **total** | **144** | **165** |
 
@@ -43,7 +43,7 @@ _None._
 - FIN-0105 Settling a settlement settles its COD, which is then locked
 - FIN-0106 Available -> Pending while the COD is in a Draft or Issued settlement
 
-## Done (85)
+## Done (95)
 
 - FIN-0002 Finance permissions enforced by the backend
 - FIN-0003 Client responses never contain carrier cost, margin or drafts
@@ -68,8 +68,10 @@ _None._
 - FIN-0030 Fee on create: External API v1/oms (EP-05)
 - FIN-0032 When the shipping fee is fixed, and recalculation on edits
 - FIN-0033 Shipping fee for non-USD orders
+- FIN-0034 Carrier cost: one stored value per order, internal only
 - FIN-0035 Single effective carrier cost (carrier value vs manual override)
 - FIN-0213 Carrier cost in SYP kept with its USD equivalent and rate
+- FIN-0221 Retire the automatic exchange-rate module
 - FIN-0036 Late or repeated carrier cost updates are idempotent
 - FIN-0037 Missing carrier cost is flagged
 - FIN-0038 Margin = shipping fee - carrier cost, admin only
@@ -97,10 +99,13 @@ _None._
 - FIN-0068 Plan change during a cycle
 - FIN-0215 Suspended company: client portal read only, no new orders
 - FIN-0070 COD percentage fee
+- FIN-0076 "Left the warehouse" transition for OMS and outbound
 - FIN-0181 Mandatory reason on every staff cancel path
 - FIN-0182 Outbound-cancel sync records a system reason
 - FIN-0183 Cancellation reason shown in the Admin OMS Orders page
+- FIN-0184 Cancelled orders are excluded by the single eligibility rule
 - FIN-0185 Revert restores the whole transaction, checking every item first
+- FIN-0186 No automatic charge or loss for a cancelled order; later costs only by explicit adjustment
 - FIN-0187 Client cancellation before approval, no reason required
 - FIN-0188 Live carrier shipment on a cancelled order is recorded and listed, never a blocker
 - FIN-0192 Client confirmation asks "Are you sure?"; client undoes only its own cancels
@@ -110,6 +115,10 @@ _None._
 - FIN-0197 Internal cancel does not wait for the carrier
 - FIN-0216 Cancel a Delivered order until it is settled
 - FIN-0204 Cancel invalidates COD and revert restores it, consistently
+- FIN-0078 Inbound eligible when completed
+- FIN-0079 Outbound (not OMS) eligible when dispatched; never double with OMS
+- FIN-0080 Delivered OMS eligible only when its COD is Available
+- FIN-0081 Returned OMS: fees only, after the return is received
 - FIN-0082 Subscription cycles accumulate until settled, never twice
 - FIN-0083 Subscription while the plan is inactive or the company suspended
 - FIN-0092 Settlement and line data model with source and rule snapshot
@@ -117,6 +126,7 @@ _None._
 - FIN-0129 Admin billing page: plans list and edit
 - FIN-0143 Client COD page read only
 - FIN-0144 Client billing page informational
+- FIN-0151 Consumption from products and quantities in stock
 - FIN-0189 Deletion allowed only when no reference makes it unsafe
 - FIN-0190 Deletion writes a permanent audit record and removes the COD with the order
 - FIN-0191 Who may delete; client-portal delete endpoint

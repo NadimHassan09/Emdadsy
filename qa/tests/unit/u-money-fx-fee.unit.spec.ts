@@ -115,8 +115,8 @@ test.describe('UT shipping-fx (2.1)', () => {
   const okFetch = (rate: number, calls: string[] = []): typeof fetch =>
     (async (url: any) => { calls.push(String(url)); return { ok: true, status: 200, json: async () => ({ usd: { syp: rate } }) } as any; }) as any;
 
-  test('[UT-FX-001] manual rate is the active rate until switched back @blocking @P1', async () => {
-    note('D: shipping-fx.service toView', 'manual mode -> activeRate = manualRate, source manual, no fetch', ['mode switch is stored per row']);
+  test('[UT-FX-001] manual rate is the active rate; an old automatic rate is history only @blocking @P1', async () => {
+    note('D: shipping-fx.service toView; FIN-0221 / D-061 retired the automatic module', 'manual -> activeRate = manualRate, source manual, no fetch; an automatic row uses the admin rate, the old automatic rate is read-only history');
     const calls: string[] = [];
     const { s } = svc(baseRow({ mode: 'manual', manualRate: 13500, lastAutoRate: 12000, lastAutoAt: new Date() }), okFetch(99999, calls));
     const v = await s.getSettings();
@@ -124,11 +124,14 @@ test.describe('UT shipping-fx (2.1)', () => {
     expect(v.activeSource).toBe('manual');
     expect(calls).toEqual([]);
     const { s: s2 } = svc(baseRow({ mode: 'automatic', manualRate: 13500, lastAutoRate: 12000, lastAutoAt: new Date(), refreshHours: 6 }), okFetch(99999, calls));
-    expect((await s2.getSettings()).activeRate).toBe(12000);
+    const v2 = await s2.getSettings();
+    expect(v2.activeRate).toBe(13500);
+    expect(v2.retiredAutomaticRate?.rate).toBe(12000);
+    expect(calls).toEqual([]);
   });
 
-  test('[UT-FX-002] automatic refresh only when older than N hours @blocking @P1', async () => {
-    note('D: getSettings/hoursToMs', 'fresh (<N h) -> no HTTP call; older -> one call', ['default N = 6 h']);
+  test('[UT-FX-002] no automatic refresh, however old the stored rate (FIN-0221) @blocking @P1', async () => {
+    note('D: getSettings/hoursToMs; FIN-0221 / D-061', 'helpers unchanged; reading the settings never makes an HTTP call', ['the automatic module is retired']);
     expect(FX_FRESH_MS).toBe(6 * 3600_000);
     expect(hoursToMs(2, FX_FRESH_MS)).toBe(2 * 3600_000);
     expect(hoursToMs(null, FX_FRESH_MS)).toBe(FX_FRESH_MS);
@@ -138,24 +141,24 @@ test.describe('UT shipping-fx (2.1)', () => {
     expect(calls.length).toBe(0);
     const old = svc(baseRow({ mode: 'automatic', lastAutoRate: 13000, lastAutoAt: new Date(Date.now() - 7 * 3600_000), refreshHours: 6 }), okFetch(13100, calls));
     await old.s.getSettings();
-    expect(calls.length).toBe(1);
+    expect(calls.length).toBe(0);
+    expect(old.state.updates).toEqual([]);
   });
 
-  test('[UT-FX-003] a rate older than the stale limit is not usable (usableRate -> null) @blocking @P0', async () => {
-    note('D: toView stale + usableRate; A-08', 'stale automatic rate refused for COD conversion (null), fresh one allowed');
+  test('[UT-FX-003] only an admin-entered rate is usable (usableRate -> null otherwise) @blocking @P0', async () => {
+    note('D: toView + usableRate; A-08; FIN-0221 / D-061', 'an automatic rate, fresh or old, is refused for COD conversion (null); a manual rate is allowed and never stale');
     expect(FX_STALE_MS).toBe(24 * 3600_000);
-    // refreshHours huge so no refresh is attempted; staleHours 24 -> 30 h old is stale
     const stale = svc(baseRow({ mode: 'automatic', lastAutoRate: 13000, lastAutoAt: new Date(Date.now() - 30 * 3600_000), refreshHours: 1000, staleHours: 24 }));
     expect(await stale.s.usableRate()).toBeNull();
     const fresh = svc(baseRow({ mode: 'automatic', lastAutoRate: 13000, lastAutoAt: new Date(Date.now() - 2 * 3600_000), refreshHours: 1000, staleHours: 24 }));
-    expect((await fresh.s.usableRate())?.rate).toBe(13000);
-    expect((await stale.s.getSettings()).stale).toBe(true);
-    // plan names an error code FX_STALE; the service returns null instead of throwing
-    test.info().annotations.push({ type: 'observation', description: 'plan expects error code FX_STALE; service exposes usableRate()=null (caller decides the error)' });
+    expect(await fresh.s.usableRate()).toBeNull();
+    const manual = svc(baseRow({ mode: 'manual', manualRate: 13000 }));
+    expect((await manual.s.usableRate())?.rate).toBe(13000);
+    expect((await manual.s.getSettings()).stale).toBe(false);
   });
 
-  test('[UT-FX-004] min-change threshold: within 0.5% ignored, above accepted @blocking @P1', async () => {
-    note('D #9: rateMovedEnough + refreshAutomatic keepRate', 'active rate unchanged inside threshold, replaced above');
+  test('[UT-FX-004] min-change helper unchanged; the service never replaces a rate by itself @blocking @P1', async () => {
+    note('D #9: rateMovedEnough; FIN-0221 / D-061', 'helper keeps its threshold; no fetched rate replaces the stored one');
     expect(FX_MIN_CHANGE_PERCENT).toBe(0.5);
     expect(rateMovedEnough(10000, 10049, 0.5)).toBe(false);
     expect(rateMovedEnough(10000, 10050, 0.5)).toBe(true);
@@ -166,7 +169,7 @@ test.describe('UT shipping-fx (2.1)', () => {
     expect(Number(inside.state.row.lastAutoRate)).toBe(10000);
     const above = svc(baseRow({ mode: 'automatic', lastAutoRate: 10000, lastAutoAt: new Date(0), refreshHours: 1, minChangePercent: 0.5 }), okFetch(10200));
     await above.s.getSettings();
-    expect(Number(above.state.row.lastAutoRate)).toBe(10200);
+    expect(Number(above.state.row.lastAutoRate)).toBe(10000);
   });
 
   test('[UT-FX-005] custom FX API: https only, private/loopback/metadata hosts refused (SSRF) @blocking @P0', async () => {
@@ -210,11 +213,13 @@ test.describe('UT shipping-fx (2.1)', () => {
     const failing: typeof fetch = (async () => { throw new Error('ECONNRESET'); }) as any;
     const r = await fetchUsdToSypRate(failing);
     expect(r.ok).toBe(false);
+    // FIN-0221 / D-061: the service no longer calls the source; the stored rate stays as history, unused.
     const { s, state } = svc(baseRow({ mode: 'automatic', lastAutoRate: 13000, lastAutoAt: new Date(0), refreshHours: 1 }), failing);
     const v = await s.getSettings();
     expect(Number(state.row.lastAutoRate)).toBe(13000);
-    expect(state.row.lastError).toBeTruthy();
-    expect(v.activeRate).toBe(13000);
+    expect(state.updates).toEqual([]);
+    expect(v.activeRate).toBeNull();
+    expect(v.retiredAutomaticRate?.rate).toBe(13000);
   });
 });
 

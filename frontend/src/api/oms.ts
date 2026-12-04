@@ -212,6 +212,8 @@ export type OmsCancelledLiveShipment = {
   shipment: { providerCode: string; status: string; awb: string | null } | null;
   stockState: string;
   carrierCancelResult: { outcome?: string; message?: string } | null;
+  /** FIN-0186: staff only. The USD carrier cost on the live shipment; null when unknown. */
+  carrierCostUsd?: string | null;
 };
 
 export type OmsRevertCancelPreview = {

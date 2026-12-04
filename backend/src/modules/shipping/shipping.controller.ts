@@ -32,7 +32,6 @@ import {
 } from './dto/bulk-shipping.dto';
 import { ConnectShippingProviderDto } from './dto/connect-shipping-provider.dto';
 import { RegisterShippingWebhookDto } from './dto/register-shipping-webhook.dto';
-import { TestShippingFxDto } from './dto/test-shipping-fx.dto';
 import { UpsertShippingFxDto } from './dto/upsert-shipping-fx.dto';
 import { UpsertShippingOriginAddressDto } from './dto/upsert-shipping-origin-address.dto';
 import { QuoteShippingRatesDto } from './dto/quote-shipping-rates.dto';
@@ -95,47 +94,16 @@ export class ShippingController {
     if (user.role !== 'super_admin') {
       throw new ForbiddenException('Only a super admin can set the USD/SYP rate.');
     }
-    const thresholds = {
-      refreshHours: body.refreshHours,
-      staleHours: body.staleHours,
-      minChangePercent: body.minChangePercent,
-    };
     if (body.mode === 'automatic') {
-      await this.fx.saveThresholds(thresholds, user);
-      return this.fx.saveAutomatic(user, {
-        autoSourceKind: body.autoSourceKind,
-        customUrl: body.customUrl,
-        customJsonPath: body.customJsonPath,
-        customRateUnit: body.customRateUnit,
-        customAuthHeaderName: body.customAuthHeaderName,
-        customAuthHeaderValue: body.customAuthHeaderValue,
-      });
+      // FIN-0221 (D-023, D-061): the automatic exchange-rate module is retired.
+      throw new BadRequestException(
+        'Automatic exchange rates are retired. Enter the USD to SYP rate by hand.',
+      );
     }
     if (body.manualRate == null) {
-      await this.fx.saveThresholds(thresholds, user);
       throw new BadRequestException('Enter the manual USD to SYP rate.');
     }
-    await this.fx.saveThresholds(thresholds, user);
     return this.fx.saveManual(body.manualRate, user);
-  }
-
-  @Post('fx/test-source')
-  testFxSource(
-    @Body() body: TestShippingFxDto,
-    @CurrentUser() user: AuthPrincipal,
-  ) {
-    if (user.role !== 'super_admin') {
-      throw new ForbiddenException('Only a super admin can test the exchange-rate source.');
-    }
-    const input = body ?? {};
-    return this.fx.testSource({
-      autoSourceKind: input.autoSourceKind,
-      customUrl: input.customUrl,
-      customJsonPath: input.customJsonPath,
-      customRateUnit: input.customRateUnit,
-      customAuthHeaderName: input.customAuthHeaderName,
-      customAuthHeaderValue: input.customAuthHeaderValue,
-    });
   }
 
   @Get('origin-address')

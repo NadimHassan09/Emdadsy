@@ -20,6 +20,7 @@ import { OmsCancellationService } from '../../modules/oms/oms-cancellation.servi
 import { OmsOrderEventsService } from '../../modules/oms/oms-order-events.service';
 import { OmsOrdersService } from '../../modules/oms/oms-orders.service';
 import { OmsOutboundSyncService } from '../../modules/oms/oms-outbound-sync.service';
+import { EligibilityService } from '../../modules/finance/eligibility/eligibility.service';
 import { OrderAllocationService } from '../../modules/oms/order-allocation.service';
 
 import { FINANCE_TEST_COMPANY_ID, seedAdminId } from './finance-fixtures';
@@ -358,6 +359,28 @@ export function m7Cases(prisma: PrismaClient): Case[] {
       },
     },
     {
+      name: 'FIN-0186 the carrier cost of a cancelled order is listed for staff to review and never charged by itself',
+      run: async () => {
+        const f = await createOrder({ status: 'shipped', outbound: 'shipped', picked: 2, live: true, cod: 'pending' });
+        await within(f, async () => {
+          await prisma.carrierShipment.updateMany({
+            where: { outboundOrderId: f.outboundId! },
+            data: { shippingCost: new Prisma.Decimal('3.50'), currency: 'USD' },
+          });
+          const txBefore = await prisma.financialTransaction.count({ where: { companyId: FINANCE_TEST_COMPANY_ID } });
+          await orders.cancel(f.orderId, await staff(), { reason: 'customer refused on the phone' });
+          const mine = (await orders.listCancelledLiveShipments(await staff())).find((x) => x.orderId === f.orderId)!;
+          assert.equal((mine as { carrierCostUsd?: string | null }).carrierCostUsd, '3.50');
+          const theirs = (await orders.listCancelledLiveShipments(await client())).find((x) => x.orderId === f.orderId)!;
+          assert.ok(!('carrierCostUsd' in theirs), 'a client never receives the carrier cost');
+          assert.equal(await prisma.financialTransaction.count({ where: { companyId: FINANCE_TEST_COMPANY_ID } }), txBefore);
+          const eligibility = new EligibilityService(prisma as never, {} as never);
+          assert.ok(!(await eligibility.listEligibleItems(FINANCE_TEST_COMPANY_ID)).some((i) => i.sourceId === f.orderId));
+          assert.equal(await prisma.settlementLine.count({ where: { sourceId: f.orderId } }), 0);
+        });
+      },
+    },
+    {
       name: 'FIN-0204 a cancel invalidates the COD with "Order cancelled"; the revert puts it back; a paid out COD refuses the cancel',
       run: async () => {
         const f = await createOrder({ status: 'confirmed_waiting_for_admin_approval', cod: 'pending' });
@@ -519,6 +542,25 @@ export function m7Cases(prisma: PrismaClient): Case[] {
           const cod = await prisma.codRecord.findUniqueOrThrow({ where: { id: f.codId! } });
           assert.equal(cod.status, 'invalidated', 'an invalidated COD is never pending or available again by itself');
           assert.equal((await prisma.omsOrder.findUniqueOrThrow({ where: { id: f.orderId } })).status, 'cancelled');
+        });
+      },
+    },
+    {
+      name: 'FIN-0184 an order with an open cancellation record is never listed as eligible, even if its status is written back',
+      run: async () => {
+        const f = await createOrder({ status: 'shipped', outbound: 'shipped', cod: 'pending' });
+        await within(f, async () => {
+          await orders.cancel(f.orderId, await staff(), { reason: 'customer refused' });
+          // Something else writes a delivered status and an Available COD over the cancel.
+          await prisma.omsOrder.update({ where: { id: f.orderId }, data: { status: 'delivered', deliveredAt: new Date() } });
+          await prisma.outboundOrder.update({ where: { id: f.outboundId! }, data: { status: 'delivered' } });
+          await prisma.codRecord.update({ where: { id: f.codId! }, data: { status: 'available', availableAt: new Date() } });
+          const eligibility = new EligibilityService(prisma as never, {} as never);
+          const listed = await eligibility.listEligibleItems(FINANCE_TEST_COMPANY_ID);
+          assert.ok(!listed.some((i) => i.sourceId === f.orderId), 'the open cancellation record excludes the order');
+          await prisma.omsOrderCancellation.updateMany({ where: { omsOrderId: f.orderId }, data: { revertedAt: new Date() } });
+          const after = await eligibility.listEligibleItems(FINANCE_TEST_COMPANY_ID);
+          assert.ok(after.some((i) => i.sourceId === f.orderId), 'once reverted the rule no longer excludes it');
         });
       },
     },

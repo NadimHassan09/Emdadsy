@@ -17,7 +17,7 @@ type Db = Prisma.TransactionClient;
 /** Marker field on the OMS order (entity `oms_order`). */
 export const CARRIER_COST_FIELD = 'carrier_cost';
 
-const SHIPMENT_COST_SELECT = {
+export const SHIPMENT_COST_SELECT = {
   id: true,
   outboundOrderId: true,
   providerCode: true,

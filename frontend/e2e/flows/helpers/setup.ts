@@ -89,17 +89,23 @@ async function ensureBaseData(request: APIRequestContext): Promise<{ inputId: st
   return cachedDocks;
 }
 
-/** A measured product with `qty` units in storage (received and put away by an inbound order). */
-export async function createStockedProduct(request: APIRequestContext, qty = 10): Promise<{ productId: string; name: string }> {
+/**
+ * A measured product with `qty` units in storage (received and put away by an inbound order).
+ * Milestone 15: `{ measured: false }` creates it without dimensions (weight only).
+ */
+export async function createStockedProduct(
+  request: APIRequestContext,
+  qty = 10,
+  opts: { measured?: boolean } = {},
+): Promise<{ productId: string; name: string; sku: string }> {
   const { inputId } = await ensureBaseData(request);
   const name = `E2E Product ${uid()}`;
+  const dims = opts.measured === false ? {} : { lengthCm: 10, widthCm: 10, heightCm: 10 };
   const product = await api<any>(request, 'POST', '/products', {
     companyId: ACME_ID,
     name,
     weightKg: 1,
-    lengthCm: 10,
-    widthCm: 10,
-    heightCm: 10,
+    ...dims,
   });
   const inbound = await api<any>(request, 'POST', '/inbound-orders', {
     companyId: ACME_ID,
@@ -115,7 +121,7 @@ export async function createStockedProduct(request: APIRequestContext, qty = 10)
   await api(request, 'POST', `/inbound-orders/${inbound.id}/approve`, {});
   await api(request, 'POST', `/inbound-orders/${inbound.id}/complete-receiving`, {});
   await api(request, 'POST', `/inbound-orders/${inbound.id}/complete-putaway`, {});
-  return { productId: product.id, name };
+  return { productId: product.id, name, sku: product.sku };
 }
 
 export type DeliveredCodOrder = { orderId: string; orderNumber: string; codRecordId: string; productId: string };

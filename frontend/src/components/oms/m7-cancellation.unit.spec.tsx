@@ -4,6 +4,7 @@ import '@testing-library/jest-dom/vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
+import { MemoryRouter } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { LocationsApi } from '../../api/locations';
@@ -12,6 +13,7 @@ import { isOmsAdminCancellableStatus, isOmsAdminSingleCancellableStatus } from '
 import { ToastProvider } from '../ToastProvider';
 import { CancelOrderModal } from './CancelOrderModal';
 import { OmsCancellationPanel } from './OmsCancellationPanel';
+import { OmsCancelledLiveShipmentsBanner } from './OmsCancelledLiveShipmentsBanner';
 import { RevertCancelModal } from './RevertCancelModal';
 
 afterEach(() => {
@@ -212,5 +214,31 @@ describe('Milestone 7 admin cancellation', () => {
     fireEvent.click(await screen.findByTestId('goods-are-back'));
     expect(screen.getByText(/cannot hold stock now/)).toBeInTheDocument();
     expect(screen.getByTestId('goods-are-back-continue')).toBeDisabled();
+  });
+
+  it('FIN-0186 the live-shipment list shows the carrier cost of a cancelled order as needing review', async () => {
+    const row = {
+      orderId: 'o-1',
+      orderNumber: 'OMS-2026-00001',
+      companyId: 'c',
+      reason: 'customer refused',
+      cancelledAt: '2026-12-04T10:00:00Z',
+      shipment: { providerCode: 'FATIH_CARGO', status: 'created', awb: 'AWB-1' },
+      stockState: 'awaiting_return',
+      carrierCancelResult: null,
+    };
+    vi.spyOn(OmsApi, 'cancelledLiveShipments').mockResolvedValue([
+      { ...row, carrierCostUsd: '3.50' },
+      { ...row, orderId: 'o-2', orderNumber: 'OMS-2026-00002', carrierCostUsd: null },
+    ]);
+    wrap(
+      <MemoryRouter>
+        <OmsCancelledLiveShipmentsBanner />
+      </MemoryRouter>,
+    );
+    fireEvent.click(await screen.findByTestId('cancelled-live-shipments-toggle'));
+    const costs = screen.getAllByTestId('cancelled-live-shipment-cost').map((e) => e.textContent);
+    expect(costs[0]).toContain('Carrier cost 3.50 USD on a cancelled order, needs review');
+    expect(costs[1]).toContain('Carrier cost unknown: needs review');
   });
 });
