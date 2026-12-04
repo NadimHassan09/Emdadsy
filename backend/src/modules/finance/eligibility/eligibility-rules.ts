@@ -48,7 +48,9 @@ export type ExclusionReason =
   /** The COD is already settled (or paid out under the old system). */
   | 'already_settled'
   /** FIN-0081: return created but not received by the warehouse yet. */
-  | 'return_not_received';
+  | 'return_not_received'
+  /** D-111: the fee was fixed while the plan had no rule for this order type; settling it at 0 would lose money. */
+  | 'fee_rule_missing';
 
 export type EligibilityDecision =
   | { eligible: true; basis: EligibilityBasis; eligibleAt: Date | null }
@@ -206,5 +208,25 @@ export const EXCLUSION_REASON_TEXT: Record<ExclusionReason, { en: string; ar: st
   cod_not_available: { en: 'COD is not Available yet', ar: 'مبلغ التحصيل غير متاح بعد' },
   cod_missing: { en: 'COD record missing: use Retry COD', ar: 'سجل التحصيل مفقود: استخدم إعادة إنشاء التحصيل' },
   already_settled: { en: 'COD already settled', ar: 'تمت تسوية مبلغ التحصيل مسبقاً' },
+  fee_rule_missing: { en: 'Fee missing: plan has no rule for this order type', ar: 'الرسوم مفقودة: لا توجد في الخطة قاعدة لهذا النوع من الطلبات' },
   return_not_received: { en: 'Return not received by the warehouse yet', ar: 'لم يستلم المستودع المرتجع بعد' },
 };
+
+const MISSING_TYPE: Record<EligibleKind, { en: string; ar: string }> = {
+  inbound: { en: 'inbound', ar: 'الوارد' },
+  outbound: { en: 'outbound', ar: 'الصادر' },
+  oms: { en: 'OMS', ar: 'المتجر' },
+};
+
+/** D-111: a fee snapshot fixed without a rule (or without any plan) is not a price. */
+export function feeRuleMissing(snapshotRule: unknown): boolean {
+  const r = snapshotRule as { missingRule?: unknown; missingPlan?: unknown } | null | undefined;
+  return r?.missingRule === true || r?.missingPlan === true;
+}
+
+export function feeRuleMissingText(kind: EligibleKind): { en: string; ar: string } {
+  return {
+    en: `Fee missing: plan has no rule for ${MISSING_TYPE[kind].en}`,
+    ar: `الرسوم مفقودة: لا توجد في الخطة قاعدة لطلبات ${MISSING_TYPE[kind].ar}`,
+  };
+}

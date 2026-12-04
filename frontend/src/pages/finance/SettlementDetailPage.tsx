@@ -191,6 +191,8 @@ export function SettlementDetailPage() {
         </Card>
       )}
 
+      {write && s.status === 'draft' && <LeftOutPanel settlementId={s.id} isArabic={isArabic} />}
+
       {write && s.status === 'draft' && <EligibleItemsPanel settlementId={s.id} isArabic={isArabic} onAdded={(d) => qc.setQueryData(['finance', 'settlements', id], d)} />}
 
       {write && (
@@ -448,6 +450,33 @@ function EligibleItemsPanel({
             </Button>
           </>
         )}
+      </div>
+    </Card>
+  );
+}
+
+/** D-111: orders the plan has no rule for are never eligible; they are listed here so nothing is silent. */
+function LeftOutPanel({ settlementId, isArabic }: { settlementId: string; isArabic: boolean }) {
+  const t = (en: string, ar: string) => (isArabic ? ar : en);
+  const q = useQuery({ queryKey: ['finance', 'settlements', settlementId, 'left-out'], queryFn: () => SettlementsApi.leftOut(settlementId) });
+  const items = q.data ?? [];
+  if (!items.length) return null;
+  return (
+    <Card>
+      <div className="p-3 text-sm" data-testid="settlement-left-out">
+        <div className="mb-2 font-medium text-amber-800">
+          {t(`${items.length} order(s) left out: fee missing`, `استُبعد ${items.length} طلب: الرسوم مفقودة`)}
+        </div>
+        <ul className="space-y-1">
+          {items.map((i) => (
+            <li key={i.sourceId}>
+              {i.description} · {t(i.reason.en, i.reason.ar)}
+            </li>
+          ))}
+        </ul>
+        <Link to="/finance/needs-attention" className="mt-2 inline-block text-brand-600 underline" data-testid="settlement-left-out-link">
+          {t('Open Needs attention', 'فتح يحتاج انتباه')}
+        </Link>
       </div>
     </Card>
   );

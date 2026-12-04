@@ -51,7 +51,11 @@ export interface EligibilitySource {
    * entry means not eligible. The settlement module falls back to `resolve` per item without it.
    */
   resolveMany?(companyId: string, refs: EligibleItemRef[]): Promise<Map<string, EligibleItem | null>>;
+  /** Optional (D-111): orders that would be eligible but are left out, with the reason. Never addable. */
+  listLeftOut?(companyId: string, period?: EligibilityPeriod): Promise<LeftOutItem[]>;
 }
+
+export type LeftOutItem = EligibleItemRef & { description: string; reason: { en: string; ar: string } };
 
 export const refKey = (ref: EligibleItemRef) => `${ref.sourceType}:${ref.sourceId}`;
 
