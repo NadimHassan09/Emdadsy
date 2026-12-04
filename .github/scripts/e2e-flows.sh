@@ -66,5 +66,8 @@ curl -fsS --max-time 5 "http://127.0.0.1:${BACKEND_PORT}/api/ops/health/ready" >
 echo "== Browser user flows (Playwright)"
 # Playwright runs in its official image (the browser and its system libraries, pinned to the
 # @playwright/test version in package-lock.json), so the result does not depend on the runner's OS.
+# Windows Git Bash (local runs): stop MSYS from rewriting the container path "/w" into "W:/".
+# Harmless on Linux CI, where nothing reads this variable.
+export MSYS2_ARG_CONV_EXCL="/w"
 PW_VERSION=$(node -p "require('./frontend/package-lock.json').packages['node_modules/@playwright/test'].version")
 docker run --rm --network host --ipc=host   -v "$PWD/frontend:/w" -w /w   -e CI="${CI:-}"   -e ADMIN_URL="http://127.0.0.1:${ADMIN_PORT}" -e CLIENT_URL="http://127.0.0.1:${CLIENT_PORT}"   -e FATIH_WEBHOOK_SECRET="${E2E_FATIH_WEBHOOK_SECRET}"   "mcr.microsoft.com/playwright:v${PW_VERSION}-noble"   npx playwright test -c playwright.flows.config.ts
