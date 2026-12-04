@@ -8,7 +8,7 @@ const def = (text, ref, evidence = 'code') => ({ type: 'defect', evidence, ref, 
 const q = (text, ref) => ({ type: 'question', evidence: 'uncertain', ...(ref ? { ref } : {}), text });
 const asm = (text) => ({ type: 'assumption', evidence: 'uncertain', text });
 
-const APPROVED = new Set(['D-005', 'D-023', 'D-003', 'D-004', 'D-001', 'D-002', 'D-006', 'D-007', 'D-010', 'D-011', 'D-012', 'D-013', 'D-014', 'D-015', 'D-016', 'D-008', 'D-009', 'D-017', 'D-018', 'D-019', 'D-027', 'D-028', 'D-030', 'D-040', 'D-041', 'D-070']);
+const APPROVED = new Set(['D-005', 'D-023', 'D-003', 'D-004', 'D-001', 'D-002', 'D-006', 'D-007', 'D-010', 'D-011', 'D-012', 'D-013', 'D-014', 'D-015', 'D-016', 'D-008', 'D-009', 'D-017', 'D-018', 'D-019', 'D-027', 'D-028', 'D-030', 'D-040', 'D-041', 'D-070', 'D-100', 'D-101', 'D-102', 'D-103', 'D-104', 'D-105', 'D-106']);
 const nodes = [];
 
 // ---- Owner answers P9 (2026-12-02): question facts become requirements; expected texts updated.
@@ -124,6 +124,17 @@ const STATUS = {
   'FIN-0105': 'in-progress',
   'FIN-0106': 'in-progress',
   'FIN-0212': 'in-progress',
+  // Milestone 11: pages whose dependencies are done are done; the rest wait on part B / M9 / M13.
+  'FIN-0123': 'done',
+  'FIN-0124': 'done',
+  'FIN-0125': 'done',
+  'FIN-0126': 'done',
+  'FIN-0127': 'done',
+  'FIN-0121': 'in-progress',
+  'FIN-0128': 'in-progress',
+  'FIN-0141': 'in-progress',
+  'FIN-0142': 'in-progress',
+  'FIN-0218': 'in-progress',
   'FIN-0214': 'in-progress',
   'FIN-0007': 'done',
   'FIN-0008': 'done',
@@ -259,11 +270,141 @@ const M10U = (cases) => ({ file: 'backend/src/modules/settlements/settlements.m1
 const M10RLS = (cases) => ({ file: 'backend/src/modules/finance/finance-rls-tables.unit.spec.ts', kind: 'unit', gate: 'backend', cases });
 const M10FE = (cases) => ({ file: 'frontend/src/lib/settlements.m10a.unit.spec.ts', kind: 'unit', gate: 'frontend', cases });
 const M10E2E = (cases) => ({ file: 'frontend/e2e/flows/m10-settlements.spec.ts', kind: 'e2e', gate: 'e2e', cases });
+const M11U = (cases) => ({ file: 'backend/src/modules/settlements/settlements.m11.unit.spec.ts', kind: 'unit', gate: 'backend', cases });
+const M11DB = (cases) => ({ file: 'backend/src/integration-tests/finance/finance-m11.cases.ts', kind: 'integration', gate: 'backend-db', script: 'test:integration:finance', cases });
+const M11FE = (cases) => ({ file: 'frontend/src/components/finance/m11-settlement-statement.unit.spec.tsx', kind: 'unit', gate: 'frontend', cases });
+const M11CL = (cases) => ({ file: 'client-frontend/src/lib/m11-client-settlements.unit.spec.tsx', kind: 'unit', gate: 'client-frontend', cases });
+const M11E2E = (cases) => ({ file: 'frontend/e2e/flows/m11-settlement-pages.spec.ts', kind: 'e2e', gate: 'e2e', cases });
 const M9RULES = 'backend/src/modules/finance/eligibility/eligibility-rules.unit.spec.ts';
 const db9 = (cases) => ({ ...db(cases), file: 'backend/src/integration-tests/finance/finance-m9.cases.ts' });
 const M9FE = 'frontend/src/pages/finance/m9-eligible-items.unit.spec.tsx';
 const flow9 = (cases) => ({ file: 'frontend/e2e/flows/m9-eligible-items.spec.ts', kind: 'e2e', gate: 'e2e', cases });
 const TESTS = {
+  // ---- Milestone 11 (settlement pages)
+  'FIN-0121': [
+    M11U([
+      'FIN-0121 every figure comes from its own bucket; no carried-forward amount exists',
+      'FIN-0121 an empty system shows zeros',
+    ]),
+    M11DB([
+      'FIN-0121 the dashboard puts each COD in one bucket and splits Issued nets by who owes',
+    ]),
+    M11FE([
+      'FIN-0121 the dashboard and print routes are under the settlements group',
+      'FIN-0121 the dashboard cards drill down to filtered lists that read ?status=',
+    ]),
+    M11E2E([
+      'FIN-0121 FIN-0123 the dashboard opens the filtered list, which shows totals',
+    ]),
+  ],
+  'FIN-0123': [
+    M11DB([
+      'FIN-0128 FIN-0123 a settled COD links to its settlement, Invalid COD is out of the total, list totals match',
+    ]),
+    M11FE([
+      'FIN-0123 FIN-0218 the list shows totals and the detail page exports and prints',
+    ]),
+    M11E2E([
+      'FIN-0121 FIN-0123 the dashboard opens the filtered list, which shows totals',
+    ]),
+  ],
+  'FIN-0124': [
+    M11E2E([
+      'FIN-0124 FIN-0125 FIN-0218 the admin statement tabs agree, export Excel and print',
+    ]),
+  ],
+  'FIN-0125': [
+    M11U([
+      'FIN-0125 summary, overview and lines all reconcile to the same net',
+    ]),
+    M11FE([
+      'FIN-0125 overview, COD, fees and summary tabs all end on the same net',
+      'FIN-0125 a statement that does not reconcile is shown as an error',
+      'FIN-0125 net captions state each audience sign',
+    ]),
+    M11E2E([
+      'FIN-0124 FIN-0125 FIN-0218 the admin statement tabs agree, export Excel and print',
+    ]),
+  ],
+  'FIN-0126': [
+    M11U([
+      'FIN-0126 each line goes into its own table with only that table columns',
+    ]),
+    M11FE([
+      'FIN-0126 each table shows only its own columns',
+    ]),
+  ],
+  'FIN-0127': [
+    M11U([
+      'FIN-0127 the admin sees carrier cost and margin; the client never does',
+      'FIN-0127 zero fee, missing carrier cost, negative margin and source change are flagged',
+    ]),
+    M11FE([
+      'FIN-0127 the admin sees carrier cost, margin and the negative-margin flag',
+    ]),
+  ],
+  'FIN-0128': [
+    M11DB([
+      'FIN-0128 FIN-0123 a settled COD links to its settlement, Invalid COD is out of the total, list totals match',
+    ]),
+    M11FE([
+      'FIN-0128 the COD page links settled COD and flags Invalid COD',
+    ]),
+    M11E2E([
+      'FIN-0128 the COD page has a Settled card and the dashboard opens it filtered',
+    ]),
+  ],
+  'FIN-0141': [
+    M11U([
+      'FIN-0141 Q-36 the notification states the result in the client sign and links to the settlement',
+    ]),
+    M11DB([
+      'FIN-0141 Q-36 issuing and settling each write one notification to the client company',
+      'FIN-0141 FIN-0142 FIN-0218 the client statement and export equal the admin net in the client sign',
+    ]),
+    M11CL([
+      'FIN-0141 the Settlements menu exists for both client roles and is gated by the server switch',
+      'FIN-0141 Q-36 a settlement notification opens the settlement',
+    ]),
+    M11E2E([
+      'FIN-0141 FIN-0142 Q-36 the client is notified on issue and sees the same net with its own sign',
+    ]),
+  ],
+  'FIN-0142': [
+    M11U([
+      'FIN-0142 the client sees the same net with the opposite sign',
+    ]),
+    M11DB([
+      'FIN-0141 FIN-0142 FIN-0218 the client statement and export equal the admin net in the client sign',
+    ]),
+    M11CL([
+      'FIN-0142 every section ends on the same net in the client sign',
+      'FIN-0142 the client never sees carrier cost or margin',
+      'FIN-0142 the result is worded from the client side',
+    ]),
+    M11E2E([
+      'FIN-0141 FIN-0142 Q-36 the client is notified on issue and sees the same net with its own sign',
+    ]),
+  ],
+  'FIN-0218': [
+    M11U([
+      'FIN-0218 the client export has no carrier cost or margin; the admin export does',
+      'FIN-0218 the export rows and summary equal the statement net',
+    ]),
+    M11DB([
+      'FIN-0141 FIN-0142 FIN-0218 the client statement and export equal the admin net in the client sign',
+    ]),
+    M11FE([
+      'FIN-0218 the printable view shows every section at once',
+      'FIN-0123 FIN-0218 the list shows totals and the detail page exports and prints',
+    ]),
+    M11CL([
+      'FIN-0218 the detail page exports Excel and has a printable view',
+    ]),
+    M11E2E([
+      'FIN-0124 FIN-0125 FIN-0218 the admin statement tabs agree, export Excel and print',
+    ]),
+  ],
   // ---- Milestone 9
   'FIN-0076': [
     { file: M9RULES, kind: 'unit', gate: 'backend', cases: [
@@ -2395,6 +2536,7 @@ leaf('FIN-0121', 'FIN-0120', 'Finance dashboard without double counting', {
   expected: 'Every figure drills down to the items that make it; pending never counted as available.',
   affects: ['ADMIN.finance-dashboard', 'API.settlements'],
   facts: [req('Dashboard contents.', 'TARGET.md R-110')],
+  decisions: ['D-102'],
   verify: DB + ' for the aggregates + page test + browser check.',
 });
 prob('FIN-0122', 'FIN-0120', 'Admin settlement pages', {
@@ -2409,6 +2551,7 @@ leaf('FIN-0123', 'FIN-0122', 'Settlement list with client and status filters', {
   expected: 'Filters by client and status; totals in admin sign convention.',
   affects: ['ADMIN.settlements'],
   facts: [req('List filtered by client and status.', 'TARGET.md R-111')],
+  decisions: ['D-106'],
   verify: 'Page test (gate frontend).',
 });
 leaf('FIN-0124', 'FIN-0122', 'Create settlement (client, optional period) and review draft', {
@@ -2418,6 +2561,7 @@ leaf('FIN-0124', 'FIN-0122', 'Create settlement (client, optional period) and re
   expected: 'Create, add/remove lines, custom lines, issue, settle with payment reference.',
   affects: ['ADMIN.settlements'],
   facts: [req('Create; review; add/remove; issue; settle.', 'TARGET.md R-111, W-07')],
+  decisions: ['D-100', 'D-106'],
   verify: 'Page test + browser check.',
 });
 leaf('FIN-0125', 'FIN-0122', 'Statement views: Overview, COD, Fees, Summary reconcile', {
@@ -2430,6 +2574,7 @@ leaf('FIN-0125', 'FIN-0122', 'Statement views: Overview, COD, Fees, Summary reco
     req('Views reconcile to the same total; amounts traceable.', 'TARGET.md R-131'),
     q('Does a settlement need a printable PDF / Excel export (admin and client)?', 'TARGET.md Q-35'),
   ],
+  decisions: ['D-100'],
   verify: 'Unit test of the view model (one dataset -> equal totals) + browser check.',
 });
 leaf('FIN-0218', 'FIN-0122', 'Settlement export (admin and client)', {
@@ -2442,6 +2587,7 @@ leaf('FIN-0218', 'FIN-0122', 'Settlement export (admin and client)', {
     req('Add settlement export.', 'TARGET.md Q-35 (answered, owner P9, 2026-12-02)'),
     asm('Formats: Excel (the app already reads and writes Excel) and a printable PDF view; confirmed at M11 start.'),
   ],
+  decisions: ['D-101'],
   verify: 'Unit test of the export content (gate backend) + browser download check in both portals.',
 });
 
@@ -2452,6 +2598,7 @@ leaf('FIN-0126', 'FIN-0122', 'Separate Inbound, Outbound and OMS tables', {
   expected: 'Three tables, each with its own columns.',
   affects: ['ADMIN.settlements'],
   facts: [req('Separate tables per type.', 'TARGET.md R-130')],
+  decisions: ['D-100'],
   verify: 'Page test.',
 });
 leaf('FIN-0127', 'FIN-0122', 'Carrier cost, margin and missing-information flags (admin only)', {
@@ -2464,6 +2611,7 @@ leaf('FIN-0127', 'FIN-0122', 'Carrier cost, margin and missing-information flags
     req('Carrier cost and margin for admins; missing information flagged.', 'TARGET.md R-111'),
     req('A 0 fee is highlighted so the admin changes it by hand.', 'FINANCE-KNOWLEDGE.md section 3'),
   ],
+  decisions: ['D-100', 'D-106'],
   verify: 'Page test.',
 });
 leaf('FIN-0128', 'FIN-0120', 'Admin COD page per target', {
@@ -2477,6 +2625,7 @@ leaf('FIN-0128', 'FIN-0120', 'Admin COD page per target', {
     req('The COD page reflects the settlement relationship instead of a manual Paid out.', 'TARGET.md R-017'),
     cap('List with filters, export, adjustments, bulk status.', 'frontend/src/pages/OmsCodReturnsPages.tsx'),
   ],
+  decisions: ['D-103'],
   verify: 'Page test + browser check.',
 });
 leaf('FIN-0129', 'FIN-0120', 'Admin billing page: plans list and edit', {
@@ -2517,6 +2666,7 @@ leaf('FIN-0141', 'FIN-0140', 'Client settlements list and detail (Issued and Set
     req('Issued and Settled only, client sign convention, no actions.', 'TARGET.md R-121'),
     q('Is the client notified (in-app) when a settlement is Issued and when it is Settled?', 'TARGET.md Q-36'),
   ],
+  decisions: ['D-100', 'D-104', 'D-105'],
   verify: DB + ': a draft is never returned to a client token + page test.',
 });
 leaf('FIN-0142', 'FIN-0140', 'Client statement views reconcile like the admin views', {
@@ -2526,6 +2676,7 @@ leaf('FIN-0142', 'FIN-0140', 'Client statement views reconcile like the admin vi
   expected: 'Same view model as FIN-0125 minus carrier cost and margin, client sign.',
   affects: ['CLIENT.settlements'],
   facts: [req('Separate tables and reconciling views.', 'TARGET.md R-130, R-131')],
+  decisions: ['D-100'],
   verify: 'Unit test shared with FIN-0125.',
 });
 leaf('FIN-0143', 'FIN-0140', 'Client COD page read only', {

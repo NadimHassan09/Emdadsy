@@ -1,6 +1,6 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 
 import { Card, ListPageHeader } from '@ds';
 
@@ -32,8 +32,13 @@ export function SettlementsPage() {
   const { user } = useAuth();
   const canWrite = !!user?.role && WRITERS.has(user.role);
 
-  const [status, setStatus] = useState<SettlementStatus | ''>('');
-  const [companyId, setCompanyId] = useState('');
+  // FIN-0121: the dashboard cards open this list filtered (?status=&companyId=).
+  const [search] = useSearchParams();
+  const initialStatus = search.get('status');
+  const [status, setStatus] = useState<SettlementStatus | ''>(
+    initialStatus && initialStatus in SETTLEMENT_STATUS_LABEL ? (initialStatus as SettlementStatus) : '',
+  );
+  const [companyId, setCompanyId] = useState(search.get('companyId') ?? '');
   const [page, setPage] = useState(1);
   const [newCompanyId, setNewCompanyId] = useState('');
   const [periodFrom, setPeriodFrom] = useState('');
@@ -158,6 +163,27 @@ export function SettlementsPage() {
           </label>
         </div>
       </Card>
+
+      <div className="flex flex-wrap items-center gap-3">
+        <Link to="/finance/settlements/dashboard" className="text-sm text-brand-600 underline" data-testid="settlements-dashboard-link">
+          {t('Finance dashboard', 'لوحة المالية')}
+        </Link>
+      </div>
+
+      {list.data?.totals && (
+        <Card>
+          <div className="grid grid-cols-2 gap-3 p-3 text-sm md:grid-cols-5" data-testid="settlement-list-totals">
+            <div>{t('Settlements (not cancelled)', 'التسويات (غير الملغاة)')}<div className="text-lg font-semibold">{list.data.totals.count}</div></div>
+            <div>{t('COD total', 'إجمالي التحصيل')}<div className="text-lg font-semibold">{list.data.totals.codTotal}</div></div>
+            <div>{t('Charges', 'الرسوم')}<div className="text-lg font-semibold">{list.data.totals.chargesTotal}</div></div>
+            <div>{t('Adjustments', 'التعديلات')}<div className="text-lg font-semibold">{list.data.totals.adjustmentsTotal}</div></div>
+            <div>
+              {t('Net (+ client owes Emdad)', 'الصافي (+ العميل يدين لإمداد)')}
+              <div className="text-lg font-semibold" data-testid="settlement-list-net">{list.data.totals.net}</div>
+            </div>
+          </div>
+        </Card>
+      )}
 
       <DataTable
         columns={columns}

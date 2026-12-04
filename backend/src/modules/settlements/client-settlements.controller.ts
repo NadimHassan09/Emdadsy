@@ -1,10 +1,14 @@
-import { Controller, Get, NotFoundException, Param, ParseUUIDPipe, UseGuards } from '@nestjs/common';
+import { Controller, Get, NotFoundException, Param, ParseUUIDPipe, Query, Res, UseGuards } from '@nestjs/common';
+import type { Response } from 'express';
 import { Prisma, SettlementLine } from '@prisma/client';
 
 import { ClientPrincipal } from '../../common/auth/client-principal.types';
 import { AuthPrincipal } from '../../common/auth/current-user.types';
 import { Public } from '../../common/auth/public.decorator';
-import { RequiresSettlements } from '../../common/finance/go-live-switch';
+import { RequiresSettlements, settlementsEnabled } from '../../common/finance/go-live-switch';
+import { parseExportFormat, sendTabularExport } from '../../common/utils/tabular-export.util';
+import { buildSettlementExport } from './settlement-export';
+import { buildStatement } from './settlement-statement';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { withTenantRls } from '../../common/prisma/tenant-rls';
 import { ClientUser } from '../client-portal/auth/client-user.decorator';
@@ -106,6 +110,25 @@ export class ClientSettlementsController {
     });
   }
 
+  /** FIN-0218: the client's export of its own Issued or Settled settlement (no carrier cost, no margin). */
+  @Get(':id/export')
+  async export(
+    @ClientUser() client: ClientPrincipal,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Query('format') format: string | undefined,
+    @Res() res: Response,
+  ) {
+    const result = await withTenantRls(this.prisma, asPrincipal(client), async (tx) => {
+      const s = await tx.settlement.findFirst({
+        where: { id, companyId: client.companyId, ...CLIENT_VISIBLE },
+        include: { lines: { orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] } },
+      });
+      if (!s) throw new NotFoundException('Settlement not found.');
+      return buildSettlementExport(parseExportFormat(format), { ...s, companyName: client.companyName }, buildStatement(s.lines, 'client'));
+    });
+    return sendTabularExport(res, result);
+  }
+
   @Get(':id')
   async get(@ClientUser() client: ClientPrincipal, @Param('id', ParseUUIDPipe) id: string) {
     return withTenantRls(this.prisma, asPrincipal(client), async (tx) => {
@@ -121,11 +144,24 @@ export class ClientSettlementsController {
       const issuedAt = s.issuedAt ?? new Date(8.64e15);
       return {
         ...clientSettlementView(s),
+        // FIN-0142: the same statement as the admin, client sign, no carrier cost or margin.
+        statement: buildStatement(s.lines, 'client'),
         lines: s.lines.filter((l) => !l.removedAt || l.removedAt >= issuedAt).map(clientLineView),
         events: s.events
           .filter((e) => e.createdAt >= issuedAt || e.action === 'issued')
           .map((e) => ({ action: e.action, reason: e.reason, lineId: e.lineId, createdAt: e.createdAt })),
       };
     });
+  }
+}
+
+/** FIN-0212: tells the client portal whether to show Settlements (no guard: answers while off). */
+@Public()
+@UseGuards(JwtClientAuthGuard)
+@Controller('client/finance-features')
+export class ClientFinanceFeaturesController {
+  @Get()
+  features() {
+    return { settlementsEnabled: settlementsEnabled() };
   }
 }

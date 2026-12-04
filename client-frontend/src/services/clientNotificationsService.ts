@@ -63,6 +63,10 @@ export function clientNotificationHref(notification: ClientNotification): string
   if ((type === 'return_order' || type === 'return' || type === 'oms_return') && id) {
     return `/ecommerce-orders/returns/${id}`;
   }
+  // Q-36: settlement Issued / Settled notifications open the settlement.
+  if (type === 'settlement' && id) {
+    return `/settlements/${id}`;
+  }
   if (type === 'product' && id) {
     return `/products/${id}`;
   }
