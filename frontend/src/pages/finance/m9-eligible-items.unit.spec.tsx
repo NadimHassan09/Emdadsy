@@ -9,7 +9,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { canAccessPath } from '../../lib/rbac';
-import { eligibilityQuery, nextDay, periodProblem, sourceLink } from '../../lib/eligibility';
+import { eligibilityQuery, newestFirst, nextDay, periodProblem, sourceLink } from '../../lib/eligibility';
 
 const preview = vi.fn();
 vi.mock('../../api/finance', () => ({ EligibilityApi: { preview: (...a: unknown[]) => preview(...a) } }));
@@ -51,6 +51,11 @@ describe('Milestone 9 admin eligible items preview', () => {
     for (const role of ['wh_operator', 'inventory_controller']) {
       expect(canAccessPath(role, '/finance/eligibility')).toBe(false);
     }
+  });
+
+  it('FIN-0080 the newest eligible item comes first, so it is on the first page; unknown moments come last', () => {
+    const rows = [{ eligibleAt: '2027-01-01T00:00:00Z' }, { eligibleAt: null }, { eligibleAt: '2027-01-03T00:00:00Z' }];
+    expect(newestFirst(rows).map((r) => r.eligibleAt)).toEqual(['2027-01-03T00:00:00Z', '2027-01-01T00:00:00Z', null]);
   });
 
   it('FIN-0079 every row links to its own source order', () => {

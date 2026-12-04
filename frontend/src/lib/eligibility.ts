@@ -64,6 +64,12 @@ export function periodProblem(from: string, to: string, isArabic: boolean): stri
   return null;
 }
 
+/** Preview order: the latest eligibility moment first (page 1 of the table); unknown moments last. */
+export function newestFirst<T extends { eligibleAt: string | null }>(rows: T[]): T[] {
+  const at = (r: T) => (r.eligibleAt ? Date.parse(r.eligibleAt) : 0);
+  return [...rows].sort((a, b) => at(b) - at(a));
+}
+
 /** Detail page of the source order, for the row link. */
 export function sourceLink(kind: EligibleKind, sourceId: string): string {
   if (kind === 'oms') return `/orders/oms/${sourceId}`;

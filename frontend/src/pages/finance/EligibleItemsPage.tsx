@@ -14,6 +14,7 @@ import {
   KIND_LABEL,
   eligibilityQuery,
   label,
+  newestFirst,
   periodProblem,
   sourceLink,
 } from '../../lib/eligibility';
@@ -185,7 +186,7 @@ export function EligibleItemsPage() {
           <DataTable
             title={t('Eligible', 'مؤهل')}
             columns={columns}
-            rows={data?.items ?? []}
+            rows={newestFirst(data?.items ?? [])}
             rowKey={(r) => `${r.kind}:${r.sourceId}`}
             loading={previewQuery.isLoading}
             empty={t('No eligible items for this client and period.', 'لا توجد عناصر مؤهلة لهذا العميل وهذه الفترة.')}

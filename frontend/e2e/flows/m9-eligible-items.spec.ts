@@ -95,14 +95,14 @@ test.describe('M9 eligible items (browser)', () => {
     const all = Number(await count.innerText());
     expect(all).toBeGreaterThan(0);
 
-    await page.getByLabel('From').fill('2020-01-01');
-    await page.getByLabel('To').fill('2020-01-31');
+    await page.getByLabel('From', { exact: true }).fill('2020-01-01');
+    await page.getByLabel('To', { exact: true }).fill('2020-01-31');
     await expect(count).not.toHaveText(String(all));
     expect(Number(await count.innerText())).toBeLessThan(all);
     // Not-eligible orders are listed whatever the period, with their reason.
     await expect(eligibleRow(page, order.orderNumber)).toContainText('COD is not Available yet');
 
-    await page.getByLabel('From').fill('2020-02-01');
+    await page.getByLabel('From', { exact: true }).fill('2020-02-01');
     await expect(page.getByText('The end date must be on or after the start date.')).toBeVisible();
   });
 });
