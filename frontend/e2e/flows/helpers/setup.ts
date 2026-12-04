@@ -202,11 +202,13 @@ export async function createWaitingOrder(request: APIRequestContext): Promise<Ca
 /**
  * Milestone 14: a cancelled COD order for Acme, cancelled with the same endpoint as the admin
  * "Cancel order" button (`POST /oms/orders/:id/cancel`). With `dispatched`, the order is first taken
- * through approval and dispatch, so stock left the warehouse (a deletion blocker until it is put back).
+ * through approval and dispatch, so stock left the warehouse. Since Milestone 7 (D-091) the cancel
+ * then puts that stock back at once; with `delivered` the order is also Delivered first, so the stock
+ * stays with the customer (a deletion blocker until it is put back).
  */
 export async function createCancelledOrder(
   request: APIRequestContext,
-  opts: { dispatched?: boolean } = {},
+  opts: { dispatched?: boolean; delivered?: boolean } = {},
 ): Promise<CancelledOrder> {
   const order = await createWaitingOrder(request);
   await api(request, 'POST', `/oms/orders/${order.orderId}/confirm`);
@@ -225,6 +227,7 @@ export async function createCancelledOrder(
     await api(request, 'POST', `${ob}/select-shipping-method`, { shippingMethod: 'manual' });
     await api(request, 'POST', `${ob}/complete-shipping-details`, {});
     await api(request, 'POST', `${ob}/complete-dispatch`, {});
+    if (opts.delivered) await api(request, 'POST', `/oms/orders/${order.orderId}/delivered`);
   }
   await api(request, 'POST', `/oms/orders/${order.orderId}/cancel`, { reason: 'e2e: cancelled for the test' });
   return order;
