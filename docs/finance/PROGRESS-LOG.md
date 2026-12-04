@@ -21,6 +21,18 @@ there and the test runs that prove it (Definition of Done points 2, 3 and 5).
 ```
 
 
+## 2026-12-04: M1-02 Delivery revert refused while the COD is Available (D-126, FIN-0044, FIN-0002)
+- What changed: "Revert delivery" is refused while the COD is Available ("Move the COD back to Pending
+  first, then revert the delivery."), for every role; only super_admin, wh_manager and finance may
+  revert (403 otherwise; the button is hidden for other roles); the revert and the COD invalidation run
+  in one transaction with the order row locked. The revert still lands on Shipped (D-126 item 1).
+- Tests added: `cod/m1-02-delivery-revert.unit.spec.ts` (5), `finance-m1-02.cases.ts` (6),
+  `frontend/src/lib/oms-delivery-revert.unit.spec.ts` (3), browser flow
+  `e2e/flows/m4-cod-lifecycle.spec.ts` "M1-02 D-126 an Available COD blocks Revert delivery".
+- Failed before the fix: yes, 3 of the database cases (an Available COD was invalidated and the order
+  reverted) and the wh_operator case.
+- Runs (local): see the pull request.
+
 ## 2026-12-04: Milestone 13 Retirement and go-live (FIN-0171..FIN-0175, FIN-0069, FIN-0212)
 - What changed: settlements are on by default everywhere (D-125; the flag is an emergency kill
   switch); with it on, every retired invoice, ledger and payout write answers 403, the invoice cron

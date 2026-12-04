@@ -57,6 +57,20 @@ export class CodLockedError extends Error {
   }
 }
 
+/**
+ * M1-02 / D-126 (same pattern as D-011): an Available COD means the cash was received, so "Revert
+ * delivery" is refused until staff move the COD back to Pending. No override, for any role.
+ */
+export const DELIVERY_REVERT_COD_AVAILABLE_MESSAGE =
+  'The COD of this order is Available (cash received). Move the COD back to Pending first, then revert the delivery.';
+
+/** M1-02: why a delivery revert is refused because of the order's COD, or null when it may go ahead. */
+export function deliveryRevertCodBlock(status: CodRecordStatus | null | undefined): string | null {
+  if (status === CodRecordStatus.available) return DELIVERY_REVERT_COD_AVAILABLE_MESSAGE;
+  if (status && LOCKED.includes(status)) return new CodLockedError(status).message;
+  return null;
+}
+
 type Tx = Prisma.TransactionClient;
 
 async function statusEvent(
