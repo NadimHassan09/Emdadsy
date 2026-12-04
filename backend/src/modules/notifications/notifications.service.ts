@@ -17,6 +17,14 @@ const ADMIN_NOTIFY_ROLES: UserRole[] = [
   UserRole.wh_operator,
 ];
 
+export const ADMIN_NOTIFICATION_TYPES = {
+  inboundPendingApproval: 'admin_inbound_pending_approval',
+  outboundPendingApproval: 'admin_outbound_pending_approval',
+  omsPendingApproval: 'admin_oms_pending_approval',
+  omsOrderDelivered: 'admin_oms_order_delivered',
+  omsOrderReturned: 'admin_oms_order_returned',
+} as const;
+
 const SLA_MANAGER_NOTIFY_ROLES: UserRole[] = [UserRole.super_admin, UserRole.wh_manager];
 
 const CYCLE_COUNT_NOTIFY_ROLES: UserRole[] = [
@@ -351,6 +359,74 @@ export class NotificationsService {
     return 1;
   }
 
+  /**
+   * Concurrency-safe, idempotent admin notification helper.
+   * Ensures at most one notification batch per (type, referenceType, referenceId)
+   * across manual, scan, bulk, and carrier paths.
+   */
+  private async notifyAdminsOnce(input: {
+    type: string;
+    title: string;
+    body: string;
+    referenceType: string;
+    referenceId: string;
+    allowRenotifyIfAllRead?: boolean;
+  }): Promise<number> {
+    const run = async (db: Pick<PrismaService, 'user' | 'notification'> & Partial<Pick<PrismaService, '$executeRaw'>>) => {
+      if (typeof db.$executeRaw === 'function') {
+        const lockKey = `notif:${input.type}:${input.referenceType}:${input.referenceId}`;
+        await db.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${lockKey}))`;
+      }
+
+      const existing = await db.notification.findFirst({
+        where: {
+          type: input.type,
+          referenceType: input.referenceType,
+          referenceId: input.referenceId,
+          ...(input.allowRenotifyIfAllRead ? { isRead: false } : {}),
+        },
+        select: { id: true },
+      });
+      if (existing) return 0;
+
+      const admins = await db.user.findMany({
+        where: {
+          status: UserStatus.active,
+          role: { in: ADMIN_NOTIFY_ROLES },
+        },
+        select: { id: true },
+      });
+      if (admins.length === 0) return 0;
+
+      await db.notification.createMany({
+        data: admins.map((admin) => ({
+          userId: admin.id,
+          type: input.type,
+          title: input.title,
+          body: input.body,
+          referenceType: input.referenceType,
+          referenceId: input.referenceId,
+          channel: NotificationChannel.in_app,
+        })),
+      });
+      return admins.length;
+    };
+
+    const createdCount =
+      typeof this.prisma.$transaction === 'function'
+        ? await this.prisma.$transaction((tx) => run(tx as never))
+        : await run(this.prisma);
+
+    if (createdCount > 0) {
+      await this.emitRecentAdminNotifications({
+        type: input.type,
+        referenceType: input.referenceType,
+        referenceId: input.referenceId,
+      });
+    }
+    return createdCount;
+  }
+
   /** Notify warehouse staff when a client order awaits approval. */
   async notifyAdminsPendingApproval(input: {
     companyId: string;
@@ -358,51 +434,98 @@ export class NotificationsService {
     orderType: 'inbound' | 'outbound';
     orderId: string;
     orderNumber: string;
-  }): Promise<void> {
-    const admins = await this.prisma.user.findMany({
-      where: {
-        status: UserStatus.active,
-        role: { in: ADMIN_NOTIFY_ROLES },
-      },
-      select: { id: true },
-    });
-    if (admins.length === 0) return;
-
+  }): Promise<number> {
     const type =
       input.orderType === 'inbound'
-        ? 'admin_inbound_pending_approval'
-        : 'admin_outbound_pending_approval';
+        ? ADMIN_NOTIFICATION_TYPES.inboundPendingApproval
+        : ADMIN_NOTIFICATION_TYPES.outboundPendingApproval;
     const referenceType = input.orderType === 'inbound' ? 'inbound_order' : 'outbound_order';
     const label = input.orderType === 'inbound' ? 'Inbound' : 'Outbound';
     const orderRef = input.orderNumber || input.orderId.slice(0, 8);
 
-    await this.prisma.notification.createMany({
-      data: admins.map((admin) => ({
-        userId: admin.id,
-        type,
-        title: `${label} order needs approval`,
-        body: `${input.companyName}: ${label.toLowerCase()} order ${orderRef} is waiting for your approval.`,
-        referenceType,
-        referenceId: input.orderId,
-        channel: NotificationChannel.in_app,
-      })),
-    });
-
-    await this.emitRecentAdminNotifications({
+    return this.notifyAdminsOnce({
       type,
+      title: `${label} order needs approval`,
+      body: `${input.companyName}: ${label.toLowerCase()} order ${orderRef} is waiting for your approval.`,
       referenceType,
       referenceId: input.orderId,
     });
   }
 
+  /** Notify active operational admins when an OMS order enters Waiting for Admin Approval. */
+  async notifyAdminsOmsPendingApproval(
+    input: {
+      companyName?: string | null;
+      orderId: string;
+      orderNumber: string;
+    },
+    opts?: { allowRenotifyIfAllRead?: boolean },
+  ): Promise<number> {
+    const orderRef = input.orderNumber || input.orderId.slice(0, 8);
+    const prefix = input.companyName?.trim() ? `${input.companyName.trim()}: ` : '';
+    return this.notifyAdminsOnce({
+      type: ADMIN_NOTIFICATION_TYPES.omsPendingApproval,
+      title: 'OMS order needs approval',
+      body: `${prefix}order ${orderRef} is waiting for admin approval.`,
+      referenceType: 'oms_order',
+      referenceId: input.orderId,
+      allowRenotifyIfAllRead: opts?.allowRenotifyIfAllRead,
+    });
+  }
+
+  /** Notify active operational admins when an OMS order is delivered. */
+  async notifyAdminsOmsDelivered(input: {
+    companyName?: string | null;
+    orderId: string;
+    orderNumber: string;
+  }): Promise<number> {
+    const orderRef = input.orderNumber || input.orderId.slice(0, 8);
+    const prefix = input.companyName?.trim() ? `${input.companyName.trim()}: ` : '';
+    return this.notifyAdminsOnce({
+      type: ADMIN_NOTIFICATION_TYPES.omsOrderDelivered,
+      title: 'Order delivered',
+      body: `${prefix}order ${orderRef} has been delivered.`,
+      referenceType: 'oms_order',
+      referenceId: input.orderId,
+    });
+  }
+
+  /** Notify active operational admins when an OMS order physically reaches Returned. */
+  async notifyAdminsOmsReturned(input: {
+    companyName?: string | null;
+    orderId: string;
+    orderNumber: string;
+  }): Promise<number> {
+    const orderRef = input.orderNumber || input.orderId.slice(0, 8);
+    const prefix = input.companyName?.trim() ? `${input.companyName.trim()}: ` : '';
+    return this.notifyAdminsOnce({
+      type: ADMIN_NOTIFICATION_TYPES.omsOrderReturned,
+      title: 'Order returned',
+      body: `${prefix}order ${orderRef} has been returned to the warehouse.`,
+      referenceType: 'oms_order',
+      referenceId: input.orderId,
+    });
+  }
+
   async dismissPendingAdminNotifications(
-    referenceType: 'inbound_order' | 'outbound_order',
+    referenceType: 'inbound_order' | 'outbound_order' | 'oms_order',
     referenceId: string,
   ): Promise<void> {
     const type =
       referenceType === 'inbound_order'
-        ? 'admin_inbound_pending_approval'
-        : 'admin_outbound_pending_approval';
+        ? ADMIN_NOTIFICATION_TYPES.inboundPendingApproval
+        : referenceType === 'outbound_order'
+          ? ADMIN_NOTIFICATION_TYPES.outboundPendingApproval
+          : ADMIN_NOTIFICATION_TYPES.omsPendingApproval;
+    await this.dismissAdminOrderEventNotification(referenceType, referenceId, type);
+  }
+
+  /** Dismiss unread admin notifications for a specific order and event type (approve/cancel/revert). */
+  async dismissAdminOrderEventNotification(
+    referenceType: 'inbound_order' | 'outbound_order' | 'oms_order',
+    referenceId: string,
+    type: string,
+  ): Promise<void> {
     const rows = await this.prisma.notification.findMany({
       where: { referenceType, referenceId, type, isRead: false },
       select: { id: true, userId: true },

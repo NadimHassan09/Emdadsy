@@ -1,5 +1,7 @@
+import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
+import { useUiLanguage } from '@ds';
 
 import { AdminListPageShell } from '../../components/AdminListPageShell';
 import { Button } from '../../components/Button';
@@ -8,6 +10,9 @@ import { useCachedState } from '../../hooks/useCachedState';
 import {
   adminNotificationHref,
   formatAdminNotificationTime,
+  groupAdminNotifications,
+  groupNotificationSummaryTitle,
+  localizedNotificationTitle,
   readFilterToQuery,
   type NotificationReadFilter,
 } from './notification-links';
@@ -47,13 +52,15 @@ function pageLabel(isArabic: boolean) {
 export function NotificationsPage() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const isArabic =
-    typeof window !== 'undefined' &&
-    (window.localStorage.getItem('wms-ui-language') === 'AR' || document.documentElement.dir === 'rtl');
+  const { isArabic } = useUiLanguage({
+    storageKey: 'wms-ui-language',
+    eventName: 'wms-ui-language-changed',
+  });
   const t = pageLabel(isArabic);
 
   const [page, setPage] = useCachedState('page', 0);
   const [filter, setFilter] = useCachedState<NotificationReadFilter>('filter', 'all');
+  const [expandedGroups, setExpandedGroups] = useState<Record<string, boolean>>({});
 
   const listQuery = useQuery({
     queryKey: QK.notifications.list({ page, filter, pageSize: PAGE_SIZE }),
@@ -80,9 +87,14 @@ export function NotificationsPage() {
   });
 
   const items = listQuery.data?.items ?? [];
+  const groupedEntries = groupAdminNotifications(items);
   const total = listQuery.data?.total ?? 0;
   const unreadCount = listQuery.data?.unreadCount ?? 0;
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+
+  function toggleGroup(key: string): void {
+    setExpandedGroups((prev) => ({ ...prev, [key]: !prev[key] }));
+  }
 
   async function onItemClick(notification: AppNotification): Promise<void> {
     if (!notification.isRead) {
@@ -159,41 +171,119 @@ export function NotificationsPage() {
           </div>
         ) : (
           <ul className="m-0 list-none divide-y divide-border-subtle p-0">
-            {items.map((item) => (
-              <li key={item.id}>
-                <button
-                  type="button"
-                  className={`flex w-full gap-3 px-3.5 py-3 text-start transition hover:bg-surface-hover ${
-                    !item.isRead ? 'bg-brand-50/50 dark:bg-white/[0.03]' : ''
-                  }`}
-                  onClick={() => void onItemClick(item)}
-                >
-                  <span
-                    className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${
-                      item.isRead ? 'bg-transparent' : 'bg-brand-500 dark:bg-brand-400'
-                    }`}
-                    aria-hidden="true"
-                  />
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-start justify-between gap-2">
+            {groupedEntries.map((entry) => {
+              if (entry.kind === 'single') {
+                const item = entry.item;
+                return (
+                  <li key={entry.key}>
+                    <button
+                      type="button"
+                      className={`flex w-full gap-3 px-3.5 py-3 text-start transition hover:bg-surface-hover ${
+                        !item.isRead ? 'bg-brand-50/50 dark:bg-white/[0.03]' : ''
+                      }`}
+                      onClick={() => void onItemClick(item)}
+                    >
                       <span
-                        className={`text-sm leading-snug ${
-                          item.isRead
-                            ? 'font-medium text-text-body'
-                            : 'font-semibold text-text-strong'
+                        className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${
+                          item.isRead ? 'bg-transparent' : 'bg-brand-500 dark:bg-brand-400'
                         }`}
-                      >
-                        {item.title}
-                      </span>
-                      <span className="shrink-0 text-[10px] tabular-nums text-text-faint">
-                        {formatAdminNotificationTime(item.createdAt, isArabic)}
-                      </span>
+                        aria-hidden="true"
+                      />
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-start justify-between gap-2">
+                          <span
+                            className={`text-sm leading-snug ${
+                              item.isRead
+                                ? 'font-medium text-text-body'
+                                : 'font-semibold text-text-strong'
+                            }`}
+                          >
+                            {localizedNotificationTitle(item, isArabic)}
+                          </span>
+                          <span className="shrink-0 text-[10px] tabular-nums text-text-faint">
+                            {formatAdminNotificationTime(item.createdAt, isArabic)}
+                          </span>
+                        </div>
+                        <p className="mt-0.5 text-xs leading-relaxed text-text-muted">{item.body}</p>
+                      </div>
+                    </button>
+                  </li>
+                );
+              }
+
+              const isExpanded = !!expandedGroups[entry.key];
+              return (
+                <li key={entry.key}>
+                  <button
+                    type="button"
+                    aria-expanded={isExpanded}
+                    className={`flex w-full items-center gap-3 px-3.5 py-3 text-start transition hover:bg-surface-hover ${
+                      !entry.isRead ? 'bg-brand-50/50 dark:bg-white/[0.03]' : ''
+                    }`}
+                    onClick={() => toggleGroup(entry.key)}
+                  >
+                    <span
+                      className={`h-2 w-2 shrink-0 rounded-full ${
+                        entry.isRead ? 'bg-transparent' : 'bg-brand-500 dark:bg-brand-400'
+                      }`}
+                      aria-hidden="true"
+                    />
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <span
+                          className={`text-sm leading-snug ${
+                            entry.isRead
+                              ? 'font-medium text-text-body'
+                              : 'font-semibold text-text-strong'
+                          }`}
+                        >
+                          {groupNotificationSummaryTitle(entry.type, entry.items.length, isArabic)}
+                        </span>
+                        <span className="flex shrink-0 items-center gap-2 text-[10px] tabular-nums text-text-faint">
+                          {formatAdminNotificationTime(entry.latestCreatedAt, isArabic)}
+                          <i
+                            className={`fa-solid fa-chevron-down text-[10px] transition-transform ${
+                              isExpanded ? 'rotate-180' : ''
+                            }`}
+                            aria-hidden="true"
+                          />
+                        </span>
+                      </div>
+                      <p className="mt-0.5 truncate text-xs text-text-muted">
+                        {entry.items[0]?.body}
+                      </p>
                     </div>
-                    <p className="mt-0.5 text-xs leading-relaxed text-text-muted">{item.body}</p>
-                  </div>
-                </button>
-              </li>
-            ))}
+                  </button>
+                  {isExpanded ? (
+                    <ul className="m-0 list-none divide-y divide-border-subtle border-t border-border-subtle bg-surface-card-muted/40 p-0">
+                      {entry.items.map((item) => (
+                        <li key={item.id}>
+                          <button
+                            type="button"
+                            className="flex w-full gap-3 py-2.5 pe-3.5 ps-9 text-start transition hover:bg-surface-hover"
+                            onClick={() => void onItemClick(item)}
+                          >
+                            <div className="min-w-0 flex-1">
+                              <div className="flex items-start justify-between gap-2">
+                                <span className="text-xs font-medium text-text-strong">
+                                  {localizedNotificationTitle(item, isArabic)}
+                                </span>
+                                <span className="shrink-0 text-[10px] tabular-nums text-text-faint">
+                                  {formatAdminNotificationTime(item.createdAt, isArabic)}
+                                </span>
+                              </div>
+                              <p className="mt-0.5 text-xs leading-relaxed text-text-muted">
+                                {item.body}
+                              </p>
+                            </div>
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : null}
+                </li>
+              );
+            })}
           </ul>
         )}
 

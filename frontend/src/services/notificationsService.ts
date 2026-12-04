@@ -1,4 +1,5 @@
 import { api } from '../api/client';
+import { adminNotificationHref } from '../modules/notifications/notification-links';
 
 export interface AppNotification {
   id: string;
@@ -51,26 +52,5 @@ export async function markAllNotificationsRead(): Promise<{ updated: number }> {
 }
 
 export function notificationHref(notification: AppNotification): string | undefined {
-  if (notification.referenceType === 'inbound_order' && notification.referenceId) {
-    return `/orders/inbound/${notification.referenceId}`;
-  }
-  if (notification.referenceType === 'outbound_order' && notification.referenceId) {
-    return `/orders/outbound/${notification.referenceId}`;
-  }
-  if (notification.referenceType === 'product' && notification.referenceId) {
-    return `/products/${notification.referenceId}`;
-  }
-  if (notification.referenceType === 'warehouse_task' && notification.referenceId) {
-    return `/tasks/${notification.referenceId}`;
-  }
-  if (notification.referenceType === 'invoice' && notification.referenceId) {
-    return `/billing/invoices/${notification.referenceId}`;
-  }
-  if (notification.referenceType === 'billing_cycle') {
-    return `/billing/dashboard`;
-  }
-  if (notification.referenceType === 'cycle_count' && notification.referenceId) {
-    return `/cycle-count/${notification.referenceId}`;
-  }
-  return undefined;
+  return adminNotificationHref(notification);
 }
