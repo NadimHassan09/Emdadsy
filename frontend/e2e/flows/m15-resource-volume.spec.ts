@@ -23,7 +23,7 @@ test.describe('M15 resource volume (browser)', () => {
 
     await loginAdmin(page);
     await page.goto(`/billing/plans/${ACME_ID}`);
-    await expect(page.getByText('Used Storage')).toBeVisible();
+    await expect(page.getByText('Used Storage', { exact: true })).toBeVisible();
     await expect(page.getByText(/Volume is shown for information only and is never charged/)).toBeVisible();
     const flag = page.getByRole('status').filter({ hasText: /in stock (has|have) no dimensions/ });
     await expect(flag).toBeVisible();
