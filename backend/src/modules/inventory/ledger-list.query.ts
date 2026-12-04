@@ -10,12 +10,12 @@ import {
   PRIMARY_LEDGER_MOVEMENTS,
 } from './ledger-mapper';
 
-function expandMovementFilter(
+export function expandMovementFilter(
   movementType: LedgerQueryDto['movementType'] | undefined,
   includeInternal: boolean,
 ): MovementType[] {
   if (movementType === 'inbound') return [MovementType.inbound_receive];
-  if (movementType === 'outbound') return [MovementType.outbound_pick];
+  if (movementType === 'outbound' || movementType === 'oms') return [MovementType.outbound_pick];
   if (movementType === 'return') return [MovementType.return_receive];
   if (movementType === 'adjustment') {
     return [MovementType.adjustment_positive, MovementType.adjustment_negative];
@@ -91,6 +91,9 @@ export type LedgerGroupPageRow = {
   notes: string | null;
   signed_delta: string;
   loc_count: number;
+  is_oms: boolean;
+  oms_order_id: string | null;
+  oms_order_number: string | null;
 };
 
 export async function buildLedgerListSqlContext(
@@ -105,6 +108,7 @@ export async function buildLedgerListSqlContext(
     Prisma.sql`INNER JOIN products p ON p.id = il.product_id`,
     Prisma.sql`LEFT JOIN lots l ON l.id = il.lot_id`,
     Prisma.sql`INNER JOIN users u ON u.id = il.operator_id`,
+    Prisma.sql`LEFT JOIN oms_orders oms ON il.reference_type = 'outbound_order'::ledger_ref_type AND oms.outbound_order_id = il.reference_id`,
   ];
 
   const includeInternal = query.includeInternal === true;
@@ -116,6 +120,11 @@ export async function buildLedgerListSqlContext(
       ', ',
     )})`,
   ];
+  if (query.movementType === 'oms') {
+    conditions.push(Prisma.sql`oms.id IS NOT NULL`);
+  } else if (query.movementType === 'outbound') {
+    conditions.push(Prisma.sql`oms.id IS NULL`);
+  }
   if (companyId) {
     conditions.unshift(Prisma.sql`il.company_id = ${companyId}::uuid`);
   }
@@ -211,6 +220,7 @@ export async function buildLedgerListSqlContext(
         SELECT 1 FROM outbound_orders oo
          WHERE oo.id = il.reference_id AND oo.order_number ILIKE ${pattern}
       )
+      OR (oms.order_number IS NOT NULL AND oms.order_number ILIKE ${pattern})
       OR EXISTS (
         SELECT 1 FROM return_orders ro
          WHERE ro.id = il.reference_id AND ro.order_number ILIKE ${pattern}
@@ -260,7 +270,10 @@ const LEDGER_GROUP_PAGE_CTE = (ctx: LedgerListSqlContext) => Prisma.sql`
       p.sku AS product_sku,
       p.name AS product_name,
       l.lot_number,
-      u.full_name AS operator_full_name
+      u.full_name AS operator_full_name,
+      (oms.id IS NOT NULL) AS is_oms,
+      oms.id AS oms_order_id,
+      oms.order_number AS oms_order_number
       FROM inventory_ledger il
       ${ctx.joins}
      WHERE ${ctx.where}
@@ -296,7 +309,10 @@ const LEDGER_GROUP_PAGE_CTE = (ctx: LedgerListSqlContext) => Prisma.sql`
       (array_agg(f.operator_full_name ORDER BY f.created_at ASC, f.id ASC))[1] AS operator_full_name,
       (array_agg(f.notes ORDER BY f.created_at ASC, f.id ASC))[1] AS notes,
       SUM(f.signed_qty)::text AS signed_delta,
-      COALESCE(MAX(lc.loc_count), 0)::int AS loc_count
+      COALESCE(MAX(lc.loc_count), 0)::int AS loc_count,
+      BOOL_OR(f.is_oms) AS is_oms,
+      (array_agg(f.oms_order_id ORDER BY f.created_at ASC, f.id ASC))[1] AS oms_order_id,
+      (array_agg(f.oms_order_number ORDER BY f.created_at ASC, f.id ASC))[1] AS oms_order_number
       FROM filtered f
       LEFT JOIN loc_counts lc ON lc.group_key = f.group_key
      GROUP BY f.group_key
@@ -407,7 +423,10 @@ export function ledgerBusinessGroupPageSql(
       operator_full_name,
       notes,
       signed_delta,
-      loc_count
+      loc_count,
+      is_oms,
+      oms_order_id,
+      oms_order_number
       FROM groups
      ORDER BY created_at DESC
      LIMIT ${limit}

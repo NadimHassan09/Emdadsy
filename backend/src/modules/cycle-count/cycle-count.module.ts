@@ -12,10 +12,11 @@ import { CycleCountVarianceController } from './cycle-count-variance.controller'
 import { CycleCountVarianceDetectionService } from './cycle-count-variance-detection.service';
 import { CycleCountVarianceService } from './cycle-count-variance.service';
 import { AdjustmentsModule } from '../adjustments/adjustments.module';
+import { NotificationsModule } from '../notifications/notifications.module';
 import { AuditModule } from '../../common/audit/audit.module';
 
 @Module({
-  imports: [AdjustmentsModule, AuditModule],
+  imports: [AdjustmentsModule, AuditModule, NotificationsModule],
   controllers: [
     CycleCountController,
     CycleCountExecutionController,

@@ -1,11 +1,19 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 
+import {
+  Alert,
+  FILTER_APPLY_BUTTON_CLASS,
+  StatusCardNav,
+  STATUS_CARD_TONES,
+  type StatusCardItem,
+} from '@ds';
+import { CompaniesApi } from '../../api/companies';
 import { ReturnsApi, type ReturnOrderListItem, type ReturnOrderStatus } from '../../api/returns';
-import { Alert, FILTER_APPLY_BUTTON_CLASS, StatusCardNav, STATUS_CARD_TONES, type StatusCardItem } from '@ds';
 import { AdminListPageShell } from '../../components/AdminListPageShell';
 import { Button } from '../../components/Button';
+import { Combobox } from '../../components/Combobox';
 import { Column, DataTable } from '../../components/DataTable';
 import { FilterPanel } from '../../components/FilterPanel';
 import { NewReturnModal } from '../../components/returns/NewReturnModal';
@@ -15,18 +23,20 @@ import { TextField } from '../../components/TextField';
 import { useToast } from '../../components/ToastProvider';
 import { QK } from '../../constants/query-keys';
 import { useDefaultWarehouseId } from '../../hooks/useDefaultWarehouse';
-import { useTenantCompanyId } from '../../hooks/useTenantCompanyId';
 import { useFilters } from '../../hooks/useFilters';
 import {
   TASK_LIST_DEFAULT_PAGE_SIZE,
   useServerPagination,
 } from '../../hooks/useServerPagination';
+import { useTenantCompanyId } from '../../hooks/useTenantCompanyId';
+import { companyFilterComboboxOptions } from '../../lib/company-filter-options';
 import {
   formatReturnListDisposition,
   formatReturnListQuantities,
 } from '../../lib/return-list-summary';
 
 type FilterDraft = {
+  companyId: string;
   status: string;
   orderSearch: string;
   createdFrom: string;
@@ -54,38 +64,54 @@ export function ReturnsListPage() {
   const locale = isArabic ? 'ar-SY' : 'en-GB';
 
   const { warehouseId: wid } = useDefaultWarehouseId();
-  const companyId = useTenantCompanyId();
+  const tenantCompanyId = useTenantCompanyId();
   const [createOpen, setCreateOpen] = useState(false);
 
   const initial = useMemo<FilterDraft>(
-    () => ({ status: '', orderSearch: '', createdFrom: '', createdTo: '' }),
+    () => ({ companyId: '', status: '', orderSearch: '', createdFrom: '', createdTo: '' }),
     [],
   );
-  const { draftFilters, appliedFilters, setDraft, applyFilters, applyPatch, resetFilters } = useFilters(initial);
+  const { draftFilters, appliedFilters, setDraft, applyFilters, applyPatch, resetFilters } =
+    useFilters(initial);
 
+  const effectiveCompanyId = appliedFilters.companyId || tenantCompanyId || undefined;
+
+  const companiesQuery = useQuery({
+    queryKey: QK.companies,
+    queryFn: () => CompaniesApi.list(),
+    staleTime: 10 * 60_000,
+  });
+
+  const clientFilterOptions = useMemo(
+    () => companyFilterComboboxOptions(companiesQuery.data, t('All clients', 'كل العملاء')),
+    [companiesQuery.data, isArabic],
+  );
+
+  // Strictly show standalone outbound returns only (OMS returns live under /oms/returns).
   const listParams = useMemo(
     () => ({
-      companyId: companyId || undefined,
+      companyId: effectiveCompanyId,
       status: (appliedFilters.status as ReturnOrderStatus) || undefined,
       orderSearch: appliedFilters.orderSearch.trim() || undefined,
       createdFrom: appliedFilters.createdFrom || undefined,
       createdTo: appliedFilters.createdTo || undefined,
+      source: 'outbound' as const,
     }),
-    [appliedFilters, companyId],
+    [appliedFilters, effectiveCompanyId],
   );
 
   const pagination = useServerPagination<ReturnOrderListItem>({
     filterKey: listParams,
     queryKey: QK.returns.list(listParams),
     fetchPage: (offset, limit) => ReturnsApi.list({ ...listParams, offset, limit }),
-    enabled: !!companyId,
+    enabled: true,
     defaultPageSize: TASK_LIST_DEFAULT_PAGE_SIZE,
   });
 
   const createMut = useMutation({
     mutationFn: ReturnsApi.create,
     onSuccess: (order) => {
-      toast.success(t('Return created.', 'تم إنشاء الإرجاع.'));
+      toast.success(t('Outbound order return created.', 'تم إنشاء إرجاع أمر الصادر.'));
       qc.invalidateQueries({ queryKey: ['return-orders', 'list'], exact: false });
       setCreateOpen(false);
       navigate(`/returns/${order.id}`);
@@ -103,6 +129,11 @@ export function ReturnsListPage() {
           </Link>
         ),
         width: '120px',
+      },
+      {
+        header: t('Client', 'العميل'),
+        accessor: (r) => <span className="text-xs font-medium">{r.company?.name ?? '—'}</span>,
+        width: '130px',
       },
       {
         header: t('Status', 'الحالة'),
@@ -135,6 +166,7 @@ export function ReturnsListPage() {
             <Link
               to={`/orders/outbound/${r.originalOutbound.id}`}
               className="font-mono text-[11px] text-text-link hover:underline"
+              onClick={(e) => e.stopPropagation()}
             >
               {r.originalOutbound.orderNumber}
             </Link>
@@ -175,7 +207,7 @@ export function ReturnsListPage() {
             r.status === 'inspecting';
           if (!canProcess) return null;
           return (
-            <Link to={`/returns/${r.id}/process`}>
+            <Link to={`/returns/${r.id}/process`} onClick={(e) => e.stopPropagation()}>
               <Button variant="primary" className="!px-2 !py-1 text-xs">
                 {t('Process', 'معالجة')}
               </Button>
@@ -194,7 +226,7 @@ export function ReturnsListPage() {
       {
         value: '',
         label: t('All', 'الكل'),
-        count: pagination.total,
+        ...(appliedFilters.status === '' ? { count: pagination.total } : {}),
         ...STATUS_CARD_TONES.slate,
       },
       {
@@ -228,7 +260,7 @@ export function ReturnsListPage() {
         ...STATUS_CARD_TONES.rose,
       },
     ],
-    [pagination.total, isArabic],
+    [pagination.total, appliedFilters.status, isArabic],
   );
 
   const handleSelectStatus = (newStatus: string) => {
@@ -250,32 +282,24 @@ export function ReturnsListPage() {
       variant="primary"
       size="md"
       onClick={() => setCreateOpen(true)}
-      disabled={!companyId || !wid}
+      disabled={!wid}
       className={FILTER_APPLY_BUTTON_CLASS}
     >
-      {t('+ New return', '+ إرجاع جديد')}
+      {t('+ New outbound return', '+ إرجاع صادر جديد')}
     </Button>
   );
 
   return (
     <AdminListPageShell
       icon="fa-rotate-left"
-      title={t('Returns', 'الإرجاعات')}
+      title={t('Outbound Order Returns', 'مرتجعات أوامر الصادر')}
       subtitle={t(
-        'Receive, inspect, and restock customer returns.',
-        'استلام وفحص وإعادة مخزون إرجاعات العملاء.',
+        'Receive, inspect, and restock standalone warehouse outbound order returns (OMS orders are returned in OMS Returns).',
+        'استلام وفحص وإعادة مخزون مرتجعات أوامر الصادر المستقلة (طلبيات OMS تُرجع من مرتجعات OMS).',
       )}
       isArabic={isArabic}
       actions={createButton}
     >
-      {!companyId ? (
-        <Alert
-          variant="warning"
-          title={t('Select a tenant company to list returns.', 'حدد شركة المستأجر لعرض الإرجاعات.')}
-          className="mb-4"
-        />
-      ) : null}
-
       <div className="mb-4">
         <StatusCardNav
           items={statusItems}
@@ -300,34 +324,48 @@ export function ReturnsListPage() {
             placeholder={t('Return #, reference…', 'رقم الإرجاع، مرجع…')}
           />
         }
-        activeCount={[appliedFilters.orderSearch, appliedFilters.status, appliedFilters.createdFrom, appliedFilters.createdTo].filter((v) => String(v).trim()).length}
+        activeCount={
+          [
+            appliedFilters.companyId,
+            appliedFilters.orderSearch,
+            appliedFilters.status,
+            appliedFilters.createdFrom,
+            appliedFilters.createdTo,
+          ].filter((v) => String(v).trim()).length
+        }
         advancedLabel={t('Advanced Filtering', 'تصفية متقدمة')}
         collapseLabel={t('Collapsed', 'إخفاء')}
       >
-          <TextField
-            label={t('Search', 'بحث')}
-            value={draftFilters.orderSearch}
-            onChange={(e) => setDraft({ ...draftFilters, orderSearch: e.target.value })}
-            placeholder={t('Return #, reference…', 'رقم الإرجاع، مرجع…')}
-          />
-          <TextField
-            label={t('Created from', 'من تاريخ')}
-            type="date"
-            value={draftFilters.createdFrom}
-            onChange={(e) => setDraft({ ...draftFilters, createdFrom: e.target.value })}
-          />
-          <TextField
-            label={t('Created to', 'إلى تاريخ')}
-            type="date"
-            value={draftFilters.createdTo}
-            onChange={(e) => setDraft({ ...draftFilters, createdTo: e.target.value })}
-          />
+        <Combobox
+          label={t('Client', 'العميل')}
+          value={draftFilters.companyId}
+          onChange={(value) => setDraft({ ...draftFilters, companyId: value })}
+          options={clientFilterOptions}
+        />
+        <TextField
+          label={t('Search', 'بحث')}
+          value={draftFilters.orderSearch}
+          onChange={(e) => setDraft({ ...draftFilters, orderSearch: e.target.value })}
+          placeholder={t('Return #, reference…', 'رقم الإرجاع، مرجع…')}
+        />
+        <TextField
+          label={t('Created from', 'من تاريخ')}
+          type="date"
+          value={draftFilters.createdFrom}
+          onChange={(e) => setDraft({ ...draftFilters, createdFrom: e.target.value })}
+        />
+        <TextField
+          label={t('Created to', 'إلى تاريخ')}
+          type="date"
+          value={draftFilters.createdTo}
+          onChange={(e) => setDraft({ ...draftFilters, createdTo: e.target.value })}
+        />
       </FilterPanel>
 
       {pagination.isError ? (
         <Alert
           variant="error"
-          title={t('Could not load returns', 'تعذر تحميل الإرجاعات')}
+          title={t('Could not load outbound order returns', 'تعذر تحميل مرتجعات أوامر الصادر')}
           description={(pagination.error as Error).message}
           className="mb-4"
         />
@@ -338,10 +376,10 @@ export function ReturnsListPage() {
           columns={cols}
           rows={pagination.rows}
           rowKey={(r) => r.id}
-          loading={pagination.isInitialLoading || !companyId}
+          loading={pagination.isInitialLoading}
           onRowClick={(r) => navigate(`/returns/${r.id}`)}
           serverPagination={pagination.serverPagination}
-          empty={t('No returns match the filters.', 'لا توجد إرجاعات مطابقة.')}
+          empty={t('No outbound order returns match the filters.', 'لا توجد مرتجعات أوامر صادر مطابقة.')}
         />
       </div>
 
@@ -358,6 +396,10 @@ export function ReturnsListPage() {
               <StatusBadge status={r.status} />
             </div>
             <dl className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1 text-xs text-text-body">
+              <div className="col-span-2">
+                <dt className="text-text-faint">{t('Client', 'العميل')}</dt>
+                <dd>{r.company?.name ?? '—'}</dd>
+              </div>
               <div className="col-span-2">
                 <dt className="text-text-faint">{t('Products', 'المنتجات')}</dt>
                 <dd>{r.summary?.productSummary ?? '—'}</dd>
@@ -402,7 +444,9 @@ export function ReturnsListPage() {
           </article>
         ))}
         {pagination.rows.length === 0 && !pagination.isInitialLoading ? (
-          <p className="text-center text-sm text-text-muted">{t('No returns found.', 'لا إرجاعات.')}</p>
+          <p className="text-center text-sm text-text-muted">
+            {t('No outbound order returns found.', 'لا توجد مرتجعات أوامر صادر.')}
+          </p>
         ) : null}
         {pagination.total > 0 ? (
           <ServerPaginationBar
@@ -419,7 +463,7 @@ export function ReturnsListPage() {
         onClose={() => setCreateOpen(false)}
         loading={createMut.isPending}
         warehouseId={wid ?? ''}
-        defaultCompanyId={companyId ?? ''}
+        defaultCompanyId={appliedFilters.companyId || tenantCompanyId || ''}
         onSubmit={(input) => createMut.mutate(input)}
         isArabic={isArabic}
       />

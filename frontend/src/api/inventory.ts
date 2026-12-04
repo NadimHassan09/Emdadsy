@@ -93,6 +93,9 @@ export interface LedgerRow {
   locationId: string | null;
   locationLabel: string | null;
   movementType: string;
+  isOms?: boolean;
+  omsOrderId?: string | null;
+  omsOrderNumber?: string | null;
   quantity: string;
   quantityChange: string;
   quantityBefore: string | null;
@@ -119,7 +122,7 @@ export interface LedgerQuery {
   productBarcode?: string;
   companyId?: string;
   warehouseId?: string;
-  movementType?: 'inbound' | 'outbound' | 'return' | 'adjustment' | 'transfer' | string;
+  movementType?: 'inbound' | 'outbound' | 'oms' | 'return' | 'adjustment' | 'transfer' | string;
   includeInternal?: boolean;
   referenceType?: string;
   referenceId?: string;

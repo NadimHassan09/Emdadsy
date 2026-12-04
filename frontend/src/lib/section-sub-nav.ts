@@ -196,7 +196,7 @@ export const SECTION_SUB_NAV_CONFIGS: SectionSubNavConfig[] = [
     ],
   },
   {
-    ariaLabelKey: 'Returns navigation',
+    ariaLabelKey: 'Outbound Order Returns navigation',
     matchSection: (p) => p.startsWith('/returns') && !/^\/returns\/[^/]+(\/process)?$/.test(p),
     items: [
       {

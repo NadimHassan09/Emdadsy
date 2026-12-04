@@ -1429,19 +1429,23 @@ export class OmsReturnsService {
     });
 
     if (!whReturn) {
-      const created = await this.warehouseReturns.create(user, {
-        companyId: existing.companyId,
-        warehouseId,
-        originalOutboundOrderId: outboundId,
-        notes: existing.reason ?? existing.notes ?? undefined,
-        clientReference: existing.returnNumber,
-        lines: existing.lines.map((l) => ({
-          productId: l.productId,
-          expectedQuantity: Number(l.quantity),
-          lotId: l.lotId ?? undefined,
-          outboundOrderLineId: outboundLineByProduct.get(l.productId),
-        })),
-      });
+      const created = await this.warehouseReturns.create(
+        user,
+        {
+          companyId: existing.companyId,
+          warehouseId,
+          originalOutboundOrderId: outboundId,
+          notes: existing.reason ?? existing.notes ?? undefined,
+          clientReference: existing.returnNumber,
+          lines: existing.lines.map((l) => ({
+            productId: l.productId,
+            expectedQuantity: Number(l.quantity),
+            lotId: l.lotId ?? undefined,
+            outboundOrderLineId: outboundLineByProduct.get(l.productId),
+          })),
+        },
+        { allowOmsLinkedOutbound: true },
+      );
       whReturn = { id: created.id, status: created.status };
     }
 
