@@ -4,6 +4,8 @@ Source: the client's two-page plan (OMS and WMS), analysed against `develop` at 
 
 **Rule for the split:** if an issue needs knowledge of how the application works, it belongs to Member 1. If it can be solved with software engineering and the file given here, it belongs to Member 2, however large it is.
 
+> **Remaining work (2026-12-04):** the open issues and how the owner approved building them are in [REMAINING-WORK-AGREED.md](REMAINING-WORK-AGREED.md). It wins over the issue files below.
+
 ## Member 1
 
 | File | Issue | Priority |
