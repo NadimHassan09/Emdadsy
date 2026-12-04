@@ -2,7 +2,7 @@ import { Module } from '@nestjs/common';
 
 import { CompanyAccessModule } from '../../common/company-access/company-access.module';
 import { SettlementsEnabledGuard } from '../../common/finance/go-live-switch';
-import { ClientSettlementsController } from './client-settlements.controller';
+import { ClientFinanceFeaturesController, ClientSettlementsController } from './client-settlements.controller';
 import { NoEligibilitySource, SETTLEMENT_ELIGIBILITY_SOURCE } from './eligibility-source';
 import { FinanceFeaturesController, SettlementsController } from './settlements.controller';
 import { SettlementsService } from './settlements.service';
@@ -13,7 +13,7 @@ import { SettlementsService } from './settlements.service';
  */
 @Module({
   imports: [CompanyAccessModule],
-  controllers: [FinanceFeaturesController, SettlementsController, ClientSettlementsController],
+  controllers: [FinanceFeaturesController, SettlementsController, ClientSettlementsController, ClientFinanceFeaturesController],
   providers: [
     SettlementsService,
     SettlementsEnabledGuard,

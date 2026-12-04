@@ -1,4 +1,5 @@
 import { api } from './client';
+import { saveBlob } from '../lib/download-export';
 
 /** Milestone 10 part A: settlements (behind the server switch FINANCE_SETTLEMENTS_ENABLED). */
 export type SettlementStatus = 'draft' | 'issued' | 'settled' | 'cancelled';
@@ -65,9 +66,81 @@ export type Settlement = {
   lineCount?: number;
 };
 
-export type SettlementDetail = Settlement & { lines: SettlementLine[]; events: SettlementEvent[] };
+/** FIN-0127: what an admin should look at on a line. */
+export type LineFlag = 'zero_fee' | 'missing_carrier_cost' | 'negative_margin' | 'source_changed';
+export type TableKey = 'oms' | 'inbound' | 'outbound' | 'subscription' | 'other';
 
-export type SettlementsPage = { items: Settlement[]; total: number; page: number; limit: number };
+export type StatementRow = {
+  id: string;
+  lineType: string;
+  table: TableKey;
+  description: string;
+  occurredAt: string | null;
+  codAmount: string;
+  fulfillmentFee: string;
+  shippingFee: string;
+  codFee: string;
+  subscriptionFee: string;
+  adjustment: string;
+  /** In the statement's audience sign. */
+  net: string;
+  reason: string | null;
+  carrierCost?: string | null;
+  margin?: string | null;
+  flags?: LineFlag[];
+};
+
+/** Milestone 11 (D-100): one statement; every view reconciles to the same net. */
+export type Statement = {
+  audience: 'admin' | 'client';
+  summary: { codCollected: string; charges: string; adjustments: string; net: string; whoOwes: WhoOwes };
+  overview: { lineCount: number; byTable: Array<{ key: TableKey; count: number; net: string }>; net: string };
+  cod: { rows: Array<{ id: string; description: string; codAmount: string; codFee: string }>; total: string; codFeeTotal: string };
+  fees: { fulfillment: string; shipping: string; codFee: string; subscription: string; total: string };
+  tables: Array<{ key: TableKey; columns: string[]; rows: StatementRow[]; net: string }>;
+  reconciles: boolean;
+};
+
+export type SettlementDetail = Settlement & { lines: SettlementLine[]; events: SettlementEvent[]; statement: Statement };
+
+export type SettlementTotals = { count: number; codTotal: string; chargesTotal: string; adjustmentsTotal: string; net: string };
+
+export type SettlementsPage = { items: Settlement[]; total: number; page: number; limit: number; totals?: SettlementTotals };
+
+export type EligibleItem = {
+  sourceType: string;
+  sourceId: string;
+  lineType: string;
+  description: string;
+  codAmount: string;
+  fulfillmentFee: string;
+  shippingFee: string;
+  codFee: string;
+};
+
+type Bucket = { amount: string; count: number };
+export type FinanceDashboard = {
+  emdadOwesClients: Bucket;
+  clientsOweEmdad: Bucket;
+  availableUnsettledCod: Bucket;
+  codOnOpenSettlements: Bucket;
+  pendingCod: Bucket;
+  unsettledSubscriptions: { amount: string };
+  openAdjustments: { amount: string };
+  carriedForward: null;
+  drafts: number;
+  issued: number;
+  open: Array<{
+    id: string;
+    number: string;
+    status: SettlementStatus;
+    company: { id: string; name: string };
+    codTotal: string;
+    chargesTotal: string;
+    adjustmentsTotal: string;
+    adminAmount: string;
+  }>;
+};
 
 export const SettlementsApi = {
   features() {
@@ -79,6 +152,24 @@ export const SettlementsApi = {
   },
   get(id: string) {
     return api.get<SettlementDetail>(`/finance/settlements/${id}`).then((r) => r.data);
+  },
+  dashboard(companyId?: string) {
+    return api
+      .get<FinanceDashboard>('/finance/settlements/dashboard', { params: companyId ? { companyId } : {} })
+      .then((r) => r.data);
+  },
+  eligible(id: string) {
+    return api.get<{ items: EligibleItem[] } | EligibleItem[]>(`/finance/settlements/${id}/eligible`).then((r) =>
+      Array.isArray(r.data) ? r.data : r.data.items ?? [],
+    );
+  },
+  addItems(id: string, items: Array<{ sourceType: string; sourceId: string }>, reason?: string) {
+    return api.post<SettlementDetail>(`/finance/settlements/${id}/items`, { items, reason }).then((r) => r.data);
+  },
+  /** FIN-0218: Excel (or CSV) of one settlement. */
+  async exportFile(id: string, number: string, format: 'xlsx' | 'csv' = 'xlsx') {
+    const r = await api.get<Blob>(`/finance/settlements/${id}/export`, { params: { format }, responseType: 'blob' });
+    saveBlob(r.data, `settlement-${number}.${format}`);
   },
   create(body: { companyId: string; periodFrom?: string; periodTo?: string; notes?: string }) {
     return api.post<SettlementDetail>('/finance/settlements', body).then((r) => r.data);

@@ -1,0 +1,151 @@
+import { Injectable } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
+
+import { orderCarrierCost } from '../../../common/finance/carrier-cost';
+import { roundMoney, toDecimal } from '../../../common/money/money';
+import { PrismaService } from '../../../common/prisma/prisma.service';
+import { subscriptionItems } from '../../billing/plan/plan-store';
+import type {
+  EligibilityPeriod as SettlementPeriod,
+  EligibilitySource,
+  EligibleItem as SettlementItem,
+  EligibleItemRef,
+  EligibleSourceType,
+} from '../../settlements/eligibility-source';
+import { SHIPMENT_COST_SELECT } from '../../shipping/carrier-cost.store';
+import { pickActiveCarrierShipment } from '../../shipping/shipping-lifecycle.util';
+import { inPeriod, type EligibleKind } from './eligibility-rules';
+import { EligibilityService, type EligibleItem } from './eligibility.service';
+
+type Db = Prisma.TransactionClient | PrismaService;
+
+const SOURCE_TYPE: Record<EligibleKind, Exclude<EligibleSourceType, 'billing_cycle'>> = {
+  inbound: 'inbound_order',
+  outbound: 'outbound_order',
+  oms: 'oms_order',
+};
+
+const DESCRIPTION: Record<EligibleKind, string> = { inbound: 'Inbound', outbound: 'Outbound', oms: 'Order' };
+
+/**
+ * Milestone 9 eligibility behind the Milestone 10 `EligibilitySource` contract
+ * (`backend/src/modules/settlements/eligibility-source.ts`). Part B wires it with
+ * `{ provide: SETTLEMENT_ELIGIBILITY_SOURCE, useExisting: Milestone9EligibilitySource }` after
+ * importing `FinanceModule`.
+ *
+ * - `list`: eligible order items (the Milestone 9 rule) plus subscription cycles that started, without
+ *   the items already on a settlement line that is not removed; `period` on the eligibility moment
+ *   (cycle start for subscriptions).
+ * - `resolve`: the current state of one item whether or not it is on a line (refresh and review), or
+ *   null when it is no longer eligible.
+ * - Amounts are the fixed amounts (D-004): the fee snapshot of Milestone 8, the shipping fee stored on
+ *   the order, the COD fee = current Available COD x the COD % fixed in the snapshot (half-up, 2
+ *   decimals, D-030 (3)); the carrier cost (internal) is the USD cost of the active carrier shipment.
+ * - An item without a fixed fee has no `fulfillmentFee` and `ruleSnapshot.flags` names why; nothing is
+ *   guessed. An item without a known moment uses the moment it left the warehouse or its fee was
+ *   fixed, and is flagged `date_missing`.
+ */
+@Injectable()
+export class Milestone9EligibilitySource implements EligibilitySource {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly eligibility: EligibilityService,
+  ) {}
+
+  async list(companyId: string, period?: SettlementPeriod | null, db: Db = this.prisma): Promise<SettlementItem[]> {
+    const all = await this.all(companyId, period ?? {}, db);
+    if (!all.length) return all;
+    const onLines = await db.settlementLine.findMany({
+      where: { companyId, removedAt: null, sourceId: { in: all.map((i) => i.sourceId) } },
+      select: { sourceType: true, sourceId: true },
+    });
+    const taken = new Set(onLines.map((l) => `${l.sourceType}:${l.sourceId}`));
+    return all.filter((i) => !taken.has(`${i.sourceType}:${i.sourceId}`));
+  }
+
+  async resolve(companyId: string, ref: EligibleItemRef, db: Db = this.prisma): Promise<SettlementItem | null> {
+    const all = await this.all(companyId, {}, db);
+    return all.find((i) => i.sourceType === ref.sourceType && i.sourceId === ref.sourceId) ?? null;
+  }
+
+  private async all(companyId: string, period: SettlementPeriod, db: Db): Promise<SettlementItem[]> {
+    const items = await this.eligibility.listEligibleItems(companyId, period.from ?? null, period.to ?? null, db);
+    const carrierCosts = await this.carrierCosts(db, items);
+    const out = items.map((i) => this.toSettlementItem(i, carrierCosts.get(i.sourceId) ?? null));
+
+    for (const c of await subscriptionItems(db as Prisma.TransactionClient, companyId)) {
+      if (!inPeriod(c.startsAt, period.from ?? null, period.to ?? null)) continue;
+      out.push({
+        sourceType: 'billing_cycle',
+        sourceId: c.cycleId,
+        lineType: 'subscription_cycle',
+        companyId,
+        description: `Subscription ${c.startsAt.toISOString().slice(0, 10)} to ${c.endsAt.toISOString().slice(0, 10)}`,
+        occurredAt: c.startsAt,
+        subscriptionFee: c.subscriptionFee,
+        ruleSnapshot: { eligibility: 'subscription_cycle', cycleStatus: c.status, subscriptionFee: c.subscriptionFee },
+      });
+    }
+    return out;
+  }
+
+  private toSettlementItem(i: EligibleItem, carrierCost: string | null): SettlementItem {
+    const codFee =
+      i.cod && i.price ? roundMoney(toDecimal(i.cod.currentAmount).mul(i.price.codFeePercent).div(100)).toFixed(2) : undefined;
+    const occurredAt = i.eligibleAt ?? i.leftWarehouseAt ?? i.price?.fixedAt ?? new Date(0);
+    return {
+      sourceType: SOURCE_TYPE[i.kind],
+      sourceId: i.sourceId,
+      lineType: SOURCE_TYPE[i.kind],
+      companyId: i.companyId,
+      description: `${DESCRIPTION[i.kind]} ${i.orderNumber}`,
+      occurredAt,
+      codRecordId: i.cod?.codRecordId ?? null,
+      ...(i.cod ? { codAmount: i.cod.currentAmount } : {}),
+      ...(i.price ? { fulfillmentFee: i.price.fulfillmentFee } : {}),
+      ...(i.kind !== 'inbound' && i.shippingFee !== null ? { shippingFee: i.shippingFee } : {}),
+      ...(codFee !== undefined ? { codFee } : {}),
+      carrierCost: i.kind === 'inbound' ? null : carrierCost,
+      ruleSnapshot: {
+        eligibility: i.basis,
+        eligibleAt: i.eligibleAt?.toISOString() ?? null,
+        leftWarehouseAt: i.leftWarehouseAt?.toISOString() ?? null,
+        flags: i.flags,
+        feeSnapshot: i.price
+          ? {
+              snapshotId: i.price.snapshotId,
+              billingPlanId: i.price.billingPlanId,
+              fixedAt: i.price.fixedAt.toISOString(),
+              weightKg: i.price.weightKg,
+              units: i.price.units,
+              weightSteps: i.price.weightSteps,
+              unitSteps: i.price.unitSteps,
+              fulfillmentFee: i.price.fulfillmentFee,
+              codFeePercent: i.price.codFeePercent,
+              rule: i.price.rule,
+            }
+          : null,
+      },
+    };
+  }
+
+  /** USD carrier cost of the active shipment of each OMS / outbound item's outbound order. */
+  private async carrierCosts(db: Db, items: EligibleItem[]): Promise<Map<string, string | null>> {
+    const outboundOf = new Map<string, string>();
+    for (const i of items) {
+      const outboundId = i.kind === 'oms' ? i.outboundOrderId : i.kind === 'outbound' ? i.sourceId : null;
+      if (outboundId) outboundOf.set(outboundId, i.sourceId);
+    }
+    const out = new Map<string, string | null>();
+    if (!outboundOf.size) return out;
+    const shipments = await db.carrierShipment.findMany({
+      where: { outboundOrderId: { in: [...outboundOf.keys()] } },
+      select: SHIPMENT_COST_SELECT,
+    });
+    for (const [outboundId, sourceId] of outboundOf) {
+      const active = pickActiveCarrierShipment(shipments.filter((s) => s.outboundOrderId === outboundId));
+      out.set(sourceId, active ? orderCarrierCost([active]).usd : null);
+    }
+    return out;
+  }
+}

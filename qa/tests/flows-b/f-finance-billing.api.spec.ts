@@ -194,8 +194,10 @@ test.describe.serial('E2E billing', () => {
       expect(Math.abs(num(l.cbm) - exp), `${l.sku} cbm`).toBeLessThan(0.0005);
     }
     expect(Math.abs(num(d.totalCbm) - tot), 'totalCbm').toBeLessThan(0.001);
-    expect(Math.abs(num(d.amount) - num(d.totalCbm) * num(d.rateUsd)), 'amount = cbm × rate').toBeLessThanOrEqual(0.011);
-    expect(num(d.rateUsd)).toBeGreaterThan(0);
+    // FIN-0151 / D-060: volume is informational, never priced.
+    expect(d.amount, 'no storage amount').toBeUndefined();
+    expect(d.rateUsd, 'no storage rate').toBeUndefined();
+    expect(d.informational).toBe(true);
   });
 
   test('[E2E-BIL-003] Incentive: ≥ 500 delivered OMS ⇒ −20 % fulfilment; boundary logic 499/500/501 @blocking @P0', async () => {

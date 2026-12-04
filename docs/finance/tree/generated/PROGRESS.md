@@ -4,12 +4,12 @@
 
 | Status | Leaves | All nodes |
 | --- | --- | --- |
-| proposed | 0 | 20 |
-| analysing | 51 | 51 |
+| proposed | 0 | 19 |
+| analysing | 33 | 33 |
 | needs-decision | 0 | 0 |
 | ready | 0 | 0 |
-| in-progress | 15 | 15 |
-| done | 72 | 72 |
+| in-progress | 20 | 20 |
+| done | 85 | 86 |
 | dropped | 6 | 7 |
 | **total** | **144** | **165** |
 
@@ -25,7 +25,7 @@ _None._
 
 _None._
 
-## In progress (15)
+## In progress (20)
 
 - FIN-0069 Operational gate consistent with "every client has a plan"
 - FIN-0212 Go-live switch: settlements replace invoices, ledger and payouts in one release
@@ -42,8 +42,13 @@ _None._
 - FIN-0104 Source changes after an item is in a draft or issued settlement
 - FIN-0105 Settling a settlement settles its COD, which is then locked
 - FIN-0106 Available -> Pending while the COD is in a Draft or Issued settlement
+- FIN-0121 Finance dashboard without double counting
+- FIN-0218 Settlement export (admin and client)
+- FIN-0128 Admin COD page per target
+- FIN-0141 Client settlements list and detail (Issued and Settled only)
+- FIN-0142 Client statement views reconcile like the admin views
 
-## Done (72)
+## Done (86)
 
 - FIN-0002 Finance permissions enforced by the backend
 - FIN-0003 Client responses never contain carrier cost, margin or drafts
@@ -68,8 +73,10 @@ _None._
 - FIN-0030 Fee on create: External API v1/oms (EP-05)
 - FIN-0032 When the shipping fee is fixed, and recalculation on edits
 - FIN-0033 Shipping fee for non-USD orders
+- FIN-0034 Carrier cost: one stored value per order, internal only
 - FIN-0035 Single effective carrier cost (carrier value vs manual override)
 - FIN-0213 Carrier cost in SYP kept with its USD equivalent and rate
+- FIN-0221 Retire the automatic exchange-rate module
 - FIN-0036 Late or repeated carrier cost updates are idempotent
 - FIN-0037 Missing carrier cost is flagged
 - FIN-0038 Margin = shipping fee - carrier cost, admin only
@@ -97,13 +104,25 @@ _None._
 - FIN-0068 Plan change during a cycle
 - FIN-0215 Suspended company: client portal read only, no new orders
 - FIN-0070 COD percentage fee
+- FIN-0076 "Left the warehouse" transition for OMS and outbound
+- FIN-0184 Cancelled orders are excluded by the single eligibility rule
+- FIN-0078 Inbound eligible when completed
+- FIN-0079 Outbound (not OMS) eligible when dispatched; never double with OMS
+- FIN-0080 Delivered OMS eligible only when its COD is Available
+- FIN-0081 Returned OMS: fees only, after the return is received
 - FIN-0082 Subscription cycles accumulate until settled, never twice
 - FIN-0083 Subscription while the plan is inactive or the company suspended
 - FIN-0092 Settlement and line data model with source and rule snapshot
 - FIN-0093 Database guarantees an item is in at most one settlement
+- FIN-0123 Settlement list with client and status filters
+- FIN-0124 Create settlement (client, optional period) and review draft
+- FIN-0125 Statement views: Overview, COD, Fees, Summary reconcile
+- FIN-0126 Separate Inbound, Outbound and OMS tables
+- FIN-0127 Carrier cost, margin and missing-information flags (admin only)
 - FIN-0129 Admin billing page: plans list and edit
 - FIN-0143 Client COD page read only
 - FIN-0144 Client billing page informational
+- FIN-0151 Consumption from products and quantities in stock
 - FIN-0189 Deletion allowed only when no reference makes it unsafe
 - FIN-0190 Deletion writes a permanent audit record and removes the COD with the order
 - FIN-0191 Who may delete; client-portal delete endpoint

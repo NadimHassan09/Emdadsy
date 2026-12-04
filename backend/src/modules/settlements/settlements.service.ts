@@ -30,6 +30,10 @@ import {
   validReason,
   whoOwes,
 } from './settlement-rules';
+import { buildSettlementExport } from './settlement-export';
+import { buildStatement } from './settlement-statement';
+import { buildDashboard, notifyClient } from './settlement-dashboard';
+import type { TabularExportFormat } from '../../common/utils/tabular-export.util';
 
 type Tx = Prisma.TransactionClient;
 
@@ -86,8 +90,22 @@ export class SettlementsService {
         }),
         tx.settlement.count({ where }),
       ]);
+      // FIN-0123: totals of the filtered list in the admin sign; Cancelled settlements move no money.
+      const sum = await tx.settlement.aggregate({
+        where: { AND: [where, { status: { not: 'cancelled' } }] },
+        _sum: { codTotal: true, chargesTotal: true, adjustmentsTotal: true, net: true },
+        _count: { _all: true },
+      });
+      const dec = (d: Prisma.Decimal | null) => new Prisma.Decimal(d ?? 0);
       return {
         items: rows.map((s) => ({ ...adminSettlementView(s), company: s.company, lineCount: s._count.lines })),
+        totals: {
+          count: sum._count._all,
+          codTotal: dec(sum._sum.codTotal).toFixed(2),
+          chargesTotal: dec(sum._sum.chargesTotal).toFixed(2),
+          adjustmentsTotal: dec(sum._sum.adjustmentsTotal).toFixed(2),
+          net: presentNet(dec(sum._sum.net), 'admin').toFixed(2),
+        },
         total,
         page,
         limit,
@@ -117,7 +135,71 @@ export class SettlementsService {
       company: s.company,
       lines: s.lines.map(adminLineView),
       events: s.events,
+      // Milestone 11 (FIN-0125..FIN-0127): the statement views, reconciling to the same net.
+      statement: buildStatement(s.lines, 'admin'),
     };
+  }
+
+  /** FIN-0218: the admin export of one settlement (any status), from the same statement as the screen. */
+  async exportOne(user: AuthPrincipal, id: string, format: TabularExportFormat) {
+    assertSettlementsEnabled();
+    assertFinanceLevel(user, 'read');
+    return withTenantRls(this.prisma, user, async (tx) => {
+      const s = await tx.settlement.findUnique({
+        where: { id },
+        include: { company: { select: { name: true } }, lines: { orderBy: LINE_ORDER } },
+      });
+      if (!s) throw new NotFoundException('Settlement not found.');
+      this.companyAccess.validateResourceOwnership(user, s);
+      return buildSettlementExport(format, { ...s, companyName: s.company.name }, buildStatement(s.lines, 'admin'));
+    });
+  }
+
+  /**
+   * FIN-0121 (R-110, D-102): the finance dashboard. Every figure is counted once: an Available COD on
+   * an open (Draft or Issued) settlement is shown with that settlement, never again as unsettled;
+   * Pending is never added to Available; invalidated and returned CODs are never counted.
+   */
+  async dashboard(user: AuthPrincipal, query: { companyId?: string } = {}) {
+    assertSettlementsEnabled();
+    assertFinanceLevel(user, 'read');
+    const companyId = readCompanyIdCatalogFilter(this.companyAccess, user, query.companyId);
+    const company = companyId ? Prisma.sql`AND c.company_id = ${companyId}::uuid` : Prisma.empty;
+    const sCompany = companyId ? Prisma.sql`AND s.company_id = ${companyId}::uuid` : Prisma.empty;
+    return withTenantRls(this.prisma, user, async (tx) => {
+      const cod = await tx.$queryRaw<{ bucket: string; n: bigint; amount: Prisma.Decimal | null }[]>`
+        WITH cur AS (
+          SELECT c.id, c.status::text AS status,
+                 c.original_amount + COALESCE((SELECT SUM(a.amount) FROM cod_adjustments a WHERE a.cod_record_id = c.id), 0) AS amount,
+                 EXISTS (SELECT 1 FROM settlement_lines l JOIN settlements s ON s.id = l.settlement_id
+                         WHERE l.cod_record_id = c.id AND l.removed_at IS NULL AND s.status IN ('draft', 'issued')) AS on_open
+          FROM cod_records c
+          WHERE c.status IN ('pending', 'available') ${company}
+        )
+        SELECT CASE WHEN status = 'pending' THEN 'pending' WHEN on_open THEN 'on_open' ELSE 'available' END AS bucket,
+               COUNT(*)::bigint AS n, SUM(amount) AS amount
+        FROM cur GROUP BY 1`;
+      const open = await tx.$queryRaw<
+        { status: string; n: bigint; n_client: bigint; n_emdad: bigint; owes_client: Prisma.Decimal | null; owes_emdad: Prisma.Decimal | null; subscription: Prisma.Decimal | null; adjustments: Prisma.Decimal | null }[]
+      >`
+        SELECT s.status::text AS status, COUNT(*)::bigint AS n,
+               COUNT(*) FILTER (WHERE s.net > 0)::bigint AS n_client,
+               COUNT(*) FILTER (WHERE s.net < 0)::bigint AS n_emdad,
+               SUM(CASE WHEN s.net > 0 THEN s.net ELSE 0 END) AS owes_client,
+               SUM(CASE WHEN s.net < 0 THEN -s.net ELSE 0 END) AS owes_emdad,
+               SUM((SELECT COALESCE(SUM(l.subscription_fee), 0) FROM settlement_lines l WHERE l.settlement_id = s.id AND l.removed_at IS NULL)) AS subscription,
+               SUM(s.adjustments_total) AS adjustments
+        FROM settlements s
+        WHERE s.status IN ('draft', 'issued') ${sCompany}
+        GROUP BY 1`;
+      const rows = await tx.settlement.findMany({
+        where: { status: { in: ['draft', 'issued'] }, ...(companyId ? { companyId } : {}) },
+        orderBy: [{ status: 'asc' }, { createdAt: 'desc' }],
+        take: 100,
+        include: { company: { select: { id: true, name: true } } },
+      });
+      return buildDashboard(cod, open, rows);
+    });
   }
 
   /** Eligible items for the client (part B fills this; FIN-0094 builds drafts from it). */
@@ -368,6 +450,8 @@ export class SettlementsService {
       if (lines === 0) throw new InvalidStateException('Add at least one line before issuing.');
       await this.recomputeTotals(tx, s.id);
       const issued = await tx.settlement.update({ where: { id: s.id }, data: { status: 'issued', issuedAt: new Date(), issuedBy: user.id } });
+      // Q-36 (D-104): the client is told in the app, in the same transaction.
+      await notifyClient(tx, s, 'issued', issued.net);
       await this.event(tx, s, user, SETTLEMENT_ACTIONS.ISSUED, null, { net: issued.net.toFixed(2) });
       await this.audit(tx, user, FINANCE_AUDIT_ACTIONS.SETTLEMENT_STATUS_CHANGED, s, null, { status: 'draft' }, { status: 'issued', net: issued.net.toFixed(2) });
     }, { skipTotals: true });
@@ -413,6 +497,7 @@ export class SettlementsService {
           },
         });
       }
+      await notifyClient(tx, s, 'settled', totals.net, reference);
       await this.event(tx, s, user, SETTLEMENT_ACTIONS.SETTLED, null, {
         paymentReference: reference,
         net: totals.net.toFixed(2),

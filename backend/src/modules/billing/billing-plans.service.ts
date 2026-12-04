@@ -586,6 +586,9 @@ export class BillingPlansService {
       remainingStorageCbm: storage.remainingStorageCbm.toString(),
       storageUsagePercent: storage.storageUsagePercent,
       basis: 'inventory_product_cbm' as const,
+      // FIN-0151: informational only, never charged; products without dimensions count 0 and are listed.
+      informational: true as const,
+      missingDimensionProducts: storage.missingDimensionProducts ?? [],
     };
   }
 }

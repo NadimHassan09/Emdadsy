@@ -55,3 +55,38 @@ export const SETTLEMENT_EVENT_LABEL: Record<string, string> = {
   settled: 'Settled',
   cancelled: 'Cancelled',
 };
+
+/** Milestone 11: statement tables (R-130) and their column labels. */
+export const TABLE_LABEL: Record<string, { en: string; ar: string }> = {
+  oms: { en: 'OMS orders', ar: 'طلبات OMS' },
+  inbound: { en: 'Inbound orders', ar: 'طلبات الوارد' },
+  outbound: { en: 'Outbound orders', ar: 'طلبات الصادر' },
+  subscription: { en: 'Subscription', ar: 'الاشتراك' },
+  other: { en: 'Other lines', ar: 'سطور أخرى' },
+};
+
+export const COLUMN_LABEL: Record<string, { en: string; ar: string }> = {
+  codAmount: { en: 'COD', ar: 'التحصيل' },
+  fulfillmentFee: { en: 'Fulfillment', ar: 'التجهيز' },
+  shippingFee: { en: 'Shipping', ar: 'الشحن' },
+  codFee: { en: 'COD fee', ar: 'رسوم التحصيل' },
+  subscriptionFee: { en: 'Subscription', ar: 'الاشتراك' },
+  adjustment: { en: 'Adjustment', ar: 'التعديل' },
+  carrierCost: { en: 'Carrier cost', ar: 'تكلفة الناقل' },
+  margin: { en: 'Margin', ar: 'الهامش' },
+  net: { en: 'Net', ar: 'الصافي' },
+};
+
+/** FIN-0127: flags shown to the admin only. */
+export const FLAG_LABEL: Record<string, { en: string; ar: string }> = {
+  zero_fee: { en: 'Fee is 0', ar: 'الرسوم 0' },
+  missing_carrier_cost: { en: 'No carrier cost', ar: 'لا توجد تكلفة ناقل' },
+  negative_margin: { en: 'Negative margin', ar: 'هامش سالب' },
+  source_changed: { en: 'Source changed', ar: 'تغير المصدر' },
+};
+
+/** The sign each audience reads: the admin + = the client owes Emdad; the client + = Emdad owes you. */
+export function netCaption(audience: 'admin' | 'client', isArabic: boolean): string {
+  if (audience === 'admin') return isArabic ? 'الصافي (+ العميل يدين لإمداد)' : 'Net (+ client owes Emdad)';
+  return isArabic ? 'الصافي (+ إمداد تدين لك)' : 'Net (+ Emdad owes you)';
+}

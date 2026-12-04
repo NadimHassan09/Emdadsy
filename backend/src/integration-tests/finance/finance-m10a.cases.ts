@@ -71,7 +71,8 @@ class TestEligibilitySource implements EligibilitySource {
   }
 }
 
-export function m10aCases(prisma: PrismaClient): Case[] {
+/** The settlement fixtures shared by the Milestone 10 and 11 cases. */
+export function settlementFixtures(prisma: PrismaClient) {
   const access = new CompanyAccessService(prisma as never);
   const companies = new CompaniesService(prisma as never, access, null as never, null as never);
   const source = new TestEligibilitySource(prisma);
@@ -196,6 +197,12 @@ export function m10aCases(prisma: PrismaClient): Case[] {
     const done = await settlements.settle(user, s.id, { paymentReference: `TRX-${randomUUID().slice(0, 6)}` });
     return { c, o, s: done, user };
   }
+
+  return { access, companies, source, settlements, cod, client, deletion, admin, switchOn, newCompany, availableCodOrder, auditCount, clientOf, asRlsProbe, settledWithCod };
+}
+
+export function m10aCases(prisma: PrismaClient): Case[] {
+  const { access, companies, source, settlements, cod, client, deletion, admin, switchOn, newCompany, availableCodOrder, auditCount, clientOf, asRlsProbe, settledWithCod } = settlementFixtures(prisma);
 
   return [
     {

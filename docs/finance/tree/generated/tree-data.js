@@ -56,11 +56,11 @@ window.PROBLEM_TREE = {
    "waitingOn": [],
    "rollup": {
     "proposed": 0,
-    "analysing": 51,
+    "analysing": 33,
     "needs-decision": 0,
     "ready": 0,
-    "in-progress": 15,
-    "done": 72,
+    "in-progress": 20,
+    "done": 85,
     "dropped": 6
    }
   },
@@ -1151,11 +1151,11 @@ window.PROBLEM_TREE = {
    ],
    "rollup": {
     "proposed": 0,
-    "analysing": 1,
+    "analysing": 0,
     "needs-decision": 0,
     "ready": 0,
     "in-progress": 0,
-    "done": 17,
+    "done": 18,
     "dropped": 0
    }
   },
@@ -1958,7 +1958,7 @@ window.PROBLEM_TREE = {
    "id": "FIN-0034",
    "kind": "problem",
    "title": "Carrier cost: one stored value per order, internal only",
-   "status": "proposed",
+   "status": "done",
    "parent": "FIN-0020",
    "dependsOn": [],
    "classification": "partial",
@@ -1972,7 +1972,17 @@ window.PROBLEM_TREE = {
    "decisions": [],
    "historicalRefs": [],
    "verify": "",
-   "tests": [],
+   "tests": [
+    {
+     "file": "backend/src/integration-tests/finance/finance-m15.cases.ts",
+     "kind": "integration",
+     "gate": "backend-db",
+     "script": "test:integration:finance",
+     "cases": [
+      "FIN-0221 FIN-0034 an SYP carrier cost converts with the rate an admin entered; an old automatic rate is history only"
+     ]
+    }
+   ],
    "notes": "",
    "depth": 2,
    "children": [
@@ -1987,11 +1997,11 @@ window.PROBLEM_TREE = {
    "waitingOn": [],
    "rollup": {
     "proposed": 0,
-    "analysing": 1,
+    "analysing": 0,
     "needs-decision": 0,
     "ready": 0,
     "in-progress": 0,
-    "done": 5,
+    "done": 6,
     "dropped": 0
    }
   },
@@ -2155,12 +2165,12 @@ window.PROBLEM_TREE = {
    "id": "FIN-0221",
    "kind": "leaf",
    "title": "Retire the automatic exchange-rate module",
-   "status": "analysing",
+   "status": "done",
    "parent": "FIN-0034",
    "dependsOn": [],
    "classification": "partial",
    "why": "Rates are entered by hand (owner P10); an automatic source adds complexity.",
-   "expected": "No automatic rate fetching; SYP conversions use the rate an admin entered; historical rates stay readable.",
+   "expected": "No rate is fetched from the internet: no automatic mode, no custom source, no source test endpoint, no refresh; every SYP conversion uses the rate a super admin entered; an old automatic rate is shown as read-only history and never used (D-061).",
    "affects": [
     "SVC.shipping-fx"
    ],
@@ -2179,11 +2189,41 @@ window.PROBLEM_TREE = {
     }
    ],
    "decisions": [
-    "D-023"
+    "D-023",
+    "D-061"
    ],
    "historicalRefs": [],
-   "verify": "Unit tests (gate backend) for the rule.",
-   "tests": [],
+   "verify": "Unit tests (gate backend) for the rule + Finance database suite (gate backend-db, FIN-0007).",
+   "tests": [
+    {
+     "file": "backend/src/modules/shipping/m15-fx-retired.unit.spec.ts",
+     "kind": "unit",
+     "gate": "backend",
+     "cases": [
+      "FIN-0221 reading the settings never fetches a rate, even for an old automatic row",
+      "FIN-0221 conversions use the rate an admin entered, never the last automatic rate",
+      "FIN-0221 switching to automatic is refused and the source test endpoint is gone",
+      "FIN-0221 no application code imports the retired rate fetchers"
+     ]
+    },
+    {
+     "file": "backend/src/integration-tests/finance/finance-m15.cases.ts",
+     "kind": "integration",
+     "gate": "backend-db",
+     "script": "test:integration:finance",
+     "cases": [
+      "FIN-0221 FIN-0034 an SYP carrier cost converts with the rate an admin entered; an old automatic rate is history only"
+     ]
+    },
+    {
+     "file": "frontend/src/components/billing/m15-resource-volume.unit.spec.tsx",
+     "kind": "unit",
+     "gate": "frontend",
+     "cases": [
+      "FIN-0221 the exchange-rate card offers only the manual rate"
+     ]
+    }
+   ],
    "notes": "",
    "depth": 3,
    "children": [],
@@ -2191,11 +2231,11 @@ window.PROBLEM_TREE = {
    "waitingOn": [],
    "rollup": {
     "proposed": 0,
-    "analysing": 1,
+    "analysing": 0,
     "needs-decision": 0,
     "ready": 0,
     "in-progress": 0,
-    "done": 0,
+    "done": 1,
     "dropped": 0
    }
   },
@@ -4362,11 +4402,11 @@ window.PROBLEM_TREE = {
    ],
    "rollup": {
     "proposed": 0,
-    "analysing": 20,
+    "analysing": 14,
     "needs-decision": 0,
     "ready": 0,
     "in-progress": 0,
-    "done": 2,
+    "done": 8,
     "dropped": 0
    }
   },
@@ -4374,7 +4414,7 @@ window.PROBLEM_TREE = {
    "id": "FIN-0076",
    "kind": "leaf",
    "title": "\"Left the warehouse\" transition for OMS and outbound",
-   "status": "analysing",
+   "status": "done",
    "parent": "FIN-0075",
    "dependsOn": [],
    "classification": "partial",
@@ -4409,7 +4449,43 @@ window.PROBLEM_TREE = {
    "decisions": [],
    "historicalRefs": [],
    "verify": "Finance database suite (gate backend-db, FIN-0007) per transition.",
-   "tests": [],
+   "tests": [
+    {
+     "file": "backend/src/modules/finance/eligibility/eligibility-rules.unit.spec.ts",
+     "kind": "unit",
+     "gate": "backend",
+     "cases": [
+      "FIN-0076 the left-the-warehouse statuses are shipped and every later outbound status, never before dispatch",
+      "FIN-0076 the period is from inclusive, to exclusive; an unknown moment is kept (flagged by the service)"
+     ]
+    },
+    {
+     "file": "backend/src/integration-tests/finance/finance-m9.cases.ts",
+     "kind": "integration",
+     "gate": "backend-db",
+     "script": "test:integration:finance",
+     "cases": [
+      "FIN-0076 the outbound records one left-the-warehouse moment when it is dispatched; it is never changed later",
+      "FIN-0076 the period filters on the eligibility moment (from inclusive, to exclusive); an item without a price is flagged"
+     ]
+    },
+    {
+     "file": "frontend/src/pages/finance/m9-eligible-items.unit.spec.tsx",
+     "kind": "unit",
+     "gate": "frontend",
+     "cases": [
+      "FIN-0076 the chosen \"to\" day is included: the API receives the next day as its exclusive end"
+     ]
+    },
+    {
+     "file": "frontend/e2e/flows/m9-eligible-items.spec.ts",
+     "kind": "e2e",
+     "gate": "e2e",
+     "cases": [
+      "FIN-0076 a period that ends before today hides the items of today"
+     ]
+    }
+   ],
    "notes": "",
    "depth": 2,
    "children": [],
@@ -4421,11 +4497,11 @@ window.PROBLEM_TREE = {
    "waitingOn": [],
    "rollup": {
     "proposed": 0,
-    "analysing": 1,
+    "analysing": 0,
     "needs-decision": 0,
     "ready": 0,
     "in-progress": 0,
-    "done": 0,
+    "done": 1,
     "dropped": 0
    }
   },
@@ -4508,11 +4584,11 @@ window.PROBLEM_TREE = {
    "waitingOn": [],
    "rollup": {
     "proposed": 0,
-    "analysing": 15,
+    "analysing": 14,
     "needs-decision": 0,
     "ready": 0,
     "in-progress": 0,
-    "done": 0,
+    "done": 1,
     "dropped": 0
    }
   },
@@ -4680,7 +4756,7 @@ window.PROBLEM_TREE = {
    "id": "FIN-0184",
    "kind": "leaf",
    "title": "Cancelled orders are excluded by the single eligibility rule",
-   "status": "analysing",
+   "status": "done",
    "parent": "FIN-0077",
    "dependsOn": [],
    "classification": "missing",
@@ -4711,7 +4787,46 @@ window.PROBLEM_TREE = {
     "H-010"
    ],
    "verify": "Unit tests (gate backend) for the rule for every cancelled-from status + Finance database suite (gate backend-db, FIN-0007) (cancelled order with fee, COD amount and carrier cost produces no line).",
-   "tests": [],
+   "tests": [
+    {
+     "file": "backend/src/modules/finance/eligibility/eligibility-rules.unit.spec.ts",
+     "kind": "unit",
+     "gate": "backend",
+     "cases": [
+      "FIN-0184 an OMS order cancelled from %s is never eligible, even delivered with Available COD",
+      "FIN-0184 an OMS order whose outbound was cancelled is excluded even when the OMS status says delivered",
+      "FIN-0184 a rejected (legacy) OMS order is excluded as cancelled",
+      "FIN-0184 cancelled outbound and inbound orders are excluded; the rule lists exactly the cancelled statuses"
+     ]
+    },
+    {
+     "file": "backend/src/integration-tests/finance/finance-m9.cases.ts",
+     "kind": "integration",
+     "gate": "backend-db",
+     "script": "test:integration:finance",
+     "cases": [
+      "FIN-0184 a cancelled order with a fixed fee, an Available COD and a shipping fee produces no item",
+      "FIN-0184 the eligibility preview is read only and refused to roles without finance access"
+     ]
+    },
+    {
+     "file": "frontend/src/pages/finance/m9-eligible-items.unit.spec.tsx",
+     "kind": "unit",
+     "gate": "frontend",
+     "cases": [
+      "FIN-0184 finance readers (and only they) can open the page, like the backend read level",
+      "FIN-0184 the page and its menu entry are registered"
+     ]
+    },
+    {
+     "file": "frontend/e2e/flows/m9-eligible-items.spec.ts",
+     "kind": "e2e",
+     "gate": "e2e",
+     "cases": [
+      "FIN-0184 a cancelled order that left the warehouse is never eligible"
+     ]
+    }
+   ],
    "notes": "",
    "depth": 3,
    "children": [],
@@ -4724,11 +4839,11 @@ window.PROBLEM_TREE = {
    "waitingOn": [],
    "rollup": {
     "proposed": 0,
-    "analysing": 1,
+    "analysing": 0,
     "needs-decision": 0,
     "ready": 0,
     "in-progress": 0,
-    "done": 0,
+    "done": 1,
     "dropped": 0
    }
   },
@@ -4840,9 +4955,7 @@ window.PROBLEM_TREE = {
     "FIN-0121",
     "FIN-0165"
    ],
-   "waitingOn": [
-    "FIN-0184"
-   ],
+   "waitingOn": [],
    "rollup": {
     "proposed": 0,
     "analysing": 1,
@@ -5365,7 +5478,7 @@ window.PROBLEM_TREE = {
    "id": "FIN-0078",
    "kind": "leaf",
    "title": "Inbound eligible when completed",
-   "status": "analysing",
+   "status": "done",
    "parent": "FIN-0075",
    "dependsOn": [],
    "classification": "partial",
@@ -5386,7 +5499,33 @@ window.PROBLEM_TREE = {
    "decisions": [],
    "historicalRefs": [],
    "verify": "Finance database suite (gate backend-db, FIN-0007).",
-   "tests": [],
+   "tests": [
+    {
+     "file": "backend/src/modules/finance/eligibility/eligibility-rules.unit.spec.ts",
+     "kind": "unit",
+     "gate": "backend",
+     "cases": [
+      "FIN-0078 inbound is eligible from completedAt, never before completion"
+     ]
+    },
+    {
+     "file": "backend/src/integration-tests/finance/finance-m9.cases.ts",
+     "kind": "integration",
+     "gate": "backend-db",
+     "script": "test:integration:finance",
+     "cases": [
+      "FIN-0078 an inbound is eligible once completed, with the fee fixed at completion; before completion or cancelled never"
+     ]
+    },
+    {
+     "file": "frontend/e2e/flows/m9-eligible-items.spec.ts",
+     "kind": "e2e",
+     "gate": "e2e",
+     "cases": [
+      "FIN-0080 FIN-0078 a delivered COD order becomes eligible only once its COD is Available; the inbound that stocked it is eligible"
+     ]
+    }
+   ],
    "notes": "",
    "depth": 2,
    "children": [],
@@ -5396,11 +5535,11 @@ window.PROBLEM_TREE = {
    "waitingOn": [],
    "rollup": {
     "proposed": 0,
-    "analysing": 1,
+    "analysing": 0,
     "needs-decision": 0,
     "ready": 0,
     "in-progress": 0,
-    "done": 0,
+    "done": 1,
     "dropped": 0
    }
   },
@@ -5408,7 +5547,7 @@ window.PROBLEM_TREE = {
    "id": "FIN-0079",
    "kind": "leaf",
    "title": "Outbound (not OMS) eligible when dispatched; never double with OMS",
-   "status": "analysing",
+   "status": "done",
    "parent": "FIN-0075",
    "dependsOn": [
     "FIN-0076"
@@ -5443,23 +5582,48 @@ window.PROBLEM_TREE = {
    "decisions": [],
    "historicalRefs": [],
    "verify": "Finance database suite (gate backend-db, FIN-0007).",
-   "tests": [],
+   "tests": [
+    {
+     "file": "backend/src/modules/finance/eligibility/eligibility-rules.unit.spec.ts",
+     "kind": "unit",
+     "gate": "backend",
+     "cases": [
+      "FIN-0079 a plain outbound is eligible once it left the warehouse, at its shipped timestamp, also when delivered or returned",
+      "FIN-0079 an outbound made from an OMS order is never eligible as outbound (charged once, as OMS)"
+     ]
+    },
+    {
+     "file": "backend/src/integration-tests/finance/finance-m9.cases.ts",
+     "kind": "integration",
+     "gate": "backend-db",
+     "script": "test:integration:finance",
+     "cases": [
+      "FIN-0079 a plain outbound is eligible when dispatched; an OMS outbound is never eligible as outbound, only once as OMS"
+     ]
+    },
+    {
+     "file": "frontend/src/pages/finance/m9-eligible-items.unit.spec.tsx",
+     "kind": "unit",
+     "gate": "frontend",
+     "cases": [
+      "FIN-0079 every row links to its own source order"
+     ]
+    }
+   ],
    "notes": "",
    "depth": 2,
    "children": [],
    "dependents": [
     "FIN-0094"
    ],
-   "waitingOn": [
-    "FIN-0076"
-   ],
+   "waitingOn": [],
    "rollup": {
     "proposed": 0,
-    "analysing": 1,
+    "analysing": 0,
     "needs-decision": 0,
     "ready": 0,
     "in-progress": 0,
-    "done": 0,
+    "done": 1,
     "dropped": 0
    }
   },
@@ -5467,7 +5631,7 @@ window.PROBLEM_TREE = {
    "id": "FIN-0080",
    "kind": "leaf",
    "title": "Delivered OMS eligible only when its COD is Available",
-   "status": "analysing",
+   "status": "done",
    "parent": "FIN-0075",
    "dependsOn": [
     "FIN-0043",
@@ -5496,23 +5660,60 @@ window.PROBLEM_TREE = {
    "decisions": [],
    "historicalRefs": [],
    "verify": "Finance database suite (gate backend-db, FIN-0007).",
-   "tests": [],
+   "tests": [
+    {
+     "file": "backend/src/modules/finance/eligibility/eligibility-rules.unit.spec.ts",
+     "kind": "unit",
+     "gate": "backend",
+     "cases": [
+      "FIN-0080 a delivered COD order is eligible only with Available COD, from the later of delivery and Available",
+      "FIN-0080 a delivered COD order with %s COD is not eligible (%s)",
+      "FIN-0080 a delivered COD order without a COD record is not eligible (Retry COD first)",
+      "FIN-0080 a delivered prepaid or credit order is eligible from delivery, without COD",
+      "FIN-0080 orders still in progress are never eligible"
+     ]
+    },
+    {
+     "file": "backend/src/integration-tests/finance/finance-m9.cases.ts",
+     "kind": "integration",
+     "gate": "backend-db",
+     "script": "test:integration:finance",
+     "cases": [
+      "FIN-0080 a delivered COD order is eligible only while its COD is Available; Pending again removes it",
+      "FIN-0080 the Milestone 10 eligibility source gives the fixed amounts and the COD fee, leaves out an item on a settlement line and still resolves it"
+     ]
+    },
+    {
+     "file": "frontend/src/pages/finance/m9-eligible-items.unit.spec.tsx",
+     "kind": "unit",
+     "gate": "frontend",
+     "cases": [
+      "FIN-0080 FIN-0081 FIN-0184 the page lists eligible items with fee and COD, and excluded orders with the reason; it has no action button"
+     ]
+    },
+    {
+     "file": "frontend/e2e/flows/m9-eligible-items.spec.ts",
+     "kind": "e2e",
+     "gate": "e2e",
+     "cases": [
+      "FIN-0080 FIN-0078 a delivered COD order becomes eligible only once its COD is Available; the inbound that stocked it is eligible"
+     ]
+    }
+   ],
    "notes": "",
    "depth": 2,
    "children": [],
    "dependents": [
     "FIN-0094"
    ],
-   "waitingOn": [
-    "FIN-0076"
-   ],
+   "waitingOn": [],
    "rollup": {
     "proposed": 0,
-    "analysing": 1,
+    "analysing": 0,
     "needs-decision": 0,
     "ready": 0,
     "in-progress": 0,
-    "done": 0,
+    "done": 1,
     "dropped": 0
    }
   },
@@ -5520,7 +5721,7 @@ window.PROBLEM_TREE = {
    "id": "FIN-0081",
    "kind": "leaf",
    "title": "Returned OMS: fees only, after the return is received",
-   "status": "analysing",
+   "status": "done",
    "parent": "FIN-0075",
    "dependsOn": [
     "FIN-0046",
@@ -5549,7 +5750,33 @@ window.PROBLEM_TREE = {
    "decisions": [],
    "historicalRefs": [],
    "verify": "Finance database suite (gate backend-db, FIN-0007).",
-   "tests": [],
+   "tests": [
+    {
+     "file": "backend/src/modules/finance/eligibility/eligibility-rules.unit.spec.ts",
+     "kind": "unit",
+     "gate": "backend",
+     "cases": [
+      "FIN-0081 a returned order is eligible for fees only after the return is received; never while pending receipt"
+     ]
+    },
+    {
+     "file": "backend/src/integration-tests/finance/finance-m9.cases.ts",
+     "kind": "integration",
+     "gate": "backend-db",
+     "script": "test:integration:finance",
+     "cases": [
+      "FIN-0081 a returned order is eligible for fees only after the return is received; never while pending receipt"
+     ]
+    },
+    {
+     "file": "frontend/e2e/flows/m9-eligible-items.spec.ts",
+     "kind": "e2e",
+     "gate": "e2e",
+     "cases": [
+      "FIN-0081 a returned order is eligible for fees only after the return is received"
+     ]
+    }
+   ],
    "notes": "",
    "depth": 2,
    "children": [],
@@ -5558,16 +5785,14 @@ window.PROBLEM_TREE = {
     "FIN-0161",
     "FIN-0168"
    ],
-   "waitingOn": [
-    "FIN-0076"
-   ],
+   "waitingOn": [],
    "rollup": {
     "proposed": 0,
-    "analysing": 1,
+    "analysing": 0,
     "needs-decision": 0,
     "ready": 0,
     "in-progress": 0,
-    "done": 0,
+    "done": 1,
     "dropped": 0
    }
   },
@@ -6328,13 +6553,7 @@ window.PROBLEM_TREE = {
     "FIN-0097",
     "FIN-0166"
    ],
-   "waitingOn": [
-    "FIN-0078",
-    "FIN-0079",
-    "FIN-0080",
-    "FIN-0081",
-    "FIN-0184"
-   ],
+   "waitingOn": [],
    "rollup": {
     "proposed": 0,
     "analysing": 1,
@@ -7504,11 +7723,11 @@ window.PROBLEM_TREE = {
    ],
    "rollup": {
     "proposed": 0,
-    "analysing": 9,
+    "analysing": 1,
     "needs-decision": 0,
     "ready": 0,
-    "in-progress": 0,
-    "done": 1,
+    "in-progress": 3,
+    "done": 6,
     "dropped": 0
    }
   },
@@ -7516,7 +7735,7 @@ window.PROBLEM_TREE = {
    "id": "FIN-0121",
    "kind": "leaf",
    "title": "Finance dashboard without double counting",
-   "status": "analysing",
+   "status": "in-progress",
    "parent": "FIN-0120",
    "dependsOn": [
     "FIN-0103",
@@ -7538,25 +7757,62 @@ window.PROBLEM_TREE = {
      "text": "Dashboard contents."
     }
    ],
-   "decisions": [],
+   "decisions": [
+    "D-102"
+   ],
    "historicalRefs": [],
    "verify": "Finance database suite (gate backend-db, FIN-0007) for the aggregates + page test + browser check.",
-   "tests": [],
+   "tests": [
+    {
+     "file": "backend/src/modules/settlements/settlements.m11.unit.spec.ts",
+     "kind": "unit",
+     "gate": "backend",
+     "cases": [
+      "FIN-0121 every figure comes from its own bucket; no carried-forward amount exists",
+      "FIN-0121 an empty system shows zeros"
+     ]
+    },
+    {
+     "file": "backend/src/integration-tests/finance/finance-m11.cases.ts",
+     "kind": "integration",
+     "gate": "backend-db",
+     "script": "test:integration:finance",
+     "cases": [
+      "FIN-0121 the dashboard puts each COD in one bucket and splits Issued nets by who owes"
+     ]
+    },
+    {
+     "file": "frontend/src/components/finance/m11-settlement-statement.unit.spec.tsx",
+     "kind": "unit",
+     "gate": "frontend",
+     "cases": [
+      "FIN-0121 the dashboard and print routes are under the settlements group",
+      "FIN-0121 the dashboard cards drill down to filtered lists that read ?status="
+     ]
+    },
+    {
+     "file": "frontend/e2e/flows/m11-settlement-pages.spec.ts",
+     "kind": "e2e",
+     "gate": "e2e",
+     "cases": [
+      "FIN-0121 FIN-0123 the dashboard opens the filtered list, which shows totals"
+     ]
+    }
+   ],
    "notes": "",
    "depth": 2,
    "children": [],
    "dependents": [],
    "waitingOn": [
     "FIN-0103",
-    "FIN-0184",
     "FIN-0186"
    ],
    "rollup": {
     "proposed": 0,
-    "analysing": 1,
+    "analysing": 0,
     "needs-decision": 0,
     "ready": 0,
-    "in-progress": 0,
+    "in-progress": 1,
     "done": 0,
     "dropped": 0
    }
@@ -7593,11 +7849,11 @@ window.PROBLEM_TREE = {
    "waitingOn": [],
    "rollup": {
     "proposed": 0,
-    "analysing": 6,
+    "analysing": 0,
     "needs-decision": 0,
     "ready": 0,
-    "in-progress": 0,
-    "done": 0,
+    "in-progress": 1,
+    "done": 5,
     "dropped": 0
    }
   },
@@ -7605,7 +7861,7 @@ window.PROBLEM_TREE = {
    "id": "FIN-0123",
    "kind": "leaf",
    "title": "Settlement list with client and status filters",
-   "status": "analysing",
+   "status": "done",
    "parent": "FIN-0122",
    "dependsOn": [],
    "classification": "missing",
@@ -7622,10 +7878,38 @@ window.PROBLEM_TREE = {
      "text": "List filtered by client and status."
     }
    ],
-   "decisions": [],
+   "decisions": [
+    "D-106"
+   ],
    "historicalRefs": [],
    "verify": "Page test (gate frontend).",
-   "tests": [],
+   "tests": [
+    {
+     "file": "backend/src/integration-tests/finance/finance-m11.cases.ts",
+     "kind": "integration",
+     "gate": "backend-db",
+     "script": "test:integration:finance",
+     "cases": [
+      "FIN-0128 FIN-0123 a settled COD links to its settlement, Invalid COD is out of the total, list totals match"
+     ]
+    },
+    {
+     "file": "frontend/src/components/finance/m11-settlement-statement.unit.spec.tsx",
+     "kind": "unit",
+     "gate": "frontend",
+     "cases": [
+      "FIN-0123 FIN-0218 the list shows totals and the detail page exports and prints"
+     ]
+    },
+    {
+     "file": "frontend/e2e/flows/m11-settlement-pages.spec.ts",
+     "kind": "e2e",
+     "gate": "e2e",
+     "cases": [
+      "FIN-0121 FIN-0123 the dashboard opens the filtered list, which shows totals"
+     ]
+    }
+   ],
    "notes": "",
    "depth": 3,
    "children": [],
@@ -7635,11 +7919,11 @@ window.PROBLEM_TREE = {
    "waitingOn": [],
    "rollup": {
     "proposed": 0,
-    "analysing": 1,
+    "analysing": 0,
     "needs-decision": 0,
     "ready": 0,
     "in-progress": 0,
-    "done": 0,
+    "done": 1,
     "dropped": 0
    }
   },
@@ -7647,7 +7931,7 @@ window.PROBLEM_TREE = {
    "id": "FIN-0124",
    "kind": "leaf",
    "title": "Create settlement (client, optional period) and review draft",
-   "status": "analysing",
+   "status": "done",
    "parent": "FIN-0122",
    "dependsOn": [
     "FIN-0123"
@@ -7666,10 +7950,22 @@ window.PROBLEM_TREE = {
      "text": "Create; review; add/remove; issue; settle."
     }
    ],
-   "decisions": [],
+   "decisions": [
+    "D-100",
+    "D-106"
+   ],
    "historicalRefs": [],
    "verify": "Page test + browser check.",
-   "tests": [],
+   "tests": [
+    {
+     "file": "frontend/e2e/flows/m11-settlement-pages.spec.ts",
+     "kind": "e2e",
+     "gate": "e2e",
+     "cases": [
+      "FIN-0124 FIN-0125 FIN-0218 the admin statement tabs agree, export Excel and print"
+     ]
+    }
+   ],
    "notes": "",
    "depth": 3,
    "children": [],
@@ -7678,16 +7974,14 @@ window.PROBLEM_TREE = {
     "FIN-0126",
     "FIN-0127"
    ],
-   "waitingOn": [
-    "FIN-0123"
-   ],
+   "waitingOn": [],
    "rollup": {
     "proposed": 0,
-    "analysing": 1,
+    "analysing": 0,
     "needs-decision": 0,
     "ready": 0,
     "in-progress": 0,
-    "done": 0,
+    "done": 1,
     "dropped": 0
    }
   },
@@ -7695,7 +7989,7 @@ window.PROBLEM_TREE = {
    "id": "FIN-0125",
    "kind": "leaf",
    "title": "Statement views: Overview, COD, Fees, Summary reconcile",
-   "status": "analysing",
+   "status": "done",
    "parent": "FIN-0122",
    "dependsOn": [
     "FIN-0124"
@@ -7720,26 +8014,53 @@ window.PROBLEM_TREE = {
      "text": "Yes: settlements can be exported."
     }
    ],
-   "decisions": [],
+   "decisions": [
+    "D-100"
+   ],
    "historicalRefs": [],
    "verify": "Unit test of the view model (one dataset -> equal totals) + browser check.",
-   "tests": [],
+   "tests": [
+    {
+     "file": "backend/src/modules/settlements/settlements.m11.unit.spec.ts",
+     "kind": "unit",
+     "gate": "backend",
+     "cases": [
+      "FIN-0125 summary, overview and lines all reconcile to the same net"
+     ]
+    },
+    {
+     "file": "frontend/src/components/finance/m11-settlement-statement.unit.spec.tsx",
+     "kind": "unit",
+     "gate": "frontend",
+     "cases": [
+      "FIN-0125 overview, COD, fees and summary tabs all end on the same net",
+      "FIN-0125 a statement that does not reconcile is shown as an error",
+      "FIN-0125 net captions state each audience sign"
+     ]
+    },
+    {
+     "file": "frontend/e2e/flows/m11-settlement-pages.spec.ts",
+     "kind": "e2e",
+     "gate": "e2e",
+     "cases": [
+      "FIN-0124 FIN-0125 FIN-0218 the admin statement tabs agree, export Excel and print"
+     ]
+    }
+   ],
    "notes": "",
    "depth": 3,
    "children": [],
    "dependents": [
     "FIN-0218"
    ],
-   "waitingOn": [
-    "FIN-0124"
-   ],
+   "waitingOn": [],
    "rollup": {
     "proposed": 0,
-    "analysing": 1,
+    "analysing": 0,
     "needs-decision": 0,
     "ready": 0,
     "in-progress": 0,
-    "done": 0,
+    "done": 1,
     "dropped": 0
    }
   },
@@ -7747,7 +8068,7 @@ window.PROBLEM_TREE = {
    "id": "FIN-0218",
    "kind": "leaf",
    "title": "Settlement export (admin and client)",
-   "status": "analysing",
+   "status": "in-progress",
    "parent": "FIN-0122",
    "dependsOn": [
     "FIN-0125",
@@ -7774,24 +8095,69 @@ window.PROBLEM_TREE = {
      "text": "Formats: Excel (the app already reads and writes Excel) and a printable PDF view; confirmed at M11 start."
     }
    ],
-   "decisions": [],
+   "decisions": [
+    "D-101"
+   ],
    "historicalRefs": [],
    "verify": "Unit test of the export content (gate backend) + browser download check in both portals.",
-   "tests": [],
+   "tests": [
+    {
+     "file": "backend/src/modules/settlements/settlements.m11.unit.spec.ts",
+     "kind": "unit",
+     "gate": "backend",
+     "cases": [
+      "FIN-0218 the client export has no carrier cost or margin; the admin export does",
+      "FIN-0218 the export rows and summary equal the statement net"
+     ]
+    },
+    {
+     "file": "backend/src/integration-tests/finance/finance-m11.cases.ts",
+     "kind": "integration",
+     "gate": "backend-db",
+     "script": "test:integration:finance",
+     "cases": [
+      "FIN-0141 FIN-0142 FIN-0218 the client statement and export equal the admin net in the client sign"
+     ]
+    },
+    {
+     "file": "frontend/src/components/finance/m11-settlement-statement.unit.spec.tsx",
+     "kind": "unit",
+     "gate": "frontend",
+     "cases": [
+      "FIN-0218 the printable view shows every section at once",
+      "FIN-0123 FIN-0218 the list shows totals and the detail page exports and prints"
+     ]
+    },
+    {
+     "file": "client-frontend/src/lib/m11-client-settlements.unit.spec.tsx",
+     "kind": "unit",
+     "gate": "client-frontend",
+     "cases": [
+      "FIN-0218 the detail page exports Excel and has a printable view"
+     ]
+    },
+    {
+     "file": "frontend/e2e/flows/m11-settlement-pages.spec.ts",
+     "kind": "e2e",
+     "gate": "e2e",
+     "cases": [
+      "FIN-0124 FIN-0125 FIN-0218 the admin statement tabs agree, export Excel and print"
+     ]
+    }
+   ],
    "notes": "",
    "depth": 3,
    "children": [],
    "dependents": [],
    "waitingOn": [
-    "FIN-0125",
     "FIN-0141"
    ],
    "rollup": {
     "proposed": 0,
-    "analysing": 1,
+    "analysing": 0,
     "needs-decision": 0,
     "ready": 0,
-    "in-progress": 0,
+    "in-progress": 1,
     "done": 0,
     "dropped": 0
    }
@@ -7800,7 +8166,7 @@ window.PROBLEM_TREE = {
    "id": "FIN-0126",
    "kind": "leaf",
    "title": "Separate Inbound, Outbound and OMS tables",
-   "status": "analysing",
+   "status": "done",
    "parent": "FIN-0122",
    "dependsOn": [
     "FIN-0124"
@@ -7819,24 +8185,41 @@ window.PROBLEM_TREE = {
      "text": "Separate tables per type."
     }
    ],
-   "decisions": [],
+   "decisions": [
+    "D-100"
+   ],
    "historicalRefs": [],
    "verify": "Page test.",
-   "tests": [],
+   "tests": [
+    {
+     "file": "backend/src/modules/settlements/settlements.m11.unit.spec.ts",
+     "kind": "unit",
+     "gate": "backend",
+     "cases": [
+      "FIN-0126 each line goes into its own table with only that table columns"
+     ]
+    },
+    {
+     "file": "frontend/src/components/finance/m11-settlement-statement.unit.spec.tsx",
+     "kind": "unit",
+     "gate": "frontend",
+     "cases": [
+      "FIN-0126 each table shows only its own columns"
+     ]
+    }
+   ],
    "notes": "",
    "depth": 3,
    "children": [],
    "dependents": [],
-   "waitingOn": [
-    "FIN-0124"
-   ],
+   "waitingOn": [],
    "rollup": {
     "proposed": 0,
-    "analysing": 1,
+    "analysing": 0,
     "needs-decision": 0,
     "ready": 0,
     "in-progress": 0,
-    "done": 0,
+    "done": 1,
     "dropped": 0
    }
   },
@@ -7844,7 +8227,7 @@ window.PROBLEM_TREE = {
    "id": "FIN-0127",
    "kind": "leaf",
    "title": "Carrier cost, margin and missing-information flags (admin only)",
-   "status": "analysing",
+   "status": "done",
    "parent": "FIN-0122",
    "dependsOn": [
     "FIN-0124"
@@ -7869,24 +8252,43 @@ window.PROBLEM_TREE = {
      "text": "A 0 fee is highlighted so the admin changes it by hand."
     }
    ],
-   "decisions": [],
+   "decisions": [
+    "D-100",
+    "D-106"
+   ],
    "historicalRefs": [],
    "verify": "Page test.",
-   "tests": [],
+   "tests": [
+    {
+     "file": "backend/src/modules/settlements/settlements.m11.unit.spec.ts",
+     "kind": "unit",
+     "gate": "backend",
+     "cases": [
+      "FIN-0127 the admin sees carrier cost and margin; the client never does",
+      "FIN-0127 zero fee, missing carrier cost, negative margin and source change are flagged"
+     ]
+    },
+    {
+     "file": "frontend/src/components/finance/m11-settlement-statement.unit.spec.tsx",
+     "kind": "unit",
+     "gate": "frontend",
+     "cases": [
+      "FIN-0127 the admin sees carrier cost, margin and the negative-margin flag"
+     ]
+    }
+   ],
    "notes": "",
    "depth": 3,
    "children": [],
    "dependents": [],
-   "waitingOn": [
-    "FIN-0124"
-   ],
+   "waitingOn": [],
    "rollup": {
     "proposed": 0,
-    "analysing": 1,
+    "analysing": 0,
     "needs-decision": 0,
     "ready": 0,
     "in-progress": 0,
-    "done": 0,
+    "done": 1,
     "dropped": 0
    }
   },
@@ -7894,7 +8296,7 @@ window.PROBLEM_TREE = {
    "id": "FIN-0128",
    "kind": "leaf",
    "title": "Admin COD page per target",
-   "status": "analysing",
+   "status": "in-progress",
    "parent": "FIN-0120",
    "dependsOn": [
     "FIN-0043",
@@ -7929,10 +8331,38 @@ window.PROBLEM_TREE = {
      "text": "List with filters, export, adjustments, bulk status."
     }
    ],
-   "decisions": [],
+   "decisions": [
+    "D-103"
+   ],
    "historicalRefs": [],
    "verify": "Page test + browser check.",
-   "tests": [],
+   "tests": [
+    {
+     "file": "backend/src/integration-tests/finance/finance-m11.cases.ts",
+     "kind": "integration",
+     "gate": "backend-db",
+     "script": "test:integration:finance",
+     "cases": [
+      "FIN-0128 FIN-0123 a settled COD links to its settlement, Invalid COD is out of the total, list totals match"
+     ]
+    },
+    {
+     "file": "frontend/src/components/finance/m11-settlement-statement.unit.spec.tsx",
+     "kind": "unit",
+     "gate": "frontend",
+     "cases": [
+      "FIN-0128 the COD page links settled COD and flags Invalid COD"
+     ]
+    },
+    {
+     "file": "frontend/e2e/flows/m11-settlement-pages.spec.ts",
+     "kind": "e2e",
+     "gate": "e2e",
+     "cases": [
+      "FIN-0128 the COD page has a Settled card and the dashboard opens it filtered"
+     ]
+    }
+   ],
    "notes": "",
    "depth": 2,
    "children": [],
@@ -7942,10 +8372,10 @@ window.PROBLEM_TREE = {
    ],
    "rollup": {
     "proposed": 0,
-    "analysing": 1,
+    "analysing": 0,
     "needs-decision": 0,
     "ready": 0,
-    "in-progress": 0,
+    "in-progress": 1,
     "done": 0,
     "dropped": 0
    }
@@ -8089,10 +8519,10 @@ window.PROBLEM_TREE = {
    ],
    "rollup": {
     "proposed": 0,
-    "analysing": 3,
+    "analysing": 1,
     "needs-decision": 0,
     "ready": 0,
-    "in-progress": 0,
+    "in-progress": 2,
     "done": 2,
     "dropped": 0
    }
@@ -8101,7 +8531,7 @@ window.PROBLEM_TREE = {
    "id": "FIN-0141",
    "kind": "leaf",
    "title": "Client settlements list and detail (Issued and Settled only)",
-   "status": "analysing",
+   "status": "in-progress",
    "parent": "FIN-0140",
    "dependsOn": [
     "FIN-0098"
@@ -8127,10 +8557,50 @@ window.PROBLEM_TREE = {
      "text": "Yes: in-app notification when a settlement is Issued and when it is Settled."
     }
    ],
-   "decisions": [],
+   "decisions": [
+    "D-100",
+    "D-104",
+    "D-105"
+   ],
    "historicalRefs": [],
    "verify": "Finance database suite (gate backend-db, FIN-0007): a draft is never returned to a client token + page test.",
-   "tests": [],
+   "tests": [
+    {
+     "file": "backend/src/modules/settlements/settlements.m11.unit.spec.ts",
+     "kind": "unit",
+     "gate": "backend",
+     "cases": [
+      "FIN-0141 Q-36 the notification states the result in the client sign and links to the settlement"
+     ]
+    },
+    {
+     "file": "backend/src/integration-tests/finance/finance-m11.cases.ts",
+     "kind": "integration",
+     "gate": "backend-db",
+     "script": "test:integration:finance",
+     "cases": [
+      "FIN-0141 Q-36 issuing and settling each write one notification to the client company",
+      "FIN-0141 FIN-0142 FIN-0218 the client statement and export equal the admin net in the client sign"
+     ]
+    },
+    {
+     "file": "client-frontend/src/lib/m11-client-settlements.unit.spec.tsx",
+     "kind": "unit",
+     "gate": "client-frontend",
+     "cases": [
+      "FIN-0141 the Settlements menu exists for both client roles and is gated by the server switch",
+      "FIN-0141 Q-36 a settlement notification opens the settlement"
+     ]
+    },
+    {
+     "file": "frontend/e2e/flows/m11-settlement-pages.spec.ts",
+     "kind": "e2e",
+     "gate": "e2e",
+     "cases": [
+      "FIN-0141 FIN-0142 Q-36 the client is notified on issue and sees the same net with its own sign"
+     ]
+    }
+   ],
    "notes": "",
    "depth": 2,
    "children": [],
@@ -8143,10 +8613,10 @@ window.PROBLEM_TREE = {
    ],
    "rollup": {
     "proposed": 0,
-    "analysing": 1,
+    "analysing": 0,
     "needs-decision": 0,
     "ready": 0,
-    "in-progress": 0,
+    "in-progress": 1,
     "done": 0,
     "dropped": 0
    }
@@ -8155,7 +8625,7 @@ window.PROBLEM_TREE = {
    "id": "FIN-0142",
    "kind": "leaf",
    "title": "Client statement views reconcile like the admin views",
-   "status": "analysing",
+   "status": "in-progress",
    "parent": "FIN-0140",
    "dependsOn": [
     "FIN-0141"
@@ -8174,10 +8644,48 @@ window.PROBLEM_TREE = {
      "text": "Separate tables and reconciling views."
     }
    ],
-   "decisions": [],
+   "decisions": [
+    "D-100"
+   ],
    "historicalRefs": [],
    "verify": "Unit test shared with FIN-0125.",
-   "tests": [],
+   "tests": [
+    {
+     "file": "backend/src/modules/settlements/settlements.m11.unit.spec.ts",
+     "kind": "unit",
+     "gate": "backend",
+     "cases": [
+      "FIN-0142 the client sees the same net with the opposite sign"
+     ]
+    },
+    {
+     "file": "backend/src/integration-tests/finance/finance-m11.cases.ts",
+     "kind": "integration",
+     "gate": "backend-db",
+     "script": "test:integration:finance",
+     "cases": [
+      "FIN-0141 FIN-0142 FIN-0218 the client statement and export equal the admin net in the client sign"
+     ]
+    },
+    {
+     "file": "client-frontend/src/lib/m11-client-settlements.unit.spec.tsx",
+     "kind": "unit",
+     "gate": "client-frontend",
+     "cases": [
+      "FIN-0142 every section ends on the same net in the client sign",
+      "FIN-0142 the client never sees carrier cost or margin",
+      "FIN-0142 the result is worded from the client side"
+     ]
+    },
+    {
+     "file": "frontend/e2e/flows/m11-settlement-pages.spec.ts",
+     "kind": "e2e",
+     "gate": "e2e",
+     "cases": [
+      "FIN-0141 FIN-0142 Q-36 the client is notified on issue and sees the same net with its own sign"
+     ]
+    }
+   ],
    "notes": "",
    "depth": 2,
    "children": [],
@@ -8187,10 +8695,10 @@ window.PROBLEM_TREE = {
    ],
    "rollup": {
     "proposed": 0,
-    "analysing": 1,
+    "analysing": 0,
     "needs-decision": 0,
     "ready": 0,
-    "in-progress": 0,
+    "in-progress": 1,
     "done": 0,
     "dropped": 0
    }
@@ -8415,11 +8923,11 @@ window.PROBLEM_TREE = {
    ],
    "rollup": {
     "proposed": 0,
-    "analysing": 1,
+    "analysing": 0,
     "needs-decision": 0,
     "ready": 0,
     "in-progress": 0,
-    "done": 0,
+    "done": 1,
     "dropped": 2
    }
   },
@@ -8427,12 +8935,12 @@ window.PROBLEM_TREE = {
    "id": "FIN-0151",
    "kind": "leaf",
    "title": "Consumption from products and quantities in stock",
-   "status": "analysing",
+   "status": "done",
    "parent": "FIN-0150",
    "dependsOn": [],
    "classification": "partial",
    "why": "Missing dimensions count as 0 (108 of 122 products).",
-   "expected": "Consumption computed from stock; products without volume carry the D-009 marker.",
+   "expected": "Consumption = on-hand stock x product volume (stored, or L x W x H / 1e6); a product without a positive length, width and height counts 0 m3 and is listed by name and SKU (D-009 marker) in the admin plan storage panel, the admin invoice storage view and the client billing page; no rate, amount or invoice line is derived from volume (D-060).",
    "affects": [
     "SVC.billing-usage"
    ],
@@ -8445,13 +8953,64 @@ window.PROBLEM_TREE = {
     }
    ],
    "decisions": [
-    "D-009"
+    "D-009",
+    "D-060"
    ],
    "historicalRefs": [
     "H-001"
    ],
    "verify": "Finance database suite (gate backend-db, FIN-0007).",
-   "tests": [],
+   "tests": [
+    {
+     "file": "backend/src/modules/billing/m15-resource-volume.unit.spec.ts",
+     "kind": "unit",
+     "gate": "backend",
+     "cases": [
+      "FIN-0151 consumption is stock x product volume; products without dimensions count 0 and are flagged",
+      "FIN-0151 company usage reports the products without dimensions next to the used volume",
+      "FIN-0151 the admin storage preview is informational: no rate, no amount, no invoice line type"
+     ]
+    },
+    {
+     "file": "backend/src/integration-tests/finance/finance-m15.cases.ts",
+     "kind": "integration",
+     "gate": "backend-db",
+     "script": "test:integration:finance",
+     "cases": [
+      "FIN-0151 consumption is computed from stock; a product without dimensions counts 0 and is flagged",
+      "FIN-0151 the admin storage preview lists consumption and flags, with no price, amount or invoice line type"
+     ]
+    },
+    {
+     "file": "frontend/src/components/billing/m15-resource-volume.unit.spec.tsx",
+     "kind": "unit",
+     "gate": "frontend",
+     "cases": [
+      "FIN-0151 the plan storage panel shows consumption and flags products without dimensions",
+      "FIN-0151 the flag reads correctly for one and many products, and is empty for none",
+      "FIN-0151 no admin screen turns volume into an invoice line or a price"
+     ]
+    },
+    {
+     "file": "client-frontend/src/lib/m15-storage.unit.spec.ts",
+     "kind": "unit",
+     "gate": "client-frontend",
+     "cases": [
+      "FIN-0151 the client flag names how many products are not counted, in English and Arabic",
+      "FIN-0151 the billing page shows the flag next to warehouse capacity and never prices volume"
+     ]
+    },
+    {
+     "file": "frontend/e2e/flows/m15-resource-volume.spec.ts",
+     "kind": "e2e",
+     "gate": "e2e",
+     "cases": [
+      "FIN-0151 the admin plan page shows consumption from stock and flags a product without dimensions",
+      "FIN-0151 the invoice storage view is information only and offers no invoice line",
+      "FIN-0151 the client billing page shows used volume and flags products without dimensions"
+     ]
+    }
+   ],
    "notes": "",
    "depth": 2,
    "children": [],
@@ -8461,11 +9020,11 @@ window.PROBLEM_TREE = {
    "waitingOn": [],
    "rollup": {
     "proposed": 0,
-    "analysing": 1,
+    "analysing": 0,
     "needs-decision": 0,
     "ready": 0,
     "in-progress": 0,
-    "done": 0,
+    "done": 1,
     "dropped": 0
    }
   },
@@ -8553,9 +9112,7 @@ window.PROBLEM_TREE = {
    "depth": 2,
    "children": [],
    "dependents": [],
-   "waitingOn": [
-    "FIN-0151"
-   ],
+   "waitingOn": [],
    "rollup": {
     "proposed": 0,
     "analysing": 0,
@@ -9959,9 +10516,7 @@ window.PROBLEM_TREE = {
    "depth": 2,
    "children": [],
    "dependents": [],
-   "waitingOn": [
-    "FIN-0081"
-   ],
+   "waitingOn": [],
    "rollup": {
     "proposed": 0,
     "analysing": 1,
@@ -10141,7 +10696,6 @@ window.PROBLEM_TREE = {
    "children": [],
    "dependents": [],
    "waitingOn": [
-    "FIN-0184",
     "FIN-0185",
     "FIN-0186",
     "FIN-0187",
@@ -10328,8 +10882,7 @@ window.PROBLEM_TREE = {
    "children": [],
    "dependents": [],
    "waitingOn": [
-    "FIN-0097",
-    "FIN-0081"
+    "FIN-0097"
    ],
    "rollup": {
     "proposed": 0,
