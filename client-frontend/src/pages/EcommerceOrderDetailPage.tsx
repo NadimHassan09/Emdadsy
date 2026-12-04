@@ -204,7 +204,11 @@ export function EcommerceOrderDetailPage(): ReactElement {
                   <button
                     type="button"
                     disabled={confirmMut.isPending}
-                    onClick={() => confirmMut.mutate()}
+                    onClick={() => {
+                      // FIN-0192: "Are you sure?" before the client confirms the order.
+                      if (!window.confirm(isArabic ? 'هل أنت متأكد من تأكيد هذا الطلب؟' : 'Are you sure you want to confirm this order?')) return;
+                      confirmMut.mutate();
+                    }}
                     className="rounded-lg border border-success-600 bg-success-600 px-3.5 py-2 text-sm font-semibold text-white shadow-sm transition-colors hover:border-success-700 hover:bg-success-700 disabled:cursor-not-allowed disabled:opacity-60"
                   >
                     {isArabic ? 'تأكيد الطلب' : 'Confirm order'}

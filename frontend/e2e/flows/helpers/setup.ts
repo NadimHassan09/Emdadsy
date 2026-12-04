@@ -220,6 +220,6 @@ export async function createCancelledOrder(
     await api(request, 'POST', `${ob}/complete-shipping-details`, {});
     await api(request, 'POST', `${ob}/complete-dispatch`, {});
   }
-  await api(request, 'POST', `/oms/orders/${order.orderId}/cancel`);
+  await api(request, 'POST', `/oms/orders/${order.orderId}/cancel`, { reason: 'e2e: cancelled for the test' });
   return order;
 }

@@ -266,7 +266,7 @@ export function m7Cases(prisma: PrismaClient): Case[] {
 
   return [
     {
-      name: 'FIN-0181 a staff cancel needs a reason; the reason, the actor and the before-state are recorded',
+      name: 'FIN-0181 FIN-0196 a staff cancel needs a reason; the reason, the actor and the before-state are recorded',
       run: async () => {
         const f = await createOrder({ status: 'confirmed_waiting_for_admin_approval' });
         await within(f, async () => {

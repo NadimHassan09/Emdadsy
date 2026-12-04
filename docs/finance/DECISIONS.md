@@ -950,9 +950,11 @@ Rules:
   a settlement that is not cancelled. Milestone 10 part A merged first, so the check is real, not a
   stub. Staff may cancel a Delivered order after a second, explicit
   "Are you sure?" naming the COD; its stock is not restored automatically (the goods are with the
-  customer) and staff use "Goods are back" if they come back. The revert of that cancel puts the COD
-  back to the status it had before (Pending or Available) only when it is still invalidated by that
-  cancel; an order that had no COD never gets one from a revert.
+  customer) and staff use "Goods are back" if they come back. A cancelled Delivered order is not
+  reverted: Delivered stays outside the revert targets (the existing `UNSAFE_OMS_RESTORE_STATUSES`
+  rule), so staff create a new order instead. For every other revert the COD goes back to the
+  status it had before (Pending or Available), and only when that cancel still holds it
+  invalidated. An order that had no COD never gets one from a revert.
 - Approved by / date: delegated by the owner's working rule D-024, 2026-12-04.
 
 ## D-095 What a revert checks and restores (Milestone 7, FIN-0185, FIN-0192)

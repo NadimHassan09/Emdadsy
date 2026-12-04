@@ -2,7 +2,7 @@
 
 Leaves: FIN-0181, FIN-0182, FIN-0183, FIN-0184 (rule in Milestone 9), FIN-0185, FIN-0186, FIN-0187,
 FIN-0188, FIN-0192, FIN-0193, FIN-0194, FIN-0196, FIN-0197, FIN-0204, FIN-0216.
-Decisions: D-006, D-011, D-012, D-013, D-015 (owner); D-090 to D-096 (delegated, D-024).
+Decisions: D-006, D-011, D-012, D-013, D-015 (owner); D-090 to D-098 (delegated, D-024).
 
 ## Entry points (button -> API -> service)
 
@@ -28,9 +28,12 @@ Decisions: D-006, D-011, D-012, D-013, D-015 (owner); D-090 to D-096 (delegated,
   asks for another; COD invalidated by the cancel and restored by its revert; Delivered cancel; locked
   COD refuses; revert blockers; client cancel and undo rules; dispatch twice with the same key.
 - Admin unit (`frontend/src/components/oms/m7-cancellation.unit.spec.tsx`): dialogs need the reason and
-  "Are you sure?", reason column, revert preview lists blockers.
-- Client unit (`client-frontend/src/lib/m7-client-cancel.unit.spec.ts`): confirm asks "Are you sure?";
-  undo offered only for the client's own cancel.
+  "Are you sure?", carrier option, Delivered warning, reason column, revert preview lists blockers,
+  "Goods are back" asks for a usable location (Q-32), managers-only actions.
+- Client unit (`client-frontend/src/lib/m7-client-cancel.unit.spec.ts`): reason optional and trimmed;
+  cancel and confirm ask "Are you sure?"; bulk cancel covers the three pre-approval stages.
+- Backend controller unit (`backend/src/modules/shipping/carrier-events.controller.unit.spec.ts`):
+  carrier events readable by every staff group (D-098, the M6 row 10 fix).
 - Browser flows (`frontend/e2e/flows/m7-cancellation.spec.ts`): the owner checklist below.
 
 ## Owner checklist (page -> steps -> expected)
@@ -41,11 +44,12 @@ Decisions: D-006, D-011, D-012, D-013, D-015 (owner); D-090 to D-096 (delegated,
 | 2 | same | Type a reason -> **Continue** -> "Are you sure?" -> **Yes, cancel** | Cancelled; the reason shows on the page and in the OMS Orders list |
 | 3 | Admin, dispatched order (no carrier shipment) | Cancel with a reason | Stock is back at its original location (product stock page) |
 | 4 | same | **Revert cancellation** | Preview lists what comes back; with a reason, the order is Shipped again and the stock is taken again |
-| 5 | Admin, delivered COD order | Cancel -> second warning about the COD -> confirm | Cancelled; COD Invalidated "Order cancelled" |
-| 6 | same | Revert with a reason | Delivered again; COD back to its previous status |
+| 5 | Admin, delivered COD order | Cancel -> warning naming the COD -> reason -> "Are you sure? ... The COD will be invalidated." -> confirm | Cancelled; COD Invalidated "Order cancelled"; stock "The goods are with the customer." |
+| 6 | same | **Goods are back** -> **Continue** -> "Are you sure?" -> confirm | Stock put back; no **Revert cancellation** for a cancelled Delivered order (D-094) |
 | 7 | Admin, dispatched order with a live carrier shipment | Cancel | Listed under "Cancelled with a live carrier shipment"; stock "waiting for the goods" |
 | 8 | same | **Goods are back** | Stock restored; **Mark shipment handled** removes it from the list |
 | 9 | Admin, OMS Orders | Select two orders -> **Cancel** with one reason | Both cancelled with that reason |
 | 10 | Admin, outbound order page | Cancel the outbound of an approved OMS order | OMS order cancelled; reason names the outbound order and the user |
 | 11 | Client portal, waiting order | **Confirm** | "Are you sure?" first; **Yes** confirms |
-| 12 | Client portal | Cancel a waiting order (no reason) -> **Undo cancel** | Back to Waiting; a staff-cancelled order offers no undo |
+| 12 | Client portal | Cancel a waiting order ("Are you sure?", reason optional) -> **Undo cancel** | Back to Waiting; a staff-cancelled order offers no undo |
+| 13 | Admin, order page as a finance user (M6 row 10 again) | Open a dispatched order's carrier events | The events list loads (D-098); the switch and **Mark as reviewed** are not shown |

@@ -5,11 +5,11 @@
 | Status | Leaves | All nodes |
 | --- | --- | --- |
 | proposed | 0 | 20 |
-| analysing | 51 | 51 |
+| analysing | 38 | 38 |
 | needs-decision | 0 | 0 |
 | ready | 0 | 0 |
 | in-progress | 15 | 15 |
-| done | 72 | 72 |
+| done | 85 | 85 |
 | dropped | 6 | 7 |
 | **total** | **144** | **165** |
 
@@ -43,7 +43,7 @@ _None._
 - FIN-0105 Settling a settlement settles its COD, which is then locked
 - FIN-0106 Available -> Pending while the COD is in a Draft or Issued settlement
 
-## Done (72)
+## Done (85)
 
 - FIN-0002 Finance permissions enforced by the backend
 - FIN-0003 Client responses never contain carrier cost, margin or drafts
@@ -97,6 +97,19 @@ _None._
 - FIN-0068 Plan change during a cycle
 - FIN-0215 Suspended company: client portal read only, no new orders
 - FIN-0070 COD percentage fee
+- FIN-0181 Mandatory reason on every staff cancel path
+- FIN-0182 Outbound-cancel sync records a system reason
+- FIN-0183 Cancellation reason shown in the Admin OMS Orders page
+- FIN-0185 Revert restores the whole transaction, checking every item first
+- FIN-0187 Client cancellation before approval, no reason required
+- FIN-0188 Live carrier shipment on a cancelled order is recorded and listed, never a blocker
+- FIN-0192 Client confirmation asks "Are you sure?"; client undoes only its own cancels
+- FIN-0193 Cancel restores dispatched stock to its original locations by ledger movements
+- FIN-0194 Dispatch ledger key unique per dispatch, so stock and ledger never disagree
+- FIN-0196 Cancellation record: what each cancel changed
+- FIN-0197 Internal cancel does not wait for the carrier
+- FIN-0216 Cancel a Delivered order until it is settled
+- FIN-0204 Cancel invalidates COD and revert restores it, consistently
 - FIN-0082 Subscription cycles accumulate until settled, never twice
 - FIN-0083 Subscription while the plan is inactive or the company suspended
 - FIN-0092 Settlement and line data model with source and rule snapshot

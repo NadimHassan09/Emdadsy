@@ -797,7 +797,11 @@ export function EcommerceOrdersPage(): ReactElement {
                           : billingAccess.actionBlockedReason
                     }
                     loading={confirmBulkMut.isPending}
-                    onClick={() => confirmBulkMut.mutate()}
+                    onClick={() => {
+                      // FIN-0192: "Are you sure?" before the client confirms the selected orders.
+                      if (!window.confirm(isArabic ? 'هل أنت متأكد من تأكيد الطلبات المحددة؟' : 'Are you sure you want to confirm the selected orders?')) return;
+                      confirmBulkMut.mutate();
+                    }}
                     startIcon={<i className="fa-solid fa-check text-xs" aria-hidden="true" />}
                   >
                     {t('Confirm orders')}

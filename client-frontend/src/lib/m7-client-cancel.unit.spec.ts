@@ -44,6 +44,13 @@ describe('Milestone 7 client cancel', () => {
     expect(list).toMatch(/Are you sure you want to cancel the selected orders\?/);
   });
 
+  it('FIN-0192 confirming an order (single or bulk) asks "Are you sure?" first', () => {
+    const detail = readFileSync(join(SRC, 'pages/EcommerceOrderDetailPage.tsx'), 'utf8');
+    expect(detail).toMatch(/Are you sure you want to confirm this order\?/);
+    const list = readFileSync(join(SRC, 'pages/EcommerceOrdersPage.tsx'), 'utf8');
+    expect(list).toMatch(/Are you sure you want to confirm the selected orders\?/);
+  });
+
   it('FIN-0187 a bulk client cancel covers every stage before admin approval (D-097)', () => {
     const list = readFileSync(join(SRC, 'pages/EcommerceOrdersPage.tsx'), 'utf8');
     for (const s of ['waiting_for_confirmation', 'confirmed_waiting_for_admin_approval', 'pending_approval']) {

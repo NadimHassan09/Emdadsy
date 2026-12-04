@@ -57,7 +57,7 @@ describe('Milestone 7 cancellation rules', () => {
     expect(outboundCancelReason('OUT-9', null)).toContain('OUT-9');
   });
 
-  it('FIN-0192 a client undoes only its own company\'s cancel, back to a pre-approval stage', () => {
+  it('FIN-0192 a client undoes only its own company cancel, back to a pre-approval stage', () => {
     const own = { actorKind: 'client', companyId: 'c1' };
     expect(clientMayUndo({ record: own, clientCompanyId: 'c1', restoreTo: S.waiting_for_confirmation }).ok).toBe(true);
     expect(clientMayUndo({ record: own, clientCompanyId: 'c1', restoreTo: S.pending_approval }).ok).toBe(true);

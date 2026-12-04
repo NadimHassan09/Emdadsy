@@ -1347,7 +1347,7 @@ export function OmsOrdersListPage() {
       ),
     },
     // FIN-0183: why a cancelled order was cancelled ("Reason not recorded" for older cancels).
-    ...(appliedFilters.status === 'cancelled'
+    ...(appliedFilters.status === 'cancelled' || pagination.rows.some((r) => r.status === 'cancelled')
       ? [
           {
             header: isArabic ? 'سبب الإلغاء' : 'Cancellation reason',
