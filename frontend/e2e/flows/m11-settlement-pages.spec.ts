@@ -120,6 +120,7 @@ test.describe('M11 settlement pages (browser)', () => {
     await page.getByTestId('dashboard-card-pending').click();
     await expect(page).toHaveURL(/\/oms\/cod\?status=pending/);
     await expect(page.getByText('Settled', { exact: true }).first()).toBeVisible();
-    await expect(page.getByText('Not counted in totals')).toBeVisible();
+    await expect(page.getByTestId('cod-amounts-line')).toContainText('Invalid (not counted in totals)');
+    await expect(page.getByTestId('cod-amounts-line')).toContainText(/Valid COD total: \d+\.\d{2}/);
   });
 });

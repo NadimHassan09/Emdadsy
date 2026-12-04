@@ -1025,8 +1025,9 @@ Rules:
 - Tree nodes: FIN-0128
 - Decision: the COD list returns the settlement (id, number) of a settled COD and the page links to it;
   a Settled status card is added; the status counts endpoint also returns the current amount per
-  status and `allValid`, the total without Invalid COD, which the "All statuses" card shows. Invalid
-  COD keeps its own card ("Not counted in totals") and is flagged in the list. The settled COD offers
+  status and `allValid`, the total without Invalid COD, shown in a totals line under the cards (valid
+  total, Invalid amount "not counted in totals", Settled amount; the same text is each card's tooltip).
+  Invalid COD keeps its own card and is flagged in the list. The settled COD offers
   no status change (already enforced by the triggers of D-070 item 9).
 - Approved by / date: delegated by the owner's working rule D-024, 2026-12-04.
 

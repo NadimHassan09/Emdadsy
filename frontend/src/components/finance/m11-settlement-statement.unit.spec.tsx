@@ -145,5 +145,6 @@ describe('FIN-0121 FIN-0123 FIN-0128 FIN-0218 pages and links', () => {
     expect(page).toContain('cod-settlement-link');
     expect(page).toContain('cod-invalid-flag');
     expect(page).toContain("value: 'settled'");
+    expect(page).toContain('cod-amounts-line');
   });
 });

@@ -453,6 +453,16 @@ export function OmsCodPage() {
           value={appliedFilters.status}
           onChange={handleSelectCodStatus}
         />
+        {/* FIN-0128 (D-103): the cards count records; the money totals leave Invalid COD out. */}
+        {counts?.amounts && (
+          <div className="text-xs text-text-muted" data-testid="cod-amounts-line">
+            {isArabic ? 'إجمالي التحصيل الصالح' : 'Valid COD total'}: {counts.amounts.allValid}
+            {' · '}
+            {isArabic ? 'غير الصالح (غير محسوب في الإجمالي)' : 'Invalid (not counted in totals)'}: {counts.amounts.invalidated ?? '0.00'}
+            {' · '}
+            {isArabic ? 'مسوّى' : 'Settled'}: {counts.amounts.settled ?? '0.00'}
+          </div>
+        )}
       </div>
 
       <AdvancedFilterSection

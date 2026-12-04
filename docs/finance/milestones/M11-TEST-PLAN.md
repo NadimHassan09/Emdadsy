@@ -45,7 +45,7 @@ Emdad), the client reads net (+ = Emdad owes you).
 | FIN-0125 | unit: summary, overview, tables and lines give the same net; admin: every tab ends on the same net, a mismatch is shown as an error, captions state each sign. Flow: overview and summary tabs show -40.00. |
 | FIN-0126 | unit: each line in its own table with only its columns; admin: the "other" table has no fulfillment column. |
 | FIN-0127 | unit: carrier cost and margin for the admin only; zero fee, missing carrier cost, negative margin and source change are flagged. Admin: carrier cost, margin and the negative-margin flag are shown. |
-| FIN-0128 | DB: a settled COD carries its settlement (id, number); Invalid COD is shown on its own card amount and left out of `allValid`. Admin: settled link, Invalid flag, Settled card. Flow: dashboard -> COD page filtered, Settled card and "Not counted in totals". |
+| FIN-0128 | DB: a settled COD carries its settlement (id, number); Invalid COD is shown on its own card amount and left out of `allValid`. Admin: settled link, Invalid flag, Settled card. Flow: dashboard -> COD page filtered, Settled card and the totals line (valid total; Invalid not counted). |
 | FIN-0141 | unit (Q-36): notification text in the client sign, reference to the settlement. DB: issue and settle each write one notification, a Draft none; the client list never shows a Draft. Client: menu for both roles, gated by `/client/finance-features`; a settlement notification opens `/settlements/:id`. Flow: the client cannot open the Draft, is notified on issue and opens the settlement from the notification. |
 | FIN-0142 | unit: the client net is the admin net with the opposite sign. DB: the client detail statement equals the admin's in the client sign and has no carrier cost, margin or flags. Client: every section ends on the same net; no carrier cost or margin; result worded from the client side. Flow: client sees 40.00 where the admin sees -40.00. |
 | FIN-0218 | unit: client export has no carrier cost or margin, admin export does; rows and summary equal the statement net; CSV and Excel built. DB: the admin CSV has carrier cost; the client CSV has none and its rows add up to the client net. Admin and client: export button and printable view. Flows: both portals download `settlement-<number>-*.xlsx` and open the printable view. |
@@ -63,4 +63,4 @@ Emdad), the client reads net (+ = Emdad owes you).
 5. Admin -> Settlements -> Finance dashboard -> each card shows an amount and opens its filtered list;
    the list shows totals for the filter.
 6. Admin -> COD -> a Settled card; a settled COD shows its settlement number as a link; Invalid COD
-   says "Invalid · not counted"; the "All statuses" card shows the valid total.
+   says "Invalid · not counted"; the line under the cards shows the valid total and the Invalid amount.
