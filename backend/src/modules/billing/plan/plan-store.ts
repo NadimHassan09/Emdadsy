@@ -5,6 +5,7 @@ import {
   PLAN_RATES_FIELD,
   resolveOpenMissingValue,
 } from '../../finance/missing-values/missing-values.service';
+import { OUTBOUND_LEFT_STATUSES } from '../../finance/eligibility/eligibility-rules';
 import { buildRateSnapshotFromPlan } from '../billing-rate-snapshot.util';
 import {
   ORDER_TYPE_KIND,
@@ -211,10 +212,8 @@ export async function recordPlanChangeIfPricesChanged(
   });
 }
 
-const LEFT_OUTBOUND_STATUSES: OutboundOrderStatus[] = [
-  OutboundOrderStatus.shipped,
-  OutboundOrderStatus.delivered,
-];
+/** FIN-0076: one definition of "left the warehouse", shared with the eligibility rules (Milestone 9). */
+const LEFT_OUTBOUND_STATUSES: readonly OutboundOrderStatus[] = OUTBOUND_LEFT_STATUSES;
 
 /**
  * FIN-0064 (D-004): fix the fulfillment fee and the rule that produced it, once. An existing

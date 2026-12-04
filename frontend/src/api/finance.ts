@@ -371,3 +371,58 @@ export const MissingValuesApi = {
     return api.post<{ updated: number }>('/finance/missing-values/bulk-correct', body).then((r) => r.data);
   },
 };
+
+// ---- Milestone 9: eligibility preview ---------------------------------------------------------
+
+export type EligibleItemRow = {
+  kind: 'inbound' | 'outbound' | 'oms';
+  sourceId: string;
+  orderNumber: string;
+  basis: import('../lib/eligibility').EligibilityBasis;
+  eligibleAt: string | null;
+  leftWarehouseAt: string | null;
+  outboundOrderId: string | null;
+  status: string;
+  paymentMethod: string | null;
+  shippingFee: string | null;
+  cod: { codRecordId: string; currentAmount: string; currency: string; availableAt: string | null } | null;
+  price: {
+    snapshotId: string;
+    fulfillmentFee: string;
+    codFeePercent: string;
+    weightKg: string;
+    units: string;
+    fixedAt: string;
+  } | null;
+  flags: import('../lib/eligibility').EligibleItemFlag[];
+};
+
+export type ExcludedItemRow = {
+  kind: 'inbound' | 'outbound' | 'oms';
+  sourceId: string;
+  orderNumber: string;
+  status: string;
+  reason: string;
+  reasonText: { en: string; ar: string };
+  updatedAt: string;
+};
+
+export type EligibilityPreview = {
+  companyId: string;
+  items: EligibleItemRow[];
+  totals: {
+    count: number;
+    byKind: { inbound: number; outbound: number; oms: number };
+    fulfillmentFees: string;
+    shippingFees: string;
+    cod: string;
+    withoutPrice: number;
+  };
+  excluded: ExcludedItemRow[];
+};
+
+export const EligibilityApi = {
+  preview(params: { companyId: string; from?: string; to?: string }) {
+    return api.get<EligibilityPreview>('/finance/eligibility', { params }).then((r) => r.data);
+  },
+};

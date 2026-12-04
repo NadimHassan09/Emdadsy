@@ -19,6 +19,8 @@ export type ClientDashboardOverview = {
     reservedWeightKg: string | null;
     remainingVolumeCbm?: string | null;
     utilizationPercent: number | null;
+    /** FIN-0151: products in stock without dimensions; their volume is not counted. */
+    missingDimensionProducts?: Array<{ sku: string; name: string; quantity: number }>;
   };
   billing: {
     daysUntilExpiration: number | null;

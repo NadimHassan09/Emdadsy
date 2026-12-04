@@ -151,6 +151,7 @@ const SettlementsPage           = lazyPage(() => import('./pages/finance/Settlem
 const SettlementDetailPage      = lazyPage(() => import('./pages/finance/SettlementDetailPage'), 'SettlementDetailPage');
 const SettlementPrintPage       = lazyPage(() => import('./pages/finance/SettlementPrintPage'), 'SettlementPrintPage');
 const FinanceDashboardPage      = lazyPage(() => import('./pages/finance/FinanceDashboardPage'), 'FinanceDashboardPage');
+const EligibleItemsPage         = lazyPage(() => import('./pages/finance/EligibleItemsPage'), 'EligibleItemsPage');
 const CustomRolesPage           = lazyPage(() => import('./pages/settings/CustomRolesPage'), 'CustomRolesPage');
 
 /** Data router required for `useBlocker` (task execution exit guard). */
@@ -273,6 +274,7 @@ export const router = createBrowserRouter([
       { path: 'finance/settlements/dashboard', element: <FinanceDashboardPage /> },
       { path: 'finance/settlements/:id/print', element: <SettlementPrintPage /> },
       { path: 'finance/settlements/:id', element: <SettlementDetailPage /> },
+      { path: 'finance/eligibility', element: <EligibleItemsPage /> },
       { path: 'users/custom-roles', element: <CustomRolesPage /> },
       { path: 'billing', element: <Navigate to="/billing/dashboard" replace /> },
       { path: 'billing/dashboard', element: <BillingDashboardPage /> },

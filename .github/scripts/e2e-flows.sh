@@ -66,5 +66,9 @@ curl -fsS --max-time 5 "http://127.0.0.1:${BACKEND_PORT}/api/ops/health/ready" >
 echo "== Browser user flows (Playwright)"
 # Playwright runs in its official image (the browser and its system libraries, pinned to the
 # @playwright/test version in package-lock.json), so the result does not depend on the runner's OS.
+# Windows Git Bash (local runs): MSYS rewrites container paths such as "/w" and the "-v a:/w"
+# pair, so turn its path conversion off for the docker call and pass the host folder in Windows
+# form ("pwd -W"). On Linux CI "pwd -W" fails, plain "pwd" is used, and MSYS_NO_PATHCONV is ignored.
+HOST_DIR="$(pwd -W 2>/dev/null || pwd)"
 PW_VERSION=$(node -p "require('./frontend/package-lock.json').packages['node_modules/@playwright/test'].version")
-docker run --rm --network host --ipc=host   -v "$PWD/frontend:/w" -w /w   -e CI="${CI:-}"   -e ADMIN_URL="http://127.0.0.1:${ADMIN_PORT}" -e CLIENT_URL="http://127.0.0.1:${CLIENT_PORT}"   -e FATIH_WEBHOOK_SECRET="${E2E_FATIH_WEBHOOK_SECRET}"   "mcr.microsoft.com/playwright:v${PW_VERSION}-noble"   npx playwright test -c playwright.flows.config.ts
+MSYS_NO_PATHCONV=1 docker run --rm --network host --ipc=host   -v "${HOST_DIR}/frontend:/w" -w /w   -e CI="${CI:-}"   -e ADMIN_URL="http://127.0.0.1:${ADMIN_PORT}" -e CLIENT_URL="http://127.0.0.1:${CLIENT_PORT}"   -e FATIH_WEBHOOK_SECRET="${E2E_FATIH_WEBHOOK_SECRET}"   "mcr.microsoft.com/playwright:v${PW_VERSION}-noble"   npx playwright test -c playwright.flows.config.ts

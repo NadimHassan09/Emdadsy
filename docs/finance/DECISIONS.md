@@ -823,6 +823,98 @@ Rules:
   Separately, the M5 browser flow helper `randomDestination` now picks only a city region that has
   towns; it used to fall back to the city name as a town, which the API refuses at random. No
   assertion changed.
+## D-080 Milestone 9 delegated decisions
+- Status: approved
+- Date proposed: 2026-12-03
+- Tree nodes: FIN-0076, FIN-0078, FIN-0079, FIN-0080, FIN-0081, FIN-0184
+- Note: D-080 to D-089 are reserved for Milestone 9 (leader, 2026-12-03).
+- Decision: (1) **one eligibility rule** (`backend/src/modules/finance/eligibility/eligibility-rules.ts`,
+  pure functions) used by the read-only `EligibilityService`; the settlement draft builder (Milestone 10,
+  FIN-0094) calls `listEligibleItems(companyId, periodStart, periodEnd, tx)` and removes items already on
+  a settlement line ("eligible" is not "unsettled"); each item carries its kind, source id, order number,
+  eligibility basis and moment, the "left the warehouse" moment, the stored shipping fee, the Available
+  COD (record id and current amount) and the fee snapshot fixed in Milestone 8 (`order_fee_snapshots`);
+  (2) **left the warehouse** (FIN-0076, Q-09) is the outbound `shipped_at`: a database trigger records it
+  when the outbound first reaches `shipped`, `out_for_delivery`, `delivered` or `returned` from a status
+  before departure, if no writer set it, and never changes or clears it afterwards (a re-dispatch keeps
+  the first moment); historical rows are not backfilled (A2): an eligible item without the moment or
+  without a fee snapshot is kept and flagged (`left_warehouse_missing`, `date_missing`,
+  `fee_not_fixed`), never guessed and never dropped; Milestone 8's fee snapshot uses the same four
+  statuses; (3) **eligibility moments**: inbound from `completed_at` (FIN-0078); a plain outbound from
+  `shipped_at`, and it stays eligible when delivered or returned (R-030), not when fulfilled outside the
+  warehouse (`externally_fulfilled`, no Emdad fulfillment); a delivered COD OMS order from the later of
+  delivery and COD Available, only while the COD is Available (FIN-0080; Pending, invalidated or
+  returned COD: not eligible; settled or paid out: already settled; no COD record: not eligible until
+  Retry COD); a delivered PREPAID or CREDIT order from delivery, without COD; legacy `completed` counts as
+  delivered; a returned order from `returned_at`, fees and shipping only, no COD and no COD fee
+  (FIN-0081); `return_pending_receipt`, `failed_delivery` and every status before delivery are not
+  eligible; an order without a payment method is treated as COD when it has a COD record; (4) **charged
+  once as OMS** (FIN-0079, Q-21): an outbound linked to an OMS order is never an eligible outbound item;
+  the legacy cycle-invoice count (`billing-invoice-calculation.service.ts`, which counts every shipped
+  outbound) is **not** changed: it is retired with the old invoices in Milestone 13 (FIN-0171), and
+  changing it now would drop the only charge those legacy invoices have for OMS orders; (5) **single
+  cancellation exclusion** (FIN-0184): `cancellationExclusion()` excludes an OMS order that is
+  `cancelled` or `rejected` (legacy) or whose outbound is cancelled, and a cancelled outbound or inbound,
+  whatever fee, COD, shipping fee or carrier cost is stored; Milestone 7 extends this one function (for
+  example with the cancellation record of FIN-0196) and no caller keeps its own list; (6) **period**:
+  `from` inclusive, `to` exclusive on the eligibility moment; no period = every eligible item (R-060);
+  the admin page sends the day after the chosen "to" day so that day is included; (7) the COD fee itself
+  is not computed here: the item carries the COD amount and the COD % of the snapshot, the settlement
+  computes the fee (D-030 (3)); (8) **admin preview** Finance > Eligible items (`GET
+  /finance/eligibility?companyId&from&to`, finance `read`: super_admin, wh_manager, finance, viewer;
+  same roles for the page): read only, eligible items with totals, plus up to 100 recent orders that are
+  not eligible with the reason; it writes nothing (no fee snapshot is created by reading).
+  (9) **Milestone 10 contract** (`settlements/eligibility-source.ts`, merged with part A): the adapter
+  `Milestone9EligibilitySource` (exported by `FinanceModule`; part B wires it with `useExisting`)
+  implements `EligibilitySource`: `list` returns eligible order items plus every subscription cycle that
+  started (`subscription_cycle`, `billing_cycle`), without items on a settlement line that is not
+  removed; `resolve` returns an item whether or not it is on a line (refresh and review), or null when
+  no longer eligible; the COD fee is the current Available COD x the COD % fixed in the fee snapshot,
+  half-up to 2 decimals; the carrier cost is the USD cost of the active carrier shipment (null when
+  unknown); an item without a fixed fee carries no `fulfillmentFee` and its `ruleSnapshot.flags` says
+  why; an item without a known moment uses its departure or fee-fixing time and is flagged.
+## D-060 Milestone 15 delegated decisions (resource volume, informational only)
+- Status: approved
+- Date proposed: 2026-12-03
+- Tree nodes: FIN-0150, FIN-0151
+- Context: Q-20 (owner P9: volume is never charged), D-009, D-030 item 10.
+- Decision: (1) consumption = on-hand stock (archived products and empty stock excluded) x product
+  volume: the stored `volume_cbm`, or L x W x H / 1e6 when it is not stored; (2) a product "has no
+  dimensions" when its length, width or height is missing or not positive; it counts 0 m3, is never
+  guessed, and is listed by SKU and name (the D-009 marker for volume); the existing product
+  measurement marker raised after the first inbound (FIN-0011) stays the place where staff are asked to
+  measure; (3) the admin invoice storage view and `GET /billing/storage-usage` become information only:
+  the response carries `informational: true` and the count of products without dimensions, and no
+  longer carries `rateUsd`, `amount` or `chargeLineType`; the "Add to invoice" storage line (priced per
+  m3 from the storage charge rule) is removed; (4) the flag is shown in the admin plan storage panel,
+  the admin invoice storage view and the client billing page next to warehouse capacity; (5) the
+  on-demand storage fee (a flat fee per 30 days from the storage charge rule) is not a volume charge and
+  is unchanged; the plan fields reserved volume and excess volume fee per day stay as data, are not used
+  in any charge (excess lines are retired by the invoice calculation), and are not removed in this
+  milestone; (6) the two QA-suite tests that asserted a priced storage preview (`[E2E-BIL-002]`, the
+  storage-usage unit case in `u-billing-finance`) now assert that no rate or amount is returned; every
+  CBM assertion is kept.
+- Approved by / date: delegated by the owner's working rule D-024, 2026-12-03.
+
+## D-061 Retiring the automatic exchange-rate module (FIN-0221)
+- Status: approved
+- Date proposed: 2026-12-03
+- Tree nodes: FIN-0221, FIN-0034
+- Context: D-023 (owner P10: the SYP rate is entered by an admin; the automatic module is retired), Q-38.
+- Decision: (1) no rate is fetched from the internet: the settings read never refreshes, `PUT
+  /shipping/fx` with mode `automatic` is refused (400), and `POST /shipping/fx/test-source` is removed;
+  (2) every SYP conversion (COD collection, carrier cost, finance accounts, on-demand billing, bulk
+  shipping) uses only the rate a super admin entered (`manualRate`); without one the conversion is
+  refused as before, never guessed; (3) a rate fetched automatically before the retirement stays in the
+  table and is shown read-only as history ("Old automatic rate, history only, not used"); no data is
+  changed or deleted and no migration is needed; a deployment that was in automatic mode needs one
+  manual rate entered on Shipping companies before SYP conversions work again; (4) `fx-source.ts` and
+  `fx-custom-config.ts` stay in the code base only so their existing tests (and the QA suite's) keep
+  running; no application code imports them, which a unit test enforces; the stored custom-source
+  config file is left untouched; (5) the QA-suite tests that asserted automatic refresh, stale automatic
+  rates, the min-change replacement, the custom source save and the test-source endpoint keep their ids
+  and now assert the retired behaviour (no fetch, automatic refused, endpoint gone); (6) FIN-0034 is
+  closed because all its children are done.
 - Approved by / date: delegated by the owner's working rule D-024, 2026-12-03.
 
 ## D-070 Milestone 10 part A delegated decisions (settlement foundation)

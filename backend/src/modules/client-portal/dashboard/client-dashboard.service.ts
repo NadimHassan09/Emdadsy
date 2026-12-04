@@ -112,6 +112,12 @@ export class ClientDashboardService {
         reservedWeightKg: reservedWeight,
         remainingVolumeCbm,
         utilizationPercent: storageUtilizationPercent,
+        // FIN-0151: products in stock without dimensions count 0 m3; the client sees which ones.
+        missingDimensionProducts: usageTotals.missingDimensionProducts.map((p) => ({
+          sku: p.sku,
+          name: p.name,
+          quantity: p.quantity,
+        })),
       },
       billing: billingSummary
         ? {
