@@ -63,6 +63,7 @@ export function normalizeOpenTasksByType(
   const labelOverrides: Record<string, string> = {
     receiving: 'Receiving',
     dispatch: 'Dispatch',
+    shipping_details: 'Shipping details',
   };
 
   return raw
@@ -86,17 +87,44 @@ export function normalizeOpenTasksByType(
     .filter((row) => row.key && row.openCount > 0);
 }
 
+export type DashboardOmsStats = {
+  totalOrders: number;
+  openOrders: number;
+  ordersToday: number;
+  waitingApproval: number;
+  processing: number;
+  outForDelivery: number;
+  delivered: number;
+  deliveredToday: number;
+  returned: number;
+  cancelled: number;
+  failedDelivery: number;
+  codPendingAmount: string;
+  codCollectedAmount: string;
+};
+
+export type DashboardDailyPoint = {
+  date: string;
+  inbound: number;
+  outbound: number;
+};
+
 export type DashboardOverview = {
   counters: {
     totalItemsInStock: number;
+    totalAvailableUnits?: number;
+    productsInStock?: number;
     itemsInCatalog: number;
     totalCustomers: number;
+    suspendedCustomers?: number;
     activeUsers?: number;
   };
   openOrders: {
     inbound: number;
     outbound: number;
   };
+  oms?: DashboardOmsStats;
+  dailySeries?: DashboardDailyPoint[];
   openTasksByType: OpenTasksByTypeRow[];
   capacity: {
     usedStorageCbm: string;
@@ -124,10 +152,17 @@ export type DashboardOverview = {
   };
 };
 
+export type DashboardQueryParams = {
+  warehouseId?: string;
+  companyId?: string;
+  period?: string;
+};
+
 export const DashboardApi = {
-  async overview(): Promise<DashboardOverview> {
+  async overview(params?: DashboardQueryParams): Promise<DashboardOverview> {
     const { data } = await api.get<DashboardOverview & { openTasksByType?: Array<Record<string, unknown>> }>(
       '/dashboard/overview',
+      { params },
     );
     return {
       ...data,
@@ -135,9 +170,10 @@ export const DashboardApi = {
     };
   },
 
-  async openOrdersCharts(): Promise<OpenOrdersCharts> {
+  async openOrdersCharts(params?: Omit<DashboardQueryParams, 'period'>): Promise<OpenOrdersCharts> {
     const { data } = await api.get<OpenOrdersCharts | { inbound: DashboardChartSlice[]; outbound: DashboardChartSlice[] }>(
       '/dashboard/open-orders-charts',
+      { params },
     );
     return {
       inbound: normalizeOpenOrdersChartSide(data.inbound as OpenOrdersChartSide | DashboardChartSlice[]),

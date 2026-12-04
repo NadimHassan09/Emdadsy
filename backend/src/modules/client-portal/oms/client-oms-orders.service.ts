@@ -10,7 +10,7 @@ import { ListOmsOrdersQueryDto } from '../../oms/dto/list-oms-orders-query.dto';
 import { CreateOmsOrderDto } from '../../oms/dto/oms-order.dto';
 import { serializeOmsOrder } from '../../oms/oms-order.mapper';
 import { OmsOrdersService } from '../../oms/oms-orders.service';
-import { buildOmsOrderStatusDateFilter } from '../../oms/oms-order-status-filter.util';
+import { buildOmsOrderDateWhere } from '../../oms/oms-order-status-filter.util';
 import { ExcelExportColumn } from '../../../common/utils/excel-export.util';
 import {
   buildTabularExport,
@@ -201,14 +201,15 @@ export class ClientOmsOrdersService {
     const fromStr = query.dateFrom ?? query.createdFrom;
     const toStr = query.dateTo ?? query.createdTo;
 
+    const dateMode = query.dateMode ?? 'created';
     const fromDate = fromStr ? new Date(`${fromStr}T00:00:00.000Z`) : undefined;
     const toDate = toStr ? new Date(`${toStr}T23:59:59.999Z`) : undefined;
 
-    const statusDateConditions = buildOmsOrderStatusDateFilter(fromDate, toDate);
+    const dateWhere = buildOmsOrderDateWhere(dateMode, fromDate, toDate);
 
     const where: Prisma.OmsOrderWhereInput = {
       companyId: client.companyId,
-      ...(statusDateConditions.length > 0 ? { OR: statusDateConditions } : {}),
+      ...(dateWhere ?? {}),
     };
 
     if (query.storeChannel?.trim()) {
@@ -228,7 +229,7 @@ export class ClientOmsOrdersService {
         tx.omsOrder.findMany({
           where: {
             companyId: client.companyId,
-            ...(statusDateConditions.length > 0 ? { OR: statusDateConditions } : {}),
+            ...(dateWhere ?? {}),
             storeChannel: { not: null },
           },
           select: { storeChannel: true },

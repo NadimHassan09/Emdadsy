@@ -5,6 +5,7 @@ import { PaginationDto } from '../../../common/dto/pagination.dto';
 import { EmptyToUndefined } from '../../../common/transformers/query-transform';
 import { IsUuidLoose } from '../../../common/validators/is-uuid-loose';
 import { OMS_OPERATIONAL_STAGE_VALUES } from '../oms-operational-stage';
+import { OMS_ORDER_DATE_MODES, type OmsOrderDateMode } from '../oms-order-status-filter.util';
 
 const ORDER_STATUSES = Object.values(OmsOrderStatus);
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
@@ -105,6 +106,11 @@ export class ListOmsOrdersQueryDto extends PaginationDto {
   @IsOptional()
   @Matches(DAY, { message: 'createdTo must be YYYY-MM-DD' })
   createdTo?: string;
+
+  @EmptyToUndefined()
+  @IsOptional()
+  @IsIn(OMS_ORDER_DATE_MODES, { message: 'dateMode must be created or closed' })
+  dateMode?: OmsOrderDateMode;
 
   @EmptyToUndefined()
   @IsOptional()

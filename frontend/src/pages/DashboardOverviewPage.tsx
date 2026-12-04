@@ -1,8 +1,8 @@
 /**
- * DashboardOverviewPage — premium operations command center.
+ * DashboardOverviewPage — operations command center.
  *
- * UI redesign only: reuses existing dashboard, billing, order, inventory,
- * and company APIs. No backend changes.
+ * Reconciled with live OMS statistics, inventory stock totals, catalog items,
+ * open inbound/outbound orders, tasks, and warehouse/client filters (M1-08).
  */
 
 import { useMemo, useState } from 'react';
@@ -11,6 +11,9 @@ import {
   Boxes,
   ClipboardList,
   DollarSign,
+  Layers,
+  PackageCheck,
+  ShoppingBag,
   ShoppingCart,
   Users,
 } from 'lucide-react';
@@ -18,9 +21,7 @@ import {
 import { BillingApi } from '../api/billing';
 import { CompaniesApi } from '../api/companies';
 import { DashboardApi } from '../api/dashboard';
-import { InboundApi } from '../api/inbound';
 import { InventoryApi } from '../api/inventory';
-import { OutboundApi } from '../api/outbound';
 import { useAuth } from '../auth/AuthContext';
 import { BillingClients } from '../components/dashboard/BillingClients';
 import { DashboardFilters, type DashboardFilterState } from '../components/dashboard/DashboardFilters';
@@ -28,7 +29,6 @@ import { DashboardHeader } from '../components/dashboard/DashboardHeader';
 import { DashboardSkeleton } from '../components/dashboard/DashboardSkeleton';
 import { dashboardLabel, useDashboardIsArabic } from '../components/dashboard/dashboard-i18n';
 import {
-  binByDay,
   cbmNumber,
   downloadCsv,
   numberFmt,
@@ -39,6 +39,7 @@ import {
 } from '../components/dashboard/dashboard-utils';
 import { KPICard } from '../components/dashboard/KPICard';
 import { NeedsAttention, type AttentionItem } from '../components/dashboard/NeedsAttention';
+import { OmsOverviewWidget } from '../components/dashboard/OmsOverviewWidget';
 import { OperationsOverview, type OpsPoint } from '../components/dashboard/OperationsOverview';
 import { OutboundPipeline, type PipelineStage } from '../components/dashboard/OutboundPipeline';
 import { QuickActions } from '../components/dashboard/QuickActions';
@@ -51,8 +52,16 @@ import { QK } from '../constants/query-keys';
 import { useNotifications } from '../hooks/useNotifications';
 import { useDefaultWarehouseId } from '../hooks/useDefaultWarehouse';
 import { formatDecimal } from '../lib/billing-invoice-display';
+import { buildOutboundPipelineStages } from '../lib/m1-08-dashboards';
 import { canAccessPath } from '../lib/rbac';
 import { Alert } from '@ds';
+
+const DAY_LABEL_FMT = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
+
+function formatDayLabel(ymd: string): string {
+  const d = new Date(`${ymd}T00:00:00.000Z`);
+  return Number.isNaN(d.getTime()) ? ymd : DAY_LABEL_FMT.format(d);
+}
 
 export function DashboardOverviewPage() {
   const isArabic = useDashboardIsArabic();
@@ -69,6 +78,7 @@ export function DashboardOverviewPage() {
   const canClients = canAccessPath(user?.role, '/clients');
   const canBilling = canAccessPath(user?.role, '/billing/plans');
   const canProducts = canAccessPath(user?.role, '/products');
+  const canInventory = canAccessPath(user?.role, '/inventory/stock');
   const canWarehouses = canAccessPath(user?.role, '/warehouses');
   const canTasks = canAccessPath(user?.role, '/tasks');
 
@@ -80,24 +90,42 @@ export function DashboardOverviewPage() {
 
   const from = useMemo(() => periodStart(filters.period), [filters.period]);
   const fromYmd = toYmd(from);
-  const seriesParams = useMemo(
+
+  const dashboardQueryParams = useMemo(
+    () => ({
+      warehouseId: filters.warehouseId || undefined,
+      companyId: filters.companyId || undefined,
+      period: filters.period,
+    }),
+    [filters.warehouseId, filters.companyId, filters.period],
+  );
+
+  const chartQueryParams = useMemo(
+    () => ({
+      warehouseId: filters.warehouseId || undefined,
+      companyId: filters.companyId || undefined,
+    }),
+    [filters.warehouseId, filters.companyId],
+  );
+
+  const ledgerParams = useMemo(
     () => ({
       warehouseId: filters.warehouseId || undefined,
       companyId: filters.companyId || undefined,
       createdFrom: fromYmd,
-      limit: 200,
+      limit: 100,
     }),
     [filters.warehouseId, filters.companyId, fromYmd],
   );
 
   const overview = useQuery({
-    queryKey: QK.dashboardOverview,
-    queryFn: () => DashboardApi.overview(),
+    queryKey: [...QK.dashboardOverview, dashboardQueryParams],
+    queryFn: () => DashboardApi.overview(dashboardQueryParams),
   });
 
   const charts = useQuery({
-    queryKey: QK.dashboardOpenOrdersCharts,
-    queryFn: () => DashboardApi.openOrdersCharts(),
+    queryKey: [...QK.dashboardOpenOrdersCharts, chartQueryParams],
+    queryFn: () => DashboardApi.openOrdersCharts(chartQueryParams),
   });
 
   const companiesQuery = useQuery({
@@ -135,27 +163,9 @@ export function DashboardOverviewPage() {
     enabled: canSeeBilling,
   });
 
-  const inboundSeries = useQuery({
-    queryKey: QK.dashboardOrderSeries({ side: 'inbound', ...seriesParams }),
-    queryFn: () => InboundApi.list(seriesParams),
-    staleTime: 30_000,
-  });
-
-  const outboundSeries = useQuery({
-    queryKey: QK.dashboardOrderSeries({ side: 'outbound', ...seriesParams }),
-    queryFn: () => OutboundApi.list(seriesParams),
-    staleTime: 30_000,
-  });
-
   const ledgerQuery = useQuery({
-    queryKey: QK.dashboardTopProducts(seriesParams),
-    queryFn: () =>
-      InventoryApi.ledger({
-        warehouseId: seriesParams.warehouseId,
-        companyId: seriesParams.companyId,
-        createdFrom: seriesParams.createdFrom,
-        limit: 100,
-      }),
+    queryKey: QK.dashboardTopProducts(ledgerParams),
+    queryFn: () => InventoryApi.ledger(ledgerParams),
     staleTime: 30_000,
   });
 
@@ -184,18 +194,15 @@ export function DashboardOverviewPage() {
 
   const data = overview.data;
   const companies = companiesQuery.data ?? [];
-  const now = new Date();
 
   const opsPoints: OpsPoint[] = useMemo(() => {
-    const inboundBins = binByDay(inboundSeries.data?.items ?? [], from, now);
-    const outboundBins = binByDay(outboundSeries.data?.items ?? [], from, now);
-    return inboundBins.map((b, i) => ({
-      date: b.date,
-      label: b.label,
-      inbound: b.count,
-      outbound: outboundBins[i]?.count ?? 0,
+    return (data?.dailySeries ?? []).map((p) => ({
+      date: p.date,
+      label: formatDayLabel(p.date),
+      inbound: p.inbound,
+      outbound: p.outbound,
     }));
-  }, [inboundSeries.data?.items, outboundSeries.data?.items, from]);
+  }, [data?.dailySeries]);
 
   const taskChartPoints: OpsPoint[] = useMemo(
     () =>
@@ -232,24 +239,15 @@ export function DashboardOverviewPage() {
   const inProgressTasks = (data?.openTasksByType ?? []).reduce((s, r) => s + r.inProgressCount, 0);
   const notStartedTasks = Math.max(0, pendingTaskCount - inProgressTasks);
 
-  const activeClients = companies.filter((c) => c.status === 'active').length;
-  const suspendedClients = companies.filter(
-    (c) => c.status === 'suspended' || c.status === 'restricted',
-  ).length;
+  const activeClients = data?.counters.totalCustomers ?? companies.filter((c) => c.status === 'active').length;
+  const suspendedClients =
+    data?.counters.suspendedCustomers ??
+    companies.filter((c) => c.status === 'suspended' || c.status === 'restricted').length;
 
-  const pipelineStages: PipelineStage[] = useMemo(() => {
-    const pending = charts.data?.outbound.notInProgress ?? 0;
-    const picking = charts.data?.outbound.stages.find((s) => s.key === 'picking')?.count ?? 0;
-    const packing = charts.data?.outbound.stages.find((s) => s.key === 'packing')?.count ?? 0;
-    const ready = charts.data?.outbound.stages.find((s) => s.key === 'shipping')?.count ?? 0;
-
-    return [
-      { key: 'pending', label: 'Pending', count: pending, to: '/orders/outbound?status=confirmed', tone: 'amber' },
-      { key: 'picking', label: 'Picking', count: picking, to: '/orders/outbound?status=picking', tone: 'blue' },
-      { key: 'packing', label: 'Packing', count: packing, to: '/orders/outbound?status=packing', tone: 'purple' },
-      { key: 'ready', label: 'Ready', count: ready, to: '/orders/outbound?status=ready_to_ship', tone: 'green' },
-    ];
-  }, [charts.data]);
+  const pipelineStages: PipelineStage[] = useMemo(
+    () => buildOutboundPipelineStages(charts.data?.outbound),
+    [charts.data?.outbound],
+  );
 
   const attentionItems: AttentionItem[] = useMemo(() => {
     const items: AttentionItem[] = [];
@@ -409,8 +407,6 @@ export function DashboardOverviewPage() {
   function refetchAll() {
     void overview.refetch();
     void charts.refetch();
-    void inboundSeries.refetch();
-    void outboundSeries.refetch();
     void ledgerQuery.refetch();
     if (canSeeBilling) {
       void billingSummary.refetch();
@@ -423,7 +419,13 @@ export function DashboardOverviewPage() {
 
   function handleExport() {
     downloadCsv(`emdad-dashboard-${toYmd(new Date())}.csv`, [
-      { metric: 'Open orders', value: openOrderCount },
+      { metric: 'Total units in stock', value: data?.counters.totalItemsInStock ?? 0 },
+      { metric: 'Available units in stock', value: data?.counters.totalAvailableUnits ?? 0 },
+      { metric: 'SKUs in stock', value: data?.counters.productsInStock ?? 0 },
+      { metric: 'Catalog items', value: data?.counters.itemsInCatalog ?? 0 },
+      { metric: 'OMS total orders', value: data?.oms?.totalOrders ?? 0 },
+      { metric: 'OMS open orders', value: data?.oms?.openOrders ?? 0 },
+      { metric: 'Open warehouse orders', value: openOrderCount },
       { metric: 'Pending tasks', value: pendingTaskCount },
       { metric: 'Storage utilization %', value: data?.capacity.storageUsagePercent ?? 0 },
       { metric: 'Active clients', value: activeClients },
@@ -470,7 +472,39 @@ export function DashboardOverviewPage() {
         <DashboardSkeleton />
       ) : (
         <>
-          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
+          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+            <KPICard
+              title={t('Inventory Stock')}
+              value={numberFmt(data?.counters.totalItemsInStock ?? 0)}
+              icon={PackageCheck}
+              tone="blue"
+              to={canInventory ? '/inventory/stock' : undefined}
+              breakdown={[
+                { label: t('SKUs in stock'), value: numberFmt(data?.counters.productsInStock ?? 0) },
+                { label: t('units available'), value: numberFmt(data?.counters.totalAvailableUnits ?? 0) },
+              ]}
+            />
+            <KPICard
+              title={t('Catalog Items')}
+              value={numberFmt(data?.counters.itemsInCatalog ?? 0)}
+              icon={Layers}
+              tone="purple"
+              to={canProducts ? '/products' : undefined}
+              breakdown={[
+                { label: t('SKUs in stock'), value: numberFmt(data?.counters.productsInStock ?? 0) },
+              ]}
+            />
+            <KPICard
+              title={t('Open OMS')}
+              value={numberFmt(data?.oms?.openOrders ?? 0)}
+              icon={ShoppingBag}
+              tone="green"
+              to="/oms/dashboard"
+              breakdown={[
+                { label: t('Total OMS'), value: numberFmt(data?.oms?.totalOrders ?? 0) },
+                { label: t('Waiting approval'), value: numberFmt(data?.oms?.waitingApproval ?? 0) },
+              ]}
+            />
             <KPICard
               title={t('Open Orders')}
               value={numberFmt(openOrderCount)}
@@ -511,7 +545,7 @@ export function DashboardOverviewPage() {
             />
             <KPICard
               title={t('Active Clients')}
-              value={numberFmt(activeClients || data?.counters.totalCustomers || 0)}
+              value={numberFmt(activeClients)}
               icon={Users}
               tone="purple"
               to={canClients ? '/clients' : undefined}
@@ -535,6 +569,12 @@ export function DashboardOverviewPage() {
             />
           </div>
 
+          <OmsOverviewWidget
+            oms={data?.oms}
+            companyId={filters.companyId}
+            isArabic={isArabic}
+          />
+
           <div className="grid gap-3 xl:grid-cols-12">
             <div className="min-w-0 xl:col-span-6">
               <OperationsOverview
@@ -543,12 +583,9 @@ export function DashboardOverviewPage() {
                 period={filters.period}
                 onPeriodChange={(period) => setFilters((f) => ({ ...f, period }))}
                 isArabic={isArabic}
-                isLoading={inboundSeries.isPending || outboundSeries.isPending}
-                isError={inboundSeries.isError || outboundSeries.isError}
-                onRetry={() => {
-                  void inboundSeries.refetch();
-                  void outboundSeries.refetch();
-                }}
+                isLoading={overview.isPending}
+                isError={overview.isError}
+                onRetry={() => void overview.refetch()}
               />
             </div>
             <div className="min-w-0 xl:col-span-3">

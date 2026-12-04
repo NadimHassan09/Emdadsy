@@ -1,29 +1,107 @@
 import { OmsOrderStatus, Prisma } from '@prisma/client';
 
+/** Date filter modes supported on OMS Dashboard and OMS Orders list (M1-08). */
+export const OMS_ORDER_DATE_MODES = ['created', 'closed'] as const;
+export type OmsOrderDateMode = (typeof OMS_ORDER_DATE_MODES)[number];
+
+/** Terminal/closed OMS statuses that have a single final closing date. */
+export const OMS_CLOSED_ORDER_STATUSES: OmsOrderStatus[] = [
+  OmsOrderStatus.delivered,
+  OmsOrderStatus.completed,
+  OmsOrderStatus.returned,
+  OmsOrderStatus.cancelled,
+  OmsOrderStatus.rejected,
+];
+
+function makeDateRangeFilter(fromDate?: Date, toDate?: Date): Prisma.DateTimeFilter | null {
+  if (!fromDate && !toDate) return null;
+  const dateFilter: Prisma.DateTimeFilter = {};
+  if (fromDate) dateFilter.gte = fromDate;
+  if (toDate) dateFilter.lte = toDate;
+  return dateFilter;
+}
+
 /**
- * Builds Prisma where conditions matching OMS orders based on the timestamp
- * they entered their CURRENT status (status transition date) rather than createdAt.
+ * Single source of truth for OMS order date filtering (M1-08).
  *
- * This ensures:
- * 1. An order in status S is counted in the period it entered S.
- * 2. When an order transitions from S1 in Month 1 to S2 in Month 2 (e.g. out_for_delivery -> delivered),
- *    it is counted under S2 in Month 2, and automatically excluded from Month 1 (because its current
- *    status is S2 with transition date in Month 2).
+ * - `created`: filters strictly by `createdAt`. Every order has one creation date.
+ * - `closed`: filters strictly to terminal orders (`delivered`/`completed`, `returned`,
+ *   `cancelled`, `rejected`) using ONLY each order's own final-status closing timestamp:
+ *     * delivered / completed -> deliveredAt (fallback updatedAt only if deliveredAt is null)
+ *     * returned              -> returnedAt  (fallback updatedAt only if returnedAt is null)
+ *     * cancelled             -> cancelledAt (fallback rejectedAt, then updatedAt if both null)
+ *     * rejected              -> rejectedAt  (fallback updatedAt only if rejectedAt is null)
+ *
+ * Because each order has one current status and one closing timestamp for that status,
+ * an order can never be counted twice across statuses or across disjoint date ranges
+ * (even when legacy/carrier-reverted rows carry both deliveredAt and returnedAt).
+ */
+export function buildOmsOrderDateWhere(
+  mode: OmsOrderDateMode = 'created',
+  fromDate?: Date,
+  toDate?: Date,
+): Prisma.OmsOrderWhereInput | null {
+  const dateFilter = makeDateRangeFilter(fromDate, toDate);
+
+  if (mode === 'created') {
+    if (!dateFilter) return null;
+    return { createdAt: dateFilter };
+  }
+
+  // `closed` mode without date bounds still restricts to terminal/closed orders.
+  if (!dateFilter) {
+    return { status: { in: OMS_CLOSED_ORDER_STATUSES } };
+  }
+
+  return {
+    OR: [
+      {
+        status: { in: [OmsOrderStatus.delivered, OmsOrderStatus.completed] },
+        OR: [
+          { deliveredAt: dateFilter },
+          { deliveredAt: null, updatedAt: dateFilter },
+        ],
+      },
+      {
+        status: OmsOrderStatus.returned,
+        OR: [
+          { returnedAt: dateFilter },
+          { returnedAt: null, updatedAt: dateFilter },
+        ],
+      },
+      {
+        status: OmsOrderStatus.cancelled,
+        OR: [
+          { cancelledAt: dateFilter },
+          { cancelledAt: null, rejectedAt: dateFilter },
+          { cancelledAt: null, rejectedAt: null, updatedAt: dateFilter },
+        ],
+      },
+      {
+        status: OmsOrderStatus.rejected,
+        OR: [
+          { rejectedAt: dateFilter },
+          { rejectedAt: null, updatedAt: dateFilter },
+        ],
+      },
+    ],
+  };
+}
+
+/**
+ * Legacy helper retained for backwards compatibility — builds OR conditions matching
+ * orders by their current-status transition timestamp (now also includes return_pending_receipt).
  */
 export function buildOmsOrderStatusDateFilter(
   fromDate?: Date,
   toDate?: Date,
 ): Prisma.OmsOrderWhereInput[] {
-  if (!fromDate && !toDate) {
+  const dateFilter = makeDateRangeFilter(fromDate, toDate);
+  if (!dateFilter) {
     return [];
   }
 
-  const dateFilter: Prisma.DateTimeFilter = {};
-  if (fromDate) dateFilter.gte = fromDate;
-  if (toDate) dateFilter.lte = toDate;
-
   return [
-    // 1. Delivered / Completed
     {
       status: { in: [OmsOrderStatus.delivered, OmsOrderStatus.completed] },
       OR: [
@@ -31,7 +109,6 @@ export function buildOmsOrderStatusDateFilter(
         { deliveredAt: null, updatedAt: dateFilter },
       ],
     },
-    // 2. Out for delivery / Shipped
     {
       status: { in: [OmsOrderStatus.out_for_delivery, OmsOrderStatus.shipped] },
       OR: [
@@ -39,7 +116,6 @@ export function buildOmsOrderStatusDateFilter(
         { outForDeliveryAt: null, updatedAt: dateFilter },
       ],
     },
-    // 3. Returned
     {
       status: OmsOrderStatus.returned,
       OR: [
@@ -47,7 +123,10 @@ export function buildOmsOrderStatusDateFilter(
         { returnedAt: null, updatedAt: dateFilter },
       ],
     },
-    // 3b. Failed delivery
+    {
+      status: OmsOrderStatus.return_pending_receipt,
+      updatedAt: dateFilter,
+    },
     {
       status: OmsOrderStatus.failed_delivery,
       OR: [
@@ -55,15 +134,14 @@ export function buildOmsOrderStatusDateFilter(
         { deliveryFailedAt: null, updatedAt: dateFilter },
       ],
     },
-    // 4. Cancelled
     {
       status: OmsOrderStatus.cancelled,
       OR: [
         { cancelledAt: dateFilter },
-        { cancelledAt: null, updatedAt: dateFilter },
+        { cancelledAt: null, rejectedAt: dateFilter },
+        { cancelledAt: null, rejectedAt: null, updatedAt: dateFilter },
       ],
     },
-    // 5. Rejected
     {
       status: OmsOrderStatus.rejected,
       OR: [
@@ -71,7 +149,6 @@ export function buildOmsOrderStatusDateFilter(
         { rejectedAt: null, updatedAt: dateFilter },
       ],
     },
-    // 6. Waiting for confirmation / Pending approval
     {
       status: {
         in: [
@@ -84,7 +161,6 @@ export function buildOmsOrderStatusDateFilter(
         { submittedAt: null, createdAt: dateFilter },
       ],
     },
-    // 7. Confirmed waiting for admin approval
     {
       status: OmsOrderStatus.confirmed_waiting_for_admin_approval,
       OR: [
@@ -93,12 +169,10 @@ export function buildOmsOrderStatusDateFilter(
         { confirmedAt: null, submittedAt: null, createdAt: dateFilter },
       ],
     },
-    // 8. Draft
     {
       status: OmsOrderStatus.draft,
       createdAt: dateFilter,
     },
-    // 9. Allocated
     {
       status: OmsOrderStatus.allocated,
       OR: [
@@ -107,7 +181,6 @@ export function buildOmsOrderStatusDateFilter(
         { allocatedAt: null, approvedAt: null, updatedAt: dateFilter },
       ],
     },
-    // 10. Pending fulfillment / processing / picking / packing / ready_to_ship / confirmed / approved
     {
       status: {
         in: [
