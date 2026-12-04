@@ -57,7 +57,7 @@ export type EligibilityDecision =
 /**
  * FIN-0076 (Q-09): the outbound statuses that mean the goods left the warehouse. The moment is the
  * outbound `shipped_at` timestamp, written once when the outbound first reaches one of them
- * (database trigger, migration 20270125120000_finance_m9_left_warehouse) and never overwritten.
+ * (database trigger, migration 20270126120000_finance_m9_left_warehouse) and never overwritten.
  */
 export const OUTBOUND_LEFT_STATUSES: readonly OutboundOrderStatus[] = [
   OutboundOrderStatus.shipped,

@@ -15,7 +15,7 @@ Where it lives:
   - `preview(user, { companyId, from?, to? })` is for the admin page.
 - Endpoint: `GET /finance/eligibility?companyId=&from=&to=` (finance `read`).
 - Admin page: Finance > **Eligible items** (`/finance/eligibility`).
-- Schema: migration `20270125120000_finance_m9_left_warehouse`. It adds one trigger on
+- Schema: migration `20270126120000_finance_m9_left_warehouse`. It adds one trigger on
   `outbound_orders` and nothing else.
 
 ## Entry points traced to the service
