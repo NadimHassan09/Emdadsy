@@ -1,3 +1,4 @@
+import { legacyLedgerLive } from '../../common/finance/go-live-switch';
 import { COD_AVAILABLE_DISABLE_REASON, disableCarrierUpdatesInTx } from '../shipping/carrier-updates-switch';
 import { isSyrianPound } from '../../common/money/currency';
 import {
@@ -491,17 +492,19 @@ export class CodRecordsService {
           },
           include: INCLUDE,
         });
-        await tx.clientFinancialAccount.upsert({
-          where: { companyId: order.companyId },
-          create: {
-            companyId: order.companyId,
-            pendingBalance: accountAmount.amount,
-            currency: 'USD',
-          },
-          update: {
-            pendingBalance: { increment: accountAmount.amount },
-          },
-        });
+        if (legacyLedgerLive()) {
+          await tx.clientFinancialAccount.upsert({
+            where: { companyId: order.companyId },
+            create: {
+              companyId: order.companyId,
+              pendingBalance: accountAmount.amount,
+              currency: 'USD',
+            },
+            update: {
+              pendingBalance: { increment: accountAmount.amount },
+            },
+          });
+        }
         await tx.omsOrder.update({
           where: { id: omsOrderId },
           data: {
@@ -556,7 +559,7 @@ export class CodRecordsService {
    * deleted; it leaves every total, and a later delivery brings the same record back as Pending.
    */
   async voidForDeliveryRevert(user: AuthPrincipal, omsOrderId: string, reason: string) {
-    assertFinanceLevel(user, 'write'); // D-112 (D-007)
+    assertFinanceLevel(user, 'write'); // D-126 (D-007)
     const order = await this.prisma.omsOrder.findUnique({ where: { id: omsOrderId } });
     if (!order) throw new NotFoundException('OMS order not found.');
     this.companyAccess.validateResourceOwnership(user, order);

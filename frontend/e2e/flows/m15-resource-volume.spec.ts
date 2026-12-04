@@ -39,8 +39,9 @@ test.describe('M15 resource volume (browser)', () => {
     expect(preview.missingDimensionCount).toBeGreaterThan(0);
 
     await loginAdmin(page);
+    // Milestone 13 (D-124): the flows stack runs with settlements on, so the invoice page is hidden.
     await page.goto('/billing/invoices/on-demand');
-    await expect(page.getByRole('button', { name: 'Show storage used' })).toBeVisible();
+    await expect(page).toHaveURL(/\/finance\/settlements$/);
     await expect(page.getByRole('button', { name: 'Calculate storage' })).toHaveCount(0);
   });
 

@@ -4,7 +4,7 @@ import { assertOmsTransition } from '../oms/oms-order-transitions';
 
 import { DELIVERY_REVERT_COD_AVAILABLE_MESSAGE, deliveryRevertCodBlock } from './cod-lifecycle';
 
-describe('M1-02 delivery revert guard (D-112)', () => {
+describe('M1-02 delivery revert guard (D-126)', () => {
   it('refuses the revert while the COD is Available (cash received)', () => {
     expect(deliveryRevertCodBlock(CodRecordStatus.available)).toBe(DELIVERY_REVERT_COD_AVAILABLE_MESSAGE);
     expect(DELIVERY_REVERT_COD_AVAILABLE_MESSAGE).toMatch(/Move the COD back to Pending first, then revert the delivery\./);
@@ -23,7 +23,7 @@ describe('M1-02 delivery revert guard (D-112)', () => {
     expect(deliveryRevertCodBlock(undefined)).toBeNull();
   });
 
-  it('still lands a staff revert on Shipped until M1-01 moves dispatch and revert together (D-112)', () => {
+  it('still lands a staff revert on Shipped until M1-01 moves dispatch and revert together (D-126)', () => {
     expect(assertOmsTransition(OmsOrderStatus.delivered, 'delivery_revert', 'admin')).toBe(OmsOrderStatus.shipped);
   });
 

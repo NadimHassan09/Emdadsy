@@ -98,7 +98,7 @@ test.describe('M4 COD lifecycle (browser)', () => {
     await expect(page.getByRole('button', { name: 'Correct amount' })).toHaveCount(0);
   });
 
-  test('M1-02 D-112 an Available COD blocks Revert delivery until it is moved back to Pending', async ({ page, request }) => {
+  test('M1-02 D-126 an Available COD blocks Revert delivery until it is moved back to Pending', async ({ page, request }) => {
     const order = await createDeliveredCodOrder(request, { quantity: 1, unitPrice: 6 });
     await loginAdmin(page);
 
@@ -116,7 +116,7 @@ test.describe('M4 COD lifecycle (browser)', () => {
     await expect(dialog.getByRole('button', { name: 'Revert to shipped' })).toBeDisabled();
     await dialog.getByRole('button', { name: 'Cancel' }).click();
 
-    // Back to Pending, the revert goes through (D-112: it still lands on Shipped until M1-01).
+    // Back to Pending, the revert goes through (D-126: it still lands on Shipped until M1-01).
     await page.goto(`/oms/cod/${order.codRecordId}`);
     await page.getByLabel('COD status').selectOption('pending');
     await expect(page.getByText(/status updated/i).first()).toBeVisible();

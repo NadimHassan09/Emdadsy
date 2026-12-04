@@ -1,4 +1,5 @@
 import { useMemo, useState, type ReactElement } from 'react';
+import { useLegacyMoney } from '../components/LegacyMoney';
 import { Link, useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { Cell, Pie, PieChart, ResponsiveContainer, Tooltip } from 'recharts';
@@ -455,9 +456,12 @@ export function DashboardPage(): ReactElement {
     queryKey: ['client', 'dashboard', 'notifications'],
     queryFn: () => fetchClientNotifications({ limit: 8, offset: 0 }),
   });
+  // D-121: the invoice obligation belongs to the old money system.
+  const legacyMoney = useLegacyMoney();
   const invoicesQuery = useQuery({
     queryKey: ['client', 'dashboard', 'invoices-obligation'],
     queryFn: () => fetchClientInvoicesPage({ limit: 200, offset: 0 }),
+    enabled: legacyMoney.visible,
   });
 
   const orders = ordersQuery.data?.items ?? [];
@@ -679,19 +683,21 @@ export function DashboardPage(): ReactElement {
           loading={loadingOpenOms}
           to="/ecommerce-orders"
         />
-        <TopKpi
-          label={t('Current obligation')}
-          value={formatMoney(obligationAmount, 'USD', locale)}
-          hint={
-            obligationCount > 0
-              ? `${obligationCount.toLocaleString(locale)} · ${t('Awaiting payment')}`
-              : t('No outstanding invoices')
-          }
-          icon="fa-file-invoice-dollar"
-          tone={obligationAmount > 0 ? 'amber' : 'slate'}
-          loading={loadingObligation}
-          to="/invoices"
-        />
+        {legacyMoney.visible ? (
+          <TopKpi
+            label={t('Current obligation')}
+            value={formatMoney(obligationAmount, 'USD', locale)}
+            hint={
+              obligationCount > 0
+                ? `${obligationCount.toLocaleString(locale)} · ${t('Awaiting payment')}`
+                : t('No outstanding invoices')
+            }
+            icon="fa-file-invoice-dollar"
+            tone={obligationAmount > 0 ? 'amber' : 'slate'}
+            loading={loadingObligation}
+            to="/invoices"
+          />
+        ) : null}
         <TopKpi
           label={t('Sellable stock')}
           value={sellableTotal.toLocaleString(locale)}

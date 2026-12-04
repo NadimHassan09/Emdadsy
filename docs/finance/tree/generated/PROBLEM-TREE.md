@@ -2,7 +2,7 @@
 
 # Finance, Billing and COD: problem tree
 
-Leaves: analysing 18 · in-progress 2 · done 118 · dropped 6
+Leaves: analysing 11 · in-progress 2 · done 125 · dropped 6
 
 ## Overview (root, areas and problems)
 
@@ -132,7 +132,7 @@ flowchart LR
     - **FIN-0066** Redesigned admin plan form _(leaf · done · missing)_
     - **FIN-0068** Plan change during a cycle _(leaf · done · unknown)_
     - **FIN-0215** Suspended company: client portal read only, no new orders _(leaf · done · unknown)_
-    - **FIN-0069** Operational gate consistent with "every client has a plan" _(leaf · in-progress · partial · waiting on FIN-0173)_
+    - **FIN-0069** Operational gate consistent with "every client has a plan" _(leaf · done · partial)_
     - **FIN-0070** COD percentage fee _(leaf · done · missing)_
   - **FIN-0075** Eligibility: which items are chargeable and when _(area · proposed · partial · waiting on FIN-0040, FIN-0060)_
     - **FIN-0076** "Left the warehouse" transition for OMS and outbound _(leaf · done · partial)_
@@ -160,12 +160,12 @@ flowchart LR
     - **FIN-0083** Subscription while the plan is inactive or the company suspended _(leaf · done · unknown)_
   - **FIN-0090** Settlement engine: draft, issue, settle, correct _(area · proposed · missing · waiting on FIN-0075, FIN-0020)_
     - **FIN-0091** Settlement is the only system of record (retire invoices, ledger, payouts) _(problem · proposed · partial)_
-      - **FIN-0171** Cycle invoices stop generating obligations _(leaf · analysing · partial)_
-      - **FIN-0172** On-demand invoices and "settle from balance" retired _(leaf · analysing · partial)_
-      - **FIN-0173** Ledger balances no longer written or used for new obligations _(leaf · analysing · partial)_
-      - **FIN-0174** Client payout requests retired _(leaf · analysing · partial)_
-      - **FIN-0175** Retired records readable for reference and audit _(leaf · analysing · partial)_
-    - **FIN-0212** Go-live switch: settlements replace invoices, ledger and payouts in one release _(leaf · in-progress · missing)_
+      - **FIN-0171** Cycle invoices stop generating obligations _(leaf · done · partial)_
+      - **FIN-0172** On-demand invoices and "settle from balance" retired _(leaf · done · partial)_
+      - **FIN-0173** Ledger balances no longer written or used for new obligations _(leaf · done · partial)_
+      - **FIN-0174** Client payout requests retired _(leaf · done · partial)_
+      - **FIN-0175** Retired records hidden from the UI and kept untouched in the database _(leaf · done · partial)_
+    - **FIN-0212** Go-live switch: settlements replace invoices, ledger and payouts in one release _(leaf · done · missing)_
     - **FIN-0092** Settlement and line data model with source and rule snapshot _(leaf · done · missing)_
     - **FIN-0093** Database guarantees an item is in at most one settlement _(leaf · done · missing)_
     - **FIN-0094** Draft builder per client with optional period _(leaf · done · missing)_
@@ -197,13 +197,13 @@ flowchart LR
       - **FIN-0127** Carrier cost, margin and missing-information flags (admin only) _(leaf · done · missing)_
     - **FIN-0128** Admin COD page per target _(leaf · done · partial)_
     - **FIN-0129** Admin billing page: plans list and edit _(leaf · done · partial)_
-    - **FIN-0130** Retire obsolete admin finance pages _(leaf · analysing · partial · waiting on FIN-0091, FIN-0175)_
+    - **FIN-0130** Retire obsolete admin finance pages _(leaf · in-progress · partial · waiting on FIN-0091)_
   - **FIN-0140** Client portal finance pages _(area · proposed · partial · waiting on FIN-0090)_
     - **FIN-0141** Client settlements list and detail (Issued and Settled only) _(leaf · done · missing)_
     - **FIN-0142** Client statement views reconcile like the admin views _(leaf · done · missing)_
     - **FIN-0143** Client COD page read only _(leaf · done · partial)_
     - **FIN-0144** Client billing page informational _(leaf · done · partial)_
-    - **FIN-0145** Retire client invoices and finances (payout) pages _(leaf · analysing · partial · waiting on FIN-0091, FIN-0174)_
+    - **FIN-0145** Retire client invoices and finances (payout) pages _(leaf · in-progress · partial · waiting on FIN-0091)_
   - **FIN-0150** Resource volume: reserved and consumed _(area · proposed · partial · waiting on FIN-0010)_
     - **FIN-0151** Consumption from products and quantities in stock _(leaf · done · partial)_
     - **FIN-0152** Weight-based operational volume _(leaf · dropped · missing)_
@@ -1100,7 +1100,7 @@ flowchart LR
 
 ### FIN-0069 Operational gate consistent with "every client has a plan"
 
-- Kind / status: leaf · in-progress · partial
+- Kind / status: leaf · done · partial
 - Parent: FIN-0060
 - Why it matters: The gate mixes plan, cycle and ledger account checks (cutover branch).
 - Expected behaviour: The gate reads one rule that matches the new model (D-001).
@@ -1111,6 +1111,7 @@ flowchart LR
 - Verification: Unit tests (gate backend) for the rule.
 - Test (unit, gate backend): `backend/src/modules/billing/billing-access.m8.unit.spec.ts`: FIN-0069 an active company with an active plan may operate, with or without a current cycle; FIN-0069 a company without an active plan is refused; FIN-0069 a restricted company is still refused (expired cycle without renewal)
 - Test (integration, gate backend-db, test:integration:finance): `backend/src/integration-tests/finance/finance-m8.cases.ts`: FIN-0069 an active company with an active plan may operate without a current cycle; without a plan it may not
+- Test (integration, gate backend-db, test:integration:finance): `backend/src/integration-tests/finance/finance-m13.cases.ts`: FIN-0069 after go-live the gate is the active plan; the old ledger account decides nothing
 
 ### FIN-0070 COD percentage fee
 
@@ -1530,7 +1531,7 @@ flowchart LR
 
 ### FIN-0171 Cycle invoices stop generating obligations
 
-- Kind / status: leaf · analysing · partial
+- Kind / status: leaf · done · partial
 - Parent: FIN-0091
 - Why it matters: Approved D-001: only settlements may create or represent obligations.
 - Expected behaviour: The cron and triggers no longer create or change invoices; billing cycles remain only as subscription periods (FIN-0082).
@@ -1539,10 +1540,13 @@ flowchart LR
 - Historical anomalies: H-014
 - capability (code: backend/src/modules/billing/billing-cycle-processor.service.ts:30; backend/src/modules/billing/billing-invoice-calculation.service.ts:115): Today: Cycle processor finalizes invoices; recalculation triggers rebuild lines.
 - Verification: Finance database suite (gate backend-db, FIN-0007): the retired action is refused / writes nothing; history still readable.
+- Test (unit, gate backend): `backend/src/common/finance/go-live-retirement.unit.spec.ts`: FIN-0171 FIN-0172 every invoice and order-charge write is retired; plans and cycles stay
+- Test (integration, gate backend-db, test:integration:finance): `backend/src/integration-tests/finance/finance-m13.cases.ts`: FIN-0171 after go-live no trigger or cron creates, changes or overdues an invoice
+- Test (e2e, gate e2e): `frontend/e2e/flows/m13-retirement.spec.ts`: FIN-0171 FIN-0172 FIN-0175 FIN-0130 the old money pages are hidden; no new invoice can be created and old rows stay stored
 
 ### FIN-0172 On-demand invoices and "settle from balance" retired
 
-- Kind / status: leaf · analysing · partial
+- Kind / status: leaf · done · partial
 - Parent: FIN-0091
 - Why it matters: Approved D-001: only settlements may create or represent obligations.
 - Expected behaviour: Create, edit and settle endpoints refuse; reusable parts (fee util, carrier cost reading) move to settlements.
@@ -1550,10 +1554,12 @@ flowchart LR
 - Decisions: D-001
 - capability (code: backend/src/modules/billing/on-demand/billing-on-demand.service.ts:511, 616): Today: Admin can create on-demand invoices and debit the ledger.
 - Verification: Finance database suite (gate backend-db, FIN-0007): the retired action is refused / writes nothing; history still readable.
+- Test (unit, gate backend): `backend/src/common/finance/go-live-retirement.unit.spec.ts`: FIN-0171 FIN-0172 every invoice and order-charge write is retired; plans and cycles stay
+- Test (e2e, gate e2e): `frontend/e2e/flows/m13-retirement.spec.ts`: FIN-0171 FIN-0172 FIN-0175 FIN-0130 the old money pages are hidden; no new invoice can be created and old rows stay stored
 
 ### FIN-0173 Ledger balances no longer written or used for new obligations
 
-- Kind / status: leaf · analysing · partial
+- Kind / status: leaf · done · partial
 - Parent: FIN-0091
 - Why it matters: Approved D-001: only settlements may create or represent obligations.
 - Expected behaviour: No code path writes ClientFinancialAccount balances or FinancialTransaction rows; nothing reads them to decide an obligation.
@@ -1563,10 +1569,13 @@ flowchart LR
 - Historical anomalies: H-013
 - capability (code: backend/src/modules/cod/cod-records.service.ts:422-433, 512-523; backend/src/modules/financial/financial-cod.service.ts:151): Today: COD generation and revert move pending balance; carrier confirmation credits; invoices debit.
 - Verification: Finance database suite (gate backend-db, FIN-0007): the retired action is refused / writes nothing; history still readable.
+- Test (unit, gate backend): `backend/src/common/finance/go-live-retirement.unit.spec.ts`: FIN-0173 FIN-0174 every ledger and payout write is retired; carrier costs stay
+- Test (integration, gate backend-db, test:integration:finance): `backend/src/integration-tests/finance/finance-m13.cases.ts`: FIN-0173 FIN-0175 after go-live reading a ledger creates none and no balance or transaction is written
+- Test (e2e, gate e2e): `frontend/e2e/flows/m13-retirement.spec.ts`: FIN-0173 FIN-0174 FIN-0145 the client portal hides balances, payouts and invoices
 
 ### FIN-0174 Client payout requests retired
 
-- Kind / status: leaf · analysing · partial
+- Kind / status: leaf · done · partial
 - Parent: FIN-0091
 - Why it matters: Approved D-001: only settlements may create or represent obligations.
 - Expected behaviour: Payout request endpoints refuse; the client asks for a settlement instead (FIN-0110).
@@ -1575,31 +1584,38 @@ flowchart LR
 - Decisions: D-001
 - capability (code: backend/src/modules/financial/financial-payouts.service.ts:46; backend/src/modules/financial/client-financial.controller.ts:106): Today: Clients can request payouts against ledger balance.
 - Verification: Finance database suite (gate backend-db, FIN-0007): the retired action is refused / writes nothing; history still readable.
+- Test (unit, gate backend): `backend/src/common/finance/go-live-retirement.unit.spec.ts`: FIN-0173 FIN-0174 every ledger and payout write is retired; carrier costs stay
+- Test (unit, gate client-frontend): `client-frontend/src/lib/m13-client-retirement.unit.spec.ts`: FIN-0174 the menu, search and dashboard drop the old money entries, so no payout can be requested
+- Test (e2e, gate e2e): `frontend/e2e/flows/m13-retirement.spec.ts`: FIN-0173 FIN-0174 FIN-0145 the client portal hides balances, payouts and invoices
 
-### FIN-0175 Retired records readable for reference and audit
+### FIN-0175 Retired records hidden from the UI and kept untouched in the database
 
-- Kind / status: leaf · analysing · partial
+- Kind / status: leaf · done · partial
 - Parent: FIN-0091
 - Why it matters: Approved D-001: only settlements may create or represent obligations.
-- Expected behaviour: Historical invoices, ledger transactions and payouts are readable (admin) without any action that changes them, and are never counted in settlement or dashboard totals.
+- Expected behaviour: Old invoices, ledger transactions and payouts are hidden in both portals (D-124), stay untouched in the database for the later conversion (PLAN section 9), and are never counted in settlement or dashboard totals.
 - Needed by: FIN-0130
 - Affects: DB.invoice, DB.ledger, ADMIN.finance-legacy
 - Decisions: D-001
 - Historical anomalies: H-014
 - capability (code: frontend/src/router.tsx:259-281): Today: Old invoices, transactions and payouts are shown by active pages.
 - Verification: Finance database suite (gate backend-db, FIN-0007): the retired action is refused / writes nothing; history still readable.
+- Test (integration, gate backend-db, test:integration:finance): `backend/src/integration-tests/finance/finance-m13.cases.ts`: FIN-0173 FIN-0175 after go-live reading a ledger creates none and no balance or transaction is written
+- Test (unit, gate frontend): `frontend/src/components/finance/m13-legacy-finance.unit.spec.tsx`: FIN-0130 FIN-0175 with the switch on a direct URL goes to Settlements and the old page never renders
+- Test (e2e, gate e2e): `frontend/e2e/flows/m13-retirement.spec.ts`: FIN-0171 FIN-0172 FIN-0175 FIN-0130 the old money pages are hidden; no new invoice can be created and old rows stay stored
 
 ### FIN-0212 Go-live switch: settlements replace invoices, ledger and payouts in one release
 
-- Kind / status: leaf · in-progress · missing
+- Kind / status: leaf · done · missing
 - Parent: FIN-0090
 - Why it matters: D-001 requires no period without a system of record; the settlement engine is built over several milestones.
-- Expected behaviour: Settlement features are built behind a server-side switch that is off by default; switching it on also switches off the retired flows (FIN-0171..FIN-0174) in the same deploy; the go-live date is the owner's call.
+- Expected behaviour: Settlement features sit behind a server-side switch that is on by default (D-125); while on, the retired flows (FIN-0171..FIN-0174) are off; setting it false is only an emergency kill switch.
 - Affects: SVC.settlements, SVC.billing-invoices, SVC.financial-ledger
-- Decisions: D-001, D-070
-- requirement (owner: PLAN.md R1 (answered, owner P9, 2026-12-02)): Yes: settlements are built behind an off-by-default switch, turned on together with the retirement at a go-live date the owner chooses.
+- Decisions: D-001, D-070, D-120, D-125
+- requirement (owner: PLAN.md R1 (approved P9)): Build settlements behind an off-by-default switch, turned on together with the retirement at a go-live the owner chooses.
 - Verification: Finance database suite (gate backend-db, FIN-0007): switch off = old flows unchanged and no settlement routes; switch on = settlement routes on and retired writes refused.
-- Test (unit, gate backend): `backend/src/modules/settlements/settlements.m10a.unit.spec.ts`: FIN-0212 the switch is off unless set to true/1/yes/on; FIN-0212 off: settlement routes answer 404 and old finance writes stay allowed; FIN-0212 on: settlement routes open and old finance writes are refused (for M13); FIN-0212 off: the service refuses before touching the database
+- Test (unit, gate backend): `backend/src/common/finance/go-live-retirement.unit.spec.ts`: FIN-0212 on by default the old writes are refused; the kill switch restores them
+- Test (unit, gate backend): `backend/src/modules/settlements/settlements.m10a.unit.spec.ts`: FIN-0212 the switch is on unless set to false/0/no/off (D-125); FIN-0212 off: settlement routes answer 404 and old finance writes stay allowed; FIN-0212 on: settlement routes open and old finance writes are refused (for M13); FIN-0212 off: the service refuses before touching the database
 - Test (integration, gate backend-db, test:integration:finance): `backend/src/integration-tests/finance/finance-m10a.cases.ts`: FIN-0212 with the switch off every settlement action answers 404 and writes nothing; on, it works
 - Test (unit, gate frontend): `frontend/src/lib/settlements.m10a.unit.spec.ts`: FIN-0212 hidden for everyone while the switch is off; FIN-0212 shown to finance readers only while the switch is on; FIN-0212 the Finance menu item is not active on the settlements pages
 - Test (e2e, gate e2e): `frontend/e2e/flows/m10-settlements.spec.ts`: FIN-0212 the Settlements menu opens the settlement list
@@ -2066,15 +2082,17 @@ flowchart LR
 
 ### FIN-0130 Retire obsolete admin finance pages
 
-- Kind / status: leaf · analysing · partial
+- Kind / status: leaf · in-progress · partial
 - Parent: FIN-0120
 - Why it matters: Old invoices, on-demand, charge rules, ledger and payout pages would show conflicting numbers.
-- Expected behaviour: Per D-001: invoice, charge-rule, ledger and payout pages removed or read-only history. The Carrier Costs page (what Emdad owes carriers) is not a client obligation and stays (FIN-0186).
+- Expected behaviour: Per D-001 and D-124: invoice, charge-rule, ledger and payout pages hidden. The Carrier Costs page (what Emdad owes carriers) is not a client obligation and stays (FIN-0186).
 - Depends on: FIN-0091, FIN-0175
 - Affects: ADMIN.billing-invoices, ADMIN.billing-charge-rules, ADMIN.finance-legacy
 - Decisions: D-001
 - capability (code: frontend/src/router.tsx:259-281): Routes /finance/* and /billing/invoices*, /billing/charge-rules.
 - Verification: Route tests.
+- Test (unit, gate frontend): `frontend/src/components/finance/m13-legacy-finance.unit.spec.tsx`: FIN-0130 with the switch off the old page opens as before; FIN-0130 FIN-0175 with the switch on a direct URL goes to Settlements and the old page never renders; FIN-0130 with the switch on the old Finance menu entry is gone; carrier costs and settlements stay
+- Test (e2e, gate e2e): `frontend/e2e/flows/m13-retirement.spec.ts`: FIN-0171 FIN-0172 FIN-0175 FIN-0130 the old money pages are hidden; no new invoice can be created and old rows stay stored
 
 ### FIN-0140 Client portal finance pages
 
@@ -2150,7 +2168,7 @@ flowchart LR
 
 ### FIN-0145 Retire client invoices and finances (payout) pages
 
-- Kind / status: leaf · analysing · partial
+- Kind / status: leaf · in-progress · partial
 - Parent: FIN-0140
 - Why it matters: Old pages show numbers from retired systems.
 - Expected behaviour: Follows D-001.
@@ -2159,6 +2177,8 @@ flowchart LR
 - Decisions: D-001
 - capability (code: client-frontend/src/App.tsx:303-351): Routes /finances, /invoices, /billing/invoices/:id.
 - Verification: Route tests.
+- Test (unit, gate client-frontend): `client-frontend/src/lib/m13-client-retirement.unit.spec.ts`: FIN-0145 the invoices and finances routes redirect to Settlements once it is live
+- Test (e2e, gate e2e): `frontend/e2e/flows/m13-retirement.spec.ts`: FIN-0173 FIN-0174 FIN-0145 the client portal hides balances, payouts and invoices
 
 ### FIN-0150 Resource volume: reserved and consumed
 

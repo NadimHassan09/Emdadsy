@@ -1,3 +1,4 @@
+import { legacyLedgerLive } from '../../common/finance/go-live-switch';
 import { CodRecordStatus, OmsCodStatus, Prisma, UserStatus } from '@prisma/client';
 
 import { AuthPrincipal } from '../../common/auth/current-user.types';
@@ -57,7 +58,7 @@ export class CodLockedError extends Error {
 }
 
 /**
- * M1-02 / D-112 (same pattern as D-011): an Available COD means the cash was received, so "Revert
+ * M1-02 / D-126 (same pattern as D-011): an Available COD means the cash was received, so "Revert
  * delivery" is refused until staff move the COD back to Pending. No override, for any role.
  */
 export const DELIVERY_REVERT_COD_AVAILABLE_MESSAGE =
@@ -118,7 +119,7 @@ export async function invalidateCodInTx(
       availableAt: null,
     },
   });
-  if (rec.status === CodRecordStatus.pending) {
+  if (rec.status === CodRecordStatus.pending && legacyLedgerLive()) {
     await tx.clientFinancialAccount.updateMany({
       where: { companyId: rec.companyId },
       data: { pendingBalance: { decrement: ledgerAmount(rec) } },
@@ -152,10 +153,12 @@ export async function reactivateCodInTx(
     where: { id: rec.id },
     data: { status: CodRecordStatus.pending, availableAt: null },
   });
-  await tx.clientFinancialAccount.updateMany({
-    where: { companyId: rec.companyId },
-    data: { pendingBalance: { increment: ledgerAmount(rec) } },
-  });
+  if (legacyLedgerLive()) {
+    await tx.clientFinancialAccount.updateMany({
+      where: { companyId: rec.companyId },
+      data: { pendingBalance: { increment: ledgerAmount(rec) } },
+    });
+  }
   await tx.omsOrder.update({
     where: { id: rec.omsOrderId },
     data: { codStatus: legacyOrderCodStatus(CodRecordStatus.pending), codGenerationStatus: 'ok', codGenerationError: null },

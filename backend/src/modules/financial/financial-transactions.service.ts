@@ -1,3 +1,4 @@
+import { assertLegacyFinanceWritable } from '../../common/finance/go-live-switch';
 import {
   BadRequestException,
   ForbiddenException,
@@ -88,6 +89,7 @@ export class FinancialTransactionsService {
       }
 
       // 2. Ensure account exists
+      assertLegacyFinanceWritable();
       await this.accounts.ensureAccount(params.companyId, tx);
 
       // 3. Generate transaction number

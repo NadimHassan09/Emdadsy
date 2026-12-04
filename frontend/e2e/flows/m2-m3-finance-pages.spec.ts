@@ -18,8 +18,9 @@ test.describe('M2 and M3 finance pages (browser)', () => {
     const page = await ctx.newPage();
     await loginClient(page);
     await page.goto('/invoices');
-    await expect(page.getByText('Paid', { exact: true }).first()).toBeVisible();
-    await expect(page.getByText('Cancelled', { exact: true }).first()).toBeVisible();
+    // Milestone 13 (D-124): the flows stack runs with settlements on, so the invoices page is hidden
+    // altogether; no Draft (or any invoice) card can show.
+    await expect(page).toHaveURL(/\/settlements$/);
     await expect(page.getByText('Draft', { exact: true })).toHaveCount(0);
     await ctx.close();
   });

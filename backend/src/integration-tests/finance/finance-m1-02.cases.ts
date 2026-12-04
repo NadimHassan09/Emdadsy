@@ -1,5 +1,5 @@
 /**
- * M1-02 / D-112 (REMAINING-WORK-AGREED.md section 4): "Revert delivery" is refused while the order's
+ * M1-02 / D-126 (REMAINING-WORK-AGREED.md section 4): "Revert delivery" is refused while the order's
  * COD is Available, with "Move the COD back to Pending first" (same pattern as D-011), for every role;
  * only finance writers (D-007) may revert; the revert still lands on Shipped until M1-01. Every case calls the services behind the buttons: `OmsOrdersService.revertDelivery`
  * (order page "Revert delivery"), `CodRecordsService.setStatus` (COD status buttons) and
@@ -117,7 +117,7 @@ export function m102Cases(prisma: PrismaClient): Case[] {
           assert.equal(res.status, 'shipped');
 
           const order = await prisma.omsOrder.findUniqueOrThrow({ where: { id: f.orderId } });
-          assert.equal(order.status, 'shipped', 'D-112: the revert target stays Shipped until M1-01');
+          assert.equal(order.status, 'shipped', 'D-126: the revert target stays Shipped until M1-01');
           assert.equal(order.deliveredAt, null, 'delivery time cleared');
           const rec = await prisma.codRecord.findUniqueOrThrow({ where: { id: f.codRecordId } });
           assert.equal(rec.status, 'invalidated', 'the Pending COD is invalidated (FIN-0044)');
@@ -129,7 +129,7 @@ export function m102Cases(prisma: PrismaClient): Case[] {
       },
     },
     {
-      name: 'M1-02 D-112 a wh_operator may not revert a delivery (403) and nothing changes',
+      name: 'M1-02 D-126 a wh_operator may not revert a delivery (403) and nothing changes',
       run: async () => {
         const f = await createDeliveredCodOrder(prisma, { codAmount: '24.00' });
         try {

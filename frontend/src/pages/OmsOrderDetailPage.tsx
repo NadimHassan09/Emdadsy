@@ -364,7 +364,7 @@ export function OmsOrderDetailPage() {
   const stage = order ? orderOperationalStage(order) : null;
   const canCancelShipment = order.status === 'ready_to_ship' && stage === 'shipping_confirmation';
   const canRollbackReturn = order.status === 'returned';
-  // D-112 (D-007): reverting a delivery invalidates the COD, a finance write.
+  // D-126 (D-007): reverting a delivery invalidates the COD, a finance write.
   const canRevertDelivery = commercial === 'delivered' && hasFinanceLevel(user?.role, 'write');
   // M1-02: an Available (or locked) COD refuses the revert; say why before the admin types a reason.
   const revertBlockedReason = deliveryRevertBlock(order?.codStatus);

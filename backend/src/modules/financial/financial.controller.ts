@@ -11,6 +11,7 @@ import {
   Res,
   UseGuards,
 } from '@nestjs/common';
+import { RetiredByGoLive } from '../../common/finance/go-live-switch';
 import type { Response } from 'express';
 
 import { CurrentUser } from '../../common/auth/current-user.decorator';
@@ -58,6 +59,7 @@ export class FinancialController {
 
   /** Audit (dryRun, default) or repair pending balances and COD USD amounts. Super admin only. */
   @Post('accounts/reconcile')
+  @RetiredByGoLive()
   reconcile(@CurrentUser() user: AuthPrincipal, @Body() body: { dryRun?: boolean }) {
     if (user.role !== 'super_admin') {
       throw new ForbiddenException('Only a super admin can reconcile finance accounts.');
@@ -109,6 +111,8 @@ export class FinancialController {
   }
 
   @Post('transactions/adjustment')
+
+  @RetiredByGoLive()
   createAdjustment(
     @Body() dto: PostManualAdjustmentDto,
     @CurrentUser() user: AuthPrincipal,
@@ -125,6 +129,8 @@ export class FinancialController {
   }
 
   @Post('cod/:id/confirm-collection')
+
+  @RetiredByGoLive()
   confirmCodCollection(
     @Param('id', ParseUuidLoosePipe) id: string,
     @Body() dto: ConfirmCodCollectionDto,
@@ -134,6 +140,8 @@ export class FinancialController {
   }
 
   @Post('cod/:id/confirm-remittance')
+
+  @RetiredByGoLive()
   confirmCodRemittance(
     @Param('id', ParseUuidLoosePipe) id: string,
     @Body() dto: ConfirmCodRemittanceDto,
@@ -156,6 +164,8 @@ export class FinancialController {
   }
 
   @Patch('payouts/:id/review')
+
+  @RetiredByGoLive()
   reviewPayout(
     @Param('id', ParseUuidLoosePipe) id: string,
     @Body() dto: ReviewPayoutDto,
@@ -165,6 +175,8 @@ export class FinancialController {
   }
 
   @Post('payouts/:id/record-paid')
+
+  @RetiredByGoLive()
   recordPayoutPaid(
     @Param('id', ParseUuidLoosePipe) id: string,
     @Body() dto: RecordPayoutPaidDto,
@@ -179,6 +191,8 @@ export class FinancialController {
   }
 
   @Put('policies/:key')
+
+  @RetiredByGoLive()
   updatePolicy(
     @Param('key') key: string,
     @Body() dto: UpdateFinancialPolicyDto,
@@ -226,6 +240,7 @@ export class FinancialController {
 
   /** B12 — Compare carrier statement rows to EMDAD shipments (gated by carrier_reconciliation_enabled). */
   @Post('float/reconcile')
+  @RetiredByGoLive()
   reconcileCarrierStatement(
     @Body()
     body: {

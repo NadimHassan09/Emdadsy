@@ -1,7 +1,7 @@
 import type { OmsCodStatus } from '../api/oms';
 
 /**
- * M1-02 / D-112: why "Revert delivery" is refused because of the order's COD, or null when it may go ahead.
+ * M1-02 / D-126: why "Revert delivery" is refused because of the order's COD, or null when it may go ahead.
  * The order carries the legacy COD field derived from the COD record (`collected` = Available,
  * `remitted` = paid out, `settled`). The server refuses the same cases; this only explains them first.
  */

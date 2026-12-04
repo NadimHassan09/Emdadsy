@@ -2649,7 +2649,7 @@ export class OmsOrdersService {
       throw new BadRequestException('A reason is required to revert delivery.');
     }
 
-    // D-112 (D-007): a revert invalidates the COD, a finance write: super_admin, wh_manager, finance.
+    // D-126 (D-007): a revert invalidates the COD, a finance write: super_admin, wh_manager, finance.
     assertFinanceLevel(user, 'write');
     const existing = await this.resolveOrder(id, user);
     assertOmsTransition(existing.status, 'delivery_revert', 'admin');
