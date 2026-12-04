@@ -3220,7 +3220,7 @@
       "id": "FIN-0069",
       "kind": "leaf",
       "title": "Operational gate consistent with \"every client has a plan\"",
-      "status": "in-progress",
+      "status": "done",
       "parent": "FIN-0060",
       "dependsOn": [
         "FIN-0061",
@@ -3263,6 +3263,15 @@
           "script": "test:integration:finance",
           "cases": [
             "FIN-0069 an active company with an active plan may operate without a current cycle; without a plan it may not"
+          ]
+        },
+        {
+          "file": "backend/src/integration-tests/finance/finance-m13.cases.ts",
+          "kind": "integration",
+          "gate": "backend-db",
+          "script": "test:integration:finance",
+          "cases": [
+            "FIN-0069 after go-live the gate is the active plan; the old ledger account decides nothing"
           ]
         }
       ],
@@ -4840,7 +4849,7 @@
       "id": "FIN-0171",
       "kind": "leaf",
       "title": "Cycle invoices stop generating obligations",
-      "status": "analysing",
+      "status": "done",
       "parent": "FIN-0091",
       "dependsOn": [],
       "classification": "partial",
@@ -4865,14 +4874,40 @@
         "H-014"
       ],
       "verify": "Finance database suite (gate backend-db, FIN-0007): the retired action is refused / writes nothing; history still readable.",
-      "tests": [],
+      "tests": [
+        {
+          "file": "backend/src/common/finance/go-live-retirement.unit.spec.ts",
+          "kind": "unit",
+          "gate": "backend",
+          "cases": [
+            "FIN-0171 FIN-0172 every invoice and order-charge write is retired; plans and cycles stay"
+          ]
+        },
+        {
+          "file": "backend/src/integration-tests/finance/finance-m13.cases.ts",
+          "kind": "integration",
+          "gate": "backend-db",
+          "script": "test:integration:finance",
+          "cases": [
+            "FIN-0171 after go-live no trigger or cron creates, changes or overdues an invoice"
+          ]
+        },
+        {
+          "file": "frontend/e2e/flows/m13-retirement.spec.ts",
+          "kind": "e2e",
+          "gate": "e2e",
+          "cases": [
+            "FIN-0171 FIN-0172 FIN-0175 FIN-0130 old invoices stay readable; no new invoice can be previewed or created"
+          ]
+        }
+      ],
       "notes": ""
     },
     {
       "id": "FIN-0172",
       "kind": "leaf",
       "title": "On-demand invoices and \"settle from balance\" retired",
-      "status": "analysing",
+      "status": "done",
       "parent": "FIN-0091",
       "dependsOn": [],
       "classification": "partial",
@@ -4895,14 +4930,31 @@
       ],
       "historicalRefs": [],
       "verify": "Finance database suite (gate backend-db, FIN-0007): the retired action is refused / writes nothing; history still readable.",
-      "tests": [],
+      "tests": [
+        {
+          "file": "backend/src/common/finance/go-live-retirement.unit.spec.ts",
+          "kind": "unit",
+          "gate": "backend",
+          "cases": [
+            "FIN-0171 FIN-0172 every invoice and order-charge write is retired; plans and cycles stay"
+          ]
+        },
+        {
+          "file": "frontend/e2e/flows/m13-retirement.spec.ts",
+          "kind": "e2e",
+          "gate": "e2e",
+          "cases": [
+            "FIN-0171 FIN-0172 FIN-0175 FIN-0130 old invoices stay readable; no new invoice can be previewed or created"
+          ]
+        }
+      ],
       "notes": ""
     },
     {
       "id": "FIN-0173",
       "kind": "leaf",
       "title": "Ledger balances no longer written or used for new obligations",
-      "status": "analysing",
+      "status": "done",
       "parent": "FIN-0091",
       "dependsOn": [],
       "classification": "partial",
@@ -4927,14 +4979,40 @@
         "H-013"
       ],
       "verify": "Finance database suite (gate backend-db, FIN-0007): the retired action is refused / writes nothing; history still readable.",
-      "tests": [],
+      "tests": [
+        {
+          "file": "backend/src/common/finance/go-live-retirement.unit.spec.ts",
+          "kind": "unit",
+          "gate": "backend",
+          "cases": [
+            "FIN-0173 FIN-0174 every ledger and payout write is retired; carrier costs stay"
+          ]
+        },
+        {
+          "file": "backend/src/integration-tests/finance/finance-m13.cases.ts",
+          "kind": "integration",
+          "gate": "backend-db",
+          "script": "test:integration:finance",
+          "cases": [
+            "FIN-0173 FIN-0175 after go-live reading a ledger creates none and no balance or transaction is written"
+          ]
+        },
+        {
+          "file": "frontend/e2e/flows/m13-retirement.spec.ts",
+          "kind": "e2e",
+          "gate": "e2e",
+          "cases": [
+            "FIN-0173 FIN-0174 FIN-0145 the client finances page keeps the history and offers no payout request"
+          ]
+        }
+      ],
       "notes": ""
     },
     {
       "id": "FIN-0174",
       "kind": "leaf",
       "title": "Client payout requests retired",
-      "status": "analysing",
+      "status": "done",
       "parent": "FIN-0091",
       "dependsOn": [],
       "classification": "partial",
@@ -4957,14 +5035,39 @@
       ],
       "historicalRefs": [],
       "verify": "Finance database suite (gate backend-db, FIN-0007): the retired action is refused / writes nothing; history still readable.",
-      "tests": [],
+      "tests": [
+        {
+          "file": "backend/src/common/finance/go-live-retirement.unit.spec.ts",
+          "kind": "unit",
+          "gate": "backend",
+          "cases": [
+            "FIN-0173 FIN-0174 every ledger and payout write is retired; carrier costs stay"
+          ]
+        },
+        {
+          "file": "client-frontend/src/lib/m13-client-retirement.unit.spec.ts",
+          "kind": "unit",
+          "gate": "client-frontend",
+          "cases": [
+            "FIN-0174 the payout request button is hidden once settlements are live"
+          ]
+        },
+        {
+          "file": "frontend/e2e/flows/m13-retirement.spec.ts",
+          "kind": "e2e",
+          "gate": "e2e",
+          "cases": [
+            "FIN-0173 FIN-0174 FIN-0145 the client finances page keeps the history and offers no payout request"
+          ]
+        }
+      ],
       "notes": ""
     },
     {
       "id": "FIN-0175",
       "kind": "leaf",
       "title": "Retired records readable for reference and audit",
-      "status": "analysing",
+      "status": "done",
       "parent": "FIN-0091",
       "dependsOn": [],
       "classification": "partial",
@@ -4990,14 +5093,40 @@
         "H-014"
       ],
       "verify": "Finance database suite (gate backend-db, FIN-0007): the retired action is refused / writes nothing; history still readable.",
-      "tests": [],
+      "tests": [
+        {
+          "file": "backend/src/integration-tests/finance/finance-m13.cases.ts",
+          "kind": "integration",
+          "gate": "backend-db",
+          "script": "test:integration:finance",
+          "cases": [
+            "FIN-0173 FIN-0175 after go-live reading a ledger creates none and no balance or transaction is written"
+          ]
+        },
+        {
+          "file": "frontend/src/components/finance/m13-legacy-finance.unit.spec.tsx",
+          "kind": "unit",
+          "gate": "frontend",
+          "cases": [
+            "FIN-0130 FIN-0175 with the switch on history stays readable and creation pages are gone"
+          ]
+        },
+        {
+          "file": "frontend/e2e/flows/m13-retirement.spec.ts",
+          "kind": "e2e",
+          "gate": "e2e",
+          "cases": [
+            "FIN-0171 FIN-0172 FIN-0175 FIN-0130 old invoices stay readable; no new invoice can be previewed or created"
+          ]
+        }
+      ],
       "notes": ""
     },
     {
       "id": "FIN-0212",
       "kind": "leaf",
       "title": "Go-live switch: settlements replace invoices, ledger and payouts in one release",
-      "status": "in-progress",
+      "status": "done",
       "parent": "FIN-0090",
       "dependsOn": [],
       "classification": "missing",
@@ -5012,17 +5141,27 @@
         {
           "type": "requirement",
           "evidence": "owner",
-          "ref": "PLAN.md R1 (answered, owner P9, 2026-12-02)",
-          "text": "Yes: settlements are built behind an off-by-default switch, turned on together with the retirement at a go-live date the owner chooses."
+          "ref": "PLAN.md R1 (approved P9)",
+          "text": "Build settlements behind an off-by-default switch, turned on together with the retirement at a go-live the owner chooses."
         }
       ],
       "decisions": [
         "D-001",
-        "D-070"
+        "D-070",
+        "D-120",
+        "D-123"
       ],
       "historicalRefs": [],
       "verify": "Finance database suite (gate backend-db, FIN-0007): switch off = old flows unchanged and no settlement routes; switch on = settlement routes on and retired writes refused.",
       "tests": [
+        {
+          "file": "backend/src/common/finance/go-live-retirement.unit.spec.ts",
+          "kind": "unit",
+          "gate": "backend",
+          "cases": [
+            "FIN-0212 off by default the old flows write; on, they are refused"
+          ]
+        },
         {
           "file": "backend/src/modules/settlements/settlements.m10a.unit.spec.ts",
           "kind": "unit",
@@ -6629,7 +6768,7 @@
       "id": "FIN-0130",
       "kind": "leaf",
       "title": "Retire obsolete admin finance pages",
-      "status": "analysing",
+      "status": "in-progress",
       "parent": "FIN-0120",
       "dependsOn": [
         "FIN-0091",
@@ -6656,7 +6795,25 @@
       ],
       "historicalRefs": [],
       "verify": "Route tests.",
-      "tests": [],
+      "tests": [
+        {
+          "file": "frontend/src/components/finance/m13-legacy-finance.unit.spec.tsx",
+          "kind": "unit",
+          "gate": "frontend",
+          "cases": [
+            "FIN-0130 with the switch off the old pages are unchanged",
+            "FIN-0130 FIN-0175 with the switch on history stays readable and creation pages are gone"
+          ]
+        },
+        {
+          "file": "frontend/e2e/flows/m13-retirement.spec.ts",
+          "kind": "e2e",
+          "gate": "e2e",
+          "cases": [
+            "FIN-0171 FIN-0172 FIN-0175 FIN-0130 old invoices stay readable; no new invoice can be previewed or created"
+          ]
+        }
+      ],
       "notes": ""
     },
     {
@@ -6941,7 +7098,7 @@
       "id": "FIN-0145",
       "kind": "leaf",
       "title": "Retire client invoices and finances (payout) pages",
-      "status": "analysing",
+      "status": "in-progress",
       "parent": "FIN-0140",
       "dependsOn": [
         "FIN-0091",
@@ -6967,7 +7124,24 @@
       ],
       "historicalRefs": [],
       "verify": "Route tests.",
-      "tests": [],
+      "tests": [
+        {
+          "file": "client-frontend/src/lib/m13-client-retirement.unit.spec.ts",
+          "kind": "unit",
+          "gate": "client-frontend",
+          "cases": [
+            "FIN-0145 the invoices and finances routes show the read-only history notice"
+          ]
+        },
+        {
+          "file": "frontend/e2e/flows/m13-retirement.spec.ts",
+          "kind": "e2e",
+          "gate": "e2e",
+          "cases": [
+            "FIN-0173 FIN-0174 FIN-0145 the client finances page keeps the history and offers no payout request"
+          ]
+        }
+      ],
       "notes": ""
     },
     {

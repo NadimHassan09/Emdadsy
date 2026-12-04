@@ -1,4 +1,5 @@
 import { lazy, type ReactNode } from 'react';
+import { LegacyHistory, RetiredPage } from './components/finance/LegacyFinance';
 import { createBrowserRouter, Navigate } from 'react-router-dom';
 
 import { RequireAuth } from './auth/RequireAuth';
@@ -227,14 +228,14 @@ export const router = createBrowserRouter([
       { path: 'clients/:id', element: <CompanyDetailPage /> },
       { path: 'forms', element: <FormsPage /> },
       { path: 'finance', element: <Navigate to="/finance/overview" replace /> },
-      { path: 'finance/overview', element: <FinancialOverviewPage /> },
-      { path: 'finance/accounts', element: <ClientAccountsPage /> },
-      { path: 'finance/transactions', element: <FinancialTransactionsPage /> },
-      { path: 'finance/cod', element: <CodFinancialPage /> },
-      { path: 'finance/payouts', element: <PayoutManagementPage /> },
+      { path: 'finance/overview', element: <LegacyHistory><FinancialOverviewPage /></LegacyHistory> },
+      { path: 'finance/accounts', element: <LegacyHistory><ClientAccountsPage /></LegacyHistory> },
+      { path: 'finance/transactions', element: <LegacyHistory><FinancialTransactionsPage /></LegacyHistory> },
+      { path: 'finance/cod', element: <LegacyHistory><CodFinancialPage /></LegacyHistory> },
+      { path: 'finance/payouts', element: <LegacyHistory><PayoutManagementPage /></LegacyHistory> },
       { path: 'finance/carrier-costs', element: <CarrierCostsPage /> },
-      { path: 'finance/float', element: <FloatReconciliationPage /> },
-      { path: 'finance/policies', element: <FinancialSettingsPage /> },
+      { path: 'finance/float', element: <RetiredPage><FloatReconciliationPage /></RetiredPage> },
+      { path: 'finance/policies', element: <RetiredPage><FinancialSettingsPage /></RetiredPage> },
       { path: 'finance/needs-attention', element: <NeedsAttentionPage /> },
       { path: 'finance/settlements', element: <SettlementsPage /> },
       { path: 'finance/settlements/dashboard', element: <FinanceDashboardPage /> },
@@ -243,19 +244,19 @@ export const router = createBrowserRouter([
       { path: 'finance/eligibility', element: <EligibleItemsPage /> },
       { path: 'users/custom-roles', element: <CustomRolesPage /> },
       { path: 'billing', element: <Navigate to="/billing/dashboard" replace /> },
-      { path: 'billing/dashboard', element: <BillingDashboardPage /> },
+      { path: 'billing/dashboard', element: <LegacyHistory><BillingDashboardPage /></LegacyHistory> },
       { path: 'billing/plans', element: <BillingPlansPage /> },
       // FIN-0065: the separate New plan page and the templates page are retired.
       { path: 'billing/plans/new', element: <Navigate to="/clients?create=1" replace /> },
       { path: 'billing/plans/:clientId/edit', element: <BillingPlanEditPage /> },
       { path: 'billing/plans/:clientId', element: <BillingPlanDetailPage /> },
       { path: 'billing/templates', element: <Navigate to="/billing/plans" replace /> },
-      { path: 'billing/invoices', element: <BillingInvoicesPage /> },
-      { path: 'billing/invoices/on-demand', element: <BillingOnDemandInvoicePage /> },
+      { path: 'billing/invoices', element: <LegacyHistory><BillingInvoicesPage /></LegacyHistory> },
+      { path: 'billing/invoices/on-demand', element: <LegacyHistory><BillingOnDemandInvoicePage /></LegacyHistory> },
       // Spec alias: INVOICE_REDESIGN_SPEC §5 treats /new as the on-demand create flow.
       { path: 'billing/invoices/new', element: <Navigate to="/billing/invoices/on-demand" replace /> },
-      { path: 'billing/charge-rules', element: <BillingChargeRulesPage /> },
-      { path: 'billing/invoices/:id', element: <BillingInvoiceDetailPage /> },
+      { path: 'billing/charge-rules', element: <RetiredPage><BillingChargeRulesPage /></RetiredPage> },
+      { path: 'billing/invoices/:id', element: <LegacyHistory><BillingInvoiceDetailPage /></LegacyHistory> },
       { path: 'users', element: <Navigate to="/users/warehouse_users" replace /> },
       { path: 'users/warehouse_users', element: <WarehouseUsersPage /> },
       { path: 'users/warehouse_users/:id', element: <WarehouseUserDetailPage /> },

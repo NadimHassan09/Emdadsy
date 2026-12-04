@@ -38,5 +38,21 @@ export class SettlementsEnabledGuard implements CanActivate {
   }
 }
 
+/** FIN-0173: the old invoice and ledger rows are written only while the switch is off. */
+export function legacyLedgerLive(): boolean {
+  return !settlementsEnabled();
+}
+
+@Injectable()
+export class LegacyFinanceWriteGuard implements CanActivate {
+  canActivate(): boolean {
+    assertLegacyFinanceWritable();
+    return true;
+  }
+}
+
+/** FIN-0171..FIN-0174 (D-120): a retired write route; refused once settlements are live. */
+export const RetiredByGoLive = () => UseGuards(LegacyFinanceWriteGuard);
+
 /** Class or route decorator: the route exists only while the switch is on. */
 export const RequiresSettlements = () => UseGuards(SettlementsEnabledGuard);

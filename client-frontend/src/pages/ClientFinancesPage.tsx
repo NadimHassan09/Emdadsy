@@ -2,6 +2,7 @@ import { useState, type ReactElement, type FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Alert, Badge, Button, Card, Input, Modal, Skeleton } from '@ds';
 
+import { useLegacyFinanceRetired } from '../components/LegacyFinanceNotice';
 import { isClientArabic } from '../lib/client-ui-language';
 import { ClientFinancesService } from '../services/clientFinancesService';
 
@@ -10,6 +11,7 @@ function t(en: string, ar: string, isAr: boolean): string {
 }
 
 export function ClientFinancesPage(): ReactElement {
+  const legacyRetired = useLegacyFinanceRetired();
   const isAr = isClientArabic();
   const qc = useQueryClient();
 
@@ -159,13 +161,15 @@ export function ClientFinancesPage(): ReactElement {
           </p>
         </div>
 
-        <Button
-          variant="primary"
-          onClick={handleOpenPayoutModal}
-          disabled={!account || Number(account.availableBalance) <= 0}
-        >
-          {t('Request Payout', 'طلب سحب رصيد', isAr)}
-        </Button>
+        {legacyRetired ? null : (
+          <Button
+            variant="primary"
+            onClick={handleOpenPayoutModal}
+            disabled={!account || Number(account.availableBalance) <= 0}
+          >
+            {t('Request Payout', 'طلب سحب رصيد', isAr)}
+          </Button>
+        )}
       </div>
 
       {payoutSuccess ? (

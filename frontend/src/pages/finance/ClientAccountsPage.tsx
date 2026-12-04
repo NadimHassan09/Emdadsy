@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react';
+import { useLegacyFinanceRetired } from '../../components/finance/LegacyFinance';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { Alert, Badge, Button, Card, Input, Modal, Skeleton } from '@ds';
@@ -8,6 +9,7 @@ import { FinanceNav } from '../../components/finance/FinanceNav';
 import { FinanceApi } from '../../api/finance';
 
 export function ClientAccountsPage() {
+  const legacyRetired = useLegacyFinanceRetired();
   const qc = useQueryClient();
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
@@ -79,9 +81,11 @@ export function ClientAccountsPage() {
     >
       <FinanceNav
         actions={
+          legacyRetired ? undefined : (
           <Button variant="primary" onClick={() => handleOpenAdjustment()}>
             + Manual Adjustment
           </Button>
+          )
         }
       />
 
@@ -166,6 +170,7 @@ export function ClientAccountsPage() {
                     </td>
                     <td className="px-4 py-3 text-right">
                       <div className="flex items-center justify-end gap-2">
+                        {legacyRetired ? null : (
                         <Button
                           size="sm"
                           variant="secondary"
@@ -173,6 +178,7 @@ export function ClientAccountsPage() {
                         >
                           Adjust
                         </Button>
+                        )}
                         <Link
                           to={`/finance/transactions?companyId=${acc.companyId}`}
                           className="inline-flex h-8 items-center justify-center rounded px-2.5 text-xs font-semibold text-brand-600 hover:bg-brand-50 dark:hover:bg-brand-950/40"

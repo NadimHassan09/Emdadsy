@@ -1,3 +1,4 @@
+import { assertLegacyFinanceWritable, legacyLedgerLive } from '../../common/finance/go-live-switch';
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { readManagedUsdToSypRate, sumToUsd, toAccountAmount } from './account-currency';
@@ -16,6 +17,15 @@ export class FinancialAccountsService {
       where: { companyId },
     });
     if (existing) return existing;
+    // FIN-0173 / FIN-0175: after go-live, reading history never creates a ledger account.
+    if (!legacyLedgerLive()) {
+      const zero = new Prisma.Decimal(0);
+      return {
+        id: '', companyId, currentBalance: zero, availableBalance: zero, pendingBalance: zero, payoutLocked: zero,
+        totalCredits: zero, totalDebits: zero, currency: 'USD', status: 'active', lastTransactionAt: null,
+        createdAt: new Date(0), updatedAt: new Date(0),
+      } as unknown as Awaited<ReturnType<Prisma.TransactionClient['clientFinancialAccount']['create']>>;
+    }
 
     return client.clientFinancialAccount.create({
       data: {
@@ -58,6 +68,7 @@ export class FinancialAccountsService {
     },
     tx?: Prisma.TransactionClient,
   ) {
+    assertLegacyFinanceWritable();
     const client = tx ?? this.prisma;
     await this.ensureAccount(companyId, client);
 

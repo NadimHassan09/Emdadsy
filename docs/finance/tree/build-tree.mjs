@@ -123,7 +123,15 @@ const STATUS = {
   'FIN-0104': 'in-progress',
   'FIN-0105': 'in-progress',
   'FIN-0106': 'in-progress',
-  'FIN-0212': 'in-progress',
+  'FIN-0212': 'done',
+  // Milestone 13: retirement and go-live
+  'FIN-0171': 'done',
+  'FIN-0172': 'done',
+  'FIN-0173': 'done',
+  'FIN-0174': 'done',
+  'FIN-0175': 'done',
+  'FIN-0130': 'in-progress', // waits on its parent dependency FIN-0091 (closed at M16)
+  'FIN-0145': 'in-progress',
   // Milestone 11: pages whose dependencies are done are done; the rest wait on part B / M9 / M13.
   'FIN-0123': 'done',
   'FIN-0124': 'done',
@@ -174,7 +182,7 @@ const STATUS = {
   'FIN-0065': 'done',
   'FIN-0066': 'done',
   'FIN-0068': 'done',
-  'FIN-0069': 'in-progress',
+  'FIN-0069': 'done',
   'FIN-0070': 'done',
   'FIN-0082': 'done',
   'FIN-0083': 'done',
@@ -302,7 +310,47 @@ const M9RULES = 'backend/src/modules/finance/eligibility/eligibility-rules.unit.
 const db9 = (cases) => ({ ...db(cases), file: 'backend/src/integration-tests/finance/finance-m9.cases.ts' });
 const M9FE = 'frontend/src/pages/finance/m9-eligible-items.unit.spec.tsx';
 const flow9 = (cases) => ({ file: 'frontend/e2e/flows/m9-eligible-items.spec.ts', kind: 'e2e', gate: 'e2e', cases });
+const M13U = 'backend/src/common/finance/go-live-retirement.unit.spec.ts';
+const db13 = (cases) => ({ ...db(cases), file: 'backend/src/integration-tests/finance/finance-m13.cases.ts' });
+const M13FE = 'frontend/src/components/finance/m13-legacy-finance.unit.spec.tsx';
+const M13CL = 'client-frontend/src/lib/m13-client-retirement.unit.spec.ts';
+const flow13 = (cases) => ({ file: 'frontend/e2e/flows/m13-retirement.spec.ts', kind: 'e2e', gate: 'e2e', cases });
+const F13A = 'FIN-0171 FIN-0172 FIN-0175 FIN-0130 old invoices stay readable; no new invoice can be previewed or created';
+const F13B = 'FIN-0173 FIN-0174 FIN-0145 the client finances page keeps the history and offers no payout request';
 const TESTS = {
+  // ---- Milestone 13 (retirement and go-live)
+  'FIN-0171': [
+    unit(M13U, ['FIN-0171 FIN-0172 every invoice and order-charge write is retired; plans and cycles stay']),
+    db13(['FIN-0171 after go-live no trigger or cron creates, changes or overdues an invoice']),
+    flow13([F13A]),
+  ],
+  'FIN-0172': [unit(M13U, ['FIN-0171 FIN-0172 every invoice and order-charge write is retired; plans and cycles stay']), flow13([F13A])],
+  'FIN-0173': [
+    unit(M13U, ['FIN-0173 FIN-0174 every ledger and payout write is retired; carrier costs stay']),
+    db13(['FIN-0173 FIN-0175 after go-live reading a ledger creates none and no balance or transaction is written']),
+    flow13([F13B]),
+  ],
+  'FIN-0174': [
+    unit(M13U, ['FIN-0173 FIN-0174 every ledger and payout write is retired; carrier costs stay']),
+    { file: M13CL, kind: 'unit', gate: 'client-frontend', cases: ['FIN-0174 the payout request button is hidden once settlements are live'] },
+    flow13([F13B]),
+  ],
+  'FIN-0175': [
+    db13(['FIN-0173 FIN-0175 after go-live reading a ledger creates none and no balance or transaction is written']),
+    { file: M13FE, kind: 'unit', gate: 'frontend', cases: ['FIN-0130 FIN-0175 with the switch on history stays readable and creation pages are gone'] },
+    flow13([F13A]),
+  ],
+  'FIN-0130': [
+    { file: M13FE, kind: 'unit', gate: 'frontend', cases: [
+      'FIN-0130 with the switch off the old pages are unchanged',
+      'FIN-0130 FIN-0175 with the switch on history stays readable and creation pages are gone',
+    ] },
+    flow13([F13A]),
+  ],
+  'FIN-0145': [
+    { file: M13CL, kind: 'unit', gate: 'client-frontend', cases: ['FIN-0145 the invoices and finances routes show the read-only history notice'] },
+    flow13([F13B]),
+  ],
   // ---- Milestone 7 (cancellation and revert)
   'FIN-0181': [
     u7(['FIN-0181 a staff cancel without a reason (or with fewer than 3 characters) is refused']),
@@ -757,6 +805,7 @@ const TESTS = {
     ]),
   ],
   'FIN-0212': [
+    unit(M13U, ['FIN-0212 off by default the old flows write; on, they are refused']),
     M10U([
       'FIN-0212 the switch is off unless set to true/1/yes/on',
       'FIN-0212 off: settlement routes answer 404 and old finance writes stay allowed',
@@ -915,6 +964,7 @@ const TESTS = {
       'FIN-0069 a restricted company is still refused (expired cycle without renewal)',
     ] },
     M8DB(['FIN-0069 an active company with an active plan may operate without a current cycle; without a plan it may not']),
+    db13(['FIN-0069 after go-live the gate is the active plan; the old ledger account decides nothing']),
   ],
   'FIN-0070': [{ file: M8RULES, kind: 'unit', gate: 'backend', cases: [
     'FIN-0070 10% of a collected $100 COD is $10',
@@ -2416,8 +2466,8 @@ leaf('FIN-0212', 'FIN-0090', 'Go-live switch: settlements replace invoices, ledg
   why: 'D-001 requires no period without a system of record; the settlement engine is built over several milestones.',
   expected: 'Settlement features are built behind a server-side switch that is off by default; switching it on also switches off the retired flows (FIN-0171..FIN-0174) in the same deploy; the go-live date is the owner\'s call.',
   affects: ['SVC.settlements', 'SVC.billing-invoices', 'SVC.financial-ledger'],
-  facts: [q('Approve building settlements behind an off-by-default switch, turned on together with the retirement at a go-live you choose?', 'PLAN.md R1')],
-  decisions: ['D-001', 'D-070'],
+  facts: [req('Build settlements behind an off-by-default switch, turned on together with the retirement at a go-live the owner chooses.', 'PLAN.md R1 (approved P9)')],
+  decisions: ['D-001', 'D-070', 'D-120', 'D-123'],
   verify: DB + ': switch off = old flows unchanged and no settlement routes; switch on = settlement routes on and retired writes refused.',
 });
 

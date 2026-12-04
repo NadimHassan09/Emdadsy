@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useLegacyFinanceRetired } from '../../components/finance/LegacyFinance';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Alert, Badge, Button, Card, Input, Modal, Skeleton } from '@ds';
 
@@ -7,6 +8,7 @@ import { FinanceNav } from '../../components/finance/FinanceNav';
 import { FinanceApi, type ClientPayoutRow } from '../../api/finance';
 
 export function PayoutManagementPage() {
+  const legacyRetired = useLegacyFinanceRetired();
   const qc = useQueryClient();
   const [status, setStatus] = useState<string>('');
   const [page, setPage] = useState<number>(1);
@@ -174,7 +176,7 @@ export function PayoutManagementPage() {
                     </td>
                     <td className="px-4 py-3 text-right">
                       <div className="flex items-center justify-end gap-1">
-                        {row.status === 'requested' ? (
+                        {!legacyRetired && row.status === 'requested' ? (
                           <>
                             <Button
                               size="sm"
@@ -198,7 +200,7 @@ export function PayoutManagementPage() {
                           </>
                         ) : null}
 
-                        {row.status === 'approved' || row.status === 'requested' ? (
+                        {!legacyRetired && (row.status === 'approved' || row.status === 'requested') ? (
                           <Button
                             size="sm"
                             variant="secondary"

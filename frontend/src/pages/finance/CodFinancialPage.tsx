@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useLegacyFinanceRetired } from '../../components/finance/LegacyFinance';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Alert, Badge, Button, Card, Input, Modal, Skeleton } from '@ds';
 
@@ -7,6 +8,7 @@ import { FinanceNav } from '../../components/finance/FinanceNav';
 import { FinanceApi, type CodFinancialRow } from '../../api/finance';
 
 export function CodFinancialPage() {
+  const legacyRetired = useLegacyFinanceRetired();
   const qc = useQueryClient();
   const [search, setSearch] = useState('');
   const [status, setStatus] = useState('');
@@ -204,7 +206,7 @@ export function CodFinancialPage() {
                     </td>
                     <td className="px-4 py-3 text-right">
                       <div className="flex items-center justify-end gap-1">
-                        {!row.carrierCollectedAt ? (
+                        {!legacyRetired && !row.carrierCollectedAt ? (
                           <Button
                             size="sm"
                             variant="secondary"
@@ -217,7 +219,7 @@ export function CodFinancialPage() {
                           </Button>
                         ) : null}
 
-                        {!row.carrierRemittedAt ? (
+                        {!legacyRetired && !row.carrierRemittedAt ? (
                           <Button
                             size="sm"
                             variant="primary"

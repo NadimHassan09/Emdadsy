@@ -1201,3 +1201,46 @@ Rules:
   the items ready to settle from the eligibility source with checkboxes to add them; until part B
   (FIN-0094) the source is empty and the panel says so.
 - Approved by / date: delegated by the owner's working rule D-024, 2026-12-04.
+
+## D-120 Milestone 13: what the go-live switch retires
+- Status: approved
+- Date proposed: 2026-12-04
+- Tree nodes: FIN-0171, FIN-0172, FIN-0173, FIN-0174, FIN-0212
+- Decision: with `FINANCE_SETTLEMENTS_ENABLED` on, every invoice, charge-rule,
+  order-charge, on-demand, ledger adjustment, COD collection and remittance confirmation, payout,
+  financial policy and float-reconciliation write answers 403. Invoice recalculation, cycle-invoice
+  finalising and the overdue processor do nothing. Order flows keep working and no longer touch the
+  old ledger's pending balance. Billing plans and subscription cycles stay (FIN-0082), as does "mark
+  carrier cost paid" (what Emdad owes carriers is not a client obligation). GET routes stay, and
+  reading a client without a ledger account creates none.
+- Approved by / date: delegated by the owner's working rule D-024, 2026-12-04.
+
+## D-121 Milestone 13: old pages become read-only history
+- Status: approved
+- Date proposed: 2026-12-04
+- Tree nodes: FIN-0130, FIN-0145, FIN-0175
+- Decision: with the switch on, old invoice, ledger, payout and
+  COD-finance pages (admin and client) stay readable with a "Read-only history" notice and without
+  write buttons; the on-demand page keeps only the storage information; charge rules, float
+  reconciliation and financial settings show a "retired" notice. Nothing is deleted. Menu entries
+  stay so history can be reached. With the switch off every page is unchanged.
+- Approved by / date: delegated by the owner's working rule D-024, 2026-12-04.
+
+## D-122 Milestone 13: the operational gate after go-live
+- Status: approved
+- Date proposed: 2026-12-04
+- Tree nodes: FIN-0069
+- Decision: with the switch on, a client may operate when it is active and has
+  an active plan; the `cutover_active` ledger-account branch is not read. With the switch off the
+  gate is unchanged.
+- Approved by / date: delegated by the owner's working rule D-024, 2026-12-04.
+
+## D-123 Production go-live waits for the owner
+- Status: approved
+- Date proposed: 2026-12-04
+- Tree nodes: FIN-0212
+- Decision: Milestone 13 does not turn the switch on for production or
+  staging; the default stays off (only the throwaway e2e and walkthrough stacks turn it on). Going
+  live waits for the owner's date and for the historical first-settlement plan (PLAN section 9),
+  which must be prepared and approved first.
+- Approved by / date: delegated by the owner's working rule D-024, 2026-12-04.

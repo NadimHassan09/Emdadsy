@@ -1,3 +1,4 @@
+import { legacyLedgerLive } from '../../common/finance/go-live-switch';
 import { Injectable, Logger } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
 import { BillingInvoiceStatus } from '@prisma/client';
@@ -38,6 +39,8 @@ export class BillingInvoiceOverdueProcessorService {
   }
 
   async processOverdueInvoices(): Promise<number> {
+    // FIN-0171: after go-live old invoices are history; nothing turns them overdue or restricts a client.
+    if (!legacyLedgerLive()) return 0;
     const now = new Date();
     const unpaidInvoices = await this.prisma.invoice.findMany({
       where: {

@@ -5,11 +5,11 @@
 | Status | Leaves | All nodes |
 | --- | --- | --- |
 | proposed | 0 | 19 |
-| analysing | 19 | 19 |
+| analysing | 12 | 12 |
 | needs-decision | 0 | 0 |
 | ready | 0 | 0 |
 | in-progress | 20 | 20 |
-| done | 99 | 100 |
+| done | 106 | 107 |
 | dropped | 6 | 7 |
 | **total** | **144** | **165** |
 
@@ -27,8 +27,6 @@ _None._
 
 ## In progress (20)
 
-- FIN-0069 Operational gate consistent with "every client has a plan"
-- FIN-0212 Go-live switch: settlements replace invoices, ledger and payouts in one release
 - FIN-0095 Admin adds and removes eligible lines
 - FIN-0096 Custom and correction lines with reason and audit
 - FIN-0097 Net calculation and sign convention
@@ -45,10 +43,12 @@ _None._
 - FIN-0121 Finance dashboard without double counting
 - FIN-0218 Settlement export (admin and client)
 - FIN-0128 Admin COD page per target
+- FIN-0130 Retire obsolete admin finance pages
 - FIN-0141 Client settlements list and detail (Issued and Settled only)
 - FIN-0142 Client statement views reconcile like the admin views
+- FIN-0145 Retire client invoices and finances (payout) pages
 
-## Done (100)
+## Done (107)
 
 - FIN-0002 Finance permissions enforced by the backend
 - FIN-0003 Client responses never contain carrier cost, margin or drafts
@@ -103,6 +103,7 @@ _None._
 - FIN-0066 Redesigned admin plan form
 - FIN-0068 Plan change during a cycle
 - FIN-0215 Suspended company: client portal read only, no new orders
+- FIN-0069 Operational gate consistent with "every client has a plan"
 - FIN-0070 COD percentage fee
 - FIN-0076 "Left the warehouse" transition for OMS and outbound
 - FIN-0181 Mandatory reason on every staff cancel path
@@ -126,6 +127,12 @@ _None._
 - FIN-0081 Returned OMS: fees only, after the return is received
 - FIN-0082 Subscription cycles accumulate until settled, never twice
 - FIN-0083 Subscription while the plan is inactive or the company suspended
+- FIN-0171 Cycle invoices stop generating obligations
+- FIN-0172 On-demand invoices and "settle from balance" retired
+- FIN-0173 Ledger balances no longer written or used for new obligations
+- FIN-0174 Client payout requests retired
+- FIN-0175 Retired records readable for reference and audit
+- FIN-0212 Go-live switch: settlements replace invoices, ledger and payouts in one release
 - FIN-0092 Settlement and line data model with source and rule snapshot
 - FIN-0093 Database guarantees an item is in at most one settlement
 - FIN-0123 Settlement list with client and status filters

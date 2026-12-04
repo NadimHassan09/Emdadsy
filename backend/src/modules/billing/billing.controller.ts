@@ -12,6 +12,7 @@ import {
   Res,
   UseGuards,
 } from '@nestjs/common';
+import { RetiredByGoLive } from '../../common/finance/go-live-switch';
 import type { Response } from 'express';
 
 import { CurrentUser } from '../../common/auth/current-user.decorator';
@@ -197,6 +198,8 @@ export class BillingController {
   }
 
   @Post('invoices/ad-hoc')
+
+  @RetiredByGoLive()
   @UseGuards(InternalAdminGuard)
   createAdHocInvoice(
     @CurrentUser() user: AuthPrincipal,
@@ -212,6 +215,8 @@ export class BillingController {
   }
 
   @Put('charge-rules/:companyId')
+
+  @RetiredByGoLive()
   @UseGuards(InternalAdminGuard)
   saveChargeRules(
     @CurrentUser() user: AuthPrincipal,
@@ -222,18 +227,24 @@ export class BillingController {
   }
 
   @Post('invoices/on-demand/preview')
+
+  @RetiredByGoLive()
   @UseGuards(InternalAdminGuard)
   previewOnDemand(@CurrentUser() user: AuthPrincipal, @Body() dto: OnDemandInvoiceDto) {
     return this.onDemand.preview(user, dto);
   }
 
   @Post('invoices/on-demand')
+
+  @RetiredByGoLive()
   @UseGuards(InternalAdminGuard)
   createOnDemand(@CurrentUser() user: AuthPrincipal, @Body() dto: OnDemandInvoiceDto) {
     return this.onDemand.createOnDemand(user, dto);
   }
 
   @Post('invoices/:id/settle')
+
+  @RetiredByGoLive()
   @UseGuards(InternalAdminGuard)
   settleInvoice(@CurrentUser() user: AuthPrincipal, @Param('id', ParseUuidLoosePipe) id: string) {
     return this.onDemand.settleFromBalance(user, id);
@@ -245,6 +256,8 @@ export class BillingController {
   }
 
   @Patch('invoices/:id/order-items/:orderItemId')
+
+  @RetiredByGoLive()
   @UseGuards(InternalAdminGuard)
   updateInvoiceOrderItem(
     @CurrentUser() user: AuthPrincipal,
@@ -257,6 +270,7 @@ export class BillingController {
 
   /** Idempotent repair: rebuild the invoice header total from its lines. */
   @Post('invoices/:id/recompute-totals')
+  @RetiredByGoLive()
   @UseGuards(InternalAdminGuard)
   recomputeInvoiceTotals(@CurrentUser() user: AuthPrincipal, @Param('id', ParseUuidLoosePipe) id: string) {
     return this.onDemand.recomputeInvoiceTotals(user, id);
@@ -327,6 +341,8 @@ export class BillingController {
   }
 
   @Patch('invoices/:id')
+
+  @RetiredByGoLive()
   @UseGuards(InternalAdminGuard)
   updateInvoice(
     @CurrentUser() user: AuthPrincipal,
@@ -337,6 +353,8 @@ export class BillingController {
   }
 
   @Post('invoices/:id/issue')
+
+  @RetiredByGoLive()
   @UseGuards(InternalAdminGuard)
   issueInvoice(
     @CurrentUser() user: AuthPrincipal,
@@ -346,6 +364,8 @@ export class BillingController {
   }
 
   @Patch('invoices/:id/status')
+
+  @RetiredByGoLive()
   @UseGuards(InternalAdminGuard)
   updateInvoiceStatus(
     @CurrentUser() user: AuthPrincipal,
@@ -356,6 +376,8 @@ export class BillingController {
   }
 
   @Post('invoices/:id/lines')
+
+  @RetiredByGoLive()
   @UseGuards(InternalAdminGuard)
   addInvoiceLine(
     @CurrentUser() user: AuthPrincipal,
@@ -366,6 +388,8 @@ export class BillingController {
   }
 
   @Patch('invoices/:id/lines/:lineId')
+
+  @RetiredByGoLive()
   @UseGuards(InternalAdminGuard)
   updateInvoiceLine(
     @CurrentUser() user: AuthPrincipal,
@@ -377,6 +401,8 @@ export class BillingController {
   }
 
   @Delete('invoices/:id/lines/:lineId')
+
+  @RetiredByGoLive()
   @UseGuards(InternalAdminGuard)
   removeInvoiceLine(
     @CurrentUser() user: AuthPrincipal,
@@ -396,6 +422,8 @@ export class BillingController {
   }
 
   @Post('order-charges')
+
+  @RetiredByGoLive()
   @UseGuards(InternalAdminGuard)
   createOrderCharge(
     @CurrentUser() user: AuthPrincipal,
@@ -405,6 +433,8 @@ export class BillingController {
   }
 
   @Patch('order-charges/:id')
+
+  @RetiredByGoLive()
   @UseGuards(InternalAdminGuard)
   updateOrderCharge(
     @CurrentUser() user: AuthPrincipal,
@@ -415,6 +445,8 @@ export class BillingController {
   }
 
   @Delete('order-charges/:id')
+
+  @RetiredByGoLive()
   @UseGuards(InternalAdminGuard)
   removeOrderCharge(
     @CurrentUser() user: AuthPrincipal,

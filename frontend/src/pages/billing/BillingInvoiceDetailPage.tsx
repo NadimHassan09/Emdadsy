@@ -8,6 +8,7 @@ import { Button } from '../../components/Button';
 import { SelectField } from '../../components/SelectField';
 import { TextField } from '../../components/TextField';
 import { useToast } from '../../components/ToastProvider';
+import { useLegacyFinanceRetired } from '../../components/finance/LegacyFinance';
 import { useAuth } from '../../auth/AuthContext';
 import { InvoiceBreakdownPanel } from '../../components/billing/InvoiceBreakdownPanel';
 import { QK } from '../../constants/query-keys';
@@ -94,7 +95,8 @@ export function BillingInvoiceDetailPage() {
   const { user } = useAuth();
   const toast = useToast();
   const qc = useQueryClient();
-  const canMutate = user?.role === 'super_admin' || user?.role === 'wh_manager';
+  const legacyRetired = useLegacyFinanceRetired();
+  const canMutate = !legacyRetired && (user?.role === 'super_admin' || user?.role === 'wh_manager');
 
   const invoiceQuery = useQuery({
     queryKey: [...QK.billing.invoices, id],
