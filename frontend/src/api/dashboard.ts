@@ -98,7 +98,8 @@ export type DashboardOmsStats = {
   deliveredToday: number;
   returned: number;
   cancelled: number;
-  failedDelivery: number;
+  /** M1-01 (D-127): Out for delivery orders with at least one failed attempt (not a status). */
+  outForDeliveryFailedAttempt: number;
   codPendingAmount: string;
   codCollectedAmount: string;
 };

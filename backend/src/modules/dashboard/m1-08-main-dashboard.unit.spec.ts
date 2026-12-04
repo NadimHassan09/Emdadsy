@@ -178,11 +178,15 @@ describe('M1-08 Main dashboard accuracy, RLS, OMS linkage, stock & catalog parit
     expect(oms.totalOrders).toBe(9827);
     expect(oms.waitingApproval).toBe(11);
     expect(oms.processing).toBe(17);
-    expect(oms.outForDelivery).toBe(512);
+    // M1-01 (D-127): the 2 leftover failed_delivery rows count as Out for delivery (was 512).
+    expect(oms.outForDelivery).toBe(514);
     expect(oms.delivered).toBe(2180);
     expect(oms.returned).toBe(5282);
     expect(oms.cancelled).toBe(1823);
-    expect(oms.failedDelivery).toBe(2);
+    // M1-01 (D-127): no failedDelivery bucket; the failed-attempt sub-count comes from the movement log
+    // (the mocked count() returns 12).
+    expect(oms.failedDelivery).toBeUndefined();
+    expect(oms.outForDeliveryFailedAttempt).toBe(12);
     expect(oms.openOrders).toBe(580);
   });
 

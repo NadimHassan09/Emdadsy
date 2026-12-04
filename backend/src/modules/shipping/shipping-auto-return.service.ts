@@ -1103,7 +1103,13 @@ export class ShippingAutoReturnService {
   async applyCarrierDeliveryCorrection(params: {
     omsOrderId: string;
     awb: string;
-    target: 'shipped' | 'out_for_delivery' | 'failed_delivery';
+    /** M1-01 (D-127): a correction always lands on Out for delivery; a failed attempt is a movement entry. */
+    target: 'out_for_delivery';
+    /**
+     * True when the carrier event itself was "out for delivery". Only then are the dispatch time and
+     * the outbound status refreshed, as before; a failed-attempt or in-transit correction leaves them.
+     */
+    carrierOutForDelivery?: boolean;
     carrierStatus: string;
     eventTimestamp: Date;
   }): Promise<{ applied: boolean; message: string }> {
@@ -1130,6 +1136,7 @@ export class ShippingAutoReturnService {
             companyId: true,
             status: true,
             deliveredAt: true,
+            outForDeliveryAt: true,
             outboundOrderId: true,
             carrierUpdatesDisabledAt: true,
           },
@@ -1160,8 +1167,8 @@ export class ShippingAutoReturnService {
           data: {
             status: params.target,
             deliveredAt: null,
-            ...(params.target === 'out_for_delivery' ? { outForDeliveryAt: at } : {}),
-            ...(params.target === 'failed_delivery' ? { deliveryFailedAt: at } : {}),
+            // M1-01 (D-127): never writes deliveryFailedAt; a failed attempt is a movement entry.
+            outForDeliveryAt: params.carrierOutForDelivery ? at : (order.outForDeliveryAt ?? at),
           },
         });
         if (order.outboundOrderId) {
@@ -1170,7 +1177,7 @@ export class ShippingAutoReturnService {
             where: { id: order.outboundOrderId },
             data: {
               deliveredAt: null,
-              ...(params.target === 'out_for_delivery' ? { status: OutboundOrderStatus.out_for_delivery } : {}),
+              ...(params.carrierOutForDelivery ? { status: OutboundOrderStatus.out_for_delivery } : {}),
             },
           });
         }

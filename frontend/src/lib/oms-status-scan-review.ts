@@ -11,7 +11,8 @@ export type OrderReviewPayload = { orderId: string; code: string };
 
 type Check = { allowed: readonly string[]; already?: readonly string[]; en: string; ar: string };
 
-const OUT_FOR_DELIVERY = ['shipped', 'out_for_delivery'] as const;
+// M1-01 (D-127): legacy 'shipped' / 'failed_delivery' rows are Out for delivery too.
+const OUT_FOR_DELIVERY = ['shipped', 'out_for_delivery', 'failed_delivery'] as const;
 
 /** The status each action needs (the server checks again on Apply). */
 const CHECKS: Record<OrderScanAction, Check> = {
@@ -88,7 +89,7 @@ export async function orderReviewApply(entry: ReviewEntry<OrderReviewPayload>, k
     if (kind === 'confirm') await OmsApi.confirm(orderId);
     else if (kind === 'approve') await OmsApi.approve(orderId);
     else if (kind === 'delivered') await OmsApi.delivered(orderId);
-    else await OmsApi.failedDelivery(orderId);
+    else await OmsApi.recordFailedAttempt(orderId); // M1-01 (D-127): a movement entry, the status stays
     return { state: 'ok' };
   } catch (error) {
     return { state: 'error', message: errorText(error, `Could not update ${entry.title}.`) };

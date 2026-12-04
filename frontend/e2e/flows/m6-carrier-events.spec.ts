@@ -99,7 +99,8 @@ test.describe('M6 carrier events (browser)', () => {
       at: new Date(Date.now() + 5_000),
     });
     const after = await api<any>(request, 'GET', `/oms/orders/${corrected.orderId}`);
-    expect(after.status).toBe('shipped');
+    // M1-01 (D-127): was 'shipped'; a corrected delivery goes back to Out for delivery.
+    expect(after.status).toBe('out_for_delivery');
     const cod = await api<any>(request, 'GET', `/cod/by-order/${corrected.orderId}`);
     expect(cod.status).toBe('invalidated');
 

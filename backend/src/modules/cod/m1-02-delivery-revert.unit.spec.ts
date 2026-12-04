@@ -23,8 +23,10 @@ describe('M1-02 delivery revert guard (D-126)', () => {
     expect(deliveryRevertCodBlock(undefined)).toBeNull();
   });
 
-  it('still lands a staff revert on Shipped until M1-01 moves dispatch and revert together (D-126)', () => {
-    expect(assertOmsTransition(OmsOrderStatus.delivered, 'delivery_revert', 'admin')).toBe(OmsOrderStatus.shipped);
+  // M1-01 (D-127): D-126 item 1 said the revert stays on Shipped until M1-01 moves dispatch and revert
+  // together; that change is this one, so the revert now lands on Out for delivery.
+  it('lands a staff revert on Out for delivery, like dispatch (D-126 item 1, M1-01)', () => {
+    expect(assertOmsTransition(OmsOrderStatus.delivered, 'delivery_revert', 'admin')).toBe(OmsOrderStatus.out_for_delivery);
   });
 
   it('is a staff action only', () => {

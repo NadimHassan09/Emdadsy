@@ -388,7 +388,10 @@ export class ShippingTrackingService {
       const correction = await this.autoReturn.applyCarrierDeliveryCorrection({
         omsOrderId: omsOrder.id,
         awb: trimmedAwb,
-        target: event.normalizedStatus === 'delivery_failed' ? 'failed_delivery' : event.normalizedStatus === 'out_for_delivery' ? 'out_for_delivery' : 'shipped',
+        // M1-01 (D-127): a correction always lands on Out for delivery; a failed attempt or an
+        // in-transit event is a movement entry, never a status.
+        target: 'out_for_delivery',
+        carrierOutForDelivery: event.normalizedStatus === 'out_for_delivery',
         carrierStatus: event.originalCarrierStatus || event.eventType,
         eventTimestamp: event.timestamp!,
       });
@@ -467,6 +470,7 @@ export class ShippingTrackingService {
               actionTaken = 'tracking_recorded:out_for_delivery';
               break;
             }
+            // M1-01 (D-127): only a started return (or a legacy failed_delivery row) counts as "was failed".
             const wasFailed =
               omsOrder.status === OmsOrderStatus.failed_delivery ||
               omsOrder.status === OmsOrderStatus.return_pending_receipt;
@@ -500,19 +504,14 @@ export class ShippingTrackingService {
           }
 
           case 'delivery_failed': {
-            await this.prisma.omsOrder.update({
-              where: { id: omsOrder.id },
-              data: {
-                status: OmsOrderStatus.failed_delivery,
-                deliveryFailedAt: omsOrder.deliveryFailedAt || new Date(),
-              },
-            });
+            // M1-01 (D-127): a failed attempt is a movement entry, never a status. The stored carrier
+            // event is the entry; the order stays Out for delivery.
             await this.autoReturn.cancelUnconfirmedDraftReturns({
               omsOrderId: omsOrder.id,
               companyId,
               reason: 'Auto-cancelled: Field Delivery is not a return.',
             });
-            actionTaken = 'order_delivery_failed';
+            actionTaken = 'failed_attempt_recorded';
             break;
           }
 
@@ -2321,7 +2320,8 @@ export class ShippingTrackingService {
 
   /**
    * Helper mapping normalized tracking status to target OMS status.
-   * Post-OFD cancel maps to failed_delivery (not commercial cancelled).
+   * M1-01 (D-127): post-handover problems map to out_for_delivery (rank only; failed attempts are
+   * movement entries). 'shipped' is kept for in_transit as a progress rank and is never written.
    */
   private targetOmsStatus(normalized: NormalizedTrackingStatus, preOfd = false): string {
     switch (normalized) {
@@ -2334,12 +2334,12 @@ export class ShippingTrackingService {
       case 'returning_to_sender':
       case 'returned_to_sender':
       case 'cancelled':
-        // Pre-OFD unlock keeps stage roughly at ready_to_ship / waiting; post → failed_delivery.
-        return preOfd ? 'ready_to_ship' : 'failed_delivery';
+        // Pre-OFD unlock keeps stage roughly at ready_to_ship / waiting; post → out_for_delivery.
+        return preOfd ? 'ready_to_ship' : 'out_for_delivery';
       case 'delivered':
         return 'delivered';
       case 'returned':
-        return preOfd ? 'ready_to_ship' : 'failed_delivery';
+        return preOfd ? 'ready_to_ship' : 'out_for_delivery';
       default:
         return 'ready_to_ship';
     }

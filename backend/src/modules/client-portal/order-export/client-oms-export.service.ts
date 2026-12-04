@@ -96,6 +96,7 @@ export class ClientOmsExportService {
       operationalStage: dto.operationalStage as any,
       createdFrom: dto.createdFrom,
       createdTo: dto.createdTo,
+      failedAttempt: dto.failedAttempt,
     };
   }
 

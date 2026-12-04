@@ -30,6 +30,8 @@ import {
 } from '../lib/oms-commercial-status';
 import { isOmsAdminSingleCancellableStatus } from '../lib/oms-order-cancel';
 import { CancelOrderModal, CANCEL_REASON_MIN } from '../components/oms/CancelOrderModal';
+import { RecordFailedAttemptModal } from '../components/oms/RecordFailedAttemptModal';
+import { canRecordFailedAttempt } from '../lib/oms-failed-attempt';
 import { RevertCancelModal } from '../components/oms/RevertCancelModal';
 import { OmsCancellationPanel } from '../components/oms/OmsCancellationPanel';
 import { showPermanentDelete } from '../lib/oms-order-delete';
@@ -82,6 +84,7 @@ export function OmsOrderDetailPage() {
   const [editOpen, setEditOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [rejectOpen, setRejectOpen] = useState(false);
+  const [failedAttemptOpen, setFailedAttemptOpen] = useState(false);
   const [cancelOpen, setCancelOpen] = useState(false);
   const [undoCancelOpen, setUndoCancelOpen] = useState(false);
   const [cancelShipmentOpen, setCancelShipmentOpen] = useState(false);
@@ -201,15 +204,6 @@ export function OmsOrderDetailPage() {
     onError: (e: Error) => toast.error(e.message),
   });
 
-  const resumeOfdMut = useMutation({
-    mutationFn: () => OmsApi.outForDelivery(id),
-    onSuccess: () => {
-      toast.success('Order resumed out for delivery.');
-      invalidate();
-    },
-    onError: (e: Error) => toast.error(e.message),
-  });
-
   const confirmReceiptMut = useMutation({
     mutationFn: () => OmsApi.confirmReturnReceipt(id),
     onSuccess: () => {
@@ -220,22 +214,13 @@ export function OmsOrderDetailPage() {
     onError: (e: Error) => toast.error(e.message),
   });
 
-  const failedDeliveryMut = useMutation({
-    mutationFn: () => OmsApi.failedDelivery(id),
+  // M1-01 (D-127): a failed attempt is a movement entry; the order stays Out for delivery.
+  const failedAttemptMut = useMutation({
+    mutationFn: (comment: string) => OmsApi.recordFailedAttempt(id, comment),
     onSuccess: () => {
-      toast.success('Order marked as failed delivery.');
+      toast.success('Failed attempt recorded');
+      setFailedAttemptOpen(false);
       invalidate();
-      void qc.invalidateQueries({ queryKey: ['oms-returns'] });
-    },
-    onError: (e: Error) => toast.error(e.message),
-  });
-
-  const returnedMut = useMutation({
-    mutationFn: () => OmsApi.returned(id),
-    onSuccess: () => {
-      toast.success('Return coordinated. Stock is unchanged until the warehouse confirms receipt.');
-      invalidate();
-      void qc.invalidateQueries({ queryKey: ['oms-returns'] });
     },
     onError: (e: Error) => toast.error(e.message),
   });
@@ -353,12 +338,9 @@ export function OmsOrderDetailPage() {
     commercial === 'waiting_for_confirmation' ||
     commercial === 'confirmed_waiting_for_admin_approval' ||
     commercial === 'processing';
-  const canMarkDelivered =
-    commercial === 'shipped' || order.status === 'failed_delivery';
-  const canResumeOutForDelivery = order.status === 'failed_delivery';
-  const canMarkFailedDelivery =
-    commercial === 'shipped' || order.status === 'out_for_delivery';
-  const canMarkReturned = order.status === 'failed_delivery';
+  // M1-01 (D-127): `commercial === 'shipped'` is Out for delivery, including legacy shipped / failed_delivery rows.
+  const canMarkDelivered = commercial === 'shipped';
+  const canRecordFailed = canRecordFailedAttempt(order.status);
   const canConfirmReturnReceipt = order.status === 'return_pending_receipt';
   const canUndoConfirmedReturn = user?.role === 'super_admin' && order.status === 'returned';
   const stage = order ? orderOperationalStage(order) : null;
@@ -431,36 +413,14 @@ export function OmsOrderDetailPage() {
                 Cancel Shipment
               </Button>
             ) : null}
-            {canResumeOutForDelivery ? (
-              <Button
-                variant="secondary"
-                loading={resumeOfdMut.isPending}
-                onClick={() => resumeOfdMut.mutate()}
-              >
-                Out for delivery
-              </Button>
-            ) : null}
             {canMarkDelivered ? (
               <Button loading={deliveredMut.isPending} onClick={() => deliveredMut.mutate()}>
                 Mark delivered
               </Button>
             ) : null}
-            {canMarkFailedDelivery ? (
-              <Button
-                variant="secondary"
-                loading={failedDeliveryMut.isPending}
-                onClick={() => failedDeliveryMut.mutate()}
-              >
-                Failed Delivery
-              </Button>
-            ) : null}
-            {canMarkReturned ? (
-              <Button
-                variant="secondary"
-                loading={returnedMut.isPending}
-                onClick={() => returnedMut.mutate()}
-              >
-                Return pending receipt
+            {canRecordFailed ? (
+              <Button variant="secondary" onClick={() => setFailedAttemptOpen(true)}>
+                Record failed attempt
               </Button>
             ) : null}
             {canConfirmReturnReceipt ? (
@@ -1118,6 +1078,13 @@ export function OmsOrderDetailPage() {
         </div>
       </Modal>
 
+      <RecordFailedAttemptModal
+        open={failedAttemptOpen}
+        count={1}
+        busy={failedAttemptMut.isPending}
+        onClose={() => setFailedAttemptOpen(false)}
+        onConfirm={(comment) => failedAttemptMut.mutate(comment)}
+      />
       <Modal open={rejectOpen} onClose={() => setRejectOpen(false)} title="Reject OMS order">
         <div className="space-y-4">
           <TextField

@@ -69,8 +69,9 @@ describe('mapOutboundStatusToOms', () => {
 
   it('maps ready_to_ship and shipped correctly; never auto-delivered', () => {
     expect(mapOutboundStatusToOms('ready_to_ship')).toBe('ready_to_ship');
-    expect(mapOutboundStatusToOms('shipped')).toBe('shipped');
-    expect(mapOutboundStatusToOms('out_for_delivery')).toBe('shipped');
+    // M1-01 (D-127): the warehouse hand-over is Out for delivery; OMS 'shipped' is never written (was 'shipped').
+    expect(mapOutboundStatusToOms('shipped')).toBe('out_for_delivery');
+    expect(mapOutboundStatusToOms('out_for_delivery')).toBe('out_for_delivery');
     expect(mapOutboundStatusToOms('delivered')).toBeNull();
   });
 

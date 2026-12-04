@@ -136,7 +136,8 @@ describe('M2-02a C4 — easy to scan at a glance', () => {
     expect(c('delivered')).toBe('delivered');
     expect(c('in_transit')).toBe('shipped');
     expect(c('out_for_delivery')).toBe('out for delivery');
-    expect(c('delivery_failed')).toBe('failed delivery');
+    // M1-01 (D-127): was 'failed delivery'. A failed attempt is a movement; the order is still Out for delivery.
+    expect(c('delivery_failed')).toBe('out for delivery');
     expect(c('returned_to_sender')).toBe('returned');
     expect(c('returning_to_sender')).toBe('return pending receipt');
     expect(c(null)).toBe('shipped');

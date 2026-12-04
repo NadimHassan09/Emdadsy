@@ -270,6 +270,8 @@ export class OmsDashboardService {
             [
               OmsOrderStatus.out_for_delivery,
               OmsOrderStatus.shipped,
+              // M1-01 (D-127): legacy failed_delivery rows count as Out for delivery.
+              OmsOrderStatus.failed_delivery,
             ] as OmsOrderStatus[]
           ).includes(r.status),
         )

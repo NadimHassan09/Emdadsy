@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 
 import { AdvancedFilterSection, Button, Card } from '@ds';
@@ -56,6 +56,8 @@ import {
 } from '../lib/oms-waybill-selection';
 import { isOmsAdminCancellableStatus, isOmsAdminSingleCancellableStatus } from '../lib/oms-order-cancel';
 import { CancelOrderModal } from '../components/oms/CancelOrderModal';
+import { RecordFailedAttemptModal } from '../components/oms/RecordFailedAttemptModal';
+import { canRecordFailedAttempt } from '../lib/oms-failed-attempt';
 import { OmsCancelledLiveShipmentsBanner } from '../components/oms/OmsCancelledLiveShipmentsBanner';
 import { mapOmsCommercialDisplayStatus } from '../lib/oms-commercial-status';
 import {
@@ -278,7 +280,8 @@ function statusScanTarget(action: OmsQrStatusAction | null, isArabic: boolean): 
     ready: ['Ready to ship', 'جاهز للشحن'],
     handover: ['Out for delivery', 'خارج للتسليم'],
     delivered: ['Delivered', 'تم التسليم'],
-    failed: ['Failed delivery', 'تعذر التسليم'],
+    // M1-01 (D-127): a failed attempt is recorded, the status stays Out for delivery.
+    failed: ['Failed attempt', 'محاولة تسليم فاشلة'],
   };
   if (!action) return '';
   return labels[action][isArabic ? 1 : 0];
@@ -348,10 +351,10 @@ function statusScanCopy(
       };
     default:
       return {
-        title: isArabic ? 'تسجيل تعذر التسليم بالـ QR' : 'Mark failed delivery by QR',
+        title: isArabic ? 'تسجيل محاولة فاشلة بالـ QR' : 'Record failed attempt by QR',
         hint: isArabic
-          ? 'وجّه الكاميرا إلى QR البوليصة لتسجيل تعذر التسليم، ثم امسح الطلب التالي.'
-          : 'Point the camera at the waybill QR to mark failed delivery, then scan the next one.',
+          ? 'وجّه الكاميرا إلى QR البوليصة لتسجيل محاولة تسليم فاشلة، ثم امسح الطلب التالي. يبقى الطلب قيد التوصيل.'
+          : 'Point the camera at the waybill QR to record a failed attempt, then scan the next one. The order stays Out for delivery.',
       };
   }
 }
@@ -386,6 +389,8 @@ export function OmsOrdersListPage() {
   const [editOrderId, setEditOrderId] = useState<string | null>(null);
   const [deleteOrder, setDeleteOrder] = useState<OmsOrderListItem | null>(null);
   const [singleCancelOrder, setSingleCancelOrder] = useState<OmsOrderListItem | null>(null);
+  const [failedAttemptOrder, setFailedAttemptOrder] = useState<OmsOrderListItem | null>(null);
+  const [bulkFailedAttemptOpen, setBulkFailedAttemptOpen] = useState(false);
   const [singleShippingOrder, setSingleShippingOrder] = useState<OmsOrderListItem | null>(null);
   const [bulkCancelConfirmOpen, setBulkCancelConfirmOpen] = useState(false);
   const [bulkCancelShipmentsConfirmOpen, setBulkCancelShipmentsConfirmOpen] = useState(false);
@@ -471,8 +476,28 @@ export function OmsOrdersListPage() {
     resetFilters,
   } = useFilters<OmsOrdersListFilters>(OMS_ORDERS_FILTER_DEFAULTS);
 
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const lastSearchRef = useRef<string>('');
+
+  /**
+   * M1-01 (D-127): keep the status and the "With a failed attempt" sub-filter in the URL, so a reload
+   * (or a copied link) opens the same list. The change is marked as already applied so the effect
+   * below does not reset the other filters.
+   */
+  const syncStatusToUrl = useCallback(
+    (status: string, failedAttempt: boolean) => {
+      const next = new URLSearchParams(searchParams);
+      const touched = next.has('status') || next.has('failedAttempt') || failedAttempt;
+      if (!touched) return;
+      if (status) next.set('status', status);
+      else next.delete('status');
+      if (failedAttempt) next.set('failedAttempt', 'true');
+      else next.delete('failedAttempt');
+      lastSearchRef.current = next.toString();
+      setSearchParams(next, { replace: true });
+    },
+    [searchParams, setSearchParams],
+  );
   useEffect(() => {
     const rawSearch = searchParams.toString();
     if (!rawSearch || rawSearch === lastSearchRef.current) return;
@@ -501,7 +526,7 @@ export function OmsOrdersListPage() {
   );
 
   const navCountParams = useMemo(() => {
-    const { status: _status, operationalStage: _stage, ...rest } = listParams;
+    const { status: _status, operationalStage: _stage, failedAttempt: _failed, ...rest } = listParams;
     return rest;
   }, [listParams]);
 
@@ -717,13 +742,8 @@ export function OmsOrdersListPage() {
   const deliveryEligibleOrders = useMemo(
     () =>
       selectedOrders.filter(
-        (o) => o.status === 'shipped' || o.status === 'out_for_delivery',
+        (o) => canRecordFailedAttempt(o.status),
       ),
-    [selectedOrders],
-  );
-
-  const returnEligibleOrders = useMemo(
-    () => selectedOrders.filter((o) => o.status === 'failed_delivery'),
     [selectedOrders],
   );
 
@@ -850,17 +870,6 @@ export function OmsOrdersListPage() {
     onError: (e: Error) => toast.error(e.message),
   });
 
-  const markOutForDeliverySingleMut = useMutation({
-    mutationFn: (orderId: string) => OmsApi.outForDelivery(orderId),
-    onSuccess: () => {
-      toast.success(
-        isArabic ? 'تم إعادة الطلب للخروج للتسليم.' : 'Order resumed out for delivery.',
-      );
-      void qc.invalidateQueries({ queryKey: QK.omsOrders });
-    },
-    onError: (e: Error) => toast.error(e.message),
-  });
-
   const confirmReceiptSingleMut = useMutation({
     mutationFn: (orderId: string) => OmsApi.confirmReturnReceipt(orderId),
     onSuccess: () => {
@@ -886,28 +895,14 @@ export function OmsOrdersListPage() {
     onError: (e: Error) => toast.error(e.message),
   });
 
-  const markFailedDeliverySingleMut = useMutation({
-    mutationFn: (orderId: string) => OmsApi.failedDelivery(orderId),
+  // M1-01 (D-127): record a failed attempt; the order stays Out for delivery.
+  const recordFailedAttemptSingleMut = useMutation({
+    mutationFn: ({ orderId, comment }: { orderId: string; comment: string }) =>
+      OmsApi.recordFailedAttempt(orderId, comment),
     onSuccess: () => {
-      toast.success(
-        isArabic ? 'تم تسجيل تعذر تسليم الطلب.' : 'Order marked as failed delivery.',
-      );
+      toast.success(isArabic ? 'تم تسجيل المحاولة الفاشلة' : 'Failed attempt recorded');
+      setFailedAttemptOrder(null);
       void qc.invalidateQueries({ queryKey: QK.omsOrders });
-      void qc.invalidateQueries({ queryKey: ['oms-returns'] });
-    },
-    onError: (e: Error) => toast.error(e.message),
-  });
-
-  const markReturnedSingleMut = useMutation({
-    mutationFn: (orderId: string) => OmsApi.returned(orderId),
-    onSuccess: () => {
-      toast.success(
-        isArabic
-          ? 'تم إنشاء طلب الإرجاع بنجاح (بانتظار التأكيد في صفحة المرتجعات).'
-          : 'Return request created (awaiting confirmation in Returns).',
-      );
-      void qc.invalidateQueries({ queryKey: QK.omsOrders });
-      void qc.invalidateQueries({ queryKey: ['oms-returns'] });
     },
     onError: (e: Error) => toast.error(e.message),
   });
@@ -1064,36 +1059,20 @@ export function OmsOrdersListPage() {
     }
   };
 
-  const handleBulkFailedDelivery = async () => {
+  const handleBulkRecordFailedAttempt = async (comment: string) => {
     const ids = deliveryEligibleOrders.map((o) => o.id);
     if (!ids.length) return;
-    setLoadingAction('failedDelivery');
+    setLoadingAction('failedAttempt');
     try {
-      const result = await OmsApi.failedDeliveryBulk(ids);
-      setBulkResult({ title: isArabic ? 'نتائج تعذر تسليم الطلبات' : 'Bulk Failed Delivery Results', result });
-      void qc.invalidateQueries({ queryKey: QK.omsOrders });
-      void qc.invalidateQueries({ queryKey: ['oms-returns'] });
-    } catch (e) {
-      toast.error(e instanceof Error ? e.message : 'Bulk failed delivery failed.');
-    } finally {
-      setLoadingAction(null);
-    }
-  };
-
-  const handleBulkReturned = async () => {
-    const ids = returnEligibleOrders.map((o) => o.id);
-    if (!ids.length) return;
-    setLoadingAction('returned');
-    try {
-      const result = await OmsApi.returnedBulk(ids);
+      const result = await OmsApi.recordFailedAttemptBulk(ids, comment);
       setBulkResult({
-        title: isArabic ? 'نتائج تحويل الطلبات لمرتجع' : 'Bulk Return Results',
+        title: isArabic ? 'نتائج تسجيل المحاولات الفاشلة' : 'Bulk Failed Attempt Results',
         result,
       });
+      setBulkFailedAttemptOpen(false);
       void qc.invalidateQueries({ queryKey: QK.omsOrders });
-      void qc.invalidateQueries({ queryKey: ['oms-returns'] });
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : 'Bulk return failed.');
+      toast.error(e instanceof Error ? e.message : 'Recording the failed attempts failed.');
     } finally {
       setLoadingAction(null);
     }
@@ -1530,8 +1509,8 @@ export function OmsOrdersListPage() {
           });
         }
 
-        // 5. Out for delivery (or shipped) or failed delivery
-        if (row.status === 'shipped' || row.status === 'out_for_delivery') {
+        // 5. Out for delivery (legacy shipped / failed_delivery rows are Out for delivery too)
+        if (canRecordFailedAttempt(row.status)) {
           actionItems.push(
             {
               key: 'markDelivered',
@@ -1539,29 +1518,10 @@ export function OmsOrdersListPage() {
               onClick: () => markDeliveredSingleMut.mutate(row.id),
             },
             {
-              key: 'markFailedDelivery',
-              label: isArabic ? 'فشل التسليم' : 'Failed Delivery',
+              key: 'recordFailedAttempt',
+              label: isArabic ? 'تسجيل محاولة فاشلة' : 'Record failed attempt',
               danger: true,
-              onClick: () => markFailedDeliverySingleMut.mutate(row.id),
-            },
-          );
-        } else if (row.status === 'failed_delivery') {
-          actionItems.push(
-            {
-              key: 'resumeOfd',
-              label: isArabic ? 'خارج للتسليم' : 'Out for Delivery',
-              onClick: () => markOutForDeliverySingleMut.mutate(row.id),
-            },
-            {
-              key: 'markDelivered',
-              label: isArabic ? 'تم التسليم' : 'Delivered',
-              onClick: () => markDeliveredSingleMut.mutate(row.id),
-            },
-            {
-              key: 'markReturned',
-              label: isArabic ? 'مرتجع بانتظار الاستلام' : 'Return Pending Receipt',
-              danger: true,
-              onClick: () => markReturnedSingleMut.mutate(row.id),
+              onClick: () => setFailedAttemptOrder(row),
             },
           );
         } else if (row.status === 'return_pending_receipt') {
@@ -1858,9 +1818,17 @@ export function OmsOrdersListPage() {
         isArabic={isArabic}
         status={appliedFilters.status}
         operationalStage={appliedFilters.operationalStage}
+        failedAttempt={appliedFilters.failedAttempt}
         counts={navCountsQuery.data}
-        onStatusChange={(status) => applyPatch({ status, operationalStage: '' })}
+        onStatusChange={(status) => {
+          applyPatch({ status, operationalStage: '', failedAttempt: false });
+          syncStatusToUrl(status, false);
+        }}
         onStageChange={(operationalStage) => applyPatch({ operationalStage })}
+        onFailedAttemptChange={(failedAttempt) => {
+          applyPatch({ failedAttempt });
+          syncStatusToUrl('shipped', failedAttempt);
+        }}
       />
 
       <div className="flex flex-wrap items-center gap-2 rounded-xl border border-border-subtle bg-surface px-3 py-2">
@@ -1922,7 +1890,7 @@ export function OmsOrdersListPage() {
           className="gap-1.5 border-rose-300 text-rose-700 hover:bg-rose-50 dark:border-rose-800 dark:text-rose-300 dark:hover:bg-rose-950/40"
         >
           <i className="fa-solid fa-qrcode text-xs" aria-hidden="true" />
-          <span>{isArabic ? 'تعذر التسليم بالـ QR' : 'Failed delivery by QR'}</span>
+          <span>{isArabic ? 'محاولة فاشلة بالـ QR' : 'Failed attempt by QR'}</span>
         </Button>
         <span className="text-xs text-text-muted">
           {isArabic
@@ -2124,33 +2092,17 @@ export function OmsOrdersListPage() {
                 <button
                   type="button"
                   disabled={!!loadingAction}
-                  onClick={() => void handleBulkFailedDelivery()}
+                  onClick={() => setBulkFailedAttemptOpen(true)}
                   className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-all shadow-xs bg-amber-600 hover:bg-amber-700 text-white disabled:opacity-50"
                 >
                   <i className="fa-solid fa-triangle-exclamation text-[11px]" aria-hidden="true" />
                   <span>
                     {isArabic
-                      ? `تعذر التسليم (${deliveryEligibleOrders.length})`
-                      : `Failed Delivery (${deliveryEligibleOrders.length})`}
+                      ? `تسجيل محاولة فاشلة (${deliveryEligibleOrders.length})`
+                      : `Record failed attempt (${deliveryEligibleOrders.length})`}
                   </span>
                 </button>
               </>
-            )}
-
-            {returnEligibleOrders.length > 0 && (
-              <button
-                type="button"
-                disabled={!!loadingAction}
-                onClick={() => void handleBulkReturned()}
-                className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-all shadow-xs bg-rose-600 hover:bg-rose-700 text-white disabled:opacity-50"
-              >
-                <i className="fa-solid fa-rotate-left text-[11px]" aria-hidden="true" />
-                <span>
-                    {isArabic
-                      ? `مرتجع بانتظار الاستلام (${returnEligibleOrders.length})`
-                      : `Return Pending Receipt (${returnEligibleOrders.length})`}
-                </span>
-              </button>
             )}
 
             {pendingReceiptEligibleOrders.length > 0 && (
@@ -2553,6 +2505,25 @@ export function OmsOrdersListPage() {
       />
 
       {/* ─── Single Order Cancel Confirmation Modal ──────────────────────────── */}
+      <RecordFailedAttemptModal
+        open={Boolean(failedAttemptOrder)}
+        count={1}
+        busy={recordFailedAttemptSingleMut.isPending}
+        onClose={() => setFailedAttemptOrder(null)}
+        onConfirm={(comment) =>
+          failedAttemptOrder &&
+          recordFailedAttemptSingleMut.mutate({ orderId: failedAttemptOrder.id, comment })
+        }
+        isArabic={isArabic}
+      />
+      <RecordFailedAttemptModal
+        open={bulkFailedAttemptOpen}
+        count={deliveryEligibleOrders.length}
+        busy={loadingAction === 'failedAttempt'}
+        onClose={() => setBulkFailedAttemptOpen(false)}
+        onConfirm={(comment) => void handleBulkRecordFailedAttempt(comment)}
+        isArabic={isArabic}
+      />
       <CancelOrderModal
         open={Boolean(singleCancelOrder)}
         orders={singleCancelOrder ? [singleCancelOrder] : []}
@@ -2629,7 +2600,6 @@ export function OmsOrdersListPage() {
         apply={(entry) => orderReviewApply(entry, statusScan ?? 'confirm')}
         onApplied={() => {
           void qc.invalidateQueries({ queryKey: QK.omsOrders });
-          if (statusScan === 'failed') void qc.invalidateQueries({ queryKey: ['oms-returns'] });
         }}
       />
     </AdminListPageShell>

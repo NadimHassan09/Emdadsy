@@ -1,7 +1,7 @@
 import { OmsOrderStatus, OutboundOrderStatus } from '@prisma/client';
 
 import { InvalidStateException } from '../../common/errors/domain-exceptions';
-import type { OmsTransitionActor } from './oms-order-transitions';
+import { normalizeLegacyPostDispatchStatus, type OmsTransitionActor } from './oms-order-transitions';
 
 export const CLIENT_CANCEL_REVERT_STATUSES: ReadonlySet<OmsOrderStatus> = new Set([
   OmsOrderStatus.waiting_for_confirmation,
@@ -119,8 +119,9 @@ export function resolvePreviousOmsStatus(params: {
   cancelledFromStatus?: OmsOrderStatus | null;
   events?: CancelTimelineEvent[];
 }): OmsOrderStatus | null {
+  // M1-01 (D-127): a snapshot taken before the merge may still say 'shipped'; it restores to Out for delivery.
   if (isRestorableOmsStatus(params.cancelledFromStatus ?? null)) {
-    return params.cancelledFromStatus!;
+    return normalizeLegacyPostDispatchStatus(params.cancelledFromStatus!);
   }
   if (params.cancelledFromStatus === OmsOrderStatus.delivered) return null;
 
@@ -133,7 +134,7 @@ export function resolvePreviousOmsStatus(params: {
   const beforeCancel = cancelIdx == null ? events : events.slice(0, cancelIdx);
   for (let i = beforeCancel.length - 1; i >= 0; i--) {
     const status = statusFromEvent(beforeCancel[i]);
-    if (isRestorableOmsStatus(status)) return status;
+    if (isRestorableOmsStatus(status)) return normalizeLegacyPostDispatchStatus(status);
     if (status && UNSAFE_OMS_RESTORE_STATUSES.has(status)) return null;
   }
   return null;

@@ -95,8 +95,12 @@ export class OmsOutboundSyncService {
     const toRank = rank[next] ?? 0;
     if (toRank < fromRank) return;
 
+    // M1-01 (D-127): the warehouse hand-over puts the order straight on Out for delivery. These side
+    // effects run once, when the order first leaves the warehouse (a legacy 'shipped' row already did).
+    const leavesWarehouse = next === OmsOrderStatus.out_for_delivery && fromRank < 3;
+
     const extra: Prisma.OmsOrderUpdateInput = {};
-    if (next === OmsOrderStatus.shipped) {
+    if (leavesWarehouse) {
       extra.outForDeliveryAt = new Date();
     }
 
@@ -105,7 +109,7 @@ export class OmsOutboundSyncService {
       data: { status: next, ...extra },
     });
 
-    if (next === OmsOrderStatus.shipped) {
+    if (leavesWarehouse) {
       await tx.inboundSourceAllocation.updateMany({
         where: {
           OR: [{ omsOrderId: oms.id }, { outboundOrderId }],
@@ -120,7 +124,7 @@ export class OmsOutboundSyncService {
     }
 
     const eventType =
-      next === OmsOrderStatus.shipped
+      next === OmsOrderStatus.out_for_delivery
         ? 'oms.shipped'
         : next === OmsOrderStatus.ready_to_ship
           ? 'oms.ready_to_ship'

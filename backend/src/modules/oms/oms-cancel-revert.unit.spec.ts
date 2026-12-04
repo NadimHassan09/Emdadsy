@@ -64,9 +64,10 @@ describe('oms-cancel-revert', () => {
     });
 
     it('allows Out for Delivery restore targets from snapshot', () => {
+      // M1-01 (D-127): a snapshot that still says 'shipped' restores to Out for delivery (was 'shipped').
       expect(
         resolvePreviousOmsStatus({ cancelledFromStatus: OmsOrderStatus.shipped }),
-      ).toBe(OmsOrderStatus.shipped);
+      ).toBe(OmsOrderStatus.out_for_delivery);
       expect(
         resolvePreviousOmsStatus({
           cancelledFromStatus: OmsOrderStatus.out_for_delivery,

@@ -186,7 +186,8 @@ describe('Milestone 6 carrier events in the tracking pipeline', () => {
     );
     expect(res.action).toBe('delivery_corrected_by_carrier');
     expect(autoReturn.applyCarrierDeliveryCorrection).toHaveBeenCalledWith(
-      expect.objectContaining({ omsOrderId: 'oms-1', target: 'shipped', carrierStatus: 'in_transit' }),
+      // M1-01 (D-127): a correction always lands on Out for delivery (was target 'shipped' for in_transit).
+      expect.objectContaining({ omsOrderId: 'oms-1', target: 'out_for_delivery', carrierStatus: 'in_transit' }),
     );
     expect(storedEvent(prisma)).toEqual(expect.objectContaining({ classification: 'post_handover', needsReview: false }));
   });

@@ -18,6 +18,7 @@ export type ClientOmsOrderStatus =
   | 'packing'
   | 'ready_to_ship'
   | 'out_for_delivery'
+  // M1-01 (D-127): 'shipped' and 'failed_delivery' are legacy values, shown as Out for delivery.
   | 'shipped'
   | 'delivered'
   | 'failed_delivery'
@@ -206,6 +207,8 @@ export async function fetchClientOmsOrders(
     offset?: number;
     status?: ClientOmsOrderStatus;
     operationalStage?: ClientOmsOperationalStage;
+    /** M1-01 (D-127): only Out for delivery orders with a failed attempt (sent only as `true`). */
+    failedAttempt?: true;
   },
 ): Promise<ClientOmsOrderPage> {
   const { data } = await apiClient.get<ClientOmsOrderPage>('/oms/orders', { params });

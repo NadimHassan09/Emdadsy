@@ -37,11 +37,11 @@ export function OmsOrderReturnInfoPanel({ order, onRefresh }: Props): ReactEleme
 
   const activeReturn = order.activeReturn;
   const isReturned = order.status === 'returned';
-  const isFailedDelivery = order.status === 'failed_delivery';
   const isPendingReceipt = order.status === 'return_pending_receipt';
 
-  // Only render if order has return activity or field-delivery / pending receipt
-  if (!activeReturn && !isReturned && !isFailedDelivery && !isPendingReceipt) {
+  // Only render if order has return activity or a pending receipt
+  // (M1-01, D-127: failed delivery is no longer a status, so it has no panel of its own).
+  if (!activeReturn && !isReturned && !isPendingReceipt) {
     return null;
   }
 
@@ -255,18 +255,7 @@ export function OmsOrderReturnInfoPanel({ order, onRefresh }: Props): ReactEleme
       </div>
 
       {/* Verification Notice & Action */}
-      {isFailedDelivery && !activeReturn ? (
-        <div className="rounded-xl border border-amber-200 bg-amber-50/70 dark:border-amber-900/60 dark:bg-amber-950/20 p-4">
-          <h4 className="text-sm font-semibold text-amber-900 dark:text-amber-200">
-            {isArabic ? 'فشل التسليم — قرار تشغيلي مطلوب' : 'Failed Delivery — a decision is still required'}
-          </h4>
-          <p className="text-xs text-amber-800/90 dark:text-amber-300/80 mt-0.5">
-            {isArabic
-              ? 'هذه الحالة ليست مرتجعاً. يمكن إعادة الطلب للخروج للتسليم، أو تأكيد التسليم، أو إنشاء مرتجع بانتظار الاستلام.'
-              : 'This is not a return. Resume out for delivery, mark delivered, or create a return pending receipt.'}
-          </p>
-        </div>
-      ) : activeReturn && currentIndex < 3 ? (
+      {activeReturn && currentIndex < 3 ? (
         <div className="rounded-xl border border-amber-200 bg-amber-50/70 dark:border-amber-900/60 dark:bg-amber-950/20 p-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
           <div className="flex items-start gap-3">
             <AlertTriangle className="w-5 h-5 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />

@@ -10,7 +10,9 @@ describe('summarizeBatchMembers', () => {
     ]);
     expect(summary.orderCount).toBe(4);
     expect(summary.completedCount).toBe(1);
-    expect(summary.issueCount).toBe(2);
+    // M1-01 (D-127): a leftover failed_delivery row is no longer an issue (a failed attempt is a movement
+    // entry); only the order with an issue note counts (was 2).
+    expect(summary.issueCount).toBe(1);
     expect(summary.stageKind).toBe('operational');
     expect(summary.stageKey).toBe('packing');
   });

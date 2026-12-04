@@ -25,7 +25,7 @@ import {
 import { ClientCodReportQueryDto } from './dto/client-cod-report-query.dto';
 import { ClientOmsStatusSummaryQueryDto } from './dto/client-oms-status-summary-query.dto';
 import { ListClientOmsOrdersQueryDto } from './dto/list-client-oms-orders-query.dto';
-import { scrubInternalKeys } from '../shared/client-payload-scrub';
+import { scrubInternalKeys, stripFailedAttemptComments } from '../shared/client-payload-scrub';
 import { clientLatestMovement } from './client-latest-movement';
 import { portalCodStatusFromRecord } from './portal-cod-status.util';
 import { ClientSheetsGoogleService } from '../sheets/client-sheets-google.service';
@@ -532,7 +532,8 @@ export class ClientOmsOrdersService {
       ? rest.events.map((event) => ({
           ...event,
           title: scrub(event.title) ?? event.title,
-          notes: scrub(event.notes) ?? event.notes,
+          // M1-01 (D-127): staff movement entries (failed attempts) keep their comment internal.
+          notes: event.source === 'emdad' ? null : scrub(event.notes) ?? event.notes,
         }))
       : rest.events;
 
@@ -548,7 +549,7 @@ export class ClientOmsOrdersService {
 
   async timeline(client: ClientPrincipal, id: string) {
     const user = clientAuthPrincipal(client);
-    return scrubInternalKeys(await this.omsOrders.timeline(id, user));
+    return stripFailedAttemptComments(scrubInternalKeys(await this.omsOrders.timeline(id, user)));
   }
 
   /**

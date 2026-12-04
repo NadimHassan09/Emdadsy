@@ -4,6 +4,7 @@ import { PageResult, api } from './client';
 import type { WaybillSkipCounts, WaybillSkipReason } from '../lib/oms-waybill-selection';
 import type { ShippingConfigPayload, ShippingMethod, ShippingPackageType, ShippingDeliveryType, ShippingPickupType, ShippingPayer } from './shipping';
 import type { CarrierCostView } from '../lib/shipping-fee-rates';
+import { failedAttemptBody } from '../lib/oms-failed-attempt';
 
 export type OmsPaymentMethod = 'COD' | 'PREPAID' | 'CREDIT';
 export type OmsCodStatus = 'pending' | 'collected' | 'remitted' | 'settled';
@@ -23,6 +24,7 @@ export type OmsOrderStatus =
   | 'packing'
   | 'ready_to_ship'
   | 'out_for_delivery'
+  // M1-01 (D-127): 'shipped' and 'failed_delivery' are legacy values, shown as Out for delivery.
   | 'shipped'
   | 'delivered'
   | 'failed_delivery'
@@ -901,6 +903,8 @@ export const OmsApi = {
     totalValue?: string;
     status?: OmsOrderStatus;
     operationalStage?: 'picking' | 'packing' | 'shipping_details' | 'shipping_confirmation';
+    /** M1-01 (D-127): only Out for delivery orders with a failed attempt. */
+    failedAttempt?: boolean;
     storeChannel?: string;
     linkStatus?: 'linked' | 'unlinked';
     createdFrom?: string;
@@ -927,6 +931,8 @@ export const OmsApi = {
     totalValue?: string;
     status?: OmsOrderStatus;
     operationalStage?: 'picking' | 'packing' | 'shipping_details' | 'shipping_confirmation';
+    /** M1-01 (D-127): only Out for delivery orders with a failed attempt. */
+    failedAttempt?: boolean;
     storeChannel?: string;
     linkStatus?: 'linked' | 'unlinked';
     createdFrom?: string;
@@ -972,6 +978,8 @@ export const OmsApi = {
     totalValue?: string;
     status?: OmsOrderStatus;
     operationalStage?: 'picking' | 'packing' | 'shipping_details' | 'shipping_confirmation';
+    /** M1-01 (D-127): only Out for delivery orders with a failed attempt. */
+    failedAttempt?: boolean;
     storeChannel?: string;
     linkStatus?: 'linked' | 'unlinked';
     createdFrom?: string;
@@ -1310,8 +1318,11 @@ export const OmsApi = {
     return api.post<OmsOrderDetail>(`/oms/orders/${id}/undo-confirmed-return`).then((r) => r.data);
   },
 
-  failedDelivery(id: string) {
-    return api.post<OmsOrderDetail>(`/oms/orders/${id}/failed-delivery`).then((r) => r.data);
+  /** M1-01 (D-127): records a failed attempt (a movement entry); the status stays Out for delivery. */
+  recordFailedAttempt(id: string, comment?: string) {
+    return api
+      .post<OmsOrderDetail>(`/oms/orders/${id}/failed-delivery`, failedAttemptBody(comment))
+      .then((r) => r.data);
   },
 
   complete(id: string) {
@@ -1407,9 +1418,12 @@ export const OmsApi = {
       .then((r) => r.data);
   },
 
-  failedDeliveryBulk(ids: string[]): Promise<OmsBulkStatusTransitionResponse> {
+  recordFailedAttemptBulk(ids: string[], comment?: string): Promise<OmsBulkStatusTransitionResponse> {
     return api
-      .post<OmsBulkStatusTransitionResponse>('/oms/orders/failed-delivery-bulk', { ids })
+      .post<OmsBulkStatusTransitionResponse>('/oms/orders/failed-delivery-bulk', {
+        ids,
+        ...failedAttemptBody(comment),
+      })
       .then((r) => r.data);
   },
 

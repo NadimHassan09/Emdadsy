@@ -37,3 +37,18 @@ describe('scrubInternalKeys', () => {
     expect(scrubInternalKeys({ d, n: null }).d).toBe(d);
   });
 });
+
+describe('M1-01 (D-127) stripFailedAttemptComments', () => {
+  // eslint-disable-next-line @typescript-eslint/no-var-requires
+  const { stripFailedAttemptComments } = require('./client-payload-scrub');
+  it('M1-01 drops the staff comment of failed-attempt events and keeps other comments', () => {
+    const out = stripFailedAttemptComments({
+      events: [
+        { eventType: 'order.failed_attempt', payload: { comment: 'staff only', actorId: 'u1' } },
+        { eventType: 'order.cancelled', payload: { comment: 'client reason' } },
+      ],
+    });
+    expect(out.events[0].payload).toEqual({ actorId: 'u1' });
+    expect(out.events[1].payload.comment).toBe('client reason');
+  });
+});

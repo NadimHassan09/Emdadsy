@@ -27,6 +27,8 @@ import {
   waybillSkipSummary,
 } from '../lib/oms-waybill-selection';
 import { isOmsAdminCancellableStatus } from '../lib/oms-order-cancel';
+import { RecordFailedAttemptModal } from '../components/oms/RecordFailedAttemptModal';
+import { canRecordFailedAttempt } from '../lib/oms-failed-attempt';
 import { omsOperationalStageLabel, orderOperationalStage, orderMainStatus } from '../lib/oms-operational-stage';
 import {
   carrierSypUnit,
@@ -34,7 +36,8 @@ import {
 } from '../lib/shipping-compare';
 
 const CHUNK = 100;
-const ISSUE = new Set(['failed_delivery', 'return_pending_receipt', 'cancelled', 'rejected', 'returned']);
+// M1-01 (D-127): failed delivery is no longer a status (a failed attempt is a movement entry).
+const ISSUE = new Set(['return_pending_receipt', 'cancelled', 'rejected', 'returned']);
 
 function useArabic() {
   return (
@@ -75,6 +78,7 @@ export function OmsBatchDetailPage() {
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [busy, setBusy] = useState<string | null>(null);
   const [batchCancelOpen, setBatchCancelOpen] = useState(false);
+  const [batchFailedAttemptOpen, setBatchFailedAttemptOpen] = useState(false);
   const [shippingOpen, setShippingOpen] = useState(false);
   const [editShippingFeeOpen, setEditShippingFeeOpen] = useState(false);
   const [issueOpen, setIssueOpen] = useState(false);
@@ -340,8 +344,8 @@ export function OmsBatchDetailPage() {
       order.linkedOutboundOrder?.status === 'ready_to_ship' ||
       order.linkedOutboundOrder?.status === 'packed',
   );
-  const delivery = scoped.filter((order) => order.status === 'shipped' || order.status === 'out_for_delivery');
-  const fieldDelivery = scoped.filter((order) => order.status === 'failed_delivery');
+  // M1-01 (D-127): legacy shipped / failed_delivery rows are Out for delivery too.
+  const delivery = scoped.filter((order) => canRecordFailedAttempt(order.status));
   const pendingReceipts = scoped.filter((order) => order.status === 'return_pending_receipt');
   const cancellable = scoped.filter(
     (order) => isOmsAdminCancellableStatus(order.status) && order.status !== 'cancelled',
@@ -772,24 +776,12 @@ export function OmsBatchDetailPage() {
               <Action
                 show={delivery.length > 0}
                 busy={busy}
-                label={isArabic ? `تعذر التسليم (${delivery.length})` : `Failed delivery (${delivery.length})`}
-                onClick={() =>
-                  void run('failed', () => chunkedOms(delivery.map((order) => order.id), OmsApi.failedDeliveryBulk))
-                }
-              />
-              <Action
-                show={fieldDelivery.length > 0}
-                busy={busy}
                 label={
                   isArabic
-                    ? `مرتجع بانتظار الاستلام (${fieldDelivery.length})`
-                    : `Return Pending Receipt (${fieldDelivery.length})`
+                    ? `تسجيل محاولة فاشلة (${delivery.length})`
+                    : `Record failed attempt (${delivery.length})`
                 }
-                onClick={() =>
-                  void run('returned', () =>
-                    chunkedOms(fieldDelivery.map((order) => order.id), OmsApi.returnedBulk),
-                  )
-                }
+                onClick={() => setBatchFailedAttemptOpen(true)}
               />
               <Action
                 show={pendingReceipts.length > 0}
@@ -1129,6 +1121,23 @@ export function OmsBatchDetailPage() {
             isArabic={isArabic}
           />
 
+          {/* M1-01 (D-127): one optional comment for every order; the status stays Out for delivery. */}
+          <RecordFailedAttemptModal
+            open={batchFailedAttemptOpen}
+            count={delivery.length}
+            busy={busy === 'failed'}
+            onClose={() => setBatchFailedAttemptOpen(false)}
+            onConfirm={(comment) => {
+              setBatchFailedAttemptOpen(false);
+              void run('failed', () =>
+                chunkedOms(delivery.map((order) => order.id), (ids) =>
+                  OmsApi.recordFailedAttemptBulk(ids, comment),
+                ),
+              );
+            }}
+            isArabic={isArabic}
+          />
+
           {/* Milestone 7 (D-090): a bulk cancel asks for the reason, then "Are you sure?". */}
           <CancelOrderModal
             open={batchCancelOpen}
@@ -1207,7 +1216,7 @@ function Workflow({ orders = [], isArabic }: { orders?: OmsOrderListItem[]; isAr
         order.linkedOutboundOrder?.status === 'ready_to_ship' ||
         order.linkedOutboundOrder?.status === 'packed',
     ).length,
-    delivery: orders.filter((order) => order.status === 'shipped' || order.status === 'out_for_delivery').length,
+    delivery: orders.filter((order) => canRecordFailedAttempt(order.status)).length,
     delivered: orders.filter((order) => order.status === 'delivered' || order.status === 'completed').length,
   };
   const steps = [

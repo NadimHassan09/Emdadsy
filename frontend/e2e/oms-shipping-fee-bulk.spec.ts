@@ -230,7 +230,8 @@ test.describe('OMS Shipping Fee Adjustment (Single & Bulk UI)', () => {
                 order: {
                   id: 'order-b2',
                   orderNumber: 'ORD-B2',
-                  status: 'shipped',
+                  // M1-01 (D-127): was 'shipped'; OMS 'shipped' is no longer written.
+                  status: 'out_for_delivery',
                   shippingFee: '8.50',
                   currency: 'USD',
                   company: { name: 'Merchant Two' },

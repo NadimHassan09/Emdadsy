@@ -8,6 +8,8 @@ export type OmsOrdersListFilters = {
   status: string;
   /** Warehouse stage inside Processing. Empty means every stage. */
   operationalStage: string;
+  /** M1-01 (D-127): Out for delivery orders with at least one failed attempt. */
+  failedAttempt: boolean;
   orderId: string;
   startOrderNo: string;
   endOrderNo: string;
@@ -28,6 +30,7 @@ export const OMS_ORDERS_FILTER_DEFAULTS: OmsOrdersListFilters = {
   orderSearch: '',
   status: '',
   operationalStage: '',
+  failedAttempt: false,
   orderId: '',
   startOrderNo: '',
   endOrderNo: '',
@@ -73,6 +76,8 @@ export type OmsOrdersListQueryParams = {
   totalValue?: string;
   status?: OmsOrderStatus;
   operationalStage?: 'picking' | 'packing' | 'shipping_details' | 'shipping_confirmation';
+  /** Only sent as `true`; absent means every out for delivery order (M1-01, D-127). */
+  failedAttempt?: true;
 };
 
 function text(value: unknown): string {
@@ -206,10 +211,15 @@ export function normalizeOmsOrdersListFilters(
       : OMS_ORDERS_FILTER_DEFAULTS.totalOp;
 
   const stage = text(src.operationalStage);
+  // M1-01 (D-127): a cached filter or old link with the removed Failed delivery status opens
+  // Out for delivery with the failed-attempt sub-filter on.
+  const rawStatus = text(src.status);
+  const legacyFailed = rawStatus === 'failed_delivery';
   return {
     orderSearch: text(src.orderSearch),
-    status: text(src.status),
+    status: legacyFailed ? 'shipped' : rawStatus,
     operationalStage: isOmsOperationalStage(stage) ? stage : '',
+    failedAttempt: legacyFailed || src.failedAttempt === true,
     orderId: text(src.orderId),
     startOrderNo: text(src.startOrderNo),
     endOrderNo: text(src.endOrderNo),
@@ -228,6 +238,11 @@ export function normalizeOmsOrdersListFilters(
     totalOp,
     totalValue: text(src.totalValue),
   };
+}
+
+/** The failed-attempt sub-filter belongs to Out for delivery (the `shipped` card key). */
+function isOutForDeliveryFilter(status: string): boolean {
+  return status === 'shipped' || status === 'out_for_delivery';
 }
 
 /** Canonical list/export query from applied filter state. */
@@ -273,6 +288,7 @@ export function buildOmsOrdersListParams(
       (status === 'processing' || status === 'ready_to_ship') && isOmsOperationalStage(stage)
         ? stage
         : undefined,
+    failedAttempt: applied.failedAttempt && isOutForDeliveryFilter(status) ? true : undefined,
   };
 }
 
@@ -412,6 +428,9 @@ export function buildOmsAppliedFilterSummary(
   if (applied.status.trim() && opts.statusLabel?.trim()) {
     const label = opts.statusLabel.trim();
     parts.push(opts.isArabic ? `الحالة: ${label}` : `Status: ${label}`);
+  }
+  if (applied.failedAttempt) {
+    parts.push(opts.isArabic ? 'مع محاولة فاشلة' : 'With a failed attempt');
   }
   if (
     applied.status.trim() === 'processing' &&

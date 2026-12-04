@@ -21,7 +21,9 @@ describe('omsNavStatusBucket', () => {
 
   it('keeps single-stage commercial statuses on themselves', () => {
     expect(omsNavStatusBucket('ready_to_ship')).toBe('ready_to_ship');
-    expect(omsNavStatusBucket('failed_delivery')).toBe('failed_delivery');
+    // M1-01 (D-127): failed_delivery is not its own card any more; a leftover legacy row counts under
+    // Out for delivery (was 'failed_delivery').
+    expect(omsNavStatusBucket('failed_delivery')).toBe('shipped');
     expect(omsNavStatusBucket('return_pending_receipt')).toBe('return_pending_receipt');
     expect(omsNavStatusBucket('returned')).toBe('returned');
   });

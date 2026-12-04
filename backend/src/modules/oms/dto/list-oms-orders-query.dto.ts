@@ -1,8 +1,8 @@
 import { OmsOrderStatus } from '@prisma/client';
-import { IsIn, IsOptional, IsString, Matches, MaxLength } from 'class-validator';
+import { IsBoolean, IsIn, IsOptional, IsString, Matches, MaxLength } from 'class-validator';
 
 import { PaginationDto } from '../../../common/dto/pagination.dto';
-import { EmptyToUndefined } from '../../../common/transformers/query-transform';
+import { EmptyToUndefined, QueryBoolOptional } from '../../../common/transformers/query-transform';
 import { IsUuidLoose } from '../../../common/validators/is-uuid-loose';
 import { OMS_OPERATIONAL_STAGE_VALUES } from '../oms-operational-stage';
 import { OMS_ORDER_DATE_MODES, type OmsOrderDateMode } from '../oms-order-status-filter.util';
@@ -131,6 +131,15 @@ export class ListOmsOrdersQueryDto extends PaginationDto {
   @IsString()
   @MaxLength(80)
   storeChannel?: string;
+
+  /**
+   * M1-01 (D-127): only Out for delivery orders with at least one failed-attempt movement entry
+   * (the "With a failed attempt" sub-filter). Derived from the movement log, not a status.
+   */
+  @QueryBoolOptional()
+  @IsOptional()
+  @IsBoolean()
+  failedAttempt?: boolean;
 
   /** When "linked" or "unlinked", filter by warehouse link state. */
   @EmptyToUndefined()

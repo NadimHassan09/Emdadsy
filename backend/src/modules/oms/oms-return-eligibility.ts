@@ -1,5 +1,7 @@
 import { OmsOrderStatus, Prisma } from '@prisma/client';
 
+import { normalizeLegacyPostDispatchStatus } from './oms-order-transitions';
+
 /** Raw OMS statuses that may start / complete a return request. */
 export const OMS_RETURN_ELIGIBLE_STATUSES: ReadonlySet<OmsOrderStatus> = new Set([
   OmsOrderStatus.delivered,
@@ -30,7 +32,9 @@ export async function omsStatusBeforeReturn(
     select: { payload: true },
   });
   const prev = (ev?.payload as { previousStatus?: string } | null)?.previousStatus;
+  // M1-01 (D-127): a return that started before the merge may have recorded 'shipped' or
+  // 'failed_delivery'; the order goes back to Out for delivery.
   return prev && prev in OmsOrderStatus && prev !== OmsOrderStatus.return_pending_receipt
-    ? (prev as OmsOrderStatus)
+    ? normalizeLegacyPostDispatchStatus(prev as OmsOrderStatus)
     : OmsOrderStatus.delivered;
 }

@@ -110,7 +110,14 @@ export function buildOmsOrderStatusDateFilter(
       ],
     },
     {
-      status: { in: [OmsOrderStatus.out_for_delivery, OmsOrderStatus.shipped] },
+      // M1-01 (D-127): legacy shipped / failed_delivery rows count as Out for delivery.
+      status: {
+        in: [
+          OmsOrderStatus.out_for_delivery,
+          OmsOrderStatus.shipped,
+          OmsOrderStatus.failed_delivery,
+        ],
+      },
       OR: [
         { outForDeliveryAt: dateFilter },
         { outForDeliveryAt: null, updatedAt: dateFilter },
@@ -126,13 +133,6 @@ export function buildOmsOrderStatusDateFilter(
     {
       status: OmsOrderStatus.return_pending_receipt,
       updatedAt: dateFilter,
-    },
-    {
-      status: OmsOrderStatus.failed_delivery,
-      OR: [
-        { deliveryFailedAt: dateFilter },
-        { deliveryFailedAt: null, updatedAt: dateFilter },
-      ],
     },
     {
       status: OmsOrderStatus.cancelled,

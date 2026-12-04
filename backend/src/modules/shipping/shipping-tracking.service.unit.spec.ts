@@ -496,7 +496,14 @@ describe('ShippingTrackingService', () => {
       normalizedStatus: 'delivery_failed',
       rawPayload: { id: 'sila-fail', new_status: 'failed' },
     });
-    expect(res.action).toBe('order_delivery_failed');
+    // M1-01 (D-127): a failed attempt is a movement entry, never a status (was 'order_delivery_failed').
+    expect(res.action).toBe('failed_attempt_recorded');
+    expect(prismaMock.omsOrder.update).not.toHaveBeenCalled();
+    expect(prismaMock.carrierShipmentEvent.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ normalizedStatus: 'delivery_failed', omsOrderId: 'oms-fail' }),
+      }),
+    );
     expect(autoReturnMock.processCarrierReturnEvent).not.toHaveBeenCalled();
     expect(autoReturnMock.cancelUnconfirmedDraftReturns).toHaveBeenCalledWith(
       expect.objectContaining({ omsOrderId: 'oms-fail' }),
@@ -1273,5 +1280,20 @@ describe('ShippingTrackingService', () => {
         }),
       }),
     );
+  });
+
+  // M1-01 (D-127): post-handover problems rank as Out for delivery; no branch returns failed_delivery;
+  // in_transit stays 'shipped' as a rank only (never written).
+  it('M1-01 targetOmsStatus never returns failed_delivery and maps post-handover problems to out_for_delivery', () => {
+    const target = (n: string, preOfd = false) =>
+      (service as unknown as { targetOmsStatus: (n: string, p?: boolean) => string }).targetOmsStatus(n, preOfd);
+    for (const n of ['delivery_failed', 'return_created', 'returning_to_sender', 'returned_to_sender', 'cancelled', 'returned']) {
+      expect(target(n)).toBe('out_for_delivery');
+      expect(target(n, true)).toBe('ready_to_ship');
+    }
+    expect(target('out_for_delivery')).toBe('out_for_delivery');
+    expect(target('in_transit')).toBe('shipped');
+    expect(target('delivered')).toBe('delivered');
+    expect(target('something_else')).not.toBe('failed_delivery');
   });
 });

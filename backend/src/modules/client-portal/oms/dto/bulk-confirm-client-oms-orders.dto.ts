@@ -135,4 +135,10 @@ export class ClientOmsOrdersExportDto {
   @IsOptional()
   @IsString()
   format?: 'csv' | 'xlsx';
+
+  /** M1-01 (D-127): export the "With a failed attempt" sub-filter the list shows. */
+  @IsOptional()
+  @Type(() => Boolean)
+  @IsBoolean()
+  failedAttempt?: boolean;
 }

@@ -38,6 +38,8 @@ export const SHIPPING_DETAILS_OUTBOUND_STATUSES: OutboundOrderStatus[] = [
 /**
  * Commercial list-filter expansions. `shipped` and `out_for_delivery` overlap;
  * the orders nav uses `shipped` as the single "out for delivery" bucket.
+ * M1-01 (D-127): OMS `shipped` and `failed_delivery` are no longer written; leftover legacy rows
+ * of either count as Out for delivery. "With a failed attempt" is a sub-filter, not a status.
  */
 export const OMS_LIST_STATUS_EXPANSIONS: Partial<Record<OmsOrderStatus, OmsOrderStatus[]>> = {
   [OmsOrderStatus.waiting_for_confirmation]: [
@@ -58,8 +60,16 @@ export const OMS_LIST_STATUS_EXPANSIONS: Partial<Record<OmsOrderStatus, OmsOrder
     OmsOrderStatus.packing,
   ],
   [OmsOrderStatus.ready_to_ship]: [OmsOrderStatus.ready_to_ship],
-  [OmsOrderStatus.shipped]: [OmsOrderStatus.shipped, OmsOrderStatus.out_for_delivery],
-  [OmsOrderStatus.out_for_delivery]: [OmsOrderStatus.out_for_delivery, OmsOrderStatus.shipped],
+  [OmsOrderStatus.shipped]: [
+    OmsOrderStatus.shipped,
+    OmsOrderStatus.out_for_delivery,
+    OmsOrderStatus.failed_delivery,
+  ],
+  [OmsOrderStatus.out_for_delivery]: [
+    OmsOrderStatus.out_for_delivery,
+    OmsOrderStatus.shipped,
+    OmsOrderStatus.failed_delivery,
+  ],
   [OmsOrderStatus.delivered]: [OmsOrderStatus.delivered, OmsOrderStatus.completed],
   [OmsOrderStatus.cancelled]: [OmsOrderStatus.cancelled, OmsOrderStatus.rejected],
 };
@@ -72,7 +82,6 @@ export const OMS_NAV_STATUS_KEYS = [
   'ready_to_ship',
   'shipped',
   'delivered',
-  'failed_delivery',
   'return_pending_receipt',
   'returned',
   'cancelled',
