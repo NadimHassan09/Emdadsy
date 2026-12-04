@@ -25,7 +25,8 @@ export class CycleCountLineMutationService {
     opts: {
       cycleCountId: string;
       lineId: string;
-      requiredStatus: CycleCountStatus;
+      requiredStatus?: CycleCountStatus;
+      allowedStatuses?: CycleCountStatus[];
       userId: string;
       input: CountLineInput;
     },
@@ -35,8 +36,9 @@ export class CycleCountLineMutationService {
       select: { id: true, status: true, warehouseId: true },
     });
     if (!count) throw new NotFoundException('Cycle count not found.');
-    if (count.status !== opts.requiredStatus) {
-      throw new InvalidStateException('Cycle count is not in a countable state.');
+    const allowed = opts.allowedStatuses ?? [opts.requiredStatus ?? CycleCountStatus.in_progress];
+    if (!allowed.includes(count.status)) {
+      throw new InvalidStateException('Cycle count is closed and cannot be edited.');
     }
 
     const line = await tx.cycleCountLine.findFirst({
@@ -57,8 +59,13 @@ export class CycleCountLineMutationService {
     const discrepancy = computeCycleCountDiscrepancy(line.expectedQuantity, actual);
     const now = new Date();
 
+    // Lines remain freely editable until the cycle count itself is confirmed/completed.
     const updated = await tx.cycleCountLine.updateMany({
-      where: { id: opts.lineId, cycleCountId: opts.cycleCountId, status: 'pending' },
+      where: {
+        id: opts.lineId,
+        cycleCountId: opts.cycleCountId,
+        status: { in: ['pending', 'counted', 'skipped'] },
+      },
       data: {
         actualQuantity: actual,
         discrepancyQuantity: discrepancy,
@@ -70,7 +77,7 @@ export class CycleCountLineMutationService {
     });
     if (updated.count === 0) {
       throw new ConflictException(
-        'This location was already counted by another session. Refresh and continue.',
+        'Could not update this location line. Refresh and try again.',
       );
     }
   }
@@ -80,7 +87,8 @@ export class CycleCountLineMutationService {
     opts: {
       cycleCountId: string;
       lineId: string;
-      requiredStatus: CycleCountStatus;
+      requiredStatus?: CycleCountStatus;
+      allowedStatuses?: CycleCountStatus[];
       userId: string;
       countNotes?: string;
     },
@@ -90,14 +98,21 @@ export class CycleCountLineMutationService {
       select: { status: true },
     });
     if (!count) throw new NotFoundException('Cycle count not found.');
-    if (count.status !== opts.requiredStatus) {
-      throw new InvalidStateException('Cycle count is not in a countable state.');
+    const allowed = opts.allowedStatuses ?? [opts.requiredStatus ?? CycleCountStatus.in_progress];
+    if (!allowed.includes(count.status)) {
+      throw new InvalidStateException('Cycle count is closed and cannot be edited.');
     }
 
     const updated = await tx.cycleCountLine.updateMany({
-      where: { id: opts.lineId, cycleCountId: opts.cycleCountId, status: 'pending' },
+      where: {
+        id: opts.lineId,
+        cycleCountId: opts.cycleCountId,
+        status: { in: ['pending', 'counted', 'skipped'] },
+      },
       data: {
         status: 'skipped',
+        actualQuantity: null,
+        discrepancyQuantity: null,
         countedBy: opts.userId,
         countedAt: new Date(),
         countNotes: opts.countNotes?.trim() || null,
@@ -105,7 +120,7 @@ export class CycleCountLineMutationService {
     });
     if (updated.count === 0) {
       throw new ConflictException(
-        'This location was already processed by another session. Refresh and continue.',
+        'Could not skip this location line. Refresh and try again.',
       );
     }
   }

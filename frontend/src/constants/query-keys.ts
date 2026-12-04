@@ -101,6 +101,8 @@ export const QK = {
     list: (params: Record<string, unknown>) => ['return-orders', 'list', params] as const,
     detail: (id: string) => ['return-orders', 'detail', id] as const,
     outboundQuota: (outboundId: string) => ['return-orders', 'outbound-quota', outboundId] as const,
+    eligibleOutbounds: (companyId: string, warehouseId: string) =>
+      ['return-orders', 'eligible-outbounds', companyId, warehouseId] as const,
   },
   forms: {
     all: ['forms'] as const,
@@ -146,6 +148,8 @@ export const QK = {
     productHistory: (warehouseId: string, filters: Record<string, unknown>) =>
       ['cycle-count', 'product-history', warehouseId, filters] as const,
     schedules: (warehouseId: string) => ['cycle-count', 'schedules', warehouseId] as const,
+    productSchedules: (companyId: string, warehouseId: string) =>
+      ['cycle-count', 'product-schedules', companyId, warehouseId] as const,
     reasonCodes: ['cycle-count', 'reason-codes'] as const,
     myTasks: (warehouseId: string) => ['cycle-count', 'my-tasks', warehouseId] as const,
     execution: (id: string) => ['cycle-count', 'execution', id] as const,

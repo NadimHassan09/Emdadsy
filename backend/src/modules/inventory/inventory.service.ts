@@ -92,8 +92,9 @@ type LocationForLabel = {
 
 function toBusinessMovementType(
   movementType: MovementType,
+  isOms = false,
 ): ReturnType<typeof toLedgerDisplayMovement> {
-  return toLedgerDisplayMovement(movementType);
+  return toLedgerDisplayMovement(movementType, isOms);
 }
 
 function businessGroupKey(row: {
@@ -679,7 +680,8 @@ export class InventoryService {
 
   private mapLedgerGroupPageRow(row: LedgerGroupPageRow) {
     const signedDelta = Number(row.signed_delta);
-    const movementType = toBusinessMovementType(row.movement_type);
+    const isOms = Boolean(row.is_oms);
+    const movementType = toBusinessMovementType(row.movement_type, isOms);
     const locCount = row.loc_count;
     return {
       id: row.id,
@@ -693,6 +695,9 @@ export class InventoryService {
       lot: row.lot_id ? { id: row.lot_id, lotNumber: row.lot_number ?? '' } : null,
       operator: { id: row.operator_id, fullName: row.operator_full_name },
       movementType,
+      isOms,
+      omsOrderId: row.oms_order_id ?? null,
+      omsOrderNumber: row.oms_order_number ?? null,
       referenceType: row.reference_type,
       referenceId: row.reference_id,
       quantity: new Prisma.Decimal(Math.abs(signedDelta)).toString(),
@@ -803,8 +808,16 @@ export class InventoryService {
       }
     }
 
+    const omsOrder =
+      head.referenceType === 'outbound_order'
+        ? await this.prisma.omsOrder.findUnique({
+            where: { outboundOrderId: head.referenceId },
+            select: { id: true, orderNumber: true },
+          })
+        : null;
+
     const locMap = await this.buildLedgerLocationMap(scopedRows);
-    return { lines: scopedRows.map((row) => this.formatLedgerRow(row, locMap)) };
+    return { lines: scopedRows.map((row) => this.formatLedgerRow(row, locMap, omsOrder)) };
   }
 
   private async buildLedgerLocationMap(
@@ -826,12 +839,14 @@ export class InventoryService {
   private formatLedgerRow(
     row: LedgerRowWithRelations,
     locMap: Map<string, LocationForLabel>,
+    omsOrder?: { id: string; orderNumber: string } | null,
   ) {
     // Prefer destination bin when available (e.g. putaway should show stored location).
     const locationId = row.toLocationId ?? row.fromLocationId;
     const loc = locationId ? locMap.get(locationId) : undefined;
     const locationLabel =
       loc != null ? loc.fullPath || loc.name || loc.barcode : null;
+    const isOms = Boolean(omsOrder && row.movementType === MovementType.outbound_pick);
 
     return {
       id: row.id,
@@ -844,7 +859,10 @@ export class InventoryService {
       product: row.product,
       lot: row.lot,
       operator: row.operator,
-      movementType: row.movementType,
+      movementType: isOms ? 'oms' : row.movementType,
+      isOms,
+      omsOrderId: omsOrder?.id ?? null,
+      omsOrderNumber: omsOrder?.orderNumber ?? null,
       referenceType: row.referenceType,
       referenceId: row.referenceId,
       quantity: row.quantity.toString(),

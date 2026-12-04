@@ -41,15 +41,14 @@ function uomLabel(uom: ProductUom) {
   return UOM_LABELS[uom] ?? uom;
 }
 
-type TabId = 'overview' | 'inventory' | 'locations' | 'lots' | 'logs' | 'movement';
+type TabId = 'overview' | 'inventory' | 'locations' | 'lots' | 'stock-movement';
 
 const TABS: Array<{ id: TabId; en: string; ar: string }> = [
   { id: 'overview', en: 'Overview', ar: 'نظرة عامة' },
   { id: 'inventory', en: 'Inventory', ar: 'المخزون' },
   { id: 'locations', en: 'Locations', ar: 'المواقع' },
   { id: 'lots', en: 'Lots', ar: 'الدفعات' },
-  { id: 'logs', en: 'Logs', ar: 'السجلات' },
-  { id: 'movement', en: 'Stock Movement', ar: 'حركة المخزون' },
+  { id: 'stock-movement', en: 'Stock Movement', ar: 'حركة المخزون' },
 ];
 
 function StockStatusBadge({ status, isArabic }: { status: StockRow['status']; isArabic: boolean }) {
@@ -197,9 +196,9 @@ function StockLevelChart({
 
 function MovementQty({ row }: { row: LedgerRow }) {
   const n = ledgerSignedChange(row);
-  const cat = ledgerMovementCategory(row.movementType);
+  const cat = ledgerMovementCategory(row.movementType, row.isOms);
   const color =
-    cat === 'outbound' || n < 0
+    cat === 'outbound' || cat === 'oms' || n < 0
       ? 'text-rose-600 dark:text-rose-400'
       : cat === 'inbound' || cat === 'return' || n > 0
         ? 'text-emerald-600 dark:text-emerald-400'
@@ -212,7 +211,7 @@ function MovementQty({ row }: { row: LedgerRow }) {
 }
 
 type MovementDraft = {
-  movementType: '' | 'inbound' | 'outbound' | 'return';
+  movementType: '' | 'inbound' | 'outbound' | 'oms' | 'return' | 'adjustment';
   createdFrom: string;
   createdTo: string;
   referenceSearch: string;
@@ -231,8 +230,12 @@ export function InventoryProductDetailPage() {
     (window.localStorage.getItem('wms-ui-language') === 'AR' || document.documentElement.dir === 'rtl');
   const t = (en: string, ar: string) => (isArabic ? ar : en);
 
-  const tabParam = searchParams.get('tab') as TabId | null;
-  const activeTab: TabId = TABS.some((x) => x.id === tabParam) ? (tabParam as TabId) : 'overview';
+  const rawTabParam = searchParams.get('tab');
+  const normalizedTabParam =
+    rawTabParam === 'logs' || rawTabParam === 'movement' ? 'stock-movement' : rawTabParam;
+  const activeTab: TabId = TABS.some((x) => x.id === normalizedTabParam)
+    ? (normalizedTabParam as TabId)
+    : 'overview';
   const setTab = (id: TabId) => {
     const next = new URLSearchParams(searchParams);
     next.set('tab', id);
@@ -353,7 +356,7 @@ export function InventoryProductDetailPage() {
         from: chartRange.from,
         to: chartRange.to,
       }),
-    enabled: !!productId && !!wid && activeTab === 'movement',
+    enabled: !!productId && !!wid && activeTab === 'stock-movement',
   });
 
   const movementInitial = useMemo<MovementDraft>(
@@ -387,9 +390,8 @@ export function InventoryProductDetailPage() {
       operatorSearch: mvApplied.operatorSearch.trim() || undefined,
       lotNumber: mvApplied.lotNumber.trim() || undefined,
       locationId: mvApplied.locationId.trim() || undefined,
-      includeInternal: activeTab === 'logs' ? true : undefined,
     }),
-    [productId, wid, mvApplied, activeTab],
+    [productId, wid, mvApplied],
   );
 
   const movementPagination = useChunkedServerPagination<LedgerRow>({
@@ -398,7 +400,7 @@ export function InventoryProductDetailPage() {
     fetchChunk: (offset, limit) => InventoryApi.ledger({ ...movementParams, offset, limit }),
     rtQueryKeyPrefix: ['inventory', 'ledger', productId],
     chunkQueryKeyPrefix: 'inventory-product-ledger-chunk',
-    enabled: !!productId && !!wid && (activeTab === 'movement' || activeTab === 'logs'),
+    enabled: !!productId && !!wid && activeTab === 'stock-movement',
   });
 
   const locationColumns: Column<StockRow>[] = useMemo(
@@ -482,26 +484,30 @@ export function InventoryProductDetailPage() {
       {
         header: t('Movement type', 'نوع الحركة'),
         accessor: (r) => {
-          const cat = ledgerMovementCategory(r.movementType);
+          const cat = ledgerMovementCategory(r.movementType, r.isOms);
           const tone =
             cat === 'outbound'
               ? 'danger'
-              : cat === 'inbound' || cat === 'return'
-                ? 'success'
-                : 'neutral';
+              : cat === 'oms'
+                ? 'info'
+                : cat === 'adjustment'
+                  ? 'warning'
+                  : cat === 'inbound' || cat === 'return'
+                    ? 'success'
+                    : 'neutral';
           return (
             <Badge tone={tone} size="xs">
-              {ledgerMovementLabel(cat)}
+              {ledgerMovementLabel(cat, isArabic)}
             </Badge>
           );
         },
-        width: '120px',
+        width: '130px',
       },
       {
         header: t('Reference', 'المرجع'),
         accessor: (r) => (
           <span className="font-mono text-xs text-text-body">
-            {r.referenceType.replace(/_/g, ' ')}
+            {r.isOms ? 'OMS order' : r.referenceType.replace(/_/g, ' ')}
           </span>
         ),
       },
@@ -519,9 +525,11 @@ export function InventoryProductDetailPage() {
       {
         header: t('Order', 'الطلب'),
         accessor: (r) => (
-          <span className="font-mono text-xs">{r.referenceId.slice(0, 8)}…</span>
+          <span className="font-mono text-xs">
+            {r.omsOrderNumber ?? `${r.referenceId.slice(0, 8)}…`}
+          </span>
         ),
-        width: '100px',
+        width: '130px',
       },
       {
         header: t('Client', 'العميل'),
@@ -651,7 +659,7 @@ export function InventoryProductDetailPage() {
               <button
                 type="button"
                 className="rounded-lg bg-brand-600 px-3 py-2 text-sm font-medium text-white hover:bg-brand-700"
-                onClick={() => setTab('movement')}
+                onClick={() => setTab('stock-movement')}
               >
                 {t('View stock movement', 'عرض حركة المخزون')}
               </button>
@@ -751,59 +759,57 @@ export function InventoryProductDetailPage() {
         />
       ) : null}
 
-      {activeTab === 'logs' || activeTab === 'movement' ? (
+      {activeTab === 'stock-movement' ? (
         <div className="space-y-4">
-          {activeTab === 'movement' ? (
-            <Card padding="md">
-              <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-                <h3 className="flex items-center gap-2 text-sm font-semibold text-text-strong">
-                  <i className="fa-solid fa-chart-line text-xs text-brand-600" aria-hidden />
-                  {t('Stock over time', 'المخزون عبر الزمن')}
-                </h3>
-                <div className="flex flex-wrap items-center gap-2">
-                  <SelectField
-                    label=""
-                    name="chartPreset"
-                    value={chartPreset}
-                    onChange={(e) => setChartPreset(e.target.value)}
-                    options={[
-                      { value: '7', label: t('Last 7 days', 'آخر 7 أيام') },
-                      { value: '30', label: t('Last 30 days', 'آخر 30 يوماً') },
-                      { value: '90', label: t('Last 90 days', 'آخر 90 يوماً') },
-                      { value: '365', label: t('Last year', 'آخر سنة') },
-                      { value: 'custom', label: t('Custom range', 'نطاق مخصص') },
-                    ]}
-                  />
-                  {chartPreset === 'custom' ? (
-                    <>
-                      <TextField
-                        label={t('From', 'من')}
-                        type="date"
-                        value={customFrom}
-                        onChange={(e) => setCustomFrom(e.target.value)}
-                      />
-                      <TextField
-                        label={t('To', 'إلى')}
-                        type="date"
-                        value={customTo}
-                        onChange={(e) => setCustomTo(e.target.value)}
-                      />
-                    </>
-                  ) : null}
-                </div>
-              </div>
-              {balanceHistory.isLoading ? (
-                <Skeleton height={220} />
-              ) : balanceHistory.isError ? (
-                <Alert
-                  variant="error"
-                  title={t('Could not load chart', 'تعذّر تحميل المخطط')}
+          <Card padding="md">
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+              <h3 className="flex items-center gap-2 text-sm font-semibold text-text-strong">
+                <i className="fa-solid fa-chart-line text-xs text-brand-600" aria-hidden />
+                {t('Stock over time', 'المخزون عبر الزمن')}
+              </h3>
+              <div className="flex flex-wrap items-center gap-2">
+                <SelectField
+                  label=""
+                  name="chartPreset"
+                  value={chartPreset}
+                  onChange={(e) => setChartPreset(e.target.value)}
+                  options={[
+                    { value: '7', label: t('Last 7 days', 'آخر 7 أيام') },
+                    { value: '30', label: t('Last 30 days', 'آخر 30 يوماً') },
+                    { value: '90', label: t('Last 90 days', 'آخر 90 يوماً') },
+                    { value: '365', label: t('Last year', 'آخر سنة') },
+                    { value: 'custom', label: t('Custom range', 'نطاق مخصص') },
+                  ]}
                 />
-              ) : (
-                <StockLevelChart points={balanceHistory.data?.points ?? []} />
-              )}
-            </Card>
-          ) : null}
+                {chartPreset === 'custom' ? (
+                  <>
+                    <TextField
+                      label={t('From', 'من')}
+                      type="date"
+                      value={customFrom}
+                      onChange={(e) => setCustomFrom(e.target.value)}
+                    />
+                    <TextField
+                      label={t('To', 'إلى')}
+                      type="date"
+                      value={customTo}
+                      onChange={(e) => setCustomTo(e.target.value)}
+                    />
+                  </>
+                ) : null}
+              </div>
+            </div>
+            {balanceHistory.isLoading ? (
+              <Skeleton height={220} />
+            ) : balanceHistory.isError ? (
+              <Alert
+                variant="error"
+                title={t('Could not load chart', 'تعذّر تحميل المخطط')}
+              />
+            ) : (
+              <StockLevelChart points={balanceHistory.data?.points ?? []} />
+            )}
+          </Card>
 
           <FilterPanel
             title={t('Movement filters', 'فلاتر الحركة')}
@@ -824,14 +830,16 @@ export function InventoryProductDetailPage() {
                   { value: '', label: t('All types', 'كل الأنواع') },
                   { value: 'inbound', label: t('Inbound', 'وارد') },
                   { value: 'outbound', label: t('Outbound', 'صادر') },
+                  { value: 'oms', label: t('OMS', 'طلب OMS') },
                   { value: 'return', label: t('Return', 'مرتجع') },
+                  { value: 'adjustment', label: t('Adjustment', 'تعديل') },
                 ]}
               />
             }
             activeCount={[mvApplied.movementType, mvApplied.createdFrom, mvApplied.createdTo, mvApplied.referenceSearch, mvApplied.operatorSearch, mvApplied.lotNumber, mvApplied.locationId].filter((v) => String(v).trim()).length}
             advancedLabel={t('Advanced Filtering', 'تصفية متقدمة')}
             collapseLabel={t('Collapsed', 'إخفاء')}
-      >
+          >
             <SelectField
               label={t('Movement type', 'نوع الحركة')}
               name="mvType"
@@ -845,7 +853,9 @@ export function InventoryProductDetailPage() {
                 { value: '', label: t('All types', 'كل الأنواع') },
                 { value: 'inbound', label: t('Inbound', 'وارد') },
                 { value: 'outbound', label: t('Outbound', 'صادر') },
+                { value: 'oms', label: t('OMS', 'طلب OMS') },
                 { value: 'return', label: t('Return', 'مرتجع') },
+                { value: 'adjustment', label: t('Adjustment', 'تعديل') },
               ]}
             />
             <TextField
@@ -894,11 +904,7 @@ export function InventoryProductDetailPage() {
           </FilterPanel>
 
           <DataTable
-            title={
-              activeTab === 'logs'
-                ? t('Internal logs', 'السجلات الداخلية')
-                : t('Recent movements', 'أحدث الحركات')
-            }
+            title={t('Stock Movement', 'حركة المخزون')}
             columns={movementColumns}
             rows={movementPagination.rows}
             rowKey={(r) => `${r.id}:${r.createdAt}`}

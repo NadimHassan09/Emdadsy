@@ -2,12 +2,16 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 
+import { Alert } from '@ds';
 import {
   ReturnsApi,
   type ReturnItemCondition,
   type ReturnItemDisposition,
-  type ReturnOrderLine,
 } from '../../api/returns';
+import {
+  resolveActiveReturnProcessLine,
+  resolveReturnDetailActionState,
+} from '../../lib/m1-04-returns-helpers';
 import { Button } from '../../components/Button';
 import { DispositionLocationPicker } from '../../components/locations/DispositionLocationPicker';
 import { PageHeader } from '../../components/PageHeader';
@@ -30,22 +34,6 @@ const DISPOSITIONS: ReturnItemDisposition[] = [
 ];
 
 const conditionOptions = CONDITIONS.map((c) => ({ value: c, label: c }));
-
-function lineNeedsWork(line: ReturnOrderLine): boolean {
-  if (line.lineStatus === 'posted') return false;
-  const expected = Number(line.expectedQuantity);
-  const received = Number(line.receivedQuantity);
-  if (received < expected) return true;
-  if (line.lineStatus === 'received' || line.lineStatus === 'pending') return received > 0;
-  if (line.lineStatus === 'inspected') {
-    return !line.disposition || line.disposition === 'inspection_required' || canPostDisposition(line.disposition);
-  }
-  return true;
-}
-
-function nextWorkLine(lines: ReturnOrderLine[]): ReturnOrderLine | null {
-  return lines.find(lineNeedsWork) ?? lines.find((l) => l.lineStatus !== 'posted') ?? lines[0] ?? null;
-}
 
 export function ReturnProcessPage() {
   const { id = '' } = useParams<{ id: string }>();
@@ -121,10 +109,18 @@ export function ReturnProcessPage() {
   });
 
   const postLineMut = useMutation({
-    mutationFn: (lineId: string) =>
+    mutationFn: ({
+      lineId,
+      lineDisposition,
+      lineTargetLocationId,
+    }: {
+      lineId: string;
+      lineDisposition: ReturnItemDisposition;
+      lineTargetLocationId?: string;
+    }) =>
       ReturnsApi.applyDisposition(id, lineId, {
-        disposition,
-        targetLocationId: targetLocationId || undefined,
+        disposition: lineDisposition,
+        targetLocationId: lineTargetLocationId || undefined,
       }),
     onSuccess: () => {
       toast.success(t('Inventory posted for line.', 'تم ترحيل مخزون البند.'));
@@ -156,19 +152,26 @@ export function ReturnProcessPage() {
   });
 
   const lines = order?.lines ?? [];
-  const activeLine = useMemo(() => {
-    if (activeLineId) return lines.find((l) => l.id === activeLineId) ?? nextWorkLine(lines);
-    return nextWorkLine(lines);
-  }, [lines, activeLineId]);
+  const activeLine = useMemo(
+    () => resolveActiveReturnProcessLine(lines, activeLineId),
+    [lines, activeLineId],
+  );
+
+  const actionState = useMemo(
+    () => resolveReturnDetailActionState(order?.status, lines),
+    [order?.status, lines],
+  );
 
   useEffect(() => {
     if (!activeLine) return;
     const remaining =
       Number(activeLine.expectedQuantity) - Number(activeLine.receivedQuantity);
-    if (remaining > 0) setReceiveQty(String(remaining));
-    if (activeLine.disposition) setDisposition(activeLine.disposition);
-    if (activeLine.targetLocationId) setTargetLocationId(activeLine.targetLocationId);
-  }, [activeLine?.id, activeLine?.receivedQuantity]);
+    setReceiveQty(remaining > 0 ? String(remaining) : '');
+    setCondition(activeLine.condition ?? 'good');
+    setDisposition(activeLine.disposition ?? 'restock');
+    setTargetLocationId(activeLine.targetLocationId ?? '');
+    setInspectionNotes(activeLine.inspectionNotes ?? '');
+  }, [activeLine?.id, activeLine?.lineStatus, activeLine?.receivedQuantity]);
 
   const busy =
     receiveMut.isPending ||
@@ -188,15 +191,30 @@ export function ReturnProcessPage() {
     return <p className="text-sm text-text-muted">{t('Loading…', 'جاري التحميل…')}</p>;
   }
 
-  if (!order) {
-    return <p className="text-sm text-status-danger-fg">{t('Return not found.', 'الإرجاع غير موجود.')}</p>;
+  if (detail.isError || !order) {
+    return (
+      <div className="space-y-3">
+        <Alert
+          variant="error"
+          title={t('Could not load outbound order return.', 'تعذر تحميل إرجاع أمر الصادر.')}
+          description={
+            detail.isError
+              ? (detail.error as Error)?.message
+              : t('Outbound order return not found.', 'إرجاع أمر الصادر غير موجود.')
+          }
+        />
+        <Link to="/returns">
+          <Button variant="ghost">{t('Back to outbound order returns', 'العودة إلى مرتجعات أوامر الصادر')}</Button>
+        </Link>
+      </div>
+    );
   }
 
   if (order.status === 'draft' || order.status === 'completed' || order.status === 'cancelled') {
     return (
       <div>
         <PageHeader
-          title={t('Process return', 'معالجة الإرجاع')}
+          title={t('Process outbound order return', 'معالجة إرجاع أمر الصادر')}
           description={order.orderNumber}
           actions={
             <Link to={`/returns/${id}`}>
@@ -246,7 +264,7 @@ export function ReturnProcessPage() {
   return (
     <div className="pb-32 sm:pb-10">
       <PageHeader
-        title={t('Process return', 'معالجة الإرجاع')}
+        title={t('Process outbound order return', 'معالجة إرجاع أمر الصادر')}
         description={`${order.orderNumber} · ${progressPct}%`}
         actions={
           <Link to={`/returns/${id}`}>
@@ -389,7 +407,24 @@ export function ReturnProcessPage() {
                 variant="primary"
                 className="w-full sm:w-auto"
                 disabled={busy}
-                onClick={() => postLineMut.mutate(activeLine.id)}
+                onClick={() => {
+                  const effectiveDisposition = activeLine.disposition ?? disposition;
+                  const effectiveLocation = activeLine.targetLocationId || targetLocationId;
+                  if (!effectiveLocation) {
+                    toast.error(
+                      t(
+                        'Select a target location before posting inventory.',
+                        'اختر الموقع المستهدف قبل ترحيل المخزون.',
+                      ),
+                    );
+                    return;
+                  }
+                  postLineMut.mutate({
+                    lineId: activeLine.id,
+                    lineDisposition: effectiveDisposition,
+                    lineTargetLocationId: effectiveLocation,
+                  });
+                }}
               >
                 {t('Post line', 'ترحيل البند')}
               </Button>
@@ -405,12 +440,20 @@ export function ReturnProcessPage() {
       <div className="fixed inset-x-0 bottom-0 z-20 border-t border-border bg-surface-card/95 p-3 backdrop-blur sm:static sm:mt-6 sm:border-0 sm:bg-transparent sm:p-0">
         <div className="mx-auto flex max-w-lg flex-col gap-2 sm:max-w-none sm:flex-row sm:justify-end">
           {!isOperator ? (
-            <Button variant="ghost" disabled={busy} onClick={() => postAllMut.mutate()}>
+            <Button
+              variant="ghost"
+              disabled={busy || !actionState.canPostInventory}
+              onClick={() => postAllMut.mutate()}
+            >
               {t('Post all eligible', 'ترحيل الكل المؤهل')}
             </Button>
           ) : null}
           {!isOperator ? (
-            <Button variant="primary" disabled={busy} onClick={() => completeMut.mutate()}>
+            <Button
+              variant="primary"
+              disabled={busy || !actionState.canComplete}
+              onClick={() => completeMut.mutate()}
+            >
               {t('Complete return', 'إكمال الإرجاع')}
             </Button>
           ) : null}

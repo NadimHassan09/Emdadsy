@@ -26,6 +26,7 @@ function movementTone(cat: LedgerMovementCategory): string {
     case 'return':
       return 'text-brand-700';
     case 'outbound':
+    case 'oms':
       return 'text-status-danger-fg';
     default:
       return 'text-text-strong';
@@ -38,6 +39,7 @@ function movementIcon(cat: LedgerMovementCategory): string {
     case 'return':
       return 'fa-solid fa-arrow-down';
     case 'outbound':
+    case 'oms':
       return 'fa-solid fa-arrow-up';
     default:
       return 'fa-solid fa-sliders';
@@ -90,7 +92,7 @@ function LedgerMovementSummaryCard({
   referenceTo: string | null;
   t: (en: string, ar: string) => string;
 }) {
-  const category = ledgerMovementCategory(headLine.movementType);
+  const category = ledgerMovementCategory(headLine.movementType, headLine.isOms);
   const movementLabel = ledgerMovementLabel(category);
   const refIdValue =
     referenceTo != null ? (
@@ -216,14 +218,17 @@ export function InventoryLedgerEntryPage() {
     ],
     queryFn: async () => {
       if (!headLine?.referenceId) return { label: '—', to: null as string | null };
-      const { referenceType, referenceId } = headLine;
-      const to = ledgerReferenceAdminPath(referenceType, referenceId);
+      const { referenceType, referenceId, omsOrderId, omsOrderNumber } = headLine;
+      const to = ledgerReferenceAdminPath(referenceType, referenceId, omsOrderId);
       switch (referenceType) {
         case 'inbound_order': {
           const order = await InboundApi.get(referenceId);
           return { label: order.orderNumber || referenceId, to };
         }
         case 'outbound_order': {
+          if (omsOrderNumber) {
+            return { label: omsOrderNumber, to };
+          }
           const order = await OutboundApi.get(referenceId);
           return { label: order.orderNumber || referenceId, to };
         }
@@ -298,8 +303,13 @@ export function InventoryLedgerEntryPage() {
       {headLine ? (
         <LedgerMovementSummaryCard
           headLine={headLine}
-          referenceLabel={referenceMeta.data?.label ?? headLine.referenceId}
-          referenceTo={referenceMeta.data?.to ?? ledgerReferenceAdminPath(headLine.referenceType, headLine.referenceId)}
+          referenceLabel={
+            referenceMeta.data?.label ?? headLine.omsOrderNumber ?? headLine.referenceId
+          }
+          referenceTo={
+            referenceMeta.data?.to ??
+            ledgerReferenceAdminPath(headLine.referenceType, headLine.referenceId, headLine.omsOrderId)
+          }
           t={t}
         />
       ) : null}
