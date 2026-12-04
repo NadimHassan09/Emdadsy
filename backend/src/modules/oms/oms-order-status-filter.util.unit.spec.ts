@@ -51,12 +51,13 @@ describe('buildOmsOrderStatusDateFilter', () => {
       { returnedAt: null, updatedAt: { gte: from, lte: to } },
     ]);
 
-    // 4. Cancelled bucket
+    // 4. Cancelled bucket (cancelledAt -> rejectedAt -> updatedAt fallback)
     const cancelledFilter = filters.find((f) => f.status === OmsOrderStatus.cancelled);
     expect(cancelledFilter).toBeDefined();
     expect(cancelledFilter?.OR).toEqual([
       { cancelledAt: { gte: from, lte: to } },
-      { cancelledAt: null, updatedAt: { gte: from, lte: to } },
+      { cancelledAt: null, rejectedAt: { gte: from, lte: to } },
+      { cancelledAt: null, rejectedAt: null, updatedAt: { gte: from, lte: to } },
     ]);
 
     // 5. Rejected bucket

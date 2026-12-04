@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useMemo, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 
 import { AdvancedFilterSection, Button, Card } from '@ds';
 import { CompaniesApi } from '../api/companies';
@@ -74,6 +74,7 @@ import {
   type OmsOrdersListFilters,
   type OmsTotalOperator,
 } from '../lib/oms-orders-list-filters';
+import { parseOmsOrdersSearchParams, type OmsOrderDateMode } from '../lib/m1-08-dashboards';
 import { useCachedState } from '../hooks/useCachedState';
 import type {
   OmsBulkApproveResponse,
@@ -469,6 +470,20 @@ export function OmsOrdersListPage() {
     applyFilters,
     resetFilters,
   } = useFilters<OmsOrdersListFilters>(OMS_ORDERS_FILTER_DEFAULTS);
+
+  const [searchParams] = useSearchParams();
+  const lastSearchRef = useRef<string>('');
+  useEffect(() => {
+    const rawSearch = searchParams.toString();
+    if (!rawSearch || rawSearch === lastSearchRef.current) return;
+    const parsed = parseOmsOrdersSearchParams(searchParams);
+    if (Object.keys(parsed).length === 0) return;
+    lastSearchRef.current = rawSearch;
+    applyPatch({
+      ...OMS_ORDERS_FILTER_DEFAULTS,
+      ...parsed,
+    });
+  }, [searchParams, applyPatch]);
 
   // Older cached filter entries only had orderSearch/status — fill missing keys.
   const draftFilters = useMemo(
@@ -1754,7 +1769,27 @@ export function OmsOrdersListPage() {
           </select>
         </div>
         <div className="min-w-0">
-          <FilterFieldLabel>{isArabic ? 'تاريخ الإنشاء من' : 'Created from'}</FilterFieldLabel>
+          <FilterFieldLabel>{isArabic ? 'نوع التاريخ' : 'Date basis'}</FilterFieldLabel>
+          <select
+            value={draftFilters.dateMode}
+            onChange={(e) => setDraft({ dateMode: e.target.value as OmsOrderDateMode })}
+            aria-label={isArabic ? 'نوع التاريخ' : 'Date basis'}
+            className={FILTER_FIELD_CONTROL_CLASS}
+          >
+            <option value="created">{isArabic ? 'تاريخ الإنشاء' : 'Creation date'}</option>
+            <option value="closed">{isArabic ? 'تاريخ الإغلاق' : 'Closing date'}</option>
+          </select>
+        </div>
+        <div className="min-w-0">
+          <FilterFieldLabel>
+            {draftFilters.dateMode === 'closed'
+              ? isArabic
+                ? 'تاريخ الإغلاق من'
+                : 'Closed from'
+              : isArabic
+                ? 'تاريخ الإنشاء من'
+                : 'Created from'}
+          </FilterFieldLabel>
           <input
             type="date"
             value={draftFilters.createdFrom}
@@ -1763,7 +1798,15 @@ export function OmsOrdersListPage() {
           />
         </div>
         <div className="min-w-0">
-          <FilterFieldLabel>{isArabic ? 'تاريخ الإنشاء إلى' : 'Created to'}</FilterFieldLabel>
+          <FilterFieldLabel>
+            {draftFilters.dateMode === 'closed'
+              ? isArabic
+                ? 'تاريخ الإغلاق إلى'
+                : 'Closed to'
+              : isArabic
+                ? 'تاريخ الإنشاء إلى'
+                : 'Created to'}
+          </FilterFieldLabel>
           <input
             type="date"
             value={draftFilters.createdTo}

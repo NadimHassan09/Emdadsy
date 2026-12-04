@@ -1,12 +1,15 @@
 import { Injectable } from '@nestjs/common';
-import { OmsOrderStatus, Prisma } from '@prisma/client';
+import { CodRecordStatus, OmsOrderStatus, Prisma } from '@prisma/client';
 
 import { AuthPrincipal } from '../../common/auth/current-user.types';
 import { readCompanyIdCatalogFilter } from '../../common/auth/company-read-scope';
 import { CompanyAccessService } from '../../common/company-access/company-access.service';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { withTenantRls } from '../../common/prisma/tenant-rls';
-import { buildOmsOrderStatusDateFilter } from './oms-order-status-filter.util';
+import {
+  buildOmsOrderDateWhere,
+  type OmsOrderDateMode,
+} from './oms-order-status-filter.util';
 
 /** Commercial in-fulfillment — warehouse prep / ready (not yet shipped commercially). */
 const PENDING_FULFILLMENT: OmsOrderStatus[] = [
@@ -20,17 +23,23 @@ const PENDING_FULFILLMENT: OmsOrderStatus[] = [
   OmsOrderStatus.ready_to_ship,
 ];
 
-/** Awaiting client confirm or admin approval. */
+/** Awaiting client confirm or admin approval (matches OMS Orders Waiting bucket). */
 const AWAITING_APPROVAL: OmsOrderStatus[] = [
+  OmsOrderStatus.draft,
   OmsOrderStatus.waiting_for_confirmation,
   OmsOrderStatus.confirmed_waiting_for_admin_approval,
   OmsOrderStatus.pending_approval,
 ];
 
-function startOfLocalDay(d = new Date()): Date {
-  const x = new Date(d);
-  x.setHours(0, 0, 0, 0);
-  return x;
+/** Return statuses (matches Order summary Returns bucket). */
+const RETURN_STATUSES: OmsOrderStatus[] = [
+  OmsOrderStatus.returned,
+  OmsOrderStatus.return_pending_receipt,
+];
+
+/** UTC start of calendar day — aligns with YYYY-MM-DD query filters on /oms/orders. */
+function startOfUtcDay(d = new Date()): Date {
+  return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()));
 }
 
 function dayKey(d: Date): string {
@@ -52,11 +61,14 @@ export class OmsDashboardService {
     );
 
     return withTenantRls(this.prisma, user, async (tx) => {
-      const todayStart = startOfLocalDay();
-      const yesterdayStart = startOfLocalDay(new Date(Date.now() - 24 * 60 * 60 * 1000));
-      const weekStart = startOfLocalDay(new Date(Date.now() - 6 * 24 * 60 * 60 * 1000));
+      const todayStart = startOfUtcDay();
+      const yesterdayStart = startOfUtcDay(new Date(todayStart.getTime() - 24 * 60 * 60 * 1000));
+      const weekStart = startOfUtcDay(new Date(todayStart.getTime() - 6 * 24 * 60 * 60 * 1000));
 
       const whereBase: Prisma.OmsOrderWhereInput = {
+        ...(companyFilter ? { companyId: companyFilter } : {}),
+      };
+      const codWhereBase: Prisma.CodRecordWhereInput = {
         ...(companyFilter ? { companyId: companyFilter } : {}),
       };
 
@@ -72,10 +84,7 @@ export class OmsDashboardService {
         deliveredYesterday,
         returns,
         returnsYesterday,
-        codPendingCount,
-        codCollectedCount,
-        codPendingSum,
-        codCollectedSum,
+        codGrouped,
         revenueToday,
         revenueYesterday,
         byStatus,
@@ -133,28 +142,21 @@ export class OmsDashboardService {
           },
         }),
         tx.omsOrder.count({
-          where: { ...whereBase, status: OmsOrderStatus.returned },
+          where: { ...whereBase, status: { in: RETURN_STATUSES } },
         }),
         tx.omsOrder.count({
           where: {
             ...whereBase,
-            status: OmsOrderStatus.returned,
+            status: { in: RETURN_STATUSES },
             updatedAt: { gte: yesterdayStart, lt: todayStart },
           },
         }),
-        tx.omsOrder.count({
-          where: { ...whereBase, codStatus: 'pending' },
-        }),
-        tx.omsOrder.count({
-          where: { ...whereBase, codStatus: 'collected' },
-        }),
-        tx.omsOrder.aggregate({
-          where: { ...whereBase, codStatus: 'pending' },
-          _sum: { codAmount: true },
-        }),
-        tx.omsOrder.aggregate({
-          where: { ...whereBase, codStatus: 'collected' },
-          _sum: { codAmount: true },
+        // FIN-0051 / D-001 + M1-08: CodRecord (+ adjustments) is the single source of truth for COD totals.
+        tx.codRecord.groupBy({
+          by: ['status'],
+          where: codWhereBase,
+          _count: { _all: true },
+          _sum: { originalAmount: true },
         }),
         tx.omsOrder.aggregate({
           where: { ...whereBase, createdAt: { gte: todayStart } },
@@ -220,25 +222,48 @@ export class OmsDashboardService {
         }),
       ]);
 
-      const pendingCommercial =
-        byStatus.find((r) => r.status === OmsOrderStatus.pending)?._count.id ?? 0;
-      const pendingLegacy = byStatus
-        .filter((r) =>
-          (
-            [
-              OmsOrderStatus.approved,
-              OmsOrderStatus.confirmed,
-              OmsOrderStatus.processing,
-              OmsOrderStatus.allocated,
-              OmsOrderStatus.picking,
-              OmsOrderStatus.packing,
-              OmsOrderStatus.ready_to_ship,
-              OmsOrderStatus.failed_delivery,
-            ] as OmsOrderStatus[]
-          ).includes(r.status),
-        )
+      // Reconcile COD current amounts (originalAmount + cod_adjustments) for pending, available (collected), settled.
+      const codStatusesToSum: CodRecordStatus[] = [
+        CodRecordStatus.pending,
+        CodRecordStatus.available,
+        CodRecordStatus.settled,
+      ];
+      const codAdjByStatus = await Promise.all(
+        codStatusesToSum.map((st) =>
+          tx.codAdjustment.aggregate({
+            where: {
+              codRecord: {
+                ...codWhereBase,
+                status: st,
+              },
+            },
+            _sum: { amount: true },
+          }),
+        ),
+      );
+
+      const codCountMap = new Map<CodRecordStatus, number>();
+      const codOrigMap = new Map<CodRecordStatus, Prisma.Decimal>();
+      for (const r of codGrouped) {
+        codCountMap.set(r.status, r._count._all);
+        codOrigMap.set(r.status, new Prisma.Decimal(r._sum.originalAmount ?? 0));
+      }
+      const codCurrentAmount = (st: CodRecordStatus, idx: number): Prisma.Decimal =>
+        (codOrigMap.get(st) ?? new Prisma.Decimal(0)).plus(
+          codAdjByStatus[idx]?._sum.amount ?? 0,
+        );
+
+      const codPendingCount = codCountMap.get(CodRecordStatus.pending) ?? 0;
+      const codCollectedCount = codCountMap.get(CodRecordStatus.available) ?? 0;
+      const codSettledCount = codCountMap.get(CodRecordStatus.settled) ?? 0;
+      const codPendingAmount = codCurrentAmount(CodRecordStatus.pending, 0);
+      const codCollectedAmount = codCurrentAmount(CodRecordStatus.available, 1);
+
+      const pendingSet = new Set<OmsOrderStatus>(PENDING_FULFILLMENT);
+      const pending = byStatus
+        .filter((r) => pendingSet.has(r.status))
         .reduce((s, r) => s + r._count.id, 0);
-      const pending = pendingCommercial + pendingLegacy;
+
       const outForDelivery = byStatus
         .filter((r) =>
           (
@@ -249,6 +274,7 @@ export class OmsDashboardService {
           ).includes(r.status),
         )
         .reduce((s, r) => s + r._count.id, 0);
+
       const cancelled =
         (byStatus.find((r) => r.status === OmsOrderStatus.cancelled)?._count.id ??
           0) +
@@ -260,7 +286,7 @@ export class OmsDashboardService {
         { orders: number; revenue: number; codPending: number; codCollected: number }
       >();
       for (let i = 6; i >= 0; i--) {
-        const d = startOfLocalDay(new Date(Date.now() - i * 24 * 60 * 60 * 1000));
+        const d = startOfUtcDay(new Date(todayStart.getTime() - i * 24 * 60 * 60 * 1000));
         perDay.set(dayKey(d), {
           orders: 0,
           revenue: 0,
@@ -269,7 +295,7 @@ export class OmsDashboardService {
         });
       }
       for (const row of weekOrders) {
-        const key = dayKey(startOfLocalDay(row.createdAt));
+        const key = dayKey(startOfUtcDay(row.createdAt));
         const bucket = perDay.get(key);
         if (!bucket) continue;
         bucket.orders += 1;
@@ -307,9 +333,9 @@ export class OmsDashboardService {
         returns,
         codPending: codPendingCount,
         codCollected: codCollectedCount,
-        codSettled: 0,
-        codPendingAmount: (codPendingSum._sum.codAmount ?? 0).toString(),
-        codCollectedAmount: (codCollectedSum._sum.codAmount ?? 0).toString(),
+        codSettled: codSettledCount,
+        codPendingAmount: codPendingAmount.toFixed(2),
+        codCollectedAmount: codCollectedAmount.toFixed(2),
         todaysRevenue: (revenueToday._sum.subtotal ?? 0).toString(),
         trends: {
           ordersToday: pctChange(ordersToday, ordersYesterday),
@@ -384,7 +410,8 @@ export class OmsDashboardService {
   }
 
   /**
-   * Filtered status counts for the Order summary card (date range + optional company).
+   * Filtered status counts for the Order summary card (date range + dateMode + optional company).
+   * Uses the exact same date filter as GET /oms/orders and GET /oms/orders/nav-counts (M1-08).
    */
   async orderSummary(
     user: AuthPrincipal,
@@ -393,6 +420,7 @@ export class OmsDashboardService {
       createdTo?: string;
       dateFrom?: string;
       dateTo?: string;
+      dateMode?: OmsOrderDateMode;
       companyId?: string;
     },
   ) {
@@ -402,17 +430,18 @@ export class OmsDashboardService {
       query.companyId,
     );
 
+    const dateMode: OmsOrderDateMode = query.dateMode ?? 'created';
     const fromStr = query.dateFrom ?? query.createdFrom;
     const toStr = query.dateTo ?? query.createdTo;
 
     const fromDate = fromStr ? new Date(`${fromStr}T00:00:00.000Z`) : undefined;
     const toDate = toStr ? new Date(`${toStr}T23:59:59.999Z`) : undefined;
 
-    const statusDateConditions = buildOmsOrderStatusDateFilter(fromDate, toDate);
+    const dateWhere = buildOmsOrderDateWhere(dateMode, fromDate, toDate);
 
     const where: Prisma.OmsOrderWhereInput = {
       ...(companyFilter ? { companyId: companyFilter } : {}),
-      ...(statusDateConditions.length > 0 ? { OR: statusDateConditions } : {}),
+      ...(dateWhere ?? {}),
     };
 
     return withTenantRls(this.prisma, user, async (tx) => {
@@ -431,6 +460,7 @@ export class OmsDashboardService {
       }
 
       return {
+        dateMode,
         total,
         byStatus,
         ordersByStatus: grouped.map((r) => ({

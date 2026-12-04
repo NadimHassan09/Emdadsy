@@ -58,6 +58,7 @@ import {
 } from './dto/oms-order.dto';
 import { ListOmsOrdersQueryDto } from './dto/list-oms-orders-query.dto';
 import { appendOmsOrderFieldFilters } from './oms-orders-list-filters.util';
+import { buildOmsOrderDateWhere } from './oms-order-status-filter.util';
 import {
   buildOperationalStageWhere,
   OMS_LIST_STATUS_EXPANSIONS,
@@ -312,11 +313,11 @@ export class OmsOrdersService {
 
     appendOmsOrderFieldFilters(query, where, andParts);
 
-    if (query.createdFrom || query.createdTo) {
-      const createdAt: Prisma.DateTimeFilter = {};
-      if (query.createdFrom) createdAt.gte = new Date(`${query.createdFrom}T00:00:00.000Z`);
-      if (query.createdTo) createdAt.lte = new Date(`${query.createdTo}T23:59:59.999Z`);
-      where.createdAt = createdAt;
+    const fromDate = query.createdFrom ? new Date(`${query.createdFrom}T00:00:00.000Z`) : undefined;
+    const toDate = query.createdTo ? new Date(`${query.createdTo}T23:59:59.999Z`) : undefined;
+    const dateCondition = buildOmsOrderDateWhere(query.dateMode ?? 'created', fromDate, toDate);
+    if (dateCondition) {
+      andParts.push(dateCondition);
     }
 
     if (andParts.length > 0) where.AND = andParts;

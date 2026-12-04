@@ -22,6 +22,7 @@
     "test:integration:inventory-warehouses": "ts-node --transpile-only src/integration-tests/inventory-warehouse-filter.integration.ts",
     "test:integration:finance": "ts-node --transpile-only src/integration-tests/finance/finance.integration.ts",
     "test:integration:m1-04": "ts-node --transpile-only src/integration-tests/m1-04-cycle-count-returns.integration.ts",
+    "test:integration:m1-08": "ts-node --transpile-only src/integration-tests/m1-08-dashboards.integration.ts",
     "test:integration:m1-09": "ts-node --transpile-only src/integration-tests/m1-09-ai-reports.integration.ts",
     "test:integration:m1-10": "ts-node --transpile-only src/integration-tests/m1-10-admin-notifications.integration.ts",
     "test": "NODE_OPTIONS='--max-old-space-size=4096' jest --runInBand",
