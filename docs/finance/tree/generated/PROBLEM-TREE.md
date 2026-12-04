@@ -1609,13 +1609,13 @@ flowchart LR
 - Kind / status: leaf · done · missing
 - Parent: FIN-0090
 - Why it matters: D-001 requires no period without a system of record; the settlement engine is built over several milestones.
-- Expected behaviour: Settlement features are built behind a server-side switch that is off by default; switching it on also switches off the retired flows (FIN-0171..FIN-0174) in the same deploy; the go-live date is the owner's call.
+- Expected behaviour: Settlement features sit behind a server-side switch that is on by default (D-125); while on, the retired flows (FIN-0171..FIN-0174) are off; setting it false is only an emergency kill switch.
 - Affects: SVC.settlements, SVC.billing-invoices, SVC.financial-ledger
-- Decisions: D-001, D-070, D-120, D-123
+- Decisions: D-001, D-070, D-120, D-125
 - requirement (owner: PLAN.md R1 (approved P9)): Build settlements behind an off-by-default switch, turned on together with the retirement at a go-live the owner chooses.
 - Verification: Finance database suite (gate backend-db, FIN-0007): switch off = old flows unchanged and no settlement routes; switch on = settlement routes on and retired writes refused.
-- Test (unit, gate backend): `backend/src/common/finance/go-live-retirement.unit.spec.ts`: FIN-0212 off by default the old flows write; on, they are refused
-- Test (unit, gate backend): `backend/src/modules/settlements/settlements.m10a.unit.spec.ts`: FIN-0212 the switch is off unless set to true/1/yes/on; FIN-0212 off: settlement routes answer 404 and old finance writes stay allowed; FIN-0212 on: settlement routes open and old finance writes are refused (for M13); FIN-0212 off: the service refuses before touching the database
+- Test (unit, gate backend): `backend/src/common/finance/go-live-retirement.unit.spec.ts`: FIN-0212 on by default the old writes are refused; the kill switch restores them
+- Test (unit, gate backend): `backend/src/modules/settlements/settlements.m10a.unit.spec.ts`: FIN-0212 the switch is on unless set to false/0/no/off (D-125); FIN-0212 off: settlement routes answer 404 and old finance writes stay allowed; FIN-0212 on: settlement routes open and old finance writes are refused (for M13); FIN-0212 off: the service refuses before touching the database
 - Test (integration, gate backend-db, test:integration:finance): `backend/src/integration-tests/finance/finance-m10a.cases.ts`: FIN-0212 with the switch off every settlement action answers 404 and writes nothing; on, it works
 - Test (unit, gate frontend): `frontend/src/lib/settlements.m10a.unit.spec.ts`: FIN-0212 hidden for everyone while the switch is off; FIN-0212 shown to finance readers only while the switch is on; FIN-0212 the Finance menu item is not active on the settlements pages
 - Test (e2e, gate e2e): `frontend/e2e/flows/m10-settlements.spec.ts`: FIN-0212 the Settlements menu opens the settlement list

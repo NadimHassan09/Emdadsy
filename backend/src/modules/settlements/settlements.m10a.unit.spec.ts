@@ -40,17 +40,17 @@ async function withSwitch(value: string | undefined, fn: () => void | Promise<vo
 }
 
 describe('FIN-0212 go-live switch', () => {
-  it('FIN-0212 the switch is off unless set to true/1/yes/on', () => {
-    expect(settlementsEnabled({})).toBe(false);
-    expect(settlementsEnabled({ FINANCE_SETTLEMENTS_ENABLED: 'false' })).toBe(false);
-    expect(settlementsEnabled({ FINANCE_SETTLEMENTS_ENABLED: '' })).toBe(false);
-    for (const v of ['true', 'TRUE', '1', 'yes', ' on ']) {
+  it('FIN-0212 the switch is on unless set to false/0/no/off (D-125)', () => {
+    for (const v of [undefined, '', 'true', 'TRUE', '1', 'yes', ' on ']) {
       expect(settlementsEnabled({ FINANCE_SETTLEMENTS_ENABLED: v })).toBe(true);
+    }
+    for (const v of ['false', 'FALSE', '0', 'no', ' off ']) {
+      expect(settlementsEnabled({ FINANCE_SETTLEMENTS_ENABLED: v })).toBe(false);
     }
   });
 
   it('FIN-0212 off: settlement routes answer 404 and old finance writes stay allowed', () =>
-    withSwitch(undefined, () => {
+    withSwitch('false', () => {
       expect(() => assertSettlementsEnabled()).toThrow(NotFoundException);
       expect(() => new SettlementsEnabledGuard().canActivate()).toThrow(NotFoundException);
       expect(() => assertLegacyFinanceWritable()).not.toThrow();

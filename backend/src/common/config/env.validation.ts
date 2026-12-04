@@ -16,6 +16,8 @@ const envSchema = z.object({
   HTTP_FORM_BODY_LIMIT: z.string().optional(),
   AUTH_COOKIE_DOMAIN: z.string().optional(),
   READY_RETRY_PENDING_MAX: z.coerce.number().int().nonnegative().default(1000),
+  // FIN-0212 (D-125): settlements are on by default; false is the emergency kill switch.
+  FINANCE_SETTLEMENTS_ENABLED: z.enum(['true', 'false', '1', '0', 'yes', 'no', 'on', 'off', '']).default('true'),
   OPS_LIVENESS_ENABLED: z.enum(['true', 'false', '1', '0', 'yes', 'no', 'on', 'off']).optional(),
   OPS_READINESS_ENABLED: z.enum(['true', 'false', '1', '0', 'yes', 'no', 'on', 'off']).optional(),
   OPS_READY_VERBOSE: z.enum(['true', 'false', '1', '0', 'yes', 'no', 'on', 'off']).optional(),

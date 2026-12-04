@@ -1236,7 +1236,7 @@ Rules:
 - Approved by / date: delegated by the owner's working rule D-024, 2026-12-04.
 
 ## D-123 Production go-live waits for the owner
-- Status: approved
+- Status: superseded by D-125
 - Date proposed: 2026-12-04
 - Tree nodes: FIN-0212
 - Decision: Milestone 13 does not turn the switch on for production or
@@ -1255,4 +1255,15 @@ Rules:
   job (PLAN section 9). The new finance system does not depend on or adapt to that old data. Owner's
   rule: "build the finance system to work perfectly for future data; then convert the old data to fit
   it, never the reverse".
+- Approved by / date: the owner, relayed by the leader session, 2026-12-04.
+
+## D-125 Settlements are on by default everywhere
+- Status: approved
+- Date proposed: 2026-12-04
+- Tree nodes: FIN-0212
+- Decision: `FINANCE_SETTLEMENTS_ENABLED` defaults to true (code, env validation, compose files, e2e
+  stack), so the old money pages, routes and widgets are gone in both portals by default. Setting it
+  to false is only an emergency kill switch that brings the old flows back and hides settlements.
+  Tests of the off case set the flag false explicitly. Replaces D-123 and the "off unless turned on"
+  part of D-070 item 1. The historical data conversion stays a separate job (PLAN section 9, D-124).
 - Approved by / date: the owner, relayed by the leader session, 2026-12-04.

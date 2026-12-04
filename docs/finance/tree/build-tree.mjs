@@ -806,9 +806,9 @@ const TESTS = {
     ]),
   ],
   'FIN-0212': [
-    unit(M13U, ['FIN-0212 off by default the old flows write; on, they are refused']),
+    unit(M13U, ['FIN-0212 on by default the old writes are refused; the kill switch restores them']),
     M10U([
-      'FIN-0212 the switch is off unless set to true/1/yes/on',
+      'FIN-0212 the switch is on unless set to false/0/no/off (D-125)',
       'FIN-0212 off: settlement routes answer 404 and old finance writes stay allowed',
       'FIN-0212 on: settlement routes open and old finance writes are refused (for M13)',
       'FIN-0212 off: the service refuses before touching the database',
@@ -2465,10 +2465,10 @@ for (const [id, title, today, ref, affects, expected, hist] of retire) {
 leaf('FIN-0212', 'FIN-0090', 'Go-live switch: settlements replace invoices, ledger and payouts in one release', {
   classification: 'missing',
   why: 'D-001 requires no period without a system of record; the settlement engine is built over several milestones.',
-  expected: 'Settlement features are built behind a server-side switch that is off by default; switching it on also switches off the retired flows (FIN-0171..FIN-0174) in the same deploy; the go-live date is the owner\'s call.',
+  expected: 'Settlement features sit behind a server-side switch that is on by default (D-125); while on, the retired flows (FIN-0171..FIN-0174) are off; setting it false is only an emergency kill switch.',
   affects: ['SVC.settlements', 'SVC.billing-invoices', 'SVC.financial-ledger'],
   facts: [req('Build settlements behind an off-by-default switch, turned on together with the retirement at a go-live the owner chooses.', 'PLAN.md R1 (approved P9)')],
-  decisions: ['D-001', 'D-070', 'D-120', 'D-123'],
+  decisions: ['D-001', 'D-070', 'D-120', 'D-125'],
   verify: DB + ': switch off = old flows unchanged and no settlement routes; switch on = settlement routes on and retired writes refused.',
 });
 

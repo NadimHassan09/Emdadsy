@@ -1,19 +1,18 @@
 import { CanActivate, ForbiddenException, Injectable, NotFoundException, UseGuards } from '@nestjs/common';
 
 /**
- * FIN-0212 (R1, D-070): settlements are built behind one server-side switch, off by default.
+ * FIN-0212 (R1, D-070, D-125): one server-side switch, on by default everywhere (owner, 2026-12-04).
  *
- *  - `FINANCE_SETTLEMENTS_ENABLED=true` (or `1`) turns the settlement routes on.
- *  - Off: every settlement route answers 404, as if it did not exist; the old invoice, ledger and
- *    payout flows are unchanged.
- *  - On (go-live, Milestone 13): the retired flows refuse new writes in the same deploy through
- *    `assertLegacyFinanceWritable()` (wired by Milestone 13, FIN-0171..FIN-0174).
+ *  - On (unset, or anything but false/0/no/off): settlements are the money system; the retired
+ *    invoice, ledger and payout flows refuse new writes (FIN-0171..FIN-0174).
+ *  - `FINANCE_SETTLEMENTS_ENABLED=false` is only an emergency kill switch: settlement routes answer
+ *    404 and the old flows work as before.
  *
  * Read on every call, so a test (or an operator restart) sees the current value.
  */
 export function settlementsEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
   const v = (env.FINANCE_SETTLEMENTS_ENABLED ?? '').trim().toLowerCase();
-  return v === 'true' || v === '1' || v === 'yes' || v === 'on';
+  return !(v === 'false' || v === '0' || v === 'no' || v === 'off');
 }
 
 export const SETTLEMENTS_OFF_MESSAGE = 'Settlements are not available yet.';

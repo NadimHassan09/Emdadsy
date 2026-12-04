@@ -29,13 +29,13 @@ describe('Milestone 13 retirement gate (D-120)', () => {
     else process.env.FINANCE_SETTLEMENTS_ENABLED = before;
   });
 
-  it('FIN-0212 off by default the old flows write; on, they are refused', () => {
+  it('FIN-0212 on by default the old writes are refused; the kill switch restores them', () => {
     delete process.env.FINANCE_SETTLEMENTS_ENABLED;
-    expect(legacyLedgerLive()).toBe(true);
-    expect(() => new LegacyFinanceWriteGuard().canActivate()).not.toThrow();
-    process.env.FINANCE_SETTLEMENTS_ENABLED = 'true';
     expect(legacyLedgerLive()).toBe(false);
     expect(() => assertLegacyFinanceWritable()).toThrow(/replaced by settlements/);
+    process.env.FINANCE_SETTLEMENTS_ENABLED = 'false';
+    expect(legacyLedgerLive()).toBe(true);
+    expect(() => new LegacyFinanceWriteGuard().canActivate()).not.toThrow();
   });
 
   it('FIN-0171 FIN-0172 every invoice and order-charge write is retired; plans and cycles stay', () => {
