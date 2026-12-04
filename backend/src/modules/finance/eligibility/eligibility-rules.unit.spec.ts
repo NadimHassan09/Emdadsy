@@ -40,6 +40,11 @@ describe('Milestone 9 eligibility rules', () => {
       expect(omsEligibility(oms({ outboundStatus: OutboundOrderStatus.cancelled }))).toEqual({ eligible: false, reason: 'cancelled' });
     });
 
+    it('FIN-0184 an OMS order with a cancellation that was not reverted stays excluded whatever its status says', () => {
+      expect(omsEligibility(oms({ openCancellation: true }))).toEqual({ eligible: false, reason: 'cancelled' });
+      expect(omsEligibility(oms({ openCancellation: false })).eligible).toBe(true);
+    });
+
     it('FIN-0184 a rejected (legacy) OMS order is excluded as cancelled', () => {
       expect(omsEligibility(oms({ status: OmsOrderStatus.rejected }))).toEqual({ eligible: false, reason: 'cancelled' });
     });

@@ -2,7 +2,7 @@
 
 # Finance, Billing and COD: problem tree
 
-Leaves: analysing 33 · in-progress 20 · done 85 · dropped 6
+Leaves: analysing 19 · in-progress 20 · done 99 · dropped 6
 
 ## Overview (root, areas and problems)
 
@@ -137,21 +137,21 @@ flowchart LR
   - **FIN-0075** Eligibility: which items are chargeable and when _(area · proposed · partial · waiting on FIN-0040, FIN-0060)_
     - **FIN-0076** "Left the warehouse" transition for OMS and outbound _(leaf · done · partial)_
     - **FIN-0077** Cancelled OMS orders: mandatory reason and exclusion from settlements _(problem · proposed · partial)_
-      - **FIN-0181** Mandatory reason on every staff cancel path _(leaf · analysing · missing)_
-      - **FIN-0182** Outbound-cancel sync records a system reason _(leaf · analysing · missing · waiting on FIN-0181)_
-      - **FIN-0183** Cancellation reason shown in the Admin OMS Orders page _(leaf · analysing · missing · waiting on FIN-0181)_
+      - **FIN-0181** Mandatory reason on every staff cancel path _(leaf · done · missing)_
+      - **FIN-0182** Outbound-cancel sync records a system reason _(leaf · done · missing)_
+      - **FIN-0183** Cancellation reason shown in the Admin OMS Orders page _(leaf · done · missing)_
       - **FIN-0184** Cancelled orders are excluded by the single eligibility rule _(leaf · done · missing)_
-      - **FIN-0185** Revert restores the whole transaction, checking every item first _(leaf · analysing · partial · waiting on FIN-0196, FIN-0193, FIN-0204)_
-      - **FIN-0186** No automatic charge or loss for a cancelled order; later costs only by explicit adjustment _(leaf · analysing · partial)_
-      - **FIN-0187** Client cancellation before approval, no reason required _(leaf · analysing · working)_
-      - **FIN-0188** Live carrier shipment on a cancelled order is recorded and listed, never a blocker _(leaf · analysing · missing · waiting on FIN-0197)_
-      - **FIN-0192** Client confirmation asks "Are you sure?"; client undoes only its own cancels _(leaf · analysing · missing · waiting on FIN-0187)_
-      - **FIN-0193** Cancel restores dispatched stock to its original locations by ledger movements _(leaf · analysing · missing · waiting on FIN-0194, FIN-0196)_
-      - **FIN-0194** Dispatch ledger key unique per dispatch, so stock and ledger never disagree _(leaf · analysing · broken)_
-      - **FIN-0196** Cancellation record: what each cancel changed _(leaf · analysing · missing · waiting on FIN-0181)_
-      - **FIN-0197** Internal cancel does not wait for the carrier _(leaf · analysing · broken)_
-      - **FIN-0216** Cancel a Delivered order until it is settled _(leaf · analysing · missing · waiting on FIN-0181, FIN-0204)_
-      - **FIN-0204** Cancel invalidates COD and revert restores it, consistently _(leaf · analysing · missing · waiting on FIN-0196)_
+      - **FIN-0185** Revert restores the whole transaction, checking every item first _(leaf · done · partial)_
+      - **FIN-0186** No automatic charge or loss for a cancelled order; later costs only by explicit adjustment _(leaf · done · partial)_
+      - **FIN-0187** Client cancellation before approval, no reason required _(leaf · done · working)_
+      - **FIN-0188** Live carrier shipment on a cancelled order is recorded and listed, never a blocker _(leaf · done · missing)_
+      - **FIN-0192** Client confirmation asks "Are you sure?"; client undoes only its own cancels _(leaf · done · missing)_
+      - **FIN-0193** Cancel restores dispatched stock to its original locations by ledger movements _(leaf · done · missing)_
+      - **FIN-0194** Dispatch ledger key unique per dispatch, so stock and ledger never disagree _(leaf · done · broken)_
+      - **FIN-0196** Cancellation record: what each cancel changed _(leaf · done · missing)_
+      - **FIN-0197** Internal cancel does not wait for the carrier _(leaf · done · broken)_
+      - **FIN-0216** Cancel a Delivered order until it is settled _(leaf · done · missing)_
+      - **FIN-0204** Cancel invalidates COD and revert restores it, consistently _(leaf · done · missing)_
     - **FIN-0078** Inbound eligible when completed _(leaf · done · partial)_
     - **FIN-0079** Outbound (not OMS) eligible when dispatched; never double with OMS _(leaf · done · partial)_
     - **FIN-0080** Delivered OMS eligible only when its COD is Available _(leaf · done · missing)_
@@ -170,7 +170,7 @@ flowchart LR
     - **FIN-0093** Database guarantees an item is in at most one settlement _(leaf · done · missing)_
     - **FIN-0094** Draft builder per client with optional period _(leaf · analysing · missing)_
     - **FIN-0095** Admin adds and removes eligible lines _(leaf · in-progress · missing · waiting on FIN-0094)_
-    - **FIN-0096** Custom and correction lines with reason and audit _(leaf · in-progress · missing · waiting on FIN-0094, FIN-0186)_
+    - **FIN-0096** Custom and correction lines with reason and audit _(leaf · in-progress · missing · waiting on FIN-0094)_
     - **FIN-0097** Net calculation and sign convention _(leaf · in-progress · missing · waiting on FIN-0094)_
     - **FIN-0098** Lifecycle Draft -> Issued -> Settled, immutable when settled _(leaf · in-progress · missing · waiting on FIN-0097)_
     - **FIN-0099** Correcting a Settled settlement _(leaf · in-progress · missing · waiting on FIN-0098, FIN-0096)_
@@ -187,7 +187,7 @@ flowchart LR
     - **FIN-0112** Actionable admin notification and queue entry _(leaf · dropped · missing)_
     - **FIN-0113** Request states and transitions _(leaf · dropped · missing)_
   - **FIN-0120** Admin portal finance pages _(area · proposed · partial · waiting on FIN-0090)_
-    - **FIN-0121** Finance dashboard without double counting _(leaf · in-progress · missing · waiting on FIN-0103, FIN-0186)_
+    - **FIN-0121** Finance dashboard without double counting _(leaf · in-progress · missing · waiting on FIN-0103)_
     - **FIN-0122** Admin settlement pages _(problem · proposed · missing)_
       - **FIN-0123** Settlement list with client and status filters _(leaf · done · missing)_
       - **FIN-0124** Create settlement (client, optional period) and review draft _(leaf · done · missing)_
@@ -230,7 +230,7 @@ flowchart LR
     - **FIN-0162** Scenario: Reverted return _(leaf · analysing · missing)_
     - **FIN-0163** Scenario: Reverted delivery _(leaf · analysing · missing)_
     - **FIN-0164** Scenario: Late or repeated webhook _(leaf · analysing · missing)_
-    - **FIN-0165** Scenario: Cancel and revert across the transaction _(leaf · analysing · missing · waiting on FIN-0185, FIN-0186, FIN-0187, FIN-0188)_
+    - **FIN-0165** Scenario: Cancel and revert across the transaction _(leaf · analysing · missing)_
     - **FIN-0166** Scenario: Order eligible after its period's subscription was settled _(leaf · analysing · missing · waiting on FIN-0094)_
     - **FIN-0167** Scenario: Positive example from the target _(leaf · analysing · missing · waiting on FIN-0097)_
     - **FIN-0169** Scenario: COD settled through its settlement _(leaf · analysing · missing · waiting on FIN-0105)_
@@ -1170,7 +1170,7 @@ flowchart LR
 
 ### FIN-0181 Mandatory reason on every staff cancel path
 
-- Kind / status: leaf · analysing · missing
+- Kind / status: leaf · done · missing
 - Parent: FIN-0077
 - Why it matters: No cancel path stores a reason today (1,829 cancelled, 11 with a reason).
 - Expected behaviour: Single cancel, bulk cancel (one reason for the batch) and reject show an explicit confirmation dialog and refuse an empty reason; the reason is stored on the order and in its history event.
@@ -1183,10 +1183,14 @@ flowchart LR
 - defect (code: backend/src/modules/oms/oms.controller.ts:437-442; backend/src/modules/oms/oms-orders.service.ts:1985-1996): Cancel endpoint takes no reason; event stores previous statuses only.
 - defect (code: backend/src/modules/oms/oms-bulk.service.ts:287; backend/src/modules/oms/oms-orders.service.ts:1157): Bulk cancel passes no reason; reject reason optional.
 - Verification: Finance database suite (gate backend-db, FIN-0007): each path without a reason is refused; with a reason it is stored and in the event.
+- Test (unit, gate backend): `backend/src/modules/oms/m7-cancellation.unit.spec.ts`: FIN-0181 a staff cancel without a reason (or with fewer than 3 characters) is refused
+- Test (integration, gate backend-db, test:integration:finance): `backend/src/integration-tests/finance/finance-m7.cases.ts`: FIN-0181 FIN-0196 a staff cancel needs a reason; the reason, the actor and the before-state are recorded
+- Test (unit, gate frontend): `frontend/src/components/oms/m7-cancellation.unit.spec.tsx`: FIN-0181 the cancel dialog needs a reason of 3 characters, asks "Are you sure?" and sends the reason; FIN-0181 a bulk cancel sends one reason for all orders
+- Test (e2e, gate e2e): `frontend/e2e/flows/m7-cancellation.spec.ts`: FIN-0181 FIN-0183 staff cancel with a reason and "Are you sure?"; the reason shows on the order and in the cancelled list
 
 ### FIN-0182 Outbound-cancel sync records a system reason
 
-- Kind / status: leaf · analysing · missing
+- Kind / status: leaf · done · missing
 - Parent: FIN-0077
 - Why it matters: Cancelling an outbound before dispatch cancels its OMS order without a person or a reason.
 - Expected behaviour: The sync stores a system reason naming the outbound order and who cancelled it. Carrier-reported cancellations are not internal cancellations (FIN-0198).
@@ -1195,10 +1199,12 @@ flowchart LR
 - Decisions: D-006
 - capability (code: backend/src/modules/outbound/outbound.service.ts:2372-2402): Outbound cancel syncs the OMS order.
 - Verification: Finance database suite (gate backend-db, FIN-0007).
+- Test (unit, gate backend): `backend/src/modules/oms/m7-cancellation.unit.spec.ts`: FIN-0182 the outbound-cancel reason names the outbound order and the user
+- Test (integration, gate backend-db, test:integration:finance): `backend/src/integration-tests/finance/finance-m7.cases.ts`: FIN-0182 cancelling the outbound cancels its OMS order with a system reason naming the outbound and the user
 
 ### FIN-0183 Cancellation reason shown in the Admin OMS Orders page
 
-- Kind / status: leaf · analysing · missing
+- Kind / status: leaf · done · missing
 - Parent: FIN-0077
 - Why it matters: The team must review why an order was cancelled.
 - Expected behaviour: The reason (or "reason not recorded" for history) appears next to each cancelled order in the list and on the detail page; the cancel dialogs require it.
@@ -1207,6 +1213,7 @@ flowchart LR
 - Decisions: D-006
 - requirement (owner: TARGET.md R-032): Reason displayed next to the cancelled order in the Admin OMS Orders page.
 - Verification: Page tests (gate frontend) + browser check.
+- Test (unit, gate frontend): `frontend/src/components/oms/m7-cancellation.unit.spec.tsx`: FIN-0183 an older cancel without a record reads "Reason not recorded"
 
 ### FIN-0184 Cancelled orders are excluded by the single eligibility rule
 
@@ -1221,14 +1228,15 @@ flowchart LR
 - requirement (owner: TARGET.md R-033): No COD, COD fee, fulfillment fee or anything else from a cancelled order.
 - capability (code: backend/src/modules/shipping/shipping-fee.service.ts:345-355): Shipping fee stays stored on the cancelled order.
 - Verification: Unit tests (gate backend) for the rule for every cancelled-from status + Finance database suite (gate backend-db, FIN-0007) (cancelled order with fee, COD amount and carrier cost produces no line).
-- Test (unit, gate backend): `backend/src/modules/finance/eligibility/eligibility-rules.unit.spec.ts`: FIN-0184 an OMS order cancelled from %s is never eligible, even delivered with Available COD; FIN-0184 an OMS order whose outbound was cancelled is excluded even when the OMS status says delivered; FIN-0184 a rejected (legacy) OMS order is excluded as cancelled; FIN-0184 cancelled outbound and inbound orders are excluded; the rule lists exactly the cancelled statuses
+- Test (unit, gate backend): `backend/src/modules/finance/eligibility/eligibility-rules.unit.spec.ts`: FIN-0184 an OMS order cancelled from %s is never eligible, even delivered with Available COD; FIN-0184 an OMS order whose outbound was cancelled is excluded even when the OMS status says delivered; FIN-0184 a rejected (legacy) OMS order is excluded as cancelled; FIN-0184 cancelled outbound and inbound orders are excluded; the rule lists exactly the cancelled statuses; FIN-0184 an OMS order with a cancellation that was not reverted stays excluded whatever its status says
+- Test (integration, gate backend-db, test:integration:finance): `backend/src/integration-tests/finance/finance-m7.cases.ts`: FIN-0184 (Milestone 7 side) a cancelled order keeps no live COD: the cancel invalidates it; FIN-0184 an order with an open cancellation record is never listed as eligible, even if its status is written back
 - Test (integration, gate backend-db, test:integration:finance): `backend/src/integration-tests/finance/finance-m9.cases.ts`: FIN-0184 a cancelled order with a fixed fee, an Available COD and a shipping fee produces no item; FIN-0184 the eligibility preview is read only and refused to roles without finance access
 - Test (unit, gate frontend): `frontend/src/pages/finance/m9-eligible-items.unit.spec.tsx`: FIN-0184 finance readers (and only they) can open the page, like the backend read level; FIN-0184 the page and its menu entry are registered
 - Test (e2e, gate e2e): `frontend/e2e/flows/m9-eligible-items.spec.ts`: FIN-0184 a cancelled order that left the warehouse is never eligible
 
 ### FIN-0185 Revert restores the whole transaction, checking every item first
 
-- Kind / status: leaf · analysing · partial
+- Kind / status: leaf · done · partial
 - Parent: FIN-0077
 - Why it matters: Revert must undo the cancellation across OMS, outbound, stock and COD, and never restore records changed independently (R-037).
 - Expected behaviour: Per D-013: reason required; every item of the cancellation record is checked; if any check fails the revert is refused with the blockers listed; otherwise OMS and outbound status, reservations, stock (reversing the cancel-restore movements with new movements) and the COD invalidated by that cancel are restored in one transaction; preserved fee kept; a shipment changed by the carrier meanwhile is not revived; deleted orders cannot be reverted.
@@ -1239,10 +1247,14 @@ flowchart LR
 - requirement (owner: TARGET.md R-037 (P6)): Revert restores the state immediately before cancellation across related records; reason; audit; no blind restore.
 - capability (code: backend/src/modules/oms/oms-orders.service.ts:2034-2160): revertCancel restores OMS and outbound status and re-reserves stock; no reason.
 - Verification: Finance database suite (gate backend-db, FIN-0007): revert from each cancelled-from status; blocked revert when stock or shipment changed; no duplicate ledger rows.
+- Test (unit, gate backend): `backend/src/modules/oms/m7-cancellation.unit.spec.ts`: FIN-0185 a revert is blocked by every change since the cancel, each listed
+- Test (integration, gate backend-db, test:integration:finance): `backend/src/integration-tests/finance/finance-m7.cases.ts`: FIN-0185 a revert lists every blocker and changes nothing; once clear it takes the stock again
+- Test (unit, gate frontend): `frontend/src/components/oms/m7-cancellation.unit.spec.tsx`: FIN-0185 a revert with blockers lists each one and cannot continue; FIN-0185 a clear revert shows what comes back, needs a reason and asks "Are you sure?"
+- Test (e2e, gate e2e): `frontend/e2e/flows/m7-cancellation.spec.ts`: FIN-0193 FIN-0185 a dispatched order without a live shipment gets its stock back at cancel; the revert shows what comes back and takes it again
 
 ### FIN-0186 No automatic charge or loss for a cancelled order; later costs only by explicit adjustment
 
-- Kind / status: leaf · analysing · partial
+- Kind / status: leaf · done · partial
 - Parent: FIN-0077
 - Why it matters: A cancelled order must not become billable again; a carrier cost found later needs an explicit, explained entry (R-034).
 - Expected behaviour: Margin, dashboard and settlement code never attribute a fee, COD or carrier cost of a cancelled order automatically; carrier cost stays on the shipment for admins as "carrier cost on a cancelled order, needs review"; the only way it reaches a settlement is an explicit adjustment or correction line with description and reason (FIN-0096).
@@ -1254,10 +1266,12 @@ flowchart LR
 - requirement (owner: TARGET.md R-034 (P6)): Later carrier cost or consequence only through an explicitly recorded adjustment or correction with description and reason.
 - capability (code: backend/prisma/schema.prisma:2788-2826): Carrier cost stored on the shipment independent of order status.
 - Verification: Unit tests (gate backend) for the rule of margin/dashboard queries + Finance database suite (gate backend-db, FIN-0007).
+- Test (integration, gate backend-db, test:integration:finance): `backend/src/integration-tests/finance/finance-m7.cases.ts`: FIN-0186 the carrier cost of a cancelled order is listed for staff to review and never charged by itself
+- Test (unit, gate frontend): `frontend/src/components/oms/m7-cancellation.unit.spec.tsx`: FIN-0186 the live-shipment list shows the carrier cost of a cancelled order as needing review
 
 ### FIN-0187 Client cancellation before approval, no reason required
 
-- Kind / status: leaf · analysing · working
+- Kind / status: leaf · done · working
 - Parent: FIN-0077
 - Why it matters: Clients cancel freely until admin approval; staff afterwards (R-035).
 - Expected behaviour: Per D-015: client tokens cancel (single and bulk) only from waiting_for_confirmation, confirmed_waiting_for_admin_approval and legacy pending_approval, with an optional reason field that never blocks; from processing onward cancel is refused server-side.
@@ -1267,10 +1281,13 @@ flowchart LR
 - requirement (owner: TARGET.md R-035): Client cancels without a reason while Waiting for Confirmation or Waiting for Admin Approval; not after approval.
 - capability (code: backend/src/modules/oms/oms-orders.service.ts:1871-1885; backend/src/modules/oms/oms-order-transitions.ts:62-74): Client status list in cancel() and client entries in the transition table.
 - Verification: Transition unit tests per status for the client actor (gate backend) + Finance database suite (gate backend-db, FIN-0007) for the client route.
+- Test (unit, gate backend): `backend/src/modules/oms/m7-cancellation.unit.spec.ts`: FIN-0187 a client reason is optional and never blocks; FIN-0187 clients cancel only before admin approval; staff from every stage before delivery and Delivered
+- Test (integration, gate backend-db, test:integration:finance): `backend/src/integration-tests/finance/finance-m7.cases.ts`: FIN-0187 a client cancels before approval without a reason; after approval the client is refused
+- Test (unit, gate client-frontend): `client-frontend/src/lib/m7-client-cancel.unit.spec.ts`: FIN-0187 a client reason is optional: sent trimmed when given, left out when empty; FIN-0187 the order page and the bulk cancel ask "Are you sure?" before cancelling; FIN-0187 a bulk client cancel covers every stage before admin approval (D-097)
 
 ### FIN-0188 Live carrier shipment on a cancelled order is recorded and listed, never a blocker
 
-- Kind / status: leaf · analysing · missing
+- Kind / status: leaf · done · missing
 - Parent: FIN-0077
 - Why it matters: D-012: cancel is allowed with a live shipment; the shipment state is tracked separately and staff must follow it up.
 - Expected behaviour: Cancelling with a live shipment succeeds; the shipment stays recorded with its own state; the order appears in a "cancelled with live shipment" list until staff resolve the shipment.
@@ -1281,10 +1298,11 @@ flowchart LR
 - Historical anomalies: H-017
 - requirement (owner: TARGET.md R-032 (P6)): Never block cancellation because of the carrier state; record the shipment state separately.
 - Verification: Finance database suite (gate backend-db, FIN-0007): cancel with a live shipment succeeds and is listed.
+- Test (integration, gate backend-db, test:integration:finance): `backend/src/integration-tests/finance/finance-m7.cases.ts`: FIN-0193 FIN-0188 with a live shipment the stock waits; it is listed; only managers put it back, once
 
 ### FIN-0192 Client confirmation asks "Are you sure?"; client undoes only its own cancels
 
-- Kind / status: leaf · analysing · missing
+- Kind / status: leaf · done · missing
 - Parent: FIN-0077
 - Why it matters: Accidental confirmations happen (R-035); a client can currently undo a staff cancel or rejection.
 - Expected behaviour: Per D-015: single and bulk confirm show an explicit "Are you sure?" step; client undo-cancel allowed only when the cancellation was made by a user of the same client company, and only back to a pre-approval status; enforced server-side.
@@ -1295,10 +1313,14 @@ flowchart LR
 - defect (code: client-frontend/src/pages/EcommerceOrderDetailPage.tsx:195-197; client-frontend/src/pages/EcommerceOrdersPage.tsx:775-791): Confirm mutates immediately (single and bulk).
 - defect (code: backend/src/modules/oms/oms-cancel-revert.ts:146-148): Client undo-cancel does not check who cancelled.
 - Verification: Page tests (gate client-frontend) + Finance database suite (gate backend-db, FIN-0007): client undo of a staff cancel refused.
+- Test (unit, gate backend): `backend/src/modules/oms/m7-cancellation.unit.spec.ts`: FIN-0192 a client undoes only its own company cancel, back to a pre-approval stage
+- Test (integration, gate backend-db, test:integration:finance): `backend/src/integration-tests/finance/finance-m7.cases.ts`: FIN-0192 a client undoes its own cancel only; a warehouse cancel stays for the warehouse
+- Test (unit, gate client-frontend): `client-frontend/src/lib/m7-client-cancel.unit.spec.ts`: FIN-0192 the client undo sends no reason (it is optional for a client); FIN-0192 confirming an order (single or bulk) asks "Are you sure?" first
+- Test (e2e, gate e2e): `frontend/e2e/flows/m7-cancellation.spec.ts`: FIN-0187 FIN-0192 a client cancels its own order with "Are you sure?" and may undo it; a warehouse cancel has no Undo
 
 ### FIN-0193 Cancel restores dispatched stock to its original locations by ledger movements
 
-- Kind / status: leaf · analysing · missing
+- Kind / status: leaf · done · missing
 - Parent: FIN-0077
 - Why it matters: Cancelled means the transaction never happened, so its stock movement is reversed (R-038); 408 cancelled orders kept their stock taken.
 - Expected behaviour: For each outbound_pick row of the order, one restore movement to the same location and lot with the same quantity, keyed to the cancellation (no duplicates), recorded in the cancellation record; revert reverses them with new movements. Timing and unavailable locations: Q-30, Q-32.
@@ -1311,10 +1333,13 @@ flowchart LR
 - requirement (owner: TARGET.md Q-30 (answered, owner P9, 2026-12-02)): At cancel time when there is no live carrier shipment; otherwise after the warehouse confirms the goods are back.
 - requirement (owner: TARGET.md Q-32 (answered, owner P9, 2026-12-02)): Refuse and let staff choose a location (audited).
 - Verification: Finance database suite (gate backend-db, FIN-0007): cancel after dispatch restores exact quantities; revert re-takes them; ledger and stock agree.
+- Test (unit, gate backend): `backend/src/modules/oms/m7-cancellation.unit.spec.ts`: FIN-0193 what left the warehouse is the picks minus what came back, per product, lot and location; FIN-0193 stock goes back at cancel only without a live shipment, not delivered and with usable locations (Q-30, Q-32)
+- Test (integration, gate backend-db, test:integration:finance): `backend/src/integration-tests/finance/finance-m7.cases.ts`: FIN-0193 FIN-0197 a cancel without a live shipment puts the picked stock back at once, once, without calling the carrier
+- Test (unit, gate frontend): `frontend/src/components/oms/m7-cancellation.unit.spec.tsx`: FIN-0193 FIN-0188 waiting stock and a live shipment: only managers get "Goods are back" and "Mark handled"; FIN-0193 Q-32 a location that cannot hold stock must be replaced before "Goods are back" continues
 
 ### FIN-0194 Dispatch ledger key unique per dispatch, so stock and ledger never disagree
 
-- Kind / status: leaf · analysing · broken
+- Kind / status: leaf · done · broken
 - Parent: FIN-0077
 - Why it matters: Stock is decremented before appendIfAbsent; a repeated dispatch with the same key would take stock without a ledger row.
 - Expected behaviour: The ledger row and the stock change are written together, keyed per dispatch attempt; a duplicate key never changes stock.
@@ -1322,10 +1347,11 @@ flowchart LR
 - Affects: SVC.inventory-ledger, DB.inventory-ledger
 - defect (code: backend/src/modules/outbound/outbound.service.ts:2870-2888): Deterministic key per order/line/location/lot/qty; decrement happens before the idempotent append.
 - Verification: Finance database suite (gate backend-db, FIN-0007): dispatch, cancel-restore, revert, dispatch again; stock equals ledger sum.
+- Test (unit, gate backend): `backend/src/modules/oms/m7-cancellation.unit.spec.ts`: FIN-0194 the first dispatch keeps its historical key; a dispatch after a restore gets its own
 
 ### FIN-0196 Cancellation record: what each cancel changed
 
-- Kind / status: leaf · analysing · missing
+- Kind / status: leaf · done · missing
 - Parent: FIN-0077
 - Why it matters: Revert must undo exactly what the cancel did; today only the previous statuses are kept.
 - Expected behaviour: One record per cancellation: actor, reason, OMS and outbound status before, reservations released, stock-restore movements, COD state before, shipment state seen; written in the same transaction as the cancel; read by the revert.
@@ -1335,10 +1361,11 @@ flowchart LR
 - Decisions: D-012, D-013
 - capability (code: backend/src/modules/oms/oms-cancel-revert.ts:84-98): Only cancelledFromStatus / cancelledFromOutboundStatus are stored.
 - Verification: Finance database suite (gate backend-db, FIN-0007).
+- Test (integration, gate backend-db, test:integration:finance): `backend/src/integration-tests/finance/finance-m7.cases.ts`: FIN-0181 FIN-0196 a staff cancel needs a reason; the reason, the actor and the before-state are recorded
 
 ### FIN-0197 Internal cancel does not wait for the carrier
 
-- Kind / status: leaf · analysing · broken
+- Kind / status: leaf · done · broken
 - Parent: FIN-0077
 - Why it matters: Today a Sila cancel must be confirmed by the carrier before the order can be cancelled.
 - Expected behaviour: Proposed (D-012 implementation choice 2): the internal cancel completes on its own; an optional "also ask the carrier to cancel" (Sila only) is sent separately and its result is recorded on the shipment.
@@ -1348,10 +1375,11 @@ flowchart LR
 - defect (code: backend/src/modules/oms/oms-orders.service.ts:1887-1916): Sila cancel requested first; pending, refused or retry blocks the cancel.
 - requirement (owner: DECISIONS.md D-012 implementation choice 2 (answered, owner P9, 2026-12-02)): Delegated technical decision (D-017): an internal cancel never contacts or waits for the carrier; a separate carrier-cancel request may be offered.
 - Verification: Finance database suite (gate backend-db, FIN-0007): Sila pending does not block the cancel.
+- Test (unit, gate frontend): `frontend/src/components/oms/m7-cancellation.unit.spec.tsx`: FIN-0197 the carrier cancel is an option for an order with the carrier, sent with the cancel
 
 ### FIN-0216 Cancel a Delivered order until it is settled
 
-- Kind / status: leaf · analysing · missing
+- Kind / status: leaf · done · missing
 - Parent: FIN-0077
 - Why it matters: Delivered orders cannot be cancelled today; the owner allows it until the order is settled (P9).
 - Expected behaviour: Staff may cancel a Delivered order after an "Are you sure?" confirmation and the mandatory reason; its COD is invalidated (FIN-0204); refused when the order is on a Settled settlement; while it is on a Draft or Issued settlement the cancel is refused until the admin removes its lines (same rule as D-011).
@@ -1360,12 +1388,16 @@ flowchart LR
 - Decisions: D-012, D-011
 - defect (code: backend/src/modules/oms/oms-orders.service.ts:1867-1869): Delivered orders cannot be cancelled today.
 - requirement (owner: TARGET.md Q-29 (answered, owner P9, 2026-12-02)): Cancel a Delivered order with "Are you sure?", as long as it is not settled.
-- assumption (uncertain): On a Draft or Issued settlement: refused until the lines are removed, by analogy with D-011.
+- capability (test: finance-m7.cases.ts: FIN-0216 FIN-0204 an order on a Draft settlement cannot be cancelled until its line is removed): On a Draft or Issued settlement the cancel is refused until the lines are removed (D-094, delegated, by analogy with D-011).
 - Verification: Finance database suite (gate backend-db, FIN-0007): cancel Delivered (COD invalidated), refused on Settled, refused on Issued until removed.
+- Test (unit, gate backend): `backend/src/modules/oms/m7-cancellation.unit.spec.ts`: FIN-0216 staff may cancel a Delivered order; a returned or failed delivery order may not; FIN-0216 a cancelled Delivered order has no revert target, even when earlier events name one
+- Test (integration, gate backend-db, test:integration:finance): `backend/src/integration-tests/finance/finance-m7.cases.ts`: FIN-0216 staff cancel a Delivered order (stock waits, COD invalidated); a client may not
+- Test (unit, gate frontend): `frontend/src/components/oms/m7-cancellation.unit.spec.tsx`: FIN-0216 a Delivered order is cancelled one at a time, with a warning naming the COD
+- Test (e2e, gate e2e): `frontend/e2e/flows/m7-cancellation.spec.ts`: FIN-0216 FIN-0204 a Delivered order is cancelled with a COD warning; its stock waits until "Goods are back"
 
 ### FIN-0204 Cancel invalidates COD and revert restores it, consistently
 
-- Kind / status: leaf · analysing · missing
+- Kind / status: leaf · done · missing
 - Parent: FIN-0077
 - Why it matters: Related financial records must be invalidated with the cancel and come back with the revert (R-034, R-037).
 - Expected behaviour: A COD existing at cancel time is invalidated with reason "order cancelled" (distinct from delivery-revert invalidation); the revert of that cancel reactivates it; an order never gets a COD from a revert. Cancelling a Delivered order: FIN-0216.
@@ -1377,6 +1409,8 @@ flowchart LR
 - defect (code: backend/src/modules/oms/oms-orders.service.ts:1867-1869): Delivered orders cannot be cancelled today.
 - requirement (owner: TARGET.md Q-29 (answered, owner P9, 2026-12-02)): Yes: staff may cancel a Delivered order after an "Are you sure?" confirmation (and the mandatory reason), as long as the order is not settled.
 - Verification: Finance database suite (gate backend-db, FIN-0007).
+- Test (unit, gate backend): `backend/src/modules/oms/m7-cancellation.unit.spec.ts`: FIN-0204 a COD invalidated by something else than this cancel blocks the revert
+- Test (integration, gate backend-db, test:integration:finance): `backend/src/integration-tests/finance/finance-m7.cases.ts`: FIN-0204 a cancel invalidates the COD with "Order cancelled"; the revert puts it back; a paid out COD refuses the cancel; FIN-0216 FIN-0204 an order on a Draft settlement cannot be cancelled until its line is removed
 
 ### FIN-0078 Inbound eligible when completed
 
@@ -2395,6 +2429,7 @@ flowchart LR
 - Test (integration, gate backend-db, test:integration:finance): `backend/src/integration-tests/finance/finance-m6.cases.ts`: FIN-0209 stopping carrier updates needs super_admin or wh_manager and a reason; events are then recorded, not applied; FIN-0209 a COD set to Available stops carrier updates automatically; restarting is refused while it stays Available
 - Test (unit, gate frontend): `frontend/src/components/oms/m6-carrier-events.unit.spec.tsx`: FIN-0209 "Stop carrier updates" needs a reason and "Are you sure?", then sends the reason; FIN-0209 stopped updates show who stopped them, events missed meanwhile, and a COD block on restarting; FIN-0209 only super_admin and wh_manager get the switch and the review button
 - Test (e2e, gate e2e): `frontend/e2e/flows/m6-carrier-events.spec.ts`: FIN-0209 "Stop carrier updates" with a reason: a later Delivered is recorded, not applied; restarting does not replay it
+- Test (unit, gate backend): `backend/src/modules/shipping/carrier-events.controller.unit.spec.ts`: FIN-0209 finance and operator users can read the carrier events of an order; FIN-0209 the carrier-updates switch and Mark as reviewed stay super admin / warehouse manager only
 
 ### FIN-0205 Sila status vocabulary matches the official list
 

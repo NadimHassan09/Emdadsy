@@ -56,11 +56,11 @@ window.PROBLEM_TREE = {
    "waitingOn": [],
    "rollup": {
     "proposed": 0,
-    "analysing": 33,
+    "analysing": 19,
     "needs-decision": 0,
     "ready": 0,
     "in-progress": 20,
-    "done": 85,
+    "done": 99,
     "dropped": 6
    }
   },
@@ -4402,11 +4402,11 @@ window.PROBLEM_TREE = {
    ],
    "rollup": {
     "proposed": 0,
-    "analysing": 14,
+    "analysing": 0,
     "needs-decision": 0,
     "ready": 0,
     "in-progress": 0,
-    "done": 8,
+    "done": 22,
     "dropped": 0
    }
   },
@@ -4584,11 +4584,11 @@ window.PROBLEM_TREE = {
    "waitingOn": [],
    "rollup": {
     "proposed": 0,
-    "analysing": 14,
+    "analysing": 0,
     "needs-decision": 0,
     "ready": 0,
     "in-progress": 0,
-    "done": 1,
+    "done": 15,
     "dropped": 0
    }
   },
@@ -4596,7 +4596,7 @@ window.PROBLEM_TREE = {
    "id": "FIN-0181",
    "kind": "leaf",
    "title": "Mandatory reason on every staff cancel path",
-   "status": "analysing",
+   "status": "done",
    "parent": "FIN-0077",
    "dependsOn": [
     "FIN-0006"
@@ -4637,7 +4637,42 @@ window.PROBLEM_TREE = {
     "H-016"
    ],
    "verify": "Finance database suite (gate backend-db, FIN-0007): each path without a reason is refused; with a reason it is stored and in the event.",
-   "tests": [],
+   "tests": [
+    {
+     "file": "backend/src/modules/oms/m7-cancellation.unit.spec.ts",
+     "kind": "unit",
+     "gate": "backend",
+     "cases": [
+      "FIN-0181 a staff cancel without a reason (or with fewer than 3 characters) is refused"
+     ]
+    },
+    {
+     "file": "backend/src/integration-tests/finance/finance-m7.cases.ts",
+     "kind": "integration",
+     "gate": "backend-db",
+     "script": "test:integration:finance",
+     "cases": [
+      "FIN-0181 FIN-0196 a staff cancel needs a reason; the reason, the actor and the before-state are recorded"
+     ]
+    },
+    {
+     "file": "frontend/src/components/oms/m7-cancellation.unit.spec.tsx",
+     "kind": "unit",
+     "gate": "frontend",
+     "cases": [
+      "FIN-0181 the cancel dialog needs a reason of 3 characters, asks \"Are you sure?\" and sends the reason",
+      "FIN-0181 a bulk cancel sends one reason for all orders"
+     ]
+    },
+    {
+     "file": "frontend/e2e/flows/m7-cancellation.spec.ts",
+     "kind": "e2e",
+     "gate": "e2e",
+     "cases": [
+      "FIN-0181 FIN-0183 staff cancel with a reason and \"Are you sure?\"; the reason shows on the order and in the cancelled list"
+     ]
+    }
+   ],
    "notes": "",
    "depth": 3,
    "children": [],
@@ -4650,11 +4685,11 @@ window.PROBLEM_TREE = {
    "waitingOn": [],
    "rollup": {
     "proposed": 0,
-    "analysing": 1,
+    "analysing": 0,
     "needs-decision": 0,
     "ready": 0,
     "in-progress": 0,
-    "done": 0,
+    "done": 1,
     "dropped": 0
    }
   },
@@ -4662,7 +4697,7 @@ window.PROBLEM_TREE = {
    "id": "FIN-0182",
    "kind": "leaf",
    "title": "Outbound-cancel sync records a system reason",
-   "status": "analysing",
+   "status": "done",
    "parent": "FIN-0077",
    "dependsOn": [
     "FIN-0181"
@@ -4687,21 +4722,37 @@ window.PROBLEM_TREE = {
    ],
    "historicalRefs": [],
    "verify": "Finance database suite (gate backend-db, FIN-0007).",
-   "tests": [],
+   "tests": [
+    {
+     "file": "backend/src/modules/oms/m7-cancellation.unit.spec.ts",
+     "kind": "unit",
+     "gate": "backend",
+     "cases": [
+      "FIN-0182 the outbound-cancel reason names the outbound order and the user"
+     ]
+    },
+    {
+     "file": "backend/src/integration-tests/finance/finance-m7.cases.ts",
+     "kind": "integration",
+     "gate": "backend-db",
+     "script": "test:integration:finance",
+     "cases": [
+      "FIN-0182 cancelling the outbound cancels its OMS order with a system reason naming the outbound and the user"
+     ]
+    }
+   ],
    "notes": "",
    "depth": 3,
    "children": [],
    "dependents": [],
-   "waitingOn": [
-    "FIN-0181"
-   ],
+   "waitingOn": [],
    "rollup": {
     "proposed": 0,
-    "analysing": 1,
+    "analysing": 0,
     "needs-decision": 0,
     "ready": 0,
     "in-progress": 0,
-    "done": 0,
+    "done": 1,
     "dropped": 0
    }
   },
@@ -4709,7 +4760,7 @@ window.PROBLEM_TREE = {
    "id": "FIN-0183",
    "kind": "leaf",
    "title": "Cancellation reason shown in the Admin OMS Orders page",
-   "status": "analysing",
+   "status": "done",
    "parent": "FIN-0077",
    "dependsOn": [
     "FIN-0181"
@@ -4734,21 +4785,28 @@ window.PROBLEM_TREE = {
    ],
    "historicalRefs": [],
    "verify": "Page tests (gate frontend) + browser check.",
-   "tests": [],
+   "tests": [
+    {
+     "file": "frontend/src/components/oms/m7-cancellation.unit.spec.tsx",
+     "kind": "unit",
+     "gate": "frontend",
+     "cases": [
+      "FIN-0183 an older cancel without a record reads \"Reason not recorded\""
+     ]
+    }
+   ],
    "notes": "",
    "depth": 3,
    "children": [],
    "dependents": [],
-   "waitingOn": [
-    "FIN-0181"
-   ],
+   "waitingOn": [],
    "rollup": {
     "proposed": 0,
-    "analysing": 1,
+    "analysing": 0,
     "needs-decision": 0,
     "ready": 0,
     "in-progress": 0,
-    "done": 0,
+    "done": 1,
     "dropped": 0
    }
   },
@@ -4796,7 +4854,18 @@ window.PROBLEM_TREE = {
       "FIN-0184 an OMS order cancelled from %s is never eligible, even delivered with Available COD",
       "FIN-0184 an OMS order whose outbound was cancelled is excluded even when the OMS status says delivered",
       "FIN-0184 a rejected (legacy) OMS order is excluded as cancelled",
-      "FIN-0184 cancelled outbound and inbound orders are excluded; the rule lists exactly the cancelled statuses"
+      "FIN-0184 cancelled outbound and inbound orders are excluded; the rule lists exactly the cancelled statuses",
+      "FIN-0184 an OMS order with a cancellation that was not reverted stays excluded whatever its status says"
+     ]
+    },
+    {
+     "file": "backend/src/integration-tests/finance/finance-m7.cases.ts",
+     "kind": "integration",
+     "gate": "backend-db",
+     "script": "test:integration:finance",
+     "cases": [
+      "FIN-0184 (Milestone 7 side) a cancelled order keeps no live COD: the cancel invalidates it",
+      "FIN-0184 an order with an open cancellation record is never listed as eligible, even if its status is written back"
      ]
     },
     {
@@ -4851,7 +4920,7 @@ window.PROBLEM_TREE = {
    "id": "FIN-0185",
    "kind": "leaf",
    "title": "Revert restores the whole transaction, checking every item first",
-   "status": "analysing",
+   "status": "done",
    "parent": "FIN-0077",
    "dependsOn": [
     "FIN-0196",
@@ -4886,25 +4955,56 @@ window.PROBLEM_TREE = {
    ],
    "historicalRefs": [],
    "verify": "Finance database suite (gate backend-db, FIN-0007): revert from each cancelled-from status; blocked revert when stock or shipment changed; no duplicate ledger rows.",
-   "tests": [],
+   "tests": [
+    {
+     "file": "backend/src/modules/oms/m7-cancellation.unit.spec.ts",
+     "kind": "unit",
+     "gate": "backend",
+     "cases": [
+      "FIN-0185 a revert is blocked by every change since the cancel, each listed"
+     ]
+    },
+    {
+     "file": "backend/src/integration-tests/finance/finance-m7.cases.ts",
+     "kind": "integration",
+     "gate": "backend-db",
+     "script": "test:integration:finance",
+     "cases": [
+      "FIN-0185 a revert lists every blocker and changes nothing; once clear it takes the stock again"
+     ]
+    },
+    {
+     "file": "frontend/src/components/oms/m7-cancellation.unit.spec.tsx",
+     "kind": "unit",
+     "gate": "frontend",
+     "cases": [
+      "FIN-0185 a revert with blockers lists each one and cannot continue",
+      "FIN-0185 a clear revert shows what comes back, needs a reason and asks \"Are you sure?\""
+     ]
+    },
+    {
+     "file": "frontend/e2e/flows/m7-cancellation.spec.ts",
+     "kind": "e2e",
+     "gate": "e2e",
+     "cases": [
+      "FIN-0193 FIN-0185 a dispatched order without a live shipment gets its stock back at cancel; the revert shows what comes back and takes it again"
+     ]
+    }
+   ],
    "notes": "",
    "depth": 3,
    "children": [],
    "dependents": [
     "FIN-0165"
    ],
-   "waitingOn": [
-    "FIN-0196",
-    "FIN-0193",
-    "FIN-0204"
-   ],
+   "waitingOn": [],
    "rollup": {
     "proposed": 0,
-    "analysing": 1,
+    "analysing": 0,
     "needs-decision": 0,
     "ready": 0,
     "in-progress": 0,
-    "done": 0,
+    "done": 1,
     "dropped": 0
    }
   },
@@ -4912,7 +5012,7 @@ window.PROBLEM_TREE = {
    "id": "FIN-0186",
    "kind": "leaf",
    "title": "No automatic charge or loss for a cancelled order; later costs only by explicit adjustment",
-   "status": "analysing",
+   "status": "done",
    "parent": "FIN-0077",
    "dependsOn": [
     "FIN-0184"
@@ -4946,7 +5046,25 @@ window.PROBLEM_TREE = {
     "H-017"
    ],
    "verify": "Unit tests (gate backend) for the rule of margin/dashboard queries + Finance database suite (gate backend-db, FIN-0007).",
-   "tests": [],
+   "tests": [
+    {
+     "file": "backend/src/integration-tests/finance/finance-m7.cases.ts",
+     "kind": "integration",
+     "gate": "backend-db",
+     "script": "test:integration:finance",
+     "cases": [
+      "FIN-0186 the carrier cost of a cancelled order is listed for staff to review and never charged by itself"
+     ]
+    },
+    {
+     "file": "frontend/src/components/oms/m7-cancellation.unit.spec.tsx",
+     "kind": "unit",
+     "gate": "frontend",
+     "cases": [
+      "FIN-0186 the live-shipment list shows the carrier cost of a cancelled order as needing review"
+     ]
+    }
+   ],
    "notes": "",
    "depth": 3,
    "children": [],
@@ -4958,11 +5076,11 @@ window.PROBLEM_TREE = {
    "waitingOn": [],
    "rollup": {
     "proposed": 0,
-    "analysing": 1,
+    "analysing": 0,
     "needs-decision": 0,
     "ready": 0,
     "in-progress": 0,
-    "done": 0,
+    "done": 1,
     "dropped": 0
    }
   },
@@ -4970,7 +5088,7 @@ window.PROBLEM_TREE = {
    "id": "FIN-0187",
    "kind": "leaf",
    "title": "Client cancellation before approval, no reason required",
-   "status": "analysing",
+   "status": "done",
    "parent": "FIN-0077",
    "dependsOn": [],
    "classification": "working",
@@ -5000,7 +5118,36 @@ window.PROBLEM_TREE = {
    ],
    "historicalRefs": [],
    "verify": "Transition unit tests per status for the client actor (gate backend) + Finance database suite (gate backend-db, FIN-0007) for the client route.",
-   "tests": [],
+   "tests": [
+    {
+     "file": "backend/src/modules/oms/m7-cancellation.unit.spec.ts",
+     "kind": "unit",
+     "gate": "backend",
+     "cases": [
+      "FIN-0187 a client reason is optional and never blocks",
+      "FIN-0187 clients cancel only before admin approval; staff from every stage before delivery and Delivered"
+     ]
+    },
+    {
+     "file": "backend/src/integration-tests/finance/finance-m7.cases.ts",
+     "kind": "integration",
+     "gate": "backend-db",
+     "script": "test:integration:finance",
+     "cases": [
+      "FIN-0187 a client cancels before approval without a reason; after approval the client is refused"
+     ]
+    },
+    {
+     "file": "client-frontend/src/lib/m7-client-cancel.unit.spec.ts",
+     "kind": "unit",
+     "gate": "client-frontend",
+     "cases": [
+      "FIN-0187 a client reason is optional: sent trimmed when given, left out when empty",
+      "FIN-0187 the order page and the bulk cancel ask \"Are you sure?\" before cancelling",
+      "FIN-0187 a bulk client cancel covers every stage before admin approval (D-097)"
+     ]
+    }
+   ],
    "notes": "",
    "depth": 3,
    "children": [],
@@ -5011,11 +5158,11 @@ window.PROBLEM_TREE = {
    "waitingOn": [],
    "rollup": {
     "proposed": 0,
-    "analysing": 1,
+    "analysing": 0,
     "needs-decision": 0,
     "ready": 0,
     "in-progress": 0,
-    "done": 0,
+    "done": 1,
     "dropped": 0
    }
   },
@@ -5023,7 +5170,7 @@ window.PROBLEM_TREE = {
    "id": "FIN-0188",
    "kind": "leaf",
    "title": "Live carrier shipment on a cancelled order is recorded and listed, never a blocker",
-   "status": "analysing",
+   "status": "done",
    "parent": "FIN-0077",
    "dependsOn": [
     "FIN-0197"
@@ -5051,23 +5198,31 @@ window.PROBLEM_TREE = {
     "H-017"
    ],
    "verify": "Finance database suite (gate backend-db, FIN-0007): cancel with a live shipment succeeds and is listed.",
-   "tests": [],
+   "tests": [
+    {
+     "file": "backend/src/integration-tests/finance/finance-m7.cases.ts",
+     "kind": "integration",
+     "gate": "backend-db",
+     "script": "test:integration:finance",
+     "cases": [
+      "FIN-0193 FIN-0188 with a live shipment the stock waits; it is listed; only managers put it back, once"
+     ]
+    }
+   ],
    "notes": "",
    "depth": 3,
    "children": [],
    "dependents": [
     "FIN-0165"
    ],
-   "waitingOn": [
-    "FIN-0197"
-   ],
+   "waitingOn": [],
    "rollup": {
     "proposed": 0,
-    "analysing": 1,
+    "analysing": 0,
     "needs-decision": 0,
     "ready": 0,
     "in-progress": 0,
-    "done": 0,
+    "done": 1,
     "dropped": 0
    }
   },
@@ -5075,7 +5230,7 @@ window.PROBLEM_TREE = {
    "id": "FIN-0192",
    "kind": "leaf",
    "title": "Client confirmation asks \"Are you sure?\"; client undoes only its own cancels",
-   "status": "analysing",
+   "status": "done",
    "parent": "FIN-0077",
    "dependsOn": [
     "FIN-0187"
@@ -5113,21 +5268,54 @@ window.PROBLEM_TREE = {
    ],
    "historicalRefs": [],
    "verify": "Page tests (gate client-frontend) + Finance database suite (gate backend-db, FIN-0007): client undo of a staff cancel refused.",
-   "tests": [],
+   "tests": [
+    {
+     "file": "backend/src/modules/oms/m7-cancellation.unit.spec.ts",
+     "kind": "unit",
+     "gate": "backend",
+     "cases": [
+      "FIN-0192 a client undoes only its own company cancel, back to a pre-approval stage"
+     ]
+    },
+    {
+     "file": "backend/src/integration-tests/finance/finance-m7.cases.ts",
+     "kind": "integration",
+     "gate": "backend-db",
+     "script": "test:integration:finance",
+     "cases": [
+      "FIN-0192 a client undoes its own cancel only; a warehouse cancel stays for the warehouse"
+     ]
+    },
+    {
+     "file": "client-frontend/src/lib/m7-client-cancel.unit.spec.ts",
+     "kind": "unit",
+     "gate": "client-frontend",
+     "cases": [
+      "FIN-0192 the client undo sends no reason (it is optional for a client)",
+      "FIN-0192 confirming an order (single or bulk) asks \"Are you sure?\" first"
+     ]
+    },
+    {
+     "file": "frontend/e2e/flows/m7-cancellation.spec.ts",
+     "kind": "e2e",
+     "gate": "e2e",
+     "cases": [
+      "FIN-0187 FIN-0192 a client cancels its own order with \"Are you sure?\" and may undo it; a warehouse cancel has no Undo"
+     ]
+    }
+   ],
    "notes": "",
    "depth": 3,
    "children": [],
    "dependents": [],
-   "waitingOn": [
-    "FIN-0187"
-   ],
+   "waitingOn": [],
    "rollup": {
     "proposed": 0,
-    "analysing": 1,
+    "analysing": 0,
     "needs-decision": 0,
     "ready": 0,
     "in-progress": 0,
-    "done": 0,
+    "done": 1,
     "dropped": 0
    }
   },
@@ -5135,7 +5323,7 @@ window.PROBLEM_TREE = {
    "id": "FIN-0193",
    "kind": "leaf",
    "title": "Cancel restores dispatched stock to its original locations by ledger movements",
-   "status": "analysing",
+   "status": "done",
    "parent": "FIN-0077",
    "dependsOn": [
     "FIN-0194",
@@ -5180,24 +5368,49 @@ window.PROBLEM_TREE = {
     "H-017"
    ],
    "verify": "Finance database suite (gate backend-db, FIN-0007): cancel after dispatch restores exact quantities; revert re-takes them; ledger and stock agree.",
-   "tests": [],
+   "tests": [
+    {
+     "file": "backend/src/modules/oms/m7-cancellation.unit.spec.ts",
+     "kind": "unit",
+     "gate": "backend",
+     "cases": [
+      "FIN-0193 what left the warehouse is the picks minus what came back, per product, lot and location",
+      "FIN-0193 stock goes back at cancel only without a live shipment, not delivered and with usable locations (Q-30, Q-32)"
+     ]
+    },
+    {
+     "file": "backend/src/integration-tests/finance/finance-m7.cases.ts",
+     "kind": "integration",
+     "gate": "backend-db",
+     "script": "test:integration:finance",
+     "cases": [
+      "FIN-0193 FIN-0197 a cancel without a live shipment puts the picked stock back at once, once, without calling the carrier"
+     ]
+    },
+    {
+     "file": "frontend/src/components/oms/m7-cancellation.unit.spec.tsx",
+     "kind": "unit",
+     "gate": "frontend",
+     "cases": [
+      "FIN-0193 FIN-0188 waiting stock and a live shipment: only managers get \"Goods are back\" and \"Mark handled\"",
+      "FIN-0193 Q-32 a location that cannot hold stock must be replaced before \"Goods are back\" continues"
+     ]
+    }
+   ],
    "notes": "",
    "depth": 3,
    "children": [],
    "dependents": [
     "FIN-0185"
    ],
-   "waitingOn": [
-    "FIN-0194",
-    "FIN-0196"
-   ],
+   "waitingOn": [],
    "rollup": {
     "proposed": 0,
-    "analysing": 1,
+    "analysing": 0,
     "needs-decision": 0,
     "ready": 0,
     "in-progress": 0,
-    "done": 0,
+    "done": 1,
     "dropped": 0
    }
   },
@@ -5205,7 +5418,7 @@ window.PROBLEM_TREE = {
    "id": "FIN-0194",
    "kind": "leaf",
    "title": "Dispatch ledger key unique per dispatch, so stock and ledger never disagree",
-   "status": "analysing",
+   "status": "done",
    "parent": "FIN-0077",
    "dependsOn": [],
    "classification": "broken",
@@ -5226,7 +5439,16 @@ window.PROBLEM_TREE = {
    "decisions": [],
    "historicalRefs": [],
    "verify": "Finance database suite (gate backend-db, FIN-0007): dispatch, cancel-restore, revert, dispatch again; stock equals ledger sum.",
-   "tests": [],
+   "tests": [
+    {
+     "file": "backend/src/modules/oms/m7-cancellation.unit.spec.ts",
+     "kind": "unit",
+     "gate": "backend",
+     "cases": [
+      "FIN-0194 the first dispatch keeps its historical key; a dispatch after a restore gets its own"
+     ]
+    }
+   ],
    "notes": "",
    "depth": 3,
    "children": [],
@@ -5236,11 +5458,11 @@ window.PROBLEM_TREE = {
    "waitingOn": [],
    "rollup": {
     "proposed": 0,
-    "analysing": 1,
+    "analysing": 0,
     "needs-decision": 0,
     "ready": 0,
     "in-progress": 0,
-    "done": 0,
+    "done": 1,
     "dropped": 0
    }
   },
@@ -5248,7 +5470,7 @@ window.PROBLEM_TREE = {
    "id": "FIN-0196",
    "kind": "leaf",
    "title": "Cancellation record: what each cancel changed",
-   "status": "analysing",
+   "status": "done",
    "parent": "FIN-0077",
    "dependsOn": [
     "FIN-0181"
@@ -5274,7 +5496,17 @@ window.PROBLEM_TREE = {
    ],
    "historicalRefs": [],
    "verify": "Finance database suite (gate backend-db, FIN-0007).",
-   "tests": [],
+   "tests": [
+    {
+     "file": "backend/src/integration-tests/finance/finance-m7.cases.ts",
+     "kind": "integration",
+     "gate": "backend-db",
+     "script": "test:integration:finance",
+     "cases": [
+      "FIN-0181 FIN-0196 a staff cancel needs a reason; the reason, the actor and the before-state are recorded"
+     ]
+    }
+   ],
    "notes": "",
    "depth": 3,
    "children": [],
@@ -5283,16 +5515,14 @@ window.PROBLEM_TREE = {
     "FIN-0193",
     "FIN-0204"
    ],
-   "waitingOn": [
-    "FIN-0181"
-   ],
+   "waitingOn": [],
    "rollup": {
     "proposed": 0,
-    "analysing": 1,
+    "analysing": 0,
     "needs-decision": 0,
     "ready": 0,
     "in-progress": 0,
-    "done": 0,
+    "done": 1,
     "dropped": 0
    }
   },
@@ -5300,7 +5530,7 @@ window.PROBLEM_TREE = {
    "id": "FIN-0197",
    "kind": "leaf",
    "title": "Internal cancel does not wait for the carrier",
-   "status": "analysing",
+   "status": "done",
    "parent": "FIN-0077",
    "dependsOn": [],
    "classification": "broken",
@@ -5330,7 +5560,16 @@ window.PROBLEM_TREE = {
    ],
    "historicalRefs": [],
    "verify": "Finance database suite (gate backend-db, FIN-0007): Sila pending does not block the cancel.",
-   "tests": [],
+   "tests": [
+    {
+     "file": "frontend/src/components/oms/m7-cancellation.unit.spec.tsx",
+     "kind": "unit",
+     "gate": "frontend",
+     "cases": [
+      "FIN-0197 the carrier cancel is an option for an order with the carrier, sent with the cancel"
+     ]
+    }
+   ],
    "notes": "",
    "depth": 3,
    "children": [],
@@ -5340,11 +5579,11 @@ window.PROBLEM_TREE = {
    "waitingOn": [],
    "rollup": {
     "proposed": 0,
-    "analysing": 1,
+    "analysing": 0,
     "needs-decision": 0,
     "ready": 0,
     "in-progress": 0,
-    "done": 0,
+    "done": 1,
     "dropped": 0
    }
   },
@@ -5352,7 +5591,7 @@ window.PROBLEM_TREE = {
    "id": "FIN-0216",
    "kind": "leaf",
    "title": "Cancel a Delivered order until it is settled",
-   "status": "analysing",
+   "status": "done",
    "parent": "FIN-0077",
    "dependsOn": [
     "FIN-0181",
@@ -5380,9 +5619,10 @@ window.PROBLEM_TREE = {
      "text": "Cancel a Delivered order with \"Are you sure?\", as long as it is not settled."
     },
     {
-     "type": "assumption",
-     "evidence": "uncertain",
-     "text": "On a Draft or Issued settlement: refused until the lines are removed, by analogy with D-011."
+     "type": "capability",
+     "evidence": "test",
+     "ref": "finance-m7.cases.ts: FIN-0216 FIN-0204 an order on a Draft settlement cannot be cancelled until its line is removed",
+     "text": "On a Draft or Issued settlement the cancel is refused until the lines are removed (D-094, delegated, by analogy with D-011)."
     }
    ],
    "decisions": [
@@ -5391,22 +5631,54 @@ window.PROBLEM_TREE = {
    ],
    "historicalRefs": [],
    "verify": "Finance database suite (gate backend-db, FIN-0007): cancel Delivered (COD invalidated), refused on Settled, refused on Issued until removed.",
-   "tests": [],
+   "tests": [
+    {
+     "file": "backend/src/modules/oms/m7-cancellation.unit.spec.ts",
+     "kind": "unit",
+     "gate": "backend",
+     "cases": [
+      "FIN-0216 staff may cancel a Delivered order; a returned or failed delivery order may not",
+      "FIN-0216 a cancelled Delivered order has no revert target, even when earlier events name one"
+     ]
+    },
+    {
+     "file": "backend/src/integration-tests/finance/finance-m7.cases.ts",
+     "kind": "integration",
+     "gate": "backend-db",
+     "script": "test:integration:finance",
+     "cases": [
+      "FIN-0216 staff cancel a Delivered order (stock waits, COD invalidated); a client may not"
+     ]
+    },
+    {
+     "file": "frontend/src/components/oms/m7-cancellation.unit.spec.tsx",
+     "kind": "unit",
+     "gate": "frontend",
+     "cases": [
+      "FIN-0216 a Delivered order is cancelled one at a time, with a warning naming the COD"
+     ]
+    },
+    {
+     "file": "frontend/e2e/flows/m7-cancellation.spec.ts",
+     "kind": "e2e",
+     "gate": "e2e",
+     "cases": [
+      "FIN-0216 FIN-0204 a Delivered order is cancelled with a COD warning; its stock waits until \"Goods are back\""
+     ]
+    }
+   ],
    "notes": "",
    "depth": 3,
    "children": [],
    "dependents": [],
-   "waitingOn": [
-    "FIN-0181",
-    "FIN-0204"
-   ],
+   "waitingOn": [],
    "rollup": {
     "proposed": 0,
-    "analysing": 1,
+    "analysing": 0,
     "needs-decision": 0,
     "ready": 0,
     "in-progress": 0,
-    "done": 0,
+    "done": 1,
     "dropped": 0
    }
   },
@@ -5414,7 +5686,7 @@ window.PROBLEM_TREE = {
    "id": "FIN-0204",
    "kind": "leaf",
    "title": "Cancel invalidates COD and revert restores it, consistently",
-   "status": "analysing",
+   "status": "done",
    "parent": "FIN-0077",
    "dependsOn": [
     "FIN-0196",
@@ -5453,7 +5725,26 @@ window.PROBLEM_TREE = {
    ],
    "historicalRefs": [],
    "verify": "Finance database suite (gate backend-db, FIN-0007).",
-   "tests": [],
+   "tests": [
+    {
+     "file": "backend/src/modules/oms/m7-cancellation.unit.spec.ts",
+     "kind": "unit",
+     "gate": "backend",
+     "cases": [
+      "FIN-0204 a COD invalidated by something else than this cancel blocks the revert"
+     ]
+    },
+    {
+     "file": "backend/src/integration-tests/finance/finance-m7.cases.ts",
+     "kind": "integration",
+     "gate": "backend-db",
+     "script": "test:integration:finance",
+     "cases": [
+      "FIN-0204 a cancel invalidates the COD with \"Order cancelled\"; the revert puts it back; a paid out COD refuses the cancel",
+      "FIN-0216 FIN-0204 an order on a Draft settlement cannot be cancelled until its line is removed"
+     ]
+    }
+   ],
    "notes": "",
    "depth": 3,
    "children": [],
@@ -5461,16 +5752,14 @@ window.PROBLEM_TREE = {
     "FIN-0185",
     "FIN-0216"
    ],
-   "waitingOn": [
-    "FIN-0196"
-   ],
+   "waitingOn": [],
    "rollup": {
     "proposed": 0,
-    "analysing": 1,
+    "analysing": 0,
     "needs-decision": 0,
     "ready": 0,
     "in-progress": 0,
-    "done": 0,
+    "done": 1,
     "dropped": 0
    }
   },
@@ -6704,8 +6993,7 @@ window.PROBLEM_TREE = {
     "FIN-0099"
    ],
    "waitingOn": [
-    "FIN-0094",
-    "FIN-0186"
+    "FIN-0094"
    ],
    "rollup": {
     "proposed": 0,
@@ -7804,8 +8092,7 @@ window.PROBLEM_TREE = {
    "children": [],
    "dependents": [],
    "waitingOn": [
-    "FIN-0103",
-    "FIN-0186"
+    "FIN-0103"
    ],
    "rollup": {
     "proposed": 0,
@@ -10289,6 +10576,15 @@ window.PROBLEM_TREE = {
      "cases": [
       "FIN-0209 \"Stop carrier updates\" with a reason: a later Delivered is recorded, not applied; restarting does not replay it"
      ]
+    },
+    {
+     "file": "backend/src/modules/shipping/carrier-events.controller.unit.spec.ts",
+     "kind": "unit",
+     "gate": "backend",
+     "cases": [
+      "FIN-0209 finance and operator users can read the carrier events of an order",
+      "FIN-0209 the carrier-updates switch and Mark as reviewed stay super admin / warehouse manager only"
+     ]
     }
    ],
    "notes": "",
@@ -10695,12 +10991,7 @@ window.PROBLEM_TREE = {
    "depth": 2,
    "children": [],
    "dependents": [],
-   "waitingOn": [
-    "FIN-0185",
-    "FIN-0186",
-    "FIN-0187",
-    "FIN-0188"
-   ],
+   "waitingOn": [],
    "rollup": {
     "proposed": 0,
     "analysing": 1,

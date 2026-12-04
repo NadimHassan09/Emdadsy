@@ -43,6 +43,13 @@ import { OmsOrdersService } from './oms-orders.service';
 import { OmsOrderDeletionService } from './oms-order-deletion.service';
 import { OmsBulkService } from './oms-bulk.service';
 import { BulkApproveOmsOrdersDto } from './dto/bulk-approve-oms-orders.dto';
+import {
+  BulkCancelOmsOrdersDto,
+  CancelOmsOrderDto,
+  CancelShipmentHandledDto,
+  RestoreCancelledStockDto,
+  RevertCancelOmsOrderDto,
+} from './dto/oms-cancellation.dto';
 import { ListOmsOrdersQueryDto } from './dto/list-oms-orders-query.dto';
 import { OmsDashboardOrderSummaryQueryDto } from './dto/oms-dashboard-order-summary-query.dto';
 import { OmsOrdersExportDto } from './dto/oms-orders-export.dto';
@@ -287,8 +294,14 @@ export class OmsController {
   /** Bulk cancel — must stay declared before the `orders/:id` routes. */
   @Post('orders/cancel-bulk')
   @Throttle({ default: { limit: 30, ttl: 60_000 } })
-  cancelBulk(@CurrentUser() user: AuthPrincipal, @Body() dto: BulkApproveOmsOrdersDto) {
-    return this.bulk.cancelBulk(user, dto.ids);
+  cancelBulk(@CurrentUser() user: AuthPrincipal, @Body() dto: BulkCancelOmsOrdersDto) {
+    return this.bulk.cancelBulk(user, dto.ids, dto.reason);
+  }
+
+  /** FIN-0188: cancelled orders with a live carrier shipment (declared before `orders/:id`). */
+  @Get('orders/cancelled-live-shipments')
+  cancelledLiveShipments(@CurrentUser() user: AuthPrincipal) {
+    return this.orders.listCancelledLiveShipments(user);
   }
 
   /** Bulk cancel shipments */
@@ -483,8 +496,45 @@ export class OmsController {
   cancel(
     @CurrentUser() user: AuthPrincipal,
     @Param('id', ParseUuidLoosePipe) id: string,
+    @Body() dto: CancelOmsOrderDto = {},
   ) {
-    return this.orders.cancel(id, user, { strict: true });
+    return this.orders.cancel(id, user, {
+      strict: true,
+      reason: dto?.reason,
+      alsoCancelAtCarrier: dto?.alsoCancelAtCarrier === true,
+    });
+  }
+
+  /** FIN-0196: the cancellation records of the order. */
+  @Get('orders/:id/cancellations')
+  cancellations(@CurrentUser() user: AuthPrincipal, @Param('id', ParseUuidLoosePipe) id: string) {
+    return this.orders.cancellations(id, user);
+  }
+
+  /** D-091 "Goods are back" (super_admin, wh_manager). */
+  @Post('orders/:id/cancellation/restore-stock')
+  restoreCancelledStock(
+    @CurrentUser() user: AuthPrincipal,
+    @Param('id', ParseUuidLoosePipe) id: string,
+    @Body() dto: RestoreCancelledStockDto = {},
+  ) {
+    return this.orders.restoreCancelledStock(id, user, dto?.locations);
+  }
+
+  /** FIN-0188 "Mark shipment handled" (super_admin, wh_manager). */
+  @Post('orders/:id/cancellation/shipment-handled')
+  cancelShipmentHandled(
+    @CurrentUser() user: AuthPrincipal,
+    @Param('id', ParseUuidLoosePipe) id: string,
+    @Body() dto: CancelShipmentHandledDto,
+  ) {
+    return this.orders.markCancelShipmentHandled(id, user, dto.note);
+  }
+
+  /** D-095: what a revert would restore, or its blockers. */
+  @Get('orders/:id/cancel-revert/preview')
+  cancelRevertPreview(@CurrentUser() user: AuthPrincipal, @Param('id', ParseUuidLoosePipe) id: string) {
+    return this.orders.revertCancelPreview(id, user);
   }
 
   @Post('orders/:id/cancel-shipment')
@@ -500,8 +550,9 @@ export class OmsController {
   cancelRevert(
     @CurrentUser() user: AuthPrincipal,
     @Param('id', ParseUuidLoosePipe) id: string,
+    @Body() dto: RevertCancelOmsOrderDto = {},
   ) {
-    return this.orders.revertCancel(id, user);
+    return this.orders.revertCancel(id, user, { reason: dto?.reason });
   }
 
   @Post('orders/:id/failed-delivery')

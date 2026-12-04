@@ -225,6 +225,21 @@ const STATUS = {
   'FIN-0207': 'done',
   'FIN-0208': 'done',
   'FIN-0209': 'done',
+  // Milestone 7
+  'FIN-0181': 'done',
+  'FIN-0186': 'done',
+  'FIN-0182': 'done',
+  'FIN-0183': 'done',
+  'FIN-0185': 'done',
+  'FIN-0187': 'done',
+  'FIN-0188': 'done',
+  'FIN-0192': 'done',
+  'FIN-0193': 'done',
+  'FIN-0194': 'done',
+  'FIN-0196': 'done',
+  'FIN-0197': 'done',
+  'FIN-0204': 'done',
+  'FIN-0216': 'done',
 };
 
 // Permanent regression tests per leaf (the tree check fails if a listed case disappears).
@@ -270,6 +285,14 @@ const M10U = (cases) => ({ file: 'backend/src/modules/settlements/settlements.m1
 const M10RLS = (cases) => ({ file: 'backend/src/modules/finance/finance-rls-tables.unit.spec.ts', kind: 'unit', gate: 'backend', cases });
 const M10FE = (cases) => ({ file: 'frontend/src/lib/settlements.m10a.unit.spec.ts', kind: 'unit', gate: 'frontend', cases });
 const M10E2E = (cases) => ({ file: 'frontend/e2e/flows/m10-settlements.spec.ts', kind: 'e2e', gate: 'e2e', cases });
+const M7U = 'backend/src/modules/oms/m7-cancellation.unit.spec.ts';
+const M7FE = 'frontend/src/components/oms/m7-cancellation.unit.spec.tsx';
+const M7CL = 'client-frontend/src/lib/m7-client-cancel.unit.spec.ts';
+const db7 = (cases) => ({ ...db(cases), file: 'backend/src/integration-tests/finance/finance-m7.cases.ts' });
+const flow7 = (cases) => ({ file: 'frontend/e2e/flows/m7-cancellation.spec.ts', kind: 'e2e', gate: 'e2e', cases });
+const u7 = (cases) => unit(M7U, cases);
+const fe7 = (cases) => ({ file: M7FE, kind: 'unit', gate: 'frontend', cases });
+const cl7 = (cases) => ({ file: M7CL, kind: 'unit', gate: 'client-frontend', cases });
 const M11U = (cases) => ({ file: 'backend/src/modules/settlements/settlements.m11.unit.spec.ts', kind: 'unit', gate: 'backend', cases });
 const M11DB = (cases) => ({ file: 'backend/src/integration-tests/finance/finance-m11.cases.ts', kind: 'integration', gate: 'backend-db', script: 'test:integration:finance', cases });
 const M11FE = (cases) => ({ file: 'frontend/src/components/finance/m11-settlement-statement.unit.spec.tsx', kind: 'unit', gate: 'frontend', cases });
@@ -280,6 +303,96 @@ const db9 = (cases) => ({ ...db(cases), file: 'backend/src/integration-tests/fin
 const M9FE = 'frontend/src/pages/finance/m9-eligible-items.unit.spec.tsx';
 const flow9 = (cases) => ({ file: 'frontend/e2e/flows/m9-eligible-items.spec.ts', kind: 'e2e', gate: 'e2e', cases });
 const TESTS = {
+  // ---- Milestone 7 (cancellation and revert)
+  'FIN-0181': [
+    u7(['FIN-0181 a staff cancel without a reason (or with fewer than 3 characters) is refused']),
+    db7(['FIN-0181 FIN-0196 a staff cancel needs a reason; the reason, the actor and the before-state are recorded']),
+    fe7([
+      'FIN-0181 the cancel dialog needs a reason of 3 characters, asks "Are you sure?" and sends the reason',
+      'FIN-0181 a bulk cancel sends one reason for all orders',
+    ]),
+    flow7(['FIN-0181 FIN-0183 staff cancel with a reason and "Are you sure?"; the reason shows on the order and in the cancelled list']),
+  ],
+  'FIN-0182': [
+    u7(['FIN-0182 the outbound-cancel reason names the outbound order and the user']),
+    db7(['FIN-0182 cancelling the outbound cancels its OMS order with a system reason naming the outbound and the user']),
+  ],
+  'FIN-0183': [
+    fe7(['FIN-0183 an older cancel without a record reads "Reason not recorded"']),
+  ],
+  'FIN-0185': [
+    u7(['FIN-0185 a revert is blocked by every change since the cancel, each listed']),
+    db7(['FIN-0185 a revert lists every blocker and changes nothing; once clear it takes the stock again']),
+    fe7([
+      'FIN-0185 a revert with blockers lists each one and cannot continue',
+      'FIN-0185 a clear revert shows what comes back, needs a reason and asks "Are you sure?"',
+    ]),
+    flow7(['FIN-0193 FIN-0185 a dispatched order without a live shipment gets its stock back at cancel; the revert shows what comes back and takes it again']),
+  ],
+  'FIN-0186': [
+    db7(['FIN-0186 the carrier cost of a cancelled order is listed for staff to review and never charged by itself']),
+    fe7(['FIN-0186 the live-shipment list shows the carrier cost of a cancelled order as needing review']),
+  ],
+  'FIN-0187': [
+    u7([
+      'FIN-0187 a client reason is optional and never blocks',
+      'FIN-0187 clients cancel only before admin approval; staff from every stage before delivery and Delivered',
+    ]),
+    db7(['FIN-0187 a client cancels before approval without a reason; after approval the client is refused']),
+    cl7([
+      'FIN-0187 a client reason is optional: sent trimmed when given, left out when empty',
+      'FIN-0187 the order page and the bulk cancel ask "Are you sure?" before cancelling',
+      'FIN-0187 a bulk client cancel covers every stage before admin approval (D-097)',
+    ]),
+  ],
+  'FIN-0188': [
+    db7(['FIN-0193 FIN-0188 with a live shipment the stock waits; it is listed; only managers put it back, once']),
+  ],
+  'FIN-0192': [
+    u7(['FIN-0192 a client undoes only its own company cancel, back to a pre-approval stage']),
+    db7(['FIN-0192 a client undoes its own cancel only; a warehouse cancel stays for the warehouse']),
+    cl7([
+      'FIN-0192 the client undo sends no reason (it is optional for a client)',
+      'FIN-0192 confirming an order (single or bulk) asks "Are you sure?" first',
+    ]),
+    flow7(['FIN-0187 FIN-0192 a client cancels its own order with "Are you sure?" and may undo it; a warehouse cancel has no Undo']),
+  ],
+  'FIN-0193': [
+    u7([
+      'FIN-0193 what left the warehouse is the picks minus what came back, per product, lot and location',
+      'FIN-0193 stock goes back at cancel only without a live shipment, not delivered and with usable locations (Q-30, Q-32)',
+    ]),
+    db7(['FIN-0193 FIN-0197 a cancel without a live shipment puts the picked stock back at once, once, without calling the carrier']),
+    fe7([
+      'FIN-0193 FIN-0188 waiting stock and a live shipment: only managers get "Goods are back" and "Mark handled"',
+      'FIN-0193 Q-32 a location that cannot hold stock must be replaced before "Goods are back" continues',
+    ]),
+  ],
+  'FIN-0194': [
+    u7(['FIN-0194 the first dispatch keeps its historical key; a dispatch after a restore gets its own']),
+  ],
+  'FIN-0196': [
+    db7(['FIN-0181 FIN-0196 a staff cancel needs a reason; the reason, the actor and the before-state are recorded']),
+  ],
+  'FIN-0197': [
+    fe7(['FIN-0197 the carrier cancel is an option for an order with the carrier, sent with the cancel']),
+  ],
+  'FIN-0204': [
+    u7(['FIN-0204 a COD invalidated by something else than this cancel blocks the revert']),
+    db7([
+      'FIN-0204 a cancel invalidates the COD with "Order cancelled"; the revert puts it back; a paid out COD refuses the cancel',
+      'FIN-0216 FIN-0204 an order on a Draft settlement cannot be cancelled until its line is removed',
+    ]),
+  ],
+  'FIN-0216': [
+    u7([
+      'FIN-0216 staff may cancel a Delivered order; a returned or failed delivery order may not',
+      'FIN-0216 a cancelled Delivered order has no revert target, even when earlier events name one',
+    ]),
+    db7(['FIN-0216 staff cancel a Delivered order (stock waits, COD invalidated); a client may not']),
+    fe7(['FIN-0216 a Delivered order is cancelled one at a time, with a warning naming the COD']),
+    flow7(['FIN-0216 FIN-0204 a Delivered order is cancelled with a COD warning; its stock waits until "Goods are back"']),
+  ],
   // ---- Milestone 11 (settlement pages)
   'FIN-0121': [
     M11U([
@@ -457,7 +570,12 @@ const TESTS = {
       'FIN-0184 an OMS order whose outbound was cancelled is excluded even when the OMS status says delivered',
       'FIN-0184 a rejected (legacy) OMS order is excluded as cancelled',
       'FIN-0184 cancelled outbound and inbound orders are excluded; the rule lists exactly the cancelled statuses',
+      'FIN-0184 an OMS order with a cancellation that was not reverted stays excluded whatever its status says',
     ] },
+    db7([
+      'FIN-0184 (Milestone 7 side) a cancelled order keeps no live COD: the cancel invalidates it',
+      'FIN-0184 an order with an open cancellation record is never listed as eligible, even if its status is written back',
+    ]),
     db9([
       'FIN-0184 a cancelled order with a fixed fee, an Available COD and a shipping fee produces no item',
       'FIN-0184 the eligibility preview is read only and refused to roles without finance access',
@@ -741,6 +859,10 @@ const TESTS = {
       'FIN-0209 only super_admin and wh_manager get the switch and the review button',
     ] },
     flow6(['FIN-0209 "Stop carrier updates" with a reason: a later Delivered is recorded, not applied; restarting does not replay it']),
+    unit('backend/src/modules/shipping/carrier-events.controller.unit.spec.ts', [
+      'FIN-0209 finance and operator users can read the carrier events of an order',
+      'FIN-0209 the carrier-updates switch and Mark as reviewed stay super admin / warehouse manager only',
+    ]),
   ],
   // ---- Milestone 8
   'FIN-0061': [
@@ -2151,7 +2273,7 @@ leaf('FIN-0216', 'FIN-0077', 'Cancel a Delivered order until it is settled', {
   facts: [
     def('Delivered orders cannot be cancelled today.', M + 'oms/oms-orders.service.ts:1867-1869'),
     req('Cancel a Delivered order with "Are you sure?", as long as it is not settled.', 'TARGET.md Q-29 (answered, owner P9, 2026-12-02)'),
-    asm('On a Draft or Issued settlement: refused until the lines are removed, by analogy with D-011.'),
+    cap('On a Draft or Issued settlement the cancel is refused until the lines are removed (D-094, delegated, by analogy with D-011).', 'finance-m7.cases.ts: FIN-0216 FIN-0204 an order on a Draft settlement cannot be cancelled until its line is removed', 'test'),
   ],
   decisions: ['D-012', 'D-011'],
   verify: DB + ': cancel Delivered (COD invalidated), refused on Settled, refused on Issued until removed.',

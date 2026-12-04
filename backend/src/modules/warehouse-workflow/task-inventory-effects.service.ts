@@ -1,4 +1,5 @@
 import { isPutawayDestinationType } from '../orders/execution-plan.util';
+import { dispatchKeyForAttempt } from '../oms/oms-cancellation.rules';
 import { BadRequestException, Inject, Injectable, Optional, forwardRef } from '@nestjs/common';
 import { ModuleRef } from '@nestjs/core';
 import {
@@ -595,7 +596,14 @@ export class TaskInventoryEffectsService {
       }
     }
 
+    const dispatchAttempt = await this.ledgerDedup.dispatchAttempt(tx, outboundOrderId);
     for (const r of sortReservationSnapshotsForLocking(reservations)) {
+      // FIN-0194 (D-096): key per dispatch attempt, checked before stock changes.
+      const idemKey = dispatchKeyForAttempt(
+        `bm:outbound:${outboundOrderId}:${r.productId}:task:${taskId}:line:${r.outboundOrderLineId}:loc:${r.locationId}:lot:${r.lotId ?? 'null'}:${r.quantity}`,
+        dispatchAttempt,
+      );
+      if (await this.ledgerDedup.has(tx, idemKey)) continue;
       const meta = await this.stock.decrementShippedWithMeta(tx, {
         companyId: r.companyId,
         productId: r.productId,
@@ -603,7 +611,6 @@ export class TaskInventoryEffectsService {
         lotId: r.lotId,
         quantity: r.quantity,
       });
-      const idemKey = `bm:outbound:${outboundOrderId}:${r.productId}:task:${taskId}:line:${r.outboundOrderLineId}:loc:${r.locationId}:lot:${r.lotId ?? 'null'}:${r.quantity}`;
       await this.ledgerDedup.appendIfAbsent(tx, idemKey, {
         companyId: r.companyId,
         productId: r.productId,

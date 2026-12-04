@@ -137,7 +137,13 @@ function isConfirmableOrder(row: ClientOmsOrderListItem): boolean {
 
 function isCancellableOrder(row: ClientOmsOrderListItem): boolean {
   const commercial = mapClientOmsCommercialDisplayStatus(row.status);
-  return row.status === 'waiting_for_confirmation' || commercial === 'waiting_for_confirmation';
+  // D-015 / D-097: the same stages as a single client cancel (before admin approval).
+  return (
+    row.status === 'waiting_for_confirmation' ||
+    row.status === 'confirmed_waiting_for_admin_approval' ||
+    row.status === 'pending_approval' ||
+    commercial === 'waiting_for_confirmation'
+  );
 }
 
 type EcommerceListFilters = {
@@ -765,7 +771,11 @@ export function EcommerceOrdersPage(): ReactElement {
                           : billingAccess.actionBlockedReason
                     }
                     loading={cancelBulkMut.isPending}
-                    onClick={() => cancelBulkMut.mutate()}
+                    onClick={() => {
+                      // FIN-0187: "Are you sure?" before a client bulk cancel.
+                      if (!window.confirm(isArabic ? 'هل أنت متأكد من إلغاء الطلبات المحددة؟' : 'Are you sure you want to cancel the selected orders?')) return;
+                      cancelBulkMut.mutate();
+                    }}
                     startIcon={<i className="fa-solid fa-xmark text-xs" aria-hidden="true" />}
                   >
                     {t('Cancel')}
@@ -787,7 +797,11 @@ export function EcommerceOrdersPage(): ReactElement {
                           : billingAccess.actionBlockedReason
                     }
                     loading={confirmBulkMut.isPending}
-                    onClick={() => confirmBulkMut.mutate()}
+                    onClick={() => {
+                      // FIN-0192: "Are you sure?" before the client confirms the selected orders.
+                      if (!window.confirm(isArabic ? 'هل أنت متأكد من تأكيد الطلبات المحددة؟' : 'Are you sure you want to confirm the selected orders?')) return;
+                      confirmBulkMut.mutate();
+                    }}
                     startIcon={<i className="fa-solid fa-check text-xs" aria-hidden="true" />}
                   >
                     {t('Confirm orders')}

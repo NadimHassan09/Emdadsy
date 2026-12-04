@@ -21,6 +21,35 @@ there and the test runs that prove it (Definition of Done points 2, 3 and 5).
 ```
 
 
+## 2026-12-04: Milestone 7 Cancellation and revert (FIN-0181..FIN-0188, FIN-0192..FIN-0194, FIN-0196, FIN-0197, FIN-0204, FIN-0216)
+- What changed: one cancellation record per cancel (`oms_order_cancellations`) with reason, actor,
+  stock, COD and carrier result; staff reason of 3+ characters; stock goes back at cancel when no
+  carrier shipment is live and the order is not delivered, otherwise "Goods are back"; live shipments
+  listed with the carrier cost "needs review" (staff only); COD invalidated and restored by the
+  revert; revert preview with blockers; client cancel and undo with "Are you sure?"; outbound cancel
+  cancels the OMS order; M9's `cancellationExclusion` now also excludes an order with an open
+  cancellation record (FIN-0184); carrier events readable by all staff (D-098, M6 row 10).
+  Decisions D-090..D-098. Test plan `milestones/M7-TEST-PLAN.md`.
+- Tests added: backend unit `m7-cancellation.unit.spec.ts`, `carrier-events.controller.unit.spec.ts`;
+  DB `finance-m7.cases.ts`; admin `m7-cancellation.unit.spec.tsx`; client
+  `m7-client-cancel.unit.spec.ts`; browser `e2e/flows/m7-cancellation.spec.ts`.
+- Deliberately changed old tests: the transitions test (staff may cancel Delivered, D-097); the e2e
+  helper cancels with a reason (D-097); the M14 permanent-deletion blocker flow now cancels a
+  Delivered order, because a cancel before delivery puts the stock back (D-091). Assertions unchanged.
+- Failed before the fix: browser walk found a cancelled Delivered order could be reverted to an
+  earlier stage (against D-094); the cancellation panel showed "Reason not recorded" while loading;
+  non-cancelled rows showed it in the list. All fixed, with unit and DB cases for the revert.
+- Runs (local, develop 588c96e merged): backend tsc (both configs), build and jest by folder all
+  pass (oms 439 passed, 1 skipped; shipping 433; settlements 30; client-portal 265, 1 skipped); DB
+  suites sprint2, barcode 3/3, audit 4/4, inventory-warehouses 4, finance 102/102, m1-04 and m1-09
+  pass; admin tsc, vitest 424/424, build; client tsc, vitest 89/89, build; full browser flows 44/44;
+  tree check valid, tree tool tests 16/16. The browser walk below ran on develop 9af45fe.
+- Browser (private local stack, by hand): M7 checklist rows 1-10 and 12, 7b and 13 (M6 row 10 again)
+  as expected. Row 11 and the Undo confirm: the pane cannot accept a native dialog, so the question
+  was read there and accepting it is covered by the browser flow. The revert, reason-column and
+  loading fixes made during the walk were not re-walked by hand; unit, DB and flow tests cover them.
+- Not verified: no real carrier cancel (the live shipment was inserted on the throwaway database).
+
 ## 2026-12-04: Milestone 11 Settlement pages (FIN-0121, FIN-0123..FIN-0128, FIN-0141, FIN-0142, FIN-0218, Q-36)
 - What changed: one server-built settlement statement (Overview, COD, Fees, Summary, one table per line
   type) shown by both portals; admin carrier cost, margin and flags; Excel/CSV export and printable view in
@@ -88,6 +117,45 @@ there and the test runs that prove it (Definition of Done points 2, 3 and 5).
 - Browser (demo): checklist rows 1, 3-5 and 7-9 passed (row 2 data set up through the demo API).
 - Not verified by hand: rows 6 (client billing page; covered by the Playwright flow) and 10 (SYP
   conversion; covered by the finance DB suite). CI evidence in PR #39.
+
+## 2026-12-03: Owner checklists of Milestones 6 and 14 walked in the browser
+- Where: a throwaway local stack (compose project `emdad-walk`, develop code plus the e2e test-only
+  Fatih secret, demo seed), admin on 28180 and client portal on 28181; Docker and browser through the
+  queues. Carrier webhooks were signed and sent like Fatih's; orders were prepared through the same
+  endpoints as the buttons.
+- M6 (10 rows):
+  - Rows 1-9 pass as written. Row 1 showed the banner "1 carrier event(s) need a decision".
+  - Row 4: Continue stays disabled at 2 characters; "Are you sure? Carrier updates will stop for
+    this order." appears; the result is "Carrier updates: stopped" with the reason.
+  - Row 5: the delivered event was "Received while carrier updates were stopped. Not applied."; the
+    order stayed shipped.
+  - Row 6: after the restart: "Carrier updates restarted. Events received while they were stopped
+    are not replayed."
+  - Row 9: "Carrier updates were stopped automatically" appears; the restart is disabled, with "The
+    COD is available, so carrier updates stay stopped (D-023)".
+  - Row 9 caveat: the COD page asks with a native `confirm()`, which the browser pane cannot answer.
+    So the status was set through the same endpoint as the select (`PATCH /cod/records/:id/status`).
+  - **Row 10 failed.** A finance user saw no switch and no Mark as reviewed, which is correct. But
+    the events list said "This action requires warehouse manager or super admin access." The class
+    of `CarrierEventsController` carried `InternalAdminGuard`. The database cases call the service
+    directly, so they never met the guard.
+  - Row 10 fix (D-098, in the Milestone 7 branch): reading is open to every staff group; the switch
+    and the review keep the guard and the service checks. Test:
+    `shipping/carrier-events.controller.unit.spec.ts` (FIN-0209, 2 cases).
+- M14 (7 rows): all pass.
+  - Rows 1-3: Delete permanently on a cancelled order. The dialog text, reason box and disabled
+    Continue are there. "Are you sure? OMS-2026-00007 will be deleted permanently. This cannot be
+    undone." appears. The toast follows, then the list, and the API answers "OMS order not found."
+  - Row 4: a dispatched-then-cancelled order shows "This order cannot be deleted:" and the stock
+    reason. There is no reason box, and Continue is disabled.
+  - Row 5: the row menu of a shipped order has no Delete permanently; on a cancelled order it opens
+    the same dialog.
+  - Row 6: the finance user sees no Delete permanently.
+  - Row 7: the client Sheets row shows only "Cancel order". Clicking it raised the `confirm()`
+    prompt; the pane answered Cancel and the order stayed. The accept path is the e2e
+    `m14-delete-cancelled-orders.spec.ts` FIN-0191.
+- Not verified by hand: the text of the native confirm dialogs (pane limit; the e2e checks it).
+
 ## 2026-12-03: Milestone 10 part A Settlement foundation (FIN-0212, FIN-0092..FIN-0106, FIN-0214)
 - What changed: settlements, lines and history behind the go-live switch `FINANCE_SETTLEMENTS_ENABLED`
   (off = 404); `settlements` module (admin `/finance/settlements`, client `/client/settlements`,

@@ -222,6 +222,8 @@ export function serializeOmsOrderListItem(order: OmsOrderWithRelations) {
     shippingCarrierName: carrierName,
     awbPending,
     cancellationUnconfirmed: isCancellationUnconfirmed(activeShipment?.rawResultMeta),
+    /** FIN-0183: the reason of the cancellation (null = not recorded, for older cancels). */
+    cancellationReason: order.status === 'cancelled' ? (order.cancellationReason ?? null) : null,
     shippingHubId: order.outboundOrder?.shippingHubId ?? null,
     shippingMethod: resolvedMethod,
     isManualShipping: isManual,

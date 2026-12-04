@@ -319,18 +319,20 @@ export async function confirmClientOmsOrdersBulk(
   return data;
 }
 
-export async function cancelClientOmsOrder(id: string): Promise<ClientOmsOrderDetail> {
-  const { data } = await apiClient.post<ClientOmsOrderDetail>(`/oms/orders/${id}/cancel`);
+/** FIN-0187 (D-015): a client may give a reason; it is never required. */
+export async function cancelClientOmsOrder(id: string, reason?: string): Promise<ClientOmsOrderDetail> {
+  const { data } = await apiClient.post<ClientOmsOrderDetail>(`/oms/orders/${id}/cancel`, reason?.trim() ? { reason: reason.trim() } : {});
   return data;
 }
 
 export async function revertCancelClientOmsOrder(id: string): Promise<ClientOmsOrderDetail> {
-  const { data } = await apiClient.post<ClientOmsOrderDetail>(`/oms/orders/${id}/cancel-revert`);
+  const { data } = await apiClient.post<ClientOmsOrderDetail>(`/oms/orders/${id}/cancel-revert`, {});
   return data;
 }
 
 export async function cancelClientOmsOrdersBulk(
   ids: string[],
+  reason?: string,
 ): Promise<{
   requested: number;
   cancelled: number;
@@ -338,7 +340,7 @@ export async function cancelClientOmsOrdersBulk(
   cancelledOrders: Array<{ id: string; orderNumber: string }>;
   failures: Array<{ id: string; orderNumber: string | null; error: string }>;
 }> {
-  const { data } = await apiClient.post('/oms/orders/cancel-bulk', { ids });
+  const { data } = await apiClient.post('/oms/orders/cancel-bulk', reason?.trim() ? { ids, reason: reason.trim() } : { ids });
   return data;
 }
 

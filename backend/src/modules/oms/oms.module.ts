@@ -27,11 +27,14 @@ import { OmsInstructionPdfService } from './oms-instruction-pdf.service';
 import { OmsBatchController } from './oms-batch.controller';
 import { OmsBatchService } from './oms-batch.service';
 import { InboundTraceabilityService } from './inbound-traceability.service';
+import { OmsCancellationService } from './oms-cancellation.service';
+import { InventoryModule } from '../inventory/inventory.module';
 
 @Module({
   imports: [
     AuditModule,
     CompanyAccessModule,
+    InventoryModule,
     RealtimeModule,
     PdfModule,
     forwardRef(() => OutboundModule),
@@ -57,6 +60,7 @@ import { InboundTraceabilityService } from './inbound-traceability.service';
     OmsInstructionPdfService,
     OmsBatchService,
     InboundTraceabilityService,
+    OmsCancellationService,
   ],
   exports: [
     OrderAllocationService,
@@ -65,6 +69,7 @@ import { InboundTraceabilityService } from './inbound-traceability.service';
     OmsOrdersService,
     OmsWaybillService,
     InboundTraceabilityService,
+    OmsCancellationService,
   ],
 })
 export class OmsModule {}

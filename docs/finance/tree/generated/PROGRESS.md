@@ -5,11 +5,11 @@
 | Status | Leaves | All nodes |
 | --- | --- | --- |
 | proposed | 0 | 19 |
-| analysing | 33 | 33 |
+| analysing | 19 | 19 |
 | needs-decision | 0 | 0 |
 | ready | 0 | 0 |
 | in-progress | 20 | 20 |
-| done | 85 | 86 |
+| done | 99 | 100 |
 | dropped | 6 | 7 |
 | **total** | **144** | **165** |
 
@@ -48,7 +48,7 @@ _None._
 - FIN-0141 Client settlements list and detail (Issued and Settled only)
 - FIN-0142 Client statement views reconcile like the admin views
 
-## Done (86)
+## Done (100)
 
 - FIN-0002 Finance permissions enforced by the backend
 - FIN-0003 Client responses never contain carrier cost, margin or drafts
@@ -105,7 +105,21 @@ _None._
 - FIN-0215 Suspended company: client portal read only, no new orders
 - FIN-0070 COD percentage fee
 - FIN-0076 "Left the warehouse" transition for OMS and outbound
+- FIN-0181 Mandatory reason on every staff cancel path
+- FIN-0182 Outbound-cancel sync records a system reason
+- FIN-0183 Cancellation reason shown in the Admin OMS Orders page
 - FIN-0184 Cancelled orders are excluded by the single eligibility rule
+- FIN-0185 Revert restores the whole transaction, checking every item first
+- FIN-0186 No automatic charge or loss for a cancelled order; later costs only by explicit adjustment
+- FIN-0187 Client cancellation before approval, no reason required
+- FIN-0188 Live carrier shipment on a cancelled order is recorded and listed, never a blocker
+- FIN-0192 Client confirmation asks "Are you sure?"; client undoes only its own cancels
+- FIN-0193 Cancel restores dispatched stock to its original locations by ledger movements
+- FIN-0194 Dispatch ledger key unique per dispatch, so stock and ledger never disagree
+- FIN-0196 Cancellation record: what each cancel changed
+- FIN-0197 Internal cancel does not wait for the carrier
+- FIN-0216 Cancel a Delivered order until it is settled
+- FIN-0204 Cancel invalidates COD and revert restores it, consistently
 - FIN-0078 Inbound eligible when completed
 - FIN-0079 Outbound (not OMS) eligible when dispatched; never double with OMS
 - FIN-0080 Delivered OMS eligible only when its COD is Available

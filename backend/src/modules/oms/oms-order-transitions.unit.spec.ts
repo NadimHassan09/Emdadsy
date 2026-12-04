@@ -70,8 +70,11 @@ describe('oms-order-transitions', () => {
   });
 
   it('blocks cancel from delivered', () => {
+    // Milestone 7 changed this on purpose (FIN-0216, owner P9 Q-29, D-097): staff may cancel a
+    // Delivered order until it is settled; a client still may not.
+    expect(assertOmsTransition(OmsOrderStatus.delivered, 'cancel', 'admin')).toBe(OmsOrderStatus.cancelled);
     expect(() =>
-      assertOmsTransition(OmsOrderStatus.delivered, 'cancel', 'admin'),
+      assertOmsTransition(OmsOrderStatus.delivered, 'cancel', 'client'),
     ).toThrow(/not allowed/i);
   });
 
