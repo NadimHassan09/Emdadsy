@@ -152,7 +152,7 @@ It ignores any stored fee, COD or shipping fee. Milestone 7 extends this functio
 | # | Page | Steps | Expected |
 | --- | --- | --- | --- |
 | 1 | Finance > Eligible items | Open the page | Title "Eligible items"; "Choose a client to see its eligible items."; no action buttons |
-| 2 | same | Choose Acme | Totals (eligible items, fulfillment fees, shipping fees, Available COD, without a fixed price); two tables "Eligible" and "Not eligible (recent orders)" |
+| 2 | same | Choose Acme | Totals (eligible items, fulfillment fees, shipping fees, Available COD, without a fixed price); two tables "Eligible" (newest first) and "Not eligible (recent orders)" |
 | 3 | OMS order delivered by COD, COD Pending | Find its number in the page | Listed under Not eligible: "COD is not Available yet" |
 | 4 | COD page of that order | Set Available (confirm) | Back on Eligible items it is under Eligible: "Delivered, COD Available", its COD amount and "(fee x%)" |
 | 5 | Cancelled order that was dispatched | Find it | Not eligible: "Cancelled: never eligible" |
