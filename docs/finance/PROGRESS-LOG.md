@@ -21,6 +21,35 @@ there and the test runs that prove it (Definition of Done points 2, 3 and 5).
 ```
 
 
+## 2026-12-04: Milestone 7 Cancellation and revert (FIN-0181..FIN-0188, FIN-0192..FIN-0194, FIN-0196, FIN-0197, FIN-0204, FIN-0216)
+- What changed: one cancellation record per cancel (`oms_order_cancellations`) with reason, actor,
+  stock, COD and carrier result; staff reason of 3+ characters; stock goes back at cancel when no
+  carrier shipment is live and the order is not delivered, otherwise "Goods are back"; live shipments
+  listed with the carrier cost "needs review" (staff only); COD invalidated and restored by the
+  revert; revert preview with blockers; client cancel and undo with "Are you sure?"; outbound cancel
+  cancels the OMS order; M9's `cancellationExclusion` now also excludes an order with an open
+  cancellation record (FIN-0184); carrier events readable by all staff (D-098, M6 row 10).
+  Decisions D-090..D-098. Test plan `milestones/M7-TEST-PLAN.md`.
+- Tests added: backend unit `m7-cancellation.unit.spec.ts`, `carrier-events.controller.unit.spec.ts`;
+  DB `finance-m7.cases.ts`; admin `m7-cancellation.unit.spec.tsx`; client
+  `m7-client-cancel.unit.spec.ts`; browser `e2e/flows/m7-cancellation.spec.ts`.
+- Deliberately changed old tests: the transitions test (staff may cancel Delivered, D-097); the e2e
+  helper cancels with a reason (D-097); the M14 permanent-deletion blocker flow now cancels a
+  Delivered order, because a cancel before delivery puts the stock back (D-091). Assertions unchanged.
+- Failed before the fix: browser walk found a cancelled Delivered order could be reverted to an
+  earlier stage (against D-094); the cancellation panel showed "Reason not recorded" while loading;
+  non-cancelled rows showed it in the list. All fixed, with unit and DB cases for the revert.
+- Runs (local, develop 9af45fe merged): backend tsc (both configs), build and jest by folder all
+  pass (oms 439 passed, 1 skipped; shipping 433; client-portal 265, 1 skipped); DB suites sprint2,
+  barcode 3/3, audit 4/4, inventory-warehouses 4, finance 98/98, m1-04 pass; admin tsc, vitest
+  410/410, build; client tsc, vitest 83/83, build; full browser flows 40/40; tree check valid, tree
+  tool tests 16/16.
+- Browser (private local stack, by hand): M7 checklist rows 1-10 and 12, 7b and 13 (M6 row 10 again)
+  as expected. Row 11 and the Undo confirm: the pane cannot accept a native dialog, so the question
+  was read there and accepting it is covered by the browser flow. The revert, reason-column and
+  loading fixes made during the walk were not re-walked by hand; unit, DB and flow tests cover them.
+- Not verified: no real carrier cancel (the live shipment was inserted on the throwaway database).
+
 ## 2026-12-04: Milestone 9 Eligibility (FIN-0076, FIN-0078..FIN-0081, FIN-0184)
 - What changed: one pure eligibility rule (`finance/eligibility/eligibility-rules.ts`) with the single
   cancellation hook (FIN-0184); `EligibilityService.listEligibleItems`; read-only admin preview
