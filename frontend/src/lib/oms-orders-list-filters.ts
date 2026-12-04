@@ -1,4 +1,4 @@
-import type { OmsOrderStatus } from '../api/oms';
+import type { OmsOrderDateMode, OmsOrderStatus } from '../api/oms';
 import { isOmsOperationalStage, omsOperationalStageLabel } from './oms-operational-stage';
 
 export type OmsTotalOperator = 'eq' | 'gt' | 'gte' | 'lt' | 'lte' | '';
@@ -19,6 +19,7 @@ export type OmsOrdersListFilters = {
   shippingPayer: '' | 'sender' | 'receiver' | 'reseller';
   createdFrom: string;
   createdTo: string;
+  dateMode: OmsOrderDateMode;
   totalOp: OmsTotalOperator;
   totalValue: string;
 };
@@ -38,6 +39,7 @@ export const OMS_ORDERS_FILTER_DEFAULTS: OmsOrdersListFilters = {
   shippingPayer: '',
   createdFrom: '',
   createdTo: '',
+  dateMode: 'created',
   totalOp: 'gte',
   totalValue: '',
 };
@@ -66,6 +68,7 @@ export type OmsOrdersListQueryParams = {
   shippingPayer?: 'sender' | 'receiver' | 'reseller';
   createdFrom?: string;
   createdTo?: string;
+  dateMode?: OmsOrderDateMode;
   totalOp?: Exclude<OmsTotalOperator, ''>;
   totalValue?: string;
   status?: OmsOrderStatus;
@@ -221,6 +224,7 @@ export function normalizeOmsOrdersListFilters(
     })(),
     createdFrom: text(src.createdFrom),
     createdTo: text(src.createdTo),
+    dateMode: src.dateMode === 'closed' ? 'closed' : 'created',
     totalOp,
     totalValue: text(src.totalValue),
   };
@@ -261,6 +265,7 @@ export function buildOmsOrdersListParams(
     shippingPayer: applied.shippingPayer || undefined,
     createdFrom: applied.createdFrom.trim() || undefined,
     createdTo: applied.createdTo.trim() || undefined,
+    dateMode: applied.dateMode === 'closed' ? 'closed' : undefined,
     totalOp,
     totalValue: totalOp ? totalValue : undefined,
     status: (status || undefined) as OmsOrderStatus | undefined,
@@ -288,6 +293,7 @@ export function countAppliedOmsAdvancedFilters(
   if (applied.shippingPayer) n += 1;
   if (applied.createdFrom.trim()) n += 1;
   if (applied.createdTo.trim()) n += 1;
+  if (applied.dateMode === 'closed') n += 1;
   if (applied.totalValue.trim() && applied.totalOp) n += 1;
   if (applied.status.trim()) n += 1;
   return n;
@@ -371,6 +377,27 @@ export function buildOmsAppliedFilterSummary(
         ? `شركة الشحن: ${applied.carrier.trim()}`
         : `Carrier: ${applied.carrier.trim()}`,
     );
+  }
+  if (applied.createdFrom.trim() || applied.createdTo.trim() || applied.dateMode === 'closed') {
+    const modeLabel =
+      applied.dateMode === 'closed'
+        ? opts.isArabic
+          ? 'تاريخ الإغلاق'
+          : 'Closing date'
+        : opts.isArabic
+          ? 'تاريخ الإنشاء'
+          : 'Creation date';
+    const range =
+      applied.createdFrom.trim() && applied.createdTo.trim()
+        ? `${applied.createdFrom.trim()} → ${applied.createdTo.trim()}`
+        : applied.createdFrom.trim()
+          ? `≥ ${applied.createdFrom.trim()}`
+          : applied.createdTo.trim()
+            ? `≤ ${applied.createdTo.trim()}`
+            : opts.isArabic
+              ? 'المغلقة فقط'
+              : 'Closed only';
+    parts.push(`${modeLabel}: ${range}`);
   }
   if (applied.totalValue.trim() && applied.totalOp) {
     const op =

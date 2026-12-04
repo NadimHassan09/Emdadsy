@@ -124,6 +124,23 @@ const AR: Record<string, string> = {
   'vs last week': 'مقابل الأسبوع الماضي',
   'vs last month': 'مقابل الشهر الماضي',
   of: 'من',
+  'Shipping details': 'تفاصيل الشحن',
+  'Inventory Stock': 'المخزون المتاح',
+  'Catalog Items': 'إجمالي الأصناف',
+  'SKUs in stock': 'صنف بالمخزون',
+  'units available': 'وحدة متاحة',
+  'Active catalog': 'أصناف نشطة ومعلّقة',
+  'OMS Overview': 'إحصائيات OMS',
+  'Open OMS': 'طلبات OMS المفتوحة',
+  'Total OMS': 'إجمالي طلبات OMS',
+  'Waiting approval': 'بانتظار الموافقة',
+  'Out for delivery': 'خارج للتسليم',
+  Delivered: 'تم التسليم',
+  Returns: 'المرتجعات',
+  'COD pending': 'تحصيل معلّق',
+  'COD collected': 'تحصيل متاح',
+  'OMS Dashboard': 'لوحة تحكم OMS',
+  'View OMS orders': 'عرض طلبات OMS',
 };
 
 export function dashboardLabel(label: string, isArabic: boolean): string {

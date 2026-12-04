@@ -695,7 +695,10 @@ export type OmsOrdersNavCounts = {
   };
 };
 
+export type OmsOrderDateMode = 'created' | 'closed';
+
 export type OmsOrderStatusSummary = {
+  dateMode?: OmsOrderDateMode;
   total: number;
   byStatus: Record<string, number>;
   ordersByStatus: Array<{ status: string; count: number }>;
@@ -851,6 +854,9 @@ export const OmsApi = {
   orderSummary(params: {
     createdFrom?: string;
     createdTo?: string;
+    dateFrom?: string;
+    dateTo?: string;
+    dateMode?: OmsOrderDateMode;
     companyId?: string;
   } = {}) {
     return api
@@ -872,6 +878,7 @@ export const OmsApi = {
     totalValue?: string;
     createdFrom?: string;
     createdTo?: string;
+    dateMode?: OmsOrderDateMode;
     storeChannel?: string;
     linkStatus?: 'linked' | 'unlinked';
   } = {}): Promise<OmsOrdersNavCounts> {
@@ -898,6 +905,7 @@ export const OmsApi = {
     linkStatus?: 'linked' | 'unlinked';
     createdFrom?: string;
     createdTo?: string;
+    dateMode?: OmsOrderDateMode;
     limit?: number;
     offset?: number;
   } = {}): Promise<PageResult<OmsOrderListItem>> {
@@ -923,6 +931,7 @@ export const OmsApi = {
     linkStatus?: 'linked' | 'unlinked';
     createdFrom?: string;
     createdTo?: string;
+    dateMode?: OmsOrderDateMode;
   } = {}): Promise<void> {
     const response = await api.get<Blob>('/oms/orders/export', {
       params,

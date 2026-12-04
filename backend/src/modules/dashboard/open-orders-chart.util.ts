@@ -29,7 +29,11 @@ function isTerminal(status: WarehouseTaskStatus): boolean {
 function taskGroups(referenceType: WorkflowReferenceType): WarehouseTaskType[][] {
   return referenceType === 'inbound_order'
     ? [[WarehouseTaskType.receiving], [WarehouseTaskType.putaway, WarehouseTaskType.putaway_quarantine]]
-    : [[WarehouseTaskType.pick], [WarehouseTaskType.pack], [WarehouseTaskType.dispatch]];
+    : [
+        [WarehouseTaskType.pick],
+        [WarehouseTaskType.pack],
+        [WarehouseTaskType.shipping_details, WarehouseTaskType.dispatch],
+      ];
 }
 
 /** Index of the workflow stage group that currently has open work, or -1 if none / not started. */
@@ -79,8 +83,22 @@ function inboundBucket(hasWorkflow: boolean, groupIndex: number): InboundBucket 
   return 'putaway';
 }
 
-function outboundBucket(hasWorkflow: boolean, groupIndex: number): OutboundBucket {
-  if (!hasWorkflow || groupIndex < 0) return 'picking';
+function outboundBucket(
+  hasWorkflow: boolean,
+  groupIndex: number,
+  orderStatus?: string,
+): OutboundBucket {
+  if (!hasWorkflow || groupIndex < 0) {
+    if (orderStatus === 'packing') return 'packing';
+    if (
+      orderStatus === 'waiting_for_shipping_method' ||
+      orderStatus === 'waiting_for_shipping_details' ||
+      orderStatus === 'ready_to_ship'
+    ) {
+      return 'shipping';
+    }
+    return 'picking';
+  }
   if (groupIndex === 0) return 'picking';
   if (groupIndex === 1) return 'packing';
   return 'shipping';
@@ -122,7 +140,7 @@ export function buildInboundOpenOrdersChart(
 }
 
 export function buildOutboundOpenOrdersChart(
-  orders: Array<{ id: string }>,
+  orders: Array<{ id: string; status?: string }>,
   workflowByOrderId: Map<string, string>,
   tasksByInstanceId: Map<string, TaskRunnableShape[]>,
 ): OpenOrdersChartResult {
@@ -135,7 +153,7 @@ export function buildOutboundOpenOrdersChart(
     const hasWorkflow = Boolean(instanceId);
     const tasks = instanceId ? (tasksByInstanceId.get(instanceId) ?? []) : [];
     const groupIndex = hasWorkflow ? activeFrontierGroupIndex(tasks, 'outbound_order') : -1;
-    const bucket = outboundBucket(hasWorkflow, groupIndex);
+    const bucket = outboundBucket(hasWorkflow, groupIndex, order.status);
     counts[bucket] += 1;
 
     if (isOpenOrderTaskInProgress(tasks, 'outbound_order')) {
