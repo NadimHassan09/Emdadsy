@@ -1,10 +1,11 @@
-import { BadRequestException, ForbiddenException, Injectable } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, Injectable, Optional } from '@nestjs/common';
 import { OmsOrderStatus, Prisma } from '@prisma/client';
 
 import { AuthPrincipal } from '../../common/auth/current-user.types';
 import { isInternalAdminRole } from '../../common/auth/rbac-policy';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { runPool } from '../../common/utils/async-pool';
+import { NotificationsService } from '../notifications/notifications.service';
 import { AdjustShippingFeeBulkDto } from './dto/adjust-shipping-fee.dto';
 import { OmsOrdersService } from './oms-orders.service';
 
@@ -92,6 +93,8 @@ export class OmsBulkService {
   constructor(
     private readonly orders: OmsOrdersService,
     private readonly prisma: PrismaService,
+    @Optional()
+    private readonly notifications?: NotificationsService,
   ) {}
 
   async approveBulk(user: AuthPrincipal, ids: string[]): Promise<OmsBulkResponse> {
@@ -200,7 +203,13 @@ export class OmsBulkService {
         status: OmsOrderStatus.waiting_for_confirmation,
         needsInformation: false,
       },
-      select: { id: true, orderNumber: true, outboundOrderId: true, companyId: true },
+      select: {
+        id: true,
+        orderNumber: true,
+        outboundOrderId: true,
+        companyId: true,
+        company: { select: { name: true } },
+      },
     });
     const eligibleIds = eligible.map((e) => e.id);
     if (eligibleIds.length) {
@@ -228,6 +237,18 @@ export class OmsBulkService {
           })),
         });
       });
+
+      if (this.notifications) {
+        for (const e of eligible) {
+          await this.notifications
+            .notifyAdminsOmsPendingApproval({
+              companyName: e.company?.name,
+              orderId: e.id,
+              orderNumber: e.orderNumber,
+            })
+            .catch(() => undefined);
+        }
+      }
     }
 
     const confirmedOrders: OmsBulkResultItem[] = eligible.map((e) => ({

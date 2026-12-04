@@ -41,6 +41,10 @@ import { normalizeRecipientContact } from '../../common/validators/recipient-con
 import { RealtimeService } from '../realtime/realtime.service';
 import { adminOutboundListItem } from '../realtime/realtime-client.payload';
 import { BillingAccessService } from '../billing/billing-access.service';
+import {
+  ADMIN_NOTIFICATION_TYPES,
+  NotificationsService,
+} from '../notifications/notifications.service';
 import { OmsReturnsService } from '../oms-returns/oms-returns.service';
 import { haversineDistanceKm } from '../shipping/geo-polygon.util';
 import { OutboundService } from '../outbound/outbound.service';
@@ -275,6 +279,8 @@ export class OmsOrdersService {
     private readonly traceability?: InboundTraceabilityService,
     @Optional()
     private readonly cancellation?: OmsCancellationService,
+    @Optional()
+    private readonly notifications?: NotificationsService,
   ) {}
 
   async assertBillingAllowed(companyId: string): Promise<void> {
@@ -1077,6 +1083,15 @@ export class OmsOrdersService {
     if (!quiet) {
       this.emitOms('oms.confirmed', updated.companyId, updated.id, updated.status);
     }
+    if (updated.status === OmsOrderStatus.confirmed_waiting_for_admin_approval) {
+      await this.notifications
+        ?.notifyAdminsOmsPendingApproval({
+          companyName: updated.company?.name,
+          orderId: updated.id,
+          orderNumber: updated.orderNumber,
+        })
+        .catch(() => undefined);
+    }
     return serializeOmsOrder(updated);
   }
 
@@ -1200,6 +1215,9 @@ export class OmsOrdersService {
     });
 
     if (!created) throw new NotFoundException('Order not found.');
+    await this.notifications
+      ?.dismissPendingAdminNotifications('oms_order', existing.id)
+      .catch(() => undefined);
     if (!quiet && 'outboundOrderId' in created && created.outboundOrderId) {
       this.realtime.emitOutboundOrderCreated(created.companyId, {
         orderId: created.outboundOrderId,
@@ -1238,6 +1256,9 @@ export class OmsOrdersService {
     });
 
     this.emitOms('oms.cancelled', updated.companyId, updated.id, updated.status);
+    await this.notifications
+      ?.dismissPendingAdminNotifications('oms_order', updated.id)
+      .catch(() => undefined);
     return serializeOmsOrder(updated);
   }
 
@@ -1978,6 +1999,18 @@ export class OmsOrdersService {
       return tx.omsOrder.findUniqueOrThrow({ where: { id }, include: ORDER_INCLUDE });
     });
     this.emitOms('oms.cancelled', updated.companyId, updated.id, updated.status);
+    await this.notifications
+      ?.dismissPendingAdminNotifications('oms_order', updated.id)
+      .catch(() => undefined);
+    if (existing.status === OmsOrderStatus.delivered) {
+      await this.notifications
+        ?.dismissAdminOrderEventNotification(
+          'oms_order',
+          updated.id,
+          ADMIN_NOTIFICATION_TYPES.omsOrderDelivered,
+        )
+        .catch(() => undefined);
+    }
     await this.audit.logBestEffort(
       this.audit.fromPrincipal(user, {
         action: 'OMS_ORDER_CANCELLED',
@@ -2204,6 +2237,18 @@ export class OmsOrdersService {
     });
 
     this.emitOms('oms.cancel_reverted', updated.companyId, updated.id, updated.status);
+    if (updated.status === OmsOrderStatus.confirmed_waiting_for_admin_approval) {
+      await this.notifications
+        ?.notifyAdminsOmsPendingApproval(
+          {
+            companyName: updated.company?.name,
+            orderId: updated.id,
+            orderNumber: updated.orderNumber,
+          },
+          { allowRenotifyIfAllRead: true },
+        )
+        .catch(() => undefined);
+    }
     return serializeOmsOrder(updated);
   }
 
@@ -2570,6 +2615,13 @@ export class OmsOrdersService {
     });
 
     this.emitOms('oms.delivered', updated.companyId, updated.id, updated.status);
+    await this.notifications
+      ?.notifyAdminsOmsDelivered({
+        companyName: updated.company?.name,
+        orderId: updated.id,
+        orderNumber: updated.orderNumber,
+      })
+      .catch(() => undefined);
 
     if (updated.paymentMethod === 'COD') {
       try {
@@ -2624,6 +2676,13 @@ export class OmsOrdersService {
     });
 
     this.emitOms('oms.delivery_reverted', updated.companyId, updated.id, updated.status);
+    await this.notifications
+      ?.dismissAdminOrderEventNotification(
+        'oms_order',
+        updated.id,
+        ADMIN_NOTIFICATION_TYPES.omsOrderDelivered,
+      )
+      .catch(() => undefined);
     return serializeOmsOrder(updated);
   }
 

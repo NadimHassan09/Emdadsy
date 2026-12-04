@@ -52,6 +52,7 @@ import {
 } from '@ds';
 
 import { useNotifications } from '../hooks/useNotifications';
+import { localizedNotificationTitle } from '../modules/notifications/notification-links';
 import { notificationHref } from '../services/notificationsService';
 
 function sidebarLabel(label: string, isArabic: boolean): string {
@@ -569,7 +570,10 @@ export function Layout() {
                       <div className="w-px h-6 bg-border mx-1 hidden sm:block" />
 
                       <TopbarNotifications
-                        items={notifications.items}
+                        items={notifications.items.map((item) => ({
+                          ...item,
+                          title: localizedNotificationTitle(item, isArabic),
+                        }))}
                         unreadCount={notifications.unreadCount}
                         loading={notifications.isLoading}
                         title={isArabic ? 'الإشعارات' : 'Notifications'}
