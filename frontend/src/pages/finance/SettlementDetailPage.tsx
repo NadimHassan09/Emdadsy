@@ -386,26 +386,64 @@ function EligibleItemsPanel({
           <div className="text-text-muted">{t('No eligible items for this client and period.', 'لا توجد عناصر مؤهلة لهذا العميل والفترة.')}</div>
         ) : (
           <>
-            <ul className="space-y-1">
-              {items.map((i) => (
-                <li key={i.sourceId}>
-                  <label className="flex items-center gap-2">
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="text-text-muted">
+                  <th className="px-2 py-1 text-start">
                     <input
                       type="checkbox"
-                      checked={picked.has(i.sourceId)}
-                      onChange={(e) => {
-                        const next = new Set(picked);
-                        if (e.target.checked) next.add(i.sourceId);
-                        else next.delete(i.sourceId);
-                        setPicked(next);
-                      }}
+                      aria-label={t('Select all', 'تحديد الكل')}
+                      data-testid="settlement-eligible-all"
+                      checked={picked.size === items.length}
+                      onChange={(e) => setPicked(e.target.checked ? new Set(items.map((i) => i.sourceId)) : new Set())}
                     />
-                    {i.description} · {t('COD', 'التحصيل')} {i.codAmount}
-                  </label>
-                </li>
-              ))}
-            </ul>
-            <Button className="mt-2" size="sm" disabled={picked.size === 0 || add.isPending} onClick={() => add.mutate()}>
+                  </th>
+                  <th className="px-2 py-1 text-start">{t('Item', 'العنصر')}</th>
+                  <th className="px-2 py-1 text-end">{t('COD', 'التحصيل')}</th>
+                  <th className="px-2 py-1 text-end">{t('Fulfillment', 'التجهيز')}</th>
+                  <th className="px-2 py-1 text-end">{t('Shipping', 'الشحن')}</th>
+                  <th className="px-2 py-1 text-end">{t('COD fee', 'رسوم التحصيل')}</th>
+                  <th className="px-2 py-1 text-end">{t('Subscription', 'الاشتراك')}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {items.map((i) => {
+                  const noPrice = i.ruleSnapshot?.flags?.includes('fee_not_fixed');
+                  const cell = (v: string | number | undefined) => (v == null ? '—' : Number(v).toFixed(2));
+                  return (
+                    <tr key={i.sourceId} data-testid="settlement-eligible-row" className={noPrice ? 'bg-amber-50' : undefined}>
+                      <td className="px-2 py-1">
+                        <input
+                          type="checkbox"
+                          aria-label={i.description}
+                          checked={picked.has(i.sourceId)}
+                          onChange={(e) => {
+                            const next = new Set(picked);
+                            if (e.target.checked) next.add(i.sourceId);
+                            else next.delete(i.sourceId);
+                            setPicked(next);
+                          }}
+                        />
+                      </td>
+                      <td className="px-2 py-1">
+                        {i.description}
+                        {noPrice && (
+                          <div className="text-xs text-amber-800">
+                            {t('Fee not fixed: left out by the builder; added at 0 if you add it', 'الرسوم غير مثبتة: لا يضيفها البناء؛ تضاف بقيمة 0 إن أضفتها')}
+                          </div>
+                        )}
+                      </td>
+                      <td className="px-2 py-1 text-end tabular-nums">{cell(i.codAmount)}</td>
+                      <td className="px-2 py-1 text-end tabular-nums">{cell(i.fulfillmentFee)}</td>
+                      <td className="px-2 py-1 text-end tabular-nums">{cell(i.shippingFee)}</td>
+                      <td className="px-2 py-1 text-end tabular-nums">{cell(i.codFee)}</td>
+                      <td className="px-2 py-1 text-end tabular-nums">{cell(i.subscriptionFee)}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+            <Button className="mt-2" size="sm" data-testid="settlement-eligible-add" disabled={picked.size === 0 || add.isPending} onClick={() => add.mutate()}>
               {t('Add selected', 'إضافة المحدد')}
             </Button>
           </>

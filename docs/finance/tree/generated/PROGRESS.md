@@ -5,11 +5,11 @@
 | Status | Leaves | All nodes |
 | --- | --- | --- |
 | proposed | 0 | 19 |
-| analysing | 12 | 12 |
+| analysing | 11 | 11 |
 | needs-decision | 0 | 0 |
 | ready | 0 | 0 |
-| in-progress | 20 | 20 |
-| done | 106 | 107 |
+| in-progress | 2 | 2 |
+| done | 125 | 126 |
 | dropped | 6 | 7 |
 | **total** | **144** | **165** |
 
@@ -25,30 +25,12 @@ _None._
 
 _None._
 
-## In progress (20)
+## In progress (2)
 
-- FIN-0095 Admin adds and removes eligible lines
-- FIN-0096 Custom and correction lines with reason and audit
-- FIN-0097 Net calculation and sign convention
-- FIN-0098 Lifecycle Draft -> Issued -> Settled, immutable when settled
-- FIN-0099 Correcting a Settled settlement
-- FIN-0100 Cancelling an Issued settlement
-- FIN-0101 Undoing a wrong "Settled"
-- FIN-0102 Editing an Issued settlement and "finalize"
-- FIN-0103 Carried-forward amounts
-- FIN-0214 Admin edits an order's shipping fee while processing a settlement
-- FIN-0104 Source changes after an item is in a draft or issued settlement
-- FIN-0105 Settling a settlement settles its COD, which is then locked
-- FIN-0106 Available -> Pending while the COD is in a Draft or Issued settlement
-- FIN-0121 Finance dashboard without double counting
-- FIN-0218 Settlement export (admin and client)
-- FIN-0128 Admin COD page per target
 - FIN-0130 Retire obsolete admin finance pages
-- FIN-0141 Client settlements list and detail (Issued and Settled only)
-- FIN-0142 Client statement views reconcile like the admin views
 - FIN-0145 Retire client invoices and finances (payout) pages
 
-## Done (107)
+## Done (126)
 
 - FIN-0002 Finance permissions enforced by the backend
 - FIN-0003 Client responses never contain carrier cost, margin or drafts
@@ -135,12 +117,31 @@ _None._
 - FIN-0212 Go-live switch: settlements replace invoices, ledger and payouts in one release
 - FIN-0092 Settlement and line data model with source and rule snapshot
 - FIN-0093 Database guarantees an item is in at most one settlement
+- FIN-0094 Draft builder per client with optional period
+- FIN-0095 Admin adds and removes eligible lines
+- FIN-0096 Custom and correction lines with reason and audit
+- FIN-0097 Net calculation and sign convention
+- FIN-0098 Lifecycle Draft -> Issued -> Settled, immutable when settled
+- FIN-0099 Correcting a Settled settlement
+- FIN-0100 Cancelling an Issued settlement
+- FIN-0101 Undoing a wrong "Settled"
+- FIN-0102 Editing an Issued settlement and "finalize"
+- FIN-0103 Carried-forward amounts
+- FIN-0214 Admin edits an order's shipping fee while processing a settlement
+- FIN-0104 Source changes after an item is in a draft or issued settlement
+- FIN-0105 Settling a settlement settles its COD, which is then locked
+- FIN-0106 Available -> Pending while the COD is in a Draft or Issued settlement
+- FIN-0121 Finance dashboard without double counting
 - FIN-0123 Settlement list with client and status filters
 - FIN-0124 Create settlement (client, optional period) and review draft
 - FIN-0125 Statement views: Overview, COD, Fees, Summary reconcile
+- FIN-0218 Settlement export (admin and client)
 - FIN-0126 Separate Inbound, Outbound and OMS tables
 - FIN-0127 Carrier cost, margin and missing-information flags (admin only)
+- FIN-0128 Admin COD page per target
 - FIN-0129 Admin billing page: plans list and edit
+- FIN-0141 Client settlements list and detail (Issued and Settled only)
+- FIN-0142 Client statement views reconcile like the admin views
 - FIN-0143 Client COD page read only
 - FIN-0144 Client billing page informational
 - FIN-0151 Consumption from products and quantities in stock

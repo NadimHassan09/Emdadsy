@@ -25,7 +25,8 @@ import { planInput } from './finance-m8.cases';
 
 type Case = { name: string; run: () => Promise<void> };
 
-export function m9Cases(prisma: PrismaClient): Case[] {
+/** The Milestone 9 eligibility fixtures, shared with the Milestone 10 part B cases. */
+export function eligibilityFixtures(prisma: PrismaClient) {
   const access = new CompanyAccessService(prisma as never);
   const companies = new CompaniesService(prisma as never, access, null as never, null as never);
   const eligibility = new EligibilityService(prisma as never, access);
@@ -147,6 +148,15 @@ export function m9Cases(prisma: PrismaClient): Case[] {
 
   const source = new Milestone9EligibilitySource(prisma as never, eligibility);
   const settlements = new SettlementsService(prisma as never, access, source);
+
+  return { access, companies, eligibility, sync, cod, staff, newCompany, readyOutbound, dispatch, dispatchedOms, deliver, source, settlements };
+}
+
+export type EligibilityCompany = Awaited<ReturnType<ReturnType<typeof eligibilityFixtures>['newCompany']>>;
+
+export function m9Cases(prisma: PrismaClient): Case[] {
+  const { access, companies, eligibility, sync, cod, staff, newCompany, readyOutbound, dispatch, dispatchedOms, deliver, source, settlements } = eligibilityFixtures(prisma);
+  type Co = EligibilityCompany;
 
   const ids = (items: EligibleItem[]) => items.map((i) => `${i.kind}:${i.sourceId}`).sort();
 

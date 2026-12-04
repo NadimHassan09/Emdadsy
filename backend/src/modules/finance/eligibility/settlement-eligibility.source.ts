@@ -68,6 +68,16 @@ export class Milestone9EligibilitySource implements EligibilitySource {
     return all.find((i) => i.sourceType === ref.sourceType && i.sourceId === ref.sourceId) ?? null;
   }
 
+  /** Milestone 10 part B (D-107): one eligibility read for many items (add, refresh, issue, settle). */
+  async resolveMany(companyId: string, refs: EligibleItemRef[], db: Db = this.prisma): Promise<Map<string, SettlementItem | null>> {
+    const out = new Map<string, SettlementItem | null>();
+    if (!refs.length) return out;
+    const all = await this.all(companyId, {}, db);
+    const byKey = new Map(all.map((i) => [`${i.sourceType}:${i.sourceId}`, i]));
+    for (const r of refs) out.set(`${r.sourceType}:${r.sourceId}`, byKey.get(`${r.sourceType}:${r.sourceId}`) ?? null);
+    return out;
+  }
+
   private async all(companyId: string, period: SettlementPeriod, db: Db): Promise<SettlementItem[]> {
     const items = await this.eligibility.listEligibleItems(companyId, period.from ?? null, period.to ?? null, db);
     const carrierCosts = await this.carrierCosts(db, items);

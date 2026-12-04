@@ -17,8 +17,10 @@ import {
   EligibleItem,
   EligibleItemRef,
   NoEligibilitySource,
+  refKey,
   SETTLEMENT_ELIGIBILITY_SOURCE,
 } from './eligibility-source';
+import { builderPick, eligibilityPeriod } from './settlement-builder';
 import {
   isEditable,
   lineAmounts,
@@ -209,7 +211,7 @@ export class SettlementsService {
     const s = await this.prisma.settlement.findUnique({ where: { id } });
     if (!s) throw new NotFoundException('Settlement not found.');
     this.companyAccess.validateResourceOwnership(user, s);
-    return this.source.list(s.companyId, { from: s.periodFrom, to: s.periodTo });
+    return this.source.list(s.companyId, eligibilityPeriod(s));
   }
 
   // ------------------------------------------------------------------ writes
@@ -217,7 +219,7 @@ export class SettlementsService {
   /** FIN-0092: an empty Draft for one client, optionally for a period (the builder is FIN-0094). */
   async createDraft(
     user: AuthPrincipal,
-    dto: { companyId: string; periodFrom?: string | null; periodTo?: string | null; notes?: string | null },
+    dto: { companyId: string; periodFrom?: string | null; periodTo?: string | null; notes?: string | null; build?: boolean },
   ) {
     assertSettlementsEnabled();
     assertFinanceLevel(user, 'write');
@@ -228,6 +230,7 @@ export class SettlementsService {
     if (periodFrom && periodTo && periodFrom > periodTo) {
       throw new BadRequestException('The period must start before it ends.');
     }
+    // FIN-0093: a builder racing another draft for the same item answers 409, not 500.
     return withTenantRls(this.prisma, user, async (tx) => {
       const company = await tx.company.findUnique({ where: { id: dto.companyId }, select: { id: true } });
       if (!company) throw new NotFoundException('Client not found.');
@@ -242,9 +245,29 @@ export class SettlementsService {
           createdBy: user.id,
         },
       });
-      await this.event(tx, s, user, SETTLEMENT_ACTIONS.CREATED, null, { periodFrom, periodTo });
+      await this.event(tx, s, user, SETTLEMENT_ACTIONS.CREATED, null, { periodFrom, periodTo, build: !!dto.build });
       await this.audit(tx, user, FINANCE_AUDIT_ACTIONS.SETTLEMENT_CREATED, s, null, null, { status: s.status, number: s.number });
-      return this.detail(tx, user, s.id);
+      let built: { added: number; skippedWithoutPrice: number } | undefined;
+      if (dto.build) {
+        // FIN-0094 (D-107, D-108): every eligible unsettled item of the client in the period, at its fixed
+        // price; an item whose fee is not fixed yet is left out (listed, never guessed).
+        const pick = builderPick(await this.source.list(s.companyId, eligibilityPeriod(s)));
+        const added: string[] = [];
+        for (const item of pick.take) added.push((await this.insertSourcedLine(tx, s, item, user)).id);
+        if (added.length) {
+          await this.event(tx, s, user, SETTLEMENT_ACTIONS.LINES_ADDED, null, {
+            lineIds: added,
+            builder: true,
+            skippedWithoutPrice: pick.skipped.map((i) => ({ sourceType: i.sourceType, sourceId: i.sourceId })),
+          });
+          await this.recomputeTotals(tx, s.id);
+        }
+        built = { added: added.length, skippedWithoutPrice: pick.skipped.length };
+      }
+      const detail = await this.detail(tx, user, s.id);
+      return built ? { ...detail, built } : detail;
+    }).catch((err) => {
+      throw mapDbError(err);
     });
   }
 
@@ -254,8 +277,9 @@ export class SettlementsService {
     return this.mutate(user, id, async (tx, s) => {
       const why = this.reasonFor(s.status, reason);
       const added: string[] = [];
+      const now = await this.resolveAll(s.companyId, refs);
       for (const ref of refs) {
-        const item = await this.source.resolve(s.companyId, ref);
+        const item = now.get(refKey(ref)) ?? null;
         if (!item || item.companyId !== s.companyId) {
           throw new InvalidStateException(`${ref.sourceType} ${ref.sourceId} is not eligible for this client's settlement.`);
         }
@@ -643,6 +667,7 @@ export class SettlementsService {
     tx: Tx,
     companyId: string,
     line: SettlementLine,
+    resolved?: Map<string, EligibleItem | null>,
   ): Promise<{ ok: true; item: EligibleItem } | { ok: false; problem: string }> {
     if (line.codRecordId) {
       const cod = await tx.codRecord.findUnique({
@@ -653,9 +678,8 @@ export class SettlementsService {
         return { ok: false, problem: `The COD is now ${cod?.status ?? 'missing'}` };
       }
     }
-    const item = line.sourceType && line.sourceId
-      ? await this.source.resolve(companyId, { sourceType: line.sourceType as EligibleItemRef['sourceType'], sourceId: line.sourceId })
-      : null;
+    const ref = line.sourceType && line.sourceId ? { sourceType: line.sourceType as EligibleItemRef['sourceType'], sourceId: line.sourceId } : null;
+    const item = !ref ? null : resolved ? resolved.get(refKey(ref)) ?? null : await this.source.resolve(companyId, ref);
     if (!item) return { ok: false, problem: 'The item is no longer eligible' };
     return { ok: true, item };
   }
@@ -669,8 +693,14 @@ export class SettlementsService {
       where: { settlementId: s.id, removedAt: null, lineType: { in: SOURCED_LINE_TYPES } },
     });
     let flagged = 0;
+    const resolved = await this.resolveAll(
+      s.companyId,
+      lines
+        .filter((l) => l.sourceType && l.sourceId)
+        .map((l) => ({ sourceType: l.sourceType as EligibleItemRef['sourceType'], sourceId: l.sourceId as string })),
+    );
     for (const line of lines) {
-      const now = await this.currentItem(tx, s.companyId, line);
+      const now = await this.currentItem(tx, s.companyId, line, resolved);
       if (!now.ok) {
         flagged += 1;
         if (line.sourceChange !== now.problem) {
@@ -700,6 +730,15 @@ export class SettlementsService {
       }
     }
     return flagged;
+  }
+
+  /** D-107: one eligibility read for many items when the source supports it, else one per item. */
+  private async resolveAll(companyId: string, refs: EligibleItemRef[]): Promise<Map<string, EligibleItem | null>> {
+    if (!refs.length) return new Map();
+    if (this.source.resolveMany) return this.source.resolveMany(companyId, refs);
+    const out = new Map<string, EligibleItem | null>();
+    for (const r of refs) out.set(refKey(r), await this.source.resolve(companyId, r));
+    return out;
   }
 
   private async recomputeTotals(tx: Tx, settlementId: string) {
