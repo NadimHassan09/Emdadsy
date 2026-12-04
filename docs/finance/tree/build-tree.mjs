@@ -131,9 +131,7 @@ const STATUS = {
   'FIN-0172': 'done',
   'FIN-0173': 'done',
   'FIN-0174': 'done',
-  'FIN-0175': 'done',
-  'FIN-0130': 'in-progress', // waits on its parent dependency FIN-0091 (closed at M16)
-  'FIN-0145': 'in-progress',
+  'FIN-0175': 'done', // waits on its parent dependency FIN-0091 (closed at M16)
   // Milestone 11: pages whose dependencies are done are done; the rest wait on part B / M9 / M13.
   'FIN-0123': 'done',
   'FIN-0124': 'done',
@@ -250,6 +248,35 @@ const STATUS = {
   'FIN-0197': 'done',
   'FIN-0204': 'done',
   'FIN-0216': 'done',
+  // Milestone 16: the scenarios, then every parent whose children are all done. FIN-0198 (FIN-0219, FIN-0220) and ROOT stay open.
+  'FIN-0161': 'done',
+  'FIN-0162': 'done',
+  'FIN-0163': 'done',
+  'FIN-0164': 'done',
+  'FIN-0165': 'done',
+  'FIN-0166': 'done',
+  'FIN-0167': 'done',
+  'FIN-0168': 'done',
+  'FIN-0169': 'done',
+  'FIN-0001': 'done',
+  'FIN-0010': 'done',
+  'FIN-0020': 'done',
+  'FIN-0021': 'done',
+  'FIN-0025': 'done',
+  'FIN-0040': 'done',
+  'FIN-0060': 'done',
+  'FIN-0075': 'done',
+  'FIN-0077': 'done',
+  'FIN-0090': 'done',
+  'FIN-0091': 'done',
+  'FIN-0120': 'done',
+  'FIN-0122': 'done',
+  'FIN-0140': 'done',
+  'FIN-0195': 'done',
+  'FIN-0160': 'done',
+  'FIN-0130': 'done',
+  'FIN-0145': 'done',
+  'FIN-0150': 'done',
 };
 
 // Permanent regression tests per leaf (the tree check fails if a listed case disappears).
@@ -1404,6 +1431,208 @@ const TESTS = {
     fe(['FIN-0039 a shipping fee or carrier cost change needs a reason of 3 characters or more']),
     flow5(['FIN-0039 a shipping fee change needs a reason and is recorded']),
   ],
+  // ---- Milestone 16 (end-to-end scenarios and parent integration tests)
+  'FIN-0161': [
+    { file: 'backend/src/integration-tests/finance/finance-m16.cases.ts', kind: 'integration', gate: 'backend-db', script: 'test:integration:finance', cases: [
+      'FIN-0161 return after delivery: the Available COD is cancelled, the fees are charged once with no COD fee',
+    ] },
+    { file: 'frontend/e2e/flows/m16-scenarios.spec.ts', kind: 'e2e', gate: 'e2e', cases: [
+      'FIN-0161 FIN-0040 return after delivery: the COD is cancelled, fees once, no COD fee; client owes 14 in both portals',
+    ] },
+  ],
+  'FIN-0162': [
+    { file: 'backend/src/integration-tests/finance/finance-m16.cases.ts', kind: 'integration', gate: 'backend-db', script: 'test:integration:finance', cases: [
+      'FIN-0162 reverted return: delivered again, one active COD with its history, no double fee',
+    ] },
+    { file: 'frontend/e2e/flows/m16-scenarios.spec.ts', kind: 'e2e', gate: 'e2e', cases: [
+      'FIN-0162 reverted return: "Rollback to Out for Delivery", delivered again, one COD, no double fee',
+    ] },
+  ],
+  'FIN-0163': [
+    { file: 'backend/src/integration-tests/finance/finance-m16.cases.ts', kind: 'integration', gate: 'backend-db', script: 'test:integration:finance', cases: [
+      'FIN-0163 reverted delivery: the invalid COD is in no total; delivered again there is one active COD',
+    ] },
+    { file: 'frontend/e2e/flows/m16-scenarios.spec.ts', kind: 'e2e', gate: 'e2e', cases: [
+      'FIN-0163 "Revert delivery": the invalid COD is not offered; delivered again it settles once',
+    ] },
+  ],
+  'FIN-0164': [
+    { file: 'backend/src/integration-tests/finance/finance-m16.cases.ts', kind: 'integration', gate: 'backend-db', script: 'test:integration:finance', cases: [
+      'FIN-0164 late or repeated webhooks: one COD, the order stays delivered and the carrier cost never goes back',
+    ] },
+    { file: 'frontend/e2e/flows/m16-scenarios.spec.ts', kind: 'e2e', gate: 'e2e', cases: [
+      'FIN-0164 a repeated and a late carrier webhook: one COD, the order stays Delivered',
+    ] },
+  ],
+  'FIN-0165': [
+    { file: 'backend/src/integration-tests/finance/finance-m16.cases.ts', kind: 'integration', gate: 'backend-db', script: 'test:integration:finance', cases: [
+      'FIN-0165 FIN-0077 FIN-0195 cancel and revert: nothing reaches a settlement, stock returns once, and a deletion leaves one archive record',
+    ] },
+    { file: 'frontend/e2e/flows/m16-scenarios.spec.ts', kind: 'e2e', gate: 'e2e', cases: [
+      'FIN-0165 FIN-0077 "Cancel order" after dispatch: nothing reaches the settlement; "Revert cancellation" brings the order back',
+    ] },
+  ],
+  'FIN-0166': [
+    { file: 'backend/src/integration-tests/finance/finance-m16.cases.ts', kind: 'integration', gate: 'backend-db', script: 'test:integration:finance', cases: [
+      'FIN-0166 an order that becomes eligible after its subscription was settled joins the next settlement; the subscription is not charged again',
+    ] },
+    { file: 'frontend/e2e/flows/m16-scenarios.spec.ts', kind: 'e2e', gate: 'e2e', cases: [
+      'FIN-0166 FIN-0169 a COD that turns Available after the subscription was settled joins the next settlement; the settled COD is locked',
+    ] },
+  ],
+  'FIN-0167': [
+    { file: 'backend/src/integration-tests/finance/finance-m16.cases.ts', kind: 'integration', gate: 'backend-db', script: 'test:integration:finance', cases: [
+      'FIN-0167 FIN-0160 FIN-0020 FIN-0120 FIN-0140 positive example: 10 x 10 USD COD, charges 60, net 40 (client) / -40 (admin), margin 10',
+    ] },
+    { file: 'frontend/e2e/flows/m16-scenarios.spec.ts', kind: 'e2e', gate: 'e2e', cases: [
+      'FIN-0167 FIN-0160 FIN-0090 FIN-0120 FIN-0122 FIN-0140 positive example: 10 orders of 10 USD COD, charges 60, net 40 for the client and -40 for the admin',
+    ] },
+  ],
+  'FIN-0168': [
+    { file: 'backend/src/integration-tests/finance/finance-m16.cases.ts', kind: 'integration', gate: 'backend-db', script: 'test:integration:finance', cases: [
+      'FIN-0168 negative example: everything returned, the client owes the fees and the subscription',
+    ] },
+    { file: 'frontend/e2e/flows/m16-scenarios.spec.ts', kind: 'e2e', gate: 'e2e', cases: [
+      'FIN-0168 negative example: every order came back; the client owes 22',
+    ] },
+  ],
+  'FIN-0169': [
+    { file: 'backend/src/integration-tests/finance/finance-m16.cases.ts', kind: 'integration', gate: 'backend-db', script: 'test:integration:finance', cases: [
+      'FIN-0169 FIN-0040 FIN-0090 FIN-0091 COD settled through its settlement: it shows settled with the link, every way back is refused, the totals stay',
+    ] },
+    { file: 'frontend/e2e/flows/m16-scenarios.spec.ts', kind: 'e2e', gate: 'e2e', cases: [
+      'FIN-0166 FIN-0169 a COD that turns Available after the subscription was settled joins the next settlement; the settled COD is locked',
+    ] },
+  ],
+  'FIN-0001': [
+    { file: 'backend/src/integration-tests/finance/finance-m16.cases.ts', kind: 'integration', gate: 'backend-db', script: 'test:integration:finance', cases: [
+      'FIN-0001 foundations together: roles read or write only what they may, money rounds half up, the change is audited, another client sees nothing',
+    ] },
+  ],
+  'FIN-0010': [
+    { file: 'backend/src/integration-tests/finance/finance-m16.cases.ts', kind: 'integration', gate: 'backend-db', script: 'test:integration:finance', cases: [
+      'FIN-0010 FIN-0021 FIN-0025 FIN-0020 order data together: admin and client creation store payment, COD and the previewed fee (or mark it), and the settlement charges exactly that',
+    ] },
+  ],
+  'FIN-0020': [
+    { file: 'backend/src/integration-tests/finance/finance-m16.cases.ts', kind: 'integration', gate: 'backend-db', script: 'test:integration:finance', cases: [
+      'FIN-0167 FIN-0160 FIN-0020 FIN-0120 FIN-0140 positive example: 10 x 10 USD COD, charges 60, net 40 (client) / -40 (admin), margin 10',
+      'FIN-0010 FIN-0021 FIN-0025 FIN-0020 order data together: admin and client creation store payment, COD and the previewed fee (or mark it), and the settlement charges exactly that',
+    ] },
+  ],
+  'FIN-0021': [
+    { file: 'backend/src/integration-tests/finance/finance-m16.cases.ts', kind: 'integration', gate: 'backend-db', script: 'test:integration:finance', cases: [
+      'FIN-0010 FIN-0021 FIN-0025 FIN-0020 order data together: admin and client creation store payment, COD and the previewed fee (or mark it), and the settlement charges exactly that',
+    ] },
+  ],
+  'FIN-0025': [
+    { file: 'backend/src/integration-tests/finance/finance-m16.cases.ts', kind: 'integration', gate: 'backend-db', script: 'test:integration:finance', cases: [
+      'FIN-0010 FIN-0021 FIN-0025 FIN-0020 order data together: admin and client creation store payment, COD and the previewed fee (or mark it), and the settlement charges exactly that',
+    ] },
+  ],
+  'FIN-0040': [
+    { file: 'backend/src/integration-tests/finance/finance-m16.cases.ts', kind: 'integration', gate: 'backend-db', script: 'test:integration:finance', cases: [
+      'FIN-0161 return after delivery: the Available COD is cancelled, the fees are charged once with no COD fee',
+      'FIN-0162 reverted return: delivered again, one active COD with its history, no double fee',
+      'FIN-0163 reverted delivery: the invalid COD is in no total; delivered again there is one active COD',
+      'FIN-0164 late or repeated webhooks: one COD, the order stays delivered and the carrier cost never goes back',
+      'FIN-0169 FIN-0040 FIN-0090 FIN-0091 COD settled through its settlement: it shows settled with the link, every way back is refused, the totals stay',
+    ] },
+    { file: 'frontend/e2e/flows/m16-scenarios.spec.ts', kind: 'e2e', gate: 'e2e', cases: [
+      'FIN-0161 FIN-0040 return after delivery: the COD is cancelled, fees once, no COD fee; client owes 14 in both portals',
+      'FIN-0162 reverted return: "Rollback to Out for Delivery", delivered again, one COD, no double fee',
+      'FIN-0163 "Revert delivery": the invalid COD is not offered; delivered again it settles once',
+      'FIN-0164 a repeated and a late carrier webhook: one COD, the order stays Delivered',
+      'FIN-0166 FIN-0169 a COD that turns Available after the subscription was settled joins the next settlement; the settled COD is locked',
+    ] },
+  ],
+  'FIN-0060': [
+    { file: 'backend/src/integration-tests/finance/finance-m16.cases.ts', kind: 'integration', gate: 'backend-db', script: 'test:integration:finance', cases: [
+      'FIN-0060 FIN-0075 plan and eligibility together: no client without a plan, a changed rate never reprices a dispatched order, a suspended client is read only',
+    ] },
+  ],
+  'FIN-0075': [
+    { file: 'backend/src/integration-tests/finance/finance-m16.cases.ts', kind: 'integration', gate: 'backend-db', script: 'test:integration:finance', cases: [
+      'FIN-0060 FIN-0075 plan and eligibility together: no client without a plan, a changed rate never reprices a dispatched order, a suspended client is read only',
+    ] },
+  ],
+  'FIN-0077': [
+    { file: 'backend/src/integration-tests/finance/finance-m16.cases.ts', kind: 'integration', gate: 'backend-db', script: 'test:integration:finance', cases: [
+      'FIN-0165 FIN-0077 FIN-0195 cancel and revert: nothing reaches a settlement, stock returns once, and a deletion leaves one archive record',
+    ] },
+    { file: 'frontend/e2e/flows/m16-scenarios.spec.ts', kind: 'e2e', gate: 'e2e', cases: [
+      'FIN-0165 FIN-0077 "Cancel order" after dispatch: nothing reaches the settlement; "Revert cancellation" brings the order back',
+    ] },
+  ],
+  'FIN-0090': [
+    { file: 'backend/src/integration-tests/finance/finance-m16.cases.ts', kind: 'integration', gate: 'backend-db', script: 'test:integration:finance', cases: [
+      'FIN-0169 FIN-0040 FIN-0090 FIN-0091 COD settled through its settlement: it shows settled with the link, every way back is refused, the totals stay',
+      'FIN-0090 FIN-0091 FIN-0120 FIN-0122 FIN-0140 the settlement engine and both portals together: edit, cancel after issue, rebuild, settle, correct, export',
+    ] },
+    { file: 'frontend/e2e/flows/m16-scenarios.spec.ts', kind: 'e2e', gate: 'e2e', cases: [
+      'FIN-0167 FIN-0160 FIN-0090 FIN-0120 FIN-0122 FIN-0140 positive example: 10 orders of 10 USD COD, charges 60, net 40 for the client and -40 for the admin',
+    ] },
+  ],
+  'FIN-0091': [
+    { file: 'backend/src/integration-tests/finance/finance-m16.cases.ts', kind: 'integration', gate: 'backend-db', script: 'test:integration:finance', cases: [
+      'FIN-0169 FIN-0040 FIN-0090 FIN-0091 COD settled through its settlement: it shows settled with the link, every way back is refused, the totals stay',
+      'FIN-0090 FIN-0091 FIN-0120 FIN-0122 FIN-0140 the settlement engine and both portals together: edit, cancel after issue, rebuild, settle, correct, export',
+    ] },
+  ],
+  'FIN-0120': [
+    { file: 'backend/src/integration-tests/finance/finance-m16.cases.ts', kind: 'integration', gate: 'backend-db', script: 'test:integration:finance', cases: [
+      'FIN-0167 FIN-0160 FIN-0020 FIN-0120 FIN-0140 positive example: 10 x 10 USD COD, charges 60, net 40 (client) / -40 (admin), margin 10',
+      'FIN-0090 FIN-0091 FIN-0120 FIN-0122 FIN-0140 the settlement engine and both portals together: edit, cancel after issue, rebuild, settle, correct, export',
+    ] },
+    { file: 'frontend/e2e/flows/m16-scenarios.spec.ts', kind: 'e2e', gate: 'e2e', cases: [
+      'FIN-0167 FIN-0160 FIN-0090 FIN-0120 FIN-0122 FIN-0140 positive example: 10 orders of 10 USD COD, charges 60, net 40 for the client and -40 for the admin',
+    ] },
+  ],
+  'FIN-0122': [
+    { file: 'backend/src/integration-tests/finance/finance-m16.cases.ts', kind: 'integration', gate: 'backend-db', script: 'test:integration:finance', cases: [
+      'FIN-0090 FIN-0091 FIN-0120 FIN-0122 FIN-0140 the settlement engine and both portals together: edit, cancel after issue, rebuild, settle, correct, export',
+    ] },
+    { file: 'frontend/e2e/flows/m16-scenarios.spec.ts', kind: 'e2e', gate: 'e2e', cases: [
+      'FIN-0167 FIN-0160 FIN-0090 FIN-0120 FIN-0122 FIN-0140 positive example: 10 orders of 10 USD COD, charges 60, net 40 for the client and -40 for the admin',
+    ] },
+  ],
+  'FIN-0140': [
+    { file: 'backend/src/integration-tests/finance/finance-m16.cases.ts', kind: 'integration', gate: 'backend-db', script: 'test:integration:finance', cases: [
+      'FIN-0167 FIN-0160 FIN-0020 FIN-0120 FIN-0140 positive example: 10 x 10 USD COD, charges 60, net 40 (client) / -40 (admin), margin 10',
+      'FIN-0090 FIN-0091 FIN-0120 FIN-0122 FIN-0140 the settlement engine and both portals together: edit, cancel after issue, rebuild, settle, correct, export',
+    ] },
+    { file: 'frontend/e2e/flows/m16-scenarios.spec.ts', kind: 'e2e', gate: 'e2e', cases: [
+      'FIN-0167 FIN-0160 FIN-0090 FIN-0120 FIN-0122 FIN-0140 positive example: 10 orders of 10 USD COD, charges 60, net 40 for the client and -40 for the admin',
+    ] },
+  ],
+  'FIN-0195': [
+    { file: 'backend/src/integration-tests/finance/finance-m16.cases.ts', kind: 'integration', gate: 'backend-db', script: 'test:integration:finance', cases: [
+      'FIN-0165 FIN-0077 FIN-0195 cancel and revert: nothing reaches a settlement, stock returns once, and a deletion leaves one archive record',
+    ] },
+  ],
+  'FIN-0160': [
+    { file: 'backend/src/integration-tests/finance/finance-m16.cases.ts', kind: 'integration', gate: 'backend-db', script: 'test:integration:finance', cases: [
+      'FIN-0161 return after delivery: the Available COD is cancelled, the fees are charged once with no COD fee',
+      'FIN-0162 reverted return: delivered again, one active COD with its history, no double fee',
+      'FIN-0163 reverted delivery: the invalid COD is in no total; delivered again there is one active COD',
+      'FIN-0164 late or repeated webhooks: one COD, the order stays delivered and the carrier cost never goes back',
+      'FIN-0165 FIN-0077 FIN-0195 cancel and revert: nothing reaches a settlement, stock returns once, and a deletion leaves one archive record',
+      'FIN-0166 an order that becomes eligible after its subscription was settled joins the next settlement; the subscription is not charged again',
+      'FIN-0167 FIN-0160 FIN-0020 FIN-0120 FIN-0140 positive example: 10 x 10 USD COD, charges 60, net 40 (client) / -40 (admin), margin 10',
+      'FIN-0168 negative example: everything returned, the client owes the fees and the subscription',
+      'FIN-0169 FIN-0040 FIN-0090 FIN-0091 COD settled through its settlement: it shows settled with the link, every way back is refused, the totals stay',
+    ] },
+    { file: 'frontend/e2e/flows/m16-scenarios.spec.ts', kind: 'e2e', gate: 'e2e', cases: [
+      'FIN-0161 FIN-0040 return after delivery: the COD is cancelled, fees once, no COD fee; client owes 14 in both portals',
+      'FIN-0162 reverted return: "Rollback to Out for Delivery", delivered again, one COD, no double fee',
+      'FIN-0163 "Revert delivery": the invalid COD is not offered; delivered again it settles once',
+      'FIN-0164 a repeated and a late carrier webhook: one COD, the order stays Delivered',
+      'FIN-0165 FIN-0077 "Cancel order" after dispatch: nothing reaches the settlement; "Revert cancellation" brings the order back',
+      'FIN-0166 FIN-0169 a COD that turns Available after the subscription was settled joins the next settlement; the settled COD is locked',
+      'FIN-0167 FIN-0160 FIN-0090 FIN-0120 FIN-0122 FIN-0140 positive example: 10 orders of 10 USD COD, charges 60, net 40 for the client and -40 for the admin',
+      'FIN-0168 negative example: every order came back; the client owes 22',
+    ] },
+  ],
 };
 const EXTRA = {
   'FIN-0068': [q('An order that left the warehouse under the old plan (price fixed by Q-08) but is not eligible yet when the plan changes: old price or new plan?', 'TARGET.md Q-37')],
@@ -1452,7 +1681,7 @@ N('ROOT', 'root', null, 'A reliable, auditable, integrated COD, Billing and Sett
   expected: 'Every future client and eligible order produces correct, traceable COD, charges and settlements through every entry point; both portals show the same numbers in their own sign convention (TARGET.md).',
   facts: [req('Root objective as stated by the owner (Prompt 2).', 'TARGET.md section 1')],
   verify: 'All leaf and parent regression tests pass together, plus the end-to-end scenarios in FIN-0160 run in the backend-db gate.',
-  notes: 'Built 2026-12-01 from TARGET.md, CAPABILITIES.md and IMPACT-MAP.md. Historical cleanup is not in this tree (HISTORICAL-ANOMALIES.md).',
+  notes: 'Built 2026-12-01 from TARGET.md, CAPABILITIES.md and IMPACT-MAP.md. Historical cleanup is not in this tree (HISTORICAL-ANOMALIES.md). After Milestone 16 the only blockers are FIN-0219 and FIN-0220 (area FIN-0198), assigned to the follow-up shipment-movement work (docs/issues/REMAINING-WORK-AGREED.md, section 3.3).',
 });
 
 // ---------------------------------------------------------------- A. Foundations
@@ -3045,6 +3274,7 @@ area('FIN-0198', 'Carrier events never decide the OMS transaction', {
   why: 'A carrier cancellation is not an internal cancellation (R-039); ambiguous events must reach staff, not change orders.',
   expected: 'Per D-016 (proposed): every carrier event recorded and classified pre-handover / post-handover / ambiguous; only pre-handover problems unlink the shipment automatically; nothing cancels the order, restores stock or changes COD.',
   affects: ['SVC.shipping-tracking', 'SVC.auto-return', 'INT.carriers', 'DB.carrier-events'],
+  notes: 'Open after Milestone 16 only because of FIN-0219 and FIN-0220, assigned to the follow-up shipment-movement work (docs/issues/REMAINING-WORK-AGREED.md, section 3.3).',
   facts: [req('Carrier cancellation never by itself cancels the order, restores stock or changes COD.', 'TARGET.md R-039, I-18')],
   decisions: ['D-016'],
 });
@@ -3143,6 +3373,7 @@ leaf('FIN-0219', 'FIN-0198', 'Carrier status polling removed; webhooks only', {
   affects: ['JOB.shipping-sync', 'SVC.shipping-tracking'],
   facts: [cap('Shipping sync scheduler polls carriers.', M + 'shipping/shipping-sync.scheduler.ts'), req('Webhooks only, no polling.', 'TARGET.md Q-34 (answered, owner P10)')],
   decisions: ['D-023'],
+  notes: 'Not built in Milestone 16; assigned to the follow-up shipment-movement work (docs/issues/REMAINING-WORK-AGREED.md, section 3.3). One of the only two blockers of FIN-0198 and ROOT.',
   verify: UNIT + ': scheduler not registered / no status writes from polling.',
 });
 leaf('FIN-0220', 'FIN-0198', 'Disable webhooks for a whole carrier from the Carriers page', {
@@ -3152,6 +3383,7 @@ leaf('FIN-0220', 'FIN-0198', 'Disable webhooks for a whole carrier from the Carr
   affects: ['SVC.shipping-tracking', 'ADMIN.carriers'],
   facts: [req('Disable the webhook of a certain carrier from the carriers page.', 'TARGET.md Q-34 (answered, owner P10)')],
   decisions: ['D-023'],
+  notes: 'Not built in Milestone 16; assigned to the follow-up shipment-movement work (docs/issues/REMAINING-WORK-AGREED.md, section 3.3). One of the only two blockers of FIN-0198 and ROOT.',
   verify: DB + ' + browser check.',
 });
 
@@ -3197,7 +3429,7 @@ leaf('FIN-0206', 'FIN-0198', 'Babel deleteShipment available for the optional ca
 // ---------------------------------------------------------------- L. End-to-end scenarios
 area('FIN-0160', 'End-to-end scenarios across entry points', {
   classification: 'missing',
-  dependsOn: ['FIN-0090', 'FIN-0110', 'FIN-0091'],
+  dependsOn: ['FIN-0090', 'FIN-0091'],
   why: 'The root is only met when realistic sequences produce correct settlements (R-141).',
   expected: 'Each scenario runs in the finance database suite from order creation to settlement.',
   affects: ['TEST.backend-db'],

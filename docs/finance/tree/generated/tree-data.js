@@ -34,7 +34,7 @@ window.PROBLEM_TREE = {
    "historicalRefs": [],
    "verify": "All leaf and parent regression tests pass together, plus the end-to-end scenarios in FIN-0160 run in the backend-db gate.",
    "tests": [],
-   "notes": "Built 2026-12-01 from TARGET.md, CAPABILITIES.md and IMPACT-MAP.md. Historical cleanup is not in this tree (HISTORICAL-ANOMALIES.md).",
+   "notes": "Built 2026-12-01 from TARGET.md, CAPABILITIES.md and IMPACT-MAP.md. Historical cleanup is not in this tree (HISTORICAL-ANOMALIES.md). After Milestone 16 the only blockers are FIN-0219 and FIN-0220 (area FIN-0198), assigned to the follow-up shipment-movement work (docs/issues/REMAINING-WORK-AGREED.md, section 3.3).",
    "depth": 0,
    "children": [
     "FIN-0001",
@@ -56,11 +56,11 @@ window.PROBLEM_TREE = {
    "waitingOn": [],
    "rollup": {
     "proposed": 0,
-    "analysing": 11,
+    "analysing": 2,
     "needs-decision": 0,
     "ready": 0,
-    "in-progress": 2,
-    "done": 125,
+    "in-progress": 0,
+    "done": 136,
     "dropped": 6
    }
   },
@@ -68,7 +68,7 @@ window.PROBLEM_TREE = {
    "id": "FIN-0001",
    "kind": "area",
    "title": "Foundations: access, money rules, audit, test harness",
-   "status": "proposed",
+   "status": "done",
    "parent": "ROOT",
    "dependsOn": [],
    "classification": "partial",
@@ -83,7 +83,17 @@ window.PROBLEM_TREE = {
    "decisions": [],
    "historicalRefs": [],
    "verify": "",
-   "tests": [],
+   "tests": [
+    {
+     "file": "backend/src/integration-tests/finance/finance-m16.cases.ts",
+     "kind": "integration",
+     "gate": "backend-db",
+     "script": "test:integration:finance",
+     "cases": [
+      "FIN-0001 foundations together: roles read or write only what they may, money rounds half up, the change is audited, another client sees nothing"
+     ]
+    }
+   ],
    "notes": "",
    "depth": 1,
    "children": [
@@ -803,7 +813,7 @@ window.PROBLEM_TREE = {
    "id": "FIN-0010",
    "kind": "area",
    "title": "Order data completeness: every charge has its inputs",
-   "status": "proposed",
+   "status": "done",
    "parent": "ROOT",
    "dependsOn": [
     "FIN-0009"
@@ -821,7 +831,17 @@ window.PROBLEM_TREE = {
    "decisions": [],
    "historicalRefs": [],
    "verify": "",
-   "tests": [],
+   "tests": [
+    {
+     "file": "backend/src/integration-tests/finance/finance-m16.cases.ts",
+     "kind": "integration",
+     "gate": "backend-db",
+     "script": "test:integration:finance",
+     "cases": [
+      "FIN-0010 FIN-0021 FIN-0025 FIN-0020 order data together: admin and client creation store payment, COD and the previewed fee (or mark it), and the settlement charges exactly that"
+     ]
+    }
+   ],
    "notes": "",
    "depth": 1,
    "children": [
@@ -1114,7 +1134,7 @@ window.PROBLEM_TREE = {
    "id": "FIN-0020",
    "kind": "area",
    "title": "Shipping fee charged to the client and carrier cost kept internal",
-   "status": "proposed",
+   "status": "done",
    "parent": "ROOT",
    "dependsOn": [
     "FIN-0010"
@@ -1132,7 +1152,18 @@ window.PROBLEM_TREE = {
    "decisions": [],
    "historicalRefs": [],
    "verify": "",
-   "tests": [],
+   "tests": [
+    {
+     "file": "backend/src/integration-tests/finance/finance-m16.cases.ts",
+     "kind": "integration",
+     "gate": "backend-db",
+     "script": "test:integration:finance",
+     "cases": [
+      "FIN-0167 FIN-0160 FIN-0020 FIN-0120 FIN-0140 positive example: 10 x 10 USD COD, charges 60, net 40 (client) / -40 (admin), margin 10",
+      "FIN-0010 FIN-0021 FIN-0025 FIN-0020 order data together: admin and client creation store payment, COD and the previewed fee (or mark it), and the settlement charges exactly that"
+     ]
+    }
+   ],
    "notes": "",
    "depth": 1,
    "children": [
@@ -1146,9 +1177,7 @@ window.PROBLEM_TREE = {
    "dependents": [
     "FIN-0090"
    ],
-   "waitingOn": [
-    "FIN-0010"
-   ],
+   "waitingOn": [],
    "rollup": {
     "proposed": 0,
     "analysing": 0,
@@ -1163,7 +1192,7 @@ window.PROBLEM_TREE = {
    "id": "FIN-0021",
    "kind": "problem",
    "title": "Shipping Fee Rates configuration is truthful",
-   "status": "proposed",
+   "status": "done",
    "parent": "FIN-0020",
    "dependsOn": [],
    "classification": "broken",
@@ -1177,7 +1206,17 @@ window.PROBLEM_TREE = {
    "decisions": [],
    "historicalRefs": [],
    "verify": "",
-   "tests": [],
+   "tests": [
+    {
+     "file": "backend/src/integration-tests/finance/finance-m16.cases.ts",
+     "kind": "integration",
+     "gate": "backend-db",
+     "script": "test:integration:finance",
+     "cases": [
+      "FIN-0010 FIN-0021 FIN-0025 FIN-0020 order data together: admin and client creation store payment, COD and the previewed fee (or mark it), and the settlement charges exactly that"
+     ]
+    }
+   ],
    "notes": "",
    "depth": 2,
    "children": [
@@ -1421,7 +1460,7 @@ window.PROBLEM_TREE = {
    "id": "FIN-0025",
    "kind": "problem",
    "title": "Every OMS creation path stores a fee or a marked default",
-   "status": "proposed",
+   "status": "done",
    "parent": "FIN-0020",
    "dependsOn": [
     "FIN-0021",
@@ -1445,7 +1484,17 @@ window.PROBLEM_TREE = {
    "decisions": [],
    "historicalRefs": [],
    "verify": "",
-   "tests": [],
+   "tests": [
+    {
+     "file": "backend/src/integration-tests/finance/finance-m16.cases.ts",
+     "kind": "integration",
+     "gate": "backend-db",
+     "script": "test:integration:finance",
+     "cases": [
+      "FIN-0010 FIN-0021 FIN-0025 FIN-0020 order data together: admin and client creation store payment, COD and the previewed fee (or mark it), and the settlement charges exactly that"
+     ]
+    }
+   ],
    "notes": "",
    "depth": 2,
    "children": [
@@ -1457,9 +1506,7 @@ window.PROBLEM_TREE = {
     "FIN-0030"
    ],
    "dependents": [],
-   "waitingOn": [
-    "FIN-0021"
-   ],
+   "waitingOn": [],
    "rollup": {
     "proposed": 0,
     "analysing": 0,
@@ -2486,7 +2533,7 @@ window.PROBLEM_TREE = {
    "id": "FIN-0040",
    "kind": "area",
    "title": "COD lifecycle follows the order and is never lost",
-   "status": "proposed",
+   "status": "done",
    "parent": "ROOT",
    "dependsOn": [
     "FIN-0001"
@@ -2504,7 +2551,33 @@ window.PROBLEM_TREE = {
    "decisions": [],
    "historicalRefs": [],
    "verify": "",
-   "tests": [],
+   "tests": [
+    {
+     "file": "backend/src/integration-tests/finance/finance-m16.cases.ts",
+     "kind": "integration",
+     "gate": "backend-db",
+     "script": "test:integration:finance",
+     "cases": [
+      "FIN-0161 return after delivery: the Available COD is cancelled, the fees are charged once with no COD fee",
+      "FIN-0162 reverted return: delivered again, one active COD with its history, no double fee",
+      "FIN-0163 reverted delivery: the invalid COD is in no total; delivered again there is one active COD",
+      "FIN-0164 late or repeated webhooks: one COD, the order stays delivered and the carrier cost never goes back",
+      "FIN-0169 FIN-0040 FIN-0090 FIN-0091 COD settled through its settlement: it shows settled with the link, every way back is refused, the totals stay"
+     ]
+    },
+    {
+     "file": "frontend/e2e/flows/m16-scenarios.spec.ts",
+     "kind": "e2e",
+     "gate": "e2e",
+     "cases": [
+      "FIN-0161 FIN-0040 return after delivery: the COD is cancelled, fees once, no COD fee; client owes 14 in both portals",
+      "FIN-0162 reverted return: \"Rollback to Out for Delivery\", delivered again, one COD, no double fee",
+      "FIN-0163 \"Revert delivery\": the invalid COD is not offered; delivered again it settles once",
+      "FIN-0164 a repeated and a late carrier webhook: one COD, the order stays Delivered",
+      "FIN-0166 FIN-0169 a COD that turns Available after the subscription was settled joins the next settlement; the settled COD is locked"
+     ]
+    }
+   ],
    "notes": "",
    "depth": 1,
    "children": [
@@ -2527,9 +2600,7 @@ window.PROBLEM_TREE = {
    "dependents": [
     "FIN-0075"
    ],
-   "waitingOn": [
-    "FIN-0001"
-   ],
+   "waitingOn": [],
    "rollup": {
     "proposed": 0,
     "analysing": 0,
@@ -3598,7 +3669,7 @@ window.PROBLEM_TREE = {
    "id": "FIN-0060",
    "kind": "area",
    "title": "Every client has one plan with the target price structure",
-   "status": "proposed",
+   "status": "done",
    "parent": "ROOT",
    "dependsOn": [
     "FIN-0001"
@@ -3615,7 +3686,17 @@ window.PROBLEM_TREE = {
    "decisions": [],
    "historicalRefs": [],
    "verify": "",
-   "tests": [],
+   "tests": [
+    {
+     "file": "backend/src/integration-tests/finance/finance-m16.cases.ts",
+     "kind": "integration",
+     "gate": "backend-db",
+     "script": "test:integration:finance",
+     "cases": [
+      "FIN-0060 FIN-0075 plan and eligibility together: no client without a plan, a changed rate never reprices a dispatched order, a suspended client is read only"
+     ]
+    }
+   ],
    "notes": "",
    "depth": 1,
    "children": [
@@ -3633,9 +3714,7 @@ window.PROBLEM_TREE = {
    "dependents": [
     "FIN-0075"
    ],
-   "waitingOn": [
-    "FIN-0001"
-   ],
+   "waitingOn": [],
    "rollup": {
     "proposed": 0,
     "analysing": 0,
@@ -4370,7 +4449,7 @@ window.PROBLEM_TREE = {
    "id": "FIN-0075",
    "kind": "area",
    "title": "Eligibility: which items are chargeable and when",
-   "status": "proposed",
+   "status": "done",
    "parent": "ROOT",
    "dependsOn": [
     "FIN-0040",
@@ -4387,7 +4466,17 @@ window.PROBLEM_TREE = {
    "decisions": [],
    "historicalRefs": [],
    "verify": "",
-   "tests": [],
+   "tests": [
+    {
+     "file": "backend/src/integration-tests/finance/finance-m16.cases.ts",
+     "kind": "integration",
+     "gate": "backend-db",
+     "script": "test:integration:finance",
+     "cases": [
+      "FIN-0060 FIN-0075 plan and eligibility together: no client without a plan, a changed rate never reprices a dispatched order, a suspended client is read only"
+     ]
+    }
+   ],
    "notes": "",
    "depth": 1,
    "children": [
@@ -4403,10 +4492,7 @@ window.PROBLEM_TREE = {
    "dependents": [
     "FIN-0090"
    ],
-   "waitingOn": [
-    "FIN-0040",
-    "FIN-0060"
-   ],
+   "waitingOn": [],
    "rollup": {
     "proposed": 0,
     "analysing": 0,
@@ -4516,7 +4602,7 @@ window.PROBLEM_TREE = {
    "id": "FIN-0077",
    "kind": "problem",
    "title": "Cancelled OMS orders: mandatory reason and exclusion from settlements",
-   "status": "proposed",
+   "status": "done",
    "parent": "FIN-0075",
    "dependsOn": [],
    "classification": "partial",
@@ -4564,7 +4650,25 @@ window.PROBLEM_TREE = {
     "H-017"
    ],
    "verify": "",
-   "tests": [],
+   "tests": [
+    {
+     "file": "backend/src/integration-tests/finance/finance-m16.cases.ts",
+     "kind": "integration",
+     "gate": "backend-db",
+     "script": "test:integration:finance",
+     "cases": [
+      "FIN-0165 FIN-0077 FIN-0195 cancel and revert: nothing reaches a settlement, stock returns once, and a deletion leaves one archive record"
+     ]
+    },
+    {
+     "file": "frontend/e2e/flows/m16-scenarios.spec.ts",
+     "kind": "e2e",
+     "gate": "e2e",
+     "cases": [
+      "FIN-0165 FIN-0077 \"Cancel order\" after dispatch: nothing reaches the settlement; \"Revert cancellation\" brings the order back"
+     ]
+    }
+   ],
    "notes": "",
    "depth": 2,
    "children": [
@@ -6221,7 +6325,7 @@ window.PROBLEM_TREE = {
    "id": "FIN-0090",
    "kind": "area",
    "title": "Settlement engine: draft, issue, settle, correct",
-   "status": "proposed",
+   "status": "done",
    "parent": "ROOT",
    "dependsOn": [
     "FIN-0075",
@@ -6239,7 +6343,26 @@ window.PROBLEM_TREE = {
    "decisions": [],
    "historicalRefs": [],
    "verify": "",
-   "tests": [],
+   "tests": [
+    {
+     "file": "backend/src/integration-tests/finance/finance-m16.cases.ts",
+     "kind": "integration",
+     "gate": "backend-db",
+     "script": "test:integration:finance",
+     "cases": [
+      "FIN-0169 FIN-0040 FIN-0090 FIN-0091 COD settled through its settlement: it shows settled with the link, every way back is refused, the totals stay",
+      "FIN-0090 FIN-0091 FIN-0120 FIN-0122 FIN-0140 the settlement engine and both portals together: edit, cancel after issue, rebuild, settle, correct, export"
+     ]
+    },
+    {
+     "file": "frontend/e2e/flows/m16-scenarios.spec.ts",
+     "kind": "e2e",
+     "gate": "e2e",
+     "cases": [
+      "FIN-0167 FIN-0160 FIN-0090 FIN-0120 FIN-0122 FIN-0140 positive example: 10 orders of 10 USD COD, charges 60, net 40 for the client and -40 for the admin"
+     ]
+    }
+   ],
    "notes": "",
    "depth": 1,
    "children": [
@@ -6268,10 +6391,7 @@ window.PROBLEM_TREE = {
     "FIN-0140",
     "FIN-0160"
    ],
-   "waitingOn": [
-    "FIN-0075",
-    "FIN-0020"
-   ],
+   "waitingOn": [],
    "rollup": {
     "proposed": 0,
     "analysing": 0,
@@ -6286,7 +6406,7 @@ window.PROBLEM_TREE = {
    "id": "FIN-0091",
    "kind": "problem",
    "title": "Settlement is the only system of record (retire invoices, ledger, payouts)",
-   "status": "proposed",
+   "status": "done",
    "parent": "FIN-0090",
    "dependsOn": [],
    "classification": "partial",
@@ -6320,7 +6440,18 @@ window.PROBLEM_TREE = {
     "H-013"
    ],
    "verify": "",
-   "tests": [],
+   "tests": [
+    {
+     "file": "backend/src/integration-tests/finance/finance-m16.cases.ts",
+     "kind": "integration",
+     "gate": "backend-db",
+     "script": "test:integration:finance",
+     "cases": [
+      "FIN-0169 FIN-0040 FIN-0090 FIN-0091 COD settled through its settlement: it shows settled with the link, every way back is refused, the totals stay",
+      "FIN-0090 FIN-0091 FIN-0120 FIN-0122 FIN-0140 the settlement engine and both portals together: edit, cancel after issue, rebuild, settle, correct, export"
+     ]
+    }
+   ],
    "notes": "Switch-off goes live in the same release as settlements, so there is never a period without a system of record.",
    "depth": 2,
    "children": [
@@ -8062,12 +8193,8 @@ window.PROBLEM_TREE = {
     "FIN-0112",
     "FIN-0113"
    ],
-   "dependents": [
-    "FIN-0160"
-   ],
-   "waitingOn": [
-    "FIN-0090"
-   ],
+   "dependents": [],
+   "waitingOn": [],
    "rollup": {
     "proposed": 0,
     "analysing": 0,
@@ -8219,7 +8346,7 @@ window.PROBLEM_TREE = {
    "id": "FIN-0120",
    "kind": "area",
    "title": "Admin portal finance pages",
-   "status": "proposed",
+   "status": "done",
    "parent": "ROOT",
    "dependsOn": [
     "FIN-0090"
@@ -8237,7 +8364,26 @@ window.PROBLEM_TREE = {
    "decisions": [],
    "historicalRefs": [],
    "verify": "",
-   "tests": [],
+   "tests": [
+    {
+     "file": "backend/src/integration-tests/finance/finance-m16.cases.ts",
+     "kind": "integration",
+     "gate": "backend-db",
+     "script": "test:integration:finance",
+     "cases": [
+      "FIN-0167 FIN-0160 FIN-0020 FIN-0120 FIN-0140 positive example: 10 x 10 USD COD, charges 60, net 40 (client) / -40 (admin), margin 10",
+      "FIN-0090 FIN-0091 FIN-0120 FIN-0122 FIN-0140 the settlement engine and both portals together: edit, cancel after issue, rebuild, settle, correct, export"
+     ]
+    },
+    {
+     "file": "frontend/e2e/flows/m16-scenarios.spec.ts",
+     "kind": "e2e",
+     "gate": "e2e",
+     "cases": [
+      "FIN-0167 FIN-0160 FIN-0090 FIN-0120 FIN-0122 FIN-0140 positive example: 10 orders of 10 USD COD, charges 60, net 40 for the client and -40 for the admin"
+     ]
+    }
+   ],
    "notes": "",
    "depth": 1,
    "children": [
@@ -8248,16 +8394,14 @@ window.PROBLEM_TREE = {
     "FIN-0130"
    ],
    "dependents": [],
-   "waitingOn": [
-    "FIN-0090"
-   ],
+   "waitingOn": [],
    "rollup": {
     "proposed": 0,
     "analysing": 0,
     "needs-decision": 0,
     "ready": 0,
-    "in-progress": 1,
-    "done": 9,
+    "in-progress": 0,
+    "done": 10,
     "dropped": 0
    }
   },
@@ -8348,7 +8492,7 @@ window.PROBLEM_TREE = {
    "id": "FIN-0122",
    "kind": "problem",
    "title": "Admin settlement pages",
-   "status": "proposed",
+   "status": "done",
    "parent": "FIN-0120",
    "dependsOn": [],
    "classification": "missing",
@@ -8361,7 +8505,25 @@ window.PROBLEM_TREE = {
    "decisions": [],
    "historicalRefs": [],
    "verify": "",
-   "tests": [],
+   "tests": [
+    {
+     "file": "backend/src/integration-tests/finance/finance-m16.cases.ts",
+     "kind": "integration",
+     "gate": "backend-db",
+     "script": "test:integration:finance",
+     "cases": [
+      "FIN-0090 FIN-0091 FIN-0120 FIN-0122 FIN-0140 the settlement engine and both portals together: edit, cancel after issue, rebuild, settle, correct, export"
+     ]
+    },
+    {
+     "file": "frontend/e2e/flows/m16-scenarios.spec.ts",
+     "kind": "e2e",
+     "gate": "e2e",
+     "cases": [
+      "FIN-0167 FIN-0160 FIN-0090 FIN-0120 FIN-0122 FIN-0140 positive example: 10 orders of 10 USD COD, charges 60, net 40 for the client and -40 for the admin"
+     ]
+    }
+   ],
    "notes": "",
    "depth": 2,
    "children": [
@@ -8969,7 +9131,7 @@ window.PROBLEM_TREE = {
    "id": "FIN-0130",
    "kind": "leaf",
    "title": "Retire obsolete admin finance pages",
-   "status": "in-progress",
+   "status": "done",
    "parent": "FIN-0120",
    "dependsOn": [
     "FIN-0091",
@@ -9020,16 +9182,14 @@ window.PROBLEM_TREE = {
    "depth": 2,
    "children": [],
    "dependents": [],
-   "waitingOn": [
-    "FIN-0091"
-   ],
+   "waitingOn": [],
    "rollup": {
     "proposed": 0,
     "analysing": 0,
     "needs-decision": 0,
     "ready": 0,
-    "in-progress": 1,
-    "done": 0,
+    "in-progress": 0,
+    "done": 1,
     "dropped": 0
    }
   },
@@ -9037,7 +9197,7 @@ window.PROBLEM_TREE = {
    "id": "FIN-0140",
    "kind": "area",
    "title": "Client portal finance pages",
-   "status": "proposed",
+   "status": "done",
    "parent": "ROOT",
    "dependsOn": [
     "FIN-0090",
@@ -9055,7 +9215,26 @@ window.PROBLEM_TREE = {
    "decisions": [],
    "historicalRefs": [],
    "verify": "",
-   "tests": [],
+   "tests": [
+    {
+     "file": "backend/src/integration-tests/finance/finance-m16.cases.ts",
+     "kind": "integration",
+     "gate": "backend-db",
+     "script": "test:integration:finance",
+     "cases": [
+      "FIN-0167 FIN-0160 FIN-0020 FIN-0120 FIN-0140 positive example: 10 x 10 USD COD, charges 60, net 40 (client) / -40 (admin), margin 10",
+      "FIN-0090 FIN-0091 FIN-0120 FIN-0122 FIN-0140 the settlement engine and both portals together: edit, cancel after issue, rebuild, settle, correct, export"
+     ]
+    },
+    {
+     "file": "frontend/e2e/flows/m16-scenarios.spec.ts",
+     "kind": "e2e",
+     "gate": "e2e",
+     "cases": [
+      "FIN-0167 FIN-0160 FIN-0090 FIN-0120 FIN-0122 FIN-0140 positive example: 10 orders of 10 USD COD, charges 60, net 40 for the client and -40 for the admin"
+     ]
+    }
+   ],
    "notes": "",
    "depth": 1,
    "children": [
@@ -9066,16 +9245,14 @@ window.PROBLEM_TREE = {
     "FIN-0145"
    ],
    "dependents": [],
-   "waitingOn": [
-    "FIN-0090"
-   ],
+   "waitingOn": [],
    "rollup": {
     "proposed": 0,
     "analysing": 0,
     "needs-decision": 0,
     "ready": 0,
-    "in-progress": 1,
-    "done": 4,
+    "in-progress": 0,
+    "done": 5,
     "dropped": 0
    }
   },
@@ -9401,7 +9578,7 @@ window.PROBLEM_TREE = {
    "id": "FIN-0145",
    "kind": "leaf",
    "title": "Retire client invoices and finances (payout) pages",
-   "status": "in-progress",
+   "status": "done",
    "parent": "FIN-0140",
    "dependsOn": [
     "FIN-0091",
@@ -9449,16 +9626,14 @@ window.PROBLEM_TREE = {
    "depth": 2,
    "children": [],
    "dependents": [],
-   "waitingOn": [
-    "FIN-0091"
-   ],
+   "waitingOn": [],
    "rollup": {
     "proposed": 0,
     "analysing": 0,
     "needs-decision": 0,
     "ready": 0,
-    "in-progress": 1,
-    "done": 0,
+    "in-progress": 0,
+    "done": 1,
     "dropped": 0
    }
   },
@@ -9466,7 +9641,7 @@ window.PROBLEM_TREE = {
    "id": "FIN-0150",
    "kind": "area",
    "title": "Resource volume: reserved and consumed",
-   "status": "proposed",
+   "status": "done",
    "parent": "ROOT",
    "dependsOn": [
     "FIN-0010"
@@ -9492,9 +9667,7 @@ window.PROBLEM_TREE = {
     "FIN-0153"
    ],
    "dependents": [],
-   "waitingOn": [
-    "FIN-0010"
-   ],
+   "waitingOn": [],
    "rollup": {
     "proposed": 0,
     "analysing": 0,
@@ -9701,7 +9874,7 @@ window.PROBLEM_TREE = {
    "id": "FIN-0195",
    "kind": "area",
    "title": "Permanent deletion of cancelled orders",
-   "status": "proposed",
+   "status": "done",
    "parent": "ROOT",
    "dependsOn": [
     "FIN-0077",
@@ -9720,7 +9893,17 @@ window.PROBLEM_TREE = {
    "decisions": [],
    "historicalRefs": [],
    "verify": "",
-   "tests": [],
+   "tests": [
+    {
+     "file": "backend/src/integration-tests/finance/finance-m16.cases.ts",
+     "kind": "integration",
+     "gate": "backend-db",
+     "script": "test:integration:finance",
+     "cases": [
+      "FIN-0165 FIN-0077 FIN-0195 cancel and revert: nothing reaches a settlement, stock returns once, and a deletion leaves one archive record"
+     ]
+    }
+   ],
    "notes": "",
    "depth": 1,
    "children": [
@@ -9729,9 +9912,7 @@ window.PROBLEM_TREE = {
     "FIN-0191"
    ],
    "dependents": [],
-   "waitingOn": [
-    "FIN-0077"
-   ],
+   "waitingOn": [],
    "rollup": {
     "proposed": 0,
     "analysing": 0,
@@ -10084,7 +10265,7 @@ window.PROBLEM_TREE = {
    "historicalRefs": [],
    "verify": "",
    "tests": [],
-   "notes": "",
+   "notes": "Open after Milestone 16 only because of FIN-0219 and FIN-0220, assigned to the follow-up shipment-movement work (docs/issues/REMAINING-WORK-AGREED.md, section 3.3).",
    "depth": 1,
    "children": [
     "FIN-0199",
@@ -10101,9 +10282,7 @@ window.PROBLEM_TREE = {
     "FIN-0206"
    ],
    "dependents": [],
-   "waitingOn": [
-    "FIN-0077"
-   ],
+   "waitingOn": [],
    "rollup": {
     "proposed": 0,
     "analysing": 2,
@@ -10723,7 +10902,7 @@ window.PROBLEM_TREE = {
    "historicalRefs": [],
    "verify": "Unit tests (gate backend) for the rule: scheduler not registered / no status writes from polling.",
    "tests": [],
-   "notes": "",
+   "notes": "Not built in Milestone 16; assigned to the follow-up shipment-movement work (docs/issues/REMAINING-WORK-AGREED.md, section 3.3). One of the only two blockers of FIN-0198 and ROOT.",
    "depth": 2,
    "children": [],
    "dependents": [],
@@ -10766,7 +10945,7 @@ window.PROBLEM_TREE = {
    "historicalRefs": [],
    "verify": "Finance database suite (gate backend-db, FIN-0007) + browser check.",
    "tests": [],
-   "notes": "",
+   "notes": "Not built in Milestone 16; assigned to the follow-up shipment-movement work (docs/issues/REMAINING-WORK-AGREED.md, section 3.3). One of the only two blockers of FIN-0198 and ROOT.",
    "depth": 2,
    "children": [],
    "dependents": [],
@@ -11020,11 +11199,10 @@ window.PROBLEM_TREE = {
    "id": "FIN-0160",
    "kind": "area",
    "title": "End-to-end scenarios across entry points",
-   "status": "proposed",
+   "status": "done",
    "parent": "ROOT",
    "dependsOn": [
     "FIN-0090",
-    "FIN-0110",
     "FIN-0091"
    ],
    "classification": "missing",
@@ -11037,7 +11215,40 @@ window.PROBLEM_TREE = {
    "decisions": [],
    "historicalRefs": [],
    "verify": "",
-   "tests": [],
+   "tests": [
+    {
+     "file": "backend/src/integration-tests/finance/finance-m16.cases.ts",
+     "kind": "integration",
+     "gate": "backend-db",
+     "script": "test:integration:finance",
+     "cases": [
+      "FIN-0161 return after delivery: the Available COD is cancelled, the fees are charged once with no COD fee",
+      "FIN-0162 reverted return: delivered again, one active COD with its history, no double fee",
+      "FIN-0163 reverted delivery: the invalid COD is in no total; delivered again there is one active COD",
+      "FIN-0164 late or repeated webhooks: one COD, the order stays delivered and the carrier cost never goes back",
+      "FIN-0165 FIN-0077 FIN-0195 cancel and revert: nothing reaches a settlement, stock returns once, and a deletion leaves one archive record",
+      "FIN-0166 an order that becomes eligible after its subscription was settled joins the next settlement; the subscription is not charged again",
+      "FIN-0167 FIN-0160 FIN-0020 FIN-0120 FIN-0140 positive example: 10 x 10 USD COD, charges 60, net 40 (client) / -40 (admin), margin 10",
+      "FIN-0168 negative example: everything returned, the client owes the fees and the subscription",
+      "FIN-0169 FIN-0040 FIN-0090 FIN-0091 COD settled through its settlement: it shows settled with the link, every way back is refused, the totals stay"
+     ]
+    },
+    {
+     "file": "frontend/e2e/flows/m16-scenarios.spec.ts",
+     "kind": "e2e",
+     "gate": "e2e",
+     "cases": [
+      "FIN-0161 FIN-0040 return after delivery: the COD is cancelled, fees once, no COD fee; client owes 14 in both portals",
+      "FIN-0162 reverted return: \"Rollback to Out for Delivery\", delivered again, one COD, no double fee",
+      "FIN-0163 \"Revert delivery\": the invalid COD is not offered; delivered again it settles once",
+      "FIN-0164 a repeated and a late carrier webhook: one COD, the order stays Delivered",
+      "FIN-0165 FIN-0077 \"Cancel order\" after dispatch: nothing reaches the settlement; \"Revert cancellation\" brings the order back",
+      "FIN-0166 FIN-0169 a COD that turns Available after the subscription was settled joins the next settlement; the settled COD is locked",
+      "FIN-0167 FIN-0160 FIN-0090 FIN-0120 FIN-0122 FIN-0140 positive example: 10 orders of 10 USD COD, charges 60, net 40 for the client and -40 for the admin",
+      "FIN-0168 negative example: every order came back; the client owes 22"
+     ]
+    }
+   ],
    "notes": "",
    "depth": 1,
    "children": [
@@ -11052,17 +11263,14 @@ window.PROBLEM_TREE = {
     "FIN-0168"
    ],
    "dependents": [],
-   "waitingOn": [
-    "FIN-0090",
-    "FIN-0091"
-   ],
+   "waitingOn": [],
    "rollup": {
     "proposed": 0,
-    "analysing": 9,
+    "analysing": 0,
     "needs-decision": 0,
     "ready": 0,
     "in-progress": 0,
-    "done": 0,
+    "done": 9,
     "dropped": 0
    }
   },
@@ -11070,7 +11278,7 @@ window.PROBLEM_TREE = {
    "id": "FIN-0161",
    "kind": "leaf",
    "title": "Scenario: Return after delivery",
-   "status": "analysing",
+   "status": "done",
    "parent": "FIN-0160",
    "dependsOn": [
     "FIN-0046",
@@ -11094,7 +11302,25 @@ window.PROBLEM_TREE = {
    "decisions": [],
    "historicalRefs": [],
    "verify": "Finance database suite (gate backend-db, FIN-0007) end-to-end test.",
-   "tests": [],
+   "tests": [
+    {
+     "file": "backend/src/integration-tests/finance/finance-m16.cases.ts",
+     "kind": "integration",
+     "gate": "backend-db",
+     "script": "test:integration:finance",
+     "cases": [
+      "FIN-0161 return after delivery: the Available COD is cancelled, the fees are charged once with no COD fee"
+     ]
+    },
+    {
+     "file": "frontend/e2e/flows/m16-scenarios.spec.ts",
+     "kind": "e2e",
+     "gate": "e2e",
+     "cases": [
+      "FIN-0161 FIN-0040 return after delivery: the COD is cancelled, fees once, no COD fee; client owes 14 in both portals"
+     ]
+    }
+   ],
    "notes": "",
    "depth": 2,
    "children": [],
@@ -11102,11 +11328,11 @@ window.PROBLEM_TREE = {
    "waitingOn": [],
    "rollup": {
     "proposed": 0,
-    "analysing": 1,
+    "analysing": 0,
     "needs-decision": 0,
     "ready": 0,
     "in-progress": 0,
-    "done": 0,
+    "done": 1,
     "dropped": 0
    }
   },
@@ -11114,7 +11340,7 @@ window.PROBLEM_TREE = {
    "id": "FIN-0162",
    "kind": "leaf",
    "title": "Scenario: Reverted return",
-   "status": "analysing",
+   "status": "done",
    "parent": "FIN-0160",
    "dependsOn": [
     "FIN-0048"
@@ -11137,7 +11363,25 @@ window.PROBLEM_TREE = {
    "decisions": [],
    "historicalRefs": [],
    "verify": "Finance database suite (gate backend-db, FIN-0007) end-to-end test.",
-   "tests": [],
+   "tests": [
+    {
+     "file": "backend/src/integration-tests/finance/finance-m16.cases.ts",
+     "kind": "integration",
+     "gate": "backend-db",
+     "script": "test:integration:finance",
+     "cases": [
+      "FIN-0162 reverted return: delivered again, one active COD with its history, no double fee"
+     ]
+    },
+    {
+     "file": "frontend/e2e/flows/m16-scenarios.spec.ts",
+     "kind": "e2e",
+     "gate": "e2e",
+     "cases": [
+      "FIN-0162 reverted return: \"Rollback to Out for Delivery\", delivered again, one COD, no double fee"
+     ]
+    }
+   ],
    "notes": "",
    "depth": 2,
    "children": [],
@@ -11145,11 +11389,11 @@ window.PROBLEM_TREE = {
    "waitingOn": [],
    "rollup": {
     "proposed": 0,
-    "analysing": 1,
+    "analysing": 0,
     "needs-decision": 0,
     "ready": 0,
     "in-progress": 0,
-    "done": 0,
+    "done": 1,
     "dropped": 0
    }
   },
@@ -11157,7 +11401,7 @@ window.PROBLEM_TREE = {
    "id": "FIN-0163",
    "kind": "leaf",
    "title": "Scenario: Reverted delivery",
-   "status": "analysing",
+   "status": "done",
    "parent": "FIN-0160",
    "dependsOn": [
     "FIN-0044"
@@ -11180,7 +11424,25 @@ window.PROBLEM_TREE = {
    "decisions": [],
    "historicalRefs": [],
    "verify": "Finance database suite (gate backend-db, FIN-0007) end-to-end test.",
-   "tests": [],
+   "tests": [
+    {
+     "file": "backend/src/integration-tests/finance/finance-m16.cases.ts",
+     "kind": "integration",
+     "gate": "backend-db",
+     "script": "test:integration:finance",
+     "cases": [
+      "FIN-0163 reverted delivery: the invalid COD is in no total; delivered again there is one active COD"
+     ]
+    },
+    {
+     "file": "frontend/e2e/flows/m16-scenarios.spec.ts",
+     "kind": "e2e",
+     "gate": "e2e",
+     "cases": [
+      "FIN-0163 \"Revert delivery\": the invalid COD is not offered; delivered again it settles once"
+     ]
+    }
+   ],
    "notes": "",
    "depth": 2,
    "children": [],
@@ -11188,11 +11450,11 @@ window.PROBLEM_TREE = {
    "waitingOn": [],
    "rollup": {
     "proposed": 0,
-    "analysing": 1,
+    "analysing": 0,
     "needs-decision": 0,
     "ready": 0,
     "in-progress": 0,
-    "done": 0,
+    "done": 1,
     "dropped": 0
    }
   },
@@ -11200,7 +11462,7 @@ window.PROBLEM_TREE = {
    "id": "FIN-0164",
    "kind": "leaf",
    "title": "Scenario: Late or repeated webhook",
-   "status": "analysing",
+   "status": "done",
    "parent": "FIN-0160",
    "dependsOn": [
     "FIN-0041",
@@ -11224,7 +11486,25 @@ window.PROBLEM_TREE = {
    "decisions": [],
    "historicalRefs": [],
    "verify": "Finance database suite (gate backend-db, FIN-0007) end-to-end test.",
-   "tests": [],
+   "tests": [
+    {
+     "file": "backend/src/integration-tests/finance/finance-m16.cases.ts",
+     "kind": "integration",
+     "gate": "backend-db",
+     "script": "test:integration:finance",
+     "cases": [
+      "FIN-0164 late or repeated webhooks: one COD, the order stays delivered and the carrier cost never goes back"
+     ]
+    },
+    {
+     "file": "frontend/e2e/flows/m16-scenarios.spec.ts",
+     "kind": "e2e",
+     "gate": "e2e",
+     "cases": [
+      "FIN-0164 a repeated and a late carrier webhook: one COD, the order stays Delivered"
+     ]
+    }
+   ],
    "notes": "",
    "depth": 2,
    "children": [],
@@ -11232,11 +11512,11 @@ window.PROBLEM_TREE = {
    "waitingOn": [],
    "rollup": {
     "proposed": 0,
-    "analysing": 1,
+    "analysing": 0,
     "needs-decision": 0,
     "ready": 0,
     "in-progress": 0,
-    "done": 0,
+    "done": 1,
     "dropped": 0
    }
   },
@@ -11244,7 +11524,7 @@ window.PROBLEM_TREE = {
    "id": "FIN-0165",
    "kind": "leaf",
    "title": "Scenario: Cancel and revert across the transaction",
-   "status": "analysing",
+   "status": "done",
    "parent": "FIN-0160",
    "dependsOn": [
     "FIN-0184",
@@ -11273,7 +11553,25 @@ window.PROBLEM_TREE = {
    "decisions": [],
    "historicalRefs": [],
    "verify": "Finance database suite (gate backend-db, FIN-0007) end-to-end test.",
-   "tests": [],
+   "tests": [
+    {
+     "file": "backend/src/integration-tests/finance/finance-m16.cases.ts",
+     "kind": "integration",
+     "gate": "backend-db",
+     "script": "test:integration:finance",
+     "cases": [
+      "FIN-0165 FIN-0077 FIN-0195 cancel and revert: nothing reaches a settlement, stock returns once, and a deletion leaves one archive record"
+     ]
+    },
+    {
+     "file": "frontend/e2e/flows/m16-scenarios.spec.ts",
+     "kind": "e2e",
+     "gate": "e2e",
+     "cases": [
+      "FIN-0165 FIN-0077 \"Cancel order\" after dispatch: nothing reaches the settlement; \"Revert cancellation\" brings the order back"
+     ]
+    }
+   ],
    "notes": "",
    "depth": 2,
    "children": [],
@@ -11281,11 +11579,11 @@ window.PROBLEM_TREE = {
    "waitingOn": [],
    "rollup": {
     "proposed": 0,
-    "analysing": 1,
+    "analysing": 0,
     "needs-decision": 0,
     "ready": 0,
     "in-progress": 0,
-    "done": 0,
+    "done": 1,
     "dropped": 0
    }
   },
@@ -11293,7 +11591,7 @@ window.PROBLEM_TREE = {
    "id": "FIN-0166",
    "kind": "leaf",
    "title": "Scenario: Order eligible after its period's subscription was settled",
-   "status": "analysing",
+   "status": "done",
    "parent": "FIN-0160",
    "dependsOn": [
     "FIN-0082",
@@ -11317,7 +11615,25 @@ window.PROBLEM_TREE = {
    "decisions": [],
    "historicalRefs": [],
    "verify": "Finance database suite (gate backend-db, FIN-0007) end-to-end test.",
-   "tests": [],
+   "tests": [
+    {
+     "file": "backend/src/integration-tests/finance/finance-m16.cases.ts",
+     "kind": "integration",
+     "gate": "backend-db",
+     "script": "test:integration:finance",
+     "cases": [
+      "FIN-0166 an order that becomes eligible after its subscription was settled joins the next settlement; the subscription is not charged again"
+     ]
+    },
+    {
+     "file": "frontend/e2e/flows/m16-scenarios.spec.ts",
+     "kind": "e2e",
+     "gate": "e2e",
+     "cases": [
+      "FIN-0166 FIN-0169 a COD that turns Available after the subscription was settled joins the next settlement; the settled COD is locked"
+     ]
+    }
+   ],
    "notes": "",
    "depth": 2,
    "children": [],
@@ -11325,11 +11641,11 @@ window.PROBLEM_TREE = {
    "waitingOn": [],
    "rollup": {
     "proposed": 0,
-    "analysing": 1,
+    "analysing": 0,
     "needs-decision": 0,
     "ready": 0,
     "in-progress": 0,
-    "done": 0,
+    "done": 1,
     "dropped": 0
    }
   },
@@ -11337,7 +11653,7 @@ window.PROBLEM_TREE = {
    "id": "FIN-0167",
    "kind": "leaf",
    "title": "Scenario: Positive example from the target",
-   "status": "analysing",
+   "status": "done",
    "parent": "FIN-0160",
    "dependsOn": [
     "FIN-0097",
@@ -11361,7 +11677,25 @@ window.PROBLEM_TREE = {
    "decisions": [],
    "historicalRefs": [],
    "verify": "Finance database suite (gate backend-db, FIN-0007) end-to-end test.",
-   "tests": [],
+   "tests": [
+    {
+     "file": "backend/src/integration-tests/finance/finance-m16.cases.ts",
+     "kind": "integration",
+     "gate": "backend-db",
+     "script": "test:integration:finance",
+     "cases": [
+      "FIN-0167 FIN-0160 FIN-0020 FIN-0120 FIN-0140 positive example: 10 x 10 USD COD, charges 60, net 40 (client) / -40 (admin), margin 10"
+     ]
+    },
+    {
+     "file": "frontend/e2e/flows/m16-scenarios.spec.ts",
+     "kind": "e2e",
+     "gate": "e2e",
+     "cases": [
+      "FIN-0167 FIN-0160 FIN-0090 FIN-0120 FIN-0122 FIN-0140 positive example: 10 orders of 10 USD COD, charges 60, net 40 for the client and -40 for the admin"
+     ]
+    }
+   ],
    "notes": "",
    "depth": 2,
    "children": [],
@@ -11369,11 +11703,11 @@ window.PROBLEM_TREE = {
    "waitingOn": [],
    "rollup": {
     "proposed": 0,
-    "analysing": 1,
+    "analysing": 0,
     "needs-decision": 0,
     "ready": 0,
     "in-progress": 0,
-    "done": 0,
+    "done": 1,
     "dropped": 0
    }
   },
@@ -11381,7 +11715,7 @@ window.PROBLEM_TREE = {
    "id": "FIN-0169",
    "kind": "leaf",
    "title": "Scenario: COD settled through its settlement",
-   "status": "analysing",
+   "status": "done",
    "parent": "FIN-0160",
    "dependsOn": [
     "FIN-0105"
@@ -11404,7 +11738,25 @@ window.PROBLEM_TREE = {
    "decisions": [],
    "historicalRefs": [],
    "verify": "Finance database suite (gate backend-db, FIN-0007) end-to-end test.",
-   "tests": [],
+   "tests": [
+    {
+     "file": "backend/src/integration-tests/finance/finance-m16.cases.ts",
+     "kind": "integration",
+     "gate": "backend-db",
+     "script": "test:integration:finance",
+     "cases": [
+      "FIN-0169 FIN-0040 FIN-0090 FIN-0091 COD settled through its settlement: it shows settled with the link, every way back is refused, the totals stay"
+     ]
+    },
+    {
+     "file": "frontend/e2e/flows/m16-scenarios.spec.ts",
+     "kind": "e2e",
+     "gate": "e2e",
+     "cases": [
+      "FIN-0166 FIN-0169 a COD that turns Available after the subscription was settled joins the next settlement; the settled COD is locked"
+     ]
+    }
+   ],
    "notes": "",
    "depth": 2,
    "children": [],
@@ -11412,11 +11764,11 @@ window.PROBLEM_TREE = {
    "waitingOn": [],
    "rollup": {
     "proposed": 0,
-    "analysing": 1,
+    "analysing": 0,
     "needs-decision": 0,
     "ready": 0,
     "in-progress": 0,
-    "done": 0,
+    "done": 1,
     "dropped": 0
    }
   },
@@ -11424,7 +11776,7 @@ window.PROBLEM_TREE = {
    "id": "FIN-0168",
    "kind": "leaf",
    "title": "Scenario: Negative example: everything returned",
-   "status": "analysing",
+   "status": "done",
    "parent": "FIN-0160",
    "dependsOn": [
     "FIN-0097",
@@ -11448,7 +11800,25 @@ window.PROBLEM_TREE = {
    "decisions": [],
    "historicalRefs": [],
    "verify": "Finance database suite (gate backend-db, FIN-0007) end-to-end test.",
-   "tests": [],
+   "tests": [
+    {
+     "file": "backend/src/integration-tests/finance/finance-m16.cases.ts",
+     "kind": "integration",
+     "gate": "backend-db",
+     "script": "test:integration:finance",
+     "cases": [
+      "FIN-0168 negative example: everything returned, the client owes the fees and the subscription"
+     ]
+    },
+    {
+     "file": "frontend/e2e/flows/m16-scenarios.spec.ts",
+     "kind": "e2e",
+     "gate": "e2e",
+     "cases": [
+      "FIN-0168 negative example: every order came back; the client owes 22"
+     ]
+    }
+   ],
    "notes": "",
    "depth": 2,
    "children": [],
@@ -11456,11 +11826,11 @@ window.PROBLEM_TREE = {
    "waitingOn": [],
    "rollup": {
     "proposed": 0,
-    "analysing": 1,
+    "analysing": 0,
     "needs-decision": 0,
     "ready": 0,
     "in-progress": 0,
-    "done": 0,
+    "done": 1,
     "dropped": 0
    }
   }

@@ -1330,3 +1330,15 @@ Rules:
   Tests of the off case set the flag false explicitly. Replaces D-123 and the "off unless turned on"
   part of D-070 item 1. The historical data conversion stays a separate job (PLAN section 9, D-124).
 - Approved by / date: the owner, relayed by the leader session, 2026-12-04.
+
+## D-130 Milestone 16: how the scenarios are proven and what stays open
+- Status: approved
+- Date proposed: 2026-12-04
+- Tree nodes: FIN-0160, FIN-0161, FIN-0162, FIN-0163, FIN-0164, FIN-0165, FIN-0166, FIN-0167, FIN-0168, FIN-0169
+- Decision: (1) every scenario in the finance database suite boots the whole application and drives it
+  over HTTP, as the buttons, the client portal and the carrier do; the only direct write is the carrier
+  shipment row that only a live carrier creates. (2) FIN-0219 and FIN-0220 are not built in Milestone
+  16; area FIN-0198 and the root stay open with those two leaves as the only blockers, assigned to the
+  follow-up shipment-movement work (`docs/issues/REMAINING-WORK-AGREED.md`, section 3.3). (3) The
+  dropped area FIN-0110 is removed from the dependencies of FIN-0160.
+- Approved by / date: delegated (D-024); part (2) confirmed by the leader session, 2026-12-04.
