@@ -112,10 +112,14 @@ export type EligibleItem = {
   sourceId: string;
   lineType: string;
   description: string;
-  codAmount: string;
-  fulfillmentFee: string;
-  shippingFee: string;
-  codFee: string;
+  occurredAt?: string;
+  codAmount?: string | number;
+  fulfillmentFee?: string | number;
+  shippingFee?: string | number;
+  codFee?: string | number;
+  subscriptionFee?: string | number;
+  /** Milestone 9 flags, e.g. `fee_not_fixed` (D-108: the builder leaves those out). */
+  ruleSnapshot?: { flags?: string[] } & Record<string, unknown>;
 };
 
 type Bucket = { amount: string; count: number };
@@ -171,8 +175,10 @@ export const SettlementsApi = {
     const r = await api.get<Blob>(`/finance/settlements/${id}/export`, { params: { format }, responseType: 'blob' });
     saveBlob(r.data, `settlement-${number}.${format}`);
   },
-  create(body: { companyId: string; periodFrom?: string; periodTo?: string; notes?: string }) {
-    return api.post<SettlementDetail>('/finance/settlements', body).then((r) => r.data);
+  create(body: { companyId: string; periodFrom?: string; periodTo?: string; notes?: string; build?: boolean }) {
+    return api
+      .post<SettlementDetail & { built?: { added: number; skippedWithoutPrice: number } }>('/finance/settlements', body)
+      .then((r) => r.data);
   },
   addCustomLine(id: string, body: { description: string; amount: string; reason: string }) {
     return api.post<SettlementDetail>(`/finance/settlements/${id}/custom-lines`, body).then((r) => r.data);

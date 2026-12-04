@@ -49,14 +49,26 @@ export function SettlementsPage() {
   const companiesQuery = useQuery({ queryKey: ['companies', 'settlements'], queryFn: () => CompaniesApi.list() });
 
   const create = useMutation({
-    mutationFn: () =>
+    // FIN-0094: "Build from eligible items" fills the draft with every eligible item (D-107).
+    mutationFn: (build: boolean) =>
       SettlementsApi.create({
         companyId: newCompanyId,
         periodFrom: periodFrom || undefined,
         periodTo: periodTo || undefined,
+        build: build || undefined,
       }),
     onSuccess: (s) => {
-      toast.success(t(`Draft ${s.number} created.`, `تم إنشاء المسودة ${s.number}.`));
+      if (s.built) {
+        const left = s.built.skippedWithoutPrice;
+        toast.success(
+          t(
+            `Draft ${s.number} built with ${s.built.added} item(s)${left ? `; ${left} left out (fee not fixed)` : ''}.`,
+            `تم بناء المسودة ${s.number} بعدد ${s.built.added} عنصر${left ? `؛ استُبعد ${left} (الرسوم غير مثبتة)` : ''}.`,
+          ),
+        );
+      } else {
+        toast.success(t(`Draft ${s.number} created.`, `تم إنشاء المسودة ${s.number}.`));
+      }
       navigate(`/finance/settlements/${s.id}`);
     },
     onError: (err) => toast.error(apiErrorMessage(err, t('Could not create the draft.', 'تعذر إنشاء المسودة.'))),
@@ -116,8 +128,18 @@ export function SettlementsPage() {
               {t('To', 'إلى')}
               <input type="date" className="rounded-md border border-border-subtle bg-surface px-2 py-1" value={periodTo} onChange={(e) => setPeriodTo(e.target.value)} />
             </label>
-            <Button type="button" data-testid="settlement-create" disabled={!newCompanyId || create.isPending} onClick={() => create.mutate()}>
+            <Button type="button" data-testid="settlement-create" disabled={!newCompanyId || create.isPending} onClick={() => create.mutate(false)}>
               {t('New draft', 'مسودة جديدة')}
+            </Button>
+            <Button
+              type="button"
+              variant="secondary"
+              data-testid="settlement-build"
+              disabled={!newCompanyId || create.isPending}
+              title={t('A draft with every eligible item of the client in the period', 'مسودة بكل العناصر المؤهلة للعميل في الفترة')}
+              onClick={() => create.mutate(true)}
+            >
+              {t('Build from eligible items', 'بناء من العناصر المؤهلة')}
             </Button>
           </div>
         </Card>

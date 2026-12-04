@@ -56,11 +56,11 @@ window.PROBLEM_TREE = {
    "waitingOn": [],
    "rollup": {
     "proposed": 0,
-    "analysing": 33,
+    "analysing": 32,
     "needs-decision": 0,
     "ready": 0,
-    "in-progress": 20,
-    "done": 85,
+    "in-progress": 5,
+    "done": 101,
     "dropped": 6
    }
   },
@@ -5978,11 +5978,11 @@ window.PROBLEM_TREE = {
    ],
    "rollup": {
     "proposed": 0,
-    "analysing": 6,
+    "analysing": 5,
     "needs-decision": 0,
     "ready": 0,
-    "in-progress": 14,
-    "done": 2,
+    "in-progress": 3,
+    "done": 14,
     "dropped": 0
    }
   },
@@ -6512,7 +6512,7 @@ window.PROBLEM_TREE = {
    "id": "FIN-0094",
    "kind": "leaf",
    "title": "Draft builder per client with optional period",
-   "status": "analysing",
+   "status": "done",
    "parent": "FIN-0090",
    "dependsOn": [
     "FIN-0093",
@@ -6540,10 +6540,53 @@ window.PROBLEM_TREE = {
      "text": "Per client, optional date period."
     }
    ],
-   "decisions": [],
+   "decisions": [
+    "D-107",
+    "D-108",
+    "D-110"
+   ],
    "historicalRefs": [],
    "verify": "Finance database suite (gate backend-db, FIN-0007).",
-   "tests": [],
+   "tests": [
+    {
+     "file": "backend/src/modules/settlements/settlements.m10b.unit.spec.ts",
+     "kind": "unit",
+     "gate": "backend",
+     "cases": [
+      "FIN-0094 the builder takes every eligible item and leaves out one whose fee is not fixed",
+      "FIN-0094 a settlement period includes its last day: eligibility gets the next day as its exclusive end",
+      "FIN-0094 the app injects Milestone 9 eligibility as the settlement source",
+      "FIN-0094 many items are resolved with one eligibility read when the source supports it"
+     ]
+    },
+    {
+     "file": "backend/src/integration-tests/finance/finance-m10b.cases.ts",
+     "kind": "integration",
+     "gate": "backend-db",
+     "script": "test:integration:finance",
+     "cases": [
+      "FIN-0094 building a draft adds every eligible item at its fixed price, leaves out an unpriced one, and never adds an item twice",
+      "FIN-0094 the period takes the items that became eligible in it, its last day included"
+     ]
+    },
+    {
+     "file": "frontend/src/components/finance/m10b-draft-builder.unit.spec.tsx",
+     "kind": "unit",
+     "gate": "frontend",
+     "cases": [
+      "FIN-0094 the list page offers \"Build from eligible items\" next to an empty \"New draft\"",
+      "FIN-0094 the API sends build only when asked"
+     ]
+    },
+    {
+     "file": "frontend/e2e/flows/m10b-draft-builder.spec.ts",
+     "kind": "e2e",
+     "gate": "e2e",
+     "cases": [
+      "FIN-0094 FIN-0095 building a draft adds the Available COD order at its fixed price; a removed line is ready to settle again"
+     ]
+    }
+   ],
    "notes": "",
    "depth": 2,
    "children": [],
@@ -6556,11 +6599,11 @@ window.PROBLEM_TREE = {
    "waitingOn": [],
    "rollup": {
     "proposed": 0,
-    "analysing": 1,
+    "analysing": 0,
     "needs-decision": 0,
     "ready": 0,
     "in-progress": 0,
-    "done": 0,
+    "done": 1,
     "dropped": 0
    }
   },
@@ -6568,7 +6611,7 @@ window.PROBLEM_TREE = {
    "id": "FIN-0095",
    "kind": "leaf",
    "title": "Admin adds and removes eligible lines",
-   "status": "in-progress",
+   "status": "done",
    "parent": "FIN-0090",
    "dependsOn": [
     "FIN-0094"
@@ -6595,7 +6638,8 @@ window.PROBLEM_TREE = {
     }
    ],
    "decisions": [
-    "D-070"
+    "D-070",
+    "D-107"
    ],
    "historicalRefs": [],
    "verify": "Finance database suite (gate backend-db, FIN-0007).",
@@ -6616,6 +6660,31 @@ window.PROBLEM_TREE = {
      "cases": [
       "FIN-0095 FIN-0100 a line removed with a reason leaves the totals; an Issued settlement is cancelled with a reason"
      ]
+    },
+    {
+     "file": "backend/src/integration-tests/finance/finance-m10b.cases.ts",
+     "kind": "integration",
+     "gate": "backend-db",
+     "script": "test:integration:finance",
+     "cases": [
+      "FIN-0095 FIN-0105 FIN-0106 a removed line is ready to settle again; settling settles the COD and the cycle, never again eligible"
+     ]
+    },
+    {
+     "file": "frontend/src/components/finance/m10b-draft-builder.unit.spec.tsx",
+     "kind": "unit",
+     "gate": "frontend",
+     "cases": [
+      "FIN-0095 the panel lists amounts, flags an item whose fee is not fixed, and can select all"
+     ]
+    },
+    {
+     "file": "frontend/e2e/flows/m10b-draft-builder.spec.ts",
+     "kind": "e2e",
+     "gate": "e2e",
+     "cases": [
+      "FIN-0094 FIN-0095 building a draft adds the Available COD order at its fixed price; a removed line is ready to settle again"
+     ]
     }
    ],
    "notes": "",
@@ -6626,16 +6695,14 @@ window.PROBLEM_TREE = {
     "FIN-0104",
     "FIN-0106"
    ],
-   "waitingOn": [
-    "FIN-0094"
-   ],
+   "waitingOn": [],
    "rollup": {
     "proposed": 0,
     "analysing": 0,
     "needs-decision": 0,
     "ready": 0,
-    "in-progress": 1,
-    "done": 0,
+    "in-progress": 0,
+    "done": 1,
     "dropped": 0
    }
   },
@@ -6704,7 +6771,6 @@ window.PROBLEM_TREE = {
     "FIN-0099"
    ],
    "waitingOn": [
-    "FIN-0094",
     "FIN-0186"
    ],
    "rollup": {
@@ -6721,7 +6787,7 @@ window.PROBLEM_TREE = {
    "id": "FIN-0097",
    "kind": "leaf",
    "title": "Net calculation and sign convention",
-   "status": "in-progress",
+   "status": "done",
    "parent": "FIN-0090",
    "dependsOn": [
     "FIN-0094",
@@ -6750,7 +6816,8 @@ window.PROBLEM_TREE = {
     }
    ],
    "decisions": [
-    "D-070"
+    "D-070",
+    "D-109"
    ],
    "historicalRefs": [],
    "verify": "Unit tests (gate backend) for the rule with the $40 and all-returned examples.",
@@ -6800,16 +6867,14 @@ window.PROBLEM_TREE = {
     "FIN-0167",
     "FIN-0168"
    ],
-   "waitingOn": [
-    "FIN-0094"
-   ],
+   "waitingOn": [],
    "rollup": {
     "proposed": 0,
     "analysing": 0,
     "needs-decision": 0,
     "ready": 0,
-    "in-progress": 1,
-    "done": 0,
+    "in-progress": 0,
+    "done": 1,
     "dropped": 0
    }
   },
@@ -6817,7 +6882,7 @@ window.PROBLEM_TREE = {
    "id": "FIN-0098",
    "kind": "leaf",
    "title": "Lifecycle Draft -> Issued -> Settled, immutable when settled",
-   "status": "in-progress",
+   "status": "done",
    "parent": "FIN-0090",
    "dependsOn": [
     "FIN-0097",
@@ -6840,7 +6905,8 @@ window.PROBLEM_TREE = {
     }
    ],
    "decisions": [
-    "D-070"
+    "D-070",
+    "D-109"
    ],
    "historicalRefs": [],
    "verify": "Finance database suite (gate backend-db, FIN-0007): every mutation on a Settled settlement is refused.",
@@ -6895,16 +6961,14 @@ window.PROBLEM_TREE = {
     "FIN-0105",
     "FIN-0141"
    ],
-   "waitingOn": [
-    "FIN-0097"
-   ],
+   "waitingOn": [],
    "rollup": {
     "proposed": 0,
     "analysing": 0,
     "needs-decision": 0,
     "ready": 0,
-    "in-progress": 1,
-    "done": 0,
+    "in-progress": 0,
+    "done": 1,
     "dropped": 0
    }
   },
@@ -6954,7 +7018,6 @@ window.PROBLEM_TREE = {
    "children": [],
    "dependents": [],
    "waitingOn": [
-    "FIN-0098",
     "FIN-0096"
    ],
    "rollup": {
@@ -6971,7 +7034,7 @@ window.PROBLEM_TREE = {
    "id": "FIN-0100",
    "kind": "leaf",
    "title": "Cancelling an Issued settlement",
-   "status": "in-progress",
+   "status": "done",
    "parent": "FIN-0090",
    "dependsOn": [
     "FIN-0098"
@@ -6991,7 +7054,8 @@ window.PROBLEM_TREE = {
     }
    ],
    "decisions": [
-    "D-070"
+    "D-070",
+    "D-109"
    ],
    "historicalRefs": [],
    "verify": "Finance database suite (gate backend-db, FIN-0007).",
@@ -7018,16 +7082,14 @@ window.PROBLEM_TREE = {
    "depth": 2,
    "children": [],
    "dependents": [],
-   "waitingOn": [
-    "FIN-0098"
-   ],
+   "waitingOn": [],
    "rollup": {
     "proposed": 0,
     "analysing": 0,
     "needs-decision": 0,
     "ready": 0,
-    "in-progress": 1,
-    "done": 0,
+    "in-progress": 0,
+    "done": 1,
     "dropped": 0
    }
   },
@@ -7035,7 +7097,7 @@ window.PROBLEM_TREE = {
    "id": "FIN-0101",
    "kind": "leaf",
    "title": "Undoing a wrong \"Settled\"",
-   "status": "in-progress",
+   "status": "done",
    "parent": "FIN-0090",
    "dependsOn": [
     "FIN-0098"
@@ -7055,7 +7117,8 @@ window.PROBLEM_TREE = {
     }
    ],
    "decisions": [
-    "D-070"
+    "D-070",
+    "D-109"
    ],
    "historicalRefs": [],
    "verify": "Finance database suite (gate backend-db, FIN-0007).",
@@ -7073,16 +7136,14 @@ window.PROBLEM_TREE = {
    "depth": 2,
    "children": [],
    "dependents": [],
-   "waitingOn": [
-    "FIN-0098"
-   ],
+   "waitingOn": [],
    "rollup": {
     "proposed": 0,
     "analysing": 0,
     "needs-decision": 0,
     "ready": 0,
-    "in-progress": 1,
-    "done": 0,
+    "in-progress": 0,
+    "done": 1,
     "dropped": 0
    }
   },
@@ -7090,7 +7151,7 @@ window.PROBLEM_TREE = {
    "id": "FIN-0102",
    "kind": "leaf",
    "title": "Editing an Issued settlement and \"finalize\"",
-   "status": "in-progress",
+   "status": "done",
    "parent": "FIN-0090",
    "dependsOn": [
     "FIN-0098"
@@ -7111,7 +7172,8 @@ window.PROBLEM_TREE = {
     }
    ],
    "decisions": [
-    "D-070"
+    "D-070",
+    "D-109"
    ],
    "historicalRefs": [],
    "verify": "Finance database suite (gate backend-db, FIN-0007).",
@@ -7138,16 +7200,14 @@ window.PROBLEM_TREE = {
    "depth": 2,
    "children": [],
    "dependents": [],
-   "waitingOn": [
-    "FIN-0098"
-   ],
+   "waitingOn": [],
    "rollup": {
     "proposed": 0,
     "analysing": 0,
     "needs-decision": 0,
     "ready": 0,
-    "in-progress": 1,
-    "done": 0,
+    "in-progress": 0,
+    "done": 1,
     "dropped": 0
    }
   },
@@ -7155,7 +7215,7 @@ window.PROBLEM_TREE = {
    "id": "FIN-0103",
    "kind": "leaf",
    "title": "Carried-forward amounts",
-   "status": "in-progress",
+   "status": "done",
    "parent": "FIN-0090",
    "dependsOn": [
     "FIN-0098"
@@ -7176,7 +7236,8 @@ window.PROBLEM_TREE = {
     }
    ],
    "decisions": [
-    "D-070"
+    "D-070",
+    "D-109"
    ],
    "historicalRefs": [],
    "verify": "Finance database suite (gate backend-db, FIN-0007).",
@@ -7196,16 +7257,14 @@ window.PROBLEM_TREE = {
    "dependents": [
     "FIN-0121"
    ],
-   "waitingOn": [
-    "FIN-0098"
-   ],
+   "waitingOn": [],
    "rollup": {
     "proposed": 0,
     "analysing": 0,
     "needs-decision": 0,
     "ready": 0,
-    "in-progress": 1,
-    "done": 0,
+    "in-progress": 0,
+    "done": 1,
     "dropped": 0
    }
   },
@@ -7213,7 +7272,7 @@ window.PROBLEM_TREE = {
    "id": "FIN-0214",
    "kind": "leaf",
    "title": "Admin edits an order's shipping fee while processing a settlement",
-   "status": "in-progress",
+   "status": "done",
    "parent": "FIN-0090",
    "dependsOn": [
     "FIN-0095",
@@ -7244,7 +7303,8 @@ window.PROBLEM_TREE = {
    ],
    "decisions": [
     "D-007",
-    "D-070"
+    "D-070",
+    "D-109"
    ],
    "historicalRefs": [],
    "verify": "Finance database suite (gate backend-db, FIN-0007): edit on Draft and Issued recalculates; edit on Settled refused; reason required.",
@@ -7263,16 +7323,14 @@ window.PROBLEM_TREE = {
    "depth": 2,
    "children": [],
    "dependents": [],
-   "waitingOn": [
-    "FIN-0095"
-   ],
+   "waitingOn": [],
    "rollup": {
     "proposed": 0,
     "analysing": 0,
     "needs-decision": 0,
     "ready": 0,
-    "in-progress": 1,
-    "done": 0,
+    "in-progress": 0,
+    "done": 1,
     "dropped": 0
    }
   },
@@ -7280,7 +7338,7 @@ window.PROBLEM_TREE = {
    "id": "FIN-0104",
    "kind": "leaf",
    "title": "Source changes after an item is in a draft or issued settlement",
-   "status": "in-progress",
+   "status": "done",
    "parent": "FIN-0090",
    "dependsOn": [
     "FIN-0095",
@@ -7303,7 +7361,8 @@ window.PROBLEM_TREE = {
     }
    ],
    "decisions": [
-    "D-070"
+    "D-070",
+    "D-107"
    ],
    "historicalRefs": [],
    "verify": "Finance database suite (gate backend-db, FIN-0007): return after inclusion in each state.",
@@ -7324,23 +7383,29 @@ window.PROBLEM_TREE = {
      "cases": [
       "FIN-0104 a source change refreshes a Draft line, flags an Issued line until applied with a reason, and a COD correction waits (Q-04)"
      ]
+    },
+    {
+     "file": "backend/src/integration-tests/finance/finance-m10b.cases.ts",
+     "kind": "integration",
+     "gate": "backend-db",
+     "script": "test:integration:finance",
+     "cases": [
+      "FIN-0104 with the real source a changed shipping fee refreshes a Draft line and flags an Issued line until applied"
+     ]
     }
    ],
    "notes": "",
    "depth": 2,
    "children": [],
    "dependents": [],
-   "waitingOn": [
-    "FIN-0095",
-    "FIN-0098"
-   ],
+   "waitingOn": [],
    "rollup": {
     "proposed": 0,
     "analysing": 0,
     "needs-decision": 0,
     "ready": 0,
-    "in-progress": 1,
-    "done": 0,
+    "in-progress": 0,
+    "done": 1,
     "dropped": 0
    }
   },
@@ -7348,7 +7413,7 @@ window.PROBLEM_TREE = {
    "id": "FIN-0105",
    "kind": "leaf",
    "title": "Settling a settlement settles its COD, which is then locked",
-   "status": "in-progress",
+   "status": "done",
    "parent": "FIN-0090",
    "dependsOn": [
     "FIN-0098",
@@ -7392,7 +7457,8 @@ window.PROBLEM_TREE = {
    ],
    "decisions": [
     "D-010",
-    "D-070"
+    "D-070",
+    "D-107"
    ],
    "historicalRefs": [
     "H-012"
@@ -7407,6 +7473,23 @@ window.PROBLEM_TREE = {
      "cases": [
       "FIN-0105 settling settles and locks its CODs; no COD path changes them afterwards"
      ]
+    },
+    {
+     "file": "backend/src/integration-tests/finance/finance-m10b.cases.ts",
+     "kind": "integration",
+     "gate": "backend-db",
+     "script": "test:integration:finance",
+     "cases": [
+      "FIN-0095 FIN-0105 FIN-0106 a removed line is ready to settle again; settling settles the COD and the cycle, never again eligible"
+     ]
+    },
+    {
+     "file": "frontend/e2e/flows/m10b-draft-builder.spec.ts",
+     "kind": "e2e",
+     "gate": "e2e",
+     "cases": [
+      "FIN-0105 FIN-0128 FIN-0141 an item added from the panel is settled: the COD links to the settlement and the client sees the order line"
+     ]
     }
    ],
    "notes": "Later business events on a settled COD (return, revert, correction) are handled by FIN-0099 (D-003) and Q-04.",
@@ -7416,16 +7499,14 @@ window.PROBLEM_TREE = {
     "FIN-0128",
     "FIN-0169"
    ],
-   "waitingOn": [
-    "FIN-0098"
-   ],
+   "waitingOn": [],
    "rollup": {
     "proposed": 0,
     "analysing": 0,
     "needs-decision": 0,
     "ready": 0,
-    "in-progress": 1,
-    "done": 0,
+    "in-progress": 0,
+    "done": 1,
     "dropped": 0
    }
   },
@@ -7433,7 +7514,7 @@ window.PROBLEM_TREE = {
    "id": "FIN-0106",
    "kind": "leaf",
    "title": "Available -> Pending while the COD is in a Draft or Issued settlement",
-   "status": "in-progress",
+   "status": "done",
    "parent": "FIN-0090",
    "dependsOn": [
     "FIN-0095",
@@ -7463,7 +7544,8 @@ window.PROBLEM_TREE = {
    ],
    "decisions": [
     "D-011",
-    "D-070"
+    "D-070",
+    "D-109"
    ],
    "historicalRefs": [],
    "verify": "Finance database suite (gate backend-db, FIN-0007): COD on a draft line and on an issued line, change to Pending.",
@@ -7484,22 +7566,29 @@ window.PROBLEM_TREE = {
      "cases": [
       "FIN-0106 Available -> Pending is refused while the COD is on a Draft or Issued settlement; after removal it works"
      ]
+    },
+    {
+     "file": "backend/src/integration-tests/finance/finance-m10b.cases.ts",
+     "kind": "integration",
+     "gate": "backend-db",
+     "script": "test:integration:finance",
+     "cases": [
+      "FIN-0095 FIN-0105 FIN-0106 a removed line is ready to settle again; settling settles the COD and the cycle, never again eligible"
+     ]
     }
    ],
    "notes": "",
    "depth": 2,
    "children": [],
    "dependents": [],
-   "waitingOn": [
-    "FIN-0095"
-   ],
+   "waitingOn": [],
    "rollup": {
     "proposed": 0,
     "analysing": 0,
     "needs-decision": 0,
     "ready": 0,
-    "in-progress": 1,
-    "done": 0,
+    "in-progress": 0,
+    "done": 1,
     "dropped": 0
    }
   },
@@ -7726,8 +7815,8 @@ window.PROBLEM_TREE = {
     "analysing": 1,
     "needs-decision": 0,
     "ready": 0,
-    "in-progress": 3,
-    "done": 6,
+    "in-progress": 1,
+    "done": 8,
     "dropped": 0
    }
   },
@@ -7804,7 +7893,6 @@ window.PROBLEM_TREE = {
    "children": [],
    "dependents": [],
    "waitingOn": [
-    "FIN-0103",
     "FIN-0186"
    ],
    "rollup": {
@@ -7852,8 +7940,8 @@ window.PROBLEM_TREE = {
     "analysing": 0,
     "needs-decision": 0,
     "ready": 0,
-    "in-progress": 1,
-    "done": 5,
+    "in-progress": 0,
+    "done": 6,
     "dropped": 0
    }
   },
@@ -8068,7 +8156,7 @@ window.PROBLEM_TREE = {
    "id": "FIN-0218",
    "kind": "leaf",
    "title": "Settlement export (admin and client)",
-   "status": "in-progress",
+   "status": "done",
    "parent": "FIN-0122",
    "dependsOn": [
     "FIN-0125",
@@ -8090,13 +8178,15 @@ window.PROBLEM_TREE = {
      "text": "Add settlement export."
     },
     {
-     "type": "assumption",
-     "evidence": "uncertain",
-     "text": "Formats: Excel (the app already reads and writes Excel) and a printable PDF view; confirmed at M11 start."
+     "type": "requirement",
+     "evidence": "owner",
+     "ref": "DECISIONS.md D-101 (approved)",
+     "text": "Formats: Excel (CSV on request) and a printable view the browser prints or saves as PDF."
     }
    ],
    "decisions": [
-    "D-101"
+    "D-101",
+    "D-109"
    ],
    "historicalRefs": [],
    "verify": "Unit test of the export content (gate backend) + browser download check in both portals.",
@@ -8149,16 +8239,14 @@ window.PROBLEM_TREE = {
    "depth": 3,
    "children": [],
    "dependents": [],
-   "waitingOn": [
-    "FIN-0141"
-   ],
+   "waitingOn": [],
    "rollup": {
     "proposed": 0,
     "analysing": 0,
     "needs-decision": 0,
     "ready": 0,
-    "in-progress": 1,
-    "done": 0,
+    "in-progress": 0,
+    "done": 1,
     "dropped": 0
    }
   },
@@ -8296,7 +8384,7 @@ window.PROBLEM_TREE = {
    "id": "FIN-0128",
    "kind": "leaf",
    "title": "Admin COD page per target",
-   "status": "in-progress",
+   "status": "done",
    "parent": "FIN-0120",
    "dependsOn": [
     "FIN-0043",
@@ -8332,7 +8420,8 @@ window.PROBLEM_TREE = {
     }
    ],
    "decisions": [
-    "D-103"
+    "D-103",
+    "D-109"
    ],
    "historicalRefs": [],
    "verify": "Page test + browser check.",
@@ -8361,22 +8450,28 @@ window.PROBLEM_TREE = {
      "cases": [
       "FIN-0128 the COD page has a Settled card and the dashboard opens it filtered"
      ]
+    },
+    {
+     "file": "frontend/e2e/flows/m10b-draft-builder.spec.ts",
+     "kind": "e2e",
+     "gate": "e2e",
+     "cases": [
+      "FIN-0105 FIN-0128 FIN-0141 an item added from the panel is settled: the COD links to the settlement and the client sees the order line"
+     ]
     }
    ],
    "notes": "",
    "depth": 2,
    "children": [],
    "dependents": [],
-   "waitingOn": [
-    "FIN-0105"
-   ],
+   "waitingOn": [],
    "rollup": {
     "proposed": 0,
     "analysing": 0,
     "needs-decision": 0,
     "ready": 0,
-    "in-progress": 1,
-    "done": 0,
+    "in-progress": 0,
+    "done": 1,
     "dropped": 0
    }
   },
@@ -8522,8 +8617,8 @@ window.PROBLEM_TREE = {
     "analysing": 1,
     "needs-decision": 0,
     "ready": 0,
-    "in-progress": 2,
-    "done": 2,
+    "in-progress": 0,
+    "done": 4,
     "dropped": 0
    }
   },
@@ -8531,7 +8626,7 @@ window.PROBLEM_TREE = {
    "id": "FIN-0141",
    "kind": "leaf",
    "title": "Client settlements list and detail (Issued and Settled only)",
-   "status": "in-progress",
+   "status": "done",
    "parent": "FIN-0140",
    "dependsOn": [
     "FIN-0098"
@@ -8560,7 +8655,8 @@ window.PROBLEM_TREE = {
    "decisions": [
     "D-100",
     "D-104",
-    "D-105"
+    "D-105",
+    "D-109"
    ],
    "historicalRefs": [],
    "verify": "Finance database suite (gate backend-db, FIN-0007): a draft is never returned to a client token + page test.",
@@ -8599,6 +8695,14 @@ window.PROBLEM_TREE = {
      "cases": [
       "FIN-0141 FIN-0142 Q-36 the client is notified on issue and sees the same net with its own sign"
      ]
+    },
+    {
+     "file": "frontend/e2e/flows/m10b-draft-builder.spec.ts",
+     "kind": "e2e",
+     "gate": "e2e",
+     "cases": [
+      "FIN-0105 FIN-0128 FIN-0141 an item added from the panel is settled: the COD links to the settlement and the client sees the order line"
+     ]
     }
    ],
    "notes": "",
@@ -8608,16 +8712,14 @@ window.PROBLEM_TREE = {
     "FIN-0218",
     "FIN-0142"
    ],
-   "waitingOn": [
-    "FIN-0098"
-   ],
+   "waitingOn": [],
    "rollup": {
     "proposed": 0,
     "analysing": 0,
     "needs-decision": 0,
     "ready": 0,
-    "in-progress": 1,
-    "done": 0,
+    "in-progress": 0,
+    "done": 1,
     "dropped": 0
    }
   },
@@ -8625,7 +8727,7 @@ window.PROBLEM_TREE = {
    "id": "FIN-0142",
    "kind": "leaf",
    "title": "Client statement views reconcile like the admin views",
-   "status": "in-progress",
+   "status": "done",
    "parent": "FIN-0140",
    "dependsOn": [
     "FIN-0141"
@@ -8645,7 +8747,8 @@ window.PROBLEM_TREE = {
     }
    ],
    "decisions": [
-    "D-100"
+    "D-100",
+    "D-109"
    ],
    "historicalRefs": [],
    "verify": "Unit test shared with FIN-0125.",
@@ -8690,16 +8793,14 @@ window.PROBLEM_TREE = {
    "depth": 2,
    "children": [],
    "dependents": [],
-   "waitingOn": [
-    "FIN-0141"
-   ],
+   "waitingOn": [],
    "rollup": {
     "proposed": 0,
     "analysing": 0,
     "needs-decision": 0,
     "ready": 0,
-    "in-progress": 1,
-    "done": 0,
+    "in-progress": 0,
+    "done": 1,
     "dropped": 0
    }
   },
@@ -10744,9 +10845,7 @@ window.PROBLEM_TREE = {
    "depth": 2,
    "children": [],
    "dependents": [],
-   "waitingOn": [
-    "FIN-0094"
-   ],
+   "waitingOn": [],
    "rollup": {
     "proposed": 0,
     "analysing": 1,
@@ -10790,9 +10889,7 @@ window.PROBLEM_TREE = {
    "depth": 2,
    "children": [],
    "dependents": [],
-   "waitingOn": [
-    "FIN-0097"
-   ],
+   "waitingOn": [],
    "rollup": {
     "proposed": 0,
     "analysing": 1,
@@ -10835,9 +10932,7 @@ window.PROBLEM_TREE = {
    "depth": 2,
    "children": [],
    "dependents": [],
-   "waitingOn": [
-    "FIN-0105"
-   ],
+   "waitingOn": [],
    "rollup": {
     "proposed": 0,
     "analysing": 1,
@@ -10881,9 +10976,7 @@ window.PROBLEM_TREE = {
    "depth": 2,
    "children": [],
    "dependents": [],
-   "waitingOn": [
-    "FIN-0097"
-   ],
+   "waitingOn": [],
    "rollup": {
     "proposed": 0,
     "analysing": 1,

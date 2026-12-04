@@ -1066,3 +1066,49 @@ Rules:
   the items ready to settle from the eligibility source with checkboxes to add them; until part B
   (FIN-0094) the source is empty and the panel says so.
 - Approved by / date: delegated by the owner's working rule D-024, 2026-12-04.
+
+## D-107 Milestone 10 part B: Milestone 9 eligibility feeds settlements; the draft builder (FIN-0094)
+- Status: approved
+- Date proposed: 2026-12-04
+- Tree nodes: FIN-0094, FIN-0095, FIN-0104, FIN-0105
+- Decision: `SettlementsModule` imports `FinanceModule` and binds `SETTLEMENT_ELIGIBILITY_SOURCE` to
+  `Milestone9EligibilitySource`, so "Items ready to settle", adding items, source review (refresh,
+  issue, settle) and the builder all use Milestone 9 eligibility: fixed prices from the Milestone 8 fee
+  snapshot of each order, the order's shipping fee, COD fee = current Available COD x the snapshot COD %,
+  started subscription cycles; cancelled orders and items already on a line that is not removed are
+  never offered (Milestone 9 rules, FIN-0184; the database still refuses a second active line,
+  FIN-0093). The settlement module does no eligibility or cancel check of its own. "Build from eligible
+  items" on the settlement list creates a Draft for the client (and optional period) holding every
+  eligible item; "New draft" still creates an empty one. A builder that races another draft for the
+  same item answers 409 and writes nothing. The source contract gains an optional `resolveMany` so one
+  eligibility read serves many items (add, refresh, issue, settle).
+- Approved by / date: delegated by the owner's working rule D-024, 2026-12-04.
+
+## D-108 Milestone 10 part B: an item whose fee is not fixed is left out by the builder (FIN-0094)
+- Status: approved
+- Date proposed: 2026-12-04
+- Tree nodes: FIN-0094
+- Decision: Milestone 9 flags an order without a Milestone 8 fee snapshot (`fee_not_fixed`); the builder
+  never adds such an item (nothing is guessed) and says how many it left out. It stays under "Items
+  ready to settle", highlighted; if the admin adds it by hand its fulfillment fee is 0 and the
+  statement flags the 0 fee (D-106).
+- Approved by / date: delegated by the owner's working rule D-024, 2026-12-04.
+
+## D-109 Milestone 10 part B: which leaves part B completes
+- Status: approved
+- Date proposed: 2026-12-04
+- Tree nodes: FIN-0094, FIN-0095, FIN-0097, FIN-0098, FIN-0100, FIN-0101, FIN-0102, FIN-0103, FIN-0104, FIN-0105, FIN-0106, FIN-0128, FIN-0141, FIN-0142, FIN-0214, FIN-0218
+- Decision: with FIN-0094 done, every leaf that waited only on it is done, now also proven with the real
+  eligibility source (database cases) and in the browser. FIN-0096, FIN-0099 and FIN-0121 stay in
+  progress because they also depend on FIN-0186 (cancelled orders and later carrier costs, Milestone 7);
+  FIN-0212 stays in progress until Milestone 13 refuses the retired invoice, ledger and payout writes.
+- Approved by / date: delegated by the owner's working rule D-024, 2026-12-04.
+
+## D-110 Milestone 10 part B: a settlement period includes its last day (FIN-0094)
+- Status: approved
+- Date proposed: 2026-12-04
+- Tree nodes: FIN-0094
+- Decision: a settlement period is whole days, both ends included. Eligibility filters `from` inclusive
+  and `to` exclusive (Milestone 9), so the settlement passes the day after its "to" day. The period
+  applies to the moment an item became eligible.
+- Approved by / date: delegated by the owner's working rule D-024, 2026-12-04.

@@ -12,7 +12,7 @@ import { MissingValuesService } from './missing-values/missing-values.service';
   imports: [CompanyAccessModule],
   controllers: [MissingValuesController, EligibilityController],
   providers: [MissingValuesService, EligibilityService, Milestone9EligibilitySource],
-  // Milestone 10 part B: `{ provide: SETTLEMENT_ELIGIBILITY_SOURCE, useExisting: Milestone9EligibilitySource }`.
+  // Milestone 10 part B: SettlementsModule provides SETTLEMENT_ELIGIBILITY_SOURCE with Milestone9EligibilitySource.
   exports: [MissingValuesService, EligibilityService, Milestone9EligibilitySource],
 })
 export class FinanceModule {}

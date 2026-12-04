@@ -42,6 +42,7 @@ import {
 } from './finance-fixtures';
 import { m8Cases } from './finance-m8.cases';
 import { m10aCases } from './finance-m10a.cases';
+import { m10bCases } from './finance-m10b.cases';
 import { m11Cases } from './finance-m11.cases';
 import { m9Cases } from './finance-m9.cases';
 import { m14Cases } from './finance-m14.cases';
@@ -859,6 +860,7 @@ const cases = [
   // Milestone 10 part A: settlement foundation (behind the go-live switch).
   ...m10aCases(prisma),
   ...m11Cases(prisma),
+  ...m10bCases(prisma),
   // Milestone 6: carrier events.
   ...m6Cases(prisma),
   // Milestone 9: eligibility.
