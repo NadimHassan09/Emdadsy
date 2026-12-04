@@ -8,7 +8,7 @@ import {
 } from '../cod/cod-lifecycle';
 import { omsStatusBeforeReturn } from '../oms/oms-return-eligibility';
 import { syncOutboundOnOmsTerminal } from '../oms/oms-outbound-terminal-sync';
-import { BadRequestException, ForbiddenException, Injectable, Logger } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, Injectable, Logger, Optional } from '@nestjs/common';
 import {
   LedgerRefType,
   MovementType,
@@ -25,6 +25,10 @@ import { StockHelpers } from '../inventory/stock.helpers';
 import { LedgerIdempotencyService } from '../inventory/ledger-idempotency.service';
 import { CodRecordsService } from '../cod/cod-records.service';
 import { ExpectedReturnHoldService } from '../inventory/expected-return-hold.service';
+import {
+  ADMIN_NOTIFICATION_TYPES,
+  NotificationsService,
+} from '../notifications/notifications.service';
 
 @Injectable()
 export class ShippingAutoReturnService {
@@ -37,7 +41,17 @@ export class ShippingAutoReturnService {
     private readonly ledger: LedgerIdempotencyService,
     private readonly codRecords: CodRecordsService,
     private readonly expectedReturnHold: ExpectedReturnHoldService,
+    @Optional()
+    private readonly notifications?: NotificationsService,
   ) {}
+
+  private async resolveCompanyName(companyId: string | null | undefined): Promise<string | null> {
+    if (!companyId) return null;
+    const company = await this.prisma.company
+      .findUnique({ where: { id: companyId }, select: { name: true } })
+      .catch(() => null);
+    return company?.name ?? null;
+  }
 
   /**
    * Stage 1: Handles carrier/admin return event updates (return_created, returning_to_sender, returned_to_sender).
@@ -224,6 +238,13 @@ export class ShippingAutoReturnService {
               event: 'oms.returned',
             });
           }
+          await this.notifications
+            ?.notifyAdminsOmsReturned({
+              companyName: await this.resolveCompanyName(order.companyId),
+              orderId: order.id,
+              orderNumber: order.orderNumber,
+            })
+            .catch(() => undefined);
           return {
             success: true,
             stage,
@@ -682,6 +703,16 @@ export class ShippingAutoReturnService {
       });
     }
 
+    if (!partial && orderStatusAfter === OmsOrderStatus.returned) {
+      await this.notifications
+        ?.notifyAdminsOmsReturned({
+          companyName: await this.resolveCompanyName(order.companyId),
+          orderId: order.id,
+          orderNumber: order.orderNumber,
+        })
+        .catch(() => undefined);
+    }
+
     this.logger.log(
       `Warehouse return receipt successfully confirmed for order ${order.orderNumber} (returnNumber=${omsReturn.returnNumber}).`,
     );
@@ -834,6 +865,14 @@ export class ShippingAutoReturnService {
         },
       });
     });
+
+    await this.notifications
+      ?.dismissAdminOrderEventNotification(
+        'oms_order',
+        order.id,
+        ADMIN_NOTIFICATION_TYPES.omsOrderReturned,
+      )
+      .catch(() => undefined);
 
     return { success: true, returnId: completed.id, orderStatus: 'ready_to_ship' };
   }
@@ -1038,6 +1077,14 @@ export class ShippingAutoReturnService {
       }
     }
 
+    await this.notifications
+      ?.notifyAdminsOmsDelivered({
+        companyName: await this.resolveCompanyName(order.companyId),
+        orderId: order.id,
+        orderNumber: order.orderNumber,
+      })
+      .catch(() => undefined);
+
     const actionTaken = unconfirmedReturns.length > 0 ? 'order_delivered_draft_return_cancelled' : 'order_delivered';
     return {
       actionTaken,
@@ -1164,6 +1211,13 @@ export class ShippingAutoReturnService {
         status: result.status!,
         event: 'carrier.delivery_corrected',
       });
+      await this.notifications
+        ?.dismissAdminOrderEventNotification(
+          'oms_order',
+          params.omsOrderId,
+          ADMIN_NOTIFICATION_TYPES.omsOrderDelivered,
+        )
+        .catch(() => undefined);
     }
     return { applied: result.applied, message: result.message };
   }

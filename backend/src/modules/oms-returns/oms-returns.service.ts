@@ -4,6 +4,7 @@ import {
   Inject,
   Injectable,
   NotFoundException,
+  Optional,
   forwardRef,
 } from '@nestjs/common';
 import {
@@ -29,6 +30,10 @@ import { StockHelpers } from '../inventory/stock.helpers';
 import { LedgerIdempotencyService } from '../inventory/ledger-idempotency.service';
 import { CodRecordsService } from '../cod/cod-records.service';
 import { RealtimeService } from '../realtime/realtime.service';
+import {
+  ADMIN_NOTIFICATION_TYPES,
+  NotificationsService,
+} from '../notifications/notifications.service';
 import { ReturnsService } from '../returns/returns.service';
 import { ShippingService } from '../shipping/shipping.service';
 import { carrierUnlinkPatch } from '../shipping/shipping-lifecycle.util';
@@ -303,7 +308,31 @@ export class OmsReturnsService {
     private readonly ledger: LedgerIdempotencyService,
     @Inject(forwardRef(() => ShippingService))
     private readonly shipping: ShippingService,
+    @Optional()
+    private readonly notifications?: NotificationsService,
   ) {}
+
+  private async notifyAdminOrderReturned(omsOrderId: string): Promise<void> {
+    if (!this.notifications) return;
+    try {
+      const order = await this.prisma.omsOrder.findUnique({
+        where: { id: omsOrderId },
+        select: {
+          id: true,
+          orderNumber: true,
+          company: { select: { name: true } },
+        },
+      });
+      if (!order) return;
+      await this.notifications.notifyAdminsOmsReturned({
+        companyName: order.company?.name,
+        orderId: order.id,
+        orderNumber: order.orderNumber,
+      });
+    } catch {
+      // Best-effort notification: never roll back a completed warehouse return.
+    }
+  }
 
   private emitReturn(
     companyId: string,
@@ -959,6 +988,7 @@ export class OmsReturnsService {
           where: { id: matchedOrder.id },
           data: { status: OmsOrderStatus.returned },
         });
+        await this.notifyAdminOrderReturned(matchedOrder.id);
       }
       return {
         ok: true,
@@ -996,6 +1026,7 @@ export class OmsReturnsService {
           where: { id: matchedOrder.id },
           data: { status: OmsOrderStatus.returned },
         });
+        await this.notifyAdminOrderReturned(matchedOrder.id);
       }
       return {
         ok: true,
@@ -1646,10 +1677,14 @@ export class OmsReturnsService {
 
     if (omsReturn.status === OmsReturnStatus.completed) {
       // Retry the COD step if it is missing (idempotent per return).
+      let markedReturned = false;
       await withTenantRls(this.prisma, user, async (tx) => {
         await this.applyCodAdjustmentInTx(tx, user, omsReturn);
-        await this.maybeMarkOmsFullyReturnedInTx(tx, user, omsReturn.omsOrderId);
+        markedReturned = await this.maybeMarkOmsFullyReturnedInTx(tx, user, omsReturn.omsOrderId);
       });
+      if (markedReturned) {
+        await this.notifyAdminOrderReturned(omsReturn.omsOrderId);
+      }
       return this.findById(omsReturn.id, user);
     }
 
@@ -1658,6 +1693,7 @@ export class OmsReturnsService {
     }
 
     // FIN-0046: the return is completed together with its COD change, or not at all.
+    let markedReturned = false;
     await withTenantRls(this.prisma, user, async (tx) => {
       await tx.omsReturn.update({
         where: { id: omsReturn.id },
@@ -1681,8 +1717,12 @@ export class OmsReturnsService {
 
       // OMS status → returned ONLY after goods received/complete AND all qty returned.
       // Requested/approved alone must never set OMS returned.
-      await this.maybeMarkOmsFullyReturnedInTx(tx, user, omsReturn.omsOrderId);
+      markedReturned = await this.maybeMarkOmsFullyReturnedInTx(tx, user, omsReturn.omsOrderId);
     });
+
+    if (markedReturned) {
+      await this.notifyAdminOrderReturned(omsReturn.omsOrderId);
+    }
 
     const completed = await this.findById(omsReturn.id, user);
     this.emitReturn(
@@ -1810,7 +1850,12 @@ export class OmsReturnsService {
   }
 
   private async maybeMarkOmsFullyReturned(user: AuthPrincipal, omsOrderId: string): Promise<void> {
-    await withTenantRls(this.prisma, user, (tx) => this.maybeMarkOmsFullyReturnedInTx(tx, user, omsOrderId));
+    const markedReturned = await withTenantRls(this.prisma, user, (tx) =>
+      this.maybeMarkOmsFullyReturnedInTx(tx, user, omsOrderId),
+    );
+    if (markedReturned) {
+      await this.notifyAdminOrderReturned(omsOrderId);
+    }
   }
 
   /** FIN-0046: the order becomes returned together with its COD, in the caller's transaction. */
@@ -1818,12 +1863,12 @@ export class OmsReturnsService {
     tx: Prisma.TransactionClient,
     user: AuthPrincipal,
     omsOrderId: string,
-  ): Promise<void> {
+  ): Promise<boolean> {
     const order = await tx.omsOrder.findUnique({
       where: { id: omsOrderId },
       include: { lines: true },
     });
-    if (!order || !isOmsReturnEligibleStatus(order.status)) return;
+    if (!order || !isOmsReturnEligibleStatus(order.status)) return false;
 
     // Only completed returns count toward "goods received / fully returned".
     const completedLines = await tx.omsReturnLine.findMany({
@@ -1850,7 +1895,7 @@ export class OmsReturnsService {
           const back = await omsStatusBeforeReturn(tx, omsOrderId);
           await tx.omsOrder.update({ where: { id: omsOrderId }, data: { status: back } });
         }
-        return;
+        return false;
       }
     }
 
@@ -1873,6 +1918,7 @@ export class OmsReturnsService {
       },
     });
     await markCodReturnedInTx(tx, { omsOrderId, actor: user, reason: 'oms_order_returned' });
+    return true;
   }
 
   /**
@@ -2942,6 +2988,13 @@ export class OmsReturnsService {
         status: OmsOrderStatus.out_for_delivery,
         event: 'oms.order_restored_after_return_rollback',
       });
+      await this.notifications
+        ?.dismissAdminOrderEventNotification(
+          'oms_order',
+          order.id,
+          ADMIN_NOTIFICATION_TYPES.omsOrderReturned,
+        )
+        .catch(() => undefined);
 
       for (const m of receiptMovements) {
         this.realtime.emitInventoryChanged(order.companyId, {
@@ -3104,6 +3157,13 @@ export class OmsReturnsService {
       status: OmsOrderStatus.ready_to_ship,
       event: 'oms.order_restored_after_return_rollback',
     });
+    await this.notifications
+      ?.dismissAdminOrderEventNotification(
+        'oms_order',
+        order.id,
+        ADMIN_NOTIFICATION_TYPES.omsOrderReturned,
+      )
+      .catch(() => undefined);
 
     for (const m of receiptMovements) {
       this.realtime.emitInventoryChanged(order.companyId, {

@@ -1044,6 +1044,9 @@ export class InboundService {
         newState: { status: cancelled.status, cancelledBy: user.id },
       }),
     );
+    if (previousStatus === InboundOrderStatus.pending_approval) {
+      await this.notifications.dismissPendingAdminNotifications('inbound_order', cancelled.id);
+    }
     this.realtime.emitInboundOrderUpdated(cancelled.companyId, {
       orderId: cancelled.id,
       status: cancelled.status,
