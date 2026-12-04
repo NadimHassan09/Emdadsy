@@ -89,6 +89,9 @@ const BillingPage           = lazyPage(() => import('./pages/BillingPage'),     
 const InvoicesPage          = lazyPage(() => import('./pages/InvoicesPage'),          'InvoicesPage');
 const BillingInvoiceDetailPage = lazyPage(() => import('./pages/BillingInvoiceDetailPage'), 'BillingInvoiceDetailPage');
 const NotificationsPage       = lazyPage(() => import('./pages/NotificationsPage'),       'NotificationsPage');
+const ClientSettlementsPage   = lazyPage(() => import('./pages/SettlementsPages'),        'ClientSettlementsPage');
+const ClientSettlementDetailPage = lazyPage(() => import('./pages/SettlementsPages'),     'ClientSettlementDetailPage');
+const ClientSettlementPrintPage = lazyPage(() => import('./pages/SettlementsPages'),      'ClientSettlementPrintPage');
 const ProfilePage             = lazyPage(() => import('./pages/ProfilePage'),             'ProfilePage');
 const SheetsPage              = lazyPage(() => import('./pages/SheetsPage'),              'SheetsPage');
 const ApisPage                = lazyPage(() => import('./pages/ApisPage'),                'ApisPage');
@@ -304,6 +307,30 @@ function AppRoutes(): ReactElement {
               element={
                 <RequireRouteAccess>
                   <ClientFinancesPage />
+                </RequireRouteAccess>
+              }
+            />
+            <Route
+              path="settlements"
+              element={
+                <RequireRouteAccess>
+                  <ClientSettlementsPage />
+                </RequireRouteAccess>
+              }
+            />
+            <Route
+              path="settlements/:id/print"
+              element={
+                <RequireRouteAccess>
+                  <ClientSettlementPrintPage />
+                </RequireRouteAccess>
+              }
+            />
+            <Route
+              path="settlements/:id"
+              element={
+                <RequireRouteAccess>
+                  <ClientSettlementDetailPage />
                 </RequireRouteAccess>
               }
             />

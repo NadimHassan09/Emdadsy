@@ -2,7 +2,7 @@
 
 # Finance, Billing and COD: problem tree
 
-Leaves: analysing 51 · in-progress 15 · done 72 · dropped 6
+Leaves: analysing 41 · in-progress 20 · done 77 · dropped 6
 
 ## Overview (root, areas and problems)
 
@@ -187,20 +187,20 @@ flowchart LR
     - **FIN-0112** Actionable admin notification and queue entry _(leaf · dropped · missing)_
     - **FIN-0113** Request states and transitions _(leaf · dropped · missing)_
   - **FIN-0120** Admin portal finance pages _(area · proposed · partial · waiting on FIN-0090)_
-    - **FIN-0121** Finance dashboard without double counting _(leaf · analysing · missing · waiting on FIN-0103, FIN-0184, FIN-0186)_
+    - **FIN-0121** Finance dashboard without double counting _(leaf · in-progress · missing · waiting on FIN-0103, FIN-0184, FIN-0186)_
     - **FIN-0122** Admin settlement pages _(problem · proposed · missing)_
-      - **FIN-0123** Settlement list with client and status filters _(leaf · analysing · missing)_
-      - **FIN-0124** Create settlement (client, optional period) and review draft _(leaf · analysing · missing · waiting on FIN-0123)_
-      - **FIN-0125** Statement views: Overview, COD, Fees, Summary reconcile _(leaf · analysing · missing · waiting on FIN-0124)_
-      - **FIN-0218** Settlement export (admin and client) _(leaf · analysing · missing · waiting on FIN-0125, FIN-0141)_
-      - **FIN-0126** Separate Inbound, Outbound and OMS tables _(leaf · analysing · missing · waiting on FIN-0124)_
-      - **FIN-0127** Carrier cost, margin and missing-information flags (admin only) _(leaf · analysing · missing · waiting on FIN-0124)_
-    - **FIN-0128** Admin COD page per target _(leaf · analysing · partial · waiting on FIN-0105)_
+      - **FIN-0123** Settlement list with client and status filters _(leaf · done · missing)_
+      - **FIN-0124** Create settlement (client, optional period) and review draft _(leaf · done · missing)_
+      - **FIN-0125** Statement views: Overview, COD, Fees, Summary reconcile _(leaf · done · missing)_
+      - **FIN-0218** Settlement export (admin and client) _(leaf · in-progress · missing · waiting on FIN-0141)_
+      - **FIN-0126** Separate Inbound, Outbound and OMS tables _(leaf · done · missing)_
+      - **FIN-0127** Carrier cost, margin and missing-information flags (admin only) _(leaf · done · missing)_
+    - **FIN-0128** Admin COD page per target _(leaf · in-progress · partial · waiting on FIN-0105)_
     - **FIN-0129** Admin billing page: plans list and edit _(leaf · done · partial)_
     - **FIN-0130** Retire obsolete admin finance pages _(leaf · analysing · partial · waiting on FIN-0091, FIN-0175)_
   - **FIN-0140** Client portal finance pages _(area · proposed · partial · waiting on FIN-0090)_
-    - **FIN-0141** Client settlements list and detail (Issued and Settled only) _(leaf · analysing · missing · waiting on FIN-0098)_
-    - **FIN-0142** Client statement views reconcile like the admin views _(leaf · analysing · missing · waiting on FIN-0141)_
+    - **FIN-0141** Client settlements list and detail (Issued and Settled only) _(leaf · in-progress · missing · waiting on FIN-0098)_
+    - **FIN-0142** Client statement views reconcile like the admin views _(leaf · in-progress · missing · waiting on FIN-0141)_
     - **FIN-0143** Client COD page read only _(leaf · done · partial)_
     - **FIN-0144** Client billing page informational _(leaf · done · partial)_
     - **FIN-0145** Retire client invoices and finances (payout) pages _(leaf · analysing · partial · waiting on FIN-0091, FIN-0174)_
@@ -1846,14 +1846,19 @@ flowchart LR
 
 ### FIN-0121 Finance dashboard without double counting
 
-- Kind / status: leaf · analysing · missing
+- Kind / status: leaf · in-progress · missing
 - Parent: FIN-0120
 - Why it matters: Owes/owed totals, available vs pending COD, unpaid subscriptions, drafts/issued table.
 - Expected behaviour: Every figure drills down to the items that make it; pending never counted as available.
 - Depends on: FIN-0103, FIN-0184, FIN-0186
 - Affects: ADMIN.finance-dashboard, API.settlements
+- Decisions: D-102
 - requirement (owner: TARGET.md R-110): Dashboard contents.
 - Verification: Finance database suite (gate backend-db, FIN-0007) for the aggregates + page test + browser check.
+- Test (unit, gate backend): `backend/src/modules/settlements/settlements.m11.unit.spec.ts`: FIN-0121 every figure comes from its own bucket; no carried-forward amount exists; FIN-0121 an empty system shows zeros
+- Test (integration, gate backend-db, test:integration:finance): `backend/src/integration-tests/finance/finance-m11.cases.ts`: FIN-0121 the dashboard puts each COD in one bucket and splits Issued nets by who owes
+- Test (unit, gate frontend): `frontend/src/components/finance/m11-settlement-statement.unit.spec.tsx`: FIN-0121 the dashboard and print routes are under the settlements group; FIN-0121 the dashboard cards drill down to filtered lists that read ?status=
+- Test (e2e, gate e2e): `frontend/e2e/flows/m11-settlement-pages.spec.ts`: FIN-0121 FIN-0123 the dashboard opens the filtered list, which shows totals
 
 ### FIN-0122 Admin settlement pages
 
@@ -1865,87 +1870,113 @@ flowchart LR
 
 ### FIN-0123 Settlement list with client and status filters
 
-- Kind / status: leaf · analysing · missing
+- Kind / status: leaf · done · missing
 - Parent: FIN-0122
 - Why it matters: Find drafts, issued and settled per client.
 - Expected behaviour: Filters by client and status; totals in admin sign convention.
 - Needed by: FIN-0124
 - Affects: ADMIN.settlements
+- Decisions: D-106
 - requirement (owner: TARGET.md R-111): List filtered by client and status.
 - Verification: Page test (gate frontend).
+- Test (integration, gate backend-db, test:integration:finance): `backend/src/integration-tests/finance/finance-m11.cases.ts`: FIN-0128 FIN-0123 a settled COD links to its settlement, Invalid COD is out of the total, list totals match
+- Test (unit, gate frontend): `frontend/src/components/finance/m11-settlement-statement.unit.spec.tsx`: FIN-0123 FIN-0218 the list shows totals and the detail page exports and prints
+- Test (e2e, gate e2e): `frontend/e2e/flows/m11-settlement-pages.spec.ts`: FIN-0121 FIN-0123 the dashboard opens the filtered list, which shows totals
 
 ### FIN-0124 Create settlement (client, optional period) and review draft
 
-- Kind / status: leaf · analysing · missing
+- Kind / status: leaf · done · missing
 - Parent: FIN-0122
 - Why it matters: Entry to W-06.
 - Expected behaviour: Create, add/remove lines, custom lines, issue, settle with payment reference.
 - Depends on: FIN-0123
 - Needed by: FIN-0125, FIN-0126, FIN-0127
 - Affects: ADMIN.settlements
+- Decisions: D-100, D-106
 - requirement (owner: TARGET.md R-111, W-07): Create; review; add/remove; issue; settle.
 - Verification: Page test + browser check.
+- Test (e2e, gate e2e): `frontend/e2e/flows/m11-settlement-pages.spec.ts`: FIN-0124 FIN-0125 FIN-0218 the admin statement tabs agree, export Excel and print
 
 ### FIN-0125 Statement views: Overview, COD, Fees, Summary reconcile
 
-- Kind / status: leaf · analysing · missing
+- Kind / status: leaf · done · missing
 - Parent: FIN-0122
 - Why it matters: A settlement behaves like a financial statement (R-131).
 - Expected behaviour: Every view totals to the same net; every amount links to its source.
 - Depends on: FIN-0124
 - Needed by: FIN-0218
 - Affects: ADMIN.settlements
+- Decisions: D-100
 - requirement (owner: TARGET.md R-131): Views reconcile to the same total; amounts traceable.
 - requirement (owner: TARGET.md Q-35 (answered, owner P9, 2026-12-02)): Yes: settlements can be exported.
 - Verification: Unit test of the view model (one dataset -> equal totals) + browser check.
+- Test (unit, gate backend): `backend/src/modules/settlements/settlements.m11.unit.spec.ts`: FIN-0125 summary, overview and lines all reconcile to the same net
+- Test (unit, gate frontend): `frontend/src/components/finance/m11-settlement-statement.unit.spec.tsx`: FIN-0125 overview, COD, fees and summary tabs all end on the same net; FIN-0125 a statement that does not reconcile is shown as an error; FIN-0125 net captions state each audience sign
+- Test (e2e, gate e2e): `frontend/e2e/flows/m11-settlement-pages.spec.ts`: FIN-0124 FIN-0125 FIN-0218 the admin statement tabs agree, export Excel and print
 
 ### FIN-0218 Settlement export (admin and client)
 
-- Kind / status: leaf · analysing · missing
+- Kind / status: leaf · in-progress · missing
 - Parent: FIN-0122
 - Why it matters: The owner wants settlements exportable (P9, Q-35).
 - Expected behaviour: Admins export any settlement and clients export their Issued and Settled settlements; the export reconciles to the on-screen totals; a client export never contains carrier cost or margin.
 - Depends on: FIN-0125, FIN-0141
 - Affects: ADMIN.settlements, CLIENT.settlements, API.client-settlements
+- Decisions: D-101
 - requirement (owner: TARGET.md Q-35 (answered, owner P9, 2026-12-02)): Add settlement export.
 - assumption (uncertain): Formats: Excel (the app already reads and writes Excel) and a printable PDF view; confirmed at M11 start.
 - Verification: Unit test of the export content (gate backend) + browser download check in both portals.
+- Test (unit, gate backend): `backend/src/modules/settlements/settlements.m11.unit.spec.ts`: FIN-0218 the client export has no carrier cost or margin; the admin export does; FIN-0218 the export rows and summary equal the statement net
+- Test (integration, gate backend-db, test:integration:finance): `backend/src/integration-tests/finance/finance-m11.cases.ts`: FIN-0141 FIN-0142 FIN-0218 the client statement and export equal the admin net in the client sign
+- Test (unit, gate frontend): `frontend/src/components/finance/m11-settlement-statement.unit.spec.tsx`: FIN-0218 the printable view shows every section at once; FIN-0123 FIN-0218 the list shows totals and the detail page exports and prints
+- Test (unit, gate client-frontend): `client-frontend/src/lib/m11-client-settlements.unit.spec.tsx`: FIN-0218 the detail page exports Excel and has a printable view
+- Test (e2e, gate e2e): `frontend/e2e/flows/m11-settlement-pages.spec.ts`: FIN-0124 FIN-0125 FIN-0218 the admin statement tabs agree, export Excel and print
 
 ### FIN-0126 Separate Inbound, Outbound and OMS tables
 
-- Kind / status: leaf · analysing · missing
+- Kind / status: leaf · done · missing
 - Parent: FIN-0122
 - Why it matters: Different columns per type; COD and COD fee only for OMS.
 - Expected behaviour: Three tables, each with its own columns.
 - Depends on: FIN-0124
 - Affects: ADMIN.settlements
+- Decisions: D-100
 - requirement (owner: TARGET.md R-130): Separate tables per type.
 - Verification: Page test.
+- Test (unit, gate backend): `backend/src/modules/settlements/settlements.m11.unit.spec.ts`: FIN-0126 each line goes into its own table with only that table columns
+- Test (unit, gate frontend): `frontend/src/components/finance/m11-settlement-statement.unit.spec.tsx`: FIN-0126 each table shows only its own columns
 
 ### FIN-0127 Carrier cost, margin and missing-information flags (admin only)
 
-- Kind / status: leaf · analysing · missing
+- Kind / status: leaf · done · missing
 - Parent: FIN-0122
 - Why it matters: Admins need margin and must see what is missing before issuing.
 - Expected behaviour: Carrier cost and margin columns; zero/missing values highlighted (K section 3).
 - Depends on: FIN-0124
 - Affects: ADMIN.settlements
+- Decisions: D-100, D-106
 - requirement (owner: TARGET.md R-111): Carrier cost and margin for admins; missing information flagged.
 - requirement (owner: FINANCE-KNOWLEDGE.md section 3): A 0 fee is highlighted so the admin changes it by hand.
 - Verification: Page test.
+- Test (unit, gate backend): `backend/src/modules/settlements/settlements.m11.unit.spec.ts`: FIN-0127 the admin sees carrier cost and margin; the client never does; FIN-0127 zero fee, missing carrier cost, negative margin and source change are flagged
+- Test (unit, gate frontend): `frontend/src/components/finance/m11-settlement-statement.unit.spec.tsx`: FIN-0127 the admin sees carrier cost, margin and the negative-margin flag
 
 ### FIN-0128 Admin COD page per target
 
-- Kind / status: leaf · analysing · partial
+- Kind / status: leaf · in-progress · partial
 - Parent: FIN-0120
 - Why it matters: List exists; missing confirmation, invalid-COD flag, original/current clarity; offers a manual Paid out.
 - Expected behaviour: Filters (client, order, status, dates); original and current; Pending <-> Available only, with confirmation; no Paid out action; a settled COD shows its settlement (link) and offers no status change; invalid COD flagged and excluded from totals.
 - Depends on: FIN-0043, FIN-0049, FIN-0054, FIN-0105
 - Affects: ADMIN.cod, API.cod
+- Decisions: D-103
 - requirement (owner: TARGET.md R-112): COD page contents.
 - requirement (owner: TARGET.md R-017): The COD page reflects the settlement relationship instead of a manual Paid out.
 - capability (code: frontend/src/pages/OmsCodReturnsPages.tsx): List with filters, export, adjustments, bulk status.
 - Verification: Page test + browser check.
+- Test (integration, gate backend-db, test:integration:finance): `backend/src/integration-tests/finance/finance-m11.cases.ts`: FIN-0128 FIN-0123 a settled COD links to its settlement, Invalid COD is out of the total, list totals match
+- Test (unit, gate frontend): `frontend/src/components/finance/m11-settlement-statement.unit.spec.tsx`: FIN-0128 the COD page links settled COD and flags Invalid COD
+- Test (e2e, gate e2e): `frontend/e2e/flows/m11-settlement-pages.spec.ts`: FIN-0128 the COD page has a Settled card and the dashboard opens it filtered
 
 ### FIN-0129 Admin billing page: plans list and edit
 
@@ -1982,27 +2013,37 @@ flowchart LR
 
 ### FIN-0141 Client settlements list and detail (Issued and Settled only)
 
-- Kind / status: leaf · analysing · missing
+- Kind / status: leaf · in-progress · missing
 - Parent: FIN-0140
 - Why it matters: Clients must never see drafts.
 - Expected behaviour: Totals, status, date, COD, fees, net, payment reference, breakdown; no actions.
 - Depends on: FIN-0098
 - Needed by: FIN-0218, FIN-0142
 - Affects: CLIENT.settlements, API.client-settlements
+- Decisions: D-100, D-104, D-105
 - requirement (owner: TARGET.md R-121): Issued and Settled only, client sign convention, no actions.
 - requirement (owner: TARGET.md Q-36 (answered, owner P9, 2026-12-02)): Yes: in-app notification when a settlement is Issued and when it is Settled.
 - Verification: Finance database suite (gate backend-db, FIN-0007): a draft is never returned to a client token + page test.
+- Test (unit, gate backend): `backend/src/modules/settlements/settlements.m11.unit.spec.ts`: FIN-0141 Q-36 the notification states the result in the client sign and links to the settlement
+- Test (integration, gate backend-db, test:integration:finance): `backend/src/integration-tests/finance/finance-m11.cases.ts`: FIN-0141 Q-36 issuing and settling each write one notification to the client company; FIN-0141 FIN-0142 FIN-0218 the client statement and export equal the admin net in the client sign
+- Test (unit, gate client-frontend): `client-frontend/src/lib/m11-client-settlements.unit.spec.tsx`: FIN-0141 the Settlements menu exists for both client roles and is gated by the server switch; FIN-0141 Q-36 a settlement notification opens the settlement
+- Test (e2e, gate e2e): `frontend/e2e/flows/m11-settlement-pages.spec.ts`: FIN-0141 FIN-0142 Q-36 the client is notified on issue and sees the same net with its own sign
 
 ### FIN-0142 Client statement views reconcile like the admin views
 
-- Kind / status: leaf · analysing · missing
+- Kind / status: leaf · in-progress · missing
 - Parent: FIN-0140
 - Why it matters: Same numbers both sides (R-131).
 - Expected behaviour: Same view model as FIN-0125 minus carrier cost and margin, client sign.
 - Depends on: FIN-0141
 - Affects: CLIENT.settlements
+- Decisions: D-100
 - requirement (owner: TARGET.md R-130, R-131): Separate tables and reconciling views.
 - Verification: Unit test shared with FIN-0125.
+- Test (unit, gate backend): `backend/src/modules/settlements/settlements.m11.unit.spec.ts`: FIN-0142 the client sees the same net with the opposite sign
+- Test (integration, gate backend-db, test:integration:finance): `backend/src/integration-tests/finance/finance-m11.cases.ts`: FIN-0141 FIN-0142 FIN-0218 the client statement and export equal the admin net in the client sign
+- Test (unit, gate client-frontend): `client-frontend/src/lib/m11-client-settlements.unit.spec.tsx`: FIN-0142 every section ends on the same net in the client sign; FIN-0142 the client never sees carrier cost or margin; FIN-0142 the result is worded from the client side
+- Test (e2e, gate e2e): `frontend/e2e/flows/m11-settlement-pages.spec.ts`: FIN-0141 FIN-0142 Q-36 the client is notified on issue and sees the same net with its own sign
 
 ### FIN-0143 Client COD page read only
 

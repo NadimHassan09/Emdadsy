@@ -28,7 +28,7 @@ export const GATES = {
   backend: { job: 'backend', pattern: /^backend\/src\/.+\.unit\.spec\.ts$/, what: 'backend/src/**/*.unit.spec.ts (Jest)' },
   'backend-db': { job: 'backend-db', pattern: /^backend\/src\/.+\.ts$/, what: 'backend/src/**/*.ts run by a test:integration:* script listed in ci.yml' },
   frontend: { job: 'frontend', pattern: /^frontend\/src\/.+\.unit\.spec\.tsx?$/, what: 'frontend/src/**/*.unit.spec.ts(x) (Vitest)' },
-  'client-frontend': { job: 'client-frontend', pattern: /^client-frontend\/src\/.+\.unit\.spec\.ts$/, what: 'client-frontend/src/**/*.unit.spec.ts (Vitest)' },
+  'client-frontend': { job: 'client-frontend', pattern: /^client-frontend\/src\/.+\.unit\.spec\.tsx?$/, what: 'client-frontend/src/**/*.unit.spec.ts(x) (Vitest)' },
   docker: { job: 'docker', pattern: /.+/, what: 'a check run by the Docker job' },
   e2e: { job: 'e2e', pattern: /^frontend\/e2e\/flows\/.+\.spec\.ts$/, what: 'frontend/e2e/flows/*.spec.ts (Playwright in a real browser)' },
   'finance-tree': { job: 'finance-tree', pattern: /^docs\/finance\/tools\/.+\.test\.mjs$/, what: 'docs/finance/tools/*.test.mjs (node --test)' },

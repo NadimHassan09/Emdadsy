@@ -172,6 +172,9 @@ export interface CodRecord {
   paidOutAt: string | null;
   invalidatedAt?: string | null;
   invalidationReason?: string | null;
+  /** FIN-0128: the settlement that settled this COD. */
+  settledAt?: string | null;
+  settlement?: { id: string; number: string } | null;
   adjustments: CodRecordAdjustment[];
 }
 
@@ -1488,7 +1491,10 @@ export const CodApi = {
   statusCounts(params: Record<string, string | number | undefined> = {}) {
     const { status: _ignored, limit: _l, offset: _o, ...rest } = params;
     return api
-      .get<Record<CodRecordStatus | 'all', number>>('/cod/records/status-counts', { params: rest })
+      .get<Record<CodRecordStatus | 'all', number> & { amounts?: Partial<Record<CodRecordStatus | 'allValid', string>> }>(
+        '/cod/records/status-counts',
+        { params: rest },
+      )
       .then((r) => r.data);
   },
 

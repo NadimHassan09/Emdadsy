@@ -248,14 +248,14 @@ export class CodRecordsService {
           tx.codAdjustment.aggregate({ where: { codRecord: { AND: [where, { status: r.status }] } }, _sum: { amount: true } }),
         ),
       );
-      const amounts: Record<string, string> = {};
+      const amounts: Partial<Record<CodRecordStatus, string>> = {};
       let valid = new Prisma.Decimal(0);
       rows.forEach((r, i) => {
         const amount = new Prisma.Decimal(r._sum.originalAmount ?? 0).plus(adj[i]._sum.amount ?? 0);
         amounts[r.status] = amount.toFixed(2);
         if (r.status !== 'invalidated') valid = valid.plus(amount);
       });
-      return { ...toCodStatusCounts(rows), amounts: { ...amounts, allValid: valid.toFixed(2) } };
+      return { ...toCodStatusCounts(rows), amounts: { ...amounts, allValid: valid.toFixed(2) } as Partial<Record<CodRecordStatus, string>> & { allValid: string } };
     });
   }
 

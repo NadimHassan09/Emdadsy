@@ -44,8 +44,8 @@ function mixed(): StatementLineInput[] {
   ];
 }
 
-describe('FIN-0124 FIN-0125 statement views (D-100)', () => {
-  it('FIN-0124 summary, overview and lines all reconcile to the same net', () => {
+describe('FIN-0125 FIN-0126 statement views (D-100)', () => {
+  it('FIN-0125 summary, overview and lines all reconcile to the same net', () => {
     const st = buildStatement(mixed(), 'admin');
     expect(st.reconciles).toBe(true);
     // COD 35.50 − charges (fees 3+1+... ) + 12.25 = net of the active lines: 5 + 20.5 − 4 − 5 − 30 + 12.25 = −1.25
@@ -59,7 +59,7 @@ describe('FIN-0124 FIN-0125 statement views (D-100)', () => {
     expect(tableSum.toFixed(2)).toBe(st.summary.net);
   });
 
-  it('FIN-0141 FIN-0142 the client sees the same net with the opposite sign', () => {
+  it('FIN-0142 the client sees the same net with the opposite sign', () => {
     const admin = buildStatement(mixed(), 'admin');
     const client = buildStatement(mixed(), 'client');
     expect(client.reconciles).toBe(true);
@@ -69,7 +69,7 @@ describe('FIN-0124 FIN-0125 statement views (D-100)', () => {
     expect(client.summary.charges).toBe(admin.summary.charges);
   });
 
-  it('FIN-0125 each line goes into its own table with only that table columns', () => {
+  it('FIN-0126 each line goes into its own table with only that table columns', () => {
     const st = buildStatement(mixed(), 'admin');
     const by = Object.fromEntries(st.tables.map((t) => [t.key, t]));
     expect(by.oms.rows).toHaveLength(2);
@@ -83,8 +83,8 @@ describe('FIN-0124 FIN-0125 statement views (D-100)', () => {
   });
 });
 
-describe('FIN-0126 FIN-0127 carrier cost, margin and flags (admin only)', () => {
-  it('FIN-0126 the admin sees carrier cost and margin; the client never does', () => {
+describe('FIN-0127 carrier cost, margin and flags (admin only)', () => {
+  it('FIN-0127 the admin sees carrier cost and margin; the client never does', () => {
     const admin = buildStatement([line({ shippingFee: D(3), carrierCost: D('2.25') })], 'admin');
     const row = admin.tables[0].rows[0] as { carrierCost: string; margin: string };
     expect(row.carrierCost).toBe('2.25');
@@ -174,8 +174,8 @@ describe('FIN-0121 finance dashboard (D-102)', () => {
   });
 });
 
-describe('Q-36 settlement notifications (D-104)', () => {
-  it('Q-36 the notification states the result in the client sign and links to the settlement', async () => {
+describe('FIN-0141 Q-36 settlement notifications (D-104)', () => {
+  it('FIN-0141 Q-36 the notification states the result in the client sign and links to the settlement', async () => {
     const created: Array<Record<string, unknown>> = [];
     const tx = { notification: { create: async ({ data }: { data: Record<string, unknown> }) => created.push(data) } } as never;
     const s = { id: 's-1', companyId: 'c-1', number: 'STL-2026-00007' };
