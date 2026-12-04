@@ -1,23 +1,25 @@
 import { Module } from '@nestjs/common';
 
 import { CompanyAccessModule } from '../../common/company-access/company-access.module';
+import { Milestone9EligibilitySource } from '../finance/eligibility/settlement-eligibility.source';
+import { FinanceModule } from '../finance/finance.module';
 import { SettlementsEnabledGuard } from '../../common/finance/go-live-switch';
 import { ClientFinanceFeaturesController, ClientSettlementsController } from './client-settlements.controller';
-import { NoEligibilitySource, SETTLEMENT_ELIGIBILITY_SOURCE } from './eligibility-source';
+import { SETTLEMENT_ELIGIBILITY_SOURCE } from './eligibility-source';
 import { FinanceFeaturesController, SettlementsController } from './settlements.controller';
 import { SettlementsService } from './settlements.service';
 
 /**
- * Milestone 10 part A: settlements behind the go-live switch (FIN-0212).
- * Part B replaces the eligibility source with Milestone 9 eligibility (FIN-0094).
+ * Milestone 10: settlements behind the go-live switch (FIN-0212). Part B (FIN-0094, D-107): the
+ * eligibility source is Milestone 9 eligibility (fixed prices from the Milestone 8 fee snapshots).
  */
 @Module({
-  imports: [CompanyAccessModule],
+  imports: [CompanyAccessModule, FinanceModule],
   controllers: [FinanceFeaturesController, SettlementsController, ClientSettlementsController, ClientFinanceFeaturesController],
   providers: [
     SettlementsService,
     SettlementsEnabledGuard,
-    { provide: SETTLEMENT_ELIGIBILITY_SOURCE, useClass: NoEligibilitySource },
+    { provide: SETTLEMENT_ELIGIBILITY_SOURCE, useExisting: Milestone9EligibilitySource },
   ],
   exports: [SettlementsService],
 })
