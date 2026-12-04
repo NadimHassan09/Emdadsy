@@ -27,6 +27,13 @@ export type OutboundReturnQuota = {
   lines: OutboundReturnQuotaLine[];
 };
 
+type ActiveReturnLineRow = {
+  outboundOrderLineId: string | null;
+  productId: string;
+  lotId: string | null;
+  expectedQuantity: Prisma.Decimal;
+};
+
 @Injectable()
 export class ReturnQuantityValidation {
   constructor(private readonly prisma: PrismaService) {}
@@ -35,8 +42,31 @@ export class ReturnQuantityValidation {
     return tx ?? this.prisma;
   }
 
+  private async loadActiveReturnLines(
+    outboundOrderId: string,
+    excludeReturnOrderId?: string,
+    tx?: Prisma.TransactionClient,
+  ): Promise<ActiveReturnLineRow[]> {
+    return this.client(tx).returnOrderLine.findMany({
+      where: {
+        returnOrder: {
+          originalOutboundOrderId: outboundOrderId,
+          status: { in: RETURN_ACTIVE_FOR_QUOTA },
+          ...(excludeReturnOrderId ? { id: { not: excludeReturnOrderId } } : {}),
+        },
+      },
+      select: {
+        outboundOrderLineId: true,
+        productId: true,
+        lotId: true,
+        expectedQuantity: true,
+      },
+    });
+  }
+
   /**
-   * Remaining returnable quantity per outbound line (for create UI / abuse visibility).
+   * Remaining returnable quantity per outbound line (accounts for both line-linked
+   * and unlinked product-level prior returns so remaining is never overstated).
    */
   async getOutboundReturnQuota(
     originalOutboundOrderId: string,
@@ -50,6 +80,7 @@ export class ReturnQuantityValidation {
           select: {
             id: true,
             productId: true,
+            specificLotId: true,
             pickedQuantity: true,
             product: { select: { sku: true } },
           },
@@ -66,27 +97,66 @@ export class ReturnQuantityValidation {
       );
     }
 
-    const quotaLines: OutboundReturnQuotaLine[] = [];
+    const activeRows = await this.loadActiveReturnLines(
+      originalOutboundOrderId,
+      excludeReturnOrderId,
+      tx,
+    );
+
+    const usedByLine = new Map<string, Prisma.Decimal>();
     for (const line of outbound.lines) {
-      const alreadyReturned = await this.sumActiveReturnQuantity(
-        originalOutboundOrderId,
-        `line:${line.id}`,
-        excludeReturnOrderId,
-        tx,
-      );
+      usedByLine.set(line.id, new Prisma.Decimal(0));
+    }
+
+    // 1. Apply returns explicitly linked to an outbound line.
+    const unlinked: ActiveReturnLineRow[] = [];
+    for (const r of activeRows) {
+      if (r.outboundOrderLineId && usedByLine.has(r.outboundOrderLineId)) {
+        usedByLine.set(
+          r.outboundOrderLineId,
+          usedByLine.get(r.outboundOrderLineId)!.add(r.expectedQuantity),
+        );
+      } else {
+        unlinked.push(r);
+      }
+    }
+
+    // 2. Attribute unlinked (product-only) returns across matching outbound lines.
+    for (const r of unlinked) {
+      let toAllocate = r.expectedQuantity;
+      const matchingLines = outbound.lines.filter((l) => {
+        if (l.productId !== r.productId) return false;
+        if (r.lotId && l.specificLotId && l.specificLotId !== r.lotId) return false;
+        return true;
+      });
+      for (let i = 0; i < matchingLines.length && toAllocate.gt(0); i++) {
+        const line = matchingLines[i]!;
+        const current = usedByLine.get(line.id)!;
+        const capacity = Prisma.Decimal.max(line.pickedQuantity.sub(current), new Prisma.Decimal(0));
+        const take =
+          i === matchingLines.length - 1
+            ? toAllocate
+            : Prisma.Decimal.min(capacity, toAllocate);
+        usedByLine.set(line.id, current.add(take));
+        toAllocate = toAllocate.sub(take);
+      }
+    }
+
+    const quotaLines: OutboundReturnQuotaLine[] = outbound.lines.map((line) => {
+      const alreadyReturned = usedByLine.get(line.id) ?? new Prisma.Decimal(0);
       const remaining = Prisma.Decimal.max(
         line.pickedQuantity.sub(alreadyReturned),
         new Prisma.Decimal(0),
       );
-      quotaLines.push({
+      return {
         outboundOrderLineId: line.id,
         productId: line.productId,
         sku: line.product.sku,
         shippedQuantity: line.pickedQuantity.toString(),
         alreadyReturned: alreadyReturned.toString(),
         remaining: remaining.toString(),
-      });
-    }
+      };
+    });
 
     return {
       outboundOrderId: outbound.id,
@@ -98,7 +168,7 @@ export class ReturnQuantityValidation {
 
   /**
    * Ensures cumulative return quantities do not exceed quantities shipped on the
-   * linked outbound order (picked_quantity per outbound line).
+   * linked outbound order (both per outbound line AND in aggregate per product/lot).
    */
   async assertWithinShippedLimits(
     originalOutboundOrderId: string,
@@ -128,16 +198,20 @@ export class ReturnQuantityValidation {
       );
     }
 
+    const activeRows = await this.loadActiveReturnLines(
+      originalOutboundOrderId,
+      excludeReturnOrderId,
+      tx,
+    );
+
     const outboundLineById = new Map(outbound.lines.map((l) => [l.id, l]));
-    const buckets = new Map<string, { max: Prisma.Decimal; add: Prisma.Decimal }>();
+    const lineRequests = new Map<string, { max: Prisma.Decimal; add: Prisma.Decimal }>();
+    const productRequests = new Map<string, { productId: string; lotId: string | null; add: Prisma.Decimal }>();
 
     for (const line of lines) {
       if (line.expectedQuantity.lte(0)) {
         throw new BadRequestException('Return line expected quantity must be positive.');
       }
-
-      let max: Prisma.Decimal;
-      let bucketKey: string;
 
       if (line.outboundOrderLineId) {
         const obLine = outboundLineById.get(line.outboundOrderLineId);
@@ -156,8 +230,12 @@ export class ReturnQuantityValidation {
             'Return line lot does not match the referenced outbound line lot.',
           );
         }
-        max = obLine.pickedQuantity;
-        bucketKey = `line:${line.outboundOrderLineId}`;
+        const cur = lineRequests.get(line.outboundOrderLineId) ?? {
+          max: obLine.pickedQuantity,
+          add: new Prisma.Decimal(0),
+        };
+        cur.add = cur.add.add(line.expectedQuantity);
+        lineRequests.set(line.outboundOrderLineId, cur);
       } else {
         const matching = outbound.lines.filter((l) => {
           if (l.productId !== line.productId) return false;
@@ -169,29 +247,46 @@ export class ReturnQuantityValidation {
             'No matching outbound line found for return product/lot on the linked order.',
           );
         }
-        max = matching.reduce((sum, l) => sum.add(l.pickedQuantity), new Prisma.Decimal(0));
-        const lotPart = line.lotId ?? 'any';
-        bucketKey = `product:${line.productId}:lot:${lotPart}`;
       }
 
-      const cur = buckets.get(bucketKey) ?? { max, add: new Prisma.Decimal(0) };
-      cur.add = cur.add.add(line.expectedQuantity);
-      buckets.set(bucketKey, cur);
+      // Always also enforce aggregate product(+lot) cap across linked + unlinked returns.
+      const productKey = `${line.productId}`;
+      const pCur = productRequests.get(productKey) ?? {
+        productId: line.productId,
+        lotId: null,
+        add: new Prisma.Decimal(0),
+      };
+      pCur.add = pCur.add.add(line.expectedQuantity);
+      productRequests.set(productKey, pCur);
     }
 
-    for (const [key, { max, add }] of buckets) {
-      const alreadyReturned = await this.sumActiveReturnQuantity(
-        originalOutboundOrderId,
-        key,
-        excludeReturnOrderId,
-        tx,
-      );
-      const total = alreadyReturned.add(add);
-      if (total.gt(max)) {
-        const label = await this.bucketLabel(key, outbound, tx);
+    // 1. Per-line check (direct returns on that outbound line)
+    for (const [obLineId, { max, add }] of lineRequests) {
+      const alreadyOnLine = activeRows
+        .filter((r) => r.outboundOrderLineId === obLineId)
+        .reduce((sum, r) => sum.add(r.expectedQuantity), new Prisma.Decimal(0));
+      if (alreadyOnLine.add(add).gt(max)) {
+        const label = await this.bucketLabel(`line:${obLineId}`, outbound, tx);
         throw new BadRequestException(
           `Return quantity exceeds shipped quantity for ${label} ` +
-            `(shipped ${max.toString()}, already returned ${alreadyReturned.toString()}, requested ${add.toString()}).`,
+            `(shipped ${max.toString()}, already returned ${alreadyOnLine.toString()}, requested ${add.toString()}).`,
+        );
+      }
+    }
+
+    // 2. Aggregate per-product check (covers mixing line-linked and unlinked prior returns)
+    for (const [, { productId, add }] of productRequests) {
+      const max = outbound.lines
+        .filter((l) => l.productId === productId)
+        .reduce((sum, l) => sum.add(l.pickedQuantity), new Prisma.Decimal(0));
+      const alreadyForProduct = activeRows
+        .filter((r) => r.productId === productId)
+        .reduce((sum, r) => sum.add(r.expectedQuantity), new Prisma.Decimal(0));
+      if (alreadyForProduct.add(add).gt(max)) {
+        const label = await this.bucketLabel(`product:${productId}`, outbound, tx);
+        throw new BadRequestException(
+          `Return quantity exceeds shipped quantity for ${label} ` +
+            `(shipped ${max.toString()}, already returned ${alreadyForProduct.toString()}, requested ${add.toString()}).`,
         );
       }
     }
@@ -217,40 +312,5 @@ export class ReturnQuantityValidation {
       select: { sku: true },
     });
     return product?.sku ?? productId;
-  }
-
-  private async sumActiveReturnQuantity(
-    outboundOrderId: string,
-    bucketKey: string,
-    excludeReturnOrderId?: string,
-    tx?: Prisma.TransactionClient,
-  ): Promise<Prisma.Decimal> {
-    const isLineBucket = bucketKey.startsWith('line:');
-    const outboundOrderLineId = isLineBucket ? bucketKey.slice(5) : undefined;
-    const productId = !isLineBucket
-      ? bucketKey.split(':')[1]
-      : undefined;
-    const lotId = !isLineBucket && bucketKey.includes(':lot:')
-      ? bucketKey.split(':lot:')[1]
-      : undefined;
-    const rows = await this.client(tx).returnOrderLine.findMany({
-      where: {
-        returnOrder: {
-          originalOutboundOrderId: outboundOrderId,
-          status: { in: RETURN_ACTIVE_FOR_QUOTA },
-          ...(excludeReturnOrderId ? { id: { not: excludeReturnOrderId } } : {}),
-        },
-        ...(outboundOrderLineId ? { outboundOrderLineId } : {}),
-        ...(productId
-          ? {
-              productId,
-              ...(lotId && lotId !== 'any' ? { lotId } : {}),
-            }
-          : {}),
-      },
-      select: { expectedQuantity: true },
-    });
-
-    return rows.reduce((sum, r) => sum.add(r.expectedQuantity), new Prisma.Decimal(0));
   }
 }

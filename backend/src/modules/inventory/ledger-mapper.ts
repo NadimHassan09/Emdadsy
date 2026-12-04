@@ -20,17 +20,17 @@ export function ledgerSignedQuantity(
   return quantity.mul(mult).toString();
 }
 
-/** Primary business movements shown by default on Inventory Ledger. */
+/** Primary business movements shown by default on Inventory Ledger / Stock Movement. */
 export const PRIMARY_LEDGER_MOVEMENTS: MovementType[] = [
   MovementType.inbound_receive,
   MovementType.outbound_pick,
   MovementType.return_receive,
+  MovementType.adjustment_positive,
+  MovementType.adjustment_negative,
 ];
 
 /** Internal audit movements — opt-in via includeInternal. */
 export const INTERNAL_LEDGER_MOVEMENTS: MovementType[] = [
-  MovementType.adjustment_positive,
-  MovementType.adjustment_negative,
   MovementType.internal_transfer,
   MovementType.scrap,
   MovementType.qc_quarantine,
@@ -43,6 +43,7 @@ export const INTERNAL_LEDGER_MOVEMENTS: MovementType[] = [
 export type LedgerDisplayMovement =
   | 'inbound'
   | 'outbound'
+  | 'oms'
   | 'return'
   | 'adjustment'
   | 'transfer'
@@ -51,17 +52,20 @@ export type LedgerDisplayMovement =
 
 export function toLedgerDisplayMovement(
   movementType: MovementType,
+  isOms = false,
 ): LedgerDisplayMovement {
   switch (movementType) {
     case MovementType.inbound_receive:
     case MovementType.transit_in:
       return 'inbound';
     case MovementType.outbound_pick:
+      return isOms ? 'oms' : 'outbound';
     case MovementType.transit_out:
       return 'outbound';
     case MovementType.return_receive:
       return 'return';
     case MovementType.internal_transfer:
+    case MovementType.putaway:
       return 'transfer';
     case MovementType.scrap:
       return 'scrap';
@@ -70,7 +74,6 @@ export function toLedgerDisplayMovement(
       return 'qc';
     case MovementType.adjustment_positive:
     case MovementType.adjustment_negative:
-    case MovementType.putaway:
     default:
       return 'adjustment';
   }

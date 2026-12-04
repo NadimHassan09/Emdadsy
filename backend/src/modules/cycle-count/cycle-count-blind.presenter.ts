@@ -120,7 +120,13 @@ export function presentBlindCycleCountTask(count: CountRow): BlindCycleCountTask
 
   const products = [...byProduct.values()].sort((a, b) => a.sku.localeCompare(b.sku));
   for (const p of products) {
-    p.locations.sort((a, b) => a.location.fullPath.localeCompare(b.location.fullPath));
+    // Group shelves holding the same lot right next to each other.
+    p.locations.sort((a, b) => {
+      const lotA = a.lot?.lotNumber ?? '';
+      const lotB = b.lot?.lotNumber ?? '';
+      if (lotA !== lotB) return lotA.localeCompare(lotB);
+      return a.location.fullPath.localeCompare(b.location.fullPath);
+    });
   }
 
   return {

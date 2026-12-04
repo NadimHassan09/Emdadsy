@@ -84,12 +84,30 @@ export interface CycleCountSchedule {
   companyId: string;
   warehouseId: string;
   intervalDays: number;
+  runHour: number;
+  runMinute: number;
   enabled: boolean;
   includeZeroOnHand: boolean;
   lastRunAt: string | null;
   nextRunAt: string | null;
   company: { id: string; name: string };
   warehouse: { id: string; code: string; name: string };
+}
+
+export interface CycleCountProductSchedule {
+  id: string;
+  companyId: string;
+  warehouseId: string;
+  productId: string;
+  intervalDays: number;
+  runHour: number;
+  runMinute: number;
+  enabled: boolean;
+  lastRunAt: string | null;
+  nextRunAt: string | null;
+  company: { id: string; name: string };
+  warehouse: { id: string; code: string; name: string };
+  product: { id: string; sku: string; name: string };
 }
 
 export interface CycleCountProductHistoryRow {
@@ -214,6 +232,14 @@ export const CycleCountApi = {
     return api.post<CycleCountDetail>(`/cycle-count/counts/${id}/complete`).then((r) => r.data);
   },
 
+  confirmCount(id: string) {
+    return api
+      .post<CycleCountDetail & { variancesPosted?: number; stockAdjustmentId?: string | null }>(
+        `/cycle-count/counts/${id}/confirm`,
+      )
+      .then((r) => r.data);
+  },
+
   cancel(id: string) {
     return api.post<CycleCountDetail>(`/cycle-count/counts/${id}/cancel`).then((r) => r.data);
   },
@@ -222,10 +248,65 @@ export const CycleCountApi = {
     return api.patch<CycleCountDetail>(`/cycle-count/counts/${id}/assign`, { assignedWorkerId }).then((r) => r.data);
   },
 
+  submitAdminLineCount(countId: string, lineId: string, actualQuantity: string, countNotes?: string) {
+    return api
+      .post<CycleCountDetail>(`/cycle-count/counts/${countId}/lines/${lineId}/count`, {
+        actualQuantity,
+        countNotes,
+      })
+      .then((r) => r.data);
+  },
+
+  skipAdminLine(countId: string, lineId: string, countNotes?: string) {
+    return api
+      .post<CycleCountDetail>(`/cycle-count/counts/${countId}/lines/${lineId}/skip`, {
+        countNotes,
+      })
+      .then((r) => r.data);
+  },
+
+  upsertSchedule(body: {
+    companyId?: string;
+    warehouseId: string;
+    intervalDays: number;
+    runHour?: number;
+    runMinute?: number;
+    enabled?: boolean;
+    includeZeroOnHand?: boolean;
+  }) {
+    return api.post<CycleCountSchedule>('/cycle-count/schedules', body).then((r) => r.data);
+  },
+
   listSchedules(companyId?: string) {
     return api.get<CycleCountSchedule[]>('/cycle-count/schedules', {
       params: companyId ? { companyId } : undefined,
     }).then((r) => r.data);
+  },
+
+  listProductSchedules(params?: { companyId?: string; warehouseId?: string }) {
+    return api
+      .get<CycleCountProductSchedule[]>('/cycle-count/product-schedules', { params })
+      .then((r) => r.data);
+  },
+
+  upsertProductSchedule(body: {
+    companyId?: string;
+    warehouseId: string;
+    productId: string;
+    intervalDays: number;
+    runHour?: number;
+    runMinute?: number;
+    enabled?: boolean;
+  }) {
+    return api
+      .post<CycleCountProductSchedule>('/cycle-count/product-schedules', body)
+      .then((r) => r.data);
+  },
+
+  deleteProductSchedule(id: string) {
+    return api
+      .delete<{ deleted: boolean; id: string }>(`/cycle-count/product-schedules/${id}`)
+      .then((r) => r.data);
   },
 
   listProductHistory(query: ListProductHistoryQuery) {
@@ -293,6 +374,18 @@ export const CycleCountApi = {
   },
 
   finishTask(countId: string) {
-    return api.post<{ id: string; status: string; message: string }>(`/cycle-count/execution/tasks/${countId}/finish`).then((r) => r.data);
+    return api
+      .post<{ id: string; status: string; variancesPosted?: number; message: string }>(
+        `/cycle-count/execution/tasks/${countId}/finish`,
+      )
+      .then((r) => r.data);
+  },
+
+  confirmExecutionTask(countId: string) {
+    return api
+      .post<{ id: string; status: string; variancesPosted?: number; message: string }>(
+        `/cycle-count/execution/tasks/${countId}/confirm`,
+      )
+      .then((r) => r.data);
   },
 };

@@ -31,6 +31,15 @@ export class ReturnsController {
     return this.returns.list(user, query);
   }
 
+  @Get('eligible-outbounds')
+  listEligibleOutbounds(
+    @CurrentUser() user: AuthPrincipal,
+    @Query('companyId') companyId?: string,
+    @Query('warehouseId') warehouseId?: string,
+  ) {
+    return this.returns.listEligibleOutbounds(user, { companyId, warehouseId });
+  }
+
   @Get('outbound-quota/:outboundId')
   getOutboundQuota(
     @CurrentUser() user: AuthPrincipal,

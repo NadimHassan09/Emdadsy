@@ -191,6 +191,22 @@ export class CycleCountExecutionService {
     await this.assertLineAssignable(user, countId, lineId, workerId);
 
     await this.prisma.$transaction(async (tx) => {
+      const current = await tx.cycleCount.findUnique({
+        where: { id: countId },
+        select: { status: true, startedAt: true, executingWorkerId: true },
+      });
+      if (current && current.status === CycleCountStatus.scheduled) {
+        const now = new Date();
+        await tx.cycleCount.update({
+          where: { id: countId },
+          data: {
+            status: CycleCountStatus.in_progress,
+            startedAt: current.startedAt ?? now,
+            executingWorkerId: current.executingWorkerId ?? workerId,
+            updatedAt: now,
+          },
+        });
+      }
       await tx.$queryRaw`
         SELECT id FROM cycle_count_lines
          WHERE id = ${lineId}::uuid AND cycle_count_id = ${countId}::uuid
@@ -199,7 +215,7 @@ export class CycleCountExecutionService {
       await this.lineMutation.countLine(tx, {
         cycleCountId: countId,
         lineId,
-        requiredStatus: CycleCountStatus.in_progress,
+        allowedStatuses: [CycleCountStatus.scheduled, CycleCountStatus.in_progress],
         userId: user.id,
         input: dto,
       });
@@ -237,7 +253,7 @@ export class CycleCountExecutionService {
     return this.getTask(user, countId);
   }
 
-  /** Worker completes counting and submits for supervisor review. */
+  /** Worker confirms all entered quantities and immediately syncs stock + completes the count. */
   async finishTask(user: AuthPrincipal, countId: string) {
     const workerId = await this.requireWorkerId(user);
     const count = await this.prisma.cycleCount.findUnique({ where: { id: countId } });
@@ -245,7 +261,7 @@ export class CycleCountExecutionService {
     this.companyAccess.validateResourceOwnership(user, count);
 
     if (count.executingWorkerId && count.executingWorkerId !== workerId) {
-      throw new ForbiddenException('Only the executing worker can finish this count.');
+      throw new ForbiddenException('Only the executing worker can confirm this count.');
     }
     if (
       count.assignedWorkerId &&
@@ -255,11 +271,13 @@ export class CycleCountExecutionService {
       throw new ForbiddenException('You are not assigned to this cycle count.');
     }
 
-    const updated = await this.cycleCounts.submitForReview(user, countId);
+    const updated = await this.cycleCounts.confirmAndComplete(user, countId);
     return {
       id: updated.id,
       status: updated.status,
-      message: 'Count submitted for supervisor review.',
+      variancesPosted: updated.variancesPosted,
+      stockAdjustmentId: updated.stockAdjustmentId,
+      message: 'Cycle count confirmed and inventory updated.',
     };
   }
 
@@ -279,13 +297,16 @@ export class CycleCountExecutionService {
       CycleCountStatus.scheduled,
       CycleCountStatus.in_progress,
       CycleCountStatus.pending_review,
+      CycleCountStatus.completed,
     ];
     if (!readableStatuses.includes(count.status)) {
       throw new InvalidStateException('This count is not available for execution.');
     }
     if (
-      count.status === CycleCountStatus.pending_review &&
-      count.executingWorkerId !== workerId
+      (count.status === CycleCountStatus.pending_review ||
+        count.status === CycleCountStatus.completed) &&
+      count.executingWorkerId !== workerId &&
+      count.assignedWorkerId !== workerId
     ) {
       throw new NotFoundException('Cycle count not found.');
     }
@@ -314,8 +335,11 @@ export class CycleCountExecutionService {
       throw new NotFoundException('Cycle count line not found.');
     }
     this.companyAccess.validateResourceOwnership(user, count);
-    if (count.status !== CycleCountStatus.in_progress) {
-      throw new InvalidStateException('Start or claim the count before entering quantities.');
+    if (
+      count.status !== CycleCountStatus.scheduled &&
+      count.status !== CycleCountStatus.in_progress
+    ) {
+      throw new InvalidStateException('This cycle count is already closed.');
     }
     if (count.executingWorkerId && count.executingWorkerId !== workerId) {
       throw new ForbiddenException('Another worker is executing this cycle count.');

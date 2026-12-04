@@ -3,11 +3,13 @@ import {
   ConflictException,
   Injectable,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import {
   CycleCountSource,
   CycleCountStatus,
   Prisma,
+  UserRole,
 } from '@prisma/client';
 
 import { readCompanyIdFilterRequired } from '../../common/auth/company-read-scope';
@@ -17,6 +19,7 @@ import { InvalidStateException } from '../../common/errors/domain-exceptions';
 import { AuditLogService } from '../../common/audit/audit-log.service';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { withTenantRls } from '../../common/prisma/tenant-rls';
+import { NotificationsService } from '../notifications/notifications.service';
 import { RealtimeService } from '../realtime/realtime.service';
 import {
   cycleCountDetailPayload,
@@ -24,8 +27,14 @@ import {
 } from '../realtime/realtime-ops.payload';
 import {
   addDays,
+  computeNextScheduledRunAt,
   CYCLE_COUNT_ACTIVE_STATUSES,
+  CYCLE_COUNT_LOCATION_TYPES,
+  DEFAULT_CYCLE_COUNT_INTERVAL_DAYS,
+  DEFAULT_CYCLE_COUNT_RUN_HOUR,
+  DEFAULT_CYCLE_COUNT_RUN_MINUTE,
   isValidCycleCountInterval,
+  isValidCycleCountRunTime,
 } from './cycle-count.constants';
 import { CycleCountSnapshotService } from './cycle-count-snapshot.service';
 import { CycleCountLineMutationService } from './cycle-count-line-mutation.service';
@@ -45,12 +54,20 @@ import {
 import { SkipCycleCountLineDto } from './dto/skip-cycle-count-line.dto';
 import { SubmitLineCountDto } from './dto/submit-line-count.dto';
 import { UpsertCycleCountScheduleDto } from './dto/upsert-cycle-count-schedule.dto';
+import { UpsertProductCycleCountScheduleDto } from './dto/upsert-product-cycle-count-schedule.dto';
 
 const SCHEDULE_INCLUDE = {
   company: { select: { id: true, name: true } },
   warehouse: { select: { id: true, code: true, name: true } },
   creator: { select: { id: true, fullName: true } },
 } satisfies Prisma.CycleCountScheduleInclude;
+
+const PRODUCT_SCHEDULE_INCLUDE = {
+  company: { select: { id: true, name: true } },
+  warehouse: { select: { id: true, code: true, name: true } },
+  product: { select: { id: true, sku: true, name: true } },
+  creator: { select: { id: true, fullName: true } },
+} satisfies Prisma.CycleCountProductScheduleInclude;
 
 const COUNT_DETAIL_INCLUDE = {
   company: { select: { id: true, name: true } },
@@ -81,6 +98,7 @@ export class CycleCountService {
     private readonly variances: CycleCountVarianceService,
     private readonly audit: AuditLogService,
     private readonly realtime: RealtimeService,
+    @Optional() private readonly notifications?: NotificationsService,
   ) {}
 
   // ---------------------------------------------------------------------------
@@ -89,13 +107,20 @@ export class CycleCountService {
 
   async upsertSchedule(user: AuthPrincipal, dto: UpsertCycleCountScheduleDto) {
     if (!isValidCycleCountInterval(dto.intervalDays)) {
-      throw new BadRequestException('intervalDays must be 7, 30, or 90.');
+      throw new BadRequestException('intervalDays must be an integer between 1 and 365.');
+    }
+    const runHour = dto.runHour ?? DEFAULT_CYCLE_COUNT_RUN_HOUR;
+    const runMinute = dto.runMinute ?? DEFAULT_CYCLE_COUNT_RUN_MINUTE;
+    if (!isValidCycleCountRunTime(runHour, runMinute)) {
+      throw new BadRequestException('runHour (0-23) and runMinute (0-59) must be valid.');
     }
     const companyId = this.companyAccess.resolveWriteCompanyId(user, dto.companyId);
     await this.assertWarehouse(dto.warehouseId);
 
     const now = new Date();
-    const nextRunAt = addDays(now, dto.intervalDays);
+    const nextRunAt = computeNextScheduledRunAt(now, dto.intervalDays, runHour, runMinute, {
+      afterExecution: false,
+    });
 
     return this.prisma.cycleCountSchedule.upsert({
       where: {
@@ -105,6 +130,8 @@ export class CycleCountService {
         companyId,
         warehouseId: dto.warehouseId,
         intervalDays: dto.intervalDays,
+        runHour,
+        runMinute,
         enabled: dto.enabled ?? true,
         includeZeroOnHand: dto.includeZeroOnHand ?? false,
         nextRunAt,
@@ -112,6 +139,9 @@ export class CycleCountService {
       },
       update: {
         intervalDays: dto.intervalDays,
+        runHour,
+        runMinute,
+        nextRunAt,
         ...(dto.enabled !== undefined ? { enabled: dto.enabled } : {}),
         ...(dto.includeZeroOnHand !== undefined
           ? { includeZeroOnHand: dto.includeZeroOnHand }
@@ -137,6 +167,97 @@ export class CycleCountService {
     );
   }
 
+  listProductSchedules(
+    user: AuthPrincipal,
+    query?: { companyId?: string; warehouseId?: string },
+  ) {
+    const companyId = readCompanyIdFilterRequired(
+      this.companyAccess,
+      user,
+      query?.companyId,
+    );
+    return withTenantRls(this.prisma, user, async (tx) =>
+      tx.cycleCountProductSchedule.findMany({
+        where: {
+          ...(companyId ? { companyId } : {}),
+          ...(query?.warehouseId ? { warehouseId: query.warehouseId } : {}),
+        },
+        include: PRODUCT_SCHEDULE_INCLUDE,
+        orderBy: [{ updatedAt: 'desc' }],
+      }),
+    );
+  }
+
+  async upsertProductSchedule(
+    user: AuthPrincipal,
+    dto: UpsertProductCycleCountScheduleDto,
+  ) {
+    if (!isValidCycleCountInterval(dto.intervalDays)) {
+      throw new BadRequestException('intervalDays must be an integer between 1 and 365.');
+    }
+    const runHour = dto.runHour ?? DEFAULT_CYCLE_COUNT_RUN_HOUR;
+    const runMinute = dto.runMinute ?? DEFAULT_CYCLE_COUNT_RUN_MINUTE;
+    if (!isValidCycleCountRunTime(runHour, runMinute)) {
+      throw new BadRequestException('runHour (0-23) and runMinute (0-59) must be valid.');
+    }
+    const companyId = this.companyAccess.resolveWriteCompanyId(user, dto.companyId);
+    await this.assertWarehouse(dto.warehouseId);
+
+    const product = await this.prisma.product.findUnique({
+      where: { id: dto.productId },
+      select: { id: true, companyId: true },
+    });
+    if (!product || product.companyId !== companyId) {
+      throw new BadRequestException('Product not found for this company.');
+    }
+
+    const now = new Date();
+    const nextRunAt = computeNextScheduledRunAt(now, dto.intervalDays, runHour, runMinute, {
+      afterExecution: false,
+    });
+
+    return this.prisma.cycleCountProductSchedule.upsert({
+      where: {
+        companyId_warehouseId_productId: {
+          companyId,
+          warehouseId: dto.warehouseId,
+          productId: dto.productId,
+        },
+      },
+      create: {
+        companyId,
+        warehouseId: dto.warehouseId,
+        productId: dto.productId,
+        intervalDays: dto.intervalDays,
+        runHour,
+        runMinute,
+        enabled: dto.enabled ?? true,
+        nextRunAt,
+        createdBy: user.id,
+      },
+      update: {
+        intervalDays: dto.intervalDays,
+        runHour,
+        runMinute,
+        nextRunAt,
+        ...(dto.enabled !== undefined ? { enabled: dto.enabled } : {}),
+        updatedAt: now,
+      },
+      include: PRODUCT_SCHEDULE_INCLUDE,
+    });
+  }
+
+  async deleteProductSchedule(user: AuthPrincipal, id: string) {
+    const existing = await this.prisma.cycleCountProductSchedule.findUnique({
+      where: { id },
+      select: { id: true, companyId: true },
+    });
+    if (!existing) throw new NotFoundException('Product schedule not found.');
+    this.companyAccess.validateResourceOwnership(user, existing);
+    await this.prisma.cycleCountProductSchedule.delete({ where: { id } });
+    return { deleted: true, id };
+  }
+
   // ---------------------------------------------------------------------------
   // Count sessions
   // ---------------------------------------------------------------------------
@@ -152,13 +273,15 @@ export class CycleCountService {
       await this.assertNoActiveCount(tx, companyId, dto.warehouseId);
 
       const snapshotAt = new Date();
+      const autoStart = Boolean(dto.assignedWorkerId);
       const count = await tx.cycleCount.create({
         data: {
           companyId,
           warehouseId: dto.warehouseId,
           source: CycleCountSource.manual,
-          status: CycleCountStatus.scheduled,
+          status: autoStart ? CycleCountStatus.in_progress : CycleCountStatus.scheduled,
           snapshotAt,
+          startedAt: autoStart ? snapshotAt : undefined,
           assignedWorkerId: dto.assignedWorkerId,
           createdBy: user.id,
           notes: dto.notes?.trim() || null,
@@ -198,8 +321,11 @@ export class CycleCountService {
         }),
       );
       return detail;
-    }).then((detail) => {
+    }).then(async (detail) => {
       this.emitCycleCountEvent(detail, 'created');
+      if (dto.assignedWorkerId) {
+        await this.notifyAssignedWorker(detail, dto.assignedWorkerId);
+      }
       return detail;
     });
   }
@@ -296,17 +422,35 @@ export class CycleCountService {
         count.warehouseId,
       );
     }
-    return this.prisma.cycleCount.update({
-      where: { id },
-      data: {
-        assignedWorkerId: dto.assignedWorkerId ?? null,
-        updatedAt: new Date(),
-      },
-      include: COUNT_DETAIL_INCLUDE,
-    }).then((updated) => {
-      this.emitCycleCountEvent(updated, 'updated');
-      return updated;
+    const now = new Date();
+    const shouldAutoStart =
+      Boolean(dto.assignedWorkerId) && count.status === CycleCountStatus.scheduled;
+
+    const updated = await this.prisma.$transaction(async (tx) => {
+      if (dto.assignedWorkerId) {
+        await tx.cycleCountLine.updateMany({
+          where: { cycleCountId: id, assignedWorkerId: null },
+          data: { assignedWorkerId: dto.assignedWorkerId },
+        });
+      }
+      return tx.cycleCount.update({
+        where: { id },
+        data: {
+          assignedWorkerId: dto.assignedWorkerId ?? null,
+          ...(shouldAutoStart
+            ? { status: CycleCountStatus.in_progress, startedAt: count.startedAt ?? now }
+            : {}),
+          updatedAt: now,
+        },
+        include: COUNT_DETAIL_INCLUDE,
+      });
     });
+
+    this.emitCycleCountEvent(updated, 'updated');
+    if (dto.assignedWorkerId) {
+      await this.notifyAssignedWorker(updated, dto.assignedWorkerId);
+    }
+    return updated;
   }
 
   async assignLine(
@@ -349,33 +493,155 @@ export class CycleCountService {
   ) {
     const count = await this.requireCount(countId);
     this.companyAccess.validateResourceOwnership(user, count);
-    if (count.status !== CycleCountStatus.in_progress) {
-      throw new InvalidStateException('Counts can only be entered while in progress.');
-    }
-    const line = await this.prisma.cycleCountLine.findFirst({
-      where: { id: lineId, cycleCountId: countId },
-    });
-    if (!line) throw new NotFoundException('Cycle count line not found.');
-    if (line.status !== 'pending') {
-      throw new InvalidStateException('Line is already counted or skipped.');
+    if (
+      count.status !== CycleCountStatus.scheduled &&
+      count.status !== CycleCountStatus.in_progress
+    ) {
+      throw new InvalidStateException('Counts can only be edited while the session is open.');
     }
 
-    const actual = new Prisma.Decimal(dto.actualQuantity);
-    const discrepancy = actual.minus(line.expectedQuantity);
-    const now = new Date();
-
-    await this.prisma.cycleCountLine.update({
-      where: { id: lineId },
-      data: {
-        actualQuantity: actual,
-        discrepancyQuantity: discrepancy,
-        status: 'counted',
-        countedBy: user.id,
-        countedAt: now,
-        countNotes: dto.countNotes?.trim() || null,
-      },
+    await this.prisma.$transaction(async (tx) => {
+      if (count.status === CycleCountStatus.scheduled) {
+        const now = new Date();
+        await tx.cycleCount.update({
+          where: { id: countId },
+          data: {
+            status: CycleCountStatus.in_progress,
+            startedAt: count.startedAt ?? now,
+            updatedAt: now,
+          },
+        });
+      }
+      await tx.$queryRaw`
+        SELECT id FROM cycle_count_lines
+         WHERE id = ${lineId}::uuid AND cycle_count_id = ${countId}::uuid
+         FOR UPDATE
+      `;
+      await this.lineMutation.countLine(tx, {
+        cycleCountId: countId,
+        lineId,
+        allowedStatuses: [CycleCountStatus.scheduled, CycleCountStatus.in_progress],
+        userId: user.id,
+        input: dto,
+      });
     });
-    return this.findById(user, countId);
+
+    const updated = await this.findById(user, countId);
+    this.emitCycleCountEvent(updated, 'updated');
+    return updated;
+  }
+
+  /**
+   * Streamlined one-step confirmation: detects variances per exact (product, lot, location),
+   * auto-posts the stock adjustment into current_stock + inventory_ledger, locks the cycle
+   * count as completed, and updates product count history.
+   */
+  async confirmAndComplete(user: AuthPrincipal, id: string) {
+    const count = await this.requireCount(id);
+    this.companyAccess.validateResourceOwnership(user, count);
+    if (
+      count.status === CycleCountStatus.completed ||
+      count.status === CycleCountStatus.cancelled
+    ) {
+      throw new InvalidStateException('Cycle count is already closed.');
+    }
+
+    const pending = await this.prisma.cycleCountLine.count({
+      where: { cycleCountId: id, status: 'pending' },
+    });
+    if (pending > 0) {
+      throw new BadRequestException(
+        `${pending} line(s) still need an actual quantity before confirming.`,
+      );
+    }
+
+    // 1. Detect any discrepancies per (product, lot, location)
+    await this.prisma.$transaction(async (tx) => {
+      await this.varianceDetection.detectFromCount(tx, id);
+    });
+
+    // 2. Auto-approve variances & immediately post stock adjustment per (product, lot, location)
+    const adjustmentResult = await this.variances.autoApproveAndPostAll(user, id);
+
+    // 3. Complete & lock the cycle count + update product history
+    const schedule = count.scheduleId
+      ? await this.prisma.cycleCountSchedule.findUnique({
+          where: { id: count.scheduleId },
+          select: { intervalDays: true },
+        })
+      : null;
+    const intervalDays = schedule?.intervalDays ?? DEFAULT_CYCLE_COUNT_INTERVAL_DAYS;
+    const completedAt = new Date();
+
+    const updated = await this.prisma.$transaction(async (tx) => {
+      const done = await tx.cycleCount.update({
+        where: { id },
+        data: {
+          status: CycleCountStatus.completed,
+          startedAt: count.startedAt ?? completedAt,
+          completedAt,
+          updatedAt: completedAt,
+        },
+        include: COUNT_DETAIL_INCLUDE,
+      });
+
+      await this.audit.logTx(
+        tx,
+        this.audit.fromPrincipal(user, {
+          action: 'CYCLE_COUNT_COMPLETED',
+          resourceType: 'cycle_count',
+          resourceId: id,
+          companyId: count.companyId,
+          previousState: { status: count.status },
+          newState: {
+            status: done.status,
+            completedAt: completedAt.toISOString(),
+            lineCount: done.lines.length,
+            variancesPosted: adjustmentResult.variancesPosted,
+            stockAdjustmentId: adjustmentResult.stockAdjustmentId,
+          },
+        }),
+      );
+
+      const productIds = [...new Set(done.lines.map((l) => l.productId))];
+      for (const productId of productIds) {
+        const nextDueAt = addDays(completedAt, intervalDays);
+        await tx.cycleCountProductHistory.upsert({
+          where: {
+            companyId_warehouseId_productId: {
+              companyId: count.companyId,
+              warehouseId: count.warehouseId,
+              productId,
+            },
+          },
+          create: {
+            companyId: count.companyId,
+            warehouseId: count.warehouseId,
+            productId,
+            lastCountedAt: completedAt,
+            lastCycleCountId: id,
+            nextDueAt,
+            completionCount: 1,
+          },
+          update: {
+            lastCountedAt: completedAt,
+            lastCycleCountId: id,
+            nextDueAt,
+            completionCount: { increment: 1 },
+            updatedAt: completedAt,
+          },
+        });
+      }
+
+      return done;
+    });
+
+    this.emitCycleCountEvent(updated, 'completed');
+    return {
+      ...updated,
+      variancesPosted: adjustmentResult.variancesPosted,
+      stockAdjustmentId: adjustmentResult.stockAdjustmentId,
+    };
   }
 
   async skipLine(
@@ -666,15 +932,35 @@ export class CycleCountService {
     });
     if (!schedule || !schedule.enabled) return { created: false };
 
-    const dueProductIds = await this.findDueProductIds(
+    let dueProductIds = await this.findDueProductIds(
       schedule.companyId,
       schedule.warehouseId,
       schedule.intervalDays,
       schedule.includeZeroOnHand,
     );
 
+    // Products with their own enabled per-product schedule are governed by that schedule instead.
+    if (dueProductIds.length > 0 && this.prisma.cycleCountProductSchedule) {
+      const overrides = await this.prisma.cycleCountProductSchedule.findMany({
+        where: {
+          companyId: schedule.companyId,
+          warehouseId: schedule.warehouseId,
+          enabled: true,
+        },
+        select: { productId: true },
+      });
+      if (overrides.length > 0) {
+        const overriddenIds = new Set(overrides.map((o) => o.productId));
+        dueProductIds = dueProductIds.filter((id) => !overriddenIds.has(id));
+      }
+    }
+
     const now = new Date();
-    const nextRunAt = addDays(now, schedule.intervalDays);
+    const runHour = schedule.runHour ?? DEFAULT_CYCLE_COUNT_RUN_HOUR;
+    const runMinute = schedule.runMinute ?? DEFAULT_CYCLE_COUNT_RUN_MINUTE;
+    const nextRunAt = computeNextScheduledRunAt(now, schedule.intervalDays, runHour, runMinute, {
+      afterExecution: true,
+    });
 
     if (dueProductIds.length === 0) {
       await this.prisma.cycleCountSchedule.update({
@@ -684,7 +970,7 @@ export class CycleCountService {
       return { created: false };
     }
 
-    return this.prisma.$transaction(async (tx) => {
+    const outcome = await this.prisma.$transaction(async (tx) => {
       const active = await tx.cycleCount.findFirst({
         where: {
           companyId: schedule.companyId,
@@ -698,7 +984,21 @@ export class CycleCountService {
           where: { id: scheduleId },
           data: { lastRunAt: now, nextRunAt, updatedAt: now },
         });
-        return { created: false };
+        return { created: false as const };
+      }
+
+      const rows = await this.snapshot.buildSnapshotRows(tx, {
+        companyId: schedule.companyId,
+        warehouseId: schedule.warehouseId,
+        productIds: dueProductIds,
+        includeZeroOnHand: schedule.includeZeroOnHand,
+      });
+      if (rows.length === 0) {
+        await tx.cycleCountSchedule.update({
+          where: { id: scheduleId },
+          data: { lastRunAt: now, nextRunAt, updatedAt: now },
+        });
+        return { created: false as const };
       }
 
       const snapshotAt = now;
@@ -712,26 +1012,209 @@ export class CycleCountService {
           snapshotAt,
           createdBy: createdByUserId,
         },
+        include: {
+          company: { select: { name: true } },
+          warehouse: { select: { code: true, name: true } },
+        },
       });
 
-      const rows = await this.snapshot.buildSnapshotRows(tx, {
-        companyId: schedule.companyId,
-        warehouseId: schedule.warehouseId,
-        productIds: dueProductIds,
-        includeZeroOnHand: schedule.includeZeroOnHand,
-      });
-      await this.snapshot.insertLines(tx, count.id, rows);
+      const lineCount = await this.snapshot.insertLines(tx, count.id, rows);
 
       await tx.cycleCountSchedule.update({
         where: { id: scheduleId },
         data: { lastRunAt: now, nextRunAt, updatedAt: now },
       });
 
-      return { created: true, cycleCountId: count.id };
+      return {
+        created: true as const,
+        cycleCountId: count.id,
+        companyId: schedule.companyId,
+        companyName: count.company?.name ?? 'Client',
+        warehouseId: schedule.warehouseId,
+        warehouseCode: count.warehouse?.code ?? 'WH',
+        warehouseName: count.warehouse?.name ?? 'Warehouse',
+        lineCount: lineCount || rows.length,
+      };
     });
+
+    if (outcome.created) {
+      await this.notifications?.notifyCycleCountDue({
+        cycleCountId: outcome.cycleCountId,
+        companyId: outcome.companyId,
+        companyName: outcome.companyName,
+        warehouseId: outcome.warehouseId,
+        warehouseCode: outcome.warehouseCode,
+        warehouseName: outcome.warehouseName,
+        lineCount: outcome.lineCount,
+      });
+      return { created: true, cycleCountId: outcome.cycleCountId };
+    }
+    return { created: false };
+  }
+
+  /**
+   * Ensure every (companyId, warehouseId) holding countable on-hand stock has a schedule,
+   * automatically provisioning the built-in default (30 days at 09:00 Asia/Damascus) so no
+   * product goes uncounted when staff haven't set up a custom schedule.
+   */
+  async ensureDefaultSchedulesForStockedPairs(systemUserId: string): Promise<number> {
+    const stockedPairs = await this.prisma.currentStock.findMany({
+      where: {
+        packageId: null,
+        quantityOnHand: { gt: 0 },
+        location: { type: { in: CYCLE_COUNT_LOCATION_TYPES } },
+      },
+      select: { companyId: true, warehouseId: true },
+      distinct: ['companyId', 'warehouseId'],
+    });
+    if (stockedPairs.length === 0) return 0;
+
+    const existing = await this.prisma.cycleCountSchedule.findMany({
+      select: { companyId: true, warehouseId: true },
+    });
+    const existingKeys = new Set(existing.map((e) => `${e.companyId}:${e.warehouseId}`));
+
+    const now = new Date();
+    const defaultNextRunAt = computeNextScheduledRunAt(
+      now,
+      DEFAULT_CYCLE_COUNT_INTERVAL_DAYS,
+      DEFAULT_CYCLE_COUNT_RUN_HOUR,
+      DEFAULT_CYCLE_COUNT_RUN_MINUTE,
+      { afterExecution: true },
+    );
+
+    let created = 0;
+    for (const pair of stockedPairs) {
+      const key = `${pair.companyId}:${pair.warehouseId}`;
+      if (existingKeys.has(key)) continue;
+      existingKeys.add(key);
+      await this.prisma.cycleCountSchedule.create({
+        data: {
+          companyId: pair.companyId,
+          warehouseId: pair.warehouseId,
+          intervalDays: DEFAULT_CYCLE_COUNT_INTERVAL_DAYS,
+          runHour: DEFAULT_CYCLE_COUNT_RUN_HOUR,
+          runMinute: DEFAULT_CYCLE_COUNT_RUN_MINUTE,
+          enabled: true,
+          includeZeroOnHand: false,
+          nextRunAt: defaultNextRunAt,
+          createdBy: systemUserId,
+        },
+      });
+      created += 1;
+    }
+    return created;
+  }
+
+  async runDueProductSchedules(systemUserId: string): Promise<number> {
+    if (!this.prisma.cycleCountProductSchedule) return 0;
+    const now = new Date();
+    const due = await this.prisma.cycleCountProductSchedule.findMany({
+      where: {
+        enabled: true,
+        OR: [{ nextRunAt: null }, { nextRunAt: { lte: now } }],
+      },
+      include: {
+        product: { select: { id: true, sku: true, name: true } },
+        company: { select: { id: true, name: true } },
+        warehouse: { select: { id: true, code: true, name: true } },
+      },
+    });
+
+    let generated = 0;
+    for (const sched of due) {
+      const nextRunAt = computeNextScheduledRunAt(
+        now,
+        sched.intervalDays,
+        sched.runHour ?? DEFAULT_CYCLE_COUNT_RUN_HOUR,
+        sched.runMinute ?? DEFAULT_CYCLE_COUNT_RUN_MINUTE,
+        { afterExecution: true },
+      );
+
+      const outcome = await this.prisma.$transaction(async (tx) => {
+        const activeCoveringProduct = await tx.cycleCount.findFirst({
+          where: {
+            companyId: sched.companyId,
+            warehouseId: sched.warehouseId,
+            status: { in: [...CYCLE_COUNT_ACTIVE_STATUSES] },
+            lines: { some: { productId: sched.productId } },
+          },
+          select: { id: true },
+        });
+        if (activeCoveringProduct) {
+          await tx.cycleCountProductSchedule.update({
+            where: { id: sched.id },
+            data: { lastRunAt: now, nextRunAt, updatedAt: now },
+          });
+          return { created: false as const };
+        }
+
+        const rows = await this.snapshot.buildSnapshotRows(tx, {
+          companyId: sched.companyId,
+          warehouseId: sched.warehouseId,
+          productIds: [sched.productId],
+          includeZeroOnHand: false,
+        });
+        if (rows.length === 0) {
+          await tx.cycleCountProductSchedule.update({
+            where: { id: sched.id },
+            data: { lastRunAt: now, nextRunAt, updatedAt: now },
+          });
+          return { created: false as const };
+        }
+
+        const productLabel = sched.product
+          ? `${sched.product.sku} — ${sched.product.name}`
+          : sched.productId;
+        const count = await tx.cycleCount.create({
+          data: {
+            companyId: sched.companyId,
+            warehouseId: sched.warehouseId,
+            source: CycleCountSource.scheduled,
+            status: CycleCountStatus.scheduled,
+            snapshotAt: now,
+            createdBy: systemUserId,
+            notes: `Scheduled product count: ${productLabel}`,
+          },
+        });
+        const lineCount = await this.snapshot.insertLines(tx, count.id, rows);
+
+        await tx.cycleCountProductSchedule.update({
+          where: { id: sched.id },
+          data: { lastRunAt: now, nextRunAt, updatedAt: now },
+        });
+
+        return {
+          created: true as const,
+          cycleCountId: count.id,
+          lineCount: lineCount || rows.length,
+          productLabel,
+        };
+      });
+
+      if (outcome.created) {
+        generated += 1;
+        await this.notifications?.notifyCycleCountDue({
+          cycleCountId: outcome.cycleCountId,
+          companyId: sched.companyId,
+          companyName: sched.company?.name ?? 'Client',
+          warehouseId: sched.warehouseId,
+          warehouseCode: sched.warehouse?.code ?? 'WH',
+          warehouseName: sched.warehouse?.name ?? 'Warehouse',
+          lineCount: outcome.lineCount,
+          productLabel: outcome.productLabel,
+        });
+      }
+    }
+    return generated;
   }
 
   async runDueSchedules(systemUserId: string): Promise<number> {
+    await this.ensureDefaultSchedulesForStockedPairs(systemUserId);
+
+    let generated = 0;
+    generated += await this.runDueProductSchedules(systemUserId);
+
     const now = new Date();
     const due = await this.prisma.cycleCountSchedule.findMany({
       where: {
@@ -739,7 +1222,6 @@ export class CycleCountService {
         OR: [{ nextRunAt: null }, { nextRunAt: { lte: now } }],
       },
     });
-    let generated = 0;
     for (const s of due) {
       const result = await this.generateFromSchedule(s.id, systemUserId);
       if (result.created) generated += 1;
@@ -750,6 +1232,31 @@ export class CycleCountService {
   // ---------------------------------------------------------------------------
   // Helpers
   // ---------------------------------------------------------------------------
+
+  private async notifyAssignedWorker(
+    count: {
+      id: string;
+      company?: { name: string } | null;
+      warehouse?: { code: string; name: string } | null;
+      lines?: unknown[];
+    },
+    workerId: string,
+  ): Promise<void> {
+    if (!this.notifications || !this.prisma.worker) return;
+    const worker = await this.prisma.worker.findUnique({
+      where: { id: workerId },
+      select: { userId: true },
+    });
+    if (!worker?.userId) return;
+    await this.notifications.notifyCycleCountAssigned({
+      cycleCountId: count.id,
+      userId: worker.userId,
+      companyName: count.company?.name ?? 'Client',
+      warehouseCode: count.warehouse?.code ?? 'WH',
+      warehouseName: count.warehouse?.name ?? 'Warehouse',
+      lineCount: count.lines?.length ?? 0,
+    });
+  }
 
   private async requireCount(id: string) {
     const count = await this.prisma.cycleCount.findUnique({ where: { id } });
@@ -773,9 +1280,22 @@ export class CycleCountService {
     const worker = await this.prisma.worker.findFirst({
       where: {
         id: workerId,
-        companyId,
         status: 'active',
-        OR: [{ warehouseId: null }, { warehouseId }],
+        AND: [
+          { OR: [{ warehouseId: null }, { warehouseId }] },
+          {
+            OR: [
+              { companyId },
+              {
+                user: {
+                  companyId: null,
+                  role: UserRole.wh_operator,
+                  status: 'active',
+                },
+              },
+            ],
+          },
+        ],
       },
     });
     if (!worker) {

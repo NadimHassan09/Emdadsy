@@ -7,6 +7,9 @@ import {
   forwardRef,
 } from '@nestjs/common';
 import {
+  LedgerRefType,
+  MovementType,
+  OutboundOrderStatus,
   Prisma,
   ProductTrackingType,
   ReturnItemDisposition,
@@ -99,19 +102,32 @@ export class ReturnsService {
     private readonly omsReturns?: OmsReturnsService,
   ) {}
 
-  async create(user: AuthPrincipal, dto: CreateReturnOrderDto) {
+  async create(
+    user: AuthPrincipal,
+    dto: CreateReturnOrderDto,
+    options?: { allowOmsLinkedOutbound?: boolean },
+  ) {
     const companyId = this.companyAccess.resolveWriteCompanyId(user, dto.companyId);
     assertUniqueReturnLineBuckets(dto.lines);
 
     if (dto.originalOutboundOrderId) {
       const outbound = await this.prisma.outboundOrder.findUnique({
         where: { id: dto.originalOutboundOrderId },
-        select: { id: true, companyId: true },
+        select: {
+          id: true,
+          companyId: true,
+          omsOrder: { select: { id: true, orderNumber: true } },
+        },
       });
       if (!outbound) throw new NotFoundException('Original outbound order not found.');
       if (outbound.companyId !== companyId) {
         throw new BadRequestException(
           'Original outbound order must belong to the same company as the return.',
+        );
+      }
+      if (outbound.omsOrder && !options?.allowOmsLinkedOutbound) {
+        throw new BadRequestException(
+          'Outbound orders linked to an OMS order must be returned through OMS Returns.',
         );
       }
     }
@@ -197,31 +213,36 @@ export class ReturnsService {
       });
     }
 
-    if (dto.originalOutboundOrderId) {
-      await this.quantityGuard.assertWithinShippedLimits(
-        dto.originalOutboundOrderId,
-        dto.lines.map((l, idx) => ({
-          productId: l.productId,
-          lotId: resolvedLots[idx],
-          outboundOrderLineId: l.outboundOrderLineId ?? null,
-          expectedQuantity: new Prisma.Decimal(l.expectedQuantity),
-        })),
-      );
-    }
+    const order = await this.prisma.$transaction(async (tx) => {
+      if (dto.originalOutboundOrderId) {
+        await lockOutboundOrderRow(tx, dto.originalOutboundOrderId);
+        await this.quantityGuard.assertWithinShippedLimits(
+          dto.originalOutboundOrderId,
+          dto.lines.map((l, idx) => ({
+            productId: l.productId,
+            lotId: resolvedLots[idx],
+            outboundOrderLineId: l.outboundOrderLineId ?? null,
+            expectedQuantity: new Prisma.Decimal(l.expectedQuantity),
+          })),
+          undefined,
+          tx,
+        );
+      }
 
-    const order = await this.prisma.returnOrder.create({
-      data: {
-        companyId,
-        warehouseId: dto.warehouseId ?? null,
-        originalOutboundOrderId: dto.originalOutboundOrderId ?? null,
-        packageId: dto.packageId ?? null,
-        shipmentReference: dto.shipmentReference?.trim() || null,
-        clientReference: dto.clientReference?.trim() || null,
-        notes: dto.notes?.trim() || null,
-        createdBy: user.id,
-        lines: { create: lineCreates },
-      },
-      include: ORDER_INCLUDE,
+      return tx.returnOrder.create({
+        data: {
+          companyId,
+          warehouseId: dto.warehouseId ?? null,
+          originalOutboundOrderId: dto.originalOutboundOrderId ?? null,
+          packageId: dto.packageId ?? null,
+          shipmentReference: dto.shipmentReference?.trim() || null,
+          clientReference: dto.clientReference?.trim() || null,
+          notes: dto.notes?.trim() || null,
+          createdBy: user.id,
+          lines: { create: lineCreates },
+        },
+        include: ORDER_INCLUDE,
+      });
     });
 
     await this.audit.log(
@@ -329,6 +350,37 @@ export class ReturnsService {
     });
   }
 
+  /**
+   * Shipped standalone outbound orders eligible for normal Outbound Order Returns.
+   * Explicitly excludes outbound orders linked to OMS orders (omsOrder: null).
+   */
+  async listEligibleOutbounds(
+    user: AuthPrincipal,
+    params?: { companyId?: string; warehouseId?: string },
+  ) {
+    const companyId = readCompanyIdFilterRequired(
+      this.companyAccess,
+      user,
+      params?.companyId,
+    );
+    return this.prisma.outboundOrder.findMany({
+      where: {
+        ...(companyId ? { companyId } : {}),
+        status: OutboundOrderStatus.shipped,
+        omsOrder: null,
+      },
+      select: {
+        id: true,
+        orderNumber: true,
+        status: true,
+        shippedAt: true,
+        companyId: true,
+      },
+      orderBy: [{ shippedAt: 'desc' }, { createdAt: 'desc' }],
+      take: 100,
+    });
+  }
+
   async getOutboundReturnQuota(
     user: AuthPrincipal,
     outboundOrderId: string,
@@ -336,10 +388,19 @@ export class ReturnsService {
   ) {
     const outbound = await this.prisma.outboundOrder.findUnique({
       where: { id: outboundOrderId },
-      select: { id: true, companyId: true },
+      select: {
+        id: true,
+        companyId: true,
+        omsOrder: { select: { id: true, orderNumber: true } },
+      },
     });
     if (!outbound) throw new NotFoundException('Outbound order not found.');
     this.companyAccess.validateResourceOwnership(user, outbound);
+    if (outbound.omsOrder) {
+      throw new BadRequestException(
+        'Outbound orders linked to an OMS order must be returned through OMS Returns.',
+      );
+    }
     return this.quantityGuard.getOutboundReturnQuota(outboundOrderId, excludeReturnOrderId);
   }
 
@@ -437,6 +498,8 @@ export class ReturnsService {
 
     const line = order.lines.find((l) => l.id === lineId);
     if (!line) throw new NotFoundException('Return line not found.');
+
+    assertDiscreteUomPositiveIntegerQuantity(line.product.uom, dto.quantity, 'Received quantity');
 
     const increment = new Prisma.Decimal(dto.quantity);
     const nextReceived = line.receivedQuantity.add(increment);
@@ -642,6 +705,31 @@ export class ReturnsService {
         select: { locationId: true },
       });
       if (fromOutbound?.locationId) return fromOutbound.locationId;
+
+      const fromLedger = await this.prisma.inventoryLedger.findFirst({
+        where: {
+          referenceType: LedgerRefType.outbound_order,
+          referenceId: params.outboundOrderId,
+          movementType: MovementType.outbound_pick,
+          productId: params.productId,
+          ...(params.lotId ? { lotId: params.lotId } : {}),
+          fromLocationId: { not: null },
+        },
+        orderBy: { createdAt: 'desc' },
+        select: { fromLocationId: true },
+      });
+      if (fromLedger?.fromLocationId) {
+        const pickedLoc = await this.prisma.location.findFirst({
+          where: {
+            id: fromLedger.fromLocationId,
+            warehouseId: params.warehouseId,
+            type: { in: ['internal', 'fridge'] },
+            status: 'active',
+          },
+          select: { id: true },
+        });
+        if (pickedLoc?.id) return pickedLoc.id;
+      }
     }
 
     const sellable = await this.prisma.location.findFirst({
@@ -776,14 +864,16 @@ export class ReturnsService {
   }
 
   /**
-   * Client returns often omit lotId. Resolve from the outbound line's specific lot
-   * or from stock reservations used when the order was fulfilled.
+   * Client returns often omit lotId. Resolve from the outbound line's specific lot,
+   * stock reservations, or the outbound_pick ledger row (reservations are released after shipping).
    */
   private async resolveLotFromOutbound(params: {
     productId: string;
     outboundOrderLineId?: string;
     originalOutboundOrderId?: string;
   }): Promise<string | null> {
+    let resolvedOutboundId = params.originalOutboundOrderId;
+
     if (params.outboundOrderLineId) {
       const line = await this.prisma.outboundOrderLine.findUnique({
         where: { id: params.outboundOrderLineId },
@@ -796,6 +886,7 @@ export class ReturnsService {
       if (line?.specificLotId) return line.specificLotId;
 
       if (line) {
+        resolvedOutboundId = resolvedOutboundId ?? line.outboundOrderId;
         const byLine = await this.prisma.stockReservation.findFirst({
           where: {
             outboundOrderLineId: params.outboundOrderLineId,
@@ -820,10 +911,10 @@ export class ReturnsService {
       }
     }
 
-    if (params.originalOutboundOrderId) {
+    if (resolvedOutboundId) {
       const byOrder = await this.prisma.stockReservation.findFirst({
         where: {
-          outboundOrderId: params.originalOutboundOrderId,
+          outboundOrderId: resolvedOutboundId,
           productId: params.productId,
           lotId: { not: null },
         },
@@ -831,6 +922,20 @@ export class ReturnsService {
         select: { lotId: true },
       });
       if (byOrder?.lotId) return byOrder.lotId;
+
+      // Reservations are released once the outbound ships; the picked lot stays in the ledger.
+      const picked = await this.prisma.inventoryLedger.findFirst({
+        where: {
+          referenceType: LedgerRefType.outbound_order,
+          referenceId: resolvedOutboundId,
+          movementType: MovementType.outbound_pick,
+          productId: params.productId,
+          lotId: { not: null },
+        },
+        orderBy: { createdAt: 'desc' },
+        select: { lotId: true },
+      });
+      if (picked?.lotId) return picked.lotId;
     }
 
     return null;

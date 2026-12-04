@@ -369,6 +369,137 @@ export class CycleCountVarianceService {
     };
   }
 
+  /**
+   * Streamlined one-step reconciliation: auto-approves all pending variances for a cycle count,
+   * creates a stock adjustment per (product, location, lot), and posts it immediately to
+   * current_stock + inventory_ledger (referenceType: cycle_count).
+   */
+  async autoApproveAndPostAll(user: AuthPrincipal, cycleCountId: string) {
+    const count = await this.prisma.cycleCount.findUnique({
+      where: { id: cycleCountId },
+    });
+    if (!count) throw new NotFoundException('Cycle count not found.');
+    this.companyAccess.validateResourceOwnership(user, count);
+
+    const now = new Date();
+    // 1. Auto-approve any pending_review variances
+    await this.prisma.cycleCountVariance.updateMany({
+      where: {
+        cycleCountId,
+        status: CycleCountVarianceStatus.pending_review,
+      },
+      data: {
+        status: CycleCountVarianceStatus.approved,
+        reasonCode: VarianceReasonCode.operational_correction,
+        reviewedBy: user.id,
+        reviewedAt: now,
+        updatedAt: now,
+      },
+    });
+
+    // 2. Check if there is an existing draft adjustment or unlinked approved variances
+    let draftAdj = await this.prisma.stockAdjustment.findFirst({
+      where: { cycleCountId, status: 'draft' },
+      select: { id: true },
+    });
+
+    const unlinkedApproved = await this.prisma.cycleCountVariance.findMany({
+      where: {
+        cycleCountId,
+        status: CycleCountVarianceStatus.approved,
+        stockAdjustmentId: null,
+      },
+      orderBy: { id: 'asc' },
+    });
+
+    if (!draftAdj && unlinkedApproved.length === 0) {
+      return { variancesPosted: 0, stockAdjustmentId: null as string | null };
+    }
+
+    const reason = `Cycle count confirmation (${cycleCountId.slice(0, 8)})`;
+    let adjustmentId = draftAdj?.id ?? '';
+
+    if (!draftAdj) {
+      const createdAdj = await this.prisma.$transaction(async (tx) => {
+        const adjustment = await tx.stockAdjustment.create({
+          data: {
+            companyId: count.companyId,
+            warehouseId: count.warehouseId,
+            cycleCountId: count.id,
+            reason,
+            createdBy: user.id,
+          },
+        });
+
+        for (const v of unlinkedApproved) {
+          await tx.stockAdjustmentLine.create({
+            data: {
+              adjustmentId: adjustment.id,
+              productId: v.productId,
+              locationId: v.locationId,
+              lotId: v.lotId,
+              quantityBefore: v.expectedQuantity,
+              quantityAfter: v.actualQuantity,
+              reasonNote: v.reasonCode
+                ? `Cycle count: ${v.reasonCode}${v.reviewNotes ? ` — ${v.reviewNotes}` : ''}`
+                : 'Cycle count confirmed',
+              cycleCountVarianceId: v.id,
+            },
+          });
+
+          await tx.cycleCountVariance.update({
+            where: { id: v.id },
+            data: {
+              stockAdjustmentId: adjustment.id,
+              updatedAt: now,
+            },
+          });
+        }
+
+        return adjustment;
+      });
+      adjustmentId = createdAdj.id;
+    }
+
+    // 3. Post adjustment atomically into current_stock + inventory_ledger
+    const posted = await this.adjustments.approve(user, adjustmentId, {
+      ledgerReferenceType: LedgerRefType.cycle_count,
+      ledgerReferenceId: cycleCountId,
+    });
+
+    const postedAt = new Date();
+    const updatedRes = await this.prisma.cycleCountVariance.updateMany({
+      where: {
+        cycleCountId,
+        stockAdjustmentId: adjustmentId,
+        status: CycleCountVarianceStatus.approved,
+      },
+      data: {
+        status: CycleCountVarianceStatus.posted,
+        postedAt,
+        updatedAt: postedAt,
+      },
+    });
+
+    await this.audit.log(
+      this.audit.fromPrincipal(user, {
+        companyId: count.companyId,
+        action: 'cycle_count.reconciliation.auto_posted',
+        resourceType: 'cycle_count',
+        resourceId: cycleCountId,
+        newState: {
+          stockAdjustmentId: adjustmentId,
+          variancesPosted: updatedRes.count,
+        },
+      }),
+    );
+
+    return {
+      variancesPosted: updatedRes.count,
+      stockAdjustmentId: posted.id,
+    };
+  }
+
   /** Adjustment history for a completed or in-review count. */
   async listAdjustmentsForCount(user: AuthPrincipal, cycleCountId: string) {
     const count = await this.prisma.cycleCount.findUnique({

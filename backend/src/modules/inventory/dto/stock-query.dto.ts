@@ -10,6 +10,7 @@ const MOVEMENT_FILTERS = [
   ...MOVEMENT_TYPES,
   'inbound',
   'outbound',
+  'oms',
   'return',
   'adjustment',
   'transfer',
@@ -133,7 +134,7 @@ export class LedgerQueryDto extends PaginationDto {
   @EmptyToUndefined()
   @IsOptional()
   @IsIn(MOVEMENT_FILTERS)
-  movementType?: MovementType | 'inbound' | 'outbound' | 'return' | 'adjustment' | 'transfer';
+  movementType?: MovementType | 'inbound' | 'outbound' | 'oms' | 'return' | 'adjustment' | 'transfer';
 
   /** When true, include adjustments, transfers, scrap, QC (internal audit movements). */
   @QueryBoolOptional()

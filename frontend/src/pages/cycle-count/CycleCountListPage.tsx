@@ -1,33 +1,50 @@
-import { useQuery } from '@tanstack/react-query';
-import { useMemo, useState } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
+import { Alert, Badge, FILTER_APPLY_BUTTON_CLASS } from '@ds';
+import { CompaniesApi } from '../../api/companies';
 import {
   CycleCountApi,
   type CycleCountListItem,
   type CycleCountProductHistoryRow,
+  type CycleCountProductSchedule,
   type CycleCountStatus,
 } from '../../api/cycle-count';
 import { WorkersApi } from '../../api/workers';
+import { useAuth } from '../../auth/AuthContext';
 import { AdminListPageShell } from '../../components/AdminListPageShell';
+import { Button } from '../../components/Button';
+import { Combobox } from '../../components/Combobox';
 import { Column, DataTable } from '../../components/DataTable';
+import { CycleCountSchedulesModal } from '../../components/cycle-count/CycleCountSchedulesModal';
+import { NewCycleCountModal } from '../../components/cycle-count/NewCycleCountModal';
 import { FilterPanel } from '../../components/FilterPanel';
 import { PillSubNav } from '../../components/PillSubNav';
 import { SelectField } from '../../components/SelectField';
 import { StatusBadge } from '../../components/StatusBadge';
 import { TextField } from '../../components/TextField';
+import { useToast } from '../../components/ToastProvider';
 import { QK } from '../../constants/query-keys';
 import { useDefaultWarehouseId } from '../../hooks/useDefaultWarehouse';
-import { useTenantCompanyId } from '../../hooks/useTenantCompanyId';
 import { useFilters } from '../../hooks/useFilters';
 import {
   TASK_LIST_DEFAULT_PAGE_SIZE,
   useServerPagination,
 } from '../../hooks/useServerPagination';
+import { useTenantCompanyId } from '../../hooks/useTenantCompanyId';
+import { companyFilterComboboxOptions } from '../../lib/company-filter-options';
+import {
+  formatAleppoDateTime,
+  formatCurrentAleppoTime,
+  formatScheduleTime,
+} from '../../lib/m1-04-cycle-count-helpers';
+import { isOperatorRole } from '../../lib/rbac';
 
 type Tab = 'sessions' | 'schedule';
 
 type FilterDraft = {
+  companyId: string;
   status: string;
   assignedWorkerId: string;
   overdueOnly: string;
@@ -47,17 +64,32 @@ function hasDiscrepancy(count: CycleCountListItem): boolean {
 
 export function CycleCountListPage() {
   const navigate = useNavigate();
+  const qc = useQueryClient();
+  const toast = useToast();
+  const { user } = useAuth();
+  const isOperator = isOperatorRole(user?.role);
   const isArabic =
     typeof window !== 'undefined' &&
     (window.localStorage.getItem('wms-ui-language') === 'AR' || document.documentElement.dir === 'rtl');
   const t = (en: string, ar: string) => (isArabic ? ar : en);
 
   const { warehouseId: wid } = useDefaultWarehouseId();
-  const companyId = useTenantCompanyId();
+  const tenantCompanyId = useTenantCompanyId();
   const [tab, setTab] = useState<Tab>('sessions');
+  const [createOpen, setCreateOpen] = useState(false);
+  const [schedulesOpen, setSchedulesOpen] = useState(false);
+  const [aleppoClock, setAleppoClock] = useState(() => formatCurrentAleppoTime());
+
+  useEffect(() => {
+    if (tab !== 'schedule') return;
+    setAleppoClock(formatCurrentAleppoTime());
+    const id = window.setInterval(() => setAleppoClock(formatCurrentAleppoTime()), 1000);
+    return () => window.clearInterval(id);
+  }, [tab]);
 
   const initial = useMemo<FilterDraft>(
     () => ({
+      companyId: '',
       status: '',
       assignedWorkerId: '',
       overdueOnly: '',
@@ -70,9 +102,22 @@ export function CycleCountListPage() {
 
   const { draftFilters, appliedFilters, setDraft, applyFilters, resetFilters } = useFilters(initial);
 
+  const effectiveCompanyId = appliedFilters.companyId || tenantCompanyId || undefined;
+
+  const companiesQuery = useQuery({
+    queryKey: QK.companies,
+    queryFn: () => CompaniesApi.list(),
+    staleTime: 10 * 60_000,
+  });
+
+  const clientFilterOptions = useMemo(
+    () => companyFilterComboboxOptions(companiesQuery.data, t('All clients', 'كل العملاء')),
+    [companiesQuery.data, isArabic],
+  );
+
   const sessionListParams = useMemo(() => {
     const params: Record<string, string | undefined> = {
-      companyId: companyId || undefined,
+      companyId: effectiveCompanyId,
       warehouseId: wid || undefined,
     };
     if (appliedFilters.discrepancyOnly === 'yes') {
@@ -84,18 +129,18 @@ export function CycleCountListPage() {
     if (appliedFilters.dateFrom) params.createdFrom = appliedFilters.dateFrom;
     if (appliedFilters.dateTo) params.createdTo = appliedFilters.dateTo;
     return params;
-  }, [appliedFilters, companyId, wid]);
+  }, [appliedFilters, effectiveCompanyId, wid]);
 
   const scheduleListParams = useMemo(() => {
     const params: Record<string, string | undefined> = {
-      companyId: companyId || undefined,
+      companyId: effectiveCompanyId,
       warehouseId: wid || undefined,
     };
     if (appliedFilters.overdueOnly === 'yes') params.overdueOnly = 'yes';
     if (appliedFilters.dateFrom) params.lastCountedFrom = appliedFilters.dateFrom;
     if (appliedFilters.dateTo) params.lastCountedTo = appliedFilters.dateTo;
     return params;
-  }, [appliedFilters, companyId, wid]);
+  }, [appliedFilters, effectiveCompanyId, wid]);
 
   const countsPagination = useServerPagination<CycleCountListItem>({
     filterKey: sessionListParams,
@@ -107,7 +152,7 @@ export function CycleCountListPage() {
         offset,
         limit,
       }),
-    enabled: !!wid && !!companyId && tab === 'sessions',
+    enabled: !!wid && tab === 'sessions',
     defaultPageSize: TASK_LIST_DEFAULT_PAGE_SIZE,
   });
 
@@ -117,50 +162,86 @@ export function CycleCountListPage() {
     fetchPage: (offset, limit) =>
       CycleCountApi.listProductHistory({
         warehouseId: wid!,
-        companyId: companyId || undefined,
+        companyId: effectiveCompanyId,
         overdueOnly: scheduleListParams.overdueOnly,
         lastCountedFrom: scheduleListParams.lastCountedFrom,
         lastCountedTo: scheduleListParams.lastCountedTo,
         offset,
         limit,
       }),
-    enabled: !!wid && !!companyId && tab === 'schedule',
+    enabled: !!wid && tab === 'schedule',
     defaultPageSize: TASK_LIST_DEFAULT_PAGE_SIZE,
   });
 
   const scheduleQuery = useQuery({
-    queryKey: QK.cycleCount.schedules(companyId || wid),
-    queryFn: () => CycleCountApi.listSchedules(companyId || undefined),
-    enabled: !!companyId,
-    staleTime: 5 * 60_000,
+    queryKey: QK.cycleCount.schedules(effectiveCompanyId || wid || 'all'),
+    queryFn: () => CycleCountApi.listSchedules(effectiveCompanyId),
+    enabled: !!wid,
+    staleTime: 60_000,
+  });
+
+  const productSchedulesQuery = useQuery({
+    queryKey: QK.cycleCount.productSchedules(effectiveCompanyId || 'all', wid || 'all'),
+    queryFn: () =>
+      CycleCountApi.listProductSchedules({
+        companyId: effectiveCompanyId,
+        warehouseId: wid || undefined,
+      }),
+    enabled: !!wid && tab === 'schedule',
+    staleTime: 30_000,
+  });
+
+  const deleteProductScheduleMut = useMutation({
+    mutationFn: CycleCountApi.deleteProductSchedule,
+    onSuccess: () => {
+      toast.success(t('Product schedule removed.', 'تم حذف جدول المنتج.'));
+      qc.invalidateQueries({ queryKey: QK.cycleCount.all });
+    },
+    onError: (e: Error) => toast.error(e.message),
   });
 
   const workersQuery = useQuery({
-    queryKey: [...QK.workers.all, wid],
+    queryKey: [...QK.workers.all, wid, effectiveCompanyId],
     queryFn: () =>
       WorkersApi.list({
         warehouseId: wid || undefined,
-        companyId: companyId || undefined,
+        companyId: effectiveCompanyId,
       }),
     enabled: !!wid,
     staleTime: 5 * 60_000,
   });
 
-  const intervalByWh = useMemo(() => {
+  const createMut = useMutation({
+    mutationFn: CycleCountApi.createCount,
+    onSuccess: (created) => {
+      toast.success(t('Cycle count created.', 'تم إنشاء جلسة الجرد.'));
+      qc.invalidateQueries({ queryKey: QK.cycleCount.all });
+      setCreateOpen(false);
+      navigate(`/cycle-count/${created.id}`);
+    },
+    onError: (e: Error) => toast.error(e.message),
+  });
+
+  const intervalByCompanyWh = useMemo(() => {
     const m = new Map<string, number>();
     for (const s of scheduleQuery.data ?? []) {
-      m.set(s.warehouseId, s.intervalDays);
+      m.set(`${s.companyId}:${s.warehouseId}`, s.intervalDays);
     }
     return m;
   }, [scheduleQuery.data]);
 
   const sessionCols: Column<CycleCountListItem>[] = [
     {
+      header: t('Client', 'العميل'),
+      accessor: (r) => <span className="font-medium">{r.company?.name ?? '—'}</span>,
+      width: '150px',
+    },
+    {
       header: t('Warehouse', 'المستودع'),
       accessor: (r) => (
-        <span className="font-medium">{r.warehouse?.code ?? r.warehouse?.name ?? '—'}</span>
+        <span className="font-mono text-xs">{r.warehouse?.code ?? r.warehouse?.name ?? '—'}</span>
       ),
-      width: '120px',
+      width: '100px',
     },
     {
       header: t('Status', 'الحالة'),
@@ -188,13 +269,15 @@ export function CycleCountListPage() {
     {
       header: t('Assigned', 'المكلف'),
       accessor: (r) => r.assignedWorker?.displayName ?? '—',
-      width: '140px',
+      width: '130px',
     },
     {
       header: t('Interval', 'الفترة'),
       accessor: (r) => {
-        const d = r.schedule?.intervalDays ?? intervalByWh.get(r.warehouseId);
-        return d ? `${d}d` : '—';
+        const d =
+          r.schedule?.intervalDays ??
+          intervalByCompanyWh.get(`${r.companyId}:${r.warehouseId}`);
+        return d ? `${d}d` : '30d';
       },
       width: '72px',
     },
@@ -250,8 +333,8 @@ export function CycleCountListPage() {
     {
       header: t('Recurrence', 'التكرار'),
       accessor: (r) => {
-        const d = intervalByWh.get(r.warehouseId);
-        return d ? `${d} ${t('days', 'يوم')}` : '—';
+        const d = intervalByCompanyWh.get(`${r.companyId}:${r.warehouseId}`) ?? 30;
+        return `${d} ${t('days', 'يوم')}`;
       },
       width: '100px',
     },
@@ -284,17 +367,42 @@ export function CycleCountListPage() {
 
   const listLoading =
     tab === 'sessions' ? countsPagination.isFetching : historyPagination.isFetching;
+  const activeError = tab === 'sessions' ? countsPagination.error : historyPagination.error;
+  const hasError = tab === 'sessions' ? countsPagination.isError : historyPagination.isError;
+
+  const headerActions = !isOperator ? (
+    <div className="flex flex-wrap gap-2">
+      <Button
+        variant="secondary"
+        size="md"
+        onClick={() => setSchedulesOpen(true)}
+        disabled={!wid}
+      >
+        {t('Schedules', 'الجداول')}
+      </Button>
+      <Button
+        variant="primary"
+        size="md"
+        onClick={() => setCreateOpen(true)}
+        disabled={!wid}
+        className={FILTER_APPLY_BUTTON_CLASS}
+      >
+        {t('+ New cycle count', '+ جلسة جرد جديدة')}
+      </Button>
+    </div>
+  ) : undefined;
 
   return (
     <AdminListPageShell
       icon="fa-clipboard-check"
       title={t('Cycle count', 'الجرد الدوري')}
       subtitle={t(
-        'Operational inventory verification — sessions, schedules, and discrepancies.',
-        'التحقق التشغيلي من المخزون — الجلسات والجداول والفروقات.',
+        'Operational inventory verification — sessions, automatic schedules, and discrepancies.',
+        'التحقق التشغيلي من المخزون — الجلسات والجداول التلقائية والفروقات.',
       )}
       isArabic={isArabic}
       showSectionNav
+      actions={headerActions}
     >
       <PillSubNav
         ariaLabel={t('Cycle count views', 'عروض الجرد الدوري')}
@@ -322,28 +430,33 @@ export function CycleCountListPage() {
         applyLabel={t('Apply filters', 'تطبيق الفلاتر')}
         resetLabel={t('Reset filters', 'إعادة تعيين')}
         compact={
-          tab === 'sessions' ? (
-            <SelectField
-              label={t('Status', 'الحالة')}
-              name="statusCompact"
-              value={draftFilters.status}
-              onChange={(e) => setDraft({ status: e.target.value })}
-              options={statusOptions}
-            />
-          ) : (
-            <SelectField
-              label={t('Overdue only', 'متأخر فقط')}
-              name="overdueCompact"
-              value={draftFilters.overdueOnly}
-              onChange={(e) => setDraft({ overdueOnly: e.target.value })}
-              options={yesNo}
-            />
-          )
+          <Combobox
+            label={t('Client', 'العميل')}
+            value={draftFilters.companyId}
+            onChange={(value) => setDraft({ companyId: value })}
+            options={clientFilterOptions}
+          />
         }
-        activeCount={[appliedFilters.status, appliedFilters.overdueOnly, appliedFilters.assignedWorkerId, appliedFilters.discrepancyOnly, appliedFilters.dateFrom, appliedFilters.dateTo].filter((v) => String(v).trim() && String(v) !== 'no').length}
+        activeCount={
+          [
+            appliedFilters.companyId,
+            appliedFilters.status,
+            appliedFilters.overdueOnly,
+            appliedFilters.assignedWorkerId,
+            appliedFilters.discrepancyOnly,
+            appliedFilters.dateFrom,
+            appliedFilters.dateTo,
+          ].filter((v) => String(v).trim() && String(v) !== 'no').length
+        }
         advancedLabel={t('Advanced Filtering', 'تصفية متقدمة')}
         collapseLabel={t('Collapsed', 'إخفاء')}
       >
+        <Combobox
+          label={t('Client', 'العميل')}
+          value={draftFilters.companyId}
+          onChange={(value) => setDraft({ companyId: value })}
+          options={clientFilterOptions}
+        />
         {tab === 'sessions' ? (
           <SelectField
             label={t('Status', 'الحالة')}
@@ -379,19 +492,28 @@ export function CycleCountListPage() {
             options={yesNo}
           />
         ) : null}
-          <TextField
-            label={t('Date from', 'من تاريخ')}
-            type="date"
-            value={draftFilters.dateFrom}
-            onChange={(e) => setDraft({ dateFrom: e.target.value })}
-          />
-          <TextField
-            label={t('Date to', 'إلى تاريخ')}
-            type="date"
-            value={draftFilters.dateTo}
-            onChange={(e) => setDraft({ dateTo: e.target.value })}
-          />
+        <TextField
+          label={t('Date from', 'من تاريخ')}
+          type="date"
+          value={draftFilters.dateFrom}
+          onChange={(e) => setDraft({ dateFrom: e.target.value })}
+        />
+        <TextField
+          label={t('Date to', 'إلى تاريخ')}
+          type="date"
+          value={draftFilters.dateTo}
+          onChange={(e) => setDraft({ dateTo: e.target.value })}
+        />
       </FilterPanel>
+
+      {hasError ? (
+        <Alert
+          variant="error"
+          title={t('Could not load cycle counts', 'تعذر تحميل بيانات الجرد')}
+          description={(activeError as Error)?.message}
+          className="mb-4"
+        />
+      ) : null}
 
       {tab === 'sessions' ? (
         <DataTable<CycleCountListItem>
@@ -400,19 +522,180 @@ export function CycleCountListPage() {
           loading={countsPagination.isInitialLoading}
           serverPagination={countsPagination.serverPagination}
           empty={t('No cycle counts for this warehouse.', 'لا توجد جلسات جرد.')}
-          onRowClick={(r) => navigate(`/cycle-count/${r.id}`)}
+          onRowClick={(r) =>
+            navigate(
+              isOperator && (r.status === 'scheduled' || r.status === 'in_progress')
+                ? `/cycle-count/${r.id}/execute`
+                : `/cycle-count/${r.id}`,
+            )
+          }
           rowKey={(r) => r.id}
         />
       ) : (
-        <DataTable<CycleCountProductHistoryRow>
-          columns={scheduleCols}
-          rows={historyPagination.rows}
-          loading={historyPagination.isInitialLoading}
-          serverPagination={historyPagination.serverPagination}
-          empty={t('No product count history yet.', 'لا يوجد سجل جرد للمنتجات.')}
-          rowKey={(r) => r.id}
-        />
+        <div className="space-y-6">
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-brand-200 bg-brand-50 px-4 py-3 text-xs text-text-strong dark:border-brand-800 dark:bg-brand-950/40">
+            <div className="space-y-1">
+              <p className="font-medium">
+                {t(
+                  'Default automatic schedule: every 30 days at 09:00 (Aleppo time, UTC+3) for any stocked client & warehouse without a custom override.',
+                  'الجدول التلقائي الافتراضي: كل 30 يوماً الساعة 09:00 (توقيت حلب، UTC+3) لأي عميل ومستودع لديه مخزون بدون جدول مخصص.',
+                )}
+              </p>
+              <p className="font-mono text-[11px] text-brand-700 dark:text-brand-300">
+                {t('Current Aleppo time (UTC+3):', 'الوقت الحالي في حلب (UTC+3):')} {aleppoClock}
+              </p>
+            </div>
+            {!isOperator ? (
+              <Button variant="primary" size="sm" onClick={() => setSchedulesOpen(true)} disabled={!wid}>
+                {t('+ Add / edit schedule', '+ إضافة / تعديل جدول')}
+              </Button>
+            ) : null}
+          </div>
+
+          <DataTable<CycleCountProductSchedule>
+            title={t('Configured product schedules', 'جداول المنتجات المخصصة')}
+            columns={[
+              {
+                header: t('Product', 'المنتج'),
+                accessor: (r) => (
+                  <div>
+                    <div className="font-medium">{r.product.name}</div>
+                    <div className="font-mono text-xs text-text-muted">{r.product.sku}</div>
+                  </div>
+                ),
+              },
+              {
+                header: t('Client', 'العميل'),
+                accessor: (r) => r.company.name,
+                width: '140px',
+              },
+              {
+                header: t('Frequency', 'التكرار'),
+                accessor: (r) => (
+                  <span className="font-mono text-xs">
+                    {t(`Every ${r.intervalDays}d`, `كل ${r.intervalDays} يوم`)} @{' '}
+                    {formatScheduleTime(r.runHour, r.runMinute)} {t('Aleppo', 'حلب')}
+                  </span>
+                ),
+                width: '180px',
+              },
+              {
+                header: t('Next run (Aleppo)', 'التشغيل القادم (حلب)'),
+                accessor: (r) => (
+                  <span className="font-mono text-xs font-medium text-brand-700 dark:text-brand-300">
+                    {formatAleppoDateTime(r.nextRunAt)}
+                  </span>
+                ),
+                width: '160px',
+              },
+              {
+                header: t('Last run (Aleppo)', 'آخر تشغيل (حلب)'),
+                accessor: (r) => (
+                  <span className="font-mono text-xs text-text-muted">
+                    {formatAleppoDateTime(r.lastRunAt)}
+                  </span>
+                ),
+                width: '150px',
+              },
+              {
+                header: t('Status', 'الحالة'),
+                accessor: (r) => (
+                  <Badge tone={r.enabled ? 'success' : 'neutral'} size="xs">
+                    {r.enabled ? t('Enabled', 'مفعل') : t('Paused', 'متوقف')}
+                  </Badge>
+                ),
+                width: '90px',
+              },
+              ...(!isOperator
+                ? [
+                    {
+                      header: t('Actions', 'إجراءات'),
+                      accessor: (r: CycleCountProductSchedule) => (
+                        <Button
+                          variant="ghost"
+                          className="!px-2 !py-0.5 text-xs text-status-error-fg"
+                          disabled={deleteProductScheduleMut.isPending}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            deleteProductScheduleMut.mutate(r.id);
+                          }}
+                        >
+                          {t('Remove', 'حذف')}
+                        </Button>
+                      ),
+                      width: '90px',
+                    },
+                  ]
+                : []),
+            ]}
+            rows={productSchedulesQuery.data ?? []}
+            loading={productSchedulesQuery.isLoading}
+            empty={t(
+              'No per-product schedules configured yet. Click "+ Add / edit schedule" to create one.',
+              'لا توجد جداول مخصصة للمنتجات بعد. اضغط "+ إضافة / تعديل جدول" لإنشاء جدول.',
+            )}
+            rowKey={(r) => r.id}
+          />
+
+          {(scheduleQuery.data?.length ?? 0) > 0 ? (
+            <section className="rounded-lg border border-border bg-surface-card p-4">
+              <h3 className="mb-2 text-sm font-semibold text-text-strong">
+                {t('Warehouse schedules', 'جداول المستودع')}
+              </h3>
+              <div className="divide-y divide-border-subtle text-xs">
+                {scheduleQuery.data!.map((s) => (
+                  <div key={s.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
+                    <div>
+                      <span className="font-medium">{s.company?.name ?? s.companyId}</span>
+                      <span className="text-text-muted"> · {s.warehouse?.code ?? s.warehouseId}</span>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-3 font-mono">
+                      <span>
+                        {t(`Every ${s.intervalDays}d`, `كل ${s.intervalDays} يوم`)} @{' '}
+                        {formatScheduleTime(s.runHour ?? 9, s.runMinute ?? 0)} {t('Aleppo', 'حلب')}
+                      </span>
+                      <span className="text-text-muted">
+                        {t('Next:', 'التالي:')} {formatAleppoDateTime(s.nextRunAt)}
+                      </span>
+                      <Badge tone={s.enabled ? 'success' : 'neutral'} size="xs">
+                        {s.enabled ? t('Enabled', 'مفعل') : t('Paused', 'متوقف')}
+                      </Badge>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </section>
+          ) : null}
+
+          <DataTable<CycleCountProductHistoryRow>
+            title={t('Completed product count history', 'سجل الجرد المكتمل للمنتجات')}
+            columns={scheduleCols}
+            rows={historyPagination.rows}
+            loading={historyPagination.isInitialLoading}
+            serverPagination={historyPagination.serverPagination}
+            empty={t('No product count history yet.', 'لا يوجد سجل جرد للمنتجات.')}
+            rowKey={(r) => r.id}
+          />
+        </div>
       )}
+
+      <NewCycleCountModal
+        open={createOpen}
+        onClose={() => setCreateOpen(false)}
+        loading={createMut.isPending}
+        defaultWarehouseId={wid ?? ''}
+        defaultCompanyId={appliedFilters.companyId || tenantCompanyId || ''}
+        isArabic={isArabic}
+        onSubmit={(body) => createMut.mutate(body)}
+      />
+
+      <CycleCountSchedulesModal
+        open={schedulesOpen}
+        onClose={() => setSchedulesOpen(false)}
+        defaultWarehouseId={wid ?? ''}
+        defaultCompanyId={appliedFilters.companyId || tenantCompanyId || ''}
+        isArabic={isArabic}
+      />
     </AdminListPageShell>
   );
 }

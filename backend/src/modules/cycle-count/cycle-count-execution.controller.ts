@@ -68,4 +68,12 @@ export class CycleCountExecutionController {
   ) {
     return this.execution.finishTask(user, id);
   }
+
+  @Post('tasks/:id/confirm')
+  confirmTask(
+    @CurrentUser() user: AuthPrincipal,
+    @Param('id', ParseUuidLoosePipe) id: string,
+  ) {
+    return this.execution.finishTask(user, id);
+  }
 }

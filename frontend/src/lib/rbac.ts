@@ -104,7 +104,7 @@ const NAV_CATALOG: Array<NavItemDef & { roles: InternalRole[]; feature?: keyof N
     roles: OPS_NO_FINANCE,
   },
   {
-    labelKey: 'Returns',
+    labelKey: 'Outbound Order Returns',
     iconKey: 'Orders',
     to: '/returns',
     match: (p) => p.startsWith('/returns'),
