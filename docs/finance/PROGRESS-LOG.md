@@ -34,8 +34,8 @@ there and the test runs that prove it (Definition of Done points 2, 3 and 5).
 - Deliberately changed old tests: the M10 switch tests (default is now on; the off case sets the flag
   false); the M10 Finance nav test runs with the kill switch off; two flows (FIN-0003 client invoices,
   FIN-0151 invoice storage view) now expect the hidden page to redirect to Settlements.
-- Runs (local, develop with #49 and #50 merged): backend tsc, build, jest by folder pass; DB suites
-  sprint2, barcode, audit, inventory-warehouses, finance 109/109, m1-04, m1-08, m1-09, m1-10 pass;
+- Runs (local, develop up to #51 merged; #52 is docs only): backend tsc, build, jest by folder pass; DB suites
+  sprint2, barcode, audit, inventory-warehouses, finance 110/110, m1-04, m1-08, m1-09, m1-10 pass;
   admin vitest 449/449 and client 91/91, tsc and build; full browser flows 48/48; tree check valid.
 - Browser (private local stack, default switch): admin menu shows Settlements, Carrier Costs, Needs
   attention and Billing plans only; /billing/invoices, /billing/charge-rules, /finance/payouts go to
