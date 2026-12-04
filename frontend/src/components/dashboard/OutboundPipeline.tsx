@@ -55,7 +55,7 @@ export function OutboundPipeline({
       {total === 0 ? (
         <WidgetEmpty>{t('No open orders')}</WidgetEmpty>
       ) : (
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+        <div className={cn('grid grid-cols-2 gap-2', stages.length === 3 ? 'sm:grid-cols-3' : 'sm:grid-cols-4')}>
           {stages.map((stage, i) => {
             const tone = TONE[stage.tone];
             const pct = total > 0 ? Math.round((stage.count / total) * 100) : 0;

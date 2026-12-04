@@ -25,6 +25,12 @@ import {
   OMS_COMMERCIAL_STATUS_COLORS,
   omsCommercialStatusLabel,
 } from '../lib/oms-commercial-status';
+import {
+  buildOmsOrdersDrilldownUrl,
+  summarizeOmsOrderBuckets,
+  type OmsOrderDateMode,
+} from '../lib/m1-08-dashboards';
+import { useDashboardIsArabic } from '../components/dashboard/dashboard-i18n';
 
 type DateRangePreset = 'this_month' | 'last_7_days' | 'last_month' | 'custom';
 
@@ -126,43 +132,6 @@ function eventIcon(eventType: string): { icon: string; tone: string } {
 }
 
 const STATUS_COLORS = OMS_COMMERCIAL_STATUS_COLORS;
-
-function statusLabel(status: string): string {
-  return omsCommercialStatusLabel(status);
-}
-
-/** Mirror client dashboard commercial buckets from raw status counts. */
-const WAITING = new Set([
-  'draft',
-  'waiting_for_confirmation',
-  'confirmed_waiting_for_admin_approval',
-  'pending_approval',
-]);
-const PENDING_FULFILLMENT = new Set([
-  'pending',
-  'approved',
-  'confirmed',
-  'processing',
-  'allocated',
-  'picking',
-  'packing',
-  'ready_to_ship',
-]);
-const OUT_FOR_DELIVERY = new Set(['shipped', 'out_for_delivery']);
-const DELIVERED = new Set(['delivered', 'completed']);
-const RETURNED = new Set(['returned', 'return_pending_receipt']);
-const CANCELLED_OR_FAILED = new Set(['cancelled', 'rejected', 'failed_delivery']);
-
-function sumBucket(
-  rows: Array<{ status: string; count: number }> | undefined,
-  bucket: Set<string>,
-): number {
-  let n = 0;
-  for (const row of rows ?? []) {
-    if (bucket.has(row.status)) n += row.count;
-  }
-  return n;
-}
 
 function pct(count: number, total: number): string {
   if (total <= 0) return '0%';
@@ -371,14 +340,16 @@ function StatusCell({
   count,
   total,
   colorClass,
+  to,
 }: {
   label: string;
   count: number;
   total: number;
   colorClass: string;
+  to?: string;
 }): ReactElement {
-  return (
-    <div className="min-w-0 px-1.5 py-3 text-center sm:px-2">
+  const inner = (
+    <>
       <div className={`text-xl font-bold tabular-nums sm:text-2xl ${colorClass}`}>
         {count.toLocaleString()}
       </div>
@@ -386,6 +357,21 @@ function StatusCell({
         {label}
       </div>
       <div className="mt-0.5 text-[10px] text-text-faint">{pct(count, total)}</div>
+    </>
+  );
+  if (to) {
+    return (
+      <Link
+        to={to}
+        className="block min-w-0 px-1.5 py-3 text-center no-underline transition hover:bg-surface-hover sm:px-2"
+      >
+        {inner}
+      </Link>
+    );
+  }
+  return (
+    <div className="min-w-0 px-1.5 py-3 text-center sm:px-2">
+      {inner}
     </div>
   );
 }
@@ -498,8 +484,10 @@ const AVATAR_TONES = [
 ];
 
 export function OmsDashboardPage() {
+  const isArabic = useDashboardIsArabic();
   const initialRange = datesForPreset('this_month');
   const [rangePreset, setRangePreset] = useState<DateRangePreset>('this_month');
+  const [dateMode, setDateMode] = useState<OmsOrderDateMode>('created');
   const [createdFrom, setCreatedFrom] = useState(initialRange.from);
   const [createdTo, setCreatedTo] = useState(initialRange.to);
   const [summaryCompanyId, setSummaryCompanyId] = useState('');
@@ -513,16 +501,17 @@ export function OmsDashboardPage() {
 
   const summaryFilters = useMemo(
     () => ({
-      createdFrom: createdFrom || undefined,
-      createdTo: createdTo || undefined,
+      dateFrom: createdFrom || undefined,
+      dateTo: createdTo || undefined,
+      dateMode,
       companyId: summaryCompanyId.trim() || undefined,
     }),
-    [createdFrom, createdTo, summaryCompanyId],
+    [createdFrom, createdTo, dateMode, summaryCompanyId],
   );
 
   const dash = useQuery({
-    queryKey: QK.omsDashboard,
-    queryFn: () => OmsApi.dashboard(),
+    queryKey: [...QK.omsDashboard, summaryCompanyId || 'all'],
+    queryFn: () => OmsApi.dashboard(summaryCompanyId.trim() || undefined),
   });
 
   const companiesQuery = useQuery({
@@ -542,13 +531,13 @@ export function OmsDashboardPage() {
         className="inline-flex items-center gap-1.5 rounded-lg bg-brand-600 px-3 py-2 text-sm font-medium text-white transition hover:bg-brand-700"
       >
         <i className="fa-solid fa-plus text-xs" aria-hidden />
-        New OMS Order
+        {isArabic ? 'طلب OMS جديد' : 'New OMS Order'}
       </Link>
       <Link
         to="/orders/oms"
         className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-white px-3 py-2 text-sm font-medium text-text-strong hover:bg-surface-sunken dark:bg-surface-card"
       >
-        View orders
+        {isArabic ? 'عرض الطلبات' : 'View orders'}
       </Link>
       <button
         type="button"
@@ -585,25 +574,30 @@ export function OmsDashboardPage() {
       .filter((r) => r.count > 0)
       .sort((a, b) => b.count - a.count)
       .map((r) => ({
-        label: statusLabel(r.status),
+        label: omsCommercialStatusLabel(r.status, isArabic),
         count: r.count,
         color: STATUS_COLORS[r.status] ?? '#64748b',
       }));
-  }, [d?.ordersByStatus]);
+  }, [d?.ordersByStatus, isArabic]);
 
-  const orderSummary = useMemo(() => {
-    const rows = orderSummaryQuery.data?.ordersByStatus ?? [];
-    const waiting = sumBucket(rows, WAITING);
-    const pending = sumBucket(rows, PENDING_FULFILLMENT);
-    const out = sumBucket(rows, OUT_FOR_DELIVERY);
-    const delivered = sumBucket(rows, DELIVERED);
-    const returned = sumBucket(rows, RETURNED);
-    const cancelled = sumBucket(rows, CANCELLED_OR_FAILED);
-    const total =
-      orderSummaryQuery.data?.total ??
-      waiting + pending + out + delivered + returned + cancelled;
-    return { total, waiting, pending, out, delivered, returned, cancelled };
-  }, [orderSummaryQuery.data]);
+  const orderSummary = useMemo(
+    () =>
+      summarizeOmsOrderBuckets(
+        orderSummaryQuery.data?.ordersByStatus,
+        orderSummaryQuery.data?.total,
+      ),
+    [orderSummaryQuery.data],
+  );
+
+  const todayUtcYmd = useMemo(() => new Date().toISOString().slice(0, 10), []);
+  const drilldown = (status?: string) =>
+    buildOmsOrdersDrilldownUrl({
+      status,
+      dateMode,
+      createdFrom: createdFrom || undefined,
+      createdTo: createdTo || undefined,
+      companyId: summaryCompanyId.trim() || undefined,
+    });
 
   if (dash.isLoading) {
     return (
@@ -651,64 +645,81 @@ export function OmsDashboardPage() {
   return (
     <AdminListPageShell
       icon="fa-gauge-high"
-      title="OMS Dashboard"
-      subtitle="E-commerce order pipeline and COD snapshot."
+      title={isArabic ? 'لوحة تحكم OMS' : 'OMS Dashboard'}
+      subtitle={isArabic ? 'مسار طلبات التجارة الإلكترونية وملخص التحصيل.' : 'E-commerce order pipeline and COD snapshot.'}
       actions={headerActions}
       showSectionNav
     >
       {/* KPI row — equal-size cards in one grid */}
       <div className="grid auto-rows-fr grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
         <TopKpi
-          label="Today's orders"
+          label={isArabic ? 'طلبات اليوم' : "Today's orders"}
           value={d.ordersToday.toLocaleString()}
           hint={todayTrend.text}
           icon="fa-cart-shopping"
           tone="emerald"
-          to="/orders/oms"
+          to={buildOmsOrdersDrilldownUrl({
+            dateMode: 'created',
+            createdFrom: todayUtcYmd,
+            createdTo: todayUtcYmd,
+            companyId: summaryCompanyId.trim() || undefined,
+          })}
         />
         <TopKpi
-          label="Waiting for approval"
+          label={isArabic ? 'بانتظار الموافقة' : 'Waiting for approval'}
           value={(d.pendingApproval ?? d.pendingOrders).toLocaleString()}
           hint={pendingTrend.text}
           icon="fa-clock"
           tone="amber"
-          to="/orders/oms"
+          to={buildOmsOrdersDrilldownUrl({
+            status: 'confirmed_waiting_for_admin_approval',
+            companyId: summaryCompanyId.trim() || undefined,
+          })}
         />
         <TopKpi
-          label="Out for delivery"
+          label={isArabic ? 'خارج للتسليم' : 'Out for delivery'}
           value={d.outForDelivery.toLocaleString()}
-          hint="In transit to customers"
+          hint={isArabic ? 'في الطريق إلى العملاء' : 'In transit to customers'}
           icon="fa-truck"
           tone="violet"
-          to="/orders/oms"
+          to={buildOmsOrdersDrilldownUrl({
+            status: 'shipped',
+            companyId: summaryCompanyId.trim() || undefined,
+          })}
         />
         <TopKpi
-          label="Delivered today"
+          label={isArabic ? 'تم التسليم اليوم' : 'Delivered today'}
           value={d.deliveredToday.toLocaleString()}
           hint={deliveredTrend.text}
           icon="fa-circle-check"
           tone="teal"
-          to="/orders/oms"
+          to={buildOmsOrdersDrilldownUrl({
+            status: 'delivered',
+            dateMode: 'closed',
+            createdFrom: todayUtcYmd,
+            createdTo: todayUtcYmd,
+            companyId: summaryCompanyId.trim() || undefined,
+          })}
         />
         <TopKpi
-          label="Today's revenue"
+          label={isArabic ? 'إيرادات اليوم' : "Today's revenue"}
           value={fmtMoney(d.todaysRevenue)}
           hint={revenueTrend.text}
           icon="fa-sack-dollar"
           tone="emerald"
         />
         <TopKpi
-          label="COD pending"
+          label={isArabic ? 'تحصيل معلّق (COD)' : 'COD pending'}
           value={fmtMoney(d.codPendingAmount ?? d.codPending)}
-          hint="Awaiting collection"
+          hint={isArabic ? 'بانتظار التحصيل' : 'Awaiting collection'}
           icon="fa-wallet"
           tone="amber"
           to="/oms/cod"
         />
         <TopKpi
-          label="COD collected"
+          label={isArabic ? 'تحصيل متاح (COD)' : 'COD collected'}
           value={fmtMoney(d.codCollectedAmount ?? d.codCollected)}
-          hint="Ready for remittance"
+          hint={isArabic ? 'جاهز للتحويل' : 'Ready for remittance'}
           icon="fa-hand-holding-dollar"
           tone="sky"
           to="/oms/cod"
@@ -718,19 +729,64 @@ export function OmsDashboardPage() {
       {/* Order movement + Order summary */}
       <div className="grid min-w-0 grid-cols-1 gap-4 xl:grid-cols-12">
         <div className="min-w-0 xl:col-span-4">
-          <DonutChart title="Orders by status" slices={statusSlices} />
+          <DonutChart
+            title={isArabic ? 'الطلبات حسب الحالة' : 'Orders by status'}
+            slices={statusSlices}
+          />
         </div>
 
         <Card className="min-w-0 border border-border p-5 xl:col-span-8">
-          <div className="mb-4 flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
-            <div>
-              <h2 className="text-base font-bold text-text-strong">Order summary</h2>
-              <p className="mt-0.5 text-xs text-text-muted">Where are my orders?</p>
+          <div className="mb-4 flex flex-col gap-3">
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+              <div>
+                <h2 className="text-base font-bold text-text-strong">
+                  {isArabic ? 'ملخص الطلبات' : 'Order summary'}
+                </h2>
+                <p className="mt-0.5 text-xs text-text-muted">
+                  {dateMode === 'closed'
+                    ? isArabic
+                      ? 'حسب تاريخ الإغلاق النهائي (تم التسليم، مرتجع، أو ملغي) — دون احتساب الطلبية مرتين'
+                      : 'Filtered by final closing date (delivered, returned, or cancelled) — each order counted once'
+                    : isArabic
+                      ? 'حسب تاريخ إنشاء الطلبية — مطابق لقائمة طلبات OMS'
+                      : 'Filtered by order creation date — matches the OMS orders list'}
+                </p>
+              </div>
+              <div
+                role="group"
+                aria-label={isArabic ? 'فلترة الحالات حسب التاريخ' : 'Filter statuses by date basis'}
+                className="inline-flex shrink-0 self-start rounded-lg border border-border bg-surface-sunken p-0.5"
+              >
+                <button
+                  type="button"
+                  aria-pressed={dateMode === 'created'}
+                  onClick={() => setDateMode('created')}
+                  className={`h-8 rounded-md px-3 text-xs font-semibold transition-colors ${
+                    dateMode === 'created'
+                      ? 'bg-white text-text-strong shadow-sm dark:bg-surface-card'
+                      : 'text-text-muted hover:text-text-body'
+                  }`}
+                >
+                  {isArabic ? 'تاريخ الإنشاء' : 'Creation date'}
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={dateMode === 'closed'}
+                  onClick={() => setDateMode('closed')}
+                  className={`h-8 rounded-md px-3 text-xs font-semibold transition-colors ${
+                    dateMode === 'closed'
+                      ? 'bg-white text-text-strong shadow-sm dark:bg-surface-card'
+                      : 'text-text-muted hover:text-text-body'
+                  }`}
+                >
+                  {isArabic ? 'تاريخ الإغلاق' : 'Closing date'}
+                </button>
+              </div>
             </div>
             <div className="flex flex-wrap items-end gap-2">
               <label className="flex min-w-[8.5rem] flex-col gap-1">
                 <span className="text-[10px] font-semibold uppercase tracking-wide text-text-muted">
-                  Range
+                  {isArabic ? 'الفترة' : 'Range'}
                 </span>
                 <select
                   value={rangePreset === 'custom' ? 'custom' : rangePreset}
@@ -745,17 +801,17 @@ export function OmsDashboardPage() {
                   className="h-9 rounded-lg border border-border bg-white px-3 text-sm text-text-body dark:bg-surface-card"
                   aria-label="Date range preset"
                 >
-                  <option value="this_month">This month</option>
-                  <option value="last_7_days">Last 7 days</option>
-                  <option value="last_month">Last month</option>
+                  <option value="this_month">{isArabic ? 'هذا الشهر' : 'This month'}</option>
+                  <option value="last_7_days">{isArabic ? 'آخر 7 أيام' : 'Last 7 days'}</option>
+                  <option value="last_month">{isArabic ? 'الشهر الماضي' : 'Last month'}</option>
                   {rangePreset === 'custom' ? (
-                    <option value="custom">Custom</option>
+                    <option value="custom">{isArabic ? 'مخصص' : 'Custom'}</option>
                   ) : null}
                 </select>
               </label>
               <label className="flex flex-col gap-1">
                 <span className="text-[10px] font-semibold uppercase tracking-wide text-text-muted">
-                  Date from
+                  {isArabic ? 'من تاريخ' : 'Date from'}
                 </span>
                 <input
                   type="date"
@@ -769,7 +825,7 @@ export function OmsDashboardPage() {
               </label>
               <label className="flex flex-col gap-1">
                 <span className="text-[10px] font-semibold uppercase tracking-wide text-text-muted">
-                  Date to
+                  {isArabic ? 'إلى تاريخ' : 'Date to'}
                 </span>
                 <input
                   type="date"
@@ -783,7 +839,7 @@ export function OmsDashboardPage() {
               </label>
               <label className="flex min-w-[10rem] flex-col gap-1">
                 <span className="text-[10px] font-semibold uppercase tracking-wide text-text-muted">
-                  Client
+                  {isArabic ? 'العميل' : 'Client'}
                 </span>
                 <select
                   value={summaryCompanyId}
@@ -791,7 +847,7 @@ export function OmsDashboardPage() {
                   className="h-9 rounded-lg border border-border bg-white px-3 text-sm text-text-body dark:bg-surface-card"
                   aria-label="Client company"
                 >
-                  <option value="">All clients</option>
+                  <option value="">{isArabic ? 'كل العملاء' : 'All clients'}</option>
                   {(companiesQuery.data ?? []).map((c) => (
                     <option key={c.id} value={c.id}>
                       {c.tradeName?.trim() || c.name}
@@ -810,48 +866,55 @@ export function OmsDashboardPage() {
           ) : orderSummaryQuery.isLoading ? (
             <Skeleton height={96} />
           ) : (
-            <div className="grid grid-cols-2 divide-y divide-border-subtle rounded-xl border border-border-subtle bg-surface-card-muted sm:grid-cols-4 sm:divide-x sm:divide-y-0 lg:grid-cols-7">
+            <div className="grid grid-cols-2 divide-y divide-border-subtle overflow-hidden rounded-xl border border-border-subtle bg-surface-card-muted sm:grid-cols-4 sm:divide-x sm:divide-y-0 lg:grid-cols-7">
               <StatusCell
-                label="Total orders"
+                label={isArabic ? 'إجمالي الطلبات' : 'Total orders'}
                 count={orderSummary.total}
                 total={orderSummary.total || 1}
                 colorClass="text-text-strong"
+                to={drilldown()}
               />
               <StatusCell
-                label="Waiting"
+                label={isArabic ? 'بانتظار التأكيد' : 'Waiting'}
                 count={orderSummary.waiting}
                 total={orderSummary.total || 1}
                 colorClass="text-amber-600 dark:text-amber-400"
+                to={drilldown('waiting_for_confirmation')}
               />
               <StatusCell
-                label="Pending"
+                label={isArabic ? 'قيد المعالجة' : 'Pending'}
                 count={orderSummary.pending}
                 total={orderSummary.total || 1}
                 colorClass="text-blue-600 dark:text-blue-400"
+                to={drilldown('processing')}
               />
               <StatusCell
-                label="Out for delivery"
+                label={isArabic ? 'خارج للتسليم' : 'Out for delivery'}
                 count={orderSummary.out}
                 total={orderSummary.total || 1}
                 colorClass="text-violet-600 dark:text-violet-400"
+                to={drilldown('shipped')}
               />
               <StatusCell
-                label="Delivered"
+                label={isArabic ? 'تم التسليم' : 'Delivered'}
                 count={orderSummary.delivered}
                 total={orderSummary.total || 1}
                 colorClass="text-brand-600 dark:text-brand-400"
+                to={drilldown('delivered')}
               />
               <StatusCell
-                label="Returns"
+                label={isArabic ? 'المرتجعات' : 'Returns'}
                 count={orderSummary.returned}
                 total={orderSummary.total || 1}
                 colorClass="text-rose-600 dark:text-rose-400"
+                to={drilldown('returned')}
               />
               <StatusCell
-                label="Cancelled / Failed Delivery"
+                label={isArabic ? 'ملغي / فشل التسليم' : 'Cancelled / Failed Delivery'}
                 count={orderSummary.cancelled}
                 total={orderSummary.total || 1}
                 colorClass="text-text-muted"
+                to={drilldown('cancelled')}
               />
             </div>
           )}
@@ -863,10 +926,10 @@ export function OmsDashboardPage() {
         <div className="mb-2 flex items-center justify-between gap-2">
           <h2 className="flex items-center gap-2 text-sm font-semibold text-text-strong">
             <i className="fa-solid fa-chart-line text-xs text-brand-600" aria-hidden />
-            Orders trend
+            {isArabic ? 'اتجاه الطلبات' : 'Orders trend'}
           </h2>
           <span className="rounded-md border border-border bg-surface-sunken px-2 py-0.5 text-xs text-text-muted">
-            Last 7 days · hover a point for values
+            {isArabic ? 'آخر 7 أيام' : 'Last 7 days · hover a point for values'}
           </span>
         </div>
         <OrdersTrendChart days={trendDays} />
@@ -878,10 +941,10 @@ export function OmsDashboardPage() {
           <div className="flex items-center justify-between border-b border-border-subtle px-5 py-3">
             <h2 className="flex items-center gap-2 text-sm font-semibold text-text-strong">
               <i className="fa-solid fa-list text-xs text-brand-600" aria-hidden />
-              Recent orders
+              {isArabic ? 'أحدث الطلبات' : 'Recent orders'}
             </h2>
             <Link to="/orders/oms" className="text-xs font-medium text-brand-700 hover:underline">
-              View all
+              {isArabic ? 'عرض الكل' : 'View all'}
             </Link>
           </div>
           {(d.recentOrders ?? []).length === 0 ? (
@@ -963,10 +1026,10 @@ export function OmsDashboardPage() {
           <div className="mb-3 flex items-center justify-between gap-2">
             <h2 className="flex items-center gap-2 text-sm font-semibold text-text-strong">
               <i className="fa-solid fa-bolt text-xs text-amber-500" aria-hidden />
-              Live activity
+              {isArabic ? 'النشاط المباشر' : 'Live activity'}
             </h2>
             <Link to="/orders/oms" className="text-xs font-medium text-brand-700 hover:underline">
-              View all
+              {isArabic ? 'عرض الكل' : 'View all'}
             </Link>
           </div>
           {(d.liveActivity ?? []).length === 0 ? (

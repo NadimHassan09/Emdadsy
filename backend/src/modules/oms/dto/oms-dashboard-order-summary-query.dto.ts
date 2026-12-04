@@ -1,6 +1,7 @@
-import { IsOptional, IsUUID, Matches } from 'class-validator';
+import { IsIn, IsOptional, IsUUID, Matches } from 'class-validator';
 
 import { EmptyToUndefined } from '../../../common/transformers/query-transform';
+import { OMS_ORDER_DATE_MODES, type OmsOrderDateMode } from '../oms-order-status-filter.util';
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -25,6 +26,11 @@ export class OmsDashboardOrderSummaryQueryDto {
   @IsOptional()
   @Matches(DAY, { message: 'dateTo must be YYYY-MM-DD' })
   dateTo?: string;
+
+  @EmptyToUndefined()
+  @IsOptional()
+  @IsIn(OMS_ORDER_DATE_MODES, { message: 'dateMode must be created or closed' })
+  dateMode?: OmsOrderDateMode;
 
   @EmptyToUndefined()
   @IsOptional()
