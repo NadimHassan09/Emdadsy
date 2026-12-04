@@ -87,6 +87,9 @@ test.describe('M16 end-to-end scenarios (browser)', () => {
     const o = await deliveredOrder(request, w, 20);
     await loginAdmin(page);
     await setAvailableOnCodPage(page, o.codId);
+    // D-126: while the COD is Available the delivery cannot be reverted; staff move it back to Pending.
+    await page.getByLabel('COD status').selectOption('pending');
+    await expect(page.getByLabel('COD status')).toHaveValue('pending');
     await openOrder(page, o.id);
     await page.getByRole('button', { name: 'Revert delivery' }).click();
     const dialog = page.getByRole('dialog');

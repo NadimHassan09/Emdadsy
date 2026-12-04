@@ -118,7 +118,8 @@ const ALLOWED: Partial<Record<TransitionKey, OmsOrderStatus>> = {
   [`${OmsOrderStatus.failed_delivery}|mark_delivered|system`]:
     OmsOrderStatus.delivered,
 
-  // Delivery revert (dedicated action + reason required at call site)
+  // Delivery revert (dedicated action + reason required at call site). D-126: stays on Shipped until
+  // M1-01 moves dispatch and revert to Out for delivery together.
   [`${OmsOrderStatus.delivered}|delivery_revert|admin`]: OmsOrderStatus.shipped,
 
   // Failed delivery

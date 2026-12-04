@@ -23,7 +23,7 @@ Net is shown as the client reads it (+ = Emdad owes the client); the admin reads
 | --- | --- | --- | --- | --- | --- | --- |
 | FIN-0161 | Return after delivery | COD page: Available. Order: Create return, Confirm return receipt. Settlements: build, issue, settle | 0.00 | 14.00 | -14.00 | 14.00 |
 | FIN-0162 | Reverted return | Order: Create return, Confirm return receipt, Rollback to Out for Delivery, Mark delivered. COD: Available. Settle | 10.00 | 15.00 | -5.00 | 5.00 |
-| FIN-0163 | Reverted delivery | Order: Revert delivery (COD shows invalid), Mark delivered. COD: Available. Settle | 20.00 | 16.00 | 4.00 | -4.00 |
+| FIN-0163 | Reverted delivery | COD: Available, then Pending (D-126). Order: Revert delivery (COD shows invalid), Mark delivered. COD: Available. Settle | 20.00 | 16.00 | 4.00 | -4.00 |
 | FIN-0164 | Late or repeated webhook | Carrier sends delivered twice and an older in transit: one COD, order stays Delivered. Settle | 10.00 | 15.00 | -5.00 | 5.00 |
 | FIN-0165 | Cancel and revert | Order: Cancel order (reason, Are you sure). Carrier delivered changes nothing. Settle: only the subscription. Order: Revert cancellation | 0.00 | 10.00 | -10.00 | 10.00 |
 | FIN-0166 | Late order after a settled subscription | First settlement; then the second COD turns Available; second settlement has no subscription | 10.00 / 10.00 | 15.00 / 5.00 | -5.00 / 5.00 | 5.00 / -5.00 |
@@ -50,6 +50,15 @@ webhook switch), both D-023. They are not built here, so their area FIN-0198 and
 They are assigned to the follow-up shipment-movement work in
 `docs/issues/REMAINING-WORK-AGREED.md`, section 3.3.
 
-## Runs and walkthrough
+## Walkthrough on the demo (2026-12-05)
+
+The demo was rebuilt from this branch and the eight browser flows were run against it (real buttons,
+both portals). For the webhook scenarios the demo backend got the test-only Fatih secret for the walk
+and was restarted without it afterwards. Screenshots (outside the repository):
+`D:/Emdadsy-work/m16-shots/` — `0161-admin` .. `0168-admin`, `0164-order`, `0165-settlement`,
+`0165-reverted`, `0167-list`, `0167-dashboard`, `0169-cod`, and `admin-<id>` / `client-<id>` for each
+settlement. FIN-0167 and the settled COD list were also opened in the built-in browser.
+
+## Runs
 
 See the Progress log entry of Milestone 16.

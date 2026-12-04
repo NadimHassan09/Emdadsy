@@ -1331,6 +1331,30 @@ Rules:
   part of D-070 item 1. The historical data conversion stays a separate job (PLAN section 9, D-124).
 - Approved by / date: the owner, relayed by the leader session, 2026-12-04.
 
+## D-126 Who may revert a delivery, and when (M1-02, FIN-0044, FIN-0002)
+- Status: approved
+- Date proposed: 2026-12-04
+- Tree nodes: FIN-0044, FIN-0002
+- Context: REMAINING-WORK-AGREED.md section 4 (M1-02). "Revert delivery" invalidates the order's COD
+  (FIN-0044), so it is a finance write; today any staff role could use it, even with an Available COD.
+- Decision:
+  1. **Revert target stays Shipped in this change.** M1-01 later moves dispatch and revert to Out for
+     delivery together, in one change, so the order list never mixes the two.
+  2. **Only super_admin, wh_manager and finance may revert a delivery** (the finance write roles of
+     D-007). Operators may only switch a COD between Pending and Available (D-019), not revert a
+     delivery. Enforced in the API (`OmsOrdersService.revertDelivery` and
+     `CodRecordsService.voidForDeliveryRevert`, 403 for other roles); the button is hidden for them.
+  3. **No override, not even for super_admin.** While the COD is Available the revert is refused with
+     "Move the COD back to Pending first, then revert the delivery." The order is always: move the COD
+     back to Pending (that step is itself refused while the COD is on a settlement line, D-011), then
+     revert the delivery. The two audited steps are the point. The revert and the COD invalidation run
+     in one transaction, so a refused revert changes nothing.
+  4. **A paid out or settled COD stays locked (D-010).** There is no revert path; a real mistake on such
+     an order is corrected inside a settlement (D-004), never by reverting the order.
+  5. **Message language matches the page.** The admin order page has no Arabic mode, so the message is
+     English.
+- Approved by / date: owner, 2026-12-04 (answers to the M1-02 questions; all five recommended options).
+
 ## D-130 Milestone 16: how the scenarios are proven and what stays open
 - Status: approved
 - Date proposed: 2026-12-04

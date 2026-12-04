@@ -404,6 +404,9 @@ export function m16Cases(prisma: PrismaClient): Case[] {
       run: () =>
         inWorld(async (w) => {
           const o = await available(w, 20);
+          // D-126: refused while the COD is Available; staff move it back to Pending first.
+          await refused(w, 'POST', `/oms/orders/${o.id}/delivery-revert`, { reason: 'delivered by mistake' });
+          await setCod(w, o.codId, 'pending');
           await staff(w, 'POST', `/oms/orders/${o.id}/delivery-revert`, { reason: 'delivered by mistake' });
           assert.equal((await codOf(w, o.id))?.status ?? 'invalidated', 'invalidated');
           const early = await build(w);
