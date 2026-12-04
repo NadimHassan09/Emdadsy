@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useMemo, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { useEffect, useMemo, useState } from 'react';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 
 import {
   Badge,
@@ -193,18 +193,22 @@ export function OmsCodPage() {
         value: '',
         label: isArabic ? 'كل الحالات' : 'All statuses',
         count: counts?.all,
+        // FIN-0128 (D-103): the total leaves Invalid COD out.
+        description: counts?.amounts?.allValid != null ? `${isArabic ? 'الإجمالي بدون غير الصالح' : 'Valid total'} ${counts.amounts.allValid}` : undefined,
         ...STATUS_CARD_TONES.slate,
       },
       {
         value: 'pending',
         label: isArabic ? 'معلق' : 'Pending',
         count: counts?.pending,
+        description: counts?.amounts?.pending ?? undefined,
         ...STATUS_CARD_TONES.amber,
       },
       {
         value: 'available',
         label: isArabic ? 'متاح' : 'Available',
         count: counts?.available,
+        description: counts?.amounts?.available ?? undefined,
         ...STATUS_CARD_TONES.cyan,
       },
       {
@@ -223,11 +227,30 @@ export function OmsCodPage() {
         value: 'invalidated',
         label: isArabic ? COD_STATUS_LABELS.invalidated.ar : COD_STATUS_LABELS.invalidated.en,
         count: counts?.invalidated,
+        description: isArabic ? 'غير محسوب في الإجمالي' : 'Not counted in totals',
         ...STATUS_CARD_TONES.slate,
+      },
+      {
+        value: 'settled',
+        label: isArabic ? 'مسوّى' : 'Settled',
+        count: counts?.settled,
+        description: counts?.amounts?.settled != null ? counts.amounts.settled : undefined,
+        ...STATUS_CARD_TONES.emerald,
       },
     ],
     [counts, isArabic],
   );
+
+  // FIN-0121: the finance dashboard opens this page filtered (?status=).
+  const [searchParams] = useSearchParams();
+  useEffect(() => {
+    const fromUrl = searchParams.get('status');
+    if (fromUrl) {
+      applyPatch({ status: fromUrl });
+      setDraft((prev) => ({ ...prev, status: fromUrl }));
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searchParams]);
 
   const handleSelectCodStatus = (newStatus: string) => {
     applyPatch({ status: newStatus });
@@ -336,9 +359,27 @@ export function OmsCodPage() {
     {
       header: 'Status',
       accessor: (row) => (
-        <Badge tone={COD_STATUS_TONE[row.status]} size="xs" dot className="w-fit max-w-max">
-          {COD_RECORD_STATUS_OPTIONS.find((o) => o.value === row.status)?.label ?? row.status}
-        </Badge>
+        <div className="flex flex-col gap-0.5">
+          <Badge tone={COD_STATUS_TONE[row.status]} size="xs" dot className="w-fit max-w-max">
+            {COD_RECORD_STATUS_OPTIONS.find((o) => o.value === row.status)?.label ?? row.status}
+          </Badge>
+          {/* FIN-0128: settled COD links to its settlement; Invalid COD is flagged. */}
+          {row.status === 'settled' && row.settlement && (
+            <Link
+              to={`/finance/settlements/${row.settlement.id}`}
+              className="text-xs text-brand-600 underline"
+              data-testid="cod-settlement-link"
+              onClick={(e) => e.stopPropagation()}
+            >
+              {row.settlement.number}
+            </Link>
+          )}
+          {row.status === 'invalidated' && (
+            <span className="text-xs font-semibold text-red-700" data-testid="cod-invalid-flag" title={row.invalidationReason ?? undefined}>
+              {isArabic ? 'غير صالح · غير محسوب' : 'Invalid · not counted'}
+            </span>
+          )}
+        </div>
       ),
     },
     {
@@ -412,6 +453,16 @@ export function OmsCodPage() {
           value={appliedFilters.status}
           onChange={handleSelectCodStatus}
         />
+        {/* FIN-0128 (D-103): the cards count records; the money totals leave Invalid COD out. */}
+        {counts?.amounts && (
+          <div className="text-xs text-text-muted" data-testid="cod-amounts-line">
+            {isArabic ? 'إجمالي التحصيل الصالح' : 'Valid COD total'}: {counts.amounts.allValid}
+            {' · '}
+            {isArabic ? 'غير الصالح (غير محسوب في الإجمالي)' : 'Invalid (not counted in totals)'}: {counts.amounts.invalidated ?? '0.00'}
+            {' · '}
+            {isArabic ? 'مسوّى' : 'Settled'}: {counts.amounts.settled ?? '0.00'}
+          </div>
+        )}
       </div>
 
       <AdvancedFilterSection

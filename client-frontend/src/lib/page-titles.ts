@@ -32,6 +32,7 @@ const TITLES: Array<{ match: (pathname: string) => boolean; title: PageTitle }> 
   { match: (p) => p.startsWith('/invoices/'), title: { en: 'Invoice', ar: 'فاتورة' } },
   { match: (p) => p.startsWith('/invoices'), title: { en: 'Invoices', ar: 'الفواتير' } },
   { match: (p) => p.startsWith('/billing/invoices/'), title: { en: 'Invoice', ar: 'فاتورة' } },
+  { match: (p) => p.startsWith('/settlements'), title: { en: 'Settlements', ar: 'التسويات' } },
   { match: (p) => p.startsWith('/billing'), title: { en: 'Billing', ar: 'الفوترة' } },
   { match: (p) => p.startsWith('/notifications'), title: { en: 'Notifications', ar: 'الإشعارات' } },
   { match: (p) => p.startsWith('/sheets'), title: { en: 'Sheets', ar: 'الشيتات' } },

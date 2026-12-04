@@ -1,0 +1,175 @@
+/**
+ * Milestone 11 (FIN-0125, FIN-0126, FIN-0127, FIN-0142, D-100): one statement model for both portals.
+ *
+ * Every view is built from the same active lines, so Overview, COD, Fees, Summary and the per-type
+ * tables all reconcile to the same net (R-131, I-06). Amounts are kept as stored (COD and charges
+ * positive, adjustments signed in the client's view); only the net is presented in the audience's sign
+ * (client: + = Emdad owes the client; admin: + = the client owes Emdad, R-080).
+ * The client statement never carries the carrier cost, the margin or the rule snapshot.
+ */
+import { Prisma } from '@prisma/client';
+
+import { roundMoney, sumMoney } from '../../common/money/money';
+import { presentNet, whoOwes } from './settlement-rules';
+
+type D = Prisma.Decimal;
+
+export type Audience = 'admin' | 'client';
+
+export type StatementLineInput = {
+  id: string;
+  lineType: string;
+  sourceType: string | null;
+  sourceId: string | null;
+  description: string;
+  occurredAt: Date | null;
+  codAmount: D;
+  fulfillmentFee: D;
+  shippingFee: D;
+  codFee: D;
+  subscriptionFee: D;
+  adjustment: D;
+  carrierCost: D | null;
+  net: D;
+  reason: string | null;
+  correctsLineId: string | null;
+  shippingFeeEdited?: boolean;
+  sourceChangedAt?: Date | null;
+  removedAt: Date | null;
+};
+
+/** FIN-0127: what an admin should look at on a line (never shown to the client). */
+export type LineFlag = 'zero_fee' | 'missing_carrier_cost' | 'negative_margin' | 'source_changed';
+
+/** The four tables of R-130 plus subscription and other lines; each table has only its own columns. */
+export type TableKey = 'oms' | 'inbound' | 'outbound' | 'subscription' | 'other';
+
+export const TABLE_COLUMNS: Record<TableKey, string[]> = {
+  oms: ['codAmount', 'fulfillmentFee', 'shippingFee', 'codFee', 'net'],
+  inbound: ['fulfillmentFee', 'net'],
+  outbound: ['fulfillmentFee', 'shippingFee', 'net'],
+  subscription: ['subscriptionFee', 'net'],
+  other: ['adjustment', 'net'],
+};
+
+export function tableOf(lineType: string): TableKey {
+  if (lineType === 'oms_order') return 'oms';
+  if (lineType === 'inbound_order') return 'inbound';
+  if (lineType === 'outbound_order') return 'outbound';
+  if (lineType === 'subscription_cycle') return 'subscription';
+  return 'other';
+}
+
+const m = (d: D) => d.toFixed(2);
+
+export function lineFlags(l: StatementLineInput): LineFlag[] {
+  const flags: LineFlag[] = [];
+  const t = tableOf(l.lineType);
+  // K section 3: a 0 fee is highlighted so the admin changes it by hand.
+  if ((t === 'oms' || t === 'inbound' || t === 'outbound') && l.fulfillmentFee.isZero()) flags.push('zero_fee');
+  else if ((t === 'oms' || t === 'outbound') && l.shippingFee.isZero()) flags.push('zero_fee');
+  else if (t === 'subscription' && l.subscriptionFee.isZero()) flags.push('zero_fee');
+  if ((t === 'oms' || t === 'outbound') && l.carrierCost == null) flags.push('missing_carrier_cost');
+  if (l.carrierCost != null && l.shippingFee.minus(l.carrierCost).isNegative()) flags.push('negative_margin');
+  if (l.sourceChangedAt) flags.push('source_changed');
+  return flags;
+}
+
+export function statementLine(l: StatementLineInput, audience: Audience) {
+  const base = {
+    id: l.id,
+    lineType: l.lineType,
+    table: tableOf(l.lineType),
+    sourceType: l.sourceType,
+    sourceId: l.sourceId,
+    description: l.description,
+    occurredAt: l.occurredAt,
+    codAmount: m(l.codAmount),
+    fulfillmentFee: m(l.fulfillmentFee),
+    shippingFee: m(l.shippingFee),
+    codFee: m(l.codFee),
+    subscriptionFee: m(l.subscriptionFee),
+    adjustment: m(l.adjustment),
+    /** The line's net in the audience's sign. */
+    net: m(presentNet(l.net, audience)),
+    reason: l.reason,
+    correctsLineId: l.correctsLineId,
+  };
+  if (audience === 'client') return base;
+  return {
+    ...base,
+    carrierCost: l.carrierCost == null ? null : m(l.carrierCost),
+    margin: l.carrierCost == null ? null : m(l.shippingFee.minus(l.carrierCost)),
+    flags: lineFlags(l),
+  };
+}
+
+export type StatementLine = ReturnType<typeof statementLine>;
+
+export function buildStatement(lines: StatementLineInput[], audience: Audience) {
+  const active = lines.filter((l) => !l.removedAt);
+  const sum = (pick: (l: StatementLineInput) => D, of = active) => sumMoney(of.map((l) => roundMoney(pick(l))));
+
+  const codCollected = sum((l) => l.codAmount);
+  const fees = {
+    fulfillment: sum((l) => l.fulfillmentFee),
+    shipping: sum((l) => l.shippingFee),
+    codFee: sum((l) => l.codFee),
+    subscription: sum((l) => l.subscriptionFee),
+  };
+  const charges = sumMoney([fees.fulfillment, fees.shipping, fees.codFee, fees.subscription]);
+  const adjustments = sum((l) => l.adjustment);
+  const net = sum((l) => l.net);
+
+  const tables = (Object.keys(TABLE_COLUMNS) as TableKey[]).map((key) => {
+    const rows = active.filter((l) => tableOf(l.lineType) === key);
+    return {
+      key,
+      columns: audience === 'admin' && (key === 'oms' || key === 'outbound') ? [...TABLE_COLUMNS[key], 'carrierCost', 'margin'] : TABLE_COLUMNS[key],
+      rows: rows.map((l) => statementLine(l, audience)),
+      net: m(presentNet(sum((l) => l.net, rows), audience)),
+    };
+  });
+
+  // Each view computes the net its own way; all must agree (I-06).
+  const views = {
+    summary: codCollected.minus(charges).plus(adjustments),
+    overview: sumMoney(tables.map((t) => sum((l) => l.net, active.filter((l) => tableOf(l.lineType) === t.key)))),
+    lines: net,
+  };
+  const reconciles = views.summary.equals(views.overview) && views.overview.equals(views.lines);
+
+  const codRows = active.filter((l) => !l.codAmount.isZero());
+  return {
+    audience,
+    summary: {
+      codCollected: m(codCollected),
+      charges: m(charges),
+      adjustments: m(adjustments),
+      /** In the audience's sign. */
+      net: m(presentNet(net, audience)),
+      whoOwes: whoOwes(net),
+    },
+    overview: {
+      lineCount: active.length,
+      byTable: tables.map((t) => ({ key: t.key, count: t.rows.length, net: t.net })),
+      net: m(presentNet(views.overview, audience)),
+    },
+    cod: {
+      rows: codRows.map((l) => ({ id: l.id, description: l.description, sourceType: l.sourceType, sourceId: l.sourceId, codAmount: m(l.codAmount), codFee: m(l.codFee) })),
+      total: m(codCollected),
+      codFeeTotal: m(fees.codFee),
+    },
+    fees: {
+      fulfillment: m(fees.fulfillment),
+      shipping: m(fees.shipping),
+      codFee: m(fees.codFee),
+      subscription: m(fees.subscription),
+      total: m(charges),
+    },
+    tables,
+    reconciles,
+  };
+}
+
+export type Statement = ReturnType<typeof buildStatement>;

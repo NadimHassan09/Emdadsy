@@ -1,5 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
+
+import { SettlementStatementView } from '../../components/finance/SettlementStatementView';
 import { Link, useParams } from 'react-router-dom';
 
 import { Card, ListPageHeader } from '@ds';
@@ -147,9 +149,26 @@ export function SettlementDetailPage() {
           </span>
         }
       />
-      <Link to="/finance/settlements" className="text-sm text-brand-600 underline">
-        {t('All settlements', 'كل التسويات')}
-      </Link>
+      <div className="flex flex-wrap items-center gap-3">
+        <Link to="/finance/settlements" className="text-sm text-brand-600 underline">
+          {t('All settlements', 'كل التسويات')}
+        </Link>
+        <Button
+          size="sm"
+          variant="secondary"
+          data-testid="settlement-export"
+          onClick={() =>
+            SettlementsApi.exportFile(s.id, s.number).catch((err) =>
+              toast.error(apiErrorMessage(err, t('The export failed.', 'فشل التصدير.'))),
+            )
+          }
+        >
+          {t('Export Excel', 'تصدير Excel')}
+        </Button>
+        <Link to={`/finance/settlements/${s.id}/print`} className="text-sm text-brand-600 underline" data-testid="settlement-print-link">
+          {t('Printable view', 'نسخة للطباعة')}
+        </Link>
+      </div>
 
       <Card>
         <div className="grid grid-cols-2 gap-3 p-3 text-sm md:grid-cols-5">
@@ -163,6 +182,16 @@ export function SettlementDetailPage() {
           </div>
         </div>
       </Card>
+
+      {s.statement && (
+        <Card>
+          <div className="p-3">
+            <SettlementStatementView statement={s.statement} isArabic={isArabic} />
+          </div>
+        </Card>
+      )}
+
+      {write && s.status === 'draft' && <EligibleItemsPanel settlementId={s.id} isArabic={isArabic} onAdded={(d) => qc.setQueryData(['finance', 'settlements', id], d)} />}
 
       {write && (
         <Card>
@@ -312,5 +341,76 @@ export function SettlementDetailPage() {
         </ul>
       </Card>
     </div>
+  );
+}
+
+/**
+ * Items that can still go on this Draft (from the eligibility source). Until Milestone 10 part B
+ * (FIN-0094) the source is empty, so this says so.
+ */
+function EligibleItemsPanel({
+  settlementId,
+  isArabic,
+  onAdded,
+}: {
+  settlementId: string;
+  isArabic: boolean;
+  onAdded: (d: SettlementDetail) => void;
+}) {
+  const t = (en: string, ar: string) => (isArabic ? ar : en);
+  const toast = useToast();
+  const [picked, setPicked] = useState<Set<string>>(new Set());
+  const q = useQuery({ queryKey: ['finance', 'settlements', settlementId, 'eligible'], queryFn: () => SettlementsApi.eligible(settlementId) });
+  const add = useMutation({
+    mutationFn: () =>
+      SettlementsApi.addItems(
+        settlementId,
+        (q.data ?? []).filter((i) => picked.has(i.sourceId)).map((i) => ({ sourceType: i.sourceType, sourceId: i.sourceId })),
+      ),
+    onSuccess: (d) => {
+      setPicked(new Set());
+      onAdded(d);
+      void q.refetch();
+      toast.success(t('Items added.', 'تمت إضافة العناصر.'));
+    },
+    onError: (err) => toast.error(apiErrorMessage(err, t('Could not add the items.', 'تعذرت إضافة العناصر.'))),
+  });
+  const items = q.data ?? [];
+  return (
+    <Card>
+      <div className="p-3 text-sm" data-testid="settlement-eligible">
+        <div className="mb-2 font-medium">{t('Items ready to settle', 'عناصر جاهزة للتسوية')}</div>
+        {q.isLoading ? (
+          t('Loading…', 'جارٍ التحميل…')
+        ) : items.length === 0 ? (
+          <div className="text-text-muted">{t('No eligible items for this client and period.', 'لا توجد عناصر مؤهلة لهذا العميل والفترة.')}</div>
+        ) : (
+          <>
+            <ul className="space-y-1">
+              {items.map((i) => (
+                <li key={i.sourceId}>
+                  <label className="flex items-center gap-2">
+                    <input
+                      type="checkbox"
+                      checked={picked.has(i.sourceId)}
+                      onChange={(e) => {
+                        const next = new Set(picked);
+                        if (e.target.checked) next.add(i.sourceId);
+                        else next.delete(i.sourceId);
+                        setPicked(next);
+                      }}
+                    />
+                    {i.description} · {t('COD', 'التحصيل')} {i.codAmount}
+                  </label>
+                </li>
+              ))}
+            </ul>
+            <Button className="mt-2" size="sm" disabled={picked.size === 0 || add.isPending} onClick={() => add.mutate()}>
+              {t('Add selected', 'إضافة المحدد')}
+            </Button>
+          </>
+        )}
+      </div>
+    </Card>
   );
 }

@@ -91,6 +91,14 @@ const NAV_CATALOG: Array<ClientNavItem & { roles: ClientPortalRole[] }> = [
     roles: ['client_admin', 'client_staff'],
   },
   {
+    // Milestone 11 (FIN-0141): shown only while the server switch is on (see PortalLayout).
+    label: 'Settlements',
+    labelAr: 'التسويات',
+    iconKey: 'Billing',
+    to: '/settlements',
+    roles: ['client_admin', 'client_staff'],
+  },
+  {
     label: 'Billing',
     labelAr: 'الفوترة',
     iconKey: 'Billing',
@@ -128,7 +136,7 @@ function routeGroup(pathname: string): string {
     return 'orders';
   }
   if (pathname.startsWith('/products')) return 'products';
-  if (pathname.startsWith('/finances')) return 'finances';
+  if (pathname.startsWith('/finances') || pathname.startsWith('/settlements')) return 'finances';
   if (pathname.startsWith('/billing') || pathname.startsWith('/invoices')) return 'billing';
   if (pathname.startsWith('/notifications')) return 'notifications';
   if (pathname.startsWith('/profile')) return 'profile';

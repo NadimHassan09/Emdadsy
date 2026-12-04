@@ -50,6 +50,31 @@ there and the test runs that prove it (Definition of Done points 2, 3 and 5).
   loading fixes made during the walk were not re-walked by hand; unit, DB and flow tests cover them.
 - Not verified: no real carrier cancel (the live shipment was inserted on the throwaway database).
 
+## 2026-12-04: Milestone 11 Settlement pages (FIN-0121, FIN-0123..FIN-0128, FIN-0141, FIN-0142, FIN-0218, Q-36)
+- What changed: one server-built settlement statement (Overview, COD, Fees, Summary, one table per line
+  type) shown by both portals; admin carrier cost, margin and flags; Excel/CSV export and printable view in
+  both portals; finance dashboard; list totals; COD page with Settled card, settlement link, Invalid flag
+  and a totals line under the cards; client Settlements menu, list and detail behind the go-live switch;
+  in-app notification on Issued and Settled. Decisions D-100..D-106. No schema change. Shared test config:
+  the client Vitest, client `tsconfig` build exclude and the tree's client gate now cover `.unit.spec.tsx`.
+- Tests added: `settlements.m11.unit.spec.ts`, `finance-m11.cases.ts` (4),
+  `m11-settlement-statement.unit.spec.tsx`, `m11-client-settlements.unit.spec.tsx` (6),
+  `e2e/flows/m11-settlement-pages.spec.ts` (4).
+- Failed before the fix: the browser flow for FIN-0128 failed because the valid total was only a card
+  tooltip (the shared card component does not show descriptions); fixed with a visible totals line.
+- Runs after the fix (local, on develop 9af45fe merged):
+  - backend unit (cod, settlements, finance folders): 128/128
+  - finance database suite (Linux, Node 22, throwaway Postgres): 89/89
+  - admin (Linux, Node 22): 410/410 and build; client: 84/84 and build
+  - full browser flows (`e2e-flows.sh`): 40/40
+  - demo rebuilt with settlements on and walked in the browser: draft, custom lines, tabs, printable view,
+    issue, client notification and settlement in the client sign, client list, dashboard, filtered list
+    totals, COD totals line and Invalid flag.
+- Not verified: the settled-COD link in the browser (no settled COD in the demo; covered by the database
+  case); the file downloads by hand (covered by the browser flows); the browser print dialog. The
+  "Items ready to settle" panel stays empty: Milestone 9 eligibility is not yet wired into the settlement
+  module (part B, FIN-0094).
+
 ## 2026-12-04: Milestone 9 Eligibility (FIN-0076, FIN-0078..FIN-0081, FIN-0184)
 - What changed: one pure eligibility rule (`finance/eligibility/eligibility-rules.ts`) with the single
   cancellation hook (FIN-0184); `EligibilityService.listEligibleItems`; read-only admin preview

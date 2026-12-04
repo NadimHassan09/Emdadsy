@@ -119,7 +119,7 @@ Phase 3 of the [methodology](METHODOLOGY.md). Everything that may need to change
 | TEST.backend-unit | `backend/src/modules/**/*.unit.spec.ts` (gate `backend`) | Finance-related unit tests listed in CAPABILITIES CAP-40 |
 | TEST.backend-db | `backend/src/integration-tests/*` (gate `backend-db`) | No finance suite |
 | TEST.frontend | `frontend/src/**/*.unit.spec.{ts,tsx}` | Page unit tests |
-| TEST.client-frontend | `client-frontend/src/**/*.unit.spec.ts` | Page unit tests |
+| TEST.client-frontend | `client-frontend/src/**/*.unit.spec.ts(x)` | Page unit tests |
 | DOC.finance-tree | `docs/finance/tools/*` | Validator, not in CI yet |
 
 ## Dependencies between areas

@@ -4,7 +4,7 @@
  */
 import { Suspense, useEffect, useRef, useState, type ReactElement } from 'react';
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
-import { useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 
 import {
   AppShell,
@@ -33,6 +33,7 @@ import { clientMediaSrc } from '../lib/client-media';
 import { clientNavForRole, type ClientNavItem } from '../lib/rbac';
 import { resolveClientPageTitle } from '../lib/page-titles';
 import { clientNotificationHref } from '../services/clientNotificationsService';
+import { fetchClientFinanceFeatures } from '../services/clientSettlementsService';
 import { BillingRestrictionBanner } from './BillingRestrictionBanner';
 import { ClientRoleAccessBanner } from './ClientRoleAccessBanner';
 
@@ -40,6 +41,7 @@ const NAV_ICONS: Record<string, string> = {
   '/dashboard': 'fa-grid-2',
   '/finances': 'fa-wallet',
   '/billing': 'fa-file-invoice-dollar',
+  '/settlements': 'fa-scale-balanced',
   '/invoices': 'fa-file-invoice',
   '/notifications': 'fa-bell',
   '/inbound-orders': 'fa-arrow-down',
@@ -217,6 +219,9 @@ export function PortalLayout(): ReactElement {
   const dashboardItem = byPath('/dashboard');
   const financesItem = byPath('/finances');
   const billingItem = byPath('/billing');
+  // FIN-0141: the Settlements menu follows the server go-live switch.
+  const featuresQuery = useQuery({ queryKey: ['client-finance-features'], queryFn: fetchClientFinanceFeatures, staleTime: 5 * 60_000 });
+  const settlementsItem = featuresQuery.data?.settlementsEnabled ? byPath('/settlements') : undefined;
   const invoicesItem = byPath('/invoices');
   const apisItem = byPath('/apis');
   const sheetsItem = byPath('/sheets');
@@ -388,9 +393,10 @@ export function PortalLayout(): ReactElement {
             ))}
           </SidebarSection>
         ) : null}
-        {financesItem || billingItem || invoicesItem || notificationsItem || apisItem || sheetsItem ? (
+        {financesItem || settlementsItem || billingItem || invoicesItem || notificationsItem || apisItem || sheetsItem ? (
           <SidebarSection label={isArabic ? 'المالية والحساب' : 'Finances & Account'} defaultOpen={accountOpen || true}>
             {financesItem ? <PortalSidebarLink item={financesItem} active={isActive(financesItem)} isArabic={isArabic} onNavigate={go} collapsed={collapsed} /> : null}
+            {settlementsItem ? <PortalSidebarLink item={settlementsItem} active={isActive(settlementsItem)} isArabic={isArabic} onNavigate={go} collapsed={collapsed} /> : null}
             {billingItem ? <PortalSidebarLink item={billingItem} active={isActive(billingItem)} isArabic={isArabic} onNavigate={go} collapsed={collapsed} /> : null}
             {invoicesItem ? <PortalSidebarLink item={invoicesItem} active={isActive(invoicesItem)} isArabic={isArabic} onNavigate={go} collapsed={collapsed} /> : null}
             {notificationsItem ? <PortalSidebarLink item={notificationsItem} active={isActive(notificationsItem)} isArabic={isArabic} badge={notifications.unreadCount || undefined} onNavigate={go} collapsed={collapsed} /> : null}
