@@ -1,10 +1,9 @@
-import { Outlet } from 'react-router-dom';
+import { NavLink, Outlet } from 'react-router-dom';
 
-import { Alert } from '@ds';
-
+import { useAuth } from '../../auth/AuthContext';
 import { AdminListPageShell } from '../../components/AdminListPageShell';
-import { ReportsNav } from '../../components/reports/ReportsNav';
 import { useDefaultWarehouseId } from '../../hooks/useDefaultWarehouse';
+import { canManageAiApiKeys } from '../../lib/m1-09-ai-reports-helpers';
 
 function useIsArabic(): boolean {
   if (typeof window === 'undefined') return false;
@@ -14,39 +13,61 @@ function useIsArabic(): boolean {
   );
 }
 
-function t(label: string, isArabic: boolean): string {
-  if (!isArabic) return label;
-  const ar: Record<string, string> = {
-    'Reporting Center': 'مركز التقارير',
-    'Warehouse not configured': 'المستودع غير مُعد',
-  };
-  return ar[label] ?? label;
-}
-
 export function ReportsLayout() {
   const isArabic = useIsArabic();
-  const tr = (label: string) => t(label, isArabic);
+  const t = (en: string, ar: string) => (isArabic ? ar : en);
+  const { user } = useAuth();
   const { warehouseId } = useDefaultWarehouseId();
+  const showApiKeys = canManageAiApiKeys(user?.role);
 
   return (
     <AdminListPageShell
       icon="fa-chart-line"
-      title={tr('Reporting Center')}
+      title={t('Reports', 'التقارير')}
+      subtitle={t(
+        'AI-powered operational, inventory, and financial reporting.',
+        'تقارير تشغيلية ومخزنية ومالية مدعومة بالذكاء الاصطناعي.',
+      )}
       isArabic={isArabic}
       showSectionNav={false}
     >
-      {!warehouseId && (
-        <Alert
-          variant="warning"
-          title={tr('Warehouse not configured')}
-          description="Set VITE_DEFAULT_WAREHOUSE_ID or ensure an active warehouse exists."
-          compact
-        />
-      )}
+      <nav
+        aria-label={t('Reports navigation', 'تنقل قسم التقارير')}
+        className="flex flex-wrap gap-1 border-b border-border-subtle pb-px"
+      >
+        <NavLink
+          to="/reports"
+          end
+          className={({ isActive }) =>
+            `border-b-2 px-4 py-2 text-sm font-medium transition-colors ${
+              isActive
+                ? 'border-brand-600 text-brand-700 dark:text-brand-300'
+                : 'border-transparent text-text-muted hover:text-text-strong'
+            }`
+          }
+        >
+          <i className="fa-solid fa-file-chart-column me-2 text-xs" aria-hidden="true" />
+          {t('Reports', 'التقارير')}
+        </NavLink>
 
-      <ReportsNav isArabic={isArabic} />
+        {showApiKeys ? (
+          <NavLink
+            to="/reports/api-keys"
+            className={({ isActive }) =>
+              `border-b-2 px-4 py-2 text-sm font-medium transition-colors ${
+                isActive
+                  ? 'border-brand-600 text-brand-700 dark:text-brand-300'
+                  : 'border-transparent text-text-muted hover:text-text-strong'
+              }`
+            }
+          >
+            <i className="fa-solid fa-key me-2 text-xs" aria-hidden="true" />
+            {t('API Keys', 'مفاتيح API')}
+          </NavLink>
+        ) : null}
+      </nav>
 
-      <Outlet context={{ isArabic }} />
+      <Outlet context={{ isArabic, warehouseId }} />
     </AdminListPageShell>
   );
 }

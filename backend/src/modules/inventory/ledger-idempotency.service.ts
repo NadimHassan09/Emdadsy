@@ -32,4 +32,18 @@ export class LedgerIdempotencyService {
     });
     return { ledgerId: row.id, inserted: true };
   }
+
+  /** FIN-0194: true when this key was already written (the caller must then leave stock alone). */
+  async has(tx: Prisma.TransactionClient, idempotencyKey: string): Promise<boolean> {
+    const existing = await tx.ledgerIdempotency.findUnique({ where: { idempotencyKey } });
+    return !!existing;
+  }
+
+  /**
+   * FIN-0194 / D-096: dispatch attempt of an outbound order = how many cancellations put its stock
+   * back. 0 keeps the historical key; after a restore a new dispatch writes its own ledger rows.
+   */
+  async dispatchAttempt(tx: Prisma.TransactionClient, outboundOrderId: string): Promise<number> {
+    return tx.omsOrderCancellation.count({ where: { outboundOrderId, stockRestoredAt: { not: null } } });
+  }
 }

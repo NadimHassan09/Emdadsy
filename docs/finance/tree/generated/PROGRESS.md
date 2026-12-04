@@ -5,11 +5,11 @@
 | Status | Leaves | All nodes |
 | --- | --- | --- |
 | proposed | 0 | 19 |
-| analysing | 32 | 32 |
+| analysing | 18 | 18 |
 | needs-decision | 0 | 0 |
 | ready | 0 | 0 |
-| in-progress | 5 | 5 |
-| done | 101 | 102 |
+| in-progress | 2 | 2 |
+| done | 118 | 119 |
 | dropped | 6 | 7 |
 | **total** | **144** | **165** |
 
@@ -25,15 +25,12 @@ _None._
 
 _None._
 
-## In progress (5)
+## In progress (2)
 
 - FIN-0069 Operational gate consistent with "every client has a plan"
 - FIN-0212 Go-live switch: settlements replace invoices, ledger and payouts in one release
-- FIN-0096 Custom and correction lines with reason and audit
-- FIN-0099 Correcting a Settled settlement
-- FIN-0121 Finance dashboard without double counting
 
-## Done (102)
+## Done (119)
 
 - FIN-0002 Finance permissions enforced by the backend
 - FIN-0003 Client responses never contain carrier cost, margin or drafts
@@ -90,7 +87,21 @@ _None._
 - FIN-0215 Suspended company: client portal read only, no new orders
 - FIN-0070 COD percentage fee
 - FIN-0076 "Left the warehouse" transition for OMS and outbound
+- FIN-0181 Mandatory reason on every staff cancel path
+- FIN-0182 Outbound-cancel sync records a system reason
+- FIN-0183 Cancellation reason shown in the Admin OMS Orders page
 - FIN-0184 Cancelled orders are excluded by the single eligibility rule
+- FIN-0185 Revert restores the whole transaction, checking every item first
+- FIN-0186 No automatic charge or loss for a cancelled order; later costs only by explicit adjustment
+- FIN-0187 Client cancellation before approval, no reason required
+- FIN-0188 Live carrier shipment on a cancelled order is recorded and listed, never a blocker
+- FIN-0192 Client confirmation asks "Are you sure?"; client undoes only its own cancels
+- FIN-0193 Cancel restores dispatched stock to its original locations by ledger movements
+- FIN-0194 Dispatch ledger key unique per dispatch, so stock and ledger never disagree
+- FIN-0196 Cancellation record: what each cancel changed
+- FIN-0197 Internal cancel does not wait for the carrier
+- FIN-0216 Cancel a Delivered order until it is settled
+- FIN-0204 Cancel invalidates COD and revert restores it, consistently
 - FIN-0078 Inbound eligible when completed
 - FIN-0079 Outbound (not OMS) eligible when dispatched; never double with OMS
 - FIN-0080 Delivered OMS eligible only when its COD is Available
@@ -101,8 +112,10 @@ _None._
 - FIN-0093 Database guarantees an item is in at most one settlement
 - FIN-0094 Draft builder per client with optional period
 - FIN-0095 Admin adds and removes eligible lines
+- FIN-0096 Custom and correction lines with reason and audit
 - FIN-0097 Net calculation and sign convention
 - FIN-0098 Lifecycle Draft -> Issued -> Settled, immutable when settled
+- FIN-0099 Correcting a Settled settlement
 - FIN-0100 Cancelling an Issued settlement
 - FIN-0101 Undoing a wrong "Settled"
 - FIN-0102 Editing an Issued settlement and "finalize"
@@ -111,6 +124,7 @@ _None._
 - FIN-0104 Source changes after an item is in a draft or issued settlement
 - FIN-0105 Settling a settlement settles its COD, which is then locked
 - FIN-0106 Available -> Pending while the COD is in a Draft or Issued settlement
+- FIN-0121 Finance dashboard without double counting
 - FIN-0123 Settlement list with client and status filters
 - FIN-0124 Create settlement (client, optional period) and review draft
 - FIN-0125 Statement views: Overview, COD, Fees, Summary reconcile

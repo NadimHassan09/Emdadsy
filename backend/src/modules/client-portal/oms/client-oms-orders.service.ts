@@ -1,4 +1,5 @@
 import { BadRequestException, ForbiddenException, Injectable } from '@nestjs/common';
+import { CLIENT_CANCELLABLE } from '../../oms/oms-cancellation.rules';
 import { CodRecordStatus, Prisma } from '@prisma/client';
 
 import { clientAuthPrincipal } from '../../../common/auth/client-auth-principal';
@@ -414,10 +415,10 @@ export class ClientOmsOrdersService {
   }
 
   /**
-   * Cancel many OMS orders (client). Only `waiting_for_confirmation` is allowed
-   * for bulk cancel; other statuses are reported as failures.
+   * Cancel many OMS orders (client). D-015 / FIN-0187: Waiting for Confirmation and Waiting for
+   * Admin Approval (legacy pending approval) may be cancelled; other statuses are reported as failures.
    */
-  async cancelBulk(client: ClientPrincipal, ids: string[]) {
+  async cancelBulk(client: ClientPrincipal, ids: string[], reason?: string) {
     const uniqueIds = Array.from(new Set(ids.map((id) => id.trim()).filter(Boolean)));
     const cancelled: Array<{ id: string; orderNumber: string }> = [];
     const failed: Array<{ id: string; orderNumber: string | null; error: string }> = [];
@@ -425,15 +426,15 @@ export class ClientOmsOrdersService {
     for (const id of uniqueIds) {
       try {
         const existing = await this.findOne(client, id);
-        if (existing.status !== 'waiting_for_confirmation') {
+        if (!(CLIENT_CANCELLABLE as readonly string[]).includes(existing.status)) {
           failed.push({
             id,
             orderNumber: existing.orderNumber ?? null,
-            error: 'Only orders waiting for confirmation can be cancelled in bulk.',
+            error: 'Only orders waiting for confirmation or admin approval can be cancelled.',
           });
           continue;
         }
-        const order = await this.cancel(client, id);
+        const order = await this.cancel(client, id, reason, 'client_bulk_cancel');
         cancelled.push({
           id: order.id,
           orderNumber: order.orderNumber,
@@ -463,15 +464,20 @@ export class ClientOmsOrdersService {
     };
   }
 
-  async cancel(client: ClientPrincipal, id: string) {
+  async cancel(
+    client: ClientPrincipal,
+    id: string,
+    reason?: string,
+    source: 'client_cancel' | 'client_bulk_cancel' = 'client_cancel',
+  ) {
     const user = clientAuthPrincipal(client);
-    const res = await this.omsOrders.cancel(id, user);
+    const res = await this.omsOrders.cancel(id, user, { reason, source });
     return stripClientCarrierCosts(res as Record<string, unknown>) as unknown as typeof res;
   }
 
-  async revertCancel(client: ClientPrincipal, id: string) {
+  async revertCancel(client: ClientPrincipal, id: string, reason?: string) {
     const user = clientAuthPrincipal(client);
-    const res = await this.omsOrders.revertCancel(id, user);
+    const res = await this.omsOrders.revertCancel(id, user, { reason });
     return stripClientCarrierCosts(res as Record<string, unknown>) as unknown as typeof res;
   }
 

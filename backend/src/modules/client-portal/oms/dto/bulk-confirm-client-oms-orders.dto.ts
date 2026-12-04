@@ -25,6 +25,20 @@ export class BulkCancelClientOmsOrdersDto {
   @ArrayMaxSize(100)
   @IsUuidLoose({ each: true })
   ids!: string[];
+
+  /** FIN-0187: optional, never required for a client. */
+  @IsOptional()
+  @IsString()
+  @MaxLength(1000)
+  reason?: string;
+}
+
+/** FIN-0187 / FIN-0192: optional client reason for a cancel or an undo. */
+export class ClientCancelReasonDto {
+  @IsOptional()
+  @IsString()
+  @MaxLength(1000)
+  reason?: string;
 }
 
 /** Client Portal CSV export — selected ids OR current list filters. */

@@ -9,6 +9,7 @@ import { AdminListPageShell } from '../components/AdminListPageShell';
 import { DataTable, type Column } from '../components/DataTable';
 import { OmsBulkShippingDetailsModal } from '../components/oms/OmsBulkShippingDetailsModal';
 import { OmsEditShippingFeeModal } from '../components/oms/OmsEditShippingFeeModal';
+import { CancelOrderModal } from '../components/oms/CancelOrderModal';
 import { useAuth } from '../auth/AuthContext';
 import { useOmsOrderRowActions } from '../components/oms/useOmsOrderRowActions';
 import { OmsStageBadge } from '../components/oms/OmsStageBadge';
@@ -73,6 +74,7 @@ export function OmsBatchDetailPage() {
     user?.authGroup === 'ADMIN';
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [busy, setBusy] = useState<string | null>(null);
+  const [batchCancelOpen, setBatchCancelOpen] = useState(false);
   const [shippingOpen, setShippingOpen] = useState(false);
   const [editShippingFeeOpen, setEditShippingFeeOpen] = useState(false);
   const [issueOpen, setIssueOpen] = useState(false);
@@ -821,9 +823,7 @@ export function OmsBatchDetailPage() {
                 busy={busy}
                 variant="danger"
                 label={isArabic ? `إلغاء (${cancellable.length})` : `Cancel (${cancellable.length})`}
-                onClick={() =>
-                  void run('cancel', () => chunkedOms(cancellable.map((order) => order.id), OmsApi.cancelBulk))
-                }
+                onClick={() => setBatchCancelOpen(true)}
               />
               <Action
                 show={cancelShipmentsEligible.length > 0}
@@ -1126,6 +1126,18 @@ export function OmsBatchDetailPage() {
               void qc.invalidateQueries({ queryKey: QK.omsBatches });
               void qc.invalidateQueries({ queryKey: QK.omsOrders });
             }}
+            isArabic={isArabic}
+          />
+
+          {/* Milestone 7 (D-090): a bulk cancel asks for the reason, then "Are you sure?". */}
+          <CancelOrderModal
+            open={batchCancelOpen}
+            orders={cancellable}
+            onClose={() => setBatchCancelOpen(false)}
+            onSubmit={(reason) =>
+              run('cancel', () => chunkedOms(cancellable.map((order) => order.id), (ids) => OmsApi.cancelBulk(ids, reason)))
+            }
+            onDone={() => setBatchCancelOpen(false)}
             isArabic={isArabic}
           />
         </>

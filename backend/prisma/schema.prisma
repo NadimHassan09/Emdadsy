@@ -2029,100 +2029,102 @@ model OutboundOrderLine {
 }
 
 model OmsOrder {
-  id                          String                @id @default(uuid()) @db.Uuid
-  companyId                   String                @map("company_id") @db.Uuid
-  outboundOrderId             String?               @unique @map("outbound_order_id") @db.Uuid
+  id                           String                @id @default(uuid()) @db.Uuid
+  companyId                    String                @map("company_id") @db.Uuid
+  outboundOrderId              String?               @unique @map("outbound_order_id") @db.Uuid
   /// DEFAULT '' — populated by trigger fn_oms_order_number on INSERT
-  orderNumber                 String                @unique @default("") @map("order_number")
-  status                      OmsOrderStatus        @default(draft)
-  destinationAddress          String                @default("") @map("destination_address")
-  requiredShipDate            DateTime              @map("required_ship_date") @db.Date
-  carrier                     String?
-  trackingNumber              String?               @map("tracking_number")
-  clientReference             String?               @map("client_reference")
-  notes                       String?
-  requiresPacking             Boolean               @default(true) @map("requires_packing")
-  recipientName               String?               @map("recipient_name")
-  recipientPhone              String?               @map("recipient_phone")
-  city                        String?
-  district                    String?
-  addressLine1                String?               @map("address_line1")
-  addressLine2                String?               @map("address_line2")
-  deliveryInstructions        String?               @map("delivery_instructions")
-  paymentMethod               OmsPaymentMethod?     @map("payment_method")
-  subtotal                    Decimal?              @db.Decimal(15, 4)
-  shippingFee                 Decimal?              @map("shipping_fee") @db.Decimal(15, 4)
-  codAmount                   Decimal?              @map("cod_amount") @db.Decimal(15, 4)
-  currency                    String?               @default("USD")
+  orderNumber                  String                @unique @default("") @map("order_number")
+  status                       OmsOrderStatus        @default(draft)
+  destinationAddress           String                @default("") @map("destination_address")
+  requiredShipDate             DateTime              @map("required_ship_date") @db.Date
+  carrier                      String?
+  trackingNumber               String?               @map("tracking_number")
+  clientReference              String?               @map("client_reference")
+  notes                        String?
+  requiresPacking              Boolean               @default(true) @map("requires_packing")
+  recipientName                String?               @map("recipient_name")
+  recipientPhone               String?               @map("recipient_phone")
+  city                         String?
+  district                     String?
+  addressLine1                 String?               @map("address_line1")
+  addressLine2                 String?               @map("address_line2")
+  deliveryInstructions         String?               @map("delivery_instructions")
+  paymentMethod                OmsPaymentMethod?     @map("payment_method")
+  subtotal                     Decimal?              @db.Decimal(15, 4)
+  shippingFee                  Decimal?              @map("shipping_fee") @db.Decimal(15, 4)
+  codAmount                    Decimal?              @map("cod_amount") @db.Decimal(15, 4)
+  currency                     String?               @default("USD")
   /// Collection currency sent to the carrier. Null means the order currency. Never overwrites codAmount.
-  codCollectionCurrency       String?               @map("cod_collection_currency") @db.VarChar(8)
-  codCollectionAmount         Decimal?              @map("cod_collection_amount") @db.Decimal(15, 4)
-  codFxRate                   Decimal?              @map("cod_fx_rate") @db.Decimal(18, 6)
-  codFxSource                 String?               @map("cod_fx_source") @db.VarChar(64)
-  codFxAt                     DateTime?             @map("cod_fx_at") @db.Timestamptz(6)
-  codCollectedAt              DateTime?             @map("cod_collected_at") @db.Timestamptz(6)
-  codRemittedAt               DateTime?             @map("cod_remitted_at") @db.Timestamptz(6)
-  codStatus                   OmsCodStatus?         @map("cod_status")
-  codGenerationStatus         CodGenerationStatus   @default(none) @map("cod_generation_status")
+  codCollectionCurrency        String?               @map("cod_collection_currency") @db.VarChar(8)
+  codCollectionAmount          Decimal?              @map("cod_collection_amount") @db.Decimal(15, 4)
+  codFxRate                    Decimal?              @map("cod_fx_rate") @db.Decimal(18, 6)
+  codFxSource                  String?               @map("cod_fx_source") @db.VarChar(64)
+  codFxAt                      DateTime?             @map("cod_fx_at") @db.Timestamptz(6)
+  codCollectedAt               DateTime?             @map("cod_collected_at") @db.Timestamptz(6)
+  codRemittedAt                DateTime?             @map("cod_remitted_at") @db.Timestamptz(6)
+  codStatus                    OmsCodStatus?         @map("cod_status")
+  codGenerationStatus          CodGenerationStatus   @default(none) @map("cod_generation_status")
   /// FIN-0042: why the last COD generation failed (cleared when it succeeds).
-  codGenerationError          String?               @map("cod_generation_error")
-  allocationStatus            OmsAllocationStatus   @default(none) @map("allocation_status")
-  allocatedAt                 DateTime?             @map("allocated_at") @db.Timestamptz(6)
-  outForDeliveryAt            DateTime?             @map("out_for_delivery_at") @db.Timestamptz(6)
-  deliveryFailedAt            DateTime?             @map("delivery_failed_at") @db.Timestamptz(6)
-  deliveredAt                 DateTime?             @map("delivered_at") @db.Timestamptz(6)
-  returnedAt                  DateTime?             @map("returned_at") @db.Timestamptz(6)
+  codGenerationError           String?               @map("cod_generation_error")
+  allocationStatus             OmsAllocationStatus   @default(none) @map("allocation_status")
+  allocatedAt                  DateTime?             @map("allocated_at") @db.Timestamptz(6)
+  outForDeliveryAt             DateTime?             @map("out_for_delivery_at") @db.Timestamptz(6)
+  deliveryFailedAt             DateTime?             @map("delivery_failed_at") @db.Timestamptz(6)
+  deliveredAt                  DateTime?             @map("delivered_at") @db.Timestamptz(6)
+  returnedAt                   DateTime?             @map("returned_at") @db.Timestamptz(6)
   /// Sprint 1: retained internally (CSV history, OmsSalesChannel integrations). Optional; not a workflow prerequisite; hidden from Admin/Client create/edit UI.
-  storeChannel                String?               @map("store_channel")
-  externalReference           String?               @map("external_reference")
+  storeChannel                 String?               @map("store_channel")
+  externalReference            String?               @map("external_reference")
   /// Client/API import: order is traceable but not approvable until shipping/delivery info is completed.
-  needsInformation            Boolean               @default(false) @map("needs_information")
-  importBatchId               String?               @map("import_batch_id") @db.Uuid
-  confirmedAt                 DateTime?             @map("confirmed_at") @db.Timestamptz(6)
-  cancelledAt                 DateTime?             @map("cancelled_at") @db.Timestamptz(6)
-  cancelledBy                 String?               @map("cancelled_by") @db.Uuid
+  needsInformation             Boolean               @default(false) @map("needs_information")
+  importBatchId                String?               @map("import_batch_id") @db.Uuid
+  confirmedAt                  DateTime?             @map("confirmed_at") @db.Timestamptz(6)
+  cancelledAt                  DateTime?             @map("cancelled_at") @db.Timestamptz(6)
+  cancelledBy                  String?               @map("cancelled_by") @db.Uuid
   /// Written only when entering cancelled. Cleared on undo. Never refreshed while already cancelled.
-  cancelledFromStatus         OmsOrderStatus?       @map("cancelled_from_status")
-  cancelledFromOutboundStatus OutboundOrderStatus?  @map("cancelled_from_outbound_status")
-  submittedAt                 DateTime?             @map("submitted_at") @db.Timestamptz(6)
-  approvedAt                  DateTime?             @map("approved_at") @db.Timestamptz(6)
-  approvedBy                  String?               @map("approved_by") @db.Uuid
-  rejectedAt                  DateTime?             @map("rejected_at") @db.Timestamptz(6)
-  rejectedBy                  String?               @map("rejected_by") @db.Uuid
-  rejectionReason             String?               @map("rejection_reason")
+  cancelledFromStatus          OmsOrderStatus?       @map("cancelled_from_status")
+  cancelledFromOutboundStatus  OutboundOrderStatus?  @map("cancelled_from_outbound_status")
+  submittedAt                  DateTime?             @map("submitted_at") @db.Timestamptz(6)
+  approvedAt                   DateTime?             @map("approved_at") @db.Timestamptz(6)
+  approvedBy                   String?               @map("approved_by") @db.Uuid
+  rejectedAt                   DateTime?             @map("rejected_at") @db.Timestamptz(6)
+  rejectedBy                   String?               @map("rejected_by") @db.Uuid
+  rejectionReason              String?               @map("rejection_reason")
+  /// FIN-0181 / FIN-0183 (Milestone 7): reason of the current cancellation; null for old cancels.
+  cancellationReason           String?               @map("cancellation_reason")
   /// Unset until Waiting for Shipping Method. Never default to manual.
-  shippingMethod              ShippingMethod?       @map("shipping_method")
-  shippingProviderCode        String?               @map("shipping_provider_code")
-  shippingReceiverLat         Decimal?              @map("shipping_receiver_lat") @db.Decimal(12, 8)
-  shippingReceiverLng         Decimal?              @map("shipping_receiver_lng") @db.Decimal(12, 8)
-  shippingPackageType         ShippingPackageType?  @map("shipping_package_type")
-  shippingContents            String?               @map("shipping_contents")
-  shippingDeliveryType        ShippingDeliveryType? @map("shipping_delivery_type")
-  shippingPickupType          ShippingPickupType?   @map("shipping_pickup_type")
-  shippingPayer               ShippingPayer?        @map("shipping_payer")
-  shippingWeightKg            Decimal?              @map("shipping_weight_kg") @db.Decimal(12, 4)
-  shippingVolumeCbm           Decimal?              @map("shipping_volume_cbm") @db.Decimal(12, 6)
-  shippingPhoneCountry        String?               @map("shipping_phone_country")
+  shippingMethod               ShippingMethod?       @map("shipping_method")
+  shippingProviderCode         String?               @map("shipping_provider_code")
+  shippingReceiverLat          Decimal?              @map("shipping_receiver_lat") @db.Decimal(12, 8)
+  shippingReceiverLng          Decimal?              @map("shipping_receiver_lng") @db.Decimal(12, 8)
+  shippingPackageType          ShippingPackageType?  @map("shipping_package_type")
+  shippingContents             String?               @map("shipping_contents")
+  shippingDeliveryType         ShippingDeliveryType? @map("shipping_delivery_type")
+  shippingPickupType           ShippingPickupType?   @map("shipping_pickup_type")
+  shippingPayer                ShippingPayer?        @map("shipping_payer")
+  shippingWeightKg             Decimal?              @map("shipping_weight_kg") @db.Decimal(12, 4)
+  shippingVolumeCbm            Decimal?              @map("shipping_volume_cbm") @db.Decimal(12, 6)
+  shippingPhoneCountry         String?               @map("shipping_phone_country")
   /// Opaque sub-carrier routing token from quote (e.g. "SILA_SY:{courier_id}"). Null for Babel orders.
-  shippingServiceId           String?               @map("shipping_service_id")
+  shippingServiceId            String?               @map("shipping_service_id")
   /// Provider hub/branch id for Hub Delivery. Null for home delivery and carriers without hubs.
-  shippingHubId               String?               @map("shipping_hub_id") @db.VarChar(64)
+  shippingHubId                String?               @map("shipping_hub_id") @db.VarChar(64)
   /// Babel Express neighbourhood id — only Babel geo id required on OMS for quote/create.
-  babelNeighbourhoodId        Int?                  @map("babel_neighbourhood_id")
+  babelNeighbourhoodId         Int?                  @map("babel_neighbourhood_id")
   /// Set when the client shipping rate is locked. Later rate-config edits do not rewrite it.
-  clientShippingRateAppliedAt DateTime?             @map("client_shipping_rate_applied_at") @db.Timestamptz(6)
-  clientShippingRateGroupId   String?               @map("client_shipping_rate_group_id") @db.Uuid
-  clientShippingRateWeightKg  Decimal?              @map("client_shipping_rate_weight_kg") @db.Decimal(12, 4)
-  clientShippingRateBreakdown Json?                 @map("client_shipping_rate_breakdown") @db.JsonB
+  clientShippingRateAppliedAt  DateTime?             @map("client_shipping_rate_applied_at") @db.Timestamptz(6)
+  clientShippingRateGroupId    String?               @map("client_shipping_rate_group_id") @db.Uuid
+  clientShippingRateWeightKg   Decimal?              @map("client_shipping_rate_weight_kg") @db.Decimal(12, 4)
+  clientShippingRateBreakdown  Json?                 @map("client_shipping_rate_breakdown") @db.JsonB
   /// FIN-0209 (D-023, D-052): carrier updates stopped for this order. Events are still recorded, never applied.
-  carrierUpdatesDisabledAt     DateTime?            @map("carrier_updates_disabled_at") @db.Timestamptz(6)
-  carrierUpdatesDisabledBy     String?              @map("carrier_updates_disabled_by") @db.Uuid
-  carrierUpdatesDisabledReason String?              @map("carrier_updates_disabled_reason")
+  carrierUpdatesDisabledAt     DateTime?             @map("carrier_updates_disabled_at") @db.Timestamptz(6)
+  carrierUpdatesDisabledBy     String?               @map("carrier_updates_disabled_by") @db.Uuid
+  carrierUpdatesDisabledReason String?               @map("carrier_updates_disabled_reason")
   /// True when the system stopped them (the COD became Available, D-023).
-  carrierUpdatesDisabledAuto   Boolean              @default(false) @map("carrier_updates_disabled_auto")
-  createdBy                   String                @map("created_by") @db.Uuid
-  createdAt                   DateTime              @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt                   DateTime              @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  carrierUpdatesDisabledAuto   Boolean               @default(false) @map("carrier_updates_disabled_auto")
+  createdBy                    String                @map("created_by") @db.Uuid
+  createdAt                    DateTime              @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt                    DateTime              @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   company           Company                   @relation(fields: [companyId], references: [id])
   outboundOrder     OutboundOrder?            @relation(fields: [outboundOrderId], references: [id], onDelete: SetNull)
@@ -2132,6 +2134,7 @@ model OmsOrder {
   rejector          User?                     @relation("OmsOrderRejectedBy", fields: [rejectedBy], references: [id])
   lines             OmsOrderLine[]
   omsEvents         OmsOrderEvent[]
+  cancellations     OmsOrderCancellation[]
   codRecord         CodRecord?
   omsReturns        OmsReturn[]
   batchMemberships  OmsBatchOrder[]
@@ -2281,6 +2284,50 @@ model StockReservation {
   @@index([outboundOrderId], map: "idx_reservations_order")
   @@index([companyId, productId, status], map: "idx_reservations_company")
   @@map("stock_reservations")
+}
+
+/// FIN-0196 (Milestone 7): one record per cancellation; the revert reads it and undoes exactly this.
+model OmsOrderCancellation {
+  id                     String    @id @default(uuid()) @db.Uuid
+  omsOrderId             String    @map("oms_order_id") @db.Uuid
+  companyId              String    @map("company_id") @db.Uuid
+  outboundOrderId        String?   @map("outbound_order_id") @db.Uuid
+  /// staff | client | system
+  actorKind              String    @map("actor_kind")
+  actorId                String?   @map("actor_id") @db.Uuid
+  /// cancel | bulk_cancel | reject | outbound_cancel | client_cancel | client_bulk_cancel
+  source                 String
+  reason                 String?
+  omsStatusBefore        String    @map("oms_status_before")
+  outboundStatusBefore   String?   @map("outbound_status_before")
+  deliveredBefore        Boolean   @default(false) @map("delivered_before")
+  reservationsReleased   Int       @default(0) @map("reservations_released")
+  /// none | restored | awaiting_return
+  stockState             String    @default("none") @map("stock_state")
+  stockMovements         Json      @default("[]") @map("stock_movements")
+  stockRestoredAt        DateTime? @map("stock_restored_at") @db.Timestamptz(6)
+  stockRestoredBy        String?   @map("stock_restored_by") @db.Uuid
+  codRecordId            String?   @map("cod_record_id") @db.Uuid
+  codStatusBefore        String?   @map("cod_status_before")
+  codInvalidated         Boolean   @default(false) @map("cod_invalidated")
+  shipment               Json?
+  liveShipment           Boolean   @default(false) @map("live_shipment")
+  shipmentReviewedAt     DateTime? @map("shipment_reviewed_at") @db.Timestamptz(6)
+  shipmentReviewedBy     String?   @map("shipment_reviewed_by") @db.Uuid
+  shipmentReviewNote     String?   @map("shipment_review_note")
+  carrierCancelRequested Boolean   @default(false) @map("carrier_cancel_requested")
+  carrierCancelResult    Json?     @map("carrier_cancel_result")
+  createdAt              DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  revertedAt             DateTime? @map("reverted_at") @db.Timestamptz(6)
+  revertedBy             String?   @map("reverted_by") @db.Uuid
+  revertReason           String?   @map("revert_reason")
+  revertStockMovements   Json?     @map("revert_stock_movements")
+  revertCodStatus        String?   @map("revert_cod_status")
+
+  omsOrder OmsOrder @relation(fields: [omsOrderId], references: [id], onDelete: Cascade)
+
+  @@index([omsOrderId, createdAt(sort: Desc)], map: "idx_oms_cancellations_order")
+  @@map("oms_order_cancellations")
 }
 
 model OmsOrderEvent {
@@ -2447,20 +2494,20 @@ model SettlementEvent {
 }
 
 model CodAdjustment {
-  id          String   @id @default(uuid()) @db.Uuid
-  codRecordId String   @map("cod_record_id") @db.Uuid
-  omsReturnId String?  @unique @map("oms_return_id") @db.Uuid
+  id                   String   @id @default(uuid()) @db.Uuid
+  codRecordId          String   @map("cod_record_id") @db.Uuid
+  omsReturnId          String?  @unique @map("oms_return_id") @db.Uuid
   /// Signed amount; returns are typically negative.
-  amount      Decimal  @db.Decimal(15, 4)
-  reason      String?
-  createdBy   String   @map("created_by") @db.Uuid
-  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  amount               Decimal  @db.Decimal(15, 4)
+  reason               String?
+  createdBy            String   @map("created_by") @db.Uuid
+  createdAt            DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   /// FIN-0048: set on a counter-entry that cancels a reverted return adjustment (both are kept).
-  reversesAdjustmentId String? @unique @map("reverses_adjustment_id") @db.Uuid
+  reversesAdjustmentId String?  @unique @map("reverses_adjustment_id") @db.Uuid
 
-  codRecord CodRecord  @relation(fields: [codRecordId], references: [id], onDelete: Cascade)
-  omsReturn OmsReturn? @relation(fields: [omsReturnId], references: [id], onDelete: SetNull)
-  creator   User       @relation("CodAdjustmentCreatedBy", fields: [createdBy], references: [id])
+  codRecord  CodRecord      @relation(fields: [codRecordId], references: [id], onDelete: Cascade)
+  omsReturn  OmsReturn?     @relation(fields: [omsReturnId], references: [id], onDelete: SetNull)
+  creator    User           @relation("CodAdjustmentCreatedBy", fields: [createdBy], references: [id])
   reverses   CodAdjustment? @relation("CodAdjustmentReversal", fields: [reversesAdjustmentId], references: [id], onDelete: NoAction)
   reversedBy CodAdjustment? @relation("CodAdjustmentReversal")
 
@@ -3032,21 +3079,21 @@ model ShippingFeeSettings {
 
 /// A pricing group of existing Syria hierarchy locations. One location belongs to one group per scope.
 model ShippingFeeGroup {
-  id           String   @id @default(uuid()) @db.Uuid
-  companyId    String?  @map("company_id") @db.Uuid
-  nameAr       String   @map("name_ar")
-  nameEn       String?  @map("name_en")
+  id              String   @id @default(uuid()) @db.Uuid
+  companyId       String?  @map("company_id") @db.Uuid
+  nameAr          String   @map("name_ar")
+  nameEn          String?  @map("name_en")
   /// Display label chosen by the admin (region, rural, mixed, custom). Not a resolver rule.
-  areaCategory String   @default("custom") @map("area_category") @db.VarChar(32)
-  baseRate     Decimal  @map("base_rate") @db.Decimal(15, 4)
+  areaCategory    String   @default("custom") @map("area_category") @db.VarChar(32)
+  baseRate        Decimal  @map("base_rate") @db.Decimal(15, 4)
   /// FIN-0023: a "custom" group's own weight policy. All three set, or all null (global policy).
   baseWeightKg    Decimal? @map("base_weight_kg") @db.Decimal(12, 4)
   incrementKg     Decimal? @map("increment_kg") @db.Decimal(12, 4)
   incrementCharge Decimal? @map("increment_charge") @db.Decimal(15, 4)
-  active       Boolean  @default(true)
-  sortOrder    Int      @default(0) @map("sort_order")
-  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt    DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  active          Boolean  @default(true)
+  sortOrder       Int      @default(0) @map("sort_order")
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   company   Company?                   @relation(fields: [companyId], references: [id], onDelete: Cascade)
   locations ShippingFeeGroupLocation[]
@@ -3439,18 +3486,18 @@ model ClientWebhookDelivery {
 }
 
 model GoogleOAuthSettings {
-  id                   String    @id @default("default")
+  id                    String    @id @default("default")
   /// AES-256-GCM encrypted Google OAuth Client ID
-  encryptedClientId    String?   @map("encrypted_client_id") @db.Text
+  encryptedClientId     String?   @map("encrypted_client_id") @db.Text
   /// AES-256-GCM encrypted Google OAuth Client Secret
-  encryptedClientSecret String?  @map("encrypted_client_secret") @db.Text
-  redirectUri          String?   @map("redirect_uri") @db.Text
-  lastTestAt           DateTime? @map("last_test_at") @db.Timestamptz(6)
-  lastTestStatus       String?   @map("last_test_status") @db.VarChar(16)
-  lastTestError        String?   @map("last_test_error") @db.Text
-  updatedByUserId      String?   @map("updated_by_user_id") @db.Uuid
-  createdAt            DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt            DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  encryptedClientSecret String?   @map("encrypted_client_secret") @db.Text
+  redirectUri           String?   @map("redirect_uri") @db.Text
+  lastTestAt            DateTime? @map("last_test_at") @db.Timestamptz(6)
+  lastTestStatus        String?   @map("last_test_status") @db.VarChar(16)
+  lastTestError         String?   @map("last_test_error") @db.Text
+  updatedByUserId       String?   @map("updated_by_user_id") @db.Uuid
+  createdAt             DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt             DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   updatedBy User? @relation("GoogleOAuthSettingsUpdatedBy", fields: [updatedByUserId], references: [id], onDelete: SetNull)
 
@@ -3513,4 +3560,108 @@ model FinanceMissingValue {
   @@index([status, field], map: "idx_finance_missing_values_status_field")
   @@index([companyId, status], map: "idx_finance_missing_values_company_status")
   @@map("finance_missing_values")
+}
+
+/// M1-09: Encrypted AI provider credentials & priority ordering for AI Reports.
+model AiProviderConfig {
+  id               String    @id @default(uuid()) @db.Uuid
+  providerType     String    @map("provider_type") @db.VarChar(32)
+  displayName      String    @map("display_name") @db.VarChar(120)
+  protocol         String    @default("openai_compatible") @db.VarChar(32)
+  baseUrl          String?   @map("base_url") @db.Text
+  model            String    @db.VarChar(160)
+  /// AES-256-GCM encrypted secret; never returned decrypted to clients.
+  encryptedApiKey  String?   @map("encrypted_api_key") @db.Text
+  apiKeyMasked     String?   @map("api_key_masked") @db.VarChar(64)
+  hasApiKey        Boolean   @default(false) @map("has_api_key")
+  priority         Int       @default(0)
+  enabled          Boolean   @default(true)
+  timeoutMs        Int       @default(45000) @map("timeout_ms")
+  lastTestAt       DateTime? @map("last_test_at") @db.Timestamptz(6)
+  lastTestStatus   String?   @map("last_test_status") @db.VarChar(16)
+  lastTestError    String?   @map("last_test_error") @db.Text
+  discoveredModels Json?     @map("discovered_models") @db.JsonB
+  createdBy        String?   @map("created_by") @db.Uuid
+  updatedBy        String?   @map("updated_by") @db.Uuid
+  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@index([enabled, priority], map: "idx_ai_provider_configs_enabled_priority")
+  @@map("ai_provider_configs")
+}
+
+/// M1-09: Reusable administrator-created AI report templates (structured allowlisted specs, never raw SQL).
+model AiReportTemplate {
+  id                 String   @id @default(uuid()) @db.Uuid
+  companyId          String?  @map("company_id") @db.Uuid
+  name               String   @db.VarChar(160)
+  description        String?  @db.Text
+  instructions       String   @db.Text
+  querySpecJson      Json     @map("query_spec_json") @db.JsonB
+  defaultFiltersJson Json?    @map("default_filters_json") @db.JsonB
+  supportedFormats   Json     @default("[\"pdf\",\"xlsx\",\"csv\"]") @map("supported_formats") @db.JsonB
+  preferredFormat    String   @default("pdf") @map("preferred_format") @db.VarChar(16)
+  source             String   @default("manual") @db.VarChar(24)
+  createdBy          String?  @map("created_by") @db.Uuid
+  updatedBy          String?  @map("updated_by") @db.Uuid
+  createdAt          DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@index([companyId, createdAt], map: "idx_ai_report_templates_company_created")
+  @@map("ai_report_templates")
+}
+
+/// M1-09: History and stored file metadata for generated AI reports (with retention TTL).
+model AiReportRun {
+  id              String    @id @default(uuid()) @db.Uuid
+  companyId       String?   @map("company_id") @db.Uuid
+  requestedBy     String    @map("requested_by") @db.Uuid
+  requestedByName String?   @map("requested_by_name") @db.VarChar(160)
+  sourceType      String    @map("source_type") @db.VarChar(24)
+  builtinKey      String?   @map("builtin_key") @db.VarChar(64)
+  templateId      String?   @map("template_id") @db.Uuid
+  chatSessionId   String?   @map("chat_session_id") @db.Uuid
+  title           String    @db.VarChar(200)
+  outputFormat    String    @map("output_format") @db.VarChar(16)
+  status          String    @default("pending") @db.VarChar(24)
+  providerId      String?   @map("provider_id") @db.Uuid
+  providerType    String?   @map("provider_type") @db.VarChar(32)
+  providerName    String?   @map("provider_name") @db.VarChar(120)
+  model           String?   @db.VarChar(160)
+  querySpecJson   Json?     @map("query_spec_json") @db.JsonB
+  filtersJson     Json?     @map("filters_json") @db.JsonB
+  rowCount        Int?      @map("row_count")
+  summaryText     String?   @map("summary_text") @db.Text
+  fileName        String?   @map("file_name") @db.VarChar(255)
+  filePath        String?   @map("file_path") @db.Text
+  fileSize        Int?      @map("file_size")
+  fileHash        String?   @map("file_hash") @db.VarChar(128)
+  mimeType        String?   @map("mime_type") @db.VarChar(128)
+  errorMessage    String?   @map("error_message") @db.Text
+  durationMs      Int?      @map("duration_ms")
+  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  completedAt     DateTime? @map("completed_at") @db.Timestamptz(6)
+  expiresAt       DateTime? @map("expires_at") @db.Timestamptz(6)
+
+  @@index([companyId, createdAt], map: "idx_ai_report_runs_company_created")
+  @@index([requestedBy, createdAt], map: "idx_ai_report_runs_user_created")
+  @@index([expiresAt], map: "idx_ai_report_runs_expires")
+  @@map("ai_report_runs")
+}
+
+/// M1-09: Multi-turn custom report design chat sessions (never executes queries until explicit Generate).
+model AiReportChatSession {
+  id              String   @id @default(uuid()) @db.Uuid
+  userId          String   @map("user_id") @db.Uuid
+  companyId       String?  @map("company_id") @db.Uuid
+  title           String?  @db.VarChar(200)
+  messagesJson    Json     @default("[]") @map("messages_json") @db.JsonB
+  draftSpecJson   Json?    @map("draft_spec_json") @db.JsonB
+  preferredFormat String   @default("pdf") @map("preferred_format") @db.VarChar(16)
+  readyToGenerate Boolean  @default(false) @map("ready_to_generate")
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@index([userId, updatedAt], map: "idx_ai_report_chat_sessions_user_updated")
+  @@map("ai_report_chat_sessions")
 }

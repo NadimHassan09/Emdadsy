@@ -10,6 +10,14 @@ import {
   forwardRef,
 } from '@nestjs/common';
 import { InboundTraceabilityService } from './inbound-traceability.service';
+import { CancelResult, OmsCancellationService } from './oms-cancellation.service';
+import {
+  CLIENT_CANCELLABLE,
+  CancelSource,
+  REVERT_REASON_REQUIRED_MESSAGE,
+  clientMayUndo,
+  normalizeCancelReason,
+} from './oms-cancellation.rules';
 import {
   OmsOrderStatus,
   OutboundOrderStatus,
@@ -71,18 +79,17 @@ import { syncOutboundOnOmsTerminal } from './oms-outbound-terminal-sync';
 import {
   assertPreviousOmsStatusOrThrow,
   canRevertCancel,
-  clientMayRevertTo,
   needsReallocation,
   resolveOutboundRestoreStatus,
   resolvePreviousOmsStatus,
-  snapshotOnEnteringCancelled,
   parseOutboundStatus,
 } from './oms-cancel-revert';
 import { assertOrderPayment, orderAmountFromLines } from '../../common/finance/order-payment';
 import { OrderAllocationService } from './order-allocation.service';
 import { ShippingGeoService } from '../shipping/shipping-geo.service';
 import { SHIPPING_FEE_FIELD, ShippingFeeService } from '../shipping/shipping-fee.service';
-import { setCarrierCostRate, setManualCarrierCost } from '../shipping/carrier-cost.store';
+import { effectiveCarrierCost } from '../../common/finance/carrier-cost';
+import { SHIPMENT_COST_SELECT, setCarrierCostRate, setManualCarrierCost } from '../shipping/carrier-cost.store';
 import { resolveOpenMissingValue } from '../finance/missing-values/missing-values.service';
 import { FINANCE_AUDIT_ACTIONS, recordFinanceAudit } from '../../common/finance/finance-audit';
 import { ShippingService } from '../shipping/shipping.service';
@@ -265,6 +272,8 @@ export class OmsOrdersService {
     private readonly audit: AuditLogService,
     @Optional()
     private readonly traceability?: InboundTraceabilityService,
+    @Optional()
+    private readonly cancellation?: OmsCancellationService,
   ) {}
 
   async assertBillingAllowed(companyId: string): Promise<void> {
@@ -1206,42 +1215,25 @@ export class OmsOrdersService {
   async reject(id: string, user: AuthPrincipal, dto: RejectOmsOrderDto = {}) {
     const existing = await this.resolveOrder(id, user);
     assertOmsTransition(existing.status, 'reject', 'admin');
+    // FIN-0181: a reject is a staff cancel and needs a reason.
+    const reason = normalizeCancelReason(dto.reason, true)!;
 
     const updated = await withTenantRls(this.prisma, user, async (tx) => {
-      const outbound = existing.outboundOrderId
-        ? await tx.outboundOrder.findUnique({
-            where: { id: existing.outboundOrderId },
-            select: { status: true },
-          })
-        : null;
-      const snap = snapshotOnEnteringCancelled(existing.status, outbound?.status ?? null);
-      const row = await tx.omsOrder.update({
-        where: { id: existing.id },
-        data: {
-          status: OmsOrderStatus.cancelled,
-          rejectedAt: new Date(),
-          rejectedBy: user.id,
-          cancelledAt: new Date(),
-          cancelledBy: user.id,
-          rejectionReason: dto.reason?.trim() || null,
-          cancelledFromStatus: snap.cancelledFromStatus,
-          cancelledFromOutboundStatus: snap.cancelledFromOutboundStatus,
-        },
-        include: ORDER_INCLUDE,
+      const claimed = await tx.omsOrder.updateMany({
+        where: { id: existing.id, status: existing.status },
+        data: { updatedAt: new Date() },
       });
-      await this.events.record(tx, {
-        omsOrderId: row.id,
-        companyId: row.companyId,
-        eventType: 'oms.cancelled',
-        createdBy: user.id,
-        payload: {
-          reason: dto.reason?.trim() || null,
-          via: 'reject',
-          previousStatus: snap.cancelledFromStatus,
-          previousOutboundStatus: snap.cancelledFromOutboundStatus,
-        },
+      if (claimed.count !== 1) {
+        throw new InvalidStateException('Order changed state concurrently; refresh and retry.');
+      }
+      await this.cancellation!.cancelInTx(tx, {
+        order: existing,
+        actor: { kind: 'staff', principal: user },
+        source: 'reject',
+        reason,
+        extraOrderData: { rejectedAt: new Date(), rejectedBy: user.id, rejectionReason: reason },
       });
-      return row;
+      return tx.omsOrder.findUniqueOrThrow({ where: { id: existing.id }, include: ORDER_INCLUDE });
     });
 
     this.emitOms('oms.cancelled', updated.companyId, updated.id, updated.status);
@@ -1337,15 +1329,21 @@ export class OmsOrdersService {
     const inboundTraceability = this.traceability
       ? await this.traceability.getTraceabilityForOrder(order.id, user)
       : [];
+    let mayRevert = canRevertCancel({
+      orderStatus: order.status,
+      restoreTo: revertCancelToStatus,
+      actor,
+    });
+    // FIN-0192: a client sees Undo only for a cancel made by its own company.
+    if (mayRevert && actor === 'client' && this.cancellation && revertCancelToStatus) {
+      const record = await withTenantRls(this.prisma, user, (tx) => this.cancellation!.openRecord(tx, order.id));
+      mayRevert = clientMayUndo({ record, clientCompanyId: user.companyId ?? '', restoreTo: revertCancelToStatus }).ok;
+    }
     return {
       ...serializeOmsOrder(order),
       cancelledFromStatus: order.cancelledFromStatus ?? null,
       revertCancelToStatus,
-      canRevertCancel: canRevertCancel({
-        orderStatus: order.status,
-        restoreTo: revertCancelToStatus,
-        actor,
-      }),
+      canRevertCancel: mayRevert,
       timeline,
       reservations: reservations.map((r) => ({
         ...r,
@@ -1929,65 +1927,38 @@ export class OmsOrdersService {
     return serializeOmsOrder(updated);
   }
 
-  async cancel(id: string, user: AuthPrincipal, opts?: { strict?: boolean }) {
+  /**
+   * Cancels an OMS order (Milestone 7, D-012 / D-090..D-094): staff give a reason; a client may.
+   * Never waits for the carrier (FIN-0197); `alsoCancelAtCarrier` sends a separate Sila request
+   * after the cancel is saved and records its result.
+   */
+  async cancel(
+    id: string,
+    user: AuthPrincipal,
+    opts?: { strict?: boolean; reason?: string | null; alsoCancelAtCarrier?: boolean; source?: CancelSource },
+  ) {
     const existing = await this.resolveOrder(id, user);
     if (existing.status === OmsOrderStatus.cancelled) {
       if (opts?.strict) throw new InvalidStateException('Order is already cancelled.');
       return serializeOmsOrder(existing);
     }
-    if (existing.status === OmsOrderStatus.delivered) {
-      throw new InvalidStateException('Delivered orders cannot be cancelled.');
-    }
 
     const actor = resolveOmsActorRole(user.role);
-    // Clients may cancel only while waiting for confirmation or admin approval.
-    // After admin approval (processing+), only admins can cancel.
-    if (actor === 'client') {
-      const clientCancellable: OmsOrderStatus[] = [
-        OmsOrderStatus.waiting_for_confirmation,
-        OmsOrderStatus.confirmed_waiting_for_admin_approval,
-        OmsOrderStatus.pending_approval,
-      ];
-      if (!clientCancellable.includes(existing.status)) {
-        throw new InvalidStateException(
-          'This order has already been approved. Only warehouse admin can cancel it now.',
-        );
-      }
+    // Clients may cancel only while waiting for confirmation or admin approval (D-015).
+    if (actor === 'client' && !CLIENT_CANCELLABLE.includes(existing.status)) {
+      throw new InvalidStateException(
+        'This order has already been approved. Only warehouse admin can cancel it now.',
+      );
+    }
+    if (existing.status === OmsOrderStatus.delivered && actor !== 'admin') {
+      throw new InvalidStateException('Delivered orders cannot be cancelled.');
     }
     assertOmsTransition(existing.status, 'cancel', actor);
+    // FIN-0181: staff must give a reason; FIN-0187: a client may (never required).
+    const reason = normalizeCancelReason(opts?.reason, actor !== 'client');
+    const source: CancelSource = opts?.source ?? (actor === 'client' ? 'client_cancel' : 'cancel');
 
-    const silaCancel = await this.shippingTracking.requestSilaCancel({
-      outboundOrderId: existing.outboundOrderId,
-      orderNumber: existing.orderNumber,
-    });
-    if (silaCancel) {
-      if (silaCancel.outcome === 'pending_confirmation') {
-        throw new DomainException(
-          'SILA_CANCEL_PENDING',
-          silaCancel.message ||
-            'Cancellation is waiting for the courier to confirm. The order is not cancelled yet.',
-          HttpStatus.CONFLICT,
-          { courierCancel: silaCancel.courierCancel },
-        );
-      }
-      if (silaCancel.outcome === 'refused') {
-        throw new DomainException(
-          'SILA_CANCEL_REFUSED',
-          silaCancel.message || 'Sila refused to cancel this cargo.',
-          HttpStatus.CONFLICT,
-          { errorCode: silaCancel.errorCode },
-        );
-      }
-      if (silaCancel.outcome === 'retry') {
-        throw new DomainException(
-          'SILA_CANCEL_RETRY',
-          silaCancel.message || 'Sila cancel is temporarily unavailable. Try again shortly.',
-          HttpStatus.CONFLICT,
-          { retryAfterSeconds: silaCancel.retryAfterSeconds, errorCode: silaCancel.errorCode },
-        );
-      }
-    }
-
+    let result: CancelResult | null = null;
     const updated = await withTenantRls(this.prisma, user, async (tx) => {
       // Compare-and-set lock: a concurrent cancel/approve on the same state is refused.
       const claimed = await tx.omsOrder.updateMany({
@@ -1997,74 +1968,13 @@ export class OmsOrdersService {
       if (claimed.count !== 1) {
         throw new InvalidStateException('Order changed state concurrently; refresh and retry.');
       }
-      const outbound = existing.outboundOrderId
-        ? await tx.outboundOrder.findUnique({
-            where: { id: existing.outboundOrderId },
-            select: { id: true, status: true, companyId: true },
-          })
-        : null;
-      const omsIsOutForDelivery =
-        existing.status === OmsOrderStatus.shipped ||
-        existing.status === OmsOrderStatus.out_for_delivery;
-      if (outbound?.status === OutboundOrderStatus.delivered) {
-        throw new InvalidStateException(
-          'Cannot cancel OMS while outbound has already been delivered.',
-        );
-      }
-      if (
-        outbound &&
-        !omsIsOutForDelivery &&
-        (outbound.status === OutboundOrderStatus.shipped ||
-          outbound.status === OutboundOrderStatus.out_for_delivery)
-      ) {
-        throw new InvalidStateException(
-          'Cannot cancel OMS while outbound has already left the warehouse.',
-        );
-      }
-
-      const snap = snapshotOnEnteringCancelled(existing.status, outbound?.status ?? null);
-      const shouldReleaseOutbound =
-        !!outbound && outbound.status !== OutboundOrderStatus.cancelled;
-
-      if (shouldReleaseOutbound && this.allocation.isEnabled()) {
-        // Release soft-holds before marking outbound cancelled (idempotent if none active).
-        await this.allocation.releaseAllocation(tx, {
-          outboundOrderId: outbound!.id,
-          companyId: outbound!.companyId,
-          actorUserId: user.id,
-        });
-      }
-      if (shouldReleaseOutbound) {
-        await tx.outboundOrder.update({
-          where: { id: outbound!.id },
-          data: { status: OutboundOrderStatus.cancelled },
-        });
-      }
-
-      const row = await tx.omsOrder.update({
-        where: { id },
-        data: {
-          status: OmsOrderStatus.cancelled,
-          cancelledAt: new Date(),
-          cancelledBy: user.id,
-          cancelledFromStatus: snap.cancelledFromStatus,
-          cancelledFromOutboundStatus: snap.cancelledFromOutboundStatus,
-          ...(shouldReleaseOutbound ? { allocationStatus: 'released' } : {}),
-        },
-        include: ORDER_INCLUDE,
+      result = await this.cancellation!.cancelInTx(tx, {
+        order: existing,
+        actor: { kind: actor === 'client' ? 'client' : 'staff', principal: user },
+        source,
+        reason,
       });
-      await this.events.record(tx, {
-        omsOrderId: id,
-        outboundOrderId: row.outboundOrderId ?? undefined,
-        companyId: row.companyId,
-        eventType: 'oms.cancelled',
-        createdBy: user.id,
-        payload: {
-          previousStatus: snap.cancelledFromStatus,
-          previousOutboundStatus: snap.cancelledFromOutboundStatus,
-        },
-      });
-      return row;
+      return tx.omsOrder.findUniqueOrThrow({ where: { id }, include: ORDER_INCLUDE });
     });
     this.emitOms('oms.cancelled', updated.companyId, updated.id, updated.status);
     await this.audit.logBestEffort(
@@ -2082,6 +1992,8 @@ export class OmsOrdersService {
           id: updated.id,
           orderNumber: updated.orderNumber,
           status: updated.status,
+          reason,
+          source,
         },
       }),
     );
@@ -2090,22 +2002,74 @@ export class OmsOrdersService {
         source: 'oms_cancel_release_allocation',
         orderId: updated.id,
       });
-      const silaRow = await this.prisma.carrierShipment.findFirst({
-        where: { outboundOrderId: updated.outboundOrderId, providerCode: SILA_SY_CODE },
-        select: { id: true, rawResultMeta: true },
-        orderBy: { createdAt: 'desc' },
-      });
-      if (silaRow) {
-        await this.shippingTracking.clearSilaCancelMeta(silaRow.id, silaRow.rawResultMeta);
-      }
+    }
+    const done = result as CancelResult | null;
+    if (opts?.alsoCancelAtCarrier && actor !== 'client' && done?.shipment) {
+      await this.requestCarrierCancelAfter(updated, done);
     }
     return serializeOmsOrder(updated);
   }
 
-  async revertCancel(id: string, user: AuthPrincipal) {
+  /** D-092: the optional carrier cancel, sent after the cancel is saved; its result is recorded. */
+  private async requestCarrierCancelAfter(
+    order: { id: string; orderNumber: string; outboundOrderId: string | null },
+    done: CancelResult,
+  ): Promise<void> {
+    let outcome: Record<string, unknown>;
+    if (done.shipment?.providerCode !== SILA_SY_CODE) {
+      outcome = { outcome: 'not_supported', message: 'This carrier has no cancel request; cancel it in the carrier portal.' };
+    } else {
+      try {
+        const res = await this.shippingTracking.requestSilaCancel({
+          outboundOrderId: order.outboundOrderId,
+          orderNumber: order.orderNumber,
+        });
+        outcome = res ? { ...res } : { outcome: 'not_sent' };
+      } catch (e) {
+        outcome = { outcome: 'error', message: e instanceof Error ? e.message : 'Carrier cancel failed.' };
+      }
+    }
+    await this.prisma.omsOrderCancellation.update({
+      where: { id: done.cancellationId },
+      data: {
+        carrierCancelRequested: true,
+        carrierCancelResult: JSON.parse(JSON.stringify({ ...outcome, at: new Date().toISOString() })),
+      },
+    });
+  }
+
+  /** D-095: what "Revert cancellation" would restore, or why it cannot (read only). */
+  async revertCancelPreview(id: string, user: AuthPrincipal) {
+    const existing = await this.resolveOrder(id, user);
+    if (existing.status !== OmsOrderStatus.cancelled) {
+      throw new InvalidStateException('Only cancelled orders can be reverted.');
+    }
+    return withTenantRls(this.prisma, user, async (tx) => {
+      const events = await this.events.listForOrderTx(tx, id);
+      const restoreTo = resolvePreviousOmsStatus({ cancelledFromStatus: existing.cancelledFromStatus, events });
+      const plan = await this.cancellation!.revertPlan(tx, id);
+      const r = plan.record;
+      return {
+        orderId: id,
+        restoreTo,
+        hasRecord: !!r,
+        reason: existing.cancellationReason ?? null,
+        outboundStatus: r?.outboundStatusBefore ?? existing.cancelledFromOutboundStatus ?? null,
+        stockRowsToTakeAgain: plan.retake.length,
+        stockWaitingToComeBack: r?.stockState === 'awaiting_return',
+        codStatusToRestore: r?.codInvalidated ? r.codStatusBefore : null,
+        blockers: plan.blockers,
+        canRevert: !!restoreTo && plan.blockers.length === 0,
+      };
+    });
+  }
+
+  async revertCancel(id: string, user: AuthPrincipal, opts?: { reason?: string | null }) {
     const existing = await this.resolveOrder(id, user);
     const actor = resolveOmsActorRole(user.role);
     assertOmsCancelRevert(existing.status, actor);
+    // D-095: staff must give a reason; a client may.
+    const reason = normalizeCancelReason(opts?.reason, actor !== 'client', REVERT_REASON_REQUIRED_MESSAGE);
 
     const updated = await withTenantRls(this.prisma, user, async (tx) => {
       const order = await tx.omsOrder.findUnique({
@@ -2123,11 +2087,15 @@ export class OmsOrdersService {
           events,
         }),
       );
-      if (actor === 'client' && !clientMayRevertTo(restoreTo)) {
-        throw new InvalidStateException(
-          'Client can only undo cancel for orders that were still waiting for confirmation or admin approval.',
-        );
+      if (actor === 'client') {
+        // FIN-0192: only a cancel made by the client's own company, back to a pre-approval stage.
+        const record = await this.cancellation!.openRecord(tx, id);
+        const check = clientMayUndo({ record, clientCompanyId: user.companyId ?? '', restoreTo });
+        if (!check.ok) throw new InvalidStateException(check.reason);
       }
+
+      // Stock and COD of the cancellation (D-095); refused with the blockers when anything changed.
+      const reverted = await this.cancellation!.revertInTx(tx, { omsOrderId: id, actor: user, reason });
 
       let restoredOutboundStatus: OutboundOrderStatus | null = null;
       if (order.outboundOrderId) {
@@ -2208,6 +2176,7 @@ export class OmsOrdersService {
           cancelledBy: null,
           cancelledFromStatus: null,
           cancelledFromOutboundStatus: null,
+          cancellationReason: null,
           ...(order.rejectedAt
             ? { rejectedAt: null, rejectedBy: null, rejectionReason: null }
             : {}),
@@ -2224,6 +2193,10 @@ export class OmsOrdersService {
           previousStatus: OmsOrderStatus.cancelled,
           restoredStatus: restoreTo,
           restoredOutboundStatus,
+          reason,
+          cancellationId: reverted.record?.id ?? null,
+          stockRowsTakenAgain: reverted.record ? (reverted.retaken ?? 0) : 0,
+          codRestoredTo: reverted.record ? (reverted.revertCodStatus ?? null) : null,
         },
       });
       return row;
@@ -2231,6 +2204,94 @@ export class OmsOrdersService {
 
     this.emitOms('oms.cancel_reverted', updated.companyId, updated.id, updated.status);
     return serializeOmsOrder(updated);
+  }
+
+  /** FIN-0193 "Goods are back": staff put the waiting stock back (D-091). */
+  async restoreCancelledStock(id: string, user: AuthPrincipal, locations?: Record<string, string>) {
+    if (!['super_admin', 'wh_manager'].includes(String(user.role))) {
+      throw new ForbiddenException('Only a super admin or warehouse manager can do this.');
+    }
+    const existing = await this.resolveOrder(id, user);
+    if (existing.status !== OmsOrderStatus.cancelled) throw new InvalidStateException('The order is not cancelled.');
+    const res = await withTenantRls(this.prisma, user, (tx) =>
+      this.cancellation!.restoreStockInTx(tx, { omsOrderId: existing.id, actor: user, locations }),
+    );
+    this.realtime.emitInventoryChanged(existing.companyId, { source: 'oms_cancel_stock_restored', orderId: existing.id });
+    return res;
+  }
+
+  /** FIN-0188: cancelled orders whose carrier shipment is still live and not handled. */
+  async listCancelledLiveShipments(user: AuthPrincipal) {
+    // FIN-0186 (D-093): staff also see what the carrier charges for it; clients never do.
+    const staff = !String(user.role).startsWith('client');
+    const { rows, shipments } = await withTenantRls(this.prisma, user, async (tx) => {
+      const rows = await this.cancellation!.listLiveShipments(tx);
+      const outboundIds = staff ? rows.map((r) => r.outboundOrderId).filter((v): v is string => !!v) : [];
+      const shipments = outboundIds.length
+        ? await tx.carrierShipment.findMany({ where: { outboundOrderId: { in: outboundIds } }, select: SHIPMENT_COST_SELECT })
+        : [];
+      return { rows, shipments };
+    });
+    const costOf = (outboundOrderId: string | null) => {
+      const active = pickActiveCarrierShipment(shipments.filter((s) => s.outboundOrderId === outboundOrderId));
+      return active ? effectiveCarrierCost(active).usd : null;
+    };
+    return rows.map((r) => ({
+      ...(staff ? { carrierCostUsd: costOf(r.outboundOrderId) } : {}),
+      orderId: r.omsOrderId,
+      orderNumber: r.omsOrder.orderNumber,
+      companyId: r.companyId,
+      reason: r.reason,
+      cancelledAt: r.createdAt,
+      shipment: r.shipment,
+      stockState: r.stockState,
+      carrierCancelResult: r.carrierCancelResult,
+    }));
+  }
+
+  async markCancelShipmentHandled(id: string, user: AuthPrincipal, note: string) {
+    if (!['super_admin', 'wh_manager'].includes(String(user.role))) {
+      throw new ForbiddenException('Only a super admin or warehouse manager can do this.');
+    }
+    const existing = await this.resolveOrder(id, user);
+    const clean = normalizeCancelReason(note, true, 'A note is required (at least 3 characters).')!;
+    await withTenantRls(this.prisma, user, (tx) =>
+      this.cancellation!.markShipmentHandledInTx(tx, { omsOrderId: existing.id, actor: user, note: clean }),
+    );
+    return { ok: true };
+  }
+
+  /** The cancellation records of an order (FIN-0196), newest first, for the order page. */
+  async cancellations(id: string, user: AuthPrincipal) {
+    const existing = await this.resolveOrder(id, user);
+    return withTenantRls(this.prisma, user, async (tx) => {
+      const rows = await tx.omsOrderCancellation.findMany({
+        where: { omsOrderId: existing.id },
+        orderBy: { createdAt: 'desc' },
+        take: 20,
+      });
+      // Q-32: the page names each location and says whether it can still hold stock.
+      const ids = new Set<string>();
+      for (const r of rows) {
+        for (const m of (r.stockMovements as Array<{ locationId?: string; restoredTo?: string }> | null) ?? []) {
+          if (m.locationId) ids.add(m.locationId);
+          if (m.restoredTo) ids.add(m.restoredTo);
+        }
+      }
+      const locs = ids.size
+        ? await tx.location.findMany({
+            where: { id: { in: [...ids] } },
+            select: { id: true, fullPath: true, barcode: true, warehouseId: true, status: true },
+          })
+        : [];
+      const locations = Object.fromEntries(
+        locs.map((l) => [
+          l.id,
+          { name: l.fullPath || l.barcode, warehouseId: l.warehouseId, usable: l.status !== 'blocked' && l.status !== 'archived' },
+        ]),
+      );
+      return rows.map((r) => ({ ...r, locations }));
+    });
   }
 
   async cancelShipment(id: string, user: AuthPrincipal, reason?: string, force?: boolean) {

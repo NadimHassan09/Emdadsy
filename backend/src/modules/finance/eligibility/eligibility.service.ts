@@ -301,6 +301,7 @@ export class EligibilityService {
       deliveredAt: o.deliveredAt,
       returnedAt: o.returnedAt,
       outboundStatus: o.outboundOrder?.status ?? null,
+      openCancellation: o.cancellations.length > 0,
       cod: o.codRecord ? { status: o.codRecord.status, availableAt: o.codRecord.availableAt } : null,
     };
   }
@@ -374,6 +375,7 @@ const OMS_SELECT = {
   outboundOrderId: true,
   updatedAt: true,
   outboundOrder: { select: { status: true, shippedAt: true } },
+  cancellations: { where: { revertedAt: null }, select: { id: true }, take: 1 },
   codRecord: {
     select: {
       id: true,

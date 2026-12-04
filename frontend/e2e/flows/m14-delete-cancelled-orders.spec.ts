@@ -42,7 +42,7 @@ test.describe('M14 permanent deletion of cancelled orders (browser)', () => {
   });
 
   test('FIN-0189 a cancelled order whose stock left the warehouse cannot be deleted; the dialog names why', async ({ page, request }) => {
-    const order = await createCancelledOrder(request, { dispatched: true });
+    const order = await createCancelledOrder(request, { dispatched: true, delivered: true });
     const check = await api<any>(request, 'GET', `/oms/orders/${order.orderId}/delete-check`);
     expect(check.deletable).toBe(false);
 

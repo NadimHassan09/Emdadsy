@@ -2,8 +2,8 @@
 
 Leaf: **FIN-0094** (draft builder per client with optional period). With it, the leaves that waited only
 on FIN-0094 are done (D-109): FIN-0095, FIN-0097, FIN-0098, FIN-0100..FIN-0106, FIN-0128, FIN-0141,
-FIN-0142, FIN-0214, FIN-0218. FIN-0096, FIN-0099 and FIN-0121 stay in progress (they also depend on
-FIN-0186, Milestone 7); FIN-0212 stays in progress (Milestone 13).
+FIN-0142, FIN-0214, FIN-0218, and (once Milestone 7 completed FIN-0186) FIN-0096, FIN-0099 and
+FIN-0121. FIN-0212 stays in progress (Milestone 13).
 
 Out of scope: the go-live switch refusing the retired invoice, ledger and payout writes (FIN-0212, M13).
 

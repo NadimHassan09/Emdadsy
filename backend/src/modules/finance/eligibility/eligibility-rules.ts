@@ -76,8 +76,9 @@ export const OMS_CANDIDATE_STATUSES: readonly OmsOrderStatus[] = [...OMS_DELIVER
  * FIN-0184: THE cancellation exclusion. Every eligibility function calls this first, so a cancelled
  * order is never eligible whatever its stored shipping fee, COD amount, carrier cost or fee snapshot.
  *
- * Milestone 7 (cancellation and revert) extends this function only (for example with the
- * cancellation record of FIN-0196); no caller keeps its own list. An OMS order rejected before
+ * Milestone 7 (cancellation and revert) extends this function only, with the cancellation record
+ * of FIN-0196: an OMS order with a record that was not reverted stays excluded whatever status
+ * something else wrote on it later. No caller keeps its own list. An OMS order rejected before
  * approval is cancelled too (legacy `rejected`); an OMS order whose outbound was cancelled counts as
  * cancelled even if the OMS status was not updated.
  */
@@ -88,7 +89,7 @@ export const CANCELLED_STATUSES = {
 };
 
 export type CancellationFacts =
-  | { kind: 'oms'; status: OmsOrderStatus; outboundStatus?: OutboundOrderStatus | null }
+  | { kind: 'oms'; status: OmsOrderStatus; outboundStatus?: OutboundOrderStatus | null; openCancellation?: boolean }
   | { kind: 'outbound'; status: OutboundOrderStatus }
   | { kind: 'inbound'; status: InboundOrderStatus };
 
@@ -96,6 +97,7 @@ export function cancellationExclusion(facts: CancellationFacts): 'cancelled' | n
   switch (facts.kind) {
     case 'oms':
       if (CANCELLED_STATUSES.oms.includes(facts.status)) return 'cancelled';
+      if (facts.openCancellation) return 'cancelled';
       if (facts.outboundStatus && CANCELLED_STATUSES.outbound.includes(facts.outboundStatus)) return 'cancelled';
       return null;
     case 'outbound':
@@ -136,6 +138,8 @@ export type OmsEligibilityFacts = {
   deliveredAt: Date | null;
   returnedAt: Date | null;
   outboundStatus?: OutboundOrderStatus | null;
+  /** FIN-0196: a cancellation record that was not reverted. */
+  openCancellation?: boolean;
   cod: { status: CodRecordStatus; availableAt: Date | null } | null;
 };
 
@@ -153,7 +157,12 @@ function isCodOrder(o: OmsEligibilityFacts): boolean {
  * and never when cancelled, still in progress, or waiting for the return to be received.
  */
 export function omsEligibility(o: OmsEligibilityFacts): EligibilityDecision {
-  const cancelled = cancellationExclusion({ kind: 'oms', status: o.status, outboundStatus: o.outboundStatus });
+  const cancelled = cancellationExclusion({
+    kind: 'oms',
+    status: o.status,
+    outboundStatus: o.outboundStatus,
+    openCancellation: o.openCancellation,
+  });
   if (cancelled) return { eligible: false, reason: cancelled };
 
   if (OMS_DELIVERED_STATUSES.includes(o.status)) {
