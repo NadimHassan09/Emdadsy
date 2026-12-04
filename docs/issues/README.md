@@ -6,19 +6,19 @@ Source: the client's two-page plan (OMS and WMS), analysed against `develop` at 
 
 ## Member 1
 
-| File | Issue | Priority |
-|---|---|---|
-| [01-status-mapping-and-manual-entry](member-one/01-status-mapping-and-manual-entry.md) | Shipment statuses, carrier mapping and manual entry | 1 |
-| [02-status-workflow-guard](member-one/02-status-workflow-guard.md) | Logical status order and locking after delivery or payment | 1 |
-| [03-auto-failed-delivery](member-one/03-auto-failed-delivery.md) | Automatic switch to Failed Delivery | 1 |
-| [04-cycle-count-and-returns-bugs](member-one/04-cycle-count-and-returns-bugs.md) | Fix errors on Cycle Count and Returns screens | 1 |
-| [05-one-click-return-and-partial-receipt](member-one/05-one-click-return-and-partial-receipt.md) | One-click return and partial receipt | 1 |
-| [06-roles-and-permissions](member-one/06-roles-and-permissions.md) | Roles and permissions | 1 |
-| [07-order-edit-permissions-and-carrier-change](member-one/07-order-edit-permissions-and-carrier-change.md) | Order editing rights and carrier change | 2 |
-| [08-dashboards](member-one/08-dashboards.md) | Main dashboard and OMS dashboard accuracy | 3 |
-| [09-ai-reports](member-one/09-ai-reports.md) | AI-powered reports | 3 |
-| [10-admin-notifications](member-one/10-admin-notifications.md) | Admin notifications | 3 |
-| [11-billing-net-credit-debit](member-one/11-billing-net-credit-debit.md) | Net credit and debit in Billing totals | 3 |
+| File                                                                                                       | Issue                                                      | Priority |
+| ---------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------- | -------- |
+| [01-status-mapping-and-manual-entry](member-one/01-status-mapping-and-manual-entry.md)                     | Shipment statuses, carrier mapping and manual entry        | 1        |
+| [02-status-workflow-guard](member-one/02-status-workflow-guard.md)                                         | Logical status order and locking after delivery or payment | 1        |
+| [03-auto-failed-delivery](member-one/03-auto-failed-delivery.md)                                           | Automatic switch to Failed Delivery                        | 1        |
+| [04-cycle-count-and-returns-bugs](member-one/04-cycle-count-and-returns-bugs.md)                           | Fix errors on Cycle Count and Returns screens              | 1        |
+| [05-one-click-return-and-partial-receipt](member-one/05-one-click-return-and-partial-receipt.md)           | One-click return and partial receipt                       | 1        |
+| [06-roles-and-permissions](member-one/06-roles-and-permissions.md)                                         | Roles and permissions                                      | 1        |
+| [07-order-edit-permissions-and-carrier-change](member-one/07-order-edit-permissions-and-carrier-change.md) | Order editing rights and carrier change                    | 2        |
+| [08-dashboards](member-one/08-dashboards.md)                                                               | Main dashboard and OMS dashboard accuracy                  | 3        |
+| [09-ai-reports](member-one/09-ai-reports.md)                                                               | AI-powered reports                                         | 3        |
+| [10-admin-notifications](member-one/10-admin-notifications.md)                                             | Admin notifications                                        | 3        |
+| [11-billing-net-credit-debit](member-one/11-billing-net-credit-debit.md)                                   | Net credit and debit in Billing totals                     | 3        |
 
 ## Member 2
 
