@@ -43,6 +43,16 @@ there and the test runs that prove it (Definition of Done points 2, 3 and 5).
 - Not verified: the kill-switch-off UI was not walked by hand (covered by unit tests); no staging or
   production run; the historical data conversion is a separate job (PLAN section 9).
 
+## 2026-12-05: D-111 A missing plan rule is never settled at 0 (FIN-0094)
+- What changed: a fee snapshot with `missingRule` / `missingPlan` is never eligible (Milestone 9 layer);
+  the draft, the builder message and Eligible items list these orders with the reason and link to Needs
+  attention; saving the active plan's rates fixes those fees with an audit row. The browser-flow setup
+  saves explicit zero rates on the seeded Acme plan, which has none.
+- Tests added: 2 unit cases (`eligibility-rules.unit.spec.ts`), 1 case in `finance-m10b.cases.ts`.
+- Runs (local): finance database suite 107/107; backend unit (cod, settlements, finance, billing,
+  common) 354/354; admin 427/427 and build; full browser flows 46/46 (the first run failed on a wrong
+  response shape in the new setup step; fixed).
+
 ## 2026-12-04: Milestone 10 part B Draft builder (FIN-0094 and the leaves that waited on it)
 - What changed: settlements use Milestone 9 eligibility (`Milestone9EligibilitySource`); "Build from
   eligible items" fills a draft at the fixed snapshot prices, leaving out items whose fee is not fixed;

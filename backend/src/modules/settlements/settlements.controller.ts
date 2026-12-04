@@ -79,6 +79,12 @@ export class SettlementsController {
     return this.settlements.eligible(user, id);
   }
 
+  @Get(':id/left-out')
+  @FinanceAccess('write')
+  leftOut(@CurrentUser() user: AuthPrincipal, @Param('id', ParseUUIDPipe) id: string) {
+    return this.settlements.leftOut(user, id);
+  }
+
   @Post(':id/items')
   @FinanceAccess('write')
   addItems(@CurrentUser() user: AuthPrincipal, @Param('id', ParseUUIDPipe) id: string, @Body() dto: AddSettlementItemsDto) {

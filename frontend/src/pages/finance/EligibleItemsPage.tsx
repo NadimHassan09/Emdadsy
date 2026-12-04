@@ -93,7 +93,20 @@ export function EligibleItemsPage() {
       ),
     },
     { header: t('Status', 'الحالة'), accessor: (r) => r.status },
-    { header: t('Why not eligible', 'سبب عدم الأهلية'), accessor: (r) => label(r.reasonText, isArabic, r.reason) },
+    {
+      header: t('Why not eligible', 'سبب عدم الأهلية'),
+      accessor: (r) => (
+        <span>
+          {label(r.reasonText, isArabic, r.reason)}
+          {/* D-111: the rates are missing; Needs attention lists the plan. */}
+          {r.reason === 'fee_rule_missing' && (
+            <Link className="ms-1 text-brand-600 underline" to="/finance/needs-attention">
+              {t('Needs attention', 'يحتاج انتباه')}
+            </Link>
+          )}
+        </span>
+      ),
+    },
     { header: t('Updated', 'آخر تحديث'), accessor: (r) => when(r.updatedAt) },
   ];
 

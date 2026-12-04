@@ -214,6 +214,16 @@ export class SettlementsService {
     return this.source.list(s.companyId, eligibilityPeriod(s));
   }
 
+  /** D-111: orders left out of this settlement's eligible items, with the reason. */
+  async leftOut(user: AuthPrincipal, id: string) {
+    assertSettlementsEnabled();
+    assertFinanceLevel(user, 'write');
+    const s = await this.prisma.settlement.findUnique({ where: { id } });
+    if (!s) throw new NotFoundException('Settlement not found.');
+    this.companyAccess.validateResourceOwnership(user, s);
+    return this.source.listLeftOut ? this.source.listLeftOut(s.companyId, eligibilityPeriod(s)) : [];
+  }
+
   // ------------------------------------------------------------------ writes
 
   /** FIN-0092: an empty Draft for one client, optionally for a period (the builder is FIN-0094). */
@@ -247,7 +257,7 @@ export class SettlementsService {
       });
       await this.event(tx, s, user, SETTLEMENT_ACTIONS.CREATED, null, { periodFrom, periodTo, build: !!dto.build });
       await this.audit(tx, user, FINANCE_AUDIT_ACTIONS.SETTLEMENT_CREATED, s, null, null, { status: s.status, number: s.number });
-      let built: { added: number; skippedWithoutPrice: number } | undefined;
+      let built: { added: number; skippedWithoutPrice: number; skippedNoRule: number } | undefined;
       if (dto.build) {
         // FIN-0094 (D-107, D-108): every eligible unsettled item of the client in the period, at its fixed
         // price; an item whose fee is not fixed yet is left out (listed, never guessed).
@@ -262,7 +272,9 @@ export class SettlementsService {
           });
           await this.recomputeTotals(tx, s.id);
         }
-        built = { added: added.length, skippedWithoutPrice: pick.skipped.length };
+        // D-111: orders whose fee was fixed without a plan rule are never eligible; say how many.
+        const noRule = this.source.listLeftOut ? await this.source.listLeftOut(dto.companyId, eligibilityPeriod(s)) : [];
+        built = { added: added.length, skippedWithoutPrice: pick.skipped.length, skippedNoRule: noRule.length };
       }
       const detail = await this.detail(tx, user, s.id);
       return built ? { ...detail, built } : detail;

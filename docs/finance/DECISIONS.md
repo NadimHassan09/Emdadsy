@@ -1249,6 +1249,22 @@ Rules:
   applies to the moment an item became eligible.
 - Approved by / date: delegated by the owner's working rule D-024, 2026-12-04.
 
+## D-111 An order whose plan had no rule for its type is never eligible (FIN-0094)
+- Status: approved
+- Date proposed: 2026-12-05
+- Tree nodes: FIN-0094
+- Decision: a fee snapshot fixed without a rule for the order's type (`missingRule`) or without any
+  plan (`missingPlan`) is not a price, so Milestone 9 eligibility never offers the order: not in the
+  eligible list, the builder, adding by hand, or a source review (a line already holding one is
+  flagged and blocks issue and settle). It is never silent: the draft lists these orders with "Fee
+  missing: plan has no rule for <type>", the builder counts them, Finance > Eligible items lists them
+  as excluded, each linking to Needs attention, where the plan without rates is listed (D-030; also
+  raised when such a fee is fixed). Saving the rates on the client's active plan fixes those fees from
+  the stored weight and units, with an audit row, and the orders become eligible. A fee fixed from a
+  rule, even 0, never changes (D-004); orders on a Settled settlement are never touched. This replaces
+  the "highlighted 0 fee" handling for these orders.
+- Approved by / date: owner rule "never silent", directed by the leader session, 2026-12-05.
+
 ## D-120 Milestone 13: what the go-live switch retires
 - Status: approved
 - Date proposed: 2026-12-04

@@ -6969,7 +6969,8 @@ window.PROBLEM_TREE = {
    "decisions": [
     "D-107",
     "D-108",
-    "D-110"
+    "D-110",
+    "D-111"
    ],
    "historicalRefs": [],
    "verify": "Finance database suite (gate backend-db, FIN-0007).",
@@ -7010,6 +7011,24 @@ window.PROBLEM_TREE = {
      "gate": "e2e",
      "cases": [
       "FIN-0094 FIN-0095 building a draft adds the Available COD order at its fixed price; a removed line is ready to settle again"
+     ]
+    },
+    {
+     "file": "backend/src/modules/finance/eligibility/eligibility-rules.unit.spec.ts",
+     "kind": "unit",
+     "gate": "backend",
+     "cases": [
+      "FIN-0094 missing rule or missing plan means never eligible; a rule, even a zero one, is a price",
+      "FIN-0094 the reason names the order type"
+     ]
+    },
+    {
+     "file": "backend/src/integration-tests/finance/finance-m10b.cases.ts",
+     "kind": "integration",
+     "gate": "backend-db",
+     "script": "test:integration:finance",
+     "cases": [
+      "FIN-0094 an order whose plan had no rule for its type is left out and listed; saving the rates fixes its price and makes it eligible"
      ]
     }
    ],

@@ -167,6 +167,12 @@ export const SettlementsApi = {
       Array.isArray(r.data) ? r.data : r.data.items ?? [],
     );
   },
+  /** D-111: orders left out because the plan has no rule for their type. */
+  leftOut(id: string) {
+    return api
+      .get<Array<{ sourceType: string; sourceId: string; description: string; reason: { en: string; ar: string } }>>(`/finance/settlements/${id}/left-out`)
+      .then((r) => r.data);
+  },
   addItems(id: string, items: Array<{ sourceType: string; sourceId: string }>, reason?: string) {
     return api.post<SettlementDetail>(`/finance/settlements/${id}/items`, { items, reason }).then((r) => r.data);
   },
@@ -177,7 +183,7 @@ export const SettlementsApi = {
   },
   create(body: { companyId: string; periodFrom?: string; periodTo?: string; notes?: string; build?: boolean }) {
     return api
-      .post<SettlementDetail & { built?: { added: number; skippedWithoutPrice: number } }>('/finance/settlements', body)
+      .post<SettlementDetail & { built?: { added: number; skippedWithoutPrice: number; skippedNoRule?: number } }>('/finance/settlements', body)
       .then((r) => r.data);
   },
   addCustomLine(id: string, body: { description: string; amount: string; reason: string }) {

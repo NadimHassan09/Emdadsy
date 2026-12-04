@@ -9,6 +9,8 @@ import {
   omsEligibility,
   outboundEligibility,
   type OmsEligibilityFacts,
+  feeRuleMissing,
+  feeRuleMissingText,
 } from './eligibility-rules';
 
 const T1 = new Date('2027-01-10T10:00:00Z');
@@ -147,5 +149,19 @@ describe('Milestone 9 eligibility rules', () => {
       expect(inPeriod(T1, T2, null)).toBe(false);
       expect(inPeriod(null, T1, T2)).toBe(true);
     });
+  });
+});
+
+describe('FIN-0094 a fee fixed without a plan rule is not a price (D-111)', () => {
+  it('FIN-0094 missing rule or missing plan means never eligible; a rule, even a zero one, is a price', () => {
+    expect(feeRuleMissing({ missingRule: true })).toBe(true);
+    expect(feeRuleMissing({ missingPlan: true, missingRule: false })).toBe(true);
+    expect(feeRuleMissing({ missingRule: false, basePrice: '0.00' })).toBe(false);
+    expect(feeRuleMissing(null)).toBe(false);
+  });
+
+  it('FIN-0094 the reason names the order type', () => {
+    expect(feeRuleMissingText('oms').en).toBe('Fee missing: plan has no rule for OMS');
+    expect(feeRuleMissingText('inbound').en).toBe('Fee missing: plan has no rule for inbound');
   });
 });

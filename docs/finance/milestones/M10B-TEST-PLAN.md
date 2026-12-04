@@ -57,3 +57,9 @@ The other leaves completed by D-109 keep their Milestone 10 part A and Milestone
    settlement; the client portal shows the order line in the settlement.
 5. "Build from eligible items" again for the client -> nothing already settled or on another draft comes
    back.
+
+## Follow-up: no plan rule is never eligible (D-111)
+
+Orders whose fee was fixed without a rule are left out by eligibility itself and listed with the type;
+saving the plan's rates fixes them. Tests: 2 unit cases (`eligibility-rules.unit.spec.ts`) and 1 DB case
+(`finance-m10b.cases.ts`). The browser flows' setup saves explicit zero rules on the seeded Acme plan.

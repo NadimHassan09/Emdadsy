@@ -14,7 +14,7 @@ import type {
 } from '../../settlements/eligibility-source';
 import { SHIPMENT_COST_SELECT } from '../../shipping/carrier-cost.store';
 import { pickActiveCarrierShipment } from '../../shipping/shipping-lifecycle.util';
-import { inPeriod, type EligibleKind } from './eligibility-rules';
+import { feeRuleMissingText, inPeriod, type EligibleKind } from './eligibility-rules';
 import { EligibilityService, type EligibleItem } from './eligibility.service';
 
 type Db = Prisma.TransactionClient | PrismaService;
@@ -61,6 +61,24 @@ export class Milestone9EligibilitySource implements EligibilitySource {
     });
     const taken = new Set(onLines.map((l) => `${l.sourceType}:${l.sourceId}`));
     return all.filter((i) => !taken.has(`${i.sourceType}:${i.sourceId}`));
+  }
+
+  /** D-111: orders left out because the plan had no rule for their type, not on a line yet. */
+  async listLeftOut(companyId: string, period?: SettlementPeriod | null, db: Db = this.prisma) {
+    const { feeRuleMissing } = await this.eligibility.splitByPrice(companyId, period?.from ?? null, period?.to ?? null, db);
+    const out = feeRuleMissing.map((i) => ({
+      sourceType: SOURCE_TYPE[i.kind],
+      sourceId: i.sourceId,
+      description: `${DESCRIPTION[i.kind]} ${i.orderNumber}`,
+      reason: feeRuleMissingText(i.kind),
+    }));
+    if (!out.length) return out;
+    const onLines = await db.settlementLine.findMany({
+      where: { companyId, removedAt: null, sourceId: { in: out.map((i) => i.sourceId) } },
+      select: { sourceId: true },
+    });
+    const taken = new Set(onLines.map((l) => l.sourceId));
+    return out.filter((i) => !taken.has(i.sourceId));
   }
 
   async resolve(companyId: string, ref: EligibleItemRef, db: Db = this.prisma): Promise<SettlementItem | null> {

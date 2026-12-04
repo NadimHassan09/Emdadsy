@@ -18,6 +18,8 @@ export const FINANCE_AUDIT_ACTIONS = {
   PLAN_CHANGED: 'finance.plan.changed',
   SHIPPING_FEE_ADJUSTED: 'finance.shipping_fee.adjusted',
   CARRIER_COST_ADJUSTED: 'finance.carrier_cost.adjusted',
+  // D-111: a fee fixed without a plan rule, fixed once the rule was added.
+  FEE_FIXED_AFTER_RULE: 'finance.fee.fixed_after_rule',
   // Milestone 7: stock of a cancelled order put back after the goods came back (FIN-0193).
   OMS_CANCEL_STOCK_RESTORED: 'finance.oms.cancel_stock_restored',
   // Milestone 10 part A: settlements (FIN-0092, FIN-0098).
