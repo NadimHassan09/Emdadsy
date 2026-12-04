@@ -9,7 +9,7 @@
 import { strict as assert } from 'node:assert';
 import { randomUUID } from 'node:crypto';
 
-import { Prisma, PrismaClient, UserRole } from '@prisma/client';
+import { MovementType, Prisma, PrismaClient, UserRole } from '@prisma/client';
 
 import { AuditLogService } from '../../common/audit/audit-log.service';
 import { CompanyAccessService } from '../../common/company-access/company-access.service';
@@ -248,7 +248,7 @@ export function m7Cases(prisma: PrismaClient): Case[] {
   const recordOf = (orderId: string) =>
     prisma.omsOrderCancellation.findFirstOrThrow({ where: { omsOrderId: orderId }, orderBy: { createdAt: 'desc' } });
   const movements = (f: F, type: string) =>
-    prisma.inventoryLedger.findMany({ where: { referenceType: 'outbound_order', referenceId: f.outboundId!, movementType: type } });
+    prisma.inventoryLedger.findMany({ where: { referenceType: 'outbound_order', referenceId: f.outboundId!, movementType: type as MovementType } });
   const onHand = async (f: F) => {
     const agg = await prisma.currentStock.aggregate({
       where: { productId: f.productId, locationId: f.locationId },

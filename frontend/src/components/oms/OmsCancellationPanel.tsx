@@ -47,10 +47,13 @@ export function OmsCancellationPanel({
   const reason = rec?.reason ?? fallbackReason ?? null;
   return (
     <div className="space-y-2 rounded border border-slate-200 p-3 text-sm" data-testid="cancellation-panel">
-      <p>
-        <span className="font-medium">{t('Cancellation reason', 'سبب الإلغاء')}: </span>
-        <span data-testid="cancellation-reason">{reason ?? t('Reason not recorded', 'السبب غير مسجّل')}</span>
-      </p>
+      {/* Never claim "not recorded" while the record is still loading. */}
+      {reason !== null || !q.isPending ? (
+        <p>
+          <span className="font-medium">{t('Cancellation reason', 'سبب الإلغاء')}: </span>
+          <span data-testid="cancellation-reason">{reason ?? t('Reason not recorded', 'السبب غير مسجّل')}</span>
+        </p>
+      ) : null}
       {rec ? (
         <>
           <p data-testid="cancellation-actor">
