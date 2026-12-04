@@ -103,6 +103,14 @@ export interface ReturnOrder extends ReturnOrderListItem {
   lines: ReturnOrderLine[];
 }
 
+export interface EligibleReturnOutbound {
+  id: string;
+  orderNumber: string;
+  status: string;
+  shippedAt: string | null;
+  companyId: string;
+}
+
 export interface ListReturnOrdersQuery {
   companyId?: string;
   status?: ReturnOrderStatus;
@@ -110,6 +118,7 @@ export interface ListReturnOrdersQuery {
   orderSearch?: string;
   createdFrom?: string;
   createdTo?: string;
+  source?: 'oms' | 'outbound';
   limit?: number;
   offset?: number;
 }
@@ -137,6 +146,12 @@ export const ReturnsApi = {
   list(params: ListReturnOrdersQuery = {}) {
     return api
       .get<PageResult<ReturnOrderListItem>>('/return-orders', { params })
+      .then((r) => r.data);
+  },
+
+  listEligibleOutbounds(params: { companyId?: string; warehouseId?: string } = {}) {
+    return api
+      .get<EligibleReturnOutbound[]>('/return-orders/eligible-outbounds', { params })
       .then((r) => r.data);
   },
 

@@ -18,6 +18,9 @@ export const FINANCE_AUDIT_ACTIONS = {
   PLAN_CHANGED: 'finance.plan.changed',
   SHIPPING_FEE_ADJUSTED: 'finance.shipping_fee.adjusted',
   CARRIER_COST_ADJUSTED: 'finance.carrier_cost.adjusted',
+  // Milestone 10 part A: settlements (FIN-0092, FIN-0098).
+  SETTLEMENT_CREATED: 'finance.settlement.created',
+  SETTLEMENT_STATUS_CHANGED: 'finance.settlement.status_changed',
 } as const;
 
 export type FinanceAuditAction = (typeof FINANCE_AUDIT_ACTIONS)[keyof typeof FINANCE_AUDIT_ACTIONS];

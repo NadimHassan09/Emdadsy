@@ -1,12 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useParams } from 'react-router-dom';
 
-import {
-  CycleCountApi,
-  type BlindCycleCountLocationLine,
-  type BlindCycleCountProductGroup,
-} from '../../api/cycle-count';
+import { Alert, Badge } from '@ds';
+import { CycleCountApi } from '../../api/cycle-count';
 import { BarcodeScanModal } from '../../components/BarcodeScanModal';
 import { Button } from '../../components/Button';
 import { ConfirmModal } from '../../components/ConfirmModal';
@@ -19,20 +16,10 @@ import { QK } from '../../constants/query-keys';
 import { WorkerProfileOnboardingBanner } from '../../components/users/WorkerProfileOnboardingBanner';
 import { canExecuteCycleCount } from '../../lib/rbac';
 
-function nextPendingLine(products: BlindCycleCountProductGroup[]): {
-  product: BlindCycleCountProductGroup;
-  line: BlindCycleCountLocationLine;
-} | null {
-  for (const p of products) {
-    const line = p.locations.find((l) => l.status === 'pending');
-    if (line) return { product: p, line };
-  }
-  return null;
-}
+type LineDraft = { qty: string; notes: string };
 
 export function CycleCountExecutePage() {
   const { id = '' } = useParams<{ id: string }>();
-  const navigate = useNavigate();
   const qc = useQueryClient();
   const toast = useToast();
   const { user } = useAuth();
@@ -42,11 +29,11 @@ export function CycleCountExecutePage() {
     (window.localStorage.getItem('wms-ui-language') === 'AR' || document.documentElement.dir === 'rtl');
   const t = (en: string, ar: string) => (isArabic ? ar : en);
 
-  const [qty, setQty] = useState('');
-  const [notes, setNotes] = useState('');
+  const [drafts, setDrafts] = useState<Record<string, LineDraft>>({});
+  const [savingLineId, setSavingLineId] = useState<string | null>(null);
   const [scanOpen, setScanOpen] = useState(false);
-  const [finishOpen, setFinishOpen] = useState(false);
-  const [activeProductId, setActiveProductId] = useState<string | null>(null);
+  const [confirmOpen, setConfirmOpen] = useState(false);
+  const [highlightedLineId, setHighlightedLineId] = useState<string | null>(null);
 
   const taskQuery = useQuery({
     queryKey: QK.cycleCount.execution(id),
@@ -69,59 +56,87 @@ export function CycleCountExecutePage() {
     }
   }, [taskQuery.data?.status]);
 
+  // Seed input drafts from server values without overwriting active unsaved user edits.
+  useEffect(() => {
+    if (!taskQuery.data) return;
+    setDrafts((prev) => {
+      const next = { ...prev };
+      for (const product of taskQuery.data.products) {
+        for (const loc of product.locations) {
+          if (!next[loc.lineId]) {
+            next[loc.lineId] = {
+              qty: loc.actualQuantity != null ? String(Number(loc.actualQuantity)) : '',
+              notes: loc.countNotes ?? '',
+            };
+          }
+        }
+      }
+      return next;
+    });
+  }, [taskQuery.data]);
+
   const invalidate = useCallback(() => {
     qc.invalidateQueries({ queryKey: QK.cycleCount.execution(id) });
     qc.invalidateQueries({ queryKey: QK.cycleCount.myTasks('') });
     qc.invalidateQueries({ queryKey: QK.cycleCount.all });
+    qc.invalidateQueries({ queryKey: QK.inventoryStock });
+    qc.invalidateQueries({ queryKey: QK.ledger });
   }, [qc, id]);
 
   const countLineMut = useMutation({
-    mutationFn: ({ lineId, actualQuantity }: { lineId: string; actualQuantity: string }) =>
-      CycleCountApi.submitLineCount(id, lineId, actualQuantity, notes.trim() || undefined),
-    onSuccess: () => {
-      setQty('');
-      setNotes('');
-      invalidate();
-      toast.success(t('Count saved.', 'تم حفظ العد.'));
+    mutationFn: ({
+      lineId,
+      actualQuantity,
+      countNotes,
+    }: {
+      lineId: string;
+      actualQuantity: string;
+      countNotes?: string;
+    }) => {
+      setSavingLineId(lineId);
+      return CycleCountApi.submitLineCount(id, lineId, actualQuantity, countNotes);
     },
-    onError: (e: Error) => toast.error(e.message),
+    onSuccess: (updatedTask, vars) => {
+      setSavingLineId(null);
+      qc.setQueryData(QK.cycleCount.execution(id), updatedTask);
+      setDrafts((prev) => ({
+        ...prev,
+        [vars.lineId]: {
+          qty: vars.actualQuantity,
+          notes: vars.countNotes ?? '',
+        },
+      }));
+      invalidate();
+      toast.success(
+        t('Quantity saved. You can still edit it until you confirm.', 'تم حفظ الكمية. يمكنك تعديلها حتى التأكيد النهائي.'),
+      );
+    },
+    onError: (e: Error) => {
+      setSavingLineId(null);
+      toast.error(e.message);
+    },
   });
 
-  const skipMut = useMutation({
-    mutationFn: (lineId: string) =>
-      CycleCountApi.skipLine(id, lineId, notes.trim() || undefined),
-    onSuccess: () => {
-      setQty('');
-      setNotes('');
+  const confirmMut = useMutation({
+    mutationFn: () => CycleCountApi.confirmExecutionTask(id),
+    onSuccess: (res) => {
+      setConfirmOpen(false);
+      toast.success(
+        res.variancesPosted && res.variancesPosted > 0
+          ? t(
+              `Cycle count confirmed — ${res.variancesPosted} location(s) updated in stock.`,
+              `تم تأكيد الجرد وتحديث المخزون في ${res.variancesPosted} موقع.`,
+            )
+          : t('Cycle count confirmed and completed.', 'تم تأكيد وإكمال الجرد بنجاح.'),
+      );
       invalidate();
-    },
-    onError: (e: Error) => toast.error(e.message),
-  });
-
-  const finishMut = useMutation({
-    mutationFn: () => CycleCountApi.finishTask(id),
-    onSuccess: () => {
-      toast.success(t('Submitted for review.', 'أُرسل للمراجعة.'));
-      invalidate();
-      navigate(`/cycle-count/${id}`);
     },
     onError: (e: Error) => toast.error(e.message),
   });
 
   const task = taskQuery.data;
   const products = task?.products ?? [];
-
-  const activeProduct = useMemo(() => {
-    if (activeProductId) {
-      return products.find((p) => p.productId === activeProductId) ?? products[0];
-    }
-    return nextPendingLine(products)?.product ?? products[0];
-  }, [products, activeProductId]);
-
-  const activeLine = useMemo(() => {
-    if (!activeProduct) return null;
-    return activeProduct.locations.find((l) => l.status === 'pending') ?? activeProduct.locations[0];
-  }, [activeProduct]);
+  const isCompleted = task?.status === 'completed' || task?.status === 'cancelled';
 
   const progressPct = task
     ? Math.round(
@@ -129,39 +144,60 @@ export function CycleCountExecutePage() {
       )
     : 0;
 
+  const allLinesFlat = useMemo(
+    () =>
+      products.flatMap((p) =>
+        p.locations.map((loc) => ({
+          productName: p.name,
+          sku: p.sku,
+          uom: p.uom,
+          ...loc,
+        })),
+      ),
+    [products],
+  );
+
   const handleScan = (code: string) => {
     const c = code.trim().toLowerCase();
     if (!c) return;
-    const match = products.find(
-      (p) =>
-        p.sku.toLowerCase() === c ||
-        p.barcode?.toLowerCase() === c ||
-        p.locations.some((l) => l.location.barcode.toLowerCase() === c),
-    );
-    if (match) {
-      setActiveProductId(match.productId);
-      setScanOpen(false);
-      toast.success(t('Product selected.', 'تم اختيار المنتج.'));
-      return;
+    for (const p of products) {
+      const locMatch = p.locations.find((l) => l.location.barcode.toLowerCase() === c);
+      if (locMatch) {
+        setHighlightedLineId(locMatch.lineId);
+        setScanOpen(false);
+        toast.success(t(`Location ${locMatch.location.fullPath} highlighted.`, `تم تحديد الموقع ${locMatch.location.fullPath}.`));
+        return;
+      }
+      if (p.sku.toLowerCase() === c || p.barcode?.toLowerCase() === c) {
+        const firstLine = p.locations[0];
+        if (firstLine) setHighlightedLineId(firstLine.lineId);
+        setScanOpen(false);
+        toast.success(t(`Product ${p.name} highlighted.`, `تم تحديد المنتج ${p.name}.`));
+        return;
+      }
     }
     toast.error(t('No matching product or location.', 'لا منتج أو موقع مطابق.'));
   };
 
-  const submitCurrent = () => {
-    if (!activeLine || activeLine.status !== 'pending') return;
-    const trimmed = qty.trim();
+  const saveLine = (lineId: string) => {
+    const draft = drafts[lineId] ?? { qty: '', notes: '' };
+    const trimmed = draft.qty.trim();
     if (trimmed === '' || Number(trimmed) < 0 || !Number.isFinite(Number(trimmed))) {
-      toast.error(t('Enter a valid quantity.', 'أدخل كمية صحيحة.'));
+      toast.error(t('Enter a valid non-negative quantity.', 'أدخل كمية صحيحة غير سالبة.'));
       return;
     }
-    countLineMut.mutate({ lineId: activeLine.lineId, actualQuantity: trimmed });
+    countLineMut.mutate({
+      lineId,
+      actualQuantity: trimmed,
+      countNotes: draft.notes.trim() || undefined,
+    });
   };
 
   if (!canExecute) {
     return (
       <div>
         <PageHeader
-          title={t('Count execution', 'تنفيذ الجرد')}
+          title={t('Cycle count task', 'مهمة الجرد الدوري')}
           description={t('Worker profile required', 'يتطلب ملف عامل')}
           actions={
             <Link to="/cycle-count">
@@ -178,21 +214,43 @@ export function CycleCountExecutePage() {
     return <p className="text-sm text-text-muted">{t('Loading…', 'جاري التحميل…')}</p>;
   }
 
-  if (!task) {
-    return <p className="text-sm text-status-danger-fg">{t('Task not found.', 'المهمة غير موجودة.')}</p>;
+  if (taskQuery.isError || !task) {
+    return (
+      <div className="space-y-3">
+        <Alert
+          variant="error"
+          title={t('Could not load count task.', 'تعذر تحميل مهمة الجرد.')}
+          description={
+            taskQuery.isError
+              ? (taskQuery.error as Error)?.message
+              : t('Task not found.', 'المهمة غير موجودة.')
+          }
+        />
+        <Link to="/cycle-count/my-tasks">
+          <Button variant="ghost">{t('My cycle counts', 'مهام الجرد')}</Button>
+        </Link>
+      </div>
+    );
   }
 
-  const busy = countLineMut.isPending || skipMut.isPending || finishMut.isPending;
+  const busy = countLineMut.isPending || confirmMut.isPending;
 
   return (
     <div className="pb-28 sm:pb-8">
       <PageHeader
-        title={t('Count execution', 'تنفيذ الجرد')}
-        description={`${task.warehouse.code} · ${task.progress.totalLines - task.progress.pending}/${task.progress.totalLines}`}
+        title={t('Cycle count task', 'مهمة الجرد الدوري')}
+        description={`${task.warehouse.code} · ${task.progress.totalLines - task.progress.pending}/${task.progress.totalLines} ${t('locations counted', 'موقع تم عدّه')}`}
         actions={
-          <Link to={`/cycle-count/${id}`}>
-            <Button variant="ghost">{t('Details', 'التفاصيل')}</Button>
-          </Link>
+          <div className="flex flex-wrap gap-2">
+            <Link to="/cycle-count/my-tasks">
+              <Button variant="ghost">{t('My tasks', 'مهامي')}</Button>
+            </Link>
+            {!isCompleted ? (
+              <Button variant="secondary" onClick={() => setScanOpen(true)}>
+                {t('Scan barcode', 'مسح باركود')}
+              </Button>
+            ) : null}
+          </div>
         }
       />
 
@@ -205,143 +263,214 @@ export function CycleCountExecutePage() {
           <div className="h-full bg-cta transition-all" style={{ width: `${progressPct}%` }} />
         </div>
         <p className="mt-2 text-xs text-text-muted">
-          {t('Blind count — expected quantities are hidden.', 'جرد أعمى — الكميات المتوقعة مخفية.')}
+          {isCompleted
+            ? t(
+                'Cycle count confirmed and locked. Inventory quantities have been updated per lot and location.',
+                'تم تأكيد الجرد وإغلاقه. تم تحديث كميات المخزون حسب كل دفعة وموقع.',
+              )
+            : t(
+                'Enter the actual quantity for each lot & shelf below. You can freely edit any entered quantity until you click "Confirm & update stock".',
+                'أدخل الكمية الفعلية لكل دفعة ورف أدناه. يمكنك تعديل أي كمية بحرية حتى تضغط "تأكيد وتحديث المخزون".',
+              )}
         </p>
       </div>
 
-      <div className="mb-3 flex gap-2">
-        <Button variant="secondary" className="min-h-[44px] flex-1" onClick={() => setScanOpen(true)}>
-          {t('Scan barcode', 'مسح باركود')}
-        </Button>
+      {claimMut.isError ? (
+        <Alert
+          variant="error"
+          title={t('Could not claim count session', 'تعذر استلام الجلسة')}
+          description={(claimMut.error as Error)?.message}
+          className="mb-4"
+        />
+      ) : null}
+
+      <div className="space-y-4">
+        {products.map((product) => (
+          <section
+            key={product.productId}
+            className="rounded-lg border border-border bg-surface-card p-4 shadow-sm"
+          >
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-border-subtle pb-2">
+              <div>
+                <h2 className="text-base font-semibold text-text-strong">{product.name}</h2>
+                <div className="flex flex-wrap items-center gap-2 font-mono text-xs text-text-muted">
+                  <span>{product.sku}</span>
+                  {product.barcode ? <span>· {product.barcode}</span> : null}
+                  <span>· {product.uom}</span>
+                </div>
+              </div>
+              <Badge tone={product.pendingCount === 0 ? 'success' : 'warning'} size="xs">
+                {product.completedCount}/{product.locations.length} {t('counted', 'تم عدّه')}
+              </Badge>
+            </div>
+
+            <div className="space-y-3">
+              {product.locations.map((loc) => {
+                const draft = drafts[loc.lineId] ?? {
+                  qty: loc.actualQuantity != null ? String(Number(loc.actualQuantity)) : '',
+                  notes: loc.countNotes ?? '',
+                };
+                const isSaved = loc.status === 'counted';
+                const isModified =
+                  isSaved &&
+                  loc.actualQuantity != null &&
+                  draft.qty.trim() !== String(Number(loc.actualQuantity));
+                const isHighlighted = highlightedLineId === loc.lineId;
+
+                return (
+                  <div
+                    key={loc.lineId}
+                    data-testid={`cc-exec-line-${loc.lineId}`}
+                    className={`rounded-lg border p-3 transition ${
+                      isHighlighted
+                        ? 'border-brand-500 bg-brand-50/40 dark:bg-brand-950/30'
+                        : isSaved
+                          ? 'border-emerald-200 bg-emerald-50/30 dark:border-emerald-900/60 dark:bg-emerald-950/20'
+                          : 'border-border-subtle bg-surface-panel'
+                    }`}
+                  >
+                    <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                      <div className="space-y-0.5">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="font-mono text-sm font-semibold text-text-strong">
+                            {loc.location.fullPath}
+                          </span>
+                          <Badge tone="info" size="xs">
+                            {loc.lot
+                              ? `${t('Lot', 'الدفعة')}: ${loc.lot.lotNumber}`
+                              : t('No lot', 'بدون دفعة')}
+                          </Badge>
+                        </div>
+                        <div className="font-mono text-[11px] text-text-muted">
+                          {t('Shelf barcode', 'باركود الرف')}: {loc.location.barcode}
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        {isSaved && loc.actualQuantity != null ? (
+                          <span className="font-mono text-xs font-semibold text-emerald-700 dark:text-emerald-300">
+                            {t('Saved:', 'المحفوظ:')} {Number(loc.actualQuantity).toLocaleString()}
+                          </span>
+                        ) : null}
+                        <StatusBadge status={loc.status} />
+                      </div>
+                    </div>
+
+                    {!isCompleted ? (
+                      <div className="mt-2 grid gap-2 sm:grid-cols-[150px_1fr_auto] sm:items-end">
+                        <TextField
+                          label={t('Actual quantity', 'الكمية الفعلية')}
+                          type="number"
+                          inputMode="decimal"
+                          min={0}
+                          step="any"
+                          value={draft.qty}
+                          onChange={(e) =>
+                            setDrafts((prev) => ({
+                              ...prev,
+                              [loc.lineId]: { ...draft, qty: e.target.value },
+                            }))
+                          }
+                          disabled={busy}
+                        />
+                        <TextField
+                          label={t('Notes (optional)', 'ملاحظات (اختياري)')}
+                          value={draft.notes}
+                          onChange={(e) =>
+                            setDrafts((prev) => ({
+                              ...prev,
+                              [loc.lineId]: { ...draft, notes: e.target.value },
+                            }))
+                          }
+                          disabled={busy}
+                        />
+                        <Button
+                          variant={isSaved && !isModified ? 'secondary' : 'primary'}
+                          className="min-h-[40px]"
+                          disabled={busy}
+                          loading={savingLineId === loc.lineId}
+                          onClick={() => saveLine(loc.lineId)}
+                        >
+                          {isSaved
+                            ? t('Update qty', 'تعديل الكمية')
+                            : t('Save qty', 'حفظ الكمية')}
+                        </Button>
+                      </div>
+                    ) : (
+                      <div className="mt-2 text-xs text-text-body">
+                        {t('Final confirmed quantity:', 'الكمية النهائية المؤكدة:')}{' '}
+                        <span className="font-mono font-semibold">
+                          {loc.actualQuantity != null ? Number(loc.actualQuantity).toLocaleString() : '—'}
+                        </span>
+                        {loc.countNotes ? <span className="text-text-muted"> · {loc.countNotes}</span> : null}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+        ))}
       </div>
 
-      {activeProduct && activeLine ? (
-        <div className="mb-4 rounded-lg border-2 border-border-strong bg-surface-card p-4 text-text-strong shadow-sm">
-          <div className="mb-1 text-xs uppercase tracking-wide text-text-muted">{t('Product', 'المنتج')}</div>
-          <div className="text-lg font-semibold text-text-strong">{activeProduct.name}</div>
-          <div className="font-mono text-sm text-text-body">{activeProduct.sku}</div>
-          {activeProduct.barcode ? (
-            <div className="mt-1 font-mono text-xs text-text-muted">{activeProduct.barcode}</div>
-          ) : null}
-
-          <div className="mt-4 border-t border-border-subtle pt-3">
-            <div className="text-xs uppercase text-text-muted">{t('Location', 'الموقع')}</div>
-            <div className="font-mono text-sm font-medium">{activeLine.location.fullPath}</div>
-            <div className="font-mono text-[11px] text-text-muted">{activeLine.location.barcode}</div>
-            {activeLine.lot ? (
-              <div className="mt-1 text-xs text-text-body">
-                {t('Lot', 'دفعة')}: {activeLine.lot.lotNumber}
-              </div>
+      {!isCompleted ? (
+        <div className="fixed inset-x-0 bottom-0 z-20 border-t border-border bg-surface-card p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] shadow-lg sm:static sm:mt-6 sm:border-0 sm:bg-transparent sm:p-0 sm:shadow-none">
+          <div className="mx-auto flex max-w-3xl items-center justify-end gap-3">
+            {task.progress.pending > 0 ? (
+              <span className="text-xs text-text-muted">
+                {t(
+                  `Save actual quantities for ${task.progress.pending} remaining location(s) to confirm.`,
+                  `احفظ الكمية الفعلية لـ ${task.progress.pending} موقع متبقي للتأكيد.`,
+                )}
+              </span>
             ) : null}
-            <div className="mt-2">
-              <StatusBadge status={activeLine.status} />
-            </div>
-          </div>
-
-          {activeLine.status === 'pending' ? (
-            <div className="mt-4 space-y-3">
-              <TextField
-                label={t('Counted quantity', 'الكمية المعدودة')}
-                type="number"
-                inputMode="decimal"
-                min={0}
-                step="any"
-                value={qty}
-                onChange={(e) => setQty(e.target.value)}
-                className="text-lg"
-                autoFocus
-              />
-              <TextField
-                label={t('Notes (optional)', 'ملاحظات')}
-                value={notes}
-                onChange={(e) => setNotes(e.target.value)}
-              />
-            </div>
-          ) : (
-            <div className="mt-4 text-sm text-text-body">
-              {t('Counted', 'معد')}:{' '}
-              <span className="font-mono font-semibold">{activeLine.actualQuantity ?? '—'}</span>
-            </div>
-          )}
-        </div>
-      ) : (
-        <p className="text-sm text-brand-700">{t('All locations counted.', 'تم عد كل المواقع.')}</p>
-      )}
-
-      <section className="mt-6">
-        <h2 className="mb-2 text-sm font-semibold text-text-strong">{t('Products', 'المنتجات')}</h2>
-        <ul className="divide-y divide-border-subtle rounded-lg border border-border bg-surface-card">
-          {products.map((p) => (
-            <li key={p.productId}>
-              <button
-                type="button"
-                className={`flex w-full items-center justify-between px-3 py-3 text-left hover:bg-surface-hover ${
-                  activeProduct?.productId === p.productId ? 'bg-surface-card-muted' : ''
-                }`}
-                onClick={() => setActiveProductId(p.productId)}
-              >
-                <div>
-                  <div className="font-medium text-sm">{p.name}</div>
-                  <div className="font-mono text-[11px] text-text-muted">{p.sku}</div>
-                </div>
-                <span className="font-mono text-xs text-text-body">
-                  {p.completedCount}/{p.locations.length}
-                </span>
-              </button>
-            </li>
-          ))}
-        </ul>
-      </section>
-
-      <div className="fixed inset-x-0 bottom-0 z-20 border-t border-border bg-surface-card p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] shadow-lg sm:static sm:mt-6 sm:border-0 sm:bg-transparent sm:p-0 sm:shadow-none">
-        <div className="mx-auto flex max-w-3xl gap-2">
-          {activeLine?.status === 'pending' ? (
-            <>
-              <Button
-                variant="ghost"
-                className="min-h-[48px] flex-1"
-                disabled={busy}
-                onClick={() => skipMut.mutate(activeLine.lineId)}
-              >
-                {t('Skip', 'تخطي')}
-              </Button>
-              <Button
-                variant="primary"
-                className="min-h-[48px] flex-[2]"
-                disabled={busy}
-                loading={countLineMut.isPending}
-                onClick={submitCurrent}
-              >
-                {t('Save count', 'حفظ العد')}
-              </Button>
-            </>
-          ) : (
             <Button
               variant="primary"
-              className="min-h-[48px] w-full"
+              className="min-h-[48px] px-6"
               disabled={busy || task.progress.pending > 0}
-              onClick={() => setFinishOpen(true)}
+              loading={confirmMut.isPending}
+              onClick={() => setConfirmOpen(true)}
             >
-              {t('Finish & submit', 'إنهاء وإرسال')}
+              {t('Confirm & update stock', 'تأكيد وتحديث المخزون')}
             </Button>
-          )}
+          </div>
         </div>
-      </div>
+      ) : null}
 
       <BarcodeScanModal open={scanOpen} onClose={() => setScanOpen(false)} onScan={handleScan} />
 
       <ConfirmModal
-        open={finishOpen}
-        title={t('Submit count for review?', 'إرسال الجرد للمراجعة؟')}
-        confirmLabel={t('Submit', 'إرسال')}
-        loading={finishMut.isPending}
-        onConfirm={() => finishMut.mutate()}
-        onClose={() => setFinishOpen(false)}
+        open={confirmOpen}
+        title={t('Confirm cycle count & update stock?', 'تأكيد الجرد وتحديث المخزون؟')}
+        confirmLabel={t('Confirm & complete', 'تأكيد وإكمال')}
+        loading={confirmMut.isPending}
+        onConfirm={() => confirmMut.mutate()}
+        onClose={() => setConfirmOpen(false)}
       >
-        {t(
-          'Supervisor will review discrepancies before inventory is adjusted.',
-          'سيراجع المشرف الفروقات قبل تعديل المخزون.',
-        )}
+        <div className="space-y-3 text-sm">
+          <p>
+            {t(
+              'Once confirmed, the entered quantities will immediately become the actual stock quantities in each lot and location, and this cycle count will be locked.',
+              'بمجرد التأكيد، ستصبح الكميات المدخلة هي الكميات الفعلية المتاحة في كل دفعة وموقع، وسيتم إغلاق الجرد.',
+            )}
+          </p>
+          <div className="max-h-48 divide-y divide-border-subtle overflow-y-auto rounded border border-border-subtle text-xs">
+            {allLinesFlat.map((l) => (
+              <div key={l.lineId} className="flex items-center justify-between gap-2 px-2.5 py-1.5">
+                <div>
+                  <span className="font-medium">{l.productName}</span>
+                  <span className="text-text-muted">
+                    {' '}
+                    · {l.location.fullPath}
+                    {l.lot ? ` · ${l.lot.lotNumber}` : ''}
+                  </span>
+                </div>
+                <span className="font-mono font-semibold">
+                  {l.actualQuantity != null ? Number(l.actualQuantity).toLocaleString() : '—'}
+                </span>
+              </div>
+            ))}
+          </div>
+        </div>
       </ConfirmModal>
     </div>
   );

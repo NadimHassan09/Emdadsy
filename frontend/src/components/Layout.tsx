@@ -18,7 +18,8 @@ import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
 
 import { RequireRouteAccess } from '../auth/RequireRouteAccess';
 import { useAuth } from '../auth/AuthContext';
-import { defaultHomePath, navItemsForRole } from '../lib/rbac';
+import { defaultHomePath, navItemsForRole, type NavFeatures } from '../lib/rbac';
+import { useFinanceFeatures } from '../hooks/useFinanceFeatures';
 import { adminMediaSrc } from '../lib/admin-media';
 
 import { WorkflowUxProvider } from '../workflow/WorkflowUxContext';
@@ -69,10 +70,12 @@ function sidebarLabel(label: string, isArabic: boolean): string {
     COD: 'COD',
     'OMS Returns': 'مرتجعات OMS',
     'Needs attention': 'بحاجة لمراجعة',
+    Settlements: 'التسويات',
     Inventory: 'المخزون',
     Tasks: 'المهام',
     'Cycle count': 'الجرد الدوري',
-    Returns: 'الإرجاعات',
+    'Outbound Order Returns': 'مرتجعات أوامر الصادر',
+    Returns: 'مرتجعات أوامر الصادر',
     Products: 'المنتجات',
     Locations: 'المواقع التخزينية',
     Warehouses: 'المستودعات',
@@ -119,8 +122,8 @@ interface FlatNavItem {
   active: (pathname: string, search: string) => boolean;
 }
 
-function buildFlatNav(t: (s: string) => string, role: string | undefined): FlatNavItem[] {
-  return navItemsForRole(role).map((item) => ({
+function buildFlatNav(t: (s: string) => string, role: string | undefined, features: NavFeatures = {}): FlatNavItem[] {
+  return navItemsForRole(role, features).map((item) => ({
     label: t(item.labelKey),
     iconKey: item.iconKey,
     to: item.to,
@@ -302,7 +305,8 @@ export function Layout() {
   }, []);
 
   const homePath = defaultHomePath(user?.role);
-  const navItems = buildFlatNav(t, user?.role);
+  const financeFeatures = useFinanceFeatures(user?.role);
+  const navItems = buildFlatNav(t, user?.role, financeFeatures);
   const notifications = useNotifications();
 
   const isMacShortcut =
