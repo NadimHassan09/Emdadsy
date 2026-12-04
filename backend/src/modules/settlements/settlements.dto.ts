@@ -3,6 +3,7 @@ import {
   ArrayMaxSize,
   ArrayMinSize,
   IsArray,
+  IsBoolean,
   IsIn,
   IsInt,
   IsOptional,
@@ -30,6 +31,8 @@ export class CreateSettlementDto {
   @IsOptional() @Matches(/^\d{4}-\d{2}-\d{2}$/) periodFrom?: string | null;
   @IsOptional() @Matches(/^\d{4}-\d{2}-\d{2}$/) periodTo?: string | null;
   @IsOptional() @IsString() @MaxLength(1000) notes?: string | null;
+  /** FIN-0094: fill the draft with every eligible item of the client (in the period). */
+  @IsOptional() @IsBoolean() build?: boolean;
 }
 
 export class SettlementItemRefDto {

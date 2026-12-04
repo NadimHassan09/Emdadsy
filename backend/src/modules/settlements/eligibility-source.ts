@@ -46,7 +46,14 @@ export type EligibilityPeriod = { from?: Date | null; to?: Date | null };
 export interface EligibilitySource {
   list(companyId: string, period?: EligibilityPeriod): Promise<EligibleItem[]>;
   resolve(companyId: string, ref: EligibleItemRef): Promise<EligibleItem | null>;
+  /**
+   * Optional (D-107): the current state of many items at once, keyed by `refKey`; a missing or null
+   * entry means not eligible. The settlement module falls back to `resolve` per item without it.
+   */
+  resolveMany?(companyId: string, refs: EligibleItemRef[]): Promise<Map<string, EligibleItem | null>>;
 }
+
+export const refKey = (ref: EligibleItemRef) => `${ref.sourceType}:${ref.sourceId}`;
 
 /** Until Milestone 9 eligibility is plugged in: nothing is eligible. */
 export class NoEligibilitySource implements EligibilitySource {

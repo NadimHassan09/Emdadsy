@@ -2,7 +2,7 @@
 
 # Finance, Billing and COD: problem tree
 
-Leaves: analysing 19 · in-progress 20 · done 99 · dropped 6
+Leaves: analysing 18 · in-progress 2 · done 118 · dropped 6
 
 ## Overview (root, areas and problems)
 
@@ -168,39 +168,39 @@ flowchart LR
     - **FIN-0212** Go-live switch: settlements replace invoices, ledger and payouts in one release _(leaf · in-progress · missing)_
     - **FIN-0092** Settlement and line data model with source and rule snapshot _(leaf · done · missing)_
     - **FIN-0093** Database guarantees an item is in at most one settlement _(leaf · done · missing)_
-    - **FIN-0094** Draft builder per client with optional period _(leaf · analysing · missing)_
-    - **FIN-0095** Admin adds and removes eligible lines _(leaf · in-progress · missing · waiting on FIN-0094)_
-    - **FIN-0096** Custom and correction lines with reason and audit _(leaf · in-progress · missing · waiting on FIN-0094)_
-    - **FIN-0097** Net calculation and sign convention _(leaf · in-progress · missing · waiting on FIN-0094)_
-    - **FIN-0098** Lifecycle Draft -> Issued -> Settled, immutable when settled _(leaf · in-progress · missing · waiting on FIN-0097)_
-    - **FIN-0099** Correcting a Settled settlement _(leaf · in-progress · missing · waiting on FIN-0098, FIN-0096)_
-    - **FIN-0100** Cancelling an Issued settlement _(leaf · in-progress · unknown · waiting on FIN-0098)_
-    - **FIN-0101** Undoing a wrong "Settled" _(leaf · in-progress · unknown · waiting on FIN-0098)_
-    - **FIN-0102** Editing an Issued settlement and "finalize" _(leaf · in-progress · unknown · waiting on FIN-0098)_
-    - **FIN-0103** Carried-forward amounts _(leaf · in-progress · unknown · waiting on FIN-0098)_
-    - **FIN-0214** Admin edits an order's shipping fee while processing a settlement _(leaf · in-progress · missing · waiting on FIN-0095)_
-    - **FIN-0104** Source changes after an item is in a draft or issued settlement _(leaf · in-progress · missing · waiting on FIN-0095, FIN-0098)_
-    - **FIN-0105** Settling a settlement settles its COD, which is then locked _(leaf · in-progress · missing · waiting on FIN-0098)_
-    - **FIN-0106** Available -> Pending while the COD is in a Draft or Issued settlement _(leaf · in-progress · missing · waiting on FIN-0095)_
+    - **FIN-0094** Draft builder per client with optional period _(leaf · done · missing)_
+    - **FIN-0095** Admin adds and removes eligible lines _(leaf · done · missing)_
+    - **FIN-0096** Custom and correction lines with reason and audit _(leaf · done · missing)_
+    - **FIN-0097** Net calculation and sign convention _(leaf · done · missing)_
+    - **FIN-0098** Lifecycle Draft -> Issued -> Settled, immutable when settled _(leaf · done · missing)_
+    - **FIN-0099** Correcting a Settled settlement _(leaf · done · missing)_
+    - **FIN-0100** Cancelling an Issued settlement _(leaf · done · unknown)_
+    - **FIN-0101** Undoing a wrong "Settled" _(leaf · done · unknown)_
+    - **FIN-0102** Editing an Issued settlement and "finalize" _(leaf · done · unknown)_
+    - **FIN-0103** Carried-forward amounts _(leaf · done · unknown)_
+    - **FIN-0214** Admin edits an order's shipping fee while processing a settlement _(leaf · done · missing)_
+    - **FIN-0104** Source changes after an item is in a draft or issued settlement _(leaf · done · missing)_
+    - **FIN-0105** Settling a settlement settles its COD, which is then locked _(leaf · done · missing)_
+    - **FIN-0106** Available -> Pending while the COD is in a Draft or Issued settlement _(leaf · done · missing)_
   - **FIN-0110** Client settlement request _(area · dropped · missing · waiting on FIN-0090)_
     - **FIN-0111** Request with message; one active; only with eligible items _(leaf · dropped · missing)_
     - **FIN-0112** Actionable admin notification and queue entry _(leaf · dropped · missing)_
     - **FIN-0113** Request states and transitions _(leaf · dropped · missing)_
   - **FIN-0120** Admin portal finance pages _(area · proposed · partial · waiting on FIN-0090)_
-    - **FIN-0121** Finance dashboard without double counting _(leaf · in-progress · missing · waiting on FIN-0103)_
+    - **FIN-0121** Finance dashboard without double counting _(leaf · done · missing)_
     - **FIN-0122** Admin settlement pages _(problem · proposed · missing)_
       - **FIN-0123** Settlement list with client and status filters _(leaf · done · missing)_
       - **FIN-0124** Create settlement (client, optional period) and review draft _(leaf · done · missing)_
       - **FIN-0125** Statement views: Overview, COD, Fees, Summary reconcile _(leaf · done · missing)_
-      - **FIN-0218** Settlement export (admin and client) _(leaf · in-progress · missing · waiting on FIN-0141)_
+      - **FIN-0218** Settlement export (admin and client) _(leaf · done · missing)_
       - **FIN-0126** Separate Inbound, Outbound and OMS tables _(leaf · done · missing)_
       - **FIN-0127** Carrier cost, margin and missing-information flags (admin only) _(leaf · done · missing)_
-    - **FIN-0128** Admin COD page per target _(leaf · in-progress · partial · waiting on FIN-0105)_
+    - **FIN-0128** Admin COD page per target _(leaf · done · partial)_
     - **FIN-0129** Admin billing page: plans list and edit _(leaf · done · partial)_
     - **FIN-0130** Retire obsolete admin finance pages _(leaf · analysing · partial · waiting on FIN-0091, FIN-0175)_
   - **FIN-0140** Client portal finance pages _(area · proposed · partial · waiting on FIN-0090)_
-    - **FIN-0141** Client settlements list and detail (Issued and Settled only) _(leaf · in-progress · missing · waiting on FIN-0098)_
-    - **FIN-0142** Client statement views reconcile like the admin views _(leaf · in-progress · missing · waiting on FIN-0141)_
+    - **FIN-0141** Client settlements list and detail (Issued and Settled only) _(leaf · done · missing)_
+    - **FIN-0142** Client statement views reconcile like the admin views _(leaf · done · missing)_
     - **FIN-0143** Client COD page read only _(leaf · done · partial)_
     - **FIN-0144** Client billing page informational _(leaf · done · partial)_
     - **FIN-0145** Retire client invoices and finances (payout) pages _(leaf · analysing · partial · waiting on FIN-0091, FIN-0174)_
@@ -231,10 +231,10 @@ flowchart LR
     - **FIN-0163** Scenario: Reverted delivery _(leaf · analysing · missing)_
     - **FIN-0164** Scenario: Late or repeated webhook _(leaf · analysing · missing)_
     - **FIN-0165** Scenario: Cancel and revert across the transaction _(leaf · analysing · missing)_
-    - **FIN-0166** Scenario: Order eligible after its period's subscription was settled _(leaf · analysing · missing · waiting on FIN-0094)_
-    - **FIN-0167** Scenario: Positive example from the target _(leaf · analysing · missing · waiting on FIN-0097)_
-    - **FIN-0169** Scenario: COD settled through its settlement _(leaf · analysing · missing · waiting on FIN-0105)_
-    - **FIN-0168** Scenario: Negative example: everything returned _(leaf · analysing · missing · waiting on FIN-0097)_
+    - **FIN-0166** Scenario: Order eligible after its period's subscription was settled _(leaf · analysing · missing)_
+    - **FIN-0167** Scenario: Positive example from the target _(leaf · analysing · missing)_
+    - **FIN-0169** Scenario: COD settled through its settlement _(leaf · analysing · missing)_
+    - **FIN-0168** Scenario: Negative example: everything returned _(leaf · analysing · missing)_
 
 ## Nodes
 
@@ -1638,35 +1638,43 @@ flowchart LR
 
 ### FIN-0094 Draft builder per client with optional period
 
-- Kind / status: leaf · analysing · missing
+- Kind / status: leaf · done · missing
 - Parent: FIN-0090
 - Why it matters: Collects all eligible unsettled items (W-06).
 - Expected behaviour: No period = all eligible unsettled items; with period = those in it.
 - Depends on: FIN-0093, FIN-0078, FIN-0079, FIN-0080, FIN-0081, FIN-0082, FIN-0070, FIN-0063, FIN-0184
 - Needed by: FIN-0095, FIN-0096, FIN-0097, FIN-0166
 - Affects: SVC.settlements, API.settlements
+- Decisions: D-107, D-108, D-110
 - requirement (owner: TARGET.md R-060): Per client, optional date period.
 - Verification: Finance database suite (gate backend-db, FIN-0007).
+- Test (unit, gate backend): `backend/src/modules/settlements/settlements.m10b.unit.spec.ts`: FIN-0094 the builder takes every eligible item and leaves out one whose fee is not fixed; FIN-0094 a settlement period includes its last day: eligibility gets the next day as its exclusive end; FIN-0094 the app injects Milestone 9 eligibility as the settlement source; FIN-0094 many items are resolved with one eligibility read when the source supports it
+- Test (integration, gate backend-db, test:integration:finance): `backend/src/integration-tests/finance/finance-m10b.cases.ts`: FIN-0094 building a draft adds every eligible item at its fixed price, leaves out an unpriced one, and never adds an item twice; FIN-0094 the period takes the items that became eligible in it, its last day included
+- Test (unit, gate frontend): `frontend/src/components/finance/m10b-draft-builder.unit.spec.tsx`: FIN-0094 the list page offers "Build from eligible items" next to an empty "New draft"; FIN-0094 the API sends build only when asked
+- Test (e2e, gate e2e): `frontend/e2e/flows/m10b-draft-builder.spec.ts`: FIN-0094 FIN-0095 building a draft adds the Available COD order at its fixed price; a removed line is ready to settle again
 
 ### FIN-0095 Admin adds and removes eligible lines
 
-- Kind / status: leaf · in-progress · missing
+- Kind / status: leaf · done · missing
 - Parent: FIN-0090
 - Why it matters: Admin review of the draft (R-061).
 - Expected behaviour: Removing frees the item; adding only eligible unsettled items; refresh keeps removals (K D4).
 - Depends on: FIN-0094
 - Needed by: FIN-0214, FIN-0104, FIN-0106
 - Affects: SVC.settlements, ADMIN.settlements
-- Decisions: D-070
+- Decisions: D-070, D-107
 - requirement (owner: TARGET.md R-061): The admin can add or remove eligible lines.
 - requirement (owner: FINANCE-KNOWLEDGE.md section 4, D4): Refresh draft keeps removed lines removed, keeps edits and custom lines.
 - Verification: Finance database suite (gate backend-db, FIN-0007).
 - Test (integration, gate backend-db, test:integration:finance): `backend/src/integration-tests/finance/finance-m10a.cases.ts`: FIN-0095 removing a line frees its item for another settlement; on an Issued settlement it needs a reason
 - Test (e2e, gate e2e): `frontend/e2e/flows/m10-settlements.spec.ts`: FIN-0095 FIN-0100 a line removed with a reason leaves the totals; an Issued settlement is cancelled with a reason
+- Test (integration, gate backend-db, test:integration:finance): `backend/src/integration-tests/finance/finance-m10b.cases.ts`: FIN-0095 FIN-0105 FIN-0106 a removed line is ready to settle again; settling settles the COD and the cycle, never again eligible
+- Test (unit, gate frontend): `frontend/src/components/finance/m10b-draft-builder.unit.spec.tsx`: FIN-0095 the panel lists amounts, flags an item whose fee is not fixed, and can select all
+- Test (e2e, gate e2e): `frontend/e2e/flows/m10b-draft-builder.spec.ts`: FIN-0094 FIN-0095 building a draft adds the Available COD order at its fixed price; a removed line is ready to settle again
 
 ### FIN-0096 Custom and correction lines with reason and audit
 
-- Kind / status: leaf · in-progress · missing
+- Kind / status: leaf · done · missing
 - Parent: FIN-0090
 - Why it matters: Other charges and adjustments must be explained; a cost found later for a cancelled order is entered only this way.
 - Expected behaviour: Custom line: description, amount, reason, who, when.
@@ -1682,14 +1690,14 @@ flowchart LR
 
 ### FIN-0097 Net calculation and sign convention
 
-- Kind / status: leaf · in-progress · missing
+- Kind / status: leaf · done · missing
 - Parent: FIN-0090
 - Why it matters: Net = COD - charges; client positive = Emdad owes; admin reversed.
 - Expected behaviour: One calculation; presentation flips sign per audience; P2 examples reproduce exactly.
 - Depends on: FIN-0094, FIN-0005
 - Needed by: FIN-0098, FIN-0167, FIN-0168
 - Affects: SVC.settlements, API.settlements, API.client-settlements
-- Decisions: D-070
+- Decisions: D-070, D-109
 - requirement (owner: TARGET.md section 5): Net = COD - Emdad charges; may be positive, negative or zero.
 - requirement (owner: TARGET.md R-080): Client positive = Emdad owes the client; admin reversed.
 - Verification: Unit tests (gate backend) for the rule with the $40 and all-returned examples.
@@ -1700,14 +1708,14 @@ flowchart LR
 
 ### FIN-0098 Lifecycle Draft -> Issued -> Settled, immutable when settled
 
-- Kind / status: leaf · in-progress · missing
+- Kind / status: leaf · done · missing
 - Parent: FIN-0090
 - Why it matters: Settled is final; transfers happen outside the app.
 - Expected behaviour: Draft admin-only; Issued visible to client, editable by authorized admin; Settled requires payment reference and blocks every change.
 - Depends on: FIN-0097, FIN-0002
 - Needed by: FIN-0099, FIN-0100, FIN-0101, FIN-0102, FIN-0103, FIN-0104, FIN-0105, FIN-0141
 - Affects: SVC.settlements, API.settlements, DB.settlement
-- Decisions: D-070
+- Decisions: D-070, D-109
 - requirement (owner: TARGET.md R-070..R-072): Draft / Issued / Settled rules.
 - Verification: Finance database suite (gate backend-db, FIN-0007): every mutation on a Settled settlement is refused.
 - Test (unit, gate backend): `backend/src/modules/settlements/settlements.m10a.unit.spec.ts`: FIN-0098 only Draft -> Issued -> Settled, and Draft/Issued -> Cancelled; FIN-0098 only Draft and Issued are editable; Issued edits need a reason; FIN-0098 the client never sees a Draft; FIN-0098 a trigger refusal is a 409 with its message
@@ -1717,7 +1725,7 @@ flowchart LR
 
 ### FIN-0099 Correcting a Settled settlement
 
-- Kind / status: leaf · in-progress · missing
+- Kind / status: leaf · done · missing
 - Parent: FIN-0090
 - Why it matters: Settled is immutable; mistakes still happen.
 - Expected behaviour: Correction line in the client's next settlement, linked to the original line, with a reason; the Settled settlement never changes (D-003).
@@ -1730,13 +1738,13 @@ flowchart LR
 
 ### FIN-0100 Cancelling an Issued settlement
 
-- Kind / status: leaf · in-progress · unknown
+- Kind / status: leaf · done · unknown
 - Parent: FIN-0090
 - Why it matters: Decides whether lines are freed (K D5).
 - Expected behaviour: An Issued settlement can be cancelled with a reason; its lines are freed and become eligible again; audited.
 - Depends on: FIN-0098
 - Affects: SVC.settlements
-- Decisions: D-070
+- Decisions: D-070, D-109
 - requirement (owner: TARGET.md Q-15 (answered, owner P9, 2026-12-02)): Allowed with a reason; frees its lines; audited.
 - Verification: Finance database suite (gate backend-db, FIN-0007).
 - Test (integration, gate backend-db, test:integration:finance): `backend/src/integration-tests/finance/finance-m10a.cases.ts`: FIN-0100 cancelling an Issued settlement needs a reason and frees its lines; a cancelled settlement never changes
@@ -1744,26 +1752,26 @@ flowchart LR
 
 ### FIN-0101 Undoing a wrong "Settled"
 
-- Kind / status: leaf · in-progress · unknown
+- Kind / status: leaf · done · unknown
 - Parent: FIN-0090
 - Why it matters: Immutability vs human error (K D7).
 - Expected behaviour: Never: a Settled settlement cannot be undone; mistakes are corrected with a correction line (FIN-0099).
 - Depends on: FIN-0098
 - Affects: SVC.settlements
-- Decisions: D-070
+- Decisions: D-070, D-109
 - requirement (owner: TARGET.md Q-16 (answered, owner P9, 2026-12-02)): Never.
 - Verification: Finance database suite (gate backend-db, FIN-0007).
 - Test (unit, gate backend): `backend/src/modules/settlements/settlements.m10a.unit.spec.ts`: FIN-0101 a Settled settlement can never be undone or reopened
 
 ### FIN-0102 Editing an Issued settlement and "finalize"
 
-- Kind / status: leaf · in-progress · unknown
+- Kind / status: leaf · done · unknown
 - Parent: FIN-0090
 - Why it matters: Client sees Issued amounts; edits must be visible and audited.
 - Expected behaviour: Admins may edit an Issued settlement; every edit is audited and the client sees the change history; no finalize step besides Settled.
 - Depends on: FIN-0098
 - Affects: SVC.settlements, CLIENT.settlements
-- Decisions: D-070
+- Decisions: D-070, D-109
 - requirement (owner: TARGET.md Q-13 (answered, owner P9, 2026-12-02)): Edits to an Issued settlement are audited and visible to the client; no finalize step besides Settled.
 - Verification: Finance database suite (gate backend-db, FIN-0007).
 - Test (integration, gate backend-db, test:integration:finance): `backend/src/integration-tests/finance/finance-m10a.cases.ts`: FIN-0102 the client sees its settlement from Issued on, with its own sign and history, never a Draft or internal fields
@@ -1771,27 +1779,27 @@ flowchart LR
 
 ### FIN-0103 Carried-forward amounts
 
-- Kind / status: leaf · in-progress · unknown
+- Kind / status: leaf · done · unknown
 - Parent: FIN-0090
 - Why it matters: Dashboard lists carried-forward amounts and adjustments (R-110).
 - Expected behaviour: No carried-forward amounts: every settlement stands alone; once Settled nothing about its orders or fees can be edited; a later correction is a manual correction line in a new settlement. The dashboard shows no carried-forward figure.
 - Depends on: FIN-0098
 - Needed by: FIN-0121
 - Affects: SVC.settlements, ADMIN.finance-dashboard
-- Decisions: D-070
+- Decisions: D-070, D-109
 - requirement (owner: TARGET.md Q-19 (answered, owner P9, 2026-12-02)): No carried-forward amounts; once an order is settled nothing about its money or fees can be edited; corrections only as a manual correction line in a new settlement.
 - Verification: Finance database suite (gate backend-db, FIN-0007).
 - Test (unit, gate backend): `backend/src/modules/settlements/settlements.m10a.unit.spec.ts`: FIN-0103 no carried-forward amounts: a settlement total is the sum of its own lines only
 
 ### FIN-0214 Admin edits an order's shipping fee while processing a settlement
 
-- Kind / status: leaf · in-progress · missing
+- Kind / status: leaf · done · missing
 - Parent: FIN-0090
 - Why it matters: Admins compensate a loss on shipping by changing the fee charged for the order (owner P9).
 - Expected behaviour: On a Draft or Issued settlement an admin may change the shipping fee charged for an order, with a reason; the change is audited and recalculates the line, the totals and the margin; never on a Settled settlement.
 - Depends on: FIN-0095, FIN-0038, FIN-0006
 - Affects: SVC.settlements, ADMIN.settlements, DB.settlement
-- Decisions: D-007, D-070
+- Decisions: D-007, D-070, D-109
 - requirement (owner: TARGET.md Q-11 (answered, owner P9, 2026-12-02)): Edit the shipping fee charged for an order during settlement processing, reflected in the settlement calculations.
 - requirement (owner: TARGET.md Q-19 (answered, owner P9, 2026-12-02)): Once settled, no money or fee of the order can be edited; corrections only by a correction line.
 - Verification: Finance database suite (gate backend-db, FIN-0007): edit on Draft and Issued recalculates; edit on Settled refused; reason required.
@@ -1799,28 +1807,29 @@ flowchart LR
 
 ### FIN-0104 Source changes after an item is in a draft or issued settlement
 
-- Kind / status: leaf · in-progress · missing
+- Kind / status: leaf · done · missing
 - Parent: FIN-0090
 - Why it matters: A return, revert or fee edit after inclusion must not leave a wrong line.
 - Expected behaviour: Draft lines refresh; issued lines are flagged for review; settled lines change only by correction.
 - Depends on: FIN-0095, FIN-0098
 - Affects: SVC.settlements, SVC.cod, SVC.oms-orders
-- Decisions: D-070
+- Decisions: D-070, D-107
 - requirement (owner: FINANCE-KNOWLEDGE.md section 4): Refresh draft: add newly eligible, update changed lines.
 - Verification: Finance database suite (gate backend-db, FIN-0007): return after inclusion in each state.
 - Test (unit, gate backend): `backend/src/modules/settlements/settlements.m10a.unit.spec.ts`: FIN-0104 a COD correction is refused only while on an Issued settlement (Q-04)
 - Test (integration, gate backend-db, test:integration:finance): `backend/src/integration-tests/finance/finance-m10a.cases.ts`: FIN-0104 a source change refreshes a Draft line, flags an Issued line until applied with a reason, and a COD correction waits (Q-04)
+- Test (integration, gate backend-db, test:integration:finance): `backend/src/integration-tests/finance/finance-m10b.cases.ts`: FIN-0104 with the real source a changed shipping fee refreshes a Draft line and flags an Issued line until applied
 
 ### FIN-0105 Settling a settlement settles its COD, which is then locked
 
-- Kind / status: leaf · in-progress · missing
+- Kind / status: leaf · done · missing
 - Parent: FIN-0090
 - Why it matters: Paid out must follow the settlement, never a person (R-017); a settled COD must never move back (R-018).
 - Expected behaviour: In the same transaction as Settled: every included COD is recognised as settled with its settlement link; afterwards no status or amount change on that COD is accepted from any path (COD page, bulk, scan, API, revert, return, adjustment); history and settlement audit preserved. Per D-010: system-written settled status + settlement link, database guard refusing changes on a settled COD.
 - Depends on: FIN-0098, FIN-0054, FIN-0043
 - Needed by: FIN-0128, FIN-0169
 - Affects: SVC.settlements, SVC.cod, DB.cod, DB.settlement
-- Decisions: D-010, D-070
+- Decisions: D-010, D-070, D-107
 - Historical anomalies: H-012
 - requirement (owner: TARGET.md R-017, R-075): COD becomes settled automatically when its settlement reaches Settled.
 - requirement (owner: TARGET.md R-018, I-11): A COD in a Settled settlement can never return to Pending or Available or change the settlement.
@@ -1828,22 +1837,25 @@ flowchart LR
 - defect (code: backend/src/modules/cod/cod-records.service.ts:760-830): setStatus allows paid_out -> pending/available.
 - Verification: Finance database suite (gate backend-db, FIN-0007): settle a settlement, then try every COD-changing path; all refused; settlement totals unchanged; history rows present.
 - Test (integration, gate backend-db, test:integration:finance): `backend/src/integration-tests/finance/finance-m10a.cases.ts`: FIN-0105 settling settles and locks its CODs; no COD path changes them afterwards
+- Test (integration, gate backend-db, test:integration:finance): `backend/src/integration-tests/finance/finance-m10b.cases.ts`: FIN-0095 FIN-0105 FIN-0106 a removed line is ready to settle again; settling settles the COD and the cycle, never again eligible
+- Test (e2e, gate e2e): `frontend/e2e/flows/m10b-draft-builder.spec.ts`: FIN-0105 FIN-0128 FIN-0141 an item added from the panel is settled: the COD links to the settlement and the client sees the order line
 - Notes: Later business events on a settled COD (return, revert, correction) are handled by FIN-0099 (D-003) and Q-04.
 
 ### FIN-0106 Available -> Pending while the COD is in a Draft or Issued settlement
 
-- Kind / status: leaf · in-progress · missing
+- Kind / status: leaf · done · missing
 - Parent: FIN-0090
 - Why it matters: Staff may move Available back to Pending (R-011) but only Available COD is eligible (R-063).
 - Expected behaviour: Per D-011: while the COD is on a non-removed line of a Draft or Issued settlement, Available -> Pending is refused with a message naming the settlement; after the admin removes the line (freeing the COD) the change is allowed.
 - Depends on: FIN-0095, FIN-0043
 - Affects: SVC.cod, SVC.settlements, ADMIN.cod
-- Decisions: D-011, D-070
+- Decisions: D-011, D-070, D-109
 - requirement (owner: TARGET.md R-011): Pending <-> Available in either direction by authorized staff.
 - requirement (owner: TARGET.md Q-22, DECISIONS.md D-011 (approved)): Refused until the admin removes the line from that settlement.
 - Verification: Finance database suite (gate backend-db, FIN-0007): COD on a draft line and on an issued line, change to Pending.
 - Test (unit, gate backend): `backend/src/modules/settlements/settlements.m10a.unit.spec.ts`: FIN-0106 Available -> Pending is refused while the COD is on a Draft or Issued settlement
 - Test (integration, gate backend-db, test:integration:finance): `backend/src/integration-tests/finance/finance-m10a.cases.ts`: FIN-0106 Available -> Pending is refused while the COD is on a Draft or Issued settlement; after removal it works
+- Test (integration, gate backend-db, test:integration:finance): `backend/src/integration-tests/finance/finance-m10b.cases.ts`: FIN-0095 FIN-0105 FIN-0106 a removed line is ready to settle again; settling settles the COD and the cycle, never again eligible
 
 ### FIN-0110 Client settlement request
 
@@ -1905,7 +1917,7 @@ flowchart LR
 
 ### FIN-0121 Finance dashboard without double counting
 
-- Kind / status: leaf · in-progress · missing
+- Kind / status: leaf · done · missing
 - Parent: FIN-0120
 - Why it matters: Owes/owed totals, available vs pending COD, unpaid subscriptions, drafts/issued table.
 - Expected behaviour: Every figure drills down to the items that make it; pending never counted as available.
@@ -1975,15 +1987,15 @@ flowchart LR
 
 ### FIN-0218 Settlement export (admin and client)
 
-- Kind / status: leaf · in-progress · missing
+- Kind / status: leaf · done · missing
 - Parent: FIN-0122
 - Why it matters: The owner wants settlements exportable (P9, Q-35).
 - Expected behaviour: Admins export any settlement and clients export their Issued and Settled settlements; the export reconciles to the on-screen totals; a client export never contains carrier cost or margin.
 - Depends on: FIN-0125, FIN-0141
 - Affects: ADMIN.settlements, CLIENT.settlements, API.client-settlements
-- Decisions: D-101
+- Decisions: D-101, D-109
 - requirement (owner: TARGET.md Q-35 (answered, owner P9, 2026-12-02)): Add settlement export.
-- assumption (uncertain): Formats: Excel (the app already reads and writes Excel) and a printable PDF view; confirmed at M11 start.
+- requirement (owner: DECISIONS.md D-101 (approved)): Formats: Excel (CSV on request) and a printable view the browser prints or saves as PDF.
 - Verification: Unit test of the export content (gate backend) + browser download check in both portals.
 - Test (unit, gate backend): `backend/src/modules/settlements/settlements.m11.unit.spec.ts`: FIN-0218 the client export has no carrier cost or margin; the admin export does; FIN-0218 the export rows and summary equal the statement net
 - Test (integration, gate backend-db, test:integration:finance): `backend/src/integration-tests/finance/finance-m11.cases.ts`: FIN-0141 FIN-0142 FIN-0218 the client statement and export equal the admin net in the client sign
@@ -2022,13 +2034,13 @@ flowchart LR
 
 ### FIN-0128 Admin COD page per target
 
-- Kind / status: leaf · in-progress · partial
+- Kind / status: leaf · done · partial
 - Parent: FIN-0120
 - Why it matters: List exists; missing confirmation, invalid-COD flag, original/current clarity; offers a manual Paid out.
 - Expected behaviour: Filters (client, order, status, dates); original and current; Pending <-> Available only, with confirmation; no Paid out action; a settled COD shows its settlement (link) and offers no status change; invalid COD flagged and excluded from totals.
 - Depends on: FIN-0043, FIN-0049, FIN-0054, FIN-0105
 - Affects: ADMIN.cod, API.cod
-- Decisions: D-103
+- Decisions: D-103, D-109
 - requirement (owner: TARGET.md R-112): COD page contents.
 - requirement (owner: TARGET.md R-017): The COD page reflects the settlement relationship instead of a manual Paid out.
 - capability (code: frontend/src/pages/OmsCodReturnsPages.tsx): List with filters, export, adjustments, bulk status.
@@ -2036,6 +2048,7 @@ flowchart LR
 - Test (integration, gate backend-db, test:integration:finance): `backend/src/integration-tests/finance/finance-m11.cases.ts`: FIN-0128 FIN-0123 a settled COD links to its settlement, Invalid COD is out of the total, list totals match
 - Test (unit, gate frontend): `frontend/src/components/finance/m11-settlement-statement.unit.spec.tsx`: FIN-0128 the COD page links settled COD and flags Invalid COD
 - Test (e2e, gate e2e): `frontend/e2e/flows/m11-settlement-pages.spec.ts`: FIN-0128 the COD page has a Settled card and the dashboard opens it filtered
+- Test (e2e, gate e2e): `frontend/e2e/flows/m10b-draft-builder.spec.ts`: FIN-0105 FIN-0128 FIN-0141 an item added from the panel is settled: the COD links to the settlement and the client sees the order line
 
 ### FIN-0129 Admin billing page: plans list and edit
 
@@ -2072,14 +2085,14 @@ flowchart LR
 
 ### FIN-0141 Client settlements list and detail (Issued and Settled only)
 
-- Kind / status: leaf · in-progress · missing
+- Kind / status: leaf · done · missing
 - Parent: FIN-0140
 - Why it matters: Clients must never see drafts.
 - Expected behaviour: Totals, status, date, COD, fees, net, payment reference, breakdown; no actions.
 - Depends on: FIN-0098
 - Needed by: FIN-0218, FIN-0142
 - Affects: CLIENT.settlements, API.client-settlements
-- Decisions: D-100, D-104, D-105
+- Decisions: D-100, D-104, D-105, D-109
 - requirement (owner: TARGET.md R-121): Issued and Settled only, client sign convention, no actions.
 - requirement (owner: TARGET.md Q-36 (answered, owner P9, 2026-12-02)): Yes: in-app notification when a settlement is Issued and when it is Settled.
 - Verification: Finance database suite (gate backend-db, FIN-0007): a draft is never returned to a client token + page test.
@@ -2087,16 +2100,17 @@ flowchart LR
 - Test (integration, gate backend-db, test:integration:finance): `backend/src/integration-tests/finance/finance-m11.cases.ts`: FIN-0141 Q-36 issuing and settling each write one notification to the client company; FIN-0141 FIN-0142 FIN-0218 the client statement and export equal the admin net in the client sign
 - Test (unit, gate client-frontend): `client-frontend/src/lib/m11-client-settlements.unit.spec.tsx`: FIN-0141 the Settlements menu exists for both client roles and is gated by the server switch; FIN-0141 Q-36 a settlement notification opens the settlement
 - Test (e2e, gate e2e): `frontend/e2e/flows/m11-settlement-pages.spec.ts`: FIN-0141 FIN-0142 Q-36 the client is notified on issue and sees the same net with its own sign
+- Test (e2e, gate e2e): `frontend/e2e/flows/m10b-draft-builder.spec.ts`: FIN-0105 FIN-0128 FIN-0141 an item added from the panel is settled: the COD links to the settlement and the client sees the order line
 
 ### FIN-0142 Client statement views reconcile like the admin views
 
-- Kind / status: leaf · in-progress · missing
+- Kind / status: leaf · done · missing
 - Parent: FIN-0140
 - Why it matters: Same numbers both sides (R-131).
 - Expected behaviour: Same view model as FIN-0125 minus carrier cost and margin, client sign.
 - Depends on: FIN-0141
 - Affects: CLIENT.settlements
-- Decisions: D-100
+- Decisions: D-100, D-109
 - requirement (owner: TARGET.md R-130, R-131): Separate tables and reconciling views.
 - Verification: Unit test shared with FIN-0125.
 - Test (unit, gate backend): `backend/src/modules/settlements/settlements.m11.unit.spec.ts`: FIN-0142 the client sees the same net with the opposite sign
