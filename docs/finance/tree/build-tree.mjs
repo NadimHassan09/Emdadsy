@@ -369,7 +369,10 @@ const TESTS = {
     ]),
   ],
   'FIN-0216': [
-    u7(['FIN-0216 staff may cancel a Delivered order; a returned or failed delivery order may not']),
+    u7([
+      'FIN-0216 staff may cancel a Delivered order; a returned or failed delivery order may not',
+      'FIN-0216 a cancelled Delivered order has no revert target, even when earlier events name one',
+    ]),
     db7(['FIN-0216 staff cancel a Delivered order (stock waits, COD invalidated); a client may not']),
     fe7(['FIN-0216 a Delivered order is cancelled one at a time, with a warning naming the COD']),
     flow7(['FIN-0216 FIN-0204 a Delivered order is cancelled with a COD warning; its stock waits until "Goods are back"']),

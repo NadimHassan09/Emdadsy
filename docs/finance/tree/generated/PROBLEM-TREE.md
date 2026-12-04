@@ -1390,7 +1390,7 @@ flowchart LR
 - requirement (owner: TARGET.md Q-29 (answered, owner P9, 2026-12-02)): Cancel a Delivered order with "Are you sure?", as long as it is not settled.
 - capability (test: finance-m7.cases.ts: FIN-0216 FIN-0204 an order on a Draft settlement cannot be cancelled until its line is removed): On a Draft or Issued settlement the cancel is refused until the lines are removed (D-094, delegated, by analogy with D-011).
 - Verification: Finance database suite (gate backend-db, FIN-0007): cancel Delivered (COD invalidated), refused on Settled, refused on Issued until removed.
-- Test (unit, gate backend): `backend/src/modules/oms/m7-cancellation.unit.spec.ts`: FIN-0216 staff may cancel a Delivered order; a returned or failed delivery order may not
+- Test (unit, gate backend): `backend/src/modules/oms/m7-cancellation.unit.spec.ts`: FIN-0216 staff may cancel a Delivered order; a returned or failed delivery order may not; FIN-0216 a cancelled Delivered order has no revert target, even when earlier events name one
 - Test (integration, gate backend-db, test:integration:finance): `backend/src/integration-tests/finance/finance-m7.cases.ts`: FIN-0216 staff cancel a Delivered order (stock waits, COD invalidated); a client may not
 - Test (unit, gate frontend): `frontend/src/components/oms/m7-cancellation.unit.spec.tsx`: FIN-0216 a Delivered order is cancelled one at a time, with a warning naming the COD
 - Test (e2e, gate e2e): `frontend/e2e/flows/m7-cancellation.spec.ts`: FIN-0216 FIN-0204 a Delivered order is cancelled with a COD warning; its stock waits until "Goods are back"

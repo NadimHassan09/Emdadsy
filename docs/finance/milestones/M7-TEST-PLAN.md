@@ -50,7 +50,7 @@ Decisions: D-006, D-011, D-012, D-013, D-015 (owner); D-090 to D-098 (delegated,
 | 7b | Admin, OMS Orders, open the live-shipment banner | Read the row | Carrier cost shown as "needs review" (or "unknown"), never charged automatically (FIN-0186) |
 | 8 | same | **Goods are back** | Stock restored; **Mark shipment handled** removes it from the list |
 | 9 | Admin, OMS Orders | Select two orders -> **Cancel** with one reason | Both cancelled with that reason |
-| 10 | Admin, outbound order page | Cancel the outbound of an approved OMS order | OMS order cancelled; reason names the outbound order and the user |
+| 10 | Admin, Outbound orders list | Row action **Cancel order** on the outbound of an approved OMS order | OMS order cancelled; reason names the outbound order and the user |
 | 11 | Client portal, waiting order | **Confirm** | "Are you sure?" first; **Yes** confirms |
 | 12 | Client portal | Cancel a waiting order ("Are you sure?", reason optional) -> **Undo cancel** | Back to Waiting; a staff-cancelled order offers no undo |
 | 13 | Admin, order page as a finance user (M6 row 10 again) | Open a dispatched order's carrier events | The events list loads (D-098); the switch and **Mark as reviewed** are not shown |

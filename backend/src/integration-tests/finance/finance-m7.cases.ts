@@ -421,6 +421,11 @@ export function m7Cases(prisma: PrismaClient): Case[] {
           assert.equal(r.codStatusBefore, 'available');
           assert.equal((await prisma.codRecord.findUniqueOrThrow({ where: { id: f.codId! } })).status, 'invalidated');
           assert.equal((await movements(f, 'return_receive')).length, 0);
+
+          // D-094: a cancelled Delivered order is not reverted.
+          assert.equal((await orders.findById(f.orderId, await staff())).canRevertCancel, false);
+          await refused(orders.revertCancel(f.orderId, await staff(), { reason: 'customer wants it after all' }), 409);
+          assert.equal((await prisma.omsOrder.findUniqueOrThrow({ where: { id: f.orderId } })).status, 'cancelled');
         });
       },
     },

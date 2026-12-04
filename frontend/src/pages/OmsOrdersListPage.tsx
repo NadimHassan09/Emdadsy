@@ -1353,7 +1353,7 @@ export function OmsOrdersListPage() {
             header: isArabic ? 'سبب الإلغاء' : 'Cancellation reason',
             accessor: (row: OmsOrderListItem) => (
               <span className="block max-w-[240px] truncate text-sm" title={row.cancellationReason ?? ''} data-testid="cancellation-reason-cell">
-                {row.cancellationReason ?? (isArabic ? 'السبب غير مسجّل' : 'Reason not recorded')}
+                {row.status === 'cancelled' ? (row.cancellationReason ?? (isArabic ? 'السبب غير مسجّل' : 'Reason not recorded')) : '—'}
               </span>
             ),
           },

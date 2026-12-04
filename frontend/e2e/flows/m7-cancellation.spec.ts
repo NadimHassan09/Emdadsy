@@ -78,6 +78,7 @@ test.describe('M7 cancellation and revert (browser)', () => {
     const cod = await api<any>(request, 'GET', `/cod/by-order/${order.orderId}`);
     expect(cod.status).toBe('invalidated');
     await expect(page.getByTestId('cancellation-stock')).toContainText('The goods are with the customer.');
+    await expect(page.getByTestId('revert-cancel')).toHaveCount(0);
 
     await page.getByTestId('goods-are-back').click();
     await page.getByTestId('goods-are-back-continue').click();
@@ -93,6 +94,19 @@ test.describe('M7 cancellation and revert (browser)', () => {
     const ctx = await browser.newContext({ baseURL: CLIENT_URL, viewport: { width: 1600, height: 1000 } });
     const client = await ctx.newPage();
     await loginClient(client);
+
+    // Row 11: Confirm asks "Are you sure?" first, and accepting confirms.
+    const confirmMe = await createWaitingOrder(request);
+    await client.goto(`/ecommerce-orders/${confirmMe.orderId}`);
+    let asked = '';
+    client.once('dialog', (d) => {
+      asked = d.message();
+      void d.accept();
+    });
+    await client.getByRole('button', { name: 'Confirm order' }).click();
+    await expect.poll(async () => (await api<any>(request, 'GET', `/oms/orders/${confirmMe.orderId}`)).status).toBe('confirmed_waiting_for_admin_approval');
+    expect(asked).toContain('Are you sure you want to confirm this order?');
+
     await client.goto(`/ecommerce-orders/${own.orderId}`);
     await client.getByTestId('client-cancel-order').click();
     await expect(client.getByTestId('client-cancel-confirm-panel')).toContainText('Are you sure you want to cancel this order?');

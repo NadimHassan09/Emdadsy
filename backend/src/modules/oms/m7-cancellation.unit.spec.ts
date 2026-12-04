@@ -14,11 +14,18 @@ import {
   revertBlockers,
   stockStateOnCancel,
 } from './oms-cancellation.rules';
+import { resolvePreviousOmsStatus } from './oms-cancel-revert';
 import { assertOmsTransition } from './oms-order-transitions';
 
 const S = OmsOrderStatus;
 
 describe('Milestone 7 cancellation rules', () => {
+  it('FIN-0216 a cancelled Delivered order has no revert target, even when earlier events name one', () => {
+    const events = [{ eventType: 'oms.ready_to_ship' }, { eventType: 'oms.cancelled' }];
+    expect(resolvePreviousOmsStatus({ cancelledFromStatus: OmsOrderStatus.delivered, events })).toBeNull();
+    expect(resolvePreviousOmsStatus({ cancelledFromStatus: null, events })).toBe(OmsOrderStatus.ready_to_ship);
+  });
+
   it('FIN-0181 a staff cancel without a reason (or with fewer than 3 characters) is refused', () => {
     for (const raw of [undefined, null, '', '   ', 'ab', ' a ']) {
       expect(() => normalizeCancelReason(raw, true)).toThrow(BadRequestException);

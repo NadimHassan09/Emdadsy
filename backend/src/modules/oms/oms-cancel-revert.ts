@@ -112,6 +112,8 @@ function statusFromEvent(event: CancelTimelineEvent): OmsOrderStatus | null {
  * 1) cancelledFromStatus if restorable
  * 2) last high-confidence event immediately before cancel
  * 3) null — caller must refuse
+ * D-094: an order that was Delivered when cancelled has no revert target at all; earlier events
+ * must not send it back to an earlier stage.
  */
 export function resolvePreviousOmsStatus(params: {
   cancelledFromStatus?: OmsOrderStatus | null;
@@ -120,6 +122,7 @@ export function resolvePreviousOmsStatus(params: {
   if (isRestorableOmsStatus(params.cancelledFromStatus ?? null)) {
     return params.cancelledFromStatus!;
   }
+  if (params.cancelledFromStatus === OmsOrderStatus.delivered) return null;
 
   const events = params.events ?? [];
   const cancelIdx = [...events]

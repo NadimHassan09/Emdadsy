@@ -5637,7 +5637,8 @@ window.PROBLEM_TREE = {
      "kind": "unit",
      "gate": "backend",
      "cases": [
-      "FIN-0216 staff may cancel a Delivered order; a returned or failed delivery order may not"
+      "FIN-0216 staff may cancel a Delivered order; a returned or failed delivery order may not",
+      "FIN-0216 a cancelled Delivered order has no revert target, even when earlier events name one"
      ]
     },
     {
