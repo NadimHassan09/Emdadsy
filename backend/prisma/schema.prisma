@@ -3514,3 +3514,107 @@ model FinanceMissingValue {
   @@index([companyId, status], map: "idx_finance_missing_values_company_status")
   @@map("finance_missing_values")
 }
+
+/// M1-09: Encrypted AI provider credentials & priority ordering for AI Reports.
+model AiProviderConfig {
+  id               String    @id @default(uuid()) @db.Uuid
+  providerType     String    @map("provider_type") @db.VarChar(32)
+  displayName      String    @map("display_name") @db.VarChar(120)
+  protocol         String    @default("openai_compatible") @db.VarChar(32)
+  baseUrl          String?   @map("base_url") @db.Text
+  model            String    @db.VarChar(160)
+  /// AES-256-GCM encrypted secret; never returned decrypted to clients.
+  encryptedApiKey  String?   @map("encrypted_api_key") @db.Text
+  apiKeyMasked     String?   @map("api_key_masked") @db.VarChar(64)
+  hasApiKey        Boolean   @default(false) @map("has_api_key")
+  priority         Int       @default(0)
+  enabled          Boolean   @default(true)
+  timeoutMs        Int       @default(45000) @map("timeout_ms")
+  lastTestAt       DateTime? @map("last_test_at") @db.Timestamptz(6)
+  lastTestStatus   String?   @map("last_test_status") @db.VarChar(16)
+  lastTestError    String?   @map("last_test_error") @db.Text
+  discoveredModels Json?     @map("discovered_models") @db.JsonB
+  createdBy        String?   @map("created_by") @db.Uuid
+  updatedBy        String?   @map("updated_by") @db.Uuid
+  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@index([enabled, priority], map: "idx_ai_provider_configs_enabled_priority")
+  @@map("ai_provider_configs")
+}
+
+/// M1-09: Reusable administrator-created AI report templates (structured allowlisted specs, never raw SQL).
+model AiReportTemplate {
+  id                 String   @id @default(uuid()) @db.Uuid
+  companyId          String?  @map("company_id") @db.Uuid
+  name               String   @db.VarChar(160)
+  description        String?  @db.Text
+  instructions       String   @db.Text
+  querySpecJson      Json     @map("query_spec_json") @db.JsonB
+  defaultFiltersJson Json?    @map("default_filters_json") @db.JsonB
+  supportedFormats   Json     @default("[\"pdf\",\"xlsx\",\"csv\"]") @map("supported_formats") @db.JsonB
+  preferredFormat    String   @default("pdf") @map("preferred_format") @db.VarChar(16)
+  source             String   @default("manual") @db.VarChar(24)
+  createdBy          String?  @map("created_by") @db.Uuid
+  updatedBy          String?  @map("updated_by") @db.Uuid
+  createdAt          DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@index([companyId, createdAt], map: "idx_ai_report_templates_company_created")
+  @@map("ai_report_templates")
+}
+
+/// M1-09: History and stored file metadata for generated AI reports (with retention TTL).
+model AiReportRun {
+  id              String    @id @default(uuid()) @db.Uuid
+  companyId       String?   @map("company_id") @db.Uuid
+  requestedBy     String    @map("requested_by") @db.Uuid
+  requestedByName String?   @map("requested_by_name") @db.VarChar(160)
+  sourceType      String    @map("source_type") @db.VarChar(24)
+  builtinKey      String?   @map("builtin_key") @db.VarChar(64)
+  templateId      String?   @map("template_id") @db.Uuid
+  chatSessionId   String?   @map("chat_session_id") @db.Uuid
+  title           String    @db.VarChar(200)
+  outputFormat    String    @map("output_format") @db.VarChar(16)
+  status          String    @default("pending") @db.VarChar(24)
+  providerId      String?   @map("provider_id") @db.Uuid
+  providerType    String?   @map("provider_type") @db.VarChar(32)
+  providerName    String?   @map("provider_name") @db.VarChar(120)
+  model           String?   @db.VarChar(160)
+  querySpecJson   Json?     @map("query_spec_json") @db.JsonB
+  filtersJson     Json?     @map("filters_json") @db.JsonB
+  rowCount        Int?      @map("row_count")
+  summaryText     String?   @map("summary_text") @db.Text
+  fileName        String?   @map("file_name") @db.VarChar(255)
+  filePath        String?   @map("file_path") @db.Text
+  fileSize        Int?      @map("file_size")
+  fileHash        String?   @map("file_hash") @db.VarChar(128)
+  mimeType        String?   @map("mime_type") @db.VarChar(128)
+  errorMessage    String?   @map("error_message") @db.Text
+  durationMs      Int?      @map("duration_ms")
+  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  completedAt     DateTime? @map("completed_at") @db.Timestamptz(6)
+  expiresAt       DateTime? @map("expires_at") @db.Timestamptz(6)
+
+  @@index([companyId, createdAt], map: "idx_ai_report_runs_company_created")
+  @@index([requestedBy, createdAt], map: "idx_ai_report_runs_user_created")
+  @@index([expiresAt], map: "idx_ai_report_runs_expires")
+  @@map("ai_report_runs")
+}
+
+/// M1-09: Multi-turn custom report design chat sessions (never executes queries until explicit Generate).
+model AiReportChatSession {
+  id              String   @id @default(uuid()) @db.Uuid
+  userId          String   @map("user_id") @db.Uuid
+  companyId       String?  @map("company_id") @db.Uuid
+  title           String?  @db.VarChar(200)
+  messagesJson    Json     @default("[]") @map("messages_json") @db.JsonB
+  draftSpecJson   Json?    @map("draft_spec_json") @db.JsonB
+  preferredFormat String   @default("pdf") @map("preferred_format") @db.VarChar(16)
+  readyToGenerate Boolean  @default(false) @map("ready_to_generate")
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@index([userId, updatedAt], map: "idx_ai_report_chat_sessions_user_updated")
+  @@map("ai_report_chat_sessions")
+}

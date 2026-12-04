@@ -1,312 +1,515 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useState } from 'react';
+import { Link } from 'react-router-dom';
+import { Alert, Badge, Card } from '@ds';
 
-import { Alert } from '@ds';
-
-import { TextField } from '../TextField';
 import { useToast } from '../ToastProvider';
+
+import {
+  AiReportsApi,
+  type AiReportRunItem,
+  type CustomReportTemplate,
+} from '../../api/ai-reports';
 import { useAuth } from '../../auth/AuthContext';
 import { useDefaultWarehouseId } from '../../hooks/useDefaultWarehouse';
-import { buildInitialReportFilters, useReportFramework } from '../../lib/reports/framework';
-import type { ReportCatalogId } from '../../lib/reports/report-catalog';
-import type { ReportChartKind } from '../../lib/reports/types';
-import { ReportChartPanel } from './ReportChartPanel';
-import { ReportFiltersPanel } from './ReportFiltersPanel';
-import { ReportKpiGrid } from './ReportKpiGrid';
-import { ReportPageTemplate } from './ReportPageTemplate';
-import { ReportPivotPanel } from './ReportPivotPanel';
-import { ReportPreviewTable } from './ReportPreviewTable';
+import {
+  canGenerateAiReports,
+  canManageAiApiKeys,
+  formatBytes,
+  formatDurationMs,
+} from '../../lib/m1-09-ai-reports-helpers';
+import { Button } from '../Button';
+import { ConfirmModal } from '../ConfirmModal';
+import { CreateTemplateModal } from './CreateTemplateModal';
+import { GenerateReportModal } from './GenerateReportModal';
 
-function t(label: string, isArabic: boolean): string {
-  if (!isArabic) return label;
-  const ar: Record<string, string> = {
-    'Date from': 'من تاريخ',
-    'Date to': 'إلى تاريخ',
-    Generate: 'إنشاء',
-    'Export CSV': 'تصدير CSV',
-    'Export Excel': 'تصدير Excel',
-    List: 'قائمة',
-    Graph: 'رسم',
-    Pivot: 'محوري',
-    'Group by': 'تجميع حسب',
-    Bar: 'أعمدة',
-    Line: 'خط',
-    Pie: 'دائري',
-    Filters: 'فلاتر',
-    'Report workspace': 'مساحة التقرير',
-    'Generate a report to preview results.': 'أنشئ تقريراً لمعاينة النتائج.',
-    'Server-side reporting': 'تقارير من الخادم',
-    'Paginated preview and export — no bulk client fetch.':
-      'معاينة مقسمة وتصدير من الخادم — بدون تحميل ضخم في المتصفح.',
-    'No rows match the current filters.': 'لا توجد صفوف مطابقة للفلاتر الحالية.',
-    'Served from server cache.': 'نتيجة من ذاكرة التخزين المؤقت للخادم.',
-    None: 'بدون',
-  };
-  return ar[label] ?? label;
+interface ReportWorkspaceProps {
+  isArabic: boolean;
 }
 
-type Props = {
-  reportId: ReportCatalogId;
-  isArabic?: boolean;
-};
+const QK_TEMPLATES = ['ai-reports', 'templates'] as const;
+const QK_RUNS = ['ai-reports', 'runs'] as const;
+const QK_SCHEMA = ['ai-reports', 'schema'] as const;
+const QK_STATUS = ['ai-reports', 'provider-status'] as const;
 
-export function ReportWorkspace({ reportId, isArabic = false }: Props) {
+export function ReportWorkspace({ isArabic }: ReportWorkspaceProps) {
+  const t = (en: string, ar: string) => (isArabic ? ar : en);
   const toast = useToast();
-  const tr = (label: string) => t(label, isArabic);
   const { user } = useAuth();
-  const { warehouseId, warehouses, isLoading: warehouseLoading } = useDefaultWarehouseId();
-  const [filtersOpen, setFiltersOpen] = useState(true);
-  const [chartKind, setChartKind] = useState<ReportChartKind>('bar');
+  const qc = useQueryClient();
+  const { warehouseId } = useDefaultWarehouseId();
 
-  const fw = useReportFramework({
-    reportId,
-    defaultWarehouseId: warehouseId,
-    userRole: user?.role,
-    isArabic,
+  const canGenerate = canGenerateAiReports(user?.role);
+  const canManageKeys = canManageAiApiKeys(user?.role);
+
+  const [genOpen, setGenOpen] = useState(false);
+  const [genInitial, setGenInitial] = useState<
+    { mode: 'template'; key: string } | { mode: 'custom' } | null
+  >(null);
+
+  const [tplModalOpen, setTplModalOpen] = useState(false);
+  const [editingTpl, setEditingTpl] = useState<CustomReportTemplate | null>(null);
+  const [deleteTplTarget, setDeleteTplTarget] = useState<CustomReportTemplate | null>(null);
+  const [deleteRunTarget, setDeleteRunTarget] = useState<AiReportRunItem | null>(null);
+
+  const statusQuery = useQuery({
+    queryKey: QK_STATUS,
+    queryFn: AiReportsApi.providerStatus,
   });
 
-  const { report, serverData } = fw;
+  const templatesQuery = useQuery({
+    queryKey: QK_TEMPLATES,
+    queryFn: AiReportsApi.listTemplates,
+  });
 
-  useEffect(() => {
-    fw.applyPatch(buildInitialReportFilters(reportId));
-    fw.setViewMode(report.defaultView);
-    setChartKind(report.defaultChartKind ?? 'bar');
-    fw.setHasGenerated(false);
-    fw.setGenerationError(null);
-    fw.setPage(1);
-  }, [reportId, report.defaultView, report.defaultChartKind]);
+  const runsQuery = useQuery({
+    queryKey: QK_RUNS,
+    queryFn: () => AiReportsApi.listRuns(50),
+  });
 
-  useEffect(() => {
-    if (warehouseId && !fw.draftFilters.warehouseId) {
-      fw.setDraft({ warehouseId });
-    }
-  }, [warehouseId, fw.draftFilters.warehouseId, fw.setDraft]);
+  const schemaQuery = useQuery({
+    queryKey: QK_SCHEMA,
+    queryFn: AiReportsApi.schema,
+    enabled: tplModalOpen,
+    staleTime: 10 * 60_000,
+  });
 
-  useEffect(() => {
-    if (serverData.error) {
-      fw.setGenerationError(serverData.error);
-    }
-  }, [serverData.error, fw.setGenerationError]);
+  const createTplMut = useMutation({
+    mutationFn: AiReportsApi.createTemplate,
+    onSuccess: () => {
+      toast.success(t('Report template created.', 'تم إنشاء قالب التقرير.'));
+      setTplModalOpen(false);
+      setEditingTpl(null);
+      void qc.invalidateQueries({ queryKey: QK_TEMPLATES });
+    },
+    onError: (e: Error) => toast.error(e.message),
+  });
 
-  const showDateRange = report.filterKeys.includes('dateRange');
-  const showGroupBy = report.filterKeys.includes('groupBy') && report.groupByOptions?.length;
+  const updateTplMut = useMutation({
+    mutationFn: ({ id, body }: { id: string; body: Parameters<typeof AiReportsApi.updateTemplate>[1] }) =>
+      AiReportsApi.updateTemplate(id, body),
+    onSuccess: () => {
+      toast.success(t('Report template updated.', 'تم تحديث قالب التقرير.'));
+      setTplModalOpen(false);
+      setEditingTpl(null);
+      void qc.invalidateQueries({ queryKey: QK_TEMPLATES });
+    },
+    onError: (e: Error) => toast.error(e.message),
+  });
 
-  const chartRows = useMemo(() => {
-    if (!fw.appliedFilters.groupBy.trim()) return serverData.rows;
-    const labelKey = report.chartLabelKey ?? 'group';
-    const valueKey = report.chartValueKey ?? 'total';
-    return serverData.rows.map((row) => ({
-      ...row,
-      [labelKey]: row.group ?? row[labelKey],
-      [valueKey]: row.total ?? row[valueKey],
-    }));
-  }, [serverData.rows, fw.appliedFilters.groupBy, report.chartLabelKey, report.chartValueKey]);
+  const deleteTplMut = useMutation({
+    mutationFn: AiReportsApi.deleteTemplate,
+    onSuccess: () => {
+      toast.success(t('Report template deleted.', 'تم حذف قالب التقرير.'));
+      setDeleteTplTarget(null);
+      void qc.invalidateQueries({ queryKey: QK_TEMPLATES });
+    },
+    onError: (e: Error) => toast.error(e.message),
+  });
 
-  const handleGenerate = () => {
-    const result = fw.generate();
-    if (!result.ok) {
-      toast.error(result.error ?? tr('Select a warehouse or configure a default warehouse.'));
-      return;
-    }
-    toast.success(isArabic ? 'جارٍ تحميل التقرير من الخادم…' : 'Loading report from server…');
+  const deleteRunMut = useMutation({
+    mutationFn: AiReportsApi.deleteRun,
+    onSuccess: () => {
+      toast.success(t('Generated report removed.', 'تم حذف التقرير من السجل.'));
+      setDeleteRunTarget(null);
+      void qc.invalidateQueries({ queryKey: QK_RUNS });
+    },
+    onError: (e: Error) => toast.error(e.message),
+  });
+
+  const providerConfigured = Boolean(statusQuery.data?.configured);
+  const builtinReports = templatesQuery.data?.builtin ?? [];
+  const customTemplates = templatesQuery.data?.custom ?? [];
+  const runs = runsQuery.data ?? [];
+
+  const openGenerate = (
+    initial: { mode: 'template'; key: string } | { mode: 'custom' } | null = null,
+  ) => {
+    setGenInitial(initial);
+    setGenOpen(true);
   };
-
-  const handleExport = async (format: 'csv' | 'xls') => {
-    const result = await fw.exportReport(format);
-    if (result.ok) {
-      toast.success(
-        isArabic ? `تم التصدير (${format.toUpperCase()})` : `Export complete (${format.toUpperCase()})`,
-      );
-    } else if (result.error) {
-      toast.error(result.error);
-    }
-  };
-
-  if (!fw.permitted) {
-    return (
-      <Alert
-        variant="error"
-        compact
-        title={isArabic ? 'غير مصرح' : 'Not permitted'}
-        description={
-          isArabic
-            ? 'دورك لا يسمح بعرض هذا التقرير.'
-            : 'Your role is not permitted to view this report.'
-        }
-      />
-    );
-  }
 
   return (
-    <ReportPageTemplate
-      title={isArabic ? report.titleAr : report.title}
-      description={isArabic ? report.descriptionAr : report.description}
-      labels={{
-        filters: tr('Filters'),
-        list: tr('List'),
-        graph: tr('Graph'),
-        pivot: tr('Pivot'),
-        groupBy: tr('Group by'),
-        bar: tr('Bar'),
-        line: tr('Line'),
-        pie: tr('Pie'),
-        exportCsv: tr('Export CSV'),
-        exportExcel: tr('Export Excel'),
-        generate: tr('Generate'),
-        serverSideTitle: tr('Server-side reporting'),
-        serverSideDescription: tr('Paginated preview and export — no bulk client fetch.'),
-      }}
-      filtersOpen={filtersOpen}
-      onToggleFilters={() => setFiltersOpen((o) => !o)}
-      supportedViews={report.supportedViews}
-      viewMode={fw.viewMode}
-      onViewModeChange={fw.setViewMode}
-      chartKind={chartKind}
-      onChartKindChange={setChartKind}
-      showChartKind={fw.viewMode === 'graph'}
-      groupByControl={
-        showGroupBy ? (
-          <>
-            <span className="mx-1 h-5 w-px bg-border" aria-hidden />
-            <label className="flex items-center gap-2 text-xs text-text-body">
-              <span className="font-semibold uppercase tracking-wide">{tr('Group by')}</span>
-              <select
-                className="rounded-lg border border-border bg-surface-panel px-2 py-1.5 text-xs text-text-body"
-                value={fw.draftFilters.groupBy}
-                onChange={(e) => fw.setDraft({ groupBy: e.target.value })}
-              >
-                <option value="">{tr('None')}</option>
-                {report.groupByOptions!.map((o) => (
-                  <option key={o.value} value={o.value}>
-                    {isArabic ? o.labelAr : o.label}
-                  </option>
-                ))}
-              </select>
-            </label>
-          </>
-        ) : undefined
-      }
-      onExportCsv={() => void handleExport('csv')}
-      onExportExcel={() => void handleExport('xls')}
-      onGenerate={handleGenerate}
-      exportDisabled={!fw.hasGenerated || !!fw.exporting}
-      generateLoading={serverData.isLoading || warehouseLoading}
-      exportingCsv={fw.exporting === 'csv'}
-      exportingExcel={fw.exporting === 'xls'}
-      dateRangeFields={
-        showDateRange ? (
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            <TextField
-              label={tr('Date from')}
-              type="date"
-              value={fw.draftFilters.dateFrom}
-              onChange={(e) => fw.setDraft({ dateFrom: e.target.value })}
-            />
-            <TextField
-              label={tr('Date to')}
-              type="date"
-              value={fw.draftFilters.dateTo}
-              onChange={(e) => fw.setDraft({ dateTo: e.target.value })}
-            />
+    <div className="space-y-6">
+      {/* Header actions */}
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div>
+          <h2 className="text-lg font-semibold text-text-strong">
+            {t('AI Reports Workspace', 'مساحة عمل التقارير الذكية')}
+          </h2>
+          <p className="mt-1 text-sm text-text-muted">
+            {t(
+              'Generate built-in reports, design custom reports with the AI assistant, save reusable templates, and download PDF, Excel, or CSV files.',
+              'ولّد التقارير المدمجة، أو صمّم تقارير مخصصة عبر مساعد الذكاء الاصطناعي، واحفظ القوالب المتكررة وحمّلها بصيغ PDF أو Excel أو CSV.',
+            )}
+          </p>
+        </div>
+
+        {canGenerate ? (
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              variant="secondary"
+              onClick={() => {
+                setEditingTpl(null);
+                setTplModalOpen(true);
+              }}
+            >
+              {t('Create Report Template', 'إنشاء قالب تقرير')}
+            </Button>
+            <Button variant="primary" onClick={() => openGenerate(null)}>
+              {t('Generate Report', 'توليد تقرير')}
+            </Button>
           </div>
-        ) : undefined
-      }
-      filtersPanel={
-        <ReportFiltersPanel
-          report={report}
-          draft={fw.draftFilters}
-          onChange={(patch) => fw.setDraft(patch)}
-          onApply={handleGenerate}
-          onReset={() => {
-            fw.reset();
-            fw.applyPatch(buildInitialReportFilters(reportId));
-          }}
-          loading={serverData.isLoading}
-          isArabic={isArabic}
-          warehouses={warehouses}
-        />
-      }
-      kpiSection={
-        report.loadsWarehouseKpis ? (
-          <ReportKpiGrid
-            kpis={serverData.kpis.map((k) => ({
-              ...k,
-              labelAr: k.label,
-              hintAr: k.hint,
-            }))}
-            isArabic={isArabic}
-            loading={serverData.kpisLoading && !fw.hasGenerated}
-          />
-        ) : undefined
-      }
-      workspaceTitle={tr('Report workspace')}
-      generationError={fw.generationError}
-      cached={serverData.cached && fw.hasGenerated}
-      cachedLabel={tr('Served from server cache.')}
-    >
-      {fw.viewMode === 'table' && (
-        <ReportPreviewTable
-          reportId={reportId}
-          columns={report.columns}
-          rows={serverData.rows}
-          loading={serverData.isLoading}
-          empty={
-            fw.hasGenerated
-              ? tr('No rows match the current filters.')
-              : tr('Generate a report to preview results.')
-          }
-          isArabic={isArabic}
-          serverPagination={
-            fw.hasGenerated
-              ? {
-                  total: serverData.total,
-                  page: fw.page,
-                  pageSize: fw.pageSize,
-                  onPageChange: fw.setPage,
-                  onPageSizeChange: (size) => {
-                    fw.setPageSize(size);
-                    fw.setPage(1);
-                  },
-                  pageSizeOptions: [25, 50, 100, 200],
-                }
-              : undefined
+        ) : null}
+      </div>
+
+      {/* Active provider status banner */}
+      {!statusQuery.isLoading && !providerConfigured ? (
+        <Alert
+          variant="warning"
+          title={t('AI Provider Required', 'يلزم إعداد مزود ذكاء اصطناعي')}
+          description={
+            canManageKeys ? (
+              <span>
+                {t(
+                  'No active AI provider is configured yet. Add and test an API key in ',
+                  'لا يوجد مزود ذكاء اصطناعي مفعّل بعد. أضف واختبر مفتاح API من ',
+                )}
+                <Link to="/reports/api-keys" className="font-semibold underline">
+                  {t('API Keys', 'مفاتيح API')}
+                </Link>
+                .
+              </span>
+            ) : (
+              t(
+                'No active AI provider is configured yet. Ask a Super Admin to configure an API key under Reports → API Keys.',
+                'لا يوجد مزود ذكاء اصطناعي مفعّل بعد. اطلب من مدير النظام الأعلى إعداد مفتاح API في التقارير ← مفاتيح API.',
+              )
+            )
           }
         />
-      )}
+      ) : statusQuery.data?.defaultProvider ? (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border-subtle bg-surface-panel px-4 py-2.5 text-xs text-text-body">
+          <div className="flex items-center gap-2">
+            <Badge tone="success" size="xs">
+              {t('AI Ready', 'الذكاء الاصطناعي جاهز')}
+            </Badge>
+            <span>
+              {t('Primary provider:', 'المزود الأساسي:')}{' '}
+              <strong className="font-mono text-text-strong">
+                {statusQuery.data.defaultProvider}
+              </strong>
+            </span>
+          </div>
+          {canGenerate ? (
+            <button
+              type="button"
+              onClick={() => openGenerate({ mode: 'custom' })}
+              className="font-semibold text-brand-700 hover:underline dark:text-brand-300"
+            >
+              {t('Ask AI for a custom report →', 'اطلب تقريراً مخصصاً من الذكاء الاصطناعي ←')}
+            </button>
+          ) : null}
+        </div>
+      ) : null}
 
-      {fw.viewMode === 'graph' && report.supportedViews.includes('graph') && (
-        fw.hasGenerated ? (
-          chartRows.length > 0 ? (
-            <ReportChartPanel
-              report={report}
-              rows={chartRows}
-              isArabic={isArabic}
-              chartKind={chartKind}
-            />
-          ) : (
-            <Alert variant="info" compact description={tr('No rows match the current filters.')} />
-          )
-        ) : (
-          <Alert variant="info" compact description={tr('Generate a report to preview results.')} />
-        )
-      )}
+      {/* Generated Reports History */}
+      <section className="space-y-2.5">
+        <div className="flex items-center justify-between">
+          <h3 className="text-sm font-semibold text-text-strong">
+            {t('Generated Reports', 'التقارير المولّدة')} ({runs.length})
+          </h3>
+        </div>
 
-      {fw.viewMode === 'pivot' && report.supportedViews.includes('pivot') && (
-        fw.hasGenerated ? (
-          chartRows.length > 0 ? (
-            <ReportPivotPanel
-              report={report}
-              rows={chartRows}
-              filters={fw.appliedFilters}
-              columns={report.columns}
-              isArabic={isArabic}
-            />
+        <Card padding="none" className="overflow-hidden">
+          {runsQuery.isLoading ? (
+            <div className="p-6 text-center text-sm text-text-muted">
+              {t('Loading generated reports…', 'جاري تحميل سجل التقارير…')}
+            </div>
+          ) : runs.length === 0 ? (
+            <div className="p-8 text-center">
+              <i className="fa-solid fa-file-lines mb-2 text-2xl text-text-faint" aria-hidden="true" />
+              <p className="text-sm font-medium text-text-strong">
+                {t('No reports generated yet', 'لم يتم توليد أي تقارير بعد')}
+              </p>
+              <p className="mt-1 text-xs text-text-muted">
+                {t(
+                  'Click "Generate Report" to run a built-in report or describe a custom report to the AI assistant.',
+                  'اضغط "توليد تقرير" لتشغيل تقرير مدمج أو وصف تقرير مخصص لمساعد الذكاء الاصطناعي.',
+                )}
+              </p>
+            </div>
           ) : (
-            <Alert variant="info" compact description={tr('No rows match the current filters.')} />
-          )
+            <div className="overflow-x-auto">
+              <table className="w-full border-collapse text-sm">
+                <thead>
+                  <tr className="border-b border-border bg-surface-panel text-left text-xs font-semibold uppercase tracking-wide text-text-muted">
+                    <th className="px-4 py-3">{t('Report Name', 'اسم التقرير')}</th>
+                    <th className="px-4 py-3">{t('Type', 'النوع')}</th>
+                    <th className="px-4 py-3">{t('Format', 'الصيغة')}</th>
+                    <th className="px-4 py-3">{t('Status', 'الحالة')}</th>
+                    <th className="px-4 py-3">{t('Created', 'تاريخ الإنشاء')}</th>
+                    <th className="px-4 py-3 text-right">{t('Actions', 'إجراءات')}</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border-subtle">
+                  {runs.map((run) => (
+                    <tr key={run.id} className="hover:bg-surface-panel/60">
+                      <td className="px-4 py-3">
+                        <div className="font-medium text-text-strong">{run.title}</div>
+                        <div className="text-[11px] text-text-muted">
+                          {run.providerName ? `${run.providerName} (${run.model ?? ''})` : ''}
+                          {run.rowCount != null ? ` · ${run.rowCount} ${t('rows', 'صف')}` : ''}
+                          {run.fileSize ? ` · ${formatBytes(run.fileSize)}` : ''}
+                          {run.durationMs ? ` · ${formatDurationMs(run.durationMs)}` : ''}
+                        </div>
+                        {run.status === 'failed' && run.errorMessage ? (
+                          <div className="mt-0.5 text-[11px] text-status-error-fg">
+                            {run.errorMessage}
+                          </div>
+                        ) : null}
+                      </td>
+                      <td className="whitespace-nowrap px-4 py-3 text-xs capitalize text-text-body">
+                        {run.sourceType === 'builtin'
+                          ? t('Built-in', 'مدمج')
+                          : run.sourceType === 'template'
+                            ? t('Custom Template', 'قالب مخصص')
+                            : t('Custom AI Chat', 'محادثة ذكية')}
+                      </td>
+                      <td className="whitespace-nowrap px-4 py-3">
+                        <Badge tone="info" size="xs">
+                          {run.outputFormat.toUpperCase()}
+                        </Badge>
+                      </td>
+                      <td className="whitespace-nowrap px-4 py-3">
+                        <Badge
+                          tone={
+                            run.status === 'completed'
+                              ? 'success'
+                              : run.status === 'failed'
+                                ? 'danger'
+                                : 'warning'
+                          }
+                          size="xs"
+                        >
+                          {run.status === 'completed'
+                            ? t('Ready', 'جاهز')
+                            : run.status === 'failed'
+                              ? t('Failed', 'فشل')
+                              : t('Running', 'قيد التوليد')}
+                        </Badge>
+                      </td>
+                      <td className="whitespace-nowrap px-4 py-3 font-mono text-xs text-text-muted">
+                        {new Date(run.createdAt).toLocaleString()}
+                      </td>
+                      <td className="whitespace-nowrap px-4 py-3 text-right">
+                        <div className="inline-flex items-center gap-1.5">
+                          {run.status === 'completed' ? (
+                            <Button
+                              variant="secondary"
+                              size="sm"
+                              onClick={() =>
+                                void AiReportsApi.downloadRun(run.id, run.fileName ?? undefined).catch(
+                                  (err: Error) => toast.error(err.message),
+                                )
+                              }
+                            >
+                              {t('Download', 'تحميل')}
+                            </Button>
+                          ) : null}
+                          {canGenerate ? (
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              className="text-status-error-fg"
+                              onClick={() => setDeleteRunTarget(run)}
+                            >
+                              {t('Delete', 'حذف')}
+                            </Button>
+                          ) : null}
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </Card>
+      </section>
+
+      {/* My Custom Reports (Saved Templates) */}
+      <section className="space-y-2.5">
+        <div className="flex items-center justify-between">
+          <h3 className="text-sm font-semibold text-text-strong">
+            {t('My Custom Reports', 'تقاريري المخصصة')} ({customTemplates.length})
+          </h3>
+        </div>
+
+        {customTemplates.length === 0 ? (
+          <Card padding="md" className="text-xs text-text-muted">
+            {t(
+              'No custom report templates saved yet. Use "Create Report Template" or save a report from the Custom AI Assistant.',
+              'لا توجد قوالب تقارير مخصصة بعد. استخدم "إنشاء قالب تقرير" أو احفظ تقريراً من مساعد الذكاء الاصطناعي.',
+            )}
+          </Card>
         ) : (
-          <Alert variant="info" compact description={tr('Generate a report to preview results.')} />
-        )
-      )}
-    </ReportPageTemplate>
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {customTemplates.map((tpl) => (
+              <Card key={tpl.id} padding="md" className="flex flex-col justify-between gap-3">
+                <div>
+                  <div className="flex items-center justify-between gap-2">
+                    <h4 className="font-semibold text-text-strong">{tpl.name}</h4>
+                    <Badge tone="info" size="xs">
+                      {tpl.source === 'chat' ? t('From AI Chat', 'من المحادثة') : t('Manual', 'يدوي')}
+                    </Badge>
+                  </div>
+                  <p className="mt-1 line-clamp-2 text-xs text-text-muted">
+                    {tpl.description || tpl.instructions}
+                  </p>
+                </div>
+                {canGenerate ? (
+                  <div className="flex items-center justify-between border-t border-border-subtle pt-2.5">
+                    <Button
+                      variant="primary"
+                      size="sm"
+                      onClick={() => openGenerate({ mode: 'template', key: `custom:${tpl.id}` })}
+                    >
+                      {t('Generate', 'توليد')}
+                    </Button>
+                    <div className="flex items-center gap-1">
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => {
+                          setEditingTpl(tpl);
+                          setTplModalOpen(true);
+                        }}
+                      >
+                        {t('Edit', 'تعديل')}
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        className="text-status-error-fg"
+                        onClick={() => setDeleteTplTarget(tpl)}
+                      >
+                        {t('Delete', 'حذف')}
+                      </Button>
+                    </div>
+                  </div>
+                ) : null}
+              </Card>
+            ))}
+          </div>
+        )}
+      </section>
+
+      {/* Built-in Reports */}
+      <section className="space-y-2.5">
+        <h3 className="text-sm font-semibold text-text-strong">
+          {t('Built-in Reports', 'التقارير المدمجة')} ({builtinReports.length})
+        </h3>
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          {builtinReports.map((rep) => (
+            <Card key={rep.key} padding="md" className="flex flex-col justify-between gap-3">
+              <div>
+                <div className="flex items-center justify-between gap-2">
+                  <h4 className="font-semibold text-text-strong">
+                    {isArabic ? rep.nameAr : rep.name}
+                  </h4>
+                  <Badge tone="neutral" size="xs">
+                    {rep.category}
+                  </Badge>
+                </div>
+                <p className="mt-1 text-xs text-text-muted">
+                  {isArabic ? rep.descriptionAr : rep.description}
+                </p>
+              </div>
+              {canGenerate ? (
+                <div className="flex items-center justify-between border-t border-border-subtle pt-2.5">
+                  <span className="font-mono text-[11px] uppercase text-text-faint">
+                    {rep.supportedFormats.join(' · ')}
+                  </span>
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => openGenerate({ mode: 'template', key: `builtin:${rep.key}` })}
+                  >
+                    {t('Generate', 'توليد')}
+                  </Button>
+                </div>
+              ) : null}
+            </Card>
+          ))}
+        </div>
+      </section>
+
+      <GenerateReportModal
+        open={genOpen}
+        onClose={() => setGenOpen(false)}
+        builtinReports={builtinReports}
+        customTemplates={customTemplates}
+        defaultWarehouseId={warehouseId || ''}
+        initialSelection={genInitial}
+        providerConfigured={providerConfigured}
+        isArabic={isArabic}
+        onGenerated={() => void qc.invalidateQueries({ queryKey: QK_RUNS })}
+        onTemplateSaved={() => void qc.invalidateQueries({ queryKey: QK_TEMPLATES })}
+      />
+
+      <CreateTemplateModal
+        open={tplModalOpen}
+        onClose={() => {
+          setTplModalOpen(false);
+          setEditingTpl(null);
+        }}
+        schema={schemaQuery.data ?? []}
+        editing={editingTpl}
+        saving={createTplMut.isPending || updateTplMut.isPending}
+        isArabic={isArabic}
+        onSubmit={(payload) => {
+          if (editingTpl) {
+            updateTplMut.mutate({ id: editingTpl.id, body: payload });
+          } else {
+            createTplMut.mutate(payload);
+          }
+        }}
+      />
+
+      <ConfirmModal
+        open={Boolean(deleteTplTarget)}
+        title={t('Delete Report Template?', 'حذف قالب التقرير؟')}
+        confirmLabel={t('Delete', 'حذف')}
+        danger
+        loading={deleteTplMut.isPending}
+        onConfirm={() => {
+          if (deleteTplTarget) deleteTplMut.mutate(deleteTplTarget.id);
+        }}
+        onClose={() => setDeleteTplTarget(null)}
+      >
+        {t(
+          `Delete "${deleteTplTarget?.name ?? ''}"? Previously generated report files will remain in history.`,
+          `هل تريد حذف القالب "${deleteTplTarget?.name ?? ''}"؟ ستبقى التقارير المولّدة سابقاً في السجل.`,
+        )}
+      </ConfirmModal>
+
+      <ConfirmModal
+        open={Boolean(deleteRunTarget)}
+        title={t('Delete Generated Report?', 'حذف التقرير المولّد؟')}
+        confirmLabel={t('Delete', 'حذف')}
+        danger
+        loading={deleteRunMut.isPending}
+        onConfirm={() => {
+          if (deleteRunTarget) deleteRunMut.mutate(deleteRunTarget.id);
+        }}
+        onClose={() => setDeleteRunTarget(null)}
+      >
+        {t(
+          `Remove "${deleteRunTarget?.title ?? ''}" and delete its stored file?`,
+          `هل تريد حذف التقرير "${deleteRunTarget?.title ?? ''}" وملفه المخزن؟`,
+        )}
+      </ConfirmModal>
+    </div>
   );
 }

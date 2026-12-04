@@ -77,25 +77,8 @@ const TaskDetailPage          = lazyPage(() => import('./pages/TaskDetailPage'),
 const TaskExecutePage         = lazyPage(() => import('./pages/TaskExecutePage'),         'TaskExecutePage');
 const InternalTransferPage    = lazyPage(() => import('./pages/InternalTransferPage'),    'InternalTransferPage');
 const ReportsLayout                 = lazyPage(() => import('./pages/reports/ReportsLayout'),                 'ReportsLayout');
-const WarehouseAnalysisReportPage = lazyPage(() => import('./pages/reports/WarehouseAnalysisReportPage'), 'WarehouseAnalysisReportPage');
-const InventoryReportPage           = lazyPage(() => import('./pages/reports/InventoryReportPage'),           'InventoryReportPage');
-const ProductMovesReportPage        = lazyPage(() => import('./pages/reports/ProductMovesReportPage'),        'ProductMovesReportPage');
-const WorkerProductivityReportPage  = lazyPage(() => import('./pages/reports/OperationalReportPages'),      'WorkerProductivityReportPage');
-const OrderCycleTimeReportPage      = lazyPage(() => import('./pages/reports/OperationalReportPages'),      'OrderCycleTimeReportPage');
-const InboundAccuracyReportPage     = lazyPage(() => import('./pages/reports/OperationalReportPages'),      'InboundAccuracyReportPage');
-const OutboundFillRateReportPage    = lazyPage(() => import('./pages/reports/OperationalReportPages'),      'OutboundFillRateReportPage');
-const SlaComplianceReportPage       = lazyPage(() => import('./pages/reports/OperationalReportPages'),      'SlaComplianceReportPage');
-const StockAgingReportPage          = lazyPage(() => import('./pages/reports/InventoryIntelligenceReportPages'), 'StockAgingReportPage');
-const LotExpiryReportPage           = lazyPage(() => import('./pages/reports/InventoryIntelligenceReportPages'), 'LotExpiryReportPage');
-const CapacityUtilizationReportPage = lazyPage(() => import('./pages/reports/InventoryIntelligenceReportPages'), 'CapacityUtilizationReportPage');
-const ReturnRateReportPage          = lazyPage(() => import('./pages/reports/InventoryIntelligenceReportPages'), 'ReturnRateReportPage');
-const RevenueByClientReportPage     = lazyPage(() => import('./pages/reports/FinanceReportPages'),           'RevenueByClientReportPage');
-const ReceivablesAgingReportPage    = lazyPage(() => import('./pages/reports/FinanceReportPages'),           'ReceivablesAgingReportPage');
-const MerchantOrdersReportPage      = lazyPage(() => import('./pages/reports/OmsReportPages'),               'MerchantOrdersReportPage');
-const SalesReportPage               = lazyPage(() => import('./pages/reports/OmsReportPages'),               'SalesReportPage');
-const DeliveryReportPage            = lazyPage(() => import('./pages/reports/OmsReportPages'),               'DeliveryReportPage');
-const AllocationReportPage          = lazyPage(() => import('./pages/reports/OmsReportPages'),               'AllocationReportPage');
-const InventoryReservedReportPage   = lazyPage(() => import('./pages/reports/OmsReportPages'),               'InventoryReservedReportPage');
+const AiReportsPage                 = lazyPage(() => import('./pages/reports/AiReportsPage'),                 'AiReportsPage');
+const AiApiKeysPage                 = lazyPage(() => import('./pages/reports/AiApiKeysPage'),                 'AiApiKeysPage');
 const OmsCodPage                    = lazyPage(() => import('./pages/OmsCodReturnsPages'),                   'OmsCodPage');
 const OmsCodDetailPage              = lazyPage(() => import('./pages/OmsCodDetailPage'),                     'OmsCodDetailPage');
 const OmsReturnsPage                = lazyPage(() => import('./pages/OmsCodReturnsPages'),                   'OmsReturnsPage');
@@ -230,28 +213,11 @@ export const router = createBrowserRouter([
         path: 'reports',
         element: <ReportsLayout />,
         children: [
-          { index: true, element: <Navigate to="/reports/warehouse-analysis" replace /> },
-          { path: 'warehouse-analysis', element: <WarehouseAnalysisReportPage /> },
-          { path: 'inventory', element: <InventoryReportPage /> },
-          { path: 'product-moves', element: <ProductMovesReportPage /> },
-          { path: 'stock-aging', element: <StockAgingReportPage /> },
-          { path: 'lot-expiry', element: <LotExpiryReportPage /> },
-          { path: 'capacity-utilization', element: <CapacityUtilizationReportPage /> },
-          { path: 'return-rate', element: <ReturnRateReportPage /> },
-          { path: 'revenue-by-client', element: <RevenueByClientReportPage /> },
-          { path: 'receivables-aging', element: <ReceivablesAgingReportPage /> },
-          { path: 'worker-productivity', element: <WorkerProductivityReportPage /> },
-          { path: 'order-cycle-time', element: <OrderCycleTimeReportPage /> },
-          { path: 'inbound-accuracy', element: <InboundAccuracyReportPage /> },
-          { path: 'outbound-fill-rate', element: <OutboundFillRateReportPage /> },
-          { path: 'sla-compliance', element: <SlaComplianceReportPage /> },
+          { index: true, element: <AiReportsPage /> },
+          { path: 'api-keys', element: <AiApiKeysPage /> },
           { path: 'cod-report', element: omsCodReturnsRedirect('/oms/cod') },
-          { path: 'merchant-orders', element: <MerchantOrdersReportPage /> },
-          { path: 'sales-report', element: <SalesReportPage /> },
           { path: 'returns-report', element: omsCodReturnsRedirect('/oms/returns') },
-          { path: 'delivery-report', element: <DeliveryReportPage /> },
-          { path: 'allocation-report', element: <AllocationReportPage /> },
-          { path: 'inventory-reserved', element: <InventoryReservedReportPage /> },
+          { path: '*', element: <Navigate to="/reports" replace /> },
         ],
       },
       { path: 'clients', element: <ClientsPage /> },

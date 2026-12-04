@@ -65,6 +65,16 @@ const envSchema = z.object({
   BACKUP_GDRIVE_ROOT_FOLDER_NAME: z.string().min(1).optional(),
   BACKUP_GDRIVE_CONNECT_SUCCESS_URL: z.string().url().optional(),
   BACKUP_ENCRYPTION_KEY: z.string().min(16).optional(),
+  CREDENTIALS_ENCRYPTION_KEY: z.string().min(16).optional(),
+  // M1-09: AI Reports storage, retention & lightweight STT configuration
+  AI_REPORT_STORAGE_DIR: z.string().min(1).optional(),
+  AI_REPORT_RETENTION_DAYS: z.coerce.number().int().min(1).max(365).optional(),
+  AI_REPORT_MAX_STORED_FILES: z.coerce.number().int().min(10).max(5000).optional(),
+  AI_STT_MODE: z.enum(['hybrid', 'local', 'provider', 'disabled']).optional(),
+  AI_STT_ENDPOINT: z.string().url().optional(),
+  AI_STT_API_KEY: z.string().min(1).optional(),
+  AI_STT_MODEL_DIR: z.string().min(1).optional(),
+  AI_STT_MAX_AUDIO_BYTES: z.coerce.number().int().min(1024).max(25 * 1024 * 1024).optional(),
   BACKUP_GDRIVE_STARTUP_STRICT: z.enum(['true', 'false', '1', '0', 'yes', 'no', 'on', 'off']).optional(),
   CRON_LEADER_ENABLED: z.enum(['true', 'false', '1', '0', 'yes', 'no', 'on', 'off']).optional(),
   // PDF document generation (GRN / Delivery Note).
