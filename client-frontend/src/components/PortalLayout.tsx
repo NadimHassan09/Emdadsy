@@ -2,6 +2,7 @@
  * Client Portal Layout — @ds AppShell with fixed-dark sidebar + theme-aware topbar.
  * Visual language: approved AIDesigner "Shell/Chrome" pattern (Modern Enterprise Hybrid).
  */
+import { useLegacyMoney } from './LegacyMoney';
 import { Suspense, useEffect, useRef, useState, type ReactElement } from 'react';
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -217,12 +218,15 @@ export function PortalLayout(): ReactElement {
   const navItems = clientNavForRole(user?.role);
   const byPath = (to: string) => navItems.find((n) => n.to === to);
   const dashboardItem = byPath('/dashboard');
-  const financesItem = byPath('/finances');
+  const financesEntry = byPath('/finances');
   const billingItem = byPath('/billing');
   // FIN-0141: the Settlements menu follows the server go-live switch.
   const featuresQuery = useQuery({ queryKey: ['client-finance-features'], queryFn: fetchClientFinanceFeatures, staleTime: 5 * 60_000 });
   const settlementsItem = featuresQuery.data?.settlementsEnabled ? byPath('/settlements') : undefined;
-  const invoicesItem = byPath('/invoices');
+  // D-121: the old balance and invoice entries go away once settlements are live.
+  const legacyMoney = useLegacyMoney();
+  const financesItem = legacyMoney.visible ? financesEntry : undefined;
+  const invoicesItem = legacyMoney.visible ? byPath('/invoices') : undefined;
   const apisItem = byPath('/apis');
   const sheetsItem = byPath('/sheets');
   const notificationsItem = byPath('/notifications');
@@ -330,7 +334,7 @@ export function PortalLayout(): ReactElement {
       d.to === '/profile' ||
       d.to === '/dashboard' ||
       d.to === '/outbound-orders/returns' ||
-      navItems.some((n) => n.to === d.to),
+      (navItems.some((n) => n.to === d.to) && (legacyMoney.visible || (d.to !== '/finances' && d.to !== '/invoices'))),
   );
 
   const qNorm = searchQuery.trim().toLowerCase();

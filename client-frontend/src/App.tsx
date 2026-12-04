@@ -1,5 +1,5 @@
+import { LegacyMoneyRoute } from './components/LegacyMoney';
 import { lazy, type ReactElement } from 'react';
-import { LegacyHistory } from './components/LegacyFinanceNotice';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { BrowserRouter, Navigate, Route, Routes, useNavigate, useParams } from 'react-router-dom';
 
@@ -307,7 +307,7 @@ function AppRoutes(): ReactElement {
               path="finances"
               element={
                 <RequireRouteAccess>
-                  <LegacyHistory><ClientFinancesPage /></LegacyHistory>
+                  <LegacyMoneyRoute><ClientFinancesPage /></LegacyMoneyRoute>
                 </RequireRouteAccess>
               }
             />
@@ -347,7 +347,7 @@ function AppRoutes(): ReactElement {
               path="invoices"
               element={
                 <RequireRouteAccess>
-                  <LegacyHistory><InvoicesPage /></LegacyHistory>
+                  <LegacyMoneyRoute><InvoicesPage /></LegacyMoneyRoute>
                 </RequireRouteAccess>
               }
             />
@@ -355,7 +355,7 @@ function AppRoutes(): ReactElement {
               path="invoices/:id"
               element={
                 <RequireRouteAccess>
-                  <LegacyHistory><BillingInvoiceDetailPage /></LegacyHistory>
+                  <LegacyMoneyRoute><BillingInvoiceDetailPage /></LegacyMoneyRoute>
                 </RequireRouteAccess>
               }
             />

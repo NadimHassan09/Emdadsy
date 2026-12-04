@@ -54,7 +54,7 @@ const FINANCE_READ_ROLES: InternalRole[] = ['super_admin', 'wh_manager', 'financ
 /** Features behind a server-side switch (FIN-0212): their menu shows only while the switch is on. */
 export type NavFeatures = { settlementsEnabled?: boolean };
 
-const NAV_CATALOG: Array<NavItemDef & { roles: InternalRole[]; feature?: keyof NavFeatures }> = [
+const NAV_CATALOG: Array<NavItemDef & { roles: InternalRole[]; feature?: keyof NavFeatures; retiredBy?: keyof NavFeatures }> = [
   {
     labelKey: 'Dashboard',
     iconKey: 'Dashboard',
@@ -211,6 +211,16 @@ const NAV_CATALOG: Array<NavItemDef & { roles: InternalRole[]; feature?: keyof N
     match: (p) =>
       p.startsWith('/finance') && !p.startsWith('/finance/needs-attention') && !p.startsWith('/finance/settlements'),
     roles: ['super_admin', 'wh_manager', 'finance', 'viewer'],
+    // D-121: the old ledger overview goes away with the go-live switch; carrier costs stay.
+    retiredBy: 'settlementsEnabled',
+  },
+  {
+    labelKey: 'Carrier Costs',
+    iconKey: 'Reports',
+    to: '/finance/carrier-costs',
+    match: (p) => p.startsWith('/finance/carrier-costs'),
+    roles: ['super_admin', 'wh_manager', 'finance', 'viewer'],
+    feature: 'settlementsEnabled',
   },
   {
     labelKey: 'Settlements',
@@ -394,6 +404,7 @@ export function navItemsForRole(role: string | undefined, features: NavFeatures 
   return NAV_CATALOG.filter((item) => item.roles.includes(r))
     .filter((item) => showOmsCodReturns || !isOmsCodReturnsPath(item.to))
     .filter((item) => !item.feature || features[item.feature] === true)
+    .filter((item) => !item.retiredBy || features[item.retiredBy] !== true)
     .map(({ labelKey, iconKey, to, match, group }) => ({
       labelKey,
       iconKey,

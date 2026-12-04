@@ -13,7 +13,6 @@ import { FilterPanel } from '../../components/FilterPanel';
 import { SelectField } from '../../components/SelectField';
 import { TextField } from '../../components/TextField';
 import { useToast } from '../../components/ToastProvider';
-import { useLegacyFinanceRetired } from '../../components/finance/LegacyFinance';
 import { useAuth } from '../../auth/AuthContext';
 import { QK } from '../../constants/query-keys';
 import { useFilters } from '../../hooks/useFilters';
@@ -58,8 +57,7 @@ export function BillingInvoicesPage() {
   const { user } = useAuth();
   const toast = useToast();
   const qc = useQueryClient();
-  const legacyRetired = useLegacyFinanceRetired();
-  const canMutate = !legacyRetired && (user?.role === 'super_admin' || user?.role === 'wh_manager');
+  const canMutate = user?.role === 'super_admin' || user?.role === 'wh_manager';
   const [openActionId, setOpenActionId] = useState<string | null>(null);
   const [exportingKind, setExportingKind] = useState<'xlsx' | 'csv' | null>(null);
 

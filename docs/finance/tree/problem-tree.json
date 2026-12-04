@@ -4897,7 +4897,7 @@
           "kind": "e2e",
           "gate": "e2e",
           "cases": [
-            "FIN-0171 FIN-0172 FIN-0175 FIN-0130 old invoices stay readable; no new invoice can be previewed or created"
+            "FIN-0171 FIN-0172 FIN-0175 FIN-0130 the old money pages are hidden; no new invoice can be created and old rows stay stored"
           ]
         }
       ],
@@ -4944,7 +4944,7 @@
           "kind": "e2e",
           "gate": "e2e",
           "cases": [
-            "FIN-0171 FIN-0172 FIN-0175 FIN-0130 old invoices stay readable; no new invoice can be previewed or created"
+            "FIN-0171 FIN-0172 FIN-0175 FIN-0130 the old money pages are hidden; no new invoice can be created and old rows stay stored"
           ]
         }
       ],
@@ -5002,7 +5002,7 @@
           "kind": "e2e",
           "gate": "e2e",
           "cases": [
-            "FIN-0173 FIN-0174 FIN-0145 the client finances page keeps the history and offers no payout request"
+            "FIN-0173 FIN-0174 FIN-0145 the client portal hides balances, payouts and invoices"
           ]
         }
       ],
@@ -5049,7 +5049,7 @@
           "kind": "unit",
           "gate": "client-frontend",
           "cases": [
-            "FIN-0174 the payout request button is hidden once settlements are live"
+            "FIN-0174 the menu, search and dashboard drop the old money entries, so no payout can be requested"
           ]
         },
         {
@@ -5057,7 +5057,7 @@
           "kind": "e2e",
           "gate": "e2e",
           "cases": [
-            "FIN-0173 FIN-0174 FIN-0145 the client finances page keeps the history and offers no payout request"
+            "FIN-0173 FIN-0174 FIN-0145 the client portal hides balances, payouts and invoices"
           ]
         }
       ],
@@ -5066,13 +5066,13 @@
     {
       "id": "FIN-0175",
       "kind": "leaf",
-      "title": "Retired records readable for reference and audit",
+      "title": "Retired records hidden from the UI and kept untouched in the database",
       "status": "done",
       "parent": "FIN-0091",
       "dependsOn": [],
       "classification": "partial",
       "why": "Approved D-001: only settlements may create or represent obligations.",
-      "expected": "Historical invoices, ledger transactions and payouts are readable (admin) without any action that changes them, and are never counted in settlement or dashboard totals.",
+      "expected": "Old invoices, ledger transactions and payouts are hidden in both portals (D-124), stay untouched in the database for the later conversion (PLAN section 9), and are never counted in settlement or dashboard totals.",
       "affects": [
         "DB.invoice",
         "DB.ledger",
@@ -5108,7 +5108,7 @@
           "kind": "unit",
           "gate": "frontend",
           "cases": [
-            "FIN-0130 FIN-0175 with the switch on history stays readable and creation pages are gone"
+            "FIN-0130 FIN-0175 with the switch on a direct URL goes to Settlements and the old page never renders"
           ]
         },
         {
@@ -5116,7 +5116,7 @@
           "kind": "e2e",
           "gate": "e2e",
           "cases": [
-            "FIN-0171 FIN-0172 FIN-0175 FIN-0130 old invoices stay readable; no new invoice can be previewed or created"
+            "FIN-0171 FIN-0172 FIN-0175 FIN-0130 the old money pages are hidden; no new invoice can be created and old rows stay stored"
           ]
         }
       ],
@@ -6776,7 +6776,7 @@
       ],
       "classification": "partial",
       "why": "Old invoices, on-demand, charge rules, ledger and payout pages would show conflicting numbers.",
-      "expected": "Per D-001: invoice, charge-rule, ledger and payout pages removed or read-only history. The Carrier Costs page (what Emdad owes carriers) is not a client obligation and stays (FIN-0186).",
+      "expected": "Per D-001 and D-124: invoice, charge-rule, ledger and payout pages hidden. The Carrier Costs page (what Emdad owes carriers) is not a client obligation and stays (FIN-0186).",
       "affects": [
         "ADMIN.billing-invoices",
         "ADMIN.billing-charge-rules",
@@ -6801,8 +6801,9 @@
           "kind": "unit",
           "gate": "frontend",
           "cases": [
-            "FIN-0130 with the switch off the old pages are unchanged",
-            "FIN-0130 FIN-0175 with the switch on history stays readable and creation pages are gone"
+            "FIN-0130 with the switch off the old page opens as before",
+            "FIN-0130 FIN-0175 with the switch on a direct URL goes to Settlements and the old page never renders",
+            "FIN-0130 with the switch on the old Finance menu entry is gone; carrier costs and settlements stay"
           ]
         },
         {
@@ -6810,7 +6811,7 @@
           "kind": "e2e",
           "gate": "e2e",
           "cases": [
-            "FIN-0171 FIN-0172 FIN-0175 FIN-0130 old invoices stay readable; no new invoice can be previewed or created"
+            "FIN-0171 FIN-0172 FIN-0175 FIN-0130 the old money pages are hidden; no new invoice can be created and old rows stay stored"
           ]
         }
       ],
@@ -7130,7 +7131,7 @@
           "kind": "unit",
           "gate": "client-frontend",
           "cases": [
-            "FIN-0145 the invoices and finances routes show the read-only history notice"
+            "FIN-0145 the invoices and finances routes redirect to Settlements once it is live"
           ]
         },
         {
@@ -7138,7 +7139,7 @@
           "kind": "e2e",
           "gate": "e2e",
           "cases": [
-            "FIN-0173 FIN-0174 FIN-0145 the client finances page keeps the history and offers no payout request"
+            "FIN-0173 FIN-0174 FIN-0145 the client portal hides balances, payouts and invoices"
           ]
         }
       ],

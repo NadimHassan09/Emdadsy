@@ -5,6 +5,7 @@
  * and company APIs. No backend changes.
  */
 
+import { useLegacyMoney } from '../components/finance/LegacyFinance';
 import { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -105,10 +106,13 @@ export function DashboardOverviewPage() {
     queryFn: () => CompaniesApi.list({ includeAll: true }),
   });
 
+  // D-121: invoice figures are part of the old money system.
+  const legacyMoney = useLegacyMoney();
+
   const billingSummary = useQuery({
     queryKey: QK.billing.dashboardSummary,
     queryFn: () => BillingApi.getDashboardSummary(),
-    enabled: canSeeBilling,
+    enabled: canSeeBilling && legacyMoney.visible,
   });
 
   const expiringQuery = useQuery({
@@ -120,13 +124,13 @@ export function DashboardOverviewPage() {
   const overdueQuery = useQuery({
     queryKey: QK.billing.overdueClients,
     queryFn: () => BillingApi.listOverdueClients(5),
-    enabled: canSeeBilling,
+    enabled: canSeeBilling && legacyMoney.visible,
   });
 
   const invoicesQuery = useQuery({
     queryKey: QK.billing.recentInvoices,
     queryFn: () => BillingApi.listRecentInvoices(5),
-    enabled: canSeeBilling,
+    enabled: canSeeBilling && legacyMoney.visible,
   });
 
   const suspendedQuery = useQuery({
@@ -521,18 +525,20 @@ export function DashboardOverviewPage() {
                   : undefined
               }
             />
-            <KPICard
-              title={t('Revenue (This Month)')}
-              value={canSeeBilling ? `$${formatDecimal(billingSummary.data?.currentMonthRevenue ?? 0)}` : '—'}
-              icon={DollarSign}
-              tone="green"
-              to={canBilling ? '/billing/invoices' : undefined}
-              breakdown={
-                canSeeBilling
-                  ? [{ label: t('Invoices'), value: billingSummary.data?.openInvoiceCount ?? 0 }]
-                  : undefined
-              }
-            />
+            {legacyMoney.visible ? (
+              <KPICard
+                title={t('Revenue (This Month)')}
+                value={canSeeBilling ? `$${formatDecimal(billingSummary.data?.currentMonthRevenue ?? 0)}` : '—'}
+                icon={DollarSign}
+                tone="green"
+                to={canBilling ? '/billing/invoices' : undefined}
+                breakdown={
+                  canSeeBilling
+                    ? [{ label: t('Invoices'), value: billingSummary.data?.openInvoiceCount ?? 0 }]
+                    : undefined
+                }
+              />
+            ) : null}
           </div>
 
           <div className="grid gap-3 xl:grid-cols-12">
@@ -558,7 +564,7 @@ export function DashboardOverviewPage() {
               <QuickActions
                 isArabic={isArabic}
                 canClients={canClients}
-                canBilling={canBilling}
+                canBilling={canBilling && legacyMoney.visible}
                 canProducts={canProducts}
                 canWarehouses={canWarehouses}
               />
@@ -584,7 +590,7 @@ export function DashboardOverviewPage() {
           </div>
 
           <div className="grid gap-3 lg:grid-cols-3">
-            {canSeeBilling ? (
+            {canSeeBilling && legacyMoney.visible ? (
               <BillingClients
                 expiring={expiringQuery.data ?? []}
                 overdue={overdueQuery.data ?? []}

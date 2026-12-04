@@ -1,43 +1,36 @@
 import type { ReactNode } from 'react';
-import { Link } from 'react-router-dom';
+import { useQuery } from '@tanstack/react-query';
+import { Navigate } from 'react-router-dom';
 
+import { SettlementsApi } from '../../api/settlements';
 import { useAuth } from '../../auth/AuthContext';
-import { useFinanceFeatures } from '../../hooks/useFinanceFeatures';
+
+const FINANCE_READERS = new Set(['super_admin', 'wh_manager', 'finance', 'viewer']);
 
 /**
- * Milestone 13 (D-001, D-121): once settlements are live, the old invoice, ledger and payout pages are
- * read-only history (FIN-0130, FIN-0175); pages that only created or configured them are retired. The
- * server refuses the writes as well (FIN-0171..FIN-0174).
+ * Milestone 13 (D-120, D-121, owner rule D-124): once settlements are live the old money system
+ * (cycle and on-demand invoices, ledger balances, payouts) is hidden completely. Its data stays in
+ * the database. `visible` is true only once the server says it is still in use, so a hidden page or
+ * widget never calls an old endpoint while the answer is loading.
  */
-export function useLegacyFinanceRetired(): boolean {
+export function useLegacyMoney(): { pending: boolean; visible: boolean; hidden: boolean } {
   const { user } = useAuth();
-  return useFinanceFeatures(user?.role).settlementsEnabled === true;
+  const reader = !!user?.role && FINANCE_READERS.has(user.role);
+  const q = useQuery({
+    queryKey: ['finance', 'features'],
+    queryFn: () => SettlementsApi.features(),
+    enabled: reader,
+    retry: false,
+    staleTime: 5 * 60_000,
+  });
+  const pending = reader && q.isPending;
+  const hidden = reader && q.data?.settlementsEnabled === true;
+  return { pending, hidden, visible: !pending && !hidden };
 }
 
-function Notice({ children }: { children: ReactNode }) {
-  return (
-    <div role="note" className="mb-3 rounded border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900" data-testid="legacy-finance-notice">
-      {children}{' '}
-      <Link className="font-medium underline" to="/finance/settlements">
-        Open Settlements
-      </Link>
-    </div>
-  );
-}
-
-/** A page of old records: still readable, with a notice. */
-export function LegacyHistory({ children }: { children: ReactNode }) {
-  const retired = useLegacyFinanceRetired();
-  return (
-    <>
-      {retired ? <Notice>Read-only history. Settlements replaced invoices, balances and payout requests.</Notice> : null}
-      {children}
-    </>
-  );
-}
-
-/** A page that only creates or configures the old records: gone once settlements are live. */
-export function RetiredPage({ children }: { children: ReactNode }) {
-  const retired = useLegacyFinanceRetired();
-  return retired ? <Notice>This page is retired. Settlements replaced invoices, balances and payout requests.</Notice> : <>{children}</>;
+/** A route of the old money system: a direct URL goes to Settlements once it is retired. */
+export function LegacyMoneyRoute({ children }: { children: ReactNode }) {
+  const legacy = useLegacyMoney();
+  if (legacy.pending) return null;
+  return legacy.hidden ? <Navigate to="/finance/settlements" replace /> : <>{children}</>;
 }

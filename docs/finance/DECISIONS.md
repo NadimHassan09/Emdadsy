@@ -1215,16 +1215,16 @@ Rules:
   reading a client without a ledger account creates none.
 - Approved by / date: delegated by the owner's working rule D-024, 2026-12-04.
 
-## D-121 Milestone 13: old pages become read-only history
+## D-121 Milestone 13: the old money pages are hidden
 - Status: approved
 - Date proposed: 2026-12-04
 - Tree nodes: FIN-0130, FIN-0145, FIN-0175
-- Decision: with the switch on, old invoice, ledger, payout and
-  COD-finance pages (admin and client) stay readable with a "Read-only history" notice and without
-  write buttons; the on-demand page keeps only the storage information; charge rules, float
-  reconciliation and financial settings show a "retired" notice. Nothing is deleted. Menu entries
-  stay so history can be reached. With the switch off every page is unchanged.
-- Approved by / date: delegated by the owner's working rule D-024, 2026-12-04.
+- Decision: with the switch on, the old invoice, charge-rule, ledger, COD-finance, payout and
+  financial-settings pages are hidden in both portals: their menu entries, tabs, dashboard widgets and
+  search hits go, and a direct URL goes to Settlements. No read-only history views. The old read
+  endpoints are not called by the UI. Carrier costs, eligible items and billing plans stay. With the
+  switch off every page is unchanged.
+- Approved by / date: delegated (D-024) within the owner's rule D-124, 2026-12-04.
 
 ## D-122 Milestone 13: the operational gate after go-live
 - Status: approved
@@ -1244,3 +1244,15 @@ Rules:
   live waits for the owner's date and for the historical first-settlement plan (PLAN section 9),
   which must be prepared and approved first.
 - Approved by / date: delegated by the owner's working rule D-024, 2026-12-04.
+
+## D-124 Owner rule: build for future data, convert old data later
+- Status: approved
+- Date proposed: 2026-12-04
+- Tree nodes: FIN-0130, FIN-0145, FIN-0175
+- Decision: the old money system (cycle invoices, on-demand invoices, ledger balances, payout
+  requests) is hidden completely in both portals and settlements are the only money system in the UI.
+  Old data and its tables are not deleted; they stay untouched for a later, separate data-conversion
+  job (PLAN section 9). The new finance system does not depend on or adapt to that old data. Owner's
+  rule: "build the finance system to work perfectly for future data; then convert the old data to fit
+  it, never the reverse".
+- Approved by / date: the owner, relayed by the leader session, 2026-12-04.

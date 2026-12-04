@@ -315,8 +315,8 @@ const db13 = (cases) => ({ ...db(cases), file: 'backend/src/integration-tests/fi
 const M13FE = 'frontend/src/components/finance/m13-legacy-finance.unit.spec.tsx';
 const M13CL = 'client-frontend/src/lib/m13-client-retirement.unit.spec.ts';
 const flow13 = (cases) => ({ file: 'frontend/e2e/flows/m13-retirement.spec.ts', kind: 'e2e', gate: 'e2e', cases });
-const F13A = 'FIN-0171 FIN-0172 FIN-0175 FIN-0130 old invoices stay readable; no new invoice can be previewed or created';
-const F13B = 'FIN-0173 FIN-0174 FIN-0145 the client finances page keeps the history and offers no payout request';
+const F13A = 'FIN-0171 FIN-0172 FIN-0175 FIN-0130 the old money pages are hidden; no new invoice can be created and old rows stay stored';
+const F13B = 'FIN-0173 FIN-0174 FIN-0145 the client portal hides balances, payouts and invoices';
 const TESTS = {
   // ---- Milestone 13 (retirement and go-live)
   'FIN-0171': [
@@ -332,23 +332,24 @@ const TESTS = {
   ],
   'FIN-0174': [
     unit(M13U, ['FIN-0173 FIN-0174 every ledger and payout write is retired; carrier costs stay']),
-    { file: M13CL, kind: 'unit', gate: 'client-frontend', cases: ['FIN-0174 the payout request button is hidden once settlements are live'] },
+    { file: M13CL, kind: 'unit', gate: 'client-frontend', cases: ['FIN-0174 the menu, search and dashboard drop the old money entries, so no payout can be requested'] },
     flow13([F13B]),
   ],
   'FIN-0175': [
     db13(['FIN-0173 FIN-0175 after go-live reading a ledger creates none and no balance or transaction is written']),
-    { file: M13FE, kind: 'unit', gate: 'frontend', cases: ['FIN-0130 FIN-0175 with the switch on history stays readable and creation pages are gone'] },
+    { file: M13FE, kind: 'unit', gate: 'frontend', cases: ['FIN-0130 FIN-0175 with the switch on a direct URL goes to Settlements and the old page never renders'] },
     flow13([F13A]),
   ],
   'FIN-0130': [
     { file: M13FE, kind: 'unit', gate: 'frontend', cases: [
-      'FIN-0130 with the switch off the old pages are unchanged',
-      'FIN-0130 FIN-0175 with the switch on history stays readable and creation pages are gone',
+      'FIN-0130 with the switch off the old page opens as before',
+      'FIN-0130 FIN-0175 with the switch on a direct URL goes to Settlements and the old page never renders',
+      'FIN-0130 with the switch on the old Finance menu entry is gone; carrier costs and settlements stay',
     ] },
     flow13([F13A]),
   ],
   'FIN-0145': [
-    { file: M13CL, kind: 'unit', gate: 'client-frontend', cases: ['FIN-0145 the invoices and finances routes show the read-only history notice'] },
+    { file: M13CL, kind: 'unit', gate: 'client-frontend', cases: ['FIN-0145 the invoices and finances routes redirect to Settlements once it is live'] },
     flow13([F13B]),
   ],
   // ---- Milestone 7 (cancellation and revert)
@@ -2445,9 +2446,9 @@ const retire = [
   ['FIN-0174', 'Client payout requests retired', 'Clients can request payouts against ledger balance.',
     M + 'financial/financial-payouts.service.ts:46; ' + M + 'financial/client-financial.controller.ts:106', ['SVC.financial-ledger', 'API.client-finances'],
     'Payout request endpoints refuse; the client asks for a settlement instead (FIN-0110).', []],
-  ['FIN-0175', 'Retired records readable for reference and audit', 'Old invoices, transactions and payouts are shown by active pages.',
+  ['FIN-0175', 'Retired records hidden from the UI and kept untouched in the database', 'Old invoices, transactions and payouts are shown by active pages.',
     'frontend/src/router.tsx:259-281', ['DB.invoice', 'DB.ledger', 'ADMIN.finance-legacy'],
-    'Historical invoices, ledger transactions and payouts are readable (admin) without any action that changes them, and are never counted in settlement or dashboard totals.', ['H-014']],
+    'Old invoices, ledger transactions and payouts are hidden in both portals (D-124), stay untouched in the database for the later conversion (PLAN section 9), and are never counted in settlement or dashboard totals.', ['H-014']],
 ];
 for (const [id, title, today, ref, affects, expected, hist] of retire) {
   leaf(id, 'FIN-0091', title, {
@@ -2813,7 +2814,7 @@ leaf('FIN-0130', 'FIN-0120', 'Retire obsolete admin finance pages', {
   classification: 'partial',
   dependsOn: ['FIN-0091', 'FIN-0175'],
   why: 'Old invoices, on-demand, charge rules, ledger and payout pages would show conflicting numbers.',
-  expected: 'Per D-001: invoice, charge-rule, ledger and payout pages removed or read-only history. The Carrier Costs page (what Emdad owes carriers) is not a client obligation and stays (FIN-0186).',
+  expected: 'Per D-001 and D-124: invoice, charge-rule, ledger and payout pages hidden. The Carrier Costs page (what Emdad owes carriers) is not a client obligation and stays (FIN-0186).',
   affects: ['ADMIN.billing-invoices', 'ADMIN.billing-charge-rules', 'ADMIN.finance-legacy'],
   facts: [cap('Routes /finance/* and /billing/invoices*, /billing/charge-rules.', 'frontend/src/router.tsx:259-281')],
   decisions: ['D-001'],

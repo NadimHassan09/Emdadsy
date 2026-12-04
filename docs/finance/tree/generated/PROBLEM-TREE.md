@@ -164,7 +164,7 @@ flowchart LR
       - **FIN-0172** On-demand invoices and "settle from balance" retired _(leaf · done · partial)_
       - **FIN-0173** Ledger balances no longer written or used for new obligations _(leaf · done · partial)_
       - **FIN-0174** Client payout requests retired _(leaf · done · partial)_
-      - **FIN-0175** Retired records readable for reference and audit _(leaf · done · partial)_
+      - **FIN-0175** Retired records hidden from the UI and kept untouched in the database _(leaf · done · partial)_
     - **FIN-0212** Go-live switch: settlements replace invoices, ledger and payouts in one release _(leaf · done · missing)_
     - **FIN-0092** Settlement and line data model with source and rule snapshot _(leaf · done · missing)_
     - **FIN-0093** Database guarantees an item is in at most one settlement _(leaf · done · missing)_
@@ -1542,7 +1542,7 @@ flowchart LR
 - Verification: Finance database suite (gate backend-db, FIN-0007): the retired action is refused / writes nothing; history still readable.
 - Test (unit, gate backend): `backend/src/common/finance/go-live-retirement.unit.spec.ts`: FIN-0171 FIN-0172 every invoice and order-charge write is retired; plans and cycles stay
 - Test (integration, gate backend-db, test:integration:finance): `backend/src/integration-tests/finance/finance-m13.cases.ts`: FIN-0171 after go-live no trigger or cron creates, changes or overdues an invoice
-- Test (e2e, gate e2e): `frontend/e2e/flows/m13-retirement.spec.ts`: FIN-0171 FIN-0172 FIN-0175 FIN-0130 old invoices stay readable; no new invoice can be previewed or created
+- Test (e2e, gate e2e): `frontend/e2e/flows/m13-retirement.spec.ts`: FIN-0171 FIN-0172 FIN-0175 FIN-0130 the old money pages are hidden; no new invoice can be created and old rows stay stored
 
 ### FIN-0172 On-demand invoices and "settle from balance" retired
 
@@ -1555,7 +1555,7 @@ flowchart LR
 - capability (code: backend/src/modules/billing/on-demand/billing-on-demand.service.ts:511, 616): Today: Admin can create on-demand invoices and debit the ledger.
 - Verification: Finance database suite (gate backend-db, FIN-0007): the retired action is refused / writes nothing; history still readable.
 - Test (unit, gate backend): `backend/src/common/finance/go-live-retirement.unit.spec.ts`: FIN-0171 FIN-0172 every invoice and order-charge write is retired; plans and cycles stay
-- Test (e2e, gate e2e): `frontend/e2e/flows/m13-retirement.spec.ts`: FIN-0171 FIN-0172 FIN-0175 FIN-0130 old invoices stay readable; no new invoice can be previewed or created
+- Test (e2e, gate e2e): `frontend/e2e/flows/m13-retirement.spec.ts`: FIN-0171 FIN-0172 FIN-0175 FIN-0130 the old money pages are hidden; no new invoice can be created and old rows stay stored
 
 ### FIN-0173 Ledger balances no longer written or used for new obligations
 
@@ -1571,7 +1571,7 @@ flowchart LR
 - Verification: Finance database suite (gate backend-db, FIN-0007): the retired action is refused / writes nothing; history still readable.
 - Test (unit, gate backend): `backend/src/common/finance/go-live-retirement.unit.spec.ts`: FIN-0173 FIN-0174 every ledger and payout write is retired; carrier costs stay
 - Test (integration, gate backend-db, test:integration:finance): `backend/src/integration-tests/finance/finance-m13.cases.ts`: FIN-0173 FIN-0175 after go-live reading a ledger creates none and no balance or transaction is written
-- Test (e2e, gate e2e): `frontend/e2e/flows/m13-retirement.spec.ts`: FIN-0173 FIN-0174 FIN-0145 the client finances page keeps the history and offers no payout request
+- Test (e2e, gate e2e): `frontend/e2e/flows/m13-retirement.spec.ts`: FIN-0173 FIN-0174 FIN-0145 the client portal hides balances, payouts and invoices
 
 ### FIN-0174 Client payout requests retired
 
@@ -1585,15 +1585,15 @@ flowchart LR
 - capability (code: backend/src/modules/financial/financial-payouts.service.ts:46; backend/src/modules/financial/client-financial.controller.ts:106): Today: Clients can request payouts against ledger balance.
 - Verification: Finance database suite (gate backend-db, FIN-0007): the retired action is refused / writes nothing; history still readable.
 - Test (unit, gate backend): `backend/src/common/finance/go-live-retirement.unit.spec.ts`: FIN-0173 FIN-0174 every ledger and payout write is retired; carrier costs stay
-- Test (unit, gate client-frontend): `client-frontend/src/lib/m13-client-retirement.unit.spec.ts`: FIN-0174 the payout request button is hidden once settlements are live
-- Test (e2e, gate e2e): `frontend/e2e/flows/m13-retirement.spec.ts`: FIN-0173 FIN-0174 FIN-0145 the client finances page keeps the history and offers no payout request
+- Test (unit, gate client-frontend): `client-frontend/src/lib/m13-client-retirement.unit.spec.ts`: FIN-0174 the menu, search and dashboard drop the old money entries, so no payout can be requested
+- Test (e2e, gate e2e): `frontend/e2e/flows/m13-retirement.spec.ts`: FIN-0173 FIN-0174 FIN-0145 the client portal hides balances, payouts and invoices
 
-### FIN-0175 Retired records readable for reference and audit
+### FIN-0175 Retired records hidden from the UI and kept untouched in the database
 
 - Kind / status: leaf · done · partial
 - Parent: FIN-0091
 - Why it matters: Approved D-001: only settlements may create or represent obligations.
-- Expected behaviour: Historical invoices, ledger transactions and payouts are readable (admin) without any action that changes them, and are never counted in settlement or dashboard totals.
+- Expected behaviour: Old invoices, ledger transactions and payouts are hidden in both portals (D-124), stay untouched in the database for the later conversion (PLAN section 9), and are never counted in settlement or dashboard totals.
 - Needed by: FIN-0130
 - Affects: DB.invoice, DB.ledger, ADMIN.finance-legacy
 - Decisions: D-001
@@ -1601,8 +1601,8 @@ flowchart LR
 - capability (code: frontend/src/router.tsx:259-281): Today: Old invoices, transactions and payouts are shown by active pages.
 - Verification: Finance database suite (gate backend-db, FIN-0007): the retired action is refused / writes nothing; history still readable.
 - Test (integration, gate backend-db, test:integration:finance): `backend/src/integration-tests/finance/finance-m13.cases.ts`: FIN-0173 FIN-0175 after go-live reading a ledger creates none and no balance or transaction is written
-- Test (unit, gate frontend): `frontend/src/components/finance/m13-legacy-finance.unit.spec.tsx`: FIN-0130 FIN-0175 with the switch on history stays readable and creation pages are gone
-- Test (e2e, gate e2e): `frontend/e2e/flows/m13-retirement.spec.ts`: FIN-0171 FIN-0172 FIN-0175 FIN-0130 old invoices stay readable; no new invoice can be previewed or created
+- Test (unit, gate frontend): `frontend/src/components/finance/m13-legacy-finance.unit.spec.tsx`: FIN-0130 FIN-0175 with the switch on a direct URL goes to Settlements and the old page never renders
+- Test (e2e, gate e2e): `frontend/e2e/flows/m13-retirement.spec.ts`: FIN-0171 FIN-0172 FIN-0175 FIN-0130 the old money pages are hidden; no new invoice can be created and old rows stay stored
 
 ### FIN-0212 Go-live switch: settlements replace invoices, ledger and payouts in one release
 
@@ -2070,14 +2070,14 @@ flowchart LR
 - Kind / status: leaf · in-progress · partial
 - Parent: FIN-0120
 - Why it matters: Old invoices, on-demand, charge rules, ledger and payout pages would show conflicting numbers.
-- Expected behaviour: Per D-001: invoice, charge-rule, ledger and payout pages removed or read-only history. The Carrier Costs page (what Emdad owes carriers) is not a client obligation and stays (FIN-0186).
+- Expected behaviour: Per D-001 and D-124: invoice, charge-rule, ledger and payout pages hidden. The Carrier Costs page (what Emdad owes carriers) is not a client obligation and stays (FIN-0186).
 - Depends on: FIN-0091, FIN-0175
 - Affects: ADMIN.billing-invoices, ADMIN.billing-charge-rules, ADMIN.finance-legacy
 - Decisions: D-001
 - capability (code: frontend/src/router.tsx:259-281): Routes /finance/* and /billing/invoices*, /billing/charge-rules.
 - Verification: Route tests.
-- Test (unit, gate frontend): `frontend/src/components/finance/m13-legacy-finance.unit.spec.tsx`: FIN-0130 with the switch off the old pages are unchanged; FIN-0130 FIN-0175 with the switch on history stays readable and creation pages are gone
-- Test (e2e, gate e2e): `frontend/e2e/flows/m13-retirement.spec.ts`: FIN-0171 FIN-0172 FIN-0175 FIN-0130 old invoices stay readable; no new invoice can be previewed or created
+- Test (unit, gate frontend): `frontend/src/components/finance/m13-legacy-finance.unit.spec.tsx`: FIN-0130 with the switch off the old page opens as before; FIN-0130 FIN-0175 with the switch on a direct URL goes to Settlements and the old page never renders; FIN-0130 with the switch on the old Finance menu entry is gone; carrier costs and settlements stay
+- Test (e2e, gate e2e): `frontend/e2e/flows/m13-retirement.spec.ts`: FIN-0171 FIN-0172 FIN-0175 FIN-0130 the old money pages are hidden; no new invoice can be created and old rows stay stored
 
 ### FIN-0140 Client portal finance pages
 
@@ -2161,8 +2161,8 @@ flowchart LR
 - Decisions: D-001
 - capability (code: client-frontend/src/App.tsx:303-351): Routes /finances, /invoices, /billing/invoices/:id.
 - Verification: Route tests.
-- Test (unit, gate client-frontend): `client-frontend/src/lib/m13-client-retirement.unit.spec.ts`: FIN-0145 the invoices and finances routes show the read-only history notice
-- Test (e2e, gate e2e): `frontend/e2e/flows/m13-retirement.spec.ts`: FIN-0173 FIN-0174 FIN-0145 the client finances page keeps the history and offers no payout request
+- Test (unit, gate client-frontend): `client-frontend/src/lib/m13-client-retirement.unit.spec.ts`: FIN-0145 the invoices and finances routes redirect to Settlements once it is live
+- Test (e2e, gate e2e): `frontend/e2e/flows/m13-retirement.spec.ts`: FIN-0173 FIN-0174 FIN-0145 the client portal hides balances, payouts and invoices
 
 ### FIN-0150 Resource volume: reserved and consumed
 

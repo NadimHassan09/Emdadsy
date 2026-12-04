@@ -131,7 +131,7 @@ _None._
 - FIN-0172 On-demand invoices and "settle from balance" retired
 - FIN-0173 Ledger balances no longer written or used for new obligations
 - FIN-0174 Client payout requests retired
-- FIN-0175 Retired records readable for reference and audit
+- FIN-0175 Retired records hidden from the UI and kept untouched in the database
 - FIN-0212 Go-live switch: settlements replace invoices, ledger and payouts in one release
 - FIN-0092 Settlement and line data model with source and rule snapshot
 - FIN-0093 Database guarantees an item is in at most one settlement

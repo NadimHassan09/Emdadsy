@@ -1,7 +1,7 @@
 # Milestone 13 test plan: retirement and go-live
 
 Leaves: FIN-0171, FIN-0172, FIN-0173, FIN-0174, FIN-0175, FIN-0069, FIN-0130, FIN-0145, FIN-0212.
-Decisions: D-001, D-070 (owner / M10); D-120 to D-123 (delegated, D-024).
+Decisions: D-001, D-124 (owner); D-070; D-120 to D-123 (delegated, D-024).
 
 ## Tests
 
@@ -16,10 +16,9 @@ Decisions: D-001, D-070 (owner / M10); D-120 to D-123 (delegated, D-024).
 
 | # | Switch | Page | Steps | Expected |
 | --- | --- | --- | --- | --- |
-| 1 | on | Admin, Billing > Invoices | Open | "Read-only history" notice; old invoices listed; no Charge rules or New on-demand invoice buttons |
-| 2 | on | Admin, /billing/invoices/on-demand | Open | Storage information only; no Preview |
-| 3 | on | Admin, /billing/charge-rules | Open | "This page is retired" with a link to Settlements |
-| 4 | on | Admin, Finance > Payouts and Client accounts | Open | Notice; no Approve, Record Paid, Adjust or Manual Adjustment |
-| 5 | on | Client, Finances | Open | Notice; history shown; no Request Payout |
-| 6 | on | Client, Invoices | Open | Notice; old invoices readable |
-| 7 | off | The same pages | Open | No notice; buttons as before; no Settlements menu |
+| 1 | on | Admin menu | Look | No old Finance entry; Settlements, Carrier Costs, Billing (plans) present |
+| 2 | on | Admin, /billing/invoices, /billing/charge-rules, /finance/payouts | Open by URL | Goes to Settlements |
+| 3 | on | Admin dashboard and a plan page | Open | No revenue, invoice or overdue widgets; no Recent invoices table |
+| 4 | on | Client menu, search and dashboard | Look | No Finances or Invoices entries; no invoice obligation card |
+| 5 | on | Client, /finances and /invoices | Open by URL | Goes to Settlements |
+| 6 | off | The same pages | Open | As before; no Settlements menu |

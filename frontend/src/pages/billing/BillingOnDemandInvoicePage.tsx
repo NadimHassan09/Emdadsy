@@ -1,5 +1,4 @@
 import { useState } from 'react';
-import { useLegacyFinanceRetired } from '../../components/finance/LegacyFinance';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { Link, useNavigate } from 'react-router-dom';
 
@@ -25,8 +24,6 @@ const INCLUDE_LABELS: Array<[keyof OnDemandInclude, string]> = [
 ];
 
 export function BillingOnDemandInvoicePage() {
-  // FIN-0172: after go-live no invoice is previewed or created here; storage stays readable.
-  const legacyRetired = useLegacyFinanceRetired();
   const navigate = useNavigate();
   const toast = useToast();
   const [companyId, setCompanyId] = useState('');
@@ -103,11 +100,9 @@ export function BillingOnDemandInvoicePage() {
         </p>
         {invalidDates ? <p className="text-sm text-status-error-fg">The end date must not be before the start date.</p> : null}
         <div className="flex flex-wrap gap-2">
-          {legacyRetired ? null : (
-            <Button type="button" disabled={!companyId || invalidDates} loading={run.isPending} onClick={() => run.mutate()}>
-              Preview
-            </Button>
-          )}
+          <Button type="button" disabled={!companyId || invalidDates} loading={run.isPending} onClick={() => run.mutate()}>
+            Preview
+          </Button>
           <Button
             type="button"
             variant="secondary"
