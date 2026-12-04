@@ -216,8 +216,7 @@ export function m10aCases(prisma: PrismaClient): Case[] {
             await assert.rejects(settlements.createDraft(user, { companyId: c.companyId }), NotFoundException);
             await assert.rejects(settlements.list(user, {}), NotFoundException);
           }, 'false');
-          delete process.env.FINANCE_SETTLEMENTS_ENABLED;
-          await assert.rejects(settlements.createDraft(user, { companyId: c.companyId }), NotFoundException);
+          await switchOn(() => assert.rejects(settlements.createDraft(user, { companyId: c.companyId }), NotFoundException), '0');
           assert.equal(await prisma.settlement.count({ where: { companyId: c.companyId } }), before);
           await switchOn(async () => {
             const s = await settlements.createDraft(user, { companyId: c.companyId });

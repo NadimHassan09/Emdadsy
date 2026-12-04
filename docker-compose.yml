@@ -60,8 +60,8 @@ services:
       PORT: "3000"
       DATABASE_URL: postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@db:5432/${POSTGRES_DB:-wms_db}?schema=public
       SEED_DEMO_DATA: ${SEED_DEMO_DATA:-true}
-      # FIN-0212: settlements go-live switch, off unless the deploy turns it on.
-      FINANCE_SETTLEMENTS_ENABLED: ${FINANCE_SETTLEMENTS_ENABLED:-false}
+      # FIN-0212 (D-125): settlements are on by default; set false only as an emergency kill switch.
+      FINANCE_SETTLEMENTS_ENABLED: ${FINANCE_SETTLEMENTS_ENABLED:-true}
     volumes:
       - backend_storage:/app/storage
       - backend_backups:/app/backups

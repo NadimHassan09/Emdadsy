@@ -1264,3 +1264,69 @@ Rules:
   rule, even 0, never changes (D-004); orders on a Settled settlement are never touched. This replaces
   the "highlighted 0 fee" handling for these orders.
 - Approved by / date: owner rule "never silent", directed by the leader session, 2026-12-05.
+
+## D-120 Milestone 13: what the go-live switch retires
+- Status: approved
+- Date proposed: 2026-12-04
+- Tree nodes: FIN-0171, FIN-0172, FIN-0173, FIN-0174, FIN-0212
+- Decision: with `FINANCE_SETTLEMENTS_ENABLED` on, every invoice, charge-rule,
+  order-charge, on-demand, ledger adjustment, COD collection and remittance confirmation, payout,
+  financial policy and float-reconciliation write answers 403. Invoice recalculation, cycle-invoice
+  finalising and the overdue processor do nothing. Order flows keep working and no longer touch the
+  old ledger's pending balance. Billing plans and subscription cycles stay (FIN-0082), as does "mark
+  carrier cost paid" (what Emdad owes carriers is not a client obligation). GET routes stay, and
+  reading a client without a ledger account creates none.
+- Approved by / date: delegated by the owner's working rule D-024, 2026-12-04.
+
+## D-121 Milestone 13: the old money pages are hidden
+- Status: approved
+- Date proposed: 2026-12-04
+- Tree nodes: FIN-0130, FIN-0145, FIN-0175
+- Decision: with the switch on, the old invoice, charge-rule, ledger, COD-finance, payout and
+  financial-settings pages are hidden in both portals: their menu entries, tabs, dashboard widgets and
+  search hits go, and a direct URL goes to Settlements. No read-only history views. The old read
+  endpoints are not called by the UI. Carrier costs, eligible items and billing plans stay. With the
+  switch off every page is unchanged.
+- Approved by / date: delegated (D-024) within the owner's rule D-124, 2026-12-04.
+
+## D-122 Milestone 13: the operational gate after go-live
+- Status: approved
+- Date proposed: 2026-12-04
+- Tree nodes: FIN-0069
+- Decision: with the switch on, a client may operate when it is active and has
+  an active plan; the `cutover_active` ledger-account branch is not read. With the switch off the
+  gate is unchanged.
+- Approved by / date: delegated by the owner's working rule D-024, 2026-12-04.
+
+## D-123 Production go-live waits for the owner
+- Status: superseded by D-125
+- Date proposed: 2026-12-04
+- Tree nodes: FIN-0212
+- Decision: Milestone 13 does not turn the switch on for production or
+  staging; the default stays off (only the throwaway e2e and walkthrough stacks turn it on). Going
+  live waits for the owner's date and for the historical first-settlement plan (PLAN section 9),
+  which must be prepared and approved first.
+- Approved by / date: delegated by the owner's working rule D-024, 2026-12-04.
+
+## D-124 Owner rule: build for future data, convert old data later
+- Status: approved
+- Date proposed: 2026-12-04
+- Tree nodes: FIN-0130, FIN-0145, FIN-0175
+- Decision: the old money system (cycle invoices, on-demand invoices, ledger balances, payout
+  requests) is hidden completely in both portals and settlements are the only money system in the UI.
+  Old data and its tables are not deleted; they stay untouched for a later, separate data-conversion
+  job (PLAN section 9). The new finance system does not depend on or adapt to that old data. Owner's
+  rule: "build the finance system to work perfectly for future data; then convert the old data to fit
+  it, never the reverse".
+- Approved by / date: the owner, relayed by the leader session, 2026-12-04.
+
+## D-125 Settlements are on by default everywhere
+- Status: approved
+- Date proposed: 2026-12-04
+- Tree nodes: FIN-0212
+- Decision: `FINANCE_SETTLEMENTS_ENABLED` defaults to true (code, env validation, compose files, e2e
+  stack), so the old money pages, routes and widgets are gone in both portals by default. Setting it
+  to false is only an emergency kill switch that brings the old flows back and hides settlements.
+  Tests of the off case set the flag false explicitly. Replaces D-123 and the "off unless turned on"
+  part of D-070 item 1. The historical data conversion stays a separate job (PLAN section 9, D-124).
+- Approved by / date: the owner, relayed by the leader session, 2026-12-04.

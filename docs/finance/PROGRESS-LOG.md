@@ -21,6 +21,28 @@ there and the test runs that prove it (Definition of Done points 2, 3 and 5).
 ```
 
 
+## 2026-12-04: Milestone 13 Retirement and go-live (FIN-0171..FIN-0175, FIN-0069, FIN-0212)
+- What changed: settlements are on by default everywhere (D-125; the flag is an emergency kill
+  switch); with it on, every retired invoice, ledger and payout write answers 403, the invoice cron
+  and triggers do nothing, order flows no longer touch the old ledger, the operational gate is the
+  active plan, and both portals hide the old money menus, routes and widgets (D-124, D-121). Old data
+  and tables are untouched. FIN-0130 and FIN-0145 stay in progress until their parent FIN-0091
+  closes (M16). Decisions D-120..D-125. Test plan `milestones/M13-TEST-PLAN.md`.
+- Tests added: backend unit `go-live-retirement.unit.spec.ts`; DB `finance-m13.cases.ts`; admin
+  `m13-legacy-finance.unit.spec.tsx`; client `m13-client-retirement.unit.spec.ts`; browser
+  `e2e/flows/m13-retirement.spec.ts`.
+- Deliberately changed old tests: the M10 switch tests (default is now on; the off case sets the flag
+  false); the M10 Finance nav test runs with the kill switch off; two flows (FIN-0003 client invoices,
+  FIN-0151 invoice storage view) now expect the hidden page to redirect to Settlements.
+- Runs (local, develop up to #51 merged; #52 is docs only): backend tsc, build, jest by folder pass; DB suites
+  sprint2, barcode, audit, inventory-warehouses, finance 110/110, m1-04, m1-08, m1-09, m1-10 pass;
+  admin vitest 449/449 and client 91/91, tsc and build; full browser flows 48/48; tree check valid.
+- Browser (private local stack, default switch): admin menu shows Settlements, Carrier Costs, Needs
+  attention and Billing plans only; /billing/invoices, /billing/charge-rules, /finance/payouts go to
+  Settlements; client menu has no Finances or Invoices and /finances, /invoices go to Settlements.
+- Not verified: the kill-switch-off UI was not walked by hand (covered by unit tests); no staging or
+  production run; the historical data conversion is a separate job (PLAN section 9).
+
 ## 2026-12-05: D-111 A missing plan rule is never settled at 0 (FIN-0094)
 - What changed: a fee snapshot with `missingRule` / `missingPlan` is never eligible (Milestone 9 layer);
   the draft, the builder message and Eligible items list these orders with the reason and link to Needs

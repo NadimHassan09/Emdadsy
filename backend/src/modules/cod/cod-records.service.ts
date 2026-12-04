@@ -1,3 +1,4 @@
+import { legacyLedgerLive } from '../../common/finance/go-live-switch';
 import { COD_AVAILABLE_DISABLE_REASON, disableCarrierUpdatesInTx } from '../shipping/carrier-updates-switch';
 import { isSyrianPound } from '../../common/money/currency';
 import {
@@ -490,17 +491,19 @@ export class CodRecordsService {
           },
           include: INCLUDE,
         });
-        await tx.clientFinancialAccount.upsert({
-          where: { companyId: order.companyId },
-          create: {
-            companyId: order.companyId,
-            pendingBalance: accountAmount.amount,
-            currency: 'USD',
-          },
-          update: {
-            pendingBalance: { increment: accountAmount.amount },
-          },
-        });
+        if (legacyLedgerLive()) {
+          await tx.clientFinancialAccount.upsert({
+            where: { companyId: order.companyId },
+            create: {
+              companyId: order.companyId,
+              pendingBalance: accountAmount.amount,
+              currency: 'USD',
+            },
+            update: {
+              pendingBalance: { increment: accountAmount.amount },
+            },
+          });
+        }
         await tx.omsOrder.update({
           where: { id: omsOrderId },
           data: {

@@ -56,11 +56,11 @@ window.PROBLEM_TREE = {
    "waitingOn": [],
    "rollup": {
     "proposed": 0,
-    "analysing": 18,
+    "analysing": 11,
     "needs-decision": 0,
     "ready": 0,
     "in-progress": 2,
-    "done": 118,
+    "done": 125,
     "dropped": 6
    }
   },
@@ -3641,8 +3641,8 @@ window.PROBLEM_TREE = {
     "analysing": 0,
     "needs-decision": 0,
     "ready": 0,
-    "in-progress": 1,
-    "done": 9,
+    "in-progress": 0,
+    "done": 10,
     "dropped": 0
    }
   },
@@ -4233,7 +4233,7 @@ window.PROBLEM_TREE = {
    "id": "FIN-0069",
    "kind": "leaf",
    "title": "Operational gate consistent with \"every client has a plan\"",
-   "status": "in-progress",
+   "status": "done",
    "parent": "FIN-0060",
    "dependsOn": [
     "FIN-0061",
@@ -4277,22 +4277,29 @@ window.PROBLEM_TREE = {
      "cases": [
       "FIN-0069 an active company with an active plan may operate without a current cycle; without a plan it may not"
      ]
+    },
+    {
+     "file": "backend/src/integration-tests/finance/finance-m13.cases.ts",
+     "kind": "integration",
+     "gate": "backend-db",
+     "script": "test:integration:finance",
+     "cases": [
+      "FIN-0069 after go-live the gate is the active plan; the old ledger account decides nothing"
+     ]
     }
    ],
    "notes": "",
    "depth": 2,
    "children": [],
    "dependents": [],
-   "waitingOn": [
-    "FIN-0173"
-   ],
+   "waitingOn": [],
    "rollup": {
     "proposed": 0,
     "analysing": 0,
     "needs-decision": 0,
     "ready": 0,
-    "in-progress": 1,
-    "done": 0,
+    "in-progress": 0,
+    "done": 1,
     "dropped": 0
    }
   },
@@ -6267,11 +6274,11 @@ window.PROBLEM_TREE = {
    ],
    "rollup": {
     "proposed": 0,
-    "analysing": 5,
+    "analysing": 0,
     "needs-decision": 0,
     "ready": 0,
-    "in-progress": 1,
-    "done": 16,
+    "in-progress": 0,
+    "done": 22,
     "dropped": 0
    }
   },
@@ -6331,11 +6338,11 @@ window.PROBLEM_TREE = {
    "waitingOn": [],
    "rollup": {
     "proposed": 0,
-    "analysing": 5,
+    "analysing": 0,
     "needs-decision": 0,
     "ready": 0,
     "in-progress": 0,
-    "done": 0,
+    "done": 5,
     "dropped": 0
    }
   },
@@ -6343,7 +6350,7 @@ window.PROBLEM_TREE = {
    "id": "FIN-0171",
    "kind": "leaf",
    "title": "Cycle invoices stop generating obligations",
-   "status": "analysing",
+   "status": "done",
    "parent": "FIN-0091",
    "dependsOn": [],
    "classification": "partial",
@@ -6368,7 +6375,33 @@ window.PROBLEM_TREE = {
     "H-014"
    ],
    "verify": "Finance database suite (gate backend-db, FIN-0007): the retired action is refused / writes nothing; history still readable.",
-   "tests": [],
+   "tests": [
+    {
+     "file": "backend/src/common/finance/go-live-retirement.unit.spec.ts",
+     "kind": "unit",
+     "gate": "backend",
+     "cases": [
+      "FIN-0171 FIN-0172 every invoice and order-charge write is retired; plans and cycles stay"
+     ]
+    },
+    {
+     "file": "backend/src/integration-tests/finance/finance-m13.cases.ts",
+     "kind": "integration",
+     "gate": "backend-db",
+     "script": "test:integration:finance",
+     "cases": [
+      "FIN-0171 after go-live no trigger or cron creates, changes or overdues an invoice"
+     ]
+    },
+    {
+     "file": "frontend/e2e/flows/m13-retirement.spec.ts",
+     "kind": "e2e",
+     "gate": "e2e",
+     "cases": [
+      "FIN-0171 FIN-0172 FIN-0175 FIN-0130 the old money pages are hidden; no new invoice can be created and old rows stay stored"
+     ]
+    }
+   ],
    "notes": "",
    "depth": 3,
    "children": [],
@@ -6376,11 +6409,11 @@ window.PROBLEM_TREE = {
    "waitingOn": [],
    "rollup": {
     "proposed": 0,
-    "analysing": 1,
+    "analysing": 0,
     "needs-decision": 0,
     "ready": 0,
     "in-progress": 0,
-    "done": 0,
+    "done": 1,
     "dropped": 0
    }
   },
@@ -6388,7 +6421,7 @@ window.PROBLEM_TREE = {
    "id": "FIN-0172",
    "kind": "leaf",
    "title": "On-demand invoices and \"settle from balance\" retired",
-   "status": "analysing",
+   "status": "done",
    "parent": "FIN-0091",
    "dependsOn": [],
    "classification": "partial",
@@ -6411,7 +6444,24 @@ window.PROBLEM_TREE = {
    ],
    "historicalRefs": [],
    "verify": "Finance database suite (gate backend-db, FIN-0007): the retired action is refused / writes nothing; history still readable.",
-   "tests": [],
+   "tests": [
+    {
+     "file": "backend/src/common/finance/go-live-retirement.unit.spec.ts",
+     "kind": "unit",
+     "gate": "backend",
+     "cases": [
+      "FIN-0171 FIN-0172 every invoice and order-charge write is retired; plans and cycles stay"
+     ]
+    },
+    {
+     "file": "frontend/e2e/flows/m13-retirement.spec.ts",
+     "kind": "e2e",
+     "gate": "e2e",
+     "cases": [
+      "FIN-0171 FIN-0172 FIN-0175 FIN-0130 the old money pages are hidden; no new invoice can be created and old rows stay stored"
+     ]
+    }
+   ],
    "notes": "",
    "depth": 3,
    "children": [],
@@ -6419,11 +6469,11 @@ window.PROBLEM_TREE = {
    "waitingOn": [],
    "rollup": {
     "proposed": 0,
-    "analysing": 1,
+    "analysing": 0,
     "needs-decision": 0,
     "ready": 0,
     "in-progress": 0,
-    "done": 0,
+    "done": 1,
     "dropped": 0
    }
   },
@@ -6431,7 +6481,7 @@ window.PROBLEM_TREE = {
    "id": "FIN-0173",
    "kind": "leaf",
    "title": "Ledger balances no longer written or used for new obligations",
-   "status": "analysing",
+   "status": "done",
    "parent": "FIN-0091",
    "dependsOn": [],
    "classification": "partial",
@@ -6456,7 +6506,33 @@ window.PROBLEM_TREE = {
     "H-013"
    ],
    "verify": "Finance database suite (gate backend-db, FIN-0007): the retired action is refused / writes nothing; history still readable.",
-   "tests": [],
+   "tests": [
+    {
+     "file": "backend/src/common/finance/go-live-retirement.unit.spec.ts",
+     "kind": "unit",
+     "gate": "backend",
+     "cases": [
+      "FIN-0173 FIN-0174 every ledger and payout write is retired; carrier costs stay"
+     ]
+    },
+    {
+     "file": "backend/src/integration-tests/finance/finance-m13.cases.ts",
+     "kind": "integration",
+     "gate": "backend-db",
+     "script": "test:integration:finance",
+     "cases": [
+      "FIN-0173 FIN-0175 after go-live reading a ledger creates none and no balance or transaction is written"
+     ]
+    },
+    {
+     "file": "frontend/e2e/flows/m13-retirement.spec.ts",
+     "kind": "e2e",
+     "gate": "e2e",
+     "cases": [
+      "FIN-0173 FIN-0174 FIN-0145 the client portal hides balances, payouts and invoices"
+     ]
+    }
+   ],
    "notes": "",
    "depth": 3,
    "children": [],
@@ -6466,11 +6542,11 @@ window.PROBLEM_TREE = {
    "waitingOn": [],
    "rollup": {
     "proposed": 0,
-    "analysing": 1,
+    "analysing": 0,
     "needs-decision": 0,
     "ready": 0,
     "in-progress": 0,
-    "done": 0,
+    "done": 1,
     "dropped": 0
    }
   },
@@ -6478,7 +6554,7 @@ window.PROBLEM_TREE = {
    "id": "FIN-0174",
    "kind": "leaf",
    "title": "Client payout requests retired",
-   "status": "analysing",
+   "status": "done",
    "parent": "FIN-0091",
    "dependsOn": [],
    "classification": "partial",
@@ -6501,7 +6577,32 @@ window.PROBLEM_TREE = {
    ],
    "historicalRefs": [],
    "verify": "Finance database suite (gate backend-db, FIN-0007): the retired action is refused / writes nothing; history still readable.",
-   "tests": [],
+   "tests": [
+    {
+     "file": "backend/src/common/finance/go-live-retirement.unit.spec.ts",
+     "kind": "unit",
+     "gate": "backend",
+     "cases": [
+      "FIN-0173 FIN-0174 every ledger and payout write is retired; carrier costs stay"
+     ]
+    },
+    {
+     "file": "client-frontend/src/lib/m13-client-retirement.unit.spec.ts",
+     "kind": "unit",
+     "gate": "client-frontend",
+     "cases": [
+      "FIN-0174 the menu, search and dashboard drop the old money entries, so no payout can be requested"
+     ]
+    },
+    {
+     "file": "frontend/e2e/flows/m13-retirement.spec.ts",
+     "kind": "e2e",
+     "gate": "e2e",
+     "cases": [
+      "FIN-0173 FIN-0174 FIN-0145 the client portal hides balances, payouts and invoices"
+     ]
+    }
+   ],
    "notes": "",
    "depth": 3,
    "children": [],
@@ -6511,24 +6612,24 @@ window.PROBLEM_TREE = {
    "waitingOn": [],
    "rollup": {
     "proposed": 0,
-    "analysing": 1,
+    "analysing": 0,
     "needs-decision": 0,
     "ready": 0,
     "in-progress": 0,
-    "done": 0,
+    "done": 1,
     "dropped": 0
    }
   },
   {
    "id": "FIN-0175",
    "kind": "leaf",
-   "title": "Retired records readable for reference and audit",
-   "status": "analysing",
+   "title": "Retired records hidden from the UI and kept untouched in the database",
+   "status": "done",
    "parent": "FIN-0091",
    "dependsOn": [],
    "classification": "partial",
    "why": "Approved D-001: only settlements may create or represent obligations.",
-   "expected": "Historical invoices, ledger transactions and payouts are readable (admin) without any action that changes them, and are never counted in settlement or dashboard totals.",
+   "expected": "Old invoices, ledger transactions and payouts are hidden in both portals (D-124), stay untouched in the database for the later conversion (PLAN section 9), and are never counted in settlement or dashboard totals.",
    "affects": [
     "DB.invoice",
     "DB.ledger",
@@ -6549,7 +6650,33 @@ window.PROBLEM_TREE = {
     "H-014"
    ],
    "verify": "Finance database suite (gate backend-db, FIN-0007): the retired action is refused / writes nothing; history still readable.",
-   "tests": [],
+   "tests": [
+    {
+     "file": "backend/src/integration-tests/finance/finance-m13.cases.ts",
+     "kind": "integration",
+     "gate": "backend-db",
+     "script": "test:integration:finance",
+     "cases": [
+      "FIN-0173 FIN-0175 after go-live reading a ledger creates none and no balance or transaction is written"
+     ]
+    },
+    {
+     "file": "frontend/src/components/finance/m13-legacy-finance.unit.spec.tsx",
+     "kind": "unit",
+     "gate": "frontend",
+     "cases": [
+      "FIN-0130 FIN-0175 with the switch on a direct URL goes to Settlements and the old page never renders"
+     ]
+    },
+    {
+     "file": "frontend/e2e/flows/m13-retirement.spec.ts",
+     "kind": "e2e",
+     "gate": "e2e",
+     "cases": [
+      "FIN-0171 FIN-0172 FIN-0175 FIN-0130 the old money pages are hidden; no new invoice can be created and old rows stay stored"
+     ]
+    }
+   ],
    "notes": "",
    "depth": 3,
    "children": [],
@@ -6559,11 +6686,11 @@ window.PROBLEM_TREE = {
    "waitingOn": [],
    "rollup": {
     "proposed": 0,
-    "analysing": 1,
+    "analysing": 0,
     "needs-decision": 0,
     "ready": 0,
     "in-progress": 0,
-    "done": 0,
+    "done": 1,
     "dropped": 0
    }
   },
@@ -6571,12 +6698,12 @@ window.PROBLEM_TREE = {
    "id": "FIN-0212",
    "kind": "leaf",
    "title": "Go-live switch: settlements replace invoices, ledger and payouts in one release",
-   "status": "in-progress",
+   "status": "done",
    "parent": "FIN-0090",
    "dependsOn": [],
    "classification": "missing",
    "why": "D-001 requires no period without a system of record; the settlement engine is built over several milestones.",
-   "expected": "Settlement features are built behind a server-side switch that is off by default; switching it on also switches off the retired flows (FIN-0171..FIN-0174) in the same deploy; the go-live date is the owner's call.",
+   "expected": "Settlement features sit behind a server-side switch that is on by default (D-125); while on, the retired flows (FIN-0171..FIN-0174) are off; setting it false is only an emergency kill switch.",
    "affects": [
     "SVC.settlements",
     "SVC.billing-invoices",
@@ -6586,23 +6713,33 @@ window.PROBLEM_TREE = {
     {
      "type": "requirement",
      "evidence": "owner",
-     "ref": "PLAN.md R1 (answered, owner P9, 2026-12-02)",
-     "text": "Yes: settlements are built behind an off-by-default switch, turned on together with the retirement at a go-live date the owner chooses."
+     "ref": "PLAN.md R1 (approved P9)",
+     "text": "Build settlements behind an off-by-default switch, turned on together with the retirement at a go-live the owner chooses."
     }
    ],
    "decisions": [
     "D-001",
-    "D-070"
+    "D-070",
+    "D-120",
+    "D-125"
    ],
    "historicalRefs": [],
    "verify": "Finance database suite (gate backend-db, FIN-0007): switch off = old flows unchanged and no settlement routes; switch on = settlement routes on and retired writes refused.",
    "tests": [
     {
+     "file": "backend/src/common/finance/go-live-retirement.unit.spec.ts",
+     "kind": "unit",
+     "gate": "backend",
+     "cases": [
+      "FIN-0212 on by default the old writes are refused; the kill switch restores them"
+     ]
+    },
+    {
      "file": "backend/src/modules/settlements/settlements.m10a.unit.spec.ts",
      "kind": "unit",
      "gate": "backend",
      "cases": [
-      "FIN-0212 the switch is off unless set to true/1/yes/on",
+      "FIN-0212 the switch is on unless set to false/0/no/off (D-125)",
       "FIN-0212 off: settlement routes answer 404 and old finance writes stay allowed",
       "FIN-0212 on: settlement routes open and old finance writes are refused (for M13)",
       "FIN-0212 off: the service refuses before touching the database"
@@ -6646,8 +6783,8 @@ window.PROBLEM_TREE = {
     "analysing": 0,
     "needs-decision": 0,
     "ready": 0,
-    "in-progress": 1,
-    "done": 0,
+    "in-progress": 0,
+    "done": 1,
     "dropped": 0
    }
   },
@@ -8116,10 +8253,10 @@ window.PROBLEM_TREE = {
    ],
    "rollup": {
     "proposed": 0,
-    "analysing": 1,
+    "analysing": 0,
     "needs-decision": 0,
     "ready": 0,
-    "in-progress": 0,
+    "in-progress": 1,
     "done": 9,
     "dropped": 0
    }
@@ -8832,7 +8969,7 @@ window.PROBLEM_TREE = {
    "id": "FIN-0130",
    "kind": "leaf",
    "title": "Retire obsolete admin finance pages",
-   "status": "analysing",
+   "status": "in-progress",
    "parent": "FIN-0120",
    "dependsOn": [
     "FIN-0091",
@@ -8840,7 +8977,7 @@ window.PROBLEM_TREE = {
    ],
    "classification": "partial",
    "why": "Old invoices, on-demand, charge rules, ledger and payout pages would show conflicting numbers.",
-   "expected": "Per D-001: invoice, charge-rule, ledger and payout pages removed or read-only history. The Carrier Costs page (what Emdad owes carriers) is not a client obligation and stays (FIN-0186).",
+   "expected": "Per D-001 and D-124: invoice, charge-rule, ledger and payout pages hidden. The Carrier Costs page (what Emdad owes carriers) is not a client obligation and stays (FIN-0186).",
    "affects": [
     "ADMIN.billing-invoices",
     "ADMIN.billing-charge-rules",
@@ -8859,21 +8996,39 @@ window.PROBLEM_TREE = {
    ],
    "historicalRefs": [],
    "verify": "Route tests.",
-   "tests": [],
+   "tests": [
+    {
+     "file": "frontend/src/components/finance/m13-legacy-finance.unit.spec.tsx",
+     "kind": "unit",
+     "gate": "frontend",
+     "cases": [
+      "FIN-0130 with the switch off the old page opens as before",
+      "FIN-0130 FIN-0175 with the switch on a direct URL goes to Settlements and the old page never renders",
+      "FIN-0130 with the switch on the old Finance menu entry is gone; carrier costs and settlements stay"
+     ]
+    },
+    {
+     "file": "frontend/e2e/flows/m13-retirement.spec.ts",
+     "kind": "e2e",
+     "gate": "e2e",
+     "cases": [
+      "FIN-0171 FIN-0172 FIN-0175 FIN-0130 the old money pages are hidden; no new invoice can be created and old rows stay stored"
+     ]
+    }
+   ],
    "notes": "",
    "depth": 2,
    "children": [],
    "dependents": [],
    "waitingOn": [
-    "FIN-0091",
-    "FIN-0175"
+    "FIN-0091"
    ],
    "rollup": {
     "proposed": 0,
-    "analysing": 1,
+    "analysing": 0,
     "needs-decision": 0,
     "ready": 0,
-    "in-progress": 0,
+    "in-progress": 1,
     "done": 0,
     "dropped": 0
    }
@@ -8916,10 +9071,10 @@ window.PROBLEM_TREE = {
    ],
    "rollup": {
     "proposed": 0,
-    "analysing": 1,
+    "analysing": 0,
     "needs-decision": 0,
     "ready": 0,
-    "in-progress": 0,
+    "in-progress": 1,
     "done": 4,
     "dropped": 0
    }
@@ -9246,7 +9401,7 @@ window.PROBLEM_TREE = {
    "id": "FIN-0145",
    "kind": "leaf",
    "title": "Retire client invoices and finances (payout) pages",
-   "status": "analysing",
+   "status": "in-progress",
    "parent": "FIN-0140",
    "dependsOn": [
     "FIN-0091",
@@ -9272,21 +9427,37 @@ window.PROBLEM_TREE = {
    ],
    "historicalRefs": [],
    "verify": "Route tests.",
-   "tests": [],
+   "tests": [
+    {
+     "file": "client-frontend/src/lib/m13-client-retirement.unit.spec.ts",
+     "kind": "unit",
+     "gate": "client-frontend",
+     "cases": [
+      "FIN-0145 the invoices and finances routes redirect to Settlements once it is live"
+     ]
+    },
+    {
+     "file": "frontend/e2e/flows/m13-retirement.spec.ts",
+     "kind": "e2e",
+     "gate": "e2e",
+     "cases": [
+      "FIN-0173 FIN-0174 FIN-0145 the client portal hides balances, payouts and invoices"
+     ]
+    }
+   ],
    "notes": "",
    "depth": 2,
    "children": [],
    "dependents": [],
    "waitingOn": [
-    "FIN-0091",
-    "FIN-0174"
+    "FIN-0091"
    ],
    "rollup": {
     "proposed": 0,
-    "analysing": 1,
+    "analysing": 0,
     "needs-decision": 0,
     "ready": 0,
-    "in-progress": 0,
+    "in-progress": 1,
     "done": 0,
     "dropped": 0
    }

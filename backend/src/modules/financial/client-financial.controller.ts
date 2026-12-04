@@ -8,6 +8,7 @@ import {
   Res,
   UseGuards,
 } from '@nestjs/common';
+import { RetiredByGoLive } from '../../common/finance/go-live-switch';
 import type { Response } from 'express';
 
 import { Public } from '../../common/auth/public.decorator';
@@ -104,6 +105,8 @@ export class ClientFinancialController {
   }
 
   @Post('payouts/request')
+
+  @RetiredByGoLive()
   requestPayout(
     @ClientUser() client: ClientPrincipal,
     @Body() dto: CreateClientPayoutRequestDto,

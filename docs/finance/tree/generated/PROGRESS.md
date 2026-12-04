@@ -5,11 +5,11 @@
 | Status | Leaves | All nodes |
 | --- | --- | --- |
 | proposed | 0 | 19 |
-| analysing | 18 | 18 |
+| analysing | 11 | 11 |
 | needs-decision | 0 | 0 |
 | ready | 0 | 0 |
 | in-progress | 2 | 2 |
-| done | 118 | 119 |
+| done | 125 | 126 |
 | dropped | 6 | 7 |
 | **total** | **144** | **165** |
 
@@ -27,10 +27,10 @@ _None._
 
 ## In progress (2)
 
-- FIN-0069 Operational gate consistent with "every client has a plan"
-- FIN-0212 Go-live switch: settlements replace invoices, ledger and payouts in one release
+- FIN-0130 Retire obsolete admin finance pages
+- FIN-0145 Retire client invoices and finances (payout) pages
 
-## Done (119)
+## Done (126)
 
 - FIN-0002 Finance permissions enforced by the backend
 - FIN-0003 Client responses never contain carrier cost, margin or drafts
@@ -85,6 +85,7 @@ _None._
 - FIN-0066 Redesigned admin plan form
 - FIN-0068 Plan change during a cycle
 - FIN-0215 Suspended company: client portal read only, no new orders
+- FIN-0069 Operational gate consistent with "every client has a plan"
 - FIN-0070 COD percentage fee
 - FIN-0076 "Left the warehouse" transition for OMS and outbound
 - FIN-0181 Mandatory reason on every staff cancel path
@@ -108,6 +109,12 @@ _None._
 - FIN-0081 Returned OMS: fees only, after the return is received
 - FIN-0082 Subscription cycles accumulate until settled, never twice
 - FIN-0083 Subscription while the plan is inactive or the company suspended
+- FIN-0171 Cycle invoices stop generating obligations
+- FIN-0172 On-demand invoices and "settle from balance" retired
+- FIN-0173 Ledger balances no longer written or used for new obligations
+- FIN-0174 Client payout requests retired
+- FIN-0175 Retired records hidden from the UI and kept untouched in the database
+- FIN-0212 Go-live switch: settlements replace invoices, ledger and payouts in one release
 - FIN-0092 Settlement and line data model with source and rule snapshot
 - FIN-0093 Database guarantees an item is in at most one settlement
 - FIN-0094 Draft builder per client with optional period

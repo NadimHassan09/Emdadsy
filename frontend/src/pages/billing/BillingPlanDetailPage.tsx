@@ -1,3 +1,4 @@
+import { useLegacyMoney } from '../../components/finance/LegacyFinance';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
@@ -51,6 +52,7 @@ function pendingSummary(pending: Record<string, unknown> | null | undefined): st
 }
 
 export function BillingPlanDetailPage() {
+  const legacyMoney = useLegacyMoney();
   const { clientId = '' } = useParams<{ clientId: string }>();
   const navigate = useNavigate();
   const toast = useToast();
@@ -299,15 +301,17 @@ export function BillingPlanDetailPage() {
             empty="No billing cycles yet."
           />
 
-          <DataTable
-            title="Recent invoices"
-            description="Subscription invoices for this client."
-            columns={invoiceColumns}
-            rows={invoices}
-            rowKey={(r) => r.id}
-            onRowClick={(r) => navigate(`/billing/invoices/${r.id}`)}
-            empty="No invoices yet."
-          />
+          {legacyMoney.visible ? (
+            <DataTable
+              title="Recent invoices"
+              description="Subscription invoices for this client."
+              columns={invoiceColumns}
+              rows={invoices}
+              rowKey={(r) => r.id}
+              onRowClick={(r) => navigate(`/billing/invoices/${r.id}`)}
+              empty="No invoices yet."
+            />
+          ) : null}
         </>
       ) : null}
     </div>

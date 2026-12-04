@@ -1,3 +1,4 @@
+import { legacyLedgerLive } from '../../common/finance/go-live-switch';
 import { Injectable } from '@nestjs/common';
 import { CompanyStatus, Prisma } from '@prisma/client';
 
@@ -135,10 +136,10 @@ export class BillingAccessService {
       return { operationalAllowed: false, accountStatus: 'restricted', daysRemaining: null };
     }
 
-    const cutoverPolicy = await this.prisma.financialPolicy.findUnique({
-      where: { key: 'cutover_active' },
-      select: { value: true },
-    });
+    // FIN-0069 (D-122): after go-live the gate is one rule, the active plan; the ledger account decides nothing.
+    const cutoverPolicy = legacyLedgerLive()
+      ? await this.prisma.financialPolicy.findUnique({ where: { key: 'cutover_active' }, select: { value: true } })
+      : null;
     if (cutoverPolicy?.value === 'true') {
       const financialAccount = await this.prisma.clientFinancialAccount.findUnique({
         where: { companyId },

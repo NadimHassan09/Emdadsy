@@ -3,6 +3,7 @@
  * Every cancel path (staff single and bulk, reject, client, outbound cancel) calls `cancelInTx` inside
  * its own transaction, after it has claimed the order row.
  */
+import { legacyLedgerLive } from '../../common/finance/go-live-switch';
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { OmsOrderStatus, OutboundOrderStatus, Prisma } from '@prisma/client';
 
@@ -487,7 +488,7 @@ export class OmsCancellationService {
             availableAt: to === 'available' ? new Date() : null,
           },
         });
-        if (to === 'pending') {
+        if (to === 'pending' && legacyLedgerLive()) {
           const amount = rec.accountAmount ?? (isSyrianPound(rec.currency) ? new Prisma.Decimal(0) : rec.originalAmount);
           await tx.clientFinancialAccount.updateMany({
             where: { companyId: rec.companyId },

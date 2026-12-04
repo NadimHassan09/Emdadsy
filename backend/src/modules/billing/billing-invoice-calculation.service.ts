@@ -1,3 +1,4 @@
+import { legacyLedgerLive } from '../../common/finance/go-live-switch';
 import { Injectable, Logger } from '@nestjs/common';
 import {
   BillingInvoiceLineSource,
@@ -76,6 +77,8 @@ export class BillingInvoiceCalculationService {
     companyId: string,
     trigger: BillingRecalcTrigger,
   ): Promise<BillingRecalcResult | null> {
+    // FIN-0171: after go-live no trigger or cron creates or changes an invoice.
+    if (!legacyLedgerLive()) return null;
     // Bulk stage transitions fire this per order; coalesce to one recalc shortly after the burst.
     return new Promise((resolve) => {
       const existing = this.pendingRecalc.get(companyId);
@@ -116,6 +119,7 @@ export class BillingInvoiceCalculationService {
     tx: Prisma.TransactionClient,
     billingCycleId: string,
   ): Promise<void> {
+    if (!legacyLedgerLive()) return;
     const now = new Date();
     const invoices = await tx.invoice.findMany({
       where: { billingCycleId, status: BillingInvoiceStatus.draft },
