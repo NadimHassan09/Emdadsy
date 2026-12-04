@@ -5,3 +5,10 @@ services:
     environment:
       # Milestone 6: the flows send signed Fatih Cargo webhooks with this test-only secret.
       FATIH_WEBHOOK_SECRET: e2e-fatih-webhook-test-secret
+  db:
+    healthcheck:
+      # A fresh e2e database loads the production schema on first start. On a busy machine (other
+      # local jobs running) that can take longer than the demo's 120s grace period, so the flows
+      # stack waits up to 10 minutes before calling the database unhealthy. Same check, more time.
+      start_period: 600s
+      retries: 60
