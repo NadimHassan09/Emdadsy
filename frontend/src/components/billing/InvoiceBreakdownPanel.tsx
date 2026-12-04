@@ -156,21 +156,20 @@ export function InvoiceBreakdownPanel({
         }
       }
     }
-    const storage = storagePreview?.amount ?? 0;
+    // FIN-0151 (D-060): storage volume is information only and never part of the client total.
     const incentive = incentivePreview?.discountAmount ?? 0;
-    const clientTotal = inboundF + outboundF + omsF + omsShip + storage + incentive;
+    const clientTotal = inboundF + outboundF + omsF + omsShip + incentive;
     return {
       inboundF,
       outboundF,
       omsF,
       omsShip,
       omsCarrier,
-      storage,
       incentive,
       clientTotal,
       margin: clientTotal - omsCarrier,
     };
-  }, [data, storagePreview, incentivePreview]);
+  }, [data, incentivePreview]);
 
   if (query.isLoading) return <p className="text-sm text-text-muted">Loading order breakdown…</p>;
 
@@ -502,10 +501,6 @@ export function InvoiceBreakdownPanel({
             <div className="flex justify-between gap-2">
               <dt className="text-text-muted">OMS carrier cost</dt>
               <dd className="tabular-nums">{money(grand.omsCarrier)}</dd>
-            </div>
-            <div className="flex justify-between gap-2">
-              <dt className="text-text-muted">Storage</dt>
-              <dd className="tabular-nums">{money(grand.storage)}</dd>
             </div>
             <div className="flex justify-between gap-2">
               <dt className="text-text-muted">Incentive</dt>

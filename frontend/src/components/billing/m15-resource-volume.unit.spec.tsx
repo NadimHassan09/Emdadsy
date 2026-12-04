@@ -53,6 +53,9 @@ describe('Milestone 15 admin views', () => {
     expect(panel).not.toMatch(/storage_fee/);
     expect(panel).not.toMatch(/rateUsd/);
     expect(panel).not.toMatch(/\/m³/);
+    // The invoice summary's client total never includes storage (it used to add the priced amount).
+    expect(panel).not.toMatch(/storagePreview\??\.amount/);
+    expect(panel).not.toMatch(/grand\.storage/);
     expect(src('pages/billing/BillingOnDemandInvoicePage.tsx')).not.toMatch(/rateUsd|r\.amount/);
   });
 
