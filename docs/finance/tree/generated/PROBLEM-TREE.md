@@ -2,33 +2,33 @@
 
 # Finance, Billing and COD: problem tree
 
-Leaves: analysing 11 · in-progress 2 · done 125 · dropped 6
+Leaves: analysing 2 · done 136 · dropped 6
 
 ## Overview (root, areas and problems)
 
 ```mermaid
 flowchart LR
   ROOT["ROOT<br/>A reliable, auditable, integrated COD, Billing and Settlement system<br/>proposed · 144 leaves"]
-  FIN_0001["FIN-0001<br/>Foundations: access, money rules, audit, test harness<br/>proposed · 9 leaves"]
-  FIN_0010["FIN-0010<br/>Order data completeness: every charge has its inputs<br/>proposed · 3 leaves"]
-  FIN_0020["FIN-0020<br/>Shipping fee charged to the client and carrier cost kept internal<br/>proposed · 18 leaves"]
-  FIN_0021["FIN-0021<br/>Shipping Fee Rates configuration is truthful<br/>proposed · 3 leaves"]
-  FIN_0025["FIN-0025<br/>Every OMS creation path stores a fee or a marked default<br/>proposed · 6 leaves"]
+  FIN_0001["FIN-0001<br/>Foundations: access, money rules, audit, test harness<br/>done · 9 leaves"]
+  FIN_0010["FIN-0010<br/>Order data completeness: every charge has its inputs<br/>done · 3 leaves"]
+  FIN_0020["FIN-0020<br/>Shipping fee charged to the client and carrier cost kept internal<br/>done · 18 leaves"]
+  FIN_0021["FIN-0021<br/>Shipping Fee Rates configuration is truthful<br/>done · 3 leaves"]
+  FIN_0025["FIN-0025<br/>Every OMS creation path stores a fee or a marked default<br/>done · 6 leaves"]
   FIN_0034["FIN-0034<br/>Carrier cost: one stored value per order, internal only<br/>done · 6 leaves"]
-  FIN_0040["FIN-0040<br/>COD lifecycle follows the order and is never lost<br/>proposed · 15 leaves"]
-  FIN_0060["FIN-0060<br/>Every client has one plan with the target price structure<br/>proposed · 10 leaves"]
-  FIN_0075["FIN-0075<br/>Eligibility: which items are chargeable and when<br/>proposed · 22 leaves"]
-  FIN_0077["FIN-0077<br/>Cancelled OMS orders: mandatory reason and exclusion from settlements<br/>proposed · 15 leaves"]
-  FIN_0090["FIN-0090<br/>Settlement engine: draft, issue, settle, correct<br/>proposed · 22 leaves"]
-  FIN_0091["FIN-0091<br/>Settlement is the only system of record (retire invoices, ledger, payouts)<br/>proposed · 5 leaves"]
+  FIN_0040["FIN-0040<br/>COD lifecycle follows the order and is never lost<br/>done · 15 leaves"]
+  FIN_0060["FIN-0060<br/>Every client has one plan with the target price structure<br/>done · 10 leaves"]
+  FIN_0075["FIN-0075<br/>Eligibility: which items are chargeable and when<br/>done · 22 leaves"]
+  FIN_0077["FIN-0077<br/>Cancelled OMS orders: mandatory reason and exclusion from settlements<br/>done · 15 leaves"]
+  FIN_0090["FIN-0090<br/>Settlement engine: draft, issue, settle, correct<br/>done · 22 leaves"]
+  FIN_0091["FIN-0091<br/>Settlement is the only system of record (retire invoices, ledger, payouts)<br/>done · 5 leaves"]
   FIN_0110["FIN-0110<br/>Client settlement request<br/>dropped · 3 leaves"]
-  FIN_0120["FIN-0120<br/>Admin portal finance pages<br/>proposed · 10 leaves"]
-  FIN_0122["FIN-0122<br/>Admin settlement pages<br/>proposed · 6 leaves"]
-  FIN_0140["FIN-0140<br/>Client portal finance pages<br/>proposed · 5 leaves"]
-  FIN_0150["FIN-0150<br/>Resource volume: reserved and consumed<br/>proposed · 3 leaves"]
-  FIN_0195["FIN-0195<br/>Permanent deletion of cancelled orders<br/>proposed · 3 leaves"]
+  FIN_0120["FIN-0120<br/>Admin portal finance pages<br/>done · 10 leaves"]
+  FIN_0122["FIN-0122<br/>Admin settlement pages<br/>done · 6 leaves"]
+  FIN_0140["FIN-0140<br/>Client portal finance pages<br/>done · 5 leaves"]
+  FIN_0150["FIN-0150<br/>Resource volume: reserved and consumed<br/>done · 3 leaves"]
+  FIN_0195["FIN-0195<br/>Permanent deletion of cancelled orders<br/>done · 3 leaves"]
   FIN_0198["FIN-0198<br/>Carrier events never decide the OMS transaction<br/>proposed · 12 leaves"]
-  FIN_0160["FIN-0160<br/>End-to-end scenarios across entry points<br/>proposed · 9 leaves"]
+  FIN_0160["FIN-0160<br/>End-to-end scenarios across entry points<br/>done · 9 leaves"]
   ROOT --> FIN_0001
   ROOT --> FIN_0010
   ROOT --> FIN_0020
@@ -64,14 +64,13 @@ flowchart LR
   FIN_0195 -. depends on .-> FIN_0077
   FIN_0198 -. depends on .-> FIN_0077
   FIN_0160 -. depends on .-> FIN_0090
-  FIN_0160 -. depends on .-> FIN_0110
   FIN_0160 -. depends on .-> FIN_0091
 ```
 
 ## Outline
 
 - **ROOT** A reliable, auditable, integrated COD, Billing and Settlement system _(root · proposed)_
-  - **FIN-0001** Foundations: access, money rules, audit, test harness _(area · proposed · partial)_
+  - **FIN-0001** Foundations: access, money rules, audit, test harness _(area · done · partial)_
     - **FIN-0002** Finance permissions enforced by the backend _(leaf · done · partial)_
     - **FIN-0003** Client responses never contain carrier cost, margin or drafts _(leaf · done · partial)_
     - **FIN-0004** Settlement currency and conversion of non-USD amounts _(leaf · done · broken)_
@@ -81,16 +80,16 @@ flowchart LR
     - **FIN-0008** Problem-tree validator in CI _(leaf · done · missing)_
     - **FIN-0009** Missing-value pattern: safe default, marker, notification, bulk correction _(leaf · done · missing)_
     - **FIN-0211** New finance tables keep tenant isolation (row-level security) _(leaf · done · missing)_
-  - **FIN-0010** Order data completeness: every charge has its inputs _(area · proposed · partial)_
+  - **FIN-0010** Order data completeness: every charge has its inputs _(area · done · partial)_
     - **FIN-0011** Weight and dimensions measured before a product is ordered _(leaf · done · missing)_
     - **FIN-0012** Billable weight and units of an order _(leaf · done · partial)_
     - **FIN-0013** Payment method and COD amount on every new order _(leaf · done · partial)_
-  - **FIN-0020** Shipping fee charged to the client and carrier cost kept internal _(area · proposed · partial · waiting on FIN-0010)_
-    - **FIN-0021** Shipping Fee Rates configuration is truthful _(problem · proposed · broken)_
+  - **FIN-0020** Shipping fee charged to the client and carrier cost kept internal _(area · done · partial)_
+    - **FIN-0021** Shipping Fee Rates configuration is truthful _(problem · done · broken)_
       - **FIN-0022** Page shows invented weight defaults (10 kg, +per 5 kg) _(leaf · done · broken)_
       - **FIN-0023** Custom weight policy of a pricing group is never saved _(leaf · done · broken)_
       - **FIN-0024** Approval blocked when weight settings are incomplete _(leaf · done · broken)_
-    - **FIN-0025** Every OMS creation path stores a fee or a marked default _(problem · proposed · partial · waiting on FIN-0021)_
+    - **FIN-0025** Every OMS creation path stores a fee or a marked default _(problem · done · partial)_
       - **FIN-0031** Fee skip reasons are recorded and notified _(leaf · done · missing)_
       - **FIN-0026** Fee on create: Admin OMS create page (EP-01) _(leaf · done · partial)_
       - **FIN-0027** Fee on create: Client portal OMS create (EP-02) _(leaf · done · partial)_
@@ -107,7 +106,7 @@ flowchart LR
       - **FIN-0037** Missing carrier cost is flagged _(leaf · done · missing)_
       - **FIN-0038** Margin = shipping fee - carrier cost, admin only _(leaf · done · partial)_
     - **FIN-0039** Admin fee and carrier cost edits carry a reason and audit _(leaf · done · partial)_
-  - **FIN-0040** COD lifecycle follows the order and is never lost _(area · proposed · partial · waiting on FIN-0001)_
+  - **FIN-0040** COD lifecycle follows the order and is never lost _(area · done · partial)_
     - **FIN-0210** Admin COD status cards show real counts _(leaf · done · broken)_
     - **FIN-0041** COD generated on every delivered path _(leaf · done · partial)_
     - **FIN-0042** COD generation failure is visible and retryable _(leaf · done · partial)_
@@ -123,7 +122,7 @@ flowchart LR
     - **FIN-0222** Partially delivered marker on orders (not a status) _(leaf · done · missing)_
     - **FIN-0052** Client COD view shows only real COD records _(leaf · done · broken)_
     - **FIN-0054** COD status model: staff statuses, system statuses, settled _(leaf · done · partial)_
-  - **FIN-0060** Every client has one plan with the target price structure _(area · proposed · partial · waiting on FIN-0001)_
+  - **FIN-0060** Every client has one plan with the target price structure _(area · done · partial)_
     - **FIN-0061** Plan required at company creation _(leaf · done · missing)_
     - **FIN-0062** Plan holds subscription, per-type fulfillment rules and COD % _(leaf · done · partial)_
     - **FIN-0063** Fulfillment fee formula (base, weight steps, unit steps) _(leaf · done · partial)_
@@ -134,9 +133,9 @@ flowchart LR
     - **FIN-0215** Suspended company: client portal read only, no new orders _(leaf · done · unknown)_
     - **FIN-0069** Operational gate consistent with "every client has a plan" _(leaf · done · partial)_
     - **FIN-0070** COD percentage fee _(leaf · done · missing)_
-  - **FIN-0075** Eligibility: which items are chargeable and when _(area · proposed · partial · waiting on FIN-0040, FIN-0060)_
+  - **FIN-0075** Eligibility: which items are chargeable and when _(area · done · partial)_
     - **FIN-0076** "Left the warehouse" transition for OMS and outbound _(leaf · done · partial)_
-    - **FIN-0077** Cancelled OMS orders: mandatory reason and exclusion from settlements _(problem · proposed · partial)_
+    - **FIN-0077** Cancelled OMS orders: mandatory reason and exclusion from settlements _(problem · done · partial)_
       - **FIN-0181** Mandatory reason on every staff cancel path _(leaf · done · missing)_
       - **FIN-0182** Outbound-cancel sync records a system reason _(leaf · done · missing)_
       - **FIN-0183** Cancellation reason shown in the Admin OMS Orders page _(leaf · done · missing)_
@@ -158,8 +157,8 @@ flowchart LR
     - **FIN-0081** Returned OMS: fees only, after the return is received _(leaf · done · missing)_
     - **FIN-0082** Subscription cycles accumulate until settled, never twice _(leaf · done · partial)_
     - **FIN-0083** Subscription while the plan is inactive or the company suspended _(leaf · done · unknown)_
-  - **FIN-0090** Settlement engine: draft, issue, settle, correct _(area · proposed · missing · waiting on FIN-0075, FIN-0020)_
-    - **FIN-0091** Settlement is the only system of record (retire invoices, ledger, payouts) _(problem · proposed · partial)_
+  - **FIN-0090** Settlement engine: draft, issue, settle, correct _(area · done · missing)_
+    - **FIN-0091** Settlement is the only system of record (retire invoices, ledger, payouts) _(problem · done · partial)_
       - **FIN-0171** Cycle invoices stop generating obligations _(leaf · done · partial)_
       - **FIN-0172** On-demand invoices and "settle from balance" retired _(leaf · done · partial)_
       - **FIN-0173** Ledger balances no longer written or used for new obligations _(leaf · done · partial)_
@@ -182,13 +181,13 @@ flowchart LR
     - **FIN-0104** Source changes after an item is in a draft or issued settlement _(leaf · done · missing)_
     - **FIN-0105** Settling a settlement settles its COD, which is then locked _(leaf · done · missing)_
     - **FIN-0106** Available -> Pending while the COD is in a Draft or Issued settlement _(leaf · done · missing)_
-  - **FIN-0110** Client settlement request _(area · dropped · missing · waiting on FIN-0090)_
+  - **FIN-0110** Client settlement request _(area · dropped · missing)_
     - **FIN-0111** Request with message; one active; only with eligible items _(leaf · dropped · missing)_
     - **FIN-0112** Actionable admin notification and queue entry _(leaf · dropped · missing)_
     - **FIN-0113** Request states and transitions _(leaf · dropped · missing)_
-  - **FIN-0120** Admin portal finance pages _(area · proposed · partial · waiting on FIN-0090)_
+  - **FIN-0120** Admin portal finance pages _(area · done · partial)_
     - **FIN-0121** Finance dashboard without double counting _(leaf · done · missing)_
-    - **FIN-0122** Admin settlement pages _(problem · proposed · missing)_
+    - **FIN-0122** Admin settlement pages _(problem · done · missing)_
       - **FIN-0123** Settlement list with client and status filters _(leaf · done · missing)_
       - **FIN-0124** Create settlement (client, optional period) and review draft _(leaf · done · missing)_
       - **FIN-0125** Statement views: Overview, COD, Fees, Summary reconcile _(leaf · done · missing)_
@@ -197,22 +196,22 @@ flowchart LR
       - **FIN-0127** Carrier cost, margin and missing-information flags (admin only) _(leaf · done · missing)_
     - **FIN-0128** Admin COD page per target _(leaf · done · partial)_
     - **FIN-0129** Admin billing page: plans list and edit _(leaf · done · partial)_
-    - **FIN-0130** Retire obsolete admin finance pages _(leaf · in-progress · partial · waiting on FIN-0091)_
-  - **FIN-0140** Client portal finance pages _(area · proposed · partial · waiting on FIN-0090)_
+    - **FIN-0130** Retire obsolete admin finance pages _(leaf · done · partial)_
+  - **FIN-0140** Client portal finance pages _(area · done · partial)_
     - **FIN-0141** Client settlements list and detail (Issued and Settled only) _(leaf · done · missing)_
     - **FIN-0142** Client statement views reconcile like the admin views _(leaf · done · missing)_
     - **FIN-0143** Client COD page read only _(leaf · done · partial)_
     - **FIN-0144** Client billing page informational _(leaf · done · partial)_
-    - **FIN-0145** Retire client invoices and finances (payout) pages _(leaf · in-progress · partial · waiting on FIN-0091)_
-  - **FIN-0150** Resource volume: reserved and consumed _(area · proposed · partial · waiting on FIN-0010)_
+    - **FIN-0145** Retire client invoices and finances (payout) pages _(leaf · done · partial)_
+  - **FIN-0150** Resource volume: reserved and consumed _(area · done · partial)_
     - **FIN-0151** Consumption from products and quantities in stock _(leaf · done · partial)_
     - **FIN-0152** Weight-based operational volume _(leaf · dropped · missing)_
     - **FIN-0153** How volume is charged _(leaf · dropped · unknown)_
-  - **FIN-0195** Permanent deletion of cancelled orders _(area · proposed · broken · waiting on FIN-0077)_
+  - **FIN-0195** Permanent deletion of cancelled orders _(area · done · broken)_
     - **FIN-0189** Deletion allowed only when no reference makes it unsafe _(leaf · done · missing)_
     - **FIN-0190** Deletion writes a permanent audit record and removes the COD with the order _(leaf · done · missing)_
     - **FIN-0191** Who may delete; client-portal delete endpoint _(leaf · done · broken)_
-  - **FIN-0198** Carrier events never decide the OMS transaction _(area · proposed · partial · waiting on FIN-0077)_
+  - **FIN-0198** Carrier events never decide the OMS transaction _(area · proposed · partial)_
     - **FIN-0199** Classify carrier events: pre-handover, post-handover, ambiguous _(leaf · done · partial)_
     - **FIN-0200** Carrier events on an internally cancelled order are recorded only _(leaf · done · broken)_
     - **FIN-0201** Carrier cancel after handover never cancels the order _(leaf · done · broken)_
@@ -225,27 +224,28 @@ flowchart LR
     - **FIN-0209** Per-shipment switch to stop carrier updates _(leaf · done · missing)_
     - **FIN-0205** Sila status vocabulary matches the official list _(leaf · done · broken)_
     - **FIN-0206** Babel deleteShipment available for the optional carrier cancel _(leaf · done · missing)_
-  - **FIN-0160** End-to-end scenarios across entry points _(area · proposed · missing · waiting on FIN-0090, FIN-0091)_
-    - **FIN-0161** Scenario: Return after delivery _(leaf · analysing · missing)_
-    - **FIN-0162** Scenario: Reverted return _(leaf · analysing · missing)_
-    - **FIN-0163** Scenario: Reverted delivery _(leaf · analysing · missing)_
-    - **FIN-0164** Scenario: Late or repeated webhook _(leaf · analysing · missing)_
-    - **FIN-0165** Scenario: Cancel and revert across the transaction _(leaf · analysing · missing)_
-    - **FIN-0166** Scenario: Order eligible after its period's subscription was settled _(leaf · analysing · missing)_
-    - **FIN-0167** Scenario: Positive example from the target _(leaf · analysing · missing)_
-    - **FIN-0169** Scenario: COD settled through its settlement _(leaf · analysing · missing)_
-    - **FIN-0168** Scenario: Negative example: everything returned _(leaf · analysing · missing)_
+  - **FIN-0160** End-to-end scenarios across entry points _(area · done · missing)_
+    - **FIN-0161** Scenario: Return after delivery _(leaf · done · missing)_
+    - **FIN-0162** Scenario: Reverted return _(leaf · done · missing)_
+    - **FIN-0163** Scenario: Reverted delivery _(leaf · done · missing)_
+    - **FIN-0164** Scenario: Late or repeated webhook _(leaf · done · missing)_
+    - **FIN-0165** Scenario: Cancel and revert across the transaction _(leaf · done · missing)_
+    - **FIN-0166** Scenario: Order eligible after its period's subscription was settled _(leaf · done · missing)_
+    - **FIN-0167** Scenario: Positive example from the target _(leaf · done · missing)_
+    - **FIN-0169** Scenario: COD settled through its settlement _(leaf · done · missing)_
+    - **FIN-0168** Scenario: Negative example: everything returned _(leaf · done · missing)_
 
 ## Nodes
 
 ### FIN-0001 Foundations: access, money rules, audit, test harness
 
-- Kind / status: area · proposed · partial
+- Kind / status: area · done · partial
 - Parent: ROOT
 - Why it matters: Every other branch relies on who may act, how money is rounded and converted, how history is kept and how finance behaviour is tested.
 - Expected behaviour: Shared rules exist once and are enforced by the backend and by CI.
 - Needed by: FIN-0040, FIN-0060
 - Affects: PERM.finance, SVC.client-scrub, TEST.backend-db
+- Test (integration, gate backend-db, test:integration:finance): `backend/src/integration-tests/finance/finance-m16.cases.ts`: FIN-0001 foundations together: roles read or write only what they may, money rounds half up, the change is audited, another client sees nothing
 
 ### FIN-0002 Finance permissions enforced by the backend
 
@@ -383,13 +383,14 @@ flowchart LR
 
 ### FIN-0010 Order data completeness: every charge has its inputs
 
-- Kind / status: area · proposed · partial
+- Kind / status: area · done · partial
 - Parent: ROOT
 - Why it matters: Fees and COD can only be right if weight, units and payment data exist on every new order.
 - Expected behaviour: New products and orders cannot be created without the values charges need.
 - Depends on: FIN-0009
 - Needed by: FIN-0020, FIN-0150
 - Affects: SVC.products, SVC.oms-orders, DB.product, DB.oms-order
+- Test (integration, gate backend-db, test:integration:finance): `backend/src/integration-tests/finance/finance-m16.cases.ts`: FIN-0010 FIN-0021 FIN-0025 FIN-0020 order data together: admin and client creation store payment, COD and the previewed fee (or mark it), and the settlement charges exactly that
 
 ### FIN-0011 Weight and dimensions measured before a product is ordered
 
@@ -446,22 +447,24 @@ flowchart LR
 
 ### FIN-0020 Shipping fee charged to the client and carrier cost kept internal
 
-- Kind / status: area · proposed · partial
+- Kind / status: area · done · partial
 - Parent: ROOT
 - Why it matters: Shipping is a settlement deduction (R-040) and margin = fee - carrier cost (R-042).
 - Expected behaviour: Every new OMS order has a fee from Shipping Fee Rates (or a marked safe default) and a carrier cost or a "missing" marker.
 - Depends on: FIN-0010
 - Needed by: FIN-0090
 - Affects: SVC.shipping-fee, SVC.carrier-cost, DB.shipping-fee, DB.carrier
+- Test (integration, gate backend-db, test:integration:finance): `backend/src/integration-tests/finance/finance-m16.cases.ts`: FIN-0167 FIN-0160 FIN-0020 FIN-0120 FIN-0140 positive example: 10 x 10 USD COD, charges 60, net 40 (client) / -40 (admin), margin 10; FIN-0010 FIN-0021 FIN-0025 FIN-0020 order data together: admin and client creation store payment, COD and the previewed fee (or mark it), and the settlement charges exactly that
 
 ### FIN-0021 Shipping Fee Rates configuration is truthful
 
-- Kind / status: problem · proposed · broken
+- Kind / status: problem · done · broken
 - Parent: FIN-0020
 - Why it matters: The page shows a policy that is not saved, so fees silently fail.
 - Expected behaviour: What the page shows is exactly what the backend uses.
 - Needed by: FIN-0025
 - Affects: ADMIN.shipping-fee-rates, API.shipping-fee
+- Test (integration, gate backend-db, test:integration:finance): `backend/src/integration-tests/finance/finance-m16.cases.ts`: FIN-0010 FIN-0021 FIN-0025 FIN-0020 order data together: admin and client creation store payment, COD and the previewed fee (or mark it), and the settlement charges exactly that
 
 ### FIN-0022 Page shows invented weight defaults (10 kg, +per 5 kg)
 
@@ -509,13 +512,14 @@ flowchart LR
 
 ### FIN-0025 Every OMS creation path stores a fee or a marked default
 
-- Kind / status: problem · proposed · partial
+- Kind / status: problem · done · partial
 - Parent: FIN-0020
 - Why it matters: All OMS paths share OmsOrdersService.create, which skips the fee silently.
 - Expected behaviour: Each entry point produces the same fee for the same order, or the marker from FIN-0031.
 - Depends on: FIN-0021, FIN-0012
 - Affects: SVC.oms-orders, SVC.shipping-fee
 - capability (code: backend/src/modules/oms/oms-orders.service.ts:911): EP-01..05 all call OmsOrdersService.create -> syncClientRate.
+- Test (integration, gate backend-db, test:integration:finance): `backend/src/integration-tests/finance/finance-m16.cases.ts`: FIN-0010 FIN-0021 FIN-0025 FIN-0020 order data together: admin and client creation store payment, COD and the previewed fee (or mark it), and the settlement charges exactly that
 
 ### FIN-0031 Fee skip reasons are recorded and notified
 
@@ -733,13 +737,15 @@ flowchart LR
 
 ### FIN-0040 COD lifecycle follows the order and is never lost
 
-- Kind / status: area · proposed · partial
+- Kind / status: area · done · partial
 - Parent: ROOT
 - Why it matters: COD is what Emdad owes the client; it must exist exactly when the order is delivered and keep its history.
 - Expected behaviour: W-01 in TARGET.md holds on every path.
 - Depends on: FIN-0001
 - Needed by: FIN-0075
 - Affects: SVC.cod, DB.cod, SVC.oms-returns, SVC.auto-return
+- Test (integration, gate backend-db, test:integration:finance): `backend/src/integration-tests/finance/finance-m16.cases.ts`: FIN-0161 return after delivery: the Available COD is cancelled, the fees are charged once with no COD fee; FIN-0162 reverted return: delivered again, one active COD with its history, no double fee; FIN-0163 reverted delivery: the invalid COD is in no total; delivered again there is one active COD; FIN-0164 late or repeated webhooks: one COD, the order stays delivered and the carrier cost never goes back; FIN-0169 FIN-0040 FIN-0090 FIN-0091 COD settled through its settlement: it shows settled with the link, every way back is refused, the totals stay
+- Test (e2e, gate e2e): `frontend/e2e/flows/m16-scenarios.spec.ts`: FIN-0161 FIN-0040 return after delivery: the COD is cancelled, fees once, no COD fee; client owes 14 in both portals; FIN-0162 reverted return: "Rollback to Out for Delivery", delivered again, one COD, no double fee; FIN-0163 "Revert delivery": the invalid COD is not offered; delivered again it settles once; FIN-0164 a repeated and a late carrier webhook: one COD, the order stays Delivered; FIN-0166 FIN-0169 a COD that turns Available after the subscription was settled joins the next settlement; the settled COD is locked
 
 ### FIN-0210 Admin COD status cards show real counts
 
@@ -969,13 +975,14 @@ flowchart LR
 
 ### FIN-0060 Every client has one plan with the target price structure
 
-- Kind / status: area · proposed · partial
+- Kind / status: area · done · partial
 - Parent: ROOT
 - Why it matters: All Emdad charges come from the plan (R-020..R-023).
 - Expected behaviour: W-02 in TARGET.md.
 - Depends on: FIN-0001
 - Needed by: FIN-0075
 - Affects: SVC.billing-plans, DB.billing-plan, ADMIN.billing-plans
+- Test (integration, gate backend-db, test:integration:finance): `backend/src/integration-tests/finance/finance-m16.cases.ts`: FIN-0060 FIN-0075 plan and eligibility together: no client without a plan, a changed rate never reprices a dispatched order, a suspended client is read only
 
 ### FIN-0061 Plan required at company creation
 
@@ -1129,13 +1136,14 @@ flowchart LR
 
 ### FIN-0075 Eligibility: which items are chargeable and when
 
-- Kind / status: area · proposed · partial
+- Kind / status: area · done · partial
 - Parent: ROOT
 - Why it matters: A settlement can only be right if each item becomes eligible at the right moment, once.
 - Expected behaviour: R-030, R-031, R-063 hold for every order type.
 - Depends on: FIN-0040, FIN-0060
 - Needed by: FIN-0090
 - Affects: SVC.settlements, SVC.oms-transitions
+- Test (integration, gate backend-db, test:integration:finance): `backend/src/integration-tests/finance/finance-m16.cases.ts`: FIN-0060 FIN-0075 plan and eligibility together: no client without a plan, a changed rate never reprices a dispatched order, a suspended client is read only
 
 ### FIN-0076 "Left the warehouse" transition for OMS and outbound
 
@@ -1156,7 +1164,7 @@ flowchart LR
 
 ### FIN-0077 Cancelled OMS orders: mandatory reason and exclusion from settlements
 
-- Kind / status: problem · proposed · partial
+- Kind / status: problem · done · partial
 - Parent: FIN-0075
 - Why it matters: Owner rule D-006: cancel stays allowed after dispatch, with a reason; a cancelled order is never eligible.
 - Expected behaviour: Every staff cancel stores a reason that admins can see; no settlement, total or dashboard ever includes a cancelled order; incurred carrier cost stays recorded internally.
@@ -1168,6 +1176,8 @@ flowchart LR
 - requirement (owner: TARGET.md R-033, I-13): A cancelled OMS order is never eligible for settlement.
 - requirement (owner: TARGET.md R-033a, I-14): Cancelled = invalid order treated as never created; Returned = genuine order that came back.
 - capability (code: backend/src/modules/oms/oms-order-transitions.ts:96-97; backend/src/modules/oms/oms-orders.service.ts:1887-1916): Admin may cancel from shipped / out for delivery (Sila needs carrier confirmation).
+- Test (integration, gate backend-db, test:integration:finance): `backend/src/integration-tests/finance/finance-m16.cases.ts`: FIN-0165 FIN-0077 FIN-0195 cancel and revert: nothing reaches a settlement, stock returns once, and a deletion leaves one archive record
+- Test (e2e, gate e2e): `frontend/e2e/flows/m16-scenarios.spec.ts`: FIN-0165 FIN-0077 "Cancel order" after dispatch: nothing reaches the settlement; "Revert cancellation" brings the order back
 
 ### FIN-0181 Mandatory reason on every staff cancel path
 
@@ -1507,17 +1517,19 @@ flowchart LR
 
 ### FIN-0090 Settlement engine: draft, issue, settle, correct
 
-- Kind / status: area · proposed · missing
+- Kind / status: area · done · missing
 - Parent: ROOT
 - Why it matters: The settlement is the single statement of who owes whom (W-06, W-07).
 - Expected behaviour: Settlements per client with traceable lines, correct net, immutable when settled.
 - Depends on: FIN-0075, FIN-0020
 - Needed by: FIN-0110, FIN-0120, FIN-0140, FIN-0160
 - Affects: SVC.settlements, DB.settlement, API.settlements
+- Test (integration, gate backend-db, test:integration:finance): `backend/src/integration-tests/finance/finance-m16.cases.ts`: FIN-0169 FIN-0040 FIN-0090 FIN-0091 COD settled through its settlement: it shows settled with the link, every way back is refused, the totals stay; FIN-0090 FIN-0091 FIN-0120 FIN-0122 FIN-0140 the settlement engine and both portals together: edit, cancel after issue, rebuild, settle, correct, export
+- Test (e2e, gate e2e): `frontend/e2e/flows/m16-scenarios.spec.ts`: FIN-0167 FIN-0160 FIN-0090 FIN-0120 FIN-0122 FIN-0140 positive example: 10 orders of 10 USD COD, charges 60, net 40 for the client and -40 for the admin
 
 ### FIN-0091 Settlement is the only system of record (retire invoices, ledger, payouts)
 
-- Kind / status: problem · proposed · partial
+- Kind / status: problem · done · partial
 - Parent: FIN-0090
 - Why it matters: Three overlapping systems can charge the same order and show conflicting balances.
 - Expected behaviour: No code path creates or represents a new obligation outside settlements; retired data stays readable for audit (R-074, I-12).
@@ -1527,6 +1539,7 @@ flowchart LR
 - Historical anomalies: H-013
 - requirement (owner: TARGET.md R-074 (D-001 approved)): Settlement is the only system of record; invoices, ledger balances and payouts retired; history read-only.
 - capability (code: backend/src/modules/billing/on-demand/billing-on-demand.service.ts:616): Cycle invoices, on-demand invoices and ledger coexist.
+- Test (integration, gate backend-db, test:integration:finance): `backend/src/integration-tests/finance/finance-m16.cases.ts`: FIN-0169 FIN-0040 FIN-0090 FIN-0091 COD settled through its settlement: it shows settled with the link, every way back is refused, the totals stay; FIN-0090 FIN-0091 FIN-0120 FIN-0122 FIN-0140 the settlement engine and both portals together: edit, cancel after issue, rebuild, settle, correct, export
 - Notes: Switch-off goes live in the same release as settlements, so there is never a period without a system of record.
 
 ### FIN-0171 Cycle invoices stop generating obligations
@@ -1882,7 +1895,6 @@ flowchart LR
 - Why it matters: Clients ask Emdad to prepare a settlement (W-09).
 - Expected behaviour: R-090..R-093.
 - Depends on: FIN-0090
-- Needed by: FIN-0160
 - Affects: SVC.settlement-requests, CLIENT.settlement-request, ADMIN.settlement-requests
 - Notes: Dropped 2026-12-02 (owner P9, Q-17): settlement requests are removed; traders ask the admin outside the system. Payout requests are still retired by FIN-0174.
 
@@ -1926,12 +1938,14 @@ flowchart LR
 
 ### FIN-0120 Admin portal finance pages
 
-- Kind / status: area · proposed · partial
+- Kind / status: area · done · partial
 - Parent: ROOT
 - Why it matters: Admins operate the whole flow (W-11).
 - Expected behaviour: R-110..R-113, R-130, R-131 in the admin portal.
 - Depends on: FIN-0090
 - Affects: ADMIN.finance-dashboard, ADMIN.settlements, ADMIN.cod, ADMIN.billing-plans
+- Test (integration, gate backend-db, test:integration:finance): `backend/src/integration-tests/finance/finance-m16.cases.ts`: FIN-0167 FIN-0160 FIN-0020 FIN-0120 FIN-0140 positive example: 10 x 10 USD COD, charges 60, net 40 (client) / -40 (admin), margin 10; FIN-0090 FIN-0091 FIN-0120 FIN-0122 FIN-0140 the settlement engine and both portals together: edit, cancel after issue, rebuild, settle, correct, export
+- Test (e2e, gate e2e): `frontend/e2e/flows/m16-scenarios.spec.ts`: FIN-0167 FIN-0160 FIN-0090 FIN-0120 FIN-0122 FIN-0140 positive example: 10 orders of 10 USD COD, charges 60, net 40 for the client and -40 for the admin
 
 ### FIN-0121 Finance dashboard without double counting
 
@@ -1951,11 +1965,13 @@ flowchart LR
 
 ### FIN-0122 Admin settlement pages
 
-- Kind / status: problem · proposed · missing
+- Kind / status: problem · done · missing
 - Parent: FIN-0120
 - Why it matters: List, create and statement detail (R-111).
 - Expected behaviour: Pages per R-111, R-130, R-131.
 - Affects: ADMIN.settlements
+- Test (integration, gate backend-db, test:integration:finance): `backend/src/integration-tests/finance/finance-m16.cases.ts`: FIN-0090 FIN-0091 FIN-0120 FIN-0122 FIN-0140 the settlement engine and both portals together: edit, cancel after issue, rebuild, settle, correct, export
+- Test (e2e, gate e2e): `frontend/e2e/flows/m16-scenarios.spec.ts`: FIN-0167 FIN-0160 FIN-0090 FIN-0120 FIN-0122 FIN-0140 positive example: 10 orders of 10 USD COD, charges 60, net 40 for the client and -40 for the admin
 
 ### FIN-0123 Settlement list with client and status filters
 
@@ -2082,7 +2098,7 @@ flowchart LR
 
 ### FIN-0130 Retire obsolete admin finance pages
 
-- Kind / status: leaf · in-progress · partial
+- Kind / status: leaf · done · partial
 - Parent: FIN-0120
 - Why it matters: Old invoices, on-demand, charge rules, ledger and payout pages would show conflicting numbers.
 - Expected behaviour: Per D-001 and D-124: invoice, charge-rule, ledger and payout pages hidden. The Carrier Costs page (what Emdad owes carriers) is not a client obligation and stays (FIN-0186).
@@ -2096,12 +2112,14 @@ flowchart LR
 
 ### FIN-0140 Client portal finance pages
 
-- Kind / status: area · proposed · partial
+- Kind / status: area · done · partial
 - Parent: ROOT
 - Why it matters: Clients see their own money, read only (W-12).
 - Expected behaviour: R-120..R-122, R-130, R-131 in the client portal, client sign convention.
 - Depends on: FIN-0090, FIN-0003
 - Affects: CLIENT.settlements, CLIENT.cod, CLIENT.billing
+- Test (integration, gate backend-db, test:integration:finance): `backend/src/integration-tests/finance/finance-m16.cases.ts`: FIN-0167 FIN-0160 FIN-0020 FIN-0120 FIN-0140 positive example: 10 x 10 USD COD, charges 60, net 40 (client) / -40 (admin), margin 10; FIN-0090 FIN-0091 FIN-0120 FIN-0122 FIN-0140 the settlement engine and both portals together: edit, cancel after issue, rebuild, settle, correct, export
+- Test (e2e, gate e2e): `frontend/e2e/flows/m16-scenarios.spec.ts`: FIN-0167 FIN-0160 FIN-0090 FIN-0120 FIN-0122 FIN-0140 positive example: 10 orders of 10 USD COD, charges 60, net 40 for the client and -40 for the admin
 
 ### FIN-0141 Client settlements list and detail (Issued and Settled only)
 
@@ -2168,7 +2186,7 @@ flowchart LR
 
 ### FIN-0145 Retire client invoices and finances (payout) pages
 
-- Kind / status: leaf · in-progress · partial
+- Kind / status: leaf · done · partial
 - Parent: FIN-0140
 - Why it matters: Old pages show numbers from retired systems.
 - Expected behaviour: Follows D-001.
@@ -2182,7 +2200,7 @@ flowchart LR
 
 ### FIN-0150 Resource volume: reserved and consumed
 
-- Kind / status: area · proposed · partial
+- Kind / status: area · done · partial
 - Parent: ROOT
 - Why it matters: Reserved volume plus current consumption from stock (W-10).
 - Expected behaviour: Volume is informational only and never charged (Q-20): consumption shown from stock; reserved-volume and excess-volume fees are not used in any charge.
@@ -2234,12 +2252,13 @@ flowchart LR
 
 ### FIN-0195 Permanent deletion of cancelled orders
 
-- Kind / status: area · proposed · broken
+- Kind / status: area · done · broken
 - Parent: ROOT
 - Why it matters: Deletion must leave no orphan financial record and must not destroy audit or inventory traceability (R-036, I-15).
 - Expected behaviour: Per D-014.
 - Depends on: FIN-0077, FIN-0092
 - Affects: SVC.oms-orders, API.oms, DB.oms-order, DB.cod
+- Test (integration, gate backend-db, test:integration:finance): `backend/src/integration-tests/finance/finance-m16.cases.ts`: FIN-0165 FIN-0077 FIN-0195 cancel and revert: nothing reaches a settlement, stock returns once, and a deletion leaves one archive record
 
 ### FIN-0189 Deletion allowed only when no reference makes it unsafe
 
@@ -2309,6 +2328,7 @@ flowchart LR
 - Affects: SVC.shipping-tracking, SVC.auto-return, INT.carriers, DB.carrier-events
 - Decisions: D-016
 - requirement (owner: TARGET.md R-039, I-18): Carrier cancellation never by itself cancels the order, restores stock or changes COD.
+- Notes: Open after Milestone 16 only because of FIN-0219 and FIN-0220, assigned to the follow-up shipment-movement work (docs/issues/REMAINING-WORK-AGREED.md, section 3.3).
 
 ### FIN-0199 Classify carrier events: pre-handover, post-handover, ambiguous
 
@@ -2436,6 +2456,7 @@ flowchart LR
 - capability (code: backend/src/modules/shipping/shipping-sync.scheduler.ts): Shipping sync scheduler polls carriers.
 - requirement (owner: TARGET.md Q-34 (answered, owner P10)): Webhooks only, no polling.
 - Verification: Unit tests (gate backend) for the rule: scheduler not registered / no status writes from polling.
+- Notes: Not built in Milestone 16; assigned to the follow-up shipment-movement work (docs/issues/REMAINING-WORK-AGREED.md, section 3.3). One of the only two blockers of FIN-0198 and ROOT.
 
 ### FIN-0220 Disable webhooks for a whole carrier from the Carriers page
 
@@ -2447,6 +2468,7 @@ flowchart LR
 - Decisions: D-023
 - requirement (owner: TARGET.md Q-34 (answered, owner P10)): Disable the webhook of a certain carrier from the carriers page.
 - Verification: Finance database suite (gate backend-db, FIN-0007) + browser check.
+- Notes: Not built in Milestone 16; assigned to the follow-up shipment-movement work (docs/issues/REMAINING-WORK-AGREED.md, section 3.3). One of the only two blockers of FIN-0198 and ROOT.
 
 ### FIN-0209 Per-shipment switch to stop carrier updates
 
@@ -2496,16 +2518,18 @@ flowchart LR
 
 ### FIN-0160 End-to-end scenarios across entry points
 
-- Kind / status: area · proposed · missing
+- Kind / status: area · done · missing
 - Parent: ROOT
 - Why it matters: The root is only met when realistic sequences produce correct settlements (R-141).
 - Expected behaviour: Each scenario runs in the finance database suite from order creation to settlement.
-- Depends on: FIN-0090, FIN-0110, FIN-0091
+- Depends on: FIN-0090, FIN-0091
 - Affects: TEST.backend-db
+- Test (integration, gate backend-db, test:integration:finance): `backend/src/integration-tests/finance/finance-m16.cases.ts`: FIN-0161 return after delivery: the Available COD is cancelled, the fees are charged once with no COD fee; FIN-0162 reverted return: delivered again, one active COD with its history, no double fee; FIN-0163 reverted delivery: the invalid COD is in no total; delivered again there is one active COD; FIN-0164 late or repeated webhooks: one COD, the order stays delivered and the carrier cost never goes back; FIN-0165 FIN-0077 FIN-0195 cancel and revert: nothing reaches a settlement, stock returns once, and a deletion leaves one archive record; FIN-0166 an order that becomes eligible after its subscription was settled joins the next settlement; the subscription is not charged again; FIN-0167 FIN-0160 FIN-0020 FIN-0120 FIN-0140 positive example: 10 x 10 USD COD, charges 60, net 40 (client) / -40 (admin), margin 10; FIN-0168 negative example: everything returned, the client owes the fees and the subscription; FIN-0169 FIN-0040 FIN-0090 FIN-0091 COD settled through its settlement: it shows settled with the link, every way back is refused, the totals stay
+- Test (e2e, gate e2e): `frontend/e2e/flows/m16-scenarios.spec.ts`: FIN-0161 FIN-0040 return after delivery: the COD is cancelled, fees once, no COD fee; client owes 14 in both portals; FIN-0162 reverted return: "Rollback to Out for Delivery", delivered again, one COD, no double fee; FIN-0163 "Revert delivery": the invalid COD is not offered; delivered again it settles once; FIN-0164 a repeated and a late carrier webhook: one COD, the order stays Delivered; FIN-0165 FIN-0077 "Cancel order" after dispatch: nothing reaches the settlement; "Revert cancellation" brings the order back; FIN-0166 FIN-0169 a COD that turns Available after the subscription was settled joins the next settlement; the settled COD is locked; FIN-0167 FIN-0160 FIN-0090 FIN-0120 FIN-0122 FIN-0140 positive example: 10 orders of 10 USD COD, charges 60, net 40 for the client and -40 for the admin; FIN-0168 negative example: every order came back; the client owes 22
 
 ### FIN-0161 Scenario: Return after delivery
 
-- Kind / status: leaf · analysing · missing
+- Kind / status: leaf · done · missing
 - Parent: FIN-0160
 - Why it matters: Required scenario (R-141 / TARGET.md section 5).
 - Expected behaviour: Delivered + Available COD, then returned: COD cancelled, fees charged once, no COD fee.
@@ -2513,10 +2537,12 @@ flowchart LR
 - Affects: SVC.settlements, TEST.backend-db
 - requirement (owner: TARGET.md R-141 / section 5): Scenario: Return after delivery.
 - Verification: Finance database suite (gate backend-db, FIN-0007) end-to-end test.
+- Test (integration, gate backend-db, test:integration:finance): `backend/src/integration-tests/finance/finance-m16.cases.ts`: FIN-0161 return after delivery: the Available COD is cancelled, the fees are charged once with no COD fee
+- Test (e2e, gate e2e): `frontend/e2e/flows/m16-scenarios.spec.ts`: FIN-0161 FIN-0040 return after delivery: the COD is cancelled, fees once, no COD fee; client owes 14 in both portals
 
 ### FIN-0162 Scenario: Reverted return
 
-- Kind / status: leaf · analysing · missing
+- Kind / status: leaf · done · missing
 - Parent: FIN-0160
 - Why it matters: Required scenario (R-141 / TARGET.md section 5).
 - Expected behaviour: Return rolled back to out for delivery then delivered: one active COD, history kept, no double fee.
@@ -2524,10 +2550,12 @@ flowchart LR
 - Affects: SVC.settlements, TEST.backend-db
 - requirement (owner: TARGET.md R-141 / section 5): Scenario: Reverted return.
 - Verification: Finance database suite (gate backend-db, FIN-0007) end-to-end test.
+- Test (integration, gate backend-db, test:integration:finance): `backend/src/integration-tests/finance/finance-m16.cases.ts`: FIN-0162 reverted return: delivered again, one active COD with its history, no double fee
+- Test (e2e, gate e2e): `frontend/e2e/flows/m16-scenarios.spec.ts`: FIN-0162 reverted return: "Rollback to Out for Delivery", delivered again, one COD, no double fee
 
 ### FIN-0163 Scenario: Reverted delivery
 
-- Kind / status: leaf · analysing · missing
+- Kind / status: leaf · done · missing
 - Parent: FIN-0160
 - Why it matters: Required scenario (R-141 / TARGET.md section 5).
 - Expected behaviour: Delivered then reverted: COD invalidated and out of totals; re-delivered: one active COD.
@@ -2535,10 +2563,12 @@ flowchart LR
 - Affects: SVC.settlements, TEST.backend-db
 - requirement (owner: TARGET.md R-141 / section 5): Scenario: Reverted delivery.
 - Verification: Finance database suite (gate backend-db, FIN-0007) end-to-end test.
+- Test (integration, gate backend-db, test:integration:finance): `backend/src/integration-tests/finance/finance-m16.cases.ts`: FIN-0163 reverted delivery: the invalid COD is in no total; delivered again there is one active COD
+- Test (e2e, gate e2e): `frontend/e2e/flows/m16-scenarios.spec.ts`: FIN-0163 "Revert delivery": the invalid COD is not offered; delivered again it settles once
 
 ### FIN-0164 Scenario: Late or repeated webhook
 
-- Kind / status: leaf · analysing · missing
+- Kind / status: leaf · done · missing
 - Parent: FIN-0160
 - Why it matters: Required scenario (R-141 / TARGET.md section 5).
 - Expected behaviour: Same delivered/cost event twice or out of order: one COD, cost not regressed.
@@ -2546,10 +2576,12 @@ flowchart LR
 - Affects: SVC.settlements, TEST.backend-db
 - requirement (owner: TARGET.md R-141 / section 5): Scenario: Late or repeated webhook.
 - Verification: Finance database suite (gate backend-db, FIN-0007) end-to-end test.
+- Test (integration, gate backend-db, test:integration:finance): `backend/src/integration-tests/finance/finance-m16.cases.ts`: FIN-0164 late or repeated webhooks: one COD, the order stays delivered and the carrier cost never goes back
+- Test (e2e, gate e2e): `frontend/e2e/flows/m16-scenarios.spec.ts`: FIN-0164 a repeated and a late carrier webhook: one COD, the order stays Delivered
 
 ### FIN-0165 Scenario: Cancel and revert across the transaction
 
-- Kind / status: leaf · analysing · missing
+- Kind / status: leaf · done · missing
 - Parent: FIN-0160
 - Why it matters: Required scenario (R-141 / TARGET.md section 5).
 - Expected behaviour: Client cancel before approval (no reason); staff cancel after dispatch with a live shipment (confirmation, reason): stock restored, nothing in any settlement; carrier delivered event afterwards changes nothing; revert restores status, stock and reservations with no duplicate movements; delete when allowed leaves no orphan and one archive record.
@@ -2557,10 +2589,12 @@ flowchart LR
 - Affects: SVC.settlements, TEST.backend-db
 - requirement (owner: TARGET.md R-141 / section 5): Scenario: Cancel and revert across the transaction.
 - Verification: Finance database suite (gate backend-db, FIN-0007) end-to-end test.
+- Test (integration, gate backend-db, test:integration:finance): `backend/src/integration-tests/finance/finance-m16.cases.ts`: FIN-0165 FIN-0077 FIN-0195 cancel and revert: nothing reaches a settlement, stock returns once, and a deletion leaves one archive record
+- Test (e2e, gate e2e): `frontend/e2e/flows/m16-scenarios.spec.ts`: FIN-0165 FIN-0077 "Cancel order" after dispatch: nothing reaches the settlement; "Revert cancellation" brings the order back
 
 ### FIN-0166 Scenario: Order eligible after its period's subscription was settled
 
-- Kind / status: leaf · analysing · missing
+- Kind / status: leaf · done · missing
 - Parent: FIN-0160
 - Why it matters: Required scenario (R-141 / TARGET.md section 5).
 - Expected behaviour: Late order enters the next settlement; subscription not charged again.
@@ -2568,10 +2602,12 @@ flowchart LR
 - Affects: SVC.settlements, TEST.backend-db
 - requirement (owner: TARGET.md R-141 / section 5): Scenario: Order eligible after its period's subscription was settled.
 - Verification: Finance database suite (gate backend-db, FIN-0007) end-to-end test.
+- Test (integration, gate backend-db, test:integration:finance): `backend/src/integration-tests/finance/finance-m16.cases.ts`: FIN-0166 an order that becomes eligible after its subscription was settled joins the next settlement; the subscription is not charged again
+- Test (e2e, gate e2e): `frontend/e2e/flows/m16-scenarios.spec.ts`: FIN-0166 FIN-0169 a COD that turns Available after the subscription was settled joins the next settlement; the settled COD is locked
 
 ### FIN-0167 Scenario: Positive example from the target
 
-- Kind / status: leaf · analysing · missing
+- Kind / status: leaf · done · missing
 - Parent: FIN-0160
 - Why it matters: Required scenario (R-141 / TARGET.md section 5).
 - Expected behaviour: 10 x $10 COD; charges $60; net $40 (client) / -$40 (admin); margin $10.
@@ -2579,10 +2615,12 @@ flowchart LR
 - Affects: SVC.settlements, TEST.backend-db
 - requirement (owner: TARGET.md R-141 / section 5): Scenario: Positive example from the target.
 - Verification: Finance database suite (gate backend-db, FIN-0007) end-to-end test.
+- Test (integration, gate backend-db, test:integration:finance): `backend/src/integration-tests/finance/finance-m16.cases.ts`: FIN-0167 FIN-0160 FIN-0020 FIN-0120 FIN-0140 positive example: 10 x 10 USD COD, charges 60, net 40 (client) / -40 (admin), margin 10
+- Test (e2e, gate e2e): `frontend/e2e/flows/m16-scenarios.spec.ts`: FIN-0167 FIN-0160 FIN-0090 FIN-0120 FIN-0122 FIN-0140 positive example: 10 orders of 10 USD COD, charges 60, net 40 for the client and -40 for the admin
 
 ### FIN-0169 Scenario: COD settled through its settlement
 
-- Kind / status: leaf · analysing · missing
+- Kind / status: leaf · done · missing
 - Parent: FIN-0160
 - Why it matters: Required scenario (R-141 / TARGET.md section 5).
 - Expected behaviour: Pending -> Available -> included -> settlement Settled: COD shows settled with the settlement link; every attempt to move it back is refused; totals unchanged.
@@ -2590,10 +2628,12 @@ flowchart LR
 - Affects: SVC.settlements, TEST.backend-db
 - requirement (owner: TARGET.md R-141 / section 5): Scenario: COD settled through its settlement.
 - Verification: Finance database suite (gate backend-db, FIN-0007) end-to-end test.
+- Test (integration, gate backend-db, test:integration:finance): `backend/src/integration-tests/finance/finance-m16.cases.ts`: FIN-0169 FIN-0040 FIN-0090 FIN-0091 COD settled through its settlement: it shows settled with the link, every way back is refused, the totals stay
+- Test (e2e, gate e2e): `frontend/e2e/flows/m16-scenarios.spec.ts`: FIN-0166 FIN-0169 a COD that turns Available after the subscription was settled joins the next settlement; the settled COD is locked
 
 ### FIN-0168 Scenario: Negative example: everything returned
 
-- Kind / status: leaf · analysing · missing
+- Kind / status: leaf · done · missing
 - Parent: FIN-0160
 - Why it matters: Required scenario (R-141 / TARGET.md section 5).
 - Expected behaviour: No COD, fees and subscription charged: client owes Emdad.
@@ -2601,3 +2641,5 @@ flowchart LR
 - Affects: SVC.settlements, TEST.backend-db
 - requirement (owner: TARGET.md R-141 / section 5): Scenario: Negative example: everything returned.
 - Verification: Finance database suite (gate backend-db, FIN-0007) end-to-end test.
+- Test (integration, gate backend-db, test:integration:finance): `backend/src/integration-tests/finance/finance-m16.cases.ts`: FIN-0168 negative example: everything returned, the client owes the fees and the subscription
+- Test (e2e, gate e2e): `frontend/e2e/flows/m16-scenarios.spec.ts`: FIN-0168 negative example: every order came back; the client owes 22

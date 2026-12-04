@@ -4,12 +4,12 @@
 
 | Status | Leaves | All nodes |
 | --- | --- | --- |
-| proposed | 0 | 19 |
-| analysing | 11 | 11 |
+| proposed | 0 | 2 |
+| analysing | 2 | 2 |
 | needs-decision | 0 | 0 |
 | ready | 0 | 0 |
-| in-progress | 2 | 2 |
-| done | 125 | 126 |
+| in-progress | 0 | 0 |
+| done | 136 | 154 |
 | dropped | 6 | 7 |
 | **total** | **144** | **165** |
 
@@ -25,13 +25,13 @@ _None._
 
 _None._
 
-## In progress (2)
+## In progress (0)
 
-- FIN-0130 Retire obsolete admin finance pages
-- FIN-0145 Retire client invoices and finances (payout) pages
+_None._
 
-## Done (126)
+## Done (154)
 
+- FIN-0001 Foundations: access, money rules, audit, test harness
 - FIN-0002 Finance permissions enforced by the backend
 - FIN-0003 Client responses never contain carrier cost, margin or drafts
 - FIN-0004 Settlement currency and conversion of non-USD amounts
@@ -41,12 +41,16 @@ _None._
 - FIN-0008 Problem-tree validator in CI
 - FIN-0009 Missing-value pattern: safe default, marker, notification, bulk correction
 - FIN-0211 New finance tables keep tenant isolation (row-level security)
+- FIN-0010 Order data completeness: every charge has its inputs
 - FIN-0011 Weight and dimensions measured before a product is ordered
 - FIN-0012 Billable weight and units of an order
 - FIN-0013 Payment method and COD amount on every new order
+- FIN-0020 Shipping fee charged to the client and carrier cost kept internal
+- FIN-0021 Shipping Fee Rates configuration is truthful
 - FIN-0022 Page shows invented weight defaults (10 kg, +per 5 kg)
 - FIN-0023 Custom weight policy of a pricing group is never saved
 - FIN-0024 Approval blocked when weight settings are incomplete
+- FIN-0025 Every OMS creation path stores a fee or a marked default
 - FIN-0031 Fee skip reasons are recorded and notified
 - FIN-0026 Fee on create: Admin OMS create page (EP-01)
 - FIN-0027 Fee on create: Client portal OMS create (EP-02)
@@ -63,6 +67,7 @@ _None._
 - FIN-0037 Missing carrier cost is flagged
 - FIN-0038 Margin = shipping fee - carrier cost, admin only
 - FIN-0039 Admin fee and carrier cost edits carry a reason and audit
+- FIN-0040 COD lifecycle follows the order and is never lost
 - FIN-0210 Admin COD status cards show real counts
 - FIN-0041 COD generated on every delivered path
 - FIN-0042 COD generation failure is visible and retryable
@@ -77,6 +82,7 @@ _None._
 - FIN-0222 Partially delivered marker on orders (not a status)
 - FIN-0052 Client COD view shows only real COD records
 - FIN-0054 COD status model: staff statuses, system statuses, settled
+- FIN-0060 Every client has one plan with the target price structure
 - FIN-0061 Plan required at company creation
 - FIN-0062 Plan holds subscription, per-type fulfillment rules and COD %
 - FIN-0063 Fulfillment fee formula (base, weight steps, unit steps)
@@ -87,7 +93,9 @@ _None._
 - FIN-0215 Suspended company: client portal read only, no new orders
 - FIN-0069 Operational gate consistent with "every client has a plan"
 - FIN-0070 COD percentage fee
+- FIN-0075 Eligibility: which items are chargeable and when
 - FIN-0076 "Left the warehouse" transition for OMS and outbound
+- FIN-0077 Cancelled OMS orders: mandatory reason and exclusion from settlements
 - FIN-0181 Mandatory reason on every staff cancel path
 - FIN-0182 Outbound-cancel sync records a system reason
 - FIN-0183 Cancellation reason shown in the Admin OMS Orders page
@@ -109,6 +117,8 @@ _None._
 - FIN-0081 Returned OMS: fees only, after the return is received
 - FIN-0082 Subscription cycles accumulate until settled, never twice
 - FIN-0083 Subscription while the plan is inactive or the company suspended
+- FIN-0090 Settlement engine: draft, issue, settle, correct
+- FIN-0091 Settlement is the only system of record (retire invoices, ledger, payouts)
 - FIN-0171 Cycle invoices stop generating obligations
 - FIN-0172 On-demand invoices and "settle from balance" retired
 - FIN-0173 Ledger balances no longer written or used for new obligations
@@ -131,7 +141,9 @@ _None._
 - FIN-0104 Source changes after an item is in a draft or issued settlement
 - FIN-0105 Settling a settlement settles its COD, which is then locked
 - FIN-0106 Available -> Pending while the COD is in a Draft or Issued settlement
+- FIN-0120 Admin portal finance pages
 - FIN-0121 Finance dashboard without double counting
+- FIN-0122 Admin settlement pages
 - FIN-0123 Settlement list with client and status filters
 - FIN-0124 Create settlement (client, optional period) and review draft
 - FIN-0125 Statement views: Overview, COD, Fees, Summary reconcile
@@ -140,11 +152,16 @@ _None._
 - FIN-0127 Carrier cost, margin and missing-information flags (admin only)
 - FIN-0128 Admin COD page per target
 - FIN-0129 Admin billing page: plans list and edit
+- FIN-0130 Retire obsolete admin finance pages
+- FIN-0140 Client portal finance pages
 - FIN-0141 Client settlements list and detail (Issued and Settled only)
 - FIN-0142 Client statement views reconcile like the admin views
 - FIN-0143 Client COD page read only
 - FIN-0144 Client billing page informational
+- FIN-0145 Retire client invoices and finances (payout) pages
+- FIN-0150 Resource volume: reserved and consumed
 - FIN-0151 Consumption from products and quantities in stock
+- FIN-0195 Permanent deletion of cancelled orders
 - FIN-0189 Deletion allowed only when no reference makes it unsafe
 - FIN-0190 Deletion writes a permanent audit record and removes the COD with the order
 - FIN-0191 Who may delete; client-portal delete endpoint
@@ -158,3 +175,13 @@ _None._
 - FIN-0209 Per-shipment switch to stop carrier updates
 - FIN-0205 Sila status vocabulary matches the official list
 - FIN-0206 Babel deleteShipment available for the optional carrier cancel
+- FIN-0160 End-to-end scenarios across entry points
+- FIN-0161 Scenario: Return after delivery
+- FIN-0162 Scenario: Reverted return
+- FIN-0163 Scenario: Reverted delivery
+- FIN-0164 Scenario: Late or repeated webhook
+- FIN-0165 Scenario: Cancel and revert across the transaction
+- FIN-0166 Scenario: Order eligible after its period's subscription was settled
+- FIN-0167 Scenario: Positive example from the target
+- FIN-0169 Scenario: COD settled through its settlement
+- FIN-0168 Scenario: Negative example: everything returned
