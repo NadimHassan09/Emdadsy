@@ -21,9 +21,11 @@ describe('FIN-0212 the Settlements menu follows the go-live switch', () => {
   });
 
   it('FIN-0212 the Finance menu item is not active on the settlements pages', () => {
-    const finance = navItemsForRole('finance', { settlementsEnabled: true }).find((i) => i.to === '/finance/overview');
+    // Milestone 13 (D-121): the old Finance item exists only with the kill switch off.
+    const finance = navItemsForRole('finance', { settlementsEnabled: false }).find((i) => i.to === '/finance/overview');
     expect(finance?.match('/finance/settlements')).toBe(false);
     expect(finance?.match('/finance/cod')).toBe(true);
+    expect(navItemsForRole('finance', { settlementsEnabled: true }).some((i) => i.to === '/finance/overview')).toBe(false);
   });
 });
 
