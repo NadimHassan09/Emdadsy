@@ -8,7 +8,8 @@ import { ConfirmModal } from '../ConfirmModal';
 import { RowActionsMenu } from '../RowActionsMenu';
 import { useToast } from '../ToastProvider';
 import { QK } from '../../constants/query-keys';
-import { isOmsAdminCancellableStatus } from '../../lib/oms-order-cancel';
+import { isOmsAdminSingleCancellableStatus } from '../../lib/oms-order-cancel';
+import { CancelOrderModal } from './CancelOrderModal';
 import { showPermanentDelete } from '../../lib/oms-order-delete';
 import { DeleteOrderPermanentlyModal } from './DeleteOrderPermanentlyModal';
 import { canPrintWaybill } from '../../lib/oms-waybill-selection';
@@ -120,15 +121,11 @@ export function useOmsOrderRowActions({
       isArabic ? 'تم تأكيد استلام المرتجع وإعادة المخزون.' : 'Return receipt confirmed and stock updated.',
     ),
   });
-  const cancelMut = useMutation({
-    mutationFn: (orderId: string) => OmsApi.cancel(orderId),
-    onSuccess: () => {
-      toast.success(isArabic ? 'تم إلغاء الطلب.' : 'Order cancelled.');
-      setCancelOrder(null);
-      refresh();
-    },
-    onError: (error: Error) => toast.error(error.message),
-  });
+  const onCancelled = () => {
+    toast.success(isArabic ? 'تم إلغاء الطلب.' : 'Order cancelled.');
+    setCancelOrder(null);
+    refresh();
+  };
   const onDeletedPermanently = (orderNumber: string) => {
     toast.success(isArabic ? `تم حذف ${orderNumber} نهائياً.` : `${orderNumber} was deleted permanently.`);
     setDeleteOrder(null);
@@ -310,7 +307,7 @@ export function useOmsOrderRowActions({
     }
 
     if (
-      isOmsAdminCancellableStatus(row.status) &&
+      isOmsAdminSingleCancellableStatus(row.status) &&
       row.status !== 'cancelled' &&
       row.status !== 'waiting_for_confirmation' &&
       row.status !== 'confirmed_waiting_for_admin_approval' &&
@@ -387,25 +384,13 @@ export function useOmsOrderRowActions({
         onDeleted={onDeletedPermanently}
         isArabic={isArabic}
       />
-      <ConfirmModal
+      <CancelOrderModal
         open={Boolean(cancelOrder)}
-        title={
-          isArabic
-            ? `هل أنت متأكد من إلغاء الطلب ${cancelOrder?.orderNumber ?? ''}؟`
-            : `Cancel OMS order ${cancelOrder?.orderNumber ?? ''}?`
-        }
-        confirmLabel={isArabic ? 'إلغاء الطلب' : 'Cancel order'}
-        cancelLabel={isArabic ? 'تراجع' : 'Keep order'}
-        danger
-        cancelVariant="success"
-        loading={cancelMut.isPending}
-        onClose={() => !cancelMut.isPending && setCancelOrder(null)}
-        onConfirm={() => cancelOrder && cancelMut.mutate(cancelOrder.id)}
-      >
-        <p className="text-sm">
-          {isArabic ? 'سيتم تحويل حالة الطلب إلى ملغي ولن يتم تنفيذ الشحنة.' : 'The order will be marked cancelled.'}
-        </p>
-      </ConfirmModal>
+        orders={cancelOrder ? [cancelOrder] : []}
+        onClose={() => setCancelOrder(null)}
+        onDone={onCancelled}
+        isArabic={isArabic}
+      />
       <OmsEditShippingFeeModal
         open={Boolean(shippingFeeOrder)}
         orders={shippingFeeOrder ? [shippingFeeOrder] : []}

@@ -175,6 +175,58 @@ export interface CodRecord {
   adjustments: CodRecordAdjustment[];
 }
 
+/** Milestone 7 (FIN-0196): one cancellation of an order. */
+export type OmsOrderCancellation = {
+  id: string;
+  actorKind: 'staff' | 'client' | 'system';
+  actorId: string | null;
+  source: string;
+  reason: string | null;
+  omsStatusBefore: string;
+  outboundStatusBefore: string | null;
+  deliveredBefore: boolean;
+  stockState: 'none' | 'restored' | 'awaiting_return';
+  stockMovements: Array<{ productId: string; lotId: string | null; locationId: string; quantity: string; restoredTo?: string }> | null;
+  stockRestoredAt: string | null;
+  codStatusBefore: string | null;
+  codInvalidated: boolean;
+  shipment: { providerCode: string; status: string; awb: string | null } | null;
+  liveShipment: boolean;
+  shipmentReviewedAt: string | null;
+  shipmentReviewNote: string | null;
+  carrierCancelRequested: boolean;
+  carrierCancelResult: { outcome?: string; message?: string } | null;
+  createdAt: string;
+  revertedAt: string | null;
+  revertReason: string | null;
+  /** Q-32: name, warehouse and whether each stock location can still hold stock. */
+  locations?: Record<string, { name: string; warehouseId: string; usable: boolean }>;
+};
+
+export type OmsCancelledLiveShipment = {
+  orderId: string;
+  orderNumber: string;
+  companyId: string;
+  reason: string | null;
+  cancelledAt: string;
+  shipment: { providerCode: string; status: string; awb: string | null } | null;
+  stockState: string;
+  carrierCancelResult: { outcome?: string; message?: string } | null;
+};
+
+export type OmsRevertCancelPreview = {
+  orderId: string;
+  restoreTo: OmsOrderStatus | null;
+  hasRecord: boolean;
+  reason: string | null;
+  outboundStatus: string | null;
+  stockRowsToTakeAgain: number;
+  stockWaitingToComeBack: boolean;
+  codStatusToRestore: string | null;
+  blockers: Array<{ code: string; message: string }>;
+  canRevert: boolean;
+};
+
 export type OmsReturnStatus = 'requested' | 'approved' | 'rejected' | 'completed' | 'cancelled';
 
 export interface OmsReturnLine {
@@ -301,6 +353,8 @@ export interface LinkedOutboundSummary {
 }
 
 export interface OmsOrderListItem {
+  /** FIN-0183: the reason of a cancelled order (null = not recorded, for older cancels). */
+  cancellationReason?: string | null;
   /** Quick summary of the order lines for the list. */
   contents?: Array<{ sku: string | null; name: string | null; quantity: string | null }>;
   /** Last event reported by the carrier (admin only). */
@@ -1258,8 +1312,34 @@ export const OmsApi = {
     return api.post<OmsOrderDetail>(`/oms/orders/${id}/cod/settle`).then((r) => r.data);
   },
 
-  cancel(id: string) {
-    return api.post<OmsOrderDetail>(`/oms/orders/${id}/cancel`).then((r) => r.data);
+  /** FIN-0181 (D-090): staff give a reason; FIN-0197 (D-092): the carrier cancel is optional and sent after. */
+  cancel(id: string, body: { reason: string; alsoCancelAtCarrier?: boolean }) {
+    return api.post<OmsOrderDetail>(`/oms/orders/${id}/cancel`, body).then((r) => r.data);
+  },
+
+  /** FIN-0196: the cancellation records of an order, newest first. */
+  cancellations(id: string) {
+    return api.get<OmsOrderCancellation[]>(`/oms/orders/${id}/cancellations`).then((r) => r.data);
+  },
+
+  /** FIN-0193 "Goods are back" (D-091); `locations` maps an original location to the chosen one (Q-32). */
+  restoreCancelledStock(id: string, locations?: Record<string, string>) {
+    return api.post(`/oms/orders/${id}/cancellation/restore-stock`, { locations }).then((r) => r.data);
+  },
+
+  /** FIN-0188: mark the live shipment of a cancelled order as handled. */
+  markCancelShipmentHandled(id: string, note: string) {
+    return api.post(`/oms/orders/${id}/cancellation/shipment-handled`, { note }).then((r) => r.data);
+  },
+
+  /** FIN-0188: cancelled orders whose carrier shipment is still live. */
+  cancelledLiveShipments() {
+    return api.get<OmsCancelledLiveShipment[]>('/oms/orders/cancelled-live-shipments').then((r) => r.data);
+  },
+
+  /** D-095: what a revert would restore, and every blocker. */
+  revertCancelPreview(id: string) {
+    return api.get<OmsRevertCancelPreview>(`/oms/orders/${id}/cancel-revert/preview`).then((r) => r.data);
   },
 
   cancelShipment(id: string, reason?: string, force?: boolean) {
@@ -1283,8 +1363,8 @@ export const OmsApi = {
       .then((r) => r.data);
   },
 
-  revertCancel(id: string) {
-    return api.post<OmsOrderDetail>(`/oms/orders/${id}/cancel-revert`).then((r) => r.data);
+  revertCancel(id: string, reason: string) {
+    return api.post<OmsOrderDetail>(`/oms/orders/${id}/cancel-revert`, { reason }).then((r) => r.data);
   },
 
   // ─── Bulk actions ──────────────────────────────────────────────────────────
@@ -1301,9 +1381,9 @@ export const OmsApi = {
       .then((r) => r.data);
   },
 
-  cancelBulk(ids: string[]): Promise<OmsBulkCancelResponse> {
+  cancelBulk(ids: string[], reason: string): Promise<OmsBulkCancelResponse> {
     return api
-      .post<OmsBulkCancelResponse>('/oms/orders/cancel-bulk', { ids })
+      .post<OmsBulkCancelResponse>('/oms/orders/cancel-bulk', { ids, reason })
       .then((r) => r.data);
   },
 

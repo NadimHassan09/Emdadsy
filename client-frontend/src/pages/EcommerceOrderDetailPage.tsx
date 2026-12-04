@@ -1,4 +1,5 @@
 import type { ReactElement } from 'react';
+import { useState } from 'react';
 import { isAxiosError } from 'axios';
 import { Link, useParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -95,9 +96,14 @@ export function EcommerceOrderDetailPage(): ReactElement {
     },
   });
 
+  // FIN-0187: "Are you sure?" with an optional reason before a client cancel.
+  const [cancelAsk, setCancelAsk] = useState(false);
+  const [cancelReason, setCancelReason] = useState('');
   const cancelMut = useMutation({
-    mutationFn: () => cancelClientOmsOrder(id),
+    mutationFn: () => cancelClientOmsOrder(id, cancelReason),
     onSuccess: () => {
+      setCancelAsk(false);
+      setCancelReason('');
       void qc.invalidateQueries({ queryKey: ['client', 'ecommerce-orders', id] });
       void qc.invalidateQueries({ queryKey: ['client', 'ecommerce-orders'] });
     },
@@ -207,8 +213,9 @@ export function EcommerceOrderDetailPage(): ReactElement {
                 {canCancel ? (
                   <button
                     type="button"
-                    disabled={cancelMut.isPending}
-                    onClick={() => cancelMut.mutate()}
+                    disabled={cancelMut.isPending || cancelAsk}
+                    onClick={() => setCancelAsk(true)}
+                    data-testid="client-cancel-order"
                     className="rounded-lg border border-danger-600 bg-danger-600 px-3.5 py-2 text-sm font-semibold text-white shadow-sm transition-colors hover:border-danger-700 hover:bg-danger-700 disabled:cursor-not-allowed disabled:opacity-60"
                   >
                     {isArabic ? 'إلغاء الطلب' : 'Cancel order'}
@@ -237,6 +244,43 @@ export function EcommerceOrderDetailPage(): ReactElement {
               </div>
             ) : null}
           </div>
+
+          {cancelAsk ? (
+            <div className="space-y-2 rounded-lg border border-danger-200 bg-danger-50 p-3 text-sm" data-testid="client-cancel-confirm-panel">
+              <p className="font-semibold">
+                {isArabic ? 'هل أنت متأكد من إلغاء هذا الطلب؟' : 'Are you sure you want to cancel this order?'}
+              </p>
+              <label className="block">
+                <span>{isArabic ? 'السبب (اختياري)' : 'Reason (optional)'}</span>
+                <input
+                  className="mt-1 w-full rounded border border-border-strong p-2"
+                  maxLength={1000}
+                  value={cancelReason}
+                  onChange={(e) => setCancelReason(e.target.value)}
+                  data-testid="client-cancel-reason"
+                />
+              </label>
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  disabled={cancelMut.isPending}
+                  onClick={() => cancelMut.mutate()}
+                  className="rounded-lg border border-danger-600 bg-danger-600 px-3 py-1.5 text-sm font-semibold text-white disabled:opacity-60"
+                  data-testid="client-cancel-yes"
+                >
+                  {isArabic ? 'نعم، ألغِ الطلب' : 'Yes, cancel order'}
+                </button>
+                <button
+                  type="button"
+                  disabled={cancelMut.isPending}
+                  onClick={() => setCancelAsk(false)}
+                  className="rounded-lg border border-border-strong px-3 py-1.5 text-sm font-semibold"
+                >
+                  {isArabic ? 'إبقاء الطلب' : 'Keep order'}
+                </button>
+              </div>
+            </div>
+          ) : null}
 
           {confirmMut.isError || cancelMut.isError || undoCancelMut.isError ? (
             <Alert

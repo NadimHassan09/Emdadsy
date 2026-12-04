@@ -22,3 +22,11 @@ export function isOmsAdminCancellableStatus(
 ): boolean {
   return !!status && OMS_ADMIN_CANCELLABLE_STATUSES.has(status);
 }
+
+/**
+ * FIN-0216 (D-094, D-097): staff may also cancel a Delivered order, one at a time (detail page and row
+ * menu), never in bulk; the dialog warns that the COD is invalidated.
+ */
+export function isOmsAdminSingleCancellableStatus(status: string | null | undefined): boolean {
+  return isOmsAdminCancellableStatus(status) || status === 'delivered';
+}

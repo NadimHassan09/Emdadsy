@@ -45,6 +45,7 @@ import { m10aCases } from './finance-m10a.cases';
 import { m14Cases } from './finance-m14.cases';
 import { m5Cases } from './finance-m5.cases';
 import { m6Cases } from './finance-m6.cases';
+import { m7Cases } from './finance-m7.cases';
 
 const prisma = new PrismaClient();
 
@@ -857,6 +858,8 @@ const cases = [
   ...m10aCases(prisma),
   // Milestone 6: carrier events.
   ...m6Cases(prisma),
+  // Milestone 7: cancellation and revert.
+  ...m7Cases(prisma),
 ];
 
 async function main() {

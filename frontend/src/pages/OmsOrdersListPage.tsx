@@ -54,7 +54,9 @@ import {
   planWaybills,
   waybillDownloadMessage,
 } from '../lib/oms-waybill-selection';
-import { isOmsAdminCancellableStatus } from '../lib/oms-order-cancel';
+import { isOmsAdminCancellableStatus, isOmsAdminSingleCancellableStatus } from '../lib/oms-order-cancel';
+import { CancelOrderModal } from '../components/oms/CancelOrderModal';
+import { OmsCancelledLiveShipmentsBanner } from '../components/oms/OmsCancelledLiveShipmentsBanner';
 import { mapOmsCommercialDisplayStatus } from '../lib/oms-commercial-status';
 import {
   orderOperationalStage,
@@ -895,15 +897,11 @@ export function OmsOrdersListPage() {
     onError: (e: Error) => toast.error(e.message),
   });
 
-  const cancelSingleMut = useMutation({
-    mutationFn: (orderId: string) => OmsApi.cancel(orderId),
-    onSuccess: () => {
-      toast.success(isArabic ? 'تم إلغاء الطلب بنجاح.' : 'Order cancelled successfully.');
-      setSingleCancelOrder(null);
-      void qc.invalidateQueries({ queryKey: QK.omsOrders });
-    },
-    onError: (e: Error) => toast.error(e.message),
-  });
+  const onSingleCancelled = () => {
+    toast.success(isArabic ? 'تم إلغاء الطلب بنجاح.' : 'Order cancelled successfully.');
+    setSingleCancelOrder(null);
+    void qc.invalidateQueries({ queryKey: QK.omsOrders });
+  };
 
   // ─── Bulk action handlers ─────────────────────────────────────────────────────
 
@@ -937,20 +935,10 @@ export function OmsOrdersListPage() {
     }
   };
 
-  const handleBulkCancel = async () => {
-    const ids = cancellableSelectedOrders.map((o) => o.id);
-    if (!ids.length) return;
-    setLoadingAction('cancel');
+  const onBulkCancelled = (res: { bulk?: OmsBulkCancelResponse }) => {
     setBulkCancelConfirmOpen(false);
-    try {
-      const result = await OmsApi.cancelBulk(ids);
-      setBulkResult({ title: isArabic ? 'نتائج إلغاء الطلبات' : 'Bulk Cancel Results', result });
-      void qc.invalidateQueries({ queryKey: QK.omsOrders });
-    } catch (e) {
-      toast.error(e instanceof Error ? e.message : 'Bulk cancel failed.');
-    } finally {
-      setLoadingAction(null);
-    }
+    if (res.bulk) setBulkResult({ title: isArabic ? 'نتائج إلغاء الطلبات' : 'Bulk Cancel Results', result: res.bulk });
+    void qc.invalidateQueries({ queryKey: QK.omsOrders });
   };
 
   const handleBulkCancelShipments = async () => {
@@ -1358,6 +1346,19 @@ export function OmsOrdersListPage() {
         />
       ),
     },
+    // FIN-0183: why a cancelled order was cancelled ("Reason not recorded" for older cancels).
+    ...(appliedFilters.status === 'cancelled'
+      ? [
+          {
+            header: isArabic ? 'سبب الإلغاء' : 'Cancellation reason',
+            accessor: (row: OmsOrderListItem) => (
+              <span className="block max-w-[240px] truncate text-sm" title={row.cancellationReason ?? ''} data-testid="cancellation-reason-cell">
+                {row.cancellationReason ?? (isArabic ? 'السبب غير مسجّل' : 'Reason not recorded')}
+              </span>
+            ),
+          },
+        ]
+      : []),
     ...(shouldShowOmsStageColumn(appliedFilters.status)
       ? [
           {
@@ -1558,7 +1559,7 @@ export function OmsOrdersListPage() {
 
         // Generic cancellable fallback (for processing or other cancellable stages)
         if (
-          isOmsAdminCancellableStatus(row.status) &&
+          isOmsAdminSingleCancellableStatus(row.status) &&
           row.status !== 'cancelled' &&
           row.status !== 'waiting_for_confirmation' &&
           row.status !== 'confirmed_waiting_for_admin_approval' &&
@@ -1809,6 +1810,7 @@ export function OmsOrdersListPage() {
         </div>
       </AdvancedFilterSection>
 
+      <OmsCancelledLiveShipmentsBanner isArabic={isArabic} />
       <OmsOrdersStatusNav
         isArabic={isArabic}
         status={appliedFilters.status}
@@ -2508,50 +2510,22 @@ export function OmsOrdersListPage() {
       />
 
       {/* ─── Single Order Cancel Confirmation Modal ──────────────────────────── */}
-      <ConfirmModal
+      <CancelOrderModal
         open={Boolean(singleCancelOrder)}
-        title={
-          isArabic
-            ? `هل أنت متأكد من إلغاء الطلب ${singleCancelOrder?.orderNumber ?? ''}؟`
-            : `Cancel OMS order ${singleCancelOrder?.orderNumber ?? ''}?`
-        }
-        confirmLabel={isArabic ? 'إلغاء الطلب' : 'Cancel order'}
-        cancelLabel={isArabic ? 'تراجع' : 'Keep order'}
-        danger
-        cancelVariant="success"
-        loading={cancelSingleMut.isPending}
-        onClose={() => !cancelSingleMut.isPending && setSingleCancelOrder(null)}
-        onConfirm={() => singleCancelOrder && cancelSingleMut.mutate(singleCancelOrder.id)}
-      >
-        <p className="text-sm">
-          {isArabic
-            ? 'سيتم تحويل حالة الطلب إلى ملغي ولن يتم تنفيذ الشحنة.'
-            : 'The order will be marked cancelled in the commercial lifecycle.'}
-        </p>
-      </ConfirmModal>
+        orders={singleCancelOrder ? [singleCancelOrder] : []}
+        onClose={() => setSingleCancelOrder(null)}
+        onDone={onSingleCancelled}
+        isArabic={isArabic}
+      />
 
-      {/* ─── Bulk Cancel Confirmation Modal ──────────────────────────────────── */}
-      <ConfirmModal
+      {/* ─── Bulk Cancel (reason required, D-090) ────────────────────────────── */}
+      <CancelOrderModal
         open={bulkCancelConfirmOpen}
-        title={
-          isArabic
-            ? `إلغاء ${cancellableSelectedOrders.length} طلب؟`
-            : `Cancel ${cancellableSelectedOrders.length} order(s)?`
-        }
-        confirmLabel={isArabic ? 'إلغاء الطلبات' : 'Cancel orders'}
-        cancelLabel={isArabic ? 'تراجع' : 'Keep orders'}
-        danger
-        cancelVariant="success"
-        loading={loadingAction === 'cancel'}
-        onClose={() => loadingAction !== 'cancel' && setBulkCancelConfirmOpen(false)}
-        onConfirm={() => void handleBulkCancel()}
-      >
-        <p className="text-sm">
-          {isArabic
-            ? `سيتم إلغاء كافة الطلبات المحددة القابلة للإلغاء (${cancellableSelectedOrders.length} طلب).`
-            : `All selected cancellable orders (${cancellableSelectedOrders.length}) will be marked cancelled.`}
-        </p>
-      </ConfirmModal>
+        orders={cancellableSelectedOrders}
+        onClose={() => setBulkCancelConfirmOpen(false)}
+        onDone={onBulkCancelled}
+        isArabic={isArabic}
+      />
 
       {/* ─── Bulk Cancel Shipments Modal ──────────────────────────────────────── */}
       <ConfirmModal

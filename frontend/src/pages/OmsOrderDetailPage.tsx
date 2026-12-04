@@ -27,9 +27,11 @@ import { DeleteOrderPermanentlyModal } from '../components/oms/DeleteOrderPerman
 import { QK } from '../constants/query-keys';
 import {
   mapOmsCommercialDisplayStatus,
-  omsCommercialStatusLabel,
 } from '../lib/oms-commercial-status';
-import { isOmsAdminCancellableStatus } from '../lib/oms-order-cancel';
+import { isOmsAdminSingleCancellableStatus } from '../lib/oms-order-cancel';
+import { CancelOrderModal, CANCEL_REASON_MIN } from '../components/oms/CancelOrderModal';
+import { RevertCancelModal } from '../components/oms/RevertCancelModal';
+import { OmsCancellationPanel } from '../components/oms/OmsCancellationPanel';
 import { showPermanentDelete } from '../lib/oms-order-delete';
 import { isOmsReturnEligibleStatus } from '../lib/oms-return-eligibility';
 import { orderOperationalStage, orderMainStatus } from '../lib/oms-operational-stage';
@@ -165,7 +167,7 @@ export function OmsOrderDetailPage() {
   });
 
   const rejectMut = useMutation({
-    mutationFn: () => OmsApi.reject(id, rejectReason.trim() || undefined),
+    mutationFn: () => OmsApi.reject(id, rejectReason.trim()),
     onSuccess: () => {
       toast.success('Order rejected.');
       setRejectOpen(false);
@@ -175,25 +177,19 @@ export function OmsOrderDetailPage() {
     onError: (e: Error) => toast.error(e.message),
   });
 
-  const cancelMut = useMutation({
-    mutationFn: () => OmsApi.cancel(id),
-    onSuccess: () => {
-      toast.success('Order cancelled.');
-      setCancelOpen(false);
-      invalidate();
-    },
-    onError: (e: Error) => toast.error(e.message),
-  });
+  const onCancelDone = () => {
+    toast.success('Order cancelled.');
+    setCancelOpen(false);
+    invalidate();
+    void qc.invalidateQueries({ queryKey: ['oms-cancellations', id] });
+  };
 
-  const undoCancelMut = useMutation({
-    mutationFn: () => OmsApi.revertCancel(id),
-    onSuccess: () => {
-      toast.success('Cancellation undone.');
-      setUndoCancelOpen(false);
-      invalidate();
-    },
-    onError: (e: Error) => toast.error(e.message),
-  });
+  const onRevertCancelDone = () => {
+    toast.success('Cancellation reverted.');
+    setUndoCancelOpen(false);
+    invalidate();
+    void qc.invalidateQueries({ queryKey: ['oms-cancellations', id] });
+  };
 
   const deliveredMut = useMutation({
     mutationFn: () => OmsApi.delivered(id),
@@ -369,7 +365,7 @@ export function OmsOrderDetailPage() {
   const canRollbackReturn = order.status === 'returned';
   const canRevertDelivery = commercial === 'delivered';
   const canUndoCancel = Boolean(order.canRevertCancel);
-  const canCancel = isOmsAdminCancellableStatus(order.status);
+  const canCancel = isOmsAdminSingleCancellableStatus(order.status);
   const canCreateReturn = isOmsReturnEligibleStatus(order.status);
   const canDelete = showPermanentDelete(order.status, user?.role);
   const canRetryCod = order.codGenerationStatus === 'failed' && hasFinanceLevel(user?.role, 'write');
@@ -509,13 +505,14 @@ export function OmsOrderDetailPage() {
               <Button
                 className="!border-danger-600 !bg-danger-600 !text-white hover:!border-danger-700 hover:!bg-danger-700"
                 onClick={() => setCancelOpen(true)}
+                data-testid="cancel-order"
               >
                 Cancel order
               </Button>
             ) : null}
             {canUndoCancel ? (
-              <Button variant="secondary" onClick={() => setUndoCancelOpen(true)}>
-                Undo Cancel
+              <Button variant="secondary" onClick={() => setUndoCancelOpen(true)} data-testid="revert-cancel">
+                Revert cancellation
               </Button>
             ) : null}
             {canEditShippingFee ? (
@@ -1054,6 +1051,11 @@ export function OmsOrderDetailPage() {
 
       <OmsShipmentMovementPanel order={order} />
 
+      {/* Milestone 7: the cancellation (reason, stock, COD, live shipment, "Goods are back"). */}
+      {order.status === 'cancelled' ? (
+        <OmsCancellationPanel orderId={order.id} fallbackReason={order.cancellationReason ?? null} role={user?.role} />
+      ) : null}
+
       {/* Milestone 6: carrier events with their classification, the switch and staff flags. */}
       <OmsCarrierEventsPanel orderId={order.id} />
 
@@ -1072,36 +1074,19 @@ export function OmsOrderDetailPage() {
         onDeleted={onDeletedPermanently}
       />
 
-      <ConfirmModal
+      <CancelOrderModal
         open={cancelOpen}
-        title="Cancel this OMS order?"
-        confirmLabel="Cancel order"
-        cancelLabel="Keep order"
-        danger
-        loading={cancelMut.isPending}
-        onClose={() => !cancelMut.isPending && setCancelOpen(false)}
-        onConfirm={() => cancelMut.mutate()}
-      >
-        <p className="text-sm">The order will be marked cancelled in the commercial lifecycle.</p>
-      </ConfirmModal>
+        orders={[{ id: order.id, orderNumber: order.orderNumber, status: order.status, paymentMethod: order.paymentMethod }]}
+        onClose={() => setCancelOpen(false)}
+        onDone={onCancelDone}
+      />
 
-      <ConfirmModal
+      <RevertCancelModal
         open={undoCancelOpen}
-        title="Undo this cancellation?"
-        confirmLabel="Undo Cancel"
-        cancelLabel="Keep cancelled"
-        loading={undoCancelMut.isPending}
-        onClose={() => !undoCancelMut.isPending && setUndoCancelOpen(false)}
-        onConfirm={() => undoCancelMut.mutate()}
-      >
-        <p className="text-sm">
-          The order will return to{' '}
-          <strong>
-            {omsCommercialStatusLabel(order.revertCancelToStatus ?? order.cancelledFromStatus ?? '')}
-          </strong>
-          .
-        </p>
-      </ConfirmModal>
+        order={{ id: order.id, orderNumber: order.orderNumber }}
+        onClose={() => setUndoCancelOpen(false)}
+        onDone={onRevertCancelDone}
+      />
 
       <Modal
         open={shippingFeeAfterOpen}
@@ -1132,7 +1117,7 @@ export function OmsOrderDetailPage() {
       <Modal open={rejectOpen} onClose={() => setRejectOpen(false)} title="Reject OMS order">
         <div className="space-y-4">
           <TextField
-            label="Reason (optional)"
+            label="Reason (required)"
             value={rejectReason}
             onChange={(e) => setRejectReason(e.target.value)}
           />
@@ -1140,7 +1125,11 @@ export function OmsOrderDetailPage() {
             <Button variant="danger" onClick={() => setRejectOpen(false)}>
               Cancel
             </Button>
-            <Button loading={rejectMut.isPending} onClick={() => rejectMut.mutate()}>
+            <Button
+              loading={rejectMut.isPending}
+              disabled={rejectReason.trim().length < CANCEL_REASON_MIN}
+              onClick={() => rejectMut.mutate()}
+            >
               Reject order
             </Button>
           </div>

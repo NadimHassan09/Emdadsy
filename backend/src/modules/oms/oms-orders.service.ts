@@ -1328,15 +1328,21 @@ export class OmsOrdersService {
     const inboundTraceability = this.traceability
       ? await this.traceability.getTraceabilityForOrder(order.id, user)
       : [];
+    let mayRevert = canRevertCancel({
+      orderStatus: order.status,
+      restoreTo: revertCancelToStatus,
+      actor,
+    });
+    // FIN-0192: a client sees Undo only for a cancel made by its own company.
+    if (mayRevert && actor === 'client' && this.cancellation && revertCancelToStatus) {
+      const record = await withTenantRls(this.prisma, user, (tx) => this.cancellation!.openRecord(tx, order.id));
+      mayRevert = clientMayUndo({ record, clientCompanyId: user.companyId ?? '', restoreTo: revertCancelToStatus }).ok;
+    }
     return {
       ...serializeOmsOrder(order),
       cancelledFromStatus: order.cancelledFromStatus ?? null,
       revertCancelToStatus,
-      canRevertCancel: canRevertCancel({
-        orderStatus: order.status,
-        restoreTo: revertCancelToStatus,
-        actor,
-      }),
+      canRevertCancel: mayRevert,
       timeline,
       reservations: reservations.map((r) => ({
         ...r,
@@ -2243,9 +2249,34 @@ export class OmsOrdersService {
   /** The cancellation records of an order (FIN-0196), newest first, for the order page. */
   async cancellations(id: string, user: AuthPrincipal) {
     const existing = await this.resolveOrder(id, user);
-    return withTenantRls(this.prisma, user, (tx) =>
-      tx.omsOrderCancellation.findMany({ where: { omsOrderId: existing.id }, orderBy: { createdAt: 'desc' }, take: 20 }),
-    );
+    return withTenantRls(this.prisma, user, async (tx) => {
+      const rows = await tx.omsOrderCancellation.findMany({
+        where: { omsOrderId: existing.id },
+        orderBy: { createdAt: 'desc' },
+        take: 20,
+      });
+      // Q-32: the page names each location and says whether it can still hold stock.
+      const ids = new Set<string>();
+      for (const r of rows) {
+        for (const m of (r.stockMovements as Array<{ locationId?: string; restoredTo?: string }> | null) ?? []) {
+          if (m.locationId) ids.add(m.locationId);
+          if (m.restoredTo) ids.add(m.restoredTo);
+        }
+      }
+      const locs = ids.size
+        ? await tx.location.findMany({
+            where: { id: { in: [...ids] } },
+            select: { id: true, fullPath: true, barcode: true, warehouseId: true, status: true },
+          })
+        : [];
+      const locations = Object.fromEntries(
+        locs.map((l) => [
+          l.id,
+          { name: l.fullPath || l.barcode, warehouseId: l.warehouseId, usable: l.status !== 'blocked' && l.status !== 'archived' },
+        ]),
+      );
+      return rows.map((r) => ({ ...r, locations }));
+    });
   }
 
   async cancelShipment(id: string, user: AuthPrincipal, reason?: string, force?: boolean) {
