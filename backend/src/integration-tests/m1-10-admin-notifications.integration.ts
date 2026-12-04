@@ -28,7 +28,14 @@
 import 'reflect-metadata';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
+import * as os from 'node:os';
+import * as path from 'node:path';
 import { NestFactory } from '@nestjs/core';
+
+// Prevent BackupStorageService.onModuleInit from creating /var/lib/emdad-wms on non-root CI runners.
+process.env.BACKUP_ENABLED = process.env.BACKUP_ENABLED ?? 'false';
+process.env.BACKUP_STORAGE_PATH =
+  process.env.BACKUP_STORAGE_PATH ?? path.join(os.tmpdir(), 'emdad-m10-backups');
 import {
   OmsOrderStatus,
   OutboundOrderStatus,
