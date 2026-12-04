@@ -8,7 +8,7 @@ const def = (text, ref, evidence = 'code') => ({ type: 'defect', evidence, ref, 
 const q = (text, ref) => ({ type: 'question', evidence: 'uncertain', ...(ref ? { ref } : {}), text });
 const asm = (text) => ({ type: 'assumption', evidence: 'uncertain', text });
 
-const APPROVED = new Set(['D-005', 'D-023', 'D-003', 'D-004', 'D-001', 'D-002', 'D-006', 'D-007', 'D-010', 'D-011', 'D-012', 'D-013', 'D-014', 'D-015', 'D-016', 'D-008', 'D-009', 'D-017', 'D-018', 'D-019', 'D-027', 'D-028', 'D-030', 'D-040', 'D-041', 'D-070', 'D-100', 'D-101', 'D-102', 'D-103', 'D-104', 'D-105', 'D-106', 'D-107', 'D-108', 'D-109', 'D-110']);
+const APPROVED = new Set(['D-005', 'D-023', 'D-003', 'D-004', 'D-001', 'D-002', 'D-006', 'D-007', 'D-010', 'D-011', 'D-012', 'D-013', 'D-014', 'D-015', 'D-016', 'D-008', 'D-009', 'D-017', 'D-018', 'D-019', 'D-027', 'D-028', 'D-030', 'D-040', 'D-041', 'D-070', 'D-100', 'D-101', 'D-102', 'D-103', 'D-104', 'D-105', 'D-106', 'D-107', 'D-108', 'D-109', 'D-110', 'D-111']);
 const nodes = [];
 
 // ---- Owner answers P9 (2026-12-02): question facts become requirements; expected texts updated.
@@ -326,6 +326,13 @@ const TESTS = {
     ]),
     M10BE2E([
       'FIN-0094 FIN-0095 building a draft adds the Available COD order at its fixed price; a removed line is ready to settle again',
+    ]),
+    { file: 'backend/src/modules/finance/eligibility/eligibility-rules.unit.spec.ts', kind: 'unit', gate: 'backend', cases: [
+      'FIN-0094 missing rule or missing plan means never eligible; a rule, even a zero one, is a price',
+      'FIN-0094 the reason names the order type',
+    ] },
+    M10BDB([
+      'FIN-0094 an order whose plan had no rule for its type is left out and listed; saving the rates fixes its price and makes it eligible',
     ]),
   ],
   // ---- Milestone 7 (cancellation and revert)
@@ -2503,7 +2510,7 @@ leaf('FIN-0094', 'FIN-0090', 'Draft builder per client with optional period', {
   expected: 'No period = all eligible unsettled items; with period = those in it.',
   affects: ['SVC.settlements', 'API.settlements'],
   facts: [req('Per client, optional date period.', 'TARGET.md R-060')],
-  decisions: ['D-107', 'D-108', 'D-110'],
+  decisions: ['D-107', 'D-108', 'D-110', 'D-111'],
   verify: DB + '.',
 });
 leaf('FIN-0095', 'FIN-0090', 'Admin adds and removes eligible lines', {

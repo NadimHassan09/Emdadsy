@@ -19,6 +19,8 @@ import {
   type EligibilityDecision,
   type EligibleKind,
   type ExclusionReason,
+  feeRuleMissing,
+  feeRuleMissingText,
 } from './eligibility-rules';
 
 type Db = Prisma.TransactionClient | PrismaService;
@@ -116,6 +118,15 @@ export class EligibilityService {
     periodEnd?: Date | null,
     db: Db = this.prisma,
   ): Promise<EligibleItem[]> {
+    return (await this.splitByPrice(companyId, periodStart, periodEnd, db)).items;
+  }
+
+  private async collectItems(
+    companyId: string,
+    periodStart?: Date | null,
+    periodEnd?: Date | null,
+    db: Db = this.prisma,
+  ): Promise<EligibleItem[]> {
     const period = { from: periodStart ?? null, to: periodEnd ?? null };
     const [inbound, outbound, oms] = await Promise.all([
       this.inboundCandidates(db, companyId, period),
@@ -171,6 +182,21 @@ export class EligibilityService {
     return items.sort((a, b) => (a.eligibleAt?.getTime() ?? 0) - (b.eligibleAt?.getTime() ?? 0));
   }
 
+  /**
+   * D-111: the items that satisfy the order rules but whose fee was fixed without a plan rule. They are
+   * never eligible; every consumer gets this from here and can show them with the reason.
+   */
+  async splitByPrice(
+    companyId: string,
+    periodStart?: Date | null,
+    periodEnd?: Date | null,
+    db: Db = this.prisma,
+  ): Promise<{ items: EligibleItem[]; feeRuleMissing: EligibleItem[] }> {
+    const all = await this.collectItems(companyId, periodStart, periodEnd, db);
+    const missing = all.filter((i) => i.price && feeRuleMissing(i.price.rule));
+    return { items: all.filter((i) => !missing.includes(i)), feeRuleMissing: missing };
+  }
+
   /** Admin preview (Finance > Eligible items): eligible items, totals and recent excluded orders. */
   async preview(user: AuthPrincipal, query: { companyId: string; from?: string; to?: string }) {
     assertFinanceLevel(user, 'read');
@@ -186,8 +212,19 @@ export class EligibilityService {
     }
 
     return withTenantRls(this.prisma, user, async (tx) => {
-      const items = await this.listEligibleItems(query.companyId, from, to, tx);
-      const excluded = await this.excludedItems(tx, query.companyId);
+      const { items, feeRuleMissing: unpriced } = await this.splitByPrice(query.companyId, from, to, tx);
+      const excluded = [
+        ...unpriced.map((i) => ({
+          kind: i.kind,
+          sourceId: i.sourceId,
+          orderNumber: i.orderNumber,
+          status: i.status,
+          reason: 'fee_rule_missing' as const,
+          reasonText: feeRuleMissingText(i.kind),
+          updatedAt: i.price!.fixedAt,
+        })),
+        ...(await this.excludedItems(tx, query.companyId)),
+      ];
       const sum = (pick: (i: EligibleItem) => string | null | undefined) =>
         items.reduce((s, i) => s.add(pick(i) ?? '0'), new Prisma.Decimal(0)).toFixed(2);
       return {

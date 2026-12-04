@@ -1645,13 +1645,15 @@ flowchart LR
 - Depends on: FIN-0093, FIN-0078, FIN-0079, FIN-0080, FIN-0081, FIN-0082, FIN-0070, FIN-0063, FIN-0184
 - Needed by: FIN-0095, FIN-0096, FIN-0097, FIN-0166
 - Affects: SVC.settlements, API.settlements
-- Decisions: D-107, D-108, D-110
+- Decisions: D-107, D-108, D-110, D-111
 - requirement (owner: TARGET.md R-060): Per client, optional date period.
 - Verification: Finance database suite (gate backend-db, FIN-0007).
 - Test (unit, gate backend): `backend/src/modules/settlements/settlements.m10b.unit.spec.ts`: FIN-0094 the builder takes every eligible item and leaves out one whose fee is not fixed; FIN-0094 a settlement period includes its last day: eligibility gets the next day as its exclusive end; FIN-0094 the app injects Milestone 9 eligibility as the settlement source; FIN-0094 many items are resolved with one eligibility read when the source supports it
 - Test (integration, gate backend-db, test:integration:finance): `backend/src/integration-tests/finance/finance-m10b.cases.ts`: FIN-0094 building a draft adds every eligible item at its fixed price, leaves out an unpriced one, and never adds an item twice; FIN-0094 the period takes the items that became eligible in it, its last day included
 - Test (unit, gate frontend): `frontend/src/components/finance/m10b-draft-builder.unit.spec.tsx`: FIN-0094 the list page offers "Build from eligible items" next to an empty "New draft"; FIN-0094 the API sends build only when asked
 - Test (e2e, gate e2e): `frontend/e2e/flows/m10b-draft-builder.spec.ts`: FIN-0094 FIN-0095 building a draft adds the Available COD order at its fixed price; a removed line is ready to settle again
+- Test (unit, gate backend): `backend/src/modules/finance/eligibility/eligibility-rules.unit.spec.ts`: FIN-0094 missing rule or missing plan means never eligible; a rule, even a zero one, is a price; FIN-0094 the reason names the order type
+- Test (integration, gate backend-db, test:integration:finance): `backend/src/integration-tests/finance/finance-m10b.cases.ts`: FIN-0094 an order whose plan had no rule for its type is left out and listed; saving the rates fixes its price and makes it eligible
 
 ### FIN-0095 Admin adds and removes eligible lines
 

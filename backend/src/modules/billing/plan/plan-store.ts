@@ -1,8 +1,11 @@
 import { BillingChargeKind, OutboundOrderStatus, Prisma } from '@prisma/client';
 
+import { FINANCE_AUDIT_ACTIONS, recordFinanceAudit } from '../../../common/finance/finance-audit';
+
 import {
   PLAN_RATES_ENTITY,
   PLAN_RATES_FIELD,
+  flagPlansWithoutRates,
   resolveOpenMissingValue,
 } from '../../finance/missing-values/missing-values.service';
 import { OUTBOUND_LEFT_STATUSES } from '../../finance/eligibility/eligibility-rules';
@@ -114,6 +117,7 @@ export async function writePlanRules(
       update: data,
     });
   }
+  await fixSnapshotsWithoutRule(tx, plan, rules, userId);
   // D-030: a plan from before Milestone 8 listed in Needs attention is closed once its rates are saved.
   await resolveOpenMissingValue(tx, {
     entityType: PLAN_RATES_ENTITY,
@@ -122,6 +126,78 @@ export async function writePlanRules(
     value: 'rates saved',
     userId,
   });
+}
+
+/**
+ * D-111: once the client's active plan has rules, every fee that was fixed without one (so at 0,
+ * `missingRule` / `missingPlan`) is fixed now from the stored weight and units, with an audit row.
+ * A snapshot that had a rule is never changed (D-004), nor is an order already on a Settled settlement.
+ */
+async function fixSnapshotsWithoutRule(
+  tx: Tx,
+  plan: { id: string; companyId: string },
+  rules: PlanRulesInput,
+  userId: string | null,
+): Promise<number> {
+  const current = await tx.billingPlan.findUniqueOrThrow({
+    where: { id: plan.id },
+    select: { active: true, codFeePercent: true, updatedAt: true },
+  });
+  if (!current.active) return 0;
+  const snapshots = await tx.orderFeeSnapshot.findMany({
+    where: {
+      companyId: plan.companyId,
+      OR: [{ rule: { path: ['missingRule'], equals: true } }, { rule: { path: ['missingPlan'], equals: true } }],
+    },
+  });
+  if (!snapshots.length) return 0;
+  const settled = new Set(
+    (
+      await tx.settlementLine.findMany({
+        where: { companyId: plan.companyId, removedAt: null, sourceId: { in: snapshots.map((s) => s.orderId) }, settlement: { status: 'settled' } },
+        select: { sourceId: true },
+      })
+    ).map((l) => l.sourceId),
+  );
+  let fixed = 0;
+  for (const s of snapshots) {
+    if (settled.has(s.orderId)) continue;
+    const type = PLAN_ORDER_TYPES.find((t) => ORDER_TYPE_KIND[t] === s.orderKind)!;
+    const result = computePlanFulfillmentFee(rules[type], {
+      weightKg: s.weightKg,
+      units: s.units,
+    });
+    const normalized = normalizePlanPrices({ cycleLengthDays: 1, fixedSubscriptionFee: 0, codFeePercent: current.codFeePercent, rules }).rules[type];
+    await tx.orderFeeSnapshot.update({
+      where: { id: s.id },
+      data: {
+        billingPlanId: plan.id,
+        rule: {
+          ...normalized,
+          planUpdatedAt: current.updatedAt.toISOString(),
+          missingPlan: false,
+          missingRule: false,
+          unmeasuredLines: Number((s.rule as { unmeasuredLines?: unknown }).unmeasuredLines ?? 0),
+          fixedAfterRuleAdded: new Date().toISOString(),
+        },
+        weightSteps: result.weightSteps,
+        unitSteps: result.unitSteps,
+        fulfillmentFee: result.fee,
+        codFeePercent: current.codFeePercent,
+      },
+    });
+    await recordFinanceAudit(tx, { system: 'billing-plan-rates' }, {
+      action: FINANCE_AUDIT_ACTIONS.FEE_FIXED_AFTER_RULE,
+      companyId: plan.companyId,
+      resourceType: 'order_fee_snapshot',
+      resourceId: s.id,
+      reason: 'The plan had no rule for this order type; the rates were saved.',
+      before: { fulfillmentFee: s.fulfillmentFee.toFixed(2), missingRule: true },
+      after: { fulfillmentFee: result.fee.toFixed(2), orderKind: s.orderKind, orderId: s.orderId, ratesSavedBy: userId },
+    });
+    fixed += 1;
+  }
+  return fixed;
 }
 
 export type CreatePlanOptions = {
@@ -275,6 +351,8 @@ async function fixSnapshot(
       },
     ],
   });
+  // D-111: a fee fixed without a rule is listed in Needs attention (the plan's missing rates).
+  if (plan && !plan.feeRules.some((r) => r.kind === args.kind)) await flagPlansWithoutRates(tx, { planId: plan.id });
   return tx.orderFeeSnapshot.findUniqueOrThrow({
     where: { orderKind_orderId: { orderKind: args.kind as BillingChargeKind, orderId: args.orderId } },
   });

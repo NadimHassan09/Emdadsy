@@ -12,6 +12,8 @@ import { ConflictException } from '@nestjs/common';
 import { Prisma, PrismaClient } from '@prisma/client';
 
 import { seedAdminId } from './finance-fixtures';
+import { writePlanRules } from '../../modules/billing/plan/plan-store';
+import { planInput } from './finance-m8.cases';
 import { eligibilityFixtures, type EligibilityCompany } from './finance-m9.cases';
 
 type Case = { name: string; run: () => Promise<void> };
@@ -105,6 +107,47 @@ export function m10bCases(prisma: PrismaClient): Case[] {
               ConflictException,
               'adding an item that is on another draft is a 409 (FIN-0093)',
             );
+          } finally {
+            await archive(c);
+          }
+        }),
+    },
+    {
+      name: 'FIN-0094 an order whose plan had no rule for its type is left out and listed; saving the rates fixes its price and makes it eligible',
+      run: () =>
+        switchOn(async () => {
+          const c = await newCompany();
+          try {
+            const user = await staff();
+            const plan = await prisma.billingPlan.findFirstOrThrow({ where: { companyId: c.companyId, active: true } });
+            await prisma.billingPlanFeeRule.deleteMany({ where: { companyId: c.companyId } });
+            const order = await availableCodOrder(c);
+            const snap = () => prisma.orderFeeSnapshot.findFirstOrThrow({ where: { companyId: c.companyId, orderId: order.omsId } });
+            assert.equal((await snap()).fulfillmentFee.toFixed(2), '0.00');
+
+            assert.equal((await source.list(c.companyId)).some((i) => i.sourceId === order.omsId), false, 'never eligible');
+            assert.equal(await source.resolve(c.companyId, { sourceType: 'oms_order', sourceId: order.omsId }), null);
+            const left = await source.listLeftOut(c.companyId);
+            assert.equal(left.find((i) => i.sourceId === order.omsId)?.reason.en, 'Fee missing: plan has no rule for OMS');
+            const open = () => prisma.financeMissingValue.count({ where: { entityType: 'billing_plan', entityId: plan.id, status: 'open' } });
+            assert.equal(await open(), 1, 'listed in Needs attention');
+
+            const built = await settlements.createDraft(user, { companyId: c.companyId, build: true });
+            assert.equal((await lines(built.id)).some((l) => l.sourceId === order.omsId), false);
+            assert.ok(((built as { built?: { skippedNoRule: number } }).built?.skippedNoRule ?? 0) >= 1);
+            await assert.rejects(settlements.addItems(user, built.id, [{ sourceType: 'oms_order', sourceId: order.omsId }]), /not eligible/);
+
+            await prisma.$transaction((tx) => writePlanRules(tx, { id: plan.id, companyId: c.companyId }, planInput().rules, null));
+            const fixed = await snap();
+            assert.equal(fixed.fulfillmentFee.toFixed(2), '2.00', 'the price is fixed from the saved rule');
+            assert.equal(await open(), 0, 'the Needs attention marker is closed');
+            assert.ok((await source.list(c.companyId)).some((i) => i.sourceId === order.omsId), 'eligible now');
+            await settlements.addItems(user, built.id, [{ sourceType: 'oms_order', sourceId: order.omsId }]);
+
+            await prisma.$transaction((tx) =>
+              writePlanRules(tx, { id: plan.id, companyId: c.companyId }, planInput({ rules: { ...planInput().rules, oms: { ...planInput().rules.oms, basePrice: 9 } } }).rules, null),
+            );
+            assert.equal((await snap()).fulfillmentFee.toFixed(2), '2.00', 'a fixed price never changes (D-004)');
           } finally {
             await archive(c);
           }

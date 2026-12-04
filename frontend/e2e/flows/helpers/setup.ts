@@ -63,6 +63,16 @@ export async function ensureAcmePlan(request: APIRequestContext): Promise<void> 
     plan.ok() || /already has an active billing plan/i.test(planText),
     `POST /billing/plans: HTTP ${plan.status()} ${planText.slice(0, 400)}`,
   ).toBeTruthy();
+  // D-111: the seeded Acme plan predates the Milestone 8 rates; without rules its orders are never
+  // eligible. Save explicit zero rules once, as an admin would on the plan page.
+  const listed = await api<any>(request, 'GET', `/billing/plans?companyId=${ACME_ID}`);
+  const rows: any[] = Array.isArray(listed) ? listed : (listed?.items ?? []);
+  const active = rows.find((p) => p.active) ?? rows[0];
+  expect(active?.id, 'Acme has a billing plan').toBeTruthy();
+  if (active.hasRules === false) {
+    const zero = { baseWeightKg: 0, baseUnits: 0, basePrice: 0, weightStepKg: 0, weightStepPrice: 0, unitStep: 0, unitStepPrice: 0 };
+    await api(request, 'PATCH', `/billing/plans/${active.id}`, { rules: { inbound: zero, outbound: zero, oms: zero } });
+  }
 }
 
 /** Billing account for Acme and the input, packing and output docks the warehouse flow needs. */
