@@ -261,7 +261,7 @@ test.describe('UAT operations', () => {
   });
 
   test('[UAT-08] "Client edits/cancels before we confirm": allowed before confirmation, blocked after, with an explanation @blocking @P0', async () => {
-    startScenario('UAT-08', 'Client edits/cancels before we confirm', 'Allowed before confirmation, blocked after, with explanation', 'B8');
+    startScenario('UAT-08', 'Client edits/cancels before we confirm', 'Allowed before confirmation and (M1-07) after it until the admin approves', 'B8');
     const { CLIENTADMIN: ca } = await need('CLIENTADMIN');
     const api = await newApi();
     const o1 = await createClientQaOrder(api, ca, { notes: 'QA UAT-08 a' });
@@ -278,11 +278,14 @@ test.describe('UAT operations', () => {
       });
       if (o2.id) {
         await step('Client confirms the second order', async () => { const r = await hit(api, 'POST', `client/oms/orders/${o2.id}/confirm`, { token: ca, data: {} }); fact('confirm', r.status); expect(r.status).toBeLessThan(300); });
-        await step('Client tries to edit the confirmed order → refused with an explanation', async () => {
+        // M1-07 (D-131): the client may still edit after confirming, until the admin approves; the status is kept
+        // (this step pinned "refused after confirm"). Refusal after approval is covered by the backend tests.
+        await step('Client edits the confirmed order before the admin approves it → allowed, status kept', async () => {
           const r = await hit(api, 'PATCH', `client/oms/orders/${o2.id}`, { token: ca, data: { recipientName: 'QA Edited After Confirm' } });
           fact('edit after confirm →', `${r.status} ${humanMessage(r)}`);
-          expect(r.status, 'client could edit after confirmation').toBeGreaterThanOrEqual(400); expect(r.status).toBeLessThan(500);
-          expect(humanMessage(r).length, 'refusal has no explanation').toBeGreaterThan(5);
+          expect(r.status, humanMessage(r)).toBeLessThan(300);
+          const d = data(await hit(api, 'GET', `client/oms/orders/${o2.id}`, { token: ca }));
+          expect(d?.status, 'the edit must keep the status').toBe('confirmed_waiting_for_admin_approval');
         });
       } else fact('second order', 'could not be created (stock) — "after confirm" half skipped');
     } finally { await cancelClientOrder(api, ca, o1.id); await cancelClientOrder(api, ca, o2.id); }

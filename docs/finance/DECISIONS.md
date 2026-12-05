@@ -1430,3 +1430,18 @@ Rules:
   read-only and WMS read-only roles see client names, phones and addresses. The custom roles page and
   its menu entry are hidden; the tables and data are kept.
 - Approved by / date: owner, 2026-12-04.
+
+## D-133 Order editing: the owner's conditions on M1-07 (D-131, D-004)
+- Status: approved
+- Date proposed: 2026-12-05
+- Context: REMAINING-WORK-AGREED.md section 8; the four M1-07 choices put to the owner.
+- Decision: the four choices are approved: the client cannot type a COD amount; approval keeps a COD
+  amount typed by hand; cancelled and rejected orders are locked; after a carrier change the new
+  shipment is made through the normal Shipping Details step. With three conditions:
+  (a) staff may type the COD amount by hand only before the carrier shipment exists; once it exists
+  (and after delivery) only the existing audited COD correction is used.
+  (b) a carrier change is allowed only before handover; it is refused when the old carrier refuses or
+  has not confirmed the cancel, and "force release" is never used for a carrier change.
+  (c) D-004 stays: no price, product or quantity edit after the order left the warehouse.
+- Approved by / date: owner, 2026-12-05.
+

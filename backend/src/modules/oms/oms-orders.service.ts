@@ -31,7 +31,11 @@ import { assertFinanceLevel } from '../../common/auth/finance-level.guard';
 import { AuthPrincipal } from '../../common/auth/current-user.types';
 import { isInternalAdminRole } from '../../common/auth/rbac-policy';
 import { CompanyAccessService } from '../../common/company-access/company-access.service';
-import { DomainException, InvalidStateException } from '../../common/errors/domain-exceptions';
+import {
+  DomainException,
+  InsufficientStockException,
+  InvalidStateException,
+} from '../../common/errors/domain-exceptions';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { withTenantRls } from '../../common/prisma/tenant-rls';
 import { assertDiscreteUomPositiveIntegerQuantity } from '../../common/utils/discrete-uom-quantity';
@@ -53,10 +57,20 @@ import { CodRecordsService } from '../cod/cod-records.service';
 import {
   AllocateOmsOrderDto,
   ApproveOmsOrderDto,
+  ChangeOmsCarrierDto,
   CreateOmsOrderDto,
   RejectOmsOrderDto,
   UpdateOmsOrderDto,
 } from './dto/oms-order.dto';
+import {
+  carrierChangeDecision,
+  changedOrderFieldNames,
+  codAmountEditBlock,
+  detailsEditBlock,
+  lineEditBlock,
+  resolveCodAmountAfterEdit,
+  type EditFacts,
+} from './oms-order-edit-rules';
 import { ListOmsOrdersQueryDto } from './dto/list-oms-orders-query.dto';
 import { appendOmsOrderFieldFilters } from './oms-orders-list-filters.util';
 import { buildOmsOrderDateWhere } from './oms-order-status-filter.util';
@@ -119,6 +133,7 @@ import {
   ACTIVE_CARRIER_SHIPMENT_WHERE,
   isAwbPendingReassignment,
   pickActiveCarrierShipment,
+  isActiveCarrierShipment,
 } from '../shipping/shipping-lifecycle.util';
 import { resolveShippingCarrierName } from '../shipping/shipping-carrier-resolver';
 import { resolveOmsDeliveryLocation } from './oms-delivery-resolution';
@@ -195,6 +210,27 @@ const MOVEMENT_ENTRY_ALLOWED_STATUSES: ReadonlySet<OmsOrderStatus> = new Set([
   OmsOrderStatus.return_pending_receipt,
 ]);
 
+/**
+ * M1-07 (D-131.1): the admin's "Edited by client" mark. Derived from the order history (no column): the
+ * order is still waiting for the admin's approval and the client edited it after confirming.
+ */
+export function isEditedByClient(status: string, events: Array<{ eventType?: string | null }>): boolean {
+  return (
+    status === OmsOrderStatus.confirmed_waiting_for_admin_approval &&
+    events.some((e) => e.eventType === 'order.client_edited')
+  );
+}
+
+/** M1-07 (D-131): one line of a product/quantity edit, ready to store. */
+type PlannedEditLine = {
+  productId: string;
+  qty: Prisma.Decimal;
+  unitPrice: Prisma.Decimal | null;
+  discount: Prisma.Decimal | null;
+  lineTotal: Prisma.Decimal | null;
+  specificLotId: string | null;
+};
+
 const ORDER_INCLUDE = {
   company: { select: { id: true, name: true } },
   omsReturns: {
@@ -225,11 +261,17 @@ const ORDER_INCLUDE = {
       shippingHubId: true,
       shippingMethod: true,
       trackingNumber: true,
+      // M1-07 (D-131): the edit rules need to know whether picking started and whether the goods left.
+      pickingStartedAt: true,
+      shippedAt: true,
       carrierShipments: {
         where: ACTIVE_CARRIER_SHIPMENT_WHERE,
         select: {
           id: true,
           status: true,
+          // M1-07 (D-131): what the carrier last reported decides whether the carrier may be changed.
+          lastTrackingStatus: true,
+          originalCarrierStatus: true,
           trackingNumber: true,
           externalAwb: true,
           providerCode: true,
@@ -432,8 +474,21 @@ export class OmsOrdersService {
         }),
         tx.omsOrder.count({ where }),
       ]);
+      // M1-07 (D-131.1): the "Edited by client" mark, derived from the order history (one query per page).
+      const waitingIds = items
+        .filter((o) => o.status === OmsOrderStatus.confirmed_waiting_for_admin_approval)
+        .map((o) => o.id);
+      const editedIds = new Set<string>();
+      if (waitingIds.length) {
+        const edited = await tx.omsOrderEvent.findMany({
+          where: { omsOrderId: { in: waitingIds }, eventType: 'order.client_edited' },
+          select: { omsOrderId: true },
+          distinct: ['omsOrderId'],
+        });
+        for (const e of edited) if (e.omsOrderId) editedIds.add(e.omsOrderId);
+      }
       return {
-        items: items.map(serializeOmsOrderListItem),
+        items: items.map((o) => ({ ...serializeOmsOrderListItem(o), editedByClient: editedIds.has(o.id) })),
         total,
         limit: query.limit,
         offset: query.offset,
@@ -1228,8 +1283,11 @@ export class OmsOrdersService {
             shippingFee: ship,
             subtotal,
             // Keep COD on merchandise lines only when fee is set at approve.
+            // M1-07 (D-131.2): a COD amount typed by hand is never replaced.
             codAmount:
-              existing.paymentMethod === 'COD' ? linesSum : existing.codAmount ?? undefined,
+              existing.paymentMethod === 'COD' && !existing.codAmountManual
+                ? linesSum
+                : existing.codAmount ?? undefined,
             clientShippingRateBreakdown: { manualOverride: true, source: 'approve', newFee: ship.toString() },
           },
         });
@@ -1488,11 +1546,18 @@ export class OmsOrdersService {
       const record = await withTenantRls(this.prisma, user, (tx) => this.cancellation!.openRecord(tx, order.id));
       mayRevert = clientMayUndo({ record, clientCompanyId: user.companyId ?? '', restoreTo: revertCancelToStatus }).ok;
     }
+    // M1-07 (D-131): what may still be edited, with the reason when it may not (the forms show it).
+    const hasCodRecord = !!(await this.prisma.codRecord.findUnique({
+      where: { omsOrderId: order.id },
+      select: { id: true },
+    }));
     return {
       ...serializeOmsOrder(order),
       cancelledFromStatus: order.cancelledFromStatus ?? null,
       revertCancelToStatus,
       canRevertCancel: mayRevert,
+      editedByClient: isEditedByClient(order.status, timeline),
+      editRules: this.editRulesFor(order, hasCodRecord),
       timeline,
       reservations: reservations.map((r) => ({
         ...r,
@@ -1622,8 +1687,100 @@ export class OmsOrdersService {
     );
   }
 
-  async update(id: string, user: AuthPrincipal, dto: UpdateOmsOrderDto) {
+  async update(
+    id: string,
+    user: AuthPrincipal,
+    dto: UpdateOmsOrderDto,
+    opts?: { clientEdit?: boolean },
+  ) {
     const existing = await this.resolveOrder(id, user);
+    const actorRole = resolveOmsActorRole(user.role);
+
+    // M1-07 (D-131, D-004): the edit rules are enforced here, not only in the form.
+    // Address, recipient and notes: until the order left the warehouse (409 after).
+    const editFacts = this.editFactsFor(existing);
+    if (dto.codAmount !== undefined && actorRole === 'client') {
+      throw new ForbiddenException('Only warehouse staff can type the COD amount.');
+    }
+    // Products and quantities: before picking starts, and only while no COD record exists.
+    let plannedLines: PlannedEditLine[] | null = null;
+    let plannedProducts: Map<string, { weightKg: unknown; volumeCbm: unknown }> | null = null;
+    if (dto.lines !== undefined || dto.codAmount !== undefined) {
+      const hasCodRecord = !!(await this.prisma.codRecord.findUnique({
+        where: { omsOrderId: existing.id },
+        select: { id: true },
+      }));
+      const block =
+        dto.lines !== undefined
+          ? lineEditBlock({ ...editFacts, hasCodRecord })
+          : codAmountEditBlock({ ...editFacts, hasCodRecord });
+      if (block) throw new InvalidStateException(block.message);
+      if (dto.codAmount !== undefined) {
+        // D-133 (a): a COD typed by hand only before the carrier shipment exists (own-driver shipping excepted).
+        const shipments = existing.outboundOrderId
+          ? await this.prisma.carrierShipment.findMany({
+              where: { outboundOrderId: existing.outboundOrderId },
+              select: { status: true, supersededAt: true, trackingNumber: true, externalAwb: true, providerCode: true },
+            })
+          : [];
+        const hasCarrierShipment = shipments.some(
+          (sh) => isActiveCarrierShipment(sh) && String(sh.providerCode ?? '').toLowerCase() !== 'manual',
+        );
+        const codBlock = codAmountEditBlock({ ...editFacts, hasCodRecord, hasCarrierShipment });
+        if (codBlock) throw new InvalidStateException(codBlock.message);
+      }
+      if (dto.codAmount !== undefined && (dto.paymentMethod ?? existing.paymentMethod) !== 'COD') {
+        throw new BadRequestException('A COD amount can only be set on a COD order.');
+      }
+    }
+    // A product change after the order left the warehouse gets the product message above; every other
+    // edit gets the details message here.
+    // A patch that only sets the shipping fee (the existing "Specify shipping fee" path, also used after
+    // delivery) is not a details edit: its rules are the fee rules (D-004), untouched here.
+    const patchKeys = Object.entries(dto)
+      .filter(([, v]) => v !== undefined)
+      .map(([k]) => k);
+    const feeOnlyPatch = patchKeys.length > 0 && patchKeys.every((k) => k === 'shippingFee');
+    const detailsBlock = feeOnlyPatch ? null : detailsEditBlock(editFacts);
+    if (detailsBlock) throw new InvalidStateException(detailsBlock.message);
+    if (dto.lines !== undefined) {
+      const checked = await this.validateEditLines(existing, dto.lines);
+      plannedLines = checked.lines;
+      plannedProducts = checked.products;
+    }
+    const changedFields = changedOrderFieldNames(
+      existing as unknown as Record<string, unknown>,
+      {
+        recipientName: dto.recipientName,
+        recipientPhone: dto.recipientPhone,
+        city: dto.city,
+        district: dto.district,
+        addressLine1: dto.addressLine1,
+        addressLine2: dto.addressLine2,
+        deliveryInstructions: dto.deliveryInstructions,
+        requiredShipDate: dto.requiredShipDate,
+        notes: dto.notes,
+        paymentMethod: dto.paymentMethod,
+        shippingFee: dto.shippingFee,
+        codAmount: dto.codAmount,
+        clientReference: dto.clientReference,
+      },
+      {
+        before: existing.lines.map((l) => ({
+          productId: l.productId,
+          quantity: l.requestedQuantity.toString(),
+          unitPrice: l.unitPrice?.toString() ?? null,
+        })),
+        after: plannedLines
+          ? plannedLines.map((l) => ({
+              productId: l.productId,
+              quantity: l.qty.toString(),
+              unitPrice: l.unitPrice?.toString() ?? null,
+            }))
+          : null,
+      },
+    );
+    const linesChanged = changedFields.includes('lines');
     // M2-08: the street is optional. undefined = not sent (keep it); null / '' / spaces = clear it.
     const streetPatch =
       dto.addressLine2 === undefined ? undefined : (dto.addressLine2?.trim() || null);
@@ -1723,6 +1880,15 @@ export class OmsOrdersService {
           null,
       ]),
     );
+    // M1-07: when the product list changes, the weights come from the new products.
+    if (plannedProducts) {
+      weightByProductId.clear();
+      volumeByProductId.clear();
+      for (const [productId, p] of plannedProducts) {
+        weightByProductId.set(productId, p.weightKg != null ? String(p.weightKg) : null);
+        volumeByProductId.set(productId, p.volumeCbm != null ? String(p.volumeCbm) : null);
+      }
+    }
     // Prefer product weights/volumes from DB when not already on include.
     if (
       ([...weightByProductId.values()].every((v) => v == null) ||
@@ -1740,10 +1906,30 @@ export class OmsOrdersService {
     }
 
     const nextMethod = dto.shippingMethod ?? existing.shippingMethod;
-    const lineQty = existing.lines.map((l) => ({
-      productId: l.productId,
-      requestedQuantity: l.requestedQuantity.toString(),
-    }));
+    const lineQty = plannedLines
+      ? plannedLines.map((l) => ({ productId: l.productId, requestedQuantity: l.qty.toString() }))
+      : existing.lines.map((l) => ({
+          productId: l.productId,
+          requestedQuantity: l.requestedQuantity.toString(),
+        }));
+    // M1-07: a product or quantity change re-derives the weight and volume of a carrier order.
+    const lineDerivedWeight =
+      linesChanged && !hasShippingConfigPatch(dto)
+        ? {
+            weight: resolveShippingWeightKg({
+              method: nextMethod,
+              explicit: undefined,
+              lines: lineQty,
+              weightByProductId,
+            }),
+            volume: resolveShippingVolumeCbm({
+              method: nextMethod,
+              explicit: undefined,
+              lines: lineQty,
+              volumeByProductId,
+            }),
+          }
+        : null;
     const shippingWeightKg = hasShippingConfigPatch(dto)
       ? resolveShippingWeightKg({
           method: nextMethod,
@@ -1850,6 +2036,8 @@ export class OmsOrdersService {
       });
     }
 
+    let stockReleased = false as boolean;
+    let codKeptManual = false as boolean;
     const updated = await withTenantRls(this.prisma, user, async (tx) => {
       const nextPayment = dto.paymentMethod ?? existing.paymentMethod;
       const nextShipping =
@@ -1857,28 +2045,61 @@ export class OmsOrdersService {
           ? new Prisma.Decimal(dto.shippingFee)
           : (existing.shippingFee ?? new Prisma.Decimal(0));
 
-      const linesSum = existing.lines.reduce((sum, l) => {
-        if (l.lineTotal != null) return sum.add(l.lineTotal);
-        if (l.unitPrice != null) {
-          return sum.add(l.unitPrice.mul(l.requestedQuantity));
-        }
-        return sum;
-      }, new Prisma.Decimal(0));
+      // M1-07 (D-131): products and quantities. One transaction: the order row is locked, the rule is
+      // checked again on fresh facts, the old reservation is released and the new one made. A stock
+      // shortage throws (409, product names) and rolls everything back, so nothing changes.
+      if (plannedLines) {
+        stockReleased = await this.replaceLinesInTx(tx, existing, plannedLines, user);
+      }
+
+      const linesSum = plannedLines
+        ? plannedLines.reduce(
+            (sum, l) => (l.lineTotal != null ? sum.add(l.lineTotal) : sum),
+            new Prisma.Decimal(0),
+          )
+        : existing.lines.reduce((sum, l) => {
+            if (l.lineTotal != null) return sum.add(l.lineTotal);
+            if (l.unitPrice != null) {
+              return sum.add(l.unitPrice.mul(l.requestedQuantity));
+            }
+            return sum;
+          }, new Prisma.Decimal(0));
 
       // Subtotal = shipping fee + sum of line totals (always recalculated server-side).
       const nextSubtotal = linesSum.add(nextShipping);
 
       // COD defaults to merchandise (linesSum) when COD. Shipping remains on subtotal / client billing.
-      const nextCod =
-        nextPayment === 'COD' &&
-        (dto.paymentMethod !== undefined || dto.shippingFee !== undefined)
-          ? linesSum
-          : nextPayment !== 'COD' && dto.paymentMethod !== undefined
-            ? null
-            : undefined;
+      // M1-07 (D-131.2): unless the COD amount was typed by hand: then it is kept and the admin is warned.
+      let nextCod: Prisma.Decimal | null | undefined;
+      let nextCodManual: boolean | undefined;
+      if (nextPayment === 'COD') {
+        const resolved = resolveCodAmountAfterEdit({
+          paymentIsCod: true,
+          linesChanged,
+          typedAmount: dto.codAmount ?? null,
+          currentAmount: existing.codAmount?.toString() ?? null,
+          currentManual: existing.codAmountManual === true,
+          linesTotal: linesSum.toString(),
+          recalcRequested: dto.paymentMethod !== undefined || dto.shippingFee !== undefined,
+        });
+        nextCod = resolved.amount === undefined ? undefined : new Prisma.Decimal(resolved.amount as string | number);
+        nextCodManual = resolved.manual;
+        codKeptManual = resolved.keptManual;
+      } else if (dto.paymentMethod !== undefined) {
+        nextCod = null;
+        nextCodManual = false;
+      }
       // FIN-0013: an edit may not leave an order without payment method or with an amount of 0.
-      if (dto.paymentMethod !== undefined || dto.shippingFee !== undefined) {
-        assertOrderPayment(nextPayment, nextPayment === 'COD' && nextCod == null ? existing.codAmount : linesSum);
+      if (
+        dto.paymentMethod !== undefined ||
+        dto.shippingFee !== undefined ||
+        plannedLines ||
+        dto.codAmount !== undefined
+      ) {
+        assertOrderPayment(
+          nextPayment,
+          nextPayment === 'COD' ? (nextCod ?? existing.codAmount ?? linesSum) : linesSum,
+        );
       }
 
       const row = await tx.omsOrder.update({
@@ -1919,6 +2140,9 @@ export class OmsOrdersService {
           shippingFee:
             dto.shippingFee != null ? new Prisma.Decimal(dto.shippingFee) : undefined,
           ...(nextCod !== undefined ? { codAmount: nextCod } : {}),
+          ...(nextCodManual !== undefined ? { codAmountManual: nextCodManual } : {}),
+          ...(lineDerivedWeight?.weight !== undefined ? { shippingWeightKg: lineDerivedWeight.weight } : {}),
+          ...(lineDerivedWeight?.volume !== undefined ? { shippingVolumeCbm: lineDerivedWeight.volume } : {}),
           ...(dto.paymentMethod !== undefined
             ? {
                 codStatus:
@@ -1963,6 +2187,16 @@ export class OmsOrdersService {
           shippingReceiverLng: row.shippingReceiverLng?.toString() ?? null,
           // V-042: linked outbound always mirrors the OMS carrier.
           carrier: row.carrier,
+          // M1-07: the amounts follow a product or COD change (the outbound is a copy of the order).
+          ...(plannedLines || nextCod !== undefined
+            ? { subtotal: row.subtotal ?? undefined, codAmount: row.codAmount }
+            : {}),
+          ...(lineDerivedWeight?.weight !== undefined
+            ? { shippingWeightKg: lineDerivedWeight.weight }
+            : {}),
+          ...(lineDerivedWeight?.volume !== undefined
+            ? { shippingVolumeCbm: lineDerivedWeight.volume }
+            : {}),
         };
         if (shippingPatch) {
           Object.assign(
@@ -2068,6 +2302,17 @@ export class OmsOrdersService {
       const activeCarrierShipment = pickActiveCarrierShipment(
         existing.outboundOrder?.carrierShipments ?? [],
       );
+      // M1-07 (D-131.1): a client edit after the client confirmed keeps the status and is logged for the
+      // admin. Field NAMES only: no personal values in the log.
+      if (opts?.clientEdit && existing.status === OmsOrderStatus.confirmed_waiting_for_admin_approval) {
+        await this.events.record(tx, {
+          omsOrderId: row.id,
+          companyId: row.companyId,
+          eventType: 'order.client_edited',
+          createdBy: user.id,
+          payload: { fields: changedFields, status: existing.status },
+        });
+      }
       await this.events.record(tx, {
         omsOrderId: row.id,
         outboundOrderId: row.outboundOrderId ?? undefined,
@@ -2078,6 +2323,21 @@ export class OmsOrdersService {
           ...(dto.outboundOrderId !== undefined
             ? { outboundOrderId: dto.outboundOrderId }
             : {}),
+          fields: changedFields,
+          ...(linesChanged
+            ? {
+                linesBefore: existing.lines.map((l) => ({
+                  productId: l.productId,
+                  quantity: l.requestedQuantity.toString(),
+                })),
+                linesAfter: (plannedLines ?? []).map((l) => ({
+                  productId: l.productId,
+                  quantity: l.qty.toString(),
+                })),
+                reservationRemade: stockReleased,
+              }
+            : {}),
+          ...(codKeptManual ? { codKeptManual: true } : {}),
           ...(activeCarrierShipment
             ? {
                 localOnly: true,
@@ -2097,7 +2357,15 @@ export class OmsOrdersService {
     });
 
     this.emitOms('order.updated', updated.companyId, updated.id, updated.status);
-    return serializeOmsOrder(updated);
+    if (stockReleased) {
+      this.realtime.emitInventoryChanged(updated.companyId, {
+        source: 'oms_line_edit',
+        orderId: updated.id,
+      });
+    }
+    const serialized = serializeOmsOrder(updated);
+    // D-131.2: the admin is warned when a hand-typed COD amount was kept after a product change.
+    return codKeptManual ? { ...serialized, codKeptManual: true } : serialized;
   }
 
   /**
@@ -3027,6 +3295,448 @@ export class OmsOrdersService {
     }
 
     return created;
+  }
+
+  /** M1-07 (D-131): what may still be edited on this order, and why not (one rule for API and forms). */
+  private editRulesFor(
+    order: Parameters<OmsOrdersService['editFactsFor']>[0] & {
+      outboundOrder?: {
+        carrierShipments?: Array<{
+          status?: string | null;
+          supersededAt?: Date | string | null;
+          providerCode?: string | null;
+          lastTrackingStatus?: string | null;
+          originalCarrierStatus?: string | null;
+        }> | null;
+      } | null;
+    },
+    hasCodRecord: boolean,
+  ) {
+    const facts = { ...this.editFactsFor(order), hasCodRecord };
+    const details = detailsEditBlock(facts);
+    const lines = lineEditBlock(facts);
+    const shipment = pickActiveCarrierShipment(order.outboundOrder?.carrierShipments ?? []);
+    const carrier = carrierChangeDecision(
+      facts,
+      shipment
+        ? {
+            providerCode: shipment.providerCode,
+            lastTrackingStatus: shipment.lastTrackingStatus,
+            originalCarrierStatus: shipment.originalCarrierStatus,
+          }
+        : null,
+    );
+    return {
+      details: { editable: !details, reason: details?.message ?? null },
+      lines: { editable: !lines, reason: lines?.message ?? null },
+      carrierChange: carrier.allowed
+        ? { allowed: true, requiresCancel: carrier.requiresCancel, reason: null }
+        : { allowed: false, requiresCancel: false, reason: carrier.reason },
+      hasActiveShipment: !!shipment,
+    };
+  }
+
+  /**
+   * M1-07 (D-131; REMAINING-WORK-AGREED.md section 8): change the carrier before the carrier has the parcel.
+   * Reuses the M6 pre-handover cancel-and-unlink (`cancelCarrierShipmentForOrder`), so exactly one active
+   * shipment exists afterwards (FIN-0035). After handover the carrier cannot cancel: 409 with the reason,
+   * and the return flow applies. Nothing is cancelled when the rule refuses.
+   */
+  async changeCarrier(id: string, user: AuthPrincipal, dto: ChangeOmsCarrierDto) {
+    // Same roles as cancelling a carrier shipment (the same action, plus choosing the next carrier).
+    if (user.role !== 'super_admin' && user.role !== 'wh_manager' && user.role !== 'wh_operator') {
+      throw new ForbiddenException('Changing the carrier is restricted to warehouse staff and administrators.');
+    }
+    const existing = await this.resolveOrder(id, user);
+    const shipment = pickActiveCarrierShipment(existing.outboundOrder?.carrierShipments ?? []);
+    const decision = carrierChangeDecision(
+      this.editFactsFor(existing),
+      shipment
+        ? {
+            providerCode: shipment.providerCode,
+            lastTrackingStatus: (shipment as { lastTrackingStatus?: string | null }).lastTrackingStatus,
+            originalCarrierStatus: (shipment as { originalCarrierStatus?: string | null }).originalCarrierStatus,
+          }
+        : null,
+    );
+    if (!decision.allowed) throw new InvalidStateException(decision.reason);
+    if (dto.force === true) {
+      throw new BadRequestException(
+        'A carrier change never uses force release: the old carrier must confirm the cancel first (D-133).',
+      );
+    }
+
+    const newCode = dto.shippingProviderCode?.trim() || null;
+    const previousCode = shipment?.providerCode ?? existing.shippingProviderCode ?? null;
+    if (newCode) {
+      // Same checks as choosing a carrier in an edit: the carrier must be live and connected.
+      await this.shipping.assertLiveCarrierSelection({
+        fields: {
+          shippingMethod: ShippingMethod.carrier,
+          shippingProviderCode: newCode,
+          shippingServiceId: dto.shippingServiceId ?? null,
+          shippingHubId: dto.shippingHubId ?? null,
+        } as never,
+        governorate: existing.city,
+        city: existing.district,
+        neighborhood: existing.addressLine1,
+      });
+    }
+
+    if (decision.requiresCancel) {
+      const cancelled = await this.shippingTracking.cancelCarrierShipmentForOrder({
+        omsOrderId: existing.id,
+        user,
+        reason: dto.reason?.trim() || 'Carrier changed before handover (M1-07)',
+        // D-133 (b): never "force release" for a carrier change; the old carrier must confirm the cancel.
+        force: false,
+      });
+      if (!cancelled.success) {
+        // The carrier did not confirm the cancel: nothing changed, and the reason is shown as it is.
+        throw new InvalidStateException(cancelled.message || 'The carrier shipment could not be cancelled.');
+      }
+    }
+
+    const updated = await withTenantRls(this.prisma, user, async (tx) => {
+      const current = await tx.omsOrder.findUnique({
+        where: { id: existing.id },
+        select: { outboundOrderId: true },
+      });
+      if (newCode) {
+        const selection = {
+          shippingMethod: ShippingMethod.carrier,
+          shippingProviderCode: newCode,
+          shippingServiceId: dto.shippingServiceId ?? null,
+          shippingHubId: dto.shippingHubId ?? null,
+        };
+        await tx.omsOrder.update({ where: { id: existing.id }, data: selection });
+        if (current?.outboundOrderId) {
+          await tx.outboundOrder.update({ where: { id: current.outboundOrderId }, data: selection });
+        }
+      }
+      await this.events.record(tx, {
+        omsOrderId: existing.id,
+        outboundOrderId: current?.outboundOrderId ?? undefined,
+        companyId: existing.companyId,
+        eventType: 'order.carrier_changed',
+        createdBy: user.id,
+        payload: { fromProvider: previousCode, toProvider: newCode, cancelledShipment: decision.requiresCancel },
+      });
+      return tx.omsOrder.findUnique({ where: { id: existing.id }, include: ORDER_INCLUDE });
+    });
+    if (!updated) throw new NotFoundException('OMS order not found.');
+    this.emitOms('order.updated', updated.companyId, updated.id, updated.status);
+    return serializeOmsOrder(updated);
+  }
+
+  /** M1-07 (D-131): the facts the edit rules read, from a loaded order. */
+  private editFactsFor(order: {
+    status: string;
+    outboundOrder?: {
+      status?: string | null;
+      pickingStartedAt?: Date | string | null;
+      shippedAt?: Date | string | null;
+    } | null;
+  }): EditFacts {
+    return {
+      omsStatus: String(order.status),
+      outboundStatus: order.outboundOrder?.status ?? null,
+      pickingStartedAt: order.outboundOrder?.pickingStartedAt ?? null,
+      shippedAt: order.outboundOrder?.shippedAt ?? null,
+    };
+  }
+
+  /**
+   * M1-07 (D-131): validates a new product list with the same rules as create (one line per product, same
+   * company, orderable, measured, whole units for discrete products) and prepares the stored lines. A line
+   * that keeps its product keeps its price and discount when the request does not send them.
+   */
+  private async validateEditLines(
+    existing: {
+      companyId: string;
+      lines: Array<{
+        productId: string;
+        unitPrice?: Prisma.Decimal | null;
+        discountAmount?: Prisma.Decimal | null;
+        specificLotId?: string | null;
+      }>;
+    },
+    lines: Array<{
+      productId: string;
+      requestedQuantity: number;
+      unitPrice?: number;
+      discountAmount?: number;
+      specificLotId?: string;
+    }>,
+  ): Promise<{ lines: PlannedEditLine[]; products: Map<string, { weightKg: unknown; volumeCbm: unknown }> }> {
+    if (!lines.length) {
+      throw new BadRequestException('An order needs at least one product line.');
+    }
+    const productIds = Array.from(new Set(lines.map((l) => l.productId)));
+    const products = await this.prisma.product.findMany({
+      where: { id: { in: productIds } },
+      select: {
+        id: true,
+        companyId: true,
+        status: true,
+        uom: true,
+        sku: true,
+        weightKg: true,
+        lengthCm: true,
+        widthCm: true,
+        heightCm: true,
+        volumeCbm: true,
+      },
+    });
+    if (products.length !== productIds.length) {
+      throw new NotFoundException('One or more products not found.');
+    }
+    if (products.some((p) => p.companyId !== existing.companyId)) {
+      throw new BadRequestException('All line products must belong to the same company as the order.');
+    }
+    const productById = new Map(products.map((p) => [p.id, p]));
+    const onOrder = new Map(existing.lines.map((l) => [l.productId, l]));
+    // Products already on the order stay allowed even if they were archived since (their line is kept).
+    const added = products.filter((p) => !onOrder.has(p.id));
+    for (const p of added) assertProductOrderableForOrders(p.status);
+    assertProductsMeasured(added);
+
+    const seen = new Set<string>();
+    const planned: PlannedEditLine[] = [];
+    for (const l of lines) {
+      const p = productById.get(l.productId)!;
+      if (seen.has(l.productId)) {
+        throw new BadRequestException(
+          `Duplicate product line: SKU "${p.sku}" appears more than once in the order. Each product can only appear once.`,
+        );
+      }
+      seen.add(l.productId);
+      assertDiscreteUomPositiveIntegerQuantity(p.uom, l.requestedQuantity, 'Requested quantity');
+      const kept = onOrder.get(l.productId);
+      const qty = new Prisma.Decimal(l.requestedQuantity);
+      const unitPrice =
+        l.unitPrice != null ? new Prisma.Decimal(l.unitPrice) : (kept?.unitPrice ?? null);
+      const discount =
+        l.discountAmount != null
+          ? new Prisma.Decimal(l.discountAmount)
+          : (kept?.discountAmount ?? null);
+      const lineTotal =
+        unitPrice != null
+          ? Prisma.Decimal.max(0, unitPrice.mul(qty).sub(discount ?? new Prisma.Decimal(0)))
+          : null;
+      planned.push({
+        productId: l.productId,
+        qty,
+        unitPrice,
+        discount,
+        lineTotal,
+        specificLotId: l.specificLotId ?? kept?.specificLotId ?? null,
+      });
+    }
+    return {
+      lines: planned,
+      products: new Map(products.map((p) => [p.id, { weightKg: p.weightKg, volumeCbm: p.volumeCbm }])),
+    };
+  }
+
+  /** 409 with the names of the products that are short (nothing was changed). */
+  private stockShortConflict(
+    rows: Array<{ sku: string; name: string; requested: string; available: string; productId: string }>,
+  ): DomainException {
+    const names = rows
+      .map((r) => `${r.sku} - ${r.name} (requested ${r.requested}, available ${r.available})`)
+      .join('; ');
+    return new DomainException(
+      'INSUFFICIENT_STOCK',
+      `Not enough stock to change the products: ${names}. Nothing was changed.`,
+      HttpStatus.CONFLICT,
+      rows,
+    );
+  }
+
+  /** Available stock per product (own reservation already released) against the new lines. */
+  private async assertStockForEditedLines(
+    tx: Prisma.TransactionClient,
+    companyId: string,
+    planned: PlannedEditLine[],
+  ): Promise<void> {
+    const ids = planned.map((p) => p.productId);
+    const availability = await tx.currentStock.groupBy({
+      by: ['productId'],
+      where: { companyId, productId: { in: ids }, status: 'available' },
+      _sum: { quantityAvailable: true },
+    });
+    const availMap = new Map(
+      availability.map((a) => [a.productId, a._sum.quantityAvailable ?? new Prisma.Decimal(0)]),
+    );
+    const short = planned.filter((p) => p.qty.greaterThan(availMap.get(p.productId) ?? new Prisma.Decimal(0)));
+    if (!short.length) return;
+    const products = await tx.product.findMany({
+      where: { id: { in: short.map((p) => p.productId) } },
+      select: { id: true, sku: true, name: true },
+    });
+    const byId = new Map(products.map((p) => [p.id, p]));
+    throw this.stockShortConflict(
+      short.map((p) => ({
+        productId: p.productId,
+        sku: byId.get(p.productId)?.sku ?? p.productId,
+        name: byId.get(p.productId)?.name ?? '',
+        requested: p.qty.toString(),
+        available: (availMap.get(p.productId) ?? new Prisma.Decimal(0)).toString(),
+      })),
+    );
+  }
+
+  /**
+   * M1-07 (D-131; REMAINING-WORK-AGREED.md section 8): replace the product list of an order that picking
+   * has not started on. Runs inside the caller's transaction: the order row is locked, the rule is checked
+   * again on fresh facts, the old stock reservation is released (existing helper), the OMS and outbound
+   * lines are updated (a product that stays keeps its line id), stock is checked and the new reservation
+   * is made (existing helper). Any failure throws and the caller's transaction rolls everything back.
+   * Fees, settlements and COD records are not touched here. Returns true when a reservation was re-made.
+   */
+  private async replaceLinesInTx(
+    tx: Prisma.TransactionClient,
+    existing: {
+      id: string;
+      companyId: string;
+      status: OmsOrderStatus;
+      outboundOrderId: string | null;
+      lines: Array<{ id: string; productId: string; specificLotId?: string | null }>;
+    },
+    planned: PlannedEditLine[],
+    user: AuthPrincipal,
+  ): Promise<boolean> {
+    const claimed = await tx.omsOrder.updateMany({
+      where: { id: existing.id, status: existing.status },
+      data: { updatedAt: new Date() },
+    });
+    if (claimed.count !== 1) {
+      throw new InvalidStateException('Order changed state concurrently; refresh and retry.');
+    }
+    const fresh = await tx.omsOrder.findUnique({
+      where: { id: existing.id },
+      select: {
+        status: true,
+        outboundOrder: { select: { id: true, status: true, pickingStartedAt: true, shippedAt: true } },
+        codRecord: { select: { id: true } },
+      },
+    });
+    if (!fresh) throw new NotFoundException('OMS order not found.');
+    const block = lineEditBlock({
+      ...this.editFactsFor(fresh),
+      hasCodRecord: !!fresh.codRecord,
+    });
+    if (block) throw new InvalidStateException(block.message);
+
+    const outboundId = existing.outboundOrderId;
+    let released = false;
+    if (outboundId && this.allocation.isEnabled()) {
+      await this.allocation.releaseAllocation(tx, {
+        outboundOrderId: outboundId,
+        companyId: existing.companyId,
+        actorUserId: user.id,
+      });
+      released = true;
+    }
+
+    // OMS lines: a product that stays keeps its line (and its traceability links).
+    const keep = new Set(planned.map((p) => p.productId));
+    const removeIds = existing.lines.filter((l) => !keep.has(l.productId)).map((l) => l.id);
+    if (removeIds.length) await tx.omsOrderLine.deleteMany({ where: { id: { in: removeIds } } });
+    const omsByProduct = new Map(existing.lines.map((l) => [l.productId, l]));
+    let lineNumber = 0;
+    for (const p of planned) {
+      lineNumber += 1;
+      const data = {
+        requestedQuantity: p.qty,
+        unitPrice: p.unitPrice,
+        lineTotal: p.lineTotal,
+        discountAmount: p.discount,
+        specificLotId: p.specificLotId,
+        lineNumber,
+      };
+      const cur = omsByProduct.get(p.productId);
+      if (cur) {
+        await tx.omsOrderLine.update({ where: { id: cur.id }, data });
+      } else {
+        await tx.omsOrderLine.create({
+          data: { omsOrderId: existing.id, productId: p.productId, ...data },
+        });
+      }
+    }
+
+    if (!outboundId) return false;
+
+    // Outbound lines (the warehouse copy), then stock and the new reservation.
+    const outLines = await tx.outboundOrderLine.findMany({ where: { outboundOrderId: outboundId } });
+    const outRemove = outLines.filter((l) => !keep.has(l.productId)).map((l) => l.id);
+    if (outRemove.length) await tx.outboundOrderLine.deleteMany({ where: { id: { in: outRemove } } });
+    const outByProduct = new Map(outLines.map((l) => [l.productId, l]));
+    lineNumber = 0;
+    for (const p of planned) {
+      lineNumber += 1;
+      const data = {
+        requestedQuantity: p.qty,
+        unitPrice: p.unitPrice,
+        lineTotal: p.lineTotal,
+        discountAmount: p.discount,
+        specificLotId: p.specificLotId,
+        lineNumber,
+      };
+      const cur = outByProduct.get(p.productId);
+      if (cur) {
+        await tx.outboundOrderLine.update({ where: { id: cur.id }, data });
+      } else {
+        await tx.outboundOrderLine.create({
+          data: { outboundOrderId: outboundId, productId: p.productId, ...data },
+        });
+      }
+    }
+
+    await this.assertStockForEditedLines(tx, existing.companyId, planned);
+
+    if (this.allocation.isEnabled()) {
+      const lines = await tx.outboundOrderLine.findMany({
+        where: { outboundOrderId: outboundId },
+        orderBy: { lineNumber: 'asc' },
+      });
+      try {
+        await this.allocation.allocateOrder(tx, {
+          outboundOrderId: outboundId,
+          companyId: existing.companyId,
+          actorUserId: user.id,
+          previousStatus: fresh.outboundOrder?.status,
+          omsOrderId: existing.id,
+          lines: lines.map((line) => ({
+            outboundOrderLineId: line.id,
+            productId: line.productId,
+            requestedQty: line.requestedQuantity,
+            specificLotId: line.specificLotId,
+          })),
+        });
+      } catch (err) {
+        if (err instanceof InsufficientStockException) {
+          // A race with another order: say which products, and roll back (the old reservation stays).
+          const names = await tx.product.findMany({
+            where: { id: { in: planned.map((p) => p.productId) } },
+            select: { id: true, sku: true, name: true },
+          });
+          const byId = new Map(names.map((p) => [p.id, p]));
+          throw this.stockShortConflict(
+            planned.map((p) => ({
+              productId: p.productId,
+              sku: byId.get(p.productId)?.sku ?? p.productId,
+              name: byId.get(p.productId)?.name ?? '',
+              requested: p.qty.toString(),
+              available: 'less than requested',
+            })),
+          );
+        }
+        throw err;
+      }
+    }
+    return released;
   }
 
   private async resolveOrder(id: string, user: AuthPrincipal) {

@@ -9,8 +9,8 @@ test.describe('F10 client portal', () => {
   const clean = cleaner();
   test.afterAll(async () => { await clean.run(); });
 
-  test('[RG-F10-001] after client confirmation the order cannot be edited; detail has no carrier cost; B cannot read A @blocking @P0', async () => {
-    note('F10 E2E-CLI-005', 'PATCH after /confirm is refused (4xx); GET detail and mutation responses carry no cost/margin keys; client B gets 403/404', []);
+  test('[RG-F10-001] after client confirmation the order can still be edited until approval (M1-07), status kept; detail has no carrier cost; B cannot read A @blocking @P0', async () => {
+    note('F10 E2E-CLI-005', 'PATCH after /confirm is allowed until the admin approves and keeps the status (M1-07, D-131); GET detail and mutation responses carry no cost/margin keys; client B gets 403/404', []);
     const c = await ctx('CLIENTADMIN');
     const st = itemsOf((await call(c, 'GET', 'client/stock?limit=100')).data).find((s: any) => num(s.available ?? s.quantityAvailable ?? s.onHand ?? s.quantityOnHand) >= 2);
     const productId = st?.productId ?? st?.product?.id;
@@ -24,8 +24,12 @@ test.describe('F10 client portal', () => {
     const cf = await call(c, 'POST', `client/oms/orders/${id}/confirm`, {});
     expect(cf.status, why(cf)).toBeLessThan(300);
     expect(LEAK.test(cf.text), 'confirm response leaks cost').toBe(false);
-    const ed = await call(c, 'PATCH', `client/oms/orders/${id}`, { notes: 'locked?' });
-    expect(ed.status, `edit after confirm: ${why(ed)}`).toBeGreaterThanOrEqual(400);
+    // M1-07 (D-131): until the admin approves, a client edit after confirming is allowed and keeps the status
+    // (this check pinned "refused after confirm"). The lock after approval is covered by the backend tests.
+    const ed = await call(c, 'PATCH', `client/oms/orders/${id}`, { notes: `TEST ORDER ${QA} edited after confirm` });
+    expect(ed.status, `edit after confirm, before approval: ${why(ed)}`).toBeLessThan(300);
+    expect(LEAK.test(ed.text), 'edit response leaks cost').toBe(false);
+    expect((await call(c, 'GET', `client/oms/orders/${id}`)).data.status).toBe('confirmed_waiting_for_admin_approval');
     expect(LEAK.test((await call(c, 'GET', `client/oms/orders/${id}`)).text), 'detail leaks cost').toBe(false);
     const b = await ctx('CLIENTB');
     expect([401, 403, 404]).toContain((await call(b, 'GET', `client/oms/orders/${id}`)).status);

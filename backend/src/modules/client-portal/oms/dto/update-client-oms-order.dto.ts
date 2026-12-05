@@ -1,9 +1,10 @@
 import { OmsPaymentMethod } from '@prisma/client';
-import { Transform } from 'class-transformer';
-import { IsDateString, IsEnum, IsOptional, IsString, MaxLength } from 'class-validator';
+import { Transform, Type } from 'class-transformer';
+import { ArrayMinSize, IsArray, IsDateString, IsEnum, IsOptional, IsString, MaxLength, ValidateNested } from 'class-validator';
 
 import { optionalStreetTransform } from '../../../../common/utils/optional-street';
 import { IsRecipientName, IsRecipientPhone } from '../../../../common/validators/is-recipient-contact';
+import { CreateClientOmsOrderLineDto } from './create-client-oms-order.dto';
 
 /** What a client may change on an order that the admin has not approved yet. */
 export class UpdateClientOmsOrderDto {
@@ -47,4 +48,15 @@ export class UpdateClientOmsOrderDto {
   @IsOptional()
   @IsEnum(OmsPaymentMethod)
   paymentMethod?: OmsPaymentMethod;
+
+  /**
+   * M1-07 (D-131.1): the complete new product list. The client may change it until the admin approves
+   * the order. The COD amount is never typed by a client: it follows the lines.
+   */
+  @IsOptional()
+  @IsArray()
+  @ArrayMinSize(1)
+  @ValidateNested({ each: true })
+  @Type(() => CreateClientOmsOrderLineDto)
+  lines?: CreateClientOmsOrderLineDto[];
 }

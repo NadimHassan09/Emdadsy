@@ -21,6 +21,25 @@ there and the test runs that prove it (Definition of Done points 2, 3 and 5).
 ```
 
 
+## 2026-12-05: M1-07 Order editing and carrier change, safe parts only (D-131, D-133)
+- What changed: the client may edit in "Confirmed, waiting for admin approval" (status kept, logged as
+  `order.client_edited` with field names only, "Edited by client" badge for the admin); admin details
+  editable until the order leaves the warehouse (API-enforced); admin product/quantity edit before
+  picking re-makes the reservation in one transaction; COD follows the lines unless typed by hand
+  (`cod_amount_manual`, migration 20270204120000); carrier change before handover
+  (`POST oms/orders/:id/change-carrier`). Owner conditions D-133: COD typing refused once an active
+  carrier shipment exists; force release refused for a carrier change (400) and the tick box removed;
+  D-004 kept.
+- Tests added: backend unit `m1-07-order-editing.unit.spec.ts` (U1-U5 + D-133 a/b/c, 30),
+  `finance-m1-07.cases.ts` (D1-D7), admin vitest A1-A4, client vitest C1-C2, browser flow
+  `m1-07-order-editing.spec.ts` (P1-P3). Changed to the new rule: `client-oms-order-lock.unit.spec.ts`.
+- Runs after the fix (local, throwaway DB): backend tsc clean; backend unit 1967 passed, 1 skipped, 1
+  failed (`oms-waybill-layout`, needs Puppeteer Chrome, fails locally on develop too); finance DB
+  146/146; every other DB suite passed; admin vitest 517, client vitest 107, both builds pass;
+  browser flows 65/65.
+- CI: the PR into develop.
+- Not verified: live carrier cancel calls (mocked by design; no live carrier was touched).
+
 ## 2026-12-05: M1-01b Movement labels, staff entries, per-carrier switch, store-only polling (D-127, FIN-0219, FIN-0220)
 - What changed: one label layer (Babel approved labels, generic labels for the other carriers, AR+EN);
   staff movement entries with an internal comment; a per-carrier webhook switch on the Carriers page
