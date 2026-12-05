@@ -16,7 +16,11 @@ The full version is `docs/issues/REMAINING-WORK-AGREED.md` section 1. Read it. T
 
 ## Rules that must keep holding
 - **D-004:** fees are fixed when the order leaves the warehouse. Mistakes are corrected inside the settlement, never by editing the order afterwards.
-- **D-007, D-019:** who may do money actions. Only `super_admin` and `wh_manager` write; `finance` and `viewer` read today. Check `backend/src/common/auth/finance-access.guard.ts` and `finance-level.guard.ts`.
+- **D-007, D-019:** who may do money actions (source of truth: `backend/src/common/auth/finance-level.guard.ts`):
+  - **write**: `super_admin`, `wh_manager`, `finance`;
+  - **read**: the writers plus `viewer`;
+  - **COD read and the Pending/Available switch**: also `wh_operator`;
+  - `inventory_controller` and client roles: **no finance access**.
 - **D-010, D-094, D-095:** a Paid out or Settled COD is locked; cancel and revert are refused.
 - **D-011:** Available → Pending is blocked while the COD is on a settlement line.
 - **D-016, D-050 to D-053:**
