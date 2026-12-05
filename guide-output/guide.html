@@ -1,0 +1,716 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <title>دليل التحديثات الجديدة في منصة إمداد</title>
+  <link rel="stylesheet" href="./guide.css" />
+</head>
+<body>
+  <!-- Cover Page -->
+  <section class="cover">
+    <div class="cover-top">
+      <img src="./emdad-logo.png" alt="شعار إمداد" class="cover-logo" />
+      <span class="cover-tag">دليل الاستخدام العملي</span>
+    </div>
+    <div class="cover-main">
+      <h1 class="cover-title">دليل التحديثات الجديدة في منصة إمداد</h1>
+      <p class="cover-subtitle">ما أنجزناه من طلباتك وكيف تستخدمه</p>
+      <p class="cover-desc">شرح عملي شاشة بشاشة لكل تعديل أُنجز على قائمة طلباتك وللوحدة المالية الجديدة (التسويات والتحصيل)، مع خطوات الاستخدام والضوابط المعتمدة.</p>
+    </div>
+    <div class="cover-footer">
+      <span>منصة إمداد لإدارة المستودعات والطلبات</span>
+      <span>ديسمبر 2026</span>
+    </div>
+  </section>
+
+  <!-- How to Read + TOC -->
+  <section class="section" id="sec-intro">
+    <div class="sec-header">
+      <span class="sec-code">مقدمة</span>
+      <h1 class="sec-title">كيف تقرأ هذا الدليل</h1>
+    </div>
+    <p>يتناول هذا الدليل شاشتين تعملان معاً في المنصة: <strong>لوحة الإدارة</strong> (لفريق إمداد والمستودع والمالية) و<strong>بوابة التاجر</strong> (لعملاء إمداد لمتابعة طلباتهم وتسوياتهم). كل أسماء الأزرار والقوائم مكتوبة <strong>بخط عريض</strong> كما تظهر تماماً على الشاشة.</p>
+    <p>تشير الدوائر الخضراء المرقّمة <span class="step-num">1</span> <span class="step-num">2</span> <span class="step-num">3</span> على الصور إلى رقم الخطوة المطابق لها في الشرح، بينما يشير الإطار الأحمر إلى رسالة رفض أو تحذير يحمي البيانات من خطأ غير مقصود.</p>
+    <h2 class="sub-title">فهرس المحتويات</h2>
+    
+<div class="toc-grid">
+  <div class="toc-part">القسم الأول: تحديثات العمليات</div>
+  
+    <div class="toc-item"><span><strong>A.</strong> حالات الطلب وسجل حركة الشحنة</span><span class="toc-page" data-toc="sec-A">3</span></div>
+  
+    <div class="toc-item"><span><strong>B.</strong> ضبط التسلسل المنطقي للحالات وقفل التسليم</span><span class="toc-page" data-toc="sec-B">6</span></div>
+  
+    <div class="toc-item"><span><strong>C.</strong> صلاحيات تعديل الطلبات وتغيير الناقل</span><span class="toc-page" data-toc="sec-C">7</span></div>
+  
+    <div class="toc-item"><span><strong>D.</strong> إصلاح شاشتَي الجرد الدوري ومرتجعات أوامر الصادر</span><span class="toc-page" data-toc="sec-D">9</span></div>
+  
+    <div class="toc-item"><span><strong>E.</strong> فلتر المستودعات في شاشة المخزون</span><span class="toc-page" data-toc="sec-E">10</span></div>
+  
+    <div class="toc-item"><span><strong>F.</strong> تحديث تصميم بوابة التاجر وجدول الطلبات</span><span class="toc-page" data-toc="sec-F">11</span></div>
+  
+    <div class="toc-item"><span><strong>G.</strong> زر واتساب السريع في صفحة الطلب</span><span class="toc-page" data-toc="sec-G">13</span></div>
+  
+    <div class="toc-item"><span><strong>H.</strong> استيراد طلبات Excel مع المراجعة قبل التأكيد</span><span class="toc-page" data-toc="sec-H">14</span></div>
+  
+    <div class="toc-item"><span><strong>I · J.</strong> العنوان التفصيلي اختياري وطباعة العنوان الكامل على البوليصة</span><span class="toc-page" data-toc="sec-IJ">15</span></div>
+  
+    <div class="toc-item"><span><strong>K · L.</strong> المسح المتتالي بالـ QR مع قائمة المراجعة وحذف الصرف بالـ QR</span><span class="toc-page" data-toc="sec-KL">16</span></div>
+  
+    <div class="toc-item"><span><strong>M.</strong> تحميل البوالص المجمّعة لأي تحديد</span><span class="toc-page" data-toc="sec-M">18</span></div>
+  
+    <div class="toc-item"><span><strong>N.</strong> دقة لوحة التحكم الرئيسية ولوحة OMS</span><span class="toc-page" data-toc="sec-N">19</span></div>
+  
+    <div class="toc-item"><span><strong>O.</strong> قسم التقارير الذكية (AI Reports)</span><span class="toc-page" data-toc="sec-O">21</span></div>
+  
+    <div class="toc-item"><span><strong>P.</strong> إشعارات لوحة الإدارة</span><span class="toc-page" data-toc="sec-P">22</span></div>
+  
+  <div class="toc-part">القسم الثاني: الوحدة المالية (التسويات وCOD)</div>
+  
+    <div class="toc-item"><span><strong>F1.</strong> فكرة الوحدة المالية في صفحة واحدة</span><span class="toc-page" data-toc="sec-F1">23</span></div>
+  
+    <div class="toc-item"><span><strong>F2.</strong> شاشة الدفع عند الاستلام (COD) في لوحة الإدارة</span><span class="toc-page" data-toc="sec-F2">24</span></div>
+  
+    <div class="toc-item"><span><strong>F3.</strong> خطة الفوترة لكل تاجر</span><span class="toc-page" data-toc="sec-F3">25</span></div>
+  
+    <div class="toc-item"><span><strong>F4.</strong> أسعار الشحن وتكلفة الناقل والهامش</span><span class="toc-page" data-toc="sec-F4">27</span></div>
+  
+    <div class="toc-item"><span><strong>F5.</strong> قائمة «بحاجة لمراجعة» (Needs Attention)</span><span class="toc-page" data-toc="sec-F5">29</span></div>
+  
+    <div class="toc-item"><span><strong>F6.</strong> بناء التسوية وإصدارها وتسديدها (لوحة الإدارة)</span><span class="toc-page" data-toc="sec-F6">30</span></div>
+  
+    <div class="toc-item"><span><strong>F7.</strong> شاشة التسويات في بوابة التاجر</span><span class="toc-page" data-toc="sec-F7">32</span></div>
+  
+    <div class="toc-item"><span><strong>F8.</strong> إلغاء الطلبات والتراجع عن الإلغاء بأمان</span><span class="toc-page" data-toc="sec-F8">34</span></div>
+  
+    <div class="toc-item"><span><strong>F9.</strong> الحذف النهائي للطلبات الملغاة</span><span class="toc-page" data-toc="sec-F9">35</span></div>
+  
+    <div class="toc-item"><span><strong>F10.</strong> لوحة المالية (Finance Dashboard)</span><span class="toc-page" data-toc="sec-F10">36</span></div>
+  
+  <div class="toc-part">القسم الثالث والمرجع السريع</div>
+  <div class="toc-item"><span><strong>Z.</strong> ما نعمل عليه الآن</span><span class="toc-page" data-toc="sec-Z">37</span></div>
+  <div class="toc-item"><span>المرجع السريع: أين أجد كل ميزة؟</span><span class="toc-page" data-toc="sec-ref">38</span></div>
+</div>
+  </section>
+
+  
+  <section class="section" id="sec-A">
+    <div class="part-banner">القسم الأول: تحديثات العمليات</div>
+    <div class="sec-header">
+      <span class="sec-code">A</span>
+      <h1 class="sec-title">حالات الطلب وسجل حركة الشحنة</h1>
+    </div>
+    <div class="client-req"><strong>طلبك:</strong> «تتبع الحالات وربط شركات الشحن: اعتماد الحالات الجديدة، وبناء محرك ربط لجميع شركات الشحن مع إعطاء الأولوية لبابل، مع دعم الإدخال اليدوي وإضافة تعليق حر خاص خارج النصوص الجاهزة.»</div>
+    <h2 class="sub-title">ما الذي تغيّر</h2>
+    <p>فصلنا الآن بين أمرين مستقلين: <strong>الحالة الرئيسية للطلب</strong> (أين يقف الطلب في دورة عمله) و<strong>سجل حركة الشحنة</strong> (ما حدث للطرد ميدانياً).</p>
+<p>لم تعد حالتا «تم الشحن» و«فشل التسليم» حالتين رئيسيتين. بمجرد خروج الطرد من المستودع تصبح الحالة الرئيسية <strong>خارج للتسليم</strong>، وأي محاولة تسليم فاشلة تُسجَّل كسطر داخل سجل الحركة وتبقى الحالة الرئيسية <strong>خارج للتسليم</strong>.</p>
+<p>تُحدَّث الطلبات من شركات الشحن عبر الويب هوك فقط وطالما أن مفتاحَي التحديث مفعّلان؛ أوقفنا أي فحص دوري تلقائي (Polling) يغيّر حالة الطلب. <strong>لا يرى التاجر اسم شركة الشحن أو رمزها أو تعليقات الموظفين في أي مكان.</strong></p>
+    <h2 class="sub-title">كيف تستخدمه</h2><ol class="steps"><li>افتح صفحة الطلب في لوحة الإدارة وانتقل إلى صندوق <strong>حركة الشحنة</strong>؛ سترى تحديثات شركة الشحن بالتسميات العربية المعتمدة لدى إمداد. اضغط <strong>إضافة حركة</strong> <span class="step-num">1</span> لإدخال تحديث يدوي.</li>
+<li>في نافذة <strong>إضافة حركة للشحنة</strong> اختر الحركة من القائمة الجاهزة <span class="step-num">1</span>، واكتب تعليقاً حراً في حقل <strong>تعليق (اختياري)</strong> <span class="step-num">2</span> (يظهر للموظفين فقط)، ثم اضغط <strong>إضافة</strong> <span class="step-num">3</span>. ستبقى الحالة الرئيسية للطلب كما هي.</li>
+<li>في قائمة طلبات OMS، اضغط بطاقة <strong>خارج للتسليم</strong> ليظهر شريط الفلترة الفرعي: <strong>الكل قيد التوصيل</strong> <span class="step-num">1</span> و<strong>مع محاولة فاشلة</strong> <span class="step-num">2</span> لمتابعة الطلبات التي تعذّر تسليمها.</li>
+<li>لإيقاف تحديثات شركة شحن بالكامل، افتح <strong>شركات الشحن</strong> من القائمة الجانبية واستخدم زر <strong>إيقاف</strong> <span class="step-num">1</span> مع ذكر السبب. ولإيقاف التحديثات على طلب واحد فقط، استخدم زر <strong>إيقاف تحديثات شركة الشحن</strong> في بطاقة <strong>أحداث شركة الشحن</strong> داخل صفحة الطلب.</li></ol>
+    <figure class=""><img src="./shots/A-01-movement-panel.png" alt="صندوق «حركة الشحنة» في صفحة الطلب مع زر «إضافة حركة» وتسميات إمداد المعتمدة" /><figcaption>الشكل 1: صندوق «حركة الشحنة» في صفحة الطلب مع زر «إضافة حركة» وتسميات إمداد المعتمدة</figcaption></figure><div class="flow-pair">
+    <figure><img src="./shots/A-02-add-movement-dialog.png" alt="نافذة إضافة حركة يدوية مع تعليق خاص بالموظفين" /><figcaption>الشكل 2: نافذة إضافة حركة يدوية مع تعليق خاص بالموظفين</figcaption></figure>
+    <div class="flow-arrow">←</div>
+    <figure><img src="./shots/A-03-ofd-subfilters.png" alt="قائمة «خارج للتسليم» مع فلتر «الكل قيد التوصيل» و«مع محاولة فاشلة»" /><figcaption>الشكل 3: قائمة «خارج للتسليم» مع فلتر «الكل قيد التوصيل» و«مع محاولة فاشلة»</figcaption></figure>
+  </div><div class="flow-pair">
+    <figure><img src="./shots/A-04-webhook-switch.png" alt="مفتاح إيقاف تحديثات الويب هوك لكل شركة شحن" /><figcaption>الشكل 4: مفتاح إيقاف تحديثات الويب هوك لكل شركة شحن</figcaption></figure>
+    <div class="flow-arrow">←</div>
+    <figure><img src="./shots/A-05-stop-carrier-updates.png" alt="إيقاف تحديثات شركة الشحن على مستوى الطلب الواحد" /><figcaption>الشكل 5: إيقاف تحديثات شركة الشحن على مستوى الطلب الواحد</figcaption></figure>
+  </div><figure class=""><img src="./shots/A-06-client-movement.png" alt="الطلب نفسه في بوابة التاجر: تظهر التسميات المعتمدة فقط دون اسم شركة الشحن أو تعليق الموظف" /><figcaption>الشكل 6: الطلب نفسه في بوابة التاجر: تظهر التسميات المعتمدة فقط دون اسم شركة الشحن أو تعليق الموظف</figcaption></figure>
+    <div class="note"><strong>ملاحظة:</strong> بناءً على موافقتك، تبقى التحديثات الواردة أثناء إيقاف المفتاح محفوظة في السجل بوسم <strong>غير مطبّقة</strong> دون تغيير حالة الطلب، وعند تحويل تحصيل الطلب (COD) إلى <strong>متاح</strong> تتوقف تحديثات الناقل على ذلك الطلب تلقائياً.</div>
+  </section>
+
+  <section class="section" id="sec-B">
+    
+    <div class="sec-header">
+      <span class="sec-code">B</span>
+      <h1 class="sec-title">ضبط التسلسل المنطقي للحالات وقفل التسليم</h1>
+    </div>
+    <div class="client-req"><strong>طلبك:</strong> «منع الرجوع العكسي غير المنطقي في الحالات (مثل العودة للتجهيز بعد التسليم أو الدفع)، وقفل الحالة بعد الدفع أو التسليم.»</div>
+    <h2 class="sub-title">ما الذي تغيّر</h2>
+    <p>لم يعد ممكناً إرجاع الطلب عكسياً بشكل غير منطقي، وأصبحت حالات التسليم والتحصيل المالي محمية بخطوات واضحة وموثّقة.</p>
+<p>عند محاولة التراجع عن تسليم طلب تحصيله في حالة <strong>متاح</strong> (أي أن النقد استُلم فعلاً)، يرفض النظام العملية ويطلب إعادة التحصيل إلى <strong>معلق</strong> أولاً في خطوة مستقلة، ثم التراجع عن التسليم.</p>
+<p>صلاحية التراجع عن التسليم محصورة بمدير النظام الأعلى ومدير المستودع والمالية فقط، وتُرفض نهائياً إذا كان التحصيل قد سُوّي أو صُرف.</p>
+    <h2 class="sub-title">كيف تستخدمه</h2><ol class="steps"><li>افتح طلباً في حالة <strong>تم التسليم</strong> تحصيله <strong>متاح</strong>، واضغط <strong>Revert delivery</strong>؛ ستظهر رسالة الرفض الحمراء التي تطلب إعادة التحصيل إلى <strong>معلق</strong> أولاً.</li>
+<li>بعد إعادة التحصيل إلى <strong>معلق</strong> من صفحة COD، افتح <strong>Revert delivery</strong> مجدداً، اكتب السبب الإلزامي <span class="step-num">1</span> ثم اضغط <strong>Revert to shipped</strong> <span class="step-num">2</span> ليعود الطلب إلى <strong>خارج للتسليم</strong> ويُبطَل سجل التحصيل السابق.</li></ol>
+    <div class="flow-pair">
+    <figure><img src="./shots/B-01-revert-refused.png" alt="رفض التراجع عن التسليم طالما أن التحصيل في حالة «متاح»" /><figcaption>الشكل 7: رفض التراجع عن التسليم طالما أن التحصيل في حالة «متاح»</figcaption></figure>
+    <div class="flow-arrow">←</div>
+    <figure><img src="./shots/B-02-revert-allowed.png" alt="قبول التراجع عن التسليم بعد إعادة التحصيل إلى «معلق» وكتابة السبب" /><figcaption>الشكل 8: قبول التراجع عن التسليم بعد إعادة التحصيل إلى «معلق» وكتابة السبب</figcaption></figure>
+  </div>
+    <div class="note"><strong>ملاحظة:</strong> بناءً على موافقتك، تبقى تصحيحات شركة الشحن لحالة «تم التسليم» مقبولة إذا وصلت بوقت أحدث، حتى لا تتعطل معالجة الأخطاء الميدانية؛ أما إذا كان التحصيل <strong>مسوّى</strong> فيبقى مقفلاً ولا يتغير.</div>
+  </section>
+
+  <section class="section" id="sec-C">
+    
+    <div class="sec-header">
+      <span class="sec-code">C</span>
+      <h1 class="sec-title">صلاحيات تعديل الطلبات وتغيير الناقل</h1>
+    </div>
+    <div class="client-req"><strong>طلبك:</strong> «السماح للعميل بتعديل كامل تفاصيل الطلب وعناوين الزبائن قبل الموافقة فقط، ومنح الأدمن صلاحية التعديل بعد الموافقة وإتاحة تغيير الناقل.»</div>
+    <h2 class="sub-title">ما الذي تغيّر</h2>
+    <p>أصبح بإمكان التاجر تعديل طلبه وهو في حالة <strong>بانتظار موافقة الإدارة</strong> دون أن تتغير الحالة، ويظهر للموظفين وسم <strong>عدّله العميل</strong> على الطلب.</p>
+<p>يمكن لموظف الإدارة تعديل المنتجات والكميات قبل بدء الالتقاط (ويتبع مبلغ التحصيل تعديل المنتجات تلقائياً)، وتعديل العنوان والتفاصيل حتى مغادرة الطلب للمستودع.</p>
+<p>بعد بدء الالتقاط تُقفل خانة المنتجات والكميات مع توضيح السبب، وبعد مغادرة المستودع تُثبَّت الأسعار والكميات نهائياً وتُعالَج أي فروقات عبر التسوية. تغيير الناقل متاح قبل التسليم للناقل فقط وبشرط تأكيد الناقل القديم إلغاء الشحنة.</p>
+    <h2 class="sub-title">كيف تستخدمه</h2><ol class="steps"><li>في بوابة التاجر، افتح طلباً في حالة <strong>بانتظار موافقة الإدارة</strong> واضغط <strong>تعديل الطلب</strong>، عدّل الكمية المطلوبة <span class="step-num">1</span> ثم اضغط <strong>حفظ التعديلات</strong> <span class="step-num">2</span>.</li>
+<li>في لوحة الإدارة، افتح الطلب نفسه؛ ستجد وسم <strong>عدّله العميل</strong> <span class="step-num">1</span> في أعلى الصفحة.</li>
+<li>قبل بدء الالتقاط يمكنك فتح نافذة التعديل وتغيير الكميات ليتحدّث مبلغ COD تلقائياً. أما بعد بدء الالتقاط فتظهر منطقة المنتجات مقفلة باللون الأحمر مع توضيح السبب.</li></ol>
+    <figure class=""><img src="./shots/C-02-admin-edited-badge.png" alt="ظهور وسم «عدّله العميل» في لوحة الإدارة بعد حفظ التاجر لتعديله" /><figcaption>الشكل 9: ظهور وسم «عدّله العميل» في لوحة الإدارة بعد حفظ التاجر لتعديله</figcaption></figure><div class="flow-pair">
+    <figure><img src="./shots/C-03-admin-edit-before-pick.png" alt="تعديل الإدارة للكميات قبل بدء الالتقاط" /><figcaption>الشكل 10: تعديل الإدارة للكميات قبل بدء الالتقاط</figcaption></figure>
+    <div class="flow-arrow">←</div>
+    <figure><img src="./shots/C-04-admin-edit-locked.png" alt="قفل تعديل المنتجات والكميات بعد بدء الالتقاط مع توضيح السبب" /><figcaption>الشكل 11: قفل تعديل المنتجات والكميات بعد بدء الالتقاط مع توضيح السبب</figcaption></figure>
+  </div>
+    <div class="note"><strong>ملاحظة:</strong> بناءً على موافقتك: إدخال مبلغ COD يدوياً متاح فقط قبل إنشاء شحنة لدى شركة الشحن، ولا يُسمح بتغيير الناقل إلا قبل تسليم الطرد للناقل وتأكيد إلغاء الشحنة القديمة؛ بعد التسليم للناقل يُستخدم مسار المرتجع.</div>
+  </section>
+
+  <section class="section" id="sec-D">
+    
+    <div class="sec-header">
+      <span class="sec-code">D</span>
+      <h1 class="sec-title">إصلاح شاشتَي الجرد الدوري ومرتجعات أوامر الصادر</h1>
+    </div>
+    <div class="client-req"><strong>طلبك:</strong> «معالجة الأخطاء البرمجية في شاشة الجرد الدوري (Cycle Count) وشاشة المرتجعات العادية (Returns).»</div>
+    <h2 class="sub-title">ما الذي تغيّر</h2>
+    <p>أصلحنا مشكلة الشاشة الفارغة والتوقف عند التحميل لحسابات الإدارة العامة في كل من <strong>الجرد الدوري</strong> و<strong>المرتجعات</strong>.</p>
+<p>في <strong>الجرد الدوري</strong> أضفنا جدولة مرنة بتوقيت حلب (كل منتج أو إعداد افتراضي)، مع تعيين الجرد للموظفين وتأكيد الكميات وتحديث المخزون بخطوة واحدة.</p>
+<p>أُعيدت تسمية شاشة المرتجعات العادية إلى <strong>مرتجعات أوامر الصادر</strong> وفُصلت تماماً عن مرتجعات طلبات OMS حتى لا تتداخل البيانات.</p>
+    <h2 class="sub-title">كيف تستخدمه</h2><ol class="steps"><li>افتح <strong>الجرد الدوري</strong> من القائمة الجانبية وتنقّل إلى تبويب الجدولة حسب المنتج <span class="step-num">1</span> لضبط مواعيد الجرد بتوقيت حلب وتعيين المهام وتأكيدها.</li>
+<li>افتح <strong>مرتجعات أوامر الصادر</strong> من القائمة الجانبية لمتابعة مرتجعات أوامر الصادر المستقلة دون أخطاء.</li></ol>
+    <div class="flow-pair">
+    <figure><img src="./shots/D-01-cycle-count.png" alt="شاشة «الجرد الدوري» تعمل بكامل تبويباتها بتوقيت حلب" /><figcaption>الشكل 12: شاشة «الجرد الدوري» تعمل بكامل تبويباتها بتوقيت حلب</figcaption></figure>
+    <div class="flow-arrow">←</div>
+    <figure><img src="./shots/D-02-outbound-returns.png" alt="شاشة «مرتجعات أوامر الصادر» بعد الإصلاح وإعادة التسمية" /><figcaption>الشكل 13: شاشة «مرتجعات أوامر الصادر» بعد الإصلاح وإعادة التسمية</figcaption></figure>
+  </div>
+    
+  </section>
+
+  <section class="section" id="sec-E">
+    
+    <div class="sec-header">
+      <span class="sec-code">E</span>
+      <h1 class="sec-title">فلتر المستودعات في شاشة المخزون</h1>
+    </div>
+    <div class="client-req"><strong>طلبك:</strong> «إضافة فلتر لعرض رصيد مستودع حلب على حدة، ومخزون مستودع دمشق على حدة، والإبقاء على خيار الكل لعرض إجمالي المخزون الكلي.»</div>
+    <h2 class="sub-title">ما الذي تغيّر</h2>
+    <p>تفتح شاشة <strong>المخزون</strong> افتراضياً على خيار <strong>الكل</strong> لعرض مجموع الرصيد عبر جميع المستودعات.</p>
+<p>أضفنا حقل <strong>المستودع</strong> داخل <strong>تصفية متقدمة</strong> ليقرأ المستودعات الفعّالة تلقائياً (مثل مستودع حلب ومستودع دمشق) دون قوائم ثابتة.</p>
+<p>عند تصدير الجدول إلى Excel أو CSV يُطبَّق الفلتر نفسه المختار على الشاشة.</p>
+    <h2 class="sub-title">كيف تستخدمه</h2><ol class="steps"><li>افتح <strong>المخزون</strong> من القائمة الجانبية ثم اضغط <strong>تصفية متقدمة</strong>.</li>
+<li>اختر المستودع المطلوب من قائمة <strong>المستودع</strong> <span class="step-num">1</span> (أو اتركه على <strong>الكل</strong> لعرض الرصيد الإجمالي).</li>
+<li>اضغط زر التصدير <span class="step-num">2</span> لتحميل ملف مطابق تماماً للفلتر المعروض.</li></ol>
+    <figure class=""><img src="./shots/E-01-inventory-warehouse-filter.png" alt="شاشة «المخزون» مفلترة على «مستودع حلب» مع زر التصدير المطابق للفلتر" /><figcaption>الشكل 14: شاشة «المخزون» مفلترة على «مستودع حلب» مع زر التصدير المطابق للفلتر</figcaption></figure>
+    
+  </section>
+
+  <section class="section" id="sec-F">
+    
+    <div class="sec-header">
+      <span class="sec-code">F</span>
+      <h1 class="sec-title">تحديث تصميم بوابة التاجر وجدول الطلبات</h1>
+    </div>
+    <div class="client-req"><strong>طلبك:</strong> «تحسين الخطوط والتصميم ليصبح بمستوى جودة لوحة الأدمن، مع إظهار تفاصيل محتوى الشحنة وآخر حالة حركة للشحنة بشكل واضح في جدول الطلبات.»</div>
+    <h2 class="sub-title">ما الذي تغيّر</h2>
+    <p>اعتمدنا خط IBM Plex Sans Arabic وتنسيقاً عربياً موحداً في بوابة التاجر مع شعار إمداد في القائمة الجانبية، وأعدنا تصميم صفحات إنشاء وتعديل الطلب وتفاصيل الطلب والتسويات.</p>
+<p>أضفنا عمودين جديدين في جدول <strong>الطلبات الإلكترونية</strong>: <strong>محتوى الشحنة</strong> (يعرض أول منتج وكميته مع عدد المنتجات الإضافية) و<strong>آخر حركة</strong> (يعرض آخر تحديث معتمد والوقت النسبي دون أي ذكر لشركة الشحن).</p>
+<p>تعمل الصفحات الآن بشكل منظم على شاشات الهاتف المحمول دون التفاف أو تداخل أفقي.</p>
+    <h2 class="sub-title">كيف تستخدمه</h2><ol class="steps"><li>افتح <strong>الطلبات الإلكترونية</strong> في بوابة التاجر لمراجعة عمود <strong>محتوى الشحنة</strong> <span class="step-num">1</span> وعمود <strong>آخر حركة</strong> <span class="step-num">2</span>.</li>
+<li>افتح نموذج إنشاء طلب جديد أو صفحة تفاصيل أي طلب على الحاسوب أو الهاتف لمشاهدة التنسيق الجديد.</li></ol>
+    <figure class=""><img src="./shots/F-01-client-orders-table.png" alt="جدول «الطلبات الإلكترونية» في بوابة التاجر بعمودَي «محتوى الشحنة» و«آخر حركة»" /><figcaption>الشكل 15: جدول «الطلبات الإلكترونية» في بوابة التاجر بعمودَي «محتوى الشحنة» و«آخر حركة»</figcaption></figure><div class="flow-pair">
+    <figure><img src="./shots/F-02-client-new-order.png" alt="نموذج إنشاء طلب جديد بالتصميم المحدّث" /><figcaption>الشكل 16: نموذج إنشاء طلب جديد بالتصميم المحدّث</figcaption></figure>
+    <div class="flow-arrow">←</div>
+    <figure><img src="./shots/F-03-client-order-mobile.png" alt="صفحة تفاصيل الطلب في بوابة التاجر على شاشة الهاتف المحمول (بالعربية)" /><figcaption>الشكل 17: صفحة تفاصيل الطلب في بوابة التاجر على شاشة الهاتف المحمول (بالعربية)</figcaption></figure>
+  </div>
+    
+  </section>
+
+  <section class="section" id="sec-G">
+    
+    <div class="sec-header">
+      <span class="sec-code">G</span>
+      <h1 class="sec-title">زر واتساب السريع في صفحة الطلب</h1>
+    </div>
+    <div class="client-req"><strong>طلبك:</strong> «إضافة أيقونة واتساب على معلومات الزبون تفتح رسالة ثابتة جاهزة للأدمن تتضمن: لديك طلب خارج من مستودعات إمداد + الاسم + العنوان + تفاصيل المنتج.»</div>
+    <h2 class="sub-title">ما الذي تغيّر</h2>
+    <p>أضفنا أيقونة واتساب مباشرة بجانب رقم هاتف المستلم داخل بطاقة <strong>المستلم والشحن</strong> في صفحة الطلب بلوحة الإدارة.</p>
+<p>عند الضغط عليها تفتح نافذة واتساب برسالة عربية جاهزة تتضمن العبارة الافتتاحية والاسم والعنوان الكامل والمنتجات وكمياتها دون إظهار الأسعار.</p>
+    <h2 class="sub-title">كيف تستخدمه</h2><ol class="steps"><li>افتح صفحة أي طلب في لوحة الإدارة وانتقل إلى بطاقة <strong>المستلم والشحن</strong>.</li>
+<li>اضغط أيقونة واتساب <span class="step-num">1</span> بجانب رقم الهاتف؛ ستُجهَّز الرسالة التالية تلقائياً قبل الإرسال:</li></ol>
+    <figure class="compact-fig"><img src="./shots/G-01-whatsapp-button.png" alt="أيقونة واتساب بجانب رقم هاتف المستلم في بطاقة «المستلم والشحن»" /><figcaption>الشكل 18: أيقونة واتساب بجانب رقم هاتف المستلم في بطاقة «المستلم والشحن»</figcaption></figure><div class="wa-preview"><strong>نص الرسالة الجاهزة التي يفتحها الزر:</strong>
+لديك طلب خارج من مستودعات إمداد
+الاسم: سامر الخطيب
+العنوان: حلب، مدينة حلب، أرض الصباغ، شارع النيل، بناء 8، الطابق الثاني
+المنتجات:
+- زيت زيتون بكر 1 لتر × 2
+- صابون غار حلبي 6 قطع × 2</div>
+    <div class="note"><strong>ملاحظة:</strong> إذا كان رقم الهاتف غير موجود أو غير صالح لواتساب، تظهر الأيقونة باللون الرمادي ومعطّلة مع رسالة توضّح السبب عند تمرير المؤشر فوقها.</div>
+  </section>
+
+  <section class="section" id="sec-H">
+    
+    <div class="sec-header">
+      <span class="sec-code">H</span>
+      <h1 class="sec-title">استيراد طلبات Excel مع المراجعة قبل التأكيد</h1>
+    </div>
+    <div class="client-req"><strong>طلبك:</strong> «تبسيط قالب Excel وتفادي أخطاء التاريخ والكلمات ومعالجتها وتحويلها تلقائياً، مع إتاحة مراجعة وتعديل العناوين قبل التأكيد النهائي.»</div>
+    <h2 class="sub-title">ما الذي تغيّر</h2>
+    <p>أصبح استيراد الطلبات يعتمد على قالب إمداد الرسمي بصيغة <span class="ltr">.xlsx</span> المزوّد بقوائم منسدلة للمحافظات والمدن والأحياء والمنتجات وطريقة الدفع وتاريخ الشحن.</p>
+<p>قبل إنشاء أي طلب، يعرض النظام شاشة معاينة تصنّف كل صف إلى <strong>جاهز</strong> أو <strong>يحتاج اختيارك</strong> أو <strong>فيه أخطاء</strong>، مع إظهار التصحيحات التلقائية (مثل تحويل «الشام» إلى «دمشق» و«كاش» إلى COD) وتنبيه واضح عند وجود طلب مكرر محتمل.</p>
+<p>عند التأكيد تُستورد الطلبات الجاهزة فقط ولا يدخل أي صف غير مكتمل.</p>
+    <h2 class="sub-title">كيف تستخدمه</h2><ol class="steps"><li>من صفحة <strong>طلبات OMS</strong> اضغط <strong>استيراد</strong>، اختر <strong>شركة العميل</strong> ثم اضغط <strong>تنزيل قالب العميل</strong> <span class="step-num">1</span>.</li>
+<li>عبّئ ورقة <span class="ltr">Orders</span> في القالب وارفعه في النافذة نفسها؛ راجع التصحيحات التلقائية وتنبيهات التكرار والأخطاء، ثم اضغط زر <strong>استيراد … طلبات جاهزة</strong> <span class="step-num">1</span> لإتمام الاستيراد.</li></ol>
+    <div class="flow-pair">
+    <figure><img src="./shots/H-01-import-modal.png" alt="نافذة استيراد طلبات OMS وتنزيل قالب العميل الرسمي" /><figcaption>الشكل 19: نافذة استيراد طلبات OMS وتنزيل قالب العميل الرسمي</figcaption></figure>
+    <div class="flow-arrow">←</div>
+    <figure><img src="./shots/H-02-import-preview.png" alt="شاشة المعاينة: الطلبات الجاهزة، التصحيحات التلقائية، الأخطاء وتنبيه التكرار" /><figcaption>الشكل 20: شاشة المعاينة: الطلبات الجاهزة، التصحيحات التلقائية، الأخطاء وتنبيه التكرار</figcaption></figure>
+  </div>
+    <div class="note"><strong>ملاحظة:</strong> بناءً على موافقتك، تعتمد النسخة الأولى على قواعد ثابتة والبحث بالتشابه القريب لتصحيح الأسماء والكلمات دون نموذج ذكاء اصطناعي، ولا يُستورد أي طلب قبل ضغطك على زر التأكيد.</div>
+  </section>
+
+  <section class="section" id="sec-IJ">
+    
+    <div class="sec-header">
+      <span class="sec-code">I · J</span>
+      <h1 class="sec-title">العنوان التفصيلي اختياري وطباعة العنوان الكامل على البوليصة</h1>
+    </div>
+    <div class="client-req"><strong>طلبك:</strong> «إلغاء شرط الحد الأدنى في حقل العنوان التفصيلي والسماح بتركه فارغاً، وطباعة العنوان التفصيلي الكامل على البوليصة وعدم الاكتفاء بالمنطقة.»</div>
+    <h2 class="sub-title">ما الذي تغيّر</h2>
+    <p>أصبح حقل <strong>العنوان التفصيلي / الشارع (اختياري)</strong> غير إلزامي في بوابة التاجر ولوحة الإدارة وقالب الاستيراد؛ يمكنك تركه فارغاً أو كتابة عنوان قصير دون شرط الـ 10 أحرف.</p>
+<p>عندما يتوفر عنوان تفصيلي، تطبعه البوليصة كاملاً مع الحي والمنطقة دون تكرار في البوليصة المفردة والمجمّعة وملصقات الدفعات.</p>
+    <h2 class="sub-title">كيف تستخدمه</h2><ol class="steps"><li>في نموذج إنشاء الطلب، يمكنك ترك حقل <strong>العنوان التفصيلي / الشارع (اختياري)</strong> <span class="step-num">1</span> فارغاً وسيُقبل الطلب مباشرة.</li>
+<li>عند طباعة بوليصة طلب يحتوي على عنوان تفصيلي كامل، يظهر العنوان الكامل في خانة الوجهة على البوليصة.</li></ol>
+    <div class="flow-pair">
+    <figure><img src="./shots/IJ-01-optional-street.png" alt="حقل العنوان التفصيلي اختياري ويُقبل فارغاً في نموذج إنشاء الطلب" /><figcaption>الشكل 21: حقل العنوان التفصيلي اختياري ويُقبل فارغاً في نموذج إنشاء الطلب</figcaption></figure>
+    <div class="flow-arrow">←</div>
+    <figure><img src="./shots/IJ-02-waybill-full-address.png" alt="ظهور العنوان التفصيلي الكامل على البوليصة (الحي والشارع والبناء والطابق)" /><figcaption>الشكل 22: ظهور العنوان التفصيلي الكامل على البوليصة (الحي والشارع والبناء والطابق)</figcaption></figure>
+  </div>
+    <div class="note"><strong>ملاحظة:</strong> إذا كانت شركة بابل هي الناقل المختار، تظل بابل تشترط ألا يقل إجمالي عنوان المستلم عن 10 أحرف، ويظهر لك تنبيه واضح لإضافة الحي أو الشارع في تلك الحالة فقط.</div>
+  </section>
+
+  <section class="section" id="sec-KL">
+    
+    <div class="sec-header">
+      <span class="sec-code">K · L</span>
+      <h1 class="sec-title">المسح المتتالي بالـ QR مع قائمة المراجعة وحذف الصرف بالـ QR</h1>
+    </div>
+    <div class="client-req"><strong>طلبك:</strong> «تحديث مكتبة الـ QR وتجميع الطلبيات الممسوحة في قائمة واحدة بدلاً من إبقاء آخر طلبية فقط، مع حذف Paid out by QR وإضافة نوافذ تأكيد.»</div>
+    <h2 class="sub-title">ما الذي تغيّر</h2>
+    <p>استبدلنا مكتبة المسح بمكتبة أسرع تعمل بالكاميرا الخلفية أو بقارئ الباركود اليدوي أو بالإدخال الكتابي، وتجمع كل الطلبات الممسوحة في قائمة واحدة (الأحدث في الأعلى) مع تمييز أي تكرار بوسم <strong>تم مسحه مسبقاً</strong>.</p>
+<p>أصبح المسح للقراءة فقط؛ لا تتغير أي حالة إلا بعد الضغط على <strong>تم</strong> ومراجعة القائمة (الحالة الحالية ← الحالة الجديدة) مع إمكانية حذف أي طلب بزر <strong>✕</strong> قبل الضغط على <strong>تطبيق</strong>.</p>
+<p>في صفحة <strong>COD</strong>، حُذف خيار «صُرف بالـ QR» نهائياً وبقيت الخيارات المعتمدة فقط.</p>
+    <h2 class="sub-title">كيف تستخدمه</h2><ol class="steps"><li>من صفحة <strong>طلبات OMS</strong> اضغط زر الإجراء المطلوب (مثل <strong>تم التسليم بالـ QR</strong>). امسح الطلبات أو أدخل أرقامها في حقل الإدخال <span class="step-num">1</span>؛ ستتجمع في القائمة، ثم اضغط <strong>تم</strong> <span class="step-num">2</span>.</li>
+<li>في نافذة <strong>راجع قبل التحويل</strong>، تحقّق من كل طلب وأزل أي طلب غير مقصود بزر <strong>✕</strong>، ثم اضغط <strong>تطبيق على 2 طلبات</strong> <span class="step-num">1</span>.</li>
+<li>في صفحة <strong>COD</strong>، تظهر أزرار المسح المتاحة فقط دون خيار <strong>Paid out by QR</strong>.</li></ol>
+    <div class="flow-pair">
+    <figure><img src="./shots/KL-01-qr-scan-list.png" alt="تجميع الطلبات الممسوحة في قائمة واحدة مع كشف التكرار" /><figcaption>الشكل 23: تجميع الطلبات الممسوحة في قائمة واحدة مع كشف التكرار</figcaption></figure>
+    <div class="flow-arrow">←</div>
+    <figure><img src="./shots/KL-02-qr-review.png" alt="شاشة المراجعة قبل التطبيق مع إمكانية إزالة أي طلب قبل التأكيد" /><figcaption>الشكل 24: شاشة المراجعة قبل التطبيق مع إمكانية إزالة أي طلب قبل التأكيد</figcaption></figure>
+  </div><figure class=""><img src="./shots/KL-03-cod-qr-options.png" alt="شريط أزرار المسح في صفحة COD دون خيار «Paid out by QR»" /><figcaption>الشكل 25: شريط أزرار المسح في صفحة COD دون خيار «Paid out by QR»</figcaption></figure>
+    
+  </section>
+
+  <section class="section" id="sec-M">
+    
+    <div class="sec-header">
+      <span class="sec-code">M</span>
+      <h1 class="sec-title">تحميل البوالص المجمّعة لأي تحديد</h1>
+    </div>
+    <div class="client-req"><strong>طلبك:</strong> «تفعيل إمكانية تحديد عدة طلبات وتحميل بوالصها مجمعة في أي وقت بمجرد التحديد، وعدم حصرها بحالة جاهز للشحن فقط.»</div>
+    <h2 class="sub-title">ما الذي تغيّر</h2>
+    <p>يمكنك الآن تحديد عدة طلبات بحالات مختلطة من قائمة <strong>طلبات OMS</strong> وتحميل بوالصها المجمّعة بضغطة واحدة.</p>
+<p>تُطبع بوليصة كل طلب وصل إلى حالة <strong>جاهز للشحن</strong> فما بعد، ويُستثنى غير الجاهز أو الملغى تلقائياً مع رسالة واضحة توضّح عدد البوالص الجاهزة وعدد المستثناة وأسباب استثنائها.</p>
+<p>بعد تغيير الناقل، تُطبع البوليصة دائماً ببيانات الناقل الجديد ورقم التتبع الجديد.</p>
+    <h2 class="sub-title">كيف تستخدمه</h2><ol class="steps"><li>حدّد الطلبات المطلوبة من جدول <strong>طلبات OMS</strong> (حتى لو كانت حالاتها مختلفة).</li>
+<li>اضغط <strong>Download waybills</strong> <span class="step-num">1</span>؛ سيحمّل النظام ملف PDF للطلبات المؤهلة ويعرض رسالة تفصّل عدد البوالص الجاهزة والمستثناة.</li></ol>
+    <figure class=""><img src="./shots/M-01-bulk-waybill.png" alt="تحديد طلبات بحالات مختلطة وتحميل البوالص المجمّعة مع رسالة الجاهز والمستثنى" /><figcaption>الشكل 26: تحديد طلبات بحالات مختلطة وتحميل البوالص المجمّعة مع رسالة الجاهز والمستثنى</figcaption></figure>
+    
+  </section>
+
+  <section class="section" id="sec-N">
+    
+    <div class="sec-header">
+      <span class="sec-code">N</span>
+      <h1 class="sec-title">دقة لوحة التحكم الرئيسية ولوحة OMS</h1>
+    </div>
+    <div class="client-req"><strong>طلبك:</strong> «ربط الداشبورد الرئيسي بدقة مع إحصائيات OMS والمخزون وإجمالي الأصناف، وإضافة خيارين في داشبورد OMS للفلترة حسب تاريخ الإنشاء أو تاريخ الإغلاق مع منع احتساب الطلبية مرتين.»</div>
+    <h2 class="sub-title">ما الذي تغيّر</h2>
+    <p>أضفنا في <strong>لوحة OMS</strong> مفتاح تبديل بين <strong>تاريخ الإنشاء</strong> و<strong>تاريخ الإغلاق</strong>. في وضع <strong>تاريخ الإغلاق</strong> يُحسب كل طلب مرة واحدة فقط في اليوم الذي وصل فيه إلى حالته النهائية (تم التسليم أو مرتجع أو ملغى).</p>
+<p>الضغط على أي بطاقة في لوحة OMS يفتح قائمة الطلبات مفلترة تلقائياً على الحالة والتاريخ نفسيهما.</p>
+<p>رُبطت <strong>لوحة التحكم الرئيسية</strong> مباشرة بأرقام المخزون والأصناف والطلبات المفتوحة مع فلتر المستودع والشركة والفترة.</p>
+    <h2 class="sub-title">كيف تستخدمه</h2><ol class="steps"><li>افتح <strong>لوحة OMS</strong> واستخدم مفتاح <strong>تاريخ الإنشاء / تاريخ الإغلاق</strong> <span class="step-num">1</span> ثم اضغط أي بطاقة للانتقال إلى قائمة طلباتها المفلترة.</li>
+<li>افتح <strong>لوحة التحكم</strong> الرئيسية لمتابعة أرقام المخزون والأصناف وملخص OMS حسب المستودع أو الفترة.</li></ol>
+    <figure class=""><img src="./shots/N-01-oms-dashboard.png" alt="لوحة OMS مع مفتاح التبديل بين «تاريخ الإنشاء» و«تاريخ الإغلاق» والبطاقات القابلة للضغط" /><figcaption>الشكل 27: لوحة OMS مع مفتاح التبديل بين «تاريخ الإنشاء» و«تاريخ الإغلاق» والبطاقات القابلة للضغط</figcaption></figure><figure class=""><img src="./shots/N-02-main-dashboard.png" alt="لوحة التحكم الرئيسية بأرقام المخزون والأصناف وملخص OMS الموحّد" /><figcaption>الشكل 28: لوحة التحكم الرئيسية بأرقام المخزون والأصناف وملخص OMS الموحّد</figcaption></figure>
+    
+  </section>
+
+  <section class="section" id="sec-O">
+    
+    <div class="sec-header">
+      <span class="sec-code">O</span>
+      <h1 class="sec-title">قسم التقارير الذكية (AI Reports)</h1>
+    </div>
+    <div class="client-req"><strong>طلبك:</strong> «استبدال قسم التقارير بنظام تقارير مدعوم بالذكاء الاصطناعي.»</div>
+    <h2 class="sub-title">ما الذي تغيّر</h2>
+    <p>استبدلنا قسم التقارير القديم بمساحة عمل جديدة تضم التقارير الجاهزة، والقوالب القابلة لإعادة الاستخدام، ومحادثة إنشاء تقرير مخصص، مع تبويب <strong>مفاتيح API</strong> المحصور بمدير النظام الأعلى فقط.</p>
+<p>تقرأ التقارير بيانات الشركة بوضع القراءة فقط (Read-only) ويمكن تصديرها بصيغ PDF وExcel وCSV.</p>
+    <h2 class="sub-title">كيف تستخدمه</h2><ol class="steps"><li>افتح <strong>التقارير</strong> من القائمة الجانبية؛ قبل إعداد مزود الذكاء الاصطناعي يظهر تنبيه أصفر يوجّهك إلى تبويب <strong>مفاتيح API</strong> <span class="step-num">1</span>.</li>
+<li>يُضيف مدير النظام الأعلى مفتاح مزود الذكاء الاصطناعي مرة واحدة في تبويب <strong>مفاتيح API</strong> ويختبره، وبعدها تصبح التقارير الجاهزة والمحادثة والتصدير جاهزة للعمل.</li></ol>
+    <div class="flow-pair">
+    <figure><img src="./shots/O-01-ai-reports.png" alt="صفحة «التقارير» كما تظهر قبل إضافة مفتاح مزود الذكاء الاصطناعي" /><figcaption>الشكل 29: صفحة «التقارير» كما تظهر قبل إضافة مفتاح مزود الذكاء الاصطناعي</figcaption></figure>
+    <div class="flow-arrow">←</div>
+    <figure><img src="./shots/O-02-api-keys.png" alt="تبويب «مفاتيح API» المخصص لمدير النظام الأعلى فقط" /><figcaption>الشكل 30: تبويب «مفاتيح API» المخصص لمدير النظام الأعلى فقط</figcaption></figure>
+  </div>
+    <div class="note"><strong>ملاحظة:</strong> لم نُدخل أي مفتاح API حقيقي في هذه البيئة التجريبية؛ تُحفظ المفاتيح في بيئة التشغيل مشفّرة وتظهر مقنّعة جزئياً فقط.</div>
+  </section>
+
+  <section class="section" id="sec-P">
+    
+    <div class="sec-header">
+      <span class="sec-code">P</span>
+      <h1 class="sec-title">إشعارات لوحة الإدارة</h1>
+    </div>
+    <div class="client-req"><strong>طلبك:</strong> «ربط إشعارات الأدمن بحالات: تم التسليم، تم الإرجاع، طلب وارد جديد، طلبات بحاجة الموافقة.»</div>
+    <h2 class="sub-title">ما الذي تغيّر</h2>
+    <p>ربطنا جرس الإشعارات في الشريط العلوي وصفحة <strong>الإشعارات</strong> بالحالات الأربع المطلوبة: <strong>تم تسليم الطلب</strong>، <strong>تم إرجاع الطلب</strong>، <strong>طلب وارد جديد بحاجة للموافقة</strong>، و<strong>طلب بحاجة للموافقة</strong>.</p>
+<p>يُنشأ إشعار واحد لكل حدث ولكل طلب دون تكرار، ويختفي تلقائياً عند معالجة الطلب أو التراجع عن حالته، والضغط على أي إشعار يفتح الطلب مباشرة.</p>
+    <h2 class="sub-title">كيف تستخدمه</h2><ol class="steps"><li>اضغط أيقونة الجرس <span class="step-num">1</span> في الشريط العلوي لمشاهدة آخر الإشعارات والانتقال مباشرة إلى أي طلب بالضغط عليه.</li>
+<li>اضغط <strong>عرض الكل</strong> أو افتح <strong>الإشعارات</strong> من القائمة الجانبية للفلترة بين <strong>الكل</strong> و<strong>غير مقروء</strong> و<strong>مقروء</strong> أو تعليم الكل كمقروء.</li></ol>
+    <div class="flow-pair">
+    <figure><img src="./shots/P-01-notification-bell.png" alt="قائمة الجرس العلوي تعرض الأنواع الأربعة للإشعارات" /><figcaption>الشكل 31: قائمة الجرس العلوي تعرض الأنواع الأربعة للإشعارات</figcaption></figure>
+    <div class="flow-arrow">←</div>
+    <figure><img src="./shots/P-02-notifications-page.png" alt="صفحة «الإشعارات» الكاملة مع الفلاتر وتجميع التنبيهات المتشابهة" /><figcaption>الشكل 32: صفحة «الإشعارات» الكاملة مع الفلاتر وتجميع التنبيهات المتشابهة</figcaption></figure>
+  </div>
+    
+  </section>
+
+  <section class="section" id="sec-F1">
+    <div class="part-banner">القسم الثاني: الوحدة المالية الجديدة (التسويات والتحصيل)</div>
+    <div class="sec-header">
+      <span class="sec-code">F1</span>
+      <h1 class="sec-title">فكرة الوحدة المالية في صفحة واحدة</h1>
+    </div>
+    <div class="client-req"><strong>طلبك:</strong> «التأكد من إظهار صافي الدائن والمدين في إجمالي شاشة Billing، وبناء دورة مالية واضحة تستبدل شاشات الفواتير والأرصدة القديمة.»</div>
+    <h2 class="sub-title">ما الذي تغيّر</h2>
+    <p>تحل <strong>التسويات</strong> الآن محل شاشات الفواتير القديمة والأرصدة وطلبات الصرف بالكامل (والتي أُخفيت عن القوائم الجانبية).</p>
+<p>كل تسوية تجمع تحصيلات الدفع عند الاستلام (COD) المتاحة للتاجر ناقص رسوم إمداد (رسوم التنفيذ حسب نوع الطلب، رسوم الشحن، عمولة COD، الاشتراك، وأي سطور تعديل مخصصة) لتخرج <strong>بمبلغ صافي واحد فقط</strong> بالدولار الأمريكي دون أرصدة مرحّلة.</p>
+<p>النتيجة إما أن تكون إمداد مدينة للتاجر (تظهر بعلامة + في بوابة التاجر) أو التاجر مديناً لإمداد (تظهر بعلامة − في بوابة التاجر).</p>
+    
+    <div class="diagram-wrap"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 420" width="920" height="420" dir="rtl" style="font-family:'IBM Plex Sans Arabic',sans-serif;background:#ffffff;">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="2" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M 10 0 L 0 5 L 10 10 z" fill="#059669"/>
+    </marker>
+    <marker id="arrow-down" viewBox="0 0 10 10" refX="5" refY="8" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M 0 0 L 5 10 L 10 0 z" fill="#059669"/>
+    </marker>
+  </defs>
+
+  <!-- Title -->
+  <text x="460" y="30" text-anchor="middle" font-size="16" font-weight="700" fill="#047857">دورة المال في منصة إمداد — من تسليم الطلب إلى إقفال التسوية</text>
+
+  <!-- Row 1 (Right to Left): Order Delivered -> COD Pending -> Staff confirms -> COD Available -->
+  <!-- Box 1: Order Delivered -->
+  <rect x="730" y="55" width="165" height="72" rx="10" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.5"/>
+  <text x="812" y="84" text-anchor="middle" font-size="14" font-weight="700" fill="#0f172a">1. تم تسليم الطلب</text>
+  <text x="812" y="108" text-anchor="middle" font-size="11.5" fill="#475569">يُنشأ سجل COD تلقائياً</text>
+
+  <!-- Arrow 1->2 -->
+  <line x1="726" y1="91" x2="692" y2="91" stroke="#059669" stroke-width="2" marker-end="url(#arrow)"/>
+
+  <!-- Box 2: COD Pending -->
+  <rect x="505" y="55" width="180" height="72" rx="10" fill="#fffbeb" stroke="#f59e0b" stroke-width="1.5"/>
+  <text x="595" y="84" text-anchor="middle" font-size="14" font-weight="700" fill="#92400e">2. تحصيل «معلق»</text>
+  <text x="595" y="108" text-anchor="middle" font-size="11.5" fill="#78350f">بانتظار استلام النقد من الناقل</text>
+
+  <!-- Arrow 2->3 -->
+  <line x1="501" y1="91" x2="467" y2="91" stroke="#059669" stroke-width="2" marker-end="url(#arrow)"/>
+
+  <!-- Box 3: Staff Confirms Cash -->
+  <rect x="275" y="55" width="185" height="72" rx="10" fill="#ecfdf5" stroke="#059669" stroke-width="1.5"/>
+  <text x="367" y="84" text-anchor="middle" font-size="14" font-weight="700" fill="#047857">3. تأكيد استلام النقد</text>
+  <text x="367" y="108" text-anchor="middle" font-size="11.5" fill="#065f46">الموظف يؤكد استلام المبلغ فعلياً</text>
+
+  <!-- Arrow 3->4 -->
+  <line x1="271" y1="91" x2="237" y2="91" stroke="#059669" stroke-width="2" marker-end="url(#arrow)"/>
+
+  <!-- Box 4: COD Available -->
+  <rect x="25" y="55" width="205" height="72" rx="10" fill="#ecfdf5" stroke="#059669" stroke-width="2"/>
+  <text x="127" y="84" text-anchor="middle" font-size="14" font-weight="700" fill="#047857">4. تحصيل «متاح»</text>
+  <text x="127" y="108" text-anchor="middle" font-size="11.5" fill="#065f46">جاهز للإضافة إلى تسوية للتاجر</text>
+
+  <!-- Connector down from Box 4 to Row 2 -->
+  <path d="M 127 127 L 127 152 L 812 152 L 812 170" fill="none" stroke="#059669" stroke-width="2" stroke-dasharray="5,4"/>
+  <polygon points="806,168 818,168 812,178" fill="#059669"/>
+
+  <!-- Row 2 (Right to Left): Settlement Draft -> Issued -> Settled -> COD Locked -->
+  <!-- Box 5: Draft -->
+  <rect x="705" y="180" width="190" height="76" rx="10" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.5"/>
+  <text x="800" y="209" text-anchor="middle" font-size="14" font-weight="700" fill="#0f172a">5. تسوية «مسودة»</text>
+  <text x="800" y="230" text-anchor="middle" font-size="11.5" fill="#475569">تُضاف الطلبات المؤهلة والرسوم</text>
+  <text x="800" y="246" text-anchor="middle" font-size="11" fill="#64748b">(داخلية — لا يراها التاجر بعد)</text>
+
+  <!-- Arrow 5->6 -->
+  <line x1="701" y1="218" x2="662" y2="218" stroke="#059669" stroke-width="2" marker-end="url(#arrow)"/>
+
+  <!-- Box 6: Issued -->
+  <rect x="465" y="180" width="190" height="76" rx="10" fill="#eff6ff" stroke="#2563eb" stroke-width="1.5"/>
+  <text x="560" y="209" text-anchor="middle" font-size="14" font-weight="700" fill="#1d4ed8">6. تسوية «صادرة»</text>
+  <text x="560" y="230" text-anchor="middle" font-size="11.5" fill="#1e40af">يصل إشعار للتاجر ويراها</text>
+  <text x="560" y="246" text-anchor="middle" font-size="11" fill="#3b82f6">في بوابة التاجر ← التسويات</text>
+
+  <!-- Arrow 6->7 -->
+  <line x1="461" y1="218" x2="422" y2="218" stroke="#059669" stroke-width="2" marker-end="url(#arrow)"/>
+
+  <!-- Box 7: Settled -->
+  <rect x="235" y="180" width="180" height="76" rx="10" fill="#059669" stroke="#047857" stroke-width="1.5"/>
+  <text x="325" y="209" text-anchor="middle" font-size="14" font-weight="700" fill="#ffffff">7. تسوية «مسددة»</text>
+  <text x="325" y="230" text-anchor="middle" font-size="11.5" fill="#ecfdf5">تُغلق بإدخال مرجع الدفع</text>
+  <text x="325" y="246" text-anchor="middle" font-size="11" fill="#d1fae5">نهائية ولا يمكن التراجع عنها</text>
+
+  <!-- Arrow 7->8 -->
+  <line x1="231" y1="218" x2="195" y2="218" stroke="#059669" stroke-width="2" marker-end="url(#arrow)"/>
+
+  <!-- Box 8: COD Locked -->
+  <rect x="25" y="180" width="163" height="76" rx="10" fill="#f1f5f9" stroke="#475569" stroke-width="1.5"/>
+  <text x="106" y="211" text-anchor="middle" font-size="14" font-weight="700" fill="#0f172a">8. قفل التحصيل</text>
+  <text x="106" y="234" text-anchor="middle" font-size="11.5" fill="#475569">يصبح «مسوّى» ومقفلاً</text>
+
+  <!-- Formula Box at Bottom -->
+  <rect x="25" y="285" width="870" height="115" rx="12" fill="#ecfdf5" stroke="#a7f3d0" stroke-width="1.5"/>
+  <text x="460" y="314" text-anchor="middle" font-size="14.5" font-weight="700" fill="#047857">معادلة التسوية الواحدة = مبلغ صافي واحد (بالدولار الأمريكي فقط، دون أرصدة مرحلة)</text>
+  <text x="460" y="344" text-anchor="middle" font-size="13.5" font-weight="600" fill="#0f172a">إجمالي التحصيل (COD) − رسوم إمداد (التنفيذ + الشحن + عمولة COD + الاشتراك) ± التعديلات = الصافي</text>
+  <rect x="475" y="358" width="390" height="30" rx="6" fill="#ffffff" stroke="#a7f3d0"/>
+  <text x="670" y="378" text-anchor="middle" font-size="12" font-weight="600" fill="#047857">في بوابة التاجر: (+) إمداد تدين للتاجر  |  (−) التاجر يدين لإمداد</text>
+  <rect x="55" y="358" width="400" height="30" rx="6" fill="#ffffff" stroke="#cbd5e1"/>
+  <text x="255" y="378" text-anchor="middle" font-size="12" font-weight="600" fill="#334155">في لوحة الإدارة: (+) العميل يدين لإمداد  |  (−) إمداد تدين للعميل</text>
+</svg>
+</div>
+    <div class="note"><strong>ملاحظة:</strong> جميع المبالغ المعروضة للتاجر بالدولار الأمريكي فقط وتُقرَّب لكل سطر إلى منزلتين عشريتين، وإجمالي التسوية يساوي دائماً مجموع السطور بالضبط.</div>
+  </section>
+
+  <section class="section" id="sec-F2">
+    
+    <div class="sec-header">
+      <span class="sec-code">F2</span>
+      <h1 class="sec-title">شاشة الدفع عند الاستلام (COD) في لوحة الإدارة</h1>
+    </div>
+    <div class="client-req"><strong>طلبك:</strong> «ضبط بطاقات وحالات COD ومنع التحويل اليدوي إلى صُرف أو مرتجع.»</div>
+    <h2 class="sub-title">ما الذي تغيّر</h2>
+    <p>تعرض بطاقات الحالة في شاشة <strong>COD</strong> الأعداد الحقيقية لكل حالة مع شريط إجماليات يفصل <strong>إجمالي التحصيل الصالح</strong> عن <strong>غير الصالح</strong> و<strong>المسوّى</strong>.</p>
+<p>يقتصر التعديل اليدوي للموظف على التحويل بين <strong>معلق</strong> و<strong>متاح</strong> فقط، مع نافذة تأكيد إلزامية عند التحويل إلى <strong>متاح</strong> للتثبت من استلام النقد فعلياً من شركة الشحن.</p>
+<p>يعرض كل سجل مسوّى رابطاً مباشراً إلى رقم التسوية التي أغلقته، بينما تُميَّز السجلات التي أُلغي تسليمها بوسم <strong>غير صالح · غير محسوب</strong>.</p>
+    <h2 class="sub-title">كيف تستخدمه</h2><ol class="steps"><li>افتح <strong>إدارة الطلبات ← COD</strong> وراجع بطاقات الحالات وشريط الإجماليات <span class="step-num">1</span>.</li>
+<li>عند تغيير حالة تحصيل من <strong>معلق</strong> إلى <strong>متاح</strong>، تظهر نافذة التأكيد؛ لا تضغط موافق إلا بعد استلام النقد فعلياً من شركة الشحن.</li></ol>
+    <figure class=""><img src="./shots/F2-01-cod-cards-list.png" alt="شاشة COD: بطاقات الحالات، شريط الإجماليات، ورابط التسوية على السجلات المسوّاة" /><figcaption>الشكل 33: شاشة COD: بطاقات الحالات، شريط الإجماليات، ورابط التسوية على السجلات المسوّاة</figcaption></figure>
+    <div class="note"><strong>ملاحظة:</strong> إذا كان التحصيل مضافاً إلى تسوية مفتوحة، يرفض النظام إعادته إلى «معلق» قبل إزالته من التسوية أولاً؛ أما التحصيل <strong>المسوّى</strong> فيبقى مقفلاً نهائياً.</div>
+  </section>
+
+  <section class="section" id="sec-F3">
+    
+    <div class="sec-header">
+      <span class="sec-code">F3</span>
+      <h1 class="sec-title">خطة الفوترة لكل تاجر</h1>
+    </div>
+    <div class="client-req"><strong>طلبك:</strong> «إلزام تحديد خطة فوترة عند إنشاء الشركة، وتوضيح التسعير لكل نوع طلب والتنبيه عند تغيير الخطة في منتصف الدورة.»</div>
+    <h2 class="sub-title">ما الذي تغيّر</h2>
+    <p>أصبحت <strong>خطة الفوترة</strong> قسماً إلزامياً عند إنشاء أي شركة عميل جديدة في شاشة <strong>العملاء</strong>، وأُلغيت القوالب القديمة.</p>
+<p>يعرض نموذج الخطة تسعيراً مستقلاً لكل نوع طلب (<strong>طلبات الوارد</strong>، <strong>طلبات الصادر</strong>، <strong>طلبات OMS</strong>) مع الوزن الأساسي والوحدات الأساسية والشرائح الإضافية وعمولة COD والاشتراك الدوري، دون أي رسوم على الحجم.</p>
+<p>عند تعديل أسعار الخطة في منتصف الدورة يظهر تحذير واضح بأن التغيير سيُنشئ تسوية فورية بالعناصر المستحقة على الخطة القديمة، بينما تحتفظ الطلبات التي غادرت المستودع بسعرها القديم.</p>
+    <h2 class="sub-title">كيف تستخدمه</h2><ol class="steps"><li>عند إنشاء شركة جديدة من <strong>العملاء ← + شركة جديدة</strong>، عبّئ قسم <strong>خطة الفوترة</strong> <span class="step-num">1</span> في أسفل النافذة.</li>
+<li>لتعديل خطة تاجر قائم، افتح <strong>الفوترة</strong> واختر التاجر لضبط قواعد التسعير لكل نوع طلب <span class="step-num">1</span> ثم اضغط <strong>حفظ الخطة</strong>.</li>
+<li>إذا عدّلت الأسعار أثناء دورة جارية، اقرأ نافذة التحذير <strong>تغيير الخطة الآن؟</strong> قبل تأكيد التغيير.</li></ol>
+    <figure class=""><img src="./shots/F3-01-company-create-plan.png" alt="قسم «خطة الفوترة» الإلزامي داخل نافذة إنشاء شركة عميل جديدة" /><figcaption>الشكل 34: قسم «خطة الفوترة» الإلزامي داخل نافذة إنشاء شركة عميل جديدة</figcaption></figure><div class="flow-pair">
+    <figure><img src="./shots/F3-02-billing-plan-form.png" alt="نموذج خطة الفوترة المنفصل لكل نوع طلب" /><figcaption>الشكل 35: نموذج خطة الفوترة المنفصل لكل نوع طلب</figcaption></figure>
+    <div class="flow-arrow">←</div>
+    <figure><img src="./shots/F3-03-plan-change-warning.png" alt="تحذير تغيير الخطة في منتصف الدورة وإنشاء تسوية بالعناصر المستحقة" /><figcaption>الشكل 36: تحذير تغيير الخطة في منتصف الدورة وإنشاء تسوية بالعناصر المستحقة</figcaption></figure>
+  </div>
+    
+  </section>
+
+  <section class="section" id="sec-F4">
+    
+    <div class="sec-header">
+      <span class="sec-code">F4</span>
+      <h1 class="sec-title">أسعار الشحن وتكلفة الناقل والهامش</h1>
+    </div>
+    <div class="client-req"><strong>طلبك:</strong> «عدم اختراع قيم افتراضية في أسعار الشحن، وإبقاء تكلفة شركة الشحن والهامش مرئيين للإدارة فقط.»</div>
+    <h2 class="sub-title">ما الذي تغيّر</h2>
+    <p>تعرض صفحة <strong>تسعيرات الشحن</strong> عبارة <strong>غير مُعدّ</strong> بوضوح لأي سياسة وزن أو تسعير غير محفوظ بدلاً من افتراض قيم غير حقيقية، مع تنبيه يشرح أن الطلبات بلا تسعير تُسجَّل برسوم 0 وتظهر في قائمة <strong>بحاجة لمراجعة</strong>.</p>
+<p>تظهر <strong>تكلفة الناقل</strong> و<strong>الهامش</strong> (بما في ذلك تنبيه الهامش السالب باللون الأحمر) لموظفي الإدارة فقط في تفاصيل الطلب وتبويب <strong>حسب النوع</strong> داخل التسوية وشاشة <strong>Carrier Costs</strong>، ولا تظهر للتاجر في أي مكان.</p>
+    <h2 class="sub-title">كيف تستخدمه</h2><ol class="steps"><li>افتح <strong>تسعيرات الشحن</strong> من القائمة الجانبية لمراجعة الإعدادات العامة للوزن والعملة ومجموعات التسعير.</li>
+<li>لمراجعة تكلفة الناقل وهامش الربح لكل طلب، افتح تبويب <strong>حسب النوع</strong> داخل أي تسوية في لوحة الإدارة.</li></ol>
+    <figure class=""><img src="./shots/F4-01-shipping-fee-rates.png" alt="صفحة «تسعيرات الشحن» تعرض «غير مُعدّ» بوضوح حيث لا توجد إعدادات محفوظة" /><figcaption>الشكل 37: صفحة «تسعيرات الشحن» تعرض «غير مُعدّ» بوضوح حيث لا توجد إعدادات محفوظة</figcaption></figure><figure class=""><img src="./shots/F4-02-carrier-cost-margin.png" alt="أعمدة «تكلفة الناقل» و«الهامش» في تبويب «حسب النوع» (مرئية للإدارة فقط)" /><figcaption>الشكل 38: أعمدة «تكلفة الناقل» و«الهامش» في تبويب «حسب النوع» (مرئية للإدارة فقط)</figcaption></figure>
+    
+  </section>
+
+  <section class="section" id="sec-F5">
+    
+    <div class="sec-header">
+      <span class="sec-code">F5</span>
+      <h1 class="sec-title">قائمة «بحاجة لمراجعة» (Needs Attention)</h1>
+    </div>
+    <div class="client-req"><strong>طلبك:</strong> «إظهار السجلات والمنتجات التي تنقصها قيم مالية أو أبعاد في قائمة واحدة مع إمكانية التعديل الجماعي.»</div>
+    <h2 class="sub-title">ما الذي تغيّر</h2>
+    <p>تجمع شاشة <strong>بحاجة لمراجعة</strong> كل سجل استُخدمت له قيمة افتراضية آمنة (مثل رسوم شحن غير محسوبة) أو منتج مستلم ينقصه الوزن أو الأبعاد (مثل «دبس رمان طبيعي 750 مل» في مثالنا).</p>
+<p>يمكنك الفلترة حسب <strong>الحالة</strong> و<strong>العميل</strong> و<strong>الحقل</strong>، وتحديد عدة سجلات قابلة للتصحيح وتعديلها دفعة واحدة مع سبب موثّق.</p>
+    <h2 class="sub-title">كيف تستخدمه</h2><ol class="steps"><li>افتح <strong>بحاجة لمراجعة</strong> من القائمة الجانبية.</li>
+<li>استخدم فلاتر <strong>الحالة</strong> و<strong>العميل</strong> و<strong>الحقل</strong> للوصول إلى السجلات المفتوحة، أو حدّد السجلات وأدخل <strong>القيمة الصحيحة</strong> و<strong>السبب</strong> ثم اضغط <strong>تصحيح المحدد</strong>.</li></ol>
+    <figure class=""><img src="./shots/F5-01-needs-attention.png" alt="شاشة «بحاجة لمراجعة» بالفلاتر وقائمة المنتجات والسجلات الناقصة" /><figcaption>الشكل 39: شاشة «بحاجة لمراجعة» بالفلاتر وقائمة المنتجات والسجلات الناقصة</figcaption></figure>
+    
+  </section>
+
+  <section class="section" id="sec-F6">
+    
+    <div class="sec-header">
+      <span class="sec-code">F6</span>
+      <h1 class="sec-title">بناء التسوية وإصدارها وتسديدها (لوحة الإدارة)</h1>
+    </div>
+    <div class="client-req"><strong>طلبك:</strong> «بناء التسوية من الطلبات المؤهلة وإضافة سطور مخصصة وإصدارها للتاجر ثم إقفالها بمرجع دفع مع التصدير والطباعة.»</div>
+    <h2 class="sub-title">ما الذي تغيّر</h2>
+    <p>من شاشة <strong>التسويات</strong> يمكنك إنشاء <strong>مسودة جديدة</strong> أو <strong>بناء من العناصر المؤهلة</strong> مباشرة لتاجر محدد وفترة محددة، وتظهر الحالات الثلاث بوضوح: <strong>مسودة</strong>، <strong>صادرة</strong>، <strong>مسددة</strong>.</p>
+<p>داخل المسودة تُضيف العناصر الجاهزة للتسوية، ويمكنك إضافة <strong>سطر مخصص</strong> مع ذكر السبب (مثل تعويض <span class="ltr">+5.00</span> أو رسوم تخزين <span class="ltr">-3.00</span>) ثم الضغط على <strong>إصدار للعميل</strong>.</p>
+<p>يحتوي كشف التسوية على خمسة تبويبات متطابقة في الإجمالي: <strong>نظرة عامة</strong>، <strong>التحصيل</strong>، <strong>الرسوم</strong>، <strong>حسب النوع</strong>، و<strong>الملخص</strong>، مع أزرار <strong>تصدير Excel</strong> و<strong>نسخة للطباعة</strong>. وعند التحويل الفعلي تُدخل <strong>مرجع الدفع</strong> وتضغط <strong>تأكيد التسديد (نهائي)</strong>.</p>
+    <h2 class="sub-title">كيف تستخدمه</h2><ol class="steps"><li>افتح <strong>التسويات</strong> من القائمة الجانبية، اختر العميل والفترة ثم اضغط <strong>مسودة جديدة</strong> <span class="step-num">1</span> أو <strong>بناء من العناصر المؤهلة</strong> <span class="step-num">2</span>.</li>
+<li>داخل المسودة، حدّد الطلبات من قائمة <strong>عناصر جاهزة للتسوية</strong> <span class="step-num">1</span>، أو أضف سطراً مخصصاً بالسبب <span class="step-num">2</span>، ثم اضغط <strong>إصدار للعميل</strong> <span class="step-num">3</span>.</li>
+<li>في التسوية الصادرة (مثال <span class="ltr">STL-2026-00019</span>: تحصيل <span class="ltr">$45.00</span> − تجهيز <span class="ltr">$2.00</span> − عمولة COD <span class="ltr">$0.90</span> + تعويض <span class="ltr">$5.00</span> − تخزين <span class="ltr">$3.00</span> = <strong><span class="ltr">$44.10</span></strong>)، يمكنك الضغط على <strong>تصدير Excel</strong> <span class="step-num">1</span> أو <strong>نسخة للطباعة</strong> <span class="step-num">2</span> أو التنقل بين تبويبات الكشف <span class="step-num">3</span>، وعند السداد أدخل <strong>مرجع الدفع</strong> واضغط <strong>تأكيد التسديد (نهائي)</strong>.</li></ol>
+    <figure class=""><img src="./shots/F6-01-settlements-list.png" alt="قائمة «التسويات» بأزرار إنشاء المسودة والحالات الثلاث (مسودة، صادرة، مسددة)" /><figcaption>الشكل 40: قائمة «التسويات» بأزرار إنشاء المسودة والحالات الثلاث (مسودة، صادرة، مسددة)</figcaption></figure><figure class=""><img src="./shots/F6-02-draft-eligible-custom.png" alt="داخل المسودة: العناصر الجاهزة للتسوية، إضافة سطر مخصص، وزر «إصدار للعميل»" /><figcaption>الشكل 41: داخل المسودة: العناصر الجاهزة للتسوية، إضافة سطر مخصص، وزر «إصدار للعميل»</figcaption></figure><div class="flow-pair">
+    <figure><img src="./shots/F6-03-issued-statement-tabs.png" alt="كشف التسوية الصادرة STL-2026-00019 مع أزرار التصدير والطباعة والتبويبات الخمسة" /><figcaption>الشكل 42: كشف التسوية الصادرة STL-2026-00019 مع أزرار التصدير والطباعة والتبويبات الخمسة</figcaption></figure>
+    <div class="flow-arrow">←</div>
+    <figure><img src="./shots/F6-04-settlement-print.png" alt="النسخة القابلة للطباعة لكشف التسوية" /><figcaption>الشكل 43: النسخة القابلة للطباعة لكشف التسوية</figcaption></figure>
+  </div>
+    <div class="note"><strong>ملاحظة:</strong> التسوية <strong>المسددة</strong> نهائية ولا يمكن التراجع عنها؛ إذا ظهر فرق لاحقاً يُضاف كسطر تصحيح في التسوية التالية.</div>
+  </section>
+
+  <section class="section" id="sec-F7">
+    
+    <div class="sec-header">
+      <span class="sec-code">F7</span>
+      <h1 class="sec-title">شاشة التسويات في بوابة التاجر</h1>
+    </div>
+    <div class="client-req"><strong>طلبك:</strong> «عرض التسوية الصادرة والمسددة للتاجر بنفس الصافي مع شرح الإشارة والإشعار والتصدير والطباعة.»</div>
+    <h2 class="sub-title">ما الذي تغيّر</h2>
+    <p>يرى التاجر في <strong>المالية والحساب ← التسويات</strong> التسويات <strong>الصادرة</strong> و<strong>المسددة</strong> و<strong>الملغاة</strong> فقط (لا يرى المسودات أبداً).</p>
+<p>يظهر في أعلى الصفحة شرح واضح للإشارة: <strong>«كل تسوية هي التحصيل ناقص رسوم إمداد. + تعني أن إمداد تدين لك؛ − تعني أنك تدين لإمداد.»</strong></p>
+<p>عند إصدار التسوية أو تسديدها يصل إشعار فوري للتاجر، ويطابق الصافي المعروض له صافي لوحة الإدارة بالضبط (<span class="ltr">$44.10</span> في تسوية <span class="ltr">STL-2026-00019</span>) دون إظهار تكلفة الناقل أو الهامش.</p>
+    <h2 class="sub-title">كيف تستخدمه</h2><ol class="steps"><li>يفتح التاجر <strong>التسويات</strong> من القائمة الجانبية فيرى شرح الإشارة <span class="step-num">1</span> وجدول تسوياته.</li>
+<li>بالضغط على رقم التسوية <span class="ltr">STL-2026-00019</span> يفتح الكشف بالتبويبات الخمسة مع زري <strong>تصدير Excel</strong> <span class="step-num">1</span> و<strong>نسخة للطباعة</strong> <span class="step-num">2</span>.</li>
+<li>في صفحة <strong>الإشعارات</strong> يجد التاجر إشعار إصدار التسوية ويضغط عليه لفتحها مباشرة.</li></ol>
+    <figure class=""><img src="./shots/F7-01-client-settlements.png" alt="قائمة «التسويات» في بوابة التاجر مع شرح الإشارة والمبالغ الصافية" /><figcaption>الشكل 44: قائمة «التسويات» في بوابة التاجر مع شرح الإشارة والمبالغ الصافية</figcaption></figure><div class="flow-pair">
+    <figure><img src="./shots/F7-02-client-settlement-detail.png" alt="تفاصيل التسوية STL-2026-00019 في بوابة التاجر بنفس الصافي ($44.10)" /><figcaption>الشكل 45: تفاصيل التسوية STL-2026-00019 في بوابة التاجر بنفس الصافي ($44.10)</figcaption></figure>
+    <div class="flow-arrow">←</div>
+    <figure><img src="./shots/F7-03-client-notification.png" alt="إشعار إصدار التسوية في صفحة إشعارات التاجر" /><figcaption>الشكل 46: إشعار إصدار التسوية في صفحة إشعارات التاجر</figcaption></figure>
+  </div>
+    
+  </section>
+
+  <section class="section" id="sec-F8">
+    
+    <div class="sec-header">
+      <span class="sec-code">F8</span>
+      <h1 class="sec-title">إلغاء الطلبات والتراجع عن الإلغاء بأمان</h1>
+    </div>
+    <div class="client-req"><strong>طلبك:</strong> «إلزام ذكر سبب الإلغاء والتأكيد، وإظهار عمود السبب، وحماية الطلبات المضافة إلى تسويات.»</div>
+    <h2 class="sub-title">ما الذي تغيّر</h2>
+    <p>يتطلب إلغاء أي طلب إدخال <strong>السبب (إلزامي)</strong> ثم خطوة تأكيد ثانية، ويظهر سبب الإلغاء مباشرة في عمود <strong>سبب الإلغاء</strong> ضمن قائمة الطلبات الملغاة.</p>
+<p>عند التراجع عن الإلغاء يعرض النظام ملخصاً واضحاً لما سيُستعاد بالضبط (الحالة والمخزون وسجل التحصيل) قبل التنفيذ.</p>
+<p>لا يمكن إلغاء أي طلب مضاف إلى تسوية؛ يرفض النظام الإلغاء ويعرض رقم التسوية التي تضم الطلب.</p>
+    <h2 class="sub-title">كيف تستخدمه</h2><ol class="steps"><li>من صفحة الطلب اضغط زر الإلغاء، اكتب <strong>السبب (إلزامي)</strong> <span class="step-num">1</span> ثم اضغط <strong>متابعة</strong> <span class="step-num">2</span> للتأكيد النهائي.</li>
+<li>في قائمة <strong>طلبات OMS</strong> المفلترة على <strong>ملغى</strong>، يظهر عمود <strong>سبب الإلغاء</strong> <span class="step-num">1</span> لكل طلب.</li>
+<li>للتراجع عن إلغاء طلب، اضغط زر التراجع واقرأ ملخص الاستعادة <span class="step-num">1</span> قبل المتابعة. وإذا حاولت إلغاء طلب ضمن تسوية، تظهر رسالة الرفض الحمراء برقم التسوية.</li></ol>
+    <div class="flow-pair">
+    <figure><img src="./shots/F8-01-cancel-dialog.png" alt="نافذة الإلغاء مع السبب الإلزامي وخطوة المتابعة" /><figcaption>الشكل 47: نافذة الإلغاء مع السبب الإلزامي وخطوة المتابعة</figcaption></figure>
+    <div class="flow-arrow">←</div>
+    <figure><img src="./shots/F8-02-orders-cancel-reason-col.png" alt="عمود «سبب الإلغاء» في قائمة الطلبات الملغاة" /><figcaption>الشكل 48: عمود «سبب الإلغاء» في قائمة الطلبات الملغاة</figcaption></figure>
+  </div><div class="flow-pair">
+    <figure><img src="./shots/F8-03-revert-cancel-dialog.png" alt="نافذة التراجع عن الإلغاء تعرض ما سيُستعاد بدقة" /><figcaption>الشكل 49: نافذة التراجع عن الإلغاء تعرض ما سيُستعاد بدقة</figcaption></figure>
+    <div class="flow-arrow">←</div>
+    <figure><img src="./shots/F8-04-cancel-refused-settlement.png" alt="رفض إلغاء طلب مضاف إلى التسوية STL-2026-00019" /><figcaption>الشكل 50: رفض إلغاء طلب مضاف إلى التسوية STL-2026-00019</figcaption></figure>
+  </div>
+    
+  </section>
+
+  <section class="section" id="sec-F9">
+    
+    <div class="sec-header">
+      <span class="sec-code">F9</span>
+      <h1 class="sec-title">الحذف النهائي للطلبات الملغاة</h1>
+    </div>
+    <div class="client-req"><strong>طلبك:</strong> «إتاحة الحذف النهائي للطلبات الملغاة المؤهلة مع سبب إلزامي ومنع حذف أي طلب له أثر مالي أو مخزني قائم.»</div>
+    <h2 class="sub-title">ما الذي تغيّر</h2>
+    <p>أصبح خيار <strong>حذف نهائي</strong> متاحاً لمدير النظام الأعلى ومدير المستودع فقط على الطلبات الملغاة (وأُزيل الحذف نهائياً من بوابة التاجر).</p>
+<p>يتحقق النظام من خمسة شروط أمان قبل السماح بالحذف: ألا يكون الطلب قد دخل أي تسوية أو فاتورة، وألا يكون تحصيله مسوّى أو مصروفاً، وألا يوجد له مرتجع، وألا توجد له شحنة فعّالة، وأن يكون مخزونه مستعاداً بالكامل.</p>
+<p>عند وجود أي مانع، يرفض النظام الحذف ويذكر الشرط المانع بالاسم.</p>
+    <h2 class="sub-title">كيف تستخدمه</h2><ol class="steps"><li>افتح طلباً ملغى مؤهلاً للحذف واضغط <strong>حذف نهائي</strong>، اكتب <strong>سبب الحذف (إلزامي)</strong> <span class="step-num">1</span> ثم اضغط <strong>متابعة</strong> <span class="step-num">2</span> للتأكيد.</li>
+<li>إذا حاولت حذف طلب ملغى ما زالت بضاعته غير مستعادة إلى المستودع (أو عليه مانع مالي)، تظهر قائمة الموانع باللون الأحمر وتُمنع عملية الحذف.</li></ol>
+    <div class="flow-pair">
+    <figure><img src="./shots/F9-01-delete-eligible.png" alt="نافذة «حذف نهائي» لطلب ملغى مؤهل مع السبب الإلزامي" /><figcaption>الشكل 51: نافذة «حذف نهائي» لطلب ملغى مؤهل مع السبب الإلزامي</figcaption></figure>
+    <div class="flow-arrow">←</div>
+    <figure><img src="./shots/F9-02-delete-refused.png" alt="رفض الحذف النهائي مع تسمية الشرط المانع بوضوح" /><figcaption>الشكل 52: رفض الحذف النهائي مع تسمية الشرط المانع بوضوح</figcaption></figure>
+  </div>
+    
+  </section>
+
+  <section class="section" id="sec-F10">
+    
+    <div class="sec-header">
+      <span class="sec-code">F10</span>
+      <h1 class="sec-title">لوحة المالية (Finance Dashboard)</h1>
+    </div>
+    <div class="client-req"><strong>طلبك:</strong> «لوحة مالية تلخص الأموال المفتوحة حسب الفئة دون تكرار وتفتح القوائم المفلترة.»</div>
+    <h2 class="sub-title">ما الذي تغيّر</h2>
+    <p>تجمع <strong>لوحة المالية</strong> جميع المبالغ المفتوحة في سبع بطاقات واضحة (ما تدين به إمداد للعملاء، وما يدين به العملاء لإمداد، التحصيل المتاح غير المضاف لتسوية، التحصيل على تسويات مفتوحة، التحصيل المعلق، الاشتراكات غير المسددة، والتعديلات المفتوحة).</p>
+<p>كل مبلغ يُحسب مرة واحدة فقط ولا توجد أرصدة مرحّلة، والضغط على أي بطاقة يفتح القائمة المفلترة مباشرة مع الإجماليات.</p>
+    <h2 class="sub-title">كيف تستخدمه</h2><ol class="steps"><li>من شاشة <strong>التسويات</strong> افتح رابط <strong>لوحة المالية</strong>، واستخدم فلتر العميل إن أردت حصر الأرقام بتاجر محدد، واضغط أي بطاقة للانتقال إلى تفاصيلها.</li></ol>
+    <figure class=""><img src="./shots/F10-01-finance-dashboard.png" alt="شاشة «لوحة المالية» ببطاقاتها السبع القابلة للضغط وإجماليات التسويات المفتوحة" /><figcaption>الشكل 53: شاشة «لوحة المالية» ببطاقاتها السبع القابلة للضغط وإجماليات التسويات المفتوحة</figcaption></figure>
+    
+  </section>
+  
+<section class="section" id="sec-Z">
+  <div class="part-banner">القسم الثالث: قيد التنفيذ حالياً</div>
+  <div class="sec-header">
+    <span class="sec-code">Z</span>
+    <h1 class="sec-title">ما نعمل عليه الآن</h1>
+  </div>
+  <p>البنود التالية قيد البناء حالياً، وسنضيف شرحها وصورها إلى هذا الدليل فور إتمامها:</p>
+  <ul class="steps">
+    <li>التحول إلى «فشل التسليم» عند تكرار محاولات التسليم الفاشلة — بناءً على موافقتك، سيُنبَّه الموظفون فقط ولن تتغير الحالة الرئيسية تلقائياً.</li>
+    <li>زر تنسيق المرتجع بنقرة واحدة والاستلام الجزئي للمرتجع (تأكيد الكمية السليمة الفعلية حتى لو كانت 0 بسبب التلف دون إجبار إعادة كامل المخزون).</li>
+    <li>الأدوار والصلاحيات: إضافة أدوار قراءة فقط لـ OMS وWMS وإخفاء البيانات المالية عن الأدوار غير المخوّلة.</li>
+    <li>تحسينات صغيرة أخرى نعمل عليها في الواجهة والتقارير.</li>
+  </ul>
+  <div class="placeholder-box">[يُضاف لاحقاً]</div>
+</section>
+  
+<section class="section" id="sec-ref">
+  <div class="part-banner">المرجع السريع</div>
+  <div class="sec-header">
+    <span class="sec-code">مرجع</span>
+    <h1 class="sec-title">أين أجد كل ميزة في المنصة؟</h1>
+  </div>
+  <table class="guide-table">
+    <thead>
+      <tr><th style="width:52%;">أين أجد ...؟</th><th style="width:48%;">المسار</th></tr>
+    </thead>
+    <tbody>
+      <tr><td>حالات الطلب، فلتر «مع محاولة فاشلة»، الاستيراد، البوالص المجمّعة، المسح بالـ QR</td><td><strong>لوحة الإدارة ← إدارة الطلبات ← طلبات OMS</strong></td></tr>
+<tr><td>إضافة حركة شحنة، إيقاف تحديثات الناقل للطلب، زر واتساب، التعديل، التراجع، الإلغاء، الحذف النهائي</td><td><strong>لوحة الإدارة ← طلبات OMS ← فتح الطلب</strong></td></tr>
+<tr><td>إيقاف تحديثات الويب هوك لشركة شحن بالكامل</td><td><strong>لوحة الإدارة ← شركات الشحن</strong></td></tr>
+<tr><td>متابعة التحصيل (COD)، التحويل بين معلق ومتاح، رابط التسوية</td><td><strong>لوحة الإدارة ← إدارة الطلبات ← COD</strong></td></tr>
+<tr><td>إنشاء التسويات، إضافة السطور المخصصة، الإصدار، التسديد، التصدير والطباعة</td><td><strong>لوحة الإدارة ← التسويات</strong></td></tr>
+<tr><td>ملخص الأموال المفتوحة بالبطاقات السبع</td><td><strong>لوحة الإدارة ← التسويات ← لوحة المالية</strong></td></tr>
+<tr><td>السجلات والمنتجات ذات القيم الناقصة والتعديل الجماعي</td><td><strong>لوحة الإدارة ← بحاجة لمراجعة</strong></td></tr>
+<tr><td>خطط الفوترة لكل تاجر وتعديل الأسعار</td><td><strong>لوحة الإدارة ← الفوترة (أو العملاء عند إنشاء شركة جديدة)</strong></td></tr>
+<tr><td>أسعار الشحن للعملاء وإعدادات الوزن العامة</td><td><strong>لوحة الإدارة ← تسعيرات الشحن</strong></td></tr>
+<tr><td>تكلفة شركة الشحن والهامش الداخلي (للإدارة فقط)</td><td><strong>لوحة الإدارة ← Carrier Costs أو تبويب «حسب النوع» في التسوية</strong></td></tr>
+<tr><td>فلتر المستودعات في المخزون (الكل / حلب / دمشق)</td><td><strong>لوحة الإدارة ← إدارة المستودع ← المخزون ← تصفية متقدمة</strong></td></tr>
+<tr><td>الجرد الدوري وجدولة المنتجات بتوقيت حلب</td><td><strong>لوحة الإدارة ← إدارة المستودع ← الجرد الدوري</strong></td></tr>
+<tr><td>مرتجعات أوامر الصادر المستقلة</td><td><strong>لوحة الإدارة ← إدارة المستودع ← مرتجعات أوامر الصادر</strong></td></tr>
+<tr><td>تبديل تاريخ الإنشاء وتاريخ الإغلاق في الإحصائيات</td><td><strong>لوحة الإدارة ← لوحة OMS / لوحة التحكم</strong></td></tr>
+<tr><td>التقارير الذكية وإعداد مفاتيح API (مدير النظام الأعلى)</td><td><strong>لوحة الإدارة ← التقارير / مفاتيح API</strong></td></tr>
+<tr><td>إشعارات التسليم والإرجاع وطلبات الموافقة</td><td><strong>لوحة الإدارة ← أيقونة الجرس العلوي أو الإشعارات</strong></td></tr>
+<tr><td>جدول طلبات التاجر بمحتوى الشحنة وآخر حركة وتعديل الطلب</td><td><strong>بوابة التاجر ← المتجر ← الطلبات الإلكترونية</strong></td></tr>
+<tr><td>كشوف التسويات والتصدير والطباعة للتاجر</td><td><strong>بوابة التاجر ← المالية والحساب ← التسويات</strong></td></tr>
+    </tbody>
+  </table>
+</section>
+</body>
+</html>
