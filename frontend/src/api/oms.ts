@@ -5,6 +5,7 @@ import type { WaybillSkipCounts, WaybillSkipReason } from '../lib/oms-waybill-se
 import type { ShippingConfigPayload, ShippingMethod, ShippingPackageType, ShippingDeliveryType, ShippingPickupType, ShippingPayer } from './shipping';
 import type { CarrierCostView } from '../lib/shipping-fee-rates';
 import { failedAttemptBody } from '../lib/oms-failed-attempt';
+import { movementEntryBody } from '../lib/oms-movement-entry';
 
 export type OmsPaymentMethod = 'COD' | 'PREPAID' | 'CREDIT';
 export type OmsCodStatus = 'pending' | 'collected' | 'remitted' | 'settled';
@@ -532,6 +533,21 @@ export interface OmsShipmentMovementEvent {
   color?: 'default' | 'info' | 'success' | 'error' | 'warning';
   code?: string | null;
   source?: 'carrier' | 'emdad';
+  /** M1-01b (D-127): the EMDAD label of the entry. The raw carrier text stays in `originalDescription`. */
+  labelKey?: string;
+  labelAr?: string;
+  labelEn?: string;
+  /** Where the entry came from: the carrier, a staff member, or the store-only catch-up sync. */
+  sourceKind?: 'carrier' | 'staff' | 'catchup';
+  /** Stored but never applied to the order (carrier switch off, order switch off, catch-up sync). */
+  recordedOnly?: boolean;
+}
+
+/** One built-in label a staff member can pick for a movement entry (the server owns the list). */
+export interface OmsStaffMovementLabel {
+  key: string;
+  ar: string;
+  en: string;
 }
 
 export interface OmsShippingMovementResult {
@@ -548,6 +564,9 @@ export interface OmsShippingMovementResult {
   lookupState?: 'ok' | 'not_found' | 'error' | null;
   shipmentState?: 'active' | 'cancelled' | 'superseded' | null;
   cancellationUnconfirmed?: boolean;
+  /** M1-01b: true when this user may add a staff movement entry now (after dispatch, not read-only). */
+  canAddEntry?: boolean;
+  staffLabels?: OmsStaffMovementLabel[];
 }
 
 export interface OmsOrderEvent {
@@ -1319,6 +1338,13 @@ export const OmsApi = {
   },
 
   /** M1-01 (D-127): records a failed attempt (a movement entry); the status stays Out for delivery. */
+  /** M1-01b (D-127): a staff entry in the movement log. The order status never changes. */
+  addMovementEntry(id: string, labelKey: string, comment?: string) {
+    return api
+      .post<OmsOrderDetail>(`/oms/orders/${id}/movement-entries`, movementEntryBody(labelKey, comment))
+      .then((r) => r.data);
+  },
+
   recordFailedAttempt(id: string, comment?: string) {
     return api
       .post<OmsOrderDetail>(`/oms/orders/${id}/failed-delivery`, failedAttemptBody(comment))

@@ -1,10 +1,17 @@
 import { useEffect, useState, type ReactElement } from 'react';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { OmsApi, type OmsOrderDetail, type OmsShipmentMovementEvent } from '../../api/oms';
 import { QK } from '../../constants/query-keys';
+import {
+  movementEventLabel,
+  movementRawCarrierText,
+  movementSourceLabel,
+  movementStaffComment,
+} from '../../lib/oms-movement-entry';
 import { useToast } from '../ToastProvider';
 import { useWmsTranslation } from '../../lib/ui-i18n';
+import { AddMovementEntryModal } from './AddMovementEntryModal';
 
 type Props = {
   order: OmsOrderDetail;
@@ -72,11 +79,102 @@ function getCardClasses(color?: string): {
   }
 }
 
+/**
+ * One line of the movement log. M1-01b (D-127): the EMDAD label is the title; the carrier's own text
+ * is shown small and muted (carrier entries only); a staff comment is marked "Staff only"; an entry
+ * that was stored but never applied to the order carries a "Not applied" tag.
+ */
+function MovementEventRow({
+  event,
+  isArabic,
+  latest = false,
+}: {
+  event: OmsShipmentMovementEvent;
+  isArabic: boolean;
+  latest?: boolean;
+}): ReactElement {
+  const { date, time } = formatEventDateTime(event.timestamp, isArabic);
+  const styling = getCardClasses(event.color);
+  const raw = movementRawCarrierText(event);
+  const staffComment = movementStaffComment(event);
+  const carrierNote = !staffComment && event.notes ? event.notes : null;
+  return (
+    <div
+      className="flex flex-col sm:flex-row sm:items-center gap-3 sm:gap-5"
+      data-testid="movement-entry"
+    >
+      <div className="flex sm:flex-col items-baseline sm:items-end justify-between sm:justify-center gap-2 sm:gap-0.5 sm:w-28 shrink-0 text-xs tabular-nums text-text-muted">
+        <span className="font-semibold text-text-strong">{date}</span>
+        <span className="text-[11px] opacity-80">{time}</span>
+      </div>
+
+      <div className={`flex-1 rounded-xl border p-3.5 sm:p-4 transition-all shadow-xs ${styling.card}`}>
+        <div className="flex items-start justify-between gap-3">
+          <div className="space-y-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <p className="text-sm font-semibold leading-snug tracking-tight" data-testid="movement-label">
+                {movementEventLabel(event, isArabic)}
+              </p>
+              <span
+                className="rounded bg-slate-200/80 dark:bg-slate-700 px-1.5 py-0.5 text-[10px] font-medium text-slate-700 dark:text-slate-300"
+                data-testid="movement-source"
+              >
+                {movementSourceLabel(event, isArabic)}
+              </span>
+              {event.recordedOnly ? (
+                <span
+                  className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-900 dark:bg-amber-900/50 dark:text-amber-100"
+                  data-testid="movement-not-applied"
+                  title={
+                    isArabic
+                      ? 'سُجلت فقط ولم تُطبق على الطلب.'
+                      : 'Stored for staff only. It was not applied to the order.'
+                  }
+                >
+                  {isArabic ? 'غير مطبّقة' : 'Not applied'}
+                </span>
+              ) : null}
+            </div>
+            {raw ? (
+              <p className="text-[11px] leading-snug text-text-muted" data-testid="movement-raw">
+                {raw}
+              </p>
+            ) : null}
+            {staffComment ? (
+              <p className="text-xs leading-relaxed" data-testid="movement-staff-comment">
+                <span className="me-1 rounded bg-black/5 px-1 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-text-muted dark:bg-white/10">
+                  {isArabic ? 'للموظفين فقط' : 'Staff only'}
+                </span>
+                {staffComment}
+              </p>
+            ) : null}
+            {carrierNote ? <p className="text-xs opacity-85 leading-relaxed">{carrierNote}</p> : null}
+            {event.location && (
+              <div className="flex items-center gap-1.5 pt-1 text-xs opacity-90">
+                <i className="fa-solid fa-location-dot text-[11px] text-rose-500 dark:text-rose-400 shrink-0" aria-hidden="true" />
+                <span className="font-medium">{event.location}</span>
+              </div>
+            )}
+          </div>
+
+          {latest && (
+            <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-white/80 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-text-strong shadow-xs dark:bg-surface-panel/80">
+              <span className={`h-1.5 w-1.5 rounded-full ${styling.dot}`} />
+              {isArabic ? 'الأحدث' : 'Latest'}
+            </span>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export function OmsShipmentMovementPanel({ order }: Props): ReactElement {
   const { isArabic } = useWmsTranslation();
   const toast = useToast();
   const queryClient = useQueryClient();
   const [copied, setCopied] = useState(false);
+  const [addEntryOpen, setAddEntryOpen] = useState(false);
 
   const { data, isLoading, isError, refetch, isFetching } = useQuery({
     queryKey: ['oms-shipping-movement', order.id],
@@ -99,6 +197,20 @@ export function OmsShipmentMovementPanel({ order }: Props): ReactElement {
   const events = data?.events || [];
   const errorMessage = data?.error;
   const infoMessage = data?.message;
+
+  // M1-01b (D-127): the server says whether this user may add a staff entry to this order now.
+  const canAddEntry = Boolean(data?.canAddEntry) && (data?.staffLabels?.length ?? 0) > 0;
+  const addEntryMut = useMutation({
+    mutationFn: (input: { labelKey: string; comment: string }) =>
+      OmsApi.addMovementEntry(order.id, input.labelKey, input.comment),
+    onSuccess: () => {
+      toast.success(isArabic ? 'تمت إضافة الحركة' : 'Movement entry added');
+      setAddEntryOpen(false);
+      void refetch();
+      void queryClient.invalidateQueries({ queryKey: [...QK.omsOrders, order.id] });
+    },
+    onError: (e: Error) => toast.error(e.message),
+  });
 
   const copyAwb = () => {
     if (!awb) return;
@@ -154,8 +266,19 @@ export function OmsShipmentMovementPanel({ order }: Props): ReactElement {
           </div>
         </div>
 
-        {/* Action button */}
+        {/* Action buttons */}
         <div className="flex items-center gap-2">
+          {canAddEntry ? (
+            <button
+              type="button"
+              onClick={() => setAddEntryOpen(true)}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-border-default bg-surface-card px-3 py-1.5 text-xs font-medium text-text-subtle transition-all hover:bg-surface-hover hover:text-text-strong"
+              data-testid="add-movement-entry-button"
+            >
+              <i className="fa-solid fa-plus text-[11px]" aria-hidden="true" />
+              <span>{isArabic ? 'إضافة حركة' : 'Add movement entry'}</span>
+            </button>
+          ) : null}
           <button
             type="button"
             onClick={() => refetch()}
@@ -210,45 +333,9 @@ export function OmsShipmentMovementPanel({ order }: Props): ReactElement {
             </div>
             {events.length > 0 ? (
               <div className="space-y-3">
-                {events.map((event: OmsShipmentMovementEvent, idx: number) => {
-                  const { date, time } = formatEventDateTime(event.timestamp, isArabic);
-                  const styling = getCardClasses(event.color);
-                  return (
-                    <div key={`${event.timestamp}-${idx}`} className="flex flex-col sm:flex-row sm:items-center gap-3 sm:gap-5">
-                      <div className="flex sm:flex-col items-baseline sm:items-end justify-between sm:justify-center gap-2 sm:gap-0.5 sm:w-28 shrink-0 text-xs tabular-nums text-text-muted">
-                        <span className="font-semibold text-text-strong">{date}</span>
-                        <span className="text-[11px] opacity-80">{time}</span>
-                      </div>
-                      <div className={`flex-1 rounded-xl border p-3.5 sm:p-4 ${styling.card}`}>
-                        <div className="flex items-start justify-between gap-3">
-                          <div className="space-y-1">
-                            <div className="flex flex-wrap items-center gap-2">
-                              <p className="text-sm font-semibold leading-snug tracking-tight">{event.title}</p>
-                              {event.source === 'emdad' ? (
-                                <span className="rounded bg-slate-200/80 dark:bg-slate-700 px-1.5 py-0.5 text-[10px] font-medium text-slate-700 dark:text-slate-300">
-                                  {isArabic ? 'إجراء داخلي (إمداد)' : 'Emdad Internal'}
-                                </span>
-                              ) : event.code && event.code !== event.title ? (
-                                <span className="rounded bg-black/5 dark:bg-white/10 px-1.5 py-0.5 text-[10px] font-mono font-medium text-text-muted">
-                                  {event.code}
-                                </span>
-                              ) : null}
-                            </div>
-                            {event.notes && (
-                              <p className="text-xs opacity-85 leading-relaxed">{event.notes}</p>
-                            )}
-                            {event.location && (
-                              <div className="flex items-center gap-1.5 pt-1 text-xs opacity-90">
-                                <i className="fa-solid fa-location-dot text-[11px] text-rose-500 dark:text-rose-400 shrink-0" aria-hidden="true" />
-                                <span className="font-medium">{event.location}</span>
-                              </div>
-                            )}
-                          </div>
-                        </div>
-                      </div>
-                    </div>
-                  );
-                })}
+                {events.map((event: OmsShipmentMovementEvent, idx: number) => (
+                  <MovementEventRow key={`${event.timestamp}-${idx}`} event={event} isArabic={isArabic} />
+                ))}
               </div>
             ) : null}
           </div>
@@ -318,69 +405,27 @@ export function OmsShipmentMovementPanel({ order }: Props): ReactElement {
           </div>
         ) : (
           <div className="space-y-3">
-            {events.map((event: OmsShipmentMovementEvent, idx: number) => {
-              const { date, time } = formatEventDateTime(event.timestamp, isArabic);
-              const styling = getCardClasses(event.color);
-
-              return (
-                <div
-                  key={`${event.timestamp}-${idx}`}
-                  className="flex flex-col sm:flex-row sm:items-center gap-3 sm:gap-5"
-                >
-                  {/* Timestamp side */}
-                  <div className="flex sm:flex-col items-baseline sm:items-end justify-between sm:justify-center gap-2 sm:gap-0.5 sm:w-28 shrink-0 text-xs tabular-nums text-text-muted">
-                    <span className="font-semibold text-text-strong">{date}</span>
-                    <span className="text-[11px] opacity-80">{time}</span>
-                  </div>
-
-                  {/* Movement card */}
-                  <div
-                    className={`flex-1 rounded-xl border p-3.5 sm:p-4 transition-all shadow-xs ${styling.card}`}
-                  >
-                    <div className="flex items-start justify-between gap-3">
-                      <div className="space-y-1">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <p className="text-sm font-semibold leading-snug tracking-tight">
-                            {event.title}
-                          </p>
-                          {event.source === 'emdad' ? (
-                            <span className="rounded bg-slate-200/80 dark:bg-slate-700 px-1.5 py-0.5 text-[10px] font-medium text-slate-700 dark:text-slate-300">
-                              {isArabic ? 'إجراء داخلي (إمداد)' : 'Emdad Internal'}
-                            </span>
-                          ) : event.code && event.code !== event.title ? (
-                            <span className="rounded bg-black/5 dark:bg-white/10 px-1.5 py-0.5 text-[10px] font-mono font-medium text-text-muted">
-                              {event.code}
-                            </span>
-                          ) : null}
-                        </div>
-                        {event.notes && (
-                          <p className="text-xs opacity-85 leading-relaxed">
-                            {event.notes}
-                          </p>
-                        )}
-                        {event.location && (
-                          <div className="flex items-center gap-1.5 pt-1 text-xs opacity-90">
-                            <i className="fa-solid fa-location-dot text-[11px] text-rose-500 dark:text-rose-400 shrink-0" aria-hidden="true" />
-                            <span className="font-medium">{event.location}</span>
-                          </div>
-                        )}
-                      </div>
-
-                      {/* Small status tag for prominent steps if applicable */}
-                      {idx === 0 && (
-                        <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-white/80 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-text-strong shadow-xs dark:bg-surface-panel/80">
-                          <span className={`h-1.5 w-1.5 rounded-full ${styling.dot}`} />
-                          {isArabic ? 'الأحدث' : 'Latest'}
-                        </span>
-                      )}
-                    </div>
-                  </div>
-                </div>
-              );
-            })}
+            {events.map((event: OmsShipmentMovementEvent, idx: number) => (
+              <MovementEventRow
+                key={`${event.timestamp}-${idx}`}
+                event={event}
+                isArabic={isArabic}
+                latest={idx === 0}
+              />
+            ))}
           </div>
         )}
       </div>
+      {canAddEntry ? (
+        <AddMovementEntryModal
+          open={addEntryOpen}
+          labels={data?.staffLabels ?? []}
+          busy={addEntryMut.isPending}
+          isArabic={isArabic}
+          onClose={() => setAddEntryOpen(false)}
+          onConfirm={(labelKey, comment) => addEntryMut.mutate({ labelKey, comment })}
+        />
+      ) : null}
     </section>
   );
 }

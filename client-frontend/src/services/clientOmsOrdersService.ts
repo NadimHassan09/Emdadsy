@@ -265,6 +265,10 @@ export type ClientShipmentMovementEvent = {
   color?: 'default' | 'info' | 'success' | 'error' | 'warning';
   code?: string | null;
   source?: 'carrier' | 'emdad';
+  /** M1-01b (D-127): the EMDAD label. `title` holds the Arabic label; nothing else of the entry is shown. */
+  labelKey?: string;
+  labelAr?: string;
+  labelEn?: string;
 };
 
 export type ClientOmsShippingMovementResult = {

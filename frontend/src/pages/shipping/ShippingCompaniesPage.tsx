@@ -13,6 +13,7 @@ import {
 import { useAuth } from '../../auth/AuthContext';
 import { Button } from '../../components/Button';
 import { ConfirmModal } from '../../components/ConfirmModal';
+import { CarrierWebhookSwitch } from '../../components/shipping/CarrierWebhookSwitch';
 import { TextField } from '../../components/TextField';
 import { useToast } from '../../components/ToastProvider';
 import { QK } from '../../constants/query-keys';
@@ -133,7 +134,7 @@ function ProviderCard({
 }) {
   const toast = useToast();
   const queryClient = useQueryClient();
-  const { t } = useWmsTranslation();
+  const { t, isArabic } = useWmsTranslation();
 
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
@@ -457,6 +458,11 @@ function ProviderCard({
                       ])}
           </p>
         </div>
+      ) : null}
+
+      {/* M1-01b (FIN-0220): the per-carrier "Webhook updates" switch. */}
+      {provider.supportsWebhooks ? (
+        <CarrierWebhookSwitch provider={provider} canMutate={canMutate} isArabic={isArabic} />
       ) : null}
 
       {canMutate && isSila ? (

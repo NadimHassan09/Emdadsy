@@ -2,6 +2,7 @@ import type { ReactElement } from 'react';
 
 import { Card } from '@ds';
 
+import { clientTimelineMovementText } from '../lib/client-movement-label';
 import { isClientArabic } from '../lib/client-ui-language';
 import type { ClientOmsOrderDetail, ClientOmsOrderEvent } from '../services/clientOmsOrdersService';
 
@@ -305,7 +306,7 @@ export function ClientOrderTrackingPanel({ order }: Props): ReactElement {
                     {/* D-127: a failed attempt shows its label only; the staff comment is internal. */}
                     {ev.eventType === 'order.failed_attempt'
                       ? label('Failed attempt')
-                      : ev.eventType.replace(/\./g, ' ')}
+                      : clientTimelineMovementText(ev, isArabic) ?? ev.eventType.replace(/\./g, ' ')}
                   </span>
                   <time
                     className="text-xs tabular-nums text-[var(--text-muted)]"

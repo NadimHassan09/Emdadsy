@@ -8,6 +8,7 @@ import {
 } from '../services/clientOmsOrdersService';
 import { Card } from '@ds';
 import { clientVisibleMovementNotes } from '../lib/client-oms-failed-attempt';
+import { clientMovementTitle, isLabelOnlyMovement } from '../lib/client-movement-label';
 import { isClientArabic } from '../lib/client-ui-language';
 
 function formatEventDateTime(isoString: string, isArabic: boolean): { date: string; time: string } {
@@ -90,7 +91,9 @@ export function ClientShipmentMovementPanel({ order }: Props): ReactElement {
   const events = data?.events || [];
   const errorMessage = data?.error;
   const infoMessage = data?.message;
-  const statusLabel = data?.statusLabel;
+  // M1-01b (D-127): the headline is the latest EMDAD label in the portal language, never carrier wording.
+  const statusLabel =
+    events.length > 0 && isLabelOnlyMovement(events[0]) ? clientMovementTitle(events[0], isArabic) : data?.statusLabel;
   const historical = data?.shipmentState === 'cancelled' || data?.shipmentState === 'superseded';
   const cancellationUnconfirmed =
     Boolean(data?.cancellationUnconfirmed) || data?.lookupState === 'not_found';
@@ -195,7 +198,9 @@ export function ClientShipmentMovementPanel({ order }: Props): ReactElement {
                   <div className={`rounded-lg border px-3 py-2 ${tones.card}`}>
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="flex items-center gap-1.5">
-                        <span className="text-sm font-semibold">{event.title}</span>
+                        <span className="text-sm font-semibold" data-testid="client-movement-label">
+                          {clientMovementTitle(event, isArabic)}
+                        </span>
                         {event.source === 'emdad' && (
                           <span className="rounded bg-slate-200/80 dark:bg-slate-700 px-1.5 py-0.5 text-[10px] font-medium text-slate-700 dark:text-slate-300">
                             {isArabic ? 'إجراء داخلي' : 'Internal'}
@@ -206,7 +211,7 @@ export function ClientShipmentMovementPanel({ order }: Props): ReactElement {
                         {date} · {time}
                       </span>
                     </div>
-                    {event.location ? (
+                    {!isLabelOnlyMovement(event) && event.location ? (
                       <p className="mt-1 text-xs opacity-80">{event.location}</p>
                     ) : null}
                     {clientVisibleMovementNotes(event) ? (

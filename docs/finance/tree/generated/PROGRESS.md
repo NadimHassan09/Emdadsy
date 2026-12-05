@@ -5,11 +5,11 @@
 | Status | Leaves | All nodes |
 | --- | --- | --- |
 | proposed | 0 | 2 |
-| analysing | 2 | 2 |
+| analysing | 0 | 0 |
 | needs-decision | 0 | 0 |
 | ready | 0 | 0 |
 | in-progress | 0 | 0 |
-| done | 136 | 154 |
+| done | 138 | 156 |
 | dropped | 6 | 7 |
 | **total** | **144** | **165** |
 
@@ -29,7 +29,7 @@ _None._
 
 _None._
 
-## Done (154)
+## Done (156)
 
 - FIN-0001 Foundations: access, money rules, audit, test harness
 - FIN-0002 Finance permissions enforced by the backend
@@ -172,6 +172,8 @@ _None._
 - FIN-0203 Carrier documentation read for all five carriers
 - FIN-0207 Fatih and Sena status mappings keep pickup and problem outcomes
 - FIN-0208 Carrier corrections of Delivered are applied through the normal lifecycle
+- FIN-0219 Carrier status polling removed; webhooks only
+- FIN-0220 Disable webhooks for a whole carrier from the Carriers page
 - FIN-0209 Per-shipment switch to stop carrier updates
 - FIN-0205 Sila status vocabulary matches the official list
 - FIN-0206 Babel deleteShipment available for the optional carrier cancel

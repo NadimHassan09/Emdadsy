@@ -54,6 +54,7 @@ import { m6Cases } from './finance-m6.cases';
 import { m7Cases } from './finance-m7.cases';
 import { m102Cases } from './finance-m1-02.cases';
 import { m101Cases } from './finance-m1-01.cases';
+import { m101bCases } from './finance-m1-01b.cases';
 
 const prisma = new PrismaClient();
 
@@ -880,6 +881,8 @@ const cases = [
   ...m102Cases(prisma),
   // M1-01 (D-127): dispatch and revert land on Out for delivery; a failed attempt is a movement entry.
   ...m101Cases(prisma),
+  // M1-01b (D-127): movement labels, staff entries, the per-carrier webhook switch, store-only polling.
+  ...m101bCases(prisma),
   // Milestone 16: end-to-end scenarios over HTTP (boots the whole application; keep last).
   ...m16Cases(prisma),
 ];

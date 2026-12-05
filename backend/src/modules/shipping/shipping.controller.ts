@@ -6,6 +6,7 @@ import {
   Get,
   NotFoundException,
   Param,
+  Patch,
   Post,
   Put,
   Query,
@@ -45,6 +46,8 @@ import { ShippingService } from './shipping.service';
 import { ShippingFeeService } from './shipping-fee.service';
 import { ShippingTrackingService } from './shipping-tracking.service';
 import { ShippingProviderRegistry } from './shipping-provider.registry';
+import { CarrierEventsService } from './carrier-events.service';
+import { SetProviderWebhooksDto } from './dto/carrier-events.dto';
 
 class ResolveBabelNeighbourhoodDto {
   @Type(() => Number)
@@ -72,6 +75,7 @@ export class ShippingController {
     private readonly tracking: ShippingTrackingService,
     private readonly registry: ShippingProviderRegistry,
     private readonly fees: ShippingFeeService,
+    private readonly carrierEvents: CarrierEventsService,
   ) {}
 
   @Get('orders/:omsOrderId/carrier-costs')
@@ -82,6 +86,19 @@ export class ShippingController {
   @Get('providers')
   listProviders() {
     return this.shipping.listProviders();
+  }
+
+  /**
+   * M1-01b (FIN-0220, D-023): the per-carrier "Webhook updates" switch. super_admin and wh_manager only
+   * (checked in the service), reason 3 to 500 characters, audited.
+   */
+  @Patch('providers/:code/webhooks')
+  setProviderWebhooks(
+    @Param('code') code: string,
+    @Body() body: SetProviderWebhooksDto,
+    @CurrentUser() user: AuthPrincipal,
+  ) {
+    return this.carrierEvents.setProviderWebhooks(code, user, body ?? {});
   }
 
   @Get('fx')

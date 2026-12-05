@@ -22,6 +22,7 @@ import {
   ShippingCancelResult,
   ShippingCredentials,
   ShippingProvider,
+  UnifiedShipmentMovementEvent,
 } from './shipping-provider.interface';
 import { ShippingProviderRegistry } from './shipping-provider.registry';
 import { ShippingAutoReturnService } from './shipping-auto-return.service';
@@ -66,6 +67,14 @@ import {
   classifyCarrierEvent,
 } from './carrier-event-classification';
 import { notifyCarrierEventFlag } from './carrier-updates-switch';
+import {
+  MOVEMENT_ROW_SELECT,
+  ROW_STATUS_CARRIER_DISABLED,
+  ROW_STATUS_STORE_ONLY,
+  labelLiveEvents,
+  mergeStoredRows,
+  type MovementRow,
+} from './movement-events';
 import { isDeletedByUsMeta } from './babel-delete-shipment';
 import {
   inactiveShipmentState,
@@ -142,6 +151,20 @@ export class ShippingTrackingService {
   ) {}
 
   /**
+   * M1-01b (FIN-0220, D-023): false-safe read of the per-carrier "Webhook updates" switch.
+   * No row / no value counts as ON (existing carriers stay on).
+   */
+  async isCarrierWebhookDisabled(providerCode: string | null | undefined): Promise<boolean> {
+    const code = (providerCode ?? '').trim();
+    if (!code) return false;
+    const row = await this.prisma.shippingProvider?.findUnique?.({
+      where: { code },
+      select: { webhooksEnabled: true },
+    });
+    return row?.webhooksEnabled === false;
+  }
+
+  /**
    * Processes a normalized tracking event idempotently, updates OMS and Outbound order
    * statuses safely, prevents status regression, and triggers automated returns if applicable.
    */
@@ -169,7 +192,13 @@ export class ShippingTrackingService {
       select: { id: true, status: true },
     });
 
-    if (existingEvent && existingEvent.status === 'processed') {
+    // M1-01b (D-127.1/.2): a poll / catch-up event is stored once; the same poll answer is not stored again.
+    const isPollEvent = event.sourceType === 'poll' || event.costSource === 'poll';
+    if (
+      existingEvent &&
+      (existingEvent.status === 'processed' ||
+        (isPollEvent && existingEvent.status === ROW_STATUS_STORE_ONLY))
+    ) {
       this.logger.log(`Skipping duplicate tracking event for awb=${event.awb}, type=${event.eventType}`);
       return { success: true, action: 'skipped_duplicate' };
     }
@@ -335,6 +364,17 @@ export class ShippingTrackingService {
       });
     }
 
+    // M1-01b (D-127, FIN-0220): the per-carrier switch. While it is off, this carrier's events are
+    // stored and shown in the movement log, never applied. Turning it on does not replay them.
+    if (await this.isCarrierWebhookDisabled(event.providerCode)) {
+      return recordOnly({
+        status: ROW_STATUS_CARRIER_DISABLED,
+        actionTaken: 'carrier_webhooks_disabled_recorded',
+        flag: false,
+        message: 'Webhook updates are switched off for this carrier; the event was recorded only.',
+      });
+    }
+
     if (lookupNotFound) {
       return this.persistUnconfirmedProviderLookup({
         event,
@@ -345,6 +385,18 @@ export class ShippingTrackingService {
         rawPayload,
         classification,
         classificationReason,
+      });
+    }
+
+    // M1-01b (D-127.1/.2): NO polling changes anything. A poll / catch-up event (Delivery Joud has no
+    // webhook; Sila's twice-daily sync; the manual refresh button) is stored for staff and never applied:
+    // no status, outbound, COD or return change, no carrier cost, no notification.
+    if (isPollEvent) {
+      return recordOnly({
+        status: ROW_STATUS_STORE_ONLY,
+        actionTaken: 'poll_stored_only',
+        flag: false,
+        message: 'Polled events are stored in the movement log only; they never change the order.',
       });
     }
 
@@ -758,24 +810,11 @@ export class ShippingTrackingService {
   }): Promise<ShipmentTrackingResult> {
     const { shipment, providerName } = params;
     const shipmentState = inactiveShipmentState(shipment);
-    const events = await this.prisma.carrierShipmentEvent.findMany({
+    const rows = await this.prisma.carrierShipmentEvent.findMany({
       where: { carrierShipmentId: shipment.id },
       orderBy: { createdAt: 'desc' },
       take: 50,
-      select: {
-        createdAt: true,
-        processedAt: true,
-        eventTimestamp: true,
-        eventType: true,
-        normalizedStatus: true,
-        originalCarrierStatus: true,
-        eventDescription: true,
-        locationText: true,
-        notes: true,
-        sourceType: true,
-        isCarrierEvent: true,
-        awb: true,
-      },
+      select: MOVEMENT_ROW_SELECT,
     });
     const awb = (shipment.trackingNumber || shipment.externalAwb || '').trim();
     const historical =
@@ -786,21 +825,47 @@ export class ShippingTrackingService {
       providerCode: shipment.providerCode || 'UNKNOWN',
       providerName: providerName || shipment.providerCode || 'Carrier',
       awb,
-      events: events.map((row) => ({
-        timestamp: (row.eventTimestamp || row.processedAt || row.createdAt).toISOString(),
-        title: row.eventDescription || row.originalCarrierStatus || row.eventType,
-        originalDescription: row.eventDescription || row.originalCarrierStatus || null,
-        location: row.locationText || null,
-        notes: row.notes || row.normalizedStatus,
-        color: shipmentState === 'superseded' ? 'warning' : 'info',
-        code: row.originalCarrierStatus || row.normalizedStatus,
-        source: row.isCarrierEvent ? ('carrier' as const) : ('emdad' as const),
-      })),
+      // M1-01b (D-127): every row carries its EMDAD label; not-applied rows are marked.
+      events: mergeStoredRows([], rows as MovementRow[], {
+        shipmentSuperseded: shipmentState === 'superseded',
+        forLocalShipment: true,
+      }),
       shipmentState,
       lookupState: 'ok',
       cancellationUnconfirmed: false,
       message: historical,
     };
+  }
+
+  /**
+   * M1-01b (D-127): the order's movement log = the carrier timeline (live, or empty) + every stored row
+   * of the order: staff entries (also for manual own-driver shipping, which has no carrier shipment),
+   * store-only catch-up events and events received while a switch was off. Safe to call on a result
+   * that already merged the shipment's rows (rows are recognised by id).
+   */
+  async withStoredOrderMovement<T extends { events?: UnifiedShipmentMovementEvent[]; providerCode?: string | null }>(
+    result: T,
+    params: { omsOrderId: string; shipmentId?: string | null; providerCode?: string | null },
+  ): Promise<T> {
+    const rows = await this.prisma.carrierShipmentEvent.findMany({
+      where: {
+        status: { notIn: ['unmatched_awb', 'ignored_superseded'] },
+        OR: [
+          {
+            omsOrderId: params.omsOrderId,
+            ...(params.shipmentId
+              ? { OR: [{ carrierShipmentId: params.shipmentId }, { carrierShipmentId: null }] }
+              : { carrierShipmentId: null }),
+          },
+          ...(params.shipmentId ? [{ carrierShipmentId: params.shipmentId }] : []),
+        ],
+      },
+      orderBy: { createdAt: 'desc' },
+      take: 100,
+      select: MOVEMENT_ROW_SELECT,
+    });
+    const live = labelLiveEvents(params.providerCode ?? result.providerCode, [...(result.events ?? [])]);
+    return { ...result, events: mergeStoredRows(live, rows as MovementRow[]) };
   }
 
   /**
@@ -905,7 +970,8 @@ export class ShippingTrackingService {
   }
 
   /**
-   * Polls live tracking status for an active shipment by AWB and updates the system.
+   * Polls live tracking status for an active shipment by AWB and STORES it in the movement log.
+   * M1-01b (D-127.1): polling never changes an order; only an enabled webhook or staff do.
    */
   async syncShipmentByAwb(
     awb: string,
@@ -934,6 +1000,11 @@ export class ShippingTrackingService {
       return { success: false, message: 'Carrier updates are stopped for this order.' };
     }
 
+    // M1-01b (FIN-0220): a carrier whose "Webhook updates" switch is off is not polled either.
+    if ((shipment.provider as { webhooksEnabled?: boolean } | null)?.webhooksEnabled === false) {
+      return { success: false, message: 'Webhook updates are switched off for this carrier.' };
+    }
+
     const code = providerCode || shipment.providerCode;
     const adapter = this.registry.get(code);
     if (!adapter || !adapter.pollTracking) {
@@ -955,6 +1026,8 @@ export class ShippingTrackingService {
       return { success: false, message: 'No new tracking information returned by provider.' };
     }
     trackingEvent.costSource = 'poll';
+    // M1-01b (D-127.1): a poll is store-only. processTrackingEvent stores it and never applies it.
+    trackingEvent.sourceType = 'poll';
 
     const result = await this.processTrackingEvent(trackingEvent);
     return {
@@ -2201,65 +2274,17 @@ export class ShippingTrackingService {
         },
       });
     }
-    let mergedEvents = [...(safe.events || [])];
+    // M1-01b (D-127): one label per event (movement-labels.ts), and the stored rows (staff entries,
+    // store-only events, events received while a switch was off) merged in once.
+    let mergedEvents = labelLiveEvents(code, [...(safe.events || [])]);
     if (shipment?.id) {
-      const storedEvents = await this.prisma.carrierShipmentEvent.findMany({
+      const storedRows = await this.prisma.carrierShipmentEvent.findMany({
         where: { carrierShipmentId: shipment.id },
         orderBy: { createdAt: 'desc' },
         take: 50,
-        select: {
-          createdAt: true,
-          processedAt: true,
-          eventTimestamp: true,
-          eventType: true,
-          normalizedStatus: true,
-          originalCarrierStatus: true,
-          eventDescription: true,
-          locationText: true,
-          notes: true,
-          sourceType: true,
-          isCarrierEvent: true,
-        },
+        select: MOVEMENT_ROW_SELECT,
       });
-
-      for (const row of storedEvents) {
-        const ts = (row.eventTimestamp || row.processedAt || row.createdAt).toISOString();
-        const code = row.originalCarrierStatus || row.eventType || '';
-        const title = row.eventDescription || row.originalCarrierStatus || row.eventType;
-
-        const isDuplicate = mergedEvents.some((existing) => {
-          const t1 = new Date(existing.timestamp).getTime();
-          const t2 = new Date(ts).getTime();
-          const timeClose = Math.abs(t1 - t2) < 60000;
-          const sameStatus =
-            (existing.code || '').toLowerCase() === code.toLowerCase() ||
-            existing.title.trim() === title.trim();
-          return timeClose && sameStatus;
-        });
-
-        if (!isDuplicate) {
-          mergedEvents.push({
-            timestamp: ts,
-            title,
-            originalDescription: row.eventDescription || row.originalCarrierStatus || null,
-            location: row.locationText || null,
-            notes: row.notes || null,
-            color:
-              row.normalizedStatus === 'delivered'
-                ? 'success'
-                : row.normalizedStatus === 'cancelled' || row.normalizedStatus === 'delivery_failed'
-                  ? 'error'
-                  : row.normalizedStatus === 'returning_to_sender' ||
-                      row.normalizedStatus === 'returned_to_sender'
-                    ? 'warning'
-                    : 'info',
-            code,
-            source: row.isCarrierEvent ? ('carrier' as const) : ('emdad' as const),
-          });
-        }
-      }
-
-      mergedEvents.sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime());
+      mergedEvents = mergeStoredRows(mergedEvents, storedRows as MovementRow[]);
     }
 
     return {

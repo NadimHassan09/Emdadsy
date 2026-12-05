@@ -17,3 +17,13 @@ export class ReviewCarrierEventDto {
   @MaxLength(500)
   note?: string;
 }
+
+/** M1-01b (FIN-0220): switch one carrier's webhook updates on or off. The reason length is checked in the service. */
+export class SetProviderWebhooksDto {
+  @IsBoolean()
+  enabled!: boolean;
+
+  @IsString()
+  @MaxLength(500)
+  reason!: string;
+}

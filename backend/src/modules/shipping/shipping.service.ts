@@ -87,6 +87,8 @@ export type ShippingProviderAdminView = {
   lastErrorSafe: string | null;
   webhookRegistered: boolean;
   supportsWebhooks: boolean;
+  /** M1-01b (FIN-0220): the per-carrier "Webhook updates" switch. Off = webhooks stored, never applied. */
+  webhooksEnabled: boolean;
 };
 
 function maskUsername(username: string | null | undefined): string | null {
@@ -2098,6 +2100,7 @@ export class ShippingService implements OnModuleInit {
       lastErrorSafe: conn?.lastErrorSafe ?? null,
       webhookRegistered: Boolean(conn?.webhookSecret?.trim()),
       supportsWebhooks: Boolean(adapter?.capabilities?.supportsWebhooks),
+      webhooksEnabled: provider.webhooksEnabled !== false,
     };
   }
 

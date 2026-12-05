@@ -101,6 +101,7 @@ import { resolveOpenMissingValue } from '../finance/missing-values/missing-value
 import { FINANCE_AUDIT_ACTIONS, recordFinanceAudit } from '../../common/finance/finance-audit';
 import { ShippingService } from '../shipping/shipping.service';
 import { ShippingTrackingService } from '../shipping/shipping-tracking.service';
+import type { UnifiedShipmentMovementEvent } from '../shipping/shipping-provider.interface';
 import { ShippingAutoReturnService } from '../shipping/shipping-auto-return.service';
 import { SILA_SY_CODE } from '../shipping/shipping.constants';
 import {
@@ -108,6 +109,12 @@ import {
   FAILED_ATTEMPT_NORMALIZED_STATUS,
   recordMovementEntryInTx,
 } from '../shipping/movement-entries';
+import {
+  STAFF_ENTRY_EVENT_TYPE,
+  STAFF_MOVEMENT_LABELS,
+  isStaffMovementLabelKey,
+  staffMovementLabel,
+} from '../shipping/movement-labels';
 import {
   ACTIVE_CARRIER_SHIPMENT_WHERE,
   isAwbPendingReassignment,
@@ -177,6 +184,17 @@ const FAILED_ATTEMPT_ALLOWED_STATUSES: ReadonlySet<OmsOrderStatus> = new Set([
   OmsOrderStatus.failed_delivery,
 ]);
 
+/**
+ * M1-01b (D-127): a staff movement entry is allowed only after the order left the warehouse:
+ * Out for delivery (legacy 'shipped' / 'failed_delivery' rows included) or Return pending receipt.
+ */
+const MOVEMENT_ENTRY_ALLOWED_STATUSES: ReadonlySet<OmsOrderStatus> = new Set([
+  OmsOrderStatus.out_for_delivery,
+  OmsOrderStatus.shipped,
+  OmsOrderStatus.failed_delivery,
+  OmsOrderStatus.return_pending_receipt,
+]);
+
 const ORDER_INCLUDE = {
   company: { select: { id: true, name: true } },
   omsReturns: {
@@ -226,8 +244,10 @@ const ORDER_INCLUDE = {
           costFxRateDate: true,
           costUsd: true,
           // Last thing the carrier reported, shown as a quick column in the orders list.
+          // M1-01b (D-127): only an applied event; a stored-only one (switch off, catch-up sync) is
+          // for staff in the movement panel and never reaches the client's "latest movement" column.
           events: {
-            where: { isCarrierEvent: true },
+            where: { isCarrierEvent: true, status: 'processed' },
             orderBy: [{ eventTimestamp: 'desc' as const }, { createdAt: 'desc' as const }],
             take: 1,
             select: {
@@ -1308,6 +1328,7 @@ export class OmsOrdersService {
         companyId: existing.companyId,
         eventType: FAILED_ATTEMPT_EVENT_TYPE,
         normalizedStatus: FAILED_ATTEMPT_NORMALIZED_STATUS,
+        label: staffMovementLabel('failed_attempt')?.ar ?? null,
         comment: note,
         sourceType: 'staff',
         actorId: user.id,
@@ -1328,6 +1349,63 @@ export class OmsOrdersService {
       companyId: existing.companyId,
       reason: 'Auto-cancelled: Field Delivery is not a return.',
     });
+
+    const refreshed = await this.resolveOrder(id, user);
+    return serializeOmsOrder(refreshed);
+  }
+
+  /**
+   * M1-01b (D-127): a staff entry in the shipment-movement log, picked from the built-in labels, with an
+   * optional internal comment (trimmed, at most 500 characters). Also for manual (own-driver) shipping.
+   * It never changes the main status, the outbound, the COD or the returns. `failed_attempt` goes through
+   * the same path as the "Record failed attempt" button.
+   */
+  async addMovementEntry(
+    id: string,
+    user: AuthPrincipal,
+    input: { labelKey: string; comment?: string | null },
+  ) {
+    if (!isStaffMovementLabelKey(input?.labelKey)) {
+      throw new BadRequestException('Choose one of the built-in movement labels.');
+    }
+    if (input.labelKey === 'failed_attempt') {
+      return this.markFailedDelivery(id, user, input.comment ?? undefined);
+    }
+    const existing = await this.resolveOrder(id, user);
+    if (!MOVEMENT_ENTRY_ALLOWED_STATUSES.has(existing.status)) {
+      throw new InvalidStateException('A movement entry can only be added after the order left the warehouse.');
+    }
+    const label = staffMovementLabel(input.labelKey)!;
+    const note = input.comment?.trim().slice(0, 500) || null;
+
+    await withTenantRls(this.prisma, user, async (tx) => {
+      await recordMovementEntryInTx(tx, {
+        omsOrderId: existing.id,
+        companyId: existing.companyId,
+        eventType: STAFF_ENTRY_EVENT_TYPE,
+        // The chosen label key is stored here so the label can be rendered in both portals.
+        normalizedStatus: label.key,
+        label: label.ar,
+        comment: note,
+        sourceType: 'staff',
+        actorId: user.id,
+      });
+      await this.events.record(tx, {
+        omsOrderId: existing.id,
+        outboundOrderId: existing.outboundOrderId ?? undefined,
+        companyId: existing.companyId,
+        eventType: 'order.movement_entry',
+        createdBy: user.id,
+        payload: {
+          labelKey: label.key,
+          labelAr: label.ar,
+          labelEn: label.en,
+          comment: note,
+          actor: { id: user.id, email: user.email ?? null },
+        },
+      });
+    });
+    this.emitOms('order.movement_entry', existing.companyId, existing.id, existing.status);
 
     const refreshed = await this.resolveOrder(id, user);
     return serializeOmsOrder(refreshed);
@@ -1485,11 +1563,33 @@ export class OmsOrdersService {
       },
     });
 
-    if (historicalShipment) {
-      return this.shippingTracking.getLocalShipmentMovement({
-        shipment: historicalShipment,
-        providerName: resolvedName || order.carrier,
+    // M1-01b (D-127): every result also carries the order's stored movement rows (staff entries, store-only
+    // catch-up events, events received while a switch was off), labelled with the EMDAD labels, and
+    // whether this user may add a staff entry. The client service reduces it to labels only.
+    const currentShipmentId = (activeShipment ?? historicalShipment)?.id ?? null;
+    const finish = async <R extends { events?: UnifiedShipmentMovementEvent[]; providerCode?: string | null }>(
+      result: R,
+    ) => {
+      const withRows = await this.shippingTracking.withStoredOrderMovement(result, {
+        omsOrderId: order.id,
+        shipmentId: currentShipmentId,
+        providerCode: providerCode || result.providerCode,
       });
+      const canAddEntry = MOVEMENT_ENTRY_ALLOWED_STATUSES.has(order.status) && user.role !== 'viewer';
+      return {
+        ...withRows,
+        canAddEntry,
+        ...(canAddEntry ? { staffLabels: STAFF_MOVEMENT_LABELS } : {}),
+      };
+    };
+
+    if (historicalShipment) {
+      return finish(
+        await this.shippingTracking.getLocalShipmentMovement({
+          shipment: historicalShipment,
+          providerName: resolvedName || order.carrier,
+        }),
+      );
     }
 
     const awbPending = isAwbPendingReassignment(activeShipment?.rawResultMeta);
@@ -1502,22 +1602,24 @@ export class OmsOrdersService {
     }
 
     if (!lookupAwb) {
-      return {
+      return finish({
         providerCode: providerCode || null,
         providerName: resolvedName || order.carrier || null,
         awb: null,
         awbPending: true,
         isDelivered: order.status === 'delivered' || order.status === 'completed',
-        events: [],
+        events: [] as UnifiedShipmentMovementEvent[],
         message: 'لا توجد بيانات لحركة الشحنة حالياً.',
-      };
+      });
     }
 
-    return this.shippingTracking.getShipmentTrackingHistory({
-      awb: lookupAwb,
-      providerCode,
-      carrierName: resolvedName || order.carrier,
-    });
+    return finish(
+      await this.shippingTracking.getShipmentTrackingHistory({
+        awb: lookupAwb,
+        providerCode,
+        carrierName: resolvedName || order.carrier,
+      }),
+    );
   }
 
   async update(id: string, user: AuthPrincipal, dto: UpdateOmsOrderDto) {

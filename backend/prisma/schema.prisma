@@ -2984,6 +2984,9 @@ model ShippingProvider {
   code      String   @unique
   name      String
   enabled   Boolean  @default(true)
+  /// M1-01b (FIN-0220, D-023): per-carrier "Webhook updates" switch. While false, this carrier's webhooks
+  /// are stored in the movement log but never applied to an order. Existing carriers stay on.
+  webhooksEnabled Boolean @default(true) @map("webhooks_enabled")
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
 

@@ -363,7 +363,8 @@ describe('M2-02a B6/B7 — one query, own client only', () => {
 // PR 2b, not 2a: the tracking panel (getShippingMovement) is Member 1's area until M1-01 merges
 // (docs/issues/README.md, 'Avoiding merge conflicts'). Fails on develop today: a title that is only
 // a carrier name comes back unchanged. Un-skip in PR 2b and switch that code to scrubCarrierNames.
-describe.skip('M2-02a B8 — tracking history uses the same scrubber (PR 2b)', () => {
+// M1-01b (D-127): un-skipped; getShippingMovement now uses the shared scrubCarrierNames.
+describe('M2-02a B8 — tracking history uses the same scrubber (PR 2b)', () => {
   it('brand-only titles become empty, not the brand; normal words stay', async () => {
     const omsOrders = {
       getShippingMovement: jest.fn(async () => ({
@@ -384,7 +385,9 @@ describe.skip('M2-02a B8 — tracking history uses the same scrubber (PR 2b)', (
     expect(res.statusLabel ?? '').not.toMatch(FORBIDDEN);
     expect(res.events[0].title ?? '').not.toMatch(FORBIDDEN);
     expect(res.events[0].notes).toBe('المنتج غير موجود');
-    expect(res.events[1].title).toBe('تم التسليم عبر');
+    // M1-01b (D-127): the shared scrubber also drops the linking word left dangling at the end
+    // ("تم التسليم عبر بابل" -> "تم التسليم", the same result the scrubber's own case on line 36 pins).
+    expect(res.events[1].title).toBe('تم التسليم');
     expect(readFileSync(join(__dirname, 'client-oms-orders.service.ts'), 'utf8')).toContain('scrubCarrierNames');
   });
 });

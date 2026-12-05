@@ -239,6 +239,8 @@ export function OmsOrderTrackingPanel({ order }: Props): ReactElement {
                 const isShippingFeeAdjusted = ev.eventType === 'shipping_fee.adjusted';
                 // M1-01 (D-127): a failed attempt is an event on an order that stays Out for delivery.
                 const isFailedAttempt = ev.eventType === 'order.failed_attempt';
+                // M1-01b (D-127): a staff movement entry; the status is unchanged and the comment is staff-only.
+                const isMovementEntry = ev.eventType === 'order.movement_entry';
                 const payload = (ev.payload ?? {}) as Record<string, any>;
 
                 return (
@@ -252,7 +254,9 @@ export function OmsOrderTrackingPanel({ order }: Props): ReactElement {
                           ? 'Shipping fee adjusted'
                           : isFailedAttempt
                             ? 'Failed attempt recorded'
-                            : ev.eventType.replace(/\./g, ' ')}
+                            : isMovementEntry
+                              ? `Movement entry: ${String(payload.labelEn ?? payload.labelKey ?? '')}`
+                              : ev.eventType.replace(/\./g, ' ')}
                         {ev.creator?.fullName ? (
                           <span className="ms-2 text-xs font-normal text-text-muted">
                             · {ev.creator.fullName}
@@ -264,7 +268,7 @@ export function OmsOrderTrackingPanel({ order }: Props): ReactElement {
                       </time>
                     </div>
 
-                    {isFailedAttempt && payload.comment ? (
+                    {(isFailedAttempt || isMovementEntry) && payload.comment ? (
                       <p className="m-0 text-xs text-text-body">
                         <span className="text-text-muted">Comment (staff only):</span>{' '}
                         <span className="italic">"{String(payload.comment)}"</span>
