@@ -126,7 +126,7 @@ One branch and one PR per issue, into `develop`.
   - Its permissions are enforced nowhere, so the owner could believe a role hides money when it doesn't.
   - Keep the `CustomRole` tables and data; don't build a free permission editor.
 - **Fix the DB check `chk_user_company_role`** with a migration. It blocks creating `viewer` and `inventory_controller` users (`docs/KNOWN-ISSUES.md`; it's in `backend/prisma/migrations/0_init/migration.sql` and the production snapshot `backend/prisma/snapshot/production-schema.sql`).
-- Respect D-007 and D-019: money **writes** stay with `super_admin` and `wh_manager` only.
+- Respect D-007 and D-019 (`finance-level.guard.ts`): money **writes** stay with `super_admin`, `wh_manager` and `finance`; reads add `viewer`; `wh_operator` keeps COD read and the Pending/Available switch; `inventory_controller` has no finance access.
 
 **Code facts:**
 - Roles: `enum UserRole` in `schema.prisma`: `super_admin`, `wh_manager`, `wh_operator`, `finance`, `viewer`, `inventory_controller`, `client_admin`, `client_staff`.
@@ -150,6 +150,15 @@ One branch and one PR per issue, into `develop`.
 - **Finance suite unchanged.**
 
 ---
+
+## Owner answers (2026-12-05)
+- **M1-05, where partial receipt lives: A.**
+  - Partial receipt is built on **"Confirm return receipt"** (order page and row menu), the path staff and the finance tests use.
+  - The return detail page's stage buttons stay full-quantity, unchanged. There's one implementation only.
+- **M1-06, who loses the money fields: A.**
+  - The two new read-only roles, **plus `inventory_controller`**: D-007 and D-019 already give it no finance access, so this enforces an existing rule.
+  - `wh_operator` keeps COD (D-019) and order totals; `viewer` keeps finance read (D-007). No other existing role changes.
+  - Before switching, count `inventory_controller` users on the demo (counts only) and state the count in the PR.
 
 ## Coordination with GUEST72
 - He is doing **M1-07** (order edit; COD recalculation D-131) and then **M2-02 PR 2b** (client restyle).
