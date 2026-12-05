@@ -1,7 +1,15 @@
 import { test, expect, type APIRequestContext, type Page } from '@playwright/test';
 
-import { ACME_ID, api, createDeliveredCodOrder } from './helpers/setup';
-import { CLIENT_URL, loginAdmin, loginClient } from './helpers/ui';
+import { ACME_ID, api, createDeliveredCodOrder } from '../flows/helpers/setup';
+import { CLIENT_URL, loginAdmin, loginClient } from '../flows/helpers/ui';
+
+/**
+ * M1-05 browser checklist (local only, owner rule 2026-12-05).
+ * Intentionally placed in frontend/e2e/local/ so GitHub Actions CI does not run it; the M1-05 unit,
+ * finance DB and existing flow tests are the CI gates.
+ * Run locally against emdad-demo:
+ *   BASE_URL=http://localhost:8080 ADMIN_URL=http://localhost:8080 CLIENT_URL=http://localhost:8081 npx playwright test e2e/local/m1-05-partial-receipt.spec.ts --workers=1
+ */
 
 /**
  * M1-05 (D-129, D-134): one-click return and partial return receipt.
