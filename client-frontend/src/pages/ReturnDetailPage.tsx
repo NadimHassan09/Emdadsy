@@ -5,6 +5,7 @@ import { useQuery } from '@tanstack/react-query';
 
 import { Alert, Card, Skeleton, StatusBadge } from '@ds';
 
+import { clientReturnLineReceipt } from '../lib/client-return-receipt';
 import { isClientArabic } from '../lib/client-ui-language';
 import { fetchClientReturn } from '../services/clientReturnsService';
 import { fetchClientOmsReturn } from '../services/clientOmsReturnsService';
@@ -65,6 +66,8 @@ export function ReturnDetailPage(): ReactElement {
             expectedQuantity: l.quantity,
             receivedQuantity: '—',
             lineStatus: row.status,
+            // M1-05 (D-134): good and damaged quantities only, never where the damaged units went.
+            receipt: clientReturnLineReceipt(l),
           })),
         };
       }
@@ -92,6 +95,7 @@ export function ReturnDetailPage(): ReactElement {
           expectedQuantity: l.expectedQuantity,
           receivedQuantity: l.receivedQuantity,
           lineStatus: l.lineStatus,
+          receipt: null,
         })),
       };
     },
@@ -184,12 +188,19 @@ export function ReturnDetailPage(): ReactElement {
                     <th className="px-4 py-2.5 text-start">SKU</th>
                     <th className="px-4 py-2.5 text-start">Product</th>
                     <th className="px-4 py-2.5 text-end">Expected</th>
-                    <th className="px-4 py-2.5 text-end">Received</th>
+                    {data.kind === 'oms' ? (
+                      <>
+                        <th className="px-4 py-2.5 text-end">{isArabic ? 'سليم' : 'Good'}</th>
+                        <th className="px-4 py-2.5 text-end">{isArabic ? 'تالف' : 'Damaged'}</th>
+                      </>
+                    ) : (
+                      <th className="px-4 py-2.5 text-end">Received</th>
+                    )}
                     <th className="px-4 py-2.5 text-start">Status</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border-subtle">
-                  {data.lines.map((line) => (
+                  {data.lines.map((line, i) => (
                     <tr key={line.id}>
                       <td className="px-4 py-2.5 text-text-muted">{line.lineNumber}</td>
                       <td className="px-4 py-2.5 font-mono text-xs text-text-muted">{line.sku}</td>
@@ -197,9 +208,26 @@ export function ReturnDetailPage(): ReactElement {
                       <td className="px-4 py-2.5 text-end text-text-body">
                         {line.expectedQuantity}
                       </td>
-                      <td className="px-4 py-2.5 text-end font-semibold text-text-strong">
-                        {line.receivedQuantity}
-                      </td>
+                      {line.receipt ? (
+                        <>
+                          <td
+                            className="px-4 py-2.5 text-end font-semibold text-text-strong"
+                            data-testid={`client-return-good-${i}`}
+                          >
+                            {line.receipt.good}
+                          </td>
+                          <td
+                            className="px-4 py-2.5 text-end font-semibold text-text-strong"
+                            data-testid={`client-return-damaged-${i}`}
+                          >
+                            {line.receipt.damaged}
+                          </td>
+                        </>
+                      ) : (
+                        <td className="px-4 py-2.5 text-end font-semibold text-text-strong">
+                          {line.receivedQuantity}
+                        </td>
+                      )}
                       <td className="px-4 py-2.5 text-text-body">
                         {String(line.lineStatus).replace(/_/g, ' ')}
                       </td>

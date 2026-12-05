@@ -11,6 +11,8 @@ import { QK } from '../../constants/query-keys';
 import { isOmsAdminSingleCancellableStatus } from '../../lib/oms-order-cancel';
 import { CancelOrderModal } from './CancelOrderModal';
 import { RecordFailedAttemptModal } from './RecordFailedAttemptModal';
+import { ArrangeReturnModal, ReturnReceiptModal } from './ReturnReceiptModals';
+import { canArrangeReturn } from '../../lib/m1-05-return-receipt';
 import { canRecordFailedAttempt } from '../../lib/oms-failed-attempt';
 import { showPermanentDelete } from '../../lib/oms-order-delete';
 import { DeleteOrderPermanentlyModal } from './DeleteOrderPermanentlyModal';
@@ -122,12 +124,9 @@ export function useOmsOrderRowActions({
         : 'Return pending receipt created.',
     ),
   });
-  const confirmReceiptMut = useMutation({
-    mutationFn: (orderId: string) => OmsApi.confirmReturnReceipt(orderId),
-    ...success(
-      isArabic ? 'تم تأكيد استلام المرتجع وإعادة المخزون.' : 'Return receipt confirmed and stock updated.',
-    ),
-  });
+  // M1-05 (D-134): "Confirm Return Receipt" opens the receipt form; "Arrange return" for Delivered.
+  const [receiptOrder, setReceiptOrder] = useState<OmsOrderListItem | null>(null);
+  const [arrangeReturnOrder, setArrangeReturnOrder] = useState<OmsOrderListItem | null>(null);
   const onCancelled = () => {
     toast.success(isArabic ? 'تم إلغاء الطلب.' : 'Order cancelled.');
     setCancelOrder(null);
@@ -284,7 +283,7 @@ export function useOmsOrderRowActions({
       items.push({
         key: 'confirmReceipt',
         label: isArabic ? 'تأكيد استلام المرتجع' : 'Confirm Return Receipt',
-        onClick: () => confirmReceiptMut.mutate(row.id),
+        onClick: () => setReceiptOrder(row),
       });
     } else if (row.status === 'returned') {
       items.push(
@@ -319,6 +318,14 @@ export function useOmsOrderRowActions({
         key: 'waybill',
         label: isArabic ? 'بوليصة الشحن (طباعة / PDF)' : 'Shipping Waybill (Print / PDF)',
         onClick: () => setWaybillOrderId(row.id),
+      });
+    }
+
+    if (canArrangeReturn(row.status)) {
+      items.push({
+        key: 'arrangeReturn',
+        label: isArabic ? 'ترتيب مرتجع' : 'Arrange return',
+        onClick: () => setArrangeReturnOrder(row),
       });
     }
 
@@ -379,6 +386,13 @@ export function useOmsOrderRowActions({
         onDeleted={onDeletedPermanently}
         isArabic={isArabic}
       />
+      <ReturnReceiptModal
+        orderId={receiptOrder?.id ?? null}
+        orderNumber={receiptOrder?.orderNumber}
+        onClose={() => setReceiptOrder(null)}
+        onDone={refresh}
+      />
+      <ArrangeReturnModal order={arrangeReturnOrder} onClose={() => setArrangeReturnOrder(null)} onDone={refresh} />
       <RecordFailedAttemptModal
         open={Boolean(failedAttemptOrder)}
         count={1}

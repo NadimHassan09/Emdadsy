@@ -77,6 +77,8 @@ test.describe('M9 eligible items (browser)', () => {
 
     await page.goto(`/orders/oms/${order.orderId}`);
     await page.getByRole('button', { name: 'Confirm return receipt' }).click();
+    // M1-05 (D-134): the button opens the receipt form; it starts at the full quantity.
+    await page.getByTestId('return-receipt-confirm').click();
     await expect(page.getByText(/Return receipt confirmed/)).toBeVisible();
 
     await openEligibleItems(page);

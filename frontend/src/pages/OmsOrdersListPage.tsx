@@ -57,6 +57,8 @@ import {
 import { isOmsAdminCancellableStatus, isOmsAdminSingleCancellableStatus } from '../lib/oms-order-cancel';
 import { CancelOrderModal } from '../components/oms/CancelOrderModal';
 import { RecordFailedAttemptModal } from '../components/oms/RecordFailedAttemptModal';
+import { ArrangeReturnModal, ReturnReceiptModal } from '../components/oms/ReturnReceiptModals';
+import { canArrangeReturn } from '../lib/m1-05-return-receipt';
 import { canRecordFailedAttempt } from '../lib/oms-failed-attempt';
 import { OmsCancelledLiveShipmentsBanner } from '../components/oms/OmsCancelledLiveShipmentsBanner';
 import { mapOmsCommercialDisplayStatus } from '../lib/oms-commercial-status';
@@ -870,19 +872,9 @@ export function OmsOrdersListPage() {
     onError: (e: Error) => toast.error(e.message),
   });
 
-  const confirmReceiptSingleMut = useMutation({
-    mutationFn: (orderId: string) => OmsApi.confirmReturnReceipt(orderId),
-    onSuccess: () => {
-      toast.success(
-        isArabic
-          ? 'تم تأكيد استلام المرتجع وإعادة المخزون.'
-          : 'Return receipt confirmed and stock updated.',
-      );
-      void qc.invalidateQueries({ queryKey: QK.omsOrders });
-      void qc.invalidateQueries({ queryKey: ['oms-returns'] });
-    },
-    onError: (e: Error) => toast.error(e.message),
-  });
+  // M1-05 (D-134): the single "Confirm Return Receipt" opens the receipt form; bulk stays full receipt.
+  const [receiptOrder, setReceiptOrder] = useState<OmsOrderListItem | null>(null);
+  const [arrangeReturnOrder, setArrangeReturnOrder] = useState<OmsOrderListItem | null>(null);
 
   const markDeliveredSingleMut = useMutation({
     mutationFn: (orderId: string) => OmsApi.delivered(orderId),
@@ -1569,7 +1561,7 @@ export function OmsOrdersListPage() {
           actionItems.push({
             key: 'confirmReceipt',
             label: isArabic ? 'تأكيد استلام المرتجع' : 'Confirm Return Receipt',
-            onClick: () => confirmReceiptSingleMut.mutate(row.id),
+            onClick: () => setReceiptOrder(row),
           });
         }
 
@@ -1603,6 +1595,14 @@ export function OmsOrdersListPage() {
             key: 'waybill',
             label: isArabic ? 'بوليصة الشحن (طباعة / PDF)' : 'Shipping Waybill (Print / PDF)',
             onClick: () => setWaybillOrderId(row.id),
+          });
+        }
+
+        if (canArrangeReturn(row.status)) {
+          actionItems.push({
+            key: 'arrangeReturn',
+            label: isArabic ? 'ترتيب مرتجع' : 'Arrange return',
+            onClick: () => setArrangeReturnOrder(row),
           });
         }
 
@@ -2559,6 +2559,12 @@ export function OmsOrdersListPage() {
       />
 
       {/* ─── Single Order Cancel Confirmation Modal ──────────────────────────── */}
+      <ReturnReceiptModal
+        orderId={receiptOrder?.id ?? null}
+        orderNumber={receiptOrder?.orderNumber}
+        onClose={() => setReceiptOrder(null)}
+      />
+      <ArrangeReturnModal order={arrangeReturnOrder} onClose={() => setArrangeReturnOrder(null)} />
       <RecordFailedAttemptModal
         open={Boolean(failedAttemptOrder)}
         count={1}

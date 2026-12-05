@@ -25,6 +25,8 @@ process.env.BACKUP_STORAGE_PATH = process.env.BACKUP_STORAGE_PATH ?? path.join(o
 import { AllExceptionsFilter } from '../../common/filters/all-exceptions.filter';
 import { ResponseInterceptor } from '../../common/interceptors/response.interceptor';
 
+import { m105Cases } from './finance-m1-05.cases';
+
 type Case = { name: string; run: () => Promise<void> };
 
 const WAREHOUSE_ID = '00000000-0000-4000-8000-000000000010';
@@ -766,5 +768,24 @@ export function m16Cases(prisma: PrismaClient): Case[] {
           assert.equal(/carrier|margin/i.test(clientCsv.text), false);
         }),
     },
+    // M1-05 (D-129, D-134): one-click return and partial receipt, on the same booted application.
+    ...m105Cases<World>(prisma, {
+      inWorld,
+      newOrder: (w, quantity, unitPrice) => staff(w, 'POST', '/oms/orders', orderBody(w, quantity, unitPrice)),
+      ship,
+      staff,
+      attempt,
+      clientGet: (w, url) => raw('GET', url, { token: w.clientToken }),
+      getOrder,
+      codOf,
+      setCod,
+      build,
+      adminView,
+      issueAndSettle,
+      assertBothPortals,
+      orderLines,
+      companyOf: (w) => w.companyId,
+      productOf: (w) => w.productId,
+    }),
   ];
 }

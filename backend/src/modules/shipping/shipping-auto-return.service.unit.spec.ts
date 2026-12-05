@@ -23,6 +23,8 @@ describe('ShippingAutoReturnService', () => {
       },
       omsReturnLine: {
         findMany: jest.fn().mockResolvedValue([]),
+        // M1-05 (D-134): the receipt stores the good and damaged quantities on each return line.
+        update: jest.fn(),
       },
       outboundOrder: {
         update: jest.fn(),

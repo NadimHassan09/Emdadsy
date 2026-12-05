@@ -15,9 +15,11 @@ import { StockHelpers } from '../inventory/stock.helpers';
 import {
   assertLocationAllowedForDisposition,
   isInventoryPostingDisposition,
+  movementTypeForDisposition,
   normalizeReturnDisposition,
   stockStatusForDisposition,
 } from './return-disposition.policy';
+import { setReturnStockStatusInTx } from './return-stock-status';
 
 type Tx = Prisma.TransactionClient;
 
@@ -128,14 +130,7 @@ export class ReturnInventoryService {
   }
 
   private movementTypeForDisposition(disposition: ReturnItemDisposition): MovementType {
-    const d = normalizeReturnDisposition(disposition);
-    if (d === ReturnItemDisposition.discard) {
-      return MovementType.scrap;
-    }
-    if (d === ReturnItemDisposition.quarantine || d === ReturnItemDisposition.damaged) {
-      return MovementType.qc_quarantine;
-    }
-    return MovementType.return_receive;
+    return movementTypeForDisposition(disposition);
   }
 
   private async setStockStatus(
@@ -148,29 +143,6 @@ export class ReturnInventoryService {
       status: StockStatus;
     },
   ): Promise<void> {
-    const lotId = m.lotId;
-    if (lotId) {
-      await tx.$executeRaw`
-        UPDATE current_stock
-           SET status = ${m.status}::stock_status,
-               last_movement_at = NOW()
-         WHERE company_id = ${m.companyId}::uuid
-           AND product_id = ${m.productId}::uuid
-           AND location_id = ${m.locationId}::uuid
-           AND lot_id = ${lotId}::uuid
-           AND package_id IS NULL
-      `;
-    } else {
-      await tx.$executeRaw`
-        UPDATE current_stock
-           SET status = ${m.status}::stock_status,
-               last_movement_at = NOW()
-         WHERE company_id = ${m.companyId}::uuid
-           AND product_id = ${m.productId}::uuid
-           AND location_id = ${m.locationId}::uuid
-           AND lot_id IS NULL
-           AND package_id IS NULL
-      `;
-    }
+    await setReturnStockStatusInTx(tx, m);
   }
 }

@@ -54,6 +54,7 @@ import { OmsReturnsService } from '../oms-returns/oms-returns.service';
 import { haversineDistanceKm } from '../shipping/geo-polygon.util';
 import { OutboundService } from '../outbound/outbound.service';
 import { CodRecordsService } from '../cod/cod-records.service';
+import { ConfirmReturnReceiptDto } from './dto/confirm-return-receipt.dto';
 import {
   AllocateOmsOrderDto,
   ApproveOmsOrderDto,
@@ -3161,9 +3162,15 @@ export class OmsOrdersService {
     return this.omsReturns.rollbackReturn(completedReturn.id, user, options);
   }
 
-  async confirmReturnReceipt(id: string, user: AuthPrincipal) {
+  /** M1-05 (D-134): `dto.lines` is the receipt form (good quantity per line); no lines = full receipt. */
+  async confirmReturnReceipt(id: string, user: AuthPrincipal, dto: ConfirmReturnReceiptDto = {}) {
     const existing = await this.resolveOrder(id, user);
-    const res = await this.autoReturn.confirmWarehouseReturnReceiptForOrder(user, existing.id);
+    const res = await this.autoReturn.confirmWarehouseReturnReceiptForOrder(
+      user,
+      existing.id,
+      undefined,
+      dto.lines,
+    );
     if (!res.success) {
       throw new BadRequestException(res.message || 'Failed to confirm return receipt.');
     }

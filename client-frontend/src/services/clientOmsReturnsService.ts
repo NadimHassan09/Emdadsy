@@ -36,6 +36,9 @@ export interface ClientOmsReturnRow {
     lineTotal?: string | null;
     lotId?: string | null;
     lineNumber: number;
+    /** M1-05 (D-134): set when the warehouse confirmed receipt with the receipt form. */
+    goodQuantity?: string | null;
+    damagedQuantity?: string | null;
     product?: {
       id: string;
       sku: string;
