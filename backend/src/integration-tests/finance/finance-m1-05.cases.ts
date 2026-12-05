@@ -32,13 +32,24 @@ export type M105Harness<W> = {
   build: (w: W) => Promise<any>;
   adminView: (w: W, id: string) => Promise<any>;
   issueAndSettle: (w: W, id: string) => Promise<any>;
-  assertBothPortals: (w: W, id: string, e: Record<string, string>) => Promise<unknown>;
+  assertBothPortals: (w: W, id: string, e: PortalTotals) => Promise<unknown>;
   orderLines: (view: any, orderId: string) => any[];
   companyOf: (w: W) => string;
   productOf: (w: W) => string;
 };
 
-const RETURNED_FEES = {
+/** The settlement totals both portals show (same shape as the M16 cases' Expected). */
+export type PortalTotals = {
+  cod: string;
+  fulfillment: string;
+  shipping: string;
+  codFee: string;
+  subscription: string;
+  charges: string;
+  clientNet: string;
+};
+
+const RETURNED_FEES: PortalTotals = {
   cod: '0.00',
   fulfillment: '1.00',
   shipping: '3.00',
