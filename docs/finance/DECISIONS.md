@@ -1478,3 +1478,36 @@ Rules:
   (also used by the row menus) loads the order and refuses with the reason. The existing bulk
   express return is not changed here.
 - Approved by / date: owner, 2026-12-05 (Q1 A).
+
+## D-135 Contact failures notify staff: how it is built (M1-03; D-128, D-051, D-127)
+- Status: approved
+- Date proposed: 2026-12-06
+- Context: D-128 (owner-approved safe form): repeated failed contact attempts must alert staff, and
+  nothing may change the order status automatically.
+- Decision:
+  (a) A contact failure is a staff movement entry "Contacted, no answer", "Phone off, message sent"
+  or "Undeliverable, phone closed", a carrier status client_no_response / customer_not_responding /
+  phone_off, or a Babel "DeliveryContact" text with a no-answer phrase. A postponement (staff
+  "Delivery postponed", carrier postponed / postponed_delivery, Babel text with "تاجيل") is not a
+  failure: it restarts the count and clears an open flag. "Record failed attempt" entries and
+  pre-handover carrier events are not counted.
+  (b) Only orders that are out for delivery (Out for delivery, Shipped, Failed delivery) are counted,
+  per active carrier shipment. The same carrier event delivered twice (same event id, or same payload
+  hash) counts once.
+  (c) At the threshold the order gets an open "needs follow-up" flag in the new table
+  oms_order_follow_up_flags (additive migration; one open flag per order, unique partial index), an
+  order event, and an in-app notification to active super_admin and wh_manager users (the D-051
+  path). The order row and its status are never written.
+  (d) The threshold is the financial policy contact_failure_follow_up_threshold, default 3, whole
+  number 1 to 20, editable where the other policies are edited.
+  (e) "Mark followed up" (order page, any role that may write; viewer is read only) clears the flag
+  with the user, the time and an optional note (500 characters), and writes an order event. The count
+  starts again after it. A database trigger clears an open flag when the order leaves out for
+  delivery (delivered, return started, or another status), so a stale flag never stays.
+  (f) Staff see a "Needs follow-up" badge beside the status (list and order page) and the flagged
+  orders under "With a failed attempt". The client portal never sees the flag: not in the list, the
+  filter, the order payload or the timeline (follow-up events are removed in the API).
+  (g) Evaluation runs after each carrier tracking event (webhook and poll) and after each staff
+  movement entry. A failure to evaluate never fails the tracking event.
+  (h) Like the other OMS tables, the new table has no RLS policy; access goes through the OMS
+  service and its tenant scoping.

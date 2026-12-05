@@ -21,6 +21,8 @@ export interface FinancialPoliciesMap {
   /** B15 — charge a prep fee while COD is in flight. */
   prep_fee_enabled: boolean;
   prep_fee_percent: number;
+  /** M1-03 (D-135): contact failures before an Out for delivery order is flagged "needs follow-up". */
+  contact_failure_follow_up_threshold: number;
 }
 
 const DEFAULT_POLICIES: Record<string, { value: string; description: string }> = {
@@ -68,6 +70,11 @@ const DEFAULT_POLICIES: Record<string, { value: string; description: string }> =
   prep_fee_percent: {
     value: '0',
     description: 'B15 — Prep fee percent of COD (0–100) when prep_fee_enabled',
+  },
+  contact_failure_follow_up_threshold: {
+    value: '3',
+    description:
+      'M1-03 (D-135): contact failures (no answer, phone off) before an Out for delivery order is flagged "needs follow-up" and staff are notified. Whole number 1 to 20. The status never changes.',
   },
 };
 
@@ -210,6 +217,10 @@ export class FinancialPoliciesService {
       const num = parseFloat(value);
       if (isNaN(num) || num < 0 || num > 100) {
         throw new BadRequestException('prep_fee_percent must be between 0 and 100');
+      }
+    } else if (key === 'contact_failure_follow_up_threshold') {
+      if (!/^\d+$/.test(value) || Number(value) < 1 || Number(value) > 20) {
+        throw new BadRequestException('contact_failure_follow_up_threshold must be a whole number from 1 to 20');
       }
     } else if (!DEFAULT_POLICIES[key]) {
       throw new BadRequestException(`Unknown financial policy key: ${key}`);

@@ -360,7 +360,22 @@ export interface LinkedOutboundSummary {
   shippingCostCurrency?: string | null;
 }
 
+/** M1-03 (D-135): an open "needs follow-up" flag. Staff only; never sent to the client portal. */
+export interface OmsFollowUpFlag {
+  flaggedAt: string;
+  failureCount: number;
+  threshold: number;
+}
+
+/** M1-03 (D-135): the "Mark followed up" body: a trimmed note of at most 500 characters, or nothing. */
+export function markFollowedUpBody(note?: string): { note?: string } {
+  const t = (note ?? '').trim().slice(0, 500);
+  return t ? { note: t } : {};
+}
+
 export interface OmsOrderListItem {
+  /** M1-03 (D-135): set when contact failures reached the threshold. The status is never changed. */
+  needsFollowUp?: OmsFollowUpFlag | null;
   /** M1-07 (D-131.1): the client edited the order after confirming it; shown until the admin approves. */
   editedByClient?: boolean;
   /** FIN-0183: the reason of a cancelled order (null = not recorded, for older cancels). */
@@ -1360,6 +1375,13 @@ export const OmsApi = {
   /** M1-05 (D-134): `body.lines` = the receipt form (good quantity per line); no body = full receipt. */
   confirmReturnReceipt(id: string, body?: import('../lib/m1-05-return-receipt').ReceiptPayload) {
     return api.post<OmsOrderDetail>(`/oms/orders/${id}/confirm-return-receipt`, body).then((r) => r.data);
+  },
+
+  /** M1-03 (D-135): clears the "needs follow-up" flag (audited). The order status stays as it is. */
+  markFollowedUp(id: string, note?: string) {
+    return api
+      .post<OmsOrderDetail>(`/oms/orders/${id}/follow-up/mark-followed-up`, markFollowedUpBody(note))
+      .then((r) => r.data);
   },
 
   undoConfirmedReturn(id: string) {

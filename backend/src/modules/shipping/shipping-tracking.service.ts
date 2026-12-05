@@ -66,6 +66,7 @@ import {
   CarrierEventClassificationReason,
   classifyCarrierEvent,
 } from './carrier-event-classification';
+import { evaluateContactFailureFollowUp } from './contact-failure-follow-up.db';
 import { notifyCarrierEventFlag } from './carrier-updates-switch';
 import {
   MOVEMENT_ROW_SELECT,
@@ -169,6 +170,23 @@ export class ShippingTrackingService {
    * statuses safely, prevents status regression, and triggers automated returns if applicable.
    */
   async processTrackingEvent(
+    event: NormalizedTrackingEvent,
+  ): Promise<{ success: boolean; action: string; orderId?: string; message?: string }> {
+    const result = await this.processTrackingEventCore(event);
+    // M1-03 (D-135): after every stored carrier event, re-count the order's contact failures (flag and
+    // notify at N; a postponement clears the flag). It never changes the order status; a failure here
+    // never fails the webhook.
+    if (result.orderId) {
+      try {
+        await evaluateContactFailureFollowUp(this.prisma as unknown as Prisma.TransactionClient, result.orderId);
+      } catch (err) {
+        this.logger.warn(`Could not evaluate the follow-up flag: ${(err as Error).message}`);
+      }
+    }
+    return result;
+  }
+
+  private async processTrackingEventCore(
     event: NormalizedTrackingEvent,
   ): Promise<{ success: boolean; action: string; orderId?: string; message?: string }> {
     const rawPayload = event.rawPayload ?? {};
