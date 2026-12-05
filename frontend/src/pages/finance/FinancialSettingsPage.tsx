@@ -187,33 +187,6 @@ export function FinancialSettingsPage() {
                 <span className="text-xs text-text-muted">USD per request (auto-saves on blur)</span>
               </div>
             </Card>
-
-            {/* M1-03 (D-135): contact failures before an out-for-delivery order is flagged "Needs follow-up". */}
-            <Card padding="md">
-              <h3 className="font-semibold text-text-strong">Contact failures before "Needs follow-up"</h3>
-              <p className="mt-1 text-xs text-text-muted">
-                Staff are notified when an out-for-delivery order reaches this many failed contact attempts. The order
-                status is never changed.
-              </p>
-              <div className="mt-3 flex items-center gap-3">
-                <Input
-                  type="number"
-                  step="1"
-                  min="1"
-                  max="20"
-                  className="w-32"
-                  data-testid="follow-up-threshold"
-                  defaultValue={getPolicyValue('contact_failure_follow_up_threshold', '3')}
-                  onBlur={(e) => {
-                    const n = Number(e.target.value);
-                    if (Number.isInteger(n) && n >= 1 && n <= 20) {
-                      updateMut.mutate({ key: 'contact_failure_follow_up_threshold', value: String(n) });
-                    }
-                  }}
-                />
-                <span className="text-xs text-text-muted">1 to 20 (auto-saves on blur)</span>
-              </div>
-            </Card>
           </div>
 
           {/* B12 — In-transit float / reconciliation / client shield */}

@@ -1499,7 +1499,8 @@ Rules:
   order event, and an in-app notification to active super_admin and wh_manager users (the D-051
   path). The order row and its status are never written.
   (d) The threshold is the financial policy contact_failure_follow_up_threshold, default 3, whole
-  number 1 to 20, editable where the other policies are edited.
+  number 1 to 20, changed through the existing policies API. No screen is added: the old policies
+  page is one of the hidden legacy money pages and stays hidden.
   (e) "Mark followed up" (order page, any role that may write; viewer is read only) clears the flag
   with the user, the time and an optional note (500 characters), and writes an order event. The count
   starts again after it. A database trigger clears an open flag when the order leaves out for
