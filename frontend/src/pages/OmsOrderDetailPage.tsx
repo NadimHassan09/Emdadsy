@@ -32,6 +32,8 @@ import {
 import { isOmsAdminSingleCancellableStatus } from '../lib/oms-order-cancel';
 import { CancelOrderModal, CANCEL_REASON_MIN } from '../components/oms/CancelOrderModal';
 import { RecordFailedAttemptModal } from '../components/oms/RecordFailedAttemptModal';
+import { ArrangeReturnModal, ReturnReceiptModal } from '../components/oms/ReturnReceiptModals';
+import { canArrangeReturn } from '../lib/m1-05-return-receipt';
 import { canRecordFailedAttempt } from '../lib/oms-failed-attempt';
 import { RevertCancelModal } from '../components/oms/RevertCancelModal';
 import { OmsCancellationPanel } from '../components/oms/OmsCancellationPanel';
@@ -205,15 +207,10 @@ export function OmsOrderDetailPage() {
     onError: (e: Error) => toast.error(e.message),
   });
 
-  const confirmReceiptMut = useMutation({
-    mutationFn: () => OmsApi.confirmReturnReceipt(id),
-    onSuccess: () => {
-      toast.success('Return receipt confirmed. Stock updated once.');
-      invalidate();
-      void qc.invalidateQueries({ queryKey: ['oms-returns'] });
-    },
-    onError: (e: Error) => toast.error(e.message),
-  });
+  // M1-05 (D-134): "Confirm return receipt" opens the receipt form (good quantity per line).
+  const [receiptOpen, setReceiptOpen] = useState(false);
+  // M1-05 (D-134): one-click "Arrange return" on a Delivered order.
+  const [arrangeReturnOpen, setArrangeReturnOpen] = useState(false);
 
   // M1-01 (D-127): a failed attempt is a movement entry; the order stays Out for delivery.
   const failedAttemptMut = useMutation({
@@ -445,10 +442,7 @@ export function OmsOrderDetailPage() {
               </Button>
             ) : null}
             {canConfirmReturnReceipt ? (
-              <Button
-                loading={confirmReceiptMut.isPending}
-                onClick={() => confirmReceiptMut.mutate()}
-              >
+              <Button onClick={() => setReceiptOpen(true)}>
                 Confirm return receipt
               </Button>
             ) : null}
@@ -516,6 +510,11 @@ export function OmsOrderDetailPage() {
                 onClick={() => retryCodMut.mutate()}
               >
                 Retry COD
+              </Button>
+            ) : null}
+            {canArrangeReturn(order.status, order.codStatus) ? (
+              <Button variant="secondary" data-testid="arrange-return" onClick={() => setArrangeReturnOpen(true)}>
+                Arrange return
               </Button>
             ) : null}
             {canCreateReturn ? (
@@ -1110,6 +1109,17 @@ export function OmsOrderDetailPage() {
         </div>
       </Modal>
 
+      <ReturnReceiptModal
+        orderId={receiptOpen ? id : null}
+        orderNumber={order.orderNumber}
+        onClose={() => setReceiptOpen(false)}
+        onDone={invalidate}
+      />
+      <ArrangeReturnModal
+        order={arrangeReturnOpen ? { id, orderNumber: order.orderNumber } : null}
+        onClose={() => setArrangeReturnOpen(false)}
+        onDone={invalidate}
+      />
       <RecordFailedAttemptModal
         open={failedAttemptOpen}
         count={1}

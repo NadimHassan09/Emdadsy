@@ -2573,6 +2573,12 @@ model OmsReturnLine {
   lineTotal   Decimal? @map("line_total") @db.Decimal(15, 4)
   lotId       String?  @map("lot_id") @db.Uuid
   lineNumber  Int      @map("line_number")
+  /// M1-05 (D-134): units that came back good at "Confirm return receipt" (NULL before M1-05).
+  goodQuantity       Decimal? @map("good_quantity") @db.Decimal(15, 4)
+  /// M1-05 (D-134): the damaged remainder (quantity minus good); posted to quarantine or scrap.
+  damagedQuantity    Decimal? @map("damaged_quantity") @db.Decimal(15, 4)
+  /// M1-05 (D-134): quarantine | scrap. Internal: never shown to the client.
+  damagedDisposition String?  @map("damaged_disposition") @db.VarChar(16)
   createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt   DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
 

@@ -8,6 +8,8 @@ import {
 } from '../cod/cod-lifecycle';
 import { omsStatusBeforeReturn } from '../oms/oms-return-eligibility';
 import { syncOutboundOnOmsTerminal } from '../oms/oms-outbound-terminal-sync';
+import { randomUUID } from 'node:crypto';
+
 import { BadRequestException, ForbiddenException, Injectable, Logger, Optional } from '@nestjs/common';
 import {
   LedgerRefType,
@@ -29,6 +31,23 @@ import {
   ADMIN_NOTIFICATION_TYPES,
   NotificationsService,
 } from '../notifications/notifications.service';
+import {
+  assertLocationAllowedForDisposition,
+  movementTypeForDisposition,
+  stockStatusForDisposition,
+} from '../returns/return-disposition.policy';
+import { setReturnStockStatusInTx } from '../returns/return-stock-status';
+import {
+  RECEIPT_REMAINDER_MOVEMENTS,
+  REMAINDER_DISPOSITION,
+  planReturnReceipt,
+  type ReceiptLineInput,
+  type ReceiptRemainderChoice,
+} from './return-receipt-plan';
+
+/** M1-05 (D-134): the quarantine bin of damaged returned units, and the default scrap bin name. */
+export const DAMAGED_RETURNS_LOCATION = 'Damaged returns';
+export const SCRAP_LOCATION = 'Scrap';
 
 @Injectable()
 export class ShippingAutoReturnService {
@@ -467,11 +486,19 @@ export class ShippingAutoReturnService {
     omsReturnId: string,
     receivedLines?: Array<{ productId: string; quantity: number; locationId?: string; lotId?: string }>,
     targetLocationId?: string,
+    /**
+     * M1-05 (D-129, D-134): the good quantity per OMS return line typed in the receipt form. The
+     * remainder of each line is posted to quarantine or scrap. Omitted = today's full receipt.
+     */
+    receipt?: ReceiptLineInput[],
   ): Promise<{ success: boolean; returnId?: string; message?: string }> {
     if (user.role === 'client_admin' || user.role === 'client_staff') {
       throw new ForbiddenException(
         'Warehouse return receipt can only be confirmed by warehouse staff.',
       );
+    }
+    if (receipt?.length && receivedLines?.length) {
+      throw new BadRequestException('Give either the received lines or the receipt form, not both.');
     }
 
     this.logger.log(`Confirming physical warehouse return receipt for returnId=${omsReturnId} by user=${user.id}`);
@@ -479,7 +506,7 @@ export class ShippingAutoReturnService {
     const omsReturn = await this.prisma.omsReturn.findUnique({
       where: { id: omsReturnId },
       include: {
-        lines: true,
+        lines: { include: { product: { select: { uom: true } } }, orderBy: { lineNumber: 'asc' } },
         omsOrder: {
           include: {
             lines: true,
@@ -519,6 +546,19 @@ export class ShippingAutoReturnService {
     if (!order) {
       return { success: false, message: 'Linked OMS order not found.' };
     }
+
+    // M1-05 (D-134): validated before anything is written, so a refused form changes nothing.
+    const plan = planReturnReceipt(
+      omsReturn.lines.map((l) => ({
+        id: l.id,
+        productId: l.productId,
+        lotId: l.lotId,
+        quantity: l.quantity,
+        uom: l.product?.uom ?? null,
+      })),
+      receivedLines?.length ? undefined : receipt,
+    );
+    const usesForm = !receivedLines?.length && !!receipt?.length;
 
     // Resolve warehouse ID
     let warehouseId: string | null = null;
@@ -576,12 +616,29 @@ export class ShippingAutoReturnService {
 
     const linesToRestock = receivedLines && receivedLines.length > 0
       ? receivedLines
-      : omsReturn.lines.map((l) => ({
-          productId: l.productId,
-          quantity: Number(l.quantity),
-          lotId: l.lotId ?? undefined,
-          locationId: returnLocId,
-        }));
+      : usesForm
+        ? plan
+            .filter((p) => p.good.gt(0))
+            .map((p) => ({
+              productId: p.productId,
+              quantity: Number(p.good),
+              lotId: p.lotId ?? undefined,
+              locationId: returnLocId,
+            }))
+        : omsReturn.lines.map((l) => ({
+            productId: l.productId,
+            quantity: Number(l.quantity),
+            lotId: l.lotId ?? undefined,
+            locationId: returnLocId,
+          }));
+
+    // M1-05 (D-134): where each damaged remainder goes, resolved (and checked against the disposition
+    // policy) before the transaction, like the Returns location above.
+    const remainders = plan.filter((p) => p.remainderDisposition && p.remainder.gt(0));
+    const remainderLocation = new Map<ReceiptRemainderChoice, string>();
+    for (const choice of new Set(remainders.map((r) => r.remainderDisposition!))) {
+      remainderLocation.set(choice, await this.resolveRemainderLocation(warehouseId, choice));
+    }
 
     const now = new Date();
     let partial = false;
@@ -615,6 +672,59 @@ export class ShippingAutoReturnService {
           referenceId: omsReturn.id,
           operatorId: user.id,
         });
+      }
+
+      // 1b. M1-05 (D-134): the damaged remainder, posted with the existing damaged dispositions
+      // (quarantine = damaged: qc_quarantine; scrap: scrap), so stock and the ledger add up to the
+      // expected quantity. Nothing is dropped.
+      for (let i = 0; i < remainders.length; i++) {
+        const r = remainders[i];
+        const disposition = REMAINDER_DISPOSITION[r.remainderDisposition!];
+        const locationId = remainderLocation.get(r.remainderDisposition!)!;
+        await this.stockHelpers.upsertPositiveWithMeta(tx, {
+          companyId: order.companyId,
+          productId: r.productId,
+          locationId,
+          warehouseId,
+          lotId: r.lotId ?? null,
+          quantity: r.remainder.toString(),
+        });
+        await setReturnStockStatusInTx(tx, {
+          companyId: order.companyId,
+          productId: r.productId,
+          locationId,
+          lotId: r.lotId ?? null,
+          status: stockStatusForDisposition(disposition),
+        });
+        await this.ledger.appendIfAbsent(
+          tx,
+          `return:warehouse_confirm:${omsReturn.id}:line:${r.lineId}:${i}:remainder`,
+          {
+            companyId: order.companyId,
+            productId: r.productId,
+            lotId: r.lotId ?? null,
+            toLocationId: locationId,
+            movementType: movementTypeForDisposition(disposition),
+            quantity: r.remainder,
+            referenceType: LedgerRefType.return_order,
+            referenceId: omsReturn.id,
+            operatorId: user.id,
+          },
+        );
+      }
+
+      // 1c. M1-05 (D-134): what came back, per line (the client sees the two quantities only).
+      if (!receivedLines?.length) {
+        for (const p of plan) {
+          await tx.omsReturnLine.update({
+            where: { id: p.lineId },
+            data: {
+              goodQuantity: p.good,
+              damagedQuantity: p.remainder,
+              damagedDisposition: p.remainderDisposition,
+            },
+          });
+        }
       }
 
       // 2. Mark OmsReturn completed with warehouse confirmation metadata
@@ -682,6 +792,9 @@ export class ShippingAutoReturnService {
             restockedLocationId: returnLocId,
             linesCount: linesToRestock.length,
             partial,
+            // M1-05 (D-134): totals of the receipt form (good back to stock, damaged to quarantine/scrap).
+            goodQuantity: plan.reduce((t, p) => t.add(p.good), new Prisma.Decimal(0)).toString(),
+            damagedQuantity: plan.reduce((t, p) => t.add(p.remainder), new Prisma.Decimal(0)).toString(),
           },
         },
       });
@@ -717,11 +830,50 @@ export class ShippingAutoReturnService {
       `Warehouse return receipt successfully confirmed for order ${order.orderNumber} (returnNumber=${omsReturn.returnNumber}).`,
     );
 
+    const damaged = remainders.reduce((t, r) => t.add(r.remainder), new Prisma.Decimal(0));
     return {
       success: true,
       returnId: omsReturn.id,
-      message: `Return ${omsReturn.returnNumber} confirmed. Inventory restocked into warehouse.`,
+      message: damaged.gt(0)
+        ? `Return ${omsReturn.returnNumber} confirmed. Good units restocked; ${damaged.toString()} damaged unit(s) recorded.`
+        : `Return ${omsReturn.returnNumber} confirmed. Inventory restocked into warehouse.`,
     };
+  }
+
+  /**
+   * M1-05 (D-134): the bin a damaged remainder goes to. Quarantine: the warehouse's "Damaged returns"
+   * quarantine bin (kept apart from the Returns bin of the good units). Scrap: any active scrap bin.
+   * Created once when missing, like the Returns bin.
+   */
+  private async resolveRemainderLocation(warehouseId: string, choice: ReceiptRemainderChoice): Promise<string> {
+    const disposition = REMAINDER_DISPOSITION[choice];
+    const name = choice === 'quarantine' ? DAMAGED_RETURNS_LOCATION : SCRAP_LOCATION;
+    const type = choice === 'quarantine' ? 'quarantine' : 'scrap';
+    const existing = await this.prisma.location.findFirst({
+      where:
+        choice === 'quarantine'
+          ? { warehouseId, status: 'active', type, name: { equals: name, mode: 'insensitive' } }
+          : { warehouseId, status: 'active', type },
+      orderBy: { createdAt: 'asc' },
+      select: { id: true, type: true },
+    });
+    if (existing) {
+      assertLocationAllowedForDisposition(disposition, existing.type);
+      return existing.id;
+    }
+    const created = await this.prisma.location.create({
+      data: {
+        warehouseId,
+        name,
+        fullPath: name,
+        barcode: `${choice === 'quarantine' ? 'DMG' : 'SCR'}-${randomUUID().slice(0, 8).toUpperCase()}`,
+        type,
+        status: 'active',
+      },
+      select: { id: true, type: true },
+    });
+    assertLocationAllowedForDisposition(disposition, created.type);
+    return created.id;
   }
 
   /**
@@ -732,6 +884,7 @@ export class ShippingAutoReturnService {
     user: AuthPrincipal,
     omsOrderId: string,
     targetLocationId?: string,
+    receipt?: ReceiptLineInput[],
   ): Promise<{ success: boolean; returnId?: string; message?: string }> {
     const activeReturn = await this.prisma.omsReturn.findFirst({
       where: {
@@ -749,7 +902,7 @@ export class ShippingAutoReturnService {
       };
     }
 
-    return this.confirmWarehouseReturnReceipt(user, activeReturn.id, undefined, targetLocationId);
+    return this.confirmWarehouseReturnReceipt(user, activeReturn.id, undefined, targetLocationId, receipt);
   }
 
   private async promoteOrderToReturnPendingReceipt(
@@ -809,8 +962,10 @@ export class ShippingAutoReturnService {
     const movements = await this.prisma.inventoryLedger.findMany({
       where: {
         referenceId: completed.id,
-        movementType: MovementType.return_receive,
+        // M1-05 (D-134): the damaged remainder of a partial receipt is reversed with the good units.
+        movementType: { in: [MovementType.return_receive, ...RECEIPT_REMAINDER_MOVEMENTS] },
       },
+      orderBy: { createdAt: 'asc' },
     });
     const order = await this.prisma.omsOrder.findUnique({
       where: { id: omsOrderId },

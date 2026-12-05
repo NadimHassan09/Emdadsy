@@ -1445,3 +1445,36 @@ Rules:
   (c) D-004 stays: no price, product or quantity edit after the order left the warehouse.
 - Approved by / date: owner, 2026-12-05.
 
+## D-134 One-click return and partial return receipt: how it is built (M1-05; D-129, FIN-0046, FIN-0050, FIN-0081)
+- Status: approved
+- Date proposed: 2026-12-05
+- Context: D-129; the owner's answer "Q1 A" on 2026-12-05.
+- Decision:
+  (a) "Arrange return" is one click on a Delivered order (order page and row menus). It uses the
+  existing express return: a return for every unit still with the customer; the order becomes Return
+  pending receipt; stock does not move.
+  (b) Partial receipt exists only on "Confirm return receipt" (order page, list row menu, batch row
+  menu). The button opens a form that starts at the full quantity. Staff enter the good quantity per
+  line (0 to expected, whole numbers for whole-unit products); the rest is damaged and goes to
+  quarantine (preselected) or scrap. Bulk confirm and calls with no lines keep the full receipt.
+  The stage buttons on the return detail page stay full-quantity and unchanged.
+  (c) Good units go to the Returns location as before. Quarantine = the existing "damaged"
+  disposition, posted as a qc_quarantine move into a quarantine bin named "Damaged returns" (created
+  per warehouse when missing), stock status quarantined. Scrap = the existing "scrap" disposition,
+  posted as a scrap move into a scrap-type bin ("Scrap" created when missing). Good + damaged always
+  equals the expected quantity, so nothing is dropped.
+  (d) The money does not change: the OMS return line quantities are never changed, and the returned
+  fee and the COD change still follow them. The good and damaged quantities are stored on the return
+  line (good_quantity, damaged_quantity, damaged_disposition; nullable, additive migration).
+  (e) Undo of the receipt and the rollback of a returned order reverse the damaged moves too, so stock
+  and the ledger stay in step.
+  (f) The client portal shows Good and Damaged per line; the disposition (quarantine or scrap) is
+  removed in the API and never shown.
+  (g) Four existing Playwright flows now click "Confirm receipt" in the form after "Confirm return
+  receipt" (m16-scenarios x2, m4-cod-lifecycle, m9-eligible-items). Nothing else in them changed.
+  (h) D-010: "Arrange return" is not offered when the order's COD is settled or legacy paid out
+  (the order shows it as settled or remitted). Such a COD is locked, so the receipt would be refused
+  and the order would stay in Return pending receipt. The order page hides the button; the dialog
+  (also used by the row menus) loads the order and refuses with the reason. The existing bulk
+  express return is not changed here.
+- Approved by / date: owner, 2026-12-05 (Q1 A).

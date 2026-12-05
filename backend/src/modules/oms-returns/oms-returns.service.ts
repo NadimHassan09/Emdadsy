@@ -81,6 +81,7 @@ import { IsEnum, IsIn, IsOptional, IsString, Matches, MaxLength } from 'class-va
 import { IsUuidLoose } from '../../common/validators/is-uuid-loose';
 import { buildExcelBuffer } from '../../common/utils/excel-export.util';
 import { rowsToCsv } from '../oms/oms-orders-csv.util';
+import { RECEIPT_REMAINDER_MOVEMENTS } from '../shipping/return-receipt-plan';
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -2716,15 +2717,26 @@ export class OmsReturnsService {
       throw new BadRequestException('This return was already rolled back.');
     }
 
-    // 2. Identify the original receipt ledger movements
+    // 2. Identify the original receipt ledger movements. M1-05 (D-134): a partial "Confirm return
+    // receipt" also posted the damaged remainder (qc_quarantine / scrap) under this return; it is
+    // reversed with the good units, so stock and the ledger keep matching.
     const receiptMovements = await this.prisma.inventoryLedger.findMany({
       where: {
         referenceType: LedgerRefType.return_order,
-        referenceId: omsReturn.warehouseReturnId
-          ? { in: [omsReturn.id, omsReturn.warehouseReturnId] }
-          : omsReturn.id,
-        movementType: MovementType.return_receive,
+        OR: [
+          {
+            referenceId: omsReturn.warehouseReturnId
+              ? { in: [omsReturn.id, omsReturn.warehouseReturnId] }
+              : omsReturn.id,
+            movementType: MovementType.return_receive,
+          },
+          {
+            referenceId: omsReturn.id,
+            movementType: { in: [...RECEIPT_REMAINDER_MOVEMENTS] },
+          },
+        ],
       },
+      orderBy: { createdAt: 'asc' },
     });
 
     if (receiptMovements.length === 0) {

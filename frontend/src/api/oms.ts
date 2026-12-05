@@ -1357,8 +1357,9 @@ export const OmsApi = {
     return api.post<OmsOrderDetail>(`/oms/orders/${id}/returned`).then((r) => r.data);
   },
 
-  confirmReturnReceipt(id: string) {
-    return api.post<OmsOrderDetail>(`/oms/orders/${id}/confirm-return-receipt`).then((r) => r.data);
+  /** M1-05 (D-134): `body.lines` = the receipt form (good quantity per line); no body = full receipt. */
+  confirmReturnReceipt(id: string, body?: import('../lib/m1-05-return-receipt').ReceiptPayload) {
+    return api.post<OmsOrderDetail>(`/oms/orders/${id}/confirm-return-receipt`, body).then((r) => r.data);
   },
 
   undoConfirmedReturn(id: string) {

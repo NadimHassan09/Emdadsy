@@ -1,5 +1,5 @@
 import { BadRequestException } from '@nestjs/common';
-import { ReturnItemDisposition, StockStatus } from '@prisma/client';
+import { MovementType, ReturnItemDisposition, StockStatus } from '@prisma/client';
 
 import {
   isAdjustmentStockLocationType,
@@ -56,6 +56,22 @@ export function stockStatusForDisposition(
     default:
       return StockStatus.available;
   }
+}
+
+/**
+ * The ledger movement of a disposition (shared by the warehouse-returns posting and, since M1-05, the
+ * damaged remainder of "Confirm return receipt"): discard/scrap = scrap, quarantine/damaged =
+ * qc_quarantine, restock = return_receive.
+ */
+export function movementTypeForDisposition(disposition: ReturnItemDisposition): MovementType {
+  const d = normalizeReturnDisposition(disposition);
+  if (d === ReturnItemDisposition.discard) {
+    return MovementType.scrap;
+  }
+  if (d === ReturnItemDisposition.quarantine || d === ReturnItemDisposition.damaged) {
+    return MovementType.qc_quarantine;
+  }
+  return MovementType.return_receive;
 }
 
 export function assertLocationAllowedForDisposition(

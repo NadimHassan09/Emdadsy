@@ -24,6 +24,7 @@ import { CurrentUser } from '../../common/auth/current-user.decorator';
 import { AuthPrincipal } from '../../common/auth/current-user.types';
 import { InternalAdminGuard } from '../../common/auth/internal-admin.guard';
 import { ParseUuidLoosePipe } from '../../common/pipes/parse-uuid-loose.pipe';
+import { ConfirmReturnReceiptDto } from './dto/confirm-return-receipt.dto';
 import {
   AdjustShippingFeeBulkDto,
   AdjustShippingFeeDto,
@@ -650,12 +651,14 @@ export class OmsController {
     return this.orders.revertDelivery(id, user, dto);
   }
 
+  /** M1-05 (D-134): optional receipt form (good quantity per line); no body = today's full receipt. */
   @Post('orders/:id/confirm-return-receipt')
   confirmReturnReceipt(
     @CurrentUser() user: AuthPrincipal,
     @Param('id', ParseUuidLoosePipe) id: string,
+    @Body() dto: ConfirmReturnReceiptDto,
   ) {
-    return this.orders.confirmReturnReceipt(id, user);
+    return this.orders.confirmReturnReceipt(id, user, dto);
   }
 
   @Post('orders/:id/undo-confirmed-return')
