@@ -66,7 +66,7 @@ import {
   CarrierEventClassificationReason,
   classifyCarrierEvent,
 } from './carrier-event-classification';
-import { evaluateContactFailureFollowUp } from './contact-failure-follow-up.db';
+import { evaluateContactFailureFollowUp, pushFollowUpNotifications } from './contact-failure-follow-up.db';
 import { notifyCarrierEventFlag } from './carrier-updates-switch';
 import {
   MOVEMENT_ROW_SELECT,
@@ -178,7 +178,9 @@ export class ShippingTrackingService {
     // never fails the webhook.
     if (result.orderId) {
       try {
-        await evaluateContactFailureFollowUp(this.prisma as unknown as Prisma.TransactionClient, result.orderId);
+        const db = this.prisma as unknown as Prisma.TransactionClient;
+        const followUp = await evaluateContactFailureFollowUp(db, result.orderId);
+        if (followUp.flagged) await pushFollowUpNotifications(db, this.realtime, result.orderId);
       } catch (err) {
         this.logger.warn(`Could not evaluate the follow-up flag: ${(err as Error).message}`);
       }

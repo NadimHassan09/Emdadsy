@@ -1,3 +1,4 @@
+import { pushFollowUpNotifications } from './contact-failure-follow-up.db';
 import {
   BABEL_VOCABULARY,
   FATIH_VOCABULARY,
@@ -148,5 +149,33 @@ describe('M1-03 contact-failure counting (D-128, D-135)', () => {
       expect(parseFollowUpThreshold('1')).toBe(1);
       expect(parseFollowUpThreshold('20')).toBe(20);
     });
+  });
+});
+
+describe('M1-03 live bell push (D-135)', () => {
+  it('M1-03 pushes each follow-up notification of the open flag to its recipient', async () => {
+    const flaggedAt = new Date('2026-12-06T10:00:00Z');
+    const row = (id: string, userId: string) => ({
+      id, userId, companyId: null, type: 'oms_follow_up_needed', title: 'Order needs follow-up', body: 'b',
+      referenceType: 'oms_order', referenceId: 'o1', isRead: false, readAt: null, createdAt: flaggedAt,
+    });
+    const db = {
+      omsOrderFollowUpFlag: { findFirst: jest.fn().mockResolvedValue({ flaggedAt }) },
+      notification: { findMany: jest.fn().mockResolvedValue([row('n1', 'u1'), row('n2', 'u2')]) },
+    };
+    const realtime = { emitNotificationCreated: jest.fn() };
+    await expect(pushFollowUpNotifications(db as never, realtime, 'o1')).resolves.toBe(2);
+    expect(db.notification.findMany.mock.calls[0][0].where).toMatchObject({
+      type: 'oms_follow_up_needed', referenceId: 'o1', createdAt: { gte: flaggedAt },
+    });
+    expect(realtime.emitNotificationCreated).toHaveBeenCalledWith(expect.objectContaining({ id: 'n1' }), { userId: 'u1' });
+    expect(realtime.emitNotificationCreated).toHaveBeenCalledWith(expect.objectContaining({ id: 'n2' }), { userId: 'u2' });
+  });
+
+  it('M1-03 pushes nothing when no flag is open', async () => {
+    const db = { omsOrderFollowUpFlag: { findFirst: jest.fn().mockResolvedValue(null) }, notification: { findMany: jest.fn() } };
+    const realtime = { emitNotificationCreated: jest.fn() };
+    await expect(pushFollowUpNotifications(db as never, realtime, 'o1')).resolves.toBe(0);
+    expect(db.notification.findMany).not.toHaveBeenCalled();
   });
 });

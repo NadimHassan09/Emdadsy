@@ -7,6 +7,7 @@ import {
   countContactFailures,
   parseFollowUpThreshold,
 } from './contact-failure-follow-up';
+import { notificationPayload } from '../realtime/realtime-activity.payload';
 import { ACTIVE_CARRIER_SHIPMENT_WHERE } from './shipping-lifecycle.util';
 
 type Db = Prisma.TransactionClient;
@@ -178,4 +179,30 @@ export async function markOrderFollowedUp(
     },
   });
   return { cleared: true };
+}
+
+/**
+ * M1-03 (D-135): after the transaction that opened a flag has committed, push its notifications to each
+ * recipient's bell (the same realtime "notification.created" event the other notifiers send).
+ */
+export async function pushFollowUpNotifications(
+  db: Db,
+  realtime: { emitNotificationCreated(n: Record<string, unknown>, t: { userId?: string | null }): void },
+  omsOrderId: string,
+): Promise<number> {
+  const flag = await db.omsOrderFollowUpFlag.findFirst({
+    where: { omsOrderId, clearedAt: null },
+    select: { flaggedAt: true },
+  });
+  if (!flag) return 0;
+  const rows = await db.notification.findMany({
+    where: {
+      type: FOLLOW_UP_NOTIFICATION_TYPE,
+      referenceType: 'oms_order',
+      referenceId: omsOrderId,
+      createdAt: { gte: flag.flaggedAt },
+    },
+  });
+  for (const row of rows) realtime.emitNotificationCreated(notificationPayload(row), { userId: row.userId });
+  return rows.length;
 }

@@ -83,6 +83,7 @@ import {
 import {
   evaluateContactFailureFollowUp,
   markOrderFollowedUp,
+  pushFollowUpNotifications,
 } from '../shipping/contact-failure-follow-up.db';
 import {
   buildOperationalStageWhere,
@@ -1448,6 +1449,7 @@ export class OmsOrdersService {
     const label = staffMovementLabel(input.labelKey)!;
     const note = input.comment?.trim().slice(0, 500) || null;
 
+    let newlyFlagged = false;
     await withTenantRls(this.prisma, user, async (tx) => {
       await recordMovementEntryInTx(tx, {
         omsOrderId: existing.id,
@@ -1462,7 +1464,8 @@ export class OmsOrdersService {
       });
       // M1-03 (D-135): a contact failure may reach N (flag + notification) or a postponement may clear
       // the flag. Never changes the status.
-      await evaluateContactFailureFollowUp(tx, existing.id);
+      const followUp = await evaluateContactFailureFollowUp(tx, existing.id);
+      newlyFlagged = followUp.flagged;
       await this.events.record(tx, {
         omsOrderId: existing.id,
         outboundOrderId: existing.outboundOrderId ?? undefined,
@@ -1479,6 +1482,9 @@ export class OmsOrdersService {
       });
     });
     this.emitOms('order.movement_entry', existing.companyId, existing.id, existing.status);
+    if (newlyFlagged) {
+      await pushFollowUpNotifications(this.prisma as unknown as Prisma.TransactionClient, this.realtime, existing.id);
+    }
 
     const refreshed = await this.resolveOrder(id, user);
     return serializeOmsOrder(refreshed);
