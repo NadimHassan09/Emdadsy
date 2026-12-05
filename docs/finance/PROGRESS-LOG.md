@@ -21,6 +21,16 @@ there and the test runs that prove it (Definition of Done points 2, 3 and 5).
 ```
 
 
+## 2026-12-05: M1-01b Movement labels, staff entries, per-carrier switch, store-only polling (D-127, FIN-0219, FIN-0220)
+- What changed: one label layer (Babel approved labels, generic labels for the other carriers, AR+EN);
+  staff movement entries with an internal comment; a per-carrier webhook switch on the Carriers page
+  (stored, not applied, while off; audited); every poll (10-minute job, Sila backup, Joud catch-up,
+  manual Refresh) only stores events; the client sees labels only (shared carrier-name scrubber,
+  M2-02a test B8 un-skipped). FIN-0219 and FIN-0220 done.
+- Tests added: backend unit `m1-01b-*` (U1-U8), `finance-m1-01b.cases.ts` (D1-D4), admin and client
+  vitest `m1-01b-*`, browser flow `e2e/flows/m1-01b-movement.spec.ts` (P1-P3).
+- Runs (local): see the pull request.
+
 ## 2026-12-05: M1-01a Shipped and Failed delivery merged into Out for delivery (D-127, D-126 item 1)
 - What changed: after dispatch the OMS order is Out for delivery (no more OMS Shipped / Failed delivery
   writes; the enum values stay for old rows). A failed attempt is a movement entry (carrier or staff,

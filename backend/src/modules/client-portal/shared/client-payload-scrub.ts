@@ -34,15 +34,20 @@ export function scrubInternalKeys<T>(value: T): T {
   return out as T;
 }
 
+/** Order events whose staff comment is internal (D-127.5): a failed attempt and any staff movement entry. */
+const STAFF_COMMENT_EVENTS = new Set(['order.failed_attempt', 'order.movement_entry']);
+
 /**
  * M1-01 (D-127): a staff "failed attempt" comment is internal. Drops `comment` from the payload of
  * every `order.failed_attempt` event anywhere in a client-facing timeline.
+ * M1-01b (D-127.5): the same for every `order.movement_entry` (the client sees the label only).
+ * The export keeps its name.
  */
 export function stripFailedAttemptComments<T>(value: T): T {
   if (Array.isArray(value)) return value.map((v) => stripFailedAttemptComments(v)) as unknown as T;
   if (!isPlain(value)) return value;
   const out: Record<string, unknown> = {};
-  const isFailedAttempt = (value.eventType ?? value.event_type) === 'order.failed_attempt';
+  const isFailedAttempt = STAFF_COMMENT_EVENTS.has(String(value.eventType ?? value.event_type ?? ''));
   for (const [k, v] of Object.entries(value)) {
     if (isFailedAttempt && k === 'comment') continue;
     if (isFailedAttempt && (k === 'payload' || k === 'metadata') && isPlain(v)) {
@@ -53,4 +58,20 @@ export function stripFailedAttemptComments<T>(value: T): T {
     out[k] = stripFailedAttemptComments(v);
   }
   return out as T;
+}
+
+/**
+ * M1-01b (D-127.5): what a client may see of an order's event list. Carrier tracking events
+ * (`carrier.*`) keep their type and time but lose the payload (it holds the carrier code, AWB, raw
+ * carrier text and location: the movement panel shows labels instead), and a staff comment on a
+ * failed attempt or movement entry is dropped. Anything that is not an array is returned unchanged.
+ */
+export function clientTimelineEvents<T>(value: T): T {
+  if (!Array.isArray(value)) return value;
+  const cleaned = value.map((ev) => {
+    if (!isPlain(ev)) return ev;
+    const type = String(ev.eventType ?? ev.event_type ?? '');
+    return type.startsWith('carrier.') ? { ...ev, payload: null } : ev;
+  });
+  return stripFailedAttemptComments(cleaned) as unknown as T;
 }

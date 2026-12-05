@@ -44,6 +44,7 @@ import { OmsOrderDeletionService } from './oms-order-deletion.service';
 import { OmsBulkService } from './oms-bulk.service';
 import { BulkApproveOmsOrdersDto } from './dto/bulk-approve-oms-orders.dto';
 import { BulkRecordFailedAttemptDto, RecordFailedAttemptDto } from './dto/oms-failed-attempt.dto';
+import { AddMovementEntryDto } from './dto/oms-movement-entry.dto';
 import {
   BulkCancelOmsOrdersDto,
   CancelOmsOrderDto,
@@ -564,6 +565,19 @@ export class OmsController {
     @Body() dto: RecordFailedAttemptDto = {},
   ) {
     return this.orders.markFailedDelivery(id, user, dto?.comment);
+  }
+
+  /**
+   * M1-01b (D-127): adds a staff entry (one of the built-in labels + an optional internal comment) to the
+   * shipment-movement log. Allowed only after the order left the warehouse. The status never changes.
+   */
+  @Post('orders/:id/movement-entries')
+  addMovementEntry(
+    @CurrentUser() user: AuthPrincipal,
+    @Param('id', ParseUuidLoosePipe) id: string,
+    @Body() dto: AddMovementEntryDto,
+  ) {
+    return this.orders.addMovementEntry(id, user, dto);
   }
 
   @Post('orders/:id/complete')

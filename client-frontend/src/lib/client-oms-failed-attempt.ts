@@ -20,7 +20,11 @@ export function resolveOutForDeliveryFilter(
 export function clientVisibleMovementNotes(event: {
   source?: 'carrier' | 'emdad';
   notes?: string | null;
+  labelAr?: string | null;
+  labelEn?: string | null;
 }): string | null {
   if (event.source === 'emdad') return null;
+  // M1-01b (D-127): an entry the API reduced to its EMDAD label shows the label only.
+  if (event.labelAr || event.labelEn) return null;
   return event.notes ? event.notes : null;
 }

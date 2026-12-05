@@ -20,6 +20,8 @@ export type ShippingProviderAdminView = {
   lastErrorSafe: string | null;
   webhookRegistered: boolean;
   supportsWebhooks: boolean;
+  /** M1-01b (FIN-0220): off = this carrier's webhooks are stored, never applied. */
+  webhooksEnabled?: boolean;
 };
 
 export type RegisterShippingWebhookResult = {
@@ -510,6 +512,19 @@ export const ShippingApi = {
     return api
       .post<ShippingProviderAdminView>(
         `/shipping/providers/${encodeURIComponent(code)}/disconnect`,
+      )
+      .then((r) => r.data);
+  },
+
+  /** M1-01b (FIN-0220, D-023): switch a carrier's webhook updates on or off (reason 3 to 500 characters). */
+  setProviderWebhooks(
+    code: string,
+    body: { enabled: boolean; reason: string },
+  ): Promise<{ ok: boolean; code: string; enabled: boolean; changed: boolean }> {
+    return api
+      .patch<{ ok: boolean; code: string; enabled: boolean; changed: boolean }>(
+        `/shipping/providers/${encodeURIComponent(code)}/webhooks`,
+        body,
       )
       .then((r) => r.data);
   },

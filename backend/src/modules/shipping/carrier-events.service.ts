@@ -99,7 +99,8 @@ export class CarrierEventsService {
           ? (CLASSIFICATION_REASON_TEXT[e.classificationReason as CarrierEventClassificationReason] ?? null)
           : null,
         recordStatus: e.status,
-        missedWhileStopped: e.status === 'ignored_updates_disabled',
+        // M1-01b: also events received while the carrier's webhook switch was off (stored, never applied).
+        missedWhileStopped: e.status === 'ignored_updates_disabled' || e.status === 'ignored_carrier_disabled',
         needsReview: e.needsReview,
         reviewedAt: e.reviewedAt ? e.reviewedAt.toISOString() : null,
         reviewedBy: e.reviewedBy,
@@ -212,6 +213,53 @@ export class CarrierEventsService {
       });
     }
     return { ok: true, enabled, changed: result.changed };
+  }
+
+  /**
+   * M1-01b (FIN-0220, D-023): the per-carrier "Webhook updates" switch (super_admin, wh_manager; reason
+   * 3 to 500 characters; audited). While off, the carrier's webhooks are stored in the movement log
+   * but never applied. Turning it back on does not replay the events received while it was off.
+   */
+  async setProviderWebhooks(code: string, user: AuthPrincipal, body: { enabled?: unknown; reason?: unknown }) {
+    if (!canRoleSwitchCarrierUpdates(user.role)) {
+      throw new ForbiddenException('Only a super admin or a warehouse manager can switch webhook updates for a carrier.');
+    }
+    if (typeof body?.enabled !== 'boolean') {
+      throw new BadRequestException('Say whether webhook updates should be on or off.');
+    }
+    const enabled = body.enabled;
+    const reason = typeof body.reason === 'string' ? body.reason.trim() : '';
+    if (reason.length < CARRIER_UPDATES_REASON_MIN) {
+      throw new BadRequestException(`Give a reason (at least ${CARRIER_UPDATES_REASON_MIN} characters).`);
+    }
+    if (reason.length > CARRIER_UPDATES_REASON_MAX) {
+      throw new BadRequestException(`The reason is too long (at most ${CARRIER_UPDATES_REASON_MAX} characters).`);
+    }
+    const providerCode = String(code ?? '').trim().toUpperCase();
+    const provider = await this.prisma.shippingProvider.findUnique({ where: { code: providerCode } });
+    if (!provider) throw new NotFoundException(`Shipping provider "${providerCode}" not found.`);
+
+    const changed = provider.webhooksEnabled !== enabled;
+    if (changed) {
+      await this.prisma.$transaction(async (tx) => {
+        await tx.shippingProvider.update({
+          where: { id: provider.id },
+          data: { webhooksEnabled: enabled },
+        });
+        await this.audit.logTx(
+          tx,
+          this.audit.fromPrincipal(user, {
+            action: enabled ? 'SHIPPING_PROVIDER_WEBHOOKS_ENABLED' : 'SHIPPING_PROVIDER_WEBHOOKS_DISABLED',
+            resourceType: 'shipping_provider',
+            resourceId: provider.id,
+            previousState: { webhooksEnabled: provider.webhooksEnabled },
+            // Events received while it was off are kept and shown; they are never replayed.
+            newState: { webhooksEnabled: enabled, reason, providerCode: provider.code, replayed: false },
+          }),
+        );
+      });
+    }
+    return { ok: true, code: provider.code, enabled, changed };
   }
 
   /** A staff member looked at a flagged carrier event (super_admin, wh_manager). */

@@ -31,6 +31,11 @@ export class SilaEventSyncService {
         where: { provider: { code: SILA_SY_CODE } },
         include: { provider: true },
       });
+      // M1-01b (FIN-0220): the per-carrier switch also stops this catch-up.
+      if (connection?.provider?.webhooksEnabled === false) {
+        this.logger.log('Sila updated_since sync skipped: webhook updates are switched off for Sila.');
+        return;
+      }
       if (
         !connection ||
         connection.status !== ShippingProviderConnectionStatus.connected ||
@@ -85,6 +90,9 @@ export class SilaEventSyncService {
             const event = await this.adapter.pollTracking(credentials, token);
             if (event) {
               event.costSource = 'poll';
+              // M1-01b (D-127.2): store-only. The event is saved to the movement log, never applied;
+              // processTrackingEvent also skips an order whose per-order switch is off.
+              event.sourceType = 'poll';
               await this.tracking.processTrackingEvent(event);
             }
             processed += 1;

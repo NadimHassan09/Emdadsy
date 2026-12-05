@@ -209,6 +209,19 @@ export type UnifiedShipmentMovementEvent = {
   source?: 'carrier' | 'emdad';
   /** Raw carrier description if different from display title */
   originalDescription?: string | null;
+  /** M1-01b (D-127): the EMDAD label of the entry (movement-labels.ts). Both portals show this. */
+  labelKey?: string;
+  labelAr?: string;
+  labelEn?: string;
+  /** True when the label is the generic fallback of a status (not a carrier-specific approved row). */
+  labelGeneric?: boolean;
+  /** Where the entry came from: the carrier, a staff member, or the store-only catch-up sync. */
+  sourceKind?: 'carrier' | 'staff' | 'catchup';
+  /** Stored row id (staff / admin only; dropped for clients). */
+  entryId?: string | null;
+  /** True when the entry was stored but never applied to the order ("Not applied"). Staff only. */
+  recordedOnly?: boolean;
+  notAppliedReason?: 'stored_only';
 };
 
 export type ShipmentTrackingResult = {

@@ -25,7 +25,9 @@ import {
 import { ClientCodReportQueryDto } from './dto/client-cod-report-query.dto';
 import { ClientOmsStatusSummaryQueryDto } from './dto/client-oms-status-summary-query.dto';
 import { ListClientOmsOrdersQueryDto } from './dto/list-client-oms-orders-query.dto';
-import { scrubInternalKeys, stripFailedAttemptComments } from '../shared/client-payload-scrub';
+import { clientTimelineEvents, scrubInternalKeys } from '../shared/client-payload-scrub';
+import { scrubCarrierNames } from './client-carrier-scrub';
+import { toClientMovementEvent } from '../../shipping/movement-events';
 import { clientLatestMovement } from './client-latest-movement';
 import { portalCodStatusFromRecord } from './portal-cod-status.util';
 import { ClientSheetsGoogleService } from '../sheets/client-sheets-google.service';
@@ -71,6 +73,36 @@ function stripClientCarrierCosts<T extends Record<string, unknown>>(order: T): T
     (next as { outboundOrder?: unknown }).outboundOrder = { id, orderNumber, status };
   }
   return scrubInternalKeys(next);
+}
+
+
+type MovementEventInput = {
+  title?: string | null;
+  notes?: string | null;
+  source?: 'carrier' | 'emdad';
+  labelAr?: string;
+  labelEn?: string;
+  recordedOnly?: boolean;
+  [key: string]: unknown;
+};
+
+/**
+ * One event for a client. An event with an EMDAD label (every event the API builds) is reduced to the
+ * label. An event without one (an old or foreign payload) falls back to the shared carrier-name scrubber.
+ */
+function clientMovementEvent(event: MovementEventInput): MovementEventInput {
+  if (event.labelAr) {
+    return toClientMovementEvent(event as never) as unknown as MovementEventInput;
+  }
+  return {
+    ...event,
+    title: scrubCarrierNames(event.title) ?? (null as unknown as string),
+    originalDescription: null,
+    code: null,
+    location: null,
+    // A staff entry keeps its comment internal (D-127.5).
+    notes: event.source === 'emdad' ? null : scrubCarrierNames(event.notes),
+  };
 }
 
 /**
@@ -487,6 +519,8 @@ export class ClientOmsOrdersService {
     const order = await this.omsOrders.findById(id, user);
     return stripClientCarrierCosts({
       ...order,
+      // M1-01b (D-127.5): the event list carries labels only (no staff comment, no carrier payload).
+      timeline: clientTimelineEvents(order.timeline),
       trackingNumber: null,
       carrier: null,
       linkedOutboundOrder: order.linkedOutboundOrder
@@ -501,46 +535,54 @@ export class ClientOmsOrdersService {
   }
 
   /**
-   * Full carrier shipment movement history for the client portal.
-   * Omits provider/company display name by design.
+   * Full shipment movement log for the client portal.
+   * M1-01b (D-127): the client sees the EMDAD label only. Never the raw carrier text, a staff comment, a
+   * location, a carrier name or code, a stored-only carrier entry ("Not applied"), or a staff-only field.
+   * The response keeps its old shape (`events[].title` now holds the label) so the latest-movement
+   * column and older clients keep working.
    */
   async getShippingMovement(client: ClientPrincipal, id: string) {
     const user = clientAuthPrincipal(client);
     const result = await this.omsOrders.getShippingMovement(id, user);
-    const { providerName: _providerName, providerCode: _providerCode, ...rest } = result as {
+    const {
+      providerName: _providerName,
+      providerCode: _providerCode,
+      canAddEntry: _canAddEntry,
+      staffLabels: _staffLabels,
+      ...rest
+    } = result as {
       providerName?: string | null;
       providerCode?: string | null;
+      canAddEntry?: boolean;
+      staffLabels?: unknown;
       awb?: string | null;
       isDelivered?: boolean;
       statusLabel?: string;
       statusColor?: string;
-      events?: Array<{ title?: string; notes?: string | null; [key: string]: unknown }>;
+      events?: Array<MovementEventInput>;
       message?: string;
       error?: string;
     };
 
-    // Strip known carrier brand strings from client-visible titles/notes.
-    const brandPattern =
-      /\b(sila(?:-sy)?(?:\.com)?|babel(?:\s*express)?|sena(?:\s*express)?|سينا|masarat|مسارات|بابيل|بابل|صلة|ترابط|logestechs|deliveroo(?:\s*joud)?|ديليفرو)\b/gi;
-    const scrub = (value: unknown): string | null | undefined => {
-      if (typeof value !== 'string') return value as null | undefined;
-      const cleaned = value.replace(brandPattern, '').replace(/\s{2,}/g, ' ').trim();
-      return cleaned || value;
-    };
-
-    const events = Array.isArray(rest.events)
-      ? rest.events.map((event) => ({
-          ...event,
-          title: scrub(event.title) ?? event.title,
-          // M1-01 (D-127): staff movement entries (failed attempts) keep their comment internal.
-          notes: event.source === 'emdad' ? null : scrub(event.notes) ?? event.notes,
-        }))
+    const visible = Array.isArray(rest.events)
+      ? rest.events.filter((event) => event.recordedOnly !== true)
       : rest.events;
+    const events = Array.isArray(visible)
+      ? visible.map((event) => clientMovementEvent(event))
+      : visible;
+
+    // The carrier's own status text is raw carrier wording: show the latest label instead.
+    const latest = Array.isArray(events) ? events[0] : undefined;
+    const statusLabel = latest?.labelAr
+      ? latest.labelAr
+      : scrubCarrierNames(rest.statusLabel) ?? undefined;
 
     return {
       ...rest,
       events,
-      statusLabel: scrub(rest.statusLabel) ?? rest.statusLabel,
+      statusLabel,
+      message: scrubCarrierNames(rest.message) ?? undefined,
+      error: scrubCarrierNames(rest.error) ?? undefined,
       awb: null,
       providerName: null,
       providerCode: null,
@@ -549,7 +591,7 @@ export class ClientOmsOrdersService {
 
   async timeline(client: ClientPrincipal, id: string) {
     const user = clientAuthPrincipal(client);
-    return stripFailedAttemptComments(scrubInternalKeys(await this.omsOrders.timeline(id, user)));
+    return clientTimelineEvents(scrubInternalKeys(await this.omsOrders.timeline(id, user)));
   }
 
   /**

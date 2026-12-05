@@ -18,8 +18,11 @@ export class ShippingSyncScheduler {
   ) {}
 
   /**
-   * Periodic background job that polls live tracking status for in-flight shipments.
-   * Runs every 10 minutes by default as a fallback to ensure no status change is missed.
+   * M1-01b (D-127.1): STORE-ONLY catch-up. Polls live tracking for in-flight shipments (Delivery Joud
+   * has no webhook) and saves what the carrier says to the movement log, where staff see it. It never
+   * changes an order's status, outbound, COD or returns: only staff and an enabled webhook do.
+   * Orders whose per-order switch is off and carriers whose per-carrier switch is off are skipped.
+   * Runs every 10 minutes.
    */
   @Cron(CronExpression.EVERY_10_MINUTES)
   async handlePeriodicTrackingSync(): Promise<void> {
@@ -38,6 +41,8 @@ export class ShippingSyncScheduler {
           externalAwb: { not: null },
           // FIN-0209 (Q-34): orders whose carrier updates are stopped are not polled.
           NOT: { outboundOrder: { omsOrder: { carrierUpdatesDisabledAt: { not: null } } } },
+          // M1-01b (FIN-0220): a carrier whose "Webhook updates" switch is off is not polled either.
+          provider: { webhooksEnabled: true },
           AND: [
             {
               OR: [
@@ -120,6 +125,7 @@ export class ShippingSyncScheduler {
   /**
    * Sila backup recovery: GET /cargos?updated_since= twice a day.
    * Per-AWB 10-minute polling exceeds Sila's 20k/day guidance.
+   * M1-01b (D-127.2): store-only, never applied; skipped while Sila's carrier switch is off.
    */
   @Cron('0 6,18 * * *')
   async handleSilaUpdatedSinceSync(): Promise<void> {

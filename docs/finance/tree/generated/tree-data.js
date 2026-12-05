@@ -56,11 +56,11 @@ window.PROBLEM_TREE = {
    "waitingOn": [],
    "rollup": {
     "proposed": 0,
-    "analysing": 2,
+    "analysing": 0,
     "needs-decision": 0,
     "ready": 0,
     "in-progress": 0,
-    "done": 136,
+    "done": 138,
     "dropped": 6
    }
   },
@@ -10285,11 +10285,11 @@ window.PROBLEM_TREE = {
    "waitingOn": [],
    "rollup": {
     "proposed": 0,
-    "analysing": 2,
+    "analysing": 0,
     "needs-decision": 0,
     "ready": 0,
     "in-progress": 0,
-    "done": 10,
+    "done": 12,
     "dropped": 0
    }
   },
@@ -10872,7 +10872,7 @@ window.PROBLEM_TREE = {
    "id": "FIN-0219",
    "kind": "leaf",
    "title": "Carrier status polling removed; webhooks only",
-   "status": "analysing",
+   "status": "done",
    "parent": "FIN-0198",
    "dependsOn": [],
    "classification": "partial",
@@ -10897,23 +10897,44 @@ window.PROBLEM_TREE = {
     }
    ],
    "decisions": [
-    "D-023"
+    "D-023",
+    "D-127"
    ],
    "historicalRefs": [],
    "verify": "Unit tests (gate backend) for the rule: scheduler not registered / no status writes from polling.",
-   "tests": [],
-   "notes": "Not built in Milestone 16; assigned to the follow-up shipment-movement work (docs/issues/REMAINING-WORK-AGREED.md, section 3.3). One of the only two blockers of FIN-0198 and ROOT.",
+   "tests": [
+    {
+     "file": "backend/src/modules/shipping/m1-01b-store-only-and-switch.unit.spec.ts",
+     "kind": "unit",
+     "gate": "backend",
+     "cases": [
+      "M1-01b FIN-0219 U4 syncShipmentByAwb (the 10-minute poll and the manual refresh) stores and never applies",
+      "M1-01b FIN-0219 U4 the 10-minute scheduler only picks orders and carriers whose switches are on, and only stores",
+      "M1-01b FIN-0219 U4 passes every event to the store-only path, marked as a poll"
+     ]
+    },
+    {
+     "file": "backend/src/integration-tests/finance/finance-m1-01b.cases.ts",
+     "kind": "integration",
+     "gate": "backend-db",
+     "script": "test:integration:finance",
+     "cases": [
+      "M1-01b FIN-0219 D2 the sync behind the 10-minute job stores a polled event and changes nothing"
+     ]
+    }
+   ],
+   "notes": "Done in M1-01b (D-127.1/.2): every poll (10-minute job, Sila backup sync, Joud catch-up, the manual Refresh) only stores events in the movement log; nothing polled changes an order. The scheduler stays, store-only.",
    "depth": 2,
    "children": [],
    "dependents": [],
    "waitingOn": [],
    "rollup": {
     "proposed": 0,
-    "analysing": 1,
+    "analysing": 0,
     "needs-decision": 0,
     "ready": 0,
     "in-progress": 0,
-    "done": 0,
+    "done": 1,
     "dropped": 0
    }
   },
@@ -10921,7 +10942,7 @@ window.PROBLEM_TREE = {
    "id": "FIN-0220",
    "kind": "leaf",
    "title": "Disable webhooks for a whole carrier from the Carriers page",
-   "status": "analysing",
+   "status": "done",
    "parent": "FIN-0198",
    "dependsOn": [],
    "classification": "missing",
@@ -10940,23 +10961,53 @@ window.PROBLEM_TREE = {
     }
    ],
    "decisions": [
-    "D-023"
+    "D-023",
+    "D-127"
    ],
    "historicalRefs": [],
    "verify": "Finance database suite (gate backend-db, FIN-0007) + browser check.",
-   "tests": [],
-   "notes": "Not built in Milestone 16; assigned to the follow-up shipment-movement work (docs/issues/REMAINING-WORK-AGREED.md, section 3.3). One of the only two blockers of FIN-0198 and ROOT.",
+   "tests": [
+    {
+     "file": "backend/src/modules/shipping/m1-01b-carrier-switch.unit.spec.ts",
+     "kind": "unit",
+     "gate": "backend",
+     "cases": [
+      "M1-01b FIN-0220 U6 the route is PATCH shipping/providers/:code/webhooks, admin portal only",
+      "M1-01b FIN-0220 U6 turning it back on is audited and does NOT replay missed events (it only flips the flag)"
+     ]
+    },
+    {
+     "file": "backend/src/modules/shipping/m1-01b-store-only-and-switch.unit.spec.ts",
+     "kind": "unit",
+     "gate": "backend",
+     "cases": [
+      "M1-01b FIN-0220 U5 switch OFF: a delivered webhook is stored (recorded only); order, outbound and COD are untouched",
+      "M1-01b FIN-0220 U5 switch ON: the same webhook is applied as before"
+     ]
+    },
+    {
+     "file": "backend/src/integration-tests/finance/finance-m1-01b.cases.ts",
+     "kind": "integration",
+     "gate": "backend-db",
+     "script": "test:integration:finance",
+     "cases": [
+      "M1-01b FIN-0220 D1 carrier switch off: a webhook is stored and not applied",
+      "M1-01b FIN-0220 D4 the migration adds webhooks_enabled with default true"
+     ]
+    }
+   ],
+   "notes": "Done in M1-01b (D-127): Carriers page switch per carrier (super_admin, wh_manager, reason, audited); while off, webhooks are stored and shown as Not applied; no replay when turned on.",
    "depth": 2,
    "children": [],
    "dependents": [],
    "waitingOn": [],
    "rollup": {
     "proposed": 0,
-    "analysing": 1,
+    "analysing": 0,
     "needs-decision": 0,
     "ready": 0,
     "in-progress": 0,
-    "done": 0,
+    "done": 1,
     "dropped": 0
    }
   },
