@@ -361,6 +361,8 @@ export interface LinkedOutboundSummary {
 }
 
 export interface OmsOrderListItem {
+  /** M1-07 (D-131.1): the client edited the order after confirming it; shown until the admin approves. */
+  editedByClient?: boolean;
   /** FIN-0183: the reason of a cancelled order (null = not recorded, for older cancels). */
   cancellationReason?: string | null;
   /** Quick summary of the order lines for the list. */
@@ -429,6 +431,14 @@ export interface OmsBatchDetail extends OmsBatchSummary {
   orders: OmsBatchOrderRow[];
 }
 
+/** M1-07 (D-131): the edit rules the API computed for one order. */
+export interface OmsEditRules {
+  details: { editable: boolean; reason: string | null };
+  lines: { editable: boolean; reason: string | null };
+  carrierChange: { allowed: boolean; requiresCancel: boolean; reason: string | null };
+  hasActiveShipment: boolean;
+}
+
 export interface OmsOrderDetail extends OmsOrderListItem {
   destinationAddress: string;
   requiredShipDate: string;
@@ -451,6 +461,10 @@ export interface OmsOrderDetail extends OmsOrderListItem {
   shippingMargin?: { feeUsd: string; costUsd: string | null; margin: string | null; loss: boolean } | null;
   clientShippingRateAppliedAt?: string | null;
   codAmount?: string | null;
+  /** M1-07 (D-131.2): the COD amount was typed by hand, so a product change keeps it. */
+  codAmountManual?: boolean;
+  /** M1-07 (D-131): what may still be edited, with the reason when it may not (one rule, from the API). */
+  editRules?: OmsEditRules;
   codStatus?: OmsCodStatus | null;
   codCollectedAt?: string | null;
   codRemittedAt?: string | null;
@@ -683,6 +697,10 @@ export interface CreateOmsOrderInput extends ShippingConfigPayload {
 }
 
 export interface UpdateOmsOrderInput extends ShippingConfigPayload {
+  /** M1-07 (D-131): the complete new product list; only before picking starts. */
+  lines?: CreateOmsOrderLineInput[];
+  /** M1-07 (D-131.2): a COD amount typed by hand (kept when products change). */
+  codAmount?: number;
   recipientName?: string;
   recipientPhone?: string;
   city?: string;
@@ -1200,7 +1218,17 @@ export const OmsApi = {
   },
 
   update(id: string, input: UpdateOmsOrderInput) {
-    return api.patch<OmsOrderDetail>(`/oms/orders/${id}`, input).then((r) => r.data);
+    return api
+      .patch<OmsOrderDetail & { codKeptManual?: boolean }>(`/oms/orders/${id}`, input)
+      .then((r) => r.data);
+  },
+
+  /** M1-07 (D-131): change the carrier before the carrier has the parcel (409 with the reason after). */
+  changeCarrier(
+    id: string,
+    input: { shippingProviderCode?: string; shippingServiceId?: string; shippingHubId?: string; reason?: string; force?: boolean },
+  ) {
+    return api.post<OmsOrderDetail>(`/oms/orders/${id}/change-carrier`, input).then((r) => r.data);
   },
 
   /** Milestone 6 (FIN-0199, FIN-0209): carrier events with their classification, the switch and flags. */

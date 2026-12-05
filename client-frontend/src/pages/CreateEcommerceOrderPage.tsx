@@ -1,6 +1,6 @@
-import { useMemo, useState, type FormEvent, type ReactElement } from 'react';
+import { useEffect, useMemo, useState, type FormEvent, type ReactElement } from 'react';
 import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 
 import { Button, Combobox, SelectField, Textarea, TextField, InternationalPhoneInput, RecipientNameInput, createInternationalPhoneValue } from '@ds';
 import { FILTER_PRIMARY_BUTTON_CLASS } from '@ds';
@@ -13,11 +13,15 @@ import { isYmdOnOrAfterLocalToday, localCalendarDateYmd } from '../lib/order-pla
 import {
   DEFAULT_PHONE_COUNTRY,
   isValidRecipientName,
+  phoneFromStoredValue,
 } from '../../../shared/lib/recipient-contact';
-import { streetForCreate } from '../../../shared/lib/order-street';
+import { streetForCreate, streetForUpdate } from '../../../shared/lib/order-street';
+import { canClientEditOrder, clientEditKeepsStatus } from '../lib/client-order-edit';
 import { fetchProductAvailability } from '../services/clientInventoryService';
 import {
   createClientOmsOrder,
+  fetchClientOmsOrder,
+  updateClientOmsOrder,
   type CreateClientOmsOrderInput,
 } from '../services/clientOmsOrdersService';
 import {
@@ -33,6 +37,15 @@ function label(text: string, isArabic: boolean): string {
   if (!isArabic) return text;
   const ar: Record<string, string> = {
     'New online order': 'طلب إلكتروني جديد',
+    'Edit online order': 'تعديل الطلب الإلكتروني',
+    'Change what you need until the warehouse approves the order': 'عدّل ما تريد إلى أن يعتمد المستودع الطلب',
+    'Save changes': 'حفظ التعديلات',
+    'This order is waiting for the warehouse to approve it. Saving keeps it there, and the warehouse will see that you edited it.':
+      'هذا الطلب بانتظار اعتماد المستودع. الحفظ يُبقيه كما هو، وسيرى المستودع أنك عدّلته.',
+    'This order was approved, so it can no longer be edited here. Cancel it or ask the warehouse to change it.':
+      'اعتُمد هذا الطلب فلا يمكن تعديله هنا. ألغِه أو اطلب من المستودع تغييره.',
+    'Loading order…': 'جاري تحميل الطلب…',
+    'Could not save the changes.': 'تعذر حفظ التعديلات.',
     'Create an order from your store channel': 'أنشئ طلباً من قناة متجرك',
     'Back to online orders': 'العودة إلى الطلبات الإلكترونية',
     'Required ship date': 'تاريخ الشحن المطلوب',
@@ -114,6 +127,9 @@ export function CreateEcommerceOrderPage(): ReactElement {
   const isArabic = isClientArabic();
   const t = (s: string) => label(s, isArabic);
   const billingAccess = useClientOperationalAccess(isArabic);
+  // M1-07 (D-131.1): the same form edits an order until the warehouse approves it (/ecommerce-orders/:id/edit).
+  const { id: editId } = useParams<{ id: string }>();
+  const isEdit = Boolean(editId);
 
   const [shipDate, setShipDate] = useState(() => localCalendarDateYmd());
   const [recipientName, setRecipientName] = useState('');
@@ -139,6 +155,51 @@ export function CreateEcommerceOrderPage(): ReactElement {
     staleTime: 5 * 60_000,
   });
 
+  const editQuery = useQuery({
+    queryKey: ['client', 'ecommerce-orders', editId],
+    queryFn: () => fetchClientOmsOrder(editId!),
+    enabled: isEdit,
+  });
+  const editOrder = editQuery.data;
+  const editAllowed = !isEdit || (editOrder ? canClientEditOrder(editOrder.status) : false);
+  const [originalShipDate, setOriginalShipDate] = useState<string | null>(null);
+  const [prefilled, setPrefilled] = useState(false);
+
+  useEffect(() => {
+    if (!isEdit || !editOrder || prefilled) return;
+    setPrefilled(true);
+    const day = editOrder.requiredShipDate?.slice(0, 10) ?? localCalendarDateYmd();
+    setShipDate(day);
+    setOriginalShipDate(day);
+    setRecipientName(editOrder.recipientName ?? '');
+    const stored = phoneFromStoredValue(editOrder.recipientPhone, undefined);
+    setRecipientPhone(createInternationalPhoneValue(stored.countryIso, stored.nationalNumber));
+    setCity(editOrder.city ?? '');
+    setDistrict(editOrder.district ?? '');
+    setAddressLine1(editOrder.addressLine1 ?? '');
+    setAddressLine2(editOrder.addressLine2 ?? '');
+    setPaymentMethod(editOrder.paymentMethod ?? '');
+    setNotes(editOrder.notes ?? '');
+    setLines(
+      editOrder.lines.length
+        ? editOrder.lines.map((l) => ({
+            productId: l.product?.id ?? '',
+            requestedQuantity: String(Number(l.requestedQuantity)),
+            unitPrice: l.unitPrice != null ? String(Number(l.unitPrice)) : '',
+          }))
+        : [emptyLine()],
+    );
+  }, [isEdit, editOrder, prefilled]);
+
+  const updateMut = useMutation({
+    mutationFn: (input: Parameters<typeof updateClientOmsOrder>[1]) => updateClientOmsOrder(editId!, input),
+    onSuccess: (order) => {
+      void queryClient.invalidateQueries({ queryKey: ['client', 'ecommerce-orders'] });
+      navigate(`/ecommerce-orders/${order.id}`);
+    },
+    onError: (err: Error) => setError(err.message || t('Could not save the changes.')),
+  });
+
   const createMut = useMutation({
     mutationFn: createClientOmsOrder,
     onSuccess: (order) => {
@@ -148,15 +209,20 @@ export function CreateEcommerceOrderPage(): ReactElement {
     onError: (err: Error) => setError(err.message || 'Could not submit order.'),
   });
 
-  const productOptions = useMemo(
-    () =>
-      (products.data?.items ?? []).map((p) => ({
-        value: p.id,
-        label: `${p.sku} — ${p.name}`,
-        hint: `${p.uom} · on hand ${formatOnHand(p)}`,
-      })),
-    [products.data],
-  );
+  const productOptions = useMemo(() => {
+    const options = (products.data?.items ?? []).map((p) => ({
+      value: p.id,
+      label: `${p.sku} — ${p.name}`,
+      hint: `${p.uom} · on hand ${formatOnHand(p)}`,
+    }));
+    // M1-07: the products already on the order are always listed.
+    for (const l of editOrder?.lines ?? []) {
+      if (l.product && !options.some((o) => o.value === l.product!.id)) {
+        options.push({ value: l.product.id, label: `${l.product.sku} — ${l.product.name}`, hint: '' });
+      }
+    }
+    return options;
+  }, [products.data, editOrder]);
 
   const distinctProductIds = useMemo(
     () => Array.from(new Set(lines.map((l) => l.productId).filter(Boolean))),
@@ -212,7 +278,9 @@ export function CreateEcommerceOrderPage(): ReactElement {
       );
       return;
     }
-    if (!isYmdOnOrAfterLocalToday(shipDate)) {
+    if (!editAllowed) return;
+    // An edit may keep the date the order already has; a new date cannot be in the past.
+    if (!(isEdit && shipDate === originalShipDate) && !isYmdOnOrAfterLocalToday(shipDate)) {
       setError(t('Required ship date cannot be before today.'));
       return;
     }
@@ -277,6 +345,22 @@ export function CreateEcommerceOrderPage(): ReactElement {
     }
 
     setError(null);
+    if (isEdit) {
+      updateMut.mutate({
+        requiredShipDate: shipDate,
+        recipientName: recipientName.trim() || undefined,
+        recipientPhone: recipientPhone.e164 || undefined,
+        city: city.trim() || undefined,
+        district: district.trim() || undefined,
+        addressLine1: addressLine1.trim() || undefined,
+        // M2-08: an emptied street is sent as null so it is really cleared.
+        addressLine2: streetForUpdate(addressLine2),
+        notes: notes.trim() || undefined,
+        paymentMethod: paymentMethod as CreateClientOmsOrderInput['paymentMethod'],
+        lines: payloadLines,
+      });
+      return;
+    }
     createMut.mutate({
       requiredShipDate: shipDate,
       recipientName: recipientName.trim() || undefined,
@@ -294,8 +378,9 @@ export function CreateEcommerceOrderPage(): ReactElement {
     });
   };
 
-  const loading = createMut.isPending;
-  const fieldsDisabled = loading || !billingAccess.operationalAllowed;
+  const loading = createMut.isPending || updateMut.isPending;
+  const fieldsDisabled =
+    loading || !billingAccess.operationalAllowed || (isEdit && (!prefilled || !editAllowed));
 
   return (
     <div className="mx-auto max-w-4xl space-y-8 animate-enter">
@@ -311,10 +396,38 @@ export function CreateEcommerceOrderPage(): ReactElement {
         </nav>
 
         <header className="space-y-1">
-          <h1 className="text-2xl font-bold tracking-tight text-text-strong">{t('New online order')}</h1>
-          <p className="text-sm text-text-muted">{t('Create an order from your store channel')}</p>
+          <h1 className="text-2xl font-bold tracking-tight text-text-strong">
+            {isEdit ? t('Edit online order') : t('New online order')}
+          </h1>
+          <p className="text-sm text-text-muted">
+            {isEdit
+              ? t('Change what you need until the warehouse approves the order')
+              : t('Create an order from your store channel')}
+          </p>
         </header>
       </div>
+
+      {isEdit && editQuery.isLoading ? (
+        <p className="text-sm text-text-muted" role="status">{t('Loading order…')}</p>
+      ) : null}
+      {isEdit && editOrder && !editAllowed ? (
+        <p
+          className="rounded-lg border border-status-danger-border bg-status-danger-bg px-3 py-2 text-sm text-status-danger-fg"
+          role="alert"
+          data-testid="edit-not-allowed"
+        >
+          {t('This order was approved, so it can no longer be edited here. Cancel it or ask the warehouse to change it.')}
+        </p>
+      ) : null}
+      {isEdit && editOrder && editAllowed && clientEditKeepsStatus(editOrder.status) ? (
+        <p
+          className="rounded-lg border border-status-warning-border bg-status-warning-bg px-3 py-2 text-sm text-status-warning-fg"
+          role="status"
+          data-testid="edit-keeps-status"
+        >
+          {t('This order is waiting for the warehouse to approve it. Saving keeps it there, and the warehouse will see that you edited it.')}
+        </p>
+      ) : null}
 
       {!billingAccess.operationalAllowed ? (
         <p
@@ -572,7 +685,7 @@ export function CreateEcommerceOrderPage(): ReactElement {
             type="button"
             variant="ghost"
             disabled={loading}
-            onClick={() => navigate('/ecommerce-orders')}
+            onClick={() => navigate(isEdit ? `/ecommerce-orders/${editId}` : '/ecommerce-orders')}
           >
             {t('Cancel')}
           </Button>
@@ -587,7 +700,7 @@ export function CreateEcommerceOrderPage(): ReactElement {
             ) : (
               <i className="fa-solid fa-check" aria-hidden="true" />
             )}
-            {t('Submit for approval')}
+            {isEdit ? t('Save changes') : t('Submit for approval')}
           </button>
         </div>
       </form>

@@ -1371,6 +1371,7 @@ export function OmsOrdersListPage() {
           isArabic={isArabic}
           needsInformation={row.needsInformation}
           partiallyDelivered={row.partiallyDelivered}
+          editedByClient={row.editedByClient}
         />
       ),
     },

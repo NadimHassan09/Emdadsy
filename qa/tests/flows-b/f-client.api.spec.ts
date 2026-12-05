@@ -92,7 +92,7 @@ test.describe('E2E client portal', () => {
     test.afterAll(async () => { if (orderId) { const g = await call(adm, 'GET', `oms/orders/${orderId}`); if (g.ok && /TEST ORDER/.test(String(g.data.notes)) && !/cancel/.test(String(g.data.status))) await call(adm, 'POST', `oms/orders/${orderId}/cancel`, { reason: 'QA cleanup' }); } });
 
     test('[E2E-CLI-005] E-commerce (OMS) orders: create, edit before confirmation, locked after, cancel, status + timeline visible @blocking @P0', async () => {
-      note('S B1/B8; A-22', 'client creates a COD order (unit price whole number); edit allowed before confirm; after confirm client edits are refused; cancel works; timeline exists; COD shown = amount set (20), not + shipping', ['A-22']);
+      note('S B1/B8; A-22', 'client creates a COD order (unit price whole number); edit allowed before confirm and (M1-07) after confirm until the admin approves; cancel works; timeline exists; COD shown = amount set (20), not + shipping', ['A-22']);
       if (!productId) blocked('client has no stocked product (available ≥ 2) to order');
       const ad = addr('حلب');
       const body = { requiredShipDate: tomorrow(), recipientName: 'Nadim Hassan', recipientPhone: '+963999000111', city: ad.governorate, district: ad.city, addressLine1: ad.neighborhood, addressLine2: ad.street, notes: `TEST ORDER ${QA}`, paymentMethod: 'COD', currency: 'USD', lines: [{ productId, requestedQuantity: 1, unitPrice: 20 }] };
@@ -104,8 +104,12 @@ test.describe('E2E client portal', () => {
       expect((await call(c, 'PATCH', `client/oms/orders/${orderId}`, { notes: `TEST ORDER ${QA} edited` })).status, 'edit before confirmation').toBeLessThan(300);
       const cf = await call(c, 'POST', `client/oms/orders/${orderId}/confirm`, {});
       expect(cf.status, why(cf)).toBeLessThan(300);
-      const ed = await call(c, 'PATCH', `client/oms/orders/${orderId}`, { notes: 'should be locked' });
-      expect(ed.status, `edit after confirmation must be refused: ${why(ed)}`).toBeGreaterThanOrEqual(400);
+      // M1-07 (D-131): the client may still edit after confirming, until the admin approves; the edit keeps
+      // the status (it was "refused after confirmation" before). The lock after approval is covered by the
+      // backend unit tests (U1) and the finance database suite (D6).
+      const ed = await call(c, 'PATCH', `client/oms/orders/${orderId}`, { notes: `TEST ORDER ${QA} edited after confirm` });
+      expect(ed.status, `edit after confirmation, before approval, is allowed: ${why(ed)}`).toBeLessThan(300);
+      expect((await call(c, 'GET', `client/oms/orders/${orderId}`)).data.status, 'the edit keeps the status').toBe('confirmed_waiting_for_admin_approval');
       expect((await call(c, 'GET', `client/oms/orders/${orderId}/timeline`)).status).toBe(200);
       expect(LEAK.test((await call(c, 'GET', `client/oms/orders/${orderId}`)).text), 'client detail leaks carrier cost').toBe(false);
       const cx = await call(c, 'POST', `client/oms/orders/${orderId}/cancel`, { reason: QA });

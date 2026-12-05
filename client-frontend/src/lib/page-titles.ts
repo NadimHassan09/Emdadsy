@@ -16,6 +16,7 @@ const TITLES: Array<{ match: (pathname: string) => boolean; title: PageTitle }> 
   { match: (p) => p.startsWith('/ecommerce-orders/returns/'), title: { en: 'Online return', ar: 'مرتجع إلكتروني' } },
   { match: (p) => p.startsWith('/ecommerce-orders/returns'), title: { en: 'Online returns', ar: 'مرتجعات إلكترونية' } },
   { match: (p) => p === '/ecommerce-orders/new', title: { en: 'New online order', ar: 'طلب إلكتروني جديد' } },
+  { match: (p) => /^\/ecommerce-orders\/[^/]+\/edit$/.test(p), title: { en: 'Edit online order', ar: 'تعديل الطلب الإلكتروني' } },
   { match: (p) => p.startsWith('/ecommerce-orders/'), title: { en: 'Online order', ar: 'طلب إلكتروني' } },
   { match: (p) => p.startsWith('/ecommerce-orders'), title: { en: 'Online orders', ar: 'الطلبات الإلكترونية' } },
   { match: (p) => p.startsWith('/my-profits'), title: { en: 'Cash on delivery', ar: 'الدفع عند الاستلام' } },

@@ -55,6 +55,7 @@ import { m7Cases } from './finance-m7.cases';
 import { m102Cases } from './finance-m1-02.cases';
 import { m101Cases } from './finance-m1-01.cases';
 import { m101bCases } from './finance-m1-01b.cases';
+import { m107Cases } from './finance-m1-07.cases';
 
 const prisma = new PrismaClient();
 
@@ -883,6 +884,8 @@ const cases = [
   ...m101Cases(prisma),
   // M1-01b (D-127): movement labels, staff entries, the per-carrier webhook switch, store-only polling.
   ...m101bCases(prisma),
+  // M1-07 (D-131): order editing before picking, COD recalculation, carrier change before handover.
+  ...m107Cases(prisma),
   // Milestone 16: end-to-end scenarios over HTTP (boots the whole application; keep last).
   ...m16Cases(prisma),
 ];

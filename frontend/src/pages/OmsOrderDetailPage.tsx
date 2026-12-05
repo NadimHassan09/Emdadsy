@@ -5,6 +5,7 @@ import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { Alert, Card, ListPageHeader, Skeleton } from '@ds';
 import { api } from '../api/client';
 import { CodApi, OmsApi, OmsReturnsApi } from '../api/oms';
+import { OmsChangeCarrierControl } from '../components/oms/OmsChangeCarrier';
 import { OmsOrderFormModal } from '../components/oms/OmsOrderFormModal';
 import { CreateOmsReturnModal } from '../components/oms/CreateOmsReturnModal';
 import { OmsOrderTrackingPanel } from '../components/oms/OmsOrderTrackingPanel';
@@ -546,6 +547,7 @@ export function OmsOrderDetailPage() {
           status={orderMainStatus(order)}
           needsInformation={order.needsInformation}
           partiallyDelivered={order.partiallyDelivered}
+          editedByClient={order.editedByClient}
         />
         {order.rejectionReason ? (
           <span className="rounded-full bg-status-error-bg px-2 py-0.5 text-xs font-medium text-status-error-fg">
@@ -553,6 +555,16 @@ export function OmsOrderDetailPage() {
           </span>
         ) : null}
       </div>
+
+      {/* M1-07 (D-131): change the carrier before the carrier has the parcel; the reason shows after. */}
+      <OmsChangeCarrierControl order={order} onChanged={invalidate} />
+
+      {/* M1-07 (D-131): once picking started or the order left the warehouse, say why the products are locked. */}
+      {order.editRules && !order.editRules.lines.editable && order.status !== 'cancelled' ? (
+        <p data-testid="order-lines-locked" className="text-xs text-text-muted">
+          {order.editRules.lines.reason}
+        </p>
+      ) : null}
 
       {order.codGenerationStatus === 'failed' ? (
         <div

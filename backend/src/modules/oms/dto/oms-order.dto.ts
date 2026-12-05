@@ -220,6 +220,27 @@ export class UpdateOmsOrderDto extends ShippingConfigDto {
   @Min(0)
   shippingFee?: number;
 
+  /**
+   * M1-07 (D-131.2): the COD amount typed in by hand. It marks the order `codAmountManual`, so a later
+   * product or quantity change keeps it (with a warning). Staff only; never accepted from a client.
+   */
+  @IsOptional()
+  @IsNumber({ maxDecimalPlaces: 4 })
+  @IsPositive()
+  @Max(99_999_999, { message: 'COD amount must not exceed 99,999,999.' })
+  codAmount?: number;
+
+  /**
+   * M1-07 (D-131): the complete new product list (one line per product). Allowed before picking starts,
+   * while no COD record exists; the reservation is released and re-made in the same transaction.
+   */
+  @IsOptional()
+  @IsArray()
+  @ArrayMinSize(1)
+  @ValidateNested({ each: true })
+  @Type(() => CreateOmsOrderLineDto)
+  lines?: CreateOmsOrderLineDto[];
+
   /** FIN-0004: USD only. */
   @IsTraderCurrency()
   currency?: string;
@@ -263,4 +284,33 @@ export class RevertOmsDeliveryDto {
   @IsNotEmpty()
   @MinLength(3)
   reason!: string;
+}
+
+/** M1-07 (D-131): change the carrier before the carrier has the parcel. */
+export class ChangeOmsCarrierDto {
+  /** The new carrier. Omit it to only cancel and unlink the current shipment (the order returns to Shipping Details). */
+  @IsOptional()
+  @IsString()
+  @MaxLength(64)
+  shippingProviderCode?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(200)
+  shippingServiceId?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(64)
+  shippingHubId?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  reason?: string;
+
+  /** The admin cancelled the shipment in the carrier portal (carriers without a cancel API). */
+  @IsOptional()
+  @IsBoolean()
+  force?: boolean;
 }

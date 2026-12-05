@@ -395,7 +395,9 @@ export class ClientOmsOrdersService {
     if (!CLIENT_EDITABLE_OMS_STATUSES.has(String(existing.status))) {
       throw new ForbiddenException(clientLockMessage(String(existing.status)));
     }
-    const result = await this.omsOrders.update(id, user, dto);
+    // M1-07 (D-131.1): an edit in `confirmed_waiting_for_admin_approval` keeps that status, is logged as
+    // `order.client_edited` (field names only) and marks the order "Edited by client" for the admin.
+    const result = await this.omsOrders.update(id, user, dto, { clientEdit: true });
     this.sheets.syncCompanyOrders(client.companyId);
     return stripClientCarrierCosts(result as Record<string, unknown>) as unknown as typeof result;
   }
