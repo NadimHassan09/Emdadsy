@@ -6,7 +6,7 @@ import {
   type ClientOmsOrderDetail,
   type ClientShipmentMovementEvent,
 } from '../services/clientOmsOrdersService';
-import { Card } from '@ds';
+import { Alert, Button, Card, EmptyState, cn, statusMeta } from '@ds';
 import { clientVisibleMovementNotes } from '../lib/client-oms-failed-attempt';
 import { clientMovementTitle, isLabelOnlyMovement } from '../lib/client-movement-label';
 import { isClientArabic } from '../lib/client-ui-language';
@@ -31,43 +31,20 @@ function formatEventDateTime(isoString: string, isArabic: boolean): { date: stri
   }
 }
 
-function getCardClasses(color?: string): {
-  card: string;
-  badge: string;
-  dot: string;
-} {
-  switch (color) {
-    case 'success':
-      return {
-        card: 'bg-emerald-50/90 border-emerald-200 text-emerald-950 dark:bg-emerald-950/30 dark:border-emerald-800 dark:text-emerald-100',
-        badge: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/60 dark:text-emerald-200',
-        dot: 'bg-emerald-500 ring-emerald-200 dark:ring-emerald-900',
-      };
-    case 'info':
-      return {
-        card: 'bg-blue-50/90 border-blue-200 text-blue-950 dark:bg-blue-950/30 dark:border-blue-800 dark:text-blue-100',
-        badge: 'bg-blue-100 text-blue-800 dark:bg-blue-900/60 dark:text-blue-200',
-        dot: 'bg-blue-500 ring-blue-200 dark:ring-blue-900',
-      };
-    case 'error':
-      return {
-        card: 'bg-rose-50/90 border-rose-200 text-rose-950 dark:bg-rose-950/30 dark:border-rose-800 dark:text-rose-100',
-        badge: 'bg-rose-100 text-rose-800 dark:bg-rose-900/60 dark:text-rose-200',
-        dot: 'bg-rose-500 ring-rose-200 dark:ring-rose-900',
-      };
-    case 'warning':
-      return {
-        card: 'bg-amber-50/90 border-amber-200 text-amber-950 dark:bg-amber-950/30 dark:border-amber-800 dark:text-amber-100',
-        badge: 'bg-amber-100 text-amber-800 dark:bg-amber-900/60 dark:text-amber-200',
-        dot: 'bg-amber-500 ring-amber-200 dark:ring-amber-900',
-      };
-    default:
-      return {
-        card: 'bg-slate-50/90 border-slate-200 text-slate-900 dark:bg-slate-800/40 dark:border-slate-700 dark:text-slate-100',
-        badge: 'bg-slate-200/70 text-slate-700 dark:bg-slate-700 dark:text-slate-200',
-        dot: 'bg-slate-400 ring-slate-200 dark:ring-slate-700',
-      };
-  }
+/** Entry colour -> the shared status tones (same tokens the status badges use). */
+const TONE_KEY: Record<string, string> = {
+  success: 'success',
+  info: 'confirmed',
+  error: 'cancelled',
+  warning: 'pending',
+};
+
+function getCardClasses(color?: string): { card: string; dot: string } {
+  const meta = statusMeta[TONE_KEY[color ?? ''] ?? 'draft'] ?? statusMeta.draft;
+  return {
+    card: `${meta.bg} ${meta.border} ${meta.text}`,
+    dot: meta.dot,
+  };
 }
 
 type Props = {
@@ -100,43 +77,33 @@ export function ClientShipmentMovementPanel({ order }: Props): ReactElement {
 
   return (
     <Card padding="none">
-      <Card.Header>
-        <div className="flex flex-wrap items-center justify-between gap-3 w-full">
-          <div className="flex items-center gap-2.5">
-            <span
-              className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-slate-100 text-slate-500"
-              aria-hidden="true"
-            >
-              <i className="fa-solid fa-route text-sm" />
-            </span>
-            <Card.Title>{isArabic ? 'حركة الشحنة' : 'Shipment movement'}</Card.Title>
-          </div>
-          <button
-            type="button"
-            onClick={() => void refetch()}
-            disabled={isFetching}
-            className="text-xs font-medium text-sky-700 hover:underline disabled:opacity-50"
-            title={isArabic ? 'تحديث حركة الشحنة' : 'Refresh shipment movement'}
-          >
-            <i className={`fa-solid fa-rotate ${isFetching ? 'fa-spin' : ''} me-1`} />
-            {isArabic ? 'تحديث' : 'Refresh'}
-          </button>
-        </div>
+      <Card.Header className="items-center">
+        <Card.Title>{isArabic ? 'حركة الشحنة' : 'Shipment movement'}</Card.Title>
+        <Button
+          variant="ghost"
+          size="sm"
+          onClick={() => void refetch()}
+          disabled={isFetching}
+          title={isArabic ? 'تحديث حركة الشحنة' : 'Refresh shipment movement'}
+          startIcon={<i className={cn('fa-solid fa-rotate text-xs', isFetching && 'fa-spin')} aria-hidden="true" />}
+        >
+          {isArabic ? 'تحديث' : 'Refresh'}
+        </Button>
       </Card.Header>
 
-      <Card.Body className="px-4 py-4 sm:px-5 space-y-3">
+      <Card.Body className="space-y-4 px-4 py-4 sm:px-5">
         {statusLabel ? (
-          <p className="text-sm font-medium text-[var(--text-strong)]">{statusLabel}</p>
+          <p className="text-sm font-medium text-text-strong">{statusLabel}</p>
         ) : null}
 
         {isLoading ? (
-          <p className="text-sm text-[var(--text-muted)]">
+          <p className="text-sm text-text-muted">
             {isArabic ? 'جاري تحميل حركة الشحنة…' : 'Loading shipment movement…'}
           </p>
         ) : null}
 
         {historical ? (
-          <p className="text-sm text-[var(--text-muted)]">
+          <p className="text-sm text-text-muted">
             {data?.shipmentState === 'superseded'
               ? isArabic
                 ? 'هذه الشحنة استُبدلت ولم تعد الشحنة النشطة.'
@@ -148,29 +115,30 @@ export function ClientShipmentMovementPanel({ order }: Props): ReactElement {
         ) : null}
 
         {!historical && cancellationUnconfirmed ? (
-          <div className="space-y-2">
-            <p className="text-sm text-amber-800">
-              {isArabic
+          <Alert
+            variant="warning"
+            title={
+              isArabic
                 ? 'الناقل لم يُرجع هذه الشحنة. الإلغاء غير مؤكد، وما زالت مرتبطة بهذا الطلب.'
-                : 'The carrier did not return this shipment. Cancellation is not confirmed, and the current assignment stays in place.'}
-            </p>
-            <button
-              type="button"
-              onClick={() => void refetch()}
-              className="text-xs font-medium text-sky-700 hover:underline"
-            >
+                : 'The carrier did not return this shipment. Cancellation is not confirmed, and the current assignment stays in place.'
+            }
+          >
+            <Alert.Action variant="warning" onClick={() => void refetch()}>
               {isArabic ? 'إعادة المحاولة' : 'Try again'}
-            </button>
-          </div>
+            </Alert.Action>
+          </Alert>
         ) : null}
 
         {!historical && !cancellationUnconfirmed && (isError || errorMessage) ? (
-          <p className="text-sm text-rose-700">
-            {errorMessage ||
+          <Alert
+            variant="error"
+            title={
+              errorMessage ||
               (isArabic
                 ? 'تعذر جلب حركة الشحنة حالياً.'
-                : 'Unable to fetch shipment movement at this moment.')}
-          </p>
+                : 'Unable to fetch shipment movement at this moment.')
+            }
+          />
         ) : null}
 
         {!isLoading &&
@@ -178,36 +146,39 @@ export function ClientShipmentMovementPanel({ order }: Props): ReactElement {
         !cancellationUnconfirmed &&
         !errorMessage &&
         events.length === 0 ? (
-          <p className="text-sm text-[var(--text-muted)]">
-            {infoMessage ||
-              (isArabic ? 'لا توجد بيانات لحركة الشحنة حالياً.' : 'No shipment movement data available currently.')}
-          </p>
+          <EmptyState
+            size="sm"
+            title={
+              infoMessage ||
+              (isArabic ? 'لا توجد بيانات لحركة الشحنة حالياً.' : 'No shipment movement data available currently.')
+            }
+          />
         ) : null}
 
         {events.length > 0 ? (
-          <ol className="relative space-y-3 border-s border-slate-200 ps-4 dark:border-slate-700">
+          <ol className="relative m-0 list-none space-y-3 border-s border-border-subtle p-0 ps-4">
             {events.map((event: ClientShipmentMovementEvent, idx: number) => {
               const tones = getCardClasses(event.color);
               const { date, time } = formatEventDateTime(event.timestamp, isArabic);
               return (
                 <li key={`${event.timestamp}-${idx}`} className="relative">
                   <span
-                    className={`absolute -start-[1.3rem] top-2 h-2.5 w-2.5 rounded-full ring-4 ${tones.dot}`}
-                    aria-hidden
+                    className={cn('absolute -start-5 top-3 h-2.5 w-2.5 rounded-full ring-4 ring-surface-card', tones.dot)}
+                    aria-hidden="true"
                   />
-                  <div className={`rounded-lg border px-3 py-2 ${tones.card}`}>
+                  <div className={cn('rounded-lg border px-3 py-2.5', tones.card)}>
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div className="flex items-center gap-1.5">
+                      <div className="flex flex-wrap items-center gap-1.5">
                         <span className="text-sm font-semibold" data-testid="client-movement-label">
                           {clientMovementTitle(event, isArabic)}
                         </span>
                         {event.source === 'emdad' && (
-                          <span className="rounded bg-slate-200/80 dark:bg-slate-700 px-1.5 py-0.5 text-[10px] font-medium text-slate-700 dark:text-slate-300">
+                          <span className="rounded-full border border-status-neutral-border bg-status-neutral-bg px-1.5 text-xs font-semibold text-status-neutral-fg">
                             {isArabic ? 'إجراء داخلي' : 'Internal'}
                           </span>
                         )}
                       </div>
-                      <span className={`rounded px-1.5 py-0.5 text-[10px] font-medium ${tones.badge}`}>
+                      <span className="text-xs tabular-nums text-text-muted">
                         {date} · {time}
                       </span>
                     </div>
@@ -215,7 +186,7 @@ export function ClientShipmentMovementPanel({ order }: Props): ReactElement {
                       <p className="mt-1 text-xs opacity-80">{event.location}</p>
                     ) : null}
                     {clientVisibleMovementNotes(event) ? (
-                      <p className="mt-1 text-xs opacity-80 whitespace-pre-wrap">
+                      <p className="mt-1 whitespace-pre-wrap text-xs opacity-80">
                         {clientVisibleMovementNotes(event)}
                       </p>
                     ) : null}
