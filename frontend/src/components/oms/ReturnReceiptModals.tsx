@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { OmsApi, OmsReturnsApi } from '../../api/oms';
 import { QK } from '../../constants/query-keys';
 import {
+  arrangeReturnCodBlock,
   buildReceiptPayload,
   initialReceiptRows,
   receiptFormError,
@@ -189,6 +190,13 @@ export function ArrangeReturnModal({
 }) {
   const toast = useToast();
   const qc = useQueryClient();
+  // D-010: list rows carry no COD status, so the dialog loads the order and refuses a locked COD.
+  const orderQuery = useQuery({
+    queryKey: ['m1-05-arrange-return', order?.id],
+    enabled: !!order,
+    queryFn: () => OmsApi.getOrder(order!.id),
+  });
+  const codBlock = orderQuery.data ? arrangeReturnCodBlock(orderQuery.data.codStatus) : null;
   const mut = useMutation({
     mutationFn: async () => {
       const res = await OmsReturnsApi.expressReturn({ omsOrderIds: [order!.id], reason: 'Arranged return' });
@@ -214,7 +222,13 @@ export function ArrangeReturnModal({
       title={order?.orderNumber ? `Arrange return: ${order.orderNumber}` : 'Arrange return'}
       footer={
         <>
-          <Button type="button" data-testid="arrange-return-confirm" loading={mut.isPending} onClick={() => mut.mutate()}>
+          <Button
+            type="button"
+            data-testid="arrange-return-confirm"
+            loading={mut.isPending}
+            disabled={!orderQuery.data || !!codBlock}
+            onClick={() => mut.mutate()}
+          >
             Yes, arrange return
           </Button>
           <Button type="button" variant="secondary" disabled={mut.isPending} onClick={onClose}>
@@ -223,10 +237,21 @@ export function ArrangeReturnModal({
         </>
       }
     >
-      <p className="text-sm text-text-body">Arrange a return for every unit still with the customer?</p>
-      <p className="mt-2 text-sm text-text-muted">
-        The order becomes Return pending receipt. Stock changes only when the warehouse confirms receipt.
-      </p>
+      {codBlock ? (
+        <p className="text-sm text-danger-600" data-testid="arrange-return-blocked">
+          {codBlock}
+        </p>
+      ) : (
+        <>
+          <p className="text-sm text-text-body">Arrange a return for every unit still with the customer?</p>
+          <p className="mt-2 text-sm text-text-muted">
+            The order becomes Return pending receipt. Stock changes only when the warehouse confirms receipt.
+          </p>
+        </>
+      )}
+      {orderQuery.error ? (
+        <p className="mt-2 text-sm text-danger-600">{(orderQuery.error as Error).message}</p>
+      ) : null}
     </Modal>
   );
 }

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  arrangeReturnCodBlock,
   buildReceiptPayload,
   canArrangeReturn,
   initialReceiptRows,
@@ -75,5 +76,17 @@ describe('M1-05 return receipt form', () => {
     for (const s of ['out_for_delivery', 'return_pending_receipt', 'returned', 'cancelled', 'ready_to_ship', undefined]) {
       expect(canArrangeReturn(s)).toBe(false);
     }
+  });
+
+  it('M1-05 D-010: no "Arrange return" when the COD is settled or paid out (the receipt would be refused and the order stuck)', () => {
+    expect(canArrangeReturn('delivered', 'settled')).toBe(false);
+    expect(canArrangeReturn('delivered', 'remitted')).toBe(false);
+    for (const c of ['pending', 'collected', null, undefined] as const) {
+      expect(canArrangeReturn('delivered', c)).toBe(true);
+    }
+    expect(arrangeReturnCodBlock('settled')).toMatch(/settled/i);
+    expect(arrangeReturnCodBlock('remitted')).toMatch(/paid out/i);
+    expect(arrangeReturnCodBlock('collected')).toBeNull();
+    expect(arrangeReturnCodBlock(null)).toBeNull();
   });
 });

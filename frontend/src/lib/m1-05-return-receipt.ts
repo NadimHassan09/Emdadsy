@@ -94,9 +94,27 @@ export function buildReceiptPayload(rows: ReceiptRow[]): ReceiptPayload {
 }
 
 /**
- * The one-click "Arrange return" is for Delivered orders. Out for delivery orders already have their
- * one click ("Return pending receipt").
+ * D-010: a settled (or legacy paid out) COD is locked, so the warehouse could never confirm the
+ * receipt of a return on that order. The order's COD field shows it as "settled" or "remitted".
+ * Returns the reason "Arrange return" is not offered, or null.
  */
-export function canArrangeReturn(status: string | null | undefined): boolean {
-  return status === 'delivered';
+export function arrangeReturnCodBlock(codStatus: string | null | undefined): string | null {
+  if (codStatus === 'settled') {
+    return 'The COD of this order is settled, so a return cannot be received. No return was arranged.';
+  }
+  if (codStatus === 'remitted') {
+    return 'The COD of this order was paid out before settlements, so a return cannot be received. No return was arranged.';
+  }
+  return null;
+}
+
+/**
+ * The one-click "Arrange return" is for Delivered orders whose COD is not locked (D-010). Out for
+ * delivery orders already have their one click ("Return pending receipt").
+ */
+export function canArrangeReturn(
+  status: string | null | undefined,
+  codStatus?: string | null,
+): boolean {
+  return status === 'delivered' && arrangeReturnCodBlock(codStatus) === null;
 }

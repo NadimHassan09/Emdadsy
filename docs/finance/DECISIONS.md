@@ -1472,4 +1472,9 @@ Rules:
   removed in the API and never shown.
   (g) Four existing Playwright flows now click "Confirm receipt" in the form after "Confirm return
   receipt" (m16-scenarios x2, m4-cod-lifecycle, m9-eligible-items). Nothing else in them changed.
+  (h) D-010: "Arrange return" is not offered when the order's COD is settled or legacy paid out
+  (the order shows it as settled or remitted). Such a COD is locked, so the receipt would be refused
+  and the order would stay in Return pending receipt. The order page hides the button; the dialog
+  (also used by the row menus) loads the order and refuses with the reason. The existing bulk
+  express return is not changed here.
 - Approved by / date: owner, 2026-12-05 (Q1 A).

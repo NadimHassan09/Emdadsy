@@ -512,7 +512,7 @@ export function OmsOrderDetailPage() {
                 Retry COD
               </Button>
             ) : null}
-            {canArrangeReturn(order.status) ? (
+            {canArrangeReturn(order.status, order.codStatus) ? (
               <Button variant="secondary" data-testid="arrange-return" onClick={() => setArrangeReturnOpen(true)}>
                 Arrange return
               </Button>
