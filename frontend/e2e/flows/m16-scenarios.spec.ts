@@ -207,7 +207,11 @@ test.describe('M16 end-to-end scenarios (browser)', () => {
     await loginAdmin(page);
     for (const o of orders) {
       await openOrder(page, o.id);
-      await page.getByRole('button', { name: 'Failed Delivery' }).click();
+      // M1-01 (D-127): "Failed Delivery" is now "Record failed attempt" (the order stays Out for
+      // delivery); the return then starts straight from Out for delivery.
+      await page.getByRole('button', { name: 'Record failed attempt' }).click();
+      await page.getByTestId('record-failed-attempt-confirm').click();
+      await expect(page.getByText('Failed attempt recorded').first()).toBeVisible();
       await page.getByRole('button', { name: 'Return pending receipt' }).click();
       await page.getByRole('button', { name: 'Confirm return receipt' }).click();
       await expect(page.getByText(/Return receipt confirmed/)).toBeVisible();

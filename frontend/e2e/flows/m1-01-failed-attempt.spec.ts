@@ -32,7 +32,8 @@ test.describe('M1-01 failed attempt (browser)', () => {
     await expect(page.getByTestId('record-failed-attempt-comment')).toHaveAttribute('maxlength', '500');
     await page.getByTestId('record-failed-attempt-comment').fill(COMMENT);
     await page.getByTestId('record-failed-attempt-confirm').click();
-    await expect(page.getByText('Failed attempt recorded')).toBeVisible();
+    // The toast; the order timeline shows the same words once the entry is saved.
+    await expect(page.getByText('Failed attempt recorded').first()).toBeVisible();
 
     // The status did not change.
     expect((await api<any>(request, 'GET', `/oms/orders/${failed.orderId}`)).status).toBe('out_for_delivery');
