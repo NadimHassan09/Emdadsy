@@ -284,6 +284,14 @@ function AppRoutes(): ReactElement {
               }
             />
             <Route
+              path="ecommerce-orders/:id/edit"
+              element={
+                <RequireRouteAccess>
+                  <CreateEcommerceOrderPage />
+                </RequireRouteAccess>
+              }
+            />
+            <Route
               path="ecommerce-orders/:id"
               element={
                 <RequireRouteAccess>

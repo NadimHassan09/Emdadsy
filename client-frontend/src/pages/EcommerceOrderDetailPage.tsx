@@ -13,6 +13,7 @@ import {
   clientOmsCommercialStatusLabel,
   mapClientOmsCommercialDisplayStatus,
 } from '../lib/client-oms-commercial-status';
+import { canClientEditOrder } from '../lib/client-order-edit';
 import { isClientArabic } from '../lib/client-ui-language';
 import {
   cancelClientOmsOrder,
@@ -34,6 +35,7 @@ function labelText(label: string, isArabic: boolean): string {
   if (!isArabic) return label;
   const ar: Record<string, string> = {
     'Back to online orders': 'العودة إلى الطلبات الإلكترونية',
+    'Edit order': 'تعديل الطلب',
     'Online order not found.': 'الطلب الإلكتروني غير موجود.',
     'Could not load this order. Please try again.': 'تعذر تحميل هذا الطلب. حاول مرة أخرى.',
     'Loading order…': 'جاري تحميل الطلب…',
@@ -134,6 +136,8 @@ export function EcommerceOrderDetailPage(): ReactElement {
     rawStatus === 'waiting_for_confirmation' ||
     rawStatus === 'confirmed_waiting_for_admin_approval' ||
     rawStatus === 'pending_approval';
+  // M1-07 (D-131.1): the client may edit until the warehouse approves, including after confirming.
+  const canEdit = canClientEditOrder(rawStatus);
   const canUndoCancel = Boolean(data?.canRevertCancel);
   const undoToLabel = data?.revertCancelToStatus
     ? clientOmsCommercialStatusLabel(data.revertCancelToStatus, isArabic)
@@ -198,8 +202,17 @@ export function EcommerceOrderDetailPage(): ReactElement {
                 </StatusBadge>
               ) : null}
             </div>
-            {canConfirm || canCancel || canUndoCancel ? (
+            {canConfirm || canCancel || canUndoCancel || canEdit ? (
               <div className="flex flex-wrap items-center gap-2">
+                {canEdit ? (
+                  <Link
+                    to={`/ecommerce-orders/${data.id}/edit`}
+                    data-testid="client-edit-order"
+                    className="rounded-lg border border-border-strong bg-surface-card px-3.5 py-2 text-sm font-semibold text-text-strong no-underline shadow-sm transition-colors hover:bg-surface-hover"
+                  >
+                    {t('Edit order')}
+                  </Link>
+                ) : null}
                 {canConfirm ? (
                   <button
                     type="button"

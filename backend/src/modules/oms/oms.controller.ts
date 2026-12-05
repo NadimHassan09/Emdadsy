@@ -32,6 +32,7 @@ import { AdjustCarrierCostDto } from './dto/adjust-carrier-cost.dto';
 import {
   AllocateOmsOrderDto,
   ApproveOmsOrderDto,
+  ChangeOmsCarrierDto,
   CreateOmsOrderDto,
   RejectOmsOrderDto,
   RevertOmsDeliveryDto,
@@ -546,6 +547,16 @@ export class OmsController {
     @Body() body?: { reason?: string; force?: boolean },
   ) {
     return this.orders.cancelShipment(id, user, body?.reason, body?.force);
+  }
+
+  /** M1-07 (D-131): change the carrier before the carrier has the parcel (409 with the reason after handover). */
+  @Post('orders/:id/change-carrier')
+  changeCarrier(
+    @CurrentUser() user: AuthPrincipal,
+    @Param('id', ParseUuidLoosePipe) id: string,
+    @Body() dto: ChangeOmsCarrierDto,
+  ) {
+    return this.orders.changeCarrier(id, user, dto);
   }
 
   @Post('orders/:id/cancel-revert')

@@ -22,6 +22,7 @@ import {
   type InternationalPhoneValue,
 } from '@ds';
 import { useToast } from '../ToastProvider';
+import { CodKeptNotice, LinesLockedNotice } from './OmsEditNotices';
 import { QK } from '../../constants/query-keys';
 import { companyFilterComboboxOptions } from '../../lib/company-filter-options';
 import { isYmdOnOrAfterLocalToday, localCalendarDateYmd } from '../../lib/order-planning-dates';
@@ -53,10 +54,10 @@ export function OmsOrderFormModal({
   const toast = useToast();
   const { user } = useAuth();
   const isAdmin = canAccessInternalTransfer(user?.role);
-  const linesFrozen =
-    mode === 'edit' &&
-    !!initial &&
-    !['draft', 'waiting_for_confirmation', 'confirmed_waiting_for_admin_approval', 'pending_approval'].includes(initial.status);
+  // M1-07 (D-131): products and quantities may be edited before picking starts. The server decides
+  // (`editRules`); when it says no, the lines stay on screen with its reason. Without rules: locked.
+  const lineRule = mode === 'edit' ? initial?.editRules?.lines : undefined;
+  const linesLocked = mode === 'edit' && !!initial && !(lineRule?.editable === true);
 
   const [companyId, setCompanyId] = useState('');
   const [requiredShipDate, setRequiredShipDate] = useState(localCalendarDateYmd());
@@ -76,6 +77,7 @@ export function OmsOrderFormModal({
   const [shippingFee, setShippingFee] = useState('');
   const [currency, setCurrency] = useState('USD');
   const [lines, setLines] = useState<LineDraft[]>([emptyLine()]);
+  const [codAmountInput, setCodAmountInput] = useState('');
 
   const companies = useQuery({
     queryKey: QK.companies,
@@ -110,6 +112,16 @@ export function OmsOrderFormModal({
       setPaymentMethod(initial.paymentMethod ?? '');
       setShippingFee(initial.shippingFee ?? '');
       setCurrency(initial.currency ?? 'USD');
+      setCodAmountInput(initial.codAmount != null ? String(Number(initial.codAmount)) : '');
+      setLines(
+        initial.lines.length
+          ? initial.lines.map((l) => ({
+              productId: l.productId,
+              requestedQuantity: String(Number(l.requestedQuantity)),
+              unitPrice: l.unitPrice != null ? String(Number(l.unitPrice)) : '',
+            }))
+          : [emptyLine()],
+      );
     } else if (mode === 'create') {
       setCompanyId(user?.tenantCompanyId ?? '');
       setRequiredShipDate(localCalendarDateYmd());
@@ -135,16 +147,21 @@ export function OmsOrderFormModal({
     [companies.data],
   );
 
-  const productOptions = useMemo(
-    () =>
-      (products.data?.items ?? [])
-        .filter((p: Product) => p.status === 'active')
-        .map((p: Product) => ({
-          value: p.id,
-          label: `${p.sku} — ${p.name}`,
-        })),
-    [products.data],
-  );
+  const productOptions = useMemo(() => {
+    const options = (products.data?.items ?? [])
+      .filter((p: Product) => p.status === 'active')
+      .map((p: Product) => ({
+        value: p.id,
+        label: `${p.sku} — ${p.name}`,
+      }));
+    // M1-07: the products already on the order are always listed (even past the first page of products).
+    for (const l of initial?.lines ?? []) {
+      if (l.product && !options.some((o) => o.value === l.productId)) {
+        options.push({ value: l.productId, label: `${l.product.sku} — ${l.product.name}` });
+      }
+    }
+    return options;
+  }, [products.data, initial]);
 
   const linesSum = useMemo(() => {
     return lines.reduce((sum, l) => {
@@ -160,6 +177,8 @@ export function OmsOrderFormModal({
 
   /** Subtotal = shipping fee + sum(price × qty) for each line. */
   const calculatedSubtotal = useMemo(() => {
+    // M1-07: while the products can be edited, the subtotal follows what is on screen.
+    if (mode === 'edit' && initial && !linesLocked) return linesSum + shipAmount;
     if (mode === 'edit' && initial) {
       const existingLinesSum = initial.lines.reduce((sum, l) => {
         if (l.lineTotal != null && l.lineTotal !== '') return sum + Number(l.lineTotal);
@@ -170,7 +189,7 @@ export function OmsOrderFormModal({
       return existingLinesSum + shipAmount;
     }
     return linesSum + shipAmount;
-  }, [mode, initial, linesSum, shipAmount]);
+  }, [mode, initial, linesLocked, linesSum, shipAmount]);
 
   const saveMut = useMutation({
     mutationFn: async () => {
@@ -246,31 +265,53 @@ export function OmsOrderFormModal({
           throw new Error(addressValidation.error ?? 'Invalid address selection.');
         }
       }
-      if (linesFrozen) {
-        return OmsApi.update(initial.id, {
-          recipientName: recipientName.trim() || undefined,
-          recipientPhone: recipientPhone.e164 || undefined,
-          city,
-          district,
-          addressLine1,
-          // M2-08: an emptied street is sent as null so it is really cleared.
-          addressLine2: streetForUpdate(addressLine2),
-          shippingReceiverLat: deliveryLat.trim() ? Number(deliveryLat) : undefined,
-          shippingReceiverLng: deliveryLng.trim() ? Number(deliveryLng) : undefined,
-          requiredShipDate,
-          notes,
-          paymentMethod: paymentMethod || undefined,
-          shippingFee: shippingFee ? shipAmount : 0,
-          currency,
-          shippingPhoneCountry: recipientPhone.countryIso || undefined,
-        });
+      // M1-07 (D-131): the product list is sent only when it really changed (and only while it is editable);
+      // a COD amount is sent only when the admin typed a different one (typing it marks it as typed by hand).
+      let lineChange: { lines: CreateOmsOrderInput['lines'] } | undefined;
+      if (!linesLocked) {
+        const parsed = lines
+          .filter((l) => l.productId && Number(l.requestedQuantity) > 0)
+          .map((l) => {
+            const blank = l.unitPrice.trim() === '';
+            const unitPrice = Number(l.unitPrice);
+            // A line that had no price on the order may stay without one; a new line needs its price.
+            const hadNoPrice = initial.lines.some((o) => o.productId === l.productId && o.unitPrice == null);
+            if (blank ? !hadNoPrice : Number.isNaN(unitPrice) || unitPrice < 0) {
+              throw new Error('Each product line needs a valid price.');
+            }
+            return {
+              productId: l.productId,
+              requestedQuantity: Number(l.requestedQuantity),
+              ...(blank ? {} : { unitPrice }),
+            };
+          });
+        if (parsed.length === 0) throw new Error('Add at least one line.');
+        if (new Set(parsed.map((l) => l.productId)).size !== parsed.length) {
+          throw new Error('Duplicate product line: Each product can only appear once in an order.');
+        }
+        const key = (rows: Array<{ productId: string; requestedQuantity: number; unitPrice?: number | null }>) =>
+          rows.map((l) => `${l.productId}|${l.requestedQuantity}|${l.unitPrice ?? ''}`).sort().join(';');
+        const before = initial.lines.map((l) => ({
+          productId: l.productId,
+          requestedQuantity: Number(l.requestedQuantity),
+          unitPrice: l.unitPrice != null ? Number(l.unitPrice) : null,
+        }));
+        if (key(parsed) !== key(before)) lineChange = { lines: parsed };
       }
+      const typedCod = codAmountInput.trim();
+      const initialCod = initial.codAmount != null ? String(Number(initial.codAmount)) : '';
+      const codChange =
+        !linesLocked && paymentMethod === 'COD' && typedCod !== '' && typedCod !== initialCod
+          ? { codAmount: Number(typedCod) }
+          : undefined;
+      if (codChange && !(codChange.codAmount > 0)) throw new Error('The COD amount must be above 0.');
       return OmsApi.update(initial.id, {
         recipientName: recipientName.trim() || undefined,
         recipientPhone: recipientPhone.e164 || undefined,
         city,
         district,
         addressLine1,
+        // M2-08: an emptied street is sent as null so it is really cleared.
         addressLine2: streetForUpdate(addressLine2),
         shippingReceiverLat: deliveryLat.trim() ? Number(deliveryLat) : undefined,
         shippingReceiverLng: deliveryLng.trim() ? Number(deliveryLng) : undefined,
@@ -280,10 +321,16 @@ export function OmsOrderFormModal({
         shippingFee: shippingFee ? shipAmount : 0,
         currency,
         shippingPhoneCountry: recipientPhone.countryIso || undefined,
+        ...lineChange,
+        ...codChange,
       });
     },
     onSuccess: (order) => {
       toast.success(mode === 'create' ? 'OMS order created.' : 'OMS order updated.');
+      // D-131.2: a hand-typed COD amount was kept after a product change; tell the admin.
+      if ((order as { codKeptManual?: boolean }).codKeptManual) {
+        toast.push('info', 'The COD amount was typed by hand, so it was kept. Check it against the new products.');
+      }
       onSaved(order);
       onClose();
     },
@@ -469,7 +516,36 @@ export function OmsOrderFormModal({
 
         <TextField label="Notes" value={notes} onChange={(e) => setNotes(e.target.value)} />
 
-        {mode === 'create' ? (
+        {mode === 'edit' && linesLocked ? (
+          <div className="space-y-2">
+            <LinesLockedNotice reason={lineRule?.reason ?? null} />
+            <ul className="space-y-1 text-sm text-text-body" data-testid="locked-lines">
+              {(initial?.lines ?? []).map((l) => (
+                <li key={l.id}>
+                  {l.product ? `${l.product.sku} — ${l.product.name}` : l.productId} × {Number(l.requestedQuantity)}
+                  {l.unitPrice != null ? ` @ ${Number(l.unitPrice)}` : ''}
+                </li>
+              ))}
+            </ul>
+          </div>
+        ) : null}
+
+        {mode === 'edit' && !linesLocked && paymentMethod === 'COD' ? (
+          <div className="space-y-2">
+            {initial?.codAmountManual ? <CodKeptNotice /> : null}
+            <TextField
+              label="COD amount"
+              value={codAmountInput}
+              onChange={(e) => setCodAmountInput(e.target.value)}
+              placeholder={String(linesSum || '')}
+            />
+            <p className="text-xs text-text-muted">
+              Follows the products total. Typing a different amount keeps it when the products change.
+            </p>
+          </div>
+        ) : null}
+
+        {mode === 'create' || !linesLocked ? (
           <div className="space-y-2">
             <div className="text-sm font-medium text-text-strong">Order lines</div>
             {lines.map((line, idx) => (

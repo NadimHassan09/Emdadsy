@@ -432,12 +432,15 @@ export interface UpdateClientOmsOrderInput {
   city?: string;
   district?: string;
   addressLine1?: string;
-  addressLine2?: string;
+  /** null clears the street (M2-08). */
+  addressLine2?: string | null;
   notes?: string;
   paymentMethod?: ClientOmsPaymentMethod;
+  /** M1-07 (D-131.1): the complete new product list (one line per product). */
+  lines?: CreateClientOmsOrderLineInput[];
 }
 
-/** Allowed only before the warehouse approves the order. */
+/** Allowed until the warehouse approves the order (M1-07: including after the client confirmed it). */
 export async function updateClientOmsOrder(
   id: string,
   input: UpdateClientOmsOrderInput,

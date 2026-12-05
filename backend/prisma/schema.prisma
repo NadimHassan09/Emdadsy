@@ -2053,6 +2053,8 @@ model OmsOrder {
   subtotal                     Decimal?              @db.Decimal(15, 4)
   shippingFee                  Decimal?              @map("shipping_fee") @db.Decimal(15, 4)
   codAmount                    Decimal?              @map("cod_amount") @db.Decimal(15, 4)
+  /// M1-07 (D-131.2): true when staff typed the COD amount by hand. A line change then keeps it (with a warning).
+  codAmountManual              Boolean               @default(false) @map("cod_amount_manual")
   currency                     String?               @default("USD")
   /// Collection currency sent to the carrier. Null means the order currency. Never overwrites codAmount.
   codCollectionCurrency        String?               @map("cod_collection_currency") @db.VarChar(8)
