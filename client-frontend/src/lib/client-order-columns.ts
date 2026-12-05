@@ -83,7 +83,8 @@ const CARRIER_CODE_BADGE: Record<string, string> = {
   in_transit: 'shipped',
   out_for_delivery: 'out for delivery',
   delivered: 'delivered',
-  delivery_failed: 'failed delivery',
+  // M1-01 (D-127): a failed attempt is a movement, not a status; the order is still Out for delivery.
+  delivery_failed: 'out for delivery',
   return_created: 'return pending receipt',
   returning_to_sender: 'return pending receipt',
   returned_to_sender: 'returned',

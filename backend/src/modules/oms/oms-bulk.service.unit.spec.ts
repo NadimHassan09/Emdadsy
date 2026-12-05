@@ -162,14 +162,16 @@ describe('OmsBulkService', () => {
           id,
           orderNumber: `ORD-${id}`,
           outboundOrderId: null,
-          status: 'failed_delivery',
+          // M1-01 (D-127): recording a failed attempt leaves the order Out for delivery (was 'failed_delivery').
+          status: 'out_for_delivery',
         } as any),
       );
 
-      const res = await bulkService.failedDeliveryBulk(mockUser, ['ord-1']);
+      const res = await bulkService.failedDeliveryBulk(mockUser, ['ord-1'], 'no answer');
       expect(res.requested).toBe(1);
       expect(res.completed).toBe(1);
-      expect(res.completedOrders[0].status).toBe('failed_delivery');
+      expect(res.completedOrders[0].status).toBe('out_for_delivery');
+      expect(mockOrdersService.markFailedDelivery).toHaveBeenCalledWith('ord-1', mockUser, 'no answer');
     });
   });
 

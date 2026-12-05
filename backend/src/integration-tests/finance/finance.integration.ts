@@ -53,6 +53,7 @@ import { m5Cases } from './finance-m5.cases';
 import { m6Cases } from './finance-m6.cases';
 import { m7Cases } from './finance-m7.cases';
 import { m102Cases } from './finance-m1-02.cases';
+import { m101Cases } from './finance-m1-01.cases';
 
 const prisma = new PrismaClient();
 
@@ -877,6 +878,8 @@ const cases = [
   ...m13Cases(prisma),
   // M1-02 (D-126): delivery revert refused while the COD is Available; finance writers only.
   ...m102Cases(prisma),
+  // M1-01 (D-127): dispatch and revert land on Out for delivery; a failed attempt is a movement entry.
+  ...m101Cases(prisma),
   // Milestone 16: end-to-end scenarios over HTTP (boots the whole application; keep last).
   ...m16Cases(prisma),
 ];

@@ -1,7 +1,7 @@
 import { Link } from 'react-router-dom';
 
 import type { DashboardOmsStats } from '../../api/dashboard';
-import { buildOmsOrdersDrilldownUrl } from '../../lib/m1-08-dashboards';
+import { buildOmsOrdersDrilldownUrl, buildOutForDeliveryFailedAttemptTile } from '../../lib/m1-08-dashboards';
 import { dashboardLabel } from './dashboard-i18n';
 import { numberFmt } from './dashboard-utils';
 import { DashboardWidget, WidgetEmpty, WidgetLink } from './DashboardWidget';
@@ -48,6 +48,12 @@ export function OmsOverviewWidget({
           tone: 'bg-sky-50 text-sky-800 dark:bg-sky-950/30 dark:text-sky-300',
         },
         {
+          key: 'outFailedAttempt',
+          label: t('Out for delivery — with a failed attempt'),
+          ...buildOutForDeliveryFailedAttemptTile(oms, cid),
+          tone: 'bg-amber-50 text-amber-800 dark:bg-amber-950/30 dark:text-amber-300',
+        },
+        {
           key: 'delivered',
           label: t('Delivered'),
           value: oms.delivered,
@@ -80,7 +86,7 @@ export function OmsOverviewWidget({
         <WidgetEmpty>{t('No open orders')}</WidgetEmpty>
       ) : (
         <div className="space-y-4">
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-7">
             {tiles.map((tile) => (
               <Link
                 key={tile.key}

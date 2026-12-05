@@ -19,10 +19,11 @@ const PENDING_FULFILLMENT = new Set([
   'packing',
   'ready_to_ship',
 ]);
-const OUT_FOR_DELIVERY = new Set(['shipped', 'out_for_delivery']);
+// M1-01 (D-127): legacy 'shipped' / 'failed_delivery' rows count as Out for delivery.
+const OUT_FOR_DELIVERY = new Set(['shipped', 'out_for_delivery', 'failed_delivery']);
 const DELIVERED = new Set(['delivered', 'completed']);
 const RETURNED = new Set(['returned', 'return_pending_receipt']);
-const CANCELLED_OR_FAILED = new Set(['cancelled', 'rejected', 'failed_delivery']);
+const CANCELLED_OR_FAILED = new Set(['cancelled', 'rejected']);
 
 export type OmsOrderBucketSummary = {
   total: number;
@@ -71,6 +72,8 @@ export function buildOmsOrdersDrilldownUrl(params: {
   createdFrom?: string;
   createdTo?: string;
   companyId?: string;
+  /** M1-01 (D-127): open Out for delivery with the "With a failed attempt" sub-filter on. */
+  failedAttempt?: boolean;
 }): string {
   const sp = new URLSearchParams();
   if (params.status?.trim()) sp.set('status', params.status.trim());
@@ -80,8 +83,20 @@ export function buildOmsOrdersDrilldownUrl(params: {
   if (params.createdFrom?.trim()) sp.set('createdFrom', params.createdFrom.trim());
   if (params.createdTo?.trim()) sp.set('createdTo', params.createdTo.trim());
   if (params.companyId?.trim()) sp.set('companyId', params.companyId.trim());
+  if (params.failedAttempt) sp.set('failedAttempt', 'true');
   const qs = sp.toString();
   return qs ? `/orders/oms?${qs}` : '/orders/oms';
+}
+
+/** The "Out for delivery - with a failed attempt" tile: its count and the list link with the sub-filter on. */
+export function buildOutForDeliveryFailedAttemptTile(
+  oms: { outForDeliveryFailedAttempt?: number } | undefined,
+  companyId?: string,
+): { value: number; to: string } {
+  return {
+    value: Number(oms?.outForDeliveryFailedAttempt) || 0,
+    to: buildOmsOrdersDrilldownUrl({ status: 'shipped', failedAttempt: true, companyId }),
+  };
 }
 
 /** Parse supported drilldown query params from /orders/oms URL. */
@@ -109,6 +124,9 @@ export function parseOmsOrdersSearchParams(
 
   const companyId = search.get('companyId')?.trim();
   if (companyId) patch.companyId = companyId;
+
+  // M1-01 (D-127): the "With a failed attempt" sub-filter of Out for delivery.
+  if (search.get('failedAttempt')?.trim().toLowerCase() === 'true') patch.failedAttempt = true;
 
   return patch;
 }

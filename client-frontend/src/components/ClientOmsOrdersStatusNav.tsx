@@ -3,6 +3,9 @@ import type { ReactElement } from 'react';
 import { clientOmsCommercialStatusLabel } from '../lib/client-oms-commercial-status';
 import type { ClientOmsOrdersNavCounts } from '../services/clientOmsOrdersService';
 
+/** `nav-counts` key for the "With a failed attempt" sub-count (M1-01, D-127). */
+export const OUT_FOR_DELIVERY_FAILED_ATTEMPT_KEY = 'out_for_delivery_failed_attempt';
+
 type StatusCard = {
   value: string;
   labelAr: string;
@@ -63,13 +66,6 @@ const STATUS_CARDS: StatusCard[] = [
     ring: 'ring-emerald-500',
   },
   {
-    value: 'failed_delivery',
-    labelAr: 'فشل التسليم',
-    labelEn: 'Field Delivery',
-    tone: 'border-rose-200 bg-rose-50 text-rose-950 dark:border-rose-800 dark:bg-rose-950/40 dark:text-rose-100',
-    ring: 'ring-rose-500',
-  },
-  {
     value: 'return_pending_receipt',
     labelAr: 'مرتجع بانتظار الاستلام',
     labelEn: 'Return Pending Receipt',
@@ -95,8 +91,11 @@ const STATUS_CARDS: StatusCard[] = [
 type Props = {
   isArabic: boolean;
   status: string;
+  /** M1-01 (D-127): the "With a failed attempt" sub-filter of Out for delivery. */
+  failedAttempt?: boolean;
   counts?: ClientOmsOrdersNavCounts | null;
   onStatusChange: (status: string) => void;
+  onFailedAttemptChange?: (failedAttempt: boolean) => void;
 };
 
 function formatCount(value: number | undefined): string {
@@ -107,10 +106,13 @@ function formatCount(value: number | undefined): string {
 export function ClientOmsOrdersStatusNav({
   isArabic,
   status,
+  failedAttempt = false,
   counts,
   onStatusChange,
+  onFailedAttemptChange,
 }: Props): ReactElement {
   const selectedStatus = status || '';
+  const showDeliverySubFilter = selectedStatus === 'shipped';
 
   return (
     <section aria-label={isArabic ? 'الحالات العامة' : 'General statuses'} className="my-3">
@@ -120,7 +122,7 @@ export function ClientOmsOrdersStatusNav({
       <div
         role="group"
         aria-label={isArabic ? 'الحالات العامة' : 'General statuses'}
-        className="flex snap-x gap-2.5 overflow-x-auto pb-1 md:grid md:grid-cols-3 md:overflow-visible lg:grid-cols-5 2xl:grid-cols-11"
+        className="flex snap-x gap-2.5 overflow-x-auto pb-1 md:grid md:grid-cols-3 md:overflow-visible lg:grid-cols-5 2xl:grid-cols-10"
       >
         {STATUS_CARDS.map((card) => {
           const active = selectedStatus === card.value;
@@ -154,7 +156,65 @@ export function ClientOmsOrdersStatusNav({
           );
         })}
       </div>
+
+      {showDeliverySubFilter ? (
+        <div
+          role="group"
+          aria-label={isArabic ? 'خارج للتسليم' : 'Out for delivery'}
+          className="mt-3 flex flex-wrap items-center gap-2"
+        >
+          <SubFilterChip
+            label={isArabic ? 'الكل قيد التوصيل' : 'All out for delivery'}
+            count={counts?.byStatus?.shipped}
+            active={!failedAttempt}
+            onClick={() => onFailedAttemptChange?.(false)}
+          />
+          <SubFilterChip
+            label={isArabic ? 'مع محاولة فاشلة' : 'With a failed attempt'}
+            count={counts?.byStatus?.[OUT_FOR_DELIVERY_FAILED_ATTEMPT_KEY]}
+            active={failedAttempt}
+            onClick={() => onFailedAttemptChange?.(true)}
+          />
+        </div>
+      ) : null}
     </section>
+  );
+}
+
+function SubFilterChip({
+  label,
+  count,
+  active,
+  onClick,
+}: {
+  label: string;
+  count: number | undefined;
+  active: boolean;
+  onClick: () => void;
+}): ReactElement {
+  return (
+    <button
+      type="button"
+      aria-pressed={active}
+      onClick={onClick}
+      className={[
+        'inline-flex min-h-10 cursor-pointer select-none items-center gap-2 rounded-full border px-3.5 text-sm font-medium transition-colors',
+        'focus-visible:outline-2 focus-visible:outline-offset-2',
+        active
+          ? 'border-brand-600 bg-brand-600 text-white'
+          : 'border-slate-200 bg-white text-slate-800 hover:bg-slate-50 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-100 dark:hover:bg-slate-700',
+      ].join(' ')}
+    >
+      {label}
+      <span
+        className={[
+          'rounded-full px-2 text-xs tabular-nums',
+          active ? 'bg-white/20' : 'bg-slate-100 text-slate-600 dark:bg-slate-700 dark:text-slate-200',
+        ].join(' ')}
+      >
+        {formatCount(count)}
+      </span>
+    </button>
   );
 }
 

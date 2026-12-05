@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 import { auditLogsFiltersToParams, type AuditLogFilters } from './audit-logs-filters';
@@ -49,6 +51,22 @@ describe('export/table applied-filter parity', () => {
         city: 'Damascus',
       }),
     );
+  });
+
+  it('M1-01 OMS export receives failedAttempt when the list has it (the page sends the same list params)', () => {
+    const applied = {
+      ...OMS_ORDERS_FILTER_DEFAULTS,
+      status: 'shipped',
+      failedAttempt: true,
+    };
+    const listParams = buildOmsOrdersListParams(applied);
+    const exportParams = buildOmsOrdersListParams(applied);
+    expect(exportParams).toEqual(listParams);
+    expect(listParams).toEqual(expect.objectContaining({ status: 'shipped', failedAttempt: true }));
+    // The page spreads listParams into both OmsApi.list and OmsApi.exportDownloadPost.
+    const page = readFileSync(resolve(process.cwd(), 'src/pages/OmsOrdersListPage.tsx'), 'utf8');
+    expect(page).toMatch(/OmsApi\.exportDownloadPost\(\{\s*\.\.\.listParams,/);
+    expect(page).toMatch(/OmsApi\.list\(\{ \.\.\.listParams,/);
   });
 
   it('inbound list and export share buildInboundListParams(applied)', () => {

@@ -43,6 +43,7 @@ import { OmsOrdersService } from './oms-orders.service';
 import { OmsOrderDeletionService } from './oms-order-deletion.service';
 import { OmsBulkService } from './oms-bulk.service';
 import { BulkApproveOmsOrdersDto } from './dto/bulk-approve-oms-orders.dto';
+import { BulkRecordFailedAttemptDto, RecordFailedAttemptDto } from './dto/oms-failed-attempt.dto';
 import {
   BulkCancelOmsOrdersDto,
   CancelOmsOrderDto,
@@ -318,11 +319,11 @@ export class OmsController {
     return this.bulk.deliveredBulk(user, dto.ids);
   }
 
-  /** Bulk failed delivery */
+  /** Bulk "record failed attempt" (M1-01, D-127): a movement entry per order, no status change. */
   @Post('orders/failed-delivery-bulk')
   @Throttle({ default: { limit: 30, ttl: 60_000 } })
-  failedDeliveryBulk(@CurrentUser() user: AuthPrincipal, @Body() dto: BulkApproveOmsOrdersDto) {
-    return this.bulk.failedDeliveryBulk(user, dto.ids);
+  failedDeliveryBulk(@CurrentUser() user: AuthPrincipal, @Body() dto: BulkRecordFailedAttemptDto) {
+    return this.bulk.failedDeliveryBulk(user, dto.ids, dto.comment);
   }
 
   /** Bulk returned */
@@ -555,12 +556,14 @@ export class OmsController {
     return this.orders.revertCancel(id, user, { reason: dto?.reason });
   }
 
+  /** M1-01 (D-127): records a failed attempt as a movement entry; the order status never changes. */
   @Post('orders/:id/failed-delivery')
   failedDelivery(
     @CurrentUser() user: AuthPrincipal,
     @Param('id', ParseUuidLoosePipe) id: string,
+    @Body() dto: RecordFailedAttemptDto = {},
   ) {
-    return this.orders.markFailedDelivery(id, user);
+    return this.orders.markFailedDelivery(id, user, dto?.comment);
   }
 
   @Post('orders/:id/complete')

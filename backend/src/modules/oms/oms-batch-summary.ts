@@ -4,9 +4,11 @@ export type BatchMemberSnapshot = {
   issueNote?: string | null;
 };
 
-const ISSUE_STATUSES = new Set(['failed_delivery', 'cancelled', 'rejected', 'returned']);
+// M1-01 (D-127): failed_delivery is no longer a status (a failed attempt is a movement entry), so it
+// is not an issue bucket; a leftover legacy row counts as Out for delivery below.
+const ISSUE_STATUSES = new Set(['cancelled', 'rejected', 'returned']);
 const DONE_STATUSES = new Set(['delivered', 'completed']);
-const SHIPPED_STATUSES = new Set(['out_for_delivery', 'shipped']);
+const SHIPPED_STATUSES = new Set(['out_for_delivery', 'shipped', 'failed_delivery']);
 const DELIVERED_STATUSES = new Set(['delivered', 'completed']);
 
 export type BatchSummary = {

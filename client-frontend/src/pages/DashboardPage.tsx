@@ -43,21 +43,17 @@ const PENDING_FULFILLMENT = new Set<ClientOmsOrderStatus>([
   'packing',
   'ready_to_ship',
 ]);
-const OUT_FOR_DELIVERY = new Set<ClientOmsOrderStatus>(['shipped', 'out_for_delivery']);
+// M1-01 (D-127): legacy 'shipped' / 'failed_delivery' rows count as Out for delivery.
+const OUT_FOR_DELIVERY = new Set<ClientOmsOrderStatus>(['shipped', 'out_for_delivery', 'failed_delivery']);
 const DELIVERED = new Set<ClientOmsOrderStatus>(['delivered', 'completed']);
-/** True returns only — Field Delivery is not a return. */
+/** True returns only — a failed delivery attempt is not a return. */
 const RETURNED = new Set<ClientOmsOrderStatus>(['returned', 'return_pending_receipt']);
-const CANCELLED_OR_FAILED = new Set<ClientOmsOrderStatus>([
-  'cancelled',
-  'rejected',
-  'failed_delivery',
-]);
+const CANCELLED_OR_FAILED = new Set<ClientOmsOrderStatus>(['cancelled', 'rejected']);
 /** Still in flight — not delivered, return-received, or cancelled. */
 const OPEN_OMS = new Set<ClientOmsOrderStatus>([
   ...WAITING,
   ...PENDING_FULFILLMENT,
   ...OUT_FOR_DELIVERY,
-  'failed_delivery',
   'return_pending_receipt',
 ]);
 /** Orders that need merchant/ops attention. */
@@ -156,7 +152,7 @@ function tr(label: string, isArabic: boolean): string {
     'Out for delivery': 'خارج للتسليم',
     Delivered: 'تم التسليم',
     Returned: 'مرتجع',
-    'Cancelled / failed': 'ملغي / فشل',
+    Cancelled: 'ملغي',
     'This month': 'هذا الشهر',
     'Last month': 'الشهر الماضي',
     All: 'الكل',
@@ -173,8 +169,8 @@ function tr(label: string, isArabic: boolean): string {
     'Out of stock': 'نفد المخزون',
     'View all': 'عرض الكل',
     'Orders needing attention': 'طلبات تحتاج متابعة',
-    'Unprocessed, failed delivery, and similar exceptions':
-      'غير معالج، فشل التسليم، واستثناءات مشابهة',
+    'Unprocessed orders and similar exceptions':
+      'طلبات غير معالجة واستثناءات مشابهة',
     Recipient: 'المستلم',
     Channel: 'القناة',
     Total: 'الإجمالي',
@@ -510,7 +506,7 @@ export function DashboardPage(): ReactElement {
       { name: t('Out for delivery'), value: counts.out, fill: '#8B5CF6' },
       { name: t('Delivered'), value: counts.delivered, fill: '#059669' },
       { name: t('Returned'), value: counts.returned, fill: '#EF4444' },
-      { name: t('Cancelled / failed'), value: counts.cancelled, fill: '#94A3B8' },
+      { name: t('Cancelled'), value: counts.cancelled, fill: '#94A3B8' },
     ].filter((d) => d.value > 0);
   }, [movementSummaryQuery.data, isArabic]);
 
@@ -874,7 +870,7 @@ export function DashboardPage(): ReactElement {
             <StatusCell label={t('Out for delivery')} count={statusCounts.out} total={totalOrders || 1} colorClass="text-violet-600 dark:text-violet-400" />
             <StatusCell label={t('Delivered')} count={statusCounts.delivered} total={totalOrders || 1} colorClass="text-brand-600 dark:text-brand-400" />
             <StatusCell label={t('Returned')} count={statusCounts.returned} total={totalOrders || 1} colorClass="text-rose-600 dark:text-rose-400" />
-            <StatusCell label={t('Cancelled / failed')} count={statusCounts.cancelled} total={totalOrders || 1} colorClass="text-text-muted" />
+            <StatusCell label={t('Cancelled')} count={statusCounts.cancelled} total={totalOrders || 1} colorClass="text-text-muted" />
           </div>
         </Card>
       </div>
@@ -967,7 +963,7 @@ export function DashboardPage(): ReactElement {
             <div>
               <h2 className="font-bold text-text-strong">{t('Orders needing attention')}</h2>
               <p className="text-xs text-text-muted mt-0.5">
-                {t('Unprocessed, failed delivery, and similar exceptions')}
+                {t('Unprocessed orders and similar exceptions')}
               </p>
             </div>
             <Link to="/ecommerce-orders" className="text-xs font-semibold text-brand-600 dark:text-brand-400 no-underline">

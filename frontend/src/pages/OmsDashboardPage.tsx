@@ -910,7 +910,7 @@ export function OmsDashboardPage() {
                 to={drilldown('returned')}
               />
               <StatusCell
-                label={isArabic ? 'ملغي / فشل التسليم' : 'Cancelled / Failed Delivery'}
+                label={isArabic ? 'ملغي' : 'Cancelled'}
                 count={orderSummary.cancelled}
                 total={orderSummary.total || 1}
                 colorClass="text-text-muted"

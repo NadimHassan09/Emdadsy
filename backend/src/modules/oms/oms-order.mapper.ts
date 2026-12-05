@@ -423,7 +423,7 @@ export function deriveCodStatus(
  * Hard boundary (Shipping Details workflow):
  * - picking / packing / waiting_for_shipping_details → processing
  * - ready_to_ship → ready_to_ship (Waiting for Dispatch only — after Mark Shipping Details Complete)
- * - shipped → shipped (ONLY after dispatch complete)
+ * - shipped → out_for_delivery (ONLY after dispatch complete; M1-01 / D-127 merged OMS shipped into it)
  *
  * Carrier Send does NOT map to OMS ready_to_ship; that happens only at Waiting for Dispatch.
  */
@@ -443,7 +443,8 @@ export function mapOutboundStatusToOms(status: string): OmsOrderStatus | null {
       return 'ready_to_ship';
     case 'shipped':
     case 'out_for_delivery':
-      return 'shipped';
+      // M1-01 (D-127): the warehouse hand-over is Out for delivery; OMS 'shipped' is never written.
+      return 'out_for_delivery';
     case 'delivered':
       // Commercial delivered is controlled — do not auto-set from WMS.
       return null;

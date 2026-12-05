@@ -8,6 +8,9 @@ import {
   type OmsOperationalStage,
 } from '../../lib/oms-operational-stage';
 
+/** `statusNavCounts` key for the "With a failed attempt" sub-count (M1-01, D-127). */
+export const OUT_FOR_DELIVERY_FAILED_ATTEMPT_KEY = 'out_for_delivery_failed_attempt';
+
 type StatusCard = {
   value: string;
   labelAr: string;
@@ -69,13 +72,6 @@ const STATUS_CARDS: StatusCard[] = [
     ring: 'ring-emerald-500',
   },
   {
-    value: 'failed_delivery',
-    labelAr: 'فشل التسليم',
-    labelEn: 'Failed Delivery',
-    tone: 'border-rose-200 bg-rose-50 text-rose-950 dark:border-rose-800 dark:bg-rose-950/40 dark:text-rose-100',
-    ring: 'ring-rose-500',
-  },
-  {
     value: 'return_pending_receipt',
     labelAr: 'مرتجع بانتظار الاستلام',
     labelEn: 'Return Pending Receipt',
@@ -102,9 +98,12 @@ type Props = {
   isArabic: boolean;
   status: string;
   operationalStage: string;
+  /** M1-01 (D-127): the "With a failed attempt" sub-filter of Out for delivery. */
+  failedAttempt?: boolean;
   counts?: OmsOrdersNavCounts | null;
   onStatusChange: (status: string) => void;
   onStageChange: (stage: string) => void;
+  onFailedAttemptChange?: (failedAttempt: boolean) => void;
 };
 
 function formatCount(value: number | undefined): string {
@@ -116,14 +115,17 @@ export function OmsOrdersStatusNav({
   isArabic,
   status,
   operationalStage,
+  failedAttempt = false,
   counts,
   onStatusChange,
   onStageChange,
+  onFailedAttemptChange,
 }: Props): ReactElement {
   const selectedStatus = status || '';
   const showStages = selectedStatus === 'processing' || selectedStatus === 'ready_to_ship';
   const stageOptions = operationalStagesForStatus(selectedStatus);
   const selectedStage = showStages ? operationalStage : '';
+  const showDeliverySubFilter = selectedStatus === 'shipped';
   const allCount =
     selectedStatus === 'ready_to_ship'
       ? counts?.byStatus?.ready_to_ship
@@ -191,6 +193,28 @@ export function OmsOrdersStatusNav({
                 onClick={() => onStageChange(stage)}
               />
             ))}
+          </div>
+        </section>
+      ) : null}
+
+      {showDeliverySubFilter ? (
+        <section aria-label={isArabic ? 'خارج للتسليم' : 'Out for delivery'}>
+          <h2 className="mb-2 text-sm font-medium text-text-muted">
+            {isArabic ? 'خارج للتسليم' : 'Out for delivery'}
+          </h2>
+          <div className="flex flex-wrap items-center gap-2" role="group">
+            <StageChip
+              label={isArabic ? 'الكل قيد التوصيل' : 'All out for delivery'}
+              count={counts?.byStatus?.shipped}
+              active={!failedAttempt}
+              onClick={() => onFailedAttemptChange?.(false)}
+            />
+            <StageChip
+              label={isArabic ? 'مع محاولة فاشلة' : 'With a failed attempt'}
+              count={counts?.byStatus?.[OUT_FOR_DELIVERY_FAILED_ATTEMPT_KEY]}
+              active={failedAttempt}
+              onClick={() => onFailedAttemptChange?.(true)}
+            />
           </div>
         </section>
       ) : null}

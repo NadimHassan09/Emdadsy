@@ -1,8 +1,8 @@
 import { OmsOrderStatus } from '@prisma/client';
-import { IsIn, IsOptional, IsString, Matches, MaxLength } from 'class-validator';
+import { IsBoolean, IsIn, IsOptional, IsString, Matches, MaxLength } from 'class-validator';
 
 import { PaginationDto } from '../../../../common/dto/pagination.dto';
-import { EmptyToUndefined } from '../../../../common/transformers/query-transform';
+import { EmptyToUndefined, QueryBoolOptional } from '../../../../common/transformers/query-transform';
 import { OMS_OPERATIONAL_STAGE_VALUES } from '../../../oms/oms-operational-stage';
 
 const ORDER_STATUSES = Object.values(OmsOrderStatus);
@@ -93,4 +93,10 @@ export class ListClientOmsOrdersQueryDto extends PaginationDto {
   @IsOptional()
   @IsIn(OMS_OPERATIONAL_STAGE_VALUES)
   operationalStage?: (typeof OMS_OPERATIONAL_STAGE_VALUES)[number];
+
+  /** M1-01 (D-127): only Out for delivery orders with a failed-attempt movement entry. */
+  @QueryBoolOptional()
+  @IsOptional()
+  @IsBoolean()
+  failedAttempt?: boolean;
 }

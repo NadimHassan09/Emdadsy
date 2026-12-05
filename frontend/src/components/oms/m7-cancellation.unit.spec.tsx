@@ -36,7 +36,8 @@ const record = (over: Partial<OmsOrderCancellation> = {}): OmsOrderCancellation 
   actorId: 'u-1',
   source: 'cancel',
   reason: 'customer changed address',
-  omsStatusBefore: 'shipped',
+  // M1-01 (D-127): was 'shipped'; OMS 'shipped' is no longer written, Out for delivery is out_for_delivery.
+  omsStatusBefore: 'out_for_delivery',
   outboundStatusBefore: 'shipped',
   deliveredBefore: false,
   stockState: 'awaiting_return',
@@ -85,7 +86,7 @@ describe('Milestone 7 admin cancellation', () => {
   it('FIN-0197 the carrier cancel is an option for an order with the carrier, sent with the cancel', async () => {
     const cancel = vi.spyOn(OmsApi, 'cancel').mockResolvedValue({} as never);
     wrap(
-      <CancelOrderModal open orders={[{ id: 'o-2', orderNumber: 'OMS-2', status: 'shipped' }]} onClose={() => undefined} onDone={() => undefined} />,
+      <CancelOrderModal open orders={[{ id: 'o-2', orderNumber: 'OMS-2', status: 'out_for_delivery' }]} /* M1-01 (D-127): was 'shipped' */ onClose={() => undefined} onDone={() => undefined} />,
     );
     fireEvent.change(screen.getByTestId('cancel-order-reason'), { target: { value: 'customer refused' } });
     fireEvent.click(screen.getByTestId('cancel-order-carrier'));

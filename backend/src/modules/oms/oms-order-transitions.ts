@@ -16,20 +16,18 @@ export type OmsTransitionAction =
   | 'wms_sync'
   | 'mark_delivered'
   | 'delivery_revert'
-  | 'failed_delivery'
   | 'resume_shipping'
   | 'mark_returned';
 
-/** Primary commercial statuses written by the new state machine. */
+/** Primary commercial statuses written by the new state machine (M1-01, D-127: no 'shipped', no 'failed_delivery'). */
 export const OMS_PRIMARY_STATUSES: ReadonlySet<OmsOrderStatus> = new Set([
   OmsOrderStatus.waiting_for_confirmation,
   OmsOrderStatus.confirmed_waiting_for_admin_approval,
   OmsOrderStatus.processing,
   OmsOrderStatus.ready_to_ship,
-  OmsOrderStatus.shipped,
+  OmsOrderStatus.out_for_delivery,
   OmsOrderStatus.delivered,
   OmsOrderStatus.cancelled,
-  OmsOrderStatus.failed_delivery,
   OmsOrderStatus.return_pending_receipt,
   OmsOrderStatus.returned,
 ]);
@@ -118,17 +116,13 @@ const ALLOWED: Partial<Record<TransitionKey, OmsOrderStatus>> = {
   [`${OmsOrderStatus.failed_delivery}|mark_delivered|system`]:
     OmsOrderStatus.delivered,
 
-  // Delivery revert (dedicated action + reason required at call site). D-126: stays on Shipped until
-  // M1-01 moves dispatch and revert to Out for delivery together.
-  [`${OmsOrderStatus.delivered}|delivery_revert|admin`]: OmsOrderStatus.shipped,
+  // Delivery revert (dedicated action + reason required at call site). M1-01 (D-126 item 1, D-127):
+  // dispatch and revert both land on Out for delivery; OMS 'shipped' is never written.
+  [`${OmsOrderStatus.delivered}|delivery_revert|admin`]: OmsOrderStatus.out_for_delivery,
 
-  // Failed delivery
-  [`${OmsOrderStatus.shipped}|failed_delivery|admin`]:
-    OmsOrderStatus.failed_delivery,
-  [`${OmsOrderStatus.out_for_delivery}|failed_delivery|admin`]:
-    OmsOrderStatus.failed_delivery,
-  [`${OmsOrderStatus.ready_to_ship}|failed_delivery|admin`]:
-    OmsOrderStatus.failed_delivery,
+  // M1-01 (D-127): there is no transition INTO failed_delivery any more. A failed attempt is a
+  // movement entry (recordMovementEntryInTx) and never changes the main status. The transitions OUT
+  // of failed_delivery below stay for legacy rows the migration did not reach.
 
   // Resume shipping after failed_delivery (carrier recovered / re-attempt)
   [`${OmsOrderStatus.failed_delivery}|resume_shipping|admin`]:
@@ -157,6 +151,11 @@ const ALLOWED: Partial<Record<TransitionKey, OmsOrderStatus>> = {
     OmsOrderStatus.return_pending_receipt,
   [`${OmsOrderStatus.out_for_delivery}|mark_returned|system`]:
     OmsOrderStatus.return_pending_receipt,
+  // M1-01 (D-127): with Failed delivery gone, staff start the return straight from Out for delivery.
+  [`${OmsOrderStatus.out_for_delivery}|mark_returned|admin`]:
+    OmsOrderStatus.return_pending_receipt,
+  [`${OmsOrderStatus.shipped}|mark_returned|admin`]:
+    OmsOrderStatus.return_pending_receipt,
 
   // Physical warehouse confirmation
   [`${OmsOrderStatus.return_pending_receipt}|mark_returned|system`]:
@@ -178,6 +177,17 @@ export function assertOmsTransition(
     );
   }
   return next;
+}
+
+/**
+ * M1-01 (D-127): OMS 'shipped' and 'failed_delivery' are no longer main statuses. A status read back
+ * from a snapshot (cancel revert, partial return restore) that is still one of them lands on
+ * Out for delivery. Every other status is returned unchanged.
+ */
+export function normalizeLegacyPostDispatchStatus(status: OmsOrderStatus): OmsOrderStatus {
+  return status === OmsOrderStatus.shipped || status === OmsOrderStatus.failed_delivery
+    ? OmsOrderStatus.out_for_delivery
+    : status;
 }
 
 export function resolveOmsActorRole(role: string | undefined | null): OmsTransitionActor {

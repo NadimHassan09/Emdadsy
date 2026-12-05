@@ -101,7 +101,13 @@ export function OmsStageBadge({ order, isArabic = false }: Props): ReactElement 
     );
   }
 
-  if (omsStatus === 'shipped' || omsStatus === 'out_for_delivery' || outboundStatus === 'shipped') {
+  // M1-01 (D-127): legacy OMS 'shipped' / 'failed_delivery' rows display as Out for delivery.
+  if (
+    omsStatus === 'shipped' ||
+    omsStatus === 'failed_delivery' ||
+    omsStatus === 'out_for_delivery' ||
+    outboundStatus === 'shipped'
+  ) {
     return (
       <span className="inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-semibold bg-cyan-50 text-cyan-800 border border-cyan-200 dark:bg-cyan-950/40 dark:text-cyan-300 dark:border-cyan-800/60 shadow-xs whitespace-nowrap">
         <i className="fa-solid fa-route text-[11px] text-cyan-600 dark:text-cyan-400" aria-hidden="true" />
@@ -115,15 +121,6 @@ export function OmsStageBadge({ order, isArabic = false }: Props): ReactElement 
       <span className="inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800/60 shadow-xs whitespace-nowrap">
         <i className="fa-solid fa-circle-check text-[11px] text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
         <span>{isArabic ? 'تم التسليم' : 'Delivered'}</span>
-      </span>
-    );
-  }
-
-  if (omsStatus === 'failed_delivery') {
-    return (
-      <span className="inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-semibold bg-amber-50 text-amber-800 border border-amber-200 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-800/60 shadow-xs whitespace-nowrap">
-        <i className="fa-solid fa-triangle-exclamation text-[11px] text-amber-600 dark:text-amber-400" aria-hidden="true" />
-        <span>{isArabic ? 'فشل التسليم' : 'Failed Delivery'}</span>
       </span>
     );
   }

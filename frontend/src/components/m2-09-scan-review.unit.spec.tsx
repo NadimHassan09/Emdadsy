@@ -40,7 +40,8 @@ const omsCalls = {
   confirm: vi.fn(async (_id: string) => ({})),
   approve: vi.fn(async (_id: string) => ({})),
   delivered: vi.fn(async (_id: string) => ({})),
-  failedDelivery: vi.fn(async (_id: string) => ({})),
+  // M1-01 (D-127): the "failed" window records a failed attempt (the status stays Out for delivery).
+  recordFailedAttempt: vi.fn(async (_id: string) => ({})),
   scanShippingTransition: vi.fn(async (input: { code: string; action: string }) => ({
     ok: true,
     alreadyApplied: false,
@@ -61,7 +62,7 @@ vi.mock('../api/oms', async (orig) => ({
     confirm: (id: string) => omsCalls.confirm(id),
     approve: (id: string) => omsCalls.approve(id),
     delivered: (id: string) => omsCalls.delivered(id),
-    failedDelivery: (id: string) => omsCalls.failedDelivery(id),
+    recordFailedAttempt: (id: string) => omsCalls.recordFailedAttempt(id),
     scanShippingTransition: (i: { code: string; action: string }) => omsCalls.scanShippingTransition(i),
   },
 }));
@@ -331,7 +332,9 @@ describe('M2-09 P11 — orders list status windows use the same scan → review 
     ['confirm', 'waiting_for_confirmation', 'confirm'],
     ['approve', 'confirmed_waiting_for_admin_approval', 'approve'],
     ['delivered', 'out_for_delivery', 'delivered'],
-    ['failed', 'shipped', 'failedDelivery'],
+    // M1-01 (D-127): was ['failed', 'shipped', 'failedDelivery']; the call is now recordFailedAttempt.
+    ['failed', 'shipped', 'recordFailedAttempt'],
+    ['failed', 'out_for_delivery', 'recordFailedAttempt'],
   ] as const)('%s: scan writes nothing; Apply calls the action per order', async (kind, status, call) => {
     orders = [o(1, status), o(2, status)];
     const { onApplied } = renderOrders(kind);

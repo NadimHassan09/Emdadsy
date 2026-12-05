@@ -60,6 +60,7 @@ import {
 import { ListOmsOrdersQueryDto } from './dto/list-oms-orders-query.dto';
 import { appendOmsOrderFieldFilters } from './oms-orders-list-filters.util';
 import { buildOmsOrderDateWhere } from './oms-order-status-filter.util';
+import { failedAttemptOrderWhere } from './oms-failed-attempt-filter';
 import {
   buildOperationalStageWhere,
   OMS_LIST_STATUS_EXPANSIONS,
@@ -102,6 +103,11 @@ import { ShippingService } from '../shipping/shipping.service';
 import { ShippingTrackingService } from '../shipping/shipping-tracking.service';
 import { ShippingAutoReturnService } from '../shipping/shipping-auto-return.service';
 import { SILA_SY_CODE } from '../shipping/shipping.constants';
+import {
+  FAILED_ATTEMPT_EVENT_TYPE,
+  FAILED_ATTEMPT_NORMALIZED_STATUS,
+  recordMovementEntryInTx,
+} from '../shipping/movement-entries';
 import {
   ACTIVE_CARRIER_SHIPMENT_WHERE,
   isAwbPendingReassignment,
@@ -160,6 +166,16 @@ function assertOmsCreatePaymentMethodRequired(paymentMethod?: string | null) {
     throw new BadRequestException('Payment method is required.');
   }
 }
+
+/**
+ * M1-01 (D-127): a failed attempt can be recorded while the order is Out for delivery. Legacy
+ * 'shipped' and 'failed_delivery' rows are accepted until the migration has reached every database.
+ */
+const FAILED_ATTEMPT_ALLOWED_STATUSES: ReadonlySet<OmsOrderStatus> = new Set([
+  OmsOrderStatus.out_for_delivery,
+  OmsOrderStatus.shipped,
+  OmsOrderStatus.failed_delivery,
+]);
 
 const ORDER_INCLUDE = {
   company: { select: { id: true, name: true } },
@@ -306,6 +322,10 @@ export class OmsOrdersService {
     if (query.operationalStage) {
       andParts.push(buildOperationalStageWhere(query.operationalStage));
     }
+    // M1-01 (D-127): "With a failed attempt" sub-filter, derived from the movement log.
+    if (query.failedAttempt) {
+      andParts.push(failedAttemptOrderWhere());
+    }
     if (query.storeChannel?.trim()) {
       where.storeChannel = { contains: query.storeChannel.trim(), mode: 'insensitive' };
     }
@@ -335,6 +355,7 @@ export class OmsOrdersService {
       ...query,
       status: undefined,
       operationalStage: undefined,
+      failedAttempt: undefined,
     };
     const where = this.buildListWhere(user, baseQuery);
 
@@ -367,6 +388,11 @@ export class OmsOrdersService {
       const stages = Object.fromEntries(
         OMS_OPERATIONAL_STAGE_VALUES.map((stage, index) => [stage, stageCounts[index] ?? 0]),
       ) as Record<(typeof OMS_OPERATIONAL_STAGE_VALUES)[number], number>;
+
+      // M1-01 (D-127): the "With a failed attempt" sub-count of the Out for delivery card.
+      byStatus.out_for_delivery_failed_attempt = await tx.omsOrder.count({
+        where: { AND: [where, failedAttemptOrderWhere()] },
+      });
 
       return { total, byStatus, stages };
     });
@@ -1263,17 +1289,39 @@ export class OmsOrdersService {
     return serializeOmsOrder(updated);
   }
 
-  async markFailedDelivery(id: string, user: AuthPrincipal) {
+  /**
+   * M1-01 (D-127): "record failed attempt". A failed attempt is a movement entry, never a status:
+   * the order stays Out for delivery. Same route and method name as the old "mark failed delivery".
+   */
+  async markFailedDelivery(id: string, user: AuthPrincipal, comment?: string) {
     const existing = await this.resolveOrder(id, user);
-    const next = assertOmsTransition(existing.status, 'failed_delivery', 'admin');
-    await this.transition(id, user, {
-      allowed: [existing.status],
-      next,
-      event: 'order.failed_delivery',
-      extra: {
-        deliveryFailedAt: new Date(),
-      },
+    if (!FAILED_ATTEMPT_ALLOWED_STATUSES.has(existing.status)) {
+      throw new InvalidStateException(
+        'A failed attempt can only be recorded while the order is out for delivery.',
+      );
+    }
+    const note = comment?.trim().slice(0, 500) || null;
+
+    await withTenantRls(this.prisma, user, async (tx) => {
+      await recordMovementEntryInTx(tx, {
+        omsOrderId: existing.id,
+        companyId: existing.companyId,
+        eventType: FAILED_ATTEMPT_EVENT_TYPE,
+        normalizedStatus: FAILED_ATTEMPT_NORMALIZED_STATUS,
+        comment: note,
+        sourceType: 'staff',
+        actorId: user.id,
+      });
+      await this.events.record(tx, {
+        omsOrderId: existing.id,
+        outboundOrderId: existing.outboundOrderId ?? undefined,
+        companyId: existing.companyId,
+        eventType: 'order.failed_attempt',
+        createdBy: user.id,
+        payload: { comment: note, actor: { id: user.id, email: user.email ?? null } },
+      });
     });
+    this.emitOms('order.failed_attempt', existing.companyId, existing.id, existing.status);
 
     await this.autoReturn.cancelUnconfirmedDraftReturns({
       omsOrderId: existing.id,
@@ -2462,8 +2510,9 @@ export class OmsOrdersService {
       });
     }
 
-    // Deprecated as a free commercial transition — WMS sync owns shipped.
-    // Kept for compatibility: only allow moving into shipped from prep states.
+    // Deprecated as a free commercial transition — WMS sync owns the hand-over.
+    // Kept for compatibility: only allow moving into out_for_delivery from prep states.
+    // M1-01 (D-127): OMS 'shipped' is never written; the hand-over is Out for delivery.
     return this.transition(id, user, {
       allowed: [
         OmsOrderStatus.processing,
@@ -2474,7 +2523,7 @@ export class OmsOrdersService {
         OmsOrderStatus.packing,
         OmsOrderStatus.approved,
       ],
-      next: OmsOrderStatus.shipped,
+      next: OmsOrderStatus.out_for_delivery,
       event: 'oms.shipped',
       extra: { outForDeliveryAt: new Date() },
     });
@@ -2489,7 +2538,8 @@ export class OmsOrdersService {
     const existing = await this.resolveOrder(id, user);
 
     if (
-      existing.status === OmsOrderStatus.shipped &&
+      (existing.status === OmsOrderStatus.out_for_delivery ||
+        existing.status === OmsOrderStatus.shipped) &&
       existing.outboundOrder?.status === OutboundOrderStatus.externally_fulfilled
     ) {
       return serializeOmsOrder(existing);
@@ -2532,7 +2582,7 @@ export class OmsOrdersService {
       const row = await tx.omsOrder.update({
         where: { id },
         data: {
-          status: OmsOrderStatus.shipped,
+          status: OmsOrderStatus.out_for_delivery,
           outForDeliveryAt: existing.outForDeliveryAt ?? new Date(),
         },
         include: ORDER_INCLUDE,
@@ -2546,7 +2596,7 @@ export class OmsOrdersService {
         createdBy: user.id,
         payload: {
           omsFrom: existing.status,
-          omsTo: OmsOrderStatus.shipped,
+          omsTo: OmsOrderStatus.out_for_delivery,
           outboundFrom: outbound.status,
           outboundTo: OutboundOrderStatus.externally_fulfilled,
         },
@@ -2699,15 +2749,8 @@ export class OmsOrdersService {
   async markReturned(id: string, user: AuthPrincipal) {
     const existing = await this.resolveOrder(id, user);
 
-    if (
-      existing.status === OmsOrderStatus.shipped ||
-      existing.status === OmsOrderStatus.out_for_delivery
-    ) {
-      throw new InvalidStateException(
-        'Out for Delivery is not a return. Mark Field Delivery first, then create a return pending receipt.',
-      );
-    }
-
+    // M1-01 (D-127): Out for delivery -> Return pending receipt is the staff return start
+    // (Failed delivery no longer exists as a status).
     assertOmsTransition(existing.status, 'mark_returned', 'admin');
 
     const res = await this.autoReturn.processCarrierReturnEvent({

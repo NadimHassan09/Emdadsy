@@ -267,7 +267,7 @@ export function m16Cases(prisma: PrismaClient): Case[] {
     await receive(w, orderId);
   }
 
-  /** "Failed Delivery" on a shipped order, "Return pending receipt", then "Confirm return receipt". */
+  /** M1-01 (D-127): "Record failed attempt" (the order stays Out for delivery), "Return pending receipt", then "Confirm return receipt". */
   async function failedAndReturned(w: World, orderId: string) {
     await staff(w, 'POST', `/oms/orders/${orderId}/failed-delivery`, {});
     await staff(w, 'POST', `/oms/orders/${orderId}/returned`, {});

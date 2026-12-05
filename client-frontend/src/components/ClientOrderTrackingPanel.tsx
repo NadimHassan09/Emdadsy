@@ -79,6 +79,7 @@ function resolveCurrentKey(status: string): MilestoneKey {
     case 'ready_to_ship':
       return 'ready_to_ship';
     case 'shipped':
+    case 'failed_delivery': // M1-01 (D-127): legacy value, shown as Out for delivery
     case 'out_for_delivery':
       return 'shipped';
     case 'delivered':
@@ -164,8 +165,8 @@ function t(label: string, isArabic: boolean): string {
     'Order tracking': 'تتبع الطلب',
     'This order was cancelled.': 'تم إلغاء هذا الطلب.',
     Rejected: 'مرفوض',
-    'Failed delivery': 'فشل التسليم',
     Returned: 'مرتجع',
+    'Failed attempt': 'محاولة تسليم فاشلة',
     'No tracking events yet.': 'لا توجد أحداث تتبع بعد.',
     Timeline: 'الجدول الزمني',
   };
@@ -181,9 +182,8 @@ export function ClientOrderTrackingPanel({ order }: Props): ReactElement {
   const label = (s: string) => t(s, isArabic);
   const isReturned = order.status === 'returned';
   const isRejected = order.status === 'rejected';
-  const isFailed = order.status === 'failed_delivery';
   const isCancelled = order.status === 'cancelled';
-  const terminalBad = isReturned || isRejected || isFailed;
+  const terminalBad = isReturned || isRejected;
   const currentKey = resolveCurrentKey(order.status);
   const currentIdx = Math.max(
     0,
@@ -284,11 +284,7 @@ export function ClientOrderTrackingPanel({ order }: Props): ReactElement {
                 className="mt-4 inline-flex rounded-full border border-danger-200 bg-danger-50 px-3 py-1 text-xs font-semibold text-danger-700"
                 role="status"
               >
-                {isRejected
-                  ? label('Rejected')
-                  : isFailed
-                    ? label('Failed delivery')
-                    : label('Returned')}
+                {isRejected ? label('Rejected') : label('Returned')}
               </p>
             ) : null}
           </div>
@@ -306,7 +302,10 @@ export function ClientOrderTrackingPanel({ order }: Props): ReactElement {
                   className="flex flex-wrap items-baseline justify-between gap-2 border-b border-[var(--border-subtle)] py-3 last:border-b-0"
                 >
                   <span className="text-sm font-medium text-[var(--text-strong)]">
-                    {ev.eventType.replace(/\./g, ' ')}
+                    {/* D-127: a failed attempt shows its label only; the staff comment is internal. */}
+                    {ev.eventType === 'order.failed_attempt'
+                      ? label('Failed attempt')
+                      : ev.eventType.replace(/\./g, ' ')}
                   </span>
                   <time
                     className="text-xs tabular-nums text-[var(--text-muted)]"

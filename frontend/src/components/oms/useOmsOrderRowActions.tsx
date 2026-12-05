@@ -10,6 +10,8 @@ import { useToast } from '../ToastProvider';
 import { QK } from '../../constants/query-keys';
 import { isOmsAdminSingleCancellableStatus } from '../../lib/oms-order-cancel';
 import { CancelOrderModal } from './CancelOrderModal';
+import { RecordFailedAttemptModal } from './RecordFailedAttemptModal';
+import { canRecordFailedAttempt } from '../../lib/oms-failed-attempt';
 import { showPermanentDelete } from '../../lib/oms-order-delete';
 import { DeleteOrderPermanentlyModal } from './DeleteOrderPermanentlyModal';
 import { canPrintWaybill } from '../../lib/oms-waybill-selection';
@@ -42,6 +44,7 @@ export function useOmsOrderRowActions({
   const [editOrderId, setEditOrderId] = useState<string | null>(null);
   const [deleteOrder, setDeleteOrder] = useState<OmsOrderListItem | null>(null);
   const [cancelOrder, setCancelOrder] = useState<OmsOrderListItem | null>(null);
+  const [failedAttemptOrder, setFailedAttemptOrder] = useState<OmsOrderListItem | null>(null);
   const [cancelShipmentOrder, setCancelShipmentOrder] = useState<OmsOrderListItem | null>(null);
   const [rollbackModalOrder, setRollbackModalOrder] = useState<{
     order: OmsOrderListItem;
@@ -99,14 +102,18 @@ export function useOmsOrderRowActions({
     mutationFn: (orderId: string) => OmsApi.delivered(orderId),
     ...success(isArabic ? 'تم تأكيد تسليم الطلب.' : 'Order marked as delivered.'),
   });
-  const ofdMut = useMutation({
-    mutationFn: (orderId: string) => OmsApi.outForDelivery(orderId),
-    ...success(isArabic ? 'تم إعادة الطلب للخروج للتسليم.' : 'Order resumed out for delivery.'),
+  // M1-01 (D-127): a failed attempt is a movement entry; the order stays Out for delivery.
+  const failedAttemptMut = useMutation({
+    mutationFn: ({ orderId, comment }: { orderId: string; comment: string }) =>
+      OmsApi.recordFailedAttempt(orderId, comment),
+    onSuccess: () => {
+      toast.success(isArabic ? 'تم تسجيل المحاولة الفاشلة' : 'Failed attempt recorded');
+      setFailedAttemptOrder(null);
+      refresh();
+    },
+    onError: (error: Error) => toast.error(error.message),
   });
-  const failedMut = useMutation({
-    mutationFn: (orderId: string) => OmsApi.failedDelivery(orderId),
-    ...success(isArabic ? 'تم تسجيل فشل التسليم.' : 'Order marked as Failed Delivery.'),
-  });
+  // M1-01 (D-127): the return starts straight from Out for delivery (no Failed delivery step).
   const returnedMut = useMutation({
     mutationFn: (orderId: string) => OmsApi.returned(orderId),
     ...success(
@@ -256,27 +263,15 @@ export function useOmsOrderRowActions({
       }
     }
 
-    if (row.status === 'shipped' || row.status === 'out_for_delivery') {
+    // M1-01 (D-127): legacy 'shipped' / 'failed_delivery' rows are Out for delivery too.
+    if (canRecordFailedAttempt(row.status)) {
       items.push(
         { key: 'markDelivered', label: isArabic ? 'تم التسليم بنجاح' : 'Mark as Delivered', onClick: () => deliveredMut.mutate(row.id) },
         {
-          key: 'markFailedDelivery',
-          label: isArabic ? 'فشل التسليم' : 'Failed Delivery',
+          key: 'recordFailedAttempt',
+          label: isArabic ? 'تسجيل محاولة فاشلة' : 'Record failed attempt',
           danger: true,
-          onClick: () => failedMut.mutate(row.id),
-        },
-      );
-    } else if (row.status === 'failed_delivery') {
-      items.push(
-        {
-          key: 'resumeOfd',
-          label: isArabic ? 'خارج للتسليم' : 'Out for Delivery',
-          onClick: () => ofdMut.mutate(row.id),
-        },
-        {
-          key: 'markDelivered',
-          label: isArabic ? 'تم التسليم' : 'Delivered',
-          onClick: () => deliveredMut.mutate(row.id),
+          onClick: () => setFailedAttemptOrder(row),
         },
         {
           key: 'markReturned',
@@ -382,6 +377,16 @@ export function useOmsOrderRowActions({
         order={deleteOrder ? { id: deleteOrder.id, orderNumber: deleteOrder.orderNumber } : null}
         onClose={() => setDeleteOrder(null)}
         onDeleted={onDeletedPermanently}
+        isArabic={isArabic}
+      />
+      <RecordFailedAttemptModal
+        open={Boolean(failedAttemptOrder)}
+        count={1}
+        busy={failedAttemptMut.isPending}
+        onClose={() => setFailedAttemptOrder(null)}
+        onConfirm={(comment) =>
+          failedAttemptOrder && failedAttemptMut.mutate({ orderId: failedAttemptOrder.id, comment })
+        }
         isArabic={isArabic}
       />
       <CancelOrderModal

@@ -7,6 +7,7 @@ import {
   type ClientShipmentMovementEvent,
 } from '../services/clientOmsOrdersService';
 import { Card } from '@ds';
+import { clientVisibleMovementNotes } from '../lib/client-oms-failed-attempt';
 import { isClientArabic } from '../lib/client-ui-language';
 
 function formatEventDateTime(isoString: string, isArabic: boolean): { date: string; time: string } {
@@ -208,8 +209,10 @@ export function ClientShipmentMovementPanel({ order }: Props): ReactElement {
                     {event.location ? (
                       <p className="mt-1 text-xs opacity-80">{event.location}</p>
                     ) : null}
-                    {event.notes ? (
-                      <p className="mt-1 text-xs opacity-80 whitespace-pre-wrap">{event.notes}</p>
+                    {clientVisibleMovementNotes(event) ? (
+                      <p className="mt-1 text-xs opacity-80 whitespace-pre-wrap">
+                        {clientVisibleMovementNotes(event)}
+                      </p>
                     ) : null}
                   </div>
                 </li>

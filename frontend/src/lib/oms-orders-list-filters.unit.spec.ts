@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
+import { buildOmsOrdersDrilldownUrl, parseOmsOrdersSearchParams } from './m1-08-dashboards';
 import {
+  buildOmsAppliedFilterSummary,
   buildOmsOrdersListParams,
   countAppliedOmsAdvancedFilters,
   normalizeOmsOrdersListFilters,
@@ -133,5 +135,59 @@ describe('countAppliedOmsAdvancedFilters', () => {
         status: 'processing',
       } as OmsOrdersListFilters),
     ).toBe(1);
+  });
+});
+
+describe('M1-01 failedAttempt filter (D-127)', () => {
+  it('M1-01 is absent by default and not sent for other statuses', () => {
+    expect(OMS_ORDERS_FILTER_DEFAULTS.failedAttempt).toBe(false);
+    expect(buildOmsOrdersListParams(OMS_ORDERS_FILTER_DEFAULTS)).not.toHaveProperty('failedAttempt', true);
+    expect(
+      buildOmsOrdersListParams({ ...OMS_ORDERS_FILTER_DEFAULTS, status: 'delivered', failedAttempt: true })
+        .failedAttempt,
+    ).toBeUndefined();
+  });
+
+  it('M1-01 round-trips URL <-> API params', () => {
+    const fromUrl = parseOmsOrdersSearchParams(new URLSearchParams('status=shipped&failedAttempt=true'));
+    const applied = { ...OMS_ORDERS_FILTER_DEFAULTS, ...fromUrl };
+    expect(applied.failedAttempt).toBe(true);
+    const params = buildOmsOrdersListParams(applied);
+    expect(params.status).toBe('shipped');
+    expect(params.failedAttempt).toBe(true);
+    // And back: the drill-down link built for the same filter carries the sub-filter.
+    expect(buildOmsOrdersDrilldownUrl({ status: params.status, failedAttempt: params.failedAttempt })).toBe(
+      '/orders/oms?status=shipped&failedAttempt=true',
+    );
+  });
+
+  it('M1-01 "All out for delivery" (sub-filter off) sends no failedAttempt', () => {
+    expect(
+      buildOmsOrdersListParams({ ...OMS_ORDERS_FILTER_DEFAULTS, status: 'shipped', failedAttempt: false })
+        .failedAttempt,
+    ).toBeUndefined();
+  });
+
+  it('M1-01 survives a cached filter (reload) and an old failed_delivery link', () => {
+    const cached = JSON.parse(
+      JSON.stringify({ ...OMS_ORDERS_FILTER_DEFAULTS, status: 'shipped', failedAttempt: true }),
+    );
+    expect(normalizeOmsOrdersListFilters(cached).failedAttempt).toBe(true);
+    // A cache written before M1-01 has no failedAttempt key.
+    expect(normalizeOmsOrdersListFilters({ status: 'shipped' } as Partial<OmsOrdersListFilters>).failedAttempt).toBe(
+      false,
+    );
+    const legacy = normalizeOmsOrdersListFilters({ status: 'failed_delivery' } as Partial<OmsOrdersListFilters>);
+    expect(legacy.status).toBe('shipped');
+    expect(legacy.failedAttempt).toBe(true);
+  });
+
+  it('M1-01 the applied-filter summary names the sub-filter', () => {
+    expect(
+      buildOmsAppliedFilterSummary(
+        { ...OMS_ORDERS_FILTER_DEFAULTS, status: 'shipped', failedAttempt: true },
+        { statusLabel: 'Out for Delivery' },
+      ),
+    ).toContain('With a failed attempt');
   });
 });

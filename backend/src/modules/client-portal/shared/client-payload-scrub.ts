@@ -33,3 +33,24 @@ export function scrubInternalKeys<T>(value: T): T {
   }
   return out as T;
 }
+
+/**
+ * M1-01 (D-127): a staff "failed attempt" comment is internal. Drops `comment` from the payload of
+ * every `order.failed_attempt` event anywhere in a client-facing timeline.
+ */
+export function stripFailedAttemptComments<T>(value: T): T {
+  if (Array.isArray(value)) return value.map((v) => stripFailedAttemptComments(v)) as unknown as T;
+  if (!isPlain(value)) return value;
+  const out: Record<string, unknown> = {};
+  const isFailedAttempt = (value.eventType ?? value.event_type) === 'order.failed_attempt';
+  for (const [k, v] of Object.entries(value)) {
+    if (isFailedAttempt && k === 'comment') continue;
+    if (isFailedAttempt && (k === 'payload' || k === 'metadata') && isPlain(v)) {
+      const { comment: _comment, ...rest } = v;
+      out[k] = stripFailedAttemptComments(rest);
+      continue;
+    }
+    out[k] = stripFailedAttemptComments(v);
+  }
+  return out as T;
+}

@@ -1,7 +1,10 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 import {
   buildOmsOrdersDrilldownUrl,
+  buildOutForDeliveryFailedAttemptTile,
   buildOutboundPipelineStages,
   parseOmsOrdersSearchParams,
   summarizeOmsOrderBuckets,
@@ -61,10 +64,12 @@ describe('M1-08 dashboards frontend pure helpers', () => {
     const summary = summarizeOmsOrderBuckets(rows);
     expect(summary.waiting).toBe(12);
     expect(summary.pending).toBe(17);
-    expect(summary.out).toBe(512);
+    // M1-01 (D-127): was out 512 / cancelled 1828. A leftover failed_delivery row (2) is Out for
+    // delivery now, not Cancelled.
+    expect(summary.out).toBe(514);
     expect(summary.delivered).toBe(2182);
     expect(summary.returned).toBe(5282);
-    expect(summary.cancelled).toBe(1828);
+    expect(summary.cancelled).toBe(1826);
     expect(
       summary.waiting + summary.pending + summary.out + summary.delivered + summary.returned + summary.cancelled,
     ).toBe(summary.total);
@@ -89,5 +94,36 @@ describe('M1-08 dashboards frontend pure helpers', () => {
       { key: 'packing', count: 5 },
       { key: 'ready', count: 16 },
     ]);
+  });
+
+  it('M1-01 the Out for delivery tile reads outForDeliveryFailedAttempt and links to the list with the sub-filter on', () => {
+    const tile = buildOutForDeliveryFailedAttemptTile({ outForDeliveryFailedAttempt: 7 });
+    expect(tile.value).toBe(7);
+    expect(tile.to).toBe('/orders/oms?status=shipped&failedAttempt=true');
+    expect(buildOutForDeliveryFailedAttemptTile({ outForDeliveryFailedAttempt: 3 }, 'comp-1').to).toBe(
+      '/orders/oms?status=shipped&companyId=comp-1&failedAttempt=true',
+    );
+    // A missing count (older server) reads as zero, never NaN.
+    expect(buildOutForDeliveryFailedAttemptTile(undefined).value).toBe(0);
+  });
+
+  it('M1-01 the dashboard stats type has no failedDelivery field and the widget has no Failed delivery tile', () => {
+    const widget = readFileSync(resolve(process.cwd(), 'src/components/dashboard/OmsOverviewWidget.tsx'), 'utf8');
+    const api = readFileSync(resolve(process.cwd(), 'src/api/dashboard.ts'), 'utf8');
+    expect(widget).toContain('buildOutForDeliveryFailedAttemptTile(oms, cid)');
+    expect(widget).not.toMatch(/failedDelivery|failed_delivery|Failed delivery/i);
+    expect(api).toContain('outForDeliveryFailedAttempt: number');
+    expect(api).not.toMatch(/failedDelivery/);
+  });
+
+  it('M1-01 the "failedAttempt=true" link parses back into the list filters', () => {
+    const url = buildOutForDeliveryFailedAttemptTile({ outForDeliveryFailedAttempt: 1 }).to;
+    expect(parseOmsOrdersSearchParams(new URLSearchParams(url.split('?')[1]))).toEqual({
+      status: 'shipped',
+      failedAttempt: true,
+    });
+    expect(parseOmsOrdersSearchParams(new URLSearchParams('status=shipped&failedAttempt=nope'))).toEqual({
+      status: 'shipped',
+    });
   });
 });

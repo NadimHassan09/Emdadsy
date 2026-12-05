@@ -316,7 +316,9 @@ export function m6Cases(prisma: PrismaClient): Case[] {
           const res = await tracking.processTrackingEvent(fatihEvent(f, 'in_transit', 'in_transit', new Date()));
           assert.equal(res.action, 'delivery_corrected_by_carrier');
           const o = await orderRow(f);
-          assert.equal(o.status, 'shipped');
+          // M1-01 (D-127): a correction lands on Out for delivery (was 'shipped'); the outbound order
+          // keeps its own 'shipped' status.
+          assert.equal(o.status, 'out_for_delivery');
           assert.equal(o.deliveredAt, null);
           const ob = await prisma.outboundOrder.findUniqueOrThrow({ where: { id: f.outboundId } });
           assert.equal(ob.status, 'shipped');

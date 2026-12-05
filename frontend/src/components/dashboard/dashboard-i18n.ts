@@ -135,6 +135,7 @@ const AR: Record<string, string> = {
   'Total OMS': 'إجمالي طلبات OMS',
   'Waiting approval': 'بانتظار الموافقة',
   'Out for delivery': 'خارج للتسليم',
+  'Out for delivery — with a failed attempt': 'خارج للتسليم — مع محاولة فاشلة',
   Delivered: 'تم التسليم',
   Returns: 'المرتجعات',
   'COD pending': 'تحصيل معلّق',

@@ -44,6 +44,7 @@ function resolveCurrentKey(status: string): MilestoneKey {
     case 'ready_to_ship':
       return 'ready_to_ship';
     case 'shipped':
+    case 'failed_delivery': // M1-01 (D-127): legacy value, shown as Out for delivery
     case 'out_for_delivery':
       return 'shipped';
     case 'delivered':
@@ -127,9 +128,8 @@ type Props = {
 export function OmsOrderTrackingPanel({ order }: Props): ReactElement {
   const isReturned = order.status === 'returned';
   const isRejected = order.status === 'rejected';
-  const isFailed = order.status === 'failed_delivery';
   const isCancelled = order.status === 'cancelled';
-  const terminalBad = isReturned || isRejected || isFailed;
+  const terminalBad = isReturned || isRejected;
   const currentKey = resolveCurrentKey(order.status);
   const currentIdx = Math.max(
     0,
@@ -223,7 +223,7 @@ export function OmsOrderTrackingPanel({ order }: Props): ReactElement {
                 className="mt-4 inline-flex rounded-full border border-danger-200 bg-danger-50 px-3 py-1 text-xs font-semibold text-danger-700"
                 role="status"
               >
-                {isRejected ? 'Rejected' : isFailed ? 'Failed delivery' : 'Returned'}
+                {isRejected ? 'Rejected' : 'Returned'}
               </p>
             ) : null}
           </div>
@@ -237,6 +237,8 @@ export function OmsOrderTrackingPanel({ order }: Props): ReactElement {
             <ol className="mt-2 m-0 list-none space-y-0 p-0">
               {order.timeline.map((ev) => {
                 const isShippingFeeAdjusted = ev.eventType === 'shipping_fee.adjusted';
+                // M1-01 (D-127): a failed attempt is an event on an order that stays Out for delivery.
+                const isFailedAttempt = ev.eventType === 'order.failed_attempt';
                 const payload = (ev.payload ?? {}) as Record<string, any>;
 
                 return (
@@ -246,7 +248,11 @@ export function OmsOrderTrackingPanel({ order }: Props): ReactElement {
                   >
                     <div className="flex flex-wrap items-baseline justify-between gap-2">
                       <span className="text-sm font-medium text-text-strong">
-                        {isShippingFeeAdjusted ? 'Shipping fee adjusted' : ev.eventType.replace(/\./g, ' ')}
+                        {isShippingFeeAdjusted
+                          ? 'Shipping fee adjusted'
+                          : isFailedAttempt
+                            ? 'Failed attempt recorded'
+                            : ev.eventType.replace(/\./g, ' ')}
                         {ev.creator?.fullName ? (
                           <span className="ms-2 text-xs font-normal text-text-muted">
                             · {ev.creator.fullName}
@@ -257,6 +263,13 @@ export function OmsOrderTrackingPanel({ order }: Props): ReactElement {
                         {new Date(ev.createdAt).toLocaleString()}
                       </time>
                     </div>
+
+                    {isFailedAttempt && payload.comment ? (
+                      <p className="m-0 text-xs text-text-body">
+                        <span className="text-text-muted">Comment (staff only):</span>{' '}
+                        <span className="italic">"{String(payload.comment)}"</span>
+                      </p>
+                    ) : null}
 
                     {isShippingFeeAdjusted ? (
                       <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-text-body">

@@ -8,7 +8,6 @@ export type OmsCommercialDisplayStatus =
   | 'shipped'
   | 'delivered'
   | 'cancelled'
-  | 'failed_delivery'
   | 'return_pending_receipt'
   | 'returned'
   | 'legacy';
@@ -21,7 +20,6 @@ const EN_LABELS: Record<OmsCommercialDisplayStatus, string> = {
   shipped: 'Out for Delivery',
   delivered: 'Delivered',
   cancelled: 'Cancelled',
-  failed_delivery: 'Failed Delivery',
   return_pending_receipt: 'Return Pending Receipt',
   returned: 'Return Received',
   legacy: 'Legacy',
@@ -35,7 +33,6 @@ const AR_LABELS: Record<OmsCommercialDisplayStatus, string> = {
   shipped: 'خارج للتسليم',
   delivered: 'تم التسليم',
   cancelled: 'ملغي',
-  failed_delivery: 'فشل التسليم',
   return_pending_receipt: 'مرتجع بانتظار الاستلام',
   returned: 'مرتجع مستلم',
   legacy: 'قديم',
@@ -50,6 +47,8 @@ const LEGACY_TO_DISPLAY: Record<string, OmsCommercialDisplayStatus> = {
   picking: 'processing',
   packing: 'processing',
   out_for_delivery: 'shipped',
+  // M1-01 (D-127): failed delivery is no longer a status; old rows display as Out for delivery.
+  failed_delivery: 'shipped',
   completed: 'delivered',
   rejected: 'cancelled',
   draft: 'legacy',
@@ -79,7 +78,6 @@ export function omsCommercialStatusBadgeKey(status: string): string {
   if (mapped === 'confirmed_waiting_for_admin_approval') return 'pending approval';
   if (mapped === 'ready_to_ship') return 'ready to ship';
   if (mapped === 'shipped') return 'out for delivery';
-  if (mapped === 'failed_delivery') return 'failed delivery';
   if (mapped === 'return_pending_receipt') return 'return pending receipt';
   if (mapped === 'legacy') return 'pending';
   return mapped.replace(/_/g, ' ');
@@ -96,7 +94,6 @@ export const OMS_COMMERCIAL_FILTER_OPTIONS = [
   { value: 'ready_to_ship', label: 'Ready for Shipping' },
   { value: 'shipped', label: 'Out for Delivery' },
   { value: 'delivered', label: 'Delivered' },
-  { value: 'failed_delivery', label: 'Failed Delivery' },
   { value: 'return_pending_receipt', label: 'Return Pending Receipt' },
   { value: 'returned', label: 'Return Received' },
   { value: 'cancelled', label: 'Cancelled' },
@@ -109,7 +106,6 @@ export const OMS_COMMERCIAL_STATUS_COLORS: Record<string, string> = {
   ready_to_ship: '#0ea5e9',
   shipped: '#0891b2',
   delivered: '#15803d',
-  failed_delivery: '#dc2626',
   return_pending_receipt: '#c026d3',
   returned: '#ef4444',
   cancelled: '#94a3b8',

@@ -235,7 +235,8 @@ export function m5Cases(prisma: PrismaClient) {
       await tx.outboundOrder.update({ where: { id: o.outboundId }, data: { status: 'shipped', shippedAt: new Date() } });
       await outboundSync().syncFromOutbound(tx, o.outboundId);
       const fixed = await tx.omsOrder.findUniqueOrThrow({ where: { id: o.id } });
-      assert.equal(fixed.status, 'shipped');
+      // M1-01 (D-127): leaving the warehouse puts the OMS order on Out for delivery (was 'shipped').
+      assert.equal(fixed.status, 'out_for_delivery');
       assert.ok(fixed.clientShippingRateAppliedAt, 'the fee is fixed when the order leaves the warehouse');
 
       await tx.shippingFeeGroup.update({ where: { id: group.id }, data: { baseRate: new Prisma.Decimal('9') } });

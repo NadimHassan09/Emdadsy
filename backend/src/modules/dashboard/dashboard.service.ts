@@ -13,6 +13,7 @@ import { AuthPrincipal } from '../../common/auth/current-user.types';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { withTenantRls } from '../../common/prisma/tenant-rls';
 import { BillingUsageService } from '../billing/billing-usage.service';
+import { failedAttemptOrderWhere } from '../oms/oms-failed-attempt-filter';
 import type { TaskRunnableShape } from '../warehouse-workflow/task-runnable.util';
 import type { DashboardQueryDto } from './dto/dashboard-query.dto';
 import {
@@ -44,7 +45,8 @@ export type DashboardOmsStatsDto = {
   deliveredToday: number;
   returned: number;
   cancelled: number;
-  failedDelivery: number;
+  /** M1-01 (D-127): Out for delivery orders with a failed-attempt movement entry (a sub-count, not a status). */
+  outForDeliveryFailedAttempt: number;
   codPendingAmount: string;
   codCollectedAmount: string;
 };
@@ -175,9 +177,11 @@ const OMS_PROCESSING = new Set<OmsOrderStatus>([
   OmsOrderStatus.packing,
   OmsOrderStatus.ready_to_ship,
 ]);
+// M1-01 (D-127): OMS shipped / failed_delivery are no longer written; legacy rows count as Out for delivery.
 const OMS_OUT_FOR_DELIVERY = new Set<OmsOrderStatus>([
   OmsOrderStatus.shipped,
   OmsOrderStatus.out_for_delivery,
+  OmsOrderStatus.failed_delivery,
 ]);
 const OMS_DELIVERED = new Set<OmsOrderStatus>([
   OmsOrderStatus.delivered,
@@ -637,7 +641,6 @@ export class DashboardService {
       let omsReturned = 0;
       let omsReturnPending = 0;
       let omsCancelled = 0;
-      let omsFailed = 0;
       for (const row of omsByStatus) {
         const n = groupByRowCount(row);
         omsTotal += n;
@@ -649,9 +652,13 @@ export class DashboardService {
           omsReturned += n;
           if (row.status === OmsOrderStatus.return_pending_receipt) omsReturnPending += n;
         } else if (OMS_CANCELLED.has(row.status)) omsCancelled += n;
-        else if (row.status === OmsOrderStatus.failed_delivery) omsFailed += n;
       }
-      const omsOpen = omsWaiting + omsProcessing + omsOut + omsFailed + omsReturnPending;
+      const omsOpen = omsWaiting + omsProcessing + omsOut + omsReturnPending;
+      // M1-01 (D-127): the "With a failed attempt" sub-count, derived from the movement log.
+      const omsOutFailedAttempt =
+        (await tx.omsOrder.count({
+          where: { AND: [companyWhere, failedAttemptOrderWhere()] },
+        })) ?? 0;
 
       const openTaskCounts = new Map<string, number>();
       for (const row of openTasksGrouped) {
@@ -790,7 +797,7 @@ export class DashboardService {
           deliveredToday: omsDeliveredToday,
           returned: omsReturned,
           cancelled: omsCancelled,
-          failedDelivery: omsFailed,
+          outForDeliveryFailedAttempt: omsOutFailedAttempt,
           codPendingAmount: codPendingAmount.toFixed(2),
           codCollectedAmount: codCollectedAmount.toFixed(2),
         },

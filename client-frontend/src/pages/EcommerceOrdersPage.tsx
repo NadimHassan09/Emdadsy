@@ -29,6 +29,7 @@ import { StorePillTabs } from '../design-v2/StorePillTabs';
 import { ClientOrderImportModal } from '../components/ClientOrderImportModal';
 import { ClientOmsOrdersExportModal } from '../components/ClientOmsOrdersExportModal';
 import { ClientOmsOrdersStatusNav } from '../components/ClientOmsOrdersStatusNav';
+import { resolveOutForDeliveryFilter } from '../lib/client-oms-failed-attempt';
 import { useClientOperationalAccess } from '../hooks/useClientOperationalAccess';
 import {
   clientOmsCommercialStatusBadgeKey,
@@ -157,6 +158,8 @@ type EcommerceListFilters = {
   totalOp: string;
   totalValue: string;
   operationalStage: string;
+  /** M1-01 (D-127): Out for delivery orders with at least one failed attempt. */
+  failedAttempt: boolean;
   createdFrom: string;
   createdTo: string;
 };
@@ -172,6 +175,7 @@ const ECOMMERCE_LIST_FILTERS: EcommerceListFilters = {
   totalOp: 'eq',
   totalValue: '',
   operationalStage: '',
+  failedAttempt: false,
   createdFrom: '',
   createdTo: '',
 };
@@ -242,9 +246,10 @@ export function EcommerceOrdersPage(): ReactElement {
 
   const filterKey = useMemo(() => {
     const totalValue = trimmed(appliedFilters.totalValue);
+    const outForDelivery = resolveOutForDeliveryFilter(appliedFilters.status, appliedFilters.failedAttempt);
     return {
       orderSearch: trimmed(appliedFilters.search),
-      status: (appliedFilters.status || undefined) as ClientOmsOrderStatus | undefined,
+      status: (outForDelivery.status || undefined) as ClientOmsOrderStatus | undefined,
       customer: trimmed(appliedFilters.customer),
       phone: trimmed(appliedFilters.phone),
       city: trimmed(appliedFilters.city),
@@ -255,6 +260,7 @@ export function EcommerceOrdersPage(): ReactElement {
       operationalStage: (appliedFilters.operationalStage || undefined) as
         | ClientOmsOperationalStage
         | undefined,
+      failedAttempt: outForDelivery.failedAttempt,
       createdFrom: trimmed(appliedFilters.createdFrom),
       createdTo: trimmed(appliedFilters.createdTo),
     };
@@ -262,7 +268,7 @@ export function EcommerceOrdersPage(): ReactElement {
 
   /** Nav counts ignore status/stage so cards stay stable while switching status. */
   const navCountParams = useMemo(() => {
-    const { status: _status, operationalStage: _stage, ...rest } = filterKey;
+    const { status: _status, operationalStage: _stage, failedAttempt: _failed, ...rest } = filterKey;
     return rest;
   }, [filterKey]);
 
@@ -398,10 +404,13 @@ export function EcommerceOrdersPage(): ReactElement {
     setExportError(null);
     try {
       const ids = selectedIds.size > 0 ? Array.from(selectedIds) : undefined;
+      // M1-01 (D-127): the export follows the "With a failed attempt" sub-filter; sent only when on.
+      const { failedAttempt, ...rest } = filterKey;
+      const exportFilters = failedAttempt ? { ...rest, failedAttempt: true } : rest;
       await downloadClientOrdersExport('oms', {
         ...payload,
         ids,
-        ...(ids ? {} : filterKey),
+        ...(ids ? {} : exportFilters),
       });
       setExportOpen(false);
       setBulkMessage(null);
@@ -674,9 +683,11 @@ export function EcommerceOrdersPage(): ReactElement {
 
       <ClientOmsOrdersStatusNav
         isArabic={isArabic}
-        status={appliedFilters.status}
+        status={filterKey.status ?? ''}
         counts={navCountsQuery.data}
-        onStatusChange={(status) => applyPatch({ status })}
+        failedAttempt={filterKey.failedAttempt === true}
+        onFailedAttemptChange={(failedAttempt) => applyPatch({ failedAttempt })}
+        onStatusChange={(status) => applyPatch({ status, failedAttempt: false })}
       />
 
       <Card padding="none" className="overflow-hidden">

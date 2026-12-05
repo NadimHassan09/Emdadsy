@@ -21,6 +21,21 @@ there and the test runs that prove it (Definition of Done points 2, 3 and 5).
 ```
 
 
+## 2026-12-05: M1-01a Shipped and Failed delivery merged into Out for delivery (D-127, D-126 item 1)
+- What changed: after dispatch the OMS order is Out for delivery (no more OMS Shipped / Failed delivery
+  writes; the enum values stay for old rows). A failed attempt is a movement entry (carrier or staff,
+  optional internal comment) and never changes the status; nothing switches to failed automatically.
+  "With a failed attempt" sub-filter on Out for delivery in both portals; delivery revert lands on Out
+  for delivery. The outbound order's own `shipped` (finance eligibility) is untouched; the fee is still
+  fixed once when the order leaves the warehouse. A migration moves old rows and writes one
+  failed-attempt entry per old Failed delivery order (idempotent).
+- Tests added: backend unit `m1-01-*` (failed attempt, dispatch sync, delivery correction, client staff
+  comment) and additions to transitions/return-eligibility/tracking/scrub specs; `finance-m1-01.cases.ts`
+  (a)-(e) incl. the migration run twice; admin and client vitest `m1-01-*` (A1-A9, C1-C4); browser flow
+  `e2e/flows/m1-01-failed-attempt.spec.ts` (P1 admin, P2 client).
+- Existing tests updated to the new rule (marked `M1-01 (D-127)`): none deleted or skipped.
+- Runs (local): see the pull request.
+
 ## 2026-12-05: Milestone 16 End-to-end scenarios and parent nodes (FIN-0161..FIN-0169)
 - What changed: tests and documents only; no application code changed and no bug needing a fix was
   found. Nine scenarios plus four parent integration cases in `finance-m16.cases.ts` (the whole

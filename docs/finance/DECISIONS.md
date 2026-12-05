@@ -1355,6 +1355,49 @@ Rules:
      English.
 - Approved by / date: owner, 2026-12-04 (answers to the M1-02 questions; all five recommended options).
 
+## D-127 Shipment movement: status versus movement log, polling, labels (M1-01, FIN-0219, FIN-0220)
+- Status: approved
+- Date proposed: 2026-12-04
+- Tree nodes: FIN-0219, FIN-0220
+- Context: REMAINING-WORK-AGREED.md section 3 (the owner's 5 conditions); D-016, D-023, D-051, D-052.
+- Decision:
+  1. **No polling changes a status.** Carriers change an order only by an enabled webhook (D-023, P10).
+     Delivery Joud has no webhook: its polling may stay only as a **store-only catch-up**: events are
+     saved to the movement log and shown to staff, never applied to the order. Staff change Joud orders
+     by hand until Joud has a webhook.
+  2. **Sila's twice-daily backup sync stays, store only**, never applied, and it respects the
+     per-carrier and per-order switches.
+  3. **Sila, Fatih and Sena** get one generic EMDAD label per normalized status until their own
+     tables are approved. The raw carrier text is shown to staff only.
+  4. **English labels** are written for every approved Arabic label and listed in the pull request for
+     the owner to check.
+  5. **Staff comments on movement entries are internal.** The client sees the label only.
+  6. **Migration:** existing OMS `failed_delivery` orders move to Out for delivery with a "failed
+     attempt" movement entry (`deliveryFailedAt` kept). Orders whose return already started are
+     `return_pending_receipt` and are untouched. The pull request lists counts only (no names or phones).
+- Approved by / date: owner, 2026-12-04 (answers to the remaining-issues questions; Q1 stricter than
+  the proposed default).
+
+## D-128 Contact failures notify staff, never change the status (M1-03)
+- Status: approved
+- Date proposed: 2026-12-04
+- Context: REMAINING-WORK-AGREED.md section 5; D-051.
+- Decision: at N contact-failure entries (setting, default 3) the order is flagged "needs follow-up" and
+  an admin notification goes to every active super_admin and wh_manager (same as D-051). The flag clears
+  on Delivered, when a return starts, on "postponed by agreement", or when staff click "Mark followed up".
+  Clearing is audited. Nothing changes the main status automatically.
+- Approved by / date: owner, 2026-12-04.
+
+## D-129 Partial return receipt: the damaged remainder (M1-05, FIN-0081)
+- Status: approved
+- Date proposed: 2026-12-04
+- Context: REMAINING-WORK-AGREED.md section 6.
+- Decision: staff choose scrap or quarantine for each line's remainder (expected minus good), with
+  quarantine preselected. It is posted through the existing damaged disposition so stock and the ledger
+  match. The returned fee still applies at receipt (FIN-0081); COD is not touched. The client sees the
+  good and damaged quantities only.
+- Approved by / date: owner, 2026-12-04.
+
 ## D-130 Milestone 16: how the scenarios are proven and what stays open
 - Status: approved
 - Date proposed: 2026-12-04
@@ -1366,3 +1409,24 @@ Rules:
   follow-up shipment-movement work (`docs/issues/REMAINING-WORK-AGREED.md`, section 3.3). (3) The
   dropped area FIN-0110 is removed from the dependencies of FIN-0160.
 - Approved by / date: delegated (D-024); part (2) confirmed by the leader session, 2026-12-04.
+
+## D-131 Order editing: client re-edit and COD recalculation (M1-07; D-004)
+- Status: approved
+- Date proposed: 2026-12-04
+- Context: REMAINING-WORK-AGREED.md section 8.
+- Decision: (1) a client edit in "Confirmed, waiting for admin approval" keeps that status; the edit is
+  logged in the order history and marked for the admin. (2) An admin product or quantity change before
+  picking recalculates the COD amount from the new lines, unless the COD amount was typed in by hand: then
+  it is kept and the admin is warned. This is only allowed before picking, when no COD record is fixed
+  yet, and never after the order left the warehouse (D-004).
+- Approved by / date: owner, 2026-12-04.
+
+## D-132 Fixed read-only roles and hidden money fields (M1-06; D-007, D-019)
+- Status: approved
+- Date proposed: 2026-12-04
+- Context: REMAINING-WORK-AGREED.md section 7.
+- Decision: a role without finance rights never receives COD amounts, fees, settlement data, **order
+  totals or product unit prices**; this is enforced in the API response, not only the UI. The OMS
+  read-only and WMS read-only roles see client names, phones and addresses. The custom roles page and
+  its menu entry are hidden; the tables and data are kept.
+- Approved by / date: owner, 2026-12-04.

@@ -342,15 +342,17 @@ export class OmsBulkService {
     return this.runStatusBulk(user, ids, (id) => this.orders.markDelivered(id, user), 'Mark delivered failed.');
   }
 
+  /** M1-01 (D-127): records a failed attempt (movement entry) per order; statuses are unchanged. */
   async failedDeliveryBulk(
     user: AuthPrincipal,
     ids: string[],
+    comment?: string,
   ): Promise<OmsBulkStatusTransitionResponse> {
     return this.runStatusBulk(
       user,
       ids,
-      (id) => this.orders.markFailedDelivery(id, user),
-      'Mark failed delivery failed.',
+      (id) => this.orders.markFailedDelivery(id, user, comment),
+      'Record failed attempt failed.',
     );
   }
 

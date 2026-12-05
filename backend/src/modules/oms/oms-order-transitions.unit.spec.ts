@@ -1,6 +1,10 @@
 import { OmsOrderStatus } from '@prisma/client';
 
-import { assertOmsCancelRevert, assertOmsTransition } from './oms-order-transitions';
+import {
+  assertOmsCancelRevert,
+  assertOmsTransition,
+  normalizeLegacyPostDispatchStatus,
+} from './oms-order-transitions';
 
 describe('oms-order-transitions', () => {
   it('does not expose record_external_fulfillment as a legal action', () => {
@@ -111,12 +115,20 @@ describe('oms-order-transitions', () => {
     ).toBe(OmsOrderStatus.delivered);
   });
 
-  it('blocks admin mark_returned from Out for Delivery — Field Delivery is the decision state', () => {
-    expect(() =>
+  // M1-01 (D-127): Field Delivery no longer exists as a status, so staff start the return straight
+  // from Out for delivery (old rule: admin mark_returned from OFD was refused).
+  it('M1-01 allows admin mark_returned from Out for Delivery into pending receipt', () => {
+    expect(
       assertOmsTransition(OmsOrderStatus.shipped, 'mark_returned', 'admin'),
-    ).toThrow(/not allowed/i);
-    expect(() =>
+    ).toBe(OmsOrderStatus.return_pending_receipt);
+    expect(
       assertOmsTransition(OmsOrderStatus.out_for_delivery, 'mark_returned', 'admin'),
+    ).toBe(OmsOrderStatus.return_pending_receipt);
+  });
+
+  it('M1-01 admin mark_returned stays refused before dispatch', () => {
+    expect(() =>
+      assertOmsTransition(OmsOrderStatus.ready_to_ship, 'mark_returned', 'admin'),
     ).toThrow(/not allowed/i);
   });
 
@@ -136,5 +148,100 @@ describe('oms-order-transitions', () => {
     expect(
       assertOmsTransition(OmsOrderStatus.waiting_for_confirmation, 'client_confirm', 'client'),
     ).toBe(OmsOrderStatus.confirmed_waiting_for_admin_approval);
+  });
+});
+
+describe('M1-01 (D-127) post-dispatch statuses', () => {
+  const ALL = Object.values(OmsOrderStatus);
+  const ACTIONS = [
+    'client_create',
+    'admin_create',
+    'client_confirm',
+    'admin_confirm',
+    'admin_approve',
+    'cancel',
+    'cancel_revert',
+    'reject',
+    'wms_sync',
+    'mark_delivered',
+    'delivery_revert',
+    'resume_shipping',
+    'mark_returned',
+  ] as const;
+
+  it('reverting a delivery lands on Out for delivery, like dispatch', () => {
+    expect(assertOmsTransition(OmsOrderStatus.delivered, 'delivery_revert', 'admin')).toBe(
+      OmsOrderStatus.out_for_delivery,
+    );
+  });
+
+  it('has no transition into failed_delivery and no failed_delivery action', () => {
+    expect(() =>
+      assertOmsTransition(OmsOrderStatus.out_for_delivery, 'failed_delivery' as never, 'admin'),
+    ).toThrow(/not allowed/i);
+    expect(() =>
+      assertOmsTransition(OmsOrderStatus.shipped, 'failed_delivery' as never, 'admin'),
+    ).toThrow(/not allowed/i);
+    expect(() =>
+      assertOmsTransition(OmsOrderStatus.ready_to_ship, 'failed_delivery' as never, 'admin'),
+    ).toThrow(/not allowed/i);
+    for (const from of ALL) {
+      for (const action of ACTIONS) {
+        for (const actor of ['admin', 'client', 'system'] as const) {
+          let next: OmsOrderStatus | null = null;
+          try {
+            next = assertOmsTransition(from, action, actor);
+          } catch {
+            next = null;
+          }
+          expect(next).not.toBe(OmsOrderStatus.failed_delivery);
+        }
+      }
+    }
+  });
+
+  it('no transition writes OMS shipped (only the legacy rows may still be read)', () => {
+    for (const from of ALL) {
+      for (const action of ACTIONS) {
+        for (const actor of ['admin', 'client', 'system'] as const) {
+          try {
+            expect(assertOmsTransition(from, action, actor)).not.toBe(OmsOrderStatus.shipped);
+          } catch (e) {
+            if (!/not allowed/i.test(String((e as Error).message))) throw e;
+          }
+        }
+      }
+    }
+  });
+
+  it('still lets a leftover failed_delivery row leave (deliver, resume, return)', () => {
+    expect(assertOmsTransition(OmsOrderStatus.failed_delivery, 'mark_delivered', 'admin')).toBe(
+      OmsOrderStatus.delivered,
+    );
+    expect(assertOmsTransition(OmsOrderStatus.failed_delivery, 'mark_delivered', 'system')).toBe(
+      OmsOrderStatus.delivered,
+    );
+    expect(assertOmsTransition(OmsOrderStatus.failed_delivery, 'resume_shipping', 'admin')).toBe(
+      OmsOrderStatus.out_for_delivery,
+    );
+    expect(assertOmsTransition(OmsOrderStatus.failed_delivery, 'resume_shipping', 'system')).toBe(
+      OmsOrderStatus.out_for_delivery,
+    );
+    expect(assertOmsTransition(OmsOrderStatus.failed_delivery, 'mark_returned', 'admin')).toBe(
+      OmsOrderStatus.return_pending_receipt,
+    );
+    expect(assertOmsTransition(OmsOrderStatus.failed_delivery, 'mark_returned', 'system')).toBe(
+      OmsOrderStatus.return_pending_receipt,
+    );
+  });
+
+  it('normalizeLegacyPostDispatchStatus maps shipped and failed_delivery to out_for_delivery only', () => {
+    expect(normalizeLegacyPostDispatchStatus(OmsOrderStatus.shipped)).toBe(OmsOrderStatus.out_for_delivery);
+    expect(normalizeLegacyPostDispatchStatus(OmsOrderStatus.failed_delivery)).toBe(
+      OmsOrderStatus.out_for_delivery,
+    );
+    for (const s of ALL.filter((x) => x !== OmsOrderStatus.shipped && x !== OmsOrderStatus.failed_delivery)) {
+      expect(normalizeLegacyPostDispatchStatus(s)).toBe(s);
+    }
   });
 });
