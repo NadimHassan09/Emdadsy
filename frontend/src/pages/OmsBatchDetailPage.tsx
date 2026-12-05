@@ -784,6 +784,20 @@ export function OmsBatchDetailPage() {
                 onClick={() => setBatchFailedAttemptOpen(true)}
               />
               <Action
+                show={delivery.length > 0}
+                busy={busy}
+                label={
+                  isArabic
+                    ? `مرتجع بانتظار الاستلام (${delivery.length})`
+                    : `Return Pending Receipt (${delivery.length})`
+                }
+                onClick={() =>
+                  void run('returned', () =>
+                    chunkedOms(delivery.map((order) => order.id), OmsApi.returnedBulk),
+                  )
+                }
+              />
+              <Action
                 show={pendingReceipts.length > 0}
                 busy={busy}
                 label={

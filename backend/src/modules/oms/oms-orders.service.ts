@@ -2749,15 +2749,8 @@ export class OmsOrdersService {
   async markReturned(id: string, user: AuthPrincipal) {
     const existing = await this.resolveOrder(id, user);
 
-    if (
-      existing.status === OmsOrderStatus.shipped ||
-      existing.status === OmsOrderStatus.out_for_delivery
-    ) {
-      throw new InvalidStateException(
-        'Out for Delivery is not a return. Record a failed attempt if needed, then create a return pending receipt.',
-      );
-    }
-
+    // M1-01 (D-127): Out for delivery -> Return pending receipt is the staff return start
+    // (Failed delivery no longer exists as a status).
     assertOmsTransition(existing.status, 'mark_returned', 'admin');
 
     const res = await this.autoReturn.processCarrierReturnEvent({

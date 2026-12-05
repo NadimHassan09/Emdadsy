@@ -1398,15 +1398,17 @@ Rules:
   good and damaged quantities only.
 - Approved by / date: owner, 2026-12-04.
 
-## D-130 Fixed read-only roles and hidden money fields (M1-06; D-007, D-019)
+## D-130 Milestone 16: how the scenarios are proven and what stays open
 - Status: approved
 - Date proposed: 2026-12-04
-- Context: REMAINING-WORK-AGREED.md section 7.
-- Decision: a role without finance rights never receives COD amounts, fees, settlement data, **order
-  totals or product unit prices**; this is enforced in the API response, not only the UI. The OMS
-  read-only and WMS read-only roles see client names, phones and addresses. The custom roles page and
-  its menu entry are hidden; the tables and data are kept.
-- Approved by / date: owner, 2026-12-04.
+- Tree nodes: FIN-0160, FIN-0161, FIN-0162, FIN-0163, FIN-0164, FIN-0165, FIN-0166, FIN-0167, FIN-0168, FIN-0169
+- Decision: (1) every scenario in the finance database suite boots the whole application and drives it
+  over HTTP, as the buttons, the client portal and the carrier do; the only direct write is the carrier
+  shipment row that only a live carrier creates. (2) FIN-0219 and FIN-0220 are not built in Milestone
+  16; area FIN-0198 and the root stay open with those two leaves as the only blockers, assigned to the
+  follow-up shipment-movement work (`docs/issues/REMAINING-WORK-AGREED.md`, section 3.3). (3) The
+  dropped area FIN-0110 is removed from the dependencies of FIN-0160.
+- Approved by / date: delegated (D-024); part (2) confirmed by the leader session, 2026-12-04.
 
 ## D-131 Order editing: client re-edit and COD recalculation (M1-07; D-004)
 - Status: approved
@@ -1417,4 +1419,14 @@ Rules:
   picking recalculates the COD amount from the new lines, unless the COD amount was typed in by hand: then
   it is kept and the admin is warned. This is only allowed before picking, when no COD record is fixed
   yet, and never after the order left the warehouse (D-004).
+- Approved by / date: owner, 2026-12-04.
+
+## D-132 Fixed read-only roles and hidden money fields (M1-06; D-007, D-019)
+- Status: approved
+- Date proposed: 2026-12-04
+- Context: REMAINING-WORK-AGREED.md section 7.
+- Decision: a role without finance rights never receives COD amounts, fees, settlement data, **order
+  totals or product unit prices**; this is enforced in the API response, not only the UI. The OMS
+  read-only and WMS read-only roles see client names, phones and addresses. The custom roles page and
+  its menu entry are hidden; the tables and data are kept.
 - Approved by / date: owner, 2026-12-04.

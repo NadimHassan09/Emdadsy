@@ -225,6 +225,17 @@ export function OmsOrderDetailPage() {
     onError: (e: Error) => toast.error(e.message),
   });
 
+  // M1-01 (D-127): the return starts straight from Out for delivery (no Failed delivery step).
+  const returnedMut = useMutation({
+    mutationFn: () => OmsApi.returned(id),
+    onSuccess: () => {
+      toast.success('Return coordinated. Stock is unchanged until the warehouse confirms receipt.');
+      invalidate();
+      void qc.invalidateQueries({ queryKey: ['oms-returns'] });
+    },
+    onError: (e: Error) => toast.error(e.message),
+  });
+
   const rollbackReturnMut = useMutation({
     mutationFn: (targetStatus: 'out_for_delivery' | 'ready_to_ship') =>
       OmsApi.rollbackReturn(id, { targetStatus }),
@@ -421,6 +432,15 @@ export function OmsOrderDetailPage() {
             {canRecordFailed ? (
               <Button variant="secondary" onClick={() => setFailedAttemptOpen(true)}>
                 Record failed attempt
+              </Button>
+            ) : null}
+            {canRecordFailed ? (
+              <Button
+                variant="secondary"
+                loading={returnedMut.isPending}
+                onClick={() => returnedMut.mutate()}
+              >
+                Return pending receipt
               </Button>
             ) : null}
             {canConfirmReturnReceipt ? (

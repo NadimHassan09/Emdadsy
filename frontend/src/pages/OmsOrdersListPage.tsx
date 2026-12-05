@@ -895,6 +895,21 @@ export function OmsOrdersListPage() {
     onError: (e: Error) => toast.error(e.message),
   });
 
+  // M1-01 (D-127): the return starts straight from Out for delivery (no Failed delivery step).
+  const markReturnedSingleMut = useMutation({
+    mutationFn: (orderId: string) => OmsApi.returned(orderId),
+    onSuccess: () => {
+      toast.success(
+        isArabic
+          ? 'تم إنشاء طلب الإرجاع بنجاح (بانتظار التأكيد في صفحة المرتجعات).'
+          : 'Return request created (awaiting confirmation in Returns).',
+      );
+      void qc.invalidateQueries({ queryKey: QK.omsOrders });
+      void qc.invalidateQueries({ queryKey: ['oms-returns'] });
+    },
+    onError: (e: Error) => toast.error(e.message),
+  });
+
   // M1-01 (D-127): record a failed attempt; the order stays Out for delivery.
   const recordFailedAttemptSingleMut = useMutation({
     mutationFn: ({ orderId, comment }: { orderId: string; comment: string }) =>
@@ -1054,6 +1069,25 @@ export function OmsOrdersListPage() {
       void qc.invalidateQueries({ queryKey: QK.omsOrders });
     } catch (e) {
       toast.error(e instanceof Error ? e.message : 'Bulk delivered failed.');
+    } finally {
+      setLoadingAction(null);
+    }
+  };
+
+  const handleBulkReturned = async () => {
+    const ids = deliveryEligibleOrders.map((o) => o.id);
+    if (!ids.length) return;
+    setLoadingAction('returned');
+    try {
+      const result = await OmsApi.returnedBulk(ids);
+      setBulkResult({
+        title: isArabic ? 'نتائج تحويل الطلبات لمرتجع' : 'Bulk Return Results',
+        result,
+      });
+      void qc.invalidateQueries({ queryKey: QK.omsOrders });
+      void qc.invalidateQueries({ queryKey: ['oms-returns'] });
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : 'Bulk return failed.');
     } finally {
       setLoadingAction(null);
     }
@@ -1522,6 +1556,12 @@ export function OmsOrdersListPage() {
               label: isArabic ? 'تسجيل محاولة فاشلة' : 'Record failed attempt',
               danger: true,
               onClick: () => setFailedAttemptOrder(row),
+            },
+            {
+              key: 'markReturned',
+              label: isArabic ? 'مرتجع بانتظار الاستلام' : 'Return Pending Receipt',
+              danger: true,
+              onClick: () => markReturnedSingleMut.mutate(row.id),
             },
           );
         } else if (row.status === 'return_pending_receipt') {
@@ -2100,6 +2140,19 @@ export function OmsOrdersListPage() {
                     {isArabic
                       ? `تسجيل محاولة فاشلة (${deliveryEligibleOrders.length})`
                       : `Record failed attempt (${deliveryEligibleOrders.length})`}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  disabled={!!loadingAction}
+                  onClick={() => void handleBulkReturned()}
+                  className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-all shadow-xs bg-rose-600 hover:bg-rose-700 text-white disabled:opacity-50"
+                >
+                  <i className="fa-solid fa-rotate-left text-[11px]" aria-hidden="true" />
+                  <span>
+                    {isArabic
+                      ? `مرتجع بانتظار الاستلام (${deliveryEligibleOrders.length})`
+                      : `Return Pending Receipt (${deliveryEligibleOrders.length})`}
                   </span>
                 </button>
               </>

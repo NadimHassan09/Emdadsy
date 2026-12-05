@@ -113,6 +113,15 @@ export function useOmsOrderRowActions({
     },
     onError: (error: Error) => toast.error(error.message),
   });
+  // M1-01 (D-127): the return starts straight from Out for delivery (no Failed delivery step).
+  const returnedMut = useMutation({
+    mutationFn: (orderId: string) => OmsApi.returned(orderId),
+    ...success(
+      isArabic
+        ? 'تم إنشاء مرتجع بانتظار الاستلام.'
+        : 'Return pending receipt created.',
+    ),
+  });
   const confirmReceiptMut = useMutation({
     mutationFn: (orderId: string) => OmsApi.confirmReturnReceipt(orderId),
     ...success(
@@ -263,6 +272,12 @@ export function useOmsOrderRowActions({
           label: isArabic ? 'تسجيل محاولة فاشلة' : 'Record failed attempt',
           danger: true,
           onClick: () => setFailedAttemptOrder(row),
+        },
+        {
+          key: 'markReturned',
+          label: isArabic ? 'مرتجع بانتظار الاستلام' : 'Return Pending Receipt',
+          danger: true,
+          onClick: () => returnedMut.mutate(row.id),
         },
       );
     } else if (row.status === 'return_pending_receipt') {

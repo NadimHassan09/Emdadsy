@@ -46,6 +46,7 @@ import { m10bCases } from './finance-m10b.cases';
 import { m11Cases } from './finance-m11.cases';
 import { m9Cases } from './finance-m9.cases';
 import { m13Cases } from './finance-m13.cases';
+import { closeM16App, m16Cases } from './finance-m16.cases';
 import { m14Cases } from './finance-m14.cases';
 import { m15Cases } from './finance-m15.cases';
 import { m5Cases } from './finance-m5.cases';
@@ -879,6 +880,8 @@ const cases = [
   ...m102Cases(prisma),
   // M1-01 (D-127): dispatch and revert land on Out for delivery; a failed attempt is a movement entry.
   ...m101Cases(prisma),
+  // Milestone 16: end-to-end scenarios over HTTP (boots the whole application; keep last).
+  ...m16Cases(prisma),
 ];
 
 async function main() {
@@ -893,9 +896,12 @@ async function main() {
       console.error(err);
     }
   }
+  await closeM16App();
   await prisma.$disconnect();
   if (failed > 0) process.exit(1);
   console.log(`\n${cases.length - failed}/${cases.length} finance integration checks passed.`);
+  // The booted application (Milestone 16) leaves timers behind; the checks are done.
+  process.exit(0);
 }
 
 main();

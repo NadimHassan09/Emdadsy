@@ -115,12 +115,20 @@ describe('oms-order-transitions', () => {
     ).toBe(OmsOrderStatus.delivered);
   });
 
-  it('blocks admin mark_returned from Out for Delivery — Field Delivery is the decision state', () => {
-    expect(() =>
+  // M1-01 (D-127): Field Delivery no longer exists as a status, so staff start the return straight
+  // from Out for delivery (old rule: admin mark_returned from OFD was refused).
+  it('M1-01 allows admin mark_returned from Out for Delivery into pending receipt', () => {
+    expect(
       assertOmsTransition(OmsOrderStatus.shipped, 'mark_returned', 'admin'),
-    ).toThrow(/not allowed/i);
-    expect(() =>
+    ).toBe(OmsOrderStatus.return_pending_receipt);
+    expect(
       assertOmsTransition(OmsOrderStatus.out_for_delivery, 'mark_returned', 'admin'),
+    ).toBe(OmsOrderStatus.return_pending_receipt);
+  });
+
+  it('M1-01 admin mark_returned stays refused before dispatch', () => {
+    expect(() =>
+      assertOmsTransition(OmsOrderStatus.ready_to_ship, 'mark_returned', 'admin'),
     ).toThrow(/not allowed/i);
   });
 

@@ -36,6 +36,31 @@ there and the test runs that prove it (Definition of Done points 2, 3 and 5).
 - Existing tests updated to the new rule (marked `M1-01 (D-127)`): none deleted or skipped.
 - Runs (local): see the pull request.
 
+## 2026-12-05: Milestone 16 End-to-end scenarios and parent nodes (FIN-0161..FIN-0169)
+- What changed: tests and documents only; no application code changed and no bug needing a fix was
+  found. Nine scenarios plus four parent integration cases in `finance-m16.cases.ts` (the whole
+  application booted, driven over HTTP) and eight browser flows `e2e/flows/m16-scenarios.spec.ts`;
+  every scenario reads the final settlement in both portals (opposite signs). Tree: the nine leaves,
+  every parent whose children are done, and FIN-0130 / FIN-0145 / FIN-0150 marked done; FIN-0198 and
+  ROOT stay open only because of FIN-0219 and FIN-0220. Decision D-130. Plan `milestones/M16-TEST-PLAN.md`.
+- Failed before the fix: not applicable (verification milestone). Wrong assumptions in the new tests
+  were corrected: configured shipping rates reprice an order at approval (the scenarios now set their
+  fee with "Edit shipping fee"); `develop` gained M1-02 (D-126) during the work, so the reverted
+  delivery scenario moves the COD back to Pending first.
+- Runs (local, `develop` up to #54 merged): backend tsc (both configs); jest cod, oms, settlements,
+  shipping, finance 1048 passed, 1 skipped; DB suites sprint2, barcode, audit, inventory-warehouses,
+  finance 129/129, m1-04, m1-08, m1-09, m1-10 pass; admin vitest 452/452 (one source-scanning test,
+  m2-01 D1, hit the 5 s default timeout once under load and passed alone and with a longer timeout);
+  admin and client build and client vitest 91/91 (before the merge, which touched no client file);
+  full browser flows 57/57; tree build, check and tool tests pass.
+- Browser (demo rebuilt from this branch): the M16 flows clicked through both portals with screenshots;
+  the positive example checked in the built-in browser (net 40 client view, admin -40, settled CODs link
+  to their settlement). Margin and carrier cost are checked in the database suite only: a carrier
+  shipment needs a live carrier.
+- Noticed, not changed: on the production-structure test database the `viewer` role cannot be created
+  (old `chk_user_company_role` check; the API answers 409 "pending schema update").
+- CI: see the pull request.
+
 ## 2026-12-04: M1-02 Delivery revert refused while the COD is Available (D-126, FIN-0044, FIN-0002)
 - What changed: "Revert delivery" is refused while the COD is Available ("Move the COD back to Pending
   first, then revert the delivery."), for every role; only super_admin, wh_manager and finance may

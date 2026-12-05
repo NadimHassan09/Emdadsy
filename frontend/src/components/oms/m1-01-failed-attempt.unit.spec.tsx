@@ -155,6 +155,48 @@ describe('M1-01 A6 row actions', () => {
   });
 });
 
+describe('M1-01 R Return Pending Receipt starts from Out for delivery', () => {
+  it.each(['out_for_delivery', 'shipped', 'failed_delivery'])(
+    'M1-01 R1 "Return Pending Receipt" is offered for %s, after Mark as Delivered and Record failed attempt',
+    (status) => {
+      wrap(<Harness row={order(status)} />);
+      openMenu();
+      const labels = ['Mark as Delivered', 'Record failed attempt', 'Return Pending Receipt'];
+      for (const label of labels) expect(screen.getByText(label)).toBeInTheDocument();
+      const text = document.body.textContent ?? '';
+      expect(labels.map((l) => text.indexOf(l))).toEqual([...labels.map((l) => text.indexOf(l))].sort((x, y) => x - y));
+    },
+  );
+
+  it.each(['ready_to_ship', 'delivered', 'returned', 'cancelled'])(
+    'M1-01 R1 "Return Pending Receipt" is hidden for %s',
+    (status) => {
+      wrap(<Harness row={order(status)} />);
+      openMenu();
+      expect(screen.queryByText('Return Pending Receipt')).toBeNull();
+    },
+  );
+
+  it('M1-01 R1 Arabic label', () => {
+    function Ar() {
+      const actions = useOmsOrderRowActions({ isArabic: true });
+      return <div>{actions.menu(order('out_for_delivery'))}</div>;
+    }
+    wrap(<Ar />);
+    fireEvent.click(screen.getByRole('button', { name: /actions|إجراءات/i }));
+    expect(screen.getByText('مرتجع بانتظار الاستلام')).toBeInTheDocument();
+  });
+
+  it('M1-01 R2 clicking it calls OmsApi.returned with the row id and toasts', async () => {
+    const call = vi.spyOn(OmsApi, 'returned').mockResolvedValue({} as never);
+    wrap(<Harness row={order('out_for_delivery')} />);
+    openMenu();
+    fireEvent.click(screen.getByText('Return Pending Receipt'));
+    await waitFor(() => expect(call).toHaveBeenCalledWith('id-out_for_delivery'));
+    await waitFor(() => expect(screen.getByText('Return pending receipt created.')).toBeInTheDocument());
+  });
+});
+
 describe('M1-01 A7 the modal', () => {
   it('M1-01 the comment box is limited to 500 characters and is optional', () => {
     const onConfirm = vi.fn();

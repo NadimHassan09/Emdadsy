@@ -151,6 +151,11 @@ const ALLOWED: Partial<Record<TransitionKey, OmsOrderStatus>> = {
     OmsOrderStatus.return_pending_receipt,
   [`${OmsOrderStatus.out_for_delivery}|mark_returned|system`]:
     OmsOrderStatus.return_pending_receipt,
+  // M1-01 (D-127): with Failed delivery gone, staff start the return straight from Out for delivery.
+  [`${OmsOrderStatus.out_for_delivery}|mark_returned|admin`]:
+    OmsOrderStatus.return_pending_receipt,
+  [`${OmsOrderStatus.shipped}|mark_returned|admin`]:
+    OmsOrderStatus.return_pending_receipt,
 
   // Physical warehouse confirmation
   [`${OmsOrderStatus.return_pending_receipt}|mark_returned|system`]:
