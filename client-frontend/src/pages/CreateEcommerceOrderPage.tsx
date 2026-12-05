@@ -2,8 +2,19 @@ import { useEffect, useMemo, useState, type FormEvent, type ReactElement } from 
 import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 
-import { Button, Combobox, SelectField, Textarea, TextField, InternationalPhoneInput, RecipientNameInput, createInternationalPhoneValue } from '@ds';
-import { FILTER_PRIMARY_BUTTON_CLASS } from '@ds';
+import {
+  Alert,
+  Button,
+  Card,
+  Combobox,
+  InternationalPhoneInput,
+  ListPageHeader,
+  RecipientNameInput,
+  SelectField,
+  Textarea,
+  TextField,
+  createInternationalPhoneValue,
+} from '@ds';
 
 import { CascadingAddressSelector } from '../components/CascadingAddressSelector';
 import { DeliveryLocationMap } from '../components/DeliveryLocationMap';
@@ -111,14 +122,6 @@ function label(text: string, isArabic: boolean): string {
 function formatOnHand(p: ClientProductRow): string {
   const n = Number(p.totalOnHand ?? 0);
   return Number.isFinite(n) ? n.toLocaleString(undefined, { maximumFractionDigits: 4 }) : '0';
-}
-
-function SectionHeading({ title }: { title: string }): ReactElement {
-  return (
-    <h2 className="text-[11px] font-bold uppercase tracking-[0.1em] text-brand-600 dark:text-brand-400">
-      {title}
-    </h2>
-  );
 }
 
 export function CreateEcommerceOrderPage(): ReactElement {
@@ -383,238 +386,245 @@ export function CreateEcommerceOrderPage(): ReactElement {
     loading || !billingAccess.operationalAllowed || (isEdit && (!prefilled || !editAllowed));
 
   return (
-    <div className="mx-auto max-w-4xl space-y-8 animate-enter">
-      <div className="space-y-3">
-        <nav aria-label="Breadcrumb">
-          <Link
-            to="/ecommerce-orders"
-            className="inline-flex items-center gap-1.5 text-sm font-medium text-brand-700 no-underline hover:text-brand-800 hover:underline"
-          >
-            <i className="fa-solid fa-arrow-left rtl:rotate-180 text-xs" aria-hidden="true" />
-            {t('Back to online orders')}
-          </Link>
-        </nav>
+    <div className="space-y-5 animate-enter" dir={isArabic ? 'rtl' : 'ltr'}>
+      <nav aria-label="Breadcrumb">
+        <Link
+          to="/ecommerce-orders"
+          className="inline-flex items-center gap-1.5 text-sm font-medium text-text-muted no-underline transition-colors hover:text-text-strong"
+        >
+          <i
+            className={`fa-solid ${isArabic ? 'fa-arrow-right' : 'fa-arrow-left'} text-xs`}
+            aria-hidden="true"
+          />
+          {t('Back to online orders')}
+        </Link>
+      </nav>
 
-        <header className="space-y-1">
-          <h1 className="text-2xl font-bold tracking-tight text-text-strong">
-            {isEdit ? t('Edit online order') : t('New online order')}
-          </h1>
-          <p className="text-sm text-text-muted">
-            {isEdit
-              ? t('Change what you need until the warehouse approves the order')
-              : t('Create an order from your store channel')}
-          </p>
-        </header>
-      </div>
+      <ListPageHeader
+        icon="fa-cart-shopping"
+        title={isEdit ? t('Edit online order') : t('New online order')}
+        subtitle={
+          isEdit
+            ? t('Change what you need until the warehouse approves the order')
+            : t('Create an order from your store channel')
+        }
+      />
 
       {isEdit && editQuery.isLoading ? (
         <p className="text-sm text-text-muted" role="status">{t('Loading order…')}</p>
       ) : null}
       {isEdit && editOrder && !editAllowed ? (
-        <p
-          className="rounded-lg border border-status-danger-border bg-status-danger-bg px-3 py-2 text-sm text-status-danger-fg"
-          role="alert"
+        <Alert
+          variant="error"
           data-testid="edit-not-allowed"
-        >
-          {t('This order was approved, so it can no longer be edited here. Cancel it or ask the warehouse to change it.')}
-        </p>
+          title={t('This order was approved, so it can no longer be edited here. Cancel it or ask the warehouse to change it.')}
+        />
       ) : null}
       {isEdit && editOrder && editAllowed && clientEditKeepsStatus(editOrder.status) ? (
-        <p
-          className="rounded-lg border border-status-warning-border bg-status-warning-bg px-3 py-2 text-sm text-status-warning-fg"
+        <Alert
+          variant="warning"
           role="status"
           data-testid="edit-keeps-status"
-        >
-          {t('This order is waiting for the warehouse to approve it. Saving keeps it there, and the warehouse will see that you edited it.')}
-        </p>
+          title={t('This order is waiting for the warehouse to approve it. Saving keeps it there, and the warehouse will see that you edited it.')}
+        />
       ) : null}
 
       {!billingAccess.operationalAllowed ? (
-        <p
-          className="rounded-lg border border-status-danger-border bg-status-danger-bg px-3 py-2 text-sm text-status-danger-fg"
-          role="alert"
-        >
-          {billingAccess.actionBlockedReason ||
-            t('Creating orders is not available for your account right now.')}
-        </p>
+        <Alert
+          variant="error"
+          title={
+            billingAccess.actionBlockedReason ||
+            t('Creating orders is not available for your account right now.')
+          }
+        />
       ) : null}
 
-      <form id="create-client-oms" onSubmit={submit} className="space-y-10">
-        {error ? (
-          <p
-            className="rounded-lg border border-status-danger-border bg-status-danger-bg px-3 py-2 text-sm text-status-danger-fg"
-            role="alert"
-          >
-            {error}
-          </p>
-        ) : null}
+      <form id="create-client-oms" onSubmit={submit} className="space-y-5">
+        {error ? <Alert variant="error" title={error} /> : null}
 
-        <section className="space-y-5">
-          <SectionHeading title={t('Shipping information')} />
-          <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-            <RecipientNameInput
-              label={t('Recipient name')}
-              value={recipientName}
-              onChange={setRecipientName}
-              disabled={fieldsDisabled}
-              isArabic={isArabic}
-              submitted={contactSubmitted}
-              required
-            />
-            <InternationalPhoneInput
-              label={t('Recipient phone')}
-              value={recipientPhone}
-              onChange={setRecipientPhone}
-              disabled={fieldsDisabled}
-              isArabic={isArabic}
-              submitted={contactSubmitted}
-              required
-            />
-            <CascadingAddressSelector
-              value={{ city, district, addressLine1 }}
-              onChange={(next) => {
-                setCity(next.city);
-                setDistrict(next.district);
-                setAddressLine1(next.addressLine1);
+        <Card padding="none">
+          <Card.Header>
+            <Card.Title>{t('Shipping information')}</Card.Title>
+          </Card.Header>
+          <Card.Body className="space-y-4">
+            <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+              <RecipientNameInput
+                label={t('Recipient name')}
+                value={recipientName}
+                onChange={setRecipientName}
+                disabled={fieldsDisabled}
+                isArabic={isArabic}
+                submitted={contactSubmitted}
+                required
+              />
+              <InternationalPhoneInput
+                label={t('Recipient phone')}
+                value={recipientPhone}
+                onChange={setRecipientPhone}
+                disabled={fieldsDisabled}
+                isArabic={isArabic}
+                submitted={contactSubmitted}
+                required
+              />
+              <CascadingAddressSelector
+                value={{ city, district, addressLine1 }}
+                onChange={(next) => {
+                  setCity(next.city);
+                  setDistrict(next.district);
+                  setAddressLine1(next.addressLine1);
+                }}
+                cityLabel={t('Governorate')}
+                districtLabel={t('City/Region')}
+                addressLine1Label={t('Town/Neighborhood')}
+                cityPlaceholder={t('Select or type governorate…')}
+                districtPlaceholder={t('Select or type city/region…')}
+                addressLine1Placeholder={t('Select or type town/neighborhood…')}
+                disabled={fieldsDisabled}
+                cityRequired
+                districtRequired
+                addressLine1Required
+              />
+              <div className="md:col-span-2">
+                <TextField
+                  label={t('Street / Detailed Address (optional)')}
+                  value={addressLine2}
+                  onChange={(e) => setAddressLine2(e.target.value)}
+                  disabled={fieldsDisabled}
+                  placeholder={t('Street name, building, floor…')}
+                />
+              </div>
+            </div>
+            <DeliveryLocationMap
+              lat={deliveryLat}
+              lng={deliveryLng}
+              onChange={({ lat, lng }) => {
+                setDeliveryLat(lat);
+                setDeliveryLng(lng);
               }}
-              cityLabel={t('Governorate')}
-              districtLabel={t('City/Region')}
-              addressLine1Label={t('Town/Neighborhood')}
-              cityPlaceholder={t('Select or type governorate…')}
-              districtPlaceholder={t('Select or type city/region…')}
-              addressLine1Placeholder={t('Select or type town/neighborhood…')}
+              onAddressResolved={(addr) => {
+                setCity(addr.governorate);
+                setDistrict(addr.cityRegion);
+                setAddressLine1(addr.townNeighborhood);
+                setDeliveryLat(addr.lat);
+                setDeliveryLng(addr.lng);
+              }}
+              onAddressUnavailable={(msg) => setError(msg)}
               disabled={fieldsDisabled}
-              cityRequired
-              districtRequired
-              addressLine1Required
+              governorate={city}
+              city={district}
+              neighborhood={addressLine1}
+              street={addressLine2}
+              onRemovePin={() => {
+                setDeliveryLat('');
+                setDeliveryLng('');
+              }}
             />
-            <TextField
-              label={t('Street / Detailed Address (optional)')}
-              value={addressLine2}
-              onChange={(e) => setAddressLine2(e.target.value)}
-              disabled={fieldsDisabled}
-              placeholder={t('Street name, building, floor…')}
-              className="md:col-span-2"
-            />
-          </div>
-          <DeliveryLocationMap
-            lat={deliveryLat}
-            lng={deliveryLng}
-            onChange={({ lat, lng }) => {
-              setDeliveryLat(lat);
-              setDeliveryLng(lng);
-            }}
-            onAddressResolved={(addr) => {
-              setCity(addr.governorate);
-              setDistrict(addr.cityRegion);
-              setAddressLine1(addr.townNeighborhood);
-              setDeliveryLat(addr.lat);
-              setDeliveryLng(addr.lng);
-            }}
-            onAddressUnavailable={(msg) => setError(msg)}
-            disabled={fieldsDisabled}
-            governorate={city}
-            city={district}
-            neighborhood={addressLine1}
-            street={addressLine2}
-            onRemovePin={() => {
-              setDeliveryLat('');
-              setDeliveryLng('');
-            }}
-          />
-        </section>
+          </Card.Body>
+        </Card>
 
-        <section className="space-y-5">
-          <SectionHeading title={t('Order details')} />
-          <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-            <TextField
-              label={t('Required ship date')}
-              type="date"
-              required
-              min={localCalendarDateYmd()}
-              value={shipDate}
-              onChange={(e) => setShipDate(e.target.value)}
+        <Card padding="none">
+          <Card.Header>
+            <Card.Title>{t('Order details')}</Card.Title>
+          </Card.Header>
+          <Card.Body className="space-y-4">
+            <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+              <TextField
+                label={t('Required ship date')}
+                type="date"
+                required
+                min={localCalendarDateYmd()}
+                value={shipDate}
+                onChange={(e) => setShipDate(e.target.value)}
+                disabled={fieldsDisabled}
+              />
+              <SelectField
+                label={t('Payment method')}
+                value={paymentMethod}
+                onChange={(e) => setPaymentMethod(e.target.value)}
+                disabled={fieldsDisabled}
+                required
+                options={[
+                  { value: '', label: '—' },
+                  { value: 'COD', label: 'COD' },
+                  { value: 'PREPAID', label: 'Prepaid' },
+                  { value: 'CREDIT', label: 'Credit' },
+                ]}
+              />
+            </div>
+            <Textarea
+              label={t('Notes')}
+              value={notes}
+              onChange={(e) => setNotes(e.target.value)}
+              rows={2}
               disabled={fieldsDisabled}
             />
-            <SelectField
-              label={t('Payment method')}
-              value={paymentMethod}
-              onChange={(e) => setPaymentMethod(e.target.value)}
-              disabled={fieldsDisabled}
-              required
-              options={[
-                { value: '', label: '—' },
-                { value: 'COD', label: 'COD' },
-                { value: 'PREPAID', label: 'Prepaid' },
-                { value: 'CREDIT', label: 'Credit' },
-              ]}
-            />
-          </div>
-          <Textarea
-            label={t('Notes')}
-            value={notes}
-            onChange={(e) => setNotes(e.target.value)}
-            rows={2}
-            disabled={fieldsDisabled}
-          />
-        </section>
+          </Card.Body>
+        </Card>
 
-        <section className="space-y-5">
-          <SectionHeading title={t('Products')} />
-          <div className="space-y-2">
+        <Card padding="none">
+          <Card.Header>
+            <Card.Title>{t('Products')}</Card.Title>
+          </Card.Header>
+          <Card.Body className="space-y-3">
             {lines.map((line, idx) => {
               const avail = line.productId ? availabilityByProduct.get(line.productId) : undefined;
               const summed = line.productId ? requestedByProduct.get(line.productId) ?? 0 : 0;
               const isShort = avail !== undefined && summed > avail;
               return (
                 <div key={idx} className="space-y-1">
-                  <div className="grid gap-2 md:grid-cols-[1fr_90px_110px_auto]">
-                    <Combobox
-                      label={idx === 0 ? t('Product') : undefined}
-                      value={line.productId}
-                      onChange={(v) =>
-                        setLines((prev) =>
-                          prev.map((row, i) => (i === idx ? { ...row, productId: v } : row)),
-                        )
-                      }
-                      options={productOptions}
-                      placeholder={t('Pick product…')}
-                      clearable={false}
-                      dropdownInFlow
-                      disabled={fieldsDisabled}
-                      required
-                    />
-                    <TextField
-                      label={idx === 0 ? t('Qty') : undefined}
-                      value={line.requestedQuantity}
-                      onChange={(e) =>
-                        setLines((prev) =>
-                          prev.map((row, i) =>
-                            i === idx ? { ...row, requestedQuantity: e.target.value } : row,
-                          ),
-                        )
-                      }
-                      required
-                      disabled={fieldsDisabled}
-                    />
-                    <TextField
-                      label={idx === 0 ? t('Price') : undefined}
-                      value={line.unitPrice}
-                      onChange={(e) =>
-                        setLines((prev) =>
-                          prev.map((row, i) =>
-                            i === idx ? { ...row, unitPrice: e.target.value } : row,
-                          ),
-                        )
-                      }
-                      required
-                      disabled={fieldsDisabled}
-                    />
-                    <div className={idx === 0 ? 'pt-6' : 'pt-1'}>
+                  <div className="grid grid-cols-1 gap-3 md:grid-cols-12">
+                    <div className="min-w-0 md:col-span-6">
+                      <Combobox
+                        label={idx === 0 ? t('Product') : undefined}
+                        value={line.productId}
+                        onChange={(v) =>
+                          setLines((prev) =>
+                            prev.map((row, i) => (i === idx ? { ...row, productId: v } : row)),
+                          )
+                        }
+                        options={productOptions}
+                        placeholder={t('Pick product…')}
+                        clearable={false}
+                        dropdownInFlow
+                        disabled={fieldsDisabled}
+                        required
+                      />
+                    </div>
+                    <div className="min-w-0 md:col-span-2">
+                      <TextField
+                        label={idx === 0 ? t('Qty') : undefined}
+                        value={line.requestedQuantity}
+                        onChange={(e) =>
+                          setLines((prev) =>
+                            prev.map((row, i) =>
+                              i === idx ? { ...row, requestedQuantity: e.target.value } : row,
+                            ),
+                          )
+                        }
+                        required
+                        disabled={fieldsDisabled}
+                      />
+                    </div>
+                    <div className="min-w-0 md:col-span-2">
+                      <TextField
+                        label={idx === 0 ? t('Price') : undefined}
+                        value={line.unitPrice}
+                        onChange={(e) =>
+                          setLines((prev) =>
+                            prev.map((row, i) =>
+                              i === idx ? { ...row, unitPrice: e.target.value } : row,
+                            ),
+                          )
+                        }
+                        required
+                        disabled={fieldsDisabled}
+                      />
+                    </div>
+                    <div className={`md:col-span-2 ${idx === 0 ? 'md:pt-6' : ''}`}>
                       <Button
                         type="button"
                         variant="danger"
-                        size="sm"
+                        size="md"
                         disabled={lines.length <= 1 || fieldsDisabled}
                         onClick={() => setLines((prev) => prev.filter((_, i) => i !== idx))}
                       >
@@ -625,9 +635,7 @@ export function CreateEcommerceOrderPage(): ReactElement {
                   {line.productId && avail !== undefined ? (
                     <div
                       className={`text-xs ${
-                        isShort
-                          ? 'text-danger-600 dark:text-status-danger-fg'
-                          : 'text-brand-700 dark:text-brand-400'
+                        isShort ? 'text-status-danger-fg' : 'text-status-success-fg'
                       }`}
                     >
                       {t('Available')}: {avail.toLocaleString(undefined, { maximumFractionDigits: 4 })}
@@ -647,26 +655,24 @@ export function CreateEcommerceOrderPage(): ReactElement {
             <Button
               type="button"
               variant="secondary"
-              size="sm"
+              size="md"
               disabled={fieldsDisabled}
               onClick={() => setLines((prev) => [...prev, emptyLine()])}
             >
               {t('+ Add line')}
             </Button>
-          </div>
-        </section>
+          </Card.Body>
+        </Card>
 
         {shortages.length > 0 ? (
-          <div
-            className="rounded-md border border-amber-300 bg-amber-50 p-3 text-xs text-amber-900 dark:border-amber-700/50 dark:bg-amber-950/40 dark:text-amber-100"
+          <Alert
+            variant="warning"
             role="status"
+            title={t(
+              'Insufficient stock. This order can be created, but it cannot be approved until sufficient stock is available.',
+            )}
           >
-            <strong className="block">
-              {t(
-                'Insufficient stock. This order can be created, but it cannot be approved until sufficient stock is available.',
-              )}
-            </strong>
-            <ul className="mt-1 list-disc pl-4">
+            <ul className="mt-1 list-disc ps-4 text-xs">
               {shortages.map((s) => {
                 const p = products.data?.items.find((x) => x.id === s.productId);
                 return (
@@ -677,31 +683,30 @@ export function CreateEcommerceOrderPage(): ReactElement {
                 );
               })}
             </ul>
-          </div>
+          </Alert>
         ) : null}
 
-        <div className="flex flex-wrap items-center justify-end gap-3 border-t border-border-subtle pt-6">
+        <div className="flex flex-wrap items-center justify-end gap-3 border-t border-border-subtle pt-5">
           <Button
             type="button"
-            variant="ghost"
+            variant="secondary"
+            size="md"
             disabled={loading}
             onClick={() => navigate(isEdit ? `/ecommerce-orders/${editId}` : '/ecommerce-orders')}
           >
             {t('Cancel')}
           </Button>
-          <button
+          <Button
             type="submit"
             form="create-client-oms"
+            variant="primary"
+            size="md"
             disabled={fieldsDisabled}
-            className={FILTER_PRIMARY_BUTTON_CLASS}
+            loading={loading}
+            startIcon={<i className="fa-solid fa-check text-xs" aria-hidden="true" />}
           >
-            {loading ? (
-              <i className="fa-solid fa-spinner fa-spin" aria-hidden="true" />
-            ) : (
-              <i className="fa-solid fa-check" aria-hidden="true" />
-            )}
             {isEdit ? t('Save changes') : t('Submit for approval')}
-          </button>
+          </Button>
         </div>
       </form>
     </div>

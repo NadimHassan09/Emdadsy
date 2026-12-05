@@ -1,6 +1,6 @@
 import type { ReactElement } from 'react';
 
-import { Card } from '@ds';
+import { Card, cn } from '@ds';
 
 import { clientTimelineMovementText } from '../lib/client-movement-label';
 import { isClientArabic } from '../lib/client-ui-language';
@@ -157,7 +157,7 @@ function stepTimestamp(key: MilestoneKey, order: ClientOmsOrderDetail): string |
 function connectorClass(solid: boolean): string {
   return solid
     ? 'border-t-2 border-solid border-success-600'
-    : 'border-t-2 border-dashed border-slate-300';
+    : 'border-t-2 border-dashed border-border-strong';
 }
 
 function t(label: string, isArabic: boolean): string {
@@ -195,24 +195,16 @@ export function ClientOrderTrackingPanel({ order }: Props): ReactElement {
   return (
     <Card padding="none">
       <Card.Header>
-        <div className="flex items-center gap-2.5">
-          <span
-            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-slate-100 text-slate-500"
-            aria-hidden="true"
-          >
-            <i className="fa-solid fa-truck text-sm" />
-          </span>
-          <Card.Title>{label('Order tracking')}</Card.Title>
-        </div>
+        <Card.Title>{label('Order tracking')}</Card.Title>
       </Card.Header>
 
       <Card.Body className="px-4 py-4 sm:px-5">
         {isCancelled ? (
-          <p className="text-sm text-[var(--text-muted)]">{label('This order was cancelled.')}</p>
+          <p className="text-sm text-text-muted">{label('This order was cancelled.')}</p>
         ) : (
           <div className="overflow-x-auto pb-1">
             <ol
-              className="flex min-w-[720px] items-start"
+              className="flex w-full items-start"
               aria-label={`Order tracking: step ${currentIdx + 1} of ${MILESTONES.length}`}
             >
               {MILESTONES.map((step, idx) => {
@@ -222,9 +214,9 @@ export function ClientOrderTrackingPanel({ order }: Props): ReactElement {
                 const emphasizeLabel = filled;
 
                 // Connector to the next step is solid green once this step is current or done.
-                const rightSolid = idx < currentIdx || isCurrent || isFullyDelivered;
+                const endSolid = idx < currentIdx || isCurrent || isFullyDelivered;
                 // Incoming connector from previous is solid when previous is done/current.
-                const leftSolid = idx <= currentIdx || isFullyDelivered;
+                const startSolid = idx <= currentIdx || isFullyDelivered;
 
                 const stepLabel = isArabic ? step.labelAr : step.label;
                 const ts = formatStepTime(stepTimestamp(step.key, order), isArabic);
@@ -233,47 +225,41 @@ export function ClientOrderTrackingPanel({ order }: Props): ReactElement {
                     ? 'bg-danger-600 text-white'
                     : filled
                       ? 'bg-success-600 text-white'
-                      : 'bg-slate-100 text-slate-400 ring-1 ring-slate-200';
+                      : 'bg-surface-sunken text-text-faint ring-1 ring-border';
                 const labelTone =
                   emphasizeLabel && terminalBad && isCurrent
                     ? 'font-semibold text-danger-700'
                     : emphasizeLabel
                       ? 'font-semibold text-success-700'
-                      : 'font-medium text-slate-500';
+                      : 'font-medium text-text-muted';
 
                 return (
-                  <li key={step.key} className="flex min-w-0 flex-1 flex-col items-center">
+                  <li key={step.key} className="flex min-w-28 flex-1 flex-col items-center">
                     <div className="flex w-full items-center">
                       <div
-                        className={`h-0 flex-1 ${idx === 0 ? 'border-transparent' : connectorClass(leftSolid)}`}
+                        className={cn('h-0 flex-1', idx === 0 ? 'border-transparent' : connectorClass(startSolid))}
                         aria-hidden="true"
                       />
                       <span
-                        className={`relative z-10 inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full ${circleTone}`}
+                        className={cn(
+                          'relative z-10 inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full',
+                          circleTone,
+                        )}
                       >
                         <i className={`fa-solid ${step.icon} text-sm`} aria-hidden="true" />
-                        {step.key === 'delivered' ? (
-                          <i
-                            className={`fa-solid fa-check absolute bottom-1 end-1 text-[9px] ${
-                              filled ? 'text-white' : 'text-slate-400'
-                            }`}
-                            aria-hidden="true"
-                          />
-                        ) : null}
                       </span>
                       <div
-                        className={`h-0 flex-1 ${
-                          idx === MILESTONES.length - 1
-                            ? 'border-transparent'
-                            : connectorClass(rightSolid)
-                        }`}
+                        className={cn(
+                          'h-0 flex-1',
+                          idx === MILESTONES.length - 1 ? 'border-transparent' : connectorClass(endSolid),
+                        )}
                         aria-hidden="true"
                       />
                     </div>
 
-                    <div className="mt-3 max-w-[9rem] px-1 text-center">
-                      <div className={`text-xs leading-snug ${labelTone}`}>{stepLabel}</div>
-                      <div className="mt-1 text-[11px] tabular-nums text-slate-400">{ts}</div>
+                    <div className="mt-3 max-w-36 px-1 text-center">
+                      <div className={cn('text-xs leading-snug', labelTone)}>{stepLabel}</div>
+                      <div className="mt-1 text-xs tabular-nums text-text-faint">{ts}</div>
                     </div>
                   </li>
                 );
@@ -282,7 +268,7 @@ export function ClientOrderTrackingPanel({ order }: Props): ReactElement {
 
             {terminalBad ? (
               <p
-                className="mt-4 inline-flex rounded-full border border-danger-200 bg-danger-50 px-3 py-1 text-xs font-semibold text-danger-700"
+                className="mt-4 inline-flex rounded-full border border-status-danger-border bg-status-danger-bg px-3 py-1 text-xs font-semibold text-status-danger-fg"
                 role="status"
               >
                 {isRejected ? label('Rejected') : label('Returned')}
@@ -291,34 +277,29 @@ export function ClientOrderTrackingPanel({ order }: Props): ReactElement {
           </div>
         )}
 
-        <div className="mt-5 border-t border-[var(--border-subtle)] pt-4">
-          <h3 className="text-[10px] font-bold uppercase tracking-[0.08em] text-[var(--text-muted)]">
-            {label('Timeline')}
-          </h3>
+        <div className="mt-5 border-t border-border-subtle pt-4">
+          <h3 className="m-0 text-xs font-semibold uppercase text-text-muted">{label('Timeline')}</h3>
           {order.timeline && order.timeline.length > 0 ? (
-            <ol className="mt-2 m-0 list-none space-y-0 p-0">
+            <ol className="m-0 mt-2 list-none space-y-0 p-0">
               {order.timeline.map((ev) => (
                 <li
                   key={ev.id}
-                  className="flex flex-wrap items-baseline justify-between gap-2 border-b border-[var(--border-subtle)] py-3 last:border-b-0"
+                  className="flex flex-wrap items-baseline justify-between gap-2 border-b border-border-subtle py-3 last:border-b-0"
                 >
-                  <span className="text-sm font-medium text-[var(--text-strong)]">
+                  <span className="text-sm font-medium text-text-strong">
                     {/* D-127: a failed attempt shows its label only; the staff comment is internal. */}
                     {ev.eventType === 'order.failed_attempt'
                       ? label('Failed attempt')
                       : clientTimelineMovementText(ev, isArabic) ?? ev.eventType.replace(/\./g, ' ')}
                   </span>
-                  <time
-                    className="text-xs tabular-nums text-[var(--text-muted)]"
-                    dateTime={ev.createdAt}
-                  >
+                  <time className="text-xs tabular-nums text-text-muted" dateTime={ev.createdAt}>
                     {new Date(ev.createdAt).toLocaleString()}
                   </time>
                 </li>
               ))}
             </ol>
           ) : (
-            <p className="mt-2 text-sm text-[var(--text-muted)]">{label('No tracking events yet.')}</p>
+            <p className="mt-2 text-sm text-text-muted">{label('No tracking events yet.')}</p>
           )}
         </div>
       </Card.Body>

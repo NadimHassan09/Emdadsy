@@ -4,8 +4,9 @@ import { isAxiosError } from 'axios';
 import { Link, useParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
-import { Alert, Card, Skeleton, StatusBadge } from '@ds';
+import { Alert, Button, Card, ListPageHeader, Skeleton, StatusBadge, TextField } from '@ds';
 
+import { ClientLinkButton } from '../components/ClientLinkButton';
 import { ClientOrderTrackingPanel } from '../components/ClientOrderTrackingPanel';
 import { ClientShipmentMovementPanel } from '../components/ClientShipmentMovementPanel';
 import {
@@ -183,120 +184,125 @@ export function EcommerceOrderDetailPage(): ReactElement {
         </div>
       ) : data ? (
         <>
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex min-w-0 flex-wrap items-center gap-3">
-              <h1 className="text-xl font-bold tracking-tight text-text-strong font-mono">
-                {data.orderNumber || data.id.slice(0, 8)}
-              </h1>
-              <StatusBadge status={clientOmsCommercialStatusBadgeKey(data.status)} isArabic={isArabic}>
-                {clientOmsCommercialStatusLabel(data.status, isArabic)}
+          <ListPageHeader
+            icon="fa-cart-shopping"
+            title={<span className="font-mono">{data.orderNumber || data.id.slice(0, 8)}</span>}
+            actions={
+              canConfirm || canCancel || canUndoCancel || canEdit ? (
+                <>
+                  {canEdit ? (
+                    <ClientLinkButton
+                      to={`/ecommerce-orders/${data.id}/edit`}
+                      data-testid="client-edit-order"
+                      startIcon={<i className="fa-solid fa-pen text-xs" aria-hidden="true" />}
+                    >
+                      {t('Edit order')}
+                    </ClientLinkButton>
+                  ) : null}
+                  {canConfirm ? (
+                    <Button
+                      variant="primary"
+                      size="md"
+                      disabled={confirmMut.isPending}
+                      onClick={() => {
+                        // FIN-0192: "Are you sure?" before the client confirms the order.
+                        if (!window.confirm(isArabic ? 'هل أنت متأكد من تأكيد هذا الطلب؟' : 'Are you sure you want to confirm this order?')) return;
+                        confirmMut.mutate();
+                      }}
+                      startIcon={<i className="fa-solid fa-check text-xs" aria-hidden="true" />}
+                    >
+                      {isArabic ? 'تأكيد الطلب' : 'Confirm order'}
+                    </Button>
+                  ) : null}
+                  {canCancel ? (
+                    <Button
+                      variant="danger"
+                      size="md"
+                      disabled={cancelMut.isPending || cancelAsk}
+                      onClick={() => setCancelAsk(true)}
+                      data-testid="client-cancel-order"
+                      startIcon={<i className="fa-solid fa-xmark text-xs" aria-hidden="true" />}
+                    >
+                      {isArabic ? 'إلغاء الطلب' : 'Cancel order'}
+                    </Button>
+                  ) : null}
+                  {canUndoCancel ? (
+                    <Button
+                      variant="secondary"
+                      size="md"
+                      disabled={undoCancelMut.isPending}
+                      onClick={() => {
+                        const msg = undoToLabel
+                          ? isArabic
+                            ? `التراجع عن الإلغاء وإرجاع الطلب إلى ${undoToLabel}؟`
+                            : `Undo cancel and restore this order to ${undoToLabel}?`
+                          : isArabic
+                            ? 'التراجع عن الإلغاء وإرجاع الطلب لحالته السابقة؟'
+                            : 'Undo cancel and restore this order to its previous status?';
+                        if (!window.confirm(msg)) return;
+                        undoCancelMut.mutate();
+                      }}
+                      startIcon={<i className="fa-solid fa-rotate-left text-xs" aria-hidden="true" />}
+                    >
+                      {isArabic ? 'التراجع عن الإلغاء' : 'Undo Cancel'}
+                    </Button>
+                  ) : null}
+                </>
+              ) : undefined
+            }
+          />
+
+          <div className="flex flex-wrap items-center gap-2">
+            <StatusBadge status={clientOmsCommercialStatusBadgeKey(data.status)} isArabic={isArabic}>
+              {clientOmsCommercialStatusLabel(data.status, isArabic)}
+            </StatusBadge>
+            {data.needsInformation ? (
+              <StatusBadge status="failed delivery" isArabic={isArabic}>
+                {t('Incomplete Order')}
               </StatusBadge>
-              {data.needsInformation ? (
-                <StatusBadge status="failed delivery" isArabic={isArabic}>
-                  {t('Incomplete Order')}
-                </StatusBadge>
-              ) : null}
-              {data.partiallyDelivered ? (
-                <StatusBadge status="pending" isArabic={isArabic}>
-                  {isArabic ? 'سُلّم جزئياً' : 'Partially delivered'}
-                </StatusBadge>
-              ) : null}
-            </div>
-            {canConfirm || canCancel || canUndoCancel || canEdit ? (
-              <div className="flex flex-wrap items-center gap-2">
-                {canEdit ? (
-                  <Link
-                    to={`/ecommerce-orders/${data.id}/edit`}
-                    data-testid="client-edit-order"
-                    className="rounded-lg border border-border-strong bg-surface-card px-3.5 py-2 text-sm font-semibold text-text-strong no-underline shadow-sm transition-colors hover:bg-surface-hover"
-                  >
-                    {t('Edit order')}
-                  </Link>
-                ) : null}
-                {canConfirm ? (
-                  <button
-                    type="button"
-                    disabled={confirmMut.isPending}
-                    onClick={() => {
-                      // FIN-0192: "Are you sure?" before the client confirms the order.
-                      if (!window.confirm(isArabic ? 'هل أنت متأكد من تأكيد هذا الطلب؟' : 'Are you sure you want to confirm this order?')) return;
-                      confirmMut.mutate();
-                    }}
-                    className="rounded-lg border border-success-600 bg-success-600 px-3.5 py-2 text-sm font-semibold text-white shadow-sm transition-colors hover:border-success-700 hover:bg-success-700 disabled:cursor-not-allowed disabled:opacity-60"
-                  >
-                    {isArabic ? 'تأكيد الطلب' : 'Confirm order'}
-                  </button>
-                ) : null}
-                {canCancel ? (
-                  <button
-                    type="button"
-                    disabled={cancelMut.isPending || cancelAsk}
-                    onClick={() => setCancelAsk(true)}
-                    data-testid="client-cancel-order"
-                    className="rounded-lg border border-danger-600 bg-danger-600 px-3.5 py-2 text-sm font-semibold text-white shadow-sm transition-colors hover:border-danger-700 hover:bg-danger-700 disabled:cursor-not-allowed disabled:opacity-60"
-                  >
-                    {isArabic ? 'إلغاء الطلب' : 'Cancel order'}
-                  </button>
-                ) : null}
-                {canUndoCancel ? (
-                  <button
-                    type="button"
-                    disabled={undoCancelMut.isPending}
-                    onClick={() => {
-                      const msg = undoToLabel
-                        ? isArabic
-                          ? `التراجع عن الإلغاء وإرجاع الطلب إلى ${undoToLabel}؟`
-                          : `Undo cancel and restore this order to ${undoToLabel}?`
-                        : isArabic
-                          ? 'التراجع عن الإلغاء وإرجاع الطلب لحالته السابقة؟'
-                          : 'Undo cancel and restore this order to its previous status?';
-                      if (!window.confirm(msg)) return;
-                      undoCancelMut.mutate();
-                    }}
-                    className="rounded-lg border border-border-strong bg-surface-card px-3.5 py-2 text-sm font-semibold text-text-strong shadow-sm transition-colors hover:bg-surface-hover disabled:cursor-not-allowed disabled:opacity-60"
-                  >
-                    {isArabic ? 'التراجع عن الإلغاء' : 'Undo Cancel'}
-                  </button>
-                ) : null}
-              </div>
+            ) : null}
+            {data.partiallyDelivered ? (
+              <StatusBadge status="pending" isArabic={isArabic}>
+                {isArabic ? 'سُلّم جزئياً' : 'Partially delivered'}
+              </StatusBadge>
             ) : null}
           </div>
 
           {cancelAsk ? (
-            <div className="space-y-2 rounded-lg border border-danger-200 bg-danger-50 p-3 text-sm" data-testid="client-cancel-confirm-panel">
-              <p className="font-semibold">
-                {isArabic ? 'هل أنت متأكد من إلغاء هذا الطلب؟' : 'Are you sure you want to cancel this order?'}
-              </p>
-              <label className="block">
-                <span>{isArabic ? 'السبب (اختياري)' : 'Reason (optional)'}</span>
-                <input
-                  className="mt-1 w-full rounded border border-border-strong p-2"
+            <Alert
+              variant="error"
+              title={isArabic ? 'هل أنت متأكد من إلغاء هذا الطلب؟' : 'Are you sure you want to cancel this order?'}
+              data-testid="client-cancel-confirm-panel"
+            >
+              <div className="mt-2 space-y-3">
+                <TextField
+                  label={isArabic ? 'السبب (اختياري)' : 'Reason (optional)'}
                   maxLength={1000}
                   value={cancelReason}
                   onChange={(e) => setCancelReason(e.target.value)}
                   data-testid="client-cancel-reason"
                 />
-              </label>
-              <div className="flex gap-2">
-                <button
-                  type="button"
-                  disabled={cancelMut.isPending}
-                  onClick={() => cancelMut.mutate()}
-                  className="rounded-lg border border-danger-600 bg-danger-600 px-3 py-1.5 text-sm font-semibold text-white disabled:opacity-60"
-                  data-testid="client-cancel-yes"
-                >
-                  {isArabic ? 'نعم، ألغِ الطلب' : 'Yes, cancel order'}
-                </button>
-                <button
-                  type="button"
-                  disabled={cancelMut.isPending}
-                  onClick={() => setCancelAsk(false)}
-                  className="rounded-lg border border-border-strong px-3 py-1.5 text-sm font-semibold"
-                >
-                  {isArabic ? 'إبقاء الطلب' : 'Keep order'}
-                </button>
+                <div className="flex flex-wrap items-center gap-2">
+                  <Button
+                    variant="danger"
+                    size="md"
+                    disabled={cancelMut.isPending}
+                    onClick={() => cancelMut.mutate()}
+                    data-testid="client-cancel-yes"
+                  >
+                    {isArabic ? 'نعم، ألغِ الطلب' : 'Yes, cancel order'}
+                  </Button>
+                  <Button
+                    variant="secondary"
+                    size="md"
+                    disabled={cancelMut.isPending}
+                    onClick={() => setCancelAsk(false)}
+                  >
+                    {isArabic ? 'إبقاء الطلب' : 'Keep order'}
+                  </Button>
+                </div>
               </div>
-            </div>
+            </Alert>
           ) : null}
 
           {confirmMut.isError || cancelMut.isError || undoCancelMut.isError ? (
@@ -330,7 +336,7 @@ export function EcommerceOrderDetailPage(): ReactElement {
                 <Card.Body>
                   <dl className="grid grid-cols-1 gap-x-6 gap-y-3 sm:grid-cols-2">
                     <DetailRow label={t('Recipient')} value={data.recipientName} />
-                    <DetailRow label={t('Phone')} value={data.recipientPhone} />
+                    <DetailRow label={t('Phone')} value={data.recipientPhone} ltr />
                     <DetailRow
                       label={t('Address')}
                       value={data.addressLine1 ?? data.destinationAddress}
@@ -354,31 +360,31 @@ export function EcommerceOrderDetailPage(): ReactElement {
                   <table className="w-full text-sm">
                     <thead className="bg-surface-card-muted text-xs uppercase text-text-muted font-semibold">
                       <tr>
-                        <th className="px-4 py-2.5 text-left">{t('#')}</th>
-                        <th className="px-4 py-2.5 text-left">{t('SKU')}</th>
-                        <th className="px-4 py-2.5 text-left">{t('Product')}</th>
-                        <th className="px-4 py-2.5 text-right">{t('Qty')}</th>
-                        <th className="px-4 py-2.5 text-right">{t('Price')}</th>
-                        <th className="px-4 py-2.5 text-right">{t('Line total')}</th>
+                        <th className="px-5 py-3 text-start">{t('#')}</th>
+                        <th className="px-5 py-3 text-start">{t('SKU')}</th>
+                        <th className="px-5 py-3 text-start">{t('Product')}</th>
+                        <th className="px-5 py-3 text-end">{t('Qty')}</th>
+                        <th className="px-5 py-3 text-end">{t('Price')}</th>
+                        <th className="px-5 py-3 text-end">{t('Line total')}</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-border-subtle">
                       {data.lines.map((line) => (
                         <tr key={line.id}>
-                          <td className="px-4 py-2.5 text-text-muted">{line.lineNumber}</td>
-                          <td className="px-4 py-2.5 font-mono text-xs text-text-muted">
+                          <td className="px-5 py-3.5 text-text-muted">{line.lineNumber}</td>
+                          <td className="px-5 py-3.5 font-mono text-xs text-text-muted">
                             {line.product?.sku ?? '—'}
                           </td>
-                          <td className="px-4 py-2.5 font-medium text-text-strong">
+                          <td className="px-5 py-3.5 font-medium text-text-strong">
                             {line.product?.name ?? '—'}
                           </td>
-                          <td className="px-4 py-2.5 text-right text-text-body">
+                          <td className="px-5 py-3.5 text-end tabular-nums text-text-body">
                             {line.requestedQuantity}
                           </td>
-                          <td className="px-4 py-2.5 text-right text-text-body">
+                          <td className="px-5 py-3.5 text-end tabular-nums text-text-body">
                             {line.unitPrice ?? '—'}
                           </td>
-                          <td className="px-4 py-2.5 text-right font-semibold text-text-strong">
+                          <td className="px-5 py-3.5 text-end font-semibold tabular-nums text-text-strong">
                             {line.lineTotal ?? '—'}
                           </td>
                         </tr>
@@ -465,6 +471,7 @@ function DetailRow({
   mono,
   strong,
   preWrap,
+  ltr,
 }: {
   label: string;
   value?: string | null;
@@ -472,6 +479,8 @@ function DetailRow({
   mono?: boolean;
   strong?: boolean;
   preWrap?: boolean;
+  /** A phone number or code: keeps its LTR reading order inside an Arabic page. */
+  ltr?: boolean;
 }): ReactElement {
   return (
     <div className={className}>
@@ -481,7 +490,7 @@ function DetailRow({
           strong ? 'font-semibold' : ''
         } ${preWrap ? 'whitespace-pre-wrap' : ''}`}
       >
-        {value ?? '—'}
+        {ltr && value ? <span dir="ltr">{value}</span> : (value ?? '—')}
       </dd>
     </div>
   );
