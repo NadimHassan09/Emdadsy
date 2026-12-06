@@ -47,6 +47,8 @@ jobs:
         run: bash .github/scripts/check-migrations.sh "${{ github.event.pull_request.base.sha }}"
       - name: Release data check (no table, column or row lost) self-tests
         run: bash ops/server/tests/data-check.test.sh
+      - name: Update notice (the countdown banner both portals read) self-tests
+        run: bash ops/server/tests/notice.test.sh
 
   finance-tree:
     name: Finance problem tree (validator + self-tests)

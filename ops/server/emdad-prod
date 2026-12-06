@@ -304,18 +304,23 @@ run_publish() { # internal, inside the systemd unit
   notice_scheduled "$starts" "$expected"
   state countdown "$sha" "starts_at=$starts"
   say "banner shown: closing at $(date -u -d "@$starts" +%H:%M:%S) UTC for about $expected minutes"
+  # `emdad-prod cancel` is honoured until the moment the site closes (countdown and backup-job wait).
+  cancel_asked() {
+    [ -f "$PUB/cancel" ] || return 1
+    notice_none; state cancelled "$sha"; record "CANCELLED $sha (before closing)"; say "cancelled; nothing changed"
+  }
   while [ "$(date +%s)" -lt "$starts" ]; do
-    if [ -f "$PUB/cancel" ]; then
-      notice_none; state cancelled "$sha"; record "CANCELLED $sha (countdown)"; say "cancelled; nothing changed"; return 0
-    fi
+    cancel_asked && return 0
     sleep 5
   done
   for _ in $(seq 1 40); do # the app's own backup job must not be running
+    cancel_asked && return 0
     n=$(psql_in "$prev" "$(db_name "$prev")" -c "SELECT count(*) FROM backup_jobs WHERE status IN ('pending','running') AND created_at > now() - interval '6 hours'")
     [ "$n" = 0 ] && break
     say "the application's backup job is running; waiting"; sleep 15
   done
   if [ "$n" != 0 ]; then notice_none; state cancelled "$sha"; record "CANCELLED $sha (backup job still running)"; die "cancelled: the application's backup job kept running"; fi
+  cancel_asked && return 0
 
   close_site > /dev/null || { notice_none; record "CANCELLED $sha (could not close)"; die "Nginx refused the closed page; nothing changed"; }
   state closed "$sha"
