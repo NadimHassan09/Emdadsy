@@ -1,10 +1,13 @@
 import { Injectable, Logger } from '@nestjs/common';
 import {
+  BackupDriveSyncStatus,
   BackupJob,
   BackupJobStatus,
   BackupJobType,
   BackupSchedule,
   BackupScheduleFrequency,
+  BackupStorageDestination,
+  BackupStoragePolicy,
 } from '@prisma/client';
 
 import { AuditLogService } from '../../common/audit/audit-log.service';
@@ -228,6 +231,17 @@ export class BackupRetentionService {
       }
     }
 
+    // The Drive upload is still under way (waiting, or failed with a retry scheduled): the local file
+    // is the only copy. An upload that never started or gave up is cleaned like a server-only backup,
+    // so the disk cannot fill up when Drive is off.
+    for (const job of completedJobs) {
+      if (job.storagePolicy === BackupStoragePolicy.local_only) continue;
+      const uploading =
+        job.gdriveSyncStatus === BackupDriveSyncStatus.pending ||
+        (job.gdriveSyncStatus === BackupDriveSyncStatus.failed && job.gdriveNextRetryAt != null);
+      if (uploading) add(job.id, 'drive_upload_pending');
+    }
+
     const activeJobs = await this.prisma.backupJob.findMany({
       where: { status: { in: [BackupJobStatus.pending, BackupJobStatus.running] } },
       select: { id: true, parentJobId: true, type: true, manifest: true },
@@ -322,6 +336,33 @@ export class BackupRetentionService {
     if (!job) return 0;
 
     const bytesReclaimed = await this.storage.removeJobDirectory(jobId);
+
+    // A backup with a Google Drive copy keeps its record: the Drive cleanup works from records, the
+    // Backups page lists it, and a restore can still download it from Drive. Only the local file goes.
+    if (job.gdriveFileId && job.gdriveSyncStatus === BackupDriveSyncStatus.synced) {
+      await this.prisma.backupJob.update({
+        where: { id: jobId },
+        data: {
+          localArtifactPurged: true,
+          artifactPath: null,
+          dumpFilename: null,
+          storageDestination: BackupStorageDestination.google_drive,
+        },
+      });
+      await this.audit.log(
+        this.audit.fromPrincipal(principal, {
+          action: 'backup.local_copy_removed',
+          resourceType: 'backup_job',
+          resourceId: jobId,
+          previousState: { artifactPath: job.artifactPath, gdriveFileId: job.gdriveFileId },
+          newState: {
+            message: `Retention cleanup removed the server copy of backup ${jobId}; its Google Drive copy is kept`,
+            bytesReclaimed,
+          },
+        }),
+      );
+      return bytesReclaimed;
+    }
 
     await this.prisma.backupJob.delete({ where: { id: jobId } });
 

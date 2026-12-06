@@ -4,7 +4,9 @@ export type RetentionProtectionReason =
   | 'latest_successful'
   | 'active_operation'
   | 'pre_snapshot_age'
-  | 'retained_in_bucket';
+  | 'retained_in_bucket'
+  /** Its Google Drive upload is still under way: the local file is the only copy until it finishes. */
+  | 'drive_upload_pending';
 
 export type ProtectedBackupSummary = {
   jobId: string;
