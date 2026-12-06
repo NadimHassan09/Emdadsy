@@ -99,4 +99,7 @@ describe('M1-06 write and export controls are hidden for the fixed read-only rol
     expect(source('components/orders/AdminOutboundOrderSummary.tsx')).toContain("canAccessPath(user.role, '/orders/oms')");
     expect(source('components/documents/OrderDocumentsCard.tsx')).toContain('if (!existing && !canCreate) return null;');
   });
+  it('M1-06 the M1-03 "Mark followed up" button follows the read-only roles (viewer and both new roles)', () => {
+    expect(source('pages/OmsOrderDetailPage.tsx')).toContain('canAct={!isReadOnlyRole(user?.role)}');
+  });
 });

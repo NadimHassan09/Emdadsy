@@ -24,6 +24,22 @@ export const FAILED_ATTEMPT_EVENT_WHERE: Prisma.CarrierShipmentEventWhereInput =
   OR: [{ classification: null }, { classification: { not: 'pre_handover' } }],
 };
 
+/**
+ * M1-03 (D-135): staff see an order flagged "needs follow-up" (contact failures) under the same
+ * "With a failed attempt" sub-filter. Clients never: the flag is internal.
+ */
+export function failedAttemptOrFollowUpWhere(): Prisma.OmsOrderWhereInput {
+  return {
+    status: { in: OUT_FOR_DELIVERY_STATUSES },
+    OR: [{ carrierEvents: { some: FAILED_ATTEMPT_EVENT_WHERE } }, { followUpFlags: { some: { clearedAt: null } } }],
+  };
+}
+
+/** Client portal users (their lists never include the internal follow-up flag). */
+export function isClientPortalRole(role: string | null | undefined): boolean {
+  return role === 'client_admin' || role === 'client_staff';
+}
+
 /** Out for delivery orders with at least one failed-attempt movement entry (one `some` filter). */
 export function failedAttemptOrderWhere(): Prisma.OmsOrderWhereInput {
   return {

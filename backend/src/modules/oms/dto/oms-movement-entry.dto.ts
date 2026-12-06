@@ -15,3 +15,11 @@ export class AddMovementEntryDto {
   @MaxLength(500)
   comment?: string;
 }
+
+/** M1-03 (D-135): "Mark followed up" with an optional internal note (at most 500 characters). */
+export class MarkFollowedUpDto {
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  note?: string;
+}

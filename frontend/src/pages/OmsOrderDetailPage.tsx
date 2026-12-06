@@ -9,6 +9,7 @@ import { OmsChangeCarrierControl } from '../components/oms/OmsChangeCarrier';
 import { OmsOrderFormModal } from '../components/oms/OmsOrderFormModal';
 import { CreateOmsReturnModal } from '../components/oms/CreateOmsReturnModal';
 import { OmsOrderTrackingPanel } from '../components/oms/OmsOrderTrackingPanel';
+import { OmsFollowUpPanel } from '../components/oms/OmsFollowUpPanel';
 import { OmsShipmentMovementPanel } from '../components/oms/OmsShipmentMovementPanel';
 import { OmsCarrierEventsPanel } from '../components/oms/OmsCarrierEventsPanel';
 import { OmsStatusBadge } from '../components/oms/OmsStatusBadge';
@@ -20,7 +21,7 @@ import { TextField } from '../components/TextField';
 import { useToast } from '../components/ToastProvider';
 import { useAuth } from '../auth/AuthContext';
 import { hasFinanceLevel } from '../lib/finance-access';
-import { canAccessPath, canSeeMoney, isFixedReadOnlyRole } from '../lib/rbac';
+import { canAccessPath, canSeeMoney, isFixedReadOnlyRole, isReadOnlyRole } from '../lib/rbac';
 import { OmsEditShippingFeeModal } from '../components/oms/OmsEditShippingFeeModal';
 import { OmsCarrierCostModal } from '../components/oms/OmsCarrierCostModal';
 import { carrierCostLine, marginText } from '../lib/shipping-fee-rates';
@@ -555,6 +556,7 @@ export function OmsOrderDetailPage() {
           needsInformation={order.needsInformation}
           partiallyDelivered={order.partiallyDelivered}
           editedByClient={order.editedByClient}
+          needsFollowUp={Boolean(order.needsFollowUp)}
         />
         {order.rejectionReason ? (
           <span className="rounded-full bg-status-error-bg px-2 py-0.5 text-xs font-medium text-status-error-fg">
@@ -1064,6 +1066,14 @@ export function OmsOrderDetailPage() {
       </div>
 
       <OmsOrderTrackingPanel order={order} />
+
+      {/* M1-03 (D-135): contact failures reached the threshold. Staff only; read-only roles see it without the button. */}
+      <OmsFollowUpPanel
+        orderId={order.id}
+        flag={order.needsFollowUp}
+        canAct={!isReadOnlyRole(user?.role)}
+        onDone={invalidate}
+      />
 
       <OmsShipmentMovementPanel order={order} />
 

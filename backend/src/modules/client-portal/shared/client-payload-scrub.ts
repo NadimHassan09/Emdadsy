@@ -6,6 +6,9 @@
 const INTERNAL_KEY =
   /^(\w*carrierCost\w*|\w*carrier_cost\w*|\w*margin\w*|\w*profit\w*|emdadProfit\w*|shippingCost(Currency|Source)?|shippingQuoted(Price|Currency)|rawResultMeta|carrierShipments|internalNotes?|adminNotes?)$/i;
 
+/** M1-03 (D-135): staff-only follow-up events (flagged / cleared). */
+const INTERNAL_FOLLOW_UP_EVENT = /^order\.follow_up_/;
+
 /** FIN-0035: timeline events about EMDAD's cost side (carrier cost and its rate) are dropped whole. */
 const INTERNAL_EVENT = /carrier_?cost/i;
 
@@ -68,7 +71,9 @@ export function stripFailedAttemptComments<T>(value: T): T {
  */
 export function clientTimelineEvents<T>(value: T): T {
   if (!Array.isArray(value)) return value;
-  const cleaned = value.map((ev) => {
+  // M1-03 (D-135): the "needs follow-up" flag is internal: its events are dropped whole.
+  const visible = value.filter((ev) => !(isPlain(ev) && INTERNAL_FOLLOW_UP_EVENT.test(String(ev.eventType ?? ev.event_type ?? ''))));
+  const cleaned = visible.map((ev) => {
     if (!isPlain(ev)) return ev;
     const type = String(ev.eventType ?? ev.event_type ?? '');
     return type.startsWith('carrier.') ? { ...ev, payload: null } : ev;
