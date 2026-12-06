@@ -121,7 +121,7 @@ prune_artifacts() { # keeps the newest 10, every approved one of the last 5, and
   local keep live f sha
   live=$(basename "$(readlink -f /var/www/emdad-prod/current 2>/dev/null || echo none)")
   keep=$( { ls -1t "$ARTIFACTS"/*.tar.gz 2>/dev/null | head -n 10;
-            ls -1t "$ARTIFACTS"/*.approved 2>/dev/null | head -n 5 | sed 's/\.approved$/.tar.gz/'; } | sort -u)
+            ls -1t "$ARTIFACTS"/*.approved 2>/dev/null | head -n 5 | sed 's/\.approved$/.tar.gz/'; } | sort -u || true)
   for f in "$ARTIFACTS"/*.tar.gz; do
     [ -e "$f" ] || continue
     sha=$(basename "$f" .tar.gz)
@@ -249,7 +249,7 @@ prune_releases() {
       rm -rf "$d"
     fi
   done
-  ls -1t "$BACKUPS"/pre-*.dump 2>/dev/null | tail -n +$((KEEP_BACKUPS + 1)) | xargs -r rm -f
+  ls -1t "$BACKUPS"/pre-*.dump 2>/dev/null | tail -n +$((KEEP_BACKUPS + 1)) | xargs -r rm -f || true
   docker image prune -f >/dev/null 2>&1 || true
   docker builder prune -f --keep-storage 8GB >/dev/null 2>&1 || true
 }

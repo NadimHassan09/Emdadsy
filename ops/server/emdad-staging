@@ -138,14 +138,14 @@ status() {
   live=$(current_release)
   echo "live release: $([ -n "$live" ] && basename "$live" || echo none)"
   [ -n "$live" ] && cat "$live/RELEASE" 2>/dev/null
-  echo; echo "releases (newest first):"; ls -1t "$RELEASES" 2>/dev/null | sed 's/^/  /'
+  echo; echo "releases (newest first):"; ls -1t "$RELEASES" 2>/dev/null | sed 's/^/  /' || true
   echo; [ -n "$live" ] && dc "$live" ps
   echo; echo "last deploys:"; tail -n 10 "$LOG" 2>/dev/null | sed 's/^/  /'
-  echo; echo "database backups (newest first):"; ls -1t "$BACKUPS"/pre-*.dump 2>/dev/null | head -n 5 | sed 's/^/  /'
+  echo; echo "database backups (newest first):"; ls -1t "$BACKUPS"/pre-*.dump 2>/dev/null | head -n 5 | sed 's/^/  /' || true
   echo; echo "kept archives (newest first; * approved for production):"
   ls -1t "$ARTIFACTS"/*.tar.gz 2>/dev/null | head -n 10 | while read -r f; do
     s=$(basename "$f" .tar.gz); [ -f "$ARTIFACTS/$s.approved" ] && echo "  * $s" || echo "    $s"
-  done
+  done || true
   echo; echo "maintenance: $(maintenance_cmd status | tr '\n' ' ')"
 }
 
