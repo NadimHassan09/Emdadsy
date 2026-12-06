@@ -25,6 +25,8 @@ function roleLabel(role: UserListRow['role']): string {
     inventory_controller: 'Inventory controller',
     client_admin: 'Client admin',
     client_staff: 'Client staff',
+    oms_readonly: 'OMS read-only',
+    wms_readonly: 'WMS read-only',
   };
   return map[role] ?? role;
 }

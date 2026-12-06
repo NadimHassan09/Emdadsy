@@ -67,6 +67,9 @@ const INTERNAL_ROLES = new Set<AuthPrincipal['role']>([
   'finance',
   'viewer',
   'inventory_controller',
+  // M1-06 (D-136): fixed read-only roles are internal staff.
+  'oms_readonly',
+  'wms_readonly',
 ]);
 
 @Injectable()

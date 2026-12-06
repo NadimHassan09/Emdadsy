@@ -13,6 +13,7 @@ import {
 } from '@ds';
 import type { Tone } from '@ds';
 import { useAuth } from '../auth/AuthContext';
+import { isFixedReadOnlyRole } from '../lib/rbac';
 import { getReturnStatusOptions, getReturnStatusDisplay, RETURN_STATUS_TONE } from '../lib/oms-return-status';
 import { CompaniesApi } from '../api/companies';
 import { COD_STATUS_LABELS, type CodRecord, type CodRecordStatus, type OmsReturn } from '../api/oms';
@@ -762,6 +763,8 @@ export function OmsReturnsPage() {
   const { user } = useAuth();
   const canRollback =
     user?.role === 'super_admin' || user?.role === 'wh_manager' || user?.role === 'wh_operator';
+  // M1-06 (D-136 d): OMS read-only reads returns only (no export, scan, create or selection).
+  const isFixedReadOnly = isFixedReadOnlyRole(user?.role);
   const [rollbackTarget, setRollbackTarget] = useState<OmsReturn | null>(null);
 
   const statusOptions = useMemo(() => getReturnStatusOptions(isArabic), [isArabic]);
@@ -1034,6 +1037,8 @@ export function OmsReturnsPage() {
       ),
     },
   ];
+  // M1-06: the selection column only feeds bulk writes.
+  const visibleColumns = isFixedReadOnly ? columns.slice(1) : columns;
 
   const selectionCount = selectedIds.size;
 
@@ -1047,6 +1052,7 @@ export function OmsReturnsPage() {
       isArabic={isArabic}
       showSectionNav
       actions={
+        isFixedReadOnly ? undefined : (
         <div className="flex flex-wrap items-center gap-2">
           <Button
             variant="secondary"
@@ -1095,6 +1101,7 @@ export function OmsReturnsPage() {
             {isArabic ? 'مرتجع سريع' : 'Express Return'}
           </Button>
         </div>
+        )
       }
     >
       <ConfirmReturnByScanModal
@@ -1343,7 +1350,7 @@ export function OmsReturnsPage() {
       </AdvancedFilterSection>
 
       <DataTable
-        columns={columns}
+        columns={visibleColumns}
         rows={pagination.rows}
         rowKey={(row) => row.id}
         serverPagination={pagination.serverPagination}

@@ -23,6 +23,8 @@ import {
   outboundAdminPlanIsComplete,
 } from '../../lib/execution-plan';
 import { openOutboundInstructionsPdf } from '../../lib/order-instructions-print';
+import { useAuth } from '../../auth/AuthContext';
+import { canAccessPath } from '../../lib/rbac';
 import { invalidateWorkflowTasksInventory } from '../../lib/invalidate-wms-queries';
 import { taskDetailHref } from '../../lib/workflow-next-task';
 
@@ -85,6 +87,9 @@ function locationLabel(
 
 export function AdminOutboundOrderSummary({ order }: Props) {
   const toast = useToast();
+  // M1-06: WMS read-only cannot open OMS pages, so the linked OMS number is plain text.
+  const { user } = useAuth();
+  const canOpenOms = !user?.role || canAccessPath(user.role, '/orders/oms');
   const qc = useQueryClient();
   const mode = normalizeExecutionMode(order.executionMode);
   const isAdminMode = isAdminExecutionMode(order.executionMode);
@@ -389,12 +394,16 @@ export function AdminOutboundOrderSummary({ order }: Props) {
               <DetailRow
                 label="Linked OMS"
                 value={
-                  <Link
-                    to={`/orders/oms/${order.omsOrder.id}`}
-                    className="font-medium text-brand-700 hover:underline"
-                  >
-                    {order.omsOrder.orderNumber}
-                  </Link>
+                  canOpenOms ? (
+                    <Link
+                      to={`/orders/oms/${order.omsOrder.id}`}
+                      className="font-medium text-brand-700 hover:underline"
+                    >
+                      {order.omsOrder.orderNumber}
+                    </Link>
+                  ) : (
+                    <span className="font-medium">{order.omsOrder.orderNumber}</span>
+                  )
                 }
               />
             ) : null}

@@ -43,6 +43,7 @@ import { assertCalendarDateNotBeforeToday } from '../../common/utils/order-plann
 import { assertProductOrderableForOrders } from '../../common/utils/assert-product-orderable';
 import { assertProductsMeasured } from '../../common/finance/product-measurements';
 import { normalizeRecipientContact } from '../../common/validators/recipient-contact';
+import { isReadOnlyRole } from '../../common/auth/fixed-roles';
 import { RealtimeService } from '../realtime/realtime.service';
 import { adminOutboundListItem } from '../realtime/realtime-client.payload';
 import { BillingAccessService } from '../billing/billing-access.service';
@@ -1641,7 +1642,7 @@ export class OmsOrdersService {
         shipmentId: currentShipmentId,
         providerCode: providerCode || result.providerCode,
       });
-      const canAddEntry = MOVEMENT_ENTRY_ALLOWED_STATUSES.has(order.status) && user.role !== 'viewer';
+      const canAddEntry = MOVEMENT_ENTRY_ALLOWED_STATUSES.has(order.status) && !isReadOnlyRole(user.role);
       return {
         ...withRows,
         canAddEntry,

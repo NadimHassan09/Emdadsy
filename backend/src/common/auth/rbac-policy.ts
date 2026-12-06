@@ -27,6 +27,9 @@ export const ROLE_RANK: Record<UserRole, number> = {
   [UserRole.finance]: 60,
   [UserRole.viewer]: 55,
   [UserRole.inventory_controller]: 50,
+  /** M1-06 (D-136): fixed read-only roles; managers create them, they manage no one. */
+  [UserRole.oms_readonly]: 45,
+  [UserRole.wms_readonly]: 45,
   [UserRole.wh_operator]: 40,
   [UserRole.client_admin]: 30,
   [UserRole.client_staff]: 20,

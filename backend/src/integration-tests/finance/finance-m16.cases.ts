@@ -26,6 +26,7 @@ import { AllExceptionsFilter } from '../../common/filters/all-exceptions.filter'
 import { ResponseInterceptor } from '../../common/interceptors/response.interceptor';
 
 import { m105Cases } from './finance-m1-05.cases';
+import { m106Cases } from './finance-m1-06.cases';
 
 type Case = { name: string; run: () => Promise<void> };
 
@@ -784,6 +785,16 @@ export function m16Cases(prisma: PrismaClient): Case[] {
       issueAndSettle,
       assertBothPortals,
       orderLines,
+      companyOf: (w) => w.companyId,
+      productOf: (w) => w.productId,
+    }),
+    // M1-06 (D-132, D-136): fixed read-only roles and hidden money fields, on the same booted application.
+    ...m106Cases<World>(prisma, {
+      inWorld,
+      dispatched,
+      build,
+      raw,
+      admin: (method, url, body) => admin(method, url, body),
       companyOf: (w) => w.companyId,
       productOf: (w) => w.productId,
     }),

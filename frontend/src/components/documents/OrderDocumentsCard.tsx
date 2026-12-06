@@ -8,6 +8,8 @@ import {
   DocumentsApi,
 } from '../../api/documents';
 import { WorkflowsApi } from '../../api/workflows';
+import { useAuth } from '../../auth/AuthContext';
+import { isFixedReadOnlyRole } from '../../lib/rbac';
 import { Button } from '../Button';
 import { FilterPanel } from '../FilterPanel';
 import { useToast } from '../ToastProvider';
@@ -51,6 +53,9 @@ export function OrderDocumentsCard({
   const toast = useToast();
   const qc = useQueryClient();
   const [busy, setBusy] = useState<string | null>(null);
+  // M1-06 (D-136 d): creating a document is a write; the fixed read-only roles only open existing ones.
+  const { user } = useAuth();
+  const canCreate = !isFixedReadOnlyRole(user?.role);
 
   const t = (en: string, ar: string) => (isArabic ? ar : en);
   const queryKey = ['documents', referenceType, referenceId];
@@ -195,6 +200,7 @@ export function OrderDocumentsCard({
             {LANGS.map((lang) => {
               const existing = row.byLang.get(lang);
               const busyKey = `${row.type}:${row.taskId}:${lang}`;
+              if (!existing && !canCreate) return null;
               return (
                 <Button
                   key={lang}

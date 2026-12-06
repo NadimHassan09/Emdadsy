@@ -1,3 +1,4 @@
+import { entityDefForRole } from './reporting-money';
 import { BadRequestException, ForbiddenException, Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 
@@ -126,7 +127,10 @@ export class ReportingQueryService {
       dateTo?: string;
     },
   ): Promise<ReportingQueryResult> {
-    const { spec, entityDef } = validateReportingQuerySpec(rawSpec);
+    const validated = validateReportingQuerySpec(rawSpec);
+    const spec = validated.spec;
+    // M1-06 (D-136 f): money-hidden roles get no money entity and no money field.
+    const entityDef = entityDefForRole(user.role, spec, validated.entityDef);
 
     // 1. Resolve strict tenant company scope (non-global users can NEVER escape their companyId)
     const requestedCompanyFromFilters = spec.filters?.find(

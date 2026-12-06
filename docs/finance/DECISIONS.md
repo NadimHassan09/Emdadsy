@@ -1478,3 +1478,61 @@ Rules:
   (also used by the row menus) loads the order and refuses with the reason. The existing bulk
   express return is not changed here.
 - Approved by / date: owner, 2026-12-05 (Q1 A).
+
+## D-136 Fixed read-only roles and hidden money fields: how it is built (M1-06; D-132, D-007, D-019)
+- Status: approved
+- Date proposed: 2026-12-06
+- Context: D-132; the owner's answer "Q2 A" on 2026-12-05 (money hidden from the two new roles and
+  inventory_controller; wh_operator keeps COD and order totals; viewer keeps finance read; finance
+  writers stay super_admin, wh_manager and finance).
+- Decision:
+  (a) Two new fixed roles, as new values of the user role: oms_readonly ("OMS read-only") and
+  wms_readonly ("WMS read-only"). They are not mapped onto viewer, so they never inherit viewer's
+  finance read. viewer is unchanged.
+  (b) Role-by-action matrix (enforced in the API by global guards, not per controller):
+
+  | Role                 | Writes | Areas it can read                                   | Money fields |
+  |----------------------|--------|-----------------------------------------------------|--------------|
+  | super_admin          | yes    | all                                                 | shown        |
+  | wh_manager           | yes    | all                                                 | shown        |
+  | finance              | yes    | as today                                            | shown        |
+  | viewer               | no     | as today (finance read kept)                        | shown        |
+  | wh_operator          | yes    | as today (COD read and order totals kept)           | shown        |
+  | inventory_controller | as today | as today, minus every money export                | removed      |
+  | oms_readonly         | no     | OMS orders, batches, returns, OMS dashboard         | removed      |
+  | wms_readonly         | no     | inbound, outbound, inventory, products, locations,  | removed      |
+  |                      |        | tasks, cycle counts, WMS returns, adjustments       |              |
+
+  Both new roles also read: their own sign-in (auth), notifications, realtime, the main dashboard,
+  the client list (companies) and warehouses. Everything else is refused with 403: finance,
+  settlements, COD, billing, users, settings, backups, audit logs, reports and AI reports, forms,
+  contracts, shipping fee rates and FX.
+  (c) Writes: the global read-only guard now covers viewer, oms_readonly and wms_readonly (sign-out
+  and session refresh stay allowed).
+  (d) Money fields: a global response filter removes them from every JSON response for oms_readonly,
+  wms_readonly and inventory_controller: COD amounts and every COD field, fees, costs, prices
+  (unit price, line total, subtotal, the order total), margins, revenue, balances, rates, invoices,
+  settlements and payouts. It works on field names, at any depth (the order total is removed only
+  inside an order, so page counts stay). File exports cannot be filtered field by field, so every
+  export is refused for these three roles, except the stock and ledger exports, which carry no
+  money.
+  (e) Finance access rules (D-007, D-019, finance-level.guard.ts) are unchanged: the new roles are in
+  no finance level, so finance endpoints already refuse them.
+  (f) AI reports: inventory_controller keeps AI reports, but the money entities (COD records,
+  invoices) and every money field are removed from what it can query, list or export. The new roles
+  have no AI reports.
+  (g) The custom roles page and its menu entry are hidden in the admin portal. The custom role
+  tables, their data and the API stay; nothing reads their permissions (as before).
+  (h) The database check chk_user_company_role is replaced by a migration: every internal role
+  (including viewer, inventory_controller and the two new roles) has no client company; client
+  roles must have one. The migration can run twice.
+  (i) The admin portal shows each role only the matching menus, and hides write buttons and money
+  columns for these roles. The API rule is the protection; the screens only follow it.
+  (j) On the demo there are 0 inventory_controller users today (the old check blocked creating
+  them), so removing money from that role changes nothing for existing accounts.
+  (k) Money areas are refused as a whole to the three money-hidden roles (billing, COD, finance,
+  client finance pages, shipping fee rates, FX rates, carrier rates and carrier costs), not only
+  field filtered. finance/features (the menu flag, no money) stays open to every signed-in role.
+  (l) The two database role checks fn_is_internal_role() and fn_finance_is_internal_role() list all
+  8 internal roles (they listed fewer, so viewer and inventory_controller could miss rows under
+  RLS). The second one must always equal INTERNAL_ROLES in tenant-rls.ts (D-030).

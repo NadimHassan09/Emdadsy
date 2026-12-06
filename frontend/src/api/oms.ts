@@ -78,12 +78,13 @@ export type OmsWaybillData = {
     name: string;
     hub: string;
   };
+  /** M1-06 (D-136 d): the amounts are missing for the roles whose API carries no money. */
   financials: {
-    codAmount: number;
+    codAmount?: number;
     currency: string;
-    shippingFee: number;
+    shippingFee?: number;
     paymentMethod: string;
-    total: number;
+    total?: number;
   };
   items: Array<{
     id: string;

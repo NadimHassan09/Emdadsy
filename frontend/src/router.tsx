@@ -136,7 +136,6 @@ const SettlementDetailPage      = lazyPage(() => import('./pages/finance/Settlem
 const SettlementPrintPage       = lazyPage(() => import('./pages/finance/SettlementPrintPage'), 'SettlementPrintPage');
 const FinanceDashboardPage      = lazyPage(() => import('./pages/finance/FinanceDashboardPage'), 'FinanceDashboardPage');
 const EligibleItemsPage         = lazyPage(() => import('./pages/finance/EligibleItemsPage'), 'EligibleItemsPage');
-const CustomRolesPage           = lazyPage(() => import('./pages/settings/CustomRolesPage'), 'CustomRolesPage');
 
 /** Data router required for `useBlocker` (task execution exit guard). */
 export const router = createBrowserRouter([
@@ -242,7 +241,8 @@ export const router = createBrowserRouter([
       { path: 'finance/settlements/:id/print', element: <SettlementPrintPage /> },
       { path: 'finance/settlements/:id', element: <SettlementDetailPage /> },
       { path: 'finance/eligibility', element: <EligibleItemsPage /> },
-      { path: 'users/custom-roles', element: <CustomRolesPage /> },
+      // M1-06 (D-132, D-136 g): the custom roles page is hidden (its permissions are enforced nowhere).
+      { path: 'users/custom-roles', element: <Navigate to="/users/warehouse_users" replace /> },
       { path: 'billing', element: <Navigate to="/billing/dashboard" replace /> },
       { path: 'billing/dashboard', element: <LegacyMoneyRoute><BillingDashboardPage /></LegacyMoneyRoute> },
       { path: 'billing/plans', element: <BillingPlansPage /> },

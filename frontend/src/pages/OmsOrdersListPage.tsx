@@ -23,7 +23,7 @@ import { OmsSingleShippingModal } from '../components/oms/OmsSingleShippingModal
 import { BulkActionResultModal } from '../components/oms/BulkActionResultModal';
 import { BulkShippingProcessingModal } from '../components/shipping/BulkShippingProcessingModal';
 import { OmsEditShippingFeeModal } from '../components/oms/OmsEditShippingFeeModal';
-import { isViewerRole } from '../lib/rbac';
+import { canSeeMoney, isFixedReadOnlyRole, isViewerRole } from '../lib/rbac';
 import { useAuth } from '../auth/AuthContext';
 import { ConfirmModal } from '../components/ConfirmModal';
 import { Column, DataTable } from '../components/DataTable';
@@ -417,6 +417,9 @@ export function OmsOrdersListPage() {
   // ─── Bulk state ─────────────────────────────────────────────────────────────
   const { user } = useAuth();
   const isViewer = isViewerRole(user?.role);
+  // M1-06 (D-136 d): no Total column for the roles whose API carries no money.
+  const showMoney = canSeeMoney(user?.role);
+  const isFixedReadOnly = isFixedReadOnlyRole(user?.role);
   const canEditShippingFee =
     !user ||
     user?.role === 'super_admin' ||
@@ -1258,15 +1261,18 @@ export function OmsOrdersListPage() {
           {isArabic ? 'استيراد' : 'Import'}
         </Button>
       )}
-      <Button
-        variant="secondary"
-        size="md"
-        loading={exporting}
-        disabled={exporting}
-        onClick={() => setExportOpen(true)}
-      >
-        {isArabic ? 'تصدير CSV' : 'Export CSV'}
-      </Button>
+      {/* M1-06 (D-136 d): the API refuses exports to the fixed read-only roles. */}
+      {!isFixedReadOnly && (
+        <Button
+          variant="secondary"
+          size="md"
+          loading={exporting}
+          disabled={exporting}
+          onClick={() => setExportOpen(true)}
+        >
+          {isArabic ? 'تصدير CSV' : 'Export CSV'}
+        </Button>
+      )}
       {!isViewer && (
         <Button
           variant="primary"
@@ -1350,11 +1356,15 @@ export function OmsOrdersListPage() {
         />
       ),
     },
-    {
-      header: isArabic ? 'الإجمالي' : 'Total',
-      accessor: (row) =>
-        row.total ? `${row.total}${row.currency ? ` ${row.currency}` : ''}` : '—',
-    },
+    ...(showMoney
+      ? [
+          {
+            header: isArabic ? 'الإجمالي' : 'Total',
+            accessor: (row: OmsOrderListItem) =>
+              row.total ? `${row.total}${row.currency ? ` ${row.currency}` : ''}` : '—',
+          },
+        ]
+      : []),
     {
       header: isArabic ? 'الحالة' : 'Status',
       accessor: (row) => (
@@ -1872,7 +1882,9 @@ export function OmsOrdersListPage() {
         }}
       />
 
-      <div className="flex flex-wrap items-center gap-2 rounded-xl border border-border-subtle bg-surface px-3 py-2">
+      {/* M1-06 (D-136 d): status changes by QR are writes; hidden for the fixed read-only roles. */}
+      {!isFixedReadOnly && (
+      <div data-testid="oms-qr-status-actions" className="flex flex-wrap items-center gap-2 rounded-xl border border-border-subtle bg-surface px-3 py-2">
         <Button
           type="button"
           variant="secondary"
@@ -1939,6 +1951,7 @@ export function OmsOrdersListPage() {
             : 'Choose an action, then scan the order waybill. Only the next valid transition for the current status is allowed.'}
         </span>
       </div>
+      )}
 
       {/* ─── Selected Orders Bulk Quick Actions Toolbar (under status navbar) ─── */}
       {selectedIds.size > 0 && (
@@ -2379,7 +2392,10 @@ export function OmsOrdersListPage() {
         </div>
       ) : null}
       <DataTable
-        columns={columns}
+        columns={
+          // M1-06 (D-136 c): the fixed read-only roles get no row selection and no row actions (they write).
+          isFixedReadOnly ? columns.filter((_, i) => i !== 0 && i !== columns.length - 1) : columns
+        }
         rows={
           groupByKey === 'none'
             ? pagination.rows

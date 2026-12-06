@@ -17,7 +17,10 @@ export type CreateSystemRoleUi =
   | 'worker'
   | 'accountant'
   | 'viewer'
-  | 'inventory';
+  | 'inventory'
+  /** M1-06 (D-136): fixed read-only roles. */
+  | 'oms_readonly'
+  | 'wms_readonly';
 
 export class CreateUserDto {
   @IsIn(['system', 'client'])
@@ -51,7 +54,7 @@ export class CreateUserDto {
   clientRole!: 'client_admin' | 'client_staff';
 
   @ValidateIf((o: CreateUserDto) => o.kind === 'system')
-  @IsIn(['super_admin', 'admin', 'worker', 'accountant', 'viewer', 'inventory'])
+  @IsIn(['super_admin', 'admin', 'worker', 'accountant', 'viewer', 'inventory', 'oms_readonly', 'wms_readonly'])
   systemRole!: CreateSystemRoleUi;
 
   /**

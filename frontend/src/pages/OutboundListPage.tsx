@@ -43,7 +43,7 @@ import {
 import { buildOutboundListParams } from '../lib/outbound-list-params';
 import { invalidateWorkflowTasksInventory } from '../lib/invalidate-wms-queries';
 import { companyFilterComboboxOptions } from '../lib/company-filter-options';
-import { canAccessInternalTransfer, isViewerRole } from '../lib/rbac';
+import { canAccessInternalTransfer, canSeeMoney, isViewerRole } from '../lib/rbac';
 import { useCachedState } from '../hooks/useCachedState';
 
 type OutListDraft = {
@@ -507,15 +507,18 @@ export function OutboundListPage() {
           {t('Import')}
         </DsButton>
       )}
-      <DsButton
-        variant="secondary"
-        size="md"
-        loading={exporting}
-        disabled={exporting}
-        onClick={() => setExportOpen(true)}
-      >
-        {t('Export')}
-      </DsButton>
+      {/* M1-06 (D-136 d): the outbound export can carry money; the API refuses it to these roles. */}
+      {canSeeMoney(user?.role) && (
+        <DsButton
+          variant="secondary"
+          size="md"
+          loading={exporting}
+          disabled={exporting}
+          onClick={() => setExportOpen(true)}
+        >
+          {t('Export')}
+        </DsButton>
+      )}
       {!isViewer && (
         <DsButton
           variant="primary"
