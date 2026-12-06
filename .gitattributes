@@ -6,3 +6,6 @@
 Dockerfile text eol=lf
 *.conf.template text eol=lf
 *.sql text eol=lf
+
+# Server release commands run on Linux (ops/server/README.md).
+ops/server/** text eol=lf

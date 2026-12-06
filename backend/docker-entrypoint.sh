@@ -15,8 +15,16 @@ fi
 : "${REDIS_ENABLED:=false}"
 export REDIS_ENABLED
 
-echo "[entrypoint] Applying database migrations newer than the database (prisma migrate deploy)..."
-npx --no-install prisma migrate deploy
+# MIGRATE_ON_START=true (the default, for local Docker): apply new migrations at every start.
+# Servers set it to false: there the release command applies migrations once, explicitly, right
+# after a verified backup. Otherwise a crash restart or a reboot would migrate outside any backup,
+# and a failed migration (Prisma P3009) would stop even the previous release from starting.
+if [ "${MIGRATE_ON_START:-true}" = "true" ]; then
+  echo "[entrypoint] Applying database migrations newer than the database (prisma migrate deploy)..."
+  npx --no-install prisma migrate deploy
+else
+  echo "[entrypoint] MIGRATE_ON_START=${MIGRATE_ON_START}: not migrating (the release command does it)."
+fi
 
 if [ "${SEED_DEMO_DATA:-false}" = "true" ]; then
   if [ "${NODE_ENV:-production}" = "production" ]; then
