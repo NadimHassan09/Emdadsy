@@ -46,7 +46,7 @@ import { OmsOrderDeletionService } from './oms-order-deletion.service';
 import { OmsBulkService } from './oms-bulk.service';
 import { BulkApproveOmsOrdersDto } from './dto/bulk-approve-oms-orders.dto';
 import { BulkRecordFailedAttemptDto, RecordFailedAttemptDto } from './dto/oms-failed-attempt.dto';
-import { AddMovementEntryDto } from './dto/oms-movement-entry.dto';
+import { AddMovementEntryDto, MarkFollowedUpDto } from './dto/oms-movement-entry.dto';
 import {
   BulkCancelOmsOrdersDto,
   CancelOmsOrderDto,
@@ -100,7 +100,8 @@ export class OmsController {
 
   @Get('orders')
   list(@CurrentUser() user: AuthPrincipal, @Query() query: ListOmsOrdersQueryDto) {
-    return this.orders.list(user, query);
+    // M1-03 (D-135): the staff list carries the "needs follow-up" flag.
+    return this.orders.listForStaff(user, query);
   }
 
   /** Status-card and operational-stage counts. Must stay ahead of orders/:id. */
@@ -408,7 +409,8 @@ export class OmsController {
     @CurrentUser() user: AuthPrincipal,
     @Param('id', ParseUuidLoosePipe) id: string,
   ) {
-    return this.orders.findById(id, user);
+    // M1-03 (D-135): the staff order page carries the "needs follow-up" flag.
+    return this.orders.findByIdForStaff(id, user);
   }
 
   @Get('orders/:id/traceability')
@@ -577,6 +579,16 @@ export class OmsController {
     @Body() dto: RecordFailedAttemptDto = {},
   ) {
     return this.orders.markFailedDelivery(id, user, dto?.comment);
+  }
+
+  /** M1-03 (D-135): "Mark followed up" clears the open "needs follow-up" flag (audited). No status change. */
+  @Post('orders/:id/follow-up/mark-followed-up')
+  markFollowedUp(
+    @CurrentUser() user: AuthPrincipal,
+    @Param('id', ParseUuidLoosePipe) id: string,
+    @Body() dto: MarkFollowedUpDto,
+  ) {
+    return this.orders.markFollowedUp(id, user, dto?.note ?? null);
   }
 
   /**

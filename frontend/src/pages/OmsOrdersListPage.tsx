@@ -1364,6 +1364,7 @@ export function OmsOrdersListPage() {
           needsInformation={row.needsInformation}
           partiallyDelivered={row.partiallyDelivered}
           editedByClient={row.editedByClient}
+          needsFollowUp={Boolean(row.needsFollowUp)}
         />
       ),
     },

@@ -191,6 +191,9 @@ const BABEL_TEXT_RULES: Array<{ code: BabelCode; phrases: string[] }> = [
 /** A DeliveryContact that failed or postponed is not the approved "agreed on a time" label. */
 const CONTACT_FAILURE_PHRASES = ['لم يتم الرد', 'فشل', 'غير متاح', 'تاجيل', 'مغلق', 'لا يرد', 'تعذر'];
 
+/** The phrase of CONTACT_FAILURE_PHRASES that means "postponed" (M1-03: a reset, not a failure). */
+const POSTPONED_CONTACT_PHRASE = 'تاجيل';
+
 function babelCodeFrom(raw: string, text: string): BabelCode | null {
   const key = raw.replace(/[\s_-]+/g, '').toLowerCase();
   if (key && BABEL_CODE_ALIASES[key]) return BABEL_CODE_ALIASES[key];
@@ -235,6 +238,27 @@ export function inferNormalizedStatus(
   if (text.includes('ملغ') || text.includes('الغاء')) return 'cancelled';
   if (text.includes('نقل') || text.includes('وصلت')) return 'in_transit';
   return 'unknown';
+}
+
+/**
+ * M1-03 (D-135): the outcome of a Babel "delivery contact" event, from the same code matcher and the
+ * same CONTACT_FAILURE_PHRASES the label uses (no second text matcher). A contact that was postponed is
+ * a reset; one that failed (no answer, phone off, unreachable) is a contact failure; an agreed time is
+ * neither. Every other event returns null.
+ */
+export function deliveryContactOutcome(
+  providerCode: string | null | undefined,
+  rawStatusOrCode: string | null | undefined,
+  rawText?: string | null,
+): 'failure' | 'postponed' | null {
+  if ((providerCode ?? '').toUpperCase() !== BABEL_EXPRESS_CODE) return null;
+  const raw = (rawStatusOrCode ?? '').trim();
+  const text = (rawText ?? '').trim();
+  if (babelCodeFrom(raw, text) !== 'DeliveryContact') return null;
+  const normalizedText = normalizeArabic(`${raw} ${text}`);
+  if (normalizedText.includes(POSTPONED_CONTACT_PHRASE)) return 'postponed';
+  if (CONTACT_FAILURE_PHRASES.some((p) => normalizedText.includes(p))) return 'failure';
+  return null;
 }
 
 /**

@@ -2142,6 +2142,8 @@ model OmsOrder {
   batchMemberships  OmsBatchOrder[]
   sourceAllocations InboundSourceAllocation[]
   carrierEvents     CarrierShipmentEvent[]
+  /// M1-03 (D-135): "needs follow-up" flags from contact failures. Never the status.
+  followUpFlags     OmsOrderFollowUpFlag[]
 
   @@index([companyId, createdAt(sort: Desc)], map: "idx_oms_orders_created")
   @@index([companyId, status], map: "idx_oms_orders_status")
@@ -3675,4 +3677,27 @@ model AiReportChatSession {
 
   @@index([userId, updatedAt], map: "idx_ai_report_chat_sessions_user_updated")
   @@map("ai_report_chat_sessions")
+}
+
+/// M1-03 (D-128, D-135): an order flagged "needs follow-up" after N contact failures on its active
+/// shipment. Separate from the order status (nothing here changes it). At most one open flag per order
+/// (partial unique index in the migration). Clearing is kept on the row: who, when and why (audited).
+model OmsOrderFollowUpFlag {
+  id                String    @id @default(uuid()) @db.Uuid
+  omsOrderId        String    @map("oms_order_id") @db.Uuid
+  companyId         String    @map("company_id") @db.Uuid
+  carrierShipmentId String?   @map("carrier_shipment_id") @db.Uuid
+  failureCount      Int       @map("failure_count")
+  threshold         Int
+  flaggedAt         DateTime  @default(now()) @map("flagged_at") @db.Timestamptz(6)
+  clearedAt         DateTime? @map("cleared_at") @db.Timestamptz(6)
+  clearedBy         String?   @map("cleared_by") @db.Uuid
+  /// followed_up | postponed | delivered | return_started | status_changed
+  clearReason       String?   @map("clear_reason") @db.VarChar(32)
+  clearNote         String?   @map("clear_note")
+
+  omsOrder OmsOrder @relation(fields: [omsOrderId], references: [id], onDelete: Cascade)
+
+  @@index([omsOrderId, flaggedAt(sort: Desc)], map: "idx_oms_follow_up_flags_order")
+  @@map("oms_order_follow_up_flags")
 }

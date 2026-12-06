@@ -75,7 +75,16 @@ import {
 import { ListOmsOrdersQueryDto } from './dto/list-oms-orders-query.dto';
 import { appendOmsOrderFieldFilters } from './oms-orders-list-filters.util';
 import { buildOmsOrderDateWhere } from './oms-order-status-filter.util';
-import { failedAttemptOrderWhere } from './oms-failed-attempt-filter';
+import {
+  failedAttemptOrFollowUpWhere,
+  failedAttemptOrderWhere,
+  isClientPortalRole,
+} from './oms-failed-attempt-filter';
+import {
+  evaluateContactFailureFollowUp,
+  markOrderFollowedUp,
+  pushFollowUpNotifications,
+} from '../shipping/contact-failure-follow-up.db';
 import {
   buildOperationalStageWhere,
   OMS_LIST_STATUS_EXPANSIONS,
@@ -387,7 +396,8 @@ export class OmsOrdersService {
     }
     // M1-01 (D-127): "With a failed attempt" sub-filter, derived from the movement log.
     if (query.failedAttempt) {
-      andParts.push(failedAttemptOrderWhere());
+      // M1-03 (D-135): staff also see orders flagged "needs follow-up"; clients never see the flag.
+      andParts.push(isClientPortalRole(user.role) ? failedAttemptOrderWhere() : failedAttemptOrFollowUpWhere());
     }
     if (query.storeChannel?.trim()) {
       where.storeChannel = { contains: query.storeChannel.trim(), mode: 'insensitive' };
@@ -454,7 +464,9 @@ export class OmsOrdersService {
 
       // M1-01 (D-127): the "With a failed attempt" sub-count of the Out for delivery card.
       byStatus.out_for_delivery_failed_attempt = await tx.omsOrder.count({
-        where: { AND: [where, failedAttemptOrderWhere()] },
+        where: {
+          AND: [where, isClientPortalRole(user.role) ? failedAttemptOrderWhere() : failedAttemptOrFollowUpWhere()],
+        },
       });
 
       return { total, byStatus, stages };
@@ -1437,6 +1449,7 @@ export class OmsOrdersService {
     const label = staffMovementLabel(input.labelKey)!;
     const note = input.comment?.trim().slice(0, 500) || null;
 
+    let newlyFlagged = false;
     await withTenantRls(this.prisma, user, async (tx) => {
       await recordMovementEntryInTx(tx, {
         omsOrderId: existing.id,
@@ -1449,6 +1462,10 @@ export class OmsOrdersService {
         sourceType: 'staff',
         actorId: user.id,
       });
+      // M1-03 (D-135): a contact failure may reach N (flag + notification) or a postponement may clear
+      // the flag. Never changes the status.
+      const followUp = await evaluateContactFailureFollowUp(tx, existing.id);
+      newlyFlagged = followUp.flagged;
       await this.events.record(tx, {
         omsOrderId: existing.id,
         outboundOrderId: existing.outboundOrderId ?? undefined,
@@ -1465,9 +1482,55 @@ export class OmsOrdersService {
       });
     });
     this.emitOms('order.movement_entry', existing.companyId, existing.id, existing.status);
+    if (newlyFlagged) {
+      await pushFollowUpNotifications(this.prisma as unknown as Prisma.TransactionClient, this.realtime, existing.id);
+    }
 
     const refreshed = await this.resolveOrder(id, user);
     return serializeOmsOrder(refreshed);
+  }
+
+  /** M1-03 (D-135): the open "needs follow-up" flag of each order (staff views only). */
+  async followUpFlagsFor(orderIds: string[]) {
+    const map = new Map<string, { flaggedAt: Date; failureCount: number; threshold: number }>();
+    if (orderIds.length === 0) return map;
+    const rows = await this.prisma.omsOrderFollowUpFlag.findMany({
+      where: { omsOrderId: { in: orderIds }, clearedAt: null },
+      select: { omsOrderId: true, flaggedAt: true, failureCount: true, threshold: true },
+    });
+    for (const r of rows) map.set(r.omsOrderId, { flaggedAt: r.flaggedAt, failureCount: r.failureCount, threshold: r.threshold });
+    return map;
+  }
+
+  /** The staff order list: list() plus the "needs follow-up" flag. The client portal uses list(). */
+  async listForStaff(user: AuthPrincipal, query: ListOmsOrdersQueryDto) {
+    const page = await this.list(user, query);
+    const flags = await this.followUpFlagsFor(page.items.map((o) => o.id));
+    return { ...page, items: page.items.map((o) => ({ ...o, needsFollowUp: flags.get(o.id) ?? null })) };
+  }
+
+  /** The staff order page: findById() plus the "needs follow-up" flag. The client portal uses findById(). */
+  async findByIdForStaff(id: string, user: AuthPrincipal) {
+    const order = await this.findById(id, user);
+    const flags = await this.followUpFlagsFor([order.id]);
+    return { ...order, needsFollowUp: flags.get(order.id) ?? null };
+  }
+
+  /** M1-03 (D-135): staff clear the open flag after following up. Audited; the status never changes. */
+  async markFollowedUp(id: string, user: AuthPrincipal, note?: string | null) {
+    const existing = await this.resolveOrder(id, user);
+    const result = await withTenantRls(this.prisma, user, (tx) =>
+      markOrderFollowedUp(tx, {
+        omsOrderId: existing.id,
+        companyId: existing.companyId,
+        actorId: user.id,
+        actorEmail: user.email ?? null,
+        note,
+      }),
+    );
+    if (!result.cleared) throw new InvalidStateException('This order has no open follow-up flag.');
+    this.emitOms('order.follow_up_cleared', existing.companyId, existing.id, existing.status);
+    return this.findByIdForStaff(existing.id, user);
   }
 
   async markCompleted(_id: string, _user: AuthPrincipal) {
