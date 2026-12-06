@@ -187,8 +187,8 @@ data_check() {
   done < <(comm -23 <(grep '^col ' "$before" | sort) <(grep '^col ' "$after" | sort))
   while read -r t b a; do
     [ "$t" = _prisma_migrations ] && continue
-    if [ "$a" = NEW ]; then echo "  new table $t"; continue; fi
-    if [ "$b" = NEW ]; then echo "  MISSING table after migrating: $t"; bad=1; continue; fi
+    if [ "$a" = NEW ]; then echo "  MISSING table after migrating: $t"; bad=1; continue; fi
+    if [ "$b" = NEW ]; then echo "  new table $t"; continue; fi
     if [ "$a" -lt "$b" ]; then
       echo "  FEWER ROWS: $t $b -> $a"
       [ "$allow" = allow-row-decrease ] || bad=1
