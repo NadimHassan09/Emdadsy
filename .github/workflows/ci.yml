@@ -45,6 +45,8 @@ jobs:
           fetch-depth: 0
       - name: Migration guard (existing migrations untouched, no destructive SQL, order)
         run: bash .github/scripts/check-migrations.sh "${{ github.event.pull_request.base.sha }}"
+      - name: Release data check (no table, column or row lost) self-tests
+        run: bash ops/server/tests/data-check.test.sh
 
   finance-tree:
     name: Finance problem tree (validator + self-tests)
