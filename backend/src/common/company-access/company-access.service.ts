@@ -21,6 +21,9 @@ const GLOBAL_TENANT_ROLES = new Set<UserRole>([
   UserRole.finance,
   UserRole.viewer,
   UserRole.inventory_controller,
+  /** M1-06 (D-136): the fixed read-only roles see every client (names, phones, addresses; D-132). */
+  UserRole.oms_readonly,
+  UserRole.wms_readonly,
 ]);
 
 @Injectable()

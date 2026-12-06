@@ -31,6 +31,8 @@ import {
   type OmsOrderDateMode,
 } from '../lib/m1-08-dashboards';
 import { useDashboardIsArabic } from '../components/dashboard/dashboard-i18n';
+import { useAuth } from '../auth/AuthContext';
+import { canSeeMoney, isFixedReadOnlyRole } from '../lib/rbac';
 
 type DateRangePreset = 'this_month' | 'last_7_days' | 'last_month' | 'custom';
 
@@ -378,8 +380,11 @@ function StatusCell({
 
 function OrdersTrendChart({
   days,
+  showRevenue = true,
 }: {
   days: Array<{ day: string; count: number; revenue: number }>;
+  /** M1-06 (D-136 d): false for the roles whose API carries no money. */
+  showRevenue?: boolean;
 }): ReactElement {
   if (days.length === 0) {
     return <p className="py-10 text-center text-sm text-text-muted">No trend data yet.</p>;
@@ -409,6 +414,7 @@ function OrdersTrendChart({
             allowDecimals={false}
             width={36}
           />
+          {showRevenue ? (
           <YAxis
             yAxisId="revenue"
             orientation="right"
@@ -417,6 +423,7 @@ function OrdersTrendChart({
             axisLine={false}
             width={48}
           />
+          ) : null}
           <Tooltip
             cursor={{ stroke: '#94a3b8', strokeDasharray: '4 4' }}
             contentStyle={{
@@ -454,16 +461,18 @@ function OrdersTrendChart({
             dot={{ r: 4, fill: '#16a34a', strokeWidth: 0 }}
             activeDot={{ r: 6, strokeWidth: 2, stroke: '#fff' }}
           />
-          <Line
-            yAxisId="revenue"
-            type="monotone"
-            dataKey="revenue"
-            name="revenue"
-            stroke="#3b82f6"
-            strokeWidth={2.5}
-            dot={{ r: 4, fill: '#3b82f6', strokeWidth: 0 }}
-            activeDot={{ r: 6, strokeWidth: 2, stroke: '#fff' }}
-          />
+          {showRevenue ? (
+            <Line
+              yAxisId="revenue"
+              type="monotone"
+              dataKey="revenue"
+              name="revenue"
+              stroke="#3b82f6"
+              strokeWidth={2.5}
+              dot={{ r: 4, fill: '#3b82f6', strokeWidth: 0 }}
+              activeDot={{ r: 6, strokeWidth: 2, stroke: '#fff' }}
+            />
+          ) : null}
         </LineChart>
       </ResponsiveContainer>
     </div>
@@ -485,6 +494,9 @@ const AVATAR_TONES = [
 
 export function OmsDashboardPage() {
   const isArabic = useDashboardIsArabic();
+  const { user } = useAuth();
+  // M1-06 (D-136 d): no revenue or COD tiles for the roles whose API carries no money.
+  const showMoney = canSeeMoney(user?.role);
   const initialRange = datesForPreset('this_month');
   const [rangePreset, setRangePreset] = useState<DateRangePreset>('this_month');
   const [dateMode, setDateMode] = useState<OmsOrderDateMode>('created');
@@ -526,13 +538,16 @@ export function OmsDashboardPage() {
 
   const headerActions = (
     <div className="flex flex-wrap items-center gap-2">
-      <Link
-        to="/orders/oms/new"
-        className="inline-flex items-center gap-1.5 rounded-lg bg-brand-600 px-3 py-2 text-sm font-medium text-white transition hover:bg-brand-700"
-      >
-        <i className="fa-solid fa-plus text-xs" aria-hidden />
-        {isArabic ? 'طلب OMS جديد' : 'New OMS Order'}
-      </Link>
+      {/* M1-06 (D-136 d): no new order for the fixed read-only roles. */}
+      {!isFixedReadOnlyRole(user?.role) && (
+        <Link
+          to="/orders/oms/new"
+          className="inline-flex items-center gap-1.5 rounded-lg bg-brand-600 px-3 py-2 text-sm font-medium text-white transition hover:bg-brand-700"
+        >
+          <i className="fa-solid fa-plus text-xs" aria-hidden />
+          {isArabic ? 'طلب OMS جديد' : 'New OMS Order'}
+        </Link>
+      )}
       <Link
         to="/orders/oms"
         className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-white px-3 py-2 text-sm font-medium text-text-strong hover:bg-surface-sunken dark:bg-surface-card"
@@ -701,6 +716,8 @@ export function OmsDashboardPage() {
             companyId: summaryCompanyId.trim() || undefined,
           })}
         />
+        {showMoney ? (
+        <>
         <TopKpi
           label={isArabic ? 'إيرادات اليوم' : "Today's revenue"}
           value={fmtMoney(d.todaysRevenue)}
@@ -724,6 +741,8 @@ export function OmsDashboardPage() {
           tone="sky"
           to="/oms/cod"
         />
+        </>
+        ) : null}
       </div>
 
       {/* Order movement + Order summary */}
@@ -932,7 +951,7 @@ export function OmsDashboardPage() {
             {isArabic ? 'آخر 7 أيام' : 'Last 7 days · hover a point for values'}
           </span>
         </div>
-        <OrdersTrendChart days={trendDays} />
+        <OrdersTrendChart days={trendDays} showRevenue={showMoney} />
       </Card>
 
       {/* Recent orders + live activity */}
@@ -958,7 +977,7 @@ export function OmsDashboardPage() {
                     <th className="px-4 py-2.5 text-start">Customer</th>
                     <th className="px-4 py-2.5 text-start">Status</th>
                     <th className="px-4 py-2.5 text-start">Payment</th>
-                    <th className="px-4 py-2.5 text-end">COD</th>
+                    {showMoney ? <th className="px-4 py-2.5 text-end">COD</th> : null}
                     <th className="px-4 py-2.5 text-end">Date</th>
                   </tr>
                 </thead>
@@ -1008,9 +1027,11 @@ export function OmsDashboardPage() {
                           '—'
                         )}
                       </td>
-                      <td className="px-4 py-2.5 text-end tabular-nums text-text-body">
-                        {row.codAmount ? fmtMoney(row.codAmount, row.currency ?? 'USD') : '—'}
-                      </td>
+                      {showMoney ? (
+                        <td className="px-4 py-2.5 text-end tabular-nums text-text-body">
+                          {row.codAmount ? fmtMoney(row.codAmount, row.currency ?? 'USD') : '—'}
+                        </td>
+                      ) : null}
                       <td className="px-4 py-2.5 text-end text-xs text-text-muted">
                         {new Date(row.createdAt).toLocaleString()}
                       </td>

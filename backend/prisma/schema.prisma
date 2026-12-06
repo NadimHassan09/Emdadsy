@@ -141,6 +141,9 @@ enum UserRole {
   inventory_controller
   client_admin
   client_staff
+  /// M1-06 (D-136): fixed read-only roles. No writes, no money fields, one area each.
+  oms_readonly
+  wms_readonly
 
   @@map("user_role")
 }

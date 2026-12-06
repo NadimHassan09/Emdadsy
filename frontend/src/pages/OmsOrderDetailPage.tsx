@@ -21,6 +21,7 @@ import { TextField } from '../components/TextField';
 import { useToast } from '../components/ToastProvider';
 import { useAuth } from '../auth/AuthContext';
 import { hasFinanceLevel } from '../lib/finance-access';
+import { canAccessPath, canSeeMoney, isFixedReadOnlyRole, isReadOnlyRole } from '../lib/rbac';
 import { OmsEditShippingFeeModal } from '../components/oms/OmsEditShippingFeeModal';
 import { OmsCarrierCostModal } from '../components/oms/OmsCarrierCostModal';
 import { carrierCostLine, marginText } from '../lib/shipping-fee-rates';
@@ -84,6 +85,11 @@ export function OmsOrderDetailPage() {
   const qc = useQueryClient();
   const toast = useToast();
   const { user } = useAuth();
+  // M1-06 (D-136): the fixed read-only roles get no write button; money-hidden roles get no money card.
+  const readOnly = isFixedReadOnlyRole(user?.role);
+  const showMoney = canSeeMoney(user?.role);
+  // M1-06: OMS read-only cannot open WMS pages, so their numbers show as plain text.
+  const canOpenWms = !user?.role || canAccessPath(user.role, '/orders/outbound');
 
   const [editOpen, setEditOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
@@ -387,6 +393,7 @@ export function OmsOrderDetailPage() {
         title={`OMS ${order.orderNumber}`}
         subtitle={order.company?.name ?? undefined}
         actions={
+          readOnly ? null : (
           <div className="flex flex-wrap gap-2">
             {order.status !== 'cancelled' ? (
               <Button
@@ -539,6 +546,7 @@ export function OmsOrderDetailPage() {
               </Button>
             ) : null}
           </div>
+          )
         }
       />
 
@@ -671,8 +679,8 @@ export function OmsOrderDetailPage() {
                     <th className="px-4 py-2.5 text-left">SKU</th>
                     <th className="px-4 py-2.5 text-left">Product</th>
                     <th className="px-4 py-2.5 text-right">Qty</th>
-                    <th className="px-4 py-2.5 text-right">Price</th>
-                    <th className="px-4 py-2.5 text-right">Line total</th>
+                    {showMoney ? <th className="px-4 py-2.5 text-right">Price</th> : null}
+                    {showMoney ? <th className="px-4 py-2.5 text-right">Line total</th> : null}
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border-subtle">
@@ -688,12 +696,16 @@ export function OmsOrderDetailPage() {
                       <td className="px-4 py-2.5 text-right text-text-body">
                         {line.requestedQuantity}
                       </td>
-                      <td className="px-4 py-2.5 text-right text-text-body">
-                        {line.unitPrice ?? '—'}
-                      </td>
-                      <td className="px-4 py-2.5 text-right font-semibold text-text-strong">
-                        {line.lineTotal ?? '—'}
-                      </td>
+                      {showMoney ? (
+                        <td className="px-4 py-2.5 text-right text-text-body">
+                          {line.unitPrice ?? '—'}
+                        </td>
+                      ) : null}
+                      {showMoney ? (
+                        <td className="px-4 py-2.5 text-right font-semibold text-text-strong">
+                          {line.lineTotal ?? '—'}
+                        </td>
+                      ) : null}
                     </tr>
                   ))}
                 </tbody>
@@ -742,7 +754,9 @@ export function OmsOrderDetailPage() {
                           {item.productSku}
                         </td>
                         <td className="px-4 py-2.5">
-                          {item.inboundOrderId && item.inboundOrderNumber ? (
+                          {item.inboundOrderId && item.inboundOrderNumber && !canOpenWms ? (
+                            <span className="font-medium">{item.inboundOrderNumber}</span>
+                          ) : item.inboundOrderId && item.inboundOrderNumber ? (
                             <Link
                               to={`/orders/inbound/${item.inboundOrderId}`}
                               className="font-medium text-brand-700 hover:underline dark:text-brand-400"
@@ -858,12 +872,16 @@ export function OmsOrderDetailPage() {
                   <Field
                     label="Outbound Order"
                     value={
+                      !canOpenWms ? (
+                        <span className="font-medium">{order.linkedOutboundOrder?.orderNumber ?? outboundId}</span>
+                      ) : (
                       <Link
                         to={`/orders/outbound/${outboundId}`}
                         className="font-medium text-brand-700 hover:underline dark:text-brand-400"
                       >
                         {order.linkedOutboundOrder?.orderNumber ?? outboundId}
                       </Link>
+                      )
                     }
                   />
                 ) : null}
@@ -890,6 +908,8 @@ export function OmsOrderDetailPage() {
             </Card.Body>
           </Card>
 
+          {/* M1-06 (D-136 d): no money card for the roles whose API carries no money. */}
+          {showMoney ? (
           <Card padding="none">
             <Card.Header>
               <Card.Title>Pricing & COD</Card.Title>
@@ -1041,6 +1061,7 @@ export function OmsOrderDetailPage() {
               ) : null}
             </Card.Body>
           </Card>
+          ) : null}
         </div>
       </div>
 
@@ -1050,7 +1071,7 @@ export function OmsOrderDetailPage() {
       <OmsFollowUpPanel
         orderId={order.id}
         flag={order.needsFollowUp}
-        canAct={user?.role !== 'viewer'}
+        canAct={!isReadOnlyRole(user?.role)}
         onDone={invalidate}
       />
 

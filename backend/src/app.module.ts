@@ -1,6 +1,8 @@
 import { Module } from '@nestjs/common';
-import { APP_GUARD } from '@nestjs/core';
+import { APP_GUARD, APP_INTERCEPTOR } from '@nestjs/core';
+import { FixedRoleAreaGuard } from './common/auth/fixed-role-area.guard';
 import { ReadOnlyRoleGuard } from './common/auth/read-only-role.guard';
+import { MoneyFieldsInterceptor } from './common/interceptors/money-fields.interceptor';
 import { ConfigModule } from '@nestjs/config';
 import { ScheduleModule } from '@nestjs/schedule';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
@@ -112,6 +114,9 @@ import { FinancialModule } from './modules/financial/financial.module';
     { provide: APP_GUARD, useClass: ThrottlerGuard },
     { provide: APP_GUARD, useClass: JwtAuthGuard },
     { provide: APP_GUARD, useClass: ReadOnlyRoleGuard },
+    // M1-06 (D-136): fixed roles read only their area; money-hidden roles get no money field or export.
+    { provide: APP_GUARD, useClass: FixedRoleAreaGuard },
+    { provide: APP_INTERCEPTOR, useClass: MoneyFieldsInterceptor },
   ],
 })
 export class AppModule {}

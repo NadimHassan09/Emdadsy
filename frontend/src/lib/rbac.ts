@@ -7,7 +7,10 @@ export type InternalRole =
   | 'wh_operator'
   | 'finance'
   | 'viewer'
-  | 'inventory_controller';
+  | 'inventory_controller'
+  /** M1-06 (D-136): fixed read-only roles, one area each, no money. */
+  | 'oms_readonly'
+  | 'wms_readonly';
 
 export type NavGroup = 'wms' | 'oms' | null;
 
@@ -19,6 +22,7 @@ export type NavItemDef = {
   group?: NavGroup;
 };
 
+/** The internal roles before M1-06: every page they shared stays theirs. */
 const ALL_ROLES: InternalRole[] = [
   'super_admin',
   'wh_manager',
@@ -27,6 +31,10 @@ const ALL_ROLES: InternalRole[] = [
   'viewer',
   'inventory_controller',
 ];
+/** M1-06 (D-136 b): the area of each fixed read-only role (backend fixed-roles.ts decides; this follows). */
+const OMS_RO: InternalRole[] = ['oms_readonly'];
+const WMS_RO: InternalRole[] = ['wms_readonly'];
+const FIXED_RO: InternalRole[] = [...OMS_RO, ...WMS_RO];
 
 /** Matches backend `InternalAdminGuard` — inventory internal-transfer, management mutations. */
 export const INTERNAL_TRANSFER_ROLES: InternalRole[] = ['super_admin', 'wh_manager'];
@@ -41,6 +49,9 @@ const OPS_ROLES: InternalRole[] = [
   'inventory_controller',
 ];
 const OPS_NO_FINANCE: InternalRole[] = ['super_admin', 'wh_manager', 'wh_operator', 'viewer', 'inventory_controller'];
+const OMS_PAGES: InternalRole[] = [...OPS_ROLES, ...OMS_RO];
+const WMS_PAGES: InternalRole[] = [...OPS_ROLES, ...WMS_RO];
+const WMS_PAGES_NO_FINANCE: InternalRole[] = [...OPS_NO_FINANCE, ...WMS_RO];
 /** FIN-0002 (D-007, D-019): COD pages: finance readers plus warehouse operators. */
 const COD_READ_ROLES: InternalRole[] = ['super_admin', 'wh_manager', 'finance', 'viewer', 'wh_operator'];
 /** FIN-0009: same as backend finance `write` (finance-level.guard.ts). */
@@ -60,7 +71,7 @@ const NAV_CATALOG: Array<NavItemDef & { roles: InternalRole[]; feature?: keyof N
     iconKey: 'Dashboard',
     to: '/dashboard/overview',
     match: (p) => p === '/dashboard' || p.startsWith('/dashboard/'),
-    roles: OPS_ROLES,
+    roles: [...OPS_ROLES, ...FIXED_RO],
   },
   // ── WMS group ──
   {
@@ -69,7 +80,7 @@ const NAV_CATALOG: Array<NavItemDef & { roles: InternalRole[]; feature?: keyof N
     to: '/orders/inbound',
     match: (p) => p.startsWith('/orders/inbound'),
     group: 'wms',
-    roles: OPS_ROLES,
+    roles: WMS_PAGES,
   },
   {
     labelKey: 'Outbound',
@@ -77,7 +88,7 @@ const NAV_CATALOG: Array<NavItemDef & { roles: InternalRole[]; feature?: keyof N
     to: '/orders/outbound',
     match: (p) => p.startsWith('/orders/outbound'),
     group: 'wms',
-    roles: OPS_ROLES,
+    roles: WMS_PAGES,
   },
   {
     labelKey: 'Inventory',
@@ -85,7 +96,7 @@ const NAV_CATALOG: Array<NavItemDef & { roles: InternalRole[]; feature?: keyof N
     to: '/inventory/stock',
     match: (p) => p.startsWith('/inventory') || p === '/adjustments',
     group: 'wms',
-    roles: OPS_ROLES,
+    roles: WMS_PAGES,
   },
   {
     labelKey: 'Tasks',
@@ -93,7 +104,7 @@ const NAV_CATALOG: Array<NavItemDef & { roles: InternalRole[]; feature?: keyof N
     to: '/tasks',
     match: (p) => p.startsWith('/tasks') || p === '/internal',
     group: 'wms',
-    roles: OPS_NO_FINANCE,
+    roles: WMS_PAGES_NO_FINANCE,
   },
   {
     labelKey: 'Cycle count',
@@ -101,7 +112,7 @@ const NAV_CATALOG: Array<NavItemDef & { roles: InternalRole[]; feature?: keyof N
     to: '/cycle-count',
     match: (p) => p.startsWith('/cycle-count'),
     group: 'wms',
-    roles: OPS_NO_FINANCE,
+    roles: WMS_PAGES_NO_FINANCE,
   },
   {
     labelKey: 'Outbound Order Returns',
@@ -109,7 +120,7 @@ const NAV_CATALOG: Array<NavItemDef & { roles: InternalRole[]; feature?: keyof N
     to: '/returns',
     match: (p) => p.startsWith('/returns'),
     group: 'wms',
-    roles: OPS_NO_FINANCE,
+    roles: WMS_PAGES_NO_FINANCE,
   },
   {
     labelKey: 'Products',
@@ -117,7 +128,7 @@ const NAV_CATALOG: Array<NavItemDef & { roles: InternalRole[]; feature?: keyof N
     to: '/products',
     match: (p) => p.startsWith('/products'),
     group: 'wms',
-    roles: OPS_NO_FINANCE,
+    roles: WMS_PAGES_NO_FINANCE,
   },
   {
     labelKey: 'Locations',
@@ -125,7 +136,7 @@ const NAV_CATALOG: Array<NavItemDef & { roles: InternalRole[]; feature?: keyof N
     to: '/locations',
     match: (p) => p.startsWith('/locations'),
     group: 'wms',
-    roles: OPS_NO_FINANCE,
+    roles: WMS_PAGES_NO_FINANCE,
   },
   {
     labelKey: 'Warehouses',
@@ -133,7 +144,7 @@ const NAV_CATALOG: Array<NavItemDef & { roles: InternalRole[]; feature?: keyof N
     to: '/warehouses',
     match: (p) => p.startsWith('/warehouses'),
     group: 'wms',
-    roles: OPS_NO_FINANCE,
+    roles: WMS_PAGES_NO_FINANCE,
   },
   // ── OMS group ──
   {
@@ -142,7 +153,7 @@ const NAV_CATALOG: Array<NavItemDef & { roles: InternalRole[]; feature?: keyof N
     to: '/oms/dashboard',
     match: (p) => p === '/oms/dashboard' || p === '/oms',
     group: 'oms',
-    roles: OPS_ROLES,
+    roles: OMS_PAGES,
   },
   {
     labelKey: 'OMS Orders',
@@ -150,7 +161,7 @@ const NAV_CATALOG: Array<NavItemDef & { roles: InternalRole[]; feature?: keyof N
     to: '/orders/oms',
     match: (p) => p.startsWith('/orders/oms') || p.startsWith('/oms/orders'),
     group: 'oms',
-    roles: OPS_ROLES,
+    roles: OMS_PAGES,
   },
   {
     labelKey: 'Batches',
@@ -158,7 +169,7 @@ const NAV_CATALOG: Array<NavItemDef & { roles: InternalRole[]; feature?: keyof N
     to: '/oms/batches',
     match: (p) => p === '/oms/batches' || p.startsWith('/oms/batches/'),
     group: 'oms',
-    roles: OPS_ROLES,
+    roles: OMS_PAGES,
   },
   {
     labelKey: 'COD',
@@ -174,7 +185,7 @@ const NAV_CATALOG: Array<NavItemDef & { roles: InternalRole[]; feature?: keyof N
     to: '/oms/returns',
     match: (p) => p === '/oms/returns' || p.startsWith('/oms/returns/'),
     group: 'oms',
-    roles: OPS_ROLES,
+    roles: OMS_PAGES,
   },
   {
     labelKey: 'Contracts',
@@ -263,7 +274,7 @@ const NAV_CATALOG: Array<NavItemDef & { roles: InternalRole[]; feature?: keyof N
     iconKey: 'Notifications',
     to: '/notifications',
     match: (p) => p.startsWith('/notifications'),
-    roles: ALL_ROLES,
+    roles: [...ALL_ROLES, ...FIXED_RO],
   },
   {
     labelKey: 'Backups',
@@ -321,8 +332,8 @@ function routeGroup(pathname: string): string {
 }
 
 const ROUTE_GROUP_ROLES: Record<string, InternalRole[]> = {
-  dashboard: OPS_ROLES,
-  oms: OPS_ROLES,
+  dashboard: [...OPS_ROLES, ...FIXED_RO],
+  oms: OMS_PAGES,
   /** FIN-0002: same as backend `cod-read` (finance-level.guard.ts). */
   cod: COD_READ_ROLES,
   'finance-attention': FINANCE_WRITE_ROLES,
@@ -330,26 +341,27 @@ const ROUTE_GROUP_ROLES: Record<string, InternalRole[]> = {
   /** Milestone 9: same as backend finance `read` (finance-level.guard.ts). */
   'finance-eligibility': ['super_admin', 'wh_manager', 'finance', 'viewer'],
   reports: OPS_ROLES,
+  /** /orders/oms is OMS, /orders/inbound and /orders/outbound are WMS (see canAccessPath). */
   orders: OPS_ROLES,
   contracts: ALL_ROLES,
-  inventory: OPS_ROLES,
-  tasks: OPS_NO_FINANCE,
-  'cycle-count': OPS_NO_FINANCE,
-  returns: OPS_NO_FINANCE,
+  inventory: WMS_PAGES,
+  tasks: WMS_PAGES_NO_FINANCE,
+  'cycle-count': WMS_PAGES_NO_FINANCE,
+  returns: WMS_PAGES_NO_FINANCE,
   internal: INTERNAL_TRANSFER_ROLES,
-  products: OPS_NO_FINANCE,
-  locations: OPS_NO_FINANCE,
-  warehouses: OPS_NO_FINANCE,
+  products: WMS_PAGES_NO_FINANCE,
+  locations: WMS_PAGES_NO_FINANCE,
+  warehouses: WMS_PAGES_NO_FINANCE,
   clients: ADMIN_ROLES,
   forms: ADMIN_ROLES,
   billing: ['super_admin', 'wh_manager', 'finance', 'viewer'],
   users: ADMIN_ROLES,
   'audit-logs': ['super_admin', 'wh_manager', 'finance', 'viewer'],
-  notifications: ALL_ROLES,
+  notifications: [...ALL_ROLES, ...FIXED_RO],
   settings: ADMIN_ROLES,
   backups: ADMIN_ROLES,
   shipping: ADMIN_ROLES,
-  profile: ALL_ROLES,
+  profile: [...ALL_ROLES, ...FIXED_RO],
   other: ALL_ROLES,
 };
 
@@ -361,7 +373,9 @@ export function normalizeInternalRole(role: string | undefined): InternalRole | 
     role === 'wh_operator' ||
     role === 'finance' ||
     role === 'viewer' ||
-    role === 'inventory_controller'
+    role === 'inventory_controller' ||
+    role === 'oms_readonly' ||
+    role === 'wms_readonly'
   ) {
     return role;
   }
@@ -386,6 +400,10 @@ export function canAccessPath(role: string | undefined, pathnameOrUrl: string): 
     return false;
   }
   const group = routeGroup(pathname);
+  // M1-06 (D-136 b): under /orders, OMS orders belong to the OMS area and the rest to WMS.
+  if (group === 'orders' && FIXED_RO.includes(r)) {
+    return r === 'oms_readonly' ? pathname.startsWith('/orders/oms') : !pathname.startsWith('/orders/oms');
+  }
   const allowed = ROUTE_GROUP_ROLES[group] ?? ALL_ROLES;
   return allowed.includes(r);
 }
@@ -436,6 +454,8 @@ const ROLE_RANK: Record<string, number> = {
   finance: 60,
   viewer: 55,
   inventory_controller: 50,
+  oms_readonly: 45,
+  wms_readonly: 45,
   wh_operator: 40,
   client_admin: 30,
   client_staff: 20,
@@ -446,9 +466,30 @@ export function roleRank(role: string | undefined): number {
   return ROLE_RANK[role] ?? 0;
 }
 
-/** Returns true when the user is in read-only viewer mode. Write buttons should be hidden. */
+/** M1-06 (D-136 c): viewer and the two fixed roles never write (backend ReadOnlyRoleGuard). */
+export function isReadOnlyRole(role: string | undefined): boolean {
+  const r = normalizeInternalRole(role);
+  return r === 'viewer' || r === 'oms_readonly' || r === 'wms_readonly';
+}
+
+/** M1-06 (D-136): the two fixed read-only roles (one area each, no money). */
+export function isFixedReadOnlyRole(role: string | undefined): boolean {
+  const r = normalizeInternalRole(role);
+  return r === 'oms_readonly' || r === 'wms_readonly';
+}
+
+/** Returns true when the user is in read-only mode (viewer or a fixed read-only role). Write buttons should be hidden. */
 export function isViewerRole(role: string | undefined): boolean {
-  return normalizeInternalRole(role) === 'viewer';
+  return isReadOnlyRole(role);
+}
+
+/**
+ * M1-06 (D-136 d): false for the roles whose API responses carry no money field (oms_readonly,
+ * wms_readonly, inventory_controller). Screens hide money columns and cards for them.
+ */
+export function canSeeMoney(role: string | undefined): boolean {
+  const r = normalizeInternalRole(role);
+  return !(r === 'oms_readonly' || r === 'wms_readonly' || r === 'inventory_controller');
 }
 
 
@@ -479,7 +520,15 @@ export function canSetOtherUserPassword(role: string | undefined): boolean {
   return normalizeInternalRole(role) === 'super_admin';
 }
 
-export type SystemRoleUi = 'super_admin' | 'admin' | 'worker' | 'accountant' | 'viewer' | 'inventory';
+export type SystemRoleUi =
+  | 'super_admin'
+  | 'admin'
+  | 'worker'
+  | 'accountant'
+  | 'viewer'
+  | 'inventory'
+  | 'oms_readonly'
+  | 'wms_readonly';
 
 /** System roles the actor is allowed to create. */
 export function creatableSystemRoles(actorRole: string | undefined): SystemRoleUi[] {
@@ -492,4 +541,10 @@ export function creatableSystemRoles(actorRole: string | undefined): SystemRoleU
     { ui: 'viewer', role: 'viewer' },
   ];
   return mapped.filter((m) => canCreateTargetRole(actorRole, m.role)).map((m) => m.ui);
+}
+
+/** M1-06 (D-136): the fixed read-only roles the actor may create (shown after the system roles). */
+export function creatableFixedRoles(actorRole: string | undefined): SystemRoleUi[] {
+  const fixed: SystemRoleUi[] = ['oms_readonly', 'wms_readonly'];
+  return fixed.filter((r) => canCreateTargetRole(actorRole, r));
 }

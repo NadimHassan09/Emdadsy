@@ -10,7 +10,9 @@ export type UserRole =
   | 'viewer'
   | 'inventory_controller'
   | 'client_admin'
-  | 'client_staff';
+  | 'client_staff'
+  | 'oms_readonly'
+  | 'wms_readonly';
 
 export type UserWorkerProfileSummary = {
   id: string;
@@ -60,7 +62,7 @@ export type CreateSystemUserPayload = {
   fullName: string;
   phone?: string;
   password: string;
-  systemRole: 'super_admin' | 'admin' | 'worker' | 'accountant' | 'viewer' | 'inventory';
+  systemRole: 'super_admin' | 'admin' | 'worker' | 'accountant' | 'viewer' | 'inventory' | 'oms_readonly' | 'wms_readonly';
   workerWarehouseId?: string;
 };
 

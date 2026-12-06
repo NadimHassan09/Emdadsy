@@ -35,6 +35,7 @@ import {
   canEditExistingUsers,
   canManageTargetRole,
   canSetOtherUserPassword,
+  creatableFixedRoles,
   creatableSystemRoles,
   type SystemRoleUi,
 } from '../lib/rbac';
@@ -58,6 +59,8 @@ const SYSTEM_ROLE_OPTION_ALL: Array<{ value: SystemRoleUi; label: string }> = [
   { value: 'accountant', label: 'Accountant (finance)' },
   { value: 'inventory', label: 'Inventory controller' },
   { value: 'viewer', label: 'Viewer (read only)' },
+  { value: 'oms_readonly', label: 'OMS read-only' },
+  { value: 'wms_readonly', label: 'WMS read-only' },
 ];
 
 const SYSTEM_ROLE_EDIT_ALL = [
@@ -67,6 +70,8 @@ const SYSTEM_ROLE_EDIT_ALL = [
   { value: 'finance', label: 'Accountant (finance)' },
   { value: 'inventory_controller', label: 'Inventory controller' },
   { value: 'viewer', label: 'Viewer (read only)' },
+  { value: 'oms_readonly', label: 'OMS read-only' },
+  { value: 'wms_readonly', label: 'WMS read-only' },
 ];
 
 const CLIENT_ROLE_OPTIONS = [
@@ -145,6 +150,8 @@ function roleLabel(role: UserRole): string {
     inventory_controller: 'Inventory controller',
     client_admin: 'Client admin',
     client_staff: 'Client staff',
+    oms_readonly: 'OMS read-only',
+    wms_readonly: 'WMS read-only',
   };
   return map[role] ?? role;
 }
@@ -170,7 +177,9 @@ function UsersPageContent({ variant }: { variant: UsersPageVariant }) {
   const canResetPassword = canSetOtherUserPassword(actorRole);
   const createSystemRoleOptions = useMemo(
     () =>
-      SYSTEM_ROLE_OPTION_ALL.filter((opt) => creatableSystemRoles(actorRole).includes(opt.value)),
+      SYSTEM_ROLE_OPTION_ALL.filter((opt) =>
+        [...creatableSystemRoles(actorRole), ...creatableFixedRoles(actorRole)].includes(opt.value),
+      ),
     [actorRole],
   );
   const apiKind = variantToApiKind(variant);

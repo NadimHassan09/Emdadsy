@@ -6,6 +6,8 @@ import type { OmsOrderDetail, OmsOrderEvent, OmsStockReservation } from '../../a
 import { OmsApi } from '../../api/oms';
 import { QK } from '../../constants/query-keys';
 import { useToast } from '../ToastProvider';
+import { useAuth } from '../../auth/AuthContext';
+import { canSeeMoney } from '../../lib/rbac';
 
 type TabId = 'order' | 'customer' | 'financial' | 'shipment' | 'allocation' | 'timeline';
 
@@ -53,6 +55,9 @@ export function OutboundOmsPanel({
   onRefresh: () => void;
 }): ReactElement {
   const [tab, setTab] = useState<TabId>('order');
+  const { user } = useAuth();
+  // M1-06 (D-136 d): no Financial tab and no COD badge for the roles whose API carries no money.
+  const showMoney = canSeeMoney(user?.role);
   const toast = useToast();
   const qc = useQueryClient();
 
@@ -89,7 +94,7 @@ export function OutboundOmsPanel({
     <div className="mb-4 rounded-xl border border-border-subtle bg-surface-card p-6 shadow-sm">
       <div className="mb-4 flex flex-wrap items-center gap-2">
         <h2 className="text-base font-semibold text-text-strong">OMS</h2>
-        <CodBadge order={order} />
+        {showMoney ? <CodBadge order={order} /> : null}
         {order.allocationStatus && order.allocationStatus !== 'none' ? (
           <span className="rounded-full bg-violet-100 px-2 py-0.5 text-xs font-semibold text-violet-900">
             Allocation: {order.allocationStatus}
@@ -101,7 +106,7 @@ export function OutboundOmsPanel({
       </div>
 
       <div className="mb-4 flex flex-wrap gap-1 border-b border-border-subtle pb-2">
-        {TABS.map((t) => (
+        {TABS.filter((t) => showMoney || t.id !== 'financial').map((t) => (
           <button
             key={t.id}
             type="button"
@@ -148,7 +153,7 @@ export function OutboundOmsPanel({
         </div>
       )}
 
-      {tab === 'financial' && (
+      {showMoney && tab === 'financial' && (
         <div className="space-y-4">
           <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
             <Field label="Subtotal" value={order.subtotal ?? '—'} />

@@ -12,7 +12,7 @@ import {
   ProductsApi,
   UpdateProductInput,
 } from '../api/products';
-import { isViewerRole } from '../lib/rbac';
+import { canSeeMoney, isViewerRole } from '../lib/rbac';
 import { useAuth } from '../auth/AuthContext';
 import { AdminListPageShell } from '../components/AdminListPageShell';
 import { Button } from '../components/Button';
@@ -506,6 +506,9 @@ export function ProductsPage() {
       isArabic={isArabic}
       actions={
         <div className="flex items-center gap-2">
+          {/* M1-06 (D-136 d): the product export carries prices; the API refuses it to these roles. */}
+          {canSeeMoney(user?.role) && (
+          <>
           <DsButton
             variant="secondary"
             size="md"
@@ -540,6 +543,8 @@ export function ProductsPage() {
               ? t(['Exporting…', 'جاري التصدير…'])
               : t(['Export CSV', 'تصدير CSV'])}
           </DsButton>
+          </>
+          )}
           {!isViewer && (
             <DsButton
               variant="primary"

@@ -372,7 +372,7 @@ export function OmsWaybillView({ waybill, isArabic: _isArabic = true }: Props) {
                 <span style={{ fontSize: '9px', fontWeight: 700 }}>التحصيل عند الاستلام (COD)</span>
               </div>
               <div style={{ background: G_LIGHT, padding: '6px 10px', display: 'flex', alignItems: 'baseline', gap: '4px', justifyContent: 'center', textAlign: 'center' as const }}>
-                <span style={{ fontSize: '22px', fontWeight: 900, color: G_DARK }}>{waybill.financials.codAmount.toLocaleString('en-US')}</span>
+                <span style={{ fontSize: '22px', fontWeight: 900, color: G_DARK }}>{typeof waybill.financials.codAmount === 'number' ? waybill.financials.codAmount.toLocaleString('en-US') : '—'}</span>
                 <span style={{ fontSize: '12px', fontWeight: 700, color: G_MID }}>{waybill.financials.currency}</span>
               </div>
             </div>
@@ -384,7 +384,7 @@ export function OmsWaybillView({ waybill, isArabic: _isArabic = true }: Props) {
               </div>
               <div style={{ background: G_LIGHT, padding: '6px 8px', textAlign: 'center' }}>
                 <div style={{ fontSize: '13px', fontWeight: 900, color: G_DARK }}>
-                  {waybill.financials.shippingFee > 0
+                  {(waybill.financials.shippingFee ?? 0) > 0
                     ? `${waybill.financials.shippingFee} ${waybill.financials.currency}`
                     : 'متضمنة'}
                 </div>
