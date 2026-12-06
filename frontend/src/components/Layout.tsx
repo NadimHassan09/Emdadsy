@@ -31,6 +31,7 @@ import {
 
 import {
   AppShell,
+  MaintenanceBanner,
   MobileSidebarOverlay,
   PageLoadFallback,
   Sidebar,
@@ -606,6 +607,7 @@ export function Layout() {
                   )}
                 </Topbar.End>
               </Topbar>
+              <MaintenanceBanner isArabic={isArabic} />
 
               <AppShell.Main className="!px-3 !py-3 sm:!px-4 sm:!py-4">
                 <WorkflowUxProvider>
