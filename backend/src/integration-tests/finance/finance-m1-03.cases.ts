@@ -45,6 +45,7 @@ export function m103Cases(prisma: PrismaClient): Case[] {
     emitInventoryChanged: () => undefined,
     emitCodUpdated: () => undefined,
     emitOmsReturnEvent: () => undefined,
+    emitNotificationCreated: () => undefined,
   } as never;
   const companyAccess = new CompanyAccessService(prisma as never);
   const audit = new AuditLogService(prisma as never, realtime);
