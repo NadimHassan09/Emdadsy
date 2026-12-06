@@ -147,6 +147,14 @@ export { PageLoadFallback } from './PageLoadFallback';
 // ─── Phase 4: Premium UX primitives ─────────────────────────────────────────
 export { Alert } from './Alert';
 export type { AlertVariant } from './Alert';
+export { MaintenanceBanner } from './MaintenanceBanner';
+export {
+  formatCountdown,
+  maintenancePhase,
+  parseMaintenanceNotice,
+  useMaintenanceNotice,
+} from '../lib/maintenance-notice';
+export type { MaintenanceNotice, MaintenancePhase } from '../lib/maintenance-notice';
 
 export { WorkflowStatus } from './WorkflowStatus';
 export type { WorkflowStep, WorkflowStatusProps } from './WorkflowStatus';

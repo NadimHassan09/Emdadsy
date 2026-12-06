@@ -9,6 +9,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 
 import {
   AppShell,
+  MaintenanceBanner,
   MobileSidebarOverlay,
   PageLoadFallback,
   Sidebar,
@@ -621,6 +622,7 @@ export function PortalLayout(): ReactElement {
                   />
                 </Topbar.End>
               </Topbar>
+              <MaintenanceBanner isArabic={isArabic} />
 
               <AppShell.Main id="main-content" className="!px-3 !py-3 sm:!px-4 sm:!py-4">
                 <BillingRestrictionBanner />
