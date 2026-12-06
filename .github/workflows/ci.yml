@@ -43,7 +43,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - name: Check that existing migrations are untouched
+      - name: Migration guard (existing migrations untouched, no destructive SQL, order)
         run: bash .github/scripts/check-migrations.sh "${{ github.event.pull_request.base.sha }}"
 
   finance-tree:
