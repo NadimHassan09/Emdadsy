@@ -1583,7 +1583,11 @@ Rules:
   `oms.return_pending_receipt` event; Out for delivery when unknown, and the legacy shipped and
   failed_delivery map to Out for delivery), the outbound order goes to Shipped, and the carrier and
   its shipment are not touched. The COD goes through the FIN-0048 rollback (the adjustment is kept
-  and reversed, the COD becomes invalidated, a later delivery reactivates it). The stock reversal is
+  and reversed, the COD becomes invalidated, a later delivery reactivates it). Owner decision
+  (2026-12-07): when the order was Delivered before the return, the undo puts it back to Delivered,
+  the outbound order to Delivered, and the COD is reactivated as Pending at its full amount in the
+  same transaction (FIN-0044 `reactivateCodInTx`, after the rollback); it is never left Delivered
+  with an invalidated COD. A paid out or settled COD still blocks the undo. The stock reversal is
   unchanged. Orders already stuck in production need a separate one-off repair.
   (b) A2.1, carrier cost. The carrier cost of an order is the sum of ALL its carrier shipments,
   active and superseded, because each carrier that carried the parcel is paid. Each shipment is

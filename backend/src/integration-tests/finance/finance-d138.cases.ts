@@ -138,7 +138,7 @@ export function d138Cases<W>(prisma: PrismaClient, h: D138Harness<W>): Case[] {
         }),
     },
     {
-      name: 'D-138 A1 undoing a confirmed return of a Delivered COD order invalidates the COD (FIN-0048)',
+      name: 'D-138 A1 undoing a confirmed return of a Delivered COD order restores Delivered and reactivates the COD as Pending (owner decision)',
       run: () =>
         h.inWorld(async (w) => {
           const o = await h.dispatched(w);
@@ -156,12 +156,22 @@ export function d138Cases<W>(prisma: PrismaClient, h: D138Harness<W>): Case[] {
           await h.staff(w, 'POST', `/oms/orders/${o.id}/undo-confirmed-return`, {});
 
           assert.equal((await h.getOrder(w, o.id)).status, 'delivered', 'back to the status before the return');
-          assert.equal((await h.codOf(w, o.id)).status, 'invalidated', 'the COD is invalidated, never deleted');
+          assert.equal((await h.codOf(w, o.id)).status, 'pending', 'the COD is collectible again, same record');
           assert.equal(await prisma.codRecord.count({ where: { omsOrderId: o.id } }), 1);
           const reversed = await prisma.omsOrderEvent.count({ where: { omsOrderId: o.id, eventType: 'cod.adjustment_reversed' } });
           assert.equal(reversed, 1, 'the return adjustment was reversed by one counter-entry');
           const ob = await prisma.outboundOrder.findUniqueOrThrow({ where: { id: o.outboundId }, select: { status: true } });
-          assert.equal(ob.status, 'shipped');
+          assert.equal(ob.status, 'delivered', 'the outbound follows the order back to delivered');
+          const moves = await prisma.omsOrderEvent.findMany({
+            where: { omsOrderId: o.id, eventType: 'cod.status_changed' },
+            select: { payload: true },
+          });
+          const undoMoves = moves
+            .map((m) => m.payload as { to?: string; reason?: string } | null)
+            .filter((p) => p?.reason?.startsWith('Confirmed return undone'))
+            .map((p) => p?.to)
+            .sort();
+          assert.deepEqual(undoMoves, ['invalidated', 'pending'], 'the undo rolled the COD back, then reactivated it');
         }),
     },
     {

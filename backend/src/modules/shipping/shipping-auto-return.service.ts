@@ -3,6 +3,7 @@ import {
   applyReturnAdjustmentInTx,
   invalidateCodInTx,
   markCodReturnedInTx,
+  reactivateCodInTx,
   rollBackReturnCodInTx,
   returnCoversWholeOrder,
   returnLinesValue,
@@ -945,6 +946,9 @@ export class ShippingAutoReturnService {
    * confirmed return's stock, puts the order back to the status it had before the return (Out for
    * delivery when unknown) and the outbound to `shipped`, with the carrier unchanged. The COD is
    * invalidated through the FIN-0048 rollback (a later delivery reactivates it).
+   * D-138 (owner, 2026-12-07): when the order was Delivered before the return, it goes back to
+   * Delivered, the outbound to `delivered`, and the COD is reactivated as Pending at its full amount
+   * (the return adjustment is reversed first) in the same transaction.
    */
   async undoConfirmedReturn(user: AuthPrincipal, omsOrderId: string) {
     if (user.role !== 'super_admin') {
@@ -1014,7 +1018,10 @@ export class ShippingAutoReturnService {
       if (order.outboundOrder?.id) {
         await tx.outboundOrder.update({
           where: { id: order.outboundOrder.id },
-          data: { status: OutboundOrderStatus.shipped, returnedAt: null },
+          data: {
+            status: restoredStatus === OmsOrderStatus.delivered ? OutboundOrderStatus.delivered : OutboundOrderStatus.shipped,
+            returnedAt: null,
+          },
         });
       }
       await tx.omsOrderEvent.create({
@@ -1033,6 +1040,14 @@ export class ShippingAutoReturnService {
         actor: user,
         reason: `Confirmed return undone; order back to ${restoredStatus}`,
       });
+      if (restoredStatus === OmsOrderStatus.delivered) {
+        // D-138: the order is delivered again, so its COD is collectible again (FIN-0044).
+        await reactivateCodInTx(tx, {
+          omsOrderId: order.id,
+          actor: user,
+          reason: 'Confirmed return undone; order back to delivered',
+        });
+      }
       restored = restoredStatus;
     });
 

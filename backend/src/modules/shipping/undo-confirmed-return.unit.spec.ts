@@ -3,9 +3,11 @@ import { OmsOrderStatus, OmsReturnStatus, OutboundOrderStatus } from '@prisma/cl
 import { ShippingAutoReturnService, resolveStatusBeforeReturn } from './shipping-auto-return.service';
 
 const rollBack = jest.fn();
+const reactivate = jest.fn();
 jest.mock('../cod/cod-lifecycle', () => ({
   ...jest.requireActual('../cod/cod-lifecycle'),
   rollBackReturnCodInTx: (...args: unknown[]) => rollBack(...args),
+  reactivateCodInTx: (...args: unknown[]) => reactivate(...args),
 }));
 
 describe('D-138 A1: undo a confirmed return', () => {
@@ -16,6 +18,7 @@ describe('D-138 A1: undo a confirmed return', () => {
 
   beforeEach(() => {
     rollBack.mockReset();
+    reactivate.mockReset();
     previousStatus = 'out_for_delivery';
     prisma = {
       omsReturn: {
@@ -76,6 +79,32 @@ describe('D-138 A1: undo a confirmed return', () => {
     previousStatus = undefined;
     const res = await service.undoConfirmedReturn(admin, 'o1');
     expect(res.orderStatus).toBe(OmsOrderStatus.out_for_delivery);
+  });
+
+  it('an order Delivered before the return goes back to Delivered, outbound Delivered, COD reactivated after the rollback', async () => {
+    previousStatus = 'delivered';
+    const order: string[] = [];
+    rollBack.mockImplementation(async () => order.push('rollBack'));
+    reactivate.mockImplementation(async () => order.push('reactivate'));
+    const res = await service.undoConfirmedReturn(admin, 'o1');
+    expect(res.orderStatus).toBe(OmsOrderStatus.delivered);
+    expect(prisma.omsOrder.update).toHaveBeenCalledWith({
+      where: { id: 'o1' },
+      data: { status: OmsOrderStatus.delivered, returnedAt: null },
+    });
+    expect(prisma.outboundOrder.update).toHaveBeenCalledWith({
+      where: { id: 'ob1' },
+      data: { status: OutboundOrderStatus.delivered, returnedAt: null },
+    });
+    expect(reactivate).toHaveBeenCalledTimes(1);
+    expect(reactivate.mock.calls[0][0]).toBe(prisma);
+    expect(reactivate.mock.calls[0][1]).toMatchObject({ omsOrderId: 'o1', actor: admin });
+    expect(order).toEqual(['rollBack', 'reactivate']);
+  });
+
+  it('an order not delivered before the return keeps its COD invalidated (no reactivation)', async () => {
+    await service.undoConfirmedReturn(admin, 'o1');
+    expect(reactivate).not.toHaveBeenCalled();
   });
 
   it('only a super admin may undo', async () => {
