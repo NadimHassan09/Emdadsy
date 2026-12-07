@@ -223,12 +223,36 @@ export class ShippingTrackingService {
       return { success: true, action: 'skipped_duplicate' };
     }
 
+    // Owner report 2026-12-07: a Babel poll carries the courier's live position, so its payload hash is
+    // new on every poll and the same status was stored again every cycle. A poll answer that says the
+    // same as this parcel's last stored carrier entry is skipped; a real change is still stored.
+    // Webhooks are not affected.
+    if (isPollEvent) {
+      const lastEntry = await this.prisma.carrierShipmentEvent.findFirst({
+        where: { providerCode: event.providerCode, awb: trimmedAwb },
+        orderBy: { createdAt: 'desc' },
+        select: { originalCarrierStatus: true, normalizedStatus: true, eventDescription: true, locationText: true },
+      });
+      if (
+        lastEntry &&
+        (lastEntry.originalCarrierStatus ?? null) === ((event.originalCarrierStatus || event.eventType) ?? null) &&
+        (lastEntry.normalizedStatus ?? null) === (event.normalizedStatus ?? null) &&
+        (lastEntry.eventDescription ?? null) === ((event.eventDescription || event.notes) ?? null) &&
+        (lastEntry.locationText ?? null) === (event.locationText || null)
+      ) {
+        return { success: true, action: 'skipped_same_as_last_entry' };
+      }
+    }
+
     // 2. Find Carrier Shipment
-    const carrierShipment = await this.prisma.carrierShipment.findFirst({
+    // Exact ids and the order reference first. The "contains" fallback is used only when exactly one
+    // shipment matches: a short id ("1234") must never land on another parcel ("51234"). Several matches
+    // = unmatched (stored for staff), never a guess. (Latent risk found 2026-12-07.)
+    const shipmentInclude = { outboundOrder: { include: { omsOrder: true } } } as const;
+    let carrierShipment = await this.prisma.carrierShipment.findFirst({
       where: {
         OR: [
           ...shipmentLookupOr(trimmedAwb),
-          { externalAwb: { contains: trimmedAwb, mode: 'insensitive' } },
           ...(event.reference?.trim()
             ? [
                 { outboundOrder: { orderNumber: event.reference.trim() } },
@@ -237,25 +261,29 @@ export class ShippingTrackingService {
             : []),
         ],
       },
-      include: {
-        outboundOrder: {
-          include: {
-            omsOrder: true,
-          },
-        },
-      },
+      include: shipmentInclude,
     });
+    if (!carrierShipment) {
+      const containing = await this.prisma.carrierShipment.findMany({
+        where: { externalAwb: { contains: trimmedAwb, mode: 'insensitive' } },
+        include: shipmentInclude,
+        take: 2,
+      });
+      if (containing.length === 1) carrierShipment = containing[0];
+      else if (containing.length > 1) {
+        this.logger.warn(`AWB "${trimmedAwb}" is part of several shipments' AWBs; not matched to any of them.`);
+      }
+    }
 
     let outbound: any = carrierShipment?.outboundOrder ?? null;
     let omsOrder: any = outbound?.omsOrder ?? null;
     let companyId = outbound?.companyId || omsOrder?.companyId;
 
     if (!carrierShipment) {
-      const directOmsOrder = await this.prisma.omsOrder.findFirst({
+      let directOmsOrder = await this.prisma.omsOrder.findFirst({
         where: {
           OR: [
             { trackingNumber: trimmedAwb },
-            { trackingNumber: { contains: trimmedAwb, mode: 'insensitive' } },
             ...(event.reference?.trim()
               ? [{ orderNumber: event.reference.trim() }]
               : []),
@@ -265,6 +293,15 @@ export class ShippingTrackingService {
           outboundOrder: true,
         },
       });
+      if (!directOmsOrder) {
+        // Same rule as the shipments: "contains" only when exactly one order matches.
+        const containingOrders = await this.prisma.omsOrder.findMany({
+          where: { trackingNumber: { contains: trimmedAwb, mode: 'insensitive' } },
+          include: { outboundOrder: true },
+          take: 2,
+        });
+        if (containingOrders.length === 1) directOmsOrder = containingOrders[0];
+      }
 
       if (directOmsOrder) {
         omsOrder = directOmsOrder;

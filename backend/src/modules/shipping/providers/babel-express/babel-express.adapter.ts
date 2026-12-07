@@ -76,6 +76,63 @@ export function babelWebhookSignature(awb: string, type: string, key: string): s
   return crypto.createHash('sha256').update(`${awb}|${type}|${key}`).digest('hex');
 }
 
+/** Babel event codes (OpenAPI TrackingUpdate.code / webhooks.yaml WebhookEvent.type). */
+const BABEL_KNOWN_CODES = new Set([
+  'Created',
+  'ChangedReceiver',
+  'ArrivedToHub',
+  'EnRoute',
+  'InTransit',
+  'DeliveryContact',
+  'DeliveryFailed',
+  'CreatedFollowupShipment',
+  'OutForDelivery',
+  'Delivered',
+  'ReturnedToSender',
+  'Disposed',
+  'ShipmentLost',
+]);
+
+/** One meaning per Babel event code, shared by the webhook and the poll. */
+export function babelEventStatus(
+  type: string,
+  opts: { followupType?: string } = {},
+): {
+  normalizedStatus: NormalizedTrackingStatus;
+  carrierReturnStage?: 'return_created' | 'returning_to_sender' | 'returned_to_sender';
+} {
+  switch (type) {
+    case 'ArrivedToHub':
+    case 'EnRoute':
+    case 'InTransit':
+    case 'ChangedReceiver':
+      return { normalizedStatus: 'in_transit' };
+    case 'OutForDelivery':
+      return { normalizedStatus: 'out_for_delivery' };
+    case 'Delivered':
+      return { normalizedStatus: 'delivered' };
+    case 'DeliveryFailed':
+      return { normalizedStatus: 'delivery_failed' };
+    case 'DeliveryContact':
+      // Contact, no-answer, and reschedule notes stay on the movement.
+      // They are not a failed delivery and must not change the OMS status.
+      return { normalizedStatus: 'unknown' };
+    case 'CreatedFollowupShipment':
+      // receiverChange and undocumented follow-up types must not create a return.
+      return opts.followupType === 'return'
+        ? { normalizedStatus: 'return_created', carrierReturnStage: 'return_created' }
+        : { normalizedStatus: 'unknown' };
+    case 'ReturnedToSender':
+      return { normalizedStatus: 'returned_to_sender', carrierReturnStage: 'returned_to_sender' };
+    case 'Disposed':
+    case 'ShipmentLost':
+      // Official webhooks.yaml: disposed / lost. These are not reseller cancellation.
+      return { normalizedStatus: 'unknown' };
+    default:
+      return { normalizedStatus: 'unknown' };
+  }
+}
+
 @Injectable()
 export class BabelExpressAdapter implements ShippingProvider {
   private readonly logger = new Logger(BabelExpressAdapter.name);
@@ -437,52 +494,8 @@ export class BabelExpressAdapter implements ShippingProvider {
     if (!awb || !type) return null;
 
     const details = b.details && typeof b.details === 'object' ? b.details : {};
-    let normalizedStatus: NormalizedTrackingStatus = 'unknown';
-    let carrierReturnStage: 'return_created' | 'returning_to_sender' | 'returned_to_sender' | undefined;
-
-    switch (type) {
-      case 'ArrivedToHub':
-      case 'EnRoute':
-      case 'InTransit':
-      case 'ChangedReceiver':
-        normalizedStatus = 'in_transit';
-        break;
-      case 'OutForDelivery':
-        normalizedStatus = 'out_for_delivery';
-        break;
-      case 'Delivered':
-        normalizedStatus = 'delivered';
-        break;
-      case 'DeliveryFailed':
-        normalizedStatus = 'delivery_failed';
-        break;
-      case 'DeliveryContact':
-        // Contact, no-answer, and reschedule notes stay on the movement.
-        // They are not a failed delivery and must not change the OMS status.
-        normalizedStatus = 'unknown';
-        break;
-      case 'CreatedFollowupShipment': {
-        const followupType =
-          typeof details.followupType === 'string' ? details.followupType.trim() : '';
-        if (followupType === 'return') {
-          normalizedStatus = 'return_created';
-          carrierReturnStage = 'return_created';
-        } else {
-          // receiverChange and undocumented follow-up types must not create a return.
-          normalizedStatus = 'unknown';
-        }
-        break;
-      }
-      case 'ReturnedToSender':
-        normalizedStatus = 'returned_to_sender';
-        carrierReturnStage = 'returned_to_sender';
-        break;
-      case 'Disposed':
-      case 'ShipmentLost':
-        // Official webhooks.yaml: disposed / lost. These are not reseller cancellation.
-        normalizedStatus = 'unknown';
-        break;
-    }
+    const followupType = typeof details.followupType === 'string' ? details.followupType.trim() : '';
+    const { normalizedStatus, carrierReturnStage } = babelEventStatus(type, { followupType });
 
     const time = typeof b.time === 'number' ? b.time : null;
     const timestamp = time ? new Date(time * 1000) : new Date();
@@ -543,41 +556,59 @@ export class BabelExpressAdapter implements ShippingProvider {
       }
       const t = res.tracking;
 
+      // Owner report 2026-12-07: Babel sets isDelivered (and deliverDate) whenever a shipment is CLOSED,
+      // a return too. Production marked 578 returned shipments delivered from that flag. The OpenAPI
+      // status code (Tracking.shipmentStatus.code, required) names the real event: read it with the
+      // webhook's meaning. isDelivered alone never means delivered.
+      const updates0 = Array.isArray(t.updates) ? t.updates : [];
+      const last0 = updates0.length > 0 ? updates0[updates0.length - 1] : null;
+      const statusCode =
+        (typeof t.shipmentStatus?.code === 'string' && t.shipmentStatus.code.trim()) ||
+        (typeof last0?.code === 'string' && last0.code.trim()) ||
+        '';
       let normalizedStatus: NormalizedTrackingStatus = 'in_transit';
       let carrierReturnStage: 'return_created' | 'returning_to_sender' | 'returned_to_sender' | undefined;
 
-      if (t.isDelivered) {
-        normalizedStatus = 'delivered';
+      if (statusCode && BABEL_KNOWN_CODES.has(statusCode)) {
+        // The poll has no followupType: the follow-up text tells a return from a change of consignee.
+        const followupText = `${t.shipmentStatus?.text ?? ''} ${last0?.text ?? ''}`;
+        const mapped = babelEventStatus(statusCode, {
+          followupType: /الاعادة|الإعادة|مرتجع|ارجاع|إرجاع/.test(followupText) ? 'return' : '',
+        });
+        normalizedStatus = statusCode === 'Created' ? 'in_transit' : mapped.normalizedStatus;
+        carrierReturnStage = mapped.carrierReturnStage;
       } else {
-        const updates = Array.isArray(t.updates) ? t.updates : [];
-        const lastUpdate = updates.length > 0 ? updates[updates.length - 1] : null;
-        const text = (lastUpdate?.text || t.shipmentStatus?.text || '').trim();
-
-        if (text.includes('تسليم الشحنة') || text.includes('تم التسليم')) {
-          normalizedStatus = 'delivered';
-        } else if (text.includes('خرجت الشحنة للتسليم') || text.includes('للتسليم')) {
-          normalizedStatus = 'out_for_delivery';
-        } else if (
+        const text = (last0?.text || t.shipmentStatus?.text || '').trim();
+        // No code: read return phrases BEFORE delivered ones ("تم تسليم الشحنة الى المرسل" is a return).
+        if (
           text.includes('تم ارجاع الشحنة الى المرسل') ||
           text.includes('عادت الى المرسل') ||
-          text.includes('تسليم المرتجع للمرسل')
+          text.includes('تسليم المرتجع للمرسل') ||
+          text.includes('الى المرسل') ||
+          text.includes('إلى المرسل')
         ) {
           normalizedStatus = 'returned_to_sender';
           carrierReturnStage = 'returned_to_sender';
         } else if (
           text.includes('قيد الارجاع') ||
           text.includes('جاري اعادة الشحنة') ||
-          text.includes('في طريق العودة')
+          text.includes('في طريق العودة') ||
+          text.includes('بانتظار الاعادة')
         ) {
           normalizedStatus = 'returning_to_sender';
           carrierReturnStage = 'returning_to_sender';
         } else if (
           text.includes('انشاء بوليصة مرتجع') ||
           text.includes('طلب ارجاع') ||
-          text.includes('تكوين شحنة مرتجعة')
+          text.includes('تكوين شحنة مرتجعة') ||
+          text.includes('شحنة الاعادة')
         ) {
           normalizedStatus = 'return_created';
           carrierReturnStage = 'return_created';
+        } else if (text.includes('تسليم الشحنة') || text.includes('تم التسليم')) {
+          normalizedStatus = 'delivered';
+        } else if (text.includes('خرجت الشحنة للتسليم') || text.includes('للتسليم')) {
+          normalizedStatus = 'out_for_delivery';
         } else if (text.includes('ارجاع') || text.includes('عادت') || text.includes('مرتجع')) {
           normalizedStatus = 'returning_to_sender';
           carrierReturnStage = 'returning_to_sender';
@@ -597,11 +628,11 @@ export class BabelExpressAdapter implements ShippingProvider {
       }
 
       const rawStatusText = t.shipmentStatus?.text || 'TRACKING_UPDATE';
-      const rawStatusCode = t.shipmentStatus?.code || rawStatusText;
+      const rawStatusCode = statusCode || rawStatusText;
       const updates = Array.isArray(t.updates) ? t.updates : [];
       const lastUpdate = updates.length > 0 ? updates[updates.length - 1] : null;
       const updateTime = lastUpdate?.time ? Number(lastUpdate.time) : null;
-      const timestamp = t.deliverDate
+      const timestamp = t.deliverDate && normalizedStatus === 'delivered'
         ? new Date(t.deliverDate * 1000)
         : updateTime && Number.isFinite(updateTime)
           ? new Date(updateTime * 1000)
@@ -712,7 +743,11 @@ export class BabelExpressAdapter implements ShippingProvider {
         providerCode: this.code,
         providerName: 'Babel Express',
         awb: trimmed,
-        isDelivered: Boolean(t.isDelivered),
+        // A closed shipment is not a delivered one (owner 2026-12-07): trust the status code when sent.
+        isDelivered:
+          typeof t.shipmentStatus?.code === 'string' && t.shipmentStatus.code.trim()
+            ? t.shipmentStatus.code.trim() === 'Delivered'
+            : Boolean(t.isDelivered),
         statusLabel: t.shipmentStatus?.text || undefined,
         statusColor: t.shipmentStatus?.color || undefined,
         lookupState: 'ok',

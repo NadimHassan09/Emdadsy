@@ -17,12 +17,15 @@ describe('ShippingTrackingService', () => {
       },
       carrierShipment: {
         findFirst: jest.fn(),
+        // the unique "contains" fallback (exact-first matching, 2026-12-07): none by default
+        findMany: jest.fn().mockResolvedValue([]),
         findUnique: jest.fn().mockResolvedValue({ rawResultMeta: {}, trackingNumber: null }),
         update: jest.fn(),
         updateMany: jest.fn().mockResolvedValue({ count: 0 }),
       },
       omsOrder: {
         findFirst: jest.fn(),
+        findMany: jest.fn().mockResolvedValue([]),
         update: jest.fn(),
       },
       omsReturn: {

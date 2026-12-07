@@ -2,7 +2,8 @@ import { Injectable, Logger } from '@nestjs/common';
 
 import type { ShippingCredentials } from '../../shipping-provider.interface';
 
-export const BABEL_BASE_URL = 'https://www.babel-express.com/api/v1/webservice.php';
+export const BABEL_BASE_URL =
+  process.env.BABEL_BASE_URL?.trim() || 'https://www.babel-express.com/api/v1/webservice.php';
 
 export class BabelApiError extends Error {
   constructor(
