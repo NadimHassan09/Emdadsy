@@ -1,5 +1,7 @@
 # Reports and the AI assistant
 
+Keywords: reports, AI reports, custom report, assistant, PDF, Excel, CSV, template, API keys.
+
 ## Built-in reports
 Open Reports, AI Reports. Pick a built-in report (for example Best-Selling Products or Returns Analysis), choose a format (PDF, Excel or CSV) and the period, then press Generate.
 
