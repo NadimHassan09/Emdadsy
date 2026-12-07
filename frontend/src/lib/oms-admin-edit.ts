@@ -23,13 +23,15 @@ export type AdminEditCod =
 export type AdminEditPlan =
   | { mode: 'none' }
   | { mode: 'full' }
-  | { mode: 'limited'; fee: boolean; cod: AdminEditCod; lockedReasons: string[] };
+  | { mode: 'limited'; fee: boolean; cod: AdminEditCod; lockedReasons: string[]; contact?: boolean };
 
 /** COD record statuses that are locked (D-010, D-094, D-095). */
 const COD_LOCKED = new Set(['paid_out', 'settled']);
 
 export const MSG_CONTACT_AFTER_DISPATCH =
   'Address, phone and recipient stay as sent to the carrier: the carrier already has the parcel and does not see changes made here. Add the new details as a note in Shipment movement.';
+export const MSG_ADDRESS_AFTER_DISPATCH =
+  'The address stays as sent to the carrier: the carrier already has the parcel and does not see changes made here. Add the new details as a note in Shipment movement.';
 export const MSG_COD_NO_RECORD =
   'The COD amount can be corrected once the order is delivered (audited COD correction).';
 export const MSG_COD_LOCKED =
@@ -42,9 +44,11 @@ export function adminEditPlan(input: {
   canCorrectCod: boolean;
   codRecord?: { id: string; status: string } | null;
   linesLockedReason?: string | null;
+  /** D-133: recipient name and phone stay editable at any status except cancelled and rejected. */
+  canEditContact?: boolean;
 }): AdminEditPlan {
   if (input.canEditCommercial) return { mode: 'full' };
-  if (!input.canEditShippingFee && !input.canCorrectCod) return { mode: 'none' };
+  if (!input.canEditShippingFee && !input.canCorrectCod && !input.canEditContact) return { mode: 'none' };
 
   let cod: AdminEditCod;
   if (!input.canCorrectCod) cod = { state: 'no_right' };
@@ -52,8 +56,8 @@ export function adminEditPlan(input: {
   else if (COD_LOCKED.has(input.codRecord.status)) cod = { state: 'locked', codRecordId: input.codRecord.id };
   else cod = { state: 'open', codRecordId: input.codRecord.id };
 
-  const lockedReasons = [input.linesLockedReason, MSG_CONTACT_AFTER_DISPATCH].filter(
+  const lockedReasons = [input.linesLockedReason, input.canEditContact ? MSG_ADDRESS_AFTER_DISPATCH : MSG_CONTACT_AFTER_DISPATCH].filter(
     (r): r is string => Boolean(r && r.trim()),
   );
-  return { mode: 'limited', fee: input.canEditShippingFee, cod, lockedReasons };
+  return { mode: 'limited', fee: input.canEditShippingFee, cod, lockedReasons, ...(input.canEditContact ? { contact: true } : {}) };
 }

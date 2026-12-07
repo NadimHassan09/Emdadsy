@@ -387,6 +387,9 @@ export function OmsOrderDetailPage() {
     canCorrectCod: hasFinanceLevel(user?.role, 'write'),
     codRecord: codQuery.data ? { id: codQuery.data.id, status: codQuery.data.status } : null,
     linesLockedReason: order.editRules && !order.editRules.lines.editable ? order.editRules.lines.reason : null,
+    canEditContact:
+      (order.editRules?.contact?.editable ?? !['cancelled', 'rejected'].includes(order.status)) &&
+      !isReadOnlyRole(user?.role),
   });
 
   return (
@@ -1245,6 +1248,8 @@ export function OmsOrderDetailPage() {
           open={limitedEditOpen}
           onClose={() => setLimitedEditOpen(false)}
           plan={editPlan}
+          order={order}
+          onSaved={invalidate}
           onEditShippingFee={() => setEditShippingFeeOpen(true)}
         />
       ) : null}

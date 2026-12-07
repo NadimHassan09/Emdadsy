@@ -23,6 +23,13 @@ import {
 } from '@ds';
 import { useToast } from '../ToastProvider';
 import { CodKeptNotice, LinesLockedNotice } from './OmsEditNotices';
+import {
+  MSG_CARRIER_NOT_UPDATED_AR,
+  MSG_CARRIER_NOT_UPDATED_EN,
+  contactChanges,
+  shippingKeysForUpdate,
+  showCarrierNotUpdatedWarning,
+} from '../../lib/oms-contact-edit';
 import { QK } from '../../constants/query-keys';
 import { companyFilterComboboxOptions } from '../../lib/company-filter-options';
 import { isYmdOnOrAfterLocalToday, localCalendarDateYmd } from '../../lib/order-planning-dates';
@@ -191,6 +198,12 @@ export function OmsOrderFormModal({
     return linesSum + shipAmount;
   }, [mode, initial, linesLocked, linesSum, shipAmount]);
 
+  const contactChange = contactChanges(initial ?? {}, {
+    recipientName,
+    recipientPhoneE164: recipientPhone.e164 || '',
+  });
+  const carrierWarning = mode === 'edit' && showCarrierNotUpdatedWarning(initial, contactChange);
+
   const saveMut = useMutation({
     mutationFn: async () => {
       if (mode === 'create') {
@@ -313,14 +326,19 @@ export function OmsOrderFormModal({
         addressLine1,
         // M2-08: an emptied street is sent as null so it is really cleared.
         addressLine2: streetForUpdate(addressLine2),
-        shippingReceiverLat: deliveryLat.trim() ? Number(deliveryLat) : undefined,
-        shippingReceiverLng: deliveryLng.trim() ? Number(deliveryLng) : undefined,
         requiredShipDate,
         notes,
         paymentMethod: paymentMethod || undefined,
         shippingFee: shippingFee ? shipAmount : 0,
         currency,
-        shippingPhoneCountry: recipientPhone.countryIso || undefined,
+        // Shipping keys only when their value really changed: a name-only or phone-only edit never
+        // trips the shipping lock (the lock itself is unchanged).
+        ...shippingKeysForUpdate(initial, {
+          phoneCountryIso: recipientPhone.countryIso || '',
+          phoneChanged: contactChange.phoneChanged,
+          lat: deliveryLat,
+          lng: deliveryLng,
+        }),
         ...lineChange,
         ...codChange,
       });
@@ -387,6 +405,19 @@ export function OmsOrderFormModal({
             Order will be submitted as <span className="font-medium">pending approval</span>. Approving
             generates the warehouse outbound order.
           </p>
+        ) : null}
+
+        {carrierWarning ? (
+          <div
+            role="alert"
+            data-testid="carrier-not-updated-warning"
+            className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-950"
+          >
+            <p className="font-medium">{MSG_CARRIER_NOT_UPDATED_EN}</p>
+            <p className="mt-1" dir="rtl">
+              {MSG_CARRIER_NOT_UPDATED_AR}
+            </p>
+          </div>
         ) : null}
 
         {mode === 'edit' && initial?.linkedOutboundOrder?.hasCarrierShipment ? (

@@ -257,6 +257,29 @@ export function hasShippingConfigPatch(fields: ShippingConfigFields): boolean {
   return SHIPPING_PATCH_KEYS.some((k) => fields[k] !== undefined);
 }
 
+/**
+ * Names of the shipping settings in `patch` whose value really differs from the stored order.
+ * `shippingPhoneCountry` is recipient contact data (it travels with the phone), never a shipping
+ * setting, so it is not listed. A key that is sent with its current value is not a change.
+ */
+export function changedShippingConfigKeys(
+  patch: ShippingConfigFields,
+  existing: Record<string, unknown>,
+): string[] {
+  const norm = (v: unknown): string => {
+    if (v == null || v === '') return '';
+    const str = String(v).trim();
+    const n = Number(str);
+    return str !== '' && Number.isFinite(n) ? String(n) : str;
+  };
+  return SHIPPING_PATCH_KEYS.filter(
+    (k) =>
+      k !== 'shippingPhoneCountry' &&
+      (patch as Record<string, unknown>)[k] !== undefined &&
+      norm((patch as Record<string, unknown>)[k]) !== norm(existing[k]),
+  );
+}
+
 /** Sum product.weightKg * qty; returns null if no line has a usable weight. */
 export function sumLineWeightsKg(
   lines: Array<{ productId: string; requestedQuantity: number | string }>,

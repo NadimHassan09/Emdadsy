@@ -536,4 +536,74 @@ describe('M1-07 order editing and carrier change', () => {
       await expect(service.changeCarrier('oms-1', client, { shippingProviderCode: 'BABEL_EXPRESS' })).rejects.toThrow(/restricted/);
     });
   });
+
+  // ---------------------------------------------------------------- recipient contact edit
+  describe('Recipient name and phone stay editable after shipping (D-133)', () => {
+    const late = (status: OmsOrderStatus, outboundStatus: string, shippedAt: Date | null = new Date()) =>
+      makeExisting({
+        status,
+        outboundOrder: { id: 'out-1', status: outboundStatus, pickingStartedAt: new Date(), shippedAt, carrierShipments: [] },
+      });
+    const NEW_PHONE = '0955987654';
+
+    it.each([
+      [OmsOrderStatus.shipped, 'shipped'],
+      [OmsOrderStatus.out_for_delivery, 'out_for_delivery'],
+      [OmsOrderStatus.delivered, 'delivered'],
+    ])('a name and phone edit is allowed at %s', async (status, outbound) => {
+      const { service, txUpdate, tx } = build(late(status, outbound));
+      await service.update('oms-1', admin, { recipientName: 'Layla', recipientPhone: NEW_PHONE, shippingPhoneCountry: 'SY' });
+      expect(txUpdate).toHaveBeenCalledTimes(1);
+      expect(txUpdate.mock.calls[0][0].data.recipientName).toBe('Layla');
+      // The outbound keeps its own copy: the waybill reprint must match.
+      expect(tx.outboundOrder.update.mock.calls[0][0].data.recipientName).toBe('Layla');
+      expect(tx.outboundOrder.update.mock.calls[0][0].data.recipientPhone).toBeDefined();
+    });
+
+    it.each([OmsOrderStatus.cancelled, OmsOrderStatus.rejected])('is refused at %s', async (status) => {
+      const { service, txUpdate } = build(late(status, 'cancelled'));
+      await expect(service.update('oms-1', admin, { recipientName: 'Layla' })).rejects.toMatchObject({ status: 409 });
+      expect(txUpdate).not.toHaveBeenCalled();
+    });
+
+    it('a name-only edit with the outbound at ready_to_ship passes the shipping lock', async () => {
+      const existing = late(OmsOrderStatus.ready_to_ship, 'ready_to_ship', null);
+      const { service, txUpdate } = build(existing);
+      await service.update('oms-1', admin, {
+        recipientName: 'Layla',
+        shippingPhoneCountry: 'SY',
+        shippingMethod: existing.shippingMethod ?? undefined,
+      });
+      expect(txUpdate).toHaveBeenCalledTimes(1);
+    });
+
+    it('a real shipping-setting change at ready_to_ship is still refused', async () => {
+      const { service, txUpdate } = build(late(OmsOrderStatus.ready_to_ship, 'ready_to_ship', null));
+      await expect(
+        service.update('oms-1', admin, { recipientName: 'Layla', shippingProviderCode: 'BABEL_EXPRESS' }),
+      ).rejects.toThrow(/Shipping settings are locked/);
+      expect(txUpdate).not.toHaveBeenCalled();
+    });
+
+    it('a product, quantity or price edit after the warehouse is still refused', async () => {
+      const { service, txUpdate } = build(late(OmsOrderStatus.out_for_delivery, 'out_for_delivery'));
+      await expect(
+        service.update('oms-1', admin, { recipientName: 'Layla', lines: [{ productId: 'prod-1', requestedQuantity: 3 }] }),
+      ).rejects.toMatchObject({ response: { message: MSG_LINES_LEFT_WAREHOUSE } });
+      await expect(service.update('oms-1', admin, { recipientName: 'Layla', notes: 'other change' })).rejects.toMatchObject({ status: 409 });
+      await expect(service.update('oms-1', admin, { recipientName: 'Layla', codAmount: 5 })).rejects.toMatchObject({ status: 409 });
+      expect(txUpdate).not.toHaveBeenCalled();
+    });
+
+    it('the history event names the fields only: no raw phone or name', async () => {
+      const { service, events } = build(late(OmsOrderStatus.shipped, 'shipped'));
+      await service.update('oms-1', admin, { recipientName: 'Layla', recipientPhone: NEW_PHONE });
+      const ev = events.record.mock.calls.map((c: any[]) => c[1]).find((e: any) => e.eventType === 'order.updated');
+      expect(ev.payload.fields).toEqual(expect.arrayContaining(['recipientName', 'recipientPhone']));
+      const raw = JSON.stringify(events.record.mock.calls);
+      expect(raw).not.toContain(NEW_PHONE.slice(1));
+      expect(raw).not.toContain('Layla');
+      expect(raw).not.toContain('0944123456');
+    });
+  });
 });

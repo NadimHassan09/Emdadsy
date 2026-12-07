@@ -451,6 +451,8 @@ export interface OmsBatchDetail extends OmsBatchSummary {
 export interface OmsEditRules {
   details: { editable: boolean; reason: string | null };
   lines: { editable: boolean; reason: string | null };
+  /** D-133: recipient name and phone (editable at any status except cancelled and rejected). */
+  contact?: { editable: boolean; reason: string | null };
   carrierChange: { allowed: boolean; requiresCancel: boolean; reason: string | null };
   hasActiveShipment: boolean;
 }
