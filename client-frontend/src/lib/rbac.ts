@@ -182,10 +182,18 @@ export function redirectPathForDeniedRoute(
   return defaultClientHomePath();
 }
 
+/**
+ * Sheets page hidden from the client menu (owner, 2026-12-07): the Google Sheets workflow is not
+ * decided yet. The page and its route stay in the code (an existing browser test opens it
+ * directly); set this to false to show it again.
+ */
+export const SHEETS_PAGE_HIDDEN = true;
+
 export function clientNavForRole(role: ClientPortalRole | string | undefined): ClientNavItem[] {
   if (role !== 'client_admin' && role !== 'client_staff') return [];
   return NAV_CATALOG.filter((item) => item.roles.includes(role))
     .filter((item) => !(isProductionClientPortal() && item.to === '/apis'))
+    .filter((item) => !(SHEETS_PAGE_HIDDEN && item.to === '/sheets'))
     .map(({ label, labelAr, iconKey, to, exact, group }) => ({
       label,
       labelAr,

@@ -212,7 +212,7 @@ export function ClientFinancesPage(): ReactElement {
               ${Number(account.pendingBalance).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
             </p>
             <p className="mt-2 text-xs text-text-muted">
-              {t('Released upon carrier collection/remittance', 'تُتاح بمجرد استلام التحصيل من شركة الشحن', isAr)}
+              {t('Released once the courier hands over the collected amount', 'تُتاح بمجرد تسليم المندوب للمبلغ المحصّل', isAr)}
             </p>
           </Card>
 
@@ -644,7 +644,7 @@ export function ClientFinancesPage(): ReactElement {
                     <th className="px-4 py-3">{t('Order #', 'رقم الطلب', isAr)}</th>
                     <th className="px-4 py-3 text-right rtl:text-left">{t('COD Amount', 'مبلغ التحصيل', isAr)}</th>
                     <th className="px-4 py-3 text-center">{t('Status', 'الحالة', isAr)}</th>
-                    <th className="px-4 py-3">{t('Carrier Collection', 'تحصيل شركة الشحن', isAr)}</th>
+                    <th className="px-4 py-3">{t('Collection', 'التحصيل', isAr)}</th>
                     <th className="px-4 py-3">{t('Remittance to EMDAD', 'التحويل لإمداد', isAr)}</th>
                     <th className="px-4 py-3 text-center">{t('Account Balance Status', 'حالة الرصيد', isAr)}</th>
                   </tr>
@@ -712,7 +712,7 @@ export function ClientFinancesPage(): ReactElement {
                               ✓ {t('Remitted', 'تم التحويل لإمداد', isAr)} ({new Date(row.carrierRemittedAt).toLocaleDateString()})
                             </span>
                           ) : (
-                            <span className="text-text-muted">{t('Pending carrier payout', 'بانتظار تحويل شركة الشحن', isAr)}</span>
+                            <span className="text-text-muted">{t('Still with the courier', 'ما زال مع المندوب', isAr)}</span>
                           )}
                         </td>
                         <td className="px-4 py-3 text-center text-xs">
