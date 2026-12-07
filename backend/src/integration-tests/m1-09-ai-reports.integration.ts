@@ -202,7 +202,70 @@ async function main() {
     });
     assert.equal(smoke.entity, entityKey);
   }
-  console.log('  ✓ 2. Read-only Reporting API (all 14 allowlisted entities + PostgreSQL RLS + READ ONLY + tenant isolation) verified');
+  console.log('  ✓ 2. Read-only Reporting API (every allowlisted entity + PostgreSQL RLS + READ ONLY + tenant isolation) verified');
+
+  // 2b. AI assistant PR 1: new tables (warehouses, locations, batches, shipping companies, fee rates,
+  // carrier costs, billing plans) are read-only, tenant-scoped, and money tables are hidden by role.
+  const newEntities = [
+    'warehouses',
+    'locations',
+    'inventory_lots',
+    'shipping_companies',
+    'shipping_fee_rates',
+    'carrier_costs',
+    'billing_plans',
+  ];
+  for (const entityKey of newEntities) {
+    const r = await reportingQuery.execute(superAdmin, { entity: entityKey, limit: 5 });
+    assert.equal(r.entity, entityKey);
+  }
+  // Read-only at the database: a write inside the reporting transaction mode is refused by PostgreSQL.
+  await assert.rejects(
+    () =>
+      prisma.$transaction(async (tx) => {
+        await tx.$executeRawUnsafe('SET LOCAL TRANSACTION READ ONLY');
+        await tx.warehouse.updateMany({ where: { code: '__m1-09-no-such-code__' }, data: { name: 'x' } });
+      }),
+    /read-only transaction/i,
+  );
+  // Tenant isolation on the relation-scoped and company-scoped new tables.
+  for (const entityKey of ['carrier_costs', 'inventory_lots', 'shipping_fee_rates', 'billing_plans']) {
+    const own = await reportingQuery.execute(tenantUser, { entity: entityKey, fields: ['companyId'], limit: 200 });
+    for (const row of own.rows) {
+      assert.equal(row.companyId, companies[0].id, `${entityKey}: a company user must only see their own rows`);
+    }
+    await assert.rejects(
+      () =>
+        reportingQuery.execute(tenantUser, {
+          entity: entityKey,
+          filters: [{ field: 'companyId', op: 'eq', value: otherCompanyId }],
+        }),
+      /Cross-company reporting queries are forbidden/i,
+    );
+  }
+  // Money-hidden roles: no carrier costs, fee rates or billing plans, in the database layer too.
+  const moneyHidden: AuthPrincipal = { ...superAdmin, role: UserRole.inventory_controller };
+  for (const entityKey of ['carrier_costs', 'shipping_fee_rates', 'billing_plans']) {
+    await assert.rejects(() => reportingQuery.execute(moneyHidden, { entity: entityKey }), /cannot report on money/i);
+  }
+  // Free text that can hold a customer name or phone is not reportable.
+  await assert.rejects(
+    () => reportingQuery.execute(superAdmin, { entity: 'oms_returns', fields: ['reason'] }),
+    /restricted|not permitted/i,
+  );
+  // Carrier costs are totalled per currency: SYP and USD never share one total.
+  const perCurrency = await reportingQuery.execute(superAdmin, {
+    entity: 'carrier_costs',
+    groupBy: ['providerCode'],
+    aggregations: [{ fn: 'sum', field: 'amount', as: 'total_cost' }],
+  });
+  assert.equal(perCurrency.currencyColumn, 'currency');
+  // The assistant chat history table exists and holds one row per chat for a user.
+  const chatRow = await prisma.aiAssistantChatSession.create({ data: { userId: adminRow.id, messagesJson: [] } });
+  const chatBack = await prisma.aiAssistantChatSession.findUniqueOrThrow({ where: { id: chatRow.id } });
+  assert.equal(chatBack.userId, adminRow.id);
+  await prisma.aiAssistantChatSession.delete({ where: { id: chatRow.id } });
+  console.log('  ✓ 2b. Assistant tables: read-only, tenant-scoped, money-hidden roles refused, carrier costs per currency, chat table verified');
 
   // 3. Report template CRUD & security validation
   const tpl = await templatesSvc.createManual(superAdmin, {

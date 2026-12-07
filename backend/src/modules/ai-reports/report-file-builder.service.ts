@@ -21,6 +21,21 @@ export interface StructuredReportContent {
   isArabic?: boolean;
 }
 
+/** One more table (with its own charts) in a multi-table report. */
+export interface ReportExtraSection {
+  title: string;
+  dataset: ReportingQueryResult;
+  charts: RenderedReportChart[];
+}
+
+/** Everything after the first table/chart of a report. The first table and chart keep their own arguments. */
+export interface ReportExtras {
+  /** More charts for the first table. */
+  charts?: RenderedReportChart[];
+  /** More tables, each with its own charts. */
+  sections?: ReportExtraSection[];
+}
+
 export interface GeneratedReportArtifact {
   fileName: string;
   filePath: string;
@@ -46,6 +61,11 @@ function sanitizeFileSlug(title: string): string {
     .replace(/^-+|-+$/g, '')
     .slice(0, 48);
   return clean || 'ai-report';
+}
+
+function sanitizeSheetName(raw: string): string {
+  const clean = raw.replace(/[\\/?*[\]:]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 31);
+  return clean || 'Section';
 }
 
 function escapeCsvCell(val: unknown): string {
@@ -77,6 +97,7 @@ export class ReportFileBuilderService {
     content: StructuredReportContent;
     dataset: ReportingQueryResult;
     chart: RenderedReportChart | null;
+    extras?: ReportExtras;
   }): Promise<GeneratedReportArtifact> {
     const slug = sanitizeFileSlug(input.content.title);
     const dateTag = new Date().toISOString().slice(0, 10);
@@ -86,15 +107,15 @@ export class ReportFileBuilderService {
     let mimeType: string;
 
     if (input.format === 'xlsx') {
-      buffer = await this.buildXlsx(input.content, input.dataset, input.chart);
+      buffer = await this.buildXlsx(input.content, input.dataset, input.chart, input.extras);
       ext = 'xlsx';
       mimeType = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
     } else if (input.format === 'csv') {
-      buffer = this.buildCsv(input.dataset);
+      buffer = this.buildCsv(input.dataset, input.extras);
       ext = 'csv';
       mimeType = 'text/csv; charset=utf-8';
     } else {
-      buffer = await this.buildPdf(input.content, input.dataset, input.chart);
+      buffer = await this.buildPdf(input.content, input.dataset, input.chart, input.extras);
       ext = 'pdf';
       mimeType = 'application/pdf';
     }
@@ -126,19 +147,23 @@ export class ReportFileBuilderService {
     await rm(filePath, { force: true }).catch(() => undefined);
   }
 
-  buildCsv(dataset: ReportingQueryResult): Buffer {
-    const headers = dataset.columns.map((c) => escapeCsvCell(c.label)).join(',');
-    const rows = dataset.rows.map((row) =>
-      dataset.columns.map((c) => escapeCsvCell(row[c.key])).join(','),
-    );
-    const csv = '\uFEFF' + [headers, ...rows].join('\r\n');
-    return Buffer.from(csv, 'utf8');
+  buildCsv(dataset: ReportingQueryResult, extras?: ReportExtras): Buffer {
+    const block = (d: ReportingQueryResult): string[] => [
+      d.columns.map((c) => escapeCsvCell(c.label)).join(','),
+      ...d.rows.map((row) => d.columns.map((c) => escapeCsvCell(row[c.key])).join(',')),
+    ];
+    const lines = block(dataset);
+    for (const sec of extras?.sections ?? []) {
+      lines.push('', escapeCsvCell(sec.title), ...block(sec.dataset));
+    }
+    return Buffer.from('\uFEFF' + lines.join('\r\n'), 'utf8');
   }
 
   async buildXlsx(
     content: StructuredReportContent,
     dataset: ReportingQueryResult,
     chart: RenderedReportChart | null,
+    extras?: ReportExtras,
   ): Promise<Buffer> {
     const wb = new ExcelJS.Workbook();
     wb.creator = 'EMDAD WMS AI Reports';
@@ -207,26 +232,53 @@ export class ReportFileBuilderService {
       });
     }
 
-    if (chart?.pngBuffer) {
-      const imgId = wb.addImage({ buffer: chart.pngBuffer as unknown as ExcelJS.Buffer, extension: 'png' });
-      const anchorRow = summarySheet.rowCount + 2;
-      summarySheet.addImage(imgId, {
-        tl: { col: 0, row: anchorRow },
-        ext: { width: 620, height: 260 },
-      });
+    // The first chart and any more charts for the first table, stacked below the summary.
+    let nextChartRow = summarySheet.rowCount + 2;
+    for (const c of [chart, ...(extras?.charts ?? [])]) {
+      if (!c?.pngBuffer) continue;
+      const imgId = wb.addImage({ buffer: c.pngBuffer as unknown as ExcelJS.Buffer, extension: 'png' });
+      summarySheet.addImage(imgId, { tl: { col: 0, row: nextChartRow }, ext: { width: 620, height: 260 } });
+      nextChartRow += 15;
     }
 
     // Sheet 2: Report Data
     const dataSheet = wb.addWorksheet('Report Data', {
       views: [{ state: 'frozen', ySplit: 1, rightToLeft: Boolean(content.isArabic) }],
     });
-    dataSheet.columns = dataset.columns.map((c) => ({
+    this.fillDataSheet(dataSheet, dataset);
+
+    // More tables: one sheet each, with that table's own charts below the data.
+    const usedNames = new Set(['Summary', 'Report Data']);
+    for (const [i, sec] of (extras?.sections ?? []).entries()) {
+      let name = sanitizeSheetName(`${i + 2}. ${sec.title}`);
+      while (usedNames.has(name)) name = sanitizeSheetName(`${name}~`);
+      usedNames.add(name);
+      const ws = wb.addWorksheet(name, {
+        views: [{ state: 'frozen', ySplit: 1, rightToLeft: Boolean(content.isArabic) }],
+      });
+      this.fillDataSheet(ws, sec.dataset);
+      let row = ws.rowCount + 2;
+      for (const c of sec.charts) {
+        if (!c.pngBuffer) continue;
+        const imgId = wb.addImage({ buffer: c.pngBuffer as unknown as ExcelJS.Buffer, extension: 'png' });
+        ws.addImage(imgId, { tl: { col: 0, row }, ext: { width: 620, height: 260 } });
+        row += 15;
+      }
+    }
+
+    const out = await wb.xlsx.writeBuffer();
+    return Buffer.from(out);
+  }
+
+  /** Header, rows and totals of one table. Carrier costs are totalled per currency, never across currencies. */
+  private fillDataSheet(ws: ExcelJS.Worksheet, dataset: ReportingQueryResult): void {
+    ws.columns = dataset.columns.map((c) => ({
       header: sanitizeExcelText(c.label),
       key: c.key,
       width: Math.max(14, Math.min(34, c.label.length + 6)),
     }));
 
-    const hdrRow = dataSheet.getRow(1);
+    const hdrRow = ws.getRow(1);
     hdrRow.font = { bold: true, color: { argb: 'FFFFFFFF' } };
     hdrRow.eachCell((cell) => {
       cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF1B6B3A' } };
@@ -242,7 +294,7 @@ export class ReportFileBuilderService {
           mapped[col.key] = sanitizeExcelText(raw == null ? '' : String(raw));
         }
       }
-      const added = dataSheet.addRow(mapped);
+      const added = ws.addRow(mapped);
       dataset.columns.forEach((col, idx) => {
         if (col.type === 'number') {
           added.getCell(idx + 1).numFmt = '#,##0.##';
@@ -250,37 +302,53 @@ export class ReportFileBuilderService {
       });
     }
 
-    // Totals row for numeric columns
-    if (dataset.rows.length > 0 && dataset.columns.some((c) => c.type === 'number')) {
-      const totals: Record<string, string | number> = {};
-      dataset.columns.forEach((col, idx) => {
-        if (idx === 0) {
-          totals[col.key] = 'Total';
-        } else if (col.type === 'number') {
-          const sum = dataset.rows.reduce((s, r) => s + (Number(r[col.key]) || 0), 0);
-          totals[col.key] = Number(sum.toFixed(2));
-        } else {
-          totals[col.key] = '';
-        }
-      });
-      const tRow = dataSheet.addRow(totals);
-      tRow.font = { bold: true };
-      tRow.eachCell((cell, colNum) => {
-        cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF1F5F9' } };
-        if (dataset.columns[colNum - 1]?.type === 'number') {
-          cell.numFmt = '#,##0.##';
-        }
-      });
-    }
+    if (dataset.rows.length === 0 || !dataset.columns.some((c) => c.type === 'number')) return;
 
-    const out = await wb.xlsx.writeBuffer();
-    return Buffer.from(out);
+    const perCur = new Set(dataset.currencyColumn ? (dataset.perCurrencyColumns ?? []) : []);
+    const styleTotals = (r: ExcelJS.Row) => {
+      r.font = { bold: true };
+      r.eachCell((cell, colNum) => {
+        cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF1F5F9' } };
+        if (dataset.columns[colNum - 1]?.type === 'number') cell.numFmt = '#,##0.##';
+      });
+    };
+
+    const totals: Record<string, string | number> = {};
+    dataset.columns.forEach((col, idx) => {
+      if (idx === 0) {
+        totals[col.key] = 'Total';
+      } else if (col.type === 'number' && !perCur.has(col.key)) {
+        const sum = dataset.rows.reduce((s, r) => s + (Number(r[col.key]) || 0), 0);
+        totals[col.key] = Number(sum.toFixed(2));
+      } else {
+        totals[col.key] = '';
+      }
+    });
+    styleTotals(ws.addRow(totals));
+
+    if (perCur.size > 0 && dataset.currencyColumn) {
+      const currencies = [...new Set(dataset.rows.map((r) => String(r[dataset.currencyColumn as string] ?? '—')))];
+      for (const cur of currencies) {
+        const line: Record<string, string | number> = {};
+        dataset.columns.forEach((col, idx) => {
+          if (idx === 0) line[col.key] = `Total (${cur})`;
+          else if (perCur.has(col.key)) {
+            const sum = dataset.rows
+              .filter((r) => String(r[dataset.currencyColumn as string] ?? '—') === cur)
+              .reduce((s, r) => s + (Number(r[col.key]) || 0), 0);
+            line[col.key] = Number(sum.toFixed(2));
+          } else line[col.key] = '';
+        });
+        styleTotals(ws.addRow(line));
+      }
+    }
   }
 
   async buildPdf(
     content: StructuredReportContent,
     dataset: ReportingQueryResult,
     chart: RenderedReportChart | null,
+    extras?: ReportExtras,
   ): Promise<Buffer> {
     const dir = content.isArabic ? 'rtl' : 'ltr';
     const fontCss = this.pdf.fontFaceCss;
@@ -312,28 +380,50 @@ export class ReportFileBuilderService {
           </div>`
         : '';
 
-    const chartHtml = chart
-      ? `<div class="section chart-wrap">${chart.svg}</div>`
-      : '';
+    const chartsHtml = (charts: Array<RenderedReportChart | null | undefined>) =>
+      charts
+        .filter((c): c is RenderedReportChart => Boolean(c))
+        .map((c) => `<div class="section chart-wrap">${c.svg}</div>`)
+        .join('');
+    const chartHtml = chartsHtml([chart, ...(extras?.charts ?? [])]);
 
-    const tableRowsHtml =
-      dataset.rows.length > 0
-        ? dataset.rows
-            .map(
-              (row) =>
-                `<tr>${dataset.columns
-                  .map((c) => {
-                    const v = row[c.key];
-                    const formatted =
-                      c.type === 'number' && v != null && Number.isFinite(Number(v))
-                        ? Number(v).toLocaleString(undefined, { maximumFractionDigits: 2 })
-                        : String(v ?? '—');
-                    return `<td class="${c.type === 'number' ? 'num' : ''}">${escapeHtml(formatted)}</td>`;
-                  })
-                  .join('')}</tr>`,
-            )
-            .join('')
-        : `<tr><td colspan="${Math.max(1, dataset.columns.length)}" class="empty">${content.isArabic ? 'لا توجد بيانات مطابقة للفترة المحددة.' : 'No matching records found for the selected criteria.'}</td></tr>`;
+    const tableHtml = (d: ReportingQueryResult): string => {
+      const rowsHtml =
+        d.rows.length > 0
+          ? d.rows
+              .map(
+                (row) =>
+                  `<tr>${d.columns
+                    .map((c) => {
+                      const v = row[c.key];
+                      const formatted =
+                        c.type === 'number' && v != null && Number.isFinite(Number(v))
+                          ? Number(v).toLocaleString(undefined, { maximumFractionDigits: 2 })
+                          : String(v ?? '—');
+                      return `<td class="${c.type === 'number' ? 'num' : ''}">${escapeHtml(formatted)}</td>`;
+                    })
+                    .join('')}</tr>`,
+              )
+              .join('')
+          : `<tr><td colspan="${Math.max(1, d.columns.length)}" class="empty">${content.isArabic ? 'لا توجد بيانات مطابقة للفترة المحددة.' : 'No matching records found for the selected criteria.'}</td></tr>`;
+      return `<table>
+      <thead>
+        <tr>${d.columns.map((c) => `<th class="${c.type === 'number' ? 'num' : ''}">${escapeHtml(c.label)}</th>`).join('')}</tr>
+      </thead>
+      <tbody>${rowsHtml}</tbody>
+    </table>`;
+    };
+
+    const extraSectionsHtml = (extras?.sections ?? [])
+      .map(
+        (sec) => `
+  <div class="section">
+    <h2>${escapeHtml(sec.title)} (${sec.dataset.rows.length}${sec.dataset.truncated ? '+' : ''})</h2>
+    ${chartsHtml(sec.charts)}
+    ${tableHtml(sec.dataset)}
+  </div>`,
+      )
+      .join('');
 
     const html = `<!doctype html>
 <html lang="${content.isArabic ? 'ar' : 'en'}" dir="${dir}">
@@ -389,13 +479,9 @@ export class ReportFileBuilderService {
 
   <div class="section">
     <h2>${content.isArabic ? 'البيانات التفصيلية' : 'Detailed Data'} (${dataset.rows.length}${dataset.truncated ? '+' : ''})</h2>
-    <table>
-      <thead>
-        <tr>${dataset.columns.map((c) => `<th class="${c.type === 'number' ? 'num' : ''}">${escapeHtml(c.label)}</th>`).join('')}</tr>
-      </thead>
-      <tbody>${tableRowsHtml}</tbody>
-    </table>
+    ${tableHtml(dataset)}
   </div>
+  ${extraSectionsHtml}
 </body>
 </html>`;
 
