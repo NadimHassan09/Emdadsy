@@ -98,17 +98,17 @@ export const BUILTIN_REPORTS: readonly BuiltinReportDefinition[] = [
     nameAr: 'تحليل المرتجعات',
     category: 'operations',
     description:
-      'Analyzes OMS return volume grouped by client, status, and return reason to identify root causes.',
+      'Analyzes OMS return volume grouped by client, status, and carrier return stage (free-text reasons are not reported because they can hold customer names).',
     descriptionAr:
-      'يحلل حجم مرتجعات OMS حسب العميل والحالة وسبب الإرجاع لتحديد الأسباب الجذرية.',
+      'يحلل حجم مرتجعات OMS حسب العميل والحالة ومرحلة الإرجاع لدى شركة الشحن.',
     supportedFilters: ['dateRange', 'companyId'],
     supportedFormats: ['pdf', 'xlsx', 'csv'],
     preferredChart: 'bar',
     instructions:
-      'Analyze return trends across clients, statuses, and reasons. Identify top return drivers and recommend concrete steps to reduce return rates.',
+      'Analyze return trends across clients, statuses, and carrier return stages. Identify top return drivers and recommend concrete steps to reduce return rates.',
     querySpec: {
       entity: 'oms_returns',
-      groupBy: ['companyName', 'status', 'reason'],
+      groupBy: ['companyName', 'status', 'carrierReturnStage'],
       aggregations: [{ fn: 'count', field: '*', as: 'return_count' }],
       orderBy: [{ field: 'return_count', dir: 'desc' }],
       limit: 100,

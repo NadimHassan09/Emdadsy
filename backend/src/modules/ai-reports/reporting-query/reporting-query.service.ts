@@ -1,4 +1,4 @@
-import { entityDefForRole } from './reporting-money';
+import { entityDefForRole, withCurrencySplit } from './reporting-money';
 import { BadRequestException, ForbiddenException, Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 
@@ -27,6 +27,9 @@ export interface ReportingQueryResult {
   totalMatched: number;
   truncated: boolean;
   summaryStats: Array<{ label: string; value: string | number }>;
+  /** Carrier-cost entities only: the currency column and the number columns that are split per currency. */
+  currencyColumn?: string;
+  perCurrencyColumns?: string[];
 }
 
 const MAX_SCAN_ROWS = 5_000;
@@ -128,9 +131,10 @@ export class ReportingQueryService {
     },
   ): Promise<ReportingQueryResult> {
     const validated = validateReportingQuerySpec(rawSpec);
-    const spec = validated.spec;
     // M1-06 (D-136 f): money-hidden roles get no money entity and no money field.
-    const entityDef = entityDefForRole(user.role, spec, validated.entityDef);
+    const entityDef = entityDefForRole(user.role, validated.spec, validated.entityDef);
+    // Carrier costs: sums are split per currency (SYP and USD are never added together).
+    const spec = withCurrencySplit(validated.spec, entityDef);
 
     // 1. Resolve strict tenant company scope (non-global users can NEVER escape their companyId)
     const requestedCompanyFromFilters = spec.filters?.find(
@@ -165,6 +169,15 @@ export class ReportingQueryService {
         where.outboundOrder = { ...(where.outboundOrder as object), companyId: enforcedCompanyId };
       } else if (entityDef.companyScope === 'via_workflow') {
         where.workflowInstance = { ...(where.workflowInstance as object), companyId: enforcedCompanyId };
+      } else if (entityDef.companyScope === 'via_relation_path') {
+        const path = entityDef.companyPath ?? [];
+        if (path.length === 0) {
+          // Fail closed: a relation-scoped entity must name where its company lives.
+          throw new ForbiddenException('Tenant scope is not defined for this reporting entity.');
+        }
+        let nested: Record<string, unknown> = { companyId: enforcedCompanyId };
+        for (let i = path.length - 1; i >= 0; i -= 1) nested = { [path[i]]: nested };
+        Object.assign(where, nested);
       }
     }
 
@@ -334,10 +347,19 @@ export class ReportingQueryService {
         return row;
       });
     } else {
-      const selected =
+      let selected =
         spec.fields && spec.fields.length > 0
           ? spec.fields
           : Object.keys(entityDef.fields).filter((k) => k !== 'id' && !k.endsWith('Id')).slice(0, 10);
+      const curField = entityDef.currencyField;
+      if (
+        curField &&
+        entityDef.fields[curField] &&
+        selected.some((k) => entityDef.perCurrencyFields?.includes(k)) &&
+        !selected.includes(curField)
+      ) {
+        selected = [...selected, curField];
+      }
 
       resultColumns = selected.map((k) => ({
         key: k,
@@ -385,13 +407,30 @@ export class ReportingQueryService {
       { label: 'Records Analyzed', value: totalMatched },
       { label: 'Result Rows', value: finalRows.length },
     ];
+    const curField = entityDef.currencyField;
+    const currencyColumn = curField && resultColumns.some((c) => c.key === curField) ? curField : undefined;
+    // Columns holding carrier-cost amounts: a plain field, or an alias of an aggregation over one.
+    const perCurrencyColumns = new Set<string>();
+    if (currencyColumn) {
+      for (const f of entityDef.perCurrencyFields ?? []) perCurrencyColumns.add(f);
+      for (const a of spec.aggregations ?? []) {
+        if (a.fn !== 'count' && entityDef.perCurrencyFields?.includes(a.field)) perCurrencyColumns.add(a.as);
+      }
+    }
     for (const col of resultColumns) {
-      if (col.type === 'number' && finalRows.length > 0 && summaryStats.length < 5) {
+      if (col.type !== 'number' || finalRows.length === 0) continue;
+      if (currencyColumn && perCurrencyColumns.has(col.key)) {
+        const byCurrency = new Map<string, number>();
+        for (const r of finalRows) {
+          const c = String(r[currencyColumn] ?? '—') || '—';
+          byCurrency.set(c, (byCurrency.get(c) ?? 0) + (Number(r[col.key]) || 0));
+        }
+        for (const [c, sum] of byCurrency) {
+          if (summaryStats.length < 10) summaryStats.push({ label: `Total ${col.label} (${c})`, value: Number(sum.toFixed(2)) });
+        }
+      } else if (summaryStats.length < 5) {
         const sum = finalRows.reduce((acc, r) => acc + (Number(r[col.key]) || 0), 0);
-        summaryStats.push({
-          label: `Total ${col.label}`,
-          value: Number(sum.toFixed(2)),
-        });
+        summaryStats.push({ label: `Total ${col.label}`, value: Number(sum.toFixed(2)) });
       }
     }
 
@@ -403,6 +442,7 @@ export class ReportingQueryService {
       totalMatched,
       truncated: scanTruncated || rowTruncated,
       summaryStats,
+      ...(currencyColumn ? { currencyColumn, perCurrencyColumns: [...perCurrencyColumns] } : {}),
     };
   }
 }

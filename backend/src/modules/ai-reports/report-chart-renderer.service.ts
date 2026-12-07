@@ -19,6 +19,8 @@ export interface RenderedReportChart {
   pngBuffer?: Buffer;
 }
 
+export const MAX_CHARTS_PER_SECTION = 4;
+
 const PALETTE = [
   '#1B6B3A',
   '#2E8B57',
@@ -56,6 +58,20 @@ function fmtNum(n: number): string {
  */
 @Injectable()
 export class ReportChartRendererService {
+  /** Several charts for one dataset (pie, bar or line, in any mix). Charts that cannot be drawn are skipped. */
+  async renderCharts(
+    dataset: ReportingQueryResult,
+    directives: ChartDirective[],
+    includePng = false,
+  ): Promise<RenderedReportChart[]> {
+    const out: RenderedReportChart[] = [];
+    for (const d of directives.slice(0, MAX_CHARTS_PER_SECTION)) {
+      const c = await this.renderChart(dataset, d, includePng);
+      if (c) out.push(c);
+    }
+    return out;
+  }
+
   async renderChart(
     dataset: ReportingQueryResult,
     directive?: ChartDirective,
@@ -74,9 +90,16 @@ export class ReportChartRendererService {
     if (!labelCol || !valueCol) return null;
 
     // Aggregate duplicate labels cleanly in case of multi-column grouping
+    // Carrier costs in different currencies are never added together: the currency joins the label.
+    const splitByCurrency = Boolean(
+      dataset.currencyColumn &&
+        dataset.perCurrencyColumns?.includes(valueCol.key) &&
+        labelCol.key !== dataset.currencyColumn,
+    );
     const seriesMap = new Map<string, number>();
     for (const row of dataset.rows) {
-      const lbl = String(row[labelCol.key] ?? '—');
+      const base = String(row[labelCol.key] ?? '—');
+      const lbl = splitByCurrency ? `${base} (${String(row[dataset.currencyColumn as string] ?? '—')})` : base;
       const num = Number(row[valueCol.key] ?? 0);
       if (!Number.isFinite(num)) continue;
       seriesMap.set(lbl, (seriesMap.get(lbl) ?? 0) + num);

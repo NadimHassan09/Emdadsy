@@ -20,7 +20,13 @@ export interface ReportingEntityDef {
   description: string;
   prismaModel: string;
   /** How tenant companyId scoping is applied for this entity. */
-  companyScope: 'direct' | 'via_oms_order' | 'via_outbound_order' | 'via_workflow' | 'global';
+  companyScope: 'direct' | 'via_oms_order' | 'via_outbound_order' | 'via_workflow' | 'via_relation_path' | 'global';
+  /** For `via_relation_path`: the relation chain from the row to the record that owns `companyId`. */
+  companyPath?: string[];
+  /** Column holding the currency of the money fields below (carrier costs only: SYP and USD). */
+  currencyField?: string;
+  /** Number fields that must never be added across currencies; sums are split per currency. */
+  perCurrencyFields?: string[];
   /** Optional default date field for dateRange filtering. */
   defaultDateField?: string;
   /** Optional direct warehouseId field. */
@@ -88,6 +94,23 @@ export const BLOCKED_SENSITIVE_FIELDS = new Set([
   'execution_plan',
   'executionstate',
   'execution_state',
+  // Free text that can hold a customer's name or phone (return reasons, order notes, comments).
+  'reason',
+  'returnreason',
+  'cancelreason',
+  'notes',
+  'note',
+  'internalnotes',
+  'remarks',
+  'comment',
+  'comments',
+  'customername',
+  'customerphone',
+  'customeremail',
+  'manualcostreason',
+  'skipreason',
+  'lasterrorsafe',
+  'originalcarrierdescription',
 ]);
 
 /**
@@ -364,7 +387,7 @@ export const REPORTING_ENTITIES: Record<string, ReportingEntityDef> = {
   oms_returns: {
     entity: 'oms_returns',
     label: 'OMS Returns',
-    description: 'E-commerce OMS returns by client, status, carrier return stage, and reason.',
+    description: 'E-commerce OMS returns by client, status and carrier return stage (free-text reasons are not available).',
     prismaModel: 'omsReturn',
     companyScope: 'direct',
     defaultDateField: 'createdAt',
@@ -372,7 +395,6 @@ export const REPORTING_ENTITIES: Record<string, ReportingEntityDef> = {
       id: true,
       companyId: true,
       status: true,
-      reason: true,
       carrierReturnStage: true,
       createdAt: true,
       warehouseConfirmedAt: true,
@@ -383,7 +405,6 @@ export const REPORTING_ENTITIES: Record<string, ReportingEntityDef> = {
       companyId: { key: 'companyId', label: 'Client ID', type: 'uuid', filterable: true, groupable: true },
       companyName: { key: 'companyName', label: 'Client', type: 'string', relationPath: ['company', 'name'], groupable: true },
       status: { key: 'status', label: 'Status', type: 'string', filterable: true, groupable: true },
-      reason: { key: 'reason', label: 'Reason', type: 'string', filterable: true, groupable: true },
       carrierReturnStage: { key: 'carrierReturnStage', label: 'Carrier Stage', type: 'string', filterable: true, groupable: true },
       createdAt: { key: 'createdAt', label: 'Created At', type: 'date', filterable: true, groupable: true },
     },
@@ -469,6 +490,8 @@ export const REPORTING_ENTITIES: Record<string, ReportingEntityDef> = {
     description: 'Shipping carrier performance, status, tracking outcomes, and shipping costs (no raw carrier metadata).',
     prismaModel: 'carrierShipment',
     companyScope: 'via_outbound_order',
+    currencyField: 'currency',
+    perCurrencyFields: ['shippingCost'],
     defaultDateField: 'createdAt',
     prismaSelect: {
       id: true,
@@ -634,6 +657,234 @@ export const REPORTING_ENTITIES: Record<string, ReportingEntityDef> = {
       name: { key: 'name', label: 'Product Name', type: 'string', filterable: true, groupable: true },
       uom: { key: 'uom', label: 'UOM', type: 'string', filterable: true, groupable: true },
       status: { key: 'status', label: 'Status', type: 'string', filterable: true, groupable: true },
+      createdAt: { key: 'createdAt', label: 'Created At', type: 'date', filterable: true },
+    },
+  },
+
+  warehouses: {
+    entity: 'warehouses',
+    label: 'Warehouses',
+    description: 'Warehouses with code, name, city, country and status (no street address).',
+    prismaModel: 'warehouse',
+    companyScope: 'global',
+    defaultDateField: 'createdAt',
+    prismaSelect: { id: true, code: true, name: true, city: true, country: true, status: true, createdAt: true },
+    fields: {
+      id: { key: 'id', label: 'Warehouse ID', type: 'uuid' },
+      code: { key: 'code', label: 'Code', type: 'string', filterable: true, groupable: true },
+      name: { key: 'name', label: 'Warehouse', type: 'string', filterable: true, groupable: true },
+      city: { key: 'city', label: 'City', type: 'string', filterable: true, groupable: true },
+      country: { key: 'country', label: 'Country', type: 'string', filterable: true, groupable: true },
+      status: { key: 'status', label: 'Status', type: 'string', filterable: true, groupable: true },
+      createdAt: { key: 'createdAt', label: 'Created At', type: 'date', filterable: true },
+    },
+  },
+
+  locations: {
+    entity: 'locations',
+    label: 'Warehouse Locations',
+    description: 'Storage locations (zones, aisles, racks, bins) per warehouse with type, status and capacity.',
+    prismaModel: 'location',
+    companyScope: 'global',
+    warehouseField: 'warehouseId',
+    defaultDateField: 'createdAt',
+    prismaSelect: {
+      id: true,
+      warehouseId: true,
+      name: true,
+      fullPath: true,
+      type: true,
+      status: true,
+      aisle: true,
+      rack: true,
+      bin: true,
+      maxWeightKg: true,
+      maxCbm: true,
+      maxPalletPositions: true,
+      createdAt: true,
+      warehouse: { select: { code: true } },
+    },
+    fields: {
+      id: { key: 'id', label: 'Location ID', type: 'uuid' },
+      warehouseId: { key: 'warehouseId', label: 'Warehouse ID', type: 'uuid', filterable: true, groupable: true },
+      warehouseCode: { key: 'warehouseCode', label: 'Warehouse', type: 'string', relationPath: ['warehouse', 'code'], groupable: true },
+      name: { key: 'name', label: 'Location', type: 'string', filterable: true, groupable: true },
+      fullPath: { key: 'fullPath', label: 'Full Path', type: 'string', filterable: true, groupable: true },
+      type: { key: 'type', label: 'Type', type: 'string', filterable: true, groupable: true },
+      status: { key: 'status', label: 'Status', type: 'string', filterable: true, groupable: true },
+      aisle: { key: 'aisle', label: 'Aisle', type: 'string', filterable: true, groupable: true },
+      rack: { key: 'rack', label: 'Rack', type: 'string', filterable: true, groupable: true },
+      bin: { key: 'bin', label: 'Bin', type: 'string', filterable: true, groupable: true },
+      maxWeightKg: { key: 'maxWeightKg', label: 'Max Weight (kg)', type: 'number', aggregatable: true },
+      maxCbm: { key: 'maxCbm', label: 'Max Volume (CBM)', type: 'number', aggregatable: true },
+      maxPalletPositions: { key: 'maxPalletPositions', label: 'Pallet Positions', type: 'number', aggregatable: true },
+      createdAt: { key: 'createdAt', label: 'Created At', type: 'date', filterable: true },
+    },
+  },
+
+  inventory_lots: {
+    entity: 'inventory_lots',
+    label: 'Batches (Lots)',
+    description: 'Product batches/lots with lot number, manufacture and expiry dates, per client.',
+    prismaModel: 'lot',
+    companyScope: 'via_relation_path',
+    companyPath: ['product'],
+    defaultDateField: 'receivedAt',
+    prismaSelect: {
+      id: true,
+      productId: true,
+      lotNumber: true,
+      expiryDate: true,
+      manufactureDate: true,
+      receivedAt: true,
+      product: { select: { companyId: true, sku: true, name: true, company: { select: { name: true } } } },
+    },
+    fields: {
+      id: { key: 'id', label: 'Lot ID', type: 'uuid' },
+      lotNumber: { key: 'lotNumber', label: 'Lot Number', type: 'string', filterable: true, groupable: true },
+      productId: { key: 'productId', label: 'Product ID', type: 'uuid', filterable: true, groupable: true },
+      productSku: { key: 'productSku', label: 'SKU', type: 'string', relationPath: ['product', 'sku'], groupable: true },
+      productName: { key: 'productName', label: 'Product', type: 'string', relationPath: ['product', 'name'], groupable: true },
+      companyId: { key: 'companyId', label: 'Client ID', type: 'uuid', relationPath: ['product', 'companyId'], filterable: true, groupable: true },
+      companyName: { key: 'companyName', label: 'Client', type: 'string', relationPath: ['product', 'company', 'name'], groupable: true },
+      expiryDate: { key: 'expiryDate', label: 'Expiry Date', type: 'date', filterable: true, groupable: true },
+      manufactureDate: { key: 'manufactureDate', label: 'Manufacture Date', type: 'date', filterable: true },
+      receivedAt: { key: 'receivedAt', label: 'Received At', type: 'date', filterable: true, groupable: true },
+    },
+  },
+
+  shipping_companies: {
+    entity: 'shipping_companies',
+    label: 'Shipping Companies',
+    description: 'Carriers (shipping companies) with code, name and whether they are enabled. No credentials or webhook secrets.',
+    prismaModel: 'shippingProvider',
+    companyScope: 'global',
+    defaultDateField: 'createdAt',
+    prismaSelect: { id: true, code: true, name: true, enabled: true, createdAt: true },
+    fields: {
+      id: { key: 'id', label: 'Carrier ID', type: 'uuid' },
+      code: { key: 'code', label: 'Code', type: 'string', filterable: true, groupable: true },
+      name: { key: 'name', label: 'Carrier', type: 'string', filterable: true, groupable: true },
+      enabled: { key: 'enabled', label: 'Enabled', type: 'boolean', filterable: true, groupable: true },
+      createdAt: { key: 'createdAt', label: 'Created At', type: 'date', filterable: true },
+    },
+  },
+
+  shipping_fee_rates: {
+    entity: 'shipping_fee_rates',
+    label: 'Shipping Fee Rates',
+    description: 'Client shipping fee groups: base rate and weight policy per area group (USD). Money: hidden from money-hidden roles.',
+    prismaModel: 'shippingFeeGroup',
+    companyScope: 'direct',
+    defaultDateField: 'createdAt',
+    prismaSelect: {
+      id: true,
+      companyId: true,
+      nameAr: true,
+      nameEn: true,
+      areaCategory: true,
+      baseRate: true,
+      baseWeightKg: true,
+      incrementKg: true,
+      incrementCharge: true,
+      active: true,
+      createdAt: true,
+      company: { select: { name: true } },
+    },
+    fields: {
+      id: { key: 'id', label: 'Fee Group ID', type: 'uuid' },
+      companyId: { key: 'companyId', label: 'Client ID', type: 'uuid', filterable: true, groupable: true },
+      companyName: { key: 'companyName', label: 'Client', type: 'string', relationPath: ['company', 'name'], groupable: true },
+      nameEn: { key: 'nameEn', label: 'Group (EN)', type: 'string', filterable: true, groupable: true },
+      nameAr: { key: 'nameAr', label: 'Group (AR)', type: 'string', filterable: true, groupable: true },
+      areaCategory: { key: 'areaCategory', label: 'Area Category', type: 'string', filterable: true, groupable: true },
+      baseRate: { key: 'baseRate', label: 'Base Rate (USD)', type: 'number', aggregatable: true },
+      baseWeightKg: { key: 'baseWeightKg', label: 'Base Weight (kg)', type: 'number', aggregatable: true },
+      incrementKg: { key: 'incrementKg', label: 'Increment (kg)', type: 'number', aggregatable: true },
+      incrementCharge: { key: 'incrementCharge', label: 'Increment Charge (USD)', type: 'number', aggregatable: true },
+      active: { key: 'active', label: 'Active', type: 'boolean', filterable: true, groupable: true },
+      createdAt: { key: 'createdAt', label: 'Created At', type: 'date', filterable: true },
+    },
+  },
+
+  carrier_costs: {
+    entity: 'carrier_costs',
+    label: 'Carrier Costs',
+    description: 'Carrier cost updates per shipment with amount and currency (SYP or USD, never added together). Money: hidden from money-hidden roles.',
+    prismaModel: 'carrierCostChange',
+    companyScope: 'via_relation_path',
+    companyPath: ['carrierShipment', 'outboundOrder'],
+    currencyField: 'currency',
+    perCurrencyFields: ['amount', 'previousAmount'],
+    defaultDateField: 'createdAt',
+    prismaSelect: {
+      id: true,
+      providerCode: true,
+      source: true,
+      applied: true,
+      amount: true,
+      currency: true,
+      previousAmount: true,
+      previousCurrency: true,
+      eventAt: true,
+      createdAt: true,
+      carrierShipment: {
+        select: { outboundOrder: { select: { companyId: true, company: { select: { name: true } } } } },
+      },
+    },
+    fields: {
+      id: { key: 'id', label: 'Cost Change ID', type: 'uuid' },
+      providerCode: { key: 'providerCode', label: 'Carrier', type: 'string', filterable: true, groupable: true },
+      source: { key: 'source', label: 'Source', type: 'string', filterable: true, groupable: true },
+      applied: { key: 'applied', label: 'Applied', type: 'boolean', filterable: true, groupable: true },
+      companyId: { key: 'companyId', label: 'Client ID', type: 'uuid', relationPath: ['carrierShipment', 'outboundOrder', 'companyId'], filterable: true, groupable: true },
+      companyName: { key: 'companyName', label: 'Client', type: 'string', relationPath: ['carrierShipment', 'outboundOrder', 'company', 'name'], groupable: true },
+      amount: { key: 'amount', label: 'Carrier Cost', type: 'number', aggregatable: true },
+      currency: { key: 'currency', label: 'Currency', type: 'string', filterable: true, groupable: true },
+      previousAmount: { key: 'previousAmount', label: 'Previous Cost', type: 'number', aggregatable: true },
+      previousCurrency: { key: 'previousCurrency', label: 'Previous Currency', type: 'string', filterable: true, groupable: true },
+      eventAt: { key: 'eventAt', label: 'Event Time', type: 'date', filterable: true },
+      createdAt: { key: 'createdAt', label: 'Created At', type: 'date', filterable: true, groupable: true },
+    },
+  },
+
+  billing_plans: {
+    entity: 'billing_plans',
+    label: 'Billing Plans',
+    description: 'Client billing plans: cycle length, subscription and per-order fees (USD). Money: hidden from money-hidden roles. Settlements are the place for money.',
+    prismaModel: 'billingPlan',
+    companyScope: 'direct',
+    defaultDateField: 'createdAt',
+    prismaSelect: {
+      id: true,
+      companyId: true,
+      active: true,
+      autoRenew: true,
+      cycleLengthDays: true,
+      fixedSubscriptionFee: true,
+      inboundOrderFee: true,
+      outboundOrderFee: true,
+      outboundBaseFee: true,
+      packagingFee: true,
+      qualityCheckFee: true,
+      codFeePercent: true,
+      createdAt: true,
+      company: { select: { name: true } },
+    },
+    fields: {
+      id: { key: 'id', label: 'Plan ID', type: 'uuid' },
+      companyId: { key: 'companyId', label: 'Client ID', type: 'uuid', filterable: true, groupable: true },
+      companyName: { key: 'companyName', label: 'Client', type: 'string', relationPath: ['company', 'name'], groupable: true },
+      active: { key: 'active', label: 'Active', type: 'boolean', filterable: true, groupable: true },
+      autoRenew: { key: 'autoRenew', label: 'Auto Renew', type: 'boolean', filterable: true, groupable: true },
+      cycleLengthDays: { key: 'cycleLengthDays', label: 'Cycle Length (days)', type: 'number', filterable: true, aggregatable: true },
+      fixedSubscriptionFee: { key: 'fixedSubscriptionFee', label: 'Subscription Fee', type: 'number', aggregatable: true },
+      inboundOrderFee: { key: 'inboundOrderFee', label: 'Inbound Order Fee', type: 'number', aggregatable: true },
+      outboundOrderFee: { key: 'outboundOrderFee', label: 'Outbound Order Fee', type: 'number', aggregatable: true },
+      outboundBaseFee: { key: 'outboundBaseFee', label: 'Outbound Base Fee', type: 'number', aggregatable: true },
+      packagingFee: { key: 'packagingFee', label: 'Packaging Fee', type: 'number', aggregatable: true },
+      qualityCheckFee: { key: 'qualityCheckFee', label: 'Quality Check Fee', type: 'number', aggregatable: true },
+      codFeePercent: { key: 'codFeePercent', label: 'COD Fee %', type: 'number', aggregatable: true },
       createdAt: { key: 'createdAt', label: 'Created At', type: 'date', filterable: true },
     },
   },
@@ -842,8 +1093,10 @@ export function validateReportingQuerySpec(raw: unknown): {
  * Generates a compact, safe catalog description of permitted reporting entities & fields
  * for the AI chat assistant (never mentions restricted tables or PII fields).
  */
-export function buildReportingSchemaSummaryForPrompt(): string {
-  return Object.values(REPORTING_ENTITIES)
+export function buildReportingSchemaSummaryForPrompt(
+  entities: ReportingEntityDef[] = Object.values(REPORTING_ENTITIES),
+): string {
+  return entities
     .map((e) => {
       const cols = Object.values(e.fields)
         .map((f) => {
