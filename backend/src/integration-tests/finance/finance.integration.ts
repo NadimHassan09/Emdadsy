@@ -749,6 +749,46 @@ async function clientReportHidesInvalidatedAndReturnedTotals() {
   }
 }
 
+async function clientReportIgnoresOldCodBeforeDelivery() {
+  // Client report (2026-12-07): the old system made COD records before delivery. They stay in the
+  // database (D-002, D-124) but the client never sees or counts them (FIN-0052, R-010).
+  const delivered = await createDeliveredCodOrder(prisma, { codAmount: '20.00' });
+  const notDelivered = await createDeliveredCodOrder(prisma, { codAmount: '500.00', status: 'out_for_delivery' });
+  try {
+    const old = await prisma.codRecord.create({
+      data: {
+        companyId: FINANCE_TEST_COMPANY_ID,
+        omsOrderId: notDelivered.orderId,
+        originalAmount: '500.00',
+        currency: 'USD',
+        status: 'pending',
+        accountAmount: '500.00',
+        createdBy: await seedAdminId(prisma),
+      },
+      select: { id: true },
+    });
+    const svc = new ClientOmsOrdersService(prisma as never, null as never, null as never);
+    const client = {
+      id: await seedAdminId(prisma), email: null, fullName: 'Finance suite', role: 'client_admin' as const,
+      companyId: FINANCE_TEST_COMPANY_ID, companyName: 'QA',
+    };
+    const all = await svc.codReport(client, { offset: 0, limit: 1000 } as never);
+    const ids = all.items.map((r: { id: string }) => r.id);
+    assert.ok(ids.includes(delivered.orderId), 'the delivered order is listed');
+    assert.ok(!ids.includes(notDelivered.orderId), 'an old COD record on an undelivered order is not listed');
+    const pending = await svc.codReport(client, { offset: 0, limit: 1000, codStatus: 'pending' } as never);
+    assert.ok(
+      !pending.items.some((r: { id: string }) => r.id === notDelivered.orderId),
+      'nor counted under Pending collection',
+    );
+    const stillThere = await prisma.codRecord.findUnique({ where: { id: old.id }, select: { status: true } });
+    assert.equal(stillThere?.status, 'pending', 'the old record itself is untouched (D-002, D-124)');
+  } finally {
+    await delivered.cleanup();
+    await notDelivered.cleanup();
+  }
+}
+
 async function returnPendingReceiptKeepsCod() {
   const f = await createDeliveredCodOrder(prisma, { codAmount: '18.00' });
   try {
@@ -857,6 +897,7 @@ const cases = [
   { name: 'FIN-0048 a rolled back return keeps its adjustment, adds one counter-entry and invalidates the COD', run: rollbackReversesAdjustmentAndInvalidates },
   { name: 'FIN-0049 a manual COD correction needs a reason, an active COD and leaves the amount above 0', run: manualAdjustmentNeedsReasonAndActiveCod },
   { name: 'FIN-0054 the client COD report hides an invalidated COD', run: clientReportHidesInvalidatedAndReturnedTotals },
+  { name: 'FIN-0052 an old COD record on an undelivered order is not shown or counted for the client', run: clientReportIgnoresOldCodBeforeDelivery },
   { name: 'FIN-0047 a return waiting for receipt keeps the COD; delivered again keeps the same record', run: returnPendingReceiptKeepsCod },
   { name: 'FIN-0050 confirming receipt of a partial return lowers the COD and keeps the order delivered; the rest marks it returned', run: confirmReceiptOfPartialThenRest },
   // Milestone 8: billing plan.

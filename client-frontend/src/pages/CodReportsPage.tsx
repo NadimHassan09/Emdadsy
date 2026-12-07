@@ -114,7 +114,7 @@ export function CodReportsPage(): ReactElement {
         count: counts?.pending ?? 0,
         tone: STATUS_CARD_TONES.amber.tone,
         ring: STATUS_CARD_TONES.amber.ring,
-        description: isArabic ? 'بانتظار التحصيل من العميل' : 'Awaiting collection from customer',
+        description: isArabic ? 'سُلّمت للزبون وقيمتها ما زالت مع المندوب' : 'Delivered; the amount is still with the courier',
       },
       {
         value: 'collected',
