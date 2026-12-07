@@ -48,7 +48,8 @@ test.describe('M11 settlement pages (browser)', () => {
     await expect(page.getByTestId('statement-overview-net')).toHaveText('-40.00');
     await page.getByTestId('statement-tab-summary').click();
     await expect(page.getByTestId('statement-summary-net')).toHaveText('-40.00');
-    await page.getByTestId('statement-tab-tables').click();
+    // Owner 2026-12-07: no By type tab; the per-type tables are always on the page.
+    await expect(page.getByTestId('statement-tab-tables')).toHaveCount(0);
     await expect(page.getByTestId('statement-table-other')).toContainText('lost parcel');
 
     const download = page.waitForEvent('download');

@@ -1,3 +1,4 @@
+import { omsCommercialStatusLabel } from './oms-commercial-status';
 import type { SettlementStatus, WhoOwes } from '../api/settlements';
 
 /** FIN-0098: what an admin may do on a settlement in each status. */
@@ -66,6 +67,10 @@ export const TABLE_LABEL: Record<string, { en: string; ar: string }> = {
 };
 
 export const COLUMN_LABEL: Record<string, { en: string; ar: string }> = {
+  // Owner request (2026-12-07): the invoice-sheet columns.
+  recipient: { en: 'Recipient', ar: 'المستلم' },
+  products: { en: 'Products', ar: 'المنتج' },
+  orderStatus: { en: 'Order status', ar: 'حالة الطلب' },
   codAmount: { en: 'COD', ar: 'التحصيل' },
   fulfillmentFee: { en: 'Fulfillment', ar: 'التجهيز' },
   shippingFee: { en: 'Shipping', ar: 'الشحن' },
@@ -89,4 +94,14 @@ export const FLAG_LABEL: Record<string, { en: string; ar: string }> = {
 export function netCaption(audience: 'admin' | 'client', isArabic: boolean): string {
   if (audience === 'admin') return isArabic ? 'الصافي (+ العميل يدين لإمداد)' : 'Net (+ client owes Emdad)';
   return isArabic ? 'الصافي (+ إمداد تدين لك)' : 'Net (+ Emdad owes you)';
+}
+
+/** Text (not money) columns of the per-type statement tables. */
+export const TEXT_COLUMNS: ReadonlySet<string> = new Set(['recipient', 'products', 'orderStatus']);
+
+/** The order status shown on a statement line: OMS uses the OMS labels; other orders a readable form. */
+export function statementStatusLabel(table: string, status: string | null | undefined, isArabic: boolean): string {
+  if (!status) return '—';
+  if (table === 'oms') return omsCommercialStatusLabel(status, isArabic);
+  return status.replace(/_/g, ' ');
 }

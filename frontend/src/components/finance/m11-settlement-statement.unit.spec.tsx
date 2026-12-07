@@ -96,7 +96,8 @@ describe('FIN-0125 statement tabs', () => {
 describe('FIN-0126 FIN-0127 per-type tables, carrier cost, margin and flags', () => {
   it('FIN-0126 each table shows only its own columns', () => {
     render(<SettlementStatementView statement={statement()} isArabic={false} />);
-    fireEvent.click(screen.getByTestId('statement-tab-tables'));
+    // Owner 2026-12-07: no By type tab; the per-type tables are always on the page.
+    expect(screen.queryByTestId('statement-tab-tables')).toBeNull();
     const other = screen.getByTestId('statement-table-other');
     expect(other).toHaveTextContent('Adjustment');
     expect(other).not.toHaveTextContent('Fulfillment');
@@ -104,7 +105,8 @@ describe('FIN-0126 FIN-0127 per-type tables, carrier cost, margin and flags', ()
 
   it('FIN-0127 the admin sees carrier cost, margin and the negative-margin flag', () => {
     render(<SettlementStatementView statement={statement()} isArabic={false} />);
-    fireEvent.click(screen.getByTestId('statement-tab-tables'));
+    // Owner 2026-12-07: no By type tab; the per-type tables are always on the page.
+    expect(screen.queryByTestId('statement-tab-tables')).toBeNull();
     const oms = screen.getByTestId('statement-table-oms');
     expect(oms).toHaveTextContent('Carrier cost');
     expect(oms).toHaveTextContent('Margin');

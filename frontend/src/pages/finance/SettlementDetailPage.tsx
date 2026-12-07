@@ -6,10 +6,9 @@ import { Link, useParams } from 'react-router-dom';
 
 import { Card, ListPageHeader } from '@ds';
 
-import { SettlementsApi, type SettlementDetail, type SettlementLine } from '../../api/settlements';
+import { SettlementsApi, type SettlementDetail } from '../../api/settlements';
 import { useAuth } from '../../auth/AuthContext';
 import { Button } from '../../components/Button';
-import { Column, DataTable } from '../../components/DataTable';
 import { useToast } from '../../components/ToastProvider';
 import {
   adminOwesText,
@@ -70,40 +69,13 @@ export function SettlementDetailPage() {
     : signedAmountProblem(amount, isArabic) ?? reasonProblem(reason, true, isArabic);
   const lineReasonProblem = reasonProblem(lineReason, can.reasonRequired, isArabic);
 
-  const columns: Column<SettlementLine>[] = [
-    {
-      header: t('Line', 'السطر'),
-      accessor: (l) => (
-        <div>
-          <div className="font-medium">{l.description}</div>
-          {l.reason && <div className="text-xs text-text-muted">{t('Reason', 'السبب')}: {l.reason}</div>}
-          {l.sourceChangedAt && (
-            <div className="text-xs text-amber-700" data-testid="settlement-line-flag">
-              {t('Source changed', 'تغير المصدر')}: {l.sourceChange}
-            </div>
-          )}
-        </div>
-      ),
-    },
-    { header: t('COD', 'التحصيل'), accessor: (l) => l.codAmount },
-    { header: t('Fulfillment', 'التجهيز'), accessor: (l) => l.fulfillmentFee },
-    {
-      header: t('Shipping', 'الشحن'),
-      accessor: (l) => (
-        <span>
-          {l.shippingFee}
-          {l.shippingFeeEdited && <span className="ms-1 text-xs text-text-muted">({t('edited', 'معدّل')})</span>}
-          {l.margin != null && <div className="text-xs text-text-muted">{t('Margin', 'الهامش')}: {l.margin}</div>}
-        </span>
-      ),
-    },
-    { header: t('COD fee', 'رسوم التحصيل'), accessor: (l) => l.codFee },
-    { header: t('Subscription', 'الاشتراك'), accessor: (l) => l.subscriptionFee },
-    { header: t('Adjustment', 'التعديل'), accessor: (l) => l.adjustment },
-    { header: t('Net (client)', 'الصافي (للعميل)'), accessor: (l) => <span data-testid="settlement-line-net">{l.net}</span> },
-    {
-      header: '',
-      accessor: (l) =>
+  // Owner request (2026-12-07): the old mixed line table is gone; the draft line buttons sit on the rows of
+  // the per-type tables instead (same buttons, same rules).
+  const lineById = new Map(s.lines.map((l) => [l.id, l] as const));
+  const lineActions = (row: { id: string }) => {
+    const l = lineById.get(row.id);
+    if (!l) return null;
+    return (
         write ? (
           <div className="flex flex-wrap gap-1">
             <Button
@@ -132,9 +104,9 @@ export function SettlementDetailPage() {
               </Button>
             )}
           </div>
-        ) : null,
-    },
-  ];
+        ) : null
+    );
+  };
 
   return (
     <div className="space-y-4">
@@ -186,7 +158,7 @@ export function SettlementDetailPage() {
       {s.statement && (
         <Card>
           <div className="p-3">
-            <SettlementStatementView statement={s.statement} isArabic={isArabic} />
+            <SettlementStatementView statement={s.statement} isArabic={isArabic} lineActions={write ? lineActions : undefined} />
           </div>
         </Card>
       )}
@@ -235,7 +207,7 @@ export function SettlementDetailPage() {
         </Card>
       )}
 
-      <DataTable columns={columns} rows={active} rowKey={(l) => l.id} empty={t('No lines yet.', 'لا توجد سطور بعد.')} />
+      {active.length === 0 && <div className="p-3 text-sm text-text-muted">{t('No lines yet.', 'لا توجد سطور بعد.')}</div>}
 
       {write && (
         <Card>

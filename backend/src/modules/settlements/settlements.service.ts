@@ -34,6 +34,7 @@ import {
 } from './settlement-rules';
 import { buildSettlementExport } from './settlement-export';
 import { buildStatement } from './settlement-statement';
+import { loadLineDetails } from './settlement-line-details';
 import { buildDashboard, notifyClient } from './settlement-dashboard';
 import type { TabularExportFormat } from '../../common/utils/tabular-export.util';
 
@@ -138,7 +139,7 @@ export class SettlementsService {
       lines: s.lines.map(adminLineView),
       events: s.events,
       // Milestone 11 (FIN-0125..FIN-0127): the statement views, reconciling to the same net.
-      statement: buildStatement(s.lines, 'admin'),
+      statement: buildStatement(s.lines, 'admin', await loadLineDetails(tx, s.lines)),
     };
   }
 
@@ -153,7 +154,11 @@ export class SettlementsService {
       });
       if (!s) throw new NotFoundException('Settlement not found.');
       this.companyAccess.validateResourceOwnership(user, s);
-      return buildSettlementExport(format, { ...s, companyName: s.company.name }, buildStatement(s.lines, 'admin'));
+      return buildSettlementExport(
+        format,
+        { ...s, companyName: s.company.name },
+        buildStatement(s.lines, 'admin', await loadLineDetails(tx, s.lines)),
+      );
     });
   }
 

@@ -8,6 +8,7 @@ import { Public } from '../../common/auth/public.decorator';
 import { RequiresSettlements, settlementsEnabled } from '../../common/finance/go-live-switch';
 import { parseExportFormat, sendTabularExport } from '../../common/utils/tabular-export.util';
 import { buildSettlementExport } from './settlement-export';
+import { loadLineDetails } from './settlement-line-details';
 import { buildStatement } from './settlement-statement';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { withTenantRls } from '../../common/prisma/tenant-rls';
@@ -124,7 +125,11 @@ export class ClientSettlementsController {
         include: { lines: { orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] } },
       });
       if (!s) throw new NotFoundException('Settlement not found.');
-      return buildSettlementExport(parseExportFormat(format), { ...s, companyName: client.companyName }, buildStatement(s.lines, 'client'));
+      return buildSettlementExport(
+        parseExportFormat(format),
+        { ...s, companyName: client.companyName },
+        buildStatement(s.lines, 'client', await loadLineDetails(tx, s.lines)),
+      );
     });
     return sendTabularExport(res, result);
   }
@@ -145,7 +150,7 @@ export class ClientSettlementsController {
       return {
         ...clientSettlementView(s),
         // FIN-0142: the same statement as the admin, client sign, no carrier cost or margin.
-        statement: buildStatement(s.lines, 'client'),
+        statement: buildStatement(s.lines, 'client', await loadLineDetails(tx, s.lines)),
         lines: s.lines.filter((l) => !l.removedAt || l.removedAt >= issuedAt).map(clientLineView),
         events: s.events
           .filter((e) => e.createdAt >= issuedAt || e.action === 'issued')
