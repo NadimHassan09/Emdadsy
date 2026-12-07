@@ -60,7 +60,7 @@ export class CodController {
     @Query() query: ListCodRecordsQueryDto,
     @Res() res: Response,
   ) {
-    await this.sendExport(user, query, res);
+    await sendCodExport(this.cod, user, query, res);
   }
 
   /** Owner 2026-12-07: same export with the ticked rows (`ids`) in the body. */
@@ -73,7 +73,7 @@ export class CodController {
     @Body() dto: CodRecordsExportDto,
     @Res() res: Response,
   ) {
-    await this.sendExport(user, dto, res);
+    await sendCodExport(this.cod, user, dto, res);
   }
 
   @Get('records/export.pdf')
@@ -84,7 +84,7 @@ export class CodController {
     @Query() query: ListCodRecordsQueryDto,
     @Res() res: Response,
   ) {
-    await this.sendPdf(user, query, res);
+    await sendCodPdf(this.cod, user, query, res);
   }
 
   @Post('records/export.pdf')
@@ -96,31 +96,7 @@ export class CodController {
     @Body() dto: CodRecordsExportDto,
     @Res() res: Response,
   ) {
-    await this.sendPdf(user, dto, res);
-  }
-
-  private async sendExport(user: AuthPrincipal, query: CodRecordsExportDto, res: Response) {
-    if (parseExportFormat(query.format) === 'csv') {
-      const csv = await this.cod.exportCsv(user, query);
-      res.setHeader('Content-Type', 'text/csv; charset=utf-8');
-      res.setHeader('Content-Disposition', codExportContentDisposition(csv.filename));
-      res.send(csv.body);
-      return;
-    }
-    const { buffer, filename } = await this.cod.exportXlsx(user, query);
-    res.setHeader(
-      'Content-Type',
-      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-    );
-    res.setHeader('Content-Disposition', codExportContentDisposition(filename));
-    res.send(buffer);
-  }
-
-  private async sendPdf(user: AuthPrincipal, query: CodRecordsExportDto, res: Response) {
-    const { buffer, filename } = await this.cod.exportPdf(user, query);
-    res.setHeader('Content-Type', 'application/pdf');
-    res.setHeader('Content-Disposition', codExportContentDisposition(filename));
-    res.send(buffer);
+    await sendCodPdf(this.cod, user, dto, res);
   }
 
   @Get('records/:id')
@@ -169,4 +145,29 @@ export class CodController {
   ) {
     return this.cod.addManualAdjustment(id, user, dto);
   }
+}
+
+/** Writes a COD export (GET or POST with ticked ids) to the response. Not a route: kept off the controller. */
+async function sendCodExport(cod: CodRecordsService, user: AuthPrincipal, query: CodRecordsExportDto, res: Response) {
+  if (parseExportFormat(query.format) === 'csv') {
+    const csv = await cod.exportCsv(user, query);
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader('Content-Disposition', codExportContentDisposition(csv.filename));
+    res.send(csv.body);
+    return;
+  }
+  const { buffer, filename } = await cod.exportXlsx(user, query);
+  res.setHeader(
+    'Content-Type',
+    'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  );
+  res.setHeader('Content-Disposition', codExportContentDisposition(filename));
+  res.send(buffer);
+}
+
+async function sendCodPdf(cod: CodRecordsService, user: AuthPrincipal, query: CodRecordsExportDto, res: Response) {
+  const { buffer, filename } = await cod.exportPdf(user, query);
+  res.setHeader('Content-Type', 'application/pdf');
+  res.setHeader('Content-Disposition', codExportContentDisposition(filename));
+  res.send(buffer);
 }
