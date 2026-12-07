@@ -95,6 +95,12 @@ export function detailsEditBlock(facts: EditFacts): EditBlock | null {
   return null;
 }
 
+/** Recipient name and phone: editable at any status except cancelled and rejected (D-133). */
+export function contactEditBlock(facts: EditFacts): EditBlock | null {
+  if (OMS_DEAD_STATUSES.has(facts.omsStatus)) return { code: 'cancelled', message: MSG_DETAILS_CANCELLED };
+  return null;
+}
+
 /** Why products and quantities can no longer be changed, or null when they can. */
 export function lineEditBlock(facts: EditFacts): EditBlock | null {
   if (OMS_DEAD_STATUSES.has(facts.omsStatus)) return { code: 'cancelled', message: MSG_LINES_CANCELLED };
