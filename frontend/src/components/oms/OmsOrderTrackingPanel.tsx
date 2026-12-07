@@ -1,5 +1,6 @@
 import type { ReactElement } from 'react';
 
+import { timelineActorLabel } from '../../lib/timeline-actor';
 import type { OmsOrderDetail, OmsOrderEvent } from '../../api/oms';
 
 type MilestoneKey =
@@ -257,9 +258,9 @@ export function OmsOrderTrackingPanel({ order }: Props): ReactElement {
                             : isMovementEntry
                               ? `Movement entry: ${String(payload.labelEn ?? payload.labelKey ?? '')}`
                               : ev.eventType.replace(/\./g, ' ')}
-                        {ev.creator?.fullName ? (
+                        {timelineActorLabel(ev) ? (
                           <span className="ms-2 text-xs font-normal text-text-muted">
-                            · {ev.creator.fullName}
+                            · {timelineActorLabel(ev)}
                           </span>
                         ) : null}
                       </span>

@@ -2,6 +2,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useState, type ReactElement, type ReactNode } from 'react';
 
 import { Button } from '@ds';
+import { timelineActorLabel } from '../../lib/timeline-actor';
 import type { OmsOrderDetail, OmsOrderEvent, OmsStockReservation } from '../../api/oms';
 import { OmsApi } from '../../api/oms';
 import { QK } from '../../constants/query-keys';
@@ -223,7 +224,7 @@ export function OutboundOmsPanel({
                 <div className="font-medium text-text-strong">{ev.eventType}</div>
                 <div className="text-xs text-text-muted">
                   {new Date(ev.createdAt).toLocaleString()}
-                  {ev.creator?.fullName ? ` · ${ev.creator.fullName}` : ''}
+                  {timelineActorLabel(ev) ? ` · ${timelineActorLabel(ev)}` : ''}
                 </div>
               </li>
             ))
