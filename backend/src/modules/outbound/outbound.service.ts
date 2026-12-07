@@ -109,6 +109,12 @@ import {
 } from './outbound-admin-task.helpers';
 import { findWarehouseStockFefo } from '../warehouse-workflow/task-allocation.helper';
 import { QUICK_DIRECTED_OUTBOUND_REF_PREFIX } from './quick-directed-outbound.constants';
+import {
+  OUTBOUND_SCALARS_WITHOUT_STATUS,
+  findExportRowsSafe,
+  safeOutboundStatusCounts,
+  withSafeOutboundStatus,
+} from './outbound-status-safe';
 
 /**
  * Approve side-effect audit (Rule 1):
@@ -655,26 +661,21 @@ export class OutboundService {
 
     return withTenantRls(this.prisma, user, async (tx) => {
       const statusWhere = await this.buildListWhere(user, { ...query, status: undefined });
-      const [items, total, statusGroup] = await Promise.all([
+      // Status is read as text (see outbound-status-safe.ts): an unknown legacy value shows as draft.
+      const [rawItems, total, statusCounts] = await Promise.all([
         tx.outboundOrder.findMany({
           where,
           orderBy: { createdAt: 'desc' },
-          include: listInclude,
+          select: { ...OUTBOUND_SCALARS_WITHOUT_STATUS, ...listInclude },
           take: query.limit,
           skip: query.offset,
         }),
         tx.outboundOrder.count({ where }),
-        tx.outboundOrder.groupBy({
-          by: ['status'],
-          where: statusWhere,
-          _count: { id: true },
-        }),
+        safeOutboundStatusCounts(tx, statusWhere),
       ]);
-      const statusCounts: Record<string, number> = { all: 0 };
-      for (const g of statusGroup) {
-        statusCounts[g.status] = g._count.id;
-        statusCounts.all += g._count.id;
-      }
+      const items = (await withSafeOutboundStatus(tx, rawItems as unknown as Array<{ id: string }>)) as unknown as Array<
+        Prisma.OutboundOrderGetPayload<{ include: typeof listInclude }>
+      >;
       return {
         items: items.map((o) => ({
           ...o,
@@ -765,19 +766,9 @@ export class OutboundService {
       const baseWhere = await this.buildListWhere(user, queryNoPage as typeof query);
       const where = { ...baseWhere, id: { in: unique.slice(0, opts.maxRows) } };
       return withTenantRls(this.prisma, user, async (tx) => {
-        const rows = await tx.outboundOrder.findMany({
+        const rows = await findExportRowsSafe(tx, {
           where,
           orderBy: { createdAt: 'desc' },
-          include: {
-            company: { select: { id: true, name: true } },
-            lines: {
-              orderBy: { lineNumber: 'asc' },
-              select: {
-                requestedQuantity: true,
-                product: { select: { name: true, weightKg: true } },
-              },
-            },
-          },
         });
         return {
           items: rows,
@@ -789,19 +780,9 @@ export class OutboundService {
     const where = await this.buildListWhere(user, query);
     return withTenantRls(this.prisma, user, async (tx) => {
       const total = await tx.outboundOrder.count({ where });
-      const rows = await tx.outboundOrder.findMany({
+      const rows = await findExportRowsSafe(tx, {
         where,
         orderBy: { createdAt: 'desc' },
-        include: {
-          company: { select: { id: true, name: true } },
-          lines: {
-            orderBy: { lineNumber: 'asc' },
-            select: {
-              requestedQuantity: true,
-              product: { select: { name: true, weightKg: true } },
-            },
-          },
-        },
         take: opts.maxRows,
       });
       return {
