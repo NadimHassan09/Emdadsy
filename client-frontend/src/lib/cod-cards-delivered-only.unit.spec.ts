@@ -20,6 +20,11 @@ describe('dashboard COD cards', () => {
     expect(page).not.toContain("codStatus: 'remitted'");
   });
 
+  it('never round money to whole numbers (30.5 must not show as 31)', () => {
+    expect(page).toContain('maximumFractionDigits: 2 }');
+    expect(page).not.toContain('maximumFractionDigits: 0 }');
+  });
+
   it("show the owner's three buckets with no carrier wording", () => {
     expect(page).toContain("'Collected, ready to withdraw': 'محصّلة قابلة للسحب'");
     expect(page).toContain("'Collected, with the courier': 'محصّلة مع المندوب'");

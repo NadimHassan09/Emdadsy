@@ -117,7 +117,7 @@ function codTotal(
 
 function formatMoney(amount: number, currency: string | null | undefined, locale: string): string {
   const cur = currency?.trim() || '';
-  const n = amount.toLocaleString(locale, { maximumFractionDigits: 0 });
+  const n = amount.toLocaleString(locale, { minimumFractionDigits: 0, maximumFractionDigits: 2 });
   return cur ? `${n} ${cur}` : n;
 }
 
