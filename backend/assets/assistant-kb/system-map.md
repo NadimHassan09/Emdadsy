@@ -55,6 +55,7 @@ How to read the page list: "route -> page file -> API areas". The API areas are 
 ## Backend modules (API prefix -> controller file)
 - /api/adjustments (8 routes) -> modules/adjustments/adjustments.controller.ts
 - /api/reports/providers (8 routes) -> modules/ai-providers/ai-providers.controller.ts
+- /api/assistant (4 routes: send message, list sessions, read a session, confirm a report) -> modules/ai-assistant/ai-assistant.controller.ts
 - /api/reports (17 routes) -> modules/ai-reports/ai-reports.controller.ts
 - /api/audit-logs (5 routes) -> modules/audit-logs/audit-logs.controller.ts
 - /api/auth (15 routes) -> modules/auth/auth.controller.ts
@@ -64,7 +65,7 @@ How to read the page list: "route -> page file -> API areas". The API areas are 
 - /api/backups/schedules (5 routes) -> modules/backups/backup-schedules.controller.ts
 - /api/backups/storage-policy (2 routes) -> modules/backups/backup-storage-policy.controller.ts
 - /api/backups (13 routes) -> modules/backups/backups.controller.ts
-- /api/billing (43 routes) -> modules/billing/billing.controller.ts
+- /api/billing (43 routes; old invoice and balance system, hidden pages, D-121/D-124; billing plans are still read by the fee logic) -> modules/billing/billing.controller.ts
 - /api/client/apis (7 routes) -> modules/client-portal/api-credentials/api-credentials.controller.ts
 - /api/client/auth (15 routes) -> modules/client-portal/auth/client-auth.controller.ts
 - /api/client/billing (6 routes) -> modules/client-portal/billing/client-billing.controller.ts
@@ -84,7 +85,7 @@ How to read the page list: "route -> page file -> API areas". The API areas are 
 - /api/client/shipping (4 routes) -> modules/client-portal/shipping/client-shipping.controller.ts
 - /api/client/stock (3 routes) -> modules/client-portal/stock/client-stock.controller.ts
 - /api/client/webhooks (7 routes) -> modules/client-portal/webhooks/client-webhooks.controller.ts
-- /api/cod (11 routes) -> modules/cod/cod.controller.ts
+- /api/cod (13 routes) -> modules/cod/cod.controller.ts
 - /api/companies (13 routes) -> modules/companies/companies.controller.ts
 - /api/cycle-count/execution (7 routes) -> modules/cycle-count/cycle-count-execution.controller.ts
 - /api/cycle-count/variances (4 routes) -> modules/cycle-count/cycle-count-variance.controller.ts
@@ -94,14 +95,14 @@ How to read the page list: "route -> page file -> API areas". The API areas are 
 - /api/finance/eligibility (1 routes) -> modules/finance/eligibility/eligibility.controller.ts
 - /api/finance/missing-values (3 routes) -> modules/finance/missing-values/missing-values.controller.ts
 - /api/client/finances (6 routes) -> modules/financial/client-financial.controller.ts
-- /api/finance (19 routes) -> modules/financial/financial.controller.ts
+- /api/finance (19 routes; old ledger, accounts, payouts, float: hidden pages D-121; also carrier-costs, accounts) -> modules/financial/financial.controller.ts
 - /api/forms (5 routes) -> modules/forms/forms.controller.ts
 - /api/inbound-orders (18 routes) -> modules/inbound/inbound.controller.ts
 - /api/inventory (10 routes) -> modules/inventory/inventory.controller.ts
 - /api/locations (8 routes) -> modules/locations/locations.controller.ts
 - /api/notifications (3 routes) -> modules/notifications/notifications.controller.ts
 - /api/ops (4 routes) -> modules/observability/observability.controller.ts
-- /api/oms/returns (18 routes) -> modules/oms-returns/oms-returns.controller.ts
+- /api/oms/returns (19 routes) -> modules/oms-returns/oms-returns.controller.ts
 - /api/oms/batches (10 routes) -> modules/oms/oms-batch.controller.ts
 - /api/oms (65 routes) -> modules/oms/oms.controller.ts
 - /api/oms (3 routes) -> modules/oms/sales-channels/oms-webhooks.controller.ts
@@ -111,8 +112,8 @@ How to read the page list: "route -> page file -> API areas". The API areas are 
 - /api/reports (5 routes) -> modules/reports/reports.controller.ts
 - /api/return-orders (13 routes) -> modules/returns/returns.controller.ts
 - /api/settings (3 routes) -> modules/settings/settings.controller.ts
-- /api/client/settlements (4 routes) -> modules/settlements/client-settlements.controller.ts
-- /api/finance/features (18 routes) -> modules/settlements/settlements.controller.ts
+- /api/client/settlements (3 routes) and /api/client/finance-features (1 route, the go-live switch the client menu reads) -> modules/settlements/client-settlements.controller.ts
+- /api/finance/features (1 route) and /api/finance/settlements (17 routes, drafts, lines, issue, settle, cancel, export, dashboard) -> modules/settlements/settlements.controller.ts
 - /api/oms/orders (3 routes) -> modules/shipping/carrier-events.controller.ts
 - /api/shipping/fee-rates (7 routes) -> modules/shipping/shipping-fee.controller.ts
 - /api/shipping/webhooks (1 routes) -> modules/shipping/shipping-webhook.controller.ts
@@ -125,83 +126,67 @@ How to read the page list: "route -> page file -> API areas". The API areas are 
 - /api/warehouses (7 routes) -> modules/warehouses/warehouses.controller.ts
 - /api/documents (10 routes) -> pdf/documents.controller.ts
 
-## Admin pages (route -> page file -> API areas it calls)
-- /login -> pages/LoginPage.tsx -> /auth/avatar, /auth/change-password, /auth/google/status, /auth/google/unlink, /auth/login, ...
-- /dashboard/overview -> pages/DashboardOverviewPage.tsx -> /billing/capacity, /billing/charge-rules, /billing/companies, /billing/cycles, /billing/cycles/expiring-soon, ...
-- /products -> pages/ProductsPage.tsx -> /companies, /products, /products/export, /products/next-sku
-- /products/:sku -> pages/ProductDetailPage.tsx -> /products, /products/export, /products/next-sku
-- /locations -> pages/LocationsPage.tsx -> /locations, /warehouses, /warehouses/next-code
-- /locations/:warehouseId -> pages/WarehouseLocationsPage.tsx -> /inventory/availability, /inventory/internal-transfer, /inventory/ledger, /inventory/ledger/entry, /inventory/ledger/export, ...
-- /warehouses -> pages/WarehousesPage.tsx -> /locations, /warehouses, /warehouses/next-code
-- /inventory/ledger/line/:ledgerId/:createdAt -> pages/InventoryLedgerEntryPage.tsx -> /adjustments, /inbound-orders, /inbound-orders/export, /inbound-orders/export/columns, /inbound-orders/import, ...
-- /inventory/ledger/:referenceType/:referenceId -> pages/InventoryLedgerReferencePage.tsx -> /inventory/availability, /inventory/internal-transfer, /inventory/ledger, /inventory/ledger/entry, /inventory/ledger/export, ...
-- /inventory/ledger -> pages/InventoryLedgerPage.tsx -> /companies, /inventory/availability, /inventory/internal-transfer, /inventory/ledger, /inventory/ledger/entry, ...
-- /inventory/product/:productId -> pages/InventoryProductDetailPage.tsx -> /inventory/availability, /inventory/internal-transfer, /inventory/ledger, /inventory/ledger/entry, /inventory/ledger/export, ...
-- /inventory/stock -> pages/InventoryPage.tsx -> /companies, /inventory/availability, /inventory/internal-transfer, /inventory/ledger, /inventory/ledger/entry, ...
-- /inventory/adjustments -> pages/AdjustmentsPage.tsx -> /adjustments, /companies, /inventory/adjustments, /products, /products/export, ...
-- /inventory/adjustments/:id -> pages/AdjustmentDetailPage.tsx -> /adjustments, /inventory/adjustments
-- /orders/inbound -> pages/InboundListPage.tsx -> /companies, /inbound-orders, /inbound-orders/export, /inbound-orders/export/columns, /inbound-orders/import, ...
-- /orders/inbound/new -> pages/orders/InboundCreatePage.tsx -> /companies, /inbound-orders, /inbound-orders/export, /inbound-orders/export/columns, /inbound-orders/import, ...
-- /orders/inbound/:id/edit -> pages/orders/InboundCreatePage.tsx -> /companies, /inbound-orders, /inbound-orders/export, /inbound-orders/export/columns, /inbound-orders/import, ...
-- /orders/inbound/:id -> pages/InboundDetailPage.tsx -> /inbound-orders, /inbound-orders/export, /inbound-orders/export/columns, /inbound-orders/import, /inbound-orders/import/template, ...
-- /orders/outbound -> pages/OutboundListPage.tsx -> /companies, /outbound-orders, /outbound-orders/bulk/complete-dispatch, /outbound-orders/bulk/complete-packing, /outbound-orders/bulk/complete-picking, ...
-- /orders/outbound/new -> pages/orders/OutboundCreatePage.tsx -> /companies, /inventory/availability, /inventory/internal-transfer, /inventory/ledger, /inventory/ledger/entry, ...
-- /orders/outbound/:id/edit -> pages/orders/OutboundCreatePage.tsx -> /companies, /inventory/availability, /inventory/internal-transfer, /inventory/ledger, /inventory/ledger/entry, ...
-- /orders/outbound/:id -> pages/OutboundDetailPage.tsx -> /outbound-orders, /outbound-orders/bulk/complete-dispatch, /outbound-orders/bulk/complete-packing, /outbound-orders/bulk/complete-picking, /outbound-orders/bulk/complete-shipping-details, ...
-- /orders/oms -> pages/OmsOrdersListPage.tsx -> /cod/by-order, /cod/lookup-by-scan, /cod/orders, /cod/records, /cod/records/export, ...
-- /orders/oms/new -> pages/OmsOrderCreatePage.tsx -> /cod/by-order, /cod/lookup-by-scan, /cod/orders, /cod/records, /cod/records/export, ...
-- /orders/oms/:id -> pages/OmsOrderDetailPage.tsx -> /auth/login, /auth/logout, /auth/refresh, /cod/by-order, /cod/lookup-by-scan, ...
-- /orders/oms/:id/waybill -> pages/OmsWaybillPage.tsx -> /cod/by-order, /cod/lookup-by-scan, /cod/orders, /cod/records, /cod/records/export, ...
-- /oms/dashboard -> pages/OmsDashboardPage.tsx -> /cod/by-order, /cod/lookup-by-scan, /cod/orders, /cod/records, /cod/records/export, ...
-- /oms/batches -> pages/OmsBatchesPage.tsx -> /cod/by-order, /cod/lookup-by-scan, /cod/orders, /cod/records, /cod/records/export, ...
-- /oms/batches/:id -> pages/OmsBatchDetailPage.tsx -> /cod/by-order, /cod/lookup-by-scan, /cod/orders, /cod/records, /cod/records/export, ...
-- /oms/cod -> pages/OmsCodReturnsPages.tsx -> /cod/by-order, /cod/lookup-by-scan, /cod/orders, /cod/records, /cod/records/export, ...
-- /oms/cod/:id -> pages/OmsCodDetailPage.tsx -> /cod/by-order, /cod/lookup-by-scan, /cod/orders, /cod/records, /cod/records/export, ...
-- /oms/returns -> pages/OmsCodReturnsPages.tsx -> /cod/by-order, /cod/lookup-by-scan, /cod/orders, /cod/records, /cod/records/export, ...
-- /oms/returns/:id/edit -> pages/oms/OmsReturnPlanEditPage.tsx -> /cod/by-order, /cod/lookup-by-scan, /cod/orders, /cod/records, /cod/records/export, ...
-- /oms/returns/:id -> pages/OmsReturnDetailPage.tsx -> /cod/by-order, /cod/lookup-by-scan, /cod/orders, /cod/records, /cod/records/export, ...
-- /oms/orders/:id -> pages/OmsOrderDetailPage.tsx -> /auth/login, /auth/logout, /auth/refresh, /cod/by-order, /cod/lookup-by-scan, ...
-- /oms/orders/:id/waybill -> pages/OmsWaybillPage.tsx -> /cod/by-order, /cod/lookup-by-scan, /cod/orders, /cod/records, /cod/records/export, ...
-- /contracts/grn -> pages/ContractsPage.tsx -> /companies, /documents, /documents/catalog, /documents/dn, /documents/grn, ...
-- /contracts/dn -> pages/ContractsPage.tsx -> /companies, /documents, /documents/catalog, /documents/dn, /documents/grn, ...
-- /contracts/final-contract -> pages/FinalContractPage.tsx -> /companies, /documents, /documents/catalog, /documents/dn, /documents/final-contract, ...
-- /tasks -> pages/TasksListPage.tsx -> /tasks
-- /tasks/:id/execute -> pages/TaskExecutePage.tsx -> /tasks
-- /tasks/:id -> pages/TaskDetailPage.tsx -> /tasks
-- /cycle-count -> pages/cycle-count/CycleCountListPage.tsx -> /companies, /cycle-count, /cycle-count/counts, /cycle-count/execution/tasks, /cycle-count/product-history, ...
-- /cycle-count/my-tasks -> pages/cycle-count/CycleCountMyTasksPage.tsx -> /cycle-count, /cycle-count/counts, /cycle-count/execution/tasks, /cycle-count/product-history, /cycle-count/product-schedules, ...
-- /cycle-count/:id/execute -> pages/cycle-count/CycleCountExecutePage.tsx -> /cycle-count, /cycle-count/counts, /cycle-count/execution/tasks, /cycle-count/my-tasks, /cycle-count/product-history, ...
-- /cycle-count/:id -> pages/cycle-count/CycleCountDetailPage.tsx -> /cycle-count, /cycle-count/counts, /cycle-count/execution/tasks, /cycle-count/product-history, /cycle-count/product-schedules, ...
-- /returns -> pages/returns/ReturnsListPage.tsx -> /companies, /return-orders, /return-orders/eligible-outbounds, /return-orders/outbound-quota
-- /returns/:id/process -> pages/returns/ReturnProcessPage.tsx -> /return-orders, /return-orders/eligible-outbounds, /return-orders/outbound-quota
-- /returns/:id -> pages/returns/ReturnDetailPage.tsx -> /return-orders, /return-orders/eligible-outbounds, /return-orders/outbound-quota
-- /internal -> pages/InternalTransferPage.tsx -> /companies, /inventory/availability, /inventory/internal-transfer, /inventory/ledger, /inventory/ledger/entry, ...
-- /api-keys -> pages/reports/AiApiKeysPage.tsx -> /reports/chat, /reports/chat/message, /reports/generate/builtin, /reports/generate/chat, /reports/generate/template, ...
-- /clients -> pages/ClientsPage.tsx -> /clients, /companies
-- /clients/:id -> pages/CompanyDetailPage.tsx -> /clients, /companies
-- /forms -> pages/forms/FormsPage.tsx -> /forms, /forms/activity-types
-- /finance/carrier-costs -> pages/finance/CarrierCostsPage.tsx -> /finance/accounts, /finance/carrier-costs, /finance/cod, /finance/eligibility, /finance/float/in-transit, ...
-- /finance/needs-attention -> pages/finance/NeedsAttentionPage.tsx -> /companies, /finance/accounts, /finance/carrier-costs, /finance/cod, /finance/eligibility, ...
-- /finance/settlements -> pages/finance/SettlementsPage.tsx -> /companies, /finance/features, /finance/settlements, /finance/settlements/dashboard
-- /finance/settlements/dashboard -> pages/finance/FinanceDashboardPage.tsx -> /companies, /finance/features, /finance/settlements, /finance/settlements/dashboard, /oms/cod
-- /finance/settlements/:id/print -> pages/finance/SettlementPrintPage.tsx -> /finance/features, /finance/settlements, /finance/settlements/dashboard
-- /finance/settlements/:id -> pages/finance/SettlementDetailPage.tsx -> /finance/features, /finance/needs-attention, /finance/settlements, /finance/settlements/dashboard
-- /finance/eligibility -> pages/finance/EligibleItemsPage.tsx -> /companies, /finance/accounts, /finance/carrier-costs, /finance/cod, /finance/eligibility, ...
-- /billing/plans -> pages/billing/BillingPlansPage.tsx -> /billing/capacity, /billing/charge-rules, /billing/companies, /billing/cycles, /billing/cycles/expiring-soon, ...
-- /billing/plans/:clientId/edit -> pages/billing/BillingPlanEditPage.tsx -> /billing/capacity, /billing/charge-rules, /billing/companies, /billing/cycles, /billing/cycles/expiring-soon, ...
-- /billing/plans/:clientId -> pages/billing/BillingPlanDetailPage.tsx -> /billing/capacity, /billing/charge-rules, /billing/companies, /billing/cycles, /billing/cycles/expiring-soon, ...
-- /users/warehouse_users -> pages/UsersPage.tsx -> /companies, /users, /users/client_users, /users/custom-roles, /users/warehouse_users
-- /users/warehouse_users/:id -> pages/UserDetailPage.tsx -> /users, /users/client_users, /users/custom-roles, /users/warehouse_users
-- /users/client_users -> pages/UsersPage.tsx -> /companies, /users, /users/client_users, /users/custom-roles, /users/warehouse_users
-- /users/client_users/:id -> pages/UserDetailPage.tsx -> /users, /users/client_users, /users/custom-roles, /users/warehouse_users
-- /audit-logs -> pages/AuditLogsPage.tsx -> /audit-logs, /audit-logs/export, /audit-logs/policy, /companies
-- /notifications -> modules/notifications/NotificationsPage.tsx -> /notifications, /notifications/read-all
-- /profile -> pages/ProfilePage.tsx -> /auth/avatar, /auth/change-password, /auth/google/status, /auth/google/unlink, /auth/login, ...
-- /schedules -> pages/settings/BackupSchedulesPage.tsx -> /backups, /backups/factory-reset, /backups/health, /backups/health/evaluate-alerts, /backups/manual-cooldown, ...
-- /retention -> pages/settings/BackupRetentionPage.tsx -> /backups, /backups/factory-reset, /backups/health, /backups/health/evaluate-alerts, /backups/manual-cooldown, ...
-- /health -> pages/settings/BackupHealthPage.tsx -> /backups, /backups/factory-reset, /backups/google-drive, /backups/health, /backups/health/evaluate-alerts, ...
-- /google-drive -> pages/settings/BackupGoogleDrivePage.tsx -> /backups, /backups/factory-reset, /backups/health, /backups/health/evaluate-alerts, /backups/manual-cooldown, ...
-- /google-oauth-settings -> pages/settings/GoogleOAuthSettingsPage.tsx -> /backups, /settings/google-oauth, /settings/google-oauth/test
-- /shipping/companies -> pages/shipping/ShippingCompaniesPage.tsx -> /shipping/address/resolve-from-names, /shipping/address/resolve-from-pin, /shipping/babel/geo/areas, /shipping/babel/geo/cities, /shipping/bulk/jobs, ...
-- /shipping/fee-rates -> pages/shipping/ShippingFeeRatePage.tsx -> /auth/login, /auth/logout, /auth/refresh, /companies, /shipping/companies, ...
+## Admin menu (who sees what)
 
+Source of truth: `frontend/src/lib/rbac.ts` (menu and route guard) and `backend/src/common/auth/fixed-roles.ts` (API side). The sidebar shows only entries the role may open.
+
+- Everyone with an internal role: Dashboard, Notifications, Profile.
+- WMS group: Inbound, Outbound, Inventory, Tasks, Cycle count, Outbound Order Returns, Products, Locations, Warehouses. OMS group: OMS Dashboard, OMS Orders, Batches, COD, OMS Returns.
+- Admin-only (super_admin, wh_manager): Clients, Forms, Users, Backups, Shipping Companies, Shipping Fee Rates (the page itself opens for super_admin only).
+- Finance-level: Settlements, Carrier Costs (finance read roles); Needs attention (finance write roles). The Settlements entries show only while the settlements switch is on (it is on by default, D-125). The old Finance overview entry goes away with it (D-121).
+- Reports (AI Reports) for the operational roles; API keys tab for super_admin.
+- oms_readonly sees only the OMS area; wms_readonly only the WMS area; both never see money and never write (D-132, D-136).
+
+## Admin pages (route -> page file -> API areas the page calls directly)
+
+Corrected in PR 3: the earlier list repeated every API of a shared client on every page. Each row now lists the API areas the page file itself uses (through `frontend/src/api/*`).
+
+- /login -> pages/LoginPage.tsx -> /auth
+- /profile -> pages/ProfilePage.tsx -> /auth
+- /dashboard/overview -> pages/DashboardOverviewPage.tsx -> /dashboard, /companies, /inventory (the old /billing capacity calls may still be read)
+- /products, /products/:sku -> pages/ProductsPage.tsx, pages/ProductDetailPage.tsx -> /products, /companies
+- /locations, /locations/:warehouseId, /warehouses -> pages/LocationsPage.tsx, pages/WarehouseLocationsPage.tsx, pages/WarehousesPage.tsx -> /locations, /warehouses, /inventory
+- /inventory/stock, /inventory/product/:productId, /inventory/ledger*, /internal -> pages/InventoryPage.tsx, InventoryProductDetailPage.tsx, InventoryLedgerPage.tsx, InternalTransferPage.tsx -> /inventory, /companies, /locations, /products
+- /inventory/adjustments, /inventory/adjustments/:id -> pages/AdjustmentsPage.tsx, AdjustmentDetailPage.tsx -> /adjustments, /products, /companies
+- /orders/inbound, /orders/inbound/new, /orders/inbound/:id(/edit) -> pages/InboundListPage.tsx, pages/orders/InboundCreatePage.tsx, InboundDetailPage.tsx -> /inbound-orders, /companies, /products, /locations, /tasks
+- /orders/outbound, /orders/outbound/new, /orders/outbound/:id(/edit) -> pages/OutboundListPage.tsx, pages/orders/OutboundCreatePage.tsx, OutboundDetailPage.tsx -> /outbound-orders (bulk stage endpoints), /companies, /inventory, /shipping (carrier shipment)
+- /orders/oms -> pages/OmsOrdersListPage.tsx -> /oms (orders, bulk actions, export, import), /oms/returns (bulk confirm), /outbound-orders, /companies, /shipping (waybills)
+- /orders/oms/new -> pages/OmsOrderCreatePage.tsx -> /oms, /companies, /inventory, /products
+- /orders/oms/:id and /oms/orders/:id (same page) -> pages/OmsOrderDetailPage.tsx -> /oms (order actions, cancel, revert, edit), /oms/orders/:id/carrier-events and /shipping (movement log, carrier), /cod (COD record of the order), /oms/returns (arrange return, receipt)
+- /orders/oms/:id/waybill and /oms/orders/:id/waybill -> pages/OmsWaybillPage.tsx -> /oms (waybill data)
+- /oms/dashboard -> pages/OmsDashboardPage.tsx -> /oms (dashboard summary), /companies
+- /oms/batches, /oms/batches/:id -> pages/OmsBatchesPage.tsx, OmsBatchDetailPage.tsx -> /oms/batches, /outbound-orders
+- /oms/cod, /oms/cod/:id -> pages/OmsCodReturnsPages.tsx, OmsCodDetailPage.tsx -> /cod (records, status counts, switch Pending/Available, export), /companies
+- /oms/returns, /oms/returns/:id, /oms/returns/:id/edit -> pages/OmsCodReturnsPages.tsx, OmsReturnDetailPage.tsx, pages/oms/OmsReturnPlanEditPage.tsx -> /oms/returns
+- /reports/oms/cod, /reports/oms/returns, /reports/cod-report, /reports/returns-report -> redirects to /oms/cod and /oms/returns
+- /returns, /returns/:id, /returns/:id/process -> pages/returns/* -> /return-orders, /companies
+- /tasks, /tasks/:id, /tasks/:id/execute -> pages/TasksListPage.tsx, TaskDetailPage.tsx, TaskExecutePage.tsx -> /tasks
+- /cycle-count, /cycle-count/my-tasks, /cycle-count/:id, /cycle-count/:id/execute -> pages/cycle-count/* -> /cycle-count (including /execution and /variances), /companies
+- /contracts/grn, /contracts/dn, /contracts/final-contract -> pages/ContractsPage.tsx, FinalContractPage.tsx -> /documents, /final-contracts, /companies
+- /reports -> pages/reports/AiReportsPage.tsx (with ReportsLayout) -> /reports (built-in reports, templates, chat, runs) and /reports/providers
+- /reports/api-keys -> pages/reports/AiApiKeysPage.tsx -> /reports/providers (super_admin)
+- /clients, /clients/:id -> pages/ClientsPage.tsx, CompanyDetailPage.tsx -> /companies
+- /forms -> pages/forms/FormsPage.tsx -> /forms
+- /finance/settlements -> pages/finance/SettlementsPage.tsx -> /finance/settlements, /finance/features, /companies
+- /finance/settlements/dashboard -> pages/finance/FinanceDashboardPage.tsx -> /finance/settlements (dashboard), /companies
+- /finance/settlements/:id, /finance/settlements/:id/print -> pages/finance/SettlementDetailPage.tsx, SettlementPrintPage.tsx -> /finance/settlements
+- /finance/eligibility -> pages/finance/EligibleItemsPage.tsx -> /finance/eligibility, /companies
+- /finance/needs-attention -> pages/finance/NeedsAttentionPage.tsx -> /finance/missing-values, /companies
+- /finance/carrier-costs -> pages/finance/CarrierCostsPage.tsx -> /finance (carrier costs)
+- Old money pages, hidden behind the legacy-money switch (D-121, D-124; never send users there): /finance/overview, /finance/accounts, /finance/transactions, /finance/cod, /finance/payouts, /finance/float, /finance/policies, /billing/dashboard, /billing/invoices*, /billing/charge-rules. /billing/plans* (billing plan per client) is still routed and is not a money-balance page.
+- /users/warehouse_users, /users/client_users (and /:id) -> pages/UsersPage.tsx, UserDetailPage.tsx -> /users, /companies. /users/custom-roles redirects to warehouse users (custom roles page hidden, D-132).
+- /audit-logs -> pages/AuditLogsPage.tsx -> /audit-logs, /companies
+- /notifications -> modules/notifications/NotificationsPage.tsx -> /notifications
+- /backups (with /backups/schedules, /backups/retention, /backups/health, /backups/google-drive, /backups/google-oauth-settings) -> pages/settings/Backup*.tsx, GoogleOAuthSettingsPage.tsx -> /backups, /integrations/google-drive, /settings
+- /shipping/companies -> pages/shipping/ShippingCompaniesPage.tsx -> /shipping (carriers, webhook switch, geo, bulk jobs)
+- /shipping/fee-rates -> pages/shipping/ShippingFeeRatePage.tsx -> /shipping/fee-rates, /companies (super_admin only)
+
+## Client portal pages (client-frontend/src/App.tsx -> API areas)
+
+- /dashboard -> /client/dashboard
+- /ecommerce-orders, /ecommerce-orders/new, /ecommerce-orders/:id(/edit) -> /client/oms
+- /ecommerce-orders/returns* -> /client/oms/returns
+- /my-profits (menu name Cash on delivery; /cod-reports redirects here) -> /client/oms (COD report)
+- /settlements, /settlements/:id(/print) -> /client/settlements; the menu entry follows /client/finance-features
+- /inbound-orders*, /outbound-orders*, /outbound-orders/returns*, /products*, /notifications, /profile, /apis, /sheets -> /client/inbound-orders, /client/outbound-orders, /client/returns, /client/products, /client/notifications, /client/auth, /client/apis, /client/sheets/google
+- /finances, /billing, /invoices -> old money pages (hidden when settlements are live, D-121)
