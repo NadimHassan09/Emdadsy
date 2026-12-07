@@ -62,12 +62,16 @@ describe('visibility', () => {
     }
   });
 
-  it('is shown for the allowed roles', () => {
-    for (const role of ['super_admin', 'wh_manager', 'finance', 'inventory_controller']) {
+  it('is shown for super_admin only', () => {
+    auth.user = { id: 'u1', role: 'super_admin' };
+    const r = renderWidget();
+    expect(screen.getByTestId('assistant-bubble')).toBeInTheDocument();
+    r.unmount();
+    for (const role of ['wh_manager', 'finance', 'inventory_controller', 'viewer']) {
       auth.user = { id: 'u1', role };
-      const r = renderWidget();
-      expect(screen.getByTestId('assistant-bubble')).toBeInTheDocument();
-      r.unmount();
+      const x = renderWidget();
+      expect(screen.queryByTestId('assistant-bubble')).toBeNull();
+      x.unmount();
     }
   });
 });
@@ -209,5 +213,26 @@ describe('mounting', () => {
     const src = readFileSync(resolve(__dirname, '../Layout.tsx'), 'utf8');
     expect(src.match(/<AssistantWidget\b/g)).toHaveLength(1);
     expect(src).toMatch(/import \{ AssistantWidget \} from '\.\/assistant\/AssistantWidget'/);
+  });
+});
+
+describe('assistant reply formatting', () => {
+  it('shows markdown as plain text, a list, and HTML as text', async () => {
+    window.localStorage.setItem('assistant-widget:u1', JSON.stringify({ mode: 'open', position: null }));
+    apiMock.sendMessage.mockResolvedValue({
+      session: { id: 's1', messagesJson: [] },
+      reply: '### Heading\n**Bold** text\n- first\n- second\n| a | b |\n|---|---|\n| 1 | 2 |\n<img src=x onerror=alert(1)>',
+      draftReport: null,
+    });
+    renderWidget();
+    fireEvent.change(screen.getByLabelText('Type your question...'), { target: { value: 'hi' } });
+    fireEvent.click(screen.getByLabelText('Send'));
+    await waitFor(() => expect(screen.getByText('first')).toBeInTheDocument());
+    const panel = screen.getByTestId('assistant-panel');
+    expect(panel.textContent).not.toMatch(/\*\*|###|\|---/);
+    expect(panel.querySelectorAll('li')).toHaveLength(2);
+    expect(panel.querySelector('img')).toBeNull();
+    expect(panel.textContent).toContain('a · b');
+    expect(panel.textContent).toContain('<img src=x onerror=alert(1)>');
   });
 });

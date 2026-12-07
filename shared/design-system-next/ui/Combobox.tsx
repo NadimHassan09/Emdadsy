@@ -50,6 +50,8 @@ interface ComboboxProps {
 
 const VIEWPORT_PAD = 8;
 const MENU_MAX_H = 240;
+/** A pointer that moves farther than this between down and up is a scroll, not a tap. */
+const TAP_MOVE_TOLERANCE_PX = 8;
 
 function OptionsList({
   filtered,
@@ -72,6 +74,7 @@ function OptionsList({
   style?: CSSProperties;
   className?: string;
 }) {
+  const tapRef = useRef<{ x: number; y: number; scrollTop: number; value: string } | null>(null);
   return (
     <ul
       ref={listRef}
@@ -94,8 +97,26 @@ function OptionsList({
               role="option"
               aria-selected={isSelected}
               onPointerDown={(e) => {
+                // Keep input focus for mouse; do NOT pick yet (a touch may be the start of a scroll).
                 e.preventDefault();
-                onPick(o.value);
+                tapRef.current = {
+                  x: e.clientX,
+                  y: e.clientY,
+                  scrollTop: e.currentTarget.parentElement?.scrollTop ?? 0,
+                  value: o.value,
+                };
+              }}
+              onPointerUp={(e) => {
+                const start = tapRef.current;
+                tapRef.current = null;
+                if (!start || start.value !== o.value) return;
+                const moved = Math.hypot(e.clientX - start.x, e.clientY - start.y);
+                const scrolled =
+                  (e.currentTarget.parentElement?.scrollTop ?? 0) !== start.scrollTop;
+                if (moved < TAP_MOVE_TOLERANCE_PX && !scrolled) onPick(o.value);
+              }}
+              onPointerCancel={() => {
+                tapRef.current = null;
               }}
               onMouseEnter={() => setActiveIdx(idx)}
               className={`cursor-pointer px-3 py-1.5 ${

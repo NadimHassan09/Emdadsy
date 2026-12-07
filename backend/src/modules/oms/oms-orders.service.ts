@@ -69,6 +69,7 @@ import {
   carrierChangeDecision,
   changedOrderFieldNames,
   codAmountEditBlock,
+  contactEditBlock,
   detailsEditBlock,
   lineEditBlock,
   resolveCodAmountAfterEdit,
@@ -138,9 +139,15 @@ import {
 import {
   STAFF_ENTRY_EVENT_TYPE,
   STAFF_MOVEMENT_LABELS,
+  CUSTOM_MOVEMENT_KEY,
+  CUSTOM_MOVEMENT_MAX,
+  CUSTOM_MOVEMENT_MIN,
+  CUSTOM_MOVEMENT_STATUS,
   isStaffMovementLabelKey,
   staffMovementLabel,
+  type MovementLabel,
 } from '../shipping/movement-labels';
+import { stripPersonalData } from '../ai-assistant/assistant-text-safety';
 import {
   ACTIVE_CARRIER_SHIPMENT_WHERE,
   isAwbPendingReassignment,
@@ -152,7 +159,9 @@ import { resolveOmsDeliveryLocation } from './oms-delivery-resolution';
 import {
   assertShippingIntentReady,
   assertShippingConfigUnlocked,
+  changedShippingConfigKeys,
   hasShippingConfigPatch,
+  isShippingConfigLocked,
   resolveShippingWeightKg,
   resolveShippingVolumeCbm,
   shippingPrismaData,
@@ -226,6 +235,15 @@ const MOVEMENT_ENTRY_ALLOWED_STATUSES: ReadonlySet<OmsOrderStatus> = new Set([
  * M1-07 (D-131.1): the admin's "Edited by client" mark. Derived from the order history (no column): the
  * order is still waiting for the admin's approval and the client edited it after confirming.
  */
+const OMS_DEAD_STATUS_SET: ReadonlySet<string> = new Set(['cancelled', 'rejected']);
+/** Shipping-setting keys that may ride along unchanged in a contact-only edit. */
+const SHIPPING_UNCHANGED_OK_KEYS: ReadonlySet<string> = new Set([
+  'shippingMethod', 'shippingProviderCode', 'shippingServiceId', 'shippingHubId',
+  'shippingReceiverLat', 'shippingReceiverLng', 'shippingPackageType', 'shippingContents',
+  'shippingDeliveryType', 'shippingPickupType', 'shippingPayer', 'shippingWeightKg',
+  'shippingVolumeCbm', 'babelNeighbourhoodId',
+]);
+
 export function isEditedByClient(status: string, events: Array<{ eventType?: string | null }>): boolean {
   return (
     status === OmsOrderStatus.confirmed_waiting_for_admin_approval &&
@@ -1446,9 +1464,22 @@ export class OmsOrdersService {
   async addMovementEntry(
     id: string,
     user: AuthPrincipal,
-    input: { labelKey: string; comment?: string | null },
+    input: { labelKey?: string | null; customLabel?: string | null; comment?: string | null },
   ) {
-    if (!isStaffMovementLabelKey(input?.labelKey)) {
+    const hasKey = input?.labelKey !== undefined && input?.labelKey !== null;
+    const hasCustom = input?.customLabel !== undefined && input?.customLabel !== null;
+    if (hasKey === hasCustom) {
+      throw new BadRequestException('Send either a built-in movement label or a custom movement text, not both.');
+    }
+    let customText: string | null = null;
+    if (hasCustom) {
+      customText = stripPersonalData(String(input.customLabel).trim()).trim();
+      if (customText.length < CUSTOM_MOVEMENT_MIN || customText.length > CUSTOM_MOVEMENT_MAX) {
+        throw new BadRequestException(
+          `The custom movement text must be ${CUSTOM_MOVEMENT_MIN} to ${CUSTOM_MOVEMENT_MAX} characters.`,
+        );
+      }
+    } else if (!isStaffMovementLabelKey(input.labelKey)) {
       throw new BadRequestException('Choose one of the built-in movement labels.');
     }
     if (input.labelKey === 'failed_attempt') {
@@ -1458,7 +1489,9 @@ export class OmsOrdersService {
     if (!MOVEMENT_ENTRY_ALLOWED_STATUSES.has(existing.status)) {
       throw new InvalidStateException('A movement entry can only be added after the order left the warehouse.');
     }
-    const label = staffMovementLabel(input.labelKey)!;
+    const label: MovementLabel = customText
+      ? { key: CUSTOM_MOVEMENT_KEY, ar: customText, en: customText, generic: false }
+      : staffMovementLabel(input.labelKey as string)!;
     const note = input.comment?.trim().slice(0, 500) || null;
 
     let newlyFlagged = false;
@@ -1468,7 +1501,7 @@ export class OmsOrdersService {
         companyId: existing.companyId,
         eventType: STAFF_ENTRY_EVENT_TYPE,
         // The chosen label key is stored here so the label can be rendered in both portals.
-        normalizedStatus: label.key,
+        normalizedStatus: customText ? CUSTOM_MOVEMENT_STATUS : label.key,
         label: label.ar,
         comment: note,
         sourceType: 'staff',
@@ -1836,7 +1869,46 @@ export class OmsOrdersService {
       .filter(([, v]) => v !== undefined)
       .map(([k]) => k);
     const feeOnlyPatch = patchKeys.length > 0 && patchKeys.every((k) => k === 'shippingFee');
-    const detailsBlock = feeOnlyPatch ? null : detailsEditBlock(editFacts);
+    // Recipient name and phone stay editable at any status except cancelled and rejected (D-133).
+    // Only when the patch changes nothing else: every other key must be absent or sent unchanged.
+    const contactKeys = new Set(['recipientName', 'recipientPhone', 'shippingPhoneCountry']);
+    const comparedDetailKeys = new Set([
+      'city', 'district', 'addressLine1', 'addressLine2', 'deliveryInstructions',
+      'requiredShipDate', 'notes', 'paymentMethod', 'shippingFee', 'codAmount', 'clientReference',
+    ]);
+    const detailsChanged = changedOrderFieldNames(existing as unknown as Record<string, unknown>, {
+      city: dto.city,
+      district: dto.district,
+      addressLine1: dto.addressLine1,
+      addressLine2: dto.addressLine2,
+      deliveryInstructions: dto.deliveryInstructions,
+      requiredShipDate: dto.requiredShipDate,
+      notes: dto.notes,
+      paymentMethod: dto.paymentMethod,
+      shippingFee: dto.shippingFee,
+      codAmount: dto.codAmount,
+      clientReference: dto.clientReference,
+    });
+    const shippingKeysChanged = changedShippingConfigKeys(
+      dto,
+      existing as unknown as Record<string, unknown>,
+    );
+    const contactOnlyPatch =
+      dto.lines === undefined &&
+      detailsChanged.length === 0 &&
+      shippingKeysChanged.length === 0 &&
+      patchKeys.every(
+        (k) =>
+          contactKeys.has(k) ||
+          comparedDetailKeys.has(k) ||
+          (SHIPPING_UNCHANGED_OK_KEYS.has(k) && !shippingKeysChanged.includes(k)),
+      );
+    const detailsBlock =
+      feeOnlyPatch || contactOnlyPatch
+        ? contactOnlyPatch && OMS_DEAD_STATUS_SET.has(String(existing.status))
+          ? detailsEditBlock(editFacts)
+          : null
+        : detailsEditBlock(editFacts);
     if (detailsBlock) throw new InvalidStateException(detailsBlock.message);
     if (dto.lines !== undefined) {
       const checked = await this.validateEditLines(existing, dto.lines);
@@ -1957,7 +2029,12 @@ export class OmsOrdersService {
       await this.assertOutboundLinkable(user, dto.outboundOrderId, existing.companyId, existing.id);
     }
 
-    if (hasShippingConfigPatch(dto)) {
+    // The shipping lock only trips on a real change: a key sent with its stored value (or the phone
+    // country, which belongs to the phone) is not a shipping edit. Before the lock nothing changes.
+    const shippingLocked = isShippingConfigLocked(existing.outboundOrder?.status);
+    const shippingPatchActive =
+      hasShippingConfigPatch(dto) && !(shippingLocked && shippingKeysChanged.length === 0);
+    if (shippingPatchActive) {
       assertShippingConfigUnlocked(existing.outboundOrder?.status);
     }
 
@@ -2009,7 +2086,7 @@ export class OmsOrdersService {
         }));
     // M1-07: a product or quantity change re-derives the weight and volume of a carrier order.
     const lineDerivedWeight =
-      linesChanged && !hasShippingConfigPatch(dto)
+      linesChanged && !shippingPatchActive
         ? {
             weight: resolveShippingWeightKg({
               method: nextMethod,
@@ -2025,7 +2102,7 @@ export class OmsOrdersService {
             }),
           }
         : null;
-    const shippingWeightKg = hasShippingConfigPatch(dto)
+    const shippingWeightKg = shippingPatchActive
       ? resolveShippingWeightKg({
           method: nextMethod,
           explicit: dto.shippingWeightKg !== undefined ? dto.shippingWeightKg : existing.shippingWeightKg?.toString(),
@@ -2033,7 +2110,7 @@ export class OmsOrdersService {
           weightByProductId,
         })
       : undefined;
-    const shippingVolumeCbm = hasShippingConfigPatch(dto)
+    const shippingVolumeCbm = shippingPatchActive
       ? resolveShippingVolumeCbm({
           method: nextMethod,
           explicit:
@@ -2045,7 +2122,7 @@ export class OmsOrdersService {
         })
       : undefined;
 
-    const shippingPatch = hasShippingConfigPatch(dto)
+    const shippingPatch = shippingPatchActive
       ? {
           shippingMethod: dto.shippingMethod,
           shippingProviderCode: dto.shippingProviderCode,
@@ -2293,6 +2370,9 @@ export class OmsOrdersService {
             ? { shippingVolumeCbm: lineDerivedWeight.volume }
             : {}),
         };
+        if (contact.shippingPhoneCountry !== undefined) {
+          outboundSync.shippingPhoneCountry = contact.shippingPhoneCountry;
+        }
         if (shippingPatch) {
           Object.assign(
             outboundSync,
@@ -3416,6 +3496,7 @@ export class OmsOrdersService {
     const facts = { ...this.editFactsFor(order), hasCodRecord };
     const details = detailsEditBlock(facts);
     const lines = lineEditBlock(facts);
+    const contact = contactEditBlock(facts);
     const shipment = pickActiveCarrierShipment(order.outboundOrder?.carrierShipments ?? []);
     const carrier = carrierChangeDecision(
       facts,
@@ -3430,6 +3511,7 @@ export class OmsOrdersService {
     return {
       details: { editable: !details, reason: details?.message ?? null },
       lines: { editable: !lines, reason: lines?.message ?? null },
+      contact: { editable: !contact, reason: contact?.message ?? null },
       carrierChange: carrier.allowed
         ? { allowed: true, requiresCancel: carrier.requiresCancel, reason: null }
         : { allowed: false, requiresCancel: false, reason: carrier.reason },
