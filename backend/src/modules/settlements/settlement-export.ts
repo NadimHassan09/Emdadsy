@@ -25,10 +25,6 @@ export function settlementExportColumns(audience: Audience): ExcelExportColumn[]
   const cols: ExcelExportColumn[] = [
     { header: 'Table', key: 'table', width: 12 },
     { header: 'Line', key: 'description', width: 40 },
-    // Owner request (2026-12-07): what the client's own invoice sheet shows on a line.
-    { header: 'Recipient', key: 'recipient', width: 22 },
-    { header: 'Products', key: 'products', width: 36 },
-    { header: 'Order status', key: 'orderStatus', width: 16 },
     { header: 'COD', key: 'codAmount', width: 12 },
     { header: 'Fulfillment', key: 'fulfillmentFee', width: 12 },
     { header: 'Shipping', key: 'shippingFee', width: 12 },
@@ -37,9 +33,14 @@ export function settlementExportColumns(audience: Audience): ExcelExportColumn[]
     { header: 'Adjustment', key: 'adjustment', width: 12 },
     { header: audience === 'admin' ? 'Net (+ client owes Emdad)' : 'Net (+ Emdad owes you)', key: 'net', width: 16 },
     { header: 'Reason', key: 'reason', width: 30 },
+    // Owner request (2026-12-07): what the client's own invoice sheet shows on a line. Added at the end
+    // so every earlier column keeps its position for anyone reading the export by column.
+    { header: 'Recipient', key: 'recipient', width: 22 },
+    { header: 'Products', key: 'products', width: 36 },
+    { header: 'Order status', key: 'orderStatus', width: 16 },
   ];
   if (audience === 'admin') {
-    cols.splice(8, 0, { header: 'Carrier cost', key: 'carrierCost', width: 12 }, { header: 'Margin', key: 'margin', width: 12 });
+    cols.splice(5, 0, { header: 'Carrier cost', key: 'carrierCost', width: 12 }, { header: 'Margin', key: 'margin', width: 12 });
   }
   return cols;
 }

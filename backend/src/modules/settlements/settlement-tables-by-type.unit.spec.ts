@@ -78,9 +78,11 @@ describe('settlement tables by type (owner 2026-12-07)', () => {
     expect(row).toMatchObject({ recipient: null, products: null, orderStatus: null });
   });
 
-  it('the export has Recipient, Products and Order status columns, carrier cost still after Shipping (admin)', () => {
+  it('the export has Recipient, Products and Order status at the end, carrier cost still after Shipping (admin)', () => {
     const admin = settlementExportColumns('admin').map((c) => c.key);
-    expect(admin.slice(0, 5)).toEqual(['table', 'description', 'recipient', 'products', 'orderStatus']);
+    // new columns at the end: the earlier columns keep their positions (the finance DB suite reads the net by index)
+    expect(admin.slice(0, 5)).toEqual(['table', 'description', 'codAmount', 'fulfillmentFee', 'shippingFee']);
+    expect(admin.slice(-3)).toEqual(['recipient', 'products', 'orderStatus']);
     expect(admin.indexOf('carrierCost')).toBe(admin.indexOf('shippingFee') + 1);
     expect(settlementExportColumns('client').map((c) => c.key)).not.toContain('carrierCost');
     const st = buildStatement([line({ sourceId: 'oms-9' })], 'client', new Map([['oms-9', { recipient: 'R', products: 'P ×2', orderStatus: 'delivered' }]]));
