@@ -35,6 +35,7 @@ import { ExpectedReturnHoldService } from './expected-return-hold.service';
 import {
   buildStockByProductSqlContext,
   stockByProductCountSql,
+  stockByProductLevelCountsSql,
   stockByProductPageSql,
   type StockByProductRow,
 } from './stock-by-product.query';
@@ -287,12 +288,23 @@ export class InventoryService {
     );
 
     return withTenantRls(this.prisma, user, async (tx) => {
-      const [countRows, pageRows] = await Promise.all([
+      const [countRows, pageRows, levelRows] = await Promise.all([
         tx.$queryRaw<Array<{ total: number }>>(stockByProductCountSql(ctx)),
         tx.$queryRaw<StockByProductRow[]>(
           stockByProductPageSql(ctx, query.limit, query.offset),
         ),
+        tx.$queryRaw<Array<{ in_stock: number; low_stock: number; out_of_stock: number }>>(
+          stockByProductLevelCountsSql(ctx),
+        ),
       ]);
+      const lv = levelRows[0] ?? { in_stock: 0, low_stock: 0, out_of_stock: 0 };
+      // Owner report (2026-12-07): the cards count the whole filtered list, not the page.
+      const levelCounts = {
+        all: lv.in_stock + lv.low_stock + lv.out_of_stock,
+        inStock: lv.in_stock,
+        lowStock: lv.low_stock,
+        outOfStock: lv.out_of_stock,
+      };
 
       const total = countRows[0]?.total ?? 0;
       const items = pageRows.map((r) => ({
@@ -318,7 +330,7 @@ export class InventoryService {
         client: { id: r.company_id, name: r.company_name },
       }));
 
-      return { items, total, limit: query.limit, offset: query.offset };
+      return { items, total, limit: query.limit, offset: query.offset, levelCounts };
     });
   }
 

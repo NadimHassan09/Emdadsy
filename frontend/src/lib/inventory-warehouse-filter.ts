@@ -58,9 +58,10 @@ export type InventoryStockParams = {
   productBarcode?: string;
   lotNumber?: string;
   inboundOrderNumber?: string;
+  stockLevel?: 'in_stock' | 'low_stock' | 'out_of_stock';
 };
 
-const SEARCH_PARAM: Record<InventorySearchCategory, keyof InventoryStockParams> = {
+const SEARCH_PARAM: Record<InventorySearchCategory, Exclude<keyof InventoryStockParams, 'stockLevel'>> = {
   name: 'productName',
   sku: 'sku',
   barcode: 'productBarcode',
@@ -72,8 +73,13 @@ const SEARCH_PARAM: Record<InventorySearchCategory, keyof InventoryStockParams> 
 export function buildInventoryStockParams(
   applied: InventoryFilters,
   warehouseId: string,
+  /** Owner report (2026-12-07): the selected stock card, filtered on the server ('' = all). */
+  stockLevel = '',
 ): InventoryStockParams {
   const params: InventoryStockParams = {};
+  if (stockLevel === 'in_stock' || stockLevel === 'low_stock' || stockLevel === 'out_of_stock') {
+    params.stockLevel = stockLevel;
+  }
   if (warehouseId) params.warehouseId = warehouseId;
   const companyId = applied.companyId.trim();
   if (companyId) params.companyId = companyId;

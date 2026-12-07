@@ -66,6 +66,35 @@ describe('OmsShippingScanService', () => {
     expect(outbound.completeShippingDetailsAdmin).toHaveBeenCalledWith(user, 'out-1');
   });
 
+  it('2b. owner report: the real state (OMS shows Ready to ship, outbound waits for shipping details) is marked ready', async () => {
+    prisma.carrierShipment.findFirst.mockResolvedValueOnce(activeShipment);
+    prisma.omsOrder.findFirst.mockResolvedValueOnce(
+      orderRow({ omsStatus: 'ready_to_ship', outboundStatus: 'waiting_for_shipping_details' }),
+    );
+    const res = await service.apply(user, 'AWB-1', 'ready_to_ship');
+    expect(res.ok).toBe(true);
+    expect(res.alreadyApplied).toBe(false);
+    expect(outbound.completeShippingDetailsAdmin).toHaveBeenCalledWith(user, 'out-1');
+  });
+
+  it('2c. handover is still refused while the outbound waits for shipping confirmation', async () => {
+    prisma.carrierShipment.findFirst.mockResolvedValueOnce(activeShipment);
+    prisma.omsOrder.findFirst.mockResolvedValueOnce(
+      orderRow({ omsStatus: 'ready_to_ship', outboundStatus: 'waiting_for_shipping_details' }),
+    );
+    await expect(service.apply(user, 'AWB-1', 'handover')).rejects.toThrow('is not ready to ship');
+    expect(outbound.completeDispatchAdmin).not.toHaveBeenCalled();
+  });
+
+  it('2d. an order out for delivery is refused by the Ready scan', async () => {
+    prisma.carrierShipment.findFirst.mockResolvedValueOnce(activeShipment);
+    prisma.omsOrder.findFirst.mockResolvedValueOnce(
+      orderRow({ omsStatus: 'out_for_delivery', outboundStatus: 'shipped' }),
+    );
+    await expect(service.apply(user, 'AWB-1', 'ready_to_ship')).rejects.toThrow('is not waiting for shipping confirmation');
+    expect(outbound.completeShippingDetailsAdmin).not.toHaveBeenCalled();
+  });
+
   it('3. Ready to Ship → Out for Delivery via physical handover QR', async () => {
     prisma.carrierShipment.findFirst.mockResolvedValueOnce(activeShipment);
     prisma.omsOrder.findFirst.mockResolvedValueOnce(

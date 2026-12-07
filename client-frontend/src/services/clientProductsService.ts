@@ -57,7 +57,11 @@ export interface ClientProductsPage {
   total: number;
   limit: number;
   offset: number;
+  /** Owner report (2026-12-07): card counts over the whole filtered catalogue (when asked for). */
+  stockLevelCounts?: { all: number; inStock: number; lowStock: number; outOfStock: number };
 }
+
+export type ClientStockLevel = 'in_stock' | 'low_stock' | 'out_of_stock';
 
 export interface CreateClientProductInput {
   name: string;
@@ -76,6 +80,8 @@ export async function fetchClientProducts(params: {
   productName?: string;
   sku?: string;
   productBarcode?: string;
+  stockLevel?: ClientStockLevel;
+  withStockLevels?: boolean;
 }): Promise<ClientProductsPage> {
   const { data } = await apiClient.get<ClientProductsPage>('/products', { params });
   return data;
