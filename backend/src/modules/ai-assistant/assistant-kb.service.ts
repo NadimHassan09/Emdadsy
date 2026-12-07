@@ -12,15 +12,34 @@ export interface KbPassage {
   score: number;
 }
 
-/** Files that are not part of the user manual: instructions for authors and the developer system map. */
-const NOT_MANUAL = new Set(['readme.md', 'system-map.md']);
+/** Files that are not part of the user manual: instructions for authors, the file index and the developer system map. */
+const NOT_MANUAL = new Set(['readme.md', 'index.md', 'system-map.md']);
 const MAX_CHUNK_CHARS = 1200;
 const CACHE_MS = 60_000;
 
-const STOP = new Set(['the', 'and', 'for', 'how', 'what', 'can', 'does', 'with', 'this', 'that', 'are', 'you', 'من', 'في', 'على', 'هل', 'ما', 'كيف']);
+const STOP = new Set(['the', 'and', 'for', 'how', 'what', 'can', 'does', 'with', 'this', 'that', 'are', 'you', 'من', 'في', 'على', 'هل', 'ما', 'كيف', 'عن', 'الي', 'او', 'هذا', 'هذه']);
+
+/**
+ * Arabic words carry the article and small spelling variants ("الشحن" / "شحن", "أعدل" / "اعدل").
+ * Fold them so the question and the manual meet. Latin words are only lower-cased.
+ */
+export function normalizeToken(raw: string): string {
+  let t = raw.toLowerCase();
+  if (!/[؀-ۿ]/.test(t)) return t;
+  t = t
+    .replace(/[ً-ٰٟـ]/g, '') // diacritics, tatweel
+    .replace(/[أإآٱ]/g, 'ا')
+    .replace(/ى/g, 'ي')
+    .replace(/ة/g, 'ه');
+  if (t.length > 4 && t.startsWith('وال')) t = t.slice(3);
+  else if (t.length > 3 && t.startsWith('ال')) t = t.slice(2);
+  return t;
+}
 
 function tokens(s: string): string[] {
-  return (s.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []).filter((t) => t.length >= 2 && !STOP.has(t));
+  return (s.match(/[\p{L}\p{N}ً-ٰٟـ]+/gu) ?? [])
+    .map(normalizeToken)
+    .filter((t) => t.length >= 2 && !STOP.has(t));
 }
 
 interface Chunk {
@@ -90,6 +109,8 @@ export class AssistantKbService {
   async search(query: string, limit = 5): Promise<KbPassage[]> {
     const q = tokens(query.slice(0, 500));
     if (q.length === 0) return [];
+    // Arabic files are `<area>.ar.md`: prefer the file written in the language of the question.
+    const arabicQuery = /[؀-ۿ]/.test(query);
     const chunks = await this.load();
     const scored: KbPassage[] = [];
     for (const c of chunks) {
@@ -98,6 +119,7 @@ export class AssistantKbService {
         score += c.textTokens.filter((x) => x === t).length;
         score += 3 * c.headingTokens.filter((x) => x === t).length;
       }
+      if (score > 0 && c.source.toLowerCase().endsWith('.ar.md') === arabicQuery) score *= 1.5;
       if (score > 0) scored.push({ source: c.source, heading: c.heading, text: c.text, score });
     }
     return scored.sort((a, b) => b.score - a.score).slice(0, Math.min(Math.max(limit, 1), 8));
