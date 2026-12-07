@@ -54,6 +54,22 @@ export class ListProductsQueryDto extends PaginationDto {
   @IsString()
   status?: string;
 
+  /**
+   * Owner report (2026-12-07): the client Inventory cards filter the whole catalogue on the server.
+   * Available = on hand - reserved; out of stock: 0 or less; low: up to the product's minimum stock
+   * threshold (5 when none is set); in stock: above it.
+   */
+  @EmptyToUndefined()
+  @IsOptional()
+  @IsIn(['in_stock', 'low_stock', 'out_of_stock'])
+  stockLevel?: 'in_stock' | 'low_stock' | 'out_of_stock';
+
+  /** Also return `stockLevelCounts` for the whole filtered catalogue (the client Inventory cards). */
+  @QueryBoolOptional()
+  @IsOptional()
+  @IsBoolean()
+  withStockLevels?: boolean;
+
   /** Export only: `xlsx` (default) or `csv`. Ignored by the list endpoint. */
   @EmptyToUndefined()
   @IsOptional()

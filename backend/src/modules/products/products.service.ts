@@ -257,7 +257,39 @@ export class ProductsService {
       countScopeWhere.status = { in: ['active', 'suspended'] };
     }
 
+    const wantLevels = Boolean(query.stockLevel) || coerceOptionalBool(query.withStockLevels) === true;
+
     return this.withProductCatalogRls(user, async (tx) => {
+      // Owner report (2026-12-07): stock-level cards over the whole filtered catalogue, not one page.
+      let stockLevelCounts: { all: number; inStock: number; lowStock: number; outOfStock: number } | undefined;
+      if (wantLevels) {
+        const scope = await tx.product.findMany({ where, select: { id: true, minStockThreshold: true } });
+        const scopeSums = scope.length === 0
+          ? []
+          : await tx.currentStock.groupBy({
+              by: ['productId'],
+              where: { productId: { in: scope.map((p) => p.id) } },
+              _sum: { quantityOnHand: true, quantityReserved: true },
+            });
+        const availableById = new Map(
+          scopeSums.map((r) => [
+            r.productId,
+            Number(r._sum.quantityOnHand ?? 0) - Number(r._sum.quantityReserved ?? 0),
+          ]),
+        );
+        const counts = { all: scope.length, inStock: 0, lowStock: 0, outOfStock: 0 };
+        const matching: string[] = [];
+        for (const p of scope) {
+          const level = productStockLevel(availableById.get(p.id) ?? 0, Number(p.minStockThreshold ?? 0));
+          if (level === 'in_stock') counts.inStock++;
+          else if (level === 'low_stock') counts.lowStock++;
+          else counts.outOfStock++;
+          if (level === query.stockLevel) matching.push(p.id);
+        }
+        stockLevelCounts = counts;
+        if (query.stockLevel) where.id = { in: matching };
+      }
+
       const [items, total, statusAgg] = await Promise.all([
         tx.product.findMany({
           where,
@@ -365,7 +397,14 @@ export class ProductsService {
         };
       });
 
-      return { items: rows, total, limit: query.limit, offset: query.offset, statusCounts };
+      return {
+        items: rows,
+        total,
+        limit: query.limit,
+        offset: query.offset,
+        statusCounts,
+        ...(stockLevelCounts ? { stockLevelCounts } : {}),
+      };
     });
   }
 
@@ -827,4 +866,14 @@ export class ProductsService {
     }
     return { sku: generateSkuCandidate() };
   }
+}
+
+/**
+ * Stock level of one product for the client Inventory cards (same rule the page used per row):
+ * available 0 or less is out of stock; up to the minimum stock threshold (5 when none) is low.
+ */
+export function productStockLevel(available: number, threshold: number): 'in_stock' | 'low_stock' | 'out_of_stock' {
+  if (available <= 0) return 'out_of_stock';
+  const lowAt = threshold > 0 ? threshold : 5;
+  return available <= lowAt ? 'low_stock' : 'in_stock';
 }

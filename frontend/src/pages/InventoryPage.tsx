@@ -162,10 +162,25 @@ export function InventoryPage() {
     staleTime: 10 * 60_000,
   });
 
+  const [stockStatusFilter, setStockStatusFilter] = useState('');
+
+  // Owner report (2026-12-07): the cards filter on the server, so they cover the whole list. The list and
+  // both exports use the same parameters, including the selected card.
   const summaryParams = useMemo(
+    () => buildInventoryStockParams(appliedFilters, appliedWarehouseId, stockStatusFilter),
+    [appliedFilters, appliedWarehouseId, stockStatusFilter],
+  );
+  // Counts for every card: the same filters without the card itself.
+  const baseParams = useMemo(
     () => buildInventoryStockParams(appliedFilters, appliedWarehouseId),
     [appliedFilters, appliedWarehouseId],
   );
+  // The card counts come from the server for the whole filtered list (the card itself not applied).
+  const levelCountsQuery = useQuery({
+    queryKey: [...QK.inventoryStockByProduct, 'level-counts', baseParams],
+    queryFn: () => InventoryApi.stockByProductSummary({ ...baseParams, limit: 1, offset: 0 }),
+    enabled: warehouseList.ready,
+  });
 
   const pagination = useChunkedServerPagination<ProductStockSummaryRow>({
     chunkSize: CHUNK_SIZE_STANDARD,
@@ -177,25 +192,15 @@ export function InventoryPage() {
     enabled: warehouseList.ready,
   });
 
-  const [stockStatusFilter, setStockStatusFilter] = useState('');
-
   const stockStatusTotals = useMemo(() => {
-    let inStock = 0;
-    let lowStock = 0;
-    let outOfStock = 0;
-    for (const r of pagination.rows) {
-      const avail = Number(r.available ?? 0);
-      if (avail <= 0) outOfStock++;
-      else if (avail <= 5) lowStock++;
-      else inStock++;
-    }
+    const c = levelCountsQuery.data?.levelCounts;
     return {
-      all: pagination.total,
-      inStock,
-      lowStock,
-      outOfStock,
+      all: c?.all ?? (stockStatusFilter ? 0 : pagination.total),
+      inStock: c?.inStock ?? 0,
+      lowStock: c?.lowStock ?? 0,
+      outOfStock: c?.outOfStock ?? 0,
     };
-  }, [pagination.rows, pagination.total]);
+  }, [levelCountsQuery.data, pagination.total, stockStatusFilter]);
 
   const stockStatusItems: StatusCardItem[] = useMemo(
     () => [
@@ -227,16 +232,8 @@ export function InventoryPage() {
     [stockStatusTotals, isArabic],
   );
 
-  const displayedRows = useMemo(() => {
-    if (!stockStatusFilter) return pagination.rows;
-    return pagination.rows.filter((r) => {
-      const avail = Number(r.available ?? 0);
-      if (stockStatusFilter === 'out_of_stock') return avail <= 0;
-      if (stockStatusFilter === 'low_stock') return avail > 0 && avail <= 5;
-      if (stockStatusFilter === 'in_stock') return avail > 5;
-      return true;
-    });
-  }, [pagination.rows, stockStatusFilter]);
+  // The server already filtered by the selected card.
+  const displayedRows = pagination.rows;
 
   const summaryColumns: Column<ProductStockSummaryRow>[] = useMemo(
     () => [

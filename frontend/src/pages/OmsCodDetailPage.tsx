@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { type ReactNode, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useLocation, useParams } from 'react-router-dom';
 
 import { Alert, Card, ListPageHeader, Skeleton } from '@ds';
 
@@ -70,7 +70,11 @@ export function OmsCodDetailPage() {
   const { user } = useAuth();
   const canChangeStatus = hasFinanceLevel(user?.role, 'cod-status');
   const canCorrect = hasFinanceLevel(user?.role, 'write');
-  const [correctOpen, setCorrectOpen] = useState(false);
+  // Owner (2026-12-07): the order page's Edit -> "Correct COD" opens the audited correction here.
+  const openCorrectionRequested = Boolean(
+    (useLocation().state as { openCorrection?: boolean } | null)?.openCorrection,
+  );
+  const [correctOpen, setCorrectOpen] = useState(openCorrectionRequested && canCorrect);
   const [newAmount, setNewAmount] = useState('');
   const [reason, setReason] = useState('');
 

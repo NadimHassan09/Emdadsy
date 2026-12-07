@@ -1886,26 +1886,9 @@ export function OmsOrdersListPage() {
       {/* M1-06 (D-136 d): status changes by QR are writes; hidden for the fixed read-only roles. */}
       {!isFixedReadOnly && (
       <div data-testid="oms-qr-status-actions" className="flex flex-wrap items-center gap-2 rounded-xl border border-border-subtle bg-surface px-3 py-2">
-        <Button
-          type="button"
-          variant="secondary"
-          size="sm"
-          onClick={() => setStatusScan('confirm')}
-          className="gap-1.5"
-        >
-          <i className="fa-solid fa-qrcode text-xs" aria-hidden="true" />
-          <span>{isArabic ? 'تأكيد بالـ QR' : 'Confirm by QR'}</span>
-        </Button>
-        <Button
-          type="button"
-          variant="secondary"
-          size="sm"
-          onClick={() => setStatusScan('approve')}
-          className="gap-1.5"
-        >
-          <i className="fa-solid fa-qrcode text-xs" aria-hidden="true" />
-          <span>{isArabic ? 'اعتماد بالـ QR' : 'Approve by QR'}</span>
-        </Button>
+        {/* Owner (2026-12-07): no Confirm / Approve by QR. The waybill is printed only after the order is
+            approved, so a waybill scan never meets an order waiting for confirmation or approval.
+            Confirm and Approve stay as row and bulk actions. */}
         <Button
           type="button"
           variant="secondary"
