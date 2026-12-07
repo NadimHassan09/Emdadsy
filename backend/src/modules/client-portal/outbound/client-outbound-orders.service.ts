@@ -17,6 +17,7 @@ import {
   CLIENT_OUTBOUND_IN_PROGRESS_STATUSES,
   ClientListOutboundQueryDto,
 } from './dto/client-list-outbound-query.dto';
+import { outboundKnownStatusWhere } from '../../outbound/outbound-status-safe';
 
 /** Public media URL path consumed by client `clientMediaSrc()`. */
 function toProductImageUrl(imagePath: string | null | undefined): string | null {
@@ -86,6 +87,7 @@ export class ClientOutboundOrdersService {
           where: {
             companyId: client.companyId,
             id: { in: unique.slice(0, opts.maxRows) },
+            ...(await outboundKnownStatusWhere(tx)),
           },
           orderBy: { createdAt: 'desc' },
           include: {
