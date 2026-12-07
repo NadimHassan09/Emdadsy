@@ -58,6 +58,8 @@ describe('search_manual finds the right file', () => {
     ['ما هو COD', 'cod.ar.md'],
     ['كيف أتراجع عن إلغاء طلب', 'oms-orders.ar.md'],
     ['التسويات', 'settlements.ar.md'],
+    ['where is the AI assistant chat bubble and who sees it', 'reports-and-ai.md'],
+    ['محادثة المساعد الذكي الفقاعة أين تظهر', 'reports-and-ai.ar.md'],
     ['ماذا يرى العميل في البوابة', 'client-portal.ar.md'],
   ];
   it.each(cases)('"%s" -> %s', async (question, file) => {
