@@ -104,8 +104,6 @@ function labelText(label: string, isArabic: boolean): string {
     'Customer name…': 'اسم الزبون…',
     Phone: 'الهاتف',
     'Phone number…': 'رقم الهاتف…',
-    Carrier: 'شركة الشحن',
-    'Carrier name…': 'اسم شركة الشحن…',
     'City…': 'المدينة…',
     'Start Order No.': 'رقم طلب البداية',
     'End Order No.': 'رقم طلب النهاية',
