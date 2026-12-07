@@ -23,6 +23,7 @@ import { useFinanceFeatures } from '../hooks/useFinanceFeatures';
 import { adminMediaSrc } from '../lib/admin-media';
 
 import { WorkflowUxProvider } from '../workflow/WorkflowUxContext';
+import { AssistantWidget } from './assistant/AssistantWidget';
 import { SectionSubNavCard } from './SectionSubNavCard';
 import {
   SectionNavOwnershipProvider,
@@ -619,6 +620,7 @@ export function Layout() {
             </AppShell.Column>
           </AppShell.Body>
         </AppShell>
+        <AssistantWidget isArabic={isArabic} />
       </div>
     </>
   );

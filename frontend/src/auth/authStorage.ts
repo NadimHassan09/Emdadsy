@@ -1,3 +1,4 @@
+import { clearRecentClientErrors } from '../lib/assistant-recent-errors';
 /**
  * Admin auth storage.
  * - Access token: sessionStorage by default; localStorage when "remember me" is on (30 days).
@@ -155,6 +156,8 @@ export function setAccessToken(token: string | null, persist = false): void {
  * a refresh cookie may still restore the session.
  */
 export function clearAccessToken(options?: { keepPersist?: boolean }): void {
+  // Logout (or a forced logout) also forgets the assistant's recent-errors buffer.
+  clearRecentClientErrors();
   try {
     sessionStorage.removeItem(ACCESS_TOKEN_KEY);
     localStorage.removeItem(ACCESS_TOKEN_KEY);
