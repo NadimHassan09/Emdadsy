@@ -935,6 +935,8 @@ export function OmsOrderDetailPage() {
                         <button
                           type="button"
                           onClick={() => setEditShippingFeeOpen(true)}
+                          aria-label="Edit shipping fee"
+                          data-testid="order-shipping-fee-edit"
                           className="inline-flex items-center gap-1 rounded border border-border-subtle bg-white px-2 py-0.5 text-xs font-semibold text-text-strong shadow-2xs hover:bg-surface-hover"
                         >
                           <i className="fa-solid fa-pen text-[10px]" aria-hidden="true" />

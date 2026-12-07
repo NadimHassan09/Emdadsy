@@ -94,6 +94,8 @@ describe('admin order Edit (owner 2026-12-07; D-004, D-133)', () => {
     expect(page.match(/>\s*Edit shipping fee\s*</g) ?? []).toHaveLength(0);
     // the small pen next to the fee in the Pricing card stays
     expect(page).toContain('setEditShippingFeeOpen(true)');
+    // ...and keeps its own accessible name, distinct from the order Edit button
+    expect(page).toContain('aria-label="Edit shipping fee"');
   });
 
   it('the limited window offers no product, quantity, price or address field', () => {
