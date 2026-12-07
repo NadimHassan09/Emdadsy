@@ -61,7 +61,7 @@ describe('D-138 A2.2: addReshipFeeInTx writes the fee, the audit row and the ord
       },
       $executeRaw: jest.fn(),
       $queryRaw: jest.fn().mockResolvedValue([]),
-      missingValue: { findMany: jest.fn().mockResolvedValue([]), updateMany: jest.fn() },
+      financeMissingValue: { updateMany: jest.fn().mockResolvedValue({ count: 0 }) },
     };
   }
   const order = {

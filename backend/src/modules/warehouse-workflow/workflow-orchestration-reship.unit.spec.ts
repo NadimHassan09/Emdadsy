@@ -14,7 +14,7 @@ describe('D-138 A2.3: a second dispatch task after a re-ship rollback', () => {
         create: jest.fn(),
       },
       omsOrderEvent: { findFirst: jest.fn().mockResolvedValue(opts.rollbackEvent ? { id: 'ev' } : null) },
-      workflowNode: { create: jest.fn().mockResolvedValue({ id: 'n2' }), findFirst: jest.fn().mockResolvedValue({ sequence: 4 }) },
+      workflowNode: { create: jest.fn().mockResolvedValue({ id: 'n2' }), aggregate: jest.fn().mockResolvedValue({ _max: { sequence: 4 } }) },
       workflowInstance: { findUnique: jest.fn().mockResolvedValue({ warehouseId: 'w1' }) },
       location: { findFirst: jest.fn().mockResolvedValue({ id: 'pack1' }) },
     };

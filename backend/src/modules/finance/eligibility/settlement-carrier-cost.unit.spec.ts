@@ -1,6 +1,6 @@
 import { Prisma } from '@prisma/client';
 
-import { SettlementEligibilitySource } from './settlement-eligibility.source';
+import { Milestone9EligibilitySource } from './settlement-eligibility.source';
 
 describe('D-138 A2.1: the settlement carrier cost counts every shipment of the order', () => {
   const D = (v: string) => new Prisma.Decimal(v);
@@ -17,7 +17,7 @@ describe('D-138 A2.1: the settlement carrier cost counts every shipment of the o
       row('s3', 'ob2', { shippingCost: D('3'), currency: 'USD' }),
     ];
     const db: any = { carrierShipment: { findMany: jest.fn().mockResolvedValue(shipments) } };
-    const source = Object.create(SettlementEligibilitySource.prototype) as any;
+    const source = Object.create(Milestone9EligibilitySource.prototype) as any;
     const items = [
       { kind: 'oms', sourceId: 'oms1', outboundOrderId: 'ob1' },
       { kind: 'oms', sourceId: 'oms2', outboundOrderId: 'ob2' },
