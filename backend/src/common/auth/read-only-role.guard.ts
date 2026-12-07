@@ -6,8 +6,16 @@ import { isReadOnlyRole } from './fixed-roles';
 import { IS_PUBLIC_KEY } from './public.decorator';
 
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
-/** A viewer may still sign out and refresh the session. */
-const ALLOWED_WRITE_PATHS = [/\/auth\/(logout|refresh)$/];
+/**
+ * A viewer may still sign out and refresh the session. The COD and returns exports are POSTs only to
+ * carry the ticked rows (owner 2026-12-07); they change nothing, so a read-only role keeps the export it
+ * had through GET. Money exports stay refused for the money-hidden roles (FixedRoleAreaGuard).
+ */
+const ALLOWED_WRITE_PATHS = [
+  /\/auth\/(logout|refresh)$/,
+  /\/cod\/records\/export(\.pdf)?$/,
+  /\/oms\/returns\/export$/,
+];
 
 /**
  * Global guard: read-only roles (viewer, and since M1-06 / D-136 oms_readonly and wms_readonly) can read

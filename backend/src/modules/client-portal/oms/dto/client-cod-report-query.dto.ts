@@ -13,6 +13,8 @@ export const CLIENT_COD_STATUS_FILTERS = [
   'settled',
   'available',
   'paid_out',
+  // Owner 2026-12-07: the portal's "Returned" card (the filter already matched it; validation refused it).
+  'returned',
 ] as const;
 
 export class ClientCodReportQueryDto extends PaginationDto {

@@ -1,9 +1,11 @@
 import { OmsOrderStatus } from '@prisma/client';
-import { IsBoolean, IsIn, IsOptional, IsString, Matches, MaxLength } from 'class-validator';
+import { Transform } from 'class-transformer';
+import { ArrayMaxSize, IsArray, IsBoolean, IsIn, IsOptional, IsString, Matches, MaxLength } from 'class-validator';
 
 import { PaginationDto } from '../../../common/dto/pagination.dto';
 import { EmptyToUndefined, QueryBoolOptional } from '../../../common/transformers/query-transform';
 import { IsUuidLoose } from '../../../common/validators/is-uuid-loose';
+import { OMS_GROUP_KEYS } from '../oms-group-by';
 import { OMS_OPERATIONAL_STAGE_VALUES } from '../oms-operational-stage';
 import { OMS_ORDER_DATE_MODES, type OmsOrderDateMode } from '../oms-order-status-filter.util';
 
@@ -146,4 +148,17 @@ export class ListOmsOrdersQueryDto extends PaginationDto {
   @IsOptional()
   @IsIn(['linked', 'unlinked'])
   linkStatus?: 'linked' | 'unlinked';
+
+  /**
+   * Owner 2026-12-07: nested group-by levels, outermost first ("client,city" in a URL, an array in a
+   * body). The list and the export are sorted by these levels.
+   */
+  @IsOptional()
+  @Transform(({ value }) =>
+    value == null || value === '' ? undefined : Array.isArray(value) ? value : String(value).split(','),
+  )
+  @IsArray()
+  @ArrayMaxSize(OMS_GROUP_KEYS.length)
+  @IsIn([...OMS_GROUP_KEYS], { each: true })
+  groupBy?: string[];
 }

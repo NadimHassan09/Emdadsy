@@ -44,6 +44,7 @@ import { m8Cases } from './finance-m8.cases';
 import { m10aCases } from './finance-m10a.cases';
 import { m10bCases } from './finance-m10b.cases';
 import { m11Cases } from './finance-m11.cases';
+import { ownerExportCases } from './finance-owner-exports.cases';
 import { m9Cases } from './finance-m9.cases';
 import { m13Cases } from './finance-m13.cases';
 import { closeM16App, m16Cases } from './finance-m16.cases';
@@ -929,6 +930,8 @@ const cases = [
   ...m103Cases(prisma),
   // M1-07 (D-131): order editing before picking, COD recalculation, carrier change before handover.
   ...m107Cases(prisma),
+  // Owner 2026-12-07: exports follow the ticked rows and the nested group-by levels.
+  ...ownerExportCases(prisma),
   // Milestone 16: end-to-end scenarios over HTTP (boots the whole application; keep last).
   ...m16Cases(prisma),
 ];

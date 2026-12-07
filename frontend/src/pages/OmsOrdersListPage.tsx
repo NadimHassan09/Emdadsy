@@ -1,4 +1,13 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  groupByParam,
+  groupDropdownCount,
+  groupLevelOptions,
+  OMS_GROUP_LABEL,
+  OMS_GROUP_SORT_MAX,
+  setGroupLevel,
+  type OmsGroupKey,
+} from '../lib/oms-group-levels';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 
@@ -362,10 +371,7 @@ function statusScanCopy(
 }
 
 /** Label a list row falls under for the "Group by" control. */
-function omsGroupLabel(
-  row: OmsOrderListItem,
-  key: 'city' | 'client' | 'product' | 'carrier' | 'status',
-): string {
+function omsGroupLabel(row: OmsOrderListItem, key: OmsGroupKey): string {
   switch (key) {
     case 'city':
       return row.city?.trim() || '—';
@@ -401,7 +407,8 @@ export function OmsOrdersListPage() {
   const [scanSearchOpen, setScanSearchOpen] = useState(false);
   // Codes scanned for search accumulate so many orders can be listed together and worked on.
   const [scannedCodes, setScannedCodes] = useState<string[]>([]);
-  const [groupByKey, setGroupByKey] = useState<'none' | 'city' | 'client' | 'product' | 'carrier' | 'status'>('none');
+  // Owner 2026-12-07: nested group-by levels, outermost first.
+  const [groupLevels, setGroupLevels] = useState<OmsGroupKey[]>([]);
   const [statusScan, setStatusScan] = useState<null | OmsQrStatusAction>(null);
   const [exporting, setExporting] = useState(false);
   const [waybillOrderId, setWaybillOrderId] = useState<string | null>(null);
@@ -553,8 +560,8 @@ export function OmsOrdersListPage() {
   const pagination = useChunkedServerPagination<OmsOrderListItem>({
     chunkSize,
     pageSize,
-    filterKey: listParams,
-    fetchChunk: (offset, limit) => OmsApi.list({ ...listParams, offset, limit }),
+    filterKey: { ...listParams, groupBy: groupByParam(groupLevels) },
+    fetchChunk: (offset, limit) => OmsApi.list({ ...listParams, groupBy: groupByParam(groupLevels), offset, limit }),
     rtQueryKeyPrefix: QK.omsOrders,
     chunkQueryKeyPrefix: 'oms-orders-chunk',
   });
@@ -1162,6 +1169,8 @@ export function OmsOrdersListPage() {
         ...listParams,
         ...payload,
         ids,
+        // Owner 2026-12-07: the file follows the group-by levels (sorted, one column per level first).
+        groupBy: groupLevels.length ? groupLevels : undefined,
       });
       setExportOpen(false);
       toast.success(
@@ -2319,25 +2328,30 @@ export function OmsOrdersListPage() {
       </div>
 
       <div className="flex flex-wrap items-center gap-2 text-sm">
-        <label className="font-medium text-text-strong" htmlFor="oms-group-by">
-          {isArabic ? 'تجميع حسب' : 'Group by'}
-        </label>
-        <select
-          id="oms-group-by"
-          className="rounded-lg border border-border bg-surface-panel px-2.5 py-1.5 text-sm"
-          value={groupByKey}
-          onChange={(e) => setGroupByKey(e.target.value as typeof groupByKey)}
-        >
-          <option value="none">{isArabic ? 'بدون' : 'None'}</option>
-          <option value="city">{isArabic ? 'المحافظة' : 'City'}</option>
-          <option value="client">{isArabic ? 'العميل' : 'Client'}</option>
-          <option value="product">{isArabic ? 'المنتج' : 'Product'}</option>
-          <option value="carrier">{isArabic ? 'شركة الشحن' : 'Carrier'}</option>
-          <option value="status">{isArabic ? 'الحالة' : 'Status'}</option>
-        </select>
-        {groupByKey !== 'none' ? (
+        <span className="font-medium text-text-strong">{isArabic ? 'تجميع حسب' : 'Group by'}</span>
+        {Array.from({ length: groupDropdownCount(groupLevels) }).map((_, level) => (
+          <select
+            key={level}
+            id={level === 0 ? 'oms-group-by' : undefined}
+            data-testid={`oms-group-by-${level}`}
+            aria-label={isArabic ? `مستوى التجميع ${level + 1}` : `Group level ${level + 1}`}
+            className="rounded-lg border border-border bg-surface-panel px-2.5 py-1.5 text-sm"
+            value={groupLevels[level] ?? 'none'}
+            onChange={(e) => setGroupLevels((prev) => setGroupLevel(prev, level, e.target.value))}
+          >
+            <option value="none">{isArabic ? 'بدون' : 'None'}</option>
+            {groupLevelOptions(groupLevels, level).map((k) => (
+              <option key={k} value={k}>
+                {isArabic ? OMS_GROUP_LABEL[k].ar : OMS_GROUP_LABEL[k].en}
+              </option>
+            ))}
+          </select>
+        ))}
+        {groupLevels.length > 0 && pagination.serverPagination.total > OMS_GROUP_SORT_MAX ? (
           <span className="text-xs text-text-muted">
-            {isArabic ? 'التجميع على الصفحة المعروضة حالياً' : 'Grouping applies to the rows on this page'}
+            {isArabic
+              ? `أكثر من ${OMS_GROUP_SORT_MAX} طلب: التجميع على الصفحة المعروضة حالياً`
+              : `Over ${OMS_GROUP_SORT_MAX} orders: grouping applies to the rows on this page`}
           </span>
         ) : null}
       </div>
@@ -2381,13 +2395,18 @@ export function OmsOrdersListPage() {
           isFixedReadOnly ? columns.filter((_, i) => i !== 0 && i !== columns.length - 1) : columns
         }
         rows={
-          groupByKey === 'none'
+          // The server sorts the whole list by the levels; above OMS_GROUP_SORT_MAX it does not, so the
+          // page sorts its own rows.
+          groupLevels.length === 0 || pagination.serverPagination.total <= OMS_GROUP_SORT_MAX
             ? pagination.rows
             : [...pagination.rows].sort((a, b) =>
-                omsGroupLabel(a, groupByKey).localeCompare(omsGroupLabel(b, groupByKey)),
+                groupLevels
+                  .map((k) => omsGroupLabel(a, k))
+                  .join('\u001f')
+                  .localeCompare(groupLevels.map((k) => omsGroupLabel(b, k)).join('\u001f')),
               )
         }
-        groupBy={groupByKey === 'none' ? undefined : (row) => omsGroupLabel(row, groupByKey)}
+        groupBy={groupLevels.length === 0 ? undefined : (row) => groupLevels.map((k) => omsGroupLabel(row, k))}
         rowKey={(row) => row.id}
         serverPagination={pagination.serverPagination}
         loading={pagination.isInitialLoading}

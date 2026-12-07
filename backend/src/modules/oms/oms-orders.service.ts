@@ -9,6 +9,7 @@ import {
   Optional,
   forwardRef,
 } from '@nestjs/common';
+import { OMS_GROUP_SORT_MAX, omsGroupLabel, parseOmsGroupBy, sortByOmsGroups, type OmsGroupKey } from './oms-group-by';
 import { InboundTraceabilityService } from './inbound-traceability.service';
 import { CancelResult, OmsCancellationService } from './oms-cancellation.service';
 import {
@@ -476,18 +477,26 @@ export class OmsOrdersService {
 
   async list(user: AuthPrincipal, query: ListOmsOrdersQueryDto) {
     const where = this.buildListWhere(user, query);
+    const groupKeys = parseOmsGroupBy(query.groupBy);
 
     return withTenantRls(this.prisma, user, async (tx) => {
-      const [items, total] = await Promise.all([
-        tx.omsOrder.findMany({
-          where,
-          orderBy: { createdAt: 'desc' },
-          include: ORDER_INCLUDE,
-          take: query.limit,
-          skip: query.offset,
-        }),
-        tx.omsOrder.count({ where }),
-      ]);
+      const total = await tx.omsOrder.count({ where });
+      // Owner 2026-12-07: with group-by levels the whole filtered list is sorted by them (up to
+      // OMS_GROUP_SORT_MAX orders), so a group is never split by the page boundary.
+      const groupedAcrossPages = groupKeys.length > 0 && total <= OMS_GROUP_SORT_MAX;
+      const items = groupedAcrossPages
+        ? sortByOmsGroups(
+            await tx.omsOrder.findMany({ where, orderBy: { createdAt: 'desc' }, include: ORDER_INCLUDE }),
+            groupKeys,
+            (o) => serializeOmsOrderListItem(o),
+          ).slice(query.offset ?? 0, (query.offset ?? 0) + (query.limit ?? 50))
+        : await tx.omsOrder.findMany({
+            where,
+            orderBy: { createdAt: 'desc' },
+            include: ORDER_INCLUDE,
+            take: query.limit,
+            skip: query.offset,
+          });
       // M1-07 (D-131.1): the "Edited by client" mark, derived from the order history (one query per page).
       const waitingIds = items
         .filter((o) => o.status === OmsOrderStatus.confirmed_waiting_for_admin_approval)
@@ -506,6 +515,8 @@ export class OmsOrdersService {
         total,
         limit: query.limit,
         offset: query.offset,
+        /** True when the group-by levels sorted the whole list (false above OMS_GROUP_SORT_MAX). */
+        groupedAcrossPages,
       };
     });
   }
@@ -533,7 +544,7 @@ export class OmsOrdersService {
           include: ORDER_INCLUDE,
         });
         return {
-          items: rows.map(serializeOmsOrder),
+          items: withGroupLabels(rows, parseOmsGroupBy(query.groupBy)),
           total: rows.length,
           truncated: unique.length > rows.length,
         };
@@ -549,7 +560,7 @@ export class OmsOrdersService {
         take: opts.maxRows,
       });
       return {
-        items: rows.map(serializeOmsOrder),
+        items: withGroupLabels(rows, parseOmsGroupBy(query.groupBy)),
         total,
         truncated: total > rows.length,
       };
@@ -4230,4 +4241,15 @@ export class OmsOrdersService {
   ): void {
     this.realtime.emitOmsOrderEvent(companyId, { orderId, status, event });
   }
+}
+
+/**
+ * Owner 2026-12-07: export rows sorted by the group-by levels, each with its group labels (the file
+ * shows one column per level first). No levels: the usual order and no labels.
+ */
+function withGroupLabels<T extends Parameters<typeof serializeOmsOrderListItem>[0]>(rows: T[], keys: OmsGroupKey[]) {
+  return sortByOmsGroups(rows, keys, (o) => serializeOmsOrderListItem(o)).map((o) => {
+    const item = serializeOmsOrderListItem(o);
+    return { ...serializeOmsOrder(o), groupLabels: keys.map((k) => omsGroupLabel(item, k)) };
+  });
 }

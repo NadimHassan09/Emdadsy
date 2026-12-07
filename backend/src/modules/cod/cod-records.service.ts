@@ -263,9 +263,10 @@ export class CodRecordsService {
 
   private async loadExportDataset(
     user: AuthPrincipal,
-    query: ListCodRecordsQueryDto,
+    query: ListCodRecordsQueryDto & { ids?: string[] },
   ): Promise<{ records: CodExportRecord[]; clientLabel: string }> {
-    const where = this.resolveListWhere(user, query);
+    // Owner 2026-12-07: ticked rows narrow the export; the filters and company access still apply.
+    const where = codExportWhere(this.resolveListWhere(user, query), query.ids);
     const records = await withTenantRls(this.prisma, user, async (tx) => {
       const rows: CodExportRecord[] = [];
       let offset = 0;
@@ -318,7 +319,7 @@ export class CodRecordsService {
 
   async exportXlsx(
     user: AuthPrincipal,
-    query: ListCodRecordsQueryDto,
+    query: ListCodRecordsQueryDto & { ids?: string[] },
   ): Promise<{ buffer: Buffer; filename: string }> {
     const { records, clientLabel } = await this.loadExportDataset(user, query);
     const buffer = await buildCodReportWorkbook({
@@ -332,7 +333,7 @@ export class CodRecordsService {
   /** CSV with the same dataset as the Excel report (UTF-8 BOM, formula-sanitised cells). */
   async exportCsv(
     user: AuthPrincipal,
-    query: ListCodRecordsQueryDto,
+    query: ListCodRecordsQueryDto & { ids?: string[] },
   ): Promise<{ body: string; filename: string }> {
     const { records, clientLabel } = await this.loadExportDataset(user, query);
     const result = await buildTabularExport({
@@ -366,7 +367,7 @@ export class CodRecordsService {
 
   async exportPdf(
     user: AuthPrincipal,
-    query: ListCodRecordsQueryDto,
+    query: ListCodRecordsQueryDto & { ids?: string[] },
   ): Promise<{ buffer: Buffer; filename: string }> {
     const { records, clientLabel } = await this.loadExportDataset(user, query);
     const branding = resolveBranding(this.config);
@@ -1009,4 +1010,10 @@ export class CodRecordsService {
     this.realtime.emitCodUpdated(record.companyId, { orderId: record.omsOrderId, codRecordId: record.id, status: record.status });
     return serialize(record);
   }
+}
+
+/** The export filter: the list filter, narrowed to the ticked records when there are any. */
+export function codExportWhere(where: Prisma.CodRecordWhereInput, ids?: string[]): Prisma.CodRecordWhereInput {
+  const unique = [...new Set((ids ?? []).map((id) => id.trim()).filter(Boolean))];
+  return unique.length ? { AND: [where, { id: { in: unique } }] } : where;
 }

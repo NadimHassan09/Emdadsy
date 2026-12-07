@@ -1,5 +1,7 @@
 import { Transform, Type } from 'class-transformer';
 import {
+  ArrayMaxSize,
+  IsArray,
   IsDateString,
   IsEnum,
   IsIn,
@@ -66,6 +68,22 @@ export class ListCodRecordsQueryDto extends PaginationDto {
   @IsOptional()
   @IsIn(['xlsx', 'csv'])
   format?: 'xlsx' | 'csv';
+}
+
+/** Most ticked rows one export takes (same cap as the OMS orders export). */
+export const COD_EXPORT_MAX_IDS = 500;
+
+/**
+ * POST /cod/records/export(.pdf) (owner 2026-12-07): the export follows the page. With `ids` (the ticked
+ * rows) the file holds only those records, still inside the filters and the user's company access;
+ * without, it holds the whole filtered list. A body, because many ids do not fit in a URL.
+ */
+export class CodRecordsExportDto extends ListCodRecordsQueryDto {
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(COD_EXPORT_MAX_IDS)
+  @IsUuidLoose({ each: true })
+  ids?: string[];
 }
 
 export const COD_ADJUSTMENT_REASON_MESSAGE =
