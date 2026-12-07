@@ -1,12 +1,7 @@
 /** Pure helpers for the floating AI assistant widget (position, visibility, tap-versus-drag). */
 
-/** Roles that may use the assistant: the backend REPORT_ALLOWED_ROLES minus `viewer` (viewers cannot POST). */
-export const ASSISTANT_ALLOWED_ROLES: readonly string[] = [
-  'super_admin',
-  'wh_manager',
-  'finance',
-  'inventory_controller',
-];
+/** Roles that may use the assistant: super admin only for now (AI Reports access is separate). */
+export const ASSISTANT_ALLOWED_ROLES: readonly string[] = ['super_admin'];
 
 export function canUseAssistant(role: string | undefined | null): boolean {
   return Boolean(role) && ASSISTANT_ALLOWED_ROLES.includes(role as string);
