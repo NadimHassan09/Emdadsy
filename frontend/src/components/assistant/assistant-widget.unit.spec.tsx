@@ -211,3 +211,24 @@ describe('mounting', () => {
     expect(src).toMatch(/import \{ AssistantWidget \} from '\.\/assistant\/AssistantWidget'/);
   });
 });
+
+describe('assistant reply formatting', () => {
+  it('shows markdown as plain text, a list, and HTML as text', async () => {
+    window.localStorage.setItem('assistant-widget:u1', JSON.stringify({ mode: 'open', position: null }));
+    apiMock.sendMessage.mockResolvedValue({
+      session: { id: 's1', messagesJson: [] },
+      reply: '### Heading\n**Bold** text\n- first\n- second\n| a | b |\n|---|---|\n| 1 | 2 |\n<img src=x onerror=alert(1)>',
+      draftReport: null,
+    });
+    renderWidget();
+    fireEvent.change(screen.getByLabelText('Type your question...'), { target: { value: 'hi' } });
+    fireEvent.click(screen.getByLabelText('Send'));
+    await waitFor(() => expect(screen.getByText('first')).toBeInTheDocument());
+    const panel = screen.getByTestId('assistant-panel');
+    expect(panel.textContent).not.toMatch(/\*\*|###|\|---/);
+    expect(panel.querySelectorAll('li')).toHaveLength(2);
+    expect(panel.querySelector('img')).toBeNull();
+    expect(panel.textContent).toContain('a · b');
+    expect(panel.textContent).toContain('<img src=x onerror=alert(1)>');
+  });
+});

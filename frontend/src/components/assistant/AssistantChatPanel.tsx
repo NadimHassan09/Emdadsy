@@ -11,6 +11,7 @@ import {
   type AssistantTurn,
 } from '../../api/assistant';
 import { summarizeDraft } from '../../lib/assistant-draft';
+import { parseAssistantText } from '../../lib/assistant-text';
 
 export function assistantText(isArabic: boolean) {
   return isArabic
@@ -142,6 +143,26 @@ export function DraftCard({
   );
 }
 
+function AssistantMessageText({ text }: { text: string }) {
+  return (
+    <>
+      {parseAssistantText(text).map((b, i) =>
+        b.kind === 'list' ? (
+          <ul key={i} className="my-1 list-disc ps-5">
+            {b.items.map((it, j) => (
+              <li key={j}>{it}</li>
+            ))}
+          </ul>
+        ) : (
+          <div key={i} className="whitespace-pre-wrap">
+            {b.text}
+          </div>
+        ),
+      )}
+    </>
+  );
+}
+
 type ChatItem = AssistantTurn & { draft?: AssistantDraftReport | null };
 
 export function AssistantChatPanel({ isArabic }: { isArabic: boolean }) {
@@ -253,7 +274,7 @@ export function AssistantChatPanel({ isArabic }: { isArabic: boolean }) {
                   (m.role === 'user' ? 'bg-cta text-white' : 'bg-surface-sunken text-text-strong')
                 }
               >
-                {m.content}
+                {m.role === 'user' ? m.content : <AssistantMessageText text={m.content} />}
               </div>
             </div>
           ))}

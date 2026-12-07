@@ -535,3 +535,23 @@ describe('tool loop limits', () => {
     expect((await svc.sendMessage(owner, { message: 'hi' })).reply).toBe('Just text');
   });
 });
+
+describe('system prompt: money and formatting rules', () => {
+  it('says COD, fees and settlements are USD only and never another currency', () => {
+    const { svc } = setup();
+    const p = svc.buildSystemPrompt(superAdmin, 'en', null, 0);
+    expect(p).toContain('COD, fees and settlements are always USD only');
+    expect(p).toContain('There is no other COD currency');
+    expect(p).toContain('A currency column on COD or settlement data always means USD');
+    expect(p).toContain('Never say COD can be in another currency');
+    expect(p).toContain('SYP exists only in carrier costs');
+  });
+
+  it('asks for plain text with no markdown', () => {
+    const { svc } = setup();
+    const p = svc.buildSystemPrompt(superAdmin, 'en', null, 0);
+    expect(p).toContain('reply in plain text');
+    expect(p).toContain('lines starting with "- "');
+    expect(p).toContain('no markdown headings, bold, italics, tables or code blocks');
+  });
+});
