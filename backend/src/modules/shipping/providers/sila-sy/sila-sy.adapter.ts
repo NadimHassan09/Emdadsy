@@ -289,6 +289,10 @@ function extractDeliveryRoute(cargo: Record<string, any>): any[] {
   return Array.isArray(route) ? route : [];
 }
 
+/** Child-area paging: read every page, but never loop endlessly. */
+const SILA_AREA_PAGE_SIZE = 200;
+const SILA_AREA_MAX_PAGES = 25;
+
 /** Courier raw codes that are more specific than Sila's lifecycle label. */
 const SILA_REMOTE_STATUS_AR: Record<string, string> = {
   SCANNED_BY_DRIVER_AND_IN_CAR: 'تم مسح الشحنة وهي مع السائق في المركبة',
@@ -827,11 +831,31 @@ export class SilaSyAdapter implements ShippingProvider {
     credentials: ShippingCredentials,
     areaId: string,
   ): Promise<SilaAreaRow[]> {
-    const raw = await this.http.get<SilaAreaRow[] | { data?: SilaAreaRow[] }>(
-      `regions/areas?parent_id=${encodeURIComponent(areaId)}`,
-      apiKey(credentials),
-    );
-    return Array.isArray(raw) ? raw : Array.isArray(raw?.data) ? raw.data : [];
+    const rows: SilaAreaRow[] = [];
+    const seen = new Set<string>();
+    const pageSize = SILA_AREA_PAGE_SIZE;
+    for (let page = 1; page <= SILA_AREA_MAX_PAGES; page += 1) {
+      const envelope = await this.http.getEnvelope<SilaAreaRow[] | { data?: SilaAreaRow[] }>(
+        `regions/areas?parent_id=${encodeURIComponent(areaId)}&page=${page}&page_size=${pageSize}`,
+        apiKey(credentials),
+      );
+      const raw = envelope?.data;
+      const list = Array.isArray(raw) ? raw : Array.isArray(raw?.data) ? raw.data : [];
+      let added = 0;
+      for (const row of list) {
+        const id = row?.id != null ? String(row.id) : '';
+        if (id) {
+          if (seen.has(id)) continue;
+          seen.add(id);
+        }
+        rows.push(row);
+        added += 1;
+      }
+      const hasMore = envelope?.meta?.has_more === true;
+      // Stop on an explicit last page, an empty page, or a page that adds nothing new (endless-loop guard).
+      if (!hasMore || list.length === 0 || added === 0) break;
+    }
+    return rows;
   }
 
   /** Province rows on Sila often have no parent_id children. Search finds the city. */
@@ -1460,7 +1484,25 @@ export class SilaSyAdapter implements ShippingProvider {
     _secret: string,
   ): Promise<{ ok: boolean; message?: string; secret?: string; webhookId?: string }> {
     try {
-      const raw = await this.http.post<any>('webhooks', apiKey(credentials), {
+      // Idempotent registration: Sila keeps every endpoint active, so a second registration for the same
+      // URL would deliver each event twice. The signing secret is only returned at creation, so an
+      // existing endpoint cannot be reused; remove the old one(s) for this URL, then add the new one.
+      const key = apiKey(credentials);
+      const existing = await this.http.get<any>('webhooks', key);
+      const list: any[] = Array.isArray(existing)
+        ? existing
+        : Array.isArray(existing?.data)
+          ? existing.data
+          : [];
+      const target = webhookUrl.trim();
+      for (const hook of list) {
+        const id = firstNonEmptyString(hook?.id, hook?.webhook_id);
+        if (!id || hook?.active === false) continue;
+        if (String(hook?.url ?? '').trim() !== target) continue;
+        await this.http.delete<any>(`webhooks/${encodeURIComponent(id)}`, key);
+        this.logger.log(`Sila webhook ${id} for the same URL removed before re-registering`);
+      }
+      const raw = await this.http.post<any>('webhooks', key, {
         url: webhookUrl,
         events: ['*'],
         description: `Emdad WMS${process.env.BACKUP_ENV_ID?.trim() ? ` (${process.env.BACKUP_ENV_ID.trim()})` : ''}`,

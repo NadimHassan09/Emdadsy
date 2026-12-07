@@ -57,6 +57,11 @@ export class SilaSyHttpClient {
     return envelope.data;
   }
 
+  async delete<T = unknown>(path: string, apiKey: string): Promise<T> {
+    const envelope = await this.request<T>('DELETE', path, apiKey, undefined);
+    return envelope.data;
+  }
+
   private async request<T>(
     method: string,
     path: string,
