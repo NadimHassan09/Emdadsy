@@ -164,17 +164,16 @@ export function InventoryPage() {
 
   const [stockStatusFilter, setStockStatusFilter] = useState('');
 
-  // Owner report (2026-12-07): the cards filter on the server, so they cover the whole list.
+  // Owner report (2026-12-07): the cards filter on the server, so they cover the whole list. The list and
+  // both exports use the same parameters, including the selected card.
+  const summaryParams = useMemo(
+    () => buildInventoryStockParams(appliedFilters, appliedWarehouseId, stockStatusFilter),
+    [appliedFilters, appliedWarehouseId, stockStatusFilter],
+  );
+  // Counts for every card: the same filters without the card itself.
   const baseParams = useMemo(
     () => buildInventoryStockParams(appliedFilters, appliedWarehouseId),
     [appliedFilters, appliedWarehouseId],
-  );
-  const summaryParams = useMemo(
-    () =>
-      stockStatusFilter
-        ? { ...baseParams, stockLevel: stockStatusFilter as 'in_stock' | 'low_stock' | 'out_of_stock' }
-        : baseParams,
-    [baseParams, stockStatusFilter],
   );
   // The card counts come from the server for the whole filtered list (the card itself not applied).
   const levelCountsQuery = useQuery({

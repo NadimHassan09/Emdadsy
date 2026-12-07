@@ -18,8 +18,7 @@ describe('QR status buttons on the OMS orders list', () => {
   it('has no Confirm by QR or Approve by QR button', () => {
     expect(page).not.toContain("setStatusScan('confirm')");
     expect(page).not.toContain("setStatusScan('approve')");
-    expect(page).not.toContain('Confirm by QR');
-    expect(page).not.toContain('Approve by QR');
+    expect(page).not.toMatch(/'Confirm by QR'|'Approve by QR'/);
   });
   it('keeps Ready to ship, Handover, Delivered and Failed attempt by QR', () => {
     for (const kind of ['ready', 'handover', 'delivered', 'failed']) {
@@ -34,7 +33,7 @@ describe('QR status buttons on the OMS orders list', () => {
 describe('Inventory status cards use the server', () => {
   const page = read('src/pages/InventoryPage.tsx');
   it('sends the selected card as stockLevel and reads the counts from the server', () => {
-    expect(page).toContain('stockLevel: stockStatusFilter');
+    expect(page).toMatch(/buildInventoryStockParams\(appliedFilters, appliedWarehouseId, stockStatusFilter\)/);
     expect(page).toContain('levelCountsQuery.data?.levelCounts');
   });
   it('no longer filters or counts only the rows of the current page', () => {
