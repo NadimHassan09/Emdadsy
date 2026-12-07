@@ -138,9 +138,15 @@ import {
 import {
   STAFF_ENTRY_EVENT_TYPE,
   STAFF_MOVEMENT_LABELS,
+  CUSTOM_MOVEMENT_KEY,
+  CUSTOM_MOVEMENT_MAX,
+  CUSTOM_MOVEMENT_MIN,
+  CUSTOM_MOVEMENT_STATUS,
   isStaffMovementLabelKey,
   staffMovementLabel,
+  type MovementLabel,
 } from '../shipping/movement-labels';
+import { stripPersonalData } from '../ai-assistant/assistant-text-safety';
 import {
   ACTIVE_CARRIER_SHIPMENT_WHERE,
   isAwbPendingReassignment,
@@ -1446,9 +1452,22 @@ export class OmsOrdersService {
   async addMovementEntry(
     id: string,
     user: AuthPrincipal,
-    input: { labelKey: string; comment?: string | null },
+    input: { labelKey?: string | null; customLabel?: string | null; comment?: string | null },
   ) {
-    if (!isStaffMovementLabelKey(input?.labelKey)) {
+    const hasKey = input?.labelKey !== undefined && input?.labelKey !== null;
+    const hasCustom = input?.customLabel !== undefined && input?.customLabel !== null;
+    if (hasKey === hasCustom) {
+      throw new BadRequestException('Send either a built-in movement label or a custom movement text, not both.');
+    }
+    let customText: string | null = null;
+    if (hasCustom) {
+      customText = stripPersonalData(String(input.customLabel).trim()).trim();
+      if (customText.length < CUSTOM_MOVEMENT_MIN || customText.length > CUSTOM_MOVEMENT_MAX) {
+        throw new BadRequestException(
+          `The custom movement text must be ${CUSTOM_MOVEMENT_MIN} to ${CUSTOM_MOVEMENT_MAX} characters.`,
+        );
+      }
+    } else if (!isStaffMovementLabelKey(input.labelKey)) {
       throw new BadRequestException('Choose one of the built-in movement labels.');
     }
     if (input.labelKey === 'failed_attempt') {
@@ -1458,7 +1477,9 @@ export class OmsOrdersService {
     if (!MOVEMENT_ENTRY_ALLOWED_STATUSES.has(existing.status)) {
       throw new InvalidStateException('A movement entry can only be added after the order left the warehouse.');
     }
-    const label = staffMovementLabel(input.labelKey)!;
+    const label: MovementLabel = customText
+      ? { key: CUSTOM_MOVEMENT_KEY, ar: customText, en: customText, generic: false }
+      : staffMovementLabel(input.labelKey as string)!;
     const note = input.comment?.trim().slice(0, 500) || null;
 
     let newlyFlagged = false;
@@ -1468,7 +1489,7 @@ export class OmsOrdersService {
         companyId: existing.companyId,
         eventType: STAFF_ENTRY_EVENT_TYPE,
         // The chosen label key is stored here so the label can be rendered in both portals.
-        normalizedStatus: label.key,
+        normalizedStatus: customText ? CUSTOM_MOVEMENT_STATUS : label.key,
         label: label.ar,
         comment: note,
         sourceType: 'staff',
