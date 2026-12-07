@@ -57,3 +57,5 @@ ecosystem*.config.js
 pm2-backend-cluster.js
 /deploy/
 /tests/
+
+tools/fake-carriers/.state/
