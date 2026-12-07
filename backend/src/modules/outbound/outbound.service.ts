@@ -1,4 +1,5 @@
 import { normalizeCurrency } from '../../common/money/currency';
+import { currentCreatedShipment } from './current-created-shipment';
 import { dispatchKeyForAttempt } from '../oms/oms-cancellation.rules';
 import {
   BadRequestException,
@@ -199,7 +200,7 @@ const ADMIN_STAGE_INCLUDE = {
   carrierShipments: {
     orderBy: { createdAt: 'desc' as const },
     take: 5,
-    select: { id: true, status: true, externalAwb: true },
+    select: { id: true, status: true, externalAwb: true, supersededAt: true },
   },
   omsOrder: { select: { id: true, orderNumber: true } },
 } satisfies Prisma.OutboundOrderInclude;
@@ -1684,9 +1685,8 @@ export class OutboundService {
       );
     }
 
-    const createdShipment = (order.carrierShipments ?? []).find(
-      (s) => s.status === CarrierShipmentStatus.created,
-    );
+    // D-138: a shipment superseded by "Rollback to Ready to Ship" is history, not the current assignment.
+    const createdShipment = currentCreatedShipment(order.carrierShipments);
     if (createdShipment) {
       const nextMethod = dto.shippingMethod ?? order.shippingMethod;
       const nextProvider = (dto.shippingProviderCode ?? order.shippingProviderCode)?.trim() || null;
@@ -2191,9 +2191,8 @@ export class OutboundService {
     assertOutboundAdminStageAction(order.status, 'complete_shipping_details', requiresPacking);
 
     if (order.shippingMethod === ShippingMethod.carrier) {
-      const created = (order.carrierShipments ?? []).find(
-        (s) => s.status === CarrierShipmentStatus.created,
-      );
+      // D-138: after a re-ship rollback the old (superseded) shipment never counts as sent.
+      const created = currentCreatedShipment(order.carrierShipments);
       if (!created) {
         throw new BadRequestException(
           'Send Shipment successfully before marking Shipping Details as Complete.',

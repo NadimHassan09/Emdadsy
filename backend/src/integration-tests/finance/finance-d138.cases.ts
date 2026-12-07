@@ -158,8 +158,12 @@ export function d138Cases<W>(prisma: PrismaClient, h: D138Harness<W>): Case[] {
           assert.equal((await h.getOrder(w, o.id)).status, 'delivered', 'back to the status before the return');
           assert.equal((await h.codOf(w, o.id)).status, 'pending', 'the COD is collectible again, same record');
           assert.equal(await prisma.codRecord.count({ where: { omsOrderId: o.id } }), 1);
-          const reversed = await prisma.omsOrderEvent.count({ where: { omsOrderId: o.id, eventType: 'cod.adjustment_reversed' } });
-          assert.equal(reversed, 1, 'the return adjustment was reversed by one counter-entry');
+          // A whole-order return marks the COD Returned (no amount adjustment); a partial one adjusts it.
+          // Either way, after the undo no return adjustment is left un-reversed.
+          const openAdjustments = await prisma.codAdjustment.count({
+            where: { codRecordId: cod.id, omsReturnId: { not: null }, reversedBy: { is: null } },
+          });
+          assert.equal(openAdjustments, 0, 'no return adjustment is left un-reversed');
           const ob = await prisma.outboundOrder.findUniqueOrThrow({ where: { id: o.outboundId }, select: { status: true } });
           assert.equal(ob.status, 'delivered', 'the outbound follows the order back to delivered');
           const moves = await prisma.omsOrderEvent.findMany({
