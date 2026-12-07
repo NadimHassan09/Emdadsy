@@ -22,6 +22,11 @@ vi.mock('../DeliveryLocationMap', () => ({ DeliveryLocationMap: () => null }));
 vi.mock('../CascadingAddressSelector', () => ({ CascadingAddressSelector: () => null }));
 vi.mock('../../api/companies', () => ({ CompaniesApi: { list: async () => [] } }));
 vi.mock('../../api/products', () => ({ ProductsApi: { list: async () => ({ items: [], total: 0 }) } }));
+vi.mock('../../data/syria-address', async (orig) => ({
+  ...(await orig<Record<string, unknown>>()),
+  // The address is not under test: accept the fixture address.
+  validateSyrianAddressHierarchy: () => ({ valid: true }),
+}));
 vi.mock('../../api/shipping', () => ({ ShippingApi: { listProviders: async () => [] } }));
 
 (globalThis as { ResizeObserver?: unknown }).ResizeObserver ??= class {
