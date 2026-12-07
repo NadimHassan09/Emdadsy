@@ -108,3 +108,21 @@ describe('delivery-joud.mapper', () => {
     expect(mapped.trackingNumber).toBe('3960023822');
   });
 });
+
+describe('delivery-joud.mapper exact area matching', () => {
+  const areas = [
+    { id: 101, name: 'دمشق - المزة' },
+    { id: 102, name: 'دمشق - المالكي' },
+    { id: 130, name: 'حلب' },
+  ];
+
+  it('chooses the exact city and district, not the first area containing the city', () => {
+    expect(matchJoudArea(areas, { city: 'دمشق', neighborhood: 'المالكي' })?.id).toBe(102);
+    expect(matchJoudArea(areas, { governorate: 'دمشق', neighborhood: 'المزة' })?.id).toBe(101);
+  });
+
+  it('returns null (send refused) when the district has no exact match', () => {
+    expect(matchJoudArea(areas, { city: 'دمشق', neighborhood: 'كفرسوسة' })).toBeNull();
+    expect(matchJoudArea(areas, { city: 'دمشق' })).toBeNull();
+  });
+});
