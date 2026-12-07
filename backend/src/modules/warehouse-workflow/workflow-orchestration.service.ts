@@ -597,8 +597,14 @@ export class WorkflowOrchestrationService {
     ) {
       return;
     }
+    // D-138 (A2.3): a completed dispatch normally means nothing more to enqueue. After a re-ship
+    // rollback (a `return.rollback_to_ready_to_ship` event newer than that dispatch) the parcel must
+    // go out again, so a new dispatch task is created. It only records the second handover: the
+    // stock was already taken by dispatch 1 (net -1), see `applyDispatchShip` (reship).
+    let reship = false;
     if (existing?.status === WarehouseTaskStatus.completed) {
-      return;
+      reship = await this.reshipRollbackAfter(tx, orderId, existing.completedAt ?? existing.updatedAt);
+      if (!reship) return;
     }
 
     const seq = await this.nextNodeSequence(tx, instanceId);
@@ -611,17 +617,21 @@ export class WorkflowOrchestrationService {
       },
     });
 
-    const boundPickTaskId = await this.resolvePickTaskIdForDispatchEnqueue(tx, instanceId, pickTaskId);
+    const boundPickTaskId = reship
+      ? null
+      : await this.resolvePickTaskIdForDispatchEnqueue(tx, instanceId, pickTaskId);
 
     const wf = await tx.workflowInstance.findUnique({
       where: { id: instanceId },
       select: { warehouseId: true },
     });
 
-    const pickTask = await tx.warehouseTask.findUnique({
-      where: { id: boundPickTaskId },
-      select: { executionState: true },
-    });
+    const pickTask = boundPickTaskId
+      ? await tx.warehouseTask.findUnique({
+          where: { id: boundPickTaskId },
+          select: { executionState: true },
+        })
+      : null;
     let sourcePackingLocationId = readPickDraftPackingDestinationId(pickTask?.executionState) ?? undefined;
     if (!sourcePackingLocationId && wf?.warehouseId) {
       const defaultPacking = await tx.location.findFirst({
@@ -645,11 +655,29 @@ export class WorkflowOrchestrationService {
         slaMinutes: defaultSlaMinutesForTaskType(WarehouseTaskType.dispatch),
         payload: {
           outbound_order_id: orderId,
-          pick_task_id: boundPickTaskId,
+          ...(boundPickTaskId ? { pick_task_id: boundPickTaskId } : {}),
+          ...(reship ? { reship: true } : {}),
           ...(sourcePackingLocationId ? { source_packing_location_id: sourcePackingLocationId } : {}),
         } as object as Prisma.InputJsonValue,
       },
     });
+  }
+
+  /** D-138: was the order rolled back to Ready to Ship (shipped again) after `since`? */
+  private async reshipRollbackAfter(
+    tx: Prisma.TransactionClient,
+    outboundOrderId: string,
+    since: Date,
+  ): Promise<boolean> {
+    const ev = await tx.omsOrderEvent.findFirst({
+      where: {
+        eventType: 'return.rollback_to_ready_to_ship',
+        createdAt: { gt: since },
+        omsOrder: { outboundOrderId },
+      },
+      select: { id: true },
+    });
+    return !!ev;
   }
 }
 

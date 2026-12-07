@@ -1570,3 +1570,37 @@ Rules:
   (l) The two database role checks fn_is_internal_role() and fn_finance_is_internal_role() list all
   8 internal roles (they listed fewer, so viewer and inventory_controller could miss rows under
   RLS). The second one must always equal INTERNAL_ROLES in tenant-rls.ts (D-030).
+
+## D-138 Undo a confirmed return and ship again: how it is built (Fix A; D-127, D-096, FIN-0048, FIN-0194)
+- Status: approved
+- Date proposed: 2026-12-07
+- Context: the owner reported that "Undo confirmed return" left the order stuck (Ready to Ship with a
+  completed dispatch, so "Mark Dispatch as Complete" failed) and asked how an order shipped again
+  with another carrier is paid and charged. Approved by the owner through the user on 2026-12-07.
+- Decision:
+  (a) A1, undo a confirmed return (the confirmation was a mistake and the parcel is still out; super
+  admin only). The order goes back to the status it had before the return (from the
+  `oms.return_pending_receipt` event; Out for delivery when unknown, and the legacy shipped and
+  failed_delivery map to Out for delivery), the outbound order goes to Shipped, and the carrier and
+  its shipment are not touched. The COD goes through the FIN-0048 rollback (the adjustment is kept
+  and reversed, the COD becomes invalidated, a later delivery reactivates it). The stock reversal is
+  unchanged. Orders already stuck in production need a separate one-off repair.
+  (b) A2.1, carrier cost. The carrier cost of an order is the sum of ALL its carrier shipments,
+  active and superseded, because each carrier that carried the parcel is paid. Each shipment is
+  converted with its own rate (D-021, D-023); USD and SYP amounts are never added to each other; the
+  per-currency totals are shown next to the USD equivalent. This applies to the settlement carrier
+  cost, the order page and the order carrier cost history. Orders shipped once are unchanged.
+  (c) A2.2, client shipping fee. The fee is charged per shipping attempt: when a returned order is
+  shipped again ("Rollback to Ready to Ship"), one attempt's fee is added through the audited fee
+  change (finance audit row plus the order event `return.reship_fee_added`), for example 2.00 becomes
+  4.00 and then 6.00. One attempt's fee is the fee before the first re-ship, kept in the fee
+  breakdown (`attemptFee`). A fee that is not fixed yet is left to the normal fee step (the order
+  event `return.reship_fee_skipped` says so). Discounts or edits are made in the settlement
+  (D-097); the amounts stay USD.
+  (d) A2.3, second dispatch. After a rollback to Ready to Ship a new dispatch task is created (the
+  latest dispatch is completed and a `return.rollback_to_ready_to_ship` event is newer than it). The
+  task is flagged `reship`: completing it ships the order again but takes no stock, because dispatch
+  1 (-1), the return receipt (+1) and the rollback (-1) already net to -1 (FIN-0194, D-096; the
+  dispatch key per attempt is unchanged). Net stock after dispatch 2 is -1.
+  (e) Unchanged: the status never changes automatically, the rollback "ship again with the carrier"
+  to Out for delivery (no new shipment attempt in the warehouse) is not covered by (c) and (d).

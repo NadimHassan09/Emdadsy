@@ -121,7 +121,7 @@ import { assertOrderPayment, orderAmountFromLines } from '../../common/finance/o
 import { OrderAllocationService } from './order-allocation.service';
 import { ShippingGeoService } from '../shipping/shipping-geo.service';
 import { SHIPPING_FEE_FIELD, ShippingFeeService } from '../shipping/shipping-fee.service';
-import { effectiveCarrierCost } from '../../common/finance/carrier-cost';
+import { effectiveCarrierCost, orderCarrierCostTotals, shippingMargin } from '../../common/finance/carrier-cost';
 import { SHIPMENT_COST_SELECT, setCarrierCostRate, setManualCarrierCost } from '../shipping/carrier-cost.store';
 import { resolveOpenMissingValue } from '../finance/missing-values/missing-values.service';
 import { FINANCE_AUDIT_ACTIONS, recordFinanceAudit } from '../../common/finance/finance-audit';
@@ -1627,8 +1627,27 @@ export class OmsOrdersService {
       where: { omsOrderId: order.id },
       select: { id: true },
     }));
+    // D-138 (A2.1): staff see the carrier cost of ALL the order's shipments (a re-shipped order owes
+    // each carrier); the list-only select above keeps just the active one.
+    const staffUser = !String(user.role).startsWith('client');
+    const costRows =
+      staffUser && order.outboundOrderId
+        ? await this.prisma.carrierShipment.findMany({
+            where: { outboundOrderId: order.outboundOrderId },
+            select: SHIPMENT_COST_SELECT,
+          })
+        : [];
+    const costTotals = costRows.length > 1 ? orderCarrierCostTotals(costRows) : null;
     return {
       ...serializeOmsOrder(order),
+      ...(costTotals
+        ? {
+            carrierCostUsd: costTotals.usd == null ? null : Number(costTotals.usd).toFixed(4),
+            carrierCostByCurrency: costTotals.byCurrency,
+            carrierCostShipments: costTotals.shipments,
+            shippingMargin: shippingMargin(order.shippingFee, costTotals.usd),
+          }
+        : {}),
       cancelledFromStatus: order.cancelledFromStatus ?? null,
       revertCancelToStatus,
       canRevertCancel: mayRevert,

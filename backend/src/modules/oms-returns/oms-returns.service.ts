@@ -47,6 +47,7 @@ import {
   assertOmsReturnAdminStageAction,
   nextOmsReturnAdminAction,
 } from './oms-return-admin-stages';
+import { addReshipFeeInTx } from '../shipping/reship-fee';
 import { isOmsReturnEligibleStatus, omsStatusBeforeReturn } from '../oms/oms-return-eligibility';
 import {
   applyReturnAdjustmentInTx,
@@ -3168,6 +3169,9 @@ export class OmsReturnsService {
 
       // Step H: Safe COD rollback handling
       await this.handleCodRollbackReversal(tx, omsReturn.id, order.id, user, 'ready_to_ship');
+
+      // Step I (D-138, A2.2): the client shipping fee is charged per attempt; shipping again adds one.
+      await addReshipFeeInTx(tx, { omsOrderId: order.id, omsReturnId: omsReturn.id, actor: user });
     });
 
     // Realtime events
