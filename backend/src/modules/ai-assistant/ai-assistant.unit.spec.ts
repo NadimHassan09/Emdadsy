@@ -15,6 +15,8 @@ import { AiProviderRegistryService } from '../ai-providers/ai-provider-registry.
 import { AiReportsService } from '../ai-reports/ai-reports.service';
 import { BUILTIN_REPORTS } from '../ai-reports/builtin-reports.catalog';
 import { MONEY_REPORTING_ENTITIES } from '../ai-reports/reporting-query/reporting-money';
+import { ASSISTANT_ALLOWED_ROLES, AssistantRoleGuard } from './ai-assistant.controller';
+import { REPORT_ALLOWED_ROLES } from '../ai-reports/ai-reports.controller';
 import { AiAssistantService } from './ai-assistant.service';
 import { AssistantKbService } from './assistant-kb.service';
 import { validateReportDraft } from './assistant-report-draft';
@@ -553,5 +555,28 @@ describe('system prompt: money and formatting rules', () => {
     expect(p).toContain('reply in plain text');
     expect(p).toContain('lines starting with "- "');
     expect(p).toContain('no markdown headings, bold, italics, tables or code blocks');
+  });
+});
+
+describe('assistant routes are super admin only', () => {
+  const guard = new AssistantRoleGuard();
+  const ctx = (role?: UserRole) =>
+    ({ switchToHttp: () => ({ getRequest: () => ({ user: role ? { role } : undefined }) }) }) as never;
+
+  it('allows super_admin', () => {
+    expect(guard.canActivate(ctx(UserRole.super_admin))).toBe(true);
+  });
+
+  it.each([...REPORT_ALLOWED_ROLES].filter((r) => r !== UserRole.super_admin))('refuses %s with 403', (role) => {
+    expect(() => guard.canActivate(ctx(role))).toThrow(ForbiddenException);
+  });
+
+  it('refuses a missing user and keeps the allowed set to super_admin', () => {
+    expect(() => guard.canActivate(ctx(undefined))).toThrow(ForbiddenException);
+    expect([...ASSISTANT_ALLOWED_ROLES]).toEqual([UserRole.super_admin]);
+  });
+
+  it('does not change the AI Reports roles', () => {
+    expect(REPORT_ALLOWED_ROLES.has(UserRole.wh_manager)).toBe(true);
   });
 });

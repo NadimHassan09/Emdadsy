@@ -54,11 +54,9 @@ describe('widget position', () => {
 });
 
 describe('who sees the widget', () => {
-  it('allows the report roles, not viewer or others', () => {
-    for (const r of ['super_admin', 'wh_manager', 'finance', 'inventory_controller']) {
-      expect(canUseAssistant(r)).toBe(true);
-    }
-    for (const r of ['viewer', 'wh_operator', 'oms_readonly', 'wms_readonly', '', null, undefined]) {
+  it('allows only super_admin', () => {
+    expect(canUseAssistant('super_admin')).toBe(true);
+    for (const r of ['wh_manager', 'finance', 'inventory_controller', 'viewer', 'wh_operator', 'oms_readonly', 'wms_readonly', '', null, undefined]) {
       expect(canUseAssistant(r as string | null | undefined)).toBe(false);
     }
   });

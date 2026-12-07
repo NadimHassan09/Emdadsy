@@ -62,12 +62,16 @@ describe('visibility', () => {
     }
   });
 
-  it('is shown for the allowed roles', () => {
-    for (const role of ['super_admin', 'wh_manager', 'finance', 'inventory_controller']) {
+  it('is shown for super_admin only', () => {
+    auth.user = { id: 'u1', role: 'super_admin' };
+    const r = renderWidget();
+    expect(screen.getByTestId('assistant-bubble')).toBeInTheDocument();
+    r.unmount();
+    for (const role of ['wh_manager', 'finance', 'inventory_controller', 'viewer']) {
       auth.user = { id: 'u1', role };
-      const r = renderWidget();
-      expect(screen.getByTestId('assistant-bubble')).toBeInTheDocument();
-      r.unmount();
+      const x = renderWidget();
+      expect(screen.queryByTestId('assistant-bubble')).toBeNull();
+      x.unmount();
     }
   });
 });
