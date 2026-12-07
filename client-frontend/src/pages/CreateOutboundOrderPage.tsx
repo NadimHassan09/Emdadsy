@@ -49,7 +49,7 @@ function label(text: string, isArabic: boolean): string {
     'Back to outbound orders': 'العودة إلى طلبات الصادر',
     'Required ship date': 'تاريخ الشحن المطلوب',
     Destination: 'الوجهة',
-    Carrier: 'الناقل',
+    Transport: 'وسيلة النقل',
     Notes: 'ملاحظات',
     'Add any notes about this outbound order...': 'أضف أي ملاحظات حول طلب الصادر هذا...',
     Product: 'المنتج',
@@ -371,7 +371,7 @@ export function CreateOutboundOrderPage(): ReactElement {
                 disabled={fieldsDisabled}
               />
               <TextField
-                label={t('Carrier')}
+                label={t('Transport')}
                 value={carrier}
                 onChange={(e) => setCarrier(e.target.value)}
                 disabled={fieldsDisabled}

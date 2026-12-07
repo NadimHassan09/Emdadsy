@@ -107,6 +107,14 @@ function sumAmounts(items: Array<{ codAmount: string | null }>): number {
   return items.reduce((acc, row) => acc + (Number(row.codAmount) || 0), 0);
 }
 
+/** The server's total for the whole filtered set; the item sum only as a fallback. */
+function codTotal(
+  data: { items: Array<{ codAmount: string | null }>; summary?: { totalCodAmount?: string } } | undefined,
+): number {
+  const n = Number(data?.summary?.totalCodAmount);
+  return Number.isFinite(n) && data?.summary?.totalCodAmount != null ? n : sumAmounts(data?.items ?? []);
+}
+
 function formatMoney(amount: number, currency: string | null | undefined, locale: string): string {
   const cur = currency?.trim() || '';
   const n = amount.toLocaleString(locale, { maximumFractionDigits: 0 });
@@ -139,7 +147,7 @@ function tr(label: string, isArabic: boolean): string {
     'Low-stock SKUs': 'أصناف منخفضة المخزون',
     'Cash on delivery': 'الدفع عند الاستلام',
     'Ready vs pending': 'جاهز مقابل معلّق',
-    'Pending collection': 'بانتظار التحصيل',
+    'Collected, with the courier': 'محصّلة مع المندوب',
     'View cash on delivery': 'عرض الدفع عند الاستلام',
     'Order movement': 'حركة الطلبات',
     'Last 7 days': 'آخر 7 أيام',
@@ -177,13 +185,14 @@ function tr(label: string, isArabic: boolean): string {
     'No orders yet': 'لا توجد طلبات بعد',
     'No orders need attention': 'لا توجد طلبات تحتاج متابعة',
     'No inventory rows': 'لا توجد صفوف مخزون',
-    'Ready for payout': 'جاهز للتحويل',
-    'Available to withdraw': 'متاح للسحب',
-    'Still with carriers': 'ما زال لدى شركات الشحن',
+    'Collected, ready to withdraw': 'محصّلة قابلة للسحب',
+    'Delivered, collected and ready to transfer to you': 'مسلّمة ومحصّلة وجاهزة للتحويل إليك',
+    'Still with the courier': 'سُلّمت للزبون وقيمتها ما زالت مع المندوب',
     'Total COD': 'إجمالي الدفع عند الاستلام',
-    'COD collected this period': 'المحصّل في هذه الفترة',
+    'Collected and transferred': 'محصّلة ومحوّلة مسبقاً',
+    'Delivered orders only': 'للطلبات المسلّمة فقط',
     Remitted: 'تم التحويل',
-    'Already paid out': 'تم تحويله إليك',
+    'Delivered, collected and already transferred to you': 'مسلّمة ومحصّلة وتم تحويل مستحقاتها إليك',
     'Recent activity': 'النشاط الأخير',
     'What changed today?': 'ما الذي تغيّر اليوم؟',
     'No recent activity': 'لا يوجد نشاط حديث',
@@ -441,7 +450,7 @@ export function DashboardPage(): ReactElement {
   });
   const codRemittedQuery = useQuery({
     queryKey: ['client', 'dashboard', 'cod-remitted', codParams],
-    queryFn: () => fetchClientCodReport({ ...codParams, codStatus: 'remitted', limit: 500, offset: 0 }),
+    queryFn: () => fetchClientCodReport({ ...codParams, codStatus: 'settled', limit: 500, offset: 0 }),
   });
 
   const returnsQuery = useQuery({
@@ -557,10 +566,13 @@ export function DashboardPage(): ReactElement {
     codPendingQuery.data?.items.find((i) => i.currency)?.currency ||
     'USD';
 
-  const pendingCod = sumAmounts(codPendingQuery.data?.items ?? []);
-  const collectedCod = sumAmounts(codCollectedQuery.data?.items ?? []);
-  // remitted and settled are the same portal status — do not sum both queries
-  const remittedCod = sumAmounts(codRemittedQuery.data?.items ?? []);
+  // Client report 2026-12-07: only delivered orders count (the API filters them), split into
+  // collected and ready to withdraw, collected but still with the courier, and already transferred.
+  // The server total covers every matching row (the lists below are capped at 500 rows).
+  const pendingCod = codTotal(codPendingQuery.data);
+  const collectedCod = codTotal(codCollectedQuery.data);
+  // 'settled' = transferred through a settlement or paid out before settlements (both portal statuses).
+  const remittedCod = codTotal(codRemittedQuery.data);
   const totalCod = pendingCod + collectedCod + remittedCod;
 
   const activityItems = useMemo(() => {
@@ -710,7 +722,7 @@ export function DashboardPage(): ReactElement {
         <TopKpi
           label={t('Cash on delivery')}
           value={formatMoney(collectedCod, codCurrency, locale)}
-          hint={`${t('Pending collection')}: ${formatMoney(pendingCod, codCurrency, locale)}`}
+          hint={`${t('Collected, with the courier')}: ${formatMoney(pendingCod, codCurrency, locale)}`}
           icon="fa-money-bill-wave"
           tone="slate"
           loading={loadingCod}
@@ -1015,9 +1027,9 @@ export function DashboardPage(): ReactElement {
         {/* ✓ KEEP — Financial KPI stack (merchant COD lifecycle) */}
         <div className="xl:col-span-4 flex flex-col gap-3">
           <FinanceCard
-            label={t('Ready for payout')}
+            label={t('Collected, ready to withdraw')}
             value={formatMoney(collectedCod, codCurrency, locale)}
-            hint={t('Available to withdraw')}
+            hint={t('Delivered, collected and ready to transfer to you')}
             icon="fa-sack-dollar"
             iconBg="bg-brand-50 dark:bg-white/5"
             iconText="text-brand-700 dark:text-brand-400"
@@ -1028,7 +1040,7 @@ export function DashboardPage(): ReactElement {
           <FinanceCard
             label={t('Total COD')}
             value={formatMoney(totalCod, codCurrency, locale)}
-            hint={t('COD collected this period')}
+            hint={t('Delivered orders only')}
             icon="fa-money-bill-wave"
             iconBg="bg-brand-50 dark:bg-white/5"
             iconText="text-brand-700 dark:text-brand-400"
@@ -1036,9 +1048,9 @@ export function DashboardPage(): ReactElement {
             to="/my-profits"
           />
           <FinanceCard
-            label={t('Pending collection')}
+            label={t('Collected, with the courier')}
             value={formatMoney(pendingCod, codCurrency, locale)}
-            hint={t('Still with carriers')}
+            hint={t('Still with the courier')}
             icon="fa-truck"
             iconBg="bg-surface-sunken"
             iconText="text-text-muted"
@@ -1046,9 +1058,9 @@ export function DashboardPage(): ReactElement {
             to="/my-profits"
           />
           <FinanceCard
-            label={t('Remitted')}
+            label={t('Collected and transferred')}
             value={formatMoney(remittedCod, codCurrency, locale)}
-            hint={t('Already paid out')}
+            hint={t('Delivered, collected and already transferred to you')}
             icon="fa-building-columns"
             iconBg="bg-surface-sunken"
             iconText="text-text-muted"
