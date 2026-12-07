@@ -36,6 +36,10 @@ export type ClientStatementRow = {
   adjustment: string;
   net: string;
   reason: string | null;
+  /** Owner 2026-12-07: shown in the per-type tables (recipient on OMS orders only). */
+  recipient?: string | null;
+  products?: string | null;
+  orderStatus?: string | null;
 };
 
 export type ClientStatement = {

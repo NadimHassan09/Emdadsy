@@ -1,0 +1,107 @@
+import { Prisma } from '@prisma/client';
+
+/**
+ * Owner request (2026-12-07): the per-type settlement tables show what the client expects to see on a
+ * line, like the client's own invoice sheet: the recipient (OMS orders only), the products and the order
+ * status, next to the amounts. Display only: these facts are read from the source orders and never change
+ * an amount, a fee or the net.
+ */
+export type LineDetails = {
+  /** OMS orders only; inbound and outbound orders have no recipient on the statement. */
+  recipient: string | null;
+  /** "Product ×2, Other ×1". */
+  products: string | null;
+  /** The source order's status (raw enum value; the screens translate it). */
+  orderStatus: string | null;
+};
+
+type LineRef = { sourceType: string | null; sourceId: string | null };
+
+type Db = Pick<Prisma.TransactionClient, 'omsOrder' | 'inboundOrder' | '$queryRaw'>;
+
+const qty = (d: Prisma.Decimal | string | number) => {
+  const n = Number(d);
+  return Number.isInteger(n) ? String(n) : String(Number(n.toFixed(4)));
+};
+
+export function productsText(lines: Array<{ name: string; quantity: Prisma.Decimal | string | number }>): string | null {
+  if (lines.length === 0) return null;
+  return lines.map((l) => `${l.name} ×${qty(l.quantity)}`).join(', ');
+}
+
+/** Details per source id, for the order lines of a settlement (subscription and custom lines have none). */
+export async function loadLineDetails(db: Db, lines: LineRef[]): Promise<Map<string, LineDetails>> {
+  const ids = (type: string) => [
+    ...new Set(lines.filter((l) => l.sourceType === type && l.sourceId).map((l) => l.sourceId as string)),
+  ];
+  const omsIds = ids('oms_order');
+  const inboundIds = ids('inbound_order');
+  const outboundIds = ids('outbound_order');
+  const out = new Map<string, LineDetails>();
+
+  if (omsIds.length) {
+    const rows = await db.omsOrder.findMany({
+      where: { id: { in: omsIds } },
+      select: {
+        id: true,
+        status: true,
+        recipientName: true,
+        lines: { select: { requestedQuantity: true, product: { select: { name: true } } } },
+      },
+    });
+    for (const r of rows) {
+      out.set(r.id, {
+        recipient: r.recipientName ?? null,
+        products: productsText(r.lines.map((l) => ({ name: l.product.name, quantity: l.requestedQuantity }))),
+        orderStatus: r.status,
+      });
+    }
+  }
+
+  if (inboundIds.length) {
+    const rows = await db.inboundOrder.findMany({
+      where: { id: { in: inboundIds } },
+      select: {
+        id: true,
+        status: true,
+        lines: { select: { expectedQuantity: true, receivedQuantity: true, product: { select: { name: true } } } },
+      },
+    });
+    for (const r of rows) {
+      out.set(r.id, {
+        recipient: null,
+        products: productsText(
+          r.lines.map((l) => ({
+            name: l.product.name,
+            quantity: Number(l.receivedQuantity) > 0 ? l.receivedQuantity : l.expectedQuantity,
+          })),
+        ),
+        orderStatus: r.status,
+      });
+    }
+  }
+
+  if (outboundIds.length) {
+    // The outbound status enum has a legacy value Prisma does not know: read it as text.
+    const heads = await db.$queryRaw<Array<{ id: string; status: string }>>(
+      Prisma.sql`SELECT id::text AS id, status::text AS status FROM outbound_orders WHERE id IN (${Prisma.join(
+        outboundIds.map((id) => Prisma.sql`${id}::uuid`),
+      )})`,
+    );
+    const lineRows = await db.$queryRaw<Array<{ order_id: string; name: string; quantity: string }>>(
+      Prisma.sql`SELECT l.outbound_order_id::text AS order_id, p.name, l.requested_quantity::text AS quantity
+                   FROM outbound_order_lines l JOIN products p ON p.id = l.product_id
+                  WHERE l.outbound_order_id IN (${Prisma.join(outboundIds.map((id) => Prisma.sql`${id}::uuid`))})
+                  ORDER BY l.created_at, l.id`,
+    );
+    for (const h of heads) {
+      out.set(h.id, {
+        recipient: null,
+        products: productsText(lineRows.filter((l) => l.order_id === h.id).map((l) => ({ name: l.name, quantity: l.quantity }))),
+        orderStatus: h.status,
+      });
+    }
+  }
+
+  return out;
+}

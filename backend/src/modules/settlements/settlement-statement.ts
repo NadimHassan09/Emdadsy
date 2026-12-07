@@ -10,6 +10,7 @@
 import { Prisma } from '@prisma/client';
 
 import { roundMoney, sumMoney } from '../../common/money/money';
+import type { LineDetails } from './settlement-line-details';
 import { presentNet, whoOwes } from './settlement-rules';
 
 type D = Prisma.Decimal;
@@ -45,9 +46,12 @@ export type LineFlag = 'zero_fee' | 'missing_carrier_cost' | 'negative_margin' |
 export type TableKey = 'oms' | 'inbound' | 'outbound' | 'subscription' | 'other';
 
 export const TABLE_COLUMNS: Record<TableKey, string[]> = {
-  oms: ['codAmount', 'fulfillmentFee', 'shippingFee', 'codFee', 'net'],
-  inbound: ['fulfillmentFee', 'net'],
-  outbound: ['fulfillmentFee', 'shippingFee', 'net'],
+  // Owner request (2026-12-07): the columns of the client's invoice sheet. Recipient on OMS orders only;
+  // inbound and outbound have no recipient and no COD. Inbound keeps no shipping column (R-130: an
+  // inbound order carries the fulfillment fee only). The amount columns are unchanged.
+  oms: ['recipient', 'products', 'codAmount', 'codFee', 'shippingFee', 'fulfillmentFee', 'orderStatus', 'net'],
+  inbound: ['products', 'fulfillmentFee', 'orderStatus', 'net'],
+  outbound: ['products', 'shippingFee', 'fulfillmentFee', 'orderStatus', 'net'],
   subscription: ['subscriptionFee', 'net'],
   other: ['adjustment', 'net'],
 };
@@ -75,7 +79,7 @@ export function lineFlags(l: StatementLineInput): LineFlag[] {
   return flags;
 }
 
-export function statementLine(l: StatementLineInput, audience: Audience) {
+export function statementLine(l: StatementLineInput, audience: Audience, details?: LineDetails | null) {
   const base = {
     id: l.id,
     lineType: l.lineType,
@@ -94,6 +98,10 @@ export function statementLine(l: StatementLineInput, audience: Audience) {
     net: m(presentNet(l.net, audience)),
     reason: l.reason,
     correctsLineId: l.correctsLineId,
+    /** Display only (owner 2026-12-07): read from the source order; never part of an amount. */
+    recipient: details?.recipient ?? null,
+    products: details?.products ?? null,
+    orderStatus: details?.orderStatus ?? null,
   };
   if (audience === 'client') return base;
   return {
@@ -106,7 +114,12 @@ export function statementLine(l: StatementLineInput, audience: Audience) {
 
 export type StatementLine = ReturnType<typeof statementLine>;
 
-export function buildStatement(lines: StatementLineInput[], audience: Audience) {
+export function buildStatement(
+  lines: StatementLineInput[],
+  audience: Audience,
+  /** Recipient, products and order status per source id (loadLineDetails); display only. */
+  details?: Map<string, LineDetails>,
+) {
   const active = lines.filter((l) => !l.removedAt);
   const sum = (pick: (l: StatementLineInput) => D, of = active) => sumMoney(of.map((l) => roundMoney(pick(l))));
 
@@ -126,7 +139,7 @@ export function buildStatement(lines: StatementLineInput[], audience: Audience) 
     return {
       key,
       columns: audience === 'admin' && (key === 'oms' || key === 'outbound') ? [...TABLE_COLUMNS[key], 'carrierCost', 'margin'] : TABLE_COLUMNS[key],
-      rows: rows.map((l) => statementLine(l, audience)),
+      rows: rows.map((l) => statementLine(l, audience, l.sourceId ? details?.get(l.sourceId) : null)),
       net: m(presentNet(sum((l) => l.net, rows), audience)),
     };
   });

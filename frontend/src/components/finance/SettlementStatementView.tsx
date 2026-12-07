@@ -1,25 +1,32 @@
-import { useState } from 'react';
+import { type ReactNode, useState } from 'react';
 
 import type { Statement, StatementRow } from '../../api/settlements';
-import { COLUMN_LABEL, FLAG_LABEL, netCaption, TABLE_LABEL } from '../../lib/settlements';
+import { COLUMN_LABEL, FLAG_LABEL, netCaption, statementStatusLabel, TABLE_LABEL, TEXT_COLUMNS } from '../../lib/settlements';
 
-type Tab = 'overview' | 'cod' | 'fees' | 'summary' | 'tables';
+type Tab = 'overview' | 'cod' | 'fees' | 'summary';
 
 const cell = 'px-2 py-1 text-end tabular-nums';
+const textCell = 'px-2 py-1 text-start';
 
 /**
  * Milestone 11 (FIN-0124, FIN-0125, D-100): the statement of one settlement in tabs (Overview, COD,
  * Fees, Summary) plus one table per line type. Every tab is built from the same statement, so all of
  * them end on the same net. `printAll` shows every section at once (the printable view).
+ *
+ * Owner request (2026-12-07): the per-type tables (OMS, inbound, outbound, subscription, other) are always
+ * shown below the tabs and replace the "By type" tab and the old mixed line table; a table appears only
+ * when it has at least one line. `lineActions` adds the draft line buttons to each row (admin).
  */
 export function SettlementStatementView({
   statement,
   isArabic,
   printAll = false,
+  lineActions,
 }: {
   statement: Statement;
   isArabic: boolean;
   printAll?: boolean;
+  lineActions?: (row: StatementRow) => ReactNode;
 }) {
   const t = (en: string, ar: string) => (isArabic ? ar : en);
   const [tab, setTab] = useState<Tab>('overview');
@@ -27,7 +34,6 @@ export function SettlementStatementView({
     ['overview', t('Overview', 'نظرة عامة')],
     ['cod', t('COD', 'التحصيل')],
     ['fees', t('Fees', 'الرسوم')],
-    ['tables', t('By type', 'حسب النوع')],
     ['summary', t('Summary', 'الملخص')],
   ];
   const show = (k: Tab) => printAll || tab === k;
@@ -147,40 +153,6 @@ export function SettlementStatementView({
         </section>
       )}
 
-      {show('tables') &&
-        statement.tables
-          .filter((tb) => tb.rows.length > 0)
-          .map((tb) => (
-            <section key={tb.key} data-testid={`statement-table-${tb.key}`}>
-              <h3 className="px-2 font-semibold">{label(TABLE_LABEL, tb.key)}</h3>
-              <table className="w-full text-sm">
-                <thead>
-                  <tr className="text-text-muted">
-                    <th className="px-2 py-1 text-start">{t('Line', 'السطر')}</th>
-                    {tb.columns.map((c) => (
-                      <th key={c} className={cell}>
-                        {c === 'net' ? net : label(COLUMN_LABEL, c)}
-                      </th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody>
-                  {tb.rows.map((r) => (
-                    <StatementTableRow key={r.id} row={r} columns={tb.columns} isArabic={isArabic} />
-                  ))}
-                  <tr className="border-t border-border-subtle font-semibold">
-                    <td className="px-2 py-1">{t('Table total', 'إجمالي الجدول')}</td>
-                    {tb.columns.map((c) => (
-                      <td key={c} className={cell}>
-                        {c === 'net' ? tb.net : ''}
-                      </td>
-                    ))}
-                  </tr>
-                </tbody>
-              </table>
-            </section>
-          ))}
-
       {show('summary') && (
         <section data-testid="statement-summary">
           {printAll && <h3 className="font-semibold">{t('Summary', 'الملخص')}</h3>}
@@ -206,11 +178,65 @@ export function SettlementStatementView({
           </table>
         </section>
       )}
+      {statement.tables
+          .filter((tb) => tb.rows.length > 0)
+          .map((tb) => (
+            <section key={tb.key} data-testid={`statement-table-${tb.key}`}>
+              <h3 className="px-2 pt-2 font-semibold">{label(TABLE_LABEL, tb.key)}</h3>
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className="text-text-muted">
+                    <th className="px-2 py-1 text-start">{t('Line', 'السطر')}</th>
+                    {tb.columns.map((c) => (
+                      <th key={c} className={TEXT_COLUMNS.has(c) ? textCell : cell}>
+                        {c === 'net' ? net : label(COLUMN_LABEL, c)}
+                      </th>
+                    ))}
+                    {lineActions && !printAll ? <th className="px-2 py-1" /> : null}
+                  </tr>
+                </thead>
+                <tbody>
+                  {tb.rows.map((r) => (
+                    <StatementTableRow
+                      key={r.id}
+                      row={r}
+                      table={tb.key}
+                      columns={tb.columns}
+                      isArabic={isArabic}
+                      actions={lineActions && !printAll ? lineActions(r) : undefined}
+                    />
+                  ))}
+                  <tr className="border-t border-border-subtle font-semibold">
+                    <td className="px-2 py-1">{t('Table total', 'إجمالي الجدول')}</td>
+                    {tb.columns.map((c) => (
+                      <td key={c} className={cell}>
+                        {c === 'net' ? tb.net : ''}
+                      </td>
+                    ))}
+                    {lineActions && !printAll ? <td /> : null}
+                  </tr>
+                </tbody>
+              </table>
+            </section>
+          ))}
+
     </div>
   );
 }
 
-function StatementTableRow({ row, columns, isArabic }: { row: StatementRow; columns: string[]; isArabic: boolean }) {
+function StatementTableRow({
+  row,
+  table,
+  columns,
+  isArabic,
+  actions,
+}: {
+  row: StatementRow;
+  table: string;
+  columns: string[];
+  isArabic: boolean;
+  actions?: ReactNode;
+}) {
   const flags = row.flags ?? [];
   const flagged = (c: string) =>
     (c === 'margin' && flags.includes('negative_margin')) ||
@@ -233,12 +259,31 @@ function StatementTableRow({ row, columns, isArabic }: { row: StatementRow; colu
       </td>
       {columns.map((c) => {
         const v = row[c as keyof StatementRow];
+        if (c === 'orderStatus') {
+          return (
+            <td key={c} className={textCell} data-testid="statement-row-status">
+              {statementStatusLabel(table, row.orderStatus, isArabic)}
+            </td>
+          );
+        }
+        if (TEXT_COLUMNS.has(c)) {
+          return (
+            <td key={c} className={textCell}>
+              {v == null || v === '' ? '—' : String(v)}
+            </td>
+          );
+        }
         return (
-          <td key={c} className={`${cell} ${flagged(c) ? 'font-semibold text-amber-800' : ''}`}>
+          <td
+            key={c}
+            className={`${cell} ${flagged(c) ? 'font-semibold text-amber-800' : ''}`}
+            data-testid={c === 'net' ? 'settlement-line-net' : undefined}
+          >
             {v == null ? '—' : String(v)}
           </td>
         );
       })}
+      {actions !== undefined ? <td className="px-2 py-1">{actions}</td> : null}
     </tr>
   );
 }

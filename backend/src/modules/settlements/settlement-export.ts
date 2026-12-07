@@ -25,6 +25,10 @@ export function settlementExportColumns(audience: Audience): ExcelExportColumn[]
   const cols: ExcelExportColumn[] = [
     { header: 'Table', key: 'table', width: 12 },
     { header: 'Line', key: 'description', width: 40 },
+    // Owner request (2026-12-07): what the client's own invoice sheet shows on a line.
+    { header: 'Recipient', key: 'recipient', width: 22 },
+    { header: 'Products', key: 'products', width: 36 },
+    { header: 'Order status', key: 'orderStatus', width: 16 },
     { header: 'COD', key: 'codAmount', width: 12 },
     { header: 'Fulfillment', key: 'fulfillmentFee', width: 12 },
     { header: 'Shipping', key: 'shippingFee', width: 12 },
@@ -35,7 +39,7 @@ export function settlementExportColumns(audience: Audience): ExcelExportColumn[]
     { header: 'Reason', key: 'reason', width: 30 },
   ];
   if (audience === 'admin') {
-    cols.splice(5, 0, { header: 'Carrier cost', key: 'carrierCost', width: 12 }, { header: 'Margin', key: 'margin', width: 12 });
+    cols.splice(8, 0, { header: 'Carrier cost', key: 'carrierCost', width: 12 }, { header: 'Margin', key: 'margin', width: 12 });
   }
   return cols;
 }
@@ -46,6 +50,9 @@ export function settlementExportRows(statement: Statement): Array<Record<string,
       const row: Record<string, unknown> = {
         table: TABLE_LABEL[t.key] ?? t.key,
         description: r.description,
+        recipient: r.recipient ?? '',
+        products: r.products ?? '',
+        orderStatus: r.orderStatus ?? '',
         codAmount: Number(r.codAmount),
         fulfillmentFee: Number(r.fulfillmentFee),
         shippingFee: Number(r.shippingFee),

@@ -94,7 +94,8 @@ test.describe('M10 part B draft builder (browser)', () => {
     await loginClient(client);
     await client.goto(`/settlements/${id}`);
     await expect(client.getByTestId('client-settlement-status')).toHaveText('Settled');
-    await client.getByTestId('client-statement-tab-tables').click();
+    // Owner 2026-12-07: no By type tab; the per-type tables are always on the page.
+    await expect(client.getByTestId('client-statement-tab-tables')).toHaveCount(0);
     await expect(client.getByTestId('client-statement-table-oms')).toContainText(order.orderNumber);
     await expect(client.getByText(/carrier cost|margin/i)).toHaveCount(0);
     await ctx.close();
