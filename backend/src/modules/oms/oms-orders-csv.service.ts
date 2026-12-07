@@ -3,6 +3,7 @@ import {
   Injectable,
   PayloadTooLargeException,
 } from '@nestjs/common';
+import { parseOmsGroupBy, type OmsGroupKey } from './oms-group-by';
 import {
   OmsOrderStatus,
   OmsPaymentMethod,
@@ -171,13 +172,13 @@ export class OmsOrdersCsvService {
           ? new Date(o.deliveredAt).toISOString().slice(0, 10)
           : '',
       };
-      return columnIds.map((id) => cells[id] ?? '');
+      return [...(o.groupLabels ?? []), ...columnIds.map((id) => cells[id] ?? '')];
     });
 
     const stamp = new Date().toISOString().slice(0, 10);
     return {
       filename: `oms-orders-${stamp}.csv`,
-      body: rowsToCsv(headers, rows),
+      body: rowsToCsv([...omsGroupHeaders(query.groupBy, arabic), ...headers], rows),
       rowCount: items.length,
       truncated: truncated || total > items.length,
     };
@@ -248,10 +249,14 @@ export class OmsOrdersCsvService {
           ? new Date(o.deliveredAt).toISOString().slice(0, 10)
           : '',
       };
+      (o.groupLabels ?? []).forEach((label, i) => {
+        cells[`group_${i + 1}`] = label;
+      });
       return cells;
     });
 
     const stamp = new Date().toISOString().slice(0, 10);
+    const groupColumns = omsGroupHeaders(query.groupBy, arabic).map((header, i) => ({ header, key: `group_${i + 1}` }));
     const statusCounts = rows.reduce<Record<string, number>>((acc, r) => {
       const s = String(r['status'] ?? '—');
       acc[s] = (acc[s] ?? 0) + 1;
@@ -265,7 +270,7 @@ export class OmsOrdersCsvService {
     const buffer = await buildExcelBuffer({
       sheetName: 'OMS Orders',
       title: 'OMS Orders Export',
-      columns: columnIds.map((id, idx) => ({ header: headers[idx] ?? id, key: id })),
+      columns: [...groupColumns, ...columnIds.map((id, idx) => ({ header: headers[idx] ?? id, key: id }))],
       rows,
       isRtl: arabic,
       summary: [
@@ -661,4 +666,19 @@ export class OmsOrdersCsvService {
       _validPayloads: validPayloads,
     };
   }
+}
+
+const GROUP_HEADER: Record<OmsGroupKey, [string, string]> = {
+  city: ['City', 'المحافظة'],
+  client: ['Client', 'العميل'],
+  product: ['Product', 'المنتج'],
+  carrier: ['Carrier', 'شركة الشحن'],
+  status: ['Status', 'الحالة'],
+};
+
+/** Owner 2026-12-07: one leading column per group-by level ("Group 1: Client", …). */
+export function omsGroupHeaders(groupBy: unknown, arabic: boolean): string[] {
+  return parseOmsGroupBy(groupBy).map((k, i) =>
+    arabic ? `تجميع ${i + 1}: ${GROUP_HEADER[k][1]}` : `Group ${i + 1}: ${GROUP_HEADER[k][0]}`,
+  );
 }

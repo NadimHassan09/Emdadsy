@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Header, Param, Patch, Post, Query, Res } from '@nestjs/common';
+import { Body, Controller, Get, Header, HttpCode, Param, Patch, Post, Query, Res } from '@nestjs/common';
 import type { Response } from 'express';
 import { CodRecordStatus } from '@prisma/client';
 
@@ -10,6 +10,7 @@ import { parseExportFormat } from '../../common/utils/tabular-export.util';
 import { CodRecordsService } from './cod-records.service';
 import { codExportContentDisposition } from './cod-export.util';
 import {
+  CodRecordsExportDto,
   CreateCodAdjustmentDto,
   ListCodRecordsQueryDto,
   SetCodStatusByScanDto,
@@ -59,6 +60,46 @@ export class CodController {
     @Query() query: ListCodRecordsQueryDto,
     @Res() res: Response,
   ) {
+    await this.sendExport(user, query, res);
+  }
+
+  /** Owner 2026-12-07: same export with the ticked rows (`ids`) in the body. */
+  @Post('records/export')
+  @HttpCode(200)
+  @FinanceAccess('cod-read')
+  @Header('Cache-Control', 'no-store')
+  async exportRecordsPost(
+    @CurrentUser() user: AuthPrincipal,
+    @Body() dto: CodRecordsExportDto,
+    @Res() res: Response,
+  ) {
+    await this.sendExport(user, dto, res);
+  }
+
+  @Get('records/export.pdf')
+  @FinanceAccess('cod-read')
+  @Header('Cache-Control', 'no-store')
+  async exportRecordsPdf(
+    @CurrentUser() user: AuthPrincipal,
+    @Query() query: ListCodRecordsQueryDto,
+    @Res() res: Response,
+  ) {
+    await this.sendPdf(user, query, res);
+  }
+
+  @Post('records/export.pdf')
+  @HttpCode(200)
+  @FinanceAccess('cod-read')
+  @Header('Cache-Control', 'no-store')
+  async exportRecordsPdfPost(
+    @CurrentUser() user: AuthPrincipal,
+    @Body() dto: CodRecordsExportDto,
+    @Res() res: Response,
+  ) {
+    await this.sendPdf(user, dto, res);
+  }
+
+  private async sendExport(user: AuthPrincipal, query: CodRecordsExportDto, res: Response) {
     if (parseExportFormat(query.format) === 'csv') {
       const csv = await this.cod.exportCsv(user, query);
       res.setHeader('Content-Type', 'text/csv; charset=utf-8');
@@ -75,14 +116,7 @@ export class CodController {
     res.send(buffer);
   }
 
-  @Get('records/export.pdf')
-  @FinanceAccess('cod-read')
-  @Header('Cache-Control', 'no-store')
-  async exportRecordsPdf(
-    @CurrentUser() user: AuthPrincipal,
-    @Query() query: ListCodRecordsQueryDto,
-    @Res() res: Response,
-  ) {
+  private async sendPdf(user: AuthPrincipal, query: CodRecordsExportDto, res: Response) {
     const { buffer, filename } = await this.cod.exportPdf(user, query);
     res.setHeader('Content-Type', 'application/pdf');
     res.setHeader('Content-Disposition', codExportContentDisposition(filename));

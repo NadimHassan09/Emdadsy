@@ -25,6 +25,7 @@ import { Modal } from '../components/Modal';
 import { QK } from '../constants/query-keys';
 import { companyFilterComboboxOptions } from '../lib/company-filter-options';
 import { buildCodListParams } from '../lib/oms-cod-list-params';
+import { exportCaption, withExportSelection } from '../lib/export-selection';
 import { ConfirmReturnByScanModal } from '../components/ConfirmReturnByScanModal';
 import { CreateOmsReturnModal } from '../components/oms/CreateOmsReturnModal';
 import { ExpressReturnModal } from '../components/oms/ExpressReturnModal';
@@ -530,7 +531,8 @@ export function OmsCodPage() {
               className="rounded-lg border border-border px-3 py-2 text-sm font-medium disabled:opacity-60"
               onClick={() => {
                 setExportingKind('xlsx');
-                void CodApi.exportExcel(listParams)
+                void Promise.resolve()
+                  .then(() => CodApi.exportExcel(withExportSelection(listParams, selectedIds, isArabic)))
                   .catch((err: Error) => toast.error(err.message))
                   .finally(() => setExportingKind(null));
               }}
@@ -539,9 +541,7 @@ export function OmsCodPage() {
                 ? isArabic
                   ? 'جاري التصدير…'
                   : 'Exporting…'
-                : isArabic
-                  ? 'تصدير Excel'
-                  : 'Export Excel'}
+                : exportCaption(isArabic ? 'تصدير Excel' : 'Export Excel', selectedIds.size, isArabic)}
             </button>
             <button
               type="button"
@@ -549,7 +549,8 @@ export function OmsCodPage() {
               className="rounded-lg border border-border px-3 py-2 text-sm font-medium disabled:opacity-60"
               onClick={() => {
                 setExportingKind('csv');
-                void CodApi.exportExcel({ ...listParams, format: 'csv' })
+                void Promise.resolve()
+                  .then(() => CodApi.exportExcel({ ...withExportSelection(listParams, selectedIds, isArabic), format: 'csv' }))
                   .catch((err: Error) => toast.error(err.message))
                   .finally(() => setExportingKind(null));
               }}
@@ -558,9 +559,7 @@ export function OmsCodPage() {
                 ? isArabic
                   ? 'جاري التصدير…'
                   : 'Exporting…'
-                : isArabic
-                  ? 'تصدير CSV'
-                  : 'Export CSV'}
+                : exportCaption(isArabic ? 'تصدير CSV' : 'Export CSV', selectedIds.size, isArabic)}
             </button>
             <button
               type="button"
@@ -568,7 +567,8 @@ export function OmsCodPage() {
               className="rounded-lg border border-border px-3 py-2 text-sm font-medium disabled:opacity-60"
               onClick={() => {
                 setExportingKind('pdf');
-                void CodApi.exportPdf(listParams)
+                void Promise.resolve()
+                  .then(() => CodApi.exportPdf(withExportSelection(listParams, selectedIds, isArabic)))
                   .catch((err: Error) => toast.error(err.message))
                   .finally(() => setExportingKind(null));
               }}
@@ -577,9 +577,7 @@ export function OmsCodPage() {
                 ? isArabic
                   ? 'جاري التصدير…'
                   : 'Exporting…'
-                : isArabic
-                  ? 'تصدير PDF'
-                  : 'Export PDF'}
+                : exportCaption(isArabic ? 'تصدير PDF' : 'Export PDF', selectedIds.size, isArabic)}
             </button>
           </div>
         }
@@ -1059,7 +1057,8 @@ export function OmsReturnsPage() {
             disabled={exporting}
             onClick={() => {
               setExporting(true);
-              void OmsReturnsApi.exportExcel(listParams)
+              void Promise.resolve()
+                .then(() => OmsReturnsApi.exportExcel(withExportSelection(listParams, selectedIds, isArabic)))
                 .catch((e: Error) => toast.error(e.message))
                 .finally(() => setExporting(false));
             }}
@@ -1069,22 +1068,21 @@ export function OmsReturnsPage() {
               ? isArabic
                 ? 'جاري التصدير…'
                 : 'Exporting…'
-              : isArabic
-                ? 'تصدير إكسل'
-                : 'Export Excel'}
+              : exportCaption(isArabic ? 'تصدير إكسل' : 'Export Excel', selectedIds.size, isArabic)}
           </Button>
           <Button
             variant="secondary"
             disabled={exporting}
             onClick={() => {
               setExporting(true);
-              void OmsReturnsApi.exportExcel({ ...listParams, format: 'csv' })
+              void Promise.resolve()
+                .then(() => OmsReturnsApi.exportExcel({ ...withExportSelection(listParams, selectedIds, isArabic), format: 'csv' }))
                 .catch((e: Error) => toast.error(e.message))
                 .finally(() => setExporting(false));
             }}
           >
             <i className="fa-solid fa-file-csv mr-1.5" aria-hidden />
-            {isArabic ? 'تصدير CSV' : 'Export CSV'}
+            {exportCaption(isArabic ? 'تصدير CSV' : 'Export CSV', selectedIds.size, isArabic)}
           </Button>
           <Button
             variant="secondary"

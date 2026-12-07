@@ -23,7 +23,8 @@ interface DataTableProps<T> {
   onRowClick?: (row: T) => void;
   getRowClassName?: (row: T) => string | undefined;
   /** When set, a header row is shown each time the group changes. Pass rows already ordered by group. */
-  groupBy?: (row: T) => string;
+  /** Group label of a row; an array is nested levels, outermost first (owner 2026-12-07). */
+  groupBy?: (row: T) => string | string[];
   /** When set, rows are treated as the current server page (no client slice). */
   serverPagination?: {
     total: number;
@@ -125,18 +126,28 @@ export function DataTable<T>({
               </tr>
             ) : (
               pagedRows.map((row, rowIdx) => {
-                const group = groupBy?.(row);
-                const showGroup = groupBy != null && (rowIdx === 0 || groupBy(pagedRows[rowIdx - 1]) !== group);
-                const groupCount = showGroup ? pagedRows.filter((r) => groupBy!(r) === group).length : 0;
+                const levels = groupBy ? groupLevelsOf(groupBy(row)) : [];
+                const prev = groupBy && rowIdx > 0 ? groupLevelsOf(groupBy(pagedRows[rowIdx - 1])) : null;
+                // A header for each level whose path (this level and the ones above it) starts here.
+                const firstNew = prev == null ? 0 : levels.findIndex((_, l) => levels.slice(0, l + 1).join('\u001f') !== prev.slice(0, l + 1).join('\u001f'));
+                const headers = groupBy && firstNew >= 0 ? levels.slice(firstNew).map((_label, i) => firstNew + i) : [];
                 return (
                   <Fragment key={rowKey(row)}>
-                {showGroup ? (
-                  <tr className="bg-surface-sunken">
-                    <td colSpan={columns.length} className="px-3 py-1.5 text-xs font-semibold text-text-strong">
-                      {group || '—'} <span className="font-normal text-text-muted">({groupCount})</span>
-                    </td>
-                  </tr>
-                ) : null}
+                {headers.map((l) => {
+                  const path = levels.slice(0, l + 1).join('\u001f');
+                  const count = pagedRows.filter((r) => groupLevelsOf(groupBy!(r)).slice(0, l + 1).join('\u001f') === path).length;
+                  return (
+                    <tr key={`g-${l}`} className={l === 0 ? 'bg-surface-sunken' : 'bg-surface-card-muted'} data-testid={`table-group-${l}`}>
+                      <td
+                        colSpan={columns.length}
+                        className="py-1.5 pe-3 text-xs font-semibold text-text-strong"
+                        style={{ paddingInlineStart: `${12 + l * 20}px` }}
+                      >
+                        {levels[l] || '—'} <span className="font-normal text-text-muted">({count})</span>
+                      </td>
+                    </tr>
+                  );
+                })}
                 <tr
                   onClick={onRowClick ? () => onRowClick(row) : undefined}
                   className={[
@@ -215,4 +226,8 @@ export function DataTable<T>({
       </div>
     </div>
   );
+}
+
+function groupLevelsOf(value: string | string[]): string[] {
+  return Array.isArray(value) ? value : [value];
 }

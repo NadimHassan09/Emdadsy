@@ -943,6 +943,8 @@ export const OmsApi = {
   },
 
   list(params: {
+    /** Owner 2026-12-07: nested group-by levels, "client,city" (the server sorts the whole list by them). */
+    groupBy?: string;
     companyId?: string;
     orderSearch?: string;
     orderId?: string;
@@ -1014,6 +1016,8 @@ export const OmsApi = {
   },
 
   async exportDownloadPost(body: {
+    /** Owner 2026-12-07: the export is sorted by these levels, with one column per level first. */
+    groupBy?: string[];
     columnIds: string[];
     arabicHeaders?: boolean;
     format?: 'xlsx' | 'csv';
@@ -1606,12 +1610,11 @@ export const CodApi = {
     amountMin?: number;
     amountMax?: number;
     format?: 'xlsx' | 'csv';
+    /** Ticked rows (owner 2026-12-07): the file holds only these. */
+    ids?: string[];
   } = {}): Promise<void> {
     const format = params.format ?? 'xlsx';
-    const response = await api.get<Blob>('/cod/records/export', {
-      params: { ...params, format },
-      responseType: 'blob',
-    });
+    const response = await api.post<Blob>('/cod/records/export', { ...params, format }, { responseType: 'blob' });
     saveOmsBlob(
       response.data,
       filenameFromDisposition(
@@ -1629,11 +1632,9 @@ export const CodApi = {
     createdTo?: string;
     amountMin?: number;
     amountMax?: number;
+    ids?: string[];
   } = {}): Promise<void> {
-    const response = await api.get<Blob>('/cod/records/export.pdf', {
-      params,
-      responseType: 'blob',
-    });
+    const response = await api.post<Blob>('/cod/records/export.pdf', params, { responseType: 'blob' });
     saveOmsBlob(
       response.data,
       filenameFromDisposition(
@@ -1730,12 +1731,11 @@ export const OmsReturnsApi = {
     createdFrom?: string;
     createdTo?: string;
     format?: 'xlsx' | 'csv';
+    /** Ticked returns (owner 2026-12-07): the file holds only these. */
+    ids?: string[];
   } = {}): Promise<void> {
     const format = params.format ?? 'xlsx';
-    const response = await api.get<Blob>('/oms/returns/export', {
-      params: { ...params, format },
-      responseType: 'blob',
-    });
+    const response = await api.post<Blob>('/oms/returns/export', { ...params, format }, { responseType: 'blob' });
     const disposition = response.headers['content-disposition'] as string | undefined;
     const match = disposition?.match(/filename="([^"]+)"/);
     const filename =

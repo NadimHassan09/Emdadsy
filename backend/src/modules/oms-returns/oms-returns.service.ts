@@ -77,7 +77,7 @@ import {
 import type { InboundExecutionPlan } from '../orders/execution-plan.types';
 import { PaginationDto } from '../../common/dto/pagination.dto';
 import { EmptyToUndefined } from '../../common/transformers/query-transform';
-import { IsEnum, IsIn, IsOptional, IsString, Matches, MaxLength } from 'class-validator';
+import { ArrayMaxSize, IsArray, IsEnum, IsIn, IsOptional, IsString, Matches, MaxLength } from 'class-validator';
 import { IsUuidLoose } from '../../common/validators/is-uuid-loose';
 import { buildExcelBuffer } from '../../common/utils/excel-export.util';
 import { rowsToCsv } from '../oms/oms-orders-csv.util';
@@ -122,6 +122,18 @@ export class ListOmsReturnsQueryDto extends PaginationDto {
   @IsOptional()
   @IsIn(['xlsx', 'csv'])
   format?: 'xlsx' | 'csv';
+}
+
+/**
+ * POST /oms/returns/export (owner 2026-12-07): with `ids` (the ticked returns) the file holds only those,
+ * still inside the filters and the user's company access; without, the whole filtered list.
+ */
+export class OmsReturnsExportDto extends ListOmsReturnsQueryDto {
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(500)
+  @IsUuidLoose({ each: true })
+  ids?: string[];
 }
 
 const INCLUDE = {
@@ -410,8 +422,11 @@ export class OmsReturnsService {
     });
   }
 
-  async listForExport(user: AuthPrincipal, query: ListOmsReturnsQueryDto, maxRows = 10_000) {
-    const where = this.buildListWhere(user, query);
+  async listForExport(user: AuthPrincipal, query: ListOmsReturnsQueryDto & { ids?: string[] }, maxRows = 10_000) {
+    const ids = [...new Set((query.ids ?? []).map((id) => id.trim()).filter(Boolean))];
+    const base = this.buildListWhere(user, query);
+    // Owner 2026-12-07: ticked returns narrow the export; the filters and company access still apply.
+    const where: Prisma.OmsReturnWhereInput = ids.length ? { AND: [base, { id: { in: ids } }] } : base;
     return withTenantRls(this.prisma, user, async (tx) => {
       const items = await tx.omsReturn.findMany({
         where,
@@ -425,7 +440,7 @@ export class OmsReturnsService {
     });
   }
 
-  async exportCsv(user: AuthPrincipal, query: ListOmsReturnsQueryDto) {
+  async exportCsv(user: AuthPrincipal, query: ListOmsReturnsQueryDto & { ids?: string[] }) {
     const { items, truncated } = await this.listForExport(user, query);
     const headers = [
       'return_number',
@@ -456,7 +471,7 @@ export class OmsReturnsService {
     };
   }
 
-  async exportXlsx(user: AuthPrincipal, query: ListOmsReturnsQueryDto) {
+  async exportXlsx(user: AuthPrincipal, query: ListOmsReturnsQueryDto & { ids?: string[] }) {
     const { items, truncated } = await this.listForExport(user, query);
     const stamp = new Date().toISOString().slice(0, 10);
     const statusCounts = items.reduce<Record<string, number>>((acc, r) => {
