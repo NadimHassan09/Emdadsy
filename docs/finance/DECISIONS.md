@@ -1570,3 +1570,27 @@ Rules:
   (l) The two database role checks fn_is_internal_role() and fn_finance_is_internal_role() list all
   8 internal roles (they listed fewer, so viewer and inventory_controller could miss rows under
   RLS). The second one must always equal INTERNAL_ROLES in tenant-rls.ts (D-030).
+
+## D-137 Movement log: hide bare status codes, and one-off custom movements (amends D-127; D-135)
+- Status: approved
+- Date proposed: 2026-12-07
+- Approved by: the owner, via the user (2026-12-07)
+- Context: staff saw a small extra line such as "shipped" or "processing" under "With the carrier"
+  (the carrier's raw word), and could only add a movement from the fixed staff list.
+- Decision:
+  (1) Amends D-127 point 3: the raw carrier text is shown to staff only when it is a real message,
+  not a bare status code. A bare status code is one token of letters, digits, "_" or "-" in any
+  case (for example shipped, processing, IN_TRANSIT, out-for-delivery) and is hidden. Anything with
+  a space or Arabic text (for example "Customer not answering") is kept. Staff entries are unchanged.
+  (2) Custom one-off movement: "Add movement" now offers "Other movement (type it)" next to the
+  list. The text is required when chosen, trimmed, 3 to 120 characters. The comment stays optional
+  for both kinds. A custom movement is used once, on that order only: it is not added to the label
+  list and not saved for reuse. It shows in the movement log as the movement title with the Staff
+  chip, and it never changes the order status. The API accepts exactly one of labelKey or
+  customLabel. Phone numbers and emails are stripped from the text before it is stored. Contact-failure
+  alerts (D-135) react only to their listed labels, so a custom text never triggers them, whatever
+  it says. Clients see a custom movement wherever they see a listed staff label (the label only, never
+  the comment).
+- Alternatives considered: saving custom texts as new list labels (refused: one-off by decision).
+- Consequences: no migration; the custom text is stored in the existing event description, with
+  normalized status "custom_movement".

@@ -7,13 +7,29 @@ import type { OmsShipmentMovementEvent } from '../api/oms';
 
 export const MOVEMENT_ENTRY_COMMENT_MAX = 500;
 
-/** Request body: `{ labelKey }` plus the trimmed comment when one was typed. */
+/** D-137.2: a one-off custom movement text, 3 to 120 characters after trimming (must match the backend). */
+export const CUSTOM_MOVEMENT_MIN = 3;
+export const CUSTOM_MOVEMENT_MAX = 120;
+
+export function isValidCustomMovement(text: string | null | undefined): boolean {
+  const n = (text ?? '').trim().length;
+  return n >= CUSTOM_MOVEMENT_MIN && n <= CUSTOM_MOVEMENT_MAX;
+}
+
+/** A listed label key, or a one-off custom text. */
+export type MovementEntrySelection = string | { customLabel: string };
+
+/**
+ * Request body: `{ labelKey }` (a listed movement) or `{ customLabel }` (a one-off typed movement, never
+ * both), plus the trimmed comment when one was typed.
+ */
 export function movementEntryBody(
-  labelKey: string,
+  selection: MovementEntrySelection,
   comment: string | null | undefined,
-): { labelKey: string; comment?: string } {
+): { labelKey?: string; customLabel?: string; comment?: string } {
   const trimmed = (comment ?? '').trim().slice(0, MOVEMENT_ENTRY_COMMENT_MAX);
-  return trimmed ? { labelKey, comment: trimmed } : { labelKey };
+  const base = typeof selection === 'string' ? { labelKey: selection } : { customLabel: selection.customLabel.trim() };
+  return trimmed ? { ...base, comment: trimmed } : base;
 }
 
 /** The EMDAD label of an entry in the page language; falls back to the carrier's own title for old payloads. */
@@ -29,9 +45,13 @@ export function movementSourceLabel(event: OmsShipmentMovementEvent, isArabic: b
   return isArabic ? 'شركة الشحن' : 'Carrier';
 }
 
+/** D-137.1: a bare status code is one token of letters, digits, "_" or "-" (shipped, IN_TRANSIT, out-for-delivery). */
+const BARE_STATUS_CODE = /^[A-Za-z0-9_-]+$/;
+
 /**
  * The carrier's own text, shown small and muted next to the EMDAD label (staff only). Not shown for
- * staff entries, and not when it only repeats the label.
+ * staff entries, not when it only repeats the label, and not when it is only a bare status code
+ * (D-137.1); a real message (spaces or Arabic text) is kept.
  */
 export function movementRawCarrierText(event: OmsShipmentMovementEvent): string | null {
   if (event.source === 'emdad' || event.sourceKind === 'staff') return null;
@@ -40,6 +60,7 @@ export function movementRawCarrierText(event: OmsShipmentMovementEvent): string 
   const raw = (event.originalDescription || event.title || '').trim();
   if (!raw) return null;
   if (raw === event.labelAr || raw === event.labelEn) return null;
+  if (BARE_STATUS_CODE.test(raw)) return null;
   return raw;
 }
 
