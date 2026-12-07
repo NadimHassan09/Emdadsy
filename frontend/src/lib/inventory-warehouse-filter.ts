@@ -58,6 +58,7 @@ export type InventoryStockParams = {
   productBarcode?: string;
   lotNumber?: string;
   inboundOrderNumber?: string;
+  stockLevel?: 'in_stock' | 'low_stock' | 'out_of_stock';
 };
 
 const SEARCH_PARAM: Record<InventorySearchCategory, keyof InventoryStockParams> = {

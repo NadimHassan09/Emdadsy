@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type ReactElement } from 'react';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 
 import { Card, ListPageHeader, TableFooterPagination, useDebouncedValue, Alert, Badge, Button, EmptyState, Skeleton, StatusCardNav, STATUS_CARD_TONES, type StatusCardItem } from '@ds';
@@ -113,7 +113,18 @@ export function ProductsPage(): ReactElement {
     return () => window.removeEventListener('pointerdown', onPointerDown);
   }, [openActionId]);
 
-  const filterKey = useMemo(() => ({ search: debouncedSearch.trim() || undefined }), [debouncedSearch]);
+  const [statusFilter, setStatusFilter] = useState<'all' | 'in_stock' | 'low_stock' | 'out_of_stock'>('all');
+
+  // Owner report (2026-12-07): the stock cards filter the whole catalogue on the server, not one page.
+  const baseFilter = useMemo(() => ({ search: debouncedSearch.trim() || undefined }), [debouncedSearch]);
+  const filterKey = useMemo(
+    () => (statusFilter === 'all' ? baseFilter : { ...baseFilter, stockLevel: statusFilter }),
+    [baseFilter, statusFilter],
+  );
+  const levelCountsQuery = useQuery({
+    queryKey: ['client', 'products', 'stock-level-counts', baseFilter],
+    queryFn: () => fetchClientProducts({ ...baseFilter, limit: 1, offset: 0, withStockLevels: true }),
+  });
 
   const pagination = useChunkedServerPagination<ClientProductRow>({
     chunkSize: CHUNK_SIZE_STANDARD,
@@ -138,7 +149,6 @@ export function ProductsPage(): ReactElement {
     },
   });
 
-  const [statusFilter, setStatusFilter] = useState<'all' | 'in_stock' | 'low_stock' | 'out_of_stock'>('all');
   const [exporting, setExporting] = useState(false);
 
   const handleExport = async (format: 'xlsx' | 'csv' = 'xlsx') => {
@@ -195,24 +205,22 @@ export function ProductsPage(): ReactElement {
       };
     });
 
+    const server = levelCountsQuery.data?.stockLevelCounts;
     return {
       rowsWithHealth: list,
-      counts: {
-        all: pagination.total || list.length,
-        in_stock: availableCount,
-        low_stock: lowCount,
-        out_of_stock: outCount,
-      },
+      counts: server
+        ? { all: server.all, in_stock: server.inStock, low_stock: server.lowStock, out_of_stock: server.outOfStock }
+        : {
+            all: statusFilter === 'all' ? pagination.total || list.length : 0,
+            in_stock: statusFilter === 'all' ? availableCount : 0,
+            low_stock: statusFilter === 'all' ? lowCount : 0,
+            out_of_stock: statusFilter === 'all' ? outCount : 0,
+          },
     };
-  }, [pagination.rows, pagination.total]);
+  }, [pagination.rows, pagination.total, levelCountsQuery.data, statusFilter]);
 
-  const displayedRows = useMemo(() => {
-    if (statusFilter === 'all') return rowsWithHealth;
-    if (statusFilter === 'in_stock') return rowsWithHealth.filter((r) => r.health === 'available');
-    if (statusFilter === 'low_stock') return rowsWithHealth.filter((r) => r.health === 'low');
-    if (statusFilter === 'out_of_stock') return rowsWithHealth.filter((r) => r.health === 'out');
-    return rowsWithHealth;
-  }, [rowsWithHealth, statusFilter]);
+  // The server already filtered by the selected card.
+  const displayedRows = rowsWithHealth;
 
   const statusCards: StatusCardItem[] = useMemo(
     () => [

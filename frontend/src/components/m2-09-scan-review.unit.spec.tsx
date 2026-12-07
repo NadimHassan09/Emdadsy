@@ -29,7 +29,7 @@ const lookupByScan = vi.fn(async (code: string) => {
 const codSetStatus = vi.fn(async (_id: string, _status: string) => ({}));
 const codSetStatusByScan = vi.fn();
 
-type Ord = { id: string; orderNumber: string; trackingNumber?: string; status: string };
+type Ord = { id: string; orderNumber: string; trackingNumber?: string; status: string; linkedOutboundOrder?: { status: string } };
 let orders: Ord[] = [];
 const omsList = vi.fn(async ({ orderSearch }: { orderSearch: string }) => ({
   items: orders.filter((o) =>
@@ -375,6 +375,38 @@ describe('M2-09 P11 — orders list status windows use the same scan → review 
     expect(scanRows()[0]).toHaveTextContent(msg);
     finishScanning();
     expect(screen.queryByRole('list', { name: /orders to change/i })).toBeNull();
+  });
+
+  // Owner report (2026-12-07): "Ready to ship by QR" did nothing on real orders. While the warehouse order
+  // waits for shipping details the OMS order already shows Ready to ship, so the scan was a silent "No change".
+  it('ready: an order waiting for shipping confirmation (OMS Ready to ship) is sent to the server', async () => {
+    orders = [{ ...o(1, 'ready_to_ship'), linkedOutboundOrder: { status: 'waiting_for_shipping_details' } }];
+    const { onApplied } = renderOrders('ready');
+    await scanAll(['990000000001']);
+    finishScanning();
+    fireEvent.click(screen.getByRole('button', { name: /apply to 1 order\b/i }));
+    await waitFor(() => expect(onApplied).toHaveBeenCalled());
+    expect(omsCalls.scanShippingTransition).toHaveBeenCalledWith({ code: '990000000001', action: 'ready_to_ship' });
+  });
+
+  it('ready: an order whose warehouse order is already ready → "No change", not sent', async () => {
+    orders = [
+      { ...o(1, 'ready_to_ship'), linkedOutboundOrder: { status: 'ready_to_ship' } },
+      { ...o(2, 'ready_to_ship'), linkedOutboundOrder: { status: 'waiting_for_shipping_method' } },
+    ];
+    renderOrders('ready');
+    await scanAll(['EMD-2025-00001', 'EMD-2025-00002']);
+    finishScanning();
+    fireEvent.click(screen.getByRole('button', { name: /apply to 2 orders/i }));
+    await waitFor(() => expect(omsCalls.scanShippingTransition).toHaveBeenCalledTimes(1));
+    expect(omsCalls.scanShippingTransition).toHaveBeenCalledWith({ code: 'EMD-2025-00002', action: 'ready_to_ship' });
+  });
+
+  it('ready: an order already out for delivery → red row', async () => {
+    orders = [{ ...o(1, 'out_for_delivery'), linkedOutboundOrder: { status: 'shipped' } }];
+    renderOrders('ready');
+    await scanAll(['EMD-2025-00001']);
+    expect(scanRows()[0]).toHaveAttribute('data-status', 'error');
   });
 
   it('a waybill already handed over → "No change", not sent again', async () => {

@@ -18,9 +18,16 @@ export interface StockQuery {
   inboundOrderNumber?: string;
   locationBarcodeOrId?: string;
   companyId?: string;
+  /** Owner report (2026-12-07): the stock cards filter the whole list on the server. */
+  stockLevel?: StockLevel;
   limit?: number;
   offset?: number;
 }
+
+export type StockLevel = 'in_stock' | 'low_stock' | 'out_of_stock';
+
+/** Card counts over the whole filtered list (returned by the by-product summary). */
+export type StockLevelCounts = { all: number; inStock: number; lowStock: number; outOfStock: number };
 
 export interface ProductStockSummaryRow {
   productId: string;
@@ -178,8 +185,10 @@ export const InventoryApi = {
   },
 
   /** Per-product on-hand totals for the main inventory grid. */
-  async stockByProductSummary(query: StockQuery = {}): Promise<PageResult<ProductStockSummaryRow>> {
-    const { data } = await api.get<PageResult<ProductStockSummaryRow>>('/inventory/stock/by-product', {
+  async stockByProductSummary(
+    query: StockQuery = {},
+  ): Promise<PageResult<ProductStockSummaryRow> & { levelCounts?: StockLevelCounts }> {
+    const { data } = await api.get<PageResult<ProductStockSummaryRow> & { levelCounts?: StockLevelCounts }>('/inventory/stock/by-product', {
       params: { limit: 200, ...query },
     });
     return data;

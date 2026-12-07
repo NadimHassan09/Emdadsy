@@ -221,6 +221,37 @@ const tests: TestCase[] = [
       assert.equal(res.items.length, 0);
     },
   },
+  {
+    // Owner report (2026-12-07): the In stock / Low stock / Out of stock cards filter the whole list on
+    // the server, and their counts cover every filtered product, not only one page.
+    name: 'C6: stock-level cards filter and count the whole list (with the warehouse filter)',
+    run: async () => {
+      const all = await service.stockByProductSummary(globalAdmin(), query());
+      assert.deepEqual(all.levelCounts, { all: 2, inStock: 1, lowStock: 1, outOfStock: 0 }, 'All: A has 9, B has 4');
+
+      const low = await service.stockByProductSummary(globalAdmin(), query({ stockLevel: 'low_stock' }));
+      assert.deepEqual(low.items.map((r: { productId: string }) => r.productId), [ids.productB]);
+      assert.equal(low.total, 1);
+      assert.deepEqual(low.levelCounts, all.levelCounts, 'the counts ignore the selected card');
+
+      const inStock = await service.stockByProductSummary(globalAdmin(), query({ stockLevel: 'in_stock' }));
+      assert.deepEqual(inStock.items.map((r: { productId: string }) => r.productId), [ids.productA]);
+
+      const out = await service.stockByProductSummary(globalAdmin(), query({ stockLevel: 'out_of_stock' }));
+      assert.equal(out.total, 0);
+      assert.equal(out.items.length, 0);
+
+      // Warehouse B: A has 4 available there, B has 4: both low.
+      const b = await service.stockByProductSummary(globalAdmin(), query({ warehouseId: ids.whB, stockLevel: 'low_stock' }));
+      assert.equal(b.total, 2);
+      assert.deepEqual(b.levelCounts, { all: 2, inStock: 0, lowStock: 2, outOfStock: 0 });
+
+      // A page smaller than the list still gets the full counts and the full filtered total.
+      const page1 = await service.stockByProductSummary(globalAdmin(), query({ limit: 1, offset: 0 }));
+      assert.equal(page1.items.length, 1);
+      assert.deepEqual(page1.levelCounts, all.levelCounts);
+    },
+  },
 ];
 
 async function main() {

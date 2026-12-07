@@ -23,6 +23,8 @@ import { useAuth } from '../auth/AuthContext';
 import { hasFinanceLevel } from '../lib/finance-access';
 import { canAccessPath, canSeeMoney, isFixedReadOnlyRole, isReadOnlyRole } from '../lib/rbac';
 import { OmsEditShippingFeeModal } from '../components/oms/OmsEditShippingFeeModal';
+import { OmsOrderEditModal } from '../components/oms/OmsOrderEditModal';
+import { adminEditPlan } from '../lib/oms-admin-edit';
 import { OmsCarrierCostModal } from '../components/oms/OmsCarrierCostModal';
 import { carrierCostLine, marginText } from '../lib/shipping-fee-rates';
 import { CancelShipmentModal } from '../components/oms/CancelShipmentModal';
@@ -103,6 +105,7 @@ export function OmsOrderDetailPage() {
   const [returnOpen, setReturnOpen] = useState(false);
   const [shippingFeeAfterOpen, setShippingFeeAfterOpen] = useState(false);
   const [editShippingFeeOpen, setEditShippingFeeOpen] = useState(false);
+  const [limitedEditOpen, setLimitedEditOpen] = useState(false);
   const [carrierCostOpen, setCarrierCostOpen] = useState(false);
   const [revertOpen, setRevertOpen] = useState(false);
   const [shippingFeeAfter, setShippingFeeAfter] = useState('');
@@ -378,6 +381,14 @@ export function OmsOrderDetailPage() {
     user?.role === 'admin' ||
     user?.authGroup === 'ADMIN';
 
+  const editPlan = adminEditPlan({
+    canEditCommercial: canEditCommercial && !isReadOnlyRole(user?.role),
+    canEditShippingFee: canEditShippingFee && !isReadOnlyRole(user?.role),
+    canCorrectCod: hasFinanceLevel(user?.role, 'write'),
+    codRecord: codQuery.data ? { id: codQuery.data.id, status: codQuery.data.status } : null,
+    linesLockedReason: order.editRules && !order.editRules.lines.editable ? order.editRules.lines.reason : null,
+  });
+
   return (
     <div className="space-y-5 animate-enter">
       <Link
@@ -502,15 +513,6 @@ export function OmsOrderDetailPage() {
                 Revert cancellation
               </Button>
             ) : null}
-            {canEditShippingFee ? (
-              <Button
-                variant="secondary"
-                onClick={() => setEditShippingFeeOpen(true)}
-              >
-                <i className="fa-solid fa-pen text-xs me-1.5" aria-hidden="true" />
-                Edit shipping fee
-              </Button>
-            ) : null}
             {canRetryCod ? (
               <Button
                 variant="secondary"
@@ -535,8 +537,15 @@ export function OmsOrderDetailPage() {
                 Open outbound
               </Button>
             ) : null}
-            {canEditCommercial ? (
-              <Button variant="secondary" onClick={() => setEditOpen(true)}>
+            {/* Owner (2026-12-07): one Edit replaces "Edit shipping fee". Full edit before the order leaves
+                the warehouse; afterwards only the audited paths (oms-admin-edit.ts, D-004, D-133). */}
+            {editPlan.mode !== 'none' ? (
+              <Button
+                variant="secondary"
+                data-testid="order-edit"
+                onClick={() => (editPlan.mode === 'full' ? setEditOpen(true) : setLimitedEditOpen(true))}
+              >
+                <i className="fa-solid fa-pen text-xs me-1.5" aria-hidden="true" />
                 Edit
               </Button>
             ) : null}
@@ -1229,6 +1238,14 @@ export function OmsOrderDetailPage() {
         }}
       />
 
+      {editPlan.mode === 'limited' ? (
+        <OmsOrderEditModal
+          open={limitedEditOpen}
+          onClose={() => setLimitedEditOpen(false)}
+          plan={editPlan}
+          onEditShippingFee={() => setEditShippingFeeOpen(true)}
+        />
+      ) : null}
       <OmsEditShippingFeeModal
         open={editShippingFeeOpen}
         onClose={() => setEditShippingFeeOpen(false)}

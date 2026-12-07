@@ -103,8 +103,10 @@ export class OmsShippingScanService {
       return this.ok(order, outbound, 'ready_to_ship', true);
     }
 
+    // Owner report (2026-12-07): while the outbound waits for shipping details the OMS order already
+    // shows Ready to ship (mapOutboundStatusToOms), so both OMS statuses are accepted here.
     const waiting =
-      order.status === OmsOrderStatus.processing &&
+      (order.status === OmsOrderStatus.processing || order.status === OmsOrderStatus.ready_to_ship) &&
       (outbound.status === OutboundOrderStatus.waiting_for_shipping_details ||
         outbound.status === OutboundOrderStatus.waiting_for_shipping_method);
     if (!waiting) {
