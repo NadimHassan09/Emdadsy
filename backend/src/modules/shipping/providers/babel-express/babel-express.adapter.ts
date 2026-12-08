@@ -417,11 +417,14 @@ export class BabelExpressAdapter implements ShippingProvider {
     try {
       const pdfRaw = await this.http.post<{
         status?: string;
+        base64?: string;
         pdf?: string;
         content?: string;
         data?: string;
       }>('getAWBPdf', credentials, { awb: trimmed });
+      // Babel's documented field is `base64`; the older names stay as fallbacks.
       const pdfBase64 =
+        (typeof pdfRaw?.base64 === 'string' && pdfRaw.base64.trim() && pdfRaw.base64) ||
         (typeof pdfRaw?.pdf === 'string' && pdfRaw.pdf) ||
         (typeof pdfRaw?.content === 'string' && pdfRaw.content) ||
         (typeof pdfRaw?.data === 'string' && pdfRaw.data) ||

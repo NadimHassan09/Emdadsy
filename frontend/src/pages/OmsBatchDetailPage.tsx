@@ -17,12 +17,14 @@ import { OmsStatusBadge } from '../components/oms/OmsStatusBadge';
 import { useToast } from '../components/ToastProvider';
 import { isSyrianPound } from '../lib/money';
 import { QK } from '../constants/query-keys';
+import { useFilters } from '../hooks/useFilters';
 import { useManagedFxSnapshot } from '../hooks/useManagedFxSnapshot';
 import { runInChunks } from '../lib/chunk-ids';
 import {
   batchWaybillTargets,
   canPrintWaybill,
   mergeSkipCounts,
+  waybillCutWarning,
   waybillDownloadMessage,
   waybillSkipSummary,
 } from '../lib/oms-waybill-selection';
@@ -62,6 +64,8 @@ function summarize(result: { failed?: number; requested?: number }) {
   return result.failed ? `${result.failed} failed` : '';
 }
 
+const BATCH_DETAIL_FILTERS = { search: '', orderStatusFilter: '' };
+
 export function OmsBatchDetailPage() {
   const { id = '' } = useParams();
   const isArabic = useArabic();
@@ -83,8 +87,12 @@ export function OmsBatchDetailPage() {
   const [editShippingFeeOpen, setEditShippingFeeOpen] = useState(false);
   const [issueOpen, setIssueOpen] = useState(false);
   const [issueNote, setIssueNote] = useState('');
-  const [search, setSearch] = useState('');
-  const [orderStatusFilter, setOrderStatusFilter] = useState('');
+  // Search and status card stay until "Reset filters" (batch -> order -> back); cached per batch URL.
+  const { appliedFilters: batchFilters, applyPatch: applyBatchFilter, resetFilters: resetBatchFilters } =
+    useFilters(BATCH_DETAIL_FILTERS);
+  const { search, orderStatusFilter } = batchFilters;
+  const setSearch = (v: string) => applyBatchFilter({ search: v });
+  const setOrderStatusFilter = (v: string) => applyBatchFilter({ orderStatusFilter: v });
   const rowActions = useOmsOrderRowActions({ isArabic, batchId: id });
 
   const query = useQuery({
@@ -892,6 +900,8 @@ export function OmsBatchDetailPage() {
                 onClick={() =>
                   void run('labels-download', async () => {
                     const result = await OmsApi.downloadBatchLabels(id, waybillTargets.ids, 'download');
+                    const cut = waybillCutWarning(result, isArabic);
+                    if (cut) toast.error(cut);
                     return waybillDownloadMessage(
                       { count: result.count, skipped: mergeSkipCounts(waybillTargets.skipped, result.skipped) },
                       isArabic,
@@ -909,6 +919,8 @@ export function OmsBatchDetailPage() {
                 onClick={() =>
                   void run('labels-print', async () => {
                     const result = await OmsApi.downloadBatchLabels(id, waybillTargets.ids, 'print');
+                    const cut = waybillCutWarning(result, isArabic);
+                    if (cut) toast.error(cut);
                     return waybillDownloadMessage(
                       { count: result.count, skipped: mergeSkipCounts(waybillTargets.skipped, result.skipped) },
                       isArabic,
@@ -985,6 +997,14 @@ export function OmsBatchDetailPage() {
               placeholder={isArabic ? 'بحث داخل المجموعة' : 'Search inside this batch'}
               className="w-full max-w-md rounded-lg border border-border-subtle px-3 py-2 text-sm"
             />
+            <button
+              type="button"
+              data-testid="reset-filters"
+              onClick={resetBatchFilters}
+              className="ms-2 rounded-lg border border-border-subtle px-3 py-2 text-sm font-semibold"
+            >
+              {isArabic ? 'إعادة تعيين الفلاتر' : 'Reset filters'}
+            </button>
           </div>
 
           {selected.size > 0 && (

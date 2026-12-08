@@ -19,6 +19,7 @@ import {
   BulkShippingDetailsItemDto,
 } from './dto/bulk-outbound.dto';
 import { OutboundService } from './outbound.service';
+import { outboundKnownStatusWhere } from './outbound-status-safe';
 
 type BulkItemResult = {
   outboundOrderId: string;
@@ -179,7 +180,7 @@ export class OutboundBulkService {
             orderBy: { createdAt: 'desc' },
           }),
           this.prisma.outboundOrder.findMany({
-            where: { id: { in: uniqueIds } },
+            where: { id: { in: uniqueIds }, ...(await outboundKnownStatusWhere(this.prisma)) },
             select: {
               id: true,
               orderNumber: true,

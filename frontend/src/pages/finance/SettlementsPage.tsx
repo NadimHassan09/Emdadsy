@@ -1,5 +1,5 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 
 import { Card, ListPageHeader } from '@ds';
@@ -10,9 +10,15 @@ import { useAuth } from '../../auth/AuthContext';
 import { Button } from '../../components/Button';
 import { Column, DataTable } from '../../components/DataTable';
 import { useToast } from '../../components/ToastProvider';
+import { useFilters } from '../../hooks/useFilters';
 import { adminOwesText, SETTLEMENT_STATUS_LABEL } from '../../lib/settlements';
 
 const PAGE_SIZE = 25;
+const INITIAL_FILTERS: { status: SettlementStatus | ''; companyId: string; page: number } = {
+  status: '',
+  companyId: '',
+  page: 1,
+};
 const WRITERS = new Set(['super_admin', 'wh_manager', 'finance']);
 
 export function apiErrorMessage(err: unknown, fallback: string): string {
@@ -34,12 +40,24 @@ export function SettlementsPage() {
 
   // FIN-0121: the dashboard cards open this list filtered (?status=&companyId=).
   const [search] = useSearchParams();
-  const initialStatus = search.get('status');
-  const [status, setStatus] = useState<SettlementStatus | ''>(
-    initialStatus && initialStatus in SETTLEMENT_STATUS_LABEL ? (initialStatus as SettlementStatus) : '',
-  );
-  const [companyId, setCompanyId] = useState(search.get('companyId') ?? '');
-  const [page, setPage] = useState(1);
+  // Filters and page stay until "Reset filters" (list -> detail -> back); the URL wins when it carries them.
+  const { appliedFilters, applyPatch, resetFilters } = useFilters(INITIAL_FILTERS);
+  const { status, companyId, page } = appliedFilters;
+  useEffect(() => {
+    const urlStatus = search.get('status');
+    const urlCompany = search.get('companyId');
+    if (urlStatus || urlCompany) {
+      applyPatch({
+        status: urlStatus && urlStatus in SETTLEMENT_STATUS_LABEL ? (urlStatus as SettlementStatus) : '',
+        companyId: urlCompany ?? '',
+        page: 1,
+      });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const setStatus = (v: SettlementStatus | '') => applyPatch({ status: v, page: 1 });
+  const setCompanyId = (v: string) => applyPatch({ companyId: v, page: 1 });
+  const setPage = (v: number) => applyPatch({ page: v });
   const [newCompanyId, setNewCompanyId] = useState('');
   const [periodFrom, setPeriodFrom] = useState('');
   const [periodTo, setPeriodTo] = useState('');
@@ -155,7 +173,6 @@ export function SettlementsPage() {
               value={status}
               onChange={(e) => {
                 setStatus(e.target.value as SettlementStatus | '');
-                setPage(1);
               }}
             >
               <option value="">{t('All', 'الكل')}</option>
@@ -173,7 +190,6 @@ export function SettlementsPage() {
               value={companyId}
               onChange={(e) => {
                 setCompanyId(e.target.value);
-                setPage(1);
               }}
             >
               <option value="">{t('All clients', 'كل العملاء')}</option>
@@ -184,6 +200,9 @@ export function SettlementsPage() {
               ))}
             </select>
           </label>
+          <Button type="button" variant="secondary" data-testid="settlements-reset-filters" onClick={resetFilters}>
+            {t('Reset filters', 'إعادة تعيين الفلاتر')}
+          </Button>
         </div>
       </Card>
 

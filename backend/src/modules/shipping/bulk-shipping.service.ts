@@ -34,6 +34,7 @@ import { ShippingProviderRegistry } from './shipping-provider.registry';
 import { bulkSelectionPatch } from './bulk-shipping.selection';
 import { ShippingService } from './shipping.service';
 import type { BulkShippingConfirmItemDto } from './dto/bulk-shipping.dto';
+import { outboundKnownStatusWhere } from '../outbound/outbound-status-safe';
 
 type PreviewQuote = {
   providerCode: string;
@@ -895,7 +896,7 @@ export class BulkShippingService {
 
   private async loadOrdersForBulk(ids: string[]) {
     return this.prisma.outboundOrder.findMany({
-      where: { id: { in: ids } },
+      where: { id: { in: ids }, ...(await outboundKnownStatusWhere(this.prisma)) },
       include: {
         company: { select: { name: true } },
         omsOrder: {

@@ -195,6 +195,21 @@ export class OmsWaybillService {
       });
     }
 
+    const origin = await this.prisma.shippingOriginAddress.findUnique({
+      where: { id: 'default' },
+    });
+    return this.buildWaybillData(order, carrierShipment, origin);
+  }
+
+  /**
+   * The one place that turns an order, its active carrier shipment and the origin address into
+   * waybill data. The single label and the bulk loader both go through it, so they never differ.
+   */
+  private buildWaybillData(
+    order: any,
+    carrierShipment: any,
+    origin: { street?: string | null; district?: string | null; city?: string | null } | null,
+  ): OmsWaybillData {
     // M2-07: one rule for every waybill output (preview, single PDF, bulk and batch PDF).
     const waybill = waybillEligibility({
       status: order.status,
@@ -251,9 +266,6 @@ export class OmsWaybillService {
 
     const totalQuantity = items.reduce((sum: number, item: OmsWaybillItem) => sum + item.quantity, 0);
 
-    const origin = await this.prisma.shippingOriginAddress.findUnique({
-      where: { id: 'default' },
-    });
     const originHub = origin
       ? [origin.street, origin.district, origin.city].filter((part) => part && part.trim()).join('، ')
       : 'مستودع إمداد — حلب';
@@ -388,7 +400,162 @@ export class OmsWaybillService {
     return { buffer, filename: `waybill-${data.orderNumber}.pdf` };
   }
 
+  /**
+   * Label CSS that does not depend on how many products the label has. Shared by the single
+   * label document and the combined document (one copy of it in either).
+   */
+  private static readonly LABEL_BASE_CSS = `
+            * { box-sizing: border-box; margin: 0; padding: 0; }
+            .waybill {
+              width: 100mm; height: 150mm;
+              border: 1.5px solid #14532d; border-radius: 4px;
+              background: #fff;
+              display: flex; flex-direction: column;
+              overflow: hidden;
+            }
+            .section-hdr {
+              background: #14532d; color: #ffffff;
+              padding: 1mm 1.8mm; font-weight: 800; font-size: 9px;
+              display: flex; align-items: center; gap: 1.2mm;
+            }
+            .section-body { background: #f0fdf4; font-size: 9.5px; }
+            .qr-row { flex: 0 0 auto; display: flex; align-items: stretch; gap: 1.6mm; }
+            .qr-card {
+              display: flex; flex-direction: column; align-items: center;
+              border: 1.5px solid #14532d; border-radius: 4px; padding: 1mm;
+              background: #fff; text-align: center; min-width: 0;
+            }
+            .qr-card.qr-placeholder { border-style: dashed; background: #f0fdf4; justify-content: center; }
+            .qr-title { font-size: 8px; font-weight: 800; color: #14532d; line-height: 1.1; }
+            .qr-number { font-family: monospace; font-weight: 900; font-size: 7.5px; color: #0f172a; margin-top: 0.2mm; word-break: break-all; }
+            .qr-head {
+              width: 100%; flex: 0 0 auto;
+              display: flex; flex-direction: column; align-items: center; justify-content: flex-start;
+              min-height: 6.5mm;
+            }
+            .qr-slot {
+              flex: 1 1 auto; width: 100%;
+              display: flex; align-items: center; justify-content: center;
+            }
+            .qr-slot img { width: 24mm; height: 24mm; object-fit: contain; display: block; }
+            .qr-awb-line {
+              width: 100%; flex: 0 0 auto;
+              font-size: 7.5px; font-weight: 700; color: #334155;
+              margin-top: 0.3mm; line-height: 1.1;
+              display: flex; align-items: center; justify-content: center; gap: 1mm;
+            }
+            .qr-awb-num {
+              font-family: monospace; font-weight: 900; font-size: 8px; color: #0f172a;
+            }
+            .manual-fill {
+              width: 100%; height: 100%;
+              display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1.5mm;
+              padding: 2mm;
+            }
+            .manual-ar { font-size: 16px; font-weight: 900; color: #14532d; line-height: 1.15; }
+            .manual-en { font-size: 12px; font-weight: 800; color: #166534; line-height: 1.15; }
+            .name-row { display: flex; flex-wrap: wrap; align-items: center; gap: 2mm; }
+            .name-row .phone { direction: ltr; unicode-bidi: embed; font-family: monospace; font-weight: 700; }
+            .items { flex: 0 1 auto; min-height: 0; overflow: hidden; }
+            table.items-table { width: 100%; border-collapse: collapse; font-size: 9.5px; }
+            table.items-table th, table.items-table td { border: 1px solid #cbd5e1; text-align: right; }
+            table.items-table th { background: #14532d; color: #ffffff; font-weight: 800; font-size: 8px; text-align: center; }
+            .footer-row {
+              flex: 0 0 auto; margin-top: auto;
+              display: flex; justify-content: space-between; align-items: center;
+              border-top: 1px solid #bbf7d0; padding-top: 1.2mm; font-size: 8px; color: #64748b;
+            }`;
+
+  /** The few sizes that change with the number of products on the label (one SKU vs several). */
+  private static labelVariantCss(singleSku: boolean, scope: string): string {
+    return `
+            ${scope}.waybill { padding: ${singleSku ? '2mm' : '1.6mm'}; gap: ${singleSku ? '2.2mm' : '1.5mm'}; }
+            ${scope}.section-body { padding: ${singleSku ? '1.4mm 1.8mm' : '1.2mm 1.6mm'}; }
+            ${scope}.qr-row .qr-card { flex: 1 1 0; height: ${singleSku ? '34mm' : '32mm'}; }
+            ${scope}table.items-table th, ${scope}table.items-table td { padding: ${singleSku ? '1.2mm 1.2mm' : '0.8mm 1mm'}; }`;
+  }
+
+  /** One label as a standalone document (single label, preview, layout checks). */
   async labelHtml(data: OmsWaybillData): Promise<string> {
+    const { body, singleSku } = await this.labelBody(data, false);
+    return `
+      <!DOCTYPE html>
+      <html dir="rtl" lang="ar">
+        <head>
+          <meta charset="utf-8" />
+          <title>بوليصة شحن - ${h(data.orderNumber)}</title>
+          <style>
+            ${cairoFontFace}
+            @page { size: 100mm 150mm; margin: 0; }
+            html, body {
+              width: 100mm; height: 150mm;
+              background: #fff; color: #0f172a;
+              font-family: 'Cairo', Tahoma, "Segoe UI", sans-serif;
+              font-size: ${singleSku ? '9.5px' : '10px'}; line-height: 1.25;
+              -webkit-print-color-adjust: exact; print-color-adjust: exact;
+              overflow: hidden;
+            }
+            ${OmsWaybillService.LABEL_BASE_CSS}
+            ${OmsWaybillService.labelVariantCss(singleSku, '')}
+          </style>
+        </head>
+        <body>
+          ${body}
+        </body>
+      </html>
+    `;
+  }
+
+  /**
+   * Many labels as ONE document: one style block, one Cairo @font-face, the logo once; each label
+   * is its own 100 × 150 mm section that breaks to a new page (none after the last), so a long
+   * label is cut inside its own page and can never run into the next one.
+   */
+  combinedLabelsHtml(labels: Array<{ body: string; singleSku: boolean }>): string {
+    const logo = this.pdfService.logo;
+    return `<!DOCTYPE html>
+<html dir="rtl" lang="ar">
+  <head>
+    <meta charset="utf-8" />
+    <title>بوليصة شحن</title>
+    <style>
+      ${cairoFontFace}
+      @page { size: 100mm 150mm; margin: 0; }
+      html, body {
+        width: 100mm;
+        background: #fff; color: #0f172a;
+        font-family: 'Cairo', Tahoma, "Segoe UI", sans-serif;
+        line-height: 1.25;
+        -webkit-print-color-adjust: exact; print-color-adjust: exact;
+      }
+      ${OmsWaybillService.LABEL_BASE_CSS}
+      ${OmsWaybillService.labelVariantCss(true, '.lbl-one ')}
+      ${OmsWaybillService.labelVariantCss(false, '.lbl-many ')}
+      .label {
+        display: block; width: 100mm; height: 150mm; overflow: hidden;
+        background: #fff;
+        break-after: page; page-break-after: always; break-inside: avoid;
+      }
+      .label.lbl-one { font-size: 9.5px; }
+      .label.lbl-many { font-size: 10px; }
+      .label:last-child { break-after: auto; page-break-after: auto; }
+      ${logo ? `.emdad-logo { content: url(${logo}); }` : ''}
+    </style>
+  </head>
+  <body>
+${labels.map((l) => `<section class="label ${l.singleSku ? 'lbl-one' : 'lbl-many'}">${l.body}</section>`).join('\n')}
+  </body>
+</html>`;
+  }
+
+  /**
+   * The inside of one label (no <html>/<style>). `sharedLogo` makes the Emdad logo a CSS class
+   * (the image is stored once in the combined document) instead of repeating its data URI.
+   */
+  private async labelBody(
+    data: OmsWaybillData,
+    sharedLogo: boolean,
+  ): Promise<{ body: string; singleSku: boolean }> {
     const internalQrUri = await qrCodePngDataUri(data.qrCodeData);
     const isPartLabel = Boolean(data.partBarcode);
     const carrierQrPayload = data.partBarcode || data.carrierTrackingNumber || '';
@@ -474,89 +641,7 @@ export class OmsWaybillService {
           </div>
         </div>
       `;
-
-    const html = `
-      <!DOCTYPE html>
-      <html dir="rtl" lang="ar">
-        <head>
-          <meta charset="utf-8" />
-          <title>بوليصة شحن - ${h(data.orderNumber)}</title>
-          <style>
-            ${cairoFontFace}
-            @page { size: 100mm 150mm; margin: 0; }
-            * { box-sizing: border-box; margin: 0; padding: 0; }
-            html, body {
-              width: 100mm; height: 150mm;
-              background: #fff; color: #0f172a;
-              font-family: 'Cairo', Tahoma, "Segoe UI", sans-serif;
-              font-size: ${singleSku ? '9.5px' : '10px'}; line-height: 1.25;
-              -webkit-print-color-adjust: exact; print-color-adjust: exact;
-              overflow: hidden;
-            }
-            .waybill {
-              width: 100mm; height: 150mm;
-              border: 1.5px solid #14532d; border-radius: 4px;
-              padding: ${singleSku ? '2mm' : '1.6mm'}; background: #fff;
-              display: flex; flex-direction: column;
-              gap: ${singleSku ? '2.2mm' : '1.5mm'};
-              overflow: hidden;
-            }
-            .section-hdr {
-              background: #14532d; color: #ffffff;
-              padding: 1mm 1.8mm; font-weight: 800; font-size: 9px;
-              display: flex; align-items: center; gap: 1.2mm;
-            }
-            .section-body { background: #f0fdf4; padding: ${singleSku ? '1.4mm 1.8mm' : '1.2mm 1.6mm'}; font-size: 9.5px; }
-            .qr-row { flex: 0 0 auto; display: flex; align-items: stretch; gap: 1.6mm; }
-            .qr-row .qr-card { flex: 1 1 0; height: ${singleSku ? '34mm' : '32mm'}; }
-            .qr-card {
-              display: flex; flex-direction: column; align-items: center;
-              border: 1.5px solid #14532d; border-radius: 4px; padding: 1mm;
-              background: #fff; text-align: center; min-width: 0;
-            }
-            .qr-card.qr-placeholder { border-style: dashed; background: #f0fdf4; justify-content: center; }
-            .qr-title { font-size: 8px; font-weight: 800; color: #14532d; line-height: 1.1; }
-            .qr-number { font-family: monospace; font-weight: 900; font-size: 7.5px; color: #0f172a; margin-top: 0.2mm; word-break: break-all; }
-            .qr-head {
-              width: 100%; flex: 0 0 auto;
-              display: flex; flex-direction: column; align-items: center; justify-content: flex-start;
-              min-height: 6.5mm;
-            }
-            .qr-slot {
-              flex: 1 1 auto; width: 100%;
-              display: flex; align-items: center; justify-content: center;
-            }
-            .qr-slot img { width: 24mm; height: 24mm; object-fit: contain; display: block; }
-            .qr-awb-line {
-              width: 100%; flex: 0 0 auto;
-              font-size: 7.5px; font-weight: 700; color: #334155;
-              margin-top: 0.3mm; line-height: 1.1;
-              display: flex; align-items: center; justify-content: center; gap: 1mm;
-            }
-            .qr-awb-num {
-              font-family: monospace; font-weight: 900; font-size: 8px; color: #0f172a;
-            }
-            .manual-fill {
-              width: 100%; height: 100%;
-              display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1.5mm;
-              padding: 2mm;
-            }
-            .manual-ar { font-size: 16px; font-weight: 900; color: #14532d; line-height: 1.15; }
-            .manual-en { font-size: 12px; font-weight: 800; color: #166534; line-height: 1.15; }
-            .name-row { display: flex; flex-wrap: wrap; align-items: center; gap: 2mm; }
-            .name-row .phone { direction: ltr; unicode-bidi: embed; font-family: monospace; font-weight: 700; }
-            .items { flex: 0 1 auto; min-height: 0; overflow: hidden; }
-            table.items-table { width: 100%; border-collapse: collapse; font-size: ${singleSku ? '9.5px' : '9.5px'}; }
-            table.items-table th, table.items-table td { border: 1px solid #cbd5e1; padding: ${singleSku ? '1.2mm 1.2mm' : '0.8mm 1mm'}; text-align: right; }
-            table.items-table th { background: #14532d; color: #ffffff; font-weight: 800; font-size: 8px; text-align: center; }
-            .footer-row {
-              flex: 0 0 auto; margin-top: auto;
-              display: flex; justify-content: space-between; align-items: center;
-              border-top: 1px solid #bbf7d0; padding-top: 1.2mm; font-size: 8px; color: #64748b;
-            }
-          </style>
-        </head>
-        <body>
+    const body = `
           <div class="waybill">
 
             <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid #14532d; padding-bottom: 1mm; flex: 0 0 auto;">
@@ -572,7 +657,7 @@ export class OmsWaybillService {
                   <div style="font-size: 16px; font-weight: 900; color: #14532d; letter-spacing: 0.4px; line-height: 1;">EMDAD</div>
                   <div style="font-size: 8px; font-weight: 700; color: #14532d; margin-top: 0.4mm;">مستودع إمداد</div>
                 </div>
-                ${emdadLogoUri ? `<img src="${emdadLogoUri}" style="height: 9mm; width: auto; object-fit: contain;" alt="Emdad Logo" />` : ''}
+                ${emdadLogoUri ? (sharedLogo ? `<img class="emdad-logo" style="height: 9mm; width: auto; object-fit: contain;" alt="Emdad Logo" />` : `<img src="${emdadLogoUri}" style="height: 9mm; width: auto; object-fit: contain;" alt="Emdad Logo" />`) : ''}
               </div>
             </div>
 
@@ -701,18 +786,98 @@ export class OmsWaybillService {
             </div>
 
           </div>
-        </body>
-      </html>
     `;
-
-    return html;
+    return { body, singleSku };
   }
+
+  /**
+   * Loads the waybill data of many orders in ONE query (plus the origin address once), in the
+   * requested order. Orders that do not exist or belong to another company are left out, exactly
+   * as before. The data is built by the same code as the single label.
+   */
+  private async loadWaybillDataBatch(orderIds: string[], user: AuthPrincipal): Promise<OmsWaybillData[]> {
+    if (orderIds.length === 0) return [];
+    const orders = await this.prisma.omsOrder.findMany({
+      where: {
+        id: { in: orderIds },
+        ...(user.companyId ? { companyId: user.companyId } : {}),
+      },
+      include: {
+        company: true,
+        lines: { include: { product: true } },
+        outboundOrder: {
+          include: {
+            carrierShipments: {
+              where: ACTIVE_CARRIER_SHIPMENT_WHERE,
+              orderBy: { createdAt: 'desc' },
+              take: 1,
+              include: { provider: true },
+            },
+          },
+        },
+      },
+    });
+    const origin = await this.prisma.shippingOriginAddress.findUnique({ where: { id: 'default' } });
+    const byId = new Map<string, any>((orders as any[]).map((order) => [order.id, order]));
+    const result: OmsWaybillData[] = [];
+    for (const id of orderIds) {
+      const order = byId.get(id);
+      if (!order) continue;
+      const shipment = order.outboundOrderId ? (order.outboundOrder?.carrierShipments?.[0] ?? null) : null;
+      result.push(this.buildWaybillData(order, shipment, origin));
+    }
+    return result;
+  }
+
+  /** A Babel/Sena order is one label per part; every other order is one label. */
+  private labelDataPages(data: OmsWaybillData): OmsWaybillData[] {
+    if (!data.partBarcodes || data.partBarcodes.length === 0) return [data];
+    return data.partBarcodes.map((barcode, i) => ({
+      ...data,
+      partIndex: i + 1,
+      partTotal: data.partBarcodes!.length,
+      partBarcode: barcode,
+      mainAwb: data.mainAwb || data.carrierTrackingNumber,
+    }));
+  }
+
+  /** Renders label pages as one document per chunk (one Chromium print each), joined in order. */
+  private async renderLabelPages(pages: OmsWaybillData[]): Promise<Buffer> {
+    const chunks: Buffer[] = [];
+    for (let start = 0; start < pages.length; start += OmsWaybillService.LABEL_CHUNK_SIZE) {
+      const labels: Array<{ body: string; singleSku: boolean }> = [];
+      for (const page of pages.slice(start, start + OmsWaybillService.LABEL_CHUNK_SIZE)) {
+        labels.push(await this.labelBody(page, true));
+      }
+      chunks.push(
+        await this.pdfService.renderHtml(this.combinedLabelsHtml(labels), {
+          width: '100mm',
+          height: '150mm',
+          margin: { top: '0', bottom: '0', left: '0', right: '0' },
+          preferCSSPageSize: true,
+        }),
+      );
+    }
+    if (chunks.length === 1) return chunks[0];
+    const merged = await PDFDocument.create();
+    for (const chunk of chunks) {
+      const source = await PDFDocument.load(chunk);
+      for (const page of await merged.copyPages(source, source.getPageIndices())) merged.addPage(page);
+    }
+    return Buffer.from(await merged.save());
+  }
+
+  /** At most this many orders go into one label PDF. */
+  static readonly MAX_LABEL_ORDERS = 500;
+  /** Label pages printed per Chromium call. */
+  static readonly LABEL_CHUNK_SIZE = 200;
 
   /**
    * One PDF, one label page per printable order, in the order that was requested (M2-07).
    * Orders outside the user's company are ignored; every other order that is not printed is
    * reported with its reason, so the count shown to the user matches the pages in the file.
-   * Page size stays 100×150 mm.
+   * Page size stays 100×150 mm. At most 500 orders are printed; `requested` says how many
+   * different orders were asked for so the app can tell the user when the rest was left out.
    */
   async generateCombinedWaybillPdf(
     orderIds: string[],
@@ -721,30 +886,23 @@ export class OmsWaybillService {
     buffer: Buffer;
     filename: string;
     count: number;
+    requested: number;
+    limit: number;
     printedOrderNumbers: string[];
     skipped: Array<{ orderId: string; orderNumber: string; reason: WaybillSkipReason }>;
   }> {
-    const unique = [...new Set(orderIds.map((id) => id.trim()).filter(Boolean))].slice(0, 500);
-    const merged = await PDFDocument.create();
+    const requestedIds = [...new Set(orderIds.map((id) => id.trim()).filter(Boolean))];
+    const unique = requestedIds.slice(0, OmsWaybillService.MAX_LABEL_ORDERS);
     const printedOrderNumbers: string[] = [];
     const skipped: Array<{ orderId: string; orderNumber: string; reason: WaybillSkipReason }> = [];
+    const pages: OmsWaybillData[] = [];
 
-    for (const orderId of unique) {
-      let data: OmsWaybillData;
-      try {
-        data = await this.getWaybillData(orderId, user);
-      } catch (error) {
-        if (error instanceof NotFoundException) continue;
-        throw error;
-      }
+    for (const data of await this.loadWaybillDataBatch(unique, user)) {
       if (!data.waybill.printable && data.waybill.reason) {
-        skipped.push({ orderId, orderNumber: data.orderNumber, reason: data.waybill.reason });
+        skipped.push({ orderId: data.orderId, orderNumber: data.orderNumber, reason: data.waybill.reason });
         continue;
       }
-      const { buffer } = await this.renderWaybillPdf(data);
-      const source = await PDFDocument.load(buffer);
-      const pages = await merged.copyPages(source, source.getPageIndices());
-      for (const page of pages) merged.addPage(page);
+      pages.push(...this.labelDataPages(data));
       printedOrderNumbers.push(data.orderNumber);
     }
 
@@ -761,9 +919,11 @@ export class OmsWaybillService {
     }
 
     return {
-      buffer: Buffer.from(await merged.save()),
+      buffer: await this.renderLabelPages(pages),
       filename: `shipping-labels-${printedOrderNumbers.length}.pdf`,
       count: printedOrderNumbers.length,
+      requested: requestedIds.length,
+      limit: OmsWaybillService.MAX_LABEL_ORDERS,
       printedOrderNumbers,
       skipped,
     };
@@ -779,7 +939,14 @@ export class OmsWaybillService {
 
   /** Headers for a labels PDF: how many labels it holds, and why the other orders were skipped. */
   static labelPdfHeaders(
-    result: { buffer?: Buffer; filename?: string; count: number; skipped: Array<{ reason: WaybillSkipReason }> },
+    result: {
+      buffer?: Buffer;
+      filename?: string;
+      count: number;
+      requested?: number;
+      limit?: number;
+      skipped: Array<{ reason: WaybillSkipReason }>;
+    },
     setHeader: (name: string, value: string) => void,
   ): void {
     if (result.buffer) {
@@ -789,7 +956,16 @@ export class OmsWaybillService {
     if (result.filename) setHeader('Content-Disposition', `attachment; filename="${result.filename}"`);
     setHeader('X-Label-Count', String(result.count));
     setHeader('X-Label-Skipped', JSON.stringify(OmsWaybillService.skippedCounts(result.skipped)));
-    setHeader('Access-Control-Expose-Headers', 'Content-Disposition, X-Label-Count, X-Label-Skipped');
+    // How many different orders were asked for, how many were printed, and the most one PDF holds,
+    // so the app can say plainly when a long selection was cut.
+    const exposed = ['Content-Disposition', 'X-Label-Count', 'X-Label-Skipped'];
+    if (result.requested !== undefined) {
+      setHeader('X-Waybills-Requested', String(result.requested));
+      setHeader('X-Waybills-Printed', String(result.count));
+      setHeader('X-Waybills-Limit', String(result.limit ?? OmsWaybillService.MAX_LABEL_ORDERS));
+      exposed.push('X-Waybills-Requested', 'X-Waybills-Printed', 'X-Waybills-Limit');
+    }
+    setHeader('Access-Control-Expose-Headers', exposed.join(', '));
   }
 
   async exportWaybillsExcel(orderIds: string[], user: AuthPrincipal): Promise<{

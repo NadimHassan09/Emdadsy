@@ -20,6 +20,7 @@ import { RealtimeService } from '../realtime/realtime.service';
 import { BillingAccessService } from '../billing/billing-access.service';
 import { productRealtimePayload } from '../realtime/realtime-master-data.payload';
 import { CreateProductDto } from './dto/create-product.dto';
+import { parseProductLabelCode } from './product-label.util';
 import { productAuditSnapshot } from './product-audit.util';
 import { ListProductsQueryDto } from './dto/list-products-query.dto';
 import { UpdateProductDto } from './dto/update-product.dto';
@@ -223,14 +224,21 @@ export class ProductsService {
     const and: Prisma.ProductWhereInput[] = [];
     if (query.search?.trim()) {
       const q = query.search.trim();
-      and.push({
-        OR: [
-          { name: { contains: q, mode: 'insensitive' } },
-          { sku: { contains: q, mode: 'insensitive' } },
-          { barcode: { contains: q, mode: 'insensitive' } },
-          { company: { name: { contains: q, mode: 'insensitive' } } },
-        ],
-      });
+      // A scanned product label (EMDADP:<id>[:<lotId>]) finds exactly that product; a bare full UUID also matches by id.
+      const code = parseProductLabelCode(q);
+      if (code?.viaPrefix) {
+        and.push({ id: code.productId });
+      } else {
+        and.push({
+          OR: [
+            ...(code ? [{ id: code.productId }] : []),
+            { name: { contains: q, mode: 'insensitive' } },
+            { sku: { contains: q, mode: 'insensitive' } },
+            { barcode: { contains: q, mode: 'insensitive' } },
+            { company: { name: { contains: q, mode: 'insensitive' } } },
+          ],
+        });
+      }
     }
     if (query.productName?.trim()) {
       and.push({

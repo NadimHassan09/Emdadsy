@@ -862,7 +862,13 @@ function filenameFromDisposition(disposition: unknown, fallback: string): string
 }
 
 /** M2-07: what the server put in a labels PDF (its count wins over what the page expected). */
-export type WaybillPdfResult = { count: number; skipped: WaybillSkipCounts };
+export type WaybillPdfResult = {
+  count: number;
+  skipped: WaybillSkipCounts;
+  /** Different orders the request asked for, and the most one PDF holds (null from an older server). */
+  requested: number | null;
+  limit: number | null;
+};
 
 function readLabelHeaders(headers: Record<string, unknown>, fallbackCount: number): WaybillPdfResult {
   const rawCount = Number(headers['x-label-count']);
@@ -873,7 +879,14 @@ function readLabelHeaders(headers: Record<string, unknown>, fallbackCount: numbe
   } catch {
     skipped = {};
   }
-  return { count: Number.isFinite(rawCount) && rawCount >= 0 ? rawCount : fallbackCount, skipped };
+  const rawRequested = Number(headers['x-waybills-requested']);
+  const rawLimit = Number(headers['x-waybills-limit']);
+  return {
+    count: Number.isFinite(rawCount) && rawCount >= 0 ? rawCount : fallbackCount,
+    skipped,
+    requested: headers['x-waybills-requested'] != null && Number.isFinite(rawRequested) ? rawRequested : null,
+    limit: headers['x-waybills-limit'] != null && Number.isFinite(rawLimit) ? rawLimit : null,
+  };
 }
 
 /** A blob request's error body is a Blob, which the client interceptor cannot read: read it here. */

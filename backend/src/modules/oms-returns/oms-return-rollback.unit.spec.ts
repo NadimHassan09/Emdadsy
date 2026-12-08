@@ -49,6 +49,8 @@ describe('OmsReturnsService - rollbackReturn', () => {
       },
       omsOrder: {
         update: jest.fn(),
+        // D-138: the reship fee step reads the order; the fee itself is covered in reship-fee.unit.spec.ts.
+        findUnique: jest.fn().mockResolvedValue(null),
       },
       outboundOrder: {
         update: jest.fn(),

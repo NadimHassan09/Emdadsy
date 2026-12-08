@@ -30,6 +30,7 @@ import {
   type FulfillmentRule,
 } from './billing-fulfillment-pricing.util';
 import { orderBillableMetrics } from '../../../common/finance/order-metrics';
+import { outboundKnownStatusWhere } from '../../outbound/outbound-status-safe';
 
 export type OnDemandInclude = {
   inbound: boolean;
@@ -363,6 +364,7 @@ export class BillingOnDemandService {
       where: {
         companyId,
         omsOrder: { is: null },
+        ...(await outboundKnownStatusWhere(this.prisma)),
         OR: [{ shippedAt: { gte: from, lte: to } }, { createdAt: { gte: from, lte: to } }],
       },
       select: {

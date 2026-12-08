@@ -10,6 +10,7 @@ import { InboundService } from '../inbound/inbound.service';
 import { isTaskSlaBreached, slaBreachDeadlineMs } from '../warehouse-workflow/sla-breach.util';
 import type { RunReportQueryDto } from './dto/run-report-query.dto';
 import type { ReportRowDto } from './reports.service';
+import { outboundKnownStatusWhere } from '../outbound/outbound-status-safe';
 
 const SAMPLE_CAP = 2000;
 
@@ -361,7 +362,7 @@ export class OperationalReportsRunner {
     if (baseAnd.length) where.AND = baseAnd;
 
     return this.prisma.outboundOrder.findMany({
-      where,
+      where: { AND: [where, await outboundKnownStatusWhere(this.prisma)] },
       orderBy: { createdAt: 'desc' },
       take: SAMPLE_CAP,
       include: {

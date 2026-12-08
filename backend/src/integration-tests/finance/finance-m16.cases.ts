@@ -27,6 +27,7 @@ import { ResponseInterceptor } from '../../common/interceptors/response.intercep
 
 import { m105Cases } from './finance-m1-05.cases';
 import { m106Cases } from './finance-m1-06.cases';
+import { d138Cases } from './finance-d138.cases';
 
 type Case = { name: string; run: () => Promise<void> };
 
@@ -784,6 +785,21 @@ export function m16Cases(prisma: PrismaClient): Case[] {
       adminView,
       issueAndSettle,
       assertBothPortals,
+      orderLines,
+      companyOf: (w) => w.companyId,
+      productOf: (w) => w.productId,
+    }),
+    // D-138 (Fix A): undo a confirmed return, ship again, carrier costs of every attempt, on the same booted application.
+    ...d138Cases<World>(prisma, {
+      inWorld,
+      dispatched,
+      staff,
+      getOrder,
+      codOf,
+      setCod,
+      build,
+      adminView,
+      issueAndSettle,
       orderLines,
       companyOf: (w) => w.companyId,
       productOf: (w) => w.productId,

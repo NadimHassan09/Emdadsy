@@ -563,6 +563,7 @@ export class TaskInventoryEffectsService {
     companyId: string,
     reservations: ReservationSnapshot[],
     body: Extract<TaskCompleteBody, { task_type: 'dispatch' }>,
+    opts?: { reship?: boolean },
   ): Promise<OrderNotificationTarget> {
     await this.lockOutboundOrderRow(tx, outboundOrderId);
     const order = await tx.outboundOrder.findUnique({
@@ -577,6 +578,7 @@ export class TaskInventoryEffectsService {
     });
     if (!order || order.companyId !== companyId) throw new BadRequestException('Outbound order invalid.');
 
+    const reship = opts?.reship === true;
     const uniqueLocIds = [...new Set(reservations.map((r) => r.locationId))];
     const locRows = await tx.location.findMany({
       where: { id: { in: uniqueLocIds } },
@@ -597,7 +599,9 @@ export class TaskInventoryEffectsService {
     }
 
     const dispatchAttempt = await this.ledgerDedup.dispatchAttempt(tx, outboundOrderId);
-    for (const r of sortReservationSnapshotsForLocking(reservations)) {
+    // D-138 (A2.3): a re-ship dispatch moves no stock (dispatch 1 already did; the return receipt and
+    // its rollback cancelled each other out), so the loop sees no reservations.
+    for (const r of reship ? [] : sortReservationSnapshotsForLocking(reservations)) {
       // FIN-0194 (D-096): key per dispatch attempt, checked before stock changes.
       const idemKey = dispatchKeyForAttempt(
         `bm:outbound:${outboundOrderId}:${r.productId}:task:${taskId}:line:${r.outboundOrderLineId}:loc:${r.locationId}:lot:${r.lotId ?? 'null'}:${r.quantity}`,
@@ -625,15 +629,17 @@ export class TaskInventoryEffectsService {
       });
     }
 
-    await tx.stockReservation.updateMany({
-      where: { outboundOrderId, status: 'active' },
-      data: { status: 'fulfilled' },
-    });
+    if (!reship) {
+      await tx.stockReservation.updateMany({
+        where: { outboundOrderId, status: 'active' },
+        data: { status: 'fulfilled' },
+      });
 
-    await tx.inboundSourceAllocation.updateMany({
-      where: { outboundOrderId, status: 'allocated' },
-      data: { status: 'fulfilled' },
-    });
+      await tx.inboundSourceAllocation.updateMany({
+        where: { outboundOrderId, status: 'allocated' },
+        data: { status: 'fulfilled' },
+      });
+    }
 
     await tx.outboundOrder.update({
       where: { id: outboundOrderId },

@@ -3,7 +3,7 @@ import { ConfigService } from '@nestjs/config';
 
 import { EncryptionService } from '../../common/crypto/encryption.service';
 import { GeminiAdapter } from './adapters/gemini.adapter';
-import { OpenAiCompatibleAdapter } from './adapters/openai-compatible.adapter';
+import { NO_TOOLS_INSTRUCTION, OpenAiCompatibleAdapter } from './adapters/openai-compatible.adapter';
 import { AiProviderRegistryService } from './ai-provider-registry.service';
 import { AiProviderSecretService } from './ai-provider-secret.service';
 import {
@@ -289,6 +289,65 @@ describe('M1-09 AI Providers — Encryption, Validation & Priority Fallback', ()
       expect(bodies[0].max_tokens).toBe(3500);
       expect(bodies[1].response_format).toBeUndefined();
       expect(bodies[1].max_tokens).toBe(4096);
+    } finally {
+      global.fetch = origFetch;
+    }
+  });
+  const groqRuntime = {
+    id: 'p-groq-tools',
+    providerType: 'groq',
+    displayName: 'Groq',
+    protocol: 'openai_compatible',
+    baseUrl: 'https://api.groq.com/openai/v1',
+    model: 'openai/gpt-oss-120b',
+    apiKey: 'gsk_secret',
+    timeoutMs: 10000,
+  };
+  const toolCall400 = {
+    ok: false,
+    status: 400,
+    text: async () =>
+      JSON.stringify({
+        error: {
+          code: 'tool_use_failed',
+          message: 'Tool choice is none, but model called a tool',
+        },
+      }),
+  };
+
+  it('retries once with a no-tools instruction when the model calls a tool nobody sent', async () => {
+    const adapter = new OpenAiCompatibleAdapter();
+    const origFetch = global.fetch;
+    const bodies: Array<{ messages: Array<{ role: string; content: string }> }> = [];
+    const fetchMock = jest.fn().mockImplementation(async (_url: string, init?: RequestInit) => {
+      bodies.push(JSON.parse(String(init?.body)));
+      if (bodies.length === 1) return toolCall400;
+      return { ok: true, status: 200, json: async () => ({ choices: [{ message: { content: 'Answer' } }] }) };
+    });
+    global.fetch = fetchMock as unknown as typeof fetch;
+    try {
+      const res = await adapter.complete(groqRuntime as never, { messages: [{ role: 'user', content: 'Hi' }] });
+      expect(res.content).toBe('Answer');
+      expect(bodies).toHaveLength(2);
+      expect(bodies[0].messages).toHaveLength(1);
+      const last = bodies[1].messages[bodies[1].messages.length - 1];
+      expect(last.role).toBe('system');
+      expect(last.content).toBe(NO_TOOLS_INSTRUCTION);
+    } finally {
+      global.fetch = origFetch;
+    }
+  });
+
+  it('retries the unrequested tool call only once, then fails with a clean error', async () => {
+    const adapter = new OpenAiCompatibleAdapter();
+    const origFetch = global.fetch;
+    const fetchMock = jest.fn().mockResolvedValue(toolCall400);
+    global.fetch = fetchMock as unknown as typeof fetch;
+    try {
+      await expect(
+        adapter.complete(groqRuntime as never, { messages: [{ role: 'user', content: 'Hi' }] }),
+      ).rejects.toThrow(/HTTP 400 from Groq/);
+      expect(fetchMock).toHaveBeenCalledTimes(2);
     } finally {
       global.fetch = origFetch;
     }

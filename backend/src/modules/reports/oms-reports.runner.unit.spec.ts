@@ -43,6 +43,8 @@ describe('OmsReportsRunner.codReport', () => {
     ]);
     const runner = buildRunner({
       outboundOrder: { findMany },
+      // outbound-status-safe: no outbound order has an unknown status text.
+      $queryRaw: jest.fn().mockResolvedValue([]),
     });
 
     const page = await runner.run(adminUser, 'cod-report', {

@@ -22,6 +22,7 @@ import {
   feeRuleMissing,
   feeRuleMissingText,
 } from './eligibility-rules';
+import { outboundKnownStatusWhere } from '../../outbound/outbound-status-safe';
 
 type Db = Prisma.TransactionClient | PrismaService;
 
@@ -262,7 +263,7 @@ export class EligibilityService {
         select: { id: true, orderNumber: true, status: true, completedAt: true, updatedAt: true },
       }),
       db.outboundOrder.findMany({
-        where: { companyId },
+        where: { companyId, ...(await outboundKnownStatusWhere(db)) },
         orderBy: { updatedAt: 'desc' },
         take,
         select: { id: true, orderNumber: true, status: true, shippedAt: true, updatedAt: true, omsOrder: { select: { id: true } } },

@@ -3,10 +3,13 @@ import {
   applyReturnAdjustmentInTx,
   invalidateCodInTx,
   markCodReturnedInTx,
+  reactivateCodInTx,
+  rollBackReturnCodInTx,
   returnCoversWholeOrder,
   returnLinesValue,
 } from '../cod/cod-lifecycle';
 import { omsStatusBeforeReturn } from '../oms/oms-return-eligibility';
+import { normalizeLegacyPostDispatchStatus } from '../oms/oms-order-transitions';
 import { syncOutboundOnOmsTerminal } from '../oms/oms-outbound-terminal-sync';
 import { randomUUID } from 'node:crypto';
 
@@ -939,7 +942,13 @@ export class ShippingAutoReturnService {
   }
 
   /**
-   * Super admin only. Reverses a confirmed return's stock and puts the order back to ready_to_ship.
+   * Super admin only. The confirmation was a mistake and the parcel is still out: reverses the
+   * confirmed return's stock, puts the order back to the status it had before the return (Out for
+   * delivery when unknown) and the outbound to `shipped`, with the carrier unchanged. The COD is
+   * invalidated through the FIN-0048 rollback (a later delivery reactivates it).
+   * D-138 (owner, 2026-12-07): when the order was Delivered before the return, it goes back to
+   * Delivered, the outbound to `delivered`, and the COD is reactivated as Pending at its full amount
+   * (the return adjustment is reversed first) in the same transaction.
    */
   async undoConfirmedReturn(user: AuthPrincipal, omsOrderId: string) {
     if (user.role !== 'super_admin') {
@@ -973,7 +982,9 @@ export class ShippingAutoReturnService {
     });
     if (!order) throw new BadRequestException('Order not found.');
 
+    let restored: OmsOrderStatus = OmsOrderStatus.out_for_delivery;
     await this.prisma.$transaction(async (tx) => {
+      const restoredStatus = await resolveStatusBeforeReturn(tx, order.id);
       for (const movement of movements) {
         if (!movement.toLocationId) continue;
         const qty = Number(movement.quantity);
@@ -1002,12 +1013,15 @@ export class ShippingAutoReturnService {
       });
       await tx.omsOrder.update({
         where: { id: order.id },
-        data: { status: OmsOrderStatus.ready_to_ship, returnedAt: null },
+        data: { status: restoredStatus, returnedAt: null },
       });
       if (order.outboundOrder?.id) {
         await tx.outboundOrder.update({
           where: { id: order.outboundOrder.id },
-          data: { status: OutboundOrderStatus.ready_to_ship, returnedAt: null },
+          data: {
+            status: restoredStatus === OmsOrderStatus.delivered ? OutboundOrderStatus.delivered : OutboundOrderStatus.shipped,
+            returnedAt: null,
+          },
         });
       }
       await tx.omsOrderEvent.create({
@@ -1016,9 +1030,25 @@ export class ShippingAutoReturnService {
           companyId: order.companyId,
           eventType: 'return.undo_confirmed',
           createdBy: user.id,
-          payload: { omsReturnId: completed.id, lines: movements.length },
+          payload: { omsReturnId: completed.id, lines: movements.length, restoredStatus },
         },
       });
+      // FIN-0048: keep the adjustment and reverse it; the COD becomes invalidated.
+      await rollBackReturnCodInTx(tx, {
+        omsReturnId: completed.id,
+        omsOrderId: order.id,
+        actor: user,
+        reason: `Confirmed return undone; order back to ${restoredStatus}`,
+      });
+      if (restoredStatus === OmsOrderStatus.delivered) {
+        // D-138: the order is delivered again, so its COD is collectible again (FIN-0044).
+        await reactivateCodInTx(tx, {
+          omsOrderId: order.id,
+          actor: user,
+          reason: 'Confirmed return undone; order back to delivered',
+        });
+      }
+      restored = restoredStatus;
     });
 
     await this.notifications
@@ -1029,7 +1059,7 @@ export class ShippingAutoReturnService {
       )
       .catch(() => undefined);
 
-    return { success: true, returnId: completed.id, orderStatus: 'ready_to_ship' };
+    return { success: true, returnId: completed.id, orderStatus: restored };
   }
 
   /**
@@ -1399,4 +1429,31 @@ export class ShippingAutoReturnService {
       reason,
     });
   }
+}
+
+/**
+ * A1: the OMS status the order had before its return started (from the latest
+ * `oms.return_pending_receipt` event). Unknown, missing or non-post-dispatch values fall back to
+ * Out for delivery; the legacy shipped / failed_delivery map to Out for delivery as well.
+ */
+export async function resolveStatusBeforeReturn(
+  tx: Prisma.TransactionClient,
+  omsOrderId: string,
+): Promise<OmsOrderStatus> {
+  const ev = await tx.omsOrderEvent.findFirst({
+    where: { omsOrderId, eventType: 'oms.return_pending_receipt' },
+    orderBy: { createdAt: 'desc' },
+    select: { payload: true },
+  });
+  const prev = (ev?.payload as { previousStatus?: string } | null)?.previousStatus;
+  const allowed: OmsOrderStatus[] = [
+    OmsOrderStatus.out_for_delivery,
+    OmsOrderStatus.shipped,
+    OmsOrderStatus.failed_delivery,
+    OmsOrderStatus.delivered,
+  ];
+  if (prev && allowed.includes(prev as OmsOrderStatus)) {
+    return normalizeLegacyPostDispatchStatus(prev as OmsOrderStatus);
+  }
+  return OmsOrderStatus.out_for_delivery;
 }

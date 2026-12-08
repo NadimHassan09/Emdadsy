@@ -6,11 +6,15 @@ import { Alert, Badge, Button, Card, Input, Modal, Skeleton } from '@ds';
 import { AdminListPageShell } from '../../components/AdminListPageShell';
 import { FinanceNav } from '../../components/finance/FinanceNav';
 import { FinanceApi } from '../../api/finance';
+import { useAppliedFilters } from '../../hooks/useAppliedFilters';
+
+const CLIENT_ACCOUNT_FILTERS = { search: '', page: 1 };
 
 export function ClientAccountsPage() {
   const qc = useQueryClient();
-  const [search, setSearch] = useState('');
-  const [page, setPage] = useState(1);
+  const { filters, setFilter, reset } = useAppliedFilters(CLIENT_ACCOUNT_FILTERS);
+  const { search, page } = filters;
+  const setSearch = (v: string) => setFilter({ search: v });
   const [adjustmentModalOpen, setAdjustmentModalOpen] = useState(false);
   const [selectedCompanyId, setSelectedCompanyId] = useState<string>('');
   const [adjustmentType, setAdjustmentType] = useState<'credit' | 'debit'>('credit');
@@ -93,10 +97,12 @@ export function ClientAccountsPage() {
               value={search}
               onChange={(e) => {
                 setSearch(e.target.value);
-                setPage(1);
               }}
             />
           </div>
+          <Button variant="secondary" size="sm" data-testid="reset-filters" onClick={reset}>
+            Reset filters
+          </Button>
           <span className="text-xs text-text-muted">
             Showing {data?.items?.length ?? 0} of {data?.total ?? 0} client accounts
           </span>
