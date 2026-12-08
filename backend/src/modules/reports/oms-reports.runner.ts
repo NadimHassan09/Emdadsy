@@ -92,7 +92,7 @@ export class OmsReportsRunner {
     if (date) where.createdAt = date;
 
     const orders = await this.prisma.outboundOrder.findMany({
-      where: { AND: [where, await outboundKnownStatusWhere(this.prisma)] },
+      where: { ...where, ...(await outboundKnownStatusWhere(this.prisma)) },
       orderBy: { createdAt: 'desc' },
       take: SAMPLE_CAP,
       include: { company: { select: { name: true } } },
@@ -125,7 +125,7 @@ export class OmsReportsRunner {
     if (date) where.createdAt = date;
 
     const orders = await this.prisma.outboundOrder.findMany({
-      where: { AND: [where, await outboundKnownStatusWhere(this.prisma)] },
+      where: { ...where, ...(await outboundKnownStatusWhere(this.prisma)) },
       orderBy: { createdAt: 'desc' },
       take: SAMPLE_CAP,
       include: {
@@ -166,7 +166,7 @@ export class OmsReportsRunner {
     if (date) where.createdAt = date;
 
     const orders = await this.prisma.outboundOrder.findMany({
-      where: { AND: [where, await outboundKnownStatusWhere(this.prisma)] },
+      where: { ...where, ...(await outboundKnownStatusWhere(this.prisma)) },
       orderBy: { createdAt: 'desc' },
       take: SAMPLE_CAP,
       include: {
@@ -208,7 +208,7 @@ export class OmsReportsRunner {
     if (date) where.returnedAt = date;
 
     const orders = await this.prisma.outboundOrder.findMany({
-      where: { AND: [where, await outboundKnownStatusWhere(this.prisma)] },
+      where: { ...where, ...(await outboundKnownStatusWhere(this.prisma)) },
       orderBy: { returnedAt: 'desc' },
       take: SAMPLE_CAP,
       include: { company: { select: { name: true } } },
@@ -249,7 +249,7 @@ export class OmsReportsRunner {
     }
 
     const orders = await this.prisma.outboundOrder.findMany({
-      where: { AND: [where, await outboundKnownStatusWhere(this.prisma)] },
+      where: { ...where, ...(await outboundKnownStatusWhere(this.prisma)) },
       orderBy: { updatedAt: 'desc' },
       take: SAMPLE_CAP,
       include: { company: { select: { name: true } } },
@@ -282,7 +282,7 @@ export class OmsReportsRunner {
     if (date) where.createdAt = date;
 
     const orders = await this.prisma.outboundOrder.findMany({
-      where: { AND: [where, await outboundKnownStatusWhere(this.prisma)] },
+      where: { ...where, ...(await outboundKnownStatusWhere(this.prisma)) },
       orderBy: { createdAt: 'desc' },
       take: SAMPLE_CAP,
       include: {
