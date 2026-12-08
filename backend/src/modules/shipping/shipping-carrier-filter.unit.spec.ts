@@ -78,6 +78,8 @@ const orders: Record<string, O> = {
   manualCode: order({ shippingProviderCode: 'MANUAL', shippingMethod: 'manual' }),
   manualMethod: order({ shippingMethod: 'manual' }),
   manualViaOutbound: order({ outbound: ob({ shippingMethod: 'manual' }) }),
+  // Old rows: a live shipment booked with the lower-case code "manual".
+  manualLiveLower: order({ carrier: 'manual', outbound: ob({ carrier: 'manual', carrierShipments: [ship('manual')] }) }),
   none: order({}),
   noneWithOutbound: order({ outbound: ob() }),
   legacyTextOnly: order({ carrier: 'تكامل' }),
@@ -146,7 +148,7 @@ describe('carrier filter matching (no cross-contamination)', () => {
     expect(ids('provider:SENA_EXPRESS')).toEqual(['senaName']);
   });
   it('Manual only returns orders marked manual', () => {
-    expect(ids('manual')).toEqual(['manualCode', 'manualMethod', 'manualViaOutbound']);
+    expect(ids('manual')).toEqual(['manualCode', 'manualLiveLower', 'manualMethod', 'manualViaOutbound']);
   });
   it('No carrier yet only returns unassigned orders (legacy text-only rows keep their carrier)', () => {
     expect(ids('none')).toEqual(['none', 'noneWithOutbound']);
@@ -182,5 +184,10 @@ describe('carrier filter options', () => {
     ]);
     expect(o.find((x) => x.value === `sila:${SILA_A}`)?.indent).toBe(true);
     expect(o.every((x) => x.label && x.labelAr)).toBe(true);
+  });
+
+  it('builds "No carrier yet" without NOT, so orders with an empty shipping method are not dropped by SQL NULL logic', () => {
+    const where = buildCarrierFilterPrismaCondition('none');
+    expect(JSON.stringify(where)).not.toContain('"NOT"');
   });
 });

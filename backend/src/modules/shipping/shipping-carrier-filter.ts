@@ -82,6 +82,9 @@ const emptyText = (field: string): Prisma.OmsOrderWhereInput => ({
   OR: [{ [field]: null }, { [field]: '' }] as Prisma.OmsOrderWhereInput[],
 });
 
+/** Exact code match, ignoring case only (old rows store e.g. "manual"). Never a partial match. */
+const codeEq = (code: string) => ({ equals: code, mode: 'insensitive' as const });
+
 const ACTIVE_SHIPMENT: Prisma.CarrierShipmentWhereInput = {
   ...ACTIVE_CARRIER_SHIPMENT_WHERE,
 } as Prisma.CarrierShipmentWhereInput;
@@ -89,21 +92,20 @@ const ACTIVE_SHIPMENT: Prisma.CarrierShipmentWhereInput = {
 /** No live carrier shipment (or no outbound order at all). */
 function noActiveShipment(): Prisma.OmsOrderWhereInput {
   return {
-    OR: [
-      { outboundOrderId: null },
-      { outboundOrder: { carrierShipments: { none: ACTIVE_SHIPMENT } } },
-    ],
+    OR: [{ outboundOrderId: null }, { outboundOrder: { carrierShipments: { none: ACTIVE_SHIPMENT } } }],
   };
 }
 
 function orderCodeIs(code: string): Prisma.OmsOrderWhereInput {
   return {
     OR: [
-      { shippingProviderCode: code },
+      { shippingProviderCode: codeEq(code) },
       {
         AND: [
-          { OR: [{ shippingProviderCode: null }, { shippingProviderCode: '' }] },
-          { outboundOrder: { shippingProviderCode: code } },
+          {
+            OR: [{ shippingProviderCode: null }, { shippingProviderCode: '' }],
+          },
+          { outboundOrder: { shippingProviderCode: codeEq(code) } },
         ],
       },
     ],
@@ -113,7 +115,13 @@ function orderCodeIs(code: string): Prisma.OmsOrderWhereInput {
 function effectiveProviderIs(code: string): Prisma.OmsOrderWhereInput {
   return {
     OR: [
-      { outboundOrder: { carrierShipments: { some: { ...ACTIVE_SHIPMENT, providerCode: code } } } },
+      {
+        outboundOrder: {
+          carrierShipments: {
+            some: { ...ACTIVE_SHIPMENT, providerCode: codeEq(code) },
+          },
+        },
+      },
       { AND: [noActiveShipment(), orderCodeIs(code)] },
     ],
   };
@@ -121,7 +129,10 @@ function effectiveProviderIs(code: string): Prisma.OmsOrderWhereInput {
 
 function serviceIdIsCourier(courierId: string): Prisma.OmsOrderWhereInput {
   const base = `${SILA_SY_CODE}:${courierId}`;
-  const match = (): Prisma.StringNullableFilter => ({ equals: base, mode: 'insensitive' });
+  const match = (): Prisma.StringNullableFilter => ({
+    equals: base,
+    mode: 'insensitive',
+  });
   const matchWithArea = (): Prisma.StringNullableFilter => ({
     startsWith: `${base}:`,
     mode: 'insensitive',
@@ -149,20 +160,39 @@ export function buildCarrierFilterFromSpec(spec: CarrierFilterSpec): Prisma.OmsO
     case 'provider':
       return effectiveProviderIs(spec.code);
     case 'sila':
-      return { AND: [effectiveProviderIs(SILA_SY_CODE), serviceIdIsCourier(spec.courierId)] };
+      return {
+        AND: [effectiveProviderIs(SILA_SY_CODE), serviceIdIsCourier(spec.courierId)],
+      };
     case 'manual':
       return {
-        AND: [
-          noActiveShipment(),
+        OR: [
+          // A live shipment booked as Manual.
           {
-            OR: [
-              orderCodeIs(MANUAL_SHIPPING_CODE),
+            outboundOrder: {
+              carrierShipments: {
+                some: {
+                  ...ACTIVE_SHIPMENT,
+                  providerCode: codeEq(MANUAL_SHIPPING_CODE),
+                },
+              },
+            },
+          },
+          {
+            AND: [
+              noActiveShipment(),
               {
-                // No provider code anywhere, but the order is marked Manual.
-                AND: [
-                  emptyText('shippingProviderCode'),
-                  { OR: [{ outboundOrderId: null }, { outboundOrder: emptyOutboundCode() }] },
-                  markedManual(),
+                OR: [
+                  orderCodeIs(MANUAL_SHIPPING_CODE),
+                  {
+                    // No provider code anywhere, but the order is marked Manual.
+                    AND: [
+                      emptyText('shippingProviderCode'),
+                      {
+                        OR: [{ outboundOrderId: null }, { outboundOrder: emptyOutboundCode() }],
+                      },
+                      markedManual(),
+                    ],
+                  },
                 ],
               },
             ],
@@ -174,12 +204,16 @@ export function buildCarrierFilterFromSpec(spec: CarrierFilterSpec): Prisma.OmsO
         AND: [
           noActiveShipment(),
           emptyText('shippingProviderCode'),
-          { OR: [{ outboundOrderId: null }, { outboundOrder: emptyOutboundCode() }] },
+          {
+            OR: [{ outboundOrderId: null }, { outboundOrder: emptyOutboundCode() }],
+          },
           // Marked Manual is its own option.
-          { NOT: markedManual() },
+          notMarkedManual(),
           // Legacy rows with a carrier name but no provider code still have a carrier.
           emptyText('carrier'),
-          { OR: [{ outboundOrderId: null }, { outboundOrder: { OR: [{ carrier: null }, { carrier: '' }] } }] },
+          {
+            OR: [{ outboundOrderId: null }, { outboundOrder: { OR: [{ carrier: null }, { carrier: '' }] } }],
+          },
         ],
       };
     case 'any_of':
@@ -188,7 +222,11 @@ export function buildCarrierFilterFromSpec(spec: CarrierFilterSpec): Prisma.OmsO
       return {
         OR: [
           { carrier: { contains: spec.text, mode: 'insensitive' } },
-          { outboundOrder: { carrier: { contains: spec.text, mode: 'insensitive' } } },
+          {
+            outboundOrder: {
+              carrier: { contains: spec.text, mode: 'insensitive' },
+            },
+          },
         ],
       };
   }
@@ -199,7 +237,36 @@ function markedManual(): Prisma.OmsOrderWhereInput {
   return {
     OR: [
       { shippingMethod: 'manual' as any },
-      { AND: [{ shippingMethod: null }, { outboundOrder: { shippingMethod: 'manual' as any } }] },
+      {
+        AND: [{ shippingMethod: null }, { outboundOrder: { shippingMethod: 'manual' as any } }],
+      },
+    ],
+  };
+}
+
+/**
+ * The opposite of markedManual(), written without NOT: in SQL, NOT over a NULL column is NULL, so
+ * `NOT (shipping_method = 'manual')` silently drops every order whose method is empty.
+ */
+function notMarkedManual(): Prisma.OmsOrderWhereInput {
+  return {
+    OR: [
+      { shippingMethod: 'carrier' as any },
+      {
+        AND: [
+          { shippingMethod: null },
+          {
+            OR: [
+              { outboundOrderId: null },
+              {
+                outboundOrder: {
+                  OR: [{ shippingMethod: null }, { shippingMethod: 'carrier' as any }],
+                },
+              },
+            ],
+          },
+        ],
+      },
     ],
   };
 }
@@ -235,11 +302,20 @@ export function buildCarrierFilterOptions(
     options.push({ value: `provider:${code}`, label: p.name, labelAr: p.name });
     if (code === SILA_SY_CODE) {
       for (const c of couriers) {
-        options.push({ value: `sila:${c.id}`, label: c.name, labelAr: c.name, indent: true });
+        options.push({
+          value: `sila:${c.id}`,
+          label: c.name,
+          labelAr: c.name,
+          indent: true,
+        });
       }
     }
   }
   options.push({ value: 'manual', label: 'Manual', labelAr: 'يدوي' });
-  options.push({ value: 'none', label: 'No carrier yet', labelAr: 'بدون شركة شحن بعد' });
+  options.push({
+    value: 'none',
+    label: 'No carrier yet',
+    labelAr: 'بدون شركة شحن بعد',
+  });
   return options;
 }

@@ -88,8 +88,8 @@ describe('appendOmsOrderFieldFilters', () => {
     const { andParts } = run({ carrier: 'Babel Express' });
     expect(andParts).toHaveLength(1);
     const text = JSON.stringify(andParts[0]);
-    expect(text).toContain('"providerCode":"BABEL_EXPRESS"');
-    expect(text).toContain('"shippingProviderCode":"BABEL_EXPRESS"');
+    expect(text).toContain('"providerCode":{"equals":"BABEL_EXPRESS","mode":"insensitive"}');
+    expect(text).toContain('"shippingProviderCode":{"equals":"BABEL_EXPRESS","mode":"insensitive"}');
     // no free-text match on the stored carrier name (that caused other carriers to show up)
     expect(text).not.toContain('contains');
   });
