@@ -1,17 +1,27 @@
 import { useState } from 'react';
+
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Alert, Badge, Button, Card, Input, Modal, Skeleton } from '@ds';
 
 import { AdminListPageShell } from '../../components/AdminListPageShell';
 import { FinanceNav } from '../../components/finance/FinanceNav';
 import { FinanceApi, type CarrierCostRow } from '../../api/finance';
+import { useAppliedFilters } from '../../hooks/useAppliedFilters';
+
+const CARRIER_COST_FILTERS: { search: string; providerCode: string; paidStatus: 'all' | 'paid' | 'unpaid'; page: number } = {
+  search: '',
+  providerCode: '',
+  paidStatus: 'all',
+  page: 1,
+};
 
 export function CarrierCostsPage() {
   const qc = useQueryClient();
-  const [search, setSearch] = useState('');
-  const [providerCode, setProviderCode] = useState('');
-  const [paidStatus, setPaidStatus] = useState<'all' | 'paid' | 'unpaid'>('all');
-  const [page, setPage] = useState(1);
+  const { filters, setFilter, reset } = useAppliedFilters(CARRIER_COST_FILTERS);
+  const { search, providerCode, paidStatus, page } = filters;
+  const setSearch = (v: string) => setFilter({ search: v });
+  const setProviderCode = (v: string) => setFilter({ providerCode: v });
+  const setPaidStatus = (v: 'all' | 'paid' | 'unpaid') => setFilter({ paidStatus: v });
 
   // Mark Paid Modal
   const [payRecord, setPayRecord] = useState<CarrierCostRow | null>(null);
@@ -70,7 +80,6 @@ export function CarrierCostsPage() {
               value={search}
               onChange={(e) => {
                 setSearch(e.target.value);
-                setPage(1);
               }}
             />
           </div>
@@ -81,7 +90,6 @@ export function CarrierCostsPage() {
               value={providerCode}
               onChange={(e) => {
                 setProviderCode(e.target.value);
-                setPage(1);
               }}
               className="w-full rounded border border-border-subtle bg-bg-surface px-3 py-2 text-sm text-text-strong"
             >
@@ -97,8 +105,7 @@ export function CarrierCostsPage() {
             <select
               value={paidStatus}
               onChange={(e) => {
-                setPaidStatus(e.target.value as any);
-                setPage(1);
+                setPaidStatus(e.target.value as 'all' | 'paid' | 'unpaid');
               }}
               className="w-full rounded border border-border-subtle bg-bg-surface px-3 py-2 text-sm text-text-strong"
             >
@@ -108,7 +115,10 @@ export function CarrierCostsPage() {
             </select>
           </div>
 
-          <div className="flex items-end justify-end">
+          <div className="flex items-end justify-end gap-3">
+            <Button variant="secondary" size="sm" data-testid="reset-filters" onClick={reset}>
+              Reset filters
+            </Button>
             <span className="text-xs text-text-muted">
               Total: {data?.total ?? 0} shipments
             </span>

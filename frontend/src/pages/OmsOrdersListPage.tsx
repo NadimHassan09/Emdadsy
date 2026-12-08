@@ -54,6 +54,7 @@ import {
   useChunkedServerPagination,
 } from '../hooks/useChunkedServerPagination';
 import { useFilters } from '../hooks/useFilters';
+import { useGroupBy } from '../hooks/useGroupBy';
 import { companyFilterComboboxOptions } from '../lib/company-filter-options';
 import { showPermanentDelete } from '../lib/oms-order-delete';
 import { DeleteOrderPermanentlyModal } from '../components/oms/DeleteOrderPermanentlyModal';
@@ -408,7 +409,7 @@ export function OmsOrdersListPage() {
   // Codes scanned for search accumulate so many orders can be listed together and worked on.
   const [scannedCodes, setScannedCodes] = useState<string[]>([]);
   // Owner 2026-12-07: nested group-by levels, outermost first.
-  const [groupLevels, setGroupLevels] = useState<OmsGroupKey[]>([]);
+  const [groupLevels, setGroupLevels] = useGroupBy<OmsGroupKey[]>([]);
   const [statusScan, setStatusScan] = useState<null | OmsQrStatusAction>(null);
   const [exporting, setExporting] = useState(false);
   const [waybillOrderId, setWaybillOrderId] = useState<string | null>(null);
