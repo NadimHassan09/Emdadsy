@@ -5,6 +5,7 @@ import { OmsApi } from '../../api/oms';
 import { OMS_ORDER_DELETE_REASON_MIN } from '../../lib/oms-order-delete';
 import { Button } from '../Button';
 import { Modal } from '../Modal';
+import { isArabicUi } from '../../lib/ui-text';
 
 export interface DeleteOrderPermanentlyModalProps {
   open: boolean;
@@ -24,7 +25,7 @@ export function DeleteOrderPermanentlyModal({
   order,
   onClose,
   onDeleted,
-  isArabic = false,
+  isArabic = isArabicUi(),
 }: DeleteOrderPermanentlyModalProps) {
   const t = (en: string, ar: string) => (isArabic ? ar : en);
   const [reason, setReason] = useState('');
@@ -105,18 +106,18 @@ export function DeleteOrderPermanentlyModal({
       <div className="space-y-3 text-sm" data-testid="delete-permanently-dialog">
         {check.isLoading ? <p>{t('Checking whether this order can be deleted…', 'جارٍ التحقق من إمكانية حذف الطلب…')}</p> : null}
         {check.isError ? (
-          <p role="alert" className="text-red-700">
+          <p role="alert" className="text-status-error-fg">
             {(check.error as Error).message}
           </p>
         ) : null}
         {error ? (
-          <p role="alert" className="text-red-700">
+          <p role="alert" className="text-status-error-fg">
             {error}
           </p>
         ) : null}
 
         {check.data && !check.data.allowedRole ? (
-          <p role="alert" className="text-red-700">
+          <p role="alert" className="text-status-error-fg">
             {t(
               'Only a super admin or a warehouse manager can delete an order permanently.',
               'الحذف النهائي متاح فقط لمدير النظام أو مدير المخزن.',
@@ -125,7 +126,7 @@ export function DeleteOrderPermanentlyModal({
         ) : null}
 
         {blockers.length > 0 ? (
-          <div role="alert" data-testid="delete-permanently-blockers" className="rounded border border-red-200 bg-red-50 p-3 text-red-800">
+          <div role="alert" data-testid="delete-permanently-blockers" className="rounded border border-status-error-border bg-status-error-bg p-3 text-status-error-fg">
             <p className="font-medium">{t('This order cannot be deleted:', 'لا يمكن حذف هذا الطلب:')}</p>
             <ul className="mt-1 list-disc ps-5">
               {blockers.map((b) => (
@@ -157,7 +158,7 @@ export function DeleteOrderPermanentlyModal({
               />
             </label>
             {!reasonOk && reason.length > 0 ? (
-              <p className="text-red-700">
+              <p className="text-status-error-fg">
                 {t(
                   `Write at least ${OMS_ORDER_DELETE_REASON_MIN} characters.`,
                   `اكتب ${OMS_ORDER_DELETE_REASON_MIN} أحرف على الأقل.`,

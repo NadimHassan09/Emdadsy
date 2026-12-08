@@ -1,6 +1,21 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { FormEvent, useEffect, useMemo, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
+
+import {
+  DataTable,
+  EmptyState,
+  FilterBar,
+  Page,
+  PageHead,
+  Select as DsSelect,
+  Sheet,
+  StatusPill,
+  Button as DsButton,
+  type DataColumn,
+  type FilterChip,
+  type RowMenuItem,
+} from '@ds5';
 
 import {
   CreateWarehouseInput,
@@ -10,12 +25,8 @@ import {
   WarehousesApi,
 } from '../api/warehouses';
 import { useAuth } from '../auth/AuthContext';
-import { AdminListPageShell } from '../components/AdminListPageShell';
 import { Button } from '../components/Button';
 import { ConfirmModal } from '../components/ConfirmModal';
-import { Column, DataTable } from '../components/DataTable';
-import { FilterCheckboxField } from '../components/FilterCheckboxField';
-import { FilterPanel } from '../components/FilterPanel';
 import { Modal } from '../components/Modal';
 import { SelectField } from '../components/SelectField';
 import { TextField } from '../components/TextField';
@@ -23,7 +34,7 @@ import { useToast } from '../components/ToastProvider';
 import { QK } from '../constants/query-keys';
 import { useFilters } from '../hooks/useFilters';
 import { COUNTRIES, OTHER_COUNTRY } from '../lib/geography';
-import { Badge } from '@ds';
+import { tr } from '../lib/ui-text';
 
 type StatusFilter = '' | WarehouseStatus;
 
@@ -59,8 +70,16 @@ export function WarehousesPage() {
   const { user } = useAuth();
   const canMutate = user?.role === 'super_admin' || user?.role === 'wh_manager';
 
-  const { draftFilters, appliedFilters, setDraft, applyFilters, resetFilters } =
+  const { draftFilters, appliedFilters, setDraft, applyFilters, applyPatch, resetFilters } =
     useFilters<ListFilters>(INITIAL_FILTERS);
+  const [moreOpen, setMoreOpen] = useState(false);
+
+  // Design system v5: filters apply on change; typed values settle for a moment first.
+  useEffect(() => {
+    if (JSON.stringify(draftFilters) === JSON.stringify(appliedFilters)) return;
+    const id = window.setTimeout(() => applyFilters(), 350);
+    return () => window.clearTimeout(id);
+  }, [draftFilters, appliedFilters, applyFilters]);
 
   const [openCreate, setOpenCreate] = useState(false);
   const [editWh, setEditWh] = useState<Warehouse | null>(null);
@@ -86,7 +105,7 @@ export function WarehousesPage() {
   const createMut = useMutation({
     mutationFn: WarehousesApi.create,
     onSuccess: (wh) => {
-      toast.success('Warehouse created. Opening locations so you can add zones/bins.');
+      toast.success(tr('Warehouse created. Opening locations so you can add zones/bins.', 'تم إنشاء المستودع. جارٍ فتح المواقع لإضافة المناطق والخانات.'));
       qc.invalidateQueries({ queryKey: QK.warehouses });
       setOpenCreate(false);
       // B5: after creating a warehouse, take the operator straight to location setup.
@@ -99,7 +118,7 @@ export function WarehousesPage() {
     mutationFn: ({ id, status }: { id: string; status: WarehouseStatus }) =>
       WarehousesApi.setStatus(id, status),
     onSuccess: (wh) => {
-      toast.success(`Warehouse ${wh.code} marked ${wh.status}.`);
+      toast.success(tr(`Warehouse ${wh.code} marked ${wh.status}.`, `تم تغيير حالة المستودع ${wh.code} إلى ${wh.status === 'active' ? 'نشط' : 'غير نشط'}.`));
       qc.invalidateQueries({ queryKey: QK.warehouses });
     },
     onError: (err: Error) => toast.error(err.message),
@@ -109,7 +128,7 @@ export function WarehousesPage() {
     mutationFn: ({ id, input }: { id: string; input: UpdateWarehouseInput }) =>
       WarehousesApi.update(id, input),
     onSuccess: () => {
-      toast.success('Warehouse updated.');
+      toast.success(tr('Warehouse updated.', 'تم تحديث المستودع.'));
       qc.invalidateQueries({ queryKey: QK.warehouses });
       setEditWh(null);
     },
@@ -119,121 +138,129 @@ export function WarehousesPage() {
   const deactivateMut = useMutation({
     mutationFn: (id: string) => WarehousesApi.deactivate(id),
     onSuccess: (wh) => {
-      toast.success(`Warehouse ${wh.code} deactivated.`);
+      toast.success(tr(`Warehouse ${wh.code} deactivated.`, `تم إلغاء تفعيل المستودع ${wh.code}.`));
       qc.invalidateQueries({ queryKey: QK.warehouses });
       setDeactivateWh(null);
     },
     onError: (err: Error) => toast.error(err.message),
   });
 
-  const columns: Column<Warehouse>[] = [
-    { header: 'Code', accessor: (w) => <span className="font-mono">{w.code}</span>, width: '120px' },
-    { header: 'Name', accessor: (w) => w.name },
-    { header: 'City', accessor: (w) => w.city ?? '—', width: '160px' },
-    { header: 'Country', accessor: (w) => w.country, width: '90px' },
+  const columns: DataColumn<Warehouse>[] = [
+    { key: 'code', label: tr('Code', 'الرمز'), render: (w) => <span className="ed-mono ed-strong">{w.code}</span> },
+    { key: 'name', label: tr('Name', 'الاسم'), render: (w) => <b>{w.name}</b> },
+    { key: 'city', label: tr('City', 'المدينة'), render: (w) => w.city ?? '—' },
+    { key: 'country', label: tr('Country', 'الدولة'), render: (w) => w.country },
     {
-      header: 'Status',
-      accessor: (w) => (
-        <Badge tone={w.status === 'active' ? 'success' : 'neutral'} size="xs">
-          {w.status}
-        </Badge>
-      ),
-      width: '110px',
-    },
-    {
-      header: 'Actions',
-      accessor: (w) => (
-        <div className="flex flex-wrap gap-1">
-          <Link to={`/locations/${w.id}`}>
-            <Button size="sm" variant="secondary">
-              Locations
-            </Button>
-          </Link>
-          {canMutate ? (
-            <>
-              <Button size="sm" variant="secondary" onClick={() => setEditWh(w)}>
-                Edit
-              </Button>
-              {w.status === 'active' ? (
-                <Button size="sm" variant="secondary" onClick={() => setDeactivateWh(w)}>
-                  Deactivate
-                </Button>
-              ) : (
-                <Button
-                  size="sm"
-                  variant="primary"
-                  loading={statusMut.isPending && statusMut.variables?.id === w.id}
-                  onClick={() => statusMut.mutate({ id: w.id, status: 'active' })}
-                >
-                  Activate
-                </Button>
-              )}
-            </>
-          ) : null}
-        </div>
-      ),
-      width: '320px',
+      key: 'status',
+      label: tr('Status', 'الحالة'),
+      render: (w) => <StatusPill tone={w.status === 'active' ? 'success' : 'neutral'}>{w.status === 'active' ? tr(w.status, 'نشط') : tr(w.status, 'غير نشط')}</StatusPill>,
     },
   ];
 
-  return (
-    <AdminListPageShell
-      icon="fa-warehouse"
-      title="Warehouses"
-      subtitle="Physical warehouse sites used for inventory, locations, and order workflows."
-      actions={
-        canMutate ? (
-          <Button onClick={() => setOpenCreate(true)}>+ New warehouse</Button>
-        ) : undefined
+  const rowMenu = (w: Warehouse): RowMenuItem[] => {
+    const items: RowMenuItem[] = [
+      { key: 'locations', icon: 'map-pin', label: tr('Locations', 'المواقع'), onClick: () => navigate(`/locations/${w.id}`) },
+    ];
+    if (canMutate) {
+      items.push({ key: 'edit', icon: 'pencil', label: tr('Edit', 'تعديل'), onClick: () => setEditWh(w) });
+      if (w.status === 'active') {
+        items.push({ key: 'deactivate', icon: 'ban', danger: true, label: tr('Deactivate', 'إلغاء التفعيل'), onClick: () => setDeactivateWh(w) });
+      } else {
+        items.push({
+          key: 'activate',
+          icon: 'circle-check',
+          label: tr('Activate', 'تفعيل'),
+          disabled: statusMut.isPending && statusMut.variables?.id === w.id,
+          onClick: () => statusMut.mutate({ id: w.id, status: 'active' }),
+        });
       }
-    >
-      <FilterPanel
-        title="Warehouse filters"
-        onApply={applyFilters}
-        onReset={resetFilters}
-        loading={list.isFetching}
-        compact={
-          <TextField
-            label="Search"
-            value={draftFilters.search}
-            onChange={(e) => setDraft({ search: e.target.value })}
-            placeholder="Code, name, city, or country"
-          />
+    }
+    return items;
+  };
+
+  const chips: FilterChip[] = [];
+  if (appliedFilters.status)
+    chips.push({ key: 'status', label: tr('Status', 'الحالة'), value: appliedFilters.status === 'active' ? tr('Active', 'نشط') : tr('Inactive', 'غير نشط'), onRemove: () => applyPatch({ status: '' }) });
+  if (appliedFilters.search.trim())
+    chips.push({ key: 'search', label: tr('Search', 'بحث'), value: appliedFilters.search.trim(), onRemove: () => applyPatch({ search: '' }) });
+  if (appliedFilters.includeInactive)
+    chips.push({ key: 'inactive', label: tr('Include inactive', 'تضمين غير النشطة'), value: tr('On', 'مفعّل'), onRemove: () => applyPatch({ includeInactive: false }) });
+
+  return (
+    <Page>
+      <PageHead
+        title={tr('Warehouses', 'المستودعات')}
+        subtitle={tr('Physical warehouse sites used for inventory, locations, and order workflows.', 'مواقع المستودعات الفعلية المستخدمة للمخزون والمواقع وسير عمل الطلبات.')}
+        actions={
+          canMutate ? (
+            <DsButton variant="primary" onClick={() => setOpenCreate(true)}>
+              {tr('+ New warehouse', '+ مستودع جديد')}
+            </DsButton>
+          ) : undefined
         }
-        activeCount={[appliedFilters.search, appliedFilters.status].filter((v) => String(v).trim()).length + (appliedFilters.includeInactive ? 1 : 0)}
-      >
-        <TextField
-          label="Search"
-          value={draftFilters.search}
-          onChange={(e) => setDraft({ search: e.target.value })}
-          placeholder="Code, name, city, or country"
-        />
-        <SelectField
-          label="Status"
-          value={draftFilters.status}
-          onChange={(e) => setDraft({ status: e.target.value as StatusFilter })}
-          options={[
-            { value: '', label: 'All statuses' },
-            { value: 'active', label: 'Active' },
-            { value: 'inactive', label: 'Inactive' },
-          ]}
-        />
-        <FilterCheckboxField
-          label="Include inactive"
-          description="Include inactive in API fetch"
-          checked={draftFilters.includeInactive}
-          onChange={(includeInactive) => setDraft({ includeInactive })}
-        />
-      </FilterPanel>
+      />
+
+      <h2 className="sr-only-ed">{tr('Warehouse filters', 'مرشحات المستودعات')}</h2>
+      <FilterBar
+        search={{
+          value: draftFilters.search,
+          onChange: (v) => setDraft({ search: v }),
+          placeholder: tr('Code, name, city, or country', 'الرمز أو الاسم أو المدينة أو الدولة'),
+          label: tr('Search', 'بحث'),
+        }}
+        quick={
+          <DsSelect aria-label={tr('Status', 'الحالة')} value={draftFilters.status} onChange={(e) => setDraft({ status: e.target.value as StatusFilter })}>
+            <option value="">{tr('All statuses', 'كل الحالات')}</option>
+            <option value="active">{tr('Active', 'نشط')}</option>
+            <option value="inactive">{tr('Inactive', 'غير نشط')}</option>
+          </DsSelect>
+        }
+        moreCount={draftFilters.includeInactive ? 1 : 0}
+        onMore={() => setMoreOpen(true)}
+        chips={chips}
+        resetLabel={tr('Reset filters', 'إعادة ضبط المرشحات')}
+        onResetAll={resetFilters}
+        resultCount={list.isLoading ? null : filteredRows.length.toLocaleString('en-US')}
+      />
+
+      <p className="ed-cell-sub">
+        {tr('Operators can activate or deactivate warehouses. Deactivation requires all locations to be archived.', 'يمكن للمشغّلين تفعيل المستودعات أو إلغاء تفعيلها. يتطلب إلغاء التفعيل أرشفة جميع المواقع.')}
+      </p>
 
       <DataTable
-        description="Operators can activate or deactivate warehouses. Deactivation requires all locations to be archived."
         columns={columns}
         rows={filteredRows}
         rowKey={(w) => w.id}
+        rowLabel={(w) => w.code}
+        rowMenu={rowMenu}
         loading={list.isLoading}
-        empty="No warehouses match your filters."
+        onRowClick={(w) => navigate(`/locations/${w.id}`)}
+        empty={<EmptyState icon="warehouse" title={tr('No warehouses match your filters.', 'لا توجد مستودعات تطابق المرشحات.')} />}
       />
+
+      <Sheet
+        open={moreOpen}
+        title={tr('More filters', 'مرشحات إضافية')}
+        onClose={() => setMoreOpen(false)}
+        footer={
+          <DsButton variant="primary" onClick={() => setMoreOpen(false)}>
+            {tr('Done', 'تم')}
+          </DsButton>
+        }
+      >
+        <label style={{ display: 'flex', gap: 10, alignItems: 'flex-start', cursor: 'pointer' }}>
+          <input
+            type="checkbox"
+            className="ed-check"
+            checked={draftFilters.includeInactive}
+            onChange={(e) => setDraft({ includeInactive: e.target.checked })}
+          />
+          <span>
+            <span className="ed-cell-main">{tr('Include inactive', 'تضمين غير النشطة')}</span>
+            <span className="ed-cell-sub">{tr('Include inactive in API fetch', 'جلب المستودعات غير النشطة أيضاً')}</span>
+          </span>
+        </label>
+      </Sheet>
 
       <CreateWarehouseModal
         open={openCreate}
@@ -252,8 +279,8 @@ export function WarehousesPage() {
 
       <ConfirmModal
         open={!!deactivateWh}
-        title="Deactivate warehouse"
-        confirmLabel="Deactivate"
+        title={tr('Deactivate warehouse', 'إلغاء تفعيل المستودع')}
+        confirmLabel={tr('Deactivate', 'إلغاء التفعيل')}
         danger
         loading={deactivateMut.isPending}
         onClose={() => !deactivateMut.isPending && setDeactivateWh(null)}
@@ -261,12 +288,12 @@ export function WarehousesPage() {
       >
         {deactivateWh ? (
           <p className="text-sm text-text-body">
-            Deactivate <span className="font-mono font-semibold">{deactivateWh.code}</span> —{' '}
-            {deactivateWh.name}? This warehouse will no longer appear in default operational lists.
+            {tr('Deactivate', 'إلغاء التفعيل')} <span className="font-mono font-semibold">{deactivateWh.code}</span> —{' '}
+            {deactivateWh.name}{tr('? This warehouse will no longer appear in default operational lists.', '؟ لن يظهر هذا المستودع في القوائم التشغيلية الافتراضية.')}
           </p>
         ) : null}
       </ConfirmModal>
-    </AdminListPageShell>
+    </Page>
   );
 }
 
@@ -340,21 +367,21 @@ function CreateWarehouseModal({ open, onClose, loading, onSubmit }: CreateWareho
 
   const COUNTRY_OPTIONS = [
     ...COUNTRIES.map((c) => ({ value: c.code, label: `${c.name} (${c.code})` })),
-    { value: OTHER_COUNTRY, label: 'Other / not listed' },
+    { value: OTHER_COUNTRY, label: tr('Other / not listed', 'أخرى / غير مدرجة') },
   ];
 
   return (
     <Modal
       open={open}
       onClose={handleClose}
-      title="New warehouse"
+      title={tr('New warehouse', 'مستودع جديد')}
       footer={
         <>
           <Button type="button" variant="danger" onClick={handleClose} disabled={loading}>
-            Cancel
+            {tr('Cancel', 'إلغاء')}
           </Button>
           <Button form="create-wh" type="submit" loading={loading}>
-            Create
+            {tr('Create', 'إنشاء')}
           </Button>
         </>
       }
@@ -362,36 +389,36 @@ function CreateWarehouseModal({ open, onClose, loading, onSubmit }: CreateWareho
       <form id="create-wh" onSubmit={submit} className="space-y-3">
         <div className="grid grid-cols-[1fr_auto] items-end gap-2">
           <TextField
-            label="Code (optional)"
+            label={tr('Code (optional)', 'الرمز (اختياري)')}
             value={code}
             onChange={(e) => setCode(e.target.value)}
-            placeholder="Leave blank to auto-generate"
+            placeholder={tr('Leave blank to auto-generate', 'اتركه فارغاً للتوليد التلقائي')}
           />
           <Button type="button" size="sm" variant="secondary" loading={generating} onClick={generateCode}>
-            Generate Code
+            {tr('Generate Code', 'توليد الرمز')}
           </Button>
         </div>
-        <TextField label="Name" required value={name} onChange={(e) => setName(e.target.value)} />
+        <TextField label={tr('Name', 'الاسم')} required value={name} onChange={(e) => setName(e.target.value)} />
         <div className="grid grid-cols-2 gap-3">
           <SelectField
-            label="Country"
+            label={tr('Country', 'الدولة')}
             value={country}
             onChange={(e) => setCountry(e.target.value)}
             options={COUNTRY_OPTIONS}
           />
           {country === OTHER_COUNTRY ? (
-            <TextField label="City" value={otherCity} onChange={(e) => setOtherCity(e.target.value)} />
+            <TextField label={tr('City', 'المدينة')} value={otherCity} onChange={(e) => setOtherCity(e.target.value)} />
           ) : (
             <SelectField
-              label="City"
+              label={tr('City', 'المدينة')}
               value={city}
               onChange={(e) => setCity(e.target.value)}
               options={cityOptions.map((c) => ({ value: c, label: c }))}
-              placeholder="Select a city…"
+              placeholder={tr('Select a city…', 'اختر مدينة…')}
             />
           )}
         </div>
-        <TextField label="Address" value={address} onChange={(e) => setAddress(e.target.value)} />
+        <TextField label={tr('Address', 'العنوان')} value={address} onChange={(e) => setAddress(e.target.value)} />
       </form>
     </Modal>
   );
@@ -440,24 +467,24 @@ function EditWarehouseModal({
     <Modal
       open={open}
       onClose={() => !loading && onClose()}
-      title={`Edit ${warehouse.code}`}
+      title={tr(`Edit ${warehouse.code}`, `تعديل ${warehouse.code}`)}
       footer={
         <>
           <Button type="button" variant="danger" onClick={onClose} disabled={loading}>
-            Cancel
+            {tr('Cancel', 'إلغاء')}
           </Button>
           <Button type="submit" form="edit-wh" loading={loading}>
-            Save
+            {tr('Save', 'حفظ')}
           </Button>
         </>
       }
     >
       <form id="edit-wh" className="space-y-3" onSubmit={submit}>
-        <TextField label="Name" required value={name} onChange={(e) => setName(e.target.value)} />
-        <TextField label="Address" value={address} onChange={(e) => setAddress(e.target.value)} />
+        <TextField label={tr('Name', 'الاسم')} required value={name} onChange={(e) => setName(e.target.value)} />
+        <TextField label={tr('Address', 'العنوان')} value={address} onChange={(e) => setAddress(e.target.value)} />
         <div className="grid grid-cols-2 gap-2">
-          <TextField label="City" value={city} onChange={(e) => setCity(e.target.value)} />
-          <TextField label="Country" value={country} onChange={(e) => setCountry(e.target.value)} />
+          <TextField label={tr('City', 'المدينة')} value={city} onChange={(e) => setCity(e.target.value)} />
+          <TextField label={tr('Country', 'الدولة')} value={country} onChange={(e) => setCountry(e.target.value)} />
         </div>
       </form>
     </Modal>

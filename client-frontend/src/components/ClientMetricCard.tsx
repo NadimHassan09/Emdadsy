@@ -53,7 +53,7 @@ export function ClientMetricCard({
       <div className="flex items-start justify-between gap-2">
         <p
           className={[
-            'font-bold uppercase tracking-[0.08em]',
+            'font-semibold',
             size === 'sm' ? 'text-[9px]' : 'text-[10px]',
             emphasize ? 'text-brand-700 dark:text-brand-400' : 'text-[var(--text-muted)]',
           ].join(' ')}

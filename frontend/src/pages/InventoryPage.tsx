@@ -1,21 +1,33 @@
-import { useQuery } from '@tanstack/react-query';
-import { useMemo, useState } from 'react';
+import { useQuery, keepPreviousData } from '@tanstack/react-query';
+import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
-import { Alert, StatusCardNav, STATUS_CARD_TONES, type StatusCardItem } from '@ds';
+import {
+  Alert,
+  Button,
+  ButtonGroup,
+  DATA_TABLE_LABELS_AR,
+  DATA_TABLE_LABELS_EN,
+  DataTable,
+  EmptyState,
+  Field,
+  FilterBar,
+  IconButton,
+  Page,
+  PageHead,
+  Select,
+  Sheet,
+  StatusCards,
+  type DataColumn,
+  type FilterChip,
+  type StatusCardItem,
+} from '@ds5';
 
 import { CompaniesApi } from '../api/companies';
 import { InventoryApi, ProductStockSummaryRow } from '../api/inventory';
 import { WarehousesApi } from '../api/warehouses';
-import { AdminListPageShell } from '../components/AdminListPageShell';
 import { BarcodeImageModal } from '../components/BarcodeImageModal';
 import { BarcodeScanModal } from '../components/BarcodeScanModal';
-import { Combobox } from '../components/Combobox';
-import { Column, DataTable } from '../components/DataTable';
-import { FilterPanel } from '../components/FilterPanel';
-import { FilterScanButton } from '../components/FilterScanButton';
-import { SelectField } from '../components/SelectField';
-import { TextField } from '../components/TextField';
 import { useToast } from '../components/ToastProvider';
 import { QK } from '../constants/query-keys';
 import {
@@ -55,20 +67,17 @@ function uomLabel(uom: string) {
 
 function LastMovementCell({ row }: { row: ProductStockSummaryRow }) {
   const mv = row.lastMovement;
-  if (!mv) return <span className="text-text-faint">—</span>;
+  if (!mv) return <span className="ed-cell-sub">—</span>;
   const n = Number(mv.quantityChange);
   const cat = ledgerMovementCategory(mv.movementType);
   const up = n > 0 || cat === 'inbound' || cat === 'return';
   const down = n < 0 || cat === 'outbound';
-  const color =
-    up && !down
-      ? 'text-emerald-600 dark:text-emerald-400'
-      : down
-        ? 'text-rose-600 dark:text-rose-400'
-        : 'text-text-muted';
+  const tone = up && !down ? 'success' : down ? 'danger' : undefined;
   return (
     <span
-      className={`inline-flex items-center gap-1 font-mono text-sm font-semibold tabular-nums ${color}`}
+      className="ed-num"
+      data-tone={tone}
+      style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontWeight: 600, color: tone ? 'var(--ed-tone-fg)' : 'var(--ed-text-muted)' }}
     >
       <span aria-hidden>{n < 0 || down ? '▼' : '▲'}</span>
       {fmtSignedDelta(Number.isFinite(n) ? n : 0)}
@@ -163,6 +172,14 @@ export function InventoryPage() {
   });
 
   const [stockStatusFilter, setStockStatusFilter] = useState('');
+  const [moreOpen, setMoreOpen] = useState(false);
+
+  // Design system v5: filters apply on change; typed values settle for a moment first.
+  useEffect(() => {
+    if (JSON.stringify(draftFilters) === JSON.stringify(appliedFilters)) return;
+    const id = window.setTimeout(() => applyFilters(), 350);
+    return () => window.clearTimeout(id);
+  }, [draftFilters, appliedFilters, applyFilters]);
 
   // Owner report (2026-12-07): the cards filter on the server, so they cover the whole list. The list and
   // both exports use the same parameters, including the selected card.
@@ -176,7 +193,7 @@ export function InventoryPage() {
     [appliedFilters, appliedWarehouseId],
   );
   // The card counts come from the server for the whole filtered list (the card itself not applied).
-  const levelCountsQuery = useQuery({
+  const levelCountsQuery = useQuery({ placeholderData: keepPreviousData,
     queryKey: [...QK.inventoryStockByProduct, 'level-counts', baseParams],
     queryFn: () => InventoryApi.stockByProductSummary({ ...baseParams, limit: 1, offset: 0 }),
     enabled: warehouseList.ready,
@@ -204,30 +221,10 @@ export function InventoryPage() {
 
   const stockStatusItems: StatusCardItem[] = useMemo(
     () => [
-      {
-        value: '',
-        label: t('All inventory', 'كل المخزون'),
-        count: stockStatusTotals.all,
-        ...STATUS_CARD_TONES.slate,
-      },
-      {
-        value: 'in_stock',
-        label: t('In stock', 'متوفر'),
-        count: stockStatusTotals.inStock,
-        ...STATUS_CARD_TONES.emerald,
-      },
-      {
-        value: 'low_stock',
-        label: t('Low stock', 'مخزون منخفض'),
-        count: stockStatusTotals.lowStock,
-        ...STATUS_CARD_TONES.amber,
-      },
-      {
-        value: 'out_of_stock',
-        label: t('Out of stock', 'نفد المخزون'),
-        count: stockStatusTotals.outOfStock,
-        ...STATUS_CARD_TONES.rose,
-      },
+      { value: '', label: t('All inventory', 'كل المخزون'), count: stockStatusTotals.all, tone: 'neutral', icon: 'boxes' },
+      { value: 'in_stock', label: t('In stock', 'متوفر'), count: stockStatusTotals.inStock, tone: 'success', icon: 'circle-check' },
+      { value: 'low_stock', label: t('Low stock', 'مخزون منخفض'), count: stockStatusTotals.lowStock, tone: 'warning', icon: 'alert' },
+      { value: 'out_of_stock', label: t('Out of stock', 'نفد المخزون'), count: stockStatusTotals.outOfStock, tone: 'danger', icon: 'ban' },
     ],
     [stockStatusTotals, isArabic],
   );
@@ -235,250 +232,238 @@ export function InventoryPage() {
   // The server already filtered by the selected card.
   const displayedRows = pagination.rows;
 
-  const summaryColumns: Column<ProductStockSummaryRow>[] = useMemo(
-    () => [
-      {
-        header: t('Product', 'المنتج'),
-        accessor: (r) => <span className="font-medium text-text-strong">{r.product.name}</span>,
-        width: '240px',
-      },
-      {
-        header: t('Client', 'العميل'),
-        accessor: (r) => r.client.name,
-        width: '160px',
-      },
-      {
-        header: t('SKU', 'رمز الصنف'),
-        accessor: (r) => <span className="font-mono text-xs">{r.product.sku}</span>,
-        width: '140px',
-      },
-      {
-        header: t('Barcode', 'الباركود'),
-        width: '90px',
-        accessor: (r) =>
-          r.product.barcode ? (
-            <button
-              type="button"
-              className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-border text-text-muted transition hover:bg-surface-hover hover:text-brand-700 dark:hover:text-brand-400"
-              title={t('Show barcode', 'عرض الباركود')}
-              aria-label={t('Show barcode', 'عرض الباركود')}
-              onClick={(e) => {
-                e.stopPropagation();
-                setBarcodePreview({ value: r.product.barcode!, name: r.product.name });
-              }}
-            >
-              <i className="fa-solid fa-barcode text-base" aria-hidden="true" />
-            </button>
-          ) : (
-            <span className="text-text-faint">—</span>
-          ),
-      },
-      {
-        header: t('Available stock', 'المخزون المتاح'),
-        accessor: (r) => (
-          <span className="block text-right font-mono text-base font-bold tabular-nums text-text-strong">
-            {fmtQty(r.available ?? '0')}
+  const summaryColumns: DataColumn<ProductStockSummaryRow>[] = [
+    { key: 'product', label: t('Product', 'المنتج'), render: (r) => <b>{r.product.name}</b> },
+    { key: 'client', label: t('Client', 'العميل'), render: (r) => r.client.name },
+    { key: 'sku', label: t('SKU', 'رمز الصنف'), render: (r) => <span className="ed-mono">{r.product.sku}</span> },
+    {
+      key: 'barcode',
+      label: t('Barcode', 'الباركود'),
+      shrink: true,
+      render: (r) =>
+        r.product.barcode ? (
+          <span onClick={(e) => e.stopPropagation()}>
+            <IconButton
+              icon="qr"
+              size="sm"
+              outline
+              label={t('Show barcode', 'عرض الباركود')}
+              onClick={() => setBarcodePreview({ value: r.product.barcode!, name: r.product.name })}
+            />
           </span>
+        ) : (
+          <span className="ed-cell-sub">—</span>
         ),
-        width: '140px',
-        className: 'text-right',
-      },
-      {
-        header: t('Last movement', 'آخر حركة'),
-        accessor: (r) => <LastMovementCell row={r} />,
-        width: '130px',
-      },
-      {
-        header: t('Unit', 'الوحدة'),
-        accessor: (r) => <span className="text-text-body">{uomLabel(r.product.uom)}</span>,
-        width: '100px',
-      },
-    ],
-    [isArabic],
-  );
+    },
+    {
+      key: 'available',
+      label: t('Available stock', 'المخزون المتاح'),
+      align: 'right',
+      render: (r) => <b className="ed-num">{fmtQty(r.available ?? '0')}</b>,
+    },
+    { key: 'last', label: t('Last movement', 'آخر حركة'), render: (r) => <LastMovementCell row={r} /> },
+    { key: 'unit', label: t('Unit', 'الوحدة'), render: (r) => uomLabel(r.product.uom) },
+  ];
+
+  const companyList = companies.data ?? [];
+  const chips: FilterChip[] = [];
+  if (appliedWarehouseId)
+    chips.push({
+      key: 'warehouse',
+      label: t('Warehouse', 'المستودع'),
+      value: warehouseOptions.find((o) => o.value === appliedWarehouseId)?.label ?? appliedWarehouseId,
+      onRemove: () => applyPatch({ warehouseId: '' }),
+    });
+  if (appliedFilters.companyId)
+    chips.push({
+      key: 'client',
+      label: t('Client', 'العميل'),
+      value: companyList.find((c) => c.id === appliedFilters.companyId)?.name ?? appliedFilters.companyId,
+      onRemove: () => applyPatch({ companyId: '' }),
+    });
+  if (appliedFilters.searchQuery.trim())
+    chips.push({
+      key: 'search',
+      label: searchCategoryOptions.find((o) => o.value === appliedFilters.searchCategory)?.label ?? t('Search', 'بحث'),
+      value: appliedFilters.searchQuery.trim(),
+      onRemove: () => applyPatch({ searchQuery: '' }),
+    });
+  if (stockStatusFilter)
+    chips.push({
+      key: 'level',
+      label: t('Stock level', 'مستوى المخزون'),
+      value: stockStatusItems.find((i) => i.value === stockStatusFilter)?.label as string,
+      onRemove: () => setStockStatusFilter(''),
+    });
 
   return (
-    <AdminListPageShell
-      icon="fa-boxes-stacked"
-      title={t('Inventory', 'المخزون')}
-      subtitle={t(
-        'Browse products and open details for stock history.',
-        'تصفح المنتجات وافتح التفاصيل لسجل المخزون.',
-      )}
-      isArabic={isArabic}
-      actions={
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            className="inline-flex items-center gap-2 rounded-md border border-border bg-bg-surface px-3 py-2 text-sm font-semibold text-text-strong transition hover:bg-surface-hover disabled:opacity-50"
-            disabled={!!exportingKind || !warehouseList.ready}
-            onClick={() => void downloadStockExport('xlsx')}
-          >
-            <i
-              className={`fa-solid ${exportingKind === 'xlsx' ? 'fa-spinner fa-spin' : 'fa-file-excel'} text-xs text-status-success-fg`}
-              aria-hidden
-            />
-            {exportingKind === 'xlsx'
-              ? t('Exporting…', 'جاري التصدير…')
-              : t('Export Excel', 'تصدير إكسل')}
-          </button>
-          <button
-            type="button"
-            className="inline-flex items-center gap-2 rounded-md border border-border bg-bg-surface px-3 py-2 text-sm font-semibold text-text-strong transition hover:bg-surface-hover disabled:opacity-50"
-            disabled={!!exportingKind || !warehouseList.ready}
-            onClick={() => void downloadStockExport('csv')}
-          >
-            <i
-              className={`fa-solid ${exportingKind === 'csv' ? 'fa-spinner fa-spin' : 'fa-file-csv'} text-xs`}
-              aria-hidden
-            />
-            {exportingKind === 'csv'
-              ? t('Exporting…', 'جاري التصدير…')
-              : t('Export CSV', 'تصدير CSV')}
-          </button>
-        </div>
-      }
-    >
+    <Page>
+      <PageHead
+        title={t('Inventory', 'المخزون')}
+        subtitle={t('Browse products and open details for stock history.', 'تصفح المنتجات وافتح التفاصيل لسجل المخزون.')}
+        actions={
+          <ButtonGroup label={t('Export', 'تصدير')}>
+            <Button
+              icon="download"
+              tone="success"
+              disabled={!!exportingKind || !warehouseList.ready}
+              onClick={() => void downloadStockExport('xlsx')}
+            >
+              {exportingKind === 'xlsx' ? t('Exporting…', 'جاري التصدير…') : t('Export Excel', 'تصدير إكسل')}
+            </Button>
+            <Button
+              icon="file-text"
+              tone="neutral"
+              disabled={!!exportingKind || !warehouseList.ready}
+              onClick={() => void downloadStockExport('csv')}
+            >
+              {exportingKind === 'csv' ? t('Exporting…', 'جاري التصدير…') : t('Export CSV', 'تصدير CSV')}
+            </Button>
+          </ButtonGroup>
+        }
+      />
+
       {warehouseList.noWarehouses && (
-        <Alert
-          variant="warning"
-          title={t('Warehouse not configured', 'المستودع غير محدد')}
-          description={t(
+        <Alert tone="warning" title={t('Warehouse not configured', 'المستودع غير محدد')}>
+          {t(
             'No default warehouse is set. Contact your administrator to configure warehouse settings.',
             'لم يتم تحديد مستودع افتراضي. تواصل مع المسؤول لتهيئة إعدادات المستودع.',
           )}
-          className="mb-4"
-        />
+        </Alert>
       )}
 
       {warehouseList.failed && (
-        <Alert
-          variant="warning"
-          title={t('Warehouses could not be loaded', 'تعذّر تحميل المستودعات')}
-          description={t(
-            'Showing stock from all warehouses. The warehouse filter is unavailable until the list loads.',
-            'يُعرض مخزون كل المستودعات. فلتر المستودع غير متاح حتى يتم تحميل القائمة.',
-          )}
-          className="mb-4"
-        >
-          <Alert.Action onClick={() => void warehousesQuery.refetch()}>
+        <Alert tone="warning" title={t('Warehouses could not be loaded', 'تعذّر تحميل المستودعات')}>
+          <p style={{ margin: '0 0 8px' }}>
+            {t(
+              'Showing stock from all warehouses. The warehouse filter is unavailable until the list loads.',
+              'يُعرض مخزون كل المستودعات. فلتر المستودع غير متاح حتى يتم تحميل القائمة.',
+            )}
+          </p>
+          <Button size="sm" onClick={() => void warehousesQuery.refetch()}>
             {t('Retry', 'إعادة المحاولة')}
-          </Alert.Action>
+          </Button>
         </Alert>
       )}
 
       {pagination.isError && (
-        <Alert
-          variant="error"
-          title={t('Failed to load inventory', 'فشل تحميل المخزون')}
-          description={t(
-            'There was a problem retrieving inventory data. Check your connection and try again.',
-            'حدثت مشكلة في جلب بيانات المخزون. تحقق من اتصالك وأعد المحاولة.',
-          )}
-          className="mb-4"
-        >
-          <Alert.Action onClick={() => pagination.refetch()}>
+        <Alert tone="danger" title={t('Failed to load inventory', 'فشل تحميل المخزون')}>
+          <p style={{ margin: '0 0 8px' }}>
+            {t(
+              'There was a problem retrieving inventory data. Check your connection and try again.',
+              'حدثت مشكلة في جلب بيانات المخزون. تحقق من اتصالك وأعد المحاولة.',
+            )}
+          </p>
+          <Button size="sm" onClick={() => pagination.refetch()}>
             {t('Retry', 'إعادة المحاولة')}
-          </Alert.Action>
+          </Button>
         </Alert>
       )}
 
-      <div className="mb-4">
-        <StatusCardNav
-          items={stockStatusItems}
-          value={stockStatusFilter}
-          onChange={(val) => setStockStatusFilter(val)}
-        />
-      </div>
+      <StatusCards
+        label={t('Stock level', 'مستوى المخزون')}
+        items={stockStatusItems}
+        value={stockStatusFilter}
+        onChange={(val) => setStockStatusFilter(val)}
+      />
 
-      <FilterPanel
-        title={t('Inventory filters', 'فلاتر المخزون')}
-        onApply={applyFilters}
-        onReset={resetFilters}
-        loading={pagination.isFetching}
-        applyLabel={t('Apply filters', 'تطبيق الفلاتر')}
-        resetLabel={t('Reset filters', 'إعادة تعيين الفلاتر')}
-        compact={
-          <TextField
-            label={t('Search', 'بحث')}
-            value={draftFilters.searchQuery}
-            onChange={(e) => setDraft({ searchQuery: e.target.value })}
-            placeholder={t('Contains…', 'يحتوي على…')}
-            className={draftFilters.searchCategory !== 'name' ? 'font-mono' : undefined}
-          />
+      <FilterBar
+        search={{
+          value: draftFilters.searchQuery,
+          onChange: (v) => setDraft({ searchQuery: v }),
+          placeholder: t('Contains…', 'يحتوي على…'),
+          label: t('Search', 'بحث'),
+        }}
+        quick={
+          <>
+            <Select
+              aria-label={t('Warehouse', 'المستودع')}
+              name="warehouseId"
+              value={draftWarehouseId}
+              onChange={(e) => setDraft({ warehouseId: e.target.value })}
+            >
+              {warehouseOptions.map((o) => (
+                <option key={o.value} value={o.value}>
+                  {o.label}
+                </option>
+              ))}
+            </Select>
+            <Select
+              aria-label={t('Client', 'العميل')}
+              value={draftFilters.companyId}
+              onChange={(e) => setDraft({ companyId: e.target.value })}
+            >
+              <option value="">{t('All clients', 'كل العملاء')}</option>
+              {companyList.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                </option>
+              ))}
+            </Select>
+          </>
         }
-        activeCount={[appliedFilters.searchQuery, appliedFilters.companyId, appliedWarehouseId].filter((v) => String(v).trim()).length}
-        advancedLabel={t('Advanced Filtering', 'تصفية متقدمة')}
-        collapseLabel={t('Collapsed', 'إخفاء')}
-      >
-        <SelectField
-          label={t('Warehouse', 'المستودع')}
-          name="warehouseId"
-          value={draftWarehouseId}
-          onChange={(e) => setDraft({ warehouseId: e.target.value })}
-          options={warehouseOptions}
-        />
-        <TextField
-          label={t('Search', 'بحث')}
-          value={draftFilters.searchQuery}
-          onChange={(e) => setDraft({ searchQuery: e.target.value })}
-          placeholder={t('Contains…', 'يحتوي على…')}
-          className={draftFilters.searchCategory !== 'name' ? 'font-mono' : undefined}
-        />
-        <SelectField
-          label={t('Search by', 'البحث حسب')}
-          name="searchCategory"
-          value={draftFilters.searchCategory}
-          onChange={(e) =>
-            setDraft({ searchCategory: e.target.value as InventorySearchCategory })
-          }
-          options={searchCategoryOptions}
-        />
-        <FilterScanButton
-          label={t('Barcode', 'الباركود')}
-          onClick={() => setScanOpen(true)}
-          title={t('Scan a barcode with the device camera', 'امسح باركود باستخدام كاميرا الجهاز')}
-          ariaLabel={t('Scan barcode', 'مسح الباركود')}
-        />
-        <Combobox
-          label={t('Client', 'العميل')}
-          value={draftFilters.companyId}
-          onChange={(v) => setDraft({ companyId: v })}
-          options={[
-            { value: '', label: t('All clients', 'كل العملاء') },
-            ...(companies.data ?? []).map((c) => ({
-              value: c.id,
-              label: c.name,
-              hint: c.contactEmail,
-            })),
-          ]}
-          placeholder={t('All clients', 'كل العملاء')}
-        />
-      </FilterPanel>
+        moreLabel={t('More filters', 'فلاتر أخرى')}
+        moreCount={draftFilters.searchCategory !== 'name' ? 1 : 0}
+        onMore={() => setMoreOpen(true)}
+        right={
+          <Button
+            icon="qr"
+            tone="info"
+            onClick={() => setScanOpen(true)}
+            title={t('Scan a barcode with the device camera', 'امسح باركود باستخدام كاميرا الجهاز')}
+            aria-label={t('Scan barcode', 'مسح الباركود')}
+          >
+            {t('Barcode', 'الباركود')}
+          </Button>
+        }
+        chips={chips}
+        resetLabel={t('Reset filters', 'إعادة تعيين الفلاتر')}
+        onResetAll={() => {
+          resetFilters();
+          setStockStatusFilter('');
+        }}
+        removeLabel={(l) => t(`Remove ${l} filter`, `إزالة فلتر ${l}`)}
+        resultCount={pagination.isInitialLoading ? null : t(`${pagination.total.toLocaleString('en-US')} products`, `${pagination.total.toLocaleString('en-US')} منتج`)}
+      />
 
       <DataTable
         columns={summaryColumns}
         rows={displayedRows}
         rowKey={(r) => r.productId}
+        rowLabel={(r) => r.product.name}
         loading={pagination.isInitialLoading || !warehouseList.ready}
-        empty="No on-hand stock matches the current filters."
+        empty={<EmptyState icon="boxes" title="No on-hand stock matches the current filters." />}
         onRowClick={(r) => navigate(`/inventory/product/${r.productId}`)}
-        serverPagination={pagination.serverPagination}
-        labels={{
-          rowsSuffix: t('rows', 'صف'),
-          resultsSuffix: t('results', 'نتيجة'),
-          ofWord: t('of', 'من'),
-          previous: t('Previous', 'السابق'),
-          next: t('Next', 'التالي'),
-          rowsPerPageAria: t('Rows per page', 'عدد الصفوف لكل صفحة'),
-        }}
+        pager={pagination.serverPagination}
+        labels={isArabic ? DATA_TABLE_LABELS_AR : DATA_TABLE_LABELS_EN}
       />
 
-      <p className="mt-3 text-xs text-text-muted">
-        {pagination.total > 0
-          ? `${pagination.total} product${pagination.total === 1 ? '' : 's'} with stock`
-          : ''}
-      </p>
+      <Sheet
+        open={moreOpen}
+        title={t('More filters', 'فلاتر أخرى')}
+        onClose={() => setMoreOpen(false)}
+        closeLabel={t('Close', 'إغلاق')}
+        footer={
+          <Button variant="primary" onClick={() => setMoreOpen(false)}>
+            {t('Done', 'تم')}
+          </Button>
+        }
+      >
+        <Field label={t('Search by', 'البحث حسب')} htmlFor="inv-search-by">
+          <Select
+            id="inv-search-by"
+            name="searchCategory"
+            value={draftFilters.searchCategory}
+            onChange={(e) => setDraft({ searchCategory: e.target.value as InventorySearchCategory })}
+          >
+            {searchCategoryOptions.map((o) => (
+              <option key={o.value} value={o.value}>
+                {o.label}
+              </option>
+            ))}
+          </Select>
+        </Field>
+      </Sheet>
 
       <BarcodeImageModal
         open={!!barcodePreview}
@@ -498,6 +483,6 @@ export function InventoryPage() {
         }}
         onCameraError={(msg) => toast.error(msg)}
       />
-    </AdminListPageShell>
+    </Page>
   );
 }

@@ -1,6 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { FormEvent, useEffect, useMemo, useState } from 'react';
 
+import { StatusPill } from '@ds5';
+
 import { UsersApi, type UserListRow } from '../../api/users';
 import { WarehousesApi } from '../../api/warehouses';
 import { WorkersApi } from '../../api/workers';
@@ -22,6 +24,8 @@ type Props = {
   t: (en: string, ar: string) => string;
   compact?: boolean;
 };
+
+const ROLE_AR: Record<string, string> = { receiver: 'مستلم', picker: 'ملتقط', packer: 'مغلّف', qa: 'ضبط الجودة', dispatcher: 'مرسل الشحنات' };
 
 export function WorkerProfilePanel({ user, t, compact = false }: Props) {
   const toast = useToast();
@@ -124,17 +128,11 @@ export function WorkerProfilePanel({ user, t, compact = false }: Props) {
             )}
           </p>
         </div>
-        <span
-          className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ring-1 ring-inset ${
-            statusText === t('Linked', 'مرتبط')
-              ? 'bg-status-success-bg text-status-success-fg ring-status-success-border'
-              : statusText === t('Not linked', 'غير مرتبط')
-                ? 'bg-status-warning-bg text-status-warning-fg ring-status-warning-border'
-                : 'bg-surface-card-muted text-text-body ring-border'
-          }`}
+        <StatusPill
+          tone={statusText === t('Linked', 'مرتبط') ? 'success' : statusText === t('Not linked', 'غير مرتبط') ? 'warning' : 'neutral'}
         >
           {statusText}
-        </span>
+        </StatusPill>
       </div>
 
       {profile ? (
@@ -153,7 +151,7 @@ export function WorkerProfilePanel({ user, t, compact = false }: Props) {
           </div>
           <div className="sm:col-span-2">
             <dt className="text-xs text-text-muted">{t('Roles', 'الأدوار')}</dt>
-            <dd className="text-text-strong">{profile.roles.join(', ') || '—'}</dd>
+            <dd className="text-text-strong">{profile.roles.map((r) => t(r, ROLE_AR[r] ?? r)).join(', ') || '—'}</dd>
           </div>
         </dl>
       ) : (
@@ -189,7 +187,7 @@ export function WorkerProfilePanel({ user, t, compact = false }: Props) {
             options={(unlinkedWorkersQuery.data ?? []).map((w) => ({
               value: w.id,
               label: w.displayName,
-              hint: w.roles.map((r) => r.role).join(', '),
+              hint: w.roles.map((r) => t(r.role, ROLE_AR[r.role] ?? r.role)).join(', '),
             }))}
             placeholder={t('Search worker…', 'ابحث عن عامل…')}
             emptyMessage={t('No unlinked workers in this tenant.', 'لا عمال غير مرتبطين في هذا العميل.')}
@@ -221,7 +219,7 @@ export function WorkerProfilePanel({ user, t, compact = false }: Props) {
                   className={`inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium ${
                     checked
                       ? 'border-status-success-border bg-status-success-bg text-status-success-fg'
-                      : 'border-border bg-white text-text-body'
+                      : 'border-border bg-surface-card text-text-body'
                   }`}
                 >
                   <input
@@ -234,7 +232,7 @@ export function WorkerProfilePanel({ user, t, compact = false }: Props) {
                       );
                     }}
                   />
-                  {opt.label}
+                  {t(opt.label, ROLE_AR[opt.value] ?? opt.label)}
                 </label>
               );
             })}

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient, keepPreviousData } from '@tanstack/react-query';
 import { Alert, Badge, Button, Card, Input, Modal, Skeleton } from '@ds';
 
 import { AdminListPageShell } from '../../components/AdminListPageShell';
@@ -19,7 +19,7 @@ export function PayoutManagementPage() {
   const [payNotes, setPayNotes] = useState('');
   const [actionError, setActionError] = useState<string | null>(null);
 
-  const { data, isLoading, error } = useQuery({
+  const { data, isLoading, error } = useQuery({ placeholderData: keepPreviousData,
     queryKey: ['finance', 'payouts', { status, page }],
     queryFn: () => FinanceApi.listPayouts({ status: status || undefined, page, limit: 25 }),
   });
@@ -73,7 +73,7 @@ export function PayoutManagementPage() {
                 setStatus(e.target.value);
                 setPage(1);
               }}
-              className="rounded border border-border-subtle bg-bg-surface px-3 py-2 text-sm text-text-strong"
+              className="ed-select ed-select-auto"
             >
               <option value="">All Statuses</option>
               <option value="requested">Requested (Pending Review)</option>
@@ -96,20 +96,20 @@ export function PayoutManagementPage() {
 
       <Card padding="none" className="overflow-hidden">
         <div className="overflow-x-auto">
-          <table className="w-full text-left text-sm">
-            <thead className="border-b border-border-subtle bg-neutral-50 text-[11px] font-bold uppercase tracking-wider text-text-muted dark:bg-neutral-900/50">
+          <table className="ed-table ed-table-legacy">
+            <thead>
               <tr>
-                <th className="px-4 py-3">Payout #</th>
-                <th className="px-4 py-3">Date</th>
-                <th className="px-4 py-3">Client</th>
-                <th className="px-4 py-3 text-right">Amount</th>
-                <th className="px-4 py-3 text-center">Status</th>
-                <th className="px-4 py-3">Bank Details</th>
-                <th className="px-4 py-3">Reference</th>
-                <th className="px-4 py-3 text-right">Actions</th>
+                <th>Payout #</th>
+                <th>Date</th>
+                <th>Client</th>
+                <th className="ed-right ed-num">Amount</th>
+                <th className="text-center">Status</th>
+                <th>Bank Details</th>
+                <th>Reference</th>
+                <th className="ed-right ed-num">Actions</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-border-subtle">
+            <tbody>
               {isLoading ? (
                 <tr>
                   <td colSpan={8} className="p-8 text-center">
@@ -124,20 +124,20 @@ export function PayoutManagementPage() {
                 </tr>
               ) : (
                 data!.items.map((row) => (
-                  <tr key={row.id} className="hover:bg-neutral-50/50 dark:hover:bg-neutral-900/30">
-                    <td className="px-4 py-3 font-mono text-xs font-semibold text-text-strong">
+                  <tr key={row.id}>
+                    <td className="font-mono text-xs">
                       {row.payoutNumber}
                     </td>
-                    <td className="whitespace-nowrap px-4 py-3 text-xs text-text-muted">
+                    <td className="whitespace-nowrap text-xs text-text-muted">
                       {new Date(row.createdAt).toLocaleDateString()}
                     </td>
-                    <td className="px-4 py-3 font-medium text-text-strong">
+                    <td>
                       {row.company?.name ?? row.companyId}
                     </td>
-                    <td className="px-4 py-3 text-right font-bold tabular-nums text-text-strong">
+                    <td className="ed-right ed-num font-bold tabular-nums">
                       ${Number(row.amount).toFixed(2)}
                     </td>
-                    <td className="px-4 py-3 text-center">
+                    <td className="text-center">
                       <Badge
                         tone={
                           row.status === 'paid'
@@ -152,7 +152,7 @@ export function PayoutManagementPage() {
                         {row.status}
                       </Badge>
                     </td>
-                    <td className="px-4 py-3 text-xs text-text-muted">
+                    <td className="text-xs text-text-muted">
                       {row.bankName ? (
                         <div>
                           <span className="font-semibold text-text-strong">{row.bankName}</span>
@@ -163,16 +163,16 @@ export function PayoutManagementPage() {
                         '—'
                       )}
                     </td>
-                    <td className="px-4 py-3 text-xs text-text-muted">
+                    <td className="text-xs text-text-muted">
                       {row.payoutReference ? (
                         <span className="font-mono">{row.payoutReference}</span>
                       ) : row.rejectionReason ? (
-                        <span className="text-rose-600">{row.rejectionReason}</span>
+                        <span className="text-status-error-fg">{row.rejectionReason}</span>
                       ) : (
                         '—'
                       )}
                     </td>
-                    <td className="px-4 py-3 text-right">
+                    <td className="ed-right ed-num">
                       <div className="flex items-center justify-end gap-1">
                         {row.status === 'requested' ? (
                           <>

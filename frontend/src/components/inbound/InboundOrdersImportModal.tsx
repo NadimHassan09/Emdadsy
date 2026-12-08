@@ -1,7 +1,7 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useRef, useState, type ChangeEvent } from 'react';
 
-import { Button } from '@ds';
+import { Button } from '@ds5';
 
 import { CompaniesApi } from '../../api/companies';
 import { InboundApi } from '../../api/inbound';
@@ -112,14 +112,14 @@ export function InboundOrdersImportModal({ open, onClose, onImported }: Props) {
       title={t(['Import inbound orders', 'استيراد طلبات الوارد'])}
       widthClass="max-w-2xl"
       footer={
-        <div className="flex flex-wrap justify-end gap-2">
-          <Button variant="secondary" onClick={close} disabled={busy}>
+        <div className="ed-row" style={{ justifyContent: 'flex-end' }}>
+          <Button onClick={close} disabled={busy}>
             {t(['Close', 'إغلاق'])}
           </Button>
           <Button
             variant="primary"
+            icon="upload"
             disabled={!file || !companyId || busy}
-            loading={importMut.isPending}
             onClick={() => file && importMut.mutate(file)}
           >
             {t(['Import', 'استيراد'])}
@@ -127,8 +127,8 @@ export function InboundOrdersImportModal({ open, onClose, onImported }: Props) {
         </div>
       }
     >
-      <div className="space-y-4 text-sm text-text-body">
-        <p>
+      <div className="ed-stack">
+        <p className="ed-card-sub">
           {t([
             'Pick a client, download the client CSV/Excel template, then upload once. Same validation as the client portal (complete rows only).',
             'اختر عميلًا، نزّل قالب العميل CSV/Excel، ثم ارفع الملف مرة واحدة. نفس قواعد التحقق في بوابة العميل (صفوف مكتملة فقط).',
@@ -147,10 +147,11 @@ export function InboundOrdersImportModal({ open, onClose, onImported }: Props) {
           />
         </div>
 
-        <div className="flex flex-wrap gap-2">
+        <div className="ed-row">
           <Button
-            variant="secondary"
             size="sm"
+            icon="download"
+            tone="info"
             disabled={!companyId || busy}
             onClick={() => {
               void InboundApi.downloadImportTemplate().catch((err: Error) => toast.error(err.message));
@@ -164,6 +165,7 @@ export function InboundOrdersImportModal({ open, onClose, onImported }: Props) {
           <input
             ref={inputRef}
             type="file"
+            className="ed-input"
             accept=".csv,.xlsx,.xls,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
             disabled={!companyId || busy}
             onChange={onFile}
@@ -171,16 +173,17 @@ export function InboundOrdersImportModal({ open, onClose, onImported }: Props) {
         </div>
 
         {result ? (
-          <div className="rounded-lg border border-border-subtle bg-surface-card-muted/50 p-3 space-y-2">
-            <p>
+          <div className="ed-card ed-card-body ed-stack-sm">
+            <p className="ed-cell-main">
               {t(['Created', 'تم الإنشاء'])}: {result.imported ?? result.created ?? 0} ·{' '}
               {t(['Failed', 'فشل'])}: {result.failed ?? result.invalid ?? 0} ·{' '}
               {t(['Duplicates', 'مكررات'])}: {result.skippedDuplicates ?? result.duplicate ?? 0}
             </p>
             {(result.errors?.length ?? 0) > 0 ? (
               <Button
-                variant="subtle"
+                variant="ghost"
                 size="sm"
+                icon="file-text"
                 onClick={() =>
                   downloadText(
                     'inbound-import-errors.csv',

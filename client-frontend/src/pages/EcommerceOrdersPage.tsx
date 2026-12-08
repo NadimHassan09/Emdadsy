@@ -1,19 +1,17 @@
 import { useEffect, useMemo, useState, type ReactElement } from 'react';
-import { useMutation, useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, keepPreviousData } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 
 import {
   Card,
   TableFooterPagination,
   Alert,
-  AdvancedFilterSection,
   Button,
   EmptyState,
   ListPageHeader,
   Skeleton,
   StatusBadge,
   countNonEmptyFilters,
-  FILTER_COMPACT_SEARCH_CLASS,
   FILTER_FIELD_CONTROL_CLASS,
   normalizeStatusKey,
   statusMeta,
@@ -22,8 +20,9 @@ import {
   CHUNK_SIZE_STANDARD,
   useChunkedServerPagination,
 } from '../hooks/useChunkedServerPagination';
-import { useCachedState } from '../hooks/useCachedState';
 import { useFilters } from '../hooks/useFilters';
+import type { FilterChip } from '@ds5';
+import { ClientListFilters, useApplyOnChange } from '../components/ClientListFilters';
 
 import { StorePillTabs } from '../design-v2/StorePillTabs';
 import { ClientOrderImportModal } from '../components/ClientOrderImportModal';
@@ -217,7 +216,6 @@ export function EcommerceOrdersPage(): ReactElement {
     () => ({ ...ECOMMERCE_LIST_FILTERS, ...appliedFiltersRaw }),
     [appliedFiltersRaw],
   );
-  const [advancedOpen, setAdvancedOpen] = useCachedState('advanced-filters-open', false);
   const isArabic = isClientArabic();
   const t = (label: string) => labelText(label, isArabic);
   const billingAccess = useClientOperationalAccess(isArabic);
@@ -241,6 +239,8 @@ export function EcommerceOrdersPage(): ReactElement {
     return null;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [draftFilters.startOrderNo, draftFilters.endOrderNo, isArabic]);
+
+  useApplyOnChange(draftFilters, appliedFilters, applyFilters, Boolean(draftRangeError));
 
   const filterKey = useMemo(() => {
     const totalValue = trimmed(appliedFilters.totalValue);
@@ -270,7 +270,7 @@ export function EcommerceOrdersPage(): ReactElement {
     return rest;
   }, [filterKey]);
 
-  const navCountsQuery = useQuery({
+  const navCountsQuery = useQuery({ placeholderData: keepPreviousData,
     queryKey: ['client', 'ecommerce-orders', 'nav-counts', navCountParams],
     queryFn: () => fetchClientOmsNavCounts(navCountParams),
   });
@@ -434,6 +434,34 @@ export function EcommerceOrdersPage(): ReactElement {
     'createdTo',
   ]) > 0;
 
+  const filterChips: FilterChip[] = (
+    [
+      ['search', 'Order #'],
+      ['startOrderNo', 'Start Order No.'],
+      ['endOrderNo', 'End Order No.'],
+      ['customer', 'Customer'],
+      ['phone', 'Phone'],
+      ['city', 'City'],
+      ['totalValue', 'Total value'],
+      ['operationalStage', 'Operational stage'],
+      ['createdFrom', 'Created from'],
+      ['createdTo', 'Created to'],
+    ] as const
+  )
+    .filter(([key]) => String(appliedFilters[key] ?? '').trim())
+    .map(([key, label]) => {
+      const raw = String(appliedFilters[key]).trim();
+      const stage = key === 'operationalStage' ? STAGE_OPTIONS.find((o) => o.value === raw) : undefined;
+      const op =
+        key === 'totalValue' ? TOTAL_OP_OPTIONS.find((o) => o.value === appliedFilters.totalOp) : undefined;
+      return {
+        key,
+        label: t(label),
+        value: stage ? t(stage.label) : op ? `${t(op.label)} ${raw}` : raw,
+        onRemove: () => applyPatch({ [key]: '' }),
+      };
+    });
+
   const createButton = (
     <div className="flex flex-wrap items-center gap-2">
       {allowBulkActions ? (
@@ -522,51 +550,18 @@ export function EcommerceOrdersPage(): ReactElement {
       {bulkError ? <Alert variant="error">{bulkError}</Alert> : null}
       {bulkMessage ? <Alert variant="success">{bulkMessage}</Alert> : null}
 
-      <AdvancedFilterSection
-        advancedOpen={advancedOpen}
-        onAdvancedOpenChange={setAdvancedOpen}
+      <ClientListFilters
         isArabic={isArabic}
-        loading={pagination.isFetching}
-        activeCount={countNonEmptyFilters(appliedFilters, [
-          'customer',
-          'phone',
-          'city',
-          'startOrderNo',
-          'endOrderNo',
-          'totalValue',
-          'operationalStage',
-          'createdFrom',
-          'createdTo',
-        ])}
-        applyDisabled={Boolean(draftRangeError)}
-        onApply={applyFilters}
-        onReset={() => {
-          resetFilters();
-          setAdvancedOpen(false);
+        search={{
+          value: draftFilters.search,
+          onChange: (search) => setDraft({ search }),
+          placeholder: t('Search order number...'),
+          label: t('Order #'),
         }}
-        compact={
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-            <div className="relative min-w-0 flex-1 sm:max-w-sm">
-              <i className="fa-solid fa-magnifying-glass absolute left-3 rtl:left-auto rtl:right-3 top-1/2 -translate-y-1/2 text-text-faint text-xs" />
-              <input
-                value={draftFilters.search}
-                onChange={(e) => setDraft({ search: e.target.value })}
-                placeholder={t('Search order number...')}
-                className={`${FILTER_COMPACT_SEARCH_CLASS} rtl:pl-4 rtl:pr-9`}
-              />
-            </div>
-          </div>
-        }
+        chips={filterChips}
+        moreCount={filterChips.filter((chip) => chip.key !== 'search').length}
+        onReset={resetFilters}
       >
-        <div className="min-w-0">
-          <label className="mb-1 block text-xs font-semibold text-text-muted">{t('Order #')}</label>
-          <input
-            value={draftFilters.search}
-            onChange={(e) => setDraft({ search: e.target.value })}
-            placeholder={t('Search order number...')}
-            className={FILTER_FIELD_CONTROL_CLASS}
-          />
-        </div>
         <div className="min-w-0">
           <label className="mb-1 block text-xs font-semibold text-text-muted">{t('Start Order No.')}</label>
           <input
@@ -677,7 +672,7 @@ export function EcommerceOrdersPage(): ReactElement {
             className={FILTER_FIELD_CONTROL_CLASS}
           />
         </div>
-      </AdvancedFilterSection>
+      </ClientListFilters>
 
       <ClientOmsOrdersStatusNav
         isArabic={isArabic}
@@ -692,7 +687,7 @@ export function EcommerceOrdersPage(): ReactElement {
         {pagination.isInitialLoading ? (
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
-              <thead className="bg-surface-card-muted text-xs uppercase text-text-muted font-semibold">
+              <thead className="bg-surface-card-muted text-xs text-text-muted font-medium">
                 <tr>
                   {allowBulkActions ? <th className="w-10 px-3 py-3" /> : null}
                   <th className="px-5 py-3 text-start">{t('Order #')}</th>
@@ -820,7 +815,7 @@ export function EcommerceOrdersPage(): ReactElement {
             ) : null}
             <div className="overflow-x-auto">
               <table className="w-full text-sm">
-                <thead className="bg-surface-card-muted text-xs uppercase text-text-muted font-semibold">
+                <thead className="bg-surface-card-muted text-xs text-text-muted font-medium">
                   <tr>
                     {allowBulkActions ? (
                       <th className="w-10 px-3 py-3 text-start">

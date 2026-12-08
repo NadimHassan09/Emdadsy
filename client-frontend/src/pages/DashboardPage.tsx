@@ -1,7 +1,8 @@
 import { useMemo, useState, type ReactElement } from 'react';
+import { notificationText } from '../../../shared/design-system-next/lib/notification-text';
 import { useLegacyMoney } from '../components/LegacyMoney';
 import { Link, useNavigate } from 'react-router-dom';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, keepPreviousData } from '@tanstack/react-query';
 import { Cell, Pie, PieChart, ResponsiveContainer, Tooltip } from 'recharts';
 
 import { StatusBadge, Card, Alert, AdvancedFilterSection, Button, ListPageHeader, Skeleton, countNonEmptyFilters, FILTER_COMPACT_SELECT_CLASS, FILTER_FIELD_CONTROL_CLASS } from '@ds';
@@ -401,12 +402,12 @@ export function DashboardPage(): ReactElement {
   }, []);
   const last7To = toYmd(now);
 
-  const ordersQuery = useQuery({
+  const ordersQuery = useQuery({ placeholderData: keepPreviousData,
     queryKey: ['client', 'dashboard', 'oms', orderFilters],
     queryFn: () => fetchClientOmsOrders({ ...orderFilters, limit: 50, offset: 0 }),
   });
 
-  const statusSummaryQuery = useQuery({
+  const statusSummaryQuery = useQuery({ placeholderData: keepPreviousData,
     queryKey: ['client', 'dashboard', 'oms-status-summary', orderFilters],
     queryFn: () => fetchClientOmsStatusSummary(orderFilters),
   });
@@ -440,15 +441,15 @@ export function DashboardPage(): ReactElement {
   });
 
   const codParams = useMemo(() => ({ dateFrom, dateTo }), [dateFrom, dateTo]);
-  const codPendingQuery = useQuery({
+  const codPendingQuery = useQuery({ placeholderData: keepPreviousData,
     queryKey: ['client', 'dashboard', 'cod-pending', codParams],
     queryFn: () => fetchClientCodReport({ ...codParams, codStatus: 'pending', limit: 500, offset: 0 }),
   });
-  const codCollectedQuery = useQuery({
+  const codCollectedQuery = useQuery({ placeholderData: keepPreviousData,
     queryKey: ['client', 'dashboard', 'cod-collected', codParams],
     queryFn: () => fetchClientCodReport({ ...codParams, codStatus: 'collected', limit: 500, offset: 0 }),
   });
-  const codRemittedQuery = useQuery({
+  const codRemittedQuery = useQuery({ placeholderData: keepPreviousData,
     queryKey: ['client', 'dashboard', 'cod-remitted', codParams],
     queryFn: () => fetchClientCodReport({ ...codParams, codStatus: 'settled', limit: 500, offset: 0 }),
   });
@@ -611,8 +612,8 @@ export function DashboardPage(): ReactElement {
       items.push({
         id: `n-${n.id}`,
         kind: n.type.includes('cod') || n.type.includes('payment') ? t('Payment') : t('Order'),
-        title: n.title,
-        subtitle: n.body,
+        title: notificationText(n, isArabic).title,
+        subtitle: notificationText(n, isArabic).body,
         at: n.createdAt,
         href: clientNotificationHref(n),
       });

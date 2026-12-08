@@ -149,7 +149,7 @@ export function PackageDetailsModal({
       header: t(['Picked', 'مُلتقط']),
       accessor: (r) => <span className="font-mono text-xs">{r.line.pickedQty}</span>,
       width: '70px',
-      className: 'text-right',
+      className: 'text-end',
     },
     {
       header: t(['In pkg', 'في الطرد']),
@@ -159,7 +159,7 @@ export function PackageDetailsModal({
         </span>
       ),
       width: '70px',
-      className: 'text-right',
+      className: 'text-end',
     },
     {
       header: t(['Remaining', 'المتبقي']),
@@ -167,7 +167,7 @@ export function PackageDetailsModal({
         <span className="font-mono text-xs">{remainingPackableQty(r.line, packages)}</span>
       ),
       width: '80px',
-      className: 'text-right',
+      className: 'text-end',
     },
     {
       header: t(['Qty', 'الكمية']),
@@ -205,7 +205,7 @@ export function PackageDetailsModal({
           </Button>
         ),
       width: '72px',
-      className: 'text-right',
+      className: 'text-end',
     },
   ];
 
@@ -218,7 +218,7 @@ export function PackageDetailsModal({
         widthClass="max-w-3xl"
         footer={
           <div className="flex flex-wrap justify-end gap-2">
-            <Button type="button" variant="danger" onClick={onClose}>
+            <Button type="button" variant="secondary" onClick={onClose}>
               {t(['Close', 'إغلاق'])}
             </Button>
             {!readOnly ? (
@@ -239,7 +239,7 @@ export function PackageDetailsModal({
           </div>
         }
       >
-        <div className="max-h-[min(70vh,640px)] space-y-5 overflow-y-auto pr-1 text-sm">
+        <div className="max-h-[min(70vh,640px)] space-y-5 overflow-y-auto pe-1 text-sm">
           <section className="space-y-3 rounded-lg border border-border-subtle bg-surface-card-muted/50 p-3">
             <p className="text-xs font-semibold uppercase tracking-wide text-text-muted">
               {t(['Package details', 'تفاصيل الطرد'])}

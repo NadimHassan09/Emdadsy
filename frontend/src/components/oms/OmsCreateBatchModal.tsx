@@ -6,6 +6,7 @@ import { OmsApi, type OmsOrderListItem } from '../../api/oms';
 import { QK } from '../../constants/query-keys';
 import { useToast } from '../ToastProvider';
 import { Modal } from '../Modal';
+import { tr } from '../../lib/ui-text';
 
 // M1-01 (D-127): failed delivery is no longer a status (a failed attempt is a movement entry).
 const ISSUE = new Set(['return_pending_receipt', 'cancelled', 'rejected', 'returned']);
@@ -50,7 +51,7 @@ export function OmsCreateBatchModal({ open, selectedIds, loadedOrders, isArabic,
       setName('');
       navigate(`/oms/batches/${batch.id}`);
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : 'Could not create the batch.');
+      toast.error(error instanceof Error ? error.message : tr('Could not create the batch.', 'تعذر إنشاء الدفعة.'));
     } finally {
       setSaving(false);
     }
@@ -88,10 +89,10 @@ export function OmsCreateBatchModal({ open, selectedIds, loadedOrders, isArabic,
           : 'The selected orders are saved as an operational group. Each order keeps its own status, and you can continue this same group after the stage changes.'}
       </p>
       <div className="mt-4 rounded-xl border border-emerald-100 bg-emerald-50 px-4 py-3">
-        <div className="text-lg font-bold text-emerald-900">
+        <div className="text-lg font-bold text-status-success-fg">
           {isArabic ? `${selectedIds.length} طلب محدد` : `${selectedIds.length} orders selected`}
         </div>
-        <div className="text-sm text-emerald-800">
+        <div className="text-sm text-status-success-fg">
           {isArabic ? 'ستُضاف هذه الطلبات إلى المجموعة الجديدة.' : 'These orders will belong to the new batch.'}
         </div>
       </div>

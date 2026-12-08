@@ -15,6 +15,7 @@ import 'leaflet/dist/leaflet.css';
 
 import { ShippingApi, type ShippingAreaBoundary } from '../api/shipping';
 import type { GeoJsonGeometry } from '../lib/geo-polygon';
+import { tr } from '../lib/ui-text';
 
 const DefaultIcon = L.icon({
   iconUrl: markerIcon,
@@ -250,7 +251,7 @@ export function DeliveryLocationMap({
       if (!result.found) {
         const msg =
           result.message ||
-          'No supported address found near this location (within 1 km).';
+          tr('No supported address found near this location (within 1 km).', 'لم يُعثر على عنوان مدعوم قرب هذا الموقع (ضمن 1 كم).');
         setError(msg);
         onAddressUnavailable?.(msg);
         return;
@@ -268,7 +269,7 @@ export function DeliveryLocationMap({
       setDraft({ lat: result.lat, lng: result.lng });
     } catch (err) {
       const msg =
-        err instanceof Error ? err.message : 'Could not resolve address from map pin.';
+        err instanceof Error ? err.message : tr('Could not resolve address from map pin.', 'تعذر تحديد العنوان من دبوس الخريطة.');
       setError(msg);
       onAddressUnavailable?.(msg);
     } finally {
@@ -282,7 +283,7 @@ export function DeliveryLocationMap({
         {(loadingArea || busy) && (
           <div className="absolute inset-0 z-[1000] flex items-center justify-center bg-white/50">
             <span className="text-xs text-text-muted">
-              {busy ? 'Finding nearest address…' : 'Loading area…'}
+              {busy ? tr('Finding nearest address…', 'جارٍ البحث عن أقرب عنوان…') : tr('Loading area…', 'جارٍ تحميل المنطقة…')}
             </span>
           </div>
         )}
@@ -315,8 +316,8 @@ export function DeliveryLocationMap({
         <div className="absolute bottom-2 left-2 right-2 z-[1000] flex flex-wrap items-center justify-between gap-2">
           <p className="rounded bg-white/95 px-2 py-1 text-[11px] text-text-muted shadow">
             {hasDraft
-              ? 'Pin placed — press Confirm to fill address fields.'
-              : 'Click the map to place a pin, then Confirm.'}
+              ? tr('Pin placed — press Confirm to fill address fields.', 'وُضع الدبوس — اضغط تأكيد لملء حقول العنوان.')
+              : tr('Click the map to place a pin, then Confirm.', 'انقر على الخريطة لوضع دبوس ثم تأكيد.')}
           </p>
           <div className="flex flex-wrap gap-2">
             {hasDraft && !disabled && (
@@ -326,26 +327,20 @@ export function DeliveryLocationMap({
                   onClick={handleCancel}
                   disabled={busy}
                   className="rounded bg-white px-2.5 py-1 text-xs font-medium text-text-muted shadow hover:bg-slate-50 disabled:opacity-50"
-                >
-                  Cancel
-                </button>
+                >{tr('Cancel', 'إلغاء')}</button>
                 <button
                   type="button"
                   onClick={() => void handleConfirm()}
                   disabled={busy || (!dirty && hasConfirmedPin)}
                   className="rounded bg-emerald-600 px-2.5 py-1 text-xs font-semibold text-white shadow hover:bg-emerald-700 disabled:opacity-50"
-                >
-                  Confirm
-                </button>
+                >{tr('Confirm', 'تأكيد')}</button>
                 {hasConfirmedPin && (
                   <button
                     type="button"
                     onClick={handleRemove}
                     disabled={busy}
                     className="rounded bg-white px-2.5 py-1 text-xs font-medium text-red-600 shadow hover:bg-red-50 disabled:opacity-50"
-                  >
-                    Remove Pin
-                  </button>
+                  >{tr('Remove Pin', 'إزالة الدبوس')}</button>
                 )}
               </>
             )}
@@ -360,16 +355,13 @@ export function DeliveryLocationMap({
         >
           <span aria-hidden="true">⚠</span>
           <div>
-            <p className="font-semibold">Address not available</p>
+            <p className="font-semibold">{tr('Address not available', 'العنوان غير متاح')}</p>
             <p>{error}</p>
           </div>
         </div>
       )}
 
-      <p className="mt-1 text-xs text-text-muted">
-        Use the map to auto-fill Governorate, City/Region, and Town/Neighborhood from the nearest
-        supported address within 1 km. Dropdowns stay available for manual entry.
-      </p>
+      <p className="mt-1 text-xs text-text-muted">{tr('Use the map to auto-fill Governorate, City/Region, and Town/Neighborhood from the nearest supported address within 1 km. Dropdowns stay available for manual entry.', 'استخدم الخريطة لملء المحافظة والمدينة/المنطقة والبلدة/الحي تلقائيًا من أقرب عنوان مدعوم ضمن 1 كم. تبقى القوائم المنسدلة متاحة للإدخال اليدوي.')}</p>
     </div>
   );
 }

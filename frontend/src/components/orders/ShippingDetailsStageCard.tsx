@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from 'react';
 
 import type { OutboundOrder } from '../../api/outbound';
 import { OutboundApi } from '../../api/outbound';
-import { Alert, Button, Card } from '@ds';
+import { Alert, Button } from '@ds5';
 import { ConfirmModal } from '../ConfirmModal';
 import { CarrierShippingDetailsForm } from '../shipping/CarrierShippingDetailsForm';
 import { stripPackedErrorBlock } from '../../lib/safe-error-text';
@@ -21,6 +21,7 @@ import { useToast } from '../ToastProvider';
 import { QK } from '../../constants/query-keys';
 import { invalidateWorkflowTasksInventory } from '../../lib/invalidate-wms-queries';
 import { formatStoredPayerLabel } from '../../lib/shipping-payer';
+import { tr } from '../../lib/ui-text';
 
 type Props = {
   order: OutboundOrder;
@@ -31,8 +32,8 @@ type Props = {
 function DetailRow({ label, value }: { label: string; value: string }) {
   return (
     <div>
-      <dt className="text-xs font-medium text-text-muted">{label}</dt>
-      <dd className="mt-0.5 text-sm text-text-strong">{value || '—'}</dd>
+      <dt>{label}</dt>
+      <dd>{value || '—'}</dd>
     </div>
   );
 }
@@ -94,7 +95,7 @@ export function ShippingDetailsStageCard({
         order.companyId,
       ),
     onSuccess: () => {
-      toast.success('Shipping details saved.');
+      toast.success(tr('Shipping details saved.', 'تم حفظ تفاصيل الشحن.'));
       setEditing(false);
       invalidate();
     },
@@ -107,7 +108,7 @@ export function ShippingDetailsStageCard({
         ...(form.quoteFingerprint ? { quoteFingerprint: form.quoteFingerprint } : {}),
       }),
     onSuccess: () => {
-      toast.success('Shipment sent to carrier. AWB created.');
+      toast.success(tr('Shipment sent to carrier. AWB created.', 'أُرسلت الشحنة إلى شركة الشحن. تم إنشاء بوليصة الشحن.'));
       setSendOpen(false);
       setEditing(false);
       invalidate();
@@ -118,7 +119,7 @@ export function ShippingDetailsStageCard({
   const completeMut = useMutation({
     mutationFn: () => OutboundApi.completeShippingDetails(order.id, order.companyId),
     onSuccess: () => {
-      toast.success('Shipping details complete. Waiting for Dispatch.');
+      toast.success(tr('Shipping details complete. Waiting for Dispatch.', 'اكتملت تفاصيل الشحن. بانتظار الإرسال.'));
       invalidate();
     },
     onError: (err: Error) => toast.error(err.message),
@@ -143,9 +144,9 @@ export function ShippingDetailsStageCard({
 
   const deliveryLabel =
     order.shippingDeliveryType === 'hub'
-      ? 'Branch delivery'
+      ? tr('Branch delivery', 'تسليم إلى الفرع')
       : order.shippingDeliveryType === 'address'
-        ? 'Home delivery'
+        ? tr('Home delivery', 'تسليم إلى المنزل')
         : String(order.shippingDeliveryType || '').trim() || '—';
 
   const packingInvalid = useMemo(
@@ -162,91 +163,83 @@ export function ShippingDetailsStageCard({
 
   return (
     <>
-      <Card padding="none">
-        <Card.Header>
-          <Card.Title>Shipping Details</Card.Title>
-          <div className="flex flex-wrap gap-2">
+      <section className="ed-card">
+        <div className="ed-card-head">
+          <h2 className="ed-card-title">{tr('Shipping Details', 'تفاصيل الشحن')}</h2>
+          <div className="ed-card-action">
             {!detailsLocked && !editing ? (
               <Button
                 type="button"
-                variant="secondary"
                 size="sm"
+                icon="pencil"
                 onClick={() => setEditing(true)}
-              >
-                Edit
-              </Button>
+              >{tr('Edit', 'تعديل')}</Button>
             ) : null}
             {!detailsLocked && editing ? (
               <Button
                 type="button"
-                variant="secondary"
                 size="sm"
-                loading={saveMut.isPending}
-                disabled={!canSaveEdit}
+                icon="check"
+                disabled={!canSaveEdit || saveMut.isPending}
                 title={
                   quotesRefreshing
-                    ? 'Wait until carrier availability finishes updating.'
+                    ? tr('Wait until carrier availability finishes updating.', 'انتظر حتى ينتهي تحديث توفر شركات الشحن.')
                     : !form.shippingProviderCode.trim()
-                      ? 'Select an available shipping company.'
+                      ? tr('Select an available shipping company.', 'اختر شركة شحن متاحة.')
                       : !selectedCarrierAvailable
-                        ? 'Selected carrier is not available for the current details.'
+                        ? tr('Selected carrier is not available for the current details.', 'شركة الشحن المحددة غير متاحة للتفاصيل الحالية.')
                         : undefined
                 }
                 onClick={() => saveMut.mutate()}
               >
-                {quotesRefreshing ? 'Updating carriers…' : 'Save'}
+                {quotesRefreshing ? tr('Updating carriers…', 'جارٍ تحديث شركات الشحن…') : tr('Save', 'حفظ')}
               </Button>
             ) : null}
             {canSend ? (
               <Button
                 type="button"
-                variant="primary"
+                tone="info"
                 size="sm"
+                icon="send"
                 disabled={editing}
-                title={editing ? 'Save shipping details before sending.' : undefined}
+                title={editing ? tr('Save shipping details before sending.', 'احفظ تفاصيل الشحن قبل الإرسال.') : undefined}
                 onClick={() => setSendOpen(true)}
-              >
-                Send Shipment
-              </Button>
+              >{tr('Send Shipment', 'إرسال الشحنة')}</Button>
             ) : null}
             {canComplete ? (
               <Button
                 type="button"
                 variant="primary"
                 size="sm"
-                loading={completeMut.isPending}
+                icon="check-check"
+                disabled={completeMut.isPending}
                 onClick={() => completeMut.mutate()}
-              >
-                Mark Shipping Details as Complete
-              </Button>
+              >{tr('Mark Shipping Details as Complete', 'تعليم تفاصيل الشحن كمكتملة')}</Button>
             ) : null}
           </div>
-        </Card.Header>
-        <Card.Body className="space-y-4">
+        </div>
+        <div className="ed-card-body ed-stack">
           {carrierMethod && shipmentCreated ? (
-            <Alert variant="success" title="Carrier shipment created">
-              AWB{' '}
-              <span className="font-mono font-semibold">
+            <Alert tone="success" title={tr('Carrier shipment created', 'تم إنشاء شحنة شركة الشحن')}>{tr('AWB', 'رقم البوليصة')}{' '}
+              <span className="ed-mono">
                 {latestShipment?.externalAwb?.trim() ||
                   latestShipment?.trackingNumber?.trim() ||
                   order.trackingNumber?.trim() ||
                   '—'}
-              </span>
-              . Status remains Waiting for Shipping Details until you mark complete.
-            </Alert>
+              </span>{tr('. Status remains Waiting for Shipping Details until you mark complete.', '. تبقى الحالة «بانتظار تفاصيل الشحن» حتى تعلّمها كمكتملة.')}</Alert>
           ) : null}
 
           {carrierMethod && latestShipment?.status === 'failed' &&
           /^Manually cancelled by admin/i.test(latestShipment?.lastErrorSafe || '') ? (
-            <Alert variant="warning" title="Cancelled locally — carrier not notified">
+            <Alert tone="warning" title={tr('Cancelled locally — carrier not notified', 'أُلغيت محليًا — لم تُبلَّغ شركة الشحن')}>
               {stripPackedErrorBlock(latestShipment.lastErrorSafe).replace(/^Manually cancelled by admin:\s*/i, '') ||
-                'The order was cancelled locally. Cancel manually in the carrier portal if needed.'}
+                tr('The order was cancelled locally. Cancel manually in the carrier portal if needed.', 'أُلغي الطلب محليًا. ألغه يدويًا في بوابة شركة الشحن إذا لزم.')}
             </Alert>
           ) : carrierMethod && latestShipment?.status === 'failed' ? (
-            <Alert variant="error" title="Carrier send failed">
-              {sendError?.message || 'Submission failed. Fix details and Send again.'}
+            <Alert tone="danger" title={tr('Carrier send failed', 'فشل الإرسال إلى شركة الشحن')}>
+              {sendError?.message || tr('Submission failed. Fix details and Send again.', 'فشل الإرسال. صحّح التفاصيل وأرسل مجددًا.')}
               {sendError?.requiredAction ? (
-                <div className="mt-1 text-xs">{sendError.requiredAction}</div>
+                <div className="ed-help">{sendError.requiredAction}</div>
               ) : null}
             </Alert>
           ) : null}
@@ -254,17 +247,11 @@ export function ShippingDetailsStageCard({
           {carrierMethod &&
           shipmentCreated &&
           /cancellation is not confirmed/i.test(latestShipment?.lastErrorSafe || '') ? (
-            <Alert variant="warning" title="Carrier lookup pending">
-              The carrier did not return this shipment. Cancellation is not confirmed. The current
-              AWB stays assigned until you replace the carrier from Shipping Details.
-            </Alert>
+            <Alert tone="warning" title={tr('Carrier lookup pending', 'بحث شركة الشحن قيد الانتظار')}>{tr('The carrier did not return this shipment. Cancellation is not confirmed. The current AWB stays assigned until you replace the carrier from Shipping Details.', 'لم تُرجع شركة الشحن هذه الشحنة. الإلغاء غير مؤكد. يبقى رقم البوليصة الحالي معيَّنًا حتى تستبدل شركة الشحن من تفاصيل الشحن.')}</Alert>
           ) : null}
 
           {!allowSendAndComplete && carrierMethod ? (
-            <Alert variant="info" title="Admin completes carrier handoff">
-              Save package details here. An admin must Send Shipment and Mark Complete on the
-              outbound order page.
-            </Alert>
+            <Alert tone="info" title={tr('Admin completes carrier handoff', 'المسؤول يكمل التسليم إلى شركة الشحن')}>{tr('Save package details here. An admin must Send Shipment and Mark Complete on the outbound order page.', 'احفظ تفاصيل الطرد هنا. يجب أن يقوم مسؤول بإرسال الشحنة وتعليمها كمكتملة من صفحة طلب الصادر.')}</Alert>
           ) : null}
 
           {editing && !detailsLocked && carrierMethod ? (
@@ -278,52 +265,52 @@ export function ShippingDetailsStageCard({
               onSelectedCarrierAvailableChange={setSelectedCarrierAvailable}
             />
           ) : (
-            <dl className="grid grid-cols-1 gap-x-6 gap-y-3 sm:grid-cols-2">
+            <dl className="ed-facts">
               <DetailRow
-                label="Method"
-                value={carrierMethod ? 'Shipping Company' : 'Manual'}
+                label={tr('Method', 'الطريقة')}
+                value={carrierMethod ? tr('Shipping Company', 'شركة شحن') : tr('Manual', 'يدوي')}
               />
               {carrierMethod ? (
                 <DetailRow
-                  label="Company"
+                  label={tr('Company', 'الشركة')}
                   value={order.shippingProviderCode?.trim() || '—'}
                 />
               ) : null}
-              <DetailRow label="Governorate" value={order.city?.trim() || '—'} />
-              <DetailRow label="City / Region" value={order.district?.trim() || '—'} />
+              <DetailRow label={tr('Governorate', 'المحافظة')} value={order.city?.trim() || '—'} />
+              <DetailRow label={tr('City / Region', 'المدينة / المنطقة')} value={order.district?.trim() || '—'} />
               <DetailRow
-                label="Town / Neighborhood"
+                label={tr('Town / Neighborhood', 'البلدة / الحي')}
                 value={order.addressLine1?.trim() || '—'}
               />
               <DetailRow
-                label="Street / Detailed Address"
+                label={tr('Street / Detailed Address', 'الشارع / العنوان التفصيلي')}
                 value={order.addressLine2?.trim() || '—'}
               />
               {carrierMethod ? (
                 <>
                   <DetailRow
-                    label="Shipment type"
+                    label={tr('Shipment type', 'نوع الشحنة')}
                     value={
                       order.shippingPackageType === 'envelope'
-                        ? 'Envelope'
+                        ? tr('Envelope', 'مغلف')
                         : order.shippingPackageType === 'box'
-                          ? 'Parcel'
+                          ? tr('Parcel', 'طرد')
                           : '—'
                     }
                   />
                   <DetailRow
-                    label="Weight (kg)"
+                    label={tr('Weight (kg)', 'الوزن (كغ)')}
                     value={
                       order.shippingWeightKg != null ? String(order.shippingWeightKg) : '—'
                     }
                   />
-                  <DetailRow label="Delivery" value={deliveryLabel} />
+                  <DetailRow label={tr('Delivery', 'التسليم')} value={deliveryLabel} />
                   <DetailRow
-                    label="Currency"
+                    label={tr('Currency', 'العملة')}
                     value={(order.currency ?? 'USD').trim() || 'USD'}
                   />
                   <DetailRow
-                    label="Payer"
+                    label={tr('Payer', 'الدافع')}
                     value={
                       order.shippingPayer === 'receiver'
                         ? `${formatStoredPayerLabel(order.shippingPayer, false)} (المستلم يتحمل تكلفة الشحن)`
@@ -331,20 +318,20 @@ export function ShippingDetailsStageCard({
                     }
                   />
                   <DetailRow
-                    label="Contents"
+                    label={tr('Contents', 'المحتويات')}
                     value={order.shippingContents?.trim() || '—'}
                   />
                 </>
               ) : (
                 <DetailRow
-                  label="Note"
+                  label={tr('Note', 'ملاحظة')}
                   value="Manual shipping — no carrier API. Mark complete when ready for dispatch."
                 />
               )}
               {shipmentCreated ? (
                 <>
                   <DetailRow
-                    label="AWB"
+                    label={tr('AWB', 'رقم البوليصة')}
                     value={
                       latestShipment?.externalAwb?.trim() ||
                       order.trackingNumber?.trim() ||
@@ -352,7 +339,7 @@ export function ShippingDetailsStageCard({
                     }
                   />
                   <DetailRow
-                    label="Tracking"
+                    label={tr('Tracking', 'التتبع')}
                     value={
                       latestShipment?.trackingNumber?.trim() ||
                       order.trackingNumber?.trim() ||
@@ -363,20 +350,17 @@ export function ShippingDetailsStageCard({
               ) : null}
             </dl>
           )}
-        </Card.Body>
-      </Card>
+        </div>
+      </section>
 
       <ConfirmModal
         open={sendOpen}
-        title="Send Shipment?"
-        confirmLabel="Send Shipment"
+        title={tr('Send Shipment?', 'إرسال الشحنة؟')}
+        confirmLabel={tr('Send Shipment', 'إرسال الشحنة')}
         loading={sendMut.isPending}
         onClose={() => !sendMut.isPending && setSendOpen(false)}
         onConfirm={() => sendMut.mutate()}
-      >
-        This submits the shipment to the carrier and creates an AWB. The order stays in Waiting
-        for Shipping Details until you mark shipping details complete.
-      </ConfirmModal>
+      >{tr('This submits the shipment to the carrier and creates an AWB. The order stays in Waiting for Shipping Details until you mark shipping details complete.', 'يرسل هذا الشحنة إلى شركة الشحن وينشئ بوليصة. يبقى الطلب «بانتظار تفاصيل الشحن» حتى تعلّم تفاصيل الشحن كمكتملة.')}</ConfirmModal>
     </>
   );
 }

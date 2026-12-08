@@ -7,6 +7,7 @@ import { WarehousesApi } from '../../api/warehouses';
 import type { BulkProcessOutboundItem } from '../../api/outbound';
 import { Modal } from '../Modal';
 import { QK } from '../../constants/query-keys';
+import { tr } from '../../lib/ui-text';
 
 type Props = {
   open: boolean;
@@ -102,9 +103,9 @@ export function OmsBulkExecutionPlanModal({
           dispatchDockId: '',
           eligible,
           ineligibleReason: !outboundOrderId
-            ? 'No linked outbound order'
+            ? tr('No linked outbound order', 'لا يوجد طلب صادر مرتبط')
             : !ELIGIBLE_STATUSES.includes(order.status)
-            ? `Status "${order.status}" is not processable`
+            ? tr(`Status "${order.status}" is not processable`, `الحالة "${order.status}" غير قابلة للمعالجة`)
             : undefined,
         };
       }),
@@ -174,20 +175,18 @@ export function OmsBulkExecutionPlanModal({
   const warehouses = warehousesQuery.data ?? [];
 
   return (
-    <Modal open={open} onClose={onClose} title="Bulk Process Orders">
+    <Modal open={open} onClose={onClose} title={tr('Bulk Process Orders', 'معالجة جماعية للطلبات')}>
       <div className="flex flex-col gap-5 p-6 w-full max-w-4xl max-h-[90vh] overflow-hidden">
         {/* Header */}
         <div className="flex items-center justify-between shrink-0">
           <div>
-            <h2 className="text-lg font-semibold text-text-strong">Bulk Process Orders</h2>
-            <p className="text-sm text-text-muted mt-0.5">
-              Review and configure the execution plan for each order before confirming.
-            </p>
+            <h2 className="text-lg font-semibold text-text-strong">{tr('Bulk Process Orders', 'معالجة جماعية للطلبات')}</h2>
+            <p className="text-sm text-text-muted mt-0.5">{tr('Review and configure the execution plan for each order before confirming.', 'راجع واضبط خطة التنفيذ لكل طلب قبل التأكيد.')}</p>
           </div>
           <button
             onClick={onClose}
             disabled={loading}
-            aria-label="Close"
+            aria-label={tr('Close', 'إغلاق')}
             className="rounded p-1 hover:bg-surface-hover text-text-faint disabled:opacity-50"
           >
             <i className="fa-solid fa-xmark text-sm" />
@@ -196,19 +195,17 @@ export function OmsBulkExecutionPlanModal({
 
         {/* Global settings */}
         <div className="rounded-lg border border-border-base bg-surface-muted p-4 shrink-0">
-          <p className="text-xs font-semibold text-text-muted uppercase tracking-wide mb-3">
-            Apply to all eligible orders
-          </p>
+          <p className="text-xs font-semibold text-text-muted uppercase tracking-wide mb-3">{tr('Apply to all eligible orders', 'تطبيق على جميع الطلبات المؤهلة')}</p>
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
             <div>
-              <label className="text-xs text-text-muted mb-1 block">Mode</label>
+              <label className="text-xs text-text-muted mb-1 block">{tr('Mode', 'الوضع')}</label>
               <select
                 value={globalExecutionMode}
                 onChange={(e) => setGlobalExecutionMode(e.target.value as 'admin' | 'workers')}
                 className={FIELD_CLASS}
               >
-                <option value="admin">Admin</option>
-                <option value="workers">Workers</option>
+                <option value="admin">{tr('Admin', 'المسؤول')}</option>
+                <option value="workers">{tr('Workers', 'العمال')}</option>
               </select>
             </div>
             <div className="flex items-end pb-1">
@@ -218,18 +215,16 @@ export function OmsBulkExecutionPlanModal({
                   checked={globalRequiresPacking}
                   onChange={(e) => setGlobalRequiresPacking(e.target.checked)}
                   className="h-4 w-4 rounded border-border-strong text-brand focus:ring-brand"
-                />
-                Requires Packing
-              </label>
+                />{tr('Requires Packing', 'يتطلب تغليفًا')}</label>
             </div>
             <div>
-              <label className="text-xs text-text-muted mb-1 block">Warehouse</label>
+              <label className="text-xs text-text-muted mb-1 block">{tr('Warehouse', 'المستودع')}</label>
               <select
                 value={globalWarehouseId}
                 onChange={(e) => setGlobalWarehouseId(e.target.value)}
                 className={FIELD_CLASS}
               >
-                <option value="">— pick —</option>
+                <option value="">{tr('— pick —', '— اختر —')}</option>
                 {warehouses.map((w) => (
                   <option key={w.id} value={w.id}>
                     {w.name}
@@ -238,14 +233,14 @@ export function OmsBulkExecutionPlanModal({
               </select>
             </div>
             <div>
-              <label className="text-xs text-text-muted mb-1 block">Dispatch Dock</label>
+              <label className="text-xs text-text-muted mb-1 block">{tr('Dispatch Dock', 'رصيف الإرسال')}</label>
               <select
                 value={globalDispatchDock}
                 onChange={(e) => setGlobalDispatchDock(e.target.value)}
                 className={FIELD_CLASS}
                 disabled={!dispatchDocks.length}
               >
-                <option value="">— pick —</option>
+                <option value="">{tr('— pick —', '— اختر —')}</option>
                 {dispatchDocks.map((l) => (
                   <option key={l.id} value={l.id}>
                     {l.name}
@@ -255,14 +250,14 @@ export function OmsBulkExecutionPlanModal({
             </div>
             {globalRequiresPacking && (
               <div>
-                <label className="text-xs text-text-muted mb-1 block">Packing Location</label>
+                <label className="text-xs text-text-muted mb-1 block">{tr('Packing Location', 'موقع التغليف')}</label>
                 <select
                   value={globalPackingLocation}
                   onChange={(e) => setGlobalPackingLocation(e.target.value)}
                   className={FIELD_CLASS}
                   disabled={!packingLocations.length}
                 >
-                  <option value="">— pick —</option>
+                  <option value="">{tr('— pick —', '— اختر —')}</option>
                   {packingLocations.map((l) => (
                     <option key={l.id} value={l.id}>
                       {l.name}
@@ -275,9 +270,7 @@ export function OmsBulkExecutionPlanModal({
           <button
             onClick={applyGlobals}
             className="mt-3 text-xs rounded px-3 py-1.5 bg-brand text-white hover:bg-brand-hover transition-colors"
-          >
-            Apply to all eligible
-          </button>
+          >{tr('Apply to all eligible', 'تطبيق على جميع المؤهلة')}</button>
         </div>
 
         {/* Per-order table */}
@@ -285,24 +278,24 @@ export function OmsBulkExecutionPlanModal({
           {/* Eligible rows */}
           {eligibleRows.length > 0 && (
             <div className="overflow-x-auto rounded-lg border border-border-base">
-              <table className="min-w-full text-xs">
-                <thead className="bg-surface-muted">
+              <table className="ed-table ed-table-legacy">
+                <thead>
                   <tr>
-                    <th className="px-3 py-2 text-left font-semibold text-text-muted">Order #</th>
-                    <th className="px-3 py-2 text-left font-semibold text-text-muted">Mode</th>
-                    <th className="px-3 py-2 text-left font-semibold text-text-muted">Packing</th>
-                    <th className="px-3 py-2 text-left font-semibold text-text-muted">Warehouse</th>
-                    <th className="px-3 py-2 text-left font-semibold text-text-muted">Dispatch Dock</th>
-                    <th className="px-3 py-2 text-left font-semibold text-text-muted">Pack Location</th>
+                    <th className="text-text-muted">{tr('Order #', 'رقم الطلب')}</th>
+                    <th className="text-text-muted">{tr('Mode', 'الوضع')}</th>
+                    <th className="text-text-muted">{tr('Packing', 'التغليف')}</th>
+                    <th className="text-text-muted">{tr('Warehouse', 'المستودع')}</th>
+                    <th className="text-text-muted">{tr('Dispatch Dock', 'رصيف الإرسال')}</th>
+                    <th className="text-text-muted">{tr('Pack Location', 'موقع التغليف')}</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-border-base bg-surface-base">
+                <tbody>
                   {eligibleRows.map((row) => (
                     <tr key={row.outboundOrderId}>
-                      <td className="px-3 py-2 font-medium text-text-strong whitespace-nowrap">
+                      <td className="whitespace-nowrap">
                         {row.omsOrderNumber}
                       </td>
-                      <td className="px-3 py-2">
+                      <td>
                         <select
                           value={row.executionMode}
                           onChange={(e) =>
@@ -312,11 +305,11 @@ export function OmsBulkExecutionPlanModal({
                           }
                           className={FIELD_CLASS}
                         >
-                          <option value="admin">Admin</option>
-                          <option value="workers">Workers</option>
+                          <option value="admin">{tr('Admin', 'المسؤول')}</option>
+                          <option value="workers">{tr('Workers', 'العمال')}</option>
                         </select>
                       </td>
-                      <td className="px-3 py-2">
+                      <td>
                         <input
                           type="checkbox"
                           checked={row.requiresPacking}
@@ -329,7 +322,7 @@ export function OmsBulkExecutionPlanModal({
                           className="h-3.5 w-3.5 rounded border-border-strong text-brand focus:ring-brand"
                         />
                       </td>
-                      <td className="px-3 py-2">
+                      <td>
                         <select
                           value={row.warehouseId}
                           onChange={(e) =>
@@ -337,7 +330,7 @@ export function OmsBulkExecutionPlanModal({
                           }
                           className={FIELD_CLASS}
                         >
-                          <option value="">— required —</option>
+                          <option value="">{tr('— required —', '— مطلوب —')}</option>
                           {warehouses.map((w) => (
                             <option key={w.id} value={w.id}>
                               {w.name}
@@ -345,7 +338,7 @@ export function OmsBulkExecutionPlanModal({
                           ))}
                         </select>
                       </td>
-                      <td className="px-3 py-2">
+                      <td>
                         <select
                           value={row.dispatchDockId}
                           onChange={(e) =>
@@ -353,7 +346,7 @@ export function OmsBulkExecutionPlanModal({
                           }
                           className={FIELD_CLASS}
                         >
-                          <option value="">— required —</option>
+                          <option value="">{tr('— required —', '— مطلوب —')}</option>
                           {dispatchDocks.map((l) => (
                             <option key={l.id} value={l.id}>
                               {l.name}
@@ -361,7 +354,7 @@ export function OmsBulkExecutionPlanModal({
                           ))}
                         </select>
                       </td>
-                      <td className="px-3 py-2">
+                      <td>
                         {row.requiresPacking ? (
                           <select
                             value={row.packingLocationId}
@@ -372,7 +365,7 @@ export function OmsBulkExecutionPlanModal({
                             }
                             className={FIELD_CLASS}
                           >
-                            <option value="">— required —</option>
+                            <option value="">{tr('— required —', '— مطلوب —')}</option>
                             {packingLocations.map((l) => (
                               <option key={l.id} value={l.id}>
                                 {l.name}
@@ -394,8 +387,7 @@ export function OmsBulkExecutionPlanModal({
           {ineligibleRows.length > 0 && (
             <div className="mt-3 rounded-lg border border-status-warning-border bg-status-warning-bg p-3">
               <p className="text-xs font-semibold text-status-warning-fg mb-2">
-                {ineligibleRows.length} order(s) will be skipped:
-              </p>
+                {ineligibleRows.length}{tr(' order(s) will be skipped:', ' طلبات سيتم تخطيها:')}</p>
               <ul className="space-y-1">
                 {ineligibleRows.map((r) => (
                   <li key={r.orderNumber} className="text-xs text-status-warning-fg">
@@ -408,34 +400,27 @@ export function OmsBulkExecutionPlanModal({
           )}
 
           {eligibleRows.length === 0 && (
-            <div className="text-center py-10 text-sm text-text-muted">
-              None of the selected orders are eligible for processing.
-            </div>
+            <div className="text-center py-10 text-sm text-text-muted">{tr('None of the selected orders are eligible for processing.', 'لا يوجد بين الطلبات المحددة ما هو مؤهل للمعالجة.')}</div>
           )}
         </div>
 
         {/* Footer actions */}
         <div className="flex items-center justify-between shrink-0 border-t border-border-base pt-4">
           <span className="text-sm text-text-muted">
-            {eligibleRows.length} eligible · {ineligibleRows.length} skipped
-          </span>
+            {eligibleRows.length}{tr(' eligible · ', ' مؤهلة · ')}{ineligibleRows.length}{tr(' skipped', ' متخطاة')}</span>
           <div className="flex gap-3">
             <button
               onClick={onClose}
               disabled={loading}
               className="rounded-lg border border-border-base px-4 py-2 text-sm font-medium text-text-strong hover:bg-surface-hover transition-colors disabled:opacity-50"
-            >
-              Cancel
-            </button>
+            >{tr('Cancel', 'إلغاء')}</button>
             <button
               id="bulk-process-confirm-btn"
               onClick={handleConfirm}
               disabled={loading || !canConfirm}
               className="rounded-lg bg-brand px-4 py-2 text-sm font-medium text-white hover:bg-brand-hover transition-colors disabled:opacity-50 flex items-center gap-2"
             >
-              {loading && <i className="fa-solid fa-spinner fa-spin text-xs" />}
-              Process {eligibleRows.length} Orders
-            </button>
+              {loading && <i className="fa-solid fa-spinner fa-spin text-xs" />}{tr('Process ', 'معالجة ')}{eligibleRows.length}{tr(' Orders', ' طلبات')}</button>
           </div>
         </div>
       </div>

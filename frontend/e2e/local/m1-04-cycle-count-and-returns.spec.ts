@@ -357,7 +357,7 @@ test.describe('M1-04 Cycle Count, Outbound Order Returns & Stock Movement (brows
     await expect(page.getByText('Stock over time')).toBeVisible();
     await expect(page.getByRole('img', { name: 'Stock over time' })).toBeVisible();
     await page.locator('select[name="mvTypeCompact"]').selectOption('adjustment');
-    await page.getByRole('button', { name: /Apply/i }).click();
+    // v5: filters apply on change (no Apply button); the assertions below wait for the list to update.
     await expect(page.locator('tbody tr')).toHaveCount(1);
     await expect(page.getByText('-2').first()).toBeVisible();
     await expect(page.getByText('Adjustment').first()).toBeVisible();
@@ -457,7 +457,7 @@ test.describe('M1-04 Cycle Count, Outbound Order Returns & Stock Movement (brows
     if (omsProductId) {
       await page.goto(`${ADMIN_URL}/inventory/product/${omsProductId}?tab=stock-movement`);
       await page.locator('select[name="mvTypeCompact"]').selectOption('oms');
-      await page.getByRole('button', { name: /Apply/i }).click();
+      // v5: filters apply on change (no Apply button); the assertions below wait for the list to update.
       await expect(page.getByText('OMS').first()).toBeVisible();
       await maybeShot(page, '08-stock-movement-oms-filter');
     }

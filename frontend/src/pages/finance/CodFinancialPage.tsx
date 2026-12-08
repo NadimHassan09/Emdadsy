@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient, keepPreviousData } from '@tanstack/react-query';
 import { Alert, Badge, Button, Card, Input, Modal, Skeleton } from '@ds';
 
 import { AdminListPageShell } from '../../components/AdminListPageShell';
@@ -23,7 +23,7 @@ export function CodFinancialPage() {
   const [notes, setNotes] = useState('');
   const [actionError, setActionError] = useState<string | null>(null);
 
-  const { data, isLoading, error } = useQuery({
+  const { data, isLoading, error } = useQuery({ placeholderData: keepPreviousData,
     queryKey: ['finance', 'cod', { search, status, page }],
     queryFn: () => FinanceApi.listCod({ search: search || undefined, status: status || undefined, page, limit: 25 }),
   });
@@ -90,7 +90,7 @@ export function CodFinancialPage() {
               onChange={(e) => {
                 setStatus(e.target.value);
               }}
-              className="rounded border border-border-subtle bg-bg-surface px-3 py-2 text-sm text-text-strong"
+              className="ed-select ed-select-auto"
             >
               <option value="">All Statuses</option>
               <option value="pending">Pending (Held)</option>
@@ -117,20 +117,20 @@ export function CodFinancialPage() {
 
       <Card padding="none" className="overflow-hidden">
         <div className="overflow-x-auto">
-          <table className="w-full text-left text-sm">
-            <thead className="border-b border-border-subtle bg-neutral-50 text-[11px] font-bold uppercase tracking-wider text-text-muted dark:bg-neutral-900/50">
+          <table className="ed-table ed-table-legacy">
+            <thead>
               <tr>
-                <th className="px-4 py-3">Order #</th>
-                <th className="px-4 py-3">Client</th>
-                <th className="px-4 py-3 text-right">COD Amount</th>
-                <th className="px-4 py-3 text-center">Status</th>
-                <th className="px-4 py-3">Carrier Collection</th>
-                <th className="px-4 py-3">Carrier Remittance</th>
-                <th className="px-4 py-3 text-center">Client Account</th>
-                <th className="px-4 py-3 text-right">Actions</th>
+                <th>Order #</th>
+                <th>Client</th>
+                <th className="ed-right ed-num">COD Amount</th>
+                <th className="text-center">Status</th>
+                <th>Carrier Collection</th>
+                <th>Carrier Remittance</th>
+                <th className="text-center">Client Account</th>
+                <th className="ed-right ed-num">Actions</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-border-subtle">
+            <tbody>
               {isLoading ? (
                 <tr>
                   <td colSpan={8} className="p-8 text-center">
@@ -145,8 +145,8 @@ export function CodFinancialPage() {
                 </tr>
               ) : (
                 data!.items.map((row) => (
-                  <tr key={row.id} className="hover:bg-neutral-50/50 dark:hover:bg-neutral-900/30">
-                    <td className="px-4 py-3">
+                  <tr key={row.id}>
+                    <td>
                       <div className="font-mono text-xs font-semibold text-text-strong">
                         {row.omsOrder?.orderNumber ?? row.omsOrderId.slice(0, 8)}
                       </div>
@@ -156,13 +156,13 @@ export function CodFinancialPage() {
                         </div>
                       ) : null}
                     </td>
-                    <td className="px-4 py-3 font-medium text-text-strong">
+                    <td>
                       {row.company?.name ?? row.companyId}
                     </td>
-                    <td className="px-4 py-3 text-right font-bold tabular-nums text-text-strong">
+                    <td className="ed-right ed-num font-bold tabular-nums">
                       ${Number(row.currentAmount).toFixed(2)}
                     </td>
-                    <td className="px-4 py-3 text-center">
+                    <td className="text-center">
                       <Badge
                         tone={
                           row.status === 'available'
@@ -177,18 +177,18 @@ export function CodFinancialPage() {
                         {row.status}
                       </Badge>
                     </td>
-                    <td className="px-4 py-3 text-xs">
+                    <td className="text-xs">
                       {row.carrierCollectedAt ? (
-                        <span className="font-medium text-emerald-600 dark:text-emerald-400">
+                        <span className="font-medium text-status-success-fg">
                           ✓ Confirmed ({new Date(row.carrierCollectedAt).toLocaleDateString()})
                         </span>
                       ) : (
                         <span className="text-text-muted">Pending confirmation</span>
                       )}
                     </td>
-                    <td className="px-4 py-3 text-xs">
+                    <td className="text-xs">
                       {row.carrierRemittedAt ? (
-                        <div className="font-medium text-emerald-600 dark:text-emerald-400">
+                        <div className="font-medium text-status-success-fg">
                           ✓ Remitted ({new Date(row.carrierRemittedAt).toLocaleDateString()})
                           {row.remittanceReference ? (
                             <div className="font-mono text-[10px] text-text-muted">
@@ -200,14 +200,14 @@ export function CodFinancialPage() {
                         <span className="text-text-muted">Pending remittance</span>
                       )}
                     </td>
-                    <td className="px-4 py-3 text-center text-xs">
+                    <td className="text-center text-xs">
                       {row.creditedToAccountAt ? (
                         <Badge tone="success">Credited Available</Badge>
                       ) : (
                         <Badge tone="warning">Held in Pending</Badge>
                       )}
                     </td>
-                    <td className="px-4 py-3 text-right">
+                    <td className="ed-right ed-num">
                       <div className="flex items-center justify-end gap-1">
                         {!row.carrierCollectedAt ? (
                           <Button
@@ -250,7 +250,7 @@ export function CodFinancialPage() {
             <button
               disabled={page <= 1}
               onClick={() => setPage((p) => Math.max(1, p - 1))}
-              className="rounded px-3 py-1 text-xs font-semibold text-text-strong hover:bg-neutral-100 disabled:opacity-40"
+              className="ed-btn ed-btn-sm"
             >
               Previous
             </button>
@@ -260,7 +260,7 @@ export function CodFinancialPage() {
             <button
               disabled={page >= data.totalPages}
               onClick={() => setPage((p) => Math.min(data.totalPages, p + 1))}
-              className="rounded px-3 py-1 text-xs font-semibold text-text-strong hover:bg-neutral-100 disabled:opacity-40"
+              className="ed-btn ed-btn-sm"
             >
               Next
             </button>

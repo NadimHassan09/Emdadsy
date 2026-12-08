@@ -143,7 +143,7 @@ export function LocationsDrillDownTable({
         ),
       },
       {
-        header: 'Location Code',
+        header: t(['Location Code', 'رمز الموقع']),
         accessor: (r) => (
           <span className="max-w-[14rem] truncate font-mono text-xs text-text-muted" title={r.fullPath}>
             {r.fullPath}
@@ -151,7 +151,7 @@ export function LocationsDrillDownTable({
         ),
       },
       {
-        header: 'Barcode',
+        header: t(['Barcode', 'الباركود']),
         width: '160px',
         accessor: (r) => <span className="font-mono text-xs">{r.barcode}</span>,
       },

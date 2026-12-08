@@ -253,25 +253,25 @@ export function InvoiceBreakdownPanel({
                 ))}
               </div>
               <div className="overflow-x-auto">
-                <table className="w-full text-sm">
+                <table className="ed-table ed-table-legacy">
                   <thead>
-                    <tr className="border-b border-border text-left text-xs uppercase text-text-muted">
-                      <th className="px-3 py-2">Order</th>
-                      <th className="px-3 py-2">Status</th>
-                      <th className="px-3 py-2 text-right">Fulfillment</th>
+                    <tr>
+                      <th>Order</th>
+                      <th>Status</th>
+                      <th className="ed-right ed-num">Fulfillment</th>
                       {s.kind === 'oms' ? (
-                        <th className="px-3 py-2 text-right">EMDAD shipping</th>
+                        <th className="ed-right ed-num">EMDAD shipping</th>
                       ) : null}
-                      {admin ? <th className="px-3 py-2 text-right">Carrier cost</th> : null}
-                      {admin ? <th className="px-3 py-2 text-right">Margin</th> : null}
+                      {admin ? <th className="ed-right ed-num">Carrier cost</th> : null}
+                      {admin ? <th className="ed-right ed-num">Margin</th> : null}
                     </tr>
                   </thead>
                   <tbody>
                     {s.orders.map((o) => (
                       <tr key={`${s.kind}-${o.orderNumber}`} className="border-b border-border/60">
-                        <td className="px-3 py-2 font-mono">{o.orderNumber}</td>
-                        <td className="px-3 py-2">{o.status.replace(/_/g, ' ')}</td>
-                        <td className="px-3 py-2 text-right">
+                        <td className="font-mono">{o.orderNumber}</td>
+                        <td>{o.status.replace(/_/g, ' ')}</td>
+                        <td className="ed-right ed-num">
                           <EditableMoneyCell
                             value={o.fulfillmentFee}
                             disabled={!editable || !o.orderItemId}
@@ -287,7 +287,7 @@ export function InvoiceBreakdownPanel({
                           />
                         </td>
                         {s.kind === 'oms' ? (
-                          <td className="px-3 py-2 text-right">
+                          <td className="ed-right ed-num">
                             <EditableMoneyCell
                               value={o.shippingFee}
                               disabled={!editable || !o.orderId}
@@ -308,7 +308,7 @@ export function InvoiceBreakdownPanel({
                           </td>
                         ) : null}
                         {admin ? (
-                          <td className="px-3 py-2 text-right">
+                          <td className="ed-right ed-num">
                             <EditableMoneyCell
                               value={o.carrierCostUsd}
                               disabled={!editable || !o.orderId}
@@ -329,7 +329,7 @@ export function InvoiceBreakdownPanel({
                           </td>
                         ) : null}
                         {admin ? (
-                          <td className="px-3 py-2 text-right">{money(o.marginUsd)}</td>
+                          <td className="ed-right ed-num">{money(o.marginUsd)}</td>
                         ) : null}
                       </tr>
                     ))}
@@ -364,14 +364,14 @@ export function InvoiceBreakdownPanel({
                   {storagePreview.totalCbm.toFixed(3)} m³ used
                 </p>
                 <div className="max-h-56 overflow-auto rounded border border-border">
-                  <table className="w-full text-xs">
+                  <table className="ed-table ed-table-legacy">
                     <thead>
-                      <tr className="border-b border-border bg-surface-sunken text-left text-text-muted">
-                        <th className="px-2 py-1.5">SKU</th>
-                        <th className="px-2 py-1.5">Name</th>
-                        <th className="px-2 py-1.5 text-right">Qty</th>
-                        <th className="px-2 py-1.5">L×W×H</th>
-                        <th className="px-2 py-1.5 text-right">CBM</th>
+                      <tr>
+                        <th>SKU</th>
+                        <th>Name</th>
+                        <th className="ed-right ed-num">Qty</th>
+                        <th>L×W×H</th>
+                        <th className="ed-right ed-num">CBM</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -381,19 +381,19 @@ export function InvoiceBreakdownPanel({
                             ? `${l.l}×${l.w}×${l.h}`
                             : '—';
                         return (
-                          <tr key={l.productId} className="border-b border-border/50">
-                            <td className="px-2 py-1 font-mono">{l.sku}</td>
-                            <td className="px-2 py-1">{l.name}</td>
-                            <td className="px-2 py-1 text-right tabular-nums">{l.qty}</td>
-                            <td className="px-2 py-1">
+                          <tr key={l.productId}>
+                            <td className="font-mono">{l.sku}</td>
+                            <td>{l.name}</td>
+                            <td className="ed-right ed-num tabular-nums">{l.qty}</td>
+                            <td>
                               {dims}
                               {l.missingDimensions ? (
-                                <span className="ml-1 rounded bg-amber-100 px-1 text-amber-800">
+                                <span className="ml-1 rounded bg-status-warning-bg px-1 text-status-warning-fg">
                                   Missing dimensions
                                 </span>
                               ) : null}
                             </td>
-                            <td className="px-2 py-1 text-right tabular-nums">
+                            <td className="ed-right ed-num tabular-nums">
                               {Number(l.cbm).toFixed(4)}
                             </td>
                           </tr>
@@ -403,7 +403,7 @@ export function InvoiceBreakdownPanel({
                   </table>
                 </div>
                 {storagePreview.missingDimensionCount > 0 ? (
-                  <p className="text-xs text-amber-700">
+                  <p className="text-xs text-status-warning-fg">
                     {missingDimensionsText(storagePreview.missingDimensionCount)}
                   </p>
                 ) : null}

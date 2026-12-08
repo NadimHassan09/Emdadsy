@@ -6,10 +6,11 @@ import {
   omsCommercialStatusBadgeKey,
   omsCommercialStatusLabel,
 } from '../../lib/oms-commercial-status';
+import { isArabicUi } from '../../lib/ui-text';
 
 export function OmsStatusBadge({
   status,
-  isArabic,
+  isArabic = isArabicUi(),
   className,
   needsInformation,
   partiallyDelivered,

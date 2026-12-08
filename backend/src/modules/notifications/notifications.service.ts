@@ -5,6 +5,7 @@ import { AuthPrincipal } from '../../common/auth/current-user.types';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { notificationPayload } from '../realtime/realtime-activity.payload';
 import { RealtimeService } from '../realtime/realtime.service';
+import { visibleNotificationWhere } from './notification-scope';
 
 const IN_APP_CHANNELS: NotificationChannel[] = [
   NotificationChannel.in_app,
@@ -23,6 +24,7 @@ export const ADMIN_NOTIFICATION_TYPES = {
   omsPendingApproval: 'admin_oms_pending_approval',
   omsOrderDelivered: 'admin_oms_order_delivered',
   omsOrderReturned: 'admin_oms_order_returned',
+  omsDeliveryFailed: 'admin_oms_delivery_failed',
 } as const;
 
 const SLA_MANAGER_NOTIFY_ROLES: UserRole[] = [UserRole.super_admin, UserRole.wh_manager];
@@ -100,7 +102,7 @@ export class NotificationsService {
     limit: number;
     offset: number;
   }> {
-    const baseWhere = this.scopeWhere(user);
+    const baseWhere = { ...this.scopeWhere(user), ...visibleNotificationWhere() };
     const where: Prisma.NotificationWhereInput = { ...baseWhere };
     if (params.isRead === true) where.isRead = true;
     if (params.isRead === false) where.isRead = false;
@@ -504,6 +506,27 @@ export class NotificationsService {
       body: `${prefix}order ${orderRef} has been returned to the warehouse.`,
       referenceType: 'oms_order',
       referenceId: input.orderId,
+    });
+  }
+
+  /**
+   * Notify active operational admins when a delivery attempt fails (once per order). The order status
+   * does not change. Call it after the transaction, without waiting for it.
+   */
+  async notifyAdminsOmsDeliveryFailed(orderId: string): Promise<number> {
+    const order = await this.prisma.omsOrder.findUnique({
+      where: { id: orderId },
+      select: { orderNumber: true, company: { select: { name: true } } },
+    });
+    if (!order) return 0;
+    const orderRef = order.orderNumber || orderId.slice(0, 8);
+    const prefix = order.company?.name?.trim() ? `${order.company.name.trim()}: ` : '';
+    return this.notifyAdminsOnce({
+      type: ADMIN_NOTIFICATION_TYPES.omsDeliveryFailed,
+      title: 'Delivery attempt failed',
+      body: `${prefix}order ${orderRef} had a failed delivery attempt and needs follow-up.`,
+      referenceType: 'oms_order',
+      referenceId: orderId,
     });
   }
 

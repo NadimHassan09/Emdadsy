@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState, type ReactElement } from 'react';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient, keepPreviousData } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 
 import { Card, ListPageHeader, TableFooterPagination, useDebouncedValue, Alert, Badge, Button, EmptyState, Skeleton, StatusCardNav, STATUS_CARD_TONES, type StatusCardItem } from '@ds';
+import { ClientListFilters } from '../components/ClientListFilters';
 import {
   CHUNK_SIZE_STANDARD,
   useChunkedServerPagination,
@@ -121,7 +122,7 @@ export function ProductsPage(): ReactElement {
     () => (statusFilter === 'all' ? baseFilter : { ...baseFilter, stockLevel: statusFilter }),
     [baseFilter, statusFilter],
   );
-  const levelCountsQuery = useQuery({
+  const levelCountsQuery = useQuery({ placeholderData: keepPreviousData,
     queryKey: ['client', 'products', 'stock-level-counts', baseFilter],
     queryFn: () => fetchClientProducts({ ...baseFilter, limit: 1, offset: 0, withStockLevels: true }),
   });
@@ -338,23 +339,21 @@ export function ProductsPage(): ReactElement {
         onChange={(val) => setStatusFilter(val as any)}
       />
 
-      <Card padding="none" className="p-4">
-        <div className="relative">
-          <i className="fa-solid fa-magnifying-glass absolute left-3 rtl:left-auto rtl:right-3 top-1/2 -translate-y-1/2 text-text-faint text-xs" />
-          <input
-            type="search"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder={t('Search name or SKU...')}
-            className="w-full pl-9 pr-4 rtl:pl-4 rtl:pr-9 py-2 bg-surface-sunken border border-border-strong text-text-strong placeholder:text-text-faint rounded-lg text-sm focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/20"
-          />
-        </div>
-      </Card>
+      <ClientListFilters
+        isArabic={isArabic}
+        search={{
+          value: search,
+          onChange: setSearch,
+          placeholder: t('Search name or SKU...'),
+          label: t('Search name or SKU...'),
+        }}
+        onReset={() => setSearch('')}
+      />
 
       <Card padding="none" className="overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
-            <thead className="bg-surface-card-muted text-xs uppercase text-text-muted font-semibold">
+            <thead className="bg-surface-card-muted text-xs text-text-muted font-medium">
               <tr>
                 <th className="px-5 py-3 text-start">{t('Product')}</th>
                 <th className="px-5 py-3 text-start">{t('SKU')}</th>
@@ -477,7 +476,7 @@ export function ProductsPage(): ReactElement {
                               <button
                                 type="button"
                                 data-product-action-trigger="true"
-                                className="w-8 h-8 rounded-lg border border-border text-text-muted hover:bg-surface-hover hover:text-text-strong transition-colors inline-flex items-center justify-center"
+                                className="ed-iconbtn ed-iconbtn-sm"
                                 onClick={() =>
                                   setOpenActionId((cur) => (cur === p.id ? null : p.id))
                                 }

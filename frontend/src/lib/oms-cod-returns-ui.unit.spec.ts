@@ -35,7 +35,7 @@ describe('navItemsForRole with OMS COD/Returns hidden', () => {
     const labels = navItemsForRole('super_admin').map((i) => i.labelKey);
     expect(labels).not.toContain('COD');
     expect(labels).not.toContain('OMS Returns');
-    expect(labels).toContain('OMS Dashboard');
+    expect(labels).not.toContain('OMS Dashboard'); // owner 2026-12-08: single dashboard
     expect(labels).toContain('OMS Orders');
     vi.resetModules();
     vi.doUnmock('./oms-cod-returns-ui');

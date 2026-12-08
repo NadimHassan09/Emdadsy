@@ -387,12 +387,12 @@ export type FilterChip = { key: string; label: string; value: string; onRemove: 
 export function FilterBar({
   search,
   quick,
-  moreLabel = 'More filters',
+  moreLabel = (typeof document !== 'undefined' && document.documentElement.dir === 'rtl') ? 'المزيد من الفلاتر' : 'More filters',
   moreCount,
   onMore,
   right,
   chips = [],
-  resetLabel = 'Reset all',
+  resetLabel = (typeof document !== 'undefined' && document.documentElement.dir === 'rtl') ? 'إعادة ضبط الكل' : 'Reset all',
   onResetAll,
   resultCount,
   removeLabel = (label: string) => `Remove ${label} filter`,
@@ -431,27 +431,28 @@ export function FilterBar({
             {moreCount ? <span className="ed-tab-count">{moreCount}</span> : null}
           </Button>
         ) : null}
+        {/* Active filters sit on the same row: choosing one must not push the page down. */}
+        {chips.length ? (
+          <div className="ed-chips">
+            {chips.map((c) => (
+              <span key={c.key} className="ed-chip">
+                {c.label}: <b>{c.value}</b>
+                <button type="button" className="ed-chip-x" aria-label={removeLabel(c.label)} onClick={c.onRemove}>
+                  <Icon name="x" />
+                </button>
+              </span>
+            ))}
+            {onResetAll ? (
+              <button type="button" className="ed-textbtn" data-testid={resetTestId} onClick={onResetAll}>
+                {resetLabel}
+              </button>
+            ) : null}
+            {resultCount != null ? <span className="ed-result-count ed-num">{resultCount}</span> : null}
+          </div>
+        ) : null}
         <span className="ed-filter-spacer" />
         {right}
       </div>
-      {chips.length ? (
-        <div className="ed-chips">
-          {chips.map((c) => (
-            <span key={c.key} className="ed-chip">
-              {c.label}: <b>{c.value}</b>
-              <button type="button" className="ed-chip-x" aria-label={removeLabel(c.label)} onClick={c.onRemove}>
-                <Icon name="x" />
-              </button>
-            </span>
-          ))}
-          {onResetAll ? (
-            <button type="button" className="ed-textbtn" data-testid={resetTestId} onClick={onResetAll}>
-              {resetLabel}
-            </button>
-          ) : null}
-          {resultCount != null ? <span className="ed-result-count ed-num">{resultCount}</span> : null}
-        </div>
-      ) : null}
     </div>
   );
 }
@@ -890,7 +891,7 @@ export function Sheet({
   open,
   title,
   onClose,
-  closeLabel = 'Close',
+  closeLabel = (typeof document !== 'undefined' && document.documentElement.dir === 'rtl') ? 'إغلاق' : 'Close',
   children,
   footer,
 }: {
@@ -903,20 +904,23 @@ export function Sheet({
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const titleId = useId();
+  // Pages pass a new onClose on every render; keep it in a ref so focus moves in only when the sheet opens.
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
   useEffect(() => {
     if (!open) return;
     const prev = document.activeElement as HTMLElement | null;
     const first = ref.current?.querySelector<HTMLElement>('input, select, textarea, button:not(.ed-iconbtn)');
     first?.focus();
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+      if (e.key === 'Escape') onCloseRef.current();
     };
     window.addEventListener('keydown', onKey);
     return () => {
       window.removeEventListener('keydown', onKey);
       prev?.focus?.();
     };
-  }, [open, onClose]);
+  }, [open]);
   if (!open) return null;
   return createPortal(
     <>

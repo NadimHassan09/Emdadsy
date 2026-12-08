@@ -2,6 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import type { Server } from 'socket.io';
 
 import { PrismaService } from '../../common/prisma/prisma.service';
+import { isHiddenNotificationType } from '../notifications/notification-scope';
 import { companyRoomName, INTERNAL_MASTER_DATA_ROOM, normalizeCompanyId, userRoomName } from './realtime-socket-auth';
 import { RealtimeEvents, type RealtimeEventName } from './realtime.events';
 import type { UserListRealtimePayload } from './realtime-master-data.payload';
@@ -662,6 +663,8 @@ export class RealtimeService {
     notification: Record<string, unknown>,
     target: { userId?: string | null; companyId?: string | null },
   ): void {
+    // Owner 2026-12-08: hidden types are stored but never pushed to the bell.
+    if (isHiddenNotificationType(String(notification.type ?? ''))) return;
     this.notify('NotificationCreated', target.companyId, target.userId);
     const payload = { notification };
     if (target.userId) {

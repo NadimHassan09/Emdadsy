@@ -108,8 +108,8 @@ export function BillingPlanEditPage() {
   if (!canMutate) {
     return (
       <div className="space-y-4">
-        <Breadcrumb items={[{ label: 'Billing plans', href: '/billing/plans' }, { label: 'Edit plan' }]} />
-        <Alert variant="error" title="You do not have permission to edit billing plans." />
+        <Breadcrumb items={[{ label: t('Billing plans', 'خطط الفوترة'), href: '/billing/plans' }, { label: t('Edit plan', 'تعديل الخطة') }]} />
+        <Alert variant="error" title={t('You do not have permission to edit billing plans.', 'ليست لديك صلاحية تعديل خطط الفوترة.')} />
       </div>
     );
   }

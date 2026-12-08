@@ -1,7 +1,8 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient, keepPreviousData } from '@tanstack/react-query';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, Navigate } from 'react-router-dom';
-import { Alert, AdvancedFilterSection, Badge, Card, countNonEmptyFilters } from '@ds';
+import { Alert, Badge, Card } from '@ds';
+import { FilterBar, Select, type FilterChip } from '@ds5';
 
 import { AuditLogsApi } from '../../api/audit-logs';
 import {
@@ -45,13 +46,6 @@ import {
   resolveCreatedBackupJobId,
   shouldShowBackupProgress,
 } from '../../lib/backup-display';
-import {
-  FILTER_COMPACT_SEARCH_CLASS,
-  FILTER_COMPACT_SELECT_CLASS,
-  FILTER_FIELD_CONTROL_CLASS,
-  FILTER_FIELD_LABEL_CLASS,
-  FILTER_FIELD_LABEL_GAP_CLASS,
-} from '../../components/filter-panel-styles';
 import { isBackupGdriveUiEnabled } from '../../lib/backup-gdrive-ui';
 import { defaultHomePath } from '../../lib/rbac';
 import {
@@ -63,6 +57,7 @@ import {
   localizedBackupTypeLabel,
 } from '../../lib/ui-labels/settings-backup';
 import { useWmsTranslation } from '../../lib/ui-i18n';
+import { useDebounced } from '../../lib/useDebounced';
 import type { GdriveSyncStatus } from '../../lib/backup-display';
 import type { Tone } from '@ds';
 
@@ -137,7 +132,7 @@ function gdriveSyncTone(status: GdriveSyncStatus): Tone {
 function healthStatusDotClass(status: BackupHealthSeverity): string {
   switch (status) {
     case 'healthy':
-      return 'bg-emerald-500';
+      return 'bg-brand-500';
     case 'warning':
       return 'bg-amber-500';
     case 'critical':
@@ -153,9 +148,9 @@ function auditActivityIcon(action: string): { icon: string; bgClass: string; tex
     return { icon: 'fa-trash', bgClass: 'bg-orange-50', textClass: 'text-orange-600' };
   }
   if (lower.includes('schedule') || lower.includes('scheduled')) {
-    return { icon: 'fa-calendar', bgClass: 'bg-sky-50', textClass: 'text-sky-600' };
+    return { icon: 'fa-calendar', bgClass: 'bg-status-info-bg', textClass: 'text-status-info-fg' };
   }
-  return { icon: 'fa-check', bgClass: 'bg-emerald-50', textClass: 'text-emerald-600' };
+  return { icon: 'fa-check', bgClass: 'bg-status-success-bg', textClass: 'text-status-success-fg' };
 }
 
 type BackupHistoryFilters = {
@@ -205,12 +200,15 @@ export function BackupHistoryPage() {
     [],
   );
 
-  const { draftFilters, appliedFilters, setDraft, applyFilters, resetFilters } =
+  const { draftFilters, appliedFilters, setDraft, applyPatch, resetFilters } =
     useFilters(initialFilters);
-  const [advancedOpen, setAdvancedOpen] = useCachedState(
-    'backup-history:advanced-filters-open',
-    false,
-  );
+  // v5: filters apply on change; the typed search is debounced.
+  const debouncedSearch = useDebounced(draftFilters.search, 350);
+  useEffect(() => {
+    if (debouncedSearch !== draftFilters.search || debouncedSearch === appliedFilters.search) return;
+    applyPatch({});
+    setPage(1);
+  }, [debouncedSearch, draftFilters.search, appliedFilters.search, applyPatch]);
 
   const listParams = useMemo<ListBackupsParams>(
     () => ({
@@ -256,7 +254,7 @@ export function BackupHistoryPage() {
     setCooldownMinutesInput(String(cooldown.query.data.cooldownMinutes));
   }, [cooldown.query.data]);
 
-  const listQuery = useQuery({
+  const listQuery = useQuery({ placeholderData: keepPreviousData,
     queryKey: QK.backups.list({ mode: 'server', ...listParams }),
     queryFn: () => BackupsApi.list(listParams),
     enabled: canRead,
@@ -591,12 +589,29 @@ export function BackupHistoryPage() {
 
   const detailRow: BackupDetail | null = detailQuery.data ?? (detailSeed as BackupDetail | null);
 
+  const filterChips: FilterChip[] = [];
+  const addChip = (key: keyof BackupHistoryFilters, label: string, value: string) =>
+    filterChips.push({
+      key,
+      label,
+      value,
+      onRemove: () => {
+        applyPatch({ [key]: '' });
+        setPage(1);
+      },
+    });
+  if (appliedFilters.search.trim()) addChip('search', t(['Search', 'بحث']), appliedFilters.search.trim());
+  if (appliedFilters.type)
+    addChip('type', t(['Type', 'النوع']), String(typeOptions.find((o) => o.value === appliedFilters.type)?.label ?? appliedFilters.type));
+  if (appliedFilters.status)
+    addChip('status', t(['Status', 'الحالة']), String(statusOptions.find((o) => o.value === appliedFilters.status)?.label ?? appliedFilters.status));
+
   return (
     <div className="space-y-4">
       {/* Top metric cards */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-5">
-        <Card padding="md" className="bg-emerald-50/60">
-          <p className="text-xs font-medium text-emerald-700">
+        <Card padding="md" className="bg-status-success-bg">
+          <p className="text-xs font-medium text-status-success-fg">
             {t(['Backup Health', 'صحة النسخ الاحتياطي'])}
           </p>
           {healthQuery.isLoading ? (
@@ -608,13 +623,13 @@ export function BackupHistoryPage() {
                   className={`inline-block h-2.5 w-2.5 shrink-0 rounded-full ${healthStatusDotClass(health.healthStatus)}`}
                   aria-hidden
                 />
-                <span className="text-lg font-semibold capitalize text-emerald-700">
+                <span className="text-lg font-semibold capitalize text-status-success-fg">
                   {localizedBackupHealthStatus(health.healthStatus, t)}
                 </span>
               </div>
               <Link
                 to="/backups/health"
-                className="mt-3 inline-block text-xs font-medium text-emerald-700 hover:underline"
+                className="mt-3 inline-block text-xs font-medium text-status-success-fg hover:underline"
               >
                 {t(['View Health Details', 'عرض تفاصيل الصحة'])}
               </Link>
@@ -626,9 +641,9 @@ export function BackupHistoryPage() {
 
         <Card padding="md">
           <div className="flex items-start gap-3">
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-emerald-50">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-status-success-bg">
               <i
-                className="fa-solid fa-calendar-check text-emerald-600"
+                className="fa-solid fa-calendar-check text-status-success-fg"
                 aria-hidden
               />
             </div>
@@ -648,8 +663,8 @@ export function BackupHistoryPage() {
 
         <Card padding="md">
           <div className="flex items-start gap-3">
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-sky-50">
-              <i className="fa-solid fa-clock text-sky-600" aria-hidden />
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-status-info-bg">
+              <i className="fa-solid fa-clock text-status-info-fg" aria-hidden />
             </div>
             <div className="min-w-0">
               <p className="text-xs font-medium text-text-muted">
@@ -716,111 +731,53 @@ export function BackupHistoryPage() {
         </Card>
       </div>
 
-      {/* Full-width filters card; controls stay left-clustered */}
-      <AdvancedFilterSection
-        advancedOpen={advancedOpen}
-        onAdvancedOpenChange={setAdvancedOpen}
-        isArabic={isArabic}
-        loading={listQuery.isFetching}
-        activeCount={countNonEmptyFilters(appliedFilters, ['type', 'status'])}
-        onApply={() => {
-          applyFilters();
-          setPage(1);
+      <FilterBar
+        search={{
+          value: draftFilters.search,
+          onChange: (v) => setDraft({ search: v }),
+          placeholder: t(['ID, label, email…', 'المعرّف، التسمية، البريد…']),
+          label: t(['Search', 'بحث']),
         }}
-        onReset={() => {
-          resetFilters();
-          setPage(1);
-          setAdvancedOpen(false);
-        }}
-        compact={
-          <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
-            <div className="relative min-w-0 flex-1 sm:max-w-xs">
-              <i
-                className="fa-solid fa-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-xs text-text-faint"
-                aria-hidden
-              />
-              <input
-                value={draftFilters.search}
-                onChange={(e) => setDraft({ search: e.target.value })}
-                placeholder={t(['ID, label, email…', 'المعرّف، التسمية، البريد…'])}
-                className={FILTER_COMPACT_SEARCH_CLASS}
-              />
-            </div>
-            <select
-              value={draftFilters.type}
-              onChange={(e) =>
-                setDraft({ type: e.target.value as ListBackupsParams['type'] | '' })
-              }
+        quick={
+          <>
+            <Select
               aria-label={t(['Type', 'النوع'])}
-              className={FILTER_COMPACT_SELECT_CLASS}
+              value={draftFilters.type}
+              onChange={(e) => {
+                applyPatch({ type: e.target.value as ListBackupsParams['type'] | '' });
+                setPage(1);
+              }}
             >
               {typeOptions.map((opt) => (
                 <option key={opt.value || 'all'} value={opt.value}>
                   {opt.label}
                 </option>
               ))}
-            </select>
-            <select
-              value={draftFilters.status}
-              onChange={(e) =>
-                setDraft({ status: e.target.value as BackupJobStatus | '' })
-              }
+            </Select>
+            <Select
               aria-label={t(['Status', 'الحالة'])}
-              className={FILTER_COMPACT_SELECT_CLASS}
+              value={draftFilters.status}
+              onChange={(e) => {
+                applyPatch({ status: e.target.value as BackupJobStatus | '' });
+                setPage(1);
+              }}
             >
               {statusOptions.map((opt) => (
                 <option key={opt.value || 'all'} value={opt.value}>
                   {opt.label}
                 </option>
               ))}
-            </select>
-          </div>
+            </Select>
+          </>
         }
-      >
-        <div className="min-w-0">
-          <label className={`${FILTER_FIELD_LABEL_CLASS} ${FILTER_FIELD_LABEL_GAP_CLASS}`}>
-            {t(['Search', 'بحث'])}
-          </label>
-          <input
-            value={draftFilters.search}
-            onChange={(e) => setDraft({ search: e.target.value })}
-            placeholder={t(['ID, label, email…', 'المعرّف، التسمية، البريد…'])}
-            className={FILTER_FIELD_CONTROL_CLASS}
-          />
-        </div>
-        <div className="min-w-0">
-          <label className={`${FILTER_FIELD_LABEL_CLASS} ${FILTER_FIELD_LABEL_GAP_CLASS}`}>
-            {t(['Type', 'النوع'])}
-          </label>
-          <select
-            value={draftFilters.type}
-            onChange={(e) => setDraft({ type: e.target.value as ListBackupsParams['type'] | '' })}
-            className={FILTER_FIELD_CONTROL_CLASS}
-          >
-            {typeOptions.map((opt) => (
-              <option key={opt.value || 'all'} value={opt.value}>
-                {opt.label}
-              </option>
-            ))}
-          </select>
-        </div>
-        <div className="min-w-0">
-          <label className={`${FILTER_FIELD_LABEL_CLASS} ${FILTER_FIELD_LABEL_GAP_CLASS}`}>
-            {t(['Status', 'الحالة'])}
-          </label>
-          <select
-            value={draftFilters.status}
-            onChange={(e) => setDraft({ status: e.target.value as BackupJobStatus | '' })}
-            className={FILTER_FIELD_CONTROL_CLASS}
-          >
-            {statusOptions.map((opt) => (
-              <option key={opt.value || 'all'} value={opt.value}>
-                {opt.label}
-              </option>
-            ))}
-          </select>
-        </div>
-      </AdvancedFilterSection>
+        chips={filterChips}
+        resetLabel={t(['Reset filters', 'إعادة تعيين الفلاتر'])}
+        onResetAll={() => {
+          resetFilters();
+          setPage(1);
+        }}
+        removeLabel={(l) => (isArabic ? `إزالة فلتر ${l}` : `Remove ${l} filter`)}
+      />
 
       {(showCreateProgress || showCreateSuccess || showCreateFailure || isPolling) && (
         <div className="space-y-3">
@@ -1087,7 +1044,7 @@ export function BackupHistoryPage() {
                   </dd>
                 </div>
               </dl>
-              <p className="mt-3 text-xs font-medium text-emerald-600">
+              <p className="mt-3 text-xs font-medium text-status-success-fg">
                 {t(['Storage Location: Local only', 'موقع التخزين: محلي فقط'])}
               </p>
             </div>

@@ -1,3 +1,4 @@
+import { statusLabel } from '../../../../shared/design-system-next/lib/statusMeta';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useMemo, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
@@ -5,9 +6,9 @@ import { Link } from 'react-router-dom';
 import type { InboundOrder } from '../../api/inbound';
 import { InboundApi } from '../../api/inbound';
 import { WorkflowsApi } from '../../api/workflows';
-import { Alert, Button, Card } from '@ds';
+import { Alert, Button, Icon, Page, PageHead, StatusPill } from '@ds5';
 import { OrderDocumentsCard } from '../documents/OrderDocumentsCard';
-import { StatusBadge } from '../StatusBadge';
+import { OrderStatusPill } from './OrderStatusPill';
 import { useToast } from '../ToastProvider';
 import { QK } from '../../constants/query-keys';
 import { useResolvedLocations } from '../../hooks/useResolvedLocations';
@@ -19,6 +20,7 @@ import {
 import { openInboundInstructionsPdf } from '../../lib/order-instructions-print';
 import { invalidateWorkflowTasksInventory } from '../../lib/invalidate-wms-queries';
 import { taskDetailHref } from '../../lib/workflow-next-task';
+import { tr, isArabicUi } from '../../lib/ui-text';
 
 type Props = { order: InboundOrder };
 
@@ -53,12 +55,8 @@ function DetailRow({
 }) {
   return (
     <div className={className}>
-      <dt className="text-xs font-medium text-text-muted">{label}</dt>
-      <dd
-        className={`mt-0.5 text-sm text-text-strong ${preWrap ? 'whitespace-pre-wrap' : ''}`}
-      >
-        {value ?? '—'}
-      </dd>
+      <dt>{label}</dt>
+      <dd style={preWrap ? { whiteSpace: 'pre-wrap' } : undefined}>{value ?? '—'}</dd>
     </div>
   );
 }
@@ -162,7 +160,7 @@ export function AdminInboundOrderSummary({ order }: Props) {
   const stageMut = useMutation({
     mutationFn: async () => {
       if (adminStageAction === 'release') {
-        if (!planReady || !plan) throw new Error('Complete the warehouse plan first.');
+        if (!planReady || !plan) throw new Error(tr('Complete the warehouse plan first.', 'أكمل خطة المستودع أولًا.'));
         const stagingByLineId: Record<string, string> = {};
         for (const line of order.lines) {
           stagingByLineId[line.id] = plan.receivingDockId;
@@ -174,7 +172,7 @@ export function AdminInboundOrderSummary({ order }: Props) {
         );
       }
       if (adminStageAction === 'approve') {
-        if (!planReady || !plan) throw new Error('Complete the warehouse plan first.');
+        if (!planReady || !plan) throw new Error(tr('Complete the warehouse plan first.', 'أكمل خطة المستودع أولًا.'));
         return InboundApi.approve(order.id, order.companyId);
       }
       if (adminStageAction === 'complete_receiving') {
@@ -183,14 +181,14 @@ export function AdminInboundOrderSummary({ order }: Props) {
       if (adminStageAction === 'complete_putaway') {
         return InboundApi.completePutaway(order.id, order.companyId);
       }
-      throw new Error('No stage action available.');
+      throw new Error(tr('No stage action available.', 'لا يوجد إجراء مرحلة متاح.'));
     },
     onSuccess: () => {
       const messages: Record<AdminStageAction, string> = {
-        approve: 'Order approved. Waiting for receiving.',
-        complete_receiving: 'Receiving marked complete.',
-        complete_putaway: 'Putaway marked complete.',
-        release: 'Released to workers. Tasks are ready.',
+        approve: tr('Order approved. Waiting for receiving.', 'تمت الموافقة على الطلب. بانتظار الاستلام.'),
+        complete_receiving: tr('Receiving marked complete.', 'تم تعليم الاستلام كمكتمل.'),
+        complete_putaway: tr('Putaway marked complete.', 'تم تعليم التخزين كمكتمل.'),
+        release: tr('Released to workers. Tasks are ready.', 'تم الإرسال إلى العمال. المهام جاهزة.'),
       };
       if (adminStageAction) toast.success(messages[adminStageAction]);
       qc.invalidateQueries({ queryKey: [...QK.inboundOrders, order.id] });
@@ -205,199 +203,198 @@ export function AdminInboundOrderSummary({ order }: Props) {
 
   const stageCtaLabel =
     adminStageAction === 'approve'
-      ? 'Approve'
+      ? tr('Approve', 'موافقة')
       : adminStageAction === 'complete_receiving'
-        ? 'Mark Receiving as Complete'
+        ? tr('Mark Receiving as Complete', 'تعليم الاستلام كمكتمل')
         : adminStageAction === 'complete_putaway'
-          ? 'Mark Putaway as Complete'
+          ? tr('Mark Putaway as Complete', 'تعليم التخزين كمكتمل')
           : adminStageAction === 'release'
-            ? 'Release to workers'
+            ? tr('Release to workers', 'إرسال إلى العمال')
             : null;
 
   const statusDisplayLabel =
     order.status === 'pending_approval'
-      ? 'Waiting for Approval'
+      ? tr('Waiting for Approval', 'بانتظار الموافقة')
       : adminStageAction === 'complete_receiving'
-        ? 'Waiting for Receiving'
+        ? tr('Waiting for Receiving', 'بانتظار الاستلام')
         : adminStageAction === 'complete_putaway'
-          ? 'Waiting for Putaway'
+          ? tr('Waiting for Putaway', 'بانتظار التخزين')
           : null;
 
-  return (
-    <div className="space-y-5 animate-enter">
-      <Link
-        to="/orders/inbound"
-        className="inline-flex items-center gap-1.5 text-sm font-medium text-text-muted hover:text-text-strong"
-      >
-        ← All inbound orders
-      </Link>
+  const headStatus = isWaitingApproval ? (
+    <StatusPill tone="warning">{order.status === 'pending_approval' ? tr('Waiting for Approval', 'بانتظار الموافقة') : tr('Planned', 'مخطط')}</StatusPill>
+  ) : statusDisplayLabel ? (
+    <StatusPill tone="warning">{statusDisplayLabel}</StatusPill>
+  ) : (
+    <OrderStatusPill status={order.status} />
+  );
+  const stageNeedsPlan = (adminStageAction === 'approve' || adminStageAction === 'release') && !planReady;
 
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <div className="flex flex-wrap items-center gap-2">
-            <h1 className="text-xl font-semibold text-text-strong font-mono">
-              {order.orderNumber || order.id}
-            </h1>
-            {isWaitingApproval ? (
-              <span className="rounded-full bg-status-warning-bg px-2.5 py-0.5 text-xs font-medium text-status-warning-fg">
-                {order.status === 'pending_approval' ? 'Waiting for Approval' : 'Planned'}
-              </span>
-            ) : statusDisplayLabel ? (
-              <span className="rounded-full bg-status-warning-bg px-2.5 py-0.5 text-xs font-medium text-status-warning-fg">
-                {statusDisplayLabel}
-              </span>
-            ) : (
-              <StatusBadge status={order.status} />
-            )}
-          </div>
-          <p className="mt-1 text-sm text-text-muted">
-            {isAdminMode
-              ? 'Review plan, then complete receiving and putaway explicitly.'
-              : 'Complete the plan, then release work to warehouse workers.'}
-          </p>
-        </div>
-        <div className="flex flex-wrap gap-2">
-          {isPlannable || (isAdminMode && adminStageAction === 'complete_putaway') ? (
-            <Link
-              to={`/orders/inbound/${order.id}/edit`}
-              className="inline-flex h-[34px] items-center rounded-lg border border-border bg-surface-card px-3 text-sm font-medium text-text-strong hover:bg-surface-sunken"
-            >
-              {isPlannable ? (planReady ? 'Edit plan' : 'Complete plan') : 'Change putaway locations'}
-            </Link>
-          ) : null}
-          <Button
-            type="button"
-            variant="secondary"
-            size="md"
-            onClick={() => {
-              if (!openInboundInstructionsPdf(order, locationLabels)) {
-                toast.error('Allow pop-ups to print.');
-                return;
-              }
-              setPrintedAt(plan?.planUpdatedAt ?? new Date().toISOString());
-            }}
-          >
-            Print instructions
-          </Button>
-          {stageCtaLabel ? (
+  return (
+    <Page>
+      <Link to="/orders/inbound" className="ed-back">
+        <Icon name="chevron-left" />{tr('All inbound orders', 'جميع طلبات الوارد')}</Link>
+
+      <PageHead
+        title={
+          <span className="ed-row" style={{ gap: 'var(--ed-space-3)' }}>
+            <span className="ed-mono">{order.orderNumber || order.id}</span>
+            {headStatus}
+          </span>
+        }
+        subtitle={
+          isAdminMode
+            ? tr('Review plan, then complete receiving and putaway explicitly.', 'راجع الخطة ثم أكمل الاستلام والتخزين صراحةً.')
+            : tr('Complete the plan, then release work to warehouse workers.', 'أكمل الخطة ثم أرسل العمل إلى عمال المستودع.')
+        }
+        actions={
+          <>
+            {isPlannable || (isAdminMode && adminStageAction === 'complete_putaway') ? (
+              <Link to={`/orders/inbound/${order.id}/edit`} className="ed-btn">
+                <Icon name="pencil" />
+                {isPlannable ? (planReady ? tr('Edit plan', 'تعديل الخطة') : tr('Complete plan', 'إكمال الخطة')) : tr('Change putaway locations', 'تغيير مواقع التخزين')}
+              </Link>
+            ) : null}
             <Button
               type="button"
-              variant="primary"
-              size="md"
-              loading={stageMut.isPending}
-              disabled={
-                (adminStageAction === 'approve' || adminStageAction === 'release') && !planReady
-              }
-              title={
-                (adminStageAction === 'approve' || adminStageAction === 'release') && !planReady
-                  ? 'Complete the warehouse plan (dock + putaway) first.'
-                  : undefined
-              }
-              onClick={() => stageMut.mutate()}
-            >
-              {stageCtaLabel}
-            </Button>
-          ) : null}
-        </div>
-      </div>
+              icon="printer"
+              onClick={() => {
+                if (!openInboundInstructionsPdf(order, locationLabels)) {
+                  toast.error(tr('Allow pop-ups to print.', 'اسمح بالنوافذ المنبثقة للطباعة.'));
+                  return;
+                }
+                setPrintedAt(plan?.planUpdatedAt ?? new Date().toISOString());
+              }}
+            >{tr('Print instructions', 'طباعة التعليمات')}</Button>
+            {stageCtaLabel ? (
+              <Button
+                type="button"
+                variant="primary"
+                icon="check"
+                disabled={stageMut.isPending || stageNeedsPlan}
+                title={stageNeedsPlan ? tr('Complete the warehouse plan (dock + putaway) first.', 'أكمل خطة المستودع (الرصيف + التخزين) أولًا.') : undefined}
+                onClick={() => stageMut.mutate()}
+              >
+                {stageCtaLabel}
+              </Button>
+            ) : null}
+          </>
+        }
+      />
 
       {isPlannable && !planReady ? (
-        <Alert variant="warning" title="Warehouse plan incomplete">
-          Open Complete plan, then {isAdminMode ? 'Approve' : 'Release'}.
+        <Alert tone="warning" title={tr('Warehouse plan incomplete', 'خطة المستودع غير مكتملة')}>{tr('Open Complete plan, then ', 'افتح إكمال الخطة، ثم ')}{isAdminMode ? tr('Approve', 'موافقة') : tr('Release', 'إرسال')}.
         </Alert>
       ) : null}
 
       {printStale ? (
-        <Alert variant="warning" title="Plan changed since last print">
-          Editing invalidates previous instruction sheets. Print again before physical work.
-        </Alert>
+        <Alert tone="warning" title={tr('Plan changed since last print', 'تغيرت الخطة منذ آخر طباعة')}>{tr('Editing invalidates previous instruction sheets. Print again before physical work.', 'التعديل يُبطل أوراق التعليمات السابقة. اطبع مجددًا قبل العمل الفعلي.')}</Alert>
       ) : null}
 
-      <Card padding="none">
-        <Card.Header>
-          <Card.Title>Order details</Card.Title>
-        </Card.Header>
-        <Card.Body>
-          <dl className="grid grid-cols-1 gap-x-6 gap-y-3 sm:grid-cols-2">
-            <DetailRow label="Order #" value={order.orderNumber || order.id} />
+      <section className="ed-card">
+        <div className="ed-card-head">
+          <h2 className="ed-card-title">{tr('Order details', 'تفاصيل الطلب')}</h2>
+        </div>
+        <div className="ed-card-body">
+          <dl className="ed-facts">
+            <DetailRow label={tr('Order #', 'رقم الطلب')} value={<span className="ed-mono">{order.orderNumber || order.id}</span>} />
             <DetailRow
-              label="Number of SKUs"
-              value={String(
-                new Set(order.lines.map((line) => line.product?.sku || line.productId)).size,
-              )}
+              label={tr('Number of SKUs', 'عدد المنتجات (SKU)')}
+              value={String(new Set(order.lines.map((line) => line.product?.sku || line.productId)).size)}
             />
-            <DetailRow label="Expected arrival" value={formatDate(order.expectedArrivalDate)} />
-            <DetailRow label="Created" value={formatDateTime(order.createdAt)} />
-            <DetailRow label="Client" value={order.company?.name ?? '—'} />
-            <DetailRow
-              label="Execution"
-              value={mode === 'admin' ? 'Admin' : 'Workers'}
-            />
-            {order.confirmedAt ? (
-              <DetailRow label="Confirmed" value={formatDateTime(order.confirmedAt)} />
-            ) : null}
-            {order.completedAt ? (
-              <DetailRow label="Completed" value={formatDateTime(order.completedAt)} />
-            ) : null}
-            <DetailRow
-              label="Notes"
-              value={order.notes?.trim() || '—'}
-              className="sm:col-span-2"
-              preWrap
-            />
+            <DetailRow label={tr('Expected arrival', 'الوصول المتوقع')} value={formatDate(order.expectedArrivalDate)} />
+            <DetailRow label={tr('Created', 'تاريخ الإنشاء')} value={formatDateTime(order.createdAt)} />
+            <DetailRow label={tr('Client', 'العميل')} value={order.company?.name ?? '—'} />
+            <DetailRow label={tr('Execution', 'التنفيذ')} value={mode === 'admin' ? tr('Admin', 'المسؤول') : tr('Workers', 'العمال')} />
+            {order.confirmedAt ? <DetailRow label={tr('Confirmed', 'تاريخ التأكيد')} value={formatDateTime(order.confirmedAt)} /> : null}
+            {order.completedAt ? <DetailRow label={tr('Completed', 'تاريخ الاكتمال')} value={formatDateTime(order.completedAt)} /> : null}
+            <DetailRow label={tr('Notes', 'ملاحظات')} value={order.notes?.trim() || '—'} preWrap />
           </dl>
-        </Card.Body>
-      </Card>
+        </div>
+      </section>
 
-      <Card padding="none" className="overflow-hidden">
-        <Card.Header>
-          <Card.Title>Line items</Card.Title>
-          <span className="text-xs font-medium text-text-muted">
-            {order.lines.length} {order.lines.length === 1 ? 'item' : 'items'}
+      <section className="ed-card" style={{ overflow: 'hidden' }}>
+        <div className="ed-card-head">
+          <h2 className="ed-card-title">{tr('Line items', 'بنود الطلب')}</h2>
+          <span className="ed-card-action ed-card-sub">
+            {order.lines.length} {order.lines.length === 1 ? tr('item', 'عنصر') : tr('items', 'عناصر')}
           </span>
-        </Card.Header>
-        <div className="overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead className="bg-surface-card-muted text-xs uppercase text-text-muted font-semibold">
+        </div>
+        <div className="ed-table-scroll">
+          <table className="ed-table">
+            <thead>
               <tr>
-                <th className="px-4 py-2.5 text-left">#</th>
-                <th className="px-4 py-2.5 text-left">Image</th>
-                <th className="px-4 py-2.5 text-left">Product</th>
-                <th className="px-4 py-2.5 text-left">SKU</th>
-                <th className="px-4 py-2.5 text-right">Expected</th>
-                <th className="px-4 py-2.5 text-right">Received</th>
+                <th>#</th>
+                <th>{tr('Image', 'الصورة')}</th>
+                <th>{tr('Product', 'المنتج')}</th>
+                <th>{tr('SKU', 'رمز SKU')}</th>
+                <th className="ed-right">{tr('Expected', 'المتوقع')}</th>
+                <th className="ed-right">{tr('Received', 'المستلم')}</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-border-subtle">
+            <tbody>
               {order.lines.map((line) => {
                 const imageSrc = productImageSrc(line.product?.imagePath);
                 return (
                   <tr key={line.id}>
-                    <td className="px-4 py-2.5 text-text-muted">{line.lineNumber}</td>
-                    <td className="px-4 py-2.5">
-                      {imageSrc ? (
-                        <img
-                          src={imageSrc}
-                          alt=""
-                          className="h-10 w-10 rounded-lg border border-border object-cover"
-                        />
+                    <td className="ed-num">{line.lineNumber}</td>
+                    <td>
+                      <span className="ed-avatar" aria-hidden="true" style={{ borderRadius: 'var(--ed-radius-md)' }}>
+                        {imageSrc ? <img src={imageSrc} alt="" /> : <Icon name="package" />}
+                      </span>
+                    </td>
+                    <td className="ed-cell-main">{line.product?.name ?? '—'}</td>
+                    <td className="ed-mono">{line.product?.sku ?? '—'}</td>
+                    <td className="ed-right ed-num">{fmtQty(line.expectedQuantity)}</td>
+                    <td className="ed-right ed-num ed-cell-main">{fmtQty(line.receivedQuantity)}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section className="ed-card" style={{ overflow: 'hidden' }}>
+        <div className="ed-card-head">
+          <h2 className="ed-card-title">{tr('Warehouse plan', 'خطة المستودع')}</h2>
+        </div>
+        <div className="ed-card-body">
+          <dl className="ed-facts">
+            <DetailRow
+              label={tr('Receiving dock', 'رصيف الاستلام')}
+              value={plan?.receivingDockId ? locationLabel(plan.receivingDockId, locationById) : '—'}
+            />
+          </dl>
+        </div>
+        <div className="ed-table-scroll">
+          <table className="ed-table">
+            <thead>
+              <tr>
+                <th>{tr('SKU', 'رمز SKU')}</th>
+                <th>{tr('Product', 'المنتج')}</th>
+                <th>{tr('Putaway', 'التخزين')}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {order.lines.map((l) => {
+                const pl =
+                  plan?.lines.find((x) => x.orderLineId === l.id) ??
+                  plan?.lines.find((x) => x.productId === l.productId);
+                return (
+                  <tr key={l.id}>
+                    <td className="ed-mono">{l.product?.sku ?? '—'}</td>
+                    <td className="ed-cell-main">{l.product?.name ?? '—'}</td>
+                    <td style={{ whiteSpace: 'normal' }}>
+                      {(pl?.putaway ?? []).length === 0 ? (
+                        <span className="ed-help">—</span>
                       ) : (
-                        <div className="flex h-10 w-10 items-center justify-center rounded-lg border border-border-subtle bg-surface-sunken text-text-faint">
-                          <i className="fa-solid fa-box text-xs" aria-hidden="true" />
-                        </div>
+                        (pl?.putaway ?? []).map((s, i) => (
+                          <div key={i}>
+                            {locationLabel(s.locationId, locationById)} × {s.qty}
+                          </div>
+                        ))
                       )}
-                    </td>
-                    <td className="px-4 py-2.5 font-medium text-text-strong">
-                      {line.product?.name ?? '—'}
-                    </td>
-                    <td className="px-4 py-2.5 font-mono text-xs text-text-muted">
-                      {line.product?.sku ?? '—'}
-                    </td>
-                    <td className="px-4 py-2.5 text-right text-text-body">
-                      {fmtQty(line.expectedQuantity)}
-                    </td>
-                    <td className="px-4 py-2.5 text-right font-semibold text-text-strong">
-                      {fmtQty(line.receivedQuantity)}
                     </td>
                   </tr>
                 );
@@ -405,86 +402,32 @@ export function AdminInboundOrderSummary({ order }: Props) {
             </tbody>
           </table>
         </div>
-      </Card>
-
-      <Card padding="none">
-        <Card.Header>
-          <Card.Title>Warehouse plan</Card.Title>
-        </Card.Header>
-        <Card.Body className="space-y-4">
-          <dl className="grid grid-cols-1 gap-x-6 gap-y-3 sm:grid-cols-2">
-            <DetailRow
-              label="Receiving dock"
-              value={
-                plan?.receivingDockId
-                  ? locationLabel(plan.receivingDockId, locationById)
-                  : '—'
-              }
-            />
-          </dl>
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead className="text-xs uppercase text-text-muted font-semibold">
-                <tr>
-                  <th className="py-2 pe-3 text-left">SKU</th>
-                  <th className="py-2 pe-3 text-left">Product</th>
-                  <th className="py-2 text-left">Putaway</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-border-subtle">
-                {order.lines.map((l) => {
-                  const pl =
-                    plan?.lines.find((x) => x.orderLineId === l.id) ??
-                    plan?.lines.find((x) => x.productId === l.productId);
-                  return (
-                    <tr key={l.id}>
-                      <td className="py-2 pe-3 font-mono text-xs text-text-muted">
-                        {l.product?.sku ?? '—'}
-                      </td>
-                      <td className="py-2 pe-3 font-medium text-text-strong">
-                        {l.product?.name ?? '—'}
-                      </td>
-                      <td className="py-2 text-text-body">
-                        {(pl?.putaway ?? []).length === 0 ? (
-                          <span className="text-text-muted">—</span>
-                        ) : (
-                          (pl?.putaway ?? []).map((s, i) => (
-                            <div key={i} className="text-sm">
-                              {locationLabel(s.locationId, locationById)} × {s.qty}
-                            </div>
-                          ))
-                        )}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        </Card.Body>
-      </Card>
+      </section>
 
       {!isPlannable && openTasks.length > 0 ? (
-        <div className="rounded-xl border border-border bg-surface-card p-5 space-y-2">
-          <h2 className="text-sm font-semibold text-text-strong">Open warehouse tasks</h2>
-          <p className="text-xs text-text-muted">
-            {isAdminMode
-              ? 'Stage actions above complete the current open task.'
-              : 'Monitor only — Workers execute on the Tasks page.'}
-          </p>
-          <ul className="space-y-1 text-sm">
-            {openTasks.map((t) => (
-              <li key={t.id}>
-                <Link
-                  to={taskDetailHref(t.id, order.companyId)}
-                  className="font-medium text-brand-700 hover:underline"
-                >
-                  {t.taskType} · {t.status}
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </div>
+        <section className="ed-card">
+          <div className="ed-card-head">
+            <div>
+              <h2 className="ed-card-title">{tr('Open warehouse tasks', 'مهام المستودع المفتوحة')}</h2>
+              <p className="ed-card-sub">
+                {isAdminMode
+                  ? tr('Stage actions above complete the current open task.', 'إجراءات المرحلة أعلاه تُكمل المهمة المفتوحة الحالية.')
+                  : tr('Monitor only — Workers execute on the Tasks page.', 'للمراقبة فقط — ينفذ العمال من صفحة المهام.')}
+              </p>
+            </div>
+          </div>
+          <div className="ed-card-body">
+            <ul className="ed-rows">
+              {openTasks.map((t) => (
+                <li key={t.id}>
+                  <Link to={taskDetailHref(t.id, order.companyId)} className="ed-textbtn">
+                    {(isArabicUi() ? ({ receiving: 'الاستلام', putaway: 'التخزين', putaway_quarantine: 'التخزين (الحجر)', pick: 'الالتقاط', pack: 'التغليف', dispatch: 'الإرسال', routing: 'التوجيه', shipping_details: 'تفاصيل الشحن' } as Record<string, string>)[t.taskType] : null) ?? t.taskType} · {isArabicUi() ? statusLabel(t.status, true) : t.status}
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </section>
       ) : null}
 
       <OrderDocumentsCard
@@ -495,12 +438,12 @@ export function AdminInboundOrderSummary({ order }: Props) {
       />
 
       {isPlannable ? (
-        <Alert variant="info" title={isAdminMode ? 'Staged Admin execution' : 'After release'}>
+        <Alert tone="info" title={isAdminMode ? tr('Staged Admin execution', 'تنفيذ المسؤول على مراحل') : tr('After release', 'بعد الإرسال')}>
           {isAdminMode
-            ? 'Approve starts receiving only. Mark receiving complete, then mark putaway complete — each stage separately.'
-            : 'Release starts the workflow. Workers complete tasks on /tasks. Do not confirm stages here.'}
+            ? tr('Approve starts receiving only. Mark receiving complete, then mark putaway complete — each stage separately.', 'الموافقة تبدأ الاستلام فقط. علّم الاستلام كمكتمل ثم التخزين كمكتمل — كل مرحلة على حدة.')
+            : tr('Release starts the workflow. Workers complete tasks on /tasks. Do not confirm stages here.', 'الإرسال يبدأ سير العمل. يُكمل العمال المهام في /tasks. لا تؤكد المراحل هنا.')}
         </Alert>
       ) : null}
-    </div>
+    </Page>
   );
 }

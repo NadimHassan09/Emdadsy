@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
-import { useCallback, useMemo, useState } from 'react';
+import { Button as DsButton, Field, FilterBar, Input, Select, Sheet, StatusPill, type FilterChip } from '@ds5';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Navigate } from 'react-router-dom';
 
 import { AuditLogsApi, type AuditLogDetail, type AuditLogSummary } from '../api/audit-logs';
@@ -8,17 +9,12 @@ import { useAuth } from '../auth/AuthContext';
 import { AdminListPageShell } from '../components/AdminListPageShell';
 import { AuditLogDetailModal } from '../components/audit-logs/AuditLogDetailModal';
 import { Button } from '../components/Button';
-import { Combobox } from '../components/Combobox';
 import { Column, DataTable } from '../components/DataTable';
-import { FilterPanel } from '../components/FilterPanel';
-import { SelectField } from '../components/SelectField';
-import { TextField } from '../components/TextField';
 import { useToast } from '../components/ToastProvider';
 import { QK } from '../constants/query-keys';
 import { useCachedState } from '../hooks/useCachedState';
 import { useFilters } from '../hooks/useFilters';
 import {
-  auditActionBadgeClass,
   auditLogSummaryText,
   formatAuditActionLabel,
   formatAuditRole,
@@ -29,8 +25,8 @@ import {
   auditLogsFiltersToParams,
   type AuditLogFilters,
 } from '../lib/audit-logs-filters';
-import { companyFilterComboboxOptions } from '../lib/company-filter-options';
 import { defaultHomePath } from '../lib/rbac';
+import { useDebounced } from '../lib/useDebounced';
 
 export function AuditLogsPage() {
   const { user } = useAuth();
@@ -60,13 +56,25 @@ export function AuditLogsPage() {
     [],
   );
 
-  const { draftFilters, appliedFilters, setDraft, applyFilters, resetFilters } =
+  const { draftFilters, appliedFilters, setDraft, applyPatch, resetFilters } =
     useFilters(initialFilters);
+  const [moreOpen, setMoreOpen] = useState(false);
 
-  const handleApply = useCallback(() => {
-    applyFilters();
-    setPage(1);
-  }, [applyFilters]);
+  // v5: filters apply on change; typed fields are debounced.
+  const patch = useCallback(
+    (next: Partial<AuditLogFilters>) => {
+      applyPatch(next);
+      setPage(1);
+    },
+    [applyPatch],
+  );
+  const typed = [draftFilters.search, draftFilters.actorEmail, draftFilters.action, draftFilters.resourceType].join('\n');
+  const debouncedTyped = useDebounced(typed, 350);
+  useEffect(() => {
+    const applied = [appliedFilters.search, appliedFilters.actorEmail, appliedFilters.action, appliedFilters.resourceType].join('\n');
+    if (debouncedTyped !== typed || typed === applied) return;
+    patch({});
+  }, [debouncedTyped, typed, appliedFilters, patch]);
 
   const handleReset = useCallback(() => {
     resetFilters();
@@ -91,11 +99,6 @@ export function AuditLogsPage() {
     }
     return map;
   }, [companiesQuery.data]);
-
-  const clientFilterOptions = useMemo(
-    () => companyFilterComboboxOptions(companiesQuery.data, t('All clients', 'كل العملاء')),
-    [companiesQuery.data, isArabic],
-  );
 
   const listQuery = useQuery({
     queryKey: QK.auditLogs.list(listParams as Record<string, unknown>),
@@ -194,11 +197,7 @@ export function AuditLogsPage() {
       {
         header: t('Status', 'الحالة'),
         accessor: (r) => (
-          <span
-            className={`inline-flex rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase ring-1 ring-inset ${auditActionBadgeClass(r.action)}`}
-          >
-            {auditActionToneLabel(r.action, isArabic)}
-          </span>
+          <StatusPill tone={auditActionTone(r.action)}>{auditActionToneLabel(r.action, isArabic)}</StatusPill>
         ),
         width: '92px',
       },
@@ -207,7 +206,7 @@ export function AuditLogsPage() {
         accessor: (r) => (
           <button
             type="button"
-            className="whitespace-nowrap text-xs font-medium text-brand-600 hover:underline dark:text-brand-400"
+            className="ed-textbtn whitespace-nowrap"
             onClick={(e) => {
               e.stopPropagation();
               setDetailSeed(r);
@@ -259,6 +258,30 @@ export function AuditLogsPage() {
     }
   }
 
+  const filterFields: { key: keyof AuditLogFilters; label: string }[] = [
+    { key: 'search', label: t('Search', 'بحث') },
+    { key: 'companyId', label: t('Company', 'الشركة') },
+    { key: 'actorEmail', label: t('Actor email', 'بريد المستخدم') },
+    { key: 'actorRole', label: t('Role', 'الدور') },
+    { key: 'action', label: t('Action', 'الإجراء') },
+    { key: 'resourceType', label: t('Resource type', 'نوع المورد') },
+    { key: 'dateFrom', label: t('Date from', 'من تاريخ') },
+    { key: 'dateTo', label: t('Date to', 'إلى تاريخ') },
+  ];
+  const chips: FilterChip[] = filterFields
+    .filter((f) => String(appliedFilters[f.key]).trim())
+    .map((f) => {
+      const raw = String(appliedFilters[f.key]);
+      const value =
+        f.key === 'companyId'
+          ? companyNameById.get(raw) ?? raw
+          : f.key === 'actorRole'
+            ? roleOptions.find((o) => o.value === raw)?.label ?? raw
+            : raw;
+      return { key: f.key, label: f.label, value, onRemove: () => patch({ [f.key]: '' }) };
+    });
+  const moreCount = [appliedFilters.actorEmail, appliedFilters.action, appliedFilters.resourceType, appliedFilters.dateFrom, appliedFilters.dateTo].filter((v) => String(v).trim()).length;
+
   return (
     <AdminListPageShell
       icon="fa-clock-rotate-left"
@@ -287,77 +310,68 @@ export function AuditLogsPage() {
         </p>
       ) : null}
 
-      <FilterPanel
-        title={t('Audit log filters', 'فلاتر سجل التدقيق')}
-        onApply={handleApply}
-        onReset={handleReset}
-        loading={listQuery.isFetching}
-        applyLabel={t('Apply filters', 'تطبيق الفلاتر')}
-        resetLabel={t('Reset filters', 'إعادة تعيين الفلاتر')}
-        compact={
-          <TextField
-            label={t('Search', 'بحث')}
-            value={draftFilters.search}
-            onChange={(e) => setDraft({ search: e.target.value })}
-            placeholder={t('Action, email, resource…', 'إجراء، بريد، مورد…')}
-          />
+      <FilterBar
+        search={{
+          value: draftFilters.search,
+          onChange: (v) => setDraft({ search: v }),
+          placeholder: t('Action, email, resource…', 'إجراء، بريد، مورد…'),
+          label: t('Search', 'بحث'),
+        }}
+        quick={
+          <>
+            <Select aria-label={t('Company', 'الشركة')} value={draftFilters.companyId} onChange={(e) => patch({ companyId: e.target.value })}>
+              <option value="">{t('All clients', 'كل العملاء')}</option>
+              {(companiesQuery.data ?? []).map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                </option>
+              ))}
+            </Select>
+            <Select aria-label={t('Role', 'الدور')} value={draftFilters.actorRole} onChange={(e) => patch({ actorRole: e.target.value })}>
+              {roleOptions.map((o) => (
+                <option key={o.value} value={o.value}>
+                  {o.label}
+                </option>
+              ))}
+            </Select>
+          </>
         }
-        activeCount={[appliedFilters.search, appliedFilters.companyId, appliedFilters.actorEmail, appliedFilters.actorRole, appliedFilters.action, appliedFilters.resourceType, appliedFilters.dateFrom, appliedFilters.dateTo].filter((v) => String(v).trim()).length}
-        advancedLabel={t('Advanced Filtering', 'تصفية متقدمة')}
-        collapseLabel={t('Collapsed', 'إخفاء')}
+        moreLabel={t('More filters', 'فلاتر أخرى')}
+        moreCount={moreCount}
+        onMore={() => setMoreOpen(true)}
+        chips={chips}
+        resetLabel={t('Reset filters', 'إعادة تعيين الفلاتر')}
+        onResetAll={handleReset}
+        removeLabel={(l) => t(`Remove ${l} filter`, `إزالة فلتر ${l}`)}
+      />
+
+      <Sheet
+        open={moreOpen}
+        title={t('More filters', 'فلاتر أخرى')}
+        onClose={() => setMoreOpen(false)}
+        closeLabel={t('Close', 'إغلاق')}
+        footer={
+          <DsButton variant="primary" onClick={() => setMoreOpen(false)}>
+            {t('Done', 'تم')}
+          </DsButton>
+        }
       >
-          <TextField
-            label={t('Search', 'بحث')}
-            value={draftFilters.search}
-            onChange={(e) => setDraft({ search: e.target.value })}
-            placeholder={t('Action, email, resource…', 'إجراء، بريد، مورد…')}
-          />
-          <Combobox
-            label={t('Company', 'الشركة')}
-            value={draftFilters.companyId}
-            onChange={(v) => setDraft({ companyId: v })}
-            options={clientFilterOptions}
-            placeholder={t('All clients', 'كل العملاء')}
-          />
-          <TextField
-            label={t('Actor email', 'بريد المستخدم')}
-            value={draftFilters.actorEmail}
-            onChange={(e) => setDraft({ actorEmail: e.target.value })}
-            placeholder={t('Exact email', 'بريد مطابق')}
-          />
-          <SelectField
-            label={t('Role', 'الدور')}
-            name="auditActorRole"
-            value={draftFilters.actorRole}
-            onChange={(e) => setDraft({ actorRole: e.target.value })}
-            options={roleOptions}
-          />
-          <TextField
-            label={t('Action', 'الإجراء')}
-            value={draftFilters.action}
-            onChange={(e) => setDraft({ action: e.target.value })}
-            placeholder="AUTH_LOGIN_SUCCESS"
-            className="font-mono text-xs"
-          />
-          <TextField
-            label={t('Resource type', 'نوع المورد')}
-            value={draftFilters.resourceType}
-            onChange={(e) => setDraft({ resourceType: e.target.value })}
-            placeholder="user, warehouse_task…"
-          />
-          <TextField
-            label={t('Date from', 'من تاريخ')}
-            type="date"
-            value={draftFilters.dateFrom}
-            onChange={(e) => setDraft({ dateFrom: e.target.value })}
-          />
-          <TextField
-            label={t('Date to', 'إلى تاريخ')}
-            type="date"
-            value={draftFilters.dateTo}
-            onChange={(e) => setDraft({ dateTo: e.target.value })}
-          />
-      </FilterPanel>
+        <Field label={t('Actor email', 'بريد المستخدم')} htmlFor="audit-filter-email">
+          <Input id="audit-filter-email" value={draftFilters.actorEmail} placeholder={t('Exact email', 'بريد مطابق')} onChange={(e) => setDraft({ actorEmail: e.target.value })} />
+        </Field>
+        <Field label={t('Action', 'الإجراء')} htmlFor="audit-filter-action">
+          <Input id="audit-filter-action" className="ed-mono" value={draftFilters.action} placeholder="AUTH_LOGIN_SUCCESS" onChange={(e) => setDraft({ action: e.target.value })} />
+        </Field>
+        <Field label={t('Resource type', 'نوع المورد')} htmlFor="audit-filter-resource">
+          <Input id="audit-filter-resource" value={draftFilters.resourceType} placeholder="user, warehouse_task…" onChange={(e) => setDraft({ resourceType: e.target.value })} />
+        </Field>
+        <Field label={t('Date from', 'من تاريخ')} htmlFor="audit-filter-from">
+          <Input id="audit-filter-from" type="date" value={draftFilters.dateFrom} onChange={(e) => patch({ dateFrom: e.target.value })} />
+        </Field>
+        <Field label={t('Date to', 'إلى تاريخ')} htmlFor="audit-filter-to">
+          <Input id="audit-filter-to" type="date" value={draftFilters.dateTo} onChange={(e) => patch({ dateTo: e.target.value })} />
+        </Field>
+      </Sheet>
 
       <DataTable
         columns={columns}
@@ -429,6 +443,14 @@ export function AuditLogsPage() {
       />
     </AdminListPageShell>
   );
+}
+
+function auditActionTone(action: string) {
+  const u = action.toUpperCase();
+  if (u.includes('FAIL') || u.includes('ERROR')) return 'danger' as const;
+  if (u.includes('CANCEL') || u.includes('SUSPEND')) return 'warning' as const;
+  if (u.includes('SUCCESS') || u.includes('COMPLETE') || u.includes('LOGIN')) return 'success' as const;
+  return 'neutral' as const;
 }
 
 function auditActionToneLabel(action: string, isArabic: boolean): string {

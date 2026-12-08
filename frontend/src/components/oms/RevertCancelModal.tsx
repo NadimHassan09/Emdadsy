@@ -6,6 +6,7 @@ import { omsCommercialStatusLabel } from '../../lib/oms-commercial-status';
 import { Button } from '../Button';
 import { Modal } from '../Modal';
 import { CANCEL_REASON_MIN } from './CancelOrderModal';
+import { isArabicUi } from '../../lib/ui-text';
 
 export interface RevertCancelModalProps {
   open: boolean;
@@ -19,7 +20,7 @@ export interface RevertCancelModalProps {
  * Milestone 7 (FIN-0185, D-095): "Revert cancellation". Shows what the revert restores (stage, stock,
  * COD); when anything changed since the cancel, every blocker is listed and nothing can be reverted.
  */
-export function RevertCancelModal({ open, order, onClose, onDone, isArabic = false }: RevertCancelModalProps) {
+export function RevertCancelModal({ open, order, onClose, onDone, isArabic = isArabicUi() }: RevertCancelModalProps) {
   const t = (en: string, ar: string) => (isArabic ? ar : en);
   const [reason, setReason] = useState('');
   const [step, setStep] = useState<'reason' | 'confirm'>('reason');
@@ -84,18 +85,18 @@ export function RevertCancelModal({ open, order, onClose, onDone, isArabic = fal
       <div className="space-y-3 text-sm" data-testid="revert-cancel-dialog">
         {preview.isLoading ? <p>{t('Checking what can be restored…', 'جارٍ التحقق مما يمكن استعادته…')}</p> : null}
         {preview.isError ? (
-          <p role="alert" className="text-red-700">
+          <p role="alert" className="text-status-error-fg">
             {(preview.error as Error).message}
           </p>
         ) : null}
         {error ? (
-          <p role="alert" className="text-red-700">
+          <p role="alert" className="text-status-error-fg">
             {error}
           </p>
         ) : null}
 
         {blockers.length > 0 ? (
-          <div role="alert" data-testid="revert-cancel-blockers" className="rounded border border-red-200 bg-red-50 p-3 text-red-800">
+          <div role="alert" data-testid="revert-cancel-blockers" className="rounded border border-status-error-border bg-status-error-bg p-3 text-status-error-fg">
             <p className="font-medium">{t('This cancellation cannot be reverted:', 'لا يمكن التراجع عن هذا الإلغاء:')}</p>
             <ul className="mt-1 list-disc ps-5">
               {blockers.map((b, i) => (

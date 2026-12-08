@@ -45,7 +45,7 @@ export function AdvancedFilterSection({
   applyDisabled,
   activeCount = 0,
   summary,
-  isArabic,
+  isArabic = typeof document !== 'undefined' && document.documentElement.dir === 'rtl',
   applyLabel,
   resetLabel,
   advancedLabel,

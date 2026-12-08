@@ -684,7 +684,7 @@ export function DispatchExecutionPanel({
           </p>
         ) : null}
         <div className="-mx-1 mt-3 overflow-x-auto">
-          <table className="min-w-[720px] w-full text-left text-sm">
+          <table className="min-w-[720px] w-full text-start text-sm">
             <thead>
               <tr className="border-b bg-surface-card-muted text-xs uppercase text-text-muted">
                 <th className="px-3 py-2">{t(['Product', 'المنتج'])}</th>

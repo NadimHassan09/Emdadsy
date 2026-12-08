@@ -1,29 +1,27 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 
 import {
   Alert,
-  FILTER_APPLY_BUTTON_CLASS,
-  StatusCardNav,
-  STATUS_CARD_TONES,
-  type StatusCardItem,
 } from '@ds';
+import { StatusCards, type StatusCardItem } from '@ds5';
+import { useStatusCounts } from '../../hooks/useStatusCounts';
 import { CompaniesApi } from '../../api/companies';
 import { ReturnsApi, type ReturnOrderListItem, type ReturnOrderStatus } from '../../api/returns';
+import { Button as DsButton, Field, FilterBar, Input, Sheet, type FilterChip } from '@ds5';
 import { AdminListPageShell } from '../../components/AdminListPageShell';
 import { Button } from '../../components/Button';
 import { Combobox } from '../../components/Combobox';
 import { Column, DataTable } from '../../components/DataTable';
-import { FilterPanel } from '../../components/FilterPanel';
 import { NewReturnModal } from '../../components/returns/NewReturnModal';
 import { ServerPaginationBar } from '../../components/ServerPaginationBar';
 import { StatusBadge } from '../../components/StatusBadge';
-import { TextField } from '../../components/TextField';
 import { useToast } from '../../components/ToastProvider';
 import { QK } from '../../constants/query-keys';
 import { useDefaultWarehouseId } from '../../hooks/useDefaultWarehouse';
 import { useFilters } from '../../hooks/useFilters';
+import { useUrlFilters } from '../../hooks/useUrlFilters';
 import {
   TASK_LIST_DEFAULT_PAGE_SIZE,
   useServerPagination,
@@ -53,6 +51,9 @@ function formatDt(iso: string | null | undefined, locale: string): string {
   });
 }
 
+/** The cards, in order; '' is "All". */
+const RETURN_CARD_STATUSES = ['', 'draft', 'confirmed', 'receiving', 'inspecting', 'completed', 'cancelled'] as const;
+
 export function ReturnsListPage() {
   const navigate = useNavigate();
   const qc = useQueryClient();
@@ -73,6 +74,15 @@ export function ReturnsListPage() {
   );
   const { draftFilters, appliedFilters, setDraft, applyFilters, applyPatch, resetFilters } =
     useFilters(initial);
+  useUrlFilters(initial, applyPatch);
+
+  // v5: filters apply on change; typed search is debounced 350ms.
+  const [moreOpen, setMoreOpen] = useState(false);
+  useEffect(() => {
+    if (draftFilters.orderSearch === appliedFilters.orderSearch) return;
+    const timer = window.setTimeout(applyFilters, 350);
+    return () => window.clearTimeout(timer);
+  }, [draftFilters.orderSearch, appliedFilters.orderSearch, applyFilters]);
 
   const effectiveCompanyId = appliedFilters.companyId || tenantCompanyId || undefined;
 
@@ -157,7 +167,7 @@ export function ReturnsListPage() {
           </span>
         ),
         width: '96px',
-        className: 'text-right',
+        className: 'text-end',
       },
       {
         header: t('Outbound', 'الصادر'),
@@ -215,53 +225,29 @@ export function ReturnsListPage() {
           );
         },
         width: '88px',
-        className: 'text-right',
+        className: 'text-end',
       },
     ],
     [isArabic, locale],
   );
 
-  const statusItems: StatusCardItem[] = useMemo(
-    () => [
-      {
-        value: '',
-        label: t('All', 'الكل'),
-        ...(appliedFilters.status === '' ? { count: pagination.total } : {}),
-        ...STATUS_CARD_TONES.slate,
-      },
-      {
-        value: 'draft',
-        label: t('Draft', 'مسودة'),
-        ...STATUS_CARD_TONES.slate,
-      },
-      {
-        value: 'confirmed',
-        label: t('Confirmed', 'مؤكد'),
-        ...STATUS_CARD_TONES.blue,
-      },
-      {
-        value: 'receiving',
-        label: t('Receiving', 'استلام'),
-        ...STATUS_CARD_TONES.cyan,
-      },
-      {
-        value: 'inspecting',
-        label: t('Inspecting', 'فحص'),
-        ...STATUS_CARD_TONES.amber,
-      },
-      {
-        value: 'completed',
-        label: t('Completed', 'مكتمل'),
-        ...STATUS_CARD_TONES.emerald,
-      },
-      {
-        value: 'cancelled',
-        label: t('Cancelled', 'ملغي'),
-        ...STATUS_CARD_TONES.rose,
-      },
-    ],
-    [pagination.total, appliedFilters.status, isArabic],
-  );
+  const statusCounts = useStatusCounts({
+    keyPrefix: ['return-orders', 'list'],
+    params: { ...listParams, status: undefined },
+    statuses: RETURN_CARD_STATUSES,
+    fetchTotal: async (status) =>
+      (await ReturnsApi.list({ ...listParams, status: (status as ReturnOrderStatus) || undefined, offset: 0, limit: 1 })).total,
+  });
+
+  const statusItems: StatusCardItem[] = [
+    { value: '', label: t('All', 'الكل'), count: statusCounts[''], tone: 'neutral', icon: 'grid' },
+    { value: 'draft', label: t('Draft', 'مسودة'), count: statusCounts.draft, tone: 'neutral', icon: 'file-pen' },
+    { value: 'confirmed', label: t('Confirmed', 'مؤكد'), count: statusCounts.confirmed, tone: 'blue', icon: 'circle-check' },
+    { value: 'receiving', label: t('Receiving', 'استلام'), count: statusCounts.receiving, tone: 'teal', icon: 'package-open' },
+    { value: 'inspecting', label: t('Inspecting', 'فحص'), count: statusCounts.inspecting, tone: 'warning', icon: 'search' },
+    { value: 'completed', label: t('Completed', 'مكتمل'), count: statusCounts.completed, tone: 'success', icon: 'package-check' },
+    { value: 'cancelled', label: t('Cancelled', 'ملغي'), count: statusCounts.cancelled, tone: 'danger', icon: 'circle-x' },
+  ];
 
   const handleSelectStatus = (newStatus: string) => {
     applyPatch({ status: newStatus });
@@ -278,16 +264,39 @@ export function ReturnsListPage() {
   };
 
   const createButton = (
-    <Button
-      variant="primary"
-      size="md"
-      onClick={() => setCreateOpen(true)}
-      disabled={!wid}
-      className={FILTER_APPLY_BUTTON_CLASS}
-    >
+    <DsButton variant="primary" onClick={() => setCreateOpen(true)} disabled={!wid}>
       {t('+ New outbound return', '+ إرجاع صادر جديد')}
-    </Button>
+    </DsButton>
   );
+
+  const moreChips = [
+    appliedFilters.companyId
+      ? {
+          key: 'companyId',
+          label: t('Client', 'العميل'),
+          value:
+            clientFilterOptions.find((o) => o.value === appliedFilters.companyId)?.label ??
+            appliedFilters.companyId,
+          onRemove: () => applyPatch({ companyId: '' }),
+        }
+      : null,
+    appliedFilters.createdFrom
+      ? {
+          key: 'createdFrom',
+          label: t('Created from', 'من تاريخ'),
+          value: appliedFilters.createdFrom,
+          onRemove: () => applyPatch({ createdFrom: '' }),
+        }
+      : null,
+    appliedFilters.createdTo
+      ? {
+          key: 'createdTo',
+          label: t('Created to', 'إلى تاريخ'),
+          value: appliedFilters.createdTo,
+          onRemove: () => applyPatch({ createdTo: '' }),
+        }
+      : null,
+  ].filter(Boolean) as FilterChip[];
 
   return (
     <AdminListPageShell
@@ -301,66 +310,56 @@ export function ReturnsListPage() {
       actions={createButton}
     >
       <div className="mb-4">
-        <StatusCardNav
+        <StatusCards
+          label={t('Return statuses', 'حالات المرتجعات')}
           items={statusItems}
           value={appliedFilters.status}
           onChange={handleSelectStatus}
         />
       </div>
 
-      <FilterPanel
-        title={t('Filters', 'الفلاتر')}
-        onApply={applyFilters}
-        onReset={resetFilters}
-        loading={pagination.isFetching}
-        applyLabel={t('Apply filters', 'تطبيق الفلاتر')}
-        resetLabel={t('Reset filters', 'إعادة تعيين الفلاتر')}
-        className="mb-4"
-        compact={
-          <TextField
-            label={t('Search', 'بحث')}
-            value={draftFilters.orderSearch}
-            onChange={(e) => setDraft({ ...draftFilters, orderSearch: e.target.value })}
-            placeholder={t('Return #, reference…', 'رقم الإرجاع، مرجع…')}
+      <div className="mb-4">
+        <FilterBar
+          search={{
+            value: draftFilters.orderSearch,
+            onChange: (value) => setDraft({ orderSearch: value }),
+            label: t('Search', 'بحث'),
+            placeholder: t('Return #, reference…', 'رقم الإرجاع، مرجع…'),
+          }}
+          moreLabel={t('More filters', 'فلاتر إضافية')}
+          moreCount={moreChips.length}
+          onMore={() => setMoreOpen(true)}
+          chips={moreChips}
+          resetLabel={t('Reset filters', 'إعادة تعيين الفلاتر')}
+          onResetAll={resetFilters}
+        />
+      </div>
+      <Sheet open={moreOpen} title={t('More filters', 'فلاتر إضافية')} onClose={() => setMoreOpen(false)}>
+        <div className="ed-stack">
+          <Combobox
+            label={t('Client', 'العميل')}
+            value={appliedFilters.companyId}
+            onChange={(value) => applyPatch({ companyId: value })}
+            options={clientFilterOptions}
           />
-        }
-        activeCount={
-          [
-            appliedFilters.companyId,
-            appliedFilters.orderSearch,
-            appliedFilters.status,
-            appliedFilters.createdFrom,
-            appliedFilters.createdTo,
-          ].filter((v) => String(v).trim()).length
-        }
-        advancedLabel={t('Advanced Filtering', 'تصفية متقدمة')}
-        collapseLabel={t('Collapsed', 'إخفاء')}
-      >
-        <Combobox
-          label={t('Client', 'العميل')}
-          value={draftFilters.companyId}
-          onChange={(value) => setDraft({ ...draftFilters, companyId: value })}
-          options={clientFilterOptions}
-        />
-        <TextField
-          label={t('Search', 'بحث')}
-          value={draftFilters.orderSearch}
-          onChange={(e) => setDraft({ ...draftFilters, orderSearch: e.target.value })}
-          placeholder={t('Return #, reference…', 'رقم الإرجاع، مرجع…')}
-        />
-        <TextField
-          label={t('Created from', 'من تاريخ')}
-          type="date"
-          value={draftFilters.createdFrom}
-          onChange={(e) => setDraft({ ...draftFilters, createdFrom: e.target.value })}
-        />
-        <TextField
-          label={t('Created to', 'إلى تاريخ')}
-          type="date"
-          value={draftFilters.createdTo}
-          onChange={(e) => setDraft({ ...draftFilters, createdTo: e.target.value })}
-        />
-      </FilterPanel>
+          <Field label={t('Created from', 'من تاريخ')} htmlFor="returns-created-from">
+            <Input
+              id="returns-created-from"
+              type="date"
+              value={appliedFilters.createdFrom}
+              onChange={(e) => applyPatch({ createdFrom: e.target.value })}
+            />
+          </Field>
+          <Field label={t('Created to', 'إلى تاريخ')} htmlFor="returns-created-to">
+            <Input
+              id="returns-created-to"
+              type="date"
+              value={appliedFilters.createdTo}
+              onChange={(e) => applyPatch({ createdTo: e.target.value })}
+            />
+          </Field>
+        </div>
+      </Sheet>
 
       {pagination.isError ? (
         <Alert
@@ -387,7 +386,7 @@ export function ReturnsListPage() {
         {pagination.rows.map((r) => (
           <article
             key={r.id}
-            className="rounded-lg border border-border bg-surface-card p-3 shadow-sm"
+            className="ed-card p-3"
           >
             <div className="flex items-start justify-between gap-2">
               <Link to={`/returns/${r.id}`} className="font-mono text-sm font-semibold text-text-link">

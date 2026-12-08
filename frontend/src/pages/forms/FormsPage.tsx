@@ -1,30 +1,24 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 
-import { Alert, AdvancedFilterSection, Card, TableFooterPagination, countNonEmptyFilters } from '@ds';
+import { Alert, Card, TableFooterPagination } from '@ds';
+import { Button as DsButton, Field, FilterBar, Input, RowMenu, Sheet, StatusPill, type FilterChip } from '@ds5';
 import { FormsApi, type LeadFormSubmission } from '../../api/forms';
 import { AdminListPageShell } from '../../components/AdminListPageShell';
-import { Button } from '../../components/Button';
 import { ConfirmModal } from '../../components/ConfirmModal';
 import { Modal } from '../../components/Modal';
 import { useToast } from '../../components/ToastProvider';
 import { QK } from '../../constants/query-keys';
 import { useAuth } from '../../auth/AuthContext';
-import { useCachedState } from '../../hooks/useCachedState';
 import { useFilters } from '../../hooks/useFilters';
 import { readListUiCache } from '../../../../shared/design-system-next/hooks/listUiCache';
-import {
-  FILTER_COMPACT_SEARCH_CLASS,
-  FILTER_FIELD_CONTROL_CLASS,
-  FILTER_FIELD_LABEL_CLASS,
-  FILTER_FIELD_LABEL_GAP_CLASS,
-} from '../../components/filter-panel-styles';
 import {
   TASK_LIST_DEFAULT_PAGE_SIZE,
   useServerPagination,
 } from '../../hooks/useServerPagination';
 import { useWmsTranslation } from '../../lib/ui-i18n';
+import { useDebounced } from '../../lib/useDebounced';
 
 function formatDateTime(iso?: string | null): string {
   if (!iso) return '—';
@@ -42,7 +36,7 @@ export function FormsPage() {
 
   const [detail, setDetail] = useState<LeadFormSubmission | null>(null);
   const [toDelete, setToDelete] = useState<LeadFormSubmission | null>(null);
-  const [advancedOpen, setAdvancedOpen] = useCachedState('forms:advanced-filters-open', false);
+  const [moreOpen, setMoreOpen] = useState(false);
 
   const initialFilters = useMemo(
     () => ({
@@ -53,8 +47,14 @@ export function FormsPage() {
     [pathname],
   );
 
-  const { draftFilters, appliedFilters, setDraft, applyFilters, resetFilters } =
+  const { draftFilters, appliedFilters, setDraft, applyPatch, resetFilters } =
     useFilters(initialFilters);
+  // v5: filters apply on change; the typed search is debounced.
+  const debouncedSearch = useDebounced(draftFilters.search, 350);
+  useEffect(() => {
+    if (debouncedSearch !== draftFilters.search || debouncedSearch === appliedFilters.search) return;
+    applyPatch({});
+  }, [debouncedSearch, draftFilters.search, appliedFilters.search, applyPatch]);
 
   const listParams = useMemo(
     () => ({
@@ -84,6 +84,17 @@ export function FormsPage() {
 
   const colCount = canDelete ? 7 : 6;
 
+  const chips: FilterChip[] = (
+    [
+      ['search', t(['Search', 'بحث'])],
+      ['createdFrom', t(['From date', 'من تاريخ'])],
+      ['createdTo', t(['To date', 'إلى تاريخ'])],
+    ] as const
+  )
+    .filter(([key]) => appliedFilters[key].trim())
+    .map(([key, label]) => ({ key, label, value: appliedFilters[key], onRemove: () => applyPatch({ [key]: '' }) }));
+  const moreCount = [appliedFilters.createdFrom, appliedFilters.createdTo].filter(Boolean).length;
+
   return (
     <AdminListPageShell
       icon="fa-clipboard-list"
@@ -94,72 +105,40 @@ export function FormsPage() {
       ])}
       isArabic={isArabic}
     >
-      <AdvancedFilterSection
-        advancedOpen={advancedOpen}
-        onAdvancedOpenChange={setAdvancedOpen}
-        isArabic={isArabic}
-        loading={pagination.isFetching}
-        activeCount={countNonEmptyFilters(appliedFilters, ['search', 'createdFrom', 'createdTo'])}
-        onApply={applyFilters}
-        onReset={() => {
-          resetFilters();
-          setAdvancedOpen(false);
+      <FilterBar
+        search={{
+          value: draftFilters.search,
+          onChange: (v) => setDraft({ search: v }),
+          placeholder: t(['Name, phone, email, or activity type', 'الاسم أو الهاتف أو البريد أو نوع النشاط']),
+          label: t(['Search', 'بحث']),
         }}
-        compact={
-          <div className="relative min-w-0 flex-1 sm:max-w-sm">
-            <i
-              className="fa-solid fa-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-xs text-text-faint"
-              aria-hidden
-            />
-            <input
-              value={draftFilters.search}
-              onChange={(e) => setDraft({ search: e.target.value })}
-              placeholder={t([
-                'Name, phone, email, or activity type',
-                'الاسم أو الهاتف أو البريد أو نوع النشاط',
-              ])}
-              className={FILTER_COMPACT_SEARCH_CLASS}
-            />
-          </div>
+        moreLabel={t(['More filters', 'فلاتر أخرى'])}
+        moreCount={moreCount}
+        onMore={() => setMoreOpen(true)}
+        chips={chips}
+        resetLabel={t(['Reset filters', 'إعادة تعيين الفلاتر'])}
+        onResetAll={resetFilters}
+        removeLabel={(l) => (isArabic ? `إزالة فلتر ${l}` : `Remove ${l} filter`)}
+      />
+
+      <Sheet
+        open={moreOpen}
+        title={t(['More filters', 'فلاتر أخرى'])}
+        onClose={() => setMoreOpen(false)}
+        closeLabel={t(['Close', 'إغلاق'])}
+        footer={
+          <DsButton variant="primary" onClick={() => setMoreOpen(false)}>
+            {t(['Done', 'تم'])}
+          </DsButton>
         }
       >
-        <div className="min-w-0">
-          <label className={`${FILTER_FIELD_LABEL_CLASS} ${FILTER_FIELD_LABEL_GAP_CLASS}`}>
-            {t(['Search', 'بحث'])}
-          </label>
-          <input
-            value={draftFilters.search}
-            onChange={(e) => setDraft({ search: e.target.value })}
-            placeholder={t([
-              'Name, phone, email, or activity type',
-              'الاسم أو الهاتف أو البريد أو نوع النشاط',
-            ])}
-            className={FILTER_FIELD_CONTROL_CLASS}
-          />
-        </div>
-        <div className="min-w-0">
-          <label className={`${FILTER_FIELD_LABEL_CLASS} ${FILTER_FIELD_LABEL_GAP_CLASS}`}>
-            {t(['From date', 'من تاريخ'])}
-          </label>
-          <input
-            type="date"
-            value={draftFilters.createdFrom}
-            onChange={(e) => setDraft({ createdFrom: e.target.value })}
-            className={FILTER_FIELD_CONTROL_CLASS}
-          />
-        </div>
-        <div className="min-w-0">
-          <label className={`${FILTER_FIELD_LABEL_CLASS} ${FILTER_FIELD_LABEL_GAP_CLASS}`}>
-            {t(['To date', 'إلى تاريخ'])}
-          </label>
-          <input
-            type="date"
-            value={draftFilters.createdTo}
-            onChange={(e) => setDraft({ createdTo: e.target.value })}
-            className={FILTER_FIELD_CONTROL_CLASS}
-          />
-        </div>
-      </AdvancedFilterSection>
+        <Field label={t(['From date', 'من تاريخ'])} htmlFor="forms-filter-from">
+          <Input id="forms-filter-from" type="date" value={draftFilters.createdFrom} onChange={(e) => applyPatch({ createdFrom: e.target.value })} />
+        </Field>
+        <Field label={t(['To date', 'إلى تاريخ'])} htmlFor="forms-filter-to">
+          <Input id="forms-filter-to" type="date" value={draftFilters.createdTo} onChange={(e) => applyPatch({ createdTo: e.target.value })} />
+        </Field>
+      </Sheet>
 
       {pagination.isError ? (
         <Alert
@@ -182,14 +161,14 @@ export function FormsPage() {
           <table className="w-full text-sm">
             <thead className="bg-surface-card-muted text-xs uppercase text-text-muted font-semibold">
               <tr>
-                <th className="px-5 py-3 text-left">{t(['Full name', 'الاسم الكامل'])}</th>
-                <th className="px-5 py-3 text-left">{t(['Phone', 'الهاتف'])}</th>
-                <th className="px-5 py-3 text-left">{t(['Email', 'البريد الإلكتروني'])}</th>
-                <th className="px-5 py-3 text-left">{t(['Activity type', 'نوع النشاط'])}</th>
-                <th className="px-5 py-3 text-left">{t(['Message', 'الرسالة'])}</th>
-                <th className="px-5 py-3 text-right">{t(['Submitted at', 'تاريخ الإرسال'])}</th>
+                <th className="px-5 py-3 text-start">{t(['Full name', 'الاسم الكامل'])}</th>
+                <th className="px-5 py-3 text-start">{t(['Phone', 'الهاتف'])}</th>
+                <th className="px-5 py-3 text-start">{t(['Email', 'البريد الإلكتروني'])}</th>
+                <th className="px-5 py-3 text-start">{t(['Activity type', 'نوع النشاط'])}</th>
+                <th className="px-5 py-3 text-start">{t(['Message', 'الرسالة'])}</th>
+                <th className="px-5 py-3 text-end">{t(['Submitted at', 'تاريخ الإرسال'])}</th>
                 {canDelete ? (
-                  <th className="px-5 py-3 text-right">{t(['Actions', 'إجراءات'])}</th>
+                  <th className="px-5 py-3 text-end">{t(['Actions', 'إجراءات'])}</th>
                 ) : null}
               </tr>
             </thead>
@@ -225,12 +204,7 @@ export function FormsPage() {
                       {row.email || '—'}
                     </td>
                     <td className="px-5 py-3.5">
-                      <span
-                        className="inline-flex items-center rounded-md px-2 py-0.5 text-xs font-medium text-text-strong"
-                        style={{ backgroundColor: '#fff5e3' }}
-                      >
-                        {row.activityType}
-                      </span>
+                      <StatusPill tone="neutral">{row.activityType}</StatusPill>
                     </td>
                     <td className="px-5 py-3.5 text-text-body">
                       <span
@@ -240,18 +214,19 @@ export function FormsPage() {
                         {row.message?.trim() || '—'}
                       </span>
                     </td>
-                    <td className="px-5 py-3.5 text-right text-text-muted text-xs">
+                    <td className="px-5 py-3.5 text-end text-text-muted text-xs">
                       {formatDateTime(row.createdAt)}
                     </td>
                     {canDelete ? (
                       <td
-                        className="px-5 py-3.5 text-right"
+                        className="px-5 py-3.5 text-end"
                         onClick={(e) => e.stopPropagation()}
                         onKeyDown={(e) => e.stopPropagation()}
                       >
-                        <Button size="sm" variant="danger" onClick={() => setToDelete(row)}>
-                          {t(['Delete', 'حذف'])}
-                        </Button>
+                        <RowMenu
+                          label={t(['Open actions', 'فتح الإجراءات'])}
+                          items={[{ key: 'delete', icon: 'trash', danger: true, label: t(['Delete', 'حذف']), onClick: () => setToDelete(row) }]}
+                        />
                       </td>
                     ) : null}
                   </tr>

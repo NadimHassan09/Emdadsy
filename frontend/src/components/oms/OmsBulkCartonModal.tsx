@@ -13,6 +13,7 @@ import {
   type ShippingCartonValue,
 } from '../shipping/carrier-shipping-form';
 import { PackingSummaryPanel, ShippingCartonEditor } from '../shipping/ShippingCartonEditor';
+import { tr, isArabicUi } from '../../lib/ui-text';
 
 type Props = {
   open: boolean;
@@ -39,7 +40,7 @@ export function OmsBulkCartonModal({
   catalog,
   onClose,
   onSave,
-  isArabic = false,
+  isArabic = isArabicUi(),
 }: Props) {
   const [cartons, setCartons] = useState<ShippingCartonValue[]>([]);
   const isBabel = isBabelProvider(providerCode);
@@ -106,15 +107,15 @@ export function OmsBulkCartonModal({
 
         {isBabel && (
           <div className="rounded-xl border border-sky-300 bg-sky-50/80 dark:border-sky-800 dark:bg-sky-950/40 p-3 text-xs space-y-1">
-            <div className="font-bold text-sky-900 dark:text-sky-100 flex items-center gap-1.5">
-              <i className="fa-solid fa-boxes-stacked text-sky-600" />
+            <div className="font-bold text-status-info-fg flex items-center gap-1.5">
+              <i className="fa-solid fa-boxes-stacked text-status-info-fg" />
               <span>
                 {isArabic
                   ? 'شحنة بابل إكسبريس متعددة الطرود (Babel Multi-Package)'
                   : 'Babel Express Multi-Package Shipment'}
               </span>
             </div>
-            <p className="text-sky-800 dark:text-sky-200">
+            <p className="text-status-info-fg">
               {isArabic
                 ? 'تقوم شركة بابل بإصدار باركود شحن وبوليصة مستقلة لكل طرد. يجب تحديد عدد الطرود وتوزيع كافة كميات المنتجات عليها بالكامل ليتم إصدار البوالص بنجاح.'
                 : 'Babel Express issues a separate barcode and waybill label for each package. Please select package count and distribute all product quantities.'}
@@ -154,16 +155,15 @@ export function OmsBulkCartonModal({
               {isArabic ? 'إجمالي وزن الشحنة' : 'Total shipment weight'}
             </span>
             <span className="text-sm font-bold tabular-nums text-text-strong">
-              {totalWeight} kg
-            </span>
+              {totalWeight}{tr(' kg', ' كغ')}</span>
           </div>
         </div>
 
         <PackingSummaryPanel rows={summary} isArabic={isArabic} />
 
         {validationError && (
-          <div className="flex items-center gap-2 rounded-lg border border-amber-400 bg-amber-50 p-2.5 text-xs font-semibold text-amber-900">
-            <i className="fa-solid fa-triangle-exclamation text-amber-600" />
+          <div className="flex items-center gap-2 rounded-lg border border-status-warning-border bg-status-warning-bg p-2.5 text-xs font-semibold text-status-warning-fg">
+            <i className="fa-solid fa-triangle-exclamation text-status-warning-fg" />
             <span>{validationError}</span>
           </div>
         )}

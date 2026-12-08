@@ -8,11 +8,11 @@ import { Layout } from './components/Layout';
 import { isOmsCodReturnsUiEnabled } from './lib/oms-cod-returns-ui';
 
 const omsCodReturnsElement = (page: ReactNode) =>
-  isOmsCodReturnsUiEnabled() ? page : <Navigate to="/oms/dashboard" replace />;
+  isOmsCodReturnsUiEnabled() ? page : <Navigate to="/dashboard/overview" replace />;
 
 const omsCodReturnsRedirect = (enabledTarget: string) => (
   <Navigate
-    to={isOmsCodReturnsUiEnabled() ? enabledTarget : '/oms/dashboard'}
+    to={isOmsCodReturnsUiEnabled() ? enabledTarget : '/dashboard/overview'}
     replace
   />
 );
@@ -47,7 +47,7 @@ function lazyPage<M extends Record<string, React.ComponentType>>(
   });
 }
 
-const DashboardOverviewPage   = lazyPage(() => import('./pages/DashboardOverviewPage'),   'DashboardOverviewPage');
+const BusinessDashboardPage   = lazyPage(() => import('./pages/BusinessDashboardPage'),   'BusinessDashboardPage');
 const ProductsPage            = lazyPage(() => import('./pages/ProductsPage'),            'ProductsPage');
 const ProductDetailPage       = lazyPage(() => import('./pages/ProductDetailPage'),       'ProductDetailPage');
 const LocationsPage           = lazyPage(() => import('./pages/LocationsPage'),           'LocationsPage');
@@ -69,7 +69,6 @@ const OmsOrdersListPage       = lazyPage(() => import('./pages/OmsOrdersListPage
 const OmsOrderCreatePage      = lazyPage(() => import('./pages/OmsOrderCreatePage'),      'OmsOrderCreatePage');
 const OmsOrderDetailPage      = lazyPage(() => import('./pages/OmsOrderDetailPage'),      'OmsOrderDetailPage');
 const OmsWaybillPage          = lazyPage(() => import('./pages/OmsWaybillPage'),          'OmsWaybillPage');
-const OmsDashboardPage        = lazyPage(() => import('./pages/OmsDashboardPage'),        'OmsDashboardPage');
 const OmsBatchesPage          = lazyPage(() => import('./pages/OmsBatchesPage'),          'OmsBatchesPage');
 const OmsBatchDetailPage      = lazyPage(() => import('./pages/OmsBatchDetailPage'),      'OmsBatchDetailPage');
 const OutboundDetailPage      = lazyPage(() => import('./pages/OutboundDetailPage'),      'OutboundDetailPage');
@@ -150,7 +149,7 @@ export const router = createBrowserRouter([
     children: [
       { index: true, element: <RoleHomeRedirect /> },
       { path: 'dashboard', element: <Navigate to="/dashboard/overview" replace /> },
-      { path: 'dashboard/overview', element: <DashboardOverviewPage /> },
+      { path: 'dashboard/overview', element: <BusinessDashboardPage /> },
       { path: 'products', element: <ProductsPage /> },
       { path: 'products/:sku', element: <ProductDetailPage /> },
       { path: 'locations', element: <LocationsPage /> },
@@ -183,8 +182,8 @@ export const router = createBrowserRouter([
       { path: 'orders/oms/new', element: <OmsOrderCreatePage /> },
       { path: 'orders/oms/:id', element: <OmsOrderDetailPage /> },
       { path: 'orders/oms/:id/waybill', element: <OmsWaybillPage /> },
-      { path: 'oms', element: <Navigate to="/oms/dashboard" replace /> },
-      { path: 'oms/dashboard', element: <OmsDashboardPage /> },
+      { path: 'oms', element: <Navigate to="/dashboard/overview" replace /> },
+      { path: 'oms/dashboard', element: <Navigate to="/dashboard/overview" replace /> },
       { path: 'oms/batches', element: <OmsBatchesPage /> },
       { path: 'oms/batches/:id', element: <OmsBatchDetailPage /> },
       { path: 'oms/cod', element: omsCodReturnsElement(<OmsCodPage />) },

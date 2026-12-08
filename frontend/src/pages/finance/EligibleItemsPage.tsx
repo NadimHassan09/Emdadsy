@@ -63,7 +63,7 @@ export function EligibleItemsPage() {
     { header: t('Left the warehouse', 'غادر المستودع'), accessor: (r) => (r.kind === 'inbound' ? '—' : when(r.leftWarehouseAt)) },
     {
       header: t('Fulfillment fee (fixed)', 'رسوم التنفيذ (مثبتة)'),
-      accessor: (r) => (r.price ? `${r.price.fulfillmentFee} USD` : <span className="text-amber-700">{t('Not fixed', 'غير مثبت')}</span>),
+      accessor: (r) => (r.price ? `${r.price.fulfillmentFee} USD` : <span className="text-status-warning-fg">{t('Not fixed', 'غير مثبت')}</span>),
     },
     { header: t('Shipping fee', 'رسوم الشحن'), accessor: (r) => (r.kind === 'inbound' ? '—' : r.shippingFee ? `${r.shippingFee} USD` : '—') },
     {
@@ -75,7 +75,7 @@ export function EligibleItemsPage() {
       header: t('Notes', 'ملاحظات'),
       accessor: (r) =>
         r.flags.length ? (
-          <span className="text-amber-700">{r.flags.map((f) => label(FLAG_LABEL[f], isArabic, f)).join('; ')}</span>
+          <span className="text-status-warning-fg">{r.flags.map((f) => label(FLAG_LABEL[f], isArabic, f)).join('; ')}</span>
         ) : (
           '—'
         ),
@@ -127,7 +127,7 @@ export function EligibleItemsPage() {
           <label className="flex flex-col gap-1 text-sm">
             {t('Client', 'العميل')}
             <select
-              className="rounded-md border border-border-subtle bg-surface px-2 py-1"
+              className="ed-select ed-select-auto"
               value={companyId}
               onChange={(e) => setCompanyId(e.target.value)}
             >
@@ -157,7 +157,7 @@ export function EligibleItemsPage() {
               onChange={(e) => setTo(e.target.value)}
             />
           </label>
-          {problem ? <span className="text-sm text-red-700">{problem}</span> : null}
+          {problem ? <span className="text-sm text-status-error-fg">{problem}</span> : null}
         </div>
       </Card>
 

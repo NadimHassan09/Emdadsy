@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient, keepPreviousData } from '@tanstack/react-query';
 import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, Navigate } from 'react-router-dom';
 import { Drawer } from '@ds';
@@ -6,6 +6,7 @@ import { Drawer } from '@ds';
 import { api } from '../../api/client';
 import { CompaniesApi, CompanyListRow } from '../../api/companies';
 import { useAuth } from '../../auth/AuthContext';
+import { PageHead, SummaryStrip } from '@ds5';
 import { Button } from '../../components/Button';
 import { TextField } from '../../components/TextField';
 import { useToast } from '../../components/ToastProvider';
@@ -108,7 +109,7 @@ export function ShippingFeeRatePage() {
   // Scope filter: 'all' | 'global' | companyId
   const [filterScope, setFilterScope] = useState<string>('all');
 
-  const configQuery = useQuery({
+  const configQuery = useQuery({ placeholderData: keepPreviousData,
     queryKey: ['shipping-fee-rates', filterScope],
     queryFn: () =>
       api
@@ -662,41 +663,32 @@ export function ShippingFeeRatePage() {
       </div>
 
       {/* Heading Section */}
-      <div className="flex flex-col md:flex-row md:items-start justify-between gap-4">
-        <div>
-          <span className="text-[11px] font-bold text-brand-600 tracking-wider uppercase block mb-1">
-            {t(['Shipping Configuration', 'إعدادات الشحن'])}
-          </span>
-          <h1 className="text-2xl font-bold tracking-tight text-text-strong">
-            {t(['Shipping Fee Rates', 'أسعار الشحن للعملاء'])}
-          </h1>
-          <p className="mt-1 text-sm text-text-muted max-w-2xl">
-            {t([
-              'Set the delivery price your client pays based on destination and shipment weight.',
-              'حدد سعر التوصيل الذي يدفعه عميلك بناءً على الوجهة ووزن الشحنة.',
-            ])}
-          </p>
-        </div>
-        <div className="flex items-center gap-2.5 flex-wrap">
-          <Button variant="secondary" onClick={scrollToCalculator}>
-            <span className="text-sm">▦</span>
-            <span>{t(['Test a delivery price', 'اختبار سعر التوصيل'])}</span>
-          </Button>
-          <Button variant="primary" onClick={openNew}>
-            <span>＋</span>
-            <span>{t(['Add rate group', 'إضافة مجموعة أسعار'])}</span>
-          </Button>
-        </div>
-      </div>
+      <PageHead
+        title={t(['Shipping Fee Rates', 'أسعار الشحن للعملاء'])}
+        subtitle={t([
+          'Set the delivery price your client pays based on destination and shipment weight.',
+          'حدد سعر التوصيل الذي يدفعه عميلك بناءً على الوجهة ووزن الشحنة.',
+        ])}
+        actions={
+          <>
+            <Button variant="secondary" onClick={scrollToCalculator}>
+              {t(['Test a delivery price', 'اختبار سعر التوصيل'])}
+            </Button>
+            <Button variant="primary" onClick={openNew}>
+              {t(['+ Add rate group', '+ إضافة مجموعة أسعار'])}
+            </Button>
+          </>
+        }
+      />
 
       {/* Pricing Scope Selector */}
-      <div className="flex items-center gap-3 flex-wrap bg-surface p-3.5 rounded-xl border border-border-subtle shadow-xs">
+      <div className="ed-card flex items-center gap-3 flex-wrap p-3.5">
         <div>
           <label className="text-xs font-bold text-text-muted block mb-1">
             {t(['Client', 'العميل'])}
           </label>
           <select
-            className="w-72 max-w-full rounded-lg border border-border-subtle bg-white px-3 py-2 text-sm text-text-strong focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-600"
+            className="w-72 max-w-full rounded-lg border border-border-subtle bg-surface-card px-3 py-2 text-sm text-text-strong focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-600"
             value={filterScope}
             onChange={(e) => setFilterScope(e.target.value)}
           >
@@ -712,24 +704,24 @@ export function ShippingFeeRatePage() {
 
         <div className="pt-5">
           {filterScope === 'global' ? (
-            <span className="inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
-              <span className="h-1.5 w-1.5 rounded-full bg-emerald-600" />
+            <span className="inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold bg-status-success-bg text-status-success-fg border border-status-success-border">
+              <span className="h-1.5 w-1.5 rounded-full bg-brand-600" />
               {t(['Global default rate card', 'بطاقة التسعير العامة الافتراضية'])}
             </span>
           ) : filterScope === 'all' ? (
-            <span className="inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold bg-slate-100 text-slate-700 border border-slate-200">
-              <span className="h-1.5 w-1.5 rounded-full bg-slate-500" />
+            <span className="inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold bg-surface-sunken text-text-body border border-border">
+              <span className="h-1.5 w-1.5 rounded-full bg-text-faint" />
               {t(['Showing all scopes', 'عرض كافة النطاقات'])}
             </span>
           ) : displayedGroups.length > 0 ? (
-            <span className="inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
-              <span className="h-1.5 w-1.5 rounded-full bg-emerald-600" />
+            <span className="inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold bg-status-success-bg text-status-success-fg border border-status-success-border">
+              <span className="h-1.5 w-1.5 rounded-full bg-brand-600" />
               {selectedClient?.name ? `${selectedClient.name}: ` : ''}
               {t(['Client rate card active', 'بطاقة تسعير خاصة مفعّلة للعميل'])}
             </span>
           ) : (
-            <span className="inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold bg-amber-50 text-amber-700 border border-amber-200">
-              <span className="h-1.5 w-1.5 rounded-full bg-amber-600" />
+            <span className="inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold bg-status-warning-bg text-status-warning-fg border border-status-warning-border">
+              <span className="h-1.5 w-1.5 rounded-full bg-status-warning-fg" />
               {selectedClient?.name ? `${selectedClient.name}: ` : ''}
               {t(['No client rate card · Using global fallback', 'لا توجد أسعار خاصة · يُستخدم السعر العام كبديل'])}
             </span>
@@ -738,64 +730,28 @@ export function ShippingFeeRatePage() {
       </div>
 
       {/* Summary Metrics */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
-        <div className="bg-white border border-border-subtle rounded-xl p-4 flex items-center gap-3.5 shadow-xs">
-          <div className="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center font-bold text-lg">
-            ◇
-          </div>
-          <div>
-            <strong className="text-2xl font-bold text-text-strong block leading-none mb-1">
-              {metrics.groupsCount}
-            </strong>
-            <span className="text-xs text-text-muted font-medium">
-              {t(['Rate groups', 'مجموعات الأسعار'])}
-            </span>
-          </div>
-        </div>
-
-        <div className="bg-white border border-border-subtle rounded-xl p-4 flex items-center gap-3.5 shadow-xs">
-          <div className="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center font-bold text-lg">
-            ⌖
-          </div>
-          <div>
-            <strong className="text-2xl font-bold text-text-strong block leading-none mb-1">
-              {metrics.govsCount}
-            </strong>
-            <span className="text-xs text-text-muted font-medium">
-              {t(['Governorates covered', 'محافظات مشمولة'])}
-            </span>
-          </div>
-        </div>
-
-        <div className="bg-white border border-border-subtle rounded-xl p-4 flex items-center gap-3.5 shadow-xs">
-          <div className="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center font-bold text-lg">
-            ✓
-          </div>
-          <div>
-            <strong className="text-2xl font-bold text-text-strong block leading-none mb-1">
-              {metrics.citiesCount}
-            </strong>
-            <span className="text-xs text-text-muted font-medium">
-              {t(['Selected cities / regions', 'مدن ومناطق مختارة'])}
-            </span>
-          </div>
-        </div>
-      </div>
+      <SummaryStrip
+        items={[
+          { key: 'groups', label: t(['Rate groups', 'مجموعات الأسعار']), value: metrics.groupsCount },
+          { key: 'govs', label: t(['Governorates covered', 'محافظات مشمولة']), value: metrics.govsCount },
+          { key: 'cities', label: t(['Selected cities / regions', 'مدن ومناطق مختارة']), value: metrics.citiesCount },
+        ]}
+      />
 
       {/* Coverage Warning Banner */}
       {uncoveredGovs.length > 0 && (filterScope === 'all' || filterScope === 'global') && (
-        <div className="rounded-xl border border-amber-300 bg-amber-50 p-4 flex flex-col sm:flex-row items-start sm:items-center gap-3">
-          <div className="shrink-0 w-9 h-9 rounded-xl bg-amber-100 flex items-center justify-center text-amber-700 font-bold text-base">
+        <div className="rounded-xl border border-status-warning-border bg-status-warning-bg p-4 flex flex-col sm:flex-row items-start sm:items-center gap-3">
+          <div className="shrink-0 w-9 h-9 rounded-xl bg-status-warning-bg flex items-center justify-center text-status-warning-fg font-bold text-base">
             ⚠
           </div>
           <div className="flex-1">
-            <strong className="block text-sm font-bold text-amber-900">
+            <strong className="block text-sm font-bold text-status-warning-fg">
               {t([
                 `${uncoveredGovs.length} of 14 governorates have no active rate — customers from these areas cannot confirm orders.`,
                 `${uncoveredGovs.length} من أصل 14 محافظة ليس لها سعر شحن نشط — لا يمكن للعملاء من هذه المناطق تأكيد طلباتهم.`,
               ])}
             </strong>
-            <p className="text-xs text-amber-800 mt-0.5">
+            <p className="text-xs text-status-warning-fg mt-0.5">
               {uncoveredGovs.join('، ')}
             </p>
           </div>
@@ -808,7 +764,7 @@ export function ShippingFeeRatePage() {
 
       {/* Quick-Start Templates (shown when no global groups exist yet) */}
       {allGroups.filter((g) => !g.companyId).length === 0 && (
-        <div className="bg-white border border-border-subtle rounded-xl shadow-xs overflow-hidden">
+        <div className="ed-card overflow-hidden">
           <div className="p-4 sm:px-5 border-b border-border-subtle">
             <h2 className="text-base font-bold text-text-strong">
               {t(['Quick-start templates', 'قوالب البدء السريع'])}
@@ -834,7 +790,7 @@ export function ShippingFeeRatePage() {
                 <span className="block text-xs text-text-muted">
                   {t([tpl.descriptionEn, tpl.descriptionAr])}
                 </span>
-                <span className="inline-block mt-2 text-[11px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-full px-2 py-0.5">
+                <span className="inline-block mt-2 text-[11px] font-semibold text-status-success-fg bg-status-success-bg border border-status-success-border rounded-full px-2 py-0.5">
                   {t(['Base rate', 'السعر الأساسي'])}: ${tpl.baseRate}
                 </span>
               </button>
@@ -844,7 +800,7 @@ export function ShippingFeeRatePage() {
       )}
 
       {/* Rate Groups Table Card */}
-      <div className="bg-white border border-border-subtle rounded-xl shadow-xs overflow-hidden">
+      <div className="ed-card overflow-hidden">
         <div className="p-4 sm:px-5 flex items-center justify-between border-b border-border-subtle gap-3">
           <div>
             <h2 className="text-base font-bold text-text-strong">
@@ -944,7 +900,7 @@ export function ShippingFeeRatePage() {
                               </span>
                             ) : null}
                             {group.company ? (
-                              <span className="inline-block mt-0.5 rounded px-1.5 py-0.2 text-[10px] font-semibold bg-blue-50 text-blue-700">
+                              <span className="inline-block mt-0.5 rounded px-1.5 py-0.2 text-[10px] font-semibold bg-status-info-bg text-status-info-fg">
                                 {group.company.name}
                               </span>
                             ) : null}
@@ -982,7 +938,7 @@ export function ShippingFeeRatePage() {
                             )}
                           </div>
                         ) : (
-                          <div className={settingsReady ? '' : 'text-amber-700 font-semibold'}>
+                          <div className={settingsReady ? '' : 'text-status-warning-fg font-semibold'}>
                             {weightPolicyLabel(savedSettings, lang)}
                           </div>
                         )}
@@ -990,11 +946,11 @@ export function ShippingFeeRatePage() {
 
                       <td className="py-3.5 px-4">
                         {group.active ? (
-                          <span className="inline-flex items-center rounded-full px-2 py-0.5 text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                          <span className="inline-flex items-center rounded-full px-2 py-0.5 text-xs font-semibold bg-status-success-bg text-status-success-fg border border-status-success-border">
                             {t(['Active', 'نشطة'])}
                           </span>
                         ) : (
-                          <span className="inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium bg-slate-100 text-slate-600 border border-slate-200">
+                          <span className="inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium bg-surface-sunken text-text-body border border-border">
                             {t(['Inactive', 'متوقفة'])}
                           </span>
                         )}
@@ -1045,7 +1001,7 @@ export function ShippingFeeRatePage() {
       {/* Test Delivery Price Calculator Card */}
       <div
         ref={calculatorRef}
-        className="bg-white border border-border-subtle rounded-xl shadow-xs overflow-hidden"
+        className="ed-card overflow-hidden"
       >
         <div className="p-4 sm:px-5 border-b border-border-subtle flex items-center justify-between gap-2">
           <div>
@@ -1059,7 +1015,7 @@ export function ShippingFeeRatePage() {
               ])}
             </p>
           </div>
-          <span className="rounded-full bg-emerald-50 text-emerald-700 px-2.5 py-0.5 text-xs font-semibold border border-emerald-200">
+          <span className="rounded-full bg-status-success-bg text-status-success-fg px-2.5 py-0.5 text-xs font-semibold border border-status-success-border">
             {t(['Preview only', 'معاينة فقط'])}
           </span>
         </div>
@@ -1077,7 +1033,7 @@ export function ShippingFeeRatePage() {
                 {t(['Governorate', 'المحافظة'])}
               </label>
               <select
-                className="w-full rounded-lg border border-border-subtle bg-white px-3 py-2 text-sm text-text-strong focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-600"
+                className="w-full rounded-lg border border-border-subtle bg-surface-card px-3 py-2 text-sm text-text-strong focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-600"
                 value={calcGov}
                 onChange={(e) => {
                   setCalcGov(e.target.value);
@@ -1100,7 +1056,7 @@ export function ShippingFeeRatePage() {
                 {t(['City / Region', 'المدينة / المنطقة'])}
               </label>
               <select
-                className="w-full rounded-lg border border-border-subtle bg-white px-3 py-2 text-sm text-text-strong focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-600"
+                className="w-full rounded-lg border border-border-subtle bg-surface-card px-3 py-2 text-sm text-text-strong focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-600"
                 value={calcCity}
                 onChange={(e) => {
                   setCalcCity(e.target.value);
@@ -1121,7 +1077,7 @@ export function ShippingFeeRatePage() {
                 {t(['Neighborhood / Town', 'البلدة أو الحي'])}
               </label>
               <select
-                className="w-full rounded-lg border border-border-subtle bg-white px-3 py-2 text-sm text-text-strong focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-600"
+                className="w-full rounded-lg border border-border-subtle bg-surface-card px-3 py-2 text-sm text-text-strong focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-600"
                 value={calcTown}
                 onChange={(e) => setCalcTown(e.target.value)}
                 disabled={!calcCity || calcNeighborhoods.length === 0}
@@ -1143,7 +1099,7 @@ export function ShippingFeeRatePage() {
                 type="number"
                 step="0.01"
                 min="0.01"
-                className="w-full rounded-lg border border-border-subtle bg-white px-3 py-2 text-sm text-text-strong focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-600"
+                className="w-full rounded-lg border border-border-subtle bg-surface-card px-3 py-2 text-sm text-text-strong focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-600"
                 value={calcWeight}
                 onChange={(e) => setCalcWeight(e.target.value)}
                 required
@@ -1162,7 +1118,7 @@ export function ShippingFeeRatePage() {
             </div>
           </form>
 
-          <div className="rounded-lg bg-blue-50/60 border border-blue-100 p-3 text-xs text-blue-800 flex items-start gap-2">
+          <div className="rounded-lg bg-status-info-bg border border-status-info-border p-3 text-xs text-status-info-fg flex items-start gap-2">
             <span className="font-bold text-sm">ⓘ</span>
             <p>
               <b>{t(['Pricing resolver notice:', 'تنبيه نظام التسعير:'])}</b>{' '}
@@ -1175,7 +1131,7 @@ export function ShippingFeeRatePage() {
 
           {/* Calculator Output */}
           {!settingsReady && (
-            <div className="mb-3 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800">
+            <div className="mb-3 rounded-lg border border-status-warning-border bg-status-warning-bg p-3 text-xs text-status-warning-fg">
               <b>{t(['The global weight policy is not configured.', 'سياسة الوزن العامة غير مُعدّة.'])}</b>{' '}
               {t([
                 'Groups without their own policy cannot price an order until these are saved; such orders get a fee of 0 and appear on Needs attention. Missing:',
@@ -1186,25 +1142,25 @@ export function ShippingFeeRatePage() {
           )}
           {calcResult ? (
             calcResult.error ? (
-              <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-amber-900 text-sm">
+              <div className="rounded-xl border border-status-warning-border bg-status-warning-bg p-4 text-status-warning-fg text-sm">
                 <strong className="block font-bold mb-1">
                   {t(['No Matching Rate', 'لا يوجد سعر مطابق'])}
                 </strong>
-                <p className="text-xs text-amber-800">
+                <p className="text-xs text-status-warning-fg">
                   {calcResult.error}
                 </p>
               </div>
             ) : (
-              <div className="rounded-xl border border-emerald-200 bg-emerald-50/60 p-4 flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
+              <div className="rounded-xl border border-status-success-border bg-status-success-bg p-4 flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
                 <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
                   <div>
-                    <span className="text-[10px] font-bold text-emerald-800 uppercase block mb-1">
+                    <span className="text-[10px] font-bold text-status-success-fg uppercase block mb-1">
                       {t(['APPLIED RATE GROUP', 'مجموعة الأسعار المطبقة'])}
                     </span>
                     <strong className="text-sm font-bold text-text-strong block">
                       {calcResult.groupNameAr ?? '—'}
                     </strong>
-                    <span className="text-[11px] text-emerald-700 block mt-0.5 font-medium">
+                    <span className="text-[11px] text-status-success-fg block mt-0.5 font-medium">
                       {calcResult.isClientSpecific
                         ? t(['Client-Specific Rate', 'سعر خاص بالعميل'])
                         : t(['Global Default Rate', 'سعر عام مشترك'])}
@@ -1212,7 +1168,7 @@ export function ShippingFeeRatePage() {
                   </div>
 
                   <div>
-                    <span className="text-[10px] font-bold text-emerald-800 uppercase block mb-1">
+                    <span className="text-[10px] font-bold text-status-success-fg uppercase block mb-1">
                       {t(['DESTINATION', 'الوجهة المحسوبة'])}
                     </span>
                     <strong className="text-sm font-bold text-text-strong block">
@@ -1220,7 +1176,7 @@ export function ShippingFeeRatePage() {
                       {calcCity ? ` · ${calcCity}` : ''}
                       {calcTown ? ` · ${calcTown}` : ''}
                     </strong>
-                    <span className="text-[11px] text-emerald-700 block mt-0.5 font-medium">
+                    <span className="text-[11px] text-status-success-fg block mt-0.5 font-medium">
                       {calcResult.locationLevel === 'town'
                         ? t(['Matched at Town Level (أدق تحديد)', 'تطابق على مستوى الحي'])
                         : calcResult.locationLevel === 'city_region'
@@ -1230,25 +1186,25 @@ export function ShippingFeeRatePage() {
                   </div>
 
                   <div>
-                    <span className="text-[10px] font-bold text-emerald-800 uppercase block mb-1">
+                    <span className="text-[10px] font-bold text-status-success-fg uppercase block mb-1">
                       {t(['WEIGHT & INCREMENTS', 'الوزن والزيادات'])}
                     </span>
                     <strong className="text-sm font-bold text-text-strong block">
                       {calcWeight} kg
                     </strong>
-                    <span className="text-[11px] text-emerald-700 block mt-0.5 font-medium">
+                    <span className="text-[11px] text-status-success-fg block mt-0.5 font-medium">
                       {calcResult.increments ? `+${calcResult.increments} increment(s)` : 'Base weight included'}
                     </span>
                   </div>
                 </div>
 
-                <div className="text-start md:text-end pt-2 md:pt-0 border-t md:border-t-0 border-emerald-200 w-full md:w-auto">
-                  <span className="text-[10px] font-bold text-emerald-800 uppercase block mb-1">
+                <div className="text-start md:text-end pt-2 md:pt-0 border-t md:border-t-0 border-status-success-border w-full md:w-auto">
+                  <span className="text-[10px] font-bold text-status-success-fg uppercase block mb-1">
                     {t(['CLIENT SHIPPING COST', 'سعر الشحن للعميل'])}
                   </span>
-                  <div className="text-3xl font-extrabold text-emerald-700 leading-none">
+                  <div className="text-3xl font-extrabold text-status-success-fg leading-none">
                     ${Number(calcResult.amount).toFixed(2)}{' '}
-                    <span className="text-xs font-semibold text-emerald-800">{calcResult.currency}</span>
+                    <span className="text-xs font-semibold text-status-success-fg">{calcResult.currency}</span>
                   </div>
                 </div>
               </div>
@@ -1298,7 +1254,7 @@ export function ShippingFeeRatePage() {
                         isActive
                           ? 'bg-brand-50 text-brand-700'
                           : isCompleted
-                          ? 'text-emerald-700 cursor-pointer'
+                          ? 'text-status-success-fg cursor-pointer'
                           : 'text-text-muted cursor-default'
                       }`}
                     >
@@ -1307,8 +1263,8 @@ export function ShippingFeeRatePage() {
                           isActive
                             ? 'bg-brand-600 text-white'
                             : isCompleted
-                            ? 'bg-emerald-600 text-white'
-                            : 'bg-slate-200 text-slate-600'
+                            ? 'bg-brand-600 text-white'
+                            : 'bg-surface-sunken text-text-body'
                         }`}
                       >
                         {isCompleted ? '✓' : step}
@@ -1316,7 +1272,7 @@ export function ShippingFeeRatePage() {
                       <span>{t([labelEn, labelAr])}</span>
                     </button>
                     {idx < arr.length - 1 ? (
-                      <span className="text-slate-300">→</span>
+                      <span className="text-text-muted">→</span>
                     ) : null}
                   </div>
                 );
@@ -1404,11 +1360,11 @@ export function ShippingFeeRatePage() {
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                 <div>
                   <label className="text-xs font-bold text-text-muted block mb-1">
-                    {t(['Group name (Arabic)', 'اسم المجموعة (بالعربية)'])} <span className="text-red-500">*</span>
+                    {t(['Group name (Arabic)', 'اسم المجموعة (بالعربية)'])} <span className="text-status-danger-fg">*</span>
                   </label>
                   <input
                     type="text"
-                    className="w-full rounded-lg border border-border-subtle bg-white px-3 py-2 text-sm text-text-strong focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-600"
+                    className="w-full rounded-lg border border-border-subtle bg-surface-card px-3 py-2 text-sm text-text-strong focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-600"
                     placeholder="مثال: ريف حلب، أو دمشق المركز"
                     value={nameAr}
                     onChange={(e) => setNameAr(e.target.value)}
@@ -1422,7 +1378,7 @@ export function ShippingFeeRatePage() {
                   </label>
                   <input
                     type="text"
-                    className="w-full rounded-lg border border-border-subtle bg-white px-3 py-2 text-sm text-text-strong focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-600"
+                    className="w-full rounded-lg border border-border-subtle bg-surface-card px-3 py-2 text-sm text-text-strong focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-600"
                     placeholder="e.g. Aleppo Rural"
                     value={nameEn}
                     onChange={(e) => setNameEn(e.target.value)}
@@ -1434,7 +1390,7 @@ export function ShippingFeeRatePage() {
                     {t(['Client Scope', 'نطاق التسعير'])}
                   </label>
                   <select
-                    className="w-full rounded-lg border border-border-subtle bg-white px-3 py-2 text-sm text-text-strong focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-600"
+                    className="w-full rounded-lg border border-border-subtle bg-surface-card px-3 py-2 text-sm text-text-strong focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-600"
                     value={drawerCompanyId}
                     onChange={(e) => setDrawerCompanyId(e.target.value)}
                   >
@@ -1452,7 +1408,7 @@ export function ShippingFeeRatePage() {
                     {t(['Status', 'الحالة'])}
                   </label>
                   <select
-                    className="w-full rounded-lg border border-border-subtle bg-white px-3 py-2 text-sm text-text-strong focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-600"
+                    className="w-full rounded-lg border border-border-subtle bg-surface-card px-3 py-2 text-sm text-text-strong focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-600"
                     value={active ? 'active' : 'inactive'}
                     onChange={(e) => setActive(e.target.value === 'active')}
                   >
@@ -1463,13 +1419,13 @@ export function ShippingFeeRatePage() {
 
                 <div>
                   <label className="text-xs font-bold text-text-muted block mb-1">
-                    {t(['Base delivery rate', 'سعر التوصيل الأساسي'])} <span className="text-red-500">*</span>
+                    {t(['Base delivery rate', 'سعر التوصيل الأساسي'])} <span className="text-status-danger-fg">*</span>
                   </label>
                   <input
                     type="number"
                     step="0.01"
                     min="0"
-                    className="w-full rounded-lg border border-border-subtle bg-white px-3 py-2 text-sm text-text-strong focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-600"
+                    className="w-full rounded-lg border border-border-subtle bg-surface-card px-3 py-2 text-sm text-text-strong focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-600"
                     value={baseRate}
                     onChange={(e) => setBaseRate(e.target.value)}
                     required
@@ -1481,7 +1437,7 @@ export function ShippingFeeRatePage() {
                     {t(['Area Category', 'تصنيف المنطقة'])}
                   </label>
                   <select
-                    className="w-full rounded-lg border border-border-subtle bg-white px-3 py-2 text-sm text-text-strong focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-600"
+                    className="w-full rounded-lg border border-border-subtle bg-surface-card px-3 py-2 text-sm text-text-strong focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-600"
                     value={areaCategory}
                     onChange={(e) => setAreaCategory(e.target.value as any)}
                   >
@@ -1493,7 +1449,7 @@ export function ShippingFeeRatePage() {
                 </div>
               </div>
 
-              <div className="rounded-lg bg-blue-50/60 border border-blue-100 p-3 text-xs text-blue-800 flex items-start gap-2">
+              <div className="rounded-lg bg-status-info-bg border border-status-info-border p-3 text-xs text-status-info-fg flex items-start gap-2">
                 <span className="font-bold text-sm">ⓘ</span>
                 <p>
                   {t([
@@ -1530,7 +1486,7 @@ export function ShippingFeeRatePage() {
                     <button
                       type="button"
                       onClick={clearAllSelections}
-                      className="text-red-600 hover:text-red-700 font-semibold"
+                      className="text-status-danger-fg hover:text-status-danger-fg font-semibold"
                     >
                       {t(['Clear all', 'مسح الكل'])}
                     </button>
@@ -1546,13 +1502,13 @@ export function ShippingFeeRatePage() {
                     selectedLocations.map((loc) => (
                       <span
                         key={loc.key}
-                        className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200"
+                        className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-semibold bg-status-success-bg text-status-success-fg border border-status-success-border"
                       >
                         <span>{formatLocationLabel(loc)}</span>
                         <button
                           type="button"
                           onClick={() => removeLocationChip(loc.key)}
-                          className="text-emerald-700 hover:text-emerald-900 font-bold"
+                          className="text-status-success-fg hover:text-status-success-fg font-bold"
                           title={t(['Remove', 'حذف'])}
                         >
                           ×
@@ -1571,7 +1527,7 @@ export function ShippingFeeRatePage() {
                     'Search governorate, city, or neighborhood…',
                     'ابحث عن محافظة، أو مدينة، أو حي…',
                   ])}
-                  className="w-full rounded-lg border border-border-subtle bg-white px-3.5 py-2 text-sm text-text-strong focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-600"
+                  className="w-full rounded-lg border border-border-subtle bg-surface-card px-3.5 py-2 text-sm text-text-strong focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-600"
                   value={locationSearch}
                   onChange={(e) => setLocationSearch(e.target.value)}
                 />
@@ -1588,7 +1544,7 @@ export function ShippingFeeRatePage() {
 
               {/* Tree View Layout + Sidebar Summary */}
               <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
-                <div className="md:col-span-3 border border-border-subtle rounded-xl max-h-[380px] overflow-y-auto p-2.5 bg-white divide-y divide-border-subtle">
+                <div className="md:col-span-3 border border-border-subtle rounded-xl max-h-[380px] overflow-y-auto p-2.5 bg-surface-card divide-y divide-border-subtle">
                   {matchingGovs.length === 0 ? (
                     <div className="p-4 text-center text-xs text-text-muted">
                       {t(['No matching locations found.', 'لم يتم العثور على مواقع مطابقة للبحث.'])}
@@ -1835,7 +1791,7 @@ export function ShippingFeeRatePage() {
                         type="number"
                         min="0"
                         step="0.1"
-                        className="w-full rounded-lg border border-border-subtle bg-white px-3 py-2 text-sm text-text-strong"
+                        className="w-full rounded-lg border border-border-subtle bg-surface-card px-3 py-2 text-sm text-text-strong"
                         value={customIncWeight}
                         onChange={(e) => setCustomIncWeight(e.target.value)}
                       />
@@ -1848,7 +1804,7 @@ export function ShippingFeeRatePage() {
                         type="number"
                         min="0.1"
                         step="0.1"
-                        className="w-full rounded-lg border border-border-subtle bg-white px-3 py-2 text-sm text-text-strong"
+                        className="w-full rounded-lg border border-border-subtle bg-surface-card px-3 py-2 text-sm text-text-strong"
                         value={customStepWeight}
                         onChange={(e) => setCustomStepWeight(e.target.value)}
                       />
@@ -1861,7 +1817,7 @@ export function ShippingFeeRatePage() {
                         type="number"
                         min="0"
                         step="0.01"
-                        className="w-full rounded-lg border border-border-subtle bg-white px-3 py-2 text-sm text-text-strong"
+                        className="w-full rounded-lg border border-border-subtle bg-surface-card px-3 py-2 text-sm text-text-strong"
                         value={customStepCharge}
                         onChange={(e) => setCustomStepCharge(e.target.value)}
                       />
@@ -1871,7 +1827,7 @@ export function ShippingFeeRatePage() {
               )}
 
               {/* Live Calculation preview card */}
-              <div className="border border-border-subtle rounded-xl p-4 bg-white">
+              <div className="border border-border-subtle rounded-xl p-4 bg-surface-card">
                 <h4 className="text-xs font-bold text-text-strong uppercase mb-2">
                   {t(['Example calculation', 'مثال على الاحتساب'])}
                 </h4>
@@ -1918,7 +1874,7 @@ export function ShippingFeeRatePage() {
                 </p>
               </div>
 
-              <div className="border border-border-subtle rounded-xl overflow-hidden divide-y divide-border-subtle text-xs bg-white">
+              <div className="border border-border-subtle rounded-xl overflow-hidden divide-y divide-border-subtle text-xs bg-surface-card">
                 <div className="flex justify-between p-3.5">
                   <span className="text-text-muted">{t(['Group name', 'اسم المجموعة'])}</span>
                   <strong className="text-text-strong text-sm">{nameAr} {nameEn ? `(${nameEn})` : ''}</strong>
@@ -1935,14 +1891,14 @@ export function ShippingFeeRatePage() {
 
                 <div className="flex justify-between p-3.5">
                   <span className="text-text-muted">{t(['Base rate', 'السعر الأساسي'])}</span>
-                  <strong className="text-text-strong text-sm text-emerald-700 font-bold">
+                  <strong className="text-text-strong text-sm text-status-success-fg font-bold">
                     ${Number(baseRate || 0).toFixed(2)} {currency}
                   </strong>
                 </div>
 
                 <div className="flex justify-between p-3.5">
                   <span className="text-text-muted">{t(['Status', 'الحالة'])}</span>
-                  <span className={`font-semibold ${active ? 'text-emerald-700' : 'text-slate-600'}`}>
+                  <span className={`font-semibold ${active ? 'text-status-success-fg' : 'text-text-body'}`}>
                     {active ? t(['Active', 'نشطة']) : t(['Inactive', 'متوقفة'])}
                   </span>
                 </div>
@@ -1964,7 +1920,7 @@ export function ShippingFeeRatePage() {
                 </div>
               </div>
 
-              <div className="rounded-lg bg-emerald-50/60 border border-emerald-200 p-3 text-xs text-emerald-800 flex items-start gap-2">
+              <div className="rounded-lg bg-status-success-bg border border-status-success-border p-3 text-xs text-status-success-fg flex items-start gap-2">
                 <span className="font-bold text-sm">✓</span>
                 <p>
                   <b>{t(['Precedence rule reminder:', 'تذكير بقواعد الأسبقية:'])}</b>{' '}
@@ -1982,7 +1938,7 @@ export function ShippingFeeRatePage() {
       {/* Global Weight Settings Modal */}
       {showSettingsModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40">
-          <div className="bg-white rounded-xl max-w-lg w-full p-5 shadow-xl space-y-4">
+          <div className="bg-surface-card rounded-xl max-w-lg w-full p-5 shadow-xl space-y-4">
             <div className="flex items-center justify-between border-b border-border-subtle pb-3">
               <h3 className="font-bold text-base text-text-strong">
                 {t(['System Weight & Currency Settings', 'إعدادات الوزن والعملة العامة للنظام'])}

@@ -15,6 +15,7 @@ import {
   toTaskMs,
 } from '../lib/task-timing';
 import { taskAssignedWorkerLabel } from '../lib/task-worker-label';
+import { tr } from '../lib/ui-text';
 
 /** Timer starts when the task is assigned (fallback: started), stops at completion. */
 function taskStartMs(task: WorkflowTimelineTask): number | null {
@@ -33,7 +34,7 @@ function TaskTimer({ task, now }: { task: WorkflowTimelineTask; now: number }) {
           ? 'bg-status-success-bg text-status-success-fg'
           : 'bg-status-warning-bg text-status-warning-fg'
       }`}
-      title={completed ? 'Total task duration' : 'Time since assignment (live)'}
+      title={completed ? tr('Total task duration', 'إجمالي مدة المهمة') : tr('Time since assignment (live)', 'الوقت منذ التعيين (مباشر)')}
     >
       <svg viewBox="0 0 20 20" className="h-3 w-3" fill="none" stroke="currentColor" strokeWidth="1.8">
         <circle cx="10" cy="10" r="7.2" />
@@ -52,14 +53,12 @@ function TaskDateRange({ task }: { task: WorkflowTimelineTask }) {
   return (
     <div className="mt-2 space-y-0.5 text-[11px] leading-snug text-text-muted">
       {startedIso ? (
-        <div>
-          Started:{' '}
+        <div>{tr('Started:', 'البدء:')}{' '}
           <span className="font-medium text-text-strong">{formatTaskDateTime(startedIso)}</span>
         </div>
       ) : null}
       {endedIso ? (
-        <div>
-          Ended:{' '}
+        <div>{tr('Ended:', 'الانتهاء:')}{' '}
           <span className="font-medium text-text-strong">{formatTaskDateTime(endedIso)}</span>
         </div>
       ) : null}
@@ -70,36 +69,36 @@ function TaskDateRange({ task }: { task: WorkflowTimelineTask }) {
 function blockedTitle(code: string | null | undefined): string {
   switch (code?.trim()) {
     case 'NOT_ON_WORKFLOW_FRONT':
-      return 'Waiting for an earlier workflow step — see order timeline.';
+      return tr('Waiting for an earlier workflow step — see order timeline.', 'بانتظار خطوة سابقة في سير العمل — راجع المخطط الزمني للطلب.');
     case 'WORKER_MISSING_REQUIRED_SKILLS':
-      return 'Assigned worker does not meet certified skills for this task.';
+      return tr('Assigned worker does not meet certified skills for this task.', 'العامل المعيَّن لا يملك المهارات المعتمدة لهذه المهمة.');
     case 'ASSIGNMENT_REQUIRED_FOR_SKILLS':
-      return 'Assign a worker before this skilled step can run.';
+      return tr('Assign a worker before this skilled step can run.', 'عيّن عاملًا قبل تشغيل هذه الخطوة التي تتطلب مهارة.');
     default:
-      return code?.trim() ? `Blocked: ${code}` : 'Not on the current workflow frontier.';
+      return code?.trim() ? tr(`Blocked: ${code}`, `محظور: ${code}`) : tr('Not on the current workflow frontier.', 'ليست ضمن الخطوات الحالية لسير العمل.');
   }
 }
 
 function prettyTaskType(taskType: string): string {
   switch (taskType) {
     case 'receiving':
-      return 'Receiving';
+      return tr('Receiving', 'الاستلام');
     case 'putaway':
-      return 'Putaway';
+      return tr('Putaway', 'التخزين');
     case 'putaway_quarantine':
-      return 'Putaway (Quarantine)';
+      return tr('Putaway (Quarantine)', 'التخزين (الحجر)');
     case 'pick':
-      return 'Pick';
+      return tr('Pick', 'الالتقاط');
     case 'pack':
-      return 'Pack';
+      return tr('Pack', 'التغليف');
     case 'shipping_details':
-      return 'Shipping details';
+      return tr('Shipping details', 'تفاصيل الشحن');
     case 'dispatch':
-      return 'Dispatch';
+      return tr('Dispatch', 'الإرسال');
     case 'qc':
       return 'QC';
     case 'routing':
-      return 'Routing';
+      return tr('Routing', 'التوجيه');
     default:
       return taskType.replace(/_/g, ' ');
   }
@@ -182,9 +181,9 @@ export function WorkflowOrderTimeline({
 
   if (!enabled || !referenceId) return null;
   if (q.isLoading)
-    return <p className="mt-4 text-xs text-text-muted">Loading workflow timeline…</p>;
+    return <p className="mt-4 text-xs text-text-muted">{tr('Loading workflow timeline…', 'جارٍ تحميل المخطط الزمني لسير العمل…')}</p>;
   if (q.isError || !q.data)
-    return <p className="mt-4 text-xs text-status-danger-fg">Could not load workflow timeline.</p>;
+    return <p className="mt-4 text-xs text-status-danger-fg">{tr('Could not load workflow timeline.', 'تعذر تحميل المخطط الزمني لسير العمل.')}</p>;
 
   const wf = q.data.workflowInstance;
   const tasksRaw = q.data.tasks ?? [];
@@ -201,7 +200,7 @@ export function WorkflowOrderTimeline({
 
   return (
     <section className={PANEL_CARD_CLASS}>
-      <h2 className={PANEL_TITLE_CLASS}>Workflow timeline</h2>
+      <h2 className={PANEL_TITLE_CLASS}>{tr('Workflow timeline', 'المخطط الزمني لسير العمل')}</h2>
       <div className="mt-4 flex justify-center overflow-x-auto pb-1">
         <ol className="flex w-max items-stretch gap-0">
           {tasks.map((t, idx) => {
@@ -236,10 +235,9 @@ export function WorkflowOrderTimeline({
                     </div>
                   </div>
                   <div className={`flex flex-1 flex-col rounded-lg border p-3 text-center text-xs ${toneCard}`}>
-                    <div className="text-text-muted">
-                      Assigned:{' '}
+                    <div className="text-text-muted">{tr('Assigned:', 'معيَّن إلى:')}{' '}
                       <span className="font-medium text-text-strong">
-                        {assigneeLabel === '—' ? 'Unassigned' : assigneeLabel}
+                        {assigneeLabel === '—' ? tr('Unassigned', 'غير معيَّن') : assigneeLabel}
                       </span>
                     </div>
                     <TaskTimer task={t} now={now} />
@@ -252,13 +250,9 @@ export function WorkflowOrderTimeline({
                             : `/tasks/${t.id}`
                         }
                         className="font-medium text-text-link hover:underline"
-                      >
-                        Open task
-                      </Link>
+                      >{tr('Open task', 'فتح المهمة')}</Link>
                       {!t.is_current_runnable && state === 'pending' ? (
-                        <span className="cursor-help text-text-muted underline decoration-dotted" title={blockedTitle(t.runnability_blocked_reason ?? null)}>
-                          blocked
-                        </span>
+                        <span className="cursor-help text-text-muted underline decoration-dotted" title={blockedTitle(t.runnability_blocked_reason ?? null)}>{tr('blocked', 'محظور')}</span>
                       ) : null}
                     </div>
                   </div>
@@ -274,7 +268,7 @@ export function WorkflowOrderTimeline({
         </ol>
       </div>
       {tasks.length === 0 && wf ? (
-        <p className="mt-2 text-xs text-text-muted">No tasks recorded.</p>
+        <p className="mt-2 text-xs text-text-muted">{tr('No tasks recorded.', 'لا توجد مهام مسجلة.')}</p>
       ) : null}
     </section>
   );

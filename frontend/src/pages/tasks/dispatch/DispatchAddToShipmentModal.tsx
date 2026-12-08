@@ -153,7 +153,7 @@ export function DispatchAddToShipmentModal({
         widthClass="max-w-md"
         footer={
           <div className="flex flex-wrap justify-end gap-2">
-            <Button type="button" variant="danger" onClick={handleClose}>
+            <Button type="button" variant="secondary" onClick={handleClose}>
               {t(['Cancel', 'إلغاء'])}
             </Button>
             <Button
@@ -247,7 +247,7 @@ export function DispatchAddToShipmentModal({
                       <li key={p.id}>
                         <button
                           type="button"
-                          className="w-full rounded px-2 py-1 text-left font-mono text-xs hover:bg-surface-hover"
+                          className="w-full rounded px-2 py-1 text-start font-mono text-xs hover:bg-surface-hover"
                           onClick={() => setPackageInput(p.label)}
                         >
                           {p.label}

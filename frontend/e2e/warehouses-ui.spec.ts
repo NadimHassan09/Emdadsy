@@ -153,7 +153,7 @@ test.describe('Warehouses UI', () => {
   test('search filter narrows visible rows', async ({ page }) => {
     await openWarehousesPage(page);
     await page.getByLabel('Search').fill('Riyadh');
-    await page.getByRole('button', { name: 'Apply filters' }).click();
+    // v5: filters apply on change (no Apply button).
     await expect(page.getByText('WH-001')).toBeVisible();
     await expect(page.getByText('Jeddah Hub')).toHaveCount(0);
   });

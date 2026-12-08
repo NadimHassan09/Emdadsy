@@ -15,6 +15,7 @@ import markerShadow from 'leaflet/dist/images/marker-shadow.png';
 import 'leaflet/dist/leaflet.css';
 
 import { pointInGeoJson, type GeoJsonGeometry } from '../../lib/geo-polygon';
+import { tr } from '../../lib/ui-text';
 
 /** Damascus center — matches historical placeholders. */
 export const DEFAULT_RECEIVER_MAP_CENTER: [number, number] = [33.5138, 36.2765];
@@ -157,8 +158,8 @@ export function ShippingReceiverLocationMap({
 
   const rejectOutside = () => {
     const msg = areaLabel
-      ? `This location is outside the selected delivery area.\n\nPlease select a location inside ${areaLabel}.`
-      : 'This location is outside the selected delivery area.';
+      ? tr(`This location is outside the selected delivery area.\n\nPlease select a location inside ${areaLabel}.`, `هذا الموقع خارج منطقة التسليم المحددة.\n\nيرجى اختيار موقع داخل ${areaLabel}.`)
+      : tr('This location is outside the selected delivery area.', 'هذا الموقع خارج منطقة التسليم المحددة.');
     setOutsideMessage(msg);
     onOutsideArea?.(msg);
   };
@@ -178,20 +179,20 @@ export function ShippingReceiverLocationMap({
   const hint = disabled
     ? 'Read-only'
     : !selectionEnabled
-      ? 'Select governorate, city/region, and town/neighborhood first'
+      ? tr('Select governorate, city/region, and town/neighborhood first', 'اختر المحافظة والمدينة/المنطقة والبلدة/الحي أولًا')
       : boundaryLoading
-        ? 'Loading the allowed delivery area…'
+        ? tr('Loading the allowed delivery area…', 'جارٍ تحميل منطقة التسليم المسموحة…')
         : boundaryMissing
-          ? 'Could not load the administrative boundary for this area'
+          ? tr('Could not load the administrative boundary for this area', 'تعذر تحميل الحدود الإدارية لهذه المنطقة')
           : hasPin
-            ? 'Drag the pin or click inside the highlighted area'
-            : 'Click inside the highlighted area to place the receiver pin';
+            ? tr('Drag the pin or click inside the highlighted area', 'اسحب الدبوس أو انقر داخل المنطقة المظللة')
+            : tr('Click inside the highlighted area to place the receiver pin', 'انقر داخل المنطقة المظللة لوضع دبوس المستلم');
 
   return (
     <div className={className}>
       {!fullscreen ? (
         <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
-          <label className="text-xs font-medium text-text-muted">Receiver location on map</label>
+          <label className="text-xs font-medium text-text-muted">{tr('Receiver location on map', 'موقع المستلم على الخريطة')}</label>
           <span className="text-[11px] text-text-faint">{hint}</span>
         </div>
       ) : null}
@@ -209,18 +210,16 @@ export function ShippingReceiverLocationMap({
         {fullscreen ? (
           <div className="flex shrink-0 items-center justify-between gap-3 border-b border-border-subtle px-3 py-2">
             <div className="min-w-0">
-              <div className="text-sm font-semibold text-text-strong">Receiver location on map</div>
+              <div className="text-sm font-semibold text-text-strong">{tr('Receiver location on map', 'موقع المستلم على الخريطة')}</div>
               <div className="truncate text-[11px] text-text-faint">{hint}</div>
             </div>
             <button
               type="button"
               onClick={() => setFullscreen(false)}
               className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-border-strong bg-surface-card px-2.5 py-1.5 text-xs font-semibold text-text-body hover:bg-surface-sunken"
-              aria-label="Exit fullscreen map"
+              aria-label={tr('Exit fullscreen map', 'إنهاء ملء الشاشة للخريطة')}
             >
-              <i className="fa-solid fa-compress" aria-hidden="true" />
-              Exit
-              <kbd className="ms-1 rounded border border-border-subtle px-1 text-[10px] text-text-faint">
+              <i className="fa-solid fa-compress" aria-hidden="true" />{tr('Exit', 'خروج')}<kbd className="ms-1 rounded border border-border-subtle px-1 text-[10px] text-text-faint">
                 Esc
               </kbd>
             </button>
@@ -278,17 +277,15 @@ export function ShippingReceiverLocationMap({
               type="button"
               onClick={() => setFullscreen(true)}
               className="absolute end-2 top-2 z-[500] inline-flex h-9 w-9 items-center justify-center rounded-lg border border-border-strong bg-surface-card/95 text-text-body shadow-sm backdrop-blur hover:bg-surface-sunken"
-              aria-label="Open map fullscreen"
-              title="Fullscreen"
+              aria-label={tr('Open map fullscreen', 'فتح الخريطة بملء الشاشة')}
+              title={tr('Fullscreen', 'ملء الشاشة')}
             >
               <i className="fa-solid fa-expand" aria-hidden="true" />
             </button>
           ) : null}
 
           {boundaryLoading ? (
-            <div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-surface-card/60 text-xs font-medium text-text-body">
-              Loading the allowed delivery area…
-            </div>
+            <div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-surface-card/60 text-xs font-medium text-text-body">{tr('Loading the allowed delivery area…', 'جارٍ تحميل منطقة التسليم المسموحة…')}</div>
           ) : null}
         </div>
 

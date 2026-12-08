@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState, type FormEvent, type ReactElement } from 
 import { Link, useNavigate } from 'react-router-dom';
 
 import { Button, Textarea, InternationalPhoneInput, RecipientNameInput, createInternationalPhoneValue } from '@ds';
+import { Button as Ds5Button, Icon, IconButton, Page, PageHead } from '@ds5';
 
 import { CompaniesApi } from '../api/companies';
 import { InventoryApi } from '../api/inventory';
@@ -15,7 +16,6 @@ import { CascadingAddressSelector } from '../components/CascadingAddressSelector
 import { validateSyrianAddressHierarchy } from '../data/syria-address';
 import { Combobox } from '../components/Combobox';
 import { DeliveryLocationMap } from '../components/DeliveryLocationMap';
-import { FILTER_PRIMARY_BUTTON_CLASS } from '../components/FilterPanel';
 import { SelectField } from '../components/SelectField';
 import { TextField } from '../components/TextField';
 import { useToast } from '../components/ToastProvider';
@@ -33,6 +33,7 @@ import {
   readListUiCache,
   writeListUiCache,
 } from '../../../shared/design-system-next/hooks/listUiCache';
+import { tr } from '../lib/ui-text';
 
 type DraftLine = {
   key: string;
@@ -73,7 +74,7 @@ const emptyLine = (): DraftLine => ({
 
 function SectionHeading({ title }: { title: string }): ReactElement {
   return (
-    <h2 className="text-[11px] font-bold uppercase tracking-[0.1em] text-brand-600 dark:text-brand-400">
+    <h2 className="ed-card-title">
       {title}
     </h2>
   );
@@ -140,7 +141,7 @@ export function OmsOrderCreatePage(): ReactElement {
 
   const clientOptions = useMemo(
     () =>
-      companyFilterComboboxOptions(companies.data, 'Select client…').filter((o) => o.value !== ''),
+      companyFilterComboboxOptions(companies.data, tr('Select client…', 'اختر العميل…')).filter((o) => o.value !== ''),
     [companies.data],
   );
 
@@ -245,7 +246,7 @@ export function OmsOrderCreatePage(): ReactElement {
 
   const addLine = () => {
     if (!canAddLine) {
-      toast.error('All products are already on this order.');
+      toast.error(tr('All products are already on this order.', 'جميع المنتجات مضافة إلى هذا الطلب.'));
       return;
     }
     setLines((prev) => [...prev, emptyLine()]);
@@ -255,12 +256,12 @@ export function OmsOrderCreatePage(): ReactElement {
     mutationFn: (payload: CreateOmsOrderInput) => OmsApi.create(payload),
     onSuccess: (order) => {
       clearListUiCache(OMS_CREATE_DRAFT_KEY);
-      toast.success('OMS order created.');
+      toast.success(tr('OMS order created.', 'تم إنشاء طلب OMS.'));
       void qc.invalidateQueries({ queryKey: QK.omsOrders });
       void qc.invalidateQueries({ queryKey: QK.omsDashboard });
       navigate(`/orders/oms/${order.id}`);
     },
-    onError: (err: Error) => setError(err.message || 'Could not submit order.'),
+    onError: (err: Error) => setError(err.message || tr('Could not submit order.', 'تعذر إرسال الطلب.')),
   });
 
   useEffect(() => {
@@ -300,33 +301,33 @@ export function OmsOrderCreatePage(): ReactElement {
     e.preventDefault();
     setContactSubmitted(true);
     if (!recipientName.trim()) {
-      setError('Recipient name is required.');
+      setError(tr('Recipient name is required.', 'اسم المستلم مطلوب.'));
       return;
     }
     if (!isValidRecipientName(recipientName)) {
-      setError('Name can only contain Arabic or English letters and spaces.');
+      setError(tr('Name can only contain Arabic or English letters and spaces.', 'يمكن أن يحتوي الاسم على أحرف عربية أو إنجليزية ومسافات فقط.'));
       return;
     }
     if (recipientPhone.isEmpty || !recipientPhone.isValid) {
-      setError('Recipient phone is required.');
+      setError(tr('Recipient phone is required.', 'هاتف المستلم مطلوب.'));
       return;
     }
     const addressValidation = validateSyrianAddressHierarchy({ city, district, addressLine1 });
     if (!addressValidation.valid) {
-      setError(addressValidation.error ?? 'Invalid address selection.');
+      setError(addressValidation.error ?? tr('Invalid address selection.', 'اختيار العنوان غير صالح.'));
       return;
     }
     // M2-08: the street is optional.
     if (!paymentMethod) {
-      setError('Payment method is required.');
+      setError(tr('Payment method is required.', 'طريقة الدفع مطلوبة.'));
       return;
     }
     if (!effectiveCompanyId) {
-      setError('Pick a client.');
+      setError(tr('Pick a client.', 'اختر عميلًا.'));
       return;
     }
     if (!isYmdOnOrAfterLocalToday(shipDate)) {
-      setError('Required ship date cannot be before today.');
+      setError(tr('Required ship date cannot be before today.', 'لا يمكن أن يكون تاريخ الشحن المطلوب قبل اليوم.'));
       return;
     }
     // Stock shortages are informational only — Approve is the stock gate.
@@ -340,7 +341,7 @@ export function OmsOrderCreatePage(): ReactElement {
       const unitPrice = Number(l.unitPrice);
       if (!(qty > 0)) continue;
       if (Number.isNaN(unitPrice) || unitPrice < 0) {
-        setError('Each product line needs a valid price.');
+        setError(tr('Each product line needs a valid price.', 'يحتاج كل بند منتج إلى سعر صالح.'));
         return;
       }
       payloadLines.push({
@@ -350,7 +351,7 @@ export function OmsOrderCreatePage(): ReactElement {
       });
     }
     if (payloadLines.length === 0) {
-      setError('Add at least one line with quantity and price.');
+      setError(tr('Add at least one line with quantity and price.', 'أضف بندًا واحدًا على الأقل بكمية وسعر.'));
       return;
     }
     setError(null);
@@ -376,25 +377,16 @@ export function OmsOrderCreatePage(): ReactElement {
   const loading = createMut.isPending;
 
   return (
-    <div className="mx-auto max-w-4xl space-y-8 animate-enter">
-      <div className="space-y-3">
-        <nav aria-label="Breadcrumb">
-          <Link
-            to="/orders/oms"
-            className="inline-flex items-center gap-1.5 text-sm font-medium text-brand-700 no-underline hover:text-brand-800 hover:underline"
-          >
-            <i className="fa-solid fa-arrow-left rtl:rotate-180 text-xs" aria-hidden="true" />
-            Back to online orders
-          </Link>
+    <Page>
+      <div className="mx-auto w-full max-w-4xl space-y-3">
+        <nav aria-label={tr('Breadcrumb', 'مسار التنقل')}>
+          <Link to="/orders/oms" className="ed-back">
+            <Icon name="chevron-left" />{tr('Back to online orders', 'العودة إلى الطلبات الإلكترونية')}</Link>
         </nav>
-
-        <header className="space-y-1">
-          <h1 className="text-2xl font-bold tracking-tight text-text-strong">New online order</h1>
-          <p className="text-sm text-text-muted">Create an order from your store channel.</p>
-        </header>
+        <PageHead title={tr('New online order', 'طلب إلكتروني جديد')} subtitle={tr('Create an order from your store channel.', 'أنشئ طلبًا من قناة متجرك.')} />
       </div>
 
-      <form id="create-admin-oms" onSubmit={submit} className="space-y-10">
+      <form id="create-admin-oms" onSubmit={submit} className="mx-auto w-full max-w-4xl space-y-4">
         {error ? (
           <p
             className="rounded-lg border border-status-danger-border bg-status-danger-bg px-3 py-2 text-sm text-status-danger-fg"
@@ -405,24 +397,24 @@ export function OmsOrderCreatePage(): ReactElement {
         ) : null}
 
         {isAdmin ? (
-          <section className="space-y-5">
-            <SectionHeading title="Client" />
+          <section className="ed-card ed-card-body space-y-5">
+            <SectionHeading title={tr('Client', 'العميل')} />
             <Combobox
-              label="Client"
+              label={tr('Client', 'العميل')}
               value={companyId}
               onChange={setCompanyId}
               options={clientOptions}
-              placeholder="Select client…"
+              placeholder={tr('Select client…', 'اختر العميل…')}
               disabled={loading}
             />
           </section>
         ) : null}
 
-        <section className="space-y-5">
-          <SectionHeading title="Shipping information" />
+        <section className="ed-card ed-card-body space-y-5">
+          <SectionHeading title={tr('Shipping information', 'معلومات الشحن')} />
           <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
             <RecipientNameInput
-              label="Recipient name"
+              label={tr('Recipient name', 'اسم المستلم')}
               value={recipientName}
               onChange={setRecipientName}
               disabled={loading}
@@ -430,7 +422,7 @@ export function OmsOrderCreatePage(): ReactElement {
               required
             />
             <InternationalPhoneInput
-              label="Recipient phone"
+              label={tr('Recipient phone', 'هاتف المستلم')}
               value={recipientPhone}
               onChange={setRecipientPhone}
               disabled={loading}
@@ -444,12 +436,12 @@ export function OmsOrderCreatePage(): ReactElement {
                 setDistrict(next.district);
                 setAddressLine1(next.addressLine1);
               }}
-              cityLabel="Governorate"
-              districtLabel="City/Region"
-              addressLine1Label="Town/Neighborhood"
-              cityPlaceholder="Select or type governorate…"
-              districtPlaceholder="Select or type city/region…"
-              addressLine1Placeholder="Select or type town/neighborhood…"
+              cityLabel={tr('Governorate', 'المحافظة')}
+              districtLabel={tr('City/Region', 'المدينة/المنطقة')}
+              addressLine1Label={tr('Town/Neighborhood', 'البلدة/الحي')}
+              cityPlaceholder={tr('Select or type governorate…', 'اختر أو اكتب المحافظة…')}
+              districtPlaceholder={tr('Select or type city/region…', 'اختر أو اكتب المدينة/المنطقة…')}
+              addressLine1Placeholder={tr('Select or type town/neighborhood…', 'اختر أو اكتب البلدة/الحي…')}
               disabled={loading}
               cityRequired
               districtRequired
@@ -457,11 +449,11 @@ export function OmsOrderCreatePage(): ReactElement {
             />
             <div className="md:col-span-2">
               <TextField
-                label="Street / Detailed Address (optional)"
+                label={tr('Street / Detailed Address (optional)', 'الشارع / العنوان التفصيلي (اختياري)')}
                 value={addressLine2}
                 onChange={(e) => setAddressLine2(e.target.value)}
                 disabled={loading}
-                placeholder="Street name, building, floor…"
+                placeholder={tr('Street name, building, floor…', 'اسم الشارع، المبنى، الطابق…')}
               />
               <p className="mt-1 text-xs text-text-muted">
                 Add it if you have it / أضفه إن توفر — الشارع، البناء، الطابق
@@ -495,11 +487,11 @@ export function OmsOrderCreatePage(): ReactElement {
           />
         </section>
 
-        <section className="space-y-5">
-          <SectionHeading title="Order details" />
+        <section className="ed-card ed-card-body space-y-5">
+          <SectionHeading title={tr('Order details', 'تفاصيل الطلب')} />
           <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
             <TextField
-              label="Required ship date"
+              label={tr('Required ship date', 'تاريخ الشحن المطلوب')}
               type="date"
               required
               min={localCalendarDateYmd()}
@@ -508,7 +500,7 @@ export function OmsOrderCreatePage(): ReactElement {
               disabled={loading}
             />
             <SelectField
-              label="Payment method"
+              label={tr('Payment method', 'طريقة الدفع')}
               value={paymentMethod}
               onChange={(e) => setPaymentMethod(e.target.value as OmsPaymentMethod | '')}
               disabled={loading}
@@ -516,13 +508,13 @@ export function OmsOrderCreatePage(): ReactElement {
               options={[
                 { value: '', label: '—' },
                 { value: 'COD', label: 'COD' },
-                { value: 'PREPAID', label: 'Prepaid' },
-                { value: 'CREDIT', label: 'Credit' },
+                { value: 'PREPAID', label: tr('Prepaid', 'مدفوع مسبقًا') },
+                { value: 'CREDIT', label: tr('Credit', 'آجل') },
               ]}
             />
           </div>
           <Textarea
-            label="Notes"
+            label={tr('Notes', 'ملاحظات')}
             value={notes}
             onChange={(e) => setNotes(e.target.value)}
             rows={2}
@@ -531,29 +523,23 @@ export function OmsOrderCreatePage(): ReactElement {
         </section>
 
         <section className="space-y-4">
-          <SectionHeading title="Products" />
+          <SectionHeading title={tr('Products', 'المنتجات')} />
 
           <div className="space-y-3">
             <div className="hidden gap-3 px-0.5 sm:grid sm:grid-cols-[minmax(0,1fr)_120px_120px_40px]">
-              <span className="text-[10px] font-bold uppercase tracking-[0.08em] text-text-muted">
-                Product
-                <span aria-hidden="true" className="ms-0.5 text-danger-600">
+              <span className="text-[10px] font-bold uppercase tracking-[0.08em] text-text-muted">{tr('Product', 'المنتج')}<span aria-hidden="true" className="ms-0.5 text-danger-600">
                   *
                 </span>
               </span>
-              <span className="text-[10px] font-bold uppercase tracking-[0.08em] text-text-muted">
-                Quantity
-                <span aria-hidden="true" className="ms-0.5 text-danger-600">
+              <span className="text-[10px] font-bold uppercase tracking-[0.08em] text-text-muted">{tr('Quantity', 'الكمية')}<span aria-hidden="true" className="ms-0.5 text-danger-600">
                   *
                 </span>
               </span>
-              <span className="text-[10px] font-bold uppercase tracking-[0.08em] text-text-muted">
-                Unit price
-                <span aria-hidden="true" className="ms-0.5 text-danger-600">
+              <span className="text-[10px] font-bold uppercase tracking-[0.08em] text-text-muted">{tr('Unit price', 'سعر الوحدة')}<span aria-hidden="true" className="ms-0.5 text-danger-600">
                   *
                 </span>
               </span>
-              <span className="sr-only">Remove</span>
+              <span className="sr-only">{tr('Remove', 'إزالة')}</span>
             </div>
 
             {lines.map((line) => {
@@ -588,15 +574,14 @@ export function OmsOrderCreatePage(): ReactElement {
                         )
                       }
                       options={optionsForLine(line.key)}
-                      placeholder="Search and select a product..."
+                      placeholder={tr('Search and select a product...', 'ابحث واختر منتجًا...')}
                       disabled={loading || !effectiveCompanyId}
                       clearable={false}
                       dropdownInFlow
-                      emptyMessage="All products are already on this order."
+                      emptyMessage={tr('All products are already on this order.', 'جميع المنتجات مضافة إلى هذا الطلب.')}
                     />
                     {p ? (
-                      <p className="mt-1.5 text-[11px] text-text-muted">
-                        Current quantity:{' '}
+                      <p className="mt-1.5 text-[11px] text-text-muted">{tr('Current quantity:', 'الكمية الحالية:')}{' '}
                         <span
                           className={[
                             'font-mono font-semibold',
@@ -609,17 +594,14 @@ export function OmsOrderCreatePage(): ReactElement {
                       </p>
                     ) : null}
                     {isShort ? (
-                      <p className="mt-1 text-[11px] font-medium text-status-warning-fg">
-                        Insufficient stock — order can be created, but cannot be approved until
-                        stock is available.
-                      </p>
+                      <p className="mt-1 text-[11px] font-medium text-status-warning-fg">{tr('Insufficient stock — order can be created, but cannot be approved until stock is available.', 'المخزون غير كافٍ — يمكن إنشاء الطلب لكن لا يمكن الموافقة عليه حتى يتوفر المخزون.')}</p>
                     ) : null}
                   </div>
                   <TextField
                     type="number"
                     min={0}
                     step="1"
-                    aria-label="Quantity"
+                    aria-label={tr('Quantity', 'الكمية')}
                     value={line.requestedQuantity}
                     onChange={(e) => {
                       const next = clampNonNegativeQty(e.target.value);
@@ -630,13 +612,13 @@ export function OmsOrderCreatePage(): ReactElement {
                       );
                     }}
                     disabled={loading || !line.productId}
-                    placeholder={line.productId ? 'Enter Qty' : 'Select a product first'}
+                    placeholder={line.productId ? tr('Enter Qty', 'أدخل الكمية') : tr('Select a product first', 'اختر منتجًا أولًا')}
                   />
                   <TextField
                     type="number"
                     min={0}
                     step="0.01"
-                    aria-label="Unit price"
+                    aria-label={tr('Unit price', 'سعر الوحدة')}
                     value={line.unitPrice}
                     onChange={(e) =>
                       setLines((prev) =>
@@ -647,17 +629,15 @@ export function OmsOrderCreatePage(): ReactElement {
                     }
                     required
                     disabled={loading || !line.productId}
-                    placeholder={line.productId ? 'Enter price' : 'Select a product first'}
+                    placeholder={line.productId ? tr('Enter price', 'أدخل السعر') : tr('Select a product first', 'اختر منتجًا أولًا')}
                   />
-                  <button
-                    type="button"
-                    aria-label="Remove"
+                  <IconButton
+                    icon="trash"
+                    label={tr('Remove', 'إزالة')}
                     disabled={lines.length <= 1 || loading}
                     onClick={() => setLines((prev) => prev.filter((l) => l.key !== line.key))}
-                    className="mt-0.5 inline-flex h-10 w-10 items-center justify-center rounded-lg border border-border-strong text-text-muted transition hover:border-status-danger-border hover:bg-status-danger-bg hover:text-status-danger-fg disabled:cursor-not-allowed disabled:opacity-40"
-                  >
-                    <i className="fa-solid fa-trash-can text-sm" aria-hidden />
-                  </button>
+                    outline
+                  />
                 </div>
               );
             })}
@@ -666,29 +646,25 @@ export function OmsOrderCreatePage(): ReactElement {
               <div className="hidden sm:block" />
               <div className="hidden sm:block" />
               <div className="hidden sm:block" />
-              <button
-                type="button"
-                aria-label="+ Add line"
+              <IconButton
+                icon="plus"
+                label={tr('+ Add line', '+ إضافة بند')}
                 disabled={loading || !effectiveCompanyId || !canAddLine}
                 title={
                   !canAddLine && activeProducts.length > 0
-                    ? 'All products are already on this order.'
-                    : '+ Add line'
+                    ? tr('All products are already on this order.', 'جميع المنتجات مضافة إلى هذا الطلب.')
+                    : tr('+ Add line', '+ إضافة بند')
                 }
                 onClick={addLine}
-                className="inline-flex h-10 w-10 items-center justify-center justify-self-start rounded-lg border border-border-strong bg-surface-card text-text-muted transition hover:border-brand-400 hover:bg-brand-50 hover:text-brand-700 disabled:cursor-not-allowed disabled:opacity-40 sm:justify-self-auto"
-              >
-                <i className="fa-solid fa-plus text-sm" aria-hidden />
-              </button>
+                outline
+              />
             </div>
 
-            <p className="text-sm text-text-muted">
-              Total items:{' '}
+            <p className="text-sm text-text-muted">{tr('Total items:', 'إجمالي العناصر:')}{' '}
               <span className="font-semibold tabular-nums text-text-strong">
                 {totalItems.toLocaleString(undefined, { maximumFractionDigits: 4 })}
               </span>
-              <span className="mx-2 text-border-strong">·</span>
-              Subtotal:{' '}
+              <span className="mx-2 text-border-strong">·</span>{tr('Subtotal:', 'المجموع الفرعي:')}{' '}
               <span className="font-semibold tabular-nums text-text-strong">
                 {linesSum.toLocaleString(undefined, { maximumFractionDigits: 2 })} USD
               </span>
@@ -698,10 +674,7 @@ export function OmsOrderCreatePage(): ReactElement {
               <div
                 className="rounded-md border border-status-warning-border bg-status-warning-bg p-3 text-xs text-status-warning-fg"
                 role="status"
-              >
-                Insufficient stock. This order can be created, but it cannot be approved until
-                sufficient stock is available.
-              </div>
+              >{tr('Insufficient stock. This order can be created, but it cannot be approved until sufficient stock is available.', 'المخزون غير كافٍ. يمكن إنشاء هذا الطلب لكن لا يمكن الموافقة عليه حتى يتوفر مخزون كافٍ.')}</div>
             ) : null}
           </div>
         </section>
@@ -712,24 +685,17 @@ export function OmsOrderCreatePage(): ReactElement {
             variant="ghost"
             disabled={loading}
             onClick={() => navigate('/orders/oms')}
-          >
-            Cancel
-          </Button>
-          <button
+          >{tr('Cancel', 'إلغاء')}</Button>
+          <Ds5Button
             type="submit"
             form="create-admin-oms"
+            variant="primary"
+            icon="check"
             disabled={loading}
-            className={FILTER_PRIMARY_BUTTON_CLASS}
-          >
-            {loading ? (
-              <i className="fa-solid fa-spinner fa-spin" aria-hidden="true" />
-            ) : (
-              <i className="fa-solid fa-check" aria-hidden="true" />
-            )}
-            Submit for approval
-          </button>
+            aria-busy={loading}
+          >{tr('Submit for approval', 'إرسال للموافقة')}</Ds5Button>
         </div>
       </form>
-    </div>
+    </Page>
   );
 }

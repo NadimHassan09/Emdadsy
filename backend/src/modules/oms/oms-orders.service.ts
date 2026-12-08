@@ -1444,6 +1444,8 @@ export class OmsOrdersService {
       });
     });
     this.emitOms('order.failed_attempt', existing.companyId, existing.id, existing.status);
+    // Owner 2026-12-08: after the transaction, not awaited, so it never fails or slows the action.
+    void this.notifications?.notifyAdminsOmsDeliveryFailed?.(existing.id)?.catch(() => undefined);
 
     await this.autoReturn.cancelUnconfirmedDraftReturns({
       omsOrderId: existing.id,

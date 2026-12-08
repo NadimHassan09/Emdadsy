@@ -19,8 +19,8 @@ function KpiCard({
 }) {
   const toneClasses = {
     default: 'text-text-strong',
-    success: 'text-emerald-600 dark:text-emerald-400',
-    warning: 'text-amber-600 dark:text-amber-400',
+    success: 'text-status-success-fg',
+    warning: 'text-status-warning-fg',
     brand: 'text-brand-600 dark:text-brand-400',
   };
 
@@ -121,7 +121,7 @@ export function FinancialOverviewPage() {
 
             <Card padding="md">
               <p className="text-xs font-semibold text-text-muted">Completed Payout Disbursements</p>
-              <p className="mt-1 text-xl font-bold tabular-nums text-emerald-600 dark:text-emerald-400">
+              <p className="mt-1 text-xl font-bold tabular-nums text-status-success-fg">
                 ${Number(overview.totalPayoutsCompleted).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
               </p>
               <p className="mt-1 text-xs text-text-muted">{overview.payoutsCompletedCount} paid disbursements</p>
@@ -160,7 +160,7 @@ export function FinancialOverviewPage() {
                       <p className="font-bold tabular-nums text-text-strong">
                         ${Number(acc.currentBalance).toFixed(2)}
                       </p>
-                      <p className="text-xs font-medium text-emerald-600">
+                      <p className="text-xs font-medium text-status-success-fg">
                         Avail: ${Number(acc.availableBalance).toFixed(2)}
                       </p>
                     </div>

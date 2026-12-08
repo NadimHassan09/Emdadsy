@@ -52,7 +52,10 @@ import {
 import { useShellLanguage, useShellTheme } from "./shell-prefs";
 
 import { useNotifications } from "../hooks/useNotifications";
-import { localizedNotificationTitle } from "../modules/notifications/notification-links";
+import {
+  localizedNotificationBody,
+  localizedNotificationTitle,
+} from "../modules/notifications/notification-links";
 import { notificationHref } from "../services/notificationsService";
 
 function sidebarLabel(label: string, isArabic: boolean): string {
@@ -611,7 +614,7 @@ export function Layout() {
           items={notifications.items.map((item) => ({
             id: item.id,
             title: localizedNotificationTitle(item, isArabic),
-            body: item.body,
+            body: localizedNotificationBody(item, isArabic),
             isRead: item.isRead,
             createdAt: item.createdAt,
           }))}

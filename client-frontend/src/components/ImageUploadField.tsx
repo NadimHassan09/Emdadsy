@@ -100,7 +100,7 @@ export function ImageUploadField({
               type="button"
               disabled={disabled || uploading}
               onClick={() => inputRef.current?.click()}
-              className="px-3 py-1.5 text-xs font-semibold rounded-lg bg-cta text-white hover:bg-cta-hover disabled:opacity-50"
+              className="ed-btn ed-btn-sm"
             >
               {uploading
                 ? isArabic
@@ -119,7 +119,7 @@ export function ImageUploadField({
                 type="button"
                 disabled={disabled || uploading}
                 onClick={() => void onRemove()}
-                className="px-3 py-1.5 text-xs font-semibold rounded-lg border border-danger-600 bg-danger-600 text-white hover:border-danger-700 hover:bg-danger-700 disabled:opacity-50"
+                className="ed-btn ed-btn-sm ed-btn-danger"
               >
                 {isArabic ? 'إزالة' : 'Remove'}
               </button>
@@ -129,7 +129,7 @@ export function ImageUploadField({
                 type="button"
                 disabled={disabled || uploading}
                 onClick={() => onFileChange(null)}
-                className="px-3 py-1.5 text-xs font-semibold rounded-lg border border-danger-600 bg-danger-600 text-white hover:border-danger-700 hover:bg-danger-700 disabled:opacity-50"
+                className="ed-btn ed-btn-sm ed-btn-danger"
               >
                 {isArabic ? 'إزالة' : 'Remove'}
               </button>

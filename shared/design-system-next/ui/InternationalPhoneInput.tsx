@@ -72,7 +72,7 @@ export function InternationalPhoneInput({
   onChange,
   disabled,
   required,
-  isArabic = false,
+  isArabic = typeof document !== 'undefined' && document.documentElement.dir === 'rtl',
   submitted = false,
   className = '',
   id,

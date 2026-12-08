@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useParams } from 'react-router-dom';
 
 import { Alert, Card, ListPageHeader, Skeleton } from '@ds';
+import { Icon } from '@ds5';
 import { BillingApi, type CreateManualInvoiceLinePayload } from '../../api/billing';
 import { Button } from '../../components/Button';
 import { SelectField } from '../../components/SelectField';
@@ -52,25 +53,25 @@ function LineTable({
   return (
     <div className="mt-4">
       <h4 className="text-xs font-semibold uppercase tracking-wide text-text-muted">{title}</h4>
-      <table className="mt-2 min-w-full text-sm">
+      <table className="ed-table ed-table-legacy">
         <thead>
-          <tr className="border-b border-border text-left text-xs uppercase text-text-muted">
-            <th className="py-2 pr-4">Description</th>
-            <th className="py-2 pr-4">Qty</th>
-            <th className="py-2 pr-4">Unit</th>
-            <th className="py-2 pr-4">Total</th>
-            {showActions ? <th className="py-2" /> : null}
+          <tr>
+            <th>Description</th>
+            <th>Qty</th>
+            <th>Unit</th>
+            <th>Total</th>
+            {showActions ? <th /> : null}
           </tr>
         </thead>
         <tbody>
           {lines.map((line) => (
-            <tr key={line.id} className="border-b border-border-subtle">
-              <td className="py-2 pr-4">{lineLabel(line)}</td>
-              <td className="py-2 pr-4 font-mono tabular-nums">{formatDecimal(line.quantity, 2)}</td>
-              <td className="py-2 pr-4 font-mono tabular-nums">{formatDecimal(line.unitPrice, 2)}</td>
-              <td className="py-2 pr-4 font-mono tabular-nums">{formatDecimal(line.totalPrice)}</td>
+            <tr key={line.id}>
+              <td>{lineLabel(line)}</td>
+              <td className="font-mono tabular-nums">{formatDecimal(line.quantity, 2)}</td>
+              <td className="font-mono tabular-nums">{formatDecimal(line.unitPrice, 2)}</td>
+              <td className="font-mono tabular-nums">{formatDecimal(line.totalPrice)}</td>
               {showActions && onRemove ? (
-                <td className="py-2">
+                <td>
                   <Button
                     size="sm"
                     variant="danger"
@@ -224,11 +225,8 @@ export function BillingInvoiceDetailPage() {
 
   return (
     <div className="space-y-5 animate-enter">
-      <Link
-        to="/billing/invoices"
-        className="inline-flex items-center gap-1.5 text-sm font-medium text-text-muted transition-colors hover:text-text-strong"
-      >
-        <i className="fa-solid fa-arrow-left rtl:rotate-180 text-xs" aria-hidden="true" />
+      <Link to="/billing/invoices" className="ed-back">
+        <Icon name="chevron-left" />
         Back to invoices
       </Link>
 

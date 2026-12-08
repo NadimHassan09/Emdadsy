@@ -107,6 +107,20 @@ export type Statement = {
 
 export type SettlementDetail = Settlement & { lines: SettlementLine[]; events: SettlementEvent[]; statement: Statement };
 
+export type SettlementClientCopy = {
+  id: string;
+  number: string;
+  status: Settlement['status'];
+  periodFrom: string | null;
+  periodTo: string | null;
+  paymentReference: string | null;
+  company: { id: string; name: string };
+  /** Client sign: + = Emdad owes the client. */
+  net: string;
+  whoOwes: 'emdad_owes_client' | 'client_owes_emdad' | 'even';
+  statement: Statement;
+};
+
 export type SettlementTotals = { count: number; codTotal: string; chargesTotal: string; adjustmentsTotal: string; net: string };
 
 export type SettlementsPage = { items: Settlement[]; total: number; page: number; limit: number; totals?: SettlementTotals };
@@ -160,6 +174,10 @@ export const SettlementsApi = {
   },
   get(id: string) {
     return api.get<SettlementDetail>(`/finance/settlements/${id}`).then((r) => r.data);
+  },
+  /** The statement staff print for the client: client sign, no carrier cost or margin (server-built). */
+  clientCopy(id: string) {
+    return api.get<SettlementClientCopy>(`/finance/settlements/${id}/client-copy`).then((r) => r.data);
   },
   dashboard(companyId?: string) {
     return api

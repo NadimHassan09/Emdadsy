@@ -1,18 +1,31 @@
 import { useQuery } from '@tanstack/react-query';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+
+import {
+  Button,
+  DATA_TABLE_LABELS_AR,
+  DATA_TABLE_LABELS_EN,
+  DataTable,
+  EmptyState,
+  Field,
+  FilterBar,
+  Input,
+  Page,
+  PageHead,
+  Select,
+  Sheet,
+  StatusPill,
+  relativeTime,
+  type DataColumn,
+  type FilterChip,
+  type Tone,
+} from '@ds5';
 
 import { CompaniesApi } from '../api/companies';
 import { InventoryApi, LedgerRow } from '../api/inventory';
-import { AdminListPageShell } from '../components/AdminListPageShell';
 import { BarcodeScanModal } from '../components/BarcodeScanModal';
-import { Combobox } from '../components/Combobox';
-import { Column, DataTable } from '../components/DataTable';
-import { FilterPanel } from '../components/FilterPanel';
-import { FilterScanButton } from '../components/FilterScanButton';
-import { ListExportButtons } from '../components/ListExportButtons';
-import { SelectField } from '../components/SelectField';
-import { TextField } from '../components/TextField';
+import { ListExportButtonsDs5 } from '../components/ListExportButtonsDs5';
 import { useToast } from '../components/ToastProvider';
 import { QK } from '../constants/query-keys';
 import { useDefaultWarehouseId } from '../hooks/useDefaultWarehouse';
@@ -21,7 +34,6 @@ import {
   useChunkedServerPagination,
 } from '../hooks/useChunkedServerPagination';
 import { useFilters } from '../hooks/useFilters';
-import { companyFilterComboboxOptions } from '../lib/company-filter-options';
 import { downloadListExport } from '../lib/download-export';
 import {
   fmtSignedDelta,
@@ -109,10 +121,24 @@ export function InventoryLedgerPage() {
     staleTime: 10 * 60_000,
   });
 
-  const clientFilterOptions = useMemo(
-    () => companyFilterComboboxOptions(companies.data, t('All clients', 'كل العملاء')),
-    [companies.data, isArabic],
-  );
+  const companyList = companies.data ?? [];
+  const [moreOpen, setMoreOpen] = useState(false);
+
+  // Design system v5: filters apply on change; typed values settle for a moment first.
+  useEffect(() => {
+    if (JSON.stringify(draftFilters) === JSON.stringify(appliedFilters)) return;
+    const id = window.setTimeout(() => applyFilters(), 350);
+    return () => window.clearTimeout(id);
+  }, [draftFilters, appliedFilters, applyFilters]);
+
+  const movementOptions = [
+    { value: '', label: t('All (filtered)', 'الكل (مفلتر)') },
+    { value: 'inbound', label: t('Inbound', 'وارد') },
+    { value: 'outbound', label: t('Outbound', 'صادر') },
+    { value: 'oms', label: t('OMS', 'طلب OMS') },
+    { value: 'return', label: t('Return', 'مرتجع') },
+    { value: 'adjustment', label: t('Adjustment', 'تعديل') },
+  ];
 
   const ledgerParams = useMemo(
     () => ledgerSearchParams(appliedFilters, wid || undefined),
@@ -128,203 +154,208 @@ export function InventoryLedgerPage() {
     enabled: !!wid,
   });
 
-  const totalPages = Math.max(1, Math.ceil(pagination.total / pagination.pageSize));
-
-  const columns: Column<LedgerRow>[] = useMemo(
-    () => [
-      {
-        header: t('Product', 'المنتج'),
-        accessor: (r) => <span className="font-medium text-text-strong">{r.product.name}</span>,
+  const columns: DataColumn<LedgerRow>[] = [
+    { key: 'product', label: t('Product', 'المنتج'), render: (r) => <b>{r.product.name}</b> },
+    { key: 'sku', label: t('SKU', 'رمز الصنف'), render: (r) => <span className="ed-mono">{r.product.sku}</span> },
+    { key: 'client', label: t('Client', 'العميل'), render: (r) => r.company.name },
+    {
+      key: 'type',
+      label: t('Movement type', 'نوع الحركة'),
+      render: (r) => {
+        const cat = ledgerMovementCategory(r.movementType, r.isOms);
+        const tone: Tone =
+          cat === 'outbound' ? 'danger' : cat === 'oms' ? 'info' : cat === 'adjustment' ? 'warning' : cat === 'inbound' || cat === 'return' ? 'success' : 'neutral';
+        return <StatusPill tone={tone}>{ledgerMovementLabel(cat, isArabic)}</StatusPill>;
       },
-      {
-        header: t('SKU', 'رمز الصنف'),
-        accessor: (r) => (
-          <span className="font-mono text-xs text-text-muted">{r.product.sku}</span>
-        ),
-        width: '120px',
-      },
-      {
-        header: t('Client', 'العميل'),
-        accessor: (r) => r.company.name,
-        width: '140px',
-      },
-      {
-        header: t('Movement type', 'نوع الحركة'),
-        accessor: (r) => (
-          <span className="text-sm font-medium text-text-strong">
-            {ledgerMovementLabel(ledgerMovementCategory(r.movementType, r.isOms), isArabic)}
+    },
+    {
+      key: 'when',
+      label: t('When', 'الوقت'),
+      render: (r) => <span title={new Date(r.createdAt).toLocaleString()}>{relativeTime(r.createdAt, isArabic)}</span>,
+    },
+    {
+      key: 'qty',
+      label: t('Quantity', 'الكمية'),
+      align: 'right',
+      render: (r) => {
+        const delta = ledgerSignedChange(r);
+        return (
+          <span
+            className="ed-num"
+            data-tone={delta > 0 ? 'success' : delta < 0 ? 'danger' : undefined}
+            style={{ fontWeight: 600, color: delta ? 'var(--ed-tone-fg)' : 'var(--ed-text)' }}
+          >
+            {fmtSignedDelta(delta)}
           </span>
-        ),
-        width: '130px',
+        );
       },
-      {
-        header: t('When', 'الوقت'),
-        accessor: (r) => new Date(r.createdAt).toLocaleString(),
-        width: '160px',
-      },
-      {
-        header: t('Quantity', 'الكمية'),
-        accessor: (r) => {
-          const delta = ledgerSignedChange(r);
-          const pos = delta > 0;
-          const neg = delta < 0;
-          return (
-            <span
-              className={`font-mono font-semibold ${pos ? 'text-status-success-fg' : neg ? 'text-status-danger-fg' : 'text-text-body'}`}
-            >
-              {fmtSignedDelta(delta)}
-            </span>
-          );
-        },
-        width: '110px',
-        className: 'text-right',
-      },
-    ],
-    [isArabic],
-  );
+    },
+  ];
+
+  const chips: FilterChip[] = [];
+  if (appliedFilters.movementType)
+    chips.push({
+      key: 'type',
+      label: t('Movement type', 'نوع الحركة'),
+      value: movementOptions.find((o) => o.value === appliedFilters.movementType)?.label ?? appliedFilters.movementType,
+      onRemove: () => applyPatch({ movementType: '' }),
+    });
+  if (appliedFilters.companyId)
+    chips.push({
+      key: 'client',
+      label: t('Client', 'العميل'),
+      value: companyList.find((c) => c.id === appliedFilters.companyId)?.name ?? appliedFilters.companyId,
+      onRemove: () => applyPatch({ companyId: '' }),
+    });
+  if (appliedFilters.searchQuery.trim())
+    chips.push({
+      key: 'search',
+      label: searchCategoryOptions.find((o) => o.value === appliedFilters.searchCategory)?.label ?? t('Search', 'بحث'),
+      value: appliedFilters.searchQuery.trim(),
+      onRemove: () => applyPatch({ searchQuery: '' }),
+    });
+  if (appliedFilters.includeInternal)
+    chips.push({
+      key: 'internal',
+      label: t('Show internal operations', 'إظهار العمليات الداخلية'),
+      value: t('On', 'مفعل'),
+      onRemove: () => applyPatch({ includeInternal: false }),
+    });
+  if (appliedFilters.createdFrom)
+    chips.push({ key: 'from', label: t('Created from', 'تاريخ الإنشاء من'), value: appliedFilters.createdFrom, onRemove: () => applyPatch({ createdFrom: '' }) });
+  if (appliedFilters.createdTo)
+    chips.push({ key: 'to', label: t('Created to', 'تاريخ الإنشاء إلى'), value: appliedFilters.createdTo, onRemove: () => applyPatch({ createdTo: '' }) });
+  const moreCount =
+    (appliedFilters.searchCategory !== 'name' ? 1 : 0) +
+    (appliedFilters.includeInternal ? 1 : 0) +
+    (appliedFilters.createdFrom ? 1 : 0) +
+    (appliedFilters.createdTo ? 1 : 0);
 
   return (
-    <AdminListPageShell
-      icon="fa-book"
-      title={t('Inventory ledger', 'سجل المخزون')}
-      isArabic={isArabic}
-      actions={
-        <ListExportButtons
-          isArabic={isArabic}
-          disabled={!wid}
-          onExport={(format) =>
-            downloadListExport('/inventory/ledger/export', ledgerParams, format, 'inventory-ledger')
-          }
-        />
-      }
-    >
-      {!wid ? (
-        <p className="text-sm text-text-body">Resolve warehouse configuration…</p>
-      ) : null}
-
-      <FilterPanel
-        title={t('Ledger filters', 'فلاتر السجل')}
-        onApply={applyFilters}
-        onReset={resetFilters}
-        loading={pagination.isFetching}
-        applyLabel={t('Apply filters', 'تطبيق الفلاتر')}
-        resetLabel={t('Reset filters', 'إعادة تعيين الفلاتر')}
-        compact={
-          <TextField
-            label={t('Search', 'بحث')}
-            value={draftFilters.searchQuery}
-            onChange={(e) => setDraft({ searchQuery: e.target.value })}
-            placeholder={t('Contains…', 'يحتوي على…')}
-            className={draftFilters.searchCategory !== 'name' ? 'font-mono text-xs' : undefined}
+    <Page>
+      <PageHead
+        title={t('Inventory ledger', 'سجل المخزون')}
+        actions={
+          <ListExportButtonsDs5
+            isArabic={isArabic}
+            disabled={!wid}
+            onExport={(format) => downloadListExport('/inventory/ledger/export', ledgerParams, format, 'inventory-ledger')}
           />
         }
-        activeCount={[appliedFilters.searchQuery, appliedFilters.movementType, appliedFilters.companyId, appliedFilters.createdFrom, appliedFilters.createdTo].filter((v) => String(v).trim()).length + (appliedFilters.includeInternal ? 1 : 0)}
-        advancedLabel={t('Advanced Filtering', 'تصفية متقدمة')}
-        collapseLabel={t('Collapsed', 'إخفاء')}
-      >
-        <TextField
-          label={t('Search', 'بحث')}
-          value={draftFilters.searchQuery}
-          onChange={(e) => setDraft({ searchQuery: e.target.value })}
-          placeholder={t('Contains…', 'يحتوي على…')}
-          className={draftFilters.searchCategory !== 'name' ? 'font-mono text-xs' : undefined}
-        />
-        <SelectField
-          label={t('Search by', 'البحث حسب')}
-          name="ledgerSearchCategory"
-          value={draftFilters.searchCategory}
-          onChange={(e) =>
-            setDraft({ searchCategory: e.target.value as LedgerSearchCategory })
-          }
-          options={searchCategoryOptions}
-        />
-        <FilterScanButton
-          label={t('Barcode', 'الباركود')}
-          onClick={() => setScanOpen(true)}
-          title={t('Scan a barcode with the device camera', 'امسح باركود باستخدام كاميرا الجهاز')}
-          ariaLabel={t('Scan barcode', 'مسح الباركود')}
-        />
-        <SelectField
-          label={t('Movement type', 'نوع الحركة')}
-          name="movementType"
-          value={draftFilters.movementType}
-          onChange={(e) =>
-            setDraft({ movementType: e.target.value as LedgerDraft['movementType'] })
-          }
-          options={[
-            { value: '', label: t('All (filtered)', 'الكل (مفلتر)') },
-            { value: 'inbound', label: t('Inbound', 'وارد') },
-            { value: 'outbound', label: t('Outbound', 'صادر') },
-            { value: 'oms', label: t('OMS', 'طلب OMS') },
-            { value: 'return', label: t('Return', 'مرتجع') },
-            { value: 'adjustment', label: t('Adjustment', 'تعديل') },
-          ]}
-        />
-        <label className="flex cursor-pointer items-start gap-2.5 pt-6">
-          <input
-            type="checkbox"
-            checked={draftFilters.includeInternal}
-            onChange={(e) => setDraft({ includeInternal: e.target.checked })}
-            className="mt-0.5 h-4 w-4 rounded border-border-strong text-brand-600 focus:ring-brand-500"
-          />
-          <span className="text-sm text-text-body">
-            <span className="font-medium text-text-strong">
-              {t('Show internal operations', 'إظهار العمليات الداخلية')}
-            </span>
-            <span className="mt-0.5 block text-xs text-text-muted">
-              {t(
-                'Adjustments, transfers, scrap, and QC',
-                'التعديلات والتحويلات والإتلاف وفحص الجودة',
-              )}
-            </span>
-          </span>
-        </label>
-        <Combobox
-          label={t('Client', 'العميل')}
-          value={draftFilters.companyId}
-          onChange={(v) => setDraft({ companyId: v })}
-          options={clientFilterOptions}
-          placeholder={t('All clients', 'كل العملاء')}
-        />
-        <TextField
-          label={t('Created from', 'تاريخ الإنشاء من')}
-          type="date"
-          value={draftFilters.createdFrom}
-          onChange={(e) => setDraft({ createdFrom: e.target.value })}
-        />
-        <TextField
-          label={t('Created to', 'تاريخ الإنشاء إلى')}
-          type="date"
-          value={draftFilters.createdTo}
-          onChange={(e) => setDraft({ createdTo: e.target.value })}
-        />
-      </FilterPanel>
+      />
+
+      {!wid ? <p className="ed-card-sub">Resolve warehouse configuration…</p> : null}
+
+      <FilterBar
+        search={{
+          value: draftFilters.searchQuery,
+          onChange: (v) => setDraft({ searchQuery: v }),
+          placeholder: t('Contains…', 'يحتوي على…'),
+          label: t('Search', 'بحث'),
+        }}
+        quick={
+          <>
+            <Select
+              aria-label={t('Movement type', 'نوع الحركة')}
+              name="movementType"
+              value={draftFilters.movementType}
+              onChange={(e) => setDraft({ movementType: e.target.value as LedgerDraft['movementType'] })}
+            >
+              {movementOptions.map((o) => (
+                <option key={o.value} value={o.value}>
+                  {o.label}
+                </option>
+              ))}
+            </Select>
+            <Select aria-label={t('Client', 'العميل')} value={draftFilters.companyId} onChange={(e) => setDraft({ companyId: e.target.value })}>
+              <option value="">{t('All clients', 'كل العملاء')}</option>
+              {companyList.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                </option>
+              ))}
+            </Select>
+          </>
+        }
+        moreLabel={t('More filters', 'فلاتر أخرى')}
+        moreCount={moreCount}
+        onMore={() => setMoreOpen(true)}
+        right={
+          <Button
+            icon="qr"
+            tone="info"
+            onClick={() => setScanOpen(true)}
+            title={t('Scan a barcode with the device camera', 'امسح باركود باستخدام كاميرا الجهاز')}
+            aria-label={t('Scan barcode', 'مسح الباركود')}
+          >
+            {t('Barcode', 'الباركود')}
+          </Button>
+        }
+        chips={chips}
+        resetLabel={t('Reset filters', 'إعادة تعيين الفلاتر')}
+        onResetAll={resetFilters}
+        removeLabel={(l) => t(`Remove ${l} filter`, `إزالة فلتر ${l}`)}
+        resultCount={pagination.isInitialLoading ? null : t(`${pagination.total.toLocaleString('en-US')} movements`, `${pagination.total.toLocaleString('en-US')} حركة`)}
+      />
 
       <DataTable
         columns={columns}
         rows={pagination.rows}
         rowKey={ledgerRowKey}
+        rowLabel={(r) => r.product.name}
         loading={pagination.isInitialLoading || !wid}
-        empty={wid ? 'No ledger rows for the current filters.' : 'Warehouse not resolved yet.'}
+        empty={<EmptyState icon="scroll-text" title={wid ? 'No ledger rows for the current filters.' : 'Warehouse not resolved yet.'} />}
         onRowClick={(r) => navigate(ledgerEntryDetailPath(r.id, r.createdAt, r.companyId))}
-        serverPagination={pagination.serverPagination}
-        labels={{
-          rowsSuffix: t('rows', 'صف'),
-          resultsSuffix: t('results', 'نتيجة'),
-          ofWord: t('of', 'من'),
-          previous: t('Previous', 'السابق'),
-          next: t('Next', 'التالي'),
-          rowsPerPageAria: t('Rows per page', 'عدد الصفوف لكل صفحة'),
-        }}
+        pager={pagination.serverPagination}
+        labels={isArabic ? DATA_TABLE_LABELS_AR : DATA_TABLE_LABELS_EN}
       />
-      <p className="mt-2 text-xs text-text-muted">
-        {pagination.total > 0
-          ? t(
-              `${pagination.total} movement(s) · page ${pagination.page} of ${totalPages}`,
-              `${pagination.total} حركة · صفحة ${pagination.page} من ${totalPages}`,
-            )
-          : ''}
-      </p>
+
+      <Sheet
+        open={moreOpen}
+        title={t('More filters', 'فلاتر أخرى')}
+        onClose={() => setMoreOpen(false)}
+        closeLabel={t('Close', 'إغلاق')}
+        footer={
+          <Button variant="primary" onClick={() => setMoreOpen(false)}>
+            {t('Done', 'تم')}
+          </Button>
+        }
+      >
+        <Field label={t('Search by', 'البحث حسب')} htmlFor="ledger-search-by">
+          <Select
+            id="ledger-search-by"
+            name="ledgerSearchCategory"
+            value={draftFilters.searchCategory}
+            onChange={(e) => setDraft({ searchCategory: e.target.value as LedgerSearchCategory })}
+          >
+            {searchCategoryOptions.map((o) => (
+              <option key={o.value} value={o.value}>
+                {o.label}
+              </option>
+            ))}
+          </Select>
+        </Field>
+        <label style={{ display: 'flex', gap: 10, alignItems: 'flex-start', cursor: 'pointer' }}>
+          <input
+            type="checkbox"
+            className="ed-check"
+            checked={draftFilters.includeInternal}
+            onChange={(e) => setDraft({ includeInternal: e.target.checked })}
+          />
+          <span>
+            <span className="ed-cell-main">{t('Show internal operations', 'إظهار العمليات الداخلية')}</span>
+            <span className="ed-cell-sub">
+              {t('Adjustments, transfers, scrap, and QC', 'التعديلات والتحويلات والإتلاف وفحص الجودة')}
+            </span>
+          </span>
+        </label>
+        <Field label={t('Created from', 'تاريخ الإنشاء من')} htmlFor="ledger-from">
+          <Input id="ledger-from" type="date" value={draftFilters.createdFrom} onChange={(e) => setDraft({ createdFrom: e.target.value })} />
+        </Field>
+        <Field label={t('Created to', 'تاريخ الإنشاء إلى')} htmlFor="ledger-to">
+          <Input id="ledger-to" type="date" value={draftFilters.createdTo} onChange={(e) => setDraft({ createdTo: e.target.value })} />
+        </Field>
+      </Sheet>
 
       <BarcodeScanModal
         open={scanOpen}
@@ -337,6 +368,6 @@ export function InventoryLedgerPage() {
         }}
         onCameraError={(msg) => toast.error(msg)}
       />
-    </AdminListPageShell>
+    </Page>
   );
 }

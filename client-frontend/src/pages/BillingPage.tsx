@@ -315,13 +315,10 @@ export function BillingPage(): ReactElement {
 
   return (
     <div className="space-y-5 animate-enter">
-      <div className="flex items-center gap-3">
-        <div className="w-10 h-10 rounded-xl bg-brand-50 dark:bg-white/5 flex items-center justify-center">
-          <i className="fa-solid fa-file-invoice-dollar text-brand-600 dark:text-brand-400" />
-        </div>
+      <div className="flex items-center gap-3">
         <div>
-          <h1 className="text-xl font-bold text-text-strong">{t('Billing')}</h1>
-          <p className="text-xs text-text-muted">{t('Manage your subscription and resource usage')}</p>
+          <h1 className="ed-page-title">{t('Billing')}</h1>
+          <p className="ed-page-sub">{t('Manage your subscription and resource usage')}</p>
         </div>
       </div>
 
@@ -348,7 +345,7 @@ export function BillingPage(): ReactElement {
                 : 'border-l-status-info-fg bg-status-info-bg',
           ].join(' ')}
         >
-          <div className="text-xs font-medium text-text-muted uppercase tracking-wide mb-1">
+          <div className="text-xs font-medium text-text-muted mb-1">
             {t('Important notices')}
             </div>
           <h3 className="text-sm font-semibold text-text-strong">{notice.title}</h3>
@@ -378,7 +375,7 @@ export function BillingPage(): ReactElement {
           {/* Section 1 — Current Subscription */}
           <Card className="p-6 border-l-[3px] border-l-brand-500" hover>
             <div className="min-w-0">
-              <div className="text-xs font-medium text-text-muted uppercase tracking-wide mb-2">
+              <div className="text-xs font-medium text-text-muted mb-2">
                 {t('Current subscription')}
               </div>
               <div className="flex flex-wrap items-center gap-3">

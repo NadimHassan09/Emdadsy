@@ -148,7 +148,7 @@ export function Combobox({
   value,
   onChange,
   options,
-  placeholder = 'Select…',
+  placeholder = (typeof document !== 'undefined' && document.documentElement.dir === 'rtl') ? 'اختر…' : 'Select…',
   hint,
   error,
   disabled,

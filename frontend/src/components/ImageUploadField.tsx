@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState, type ReactElement } from 'react';
+import { isArabicUi } from '../lib/ui-text';
 
 type Props = {
   label: string;
@@ -27,7 +28,7 @@ export function ImageUploadField({
   onUpload,
   onRemove,
   uploading,
-  isArabic,
+  isArabic = isArabicUi(),
   rounded = 'xl',
   size = 'lg',
 }: Props): ReactElement {

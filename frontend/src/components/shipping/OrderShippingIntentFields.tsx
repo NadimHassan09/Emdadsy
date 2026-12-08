@@ -7,6 +7,7 @@ import {
 } from '../../api/shipping';
 import { QK } from '../../constants/query-keys';
 import { SelectField } from '../SelectField';
+import { tr } from '../../lib/ui-text';
 
 type Props = {
   value: Pick<OrderShippingFieldsValue, 'shippingMethod' | 'shippingProviderCode'>;
@@ -51,7 +52,7 @@ export function OrderShippingIntentFields({
 
   const providerOptions = useMemo(
     () => [
-      { value: '', label: 'Select shipping company…' },
+      { value: '', label: tr('Select shipping company…', 'اختر شركة الشحن…') },
       ...connectedProviders.map((p) => ({ value: p.code, label: p.name })),
       ...(value.shippingProviderCode &&
       !connectedProviders.some((p) => p.code === value.shippingProviderCode)
@@ -66,37 +67,28 @@ export function OrderShippingIntentFields({
   return (
     <div className="space-y-3">
       {showTitle ? (
-        <div className="text-sm font-medium text-text-strong">Shipping plan</div>
+        <div className="text-sm font-medium text-text-strong">{tr('Shipping plan', 'خطة الشحن')}</div>
       ) : null}
       {locked ? (
         <p className="rounded-lg border border-border-subtle bg-surface-sunken px-3 py-2 text-xs text-text-body">
-          {lockMessage || 'Shipping method/provider is locked for this order.'}
+          {lockMessage || tr('Shipping method/provider is locked for this order.', 'طريقة/مزوّد الشحن مقفل لهذا الطلب.')}
         </p>
       ) : !available ? (
-        <p className="rounded-lg border border-border-subtle bg-surface-sunken px-3 py-2 text-xs text-text-body">
-          Add products and their quantities first, then choose the shipping method for this
-          plan. Package details (contents, dimensions, etc.) are still completed after packing.
-        </p>
+        <p className="rounded-lg border border-border-subtle bg-surface-sunken px-3 py-2 text-xs text-text-body">{tr('Add products and their quantities first, then choose the shipping method for this plan. Package details (contents, dimensions, etc.) are still completed after packing.', 'أضف المنتجات وكمياتها أولًا ثم اختر طريقة الشحن لهذه الخطة. تُكمل تفاصيل الطرد (المحتويات والأبعاد وغيرها) بعد التغليف.')}</p>
       ) : (
-        <p className="text-xs text-text-muted">
-          Choose Manual or a shipping company for this plan. Provider-specific package
-          details (contents, pickup/delivery, etc.) are completed after packing — not here.
-        </p>
+        <p className="text-xs text-text-muted">{tr('Choose Manual or a shipping company for this plan. Provider-specific package details (contents, pickup/delivery, etc.) are completed after packing — not here.', 'اختر «يدوي» أو شركة شحن لهذه الخطة. تُكمل تفاصيل الطرد الخاصة بالمزوّد (المحتويات، الاستلام/التسليم وغيرها) بعد التغليف — وليس هنا.')}</p>
       )}
 
       {available && (calculatedWeightKg != null || calculatedVolumeCbm != null) ? (
-        <p className="text-xs text-text-muted">
-          Calculated from products:{' '}
-          {calculatedWeightKg != null ? `${calculatedWeightKg} kg` : 'weight unavailable'}
+        <p className="text-xs text-text-muted">{tr('Calculated from products:', 'محسوب من المنتجات:')}{' '}
+          {calculatedWeightKg != null ? `${calculatedWeightKg} kg` : tr('weight unavailable', 'الوزن غير متاح')}
           {' · '}
-          {calculatedVolumeCbm != null ? `${calculatedVolumeCbm} m³` : 'volume unavailable'}
-          . Admin can override these after packing.
-        </p>
+          {calculatedVolumeCbm != null ? `${calculatedVolumeCbm} m³` : tr('volume unavailable', 'الحجم غير متاح')}{tr('. Admin can override these after packing.', '. يمكن للمسؤول تجاوز هذه القيم بعد التغليف.')}</p>
       ) : null}
 
       <div className="grid gap-3 md:grid-cols-2">
         <SelectField
-          label="Shipping method"
+          label={tr('Shipping method', 'طريقة الشحن')}
           value={value.shippingMethod}
           disabled={readOnly}
           onChange={(e) =>
@@ -107,14 +99,14 @@ export function OrderShippingIntentFields({
             })
           }
           options={[
-            { value: 'manual', label: 'Manual' },
-            { value: 'carrier', label: 'Shipping Company' },
+            { value: 'manual', label: tr('Manual', 'يدوي') },
+            { value: 'carrier', label: tr('Shipping Company', 'شركة شحن') },
           ]}
         />
 
         {carrier ? (
           <SelectField
-            label="Shipping company"
+            label={tr('Shipping company', 'شركة الشحن')}
             value={value.shippingProviderCode}
             disabled={readOnly}
             onChange={(e) =>

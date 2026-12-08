@@ -7,6 +7,7 @@ import { CARRIER_UPDATES_REASON_MIN } from '../../lib/carrier-events';
 import { Button } from '../Button';
 import { Modal } from '../Modal';
 import { useToast } from '../ToastProvider';
+import { isArabicUi } from '../../lib/ui-text';
 
 const REASON_MAX = 500;
 
@@ -19,7 +20,7 @@ const REASON_MAX = 500;
 export function CarrierWebhookSwitch({
   provider,
   canMutate,
-  isArabic = false,
+  isArabic = isArabicUi(),
 }: {
   provider: ShippingProviderAdminView;
   canMutate: boolean;
@@ -141,7 +142,7 @@ export function CarrierWebhookSwitch({
           <label className="block">
             <span className="font-medium">{t('Reason (required)', 'السبب (إلزامي)')}</span>
             <textarea
-              className="mt-1 w-full rounded border border-slate-300 p-2"
+              className="mt-1 w-full rounded border border-border p-2"
               rows={3}
               maxLength={REASON_MAX}
               value={reason}
@@ -150,7 +151,7 @@ export function CarrierWebhookSwitch({
             />
           </label>
           {!reasonOk && reason.length > 0 ? (
-            <p className="text-red-700">
+            <p className="text-status-danger-fg">
               {t(
                 `Write at least ${CARRIER_UPDATES_REASON_MIN} characters.`,
                 `اكتب ${CARRIER_UPDATES_REASON_MIN} أحرف على الأقل.`,

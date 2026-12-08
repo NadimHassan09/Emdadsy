@@ -163,7 +163,7 @@ export function BillingInvoiceDetailPage(): ReactElement {
             <button
               type="button"
               onClick={() => window.print()}
-              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium text-text-body bg-surface-sunken hover:bg-surface-hover border border-border-strong transition-colors"
+              className="ed-btn ed-btn-sm"
             >
               <i className="fa-solid fa-print" />
               {t('Print')}

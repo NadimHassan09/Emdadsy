@@ -5,6 +5,7 @@ import { Alert, Badge, Button, Modal, TextField } from '@ds';
 import { OmsApi, type OmsBulkShippingFeeResponse } from '../../api/oms';
 import { useToast } from '../ToastProvider';
 import { hasFeeReason } from '../../lib/shipping-fee-rates';
+import { isArabicUi } from '../../lib/ui-text';
 
 export interface EditableShippingFeeOrder {
   id: string;
@@ -63,7 +64,7 @@ export function OmsEditShippingFeeModal({
   onClose,
   orders,
   onSuccess,
-  isArabic = false,
+  isArabic = isArabicUi(),
 }: OmsEditShippingFeeModalProps) {
   const toast = useToast();
 
@@ -274,13 +275,13 @@ export function OmsEditShippingFeeModal({
             <div
               className={`rounded-xl p-4 border ${
                 (result.failed ?? 0) === 0
-                  ? 'border-emerald-200 bg-emerald-50 text-emerald-900 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200'
-                  : 'border-amber-200 bg-amber-50 text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200'
+                  ? 'border-status-success-border bg-status-success-bg text-status-success-fg'
+                  : 'border-status-warning-border bg-status-warning-bg text-status-warning-fg'
               }`}
             >
               <div className="flex items-center gap-2 font-semibold text-sm">
                 <i
-                  className={`fa-solid ${(result.failed ?? 0) === 0 ? 'fa-circle-check text-emerald-600' : 'fa-triangle-exclamation text-amber-600'}`}
+                  className={`fa-solid ${(result.failed ?? 0) === 0 ? 'fa-circle-check text-status-success-fg' : 'fa-triangle-exclamation text-status-warning-fg'}`}
                   aria-hidden="true"
                 />
                 <span>
@@ -325,35 +326,35 @@ export function OmsEditShippingFeeModal({
                   {isArabic ? 'الطلبات التي تم تحديثها بنجاح' : 'Successfully Updated Orders'}
                 </div>
                 <div className="max-h-56 overflow-y-auto rounded-lg border border-border-subtle bg-surface">
-                  <table className="w-full text-start text-xs border-collapse">
-                    <thead className="bg-surface-sunken sticky top-0 border-b border-border-subtle text-text-muted">
+                  <table className="ed-table ed-table-legacy">
+                    <thead>
                       <tr>
-                        <th className="py-2 px-3 text-start">{isArabic ? 'رقم الطلب' : 'Order #'}</th>
-                        <th className="py-2 px-3 text-end">{isArabic ? 'السابق' : 'Previous'}</th>
-                        <th className="py-2 px-3 text-end">{isArabic ? 'الجديد' : 'New Fee'}</th>
-                        <th className="py-2 px-3 text-end">{isArabic ? 'الفارق' : 'Diff'}</th>
+                        <th>{isArabic ? 'رقم الطلب' : 'Order #'}</th>
+                        <th className="ed-right ed-num">{isArabic ? 'السابق' : 'Previous'}</th>
+                        <th className="ed-right ed-num">{isArabic ? 'الجديد' : 'New Fee'}</th>
+                        <th className="ed-right ed-num">{isArabic ? 'الفارق' : 'Diff'}</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-border-subtle font-mono">
+                    <tbody>
                       {(result.updatedOrders ?? (result as any).results ?? []).map((u: any) => {
                         const diffVal = Number(u.difference ?? 0);
                         const cur = initialCurrency;
                         const diffInfo = formatDiff(diffVal, cur);
                         return (
-                          <tr key={u.id} className="hover:bg-surface-sunken/40">
-                            <td className="py-2 px-3 font-semibold text-text-strong">{u.orderNumber || u.id}</td>
-                            <td className="py-2 px-3 text-end text-text-muted">
+                          <tr key={u.id}>
+                            <td>{u.orderNumber || u.id}</td>
+                            <td className="ed-right ed-num text-text-muted">
                               {formatFee(Number(u.previousShippingFee ?? 0), cur)}
                             </td>
-                            <td className="py-2 px-3 text-end font-semibold text-text-strong">
+                            <td className="ed-right ed-num">
                               {formatFee(Number(u.newShippingFee ?? 0), cur)}
                             </td>
                             <td
                               className={`py-2 px-3 text-end font-semibold ${
                                 diffInfo.tone === 'positive'
-                                  ? 'text-emerald-700 dark:text-emerald-400'
+                                  ? 'text-status-success-fg'
                                   : diffInfo.tone === 'negative'
-                                    ? 'text-rose-700 dark:text-rose-400'
+                                    ? 'text-status-error-fg'
                                     : 'text-text-muted'
                               }`}
                             >
@@ -423,9 +424,9 @@ export function OmsEditShippingFeeModal({
               <span
                 className={`font-semibold font-mono text-sm ${
                   singleDiffInfo.tone === 'positive'
-                    ? 'text-emerald-700 dark:text-emerald-400'
+                    ? 'text-status-success-fg'
                     : singleDiffInfo.tone === 'negative'
-                      ? 'text-rose-700 dark:text-rose-400'
+                      ? 'text-status-error-fg'
                       : 'text-text-muted'
                 }`}
               >
@@ -531,20 +532,20 @@ export function OmsEditShippingFeeModal({
                     : 'Orders Table (edit "New Fee" per row or remove order from list):'}
                 </div>
                 <div className="max-h-80 overflow-y-auto rounded-xl border border-border-subtle bg-surface shadow-xs">
-                  <table className="w-full text-start text-xs border-collapse">
-                    <thead className="bg-surface-sunken sticky top-0 border-b border-border-subtle text-text-muted z-10">
+                  <table className="ed-table ed-table-legacy">
+                    <thead>
                       <tr>
-                        <th className="py-2.5 px-3 text-start font-semibold">{isArabic ? 'رقم الطلب' : 'Order #'}</th>
-                        <th className="py-2.5 px-3 text-start font-semibold">{isArabic ? 'العميل' : 'Client'}</th>
-                        <th className="py-2.5 px-3 text-end font-semibold">{isArabic ? 'السعر الحالي (قبل)' : 'Current (Before)'}</th>
-                        <th className="py-2.5 px-3 text-start min-w-[130px] font-semibold">
+                        <th>{isArabic ? 'رقم الطلب' : 'Order #'}</th>
+                        <th>{isArabic ? 'العميل' : 'Client'}</th>
+                        <th className="ed-right ed-num">{isArabic ? 'السعر الحالي (قبل)' : 'Current (Before)'}</th>
+                        <th className="min-w-[130px]">
                           {isArabic ? 'السعر الجديد (بعد)' : 'New Fee (After)'}
                         </th>
-                        <th className="py-2.5 px-3 text-end font-semibold">{isArabic ? 'الفارق' : 'Diff'}</th>
-                        <th className="py-2.5 px-3 text-center w-12 font-semibold">{isArabic ? 'حذف' : 'Remove'}</th>
+                        <th className="ed-right ed-num">{isArabic ? 'الفارق' : 'Diff'}</th>
+                        <th className="text-center w-12">{isArabic ? 'حذف' : 'Remove'}</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-border-subtle font-mono">
+                    <tbody>
                       {activeOrders.map((o) => {
                         const oldF = getOrderShippingFee(o);
                         const rowVal = individualValues[o.id]?.fee ?? String(oldF);
@@ -553,13 +554,13 @@ export function OmsEditShippingFeeModal({
                         const diffInfo = formatDiff(diff, o.currency || 'USD');
 
                         return (
-                          <tr key={o.id} className="hover:bg-surface-sunken/40 transition-colors">
-                            <td className="py-2 px-3 font-semibold text-text-strong">{o.orderNumber}</td>
-                            <td className="py-2 px-3 font-sans text-text-body">{o.clientName || o.company?.name || '—'}</td>
-                            <td className="py-2 px-3 text-end text-text-muted font-semibold">
+                          <tr key={o.id}>
+                            <td>{o.orderNumber}</td>
+                            <td className="font-sans">{o.clientName || o.company?.name || '—'}</td>
+                            <td className="ed-right ed-num text-text-muted">
                               {formatFee(oldF, o.currency || 'USD')}
                             </td>
-                            <td className="py-1.5 px-3">
+                            <td>
                               <input
                                 type="number"
                                 step="0.01"
@@ -583,15 +584,15 @@ export function OmsEditShippingFeeModal({
                             <td
                               className={`py-2 px-3 text-end font-semibold ${
                                 diffInfo.tone === 'positive'
-                                  ? 'text-emerald-700 dark:text-emerald-400'
+                                  ? 'text-status-success-fg'
                                   : diffInfo.tone === 'negative'
-                                    ? 'text-rose-700 dark:text-rose-400'
+                                    ? 'text-status-error-fg'
                                     : 'text-text-muted'
                               }`}
                             >
                               {diffInfo.text}
                             </td>
-                            <td className="py-1.5 px-3 text-center">
+                            <td className="text-center">
                               <button
                                 type="button"
                                 title={isArabic ? 'إزالة هذا الطلب من التعديل' : 'Remove order from adjustment'}

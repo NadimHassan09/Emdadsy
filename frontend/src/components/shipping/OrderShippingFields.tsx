@@ -17,6 +17,7 @@ import {
   resolvePaymentModeFromPayer,
   type ShippingPaymentMode,
 } from '../../lib/shipping-payer';
+import { tr } from '../../lib/ui-text';
 
 
 type Props = {
@@ -53,13 +54,13 @@ function patch(
 function sourceBadge(
   currentRaw: string,
   suggested: number | null | undefined,
-): 'Calculated' | 'Edited' | null {
+): string | null {
   if (suggested == null) return null;
   const current = currentRaw.trim();
-  if (current === '') return 'Calculated';
+  if (current === '') return tr('Calculated', 'محسوب');
   const n = Number(current);
-  if (!Number.isFinite(n)) return 'Edited';
-  return Math.abs(n - suggested) < 1e-9 ? 'Calculated' : 'Edited';
+  if (!Number.isFinite(n)) return tr('Edited', 'معدَّل');
+  return Math.abs(n - suggested) < 1e-9 ? tr('Calculated', 'محسوب') : tr('Edited', 'معدَّل');
 }
 
 function parseCoord(raw: string): number | null {
@@ -287,17 +288,17 @@ export function OrderShippingFields({
   let emptyHint: string | null = null;
   if (carrier && !ratesQuery.isFetching) {
     if (!hasDestination) {
-      emptyHint = 'Select a receiver location — carriers stay listed while you complete shipping details.';
+      emptyHint = tr('Select a receiver location — carriers stay listed while you complete shipping details.', 'اختر موقع المستلم — تبقى شركات الشحن ظاهرة أثناء إكمال تفاصيل الشحن.');
     } else if (!hasPin) {
-      emptyHint = 'Place or enter map coordinates to calculate rates. Carriers remain listed below.';
+      emptyHint = tr('Place or enter map coordinates to calculate rates. Carriers remain listed below.', 'ضع الإحداثيات على الخريطة أو أدخلها لحساب الأسعار. تبقى شركات الشحن مدرجة أدناه.');
     } else if (!hasWeight) {
-      emptyHint = 'Enter the shipment weight to calculate shipping rates.';
+      emptyHint = tr('Enter the shipment weight to calculate shipping rates.', 'أدخل وزن الشحنة لحساب أسعار الشحن.');
     } else if (!hasPackage) {
-      emptyHint = 'Select a package type to calculate shipping rates.';
+      emptyHint = tr('Select a package type to calculate shipping rates.', 'اختر نوع الطرد لحساب أسعار الشحن.');
     } else if (!hasVolume) {
-      emptyHint = 'Enter the shipment volume to calculate shipping rates.';
+      emptyHint = tr('Enter the shipment volume to calculate shipping rates.', 'أدخل حجم الشحنة لحساب أسعار الشحن.');
     } else if (!hasDelivery) {
-      emptyHint = 'Select a delivery type to calculate shipping rates.';
+      emptyHint = tr('Select a delivery type to calculate shipping rates.', 'اختر نوع التسليم لحساب أسعار الشحن.');
     }
   }
 
@@ -305,18 +306,18 @@ export function OrderShippingFields({
   return (
     <div className="space-y-3">
       {showTitle ? (
-        <div className="text-sm font-medium text-text-strong">Shipping</div>
+        <div className="text-sm font-medium text-text-strong">{tr('Shipping', 'الشحن')}</div>
       ) : null}
       {locked ? (
         <p className="rounded-lg border border-border-subtle bg-surface-sunken px-3 py-2 text-xs text-text-body">
           {lockMessage ??
-            'Shipping settings are locked after the order reaches ready to ship.'}
+            tr('Shipping settings are locked after the order reaches ready to ship.', 'إعدادات الشحن مقفلة بعد وصول الطلب إلى «جاهز للشحن».')}
         </p>
       ) : null}
 
       {hideMethodSelect ? null : (
         <SelectField
-          label="Shipping method"
+          label={tr('Shipping method', 'طريقة الشحن')}
           value={value.shippingMethod}
           disabled={intentReadOnly}
           onChange={(e) =>
@@ -329,8 +330,8 @@ export function OrderShippingFields({
             )
           }
           options={[
-            { value: 'manual', label: 'Manual' },
-            { value: 'carrier', label: 'Shipping Company' },
+            { value: 'manual', label: tr('Manual', 'يدوي') },
+            { value: 'carrier', label: tr('Shipping Company', 'شركة شحن') },
           ]}
         />
       )}
@@ -339,20 +340,17 @@ export function OrderShippingFields({
         <>
           {value.shippingReceiverLat && value.shippingReceiverLng ? (
             <div className="rounded-lg border border-border bg-surface-card-muted px-3 py-2 text-sm">
-              <div className="text-xs font-semibold uppercase text-text-muted">Delivery Location</div>
-              <div className="mt-1 text-text-body">
-                Lat: {value.shippingReceiverLat} · Lng: {value.shippingReceiverLng}
+              <div className="text-xs font-semibold uppercase text-text-muted">{tr('Delivery Location', 'موقع التسليم')}</div>
+              <div className="mt-1 text-text-body">{tr('Lat: ', 'خط العرض: ')}{value.shippingReceiverLat}{tr(' · Lng: ', ' · خط الطول: ')}{value.shippingReceiverLng}
               </div>
             </div>
           ) : (
-            <div className="rounded-lg border border-status-warning-border bg-status-warning-bg px-3 py-2 text-xs text-status-warning-fg">
-              Delivery coordinates not set. Edit the order address to place a delivery pin.
-            </div>
+            <div className="rounded-lg border border-status-warning-border bg-status-warning-bg px-3 py-2 text-xs text-status-warning-fg">{tr('Delivery coordinates not set. Edit the order address to place a delivery pin.', 'لم تُحدد إحداثيات التسليم. عدّل عنوان الطلب لوضع دبوس التسليم.')}</div>
           )}
 
           <div className="grid gap-3 md:grid-cols-2">
             <SelectField
-              label="Package type"
+              label={tr('Package type', 'نوع الطرد')}
               value={value.shippingPackageType}
               disabled={readOnly}
               onChange={(e) =>
@@ -364,23 +362,21 @@ export function OrderShippingFields({
               }
               options={[
                 { value: '', label: '—' },
-                { value: 'box', label: 'Box' },
-                { value: 'envelope', label: 'Envelope' },
+                { value: 'box', label: tr('Box', 'صندوق') },
+                { value: 'envelope', label: tr('Envelope', 'مغلف') },
               ]}
             />
             <div>
               <div className="mb-1 flex items-center justify-between">
-                <label className="text-xs font-medium text-text-body">Weight (kg)</label>
+                <label className="text-xs font-medium text-text-body">{tr('Weight (kg)', 'الوزن (كغ)')}</label>
                 {!readOnly && !weightEditable ? (
                   <button
                     type="button"
                     onClick={() => setWeightEditable(true)}
                     className="inline-flex items-center gap-1 text-[11px] font-medium text-brand-600 hover:text-brand-700"
-                    title="Edit weight"
+                    title={tr('Edit weight', 'تعديل الوزن')}
                   >
-                    <i className="fa-solid fa-pencil text-[10px]" aria-hidden="true" />
-                    Edit
-                  </button>
+                    <i className="fa-solid fa-pencil text-[10px]" aria-hidden="true" />{tr('Edit', 'تعديل')}</button>
                 ) : null}
               </div>
               <TextField
@@ -394,24 +390,22 @@ export function OrderShippingFields({
                 }
                 hint={
                   weightSource
-                    ? `${weightSource} from product unit weight × quantity.`
-                    : 'Actual package weight in kilograms.'
+                    ? tr(`${weightSource} from product unit weight × quantity.`, `${weightSource} من وزن وحدة المنتج × الكمية.`)
+                    : tr('Actual package weight in kilograms.', 'الوزن الفعلي للطرد بالكيلوغرام.')
                 }
               />
             </div>
             <div>
               <div className="mb-1 flex items-center justify-between">
-                <label className="text-xs font-medium text-text-body">Volume (m³)</label>
+                <label className="text-xs font-medium text-text-body">{tr('Volume (m³)', 'الحجم (م³)')}</label>
                 {!readOnly && !volumeEditable ? (
                   <button
                     type="button"
                     onClick={() => setVolumeEditable(true)}
                     className="inline-flex items-center gap-1 text-[11px] font-medium text-brand-600 hover:text-brand-700"
-                    title="Edit volume"
+                    title={tr('Edit volume', 'تعديل الحجم')}
                   >
-                    <i className="fa-solid fa-pencil text-[10px]" aria-hidden="true" />
-                    Edit
-                  </button>
+                    <i className="fa-solid fa-pencil text-[10px]" aria-hidden="true" />{tr('Edit', 'تعديل')}</button>
                 ) : null}
               </div>
               <TextField
@@ -425,13 +419,13 @@ export function OrderShippingFields({
                 }
                 hint={
                   volumeSource
-                    ? `${volumeSource} from product unit volume × quantity.`
-                    : 'Actual packed shipment volume (optional override).'
+                    ? tr(`${volumeSource} from product unit volume × quantity.`, `${volumeSource} من حجم وحدة المنتج × الكمية.`)
+                    : tr('Actual packed shipment volume (optional override).', 'الحجم الفعلي للشحنة المعبأة (تجاوز اختياري).')
                 }
               />
             </div>
             <SelectField
-              label="Delivery type"
+              label={tr('Delivery type', 'نوع التسليم')}
               value={value.shippingDeliveryType}
               disabled={readOnly}
               onChange={(e) =>
@@ -445,12 +439,12 @@ export function OrderShippingFields({
               }
               options={[
                 { value: '', label: '—' },
-                { value: 'address', label: 'Address (door delivery)' },
-                { value: 'hub', label: 'Hub (customer collects)' },
+                { value: 'address', label: tr('Address (door delivery)', 'العنوان (تسليم للباب)') },
+                { value: 'hub', label: tr('Hub (customer collects)', 'المركز (يستلم العميل)') },
               ]}
             />
             <SelectField
-              label="Pickup type"
+              label={tr('Pickup type', 'نوع الاستلام من المرسل')}
               value={value.shippingPickupType}
               disabled={readOnly}
               onChange={(e) =>
@@ -462,12 +456,12 @@ export function OrderShippingFields({
               }
               options={[
                 { value: '', label: '—' },
-                { value: 'address', label: 'Address (courier pickup)' },
-                { value: 'hub', label: 'Hub (drop at Babel hub)' },
+                { value: 'address', label: tr('Address (courier pickup)', 'العنوان (يستلم المندوب)') },
+                { value: 'hub', label: tr('Hub (drop at Babel hub)', 'المركز (التسليم في مركز Babel)') },
               ]}
             />
             <SelectField
-              label="Payer (دافع الشحن)"
+              label={tr('Payer (دافع الشحن)', 'دافع الشحن')}
               value={resolvePaymentModeFromPayer(value.shippingPayer)}
               disabled={readOnly}
               onChange={(e) => {
@@ -492,17 +486,15 @@ export function OrderShippingFields({
 
           <div>
             <div className="mb-1 flex items-center justify-between">
-              <label className="text-xs font-medium text-text-body">Contents</label>
+              <label className="text-xs font-medium text-text-body">{tr('Contents', 'المحتويات')}</label>
               {!readOnly && !contentsEditable ? (
                 <button
                   type="button"
                   onClick={() => setContentsEditable(true)}
                   className="inline-flex items-center gap-1 text-[11px] font-medium text-brand-600 hover:text-brand-700"
-                  title="Edit contents"
+                  title={tr('Edit contents', 'تعديل المحتويات')}
                 >
-                  <i className="fa-solid fa-pencil text-[10px]" aria-hidden="true" />
-                  Edit
-                </button>
+                  <i className="fa-solid fa-pencil text-[10px]" aria-hidden="true" />{tr('Edit', 'تعديل')}</button>
               ) : null}
             </div>
             <TextField
@@ -511,8 +503,8 @@ export function OrderShippingFields({
               onChange={(e) =>
                 onChange(patch(value, { shippingContents: e.target.value }))
               }
-              placeholder="Auto-generated from product names"
-              hint={!contentsEditable ? 'Auto-generated from order products.' : undefined}
+              placeholder={tr('Auto-generated from product names', 'تُولَّد تلقائيًا من أسماء المنتجات')}
+              hint={!contentsEditable ? tr('Auto-generated from order products.', 'مولَّدة تلقائيًا من منتجات الطلب.') : undefined}
             />
           </div>
 

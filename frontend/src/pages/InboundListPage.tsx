@@ -1,42 +1,45 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient, keepPreviousData } from '@tanstack/react-query';
 import { useEffect, useMemo, useState } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 
 import {
-  AdvancedFilterSection,
   Alert,
   Button,
-  Combobox,
+  DataTable,
+  DATA_TABLE_LABELS_AR,
+  DATA_TABLE_LABELS_EN,
   EmptyState,
-  StatusCardNav,
-  STATUS_CARD_TONES,
+  Field,
+  FilterBar,
+  Input,
+  Page,
+  PageHead,
+  Select,
+  Sheet,
+  StatusCards,
+  relativeTime,
+  formatDate,
+  type DataColumn,
+  type FilterChip,
+  type RowMenuItem,
   type StatusCardItem,
-  countNonEmptyFilters,
-} from '@ds';
+} from '@ds5';
 
 import { CompaniesApi } from '../api/companies';
 import { InboundApi, InboundOrder } from '../api/inbound';
 import { useAuth } from '../auth/AuthContext';
-import { AdminListPageShell } from '../components/AdminListPageShell';
-import { CompanyNameCell } from '../components/CompanyNameCell';
 import { ConfirmModal } from '../components/ConfirmModal';
-import { Column, DataTable } from '../components/DataTable';
-import { FILTER_PRIMARY_BUTTON_CLASS } from '../components/FilterPanel';
-import {
-  FILTER_COMPACT_SEARCH_CLASS,
-  FILTER_COMPACT_SELECT_CLASS,
-  FILTER_FIELD_CONTROL_CLASS,
-  FILTER_FIELD_LABEL_CLASS,
-  FILTER_FIELD_LABEL_GAP_CLASS,
-} from '../components/filter-panel-styles';
 import { InboundOrdersImportModal } from '../components/inbound/InboundOrdersImportModal';
 import { OmsOrdersExportModal } from '../components/oms/OmsOrdersExportModal';
-import { RowActionsMenu, type RowAction } from '../components/RowActionsMenu';
-import { StatusBadge } from '../components/StatusBadge';
+import { OrderClientCell } from '../components/orders/OrderClientCell';
+import { OrderStatusPill } from '../components/orders/OrderStatusPill';
+import { SectionSubNavCard } from '../components/SectionSubNavCard';
+import { useClaimSectionNav } from '../components/section-nav-ownership';
 import { useToast } from '../components/ToastProvider';
 import { QK } from '../constants/query-keys';
 import { useDefaultWarehouseId } from '../hooks/useDefaultWarehouse';
 import { useFilters } from '../hooks/useFilters';
+import { useUrlFilters } from '../hooks/useUrlFilters';
 import {
   CHUNK_SIZE_STANDARD,
   useChunkedServerPagination,
@@ -46,7 +49,6 @@ import { inboundHasQuantityShortfall } from '../lib/inbound-shortfall';
 import { invalidateWorkflowTasksInventory } from '../lib/invalidate-wms-queries';
 import { companyFilterComboboxOptions } from '../lib/company-filter-options';
 import { canAccessInternalTransfer, isViewerRole } from '../lib/rbac';
-import { useCachedState } from '../hooks/useCachedState';
 
 type ListDraft = {
   orderSearch: string;
@@ -60,7 +62,19 @@ function inboundLabel(label: string, isArabic: boolean): string {
   if (!isArabic) return label;
   const ar: Record<string, string> = {
     'Inbound orders': 'طلبات الوارد',
-    '+ New inbound': '+ وارد جديد',
+    'New inbound': 'وارد جديد',
+    'All clients': 'كل العملاء',
+    'More filters': 'فلاتر أخرى',
+    'Reset all': 'إعادة تعيين الكل',
+    Done: 'تم',
+    Close: 'إغلاق',
+    Search: 'بحث',
+    'Inbound order status': 'حالة طلبات الوارد',
+    'Export selected': 'تصدير المحدد',
+    'Clear selection': 'إلغاء التحديد',
+    'Remove a filter or reset them all.': 'أزل فلتراً أو أعد تعيين الكل.',
+    'Missing quantities': 'كميات ناقصة',
+    Retry: 'إعادة المحاولة',
     Import: 'استيراد',
     'Export CSV': 'تصدير',
     Export: 'تصدير',
@@ -147,8 +161,8 @@ export function InboundListPage() {
 
   const { draftFilters, appliedFilters, setDraft, applyPatch, applyFilters, resetFilters } =
     useFilters(initialList);
-  const [advancedOpen, setAdvancedOpen] = useCachedState('inbound-orders:advanced-filters-open', false);
-  const [searchParams] = useSearchParams();
+  const [advancedOpen, setAdvancedOpen] = useState(false);
+  useClaimSectionNav();
 
   const companiesQuery = useQuery({
     queryKey: QK.companies,
@@ -161,12 +175,7 @@ export function InboundListPage() {
     [companiesQuery.data, isArabic],
   );
 
-  useEffect(() => {
-    const status = searchParams.get('status') ?? '';
-    if (status && status !== appliedFilters.status) {
-      applyPatch({ status });
-    }
-  }, [searchParams, appliedFilters.status, applyPatch]);
+  useUrlFilters(initialList, applyPatch);
 
   const listParams = useMemo(
     () => buildInboundListParams(appliedFilters, wid),
@@ -186,7 +195,7 @@ export function InboundListPage() {
     () => buildInboundListParams({ ...appliedFilters, status: '' }, wid),
     [appliedFilters, wid],
   );
-  const summaryQuery = useQuery({
+  const summaryQuery = useQuery({ placeholderData: keepPreviousData,
     queryKey: [...QK.inboundOrders, 'status-summary', summaryParams],
     queryFn: () => InboundApi.list({ ...summaryParams, limit: 1 }),
     enabled: !!wid,
@@ -195,54 +204,14 @@ export function InboundListPage() {
 
   const statusItems: StatusCardItem[] = useMemo(
     () => [
-      {
-        value: '',
-        label: t('All statuses'),
-        count: statusCounts.all ?? pagination.total,
-        ...STATUS_CARD_TONES.slate,
-      },
-      {
-        value: 'draft',
-        label: t('Draft'),
-        count: statusCounts.draft ?? 0,
-        ...STATUS_CARD_TONES.slate,
-      },
-      {
-        value: 'pending_approval',
-        label: t('Pending approval'),
-        count: statusCounts.pending_approval ?? 0,
-        ...STATUS_CARD_TONES.amber,
-      },
-      {
-        value: 'confirmed',
-        label: t('Confirmed'),
-        count: statusCounts.confirmed ?? 0,
-        ...STATUS_CARD_TONES.blue,
-      },
-      {
-        value: 'in_progress',
-        label: t('In progress'),
-        count: statusCounts.in_progress ?? 0,
-        ...STATUS_CARD_TONES.cyan,
-      },
-      {
-        value: 'partially_received',
-        label: t('Partially received'),
-        count: statusCounts.partially_received ?? 0,
-        ...STATUS_CARD_TONES.purple,
-      },
-      {
-        value: 'completed',
-        label: t('Completed'),
-        count: statusCounts.completed ?? 0,
-        ...STATUS_CARD_TONES.emerald,
-      },
-      {
-        value: 'cancelled',
-        label: t('Cancelled'),
-        count: statusCounts.cancelled ?? 0,
-        ...STATUS_CARD_TONES.rose,
-      },
+      { value: '', label: t('All statuses'), count: statusCounts.all ?? pagination.total, tone: 'neutral', icon: 'grid' },
+      { value: 'draft', label: t('Draft'), count: statusCounts.draft ?? 0, tone: 'neutral', icon: 'file-pen' },
+      { value: 'pending_approval', label: t('Pending approval'), count: statusCounts.pending_approval ?? 0, tone: 'warning', icon: 'hourglass' },
+      { value: 'confirmed', label: t('Confirmed'), count: statusCounts.confirmed ?? 0, tone: 'info', icon: 'circle-check' },
+      { value: 'in_progress', label: t('In progress'), count: statusCounts.in_progress ?? 0, tone: 'blue', icon: 'package-open' },
+      { value: 'partially_received', label: t('Partially received'), count: statusCounts.partially_received ?? 0, tone: 'orange', icon: 'package-check' },
+      { value: 'completed', label: t('Completed'), count: statusCounts.completed ?? 0, tone: 'success', icon: 'check-check' },
+      { value: 'cancelled', label: t('Cancelled'), count: statusCounts.cancelled ?? 0, tone: 'danger', icon: 'circle-x' },
     ],
     [statusCounts, pagination.total, isArabic],
   );
@@ -251,20 +220,6 @@ export function InboundListPage() {
     applyPatch({ status: newStatus });
     setDraft((prev) => ({ ...prev, status: newStatus }));
   };
-
-  const statusFilterOptions = useMemo(
-    () => [
-      { value: '', label: t('All statuses') },
-      { value: 'draft', label: t('Draft') },
-      { value: 'pending_approval', label: t('Pending approval') },
-      { value: 'confirmed', label: t('Confirmed') },
-      { value: 'in_progress', label: t('In progress') },
-      { value: 'partially_received', label: t('Partially received') },
-      { value: 'completed', label: t('Completed') },
-      { value: 'cancelled', label: t('Cancelled') },
-    ],
-    [isArabic],
-  );
 
   const cancelMut = useMutation({
     mutationFn: (orderId: string) => InboundApi.cancel(orderId),
@@ -287,8 +242,8 @@ export function InboundListPage() {
     onError: (err: Error) => toast.error(err.message),
   });
 
-  const rowActions = (o: InboundOrder): RowAction[] => {
-    const actions: RowAction[] = [];
+  const rowActions = (o: InboundOrder): RowMenuItem[] => {
+    const actions: RowMenuItem[] = [];
     const hasReceived = (o.lines ?? []).some((l) => Number(l.receivedQuantity) > 0);
     const canEditPlan =
       o.status === 'draft' ||
@@ -298,6 +253,7 @@ export function InboundListPage() {
       actions.push({
         key: 'edit',
         label: t('Edit'),
+        icon: 'pencil',
         onClick: () => navigate(`/orders/inbound/${o.id}/edit`),
       });
     }
@@ -305,6 +261,7 @@ export function InboundListPage() {
       actions.push({
         key: 'cancel',
         label: t('Cancel order'),
+        icon: 'ban',
         danger: true,
         onClick: () => setToCancel(o),
       });
@@ -313,6 +270,7 @@ export function InboundListPage() {
       actions.push({
         key: 'delete',
         label: t('Delete'),
+        icon: 'trash',
         danger: true,
         onClick: () => setToDelete(o),
       });
@@ -330,8 +288,6 @@ export function InboundListPage() {
   }, [listParams]);
 
   const pageIds = useMemo(() => pagination.rows.map((r) => r.id), [pagination.rows]);
-  const allPageSelected = pageIds.length > 0 && pageIds.every((id) => selectedIds.has(id));
-  const somePageSelected = pageIds.some((id) => selectedIds.has(id)) && !allPageSelected;
   const toggleOne = (id: string, checked: boolean) => {
     setSelectedIds((prev) => {
       const next = new Set(prev);
@@ -368,298 +324,276 @@ export function InboundListPage() {
     }
   };
 
-  const columns: Column<InboundOrder>[] = useMemo(
-    () => [
-      {
-        header: (
-          <input
-            type="checkbox"
-            className="h-4 w-4 rounded border-border-strong text-brand focus:ring-brand"
-            checked={allPageSelected}
-            ref={(el) => {
-              if (el) el.indeterminate = somePageSelected;
-            }}
-            onChange={(e) => toggleAllPage(e.target.checked)}
-            onClick={(e) => e.stopPropagation()}
-          />
-        ),
-        width: '2.5rem',
-        accessor: (row) => (
-          <input
-            type="checkbox"
-            className="h-4 w-4 rounded border-border-strong text-brand focus:ring-brand"
-            checked={selectedIds.has(row.id)}
-            onChange={(e) => toggleOne(row.id, e.target.checked)}
-            onClick={(e) => e.stopPropagation()}
-          />
-        ),
-      },
-      {
-        header: t('Order #'),
-        accessor: (o) => <span className="font-mono">{o.orderNumber || '—'}</span>,
-        width: '170px',
-      },
-      {
-        header: t('Client'),
-        accessor: (o) => (
-          <CompanyNameCell name={o.company?.name} logoUrl={o.company?.logoUrl} />
-        ),
-        width: '220px',
-      },
-      {
-        header: t('Status'),
-        accessor: (o) => (
-          <div className="flex w-fit flex-col gap-0.5">
-            <StatusBadge status={o.status} />
-            {inboundHasQuantityShortfall(o) &&
-            (o.status === 'completed' || o.status === 'partially_received') ? (
-              <span className="text-[10px] leading-tight text-status-warning-fg">
-                Missing quantities
-              </span>
-            ) : null}
-          </div>
-        ),
-        className: 'w-1 whitespace-nowrap',
-      },
-      {
-        header: t('Expected arrival'),
-        accessor: (o) => new Date(o.expectedArrivalDate).toLocaleDateString(),
-        width: '160px',
-      },
-      { header: t('Lines'), accessor: (o) => o._count?.lines ?? 0, width: '70px' },
-      {
-        header: t('Created'),
-        accessor: (o) => new Date(o.createdAt).toLocaleString(),
-      },
-      {
-        header: t('Actions'),
-        accessor: (o) => (
-          <RowActionsMenu items={rowActions(o)} ariaLabel={t('Open actions')} />
-        ),
-        className: 'w-1 whitespace-nowrap text-center',
-        width: '90px',
-      },
-    ],
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [isArabic, isAdmin, selectedIds, allPageSelected, somePageSelected],
-  );
+  const tableLabels = isArabic ? DATA_TABLE_LABELS_AR : DATA_TABLE_LABELS_EN;
 
-  const hasActiveFilters = Boolean(
-    appliedFilters.orderSearch.trim() ||
-      appliedFilters.status.trim() ||
-      appliedFilters.createdFrom.trim() ||
-      appliedFilters.createdTo.trim(),
-  );
+  const columns: DataColumn<InboundOrder>[] = [
+    {
+      key: 'order',
+      label: t('Order #'),
+      render: (o) => <span className="ed-cell-main ed-mono">{o.orderNumber || '—'}</span>,
+    },
+    {
+      key: 'client',
+      label: t('Client'),
+      render: (o) => <OrderClientCell name={o.company?.name} logoUrl={o.company?.logoUrl} />,
+    },
+    {
+      key: 'status',
+      label: t('Status'),
+      render: (o) => (
+        <span className="ed-cell-stack">
+          <OrderStatusPill status={o.status} isArabic={isArabic} />
+          {inboundHasQuantityShortfall(o) &&
+          (o.status === 'completed' || o.status === 'partially_received') ? (
+            <span className="ed-cell-sub">{t('Missing quantities')}</span>
+          ) : null}
+        </span>
+      ),
+    },
+    {
+      key: 'expected',
+      label: t('Expected arrival'),
+      render: (o) => <span className="ed-num">{formatDate(o.expectedArrivalDate, isArabic)}</span>,
+    },
+    { key: 'lines', label: t('Lines'), align: 'right', render: (o) => o._count?.lines ?? 0 },
+    {
+      key: 'created',
+      label: t('Created'),
+      render: (o) => (
+        <time className="ed-num" dateTime={o.createdAt} title={new Date(o.createdAt).toLocaleString()}>
+          {relativeTime(o.createdAt, isArabic)}
+        </time>
+      ),
+    },
+  ];
+
+  // Design system v5: filters apply on change; typed values settle for a moment first.
+  useEffect(() => {
+    if (JSON.stringify(draftFilters) === JSON.stringify(appliedFilters)) return;
+    const id = window.setTimeout(() => applyFilters(), 350);
+    return () => window.clearTimeout(id);
+  }, [draftFilters, appliedFilters, applyFilters]);
+
+  const statusFilterOptions = [
+      { value: '', label: t('All statuses') },
+      { value: 'draft', label: t('Draft') },
+      { value: 'pending_approval', label: t('Pending approval') },
+      { value: 'confirmed', label: t('Confirmed') },
+      { value: 'in_progress', label: t('In progress') },
+      { value: 'partially_received', label: t('Partially received') },
+      { value: 'completed', label: t('Completed') },
+      { value: 'cancelled', label: t('Cancelled') },
+  ];
+
+  const clear = (patch: Partial<ListDraft>) => () => applyPatch(patch);
+  const clientName = companiesQuery.data?.find((c) => c.id === appliedFilters.companyId)?.name;
+  const filterChips: FilterChip[] = [];
+  if (appliedFilters.orderSearch.trim())
+    filterChips.push({ key: 'search', label: t('Search'), value: appliedFilters.orderSearch.trim(), onRemove: clear({ orderSearch: '' }) });
+  if (appliedFilters.status)
+    filterChips.push({
+      key: 'status',
+      label: t('Status'),
+      value: statusFilterOptions.find((o) => o.value === appliedFilters.status)?.label ?? appliedFilters.status,
+      onRemove: () => handleSelectStatus(''),
+    });
+  if (appliedFilters.companyId)
+    filterChips.push({ key: 'client', label: t('Client'), value: clientName ?? appliedFilters.companyId, onRemove: clear({ companyId: '' }) });
+  if (appliedFilters.createdFrom.trim() || appliedFilters.createdTo.trim())
+    filterChips.push({
+      key: 'dates',
+      label: t('Created'),
+      value: `${appliedFilters.createdFrom || '…'} – ${appliedFilters.createdTo || '…'}`,
+      onRemove: clear({ createdFrom: '', createdTo: '' }),
+    });
+  const moreCount = (appliedFilters.createdFrom.trim() || appliedFilters.createdTo.trim() ? 1 : 0);
+  const resetAllFilters = () => {
+    resetFilters();
+    setAdvancedOpen(false);
+  };
+
+  const hasActiveFilters = filterChips.length > 0 || Boolean(appliedFilters.status.trim());
 
   const emptyContent = !wid ? (
     t('Warehouse not resolved yet.')
   ) : hasActiveFilters ? (
-    t('No inbound orders match the filters.')
+    <EmptyState
+      icon="inbound"
+      title={t('No inbound orders match the filters.')}
+      text={t('Remove a filter or reset them all.')}
+      action={
+        <Button size="sm" icon="rotate-ccw" onClick={resetAllFilters}>
+          {t('Reset all')}
+        </Button>
+      }
+    />
   ) : (
     <EmptyState
+      icon="inbound"
       title={t('No inbound orders yet')}
-      description={t('Create your first inbound order to start receiving stock.')}
+      text={t('Create your first inbound order to start receiving stock.')}
       action={
-        <Button
-          variant="primary"
-          size="md"
-          onClick={openCreate}
-          className={FILTER_PRIMARY_BUTTON_CLASS}
-        >
-          {t('+ New inbound')}
-        </Button>
+        isViewer ? undefined : (
+          <Button icon="plus" onClick={openCreate}>
+            {t('New inbound')}
+          </Button>
+        )
       }
     />
   );
 
-
-  const newButton = (
-    <div className="flex flex-wrap items-center justify-end gap-2">
+  const pageActions = (
+    <>
       {!isViewer && (
-        <Button
-          variant="secondary"
-          size="md"
-          onClick={() => setImportOpen(true)}
-        >
+        <Button icon="upload" onClick={() => setImportOpen(true)}>
           {t('Import')}
         </Button>
       )}
-      <Button
-        variant="secondary"
-        size="md"
-        loading={exporting}
-        disabled={exporting}
-        onClick={() => setExportOpen(true)}
-      >
+      <Button icon="download" disabled={exporting} onClick={() => setExportOpen(true)}>
         {t('Export')}
       </Button>
       {!isViewer && (
-        <Button
-          variant="primary"
-          size="md"
-          onClick={openCreate}
-          className={FILTER_PRIMARY_BUTTON_CLASS}
-        >
-          {t('+ New inbound')}
+        <Button variant="primary" icon="plus" onClick={openCreate}>
+          {t('New inbound')}
         </Button>
       )}
-    </div>
+    </>
   );
 
   return (
-    <AdminListPageShell icon="fa-arrow-down" title={t('Inbound orders')} isArabic={isArabic} navActions={newButton}>
+    <Page>
+      <PageHead title={t('Inbound orders')} actions={pageActions} />
+      <SectionSubNavCard isArabic={isArabic} />
+
       {!wid && (
-        <Alert
-          variant="warning"
-          title="Warehouse not configured"
-          description="The active warehouse could not be resolved. Contact your administrator."
-          compact
-        />
+        <Alert tone="warning" title="Warehouse not configured">
+          The active warehouse could not be resolved. Contact your administrator.
+        </Alert>
       )}
 
       {pagination.isError && (
-        <Alert
-          variant="error"
-          title="Could not load inbound orders"
-          description="Check your connection and try refreshing the page."
-          action={
-            <Alert.Action variant="error" onClick={() => pagination.refetch()}>
-              Retry
-            </Alert.Action>
-          }
-        />
+        <Alert tone="danger" title="Could not load inbound orders">
+          Check your connection and try refreshing the page.{' '}
+          <button type="button" className="ed-textbtn" onClick={() => pagination.refetch()}>
+            {t('Retry')}
+          </button>
+        </Alert>
       )}
 
-      <div className="mb-4">
-        <StatusCardNav
-          items={statusItems}
-          value={appliedFilters.status}
-          onChange={handleSelectStatus}
-        />
-      </div>
+      <StatusCards
+        label={t('Inbound order status')}
+        items={statusItems}
+        value={appliedFilters.status}
+        onChange={handleSelectStatus}
+      />
 
-      <AdvancedFilterSection
-        advancedOpen={advancedOpen}
-        onAdvancedOpenChange={setAdvancedOpen}
-        isArabic={isArabic}
-        loading={pagination.isFetching}
-        activeCount={countNonEmptyFilters(appliedFilters, [
-          'status',
-          'createdFrom',
-          'createdTo',
-          'companyId',
-        ])}
-        onApply={applyFilters}
-        onReset={() => {
-          resetFilters();
-          setAdvancedOpen(false);
+      <FilterBar
+        search={{
+          value: draftFilters.orderSearch,
+          onChange: (v) => setDraft({ orderSearch: v }),
+          placeholder: t('Search order # or client…'),
+          label: t('Search'),
         }}
-        compact={
-          <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
-            <div className="relative min-w-0 flex-1 sm:max-w-sm">
-              <i
-                className="fa-solid fa-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-xs text-text-faint"
-                aria-hidden
-              />
-              <input
-                value={draftFilters.orderSearch}
-                onChange={(e) => setDraft({ orderSearch: e.target.value })}
-                placeholder={t('Search order # or client…')}
-                className={FILTER_COMPACT_SEARCH_CLASS}
-              />
-            </div>
-            <select
-              value={draftFilters.status}
-              onChange={(e) => setDraft({ status: e.target.value })}
-              aria-label={t('Status')}
-              className={FILTER_COMPACT_SELECT_CLASS}
-            >
-              {statusFilterOptions.map((opt) => (
-                <option key={opt.value || 'all'} value={opt.value}>
-                  {opt.label}
-                </option>
-              ))}
-            </select>
-          </div>
+        quick={
+          <Select
+            aria-label={t('Client')}
+            value={draftFilters.companyId}
+            onChange={(e) => setDraft({ companyId: e.target.value })}
+          >
+            {clientOptions.map((o) => (
+              <option key={o.value} value={o.value}>
+                {o.label}
+              </option>
+            ))}
+          </Select>
+        }
+        moreLabel={t('More filters')}
+        moreCount={moreCount || undefined}
+        onMore={() => setAdvancedOpen(true)}
+        chips={filterChips}
+        resetLabel={t('Reset all')}
+        onResetAll={resetAllFilters}
+        resultCount={
+          pagination.isInitialLoading
+            ? undefined
+            : `${pagination.serverPagination.total.toLocaleString('en-US')} ${isArabic ? 'طلب' : 'orders'}`
+        }
+        removeLabel={(label) => (isArabic ? `إزالة فلتر ${label}` : `Remove ${label} filter`)}
+      />
+
+      <DataTable
+        columns={columns}
+        rows={pagination.rows}
+        rowKey={(o) => o.id}
+        rowLabel={(o) => o.orderNumber}
+        selection={{ selected: selectedIds, onToggle: toggleOne, onToggleAll: toggleAllPage }}
+        rowMenu={rowActions}
+        rowMenuLabel={t('Open actions')}
+        onRowClick={(o) => navigate(`/orders/inbound/${o.id}`)}
+        loading={pagination.isInitialLoading || !wid}
+        empty={emptyContent}
+        pager={pagination.serverPagination}
+        labels={tableLabels}
+        bulk={
+          <>
+            <Button size="sm" tone="info" icon="download" disabled={exporting} onClick={() => setExportOpen(true)}>
+              {t('Export selected')}
+            </Button>
+            <span className="ed-bulkbar-end">
+              <Button size="sm" variant="ghost" icon="x" onClick={() => setSelectedIds(new Set())}>
+                {t('Clear selection')}
+              </Button>
+            </span>
+          </>
+        }
+      />
+
+      <Sheet
+        open={advancedOpen}
+        title={t('More filters')}
+        onClose={() => setAdvancedOpen(false)}
+        closeLabel={t('Close')}
+        footer={
+          <>
+            <Button variant="ghost" onClick={resetAllFilters}>
+              {t('Reset all')}
+            </Button>
+            <Button onClick={() => setAdvancedOpen(false)}>{t('Done')}</Button>
+          </>
         }
       >
-        <div className="min-w-0">
-          <label className={`${FILTER_FIELD_LABEL_CLASS} ${FILTER_FIELD_LABEL_GAP_CLASS}`}>
-            {t('Order #')}
-          </label>
-          <input
-            value={draftFilters.orderSearch}
-            onChange={(e) => setDraft({ orderSearch: e.target.value })}
-            placeholder={t('Search order # or client…')}
-            className={FILTER_FIELD_CONTROL_CLASS}
-          />
-        </div>
-        <div className="min-w-0">
-          <Combobox
-            label={t('Client')}
-            value={draftFilters.companyId}
-            onChange={(value) => setDraft({ companyId: value })}
-            options={clientOptions}
-            placeholder={t('All clients')}
-          />
-        </div>
-        <div className="min-w-0">
-          <label className={`${FILTER_FIELD_LABEL_CLASS} ${FILTER_FIELD_LABEL_GAP_CLASS}`}>
-            {t('Status')}
-          </label>
-          <select
+        <Field label={t('Status')} htmlFor="inbound-filter-status">
+          <Select
+            id="inbound-filter-status"
             value={draftFilters.status}
             onChange={(e) => setDraft({ status: e.target.value })}
-            className={FILTER_FIELD_CONTROL_CLASS}
           >
             {statusFilterOptions.map((opt) => (
               <option key={opt.value || 'all'} value={opt.value}>
                 {opt.label}
               </option>
             ))}
-          </select>
+          </Select>
+        </Field>
+        <div className="ed-grid-2">
+          <Field label={t('Created from')} htmlFor="inbound-filter-from">
+            <Input
+              id="inbound-filter-from"
+              type="date"
+              value={draftFilters.createdFrom}
+              onChange={(e) => setDraft({ createdFrom: e.target.value })}
+            />
+          </Field>
+          <Field label={t('Created to')} htmlFor="inbound-filter-to">
+            <Input
+              id="inbound-filter-to"
+              type="date"
+              value={draftFilters.createdTo}
+              onChange={(e) => setDraft({ createdTo: e.target.value })}
+            />
+          </Field>
         </div>
-        <div className="min-w-0">
-          <label className={`${FILTER_FIELD_LABEL_CLASS} ${FILTER_FIELD_LABEL_GAP_CLASS}`}>
-            {t('Created from')}
-          </label>
-          <input
-            type="date"
-            value={draftFilters.createdFrom}
-            onChange={(e) => setDraft({ createdFrom: e.target.value })}
-            className={FILTER_FIELD_CONTROL_CLASS}
-          />
-        </div>
-        <div className="min-w-0">
-          <label className={`${FILTER_FIELD_LABEL_CLASS} ${FILTER_FIELD_LABEL_GAP_CLASS}`}>
-            {t('Created to')}
-          </label>
-          <input
-            type="date"
-            value={draftFilters.createdTo}
-            onChange={(e) => setDraft({ createdTo: e.target.value })}
-            className={FILTER_FIELD_CONTROL_CLASS}
-          />
-        </div>
-      </AdvancedFilterSection>
-
-      <DataTable
-        columns={columns}
-        rows={pagination.rows}
-        rowKey={(o) => o.id}
-        loading={pagination.isInitialLoading || !wid}
-        onRowClick={(o) => navigate(`/orders/inbound/${o.id}`)}
-        empty={emptyContent}
-        serverPagination={pagination.serverPagination}
-        labels={{
-          rowsSuffix: t('rows'),
-          resultsSuffix: t('results'),
-          ofWord: t('of'),
-          previous: t('Previous'),
-          next: t('Next'),
-          rowsPerPageAria: t('Rows per page'),
-        }}
-      />
+      </Sheet>
 
       <ConfirmModal
         open={!!toCancel}
@@ -711,7 +645,6 @@ export function InboundListPage() {
         isArabic={isArabic}
         title={isArabic ? 'تصدير طلبات الوارد' : 'Export inbound orders'}
       />
-
-    </AdminListPageShell>
+    </Page>
   );
 }

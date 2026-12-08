@@ -135,13 +135,10 @@ export function InvoicesPage(): ReactElement {
   return (
     <div className="space-y-5 animate-enter">
       <div className="flex items-center justify-between flex-wrap gap-3">
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-brand-50 dark:bg-white/5 flex items-center justify-center">
-            <i className="fa-solid fa-file-invoice text-brand-600 dark:text-brand-400" />
-          </div>
+        <div className="flex items-center gap-3">
           <div>
-            <h1 className="text-xl font-bold text-text-strong">{t('Invoices')}</h1>
-            <p className="text-xs text-text-muted">{t('Invoice history and payment status')}</p>
+            <h1 className="ed-page-title">{t('Invoices')}</h1>
+            <p className="ed-page-sub">{t('Invoice history and payment status')}</p>
           </div>
         </div>
         <div className="flex items-center gap-2">
@@ -180,7 +177,7 @@ export function InvoicesPage(): ReactElement {
       <Card padding="none" className="overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
-            <thead className="bg-surface-card-muted text-xs uppercase text-text-muted font-semibold">
+            <thead className="bg-surface-card-muted text-xs text-text-muted font-medium">
               <tr>
                 <th className="px-5 py-3 text-start">{t('Invoice #')}</th>
                 <th className="px-5 py-3 text-start">{t('Invoice date')}</th>
@@ -238,7 +235,7 @@ export function InvoicesPage(): ReactElement {
                           title={t('View')}
                           aria-label={t('View')}
                           onClick={() => openInvoice(inv.id)}
-                          className="w-8 h-8 rounded-lg text-text-muted hover:bg-surface-hover hover:text-brand-700 dark:hover:text-brand-400 transition-colors"
+                          className="ed-iconbtn ed-iconbtn-sm"
                         >
                           <i className="fa-solid fa-eye text-xs" />
                         </button>
@@ -247,7 +244,7 @@ export function InvoicesPage(): ReactElement {
                           title={t('Print')}
                           aria-label={t('Print')}
                           onClick={() => printInvoice(inv.id)}
-                          className="w-8 h-8 rounded-lg text-text-muted hover:bg-surface-hover hover:text-brand-700 dark:hover:text-brand-400 transition-colors"
+                          className="ed-iconbtn ed-iconbtn-sm"
                         >
                           <i className="fa-solid fa-print text-xs" />
                         </button>

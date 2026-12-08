@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { Alert, Card, ListPageHeader, Skeleton } from '@ds';
+import { Icon } from '@ds5';
 import { BillingApi } from '../../api/billing';
 import { VolumeAllocationPanel } from '../../components/billing/VolumeAllocationPanel';
 import { describeRule } from '../../lib/billing-plan-form';
@@ -21,6 +22,7 @@ import {
   formatDate,
   formatDecimal,
 } from '../../lib/billing-plan-overview';
+import { tr } from '../../lib/ui-text';
 
 const CURRENCY = 'USD';
 
@@ -37,16 +39,16 @@ function pendingSummary(pending: Record<string, unknown> | null | undefined): st
   if (!pending || typeof pending !== 'object') return [];
   const lines: string[] = [];
   if (pending.reservedVolume != null) {
-    lines.push(`Reserved volume → ${formatDecimal(String(pending.reservedVolume), 2)} m³`);
+    lines.push(tr(`Reserved volume → ${formatDecimal(String(pending.reservedVolume), 2)} m³`, `الحجم المحجوز ← ${formatDecimal(String(pending.reservedVolume), 2)} م³`));
   }
   if (pending.fixedSubscriptionFee != null) {
-    lines.push(`Price → ${formatDecimal(String(pending.fixedSubscriptionFee))} ${CURRENCY}`);
+    lines.push(tr(`Price → ${formatDecimal(String(pending.fixedSubscriptionFee))} ${CURRENCY}`, `السعر ← ${formatDecimal(String(pending.fixedSubscriptionFee))} ${CURRENCY}`));
   }
   if (pending.cycleLengthDays != null) {
-    lines.push(`Billing cycle → ${pending.cycleLengthDays} days`);
+    lines.push(tr(`Billing cycle → ${pending.cycleLengthDays} days`, `دورة الفوترة ← ${pending.cycleLengthDays} يوم`));
   }
   if (pending.planType != null) {
-    lines.push(`Plan type → ${String(pending.planType)}`);
+    lines.push(tr(`Plan type → ${String(pending.planType)}`, `نوع الخطة ← ${String(pending.planType)}`));
   }
   return lines;
 }
@@ -98,8 +100,8 @@ export function BillingPlanDetailPage() {
     onSuccess: (result) => {
       toast.success(
         result.mode === 'reactivated'
-          ? 'Billing plan renewed. Access restored and a new cycle started.'
-          : 'Billing cycle marked for renewal when it expires.',
+          ? tr('Billing plan renewed. Access restored and a new cycle started.', 'تم تجديد الخطة. أُعيد الوصول وبدأت دورة جديدة.')
+          : tr('Billing cycle marked for renewal when it expires.', 'وُضعت دورة الفوترة للتجديد عند انتهائها.'),
       );
       void qc.invalidateQueries({ queryKey: QK.billing.planDetail(clientId) });
       void qc.invalidateQueries({ queryKey: QK.billing.plans });
@@ -112,28 +114,28 @@ export function BillingPlanDetailPage() {
   });
 
   const cycleColumns: Column<(typeof cycles)[number]>[] = [
-    { header: 'Start', accessor: (r) => formatDate(r.startsAt) },
-    { header: 'End', accessor: (r) => formatDate(r.endsAt) },
-    { header: 'Status', accessor: (r) => <StatusBadge status={r.status} /> },
+    { header: tr('Start', 'البداية'), accessor: (r) => formatDate(r.startsAt) },
+    { header: tr('End', 'النهاية'), accessor: (r) => formatDate(r.endsAt) },
+    { header: tr('Status', 'الحالة'), accessor: (r) => <StatusBadge status={r.status} /> },
   ];
 
   const invoiceColumns: Column<(typeof invoices)[number]>[] = [
     {
-      header: 'Invoice #',
+      header: tr('Invoice #', 'رقم الفاتورة'),
       accessor: (r) => (
         <span className="font-mono text-sm font-semibold text-brand-700">{r.invoiceNumber}</span>
       ),
     },
     {
-      header: 'Amount',
+      header: tr('Amount', 'المبلغ'),
       accessor: (r) => `${formatDecimal(r.grandTotal ?? r.totalAmount)} ${CURRENCY}`,
     },
     {
-      header: 'Issued',
+      header: tr('Issued', 'تاريخ الإصدار'),
       accessor: (r) => formatDate(r.issuedAt ?? r.createdAt),
     },
     {
-      header: 'Status',
+      header: tr('Status', 'الحالة'),
       accessor: (r) => (
         <span className={`w-fit ${invoiceStatusClass(r.status)}`}>
           {humanizeInvoiceStatus(r.status)}
@@ -144,24 +146,21 @@ export function BillingPlanDetailPage() {
 
   return (
     <div className="space-y-5 animate-enter">
-      <Link
-        to="/billing/plans"
-        className="inline-flex items-center gap-1.5 text-sm font-medium text-text-muted transition-colors hover:text-text-strong"
-      >
-        <i className="fa-solid fa-arrow-left rtl:rotate-180 text-xs" aria-hidden="true" />
-        Back to billing plans
+      <Link to="/billing/plans" className="ed-back">
+        <Icon name="chevron-left" />
+        {tr('Back to billing plans', 'العودة إلى خطط الفوترة')}
       </Link>
 
       <ListPageHeader
         icon="fa-file-invoice-dollar"
-        title={company ? `${company.name} — billing plan` : 'Client billing plan'}
-        subtitle="Subscription storage plan, current cycle, history, and invoices."
+        title={company ? tr(`${company.name} — billing plan`, `${company.name} — خطة الفوترة`) : tr('Client billing plan', 'خطة فوترة العميل')}
+        subtitle={tr('Subscription storage plan, current cycle, history, and invoices.', 'خطة اشتراك التخزين والدورة الحالية والسجل والفواتير.')}
         actions={
           canMutate ? (
             <div className="flex flex-wrap gap-2">
               {!plan ? (
                 <Button variant="brand" onClick={() => navigate(`/billing/plans/${clientId}/edit`)}>
-                  Create plan
+                  {tr('Create plan', 'إنشاء خطة')}
                 </Button>
               ) : (
                 <>
@@ -173,8 +172,8 @@ export function BillingPlanDetailPage() {
                         if (
                           !window.confirm(
                             isRestricted || !currentCycle || currentCycle.status === 'expired'
-                              ? 'Renew this billing plan? This restores access and starts a new billing cycle.'
-                              : 'Mark this billing cycle for renewal when it expires?',
+                              ? tr('Renew this billing plan? This restores access and starts a new billing cycle.', 'تجديد خطة الفوترة؟ سيُعاد الوصول وتبدأ دورة فوترة جديدة.')
+                              : tr('Mark this billing cycle for renewal when it expires?', 'وضع دورة الفوترة هذه للتجديد عند انتهائها؟'),
                           )
                         ) {
                           return;
@@ -182,11 +181,11 @@ export function BillingPlanDetailPage() {
                         renewMut.mutate();
                       }}
                     >
-                      Renew
+                      {tr('Renew', 'تجديد')}
                     </Button>
                   ) : null}
                   <Button variant="secondary" onClick={() => navigate(`/billing/plans/${clientId}/edit`)}>
-                    Edit plan
+                    {tr('Edit plan', 'تعديل الخطة')}
                   </Button>
                 </>
               )}
@@ -204,15 +203,15 @@ export function BillingPlanDetailPage() {
         </Card>
       ) : null}
       {detailQuery.isError ? (
-        <Alert variant="error" title="Could not load client billing details." />
+        <Alert variant="error" title={tr('Could not load client billing details.', 'تعذر تحميل تفاصيل فوترة العميل.')} />
       ) : null}
 
       {!plan && !detailQuery.isPending ? (
         <div className="rounded-xl border border-dashed border-border-strong bg-surface-sunken p-6 text-center">
-          <p className="text-sm text-text-body">This client has no billing plan yet.</p>
+          <p className="text-sm text-text-body">{tr('This client has no billing plan yet.', 'لا توجد خطة فوترة لهذا العميل بعد.')}</p>
           {canMutate ? (
             <Button className="mt-3" variant="brand" onClick={() => navigate(`/billing/plans/${clientId}/edit`)}>
-              Create billing plan
+              {tr('Create billing plan', 'إنشاء خطة فوترة')}
             </Button>
           ) : null}
         </div>
@@ -222,7 +221,7 @@ export function BillingPlanDetailPage() {
         <>
           {pendingLines.length > 0 ? (
             <div className="rounded-xl border border-status-warning-border bg-status-warning-bg px-4 py-3 text-sm text-status-warning-fg">
-              <p className="font-semibold">Pending changes (apply on next billing cycle)</p>
+              <p className="font-semibold">{tr('Pending changes (apply on next billing cycle)', 'تغييرات معلّقة (تُطبَّق في دورة الفوترة التالية)')}</p>
               <ul className="mt-1 list-disc pl-5">
                 {pendingLines.map((line) => (
                   <li key={line}>{line}</li>
@@ -236,80 +235,80 @@ export function BillingPlanDetailPage() {
             storage={storageQuery.data}
             reservedVolume={plan.reservedVolume}
             loading={storageQuery.isLoading || capacityQuery.isLoading}
-            title="Client storage"
-            description="Used storage = current inventory quantity × product volume (CBM)."
+            title={tr('Client storage', 'تخزين العميل')}
+            description={tr('Used storage = current inventory quantity × product volume (CBM).', 'التخزين المستخدم = كمية المخزون الحالية × حجم المنتج (م³).')}
           />
 
           <section className="rounded-xl border border-border bg-surface-card p-4 shadow-sm">
             <div className="flex flex-wrap items-center gap-2">
-              <h3 className="text-sm font-semibold text-text-strong">Current plan</h3>
+              <h3 className="text-sm font-semibold text-text-strong">{tr('Current plan', 'الخطة الحالية')}</h3>
               <StatusBadge status={plan.active ? 'active' : 'paused'} />
               {company?.status === 'restricted' ? (
-                <span className="badge badge-cancelled w-fit">restricted</span>
+                <span className="badge badge-cancelled w-fit">{tr('restricted', 'مقيّد')}</span>
               ) : null}
             </div>
             <dl className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-              <DetailField label="Client" value={company?.name ?? '—'} />
+              <DetailField label={tr('Client', 'العميل')} value={company?.name ?? '—'} />
               {/* FIN-0129: the Milestone 8 plan (subscription, order fees per type, COD fee). */}
               <DetailField
-                label="Subscription per cycle"
+                label={tr('Subscription per cycle', 'الاشتراك لكل دورة')}
                 value={`${formatDecimal(plan.fixedSubscriptionFee)} ${CURRENCY}`}
               />
-              <DetailField label="COD fee" value={`${formatDecimal(plan.codFeePercent ?? '0', 2)}% of collected COD`} />
-              <DetailField label="Inbound order fee" value={plan.hasRules === false ? 'Not set yet' : describeRule(plan.rules?.inbound)} />
-              <DetailField label="Outbound order fee" value={plan.hasRules === false ? 'Not set yet' : describeRule(plan.rules?.outbound)} />
-              <DetailField label="OMS order fee" value={plan.hasRules === false ? 'Not set yet' : describeRule(plan.rules?.oms)} />
-              <DetailField label="Billing cycle" value={`${plan.cycleLengthDays} days`} />
+              <DetailField label={tr('COD fee', 'رسوم التحصيل')} value={tr(`${formatDecimal(plan.codFeePercent ?? '0', 2)}% of collected COD`, `${formatDecimal(plan.codFeePercent ?? '0', 2)}% من المبلغ المحصّل`)} />
+              <DetailField label={tr('Inbound order fee', 'رسوم طلب الوارد')} value={plan.hasRules === false ? tr('Not set yet', 'غير محددة بعد') : describeRule(plan.rules?.inbound)} />
+              <DetailField label={tr('Outbound order fee', 'رسوم طلب الصادر')} value={plan.hasRules === false ? tr('Not set yet', 'غير محددة بعد') : describeRule(plan.rules?.outbound)} />
+              <DetailField label={tr('OMS order fee', 'رسوم طلب OMS')} value={plan.hasRules === false ? tr('Not set yet', 'غير محددة بعد') : describeRule(plan.rules?.oms)} />
+              <DetailField label={tr('Billing cycle', 'دورة الفوترة')} value={tr(`${plan.cycleLengthDays} days`, `${plan.cycleLengthDays} يوم`)} />
               <DetailField
-                label="Auto-renewal"
-                value={plan.autoRenew === false ? 'Off' : 'On'}
+                label={tr('Auto-renewal', 'التجديد التلقائي')}
+                value={plan.autoRenew === false ? tr('Off', 'متوقف') : tr('On', 'مفعّل')}
               />
-              <DetailField label="Created date" value={formatDate(plan.createdAt)} />
+              <DetailField label={tr('Created date', 'تاريخ الإنشاء')} value={formatDate(plan.createdAt)} />
             </dl>
           </section>
 
           <section className="rounded-xl border border-border bg-surface-card p-4 shadow-sm">
-            <h3 className="text-sm font-semibold text-text-strong">Current billing cycle</h3>
+            <h3 className="text-sm font-semibold text-text-strong">{tr('Current billing cycle', 'دورة الفوترة الحالية')}</h3>
             {currentCycle ? (
               <dl className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-                <DetailField label="Start" value={formatDate(currentCycle.startsAt)} />
-                <DetailField label="End" value={formatDate(currentCycle.endsAt)} />
-                <DetailField label="Next renewal" value={formatDate(currentCycle.endsAt)} />
+                <DetailField label={tr('Start', 'البداية')} value={formatDate(currentCycle.startsAt)} />
+                <DetailField label={tr('End', 'النهاية')} value={formatDate(currentCycle.endsAt)} />
+                <DetailField label={tr('Next renewal', 'التجديد القادم')} value={formatDate(currentCycle.endsAt)} />
                 <DetailField
-                  label="Days remaining"
+                  label={tr('Days remaining', 'الأيام المتبقية')}
                   value={
                     daysLeft != null && daysLeft > 0
-                      ? `${daysLeft} days`
+                      ? tr(`${daysLeft} days`, `${daysLeft} يوم`)
                       : daysLeft === 0
-                        ? 'Last day'
-                        : 'Expired'
+                        ? tr('Last day', 'اليوم الأخير')
+                        : tr('Expired', 'منتهية')
                   }
                 />
-                <DetailField label="Cycle status" value={currentCycle.status} />
+                <DetailField label={tr('Cycle status', 'حالة الدورة')} value={tr(currentCycle.status, ({ active: 'نشطة', expired: 'منتهية', renewed: 'مجددة', closed: 'مغلقة', pending: 'معلّقة' } as Record<string, string>)[currentCycle.status] ?? currentCycle.status)} />
               </dl>
             ) : (
-              <p className="mt-2 text-sm text-text-muted">No active billing cycle for this client.</p>
+              <p className="mt-2 text-sm text-text-muted">{tr('No active billing cycle for this client.', 'لا توجد دورة فوترة نشطة لهذا العميل.')}</p>
             )}
           </section>
 
           <DataTable
-            title="Cycle history"
-            description="Recent billing cycles for this client."
+            title={tr('Cycle history', 'سجل الدورات')}
+            description={tr('Recent billing cycles for this client.', 'أحدث دورات الفوترة لهذا العميل.')}
             columns={cycleColumns}
             rows={cycles}
             rowKey={(r) => r.id}
-            empty="No billing cycles yet."
+            empty={tr('No billing cycles yet.', 'لا توجد دورات فوترة بعد.')}
           />
 
           {legacyMoney.visible ? (
             <DataTable
-              title="Recent invoices"
-              description="Subscription invoices for this client."
+              title={tr('Recent invoices', 'أحدث الفواتير')}
+              description={tr('Subscription invoices for this client.', 'فواتير الاشتراك لهذا العميل.')}
               columns={invoiceColumns}
               rows={invoices}
               rowKey={(r) => r.id}
               onRowClick={(r) => navigate(`/billing/invoices/${r.id}`)}
-              empty="No invoices yet."
+              empty={tr('No invoices yet.', 'لا توجد فواتير بعد.')}
             />
           ) : null}
         </>

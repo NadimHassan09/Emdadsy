@@ -7,9 +7,6 @@ import {
   ListPageHeader,
   TableFooterPagination,
   Alert,
-  AdvancedFilterSection,
-  countNonEmptyFilters,
-  FILTER_COMPACT_SEARCH_CLASS,
   FILTER_FIELD_CONTROL_CLASS,
   StatusCardNav,
   STATUS_CARD_TONES,
@@ -19,8 +16,9 @@ import {
   CHUNK_SIZE_STANDARD,
   useChunkedServerPagination,
 } from '../hooks/useChunkedServerPagination';
-import { useCachedState } from '../hooks/useCachedState';
 import { useFilters } from '../hooks/useFilters';
+import type { FilterChip } from '@ds5';
+import { ClientListFilters, useApplyOnChange } from '../components/ClientListFilters';
 
 import { ClientOrderImportModal } from '../components/ClientOrderImportModal';
 import { ClientOmsOrdersExportModal } from '../components/ClientOmsOrdersExportModal';
@@ -72,9 +70,8 @@ const OUTBOUND_LIST_FILTERS = { search: '', status: '', createdFrom: '', created
 
 export function OutboundOrdersPage(): ReactElement {
   const navigate = useNavigate();
-  const { draftFilters, appliedFilters, setDraft, applyFilters, resetFilters } =
+  const { draftFilters, appliedFilters, setDraft, applyFilters, applyPatch, resetFilters } =
     useFilters(OUTBOUND_LIST_FILTERS);
-  const [advancedOpen, setAdvancedOpen] = useCachedState('advanced-filters-open', false);
   const isArabic = isClientArabic();
   const t = (label: string) => outboundLabel(label, isArabic);
   const billingAccess = useClientOperationalAccess(isArabic);
@@ -198,12 +195,24 @@ export function OutboundOrdersPage(): ReactElement {
     ];
   }, [appliedFilters.status, pagination.serverPagination.total, t]);
 
-  const handleStatusChange = (val: string) => {
-    setDraft({ status: val });
-    setTimeout(() => {
-      applyFilters();
-    }, 0);
-  };
+  useApplyOnChange(draftFilters, appliedFilters, applyFilters);
+
+  const handleStatusChange = (val: string) => applyPatch({ status: val });
+
+  const filterChips: FilterChip[] = (
+    [
+      ['search', 'Order #'],
+      ['createdFrom', 'Created from'],
+      ['createdTo', 'Created to'],
+    ] as const
+  )
+    .filter(([key]) => String(appliedFilters[key] ?? '').trim())
+    .map(([key, label]) => ({
+      key,
+      label: t(label),
+      value: String(appliedFilters[key]),
+      onRemove: () => applyPatch({ [key]: '' }),
+    }));
 
 
   return (
@@ -223,7 +232,7 @@ export function OutboundOrdersPage(): ReactElement {
                   setExportError(null);
                   setExportOpen(true);
                 }}
-                className="px-4 py-2 bg-white text-text-strong border border-border-strong rounded-lg text-sm font-medium hover:bg-surface-hover transition-all flex items-center gap-2 disabled:opacity-40 disabled:cursor-not-allowed"
+                className="ed-btn"
               >
                 <i className="fa-solid fa-file-export text-xs" /> {t('Export')}
               </button>
@@ -235,7 +244,7 @@ export function OutboundOrdersPage(): ReactElement {
                 disabled={!billingAccess.operationalAllowed}
                 title={billingAccess.operationalAllowed ? undefined : billingAccess.actionBlockedReason}
                 onClick={() => setImportOpen(true)}
-                className="px-4 py-2 bg-white text-text-strong border border-border-strong rounded-lg text-sm font-medium hover:bg-surface-hover transition-all flex items-center gap-2 disabled:opacity-40 disabled:cursor-not-allowed"
+                className="ed-btn"
               >
                 <i className="fa-solid fa-file-import text-xs" /> {t('Import')}
               </button>
@@ -245,7 +254,7 @@ export function OutboundOrdersPage(): ReactElement {
               disabled={!billingAccess.operationalAllowed}
               title={billingAccess.operationalAllowed ? undefined : billingAccess.actionBlockedReason}
               onClick={() => navigate('/outbound-orders/new')}
-              className="px-4 py-2 bg-cta text-white rounded-lg text-sm font-medium hover:bg-cta-hover transition-all shadow-lg shadow-brand-600/20 flex items-center gap-2 disabled:opacity-40 disabled:cursor-not-allowed"
+              className="ed-btn ed-btn-primary"
             >
               <i className="fa-solid fa-plus text-xs" /> {t('New outbound')}
             </button>
@@ -296,38 +305,18 @@ export function OutboundOrdersPage(): ReactElement {
         </Alert>
       ) : null}
 
-      <AdvancedFilterSection
-        advancedOpen={advancedOpen}
-        onAdvancedOpenChange={setAdvancedOpen}
+      <ClientListFilters
         isArabic={isArabic}
-        loading={pagination.isFetching}
-        activeCount={countNonEmptyFilters(appliedFilters, ['search'])}
-        onApply={applyFilters}
-        onReset={() => {
-          resetFilters();
-          setAdvancedOpen(false);
+        search={{
+          value: draftFilters.search,
+          onChange: (search) => setDraft({ search }),
+          placeholder: t('Search order number...'),
+          label: t('Order #'),
         }}
-        compact={
-          <div className="relative min-w-0 flex-1 sm:max-w-sm">
-            <i className="fa-solid fa-magnifying-glass absolute left-3 rtl:left-auto rtl:right-3 top-1/2 -translate-y-1/2 text-text-faint text-xs" />
-            <input
-              value={draftFilters.search}
-              onChange={(e) => setDraft({ search: e.target.value })}
-              placeholder={t('Search order number...')}
-              className={`${FILTER_COMPACT_SEARCH_CLASS} rtl:pl-4 rtl:pr-9`}
-            />
-          </div>
-        }
+        chips={filterChips}
+        moreCount={filterChips.filter((chip) => chip.key !== 'search').length}
+        onReset={resetFilters}
       >
-        <div className="min-w-0">
-          <label className="mb-1 block text-xs font-semibold text-text-muted">{t('Order #')}</label>
-          <input
-            value={draftFilters.search}
-            onChange={(e) => setDraft({ search: e.target.value })}
-            placeholder={t('Search order number...')}
-            className={FILTER_FIELD_CONTROL_CLASS}
-          />
-        </div>
         <div className="min-w-0">
           <label className="mb-1 block text-xs font-semibold text-text-muted">{t('Created from')}</label>
           <input
@@ -346,7 +335,7 @@ export function OutboundOrdersPage(): ReactElement {
             className={FILTER_FIELD_CONTROL_CLASS}
           />
         </div>
-      </AdvancedFilterSection>
+      </ClientListFilters>
 
       <Card padding="none" className="overflow-hidden">
         <div className="overflow-x-auto">
@@ -363,13 +352,13 @@ export function OutboundOrdersPage(): ReactElement {
                     setExportError(null);
                     setExportOpen(true);
                   }}
-                  className="px-3 py-1.5 bg-white text-text-strong border border-border-strong rounded-lg text-sm font-medium hover:bg-surface-hover"
+                  className="ed-btn ed-btn-sm" data-tone="info"
                 >
                   {t('Export')}
                 </button>
               </div>
             ) : null}
-            <thead className="bg-surface-card-muted text-xs uppercase text-text-muted font-semibold">
+            <thead className="bg-surface-card-muted text-xs text-text-muted font-medium">
               <tr>
                 {allowExportUi ? (
                   <th className="w-10 px-3 py-3 text-start">

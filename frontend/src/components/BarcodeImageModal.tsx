@@ -4,6 +4,7 @@ import { useCallback, useLayoutEffect, useRef, useState } from 'react';
 
 import { Button } from './Button';
 import { Modal } from './Modal';
+import { tr } from '../lib/ui-text';
 
 interface BarcodeImageModalProps {
   open: boolean;
@@ -32,7 +33,7 @@ export function BarcodeImageModal({ open, onClose, value, productName, contextLa
     (canvas: HTMLCanvasElement) => {
       const trimmed = value.trim();
       if (!trimmed) {
-        setError('No barcode value.');
+        setError(tr('No barcode value.', 'لا توجد قيمة باركود.'));
         return;
       }
       setError(null);
@@ -56,7 +57,7 @@ export function BarcodeImageModal({ open, onClose, value, productName, contextLa
           fontSize: 16,
         });
       } catch {
-        setError('Could not generate an image for this value.');
+        setError(tr('Could not generate an image for this value.', 'تعذر توليد صورة لهذه القيمة.'));
       }
     },
     [format, value],
@@ -103,13 +104,11 @@ export function BarcodeImageModal({ open, onClose, value, productName, contextLa
     <Modal
       open={open}
       onClose={onClose}
-      title={`Barcode · ${titleSuffix}`}
+      title={tr(`Barcode · ${titleSuffix}`, `باركود · ${titleSuffix}`)}
       widthClass="max-w-lg"
       footer={
         <>
-          <Button type="button" variant="danger" onClick={onClose}>
-            Close
-          </Button>
+          <Button type="button" variant="danger" onClick={onClose}>{tr('Close', 'إغلاق')}</Button>
           <Button
             type="button"
             variant="secondary"
@@ -124,23 +123,15 @@ export function BarcodeImageModal({ open, onClose, value, productName, contextLa
               win.focus();
               win.print();
             }}
-          >
-            Print
-          </Button>
-          <Button type="button" onClick={downloadPng} disabled={!!error}>
-            Download PNG
-          </Button>
+          >{tr('Print', 'طباعة')}</Button>
+          <Button type="button" onClick={downloadPng} disabled={!!error}>{tr('Download PNG', 'تنزيل PNG')}</Button>
         </>
       }
     >
       <div className="flex flex-col items-center gap-4 py-2">
         <div className="flex gap-2">
-          <Button type="button" variant={format === 'barcode' ? 'brand' : 'secondary'} onClick={() => setFormat('barcode')}>
-            Barcode
-          </Button>
-          <Button type="button" variant={format === 'qr' ? 'brand' : 'secondary'} onClick={() => setFormat('qr')}>
-            QR Code
-          </Button>
+          <Button type="button" variant={format === 'barcode' ? 'brand' : 'secondary'} onClick={() => setFormat('barcode')}>{tr('Barcode', 'باركود')}</Button>
+          <Button type="button" variant={format === 'qr' ? 'brand' : 'secondary'} onClick={() => setFormat('qr')}>{tr('QR Code', 'رمز QR')}</Button>
         </div>
         {error ? (
           <p className="text-center text-sm text-status-danger-fg">{error}</p>

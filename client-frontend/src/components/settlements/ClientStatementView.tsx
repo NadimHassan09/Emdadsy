@@ -44,7 +44,7 @@ const COLUMN_LABEL: Record<string, [string, string]> = {
 
 /** Table recipe of the reference list page: muted head, divided rows, scrolls inside its card on a phone. */
 const TABLE = 'w-full text-sm';
-const HEAD = 'bg-surface-card-muted text-xs font-semibold uppercase text-text-muted';
+const HEAD = 'bg-surface-card-muted text-xs font-semibold text-text-muted';
 const BODY = 'divide-y divide-border-subtle text-text-body';
 const CELL = 'px-4 py-2.5';
 const TOTAL_ROW = 'bg-surface-card-muted font-semibold text-text-strong';

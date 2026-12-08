@@ -1,3 +1,4 @@
+import { tr } from './ui-text';
 /** Human-readable one-line summary for table scan (no raw JSON). */
 export function auditLogSummaryText(action: string, resourceType: string): string {
   const a = action.replace(/_/g, ' ').toLowerCase();
@@ -47,7 +48,16 @@ export function formatAuditRole(role: string): string {
     client_admin: 'Client admin',
     client_staff: 'Client staff',
   };
-  return map[role] ?? role.replace(/_/g, ' ');
+  const ar: Record<string, string> = {
+    super_admin: 'مشرف عام',
+    wh_manager: 'مسؤول',
+    wh_operator: 'عامل',
+    finance: 'المالية',
+    client_admin: 'مسؤول العميل',
+    client_staff: 'موظف العميل',
+  };
+  const en = map[role] ?? role.replace(/_/g, ' ');
+  return tr(en, ar[role] ?? en);
 }
 
 /** Safe JSON for `<pre>` — never use dangerouslySetInnerHTML. */

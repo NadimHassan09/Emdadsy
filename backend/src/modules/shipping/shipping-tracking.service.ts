@@ -1,7 +1,7 @@
 import * as crypto from 'crypto';
 import {
   ForbiddenException,
-  Injectable,
+  Injectable, Optional,
   Logger,
   NotFoundException,
 } from '@nestjs/common';
@@ -13,6 +13,7 @@ import {
 } from '@prisma/client';
 
 import { PrismaService } from '../../common/prisma/prisma.service';
+import { NotificationsService } from '../notifications/notifications.service';
 import { RealtimeService } from '../realtime/realtime.service';
 import { EncryptionService } from '../../common/crypto/encryption.service';
 import {
@@ -149,6 +150,8 @@ export class ShippingTrackingService {
     private readonly autoReturn: ShippingAutoReturnService,
     private readonly realtime: RealtimeService,
     private readonly encryption: EncryptionService,
+    @Optional()
+    private readonly notifications?: NotificationsService,
   ) {}
 
   /**
@@ -173,6 +176,12 @@ export class ShippingTrackingService {
     event: NormalizedTrackingEvent,
   ): Promise<{ success: boolean; action: string; orderId?: string; message?: string }> {
     const result = await this.processTrackingEventCore(event);
+    // Owner 2026-12-08: tell admins about a failed attempt. Not awaited: it never fails or slows the webhook.
+    if (result.orderId && result.action === 'failed_attempt_recorded') {
+      void this.notifications?.notifyAdminsOmsDeliveryFailed(result.orderId).catch((err: Error) => {
+        this.logger.warn(`Could not notify staff about a failed delivery: ${err.message}`);
+      });
+    }
     // M1-03 (D-135): after every stored carrier event, re-count the order's contact failures (flag and
     // notify at N; a postponement clears the flag). It never changes the order status; a failure here
     // never fails the webhook.

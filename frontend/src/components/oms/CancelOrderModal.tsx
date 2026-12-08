@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { OmsApi, type OmsBulkCancelResponse } from '../../api/oms';
 import { Button } from '../Button';
 import { Modal } from '../Modal';
+import { isArabicUi } from '../../lib/ui-text';
 
 /** D-090: a staff cancel reason has at least this many characters after trimming. */
 export const CANCEL_REASON_MIN = 3;
@@ -27,7 +28,7 @@ export interface CancelOrderModalProps {
  * Step 1 asks for the reason (required), offers "Also ask the carrier to cancel" when the order may be
  * with the carrier, and warns about a Delivered order; step 2 asks "Are you sure?".
  */
-export function CancelOrderModal({ open, orders, onClose, onDone, onSubmit, isArabic = false }: CancelOrderModalProps) {
+export function CancelOrderModal({ open, orders, onClose, onDone, onSubmit, isArabic = isArabicUi() }: CancelOrderModalProps) {
   const t = (en: string, ar: string) => (isArabic ? ar : en);
   const [reason, setReason] = useState('');
   const [carrier, setCarrier] = useState(false);
@@ -96,7 +97,7 @@ export function CancelOrderModal({ open, orders, onClose, onDone, onSubmit, isAr
     <Modal open={open} onClose={() => !busy && onClose()} title={t(`Cancel ${label}?`, `إلغاء ${label}؟`)} footer={footer}>
       <div className="space-y-3 text-sm" data-testid="cancel-order-dialog">
         {error ? (
-          <p role="alert" className="text-red-700">
+          <p role="alert" className="text-status-error-fg">
             {error}
           </p>
         ) : null}
@@ -110,7 +111,7 @@ export function CancelOrderModal({ open, orders, onClose, onDone, onSubmit, isAr
               )}
             </p>
             {delivered.length > 0 ? (
-              <p role="alert" className="rounded border border-amber-300 bg-amber-50 p-2 text-amber-900" data-testid="cancel-order-delivered-warning">
+              <p role="alert" className="rounded border border-status-warning-border bg-status-warning-bg p-2 text-status-warning-fg" data-testid="cancel-order-delivered-warning">
                 {t(
                   `${delivered.map((o) => o.orderNumber).join(', ')} ${delivered.length > 1 ? 'are' : 'is'} Delivered. Its COD will be invalidated and its stock is not put back until the goods come back ("Goods are back").`,
                   `${delivered.map((o) => o.orderNumber).join('، ')} تم تسليمه. سيُبطل تحصيله ولن يعود مخزونه حتى تعود البضاعة ("عادت البضاعة").`,
@@ -129,7 +130,7 @@ export function CancelOrderModal({ open, orders, onClose, onDone, onSubmit, isAr
               />
             </label>
             {!reasonOk && reason.length > 0 ? (
-              <p className="text-red-700">
+              <p className="text-status-error-fg">
                 {t(`Write at least ${CANCEL_REASON_MIN} characters.`, `اكتب ${CANCEL_REASON_MIN} أحرف على الأقل.`)}
               </p>
             ) : null}

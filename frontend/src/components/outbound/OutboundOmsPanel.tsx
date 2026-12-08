@@ -1,7 +1,8 @@
+import { statusLabel } from '../../../../shared/design-system-next/lib/statusMeta';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useState, type ReactElement, type ReactNode } from 'react';
 
-import { Button } from '@ds';
+import { Button, PillTabs, StatusPill } from '@ds5';
 import { timelineActorLabel } from '../../lib/timeline-actor';
 import type { OmsOrderDetail, OmsOrderEvent, OmsStockReservation } from '../../api/oms';
 import { OmsApi } from '../../api/oms';
@@ -9,23 +10,36 @@ import { QK } from '../../constants/query-keys';
 import { useToast } from '../ToastProvider';
 import { useAuth } from '../../auth/AuthContext';
 import { canSeeMoney } from '../../lib/rbac';
+import { tr, isArabicUi } from '../../lib/ui-text';
 
 type TabId = 'order' | 'customer' | 'financial' | 'shipment' | 'allocation' | 'timeline';
 
 const TABS: { id: TabId; label: string }[] = [
-  { id: 'order', label: 'Order info' },
-  { id: 'customer', label: 'Customer' },
-  { id: 'financial', label: 'Financial' },
-  { id: 'shipment', label: 'Shipment' },
-  { id: 'allocation', label: 'Allocation' },
-  { id: 'timeline', label: 'Timeline' },
+  { id: 'order', get label() {
+    return tr('Order info', 'معلومات الطلب');
+  } },
+  { id: 'customer', get label() {
+    return tr('Customer', 'العميل');
+  } },
+  { id: 'financial', get label() {
+    return tr('Financial', 'المالية');
+  } },
+  { id: 'shipment', get label() {
+    return tr('Shipment', 'الشحنة');
+  } },
+  { id: 'allocation', get label() {
+    return tr('Allocation', 'التخصيص');
+  } },
+  { id: 'timeline', get label() {
+    return tr('Timeline', 'المخطط الزمني');
+  } },
 ];
 
 function Field({ label, value }: { label: string; value: ReactNode }) {
   return (
     <div>
-      <div className="text-xs uppercase tracking-wide text-text-muted">{label}</div>
-      <div className="mt-0.5 text-sm text-text-strong">{value}</div>
+      <dt>{label}</dt>
+      <dd>{value}</dd>
     </div>
   );
 }
@@ -33,17 +47,8 @@ function Field({ label, value }: { label: string; value: ReactNode }) {
 function CodBadge({ order }: { order: OmsOrderDetail }) {
   if (order.paymentMethod !== 'COD') return null;
   const status = order.codStatus ?? 'pending';
-  const colors: Record<string, string> = {
-    pending: 'bg-status-warning-bg text-status-warning-fg',
-    collected: 'bg-brand-100 text-brand-900 dark:bg-brand-950/50 dark:text-brand-200',
-    remitted: 'bg-indigo-100 text-indigo-900',
-    settled: 'bg-status-success-bg text-status-success-fg',
-  };
-  return (
-    <span className={`rounded-full px-2 py-0.5 text-xs font-semibold uppercase ${colors[status] ?? 'bg-surface-card-muted'}`}>
-      COD {status}
-    </span>
-  );
+  const tones = { pending: 'warning', collected: 'success', remitted: 'info', settled: 'success' } as const;
+  return <StatusPill tone={tones[status as keyof typeof tones] ?? 'neutral'}>{tr('COD ', 'الدفع عند الاستلام ')}{status}</StatusPill>;
 }
 
 export function OutboundOmsPanel({
@@ -80,133 +85,119 @@ export function OutboundOmsPanel({
         case 'settle':
           return OmsApi.settleCod(orderId);
         default:
-          throw new Error('Unknown action');
+          throw new Error(tr('Unknown action', 'إجراء غير معروف'));
       }
     },
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: [...QK.outboundOrders, orderId] });
       onRefresh();
-      toast.success('Order updated.');
+      toast.success(tr('Order updated.', 'تم تحديث الطلب.'));
     },
     onError: (e: Error) => toast.error(e.message),
   });
 
   return (
-    <div className="mb-4 rounded-xl border border-border-subtle bg-surface-card p-6 shadow-sm">
-      <div className="mb-4 flex flex-wrap items-center gap-2">
-        <h2 className="text-base font-semibold text-text-strong">OMS</h2>
+    <section className="ed-card">
+      <div className="ed-card-head">
+        <h2 className="ed-card-title">OMS</h2>
+        <div className="ed-card-action">
         {showMoney ? <CodBadge order={order} /> : null}
         {order.allocationStatus && order.allocationStatus !== 'none' ? (
-          <span className="rounded-full bg-violet-100 px-2 py-0.5 text-xs font-semibold text-violet-900">
-            Allocation: {order.allocationStatus}
-          </span>
+          <StatusPill tone="violet">{tr('Allocation: ', 'التخصيص: ')}{isArabicUi() ? statusLabel(order.allocationStatus, true) : order.allocationStatus}</StatusPill>
         ) : null}
-        <span className="rounded-full bg-surface-card-muted px-2 py-0.5 text-xs font-semibold text-text-body">
-          Delivery: {order.status}
-        </span>
+        <StatusPill tone="neutral">{tr('Delivery: ', 'التسليم: ')}{order.status}</StatusPill>
+        </div>
       </div>
 
-      <div className="mb-4 flex flex-wrap gap-1 border-b border-border-subtle pb-2">
-        {TABS.filter((t) => showMoney || t.id !== 'financial').map((t) => (
-          <button
-            key={t.id}
-            type="button"
-            onClick={() => setTab(t.id)}
-            className={`rounded-lg px-3 py-1.5 text-sm font-medium ${
-              tab === t.id ? 'bg-status-success-bg text-status-success-fg' : 'text-text-body hover:bg-surface-sunken'
-            }`}
-          >
-            {t.label}
-          </button>
-        ))}
-      </div>
+      <div className="ed-card-body ed-stack">
+      <PillTabs
+        label={tr('OMS sections', 'أقسام OMS')}
+        mode="tabs"
+        value={tab}
+        onChange={(v) => setTab(v as TabId)}
+        items={TABS.filter((t) => showMoney || t.id !== 'financial').map((t) => ({ value: t.id, label: t.label }))}
+      />
 
       {tab === 'order' && (
-        <div className="grid grid-cols-2 gap-4 md:grid-cols-3">
-          <Field label="Client reference" value={order.clientReference ?? '—'} />
-          <Field label="Payment" value={order.paymentMethod ?? '—'} />
-          <Field label="Currency" value={order.currency ?? '—'} />
-          <Field label="Notes" value={order.notes ? <span className="whitespace-pre-wrap">{order.notes}</span> : '—'} />
-        </div>
+        <dl className="ed-facts">
+          <Field label={tr('Client reference', 'مرجع العميل')} value={order.clientReference ?? '—'} />
+          <Field label={tr('Payment', 'الدفع')} value={order.paymentMethod ?? '—'} />
+          <Field label={tr('Currency', 'العملة')} value={order.currency ?? '—'} />
+          <Field label={tr('Notes', 'ملاحظات')} value={order.notes ? <span style={{ whiteSpace: 'pre-wrap' }}>{order.notes}</span> : '—'} />
+        </dl>
       )}
 
       {tab === 'customer' && (
-        <div className="grid grid-cols-2 gap-4 md:grid-cols-3">
-          <Field label="Recipient" value={order.recipientName ?? '—'} />
-          <Field label="Phone" value={order.recipientPhone ?? '—'} />
-          <Field label="Governorate" value={order.city ?? '—'} />
-          <Field label="City / Region" value={order.district ?? '—'} />
-          <Field label="Town / Neighborhood" value={order.addressLine1 ?? '—'} />
+        <dl className="ed-facts">
+          <Field label={tr('Recipient', 'المستلم')} value={order.recipientName ?? '—'} />
+          <Field label={tr('Phone', 'الهاتف')} value={order.recipientPhone ?? '—'} />
+          <Field label={tr('Governorate', 'المحافظة')} value={order.city ?? '—'} />
+          <Field label={tr('City / Region', 'المدينة / المنطقة')} value={order.district ?? '—'} />
+          <Field label={tr('Town / Neighborhood', 'البلدة / الحي')} value={order.addressLine1 ?? '—'} />
           <Field
-            label="Detailed Address"
+            label={tr('Detailed Address', 'العنوان التفصيلي')}
             value={order.addressLine2 || order.destinationAddress || '—'}
           />
           <Field
-            label="Instructions"
+            label={tr('Instructions', 'التعليمات')}
             value={
               order.deliveryInstructions ? (
-                <span className="whitespace-pre-wrap">{order.deliveryInstructions}</span>
+                <span style={{ whiteSpace: 'pre-wrap' }}>{order.deliveryInstructions}</span>
               ) : (
                 '—'
               )
             }
           />
-        </div>
+        </dl>
       )}
 
       {showMoney && tab === 'financial' && (
-        <div className="space-y-4">
-          <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
-            <Field label="Subtotal" value={order.subtotal ?? '—'} />
-            <Field label="Shipping" value={order.shippingFee ?? '—'} />
-            <Field label="COD amount" value={order.codAmount ?? '—'} />
-            <Field label="COD status" value={order.codStatus ?? '—'} />
-          </div>
-          <div className="flex flex-wrap gap-2">
+        <div className="ed-stack">
+          <dl className="ed-facts">
+            <Field label={tr('Subtotal', 'المجموع الفرعي')} value={order.subtotal ?? '—'} />
+            <Field label={tr('Shipping', 'الشحن')} value={order.shippingFee ?? '—'} />
+            <Field label={tr('COD amount', 'مبلغ الدفع عند الاستلام')} value={order.codAmount ?? '—'} />
+            <Field label={tr('COD status', 'حالة الدفع عند الاستلام')} value={(isArabicUi() && order.codStatus ? statusLabel(order.codStatus, true) : order.codStatus) ?? '—'} />
+          </dl>
+          <div className="ed-row">
             {order.paymentMethod === 'COD' && order.codStatus !== 'collected' && order.codStatus !== 'settled' ? (
-              <Button size="sm" variant="secondary" loading={mut.isPending} onClick={() => mut.mutate('collect')}>
-                Mark COD collected
-              </Button>
+              <Button size="sm" tone="success" icon="banknote" disabled={mut.isPending} onClick={() => mut.mutate('collect')}>{tr('Mark COD collected', 'تعليم الدفع عند الاستلام كمحصَّل')}</Button>
             ) : null}
             {order.paymentMethod === 'COD' && order.codStatus === 'collected' ? (
-              <Button size="sm" variant="secondary" loading={mut.isPending} onClick={() => mut.mutate('settle')}>
-                Settle COD
-              </Button>
+              <Button size="sm" tone="success" icon="check-check" disabled={mut.isPending} onClick={() => mut.mutate('settle')}>{tr('Settle COD', 'تسوية الدفع عند الاستلام')}</Button>
             ) : null}
           </div>
         </div>
       )}
 
       {tab === 'shipment' && (
-        <div className="grid grid-cols-2 gap-4 md:grid-cols-3">
-          <Field label="Carrier" value={order.carrier ?? '—'} />
-          <Field label="Tracking" value={order.trackingNumber ?? '—'} />
-          <Field label="Required ship" value={new Date(order.requiredShipDate).toLocaleDateString()} />
-          <Field label="Out for delivery" value={order.outForDeliveryAt ? new Date(order.outForDeliveryAt).toLocaleString() : '—'} />
-          <Field label="Delivered" value={order.deliveredAt ? new Date(order.deliveredAt).toLocaleString() : '—'} />
-        </div>
+        <dl className="ed-facts">
+          <Field label={tr('Carrier', 'شركة الشحن')} value={order.carrier ?? '—'} />
+          <Field label={tr('Tracking', 'التتبع')} value={order.trackingNumber ?? '—'} />
+          <Field label={tr('Required ship', 'تاريخ الشحن المطلوب')} value={new Date(order.requiredShipDate).toLocaleDateString()} />
+          <Field label={tr('Out for delivery', 'خرج للتسليم')} value={order.outForDeliveryAt ? new Date(order.outForDeliveryAt).toLocaleString() : '—'} />
+          <Field label={tr('Delivered', 'تم التسليم')} value={order.deliveredAt ? new Date(order.deliveredAt).toLocaleString() : '—'} />
+        </dl>
       )}
 
       {tab === 'allocation' && (
-        <div className="space-y-3">
-          <Field label="Allocation status" value={order.allocationStatus ?? 'none'} />
-          <Field
-            label="Reserved rows"
-            value={order.reservations?.length ? String(order.reservations.length) : '0'}
-          />
-          <div className="flex flex-wrap gap-2">
-            <Button size="sm" variant="secondary" loading={mut.isPending} onClick={() => mut.mutate('allocate')}>
-              Allocate
-            </Button>
-            <Button size="sm" variant="danger" loading={mut.isPending} onClick={() => mut.mutate('release')}>
-              Release allocation
-            </Button>
+        <div className="ed-stack">
+          <dl className="ed-facts">
+            <Field label={tr('Allocation status', 'حالة التخصيص')} value={isArabicUi() ? (order.allocationStatus && order.allocationStatus !== 'none' ? statusLabel(order.allocationStatus, true) : 'لا يوجد') : order.allocationStatus ?? 'none'} />
+            <Field
+              label={tr('Reserved rows', 'الصفوف المحجوزة')}
+              value={order.reservations?.length ? String(order.reservations.length) : '0'}
+            />
+          </dl>
+          <div className="ed-row">
+            <Button size="sm" tone="info" icon="boxes" disabled={mut.isPending} onClick={() => mut.mutate('allocate')}>{tr('Allocate', 'تخصيص')}</Button>
+            <Button size="sm" variant="danger" icon="ban" disabled={mut.isPending} onClick={() => mut.mutate('release')}>{tr('Release allocation', 'إلغاء التخصيص')}</Button>
           </div>
           {order.reservations?.length ? (
-            <ul className="text-xs text-text-body">
+            <ul className="ed-rows">
               {order.reservations.map((r: OmsStockReservation) => (
-                <li key={r.id} className="font-mono">
-                  {r.productId.slice(0, 8)}… · qty {r.quantity} · {r.status}
+                <li key={r.id} className="ed-mono">
+                  {r.productId.slice(0, 8)}{tr('… · qty ', '… · الكمية ')}{r.quantity} · {r.status}
                 </li>
               ))}
             </ul>
@@ -215,28 +206,29 @@ export function OutboundOmsPanel({
       )}
 
       {tab === 'timeline' && (
-        <ul className="space-y-2 text-sm">
+        <ul className="ed-rows">
           {(order.timeline ?? []).length === 0 ? (
-            <li className="text-text-muted">No events yet.</li>
+            <li className="ed-help">{tr('No events yet.', 'لا توجد أحداث بعد.')}</li>
           ) : (
             order.timeline!.map((ev: OmsOrderEvent) => (
-              <li key={ev.id} className="rounded-lg border border-border-subtle px-3 py-2">
-                <div className="font-medium text-text-strong">{ev.eventType}</div>
-                <div className="text-xs text-text-muted">
-                  {new Date(ev.createdAt).toLocaleString()}
-                  {timelineActorLabel(ev) ? ` · ${timelineActorLabel(ev)}` : ''}
-                </div>
+              <li key={ev.id}>
+                <span className="ed-cell-stack">
+                  <span className="ed-cell-main">{ev.eventType}</span>
+                  <span className="ed-cell-sub">
+                    {new Date(ev.createdAt).toLocaleString()}
+                    {timelineActorLabel(ev) ? ` · ${timelineActorLabel(ev)}` : ''}
+                  </span>
+                </span>
               </li>
             ))
           )}
         </ul>
       )}
 
-      <div className="mt-4 flex flex-wrap gap-2 border-t border-border-subtle pt-4">
-        <Button size="sm" variant="secondary" loading={mut.isPending} onClick={() => mut.mutate('delivered')}>
-          Mark delivered
-        </Button>
+      <div className="ed-row">
+        <Button size="sm" tone="success" icon="circle-check" disabled={mut.isPending} onClick={() => mut.mutate('delivered')}>{tr('Mark delivered', 'تعليم كمُسلَّم')}</Button>
       </div>
-    </div>
+      </div>
+    </section>
   );
 }

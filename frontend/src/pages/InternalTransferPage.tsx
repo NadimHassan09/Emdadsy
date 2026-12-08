@@ -2,14 +2,14 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { FormEvent, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 
+import { Button as DsButton, Page, PageHead, relativeTime } from '@ds5';
+
 import { CompaniesApi } from '../api/companies';
 import { InventoryApi, LedgerRow } from '../api/inventory';
 import type { Location } from '../api/locations';
 import { ProductsApi, type ProductListQuery } from '../api/products';
 import { AdjustmentStockLocationPicker } from '../components/locations/AdjustmentStockLocationPicker';
-import { BarcodeScanIcon } from '../components/BarcodeScanIcon';
 import { BarcodeScanModal } from '../components/BarcodeScanModal';
-import { ADJUSTMENT_CANCEL_BUTTON_CLASS } from '../components/adjustments/adjustment-button-styles';
 import { Button } from '../components/Button';
 import { Combobox } from '../components/Combobox';
 import { Column, DataTable } from '../components/DataTable';
@@ -30,16 +30,17 @@ import {
 import { resolveLocationByScan } from '../lib/location-resolve';
 import { localizedLocationTypeLabel } from '../lib/ui-labels/locations';
 import { useWmsTranslation } from '../lib/ui-i18n';
+import { tr } from '../lib/ui-text';
 
 /** Subset of `LocationType` allowed for internal transfers (matches backend adjustment-stock types). */
 type TransferLocationTypeFilter = '' | 'internal' | 'fridge' | 'quarantine' | 'scrap';
 
-const TRANSFER_LOCATION_TYPE_OPTIONS: { value: TransferLocationTypeFilter; label: string }[] = [
-  { value: '', label: 'All types' },
-  { value: 'internal', label: 'Storage' },
-  { value: 'fridge', label: 'Fridge' },
-  { value: 'quarantine', label: 'Quarantine' },
-  { value: 'scrap', label: 'Scrap' },
+const transferLocationTypeOptions = (): { value: TransferLocationTypeFilter; label: string }[] => [
+  { value: '', label: tr('All types', 'كل الأنواع') },
+  { value: 'internal', label: tr('Storage', 'تخزين') },
+  { value: 'fridge', label: tr('Fridge', 'ثلاجة') },
+  { value: 'quarantine', label: tr('Quarantine', 'حجر') },
+  { value: 'scrap', label: tr('Scrap', 'تالف') },
 ];
 
 type ProductSearchCategory = 'name' | 'sku' | 'barcode';
@@ -105,17 +106,19 @@ export function InternalTransferPage() {
   const columns: Column<LedgerRow>[] = useMemo(
     () => [
       {
-        header: 'When',
-        accessor: (r) => new Date(r.createdAt).toLocaleString(),
+        header: tr('When', 'الوقت'),
+        accessor: (r) => (
+          <span title={new Date(r.createdAt).toLocaleString()}>{relativeTime(r.createdAt, isArabic)}</span>
+        ),
         width: '170px',
       },
       {
-        header: 'Client',
+        header: tr('Client', 'العميل'),
         accessor: (r) => r.company.name,
         width: '140px',
       },
       {
-        header: 'Product',
+        header: tr('Product', 'المنتج'),
         accessor: (r) => (
           <div>
             <div className="font-medium text-text-strong">{r.product.name}</div>
@@ -124,20 +127,20 @@ export function InternalTransferPage() {
         ),
       },
       {
-        header: 'Lot',
+        header: tr('Lot', 'الدفعة'),
         accessor: (r) => (
           <span className="font-mono text-xs text-text-body">{r.lot?.lotNumber ?? '—'}</span>
         ),
         width: '120px',
       },
       {
-        header: 'Qty',
-        accessor: (r) => <span className="font-mono text-text-body">{fmtLedgerQty(r.quantity)}</span>,
+        header: tr('Qty', 'الكمية'),
+        accessor: (r) => <span className="ed-num">{fmtLedgerQty(r.quantity)}</span>,
         width: '100px',
-        className: 'text-right',
+        className: 'text-end',
       },
       {
-        header: 'From → To',
+        header: tr('From → To', 'من ← إلى'),
         accessor: (r) => {
           const fromLoc = r.fromLocationId ? locationById.get(r.fromLocationId) : undefined;
           const toLoc = r.toLocationId ? locationById.get(r.toLocationId) : undefined;
@@ -158,38 +161,39 @@ export function InternalTransferPage() {
         width: '260px',
       },
       {
-        header: 'Ref',
+        header: tr('Ref', 'المرجع'),
         accessor: (r) => (
-          <Link to={`/inventory/ledger/transfer/${r.referenceId}`} className="text-brand-700 underline">
+          <Link to={`/inventory/ledger/transfer/${r.referenceId}`} className="ed-link">
             {r.referenceId.slice(0, 8)}...
           </Link>
         ),
         width: '120px',
       },
     ],
-    [locationById],
+    [locationById, isArabic],
   );
 
   return (
-    <div className="space-y-4">
+    <Page>
+      <PageHead
+        title={t('Internal transfer', 'نقل داخلي')}
+        actions={
+          warehouseId ? (
+            <DsButton variant="primary" icon="plus" onClick={() => setCreateOpen(true)}>
+              {t('Create Internal Transfer', 'إنشاء نقل داخلي')}
+            </DsButton>
+          ) : null
+        }
+      />
       {!warehouseId ? (
         <p className="text-sm text-text-body">{t('Resolve warehouse configuration first.', 'قم بحل إعدادات المستودع أولاً.')}</p>
       ) : (
         <DataTable
-          title={t('Internal transfer', 'نقل داخلي')}
-          actions={
-            <Button
-              variant="brand"
-              onClick={() => setCreateOpen(true)}
-            >
-              {t('Create Internal Transfer', 'إنشاء نقل داخلي')}
-            </Button>
-          }
           columns={columns}
           rows={transfers.data?.items ?? []}
           rowKey={(r) => `${r.id}:${r.createdAt}`}
           loading={transfers.isLoading}
-          empty="No internal transfers yet."
+          empty={tr('No internal transfers yet.', 'لا توجد عمليات نقل داخلي بعد.')}
         />
       )}
 
@@ -198,7 +202,7 @@ export function InternalTransferPage() {
         onClose={() => setCreateOpen(false)}
         warehouseId={warehouseId}
       />
-    </div>
+    </Page>
   );
 }
 
@@ -422,7 +426,7 @@ function CreateInternalTransferModal({
   const transferMut = useMutation({
     mutationFn: InventoryApi.internalTransfer,
     onSuccess: () => {
-      toast.success('Internal transfer recorded.');
+      toast.success(tr('Internal transfer recorded.', 'تم تسجيل النقل الداخلي.'));
       qc.invalidateQueries({ queryKey: QK.inventoryStock });
       qc.invalidateQueries({ queryKey: QK.inventoryStockByProduct });
       qc.invalidateQueries({ queryKey: QK.ledger });
@@ -443,21 +447,21 @@ function CreateInternalTransferModal({
     try {
       const hit = await resolveLocationByScan(warehouseId, trimmed);
       if (!hit) {
-        toast.error('No location matches this barcode.');
+        toast.error(tr('No location matches this barcode.', 'لا يوجد موقع يطابق هذا الباركود.'));
         return;
       }
       if (target === 'from') {
         setFromLocationId(hit.id);
         setSourceScan('');
-        toast.success(`Source: ${hit.fullPath || hit.name}`);
+        toast.success(tr(`Source: ${hit.fullPath || hit.name}`, `المصدر: ${hit.fullPath || hit.name}`));
       } else {
         setToLocationId(hit.id);
         setDestScan('');
-        toast.success(`Destination: ${hit.fullPath || hit.name}`);
+        toast.success(tr(`Destination: ${hit.fullPath || hit.name}`, `الوجهة: ${hit.fullPath || hit.name}`));
       }
       setLocCameraTarget(null);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Location scan failed.');
+      toast.error(err instanceof Error ? err.message : tr('Location scan failed.', 'فشل مسح الموقع.'));
     }
   }
 
@@ -468,19 +472,19 @@ function CreateInternalTransferModal({
 
     const qtyNum = Number(quantity);
     if (!Number.isFinite(qtyNum) || qtyNum <= 0) {
-      toast.error('Enter a positive quantity.');
+      toast.error(tr('Enter a positive quantity.', 'أدخل كمية موجبة.'));
       return;
     }
     if (fromLocationId === toLocationId) {
-      toast.error('Destination must differ from source.');
+      toast.error(tr('Destination must differ from source.', 'يجب أن تختلف الوجهة عن المصدر.'));
       return;
     }
     if (productMeta.trackingType === 'lot' && !lotId) {
-      toast.error('Select a lot for this product.');
+      toast.error(tr('Select a lot for this product.', 'اختر دفعة لهذا المنتج.'));
       return;
     }
     if (availableQty != null && qtyNum > availableQty) {
-      toast.error('Quantity exceeds available stock at the source location.');
+      toast.error(tr('Quantity exceeds available stock at the source location.', 'الكمية تتجاوز المخزون المتاح في موقع المصدر.'));
       return;
     }
 
@@ -507,18 +511,17 @@ function CreateInternalTransferModal({
       <Modal
         open={open}
         onClose={() => !transferMut.isPending && onClose()}
-        title="Create internal transfer"
+        title={tr('Create internal transfer', 'إنشاء نقل داخلي')}
         widthClass="max-w-3xl"
         footer={
           <>
             <Button
               type="button"
-              variant="danger"
-              className={ADJUSTMENT_CANCEL_BUTTON_CLASS}
+              variant="secondary"
               onClick={onClose}
               disabled={transferMut.isPending}
             >
-              Cancel
+              {tr('Cancel', 'إلغاء')}
             </Button>
             <Button
               type="submit"
@@ -527,7 +530,7 @@ function CreateInternalTransferModal({
               loading={transferMut.isPending}
               disabled={!formReady}
             >
-              Create transfer
+              {tr('Create transfer', 'إنشاء النقل')}
             </Button>
           </>
         }
@@ -535,64 +538,62 @@ function CreateInternalTransferModal({
         <form
           id="internal-transfer-form"
           onSubmit={submit}
-          className="max-h-[calc(100vh-220px)] space-y-4 overflow-y-auto pr-1"
+          className="max-h-[calc(100vh-220px)] space-y-4 overflow-y-auto pe-1"
         >
           <Combobox
-            label="Client (optional)"
+            label={tr('Client (optional)', 'العميل (اختياري)')}
             value={companyId}
             onChange={(v) => {
               setCompanyId(v);
               setProductId('');
             }}
             options={[
-              { value: '', label: 'All clients' },
+              { value: '', label: tr('All clients', 'كل العملاء') },
               ...(companies.data ?? []).map((c) => ({ value: c.id, label: c.name })),
             ]}
-            placeholder={companies.isLoading ? 'Loading...' : 'All clients'}
+            placeholder={companies.isLoading ? tr('Loading...', 'جارٍ التحميل...') : tr('All clients', 'كل العملاء')}
             clearable
           />
 
           <div className="space-y-2 border-t border-border-subtle pt-4">
             <div className="text-xs font-semibold uppercase tracking-wide text-text-muted">
-              Find product
+              {tr('Find product', 'البحث عن منتج')}
             </div>
             <div className="grid w-full grid-cols-1 items-end gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(8.75rem,11rem)_auto]">
               <TextField
-                label="Search"
+                label={tr('Search', 'بحث')}
                 value={productSearch}
                 onChange={(e) => setProductSearch(e.target.value)}
-                placeholder="Contains…"
+                placeholder={tr('Contains…', 'يحتوي على…')}
                 className={`min-w-0 ${productSearchCategory !== 'name' ? 'font-mono' : ''}`}
               />
               <SelectField
-                label="Search by"
+                label={tr('Search by', 'البحث حسب')}
                 name="internalTransferProductSearchCategory"
                 value={productSearchCategory}
                 onChange={(e) =>
                   setProductSearchCategory(e.target.value as ProductSearchCategory)
                 }
                 options={[
-                  { value: 'name', label: 'Product name' },
+                  { value: 'name', label: tr('Product name', 'اسم المنتج') },
                   { value: 'sku', label: 'SKU' },
-                  { value: 'barcode', label: 'Barcode' },
+                  { value: 'barcode', label: tr('Barcode', 'الباركود') },
                 ]}
                 className="min-w-0 w-full"
               />
-              <Button
-                type="button"
-                variant="secondary"
-                className="h-[34px] w-full shrink-0 px-2.5 sm:w-auto"
-                title="Scan a barcode with the device camera"
-                aria-label="Scan barcode"
+              <DsButton
+                icon="scan"
+                tone="info"
+                className="w-full shrink-0 sm:w-auto"
+                title={tr('Scan a barcode with the device camera', 'امسح الباركود بكاميرا الجهاز')}
+                aria-label={tr('Scan barcode', 'مسح الباركود')}
                 onClick={() => setScanOpen(true)}
-              >
-                <BarcodeScanIcon className="h-5 w-5" />
-              </Button>
+              />
             </div>
           </div>
 
           <Combobox
-            label="Product"
+            label={tr('Product', 'المنتج')}
             required
             value={productId}
             onChange={setProductId}
@@ -601,52 +602,52 @@ function CreateInternalTransferModal({
               label: `${p.sku} - ${p.name}`,
               hint: p.company?.name ?? undefined,
             }))}
-            placeholder={products.isLoading ? 'Loading...' : 'Select product...'}
-            emptyMessage="No products match the filters."
+            placeholder={products.isLoading ? tr('Loading...', 'جارٍ التحميل...') : tr('Select product...', 'اختر منتجاً...')}
+            emptyMessage={tr('No products match the filters.', 'لا توجد منتجات تطابق المرشحات.')}
           />
 
           {productMeta?.trackingType === 'lot' ? (
             <Combobox
-              label="Lot"
+              label={tr('Lot', 'الدفعة')}
               required
               value={lotId}
               onChange={setLotId}
               options={lotOptionsWithStock.map((lot) => ({
                 value: lot.id,
                 label: lot.lotNumber,
-                hint: lot.expiryDate ? `Exp ${lot.expiryDate.slice(0, 10)}` : undefined,
+                hint: lot.expiryDate ? tr(`Exp ${lot.expiryDate.slice(0, 10)}`, `تنتهي ${lot.expiryDate.slice(0, 10)}`) : undefined,
               }))}
-              placeholder={stockByProduct.isPending ? 'Loading stock...' : 'Select lot...'}
+              placeholder={stockByProduct.isPending ? tr('Loading stock...', 'جارٍ تحميل المخزون...') : tr('Select lot...', 'اختر دفعة...')}
               disabled={!productId || stockByProduct.isPending}
               emptyMessage={
                 stockByProduct.isPending
-                  ? 'Loading stock...'
-                  : 'No lots with on-hand stock in eligible locations.'
+                  ? tr('Loading stock...', 'جارٍ تحميل المخزون...')
+                  : tr('No lots with on-hand stock in eligible locations.', 'لا توجد دفعات بمخزون فعلي في المواقع المؤهلة.')
               }
             />
           ) : null}
 
           <div className="grid gap-3 md:grid-cols-2">
             <SelectField
-              label="Source location type"
+              label={tr('Source location type', 'نوع موقع المصدر')}
               name="internalTransferSourceType"
               value={sourceTypeFilter}
               onChange={(e) => setSourceTypeFilter(e.target.value as TransferLocationTypeFilter)}
-              options={TRANSFER_LOCATION_TYPE_OPTIONS}
+              options={transferLocationTypeOptions()}
             />
             <SelectField
-              label="Destination location type"
+              label={tr('Destination location type', 'نوع موقع الوجهة')}
               name="internalTransferDestType"
               value={destTypeFilter}
               onChange={(e) => setDestTypeFilter(e.target.value as TransferLocationTypeFilter)}
-              options={TRANSFER_LOCATION_TYPE_OPTIONS}
+              options={transferLocationTypeOptions()}
             />
           </div>
 
           <div className="grid gap-3 md:grid-cols-2">
             <div className="space-y-2">
               <Combobox
-                label="Source location"
+                label={tr('Source location', 'موقع المصدر')}
                 required
                 value={fromLocationId}
                 onChange={setFromLocationId}
@@ -658,36 +659,36 @@ function CreateInternalTransferModal({
                 }))}
                 placeholder={
                   !productId
-                    ? 'Select product...'
+                    ? tr('Select product...', 'اختر منتجاً...')
                     : lotTracked && !lotId
-                      ? 'Select lot first...'
+                      ? tr('Select lot first...', 'اختر الدفعة أولاً...')
                       : stockByProduct.isPending
-                        ? 'Loading stock...'
-                        : 'Where stock is now...'
+                        ? tr('Loading stock...', 'جارٍ تحميل المخزون...')
+                        : tr('Where stock is now...', 'مكان المخزون الحالي...')
                 }
                 emptyMessage={
                   lotTracked && !lotId
-                    ? 'Select a lot first.'
+                    ? tr('Select a lot first.', 'اختر دفعة أولاً.')
                     : sourceTypeFilter
-                      ? 'No on-hand stock in an eligible bin for this type filter.'
-                      : 'No on-hand stock in an eligible bin for this product.'
+                      ? tr('No on-hand stock in an eligible bin for this type filter.', 'لا يوجد مخزون في خانة مؤهلة لهذا النوع.')
+                      : tr('No on-hand stock in an eligible bin for this product.', 'لا يوجد مخزون في خانة مؤهلة لهذا المنتج.')
                 }
               />
               <WedgeScanField
-                label="Scan source location"
+                label={tr('Scan source location', 'مسح موقع المصدر')}
                 value={sourceScan}
                 onChange={setSourceScan}
                 onScan={(code) => void applyLocationScan('from', code)}
                 onCameraClick={() => setLocCameraTarget('from')}
-                placeholder="Location barcode + Enter"
+                placeholder={tr('Location barcode + Enter', 'باركود الموقع + Enter')}
                 autoFocus={false}
                 disabled={!warehouseId}
-                hint="Gun / keyboard wedge sets the source bin."
+                hint={tr('Gun / keyboard wedge sets the source bin.', 'قارئ الباركود يحدد خانة المصدر.')}
               />
             </div>
             <div className="space-y-2">
               <AdjustmentStockLocationPicker
-                label="Destination location"
+                label={tr('Destination location', 'موقع الوجهة')}
                 required
                 warehouseId={warehouseId}
                 value={toLocationId}
@@ -696,27 +697,27 @@ function CreateInternalTransferModal({
                 excludeId={fromLocationId}
                 disabled={!warehouseId || !fromLocationId}
                 placeholder={
-                  !fromLocationId ? 'Pick source first...' : 'Search destination bin...'
+                  !fromLocationId ? tr('Pick source first...', 'اختر المصدر أولاً...') : tr('Search destination bin...', 'ابحث عن خانة الوجهة...')
                 }
-                emptyMessage="No matching destination bins. Try another search or type filter."
+                emptyMessage={tr('No matching destination bins. Try another search or type filter.', 'لا توجد خانات وجهة مطابقة. جرّب بحثاً أو نوعاً آخر.')}
               />
               <WedgeScanField
-                label="Scan destination location"
+                label={tr('Scan destination location', 'مسح موقع الوجهة')}
                 value={destScan}
                 onChange={setDestScan}
                 onScan={(code) => void applyLocationScan('to', code)}
                 onCameraClick={() => setLocCameraTarget('to')}
-                placeholder="Location barcode + Enter"
+                placeholder={tr('Location barcode + Enter', 'باركود الموقع + Enter')}
                 autoFocus={false}
                 disabled={!warehouseId}
-                hint="Gun / keyboard wedge sets the destination bin."
+                hint={tr('Gun / keyboard wedge sets the destination bin.', 'قارئ الباركود يحدد خانة الوجهة.')}
               />
             </div>
           </div>
 
           {fromLocationId && productId && (!lotTracked || !!lotId) ? (
-            <div className="rounded-md border border-border bg-surface-card-muted px-3 py-2 text-xs text-text-body">
-              <span className="font-medium text-text-body">Available at source:</span>{' '}
+            <div className="ed-summary-line">
+              <span className="font-medium text-text-body">{tr('Available at source:', 'المتاح في المصدر:')}</span>{' '}
               {stockByProduct.isPending ? (
                 <span className="text-text-muted">...</span>
               ) : availableQty != null ? (
@@ -728,7 +729,7 @@ function CreateInternalTransferModal({
           ) : null}
 
           <TextField
-            label="Quantity to transfer"
+            label={tr('Quantity to transfer', 'الكمية المراد نقلها')}
             type="number"
             min={0.0001}
             step={0.0001}

@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { isArabicUi } from '../../lib/ui-text';
 
 /** One line of a scan session: green when recorded, amber for a warning, red when it failed. */
 export type ScanResultItem = {
@@ -28,7 +29,7 @@ const TONE: Record<ScanResultItem['status'], { row: string; icon: string }> = {
 /** M2-06: every code scanned in this window, newest first, instead of only the last one. */
 export function ScanResultList({
   items,
-  isArabic = false,
+  isArabic = isArabicUi(),
   emptyText,
 }: {
   items: ScanResultItem[];

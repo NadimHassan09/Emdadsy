@@ -64,7 +64,7 @@ export function ClientOrderLinesTable({
       ) : (
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
-            <thead className="bg-surface-card-muted text-[10px] font-bold uppercase tracking-[0.06em] text-text-muted">
+            <thead className="bg-surface-card-muted text-xs font-medium text-text-muted">
               <tr>
                 <th className="px-3 py-2 text-start">{productHeader}</th>
                 <th className="px-3 py-2 text-start w-[160px]">{quantityHeader}</th>

@@ -174,28 +174,28 @@ export function BillingOnDemandInvoicePage() {
             {charged.length} order(s) charged, {preview.items.length - charged.length} listed for information only.
           </p>
           <div className="overflow-x-auto">
-            <table className="w-full text-sm">
+            <table className="ed-table ed-table-legacy">
               <thead>
-                <tr className="border-b border-border text-left text-xs uppercase text-text-muted">
-                  <th className="px-3 py-2">Type</th>
-                  <th className="px-3 py-2">Order</th>
-                  <th className="px-3 py-2">Status</th>
-                  <th className="px-3 py-2 text-right">Lines</th>
-                  <th className="px-3 py-2 text-right">kg</th>
-                  <th className="px-3 py-2 text-right">Fulfillment</th>
-                  <th className="px-3 py-2 text-right">Shipping</th>
+                <tr>
+                  <th>Type</th>
+                  <th>Order</th>
+                  <th>Status</th>
+                  <th className="ed-right ed-num">Lines</th>
+                  <th className="ed-right ed-num">kg</th>
+                  <th className="ed-right ed-num">Fulfillment</th>
+                  <th className="ed-right ed-num">Shipping</th>
                 </tr>
               </thead>
               <tbody>
                 {preview.items.map((i) => (
                   <tr key={`${i.orderKind}-${i.orderId}`} className={`border-b border-border/60 ${i.charged ? '' : 'text-text-muted'}`}>
-                    <td className="px-3 py-2">{i.orderKind}</td>
-                    <td className="px-3 py-2 font-mono">{i.orderNumber}</td>
-                    <td className="px-3 py-2">{i.orderStatus.replace(/_/g, ' ')}</td>
-                    <td className="px-3 py-2 text-right">{i.linesCount}</td>
-                    <td className="px-3 py-2 text-right">{Number(i.weightKg).toFixed(2)}</td>
-                    <td className="px-3 py-2 text-right">{i.charged ? money(i.fulfillmentFee) : '—'}</td>
-                    <td className="px-3 py-2 text-right">
+                    <td>{i.orderKind}</td>
+                    <td className="font-mono">{i.orderNumber}</td>
+                    <td>{i.orderStatus.replace(/_/g, ' ')}</td>
+                    <td className="ed-right ed-num">{i.linesCount}</td>
+                    <td className="ed-right ed-num">{Number(i.weightKg).toFixed(2)}</td>
+                    <td className="ed-right ed-num">{i.charged ? money(i.fulfillmentFee) : '—'}</td>
+                    <td className="ed-right ed-num">
                       {i.charged && Number(i.shippingFee) > 0 ? (i.shippingFeeAlreadySettled ? `${money(i.shippingFee)} (already deducted)` : money(i.shippingFee)) : '—'}
                     </td>
                   </tr>

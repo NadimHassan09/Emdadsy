@@ -1,4 +1,4 @@
-import { useMutation, useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, keepPreviousData } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 
@@ -87,13 +87,14 @@ export function SettlementsPage() {
   const setCompanyId = (v: string) => applyPatch({ companyId: v, page: 1 });
   const setPage = (v: number) => applyPatch({ page: v });
 
-  const [createOpen, setCreateOpen] = useState(false);
+  // The dashboard's "New settlement" quick action opens the create sheet (?create=1).
+  const [createOpen, setCreateOpen] = useState(() => canWrite && search.get('create') === '1');
   const [newCompanyId, setNewCompanyId] = useState('');
   const [periodFrom, setPeriodFrom] = useState('');
   const [periodTo, setPeriodTo] = useState('');
 
   const params = { status: status || undefined, companyId: companyId || undefined, page, limit: PAGE_SIZE };
-  const list = useQuery({ queryKey: ['finance', 'settlements', params], queryFn: () => SettlementsApi.list(params) });
+  const list = useQuery({ placeholderData: keepPreviousData, queryKey: ['finance', 'settlements', params], queryFn: () => SettlementsApi.list(params) });
   const companiesQuery = useQuery({ queryKey: ['companies', 'settlements'], queryFn: () => CompaniesApi.list() });
   const companies = companiesQuery.data ?? [];
 

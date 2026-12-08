@@ -1,5 +1,5 @@
 import { useState, type ReactElement, type FormEvent } from 'react';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient, keepPreviousData } from '@tanstack/react-query';
 import { Alert, Badge, Button, Card, Input, Modal, Skeleton } from '@ds';
 
 import { isClientArabic } from '../lib/client-ui-language';
@@ -63,13 +63,13 @@ export function ClientFinancesPage(): ReactElement {
   });
 
   // 3. Payouts Query
-  const { data: payoutsData, isLoading: payoutsLoading } = useQuery({
+  const { data: payoutsData, isLoading: payoutsLoading } = useQuery({ placeholderData: keepPreviousData,
     queryKey: ['client', 'finances', 'payouts', { page: payoutsPage }],
     queryFn: () => ClientFinancesService.getPayouts({ page: payoutsPage, limit: 20 }),
   });
 
   // 4. COD Query
-  const { data: codData, isLoading: codLoading } = useQuery({
+  const { data: codData, isLoading: codLoading } = useQuery({ placeholderData: keepPreviousData,
     queryKey: ['client', 'finances', 'cod', { search: codSearch, status: codStatus, page: codPage }],
     queryFn: () =>
       ClientFinancesService.getCod({
@@ -192,7 +192,7 @@ export function ClientFinancesPage(): ReactElement {
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {/* Available Balance */}
           <Card padding="md" className="border-emerald-200/60 bg-emerald-50/20 dark:border-emerald-900/40">
-            <p className="text-[11px] font-bold uppercase tracking-wider text-emerald-800 dark:text-emerald-400">
+            <p className="text-xs font-boldr text-emerald-800 dark:text-emerald-400">
               {t('Available Balance', 'الرصيد المتاح للسحب', isAr)}
             </p>
             <p className="mt-2 text-2xl font-bold tabular-nums text-emerald-600 dark:text-emerald-400">
@@ -205,7 +205,7 @@ export function ClientFinancesPage(): ReactElement {
 
           {/* Pending COD */}
           <Card padding="md" className="border-amber-200/60 bg-amber-50/20 dark:border-amber-900/40">
-            <p className="text-[11px] font-bold uppercase tracking-wider text-amber-800 dark:text-amber-400">
+            <p className="text-xs font-boldr text-amber-800 dark:text-amber-400">
               {t('Pending / Held COD', 'مبالغ COD قيد التحصيل', isAr)}
             </p>
             <p className="mt-2 text-2xl font-bold tabular-nums text-amber-600 dark:text-amber-400">
@@ -218,7 +218,7 @@ export function ClientFinancesPage(): ReactElement {
 
           {/* Reserved in Payouts */}
           <Card padding="md">
-            <p className="text-[11px] font-bold uppercase tracking-wider text-text-muted">
+            <p className="text-xs font-boldr text-text-muted">
               {t('Reserved in Payouts', 'محجوز في طلبات السحب', isAr)}
             </p>
             <p className="mt-2 text-2xl font-bold tabular-nums text-text-strong">
@@ -231,7 +231,7 @@ export function ClientFinancesPage(): ReactElement {
 
           {/* Total Current Ledger Balance */}
           <Card padding="md">
-            <p className="text-[11px] font-bold uppercase tracking-wider text-text-muted">
+            <p className="text-xs font-boldr text-text-muted">
               {t('Total Account Balance', 'إجمالي الرصيد الجاري', isAr)}
             </p>
             <p className="mt-2 text-2xl font-bold tabular-nums text-brand-600 dark:text-brand-400">
@@ -245,8 +245,8 @@ export function ClientFinancesPage(): ReactElement {
       ) : null}
 
       {/* Sub-Navigation Tabs */}
-      <div className="border-b border-border-subtle">
-        <nav className="flex space-x-6 rtl:space-x-reverse" aria-label="Tabs">
+      <div>
+        <nav className="ed-tabs" aria-label="Tabs">
           {[
             { id: 'statement', labelEn: 'Account Statement', labelAr: 'كشف الحساب الحركي' },
             { id: 'payouts', labelEn: 'Payout Requests', labelAr: 'طلبات السحب والتحويلات' },
@@ -257,11 +257,9 @@ export function ClientFinancesPage(): ReactElement {
               <button
                 key={tab.id}
                 onClick={() => setActiveTab(tab.id as any)}
-                className={`border-b-2 py-3 px-1 text-sm font-semibold transition-colors ${
-                  isCurrent
-                    ? 'border-brand-600 text-brand-600 dark:border-brand-400 dark:text-brand-400'
-                    : 'border-transparent text-text-muted hover:border-neutral-300 hover:text-text-strong'
-                }`}
+                type="button"
+                aria-pressed={isCurrent}
+                className="ed-tab"
               >
                 {t(tab.labelEn, tab.labelAr, isAr)}
               </button>
@@ -396,7 +394,7 @@ export function ClientFinancesPage(): ReactElement {
           <Card padding="none" className="overflow-hidden">
             <div className="overflow-x-auto">
               <table className="w-full text-left text-sm rtl:text-right">
-                <thead className="border-b border-border-subtle bg-neutral-50 text-[11px] font-bold uppercase tracking-wider text-text-muted dark:bg-neutral-900/50">
+                <thead className="border-b border-border-subtle bg-neutral-50 text-xs font-boldr text-text-muted dark:bg-neutral-900/50">
                   <tr>
                     <th className="px-4 py-3">{t('Transaction #', 'رقم الحركة', isAr)}</th>
                     <th className="px-4 py-3">{t('Date', 'التاريخ', isAr)}</th>
@@ -470,7 +468,7 @@ export function ClientFinancesPage(): ReactElement {
                 <button
                   disabled={statementPage <= 1}
                   onClick={() => setStatementPage((p) => Math.max(1, p - 1))}
-                  className="rounded px-3 py-1 text-xs font-semibold text-text-strong hover:bg-neutral-100 disabled:opacity-40"
+                  className="ed-btn ed-btn-sm"
                 >
                   {t('Previous', 'السابق', isAr)}
                 </button>
@@ -480,7 +478,7 @@ export function ClientFinancesPage(): ReactElement {
                 <button
                   disabled={statementPage >= txnsData.totalPages}
                   onClick={() => setStatementPage((p) => Math.min(txnsData.totalPages, p + 1))}
-                  className="rounded px-3 py-1 text-xs font-semibold text-text-strong hover:bg-neutral-100 disabled:opacity-40"
+                  className="ed-btn ed-btn-sm"
                 >
                   {t('Next', 'التالي', isAr)}
                 </button>
@@ -496,7 +494,7 @@ export function ClientFinancesPage(): ReactElement {
           <Card padding="none" className="overflow-hidden">
             <div className="overflow-x-auto">
               <table className="w-full text-left text-sm rtl:text-right">
-                <thead className="border-b border-border-subtle bg-neutral-50 text-[11px] font-bold uppercase tracking-wider text-text-muted dark:bg-neutral-900/50">
+                <thead className="border-b border-border-subtle bg-neutral-50 text-xs font-boldr text-text-muted dark:bg-neutral-900/50">
                   <tr>
                     <th className="px-4 py-3">{t('Payout #', 'رقم الطلب', isAr)}</th>
                     <th className="px-4 py-3">{t('Date Requested', 'تاريخ الطلب', isAr)}</th>
@@ -579,7 +577,7 @@ export function ClientFinancesPage(): ReactElement {
                 <button
                   disabled={payoutsPage <= 1}
                   onClick={() => setPayoutsPage((p) => Math.max(1, p - 1))}
-                  className="rounded px-3 py-1 text-xs font-semibold text-text-strong hover:bg-neutral-100 disabled:opacity-40"
+                  className="ed-btn ed-btn-sm"
                 >
                   {t('Previous', 'السابق', isAr)}
                 </button>
@@ -589,7 +587,7 @@ export function ClientFinancesPage(): ReactElement {
                 <button
                   disabled={payoutsPage >= payoutsData.totalPages}
                   onClick={() => setPayoutsPage((p) => Math.min(payoutsData.totalPages, p + 1))}
-                  className="rounded px-3 py-1 text-xs font-semibold text-text-strong hover:bg-neutral-100 disabled:opacity-40"
+                  className="ed-btn ed-btn-sm"
                 >
                   {t('Next', 'التالي', isAr)}
                 </button>
@@ -639,7 +637,7 @@ export function ClientFinancesPage(): ReactElement {
           <Card padding="none" className="overflow-hidden">
             <div className="overflow-x-auto">
               <table className="w-full text-left text-sm rtl:text-right">
-                <thead className="border-b border-border-subtle bg-neutral-50 text-[11px] font-bold uppercase tracking-wider text-text-muted dark:bg-neutral-900/50">
+                <thead className="border-b border-border-subtle bg-neutral-50 text-xs font-boldr text-text-muted dark:bg-neutral-900/50">
                   <tr>
                     <th className="px-4 py-3">{t('Order #', 'رقم الطلب', isAr)}</th>
                     <th className="px-4 py-3 text-right rtl:text-left">{t('COD Amount', 'مبلغ التحصيل', isAr)}</th>
@@ -735,7 +733,7 @@ export function ClientFinancesPage(): ReactElement {
                 <button
                   disabled={codPage <= 1}
                   onClick={() => setCodPage((p) => Math.max(1, p - 1))}
-                  className="rounded px-3 py-1 text-xs font-semibold text-text-strong hover:bg-neutral-100 disabled:opacity-40"
+                  className="ed-btn ed-btn-sm"
                 >
                   {t('Previous', 'السابق', isAr)}
                 </button>
@@ -745,7 +743,7 @@ export function ClientFinancesPage(): ReactElement {
                 <button
                   disabled={codPage >= codData.totalPages}
                   onClick={() => setCodPage((p) => Math.min(codData.totalPages, p + 1))}
-                  className="rounded px-3 py-1 text-xs font-semibold text-text-strong hover:bg-neutral-100 disabled:opacity-40"
+                  className="ed-btn ed-btn-sm"
                 >
                   {t('Next', 'التالي', isAr)}
                 </button>
