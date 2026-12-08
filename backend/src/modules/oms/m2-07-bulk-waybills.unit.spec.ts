@@ -179,9 +179,11 @@ function order(id: string, over: Record<string, unknown> = {}) {
   };
 }
 
-async function onePagePdf(): Promise<Buffer> {
+// Stand-in for Chromium: one PDF page per label section of the HTML it is given (min. one page).
+async function labelPagesPdf(html = ''): Promise<Buffer> {
   const doc = await PDFDocument.create();
-  doc.addPage([283, 425]);
+  const labels = (html.match(/<section class="label /g) ?? []).length;
+  for (let i = 0; i < Math.max(labels, 1); i++) doc.addPage([283, 425]);
   return Buffer.from(await doc.save());
 }
 
@@ -209,7 +211,7 @@ function build(orders: ReturnType<typeof order>[]) {
     },
     shippingOriginAddress: { findUnique: jest.fn().mockResolvedValue(null) },
   };
-  const pdf = { renderHtml: jest.fn(async () => onePagePdf()) };
+  const pdf = { logo: '', renderHtml: jest.fn(async (html: string) => labelPagesPdf(html)) };
   return { service: new OmsWaybillService(prisma as never, pdf as never), pdf };
 }
 
@@ -229,7 +231,9 @@ describe('M2-07 — bulk PDF', () => {
     const result = await service.generateCombinedWaybillPdf(['m2', 'p1', 'c1', 'x1', 'c2', 'm1', 'other'], user);
     expect(result.count).toBe(3);
     expect((await PDFDocument.load(result.buffer)).getPageCount()).toBe(3);
-    expect(pdf.renderHtml).toHaveBeenCalledTimes(3);
+    // One Chromium print for the whole selection (was one per label): 3 label sections in it.
+    expect(pdf.renderHtml).toHaveBeenCalledTimes(1);
+    expect(((pdf.renderHtml.mock.calls[0] as unknown as [string])[0].match(/<section class="label /g) ?? []).length).toBe(3);
     expect(result.printedOrderNumbers).toEqual(['M2', 'C1', 'M1']);
     expect(result.skipped).toEqual([
       { orderId: 'p1', orderNumber: 'P1', reason: 'not_ready_to_ship' },

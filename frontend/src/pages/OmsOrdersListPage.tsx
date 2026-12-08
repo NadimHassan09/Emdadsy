@@ -62,6 +62,7 @@ import {
   canPrintWaybill,
   mergeSkipCounts,
   planWaybills,
+  waybillCutWarning,
   waybillDownloadMessage,
 } from '../lib/oms-waybill-selection';
 import { isOmsAdminCancellableStatus, isOmsAdminSingleCancellableStatus } from '../lib/oms-order-cancel';
@@ -1203,6 +1204,8 @@ export function OmsOrdersListPage() {
           isArabic,
         ),
       );
+      const cut = waybillCutWarning(result, isArabic);
+      if (cut) toast.error(cut); // the longest-lasting toast: part of the selection was not printed
     } catch (e) {
       toast.error(
         e instanceof Error
