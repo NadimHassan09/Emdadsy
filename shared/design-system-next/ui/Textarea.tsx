@@ -71,7 +71,7 @@ export const Textarea = forwardRef<HTMLTextAreaElement, TextareaProps>(
               disabled && 'bg-surface-sunken opacity-70 cursor-not-allowed',
               className,
             )}
-            style={{ borderRadius: 'var(--radius-input)' }}
+            style={{ borderRadius: 'var(--radius-textarea, 12px)' }}
             {...rest}
           />
         )}

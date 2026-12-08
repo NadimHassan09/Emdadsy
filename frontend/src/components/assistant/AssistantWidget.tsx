@@ -14,6 +14,7 @@ import {
   type Size,
   type WidgetMode,
 } from '../../lib/assistant-widget';
+import { Icon, IconButton } from '@ds5';
 import { AssistantChatPanel, assistantText } from './AssistantChatPanel';
 
 function viewportSize(): Size {
@@ -130,7 +131,7 @@ function AssistantWidgetInner({ isArabic, userId }: { isArabic: boolean; userId:
         aria-label={tx.title}
         title={tx.title}
         style={style}
-        className="fixed z-[60] flex cursor-grab items-center justify-center rounded-full bg-cta text-xl text-white shadow-lg active:cursor-grabbing"
+        className="ed-assist-bubble ed-scope"
         onPointerDown={onDown}
         onPointerMove={onMove}
         onPointerUp={(e) => {
@@ -144,7 +145,7 @@ function AssistantWidgetInner({ isArabic, userId }: { isArabic: boolean; userId:
           }
         }}
       >
-        <span aria-hidden="true">✦</span>
+        <Icon name="sparkles" size={18} />
       </button>
     );
   }
@@ -155,35 +156,32 @@ function AssistantWidgetInner({ isArabic, userId }: { isArabic: boolean; userId:
       role="dialog"
       aria-label={tx.title}
       style={{ ...style, touchAction: 'auto' }}
-      className="fixed z-[60] flex flex-col overflow-hidden rounded-xl border border-border bg-surface-card text-text-body shadow-2xl"
+      className="ed-assist ed-scope"
     >
       <header
         data-testid="assistant-header"
         style={{ touchAction: 'none' }}
-        className="flex cursor-grab items-center justify-between bg-surface-card-muted px-3 py-2 active:cursor-grabbing"
+        className="ed-assist-head"
         onPointerDown={onDown}
         onPointerMove={onMove}
         onPointerUp={(e) => void finishPress(e, false)}
         onPointerCancel={(e) => void finishPress(e, true)}
       >
-        <span className="text-sm font-semibold text-text-strong">{tx.title}</span>
-        <span className="flex gap-1" onPointerDown={(e) => e.stopPropagation()}>
-          <button
-            type="button"
-            className="rounded px-2 py-1 hover:bg-surface-hover"
-            aria-label={mode === 'maximized' ? (isArabic ? 'استعادة الحجم' : 'Restore size') : isArabic ? 'تكبير' : 'Maximise'}
+        <span className="ed-assist-mark" aria-hidden="true">
+          <Icon name="sparkles" />
+        </span>
+        <span className="ed-assist-title">
+          <b>{tx.title}</b>
+          <span>{tx.subtitle}</span>
+        </span>
+        <span style={{ display: 'flex', gap: 2 }} onPointerDown={(e) => e.stopPropagation()}>
+          <IconButton
+            size="sm"
+            icon={mode === 'maximized' ? 'minimize' : 'maximize'}
+            label={mode === 'maximized' ? (isArabic ? 'استعادة الحجم' : 'Restore size') : isArabic ? 'تكبير' : 'Maximise'}
             onClick={() => setMode(mode === 'maximized' ? 'open' : 'maximized')}
-          >
-            {mode === 'maximized' ? '❐' : '▢'}
-          </button>
-          <button
-            type="button"
-            className="rounded px-2 py-1 hover:bg-surface-hover"
-            aria-label={isArabic ? 'تصغير' : 'Minimise'}
-            onClick={() => setMode('minimized')}
-          >
-            –
-          </button>
+          />
+          <IconButton size="sm" icon="minus" label={isArabic ? 'تصغير' : 'Minimise'} onClick={() => setMode('minimized')} />
         </span>
       </header>
       <AssistantChatPanel isArabic={isArabic} />

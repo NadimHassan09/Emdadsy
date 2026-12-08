@@ -241,8 +241,8 @@ export function StatusFilter({
         onChange={(e) => onChange(e.target.value)}
         disabled={disabled}
         className={cn(
-          'h-8 w-full bg-surface-panel border border-border-strong rounded-lg text-sm',
-          'ps-3 pe-9 text-sm text-text-strong',
+          'h-9 w-full bg-surface-panel border border-border-strong rounded-lg text-sm',
+          'ps-4 pe-9 text-sm text-text-strong',
           'appearance-none',
           'transition-colors duration-fast',
           'focus:border-brand-600 focus:shadow-focus focus:outline-none',

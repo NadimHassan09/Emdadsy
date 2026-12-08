@@ -34,6 +34,7 @@ test.describe('M10 part B draft builder (browser)', () => {
     const order = await availableOrder(page);
     await loginAdmin(page);
     await page.goto('/finance/settlements');
+    await page.getByTestId('settlement-new-open').click(); // v5: the create form opens in a side sheet
     await page.getByTestId('settlement-new-company').selectOption(ACME_ID);
     await page.getByTestId('settlement-build').click();
     await expect(page).toHaveURL(/\/finance\/settlements\/[0-9a-f-]{36}$/);
@@ -62,6 +63,7 @@ test.describe('M10 part B draft builder (browser)', () => {
     const order = await availableOrder(page);
     await loginAdmin(page);
     await page.goto('/finance/settlements');
+    await page.getByTestId('settlement-new-open').click(); // v5: the create form opens in a side sheet
     await page.getByTestId('settlement-new-company').selectOption(ACME_ID);
     await page.getByTestId('settlement-create').click();
     await expect(page).toHaveURL(/\/finance\/settlements\/[0-9a-f-]{36}$/);

@@ -131,6 +131,7 @@ export async function setAvailableOnCodPage(page: Page, codId: string) {
 /** "Build from eligible items" for the client; returns the new draft's id. */
 export async function buildSettlement(page: Page, w: World): Promise<string> {
   await page.goto('/finance/settlements');
+  await page.getByTestId('settlement-new-open').click(); // v5: the create form opens in a side sheet
   await page.getByTestId('settlement-new-company').selectOption(w.companyId);
   await page.getByTestId('settlement-build').click();
   await expect(page).toHaveURL(/\/finance\/settlements\/[0-9a-f-]{36}$/);

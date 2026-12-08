@@ -15,31 +15,21 @@ export interface ListPageHeaderProps extends Omit<HTMLAttributes<HTMLDivElement>
 }
 
 export function ListPageHeader({
-  icon,
+  icon: _icon,
   title,
   subtitle,
   actions,
   className,
   ...rest
 }: ListPageHeaderProps) {
+  // Emdad v5 page head: title + one-line subtitle, actions on the end side; no icon chip.
   return (
-    <div
-      className={cn(
-        'flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between',
-        className,
-      )}
-      {...rest}
-    >
-      <div className="flex min-w-0 items-center gap-3">
-        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-50 dark:bg-white/5">
-          <i className={`fa-solid ${icon} text-brand-600 dark:text-brand-400`} aria-hidden="true" />
-        </div>
-        <div className="min-w-0">
-          <h1 className="truncate text-xl font-bold text-text-strong">{title}</h1>
-          {subtitle ? <p className="truncate text-xs text-text-muted">{subtitle}</p> : null}
-        </div>
+    <div className={cn('ed-page-head', className)} {...rest}>
+      <div className="min-w-0">
+        <h1 className="ed-page-title">{title}</h1>
+        {subtitle ? <p className="ed-page-sub">{subtitle}</p> : null}
       </div>
-      {actions ? <div className="flex flex-wrap items-center gap-2">{actions}</div> : null}
+      {actions ? <div className="ed-page-actions">{actions}</div> : null}
     </div>
   );
 }

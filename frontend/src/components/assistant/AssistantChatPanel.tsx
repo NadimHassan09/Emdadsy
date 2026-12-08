@@ -1,8 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Sparkles, User as UserIcon } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 
-import { Button, Spinner } from '@ds';
+import { Button, Icon, IconButton } from '@ds5';
 
 import { useAuth } from '../../auth/AuthContext';
 import { AiReportsApi, type ReportOutputFormat } from '../../api/ai-reports';
@@ -20,6 +19,7 @@ export function assistantText(isArabic: boolean) {
   return isArabic
     ? {
         title: 'إمداد الذكي',
+        subtitle: 'اسأل عن الطلبات أو المخزون أو التقارير',
         placeholder: 'اكتب سؤالك...',
         send: 'إرسال',
         newChat: 'محادثة جديدة',
@@ -41,6 +41,7 @@ export function assistantText(isArabic: boolean) {
       }
     : {
         title: 'Emdad AI',
+        subtitle: 'Ask about orders, stock or reports',
         placeholder: 'Type your question...',
         send: 'Send',
         newChat: 'New chat',
@@ -98,12 +99,12 @@ export function DraftCard({
   });
 
   return (
-    <div className="mt-2 rounded-lg border border-border bg-surface-card-muted p-3 text-xs" data-testid="assistant-draft">
-      <div className="font-semibold text-text-strong">{summary.title}</div>
-      <div className="mt-1 text-text-body">
+    <div className="ed-assist-draft" data-testid="assistant-draft">
+      <b>{summary.title}</b>
+      <div>
         {tx.tables}: {summary.tables.length}
         {summary.tables.map((t, i) => (
-          <div key={i} className="ms-2">
+          <div key={i} style={{ paddingInlineStart: 8 }}>
             {t.title}
             {t.columns.length ? ` — ${tx.columns}: ${t.columns.join(', ')}` : ''}
           </div>
@@ -112,9 +113,9 @@ export function DraftCard({
           {tx.charts}: {summary.chartCount}
         </div>
       </div>
-      <div className="mt-2 flex items-center gap-2" role="radiogroup" aria-label={tx.format}>
+      <div className="ed-assist-formats" role="radiogroup" aria-label={tx.format}>
         {FORMATS.map((f) => (
-          <label key={f} className="flex items-center gap-1">
+          <label key={f}>
             <input
               type="radio"
               name={`assistant-format-${sessionId}`}
@@ -126,22 +127,25 @@ export function DraftCard({
           </label>
         ))}
       </div>
-      <div className="mt-1 text-text-muted">{tx.reportNote}</div>
+      <p>{tx.reportNote}</p>
       {error ? (
-        <div role="alert" className="mt-1 text-danger-600">
+        <div role="alert" className="ed-assist-error">
           {error}
         </div>
       ) : null}
-      <Button
-        className="mt-2"
-        size="sm"
-        variant="primary"
-        loading={confirm.isPending}
-        onClick={() => confirm.mutate()}
-        aria-label={tx.confirm}
-      >
-        {confirm.isPending ? tx.confirming : tx.confirm}
-      </Button>
+      <div>
+        <Button
+          size="sm"
+          variant="primary"
+          icon="download"
+          disabled={confirm.isPending}
+          aria-busy={confirm.isPending}
+          onClick={() => confirm.mutate()}
+          aria-label={tx.confirm}
+        >
+          {confirm.isPending ? tx.confirming : tx.confirm}
+        </Button>
+      </div>
     </div>
   );
 }
@@ -150,20 +154,25 @@ function Avatar({ role, initials }: { role: 'user' | 'assistant'; initials: stri
   return (
     <span
       data-testid={role === 'user' ? 'avatar-user' : 'avatar-assistant'}
+      data-role={role}
       aria-hidden="true"
-      className={
-        'flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[11px] font-semibold ' +
-        (role === 'user' ? 'bg-surface-sunken text-text-strong' : 'bg-cta text-white')
-      }
+      className="ed-assist-avatar"
     >
-      {role === 'assistant' ? (
-        <Sparkles size={15} />
-      ) : initials ? (
-        initials
-      ) : (
-        <UserIcon size={15} />
-      )}
+      {role === 'assistant' ? <Icon name="sparkles" /> : initials ? initials : <Icon name="user" />}
     </span>
+  );
+}
+
+function Thinking({ label }: { label: string }) {
+  return (
+    <div className="ed-assist-status" role="status">
+      <span className="ed-assist-dots" aria-hidden="true">
+        <i />
+        <i />
+        <i />
+      </span>
+      {label}
+    </div>
   );
 }
 
@@ -236,14 +245,15 @@ export function AssistantChatPanel({ isArabic }: { isArabic: boolean }) {
   };
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col" dir={isArabic ? 'rtl' : 'ltr'}>
-      <div className="flex gap-2 border-b border-border-subtle px-3 py-2">
-        <Button size="sm" variant="secondary" onClick={newChat} aria-label={tx.newChat}>
+    <div style={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0 }} dir={isArabic ? 'rtl' : 'ltr'}>
+      <div className="ed-assist-tools">
+        <Button size="sm" icon="plus" onClick={newChat} aria-label={tx.newChat}>
           {tx.newChat}
         </Button>
         <Button
           size="sm"
           variant="ghost"
+          icon="clock"
           onClick={() => setShowHistory((v) => !v)}
           aria-label={tx.history}
           aria-expanded={showHistory}
@@ -253,50 +263,56 @@ export function AssistantChatPanel({ isArabic }: { isArabic: boolean }) {
       </div>
 
       {showHistory ? (
-        <ul className="min-h-0 flex-1 overflow-y-auto p-2 text-xs" aria-label={tx.history}>
-          {history.isLoading ? <Spinner label={tx.thinking} /> : null}
-          {history.isError ? <li role="alert">{tx.errHistory}</li> : null}
-          {history.data && history.data.length === 0 ? <li className="p-2">{tx.noHistory}</li> : null}
+        <ul className="ed-assist-history" aria-label={tx.history}>
+          {history.isLoading ? (
+            <li>
+              <Thinking label={tx.thinking} />
+            </li>
+          ) : null}
+          {history.isError ? (
+            <li role="alert" className="ed-assist-error">
+              {tx.errHistory}
+            </li>
+          ) : null}
+          {history.data && history.data.length === 0 ? <li className="ed-menu-empty">{tx.noHistory}</li> : null}
           {(history.data ?? []).map((c) => (
             <li key={c.id}>
-              <button
-                type="button"
-                className="w-full rounded px-2 py-1.5 text-start hover:bg-surface-hover"
-                onClick={() => void openChat(c.id)}
-              >
-                {c.title || new Date(c.updatedAt).toLocaleString()}
+              <button type="button" className="ed-menu-item" onClick={() => void openChat(c.id)}>
+                <Icon name="clock" />
+                <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                  {c.title || new Date(c.updatedAt).toLocaleString()}
+                </span>
               </button>
             </li>
           ))}
         </ul>
       ) : (
-        <div className="min-h-0 flex-1 space-y-2 overflow-y-auto p-3 text-sm" aria-live="polite">
-          {items.length === 0 ? <div className="text-text-muted">{tx.empty}</div> : null}
+        <div className="ed-assist-body" aria-live="polite">
+          {items.length === 0 ? (
+            <div className="ed-assist-empty">
+              <span className="ed-assist-mark" aria-hidden="true">
+                <Icon name="sparkles" size={18} />
+              </span>
+              {tx.empty}
+            </div>
+          ) : null}
           {items.map((m, i) => (
             <div
               key={i}
               data-testid={m.role === 'user' ? 'row-user' : 'row-assistant'}
-              className={'flex items-end gap-2 ' + (m.role === 'user' ? 'flex-row-reverse' : 'flex-row')}
+              data-role={m.role === 'user' ? 'user' : 'assistant'}
+              className="ed-assist-row"
             >
               <Avatar role={m.role === 'user' ? 'user' : 'assistant'} initials={initials} />
-              <div
-                className={
-                  'max-w-[85%] min-w-0 rounded-lg px-3 py-2 ' +
-                  (m.role === 'user' ? 'whitespace-pre-wrap bg-cta text-white' : 'bg-surface-sunken text-text-strong')
-                }
-              >
+              <div className={m.role === 'user' ? 'ed-assist-msg' : 'ed-assist-msg ed-assist-md'}>
                 {m.role === 'user' ? <span dir="auto">{m.content}</span> : <AssistantMarkdown text={m.content} />}
               </div>
             </div>
           ))}
           {draft && sessionId ? <DraftCard key={sessionId + draft.title} draft={draft} sessionId={sessionId} isArabic={isArabic} /> : null}
-          {send.isPending ? (
-            <div className="flex items-center gap-2 text-text-muted">
-              <Spinner size="sm" label={tx.thinking} /> {tx.thinking}
-            </div>
-          ) : null}
+          {send.isPending ? <Thinking label={tx.thinking} /> : null}
           {error ? (
-            <div role="alert" className="text-danger-600">
+            <div role="alert" className="ed-assist-error">
               {error}
             </div>
           ) : null}
@@ -305,23 +321,28 @@ export function AssistantChatPanel({ isArabic }: { isArabic: boolean }) {
       )}
 
       <form
-        className="flex gap-2 border-t border-border-subtle p-2"
+        className="ed-assist-form"
         onSubmit={(e) => {
           e.preventDefault();
           submit();
         }}
       >
         <input
-          className="min-w-0 flex-1 rounded-md border border-border-strong bg-surface-panel px-2 py-1.5 text-sm"
+          className="ed-input"
           value={input}
           onChange={(e) => setInput(e.target.value)}
           placeholder={tx.placeholder}
           aria-label={tx.placeholder}
           maxLength={4000}
+          dir="auto"
         />
-        <Button type="submit" size="md" variant="primary" disabled={!input.trim() || send.isPending} aria-label={tx.send}>
-          {tx.send}
-        </Button>
+        <IconButton
+          type="submit"
+          primary
+          icon="send-horizontal"
+          label={tx.send}
+          disabled={!input.trim() || send.isPending}
+        />
       </form>
     </div>
   );

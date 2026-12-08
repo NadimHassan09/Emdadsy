@@ -9,6 +9,8 @@ export default defineConfig({
     alias: {
       // M1-01b: the movement panel imports the design system; shared/ has no node_modules either, so React
       // and React Query are pinned to this app's copies (same as vite.config.ts).
+      '@ds5': fileURLToPath(new URL('../shared/ds5/index.ts', import.meta.url)),
+      'lucide-react': pathResolve('./node_modules/lucide-react'),
       '@ds': fileURLToPath(new URL('../shared/design-system-next/ui/index.ts', import.meta.url)),
       react: pathResolve('./node_modules/react'),
       'react-dom': pathResolve('./node_modules/react-dom'),

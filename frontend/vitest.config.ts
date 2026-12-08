@@ -10,6 +10,8 @@ export default defineConfig({
     // shared/ has no node_modules: resolve its dependency from this app.
     alias: {
       // Same aliases as vite.config.ts, so components can be rendered in DOM tests.
+      '@ds5': local('../shared/ds5/index.ts'),
+      'lucide-react': local('./node_modules/lucide-react'),
       '@ds': local('../shared/design-system-next/ui/index.ts'),
       '@emdad/wms-task-execution': local('./src/vendor/wms-task-execution/index.ts'),
       react: local('./node_modules/react'),

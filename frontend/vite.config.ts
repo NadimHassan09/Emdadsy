@@ -75,6 +75,9 @@ export default defineConfig(({ mode }) => {
         new NodeURL('./src/vendor/wms-task-execution/index.ts', import.meta.url),
       ),
       /** Shared WMS design-system primitive barrel — see shared/design-system-next/ui. */
+      /** Emdad v5 design system (shared by both portals). */
+      '@ds5': fileURLToPath(new NodeURL('../shared/ds5/index.ts', import.meta.url)),
+      'lucide-react': pathResolve('./node_modules/lucide-react'),
       '@ds': fileURLToPath(
         new NodeURL('../shared/design-system-next/ui/index.ts', import.meta.url),
       ),
