@@ -6,6 +6,7 @@ import {
   phoneFromStoredValue,
 } from '../../../shared/lib/recipient-contact';
 import type { OmsOrderDetail } from '../api/oms';
+import { omsCommercialStatusLabel } from './oms-commercial-status';
 
 /** M2-03: WhatsApp message for the order recipient, in the client's own wording. */
 
@@ -23,7 +24,8 @@ export type WhatsAppOrderInput = Pick<
   | 'addressLine2'
   | 'destinationAddress'
   | 'lines'
->;
+> &
+  Partial<Pick<OmsOrderDetail, 'orderNumber' | 'status' | 'trackingNumber'>>;
 
 export type WhatsAppLinkResult =
   | { ok: true; url: string; message: string }
@@ -88,7 +90,50 @@ export function buildWhatsAppLink(o: WhatsAppOrderInput): WhatsAppLinkResult {
   const digits = waDigits(phone, o.shippingPhoneCountry);
   if (!digits) return { ok: false, reason: 'invalid' };
   const message = buildWhatsAppMessage(o);
-  return { ok: true, url: `https://wa.me/${digits}?text=${encodeURIComponent(message)}`, message };
+  return { ok: true, url: buildWhatsAppUrl(digits, message), message };
+}
+
+/** The wa.me link for already-validated digits and the (possibly edited) text. */
+export function buildWhatsAppUrl(digits: string, text: string): string {
+  return `https://wa.me/${digits}?text=${encodeURIComponent(text)}`;
+}
+
+/** wa.me digits for the order's phone, or null when there is no valid number. */
+export function whatsAppDigitsForOrder(o: WhatsAppOrderInput): string | null {
+  const phone = clean(o.recipientPhone);
+  return phone ? waDigits(phone, o.shippingPhoneCountry) : null;
+}
+
+export type WhatsAppInsertOption = { key: 'orderNumber' | 'status' | 'tracking' | 'recipient'; label: string; line: string };
+
+/** "Insert" chips: only the values this order actually has. */
+export function whatsAppInsertOptions(o: WhatsAppOrderInput, isArabic: boolean): WhatsAppInsertOption[] {
+  const t = (en: string, ar: string) => (isArabic ? ar : en);
+  const out: WhatsAppInsertOption[] = [];
+  const orderNumber = clean(o.orderNumber);
+  if (orderNumber) {
+    out.push({ key: 'orderNumber', label: t('Order number', 'رقم الطلب'), line: `${t('Order number', 'رقم الطلب')}: ${orderNumber}` });
+  }
+  const status = clean(o.status);
+  if (status) {
+    const s = omsCommercialStatusLabel(status, isArabic);
+    out.push({ key: 'status', label: t('Status', 'الحالة'), line: `${t('Status', 'الحالة')}: ${s}` });
+  }
+  const tracking = clean(o.trackingNumber);
+  if (tracking) {
+    out.push({ key: 'tracking', label: t('Tracking number', 'رقم التتبع'), line: `${t('Tracking number', 'رقم التتبع')}: ${tracking}` });
+  }
+  const name = clean(o.recipientName);
+  if (name) {
+    out.push({ key: 'recipient', label: t('Recipient name', 'اسم المستلم'), line: `${t('Recipient name', 'اسم المستلم')}: ${name}` });
+  }
+  return out;
+}
+
+/** Append a line to the text on its own row (no blank line when the text is empty or already ends in a newline). */
+export function appendWhatsAppLine(text: string, line: string): string {
+  if (!text) return line;
+  return text.endsWith('\n') ? `${text}${line}` : `${text}\n${line}`;
 }
 
 export type WhatsAppButtonProps = {
