@@ -121,6 +121,15 @@ function clientListItem(item: Record<string, unknown>): Record<string, unknown> 
   return next;
 }
 
+/**
+ * FIN-0052 / R-010: the client sees COD only for orders that were delivered. COD records made by the
+ * old system before delivery (D-124: old data is converted later, never deleted, D-002) are not shown
+ * or counted. Delivered = a delivery time is recorded, or the order is Delivered now.
+ */
+export const DELIVERED_ORDER_WHERE: Prisma.OmsOrderWhereInput = {
+  OR: [{ deliveredAt: { not: null } }, { status: 'delivered' }],
+};
+
 function matchesPortalCodFilter(
   portalStatus: string | null | undefined,
   filter?: string,
@@ -627,6 +636,7 @@ export class ClientOmsOrdersService {
               ? {
                   omsOrder: {
                     paymentMethod: 'COD',
+                    ...DELIVERED_ORDER_WHERE,
                     createdAt,
                     ...(query.storeChannel?.trim()
                       ? {
@@ -641,6 +651,7 @@ export class ClientOmsOrdersService {
               : {
                   omsOrder: {
                     paymentMethod: 'COD',
+                    ...DELIVERED_ORDER_WHERE,
                     ...(query.storeChannel?.trim()
                       ? {
                           storeChannel: {

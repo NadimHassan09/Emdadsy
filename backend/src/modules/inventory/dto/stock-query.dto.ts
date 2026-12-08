@@ -49,6 +49,15 @@ export class StockQueryDto extends PaginationDto {
   @IsIn(Object.values(StockStatus))
   status?: StockStatus;
 
+  /**
+   * Owner report (2026-12-07): the In stock / Low stock / Out of stock cards filter the whole list on
+   * the server (available > 5 / 1-5 / 0 or less), not only the rows on the current page.
+   */
+  @EmptyToUndefined()
+  @IsOptional()
+  @IsIn(['in_stock', 'low_stock', 'out_of_stock'])
+  stockLevel?: 'in_stock' | 'low_stock' | 'out_of_stock';
+
   /** Matches product name or SKU (case-insensitive substring). */
   @EmptyToUndefined()
   @IsOptional()

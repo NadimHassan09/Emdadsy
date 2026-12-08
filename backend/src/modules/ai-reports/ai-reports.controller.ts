@@ -45,7 +45,7 @@ import { SttService } from './stt/stt.service';
 
 import type { Response } from 'express';
 
-const REPORT_ALLOWED_ROLES = new Set<UserRole>([
+export const REPORT_ALLOWED_ROLES = new Set<UserRole>([
   UserRole.super_admin,
   UserRole.wh_manager,
   UserRole.finance,
@@ -54,7 +54,7 @@ const REPORT_ALLOWED_ROLES = new Set<UserRole>([
 ]);
 
 @Injectable()
-class AiReportsRoleGuard implements CanActivate {
+export class AiReportsRoleGuard implements CanActivate {
   canActivate(context: ExecutionContext): boolean {
     const req = context.switchToHttp().getRequest<{ user?: AuthPrincipal }>();
     const role = req.user?.role;

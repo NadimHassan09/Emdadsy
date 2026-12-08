@@ -119,8 +119,8 @@ export function ClientShipmentMovementPanel({ order }: Props): ReactElement {
             variant="warning"
             title={
               isArabic
-                ? 'الناقل لم يُرجع هذه الشحنة. الإلغاء غير مؤكد، وما زالت مرتبطة بهذا الطلب.'
-                : 'The carrier did not return this shipment. Cancellation is not confirmed, and the current assignment stays in place.'
+                ? 'لم تُرجَع هذه الشحنة بعد. الإلغاء غير مؤكد، وما زالت مرتبطة بهذا الطلب.'
+                : 'This shipment has not come back yet. Cancellation is not confirmed, and it stays linked to this order.'
             }
           >
             <Alert.Action variant="warning" onClick={() => void refetch()}>

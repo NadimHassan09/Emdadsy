@@ -6,6 +6,7 @@ import { QK } from '../../constants/query-keys';
 import {
   movementEventLabel,
   movementRawCarrierText,
+  type MovementEntrySelection,
   movementSourceLabel,
   movementStaffComment,
 } from '../../lib/oms-movement-entry';
@@ -201,8 +202,8 @@ export function OmsShipmentMovementPanel({ order }: Props): ReactElement {
   // M1-01b (D-127): the server says whether this user may add a staff entry to this order now.
   const canAddEntry = Boolean(data?.canAddEntry) && (data?.staffLabels?.length ?? 0) > 0;
   const addEntryMut = useMutation({
-    mutationFn: (input: { labelKey: string; comment: string }) =>
-      OmsApi.addMovementEntry(order.id, input.labelKey, input.comment),
+    mutationFn: (input: { selection: MovementEntrySelection; comment: string }) =>
+      OmsApi.addMovementEntry(order.id, input.selection, input.comment),
     onSuccess: () => {
       toast.success(isArabic ? 'تمت إضافة الحركة' : 'Movement entry added');
       setAddEntryOpen(false);
@@ -423,7 +424,7 @@ export function OmsShipmentMovementPanel({ order }: Props): ReactElement {
           busy={addEntryMut.isPending}
           isArabic={isArabic}
           onClose={() => setAddEntryOpen(false)}
-          onConfirm={(labelKey, comment) => addEntryMut.mutate({ labelKey, comment })}
+          onConfirm={(selection, comment) => addEntryMut.mutate({ selection, comment })}
         />
       ) : null}
     </section>

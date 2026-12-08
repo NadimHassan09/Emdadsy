@@ -85,6 +85,10 @@ export type StatementRow = {
   /** In the statement's audience sign. */
   net: string;
   reason: string | null;
+  /** Owner request (2026-12-07): display only, from the source order. */
+  recipient?: string | null;
+  products?: string | null;
+  orderStatus?: string | null;
   carrierCost?: string | null;
   margin?: string | null;
   flags?: LineFlag[];

@@ -3,6 +3,7 @@ import {
   Controller,
   Get,
   Header,
+  HttpCode,
   Param,
   Patch,
   Post,
@@ -25,6 +26,7 @@ import {
 } from './dto/oms-return.dto';
 import {
   ListOmsReturnsQueryDto,
+  OmsReturnsExportDto,
   OmsReturnsService,
 } from './oms-returns.service';
 
@@ -48,6 +50,23 @@ export class OmsReturnsController {
     @Query() query: ListOmsReturnsQueryDto,
     @Query('format') format: string | undefined,
     @Res() res: Response,
+  ) {
+    return this.sendExport(user, query, format, res);
+  }
+
+  /** Owner 2026-12-07: same export with the ticked returns (`ids`) in the body. */
+  @Post('export')
+  @HttpCode(200)
+  @Header('Cache-Control', 'no-store')
+  async exportPost(@CurrentUser() user: AuthPrincipal, @Body() dto: OmsReturnsExportDto, @Res() res: Response) {
+    return this.sendExport(user, dto, dto.format, res);
+  }
+
+  private async sendExport(
+    user: AuthPrincipal,
+    query: OmsReturnsExportDto,
+    format: string | undefined,
+    res: Response,
   ) {
     if (String(format ?? 'xlsx').toLowerCase() === 'csv') {
       const result = await this.returns.exportCsv(user, query);

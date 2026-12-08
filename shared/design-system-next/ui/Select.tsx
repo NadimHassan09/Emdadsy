@@ -28,9 +28,9 @@ export interface SelectProps
 }
 
 const SIZE_STYLES: Record<Size, string> = {
-  sm: 'h-7 text-xs',
-  md: 'h-8 text-sm',
-  lg: 'h-9 text-sm',
+  sm: 'h-8 text-[13px]',
+  md: 'h-9 text-sm',
+  lg: 'h-10 text-sm',
 };
 
 /**
@@ -78,13 +78,13 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(function Select
           disabled={disabled}
           required={required}
           className={cn(
-            'block w-full bg-surface-panel border rounded-lg ps-3 pe-9 text-text-strong',
+            'block w-full bg-surface-panel border rounded-lg ps-4 pe-9 text-text-strong',
             'transition-colors duration-fast ease-standard',
             'appearance-none',
             'bg-no-repeat bg-[length:1rem_1rem]',
             // chevron — uses currentColor neutral-500 (legible on both themes)
             "bg-[url(\"data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='%2394a3b8'><path d='M5.293 7.293a1 1 0 011.414 0L10 10.586l3.293-3.293a1 1 0 111.414 1.414l-4 4a1 1 0 01-1.414 0l-4-4a1 1 0 010-1.414z'/></svg>\")]",
-            'bg-[position:right_0.75rem_center] rtl:bg-[position:left_0.75rem_center]',
+            'bg-[position:right_0.875rem_center] rtl:bg-[position:left_0.875rem_center]',
             'focus:outline-none',
             error
               ? 'border-danger-400 focus:border-danger-500 focus:shadow-focus-danger'

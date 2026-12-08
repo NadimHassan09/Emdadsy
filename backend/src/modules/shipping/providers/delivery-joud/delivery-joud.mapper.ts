@@ -50,20 +50,49 @@ export function matchJoudArea(
     if (byName) return byName;
   }
 
-  const terms = [destination.city, destination.neighborhood, destination.governorate, destination.address]
-    .filter((s): s is string => Boolean(s && s.trim()))
-    .map((s) => normalizeArabicCompare(s));
+  // Exact matching only: never guess from a partial name (e.g. the first area that merely contains "دمشق").
+  const city = fold(destination.city);
+  const governorate = fold(destination.governorate);
+  const district = fold(destination.neighborhood);
+  const cityNames = [city, governorate].filter(Boolean);
 
-  for (const term of terms) {
-    if (!term) continue;
-    const match = areas.find((a) => {
-      const name = normalizeArabicCompare(joudAreaName(a));
-      return name && (name.includes(term) || term.includes(name));
-    });
-    if (match) return match;
+  const rows = areas.map((area) => {
+    const full = fold(joudAreaName(area));
+    const parts = full
+      .split(/\s*[-–—،,/]\s*/)
+      .map((p) => p.trim())
+      .filter(Boolean);
+    return { area, full, parts };
+  });
+  const unique = (found: typeof rows): JoudArea | null => (found.length === 1 ? found[0].area : null);
+
+  if (district) {
+    // "<city> - <district>" rows: both the city part and the district part must match exactly.
+    const byCityAndDistrict = rows.filter(
+      (r) =>
+        r.parts.length >= 2 &&
+        r.parts[r.parts.length - 1] === district &&
+        cityNames.includes(r.parts[0]),
+    );
+    const hit = unique(byCityAndDistrict);
+    if (hit) return hit;
+    if (byCityAndDistrict.length > 1) return null;
+    // A row named exactly after the district (no city prefix).
+    const byDistrictName = unique(rows.filter((r) => r.full === district));
+    if (byDistrictName) return byDistrictName;
   }
 
-  return areas.length === 1 ? areas[0] : null;
+  // A whole-city row named exactly like the city (or the governorate).
+  for (const name of cityNames) {
+    const hit = unique(rows.filter((r) => r.full === name));
+    if (hit) return hit;
+  }
+
+  return null;
+}
+
+function fold(value?: string | null): string {
+  return value ? normalizeArabicCompare(value) : '';
 }
 
 export function formatPhoneForJoud(

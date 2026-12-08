@@ -23,7 +23,7 @@ const CHECKS: Record<OrderScanAction, Check> = {
     ar: 'ليس بانتظار الاعتماد.',
   },
   ready: {
-    allowed: ['processing'],
+    allowed: ['processing', 'ready_to_ship'],
     already: ['ready_to_ship'],
     en: 'is not waiting to be marked ready to ship.',
     ar: 'ليس بانتظار تأكيد الجاهزية للشحن.',
@@ -32,6 +32,9 @@ const CHECKS: Record<OrderScanAction, Check> = {
   delivered: { allowed: OUT_FOR_DELIVERY, already: ['delivered'], en: 'is not out for delivery.', ar: 'ليس خارجًا للتسليم.' },
   failed: { allowed: OUT_FOR_DELIVERY, en: 'is not out for delivery.', ar: 'ليس خارجًا للتسليم.' },
 };
+
+/** Warehouse-order statuses that mean "waiting for shipping confirmation" (the Ready scan applies). */
+export const READY_SCAN_OUTBOUND_WAITING: readonly string[] = ['waiting_for_shipping_details', 'waiting_for_shipping_method'];
 
 async function findOrder(code: string): Promise<{ order?: OmsOrderListItem; ambiguous?: boolean }> {
   for (const attempt of waybillScanAttempts(code)) {
@@ -59,9 +62,24 @@ export async function orderReviewLookup(
     if (ambiguous) return { ok: false, message: t(`${code} matches more than one order.`, `الرمز ${code} يطابق أكثر من طلب.`) };
     if (!order) return { ok: false, message: t(`No order found for ${code}.`, `لا يوجد طلب للرمز ${code}.`) };
     const check = CHECKS[kind];
-    const noChange = !!check.already?.includes(order.status);
-    if (!noChange && !check.allowed.includes(order.status)) {
-      return { ok: false, message: `${order.orderNumber} ${t(check.en, check.ar)}` };
+    const outboundStatus = order.linkedOutboundOrder?.status ?? null;
+    let noChange: boolean;
+    if (kind === 'ready') {
+      // Owner report (2026-12-07): an order waiting for shipping confirmation already shows the OMS
+      // status Ready to ship (the outbound waits for shipping details), so the warehouse order's status
+      // decides: waiting -> it is marked ready; already ready -> no change. The server checks again.
+      noChange = outboundStatus === 'ready_to_ship' && order.status === 'ready_to_ship';
+      const waiting =
+        (order.status === 'processing' || order.status === 'ready_to_ship') &&
+        (outboundStatus === null || READY_SCAN_OUTBOUND_WAITING.includes(outboundStatus));
+      if (!noChange && !waiting) {
+        return { ok: false, message: `${order.orderNumber} ${t(check.en, check.ar)}` };
+      }
+    } else {
+      noChange = !!check.already?.includes(order.status);
+      if (!noChange && !check.allowed.includes(order.status)) {
+        return { ok: false, message: `${order.orderNumber} ${t(check.en, check.ar)}` };
+      }
     }
     return {
       ok: true,

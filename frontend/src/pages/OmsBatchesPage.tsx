@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 
@@ -8,6 +8,7 @@ import { AdminListPageShell } from '../components/AdminListPageShell';
 import { DataTable, type Column } from '../components/DataTable';
 import { OmsStatusBadge } from '../components/oms/OmsStatusBadge';
 import { QK } from '../constants/query-keys';
+import { useFilters } from '../hooks/useFilters';
 import { omsOperationalStageLabel } from '../lib/oms-operational-stage';
 
 function useArabic() {
@@ -39,12 +40,16 @@ function stageLabel(batch: OmsBatchSummary, isArabic: boolean) {
   return '—';
 }
 
+const BATCH_FILTERS = { search: '', statusFilter: '' };
+
 export function OmsBatchesPage() {
   const isArabic = useArabic();
   const navigate = useNavigate();
-  const [search, setSearch] = useState('');
-  const [applied, setApplied] = useState('');
-  const [statusFilter, setStatusFilter] = useState('');
+  // Search and status card stay until "Reset filters" (list -> batch -> back).
+  const { draftFilters, appliedFilters, setDraft, applyFilters, applyPatch, resetFilters } = useFilters(BATCH_FILTERS);
+  const search = draftFilters.search;
+  const applied = appliedFilters.search.trim();
+  const statusFilter = appliedFilters.statusFilter;
   const query = useQuery({
     queryKey: [...QK.omsBatches, applied],
     queryFn: () => OmsApi.listBatches(applied),
@@ -176,24 +181,32 @@ export function OmsBatchesPage() {
         <StatusCardNav
           items={statusItems}
           value={statusFilter}
-          onChange={(val) => setStatusFilter(val)}
+          onChange={(val) => applyPatch({ statusFilter: val })}
         />
       </div>
       <form
         className="mb-3 flex gap-2"
         onSubmit={(event) => {
           event.preventDefault();
-          setApplied(search.trim());
+          applyFilters();
         }}
       >
         <input
           value={search}
-          onChange={(event) => setSearch(event.target.value)}
+          onChange={(event) => setDraft({ search: event.target.value })}
           placeholder={isArabic ? 'بحث برقم المجموعة أو الاسم' : 'Search by batch number or name'}
           className="w-full max-w-md rounded-lg border border-border-subtle px-3 py-2 text-sm"
         />
         <button type="submit" className="rounded-lg border border-border-subtle px-3 py-2 text-sm font-semibold">
           {isArabic ? 'بحث' : 'Search'}
+        </button>
+        <button
+          type="button"
+          data-testid="reset-filters"
+          onClick={resetFilters}
+          className="rounded-lg border border-border-subtle px-3 py-2 text-sm font-semibold"
+        >
+          {isArabic ? 'إعادة تعيين الفلاتر' : 'Reset filters'}
         </button>
       </form>
       <DataTable

@@ -20,11 +20,15 @@ import { CreateProductDto } from './dto/create-product.dto';
 import { ListProductsQueryDto } from './dto/list-products-query.dto';
 import { UpdateProductDto } from './dto/update-product.dto';
 import { parseExportFormat } from '../../common/utils/tabular-export.util';
+import { ProductLabelService } from './product-label.service';
 import { ProductsService } from './products.service';
 
 @Controller('products')
 export class ProductsController {
-  constructor(private readonly products: ProductsService) {}
+  constructor(
+    private readonly products: ProductsService,
+    private readonly labels: ProductLabelService,
+  ) {}
 
   @Post()
   @UseGuards(InternalAdminGuard)
@@ -105,6 +109,22 @@ export class ProductsController {
     @Param('id', ParseUuidLoosePipe) id: string,
   ) {
     return this.products.listLotsForProduct(id, user);
+  }
+
+  /** Product identification label (PDF, 10 x 15 cm). Optional `lotId` prints a lot label. */
+  @Get(':id/label')
+  async label(
+    @CurrentUser() user: AuthPrincipal,
+    @Param('id', ParseUuidLoosePipe) id: string,
+    @Res() res: Response,
+    @Query('lotId') lotId?: string,
+  ) {
+    const { buffer, filename } = await this.labels.renderLabel(id, user, lotId?.trim() || undefined);
+    res.setHeader('Cache-Control', 'no-store');
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+    res.setHeader('Content-Length', buffer.length);
+    res.end(buffer);
   }
 
   @Patch(':id')

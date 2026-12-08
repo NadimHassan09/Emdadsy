@@ -117,6 +117,30 @@ export function orderCarrierCost(rows: CarrierCostRow[]): { usd: string | null; 
   return { usd: total.toFixed(2), missing: null };
 }
 
+/**
+ * D-138 (A2.1): an order that was shipped more than once (the first parcel came back) owes the
+ * carrier for every attempt. The total is the sum over ALL its shipments, active and superseded. Each
+ * currency is summed on its own (never USD + SYP); the USD equivalent total is the same sum as
+ * `orderCarrierCost` (each shipment converted at its own admin rate).
+ */
+export function orderCarrierCostTotals(rows: CarrierCostRow[]): {
+  usd: string | null;
+  missing: CarrierCostMissing | null;
+  byCurrency: Record<string, string>;
+  shipments: number;
+} {
+  const total = orderCarrierCost(rows);
+  const sums = new Map<string, Prisma.Decimal>();
+  for (const r of rows) {
+    const c = effectiveCarrierCost(r);
+    if (c.originalAmount == null || c.originalCurrency == null) continue;
+    sums.set(c.originalCurrency, (sums.get(c.originalCurrency) ?? new Prisma.Decimal(0)).plus(c.originalAmount));
+  }
+  const byCurrency: Record<string, string> = {};
+  for (const [cur, v] of sums) byCurrency[cur] = v.toFixed(2);
+  return { usd: total.usd, missing: total.missing, byCurrency, shipments: rows.length };
+}
+
 export type ShippingMargin = { feeUsd: string; costUsd: string | null; margin: string | null; loss: boolean };
 
 /** FIN-0038: admin only. No carrier cost means no margin (never a margin equal to the fee). */

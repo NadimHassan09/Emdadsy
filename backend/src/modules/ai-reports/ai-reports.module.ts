@@ -26,6 +26,12 @@ import { SttService } from './stt/stt.service';
     SttService,
     AiReportsService,
   ],
-  exports: [ReportingQueryService, AiReportsService],
+  exports: [
+    ReportingQueryService,
+    AiReportsService,
+    AiReportTemplatesService,
+    ReportChartRendererService,
+    ReportFileBuilderService,
+  ],
 })
 export class AiReportsModule {}

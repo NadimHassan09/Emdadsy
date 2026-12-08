@@ -2,9 +2,25 @@ import { useState, type ReactNode } from 'react';
 
 import { cn } from '@ds';
 
+import { clientInboundStatusLabel } from '../../lib/client-inbound-status';
+import { clientOmsCommercialStatusLabel } from '../../lib/client-oms-commercial-status';
+import { clientOutboundStatusLabel } from '../../lib/client-outbound-status';
 import type { ClientStatement } from '../../services/clientSettlementsService';
 
-type Tab = 'overview' | 'cod' | 'fees' | 'tables' | 'summary';
+/** Owner 2026-12-07: no "By type" tab; the per-type tables are always shown under the tabs. */
+type Tab = 'overview' | 'cod' | 'fees' | 'summary';
+
+/** Columns that hold text (start-aligned) rather than amounts. */
+const TEXT_COLUMNS: ReadonlySet<string> = new Set(['recipient', 'products', 'orderStatus']);
+
+/** The order status on a statement line, with the portal's own labels per order type. */
+export function clientStatementStatusLabel(table: string, status: string | null | undefined, isArabic: boolean): string {
+  if (!status) return '—';
+  if (table === 'oms') return clientOmsCommercialStatusLabel(status, isArabic);
+  if (table === 'inbound') return clientInboundStatusLabel(status, isArabic);
+  if (table === 'outbound') return clientOutboundStatusLabel(status, isArabic);
+  return status.replace(/_/g, ' ');
+}
 
 const TABLE_LABEL: Record<string, [string, string]> = {
   oms: ['Online orders', 'الطلبات الإلكترونية'],
@@ -15,6 +31,9 @@ const TABLE_LABEL: Record<string, [string, string]> = {
 };
 
 const COLUMN_LABEL: Record<string, [string, string]> = {
+  recipient: ['Recipient', 'المستلم'],
+  products: ['Products', 'المنتج'],
+  orderStatus: ['Order status', 'حالة الطلب'],
   codAmount: ['COD', 'التحصيل'],
   fulfillmentFee: ['Fulfillment', 'التجهيز'],
   shippingFee: ['Shipping', 'الشحن'],
@@ -30,13 +49,15 @@ const BODY = 'divide-y divide-border-subtle text-text-body';
 const CELL = 'px-4 py-2.5';
 const TOTAL_ROW = 'bg-surface-card-muted font-semibold text-text-strong';
 const num = 'px-4 py-2.5 text-end tabular-nums';
+const textCell = 'px-4 py-2.5 text-start';
 
 function TableShell({ children }: { children: ReactNode }) {
   return <div className="overflow-x-auto rounded-lg border border-border-subtle">{children}</div>;
 }
 
 /**
- * FIN-0142: the client's statement (Overview, COD, Fees, By type, Summary). Same statement as the admin,
+ * FIN-0142: the client's statement (Overview, COD, Fees, Summary tabs; then one table per line type,
+ * shown only when it has lines — owner 2026-12-07). Same statement as the admin,
  * in the client sign (+ = Emdad owes you), with no carrier cost or margin.
  */
 export function ClientStatementView({ statement, isArabic, printAll = false }: { statement: ClientStatement; isArabic: boolean; printAll?: boolean }) {
@@ -49,7 +70,6 @@ export function ClientStatementView({ statement, isArabic, printAll = false }: {
     ['overview', t('Overview', 'نظرة عامة')],
     ['cod', t('COD', 'التحصيل')],
     ['fees', t('Fees', 'الرسوم')],
-    ['tables', t('By type', 'حسب النوع')],
     ['summary', t('Summary', 'الملخص')],
   ];
 
@@ -142,46 +162,6 @@ export function ClientStatementView({ statement, isArabic, printAll = false }: {
         </TableShell>
       )}
 
-      {show('tables') &&
-        statement.tables
-          .filter((tb) => tb.rows.length > 0)
-          .map((tb) => (
-            <section key={tb.key} className="space-y-2" data-testid={`client-statement-table-${tb.key}`}>
-              <h3 className="text-sm font-semibold text-text-strong">{lbl(TABLE_LABEL, tb.key)}</h3>
-              <TableShell>
-                <table className={TABLE}>
-                  <thead className={HEAD}>
-                    <tr>
-                      <th className="px-4 py-2.5 text-start">{t('Line', 'السطر')}</th>
-                      {tb.columns.map((c) => (
-                        <th key={c} className={num}>{c === 'net' ? net : lbl(COLUMN_LABEL, c)}</th>
-                      ))}
-                    </tr>
-                  </thead>
-                  <tbody className={BODY}>
-                    {tb.rows.map((r) => (
-                      <tr key={r.id}>
-                        <td className={CELL}>
-                          {r.description}
-                          {r.reason && <div className="text-xs text-text-muted">{r.reason}</div>}
-                        </td>
-                        {tb.columns.map((c) => (
-                          <td key={c} className={num}>{String(r[c as keyof typeof r] ?? '')}</td>
-                        ))}
-                      </tr>
-                    ))}
-                    <tr className={TOTAL_ROW}>
-                      <td className="px-4 py-2.5">{t('Total', 'الإجمالي')}</td>
-                      {tb.columns.map((c) => (
-                        <td key={c} className={num}>{c === 'net' ? tb.net : ''}</td>
-                      ))}
-                    </tr>
-                  </tbody>
-                </table>
-              </TableShell>
-            </section>
-          ))}
-
       {show('summary') && (
         <TableShell>
           <table className={TABLE} data-testid="client-statement-summary">
@@ -206,6 +186,53 @@ export function ClientStatementView({ statement, isArabic, printAll = false }: {
           </table>
         </TableShell>
       )}
+      {statement.tables
+          .filter((tb) => tb.rows.length > 0)
+          .map((tb) => (
+            <section key={tb.key} className="space-y-2" data-testid={`client-statement-table-${tb.key}`}>
+              <h3 className="text-sm font-semibold text-text-strong">{lbl(TABLE_LABEL, tb.key)}</h3>
+              <TableShell>
+                <table className={TABLE}>
+                  <thead className={HEAD}>
+                    <tr>
+                      <th className="px-4 py-2.5 text-start">{t('Line', 'السطر')}</th>
+                      {tb.columns.map((c) => (
+                        <th key={c} className={TEXT_COLUMNS.has(c) ? textCell : num}>{c === 'net' ? net : lbl(COLUMN_LABEL, c)}</th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody className={BODY}>
+                    {tb.rows.map((r) => (
+                      <tr key={r.id}>
+                        <td className={CELL}>
+                          {r.description}
+                          {r.reason && <div className="text-xs text-text-muted">{r.reason}</div>}
+                        </td>
+                        {tb.columns.map((c) =>
+                          c === 'orderStatus' ? (
+                            <td key={c} className={textCell} data-testid="client-statement-row-status">
+                              {clientStatementStatusLabel(tb.key, r.orderStatus, isArabic)}
+                            </td>
+                          ) : (
+                            <td key={c} className={TEXT_COLUMNS.has(c) ? textCell : num}>
+                              {String(r[c as keyof typeof r] ?? (TEXT_COLUMNS.has(c) ? '—' : ''))}
+                            </td>
+                          ),
+                        )}
+                      </tr>
+                    ))}
+                    <tr className={TOTAL_ROW}>
+                      <td className="px-4 py-2.5">{t('Total', 'الإجمالي')}</td>
+                      {tb.columns.map((c) => (
+                        <td key={c} className={TEXT_COLUMNS.has(c) ? textCell : num}>{c === 'net' ? tb.net : ''}</td>
+                      ))}
+                    </tr>
+                  </tbody>
+                </table>
+              </TableShell>
+            </section>
+          ))}
+
     </div>
   );
 }

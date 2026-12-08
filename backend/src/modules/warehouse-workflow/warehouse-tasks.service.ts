@@ -1125,11 +1125,30 @@ export class WarehouseTasksService {
           break;
         }
         case 'dispatch': {
-          const { outbound_order_id: outboundId, pick_task_id: explicitPickTaskId } =
-            parseDispatchTaskPayloadAllowLegacy(task.payload);
+          const {
+            outbound_order_id: outboundId,
+            pick_task_id: explicitPickTaskId,
+            reship: isReship,
+          } = parseDispatchTaskPayloadAllowLegacy(task.payload);
           await this.lockWorkflowInstance(tx, task.workflowInstanceId);
           await this.lockWorkflowPickTasks(tx, task.workflowInstanceId);
           await this.lockOutboundOrder(tx, outboundId);
+
+          if (isReship) {
+            // D-138 (A2.3): the second handover after a re-ship rollback. Stock was taken by dispatch 1
+            // (net -1 after receipt and rollback), so there is no pick snapshot and no stock movement.
+            outboundCompleted = await this.effects.applyDispatchShip(
+              tx,
+              user.id,
+              taskId,
+              outboundId,
+              companyId,
+              [],
+              body,
+              { reship: true },
+            );
+            break;
+          }
 
           const boundPick = await this.resolvePickTaskForDispatchCompletion(tx, {
             workflowInstanceId: task.workflowInstanceId,
@@ -2321,7 +2340,7 @@ function outboundIdFromPackPayload(raw: unknown) {
 
 function parseDispatchTaskPayloadAllowLegacy(
   raw: unknown,
-): { outbound_order_id: string; pick_task_id?: string; source_packing_location_id?: string } {
+): { outbound_order_id: string; pick_task_id?: string; source_packing_location_id?: string; reship?: boolean } {
   if (!isRecord(raw) || typeof raw.outbound_order_id !== 'string') {
     throw new BadRequestException('dispatch task payload malformed.');
   }
@@ -2338,5 +2357,6 @@ function parseDispatchTaskPayloadAllowLegacy(
     outbound_order_id: raw.outbound_order_id,
     pick_task_id: pickTaskId,
     source_packing_location_id: sourcePackingLocationId,
+    reship: (raw as { reship?: unknown }).reship === true,
   };
 }

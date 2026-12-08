@@ -1,7 +1,7 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 
-import { effectiveCarrierCost } from '../../common/finance/carrier-cost';
+import { effectiveCarrierCost, orderCarrierCostTotals } from '../../common/finance/carrier-cost';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { flagMissingValue, resolveOpenMissingValue } from '../finance/missing-values/missing-values.service';
 import {
@@ -489,6 +489,8 @@ export class ShippingFeeService {
       clientShippingRateBreakdown: order.clientShippingRateBreakdown,
       carrierQuote: order.outboundOrder?.shippingQuotedPrice?.toString() ?? null,
       carrierQuoteCurrency: order.outboundOrder?.shippingQuotedCurrency ?? null,
+      // D-138 (A2.1): the order's carrier cost is the sum of all its shipments (active and superseded).
+      total: orderCarrierCostTotals(order.outboundOrder?.carrierShipments ?? []),
       shipments: (order.outboundOrder?.carrierShipments ?? []).map((shipment) => ({
         id: shipment.id,
         providerCode: shipment.providerCode,

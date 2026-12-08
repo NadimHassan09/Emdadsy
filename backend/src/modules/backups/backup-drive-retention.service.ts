@@ -103,13 +103,13 @@ export class BackupDriveRetentionService {
 
       if (opts.dryRun) {
         deletedDriveJobIds.push(jobId);
-        if (job.storagePolicy === BackupStoragePolicy.drive_only) deletedJobIds.push(jobId);
+        if (this.driveCopyIsLast(job)) deletedJobIds.push(jobId);
         continue;
       }
 
       await this.deleteDriveCopy(job, opts.principal!);
       deletedDriveJobIds.push(jobId);
-      if (job.storagePolicy === BackupStoragePolicy.drive_only) deletedJobIds.push(jobId);
+      if (this.driveCopyIsLast(job)) deletedJobIds.push(jobId);
     }
 
     if (!opts.dryRun && opts.principal) {
@@ -270,13 +270,18 @@ export class BackupDriveRetentionService {
     return null;
   }
 
+  /** No server copy is left (Drive-only, or the server cleanup already removed it): the record goes too. */
+  private driveCopyIsLast(job: BackupJob): boolean {
+    return job.storagePolicy === BackupStoragePolicy.drive_only || job.localArtifactPurged;
+  }
+
   private async deleteDriveCopy(job: JobWithSchedule, principal: AuthPrincipal): Promise<void> {
     const refreshToken = await this.integration.getRefreshToken();
     if (!refreshToken || !job.gdriveFileId) return;
 
     await this.drive.deleteFile(refreshToken, job.gdriveFileId);
 
-    if (job.storagePolicy === BackupStoragePolicy.drive_only) {
+    if (this.driveCopyIsLast(job)) {
       await this.prisma.backupJob.delete({ where: { id: job.id } });
       await this.audit.log(
         this.audit.fromPrincipal(principal, {
@@ -288,7 +293,7 @@ export class BackupDriveRetentionService {
             storagePolicy: job.storagePolicy,
           },
           newState: {
-            message: `Drive retention deleted drive_only backup ${job.id}`,
+            message: `Drive retention removed the last copy (Google Drive) of backup ${job.id}`,
             jobDeleted: true,
           },
         }),

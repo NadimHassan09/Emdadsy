@@ -359,6 +359,12 @@ export function staffMovementLabel(key: string): MovementLabel | null {
   return found ? { key: found.key, ar: found.ar, en: found.en, generic: false } : null;
 }
 
+/** Stored in `normalizedStatus` of a one-off custom staff movement; its text is the row's description. */
+export const CUSTOM_MOVEMENT_STATUS = 'custom_movement';
+export const CUSTOM_MOVEMENT_KEY = 'custom_movement';
+export const CUSTOM_MOVEMENT_MIN = 3;
+export const CUSTOM_MOVEMENT_MAX = 120;
+
 /** Event type written on a staff entry (the key of the chosen label is stored beside it). */
 export const STAFF_ENTRY_EVENT_TYPE = 'staff_entry';
 
@@ -377,6 +383,11 @@ export function labelForStoredRow(row: {
     if (row.eventType === 'failed_attempt') return staffMovementLabel('failed_attempt')!;
     const byKey = row.normalizedStatus ? staffMovementLabel(row.normalizedStatus) : null;
     if (byKey) return byKey;
+    // A one-off custom movement: its own text is the label (same in both languages, never listed).
+    if (row.eventType === STAFF_ENTRY_EVENT_TYPE && row.normalizedStatus === CUSTOM_MOVEMENT_STATUS) {
+      const text = (row.eventDescription ?? '').trim();
+      if (text) return { key: CUSTOM_MOVEMENT_KEY, ar: text, en: text, generic: false };
+    }
     // Other internal rows (for example a manual shipment cancellation) use the generic label of their status.
     return genericLabel(row.normalizedStatus);
   }

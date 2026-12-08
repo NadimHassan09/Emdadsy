@@ -1,4 +1,5 @@
 import { currencyFamily, formatMoney as formatMoneyLib } from '../../lib/money';
+import { isRowWaitingForQuotes, showRatesProgressBar } from '../../lib/bulk-shipping-loading';
 import { useManagedFxSnapshot } from '../../hooks/useManagedFxSnapshot';
 import { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -1217,7 +1218,7 @@ export function OmsBulkShippingDetailsModal({
       return;
     }
 
-    if (target.quotesLoading) {
+    if (isRowWaitingForQuotes(target)) {
       target.status = 'failed';
       target.errorMessage = isArabic
         ? 'جاري تحديث سعر الشحن. يرجى الانتظار وتأكيد السعر الجديد قبل الإرسال.'
@@ -1651,7 +1652,7 @@ export function OmsBulkShippingDetailsModal({
           </span>
         </div>
 
-        {ratesProgress && ratesProgress.total > 0 && (
+        {ratesProgress && ratesProgress.total > 0 && showRatesProgressBar(companyFilter) && (
           <div className="rounded-xl border border-sky-200 bg-sky-50/80 dark:border-sky-900 dark:bg-sky-950/30 px-4 py-3">
             {(() => {
               const pct = Math.min(
@@ -1829,7 +1830,7 @@ export function OmsBulkShippingDetailsModal({
                       )}
                     </td>
                     <td className="p-3 align-top">
-                      {row.quotesLoading ? (
+                      {isRowWaitingForQuotes(row) ? (
                         <div className="flex items-center gap-2 py-2 text-sky-600">
                           <i className="fa-solid fa-spinner fa-spin text-sm" />
                           <span className="text-xs font-medium">

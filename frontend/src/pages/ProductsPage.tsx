@@ -25,6 +25,7 @@ import { CompanyNameCell } from '../components/CompanyNameCell';
 import { FILTER_PRIMARY_BUTTON_CLASS } from '../components/FilterPanel';
 import { FilterScanButton } from '../components/FilterScanButton';
 import { Modal } from '../components/Modal';
+import { ProductLabelModal } from '../components/ProductLabelModal';
 import { ProductNameCell } from '../components/ProductNameCell';
 import { SelectField } from '../components/SelectField';
 import { StatusBadge } from '../components/StatusBadge';
@@ -111,6 +112,7 @@ export function ProductsPage() {
   const { draftFilters, appliedFilters, setDraft, applyPatch } = useFilters(initialProductFilters);
 
   const [openCreate, setOpenCreate] = useState(false);
+  const [labelProduct, setLabelProduct] = useState<Product | null>(null);
   const [editProduct, setEditProduct] = useState<Product | null>(null);
   // FIN-0011: Needs attention links here with ?edit=<productId> to enter weight and dimensions.
   const [searchParams, setSearchParams] = useSearchParams();
@@ -355,6 +357,17 @@ export function ProductsPage() {
                 }}
               >
                 {t(['Barcode', 'الباركود'])}
+              </button>
+              <button
+                type="button"
+                className={menuItemClass}
+                data-product-action-menu-button="true"
+                onClick={() => {
+                  setOpenActionId(null);
+                  setLabelProduct(p);
+                }}
+              >
+                {t(['Print label', 'طباعة ملصق'])}
               </button>
               {p.status === 'active' ? (
                 <button
@@ -648,6 +661,12 @@ export function ProductsPage() {
         onSubmit={(input) =>
           editProduct && updateMut.mutate({ id: editProduct.id, input })
         }
+      />
+
+      <ProductLabelModal
+        open={!!labelProduct}
+        product={labelProduct}
+        onClose={() => setLabelProduct(null)}
       />
 
       <BarcodeImageModal

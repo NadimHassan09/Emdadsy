@@ -1,226 +1,249 @@
 /**
- * Admin Layout — DS2 shell, aligned with Client Portal's `PortalLayout.tsx`.
+ * Admin Layout — Emdad v5 shell (src/ds5/shell.tsx, design system "AppShell" + "Motion").
  *
- *   AppShell
- *     Topbar — quick-jump search, theme toggle, notifications, user menu
- *     AppShell.Body
- *       Sidebar — flat + WMS/OMS grouped nav (RBAC-filtered via navItemsForRole)
- *       AppShell.Main
+ *   Logo corner (black)  | Top bar — collapse, quick jump, language, theme, notifications, log out
+ *   Sidebar (black)      | Main — the page
+ *     grouped pill nav (RBAC-filtered via navItemsForRole), profile button at the bottom
  *
- * Visual language, tokens, and chrome primitives are inherited from
- * `shared/design-system-next` (see docs/design-system/emdad-ds2-reference.md).
- * Nav IA and RBAC filtering are preserved as-is — only presentation changed.
+ * Theme, language and sidebar collapse switch smoothly with no loading screen. Nav IA and RBAC filtering
+ * are unchanged.
  */
-import { useRouteDocumentTitle } from '../hooks/useRouteDocumentTitle';
-import { ErrorBoundary } from './ErrorBoundary';
-import { Suspense, useEffect, useRef, useState } from 'react';
-import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
+import { useRouteDocumentTitle } from "../hooks/useRouteDocumentTitle";
+import { ErrorBoundary } from "./ErrorBoundary";
+import { Fragment, Suspense, useEffect, useId, useRef, useState } from "react";
+import { Outlet, useLocation, useNavigate } from "react-router-dom";
 
-import { RequireRouteAccess } from '../auth/RequireRouteAccess';
-import { useAuth } from '../auth/AuthContext';
-import { defaultHomePath, navItemsForRole, type NavFeatures } from '../lib/rbac';
-import { useFinanceFeatures } from '../hooks/useFinanceFeatures';
-import { adminMediaSrc } from '../lib/admin-media';
+import { RequireRouteAccess } from "../auth/RequireRouteAccess";
+import { useAuth } from "../auth/AuthContext";
+import {
+  defaultHomePath,
+  navItemsForRole,
+  type NavFeatures,
+} from "../lib/rbac";
+import { useFinanceFeatures } from "../hooks/useFinanceFeatures";
+import { adminMediaSrc } from "../lib/admin-media";
 
-import { WorkflowUxProvider } from '../workflow/WorkflowUxContext';
-import { SectionSubNavCard } from './SectionSubNavCard';
+import { WorkflowUxProvider } from "../workflow/WorkflowUxContext";
+import { AssistantWidget } from './assistant/AssistantWidget';
+import { SectionSubNavCard } from "./SectionSubNavCard";
 import {
   SectionNavOwnershipProvider,
   useSectionNavOwned,
-} from './section-nav-ownership';
+} from "./section-nav-ownership";
 
+import { AppShell, MaintenanceBanner, PageLoadFallback } from "@ds";
 import {
-  AppShell,
-  MobileSidebarOverlay,
-  PageLoadFallback,
-  Sidebar,
+  Avatar,
+  Icon,
+  IconButton,
+  NavItem,
+  NavSection,
+  NotificationList,
+  Popover,
+  ProfileButton,
+  Shell,
+  ShellCorner,
+  SideNav,
   SidebarBrand,
-  SidebarLink,
-  SidebarNav,
-  SidebarSection,
   Topbar,
-  TopbarMobileMenuButton,
-  TopbarNotifications,
-  TopbarThemeToggle,
-  TopbarUserMenu,
-  UiSwitchOverlay,
-  cn,
-  renderSidebarNavIcon,
-  useUiLanguage,
-  useUiTheme,
-  type TopbarNotificationItem,
-} from '@ds';
+  type IconName,
+  type NotificationEntry,
+} from '@ds5';
+import { useShellLanguage, useShellTheme } from "./shell-prefs";
 
-import { useNotifications } from '../hooks/useNotifications';
-import { localizedNotificationTitle } from '../modules/notifications/notification-links';
-import { notificationHref } from '../services/notificationsService';
+import { useNotifications } from "../hooks/useNotifications";
+import { localizedNotificationTitle } from "../modules/notifications/notification-links";
+import { notificationHref } from "../services/notificationsService";
 
 function sidebarLabel(label: string, isArabic: boolean): string {
   if (!isArabic) return label;
   const ar: Record<string, string> = {
-    Dashboard: 'لوحة التحكم',
-    Reports: 'التقارير',
-    Orders: 'الطلبات',
-    WMS: 'إدارة المستودع',
-    OMS: 'إدارة الطلبات',
-    Inbound: 'الوارد',
-    Outbound: 'الصادر',
-    'OMS Dashboard': 'لوحة OMS',
-    'OMS Orders': 'طلبات OMS',
-    Batches: 'المجموعات',
-    COD: 'COD',
-    'OMS Returns': 'مرتجعات OMS',
-    'Needs attention': 'بحاجة لمراجعة',
-    Settlements: 'التسويات',
-    Inventory: 'المخزون',
-    Tasks: 'المهام',
-    'Cycle count': 'الجرد الدوري',
-    'Outbound Order Returns': 'مرتجعات أوامر الصادر',
-    Returns: 'مرتجعات أوامر الصادر',
-    Products: 'المنتجات',
-    Locations: 'المواقع التخزينية',
-    Warehouses: 'المستودعات',
-    Customers: 'العملاء',
-    Clients: 'العملاء',
-    Finance: 'الإدارة المالية',
-    Forms: 'النماذج',
-    Users: 'المستخدمون',
-    'Audit logs': 'سجل التدقيق',
-    Notifications: 'الإشعارات',
-    Settings: 'الإعدادات',
-    Backups: 'النسخ الاحتياطي',
-    'Shipping Companies': 'شركات الشحن',
-    'Shipping Fee Rates': 'تسعيرات الشحن',
-    Contracts: 'العقود',
-    Billing: 'الفوترة',
-    Profile: 'الملف الشخصي',
-    'Sign out': 'تسجيل الخروج',
+    Dashboard: "لوحة التحكم",
+    Reports: "التقارير",
+    Orders: "الطلبات",
+    WMS: "إدارة المستودع",
+    OMS: "إدارة الطلبات",
+    Inbound: "الوارد",
+    Outbound: "الصادر",
+    "OMS Dashboard": "لوحة OMS",
+    "OMS Orders": "طلبات OMS",
+    Batches: "المجموعات",
+    COD: "COD",
+    "OMS Returns": "مرتجعات OMS",
+    "Needs attention": "بحاجة لمراجعة",
+    Settlements: "التسويات",
+    Inventory: "المخزون",
+    Tasks: "المهام",
+    "Cycle count": "الجرد الدوري",
+    "Outbound Order Returns": "مرتجعات أوامر الصادر",
+    Returns: "مرتجعات أوامر الصادر",
+    Products: "المنتجات",
+    Locations: "المواقع التخزينية",
+    Warehouses: "المستودعات",
+    Customers: "العملاء",
+    Clients: "العملاء",
+    Finance: "الإدارة المالية",
+    Forms: "النماذج",
+    Users: "المستخدمون",
+    "Audit logs": "سجل التدقيق",
+    Notifications: "الإشعارات",
+    Settings: "الإعدادات",
+    Backups: "النسخ الاحتياطي",
+    "Shipping Companies": "شركات الشحن",
+    "Shipping Fee Rates": "تسعيرات الشحن",
+    Contracts: "العقود",
+    Billing: "الفوترة",
+    Profile: "الملف الشخصي",
+    "Sign out": "تسجيل الخروج",
+    "Carrier Costs": "تكاليف شركات الشحن",
+    General: "عام",
+    Admin: "الإدارة",
   };
   return ar[label] ?? label;
 }
 
 function friendlyRole(role: string): string {
   const m: Record<string, string> = {
-    super_admin: 'Super admin',
-    wh_manager: 'Admin',
-    wh_operator: 'Worker',
-    finance: 'Finance',
-    client_admin: 'Client admin',
-    client_staff: 'Client staff',
+    super_admin: "Super admin",
+    wh_manager: "Admin",
+    wh_operator: "Worker",
+    finance: "Finance",
+    client_admin: "Client admin",
+    client_staff: "Client staff",
   };
   return m[role] ?? role;
 }
 
-function displayName(user: { fullName?: string; email?: string | null }): string {
-  return user.fullName?.trim() || user.email || 'Account';
+function displayName(user: {
+  fullName?: string;
+  email?: string | null;
+}): string {
+  return user.fullName?.trim() || user.email || "Account";
 }
 
 interface FlatNavItem {
   label: string;
-  iconKey: string;
+  icon: IconName;
   to: string;
-  group: 'wms' | 'oms' | null;
+  section: "general" | "wms" | "oms" | "finance" | "admin";
   active: (pathname: string, search: string) => boolean;
 }
 
-function buildFlatNav(t: (s: string) => string, role: string | undefined, features: NavFeatures = {}): FlatNavItem[] {
+/** Lucide icon per page (design system: lucide only, named in ds5/icons.ts). */
+const NAV_ICONS: Record<string, IconName> = {
+  "/dashboard/overview": "dashboard",
+  "/orders/inbound": "inbound",
+  "/orders/outbound": "outbound",
+  "/inventory/stock": "boxes",
+  "/tasks": "tasks",
+  "/cycle-count": "list-checks",
+  "/returns": "undo",
+  "/products": "tag",
+  "/locations": "map-pin",
+  "/warehouses": "warehouse",
+  "/oms/dashboard": "grid",
+  "/orders/oms": "shopping-bag",
+  "/oms/batches": "layers",
+  "/oms/cod": "banknote",
+  "/oms/returns": "archive-restore",
+  "/contracts/grn": "file-pen",
+  "/reports": "file-chart",
+  "/clients": "building",
+  "/forms": "clipboard-pen",
+  "/finance/overview": "wallet",
+  "/finance/carrier-costs": "coins",
+  "/finance/settlements": "handshake",
+  "/finance/needs-attention": "alert",
+  "/billing/plans": "receipt",
+  "/users/warehouse_users": "users",
+  "/audit-logs": "scroll-text",
+  "/notifications": "bell",
+  "/backups": "database-backup",
+  "/shipping/companies": "truck",
+  "/shipping/fee-rates": "badge-dollar",
+};
+
+const ADMIN_PATHS = [
+  "/users",
+  "/audit-logs",
+  "/notifications",
+  "/backups",
+  "/shipping",
+];
+
+function sectionOf(
+  to: string,
+  group: "wms" | "oms" | null | undefined,
+): FlatNavItem["section"] {
+  if (group) return group;
+  if (to.startsWith("/finance") || to.startsWith("/billing")) return "finance";
+  if (ADMIN_PATHS.some((p) => to.startsWith(p))) return "admin";
+  return "general";
+}
+
+function buildFlatNav(
+  t: (s: string) => string,
+  role: string | undefined,
+  features: NavFeatures = {},
+): FlatNavItem[] {
   return navItemsForRole(role, features).map((item) => ({
     label: t(item.labelKey),
-    iconKey: item.iconKey,
+    icon: NAV_ICONS[item.to] ?? "grid",
     to: item.to,
-    group: item.group ?? null,
+    section: sectionOf(item.to, item.group),
     active: (p) => item.match(p),
   }));
 }
 
-function renderNavLink(
-  item: FlatNavItem,
-  pathname: string,
-  search: string,
-  navigate: (to: string) => void,
-  onLinkClick?: () => void,
-  collapsed?: boolean,
-) {
-  const active = item.active(pathname, search);
-  return (
-    <SidebarLink
-      key={item.to}
-      href={item.to}
-      isActive={active}
-      collapsed={collapsed}
-      label={item.label}
-      icon={renderSidebarNavIcon(item.iconKey)}
-      onClick={(e) => {
-        e.preventDefault();
-        navigate(item.to);
-        onLinkClick?.();
-      }}
-    >
-      {item.label}
-    </SidebarLink>
-  );
-}
+const SECTIONS: Array<{ key: FlatNavItem["section"]; label: string | null }> = [
+  { key: "general", label: null },
+  { key: "wms", label: "WMS" },
+  { key: "oms", label: "OMS" },
+  { key: "finance", label: "Finance" },
+  { key: "admin", label: "Admin" },
+];
 
 function SidebarNavContent({
   items,
   pathname,
   search,
   navigate,
-  onLinkClick,
   t,
   collapsed,
+  label,
 }: {
   items: FlatNavItem[];
   pathname: string;
   search: string;
   navigate: (to: string) => void;
-  onLinkClick?: () => void;
   t: (s: string) => string;
-  collapsed?: boolean;
+  collapsed: boolean;
+  label: string;
 }) {
-  const ungrouped = items.filter((i) => !i.group);
-  const wmsItems = items.filter((i) => i.group === 'wms');
-  const omsItems = items.filter((i) => i.group === 'oms');
-  const wmsOpen = wmsItems.some((i) => i.active(pathname, search));
-  const omsOpen = omsItems.some((i) => i.active(pathname, search));
-
   return (
-    <SidebarNav>
-      {ungrouped.map((item) => renderNavLink(item, pathname, search, navigate, onLinkClick, collapsed))}
-      {wmsItems.length > 0 ? (
-        <SidebarSection
-          label={t('WMS')}
-          icon={renderSidebarNavIcon('Warehouses')}
-          defaultOpen={wmsOpen || true}
-          collapsed={collapsed}
-        >
-          {wmsItems.map((item) => renderNavLink(item, pathname, search, navigate, onLinkClick, collapsed))}
-        </SidebarSection>
-      ) : null}
-      {omsItems.length > 0 ? (
-        <SidebarSection
-          label={t('OMS')}
-          icon={renderSidebarNavIcon('Orders')}
-          defaultOpen={omsOpen || true}
-          collapsed={collapsed}
-        >
-          {omsItems.map((item) => renderNavLink(item, pathname, search, navigate, onLinkClick, collapsed))}
-        </SidebarSection>
-      ) : null}
-    </SidebarNav>
+    <SideNav label={label}>
+      {SECTIONS.map(({ key, label: sectionLabel }) => {
+        const list = items.filter((i) => i.section === key);
+        if (list.length === 0) return null;
+        return (
+          <Fragment key={key}>
+            {sectionLabel ? <NavSection label={t(sectionLabel)} /> : null}
+            {list.map((item) => (
+              <NavItem
+                key={item.to}
+                href={item.to}
+                icon={item.icon}
+                label={item.label}
+                current={item.active(pathname, search)}
+                collapsed={collapsed}
+                onNavigate={navigate}
+              />
+            ))}
+          </Fragment>
+        );
+      })}
+    </SideNav>
   );
-}
-
-function useOutsideClose(onClose: () => void) {
-  const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    function onMouseDown(e: MouseEvent) {
-      if (ref.current && !ref.current.contains(e.target as Node)) onClose();
-    }
-    document.addEventListener('mousedown', onMouseDown);
-    return () => document.removeEventListener('mousedown', onMouseDown);
-  }, [onClose]);
-  return ref;
 }
 
 export function Layout() {
@@ -229,80 +252,63 @@ export function Layout() {
   const { pathname, search } = useLocation();
   useRouteDocumentTitle(pathname);
 
-  const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const [drawerOpen, setDrawerOpen] = useState(false);
   // Desktop sidebar can shrink to icons so tables get the room; the choice is remembered per browser.
   const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(() => {
     try {
-      return window.localStorage.getItem('wms.sidebar.collapsed') === '1';
+      return window.localStorage.getItem("wms.sidebar.collapsed") === "1";
     } catch {
       return false;
     }
   });
   useEffect(() => {
     try {
-      window.localStorage.setItem('wms.sidebar.collapsed', sidebarCollapsed ? '1' : '0');
+      window.localStorage.setItem(
+        "wms.sidebar.collapsed",
+        sidebarCollapsed ? "1" : "0",
+      );
     } catch {
       /* storage unavailable: the choice just is not remembered */
     }
   }, [sidebarCollapsed]);
-  const [topbarPanel, setTopbarPanel] = useState<'notifications' | 'user' | null>(null);
-  const [searchQuery, setSearchQuery] = useState('');
+  const [panel, setPanel] = useState<"notifications" | "user" | null>(null);
+  const [searchQuery, setSearchQuery] = useState("");
   const [searchOpen, setSearchOpen] = useState(false);
+  const [activeHit, setActiveHit] = useState(0);
 
-  const { language, setLanguage, isArabic, isSwitching: isLanguageSwitching } = useUiLanguage({
-    storageKey: 'wms-ui-language',
-    eventName: 'wms-ui-language-changed',
-    minLoadingMs: 700,
-  });
-  const {
-    isDark,
-    toggle: toggleTheme,
-    isSwitching: isThemeSwitching,
-    switchingTo,
-  } = useUiTheme({ storageKey: 'admin-ui-theme', minLoadingMs: 700 });
-
-  const transitionOverlayOpen = isLanguageSwitching || isThemeSwitching;
-  const transitionOverlayCopy = (() => {
-    if (isThemeSwitching) {
-      const toDark = (switchingTo ?? (isDark ? 'light' : 'dark')) === 'dark';
-      if (isArabic) {
-        return {
-          title: toDark ? 'جاري التبديل إلى الوضع الداكن…' : 'جاري التبديل إلى الوضع الفاتح…',
-          hint: 'يتم تحديث المظهر',
-        };
-      }
-      return {
-        title: toDark ? 'Switching to dark mode…' : 'Switching to light mode…',
-        hint: 'Updating appearance',
-      };
-    }
-    if (isArabic) {
-      return { title: 'جاري تحميل اللغة…', hint: 'يتم تحديث الواجهة' };
-    }
-    return { title: 'Loading language…', hint: 'Updating interface' };
-  })();
+  const { language, setLanguage, isArabic } = useShellLanguage();
+  const { isDark, toggle: toggleTheme } = useShellTheme();
 
   const t = (label: string) => sidebarLabel(label, isArabic);
 
-  const searchRef = useOutsideClose(() => setSearchOpen(false));
   const searchInputRef = useRef<HTMLInputElement>(null);
+  const searchWrapRef = useRef<HTMLDivElement>(null);
+  const bellRef = useRef<HTMLButtonElement>(null);
+  const profileRef = useRef<HTMLButtonElement>(null);
+  const notifId = useId();
+  const userMenuId = useId();
+  const searchListId = "admin-global-search-results";
 
   useEffect(() => {
-    setMobileNavOpen(false);
+    setDrawerOpen(false);
     setSearchOpen(false);
+    setPanel(null);
   }, [pathname, search]);
 
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
         setSearchOpen(true);
         searchInputRef.current?.focus();
       }
-      if (e.key === 'Escape') setSearchOpen(false);
+      if (e.key === "Escape") {
+        setSearchOpen(false);
+        setDrawerOpen(false);
+      }
     }
-    document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
   }, []);
 
   const homePath = defaultHomePath(user?.role);
@@ -311,9 +317,10 @@ export function Layout() {
   const notifications = useNotifications();
 
   const isMacShortcut =
-    typeof navigator !== 'undefined' &&
-    (/Mac|iPhone|iPad|iPod/i.test(navigator.platform) || /Mac OS X|Macintosh/i.test(navigator.userAgent));
-  const quickJumpHint = isMacShortcut ? '⌘K' : 'Ctrl+K';
+    typeof navigator !== "undefined" &&
+    (/Mac|iPhone|iPad|iPod/i.test(navigator.platform) ||
+      /Mac OS X|Macintosh/i.test(navigator.userAgent));
+  const quickJumpHint = isMacShortcut ? "⌘K" : "Ctrl+K";
 
   const qNorm = searchQuery.trim().toLowerCase();
   const filteredNavItems = qNorm
@@ -323,7 +330,7 @@ export function Layout() {
   function formatNotificationTime(iso: string): string {
     const diff = Date.now() - new Date(iso).getTime();
     const mins = Math.floor(diff / 60_000);
-    if (mins < 1) return isArabic ? 'الآن' : 'Just now';
+    if (mins < 1) return isArabic ? "الآن" : "Just now";
     if (mins < 60) return isArabic ? `منذ ${mins} د` : `${mins}m ago`;
     const hours = Math.floor(mins / 60);
     if (hours < 24) return isArabic ? `منذ ${hours} س` : `${hours}h ago`;
@@ -332,7 +339,8 @@ export function Layout() {
     return new Date(iso).toLocaleDateString();
   }
 
-  async function onNotificationClick(item: TopbarNotificationItem): Promise<void> {
+  async function onNotificationClick(item: NotificationEntry): Promise<void> {
+    setPanel(null);
     if (!item.isRead) {
       await notifications.markRead(item.id);
     }
@@ -342,283 +350,356 @@ export function Layout() {
   }
 
   async function handleLogout() {
+    setPanel(null);
     await logout();
-    navigate('/login', { replace: true });
+    navigate("/login", { replace: true });
   }
 
   function go(to: string) {
     setSearchOpen(false);
-    setSearchQuery('');
+    setSearchQuery("");
+    setDrawerOpen(false);
     navigate(to);
-    setMobileNavOpen(false);
   }
 
-  const navContent = (
-    <SidebarNavContent
-      items={navItems}
-      pathname={pathname}
-      search={search}
-      navigate={navigate}
-      onLinkClick={() => setMobileNavOpen(false)}
-      t={t}
-    />
+  const name = user ? displayName(user) : "";
+  const roleLabel = user ? friendlyRole(user.role) : "";
+
+  const sidebar = (
+    <>
+      <SidebarBrand
+        closeLabel={isArabic ? "إغلاق القائمة" : "Close menu"}
+        onClose={() => setDrawerOpen(false)}
+      />
+      <SidebarNavContent
+        items={navItems}
+        pathname={pathname}
+        search={search}
+        navigate={go}
+        t={t}
+        collapsed={sidebarCollapsed}
+        label={isArabic ? "التنقل الرئيسي" : "Main navigation"}
+      />
+      {user ? (
+        <div className="ed-sidebar-foot">
+          <ProfileButton
+            ref={profileRef}
+            name={name}
+            role={roleLabel}
+            avatarUrl={adminMediaSrc(user.avatarUrl)}
+            label={isArabic ? `الحساب: ${name}` : `Account: ${name}`}
+            expanded={panel === "user"}
+            controls={userMenuId}
+            onClick={() => setPanel((p) => (p === "user" ? null : "user"))}
+          />
+        </div>
+      ) : null}
+    </>
   );
 
-  const navContentDesktop = (
-    <SidebarNavContent
-      items={navItems}
-      pathname={pathname}
-      search={search}
-      navigate={navigate}
-      onLinkClick={() => setMobileNavOpen(false)}
-      t={t}
-      collapsed={sidebarCollapsed}
-    />
+  const topbar = (
+    <>
+      <Topbar>
+        <IconButton
+          className="ed-desktop-only"
+          icon={sidebarCollapsed ? "panel-open" : "panel-close"}
+          label={
+            sidebarCollapsed
+              ? isArabic
+                ? "توسيع القائمة"
+                : "Expand sidebar"
+              : isArabic
+                ? "طي القائمة"
+                : "Collapse sidebar"
+          }
+          aria-pressed={sidebarCollapsed}
+          onClick={() => setSidebarCollapsed((v) => !v)}
+        />
+        <IconButton
+          className="ed-mobile-only"
+          icon="menu"
+          label={isArabic ? "فتح القائمة" : "Open menu"}
+          aria-expanded={drawerOpen}
+          onClick={() => setDrawerOpen(true)}
+        />
+
+        <div className="ed-quickjump" ref={searchWrapRef}>
+          <span className="ed-input-icon">
+            <Icon name="search" />
+            <input
+              ref={searchInputRef}
+              className="ed-input"
+              value={searchQuery}
+              onChange={(e) => {
+                setSearchQuery(e.target.value);
+                setSearchOpen(true);
+                setActiveHit(0);
+              }}
+              onFocus={() => setSearchOpen(true)}
+              onBlur={(e) => {
+                if (
+                  !searchWrapRef.current?.contains(
+                    e.relatedTarget as Node | null,
+                  )
+                )
+                  setSearchOpen(false);
+              }}
+              onKeyDown={(e) => {
+                if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+                  e.preventDefault();
+                  const n = filteredNavItems.length;
+                  if (n)
+                    setActiveHit((i) =>
+                      e.key === "ArrowDown" ? (i + 1) % n : (i - 1 + n) % n,
+                    );
+                }
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  const hit =
+                    filteredNavItems[activeHit] ?? filteredNavItems[0];
+                  if (hit) go(hit.to);
+                }
+              }}
+              placeholder={
+                isArabic
+                  ? "انتقال سريع إلى الصفحات..."
+                  : "Quick jump to pages..."
+              }
+              aria-label={isArabic ? "انتقال سريع" : "Quick jump"}
+              aria-expanded={searchOpen}
+              aria-controls={searchListId}
+              aria-activedescendant={
+                searchOpen && filteredNavItems[activeHit]
+                  ? `${searchListId}-${activeHit}`
+                  : undefined
+              }
+              role="combobox"
+              autoComplete="off"
+            />
+            <kbd className="ed-kbd" dir="ltr">
+              {quickJumpHint}
+            </kbd>
+          </span>
+          {searchOpen ? (
+            <div
+              id={searchListId}
+              role="listbox"
+              aria-label={isArabic ? "انتقال سريع" : "Quick jump"}
+              className="ed-menu"
+              style={{
+                top: 44,
+                insetInline: 0,
+                maxHeight: 340,
+                overflowY: "auto",
+              }}
+            >
+              <div className="ed-menu-label">
+                {isArabic ? "انتقال سريع" : "Quick jump"}
+              </div>
+              {filteredNavItems.length === 0 ? (
+                <div className="ed-menu-empty">
+                  {isArabic ? "لا توجد نتائج" : "No matching pages"}
+                </div>
+              ) : (
+                filteredNavItems.map((item, i) => (
+                  <button
+                    key={item.to}
+                    id={`${searchListId}-${i}`}
+                    type="button"
+                    role="option"
+                    aria-selected={i === activeHit}
+                    tabIndex={-1}
+                    className="ed-menu-item"
+                    onMouseEnter={() => setActiveHit(i)}
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() => go(item.to)}
+                  >
+                    <Icon name={item.icon} />
+                    {item.label}
+                  </button>
+                ))
+              )}
+            </div>
+          ) : null}
+        </div>
+
+        {user ? (
+          <div className="ed-topbar-right">
+            <button
+              type="button"
+              className="ed-lang"
+              lang={isArabic ? "en" : "ar"}
+              aria-label={
+                isArabic ? "Switch to English" : "التبديل إلى العربية"
+              }
+              title={isArabic ? "English" : "العربية"}
+              onClick={() => setLanguage(isArabic ? "EN" : "AR")}
+            >
+              {isArabic ? "EN" : "العربية"}
+            </button>
+            <IconButton
+              icon={isDark ? "sun" : "moon"}
+              label={
+                isDark
+                  ? isArabic
+                    ? "الوضع الفاتح"
+                    : "Switch to light mode"
+                  : isArabic
+                    ? "الوضع الداكن"
+                    : "Switch to dark mode"
+              }
+              onClick={toggleTheme}
+            />
+            <span
+              className="ed-topbar-sep ed-desktop-only"
+              aria-hidden="true"
+            />
+            <IconButton
+              ref={bellRef}
+              icon="bell"
+              label={isArabic ? "الإشعارات" : "Notifications"}
+              count={notifications.unreadCount}
+              aria-haspopup="dialog"
+              aria-expanded={panel === "notifications"}
+              aria-controls={panel === "notifications" ? notifId : undefined}
+              onClick={() =>
+                setPanel((p) =>
+                  p === "notifications" ? null : "notifications",
+                )
+              }
+            />
+            <IconButton
+              icon="log-out"
+              label={t("Sign out")}
+              onClick={() => void handleLogout()}
+            />
+          </div>
+        ) : null}
+      </Topbar>
+      <MaintenanceBanner isArabic={isArabic} />
+    </>
   );
 
   return (
-    <>
-      <UiSwitchOverlay
-        open={transitionOverlayOpen}
-        title={transitionOverlayCopy.title}
-        hint={transitionOverlayCopy.hint}
-      />
-      <div id="admin-root" key={language} className="h-dvh max-h-dvh overflow-hidden">
-        <AppShell>
-          <AppShell.SkipNav />
+    <div id="admin-root" key={language}>
+      <AppShell.SkipNav />
+      <Shell
+        collapsed={sidebarCollapsed}
+        drawerOpen={drawerOpen}
+        onCloseDrawer={() => setDrawerOpen(false)}
+        corner={
+          <ShellCorner href={homePath} label="EMDAD — Home" onNavigate={go} />
+        }
+        sidebar={sidebar}
+        topbar={topbar}
+      >
+        <WorkflowUxProvider>
+          <SectionNavOwnershipProvider>
+            <MainWithOptionalSectionNav isArabic={isArabic} />
+          </SectionNavOwnershipProvider>
+        </WorkflowUxProvider>
+      </Shell>
 
-          <AppShell.Body>
-            <Sidebar collapsed={sidebarCollapsed}>
-              <SidebarBrand
-                collapsed={sidebarCollapsed}
-                logo={
-                  <Link
-                    to={homePath}
-                    className="flex shrink-0 items-center rounded-lg focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-white/30"
-                    aria-label="EMDAD WMS — Home"
-                  >
-                    <img
-                      src="/emdad-logo.png"
-                      alt="EMDAD WMS"
-                      className="h-7 w-auto object-contain brightness-0 invert"
-                    />
-                  </Link>
-                }
-              />
-              {navContentDesktop}
-              <div className="mt-auto hidden border-t p-2 md:block" style={{ borderColor: 'var(--sidebar-border)' }}>
-                <button
-                  type="button"
-                  onClick={() => setSidebarCollapsed((v) => !v)}
-                  aria-label={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-                  title={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-                  className="flex h-9 w-full items-center justify-center rounded-lg text-white/70 hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-white/30"
-                >
-                  <svg
-                    width="16"
-                    height="16"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    className={sidebarCollapsed ? 'rotate-180 rtl:rotate-0' : 'rtl:rotate-180'}
-                    aria-hidden="true"
-                  >
-                    <path d="m15 18-6-6 6-6" />
-                  </svg>
-                </button>
-              </div>
-            </Sidebar>
+      <Popover
+        open={panel === "notifications"}
+        onClose={() => setPanel(null)}
+        anchorRef={bellRef}
+        id={notifId}
+        label={isArabic ? "الإشعارات" : "Notifications"}
+      >
+        <NotificationList
+          items={notifications.items.map((item) => ({
+            id: item.id,
+            title: localizedNotificationTitle(item, isArabic),
+            body: item.body,
+            isRead: item.isRead,
+            createdAt: item.createdAt,
+          }))}
+          loading={notifications.isLoading}
+          title={isArabic ? "الإشعارات" : "Notifications"}
+          emptyLabel={isArabic ? "لا توجد إشعارات" : "No notifications yet"}
+          loadingLabel={isArabic ? "جارٍ التحميل…" : "Loading…"}
+          markAllLabel={isArabic ? "تعليم الكل كمقروء" : "Mark all read"}
+          viewAllLabel={isArabic ? "عرض الكل" : "View all"}
+          formatTime={formatNotificationTime}
+          onMarkAll={() => void notifications.markAllRead()}
+          onItem={(item) => void onNotificationClick(item)}
+          onViewAll={() => go("/notifications")}
+        />
+      </Popover>
 
-            <MobileSidebarOverlay open={mobileNavOpen} onClose={() => setMobileNavOpen(false)}>
-              <SidebarBrand
-                logo={
-                  <Link
-                    to={homePath}
-                    className="flex shrink-0 items-center rounded-lg focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-white/30"
-                    aria-label="EMDAD WMS — Dashboard"
-                    onClick={() => setMobileNavOpen(false)}
-                  >
-                    <img
-                      src="/emdad-logo.png"
-                      alt="EMDAD WMS"
-                      className="h-7 w-auto object-contain brightness-0 invert"
-                    />
-                  </Link>
-                }
-              />
-              {navContent}
+      <Popover
+        open={panel === "user"}
+        onClose={() => setPanel(null)}
+        anchorRef={profileRef}
+        align="start"
+        side="above"
+        kind="menu"
+        id={userMenuId}
+        label={isArabic ? "الحساب" : "Account"}
+      >
+        <div className="ed-menu-head">
+          <Avatar
+            name={name}
+            url={user ? adminMediaSrc(user.avatarUrl) : null}
+          />
+          <span style={{ minWidth: 0 }}>
+            <b>{name}</b>
+            <span>{roleLabel}</span>
+          </span>
+        </div>
+        <div className="ed-menu-sep" role="separator" />
+        <button
+          type="button"
+          role="menuitem"
+          className="ed-menu-item"
+          onClick={() => go("/profile")}
+        >
+          <Icon name="user" />
+          {t("Profile")}
+        </button>
+        <div className="ed-menu-label">{isArabic ? "اللغة" : "Language"}</div>
+        <button
+          type="button"
+          role="menuitemradio"
+          aria-checked={language === "EN"}
+          className="ed-menu-item"
+          onClick={() => {
+            setPanel(null);
+            setLanguage("EN");
+          }}
+        >
+          <Icon name="languages" />
+          English
+        </button>
+        <button
+          type="button"
+          role="menuitemradio"
+          aria-checked={language === "AR"}
+          className="ed-menu-item"
+          lang="ar"
+          onClick={() => {
+            setPanel(null);
+            setLanguage("AR");
+          }}
+        >
+          <Icon name="languages" />
+          العربية
+        </button>
+        <div className="ed-menu-sep" role="separator" />
+        <button
+          type="button"
+          role="menuitem"
+          className="ed-menu-item ed-danger"
+          onClick={() => void handleLogout()}
+        >
+          <Icon name="log-out" />
+          {t("Sign out")}
+        </button>
+      </Popover>
 
-              <div className="mt-auto p-3 border-t" style={{ borderColor: 'var(--sidebar-border)' }}>
-                <button
-                  type="button"
-                  onClick={() => void handleLogout()}
-                  className={cn(
-                    'flex items-center justify-center gap-2 w-full rounded-xl px-4 py-3 text-sm font-semibold',
-                    'transition-colors duration-fast',
-                    'border border-danger-600 bg-danger-600 text-white',
-                    'hover:border-danger-700 hover:bg-danger-700 hover:text-white',
-                    'focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-white/30',
-                  )}
-                >
-                  <svg viewBox="0 0 20 20" className="h-4 w-4 shrink-0" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
-                    <path d="M13 4h3v12h-3M8 10l4 4m0-4l-4 4M4 16V4" strokeLinecap="round" />
-                  </svg>
-                  {t('Sign out')}
-                </button>
-              </div>
-            </MobileSidebarOverlay>
-
-            <AppShell.Column>
-              <Topbar className="sticky top-0">
-                <Topbar.Start>
-                  <TopbarMobileMenuButton onClick={() => setMobileNavOpen(true)} />
-                  <Link
-                    to={homePath}
-                    className="flex shrink-0 items-center rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/30 md:hidden"
-                    aria-label="EMDAD WMS — Home"
-                  >
-                    <img src="/emdad-logo.png" alt="EMDAD WMS" className="h-8 w-auto object-contain" />
-                  </Link>
-
-                  <div className="relative w-full max-w-md hidden sm:block" ref={searchRef}>
-                    <i
-                      className="fa-solid fa-magnifying-glass absolute left-3 rtl:left-auto rtl:right-3 top-1/2 -translate-y-1/2 text-sm"
-                      style={{ color: 'var(--topbar-icon)' }}
-                    />
-                    <input
-                      ref={searchInputRef}
-                      value={searchQuery}
-                      onChange={(e) => {
-                        setSearchQuery(e.target.value);
-                        setSearchOpen(true);
-                      }}
-                      onFocus={() => setSearchOpen(true)}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter') {
-                          e.preventDefault();
-                          const hit = filteredNavItems[0];
-                          if (hit) go(hit.to);
-                        }
-                      }}
-                      placeholder={isArabic ? 'انتقال سريع إلى الصفحات...' : 'Quick jump to pages...'}
-                      className={cn(
-                        'w-full pl-9 rtl:pl-4 rtl:pr-12 pr-12 py-2 rounded-lg text-sm transition-all',
-                        'bg-surface-hover border border-transparent text-text-strong placeholder:text-text-faint',
-                        'focus:bg-surface-panel focus:border-brand-500 focus:shadow-[0_0_0_3px_rgba(16,185,129,0.12)] focus:outline-none',
-                      )}
-                      aria-label={isArabic ? 'انتقال سريع' : 'Quick jump'}
-                      aria-expanded={searchOpen}
-                      aria-controls="admin-global-search-results"
-                      role="combobox"
-                      autoComplete="off"
-                    />
-                    <kbd
-                      dir="ltr"
-                      className="absolute right-3 rtl:right-auto rtl:left-3 top-1/2 -translate-y-1/2 text-[10px] font-sans font-medium text-text-faint bg-surface-panel border border-border rounded px-1.5 py-0.5 pointer-events-none"
-                    >
-                      {quickJumpHint}
-                    </kbd>
-                    {searchOpen ? (
-                      <div
-                        id="admin-global-search-results"
-                        role="listbox"
-                        className="absolute left-0 right-0 top-11 z-50 overflow-hidden rounded-xl border border-border bg-surface-panel shadow-xl"
-                      >
-                        <p className="px-3 py-2 text-[10px] font-bold uppercase tracking-wide text-text-faint border-b border-border-subtle">
-                          {isArabic ? 'انتقال سريع' : 'Quick jump'}
-                        </p>
-                        <ul className="max-h-72 overflow-y-auto py-1">
-                          {filteredNavItems.length === 0 ? (
-                            <li className="px-3 py-4 text-center text-xs text-text-faint">
-                              {isArabic ? 'لا توجد نتائج' : 'No matching pages'}
-                            </li>
-                          ) : (
-                            filteredNavItems.map((item) => (
-                              <li key={item.to} role="option">
-                                <button
-                                  type="button"
-                                  className="flex w-full items-center gap-3 px-3 py-2.5 text-left text-sm text-text-body hover:bg-surface-hover rtl:text-right focus-visible:outline-none focus-visible:shadow-focus"
-                                  onClick={() => go(item.to)}
-                                >
-                                  <span className="w-4 text-center text-text-faint">
-                                    {renderSidebarNavIcon(item.iconKey)}
-                                  </span>
-                                  <span className="font-medium">{item.label}</span>
-                                </button>
-                              </li>
-                            ))
-                          )}
-                        </ul>
-                      </div>
-                    ) : null}
-                  </div>
-                </Topbar.Start>
-
-                <Topbar.End>
-                  {user && (
-                    <>
-                      <TopbarThemeToggle
-                        isDark={isDark}
-                        onToggle={toggleTheme}
-                        lightLabel={isArabic ? 'الوضع الفاتح' : 'Switch to light mode'}
-                        darkLabel={isArabic ? 'الوضع الداكن' : 'Switch to dark mode'}
-                      />
-
-                      <div className="w-px h-6 bg-border mx-1 hidden sm:block" />
-
-                      <TopbarNotifications
-                        items={notifications.items.map((item) => ({
-                          ...item,
-                          title: localizedNotificationTitle(item, isArabic),
-                        }))}
-                        unreadCount={notifications.unreadCount}
-                        loading={notifications.isLoading}
-                        title={isArabic ? 'الإشعارات' : 'Notifications'}
-                        emptyLabel={isArabic ? 'لا توجد إشعارات' : 'No notifications yet'}
-                        markAllReadLabel={isArabic ? 'تعليم الكل كمقروء' : 'Mark all read'}
-                        viewAllLabel={isArabic ? 'عرض الكل' : 'View all'}
-                        viewAllHref="/notifications"
-                        formatTime={formatNotificationTime}
-                        onMarkAllRead={() => void notifications.markAllRead()}
-                        onItemClick={(item) => void onNotificationClick(item)}
-                        open={topbarPanel === 'notifications'}
-                        onOpenChange={(next) => setTopbarPanel(next ? 'notifications' : null)}
-                      />
-                      <TopbarUserMenu
-                        name={displayName(user)}
-                        role={friendlyRole(user.role)}
-                        avatarUrl={adminMediaSrc(user.avatarUrl)}
-                        connected
-                        language={language}
-                        onLanguageChange={setLanguage}
-                        onProfile={() => navigate('/profile')}
-                        profileLabel={t('Profile')}
-                        onSignOut={() => void handleLogout()}
-                        signOutLabel={t('Sign out')}
-                        languageLabel={isArabic ? 'اللغة' : 'Language'}
-                        open={topbarPanel === 'user'}
-                        onOpenChange={(next) => setTopbarPanel(next ? 'user' : null)}
-                      />
-                    </>
-                  )}
-                </Topbar.End>
-              </Topbar>
-
-              <AppShell.Main className="!px-3 !py-3 sm:!px-4 sm:!py-4">
-                <WorkflowUxProvider>
-                  <SectionNavOwnershipProvider>
-                    <MainWithOptionalSectionNav isArabic={isArabic} />
-                  </SectionNavOwnershipProvider>
-                </WorkflowUxProvider>
-              </AppShell.Main>
-            </AppShell.Column>
-          </AppShell.Body>
-        </AppShell>
-      </div>
-    </>
+      <AssistantWidget isArabic={isArabic} />
+    </div>
   );
 }
 

@@ -23,9 +23,9 @@ export interface InputProps extends Omit<InputHTMLAttributes<HTMLInputElement>, 
 }
 
 const SIZE_STYLES: Record<Size, string> = {
-  sm: 'h-7 text-xs',
-  md: 'h-8 text-sm',
-  lg: 'h-9 text-sm',
+  sm: 'h-8 text-[13px]',
+  md: 'h-9 text-sm',
+  lg: 'h-10 text-sm',
 };
 
 /**
@@ -76,7 +76,7 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(function Input(
           style={{ borderRadius: 'var(--radius-input)' }}
         >
           {startAdornment && (
-            <span className="ps-3 pe-1 text-text-muted shrink-0 flex items-center" aria-hidden="true">
+            <span className="ps-3.5 pe-1 text-text-muted shrink-0 flex items-center" aria-hidden="true">
               {startAdornment}
             </span>
           )}
@@ -90,7 +90,7 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(function Input(
             className={cn(
               'flex-1 min-w-0 bg-transparent border-0 outline-none',
               'placeholder:text-text-faint text-text-strong',
-              'ps-3 pe-3',
+              'ps-4 pe-4',
               startAdornment ? 'ps-1' : null,
               endAdornment ? 'pe-1' : null,
               SIZE_STYLES[size],

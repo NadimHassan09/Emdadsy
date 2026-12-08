@@ -184,13 +184,18 @@ export class BackupDriveService {
     return fileStat.size;
   }
 
+  /**
+   * Moves the file to the Google Drive trash. Drive keeps trashed files for 30 days, so a mistake or a
+   * compromised server cannot wipe the Drive copies at once; the app never empties the trash.
+   */
   async deleteFile(refreshToken: string, fileId: string): Promise<void> {
     const drive = google.drive({ version: 'v3', auth: this.createOAuthClient(refreshToken) });
-    await drive.files.delete({
+    await drive.files.update({
       fileId,
       supportsAllDrives: true,
+      requestBody: { trashed: true },
     });
-    this.logger.log(`Deleted Google Drive file ${fileId}`);
+    this.logger.log(`Moved Google Drive file ${fileId} to the Drive trash`);
   }
 
   private assertConfigured(): void {

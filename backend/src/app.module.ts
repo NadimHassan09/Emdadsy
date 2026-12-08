@@ -38,6 +38,7 @@ import { WarehouseWorkflowModule } from './modules/warehouse-workflow/warehouse-
 import { NotificationsModule } from './modules/notifications/notifications.module';
 import { RealtimeModule } from './modules/realtime/realtime.module';
 import { AiProvidersModule } from './modules/ai-providers/ai-providers.module';
+import { AiAssistantModule } from './modules/ai-assistant/ai-assistant.module';
 import { AiReportsModule } from './modules/ai-reports/ai-reports.module';
 import { FormsModule } from './modules/forms/forms.module';
 import { FinalContractsModule } from './modules/final-contracts/final-contracts.module';
@@ -98,6 +99,7 @@ import { FinancialModule } from './modules/financial/financial.module';
     RealtimeModule,
     AiProvidersModule,
     AiReportsModule,
+    AiAssistantModule,
     FormsModule,
     FinalContractsModule,
     OmsModule,

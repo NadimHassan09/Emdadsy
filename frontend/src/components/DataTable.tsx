@@ -23,7 +23,8 @@ interface DataTableProps<T> {
   onRowClick?: (row: T) => void;
   getRowClassName?: (row: T) => string | undefined;
   /** When set, a header row is shown each time the group changes. Pass rows already ordered by group. */
-  groupBy?: (row: T) => string;
+  /** Group label of a row; an array is nested levels, outermost first (owner 2026-12-07). */
+  groupBy?: (row: T) => string | string[];
   /** When set, rows are treated as the current server page (no client slice). */
   serverPagination?: {
     total: number;
@@ -84,17 +85,17 @@ export function DataTable<T>({
   const endDisplay = totalRows === 0 ? 0 : Math.min(effectivePage * effectivePageSize, totalRows);
 
   return (
-    <div className="overflow-visible rounded-xl border border-border bg-surface-panel shadow-soft">
+    <div className="ed-table-wrap ed-table-legacy-wrap">
       <TableCardHeader title={title} description={description} actions={actions} titleAs={titleAs} />
-      <div className="w-full overflow-x-auto overflow-y-visible">
-        <table className="min-w-full border-collapse text-sm">
+      <div className="ed-table-scroll">
+        <table className="ed-table ed-table-legacy">
           <thead>
             <tr>
               {columns.map((c, colIdx) => (
                 <th
                   key={colIdx}
                   scope="col"
-                  className={`whitespace-nowrap bg-surface-card-muted px-3 py-2.5 text-xs font-semibold uppercase tracking-wide text-text-muted ${isRtl ? 'text-right' : 'text-left'} ${c.className ?? ''}`}
+                  className={`${isRtl ? 'text-right' : 'text-left'} ${c.className ?? ''}`}
                   style={c.width ? { width: c.width } : undefined}
                 >
                   {c.header}
@@ -105,9 +106,9 @@ export function DataTable<T>({
           <tbody>
             {loading ? (
               Array.from({ length: 6 }).map((_, rowIdx) => (
-                <tr key={`skeleton-${rowIdx}`} className="border-t border-border-subtle">
+                <tr key={`skeleton-${rowIdx}`}>
                   {columns.map((c, colIdx) => (
-                    <td key={colIdx} className={`px-3 py-3 align-middle ${c.className ?? ''}`}>
+                    <td key={colIdx} className={c.className ?? ''}>
                       <Skeleton height={14} width={colIdx === 0 ? '70%' : '55%'} />
                     </td>
                   ))}
@@ -125,31 +126,39 @@ export function DataTable<T>({
               </tr>
             ) : (
               pagedRows.map((row, rowIdx) => {
-                const group = groupBy?.(row);
-                const showGroup = groupBy != null && (rowIdx === 0 || groupBy(pagedRows[rowIdx - 1]) !== group);
-                const groupCount = showGroup ? pagedRows.filter((r) => groupBy!(r) === group).length : 0;
+                const levels = groupBy ? groupLevelsOf(groupBy(row)) : [];
+                const prev = groupBy && rowIdx > 0 ? groupLevelsOf(groupBy(pagedRows[rowIdx - 1])) : null;
+                // A header for each level whose path (this level and the ones above it) starts here.
+                const firstNew = prev == null ? 0 : levels.findIndex((_, l) => levels.slice(0, l + 1).join('\u001f') !== prev.slice(0, l + 1).join('\u001f'));
+                const headers = groupBy && firstNew >= 0 ? levels.slice(firstNew).map((_label, i) => firstNew + i) : [];
                 return (
                   <Fragment key={rowKey(row)}>
-                {showGroup ? (
-                  <tr className="bg-surface-sunken">
-                    <td colSpan={columns.length} className="px-3 py-1.5 text-xs font-semibold text-text-strong">
-                      {group || '—'} <span className="font-normal text-text-muted">({groupCount})</span>
-                    </td>
-                  </tr>
-                ) : null}
+                {headers.map((l) => {
+                  const path = levels.slice(0, l + 1).join('\u001f');
+                  const count = pagedRows.filter((r) => groupLevelsOf(groupBy!(r)).slice(0, l + 1).join('\u001f') === path).length;
+                  return (
+                    <tr key={`g-${l}`} className={l === 0 ? 'bg-surface-sunken' : 'bg-surface-card-muted'} data-testid={`table-group-${l}`}>
+                      <td
+                        colSpan={columns.length}
+                        className="py-1.5 pe-3 text-xs font-semibold text-text-strong"
+                        style={{ paddingInlineStart: `${12 + l * 20}px` }}
+                      >
+                        {levels[l] || '—'} <span className="font-normal text-text-muted">({count})</span>
+                      </td>
+                    </tr>
+                  );
+                })}
                 <tr
                   onClick={onRowClick ? () => onRowClick(row) : undefined}
                   className={[
-                    onRowClick
-                      ? 'cursor-pointer border-t border-border-subtle transition hover:bg-surface-hover'
-                      : 'border-t border-border-subtle transition hover:bg-surface-hover',
+                    onRowClick ? 'cursor-pointer' : null,
                     getRowClassName?.(row),
                   ]
                     .filter(Boolean)
                     .join(' ')}
                 >
                   {columns.map((c, colIdx) => (
-                    <td key={colIdx} className={`px-3 py-3 align-middle text-sm text-text-body ${c.className ?? ''}`}>
+                    <td key={colIdx} className={c.className ?? ''}>
                       {c.accessor(row)}
                     </td>
                   ))}
@@ -161,11 +170,11 @@ export function DataTable<T>({
           </tbody>
         </table>
       </div>
-      <div className="relative z-0 flex flex-col gap-2 border-t border-border-subtle bg-surface-panel px-4 py-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-2">
-        <div className="flex flex-wrap items-center gap-2 text-sm text-text-body">
+      <div className="ed-table-foot">
+        <div className="flex flex-wrap items-center gap-2">
           <select
             aria-label={labels?.rowsPerPageAria ?? 'Rows per page'}
-            className="rounded-lg border border-border bg-surface-panel px-2.5 py-1.5 text-sm text-text-body outline-none transition focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20"
+            className="ed-select ed-select-sm ed-select-auto"
             value={effectivePageSize}
             onChange={(e) => {
               const n = Number(e.target.value);
@@ -183,15 +192,15 @@ export function DataTable<T>({
               </option>
             ))}
           </select>
-          <span className="text-xs text-text-muted">
+          <span className="ed-num">
             {startDisplay}-{endDisplay} {labels?.ofWord ?? 'of'} {totalRows} {labels?.resultsSuffix ?? 'results'}
           </span>
         </div>
 
-        <div className="flex w-full items-center justify-end gap-2 sm:w-auto">
+        <div className="ed-pager">
           <button
             type="button"
-            className="flex-1 rounded-lg border border-border bg-surface-panel px-3 py-1.5 text-sm font-medium text-text-body transition hover:bg-surface-hover disabled:cursor-not-allowed disabled:opacity-40 sm:flex-none"
+            className="ed-btn ed-btn-sm"
             onClick={() => {
               if (isServer) serverPagination!.onPageChange(Math.max(1, effectivePage - 1));
               else setPage((p) => Math.max(1, p - 1));
@@ -202,7 +211,7 @@ export function DataTable<T>({
           </button>
           <button
             type="button"
-            className="flex-1 rounded-lg border border-border bg-surface-panel px-3 py-1.5 text-sm font-medium text-text-body transition hover:bg-surface-hover disabled:cursor-not-allowed disabled:opacity-40 sm:flex-none"
+            className="ed-btn ed-btn-sm"
             onClick={() => {
               if (isServer) serverPagination!.onPageChange(Math.min(totalPages, effectivePage + 1));
               else setPage((p) => Math.min(totalPages, p + 1));
@@ -215,4 +224,8 @@ export function DataTable<T>({
       </div>
     </div>
   );
+}
+
+function groupLevelsOf(value: string | string[]): string[] {
+  return Array.isArray(value) ? value : [value];
 }

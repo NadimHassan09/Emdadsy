@@ -299,7 +299,6 @@ describe('M2-06 — product scan window (one product)', () => {
     const onScan = vi.fn();
     const onClose = vi.fn();
     render(<BarcodeScanModal open onClose={onClose} onScan={onScan} />);
-    fireEvent.click(screen.getByRole('button', { name: /use live camera/i }));
     showCode('BAR-3KQZTX7P-MNBVCXZA', 'code_128');
     await waitFor(() => expect(onScan).toHaveBeenCalledWith('BAR-3KQZTX7P-MNBVCXZA'));
     expect(onClose).toHaveBeenCalledTimes(1);
@@ -309,7 +308,6 @@ describe('M2-06 — product scan window (one product)', () => {
   it('shows a wide, barcode-shaped aiming guide; the waybill windows keep the square one for QR codes', async () => {
     const guide = () => document.querySelector('[data-scan-guide]')?.getAttribute('data-scan-guide');
     render(<BarcodeScanModal open onClose={() => undefined} onScan={() => undefined} />);
-    fireEvent.click(screen.getByRole('button', { name: /use live camera/i }));
     await waitFor(() => expect(guide()).toBe('barcode'));
     cleanup();
     render(<OmsOrderScanSearchModal open keepOpen onClose={() => undefined} onScan={() => undefined} />);
@@ -318,7 +316,6 @@ describe('M2-06 — product scan window (one product)', () => {
 
   it('asks the camera for its sharpest picture (4K), while the waybill windows stay at 1080p', async () => {
     render(<BarcodeScanModal open onClose={() => undefined} onScan={() => undefined} />);
-    fireEvent.click(screen.getByRole('button', { name: /use live camera/i }));
     await waitFor(() => expect(getUserMedia).toHaveBeenCalled());
     expect(getUserMedia.mock.calls[0][0].video.width).toEqual({ ideal: 3840 });
     cleanup();
@@ -326,6 +323,43 @@ describe('M2-06 — product scan window (one product)', () => {
     render(<OmsOrderScanSearchModal open keepOpen onClose={() => undefined} onScan={() => undefined} />);
     await waitFor(() => expect(getUserMedia).toHaveBeenCalled());
     expect(getUserMedia.mock.calls[0][0].video.width).toEqual({ ideal: 1920 });
+  });
+});
+
+describe('Barcode window — live camera only (photo option removed)', () => {
+  it('has no file input and no photo button, in either language', () => {
+    render(<BarcodeScanModal open onClose={() => undefined} onScan={() => undefined} />);
+    expect(document.querySelector('input[type="file"]')).toBeNull();
+    expect(screen.queryByRole('button', { name: /photo|صورة/i })).toBeNull();
+    expect(document.body.textContent).not.toMatch(/photo|صورة/i);
+  });
+
+  it('starts the camera as soon as it opens, with a Stop toggle that stops and restarts it', async () => {
+    render(<BarcodeScanModal open onClose={() => undefined} onScan={() => undefined} />);
+    await waitFor(() => expect(getUserMedia).toHaveBeenCalledTimes(1));
+    fireEvent.click(screen.getByRole('button', { name: /stop live camera/i }));
+    await waitFor(() => expect(tracks[0].stop).toHaveBeenCalled());
+    fireEvent.click(screen.getByRole('button', { name: /use live camera/i }));
+    await waitFor(() => expect(getUserMedia).toHaveBeenCalledTimes(2));
+  });
+
+  it('a decoded hit calls onScan once and closes once', async () => {
+    const onScan = vi.fn();
+    const onClose = vi.fn();
+    render(<BarcodeScanModal open onClose={onClose} onScan={onScan} />);
+    showCode('  6291041500213 ', 'ean_13');
+    showCode('6291041500213', 'ean_13');
+    await waitFor(() => expect(onScan).toHaveBeenCalledWith('6291041500213'));
+    await takeAway();
+    expect(onScan).toHaveBeenCalledTimes(1);
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('a blocked camera is reported through onCameraError', async () => {
+    getUserMedia.mockRejectedValueOnce(Object.assign(new Error('x'), { name: 'NotAllowedError' }));
+    const onCameraError = vi.fn();
+    render(<BarcodeScanModal open onClose={() => undefined} onScan={() => undefined} onCameraError={onCameraError} />);
+    await waitFor(() => expect(onCameraError).toHaveBeenCalledWith(expect.stringMatching(/blocked/i)));
   });
 });
 

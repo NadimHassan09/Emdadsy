@@ -2,29 +2,43 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 
-import {
-  Badge,
-  AdvancedFilterSection,
-  countNonEmptyFilters,
-  Alert,
-  StatusCardNav,
-  STATUS_CARD_TONES,
-  type StatusCardItem,
-} from '@ds';
-import type { Tone } from '@ds';
 import { useAuth } from '../auth/AuthContext';
+import { SectionSubNavCard } from '../components/SectionSubNavCard';
+import { useClaimSectionNav } from '../components/section-nav-ownership';
+import {
+  Alert,
+  Button,
+  ButtonGroup,
+  DATA_TABLE_LABELS_AR,
+  DATA_TABLE_LABELS_EN,
+  DataTable,
+  EmptyState,
+  Field,
+  FilterBar,
+  Icon,
+  Input,
+  Page,
+  PageHead,
+  Select,
+  Sheet,
+  StatusCards,
+  StatusPill,
+  relativeTime,
+  type DataColumn,
+  type FilterChip,
+  type RowMenuItem,
+  type StatusCardItem,
+  type Tone,
+} from '@ds5';
 import { isFixedReadOnlyRole } from '../lib/rbac';
-import { getReturnStatusOptions, getReturnStatusDisplay, RETURN_STATUS_TONE } from '../lib/oms-return-status';
+import { getReturnStatusOptions, getReturnStatusDisplay } from '../lib/oms-return-status';
 import { CompaniesApi } from '../api/companies';
 import { COD_STATUS_LABELS, type CodRecord, type CodRecordStatus, type OmsReturn } from '../api/oms';
 import { CodApi, OmsReturnsApi } from '../api/oms';
-import { AdminListPageShell } from '../components/AdminListPageShell';
-import { Button } from '../components/Button';
-import { Combobox } from '../components/Combobox';
 import { Modal } from '../components/Modal';
 import { QK } from '../constants/query-keys';
-import { companyFilterComboboxOptions } from '../lib/company-filter-options';
 import { buildCodListParams } from '../lib/oms-cod-list-params';
+import { exportCaption, withExportSelection } from '../lib/export-selection';
 import { ConfirmReturnByScanModal } from '../components/ConfirmReturnByScanModal';
 import { CreateOmsReturnModal } from '../components/oms/CreateOmsReturnModal';
 import { ExpressReturnModal } from '../components/oms/ExpressReturnModal';
@@ -36,21 +50,12 @@ import {
   isStaffCodStatus,
   needsAvailableConfirmation,
 } from '../lib/finance-access';
-import { Column, DataTable } from '../components/DataTable';
 import { useToast } from '../components/ToastProvider';
 import {
   CHUNK_SIZE_STANDARD,
   useChunkedServerPagination,
 } from '../hooks/useChunkedServerPagination';
 import { useFilters } from '../hooks/useFilters';
-import { useCachedState } from '../hooks/useCachedState';
-import {
-  FILTER_COMPACT_SEARCH_CLASS,
-  FILTER_COMPACT_SELECT_CLASS,
-  FILTER_FIELD_CONTROL_CLASS,
-  FILTER_FIELD_LABEL_CLASS,
-  FILTER_FIELD_LABEL_GAP_CLASS,
-} from '../components/filter-panel-styles';
 
 function codStatusScanCopy(
   status: CodRecordStatus | null,
@@ -95,34 +100,17 @@ const COD_RECORD_STATUS_OPTIONS: { value: CodRecordStatus; label: string }[] = [
 /** FIN-0043: the only statuses staff can choose (single, bulk, scan). */
 const STAFF_COD_STATUS_OPTIONS = COD_RECORD_STATUS_OPTIONS.filter((o) => isStaffCodStatus(o.value));
 
-const COD_STATUS_FILTER_OPTIONS = [
-  { value: '', label: 'All statuses' },
-  ...COD_RECORD_STATUS_OPTIONS,
-];
 
 const COD_STATUS_TONE: Record<CodRecordStatus, Tone> = {
   pending: 'warning',
-  available: 'brand',
+  available: 'info',
   paid_out: 'success',
   returned: 'danger',
   invalidated: 'neutral',
-  settled: 'success',
+  settled: 'teal',
 };
 
-const COD_STATUS_SELECT_CLASS: Record<CodRecordStatus, string> = {
-  pending:
-    'border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-700/60 dark:bg-amber-950/40 dark:text-amber-100',
-  available:
-    'border-brand-300 bg-brand-50 text-brand-900 dark:border-brand-700/50 dark:bg-brand-950/40 dark:text-brand-100',
-  paid_out:
-    'border-emerald-300 bg-emerald-50 text-emerald-900 dark:border-emerald-700/60 dark:bg-emerald-950/40 dark:text-emerald-100',
-  returned:
-    'border-rose-300 bg-rose-50 text-rose-900 dark:border-rose-700/60 dark:bg-rose-950/40 dark:text-rose-100',
-  invalidated:
-    'border-slate-300 bg-slate-50 text-slate-700 dark:border-slate-600 dark:bg-slate-800/60 dark:text-slate-200',
-  settled:
-    'border-teal-300 bg-teal-50 text-teal-900 dark:border-teal-700/60 dark:bg-teal-950/40 dark:text-teal-100',
-};
+
 
 
 
@@ -133,13 +121,16 @@ function isConfirmableReturn(r: OmsReturn): boolean {
 
 /** Standalone OMS COD page — not under Reporting Center. */
 export function OmsCodPage() {
+  useClaimSectionNav();
   const isArabic = useIsArabic();
+  const t = (en: string, ar: string) => (isArabic ? ar : en);
   const navigate = useNavigate();
   const toast = useToast();
   const qc = useQueryClient();
   const [statusScan, setStatusScan] = useState<CodRecordStatus | null>(null);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
   const [bulkStatus, setBulkStatus] = useState<CodRecordStatus>('available');
+  const [moreOpen, setMoreOpen] = useState(false);
   const { user } = useAuth();
   /** FIN-0002: viewers read only; writers and operators switch Pending / Available. */
   const canChangeStatus = hasFinanceLevel(user?.role, 'cod-status');
@@ -154,22 +145,21 @@ export function OmsCodPage() {
       amountMin: '',
       amountMax: '',
     });
-  const [advancedOpen, setAdvancedOpen] = useCachedState('oms-cod:advanced-filters-open', false);
   const [exportingKind, setExportingKind] = useState<'xlsx' | 'csv' | 'pdf' | null>(null);
+
+  // Design system v5: filters apply on change; typed values settle for a moment first.
+  useEffect(() => {
+    if (JSON.stringify(draftFilters) === JSON.stringify(appliedFilters)) return;
+    const id = window.setTimeout(() => applyFilters(), 350);
+    return () => window.clearTimeout(id);
+  }, [draftFilters, appliedFilters, applyFilters]);
 
   const companiesQuery = useQuery({
     queryKey: QK.companies,
     queryFn: () => CompaniesApi.list(),
     staleTime: 10 * 60_000,
   });
-  const clientOptions = useMemo(
-    () =>
-      companyFilterComboboxOptions(
-        companiesQuery.data,
-        isArabic ? 'كل العملاء' : 'All Clients',
-      ),
-    [companiesQuery.data, isArabic],
-  );
+  const companies = companiesQuery.data ?? [];
 
   const listParams = useMemo(() => buildCodListParams(appliedFilters), [appliedFilters]);
 
@@ -192,53 +182,29 @@ export function OmsCodPage() {
     () => [
       {
         value: '',
-        label: isArabic ? 'كل الحالات' : 'All statuses',
+        label: t('All statuses', 'كل الحالات'),
         count: counts?.all,
+        tone: 'neutral',
+        icon: 'grid',
         // FIN-0128 (D-103): the total leaves Invalid COD out.
-        description: counts?.amounts?.allValid != null ? `${isArabic ? 'الإجمالي بدون غير الصالح' : 'Valid total'} ${counts.amounts.allValid}` : undefined,
-        ...STATUS_CARD_TONES.slate,
+        sub: counts?.amounts?.allValid != null ? `$${counts.amounts.allValid}` : undefined,
+        title: t('Valid total (Invalid COD left out)', 'الإجمالي بدون غير الصالح'),
       },
-      {
-        value: 'pending',
-        label: isArabic ? 'معلق' : 'Pending',
-        count: counts?.pending,
-        description: counts?.amounts?.pending ?? undefined,
-        ...STATUS_CARD_TONES.amber,
-      },
-      {
-        value: 'available',
-        label: isArabic ? 'متاح' : 'Available',
-        count: counts?.available,
-        description: counts?.amounts?.available ?? undefined,
-        ...STATUS_CARD_TONES.cyan,
-      },
-      {
-        value: 'paid_out',
-        label: isArabic ? COD_STATUS_LABELS.paid_out.ar : COD_STATUS_LABELS.paid_out.en,
-        count: counts?.paid_out,
-        ...STATUS_CARD_TONES.emerald,
-      },
-      {
-        value: 'returned',
-        label: isArabic ? 'مرتجع' : 'Returned',
-        count: counts?.returned,
-        ...STATUS_CARD_TONES.rose,
-      },
+      { value: 'pending', label: t('Pending', 'معلق'), count: counts?.pending, tone: 'warning', icon: 'hourglass', sub: counts?.amounts?.pending != null ? `$${counts.amounts.pending}` : undefined },
+      { value: 'available', label: t('Available', 'متاح'), count: counts?.available, tone: 'info', icon: 'wallet', sub: counts?.amounts?.available != null ? `$${counts.amounts.available}` : undefined },
+      { value: 'paid_out', label: isArabic ? COD_STATUS_LABELS.paid_out.ar : COD_STATUS_LABELS.paid_out.en, count: counts?.paid_out, tone: 'success', icon: 'send' },
+      { value: 'returned', label: t('Returned', 'مرتجع'), count: counts?.returned, tone: 'danger', icon: 'undo' },
       {
         value: 'invalidated',
         label: isArabic ? COD_STATUS_LABELS.invalidated.ar : COD_STATUS_LABELS.invalidated.en,
         count: counts?.invalidated,
-        description: isArabic ? 'غير محسوب في الإجمالي' : 'Not counted in totals',
-        ...STATUS_CARD_TONES.slate,
+        tone: 'neutral',
+        icon: 'ban',
+        title: t('Not counted in totals', 'غير محسوب في الإجمالي'),
       },
-      {
-        value: 'settled',
-        label: isArabic ? 'مسوّى' : 'Settled',
-        count: counts?.settled,
-        description: counts?.amounts?.settled != null ? counts.amounts.settled : undefined,
-        ...STATUS_CARD_TONES.emerald,
-      },
+      { value: 'settled', label: t('Settled', 'مسوّى'), count: counts?.settled, tone: 'teal', icon: 'handshake', sub: counts?.amounts?.settled != null ? `$${counts.amounts.settled}` : undefined },
     ],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     [counts, isArabic],
   );
 
@@ -295,80 +261,61 @@ export function OmsCodPage() {
   });
 
   const pageIds = pagination.rows.map((row) => row.id);
-  const allPageSelected = pageIds.length > 0 && pageIds.every((id) => selectedIds.has(id));
 
-  function toggleRow(id: string) {
-    setSelectedIds((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
-  }
+  const runExport = (kind: 'xlsx' | 'csv' | 'pdf') => {
+    setExportingKind(kind);
+    const run =
+      kind === 'xlsx'
+        ? () => CodApi.exportExcel(withExportSelection(listParams, selectedIds, isArabic))
+        : kind === 'csv'
+          ? () => CodApi.exportExcel({ ...withExportSelection(listParams, selectedIds, isArabic), format: 'csv' })
+          : () => CodApi.exportPdf(withExportSelection(listParams, selectedIds, isArabic));
+    void Promise.resolve()
+      .then(run)
+      .catch((err: Error) => toast.error(err.message))
+      .finally(() => setExportingKind(null));
+  };
+  const exportLabel = (kind: 'xlsx' | 'csv' | 'pdf', en: string, ar: string) =>
+    exportingKind === kind ? t('Exporting…', 'جاري التصدير…') : exportCaption(t(en, ar), selectedIds.size, isArabic);
 
-  const columns: Column<CodRecord>[] = [
+  const statusOptionLabel = (s: CodRecordStatus) => codStatusLabel(s, isArabic);
+
+  const columns: DataColumn<CodRecord>[] = [
     {
-      header: (
-        <input
-          type="checkbox"
-          aria-label={isArabic ? 'تحديد الكل' : 'Select all on page'}
-          checked={allPageSelected}
-          onChange={() => {
-            setSelectedIds((prev) => {
-              const next = new Set(prev);
-              if (allPageSelected) pageIds.forEach((id) => next.delete(id));
-              else pageIds.forEach((id) => next.add(id));
-              return next;
-            });
-          }}
-          onClick={(e) => e.stopPropagation()}
-        />
-      ),
-      accessor: (row) => (
-        <input
-          type="checkbox"
-          aria-label={row.omsOrder?.orderNumber ?? row.id}
-          checked={selectedIds.has(row.id)}
-          onChange={() => toggleRow(row.id)}
-          onClick={(e) => e.stopPropagation()}
-        />
+      key: 'order',
+      label: t('Order', 'الطلب'),
+      render: (row) => (
+        <span className="ed-cell-stack">
+          {row.omsOrder ? (
+            <Link
+              to={`/orders/oms/${row.omsOrderId}`}
+              className="ed-mono ed-link"
+              onClick={(e) => e.stopPropagation()}
+            >
+              {row.omsOrder.orderNumber}
+            </Link>
+          ) : (
+            <span className="ed-mono">{row.omsOrderId.slice(0, 8)}</span>
+          )}
+          <span className="ed-cell-sub" title={new Date(row.createdAt).toLocaleString()}>
+            {relativeTime(row.createdAt, isArabic)}
+          </span>
+        </span>
       ),
     },
+    { key: 'client', label: t('Client', 'العميل'), render: (row) => <b>{row.company?.name ?? '—'}</b> },
+    { key: 'recipient', label: t('Recipient', 'المستلم'), render: (row) => <span dir="auto">{row.omsOrder?.recipientName?.trim() || '—'}</span> },
     {
-      header: 'Order',
-      accessor: (row) =>
-        row.omsOrder ? (
-          <Link
-            to={`/orders/oms/${row.omsOrderId}`}
-            className="font-medium text-brand-700 hover:underline"
-            onClick={(e) => e.stopPropagation()}
-          >
-            {row.omsOrder.orderNumber}
-          </Link>
-        ) : (
-          row.omsOrderId.slice(0, 8)
-        ),
-    },
-    {
-      header: 'Client',
-      accessor: (row) => row.company?.name ?? '—',
-    },
-    {
-      header: 'Recipient',
-      accessor: (row) => row.omsOrder?.recipientName?.trim() || '—',
-    },
-    {
-      header: 'Status',
-      accessor: (row) => (
-        <div className="flex flex-col gap-0.5">
-          <Badge tone={COD_STATUS_TONE[row.status]} size="xs" dot className="w-fit max-w-max">
-            {COD_RECORD_STATUS_OPTIONS.find((o) => o.value === row.status)?.label ?? row.status}
-          </Badge>
+      key: 'status',
+      label: t('Status', 'الحالة'),
+      render: (row) => (
+        <span className="ed-cell-stack">
+          <StatusPill tone={COD_STATUS_TONE[row.status]}>{statusOptionLabel(row.status)}</StatusPill>
           {/* FIN-0128: settled COD links to its settlement; Invalid COD is flagged. */}
           {row.status === 'settled' && row.settlement && (
             <Link
               to={`/finance/settlements/${row.settlement.id}`}
-              className="text-xs text-brand-600 underline"
+              className="ed-cell-sub ed-link ed-mono"
               data-testid="cod-settlement-link"
               onClick={(e) => e.stopPropagation()}
             >
@@ -376,363 +323,273 @@ export function OmsCodPage() {
             </Link>
           )}
           {row.status === 'invalidated' && (
-            <span className="text-xs font-semibold text-red-700" data-testid="cod-invalid-flag" title={row.invalidationReason ?? undefined}>
-              {isArabic ? 'غير صالح · غير محسوب' : 'Invalid · not counted'}
+            <span className="ed-cell-sub ed-text-danger" data-testid="cod-invalid-flag" title={row.invalidationReason ?? undefined}>
+              {t('Invalid · not counted', 'غير صالح · غير محسوب')}
             </span>
           )}
-        </div>
+        </span>
+      ),
+    },
+    { key: 'original', label: t('Original', 'الأصلي'), align: 'right', render: (row) => <span className="ed-num">{fmtMoney(row.originalAmount, row.currency)}</span> },
+    {
+      key: 'current',
+      label: t('Current', 'الحالي'),
+      align: 'right',
+      render: (row) => (
+        <span className={row.currentAmount !== row.originalAmount ? 'ed-num ed-strong' : 'ed-num'}>{fmtMoney(row.currentAmount, row.currency)}</span>
       ),
     },
     {
-      header: 'Original',
-      accessor: (row) => fmtMoney(row.originalAmount, row.currency),
-    },
-    {
-      header: 'Current',
-      accessor: (row) => fmtMoney(row.currentAmount, row.currency),
-    },
-    {
-      header: 'Created',
-      accessor: (row) => new Date(row.createdAt).toLocaleString(),
-    },
-    {
-      header: 'Actions',
-      accessor: (row) =>
+      key: 'change',
+      label: t('Change status', 'تغيير الحالة'),
+      render: (row) =>
         !canChangeStatus || !isStaffCodStatus(row.status) ? (
-          <span className="text-xs text-text-muted">—</span>
+          <span className="ed-cell-sub">—</span>
         ) : (
-        <div
-          className="w-[7.75rem]"
-          onClick={(e) => e.stopPropagation()}
-          onKeyDown={(e) => e.stopPropagation()}
-        >
-          <select
-            aria-label="Change COD status"
-            name={`cod-status-${row.id}`}
-            value={row.status}
-            disabled={statusMut.isPending}
-            className={`input-premium w-full rounded-md border px-2 py-1 text-xs font-semibold ${COD_STATUS_SELECT_CLASS[row.status]}`}
-            onChange={(e) => {
-              const next = e.target.value as CodRecordStatus;
-              if (next === row.status) return;
-              if (
-                needsAvailableConfirmation(row.status, next) &&
-                !window.confirm(availableConfirmationText(1, isArabic))
-              ) {
-                e.target.value = row.status;
-                return;
-              }
-              statusMut.mutate({ id: row.id, status: next });
-            }}
-          >
-            {STAFF_COD_STATUS_OPTIONS.map((opt) => (
-              <option key={opt.value} value={opt.value}>
-                {opt.label}
-              </option>
-            ))}
-          </select>
-        </div>
+          <span onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
+            <Select
+              size="sm"
+              aria-label="Change COD status"
+              name={`cod-status-${row.id}`}
+              value={row.status}
+              disabled={statusMut.isPending}
+              data-tone={COD_STATUS_TONE[row.status]}
+              className="ed-select-status"
+              onChange={(e) => {
+                const next = e.target.value as CodRecordStatus;
+                if (next === row.status) return;
+                if (
+                  needsAvailableConfirmation(row.status, next) &&
+                  !window.confirm(availableConfirmationText(1, isArabic))
+                ) {
+                  e.target.value = row.status;
+                  return;
+                }
+                statusMut.mutate({ id: row.id, status: next });
+              }}
+            >
+              {STAFF_COD_STATUS_OPTIONS.map((opt) => (
+                <option key={opt.value} value={opt.value}>
+                  {statusOptionLabel(opt.value)}
+                </option>
+              ))}
+            </Select>
+          </span>
         ),
     },
   ];
 
+  const companyName = (id: string) => companies.find((c) => c.id === id)?.name ?? id;
+  const chips: FilterChip[] = [];
+  if (appliedFilters.status)
+    chips.push({
+      key: 'status',
+      label: t('Status', 'الحالة'),
+      value: statusOptionLabel(appliedFilters.status as CodRecordStatus),
+      onRemove: () => handleSelectCodStatus(''),
+    });
+  if (appliedFilters.companyId)
+    chips.push({ key: 'client', label: t('Client', 'العميل'), value: companyName(appliedFilters.companyId), onRemove: () => applyPatch({ companyId: '' }) });
+  if (appliedFilters.createdFrom)
+    chips.push({ key: 'from', label: t('Created from', 'من تاريخ'), value: appliedFilters.createdFrom, onRemove: () => applyPatch({ createdFrom: '' }) });
+  if (appliedFilters.createdTo)
+    chips.push({ key: 'to', label: t('Created to', 'إلى تاريخ'), value: appliedFilters.createdTo, onRemove: () => applyPatch({ createdTo: '' }) });
+  if (appliedFilters.amountMin)
+    chips.push({ key: 'min', label: t('Amount from', 'المبلغ من'), value: appliedFilters.amountMin, onRemove: () => applyPatch({ amountMin: '' }) });
+  if (appliedFilters.amountMax)
+    chips.push({ key: 'max', label: t('Amount to', 'المبلغ إلى'), value: appliedFilters.amountMax, onRemove: () => applyPatch({ amountMax: '' }) });
+  const moreCount = ['createdFrom', 'createdTo', 'amountMin', 'amountMax'].filter((k) => appliedFilters[k as keyof typeof appliedFilters]).length;
+
+  const scanTone: Record<string, Tone> = { pending: 'warning', available: 'info' };
+
   return (
-    <AdminListPageShell
-      icon="fa-money-bill"
-      title={isArabic ? 'الدفع عند الاستلام' : 'COD'}
-      subtitle={
-        isArabic
-          ? 'سجلات COD مع حالة التحصيل والصرف'
-          : 'COD records with collection and payout status'
-      }
-      isArabic={isArabic}
-      showSectionNav
-    >
-      <div className="mb-4">
-        <StatusCardNav
-          items={codStatusItems}
-          value={appliedFilters.status}
-          onChange={handleSelectCodStatus}
-        />
+    <Page>
+      <PageHead
+        title={t('COD', 'الدفع عند الاستلام')}
+        subtitle={t('COD records with collection and payout status', 'سجلات COD مع حالة التحصيل والصرف')}
+        actions={
+          <ButtonGroup label={t('Export', 'تصدير')}>
+            <Button icon="download" disabled={exportingKind !== null} onClick={() => runExport('xlsx')}>
+              {exportLabel('xlsx', 'Export Excel', 'تصدير Excel')}
+            </Button>
+            <Button disabled={exportingKind !== null} onClick={() => runExport('csv')}>
+              {exportLabel('csv', 'Export CSV', 'تصدير CSV')}
+            </Button>
+            <Button disabled={exportingKind !== null} onClick={() => runExport('pdf')}>
+              {exportLabel('pdf', 'Export PDF', 'تصدير PDF')}
+            </Button>
+          </ButtonGroup>
+        }
+      />
+      <SectionSubNavCard isArabic={isArabic} />
+
+      <FilterBar
+        search={{
+          value: draftFilters.search ?? '',
+          onChange: (v) => setDraft({ search: v }),
+          placeholder: t('Search order, client, recipient…', 'بحث: الطلب، العميل، المستلم…'),
+          label: t('Search', 'بحث'),
+        }}
+        quick={
+          <>
+            <Select aria-label="Status" value={draftFilters.status} onChange={(e) => handleSelectCodStatus(e.target.value)}>
+              <option value="">{t('All statuses', 'كل الحالات')}</option>
+              {COD_RECORD_STATUS_OPTIONS.map((opt) => (
+                <option key={opt.value} value={opt.value}>
+                  {statusOptionLabel(opt.value)}
+                </option>
+              ))}
+            </Select>
+            <Select aria-label={t('Client', 'العميل')} value={draftFilters.companyId ?? ''} onChange={(e) => setDraft({ companyId: e.target.value })}>
+              <option value="">{t('All clients', 'كل العملاء')}</option>
+              {companies.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                </option>
+              ))}
+            </Select>
+          </>
+        }
+        moreLabel={t('More filters', 'فلاتر أخرى')}
+        moreCount={moreCount}
+        onMore={() => setMoreOpen(true)}
+        chips={chips}
+        resetLabel={t('Reset filters', 'إعادة تعيين الفلاتر')}
+        onResetAll={resetFilters}
+        removeLabel={(l) => t(`Remove ${l} filter`, `إزالة فلتر ${l}`)}
+        resultCount={
+          pagination.isInitialLoading ? null : t(`${pagination.serverPagination.total.toLocaleString('en-US')} records`, `${pagination.serverPagination.total.toLocaleString('en-US')} سجل`)
+        }
+      />
+
+      <div className="ed-stack-sm">
+        <StatusCards label={t('COD status', 'حالة COD')} items={codStatusItems} value={appliedFilters.status} onChange={handleSelectCodStatus} />
         {/* FIN-0128 (D-103): the cards count records; the money totals leave Invalid COD out. */}
         {counts?.amounts && (
-          <div className="text-xs text-text-muted" data-testid="cod-amounts-line">
+          <p className="ed-cell-sub ed-num" data-testid="cod-amounts-line">
             {isArabic ? 'إجمالي التحصيل الصالح' : 'Valid COD total'}: {counts.amounts.allValid}
             {' · '}
             {isArabic ? 'غير الصالح (غير محسوب في الإجمالي)' : 'Invalid (not counted in totals)'}: {counts.amounts.invalidated ?? '0.00'}
             {' · '}
             {isArabic ? 'مسوّى' : 'Settled'}: {counts.amounts.settled ?? '0.00'}
-          </div>
+          </p>
         )}
       </div>
-
-      <AdvancedFilterSection
-        advancedOpen={advancedOpen}
-        onAdvancedOpenChange={setAdvancedOpen}
-        isArabic={isArabic}
-        loading={pagination.isFetching}
-        activeCount={countNonEmptyFilters(appliedFilters, [
-          'status',
-          'companyId',
-          'createdFrom',
-          'createdTo',
-          'amountMin',
-          'amountMax',
-        ])}
-        onApply={applyFilters}
-        onReset={() => {
-          resetFilters();
-          setAdvancedOpen(false);
-        }}
-        compact={
-          <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
-            <div className="relative min-w-0 flex-1 sm:max-w-sm">
-              <i
-                className="fa-solid fa-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-xs text-text-faint"
-                aria-hidden
-              />
-              <input
-                value={draftFilters.search ?? ''}
-                onChange={(e) => setDraft({ search: e.target.value })}
-                placeholder={
-                  isArabic
-                    ? 'بحث: الطلب، العميل، المستلم…'
-                    : 'Search order, client, recipient…'
-                }
-                aria-label={isArabic ? 'بحث' : 'Search'}
-                className={FILTER_COMPACT_SEARCH_CLASS}
-              />
-            </div>
-            <select
-              value={draftFilters.status}
-              onChange={(e) => setDraft({ status: e.target.value })}
-              aria-label={isArabic ? 'الحالة' : 'Status'}
-              className={FILTER_COMPACT_SELECT_CLASS}
-            >
-              {COD_STATUS_FILTER_OPTIONS.map((opt) => (
-                <option key={opt.value || 'all'} value={opt.value}>
-                  {opt.label}
-                </option>
-              ))}
-            </select>
-            <div className="min-w-[12rem] flex-1 sm:max-w-xs">
-              <Combobox
-                label={isArabic ? 'العميل' : 'Client'}
-                value={draftFilters.companyId ?? ''}
-                onChange={(value) => setDraft({ companyId: value })}
-                options={clientOptions}
-                placeholder={isArabic ? 'كل العملاء' : 'All Clients'}
-              />
-            </div>
-            <button
-              type="button"
-              disabled={exportingKind !== null}
-              className="rounded-lg border border-border px-3 py-2 text-sm font-medium disabled:opacity-60"
-              onClick={() => {
-                setExportingKind('xlsx');
-                void CodApi.exportExcel(listParams)
-                  .catch((err: Error) => toast.error(err.message))
-                  .finally(() => setExportingKind(null));
-              }}
-            >
-              {exportingKind === 'xlsx'
-                ? isArabic
-                  ? 'جاري التصدير…'
-                  : 'Exporting…'
-                : isArabic
-                  ? 'تصدير Excel'
-                  : 'Export Excel'}
-            </button>
-            <button
-              type="button"
-              disabled={exportingKind !== null}
-              className="rounded-lg border border-border px-3 py-2 text-sm font-medium disabled:opacity-60"
-              onClick={() => {
-                setExportingKind('csv');
-                void CodApi.exportExcel({ ...listParams, format: 'csv' })
-                  .catch((err: Error) => toast.error(err.message))
-                  .finally(() => setExportingKind(null));
-              }}
-            >
-              {exportingKind === 'csv'
-                ? isArabic
-                  ? 'جاري التصدير…'
-                  : 'Exporting…'
-                : isArabic
-                  ? 'تصدير CSV'
-                  : 'Export CSV'}
-            </button>
-            <button
-              type="button"
-              disabled={exportingKind !== null}
-              className="rounded-lg border border-border px-3 py-2 text-sm font-medium disabled:opacity-60"
-              onClick={() => {
-                setExportingKind('pdf');
-                void CodApi.exportPdf(listParams)
-                  .catch((err: Error) => toast.error(err.message))
-                  .finally(() => setExportingKind(null));
-              }}
-            >
-              {exportingKind === 'pdf'
-                ? isArabic
-                  ? 'جاري التصدير…'
-                  : 'Exporting…'
-                : isArabic
-                  ? 'تصدير PDF'
-                  : 'Export PDF'}
-            </button>
-          </div>
-        }
-      >
-        <div className="min-w-0">
-          <label className={`${FILTER_FIELD_LABEL_CLASS} ${FILTER_FIELD_LABEL_GAP_CLASS}`}>
-            {isArabic ? 'بحث' : 'Search'}
-          </label>
-          <input
-            value={draftFilters.search ?? ''}
-            onChange={(e) => setDraft({ search: e.target.value })}
-            placeholder={
-              isArabic
-                ? 'بحث: الطلب، العميل، المستلم…'
-                : 'Search order, client, recipient…'
-            }
-            className={FILTER_FIELD_CONTROL_CLASS}
-          />
-        </div>
-        <div className="min-w-0">
-          <label className={`${FILTER_FIELD_LABEL_CLASS} ${FILTER_FIELD_LABEL_GAP_CLASS}`}>
-            {isArabic ? 'الحالة' : 'Status'}
-          </label>
-          <select
-            value={draftFilters.status}
-            onChange={(e) => setDraft({ status: e.target.value })}
-            className={FILTER_FIELD_CONTROL_CLASS}
-          >
-            {COD_STATUS_FILTER_OPTIONS.map((opt) => (
-              <option key={opt.value || 'all'} value={opt.value}>
-                {opt.label}
-              </option>
-            ))}
-          </select>
-        </div>
-        <div className="min-w-0">
-          <Combobox
-            label={isArabic ? 'العميل' : 'Client'}
-            value={draftFilters.companyId ?? ''}
-            onChange={(value) => setDraft({ companyId: value })}
-            options={clientOptions}
-            placeholder={isArabic ? 'كل العملاء' : 'All Clients'}
-          />
-        </div>
-        <div className="min-w-0">
-          <label className={`${FILTER_FIELD_LABEL_CLASS} ${FILTER_FIELD_LABEL_GAP_CLASS}`}>
-            {isArabic ? 'من تاريخ' : 'Created from'}
-          </label>
-          <input
-            type="date"
-            value={draftFilters.createdFrom ?? ''}
-            onChange={(e) => setDraft({ createdFrom: e.target.value })}
-            className={FILTER_FIELD_CONTROL_CLASS}
-          />
-        </div>
-        <div className="min-w-0">
-          <label className={`${FILTER_FIELD_LABEL_CLASS} ${FILTER_FIELD_LABEL_GAP_CLASS}`}>
-            {isArabic ? 'إلى تاريخ' : 'Created to'}
-          </label>
-          <input
-            type="date"
-            value={draftFilters.createdTo ?? ''}
-            onChange={(e) => setDraft({ createdTo: e.target.value })}
-            className={FILTER_FIELD_CONTROL_CLASS}
-          />
-        </div>
-        <div className="min-w-0">
-          <label className={`${FILTER_FIELD_LABEL_CLASS} ${FILTER_FIELD_LABEL_GAP_CLASS}`}>
-            {isArabic ? 'المبلغ من' : 'Amount from'}
-          </label>
-          <input
-            type="number"
-            min={0}
-            value={draftFilters.amountMin ?? ''}
-            onChange={(e) => setDraft({ amountMin: e.target.value })}
-            className={FILTER_FIELD_CONTROL_CLASS}
-          />
-        </div>
-        <div className="min-w-0">
-          <label className={`${FILTER_FIELD_LABEL_CLASS} ${FILTER_FIELD_LABEL_GAP_CLASS}`}>
-            {isArabic ? 'المبلغ إلى' : 'Amount to'}
-          </label>
-          <input
-            type="number"
-            min={0}
-            value={draftFilters.amountMax ?? ''}
-            onChange={(e) => setDraft({ amountMax: e.target.value })}
-            className={FILTER_FIELD_CONTROL_CLASS}
-          />
-        </div>
-      </AdvancedFilterSection>
-
-      {canChangeStatus ? (
-      <div className="flex flex-wrap items-center gap-2 rounded-xl border border-border-subtle bg-surface px-3 py-2">
-        {COD_SCAN_STATUSES.map((value) => (
-          <Button
-            key={value}
-            type="button"
-            variant="primary"
-            size="sm"
-            onClick={() => setStatusScan(value)}
-            className="gap-1.5"
-          >
-            <i className="fa-solid fa-qrcode text-xs" aria-hidden="true" />
-            <span>{codStatusScanCopy(value, isArabic).button}</span>
-          </Button>
-        ))}
-        <select
-          aria-label={isArabic ? 'حالة التحديد' : 'Bulk status'}
-          value={bulkStatus}
-          onChange={(e) => setBulkStatus(e.target.value as CodRecordStatus)}
-          className={FILTER_COMPACT_SELECT_CLASS}
-        >
-          {STAFF_COD_STATUS_OPTIONS.map((opt) => (
-            <option key={opt.value} value={opt.value}>
-              {opt.label}
-            </option>
-          ))}
-        </select>
-        <Button
-          type="button"
-          variant="secondary"
-          size="sm"
-          disabled={selectedIds.size === 0 || bulkStatusMut.isPending}
-          onClick={() => {
-            if (
-              bulkStatus === 'available' &&
-              !window.confirm(availableConfirmationText(selectedIds.size, isArabic))
-            ) {
-              return;
-            }
-            bulkStatusMut.mutate([...selectedIds]);
-          }}
-        >
-          {isArabic ? `تغيير ${selectedIds.size}` : `Set ${selectedIds.size} selected`}
-        </Button>
-        <span className="text-xs text-text-muted">
-          {isArabic
-            ? 'اختر الحالة ثم امسح البوالص. راجع القائمة واضغط «تطبيق»؛ لا يتغير شيء قبل ذلك.'
-            : 'Choose a status, then scan the waybills. Check the list and press Apply; nothing changes before that.'}
-        </span>
-      </div>
-      ) : null}
 
       <DataTable
         columns={columns}
         rows={pagination.rows}
         rowKey={(row) => row.id}
-        serverPagination={pagination.serverPagination}
+        rowLabel={(row) => row.omsOrder?.orderNumber ?? row.id}
+        toolbar={
+          canChangeStatus ? (
+            <span className="ed-btn-row" data-testid="cod-scan-actions">
+              <span className="ed-toolbar-label">
+                <Icon name="scan" />
+                {t('Update by scan', 'تحديث بالمسح')}
+              </span>
+              {COD_SCAN_STATUSES.map((value) => (
+                <Button key={value} size="sm" icon="qr" tone={scanTone[value]} onClick={() => setStatusScan(value)}>
+                  {codStatusScanCopy(value, isArabic).button}
+                </Button>
+              ))}
+            </span>
+          ) : undefined
+        }
+        selection={{
+          selected: selectedIds,
+          onToggle: (id, on) =>
+            setSelectedIds((prev) => {
+              const next = new Set(prev);
+              if (on) next.add(id);
+              else next.delete(id);
+              return next;
+            }),
+          onToggleAll: (on) =>
+            setSelectedIds((prev) => {
+              const next = new Set(prev);
+              pageIds.forEach((id) => (on ? next.add(id) : next.delete(id)));
+              return next;
+            }),
+        }}
+        bulk={
+          canChangeStatus ? (
+            <>
+              <Select
+                size="sm"
+                aria-label={isArabic ? 'حالة التحديد' : 'Bulk status'}
+                value={bulkStatus}
+                onChange={(e) => setBulkStatus(e.target.value as CodRecordStatus)}
+              >
+                {STAFF_COD_STATUS_OPTIONS.map((opt) => (
+                  <option key={opt.value} value={opt.value}>
+                    {statusOptionLabel(opt.value)}
+                  </option>
+                ))}
+              </Select>
+              <Button
+                size="sm"
+                icon="check"
+                tone={scanTone[bulkStatus] ?? 'info'}
+                disabled={selectedIds.size === 0 || bulkStatusMut.isPending}
+                onClick={() => {
+                  if (bulkStatus === 'available' && !window.confirm(availableConfirmationText(selectedIds.size, isArabic))) {
+                    return;
+                  }
+                  bulkStatusMut.mutate([...selectedIds]);
+                }}
+              >
+                {isArabic ? `تغيير ${selectedIds.size}` : `Set ${selectedIds.size} selected`}
+              </Button>
+              <Button size="sm" variant="ghost" onClick={() => setSelectedIds(new Set())}>
+                {t('Clear selection', 'إلغاء التحديد')}
+              </Button>
+            </>
+          ) : (
+            <Button size="sm" variant="ghost" onClick={() => setSelectedIds(new Set())}>
+              {t('Clear selection', 'إلغاء التحديد')}
+            </Button>
+          )
+        }
         loading={pagination.isInitialLoading}
-        empty="No COD records match the filters."
+        empty={<EmptyState icon="banknote" title={t('No COD records match the filters.', 'لا توجد سجلات COD تطابق الفلاتر.')} />}
         onRowClick={(row) => navigate(`/oms/cod/${row.id}`)}
+        pager={pagination.serverPagination}
+        labels={isArabic ? DATA_TABLE_LABELS_AR : DATA_TABLE_LABELS_EN}
       />
+      {canChangeStatus ? (
+        <p className="ed-cell-sub">
+          {t(
+            'Scan by QR: choose a status, then scan the waybills. Check the list and press Apply; nothing changes before that.',
+            'المسح بالـ QR: اختر الحالة ثم امسح البوالص. راجع القائمة واضغط «تطبيق»؛ لا يتغير شيء قبل ذلك.',
+          )}
+        </p>
+      ) : null}
+
+      <Sheet
+        open={moreOpen}
+        title={t('More filters', 'فلاتر أخرى')}
+        onClose={() => setMoreOpen(false)}
+        closeLabel={t('Close', 'إغلاق')}
+        footer={
+          <Button variant="primary" onClick={() => setMoreOpen(false)}>
+            {t('Done', 'تم')}
+          </Button>
+        }
+      >
+        <Field label={t('Created from', 'من تاريخ')} htmlFor="cod-filter-from">
+          <Input id="cod-filter-from" type="date" value={draftFilters.createdFrom ?? ''} onChange={(e) => setDraft({ createdFrom: e.target.value })} />
+        </Field>
+        <Field label={t('Created to', 'إلى تاريخ')} htmlFor="cod-filter-to">
+          <Input id="cod-filter-to" type="date" value={draftFilters.createdTo ?? ''} onChange={(e) => setDraft({ createdTo: e.target.value })} />
+        </Field>
+        <Field label={t('Amount from', 'المبلغ من')} htmlFor="cod-filter-min">
+          <Input id="cod-filter-min" type="number" min={0} value={draftFilters.amountMin ?? ''} onChange={(e) => setDraft({ amountMin: e.target.value })} />
+        </Field>
+        <Field label={t('Amount to', 'المبلغ إلى')} htmlFor="cod-filter-max">
+          <Input id="cod-filter-max" type="number" min={0} value={draftFilters.amountMax ?? ''} onChange={(e) => setDraft({ amountMax: e.target.value })} />
+        </Field>
+      </Sheet>
 
       <ScanThenReview
         open={statusScan != null}
@@ -746,19 +603,30 @@ export function OmsCodPage() {
         apply={(entry) => codReviewApply(entry, statusScan ?? 'pending')}
         onApplied={() => void qc.invalidateQueries({ queryKey: ['oms-cod-records'] })}
       />
-    </AdminListPageShell>
+    </Page>
   );
 }
 
 /** Standalone OMS returns page — not under Reporting Center. */
+const RETURN_TONE: Record<string, Tone> = {
+  requested: 'fuchsia',
+  approved: 'blue',
+  completed: 'violet',
+  cancelled: 'neutral',
+  rejected: 'danger',
+};
+
 export function OmsReturnsPage() {
+  useClaimSectionNav();
   const isArabic = useIsArabic();
+  const t = (en: string, ar: string) => (isArabic ? ar : en);
   const navigate = useNavigate();
   const toast = useToast();
   const qc = useQueryClient();
   const [createOpen, setCreateOpen] = useState(false);
   const [expressOpen, setExpressOpen] = useState(false);
   const [scanOpen, setScanOpen] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
 
   const { user } = useAuth();
   const canRollback =
@@ -769,7 +637,6 @@ export function OmsReturnsPage() {
 
   const statusOptions = useMemo(() => getReturnStatusOptions(isArabic), [isArabic]);
 
-  // ─── Row selection ──────────────────────────────────────────────────────────
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
 
   const { draftFilters, appliedFilters, setDraft, applyFilters, applyPatch, resetFilters } =
@@ -779,11 +646,14 @@ export function OmsReturnsPage() {
       createdFrom: '',
       createdTo: '',
     });
-  const [advancedOpen, setAdvancedOpen] = useCachedState(
-    'oms-returns:advanced-filters-open',
-    false,
-  );
   const [exporting, setExporting] = useState(false);
+
+  // Design system v5: filters apply on change; typed values settle for a moment first.
+  useEffect(() => {
+    if (JSON.stringify(draftFilters) === JSON.stringify(appliedFilters)) return;
+    const id = window.setTimeout(() => applyFilters(), 350);
+    return () => window.clearTimeout(id);
+  }, [draftFilters, appliedFilters, applyFilters]);
 
   const listParams = useMemo(
     () => ({
@@ -803,37 +673,19 @@ export function OmsReturnsPage() {
     chunkQueryKeyPrefix: 'oms-returns-chunk',
   });
 
-  const returnsStatusItems: StatusCardItem[] = useMemo(
-    () => [
-      {
-        value: '',
-        label: isArabic ? 'كل المرتجعات' : 'All returns',
-        count: pagination.total,
-        ...STATUS_CARD_TONES.slate,
-      },
-      {
-        value: 'pending',
-        label: isArabic ? 'قيد الانتظار' : 'Pending',
-        ...STATUS_CARD_TONES.amber,
-      },
-      {
-        value: 'completed',
-        label: isArabic ? 'مستلم' : 'Received',
-        ...STATUS_CARD_TONES.emerald,
-      },
-      {
-        value: 'rejected',
-        label: isArabic ? 'مرفوض' : 'Rejected',
-        ...STATUS_CARD_TONES.rose,
-      },
-      {
-        value: 'cancelled',
-        label: isArabic ? 'ملغي' : 'Cancelled',
-        ...STATUS_CARD_TONES.purple,
-      },
-    ],
-    [pagination.total, isArabic],
-  );
+  // The list API counts only the current filter, so the count shows on the selected card.
+  const returnsStatusItems: StatusCardItem[] = useMemo(() => {
+    const countFor = (v: string) => (v === (appliedFilters.status ?? '') && !pagination.isInitialLoading ? pagination.total : undefined);
+    return [
+      { value: '', label: t('All returns', 'كل المرتجعات'), count: countFor(''), tone: 'neutral', icon: 'grid' },
+      { value: 'requested', label: t('Pending receipt', 'بانتظار الاستلام'), count: countFor('requested'), tone: 'fuchsia', icon: 'undo' },
+      { value: 'approved', label: t('Approved', 'معتمد'), count: countFor('approved'), tone: 'blue', icon: 'shield-check' },
+      { value: 'completed', label: t('Received', 'مستلم'), count: countFor('completed'), tone: 'violet', icon: 'archive-restore' },
+      { value: 'rejected', label: t('Rejected', 'مرفوض'), count: countFor('rejected'), tone: 'danger', icon: 'ban' },
+      { value: 'cancelled', label: t('Cancelled', 'ملغي'), count: countFor('cancelled'), tone: 'neutral', icon: 'circle-x' },
+    ];
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pagination.total, pagination.isInitialLoading, appliedFilters.status, isArabic]);
 
   const handleSelectReturnStatus = (newStatus: string) => {
     applyPatch({ status: newStatus });
@@ -879,231 +731,255 @@ export function OmsReturnsPage() {
     onError: (e: Error) => toast.error(e.message),
   });
 
-  // ─── Selection helpers ──────────────────────────────────────────────────────
   const pageIds = pagination.rows.map((r) => r.id);
-  const allPageSelected = pageIds.length > 0 && pageIds.every((id) => selectedIds.has(id));
-  const somePageSelected = pageIds.some((id) => selectedIds.has(id)) && !allPageSelected;
-
-  function toggleRow(id: string) {
-    setSelectedIds((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
-  }
-
-  function toggleAll() {
-    if (allPageSelected) {
-      setSelectedIds((prev) => {
-        const next = new Set(prev);
-        pageIds.forEach((id) => next.delete(id));
-        return next;
-      });
-    } else {
-      setSelectedIds((prev) => {
-        const next = new Set(prev);
-        pageIds.forEach((id) => next.add(id));
-        return next;
-      });
-    }
-  }
-
   const selectedOrders = useMemo(
     () => pagination.rows.filter((r) => selectedIds.has(r.id)),
     [pagination.rows, selectedIds],
   );
+  const confirmableSelected = useMemo(() => selectedOrders.filter(isConfirmableReturn), [selectedOrders]);
 
-  const confirmableSelected = useMemo(
-    () => selectedOrders.filter(isConfirmableReturn),
-    [selectedOrders],
-  );
-
-  const columns: Column<OmsReturn>[] = [
+  const columns: DataColumn<OmsReturn>[] = [
     {
-      header: (
-        <input
-          type="checkbox"
-          aria-label={isArabic ? 'تحديد الكل' : 'Select all on page'}
-          checked={allPageSelected}
-          ref={(el) => {
-            if (el) el.indeterminate = somePageSelected;
-          }}
-          onChange={toggleAll}
-          className="h-4 w-4 cursor-pointer rounded border-border accent-brand-600"
-          onClick={(e) => e.stopPropagation()}
-        />
-      ),
-      accessor: (row) => (
-        <div onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
-          <input
-            type="checkbox"
-            aria-label={`Select ${row.returnNumber}`}
-            checked={selectedIds.has(row.id)}
-            onChange={() => toggleRow(row.id)}
-            className="h-4 w-4 cursor-pointer rounded border-border accent-brand-600"
-          />
-        </div>
-      ),
-      width: '2.5rem',
-    },
-    {
-      header: isArabic ? 'رقم المرتجع' : 'Return #',
-      accessor: (row) => (
-        <Link
-          to={`/oms/returns/${row.id}`}
-          className="font-medium text-brand-700 hover:underline"
-          onClick={(e) => e.stopPropagation()}
-        >
-          {row.returnNumber}
-        </Link>
+      key: 'return',
+      label: t('Return #', 'رقم المرتجع'),
+      render: (row) => (
+        <span className="ed-cell-stack">
+          <Link to={`/oms/returns/${row.id}`} className="ed-mono ed-link" onClick={(e) => e.stopPropagation()}>
+            {row.returnNumber}
+          </Link>
+          <span className="ed-cell-sub" title={new Date(row.createdAt).toLocaleString()}>
+            {relativeTime(row.createdAt, isArabic)}
+          </span>
+        </span>
       ),
     },
     {
-      header: isArabic ? 'الطلب' : 'Order',
-      accessor: (row) =>
+      key: 'order',
+      label: t('Order', 'الطلب'),
+      render: (row) =>
         row.omsOrder ? (
-          <Link
-            to={`/orders/oms/${row.omsOrderId}`}
-            className="font-medium text-brand-700 hover:underline"
-            onClick={(e) => e.stopPropagation()}
-          >
+          <Link to={`/orders/oms/${row.omsOrderId}`} className="ed-mono ed-link" onClick={(e) => e.stopPropagation()}>
             {row.omsOrder.orderNumber}
           </Link>
         ) : (
           '—'
         ),
     },
+    { key: 'client', label: t('Client', 'العميل'), render: (row) => <b>{row.company?.name ?? '—'}</b> },
     {
-      header: isArabic ? 'العميل' : 'Client',
-      accessor: (row) => row.company?.name ?? '—',
+      key: 'status',
+      label: t('Status', 'الحالة'),
+      render: (row) => <StatusPill tone={RETURN_TONE[row.status] ?? 'neutral'}>{getReturnStatusDisplay(row.status, isArabic)}</StatusPill>,
     },
     {
-      header: isArabic ? 'الحالة' : 'Status',
-      accessor: (row) => (
-        <Badge tone={RETURN_STATUS_TONE[row.status] || 'neutral'} size="xs" dot className="w-fit max-w-max">
-          {getReturnStatusDisplay(row.status, isArabic)}
-        </Badge>
-      ),
-    },
-    {
-      header: isArabic ? 'السبب' : 'Reason',
-      accessor: (row) => row.reason ?? '—',
-    },
-    {
-      header: isArabic ? 'تاريخ الإنشاء' : 'Created',
-      accessor: (row) => new Date(row.createdAt).toLocaleString(),
-    },
-    {
-      header: isArabic ? 'الإجراءات' : 'Actions',
-      accessor: (row) => (
-        <div
-          onClick={(e) => e.stopPropagation()}
-          onKeyDown={(e) => e.stopPropagation()}
-          className="flex items-center gap-2"
-        >
-          {isConfirmableReturn(row) ? (
-            <button
-              type="button"
-              disabled={confirmMut.isPending}
-              onClick={() => confirmMut.mutate(row.id)}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-2.5 py-1 text-xs font-semibold text-white shadow-sm transition hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50"
-              aria-label={`Confirm return ${row.returnNumber}`}
-            >
-              <i className="fa-solid fa-check text-[10px]" aria-hidden />
-              {isArabic ? 'تأكيد الاستلام' : 'Confirm'}
-            </button>
-          ) : row.status === 'completed' ? (
-            <div className="flex items-center gap-1.5">
-              <span className="text-xs font-medium text-emerald-700 dark:text-emerald-400">
-                {isArabic ? 'مرتجع مستلم' : 'Received'}
-              </span>
-              {canRollback ? (
-                <button
-                  type="button"
-                  onClick={() => setRollbackTarget(row)}
-                  className="inline-flex items-center gap-1 rounded border border-rose-300 bg-rose-50 px-2 py-0.5 text-[11px] font-semibold text-rose-700 transition hover:bg-rose-100 hover:text-rose-800 dark:border-rose-800/50 dark:bg-rose-950/40 dark:text-rose-300 dark:hover:bg-rose-900/60"
-                  title={isArabic ? 'التراجع عن الاستلام وإعادة دورة الشحن' : 'Rollback receipt and restore shipping'}
-                >
-                  <i className="fa-solid fa-rotate-left text-[9px]" aria-hidden />
-                  {isArabic ? 'تراجع' : 'Rollback'}
-                </button>
-              ) : null}
-            </div>
-          ) : (
-            <span className="text-xs text-text-faint">—</span>
-          )}
-        </div>
+      key: 'reason',
+      label: t('Reason', 'السبب'),
+      render: (row) => (
+        <span className="ed-cell-clamp" dir="auto" title={row.reason ?? undefined}>
+          {row.reason ?? '—'}
+        </span>
       ),
     },
   ];
-  // M1-06: the selection column only feeds bulk writes.
-  const visibleColumns = isFixedReadOnly ? columns.slice(1) : columns;
+  // M1-06: read-only roles get no selection (it only feeds bulk writes) and no write actions.
+  const visibleColumns = columns;
 
-  const selectionCount = selectedIds.size;
+  const chips: FilterChip[] = [];
+  if (appliedFilters.status)
+    chips.push({
+      key: 'status',
+      label: t('Status', 'الحالة'),
+      value: getReturnStatusDisplay(appliedFilters.status, isArabic),
+      onRemove: () => handleSelectReturnStatus(''),
+    });
+  if (appliedFilters.createdFrom)
+    chips.push({ key: 'from', label: t('Created from', 'من تاريخ'), value: appliedFilters.createdFrom, onRemove: () => applyPatch({ createdFrom: '' }) });
+  if (appliedFilters.createdTo)
+    chips.push({ key: 'to', label: t('Created to', 'إلى تاريخ'), value: appliedFilters.createdTo, onRemove: () => applyPatch({ createdTo: '' }) });
+  const moreCount = (appliedFilters.createdFrom ? 1 : 0) + (appliedFilters.createdTo ? 1 : 0);
 
   return (
-    <AdminListPageShell
-      icon="fa-rotate-left"
-      title={isArabic ? 'مرتجعات OMS' : 'OMS Returns'}
-      subtitle={
-        isArabic ? 'طلبات الإرجاع التجارية لطلبات OMS' : 'Commercial return requests for OMS orders'
-      }
-      isArabic={isArabic}
-      showSectionNav
-      actions={
-        isFixedReadOnly ? undefined : (
-        <div className="flex flex-wrap items-center gap-2">
-          <Button
-            variant="secondary"
-            disabled={exporting}
-            onClick={() => {
-              setExporting(true);
-              void OmsReturnsApi.exportExcel(listParams)
-                .catch((e: Error) => toast.error(e.message))
-                .finally(() => setExporting(false));
-            }}
-          >
-            <i className="fa-solid fa-file-excel mr-1.5" aria-hidden />
-            {exporting
-              ? isArabic
-                ? 'جاري التصدير…'
-                : 'Exporting…'
-              : isArabic
-                ? 'تصدير إكسل'
-                : 'Export Excel'}
+    <Page>
+      <PageHead
+        title={t('OMS returns', 'مرتجعات OMS')}
+        subtitle={t('Commercial return requests for OMS orders', 'طلبات الإرجاع التجارية لطلبات OMS')}
+        actions={
+          isFixedReadOnly ? undefined : (
+            <>
+              <ButtonGroup label={t('Export', 'تصدير')}>
+                <Button
+                  icon="download"
+                  disabled={exporting}
+                  onClick={() => {
+                    setExporting(true);
+                    void Promise.resolve()
+                      .then(() => OmsReturnsApi.exportExcel(withExportSelection(listParams, selectedIds, isArabic)))
+                      .catch((e: Error) => toast.error(e.message))
+                      .finally(() => setExporting(false));
+                  }}
+                >
+                  {exporting ? t('Exporting…', 'جاري التصدير…') : exportCaption(t('Export Excel', 'تصدير إكسل'), selectedIds.size, isArabic)}
+                </Button>
+                <Button
+                  disabled={exporting}
+                  onClick={() => {
+                    setExporting(true);
+                    void Promise.resolve()
+                      .then(() => OmsReturnsApi.exportExcel({ ...withExportSelection(listParams, selectedIds, isArabic), format: 'csv' }))
+                      .catch((e: Error) => toast.error(e.message))
+                      .finally(() => setExporting(false));
+                  }}
+                >
+                  {exportCaption(t('Export CSV', 'تصدير CSV'), selectedIds.size, isArabic)}
+                </Button>
+              </ButtonGroup>
+              <Button icon="send" onClick={() => setExpressOpen(true)}>
+                {t('Express return', 'مرتجع سريع')}
+              </Button>
+              <Button variant="primary" icon="plus" onClick={() => setCreateOpen(true)}>
+                {t('Create return', 'إنشاء مرتجع')}
+              </Button>
+            </>
+          )
+        }
+      />
+      <SectionSubNavCard isArabic={isArabic} />
+
+      <FilterBar
+        search={{
+          value: draftFilters.search ?? '',
+          onChange: (v) => setDraft({ search: v }),
+          placeholder: t('Search return #, order, client…', 'بحث: المرتجع، الطلب، العميل…'),
+          label: t('Search', 'بحث'),
+        }}
+        quick={
+          <Select aria-label={t('Status', 'الحالة')} value={draftFilters.status} onChange={(e) => handleSelectReturnStatus(e.target.value)}>
+            {statusOptions.map((opt) => (
+              <option key={opt.value || 'all'} value={opt.value}>
+                {opt.label}
+              </option>
+            ))}
+          </Select>
+        }
+        moreLabel={t('More filters', 'فلاتر أخرى')}
+        moreCount={moreCount}
+        onMore={() => setMoreOpen(true)}
+        chips={chips}
+        resetLabel={t('Reset filters', 'إعادة تعيين الفلاتر')}
+        onResetAll={resetFilters}
+        removeLabel={(l) => t(`Remove ${l} filter`, `إزالة فلتر ${l}`)}
+        resultCount={
+          pagination.isInitialLoading ? null : t(`${pagination.total.toLocaleString('en-US')} returns`, `${pagination.total.toLocaleString('en-US')} مرتجع`)
+        }
+      />
+
+      <StatusCards label={t('Return status', 'حالة المرتجع')} items={returnsStatusItems} value={appliedFilters.status} onChange={handleSelectReturnStatus} />
+
+      <DataTable
+        columns={visibleColumns}
+        rows={pagination.rows}
+        rowKey={(row) => row.id}
+        rowLabel={(row) => row.returnNumber}
+        toolbar={
+          isFixedReadOnly ? undefined : (
+            <span className="ed-btn-row">
+              <span className="ed-toolbar-label">
+                <Icon name="scan" />
+                {t('Update by scan', 'تحديث بالمسح')}
+              </span>
+              <Button size="sm" icon="qr" tone="violet" onClick={() => setScanOpen(true)}>
+                {t('Confirm by scan (QR)', 'تأكيد عبر المسح (QR)')}
+              </Button>
+            </span>
+          )
+        }
+        selection={
+          isFixedReadOnly
+            ? undefined
+            : {
+                selected: selectedIds,
+                onToggle: (id, on) =>
+                  setSelectedIds((prev) => {
+                    const next = new Set(prev);
+                    if (on) next.add(id);
+                    else next.delete(id);
+                    return next;
+                  }),
+                onToggleAll: (on) =>
+                  setSelectedIds((prev) => {
+                    const next = new Set(prev);
+                    pageIds.forEach((id) => (on ? next.add(id) : next.delete(id)));
+                    return next;
+                  }),
+              }
+        }
+        bulk={
+          <>
+            {confirmableSelected.length < selectedIds.size ? (
+              <span className="ed-cell-sub">{t(`${confirmableSelected.length} can be confirmed`, `${confirmableSelected.length} قابل للتأكيد`)}</span>
+            ) : null}
+            <Button
+              size="sm"
+              tone="violet"
+              icon="check-check"
+              disabled={confirmableSelected.length === 0 || bulkConfirmMut.isPending}
+              onClick={() => bulkConfirmMut.mutate(confirmableSelected.map((r) => r.id))}
+            >
+              {bulkConfirmMut.isPending
+                ? t('Confirming…', 'جاري التأكيد…')
+                : isArabic
+                  ? `تأكيد ${confirmableSelected.length} مرتجع`
+                  : `Confirm ${confirmableSelected.length} return${confirmableSelected.length === 1 ? '' : 's'}`}
+            </Button>
+            <Button size="sm" variant="ghost" onClick={() => setSelectedIds(new Set())}>
+              {t('Clear selection', 'إلغاء التحديد')}
+            </Button>
+          </>
+        }
+        rowMenuLabel={t('Open actions', 'فتح الإجراءات')}
+        rowMenu={(row) => {
+          const items: RowMenuItem[] = [
+            { key: 'open', label: t('Open return', 'فتح المرتجع'), icon: 'eye', onClick: () => navigate(`/oms/returns/${row.id}`) },
+          ];
+          if (row.omsOrder) items.push({ key: 'order', label: t('Open order', 'فتح الطلب'), icon: 'package', onClick: () => navigate(`/orders/oms/${row.omsOrderId}`) });
+          if (!isFixedReadOnly && isConfirmableReturn(row))
+            items.push({
+              key: 'confirm',
+              label: t('Confirm receipt', 'تأكيد الاستلام'),
+              icon: 'check',
+              disabled: confirmMut.isPending,
+              onClick: () => confirmMut.mutate(row.id),
+            });
+          if (!isFixedReadOnly && row.status === 'completed' && canRollback)
+            items.push({ key: 'rollback', label: t('Roll back receipt', 'التراجع عن الاستلام'), icon: 'rotate-ccw', danger: true, onClick: () => setRollbackTarget(row) });
+          return items;
+        }}
+        loading={pagination.isInitialLoading}
+        empty={<EmptyState icon="archive-restore" title={t('No OMS returns match the filters.', 'لا توجد مرتجعات تطابق الفلاتر.')} />}
+        onRowClick={(row) => navigate(`/oms/returns/${row.id}`)}
+        pager={pagination.serverPagination}
+        labels={isArabic ? DATA_TABLE_LABELS_AR : DATA_TABLE_LABELS_EN}
+      />
+
+      <Sheet
+        open={moreOpen}
+        title={t('More filters', 'فلاتر أخرى')}
+        onClose={() => setMoreOpen(false)}
+        closeLabel={t('Close', 'إغلاق')}
+        footer={
+          <Button variant="primary" onClick={() => setMoreOpen(false)}>
+            {t('Done', 'تم')}
           </Button>
-          <Button
-            variant="secondary"
-            disabled={exporting}
-            onClick={() => {
-              setExporting(true);
-              void OmsReturnsApi.exportExcel({ ...listParams, format: 'csv' })
-                .catch((e: Error) => toast.error(e.message))
-                .finally(() => setExporting(false));
-            }}
-          >
-            <i className="fa-solid fa-file-csv mr-1.5" aria-hidden />
-            {isArabic ? 'تصدير CSV' : 'Export CSV'}
-          </Button>
-          <Button
-            variant="secondary"
-            onClick={() => setScanOpen(true)}
-            className="border-emerald-600/40 bg-emerald-50/50 text-emerald-800 hover:bg-emerald-100 hover:text-emerald-900 dark:border-emerald-500/30 dark:bg-emerald-950/30 dark:text-emerald-300 dark:hover:bg-emerald-900/50"
-          >
-            <i className="fa-solid fa-qrcode mr-1.5 text-emerald-600 dark:text-emerald-400" aria-hidden />
-            {isArabic ? 'تأكيد عبر المسح (QR)' : 'Confirm by Scan (QR)'}
-          </Button>
-          <Button variant="primary" onClick={() => setCreateOpen(true)}>
-            {isArabic ? 'إنشاء مرتجع' : 'Create Return'}
-          </Button>
-          <Button variant="primary" onClick={() => setExpressOpen(true)}>
-            {isArabic ? 'مرتجع سريع' : 'Express Return'}
-          </Button>
-        </div>
-        )
-      }
-    >
+        }
+      >
+        <Field label={t('Created from', 'من تاريخ')} htmlFor="ret-filter-from">
+          <Input id="ret-filter-from" type="date" value={draftFilters.createdFrom ?? ''} onChange={(e) => setDraft({ createdFrom: e.target.value })} />
+        </Field>
+        <Field label={t('Created to', 'إلى تاريخ')} htmlFor="ret-filter-to">
+          <Input id="ret-filter-to" type="date" value={draftFilters.createdTo ?? ''} onChange={(e) => setDraft({ createdTo: e.target.value })} />
+        </Field>
+      </Sheet>
+
       <ConfirmReturnByScanModal
         open={scanOpen}
         onClose={() => setScanOpen(false)}
@@ -1130,234 +1006,46 @@ export function OmsReturnsPage() {
         }}
       />
 
-      {/* Confirmation Modal for Rollback */}
       <Modal
         open={Boolean(rollbackTarget)}
         onClose={() => setRollbackTarget(null)}
         title={isArabic ? 'تأكيد التراجع عن استلام المرتجع (Rollback)' : 'Confirm Return Rollback'}
       >
         {rollbackTarget ? (
-          <div className="space-y-4 text-sm text-text-strong">
-            <Alert
-              variant="warning"
-              title={
-                isArabic
-                  ? 'تنبيه: سيتم عكس المخزون وإلغاء الاستلام'
-                  : 'Warning: Inventory will be reversed and return cancelled'
-              }
-            >
+          <div className="ed-scope ed-stack-sm">
+            <Alert tone="warning" title={t('Warning: Inventory will be reversed and return cancelled', 'تنبيه: سيتم عكس المخزون وإلغاء الاستلام')}>
               {isArabic
                 ? `سيتم سحب كامل الكمية المستلمة في المرتجع (${rollbackTarget.returnNumber}) من موقع المرتجعات بحركة تعويضية في السجل، وإعادة الطلب (${rollbackTarget.omsOrder?.orderNumber ?? rollbackTarget.omsOrderId}) لدورة الشحن.`
                 : `The received quantities for return (${rollbackTarget.returnNumber}) will be deducted from the Returns location with a compensating ledger entry, and the order (${rollbackTarget.omsOrder?.orderNumber ?? rollbackTarget.omsOrderId}) will return to the shipping workflow.`}
             </Alert>
-            <p className="text-text-muted">
-              {isArabic
-                ? 'يرجى التأكد من أن البضاعة ما زالت موجودة في موقع المرتجعات ولم يتم نقلها أو صرفها لطلب آخر.'
-                : 'Please ensure that the inventory is still untouched in the Returns location and has not been transferred or allocated to another order.'}
+            <p className="ed-cell-sub">
+              {t(
+                'Please ensure that the inventory is still untouched in the Returns location and has not been transferred or allocated to another order.',
+                'يرجى التأكد من أن البضاعة ما زالت موجودة في موقع المرتجعات ولم يتم نقلها أو صرفها لطلب آخر.',
+              )}
             </p>
-            <div className="flex flex-wrap justify-end gap-2 pt-2">
-              <Button variant="secondary" onClick={() => setRollbackTarget(null)}>
-                {isArabic ? 'إلغاء' : 'Cancel'}
+            <div className="ed-btn-row ed-btn-row-end">
+              <Button onClick={() => setRollbackTarget(null)}>{t('Cancel', 'إلغاء')}</Button>
+              <Button
+                tone="info"
+                icon="truck"
+                disabled={rollbackMut.isPending}
+                onClick={() => rollbackMut.mutate({ id: rollbackTarget.id, targetStatus: 'out_for_delivery' })}
+              >
+                {t('Reship (Out for Delivery)', 'إعادة الإرسال مع الناقل (خارج للتسليم)')}
               </Button>
               <Button
-                variant="primary"
-                className="bg-blue-600 hover:bg-blue-700 text-white"
-                loading={rollbackMut.isPending}
-                onClick={() =>
-                  rollbackMut.mutate({
-                    id: rollbackTarget.id,
-                    targetStatus: 'out_for_delivery',
-                  })
-                }
+                tone="teal"
+                icon="package-check"
+                disabled={rollbackMut.isPending}
+                onClick={() => rollbackMut.mutate({ id: rollbackTarget.id, targetStatus: 'ready_to_ship' })}
               >
-                <i className="fa-solid fa-truck-fast mr-1.5" aria-hidden />
-                {isArabic ? 'إعادة الإرسال مع الناقل (خارج للتسليم)' : 'Reship (Out for Delivery)'}
-              </Button>
-              <Button
-                variant="primary"
-                className="bg-indigo-600 hover:bg-indigo-700 text-white"
-                loading={rollbackMut.isPending}
-                onClick={() =>
-                  rollbackMut.mutate({
-                    id: rollbackTarget.id,
-                    targetStatus: 'ready_to_ship',
-                  })
-                }
-              >
-                <i className="fa-solid fa-box-archive mr-1.5" aria-hidden />
-                {isArabic ? 'إعادة لتجهيز الشحن (جاهز للشحن)' : 'Ready to Ship'}
+                {t('Ready to Ship', 'إعادة لتجهيز الشحن (جاهز للشحن)')}
               </Button>
             </div>
           </div>
         ) : null}
       </Modal>
-
-      {/* ─── Bulk action bar ─────────────────────────────────────────────────── */}
-      {selectionCount > 0 && (
-        <div className="sticky top-14 z-20 mb-3 flex items-center justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2.5 shadow-sm dark:border-emerald-800/40 dark:bg-emerald-950/30">
-          <span className="text-sm font-medium text-emerald-900 dark:text-emerald-100">
-            {isArabic
-              ? `${selectionCount} مرتجع${selectionCount === 1 ? '' : 'ات'} محددة`
-              : `${selectionCount} return${selectionCount === 1 ? '' : 's'} selected`}
-            {confirmableSelected.length < selectionCount && (
-              <span className="ml-1.5 text-xs font-normal text-emerald-700 dark:text-emerald-300">
-                ({isArabic
-                  ? `${confirmableSelected.length} قابل للتأكيد`
-                  : `${confirmableSelected.length} confirmable`})
-              </span>
-            )}
-          </span>
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setSelectedIds(new Set())}
-              className="rounded-lg px-2.5 py-1 text-xs font-medium text-emerald-700 transition hover:bg-emerald-100 dark:text-emerald-300 dark:hover:bg-emerald-900/40"
-            >
-              {isArabic ? 'إلغاء التحديد' : 'Clear selection'}
-            </button>
-            <button
-              type="button"
-              disabled={confirmableSelected.length === 0 || bulkConfirmMut.isPending}
-              onClick={() => bulkConfirmMut.mutate(confirmableSelected.map((r) => r.id))}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white shadow-sm transition hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              {bulkConfirmMut.isPending ? (
-                <>
-                  <i className="fa-solid fa-spinner fa-spin text-[10px]" aria-hidden />
-                  {isArabic ? 'جاري التأكيد…' : 'Confirming…'}
-                </>
-              ) : (
-                <>
-                  <i className="fa-solid fa-check-double text-[10px]" aria-hidden />
-                  {isArabic
-                    ? `تأكيد ${confirmableSelected.length} مرتجع`
-                    : `Confirm ${confirmableSelected.length} return${confirmableSelected.length === 1 ? '' : 's'}`}
-                </>
-              )}
-            </button>
-          </div>
-        </div>
-      )}
-
-      <div className="mb-4">
-        <StatusCardNav
-          items={returnsStatusItems}
-          value={appliedFilters.status}
-          onChange={handleSelectReturnStatus}
-        />
-      </div>
-
-      <AdvancedFilterSection
-        advancedOpen={advancedOpen}
-        onAdvancedOpenChange={setAdvancedOpen}
-        isArabic={isArabic}
-        loading={pagination.isFetching}
-        activeCount={countNonEmptyFilters(appliedFilters, [
-          'status',
-          'createdFrom',
-          'createdTo',
-        ])}
-        onApply={applyFilters}
-        onReset={() => {
-          resetFilters();
-          setAdvancedOpen(false);
-        }}
-        compact={
-          <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
-            <div className="relative min-w-0 flex-1 sm:max-w-sm">
-              <i
-                className="fa-solid fa-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-xs text-text-faint"
-                aria-hidden
-              />
-              <input
-                value={draftFilters.search ?? ''}
-                onChange={(e) => setDraft({ search: e.target.value })}
-                placeholder={
-                  isArabic
-                    ? 'بحث: المرتجع، الطلب، العميل…'
-                    : 'Search return #, order, client…'
-                }
-                aria-label={isArabic ? 'بحث' : 'Search'}
-                className={FILTER_COMPACT_SEARCH_CLASS}
-              />
-            </div>
-            <label className="flex items-center gap-1.5 text-xs text-text-muted">
-              <span>{isArabic ? 'من' : 'From'}</span>
-              <input
-                type="date"
-                value={draftFilters.createdFrom ?? ''}
-                onChange={(e) => setDraft({ createdFrom: e.target.value })}
-                className="rounded-lg border border-border bg-surface px-2 py-1.5 text-sm"
-                aria-label={isArabic ? 'من تاريخ' : 'Created from'}
-              />
-            </label>
-            <label className="flex items-center gap-1.5 text-xs text-text-muted">
-              <span>{isArabic ? 'إلى' : 'To'}</span>
-              <input
-                type="date"
-                value={draftFilters.createdTo ?? ''}
-                onChange={(e) => setDraft({ createdTo: e.target.value })}
-                className="rounded-lg border border-border bg-surface px-2 py-1.5 text-sm"
-                aria-label={isArabic ? 'إلى تاريخ' : 'Created to'}
-              />
-            </label>
-            <select
-              value={draftFilters.status}
-              onChange={(e) => setDraft({ status: e.target.value })}
-              aria-label={isArabic ? 'الحالة' : 'Status'}
-              className={FILTER_COMPACT_SELECT_CLASS}
-            >
-              {statusOptions.map((opt) => (
-                <option key={opt.value || 'all'} value={opt.value}>
-                  {opt.label}
-                </option>
-              ))}
-            </select>
-          </div>
-        }
-      >
-        <div className="min-w-0">
-          <label className={`${FILTER_FIELD_LABEL_CLASS} ${FILTER_FIELD_LABEL_GAP_CLASS}`}>
-            {isArabic ? 'بحث' : 'Search'}
-          </label>
-          <input
-            value={draftFilters.search ?? ''}
-            onChange={(e) => setDraft({ search: e.target.value })}
-            placeholder={
-              isArabic
-                ? 'بحث: المرتجع، الطلب، العميل…'
-                : 'Search return #, order, client…'
-            }
-            className={FILTER_FIELD_CONTROL_CLASS}
-          />
-        </div>
-        <div className="min-w-0">
-          <label className={`${FILTER_FIELD_LABEL_CLASS} ${FILTER_FIELD_LABEL_GAP_CLASS}`}>
-            {isArabic ? 'الحالة' : 'Status'}
-          </label>
-          <select
-            value={draftFilters.status}
-            onChange={(e) => setDraft({ status: e.target.value })}
-            className={FILTER_FIELD_CONTROL_CLASS}
-          >
-            {statusOptions.map((opt) => (
-              <option key={opt.value || 'all'} value={opt.value}>
-                {opt.label}
-              </option>
-            ))}
-          </select>
-        </div>
-      </AdvancedFilterSection>
-
-      <DataTable
-        columns={visibleColumns}
-        rows={pagination.rows}
-        rowKey={(row) => row.id}
-        serverPagination={pagination.serverPagination}
-        loading={pagination.isInitialLoading}
-        empty="No OMS returns match the filters."
-        onRowClick={(row) => navigate(`/oms/returns/${row.id}`)}
-      />
-    </AdminListPageShell>
+    </Page>
   );
 }

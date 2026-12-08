@@ -13,7 +13,6 @@ import type {
   EligibleSourceType,
 } from '../../settlements/eligibility-source';
 import { SHIPMENT_COST_SELECT } from '../../shipping/carrier-cost.store';
-import { pickActiveCarrierShipment } from '../../shipping/shipping-lifecycle.util';
 import { feeRuleMissingText, inPeriod, type EligibleKind } from './eligibility-rules';
 import { EligibilityService, type EligibleItem } from './eligibility.service';
 
@@ -157,7 +156,7 @@ export class Milestone9EligibilitySource implements EligibilitySource {
     };
   }
 
-  /** USD carrier cost of the active shipment of each OMS / outbound item's outbound order. */
+  /** USD carrier cost (all shipments, D-138) of each OMS / outbound item's outbound order. */
   private async carrierCosts(db: Db, items: EligibleItem[]): Promise<Map<string, string | null>> {
     const outboundOf = new Map<string, string>();
     for (const i of items) {
@@ -171,8 +170,10 @@ export class Milestone9EligibilitySource implements EligibilitySource {
       select: SHIPMENT_COST_SELECT,
     });
     for (const [outboundId, sourceId] of outboundOf) {
-      const active = pickActiveCarrierShipment(shipments.filter((s) => s.outboundOrderId === outboundId));
-      out.set(sourceId, active ? orderCarrierCost([active]).usd : null);
+      // D-138 (A2.1): every shipment of the order counts, active and superseded (a re-shipped order
+      // paid each carrier). Each is converted at its own rate; USD and SYP are never added raw.
+      const all = shipments.filter((s) => s.outboundOrderId === outboundId);
+      out.set(sourceId, all.length ? orderCarrierCost(all).usd : null);
     }
     return out;
   }

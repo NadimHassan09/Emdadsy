@@ -9,6 +9,9 @@
  * RTL-ready by default. Higher-order patterns (DataTable, Combobox, Workflow
  * components) are built on top of these primitives in later phases.
  */
+/** Emdad v5 look: the primitives below render with the shared ds5 classes. */
+import '../../ds5/ds5.css';
+
 export { cn } from './cn';
 export type { ClassValue } from './cn';
 export type { Size, Variant, Tone, OperationalStatus } from './types';
@@ -147,6 +150,14 @@ export { PageLoadFallback } from './PageLoadFallback';
 // ─── Phase 4: Premium UX primitives ─────────────────────────────────────────
 export { Alert } from './Alert';
 export type { AlertVariant } from './Alert';
+export { MaintenanceBanner } from './MaintenanceBanner';
+export {
+  formatCountdown,
+  maintenancePhase,
+  parseMaintenanceNotice,
+  useMaintenanceNotice,
+} from '../lib/maintenance-notice';
+export type { MaintenanceNotice, MaintenancePhase } from '../lib/maintenance-notice';
 
 export { WorkflowStatus } from './WorkflowStatus';
 export type { WorkflowStep, WorkflowStatusProps } from './WorkflowStatus';

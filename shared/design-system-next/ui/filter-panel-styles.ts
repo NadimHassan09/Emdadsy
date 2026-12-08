@@ -2,14 +2,14 @@
 
 /** Same shell as the collapsed Normal Filter card. */
 export const FILTER_CARD_CLASS =
-  'mb-4 rounded-xl border border-border bg-surface-panel p-4 shadow-soft';
+  'mb-4 rounded-2xl border border-border bg-surface-panel p-3';
 
 export const FILTER_FIELD_LABEL_CLASS = 'block text-xs font-medium text-text-muted';
 export const FILTER_FIELD_LABEL_GAP_CLASS = 'mb-1';
 
 /** Matches collapsed Normal Filter search/select controls. */
 export const FILTER_FIELD_CONTROL_CLASS =
-  'input-premium block h-8 w-full rounded-lg border border-border-strong bg-surface-sunken px-3 text-sm text-text-strong ' +
+  'input-premium block h-9 w-full rounded-full border border-border bg-surface-panel px-4 text-sm text-text-strong ' +
   'placeholder:text-text-faint focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/20 ' +
   'disabled:cursor-not-allowed disabled:bg-surface-sunken disabled:text-text-muted';
 
@@ -23,15 +23,15 @@ export const FILTER_ADVANCED_GRID_CLASS =
   'grid grid-cols-1 gap-x-3 gap-y-3 sm:grid-cols-2 lg:grid-cols-3';
 
 export const FILTER_COMPACT_SEARCH_CLASS =
-  'input-premium h-8 w-full rounded-lg border border-border-strong bg-surface-sunken py-0 pl-9 pr-4 text-sm text-text-strong ' +
+  'input-premium h-9 w-full rounded-full border border-border bg-surface-panel py-0 ps-10 pe-4 text-sm text-text-strong ' +
   'placeholder:text-text-faint focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/20';
 
 export const FILTER_COMPACT_SELECT_CLASS =
-  'input-premium h-8 w-full rounded-lg border border-border-strong bg-surface-sunken px-3 text-sm text-text-body ' +
+  'input-premium h-9 w-full rounded-full border border-border bg-surface-panel px-4 text-sm text-text-body ' +
   'focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/20 sm:w-52';
 
 export const FILTER_ACTION_BUTTON_SIZE_CLASS =
-  '!h-8 !rounded-lg shrink-0 !px-3 !py-0 text-xs font-semibold';
+  '!h-9 !rounded-full shrink-0 !px-4 !py-0 text-[13px] font-medium';
 
 /** Text action for Advanced Filtering / Collapsed — matches Apply green, no button chrome. */
 export const FILTER_ADVANCED_TOGGLE_CLASS =

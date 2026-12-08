@@ -17,7 +17,24 @@ export type StockByProductSqlContext = {
   joins: Prisma.Sql;
   where: Prisma.Sql;
   warehouseId?: string;
+  /** In stock / Low stock / Out of stock card (applied to the grouped available quantity). */
+  stockLevel?: StockLevel;
 };
+
+export type StockLevel = 'in_stock' | 'low_stock' | 'out_of_stock';
+
+/** Low stock is 1 to this many available units (the admin Inventory page rule). */
+export const LOW_STOCK_MAX = 5;
+
+/** Available quantity of one product row group (only stock rows in status available count). */
+const AVAILABLE_SUM_SQL = Prisma.sql`COALESCE(SUM(cs.quantity_available) FILTER (WHERE cs.status = 'available'), 0)`;
+
+function stockLevelHaving(level?: StockLevel): Prisma.Sql {
+  if (level === 'out_of_stock') return Prisma.sql`HAVING ${AVAILABLE_SUM_SQL} <= 0`;
+  if (level === 'low_stock') return Prisma.sql`HAVING ${AVAILABLE_SUM_SQL} > 0 AND ${AVAILABLE_SUM_SQL} <= ${LOW_STOCK_MAX}`;
+  if (level === 'in_stock') return Prisma.sql`HAVING ${AVAILABLE_SUM_SQL} > ${LOW_STOCK_MAX}`;
+  return Prisma.sql``;
+}
 
 export type StockByProductRow = {
   product_id: string;
@@ -175,15 +192,44 @@ export async function buildStockByProductSqlContext(
     joins: Prisma.join(joins, ' '),
     where: Prisma.join(conditions, ' AND '),
     warehouseId: query.warehouseId,
+    stockLevel: query.stockLevel,
   };
 }
 
 export function stockByProductCountSql(ctx: StockByProductSqlContext): Prisma.Sql {
+  if (ctx.stockLevel) {
+    return Prisma.sql`
+      SELECT COUNT(*)::int AS total FROM (
+        SELECT cs.product_id
+          FROM current_stock cs
+          ${ctx.joins}
+         WHERE ${ctx.where}
+         GROUP BY cs.product_id
+         ${stockLevelHaving(ctx.stockLevel)}
+      ) t
+    `;
+  }
   return Prisma.sql`
     SELECT COUNT(DISTINCT cs.product_id)::int AS total
       FROM current_stock cs
       ${ctx.joins}
      WHERE ${ctx.where}
+  `;
+}
+
+/** Card counts over the whole filtered list (every other filter applies; the card itself does not). */
+export function stockByProductLevelCountsSql(ctx: StockByProductSqlContext): Prisma.Sql {
+  return Prisma.sql`
+    SELECT COUNT(*) FILTER (WHERE avail > ${LOW_STOCK_MAX})::int AS in_stock,
+           COUNT(*) FILTER (WHERE avail > 0 AND avail <= ${LOW_STOCK_MAX})::int AS low_stock,
+           COUNT(*) FILTER (WHERE avail <= 0)::int AS out_of_stock
+      FROM (
+        SELECT cs.product_id, ${AVAILABLE_SUM_SQL} AS avail
+          FROM current_stock cs
+          ${ctx.joins}
+         WHERE ${ctx.where}
+         GROUP BY cs.product_id
+      ) t
   `;
 }
 
@@ -223,6 +269,7 @@ export function stockByProductPageSql(
         ${ctx.joins}
        WHERE ${ctx.where}
        GROUP BY cs.product_id, p.id, p.sku, p.name, p.uom, p.barcode, c.id, c.name
+       ${stockLevelHaving(ctx.stockLevel)}
        ORDER BY p.name ASC
        LIMIT ${limit}
       OFFSET ${offset}

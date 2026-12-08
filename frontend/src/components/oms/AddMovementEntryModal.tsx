@@ -1,16 +1,23 @@
 import { useEffect, useState } from 'react';
 
 import type { OmsStaffMovementLabel } from '../../api/oms';
-import { MOVEMENT_ENTRY_COMMENT_MAX } from '../../lib/oms-movement-entry';
+import {
+  CUSTOM_MOVEMENT_MAX,
+  isValidCustomMovement,
+  MOVEMENT_ENTRY_COMMENT_MAX,
+  type MovementEntrySelection,
+} from '../../lib/oms-movement-entry';
 import { Button } from '../Button';
 import { Modal } from '../Modal';
+
+const CUSTOM_OPTION = '__custom__';
 
 export interface AddMovementEntryModalProps {
   open: boolean;
   /** The built-in labels the server offers for this order. */
   labels: OmsStaffMovementLabel[];
   /** The page runs the request; the modal only collects the label and the optional comment. */
-  onConfirm: (labelKey: string, comment: string) => void;
+  onConfirm: (selection: MovementEntrySelection, comment: string) => void;
   onClose: () => void;
   busy?: boolean;
   isArabic?: boolean;
@@ -32,11 +39,15 @@ export function AddMovementEntryModal({
   const t = (en: string, ar: string) => (isArabic ? ar : en);
   const [labelKey, setLabelKey] = useState('');
   const [comment, setComment] = useState('');
+  const [customText, setCustomText] = useState('');
+  const custom = labelKey === CUSTOM_OPTION;
+  const valid = custom ? isValidCustomMovement(customText) : Boolean(labelKey);
 
   useEffect(() => {
     if (open) {
       setLabelKey('');
       setComment('');
+      setCustomText('');
     }
   }, [open]);
 
@@ -45,8 +56,8 @@ export function AddMovementEntryModal({
       <Button
         type="button"
         loading={busy}
-        disabled={!labelKey}
-        onClick={() => onConfirm(labelKey, comment)}
+        disabled={!valid}
+        onClick={() => onConfirm(custom ? { customLabel: customText.trim() } : labelKey, comment)}
         data-testid="add-movement-entry-confirm"
       >
         {t('Add entry', 'إضافة')}
@@ -86,8 +97,28 @@ export function AddMovementEntryModal({
                 {isArabic ? l.ar : l.en}
               </option>
             ))}
+            <option value={CUSTOM_OPTION}>{t('Other movement (type it)', 'حركة أخرى (اكتبها)')}</option>
           </select>
         </label>
+        {custom ? (
+          <label className="block">
+            <span className="font-medium">{t('Movement text', 'نص الحركة')}</span>
+            <input
+              type="text"
+              className="mt-1 w-full rounded border border-slate-300 p-2"
+              maxLength={CUSTOM_MOVEMENT_MAX}
+              value={customText}
+              onChange={(e) => setCustomText(e.target.value)}
+              data-testid="add-movement-entry-custom"
+            />
+            <span className="text-xs text-text-muted">
+              {t(
+                'Used once, on this order only. 3 to 120 characters. Do not type phone numbers or emails.',
+                'تُستخدم مرة واحدة لهذا الطلب فقط. من 3 إلى 120 حرفًا. لا تكتب أرقام هواتف أو بريدًا إلكترونيًا.',
+              )}
+            </span>
+          </label>
+        ) : null}
         <label className="block">
           <span className="font-medium">{t('Comment (optional)', 'تعليق (اختياري)')}</span>
           <textarea

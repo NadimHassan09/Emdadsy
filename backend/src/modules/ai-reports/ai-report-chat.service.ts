@@ -10,6 +10,7 @@ import { PrismaService } from '../../common/prisma/prisma.service';
 import { AiProviderRegistryService } from '../ai-providers/ai-provider-registry.service';
 import { ReportOutputFormat } from './builtin-reports.catalog';
 import { SendChatMessageDto } from './dto/ai-reports.dto';
+import { reportingEntitiesForRole } from './reporting-query/reporting-money';
 import {
   ReportingQuerySpec,
   buildReportingSchemaSummaryForPrompt,
@@ -37,7 +38,7 @@ interface ParsedAssistantResponse {
   draftSpec: CustomReportDraftSpec | null;
 }
 
-function extractJsonObject(raw: string): Record<string, unknown> | null {
+export function extractJsonObject(raw: string): Record<string, unknown> | null {
   const trimmed = raw.trim();
   const fenced = trimmed.match(/```(?:json)?\s*([\s\S]*?)```/i);
   const candidate = fenced ? fenced[1].trim() : trimmed;
@@ -137,6 +138,7 @@ export class AiReportChatService {
       preferredFormat,
       dto.language ?? 'en',
       existingDraft,
+      user.role,
     );
 
     const completion = await this.aiRegistry.completeWithFallback({
@@ -188,8 +190,9 @@ export class AiReportChatService {
     preferredFormat: ReportOutputFormat,
     language: 'en' | 'ar',
     existingDraft: CustomReportDraftSpec | null,
+    role?: string,
   ): string {
-    const schemaSummary = buildReportingSchemaSummaryForPrompt();
+    const schemaSummary = buildReportingSchemaSummaryForPrompt(reportingEntitiesForRole(role));
     const today = new Date().toISOString().slice(0, 10);
     return [
       'You are the EMDAD WMS AI Report Designer assistant.',

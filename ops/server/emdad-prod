@@ -1,0 +1,622 @@
+#!/usr/bin/env bash
+# /usr/local/sbin/emdad-prod : publishes an approved staging release to PRODUCTION (Docker), safely.
+# Source: ops/server/emdad-prod in the repository; installed by ops/server/install.sh. Root only.
+# The GitHub deploy key cannot reach it. Read ops/server/README.md before the first use.
+#
+#   emdad-prod prepare <commit>        no effect on users: build production's images from the exact archive
+#                                      staging tested and approved, and rehearse the migration on a fresh
+#                                      copy of production's database. Writes a report.
+#   emdad-prod publish <commit> [--in 10] [--expected 15] [--check-minutes 20] [--allow-row-decrease]
+#                                      banner for --in minutes, then close the site, back up, migrate, check,
+#                                      start the new release; waits for `open` or `abort`. Runs as a systemd
+#                                      unit (an SSH disconnect does not stop it).
+#   emdad-prod open | abort            after your own check through the private link: open the site, or go
+#                                      back to the previous release with the database exactly as it was
+#   emdad-prod cancel                  during the countdown: remove the banner, change nothing
+#   emdad-prod status                  live release, prepared releases, the publish in progress, maintenance
+#   emdad-prod rollback                previous release, same database (code only, nothing lost)
+#   emdad-prod rollback --with-database
+#                                      also put back the database copy taken just before the live release
+#                                      (writes since then are NOT in it; the newer database is kept aside)
+#   emdad-prod logs [service]          follow container logs
+#   emdad-prod maintenance notice <in-min> <expected-min> | clear | close | open | status
+#   emdad-prod cutover <commit>        ONE TIME: move production from PM2 + host PostgreSQL to Docker.
+#                                      On a test instance (TEST_INSTANCE=true) it is the full rehearsal
+#                                      and never touches PM2, the host database or Nginx.
+#   emdad-prod destroy-test-instance   test instances only: remove its containers, volumes and images
+#
+# Instance: EMDAD_INSTANCE (default emdad-prod). A throwaway test instance, e.g.
+#   EMDAD_INSTANCE=emdad-prodtest emdad-prod ...
+# uses /var/www/emdad-prodtest, its own ports, its own volumes, TEST_INSTANCE=true.
+#
+# Layout (per instance):
+#   /var/www/<instance>/releases/<commit>/   unpacked approved archive + generated .env (+ .prepared, .ok)
+#   /var/www/<instance>/current              live release
+#   /var/www/<instance>/shared/              compose.env backend.env frontend.env client-frontend.env
+#                                            instance.conf deploys.log publish/
+#   /var/www/emdad-artifacts/<commit>.*      archives kept by emdad-staging (read only here)
+#   /var/backups/<instance>/                 pre-<commit12>-<time>.dump, cutover-<time>.dump
+#   Database copies inside PostgreSQL:       <db>_pre_<commit12> (before that release; kept until the next),
+#                                            <db>_failed_<time> (a release that was rolled back in its window),
+#                                            <db>_damaged_<time> (set aside by rollback --with-database)
+
+set -Eeuo pipefail
+umask 027
+
+INSTANCE="${EMDAD_INSTANCE:-emdad-prod}"
+[[ "$INSTANCE" =~ ^emdad-prod[a-z0-9-]*$ ]] || { echo "EMDAD_INSTANCE must start with emdad-prod" >&2; exit 1; }
+PROJECT="$INSTANCE"
+BASE="/var/www/$INSTANCE"
+RELEASES="$BASE/releases"
+SHARED="$BASE/shared"
+CURRENT="$BASE/current"
+BACKUPS="/var/backups/$INSTANCE"
+LOG="$SHARED/deploys.log"
+KEEP_RELEASES=3
+KEEP_BACKUPS=15
+MIN_AVAILABLE_MB=2000
+MIN_FREE_DISK_GB=10
+PUBLIC_HOSTS=""
+
+# shellcheck source=lib/emdad-release.sh
+. /usr/local/lib/emdad/emdad-release.sh
+
+CONF="$SHARED/instance.conf"
+conf() { envval "$CONF" "$1"; }
+PUBLIC_HOSTS=$(conf PUBLIC_HOSTS)
+TEST_INSTANCE=$(conf TEST_INSTANCE); TEST_INSTANCE=${TEST_INSTANCE:-false}
+PUB="$SHARED/publish"                 # state, decision, cancel, data snapshots of the window
+UNIT="$PROJECT-publish"
+SECRETS="JWT_SECRET JWT_REFRESH_SECRET CLIENT_JWT_SECRET BACKUP_ENCRYPTION_KEY"
+PREPARED_MAX_AGE=$((24 * 3600))
+NODE_UID=1000                         # user `node` in the backend image (owns /app/storage, /app/backups)
+
+state()     { mkdir -p "$PUB"; printf 'step=%s\ncommit=%s\nsince=%s\n%s\n' "$1" "${2:-}" "$(ts)" "${3:-}" > "$PUB/state"; }
+state_get() { sed -n "s/^$1=//p" "$PUB/state" 2>/dev/null | tail -n1 || true; }
+
+# ---------------------------------------------------------------- prepare
+rehearse() { # rehearse <dir> <report file> [allow-row-decrease] : on a fresh copy of production, never on it
+  local dir="$1" report="$2" allow="${3:-}" net="$PROJECT-rehearsal" name="$PROJECT-rehearsal-db"
+  local work pw tag live t0 rc=0
+  tag=$(port "$dir" IMAGE_TAG); live=$(current_release)
+  work=$(mktemp -d /var/tmp/emdad-rehearsal.XXXXXX); chmod 700 "$work"
+  pw=$(head -c 18 /dev/urandom | od -An -tx1 | tr -d ' \n')
+  # The copy holds real data: removed together with its volume and network whatever happens.
+  trap "docker rm -fv '$name' >/dev/null 2>&1; docker network rm '$net' >/dev/null 2>&1; rm -rf '$work'" EXIT
+
+  t0=$(date +%s)
+  if [ -n "$live" ] && db_running "$live"; then
+    say "dumping production's database (container) for the rehearsal"
+    dc "$live" exec -T db sh -c 'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Fc' > "$work/source.dump" || die "dump failed"
+  elif [ -n "$(conf LEGACY_DB)" ]; then
+    say "dumping production's host database $(conf LEGACY_DB) (read only, low priority) for the rehearsal"
+    sudo -u postgres nice -n 10 ionice -c3 pg_dump -Fc -d "$(conf LEGACY_DB)" > "$work/source.dump" || die "dump failed"
+  else
+    die "no live release and no LEGACY_DB in $CONF: nothing to rehearse on"
+  fi
+  [ -s "$work/source.dump" ] || die "the dump for the rehearsal is empty"
+  echo "dump: $(( $(date +%s) - t0 )) s, $(du -h "$work/source.dump" | cut -f1)" >> "$report"
+
+  docker rm -fv "$name" >/dev/null 2>&1 || true
+  docker network rm "$net" >/dev/null 2>&1 || true
+  # Called inside `if !`, so `set -e` is off here: every step checks its own result.
+  docker network create --internal "$net" >/dev/null || die "could not create the rehearsal network"
+  docker run -d --name "$name" --network "$net" --memory 1g \
+    -e POSTGRES_PASSWORD="$pw" -e POSTGRES_DB=rehearsal -e POSTGRES_INITDB_ARGS=--locale=C.UTF-8 \
+    postgres:16-alpine >/dev/null || die "could not start the rehearsal database"
+  for _ in $(seq 1 60); do docker exec "$name" pg_isready -h 127.0.0.1 -U postgres -d rehearsal >/dev/null 2>&1 && break; sleep 1; done
+  t0=$(date +%s)
+  docker exec -i "$name" pg_restore -U postgres -d rehearsal --no-owner --no-privileges --exit-on-error < "$work/source.dump" \
+    || die "the rehearsal could not restore production's dump (the backup itself would not restore)"
+  echo "restore: $(( $(date +%s) - t0 )) s" >> "$report"
+  rq() { docker exec -i "$name" psql -v ON_ERROR_STOP=1 -X -qAt -U postgres -d rehearsal "$@"; }
+  rq <<<"$SNAPSHOT_SQL" > "$work/before" || die "could not read the copy before migrating"
+  echo "migrations applied before: $(rq -c "SELECT count(*) FROM _prisma_migrations WHERE finished_at IS NOT NULL AND rolled_back_at IS NULL")" >> "$report"
+  rq -c "SELECT count(*) FROM _prisma_migrations WHERE finished_at IS NOT NULL AND rolled_back_at IS NULL" > "$work/level" || die "could not read the migration level"
+
+  t0=$(date +%s)
+  if ! docker run --rm --network "$net" -e MIGRATE_ON_START=true -e NODE_ENV=production -e SEED_DEMO_DATA=false \
+        -e DATABASE_URL="postgresql://postgres:$pw@$name:5432/rehearsal?schema=public" \
+        "$PROJECT-backend:$tag" true > "$work/migrate.log" 2>&1; then
+    { echo "MIGRATE FAILED:"; tail -n 40 "$work/migrate.log"; } >> "$report"
+    return 1
+  fi
+  echo "migrate: $(( $(date +%s) - t0 )) s" >> "$report"
+  rq <<<"$SNAPSHOT_SQL" > "$work/after" || die "could not read the copy after migrating"
+  echo "migrations applied after: $(rq -c "SELECT count(*) FROM _prisma_migrations WHERE finished_at IS NOT NULL AND rolled_back_at IS NULL")" >> "$report"
+
+  { echo; echo "pending migrations (applied in the rehearsal):"
+    grep -o 'Applying migration `[^`]*`' "$work/migrate.log" | sed 's/Applying migration `\(.*\)`/  \1/' || echo "  none"
+    echo; echo "statements in them that change existing rows (the owner approves these):"
+    grep -o 'Applying migration `[^`]*`' "$work/migrate.log" | sed 's/Applying migration `\(.*\)`/\1/' | while read -r m; do
+      sed -E 's/--.*$//' "$dir/backend/prisma/migrations/$m/migration.sql" | grep -n -iE '^[[:space:]]*(UPDATE|DELETE|INSERT)[[:space:]]' \
+        | sed "s#^#  $m:#" | cut -c1-200 || true
+    done
+    echo; echo "data check on the copy (tables, columns, row counts):"; } >> "$report"
+  data_check "$work/before" "$work/after" "$allow" >> "$report" || rc=1
+  [ "$rc" = 0 ] && echo "  passed" >> "$report" || echo "  FAILED: a table or column is missing, or a table lost rows" >> "$report"
+
+  local again
+  again=$(docker run --rm --network "$net" -e MIGRATE_ON_START=true -e NODE_ENV=production -e SEED_DEMO_DATA=false \
+    -e DATABASE_URL="postgresql://postgres:$pw@$name:5432/rehearsal?schema=public" \
+    "$PROJECT-backend:$tag" true 2>&1 || true)
+  grep -q "No pending migrations" <<<"$again" \
+    && echo "second migrate deploy: no pending migrations (as expected)" >> "$report" \
+    || { echo "second migrate deploy did NOT report 'No pending migrations'" >> "$report"; rc=1; }
+  cp "$work/level" "$dir/.rehearsal-source-level"
+  docker rm -fv "$name" >/dev/null; docker network rm "$net" >/dev/null; rm -rf "$work"
+  trap - EXIT
+  return $rc
+}
+
+prepare() {
+  local sha="${1:-}" dir report allow=""
+  is_sha "$sha" || die "usage: emdad-prod prepare <40-hex commit> [--allow-row-decrease]"
+  [ "${2:-}" = --allow-row-decrease ] && allow="allow-row-decrease"
+  [ -f "$ARTIFACTS/$sha.approved" ] || die "$sha is not approved on staging (emdad-staging approve $sha, after testing it there)"
+  verify_artifact "$sha"
+  lock
+  check_shared $SECRETS
+  check_resources
+  mkdir -p "$RELEASES" "$BACKUPS"
+  unpack_release "$sha"
+  dir="$RELEASES/$sha"
+  rm -f "$dir/.prepared"
+  write_release_env "$dir" "$sha"
+  printf 'commit=%s\napproved:\n%s\n' "$sha" "$(sed 's/^/  /' "$ARTIFACTS/$sha.approved")" > "$dir/RELEASE"
+  record "PREPARE-START $sha"
+  build_images "$dir" || { record "FAIL prepare-build $sha"; die "building failed; production is unchanged"; }
+  report="$dir/prepare-report.txt"
+  { echo "EMDAD release $sha, prepared $(ts) on $INSTANCE"; echo; } > "$report"
+  say "rehearsing the migration on a fresh copy of production (production is not changed)"
+  if ! rehearse "$dir" "$report" "$allow"; then
+    cat "$report"
+    record "FAIL prepare-rehearsal $sha"
+    die "the rehearsal failed: this release cannot be published as it is (report: $report)"
+  fi
+  printf 'prepared_at=%s\nsource_level=%s\n' "$(date +%s)" "$(cat "$dir/.rehearsal-source-level")" > "$dir/.prepared"
+  record "PREPARED $sha"
+  cat "$report"
+  say "prepared. Read the report above, get the owner's OK for any data changes, then: emdad-prod publish $sha --in 10"
+}
+
+check_prepared() { # check_prepared <dir> <live dir or empty>
+  local dir="$1" live="$2" at level now_level
+  [ -f "$dir/.prepared" ] || die "not prepared: emdad-prod prepare $(basename "$dir")"
+  at=$(sed -n 's/^prepared_at=//p' "$dir/.prepared"); level=$(sed -n 's/^source_level=//p' "$dir/.prepared")
+  [ $(( $(date +%s) - at )) -le $PREPARED_MAX_AGE ] || die "the rehearsal is older than 24 hours: prepare again"
+  if [ -n "$live" ]; then
+    now_level=$(applied_migrations "$live")
+    [ "$now_level" = "$level" ] || die "production's migration level changed since the rehearsal ($level -> $now_level): prepare again"
+  fi
+}
+
+# ---------------------------------------------------------------- publish
+publish() {
+  local sha="${1:-}" in=10 expected=15 check=20 allow="" live dir
+  is_sha "$sha" || die "usage: emdad-prod publish <commit> [--in <minutes>] [--expected <minutes>] [--check-minutes <minutes>] [--allow-row-decrease]"
+  shift
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --in) in="${2:?}"; shift 2 ;;
+      --expected) expected="${2:?}"; shift 2 ;;
+      --check-minutes) check="${2:?}"; shift 2 ;;
+      --allow-row-decrease) allow="allow-row-decrease"; shift ;;
+      *) die "unknown option $1" ;;
+    esac
+  done
+  [[ "$in$expected$check" =~ ^[0-9]+$ ]] || die "minutes must be whole numbers"
+  live=$(current_release); dir="$RELEASES/$sha"
+  [ -n "$live" ] || die "production has no Docker release yet: the first release is the one-time cutover (emdad-prod cutover)"
+  [ "$live" != "$dir" ] || die "$sha is already live"
+  check_prepared "$dir" "$live"
+  systemctl is-active --quiet "$UNIT" && die "a publish is already running (journalctl -fu $UNIT)"
+  rm -rf "$PUB"; mkdir -p "$PUB"
+  systemd-run --quiet --unit "$UNIT" --collect --setenv=EMDAD_INSTANCE="$INSTANCE" \
+    /usr/local/sbin/emdad-prod _run-publish "$sha" "$in" "$expected" "$check" "$allow"
+  echo "Publishing in the background (unit $UNIT). Ctrl-C here only stops watching."
+  echo "Cancel during the countdown: emdad-prod cancel.  When it asks for your check: emdad-prod open | abort"
+  exec journalctl -fu "$UNIT" -o cat --since "-10s"
+}
+
+# Inside the window nothing writes to the database, so going back loses nothing:
+# rename the copy taken at the start back into place and start the previous release.
+lossless_rollback() { # lossless_rollback <prev dir> <reason>
+  local prev="$1" reason="$2" db copy failed
+  say "ROLLING BACK ($reason): previous release, database exactly as it was before this window"
+  dc "$prev" stop -t 10 backend admin client >/dev/null 2>&1 || true
+  copy=$(state_get copy)
+  if [ -n "$copy" ]; then
+    db=$(db_name "$prev"); failed="${db}_failed_$(date -u +%Y%m%dT%H%M%SZ)"
+    db_running "$prev" || dc "$prev" up -d --no-build --wait --wait-timeout 300 db
+    if ! psql_in "$prev" postgres <<SQL
+SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname IN ('$db','$copy') AND pid <> pg_backend_pid();
+ALTER DATABASE "$db" RENAME TO "$failed";
+ALTER DATABASE "$copy" RENAME TO "$db";
+SQL
+    then
+      state failed-closed "$(state_get commit)"; record "FAIL rollback-db $(state_get commit)"
+      die "could not put the database copy back. The site STAYS CLOSED. Copy: $copy, dump: $(state_get dump). See README, 'manual recovery'."
+    fi
+    say "database put back from $copy (the migrated one is kept as $failed)"
+  fi
+  if dc "$prev" up -d --no-build --wait --wait-timeout 300 --remove-orphans && health_check "$prev"; then
+    open_site || warn "could not reopen at Nginx: run emdad-prod maintenance open"
+    state rolled-back "$(state_get commit)" "reason=$reason"
+    record "ROLLED-BACK $(state_get commit) -> $(basename "$prev") ($reason; nothing lost)"
+    say "the previous release $(basename "$prev") is live again and the site is open"
+    return 0
+  fi
+  state failed-closed "$(state_get commit)"; record "FAIL rollback-start $(state_get commit)"
+  die "the previous release did not come back healthy. The site STAYS CLOSED. See README, 'manual recovery'."
+}
+
+window() { # window <prev> <dir> <sha> <allow> : every step returns 1 on failure (never exits half-way)
+  local prev="$1" dir="$2" sha="$3" allow="$4" short=${3:0:12} db copy dump
+  say "stopping the application (the database keeps running)"
+  dc "$prev" stop -t 30 backend admin client || return 1
+  dump=$(backup_database "$prev" "$short") || return 1
+  say "final backup verified: $dump ($(du -h "$dump" | cut -f1))"
+  db=$(db_name "$prev"); copy="${db}_pre_${short}"
+  psql_in "$prev" postgres <<SQL || return 1
+SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = '$db' AND pid <> pg_backend_pid();
+DROP DATABASE IF EXISTS "$copy";
+CREATE DATABASE "$copy" TEMPLATE "$db";
+SQL
+  state closed "$sha" "copy=$copy
+dump=$dump"
+  say "in-database copy made: $copy"
+  psql_in "$prev" "$db" <<<"$SNAPSHOT_SQL" > "$PUB/before" || return 1
+  say "applying migrations with the new release"
+  migrate_release "$dir" || return 1
+  psql_in "$prev" "$db" <<<"$SNAPSHOT_SQL" > "$PUB/after" || return 1
+  say "data check (no table or column missing, no table with fewer rows):"
+  data_check "$PUB/before" "$PUB/after" "$allow" || return 1
+  say "starting the new release"
+  dc "$dir" up -d --no-build --wait --wait-timeout 300 --remove-orphans || return 1
+  health_check "$dir" || return 1
+}
+
+# If the publish stops unexpectedly: during the countdown the banner is removed (nothing changed yet);
+# once closed, the site STAYS CLOSED (fails closed) with the copy, the dump and both releases kept.
+publish_exit() {
+  local rc=$? step; step=$(state_get step)
+  [ "$rc" = 0 ] && return 0
+  case "$step" in
+    countdown) notice_none; state failed "$(state_get commit)"; record "FAIL $(state_get commit) during countdown (nothing changed)" ;;
+    closed|awaiting-check) record "FAIL $(state_get commit) at step $step: site stays closed; see README 'manual recovery'" ;;
+  esac
+}
+
+run_publish() { # internal, inside the systemd unit
+  local sha="$1" in="$2" expected="$3" check="$4" allow="${5:-}" prev dir starts n decision deadline
+  trap publish_exit EXIT
+  LOCK_WAIT=600 lock
+  prev=$(current_release); dir="$RELEASES/$sha"
+  check_prepared "$dir" "$prev"
+  check_resources
+  if [ "$TEST_INSTANCE" != true ] && [ -n "$(ss -ltnH 'sport = :3000')" ]; then
+    die "something listens on port 3000 (the old PM2 production?). Two backends would run every job twice."
+  fi
+  record "PUBLISH-START $sha (in ${in} min, expected ${expected} min)"
+
+  starts=$(( $(date +%s) + in * 60 ))
+  notice_scheduled "$starts" "$expected"
+  state countdown "$sha" "starts_at=$starts"
+  say "banner shown: closing at $(date -u -d "@$starts" +%H:%M:%S) UTC for about $expected minutes"
+  # `emdad-prod cancel` is honoured until the moment the site closes (countdown and backup-job wait).
+  cancel_asked() {
+    [ -f "$PUB/cancel" ] || return 1
+    notice_none; state cancelled "$sha"; record "CANCELLED $sha (before closing)"; say "cancelled; nothing changed"
+  }
+  while [ "$(date +%s)" -lt "$starts" ]; do
+    cancel_asked && return 0
+    sleep 5
+  done
+  for _ in $(seq 1 40); do # the app's own backup job must not be running
+    cancel_asked && return 0
+    n=$(psql_in "$prev" "$(db_name "$prev")" -c "SELECT count(*) FROM backup_jobs WHERE status IN ('pending','running') AND created_at > now() - interval '6 hours'")
+    [ "$n" = 0 ] && break
+    say "the application's backup job is running; waiting"; sleep 15
+  done
+  if [ "$n" != 0 ]; then notice_none; state cancelled "$sha"; record "CANCELLED $sha (backup job still running)"; die "cancelled: the application's backup job kept running"; fi
+  cancel_asked && return 0
+
+  close_site > /dev/null || { notice_none; record "CANCELLED $sha (could not close)"; die "Nginx refused the closed page; nothing changed"; }
+  state closed "$sha"
+  record "CLOSED $sha"
+  say "site closed (503 page)"
+
+  if ! window "$prev" "$dir" "$sha" "$allow"; then
+    lossless_rollback "$prev" "a step failed"; return 1
+  fi
+
+  state awaiting-check "$sha" "copy=$(state_get copy)"
+  say "the new release is running behind the closed page. Check it yourself through:"
+  bypass_links
+  say "then: emdad-prod open   (or emdad-prod abort). Without an answer in $check minutes it goes back automatically."
+  deadline=$(( $(date +%s) + check * 60 )); decision=""
+  while [ "$(date +%s)" -lt "$deadline" ]; do
+    decision=$(cat "$PUB/decision" 2>/dev/null || true)
+    [ -n "$decision" ] && break
+    sleep 3
+  done
+  if [ "$decision" != open ]; then
+    lossless_rollback "$prev" "${decision:-no answer in $check minutes}"; return 1
+  fi
+
+  ln -sfn "$dir" "$CURRENT.new" && mv -Tf "$CURRENT.new" "$CURRENT"
+  touch "$dir/.ok"
+  open_site || warn "could not reopen at Nginx: run emdad-prod maintenance open"
+  state "done" "$sha" "copy=$(state_get copy)"
+  record "OK $sha (previous $(basename "$prev"))"
+  say "production is live on $sha and open"
+  drop_old_copies "$(state_get copy)"
+  prune_releases
+}
+
+drop_old_copies() { # keeps the copy of the live release; drops older _pre_ and _failed_ databases
+  local keep="$1" live db d
+  live=$(current_release); db=$(db_name "$live")
+  for d in $(psql_in "$live" postgres -c "SELECT datname FROM pg_database WHERE datname LIKE '${db}\\_pre\\_%' OR datname LIKE '${db}\\_failed\\_%'"); do
+    [ "$d" = "$keep" ] && continue
+    psql_in "$live" postgres -c "DROP DATABASE \"$d\"" >/dev/null && say "dropped old database copy $d"
+  done
+}
+
+decide() { # decide open|abort
+  [ "$(state_get step)" = awaiting-check ] || die "nothing is waiting for a check (step: $(state_get step))"
+  echo "$1" > "$PUB/decision"
+  say "$1 sent; follow with: journalctl -fu $UNIT"
+}
+
+cancel() {
+  [ "$(state_get step)" = countdown ] || die "cancel works only during the countdown (step: $(state_get step)). After closing, use abort."
+  touch "$PUB/cancel"; say "cancel sent"
+}
+
+# ---------------------------------------------------------------- rollback after opening
+rollback() {
+  local with_db="${1:-}" live prev db copy damaged answer
+  lock
+  live=$(current_release); [ -n "$live" ] || die "no live release"
+  prev=$(ls -1dt "$RELEASES"/*/.ok 2>/dev/null | sed 's:/\.ok$::' | grep -vx "$live" | head -n1 || true)
+  [ -n "$prev" ] || die "no previous release kept on the server"
+  say "live: $(basename "$live")  ->  previous: $(basename "$prev")"
+  if [ "$with_db" = --with-database ]; then
+    db=$(db_name "$live"); copy="${db}_pre_$(basename "$live" | cut -c1-12)"
+    [ -n "$(psql_in "$live" postgres -c "SELECT 1 FROM pg_database WHERE datname='$copy'")" ] || die "no database copy $copy"
+    damaged="${db}_damaged_$(date -u +%Y%m%dT%H%M%SZ)"
+    echo "The database goes back to $copy, taken just before $(basename "$live") was published."
+    echo "Everything written since then is NOT in it. The current database is kept as $damaged for manual recovery."
+    [ -t 0 ] || die "refusing without a terminal to confirm on"
+    read -r -p "Only with the owner's decision. Type RESTORE to continue: " answer
+    [ "$answer" = RESTORE ] || die "cancelled"
+    close_site >/dev/null
+    dc "$live" stop -t 30 backend admin client
+    psql_in "$live" postgres <<SQL || die "could not swap the databases; the site stays closed (emdad-prod maintenance open to reopen)"
+SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname IN ('$db','$copy') AND pid <> pg_backend_pid();
+ALTER DATABASE "$db" RENAME TO "$damaged";
+ALTER DATABASE "$copy" RENAME TO "$db";
+SQL
+  fi
+  dc "$prev" up -d --no-build --wait --wait-timeout 300 --remove-orphans || die "the previous release did not start"
+  health_check "$prev" || die "the previous release started but is not healthy"
+  ln -sfn "$prev" "$CURRENT.new" && mv -Tf "$CURRENT.new" "$CURRENT"
+  rm -f "$live/.ok"   # never picked again as "previous"
+  site_closed && open_site
+  record "MANUAL-ROLLBACK $(basename "$live") -> $(basename "$prev") ${with_db:-code-only}"
+  say "production is live on $(basename "$prev")"
+}
+
+# ---------------------------------------------------------------- one-time cutover (PM2 -> Docker)
+legacy_storage() { echo "$(conf LEGACY_APP_DIR)/backend/storage"; }
+
+copy_legacy_files() { # copy_legacy_files <dir> <docs list file> : uploads and app backups into the volumes
+  local dir="$1" list="$2" extra helper=postgres:16-alpine sv="${PROJECT}_backend_storage" bv="${PROJECT}_backend_backups"
+  extra=$(conf LEGACY_EXTRA_STORAGE)
+  say "copying uploads $(legacy_storage) into volume $sv"
+  docker run --rm --network none -v "$(legacy_storage)":/src:ro -v "$sv":/dst "$helper" \
+    sh -c "cp -a /src/. /dst/ && chown -R $NODE_UID:$NODE_UID /dst" || return 1
+  if [ -n "$extra" ]; then
+    # Only the files production's rows point to, not the whole old staging folder.
+    grep "^$extra/" "$list" | sed "s#^$extra/##" > "$list.extra" || true
+    say "copying $(wc -l < "$list.extra") files referenced in $extra"
+    if [ -s "$list.extra" ]; then
+      docker run --rm --network none -v "$extra":/src:ro -v "$sv":/dst -v "$list.extra":/list:ro "$helper" sh -c '
+        cd /src; bad=0
+        while IFS= read -r f; do
+          if [ -e "/dst/$f" ] && ! cmp -s "/src/$f" "/dst/$f"; then echo "conflict: $f exists with other content"; bad=1; fi
+        done < /list
+        [ $bad = 0 ] || exit 1
+        tar -cf - -T /list | tar -xf - -C /dst && chown -R '"$NODE_UID:$NODE_UID"' /dst' || return 1
+    fi
+  fi
+  say "copying the application's backups $(conf LEGACY_BACKUPS_DIR) into volume $bv"
+  docker run --rm --network none -v "$(conf LEGACY_BACKUPS_DIR)":/src:ro -v "$bv":/dst "$helper" \
+    sh -c "cp -a /src/. /dst/ && chown -R $NODE_UID:$NODE_UID /dst" || return 1
+}
+
+rewrite_paths() { # absolute file paths in the database: host folders -> container folders
+  local dir="$1" db extra
+  db=$(db_name "$dir"); extra=$(conf LEGACY_EXTRA_STORAGE)
+  psql_in "$dir" "$db" <<SQL
+BEGIN;
+UPDATE documents SET file_path = '/app/storage' || substr(file_path, length('$(legacy_storage)') + 1)
+  WHERE file_path LIKE '$(legacy_storage)/%';
+$( [ -n "$extra" ] && echo "UPDATE documents SET file_path = '/app/storage' || substr(file_path, length('$extra') + 1) WHERE file_path LIKE '$extra/%';" )
+UPDATE backup_jobs SET artifact_path = '/app/backups' || substr(artifact_path, length('$(conf LEGACY_BACKUPS_DIR)') + 1)
+  WHERE artifact_path LIKE '$(conf LEGACY_BACKUPS_DIR)/%';
+COMMIT;
+SQL
+}
+
+check_files() { # every document row points to a file that exists in the volume
+  local dir="$1" db missing
+  db=$(db_name "$dir")
+  local n_other; n_other=$(psql_in "$dir" "$db" -c "SELECT count(*) FROM documents WHERE file_path LIKE '/%' AND file_path NOT LIKE '/app/storage/%'")
+  [ "$n_other" = 0 ] || { say "$n_other document rows still point outside /app/storage"; return 1; }
+  psql_in "$dir" "$db" -c "SELECT file_path FROM documents WHERE file_path LIKE '/app/storage/%'" > "$PUB/doc-paths"
+  missing=$(docker run --rm --network none -v "${PROJECT}_backend_storage":/app/storage:ro -v "$PUB/doc-paths":/list:ro postgres:16-alpine \
+    sh -c 'n=0; while IFS= read -r f; do [ -f "$f" ] || n=$((n+1)); done < /list; echo $n')
+  say "documents: $(wc -l < "$PUB/doc-paths") rows, $missing files missing"
+  [ "$missing" = 0 ]
+}
+
+swap_sites() { # swap_sites docker|original : production Nginx site symlinks (real instance only)
+  local site
+  for site in $(conf NGINX_SITES); do
+    if [ "$1" = docker ]; then ln -sfn "/etc/nginx/sites-available/$site.docker" "/etc/nginx/sites-enabled/$site"
+    else ln -sfn "/etc/nginx/sites-available/$site" "/etc/nginx/sites-enabled/$site"; fi
+  done
+  reload_nginx
+}
+
+cutover() {
+  local sha="${1:-}" dir answer
+  is_sha "$sha" || die "usage: emdad-prod cutover <commit>"
+  dir="$RELEASES/$sha"
+  [ -z "$(current_release)" ] || die "$INSTANCE already runs on Docker: use publish"
+  for k in LEGACY_DB LEGACY_APP_DIR LEGACY_BACKUPS_DIR; do [ -n "$(conf $k)" ] || die "$CONF must set $k"; done
+  check_prepared "$dir" ""
+  if [ "$TEST_INSTANCE" != true ]; then
+    [ -n "$(conf PM2_APP)" ] && [ -n "$(conf NGINX_SITES)" ] || die "$CONF must set PM2_APP and NGINX_SITES"
+    for s in $(conf NGINX_SITES); do [ -f "/etc/nginx/sites-available/$s.docker" ] || die "missing /etc/nginx/sites-available/$s.docker (install.sh --prod-sites)"; done
+    maintenance_installed || die "maintenance snippet for $PROJECT not installed (install.sh --prod-sites)"
+    echo "This closes PRODUCTION, stops PM2 '$(conf PM2_APP)' and moves the data into Docker."
+    echo "Announce the window to users first (the PM2 version has no banner)."
+    [ -t 0 ] || die "refusing without a terminal to confirm on"
+    read -r -p "With the owner's approval for this window, type CUTOVER: " answer
+    [ "$answer" = CUTOVER ] || die "cancelled"
+  fi
+  systemctl is-active --quiet "$UNIT" && die "a publish or cutover is already running"
+  rm -rf "$PUB"; mkdir -p "$PUB"
+  systemd-run --quiet --unit "$UNIT" --collect --setenv=EMDAD_INSTANCE="$INSTANCE" /usr/local/sbin/emdad-prod _run-cutover "$sha"
+  echo "Running in the background (unit $UNIT). Ctrl-C here only stops watching."
+  exec journalctl -fu "$UNIT" -o cat --since "-10s"
+}
+
+cutover_back() { # real instance: everything back to PM2; the host database was never written to
+  say "GOING BACK to PM2 ($1)"
+  dc "$RELEASES/$2" stop -t 10 backend admin client >/dev/null 2>&1 || true
+  if [ "$TEST_INSTANCE" != true ]; then
+    swap_sites original || warn "Nginx did not reload with the original sites: fix by hand"
+    pm2 start "$(conf PM2_APP)" || warn "pm2 start failed: start it by hand"
+    open_site || true
+  fi
+  state rolled-back "$2" "reason=$1"; record "CUTOVER-BACK $2 ($1)"
+  say "back on PM2. The Docker database and volumes stay for inspection (no user data was written there)."
+}
+
+run_cutover() {
+  local sha="$1" dir="$RELEASES/$1" t0 dump decision deadline db
+  trap publish_exit EXIT
+  LOCK_WAIT=600 lock
+  t0=$(date +%s)
+  record "CUTOVER-START $sha (test instance: $TEST_INSTANCE)"
+  if [ "$TEST_INSTANCE" != true ]; then
+    close_site >/dev/null || die "could not prepare the closed page"
+    swap_sites docker || { open_site; die "Nginx refused the Docker sites; nothing changed"; }
+    say "production closed (503 page from the new sites)"
+    pm2 stop "$(conf PM2_APP)" || { cutover_back "pm2 stop failed" "$sha"; return 1; }
+    say "PM2 stopped: nothing writes to the host database any more"
+  fi
+  state closed "$sha"
+  mkdir -p "$BACKUPS"; chmod 700 "$BACKUPS"
+  dump="$BACKUPS/cutover-$(date -u +%Y%m%dT%H%M%SZ).dump"
+  say "final dump of host database $(conf LEGACY_DB)"
+  if ! sudo -u postgres pg_dump -Fc -d "$(conf LEGACY_DB)" > "$dump" || ! pg_restore --list "$dump" >/dev/null; then
+    cutover_back "host dump failed" "$sha"; return 1
+  fi
+  chmod 600 "$dump"; say "dump verified: $dump ($(du -h "$dump" | cut -f1))"
+
+  cutover_steps() {
+    db=$(db_name "$dir")
+    dc "$dir" up -d --no-build --wait --wait-timeout 600 db || return 1
+    dc "$dir" create --no-build backend admin client >/dev/null || return 1   # creates the volumes
+    psql_in "$dir" postgres -c "DROP DATABASE IF EXISTS \"$db\" WITH (FORCE)" -c "CREATE DATABASE \"$db\"" || return 1
+    say "restoring the dump into the Docker database"
+    dc "$dir" exec -T db sh -c 'pg_restore -U "$POSTGRES_USER" -d "$POSTGRES_DB" --no-owner --no-privileges --exit-on-error' < "$dump" || return 1
+    psql_in "$dir" "$db" -c "SELECT file_path FROM documents WHERE file_path LIKE '/%'" > "$PUB/legacy-paths" || return 1
+    copy_legacy_files "$dir" "$PUB/legacy-paths" || return 1
+    rewrite_paths "$dir" || return 1
+    check_files "$dir" || return 1
+    psql_in "$dir" "$db" <<<"$SNAPSHOT_SQL" > "$PUB/before" || return 1
+    say "applying migrations"
+    migrate_release "$dir" || return 1
+    psql_in "$dir" "$db" <<<"$SNAPSHOT_SQL" > "$PUB/after" || return 1
+    data_check "$PUB/before" "$PUB/after" || return 1
+    dc "$dir" up -d --no-build --wait --wait-timeout 300 --remove-orphans || return 1
+    health_check "$dir" || return 1
+  }
+  if ! cutover_steps; then cutover_back "a step failed" "$sha"; return 1; fi
+  say "Docker production is running ($(( $(date +%s) - t0 )) s since the start)."
+
+  if [ "$TEST_INSTANCE" = true ]; then
+    ln -sfn "$dir" "$CURRENT.new" && mv -Tf "$CURRENT.new" "$CURRENT"; touch "$dir/.ok"
+    state "done" "$sha"; record "CUTOVER-REHEARSAL-OK $sha seconds=$(( $(date +%s) - t0 ))"
+    say "rehearsal complete. Inspect on 127.0.0.1:$(port "$dir" ADMIN_PORT) / :$(port "$dir" CLIENT_PORT); remove with: EMDAD_INSTANCE=$INSTANCE emdad-prod destroy-test-instance"
+    return 0
+  fi
+  state awaiting-check "$sha"
+  say "check it yourself through:"; bypass_links
+  say "then: emdad-prod open (or abort). Without an answer in 20 minutes it goes back to PM2."
+  deadline=$(( $(date +%s) + 1200 )); decision=""
+  while [ "$(date +%s)" -lt "$deadline" ]; do decision=$(cat "$PUB/decision" 2>/dev/null || true); [ -n "$decision" ] && break; sleep 3; done
+  if [ "$decision" != open ]; then cutover_back "${decision:-no answer}" "$sha"; return 1; fi
+  ln -sfn "$dir" "$CURRENT.new" && mv -Tf "$CURRENT.new" "$CURRENT"; touch "$dir/.ok"
+  open_site || warn "could not reopen at Nginx: run emdad-prod maintenance open"
+  # Never two production backends: PM2 must not start again at boot.
+  pm2 delete "$(conf PM2_APP)" && pm2 save --force || warn "remove the PM2 app by hand: pm2 delete $(conf PM2_APP) && pm2 save"
+  state "done" "$sha"; record "CUTOVER-OK $sha seconds=$(( $(date +%s) - t0 ))"
+  say "production runs on Docker and is open. The old folder, host database and original Nginx files are kept untouched."
+}
+
+destroy_test_instance() {
+  [ "$TEST_INSTANCE" = true ] || die "only for test instances (TEST_INSTANCE=true in $CONF)"
+  lock
+  local d
+  for d in "$RELEASES"/*/; do [ -f "$d/docker-compose.yml" ] && { dc "${d%/}" down -v --remove-orphans >/dev/null 2>&1 || true; break; }; done
+  docker volume ls -q --filter "label=com.docker.compose.project=$PROJECT" | xargs -r docker volume rm >/dev/null
+  docker image ls --format '{{.Repository}}:{{.Tag}}' | grep "^$PROJECT-" | xargs -r docker image rm >/dev/null 2>&1 || true
+  rm -rf "$RELEASES" "$CURRENT" "$PUB" "$BACKUPS"
+  say "test instance $INSTANCE removed (its shared/ settings stay). Dangling volumes now: $(docker volume ls -qf dangling=true | wc -l)"
+}
+
+status() {
+  local live d
+  live=$(current_release)
+  echo "instance: $INSTANCE$([ "$TEST_INSTANCE" = true ] && echo ' (TEST)')"
+  echo "live release: $([ -n "$live" ] && basename "$live" || echo 'none (production still on PM2: first release is the cutover)')"
+  echo; echo "releases (newest first):"
+  for d in $(ls -1dt "$RELEASES"/*/ 2>/dev/null); do
+    d=${d%/}; printf '  %s%s%s\n' "$(basename "$d")" "$([ -f "$d/.prepared" ] && echo ' prepared')" "$([ -f "$d/.ok" ] && echo ' ok')"
+  done
+  echo; echo "publish: $(state_get step || true) $(state_get commit || true) since $(state_get since || true)"
+  systemctl is-active --quiet "$UNIT" && echo "  running: journalctl -fu $UNIT"
+  echo; echo "maintenance: $(maintenance_cmd status | tr '\n' ' ')"
+  if [ -n "$live" ]; then echo; dc "$live" ps
+    echo; echo "database copies:"; psql_in "$live" postgres -c "SELECT '  '||datname FROM pg_database WHERE datname ~ '_(pre|failed|damaged)_'" || true
+  fi
+  echo; echo "last entries:"; tail -n 10 "$LOG" 2>/dev/null | sed 's/^/  /'
+}
+
+cmd="${1:-}"
+[ "$(id -u)" = 0 ] || die "run as root"
+[ -n "${SUDO_USER:-}" ] && [ "$SUDO_USER" = emdad-deploy ] && die "the deploy key cannot run emdad-prod"
+[ -d "$SHARED" ] || die "$SHARED does not exist (see ops/server/README.md, 'Set up an instance')"
+case "$cmd" in
+  prepare)      prepare "${2:-}" "${3:-}" ;;
+  publish)      shift; publish "$@" ;;
+  _run-publish) shift; run_publish "$@" ;;
+  open|abort)   decide "$cmd" ;;
+  cancel)       cancel ;;
+  status)       status ;;
+  rollback)     rollback "${2:-}" ;;
+  logs)         live=$(current_release); [ -n "$live" ] || die "no live release"; dc "$live" logs -f --tail=100 ${2:-} ;;
+  maintenance)  shift; maintenance_cmd "$@" ;;
+  cutover)      cutover "${2:-}" ;;
+  _run-cutover) run_cutover "${2:-}" ;;
+  destroy-test-instance) destroy_test_instance ;;
+  *) die "usage: emdad-prod prepare|publish|open|abort|cancel|status|rollback|logs|maintenance|cutover|destroy-test-instance (see the top of this file)" ;;
+esac

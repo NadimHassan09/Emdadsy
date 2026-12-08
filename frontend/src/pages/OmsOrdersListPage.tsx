@@ -1,14 +1,43 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  groupByParam,
+  groupDropdownCount,
+  groupLevelOptions,
+  OMS_GROUP_LABEL,
+  OMS_GROUP_SORT_MAX,
+  setGroupLevel,
+  type OmsGroupKey,
+} from '../lib/oms-group-levels';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 
-import { AdvancedFilterSection, Button, Card } from '@ds';
+import {
+  Alert,
+  Button,
+  ButtonGroup,
+  DataTable,
+  DATA_TABLE_LABELS_AR,
+  DATA_TABLE_LABELS_EN,
+  EmptyState,
+  Field,
+  FilterBar,
+  FloatBar,
+  Icon,
+  Input,
+  Page,
+  PageHead,
+  Select,
+  Sheet,
+  StatusPill,
+  type DataColumn,
+  type FilterChip,
+  type RowMenuItem,
+} from '@ds5';
 import { CompaniesApi } from '../api/companies';
 import type { OmsOrderListItem } from '../api/oms';
 import { OmsApi } from '../api/oms';
 import { OutboundApi } from '../api/outbound';
-import { AdminListPageShell } from '../components/AdminListPageShell';
-import { Combobox } from '../components/Combobox';
+import { ShippingApi } from '../api/shipping';
 import { OmsOrderFormModal } from '../components/oms/OmsOrderFormModal';
 import { OmsOrdersImportModal } from '../components/oms/OmsOrdersImportModal';
 import { OmsOrdersExportModal } from '../components/oms/OmsOrdersExportModal';
@@ -26,18 +55,9 @@ import { OmsEditShippingFeeModal } from '../components/oms/OmsEditShippingFeeMod
 import { canSeeMoney, isFixedReadOnlyRole, isViewerRole } from '../lib/rbac';
 import { useAuth } from '../auth/AuthContext';
 import { ConfirmModal } from '../components/ConfirmModal';
-import { Column, DataTable } from '../components/DataTable';
-import { FILTER_PRIMARY_BUTTON_CLASS } from '../components/FilterPanel';
-import {
-  FILTER_COMPACT_SEARCH_CLASS,
-  FILTER_FIELD_CONTROL_CLASS,
-  FILTER_FIELD_LABEL_CLASS,
-  FILTER_FIELD_LABEL_GAP_CLASS,
-} from '../components/filter-panel-styles';
-import { RowActionsMenu } from '../components/RowActionsMenu';
-import { OmsStatusBadge } from '../components/oms/OmsStatusBadge';
-import { OmsStageBadge } from '../components/oms/OmsStageBadge';
 import { OmsOrdersStatusNav } from '../components/oms/OmsOrdersStatusNav';
+import { SectionSubNavCard } from '../components/SectionSubNavCard';
+import { useClaimSectionNav } from '../components/section-nav-ownership';
 import { useToast } from '../components/ToastProvider';
 import { QK } from '../constants/query-keys';
 import { orderReviewApply, orderReviewLookup, type OrderScanAction } from '../lib/oms-status-scan-review';
@@ -45,6 +65,7 @@ import {
   useChunkedServerPagination,
 } from '../hooks/useChunkedServerPagination';
 import { useFilters } from '../hooks/useFilters';
+import { useGroupBy } from '../hooks/useGroupBy';
 import { companyFilterComboboxOptions } from '../lib/company-filter-options';
 import { showPermanentDelete } from '../lib/oms-order-delete';
 import { DeleteOrderPermanentlyModal } from '../components/oms/DeleteOrderPermanentlyModal';
@@ -52,6 +73,7 @@ import {
   canPrintWaybill,
   mergeSkipCounts,
   planWaybills,
+  waybillCutWarning,
   waybillDownloadMessage,
 } from '../lib/oms-waybill-selection';
 import { isOmsAdminCancellableStatus, isOmsAdminSingleCancellableStatus } from '../lib/oms-order-cancel';
@@ -61,14 +83,18 @@ import { ArrangeReturnModal, ReturnReceiptModal } from '../components/oms/Return
 import { canArrangeReturn } from '../lib/m1-05-return-receipt';
 import { canRecordFailedAttempt } from '../lib/oms-failed-attempt';
 import { OmsCancelledLiveShipmentsBanner } from '../components/oms/OmsCancelledLiveShipmentsBanner';
-import { mapOmsCommercialDisplayStatus } from '../lib/oms-commercial-status';
 import {
+  mapOmsCommercialDisplayStatus,
+  omsCommercialStatusBadgeKey,
+  omsCommercialStatusLabel,
+} from '../lib/oms-commercial-status';
+import {
+  omsOperationalStageLabel,
   orderOperationalStage,
   orderMainStatus,
   shouldShowOmsStageColumn,
 } from '../lib/oms-operational-stage';
 import {
-  buildOmsAppliedFilterSummary,
   buildOmsOrdersListParams,
   countAppliedOmsAdvancedFilters,
   normalizeOmsOrdersListFilters,
@@ -207,69 +233,76 @@ function OmsCarrierCell({
   const isExplicitManual = !isPreShipping && (isManualShipping || shippingMethod === 'manual');
 
   if (isPreShipping || (!trimmedCarrier && !isExplicitManual)) {
-    return (
-      <span
-        className="inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium bg-surface-sunken text-text-muted border border-border-subtle shadow-xs whitespace-nowrap"
-        title={isArabic ? 'قيد التحديد / لم يحدد بعد' : 'To Be Determined'}
-      >
-        <i className="fa-regular fa-clock text-[11px] text-text-faint" aria-hidden="true" />
-        <span>{isArabic ? 'قيد التحديد' : 'To Be Determined'}</span>
-      </span>
-    );
+    return <span className="ed-muted">{isArabic ? 'قيد التحديد' : 'To be determined'}</span>;
   }
 
   if (isExplicitManual) {
-    return (
-      <span
-        className="inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-semibold bg-amber-50 text-amber-800 dark:bg-amber-950/40 dark:text-amber-300 border border-amber-200 dark:border-amber-800/60 shadow-xs whitespace-nowrap"
-        title={isArabic ? 'شحن يدوي' : 'Manual Shipping'}
-      >
-        <i className="fa-solid fa-boxes-packing text-[11px] text-amber-600 dark:text-amber-400" aria-hidden="true" />
-        <span>Manual Shipping</span>
-      </span>
-    );
+    return <span>{isArabic ? 'شحن يدوي' : 'Manual shipping'}</span>;
   }
 
   const config = getCarrierConfig(trimmedCarrier);
-
-  if (!config) {
-    return (
-      <span
-        className="inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-semibold bg-surface-panel text-text-strong border border-border-subtle shadow-xs whitespace-nowrap"
-        title={trimmedCarrier}
-      >
-        <i className="fa-solid fa-truck-fast text-[11px] text-primary" aria-hidden="true" />
-        <span className="truncate max-w-[120px]">{trimmedCarrier}</span>
-      </span>
-    );
-  }
-
   return (
-    <span
-      className="inline-flex items-center gap-2 rounded-md bg-white dark:bg-surface-panel px-2.5 py-1 text-xs font-semibold text-text-strong border border-border-subtle shadow-xs hover:border-border-strong transition-colors whitespace-nowrap"
-      title={trimmedCarrier}
-    >
-      <img
-        src={config.logo}
-        alt={trimmedCarrier}
-        className={
-          config.isSquare
-            ? 'h-5 w-5 rounded object-cover border border-slate-200/80 bg-white shrink-0'
-            : 'h-4 max-w-[60px] object-contain shrink-0'
-        }
-        loading="lazy"
-      />
-      <span className="truncate max-w-[120px] font-medium">{trimmedCarrier}</span>
+    <span className="ed-carrier" title={trimmedCarrier}>
+      {config ? <img src={config.logo} alt="" loading="lazy" /> : null}
+      <span className="ed-truncate" style={{ maxWidth: 140 }}>
+        {trimmedCarrier}
+      </span>
     </span>
   );
 }
 
-function FilterFieldLabel({ children }: { children: string }) {
+/**
+ * Status of one order as design-system pills with words: the main status, plus the flags that sit
+ * beside it (incomplete, edited by client, needs follow-up, partially delivered). Same labels as
+ * OmsStatusBadge, which the other OMS pages still use.
+ */
+function OmsStatusPills({
+  status,
+  isArabic,
+  needsInformation,
+  partiallyDelivered,
+  editedByClient,
+  needsFollowUp,
+}: {
+  status: string;
+  isArabic: boolean;
+  needsInformation?: boolean;
+  partiallyDelivered?: boolean;
+  editedByClient?: boolean;
+  needsFollowUp?: boolean;
+}) {
   return (
-    <label className={`${FILTER_FIELD_LABEL_CLASS} ${FILTER_FIELD_LABEL_GAP_CLASS}`}>
-      {children}
-    </label>
+    <span className="ed-pills">
+      {needsInformation ? <StatusPill tone="danger">{isArabic ? 'طلب غير مكتمل' : 'Incomplete order'}</StatusPill> : null}
+      <StatusPill status={omsCommercialStatusBadgeKey(status)}>{omsCommercialStatusLabel(status, isArabic)}</StatusPill>
+      {editedByClient ? (
+        <StatusPill tone="warning">
+          <span data-testid="edited-by-client">{isArabic ? 'عدّله العميل' : 'Edited by client'}</span>
+        </StatusPill>
+      ) : null}
+      {needsFollowUp ? (
+        <StatusPill tone="danger">
+          <span data-testid="needs-follow-up">{isArabic ? 'يحتاج متابعة' : 'Needs follow-up'}</span>
+        </StatusPill>
+      ) : null}
+      {partiallyDelivered ? <StatusPill tone="orange">{isArabic ? 'سُلّم جزئياً' : 'Partially delivered'}</StatusPill> : null}
+    </span>
   );
+}
+
+/** Design system v5: anything under a week shows as relative time; older shows the date. */
+function relativeTime(iso: string, isArabic: boolean): string {
+  const at = new Date(iso);
+  const ms = at.getTime();
+  if (Number.isNaN(ms)) return '—';
+  const diff = (ms - Date.now()) / 1000;
+  const abs = Math.abs(diff);
+  const rtf = new Intl.RelativeTimeFormat(isArabic ? 'ar' : 'en', { numeric: 'auto', style: 'short' });
+  if (abs < 60) return rtf.format(0, 'second');
+  if (abs < 3600) return rtf.format(Math.round(diff / 60), 'minute');
+  if (abs < 86400) return rtf.format(Math.round(diff / 3600), 'hour');
+  if (abs < 7 * 86400) return rtf.format(Math.round(diff / 86400), 'day');
+  return at.toLocaleDateString(isArabic ? 'ar' : 'en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
 }
 
 type OmsQrStatusAction = OrderScanAction;
@@ -362,10 +395,7 @@ function statusScanCopy(
 }
 
 /** Label a list row falls under for the "Group by" control. */
-function omsGroupLabel(
-  row: OmsOrderListItem,
-  key: 'city' | 'client' | 'product' | 'carrier' | 'status',
-): string {
+function omsGroupLabel(row: OmsOrderListItem, key: OmsGroupKey): string {
   switch (key) {
     case 'city':
       return row.city?.trim() || '—';
@@ -384,6 +414,7 @@ export function OmsOrdersListPage() {
   const navigate = useNavigate();
   const qc = useQueryClient();
   const toast = useToast();
+  useClaimSectionNav();
   const isArabic =
     typeof window !== 'undefined' &&
     (window.localStorage.getItem('wms-ui-language') === 'AR' || document.documentElement.dir === 'rtl');
@@ -401,7 +432,8 @@ export function OmsOrdersListPage() {
   const [scanSearchOpen, setScanSearchOpen] = useState(false);
   // Codes scanned for search accumulate so many orders can be listed together and worked on.
   const [scannedCodes, setScannedCodes] = useState<string[]>([]);
-  const [groupByKey, setGroupByKey] = useState<'none' | 'city' | 'client' | 'product' | 'carrier' | 'status'>('none');
+  // Owner 2026-12-07: nested group-by levels, outermost first.
+  const [groupLevels, setGroupLevels] = useGroupBy<OmsGroupKey[]>([]);
   const [statusScan, setStatusScan] = useState<null | OmsQrStatusAction>(null);
   const [exporting, setExporting] = useState(false);
   const [waybillOrderId, setWaybillOrderId] = useState<string | null>(null);
@@ -409,10 +441,7 @@ export function OmsOrdersListPage() {
   const [downloadingInstructions, setDownloadingInstructions] = useState<'pdf' | 'zip' | null>(null);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
   const [exportColumns, setExportColumns] = useState<Array<{ id: string; labelEn: string; labelAr: string }>>([]);
-  const [advancedOpen, setAdvancedOpen] = useCachedState(
-    'oms-orders:advanced-filters-open',
-    false,
-  );
+  const [advancedOpen, setAdvancedOpen] = useState(false);
 
   // ─── Bulk state ─────────────────────────────────────────────────────────────
   const { user } = useAuth();
@@ -458,19 +487,22 @@ export function OmsOrdersListPage() {
     [companiesQuery.data, isArabic],
   );
 
-  const carrierOptions = useMemo(
-    () => [
-      { value: '', label: isArabic ? 'جميع شركات الشحن' : 'All carriers' },
-      { value: 'Babel Express', label: 'Babel Express' },
-      { value: 'ترابط', label: isArabic ? 'ترابط' : 'Tarabut (ترابط)' },
-      { value: 'ديليفرو جود', label: isArabic ? 'ديليفرو جود' : 'Deliveroo Joud (ديليفرو جود)' },
-      { value: 'كرم للشحن', label: isArabic ? 'كرم للشحن' : 'Karam Express (كرم للشحن)' },
-      { value: 'مسارات', label: isArabic ? 'مسارات' : 'Masarat (مسارات)' },
-      { value: 'مرسال', label: isArabic ? 'مرسال' : 'Mersal (مرسال)' },
-      { value: 'تكامل', label: isArabic ? 'تكامل' : 'Takamol (تكامل)' },
-    ],
-    [isArabic],
-  );
+  const carrierOptionsQuery = useQuery({
+    queryKey: ['shipping', 'carrier-filter-options'],
+    queryFn: () => ShippingApi.carrierFilterOptions(),
+    staleTime: 10 * 60_000,
+  });
+  const carrierOptions = useMemo(() => {
+    const fromServer = carrierOptionsQuery.data ?? [
+      { value: '', label: 'All carriers', labelAr: 'جميع شركات الشحن' },
+      { value: 'manual', label: 'Manual', labelAr: 'يدوي' },
+      { value: 'none', label: 'No carrier yet', labelAr: 'بدون شركة شحن بعد' },
+    ];
+    return fromServer.map((o) => ({
+      value: o.value,
+      label: `${o.indent ? '└ ' : ''}${isArabic ? o.labelAr : o.label}`,
+    }));
+  }, [carrierOptionsQuery.data, isArabic]);
 
   const {
     draftFilters: draftFiltersRaw,
@@ -553,8 +585,8 @@ export function OmsOrdersListPage() {
   const pagination = useChunkedServerPagination<OmsOrderListItem>({
     chunkSize,
     pageSize,
-    filterKey: listParams,
-    fetchChunk: (offset, limit) => OmsApi.list({ ...listParams, offset, limit }),
+    filterKey: { ...listParams, groupBy: groupByParam(groupLevels) },
+    fetchChunk: (offset, limit) => OmsApi.list({ ...listParams, groupBy: groupByParam(groupLevels), offset, limit }),
     rtQueryKeyPrefix: QK.omsOrders,
     chunkQueryKeyPrefix: 'oms-orders-chunk',
   });
@@ -581,14 +613,6 @@ export function OmsOrdersListPage() {
   });
   const clientName =
     companiesQuery.data?.find((c) => c.id === appliedFilters.companyId)?.name ?? null;
-  const appliedSummary = useMemo(
-    () =>
-      buildOmsAppliedFilterSummary(appliedFilters, {
-        clientName,
-        isArabic,
-      }),
-    [appliedFilters, clientName, isArabic],
-  );
 
   const draftRangeError = useMemo(
     () =>
@@ -599,23 +623,6 @@ export function OmsOrdersListPage() {
       ),
     [draftFilters.startOrderNo, draftFilters.endOrderNo, isArabic],
   );
-
-  const onApplyFilters = () => {
-    if (draftRangeError) return;
-    if (advancedOpen) {
-      applyPatch({
-        ...draftFilters,
-        orderSearch: '',
-      });
-      return;
-    }
-    applyFilters();
-  };
-
-  const onResetFilters = () => {
-    resetFilters();
-    setAdvancedOpen(false);
-  };
 
   const onDeletedPermanently = (orderNumber: string) => {
     toast.success(isArabic ? `تم حذف ${orderNumber} نهائياً.` : `${orderNumber} was deleted permanently.`);
@@ -635,8 +642,6 @@ export function OmsOrdersListPage() {
   }, [listParams]);
 
   const pageIds = useMemo(() => pagination.rows.map((r) => r.id), [pagination.rows]);
-  const allPageSelected = pageIds.length > 0 && pageIds.every((id) => selectedIds.has(id));
-  const somePageSelected = pageIds.some((id) => selectedIds.has(id)) && !allPageSelected;
 
   const toggleOne = (id: string, checked: boolean) => {
     setSelectedIds((prev) => {
@@ -1162,6 +1167,8 @@ export function OmsOrdersListPage() {
         ...listParams,
         ...payload,
         ids,
+        // Owner 2026-12-07: the file follows the group-by levels (sorted, one column per level first).
+        groupBy: groupLevels.length ? groupLevels : undefined,
       });
       setExportOpen(false);
       toast.success(
@@ -1193,6 +1200,8 @@ export function OmsOrdersListPage() {
           isArabic,
         ),
       );
+      const cut = waybillCutWarning(result, isArabic);
+      if (cut) toast.error(cut); // the longest-lasting toast: part of the selection was not printed
     } catch (e) {
       toast.error(
         e instanceof Error
@@ -1254,99 +1263,142 @@ export function OmsOrdersListPage() {
     }
   };
 
-  const navActions = (
-    <div className="flex flex-wrap items-center justify-end gap-2">
+  const t = (en: string, ar: string) => (isArabic ? ar : en);
+  const tableLabels = isArabic ? DATA_TABLE_LABELS_AR : DATA_TABLE_LABELS_EN;
+  const blockBatchOver1000 = (en: string, ar: string) => {
+    if (selectedIds.size <= 1000) return false;
+    toast.error(t(en, ar));
+    return true;
+  };
+
+  // Design system v5: filters apply on change. Typed values settle for a moment, then apply; an
+  // invalid order range never applies (its error shows under the field).
+  useEffect(() => {
+    if (draftRangeError) return;
+    if (JSON.stringify(draftFilters) === JSON.stringify(appliedFilters)) return;
+    const id = window.setTimeout(() => applyFilters(), 350);
+    return () => window.clearTimeout(id);
+  }, [draftFilters, appliedFilters, draftRangeError, applyFilters]);
+
+  const resetAllFilters = () => {
+    resetFilters();
+    setScannedCodes([]);
+  };
+
+  const carrierLabel = (value: string) => carrierOptions.find((o) => o.value === value)?.label.replace(/^└ /, '') ?? value;
+  const opLabel = (op: string) => OMS_TOTAL_OPERATOR_OPTIONS.find((o) => o.value === op)?.label ?? op;
+  const clear = (patch: Partial<OmsOrdersListFilters>) => () => applyPatch(patch);
+  const filterChips: FilterChip[] = [];
+  {
+    const a = appliedFilters;
+    if (a.orderSearch.trim() && scannedCodes.length === 0)
+      filterChips.push({ key: 'search', label: t('Search', 'بحث'), value: a.orderSearch.trim(), onRemove: clear({ orderSearch: '' }) });
+    if (a.orderId.trim()) filterChips.push({ key: 'orderId', label: t('Order ID', 'رقم الطلب'), value: a.orderId.trim(), onRemove: clear({ orderId: '' }) });
+    if (a.startOrderNo.trim() || a.endOrderNo.trim())
+      filterChips.push({
+        key: 'range',
+        label: t('Order range', 'نطاق الطلبات'),
+        value: `${a.startOrderNo.trim() || '…'} – ${a.endOrderNo.trim() || '…'}`,
+        onRemove: clear({ startOrderNo: '', endOrderNo: '' }),
+      });
+    if (a.companyId) filterChips.push({ key: 'client', label: t('Client', 'العميل'), value: clientName ?? a.companyId, onRemove: clear({ companyId: '' }) });
+    if (a.customer.trim()) filterChips.push({ key: 'customer', label: t('Customer', 'الزبون'), value: a.customer.trim(), onRemove: clear({ customer: '' }) });
+    if (a.phone.trim()) filterChips.push({ key: 'phone', label: t('Phone', 'الهاتف'), value: a.phone.trim(), onRemove: clear({ phone: '' }) });
+    if (a.city.trim()) filterChips.push({ key: 'city', label: t('City', 'المدينة'), value: a.city.trim(), onRemove: clear({ city: '' }) });
+    if (a.carrier) filterChips.push({ key: 'carrier', label: t('Carrier', 'شركة الشحن'), value: carrierLabel(a.carrier), onRemove: clear({ carrier: '' }) });
+    if (a.shippingPayer)
+      filterChips.push({
+        key: 'payer',
+        label: t('Shipping payer', 'دافع الشحن'),
+        value: a.shippingPayer === 'sender' ? t('Emdad pays', 'إمداد تتحمل') : t('Recipient pays', 'المستلم يتحمل'),
+        onRemove: clear({ shippingPayer: '' }),
+      });
+    if (a.createdFrom || a.createdTo)
+      filterChips.push({
+        key: 'dates',
+        label: a.dateMode === 'closed' ? t('Closed', 'تاريخ الإغلاق') : t('Created', 'تاريخ الإنشاء'),
+        value: `${a.createdFrom || '…'} – ${a.createdTo || '…'}`,
+        onRemove: clear({ createdFrom: '', createdTo: '' }),
+      });
+    if (a.totalValue.trim())
+      filterChips.push({
+        key: 'total',
+        label: t('Total', 'الإجمالي'),
+        value: `${opLabel(a.totalOp || 'gte')} ${a.totalValue.trim()}`,
+        onRemove: clear({ totalValue: '' }),
+      });
+  }
+  const resultCount = pagination.isInitialLoading
+    ? undefined
+    : t(
+        `${pagination.serverPagination.total.toLocaleString('en-US')} orders`,
+        `${pagination.serverPagination.total.toLocaleString('en-US')} طلب`,
+      );
+
+  const pageActions = (
+    <>
       {!isViewer && (
-        <Button variant="secondary" size="md" onClick={() => setImportOpen(true)}>
-          {isArabic ? 'استيراد' : 'Import'}
+        <Button icon="upload" onClick={() => setImportOpen(true)}>
+          {t('Import', 'استيراد')}
         </Button>
       )}
       {/* M1-06 (D-136 d): the API refuses exports to the fixed read-only roles. */}
       {!isFixedReadOnly && (
         <Button
-          variant="secondary"
-          size="md"
-          loading={exporting}
+          icon="download"
           disabled={exporting}
           onClick={() => setExportOpen(true)}
         >
-          {isArabic ? 'تصدير CSV' : 'Export CSV'}
+          {t('Export CSV', 'تصدير CSV')}
         </Button>
       )}
       {!isViewer && (
-        <Button
-          variant="primary"
-          size="md"
-          onClick={() => navigate('/orders/oms/new')}
-          className={FILTER_PRIMARY_BUTTON_CLASS}
-        >
-          {isArabic ? 'إنشاء طلب OMS' : 'Create OMS Order'}
+        <Button variant="primary" icon="plus" onClick={() => navigate('/orders/oms/new')}>
+          {t('Create OMS order', 'إنشاء طلب OMS')}
         </Button>
       )}
-    </div>
+    </>
   );
 
-  const columns: Column<OmsOrderListItem>[] = [
+  const columns: DataColumn<OmsOrderListItem>[] = [
     {
-      header: (
-        <input
-          type="checkbox"
-          className="h-4 w-4 rounded border-border-strong text-brand focus:ring-brand"
-          checked={allPageSelected}
-          ref={(el) => {
-            if (el) el.indeterminate = somePageSelected;
-          }}
-          aria-label={isArabic ? 'تحديد الكل في الصفحة' : 'Select all on page'}
-          onChange={(e) => toggleAllPage(e.target.checked)}
-          onClick={(e) => e.stopPropagation()}
-        />
-      ),
-      width: '2.5rem',
-      accessor: (row) => (
-        <input
-          type="checkbox"
-          className="h-4 w-4 rounded border-border-strong text-brand focus:ring-brand"
-          checked={selectedIds.has(row.id)}
-          aria-label={`Select ${row.orderNumber}`}
-          onChange={(e) => toggleOne(row.id, e.target.checked)}
-          onClick={(e) => e.stopPropagation()}
-        />
-      ),
-    },
-    {
-      header: isArabic ? 'رقم الطلب' : 'Order #',
-      accessor: (row) => (
-        <div className="flex flex-col gap-0.5">
-          <span className="font-medium text-text-strong">{row.orderNumber}</span>
-          <time
-            className="text-xs tabular-nums text-text-muted"
-            dateTime={row.createdAt}
-          >
-            {isArabic ? 'تاريخ الإنشاء: ' : 'Created: '}
-            {new Date(row.createdAt).toLocaleString()}
+      key: 'order',
+      label: t('Order', 'رقم الطلب'),
+      render: (row) => (
+        <span className="ed-cell-stack">
+          <span className="ed-cell-main ed-mono">{row.orderNumber}</span>
+          <time className="ed-cell-sub ed-num" dateTime={row.createdAt} title={new Date(row.createdAt).toLocaleString()}>
+            {relativeTime(row.createdAt, isArabic)}
           </time>
-        </div>
+        </span>
       ),
     },
     {
-      header: isArabic ? 'العميل' : 'Client',
-      accessor: (row) => row.company?.name?.trim() || '—',
+      key: 'client',
+      label: t('Client', 'العميل'),
+      render: (row) => <span className="ed-cell-main">{row.company?.name?.trim() || '—'}</span>,
     },
     {
-      header: isArabic ? 'الزبون' : 'Customer',
-      accessor: (row) => row.recipientName?.trim() || '—',
+      key: 'customer',
+      label: t('Customer', 'الزبون'),
+      render: (row) => (
+        <span className="ed-cell-stack">
+          <span>{row.recipientName?.trim() || '—'}</span>
+          <span className="ed-cell-sub ed-num" dir="ltr">
+            {row.recipientPhone?.trim() || '—'}
+          </span>
+        </span>
+      ),
     },
     {
-      header: isArabic ? 'الهاتف' : 'Phone',
-      accessor: (row) => row.recipientPhone?.trim() || '—',
+      key: 'city',
+      label: t('City', 'المدينة'),
+      render: (row) => row.city?.trim() || '—',
     },
     {
-      header: isArabic ? 'المدينة' : 'City',
-      accessor: (row) => row.city?.trim() || '—',
-    },
-    {
-      header: isArabic ? 'شركة الشحن' : 'Carrier',
-      accessor: (row) => (
+      key: 'carrier',
+      label: t('Carrier', 'شركة الشحن'),
+      render: (row) => (
         <OmsCarrierCell
           carrier={row.shippingCarrierName || row.carrier}
           shippingMethod={row.shippingMethod}
@@ -1359,16 +1411,19 @@ export function OmsOrdersListPage() {
     ...(showMoney
       ? [
           {
-            header: isArabic ? 'الإجمالي' : 'Total',
-            accessor: (row: OmsOrderListItem) =>
+            key: 'total',
+            label: t('Total', 'الإجمالي'),
+            align: 'right' as const,
+            render: (row: OmsOrderListItem) =>
               row.total ? `${row.total}${row.currency ? ` ${row.currency}` : ''}` : '—',
           },
         ]
       : []),
     {
-      header: isArabic ? 'الحالة' : 'Status',
-      accessor: (row) => (
-        <OmsStatusBadge
+      key: 'status',
+      label: t('Status', 'الحالة'),
+      render: (row) => (
+        <OmsStatusPills
           status={orderMainStatus(row)}
           isArabic={isArabic}
           needsInformation={row.needsInformation}
@@ -1382,10 +1437,11 @@ export function OmsOrdersListPage() {
     ...(appliedFilters.status === 'cancelled' || pagination.rows.some((r) => r.status === 'cancelled')
       ? [
           {
-            header: isArabic ? 'سبب الإلغاء' : 'Cancellation reason',
-            accessor: (row: OmsOrderListItem) => (
-              <span className="block max-w-[240px] truncate text-sm" title={row.cancellationReason ?? ''} data-testid="cancellation-reason-cell">
-                {row.status === 'cancelled' ? (row.cancellationReason ?? (isArabic ? 'السبب غير مسجّل' : 'Reason not recorded')) : '—'}
+            key: 'cancelReason',
+            label: t('Cancellation reason', 'سبب الإلغاء'),
+            render: (row: OmsOrderListItem) => (
+              <span className="ed-truncate" title={row.cancellationReason ?? ''} data-testid="cancellation-reason-cell">
+                {row.status === 'cancelled' ? (row.cancellationReason ?? t('Reason not recorded', 'السبب غير مسجّل')) : '—'}
               </span>
             ),
           },
@@ -1394,24 +1450,40 @@ export function OmsOrdersListPage() {
     ...(shouldShowOmsStageColumn(appliedFilters.status)
       ? [
           {
-            header: isArabic ? 'المرحلة' : 'Stage',
-            accessor: (row: OmsOrderListItem) => {
+            key: 'stage',
+            label: t('Stage', 'المرحلة'),
+            render: (row: OmsOrderListItem) => {
               const stage = orderOperationalStage(row);
-              if (!stage) return <span className="text-text-muted">—</span>;
-              return <OmsStageBadge order={row} isArabic={isArabic} />;
+              if (!stage) return <span className="ed-muted">—</span>;
+              return (
+                <StatusPill
+                  tone={stage === 'shipping_confirmation' ? 'info' : 'warning'}
+                  title={
+                    stage === 'shipping_confirmation' && row.cancellationUnconfirmed
+                      ? t(
+                          'Carrier did not return this shipment. Cancellation is not confirmed; the assignment stays in place.',
+                          'الناقل لم يُرجع الشحنة. الإلغاء غير مؤكد وما زالت مرتبطة بالطلب.',
+                        )
+                      : undefined
+                  }
+                >
+                  {omsOperationalStageLabel(stage, isArabic)}
+                </StatusPill>
+              );
             },
           },
         ]
       : []),
     {
-      header: isArabic ? 'محتوى الشحنة' : 'Contents',
-      accessor: (row) => {
+      key: 'contents',
+      label: t('Contents', 'محتوى الشحنة'),
+      render: (row) => {
         const items = row.contents ?? [];
-        if (items.length === 0) return <span className="text-text-muted">—</span>;
+        if (items.length === 0) return <span className="ed-muted">—</span>;
         const full = items.map((c) => `${c.quantity ?? ''}× ${c.name ?? c.sku ?? ''}`).join('\n');
         const shown = items.slice(0, 2).map((c) => `${c.quantity ?? ''}× ${c.name ?? c.sku ?? ''}`);
         return (
-          <span className="block max-w-[220px] text-sm" title={full}>
+          <span className="ed-truncate" title={full}>
             {shown.join(', ')}
             {items.length > 2 ? ` +${items.length - 2}` : ''}
           </span>
@@ -1419,451 +1491,500 @@ export function OmsOrdersListPage() {
       },
     },
     {
-      header: isArabic ? 'آخر حالة لدى الناقل' : 'Last carrier status',
-      accessor: (row) => {
+      key: 'lastCarrier',
+      label: t('Last carrier status', 'آخر حالة لدى الناقل'),
+      render: (row) => {
         const ev = row.lastCarrierEvent;
-        if (!ev?.text) return <span className="text-text-muted">—</span>;
+        if (!ev?.text) return <span className="ed-muted">—</span>;
         const when = ev.at ? new Date(ev.at).toLocaleString() : '';
         return (
-          <span className="block max-w-[240px] text-sm" title={`${ev.text}${ev.location ? ` · ${ev.location}` : ''}${when ? ` · ${when}` : ''}`}>
-            <span className="block truncate">{ev.text}</span>
-            {when ? <span className="block text-xs text-text-muted">{when}</span> : null}
+          <span className="ed-cell-stack" title={`${ev.text}${ev.location ? ` · ${ev.location}` : ''}${when ? ` · ${when}` : ''}`}>
+            <span className="ed-truncate">{ev.text}</span>
+            {ev.at ? <span className="ed-cell-sub ed-num">{relativeTime(ev.at, isArabic)}</span> : null}
           </span>
-        );
-      },
-    },
-    {
-      header: isArabic ? 'الإجراءات' : 'Actions',
-      accessor: (row) => {
-        const outboundId = row.outboundOrderId ?? row.linkedOutboundOrder?.id;
-        const outboundStatus = row.linkedOutboundOrder?.status;
-
-        const actionItems: Array<{
-          key: string;
-          label: string;
-          onClick: () => void;
-          danger?: boolean;
-        }> = [];
-
-        // 1. Waiting for confirmation: Confirm & Cancel
-        if (row.status === 'waiting_for_confirmation') {
-          actionItems.push(
-            {
-              key: 'confirm',
-              label: isArabic ? 'تأكيد الطلب' : 'Confirm',
-              onClick: () => confirmSingleMut.mutate(row.id),
-            },
-            {
-              key: 'cancel',
-              label: isArabic ? 'إلغاء الطلب' : 'Cancel',
-              danger: true,
-              onClick: () => setSingleCancelOrder(row),
-            },
-          );
-        }
-
-        // 2. Confirmed waiting for admin approval: Approve (if not needsInfo) & Cancel
-        if (
-          row.status === 'confirmed_waiting_for_admin_approval' ||
-          row.status === 'pending_approval' ||
-          row.status === 'pending'
-        ) {
-          if (!row.needsInformation) {
-            actionItems.push({
-              key: 'approve',
-              label: isArabic ? 'اعتماد الطلب' : 'Approve',
-              onClick: () => approveSingleMut.mutate(row.id),
-            });
-          }
-          actionItems.push({
-            key: 'cancel',
-            label: isArabic ? 'إلغاء الطلب' : 'Cancel',
-            danger: true,
-            onClick: () => setSingleCancelOrder(row),
-          });
-        }
-
-        // 3. Processing: print worker instructions, then stage actions
-        if (mapOmsCommercialDisplayStatus(row.status) === 'processing') {
-          actionItems.push({
-            key: 'instructionsPdf',
-            label: isArabic ? 'تعليمات التنفيذ PDF' : 'Instructions PDF',
-            onClick: () => void handleDownloadInstructions(row),
-          });
-        }
-
-        if (row.status === 'processing' && outboundId) {
-          if (
-            outboundStatus === 'picking' ||
-            outboundStatus === 'draft' ||
-            outboundStatus === 'allocated' ||
-            outboundStatus === 'pending_approval' ||
-            outboundStatus === 'confirmed' ||
-            outboundStatus === 'pending_stock'
-          ) {
-            actionItems.push({
-              key: 'completePicking',
-              label: isArabic ? 'إكمال مرحلة الالتقاط' : 'Mark Picking as Complete',
-              onClick: () => completePickingSingleMut.mutate(outboundId),
-            });
-          } else if (outboundStatus === 'packing') {
-            actionItems.push({
-              key: 'completePacking',
-              label: isArabic ? 'إكمال مرحلة التعبئة' : 'Mark Packing as Complete',
-              onClick: () => completePackingSingleMut.mutate(outboundId),
-            });
-          } else if (
-            outboundStatus === 'waiting_for_shipping_method' ||
-            outboundStatus === 'waiting_for_shipping_details'
-          ) {
-            const hasShipmentSent = Boolean(
-              row.trackingNumber?.trim() ||
-              row.linkedOutboundOrder?.trackingNumber?.trim() ||
-              row.linkedOutboundOrder?.hasCarrierShipment,
-            );
-
-            if (hasShipmentSent) {
-              actionItems.push({
-                key: 'confirmShippingComplete',
-                label: isArabic ? 'تأكيد اكتمال الشحن' : 'Confirm Shipping Complete',
-                onClick: () => completeShippingDetailsSingleMut.mutate(outboundId),
-              });
-            } else {
-              actionItems.push({
-                key: 'completeShipping',
-                label: isArabic ? 'إكمال تفاصيل الشحن' : 'Complete Shipping Details',
-                onClick: () => setSingleShippingOrder(row),
-              });
-            }
-          }
-        }
-
-        // 4. Ready to ship: Mark Dispatch Complete
-        if (row.status === 'ready_to_ship' && outboundId) {
-          actionItems.push({
-            key: 'completeDispatch',
-            label: isArabic ? 'إكمال الإرسال والخروج للتسليم' : 'Mark Dispatch as Complete',
-            onClick: () => completeDispatchSingleMut.mutate(outboundId),
-          });
-        }
-
-        // 5. Out for delivery (legacy shipped / failed_delivery rows are Out for delivery too)
-        if (canRecordFailedAttempt(row.status)) {
-          actionItems.push(
-            {
-              key: 'markDelivered',
-              label: isArabic ? 'تم التسليم بنجاح' : 'Mark as Delivered',
-              onClick: () => markDeliveredSingleMut.mutate(row.id),
-            },
-            {
-              key: 'recordFailedAttempt',
-              label: isArabic ? 'تسجيل محاولة فاشلة' : 'Record failed attempt',
-              danger: true,
-              onClick: () => setFailedAttemptOrder(row),
-            },
-            {
-              key: 'markReturned',
-              label: isArabic ? 'مرتجع بانتظار الاستلام' : 'Return Pending Receipt',
-              danger: true,
-              onClick: () => markReturnedSingleMut.mutate(row.id),
-            },
-          );
-        } else if (row.status === 'return_pending_receipt') {
-          actionItems.push({
-            key: 'confirmReceipt',
-            label: isArabic ? 'تأكيد استلام المرتجع' : 'Confirm Return Receipt',
-            onClick: () => setReceiptOrder(row),
-          });
-        }
-
-        // Generic cancellable fallback (for processing or other cancellable stages)
-        if (
-          isOmsAdminSingleCancellableStatus(row.status) &&
-          row.status !== 'cancelled' &&
-          row.status !== 'waiting_for_confirmation' &&
-          row.status !== 'confirmed_waiting_for_admin_approval' &&
-          row.status !== 'pending_approval' &&
-          row.status !== 'pending'
-        ) {
-          actionItems.push({
-            key: 'cancel',
-            label: isArabic ? 'إلغاء الطلب' : 'Cancel',
-            danger: true,
-            onClick: () => setSingleCancelOrder(row),
-          });
-        }
-
-        // Edit
-        actionItems.push({
-          key: 'edit',
-          label: isArabic ? 'تعديل' : 'Edit',
-          onClick: () => setEditOrderId(row.id),
-        });
-
-        // Waybill: only when the server says it can be printed now (M2-07).
-        if (canPrintWaybill(row)) {
-          actionItems.push({
-            key: 'waybill',
-            label: isArabic ? 'بوليصة الشحن (طباعة / PDF)' : 'Shipping Waybill (Print / PDF)',
-            onClick: () => setWaybillOrderId(row.id),
-          });
-        }
-
-        if (canArrangeReturn(row.status)) {
-          actionItems.push({
-            key: 'arrangeReturn',
-            label: isArabic ? 'ترتيب مرتجع' : 'Arrange return',
-            onClick: () => setArrangeReturnOrder(row),
-          });
-        }
-
-        if (row.status === 'delivered' || row.status === 'completed') {
-          actionItems.push({
-            key: 'shippingFee',
-            label: isArabic ? 'تحديد رسوم الشحن' : 'Specify shipping fee',
-            onClick: () =>
-              navigate(`/orders/oms/${row.id}`, { state: { openShippingFee: true } }),
-          });
-        }
-
-        if (showPermanentDelete(row.status, user?.role)) {
-          actionItems.push({
-            key: 'delete',
-            label: isArabic ? 'حذف نهائي' : 'Delete permanently',
-            danger: true,
-            onClick: () => setDeleteOrder(row),
-          });
-        }
-
-        return (
-          <div onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
-            <RowActionsMenu ariaLabel="Open actions" items={actionItems} />
-          </div>
         );
       },
     },
   ];
 
-  return (
-    <AdminListPageShell
-      icon="fa-cart-shopping"
-      title="OMS Orders"
-      subtitle="Manage ecommerce and OMS fulfillment orders."
-      isArabic={isArabic}
-      navActions={navActions}
-    >
-      <AdvancedFilterSection
-        advancedOpen={advancedOpen}
-        onAdvancedOpenChange={setAdvancedOpen}
-        activeCount={advancedActiveCount}
-        summary={appliedSummary}
-        isArabic={isArabic}
-        loading={pagination.isFetching}
-        applyDisabled={Boolean(draftRangeError)}
-        onApply={onApplyFilters}
-        onReset={onResetFilters}
-        compact={
-          <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
-            <div className="relative min-w-0 flex-1 sm:max-w-md">
-              <i
-                className="fa-solid fa-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-xs text-text-faint"
-                aria-hidden
-              />
-              <input
-                value={draftFilters.orderSearch}
-                onChange={(e) => setDraft({ orderSearch: e.target.value })}
-                placeholder={
-                  isArabic
-                    ? 'بحث: رقم الطلب، العملاء، الزبائن، الهاتف…'
-                    : 'Search orders, clients, customers, phone...'
-                }
-                aria-label={isArabic ? 'بحث سريع' : 'Quick search'}
-                className={FILTER_COMPACT_SEARCH_CLASS}
-              />
-            </div>
-            <Button
-              type="button"
-              variant="secondary"
-              size="sm"
-              onClick={() => setScanSearchOpen(true)}
-              title={isArabic ? 'مسح QR بوليصة الشحن للبحث' : 'Scan Waybill QR to Search'}
-              className="h-9 shrink-0 gap-1.5 border-brand-500/30 text-brand-700 hover:bg-brand-50 dark:text-brand-300 dark:hover:bg-brand-950/40"
-            >
-              <i className="fa-solid fa-qrcode text-xs text-brand-600 dark:text-brand-400" aria-hidden="true" />
-              <span>{isArabic ? 'مسح QR' : 'Scan QR'}</span>
-            </Button>
-          </div>
+  const rowActions = (row: OmsOrderListItem): RowMenuItem[] => {
+    const outboundId = row.outboundOrderId ?? row.linkedOutboundOrder?.id;
+    const outboundStatus = row.linkedOutboundOrder?.status;
+    const actionItems: RowMenuItem[] = [];
+
+    // 1. Waiting for confirmation: Confirm & Cancel
+    if (row.status === 'waiting_for_confirmation') {
+      actionItems.push(
+        { key: 'confirm', icon: 'check', label: t('Confirm', 'تأكيد الطلب'), onClick: () => confirmSingleMut.mutate(row.id) },
+        { key: 'cancel', icon: 'ban', label: t('Cancel', 'إلغاء الطلب'), danger: true, onClick: () => setSingleCancelOrder(row) },
+      );
+    }
+
+    // 2. Confirmed waiting for admin approval: Approve (if not needsInfo) & Cancel
+    if (
+      row.status === 'confirmed_waiting_for_admin_approval' ||
+      row.status === 'pending_approval' ||
+      row.status === 'pending'
+    ) {
+      if (!row.needsInformation) {
+        actionItems.push({ key: 'approve', icon: 'stamp', label: t('Approve', 'اعتماد الطلب'), onClick: () => approveSingleMut.mutate(row.id) });
+      }
+      actionItems.push({ key: 'cancel', icon: 'ban', label: t('Cancel', 'إلغاء الطلب'), danger: true, onClick: () => setSingleCancelOrder(row) });
+    }
+
+    // 3. Processing: print worker instructions, then stage actions
+    if (mapOmsCommercialDisplayStatus(row.status) === 'processing') {
+      actionItems.push({
+        key: 'instructionsPdf',
+        icon: 'file-text',
+        label: t('Instructions PDF', 'تعليمات التنفيذ PDF'),
+        onClick: () => void handleDownloadInstructions(row),
+      });
+    }
+
+    if (row.status === 'processing' && outboundId) {
+      if (
+        outboundStatus === 'picking' ||
+        outboundStatus === 'draft' ||
+        outboundStatus === 'allocated' ||
+        outboundStatus === 'pending_approval' ||
+        outboundStatus === 'confirmed' ||
+        outboundStatus === 'pending_stock'
+      ) {
+        actionItems.push({
+          key: 'completePicking',
+          icon: 'package-check',
+          label: t('Mark picking as complete', 'إكمال مرحلة الالتقاط'),
+          onClick: () => completePickingSingleMut.mutate(outboundId),
+        });
+      } else if (outboundStatus === 'packing') {
+        actionItems.push({
+          key: 'completePacking',
+          icon: 'package-check',
+          label: t('Mark packing as complete', 'إكمال مرحلة التعبئة'),
+          onClick: () => completePackingSingleMut.mutate(outboundId),
+        });
+      } else if (
+        outboundStatus === 'waiting_for_shipping_method' ||
+        outboundStatus === 'waiting_for_shipping_details'
+      ) {
+        const hasShipmentSent = Boolean(
+          row.trackingNumber?.trim() ||
+          row.linkedOutboundOrder?.trackingNumber?.trim() ||
+          row.linkedOutboundOrder?.hasCarrierShipment,
+        );
+
+        if (hasShipmentSent) {
+          actionItems.push({
+            key: 'confirmShippingComplete',
+            icon: 'check-check',
+            label: t('Confirm shipping complete', 'تأكيد اكتمال الشحن'),
+            onClick: () => completeShippingDetailsSingleMut.mutate(outboundId),
+          });
+        } else {
+          actionItems.push({
+            key: 'completeShipping',
+            icon: 'truck',
+            label: t('Complete shipping details', 'إكمال تفاصيل الشحن'),
+            onClick: () => setSingleShippingOrder(row),
+          });
         }
+      }
+    }
+
+    // 4. Ready to ship: Mark Dispatch Complete
+    if (row.status === 'ready_to_ship' && outboundId) {
+      actionItems.push({
+        key: 'completeDispatch',
+        icon: 'send',
+        label: t('Mark dispatch as complete', 'إكمال الإرسال والخروج للتسليم'),
+        onClick: () => completeDispatchSingleMut.mutate(outboundId),
+      });
+    }
+
+    // 5. Out for delivery (legacy shipped / failed_delivery rows are Out for delivery too)
+    if (canRecordFailedAttempt(row.status)) {
+      actionItems.push(
+        { key: 'markDelivered', icon: 'check', label: t('Mark as delivered', 'تم التسليم بنجاح'), onClick: () => markDeliveredSingleMut.mutate(row.id) },
+        { key: 'recordFailedAttempt', icon: 'alert', label: t('Record failed attempt', 'تسجيل محاولة فاشلة'), danger: true, onClick: () => setFailedAttemptOrder(row) },
+        { key: 'markReturned', icon: 'rotate-ccw', label: t('Return pending receipt', 'مرتجع بانتظار الاستلام'), danger: true, onClick: () => markReturnedSingleMut.mutate(row.id) },
+      );
+    } else if (row.status === 'return_pending_receipt') {
+      actionItems.push({ key: 'confirmReceipt', icon: 'package-open', label: t('Confirm return receipt', 'تأكيد استلام المرتجع'), onClick: () => setReceiptOrder(row) });
+    }
+
+    // Generic cancellable fallback (for processing or other cancellable stages)
+    if (
+      isOmsAdminSingleCancellableStatus(row.status) &&
+      row.status !== 'cancelled' &&
+      row.status !== 'waiting_for_confirmation' &&
+      row.status !== 'confirmed_waiting_for_admin_approval' &&
+      row.status !== 'pending_approval' &&
+      row.status !== 'pending'
+    ) {
+      actionItems.push({ key: 'cancel', icon: 'ban', label: t('Cancel', 'إلغاء الطلب'), danger: true, onClick: () => setSingleCancelOrder(row) });
+    }
+
+    // Edit
+    actionItems.push({ key: 'edit', icon: 'pencil', label: t('Edit', 'تعديل'), onClick: () => setEditOrderId(row.id) });
+
+    // Waybill: only when the server says it can be printed now (M2-07).
+    if (canPrintWaybill(row)) {
+      actionItems.push({
+        key: 'waybill',
+        icon: 'printer',
+        label: t('Shipping waybill (print / PDF)', 'بوليصة الشحن (طباعة / PDF)'),
+        onClick: () => setWaybillOrderId(row.id),
+      });
+    }
+
+    if (canArrangeReturn(row.status)) {
+      actionItems.push({ key: 'arrangeReturn', icon: 'rotate-ccw', label: t('Arrange return', 'ترتيب مرتجع'), onClick: () => setArrangeReturnOrder(row) });
+    }
+
+    if (row.status === 'delivered' || row.status === 'completed') {
+      actionItems.push({
+        key: 'shippingFee',
+        icon: 'dollar',
+        label: t('Specify shipping fee', 'تحديد رسوم الشحن'),
+        onClick: () => navigate(`/orders/oms/${row.id}`, { state: { openShippingFee: true } }),
+      });
+    }
+
+    if (showPermanentDelete(row.status, user?.role)) {
+      actionItems.push({ key: 'delete', icon: 'trash', label: t('Delete permanently', 'حذف نهائي'), danger: true, onClick: () => setDeleteOrder(row) });
+    }
+
+    return actionItems;
+  };
+
+  // Bulk actions for the selected rows. Destructive ones use the danger style and come last.
+  const bulkActions = (
+    <>
+      <Button
+        size="sm"
+        icon="layers"
+        onClick={() => {
+          if (blockBatchOver1000('You can create a batch with up to 1000 orders at once.', 'يمكن إنشاء مجموعة من حتى 1000 طلب في المرة الواحدة.')) return;
+          setCreateBatchOpen(true);
+        }}
       >
-        <div className="min-w-0">
-          <FilterFieldLabel>{isArabic ? 'رقم الطلب' : 'Order ID'}</FilterFieldLabel>
-          <input
-            value={draftFilters.orderId}
-            onChange={(e) => setDraft({ orderId: e.target.value })}
-            placeholder={isArabic ? 'رقم الطلب أو المرجع…' : 'Order # or reference…'}
-            className={FILTER_FIELD_CONTROL_CLASS}
-          />
+        {t('Create batch', 'إنشاء مجموعة')}
+      </Button>
+      <Button
+        size="sm"
+        icon="folder-plus"
+        onClick={() => {
+          if (blockBatchOver1000('You can add up to 1000 orders to a batch at once.', 'يمكن إضافة حتى 1000 طلب إلى مجموعة في المرة الواحدة.')) return;
+          setAddToBatchOpen(true);
+        }}
+      >
+        {t('Add to existing batch', 'إضافة إلى مجموعة موجودة')}
+      </Button>
+      {canEditShippingFee && (
+        <Button id="btn-edit-shipping-fee-bulk" size="sm" tone="violet" icon="dollar" onClick={() => setEditShippingFeeOpen(true)}>
+          {t('Edit shipping fee', 'تعديل رسوم الشحن')}
+        </Button>
+      )}
+      {SHOW_LEGACY_BULK_STAGE_ACTIONS && (
+        <>
+          {waitingConfirmOrders.length > 0 && (
+            <Button size="sm" tone="success" icon="check-check" disabled={!!loadingAction} onClick={() => void handleBulkConfirm()}>
+              {t(`Confirm all (${waitingConfirmOrders.length})`, `تأكيد الكل (${waitingConfirmOrders.length})`)}
+            </Button>
+          )}
+          {waitingApprovalOrders.length > 0 && (
+            <Button size="sm" tone="success" icon="stamp" disabled={!!loadingAction} onClick={() => void handleBulkApprove()}>
+              {t(`Approve all (${waitingApprovalOrders.length})`, `اعتماد الكل (${waitingApprovalOrders.length})`)}
+            </Button>
+          )}
+          {pickingEligibleOrders.length > 0 && (
+            <Button size="sm" tone="blue" icon="package-check" disabled={!!loadingAction} onClick={() => void handleBulkCompletePicking()}>
+              {t(`Complete picking (${pickingEligibleOrders.length})`, `إكمال الالتقاط (${pickingEligibleOrders.length})`)}
+            </Button>
+          )}
+          {packingEligibleOrders.length > 0 && (
+            <Button size="sm" tone="blue" icon="package-check" disabled={!!loadingAction} onClick={() => void handleBulkCompletePacking()}>
+              {t(`Complete packing (${packingEligibleOrders.length})`, `إكمال التعبئة (${packingEligibleOrders.length})`)}
+            </Button>
+          )}
+          {shippingDetailsEligibleOrders.length > 0 && (
+            <Button size="sm" tone="warning" icon="truck" disabled={!!loadingAction} onClick={handleBulkShippingDetails}>
+              {t(`Shipping details (${shippingDetailsEligibleOrders.length})`, `تفاصيل الشحن (${shippingDetailsEligibleOrders.length})`)}
+            </Button>
+          )}
+          {shippingConfirmEligibleOrders.length > 0 && (
+            <Button size="sm" tone="teal" icon="check-check" disabled={isBulkCompletingShipping || !!loadingAction} onClick={() => void handleBulkConfirmShippingComplete()}>
+              {t(`Confirm shipping (${shippingConfirmEligibleOrders.length})`, `تأكيد اكتمال الشحن (${shippingConfirmEligibleOrders.length})`)}
+            </Button>
+          )}
+          {dispatchEligibleOrders.length > 0 && (
+            <Button size="sm" tone="info" icon="send" disabled={!!loadingAction} onClick={() => void handleBulkCompleteDispatch()}>
+              {t(`Complete dispatch (${dispatchEligibleOrders.length})`, `إكمال الإرسال (${dispatchEligibleOrders.length})`)}
+            </Button>
+          )}
+          {deliveryEligibleOrders.length > 0 && (
+            <Button size="sm" tone="success" icon="circle-check" disabled={!!loadingAction} onClick={() => void handleBulkDelivered()}>
+              {t(`Mark delivered (${deliveryEligibleOrders.length})`, `تم التسليم (${deliveryEligibleOrders.length})`)}
+            </Button>
+          )}
+          {pendingReceiptEligibleOrders.length > 0 && (
+            <Button size="sm" tone="fuchsia" icon="package-open" disabled={!!loadingAction} onClick={() => void handleBulkConfirmReceipt()}>
+              {t(`Confirm return receipt (${pendingReceiptEligibleOrders.length})`, `تأكيد استلام المرتجع (${pendingReceiptEligibleOrders.length})`)}
+            </Button>
+          )}
+          {instructionEligibleOrders.length > 0 && (
+            <ButtonGroup label={t('Worker instructions', 'تعليمات التنفيذ')}>
+              <Button size="sm" icon="file-text" disabled={!!downloadingInstructions} onClick={() => void handleDownloadInstructionBulk('pdf')}>
+                {t(`Instructions PDF (${instructionEligibleOrders.length})`, `تعليمات PDF (${instructionEligibleOrders.length})`)}
+              </Button>
+              <Button size="sm" icon="file-archive" disabled={!!downloadingInstructions} onClick={() => void handleDownloadInstructionBulk('zip')}>
+                ZIP
+              </Button>
+            </ButtonGroup>
+          )}
+          {waybillEligibleOrders.length > 0 && (
+            <ButtonGroup label={t('Waybills', 'البوالص')}>
+              <Button size="sm" icon="download" disabled={exportingWaybills} onClick={() => void handleWaybillsPdf('download')}>
+                {t(`Download waybills (${waybillEligibleOrders.length})`, `تحميل البوالص (${waybillEligibleOrders.length})`)}
+              </Button>
+              <Button size="sm" icon="printer" disabled={exportingWaybills} onClick={() => void handleWaybillsPdf('print')}>
+                {t('Print', 'طباعة')}
+              </Button>
+            </ButtonGroup>
+          )}
+          {deliveryEligibleOrders.length > 0 && (
+            <>
+              <Button size="sm" tone="danger" icon="alert" disabled={!!loadingAction} onClick={() => setBulkFailedAttemptOpen(true)}>
+                {t(`Record failed attempt (${deliveryEligibleOrders.length})`, `تسجيل محاولة فاشلة (${deliveryEligibleOrders.length})`)}
+              </Button>
+              <Button size="sm" tone="danger" icon="rotate-ccw" disabled={!!loadingAction} onClick={() => void handleBulkReturned()}>
+                {t(`Return pending receipt (${deliveryEligibleOrders.length})`, `مرتجع بانتظار الاستلام (${deliveryEligibleOrders.length})`)}
+              </Button>
+            </>
+          )}
+          {shippingConfirmEligibleOrders.length > 0 && (
+            <Button size="sm" tone="danger" icon="ban" disabled={!!loadingAction} onClick={() => setBulkCancelShipmentsConfirmOpen(true)}>
+              {t(`Cancel shipments (${shippingConfirmEligibleOrders.length})`, `إلغاء الشحنات (${shippingConfirmEligibleOrders.length})`)}
+            </Button>
+          )}
+          {cancellableSelectedOrders.length > 0 && (
+            <Button size="sm" tone="danger" icon="ban" disabled={!!loadingAction} onClick={() => setBulkCancelConfirmOpen(true)}>
+              {t(`Cancel all (${cancellableSelectedOrders.length})`, `إلغاء الكل (${cancellableSelectedOrders.length})`)}
+            </Button>
+          )}
+        </>
+      )}
+      <span className="ed-bulkbar-end">
+        <Button size="sm" variant="ghost" icon="x" onClick={() => setSelectedIds(new Set())}>
+          {t('Clear selection', 'إلغاء التحديد')}
+        </Button>
+      </span>
+    </>
+  );
+
+  const pageSizeControl = (
+    <span className="ed-row" style={{ gap: 'var(--ed-space-2)' }}>
+      <label htmlFor="oms-orders-page-size" className="ed-toolbar-label">
+        {t('Rows per page', 'عدد الصفوف في الصفحة')}
+      </label>
+      <Select id="oms-orders-page-size" size="sm" value={pageSizeChoice} onChange={(e) => changePageSize(e.target.value)}>
+        {PAGE_SIZE_PRESETS.map((size) => (
+          <option key={size} value={size}>
+            {size}
+          </option>
+        ))}
+        <option value="custom">{t('Custom', 'مخصص')}</option>
+      </Select>
+      {pageSizeChoice === 'custom' ? (
+        <Input
+          size="sm"
+          type="number"
+          min={1}
+          max={MAX_PAGE_SIZE}
+          inputMode="numeric"
+          value={customPageSize}
+          onChange={(e) => onCustomPageSizeChange(e.target.value)}
+          placeholder={`1-${MAX_PAGE_SIZE}`}
+          aria-label={t('Custom rows per page (1-1000)', 'عدد صفوف مخصص (1-1000)')}
+          style={{ width: 96 }}
+        />
+      ) : null}
+    </span>
+  );
+
+  const tableToolbar = (
+    <>
+      {pageSizeControl}
+      <span className="ed-toolbar-sep" aria-hidden="true" />
+      <span className="ed-toolbar-label">{t('Group by', 'تجميع حسب')}</span>
+      {Array.from({ length: groupDropdownCount(groupLevels) }).map((_, level) => (
+        <Select
+          key={level}
+          size="sm"
+          id={level === 0 ? 'oms-group-by' : undefined}
+          data-testid={`oms-group-by-${level}`}
+          aria-label={isArabic ? `مستوى التجميع ${level + 1}` : `Group level ${level + 1}`}
+          value={groupLevels[level] ?? 'none'}
+          onChange={(e) => setGroupLevels((prev) => setGroupLevel(prev, level, e.target.value))}
+        >
+          <option value="none">{t('None', 'بدون')}</option>
+          {groupLevelOptions(groupLevels, level).map((k) => (
+            <option key={k} value={k}>
+              {isArabic ? OMS_GROUP_LABEL[k].ar : OMS_GROUP_LABEL[k].en}
+            </option>
+          ))}
+        </Select>
+      ))}
+      {groupLevels.length > 0 && pagination.serverPagination.total > OMS_GROUP_SORT_MAX ? (
+        <span className="ed-help">
+          {t(
+            `Over ${OMS_GROUP_SORT_MAX} orders: grouping applies to the rows on this page`,
+            `أكثر من ${OMS_GROUP_SORT_MAX} طلب: التجميع على الصفحة المعروضة حالياً`,
+          )}
+        </span>
+      ) : null}
+      {/* M1-06 (D-136 d): status changes by QR are writes; hidden for the fixed read-only roles. */}
+      {!isFixedReadOnly && (
+      <div data-testid="oms-qr-status-actions" className="ed-toolbar-end">
+        {/* Owner (2026-12-07): no Confirm / Approve by QR. The waybill is printed only after the order is
+            approved, so a waybill scan never meets an order waiting for confirmation or approval.
+            Confirm and Approve stay as row and bulk actions. */}
+        <span
+          className="ed-toolbar-label"
+          title={t(
+            'Choose an action, then scan the order waybill. Only the next valid transition for the current status is allowed.',
+            'اختر الإجراء ثم امسح بوليصة الطلب. يُسمح فقط بالانتقال التالي الصحيح للحالة الحالية.',
+          )}
+        >
+          <Icon name="scan" />
+          {t('Update by scan', 'تحديث بالمسح')}
+        </span>
+        <div className="ed-btn-row" role="group" aria-label={t('Update status by scanning the waybill QR', 'تحديث الحالة بمسح QR البوليصة')}>
+          <Button size="sm" tone="teal" icon="package-check" onClick={() => setStatusScan('ready')}>
+            {t('Ready to ship', 'جاهز للشحن')}
+          </Button>
+          <Button size="sm" tone="info" icon="truck" onClick={() => setStatusScan('handover')}>
+            {t('Handover', 'تسليم')}
+          </Button>
+          <Button size="sm" tone="success" icon="circle-check" onClick={() => setStatusScan('delivered')}>
+            {t('Delivered', 'تم التسليم')}
+          </Button>
+          <Button size="sm" tone="danger" icon="alert" onClick={() => setStatusScan('failed')}>
+            {t('Failed attempt', 'محاولة فاشلة')}
+          </Button>
         </div>
-        <div className="min-w-0">
-          <FilterFieldLabel>{isArabic ? 'رقم طلب البداية' : 'Start Order No.'}</FilterFieldLabel>
-          <input
-            value={draftFilters.startOrderNo}
-            onChange={(e) => setDraft({ startOrderNo: e.target.value })}
-            placeholder="OMS-2026-03700"
-            className={FILTER_FIELD_CONTROL_CLASS}
-          />
-        </div>
-        <div className="min-w-0">
-          <FilterFieldLabel>{isArabic ? 'رقم طلب النهاية' : 'End Order No.'}</FilterFieldLabel>
-          <input
-            value={draftFilters.endOrderNo}
-            onChange={(e) => setDraft({ endOrderNo: e.target.value })}
-            placeholder="OMS-2026-03800"
-            className={FILTER_FIELD_CONTROL_CLASS}
-          />
-        </div>
-        {draftRangeError ? (
-          <div className="col-span-full rounded-lg border border-status-error-border bg-status-error-bg p-2.5 text-xs font-medium text-status-error-fg flex items-center gap-2">
-            <i className="fa-solid fa-circle-exclamation text-sm shrink-0" aria-hidden="true" />
-            <span>{draftRangeError}</span>
-          </div>
-        ) : null}
-        <div className="min-w-0">
-          <Combobox
-            label={isArabic ? 'العميل' : 'Client'}
-            value={draftFilters.companyId}
-            onChange={(value) => setDraft({ companyId: value })}
-            options={clientOptions}
-            placeholder={isArabic ? 'ابحث عن عميل…' : 'Search client…'}
-          />
-        </div>
-        <div className="min-w-0">
-          <FilterFieldLabel>{isArabic ? 'الزبون' : 'Customer'}</FilterFieldLabel>
-          <input
-            value={draftFilters.customer}
-            onChange={(e) => setDraft({ customer: e.target.value })}
-            placeholder={isArabic ? 'اسم الزبون…' : 'Customer name…'}
-            className={FILTER_FIELD_CONTROL_CLASS}
-          />
-        </div>
-        <div className="min-w-0">
-          <FilterFieldLabel>{isArabic ? 'الهاتف' : 'Phone'}</FilterFieldLabel>
-          <input
-            value={draftFilters.phone}
-            onChange={(e) => setDraft({ phone: e.target.value })}
-            placeholder={isArabic ? 'رقم الهاتف…' : 'Phone…'}
-            className={FILTER_FIELD_CONTROL_CLASS}
-          />
-        </div>
-        <div className="min-w-0">
-          <FilterFieldLabel>{isArabic ? 'المدينة' : 'City'}</FilterFieldLabel>
-          <input
-            value={draftFilters.city}
-            onChange={(e) => setDraft({ city: e.target.value })}
-            placeholder={isArabic ? 'المدينة…' : 'City…'}
-            className={FILTER_FIELD_CONTROL_CLASS}
-          />
-        </div>
-        <div className="min-w-0">
-          <FilterFieldLabel>{isArabic ? 'دافع الشحن' : 'Shipping payer'}</FilterFieldLabel>
-          <select
-            value={draftFilters.shippingPayer}
-            onChange={(e) =>
-              setDraft({
-                shippingPayer: e.target.value as typeof draftFilters.shippingPayer,
-              })
-            }
-            className={FILTER_FIELD_CONTROL_CLASS}
-          >
-            <option value="">{isArabic ? 'الكل' : 'All'}</option>
-            <option value="sender">{isArabic ? 'إمداد تتحمل تكلفة الشحن' : 'Emdad Pays'}</option>
-            <option value="receiver">{isArabic ? 'المستلم يتحمل تكلفة الشحن' : 'Recipient Pays'}</option>
-          </select>
-        </div>
-        <div className="min-w-0">
-          <FilterFieldLabel>{isArabic ? 'نوع التاريخ' : 'Date basis'}</FilterFieldLabel>
-          <select
-            value={draftFilters.dateMode}
-            onChange={(e) => setDraft({ dateMode: e.target.value as OmsOrderDateMode })}
-            aria-label={isArabic ? 'نوع التاريخ' : 'Date basis'}
-            className={FILTER_FIELD_CONTROL_CLASS}
-          >
-            <option value="created">{isArabic ? 'تاريخ الإنشاء' : 'Creation date'}</option>
-            <option value="closed">{isArabic ? 'تاريخ الإغلاق' : 'Closing date'}</option>
-          </select>
-        </div>
-        <div className="min-w-0">
-          <FilterFieldLabel>
-            {draftFilters.dateMode === 'closed'
-              ? isArabic
-                ? 'تاريخ الإغلاق من'
-                : 'Closed from'
-              : isArabic
-                ? 'تاريخ الإنشاء من'
-                : 'Created from'}
-          </FilterFieldLabel>
-          <input
-            type="date"
-            value={draftFilters.createdFrom}
-            onChange={(e) => setDraft({ createdFrom: e.target.value })}
-            className={FILTER_FIELD_CONTROL_CLASS}
-          />
-        </div>
-        <div className="min-w-0">
-          <FilterFieldLabel>
-            {draftFilters.dateMode === 'closed'
-              ? isArabic
-                ? 'تاريخ الإغلاق إلى'
-                : 'Closed to'
-              : isArabic
-                ? 'تاريخ الإنشاء إلى'
-                : 'Created to'}
-          </FilterFieldLabel>
-          <input
-            type="date"
-            value={draftFilters.createdTo}
-            onChange={(e) => setDraft({ createdTo: e.target.value })}
-            className={FILTER_FIELD_CONTROL_CLASS}
-          />
-        </div>
-        <div className="min-w-0">
-          <Combobox
-            label={isArabic ? 'شركة الشحن' : 'Carrier'}
-            value={draftFilters.carrier}
-            onChange={(value) => setDraft({ carrier: value })}
-            options={carrierOptions}
-            placeholder={isArabic ? 'اختر شركة الشحن…' : 'Select carrier…'}
-          />
-        </div>
-        <div className="min-w-0">
-          <FilterFieldLabel>{isArabic ? 'الإجمالي / التكلفة' : 'Total / Cost'}</FilterFieldLabel>
-          <div className="grid grid-cols-[minmax(0,1.1fr)_minmax(0,0.9fr)] gap-2">
-            <select
-              value={draftFilters.totalOp || 'gte'}
-              onChange={(e) => setDraft({ totalOp: e.target.value as OmsTotalOperator })}
-              aria-label={isArabic ? 'عامل الإجمالي' : 'Total operator'}
-              className={FILTER_FIELD_CONTROL_CLASS}
+      </div>
+      )}
+    </>
+  );
+
+  // M1-06 (D-136 c): the fixed read-only roles get no row selection and no row actions (they write).
+  const tableRows =
+    // The server sorts the whole list by the levels; above OMS_GROUP_SORT_MAX it does not, so the
+    // page sorts its own rows.
+    groupLevels.length === 0 || pagination.serverPagination.total <= OMS_GROUP_SORT_MAX
+      ? pagination.rows
+      : [...pagination.rows].sort((a, b) =>
+          groupLevels
+            .map((k) => omsGroupLabel(a, k))
+            .join('\u001f')
+            .localeCompare(groupLevels.map((k) => omsGroupLabel(b, k)).join('\u001f')),
+        );
+
+  const fid = (s: string) => `oms-filter-${s}`;
+
+  return (
+    <Page>
+      <PageHead
+        title={t('OMS orders', 'طلبات OMS')}
+        subtitle={t('Manage ecommerce and OMS fulfillment orders.', 'إدارة طلبات المتاجر الإلكترونية وتنفيذ طلبات OMS.')}
+        actions={pageActions}
+      />
+      <SectionSubNavCard isArabic={isArabic} />
+
+      <FilterBar
+        search={{
+          value: draftFilters.orderSearch,
+          onChange: (v) => setDraft({ orderSearch: v }),
+          placeholder: t('Search order, client, customer or phone', 'بحث: رقم الطلب، العميل، الزبون، الهاتف'),
+          label: t('Quick search', 'بحث سريع'),
+        }}
+        quick={
+          <>
+            <Select
+              aria-label={t('Client', 'العميل')}
+              value={draftFilters.companyId}
+              onChange={(e) => setDraft({ companyId: e.target.value })}
             >
-              {OMS_TOTAL_OPERATOR_OPTIONS.map((opt) => (
-                <option key={opt.value} value={opt.value}>
-                  {opt.label}
+              {clientOptions.map((o) => (
+                <option key={o.value} value={o.value}>
+                  {o.value ? o.label : t('Client: all', 'العميل: الكل')}
                 </option>
               ))}
-            </select>
-            <input
-              type="number"
-              min={0}
-              step="0.01"
-              inputMode="decimal"
-              value={draftFilters.totalValue}
-              onChange={(e) => setDraft({ totalValue: e.target.value })}
-              placeholder="0"
-              aria-label={isArabic ? 'قيمة الإجمالي' : 'Total value'}
-              className={FILTER_FIELD_CONTROL_CLASS}
-            />
-          </div>
+            </Select>
+            <Select
+              aria-label={t('Carrier', 'شركة الشحن')}
+              value={draftFilters.carrier}
+              onChange={(e) => setDraft({ carrier: e.target.value })}
+            >
+              {carrierOptions.map((o) => (
+                <option key={o.value} value={o.value}>
+                  {o.value ? o.label : t('Carrier: all', 'شركة الشحن: الكل')}
+                </option>
+              ))}
+            </Select>
+          </>
+        }
+        moreLabel={t('More filters', 'فلاتر أخرى')}
+        moreCount={advancedActiveCount || undefined}
+        onMore={() => setAdvancedOpen(true)}
+        right={
+          <Button icon="qr" onClick={() => setScanSearchOpen(true)} title={t('Scan waybill QR to search', 'مسح QR بوليصة الشحن للبحث')}>
+            {t('Scan QR', 'مسح QR')}
+          </Button>
+        }
+        chips={filterChips}
+        resetLabel={t('Reset all', 'إعادة تعيين الكل')}
+        onResetAll={resetAllFilters}
+        resultCount={resultCount}
+        removeLabel={(label) => t(`Remove ${label} filter`, `إزالة فلتر ${label}`)}
+      />
+
+      {scannedCodes.length > 0 ? (
+        <div className="ed-chips" style={{ borderTop: 0, paddingTop: 0 }}>
+          <span className="ed-toolbar-label">
+            {t(`Scanned (${scannedCodes.length})`, `الطلبات الممسوحة (${scannedCodes.length})`)}
+          </span>
+          {scannedCodes.map((code) => (
+            <span key={code} className="ed-chip">
+              <b className="ed-mono">{code}</b>
+              <button
+                type="button"
+                className="ed-chip-x"
+                aria-label={t(`Remove ${code}`, `إزالة ${code}`)}
+                onClick={() => {
+                  const next = scannedCodes.filter((c) => c !== code);
+                  setScannedCodes(next);
+                  applyPatch({ orderSearch: next.join(', ') });
+                }}
+              >
+                <Icon name="x" />
+              </button>
+            </span>
+          ))}
+          <button
+            type="button"
+            className="ed-textbtn"
+            onClick={() => {
+              setScannedCodes([]);
+              applyPatch({ orderSearch: '' });
+            }}
+          >
+            {t('Clear list', 'مسح القائمة')}
+          </button>
         </div>
-      </AdvancedFilterSection>
+      ) : null}
 
       <OmsCancelledLiveShipmentsBanner isArabic={isArabic} />
       <OmsOrdersStatusNav
@@ -1883,569 +2004,139 @@ export function OmsOrdersListPage() {
         }}
       />
 
-      {/* M1-06 (D-136 d): status changes by QR are writes; hidden for the fixed read-only roles. */}
-      {!isFixedReadOnly && (
-      <div data-testid="oms-qr-status-actions" className="flex flex-wrap items-center gap-2 rounded-xl border border-border-subtle bg-surface px-3 py-2">
-        <Button
-          type="button"
-          variant="secondary"
-          size="sm"
-          onClick={() => setStatusScan('confirm')}
-          className="gap-1.5"
-        >
-          <i className="fa-solid fa-qrcode text-xs" aria-hidden="true" />
-          <span>{isArabic ? 'تأكيد بالـ QR' : 'Confirm by QR'}</span>
-        </Button>
-        <Button
-          type="button"
-          variant="secondary"
-          size="sm"
-          onClick={() => setStatusScan('approve')}
-          className="gap-1.5"
-        >
-          <i className="fa-solid fa-qrcode text-xs" aria-hidden="true" />
-          <span>{isArabic ? 'اعتماد بالـ QR' : 'Approve by QR'}</span>
-        </Button>
-        <Button
-          type="button"
-          variant="secondary"
-          size="sm"
-          onClick={() => setStatusScan('ready')}
-          className="gap-1.5"
-        >
-          <i className="fa-solid fa-qrcode text-xs" aria-hidden="true" />
-          <span>{isArabic ? 'جاهز للشحن بالـ QR' : 'Ready to ship by QR'}</span>
-        </Button>
-        <Button
-          type="button"
-          variant="primary"
-          size="sm"
-          onClick={() => setStatusScan('handover')}
-          className="gap-1.5"
-        >
-          <i className="fa-solid fa-qrcode text-xs" aria-hidden="true" />
-          <span>{isArabic ? 'تسليم بالـ QR' : 'Handover by QR'}</span>
-        </Button>
-        <Button
-          type="button"
-          variant="primary"
-          size="sm"
-          onClick={() => setStatusScan('delivered')}
-          className="gap-1.5"
-        >
-          <i className="fa-solid fa-qrcode text-xs" aria-hidden="true" />
-          <span>{isArabic ? 'تم التسليم بالـ QR' : 'Delivered by QR'}</span>
-        </Button>
-        <Button
-          type="button"
-          variant="secondary"
-          size="sm"
-          onClick={() => setStatusScan('failed')}
-          className="gap-1.5 border-rose-300 text-rose-700 hover:bg-rose-50 dark:border-rose-800 dark:text-rose-300 dark:hover:bg-rose-950/40"
-        >
-          <i className="fa-solid fa-qrcode text-xs" aria-hidden="true" />
-          <span>{isArabic ? 'محاولة فاشلة بالـ QR' : 'Failed attempt by QR'}</span>
-        </Button>
-        <span className="text-xs text-text-muted">
-          {isArabic
-            ? 'اختر الإجراء ثم امسح بوليصة الطلب. يُسمح فقط بالانتقال التالي الصحيح للحالة الحالية.'
-            : 'Choose an action, then scan the order waybill. Only the next valid transition for the current status is allowed.'}
-        </span>
-      </div>
-      )}
-
-      {/* ─── Selected Orders Bulk Quick Actions Toolbar (under status navbar) ─── */}
-      {selectedIds.size > 0 && (
-        <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-xl bg-surface-sunken p-1.5 border border-border-subtle/70 shadow-xs animate-enter">
-          <div className="flex items-center gap-2 px-2.5 py-1 text-sm font-medium text-text-strong">
-            <span className="inline-flex h-5 min-w-[1.25rem] px-1.5 items-center justify-center rounded-full bg-primary text-white text-xs font-bold shadow-xs">
-              {selectedIds.size}
-            </span>
-            <span className="whitespace-nowrap">
-              {isArabic
-                ? `تم تحديد ${selectedIds.size} طلب`
-                : `${selectedIds.size} selected`}
-            </span>
-          </div>
-          <div className="flex flex-wrap items-center gap-1.5">
-            <button
-              type="button"
-              onClick={() => {
-                if (selectedIds.size > 1000) {
-                  toast.error(
-                    isArabic
-                      ? 'يمكن إنشاء مجموعة من حتى 1000 طلب في المرة الواحدة.'
-                      : 'You can create a batch with up to 1000 orders at once.',
-                  );
-                  return;
-                }
-                setCreateBatchOpen(true);
-              }}
-              className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg border border-emerald-700 bg-white px-3.5 py-1.5 text-xs font-semibold text-emerald-800 shadow-xs"
-            >
-              <i className="fa-solid fa-layer-group text-[11px]" aria-hidden="true" />
-              <span>{isArabic ? 'إنشاء مجموعة' : 'Create batch'}</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                if (selectedIds.size > 1000) {
-                  toast.error(
-                    isArabic
-                      ? 'يمكن إضافة حتى 1000 طلب إلى مجموعة في المرة الواحدة.'
-                      : 'You can add up to 1000 orders to a batch at once.',
-                  );
-                  return;
-                }
-                setAddToBatchOpen(true);
-              }}
-              className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg border border-emerald-700 bg-white px-3.5 py-1.5 text-xs font-semibold text-emerald-800 shadow-xs"
-            >
-              <i className="fa-solid fa-folder-plus text-[11px]" aria-hidden="true" />
-              <span>{isArabic ? 'إضافة إلى مجموعة موجودة' : 'Add to existing batch'}</span>
-            </button>
-            {canEditShippingFee && (
-              <button
-                id="btn-edit-shipping-fee-bulk"
-                type="button"
-                onClick={() => setEditShippingFeeOpen(true)}
-                className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg bg-purple-600 hover:bg-purple-700 active:bg-purple-800 px-3.5 py-1.5 text-xs font-bold text-white shadow-xs focus:outline-none focus:ring-2 focus:ring-purple-400/50 transition-all cursor-pointer"
-              >
-                <i className="fa-solid fa-dollar-sign text-[11px]" aria-hidden="true" />
-                <span>{isArabic ? 'تعديل رسوم الشحن' : 'Edit Shipping Fee'}</span>
-              </button>
-            )}
-            {SHOW_LEGACY_BULK_STAGE_ACTIONS && (
-              <>
-            {waitingConfirmOrders.length > 0 && (
-              <button
-                type="button"
-                disabled={!!loadingAction}
-                onClick={() => void handleBulkConfirm()}
-                className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-all shadow-xs bg-emerald-600 hover:bg-emerald-700 text-white disabled:opacity-50"
-              >
-                <i className="fa-solid fa-check-double text-[11px]" aria-hidden="true" />
-                <span>
-                  {isArabic
-                    ? `تأكيد الكل (${waitingConfirmOrders.length})`
-                    : `Confirm All (${waitingConfirmOrders.length})`}
-                </span>
-              </button>
-            )}
-
-            {waitingApprovalOrders.length > 0 && (
-              <button
-                type="button"
-                disabled={!!loadingAction}
-                onClick={() => void handleBulkApprove()}
-                className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-all shadow-xs bg-emerald-600 hover:bg-emerald-700 text-white disabled:opacity-50"
-              >
-                <i className="fa-solid fa-stamp text-[11px]" aria-hidden="true" />
-                <span>
-                  {isArabic
-                    ? `اعتماد الكل (${waitingApprovalOrders.length})`
-                    : `Approve All (${waitingApprovalOrders.length})`}
-                </span>
-              </button>
-            )}
-
-            {pickingEligibleOrders.length > 0 && (
-              <button
-                type="button"
-                disabled={!!loadingAction}
-                onClick={() => void handleBulkCompletePicking()}
-                className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-all shadow-xs bg-blue-600 hover:bg-blue-700 text-white disabled:opacity-50"
-              >
-                <i className="fa-solid fa-hand-holding-box text-[11px]" aria-hidden="true" />
-                <span>
-                  {isArabic
-                    ? `إكمال الالتقاط (${pickingEligibleOrders.length})`
-                    : `Complete Picking (${pickingEligibleOrders.length})`}
-                </span>
-              </button>
-            )}
-
-            {packingEligibleOrders.length > 0 && (
-              <button
-                type="button"
-                disabled={!!loadingAction}
-                onClick={() => void handleBulkCompletePacking()}
-                className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-all shadow-xs bg-indigo-600 hover:bg-indigo-700 text-white disabled:opacity-50"
-              >
-                <i className="fa-solid fa-box-open text-[11px]" aria-hidden="true" />
-                <span>
-                  {isArabic
-                    ? `إكمال التعبئة (${packingEligibleOrders.length})`
-                    : `Complete Packing (${packingEligibleOrders.length})`}
-                </span>
-              </button>
-            )}
-
-            {shippingDetailsEligibleOrders.length > 0 && (
-              <button
-                type="button"
-                disabled={!!loadingAction}
-                onClick={handleBulkShippingDetails}
-                className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg px-3.5 py-1.5 text-xs font-bold transition-all shadow-xs bg-amber-100 hover:bg-amber-200 dark:bg-amber-950/60 dark:hover:bg-amber-900/60 border border-amber-300 dark:border-amber-700/80 text-amber-900 dark:text-amber-200 disabled:opacity-40 disabled:cursor-not-allowed"
-              >
-                <i className="fa-solid fa-truck-ramp-box text-[11px] text-amber-800 dark:text-amber-300" aria-hidden="true" />
-                <span>
-                  {isArabic
-                    ? `تفاصيل الشحن (${shippingDetailsEligibleOrders.length})`
-                    : `Shipping Details (${shippingDetailsEligibleOrders.length})`}
-                </span>
-              </button>
-            )}
-
-            {shippingConfirmEligibleOrders.length > 0 && (
-              <button
-                type="button"
-                disabled={isBulkCompletingShipping || !!loadingAction}
-                onClick={() => void handleBulkConfirmShippingComplete()}
-                className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg px-3.5 py-1.5 text-xs font-bold transition-all shadow-xs bg-emerald-600 hover:bg-emerald-700 text-white disabled:opacity-50"
-              >
-                <i className="fa-solid fa-check-double text-[11px]" aria-hidden="true" />
-                <span>
-                  {isArabic
-                    ? `تأكيد اكتمال الشحن (${shippingConfirmEligibleOrders.length})`
-                    : `Confirm Shipping (${shippingConfirmEligibleOrders.length})`}
-                </span>
-              </button>
-            )}
-
-            {dispatchEligibleOrders.length > 0 && (
-              <button
-                type="button"
-                disabled={!!loadingAction}
-                onClick={() => void handleBulkCompleteDispatch()}
-                className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-all shadow-xs bg-violet-600 hover:bg-violet-700 text-white disabled:opacity-50"
-              >
-                <i className="fa-solid fa-truck-arrow-right text-[11px]" aria-hidden="true" />
-                <span>
-                  {isArabic
-                    ? `إكمال الإرسال (${dispatchEligibleOrders.length})`
-                    : `Complete Dispatch (${dispatchEligibleOrders.length})`}
-                </span>
-              </button>
-            )}
-
-            {deliveryEligibleOrders.length > 0 && (
-              <>
-                <button
-                  type="button"
-                  disabled={!!loadingAction}
-                  onClick={() => void handleBulkDelivered()}
-                  className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-all shadow-xs bg-emerald-600 hover:bg-emerald-700 text-white disabled:opacity-50"
-                >
-                  <i className="fa-solid fa-circle-check text-[11px]" aria-hidden="true" />
-                  <span>
-                    {isArabic
-                      ? `تم التسليم (${deliveryEligibleOrders.length})`
-                      : `Mark Delivered (${deliveryEligibleOrders.length})`}
-                  </span>
-                </button>
-                <button
-                  type="button"
-                  disabled={!!loadingAction}
-                  onClick={() => setBulkFailedAttemptOpen(true)}
-                  className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-all shadow-xs bg-amber-600 hover:bg-amber-700 text-white disabled:opacity-50"
-                >
-                  <i className="fa-solid fa-triangle-exclamation text-[11px]" aria-hidden="true" />
-                  <span>
-                    {isArabic
-                      ? `تسجيل محاولة فاشلة (${deliveryEligibleOrders.length})`
-                      : `Record failed attempt (${deliveryEligibleOrders.length})`}
-                  </span>
-                </button>
-                <button
-                  type="button"
-                  disabled={!!loadingAction}
-                  onClick={() => void handleBulkReturned()}
-                  className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-all shadow-xs bg-rose-600 hover:bg-rose-700 text-white disabled:opacity-50"
-                >
-                  <i className="fa-solid fa-rotate-left text-[11px]" aria-hidden="true" />
-                  <span>
-                    {isArabic
-                      ? `مرتجع بانتظار الاستلام (${deliveryEligibleOrders.length})`
-                      : `Return Pending Receipt (${deliveryEligibleOrders.length})`}
-                  </span>
-                </button>
-              </>
-            )}
-
-            {pendingReceiptEligibleOrders.length > 0 && (
-              <button
-                type="button"
-                disabled={!!loadingAction}
-                onClick={() => void handleBulkConfirmReceipt()}
-                className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-all shadow-xs bg-emerald-600 hover:bg-emerald-700 text-white disabled:opacity-50"
-              >
-                <i className="fa-solid fa-box-open text-[11px]" aria-hidden="true" />
-                <span>
-                    {isArabic
-                      ? `تأكيد استلام المرتجع (${pendingReceiptEligibleOrders.length})`
-                      : `Confirm Return Receipt (${pendingReceiptEligibleOrders.length})`}
-                </span>
-              </button>
-            )}
-
-            {shippingConfirmEligibleOrders.length > 0 && (
-              <button
-                type="button"
-                disabled={!!loadingAction}
-                onClick={() => setBulkCancelShipmentsConfirmOpen(true)}
-                className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-all shadow-xs border border-rose-400 bg-white text-rose-700 hover:bg-rose-50 dark:border-rose-800 dark:bg-rose-950/20 dark:text-rose-300 dark:hover:bg-rose-950/40 disabled:opacity-50"
-              >
-                <i className="fa-solid fa-ban text-[11px]" aria-hidden="true" />
-                <span>
-                  {isArabic
-                    ? `إلغاء الشحنات (${shippingConfirmEligibleOrders.length})`
-                    : `Cancel Shipments (${shippingConfirmEligibleOrders.length})`}
-                </span>
-              </button>
-            )}
-
-            {cancellableSelectedOrders.length > 0 && (
-              <button
-                type="button"
-                disabled={!!loadingAction}
-                onClick={() => setBulkCancelConfirmOpen(true)}
-                className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-all shadow-xs border border-rose-300 text-rose-700 hover:bg-rose-50 dark:border-rose-800 dark:text-rose-300 dark:hover:bg-rose-950/30 disabled:opacity-50"
-              >
-                <i className="fa-solid fa-ban text-[11px]" aria-hidden="true" />
-                <span>
-                  {isArabic
-                    ? `إلغاء الكل (${cancellableSelectedOrders.length})`
-                    : `Cancel All (${cancellableSelectedOrders.length})`}
-                </span>
-              </button>
-            )}
-
-            {instructionEligibleOrders.length > 0 && (
-              <>
-                <button
-                  type="button"
-                  disabled={!!downloadingInstructions}
-                  onClick={() => void handleDownloadInstructionBulk('pdf')}
-                  className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-all shadow-xs bg-slate-800 hover:bg-slate-900 text-white disabled:opacity-50"
-                >
-                  <i className="fa-solid fa-file-pdf text-[11px]" aria-hidden="true" />
-                  <span>
-                    {isArabic
-                      ? `تنزيل تعليمات PDF (${instructionEligibleOrders.length})`
-                      : `Download instructions PDF (${instructionEligibleOrders.length})`}
-                  </span>
-                </button>
-                <button
-                  type="button"
-                  disabled={!!downloadingInstructions}
-                  onClick={() => void handleDownloadInstructionBulk('zip')}
-                  className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-all shadow-xs border border-slate-300 bg-white text-slate-800 hover:bg-slate-50 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-100 disabled:opacity-50"
-                >
-                  <i className="fa-solid fa-file-zipper text-[11px]" aria-hidden="true" />
-                  <span>
-                    {isArabic
-                      ? `تنزيل التعليمات ZIP (${instructionEligibleOrders.length})`
-                      : `Download instructions ZIP (${instructionEligibleOrders.length})`}
-                  </span>
-                </button>
-              </>
-            )}
-
-            {waybillEligibleOrders.length > 0 && (
-              <>
-                <button
-                  type="button"
-                  disabled={exportingWaybills}
-                  onClick={() => void handleWaybillsPdf('download')}
-                  className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-all shadow-xs bg-emerald-700 hover:bg-emerald-800 text-white disabled:opacity-50"
-                >
-                  <i className="fa-solid fa-file-pdf text-[11px]" aria-hidden="true" />
-                  <span>
-                    {isArabic
-                      ? `تحميل البوالص (${waybillEligibleOrders.length})`
-                      : `Download waybills (${waybillEligibleOrders.length})`}
-                  </span>
-                </button>
-                <button
-                  type="button"
-                  disabled={exportingWaybills}
-                  onClick={() => void handleWaybillsPdf('print')}
-                  className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-all shadow-xs border border-emerald-700 bg-white text-emerald-800 disabled:opacity-50"
-                >
-                  <i className="fa-solid fa-print text-[11px]" aria-hidden="true" />
-                  <span>{isArabic ? 'طباعة البوالص' : 'Print waybills'}</span>
-                </button>
-              </>
-            )}
-
-              </>
-            )}
-
-            <button
-              type="button"
-              onClick={() => setSelectedIds(new Set())}
-              className="inline-flex items-center gap-1 whitespace-nowrap rounded-lg px-3 py-1.5 text-xs font-medium text-text-muted hover:text-text-strong hover:bg-white/60 dark:hover:bg-surface-hover/60 transition-all"
-            >
-              <i className="fa-solid fa-xmark text-[11px]" aria-hidden="true" />
-              <span>{isArabic ? 'إلغاء التحديد' : 'Clear selection'}</span>
-            </button>
-          </div>
-        </div>
-      )}
-
       {pagination.isError ? (
-        <Card padding="md" className="mb-4 border-status-error-border bg-status-error-bg">
-          <p className="text-sm text-status-error-fg">
-            {(pagination.error as Error)?.message ||
-              (isArabic ? 'تعذر تحميل الطلبات.' : 'Failed to load orders.')}
-          </p>
-        </Card>
+        <Alert tone="danger">
+          {(pagination.error as Error)?.message || t('Failed to load orders.', 'تعذر تحميل الطلبات.')}
+        </Alert>
       ) : null}
 
-      <div className="flex flex-wrap items-center justify-end gap-2 text-xs text-text-muted">
-        <label htmlFor="oms-orders-page-size" className="font-semibold">
-          {isArabic ? 'عدد الصفوف في الصفحة' : 'Rows per page'}
-        </label>
-        <select
-          id="oms-orders-page-size"
-          value={pageSizeChoice}
-          onChange={(e) => changePageSize(e.target.value)}
-          className="h-8 rounded-lg border border-border-subtle bg-surface px-2 text-xs font-medium text-text-strong"
-        >
-          {PAGE_SIZE_PRESETS.map((size) => (
-            <option key={size} value={size}>
-              {size}
-            </option>
-          ))}
-          <option value="custom">{isArabic ? 'مخصص' : 'Custom'}</option>
-        </select>
-        {pageSizeChoice === 'custom' ? (
-          <input
-            type="number"
-            min={1}
-            max={MAX_PAGE_SIZE}
-            inputMode="numeric"
-            value={customPageSize}
-            onChange={(e) => onCustomPageSizeChange(e.target.value)}
-            placeholder={`1-${MAX_PAGE_SIZE}`}
-            aria-label={isArabic ? 'عدد صفوف مخصص (1-1000)' : 'Custom rows per page (1-1000)'}
-            className="h-8 w-24 rounded-lg border border-border-subtle bg-surface px-2 text-xs"
-          />
-        ) : null}
-      </div>
-
-      <div className="flex flex-wrap items-center gap-2 text-sm">
-        <label className="font-medium text-text-strong" htmlFor="oms-group-by">
-          {isArabic ? 'تجميع حسب' : 'Group by'}
-        </label>
-        <select
-          id="oms-group-by"
-          className="rounded-lg border border-border bg-surface-panel px-2.5 py-1.5 text-sm"
-          value={groupByKey}
-          onChange={(e) => setGroupByKey(e.target.value as typeof groupByKey)}
-        >
-          <option value="none">{isArabic ? 'بدون' : 'None'}</option>
-          <option value="city">{isArabic ? 'المحافظة' : 'City'}</option>
-          <option value="client">{isArabic ? 'العميل' : 'Client'}</option>
-          <option value="product">{isArabic ? 'المنتج' : 'Product'}</option>
-          <option value="carrier">{isArabic ? 'شركة الشحن' : 'Carrier'}</option>
-          <option value="status">{isArabic ? 'الحالة' : 'Status'}</option>
-        </select>
-        {groupByKey !== 'none' ? (
-          <span className="text-xs text-text-muted">
-            {isArabic ? 'التجميع على الصفحة المعروضة حالياً' : 'Grouping applies to the rows on this page'}
-          </span>
-        ) : null}
-      </div>
-      {scannedCodes.length > 0 ? (
-        <div className="flex flex-wrap items-center gap-2 rounded-lg border border-border bg-surface-card px-3 py-2 text-sm">
-          <span className="font-medium text-text-strong">
-            {isArabic ? `الطلبات الممسوحة (${scannedCodes.length}):` : `Scanned (${scannedCodes.length}):`}
-          </span>
-          {scannedCodes.map((code) => (
-            <span key={code} className="inline-flex items-center gap-1 rounded-full bg-surface-sunken px-2 py-0.5 font-mono text-xs">
-              {code}
-              <button
-                type="button"
-                aria-label={isArabic ? `إزالة ${code}` : `Remove ${code}`}
-                className="text-text-muted hover:text-status-error-fg"
-                onClick={() => {
-                  const next = scannedCodes.filter((c) => c !== code);
-                  setScannedCodes(next);
-                  applyPatch({ orderSearch: next.join(', ') });
-                }}
-              >
-                ×
-              </button>
-            </span>
-          ))}
-          <button
-            type="button"
-            className="ms-auto text-xs font-medium text-status-error-fg hover:underline"
-            onClick={() => {
-              setScannedCodes([]);
-              applyPatch({ orderSearch: '' });
-            }}
-          >
-            {isArabic ? 'مسح القائمة' : 'Clear list'}
-          </button>
-        </div>
-      ) : null}
       <DataTable
-        columns={
-          // M1-06 (D-136 c): the fixed read-only roles get no row selection and no row actions (they write).
-          isFixedReadOnly ? columns.filter((_, i) => i !== 0 && i !== columns.length - 1) : columns
-        }
-        rows={
-          groupByKey === 'none'
-            ? pagination.rows
-            : [...pagination.rows].sort((a, b) =>
-                omsGroupLabel(a, groupByKey).localeCompare(omsGroupLabel(b, groupByKey)),
-              )
-        }
-        groupBy={groupByKey === 'none' ? undefined : (row) => omsGroupLabel(row, groupByKey)}
+        columns={columns}
+        rows={tableRows}
         rowKey={(row) => row.id}
-        serverPagination={pagination.serverPagination}
-        loading={pagination.isInitialLoading}
-        empty="No OMS orders match the filters."
+        rowLabel={(row) => row.orderNumber}
+        selection={
+          isFixedReadOnly
+            ? undefined
+            : { selected: selectedIds, onToggle: toggleOne, onToggleAll: toggleAllPage }
+        }
+        rowMenu={isFixedReadOnly ? undefined : rowActions}
         onRowClick={(row) => navigate(`/orders/oms/${row.id}`)}
+        groupBy={groupLevels.length === 0 ? undefined : (row) => groupLevels.map((k) => omsGroupLabel(row, k))}
+        loading={pagination.isInitialLoading}
+        empty={
+          <EmptyState
+            icon="package"
+            title={t('No OMS orders match the filters.', 'لا توجد طلبات تطابق الفلاتر.')}
+            text={filterChips.length ? t('Remove a filter or reset them all.', 'أزل فلتراً أو أعد تعيين الكل.') : undefined}
+            action={
+              filterChips.length ? (
+                <Button size="sm" icon="rotate-ccw" onClick={resetAllFilters}>
+                  {t('Reset all', 'إعادة تعيين الكل')}
+                </Button>
+              ) : undefined
+            }
+          />
+        }
+        toolbar={tableToolbar}
+        bulk={bulkActions}
+        pager={pagination.serverPagination}
+        labels={tableLabels}
       />
 
-      {/* ─── Selected Orders Floating Bulk Action Bar (fixed bottom) ─── */}
+      {/* Selection bar that stays in view while the list scrolls. */}
       {selectedIds.size > 0 && (
-        <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-40 flex items-center gap-3 rounded-2xl bg-surface-card/95 px-5 py-3 shadow-2xl border-2 border-primary/50 backdrop-blur-md animate-enter">
-          <div className="flex items-center gap-2 text-sm font-bold text-text-strong">
-            <span className="inline-flex h-6 min-w-[1.5rem] px-2 items-center justify-center rounded-full bg-primary text-white text-xs font-bold shadow-xs">
-              {selectedIds.size}
-            </span>
-            <span className="whitespace-nowrap">
-              {isArabic ? `تم تحديد ${selectedIds.size} طلب` : `${selectedIds.size} selected`}
-            </span>
-          </div>
-          <div className="h-4 w-px bg-border-subtle" />
+        <FloatBar label={t('Selected orders', 'الطلبات المحددة')}>
+          <span className="ed-bulkbar-count">{tableLabels.selected(selectedIds.size)}</span>
           {canEditShippingFee && (
-            <button
-              id="btn-edit-shipping-fee-floating"
-              type="button"
-              onClick={() => setEditShippingFeeOpen(true)}
-              className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg bg-purple-600 hover:bg-purple-700 active:bg-purple-800 px-4 py-2 text-xs font-bold text-white shadow-sm focus:outline-none focus:ring-2 focus:ring-purple-400/50 transition-all cursor-pointer"
-            >
-              <i className="fa-solid fa-dollar-sign text-[11px]" aria-hidden="true" />
-              <span>{isArabic ? 'تعديل رسوم الشحن' : 'Edit Shipping Fee'}</span>
-            </button>
+            <Button id="btn-edit-shipping-fee-floating" size="sm" tone="violet" icon="dollar" onClick={() => setEditShippingFeeOpen(true)}>
+              {t('Edit shipping fee', 'تعديل رسوم الشحن')}
+            </Button>
           )}
-          <button
-            type="button"
-            onClick={() => setSelectedIds(new Set())}
-            className="text-xs font-medium text-text-muted hover:text-text-strong px-2 py-1 cursor-pointer"
-          >
-            {isArabic ? 'إلغاء' : 'Clear'}
-          </button>
-        </div>
+          <Button size="sm" variant="ghost" onClick={() => setSelectedIds(new Set())}>
+            {t('Clear', 'إلغاء')}
+          </Button>
+        </FloatBar>
       )}
 
-
+      <Sheet
+        open={advancedOpen}
+        title={t('More filters', 'فلاتر أخرى')}
+        onClose={() => setAdvancedOpen(false)}
+        closeLabel={t('Close', 'إغلاق')}
+        footer={
+          <>
+            <Button variant="ghost" onClick={resetAllFilters}>
+              {t('Reset all', 'إعادة تعيين الكل')}
+            </Button>
+            <Button onClick={() => setAdvancedOpen(false)}>{t('Done', 'تم')}</Button>
+          </>
+        }
+      >
+        <Field label={t('Order ID', 'رقم الطلب')} htmlFor={fid('order-id')}>
+          <Input id={fid('order-id')} value={draftFilters.orderId} onChange={(e) => setDraft({ orderId: e.target.value })} placeholder={t('Order # or reference', 'رقم الطلب أو المرجع')} />
+        </Field>
+        <div className="ed-grid-2">
+          <Field label={t('Start order no.', 'رقم طلب البداية')} htmlFor={fid('start')}>
+            <Input id={fid('start')} value={draftFilters.startOrderNo} invalid={Boolean(draftRangeError)} onChange={(e) => setDraft({ startOrderNo: e.target.value })} placeholder="OMS-2026-03700" />
+          </Field>
+          <Field label={t('End order no.', 'رقم طلب النهاية')} htmlFor={fid('end')} error={draftRangeError || undefined}>
+            <Input id={fid('end')} value={draftFilters.endOrderNo} invalid={Boolean(draftRangeError)} onChange={(e) => setDraft({ endOrderNo: e.target.value })} placeholder="OMS-2026-03800" />
+          </Field>
+        </div>
+        <div className="ed-grid-2">
+          <Field label={t('Customer', 'الزبون')} htmlFor={fid('customer')}>
+            <Input id={fid('customer')} value={draftFilters.customer} onChange={(e) => setDraft({ customer: e.target.value })} placeholder={t('Customer name', 'اسم الزبون')} />
+          </Field>
+          <Field label={t('Phone', 'الهاتف')} htmlFor={fid('phone')}>
+            <Input id={fid('phone')} value={draftFilters.phone} onChange={(e) => setDraft({ phone: e.target.value })} inputMode="tel" />
+          </Field>
+        </div>
+        <div className="ed-grid-2">
+          <Field label={t('City', 'المدينة')} htmlFor={fid('city')}>
+            <Input id={fid('city')} value={draftFilters.city} onChange={(e) => setDraft({ city: e.target.value })} />
+          </Field>
+          <Field label={t('Shipping payer', 'دافع الشحن')} htmlFor={fid('payer')}>
+            <Select
+              id={fid('payer')}
+              value={draftFilters.shippingPayer}
+              onChange={(e) => setDraft({ shippingPayer: e.target.value as typeof draftFilters.shippingPayer })}
+            >
+              <option value="">{t('All', 'الكل')}</option>
+              <option value="sender">{t('Emdad pays', 'إمداد تتحمل تكلفة الشحن')}</option>
+              <option value="receiver">{t('Recipient pays', 'المستلم يتحمل تكلفة الشحن')}</option>
+            </Select>
+          </Field>
+        </div>
+        <Field label={t('Date basis', 'نوع التاريخ')} htmlFor={fid('date-mode')}>
+          <Select id={fid('date-mode')} value={draftFilters.dateMode} onChange={(e) => setDraft({ dateMode: e.target.value as OmsOrderDateMode })}>
+            <option value="created">{t('Creation date', 'تاريخ الإنشاء')}</option>
+            <option value="closed">{t('Closing date', 'تاريخ الإغلاق')}</option>
+          </Select>
+        </Field>
+        <div className="ed-grid-2">
+          <Field label={t('From', 'من')} htmlFor={fid('from')}>
+            <Input id={fid('from')} type="date" value={draftFilters.createdFrom} onChange={(e) => setDraft({ createdFrom: e.target.value })} />
+          </Field>
+          <Field label={t('To', 'إلى')} htmlFor={fid('to')}>
+            <Input id={fid('to')} type="date" value={draftFilters.createdTo} onChange={(e) => setDraft({ createdTo: e.target.value })} />
+          </Field>
+        </div>
+        <div className="ed-grid-2">
+          <Field label={t('Total / cost', 'الإجمالي / التكلفة')} htmlFor={fid('total-op')}>
+            <Select id={fid('total-op')} value={draftFilters.totalOp || 'gte'} onChange={(e) => setDraft({ totalOp: e.target.value as OmsTotalOperator })}>
+              {OMS_TOTAL_OPERATOR_OPTIONS.map((opt) => (
+                <option key={opt.value} value={opt.value}>
+                  {opt.label}
+                </option>
+              ))}
+            </Select>
+          </Field>
+          <Field label={t('Amount', 'القيمة')} htmlFor={fid('total')}>
+            <Input id={fid('total')} type="number" min={0} step="0.01" inputMode="decimal" value={draftFilters.totalValue} onChange={(e) => setDraft({ totalValue: e.target.value })} placeholder="0" />
+          </Field>
+        </div>
+      </Sheet>
 
       {editOrderId ? (
         <OmsOrderFormModal
@@ -2679,6 +2370,6 @@ export function OmsOrdersListPage() {
           void qc.invalidateQueries({ queryKey: QK.omsOrders });
         }}
       />
-    </AdminListPageShell>
+    </Page>
   );
 }

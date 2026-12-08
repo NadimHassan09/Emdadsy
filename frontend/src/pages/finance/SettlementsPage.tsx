@@ -1,19 +1,46 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { useState } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-
-import { Card, ListPageHeader } from '@ds';
+import { useEffect, useState } from 'react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 
 import { CompaniesApi } from '../../api/companies';
 import { SettlementsApi, type Settlement, type SettlementStatus } from '../../api/settlements';
 import { useAuth } from '../../auth/AuthContext';
-import { Button } from '../../components/Button';
-import { Column, DataTable } from '../../components/DataTable';
+import { SectionSubNavCard } from '../../components/SectionSubNavCard';
+import { useClaimSectionNav } from '../../components/section-nav-ownership';
 import { useToast } from '../../components/ToastProvider';
+import {
+  BalanceAmount,
+  Button,
+  DATA_TABLE_LABELS_AR,
+  DATA_TABLE_LABELS_EN,
+  DataTable,
+  EmptyState,
+  Field,
+  FilterBar,
+  Input,
+  Page,
+  PageHead,
+  Select,
+  Sheet,
+  StatusPill,
+  SummaryStrip,
+  formatDate,
+  relativeTime,
+  type DataColumn,
+  type FilterChip,
+  type Tone,
+} from '@ds5';
+import { useFilters } from '../../hooks/useFilters';
 import { adminOwesText, SETTLEMENT_STATUS_LABEL } from '../../lib/settlements';
 
 const PAGE_SIZE = 25;
+const INITIAL_FILTERS: { status: SettlementStatus | ''; companyId: string; page: number } = {
+  status: '',
+  companyId: '',
+  page: 1,
+};
 const WRITERS = new Set(['super_admin', 'wh_manager', 'finance']);
+const STATUS_TONE: Record<SettlementStatus, Tone> = { draft: 'neutral', issued: 'info', settled: 'success', cancelled: 'danger' };
 
 export function apiErrorMessage(err: unknown, fallback: string): string {
   const e = err as { response?: { data?: { error?: { message?: string }; message?: string | string[] } } };
@@ -21,8 +48,15 @@ export function apiErrorMessage(err: unknown, fallback: string): string {
   return Array.isArray(m) ? m.join(' ') : m ?? fallback;
 }
 
+/** "$1,234.50" from an API amount string; the sign is said in words next to it, never shown. */
+function usd(amount: string | number | null | undefined): string {
+  const n = Math.abs(Number(amount ?? 0));
+  return `$${(Number.isFinite(n) ? n : 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+}
+
 /** Milestone 10 part A (FIN-0092): the admin settlement list; only reachable while the switch is on. */
 export function SettlementsPage() {
+  useClaimSectionNav();
   const isArabic =
     typeof window !== 'undefined' &&
     (window.localStorage.getItem('wms-ui-language') === 'AR' || document.documentElement.dir === 'rtl');
@@ -34,12 +68,26 @@ export function SettlementsPage() {
 
   // FIN-0121: the dashboard cards open this list filtered (?status=&companyId=).
   const [search] = useSearchParams();
-  const initialStatus = search.get('status');
-  const [status, setStatus] = useState<SettlementStatus | ''>(
-    initialStatus && initialStatus in SETTLEMENT_STATUS_LABEL ? (initialStatus as SettlementStatus) : '',
-  );
-  const [companyId, setCompanyId] = useState(search.get('companyId') ?? '');
-  const [page, setPage] = useState(1);
+  // Filters and page stay until "Reset filters" (list -> detail -> back); the URL wins when it carries them.
+  const { appliedFilters, applyPatch, resetFilters } = useFilters(INITIAL_FILTERS);
+  const { status, companyId, page } = appliedFilters;
+  useEffect(() => {
+    const urlStatus = search.get('status');
+    const urlCompany = search.get('companyId');
+    if (urlStatus || urlCompany) {
+      applyPatch({
+        status: urlStatus && urlStatus in SETTLEMENT_STATUS_LABEL ? (urlStatus as SettlementStatus) : '',
+        companyId: urlCompany ?? '',
+        page: 1,
+      });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const setStatus = (v: SettlementStatus | '') => applyPatch({ status: v, page: 1 });
+  const setCompanyId = (v: string) => applyPatch({ companyId: v, page: 1 });
+  const setPage = (v: number) => applyPatch({ page: v });
+
+  const [createOpen, setCreateOpen] = useState(false);
   const [newCompanyId, setNewCompanyId] = useState('');
   const [periodFrom, setPeriodFrom] = useState('');
   const [periodTo, setPeriodTo] = useState('');
@@ -47,6 +95,7 @@ export function SettlementsPage() {
   const params = { status: status || undefined, companyId: companyId || undefined, page, limit: PAGE_SIZE };
   const list = useQuery({ queryKey: ['finance', 'settlements', params], queryFn: () => SettlementsApi.list(params) });
   const companiesQuery = useQuery({ queryKey: ['companies', 'settlements'], queryFn: () => CompaniesApi.list() });
+  const companies = companiesQuery.data ?? [];
 
   const create = useMutation({
     // FIN-0094: "Build from eligible items" fills the draft with every eligible item (D-107).
@@ -70,159 +119,241 @@ export function SettlementsPage() {
       } else {
         toast.success(t(`Draft ${s.number} created.`, `تم إنشاء المسودة ${s.number}.`));
       }
+      setCreateOpen(false);
       navigate(`/finance/settlements/${s.id}`);
     },
     onError: (err) => toast.error(apiErrorMessage(err, t('Could not create the draft.', 'تعذر إنشاء المسودة.'))),
   });
 
-  const columns: Column<Settlement>[] = [
+  const statusLabel = (s: SettlementStatus) => t(SETTLEMENT_STATUS_LABEL[s].en, SETTLEMENT_STATUS_LABEL[s].ar);
+  const companyName = (id: string) => companies.find((c) => c.id === id)?.name ?? id;
+
+  const chips: FilterChip[] = [];
+  if (status) chips.push({ key: 'status', label: t('Status', 'الحالة'), value: statusLabel(status), onRemove: () => setStatus('') });
+  if (companyId)
+    chips.push({ key: 'client', label: t('Client', 'العميل'), value: companyName(companyId), onRemove: () => setCompanyId('') });
+
+  const period = (s: Settlement) =>
+    s.periodFrom || s.periodTo ? `${formatDate(s.periodFrom, isArabic)} – ${formatDate(s.periodTo, isArabic)}` : t('Any time', 'كل الفترات');
+
+  const columns: DataColumn<Settlement>[] = [
     {
-      header: t('Number', 'الرقم'),
-      accessor: (s) => (
-        <Link className="font-medium text-brand-600 underline" to={`/finance/settlements/${s.id}`}>
-          {s.number}
-        </Link>
+      key: 'number',
+      label: t('Settlement', 'التسوية'),
+      render: (s) => (
+        <span className="ed-cell-stack">
+          <span className="ed-mono">{s.number}</span>
+          <span className="ed-cell-sub">{period(s)}</span>
+        </span>
       ),
     },
-    { header: t('Client', 'العميل'), accessor: (s) => s.company?.name ?? '—' },
-    { header: t('Status', 'الحالة'), accessor: (s) => t(SETTLEMENT_STATUS_LABEL[s.status].en, SETTLEMENT_STATUS_LABEL[s.status].ar) },
-    { header: t('Lines', 'السطور'), accessor: (s) => s.lineCount ?? 0 },
-    { header: t('Amount', 'المبلغ'), accessor: (s) => <span data-testid="settlement-row-amount">{adminOwesText(s.adminAmount, s.whoOwes, isArabic)}</span> },
-    { header: t('Created', 'تاريخ الإنشاء'), accessor: (s) => new Date(s.createdAt).toLocaleDateString() },
+    { key: 'client', label: t('Client', 'العميل'), render: (s) => <b>{s.company?.name ?? '—'}</b> },
+    {
+      key: 'status',
+      label: t('Status', 'الحالة'),
+      render: (s) => <StatusPill tone={STATUS_TONE[s.status]}>{statusLabel(s.status)}</StatusPill>,
+    },
+    { key: 'lines', label: t('Lines', 'السطور'), align: 'right', render: (s) => <span className="ed-num">{s.lineCount ?? 0}</span> },
+    { key: 'cod', label: t('COD collected', 'التحصيل'), align: 'right', render: (s) => <span className="ed-num">{usd(s.codTotal)}</span> },
+    {
+      key: 'amount',
+      label: t('Balance', 'الرصيد'),
+      align: 'right',
+      render: (s) => (
+        <span title={adminOwesText(s.adminAmount, s.whoOwes, isArabic)}>
+          <BalanceAmount
+            align="end"
+            testId="settlement-row-amount"
+            amount={usd(s.adminAmount)}
+            owes={s.whoOwes}
+            who={
+              s.whoOwes === 'client_owes_emdad'
+                ? t('Client owes Emdad', 'العميل يدين لإمداد')
+                : s.whoOwes === 'emdad_owes_client'
+                  ? t('Emdad owes the client', 'إمداد تدين للعميل')
+                  : t('Nothing owed', 'لا مستحقات')
+            }
+          />
+        </span>
+      ),
+    },
+    {
+      key: 'created',
+      label: t('Created', 'تاريخ الإنشاء'),
+      render: (s) => (
+        <span className="ed-num" title={new Date(s.createdAt).toLocaleString()}>
+          {relativeTime(s.createdAt, isArabic)}
+        </span>
+      ),
+    },
   ];
 
+  const totals = list.data?.totals;
+  const net = Number(totals?.net ?? 0);
+
   return (
-    <div className="space-y-4">
-      <ListPageHeader
+    <Page>
+      <PageHead
         title={t('Settlements', 'التسويات')}
-        icon="fa-scale-balanced"
         subtitle={t(
           'One settlement per client and period: COD collected less charges. A Draft is internal; Issued is shown to the client; Settled is final.',
           'تسوية لكل عميل وفترة: التحصيل ناقص الرسوم. المسودة داخلية؛ الصادرة تظهر للعميل؛ المسددة نهائية.',
         )}
+        actions={
+          <>
+            <a
+              href="/finance/settlements/dashboard"
+              className="ed-btn"
+              data-testid="settlements-dashboard-link"
+              onClick={(e) => {
+                e.preventDefault();
+                navigate('/finance/settlements/dashboard');
+              }}
+            >
+              {t('Finance dashboard', 'لوحة المالية')}
+            </a>
+            {canWrite ? (
+              <Button variant="primary" icon="plus" data-testid="settlement-new-open" onClick={() => setCreateOpen(true)}>
+                {t('New settlement', 'تسوية جديدة')}
+              </Button>
+            ) : null}
+          </>
+        }
+      />
+      <SectionSubNavCard isArabic={isArabic} />
+
+      <FilterBar
+        quick={
+          <>
+            <Select aria-label={t('Status', 'الحالة')} value={status} onChange={(e) => setStatus(e.target.value as SettlementStatus | '')}>
+              <option value="">{t('All', 'الكل')}</option>
+              {(Object.keys(SETTLEMENT_STATUS_LABEL) as SettlementStatus[]).map((s) => (
+                <option key={s} value={s}>
+                  {statusLabel(s)}
+                </option>
+              ))}
+            </Select>
+            <Select aria-label={t('Client', 'العميل')} value={companyId} onChange={(e) => setCompanyId(e.target.value)}>
+              <option value="">{t('All clients', 'كل العملاء')}</option>
+              {companies.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                </option>
+              ))}
+            </Select>
+          </>
+        }
+        chips={chips}
+        resetLabel={t('Reset filters', 'إعادة تعيين الفلاتر')}
+        resetTestId="settlements-reset-filters"
+        onResetAll={resetFilters}
+        removeLabel={(l) => t(`Remove ${l} filter`, `إزالة فلتر ${l}`)}
+        resultCount={list.data ? t(`${list.data.total} settlements`, `${list.data.total} تسوية`) : null}
       />
 
-      {canWrite && (
-        <Card>
-          <div className="flex flex-wrap items-end gap-3 p-3">
-            <label className="flex flex-col gap-1 text-sm">
-              {t('Client', 'العميل')}
-              <select
-                data-testid="settlement-new-company"
-                className="rounded-md border border-border-subtle bg-surface px-2 py-1"
-                value={newCompanyId}
-                onChange={(e) => setNewCompanyId(e.target.value)}
-              >
-                <option value="">{t('Choose a client', 'اختر عميلاً')}</option>
-                {(companiesQuery.data ?? []).map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="flex flex-col gap-1 text-sm">
-              {t('From', 'من')}
-              <input type="date" className="rounded-md border border-border-subtle bg-surface px-2 py-1" value={periodFrom} onChange={(e) => setPeriodFrom(e.target.value)} />
-            </label>
-            <label className="flex flex-col gap-1 text-sm">
-              {t('To', 'إلى')}
-              <input type="date" className="rounded-md border border-border-subtle bg-surface px-2 py-1" value={periodTo} onChange={(e) => setPeriodTo(e.target.value)} />
-            </label>
-            <Button type="button" data-testid="settlement-create" disabled={!newCompanyId || create.isPending} onClick={() => create.mutate(false)}>
-              {t('New draft', 'مسودة جديدة')}
-            </Button>
+      {totals ? (
+        <SummaryStrip
+          testId="settlement-list-totals"
+          label={t('Totals', 'الإجماليات')}
+          items={[
+            { key: 'count', label: t('Settlements (not cancelled)', 'التسويات (غير الملغاة)'), value: totals.count },
+            { key: 'cod', label: t('COD total', 'إجمالي التحصيل'), value: usd(totals.codTotal) },
+            { key: 'charges', label: t('Charges', 'الرسوم'), value: usd(totals.chargesTotal) },
+            { key: 'adj', label: t('Adjustments', 'التعديلات'), value: totals.adjustmentsTotal },
+            {
+              key: 'net',
+              label: t('Net (+ client owes Emdad)', 'الصافي (+ العميل يدين لإمداد)'),
+              value: totals.net,
+              testId: 'settlement-list-net',
+              tone: net > 0 ? 'red' : net < 0 ? 'green' : undefined,
+              sub:
+                net > 0
+                  ? t('Clients owe Emdad', 'العملاء يدينون لإمداد')
+                  : net < 0
+                    ? t('Emdad owes clients', 'إمداد تدين للعملاء')
+                    : t('Nothing owed', 'لا مستحقات'),
+            },
+          ]}
+        />
+      ) : null}
+
+      <DataTable
+        columns={columns}
+        rows={list.data?.items ?? []}
+        rowKey={(s) => s.id}
+        rowLabel={(s) => s.number}
+        loading={list.isLoading}
+        onRowClick={(s) => navigate(`/finance/settlements/${s.id}`)}
+        rowMenuLabel={t('Open actions', 'فتح الإجراءات')}
+        rowMenu={(s) => [
+          { key: 'view', label: t('Open', 'فتح'), icon: 'eye', onClick: () => navigate(`/finance/settlements/${s.id}`) },
+          { key: 'print', label: t('Print', 'طباعة'), icon: 'printer', onClick: () => navigate(`/finance/settlements/${s.id}/print`) },
+        ]}
+        labels={isArabic ? DATA_TABLE_LABELS_AR : DATA_TABLE_LABELS_EN}
+        empty={
+          <EmptyState
+            icon="handshake"
+            title={t('No settlements yet.', 'لا توجد تسويات بعد.')}
+            text={
+              chips.length
+                ? t('No settlement matches these filters.', 'لا توجد تسوية تطابق هذه الفلاتر.')
+                : t('Create one per client and period from the eligible items.', 'أنشئ تسوية لكل عميل وفترة من العناصر المؤهلة.')
+            }
+          />
+        }
+        pager={{ total: list.data?.total ?? 0, page, pageSize: PAGE_SIZE, onPageChange: setPage }}
+      />
+
+      <Sheet
+        open={createOpen}
+        title={t('New settlement', 'تسوية جديدة')}
+        onClose={() => setCreateOpen(false)}
+        closeLabel={t('Close', 'إغلاق')}
+        footer={
+          <>
             <Button
-              type="button"
-              variant="secondary"
               data-testid="settlement-build"
+              icon="layers"
               disabled={!newCompanyId || create.isPending}
               title={t('A draft with every eligible item of the client in the period', 'مسودة بكل العناصر المؤهلة للعميل في الفترة')}
               onClick={() => create.mutate(true)}
             >
               {t('Build from eligible items', 'بناء من العناصر المؤهلة')}
             </Button>
-          </div>
-        </Card>
-      )}
-
-      <Card>
-        <div className="flex flex-wrap items-end gap-3 p-3">
-          <label className="flex flex-col gap-1 text-sm">
-            {t('Status', 'الحالة')}
-            <select
-              className="rounded-md border border-border-subtle bg-surface px-2 py-1"
-              value={status}
-              onChange={(e) => {
-                setStatus(e.target.value as SettlementStatus | '');
-                setPage(1);
-              }}
+            <Button
+              variant="primary"
+              data-testid="settlement-create"
+              disabled={!newCompanyId || create.isPending}
+              onClick={() => create.mutate(false)}
             >
-              <option value="">{t('All', 'الكل')}</option>
-              {(Object.keys(SETTLEMENT_STATUS_LABEL) as SettlementStatus[]).map((s) => (
-                <option key={s} value={s}>
-                  {t(SETTLEMENT_STATUS_LABEL[s].en, SETTLEMENT_STATUS_LABEL[s].ar)}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="flex flex-col gap-1 text-sm">
-            {t('Client', 'العميل')}
-            <select
-              className="rounded-md border border-border-subtle bg-surface px-2 py-1"
-              value={companyId}
-              onChange={(e) => {
-                setCompanyId(e.target.value);
-                setPage(1);
-              }}
-            >
-              <option value="">{t('All clients', 'كل العملاء')}</option>
-              {(companiesQuery.data ?? []).map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
-                </option>
-              ))}
-            </select>
-          </label>
-        </div>
-      </Card>
-
-      <div className="flex flex-wrap items-center gap-3">
-        <Link to="/finance/settlements/dashboard" className="text-sm text-brand-600 underline" data-testid="settlements-dashboard-link">
-          {t('Finance dashboard', 'لوحة المالية')}
-        </Link>
-      </div>
-
-      {list.data?.totals && (
-        <Card>
-          <div className="grid grid-cols-2 gap-3 p-3 text-sm md:grid-cols-5" data-testid="settlement-list-totals">
-            <div>{t('Settlements (not cancelled)', 'التسويات (غير الملغاة)')}<div className="text-lg font-semibold">{list.data.totals.count}</div></div>
-            <div>{t('COD total', 'إجمالي التحصيل')}<div className="text-lg font-semibold">{list.data.totals.codTotal}</div></div>
-            <div>{t('Charges', 'الرسوم')}<div className="text-lg font-semibold">{list.data.totals.chargesTotal}</div></div>
-            <div>{t('Adjustments', 'التعديلات')}<div className="text-lg font-semibold">{list.data.totals.adjustmentsTotal}</div></div>
-            <div>
-              {t('Net (+ client owes Emdad)', 'الصافي (+ العميل يدين لإمداد)')}
-              <div className="text-lg font-semibold" data-testid="settlement-list-net">{list.data.totals.net}</div>
-            </div>
-          </div>
-        </Card>
-      )}
-
-      <DataTable
-        columns={columns}
-        rows={list.data?.items ?? []}
-        rowKey={(s) => s.id}
-        loading={list.isLoading}
-        empty={t('No settlements yet.', 'لا توجد تسويات بعد.')}
-        serverPagination={{
-          page,
-          pageSize: PAGE_SIZE,
-          total: list.data?.total ?? 0,
-          onPageChange: setPage,
-          onPageSizeChange: () => undefined,
-          pageSizeOptions: [PAGE_SIZE],
-        }}
-      />
-    </div>
+              {t('New draft', 'مسودة جديدة')}
+            </Button>
+          </>
+        }
+      >
+        <Field label={t('Client', 'العميل')} htmlFor="settlement-new-company">
+          <Select id="settlement-new-company" data-testid="settlement-new-company" value={newCompanyId} onChange={(e) => setNewCompanyId(e.target.value)}>
+            <option value="">{t('Choose a client', 'اختر عميلاً')}</option>
+            {companies.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name}
+              </option>
+            ))}
+          </Select>
+        </Field>
+        <Field label={t('From', 'من')} htmlFor="settlement-new-from" help={t('Leave empty for every date.', 'اتركه فارغاً لكل التواريخ.')}>
+          <Input id="settlement-new-from" type="date" value={periodFrom} onChange={(e) => setPeriodFrom(e.target.value)} />
+        </Field>
+        <Field label={t('To', 'إلى')} htmlFor="settlement-new-to">
+          <Input id="settlement-new-to" type="date" value={periodTo} onChange={(e) => setPeriodTo(e.target.value)} />
+        </Field>
+        <p className="ed-cell-sub">
+          {t(
+            '"New draft" starts empty; "Build from eligible items" adds every item of the client in the period. Nothing is shown to the client until you issue it.',
+            '"مسودة جديدة" تبدأ فارغة؛ "بناء من العناصر المؤهلة" يضيف كل عناصر العميل في الفترة. لا يظهر شيء للعميل قبل الإصدار.',
+          )}
+        </p>
+      </Sheet>
+    </Page>
   );
 }

@@ -7,6 +7,13 @@ export type ShippingPickupType = 'address' | 'hub';
 export type ShippingPayer = 'sender' | 'receiver' | 'reseller';
 export type CarrierShipmentStatus = 'pending' | 'created' | 'failed';
 
+export type CarrierFilterOption = {
+  value: string;
+  label: string;
+  labelAr: string;
+  indent?: boolean;
+};
+
 export type ShippingProviderAdminView = {
   code: string;
   name: string;
@@ -487,6 +494,11 @@ export const ShippingApi = {
 
   saveOriginAddress(body: ShippingOriginAddressInput): Promise<ShippingOriginAddress> {
     return api.put<ShippingOriginAddress>('/shipping/origin-address', body).then((r) => r.data);
+  },
+
+  /** Options for the OMS list "Carrier" filter (providers, Sila couriers, Manual, none). */
+  carrierFilterOptions(): Promise<CarrierFilterOption[]> {
+    return api.get<CarrierFilterOption[]>('/shipping/carrier-filter-options').then((r) => r.data);
   },
 
   listProviders(): Promise<ShippingProviderAdminView[]> {

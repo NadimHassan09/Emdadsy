@@ -62,6 +62,9 @@ export default defineConfig(({ mode }) => {
   plugins: [react(), versionJsonPlugin(buildInfo)],
   resolve: {
     alias: {
+      /** Emdad v5 design system (shared by both portals). */
+      '@ds5': fileURLToPath(new NodeURL('../shared/ds5/index.ts', import.meta.url)),
+      'lucide-react': pathResolve('./node_modules/lucide-react'),
       '@ds': fileURLToPath(
         new NodeURL('../shared/design-system-next/ui/index.ts', import.meta.url),
       ),

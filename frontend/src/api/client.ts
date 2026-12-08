@@ -8,6 +8,7 @@ import {
   setAccessToken,
   setPostLoginReturnTo,
 } from '../auth/authStorage';
+import { recordClientError } from '../lib/assistant-recent-errors';
 import { getApiBaseUrl } from './apiBaseUrl';
 
 const baseURL = getApiBaseUrl();
@@ -83,6 +84,17 @@ async function refreshAccessToken(): Promise<RefreshResult> {
   return refreshInFlight;
 }
 
+function safeErrorMessage(err: AxiosError<ApiError>): string {
+  const data = err.response?.data as unknown;
+  if (data && typeof data === 'object') {
+    const d = data as { error?: { message?: unknown }; message?: unknown };
+    const m = d.error?.message ?? d.message;
+    if (typeof m === 'string') return m;
+    if (Array.isArray(m)) return m.filter((x) => typeof x === 'string').join('; ');
+  }
+  return err.message || 'Request failed';
+}
+
 function isAuthSessionUrl(url: string): boolean {
   return (
     url.includes('/auth/login') ||
@@ -143,6 +155,12 @@ api.interceptors.response.use(
     const status = err.response?.status;
     const original = err.config as RetriableConfig | undefined;
     const reqUrl = String(original?.url ?? '');
+
+    // Assistant "recent errors": path, status, message and time only (never bodies, headers or tokens).
+    const willRetryAfterRefresh = status === 401 && original && !original._retry;
+    if (!willRetryAfterRefresh && !isAuthSessionUrl(reqUrl) && !reqUrl.includes('/assistant/')) {
+      recordClientError({ apiUrl: reqUrl, status, message: safeErrorMessage(err) });
+    }
 
     if (status === 401 && original && !original._retry && !isAuthSessionUrl(reqUrl)) {
       original._retry = true;

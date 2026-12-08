@@ -5,12 +5,16 @@ import { Alert, Badge, Button, Card, Input, Modal, Skeleton } from '@ds';
 import { AdminListPageShell } from '../../components/AdminListPageShell';
 import { FinanceNav } from '../../components/finance/FinanceNav';
 import { FinanceApi, type CodFinancialRow } from '../../api/finance';
+import { useAppliedFilters } from '../../hooks/useAppliedFilters';
+
+const COD_FINANCIAL_FILTERS = { search: '', status: '', page: 1 };
 
 export function CodFinancialPage() {
   const qc = useQueryClient();
-  const [search, setSearch] = useState('');
-  const [status, setStatus] = useState('');
-  const [page, setPage] = useState(1);
+  const { filters, setFilter, setPage, reset } = useAppliedFilters(COD_FINANCIAL_FILTERS);
+  const { search, status, page } = filters;
+  const setSearch = (v: string) => setFilter({ search: v });
+  const setStatus = (v: string) => setFilter({ status: v });
 
   // Modals for manual collection / remittance confirmation
   const [collectModalRecord, setCollectModalRecord] = useState<CodFinancialRow | null>(null);
@@ -78,7 +82,6 @@ export function CodFinancialPage() {
                 value={search}
                 onChange={(e) => {
                   setSearch(e.target.value);
-                  setPage(1);
                 }}
               />
             </div>
@@ -86,7 +89,6 @@ export function CodFinancialPage() {
               value={status}
               onChange={(e) => {
                 setStatus(e.target.value);
-                setPage(1);
               }}
               className="rounded border border-border-subtle bg-bg-surface px-3 py-2 text-sm text-text-strong"
             >
@@ -98,6 +100,9 @@ export function CodFinancialPage() {
               <option value="returned">Returned</option>
             </select>
           </div>
+          <Button variant="secondary" size="sm" data-testid="reset-filters" onClick={reset}>
+            Reset filters
+          </Button>
           <span className="text-xs text-text-muted">
             Showing {data?.items?.length ?? 0} of {data?.total ?? 0} COD records
           </span>

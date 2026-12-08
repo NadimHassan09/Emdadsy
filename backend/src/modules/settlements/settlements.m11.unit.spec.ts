@@ -77,7 +77,10 @@ describe('FIN-0125 FIN-0126 statement views (D-100)', () => {
     expect(by.outbound.rows).toHaveLength(1);
     expect(by.subscription.rows).toHaveLength(1);
     expect(by.other.rows).toHaveLength(1);
-    expect(by.inbound.columns).toEqual(['fulfillmentFee', 'net']);
+    // Owner request (2026-12-07): products and order status added; still no COD or shipping on inbound.
+    expect(by.inbound.columns).toEqual(['products', 'fulfillmentFee', 'orderStatus', 'net']);
+    expect(by.inbound.columns).not.toContain('codAmount');
+    expect(by.inbound.columns).not.toContain('shippingFee');
     expect(by.oms.columns).toContain('carrierCost');
     expect(tableOf('correction')).toBe('other');
   });

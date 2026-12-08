@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router-dom';
-import { Alert, Badge, Card, Input, Skeleton } from '@ds';
+import { Alert, Badge, Button, Card, Input, Skeleton } from '@ds';
 
 import { AdminListPageShell } from '../../components/AdminListPageShell';
 import { Combobox } from '../../components/Combobox';
@@ -11,17 +11,21 @@ import { FinanceApi } from '../../api/finance';
 import { QK } from '../../constants/query-keys';
 import { companyFilterComboboxOptions } from '../../lib/company-filter-options';
 import { useToast } from '../../components/ToastProvider';
+import { useAppliedFilters } from '../../hooks/useAppliedFilters';
+
+const TRANSACTION_FILTERS = { type: '', category: '', search: '', startDate: '', endDate: '', page: 1 };
 
 export function FinancialTransactionsPage() {
   const toast = useToast();
   const [searchParams, setSearchParams] = useSearchParams();
   const companyId = searchParams.get('companyId') || '';
-  const [type, setType] = useState<string>('');
-  const [category, setCategory] = useState<string>('');
-  const [search, setSearch] = useState<string>('');
-  const [startDate, setStartDate] = useState<string>('');
-  const [endDate, setEndDate] = useState<string>('');
-  const [page, setPage] = useState<number>(1);
+  const { filters, setFilter, setPage, reset } = useAppliedFilters(TRANSACTION_FILTERS);
+  const { type, category, search, startDate, endDate, page } = filters;
+  const setType = (v: string) => setFilter({ type: v });
+  const setCategory = (v: string) => setFilter({ category: v });
+  const setSearch = (v: string) => setFilter({ search: v });
+  const setStartDate = (v: string) => setFilter({ startDate: v });
+  const setEndDate = (v: string) => setFilter({ endDate: v });
   const [exportingKind, setExportingKind] = useState<'xlsx' | 'csv' | null>(null);
 
   const companies = useQuery({
@@ -55,6 +59,15 @@ export function FinancialTransactionsPage() {
     else next.delete('companyId');
     setSearchParams(next);
     setPage(1);
+  };
+
+  const resetAll = () => {
+    reset();
+    if (searchParams.has('companyId')) {
+      const next = new URLSearchParams(searchParams);
+      next.delete('companyId');
+      setSearchParams(next);
+    }
   };
 
   const downloadExport = async (format: 'xlsx' | 'csv') => {
@@ -132,7 +145,6 @@ export function FinancialTransactionsPage() {
               value={search}
               onChange={(e) => {
                 setSearch(e.target.value);
-                setPage(1);
               }}
             />
           </div>
@@ -153,7 +165,6 @@ export function FinancialTransactionsPage() {
               value={type}
               onChange={(e) => {
                 setType(e.target.value);
-                setPage(1);
               }}
               className="w-full rounded border border-border-subtle bg-bg-surface px-3 py-2 text-sm text-text-strong"
             >
@@ -169,7 +180,6 @@ export function FinancialTransactionsPage() {
               value={category}
               onChange={(e) => {
                 setCategory(e.target.value);
-                setPage(1);
               }}
               className="w-full rounded border border-border-subtle bg-bg-surface px-3 py-2 text-sm text-text-strong"
             >
@@ -190,7 +200,6 @@ export function FinancialTransactionsPage() {
               value={startDate}
               onChange={(e) => {
                 setStartDate(e.target.value);
-                setPage(1);
               }}
             />
           </div>
@@ -202,13 +211,15 @@ export function FinancialTransactionsPage() {
               value={endDate}
               onChange={(e) => {
                 setEndDate(e.target.value);
-                setPage(1);
               }}
             />
           </div>
         </div>
         <div className="mt-3 flex items-center justify-between">
           <span className="text-xs text-text-muted">Total: {data?.total ?? 0} transactions</span>
+          <Button variant="secondary" size="sm" data-testid="reset-filters" onClick={resetAll}>
+            Reset filters
+          </Button>
         </div>
       </Card>
 

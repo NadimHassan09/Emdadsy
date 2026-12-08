@@ -34,13 +34,15 @@ test.describe('M10 part B draft builder (browser)', () => {
     const order = await availableOrder(page);
     await loginAdmin(page);
     await page.goto('/finance/settlements');
+    await page.getByTestId('settlement-new-open').click(); // v5: the create form opens in a side sheet
     await page.getByTestId('settlement-new-company').selectOption(ACME_ID);
     await page.getByTestId('settlement-build').click();
     await expect(page).toHaveURL(/\/finance\/settlements\/[0-9a-f-]{36}$/);
     await expect(page.getByTestId('settlement-status')).toContainText('Draft');
 
-    // The built draft holds every eligible Acme item of the earlier flows: show them all on one page.
-    await page.locator('select').filter({ has: page.locator('option[value="100"]') }).first().selectOption('100');
+    // The built draft holds every eligible Acme item of the earlier flows. Owner 2026-12-07: the paged mixed
+    // table is gone; the per-type tables list every line (no page size to pick).
+    await expect(page.getByTestId('statement-table-oms')).toBeVisible();
     const row = lineRow(page, order.orderNumber).filter({ has: page.getByTestId('settlement-line-remove') });
     await expect(row).toHaveCount(1);
     await expect(row).toContainText('10.00');
@@ -61,6 +63,7 @@ test.describe('M10 part B draft builder (browser)', () => {
     const order = await availableOrder(page);
     await loginAdmin(page);
     await page.goto('/finance/settlements');
+    await page.getByTestId('settlement-new-open').click(); // v5: the create form opens in a side sheet
     await page.getByTestId('settlement-new-company').selectOption(ACME_ID);
     await page.getByTestId('settlement-create').click();
     await expect(page).toHaveURL(/\/finance\/settlements\/[0-9a-f-]{36}$/);
@@ -94,7 +97,8 @@ test.describe('M10 part B draft builder (browser)', () => {
     await loginClient(client);
     await client.goto(`/settlements/${id}`);
     await expect(client.getByTestId('client-settlement-status')).toHaveText('Settled');
-    await client.getByTestId('client-statement-tab-tables').click();
+    // Owner 2026-12-07: no By type tab; the per-type tables are always on the page.
+    await expect(client.getByTestId('client-statement-tab-tables')).toHaveCount(0);
     await expect(client.getByTestId('client-statement-table-oms')).toContainText(order.orderNumber);
     await expect(client.getByText(/carrier cost|margin/i)).toHaveCount(0);
     await ctx.close();

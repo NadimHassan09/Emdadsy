@@ -317,11 +317,13 @@
     --radius-3xl:  20px;
     --radius-pill: 9999px;
 
-    --radius-input:  8px;
-    --radius-button: 8px;
-    --radius-card:   14px;
-    --radius-badge:  6px;
-    --radius-modal:  16px;
+    /* Emdad v5: pill controls and badges, 16px cards, 20px dialogs. */
+    --radius-input:  9999px;
+    --radius-button: 9999px;
+    --radius-card:   16px;
+    --radius-badge:  9999px;
+    --radius-modal:  20px;
+    --radius-textarea: 12px;
 
     /* -------------------------------------------------------------------------
      * 9. SHADOW SCALE — light theme (soft, low-opacity). Dark theme overrides

@@ -1,10 +1,19 @@
 import { ForbiddenException } from '@nestjs/common';
 
 import { hidesMoney, isMoneyKey } from '../../../common/auth/fixed-roles';
+import { REPORTING_ENTITIES } from './reporting-schema.allowlist';
 import type { ReportingEntityDef, ReportingQuerySpec } from './reporting-schema.allowlist';
 
 /** M1-06 (D-136 f): entities that are money only. Money-hidden roles cannot report on them at all. */
-export const MONEY_REPORTING_ENTITIES = new Set(['cod_records', 'invoices', 'settlements']);
+export const MONEY_REPORTING_ENTITIES = new Set([
+  'cod_records',
+  'invoices',
+  'settlements',
+  // AI assistant PR 1: carrier costs, shipping fee rates and billing plans are money tables too.
+  'carrier_costs',
+  'shipping_fee_rates',
+  'billing_plans',
+]);
 
 export const MONEY_REPORT_MESSAGE =
   'Your role cannot report on money values. / لا يسمح دورك بإعداد تقارير عن المبالغ المالية.';
@@ -45,4 +54,30 @@ export function entityDefForRole(
   if (named.some((f) => money.has(f))) throw new ForbiddenException(MONEY_REPORT_MESSAGE);
   const fields = Object.fromEntries(Object.entries(entityDef.fields).filter(([k]) => !money.has(k)));
   return { ...entityDef, fields } as ReportingEntityDef;
+}
+
+/** The entities a role may use, each without the fields that role may not see (money-hidden roles get no money). */
+export function reportingEntitiesForRole(role: string | undefined): ReportingEntityDef[] {
+  return Object.values(REPORTING_ENTITIES)
+    .filter((e) => reportingEntityVisible(role, e.entity))
+    .map((e) => {
+      if (!hidesMoney(role)) return e;
+      const money = new Set(moneyFieldKeys(e));
+      return { ...e, fields: Object.fromEntries(Object.entries(e.fields).filter(([k]) => !money.has(k))) } as ReportingEntityDef;
+    });
+}
+
+/**
+ * Carrier costs are the only amounts that can be SYP or USD. When a query sums such a field, the currency
+ * column is added to the grouping so SYP and USD are never added together.
+ */
+export function withCurrencySplit(spec: ReportingQuerySpec, entityDef: ReportingEntityDef): ReportingQuerySpec {
+  const cur = entityDef.currencyField;
+  const perCur = entityDef.perCurrencyFields ?? [];
+  if (!cur || perCur.length === 0) return spec;
+  const sumsPerCurrency = (spec.aggregations ?? []).some((a) => a.fn !== 'count' && perCur.includes(a.field));
+  if (!sumsPerCurrency) return spec;
+  const groupBy = spec.groupBy ?? [];
+  if (groupBy.includes(cur)) return spec;
+  return { ...spec, groupBy: [...groupBy, cur] };
 }

@@ -150,6 +150,7 @@ describe('M1-01b A2 the Add movement entry modal', () => {
       'Choose a movement…',
       'Contacted the customer, no answer',
       'Delivery postponed by agreement with the customer',
+      'Other movement (type it)',
     ]);
 
     fireEvent.change(screen.getByTestId('add-movement-entry-label'), { target: { value: 'delivery_postponed' } });

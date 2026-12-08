@@ -1,0 +1,200 @@
+#!/usr/bin/env bash
+# /usr/local/sbin/emdad-staging : deploys and operates the STAGING environment (Docker).
+# Source: ops/server/emdad-staging in the repository; installed by ops/server/install.sh.
+# Never touches production (emdad-prod, the PM2 backend, wms_db, production Nginx sites).
+#
+#   emdad-staging <40-hex commit>      deploy: reads `git archive --format=tar.gz` of that commit on stdin
+#   emdad-staging status               live release, containers, last deploys, kept archives
+#   emdad-staging logs [service]       follow container logs (backend, admin, client, db)
+#   emdad-staging approve <commit>     mark a commit tested on staging: emdad-prod may then prepare it
+#   emdad-staging rollback             start the previous release again (code only; database stays)
+#   emdad-staging rollback --with-database
+#                                      also restore the backup taken before the current release
+#                                      (data written since that deploy is LOST; asks to confirm)
+#   emdad-staging maintenance notice <in-min> <expected-min> | clear | close | open | status
+#                                      the update banner and the closed page (to test them on staging)
+#
+# The GitHub deploy key may run only the deploy (forced command + sudo rule for user emdad-deploy).
+#
+# Layout:
+#   /var/www/emdad-staging/releases/<commit>/   one unpacked commit per release (+ generated .env)
+#   /var/www/emdad-staging/current               symlink to the live release
+#   /var/www/emdad-staging/shared/               compose.env backend.env frontend.env client-frontend.env
+#                                                deploys.log maintenance/
+#   /var/www/emdad-artifacts/<commit>.tar.gz     the archive staging received (+ .sha256, + .approved)
+#   /var/backups/emdad-staging/                  pre-deploy database dumps (pre-<commit12>-<time>.dump)
+#   Docker project "emdad-staging": images <project>-<service>:<commit12>,
+#   volumes emdad-staging_db_data / _backend_storage / _backend_backups (never deleted here)
+
+set -Eeuo pipefail
+umask 027
+
+PROJECT=emdad-staging
+BASE=/var/www/emdad-staging
+RELEASES="$BASE/releases"
+SHARED="$BASE/shared"
+CURRENT="$BASE/current"
+BACKUPS=/var/backups/emdad-staging
+LOG="$SHARED/deploys.log"
+KEEP_RELEASES=3          # releases (and their images) kept for rollback, the live one included
+KEEP_BACKUPS=10          # pre-deploy dumps kept
+MIN_AVAILABLE_MB=2000    # MemAvailable + SwapFree needed to start building (production shares the server)
+MIN_FREE_DISK_GB=10
+PUBLIC_HOSTS="staging-admin.emdadsy.com staging-client.emdadsy.com"
+
+# shellcheck source=lib/emdad-release.sh
+. /usr/local/lib/emdad/emdad-release.sh
+
+deploy() {
+  local sha="$1" short dir prev dump started
+  short=${sha:0:12}
+  started=$(date +%s)
+  lock
+  mkdir -p "$RELEASES" "$BACKUPS"
+  check_shared
+  check_resources
+  prev=$(current_release)
+  dir="$RELEASES/$sha"
+
+  say "deploying $sha to staging (live release: $([ -n "$prev" ] && basename "$prev" || echo none))"
+  # Keep the exact archive: production is later built from this file, not from GitHub.
+  store_artifact "$sha"
+  if [ -n "$prev" ] && [ "$prev" = "$dir" ]; then
+    say "this commit is already live; rebuilding and restarting it"
+  else
+    rm -rf "$dir"
+    unpack_release "$sha"
+  fi
+  [ -f "$dir/docker-compose.yml" ] || die "the archive has no docker-compose.yml"
+
+  write_release_env "$dir" "$sha"
+  printf 'commit=%s\ndeployed_at=%s\n' "$sha" "$(ts)" > "$dir/RELEASE"
+  record "START $sha"
+
+  # 1. Build, one image at a time (the running containers are not touched).
+  build_images "$dir" || { record "FAIL build $sha"; die "building failed; staging still runs the previous release"; }
+
+  # 2. Back up the database before any migration.
+  if [ -n "$prev" ] && db_running "$prev"; then
+    dump=$(backup_database "$prev" "$short") || { record "FAIL backup $sha"; die "database backup failed; nothing changed"; }
+    say "database backed up and verified: $dump ($(du -h "$dump" | cut -f1))"
+  else
+    dump=""
+    say "no staging database is running yet: starting it (first deploy; built from the schema snapshot on an empty volume)"
+    dc "$dir" up -d --no-build --wait --wait-timeout 600 db || die "the database container did not become healthy"
+  fi
+
+  # 3. Apply new migrations with the NEW image (a one-off container; the old backend keeps serving).
+  say "applying database migrations (prisma migrate deploy)"
+  if ! migrate_release "$dir"; then
+    record "FAIL migrate $sha dump=${dump:-none}"
+    die "migrations failed. Staging still runs the previous code. The database may be partly migrated; backup: ${dump:-none}. A person decides (see 'emdad-staging rollback --with-database')."
+  fi
+
+  # 4. Switch: recreate the containers on the new images.
+  say "starting the new release"
+  if dc "$dir" up -d --no-build --wait --wait-timeout 300 --remove-orphans && health_check "$dir"; then
+    touch "$dir/.ok"
+    ln -sfn "$dir" "$CURRENT.new" && mv -Tf "$CURRENT.new" "$CURRENT"
+    record "OK $sha dump=${dump:-none} seconds=$(( $(date +%s) - started ))"
+    say "staging is live on $sha"
+    prune_releases
+    prune_artifacts
+    return 0
+  fi
+
+  # 5. Failed: put the previous code back. The database is NOT restored automatically.
+  dc "$dir" ps -a || true
+  dc "$dir" logs --no-color --tail=80 backend || true
+  if [ -n "$prev" ] && [ -d "$prev" ]; then
+    say "new release unhealthy: starting the previous release $(basename "$prev") again"
+    if dc "$prev" up -d --no-build --wait --wait-timeout 300 --remove-orphans && health_check "$prev"; then
+      record "ROLLED-BACK $sha -> $(basename "$prev") dump=${dump:-none} (database not restored)"
+      die "deploy failed; the previous code is back. The database keeps the new migrations; backup before them: ${dump:-none}"
+    fi
+    record "FAIL rollback $sha -> $(basename "$prev")"
+    die "deploy failed AND the previous release did not come back healthy. Check: emdad-staging status"
+  fi
+  record "FAIL start $sha (no previous release)"
+  die "deploy failed and there is no previous release to go back to"
+}
+
+approve() { # approve <sha> : the commit was tested on staging; production may prepare it
+  local sha="$1" live
+  is_sha "$sha" || die "usage: emdad-staging approve <40-hex commit>"
+  live=$(current_release)
+  [ "$live" = "$RELEASES/$sha" ] || die "only the live staging release can be approved (live: $([ -n "$live" ] && basename "$live" || echo none)). Deploy it to staging and test it first."
+  [ -f "$live/.ok" ] || die "$sha did not deploy successfully on staging"
+  verify_artifact "$sha"
+  printf 'approved_at=%s\napproved_by=%s\nstaging_deployed_at=%s\n' "$(ts)" "${SUDO_USER:-$(id -un)}" \
+    "$(sed -n 's/^deployed_at=//p' "$live/RELEASE")" > "$ARTIFACTS/$sha.approved"
+  chmod 640 "$ARTIFACTS/$sha.approved"
+  record "APPROVED $sha by ${SUDO_USER:-$(id -un)}"
+  say "approved $sha for production. Next, on the server: emdad-prod prepare $sha"
+}
+
+status() {
+  local live
+  live=$(current_release)
+  echo "live release: $([ -n "$live" ] && basename "$live" || echo none)"
+  [ -n "$live" ] && cat "$live/RELEASE" 2>/dev/null
+  echo; echo "releases (newest first):"; ls -1t "$RELEASES" 2>/dev/null | sed 's/^/  /' || true
+  echo; [ -n "$live" ] && dc "$live" ps
+  echo; echo "last deploys:"; tail -n 10 "$LOG" 2>/dev/null | sed 's/^/  /'
+  echo; echo "database backups (newest first):"; ls -1t "$BACKUPS"/pre-*.dump 2>/dev/null | head -n 5 | sed 's/^/  /' || true
+  echo; echo "kept archives (newest first; * approved for production):"
+  ls -1t "$ARTIFACTS"/*.tar.gz 2>/dev/null | head -n 10 | while read -r f; do
+    s=$(basename "$f" .tar.gz); [ -f "$ARTIFACTS/$s.approved" ] && echo "  * $s" || echo "    $s"
+  done || true
+  echo; echo "maintenance: $(maintenance_cmd status | tr '\n' ' ')"
+}
+
+rollback() {
+  local with_db="${1:-}" live prev label dump answer
+  lock
+  live=$(current_release)
+  [ -n "$live" ] || die "no live release"
+  prev=$(ls -1dt "$RELEASES"/*/.ok 2>/dev/null | sed 's:/\.ok$::' | grep -vx "$live" | head -n1 || true)
+  [ -n "$prev" ] || die "no previous release kept on the server"
+  say "live: $(basename "$live")  ->  previous: $(basename "$prev")"
+  if [ "$with_db" = "--with-database" ]; then
+    label=$(basename "$live"); label=${label:0:12}
+    dump=$(ls -1t "$BACKUPS"/pre-"$label"-*.dump 2>/dev/null | tail -n1 || true)
+    [ -n "$dump" ] || die "no backup taken before $(basename "$live") was deployed"
+    echo "The staging database will be replaced by $dump"
+    echo "(taken just before $(basename "$live") was deployed). Everything written to staging since then is LOST."
+    [ -t 0 ] || die "refusing to restore the database without a terminal to confirm on"
+    read -r -p "Type RESTORE to continue: " answer
+    [ "$answer" = RESTORE ] || die "cancelled"
+    say "safety backup of the current database first"
+    backup_database "$live" "before-restore-$label" >/dev/null || die "safety backup failed; nothing changed"
+    dc "$live" stop backend admin client
+    dc "$live" exec -T db sh -c 'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d postgres -c "DROP DATABASE \"$POSTGRES_DB\" WITH (FORCE)" -c "CREATE DATABASE \"$POSTGRES_DB\""'
+    dc "$live" exec -T db sh -c 'pg_restore -U "$POSTGRES_USER" -d "$POSTGRES_DB" --no-owner --no-privileges --exit-on-error' < "$dump"
+    say "database restored from $dump"
+  fi
+  dc "$prev" up -d --no-build --wait --wait-timeout 300 --remove-orphans || die "the previous release did not start"
+  health_check "$prev" || die "the previous release started but is not healthy"
+  touch "$prev/.ok"
+  ln -sfn "$prev" "$CURRENT.new" && mv -Tf "$CURRENT.new" "$CURRENT"
+  record "MANUAL-ROLLBACK $(basename "$live") -> $(basename "$prev") ${with_db:-code-only}"
+  say "staging is live on $(basename "$prev")"
+}
+
+cmd="${1:-}"
+# The GitHub deploy key (sudo from user emdad-deploy) may only deploy a commit.
+if [ "${SUDO_USER:-}" = emdad-deploy ] && ! is_sha "$cmd"; then
+  die "the deploy key may only deploy a commit id"
+fi
+[ "$(id -u)" = 0 ] || die "run as root"
+
+case "$cmd" in
+  status)      status ;;
+  logs)        live=$(current_release); [ -n "$live" ] || die "no live release"; dc "$live" logs -f --tail=100 ${2:-} ;;
+  approve)     approve "${2:-}" ;;
+  rollback)    rollback "${2:-}" ;;
+  maintenance) shift; maintenance_cmd "$@" ;;
+  *)
+    is_sha "$cmd" || die "usage: emdad-staging <40-hex commit> | status | logs [service] | approve <commit> | rollback [--with-database] | maintenance ..."
+    deploy "$cmd" ;;
+esac

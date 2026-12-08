@@ -2,6 +2,7 @@ import { useCallback, useMemo } from 'react';
 import { useLocation } from 'react-router-dom';
 
 import { useCachedState } from '../../../shared/design-system-next/hooks/useCachedState';
+import { resetGroupBy } from './useGroupBy';
 
 /**
  * Draft vs applied filter state: list queries should only read `appliedFilters`.
@@ -46,7 +47,9 @@ export function useFilters<T extends object>(initialFilters: T) {
     const z = { ...initial };
     setDraftFilters(z);
     setAppliedFilters(z);
-  }, [initial, setDraftFilters, setAppliedFilters]);
+    // Group-by also stays until Reset Filters.
+    resetGroupBy(pathname);
+  }, [initial, pathname, setDraftFilters, setAppliedFilters]);
 
   /** Merge into draft and applied in one update (e.g. barcode scan → search). */
   const applyPatch = useCallback(

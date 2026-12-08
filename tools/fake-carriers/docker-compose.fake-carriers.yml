@@ -1,0 +1,19 @@
+# Overlay: points the backend at the fake carrier server running on the host (port 4010).
+# Use with a throwaway project only, never staging or production:
+#   COMPOSE_PROJECT_NAME=emdad-carrier BACKEND_PORT=28300 ADMIN_PORT=28280 CLIENT_PORT=28281 \
+#     docker compose -f docker-compose.yml -f tools/fake-carriers/docker-compose.fake-carriers.yml up -d --build
+services:
+  backend:
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    environment:
+      BABEL_BASE_URL: http://host.docker.internal:4010/babel/api/v1/webservice.php
+      SENA_EXPRESS_BASE_URL: http://host.docker.internal:4010/sena/api/v1/merchant
+      SILA_SY_BASE_URL: http://host.docker.internal:4010/sila/functions/v1/public-api
+      FATIH_CARGO_BASE_URL: http://host.docker.internal:4010/fatih/api/v2
+      DELIVERY_JOUD_BASE_URL: http://host.docker.internal:4010/joud
+      # Local throwaway stack only: a fixed, non-secret key so carrier connections can be saved.
+      CREDENTIALS_ENCRYPTION_KEY: "cqxdLpjm4cjiMkiDWuTl0zAan4FCnGJvyPKXXzhrrbo="
+      # Carriers need an https callback; this made-up host is accepted and the fake server swaps
+      # its origin for the local backend when it delivers (FAKE_WEBHOOK_TARGET).
+      WEBHOOK_ALLOWED_HOSTS: wms.emdad-logistics.example

@@ -5,7 +5,7 @@ import type { WaybillSkipCounts, WaybillSkipReason } from '../lib/oms-waybill-se
 import type { ShippingConfigPayload, ShippingMethod, ShippingPackageType, ShippingDeliveryType, ShippingPickupType, ShippingPayer } from './shipping';
 import type { CarrierCostView } from '../lib/shipping-fee-rates';
 import { failedAttemptBody } from '../lib/oms-failed-attempt';
-import { movementEntryBody } from '../lib/oms-movement-entry';
+import { movementEntryBody, type MovementEntrySelection } from '../lib/oms-movement-entry';
 
 export type OmsPaymentMethod = 'COD' | 'PREPAID' | 'CREDIT';
 export type OmsCodStatus = 'pending' | 'collected' | 'remitted' | 'settled';
@@ -451,6 +451,8 @@ export interface OmsBatchDetail extends OmsBatchSummary {
 export interface OmsEditRules {
   details: { editable: boolean; reason: string | null };
   lines: { editable: boolean; reason: string | null };
+  /** D-133: recipient name and phone (editable at any status except cancelled and rejected). */
+  contact?: { editable: boolean; reason: string | null };
   carrierChange: { allowed: boolean; requiresCancel: boolean; reason: string | null };
   hasActiveShipment: boolean;
 }
@@ -860,7 +862,13 @@ function filenameFromDisposition(disposition: unknown, fallback: string): string
 }
 
 /** M2-07: what the server put in a labels PDF (its count wins over what the page expected). */
-export type WaybillPdfResult = { count: number; skipped: WaybillSkipCounts };
+export type WaybillPdfResult = {
+  count: number;
+  skipped: WaybillSkipCounts;
+  /** Different orders the request asked for, and the most one PDF holds (null from an older server). */
+  requested: number | null;
+  limit: number | null;
+};
 
 function readLabelHeaders(headers: Record<string, unknown>, fallbackCount: number): WaybillPdfResult {
   const rawCount = Number(headers['x-label-count']);
@@ -871,7 +879,14 @@ function readLabelHeaders(headers: Record<string, unknown>, fallbackCount: numbe
   } catch {
     skipped = {};
   }
-  return { count: Number.isFinite(rawCount) && rawCount >= 0 ? rawCount : fallbackCount, skipped };
+  const rawRequested = Number(headers['x-waybills-requested']);
+  const rawLimit = Number(headers['x-waybills-limit']);
+  return {
+    count: Number.isFinite(rawCount) && rawCount >= 0 ? rawCount : fallbackCount,
+    skipped,
+    requested: headers['x-waybills-requested'] != null && Number.isFinite(rawRequested) ? rawRequested : null,
+    limit: headers['x-waybills-limit'] != null && Number.isFinite(rawLimit) ? rawLimit : null,
+  };
 }
 
 /** A blob request's error body is a Blob, which the client interceptor cannot read: read it here. */
@@ -943,6 +958,8 @@ export const OmsApi = {
   },
 
   list(params: {
+    /** Owner 2026-12-07: nested group-by levels, "client,city" (the server sorts the whole list by them). */
+    groupBy?: string;
     companyId?: string;
     orderSearch?: string;
     orderId?: string;
@@ -1014,6 +1031,8 @@ export const OmsApi = {
   },
 
   async exportDownloadPost(body: {
+    /** Owner 2026-12-07: the export is sorted by these levels, with one column per level first. */
+    groupBy?: string[];
     columnIds: string[];
     arabicHeaders?: boolean;
     format?: 'xlsx' | 'csv';
@@ -1391,9 +1410,9 @@ export const OmsApi = {
 
   /** M1-01 (D-127): records a failed attempt (a movement entry); the status stays Out for delivery. */
   /** M1-01b (D-127): a staff entry in the movement log. The order status never changes. */
-  addMovementEntry(id: string, labelKey: string, comment?: string) {
+  addMovementEntry(id: string, selection: MovementEntrySelection, comment?: string) {
     return api
-      .post<OmsOrderDetail>(`/oms/orders/${id}/movement-entries`, movementEntryBody(labelKey, comment))
+      .post<OmsOrderDetail>(`/oms/orders/${id}/movement-entries`, movementEntryBody(selection, comment))
       .then((r) => r.data);
   },
 
@@ -1606,12 +1625,11 @@ export const CodApi = {
     amountMin?: number;
     amountMax?: number;
     format?: 'xlsx' | 'csv';
+    /** Ticked rows (owner 2026-12-07): the file holds only these. */
+    ids?: string[];
   } = {}): Promise<void> {
     const format = params.format ?? 'xlsx';
-    const response = await api.get<Blob>('/cod/records/export', {
-      params: { ...params, format },
-      responseType: 'blob',
-    });
+    const response = await api.post<Blob>('/cod/records/export', { ...params, format }, { responseType: 'blob' });
     saveOmsBlob(
       response.data,
       filenameFromDisposition(
@@ -1629,11 +1647,9 @@ export const CodApi = {
     createdTo?: string;
     amountMin?: number;
     amountMax?: number;
+    ids?: string[];
   } = {}): Promise<void> {
-    const response = await api.get<Blob>('/cod/records/export.pdf', {
-      params,
-      responseType: 'blob',
-    });
+    const response = await api.post<Blob>('/cod/records/export.pdf', params, { responseType: 'blob' });
     saveOmsBlob(
       response.data,
       filenameFromDisposition(
@@ -1730,12 +1746,11 @@ export const OmsReturnsApi = {
     createdFrom?: string;
     createdTo?: string;
     format?: 'xlsx' | 'csv';
+    /** Ticked returns (owner 2026-12-07): the file holds only these. */
+    ids?: string[];
   } = {}): Promise<void> {
     const format = params.format ?? 'xlsx';
-    const response = await api.get<Blob>('/oms/returns/export', {
-      params: { ...params, format },
-      responseType: 'blob',
-    });
+    const response = await api.post<Blob>('/oms/returns/export', { ...params, format }, { responseType: 'blob' });
     const disposition = response.headers['content-disposition'] as string | undefined;
     const match = disposition?.match(/filename="([^"]+)"/);
     const filename =

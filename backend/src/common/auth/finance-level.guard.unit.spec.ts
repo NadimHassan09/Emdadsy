@@ -53,6 +53,9 @@ describe('FIN-0002 finance role rule', () => {
       lookupByScan: 'cod-read',
       exportRecords: 'cod-read',
       exportRecordsPdf: 'cod-read',
+      // Owner 2026-12-07: the same exports with the ticked rows in a POST body.
+      exportRecordsPost: 'cod-read',
+      exportRecordsPdfPost: 'cod-read',
       findOne: 'cod-read',
       byOrder: 'cod-read',
       statusCounts: 'cod-read',

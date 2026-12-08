@@ -12,6 +12,16 @@ import {
 
 const RETRYABLE_STATUSES = new Set([429, 502, 503, 504]);
 
+/**
+ * Some reasoning models (e.g. Groq openai/gpt-oss-120b) sometimes call one of their built-in tools
+ * even though we send no tools; the provider then rejects the whole reply with HTTP 400
+ * ("Tool choice is none, but model called a tool" / tool_use_failed).
+ */
+const UNREQUESTED_TOOL_CALL = /tool choice is none|called a tool|tool_use_failed/i;
+
+export const NO_TOOLS_INSTRUCTION =
+  'You have no tools or functions. Never call a tool or function. Answer directly in text.';
+
 function delay(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
@@ -49,6 +59,7 @@ export class OpenAiCompatibleAdapter implements AiProviderAdapter {
 
     let lastErr: Error | null = null;
     let relaxedJsonFallbackUsed = false;
+    let noToolsRetryUsed = false;
     const maxAttempts = 3;
 
     for (let attempt = 1; attempt <= maxAttempts; attempt++) {
@@ -74,6 +85,12 @@ export class OpenAiCompatibleAdapter implements AiProviderAdapter {
           relaxedJsonFallbackUsed = true;
           delete body.response_format;
           body.max_tokens = Math.max(Number(body.max_tokens) || 4096, 4096);
+          continue;
+        }
+        // Retry once with an explicit "no tools" instruction when the model called a tool by itself.
+        if (res.status === 400 && !noToolsRetryUsed && UNREQUESTED_TOOL_CALL.test(errText)) {
+          noToolsRetryUsed = true;
+          body.messages = [...messages, { role: 'system', content: NO_TOOLS_INSTRUCTION }];
           continue;
         }
         lastErr = new Error(
