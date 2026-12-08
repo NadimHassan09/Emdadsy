@@ -570,29 +570,31 @@ describe('OmsWaybillService', () => {
         },
       };
 
-      // M2-07: the combined PDF reads each order through getWaybillData (the one waybill rule)
-      // and renders it; ord-1 has 2 pages (Babel parts), ord-2 has 1 page.
+      // M2-07 (one-document bulk): the combined PDF loads the orders in one batch, applies the one
+      // waybill rule and prints ONE document; ord-1 has 2 pages (Babel parts), ord-2 has 1 page.
       const printable = { printable: true, reason: null };
-      jest.spyOn(service, 'getWaybillData')
-        .mockResolvedValueOnce({ orderId: order1.id, orderNumber: order1.orderNumber, waybill: printable } as never)
-        .mockResolvedValueOnce({ orderId: order2.id, orderNumber: order2.orderNumber, waybill: printable } as never);
+      jest
+        .spyOn(service as never as { loadWaybillDataBatch: (...a: unknown[]) => Promise<unknown[]> }, 'loadWaybillDataBatch')
+        .mockResolvedValue([
+          { orderId: order1.id, orderNumber: order1.orderNumber, waybill: printable, partBarcodes: ['PB-1', 'PB-2'], mainAwb: '260302271039' },
+          { orderId: order2.id, orderNumber: order2.orderNumber, waybill: printable },
+        ]);
+      jest
+        .spyOn(service as never as { labelBody: (...a: unknown[]) => Promise<unknown> }, 'labelBody')
+        .mockImplementation(async (d: unknown) => ({
+          body: `<div class="waybill">${(d as { orderNumber: string }).orderNumber}</div>`,
+          singleSku: true,
+        }));
 
-      const doc1 = await PDFDocument.create();
-      doc1.addPage([283.46, 425.20]);
-      doc1.addPage([283.46, 425.20]);
-      const buf1 = Buffer.from(await doc1.save());
-
-      const doc2 = await PDFDocument.create();
-      doc2.addPage([283.46, 425.20]);
-      const buf2 = Buffer.from(await doc2.save());
-
-      jest.spyOn(service as never as { renderWaybillPdf: (d: unknown) => Promise<unknown> }, 'renderWaybillPdf')
-        .mockResolvedValueOnce({ buffer: buf1, filename: 'w1.pdf' })
-        .mockResolvedValueOnce({ buffer: buf2, filename: 'w2.pdf' });
+      const doc3 = await PDFDocument.create();
+      for (let i = 0; i < 3; i++) doc3.addPage([283.46, 425.20]);
+      pdf.renderHtml.mockResolvedValueOnce(Buffer.from(await doc3.save()));
 
       const combined = await service.generateCombinedWaybillPdf(['ord-1', 'ord-2'], user);
       expect(combined.count).toBe(2);
       expect(combined.printedOrderNumbers).toEqual(['ORD-1', 'ORD-2']);
+      expect(pdf.renderHtml).toHaveBeenCalledTimes(1);
+      expect(((pdf.renderHtml.mock.calls[0][0] as string).match(/<section class="label /g) ?? []).length).toBe(3);
       const combinedDoc = await PDFDocument.load(combined.buffer);
       // 2 pages from order 1 + 1 page from order 2 = 3 pages total
       expect(combinedDoc.getPageCount()).toBe(3);

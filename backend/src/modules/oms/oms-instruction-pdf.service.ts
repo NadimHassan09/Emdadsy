@@ -29,6 +29,36 @@ const PROCESSING_STATUSES = new Set<OmsOrderStatus>(
   OMS_LIST_STATUS_EXPANSIONS[OmsOrderStatus.processing] ?? [OmsOrderStatus.processing],
 );
 
+/** How many instruction sheets of a ZIP are printed at the same time. */
+export const ZIP_RENDER_CONCURRENCY = 3;
+
+/**
+ * Runs `work` over `items` with at most `limit` running at once and returns the results in the
+ * order of `items`. After a failure no new item is started and the first error is thrown.
+ */
+export async function mapWithConcurrency<T, R>(
+  items: readonly T[],
+  limit: number,
+  work: (item: T, index: number) => Promise<R>,
+): Promise<R[]> {
+  const results = new Array<R>(items.length);
+  let next = 0;
+  let failed = false;
+  const runner = async (): Promise<void> => {
+    while (!failed && next < items.length) {
+      const index = next++;
+      try {
+        results[index] = await work(items[index], index);
+      } catch (error) {
+        failed = true;
+        throw error;
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, runner));
+  return results;
+}
+
 type PickSlice = {
   productId: string;
   lineId?: string;
@@ -69,17 +99,15 @@ export class OmsInstructionPdfService {
   /** One PDF file per order, packed into a zip, ordered by order number. */
   async downloadZip(user: AuthPrincipal, ids: string[]) {
     const sheets = await this.loadSheetsSorted(user, ids);
-    const files: Array<{ name: string; data: Buffer }> = [];
-    for (const sheet of sheets) {
-      const data = await this.pdfService.renderHtml(renderInstructionSheetsHtml([sheet]), {
+    // Up to 3 sheets are printed at once (each print opens and closes its own Chromium page on the
+    // shared browser); the files keep the order of `sheets`, i.e. by order number.
+    const files = await mapWithConcurrency(sheets, ZIP_RENDER_CONCURRENCY, async (sheet) => ({
+      name: `${safeInstructionFilename(sheet.orderNumber)}.pdf`,
+      data: await this.pdfService.renderHtml(renderInstructionSheetsHtml([sheet]), {
         format: 'A4',
         margin: { top: '0', bottom: '0', left: '0', right: '0' },
-      });
-      files.push({
-        name: `${safeInstructionFilename(sheet.orderNumber)}.pdf`,
-        data,
-      });
-    }
+      }),
+    }));
     const day = new Date().toISOString().slice(0, 10);
     return { buffer: zipBuffers(files), filename: `instructions-${day}.zip` };
   }

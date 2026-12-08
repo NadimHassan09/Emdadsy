@@ -23,6 +23,7 @@ import {
   batchWaybillTargets,
   canPrintWaybill,
   mergeSkipCounts,
+  waybillCutWarning,
   waybillDownloadMessage,
   waybillSkipSummary,
 } from '../lib/oms-waybill-selection';
@@ -892,6 +893,8 @@ export function OmsBatchDetailPage() {
                 onClick={() =>
                   void run('labels-download', async () => {
                     const result = await OmsApi.downloadBatchLabels(id, waybillTargets.ids, 'download');
+                    const cut = waybillCutWarning(result, isArabic);
+                    if (cut) toast.error(cut);
                     return waybillDownloadMessage(
                       { count: result.count, skipped: mergeSkipCounts(waybillTargets.skipped, result.skipped) },
                       isArabic,
@@ -909,6 +912,8 @@ export function OmsBatchDetailPage() {
                 onClick={() =>
                   void run('labels-print', async () => {
                     const result = await OmsApi.downloadBatchLabels(id, waybillTargets.ids, 'print');
+                    const cut = waybillCutWarning(result, isArabic);
+                    if (cut) toast.error(cut);
                     return waybillDownloadMessage(
                       { count: result.count, skipped: mergeSkipCounts(waybillTargets.skipped, result.skipped) },
                       isArabic,

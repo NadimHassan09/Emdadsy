@@ -96,3 +96,18 @@ export function waybillDownloadMessage(
     ? `${printed} تم تخطي ${skippedTotal}: ${reasons}.`
     : `${printed} ${skippedTotal} skipped: ${reasons}.`;
 }
+
+/**
+ * Warning when the server cut a long selection to its limit (500): the PDF holds only the first
+ * `limit` orders. Returns null when nothing was cut or the server did not say.
+ */
+export function waybillCutWarning(
+  result: { requested?: number | null; limit?: number | null },
+  isArabic: boolean,
+): string | null {
+  const { requested, limit } = result;
+  if (requested == null || limit == null || requested <= limit) return null;
+  return isArabic
+    ? `تمت طباعة أول ${limit} بوليصة فقط من أصل ${requested}. اطبع الباقي في تحديد آخر.`
+    : `Only the first ${limit} of ${requested} labels were printed. Print the rest in another selection.`;
+}
