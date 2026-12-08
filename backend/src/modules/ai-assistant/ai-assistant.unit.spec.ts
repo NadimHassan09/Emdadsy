@@ -558,6 +558,12 @@ describe('system prompt: money and formatting rules', () => {
     expect(p).not.toContain('reply in plain text');
   });
 
+  it('tells the model it has no tools and must answer in text', () => {
+    const { svc } = setup();
+    const p = svc.buildSystemPrompt(superAdmin, 'en', null, 0);
+    expect(p).toContain('Never call a tool or function; answer directly in text');
+  });
+
   it('names the assistant Emdad AI', () => {
     const { svc } = setup();
     const p = svc.buildSystemPrompt(superAdmin, 'en', null, 0);
