@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { OmsApi, type OmsFollowUpFlag } from '../../api/oms';
 import { Button } from '../Button';
 import { useToast } from '../ToastProvider';
+import { isArabicUi } from '../../lib/ui-text';
 
 /**
  * M1-03 (D-128, D-135): the "needs follow-up" flag of an out-for-delivery order. It says how many
@@ -15,7 +16,7 @@ export function OmsFollowUpPanel({
   flag,
   canAct,
   onDone,
-  isArabic = false,
+  isArabic = isArabicUi(),
 }: {
   orderId: string;
   flag: OmsFollowUpFlag | null | undefined;

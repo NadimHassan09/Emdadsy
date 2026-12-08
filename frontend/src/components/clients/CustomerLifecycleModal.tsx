@@ -226,7 +226,7 @@ function ArchiveButton({
 
 function Stat({ label, value }: { label: string; value: number | string }) {
   return (
-    <div className="rounded-md border border-border-subtle bg-white px-3 py-2">
+    <div className="rounded-md border border-border-subtle bg-surface-card px-3 py-2">
       <p className="text-xs text-text-muted">{label}</p>
       <p className="font-mono text-sm font-semibold text-text-strong">{value}</p>
     </div>

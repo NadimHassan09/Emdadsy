@@ -275,7 +275,7 @@ export function ReturnProcessPage() {
 
       <div className="mb-4 h-2 overflow-hidden rounded-full bg-surface-card-muted">
         <div
-          className="h-full bg-brand-600 transition-all"
+          className="h-full bg-cta transition-all"
           style={{ width: `${progressPct}%` }}
         />
       </div>
@@ -286,7 +286,7 @@ export function ReturnProcessPage() {
             key={l.id}
             type="button"
             onClick={() => setActiveLineId(l.id)}
-            className={`shrink-0 rounded-lg border px-3 py-2 text-left text-xs ${
+            className={`shrink-0 rounded-xl border px-3 py-2 text-start text-xs ${
               activeLine?.id === l.id
                 ? 'border-brand-600 bg-surface-card-muted'
                 : 'border-border bg-surface-card'
@@ -301,7 +301,7 @@ export function ReturnProcessPage() {
       </div>
 
       {activeLine ? (
-        <section className="rounded-xl border border-border bg-surface-card p-4 shadow-sm">
+        <section className="ed-card p-4">
           <h2 className="text-base font-semibold text-text-strong">{activeLine.product.name}</h2>
           <p className="font-mono text-xs text-text-muted">
             {activeLine.product.sku} · {t('Expected', 'متوقع')}{' '}

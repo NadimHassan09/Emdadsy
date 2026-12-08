@@ -2,7 +2,25 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { FormEvent, useEffect, useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 
-import { Alert, Button as DsButton, Card, StatusCardNav, STATUS_CARD_TONES, type StatusCardItem } from '@ds';
+import {
+  Alert,
+  Button as DsButton,
+  DATA_TABLE_LABELS_AR,
+  DATA_TABLE_LABELS_EN,
+  DataTable,
+  EmptyState,
+  FilterBar,
+  Page,
+  PageHead,
+  Select as DsSelect,
+  ButtonGroup,
+  StatusCards,
+  StatusPill,
+  type DataColumn,
+  type FilterChip,
+  type RowMenuItem,
+  type StatusCardItem,
+} from '@ds5';
 
 import { CompaniesApi } from '../api/companies';
 import {
@@ -14,21 +32,15 @@ import {
 } from '../api/products';
 import { canSeeMoney, isViewerRole } from '../lib/rbac';
 import { useAuth } from '../auth/AuthContext';
-import { AdminListPageShell } from '../components/AdminListPageShell';
 import { Button } from '../components/Button';
 import { Combobox } from '../components/Combobox';
-import { Column, DataTable } from '../components/DataTable';
-import { AnchoredDropdown } from '../components/AnchoredDropdown';
 import { BarcodeImageModal } from '../components/BarcodeImageModal';
 import { BarcodeScanModal } from '../components/BarcodeScanModal';
 import { CompanyNameCell } from '../components/CompanyNameCell';
-import { FILTER_PRIMARY_BUTTON_CLASS } from '../components/FilterPanel';
-import { FilterScanButton } from '../components/FilterScanButton';
 import { Modal } from '../components/Modal';
 import { ProductLabelModal } from '../components/ProductLabelModal';
 import { ProductNameCell } from '../components/ProductNameCell';
 import { SelectField } from '../components/SelectField';
-import { StatusBadge } from '../components/StatusBadge';
 import { TextField } from '../components/TextField';
 import { useToast } from '../components/ToastProvider';
 import { QK } from '../constants/query-keys';
@@ -44,11 +56,6 @@ import { useWmsTranslation } from '../lib/ui-i18n';
 import { useDebounced } from '../lib/useDebounced';
 
 const UOM_VALUES = Object.keys(PRODUCT_UOM_MESSAGES) as ProductUom[];
-
-const menuItemClass =
-  'block w-full px-3 py-2 text-start text-sm text-text-body transition hover:bg-surface-hover rtl:text-right';
-const menuItemDangerClass =
-  'block w-full px-3 py-2 text-start text-sm text-status-danger-fg transition hover:bg-status-danger-bg rtl:text-right';
 
 function parseOptionalCreateDim(s: string): number | undefined {
   const t = s.trim();
@@ -137,27 +144,8 @@ export function ProductsPage() {
       setSearchParams(next, { replace: true });
     }
   };
-  const [openActionId, setOpenActionId] = useState<string | null>(null);
   const [barcodePreview, setBarcodePreview] = useState<{ value: string; name: string } | null>(null);
   const [exportingKind, setExportingKind] = useState<'xlsx' | 'csv' | null>(null);
-
-  useEffect(() => {
-    if (!openActionId) return;
-    const onPointerDown = (ev: PointerEvent) => {
-      const target = ev.target as Element | null;
-      if (!target) return;
-      if (
-        target.closest('[data-product-action-trigger="true"]') ||
-        target.closest('[data-product-action-menu="true"]') ||
-        target.closest('[data-product-action-menu-button="true"]')
-      ) {
-        return;
-      }
-      setOpenActionId(null);
-    };
-    window.addEventListener('pointerdown', onPointerDown);
-    return () => window.removeEventListener('pointerdown', onPointerDown);
-  }, [openActionId]);
 
   const [scanOpen, setScanOpen] = useState(false);
 
@@ -268,189 +256,134 @@ export function ProductsPage() {
     onError: (err: Error) => toast.error(err.message),
   });
 
-  const columns: Column<Product>[] = useMemo(
-    () => [
-    {
-      header: t(['Product Name', 'اسم المنتج']),
-      accessor: (p) => <ProductNameCell name={p.name} imageUrl={p.imageUrl} />,
-    },
-    {
-      header: t(['Client Name', 'اسم العميل']),
-      accessor: (p) => (
-        <CompanyNameCell name={p.company?.name} logoUrl={p.company?.logoUrl} />
-      ),
-      width: '200px',
-    },
-    {
-      header: 'SKU',
-      accessor: (p) => <span className="font-mono">{p.sku}</span>,
-      width: '200px',
-    },
-    {
-      header: 'UOM',
-      accessor: (p) => <span className="text-text-body">{productUomLabel(p.uom, t)}</span>,
-      width: '110px',
-    },
-    {
-      header: t(['Status', 'الحالة']),
-      accessor: (p) => <StatusBadge status={p.status} />,
-      width: '110px',
-    },
-    {
-      header: t(['Actions', 'إجراءات']),
-      accessor: (p) => {
-        if (p.status === 'archived') {
-          return <span className="text-xs text-text-faint">—</span>;
+  const busy =
+    suspendMut.isPending ||
+    unsuspendMut.isPending ||
+    hardDeleteMut.isPending ||
+    archiveMut.isPending ||
+    updateMut.isPending;
+
+  const rowMenu = (p: Product): RowMenuItem[] => {
+    if (p.status === 'archived') return [];
+    const canEdit = p.status === 'active' || p.status === 'suspended';
+    const items: RowMenuItem[] = [];
+    if (canEdit) {
+      items.push({ key: 'edit', icon: 'pencil', label: t(['Edit', 'تعديل']), disabled: busy, onClick: () => setEditProduct(p) });
+    }
+    items.push({
+      key: 'barcode',
+      icon: 'qr',
+      label: t(['Barcode', 'الباركود']),
+      disabled: busy,
+      onClick: () => {
+        if (!p.barcode?.trim()) {
+          toast.error(t(['This product has no barcode.', 'هذا المنتج بلا باركود.']));
+          return;
         }
-        const canEdit = p.status === 'active' || p.status === 'suspended';
-        const busy =
-          suspendMut.isPending ||
-          unsuspendMut.isPending ||
-          hardDeleteMut.isPending ||
-          archiveMut.isPending ||
-          updateMut.isPending;
-        return (
-          <div className="inline-flex" onClick={(e) => e.stopPropagation()}>
-            <AnchoredDropdown
-              open={openActionId === p.id}
-              align="end"
-              menuRootProps={{ 'data-product-action-menu': 'true' }}
-              trigger={
-                <button
-                  type="button"
-                  className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-border text-text-muted transition hover:bg-surface-hover hover:text-text-strong"
-                  disabled={busy}
-                  data-product-action-trigger="true"
-                  onClick={() => setOpenActionId((cur) => (cur === p.id ? null : p.id))}
-                  aria-label={t(['Open actions', 'فتح الإجراءات'])}
-                  aria-expanded={openActionId === p.id}
-                  aria-haspopup="menu"
-                >
-                  <i className="fa-solid fa-ellipsis" aria-hidden="true" />
-                </button>
-              }
-            >
-              {canEdit ? (
-                <button
-                  type="button"
-                  className={menuItemClass}
-                  data-product-action-menu-button="true"
-                  onClick={() => {
-                    setOpenActionId(null);
-                    setEditProduct(p);
-                  }}
-                >
-                  {t(['Edit', 'تعديل'])}
-                </button>
-              ) : null}
-              <button
-                type="button"
-                className={menuItemClass}
-                data-product-action-menu-button="true"
-                onClick={() => {
-                  setOpenActionId(null);
-                  if (!p.barcode?.trim()) {
-                    toast.error(t(['This product has no barcode.', 'هذا المنتج بلا باركود.']));
-                    return;
-                  }
-                  setBarcodePreview({ value: p.barcode, name: p.name });
-                }}
-              >
-                {t(['Barcode', 'الباركود'])}
-              </button>
-              <button
-                type="button"
-                className={menuItemClass}
-                data-product-action-menu-button="true"
-                onClick={() => {
-                  setOpenActionId(null);
-                  setLabelProduct(p);
-                }}
-              >
-                {t(['Print label', 'طباعة ملصق'])}
-              </button>
-              {p.status === 'active' ? (
-                <button
-                  type="button"
-                  className={menuItemClass}
-                  data-product-action-menu-button="true"
-                  onClick={() => {
-                    if (
-                      window.confirm(
-                        t([
-                          `Suspend ${p.sku}? It will be blocked from new inbound/outbound lines.`,
-                          `إيقاف ${p.sku}؟ لن يُسمح بإضافته إلى بنود وارد/صادر جديدة.`,
-                        ]),
-                      )
-                    ) {
-                      suspendMut.mutate(p.id);
-                    }
-                  }}
-                >
-                  {t(['Suspend', 'إيقاف'])}
-                </button>
-              ) : null}
-              {p.status === 'suspended' ? (
-                <button
-                  type="button"
-                  className={menuItemClass}
-                  data-product-action-menu-button="true"
-                  onClick={() => unsuspendMut.mutate(p.id)}
-                >
-                  {t(['Unsuspend', 'إلغاء الإيقاف'])}
-                </button>
-              ) : null}
-              {p.deletable ? (
-                <button
-                  type="button"
-                  className={menuItemDangerClass}
-                  data-product-action-menu-button="true"
-                  onClick={() => {
-                    if (
-                      window.confirm(
-                        t([
-                          `Permanently delete ${p.sku}? This cannot be undone. Only available for products with zero stock and no order or inventory history.`,
-                          `حذف ${p.sku} نهائياً؟ لا يمكن التراجع. متاح فقط للمنتجات بلا مخزون ولا سجل طلبات أو مخزون.`,
-                        ]),
-                      )
-                    ) {
-                      hardDeleteMut.mutate(p.id);
-                    }
-                  }}
-                >
-                  {t(['Delete', 'حذف'])}
-                </button>
-              ) : null}
-              {p.archivable && !p.deletable ? (
-                <button
-                  type="button"
-                  className={menuItemDangerClass}
-                  data-product-action-menu-button="true"
-                  onClick={() => {
-                    if (
-                      window.confirm(
-                        t([
-                          `Archive ${p.sku}? It will be hidden from the catalog. Order and inventory history are kept.`,
-                          `أرشفة ${p.sku}؟ سيُخفى من قائمة المنتجات مع الاحتفاظ بسجل الطلبات والمخزون.`,
-                        ]),
-                      )
-                    ) {
-                      archiveMut.mutate(p.id);
-                    }
-                  }}
-                >
-                  {t(['Archive', 'أرشفة'])}
-                </button>
-              ) : null}
-            </AnchoredDropdown>
-          </div>
-        );
+        setBarcodePreview({ value: p.barcode, name: p.name });
       },
-      width: '140px',
+    });
+    items.push({ key: 'label', icon: 'printer', label: t(['Print label', 'طباعة ملصق']), disabled: busy, onClick: () => setLabelProduct(p) });
+    if (p.status === 'active') {
+      items.push({
+        key: 'suspend',
+        icon: 'hourglass',
+        label: t(['Suspend', 'إيقاف']),
+        disabled: busy,
+        onClick: () => {
+          if (
+            window.confirm(
+              t([
+                `Suspend ${p.sku}? It will be blocked from new inbound/outbound lines.`,
+                `إيقاف ${p.sku}؟ لن يُسمح بإضافته إلى بنود وارد/صادر جديدة.`,
+              ]),
+            )
+          ) {
+            suspendMut.mutate(p.id);
+          }
+        },
+      });
+    }
+    if (p.status === 'suspended') {
+      items.push({ key: 'unsuspend', icon: 'rotate-ccw', label: t(['Unsuspend', 'إلغاء الإيقاف']), disabled: busy, onClick: () => unsuspendMut.mutate(p.id) });
+    }
+    if (p.deletable) {
+      items.push({
+        key: 'delete',
+        icon: 'trash',
+        danger: true,
+        label: t(['Delete', 'حذف']),
+        disabled: busy,
+        onClick: () => {
+          if (
+            window.confirm(
+              t([
+                `Permanently delete ${p.sku}? This cannot be undone. Only available for products with zero stock and no order or inventory history.`,
+                `حذف ${p.sku} نهائياً؟ لا يمكن التراجع. متاح فقط للمنتجات بلا مخزون ولا سجل طلبات أو مخزون.`,
+              ]),
+            )
+          ) {
+            hardDeleteMut.mutate(p.id);
+          }
+        },
+      });
+    }
+    if (p.archivable && !p.deletable) {
+      items.push({
+        key: 'archive',
+        icon: 'archive-restore',
+        danger: true,
+        label: t(['Archive', 'أرشفة']),
+        disabled: busy,
+        onClick: () => {
+          if (
+            window.confirm(
+              t([
+                `Archive ${p.sku}? It will be hidden from the catalog. Order and inventory history are kept.`,
+                `أرشفة ${p.sku}؟ سيُخفى من قائمة المنتجات مع الاحتفاظ بسجل الطلبات والمخزون.`,
+              ]),
+            )
+          ) {
+            archiveMut.mutate(p.id);
+          }
+        },
+      });
+    }
+    return items;
+  };
+
+  const productStatusLabel = (status: string) =>
+    status === 'active'
+      ? t(['Active', 'نشط'])
+      : status === 'suspended'
+        ? t(['Suspended', 'موقوف'])
+        : status === 'archived'
+          ? t(['Archived', 'مؤرشف'])
+          : status;
+
+  const columns: DataColumn<Product>[] = [
+    {
+      key: 'name',
+      label: t(['Product Name', 'اسم المنتج']),
+      render: (p) => <ProductNameCell name={p.name} imageUrl={p.imageUrl} />,
     },
-  ],
-    [t, isArabic, openActionId, suspendMut.isPending, unsuspendMut.isPending, hardDeleteMut.isPending, archiveMut.isPending, updateMut.isPending, toast],
-  );
+    {
+      key: 'client',
+      label: t(['Client Name', 'اسم العميل']),
+      render: (p) => <CompanyNameCell name={p.company?.name} logoUrl={p.company?.logoUrl} />,
+    },
+    { key: 'sku', label: 'SKU', render: (p) => <span className="ed-mono">{p.sku}</span> },
+    { key: 'uom', label: 'UOM', render: (p) => <span>{productUomLabel(p.uom, t)}</span> },
+    {
+      key: 'status',
+      label: t(['Status', 'الحالة']),
+      render: (p) => (
+        <StatusPill tone={p.status === 'suspended' ? 'warning' : undefined} status={p.status}>
+          {productStatusLabel(p.status)}
+        </StatusPill>
+      ),
+    },
+  ];
 
   const handleExport = async (format: 'xlsx' | 'csv' = 'xlsx') => {
     if (exportingKind) return;
@@ -483,167 +416,123 @@ export function ProductsPage() {
 
   const statusCards: StatusCardItem[] = useMemo(
     () => [
-      {
-        value: 'all',
-        label: t(['All products', 'كل المنتجات']),
-        count: statusSummary?.statusCounts?.all ?? pagination.total,
-        ...STATUS_CARD_TONES.slate,
-      },
-      {
-        value: 'active',
-        label: t(['Active', 'نشط']),
-        count: statusSummary?.statusCounts?.active ?? 0,
-        ...STATUS_CARD_TONES.emerald,
-      },
-      {
-        value: 'suspended',
-        label: t(['Suspended', 'موقوف']),
-        count: statusSummary?.statusCounts?.suspended ?? 0,
-        ...STATUS_CARD_TONES.amber,
-      },
-      {
-        value: 'archived',
-        label: t(['Archived', 'مؤرشف']),
-        count: statusSummary?.statusCounts?.archived ?? 0,
-        ...STATUS_CARD_TONES.purple,
-      },
+      { value: 'all', label: t(['All products', 'كل المنتجات']), count: statusSummary?.statusCounts?.all ?? pagination.total, tone: 'neutral', icon: 'grid' },
+      { value: 'active', label: t(['Active', 'نشط']), count: statusSummary?.statusCounts?.active ?? 0, tone: 'success', icon: 'circle-check' },
+      { value: 'suspended', label: t(['Suspended', 'موقوف']), count: statusSummary?.statusCounts?.suspended ?? 0, tone: 'warning', icon: 'hourglass' },
+      { value: 'archived', label: t(['Archived', 'مؤرشف']), count: statusSummary?.statusCounts?.archived ?? 0, tone: 'violet', icon: 'archive-restore' },
     ],
     [t, statusSummary?.statusCounts, pagination.total],
   );
 
-  return (
-    <AdminListPageShell
-      icon="fa-boxes-stacked"
-      title={t(['Products', 'المنتجات'])}
-      subtitle={t(['Warehouse product catalog', 'كتالوج منتجات المستودع'])}
-      isArabic={isArabic}
-      actions={
-        <div className="flex items-center gap-2">
-          {/* M1-06 (D-136 d): the product export carries prices; the API refuses it to these roles. */}
-          {canSeeMoney(user?.role) && (
-          <>
-          <DsButton
-            variant="secondary"
-            size="md"
-            disabled={!!exportingKind}
-            onClick={() => void handleExport('xlsx')}
-            startIcon={
-              exportingKind === 'xlsx' ? (
-                <i className="fa-solid fa-spinner fa-spin text-xs" aria-hidden="true" />
-              ) : (
-                <i className="fa-solid fa-file-excel text-xs text-status-success-fg" aria-hidden="true" />
-              )
-            }
-          >
-            {exportingKind === 'xlsx'
-              ? t(['Exporting…', 'جاري التصدير…'])
-              : t(['Export Excel', 'تصدير إكسل'])}
-          </DsButton>
-          <DsButton
-            variant="secondary"
-            size="md"
-            disabled={!!exportingKind}
-            onClick={() => void handleExport('csv')}
-            startIcon={
-              exportingKind === 'csv' ? (
-                <i className="fa-solid fa-spinner fa-spin text-xs" aria-hidden="true" />
-              ) : (
-                <i className="fa-solid fa-file-csv text-xs" aria-hidden="true" />
-              )
-            }
-          >
-            {exportingKind === 'csv'
-              ? t(['Exporting…', 'جاري التصدير…'])
-              : t(['Export CSV', 'تصدير CSV'])}
-          </DsButton>
-          </>
-          )}
-          {!isViewer && (
-            <DsButton
-              variant="primary"
-              size="md"
-              onClick={() => setOpenCreate(true)}
-              className={FILTER_PRIMARY_BUTTON_CLASS}
-              startIcon={<i className="fa-solid fa-plus text-xs" aria-hidden="true" />}
-            >
-              {t(['New product', 'منتج جديد'])}
-            </DsButton>
-          )}
-        </div>
-      }
-    >
-      {pagination.isError ? (
-        <Alert
-          variant="error"
-          title={t(['Could not load products.', 'تعذّر تحميل المنتجات.'])}
-          action={
-            <Alert.Action variant="error" onClick={() => pagination.refetch()}>
-              {t(['Retry', 'إعادة المحاولة'])}
-            </Alert.Action>
-          }
-        />
-      ) : null}
+  const setStatus = (val: string) => {
+    setDraft({ status: val });
+    applyPatch({ status: val });
+  };
+  const setClient = (val: string) => {
+    setDraft({ companyId: val });
+    applyPatch({ companyId: val });
+  };
+  const clientName = (id: string) => companies.find((c) => c.id === id)?.name ?? id;
+  const chips: FilterChip[] = [];
+  if (appliedFilters.status && appliedFilters.status !== 'all')
+    chips.push({ key: 'status', label: t(['Status', 'الحالة']), value: productStatusLabel(appliedFilters.status), onRemove: () => setStatus('all') });
+  if (appliedFilters.companyId)
+    chips.push({ key: 'client', label: t(['Client', 'العميل']), value: clientName(appliedFilters.companyId), onRemove: () => setClient('') });
+  if (appliedFilters.search.trim())
+    chips.push({ key: 'search', label: t(['Search', 'بحث']), value: appliedFilters.search.trim(), onRemove: () => applyPatch({ search: '' }) });
 
-      <StatusCardNav
-        items={statusCards}
-        value={appliedFilters.status || 'all'}
-        onChange={(val) => {
-          setDraft({ status: val });
-          applyPatch({ status: val });
-        }}
+  return (
+    <Page>
+      <PageHead
+        title={t(['Products', 'المنتجات'])}
+        subtitle={t(['Warehouse product catalog', 'كتالوج منتجات المستودع'])}
+        actions={
+          <>
+            {/* M1-06 (D-136 d): the product export carries prices; the API refuses it to these roles. */}
+            {canSeeMoney(user?.role) && (
+              <ButtonGroup label={t(['Export', 'تصدير'])}>
+                <DsButton icon="download" tone="success" disabled={!!exportingKind} onClick={() => void handleExport('xlsx')}>
+                  {exportingKind === 'xlsx' ? t(['Exporting…', 'جاري التصدير…']) : t(['Export Excel', 'تصدير إكسل'])}
+                </DsButton>
+                <DsButton icon="file-text" tone="neutral" disabled={!!exportingKind} onClick={() => void handleExport('csv')}>
+                  {exportingKind === 'csv' ? t(['Exporting…', 'جاري التصدير…']) : t(['Export CSV', 'تصدير CSV'])}
+                </DsButton>
+              </ButtonGroup>
+            )}
+            {!isViewer && (
+              <DsButton variant="primary" icon="plus" onClick={() => setOpenCreate(true)}>
+                {t(['New product', 'منتج جديد'])}
+              </DsButton>
+            )}
+          </>
+        }
       />
 
-      <Card padding="md">
-        <div className="flex max-w-4xl flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
-          <div className="relative w-full sm:min-w-[16rem] sm:flex-1 sm:max-w-md">
-            <i
-              className="fa-solid fa-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-xs text-text-faint"
-              aria-hidden
-            />
-            <input
-              value={draftFilters.search}
-              onChange={(e) => setDraft({ search: e.target.value })}
-              placeholder={t([
-                'Search product, client, SKU, barcode…',
-                'بحث منتج، عميل، SKU، باركود…',
-              ])}
-              className="input-premium w-full rounded-lg border border-border-strong bg-surface-sunken py-2 pl-9 pr-4 text-sm text-text-strong placeholder:text-text-faint"
-              aria-label={t(['Search', 'بحث'])}
-            />
-          </div>
-          <div className="w-full sm:w-56">
-            <Combobox
-              value={draftFilters.companyId}
-              onChange={(val) => {
-                setDraft({ companyId: val });
-                applyPatch({ companyId: val });
-              }}
-              options={[
-                { value: '', label: t(['All clients', 'كل العملاء']) },
-                ...companies.map((c) => ({ value: c.id, label: c.name })),
-              ]}
-              placeholder={t(['Filter by client…', 'تصفية حسب العميل…'])}
-              aria-label={t(['Client', 'العميل'])}
-            />
-          </div>
-          <FilterScanButton
-            compact
-            label={t(['Scan barcode', 'مسح باركود'])}
+      {pagination.isError ? (
+        <Alert tone="danger" title={t(['Could not load products.', 'تعذّر تحميل المنتجات.'])}>
+          <DsButton size="sm" onClick={() => pagination.refetch()}>
+            {t(['Retry', 'إعادة المحاولة'])}
+          </DsButton>
+        </Alert>
+      ) : null}
+
+      <StatusCards
+        label={t(['Product status', 'حالة المنتج'])}
+        items={statusCards}
+        value={appliedFilters.status || 'all'}
+        onChange={setStatus}
+      />
+
+      <FilterBar
+        search={{
+          value: draftFilters.search,
+          onChange: (v) => setDraft({ search: v }),
+          placeholder: t(['Search product, client, SKU, barcode…', 'بحث منتج، عميل، SKU، باركود…']),
+          label: t(['Search', 'بحث']),
+        }}
+        quick={
+          <DsSelect aria-label={t(['Client', 'العميل'])} value={draftFilters.companyId} onChange={(e) => setClient(e.target.value)}>
+            <option value="">{t(['All clients', 'كل العملاء'])}</option>
+            {companies.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name}
+              </option>
+            ))}
+          </DsSelect>
+        }
+        right={
+          <DsButton
+            icon="qr"
+            tone="info"
             onClick={() => setScanOpen(true)}
             title={t(['Scan a barcode with the device camera', 'مسح باركود بالكاميرا'])}
-            ariaLabel={t(['Scan barcode', 'مسح باركود'])}
-          />
-        </div>
-      </Card>
+            aria-label={t(['Scan barcode', 'مسح باركود'])}
+          >
+            {t(['Scan barcode', 'مسح باركود'])}
+          </DsButton>
+        }
+        chips={chips}
+        resetLabel={t(['Reset filters', 'إعادة تعيين الفلاتر'])}
+        onResetAll={() => {
+          setDraft({ ...initialProductFilters });
+          applyPatch({ ...initialProductFilters });
+        }}
+        removeLabel={(l) => t([`Remove ${l} filter`, `إزالة فلتر ${l}`])}
+        resultCount={pagination.isInitialLoading ? null : `${pagination.total.toLocaleString('en-US')}`}
+      />
 
       <DataTable
         columns={columns}
         rows={pagination.rows}
         rowKey={(p) => p.id}
+        rowLabel={(p) => p.sku}
+        rowMenu={rowMenu}
+        rowMenuLabel={t(['Open actions', 'فتح الإجراءات'])}
         loading={pagination.isInitialLoading}
-        empty={t(['No products match the filters.', 'لا توجد منتجات مطابقة للفلاتر.'])}
+        empty={<EmptyState icon="package" title={t(['No products match the filters.', 'لا توجد منتجات مطابقة للفلاتر.'])} />}
         onRowClick={(p) => navigate(`/products/${encodeURIComponent(p.id)}`)}
-        serverPagination={pagination.serverPagination}
+        pager={pagination.serverPagination}
+        labels={isArabic ? DATA_TABLE_LABELS_AR : DATA_TABLE_LABELS_EN}
       />
 
       <CreateProductModal
@@ -689,7 +578,7 @@ export function ProductsPage() {
         }}
         onCameraError={(msg) => toast.error(msg)}
       />
-    </AdminListPageShell>
+    </Page>
   );
 }
 

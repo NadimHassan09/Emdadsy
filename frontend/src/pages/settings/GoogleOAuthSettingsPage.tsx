@@ -32,7 +32,7 @@ function MaskedInput({
   if (!editing) {
     return (
       <div className="flex items-center gap-2">
-        <span className="text-sm text-neutral-500">{'●'.repeat(12)}</span>
+        <span className="text-sm text-text-muted">{'●'.repeat(12)}</span>
         <Button type="button" variant="ghost" onClick={() => setEditing(true)}>
           Change
         </Button>
@@ -43,7 +43,7 @@ function MaskedInput({
     <input
       id={id}
       type="text"
-      className="w-full rounded-md border px-3 py-2 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-emerald-500"
+      className="w-full rounded-md border px-3 py-2 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-brand-500"
       placeholder={placeholder}
       value={value}
       onChange={(e) => onChange(e.target.value)}
@@ -94,7 +94,7 @@ export function GoogleOAuthSettingsPage() {
     return <Navigate to="/backups" replace />;
   }
 
-  if (isLoading) return <p className="text-sm text-neutral-500">{t(['Loading…', 'جارٍ التحميل…'])}</p>;
+  if (isLoading) return <p className="text-sm text-text-muted">{t(['Loading…', 'جارٍ التحميل…'])}</p>;
   if (error) return <Alert variant="error">{String(error)}</Alert>;
 
   const d = data!;
@@ -107,7 +107,7 @@ export function GoogleOAuthSettingsPage() {
     <div className="max-w-2xl space-y-6">
       <div>
         <h2 className="text-lg font-semibold">{t(['Google OAuth — Sheets Integration', 'Google OAuth — ربط الشيتات'])}</h2>
-        <p className="mt-1 text-sm text-neutral-500">
+        <p className="mt-1 text-sm text-text-muted">
           {t(
             [
               'These credentials are used to let clients connect their Google account and sync the inbound, outbound, and OMS sheets with Google Sheets. Credentials are encrypted at rest.',
@@ -121,8 +121,8 @@ export function GoogleOAuthSettingsPage() {
       <div className="rounded-lg border p-4 space-y-2 text-sm">
         <div className="flex items-center justify-between">
           <span className="font-medium">{t(['Client ID', 'Client ID'])}</span>
-          <span className="text-neutral-600 font-mono">
-            {d.hasClientId ? (d.clientIdPreview ?? '●●●●●●●●') : <span className="text-neutral-400">{t(['Not set', 'غير محدد'])}</span>}
+          <span className="text-text-body font-mono">
+            {d.hasClientId ? (d.clientIdPreview ?? '●●●●●●●●') : <span className="text-text-muted">{t(['Not set', 'غير محدد'])}</span>}
           </span>
         </div>
         <div className="flex items-center justify-between">
@@ -135,8 +135,8 @@ export function GoogleOAuthSettingsPage() {
         </div>
         <div className="flex items-center justify-between">
           <span className="font-medium">{t(['Redirect URI', 'Redirect URI'])}</span>
-          <span className="text-xs text-neutral-500 font-mono break-all text-right max-w-xs">
-            {d.redirectUri ?? <span className="text-neutral-400">{t(['Not set', 'غير محدد'])}</span>}
+          <span className="text-xs text-text-muted font-mono break-all text-right max-w-xs">
+            {d.redirectUri ?? <span className="text-text-muted">{t(['Not set', 'غير محدد'])}</span>}
           </span>
         </div>
         {d.lastTestAt && (
@@ -146,14 +146,14 @@ export function GoogleOAuthSettingsPage() {
               <Badge tone={d.lastTestStatus === 'ok' ? 'success' : 'danger'}>
                 {d.lastTestStatus === 'ok' ? t(['Passed', 'نجح']) : t(['Failed', 'فشل'])}
               </Badge>
-              <span className="text-xs text-neutral-400">
+              <span className="text-xs text-text-muted">
                 {new Date(d.lastTestAt).toLocaleString()}
               </span>
             </div>
           </div>
         )}
         {d.lastTestError && d.lastTestStatus === 'error' && (
-          <p className="text-xs text-red-600 mt-1">{d.lastTestError}</p>
+          <p className="text-xs text-status-danger-fg mt-1">{d.lastTestError}</p>
         )}
       </div>
 
@@ -164,7 +164,7 @@ export function GoogleOAuthSettingsPage() {
           <label htmlFor="goa-client-id" className="block text-sm font-medium">
             {t(['Client ID', 'Client ID'])}
             {d.hasClientId ? (
-              <span className="ml-2 text-xs text-neutral-400">{t(['(leave blank to keep current)', '(اتركه فارغًا للإبقاء على الحالي)'])}</span>
+              <span className="ml-2 text-xs text-text-muted">{t(['(leave blank to keep current)', '(اتركه فارغًا للإبقاء على الحالي)'])}</span>
             ) : null}
           </label>
           <MaskedInput
@@ -179,7 +179,7 @@ export function GoogleOAuthSettingsPage() {
           <label htmlFor="goa-client-secret" className="block text-sm font-medium">
             {t(['Client Secret', 'Client Secret'])}
             {d.hasClientSecret ? (
-              <span className="ml-2 text-xs text-neutral-400">{t(['(leave blank to keep current)', '(اتركه فارغًا للإبقاء على الحالي)'])}</span>
+              <span className="ml-2 text-xs text-text-muted">{t(['(leave blank to keep current)', '(اتركه فارغًا للإبقاء على الحالي)'])}</span>
             ) : null}
           </label>
           <MaskedInput
@@ -197,12 +197,12 @@ export function GoogleOAuthSettingsPage() {
           <input
             id="goa-redirect"
             type="url"
-            className="w-full rounded-md border px-3 py-2 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-emerald-500"
+            className="w-full rounded-md border px-3 py-2 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-brand-500"
             placeholder={DEFAULT_REDIRECT || 'https://<your-domain>/api/client/sheets/google/callback'}
             value={redirectUri || d.redirectUri || ''}
             onChange={(e) => setRedirectUri(e.target.value)}
           />
-          <p className="text-xs text-neutral-400">
+          <p className="text-xs text-text-muted">
             {t(
               ['This must exactly match one of the Authorized redirect URIs in the Google Cloud Console.', 'يجب أن يتطابق تمامًا مع أحد Authorized redirect URIs في Google Cloud Console.'],
             )}

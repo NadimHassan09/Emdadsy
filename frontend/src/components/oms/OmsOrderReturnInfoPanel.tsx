@@ -149,12 +149,12 @@ export function OmsOrderReturnInfoPanel({ order, onRefresh }: Props): ReactEleme
         {/* Status Badge */}
         <div className="flex items-center gap-2">
           {currentIndex === 3 ? (
-            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800">
+            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-status-success-bg text-status-success-fg border border-status-success-border">
               <CheckCircle2 className="w-3.5 h-3.5" />
               {isArabic ? 'مكتمل بالمستودع وتمت إعادة المخزون' : 'Confirmed & Restocked'}
             </span>
           ) : (
-            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300 border border-amber-300 dark:border-amber-800">
+            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-status-warning-bg text-status-warning-fg border border-status-warning-border">
               <Clock className="w-3.5 h-3.5 animate-pulse" />
               {isArabic ? 'بانتظار الاستلام الفعلي بالمستودع' : 'Pending Warehouse Intake'}
             </span>
@@ -195,9 +195,9 @@ export function OmsOrderReturnInfoPanel({ order, onRefresh }: Props): ReactEleme
                 <StepIcon
                   className={`w-4 h-4 ${
                     isDone
-                      ? 'text-emerald-600 dark:text-emerald-400'
+                      ? 'text-status-success-fg'
                       : isCurrent
-                      ? 'text-amber-600 dark:text-amber-400'
+                      ? 'text-status-warning-fg'
                       : 'text-muted-foreground'
                   }`}
                 />
@@ -258,14 +258,14 @@ export function OmsOrderReturnInfoPanel({ order, onRefresh }: Props): ReactEleme
       {activeReturn && currentIndex < 3 ? (
         <div className="rounded-xl border border-amber-200 bg-amber-50/70 dark:border-amber-900/60 dark:bg-amber-950/20 p-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
           <div className="flex items-start gap-3">
-            <AlertTriangle className="w-5 h-5 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+            <AlertTriangle className="w-5 h-5 text-status-warning-fg shrink-0 mt-0.5" />
             <div>
-              <h4 className="text-sm font-semibold text-amber-900 dark:text-amber-200">
+              <h4 className="text-sm font-semibold text-status-warning-fg">
                 {isArabic
                   ? 'البضاعة لم تُعد للمخزون بعد (حماية المخزون)'
                   : 'Inventory not yet restocked (Stock Guard)'}
               </h4>
-              <p className="text-xs text-amber-800/90 dark:text-amber-300/80 mt-0.5">
+              <p className="text-xs text-status-warning-fg mt-0.5">
                 {isArabic
                   ? 'بناءً على السياسة المحكمة، إشعارات شركة الشحن لا تغير المخزون تلقائياً. يرجى الضغط على زر التأكيد بعد الفحص الفعلي للبضاعة في المستودع.'
                   : 'Carrier status updates do not affect stock. Confirm physical intake below once goods are verified.'}
@@ -284,8 +284,8 @@ export function OmsOrderReturnInfoPanel({ order, onRefresh }: Props): ReactEleme
         </div>
       ) : (
         <div className="rounded-xl border border-emerald-200 bg-emerald-50/70 dark:border-emerald-900/60 dark:bg-emerald-950/20 p-4 flex items-center gap-3">
-          <CheckCircle2 className="w-5 h-5 text-emerald-600 dark:text-emerald-400 shrink-0" />
-          <div className="text-xs text-emerald-900 dark:text-emerald-200">
+          <CheckCircle2 className="w-5 h-5 text-status-success-fg shrink-0" />
+          <div className="text-xs text-status-success-fg">
             <span className="font-semibold block text-sm">
               {isArabic
                 ? 'تم استلام المرتجع وإعادة إدخال المنتجات في المخزون بنجاح'
@@ -303,7 +303,7 @@ export function OmsOrderReturnInfoPanel({ order, onRefresh }: Props): ReactEleme
       {confirmModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs">
           <div className="bg-card border border-border rounded-xl max-w-md w-full p-6 shadow-xl space-y-4">
-            <div className="flex items-center gap-3 text-amber-600">
+            <div className="flex items-center gap-3 text-status-warning-fg">
               <PackageCheck className="w-6 h-6" />
               <h3 className="text-base font-bold text-foreground">
                 {isArabic ? 'تأكيد استلام المرتجع في المستودع' : 'Confirm Return Receipt'}

@@ -9,6 +9,7 @@ import {
 } from '../../lib/oms-movement-entry';
 import { Button } from '../Button';
 import { Modal } from '../Modal';
+import { isArabicUi } from '../../lib/ui-text';
 
 const CUSTOM_OPTION = '__custom__';
 
@@ -34,7 +35,7 @@ export function AddMovementEntryModal({
   onConfirm,
   onClose,
   busy = false,
-  isArabic = false,
+  isArabic = isArabicUi(),
 }: AddMovementEntryModalProps) {
   const t = (en: string, ar: string) => (isArabic ? ar : en);
   const [labelKey, setLabelKey] = useState('');

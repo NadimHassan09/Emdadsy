@@ -146,7 +146,7 @@ export function SheetsPage(): ReactElement {
       </div>
       ) : null}
 
-      <div className="flex gap-1 border-b border-neutral-200 dark:border-neutral-700" role="tablist">
+      <div className="ed-tabs self-start" role="tablist">
         {tabs.map((x) => (
           <button
             key={x.id}
@@ -154,7 +154,7 @@ export function SheetsPage(): ReactElement {
             role="tab"
             aria-selected={tab === x.id}
             onClick={() => setTab(x.id)}
-            className={`px-4 py-2 text-sm ${tab === x.id ? 'border-b-2 border-emerald-600 font-medium' : 'text-neutral-500'}`}
+            className="ed-tab"
           >
             {x.label}
           </button>

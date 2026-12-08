@@ -611,8 +611,8 @@ export function GenerateReportModal({
 
               {/* Draft specification summary card */}
               {chatSession?.draftSpecJson?.querySpec ? (
-                <div className="rounded-lg border border-emerald-200 bg-emerald-50/50 px-3 py-2 text-xs dark:border-emerald-900 dark:bg-emerald-950/30">
-                  <div className="font-semibold text-emerald-800 dark:text-emerald-300">
+                <div className="rounded-lg border border-status-success-border bg-status-success-bg px-3 py-2 text-xs ">
+                  <div className="font-semibold text-status-success-fg ">
                     {t('Prepared Report Specification:', 'مواصفات التقرير الجاهزة:')} {chatSession.draftSpecJson.title}
                   </div>
                   <div className="mt-0.5 text-text-muted">
@@ -643,7 +643,7 @@ export function GenerateReportModal({
                   aria-label={t('Voice input microphone', 'ميكروفون الإدخال الصوتي')}
                   className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border transition ${
                     recording
-                      ? 'animate-pulse border-red-500 bg-red-50 text-red-600'
+                      ? 'animate-pulse border-status-danger-border bg-status-danger-bg text-status-danger-fg'
                       : 'border-border bg-surface-card text-text-body hover:border-brand-600 hover:text-brand-700'
                   }`}
                 >

@@ -1,8 +1,10 @@
+import { statusLabel } from '../../../shared/design-system-next/lib/statusMeta';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 
-import { Alert, Card, ListPageHeader, Skeleton } from '@ds';
+import { Alert, Card, Skeleton } from '@ds';
+import { Icon, Page, PageHead, StatusPill } from '@ds5';
 import { api } from '../api/client';
 import { CodApi, OmsApi, OmsReturnsApi } from '../api/oms';
 import { OmsChangeCarrierControl } from '../components/oms/OmsChangeCarrier';
@@ -45,6 +47,7 @@ import { showPermanentDelete } from '../lib/oms-order-delete';
 import { deliveryRevertBlock } from '../lib/oms-delivery-revert';
 import { isOmsReturnEligibleStatus } from '../lib/oms-return-eligibility';
 import { orderOperationalStage, orderMainStatus } from '../lib/oms-operational-stage';
+import { tr, isArabicUi } from '../lib/ui-text';
 
 type CarrierCostView = {
   carrierQuote: string | null;
@@ -154,7 +157,7 @@ export function OmsOrderDetailPage() {
 
   const onDeletedPermanently = (orderNumber: string) => {
     setDeleteOpen(false);
-    toast.success(`${orderNumber} was deleted permanently.`);
+    toast.success(tr(`${orderNumber} was deleted permanently.`, `تم حذف ${orderNumber} نهائيًا.`));
     void qc.invalidateQueries({ queryKey: QK.omsOrders });
     navigate('/orders/oms');
   };
@@ -162,7 +165,7 @@ export function OmsOrderDetailPage() {
   const approveMut = useMutation({
     mutationFn: () => OmsApi.approve(id),
     onSuccess: () => {
-      toast.success('Order approved.');
+      toast.success(tr('Order approved.', 'تمت الموافقة على الطلب.'));
       invalidate();
     },
     onError: (e: Error) => toast.error(e.message),
@@ -171,11 +174,11 @@ export function OmsOrderDetailPage() {
   const setShippingFeeAfterMut = useMutation({
     mutationFn: () => {
       const fee = shippingFeeAfter.trim();
-      if (!fee) throw new Error('Enter a shipping fee.');
+      if (!fee) throw new Error(tr('Enter a shipping fee.', 'أدخل رسوم الشحن.'));
       return OmsApi.update(id, { shippingFee: Number(fee) });
     },
     onSuccess: () => {
-      toast.success('Shipping fee updated.');
+      toast.success(tr('Shipping fee updated.', 'تم تحديث رسوم الشحن.'));
       setShippingFeeAfterOpen(false);
       setShippingFeeAfter('');
       invalidate();
@@ -186,7 +189,7 @@ export function OmsOrderDetailPage() {
   const rejectMut = useMutation({
     mutationFn: () => OmsApi.reject(id, rejectReason.trim()),
     onSuccess: () => {
-      toast.success('Order rejected.');
+      toast.success(tr('Order rejected.', 'تم رفض الطلب.'));
       setRejectOpen(false);
       setRejectReason('');
       invalidate();
@@ -195,14 +198,14 @@ export function OmsOrderDetailPage() {
   });
 
   const onCancelDone = () => {
-    toast.success('Order cancelled.');
+    toast.success(tr('Order cancelled.', 'تم إلغاء الطلب.'));
     setCancelOpen(false);
     invalidate();
     void qc.invalidateQueries({ queryKey: ['oms-cancellations', id] });
   };
 
   const onRevertCancelDone = () => {
-    toast.success('Cancellation reverted.');
+    toast.success(tr('Cancellation reverted.', 'تم التراجع عن الإلغاء.'));
     setUndoCancelOpen(false);
     invalidate();
     void qc.invalidateQueries({ queryKey: ['oms-cancellations', id] });
@@ -211,7 +214,7 @@ export function OmsOrderDetailPage() {
   const deliveredMut = useMutation({
     mutationFn: () => OmsApi.delivered(id),
     onSuccess: () => {
-      toast.success('Order marked delivered.');
+      toast.success(tr('Order marked delivered.', 'تم تعليم الطلب كمُسلَّم.'));
       invalidate();
     },
     onError: (e: Error) => toast.error(e.message),
@@ -226,7 +229,7 @@ export function OmsOrderDetailPage() {
   const failedAttemptMut = useMutation({
     mutationFn: (comment: string) => OmsApi.recordFailedAttempt(id, comment),
     onSuccess: () => {
-      toast.success('Failed attempt recorded');
+      toast.success(tr('Failed attempt recorded', 'تم تسجيل محاولة التسليم الفاشلة'));
       setFailedAttemptOpen(false);
       invalidate();
     },
@@ -237,7 +240,7 @@ export function OmsOrderDetailPage() {
   const returnedMut = useMutation({
     mutationFn: () => OmsApi.returned(id),
     onSuccess: () => {
-      toast.success('Return coordinated. Stock is unchanged until the warehouse confirms receipt.');
+      toast.success(tr('Return coordinated. Stock is unchanged until the warehouse confirms receipt.', 'تم تنسيق المرتجع. لا يتغير المخزون حتى يؤكد المستودع الاستلام.'));
       invalidate();
       void qc.invalidateQueries({ queryKey: ['oms-returns'] });
     },
@@ -248,7 +251,7 @@ export function OmsOrderDetailPage() {
     mutationFn: (targetStatus: 'out_for_delivery' | 'ready_to_ship') =>
       OmsApi.rollbackReturn(id, { targetStatus }),
     onSuccess: (res) => {
-      toast.success(res.message || 'Return rolled back successfully.');
+      toast.success(res.message || tr('Return rolled back successfully.', 'تم التراجع عن المرتجع بنجاح.'));
       setRollbackOfdOpen(false);
       setRollbackReadyOpen(false);
       invalidate();
@@ -259,7 +262,7 @@ export function OmsOrderDetailPage() {
   const undoReturnMut = useMutation({
     mutationFn: () => OmsApi.undoConfirmedReturn(id),
     onSuccess: () => {
-      toast.success('Confirmed return undone. Order is ready to ship.');
+      toast.success(tr('Confirmed return undone. Order is ready to ship.', 'تم التراجع عن المرتجع المؤكد. الطلب جاهز للشحن.'));
       invalidate();
       void qc.invalidateQueries({ queryKey: ['oms-returns'] });
     },
@@ -270,7 +273,7 @@ export function OmsOrderDetailPage() {
   const confirmMut = useMutation({
     mutationFn: () => OmsApi.confirm(id),
     onSuccess: () => {
-      toast.success('Order confirmed (waiting for admin approval).');
+      toast.success(tr('Order confirmed (waiting for admin approval).', 'تم تأكيد الطلب (بانتظار موافقة المسؤول).'));
       invalidate();
     },
     onError: (e: Error) => toast.error(e.message),
@@ -279,7 +282,7 @@ export function OmsOrderDetailPage() {
   const revertDeliveryMut = useMutation({
     mutationFn: () => OmsApi.revertDelivery(id, revertReason.trim()),
     onSuccess: () => {
-      toast.success('Delivery reverted to shipped.');
+      toast.success(tr('Delivery reverted to shipped.', 'تمت إعادة التسليم إلى حالة الشحن.'));
       setRevertOpen(false);
       setRevertReason('');
       invalidate();
@@ -290,7 +293,7 @@ export function OmsOrderDetailPage() {
   const retryCodMut = useMutation({
     mutationFn: () => CodApi.retryGeneration(id),
     onSuccess: () => {
-      toast.success('COD generation retried.');
+      toast.success(tr('COD generation retried.', 'تمت إعادة محاولة إنشاء الدفع عند الاستلام.'));
       invalidate();
     },
     onError: (e: Error) => toast.error(e.message),
@@ -312,35 +315,25 @@ export function OmsOrderDetailPage() {
 
   if (orderQuery.isLoading) {
     return (
-      <div className="space-y-5 animate-enter">
-        <Link
-          to="/orders/oms"
-          className="inline-flex items-center gap-1.5 text-sm font-medium text-text-muted transition-colors hover:text-text-strong"
-        >
-          <i className="fa-solid fa-arrow-left rtl:rotate-180 text-xs" aria-hidden="true" />
-          Back to OMS orders
-        </Link>
+      <Page>
+        <Link to="/orders/oms" className="ed-back">
+          <Icon name="chevron-left" />{tr('Back to OMS orders', 'العودة إلى طلبات OMS')}</Link>
         <Card className="p-5 sm:p-6">
           <div className="space-y-4" aria-busy="true">
             <Skeleton height={28} width="40%" />
             <Skeleton height={140} />
           </div>
         </Card>
-      </div>
+      </Page>
     );
   }
   if (orderQuery.isError || !order) {
     return (
-      <div className="space-y-5 animate-enter">
-        <Link
-          to="/orders/oms"
-          className="inline-flex items-center gap-1.5 text-sm font-medium text-text-muted transition-colors hover:text-text-strong"
-        >
-          <i className="fa-solid fa-arrow-left rtl:rotate-180 text-xs" aria-hidden="true" />
-          Back to OMS orders
-        </Link>
-        <Alert variant="error" title="Could not load OMS order." />
-      </div>
+      <Page>
+        <Link to="/orders/oms" className="ed-back">
+          <Icon name="chevron-left" />{tr('Back to OMS orders', 'العودة إلى طلبات OMS')}</Link>
+        <Alert variant="error" title={tr('Could not load OMS order.', 'تعذر تحميل طلب OMS.')} />
+      </Page>
     );
   }
 
@@ -393,99 +386,69 @@ export function OmsOrderDetailPage() {
   });
 
   return (
-    <div className="space-y-5 animate-enter">
-      <Link
-        to="/orders/oms"
-        className="inline-flex items-center gap-1.5 text-sm font-medium text-text-muted transition-colors hover:text-text-strong"
-      >
-        <i className="fa-solid fa-arrow-left rtl:rotate-180 text-xs" aria-hidden="true" />
-        Back to OMS orders
-      </Link>
+    <Page>
+      <Link to="/orders/oms" className="ed-back">
+        <Icon name="chevron-left" />{tr('Back to OMS orders', 'العودة إلى طلبات OMS')}</Link>
 
-      <ListPageHeader
-        icon="fa-cart-shopping"
+      <PageHead
         title={`OMS ${order.orderNumber}`}
         subtitle={order.company?.name ?? undefined}
         actions={
           readOnly ? null : (
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap justify-end gap-2">
             {order.status !== 'cancelled' ? (
               <Button
                 variant="secondary"
                 onClick={() => window.open(`/orders/oms/${order.id}/waybill`, '_blank')}
-                className="gap-1.5 font-semibold"
               >
-                <i className="fa-solid fa-file-invoice text-primary text-xs" aria-hidden="true" />
+                <Icon name="file-text" />
                 <span>بوليصة الشحن (Waybill)</span>
               </Button>
             ) : null}
             {canConfirm ? (
-              <Button loading={confirmMut.isPending} onClick={() => confirmMut.mutate()}>
-                Confirm order
-              </Button>
+              <Button loading={confirmMut.isPending} onClick={() => confirmMut.mutate()}>{tr('Confirm order', 'تأكيد الطلب')}</Button>
             ) : null}
             {canApprove ? (
-              <Button loading={approveMut.isPending} onClick={() => approveMut.mutate()}>
-                Approve
-              </Button>
+              <Button loading={approveMut.isPending} onClick={() => approveMut.mutate()}>{tr('Approve', 'موافقة')}</Button>
             ) : null}
             {canReject ? (
-              <Button variant="secondary" onClick={() => setRejectOpen(true)}>
-                Reject
-              </Button>
+              <Button variant="secondary" onClick={() => setRejectOpen(true)}>{tr('Reject', 'رفض')}</Button>
             ) : null}
             {canCancelShipment ? (
               <Button
                 variant="secondary"
-                className="!border-rose-400 !text-rose-700 hover:!bg-rose-50 dark:!border-rose-800 dark:!text-rose-300 dark:hover:!bg-rose-950/30"
                 onClick={() => setCancelShipmentOpen(true)}
               >
-                <i className="fa-solid fa-ban mr-1.5 text-xs" aria-hidden="true" />
-                Cancel Shipment
-              </Button>
+                <Icon name="ban" />{tr('Cancel Shipment', 'إلغاء الشحنة')}</Button>
             ) : null}
             {canMarkDelivered ? (
-              <Button loading={deliveredMut.isPending} onClick={() => deliveredMut.mutate()}>
-                Mark delivered
-              </Button>
+              <Button loading={deliveredMut.isPending} onClick={() => deliveredMut.mutate()}>{tr('Mark delivered', 'تعليم كمُسلَّم')}</Button>
             ) : null}
             {canRecordFailed ? (
-              <Button variant="secondary" onClick={() => setFailedAttemptOpen(true)}>
-                Record failed attempt
-              </Button>
+              <Button variant="secondary" onClick={() => setFailedAttemptOpen(true)}>{tr('Record failed attempt', 'تسجيل محاولة فاشلة')}</Button>
             ) : null}
             {canRecordFailed ? (
               <Button
                 variant="secondary"
                 loading={returnedMut.isPending}
                 onClick={() => returnedMut.mutate()}
-              >
-                Return pending receipt
-              </Button>
+              >{tr('Return pending receipt', 'مرتجع بانتظار الاستلام')}</Button>
             ) : null}
             {canConfirmReturnReceipt ? (
-              <Button onClick={() => setReceiptOpen(true)}>
-                Confirm return receipt
-              </Button>
+              <Button onClick={() => setReceiptOpen(true)}>{tr('Confirm return receipt', 'تأكيد استلام المرتجع')}</Button>
             ) : null}
             {canRollbackReturn ? (
               <>
                 <Button
                   variant="secondary"
-                  className="!border-blue-500 !text-blue-700 hover:!bg-blue-50 dark:!border-blue-700 dark:!text-blue-300"
                   onClick={() => setRollbackOfdOpen(true)}
                 >
-                  <i className="fa-solid fa-truck-fast mr-1.5 text-xs" aria-hidden="true" />
-                  Rollback to Out for Delivery
-                </Button>
+                  <Icon name="truck" />{tr('Rollback to Out for Delivery', 'التراجع إلى «خرج للتسليم»')}</Button>
                 <Button
                   variant="secondary"
-                  className="!border-indigo-500 !text-indigo-700 hover:!bg-indigo-50 dark:!border-indigo-700 dark:!text-indigo-300"
                   onClick={() => setRollbackReadyOpen(true)}
                 >
-                  <i className="fa-solid fa-box-archive mr-1.5 text-xs" aria-hidden="true" />
-                  Rollback to Ready to Ship
-                </Button>
+                  <Icon name="rotate-ccw" />{tr('Rollback to Ready to Ship', 'التراجع إلى «جاهز للشحن»')}</Button>
               </>
             ) : null}
             {canUndoConfirmedReturn ? (
@@ -493,52 +456,36 @@ export function OmsOrderDetailPage() {
                 variant="secondary"
                 loading={undoReturnMut.isPending}
                 onClick={() => undoReturnMut.mutate()}
-              >
-                Undo confirmed return
-              </Button>
+              >{tr('Undo confirmed return', 'التراجع عن المرتجع المؤكد')}</Button>
             ) : null}
             {canRevertDelivery ? (
-              <Button variant="secondary" onClick={() => setRevertOpen(true)}>
-                Revert delivery
-              </Button>
+              <Button variant="secondary" onClick={() => setRevertOpen(true)}>{tr('Revert delivery', 'التراجع عن التسليم')}</Button>
             ) : null}
             {canCancel ? (
               <Button
-                className="!border-danger-600 !bg-danger-600 !text-white hover:!border-danger-700 hover:!bg-danger-700"
+                variant="danger"
                 onClick={() => setCancelOpen(true)}
                 data-testid="cancel-order"
-              >
-                Cancel order
-              </Button>
+              >{tr('Cancel order', 'إلغاء الطلب')}</Button>
             ) : null}
             {canUndoCancel ? (
-              <Button variant="secondary" onClick={() => setUndoCancelOpen(true)} data-testid="revert-cancel">
-                Revert cancellation
-              </Button>
+              <Button variant="secondary" onClick={() => setUndoCancelOpen(true)} data-testid="revert-cancel">{tr('Revert cancellation', 'التراجع عن الإلغاء')}</Button>
             ) : null}
             {canRetryCod ? (
               <Button
                 variant="secondary"
                 loading={retryCodMut.isPending}
                 onClick={() => retryCodMut.mutate()}
-              >
-                Retry COD
-              </Button>
+              >{tr('Retry COD', 'إعادة محاولة الدفع عند الاستلام')}</Button>
             ) : null}
             {canArrangeReturn(order.status, order.codStatus) ? (
-              <Button variant="secondary" data-testid="arrange-return" onClick={() => setArrangeReturnOpen(true)}>
-                Arrange return
-              </Button>
+              <Button variant="secondary" data-testid="arrange-return" onClick={() => setArrangeReturnOpen(true)}>{tr('Arrange return', 'ترتيب مرتجع')}</Button>
             ) : null}
             {canCreateReturn ? (
-              <Button variant="secondary" onClick={() => setReturnOpen(true)}>
-                Create return
-              </Button>
+              <Button variant="secondary" onClick={() => setReturnOpen(true)}>{tr('Create return', 'إنشاء مرتجع')}</Button>
             ) : null}
             {outboundId ? (
-              <Button variant="secondary" onClick={() => navigate(`/orders/outbound/${outboundId}`)}>
-                Open outbound
-              </Button>
+              <Button variant="secondary" onClick={() => navigate(`/orders/outbound/${outboundId}`)}>{tr('Open outbound', 'فتح الصادر')}</Button>
             ) : null}
             {/* Owner (2026-12-07): one Edit replaces "Edit shipping fee". Full edit before the order leaves
                 the warehouse; afterwards only the audited paths (oms-admin-edit.ts, D-004, D-133). */}
@@ -548,14 +495,10 @@ export function OmsOrderDetailPage() {
                 data-testid="order-edit"
                 onClick={() => (editPlan.mode === 'full' ? setEditOpen(true) : setLimitedEditOpen(true))}
               >
-                <i className="fa-solid fa-pen text-xs me-1.5" aria-hidden="true" />
-                Edit
-              </Button>
+                <Icon name="pencil" />{tr('Edit', 'تعديل')}</Button>
             ) : null}
             {canDelete ? (
-              <Button variant="danger" onClick={() => setDeleteOpen(true)} data-testid="delete-permanently">
-                Delete permanently
-              </Button>
+              <Button variant="danger" onClick={() => setDeleteOpen(true)} data-testid="delete-permanently">{tr('Delete permanently', 'حذف نهائي')}</Button>
             ) : null}
           </div>
           )
@@ -571,9 +514,7 @@ export function OmsOrderDetailPage() {
           needsFollowUp={Boolean(order.needsFollowUp)}
         />
         {order.rejectionReason ? (
-          <span className="rounded-full bg-status-error-bg px-2 py-0.5 text-xs font-medium text-status-error-fg">
-            Rejected: {order.rejectionReason}
-          </span>
+          <StatusPill tone="danger">{tr('Rejected: ', 'مرفوض: ')}{order.rejectionReason}</StatusPill>
         ) : null}
       </div>
 
@@ -593,19 +534,16 @@ export function OmsOrderDetailPage() {
           data-testid="cod-generation-failed"
           className="rounded-lg border border-status-error-border bg-status-error-bg px-4 py-3 text-sm text-status-error-fg"
         >
-          <div className="font-semibold">COD not created</div>
+          <div className="font-semibold">{tr('COD not created', 'لم يتم إنشاء سجل الدفع عند الاستلام')}</div>
           <div className="mt-0.5">
-            {order.codGenerationError || 'The COD record could not be created for this delivered order.'}
-            {canRetryCod ? ' Fix the cause, then use Retry COD.' : ' A finance user can retry it.'}
+            {order.codGenerationError || tr('The COD record could not be created for this delivered order.', 'تعذر إنشاء سجل الدفع عند الاستلام لهذا الطلب المُسلَّم.')}
+            {canRetryCod ? tr(' Fix the cause, then use Retry COD.', ' أصلح السبب، ثم استخدم إعادة محاولة الدفع عند الاستلام.') : tr(' A finance user can retry it.', ' يمكن لمستخدم مالي إعادة المحاولة.')}
           </div>
         </div>
       ) : null}
 
       {order.needsInformation ? (
-        <Alert variant="warning" title="Incomplete Order">
-          Shipping/Delivery information is incomplete. Use Edit to complete Governorate, City / Region,
-          and Town / Neighborhood before this order can be approved.
-        </Alert>
+        <Alert variant="warning" title={tr('Incomplete Order', 'طلب غير مكتمل')}>{tr('Shipping/Delivery information is incomplete. Use Edit to complete Governorate, City / Region, and Town / Neighborhood before this order can be approved.', 'معلومات الشحن/التسليم غير مكتملة. استخدم تعديل لإكمال المحافظة والمدينة / المنطقة والبلدة / الحي قبل الموافقة على هذا الطلب.')}</Alert>
       ) : null}
 
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
@@ -613,63 +551,61 @@ export function OmsOrderDetailPage() {
           <Card padding="none">
             <Card.Header>
               <div className="flex w-full items-center justify-between gap-2">
-                <Card.Title>Recipient & shipping</Card.Title>
+                <Card.Title>{tr('Recipient & shipping', 'المستلم والشحن')}</Card.Title>
                 <button
                   type="button"
                   className="rounded-lg border border-border bg-surface-card px-2.5 py-1 text-xs font-medium text-text-strong hover:bg-surface-sunken"
                   onClick={() => {
                     // One quick block: order, recipient, address, carrier and tracking number.
                     const text = [
-                      `Order: ${order.orderNumber}`,
-                      `Recipient: ${order.recipientName ?? '—'}`,
-                      `Phone: ${order.recipientPhone ?? '—'}`,
-                      `Address: ${[order.city, order.district, order.addressLine1, order.addressLine2 || order.destinationAddress]
+                      tr(`Order: ${order.orderNumber}`, `الطلب: ${order.orderNumber}`),
+                      tr(`Recipient: ${order.recipientName ?? '—'}`, `المستلم: ${order.recipientName ?? '—'}`),
+                      tr(`Phone: ${order.recipientPhone ?? '—'}`, `الهاتف: ${order.recipientPhone ?? '—'}`),
+                      tr(`Address: ${[order.city, order.district, order.addressLine1, order.addressLine2 || order.destinationAddress]
                         .filter(Boolean)
-                        .join(', ') || '—'}`,
-                      `Carrier: ${order.shippingCarrierName || order.carrier || '—'}`,
-                      `Tracking: ${order.awbPending ? 'Carrier AWB pending' : order.trackingNumber ?? '—'}`,
+                        .join(', ') || '—'}`, `العنوان: ${[order.city, order.district, order.addressLine1, order.addressLine2 || order.destinationAddress]
+                        .filter(Boolean)
+                        .join(', ') || '—'}`),
+                      tr(`Carrier: ${order.shippingCarrierName || order.carrier || '—'}`, `شركة الشحن: ${order.shippingCarrierName || order.carrier || '—'}`),
+                      tr(`Tracking: ${order.awbPending ? 'Carrier AWB pending' : order.trackingNumber ?? '—'}`, `التتبع: ${order.awbPending ? 'رقم بوليصة شركة الشحن قيد الانتظار' : order.trackingNumber ?? '—'}`),
                     ].join('\n');
                     void navigator.clipboard
                       .writeText(text)
-                      .then(() => toast.success('Shipment info copied.'))
-                      .catch(() => toast.error('Could not copy. Allow clipboard access and try again.'));
+                      .then(() => toast.success(tr('Shipment info copied.', 'تم نسخ معلومات الشحنة.')))
+                      .catch(() => toast.error(tr('Could not copy. Allow clipboard access and try again.', 'تعذر النسخ. اسمح بالوصول إلى الحافظة وحاول مجددًا.')));
                   }}
-                >
-                  Copy shipment info
-                </button>
+                >{tr('Copy shipment info', 'نسخ معلومات الشحنة')}</button>
               </div>
             </Card.Header>
             <Card.Body className="px-4 py-4 sm:px-5">
               <div className="grid grid-cols-1 gap-x-6 gap-y-3 sm:grid-cols-2">
-                <Field label="Recipient" value={order.recipientName ?? '—'} />
-                <Field label="Phone" value={<>{order.recipientPhone ?? '—'}<WhatsAppButton order={order} /></>} />
-                <Field label="Governorate" value={order.city ?? '—'} />
-                <Field label="City / Region" value={order.district ?? '—'} />
-                <Field label="Town / Neighborhood" value={order.addressLine1 ?? '—'} />
+                <Field label={tr('Recipient', 'المستلم')} value={order.recipientName ?? '—'} />
+                <Field label="Phone" {...((isArabicUi() ? { label: 'الهاتف' } : {}) as object)} value={<>{order.recipientPhone ?? '—'}<WhatsAppButton order={order} /></>} />
+                <Field label={tr('Governorate', 'المحافظة')} value={order.city ?? '—'} />
+                <Field label={tr('City / Region', 'المدينة / المنطقة')} value={order.district ?? '—'} />
+                <Field label={tr('Town / Neighborhood', 'البلدة / الحي')} value={order.addressLine1 ?? '—'} />
                 <Field
-                  label="Detailed Address"
+                  label={tr('Detailed Address', 'العنوان التفصيلي')}
                   value={order.addressLine2 || order.destinationAddress || '—'}
                 />
                 <Field
-                  label="Carrier"
+                  label={tr('Carrier', 'شركة الشحن')}
                   value={order.shippingCarrierName || order.carrier || '—'}
                 />
                 <Field
-                  label="Tracking"
+                  label={tr('Tracking', 'التتبع')}
                   value={
                     order.awbPending
-                      ? 'Carrier AWB pending'
+                      ? tr('Carrier AWB pending', 'رقم بوليصة شركة الشحن قيد الانتظار')
                       : order.trackingNumber ?? '—'
                   }
                 />
                 {order.cancellationUnconfirmed ? (
-                  <div className="sm:col-span-2 rounded-lg border border-amber-200 bg-amber-50/70 px-3 py-2 text-xs text-amber-900">
-                    Babel did not return this shipment. Cancellation is not confirmed; the current carrier and AWB stay assigned.
-                  </div>
+                  <div className="sm:col-span-2 rounded-lg border border-status-warning-border bg-status-warning-bg px-3 py-2 text-xs text-status-warning-fg">{tr('Babel did not return this shipment. Cancellation is not confirmed; the current carrier and AWB stay assigned.', 'لم تُرجع Babel هذه الشحنة. الإلغاء غير مؤكد؛ تبقى شركة الشحن ورقم البوليصة الحاليان معيَّنين.')}</div>
                 ) : null}
                 {order.deliveryInstructions ? (
                   <div className="sm:col-span-2">
-                    <Field label="Instructions" value={order.deliveryInstructions} />
+                    <Field label={tr('Instructions', 'التعليمات')} value={order.deliveryInstructions} />
                   </div>
                 ) : null}
               </div>
@@ -678,43 +614,43 @@ export function OmsOrderDetailPage() {
 
           <Card padding="none" className="overflow-hidden">
             <Card.Header>
-              <Card.Title>Line items</Card.Title>
+              <Card.Title>{tr('Line items', 'بنود الطلب')}</Card.Title>
               <span className="text-xs font-medium text-text-muted">
-                {order.lines.length} {order.lines.length === 1 ? 'item' : 'items'}
+                {order.lines.length} {order.lines.length === 1 ? tr('item', 'عنصر') : tr('items', 'عناصر')}
               </span>
             </Card.Header>
             <div className="overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead className="bg-surface-card-muted text-xs font-semibold uppercase text-text-muted">
+              <table className="ed-table">
+                <thead>
                   <tr>
-                    <th className="px-4 py-2.5 text-left">#</th>
-                    <th className="px-4 py-2.5 text-left">SKU</th>
-                    <th className="px-4 py-2.5 text-left">Product</th>
-                    <th className="px-4 py-2.5 text-right">Qty</th>
-                    {showMoney ? <th className="px-4 py-2.5 text-right">Price</th> : null}
-                    {showMoney ? <th className="px-4 py-2.5 text-right">Line total</th> : null}
+                    <th>#</th>
+                    <th>{tr('SKU', 'رمز SKU')}</th>
+                    <th>{tr('Product', 'المنتج')}</th>
+                    <th className="ed-right ed-num">{tr('Qty', 'الكمية')}</th>
+                    {showMoney ? <th className="ed-right ed-num">{tr('Price', 'السعر')}</th> : null}
+                    {showMoney ? <th className="ed-right ed-num">{tr('Line total', 'إجمالي البند')}</th> : null}
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-border-subtle">
+                <tbody>
                   {order.lines.map((line) => (
                     <tr key={line.id}>
-                      <td className="px-4 py-2.5 text-text-muted">{line.lineNumber}</td>
-                      <td className="px-4 py-2.5 font-mono text-xs text-text-muted">
+                      <td className="text-text-muted">{line.lineNumber}</td>
+                      <td className="font-mono text-text-muted">
                         {line.product?.sku ?? '—'}
                       </td>
-                      <td className="px-4 py-2.5 font-medium text-text-strong">
+                      <td>
                         {line.product?.name ?? line.productId}
                       </td>
-                      <td className="px-4 py-2.5 text-right text-text-body">
+                      <td className="ed-right ed-num">
                         {line.requestedQuantity}
                       </td>
                       {showMoney ? (
-                        <td className="px-4 py-2.5 text-right text-text-body">
+                        <td className="ed-right ed-num">
                           {line.unitPrice ?? '—'}
                         </td>
                       ) : null}
                       {showMoney ? (
-                        <td className="px-4 py-2.5 text-right font-semibold text-text-strong">
+                        <td className="ed-right ed-num">
                           {line.lineTotal ?? '—'}
                         </td>
                       ) : null}
@@ -728,44 +664,40 @@ export function OmsOrderDetailPage() {
           <Card padding="none" className="overflow-hidden">
             <Card.Header>
               <div>
-                <Card.Title>Inbound Traceability</Card.Title>
-                <p className="mt-0.5 text-xs text-text-muted">
-                  Source inbound receipts supplying inventory for this order
-                </p>
+                <Card.Title>{tr('Inbound Traceability', 'تتبع مصدر الوارد')}</Card.Title>
+                <p className="mt-0.5 text-xs text-text-muted">{tr('Source inbound receipts supplying inventory for this order', 'إيصالات الوارد التي تزود المخزون لهذا الطلب')}</p>
               </div>
               <span className="text-xs font-medium text-text-muted">
                 {(order.inboundTraceability ?? []).length}{' '}
-                {(order.inboundTraceability ?? []).length === 1 ? 'source' : 'sources'}
+                {(order.inboundTraceability ?? []).length === 1 ? tr('source', 'مصدر') : tr('sources', 'مصادر')}
               </span>
             </Card.Header>
             <div className="overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead className="bg-surface-card-muted text-xs font-semibold uppercase text-text-muted">
+              <table className="ed-table">
+                <thead>
                   <tr>
-                    <th className="px-4 py-2.5 text-left">Product</th>
-                    <th className="px-4 py-2.5 text-left">SKU</th>
-                    <th className="px-4 py-2.5 text-left">Source Inbound Order</th>
-                    <th className="px-4 py-2.5 text-right">Quantity Used</th>
-                    <th className="px-4 py-2.5 text-center">Status</th>
+                    <th>{tr('Product', 'المنتج')}</th>
+                    <th>{tr('SKU', 'رمز SKU')}</th>
+                    <th>{tr('Source Inbound Order', 'طلب الوارد المصدر')}</th>
+                    <th className="ed-right ed-num">{tr('Quantity Used', 'الكمية المستخدمة')}</th>
+                    <th className="text-center">{tr('Status', 'الحالة')}</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-border-subtle">
+                <tbody>
                   {(order.inboundTraceability ?? []).length === 0 ? (
                     <tr>
-                      <td colSpan={5} className="px-4 py-6 text-center text-sm text-text-muted">
-                        No inbound traceability records recorded for this order.
-                      </td>
+                      <td colSpan={5} className="px-4 py-6 text-center text-sm text-text-muted">{tr('No inbound traceability records recorded for this order.', 'لا توجد سجلات تتبع وارد لهذا الطلب.')}</td>
                     </tr>
                   ) : (
                     (order.inboundTraceability ?? []).map((item, idx) => (
                       <tr key={item.id ?? `${item.productId}-${item.inboundOrderId ?? idx}`}>
-                        <td className="px-4 py-2.5 font-medium text-text-strong">
+                        <td>
                           {item.productName}
                         </td>
-                        <td className="px-4 py-2.5 font-mono text-xs text-text-muted">
+                        <td className="font-mono text-text-muted">
                           {item.productSku}
                         </td>
-                        <td className="px-4 py-2.5">
+                        <td>
                           {item.inboundOrderId && item.inboundOrderNumber && !canOpenWms ? (
                             <span className="font-medium">{item.inboundOrderNumber}</span>
                           ) : item.inboundOrderId && item.inboundOrderNumber ? (
@@ -778,15 +710,15 @@ export function OmsOrderDetailPage() {
                           ) : (
                             <span className="text-xs italic text-text-muted">
                               {item.status === 'source_not_recorded'
-                                ? 'Source not recorded'
-                                : 'Not yet allocated'}
+                                ? tr('Source not recorded', 'المصدر غير مسجل')
+                                : tr('Not yet allocated', 'لم يُخصص بعد')}
                             </span>
                           )}
                         </td>
-                        <td className="px-4 py-2.5 text-right font-semibold text-text-body">
+                        <td className="ed-right ed-num">
                           {item.quantity}
                         </td>
-                        <td className="px-4 py-2.5 text-center">
+                        <td className="text-center">
                           <span
                             className={`inline-flex rounded-full px-2 py-0.5 text-xs font-medium ${
                               item.status === 'fulfilled'
@@ -797,12 +729,12 @@ export function OmsOrderDetailPage() {
                             }`}
                           >
                             {item.status === 'fulfilled'
-                              ? 'Fulfilled'
+                              ? tr('Fulfilled', 'منفَّذ')
                               : item.status === 'allocated'
-                                ? 'Allocated'
+                                ? tr('Allocated', 'مخصص')
                                 : item.status === 'source_not_recorded'
-                                  ? 'Unrecorded'
-                                  : 'Unfulfilled'}
+                                  ? tr('Unrecorded', 'غير مسجل')
+                                  : tr('Unfulfilled', 'غير منفَّذ')}
                           </span>
                         </td>
                       </tr>
@@ -816,7 +748,7 @@ export function OmsOrderDetailPage() {
           {order.notes ? (
             <Card padding="none">
               <Card.Header>
-                <Card.Title>Notes</Card.Title>
+                <Card.Title>{tr('Notes', 'ملاحظات')}</Card.Title>
               </Card.Header>
               <Card.Body className="px-4 py-4 sm:px-5">
                 <p className="whitespace-pre-wrap text-sm text-text-body">{order.notes}</p>
@@ -826,30 +758,30 @@ export function OmsOrderDetailPage() {
 
           <Card padding="none">
             <Card.Header>
-              <Card.Title>Returns</Card.Title>
+              <Card.Title>{tr('Returns', 'المرتجعات')}</Card.Title>
             </Card.Header>
             <Card.Body className="px-4 py-4 sm:px-5">
               {(returnsQuery.data?.items ?? []).length === 0 ? (
                 <p className="text-sm text-text-muted">
                   {canCreateReturn
-                    ? 'No returns yet. Use Create return to open a return request.'
-                    : 'No returns for this order.'}
+                    ? tr('No returns yet. Use Create return to open a return request.', 'لا توجد مرتجعات بعد. استخدم إنشاء مرتجع لفتح طلب مرتجع.')
+                    : tr('No returns for this order.', 'لا توجد مرتجعات لهذا الطلب.')}
                 </p>
               ) : (
                 <div className="overflow-x-auto">
-                  <table className="min-w-full text-sm">
+                  <table className="ed-table">
                     <thead>
-                      <tr className="border-b border-border-subtle text-left text-xs uppercase text-text-muted">
-                        <th className="px-2 py-2">Return #</th>
-                        <th className="px-2 py-2">Status</th>
-                        <th className="px-2 py-2">Reason</th>
-                        <th className="px-2 py-2">Created</th>
+                      <tr>
+                        <th>{tr('Return #', 'رقم المرتجع')}</th>
+                        <th>{tr('Status', 'الحالة')}</th>
+                        <th>{tr('Reason', 'السبب')}</th>
+                        <th>{tr('Created', 'تاريخ الإنشاء')}</th>
                       </tr>
                     </thead>
                     <tbody>
                       {(returnsQuery.data?.items ?? []).map((ret) => (
-                        <tr key={ret.id} className="border-b border-border-subtle">
-                          <td className="px-2 py-2">
+                        <tr key={ret.id}>
+                          <td>
                             <Link
                               to={`/oms/returns/${ret.id}`}
                               className="font-medium text-brand-700 hover:underline"
@@ -857,9 +789,9 @@ export function OmsOrderDetailPage() {
                               {ret.returnNumber}
                             </Link>
                           </td>
-                          <td className="px-2 py-2">{ret.status.replace(/_/g, ' ')}</td>
-                          <td className="px-2 py-2">{ret.reason ?? '—'}</td>
-                          <td className="px-2 py-2">
+                          <td>{isArabicUi() ? statusLabel(ret.status, true) : ret.status.replace(/_/g, ' ')}</td>
+                          <td>{ret.reason ?? '—'}</td>
+                          <td>
                             {new Date(ret.createdAt).toLocaleString()}
                           </td>
                         </tr>
@@ -875,14 +807,14 @@ export function OmsOrderDetailPage() {
         <div className="space-y-5">
           <Card padding="none">
             <Card.Header>
-              <Card.Title>Order details</Card.Title>
+              <Card.Title>{tr('Order details', 'تفاصيل الطلب')}</Card.Title>
             </Card.Header>
             <Card.Body className="px-4 py-4 sm:px-5">
               <div className="space-y-3">
-                <Field label="Order #" value={order.orderNumber} />
+                <Field label={tr('Order #', 'رقم الطلب')} value={order.orderNumber} />
                 {outboundId ? (
                   <Field
-                    label="Outbound Order"
+                    label={tr('Outbound Order', 'طلب الصادر')}
                     value={
                       !canOpenWms ? (
                         <span className="font-medium">{order.linkedOutboundOrder?.orderNumber ?? outboundId}</span>
@@ -897,24 +829,24 @@ export function OmsOrderDetailPage() {
                     }
                   />
                 ) : null}
-                <Field label="Client" value={order.company?.name ?? '—'} />
-                <Field label="Client reference" value={order.clientReference ?? '—'} />
+                <Field label={tr('Client', 'العميل')} value={order.company?.name ?? '—'} />
+                <Field label={tr('Client reference', 'مرجع العميل')} value={order.clientReference ?? '—'} />
                 <Field
-                  label="Required ship"
+                  label={tr('Required ship', 'تاريخ الشحن المطلوب')}
                   value={new Date(order.requiredShipDate).toLocaleDateString()}
                 />
                 <Field
-                  label="Submitted"
+                  label={tr('Submitted', 'تاريخ الإرسال')}
                   value={
                     order.submittedAt ? new Date(order.submittedAt).toLocaleString() : '—'
                   }
                 />
                 <Field
-                  label="Created"
+                  label={tr('Created', 'تاريخ الإنشاء')}
                   value={new Date(order.createdAt).toLocaleString()}
                 />
                 {order.warehouseStatus ? (
-                  <Field label="Warehouse status" value={order.warehouseStatus} />
+                  <Field label={tr('Warehouse status', 'حالة المستودع')} value={isArabicUi() && order.warehouseStatus ? statusLabel(order.warehouseStatus, true) : order.warehouseStatus} />
                 ) : null}
               </div>
             </Card.Body>
@@ -924,13 +856,13 @@ export function OmsOrderDetailPage() {
           {showMoney ? (
           <Card padding="none">
             <Card.Header>
-              <Card.Title>Pricing & COD</Card.Title>
+              <Card.Title>{tr('Pricing & COD', 'التسعير والدفع عند الاستلام')}</Card.Title>
             </Card.Header>
             <Card.Body className="px-4 py-4 sm:px-5">
               <div className="space-y-3">
-                <Field label="Payment" value={order.paymentMethod ?? '—'} />
+                <Field label={tr('Payment', 'الدفع')} value={(isArabicUi() ? ({ cod: 'الدفع عند الاستلام', prepaid: 'مدفوع مسبقًا', credit: 'آجل' } as Record<string, string>)[order.paymentMethod ?? ''] : null) ?? order.paymentMethod ?? '—'} />
                 <Field
-                  label="Client shipping rate"
+                  label={tr('Client shipping rate', 'سعر الشحن للعميل')}
                   value={
                     <div className="flex items-center justify-end gap-2">
                       <span>{fmtMoney(order.shippingFee, order.currency)}</span>
@@ -938,20 +870,18 @@ export function OmsOrderDetailPage() {
                         <button
                           type="button"
                           onClick={() => setEditShippingFeeOpen(true)}
-                          aria-label="Edit shipping fee"
+                          aria-label="Edit shipping fee" {...((isArabicUi() ? { 'aria-label': 'تعديل رسوم الشحن' } : {}) as object)}
                           data-testid="order-shipping-fee-edit"
                           className="inline-flex items-center gap-1 rounded border border-border-subtle bg-white px-2 py-0.5 text-xs font-semibold text-text-strong shadow-2xs hover:bg-surface-hover"
                         >
-                          <i className="fa-solid fa-pen text-[10px]" aria-hidden="true" />
-                          Edit
-                        </button>
+                          <i className="fa-solid fa-pen text-[10px]" aria-hidden="true" />{tr('Edit', 'تعديل')}</button>
                       ) : null}
                     </div>
                   }
                 />
                 {canSeeCarrierCost ? (
                   <Field
-                    label="Carrier quote"
+                    label={tr('Carrier quote', 'عرض سعر شركة الشحن')}
                     value={fmtMoney(
                       carrierCostQuery.data?.carrierQuote ??
                         (order.linkedOutboundOrder?.shippingQuotedPrice != null
@@ -964,7 +894,7 @@ export function OmsOrderDetailPage() {
                 ) : null}
                 {canSeeCarrierCost ? (
                   <Field
-                    label="Actual carrier cost"
+                    label={tr('Actual carrier cost', 'تكلفة الشحن الفعلية')}
                     value={
                       <div className="flex items-center justify-end gap-2">
                         {/* FIN-0035 / FIN-0213 / FIN-0037: the effective cost (manual wins); missing is shown, never 0. */}
@@ -977,9 +907,7 @@ export function OmsOrderDetailPage() {
                             onClick={() => setCarrierCostOpen(true)}
                             className="inline-flex items-center gap-1 rounded border border-border-subtle bg-white px-2 py-0.5 text-xs font-semibold text-text-strong shadow-2xs hover:bg-surface-hover"
                           >
-                            <i className="fa-solid fa-pen text-[10px]" aria-hidden="true" />
-                            Edit
-                          </button>
+                            <i className="fa-solid fa-pen text-[10px]" aria-hidden="true" />{tr('Edit', 'تعديل')}</button>
                         ) : null}
                       </div>
                     }
@@ -987,41 +915,39 @@ export function OmsOrderDetailPage() {
                 ) : null}
                 {canSeeCarrierCost ? (
                   <Field
-                    label="Shipping margin"
+                    label={tr('Shipping margin', 'هامش الشحن')}
                     value={
                       order.shippingMargin?.margin != null ? (
                         <span className={order.shippingMargin.loss ? 'font-semibold text-red-700' : 'font-semibold'}>
                           {marginText(order.shippingMargin, 'en')}
                         </span>
                       ) : (
-                        <span className="text-text-muted">No carrier cost yet</span>
+                        <span className="text-text-muted">{tr('No carrier cost yet', 'لا توجد تكلفة شحن بعد')}</span>
                       )
                     }
                   />
                 ) : null}
                 <Field
-                  label="Subtotal"
+                  label={tr('Subtotal', 'المجموع الفرعي')}
                   value={
                     <span className="font-semibold">
                       {fmtMoney(order.subtotal ?? total, order.currency)}
                     </span>
                   }
                 />
-                <Field label="COD amount" value={fmtMoney(order.codAmount, order.currency)} />
-                <Field label="Legacy COD status" value={order.codStatus ?? '—'} />
+                <Field label={tr('COD amount', 'مبلغ الدفع عند الاستلام')} value={fmtMoney(order.codAmount, order.currency)} />
+                <Field label={tr('Legacy COD status', 'حالة الدفع عند الاستلام القديمة')} value={order.codStatus ?? '—'} />
               </div>
               {canSeeCarrierHistory && (carrierCostQuery.data?.shipments.length ?? 0) > 0 ? (
                 <div className="mt-4 space-y-2">
-                  <h3 className="text-xs font-semibold uppercase tracking-wide text-text-muted">
-                    Carrier cost history
-                  </h3>
+                  <h3 className="text-xs font-semibold uppercase tracking-wide text-text-muted">{tr('Carrier cost history', 'سجل تكلفة شركة الشحن')}</h3>
                   {carrierCostQuery.data?.shipments.map((shipment) => (
                     <div key={shipment.id} className="rounded-lg border border-border-subtle p-3 text-sm">
                       <div className="text-text-body">
-                        {shipment.providerCode}: {shipment.actualCost ? `${shipment.actualCost} ${shipment.actualCostCurrency ?? ''}` : 'Pending'}
+                        {shipment.providerCode}: {shipment.actualCost ? `${shipment.actualCost} ${shipment.actualCostCurrency ?? ''}` : tr('Pending', 'قيد الانتظار')}
                       </div>
                       {shipment.history.length === 0 ? (
-                        <p className="mt-1 text-text-muted">No verified cost changes yet.</p>
+                        <p className="mt-1 text-text-muted">{tr('No verified cost changes yet.', 'لا توجد تغييرات تكلفة موثقة بعد.')}</p>
                       ) : (
                         <ul className="mt-2 space-y-1 text-text-muted">
                           {shipment.history.map((change) => (
@@ -1040,28 +966,24 @@ export function OmsOrderDetailPage() {
               {codQuery.data ? (
                 <div className="mt-4 rounded-lg border border-border-subtle bg-surface-sunken p-4">
                   <div className="mb-3 flex items-center justify-between gap-2">
-                    <h3 className="text-xs font-semibold uppercase tracking-wide text-text-muted">
-                      COD record
-                    </h3>
+                    <h3 className="text-xs font-semibold uppercase tracking-wide text-text-muted">{tr('COD record', 'سجل الدفع عند الاستلام')}</h3>
                     <Link
                       to={`/oms/cod/${codQuery.data.id}`}
                       className="text-xs font-medium text-brand-700 hover:underline"
-                    >
-                      View details
-                    </Link>
+                    >{tr('View details', 'عرض التفاصيل')}</Link>
                   </div>
                   <div className="grid gap-3 sm:grid-cols-2">
-                    <Field label="Status" value={codQuery.data.status.replace(/_/g, ' ')} />
+                    <Field label={tr('Status', 'الحالة')} value={isArabicUi() ? statusLabel(codQuery.data.status, true) : codQuery.data.status.replace(/_/g, ' ')} />
                     <Field
-                      label="Original amount"
+                      label={tr('Original amount', 'المبلغ الأصلي')}
                       value={fmtMoney(codQuery.data.originalAmount, codQuery.data.currency)}
                     />
                     <Field
-                      label="Current amount"
+                      label={tr('Current amount', 'المبلغ الحالي')}
                       value={fmtMoney(codQuery.data.currentAmount, codQuery.data.currency)}
                     />
                     <Field
-                      label="Available at"
+                      label={tr('Available at', 'متاح بتاريخ')}
                       value={
                         codQuery.data.availableAt
                           ? new Date(codQuery.data.availableAt).toLocaleString()
@@ -1071,7 +993,7 @@ export function OmsOrderDetailPage() {
                   </div>
                 </div>
               ) : codQuery.isLoading ? (
-                <p className="mt-3 text-sm text-text-muted">Loading COD record…</p>
+                <p className="mt-3 text-sm text-text-muted">{tr('Loading COD record…', 'جارٍ تحميل سجل الدفع عند الاستلام…')}</p>
               ) : null}
             </Card.Body>
           </Card>
@@ -1131,25 +1053,19 @@ export function OmsOrderDetailPage() {
       <Modal
         open={shippingFeeAfterOpen}
         onClose={() => setShippingFeeAfterOpen(false)}
-        title="Specify shipping fee"
+        title={tr('Specify shipping fee', 'تحديد رسوم الشحن')}
       >
         <div className="space-y-4">
-          <p className="text-sm text-text-body">
-            Set or update the shipping fee after this OMS order has been delivered.
-          </p>
+          <p className="text-sm text-text-body">{tr('Set or update the shipping fee after this OMS order has been delivered.', 'حدّد أو حدّث رسوم الشحن بعد تسليم طلب OMS هذا.')}</p>
           <TextField
-            label="Shipping fee"
+            label={tr('Shipping fee', 'رسوم الشحن')}
             value={shippingFeeAfter}
             onChange={(e) => setShippingFeeAfter(e.target.value)}
             placeholder={order.shippingFee ?? '0'}
           />
           <div className="flex justify-end gap-2">
-            <Button variant="danger" onClick={() => setShippingFeeAfterOpen(false)}>
-              Cancel
-            </Button>
-            <Button loading={setShippingFeeAfterMut.isPending} onClick={() => setShippingFeeAfterMut.mutate()}>
-              Save fee
-            </Button>
+            <Button variant="secondary" onClick={() => setShippingFeeAfterOpen(false)}>{tr('Cancel', 'إلغاء')}</Button>
+            <Button loading={setShippingFeeAfterMut.isPending} onClick={() => setShippingFeeAfterMut.mutate()}>{tr('Save fee', 'حفظ الرسوم')}</Button>
           </div>
         </div>
       </Modal>
@@ -1172,55 +1088,44 @@ export function OmsOrderDetailPage() {
         onClose={() => setFailedAttemptOpen(false)}
         onConfirm={(comment) => failedAttemptMut.mutate(comment)}
       />
-      <Modal open={rejectOpen} onClose={() => setRejectOpen(false)} title="Reject OMS order">
+      <Modal open={rejectOpen} onClose={() => setRejectOpen(false)} title={tr('Reject OMS order', 'رفض طلب OMS')}>
         <div className="space-y-4">
           <TextField
-            label="Reason (required)"
+            label={tr('Reason (required)', 'السبب (مطلوب)')}
             value={rejectReason}
             onChange={(e) => setRejectReason(e.target.value)}
           />
           <div className="flex justify-end gap-2">
-            <Button variant="danger" onClick={() => setRejectOpen(false)}>
-              Cancel
-            </Button>
+            <Button variant="secondary" onClick={() => setRejectOpen(false)}>{tr('Cancel', 'إلغاء')}</Button>
             <Button
               loading={rejectMut.isPending}
               disabled={rejectReason.trim().length < CANCEL_REASON_MIN}
               onClick={() => rejectMut.mutate()}
-            >
-              Reject order
-            </Button>
+            >{tr('Reject order', 'رفض الطلب')}</Button>
           </div>
         </div>
       </Modal>
 
-      <Modal open={revertOpen} onClose={() => setRevertOpen(false)} title="Revert delivery">
+      <Modal open={revertOpen} onClose={() => setRevertOpen(false)} title={tr('Revert delivery', 'التراجع عن التسليم')}>
         <div className="space-y-4">
-          <p className="text-sm text-text-body">
-            This moves the order from Delivered back to Shipped and invalidates its COD. A reason is
-            required for audit.
-          </p>
+          <p className="text-sm text-text-body">{tr('This moves the order from Delivered back to Shipped and invalidates its COD. A reason is required for audit.', 'ينقل هذا الطلب من «مُسلَّم» إلى «مشحون» ويُبطل الدفع عند الاستلام. السبب مطلوب للتدقيق.')}</p>
           {revertBlockedReason ? (
-            <Alert variant="warning" title="Delivery cannot be reverted">
+            <Alert variant="warning" title={tr('Delivery cannot be reverted', 'لا يمكن التراجع عن التسليم')}>
               {revertBlockedReason}
             </Alert>
           ) : null}
           <TextField
-            label="Reason (required)"
+            label={tr('Reason (required)', 'السبب (مطلوب)')}
             value={revertReason}
             onChange={(e) => setRevertReason(e.target.value)}
           />
           <div className="flex justify-end gap-2">
-            <Button variant="danger" onClick={() => setRevertOpen(false)}>
-              Cancel
-            </Button>
+            <Button variant="secondary" onClick={() => setRevertOpen(false)}>{tr('Cancel', 'إلغاء')}</Button>
             <Button
               loading={revertDeliveryMut.isPending}
               disabled={!revertReason.trim() || Boolean(revertBlockedReason)}
               onClick={() => revertDeliveryMut.mutate()}
-            >
-              Revert to shipped
-            </Button>
+            >{tr('Revert to shipped', 'التراجع إلى مشحون')}</Button>
           </div>
         </div>
       </Modal>
@@ -1269,41 +1174,34 @@ export function OmsOrderDetailPage() {
 
       <ConfirmModal
         open={rollbackOfdOpen}
-        title={`Rollback to Out for Delivery (Reship with original carrier)?`}
-        confirmLabel="Reship & Out for Delivery"
-        cancelLabel="Cancel"
+        title={tr(`Rollback to Out for Delivery (Reship with original carrier)?`, 'التراجع إلى «خرج للتسليم» (إعادة الشحن مع شركة الشحن الأصلية)؟')}
+        confirmLabel={tr('Reship & Out for Delivery', 'إعادة الشحن وخرج للتسليم')}
+        cancelLabel={tr('Cancel', 'إلغاء')}
         loading={rollbackReturnMut.isPending}
         onClose={() => !rollbackReturnMut.isPending && setRollbackOfdOpen(false)}
         onConfirm={() => rollbackReturnMut.mutate('out_for_delivery')}
       >
         <div className="space-y-2 text-sm">
-          <p>
-            This action reverses the inventory from the Returns quarantine location and initiates a real reshipment with the original shipping provider via API.
-          </p>
-          <p className="text-xs font-semibold text-text-strong">
-            Crucial safeguard: The order status will NOT advance to Out for Delivery unless the carrier API successfully confirms acceptance.
-          </p>
+          <p>{tr('This action reverses the inventory from the Returns quarantine location and initiates a real reshipment with the original shipping provider via API.', 'يعكس هذا الإجراء المخزون من موقع حجر المرتجعات ويبدأ إعادة شحن فعلية مع شركة الشحن الأصلية عبر API.')}</p>
+          <p className="text-xs font-semibold text-text-strong">{tr('Crucial safeguard: The order status will NOT advance to Out for Delivery unless the carrier API successfully confirms acceptance.', 'إجراء وقائي مهم: لن تنتقل حالة الطلب إلى «خرج للتسليم» ما لم تؤكد واجهة شركة الشحن القبول بنجاح.')}</p>
         </div>
       </ConfirmModal>
 
       <ConfirmModal
         open={rollbackReadyOpen}
-        title={`Rollback to Ready to Ship?`}
-        confirmLabel="Rollback to Ready to Ship"
-        cancelLabel="Cancel"
+        title={tr(`Rollback to Ready to Ship?`, 'التراجع إلى «جاهز للشحن»؟')}
+        confirmLabel={tr('Rollback to Ready to Ship', 'التراجع إلى «جاهز للشحن»')}
+        cancelLabel={tr('Cancel', 'إلغاء')}
         loading={rollbackReturnMut.isPending}
         onClose={() => !rollbackReturnMut.isPending && setRollbackReadyOpen(false)}
         onConfirm={() => rollbackReturnMut.mutate('ready_to_ship')}
       >
         <div className="space-y-2 text-sm">
-          <p>
-            This action reverses the inventory from the Returns quarantine location and resets the order to <strong>Ready to Ship / Shipping Details</strong>.
+          <p>{tr('This action reverses the inventory from the Returns quarantine location and resets the order to ', 'يعكس هذا الإجراء المخزون من موقع حجر المرتجعات ويعيد الطلب إلى ')}<strong>{tr('Ready to Ship / Shipping Details', 'جاهز للشحن / تفاصيل الشحن')}</strong>.
           </p>
-          <p className="text-xs text-text-muted">
-            No shipment will be created automatically. You will be able to review addresses, package dimensions, and choose any carrier you prefer.
-          </p>
+          <p className="text-xs text-text-muted">{tr('No shipment will be created automatically. You will be able to review addresses, package dimensions, and choose any carrier you prefer.', 'لن تُنشأ أي شحنة تلقائيًا. ستتمكن من مراجعة العناوين وأبعاد الطرد واختيار أي شركة شحن تفضلها.')}</p>
         </div>
       </ConfirmModal>
-    </div>
+    </Page>
   );
 }

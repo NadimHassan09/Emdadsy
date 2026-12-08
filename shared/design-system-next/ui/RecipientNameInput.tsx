@@ -29,7 +29,7 @@ export function RecipientNameInput({
   label,
   value,
   onChange,
-  isArabic = false,
+  isArabic = typeof document !== 'undefined' && document.documentElement.dir === 'rtl',
   submitted = false,
   className = '',
   id,

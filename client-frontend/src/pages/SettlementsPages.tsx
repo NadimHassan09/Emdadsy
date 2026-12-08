@@ -60,7 +60,7 @@ export function ClientSettlementsPage(): ReactElement {
         {q.isLoading ? (
           <div className="overflow-x-auto" role="status" aria-label={t('Loading…', 'جارٍ التحميل…')}>
             <table className="w-full text-sm">
-              <thead className="bg-surface-card-muted text-xs font-semibold uppercase text-text-muted">{head}</thead>
+              <thead className="bg-surface-card-muted text-xs font-medium text-text-muted">{head}</thead>
               <tbody className="divide-y divide-border-subtle">
                 {Array.from({ length: 4 }).map((_, rowIdx) => (
                   <tr key={`sk-${rowIdx}`}>
@@ -83,7 +83,7 @@ export function ClientSettlementsPage(): ReactElement {
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full whitespace-nowrap text-sm" data-testid="client-settlements-table">
-              <thead className="bg-surface-card-muted text-xs font-semibold uppercase text-text-muted">{head}</thead>
+              <thead className="bg-surface-card-muted text-xs font-medium text-text-muted">{head}</thead>
               <tbody className="divide-y divide-border-subtle">
                 {rows.map((s) => (
                   <tr key={s.id} className="transition-colors hover:bg-surface-hover">

@@ -20,6 +20,7 @@ import {
 } from '../shipping/carrier-shipping-form';
 import { QK } from '../../constants/query-keys';
 import { singleShippingCanSave } from '../../lib/oms-single-shipping';
+import { tr, isArabicUi } from '../../lib/ui-text';
 
 type Props = {
   open: boolean;
@@ -34,7 +35,7 @@ export function OmsSingleShippingModal({
   order,
   onClose,
   onSuccess,
-  isArabic = false,
+  isArabic = isArabicUi(),
 }: Props) {
   const toast = useToast();
   const qc = useQueryClient();
@@ -108,7 +109,7 @@ export function OmsSingleShippingModal({
 
   const saveMut = useMutation({
     mutationFn: async () => {
-      if (!outbound || !form) throw new Error('No order details loaded.');
+      if (!outbound || !form) throw new Error(tr('No order details loaded.', 'لم يتم تحميل تفاصيل الطلب.'));
       return OutboundApi.saveShippingDetails(
         outbound.id,
         {
@@ -129,7 +130,7 @@ export function OmsSingleShippingModal({
 
   const sendMut = useMutation({
     mutationFn: async () => {
-      if (!outbound || !form) throw new Error('No order details loaded.');
+      if (!outbound || !form) throw new Error(tr('No order details loaded.', 'لم يتم تحميل تفاصيل الطلب.'));
       // Auto-save form payload first before sending
       await OutboundApi.saveShippingDetails(
         outbound.id,
@@ -158,7 +159,7 @@ export function OmsSingleShippingModal({
 
   const completeMut = useMutation({
     mutationFn: async () => {
-      if (!outbound) throw new Error('No order details loaded.');
+      if (!outbound) throw new Error(tr('No order details loaded.', 'لم يتم تحميل تفاصيل الطلب.'));
       return OutboundApi.completeShippingDetails(outbound.id, outbound.companyId);
     },
     onSuccess: () => {
@@ -287,17 +288,16 @@ export function OmsSingleShippingModal({
                     <i className="fa-solid fa-barcode text-base" aria-hidden="true" />
                   </div>
                   <div>
-                    <div className="text-xs font-bold text-emerald-900 dark:text-emerald-200">
+                    <div className="text-xs font-bold text-status-success-fg">
                       {isArabic
                         ? 'تم إنشاء الشحنة وبوليصة الشحن بنجاح'
                         : 'Shipment created and AWB registered'}
                     </div>
-                    <div className="text-xs font-mono font-bold text-emerald-700 dark:text-emerald-300 mt-0.5">
-                      AWB: {awb}
+                    <div className="text-xs font-mono font-bold text-status-success-fg mt-0.5">{tr('AWB: ', 'رقم البوليصة: ')}{awb}
                     </div>
                   </div>
                 </div>
-                <span className="text-xs font-medium text-emerald-800 dark:text-emerald-300 bg-emerald-100 dark:bg-emerald-900/50 px-2.5 py-1 rounded-md border border-emerald-200 dark:border-emerald-800">
+                <span className="text-xs font-medium text-status-success-fg bg-status-success-bg px-2.5 py-1 rounded-md border border-status-success-border">
                   {isArabic ? 'جاهز للإنهاء' : 'Ready to Complete'}
                 </span>
               </div>

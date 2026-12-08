@@ -7,6 +7,7 @@ import markerShadow from 'leaflet/dist/images/marker-shadow.png';
 import 'leaflet/dist/leaflet.css';
 
 import { DEFAULT_RECEIVER_MAP_CENTER } from './ShippingReceiverLocationMap';
+import { tr } from '../../lib/ui-text';
 
 const DefaultIcon = L.icon({
   iconUrl: markerIcon,
@@ -41,15 +42,15 @@ function MapRecenter({ lat, lng, zoom }: { lat: number; lng: number; zoom: numbe
 
 function resolveHint(source: ResolveSource | null | undefined, label: string): string {
   if (!source || !label) {
-    return 'Location automatically resolved from the shipping address';
+    return tr('Location automatically resolved from the shipping address', 'حُدد الموقع تلقائيًا من عنوان الشحن');
   }
   if (source === 'neighborhood') {
-    return `Pin placed at ${label} (town/neighborhood)`;
+    return tr(`Pin placed at ${label} (town/neighborhood)`, `وُضع الدبوس عند ${label} (البلدة/الحي)`);
   }
   if (source === 'city') {
-    return `Town not indexed — pin placed at ${label} (city/region)`;
+    return tr(`Town not indexed — pin placed at ${label} (city/region)`, `البلدة غير مفهرسة — وُضع الدبوس عند ${label} (المدينة/المنطقة)`);
   }
-  return `Pin placed at ${label} (governorate)`;
+  return tr(`Pin placed at ${label} (governorate)`, `وُضع الدبوس عند ${label} (المحافظة)`);
 }
 
 /** Read-only map preview — pin is derived from internal address hierarchy, not user input. */
@@ -93,9 +94,7 @@ export function ResolvedDeliveryLocationPreview({
           ) : null}
         </MapContainer>
         {loading ? (
-          <div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-surface-card/70 text-xs font-medium text-text-body">
-            Resolving delivery location…
-          </div>
+          <div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-surface-card/70 text-xs font-medium text-text-body">{tr('Resolving delivery location…', 'جارٍ تحديد موقع التسليم…')}</div>
         ) : null}
       </div>
       {error ? (
@@ -107,9 +106,7 @@ export function ResolvedDeliveryLocationPreview({
           ✓ {resolveHint(resolveSource, resolvedLabel)}
         </p>
       ) : !loading ? (
-        <p className="mt-2 text-xs text-text-muted">
-          Enter Governorate and City/Region to place the delivery pin automatically.
-        </p>
+        <p className="mt-2 text-xs text-text-muted">{tr('Enter Governorate and City/Region to place the delivery pin automatically.', 'أدخل المحافظة والمدينة/المنطقة لوضع دبوس التسليم تلقائيًا.')}</p>
       ) : null}
     </div>
   );

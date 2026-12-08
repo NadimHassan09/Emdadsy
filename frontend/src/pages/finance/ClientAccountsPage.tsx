@@ -117,19 +117,19 @@ export function ClientAccountsPage() {
 
       <Card padding="none" className="overflow-hidden">
         <div className="overflow-x-auto">
-          <table className="w-full text-left text-sm">
-            <thead className="border-b border-border-subtle bg-neutral-50 text-[11px] font-bold uppercase tracking-wider text-text-muted dark:bg-neutral-900/50">
+          <table className="ed-table ed-table-legacy">
+            <thead>
               <tr>
-                <th className="px-4 py-3">Client</th>
-                <th className="px-4 py-3 text-right">Current Balance</th>
-                <th className="px-4 py-3 text-right">Available Balance</th>
-                <th className="px-4 py-3 text-right">Pending COD</th>
-                <th className="px-4 py-3 text-right">Payout Locked</th>
-                <th className="px-4 py-3 text-center">Status</th>
-                <th className="px-4 py-3 text-right">Actions</th>
+                <th>Client</th>
+                <th className="ed-right ed-num">Current Balance</th>
+                <th className="ed-right ed-num">Available Balance</th>
+                <th className="ed-right ed-num">Pending COD</th>
+                <th className="ed-right ed-num">Payout Locked</th>
+                <th className="text-center">Status</th>
+                <th className="ed-right ed-num">Actions</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-border-subtle">
+            <tbody>
               {isLoading ? (
                 <tr>
                   <td colSpan={7} className="p-8 text-center">
@@ -144,8 +144,8 @@ export function ClientAccountsPage() {
                 </tr>
               ) : (
                 data!.items.map((acc) => (
-                  <tr key={acc.id} className="hover:bg-neutral-50/50 dark:hover:bg-neutral-900/30">
-                    <td className="px-4 py-3">
+                  <tr key={acc.id}>
+                    <td>
                       <div className="font-semibold text-text-strong">
                         {acc.company?.name ?? acc.companyId}
                       </div>
@@ -153,24 +153,24 @@ export function ClientAccountsPage() {
                         <div className="text-xs text-text-muted">{acc.company.tradeName}</div>
                       ) : null}
                     </td>
-                    <td className="px-4 py-3 text-right font-bold tabular-nums text-text-strong">
+                    <td className="ed-right ed-num font-bold tabular-nums">
                       ${Number(acc.currentBalance).toFixed(2)}
                     </td>
-                    <td className="px-4 py-3 text-right font-bold tabular-nums text-emerald-600 dark:text-emerald-400">
+                    <td className="ed-right ed-num font-bold tabular-nums text-status-success-fg">
                       ${Number(acc.availableBalance).toFixed(2)}
                     </td>
-                    <td className="px-4 py-3 text-right font-medium tabular-nums text-amber-600 dark:text-amber-400">
+                    <td className="ed-right ed-num tabular-nums text-status-warning-fg">
                       ${Number(acc.pendingBalance).toFixed(2)}
                     </td>
-                    <td className="px-4 py-3 text-right tabular-nums text-text-muted">
+                    <td className="ed-right ed-num tabular-nums text-text-muted">
                       ${Number(acc.payoutLocked).toFixed(2)}
                     </td>
-                    <td className="px-4 py-3 text-center">
+                    <td className="text-center">
                       <Badge tone={acc.status === 'active' ? 'success' : 'warning'}>
                         {acc.status}
                       </Badge>
                     </td>
-                    <td className="px-4 py-3 text-right">
+                    <td className="ed-right ed-num">
                       <div className="flex items-center justify-end gap-2">
                         <Button
                           size="sm"
@@ -228,7 +228,7 @@ export function ClientAccountsPage() {
             <select
               value={selectedCompanyId}
               onChange={(e) => setSelectedCompanyId(e.target.value)}
-              className="w-full rounded border border-border-subtle bg-bg-surface px-3 py-2 text-sm text-text-strong"
+              className="ed-select w-full"
               required
             >
               {(data?.items ?? []).map((acc) => (
@@ -245,7 +245,7 @@ export function ClientAccountsPage() {
               <select
                 value={adjustmentType}
                 onChange={(e) => setAdjustmentType(e.target.value as 'credit' | 'debit')}
-                className="w-full rounded border border-border-subtle bg-bg-surface px-3 py-2 text-sm text-text-strong"
+                className="ed-select w-full"
               >
                 <option value="credit">Credit (Increase Balance)</option>
                 <option value="debit">Debit (Charge Client)</option>

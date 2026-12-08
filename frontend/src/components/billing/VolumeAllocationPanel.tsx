@@ -1,6 +1,7 @@
 import type { BillingCapacitySummary, CompanyStorageSummary } from '../../api/billing';
 import { formatDecimal } from '../../lib/billing-plan-overview';
 import { missingDimensionsText, VOLUME_INFORMATIONAL_NOTE } from '../../lib/storage-volume';
+import { tr } from '../../lib/ui-text';
 
 type Props = {
   capacity?: BillingCapacitySummary;
@@ -30,11 +31,11 @@ export function VolumeAllocationPanel({
   storage,
   reservedVolume,
   loading,
-  title = 'Storage utilization',
-  description = 'Used storage is calculated from current inventory quantity × product volume (CBM). Location dimensions are not used.',
+  title = tr('Storage utilization', 'استخدام التخزين'),
+  description = tr('Used storage is calculated from current inventory quantity × product volume (CBM). Location dimensions are not used.', 'يُحسب التخزين المستخدم من كمية المخزون الحالية × حجم المنتج (م³). لا تُستخدم أبعاد المواقع.'),
 }: Props) {
   if (loading) {
-    return <p className="text-sm text-text-muted">Loading storage utilization…</p>;
+    return <p className="text-sm text-text-muted">{tr('Loading storage utilization…', 'جارٍ تحميل استخدام التخزين…')}</p>;
   }
 
   const used = storage?.usedStorageCbm ?? capacity?.usedStorageCbm ?? capacity?.allocatedVolumeCbm ?? '0';
@@ -55,12 +56,12 @@ export function VolumeAllocationPanel({
       <h3 className="text-sm font-semibold text-text-strong">{title}</h3>
       <p className="mt-1 text-xs text-text-muted">{description}</p>
       <dl className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <Stat label="Reserved Storage" value={`${formatDecimal(reserved, 4)} CBM`} />
-        <Stat label="Used Storage" value={`${formatDecimal(used, 4)} CBM`} />
-        <Stat label="Remaining Storage" value={`${formatDecimal(remaining, 4)} CBM`} />
-        <Stat label="Storage Utilization" value={`${Number(utilization).toFixed(1)}%`} />
+        <Stat label={tr('Reserved Storage', 'التخزين المحجوز')} value={`${formatDecimal(reserved, 4)} CBM`} />
+        <Stat label={tr('Used Storage', 'التخزين المستخدم')} value={`${formatDecimal(used, 4)} CBM`} />
+        <Stat label={tr('Remaining Storage', 'التخزين المتبقي')} value={`${formatDecimal(remaining, 4)} CBM`} />
+        <Stat label={tr('Storage Utilization', 'نسبة استخدام التخزين')} value={`${Number(utilization).toFixed(1)}%`} />
       </dl>
-      <p className="mt-3 text-xs text-text-muted">{VOLUME_INFORMATIONAL_NOTE}</p>
+      <p className="mt-3 text-xs text-text-muted">{tr(VOLUME_INFORMATIONAL_NOTE, 'يُعرض الحجم للمعلومية فقط ولا تُفرض عليه رسوم. التخزين المستخدم = المخزون الفعلي × حجم المنتج.')}</p>
       {missing.length > 0 ? (
         <div
           role="status"
@@ -70,7 +71,7 @@ export function VolumeAllocationPanel({
           <ul className="mt-1 list-disc ps-5 text-xs">
             {missing.slice(0, 20).map((p) => (
               <li key={p.productId}>
-                <span className="font-mono">{p.sku}</span> {p.name} ({p.quantity} in stock)
+                <span className="font-mono">{p.sku}</span> {p.name} ({p.quantity} {tr('in stock', 'في المخزون')})
               </li>
             ))}
           </ul>

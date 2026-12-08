@@ -1,6 +1,7 @@
+import { tr } from '../../lib/ui-text';
 import type { ReactNode } from 'react';
 
-import { Badge, Card } from '@ds';
+import { StatusPill, type Tone } from '@ds5';
 
 import type { Product } from '../../api/products';
 import { productUomLabel } from '../../lib/ui-labels/products';
@@ -11,9 +12,8 @@ import {
   type StockHealthStatus,
 } from '../../lib/stock-health';
 import { useWmsTranslation } from '../../lib/ui-i18n';
-import { StatusBadge } from '../StatusBadge';
 
-function stockHealthTone(status: StockHealthStatus): 'success' | 'warning' | 'danger' | 'neutral' {
+function stockHealthTone(status: StockHealthStatus): Tone {
   switch (status) {
     case 'healthy':
       return 'success';
@@ -27,20 +27,6 @@ function stockHealthTone(status: StockHealthStatus): 'success' | 'warning' | 'da
   }
 }
 
-function stockHealthBarDs2(status: StockHealthStatus): string {
-  switch (status) {
-    case 'healthy':
-      return 'bg-status-success-fg';
-    case 'low_stock':
-      return 'bg-status-warning-fg';
-    case 'critical':
-    case 'out_of_stock':
-      return 'bg-status-danger-fg';
-    default:
-      return 'bg-border-strong';
-  }
-}
-
 function trackingLabel(
   trackingType: Product['trackingType'],
   expiryTracking: boolean,
@@ -48,7 +34,7 @@ function trackingLabel(
 ) {
   const base =
     trackingType === 'lot'
-      ? 'Lot'
+      ? t(['Lot', 'دفعة'])
       : trackingType === 'package'
         ? t(['Package', 'حزمة'])
         : t(['None', 'لا شيء']);
@@ -63,22 +49,11 @@ function display(v: string | number | null | undefined): string {
   return s.length ? s : '—';
 }
 
-function ProductDetailField({
-  iconClass,
-  label,
-  value,
-}: {
-  iconClass: string;
-  label: string;
-  value: ReactNode;
-}) {
+function ProductDetailField({ label, value }: { label: string; value: ReactNode }) {
   return (
     <div>
-      <div className="flex items-center gap-1.5 text-xs font-medium text-text-muted">
-        <i className={`${iconClass} text-[11px] text-brand-600 dark:text-brand-400`} aria-hidden="true" />
-        <span>{label}</span>
-      </div>
-      <div className="mt-1.5 text-sm font-semibold text-text-strong">{value}</div>
+      <dt>{label}</dt>
+      <dd>{value}</dd>
     </div>
   );
 }
@@ -104,133 +79,106 @@ export function ProductDetailsCard({ product }: { product: Product }) {
   const percent = stockHealthProgress(stockNum, product.minStockThreshold);
 
   return (
-    <Card padding="none" className="overflow-hidden">
-      <Card.Body className="p-6">
-        <div className="flex items-start gap-4">
-          <div
-            className="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl border border-border-subtle bg-surface-card-muted text-brand-600 dark:text-brand-400"
-            aria-hidden="true"
-          >
-            <i className="fa-solid fa-box text-xl" />
+    <div className="ed-detail-grid">
+      <section className="ed-card ed-span-all">
+        <div className="ed-card-head">
+          <div>
+            <h2 className="ed-card-title">{product.name}</h2>
+            <p className="ed-card-sub ed-mono">{product.sku}</p>
           </div>
-          <div className="min-w-0 flex-1 pt-0.5">
-            <h2 className="text-lg font-semibold leading-tight text-text-strong">{product.name}</h2>
-            <p className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-sm text-text-muted">
-              <span className="font-mono">{product.sku}</span>
-              <span aria-hidden="true">·</span>
-              <span className="inline-flex">
-                <StatusBadge status={product.status} />
-              </span>
-              {health ? (
-                <>
-                  <span aria-hidden="true">·</span>
-                  <Badge tone={stockHealthTone(health)} size="xs" dot>
-                    {stockHealthLabel(health, isArabic)}
-                  </Badge>
-                </>
-              ) : null}
-              {product.company?.name ? (
-                <>
-                  <span aria-hidden="true">·</span>
-                  <span>{product.company.name}</span>
-                </>
-              ) : null}
-            </p>
+          <div className="ed-card-action">
+            <StatusPill tone={product.status === 'suspended' ? 'warning' : undefined} status={product.status}>
+              {product.status === 'active'
+                ? t(['Active', 'نشط'])
+                : product.status === 'suspended'
+                  ? t(['Suspended', 'موقوف'])
+                  : product.status === 'archived'
+                    ? t(['Archived', 'مؤرشف'])
+                    : product.status}
+            </StatusPill>
+            {health ? (
+              <StatusPill tone={stockHealthTone(health)}>{stockHealthLabel(health, isArabic)}</StatusPill>
+            ) : null}
           </div>
         </div>
-
-        <h3 className="mt-6 text-sm font-semibold text-text-strong">
-          {t(['Product information', 'معلومات المنتج'])}
-        </h3>
-        <div className="mt-4 grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
-          <ProductDetailField
-            iconClass="fa-solid fa-building"
-            label={t(['Client', 'العميل'])}
-            value={product.company?.name ?? '—'}
-          />
-          <ProductDetailField iconClass="fa-solid fa-hashtag" label="SKU" value={<span className="font-mono">{product.sku}</span>} />
-          <ProductDetailField
-            iconClass="fa-solid fa-barcode"
-            label="Barcode"
-            value={
-              product.barcode ? <span className="font-mono">{product.barcode}</span> : '—'
-            }
-          />
-          <ProductDetailField
-            iconClass="fa-solid fa-scale-balanced"
-            label={t(['Unit of measure', 'وحدة القياس'])}
-            value={productUomLabel(product.uom, t)}
-          />
-          <ProductDetailField
-            iconClass="fa-solid fa-layer-group"
-            label={t(['Tracking', 'التتبع'])}
-            value={trackingLabel(product.trackingType, product.expiryTracking, t)}
-          />
-          <ProductDetailField
-            iconClass="fa-solid fa-boxes-stacked"
-            label={t(['On hand / Reserved', 'المتوفر / المحجوز'])}
-            value={
-              <div className="flex flex-col gap-1.5">
-                <span className="font-mono tabular-nums">
-                  {onHand} / {reserved}
-                </span>
-                {percent != null ? (
-                  <div className="h-1.5 w-28 overflow-hidden rounded-full bg-surface-sunken">
-                    <div
-                      className={`h-full rounded-full ${stockHealthBarDs2(health)}`}
-                      style={{ width: `${Math.max(0, Math.min(100, percent))}%` }}
-                    />
-                  </div>
-                ) : null}
-              </div>
-            }
-          />
-          <ProductDetailField
-            iconClass="fa-solid fa-chart-line"
-            label={t(['Min stock threshold', 'حد المخزون الأدنى'])}
-            value={
-              Number(product.minStockThreshold) > 0
-                ? display(product.minStockThreshold)
-                : t(['Not configured', 'غير مُعد'])
-            }
-          />
-          <ProductDetailField
-            iconClass="fa-solid fa-heart-pulse"
-            label={t(['Stock health', 'حالة المخزون'])}
-            value={
-              health ? (
-                <Badge tone={stockHealthTone(health)} size="sm" dot>
-                  {stockHealthLabel(health, isArabic)}
-                </Badge>
-              ) : (
-                '—'
-              )
-            }
-          />
-          <ProductDetailField
-            iconClass="fa-solid fa-ruler-combined"
-            label={t(['Dimensions (L × W × H)', 'الأبعاد (ط × ع × ار)'])}
-            value={formatDimensions(product, t)}
-          />
-          <ProductDetailField
-            iconClass="fa-solid fa-weight-hanging"
-            label={t(['Weight (kg)', 'الوزن (كغ)'])}
-            value={display(product.weightKg)}
-          />
+        <div className="ed-card-body">
+          <h3 className="ed-card-sub" style={{ marginBottom: 'var(--ed-space-4)' }}>
+            {t(['Product information', 'معلومات المنتج'])}
+          </h3>
+          <dl className="ed-facts">
+            <ProductDetailField label={t(['Client', 'العميل'])} value={product.company?.name ?? '—'} />
+            <ProductDetailField label="SKU" value={<span className="ed-mono">{product.sku}</span>} />
+            <ProductDetailField
+              label={tr('Barcode', 'الباركود')}
+              value={product.barcode ? <span className="ed-mono">{product.barcode}</span> : '—'}
+            />
+            <ProductDetailField label={t(['Unit of measure', 'وحدة القياس'])} value={productUomLabel(product.uom, t)} />
+            <ProductDetailField
+              label={t(['Tracking', 'التتبع'])}
+              value={trackingLabel(product.trackingType, product.expiryTracking, t)}
+            />
+            <ProductDetailField
+              label={t(['Min stock threshold', 'حد المخزون الأدنى'])}
+              value={
+                Number(product.minStockThreshold) > 0
+                  ? display(product.minStockThreshold)
+                  : t(['Not configured', 'غير مُعد'])
+              }
+            />
+            <ProductDetailField
+              label={t(['Dimensions (L × W × H)', 'الأبعاد (ط × ع × ار)'])}
+              value={formatDimensions(product, t)}
+            />
+            <ProductDetailField label={t(['Weight (kg)', 'الوزن (كغ)'])} value={display(product.weightKg)} />
+          </dl>
         </div>
+      </section>
 
-        <div className="mt-6 flex items-center gap-2">
-          <i className="fa-regular fa-file-lines text-sm text-brand-600 dark:text-brand-400" aria-hidden="true" />
-          <h3 className="text-sm font-semibold text-text-strong">{t(['Summary', 'ملخص'])}</h3>
+      <section className="ed-card">
+        <div className="ed-card-head">
+          <h3 className="ed-card-title">{t(['Stock', 'المخزون'])}</h3>
         </div>
-        <div className="mt-3 rounded-xl bg-surface-sunken px-4 py-3.5 text-sm leading-relaxed text-text-body">
-          {summaryText || (
-            <span className="text-text-faint">
+        <div className="ed-card-body">
+          <dl className="ed-facts">
+            <ProductDetailField
+              label={t(['On hand / Reserved', 'المتوفر / المحجوز'])}
+              value={
+                <div className="ed-stack-sm">
+                  <span className="ed-num">
+                    {onHand} / {reserved}
+                  </span>
+                  {percent != null ? (
+                    <div className="ed-meter" data-tone={stockHealthTone(health)}>
+                      <span style={{ width: `${Math.max(0, Math.min(100, percent))}%` }} />
+                    </div>
+                  ) : null}
+                </div>
+              }
+            />
+            <ProductDetailField
+              label={t(['Stock health', 'حالة المخزون'])}
+              value={
+                health ? <StatusPill tone={stockHealthTone(health)}>{stockHealthLabel(health, isArabic)}</StatusPill> : '—'
+              }
+            />
+          </dl>
+        </div>
+      </section>
+
+      <section className="ed-card">
+        <div className="ed-card-head">
+          <h3 className="ed-card-title">{t(['Summary', 'ملخص'])}</h3>
+        </div>
+        <div className="ed-card-body">
+          {summaryText ? (
+            <p style={{ margin: 0 }}>{summaryText}</p>
+          ) : (
+            <p className="ed-card-sub" style={{ margin: 0 }}>
               {t(['No description provided for this product.', 'لا يوجد وصف لهذا المنتج.'])}
-            </span>
+            </p>
           )}
         </div>
-      </Card.Body>
-    </Card>
+      </section>
+    </div>
   );
 }

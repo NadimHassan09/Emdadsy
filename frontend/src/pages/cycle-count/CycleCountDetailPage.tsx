@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 
 import { Alert, Badge, ListPageHeader } from '@ds';
+import { Icon } from '@ds5';
 import {
   CycleCountApi,
   type CycleCountLine,
@@ -243,7 +244,7 @@ export function CycleCountDetailPage() {
           <span className="font-mono text-xs">{Number(l.expectedQuantity).toLocaleString()}</span>
         ),
         width: '88px',
-        className: 'text-right',
+        className: 'text-end',
       },
       {
         header: t('Actual', 'الفعلي'),
@@ -254,7 +255,7 @@ export function CycleCountDetailPage() {
             '—'
           ),
         width: '88px',
-        className: 'text-right',
+        className: 'text-end',
       },
       {
         header: t('Variance', 'الفرق'),
@@ -269,7 +270,7 @@ export function CycleCountDetailPage() {
           );
         },
         width: '80px',
-        className: 'text-right',
+        className: 'text-end',
       },
       {
         header: t('Line status', 'حالة البند'),
@@ -352,7 +353,7 @@ export function CycleCountDetailPage() {
           );
         },
         width: '80px',
-        className: 'text-right',
+        className: 'text-end',
       },
       {
         header: t('Status', 'الحالة'),
@@ -455,9 +456,9 @@ export function CycleCountDetailPage() {
     <div className="space-y-5 animate-enter">
       <Link
         to="/cycle-count"
-        className="inline-flex items-center gap-1.5 text-sm font-medium text-text-muted transition-colors hover:text-text-strong"
+        className="ed-back"
       >
-        <i className="fa-solid fa-arrow-left rtl:rotate-180 text-xs" aria-hidden="true" />
+        <Icon name="chevron-left" />
         {t('Back to cycle counts', 'العودة إلى الجرد')}
       </Link>
 
@@ -491,7 +492,7 @@ export function CycleCountDetailPage() {
               count.status === 'in_progress' ||
               count.status === 'pending_review') ? (
               <Button
-                variant="primary"
+                variant={count.assignedWorker ? 'primary' : 'secondary'}
                 onClick={() => setConfirmOpen(true)}
                 disabled={busy || pendingLinesCount > 0}
                 loading={confirmMut.isPending}
@@ -537,38 +538,38 @@ export function CycleCountDetailPage() {
         />
       ) : null}
 
-      <div className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-6">
-        <div className="rounded-lg border border-border bg-surface-card p-3">
-          <div className="text-[11px] uppercase text-text-muted">{t('Status', 'الحالة')}</div>
-          <div className="mt-1">
+      <dl className="ed-card ed-card-body ed-facts mb-4">
+        <div>
+          <dt>{t('Status', 'الحالة')}</dt>
+          <dd>
             <StatusBadge status={count.status} />
-          </div>
+          </dd>
         </div>
-        <div className="rounded-lg border border-border bg-surface-card p-3">
-          <div className="text-[11px] uppercase text-text-muted">{t('Lines', 'البنود')}</div>
-          <div className="mt-1 font-mono text-lg">{count.lines.length}</div>
+        <div>
+          <dt>{t('Lines', 'البنود')}</dt>
+          <dd>{count.lines.length}</dd>
         </div>
-        <div className="rounded-lg border border-border bg-surface-card p-3">
-          <div className="text-[11px] uppercase text-text-muted">{t('Assigned', 'المكلف')}</div>
-          <div className="mt-1 text-sm">{count.assignedWorker?.displayName ?? '—'}</div>
+        <div>
+          <dt>{t('Assigned', 'المكلف')}</dt>
+          <dd>{count.assignedWorker?.displayName ?? '—'}</dd>
         </div>
-        <div className="rounded-lg border border-border bg-surface-card p-3">
-          <div className="text-[11px] uppercase text-text-muted">{t('Snapshot', 'اللقطة')}</div>
-          <div className="mt-1 text-sm">
+        <div>
+          <dt>{t('Snapshot', 'اللقطة')}</dt>
+          <dd>
             {count.snapshotAt ? new Date(count.snapshotAt).toLocaleString() : '—'}
-          </div>
+          </dd>
         </div>
-        <div className="rounded-lg border border-border bg-surface-card p-3">
-          <div className="text-[11px] uppercase text-text-muted">{t('Interval', 'الفترة')}</div>
-          <div className="mt-1 text-sm">
+        <div>
+          <dt>{t('Interval', 'الفترة')}</dt>
+          <dd>
             {count.schedule?.intervalDays ? `${count.schedule.intervalDays}d` : '—'}
-          </div>
+          </dd>
         </div>
-        <div className="rounded-lg border border-border bg-surface-card p-3">
-          <div className="text-[11px] uppercase text-text-muted">{t('Blind count', 'جرد أعمى')}</div>
-          <div className="mt-1 text-sm">{count.blindCount ? t('Yes', 'نعم') : t('No', 'لا')}</div>
+        <div>
+          <dt>{t('Blind count', 'جرد أعمى')}</dt>
+          <dd>{count.blindCount ? t('Yes', 'نعم') : t('No', 'لا')}</dd>
         </div>
-      </div>
+      </dl>
 
       {(variances.data?.length ?? 0) > 0 ? (
         <section className="mb-6">

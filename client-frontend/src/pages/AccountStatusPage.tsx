@@ -33,7 +33,7 @@ export function AccountStatusPage(): ReactElement {
           </svg>
         </div>
 
-        <h1 className="text-xl font-bold tracking-tight text-text-strong">
+        <h1 className="ed-page-title">
           {t('Your account is inactive', 'حسابك غير نشط حاليا')}
         </h1>
         <p className="mt-3 text-sm leading-relaxed text-text-muted">

@@ -492,7 +492,7 @@ function PackagesPanel({
       header: t(['Units', 'وحدات']),
       accessor: (pkg) => <span className="font-mono tabular-nums text-xs">{packageUnits(pkg)}</span>,
       width: '80px',
-      className: 'text-right',
+      className: 'text-end',
     },
     {
       header: t(['Weight (kg)', 'الوزن (كغ)']),
@@ -500,7 +500,7 @@ function PackagesPanel({
         <span className="font-mono text-xs text-text-body">{pkg.weightKg.trim() || '—'}</span>
       ),
       width: '100px',
-      className: 'text-right',
+      className: 'text-end',
     },
     {
       header: t(['Status', 'الحالة']),
@@ -544,7 +544,7 @@ function PackagesPanel({
           >
             <button
               type="button"
-              className="block w-full px-3 py-2 text-left text-sm text-text-body transition hover:bg-surface-hover"
+              className="block w-full px-3 py-2 text-start text-sm text-text-body transition hover:bg-surface-hover"
               data-pack-action-menu-button="true"
               onClick={() => {
                 setOpenActionId(null);
@@ -556,7 +556,7 @@ function PackagesPanel({
             {onDeletePackage ? (
               <button
                 type="button"
-                className="block w-full px-3 py-2 text-left text-sm text-status-danger-fg transition hover:bg-status-danger-bg"
+                className="block w-full px-3 py-2 text-start text-sm text-status-danger-fg transition hover:bg-status-danger-bg"
                 data-pack-action-menu-button="true"
                 onClick={() => {
                   setOpenActionId(null);
@@ -570,7 +570,7 @@ function PackagesPanel({
         </div>
       ),
       width: '56px',
-      className: 'text-right',
+      className: 'text-end',
     },
   ];
 

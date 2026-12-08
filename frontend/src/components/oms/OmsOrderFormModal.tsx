@@ -40,6 +40,7 @@ import {
   phoneFromStoredValue,
 } from '../../../../shared/lib/recipient-contact';
 import { streetForCreate, streetForUpdate } from '../../../../shared/lib/order-street';
+import { tr } from '../../lib/ui-text';
 
 type LineDraft = { productId: string; requestedQuantity: string; unitPrice: string };
 
@@ -150,7 +151,7 @@ export function OmsOrderFormModal({
   }, [open, mode, initial, user?.tenantCompanyId]);
 
   const clientOptions = useMemo(
-    () => companyFilterComboboxOptions(companies.data, 'Select client…'),
+    () => companyFilterComboboxOptions(companies.data, tr('Select client…', 'اختر العميل…')),
     [companies.data],
   );
 
@@ -213,7 +214,7 @@ export function OmsOrderFormModal({
             const qty = Number(l.requestedQuantity);
             const unitPrice = Number(l.unitPrice);
             if (Number.isNaN(unitPrice) || unitPrice < 0) {
-              throw new Error('Each product line needs a valid price.');
+              throw new Error(tr('Each product line needs a valid price.', 'يحتاج كل بند منتج إلى سعر صالح.'));
             }
             return {
               productId: l.productId,
@@ -222,28 +223,28 @@ export function OmsOrderFormModal({
             };
           });
 
-        if (!effectiveCompanyId) throw new Error('Pick a client.');
+        if (!effectiveCompanyId) throw new Error(tr('Pick a client.', 'اختر عميلًا.'));
         if (!isYmdOnOrAfterLocalToday(requiredShipDate)) {
-          throw new Error('Required ship date cannot be before today.');
+          throw new Error(tr('Required ship date cannot be before today.', 'لا يمكن أن يكون تاريخ الشحن المطلوب قبل اليوم.'));
         }
-        if (parsedLines.length === 0) throw new Error('Add at least one line.');
+        if (parsedLines.length === 0) throw new Error(tr('Add at least one line.', 'أضف بندًا واحدًا على الأقل.'));
         const seenProductIds = new Set<string>();
         for (const line of parsedLines) {
           if (seenProductIds.has(line.productId)) {
-            throw new Error('Duplicate product line: Each product can only appear once in an order.');
+            throw new Error(tr('Duplicate product line: Each product can only appear once in an order.', 'بند منتج مكرر: يمكن أن يظهر كل منتج مرة واحدة فقط في الطلب.'));
           }
           seenProductIds.add(line.productId);
         }
-        if (!recipientName.trim()) throw new Error('Recipient name is required.');
+        if (!recipientName.trim()) throw new Error(tr('Recipient name is required.', 'اسم المستلم مطلوب.'));
         if (!isValidRecipientName(recipientName)) {
-          throw new Error('Name can only contain Arabic or English letters and spaces.');
+          throw new Error(tr('Name can only contain Arabic or English letters and spaces.', 'يمكن أن يحتوي الاسم على أحرف عربية أو إنجليزية ومسافات فقط.'));
         }
         if (recipientPhone.isEmpty || !recipientPhone.isValid) {
-          throw new Error('Recipient phone is required.');
+          throw new Error(tr('Recipient phone is required.', 'هاتف المستلم مطلوب.'));
         }
         const addressValidation = validateSyrianAddressHierarchy({ city, district, addressLine1 });
         if (!addressValidation.valid) {
-          throw new Error(addressValidation.error ?? 'Invalid address selection.');
+          throw new Error(addressValidation.error ?? tr('Invalid address selection.', 'اختيار العنوان غير صالح.'));
         }
         // M2-08: the street is optional.
         const payload: CreateOmsOrderInput = {
@@ -267,7 +268,7 @@ export function OmsOrderFormModal({
         return OmsApi.create(payload);
       }
 
-      if (!initial) throw new Error('Order not loaded.');
+      if (!initial) throw new Error(tr('Order not loaded.', 'لم يتم تحميل الطلب.'));
       if (city || district || addressLine1) {
         const addressValidation = validateSyrianAddressHierarchy({
           city: city || initial.city || undefined,
@@ -275,7 +276,7 @@ export function OmsOrderFormModal({
           addressLine1: addressLine1 || initial.addressLine1 || undefined,
         });
         if (!addressValidation.valid) {
-          throw new Error(addressValidation.error ?? 'Invalid address selection.');
+          throw new Error(addressValidation.error ?? tr('Invalid address selection.', 'اختيار العنوان غير صالح.'));
         }
       }
       // M1-07 (D-131): the product list is sent only when it really changed (and only while it is editable);
@@ -290,7 +291,7 @@ export function OmsOrderFormModal({
             // A line that had no price on the order may stay without one; a new line needs its price.
             const hadNoPrice = initial.lines.some((o) => o.productId === l.productId && o.unitPrice == null);
             if (blank ? !hadNoPrice : Number.isNaN(unitPrice) || unitPrice < 0) {
-              throw new Error('Each product line needs a valid price.');
+              throw new Error(tr('Each product line needs a valid price.', 'يحتاج كل بند منتج إلى سعر صالح.'));
             }
             return {
               productId: l.productId,
@@ -298,9 +299,9 @@ export function OmsOrderFormModal({
               ...(blank ? {} : { unitPrice }),
             };
           });
-        if (parsed.length === 0) throw new Error('Add at least one line.');
+        if (parsed.length === 0) throw new Error(tr('Add at least one line.', 'أضف بندًا واحدًا على الأقل.'));
         if (new Set(parsed.map((l) => l.productId)).size !== parsed.length) {
-          throw new Error('Duplicate product line: Each product can only appear once in an order.');
+          throw new Error(tr('Duplicate product line: Each product can only appear once in an order.', 'بند منتج مكرر: يمكن أن يظهر كل منتج مرة واحدة فقط في الطلب.'));
         }
         const key = (rows: Array<{ productId: string; requestedQuantity: number; unitPrice?: number | null }>) =>
           rows.map((l) => `${l.productId}|${l.requestedQuantity}|${l.unitPrice ?? ''}`).sort().join(';');
@@ -317,7 +318,7 @@ export function OmsOrderFormModal({
         !linesLocked && paymentMethod === 'COD' && typedCod !== '' && typedCod !== initialCod
           ? { codAmount: Number(typedCod) }
           : undefined;
-      if (codChange && !(codChange.codAmount > 0)) throw new Error('The COD amount must be above 0.');
+      if (codChange && !(codChange.codAmount > 0)) throw new Error(tr('The COD amount must be above 0.', 'يجب أن يكون مبلغ الدفع عند الاستلام أكبر من 0.'));
       return OmsApi.update(initial.id, {
         recipientName: recipientName.trim() || undefined,
         recipientPhone: recipientPhone.e164 || undefined,
@@ -344,10 +345,10 @@ export function OmsOrderFormModal({
       });
     },
     onSuccess: (order) => {
-      toast.success(mode === 'create' ? 'OMS order created.' : 'OMS order updated.');
+      toast.success(mode === 'create' ? tr('OMS order created.', 'تم إنشاء طلب OMS.') : tr('OMS order updated.', 'تم تحديث طلب OMS.'));
       // D-131.2: a hand-typed COD amount was kept after a product change; tell the admin.
       if ((order as { codKeptManual?: boolean }).codKeptManual) {
-        toast.push('info', 'The COD amount was typed by hand, so it was kept. Check it against the new products.');
+        toast.push('info', tr('The COD amount was typed by hand, so it was kept. Check it against the new products.', 'أُدخل مبلغ الدفع عند الاستلام يدويًا لذا تم الاحتفاظ به. تحقق منه مقابل المنتجات الجديدة.'));
       }
       onSaved(order);
       onClose();
@@ -359,24 +360,24 @@ export function OmsOrderFormModal({
     e.preventDefault();
     setContactSubmitted(true);
     if (!recipientName.trim()) {
-      toast.error('Recipient name is required.');
+      toast.error(tr('Recipient name is required.', 'اسم المستلم مطلوب.'));
       return;
     }
     if (!isValidRecipientName(recipientName)) return;
     if (recipientPhone.isEmpty || !recipientPhone.isValid) {
-      toast.error('Recipient phone is required.');
+      toast.error(tr('Recipient phone is required.', 'هاتف المستلم مطلوب.'));
       return;
     }
     if (mode === 'create' && (!city.trim() || !district.trim() || !addressLine1.trim())) {
-      toast.error('Governorate, City/Region, and Town/Neighborhood are required.');
+      toast.error(tr('Governorate, City/Region, and Town/Neighborhood are required.', 'المحافظة والمدينة/المنطقة والبلدة/الحي مطلوبة.'));
       return;
     }
     if (mode === 'edit' && (!city.trim() || !district.trim() || !addressLine1.trim())) {
-      toast.error('Governorate, City/Region, and Town/Neighborhood are required.');
+      toast.error(tr('Governorate, City/Region, and Town/Neighborhood are required.', 'المحافظة والمدينة/المنطقة والبلدة/الحي مطلوبة.'));
       return;
     }
     if (!paymentMethod) {
-      toast.error('Payment method is required.');
+      toast.error(tr('Payment method is required.', 'طريقة الدفع مطلوبة.'));
       return;
     }
     saveMut.mutate();
@@ -386,13 +387,13 @@ export function OmsOrderFormModal({
     <Modal
       open={open}
       onClose={onClose}
-      title={mode === 'create' ? 'Create OMS Order' : 'Edit OMS Order'}
+      title={mode === 'create' ? tr('Create OMS Order', 'إنشاء طلب OMS') : tr('Edit OMS Order', 'تعديل طلب OMS')}
       widthClass="max-w-4xl"
     >
       <form onSubmit={onSubmit} className="space-y-4">
         {isAdmin ? (
           <Combobox
-            label="Client"
+            label={tr('Client', 'العميل')}
             value={companyId}
             onChange={setCompanyId}
             options={clientOptions}
@@ -401,17 +402,14 @@ export function OmsOrderFormModal({
         ) : null}
 
         {mode === 'create' ? (
-          <p className="rounded-lg border border-border-subtle bg-surface-sunken px-3 py-2 text-xs text-text-body">
-            Order will be submitted as <span className="font-medium">pending approval</span>. Approving
-            generates the warehouse outbound order.
-          </p>
+          <p className="rounded-lg border border-border-subtle bg-surface-sunken px-3 py-2 text-xs text-text-body">{tr('Order will be submitted as ', 'سيُرسل الطلب بحالة ')}<span className="font-medium">{tr('pending approval', 'بانتظار الموافقة')}</span>{tr('. Approving generates the warehouse outbound order.', '. تؤدي الموافقة إلى إنشاء طلب الصادر في المستودع.')}</p>
         ) : null}
 
         {carrierWarning ? (
           <div
             role="alert"
             data-testid="carrier-not-updated-warning"
-            className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-950"
+            className="rounded-lg border border-status-warning-border bg-status-warning-bg px-3 py-2 text-sm text-status-warning-fg"
           >
             <p className="font-medium">{MSG_CARRIER_NOT_UPDATED_EN}</p>
             <p className="mt-1" dir="rtl">
@@ -423,16 +421,10 @@ export function OmsOrderFormModal({
         {mode === 'edit' && initial?.linkedOutboundOrder?.hasCarrierShipment ? (
           <div
             role="status"
-            className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-950"
+            className="rounded-lg border border-status-warning-border bg-status-warning-bg px-3 py-2 text-sm text-status-warning-fg"
           >
-            <p className="font-medium">
-              Carrier shipment already exists — this save updates EMDAD only.
-            </p>
-            <p className="mt-1 text-xs">
-              Babel, Sila, and Sena have no edit API. If the courier must see address, COD, or phone
-              changes, cancel the shipment from the order actions and resend. Delivery Joud can edit
-              via its own API when that path is used.
-            </p>
+            <p className="font-medium">{tr('Carrier shipment already exists — this save updates EMDAD only.', 'شحنة شركة الشحن موجودة بالفعل — هذا الحفظ يحدّث EMDAD فقط.')}</p>
+            <p className="mt-1 text-xs">{tr('Babel, Sila, and Sena have no edit API. If the courier must see address, COD, or phone changes, cancel the shipment from the order actions and resend. Delivery Joud can edit via its own API when that path is used.', 'لا تملك Babel وSila وSena واجهة تعديل. إذا كان يجب أن يرى المندوب تغييرات العنوان أو الدفع عند الاستلام أو الهاتف، فألغِ الشحنة من إجراءات الطلب وأعد إرسالها. يمكن لـ Delivery Joud التعديل عبر واجهتها الخاصة عند استخدام ذلك المسار.')}</p>
             <p className="mt-1 text-xs" dir="rtl">
               الشحنة موجودة عند الناقل — التعديل هنا محلي في إمداد فقط. لو لازم الناقل يشوف التغيير:
               ألغِ الشحنة من إجراءات الطلب وأعد الإرسال.
@@ -442,14 +434,14 @@ export function OmsOrderFormModal({
 
         <div className="grid gap-3 md:grid-cols-2">
           <RecipientNameInput
-            label="Recipient name"
+            label={tr('Recipient name', 'اسم المستلم')}
             value={recipientName}
             onChange={setRecipientName}
             submitted={contactSubmitted}
             required
           />
           <InternationalPhoneInput
-            label="Recipient phone"
+            label={tr('Recipient phone', 'هاتف المستلم')}
             value={recipientPhone}
             onChange={setRecipientPhone}
             submitted={contactSubmitted}
@@ -462,22 +454,22 @@ export function OmsOrderFormModal({
               setDistrict(next.district);
               setAddressLine1(next.addressLine1);
             }}
-            cityLabel="Governorate"
-            districtLabel="City/Region"
-            addressLine1Label="Town/Neighborhood"
-            cityPlaceholder="Select or type governorate…"
-            districtPlaceholder="Select or type city/region…"
-            addressLine1Placeholder="Select or type town/neighborhood…"
+            cityLabel={tr('Governorate', 'المحافظة')}
+            districtLabel={tr('City/Region', 'المدينة/المنطقة')}
+            addressLine1Label={tr('Town/Neighborhood', 'البلدة/الحي')}
+            cityPlaceholder={tr('Select or type governorate…', 'اختر أو اكتب المحافظة…')}
+            districtPlaceholder={tr('Select or type city/region…', 'اختر أو اكتب المدينة/المنطقة…')}
+            addressLine1Placeholder={tr('Select or type town/neighborhood…', 'اختر أو اكتب البلدة/الحي…')}
             cityRequired
             districtRequired
             addressLine1Required
           />
           <div>
             <TextField
-              label="Street / Detailed Address (optional)"
+              label={tr('Street / Detailed Address (optional)', 'الشارع / العنوان التفصيلي (اختياري)')}
               value={addressLine2}
               onChange={(e) => setAddressLine2(e.target.value)}
-              placeholder="Street name, building, floor…"
+              placeholder={tr('Street name, building, floor…', 'اسم الشارع، المبنى، الطابق…')}
             />
             <p className="mt-1 text-xs text-text-muted">
               Add it if you have it / أضفه إن توفر — الشارع، البناء، الطابق
@@ -510,7 +502,7 @@ export function OmsOrderFormModal({
         />
         <div className="grid gap-3 md:grid-cols-2">
           <TextField
-            label="Required ship date"
+            label={tr('Required ship date', 'تاريخ الشحن المطلوب')}
             type="date"
             value={requiredShipDate}
             onChange={(e) => setRequiredShipDate(e.target.value)}
@@ -519,33 +511,33 @@ export function OmsOrderFormModal({
 
         <div className="grid gap-3 md:grid-cols-3">
           <SelectField
-            label="Payment method"
+            label={tr('Payment method', 'طريقة الدفع')}
             value={paymentMethod}
             onChange={(e) => setPaymentMethod(e.target.value as OmsPaymentMethod | '')}
             required
             options={[
               { value: '', label: '—' },
               { value: 'COD', label: 'COD' },
-              { value: 'PREPAID', label: 'Prepaid' },
-              { value: 'CREDIT', label: 'Credit' },
+              { value: 'PREPAID', label: tr('Prepaid', 'مدفوع مسبقًا') },
+              { value: 'CREDIT', label: tr('Credit', 'آجل') },
             ]}
           />
           <TextField
-            label="Shipping fee"
+            label={tr('Shipping fee', 'رسوم الشحن')}
             value={shippingFee}
             onChange={(e) => setShippingFee(e.target.value)}
           />
-          <TextField label="Currency" value={currency} onChange={(e) => setCurrency(e.target.value)} />
+          <TextField label={tr('Currency', 'العملة')} value={currency} onChange={(e) => setCurrency(e.target.value)} />
           <div>
-            <div className="mb-1 text-xs font-medium text-text-body">Subtotal</div>
+            <div className="mb-1 text-xs font-medium text-text-body">{tr('Subtotal', 'المجموع الفرعي')}</div>
             <div className="rounded-lg border border-border bg-surface-sunken px-3 py-2 text-sm text-text-strong">
               {calculatedSubtotal || 0}
-              <span className="ms-2 text-xs text-text-muted">(lines + shipping)</span>
+              <span className="ms-2 text-xs text-text-muted">{tr('(lines + shipping)', '(البنود + الشحن)')}</span>
             </div>
           </div>
         </div>
 
-        <TextField label="Notes" value={notes} onChange={(e) => setNotes(e.target.value)} />
+        <TextField label={tr('Notes', 'ملاحظات')} value={notes} onChange={(e) => setNotes(e.target.value)} />
 
         {mode === 'edit' && linesLocked ? (
           <div className="space-y-2">
@@ -565,24 +557,22 @@ export function OmsOrderFormModal({
           <div className="space-y-2">
             {initial?.codAmountManual ? <CodKeptNotice /> : null}
             <TextField
-              label="COD amount"
+              label={tr('COD amount', 'مبلغ الدفع عند الاستلام')}
               value={codAmountInput}
               onChange={(e) => setCodAmountInput(e.target.value)}
               placeholder={String(linesSum || '')}
             />
-            <p className="text-xs text-text-muted">
-              Follows the products total. Typing a different amount keeps it when the products change.
-            </p>
+            <p className="text-xs text-text-muted">{tr('Follows the products total. Typing a different amount keeps it when the products change.', 'يتبع إجمالي المنتجات. كتابة مبلغ مختلف تبقيه عند تغيّر المنتجات.')}</p>
           </div>
         ) : null}
 
         {mode === 'create' || !linesLocked ? (
           <div className="space-y-2">
-            <div className="text-sm font-medium text-text-strong">Order lines</div>
+            <div className="text-sm font-medium text-text-strong">{tr('Order lines', 'بنود الطلب')}</div>
             {lines.map((line, idx) => (
               <div key={idx} className="grid gap-2 md:grid-cols-[1fr_100px_120px_auto]">
                 <Combobox
-                  label={idx === 0 ? 'Product' : undefined}
+                  label={idx === 0 ? tr('Product', 'المنتج') : undefined}
                   value={line.productId}
                   onChange={(v) =>
                     setLines((prev) =>
@@ -590,10 +580,10 @@ export function OmsOrderFormModal({
                     )
                   }
                   options={productOptions}
-                  placeholder="Pick product…"
+                  placeholder={tr('Pick product…', 'اختر منتجًا…')}
                 />
                 <TextField
-                  label={idx === 0 ? 'Qty' : undefined}
+                  label={idx === 0 ? tr('Qty', 'الكمية') : undefined}
                   value={line.requestedQuantity}
                   onChange={(e) =>
                     setLines((prev) =>
@@ -604,7 +594,7 @@ export function OmsOrderFormModal({
                   }
                 />
                 <TextField
-                  label={idx === 0 ? 'Price' : undefined}
+                  label={idx === 0 ? tr('Price', 'السعر') : undefined}
                   value={line.unitPrice}
                   onChange={(e) =>
                     setLines((prev) =>
@@ -622,9 +612,7 @@ export function OmsOrderFormModal({
                     variant="danger"
                     onClick={() => setLines((prev) => prev.filter((_, i) => i !== idx))}
                     disabled={lines.length <= 1}
-                  >
-                    Remove
-                  </Button>
+                  >{tr('Remove', 'إزالة')}</Button>
                 </div>
               </div>
             ))}
@@ -632,19 +620,15 @@ export function OmsOrderFormModal({
               type="button"
               variant="secondary"
               onClick={() => setLines((prev) => [...prev, emptyLine()])}
-            >
-              + Add line
-            </Button>
+            >{tr('+ Add line', '+ إضافة بند')}</Button>
           </div>
         ) : null}
 
 
         <div className="flex justify-end gap-2 border-t border-border-subtle pt-4">
-          <Button type="button" variant="danger" onClick={onClose}>
-            Cancel
-          </Button>
+          <Button type="button" variant="danger" onClick={onClose}>{tr('Cancel', 'إلغاء')}</Button>
           <Button type="submit" loading={saveMut.isPending}>
-            {mode === 'create' ? 'Submit for approval' : 'Save changes'}
+            {mode === 'create' ? tr('Submit for approval', 'إرسال للموافقة') : tr('Save changes', 'حفظ التغييرات')}
           </Button>
         </div>
       </form>

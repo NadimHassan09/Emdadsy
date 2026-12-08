@@ -200,18 +200,14 @@ export function NotificationsPage(): ReactElement {
         }
       />
 
-      <div className="flex flex-wrap gap-1.5" role="tablist" aria-label={t('Notifications')}>
+      <div className="ed-tabs self-start" role="tablist" aria-label={t('Notifications')}>
         {(['all', 'unread', 'read'] as const).map((mode) => (
           <button
             key={mode}
             type="button"
             role="tab"
             aria-selected={filter === mode}
-            className={`min-h-8 rounded-full px-3 py-1 text-xs font-semibold transition ${
-              filter === mode
-                ? 'bg-cta text-white'
-                : 'bg-surface-sunken text-text-body hover:bg-surface-hover'
-            }`}
+            className="ed-tab"
             onClick={() => setFilter(mode)}
           >
             {t(mode === 'all' ? 'All' : mode === 'unread' ? 'Unread' : 'Read')}
@@ -253,7 +249,7 @@ export function NotificationsPage(): ReactElement {
             {grouped.map(([bucket, items]) => (
               <div key={bucket}>
                 <div className="bg-[var(--surface-raised)] px-3.5 py-1.5">
-                  <p className="text-[10px] font-bold uppercase tracking-[0.08em] text-[var(--text-muted)]">
+                  <p className="text-xs font-semibold text-[var(--text-muted)]">
                     {bucket}
                   </p>
                 </div>

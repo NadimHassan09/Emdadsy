@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 
 import { CompaniesApi } from '../api/companies';
@@ -13,15 +13,11 @@ import {
   type DocumentType,
 } from '../api/documents';
 import { Alert } from '@ds';
+import { Button as DsButton, Field, FilterBar, Input, RowMenu, Select, Sheet, StatusPill, type FilterChip } from '@ds5';
 import { AdminListPageShell } from '../components/AdminListPageShell';
 import { Button } from '../components/Button';
 import { Column, DataTable } from '../components/DataTable';
 import { EditDocumentSlotModal } from '../components/documents/EditDocumentSlotModal';
-import { FilterPanel } from '../components/FilterPanel';
-import { RowActionsMenu } from '../components/RowActionsMenu';
-import { Combobox } from '../components/Combobox';
-import { SelectField } from '../components/SelectField';
-import { TextField } from '../components/TextField';
 import { useToast } from '../components/ToastProvider';
 import { QK } from '../constants/query-keys';
 import { useFilters } from '../hooks/useFilters';
@@ -29,8 +25,8 @@ import {
   CHUNK_SIZE_STANDARD,
   useChunkedServerPagination,
 } from '../hooks/useChunkedServerPagination';
-import { companyFilterComboboxOptions } from '../lib/company-filter-options';
 import { useWmsTranslation } from '../lib/ui-i18n';
+import { useDebounced } from '../lib/useDebounced';
 
 type ContractFilters = {
   search: string;
@@ -74,10 +70,10 @@ function generationStatusLabel(
   return t(['Not generated', 'لم يُنشأ']);
 }
 
-function generationStatusClass(status: ContractGenerationStatus): string {
-  if (status === 'complete') return 'bg-status-success-bg text-status-success-fg';
-  if (status === 'partial') return 'bg-status-warning-bg text-status-warning-fg';
-  return 'bg-surface-card-muted text-text-body';
+function generationStatusTone(status: ContractGenerationStatus) {
+  if (status === 'complete') return 'success' as const;
+  if (status === 'partial') return 'warning' as const;
+  return 'neutral' as const;
 }
 
 export function ContractsPage() {
@@ -103,8 +99,15 @@ export function ContractsPage() {
     [],
   );
 
-  const { draftFilters, appliedFilters, setDraft, applyFilters, resetFilters } =
+  const { draftFilters, appliedFilters, setDraft, applyPatch, resetFilters } =
     useFilters(initialFilters);
+  const [moreOpen, setMoreOpen] = useState(false);
+  // v5: filters apply on change; the typed search is debounced.
+  const debouncedSearch = useDebounced(draftFilters.search, 350);
+  useEffect(() => {
+    if (debouncedSearch !== draftFilters.search || debouncedSearch === appliedFilters.search) return;
+    applyPatch({});
+  }, [debouncedSearch, draftFilters.search, appliedFilters.search, applyPatch]);
 
   const listParams = useMemo(
     () => ({
@@ -141,11 +144,6 @@ export function ContractsPage() {
     staleTime: 10 * 60_000,
   });
 
-  const clientFilterOptions = useMemo(
-    () => companyFilterComboboxOptions(companies.data, t(['All clients', 'كل العملاء'])),
-    [companies.data, isArabic],
-  );
-
   const pageTitle =
     routeKind === 'grn'
       ? t(['Goods receipt notes (GRN)', 'سندات استلام البضاعة (GRN)'])
@@ -155,17 +153,6 @@ export function ContractsPage() {
     routeKind === 'grn'
       ? t(['No GRN slots match the filters.', 'لا توجد GRN مطابقة للفلاتر.'])
       : t(['No delivery note slots match the filters.', 'لا توجد سندات تسليم مطابقة للفلاتر.']);
-
-  const filterDescription =
-    routeKind === 'grn'
-      ? t([
-          'Find GRN slots by order, client, or generation status. Create or open English and Arabic PDFs here.',
-          'ابحث عن GRN حسب الطلب أو العميل أو حالة الإنشاء. أنشئ أو افتح PDF بالإنجليزية والعربية من هنا.',
-        ])
-      : t([
-          'Find delivery note slots by order, client, or generation status. Create or open English and Arabic PDFs here.',
-          'ابحث عن سندات التسليم حسب الطلب أو العميل أو حالة الإنشاء. أنشئ أو افتح PDF بالإنجليزية والعربية من هنا.',
-        ]);
 
   async function handleLangAction(row: ContractCatalogRow, lang: DocumentLang) {
     const key = `${row.slotKey}:${lang}`;
@@ -210,11 +197,7 @@ export function ContractsPage() {
       {
         header: t(['Status', 'الحالة']),
         accessor: (row) => (
-          <span
-            className={`inline-flex rounded-full px-2 py-0.5 text-xs font-medium ${generationStatusClass(row.generationStatus)}`}
-          >
-            {generationStatusLabel(row.generationStatus, t)}
-          </span>
+          <StatusPill tone={generationStatusTone(row.generationStatus)}>{generationStatusLabel(row.generationStatus, t)}</StatusPill>
         ),
         width: '120px',
       },
@@ -253,7 +236,7 @@ export function ContractsPage() {
           return (
             <Button
               type="button"
-              variant={existing ? 'secondary' : 'primary'}
+              variant="secondary"
               size="sm"
               loading={busyKey === key}
               onClick={(event) => {
@@ -276,7 +259,7 @@ export function ContractsPage() {
           return (
             <Button
               type="button"
-              variant={existing ? 'secondary' : 'primary'}
+              variant="secondary"
               size="sm"
               loading={busyKey === key}
               onClick={(event) => {
@@ -294,8 +277,8 @@ export function ContractsPage() {
       {
         header: t(['Actions', 'إجراءات']),
         accessor: (row) => (
-          <RowActionsMenu
-            ariaLabel={t(['Open actions', 'فتح الإجراءات'])}
+          <RowMenu
+            label={t(['Open actions', 'فتح الإجراءات'])}
             items={[
               {
                 key: 'edit',
@@ -312,8 +295,45 @@ export function ContractsPage() {
     [busyKey, isArabic],
   );
 
+  const clientRows = companies.data ?? [];
+  const generationOptions = [
+    { value: 'pending', label: t(['Needs generation', 'يحتاج إنشاء']) },
+    { value: 'generated', label: t(['Has PDF', 'يوجد PDF']) },
+    { value: 'complete', label: t(['Both languages', 'اللغتان']) },
+  ];
+  const languageOptions = [
+    { value: 'en', label: 'English' },
+    { value: 'ar', label: t(['Arabic', 'العربية']) },
+  ];
+  const filterFields: { key: keyof ContractFilters; label: string; display?: (v: string) => string }[] = [
+    { key: 'search', label: t(['Contract / order #', 'رقم العقد / الطلب']) },
+    { key: 'companyId', label: t(['Client', 'العميل']), display: (v) => clientRows.find((c) => c.id === v)?.name ?? v },
+    { key: 'generationStatus', label: t(['Generation', 'حالة الإنشاء']), display: (v) => generationOptions.find((o) => o.value === v)?.label ?? v },
+    { key: 'language', label: t(['Language', 'اللغة']), display: (v) => languageOptions.find((o) => o.value === v)?.label ?? v },
+    { key: 'createdFrom', label: t(['Completed from', 'تاريخ الإكمال من']) },
+    { key: 'createdTo', label: t(['Completed to', 'تاريخ الإكمال إلى']) },
+  ];
+  const chips: FilterChip[] = filterFields
+    .filter((f) => String(appliedFilters[f.key]).trim())
+    .map((f) => ({
+      key: f.key,
+      label: f.label,
+      value: f.display ? f.display(appliedFilters[f.key]) : appliedFilters[f.key],
+      onRemove: () => applyPatch({ [f.key]: '' }),
+    }));
+  const moreCount = [appliedFilters.language, appliedFilters.createdFrom, appliedFilters.createdTo].filter((v) => String(v).trim()).length;
+
   return (
-    <AdminListPageShell icon="fa-file-contract" title={pageTitle} isArabic={isArabic}>
+    <AdminListPageShell
+      icon="fa-file-contract"
+      title={pageTitle}
+      subtitle={
+        routeKind === 'grn'
+          ? t(['Create or open English and Arabic GRN PDFs.', 'أنشئ أو افتح PDF سندات الاستلام بالإنجليزية والعربية.'])
+          : t(['Create or open English and Arabic delivery note PDFs.', 'أنشئ أو افتح PDF سندات التسليم بالإنجليزية والعربية.'])
+      }
+      isArabic={isArabic}
+    >
       {pagination.isError && (
         <Alert
           variant="error"
@@ -331,77 +351,70 @@ export function ContractsPage() {
         </Alert>
       )}
 
-      <FilterPanel
-        title={t(['Contract filters', 'فلاتر العقود'])}
-        description={filterDescription}
-        onApply={applyFilters}
-        onReset={resetFilters}
-        loading={pagination.isFetching}
-        applyLabel={t(['Apply filters', 'تطبيق الفلاتر'])}
-        resetLabel={t(['Reset filters', 'إعادة تعيين الفلاتر'])}
-        compact={
-          <TextField
-            label={t(['Contract / order #', 'رقم العقد / الطلب'])}
-            value={draftFilters.search}
-            onChange={(event) => setDraft({ search: event.target.value })}
-            placeholder={t(['Search contract or order…', 'ابحث عن عقد أو طلب…'])}
-            className="font-mono"
-          />
+      <FilterBar
+        search={{
+          value: draftFilters.search,
+          onChange: (v) => setDraft({ search: v }),
+          placeholder: t(['Search contract or order…', 'ابحث عن عقد أو طلب…']),
+          label: t(['Contract / order #', 'رقم العقد / الطلب']),
+        }}
+        quick={
+          <>
+            <Select aria-label={t(['Client', 'العميل'])} value={draftFilters.companyId} onChange={(e) => applyPatch({ companyId: e.target.value })}>
+              <option value="">{t(['All clients', 'كل العملاء'])}</option>
+              {clientRows.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                </option>
+              ))}
+            </Select>
+            <Select aria-label={t(['Generation', 'حالة الإنشاء'])} value={draftFilters.generationStatus} onChange={(e) => applyPatch({ generationStatus: e.target.value })}>
+              <option value="">{t(['All statuses', 'كل الحالات'])}</option>
+              {generationOptions.map((o) => (
+                <option key={o.value} value={o.value}>
+                  {o.label}
+                </option>
+              ))}
+            </Select>
+          </>
         }
-        activeCount={[appliedFilters.search, appliedFilters.companyId, appliedFilters.generationStatus, appliedFilters.language, appliedFilters.createdFrom, appliedFilters.createdTo].filter((v) => String(v).trim()).length}
-        advancedLabel={t(['Advanced Filtering', 'تصفية متقدمة'])}
-        collapseLabel={t(['Collapsed', 'إخفاء'])}
+        moreLabel={t(['More filters', 'فلاتر أخرى'])}
+        moreCount={moreCount}
+        onMore={() => setMoreOpen(true)}
+        chips={chips}
+        resetLabel={t(['Reset filters', 'إعادة تعيين الفلاتر'])}
+        onResetAll={resetFilters}
+        removeLabel={(l) => (isArabic ? `إزالة فلتر ${l}` : `Remove ${l} filter`)}
+      />
+
+      <Sheet
+        open={moreOpen}
+        title={t(['More filters', 'فلاتر أخرى'])}
+        onClose={() => setMoreOpen(false)}
+        closeLabel={t(['Close', 'إغلاق'])}
+        footer={
+          <DsButton variant="primary" onClick={() => setMoreOpen(false)}>
+            {t(['Done', 'تم'])}
+          </DsButton>
+        }
       >
-        <TextField
-          label={t(['Contract / order #', 'رقم العقد / الطلب'])}
-          value={draftFilters.search}
-          onChange={(event) => setDraft({ search: event.target.value })}
-          placeholder={t(['Search contract or order…', 'ابحث عن عقد أو طلب…'])}
-          className="font-mono"
-        />
-        <Combobox
-          label={t(['Client', 'العميل'])}
-          value={draftFilters.companyId}
-          onChange={(value) => setDraft({ companyId: value })}
-          options={clientFilterOptions}
-          placeholder={t(['All clients', 'كل العملاء'])}
-        />
-        <SelectField
-          label={t(['Generation', 'حالة الإنشاء'])}
-          name="contractGenerationFilter"
-          value={draftFilters.generationStatus}
-          onChange={(event) => setDraft({ generationStatus: event.target.value })}
-          options={[
-            { value: '', label: t(['All statuses', 'كل الحالات']) },
-            { value: 'pending', label: t(['Needs generation', 'يحتاج إنشاء']) },
-            { value: 'generated', label: t(['Has PDF', 'يوجد PDF']) },
-            { value: 'complete', label: t(['Both languages', 'اللغتان']) },
-          ]}
-        />
-        <SelectField
-          label={t(['Language', 'اللغة'])}
-          name="contractLanguageFilter"
-          value={draftFilters.language}
-          onChange={(event) => setDraft({ language: event.target.value })}
-          options={[
-            { value: '', label: t(['All languages', 'كل اللغات']) },
-            { value: 'en', label: t(['English', 'English']) },
-            { value: 'ar', label: t(['Arabic', 'العربية']) },
-          ]}
-        />
-        <TextField
-          label={t(['Completed from', 'تاريخ الإكمال من'])}
-          type="date"
-          value={draftFilters.createdFrom}
-          onChange={(event) => setDraft({ createdFrom: event.target.value })}
-        />
-        <TextField
-          label={t(['Completed to', 'تاريخ الإكمال إلى'])}
-          type="date"
-          value={draftFilters.createdTo}
-          onChange={(event) => setDraft({ createdTo: event.target.value })}
-        />
-      </FilterPanel>
+        <Field label={t(['Language', 'اللغة'])} htmlFor="contract-filter-language">
+          <Select id="contract-filter-language" value={draftFilters.language} onChange={(e) => applyPatch({ language: e.target.value })}>
+            <option value="">{t(['All languages', 'كل اللغات'])}</option>
+            {languageOptions.map((o) => (
+              <option key={o.value} value={o.value}>
+                {o.label}
+              </option>
+            ))}
+          </Select>
+        </Field>
+        <Field label={t(['Completed from', 'تاريخ الإكمال من'])} htmlFor="contract-filter-from">
+          <Input id="contract-filter-from" type="date" value={draftFilters.createdFrom} onChange={(e) => applyPatch({ createdFrom: e.target.value })} />
+        </Field>
+        <Field label={t(['Completed to', 'تاريخ الإكمال إلى'])} htmlFor="contract-filter-to">
+          <Input id="contract-filter-to" type="date" value={draftFilters.createdTo} onChange={(e) => applyPatch({ createdTo: e.target.value })} />
+        </Field>
+      </Sheet>
 
       <DataTable
         columns={columns}

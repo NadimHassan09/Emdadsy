@@ -4,9 +4,8 @@ import { FormEvent, useEffect, useMemo, useState } from 'react';
 import { type AddAdjustmentLineInput } from '../../api/adjustments';
 import { InventoryApi, type StockRow } from '../../api/inventory';
 import { ProductsApi, type ProductListQuery } from '../../api/products';
-import { BarcodeScanIcon } from '../BarcodeScanIcon';
 import { BarcodeScanModal } from '../BarcodeScanModal';
-import { Button } from '../Button';
+import { Button } from '@ds5';
 import { Combobox } from '../Combobox';
 import { SelectField } from '../SelectField';
 import { TextField } from '../TextField';
@@ -260,11 +259,11 @@ export function AddAdjustmentLineForm({
   };
 
   return (
-    <div className="space-y-3 rounded-md border border-border bg-surface-card p-3 shadow-sm">
-      <form onSubmit={submit} className="space-y-3">
-        <div className="text-xs font-semibold uppercase tracking-wide text-text-muted">
-          {t('Add line', 'إضافة بند')}
-        </div>
+    <section className="ed-card">
+      <div className="ed-card-head">
+        <h3 className="ed-card-title">{t('Add line', 'إضافة بند')}</h3>
+      </div>
+      <form onSubmit={submit} className="ed-card-body space-y-3">
         <div className="grid w-full grid-cols-1 items-end gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(8.75rem,11rem)_auto]">
           <TextField
             label={t('Search', 'بحث')}
@@ -283,13 +282,13 @@ export function AddAdjustmentLineForm({
           />
           <Button
             type="button"
-            variant="secondary"
-            className="h-[34px] w-full shrink-0 px-2.5 sm:w-auto"
+            icon="qr"
+            tone="info"
             title={t('Scan a barcode with the device camera', 'امسح باركود باستخدام كاميرا الجهاز')}
             aria-label={t('Scan barcode', 'مسح الباركود')}
             onClick={() => setScanOpen(true)}
           >
-            <BarcodeScanIcon className="h-5 w-5" />
+            {t('Barcode', 'الباركود')}
           </Button>
         </div>
         <div className="grid gap-2 md:grid-cols-2">
@@ -393,12 +392,7 @@ export function AddAdjustmentLineForm({
           value={qtyAfter}
           onChange={(e) => setQtyAfter(e.target.value)}
         />
-        <Button
-          type="submit"
-          variant="brand"
-          size="sm"
-          loading={loading}
-        >
+        <Button type="submit" icon="plus" tone="success" disabled={loading}>
           {t('Add line', 'إضافة بند')}
         </Button>
       </form>
@@ -413,6 +407,6 @@ export function AddAdjustmentLineForm({
         }}
         onCameraError={(msg) => toast.error(msg)}
       />
-    </div>
+    </section>
   );
 }

@@ -1,8 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { FormEvent, useEffect, useMemo, useState, type ReactElement } from 'react';
+import { FormEvent, useEffect, useMemo, useState, type ReactElement, type ReactNode } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 
-import { Alert, Button, Textarea } from '@ds';
+import { Alert, Button, Field, IconButton, Icon, Page, PageHead, StatusPill, type IconName } from '@ds5';
 
 import { CompaniesApi } from '../../api/companies';
 import { CreateInboundOrderInput, InboundApi } from '../../api/inbound';
@@ -94,11 +94,17 @@ function tLabel(label: string, ar: boolean): string {
   return map[label] ?? label;
 }
 
-function SectionHeading({ title }: { title: string }): ReactElement {
+function FormCard({ title, sub, children }: { title: string; sub?: string; children: ReactNode }): ReactElement {
   return (
-    <h2 className="text-[11px] font-bold uppercase tracking-[0.1em] text-brand-600 dark:text-brand-400">
-      {title}
-    </h2>
+    <section className="ed-card">
+      <div className="ed-card-head">
+        <div>
+          <h2 className="ed-card-title">{title}</h2>
+          {sub ? <p className="ed-card-sub">{sub}</p> : null}
+        </div>
+      </div>
+      <div className="ed-card-body ed-stack">{children}</div>
+    </section>
   );
 }
 
@@ -119,22 +125,13 @@ function AllocationBadge({
   label: string;
 }) {
   return (
-    <div
-      className={[
-        'inline-flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs font-semibold tabular-nums',
-        complete
-          ? 'bg-brand-50 text-brand-800'
-          : 'bg-status-warning-bg text-status-warning-fg',
-      ].join(' ')}
-    >
-      <i
-        className={`fa-solid text-[10px] ${complete ? 'fa-check text-brand-600' : 'fa-triangle-exclamation'}`}
-        aria-hidden
-      />
-      {allocated.toLocaleString(undefined, { maximumFractionDigits: 4 })}
-      {' / '}
-      {expected.toLocaleString(undefined, { maximumFractionDigits: 4 })} {label}
-    </div>
+    <StatusPill tone={complete ? 'success' : 'warning'}>
+      <span className="ed-num">
+        {allocated.toLocaleString(undefined, { maximumFractionDigits: 4 })}
+        {' / '}
+        {expected.toLocaleString(undefined, { maximumFractionDigits: 4 })} {label}
+      </span>
+    </StatusPill>
   );
 }
 
@@ -147,53 +144,26 @@ function ModeOption({
 }: {
   selected: boolean;
   onSelect: () => void;
-  icon: string;
+  icon: IconName;
   title: string;
   bullets: string[];
 }): ReactElement {
   return (
-    <button
-      type="button"
-      onClick={onSelect}
-      className={[
-        'rounded-2xl border-2 p-5 text-start transition',
-        selected
-          ? 'border-brand-500 bg-brand-50 shadow-sm dark:bg-brand-950/40'
-          : 'border-border bg-surface-card hover:border-border-strong',
-      ].join(' ')}
-    >
-      <div className="flex items-start gap-3.5">
-        <span
-          className={[
-            'mt-1 flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-full border-2',
-            selected ? 'border-brand-600' : 'border-border-strong',
-          ].join(' ')}
-          aria-hidden
-        >
-          {selected ? <span className="h-2.5 w-2.5 rounded-full bg-brand-600" /> : null}
+    <button type="button" className="ed-statcard" data-tone="success" aria-pressed={selected} onClick={onSelect}>
+      <span className="ed-statcard-top">
+        <span className="ed-statcard-label ed-cell-main">{title}</span>
+        <span className="ed-statcard-icon">
+          <Icon name={icon} />
         </span>
-        <div className="min-w-0 flex-1 space-y-2">
-          <div className="flex flex-wrap items-center gap-2.5">
-            <span
-              className={[
-                'flex h-10 w-10 items-center justify-center rounded-full',
-                selected ? 'bg-brand-100 text-brand-700' : 'bg-surface-sunken text-text-muted',
-              ].join(' ')}
-            >
-              <i className={`fa-solid ${icon}`} aria-hidden />
-            </span>
-            <span className="text-[15px] font-semibold text-text-strong">{title}</span>
-          </div>
-          <ul className="space-y-2 text-sm text-text-body">
-            {bullets.map((b) => (
-              <li key={b} className="flex items-start gap-2">
-                <i className="fa-solid fa-check mt-0.5 text-brand-600" aria-hidden />
-                <span>{b}</span>
-              </li>
-            ))}
-          </ul>
-        </div>
-      </div>
+      </span>
+      <ul className="ed-rows">
+        {bullets.map((b) => (
+          <li key={b} style={{ justifyContent: 'flex-start', whiteSpace: 'normal' }}>
+            <Icon name="check" />
+            <span>{b}</span>
+          </li>
+        ))}
+      </ul>
     </button>
   );
 }
@@ -417,37 +387,26 @@ export function InboundCreatePage() {
   const loading = saveMut.isPending;
 
   return (
-    <div className="mx-auto max-w-4xl space-y-8 animate-enter pb-10">
-      <div className="space-y-3">
-        <nav aria-label="Breadcrumb">
-          <Link
-            to="/orders/inbound"
-            className="inline-flex items-center gap-1.5 text-sm font-medium text-brand-700 no-underline hover:text-brand-800 hover:underline"
-          >
-            <i className="fa-solid fa-arrow-left rtl:rotate-180 text-xs" aria-hidden="true" />
-            {t('Back to inbound orders')}
-          </Link>
-        </nav>
-        <header className="space-y-1">
-          <h1 className="text-2xl font-bold tracking-tight text-text-strong">
-            {isEdit ? t('Edit inbound plan') : t('New inbound order')}
-          </h1>
-          <p className="text-sm text-text-muted">
-            {isEdit ? t('Plan everything before execution.') : t('Create a warehouse receipt request')}
-          </p>
-        </header>
-      </div>
+    <div className="mx-auto w-full max-w-4xl pb-10">
+    <Page>
+      <nav aria-label="Breadcrumb">
+        <Link to="/orders/inbound" className="ed-back">
+          <Icon name="chevron-left" />
+          {t('Back to inbound orders')}
+        </Link>
+      </nav>
+      <PageHead
+        title={isEdit ? t('Edit inbound plan') : t('New inbound order')}
+        subtitle={isEdit ? t('Plan everything before execution.') : t('Create a warehouse receipt request')}
+      />
 
-      <form id="inbound-plan-form" onSubmit={onSubmit} className="space-y-10">
-        <section className="space-y-3">
-          <p className="text-[11px] font-bold uppercase tracking-[0.08em] text-text-muted">
-            {t('Execution mode')}
-          </p>
+      <form id="inbound-plan-form" onSubmit={onSubmit} className="ed-stack">
+        <FormCard title={t('Execution mode')}>
           <div className="grid gap-4 md:grid-cols-2">
             <ModeOption
               selected={mode === 'admin'}
               onSelect={() => setMode('admin')}
-              icon="fa-user"
+              icon="user"
               title={t('Execute by Admin')}
               bullets={[
                 t('I will do the warehouse work myself, then Approve and complete each stage.'),
@@ -458,7 +417,7 @@ export function InboundCreatePage() {
             <ModeOption
               selected={mode === 'workers'}
               onSelect={() => setMode('workers')}
-              icon="fa-users"
+              icon="users"
               title={t('Execute by Workers')}
               bullets={[
                 t('Release to workers after the plan is ready. Workers execute Tasks.'),
@@ -467,11 +426,10 @@ export function InboundCreatePage() {
               ]}
             />
           </div>
-        </section>
+        </FormCard>
 
         {/* General information */}
-        <section className="space-y-5">
-          <SectionHeading title={t('General information')} />
+        <FormCard title={t('General information')}>
           <div className="grid gap-5 md:grid-cols-2">
             <Combobox
               label={t('Client')}
@@ -492,34 +450,34 @@ export function InboundCreatePage() {
               onChange={(e) => setArrival(e.target.value)}
             />
           </div>
-          <div>
-            <Textarea
-              label={t('Notes')}
+          <Field label={t('Notes')} htmlFor="inbound-plan-notes">
+            <textarea
+              id="inbound-plan-notes"
+              className="ed-textarea"
               value={notes}
               onChange={(e) => setNotes(e.target.value.slice(0, NOTES_MAX))}
               rows={4}
               maxLength={NOTES_MAX}
               placeholder={t('Add any notes about this inbound order…')}
             />
-            <p className="mt-1.5 text-end text-xs tabular-nums text-text-muted">
+            <span className="ed-help ed-num text-end">
               {notes.length} / {NOTES_MAX}
-            </p>
-          </div>
-        </section>
+            </span>
+          </Field>
+        </FormCard>
 
         {/* Products */}
-        <section className="space-y-4">
-          <SectionHeading title={t('Products')} />
+        <FormCard title={t('Products')}>
 
           <div className="space-y-3">
-            <div className="hidden gap-3 px-0.5 sm:grid sm:grid-cols-[minmax(0,1fr)_140px_40px]">
-              <span className="text-[10px] font-bold uppercase tracking-[0.08em] text-text-muted">
+            <div className="ed-line-row max-sm:!hidden">
+              <span className="ed-label">
                 {t('Product')}
                 <span aria-hidden="true" className="ms-0.5 text-danger-600">
                   *
                 </span>
               </span>
-              <span className="text-[10px] font-bold uppercase tracking-[0.08em] text-text-muted">
+              <span className="ed-label">
                 {t('Quantity')}
                 <span aria-hidden="true" className="ms-0.5 text-danger-600">
                   *
@@ -533,7 +491,7 @@ export function InboundCreatePage() {
               return (
                 <div
                   key={line.key}
-                  className="grid grid-cols-1 items-start gap-3 sm:grid-cols-[minmax(0,1fr)_140px_40px]"
+                  className="ed-line-row"
                 >
                   <div className="min-w-0">
                     <Combobox
@@ -597,25 +555,24 @@ export function InboundCreatePage() {
                     disabled={!line.productId}
                     placeholder={line.productId ? t('Enter Qty') : t('Select a product first')}
                   />
-                  <button
-                    type="button"
-                    aria-label={t('Remove')}
+                  <IconButton
+                    icon="trash"
+                    outline
+                    label={t('Remove')}
                     disabled={lines.length <= 1}
                     onClick={() => setLines((prev) => prev.filter((l) => l.key !== line.key))}
-                    className="mt-0.5 inline-flex h-10 w-10 items-center justify-center rounded-lg border border-border-strong text-text-muted transition hover:border-status-danger-border hover:bg-status-danger-bg hover:text-status-danger-fg disabled:cursor-not-allowed disabled:opacity-40"
-                  >
-                    <i className="fa-solid fa-trash-can text-sm" aria-hidden />
-                  </button>
+                  />
                 </div>
               );
             })}
 
-            <div className="grid grid-cols-1 items-start gap-3 sm:grid-cols-[minmax(0,1fr)_140px_40px]">
+            <div className="ed-line-row">
               <div className="hidden sm:block" />
               <div className="hidden sm:block" />
-              <button
-                type="button"
-                aria-label={t('+ Add line')}
+              <IconButton
+                icon="plus"
+                outline
+                label={t('+ Add line')}
                 disabled={!canAddLine}
                 title={
                   !canAddLine && activeProducts.length > 0
@@ -623,25 +580,21 @@ export function InboundCreatePage() {
                     : t('+ Add line')
                 }
                 onClick={addLine}
-                className="inline-flex h-10 w-10 items-center justify-center justify-self-start rounded-lg border border-border-strong bg-surface-card text-text-muted transition hover:border-brand-400 hover:bg-brand-50 hover:text-brand-700 disabled:cursor-not-allowed disabled:opacity-40 sm:justify-self-auto"
-              >
-                <i className="fa-solid fa-plus text-sm" aria-hidden />
-              </button>
+              />
             </div>
 
-            <p className="text-sm text-text-muted">
+            <p className="ed-summary-line">
               {t('Total items:')}{' '}
-              <span className="font-semibold tabular-nums text-text-strong">
+              <span className="ed-strong ed-num">
                 {totalItems.toLocaleString(undefined, { maximumFractionDigits: 4 })}
               </span>
             </p>
           </div>
-        </section>
+        </FormCard>
 
         {mode === 'admin' ? (
           <>
-            <section className="space-y-5">
-              <SectionHeading title={t('Receiving dock')} />
+            <FormCard title={t('Receiving dock')}>
               {warehouses.length > 1 ? (
                 <Combobox
                   label={t('Warehouse')}
@@ -664,17 +617,16 @@ export function InboundCreatePage() {
                   dropdownInFlow
                 />
               ) : (
-                <Alert variant="warning" title="Set a default warehouse first." />
+                <Alert tone="warning" title="Set a default warehouse first." />
               )}
               <p className="text-sm text-text-muted">
                 {t(
                   'This is where the shipment will arrive. All items will be received at this dock first.',
                 )}
               </p>
-            </section>
+            </FormCard>
 
-            <section className="space-y-5">
-              <SectionHeading title={t('Putaway plan (where to store items)')} />
+            <FormCard title={t('Putaway plan (where to store items)')}>
               <p className="text-sm text-text-muted">
                 {t(
                   'Distribute quantities across one or more storage locations. Total allocated quantity must equal the expected quantity for each product.',
@@ -723,7 +675,7 @@ export function InboundCreatePage() {
                           {line.putaway.map((row) => (
                             <div
                               key={row.key}
-                              className="grid grid-cols-1 items-start gap-3 sm:grid-cols-[minmax(0,1fr)_140px_40px]"
+                              className="ed-line-row"
                             >
                               {effectiveWarehouseId ? (
                                 <StorageLocationPicker
@@ -775,11 +727,11 @@ export function InboundCreatePage() {
                                 }
                                 placeholder={t('Enter Qty')}
                               />
-                              <button
-                                type="button"
-                                className="mt-0.5 inline-flex h-10 w-10 items-center justify-center rounded-lg border border-border-strong text-text-muted transition hover:border-status-danger-border hover:bg-status-danger-bg hover:text-status-danger-fg disabled:cursor-not-allowed disabled:opacity-40"
+                              <IconButton
+                                icon="trash"
+                                outline
                                 disabled={line.putaway.length <= 1}
-                                aria-label={t('Remove')}
+                                label={t('Remove')}
                                 onClick={() =>
                                   setLines((prev) =>
                                     prev.map((l) =>
@@ -792,18 +744,16 @@ export function InboundCreatePage() {
                                     ),
                                   )
                                 }
-                              >
-                                <i className="fa-solid fa-trash-can text-sm" aria-hidden />
-                              </button>
+                              />
                             </div>
                           ))}
-                          <div className="grid grid-cols-1 items-start gap-3 sm:grid-cols-[minmax(0,1fr)_140px_40px]">
+                          <div className="ed-line-row">
                             <div className="hidden sm:block" aria-hidden />
                             <div className="hidden sm:block" aria-hidden />
-                            <button
-                              type="button"
-                              className="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-border-strong text-text-muted transition hover:border-brand-400 hover:bg-brand-50 hover:text-brand-700"
-                              aria-label={t('Add location')}
+                            <IconButton
+                              icon="plus"
+                              outline
+                              label={t('Add location')}
                               title={t('Add location')}
                               onClick={() =>
                                 setLines((prev) =>
@@ -820,9 +770,7 @@ export function InboundCreatePage() {
                                   ),
                                 )
                               }
-                            >
-                              <i className="fa-solid fa-plus text-sm" aria-hidden />
-                            </button>
+                            />
                           </div>
                         </div>
                       </div>
@@ -830,7 +778,7 @@ export function InboundCreatePage() {
                   })}
                 </div>
               )}
-            </section>
+            </FormCard>
           </>
         ) : null}
 
@@ -841,20 +789,16 @@ export function InboundCreatePage() {
           )}
         </p>
 
-        <div className="flex flex-wrap items-center justify-end gap-3 border-t border-border-subtle pt-6">
-          <Button
-            type="button"
-            variant="danger"
-            disabled={loading}
-            onClick={() => navigate('/orders/inbound')}
-          >
+        <div className="ed-formbar">
+          <Button disabled={loading} onClick={() => navigate('/orders/inbound')}>
             {t('Cancel')}
           </Button>
-          <Button type="submit" variant="primary" loading={loading}>
+          <Button type="submit" variant="primary" icon="check" disabled={loading} aria-busy={loading}>
             {t('Save plan')}
           </Button>
         </div>
       </form>
+    </Page>
     </div>
   );
 }

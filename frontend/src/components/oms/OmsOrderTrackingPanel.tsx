@@ -2,6 +2,7 @@ import type { ReactElement } from 'react';
 
 import { timelineActorLabel } from '../../lib/timeline-actor';
 import type { OmsOrderDetail, OmsOrderEvent } from '../../api/oms';
+import { tr, isArabicUi } from '../../lib/ui-text';
 
 type MilestoneKey =
   | 'waiting_for_confirmation'
@@ -18,12 +19,24 @@ type MilestoneDef = {
 };
 
 const MILESTONES: MilestoneDef[] = [
-  { key: 'waiting_for_confirmation', label: 'Waiting for confirmation', icon: 'fa-hourglass-half' },
-  { key: 'confirmed', label: 'Confirmed', icon: 'fa-square-check' },
-  { key: 'processing', label: 'Processing', icon: 'fa-box-open' },
-  { key: 'ready_to_ship', label: 'Ready to ship', icon: 'fa-paper-plane' },
-  { key: 'shipped', label: 'Out for delivery', icon: 'fa-truck' },
-  { key: 'delivered', label: 'Delivered', icon: 'fa-box' },
+  { key: 'waiting_for_confirmation', get label() {
+    return tr('Waiting for confirmation', 'بانتظار التأكيد');
+  }, icon: 'fa-hourglass-half' },
+  { key: 'confirmed', get label() {
+    return tr('Confirmed', 'مؤكد');
+  }, icon: 'fa-square-check' },
+  { key: 'processing', get label() {
+    return tr('Processing', 'قيد المعالجة');
+  }, icon: 'fa-box-open' },
+  { key: 'ready_to_ship', get label() {
+    return tr('Ready to ship', 'جاهز للشحن');
+  }, icon: 'fa-paper-plane' },
+  { key: 'shipped', get label() {
+    return tr('Out for delivery', 'خرج للتسليم');
+  }, icon: 'fa-truck' },
+  { key: 'delivered', get label() {
+    return tr('Delivered', 'تم التسليم');
+  }, icon: 'fa-box' },
 ];
 
 function resolveCurrentKey(status: string): MilestoneKey {
@@ -70,6 +83,37 @@ function formatStepTime(iso: string | null | undefined): string {
   } catch {
     return '—';
   }
+}
+
+/** Arabic names for the timeline event codes; English keeps the code wording. */
+const EVENT_LABELS_AR: Record<string, string> = {
+  'oms.created': 'تم إنشاء الطلب',
+  'order.waiting_for_confirmation': 'الطلب بانتظار التأكيد',
+  'order.confirmed_waiting_for_admin_approval': 'تم التأكيد، بانتظار موافقة الإدارة',
+  'oms.confirmed': 'تم تأكيد الطلب',
+  'oms.approved': 'تمت الموافقة على الطلب',
+  'oms.processing': 'الطلب قيد المعالجة',
+  'oms.ready_to_ship': 'جاهز للشحن',
+  'order.ready_to_ship': 'جاهز للشحن',
+  'oms.shipped': 'خرج للتوصيل',
+  'order.shipped': 'خرج للتوصيل',
+  'oms.out_for_delivery': 'خرج للتوصيل',
+  'oms.delivered': 'تم التسليم',
+  'order.delivered': 'تم التسليم',
+  'oms.cancelled': 'تم إلغاء الطلب',
+  'oms.return_pending_receipt': 'مرتجع بانتظار الاستلام',
+  'oms.returned': 'تم استلام المرتجع',
+  'outbound.created': 'تم إنشاء أمر الصادر',
+  'shipping.details.completed': 'اكتملت تفاصيل الشحن',
+  'cod.generated': 'تم إنشاء مبلغ الدفع عند الاستلام',
+  'cod.status_changed': 'تغيرت حالة الدفع عند الاستلام',
+  'oms_return.created': 'تم إنشاء مرتجع',
+  'return.warehouse_confirmed': 'أكد المستودع استلام المرتجع',
+};
+
+function timelineEventLabel(eventType: string): string {
+  const english = eventType.replace(/\./g, ' ');
+  return isArabicUi() ? EVENT_LABELS_AR[eventType] ?? english : english;
 }
 
 function firstEventAt(timeline: OmsOrderEvent[] | undefined, types: string[]): string | null {
@@ -147,17 +191,17 @@ export function OmsOrderTrackingPanel({ order }: Props): ReactElement {
         >
           <i className="fa-solid fa-truck text-sm" />
         </span>
-        <h2 className="text-sm font-semibold text-text-strong">Order tracking</h2>
+        <h2 className="text-sm font-semibold text-text-strong">{tr('Order tracking', 'تتبع الطلب')}</h2>
       </div>
 
       <div className="p-4 sm:p-5">
         {isCancelled ? (
-          <p className="text-sm text-text-muted">This order was cancelled.</p>
+          <p className="text-sm text-text-muted">{tr('This order was cancelled.', 'تم إلغاء هذا الطلب.')}</p>
         ) : (
           <div className="overflow-x-auto pb-1">
             <ol
               className="flex min-w-[720px] items-start"
-              aria-label={`Order tracking: step ${currentIdx + 1} of ${MILESTONES.length}`}
+              aria-label={tr(`Order tracking: step ${currentIdx + 1} of ${MILESTONES.length}`, `تتبع الطلب: الخطوة ${currentIdx + 1} من ${MILESTONES.length}`)}
             >
               {MILESTONES.map((step, idx) => {
                 const isCurrent = idx === currentIdx && !isFullyDelivered;
@@ -224,16 +268,14 @@ export function OmsOrderTrackingPanel({ order }: Props): ReactElement {
                 className="mt-4 inline-flex rounded-full border border-danger-200 bg-danger-50 px-3 py-1 text-xs font-semibold text-danger-700"
                 role="status"
               >
-                {isRejected ? 'Rejected' : 'Returned'}
+                {isRejected ? tr('Rejected', 'مرفوض') : tr('Returned', 'مرتجع')}
               </p>
             ) : null}
           </div>
         )}
 
         <div className="mt-5 border-t border-border-subtle pt-4">
-          <h3 className="text-[10px] font-bold uppercase tracking-[0.08em] text-text-muted">
-            Timeline
-          </h3>
+          <h3 className="text-[10px] font-bold uppercase tracking-[0.08em] text-text-muted">{tr('Timeline', 'المخطط الزمني')}</h3>
           {order.timeline && order.timeline.length > 0 ? (
             <ol className="mt-2 m-0 list-none space-y-0 p-0">
               {order.timeline.map((ev) => {
@@ -252,12 +294,12 @@ export function OmsOrderTrackingPanel({ order }: Props): ReactElement {
                     <div className="flex flex-wrap items-baseline justify-between gap-2">
                       <span className="text-sm font-medium text-text-strong">
                         {isShippingFeeAdjusted
-                          ? 'Shipping fee adjusted'
+                          ? tr('Shipping fee adjusted', 'تم تعديل رسوم الشحن')
                           : isFailedAttempt
-                            ? 'Failed attempt recorded'
+                            ? tr('Failed attempt recorded', 'تم تسجيل محاولة تسليم فاشلة')
                             : isMovementEntry
-                              ? `Movement entry: ${String(payload.labelEn ?? payload.labelKey ?? '')}`
-                              : ev.eventType.replace(/\./g, ' ')}
+                              ? tr(`Movement entry: ${String(payload.labelEn ?? payload.labelKey ?? '')}`, `قيد حركة: ${String(payload.labelEn ?? payload.labelKey ?? '')}`)
+                              : timelineEventLabel(ev.eventType)}
                         {timelineActorLabel(ev) ? (
                           <span className="ms-2 text-xs font-normal text-text-muted">
                             · {timelineActorLabel(ev)}
@@ -271,7 +313,7 @@ export function OmsOrderTrackingPanel({ order }: Props): ReactElement {
 
                     {(isFailedAttempt || isMovementEntry) && payload.comment ? (
                       <p className="m-0 text-xs text-text-body">
-                        <span className="text-text-muted">Comment (staff only):</span>{' '}
+                        <span className="text-text-muted">{tr('Comment (staff only):', 'تعليق (للموظفين فقط):')}</span>{' '}
                         <span className="italic">"{String(payload.comment)}"</span>
                       </p>
                     ) : null}
@@ -279,7 +321,7 @@ export function OmsOrderTrackingPanel({ order }: Props): ReactElement {
                     {isShippingFeeAdjusted ? (
                       <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-text-body">
                         <span>
-                          <span className="text-text-muted">Fee:</span>{' '}
+                          <span className="text-text-muted">{tr('Fee:', 'الرسوم:')}</span>{' '}
                           <span className="line-through text-text-muted">
                             {payload.previousShippingFee ?? '—'}
                           </span>{' '}
@@ -289,9 +331,9 @@ export function OmsOrderTrackingPanel({ order }: Props): ReactElement {
                           <span
                             className={`font-semibold ${
                               payload.difference > 0
-                                ? 'text-amber-700'
+                                ? 'text-status-warning-fg'
                                 : payload.difference < 0
-                                  ? 'text-emerald-700'
+                                  ? 'text-status-success-fg'
                                   : 'text-text-muted'
                             }`}
                           >
@@ -299,18 +341,14 @@ export function OmsOrderTrackingPanel({ order }: Props): ReactElement {
                           </span>
                         ) : null}
                         {payload.reason ? (
-                          <span className="text-text-muted">
-                            Reason: <span className="italic text-text-body">"{payload.reason}"</span>
+                          <span className="text-text-muted">{tr('Reason: ', 'السبب: ')}<span className="italic text-text-body">"{payload.reason}"</span>
                           </span>
                         ) : null}
                         {payload.mode === 'bulk' ? (
-                          <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-medium text-slate-600">
-                            Bulk action
-                          </span>
+                          <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-medium text-slate-600">{tr('Bulk action', 'إجراء جماعي')}</span>
                         ) : null}
                         {payload.invoiceReference ? (
-                          <span className="rounded bg-amber-50 px-1.5 py-0.5 text-[10px] font-medium text-amber-800">
-                            Invoice: {payload.invoiceReference.invoiceNumber} ({payload.invoiceReference.status})
+                          <span className="rounded bg-status-warning-bg px-1.5 py-0.5 text-[10px] font-medium text-status-warning-fg">{tr('Invoice: ', 'الفاتورة: ')}{payload.invoiceReference.invoiceNumber} ({payload.invoiceReference.status})
                           </span>
                         ) : null}
                       </div>
@@ -320,7 +358,7 @@ export function OmsOrderTrackingPanel({ order }: Props): ReactElement {
               })}
             </ol>
           ) : (
-            <p className="mt-2 text-sm text-text-muted">No tracking events yet.</p>
+            <p className="mt-2 text-sm text-text-muted">{tr('No tracking events yet.', 'لا توجد أحداث تتبع بعد.')}</p>
           )}
         </div>
       </div>

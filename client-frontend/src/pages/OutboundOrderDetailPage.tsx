@@ -57,6 +57,7 @@ function DetailRow({
 export function OutboundOrderDetailPage(): ReactElement {
   const { id = '' } = useParams<{ id: string }>();
   const isArabic = isClientArabic();
+  const t = (en: string, ar: string) => (isArabic ? ar : en);
 
   const { data, isLoading, error } = useQuery({
     queryKey: ['client', 'outbound-orders', id],
@@ -73,13 +74,13 @@ export function OutboundOrderDetailPage(): ReactElement {
         className="inline-flex items-center gap-1.5 text-sm font-medium text-text-muted transition-colors hover:text-text-strong"
       >
         <i className="fa-solid fa-arrow-left rtl:rotate-180 text-xs" aria-hidden="true" />
-        Back to outbound orders
+        {t('Back to outbound orders', 'العودة إلى طلبات الصادر')}
       </Link>
 
       {notFound ? (
-        <Alert variant="error" title="Outbound order not found." />
+        <Alert variant="error" title={t('Outbound order not found.', 'طلب الصادر غير موجود.')} />
       ) : error ? (
-        <Alert variant="error" title="Could not load this order. Please try again." />
+        <Alert variant="error" title={t('Could not load this order. Please try again.', 'تعذر تحميل هذا الطلب. حاول مرة أخرى.')} />
       ) : null}
 
       {isLoading ? (
@@ -102,29 +103,29 @@ export function OutboundOrderDetailPage(): ReactElement {
           {data.status === 'pending_approval' ? (
             <Alert
               variant="warning"
-              title="This order is waiting for warehouse approval. Processing will begin after approval."
+              title={t('This order is waiting for warehouse approval. Processing will begin after approval.', 'هذا الطلب بانتظار موافقة المستودع. تبدأ المعالجة بعد الموافقة.')}
             />
           ) : null}
 
           <div className="space-y-5">
             <Card padding="none">
               <Card.Header>
-                <Card.Title>Shipment details</Card.Title>
+                <Card.Title>{t('Shipment details', 'تفاصيل الشحنة')}</Card.Title>
               </Card.Header>
               <Card.Body>
                 <dl className="grid grid-cols-1 gap-x-6 gap-y-3 sm:grid-cols-2">
-                  <DetailRow label="Order #" value={data.orderNumber} />
-                  <DetailRow label="Destination" value={data.destinationAddress} preWrap />
-                  <DetailRow label="Required ship" value={formatDate(data.requiredShipDate)} />
-                  <DetailRow label="Created" value={formatDateTime(data.createdAt)} />
+                  <DetailRow label={t('Order #', 'رقم الطلب')} value={data.orderNumber} />
+                  <DetailRow label={t('Destination', 'الوجهة')} value={data.destinationAddress} preWrap />
+                  <DetailRow label={t('Required ship', 'تاريخ الشحن المطلوب')} value={formatDate(data.requiredShipDate)} />
+                  <DetailRow label={t('Created', 'تاريخ الإنشاء')} value={formatDateTime(data.createdAt)} />
                   {data.clientReference ? (
-                    <DetailRow label="Your reference" value={data.clientReference} />
+                    <DetailRow label={t('Your reference', 'مرجعك')} value={data.clientReference} />
                   ) : null}
                   {data.confirmedAt ? (
-                    <DetailRow label="Confirmed" value={formatDateTime(data.confirmedAt)} />
+                    <DetailRow label={t('Confirmed', 'تاريخ التأكيد')} value={formatDateTime(data.confirmedAt)} />
                   ) : null}
                   {data.shippedAt ? (
-                    <DetailRow label="Shipped" value={formatDateTime(data.shippedAt)} />
+                    <DetailRow label={t('Shipped', 'تاريخ الشحن')} value={formatDateTime(data.shippedAt)} />
                   ) : null}
                 </dl>
                 {data.notes ? (
@@ -135,21 +136,21 @@ export function OutboundOrderDetailPage(): ReactElement {
 
             <Card padding="none" className="overflow-hidden">
               <Card.Header>
-                <Card.Title>Line items</Card.Title>
+                <Card.Title>{t('Line items', 'بنود الطلب')}</Card.Title>
                 <span className="text-xs font-medium text-text-muted">
-                  {data.lines.length} {data.lines.length === 1 ? 'item' : 'items'}
+                  {data.lines.length} {data.lines.length === 1 ? t('item', 'عنصر') : t('items', 'عناصر')}
                 </span>
               </Card.Header>
               <div className="overflow-x-auto">
                 <table className="w-full text-sm">
-                  <thead className="bg-surface-card-muted text-xs uppercase text-text-muted font-semibold">
+                  <thead className="bg-surface-card-muted text-xs text-text-muted font-medium">
                     <tr>
                       <th className="px-4 py-2.5 text-start">#</th>
-                      <th className="px-4 py-2.5 text-start">Image</th>
-                      <th className="px-4 py-2.5 text-start">Product</th>
+                      <th className="px-4 py-2.5 text-start">{t('Image', 'الصورة')}</th>
+                      <th className="px-4 py-2.5 text-start">{t('Product', 'المنتج')}</th>
                       <th className="px-4 py-2.5 text-start">SKU</th>
-                      <th className="px-4 py-2.5 text-end">Requested</th>
-                      <th className="px-4 py-2.5 text-end">Picked</th>
+                      <th className="px-4 py-2.5 text-end">{t('Requested', 'المطلوب')}</th>
+                      <th className="px-4 py-2.5 text-end">{t('Picked', 'المُلتقط')}</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-border-subtle">

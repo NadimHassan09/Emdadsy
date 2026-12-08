@@ -8,6 +8,7 @@ import {
 } from '../../lib/audit-log-display';
 import { Button } from '../Button';
 import { Modal } from '../Modal';
+import { tr } from '../../lib/ui-text';
 
 type Props = {
   open: boolean;
@@ -71,10 +72,10 @@ export function AuditLogDetailModal({ open, onClose, row, loading, companyName, 
               {labels.actor}
             </h3>
             <dl className={META_PANEL_CLASS}>
-              <MetaRow label="Email" value={row.actorEmail} />
-              <MetaRow label="Name" value={row.actorName} />
-              <MetaRow label="Role" value={formatAuditRole(row.actorRole)} />
-              <MetaRow label="Actor ID" value={row.actorId ?? '—'} />
+              <MetaRow label={tr('Email', 'البريد الإلكتروني')} value={row.actorEmail} />
+              <MetaRow label={tr('Name', 'الاسم')} value={row.actorName} />
+              <MetaRow label={tr('Role', 'الدور')} value={formatAuditRole(row.actorRole)} />
+              <MetaRow label={tr('Actor ID', 'معرّف المنفّذ')} value={row.actorId ?? '—'} />
             </dl>
           </section>
 
@@ -83,7 +84,7 @@ export function AuditLogDetailModal({ open, onClose, row, loading, companyName, 
               {labels.action}
             </h3>
             <dl className={META_PANEL_CLASS}>
-              <MetaRow label="Action" value={formatAuditActionLabel(row.action)} />
+              <MetaRow label={tr('Action', 'الإجراء')} value={formatAuditActionLabel(row.action)} />
               <MetaRow label={labels.resource} value={`${row.resourceType} · ${row.resourceId}`} />
               <MetaRow
                 label={labels.company}
@@ -100,7 +101,7 @@ export function AuditLogDetailModal({ open, onClose, row, loading, companyName, 
             <dl className={META_PANEL_CLASS}>
               <MetaRow label={labels.ip} value={row.ipAddress ?? '—'} />
               <MetaRow label={labels.userAgent} value={row.userAgent ?? '—'} />
-              <MetaRow label="Event ID" value={truncateMiddle(row.id, 12, 8)} />
+              <MetaRow label={tr('Event ID', 'معرّف الحدث')} value={truncateMiddle(row.id, 12, 8)} />
             </dl>
           </section>
 

@@ -2,6 +2,8 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { FormEvent, useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 
+import { Button as DsButton, EmptyState, FilterBar, Input, PillTabs, Select, StatusPill } from '@ds5';
+
 import { InventoryApi, StockRow } from '../api/inventory';
 import { CreateLocationInput, Location, LocationsApi, LocationTreeNode, LocationType } from '../api/locations';
 import { WarehousesApi } from '../api/warehouses';
@@ -10,8 +12,6 @@ import { BarcodeImageModal } from '../components/BarcodeImageModal';
 import { BarcodeScanModal } from '../components/BarcodeScanModal';
 import { Button } from '../components/Button';
 import { ConfirmModal } from '../components/ConfirmModal';
-import { FilterPanel } from '../components/FilterPanel';
-import { FilterScanButton } from '../components/FilterScanButton';
 import { LocationParentPicker } from '../components/locations/LocationParentPicker';
 import { LocationsDrillDownTable } from '../components/locations/LocationsDrillDownTable';
 import { LocationsTreeTable } from '../components/locations/LocationsTreeTable';
@@ -26,14 +26,12 @@ import {
 } from '../hooks/useChunkedServerPagination';
 import { useFilters } from '../hooks/useFilters';
 import { locationTypeSupportsCapacityFields } from '../lib/location-types';
-import { MODAL_CANCEL_BUTTON_CLASS } from '../lib/modal-button-styles';
 import { useWmsTranslation } from '../lib/ui-i18n';
 import {
   localizedLocationTypeHint,
   localizedLocationTypeSelectOptions,
   localizedManagedTypeOptionsForEdit,
 } from '../lib/ui-labels/locations';
-import { Badge, Card } from '@ds';
 
 function parseOptionalPositiveDecimal(s: string): number | undefined {
   const t = s.trim();
@@ -237,10 +235,20 @@ export function WarehouseLocationsPage() {
     qc.invalidateQueries({ queryKey: QK.inventoryStockByProduct });
   }, [qc, warehouseId]);
 
-  const handleApplyFilters = () => {
-    applyFilters();
-    pagination.resetPage();
-  };
+  // v5: filters apply on change (typed text debounced 350ms).
+  const filtersDirty =
+    draftFilters.name !== appliedFilters.name ||
+    draftFilters.barcode !== appliedFilters.barcode ||
+    draftFilters.locationType !== appliedFilters.locationType;
+  const { resetPage } = pagination;
+  useEffect(() => {
+    if (!filtersDirty) return;
+    const timer = window.setTimeout(() => {
+      applyFilters();
+      resetPage();
+    }, 350);
+    return () => window.clearTimeout(timer);
+  }, [filtersDirty, applyFilters, resetPage]);
 
   const handleResetFilters = () => {
     resetFilters();
@@ -332,8 +340,7 @@ export function WarehouseLocationsPage() {
         title={t(['Loading warehouse locations…', 'جاري تحميل مواقع المستودع…'])}
         isArabic={isArabic}
       >
-        <div className="rounded-xl border border-border bg-surface-panel p-8 text-center text-text-muted">
-          <i className="fa-solid fa-circle-notch fa-spin text-2xl text-brand-600 mb-2 block" />
+        <div className="ed-card ed-card-body ed-muted text-center" aria-busy="true">
           <p>{t(['Loading warehouse details…', 'جاري تحميل تفاصيل المستودع…'])}</p>
         </div>
       </AdminListPageShell>
@@ -347,26 +354,21 @@ export function WarehouseLocationsPage() {
         title={t(['Warehouse Not Found', 'المستودع غير موجود'])}
         isArabic={isArabic}
       >
-        <Card className="p-8 text-center">
-          <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-full bg-status-danger-bg text-status-danger-fg">
-            <i className="fa-solid fa-triangle-exclamation text-2xl" />
-          </div>
-          <h2 className="text-lg font-bold text-text-strong">
-            {t(['Warehouse does not exist or cannot be accessed.', 'المستودع غير موجود أو لا يمكنك الوصول إليه.'])}
-          </h2>
-          <p className="mt-1 text-sm text-text-muted">
-            {t([
+        <div className="ed-card">
+          <EmptyState
+            icon="alert"
+            title={t(['Warehouse does not exist or cannot be accessed.', 'المستودع غير موجود أو لا يمكنك الوصول إليه.'])}
+            text={t([
               'The requested warehouse could not be loaded. Please return to the warehouse overview.',
               'تعذّر تحميل المستودع المطلوب. يرجى العودة إلى قائمة المستودعات.',
             ])}
-          </p>
-          <div className="mt-6 flex justify-center">
-            <Button variant="brand" onClick={() => navigate('/locations')}>
-              <i className="fa-solid fa-arrow-left me-2" />
-              {t(['Back to Warehouses', 'العودة إلى المستودعات'])}
-            </Button>
-          </div>
-        </Card>
+            action={
+              <DsButton variant="primary" icon="chevron-left" onClick={() => navigate('/locations')}>
+                {t(['Back to Warehouses', 'العودة إلى المستودعات'])}
+              </DsButton>
+            }
+          />
+        </div>
       </AdminListPageShell>
     );
   }
@@ -378,9 +380,7 @@ export function WarehouseLocationsPage() {
         <div className="flex flex-wrap items-center gap-2.5">
           <span>{warehouse.name}</span>
           <span className="font-mono text-sm font-semibold text-text-muted">({warehouse.code})</span>
-          <Badge tone={warehouse.status === 'active' ? 'success' : 'neutral'} size="xs">
-            {warehouse.status}
-          </Badge>
+          <StatusPill tone={warehouse.status === 'active' ? 'success' : 'neutral'}>{warehouse.status}</StatusPill>
         </div>
       }
       subtitle={
@@ -399,29 +399,24 @@ export function WarehouseLocationsPage() {
       actions={
         <div className="flex flex-wrap items-center gap-2">
           <Link to="/locations">
-            <Button variant="secondary" size="md">
-              <i className="fa-solid fa-arrow-left me-1.5 rtl:rotate-180" />
-              {t(['Warehouses Overview', 'نظرة عامة على المستودعات'])}
-            </Button>
+            <DsButton icon="chevron-left">{t(['Warehouses Overview', 'نظرة عامة على المستودعات'])}</DsButton>
           </Link>
-          <Button variant="brand" onClick={() => setOpenCreate(true)}>
-            <i className="fa-solid fa-plus me-1.5" />
+          <DsButton variant="primary" onClick={() => setOpenCreate(true)}>
             {t(['+ New location', '+ موقع جديد'])}
-          </Button>
+          </DsButton>
         </div>
       }
     >
       {/* Breadcrumb path navigation */}
       <nav
         aria-label={t(['Location hierarchy navigation', 'التنقل في تسلسل المواقع'])}
-        className="mb-4 flex flex-wrap items-center justify-between gap-3 border-b border-border-subtle pb-3 text-sm"
+        className="mb-4 flex flex-wrap items-center justify-between gap-3 text-sm"
       >
         <div className="flex flex-wrap items-center gap-1.5">
           <Link
             to="/locations"
             className="inline-flex items-center gap-1 font-medium text-brand-600 hover:underline dark:text-brand-400"
           >
-            <i className="fa-solid fa-warehouse text-xs" />
             <span>{t(['Warehouses', 'المستودعات'])}</span>
           </Link>
           <span className="text-text-faint">/</span>
@@ -449,110 +444,73 @@ export function WarehouseLocationsPage() {
         </div>
 
         {/* View Mode Switcher */}
-        <div className="flex items-center gap-1 rounded-lg border border-border bg-surface-card-muted p-0.5 text-xs">
-          <button
-            type="button"
-            className={`flex items-center gap-1.5 rounded-md px-2.5 py-1 font-medium transition ${
-              viewMode === 'tree'
-                ? 'bg-surface-panel text-brand-600 shadow-sm dark:text-brand-400'
-                : 'text-text-muted hover:text-text-body'
-            }`}
-            onClick={() => setViewMode('tree')}
-          >
-            <i className="fa-solid fa-folder-tree" />
-            <span>{t(['Hierarchy Tree', 'شجرة التسلسل'])}</span>
-          </button>
-          <button
-            type="button"
-            className={`flex items-center gap-1.5 rounded-md px-2.5 py-1 font-medium transition ${
-              viewMode === 'drilldown'
-                ? 'bg-surface-panel text-brand-600 shadow-sm dark:text-brand-400'
-                : 'text-text-muted hover:text-text-body'
-            }`}
-            onClick={() => setViewMode('drilldown')}
-          >
-            <i className="fa-solid fa-table-cells" />
-            <span>{t(['Drill-down Table', 'جدول التفصيل'])}</span>
-          </button>
-        </div>
+        <PillTabs
+          label={t(['Location view', 'طريقة العرض'])}
+          size="sm"
+          value={viewMode}
+          onChange={(v) => setViewMode(v as typeof viewMode)}
+          items={[
+            { value: 'tree', label: t(['Hierarchy Tree', 'شجرة التسلسل']) },
+            { value: 'drilldown', label: t(['Drill-down Table', 'جدول التفصيل']) },
+          ]}
+        />
       </nav>
 
       {/* Filters */}
-      <FilterPanel
-        title={t(['Location filters', 'فلاتر المواقع'])}
-        onApply={handleApplyFilters}
-        onReset={handleResetFilters}
-        loading={viewMode === 'tree' ? treeLocationsQuery.isFetching : pagination.isFetching}
-        applyLabel={t(['Apply filters', 'تطبيق الفلاتر'])}
+      <FilterBar
+        search={{
+          value: draftFilters.name,
+          onChange: (v) => setDraft({ name: v }),
+          label: t(['Location name', 'اسم الموقع']),
+          placeholder: t(['Location name contains…', 'اسم الموقع يحتوي…']),
+        }}
+        quick={
+          <>
+            <Input
+              aria-label="Barcode"
+              placeholder="Barcode"
+              value={draftFilters.barcode}
+              onChange={(e) => setDraft({ barcode: e.target.value })}
+              className="!w-48 font-mono"
+            />
+            <DsButton
+              icon="scan"
+              tone="info"
+              title={t(['Scan a barcode with the device camera', 'مسح Barcode بالكاميرا'])}
+              aria-label={t(['Scan barcode', 'مسح Barcode'])}
+              onClick={() => setScanOpen(true)}
+            >
+              {t(['Scan barcode', 'مسح Barcode'])}
+            </DsButton>
+            <Select
+              aria-label={t(['Location type', 'نوع الموقع'])}
+              name="locationTypeFilter"
+              value={draftFilters.locationType}
+              onChange={(e) => setDraft({ locationType: e.target.value })}
+            >
+              <option value="">{t(['All types', 'كل الأنواع'])}</option>
+              {localizedLocationTypeSelectOptions(t).map((o) => (
+                <option key={o.value} value={o.value}>
+                  {o.label}
+                </option>
+              ))}
+            </Select>
+          </>
+        }
         resetLabel={t(['Reset', 'إعادة تعيين'])}
-        compact={
-          <TextField
-            label={t(['Location name', 'اسم الموقع'])}
-            value={draftFilters?.name ?? ''}
-            onChange={(e) => setDraft({ name: e.target.value })}
-            placeholder={t(['Contains…', 'يحتوي…'])}
-          />
-        }
-        activeCount={
-          [draftFilters?.name, draftFilters?.barcode, draftFilters?.locationType].filter((v) =>
-            Boolean(v && String(v).trim()),
-          ).length
-        }
-        advancedLabel={t(['Advanced Filtering', 'تصفية متقدمة'])}
-        collapseLabel={t(['Collapsed', 'إخفاء'])}
-      >
-        <TextField
-          label={t(['Location name', 'اسم الموقع'])}
-          value={draftFilters?.name ?? ''}
-          onChange={(e) => setDraft({ name: e.target.value })}
-          placeholder={t(['Contains…', 'يحتوي…'])}
-        />
-        <TextField
-          label="Barcode"
-          value={draftFilters?.barcode ?? ''}
-          onChange={(e) => setDraft({ barcode: e.target.value })}
-          placeholder={t(['Contains…', 'يحتوي…'])}
-          className="font-mono"
-        />
-        <FilterScanButton
-          label={t(['Scan barcode', 'مسح Barcode'])}
-          onClick={() => setScanOpen(true)}
-          title={t(['Scan a barcode with the device camera', 'مسح Barcode بالكاميرا'])}
-          ariaLabel={t(['Scan barcode', 'مسح Barcode'])}
-        />
-        <SelectField
-          label={t(['Location type', 'نوع الموقع'])}
-          name="locationTypeFilter"
-          value={draftFilters?.locationType ?? ''}
-          onChange={(e) => setDraft({ locationType: e.target.value })}
-          options={[
-            { value: '', label: t(['All types', 'كل الأنواع']) },
-            ...localizedLocationTypeSelectOptions(t),
-          ]}
-        />
-      </FilterPanel>
+        onResetAll={handleResetFilters}
+      />
 
       {/* Tree view expand/collapse actions */}
       {viewMode === 'tree' ? (
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2 text-xs">
           <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={expandAll}
-              className="font-medium text-brand-600 hover:underline dark:text-brand-400"
-            >
-              <i className="fa-solid fa-angles-down me-1" />
+            <DsButton variant="ghost" size="sm" icon="chevron-down" onClick={expandAll}>
               {t(['Expand all branches', 'توسيع كل الفروع'])}
-            </button>
-            <span className="text-text-faint">·</span>
-            <button
-              type="button"
-              onClick={collapseAll}
-              className="font-medium text-brand-600 hover:underline dark:text-brand-400"
-            >
-              <i className="fa-solid fa-angles-up me-1" />
+            </DsButton>
+            <DsButton variant="ghost" size="sm" icon="minus" onClick={collapseAll}>
               {t(['Collapse all', 'طي الكل'])}
-            </button>
+            </DsButton>
           </div>
           <span className="text-text-muted">
             {t(['Showing hierarchy for warehouse {{code}}', 'عرض التسلسل لمستودع {{code}}']).replace('{{code}}', warehouse.code)}
@@ -563,31 +521,23 @@ export function WarehouseLocationsPage() {
       {/* Main Content: Tree View or Drill-down Table */}
       {viewMode === 'tree' ? (
         treeLocationsQuery.isLoading ? (
-          <div className="rounded-xl border border-border bg-surface-panel p-8 text-center text-text-muted">
-            <i className="fa-solid fa-circle-notch fa-spin text-2xl text-brand-600 mb-2 block" />
+          <div className="ed-card ed-card-body ed-muted text-center" aria-busy="true">
             <p>{t(['Loading location hierarchy…', 'جاري تحميل شجرة المواقع…'])}</p>
           </div>
         ) : treeData.roots.length === 0 ? (
-          <Card className="p-8 text-center">
-            <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-surface-sunken text-text-muted">
-              <i className="fa-solid fa-location-dot text-xl" />
-            </div>
-            <h3 className="font-semibold text-text-strong">
-              {t(['No locations found in this warehouse', 'لا توجد مواقع في هذا المستودع'])}
-            </h3>
-            <p className="mt-1 text-sm text-text-muted">
-              {t([
+          <div className="ed-card">
+            <EmptyState
+              icon="map-pin"
+              title={t(['No locations found in this warehouse', 'لا توجد مواقع في هذا المستودع'])}
+              text={t([
                 'Start by creating a root-level location such as an aisle or receiving area.',
                 'ابدأ بإنشاء موقع جذري مثل ممر أو منطقة استلام.',
               ])}
-            </p>
-            <div className="mt-4">
-              <Button variant="brand" onClick={() => setOpenCreate(true)}>
-                <i className="fa-solid fa-plus me-1.5" />
-                {t(['+ New location', '+ موقع جديد'])}
-              </Button>
-            </div>
-          </Card>
+              action={
+                <DsButton onClick={() => setOpenCreate(true)}>{t(['+ New location', '+ موقع جديد'])}</DsButton>
+              }
+            />
+          </div>
         ) : (
           <LocationsTreeTable
             roots={treeData.roots}
@@ -638,9 +588,7 @@ export function WarehouseLocationsPage() {
         onScan={(scanned) => {
           setDraft({ barcode: scanned });
           setScanOpen(false);
-          toast.success(
-            t(['Barcode scanned. Apply filters to search.', 'تم مسح Barcode. طبّق الفلتر للبحث.']),
-          );
+          toast.success(t(['Barcode scanned.', 'تم مسح Barcode.']));
         }}
       />
 
@@ -745,7 +693,7 @@ function StockModal({
       }
       widthClass="max-w-3xl"
       footer={
-        <Button type="button" variant="danger" onClick={onClose}>
+        <Button type="button" variant="secondary" onClick={onClose}>
           {t(['Close', 'إغلاق'])}
         </Button>
       }
@@ -766,7 +714,7 @@ function StockModal({
         </p>
       ) : (
         <div className="max-h-[min(60vh,28rem)] overflow-auto rounded border border-border">
-          <table className="w-full min-w-[28rem] border-collapse text-left text-sm">
+          <table className="w-full min-w-[28rem] border-collapse text-start text-sm">
             <thead className="sticky top-0 bg-surface-card-muted text-xs font-semibold uppercase tracking-wide text-text-muted">
               <tr>
                 <th className="border-b border-border px-3 py-2">{t(['Product', 'المنتج'])}</th>
@@ -875,8 +823,7 @@ function CreateLocationModal({
         <>
           <Button
             type="button"
-            variant="danger"
-            className={MODAL_CANCEL_BUTTON_CLASS}
+            variant="secondary"
             onClick={handleClose}
             disabled={loading}
           >
@@ -996,8 +943,7 @@ function EditLocationModal({
         <>
           <Button
             type="button"
-            variant="danger"
-            className={MODAL_CANCEL_BUTTON_CLASS}
+            variant="secondary"
             onClick={onClose}
             disabled={loading}
           >

@@ -1,13 +1,14 @@
 import type { ReactElement } from 'react';
 import type { OmsOrderListItem } from '../../api/oms';
 import { orderOperationalStage } from '../../lib/oms-operational-stage';
+import { isArabicUi } from '../../lib/ui-text';
 
 type Props = {
   order: OmsOrderListItem;
   isArabic?: boolean;
 };
 
-export function OmsStageBadge({ order, isArabic = false }: Props): ReactElement {
+export function OmsStageBadge({ order, isArabic = isArabicUi() }: Props): ReactElement {
   const outboundStatus = order.linkedOutboundOrder?.status;
   const omsStatus = order.status;
 

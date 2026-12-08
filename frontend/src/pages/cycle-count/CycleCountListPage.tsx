@@ -2,7 +2,8 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
-import { Alert, Badge, FILTER_APPLY_BUTTON_CLASS } from '@ds';
+import { Alert } from '@ds';
+import { Button as DsButton, Field, FilterBar, Input, Select, Sheet, StatusPill, type FilterChip } from '@ds5';
 import { CompaniesApi } from '../../api/companies';
 import {
   CycleCountApi,
@@ -19,11 +20,8 @@ import { Combobox } from '../../components/Combobox';
 import { Column, DataTable } from '../../components/DataTable';
 import { CycleCountSchedulesModal } from '../../components/cycle-count/CycleCountSchedulesModal';
 import { NewCycleCountModal } from '../../components/cycle-count/NewCycleCountModal';
-import { FilterPanel } from '../../components/FilterPanel';
 import { PillSubNav } from '../../components/PillSubNav';
-import { SelectField } from '../../components/SelectField';
 import { StatusBadge } from '../../components/StatusBadge';
-import { TextField } from '../../components/TextField';
 import { useToast } from '../../components/ToastProvider';
 import { QK } from '../../constants/query-keys';
 import { useDefaultWarehouseId } from '../../hooks/useDefaultWarehouse';
@@ -100,7 +98,9 @@ export function CycleCountListPage() {
     [],
   );
 
-  const { draftFilters, appliedFilters, setDraft, applyFilters, resetFilters } = useFilters(initial);
+  // v5: filters apply on change.
+  const { appliedFilters, applyPatch, resetFilters } = useFilters(initial);
+  const [moreOpen, setMoreOpen] = useState(false);
 
   const effectiveCompanyId = appliedFilters.companyId || tenantCompanyId || undefined;
 
@@ -252,15 +252,13 @@ export function CycleCountListPage() {
       header: t('Lines', 'البنود'),
       accessor: (r) => <span className="font-mono text-xs">{r._count?.lines ?? 0}</span>,
       width: '64px',
-      className: 'text-right',
+      className: 'text-end',
     },
     {
       header: t('Discrepancy', 'فرق'),
       accessor: (r) =>
         hasDiscrepancy(r) ? (
-          <span className="rounded bg-status-warning-bg px-1.5 py-0.5 text-[11px] font-semibold text-status-warning-fg">
-            {t('Review', 'مراجعة')}
-          </span>
+          <StatusPill tone="warning">{t('Review', 'مراجعة')}</StatusPill>
         ) : (
           <span className="text-text-faint">—</span>
         ),
@@ -342,7 +340,7 @@ export function CycleCountListPage() {
       header: t('Counts', 'مرات'),
       accessor: (r) => <span className="font-mono text-xs">{r.completionCount}</span>,
       width: '64px',
-      className: 'text-right',
+      className: 'text-end',
     },
   ];
 
@@ -365,32 +363,65 @@ export function CycleCountListPage() {
     { value: 'yes', label: t('Yes', 'نعم') },
   ];
 
-  const listLoading =
-    tab === 'sessions' ? countsPagination.isFetching : historyPagination.isFetching;
   const activeError = tab === 'sessions' ? countsPagination.error : historyPagination.error;
   const hasError = tab === 'sessions' ? countsPagination.isError : historyPagination.isError;
 
   const headerActions = !isOperator ? (
     <div className="flex flex-wrap gap-2">
-      <Button
-        variant="secondary"
-        size="md"
-        onClick={() => setSchedulesOpen(true)}
-        disabled={!wid}
-      >
+      <DsButton icon="calendar" onClick={() => setSchedulesOpen(true)} disabled={!wid}>
         {t('Schedules', 'الجداول')}
-      </Button>
-      <Button
-        variant="primary"
-        size="md"
-        onClick={() => setCreateOpen(true)}
-        disabled={!wid}
-        className={FILTER_APPLY_BUTTON_CLASS}
-      >
+      </DsButton>
+      <DsButton variant="primary" onClick={() => setCreateOpen(true)} disabled={!wid}>
         {t('+ New cycle count', '+ جلسة جرد جديدة')}
-      </Button>
+      </DsButton>
     </div>
   ) : undefined;
+
+  const moreChips = [
+    appliedFilters.companyId
+      ? {
+          key: 'companyId',
+          label: t('Client', 'العميل'),
+          value:
+            clientFilterOptions.find((o) => o.value === appliedFilters.companyId)?.label ??
+            appliedFilters.companyId,
+          onRemove: () => applyPatch({ companyId: '' }),
+        }
+      : null,
+    appliedFilters.dateFrom
+      ? {
+          key: 'dateFrom',
+          label: t('Date from', 'من تاريخ'),
+          value: appliedFilters.dateFrom,
+          onRemove: () => applyPatch({ dateFrom: '' }),
+        }
+      : null,
+    appliedFilters.dateTo
+      ? {
+          key: 'dateTo',
+          label: t('Date to', 'إلى تاريخ'),
+          value: appliedFilters.dateTo,
+          onRemove: () => applyPatch({ dateTo: '' }),
+        }
+      : null,
+  ].filter(Boolean) as FilterChip[];
+
+  const quickSelect = (
+    name: string,
+    label: string,
+    value: string,
+    options: { value: string; label: string }[],
+    onChange: (value: string) => void,
+    prefix = false,
+  ) => (
+    <Select aria-label={label} name={name} value={value} onChange={(e) => onChange(e.target.value)}>
+      {options.map((o) => (
+        <option key={o.value} value={o.value}>
+          {prefix ? `${label}: ${o.label}` : o.label}
+        </option>
+      ))}
+    </Select>
+  );
 
   return (
     <AdminListPageShell
@@ -422,89 +453,73 @@ export function CycleCountListPage() {
         ]}
       />
 
-      <FilterPanel
-        title={t('Filters', 'الفلاتر')}
-        onApply={applyFilters}
-        onReset={resetFilters}
-        loading={listLoading}
-        applyLabel={t('Apply filters', 'تطبيق الفلاتر')}
+      <FilterBar
+        quick={
+          tab === 'sessions' ? (
+            <>
+              {quickSelect('status', t('Status', 'الحالة'), appliedFilters.status, statusOptions, (v) =>
+                applyPatch({ status: v }),
+              )}
+              {quickSelect(
+                'worker',
+                t('Assigned worker', 'العامل'),
+                appliedFilters.assignedWorkerId,
+                workerOptions,
+                (v) => applyPatch({ assignedWorkerId: v }),
+              )}
+              {quickSelect(
+                'disc',
+                t('Discrepancy only', 'فروقات فقط'),
+                appliedFilters.discrepancyOnly,
+                yesNo,
+                (v) => applyPatch({ discrepancyOnly: v }),
+                true,
+              )}
+            </>
+          ) : (
+            quickSelect(
+              'overdue',
+              t('Overdue only', 'متأخر فقط'),
+              appliedFilters.overdueOnly,
+              yesNo,
+              (v) => applyPatch({ overdueOnly: v }),
+              true,
+            )
+          )
+        }
+        moreLabel={t('More filters', 'فلاتر إضافية')}
+        moreCount={moreChips.length}
+        onMore={() => setMoreOpen(true)}
+        chips={moreChips}
         resetLabel={t('Reset filters', 'إعادة تعيين')}
-        compact={
+        onResetAll={resetFilters}
+      />
+      <Sheet open={moreOpen} title={t('More filters', 'فلاتر إضافية')} onClose={() => setMoreOpen(false)}>
+        <div className="ed-stack">
           <Combobox
             label={t('Client', 'العميل')}
-            value={draftFilters.companyId}
-            onChange={(value) => setDraft({ companyId: value })}
+            value={appliedFilters.companyId}
+            onChange={(value) => applyPatch({ companyId: value })}
             options={clientFilterOptions}
           />
-        }
-        activeCount={
-          [
-            appliedFilters.companyId,
-            appliedFilters.status,
-            appliedFilters.overdueOnly,
-            appliedFilters.assignedWorkerId,
-            appliedFilters.discrepancyOnly,
-            appliedFilters.dateFrom,
-            appliedFilters.dateTo,
-          ].filter((v) => String(v).trim() && String(v) !== 'no').length
-        }
-        advancedLabel={t('Advanced Filtering', 'تصفية متقدمة')}
-        collapseLabel={t('Collapsed', 'إخفاء')}
-      >
-        <Combobox
-          label={t('Client', 'العميل')}
-          value={draftFilters.companyId}
-          onChange={(value) => setDraft({ companyId: value })}
-          options={clientFilterOptions}
-        />
-        {tab === 'sessions' ? (
-          <SelectField
-            label={t('Status', 'الحالة')}
-            name="status"
-            value={draftFilters.status}
-            onChange={(e) => setDraft({ status: e.target.value })}
-            options={statusOptions}
-          />
-        ) : (
-          <SelectField
-            label={t('Overdue only', 'متأخر فقط')}
-            name="overdue"
-            value={draftFilters.overdueOnly}
-            onChange={(e) => setDraft({ overdueOnly: e.target.value })}
-            options={yesNo}
-          />
-        )}
-        {tab === 'sessions' ? (
-          <SelectField
-            label={t('Assigned worker', 'العامل')}
-            name="worker"
-            value={draftFilters.assignedWorkerId}
-            onChange={(e) => setDraft({ assignedWorkerId: e.target.value })}
-            options={workerOptions}
-          />
-        ) : null}
-        {tab === 'sessions' ? (
-          <SelectField
-            label={t('Discrepancy only', 'فروقات فقط')}
-            name="disc"
-            value={draftFilters.discrepancyOnly}
-            onChange={(e) => setDraft({ discrepancyOnly: e.target.value })}
-            options={yesNo}
-          />
-        ) : null}
-        <TextField
-          label={t('Date from', 'من تاريخ')}
-          type="date"
-          value={draftFilters.dateFrom}
-          onChange={(e) => setDraft({ dateFrom: e.target.value })}
-        />
-        <TextField
-          label={t('Date to', 'إلى تاريخ')}
-          type="date"
-          value={draftFilters.dateTo}
-          onChange={(e) => setDraft({ dateTo: e.target.value })}
-        />
-      </FilterPanel>
+          <Field label={t('Date from', 'من تاريخ')} htmlFor="cc-date-from">
+            <Input
+              id="cc-date-from"
+              type="date"
+              value={appliedFilters.dateFrom}
+              onChange={(e) => applyPatch({ dateFrom: e.target.value })}
+            />
+          </Field>
+          <Field label={t('Date to', 'إلى تاريخ')} htmlFor="cc-date-to">
+            <Input
+              id="cc-date-to"
+              type="date"
+              value={appliedFilters.dateTo}
+              onChange={(e) => applyPatch({ dateTo: e.target.value })}
+            />
+          </Field>
+        </div>
+      </Sheet>
 
       {hasError ? (
         <Alert
@@ -533,7 +548,7 @@ export function CycleCountListPage() {
         />
       ) : (
         <div className="space-y-6">
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-brand-200 bg-brand-50 px-4 py-3 text-xs text-text-strong dark:border-brand-800 dark:bg-brand-950/40">
+          <div className="ed-card flex flex-wrap items-center justify-between gap-3 px-5 py-4 text-xs text-text-strong">
             <div className="space-y-1">
               <p className="font-medium">
                 {t(
@@ -541,12 +556,12 @@ export function CycleCountListPage() {
                   'الجدول التلقائي الافتراضي: كل 30 يوماً الساعة 09:00 (توقيت حلب، UTC+3) لأي عميل ومستودع لديه مخزون بدون جدول مخصص.',
                 )}
               </p>
-              <p className="font-mono text-[11px] text-brand-700 dark:text-brand-300">
+              <p className="font-mono text-[11px] text-text-muted">
                 {t('Current Aleppo time (UTC+3):', 'الوقت الحالي في حلب (UTC+3):')} {aleppoClock}
               </p>
             </div>
             {!isOperator ? (
-              <Button variant="primary" size="sm" onClick={() => setSchedulesOpen(true)} disabled={!wid}>
+              <Button variant="secondary" size="sm" onClick={() => setSchedulesOpen(true)} disabled={!wid}>
                 {t('+ Add / edit schedule', '+ إضافة / تعديل جدول')}
               </Button>
             ) : null}
@@ -582,7 +597,7 @@ export function CycleCountListPage() {
               {
                 header: t('Next run (Aleppo)', 'التشغيل القادم (حلب)'),
                 accessor: (r) => (
-                  <span className="font-mono text-xs font-medium text-brand-700 dark:text-brand-300">
+                  <span className="font-mono text-xs font-medium text-text-strong">
                     {formatAleppoDateTime(r.nextRunAt)}
                   </span>
                 ),
@@ -600,9 +615,9 @@ export function CycleCountListPage() {
               {
                 header: t('Status', 'الحالة'),
                 accessor: (r) => (
-                  <Badge tone={r.enabled ? 'success' : 'neutral'} size="xs">
+                  <StatusPill tone={r.enabled ? 'success' : 'neutral'}>
                     {r.enabled ? t('Enabled', 'مفعل') : t('Paused', 'متوقف')}
-                  </Badge>
+                  </StatusPill>
                 ),
                 width: '90px',
               },
@@ -638,7 +653,7 @@ export function CycleCountListPage() {
           />
 
           {(scheduleQuery.data?.length ?? 0) > 0 ? (
-            <section className="rounded-lg border border-border bg-surface-card p-4">
+            <section className="ed-card p-4">
               <h3 className="mb-2 text-sm font-semibold text-text-strong">
                 {t('Warehouse schedules', 'جداول المستودع')}
               </h3>
@@ -657,9 +672,9 @@ export function CycleCountListPage() {
                       <span className="text-text-muted">
                         {t('Next:', 'التالي:')} {formatAleppoDateTime(s.nextRunAt)}
                       </span>
-                      <Badge tone={s.enabled ? 'success' : 'neutral'} size="xs">
+                      <StatusPill tone={s.enabled ? 'success' : 'neutral'}>
                         {s.enabled ? t('Enabled', 'مفعل') : t('Paused', 'متوقف')}
-                      </Badge>
+                      </StatusPill>
                     </div>
                   </div>
                 ))}

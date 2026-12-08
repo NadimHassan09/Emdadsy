@@ -20,7 +20,7 @@ export interface TableFooterPaginationProps {
 
 export function TableFooterPagination({
   pagination,
-  isArabic,
+  isArabic = typeof document !== 'undefined' && document.documentElement.dir === 'rtl',
   className,
 }: TableFooterPaginationProps) {
   const { total, page, pageSize, onPageChange } = pagination;

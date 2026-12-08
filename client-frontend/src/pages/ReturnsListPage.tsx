@@ -302,7 +302,7 @@ function ReturnsListPage({ source }: Props): ReactElement {
             {t('From')}
             <input
               type="date"
-              className="rounded-md border border-border-subtle bg-surface-card px-3 py-2 text-sm text-text-body"
+              className="ed-input"
               value={createdFrom}
               onChange={(e) => setCreatedFrom(e.target.value)}
             />
@@ -311,7 +311,7 @@ function ReturnsListPage({ source }: Props): ReactElement {
             {t('To')}
             <input
               type="date"
-              className="rounded-md border border-border-subtle bg-surface-card px-3 py-2 text-sm text-text-body"
+              className="ed-input"
               value={createdTo}
               onChange={(e) => setCreatedTo(e.target.value)}
             />
@@ -353,7 +353,7 @@ function ReturnsListPage({ source }: Props): ReactElement {
           <>
             <div className="overflow-x-auto">
               <table className="w-full text-sm">
-                <thead className="bg-surface-card-muted text-xs uppercase text-text-muted font-semibold">
+                <thead className="bg-surface-card-muted text-xs text-text-muted font-medium">
                   <tr>
                     <th className="px-5 py-3 text-start">{t('Return #')}</th>
                     <th className="px-5 py-3 text-start">{t('Status')}</th>

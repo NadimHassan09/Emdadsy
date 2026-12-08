@@ -11,6 +11,7 @@ import { ListPageHeader } from '@ds';
 
 import { SectionSubNavCard } from './SectionSubNavCard';
 import { useClaimSectionNav } from './section-nav-ownership';
+import { isArabicUi } from '../lib/ui-text';
 
 type Props = {
   icon: string;
@@ -36,7 +37,7 @@ export function AdminListPageShell({
   subtitle,
   actions,
   navActions,
-  isArabic = false,
+  isArabic = isArabicUi(),
   showSectionNav = true,
   className = 'mx-auto w-full max-w-[1800px] space-y-4 animate-enter',
   children,

@@ -4,13 +4,11 @@ import { useQuery } from '@tanstack/react-query';
 
 import type { WarehouseTaskListItem } from '../api/tasks';
 import { TasksApi } from '../api/tasks';
-import { Alert, Button } from '@ds';
+import { Alert } from '@ds';
+import { Button, FilterBar, Select, type FilterChip } from '@ds5';
 import { AdminListPageShell } from '../components/AdminListPageShell';
 import { Column, DataTable } from '../components/DataTable';
-import { FilterPanel } from '../components/FilterPanel';
-import { SelectField } from '../components/SelectField';
 import { StatusBadge } from '../components/StatusBadge';
-import { TextField } from '../components/TextField';
 import { QK } from '../constants/query-keys';
 import { useAuth } from '../auth/AuthContext';
 import { useFilters } from '../hooks/useFilters';
@@ -60,10 +58,16 @@ export function TasksListPage() {
     }
   }, [searchParams, appliedFilters.taskType, applyPatch]);
 
-  const handleApplyFilters = () => {
-    applyFilters();
-    const tt = draftFilters.taskType.trim();
-    setSearchParams(tt ? { taskType: tt } : {}, { replace: true });
+  // v5: filters apply on change; typed search is debounced 350ms.
+  useEffect(() => {
+    if (draftFilters.search === appliedFilters.search) return;
+    const timer = window.setTimeout(applyFilters, 350);
+    return () => window.clearTimeout(timer);
+  }, [draftFilters.search, appliedFilters.search, applyFilters]);
+
+  const changeTaskType = (taskType: string) => {
+    applyPatch({ taskType });
+    setSearchParams(taskType ? { taskType } : {}, { replace: true });
   };
 
   const handleResetFilters = () => {
@@ -182,28 +186,30 @@ export function TasksListPage() {
     appliedFilters.taskType.trim()
       ? {
           key: 'taskType',
-          label: `${t(['Type', 'النوع'])}: ${prettyWorkflowTaskType(appliedFilters.taskType, t)}`,
-          onClear: () => {
-            applyPatch({ taskType: '' });
-            setSearchParams({}, { replace: true });
-          },
+          label: t(['Type', 'النوع']),
+          value: prettyWorkflowTaskType(appliedFilters.taskType, t),
+          onRemove: () => changeTaskType(''),
         }
       : null,
     appliedFilters.status.trim()
       ? {
           key: 'status',
-          label: `${t(['Status', 'الحالة'])}: ${appliedFilters.status}`,
-          onClear: () => applyPatch({ status: '' }),
+          label: t(['Status', 'الحالة']),
+          value:
+            statusFilterOptions.find((o) => o.value === appliedFilters.status)?.label ??
+            appliedFilters.status,
+          onRemove: () => applyPatch({ status: '' }),
         }
       : null,
     appliedFilters.search.trim()
       ? {
           key: 'search',
-          label: `${t(['Search', 'بحث'])}: ${appliedFilters.search.trim()}`,
-          onClear: () => applyPatch({ search: '' }),
+          label: t(['Search', 'بحث']),
+          value: appliedFilters.search.trim(),
+          onRemove: () => applyPatch({ search: '' }),
         }
       : null,
-  ].filter(Boolean) as Array<{ key: string; label: string; onClear: () => void }>;
+  ].filter(Boolean) as FilterChip[];
 
   const columns: Column<WarehouseTaskListItem>[] = [
     {
@@ -279,54 +285,45 @@ export function TasksListPage() {
       title={t(['Warehouse tasks', 'مهام المستودع'])}
       isArabic={isArabic}
     >
-      <FilterPanel
-        title={t(['Task filters', 'فلاتر المهام'])}
-        onApply={handleApplyFilters}
-        onReset={handleResetFilters}
-        loading={pagination.isFetching || searchResolve.isFetching}
-        applyLabel={t(['Apply filters', 'تطبيق الفلاتر'])}
-        resetLabel={t(['Reset filters', 'إعادة تعيين الفلاتر'])}
-        chips={chips}
-        onClearAllChips={chips.length ? handleResetFilters : undefined}
-        compact={
-          <TextField
-            label={t(['Search', 'بحث'])}
-            value={draftFilters.search}
-            onChange={(e) => setDraft({ search: e.target.value })}
-            placeholder={t([
-              'Order number or task / order id',
-              'رقم الطلب أو معرف المهمة / الطلب',
-            ])}
-          />
+      <FilterBar
+        search={{
+          value: draftFilters.search,
+          onChange: (v) => setDraft({ search: v }),
+          label: t(['Search', 'بحث']),
+          placeholder: t(['Order number or task / order id', 'رقم الطلب أو معرف المهمة / الطلب']),
+        }}
+        quick={
+          <>
+            <Select
+              aria-label={t(['Task type', 'نوع المهمة'])}
+              name="taskTypeFilter"
+              value={draftFilters.taskType}
+              onChange={(e) => changeTaskType(e.target.value)}
+            >
+              {taskTypeOptions.map((o) => (
+                <option key={o.value} value={o.value}>
+                  {o.label}
+                </option>
+              ))}
+            </Select>
+            <Select
+              aria-label={t(['Status', 'الحالة'])}
+              name="taskStatusFilter"
+              value={draftFilters.status}
+              onChange={(e) => applyPatch({ status: e.target.value })}
+            >
+              {statusFilterOptions.map((o) => (
+                <option key={o.value} value={o.value}>
+                  {o.label}
+                </option>
+              ))}
+            </Select>
+          </>
         }
-        activeCount={[appliedFilters.taskType, appliedFilters.status, appliedFilters.search].filter((v) => String(v).trim()).length}
-        advancedLabel={t(['Advanced Filtering', 'تصفية متقدمة'])}
-        collapseLabel={t(['Collapsed', 'إخفاء'])}
-      >
-        <SelectField
-          label={t(['Task type', 'نوع المهمة'])}
-          name="taskTypeFilter"
-          value={draftFilters.taskType}
-          onChange={(e) => setDraft({ taskType: e.target.value })}
-          options={taskTypeOptions}
-        />
-        <SelectField
-          label={t(['Status', 'الحالة'])}
-          name="taskStatusFilter"
-          value={draftFilters.status}
-          onChange={(e) => setDraft({ status: e.target.value })}
-          options={statusFilterOptions}
-        />
-        <TextField
-          label={t(['Search', 'بحث'])}
-          value={draftFilters.search}
-          onChange={(e) => setDraft({ search: e.target.value })}
-          placeholder={t([
-            'Order number or task / order id',
-            'رقم الطلب أو معرف المهمة / الطلب',
-          ])}
-        />
-      </FilterPanel>
+        chips={chips}
+        resetLabel={t(['Reset filters', 'إعادة تعيين الفلاتر'])}
+        onResetAll={handleResetFilters}
+      />
       <DataTable
         columns={columns}
         rows={displayRows}
@@ -336,7 +333,7 @@ export function TasksListPage() {
           <div className="space-y-2 py-2 text-center">
             <p className="text-sm text-text-muted">{emptyMessage}</p>
             {hasActiveFilters ? (
-              <Button type="button" variant="danger" size="sm" onClick={handleResetFilters}>
+              <Button size="sm" icon="rotate-ccw" onClick={handleResetFilters}>
                 {t(['Clear filters', 'مسح الفلاتر'])}
               </Button>
             ) : null}

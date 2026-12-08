@@ -7,6 +7,7 @@ import type {
 } from '../../api/oms';
 import type { BulkIdsResponse } from '../../api/outbound';
 import { Modal } from '../Modal';
+import { tr } from '../../lib/ui-text';
 
 type ActionResult =
   | OmsBulkApproveResponse
@@ -155,7 +156,7 @@ export function BulkActionResultModal({ open, onClose, title, result }: Props) {
           <h2 className="text-lg font-semibold text-text-strong">{title}</h2>
           <button
             onClick={onClose}
-            aria-label="Close result modal"
+            aria-label={tr('Close result modal', 'إغلاق نافذة النتائج')}
             className="rounded p-1 hover:bg-surface-hover text-text-faint"
           >
             <i className="fa-solid fa-xmark text-sm" />
@@ -166,27 +167,23 @@ export function BulkActionResultModal({ open, onClose, title, result }: Props) {
         <div className="flex flex-wrap gap-2">
           <span className="inline-flex items-center gap-1 rounded-full bg-status-success-bg px-3 py-1 text-xs font-medium text-status-success-fg">
             <i className="fa-solid fa-check" />
-            {successCount} Succeeded
-          </span>
+            {successCount}{tr(' Succeeded', ' ناجحة')}</span>
           {failCount > 0 && (
             <span className="inline-flex items-center gap-1 rounded-full bg-status-error-bg px-3 py-1 text-xs font-medium text-status-error-fg">
               <i className="fa-solid fa-xmark" />
-              {failCount} Failed
-            </span>
+              {failCount}{tr(' Failed', ' فاشلة')}</span>
           )}
           {skipped > 0 && (
             <span className="inline-flex items-center gap-1 rounded-full bg-surface-muted px-3 py-1 text-xs font-medium text-text-muted">
               <i className="fa-solid fa-minus" />
-              {skipped} Skipped
-            </span>
+              {skipped}{tr(' Skipped', ' متخطاة')}</span>
           )}
         </div>
 
         {/* Successes (collapsed if many) */}
         {succeeded.length > 0 && (
           <div className="rounded-lg border border-border-base overflow-hidden">
-            <div className="bg-surface-muted px-4 py-2 text-xs font-semibold text-text-muted uppercase tracking-wide">
-              Succeeded ({succeeded.length})
+            <div className="bg-surface-muted px-4 py-2 text-xs font-semibold text-text-muted uppercase tracking-wide">{tr('Succeeded (', 'ناجحة (')}{succeeded.length})
             </div>
             <div className="max-h-48 overflow-y-auto divide-y divide-border-base">
               {succeeded.map((item, i) => (
@@ -210,8 +207,7 @@ export function BulkActionResultModal({ open, onClose, title, result }: Props) {
         {/* Failures */}
         {failures.length > 0 && (
           <div className="rounded-lg border border-status-error-border overflow-hidden">
-            <div className="bg-status-error-bg px-4 py-2 text-xs font-semibold text-status-error-fg uppercase tracking-wide">
-              Failed ({failures.length})
+            <div className="bg-status-error-bg px-4 py-2 text-xs font-semibold text-status-error-fg uppercase tracking-wide">{tr('Failed (', 'فاشلة (')}{failures.length})
             </div>
             <div className="max-h-48 overflow-y-auto divide-y divide-border-base">
               {failures.map((f, i) => (
@@ -219,7 +215,7 @@ export function BulkActionResultModal({ open, onClose, title, result }: Props) {
                   <i className="fa-solid fa-xmark text-status-error-fg mt-0.5 text-xs shrink-0" />
                   <div className="min-w-0">
                     <span className="font-medium text-text-strong">
-                      {f.orderNumber ?? 'Unknown order'}
+                      {f.orderNumber ?? tr('Unknown order', 'طلب غير معروف')}
                     </span>
                     <p className="text-xs text-status-error-fg break-words mt-0.5">{f.error}</p>
                   </div>
@@ -233,9 +229,7 @@ export function BulkActionResultModal({ open, onClose, title, result }: Props) {
           id="bulk-result-close-btn"
           onClick={onClose}
           className="mt-2 w-full rounded-lg bg-brand px-4 py-2 text-sm font-medium text-white hover:bg-brand-hover transition-colors"
-        >
-          Close
-        </button>
+        >{tr('Close', 'إغلاق')}</button>
       </div>
     </Modal>
   );

@@ -360,10 +360,10 @@ function EligibleItemsPanel({
           <div className="text-text-muted">{t('No eligible items for this client and period.', 'لا توجد عناصر مؤهلة لهذا العميل والفترة.')}</div>
         ) : (
           <>
-            <table className="w-full text-sm">
+            <table className="ed-table ed-table-legacy">
               <thead>
-                <tr className="text-text-muted">
-                  <th className="px-2 py-1 text-start">
+                <tr>
+                  <th>
                     <input
                       type="checkbox"
                       aria-label={t('Select all', 'تحديد الكل')}
@@ -372,12 +372,12 @@ function EligibleItemsPanel({
                       onChange={(e) => setPicked(e.target.checked ? new Set(items.map((i) => i.sourceId)) : new Set())}
                     />
                   </th>
-                  <th className="px-2 py-1 text-start">{t('Item', 'العنصر')}</th>
-                  <th className="px-2 py-1 text-end">{t('COD', 'التحصيل')}</th>
-                  <th className="px-2 py-1 text-end">{t('Fulfillment', 'التجهيز')}</th>
-                  <th className="px-2 py-1 text-end">{t('Shipping', 'الشحن')}</th>
-                  <th className="px-2 py-1 text-end">{t('COD fee', 'رسوم التحصيل')}</th>
-                  <th className="px-2 py-1 text-end">{t('Subscription', 'الاشتراك')}</th>
+                  <th>{t('Item', 'العنصر')}</th>
+                  <th className="ed-right ed-num">{t('COD', 'التحصيل')}</th>
+                  <th className="ed-right ed-num">{t('Fulfillment', 'التجهيز')}</th>
+                  <th className="ed-right ed-num">{t('Shipping', 'الشحن')}</th>
+                  <th className="ed-right ed-num">{t('COD fee', 'رسوم التحصيل')}</th>
+                  <th className="ed-right ed-num">{t('Subscription', 'الاشتراك')}</th>
                 </tr>
               </thead>
               <tbody>
@@ -386,7 +386,7 @@ function EligibleItemsPanel({
                   const cell = (v: string | number | undefined) => (v == null ? '—' : Number(v).toFixed(2));
                   return (
                     <tr key={i.sourceId} data-testid="settlement-eligible-row" className={noPrice ? 'bg-amber-50' : undefined}>
-                      <td className="px-2 py-1">
+                      <td>
                         <input
                           type="checkbox"
                           aria-label={i.description}
@@ -399,19 +399,19 @@ function EligibleItemsPanel({
                           }}
                         />
                       </td>
-                      <td className="px-2 py-1">
+                      <td>
                         {i.description}
                         {noPrice && (
-                          <div className="text-xs text-amber-800">
+                          <div className="text-xs text-status-warning-fg">
                             {t('Fee not fixed: left out by the builder; added at 0 if you add it', 'الرسوم غير مثبتة: لا يضيفها البناء؛ تضاف بقيمة 0 إن أضفتها')}
                           </div>
                         )}
                       </td>
-                      <td className="px-2 py-1 text-end tabular-nums">{cell(i.codAmount)}</td>
-                      <td className="px-2 py-1 text-end tabular-nums">{cell(i.fulfillmentFee)}</td>
-                      <td className="px-2 py-1 text-end tabular-nums">{cell(i.shippingFee)}</td>
-                      <td className="px-2 py-1 text-end tabular-nums">{cell(i.codFee)}</td>
-                      <td className="px-2 py-1 text-end tabular-nums">{cell(i.subscriptionFee)}</td>
+                      <td className="ed-right ed-num tabular-nums">{cell(i.codAmount)}</td>
+                      <td className="ed-right ed-num tabular-nums">{cell(i.fulfillmentFee)}</td>
+                      <td className="ed-right ed-num tabular-nums">{cell(i.shippingFee)}</td>
+                      <td className="ed-right ed-num tabular-nums">{cell(i.codFee)}</td>
+                      <td className="ed-right ed-num tabular-nums">{cell(i.subscriptionFee)}</td>
                     </tr>
                   );
                 })}
@@ -436,7 +436,7 @@ function LeftOutPanel({ settlementId, isArabic }: { settlementId: string; isArab
   return (
     <Card>
       <div className="p-3 text-sm" data-testid="settlement-left-out">
-        <div className="mb-2 font-medium text-amber-800">
+        <div className="mb-2 font-medium text-status-warning-fg">
           {t(`${items.length} order(s) left out: fee missing`, `استُبعد ${items.length} طلب: الرسوم مفقودة`)}
         </div>
         <ul className="space-y-1">

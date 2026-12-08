@@ -3,20 +3,21 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 
 import { OmsApi } from '../../api/oms';
+import { isArabicUi } from '../../lib/ui-text';
 
 /**
  * Milestone 7 (FIN-0188, D-093): cancelled orders whose carrier shipment is still live and not yet
  * handled. Each links to its order, where staff cancel at the carrier or get the goods back and mark it
  * handled.
  */
-export function OmsCancelledLiveShipmentsBanner({ isArabic = false }: { isArabic?: boolean }) {
+export function OmsCancelledLiveShipmentsBanner({ isArabic = isArabicUi() }: { isArabic?: boolean }) {
   const t = (en: string, ar: string) => (isArabic ? ar : en);
   const [open, setOpen] = useState(false);
   const q = useQuery({ queryKey: ['oms-cancelled-live-shipments'], queryFn: () => OmsApi.cancelledLiveShipments(), staleTime: 30_000 });
   const rows = q.data ?? [];
   if (!rows.length) return null;
   return (
-    <div role="alert" className="mb-3 rounded border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900" data-testid="cancelled-live-shipments">
+    <div role="alert" className="mb-3 rounded border border-status-warning-border bg-status-warning-bg p-3 text-sm text-status-warning-fg" data-testid="cancelled-live-shipments">
       <button type="button" className="font-medium underline" onClick={() => setOpen((v) => !v)} data-testid="cancelled-live-shipments-toggle">
         {t(
           `${rows.length} cancelled order(s) still have a live carrier shipment.`,

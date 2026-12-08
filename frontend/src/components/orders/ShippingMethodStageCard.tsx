@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from 'react';
 
 import type { OutboundOrder } from '../../api/outbound';
 import { OutboundApi } from '../../api/outbound';
-import { Alert, Button, Card } from '@ds';
+import { Alert, Button, StatusCards } from '@ds5';
 import { CarrierShippingDetailsForm } from '../shipping/CarrierShippingDetailsForm';
 import {
   buildCarrierShippingFormFromOrder,
@@ -17,6 +17,7 @@ import {
 import { useToast } from '../ToastProvider';
 import { QK } from '../../constants/query-keys';
 import { invalidateWorkflowTasksInventory } from '../../lib/invalidate-wms-queries';
+import { tr } from '../../lib/ui-text';
 
 type Props = { order: OutboundOrder };
 
@@ -80,8 +81,8 @@ export function ShippingMethodStageCard({ order }: Props) {
     onSuccess: () => {
       toast.success(
         method === 'carrier'
-          ? 'Shipping company and details saved. Continue with Send / Complete on Shipping Details.'
-          : 'Manual shipping selected. Proceed to shipping details.',
+          ? tr('Shipping company and details saved. Continue with Send / Complete on Shipping Details.', 'تم حفظ شركة الشحن والتفاصيل. تابع بالإرسال / الإكمال في تفاصيل الشحن.')
+          : tr('Manual shipping selected. Proceed to shipping details.', 'تم اختيار الشحن اليدوي. تابع إلى تفاصيل الشحن.'),
       );
       invalidate();
     },
@@ -111,100 +112,57 @@ export function ShippingMethodStageCard({ order }: Props) {
       form.district.trim() !== '' &&
       form.addressLine1.trim() !== '');
 
+  const submitTitle =
+    method === 'carrier' && packingInvalid
+      ? tr('Fix over-packed product quantities in packages.', 'صحّح كميات المنتجات الزائدة في الطرود.')
+      : method === 'carrier' && quotesRefreshing
+        ? tr('Wait until carrier availability finishes updating.', 'انتظر حتى ينتهي تحديث توفر شركات الشحن.')
+        : method === 'carrier' && !selectedCarrierAvailable
+          ? tr('Select an available shipping company.', 'اختر شركة شحن متاحة.')
+          : undefined;
+
   return (
-    <Card padding="none">
-      <Card.Header>
-        <Card.Title>Select Shipping Method</Card.Title>
-      </Card.Header>
-      <Card.Body className="space-y-5">
-        <p className="text-sm text-text-body">
-          Choose how this order will be shipped. For Shipping Company, review the prefilled
-          shipment details, then pick an available carrier.
-        </p>
+    <section className="ed-card">
+      <div className="ed-card-head">
+        <h2 className="ed-card-title">{tr('Select Shipping Method', 'اختيار طريقة الشحن')}</h2>
+      </div>
+      <div className="ed-card-body ed-stack">
+        <p className="ed-card-sub">{tr('Choose how this order will be shipped. For Shipping Company, review the prefilled shipment details, then pick an available carrier.', 'اختر كيف سيُشحن هذا الطلب. لشركة الشحن، راجع تفاصيل الشحنة المعبأة مسبقًا ثم اختر شركة متاحة.')}</p>
 
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <button
-            type="button"
-            onClick={() => setMethod('manual')}
-            className={[
-              'relative rounded-xl border-2 p-4 text-left transition-all',
-              method === 'manual'
-                ? 'border-green-500 bg-green-50 dark:bg-green-950/30 ring-1 ring-green-500/30'
-                : 'border-border hover:border-border-strong hover:bg-surface-sunken',
-            ].join(' ')}
-          >
-            <div className="flex items-center gap-3">
-              <div
-                className={[
-                  'flex h-10 w-10 shrink-0 items-center justify-center rounded-lg',
-                  method === 'manual'
-                    ? 'bg-green-100 text-green-700 dark:bg-green-900 dark:text-green-300'
-                    : 'bg-surface-card-muted text-text-muted',
-                ].join(' ')}
-              >
-                <i className="fa-solid fa-hand-holding-box text-lg" aria-hidden="true" />
-              </div>
-              <div>
-                <div className="text-sm font-semibold text-text-strong">Manual</div>
-                <div className="mt-0.5 text-xs text-text-muted">
-                  Handle shipping manually without a carrier API
-                </div>
-              </div>
-            </div>
-            {method === 'manual' ? (
-              <div className="absolute end-3 top-3">
-                <i className="fa-solid fa-circle-check text-green-600" aria-hidden="true" />
-              </div>
-            ) : null}
-          </button>
-
-          <button
-            type="button"
-            onClick={() => {
+        <StatusCards
+          label={tr('Shipping method', 'طريقة الشحن')}
+          value={method ?? '__none'}
+          items={[
+            {
+              value: 'manual',
+              label: tr('Manual', 'يدوي'),
+              tone: 'success',
+              icon: 'package-check',
+              sub: tr('Handle shipping manually without a carrier API', 'تولَّ الشحن يدويًا دون API لشركة شحن'),
+            },
+            {
+              value: 'carrier',
+              label: tr('Shipping Company', 'شركة شحن'),
+              tone: 'info',
+              icon: 'truck',
+              sub: tr('Use a connected carrier to create AWB and track', 'استخدم شركة شحن متصلة لإنشاء البوليصة والتتبع'),
+            },
+          ]}
+          onChange={(v) => {
+            if (v === 'manual') {
+              setMethod('manual');
+            } else {
               setMethod('carrier');
               setQuotesRefreshing(true);
               setSelectedCarrierAvailable(false);
-            }}
-            className={[
-              'relative rounded-xl border-2 p-4 text-left transition-all',
-              method === 'carrier'
-                ? 'border-green-500 bg-green-50 dark:bg-green-950/30 ring-1 ring-green-500/30'
-                : 'border-border hover:border-border-strong hover:bg-surface-sunken',
-            ].join(' ')}
-          >
-            <div className="flex items-center gap-3">
-              <div
-                className={[
-                  'flex h-10 w-10 shrink-0 items-center justify-center rounded-lg',
-                  method === 'carrier'
-                    ? 'bg-green-100 text-green-700 dark:bg-green-900 dark:text-green-300'
-                    : 'bg-surface-card-muted text-text-muted',
-                ].join(' ')}
-              >
-                <i className="fa-solid fa-truck-fast text-lg" aria-hidden="true" />
-              </div>
-              <div>
-                <div className="text-sm font-semibold text-text-strong">Shipping Company</div>
-                <div className="mt-0.5 text-xs text-text-muted">
-                  Use a connected carrier to create AWB and track
-                </div>
-              </div>
-            </div>
-            {method === 'carrier' ? (
-              <div className="absolute end-3 top-3">
-                <i className="fa-solid fa-circle-check text-green-600" aria-hidden="true" />
-              </div>
-            ) : null}
-          </button>
-        </div>
+            }
+          }}
+        />
 
         {method === 'carrier' ? (
-          <div className="space-y-3 border-t border-border-subtle pt-4">
+          <div className="ed-stack">
             {!form.city || !form.district ? (
-              <Alert variant="warning" title="Address incomplete">
-                Governorate / city are missing on this order. Complete the address so carriers can
-                quote correctly.
-              </Alert>
+              <Alert tone="warning" title={tr('Address incomplete', 'العنوان غير مكتمل')}>{tr('Governorate / city are missing on this order. Complete the address so carriers can quote correctly.', 'المحافظة / المدينة مفقودة في هذا الطلب. أكمل العنوان لتتمكن شركات الشحن من التسعير بشكل صحيح.')}</Alert>
             ) : null}
             <CarrierShippingDetailsForm
               value={form}
@@ -217,31 +175,23 @@ export function ShippingMethodStageCard({ order }: Props) {
           </div>
         ) : null}
 
-        <div className="flex justify-end gap-2 border-t border-border-subtle pt-4">
+        <div className="ed-row" style={{ justifyContent: 'flex-end' }}>
           <Button
             type="button"
             variant="primary"
-            loading={submitMut.isPending}
-            disabled={!canSubmit}
-            title={
-              method === 'carrier' && packingInvalid
-                ? 'Fix over-packed product quantities in packages.'
-                : method === 'carrier' && quotesRefreshing
-                ? 'Wait until carrier availability finishes updating.'
-                : method === 'carrier' && !selectedCarrierAvailable
-                  ? 'Select an available shipping company.'
-                  : undefined
-            }
+            icon="check"
+            disabled={!canSubmit || submitMut.isPending}
+            title={submitTitle}
             onClick={() => submitMut.mutate()}
           >
             {method === 'manual'
-              ? 'Continue with Manual Shipping'
+              ? tr('Continue with Manual Shipping', 'المتابعة بالشحن اليدوي')
               : quotesRefreshing
-                ? 'Updating carriers…'
-                : 'Continue with Selected Carrier'}
+                ? tr('Updating carriers…', 'جارٍ تحديث شركات الشحن…')
+                : tr('Continue with Selected Carrier', 'المتابعة مع شركة الشحن المحددة')}
           </Button>
         </div>
-      </Card.Body>
-    </Card>
+      </div>
+    </section>
   );
 }

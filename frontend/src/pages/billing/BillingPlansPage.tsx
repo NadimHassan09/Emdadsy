@@ -30,6 +30,7 @@ import {
   formatDate,
   formatDecimal,
 } from '../../lib/billing-plan-overview';
+import { tr } from '../../lib/ui-text';
 
 type ListFilters = {
   search: string;
@@ -50,6 +51,12 @@ const INITIAL_FILTERS: ListFilters = {
 };
 
 const CURRENCY = 'USD';
+
+const PLAN_HEADER_AR: Record<string, string> = {
+  Subscription: 'الاشتراك',
+  'OMS order fee': 'رسوم طلب OMS',
+  'COD fee': 'رسوم التحصيل',
+};
 
 function BillingLabel({
   text,
@@ -86,7 +93,7 @@ export function BillingPlansPage() {
   const suspendMut = useMutation({
     mutationFn: (planId: string) => BillingApi.suspendPlan(planId),
     onSuccess: () => {
-      toast.success('Billing plan suspended. Subscription is frozen.');
+      toast.success(tr('Billing plan suspended. Subscription is frozen.', 'تم تعليق خطة الفوترة. الاشتراك مجمّد.'));
       void qc.invalidateQueries({ queryKey: QK.billing.plans });
       void qc.invalidateQueries({ queryKey: QK.billing.capacity });
       void qc.invalidateQueries({ queryKey: QK.companies });
@@ -97,7 +104,7 @@ export function BillingPlansPage() {
   const resumeMut = useMutation({
     mutationFn: (planId: string) => BillingApi.resumePlan(planId),
     onSuccess: () => {
-      toast.success('Billing plan resumed. Subscription is active again.');
+      toast.success(tr('Billing plan resumed. Subscription is active again.', 'تم استئناف خطة الفوترة. الاشتراك نشط من جديد.'));
       void qc.invalidateQueries({ queryKey: QK.billing.plans });
       void qc.invalidateQueries({ queryKey: QK.billing.capacity });
       void qc.invalidateQueries({ queryKey: QK.companies });
@@ -110,8 +117,8 @@ export function BillingPlansPage() {
     onSuccess: (result) => {
       toast.success(
         result.mode === 'reactivated'
-          ? 'Billing plan renewed. Access restored and a new cycle started.'
-          : 'Billing cycle marked for renewal when it expires.',
+          ? tr('Billing plan renewed. Access restored and a new cycle started.', 'تم تجديد الخطة. أُعيد الوصول وبدأت دورة جديدة.')
+          : tr('Billing cycle marked for renewal when it expires.', 'وُضعت دورة الفوترة للتجديد عند انتهائها.'),
       );
       void qc.invalidateQueries({ queryKey: QK.billing.plans });
       void qc.invalidateQueries({ queryKey: QK.billing.cycles });
@@ -167,7 +174,7 @@ export function BillingPlansPage() {
 
   const columns: Column<BillingPlanOverviewItem>[] = [
     {
-      header: 'Client',
+      header: tr('Client', 'العميل'),
       accessor: (r) => {
         const logoSrc = adminMediaSrc(r.companyLogoUrl);
         return (
@@ -189,18 +196,18 @@ export function BillingPlansPage() {
       },
     },
     {
-      header: 'Remaining days',
+      header: tr('Remaining days', 'الأيام المتبقية'),
       accessor: (r) => {
         if (r.daysRemaining == null) {
           return <span className="text-sm text-text-muted">—</span>;
         }
         if (r.daysRemaining < 0) {
-          return <BillingLabel text="Expired" variant="danger" />;
+          return <BillingLabel text={tr('Expired', 'منتهية')} variant="danger" />;
         }
         if (r.daysRemaining === 0) {
-          return <BillingLabel text="Last day" variant="warning" />;
+          return <BillingLabel text={tr('Last day', 'اليوم الأخير')} variant="warning" />;
         }
-        const text = `${r.daysRemaining} day${r.daysRemaining === 1 ? '' : 's'}`;
+        const text = tr(`${r.daysRemaining} day${r.daysRemaining === 1 ? '' : 's'}`, `${r.daysRemaining} يوم`);
         if (r.daysRemaining <= 3) {
           return <BillingLabel text={text} variant="danger" />;
         }
@@ -219,7 +226,7 @@ export function BillingPlansPage() {
       header: 'OMS order fee',
       accessor: (r) =>
         r.plan.hasRules === false ? (
-          <BillingLabel text="Rules not set" variant="warning" />
+          <BillingLabel text={tr('Rules not set', 'القواعد غير محددة')} variant="warning" />
         ) : (
           <span className="text-xs text-text-body">{describeRule(r.plan.rules?.oms)}</span>
         ),
@@ -229,11 +236,11 @@ export function BillingPlansPage() {
       accessor: (r) => `${formatDecimal(r.plan.codFeePercent ?? '0', 2)}%`,
     },
     {
-      header: 'Billing cycle',
-      accessor: (r) => `${r.plan.cycleLengthDays} days`,
+      header: tr('Billing cycle', 'دورة الفوترة'),
+      accessor: (r) => tr(`${r.plan.cycleLengthDays} days`, `${r.plan.cycleLengthDays} يوم`),
     },
     {
-      header: 'Current cycle',
+      header: tr('Current cycle', 'الدورة الحالية'),
       accessor: (r) => {
         const start = formatDate(r.cycleStart);
         const end = formatDate(r.cycleEnd);
@@ -250,25 +257,25 @@ export function BillingPlansPage() {
       },
     },
     {
-      header: 'Status',
+      header: tr('Status', 'الحالة'),
       accessor: (r) =>
         r.plan.active ? (
-          <BillingLabel text="Active" variant="success" />
+          <BillingLabel text={tr('Active', 'نشطة')} variant="success" />
         ) : (
-          <BillingLabel text="Inactive" variant="neutral" />
+          <BillingLabel text={tr('Inactive', 'غير نشطة')} variant="neutral" />
         ),
     },
     {
-      header: 'Auto renewal',
+      header: tr('Auto renewal', 'التجديد التلقائي'),
       accessor: (r) =>
         r.plan.autoRenew === false ? (
-          <BillingLabel text="Off" variant="neutral" />
+          <BillingLabel text={tr('Off', 'متوقف')} variant="neutral" />
         ) : (
-          <BillingLabel text="On" variant="success" />
+          <BillingLabel text={tr('On', 'مفعّل')} variant="success" />
         ),
     },
     {
-      header: 'Actions',
+      header: tr('Actions', 'الإجراءات'),
       accessor: (r) => (
         <div className="relative" data-billing-action-trigger="true" onClick={(e) => e.stopPropagation()}>
           <AnchoredDropdown
@@ -278,10 +285,10 @@ export function BillingPlansPage() {
             trigger={
               <button
                 type="button"
-                className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-border text-text-body transition hover:bg-surface-card-muted"
+                className="ed-iconbtn ed-iconbtn-sm"
                 data-billing-action-menu-button="true"
                 onClick={() => setOpenActionId((cur) => (cur === r.plan.id ? null : r.plan.id))}
-                aria-label="Open actions"
+                aria-label={tr('Open actions', 'فتح الإجراءات')}
                 aria-expanded={openActionId === r.plan.id}
                 aria-haspopup="menu"
               >
@@ -293,24 +300,24 @@ export function BillingPlansPage() {
           >
             <button
               type="button"
-              className="block w-full px-3 py-2 text-left text-sm hover:bg-surface-sunken"
+              className="ed-menu-item"
               onClick={() => {
                 setOpenActionId(null);
                 navigate(`/billing/plans/${r.companyId}`);
               }}
             >
-              View
+              {tr('View', 'عرض')}
             </button>
             {canMutate ? (
               <button
                 type="button"
-                className="block w-full px-3 py-2 text-left text-sm hover:bg-surface-sunken"
+                className="ed-menu-item"
                 onClick={() => {
                   setOpenActionId(null);
                   navigate(`/billing/plans/${r.companyId}/edit`);
                 }}
               >
-                Edit
+                {tr('Edit', 'تعديل')}
               </button>
             ) : null}
             {canMutate &&
@@ -327,8 +334,8 @@ export function BillingPlansPage() {
                   if (
                     !window.confirm(
                       restricted
-                        ? `Renew billing plan for ${r.companyName}? This restores access and starts a new billing cycle.`
-                        : `Mark billing cycle for ${r.companyName} for renewal when it expires?`,
+                        ? tr(`Renew billing plan for ${r.companyName}? This restores access and starts a new billing cycle.`, `تجديد خطة الفوترة لـ ${r.companyName}؟ سيُعاد الوصول وتبدأ دورة فوترة جديدة.`)
+                        : tr(`Mark billing cycle for ${r.companyName} for renewal when it expires?`, `وضع دورة فوترة ${r.companyName} للتجديد عند انتهائها؟`),
                     )
                   ) {
                     return;
@@ -337,18 +344,18 @@ export function BillingPlansPage() {
                   renewMut.mutate(r.plan.id);
                 }}
               >
-                Renew
+                {tr('Renew', 'تجديد')}
               </button>
             ) : null}
             {canMutate && r.plan.active ? (
               <button
                 type="button"
-                className="block w-full px-3 py-2 text-left text-sm text-status-error-fg hover:bg-status-error-bg"
+                className="ed-menu-item ed-danger"
                 disabled={suspendMut.isPending}
                 onClick={() => {
                   if (
                     !window.confirm(
-                      `Suspend billing plan for ${r.companyName}? This freezes the subscription and stops auto-renewal.`,
+                      tr(`Suspend billing plan for ${r.companyName}? This freezes the subscription and stops auto-renewal.`, `تعليق خطة فوترة ${r.companyName}؟ سيُجمَّد الاشتراك ويتوقف التجديد التلقائي.`),
                     )
                   ) {
                     return;
@@ -357,7 +364,7 @@ export function BillingPlansPage() {
                   suspendMut.mutate(r.plan.id);
                 }}
               >
-                Suspend
+                {tr('Suspend', 'تعليق')}
               </button>
             ) : null}
             {canMutate && !r.plan.active ? (
@@ -368,7 +375,7 @@ export function BillingPlansPage() {
                 onClick={() => {
                   if (
                     !window.confirm(
-                      `Resume billing plan for ${r.companyName}? This reactivates the subscription and starts a new billing cycle if needed.`,
+                      tr(`Resume billing plan for ${r.companyName}? This reactivates the subscription and starts a new billing cycle if needed.`, `استئناف خطة فوترة ${r.companyName}؟ سيُعاد تفعيل الاشتراك وتبدأ دورة جديدة عند الحاجة.`),
                     )
                   ) {
                     return;
@@ -377,7 +384,7 @@ export function BillingPlansPage() {
                   resumeMut.mutate(r.plan.id);
                 }}
               >
-                Resume
+                {tr('Resume', 'استئناف')}
               </button>
             ) : null}
           </AnchoredDropdown>
@@ -389,15 +396,15 @@ export function BillingPlansPage() {
   return (
     <AdminListPageShell
       icon="fa-file-invoice-dollar"
-      title="Billing plans"
-      subtitle="Every client's plan: subscription per cycle, order fees per type and COD fee."
+      title={tr('Billing plans', 'خطط الفوترة')}
+      subtitle={tr("Every client's plan: subscription per cycle, order fees per type and COD fee.", 'خطة كل عميل: الاشتراك لكل دورة ورسوم الطلبات حسب النوع ورسوم التحصيل.')}
       actions={
         canMutate ? (
           // FIN-0065: templates and the separate "New plan" page are retired; a plan is created
           // with its company (Clients > New company) and edited from here.
           <div className="flex flex-wrap gap-2">
             <Button variant="brand" onClick={() => navigate('/clients?create=1')}>
-              + New company with plan
+              {tr('+ New company with plan', '+ شركة جديدة مع خطة')}
             </Button>
           </div>
         ) : undefined
@@ -429,7 +436,7 @@ export function BillingPlansPage() {
               <input
                 value={draftFilters.search}
                 onChange={(e) => setDraft({ search: e.target.value })}
-                placeholder="Search client…"
+                placeholder={tr('Search client…', 'ابحث عن عميل…')}
                 className={FILTER_COMPACT_SEARCH_CLASS}
               />
             </div>
@@ -438,30 +445,30 @@ export function BillingPlansPage() {
               onChange={(e) =>
                 setDraft({ planStatus: e.target.value as ListFilters['planStatus'] })
               }
-              aria-label="Status"
+              aria-label={tr('Status', 'الحالة')}
               className={FILTER_COMPACT_SELECT_CLASS}
             >
-              <option value="">All statuses</option>
-              <option value="active">Active</option>
-              <option value="inactive">Inactive</option>
+              <option value="">{tr('All statuses', 'كل الحالات')}</option>
+              <option value="active">{tr('Active', 'نشطة')}</option>
+              <option value="inactive">{tr('Inactive', 'غير نشطة')}</option>
             </select>
           </div>
         }
       >
         <div className="min-w-0">
           <label className={`${FILTER_FIELD_LABEL_CLASS} ${FILTER_FIELD_LABEL_GAP_CLASS}`}>
-            Client
+            {tr('Client', 'العميل')}
           </label>
           <input
             value={draftFilters.search}
             onChange={(e) => setDraft({ search: e.target.value })}
-            placeholder="Search client…"
+            placeholder={tr('Search client…', 'ابحث عن عميل…')}
             className={FILTER_FIELD_CONTROL_CLASS}
           />
         </div>
         <div className="min-w-0">
           <label className={`${FILTER_FIELD_LABEL_CLASS} ${FILTER_FIELD_LABEL_GAP_CLASS}`}>
-            Status
+            {tr('Status', 'الحالة')}
           </label>
           <select
             value={draftFilters.planStatus}
@@ -470,14 +477,14 @@ export function BillingPlansPage() {
             }
             className={FILTER_FIELD_CONTROL_CLASS}
           >
-            <option value="">All statuses</option>
-            <option value="active">Active</option>
-            <option value="inactive">Inactive</option>
+            <option value="">{tr('All statuses', 'كل الحالات')}</option>
+            <option value="active">{tr('Active', 'نشطة')}</option>
+            <option value="inactive">{tr('Inactive', 'غير نشطة')}</option>
           </select>
         </div>
         <div className="min-w-0">
           <label className={`${FILTER_FIELD_LABEL_CLASS} ${FILTER_FIELD_LABEL_GAP_CLASS}`}>
-            Cycle start from
+            {tr('Cycle start from', 'بداية الدورة من')}
           </label>
           <input
             type="date"
@@ -488,7 +495,7 @@ export function BillingPlansPage() {
         </div>
         <div className="min-w-0">
           <label className={`${FILTER_FIELD_LABEL_CLASS} ${FILTER_FIELD_LABEL_GAP_CLASS}`}>
-            Cycle start to
+            {tr('Cycle start to', 'بداية الدورة إلى')}
           </label>
           <input
             type="date"
@@ -499,7 +506,7 @@ export function BillingPlansPage() {
         </div>
         <div className="min-w-0">
           <label className={`${FILTER_FIELD_LABEL_CLASS} ${FILTER_FIELD_LABEL_GAP_CLASS}`}>
-            Cycle end from
+            {tr('Cycle end from', 'نهاية الدورة من')}
           </label>
           <input
             type="date"
@@ -510,7 +517,7 @@ export function BillingPlansPage() {
         </div>
         <div className="min-w-0">
           <label className={`${FILTER_FIELD_LABEL_CLASS} ${FILTER_FIELD_LABEL_GAP_CLASS}`}>
-            Cycle end to
+            {tr('Cycle end to', 'نهاية الدورة إلى')}
           </label>
           <input
             type="date"
@@ -522,7 +529,7 @@ export function BillingPlansPage() {
       </AdvancedFilterSection>
 
       <DataTable
-        columns={columns}
+        columns={columns.map((c) => (typeof c.header === 'string' && PLAN_HEADER_AR[c.header] ? { ...c, header: tr(c.header, PLAN_HEADER_AR[c.header]) } : c))}
         rows={pagination.rows}
         rowKey={(r) => r.plan.id}
         onRowClick={(r) => navigate(`/billing/plans/${r.companyId}`)}
@@ -532,7 +539,7 @@ export function BillingPlansPage() {
             : undefined
         }
         loading={pagination.isInitialLoading}
-        empty="No billing plans match your filters."
+        empty={tr('No billing plans match your filters.', 'لا توجد خطط فوترة تطابق المرشحات.')}
         serverPagination={pagination.serverPagination}
       />
 

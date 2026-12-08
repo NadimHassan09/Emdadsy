@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router-dom';
 import { WorkflowsApi } from '../api/workflows';
 import { QK } from '../constants/query-keys';
 import { Button } from './Button';
+import { tr } from '../lib/ui-text';
 
 export function WorkflowNextRunnableCard({
   referenceType,
@@ -30,8 +31,8 @@ export function WorkflowNextRunnableCard({
   if (isDraftOrder) {
     return (
       <section className="mt-4 rounded-md border border-border bg-surface-panel p-4 shadow-sm">
-        <div className="text-xs uppercase tracking-wide text-text-muted">Next step</div>
-        <p className="mt-2 text-sm text-text-body">Confirm order to start workflow</p>
+        <div className="text-xs uppercase tracking-wide text-text-muted">{tr('Next step', 'الخطوة التالية')}</div>
+        <p className="mt-2 text-sm text-text-body">{tr('Confirm order to start workflow', 'أكد الطلب لبدء سير العمل')}</p>
       </section>
     );
   }
@@ -41,13 +42,13 @@ export function WorkflowNextRunnableCard({
   if (q.isLoading)
     return (
       <section className="mt-4 rounded-md border border-border bg-surface-panel p-4 shadow-sm">
-        <p className="text-xs text-text-muted">Loading workflow…</p>
+        <p className="text-xs text-text-muted">{tr('Loading workflow…', 'جارٍ تحميل سير العمل…')}</p>
       </section>
     );
   if (q.isError || !q.data)
     return (
       <section className="mt-4 rounded-md border border-status-danger-border bg-surface-panel p-4 shadow-sm">
-        <p className="text-xs text-status-danger-fg">Could not load workflow.</p>
+        <p className="text-xs text-status-danger-fg">{tr('Could not load workflow.', 'تعذر تحميل سير العمل.')}</p>
       </section>
     );
 
@@ -57,15 +58,14 @@ export function WorkflowNextRunnableCard({
 
   return (
     <section className="mt-4 rounded-md border border-border bg-surface-panel p-4 shadow-sm">
-      <div className="text-xs uppercase tracking-wide text-text-muted">Next step</div>
+      <div className="text-xs uppercase tracking-wide text-text-muted">{tr('Next step', 'الخطوة التالية')}</div>
       {step ? (
         <div className="mt-3">
-          <Button type="button" onClick={() => navigate(`/tasks/${step.taskId!}`)}>
-            Go to {step.label}
+          <Button type="button" onClick={() => navigate(`/tasks/${step.taskId!}`)}>{tr('Go to ', 'الانتقال إلى ')}{step.label}
           </Button>
         </div>
       ) : (
-        <p className="mt-2 text-sm text-text-body">Confirm order to start workflow</p>
+        <p className="mt-2 text-sm text-text-body">{tr('Confirm order to start workflow', 'أكد الطلب لبدء سير العمل')}</p>
       )}
     </section>
   );

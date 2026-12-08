@@ -1,3 +1,4 @@
+import { tr } from './ui-text';
 /**
  * Milestone 8 (FIN-0066): the one billing plan form, used in company creation and plan edit.
  * Mirrors the API checks (backend `validatePlanInput`) so mistakes show before saving.
@@ -85,6 +86,8 @@ export function planFormFromPlan(plan: PlanLike | null | undefined): PlanForm {
 
 const TYPE_LABEL: Record<PlanOrderType, string> = { inbound: 'Inbound', outbound: 'Outbound', oms: 'OMS' };
 
+const TYPE_LABEL_AR: Record<PlanOrderType, string> = { inbound: 'الوارد', outbound: 'الصادر', oms: 'OMS' };
+
 export const RULE_LABELS: Record<RuleKey, { en: string; ar: string; integer?: boolean; money?: boolean }> = {
   baseWeightKg: { en: 'Base weight (kg)', ar: 'الوزن الأساسي (كغ)' },
   baseUnits: { en: 'Base units', ar: 'الوحدات الأساسية', integer: true },
@@ -114,15 +117,15 @@ export function validatePlanForm(form: PlanForm): PlanFormErrors {
   const errors: PlanFormErrors = {};
   const days = num(form.cycleLengthDays);
   if (days === null || !Number.isInteger(days) || days < 1 || days > 366) {
-    errors.cycleLengthDays = 'Cycle length must be a whole number of days from 1 to 366.';
+    errors.cycleLengthDays = tr('Cycle length must be a whole number of days from 1 to 366.', 'يجب أن يكون طول الدورة عدداً صحيحاً من الأيام بين 1 و366.');
   }
   const sub = num(form.fixedSubscriptionFee);
   if (sub === null || decimals(form.fixedSubscriptionFee.trim()) > 2) {
-    errors.fixedSubscriptionFee = 'Subscription must be an amount from 0, with at most 2 decimals.';
+    errors.fixedSubscriptionFee = tr('Subscription must be an amount from 0, with at most 2 decimals.', 'يجب أن يكون الاشتراك مبلغاً من 0 وبخانتين عشريتين على الأكثر.');
   }
   const pct = num(form.codFeePercent);
   if (pct === null || pct > 100 || decimals(form.codFeePercent.trim()) > 2) {
-    errors.codFeePercent = 'COD fee must be a percentage from 0 to 100, with at most 2 decimals.';
+    errors.codFeePercent = tr('COD fee must be a percentage from 0 to 100, with at most 2 decimals.', 'يجب أن تكون رسوم التحصيل نسبة من 0 إلى 100 وبخانتين عشريتين على الأكثر.');
   }
   for (const type of PLAN_ORDER_TYPES) {
     const rule = form.rules[type];
@@ -132,14 +135,14 @@ export function validatePlanForm(form: PlanForm): PlanFormErrors {
       const v = num(raw);
       const tooPrecise = meta.money ? decimals(raw) > 2 : decimals(raw) > 3;
       if (v === null || (meta.integer && !Number.isInteger(v)) || tooPrecise) {
-        errors[`rules.${type}.${key}`] = `${TYPE_LABEL[type]} ${meta.en.toLowerCase()} must be ${meta.integer ? 'a whole number' : 'a number'} from 0.`;
+        errors[`rules.${type}.${key}`] = tr(`${TYPE_LABEL[type]} ${meta.en.toLowerCase()} must be ${meta.integer ? 'a whole number' : 'a number'} from 0.`, `${TYPE_LABEL_AR[type]}: يجب أن يكون «${meta.ar}» ${meta.integer ? 'عدداً صحيحاً' : 'عدداً'} من 0.`);
       }
     }
     if ((num(rule.weightStepPrice) ?? 0) > 0 && (num(rule.weightStepKg) ?? 0) <= 0) {
-      errors[`rules.${type}.weightStepKg`] = `${TYPE_LABEL[type]} weight step price needs a weight step above 0.`;
+      errors[`rules.${type}.weightStepKg`] = tr(`${TYPE_LABEL[type]} weight step price needs a weight step above 0.`, `${TYPE_LABEL_AR[type]}: سعر شريحة الوزن يتطلب شريحة وزن أكبر من 0.`);
     }
     if ((num(rule.unitStepPrice) ?? 0) > 0 && (num(rule.unitStep) ?? 0) <= 0) {
-      errors[`rules.${type}.unitStep`] = `${TYPE_LABEL[type]} unit step price needs a unit step above 0.`;
+      errors[`rules.${type}.unitStep`] = tr(`${TYPE_LABEL[type]} unit step price needs a unit step above 0.`, `${TYPE_LABEL_AR[type]}: سعر شريحة الوحدات يتطلب شريحة وحدات أكبر من 0.`);
     }
   }
   return errors;
@@ -167,14 +170,14 @@ export function planPricesChanged(a: PlanForm, b: PlanForm): boolean {
 
 /** One-line summary of a rule for lists and the client billing page. */
 export function describeRule(rule: Partial<Record<RuleKey, number | string | null>> | null | undefined): string {
-  if (!rule) return 'Not set';
+  if (!rule) return tr('Not set', 'غير محددة');
   const n = (k: RuleKey) => Number(rule[k] ?? 0);
-  const parts = [`$${n('basePrice').toFixed(2)} up to ${n('baseWeightKg')} kg / ${n('baseUnits')} units`];
+  const parts = [tr(`$${n('basePrice').toFixed(2)} up to ${n('baseWeightKg')} kg / ${n('baseUnits')} units`, `$${n('basePrice').toFixed(2)} حتى ${n('baseWeightKg')} كغ / ${n('baseUnits')} وحدة`)];
   if (n('weightStepKg') > 0 && n('weightStepPrice') > 0) {
-    parts.push(`+$${n('weightStepPrice').toFixed(2)} per started ${n('weightStepKg')} kg`);
+    parts.push(tr(`+$${n('weightStepPrice').toFixed(2)} per started ${n('weightStepKg')} kg`, `+$${n('weightStepPrice').toFixed(2)} لكل ${n('weightStepKg')} كغ تبدأ`));
   }
   if (n('unitStep') > 0 && n('unitStepPrice') > 0) {
-    parts.push(`+$${n('unitStepPrice').toFixed(2)} per started ${n('unitStep')} units`);
+    parts.push(tr(`+$${n('unitStepPrice').toFixed(2)} per started ${n('unitStep')} units`, `+$${n('unitStepPrice').toFixed(2)} لكل ${n('unitStep')} وحدة تبدأ`));
   }
   return parts.join(', ');
 }

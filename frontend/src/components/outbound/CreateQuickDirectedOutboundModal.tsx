@@ -1,15 +1,13 @@
-import { useState } from 'react';
+import { useId, useState } from 'react';
+
+import { Button, Field, IconButton, Input, Select } from '@ds5';
 
 import type {
   QuickDirectedOutboundInput,
   QuickDirectedOutboundReasonCode,
 } from '../../api/outbound';
-import { BarcodeScanIcon } from '../BarcodeScanIcon';
 import { BarcodeScanModal } from '../BarcodeScanModal';
-import { Button } from '../Button';
 import { Modal } from '../Modal';
-import { SelectField } from '../SelectField';
-import { TextField } from '../TextField';
 import { QUICK_DIRECTED_REASON_OPTIONS } from '../../lib/quick-directed-outbound';
 import { useWmsTranslation } from '../../lib/ui-i18n';
 
@@ -29,6 +27,7 @@ export function CreateQuickDirectedOutboundModal({
   const [quantity, setQuantity] = useState('1');
   const [reasonCode, setReasonCode] = useState<QuickDirectedOutboundReasonCode>('consumption');
   const [scanOpen, setScanOpen] = useState(false);
+  const uid = useId();
 
   function reset() {
     setProductCode('');
@@ -67,57 +66,62 @@ export function CreateQuickDirectedOutboundModal({
         title={t(['New quick outbound', 'إخراج سريع جديد'])}
         widthClass="max-w-lg"
         footer={
-          <div className="flex flex-wrap justify-end gap-3">
-            <Button type="button" variant="danger" onClick={handleClose} disabled={loading}>
+          <div className="ed-row" style={{ justifyContent: 'flex-end' }}>
+            <Button type="button" onClick={handleClose} disabled={loading}>
               {t(['Cancel', 'إلغاء'])}
             </Button>
             <Button
               type="button"
               variant="primary"
+              icon="check"
               onClick={handleSubmit}
               disabled={loading || !productCode.trim() || !quantity.trim()}
-              loading={loading}
             >
               {t(['Confirm outbound', 'تأكيد الإخراج'])}
             </Button>
           </div>
         }
       >
-        <div className="space-y-4">
-          <TextField
-            label={t(['Barcode / SKU', 'الباركود / SKU'])}
-            value={productCode}
-            onChange={(event) => setProductCode(event.target.value)}
-            placeholder={t(['Scan or type barcode / SKU', 'امسح أو اكتب الباركود / SKU'])}
-            endAdornment={
-              <Button
-                type="button"
-                variant="secondary"
-                size="md"
-                className="!h-11"
+        <div className="ed-stack">
+          <Field label={t(['Barcode / SKU', 'الباركود / SKU'])} htmlFor={`${uid}-code`}>
+            <div className="ed-row" style={{ flexWrap: 'nowrap' }}>
+              <Input
+                id={`${uid}-code`}
+                value={productCode}
+                onChange={(event) => setProductCode(event.target.value)}
+                placeholder={t(['Scan or type barcode / SKU', 'امسح أو اكتب الباركود / SKU'])}
+              />
+              <IconButton
+                icon="scan"
+                outline
+                label={t(['Scan product', 'مسح المنتج'])}
                 onClick={() => setScanOpen(true)}
-                aria-label={t(['Scan product', 'مسح المنتج'])}
-              >
-                <BarcodeScanIcon />
-              </Button>
-            }
-          />
-          <TextField
-            label={t(['Quantity', 'الكمية'])}
-            type="number"
-            min="1"
-            step="1"
-            value={quantity}
-            onChange={(event) => setQuantity(event.target.value)}
-          />
-          <SelectField
-            label={t(['Reason', 'سبب الإخراج'])}
-            value={reasonCode}
-            onChange={(event) =>
-              setReasonCode(event.target.value as QuickDirectedOutboundReasonCode)
-            }
-            options={reasonOptions}
-          />
+              />
+            </div>
+          </Field>
+          <Field label={t(['Quantity', 'الكمية'])} htmlFor={`${uid}-qty`}>
+            <Input
+              id={`${uid}-qty`}
+              type="number"
+              min="1"
+              step="1"
+              value={quantity}
+              onChange={(event) => setQuantity(event.target.value)}
+            />
+          </Field>
+          <Field label={t(['Reason', 'سبب الإخراج'])} htmlFor={`${uid}-reason`}>
+            <Select
+              id={`${uid}-reason`}
+              value={reasonCode}
+              onChange={(event) => setReasonCode(event.target.value as QuickDirectedOutboundReasonCode)}
+            >
+              {reasonOptions.map((o) => (
+                <option key={o.value} value={o.value}>
+                  {o.label}
+                </option>
+              ))}
+            </Select>
+          </Field>
         </div>
       </Modal>
 

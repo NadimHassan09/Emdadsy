@@ -1,12 +1,13 @@
 import { Button } from '@ds';
+import { tr } from '../lib/ui-text';
 
 export function FilterActions({
   onApply,
   onReset,
   applyDisabled,
   loading,
-  applyLabel = 'Apply filters',
-  resetLabel = 'Reset',
+  applyLabel = tr('Apply filters', 'تطبيق الفلاتر'),
+  resetLabel = tr('Reset', 'إعادة ضبط'),
 }: {
   onApply: () => void;
   onReset: () => void;

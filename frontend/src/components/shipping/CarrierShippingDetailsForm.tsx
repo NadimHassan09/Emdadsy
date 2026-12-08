@@ -34,6 +34,7 @@ import {
 import { PackingSummaryPanel, ShippingCartonEditor } from './ShippingCartonEditor';
 import { ShippingCarrierCards } from './ShippingCarrierCards';
 import { ResolvedDeliveryLocationPreview } from './ResolvedDeliveryLocationPreview';
+import { tr } from '../../lib/ui-text';
 
 type Props = {
   value: CarrierShippingFormValue;
@@ -113,7 +114,7 @@ function PillToggle<T extends string>({
             className={[
               'inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold transition-colors',
               active
-                ? 'border-sky-400 bg-sky-50 text-sky-700 dark:border-sky-500 dark:bg-sky-950/40 dark:text-sky-200'
+                ? 'border-status-info-border bg-status-info-bg text-status-info-fg   '
                 : 'border-border-subtle bg-surface-card text-text-body hover:bg-surface-sunken',
               disabled ? 'cursor-not-allowed opacity-60' : '',
             ].join(' ')}
@@ -298,7 +299,7 @@ export function CarrierShippingDetailsForm({
       : ['shipping', 'rates', 'idle'],
     queryFn: async ({ signal }) => {
       if (!settledQuoteRequest) {
-        throw new DOMException('Quote inputs not ready', 'AbortError');
+        throw new DOMException(tr('Quote inputs not ready', 'مدخلات التسعير غير جاهزة'), 'AbortError');
       }
       const generation = quoteGenerationRef.current;
       const result = await ShippingApi.quoteRates(
@@ -500,18 +501,18 @@ export function CarrierShippingDetailsForm({
   let emptyHint: string | null = null;
   if (!isRefreshingCarrierQuotes) {
     if (!inputsHaveAddress) {
-      emptyHint = 'Complete Governorate and City/Region to calculate carrier rates.';
+      emptyHint = tr('Complete Governorate and City/Region to calculate carrier rates.', 'أكمل المحافظة والمدينة/المنطقة لحساب أسعار شركات الشحن.');
     } else if (packingInvalid) {
-      emptyHint = 'Fix over-packed quantities before requesting carrier rates.';
+      emptyHint = tr('Fix over-packed quantities before requesting carrier rates.', 'صحّح الكميات الزائدة قبل طلب أسعار الشحن.');
     } else if (!resolvedLocation) {
-      emptyHint = 'Resolving delivery pin from address…';
+      emptyHint = tr('Resolving delivery pin from address…', 'جارٍ تحديد دبوس التسليم من العنوان…');
     } else if (!(weightKg > 0) && value.packageType !== 'envelope') {
-      emptyHint = 'Assign products to packages so total weight can be calculated.';
+      emptyHint = tr('Assign products to packages so total weight can be calculated.', 'وزّع المنتجات على الطرود ليُحسب الوزن الإجمالي.');
     } else if (ratesQuery.isError) {
       emptyHint =
         ratesQuery.error instanceof Error
           ? ratesQuery.error.message
-          : 'Carrier quote failed. Confirm the destination and retry before sending.';
+          : tr('Carrier quote failed. Confirm the destination and retry before sending.', 'فشل تسعير شركة الشحن. أكد الوجهة وأعد المحاولة قبل الإرسال.');
     }
   }
 
@@ -522,17 +523,13 @@ export function CarrierShippingDetailsForm({
     <div className="space-y-5">
       {showTitle ? (
         <div>
-          <div className="text-sm font-semibold text-text-strong">Shipping Details</div>
-          <p className="mt-1 text-xs text-text-muted">
-            Prefilled from the OMS / outbound order. Edit before choosing a shipping company.
-          </p>
+          <div className="text-sm font-semibold text-text-strong">{tr('Shipping Details', 'تفاصيل الشحن')}</div>
+          <p className="mt-1 text-xs text-text-muted">{tr('Prefilled from the OMS / outbound order. Edit before choosing a shipping company.', 'معبأة مسبقًا من طلب OMS / الصادر. عدّلها قبل اختيار شركة الشحن.')}</p>
         </div>
       ) : null}
 
       <section className="space-y-3 rounded-xl border border-border-subtle bg-surface-card p-4">
-        <div className="text-[11px] font-bold uppercase tracking-[0.1em] text-brand-600 dark:text-brand-400">
-          Shipping address
-        </div>
+        <div className="text-[11px] font-bold uppercase tracking-[0.1em] text-brand-600 dark:text-brand-400">{tr('Shipping address', 'عنوان الشحن')}</div>
         <CascadingAddressSelector
           value={{
             city: value.city,
@@ -555,11 +552,11 @@ export function CarrierShippingDetailsForm({
         />
         <div>
           <TextField
-            label="Street / Detailed Address (optional)"
+            label={tr('Street / Detailed Address (optional)', 'الشارع / العنوان التفصيلي (اختياري)')}
             value={value.addressLine2}
             onChange={(e) => onChange(patch(value, { addressLine2: e.target.value }))}
             disabled={readOnly}
-            placeholder="Street, building, floor…"
+            placeholder={tr('Street, building, floor…', 'الشارع، المبنى، الطابق…')}
           />
           <p className="mt-1 text-xs text-text-muted">
             Add it if you have it / أضفه إن توفر — الشارع، البناء، الطابق
@@ -568,9 +565,7 @@ export function CarrierShippingDetailsForm({
       </section>
 
       <section className="space-y-3 rounded-xl border border-border-subtle bg-surface-card p-4">
-        <div className="text-[11px] font-bold uppercase tracking-[0.1em] text-brand-600 dark:text-brand-400">
-          Delivery location
-        </div>
+        <div className="text-[11px] font-bold uppercase tracking-[0.1em] text-brand-600 dark:text-brand-400">{tr('Delivery location', 'موقع التسليم')}</div>
         <ResolvedDeliveryLocationPreview
           lat={mapLat}
           lng={mapLng}
@@ -582,12 +577,10 @@ export function CarrierShippingDetailsForm({
       </section>
 
       <section className="space-y-4 rounded-xl border border-border-subtle bg-surface-card p-4">
-        <div className="text-[11px] font-bold uppercase tracking-[0.1em] text-brand-600 dark:text-brand-400">
-          Shipment information
-        </div>
+        <div className="text-[11px] font-bold uppercase tracking-[0.1em] text-brand-600 dark:text-brand-400">{tr('Shipment information', 'معلومات الشحنة')}</div>
 
         <div>
-          <div className="mb-1.5 text-xs font-medium text-text-muted">Shipment type</div>
+          <div className="mb-1.5 text-xs font-medium text-text-muted">{tr('Shipment type', 'نوع الشحنة')}</div>
           <PillToggle
             disabled={readOnly}
             value={value.packageType}
@@ -602,22 +595,22 @@ export function CarrierShippingDetailsForm({
         {value.packageType === 'box' ? (
           <>
             {isBabel ? (
-              <div className="rounded-xl border border-sky-300 bg-sky-50/80 dark:border-sky-800 dark:bg-sky-950/40 p-3 space-y-1.5">
-                <div className="flex items-center gap-2 text-xs font-bold text-sky-900 dark:text-sky-100">
-                  <i className="fa-solid fa-boxes-stacked text-sky-600" />
+              <div className="rounded-xl border border-status-info-border bg-status-info-bg p-3 space-y-1.5">
+                <div className="flex items-center gap-2 text-xs font-bold text-status-info-fg ">
+                  <i className="fa-solid fa-boxes-stacked text-status-info-fg" />
                   <span>توزيع الطرود لشحنة بابل إكسبريس (Babel Multi-Package Breakdown)</span>
                 </div>
-                <p className="text-xs text-sky-800/90 dark:text-sky-200/90">
+                <p className="text-xs text-status-info-fg ">
                   شركة بابل تدعم تقسيم الطلب على عدة طرود وتصدر بوليصة شحن وباركود منفصل لكل طرد. يرجى تحديد عدد الطرود وتوزيع كميات المنتجات عليها بالكامل.
                 </p>
                 {babelValidationError ? (
-                  <div className="flex items-center gap-1.5 text-xs font-semibold text-amber-800 dark:text-amber-300 bg-amber-500/15 p-2 rounded-lg border border-amber-500/30">
-                    <i className="fa-solid fa-triangle-exclamation text-amber-600" />
+                  <div className="flex items-center gap-1.5 text-xs font-semibold text-status-warning-fg bg-amber-500/15 p-2 rounded-lg border border-status-warning-border">
+                    <i className="fa-solid fa-triangle-exclamation text-status-warning-fg" />
                     <span>{babelValidationError}</span>
                   </div>
                 ) : (
-                  <div className="flex items-center gap-1.5 text-xs font-semibold text-emerald-800 dark:text-emerald-300 bg-emerald-500/15 p-2 rounded-lg border border-emerald-500/30">
-                    <i className="fa-solid fa-circle-check text-emerald-600" />
+                  <div className="flex items-center gap-1.5 text-xs font-semibold text-status-success-fg bg-brand-500/15 p-2 rounded-lg border border-brand-500/30">
+                    <i className="fa-solid fa-circle-check text-status-success-fg" />
                     <span>تم توزيع كافة المنتجات على {partsCount} طرد بنجاح.</span>
                   </div>
                 )}
@@ -625,7 +618,7 @@ export function CarrierShippingDetailsForm({
             ) : null}
 
             <TextField
-              label="Number of packages / عدد الطرود"
+              label={tr('Number of packages / عدد الطرود', 'عدد الطرود')}
               type="number"
               min={1}
               max={50}
@@ -642,9 +635,7 @@ export function CarrierShippingDetailsForm({
                 );
               }}
             />
-            <p className="text-[11px] text-text-faint">
-              Physical cartons the carrier will receive (not product quantity).
-            </p>
+            <p className="text-[11px] text-text-faint">{tr('Physical cartons the carrier will receive (not product quantity).', 'الكراتين الفعلية التي ستستلمها شركة الشحن (وليست كمية المنتجات).')}</p>
 
             <PackingSummaryPanel rows={packingRows} />
 
@@ -656,19 +647,15 @@ export function CarrierShippingDetailsForm({
             />
 
             <div>
-              <div className="text-xs font-medium text-text-muted">Total shipment weight</div>
+              <div className="text-xs font-medium text-text-muted">{tr('Total shipment weight', 'الوزن الإجمالي للشحنة')}</div>
               <div className="mt-1 text-sm font-semibold tabular-nums text-text-strong">
-                {weightKg} kg
-              </div>
-              <p className="mt-0.5 text-[11px] text-text-faint">
-                Sum of calculated carton weights ({partsCount} package{partsCount === 1 ? '' : 's'}).
+                {weightKg}{tr(' kg', ' كغ')}</div>
+              <p className="mt-0.5 text-[11px] text-text-faint">{tr('Sum of calculated carton weights (', 'مجموع أوزان الكراتين المحسوبة (')}{partsCount}{tr(' package', ' طرد')}{partsCount === 1 ? '' : 's'}).
               </p>
             </div>
           </>
         ) : (
-          <p className="text-sm text-text-muted">
-            Envelope shipments use a single 1 kg part; package breakdown is not required.
-          </p>
+          <p className="text-sm text-text-muted">{tr('Envelope shipments use a single 1 kg part; package breakdown is not required.', 'شحنات المغلف تستخدم جزءًا واحدًا بوزن 1 كغ؛ لا يلزم تفصيل الطرود.')}</p>
         )}
 
         <div>
@@ -684,13 +671,11 @@ export function CarrierShippingDetailsForm({
               { value: 'SYP', label: 'ليرة جديدة · New SYP' },
             ]}
           />
-          <p className="mt-1 text-[11px] text-text-faint">
-            Collection currency for the carrier. Changing it converts the amount with the USD/SYP rate and leaves the original order value unchanged.
-          </p>
+          <p className="mt-1 text-[11px] text-text-faint">{tr('Collection currency for the carrier. Changing it converts the amount with the USD/SYP rate and leaves the original order value unchanged.', 'عملة التحصيل لشركة الشحن. تغييرها يحوّل المبلغ بسعر USD/SYP ويُبقي قيمة الطلب الأصلية دون تغيير.')}</p>
         </div>
 
         <div>
-          <div className="mb-1.5 text-xs font-medium text-text-muted">Delivery type</div>
+          <div className="mb-1.5 text-xs font-medium text-text-muted">{tr('Delivery type', 'نوع التسليم')}</div>
           <PillToggle
             disabled={readOnly}
             value={value.deliveryType}
@@ -705,12 +690,12 @@ export function CarrierShippingDetailsForm({
             options={[
               {
                 value: 'address',
-                label: 'Home delivery',
+                label: tr('Home delivery', 'تسليم إلى المنزل'),
                 icon: 'fa-solid fa-house text-[10px]',
               },
               {
                 value: 'hub',
-                label: 'Branch delivery',
+                label: tr('Branch delivery', 'تسليم إلى الفرع'),
                 icon: 'fa-solid fa-building text-[10px]',
               },
             ]}
@@ -770,7 +755,7 @@ export function CarrierShippingDetailsForm({
                 onClick={() => setRateCurrency(opt.value)}
                 className={`rounded-lg border px-3 py-1.5 text-xs font-semibold ${
                   rateCurrency === opt.value
-                    ? 'border-emerald-500 bg-emerald-50 text-emerald-800'
+                    ? 'border-brand-500 bg-status-success-bg text-status-success-fg'
                     : 'border-border-subtle text-text-muted'
                 }`}
               >
@@ -780,9 +765,9 @@ export function CarrierShippingDetailsForm({
           </div>
 
         {hubQuoteStale ? (
-          <div className="mb-4 rounded-xl border border-amber-300 bg-amber-50 p-3 text-xs text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-200 flex flex-wrap items-center justify-between gap-3">
+          <div className="mb-4 rounded-xl border border-status-warning-border bg-status-warning-bg p-3 text-xs text-status-warning-fg flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2">
-              <i className={`fa-solid fa-arrows-rotate text-amber-600 dark:text-amber-400 ${ratesQuery.isFetching ? 'fa-spin' : ''}`} />
+              <i className={`fa-solid fa-arrows-rotate text-status-warning-fg ${ratesQuery.isFetching ? 'fa-spin' : ''}`} />
               <span>
                 {isArabic
                   ? 'تم تغيير فرع التسليم — يرجى تحديث سعر الشحن وتأكيده قبل إرسال الشحنة.'

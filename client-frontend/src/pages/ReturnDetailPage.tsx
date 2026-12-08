@@ -35,6 +35,7 @@ export function ReturnDetailPage(): ReactElement {
   const { id = '' } = useParams<{ id: string }>();
   const location = useLocation();
   const isArabic = isClientArabic();
+  const t = (en: string, ar: string) => (isArabic ? ar : en);
   const isOmsPath = !location.pathname.startsWith('/outbound-orders/returns');
   const backTo = isOmsPath ? '/ecommerce-orders/returns' : '/outbound-orders/returns';
   const backLabel = isArabic ? 'العودة إلى المرتجعات' : 'Back to returns';
@@ -102,6 +103,16 @@ export function ReturnDetailPage(): ReactElement {
     enabled: !!id,
   });
 
+  const returnStatus = (status: unknown) => {
+    const en = String(status).replace(/_/g, ' ');
+    const ar: Record<string, string> = {
+      draft: 'مسودة', pending: 'قيد الانتظار', pending_approval: 'بانتظار الموافقة', requested: 'مطلوب', approved: 'معتمد',
+      confirmed: 'مؤكد', in_transit: 'في الطريق', receiving: 'قيد الاستلام', partially_received: 'مستلم جزئياً', received: 'مستلم',
+      inspected: 'تم الفحص', processing: 'قيد المعالجة', completed: 'مكتمل', rejected: 'مرفوض', cancelled: 'ملغى',
+    };
+    return isArabic ? (ar[String(status)] ?? en) : en;
+  };
+
   const notFound = error && isAxiosError(error) && error.response?.status === 404;
 
   return (
@@ -115,9 +126,9 @@ export function ReturnDetailPage(): ReactElement {
       </Link>
 
       {notFound ? (
-        <Alert variant="error" title="Return not found." />
+        <Alert variant="error" title={t('Return not found.', 'المرتجع غير موجود.')} />
       ) : error ? (
-        <Alert variant="error" title="Could not load this return." />
+        <Alert variant="error" title={t('Could not load this return.', 'تعذر تحميل هذا المرتجع.')} />
       ) : null}
 
       {isLoading ? (
@@ -132,17 +143,17 @@ export function ReturnDetailPage(): ReactElement {
             <h1 className="text-xl font-bold tracking-tight text-text-strong font-mono">
               {data.orderNumber || id.slice(0, 8)}
             </h1>
-            <StatusBadge status={data.status} />
+            <StatusBadge status={data.status}>{isArabic ? returnStatus(data.status) : undefined}</StatusBadge>
           </div>
 
           <Card padding="none">
             <Card.Header>
-              <Card.Title>Return details</Card.Title>
+              <Card.Title>{t('Return details', 'تفاصيل المرتجع')}</Card.Title>
             </Card.Header>
             <Card.Body>
               <dl className="grid grid-cols-1 gap-x-6 gap-y-3 sm:grid-cols-2">
                 <DetailRow
-                  label="Original order"
+                  label={t('Original order', 'الطلب الأصلي')}
                   value={
                     data.linkedOrder ? (
                       <Link
@@ -156,18 +167,18 @@ export function ReturnDetailPage(): ReactElement {
                     )
                   }
                 />
-                <DetailRow label="Created" value={new Date(data.createdAt).toLocaleString()} />
+                <DetailRow label={t('Created', 'تاريخ الإنشاء')} value={new Date(data.createdAt).toLocaleString()} />
                 {data.kind === 'wh' && data.clientReference ? (
-                  <DetailRow label="Your reference" value={data.clientReference} />
+                  <DetailRow label={t('Your reference', 'مرجعك')} value={data.clientReference} />
                 ) : null}
                 {data.warehouseReturn ? (
                   <DetailRow
-                    label="Warehouse return"
-                    value={`${data.warehouseReturn.orderNumber} · ${data.warehouseReturn.status}`}
+                    label={t('Warehouse return', 'مرتجع المستودع')}
+                    value={`${data.warehouseReturn.orderNumber} · ${returnStatus(data.warehouseReturn.status)}`}
                   />
                 ) : null}
                 {data.notes ? (
-                  <DetailRow label="Notes" value={data.notes} className="sm:col-span-2" preWrap />
+                  <DetailRow label={t('Notes', 'ملاحظات')} value={data.notes} className="sm:col-span-2" preWrap />
                 ) : null}
               </dl>
             </Card.Body>
@@ -175,28 +186,28 @@ export function ReturnDetailPage(): ReactElement {
 
           <Card padding="none" className="overflow-hidden">
             <Card.Header>
-              <Card.Title>Line items</Card.Title>
+              <Card.Title>{t('Line items', 'بنود الطلب')}</Card.Title>
               <span className="text-xs font-medium text-text-muted">
-                {data.lines.length} {data.lines.length === 1 ? 'item' : 'items'}
+                {data.lines.length} {data.lines.length === 1 ? t('item', 'عنصر') : t('items', 'عناصر')}
               </span>
             </Card.Header>
             <div className="overflow-x-auto">
               <table className="w-full text-sm">
-                <thead className="bg-surface-card-muted text-xs uppercase text-text-muted font-semibold">
+                <thead className="bg-surface-card-muted text-xs text-text-muted font-medium">
                   <tr>
                     <th className="px-4 py-2.5 text-start">#</th>
                     <th className="px-4 py-2.5 text-start">SKU</th>
-                    <th className="px-4 py-2.5 text-start">Product</th>
-                    <th className="px-4 py-2.5 text-end">Expected</th>
+                    <th className="px-4 py-2.5 text-start">{t('Product', 'المنتج')}</th>
+                    <th className="px-4 py-2.5 text-end">{t('Expected', 'المتوقع')}</th>
                     {data.kind === 'oms' ? (
                       <>
                         <th className="px-4 py-2.5 text-end">{isArabic ? 'سليم' : 'Good'}</th>
                         <th className="px-4 py-2.5 text-end">{isArabic ? 'تالف' : 'Damaged'}</th>
                       </>
                     ) : (
-                      <th className="px-4 py-2.5 text-end">Received</th>
+                      <th className="px-4 py-2.5 text-end">{t('Received', 'المستلم')}</th>
                     )}
-                    <th className="px-4 py-2.5 text-start">Status</th>
+                    <th className="px-4 py-2.5 text-start">{t('Status', 'الحالة')}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border-subtle">
@@ -229,7 +240,7 @@ export function ReturnDetailPage(): ReactElement {
                         </td>
                       )}
                       <td className="px-4 py-2.5 text-text-body">
-                        {String(line.lineStatus).replace(/_/g, ' ')}
+                        {returnStatus(line.lineStatus)}
                       </td>
                     </tr>
                   ))}

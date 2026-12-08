@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import QRCode from 'qrcode';
 
 import { OmsWaybillData } from '../../api/oms';
+import { tr } from '../../lib/ui-text';
 
 // ─── Color palette (2 greens only) ──────────────────────────────────────────
 const G_DARK  = '#14532d';   // dark green — headers, borders, icons, badges bg
@@ -136,9 +137,7 @@ export function OmsWaybillView({ waybill, isArabic: _isArabic = true }: Props) {
                 </span>
               )}
             </div>
-            <div style={{ fontSize: '8px', fontWeight: 700, letterSpacing: '2px', color: '#fff', marginTop: '2px' }}>
-              SHIPPING WAYBILL
-            </div>
+            <div style={{ fontSize: '8px', fontWeight: 700, letterSpacing: '2px', color: '#fff', marginTop: '2px' }}>{tr('SHIPPING WAYBILL', 'بوليصة الشحن')}</div>
           </div>
 
           {/* Right: logo + EMDAD text */}

@@ -7,6 +7,7 @@ import { Modal } from '../Modal';
 import { TextField } from '../TextField';
 import { useToast } from '../ToastProvider';
 import { QK } from '../../constants/query-keys';
+import { isArabicUi } from '../../lib/ui-text';
 
 const DISCRETE_UOMS = new Set(['piece', 'box', 'roll', 'pallet', 'carton']);
 
@@ -120,7 +121,7 @@ export function CreateOmsReturnModal({
   onClose,
   initialOrderId,
   onSuccess,
-  isArabic = false,
+  isArabic = isArabicUi(),
 }: Props) {
   const toast = useToast();
   const qc = useQueryClient();
@@ -477,35 +478,35 @@ export function CreateOmsReturnModal({
                     ) : null}
                   </div>
                   <div className="overflow-x-auto rounded-lg border border-border bg-white">
-                    <table className="w-full text-sm">
-                      <thead className="bg-surface-card-muted text-text-muted">
+                    <table className="ed-table ed-table-legacy">
+                      <thead>
                         <tr>
-                          <th className="px-3 py-2 text-left font-medium">
+                          <th>
                             {t('Product', 'المنتج')}
                           </th>
-                          <th className="px-3 py-2 text-left font-medium">
+                          <th>
                             {t('Ordered', 'الكمية المطلوبة')}
                           </th>
-                          <th className="px-3 py-2 text-left font-medium">
+                          <th>
                             {t('Returnable', 'قابل للإرجاع')}
                           </th>
-                          <th className="px-3 py-2 text-left font-medium">
+                          <th>
                             {t('Return Qty', 'كمية الإرجاع')}
                           </th>
                         </tr>
                       </thead>
-                      <tbody className="divide-y divide-border">
+                      <tbody>
                         {block.lines.map((line) => {
                           const disabled = line.returnable <= 0;
                           return (
                             <tr key={line.productId} className={disabled ? 'opacity-60' : undefined}>
-                              <td className="px-3 py-2">
+                              <td>
                                 <div className="font-medium text-text-strong">{line.name || line.sku}</div>
                                 <div className="text-xs text-text-muted">{line.sku}</div>
                               </td>
-                              <td className="px-3 py-2">{line.ordered}</td>
-                              <td className="px-3 py-2">{line.returnable}</td>
-                              <td className="px-3 py-2">
+                              <td>{line.ordered}</td>
+                              <td>{line.returnable}</td>
+                              <td>
                                 <input
                                   type="number"
                                   min={0}

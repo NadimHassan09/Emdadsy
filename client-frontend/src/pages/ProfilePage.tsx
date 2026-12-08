@@ -222,13 +222,10 @@ export function ProfilePage(): ReactElement {
 
   return (
     <div className="space-y-5 animate-enter max-w-3xl">
-      <div className="flex items-center gap-3">
-        <div className="w-10 h-10 rounded-xl bg-brand-50 dark:bg-white/5 flex items-center justify-center">
-          <i className="fa-solid fa-user text-brand-600 dark:text-brand-400" />
-        </div>
+      <div className="flex items-center gap-3">
         <div>
-          <h1 className="text-xl font-bold text-text-strong">{label('Profile')}</h1>
-          <p className="text-xs text-text-muted">{label('Your account and preferences')}</p>
+          <h1 className="ed-page-title">{label('Profile')}</h1>
+          <p className="ed-page-sub">{label('Your account and preferences')}</p>
         </div>
       </div>
 
@@ -289,13 +286,13 @@ export function ProfilePage(): ReactElement {
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div className="p-3 bg-surface-sunken rounded-lg border border-border-subtle">
-              <div className="text-[11px] font-bold text-text-faint uppercase tracking-wide">
+              <div className="text-xs font-semibold text-text-faint">
                 {label('Name')}
               </div>
               <div className="text-sm font-semibold text-text-strong mt-0.5">{user?.fullName || '—'}</div>
             </div>
             <div className="p-3 bg-surface-sunken rounded-lg border border-border-subtle">
-              <div className="text-[11px] font-bold text-text-faint uppercase tracking-wide">
+              <div className="text-xs font-semibold text-text-faint">
                 {label('Email')}
               </div>
               <div className="text-sm font-semibold text-text-strong mt-0.5 break-all">
@@ -303,7 +300,7 @@ export function ProfilePage(): ReactElement {
               </div>
             </div>
             <div className="p-3 bg-surface-sunken rounded-lg border border-border-subtle">
-              <div className="text-[11px] font-bold text-text-faint uppercase tracking-wide">
+              <div className="text-xs font-semibold text-text-faint">
                 {label('Role')}
               </div>
               <div className="text-sm font-semibold text-text-strong mt-0.5">
@@ -311,7 +308,7 @@ export function ProfilePage(): ReactElement {
               </div>
             </div>
             <div className="p-3 bg-surface-sunken rounded-lg border border-border-subtle">
-              <div className="text-[11px] font-bold text-text-faint uppercase tracking-wide">
+              <div className="text-xs font-semibold text-text-faint">
                 {label('Company')}
               </div>
               <div className="text-sm font-semibold text-text-strong mt-0.5">
@@ -463,9 +460,7 @@ export function ProfilePage(): ReactElement {
           }}
         >
           <div className="flex items-start justify-between">
-            <div className="w-10 h-10 rounded-lg bg-status-info-bg flex items-center justify-center">
-              <i className="fa-solid fa-bell text-status-info-fg" />
-            </div>
+            <i className="fa-solid fa-bell text-text-muted" aria-hidden="true" />
             <i className="fa-solid fa-arrow-right rtl:rotate-180 text-text-faint text-xs" />
           </div>
           <h3 className="text-sm font-semibold text-text-strong mt-3">{label('Notifications')}</h3>
@@ -489,9 +484,7 @@ export function ProfilePage(): ReactElement {
             }}
           >
             <div className="flex items-start justify-between">
-              <div className="w-10 h-10 rounded-lg bg-brand-50 dark:bg-white/5 flex items-center justify-center">
-                <i className="fa-solid fa-file-invoice-dollar text-brand-600 dark:text-brand-400" />
-              </div>
+              <i className="fa-solid fa-file-invoice-dollar text-text-muted" aria-hidden="true" />
               <i className="fa-solid fa-arrow-right rtl:rotate-180 text-text-faint text-xs" />
             </div>
             <h3 className="text-sm font-semibold text-text-strong mt-3">{label('Billing')}</h3>

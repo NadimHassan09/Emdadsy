@@ -246,7 +246,7 @@ export function CycleCountExecutePage() {
               <Button variant="ghost">{t('My tasks', 'مهامي')}</Button>
             </Link>
             {!isCompleted ? (
-              <Button variant="secondary" onClick={() => setScanOpen(true)}>
+              <Button variant="secondary" className="min-h-[44px]" onClick={() => setScanOpen(true)}>
                 {t('Scan barcode', 'مسح باركود')}
               </Button>
             ) : null}
@@ -254,7 +254,7 @@ export function CycleCountExecutePage() {
         }
       />
 
-      <div className="sticky top-0 z-sticky mb-4 rounded-lg border border-border bg-surface-card/95 p-3 backdrop-blur-sm">
+      <div className="sticky top-0 z-sticky ed-card mb-4 p-3">
         <div className="mb-2 flex items-center justify-between text-sm">
           <StatusBadge status={task.status} />
           <span className="font-mono text-xs text-text-body">{progressPct}%</span>
@@ -288,7 +288,7 @@ export function CycleCountExecutePage() {
         {products.map((product) => (
           <section
             key={product.productId}
-            className="rounded-lg border border-border bg-surface-card p-4 shadow-sm"
+            className="ed-card p-4"
           >
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-border-subtle pb-2">
               <div>
@@ -325,7 +325,7 @@ export function CycleCountExecutePage() {
                       isHighlighted
                         ? 'border-brand-500 bg-brand-50/40 dark:bg-brand-950/30'
                         : isSaved
-                          ? 'border-emerald-200 bg-emerald-50/30 dark:border-emerald-900/60 dark:bg-emerald-950/20'
+                          ? 'border-status-success-border bg-status-success-bg'
                           : 'border-border-subtle bg-surface-panel'
                     }`}
                   >
@@ -347,7 +347,7 @@ export function CycleCountExecutePage() {
                       </div>
                       <div className="flex items-center gap-2">
                         {isSaved && loc.actualQuantity != null ? (
-                          <span className="font-mono text-xs font-semibold text-emerald-700 dark:text-emerald-300">
+                          <span className="font-mono text-xs font-semibold text-status-success-fg">
                             {t('Saved:', 'المحفوظ:')} {Number(loc.actualQuantity).toLocaleString()}
                           </span>
                         ) : null}
@@ -385,7 +385,7 @@ export function CycleCountExecutePage() {
                         />
                         <Button
                           variant={isSaved && !isModified ? 'secondary' : 'primary'}
-                          className="min-h-[40px]"
+                          className="min-h-[44px]"
                           disabled={busy}
                           loading={savingLineId === loc.lineId}
                           onClick={() => saveLine(loc.lineId)}

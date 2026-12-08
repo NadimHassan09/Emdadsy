@@ -3,6 +3,7 @@ import { useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 
 import { Alert, ListPageHeader } from '@ds';
+import { Icon } from '@ds5';
 import {
   ReturnsApi,
   type ReturnOrder,
@@ -151,7 +152,7 @@ export function ReturnDetailPage() {
           <span className="font-mono text-xs">{Number(l.expectedQuantity).toLocaleString()}</span>
         ),
         width: '72px',
-        className: 'text-right',
+        className: 'text-end',
       },
       {
         header: t('Received', 'مستلم'),
@@ -159,7 +160,7 @@ export function ReturnDetailPage() {
           <span className="font-mono text-xs">{Number(l.receivedQuantity).toLocaleString()}</span>
         ),
         width: '72px',
-        className: 'text-right',
+        className: 'text-end',
       },
       {
         header: t('Posted', 'مرحّل'),
@@ -167,7 +168,7 @@ export function ReturnDetailPage() {
           <span className="font-mono text-xs">{Number(l.postedQuantity).toLocaleString()}</span>
         ),
         width: '72px',
-        className: 'text-right',
+        className: 'text-end',
       },
       {
         header: t('Line', 'البند'),
@@ -233,7 +234,7 @@ export function ReturnDetailPage() {
   }
 
   const summary = (o: ReturnOrder) => (
-    <div className="mb-4 grid gap-3 rounded-lg border border-border bg-surface-sunken/80 p-4 text-sm sm:grid-cols-2 lg:grid-cols-4">
+    <div className="ed-card ed-card-body mb-4 grid gap-4 text-sm sm:grid-cols-2 lg:grid-cols-4">
       <div>
         <span className="text-xs text-text-muted">{t('Client', 'العميل')}</span>
         <p className="font-medium">{o.company.name}</p>
@@ -284,9 +285,9 @@ export function ReturnDetailPage() {
     <div className="space-y-5 animate-enter pb-8">
       <Link
         to="/returns"
-        className="inline-flex items-center gap-1.5 text-sm font-medium text-text-muted transition-colors hover:text-text-strong"
+        className="ed-back"
       >
-        <i className="fa-solid fa-arrow-left rtl:rotate-180 text-xs" aria-hidden="true" />
+        <Icon name="chevron-left" />
         {t('Back to outbound order returns', 'العودة إلى مرتجعات أوامر الصادر')}
       </Link>
 
@@ -298,7 +299,15 @@ export function ReturnDetailPage() {
           <div className="flex flex-wrap gap-2">
             {canProcess ? (
               <Link to={`/returns/${id}/process`}>
-                <Button variant="primary">{t('Process', 'معالجة')}</Button>
+                <Button
+                  variant={
+                    !isOperator && (order.status === 'receiving' || order.status === 'inspecting')
+                      ? 'secondary'
+                      : 'primary'
+                  }
+                >
+                  {t('Process', 'معالجة')}
+                </Button>
               </Link>
             ) : null}
             {order.status === 'draft' && !isOperator ? (
@@ -307,7 +316,7 @@ export function ReturnDetailPage() {
               </Button>
             ) : null}
             {order.status === 'confirmed' ? (
-              <Button variant="ghost" disabled={busy} onClick={() => startReceivingMut.mutate()}>
+              <Button variant="secondary" disabled={busy} onClick={() => startReceivingMut.mutate()}>
                 {t('Start receiving', 'بدء الاستلام')}
               </Button>
             ) : null}
@@ -315,7 +324,7 @@ export function ReturnDetailPage() {
             (order.status === 'receiving' || order.status === 'inspecting') ? (
               <>
                 <Button
-                  variant="ghost"
+                  variant="secondary"
                   disabled={busy || !detailActions.canPostInventory}
                   onClick={() => postMut.mutate()}
                 >

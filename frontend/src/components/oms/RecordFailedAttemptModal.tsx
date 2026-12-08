@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { FAILED_ATTEMPT_COMMENT_MAX } from '../../lib/oms-failed-attempt';
 import { Button } from '../Button';
 import { Modal } from '../Modal';
+import { isArabicUi } from '../../lib/ui-text';
 
 export interface RecordFailedAttemptModalProps {
   open: boolean;
@@ -25,7 +26,7 @@ export function RecordFailedAttemptModal({
   onConfirm,
   onClose,
   busy = false,
-  isArabic = false,
+  isArabic = isArabicUi(),
 }: RecordFailedAttemptModalProps) {
   const t = (en: string, ar: string) => (isArabic ? ar : en);
   const [comment, setComment] = useState('');

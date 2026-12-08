@@ -8,6 +8,8 @@ import {
   locationTypeShowsStockContents,
 } from '../../lib/location-types';
 import { AnchoredDropdown } from '../AnchoredDropdown';
+import { localizedLocationTypeHint, localizedLocationTypeLabel } from '../../lib/ui-labels/locations';
+import { isArabicUi, tr } from '../../lib/ui-text';
 
 const COL_COUNT = 8;
 
@@ -48,7 +50,7 @@ function LocationStatusPill({ status }: { status: string }) {
           ? 'bg-status-neutral-bg text-status-neutral-fg ring-status-neutral-border'
           : 'bg-status-neutral-bg text-status-neutral-fg ring-status-neutral-border';
   const label =
-    status === 'blocked' ? 'Suspended' : status === 'archived' ? 'Archived' : status;
+    status === 'blocked' ? tr('Suspended', 'موقوف') : status === 'archived' ? tr('Archived', 'مؤرشف') : status === 'active' ? tr(status, 'نشط') : status;
   return (
     <span
       className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-semibold capitalize ring-1 ring-inset ${cls}`}
@@ -137,7 +139,7 @@ function LocationTableRow({
             <button
               type="button"
               aria-expanded={expanded}
-              aria-label={expanded ? 'Collapse branch' : 'Expand branch'}
+              aria-label={expanded ? tr('Collapse branch', 'طي الفرع') : tr('Expand branch', 'توسيع الفرع')}
               className="flex h-8 w-8 items-center justify-center rounded-md text-text-muted transition hover:bg-surface-hover"
               onClick={() => onToggleBranch(node.id)}
             >
@@ -159,9 +161,9 @@ function LocationTableRow({
         <td className={TD_CLASS}>
           <span
             className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-semibold ${locationTypePillClass(node.type)}`}
-            title={LOCATION_TYPE_OPTIONS.find((o) => o.value === node.type)?.hint}
+            title={isArabicUi() ? localizedLocationTypeHint(node.type, (m) => (m as readonly [string, string])[1]) : LOCATION_TYPE_OPTIONS.find((o) => o.value === node.type)?.hint}
           >
-            {locationTypeLabel(node.type)}
+            {isArabicUi() ? localizedLocationTypeLabel(node.type, (m) => (m as readonly [string, string])[1]) : locationTypeLabel(node.type)}
           </span>
         </td>
         <td className={`${TD_CLASS} max-w-[14rem] truncate text-text-muted`} title={node.fullPath}>
@@ -171,7 +173,7 @@ function LocationTableRow({
         <td className={TD_CLASS}>
           {full ? <LocationStatusPill status={full.status} /> : <span className="text-text-faint">—</span>}
         </td>
-        <td className={`${TD_CLASS} hidden text-xs text-text-muted lg:table-cell`} title="Max weight / volume">
+        <td className={`${TD_CLASS} hidden text-xs text-text-muted lg:table-cell`} title={tr('Max weight / volume', 'الحد الأقصى للوزن / الحجم')}>
           {capacity}
         </td>
         <td className={`${TD_CLASS} w-[4.5rem] text-right`}>
@@ -185,7 +187,7 @@ function LocationTableRow({
                   type="button"
                   aria-expanded={menuOpen}
                   aria-haspopup="menu"
-                  aria-label="Location actions"
+                  aria-label={tr('Location actions', 'إجراءات الموقع')}
                   disabled={actionBusy}
                   data-location-action-trigger="true"
                   className="inline-flex h-8 w-8 items-center justify-center rounded-md text-text-muted transition hover:bg-surface-hover disabled:opacity-40"
@@ -204,7 +206,7 @@ function LocationTableRow({
                   onBarcodeClick(node.barcode, node.fullPath);
                 }}
               >
-                Barcode image
+                {tr('Barcode image', 'صورة الباركود')}
               </LocationRowMenuItem>
               {stockInteractive ? (
                 <LocationRowMenuItem
@@ -214,7 +216,7 @@ function LocationTableRow({
                     onStockTypeClick(node);
                   }}
                 >
-                  Current stock
+                  {tr('Current stock', 'المخزون الحالي')}
                 </LocationRowMenuItem>
               ) : null}
               {full ? (
@@ -225,7 +227,7 @@ function LocationTableRow({
                     onEdit(full);
                   }}
                 >
-                  Edit location
+                  {tr('Edit location', 'تعديل الموقع')}
                 </LocationRowMenuItem>
               ) : null}
               {full?.status === 'active' ? (
@@ -236,7 +238,7 @@ function LocationTableRow({
                     onSuspend(full.id);
                   }}
                 >
-                  Suspend
+                  {tr('Suspend', 'إيقاف')}
                 </LocationRowMenuItem>
               ) : null}
               {full?.status === 'blocked' ? (
@@ -247,7 +249,7 @@ function LocationTableRow({
                     onUnsuspend(full.id);
                   }}
                 >
-                  Unsuspend
+                  {tr('Unsuspend', 'إلغاء الإيقاف')}
                 </LocationRowMenuItem>
               ) : null}
               {canPermanentDelete ? (
@@ -259,7 +261,7 @@ function LocationTableRow({
                     onRequestPermanentDelete(node.id, node.fullPath, subtreeIds.length);
                   }}
                 >
-                  Delete permanently
+                  {tr('Delete permanently', 'حذف نهائي')}
                 </LocationRowMenuItem>
               ) : null}
             </AnchoredDropdown>
@@ -272,20 +274,20 @@ function LocationTableRow({
           <td colSpan={COL_COUNT} className="p-0">
             <div className="border-t border-border-subtle px-2 py-2 sm:px-4 sm:py-3">
               <p className="mb-2 px-1 text-[10px] font-semibold uppercase tracking-wide text-text-faint">
-                Child locations
+                {tr('Child locations', 'المواقع الفرعية')}
               </p>
               <div className="overflow-x-auto rounded-lg border border-border bg-surface-panel">
                 <table className="min-w-full border-collapse text-sm">
                   <thead>
                     <tr>
                       <th className={`${TH_CLASS} w-10`} aria-hidden />
-                      <th className={TH_CLASS}>Location</th>
-                      <th className={TH_CLASS}>Type</th>
-                      <th className={TH_CLASS}>Path</th>
-                      <th className={TH_CLASS}>Barcode</th>
-                      <th className={TH_CLASS}>Status</th>
-                      <th className={`${TH_CLASS} hidden lg:table-cell`}>Capacity</th>
-                      <th className={`${TH_CLASS} text-right`}>Actions</th>
+                      <th className={TH_CLASS}>{tr('Location', 'الموقع')}</th>
+                      <th className={TH_CLASS}>{tr('Type', 'النوع')}</th>
+                      <th className={TH_CLASS}>{tr('Path', 'المسار')}</th>
+                      <th className={TH_CLASS}>{tr('Barcode', 'الباركود')}</th>
+                      <th className={TH_CLASS}>{tr('Status', 'الحالة')}</th>
+                      <th className={`${TH_CLASS} hidden lg:table-cell`}>{tr('Capacity', 'السعة')}</th>
+                      <th className={`${TH_CLASS} text-right`}>{tr('Actions', 'الإجراءات')}</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -399,13 +401,13 @@ export function LocationsTreeTable({
           <thead>
             <tr>
               <th className={`${TH_CLASS} w-10`} aria-hidden />
-              <th className={TH_CLASS}>Location</th>
-              <th className={TH_CLASS}>Type</th>
-              <th className={TH_CLASS}>Path</th>
-              <th className={TH_CLASS}>Barcode</th>
-              <th className={TH_CLASS}>Status</th>
-              <th className={`${TH_CLASS} hidden lg:table-cell`}>Capacity</th>
-              <th className={`${TH_CLASS} text-right`}>Actions</th>
+              <th className={TH_CLASS}>{tr('Location', 'الموقع')}</th>
+              <th className={TH_CLASS}>{tr('Type', 'النوع')}</th>
+              <th className={TH_CLASS}>{tr('Path', 'المسار')}</th>
+              <th className={TH_CLASS}>{tr('Barcode', 'الباركود')}</th>
+              <th className={TH_CLASS}>{tr('Status', 'الحالة')}</th>
+              <th className={`${TH_CLASS} hidden lg:table-cell`}>{tr('Capacity', 'السعة')}</th>
+              <th className={`${TH_CLASS} text-right`}>{tr('Actions', 'الإجراءات')}</th>
             </tr>
           </thead>
           <tbody>
@@ -436,7 +438,7 @@ export function LocationsTreeTable({
       <div className="relative z-0 flex flex-col gap-2 border-t border-border-subtle px-3 py-2.5 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
         <div className="flex flex-wrap items-center gap-2 text-sm text-text-body">
           <select
-            aria-label="Rows per page"
+            aria-label={tr('Rows per page', 'عدد الصفوف في الصفحة')}
             className="rounded-md border border-border bg-surface-panel px-2 py-1 text-sm text-text-body outline-none transition focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20"
             value={rowsPerPage}
             onChange={(e) => {
@@ -446,12 +448,12 @@ export function LocationsTreeTable({
           >
             {[10, 20, 50, 100].map((n) => (
               <option key={n} value={n}>
-                {n} rows
+                {n} {tr('rows', 'صف')}
               </option>
             ))}
           </select>
           <span className="text-xs text-text-muted">
-            {startDisplay}-{endDisplay} of {totalRows} locations
+            {startDisplay}-{endDisplay} {tr('of', 'من')} {totalRows} {tr('locations', 'موقع')}
           </span>
         </div>
         <div className="flex w-full items-center justify-end gap-2 sm:w-auto">
@@ -461,7 +463,7 @@ export function LocationsTreeTable({
             onClick={() => setPage((p) => Math.max(1, p - 1))}
             disabled={page <= 1 || totalRows === 0}
           >
-            Previous
+            {tr('Previous', 'السابق')}
           </button>
           <button
             type="button"
@@ -469,7 +471,7 @@ export function LocationsTreeTable({
             onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
             disabled={page >= totalPages || totalRows === 0}
           >
-            Next
+            {tr('Next', 'التالي')}
           </button>
         </div>
       </div>

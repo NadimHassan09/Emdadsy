@@ -5,6 +5,7 @@ import { OmsApi } from '../../api/oms';
 import { Button } from '../Button';
 import { Modal } from '../Modal';
 import { OmsWaybillView } from './OmsWaybillView';
+import { tr, isArabicUi } from '../../lib/ui-text';
 
 type Props = {
   open: boolean;
@@ -13,7 +14,7 @@ type Props = {
   isArabic?: boolean;
 };
 
-export function OmsWaybillModal({ open, orderId, onClose, isArabic = false }: Props) {
+export function OmsWaybillModal({ open, orderId, onClose, isArabic = isArabicUi() }: Props) {
   const [isDownloading, setIsDownloading] = useState(false);
 
   const {
@@ -23,7 +24,7 @@ export function OmsWaybillModal({ open, orderId, onClose, isArabic = false }: Pr
     error,
   } = useQuery({
     queryKey: ['oms-waybill', orderId],
-    queryFn: () => (orderId ? OmsApi.getWaybill(orderId) : Promise.reject(new Error('No ID'))),
+    queryFn: () => (orderId ? OmsApi.getWaybill(orderId) : Promise.reject(new Error(tr('No ID', 'لا يوجد معرّف')))),
     enabled: open && Boolean(orderId),
     staleTime: 0,
     gcTime: 0,
@@ -161,7 +162,7 @@ export function OmsWaybillModal({ open, orderId, onClose, isArabic = false }: Pr
               {isArabic ? 'فشل تحميل بيانات بوليصة الشحن' : 'Failed to load waybill'}
             </p>
             <p className="text-xs mt-1 text-text-muted">
-              {error instanceof Error ? error.message : 'Unknown error'}
+              {error instanceof Error ? error.message : tr('Unknown error', 'خطأ غير معروف')}
             </p>
           </div>
         ) : (

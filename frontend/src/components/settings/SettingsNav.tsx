@@ -50,7 +50,7 @@ export function SettingsNav() {
         <>
           <Button
             type="button"
-            variant="brand"
+            variant="secondary"
             onClick={requestRestoreBackup}
             data-testid="restore-backup-btn"
             className="shrink-0"
@@ -68,7 +68,7 @@ export function SettingsNav() {
           </Button>
           <Button
             type="button"
-            variant="brand"
+            variant="secondary"
             onClick={requestUploadBackup}
             data-testid="upload-backup-btn"
             className="shrink-0"

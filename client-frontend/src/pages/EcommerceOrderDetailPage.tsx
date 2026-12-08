@@ -357,7 +357,7 @@ export function EcommerceOrderDetailPage(): ReactElement {
                 </Card.Header>
                 <div className="overflow-x-auto">
                   <table className="w-full text-sm">
-                    <thead className="bg-surface-card-muted text-xs uppercase text-text-muted font-semibold">
+                    <thead className="bg-surface-card-muted text-xs text-text-muted font-medium">
                       <tr>
                         <th className="px-5 py-3 text-start">{t('#')}</th>
                         <th className="px-5 py-3 text-start">{t('SKU')}</th>

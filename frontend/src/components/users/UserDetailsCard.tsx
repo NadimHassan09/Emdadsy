@@ -1,7 +1,10 @@
 import type { ReactNode } from 'react';
 
+import { StatusPill } from '@ds5';
+
 import type { UserListRow } from '../../api/users';
 import { workerProfileStatusText } from '../../lib/worker-profile';
+import { tr } from '../../lib/ui-text';
 
 function display(v: string | null | undefined): string {
   if (v == null || v === '') return '—';
@@ -28,25 +31,32 @@ function roleLabel(role: UserListRow['role']): string {
     oms_readonly: 'OMS read-only',
     wms_readonly: 'WMS read-only',
   };
-  return map[role] ?? role;
+  const ar: Partial<Record<UserListRow['role'], string>> = {
+    super_admin: 'مشرف عام',
+    wh_manager: 'مسؤول',
+    wh_operator: 'عامل',
+    finance: 'محاسب (المالية)',
+    viewer: 'مشاهد (قراءة فقط)',
+    inventory_controller: 'مراقب المخزون',
+    client_admin: 'مسؤول العميل',
+    client_staff: 'موظف العميل',
+    oms_readonly: 'OMS للقراءة فقط',
+    wms_readonly: 'WMS للقراءة فقط',
+  };
+  return map[role] ? tr(map[role], ar[role] ?? map[role]) : role;
 }
 
 function UserDetailField({
-  iconClass,
   label,
   value,
 }: {
-  iconClass: string;
   label: string;
   value: ReactNode;
 }) {
   return (
     <div>
-      <div className="flex items-center gap-1.5 text-xs font-medium text-text-muted">
-        <i className={`${iconClass} text-[11px] text-status-success-fg/90`} aria-hidden="true" />
-        <span>{label}</span>
-      </div>
-      <div className="mt-1.5 text-sm font-semibold text-text-strong">{value}</div>
+      <dt className="text-xs font-medium text-text-muted">{label}</dt>
+      <dd className="mt-1.5 text-sm font-semibold text-text-strong">{value}</dd>
     </div>
   );
 }
@@ -56,28 +66,11 @@ function activityPill(u: UserListRow) {
     u.status === 'active' &&
     u.lastActivityAt != null &&
     Date.now() - new Date(u.lastActivityAt).getTime() < 5 * 60 * 1000;
-  const cls = online
-    ? 'bg-status-success-bg text-status-success-fg ring-status-success-border'
-    : 'bg-surface-card-muted text-text-body ring-border';
-  const label = u.status !== 'active' ? 'Offline' : online ? 'Online' : 'Offline';
-  return (
-    <span className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-semibold ring-1 ring-inset ${cls}`}>
-      {label}
-    </span>
-  );
+  return <StatusPill tone={online ? 'success' : 'neutral'}>{online ? tr('Online', 'متصل') : tr('Offline', 'غير متصل')}</StatusPill>;
 }
 
 function statusPill(status: string) {
-  const active = status === 'active';
-  return (
-    <span
-      className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-semibold capitalize ring-1 ring-inset ${
-        active ? 'bg-status-success-bg text-status-success-fg ring-status-success-border' : 'bg-surface-card-muted text-text-body ring-border'
-      }`}
-    >
-      {status}
-    </span>
-  );
+  return <StatusPill tone={status === 'active' ? 'success' : 'neutral'}>{tr(status, status === 'active' ? 'نشط' : status === 'suspended' ? 'موقوف' : status === 'inactive' ? 'غير نشط' : status)}</StatusPill>;
 }
 
 export function UserDetailsCard({
@@ -88,14 +81,14 @@ export function UserDetailsCard({
   variant: 'warehouse' | 'client';
 }) {
   return (
-    <section className="overflow-hidden rounded-2xl border border-border-subtle bg-surface-card p-6 shadow-sm">
+    <section className="ed-card overflow-hidden p-6">
       <div className="flex items-start gap-4">
         <div
-          className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-brand-50 to-surface-sunken ring-4 ring-surface-sunken dark:from-white/10"
+          className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-surface-sunken text-text-muted"
           aria-hidden="true"
         >
           <i
-            className={`fa-solid ${variant === 'warehouse' ? 'fa-user-gear' : 'fa-user'} text-xl text-status-success-fg/80`}
+            className={`fa-solid ${variant === 'warehouse' ? 'fa-user-gear' : 'fa-user'} text-xl`}
           />
         </div>
         <div className="min-w-0 flex-1 pt-0.5">
@@ -104,35 +97,33 @@ export function UserDetailsCard({
         </div>
       </div>
 
-      <h3 className="mt-6 text-sm font-semibold text-text-strong">User information</h3>
-      <div className="mt-4 grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
-        <UserDetailField iconClass="fa-solid fa-id-badge" label="Role" value={roleLabel(user.role)} />
-        <UserDetailField iconClass="fa-solid fa-circle-check" label="Status" value={statusPill(user.status)} />
-        <UserDetailField iconClass="fa-solid fa-phone" label="Phone" value={display(user.phone)} />
-        <UserDetailField iconClass="fa-solid fa-signal" label="Activity" value={activityPill(user)} />
-        <UserDetailField iconClass="fa-solid fa-clock" label="Last login" value={prettyDate(user.lastLoginAt)} />
+      <h3 className="mt-6 text-sm font-semibold text-text-strong">{tr('User information', 'معلومات المستخدم')}</h3>
+      <dl className="mt-4 grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
+        <UserDetailField label={tr('Role', 'الدور')} value={roleLabel(user.role)} />
+        <UserDetailField label={tr('Status', 'الحالة')} value={statusPill(user.status)} />
+        <UserDetailField label={tr('Phone', 'الهاتف')} value={display(user.phone)} />
+        <UserDetailField label={tr('Activity', 'النشاط')} value={activityPill(user)} />
+        <UserDetailField label={tr('Last login', 'آخر تسجيل دخول')} value={prettyDate(user.lastLoginAt)} />
         {variant === 'client' ? (
-          <UserDetailField iconClass="fa-solid fa-building" label="Company" value={display(user.companyName)} />
+          <UserDetailField label={tr('Company', 'الشركة')} value={display(user.companyName)} />
         ) : (
           <>
             <UserDetailField
-              iconClass="fa-solid fa-warehouse"
-              label="Account type"
-              value="Warehouse (system)"
+              label={tr('Account type', 'نوع الحساب')}
+              value={tr('Warehouse (system)', 'مستودع (النظام)')}
             />
             {user.role === 'wh_operator' ? (
               <UserDetailField
-                iconClass="fa-solid fa-id-card"
-                label="Worker profile"
-                value={workerProfileStatusText(user.workerProfile, user.status, (en) => en)}
+                label={tr('Worker profile', 'ملف العامل')}
+                value={workerProfileStatusText(user.workerProfile, user.status, tr)}
               />
             ) : null}
           </>
         )}
-      </div>
+      </dl>
 
       <p className="mt-4 text-xs text-text-muted">
-        Created {prettyDate(user.createdAt)} · Updated {prettyDate(user.updatedAt)}
+        {tr('Created', 'أُنشئ')} {prettyDate(user.createdAt)} · {tr('Updated', 'حُدِّث')} {prettyDate(user.updatedAt)}
       </p>
     </section>
   );

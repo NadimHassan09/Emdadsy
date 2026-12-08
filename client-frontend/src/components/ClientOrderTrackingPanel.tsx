@@ -278,7 +278,7 @@ export function ClientOrderTrackingPanel({ order }: Props): ReactElement {
         )}
 
         <div className="mt-5 border-t border-border-subtle pt-4">
-          <h3 className="m-0 text-xs font-semibold uppercase text-text-muted">{label('Timeline')}</h3>
+          <h3 className="m-0 text-xs font-semibold text-text-muted">{label('Timeline')}</h3>
           {order.timeline && order.timeline.length > 0 ? (
             <ol className="m-0 mt-2 list-none space-y-0 p-0">
               {order.timeline.map((ev) => (

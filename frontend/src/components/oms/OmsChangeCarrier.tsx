@@ -9,6 +9,7 @@ import { Modal } from '../Modal';
 import { SelectField } from '../SelectField';
 import { TextField } from '../TextField';
 import { useToast } from '../ToastProvider';
+import { isArabicUi } from '../../lib/ui-text';
 
 /**
  * M1-07 (D-131; REMAINING-WORK-AGREED.md section 8): "Change carrier" on the order page.
@@ -18,7 +19,7 @@ import { useToast } from '../ToastProvider';
 export function OmsChangeCarrierControl({
   order,
   onChanged,
-  isArabic = false,
+  isArabic = isArabicUi(),
 }: {
   order: Pick<OmsOrderDetail, 'id' | 'status' | 'editRules'>;
   onChanged: () => void;
@@ -63,7 +64,7 @@ export function OmsChangeCarrierControl({
 function ChangeCarrierModal({
   open,
   orderId,
-  isArabic,
+  isArabic = isArabicUi(),
   onClose,
   onChanged,
 }: {

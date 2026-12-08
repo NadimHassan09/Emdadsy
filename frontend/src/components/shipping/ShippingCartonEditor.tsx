@@ -1,6 +1,7 @@
 import type { OrderProductCatalog, ShippingCartonValue } from './carrier-shipping-form';
 import { cartonWeightKg, emptyCartonLine } from './carrier-shipping-form';
 import { TextField } from '../TextField';
+import { isArabicUi } from '../../lib/ui-text';
 
 type Props = {
   cartons: ShippingCartonValue[];
@@ -22,7 +23,7 @@ export function ShippingCartonEditor({
   cartons,
   catalog,
   readOnly = false,
-  isArabic = false,
+  isArabic = isArabicUi(),
   onChange,
 }: Props) {
   if (catalog.length === 0) {
@@ -205,7 +206,7 @@ export function ShippingCartonEditor({
 
 export function PackingSummaryPanel({
   rows,
-  isArabic = false,
+  isArabic = isArabicUi(),
 }: {
   rows: Array<{
     productName: string;

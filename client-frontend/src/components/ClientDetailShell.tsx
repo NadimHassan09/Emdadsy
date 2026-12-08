@@ -86,7 +86,7 @@ export function ClientDetailShell({
             {(title || status) && (
               <div className="mb-4 flex flex-wrap items-center gap-2 border-b border-[var(--border-subtle)] pb-3.5 sm:gap-3">
                 {title ? (
-                  <h1 className="text-lg font-semibold tracking-tight text-[var(--text-strong)] sm:text-xl">
+                  <h1 className="ed-page-title">
                     {title}
                   </h1>
                 ) : null}
@@ -126,13 +126,13 @@ export function DetailField({
 }: DetailFieldProps): ReactElement {
   return (
     <div
-      className={`rounded-lg border px-3 py-2.5 ${
+      className={`rounded-xl border px-3 py-2.5 ${
         emphasize
           ? 'border-brand-200 bg-brand-50/40 dark:border-white/10 dark:bg-white/[0.04]'
           : 'border-[var(--border-subtle)] bg-[var(--surface-raised)]'
       } ${className}`}
     >
-      <dt className="text-[10px] font-bold uppercase tracking-[0.08em] text-[var(--text-muted)]">
+      <dt className="text-xs font-semibold text-[var(--text-muted)]">
         {label}
       </dt>
       <dd
@@ -156,7 +156,7 @@ export function DetailSection({ title, children, action }: DetailSectionProps): 
   return (
     <section className="mt-5">
       <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-[10px] font-bold uppercase tracking-[0.08em] text-[var(--text-muted)]">
+        <h2 className="text-xs font-semibold text-[var(--text-muted)]">
           {title}
         </h2>
         {action}

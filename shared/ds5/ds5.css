@@ -444,7 +444,7 @@ html[dir="rtl"] .ed-scope, html[dir="rtl"] .ed-sheet, html[dir="rtl"] .ed-menu {
 .ed-page-head { display: flex; align-items: flex-end; gap: var(--ed-space-4); flex-wrap: wrap; }
 .ed-page-title { margin: 0; font-size: 20px; line-height: 28px; font-weight: 600; letter-spacing: -0.01em; color: var(--ed-text-strong); }
 .ed-page-sub { margin: 2px 0 0; font-size: 13px; color: var(--ed-text-muted); }
-.ed-page-actions { margin-inline-start: auto; display: flex; gap: var(--ed-space-2); align-items: center; }
+.ed-page-actions { margin-inline-start: auto; display: flex; gap: var(--ed-space-2); align-items: center; flex-wrap: wrap; }
 .ed-split { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: var(--ed-space-4); align-items: start; }
 
 /* Settlement summary strip */

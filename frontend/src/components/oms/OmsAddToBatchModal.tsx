@@ -6,6 +6,7 @@ import { OmsApi } from '../../api/oms';
 import { QK } from '../../constants/query-keys';
 import { useToast } from '../ToastProvider';
 import { Modal } from '../Modal';
+import { tr } from '../../lib/ui-text';
 
 const MAX_IDS_PER_OPERATION = 1000;
 
@@ -72,7 +73,7 @@ export function OmsAddToBatchModal({ open, selectedIds, isArabic, onClose, onAdd
       onClose();
       navigate(`/oms/batches/${batchId}`);
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : 'Could not add orders to the batch.');
+      toast.error(error instanceof Error ? error.message : tr('Could not add orders to the batch.', 'تعذر إضافة الطلبات إلى الدفعة.'));
     } finally {
       setSaving(false);
     }
@@ -118,11 +119,11 @@ export function OmsAddToBatchModal({ open, selectedIds, isArabic, onClose, onAdd
           : 'Pick an existing batch to add the selected orders to. Orders already in the batch are not duplicated.'}
       </p>
       <div className="mt-4 rounded-xl border border-emerald-100 bg-emerald-50 px-4 py-3">
-        <div className="text-lg font-bold text-emerald-900">
+        <div className="text-lg font-bold text-status-success-fg">
           {isArabic ? `${selectedIds.length} طلب محدد` : `${selectedIds.length} orders selected`}
         </div>
         {overLimit ? (
-          <div className="text-sm font-semibold text-rose-700">
+          <div className="text-sm font-semibold text-status-error-fg">
             {isArabic
               ? 'يمكن إضافة حتى 1000 طلب في المرة الواحدة.'
               : 'You can add up to 1000 orders at once.'}
@@ -142,7 +143,7 @@ export function OmsAddToBatchModal({ open, selectedIds, isArabic, onClose, onAdd
         {batchesQuery.isLoading ? (
           <div className="px-3 py-4 text-sm text-text-muted">{isArabic ? 'جارٍ التحميل…' : 'Loading…'}</div>
         ) : batchesQuery.isError ? (
-          <div className="px-3 py-4 text-sm text-rose-700">
+          <div className="px-3 py-4 text-sm text-status-error-fg">
             {batchesQuery.error instanceof Error
               ? batchesQuery.error.message
               : isArabic
@@ -179,7 +180,7 @@ export function OmsAddToBatchModal({ open, selectedIds, isArabic, onClose, onAdd
                         {isArabic ? `${batch.orderCount} طلب` : `${batch.orderCount} orders`}
                       </span>
                       {selected ? (
-                        <i className="fa-solid fa-circle-check text-emerald-700" aria-hidden="true" />
+                        <i className="fa-solid fa-circle-check text-status-success-fg" aria-hidden="true" />
                       ) : null}
                     </span>
                   </button>

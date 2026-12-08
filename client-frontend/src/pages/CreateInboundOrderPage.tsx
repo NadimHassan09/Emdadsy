@@ -78,7 +78,7 @@ function SectionHeading({
 }): ReactElement {
   return (
     <div className="flex flex-wrap items-center justify-between gap-2">
-      <h2 className="text-[11px] font-bold uppercase tracking-[0.1em] text-brand-600 dark:text-brand-400">
+      <h2 className="text-xs font-semibold text-brand-600 dark:text-brand-400">
         {title}
       </h2>
       {action}
@@ -228,10 +228,10 @@ export function CreateInboundOrderPage(): ReactElement {
         </nav>
 
         <header className="space-y-1">
-          <h1 className="text-2xl font-bold tracking-tight text-text-strong">
+          <h1 className="ed-page-title">
             {t('New inbound order')}
           </h1>
-          <p className="text-sm text-text-muted">{t('Create a warehouse receipt request')}</p>
+          <p className="ed-page-sub">{t('Create a warehouse receipt request')}</p>
         </header>
       </div>
 
@@ -283,13 +283,13 @@ export function CreateInboundOrderPage(): ReactElement {
 
           <div className="space-y-3">
             <div className="hidden gap-3 px-0.5 sm:grid sm:grid-cols-[minmax(0,1fr)_140px_40px]">
-              <span className="text-[10px] font-bold uppercase tracking-[0.08em] text-text-muted">
+              <span className="text-xs font-semibold text-text-muted">
                 {t('Product')}
                 <span aria-hidden="true" className="ms-0.5 text-danger-600">
                   *
                 </span>
               </span>
-              <span className="text-[10px] font-bold uppercase tracking-[0.08em] text-text-muted">
+              <span className="text-xs font-semibold text-text-muted">
                 {t('Quantity')}
                 <span aria-hidden="true" className="ms-0.5 text-danger-600">
                   *
@@ -361,7 +361,7 @@ export function CreateInboundOrderPage(): ReactElement {
                     aria-label={t('Remove')}
                     disabled={fieldsDisabled || lines.length <= 1}
                     onClick={() => setLines((prev) => prev.filter((_, i) => i !== idx))}
-                    className="mt-0.5 inline-flex h-10 w-10 items-center justify-center rounded-lg border border-border-strong text-text-muted transition hover:border-status-danger-border hover:bg-status-danger-bg hover:text-status-danger-fg disabled:cursor-not-allowed disabled:opacity-40"
+                    className="ed-iconbtn ed-iconbtn-outline mt-0.5"
                   >
                     <i className="fa-solid fa-trash-can text-sm" aria-hidden="true" />
                   </button>
@@ -385,7 +385,7 @@ export function CreateInboundOrderPage(): ReactElement {
                   if (!canAddLine) return;
                   setLines((prev) => [...prev, { productId: '', expectedQuantity: '' }]);
                 }}
-                className="inline-flex h-10 w-10 items-center justify-center justify-self-start rounded-lg border border-border-strong bg-surface-card text-text-muted transition hover:border-brand-400 hover:bg-brand-50 hover:text-brand-700 disabled:cursor-not-allowed disabled:opacity-40 dark:hover:bg-white/5 dark:hover:text-brand-400 sm:justify-self-auto"
+                className="ed-iconbtn ed-iconbtn-outline justify-self-start"
               >
                 <i className="fa-solid fa-plus text-sm" aria-hidden="true" />
               </button>

@@ -1,5 +1,6 @@
 import { PillSubNav } from '../PillSubNav';
 import { useLegacyMoney } from './LegacyFinance';
+import { tr } from '../../lib/ui-text';
 
 // D-121: the tabs that stay once the old money system is retired.
 const KEPT_TABS = new Set(['carrier-costs', 'eligibility']);
@@ -24,11 +25,11 @@ export function FinanceNav({ actions }: { actions?: React.ReactNode }) {
     <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
       <div className="min-w-0 flex-1">
         <PillSubNav
-          ariaLabel="Financial Management navigation"
+          ariaLabel={tr('Financial Management navigation', 'التنقل في الإدارة المالية')}
           className="mb-0"
           items={FINANCE_TABS.filter((tab) => legacy.visible || KEPT_TABS.has(tab.key)).map((tab) => ({
             key: tab.key,
-            label: tab.label,
+            label: tr(tab.label, tab.labelAr),
             to: tab.to,
           }))}
         />

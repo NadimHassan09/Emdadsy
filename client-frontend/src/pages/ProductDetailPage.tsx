@@ -83,7 +83,7 @@ function MetricCard({
       }`}
     >
       <div
-        className={`text-[11px] font-semibold uppercase tracking-wide ${
+        className={`text-xs font-semibold ${
           emphasis ? 'text-brand-700 dark:text-brand-400' : 'text-text-muted'
         }`}
       >
@@ -103,7 +103,7 @@ function MetricCard({
 function DetailRow({ label, children }: { label: string; children: ReactNode }): ReactElement {
   return (
     <div className="grid grid-cols-1 gap-1 border-b border-border-subtle py-2.5 last:border-0 sm:grid-cols-[9rem_1fr] sm:gap-4">
-      <dt className="text-xs font-semibold uppercase tracking-wide text-text-muted">{label}</dt>
+      <dt className="text-xs font-semibold text-text-muted">{label}</dt>
       <dd className="text-sm text-text-body">{children}</dd>
     </div>
   );

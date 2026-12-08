@@ -1,6 +1,7 @@
 import { EmptyState, Skeleton, TableCardHeader } from '@ds';
 import type { ReactNode } from 'react';
 import { Fragment, useEffect, useMemo, useState } from 'react';
+import { tr } from '../lib/ui-text';
 
 export interface Column<T> {
   header: ReactNode;
@@ -118,7 +119,7 @@ export function DataTable<T>({
               <tr>
                 <td colSpan={columns.length} className="px-4 py-6">
                   {typeof empty === 'string' || empty == null ? (
-                    <EmptyState size="sm" title={empty ?? 'No data.'} />
+                    <EmptyState size="sm" title={empty ?? tr('No data.', 'لا توجد بيانات.')} />
                   ) : (
                     empty
                   )}
@@ -173,7 +174,7 @@ export function DataTable<T>({
       <div className="ed-table-foot">
         <div className="flex flex-wrap items-center gap-2">
           <select
-            aria-label={labels?.rowsPerPageAria ?? 'Rows per page'}
+            aria-label={labels?.rowsPerPageAria ?? tr('Rows per page', 'عدد الصفوف')}
             className="ed-select ed-select-sm ed-select-auto"
             value={effectivePageSize}
             onChange={(e) => {
@@ -188,12 +189,12 @@ export function DataTable<T>({
           >
             {pageSizeOptions.map((n) => (
               <option key={n} value={n}>
-                {n} {labels?.rowsSuffix ?? 'rows'}
+                {n} {labels?.rowsSuffix ?? tr('rows', 'صف')}
               </option>
             ))}
           </select>
           <span className="ed-num">
-            {startDisplay}-{endDisplay} {labels?.ofWord ?? 'of'} {totalRows} {labels?.resultsSuffix ?? 'results'}
+            {startDisplay}-{endDisplay} {labels?.ofWord ?? tr('of', 'من')} {totalRows} {labels?.resultsSuffix ?? tr('results', 'نتيجة')}
           </span>
         </div>
 
@@ -207,7 +208,7 @@ export function DataTable<T>({
             }}
             disabled={effectivePage <= 1 || loading || totalRows === 0}
           >
-            {labels?.previous ?? 'Previous'}
+            {labels?.previous ?? tr('Previous', 'السابق')}
           </button>
           <button
             type="button"
@@ -218,7 +219,7 @@ export function DataTable<T>({
             }}
             disabled={effectivePage >= totalPages || loading || totalRows === 0}
           >
-            {labels?.next ?? 'Next'}
+            {labels?.next ?? tr('Next', 'التالي')}
           </button>
         </div>
       </div>

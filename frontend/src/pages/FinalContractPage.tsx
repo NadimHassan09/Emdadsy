@@ -1,19 +1,15 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 
 import { CompaniesApi } from '../api/companies';
 import { DocumentsApi, type ContractGenerationFilter, type ContractGenerationStatus, type DocumentLang } from '../api/documents';
 import { FinalContractsApi, type FinalContractRow } from '../api/final-contracts';
 import { Alert } from '@ds';
+import { Button as DsButton, Field, FilterBar, Input, RowMenu, Select, Sheet, StatusPill, type FilterChip } from '@ds5';
 import { AdminListPageShell } from '../components/AdminListPageShell';
 import { Button } from '../components/Button';
 import { Column, DataTable } from '../components/DataTable';
-import { FilterPanel } from '../components/FilterPanel';
-import { Combobox } from '../components/Combobox';
 import { CreateFinalContractModal } from '../components/final-contracts/CreateFinalContractModal';
-import { RowActionsMenu } from '../components/RowActionsMenu';
-import { SelectField } from '../components/SelectField';
-import { TextField } from '../components/TextField';
 import { useToast } from '../components/ToastProvider';
 import { QK } from '../constants/query-keys';
 import { useFilters } from '../hooks/useFilters';
@@ -21,8 +17,8 @@ import {
   CHUNK_SIZE_STANDARD,
   useChunkedServerPagination,
 } from '../hooks/useChunkedServerPagination';
-import { companyFilterComboboxOptions } from '../lib/company-filter-options';
 import { useWmsTranslation } from '../lib/ui-i18n';
+import { useDebounced } from '../lib/useDebounced';
 
 type FinalContractFilters = {
   search: string;
@@ -41,10 +37,10 @@ function generationStatusLabel(
   return t(['Not generated', 'لم يُنشأ']);
 }
 
-function generationStatusClass(status: ContractGenerationStatus): string {
-  if (status === 'complete') return 'bg-status-success-bg text-status-success-fg';
-  if (status === 'partial') return 'bg-status-warning-bg text-status-warning-fg';
-  return 'bg-surface-card-muted text-text-body';
+function generationStatusTone(status: ContractGenerationStatus) {
+  if (status === 'complete') return 'success' as const;
+  if (status === 'partial') return 'warning' as const;
+  return 'neutral' as const;
 }
 
 export function FinalContractPage() {
@@ -66,8 +62,15 @@ export function FinalContractPage() {
     [],
   );
 
-  const { draftFilters, appliedFilters, setDraft, applyFilters, resetFilters } =
+  const { draftFilters, appliedFilters, setDraft, applyPatch, resetFilters } =
     useFilters(initialFilters);
+  const [moreOpen, setMoreOpen] = useState(false);
+  // v5: filters apply on change; the typed search is debounced.
+  const debouncedSearch = useDebounced(draftFilters.search, 350);
+  useEffect(() => {
+    if (debouncedSearch !== draftFilters.search || debouncedSearch === appliedFilters.search) return;
+    applyPatch({});
+  }, [debouncedSearch, draftFilters.search, appliedFilters.search, applyPatch]);
 
   const listParams = useMemo(
     () => ({
@@ -95,11 +98,6 @@ export function FinalContractPage() {
     queryFn: () => CompaniesApi.list(),
     staleTime: 10 * 60_000,
   });
-
-  const clientFilterOptions = useMemo(
-    () => companyFilterComboboxOptions(companies.data, t(['All clients', 'كل العملاء'])),
-    [companies.data, isArabic],
-  );
 
   async function handleLangAction(row: FinalContractRow, lang: DocumentLang) {
     const key = `${row.id}:${lang}`;
@@ -135,11 +133,7 @@ export function FinalContractPage() {
       {
         header: t(['Status', 'الحالة']),
         accessor: (row) => (
-          <span
-            className={`inline-flex rounded-full px-2 py-0.5 text-xs font-medium ${generationStatusClass(row.generationStatus)}`}
-          >
-            {generationStatusLabel(row.generationStatus, t)}
-          </span>
+          <StatusPill tone={generationStatusTone(row.generationStatus)}>{generationStatusLabel(row.generationStatus, t)}</StatusPill>
         ),
         width: '120px',
       },
@@ -163,7 +157,7 @@ export function FinalContractPage() {
         accessor: (row) => (
           <Button
             type="button"
-            variant={row.en ? 'secondary' : 'primary'}
+            variant="secondary"
             size="sm"
             loading={busyKey === `${row.id}:en`}
             onClick={(event) => {
@@ -182,7 +176,7 @@ export function FinalContractPage() {
         accessor: (row) => (
           <Button
             type="button"
-            variant={row.ar ? 'secondary' : 'primary'}
+            variant="secondary"
             size="sm"
             loading={busyKey === `${row.id}:ar`}
             onClick={(event) => {
@@ -199,8 +193,8 @@ export function FinalContractPage() {
       {
         header: t(['Actions', 'إجراءات']),
         accessor: (row) => (
-          <RowActionsMenu
-            ariaLabel={t(['Open actions', 'فتح الإجراءات'])}
+          <RowMenu
+            label={t(['Open actions', 'فتح الإجراءات'])}
             items={[
               {
                 key: 'edit',
@@ -216,6 +210,29 @@ export function FinalContractPage() {
     ],
     [busyKey, isArabic],
   );
+
+  const clientRows = companies.data ?? [];
+  const generationOptions = [
+    { value: 'pending', label: t(['Needs generation', 'يحتاج إنشاء']) },
+    { value: 'generated', label: t(['Has PDF', 'يوجد PDF']) },
+    { value: 'complete', label: t(['Both languages', 'اللغتان']) },
+  ];
+  const filterFields: { key: keyof FinalContractFilters; label: string; display?: (v: string) => string }[] = [
+    { key: 'search', label: t(['Contract # / client', 'رقم العقد / العميل']) },
+    { key: 'companyId', label: t(['Client', 'العميل']), display: (v) => clientRows.find((c) => c.id === v)?.name ?? v },
+    { key: 'generationStatus', label: t(['Generation', 'حالة الإنشاء']), display: (v) => generationOptions.find((o) => o.value === v)?.label ?? v },
+    { key: 'issueFrom', label: t(['Issue from', 'تاريخ الإصدار من']) },
+    { key: 'issueTo', label: t(['Issue to', 'تاريخ الإصدار إلى']) },
+  ];
+  const chips: FilterChip[] = filterFields
+    .filter((f) => String(appliedFilters[f.key]).trim())
+    .map((f) => ({
+      key: f.key,
+      label: f.label,
+      value: f.display ? f.display(appliedFilters[f.key]) : appliedFilters[f.key],
+      onRemove: () => applyPatch({ [f.key]: '' }),
+    }));
+  const moreCount = [appliedFilters.issueFrom, appliedFilters.issueTo].filter((v) => String(v).trim()).length;
 
   return (
     <AdminListPageShell
@@ -245,69 +262,60 @@ export function FinalContractPage() {
         </Alert>
       )}
 
-      <FilterPanel
-        title={t(['Final contract filters', 'فلاتر العقد النهائي'])}
-        description={t([
-          'Find 3PL warehouse contracts by number, client, or generation status.',
-          'ابحث عن عقود المستودع 3PL برقم العقد أو العميل أو حالة الإنشاء.',
-        ])}
-        onApply={applyFilters}
-        onReset={resetFilters}
-        loading={pagination.isFetching}
-        applyLabel={t(['Apply filters', 'تطبيق الفلاتر'])}
-        resetLabel={t(['Reset filters', 'إعادة تعيين الفلاتر'])}
-        compact={
-          <TextField
-            label={t(['Contract # / client', 'رقم العقد / العميل'])}
-            value={draftFilters.search}
-            onChange={(event) => setDraft({ search: event.target.value })}
-            placeholder={t(['Search…', 'ابحث…'])}
-            className="font-mono"
-          />
+      <FilterBar
+        search={{
+          value: draftFilters.search,
+          onChange: (v) => setDraft({ search: v }),
+          placeholder: t(['Search…', 'ابحث…']),
+          label: t(['Contract # / client', 'رقم العقد / العميل']),
+        }}
+        quick={
+          <>
+            <Select aria-label={t(['Client', 'العميل'])} value={draftFilters.companyId} onChange={(e) => applyPatch({ companyId: e.target.value })}>
+              <option value="">{t(['All clients', 'كل العملاء'])}</option>
+              {clientRows.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                </option>
+              ))}
+            </Select>
+            <Select aria-label={t(['Generation', 'حالة الإنشاء'])} value={draftFilters.generationStatus} onChange={(e) => applyPatch({ generationStatus: e.target.value })}>
+              <option value="">{t(['All statuses', 'كل الحالات'])}</option>
+              {generationOptions.map((o) => (
+                <option key={o.value} value={o.value}>
+                  {o.label}
+                </option>
+              ))}
+            </Select>
+          </>
         }
-        activeCount={[appliedFilters.search, appliedFilters.companyId, appliedFilters.generationStatus, appliedFilters.issueFrom, appliedFilters.issueTo].filter((v) => String(v).trim()).length}
-        advancedLabel={t(['Advanced Filtering', 'تصفية متقدمة'])}
-        collapseLabel={t(['Collapsed', 'إخفاء'])}
+        moreLabel={t(['More filters', 'فلاتر أخرى'])}
+        moreCount={moreCount}
+        onMore={() => setMoreOpen(true)}
+        chips={chips}
+        resetLabel={t(['Reset filters', 'إعادة تعيين الفلاتر'])}
+        onResetAll={resetFilters}
+        removeLabel={(l) => (isArabic ? `إزالة فلتر ${l}` : `Remove ${l} filter`)}
+      />
+
+      <Sheet
+        open={moreOpen}
+        title={t(['More filters', 'فلاتر أخرى'])}
+        onClose={() => setMoreOpen(false)}
+        closeLabel={t(['Close', 'إغلاق'])}
+        footer={
+          <DsButton variant="primary" onClick={() => setMoreOpen(false)}>
+            {t(['Done', 'تم'])}
+          </DsButton>
+        }
       >
-        <TextField
-          label={t(['Contract # / client', 'رقم العقد / العميل'])}
-          value={draftFilters.search}
-          onChange={(event) => setDraft({ search: event.target.value })}
-          placeholder={t(['Search…', 'ابحث…'])}
-          className="font-mono"
-        />
-        <Combobox
-          label={t(['Client', 'العميل'])}
-          value={draftFilters.companyId}
-          onChange={(value) => setDraft({ companyId: value })}
-          options={clientFilterOptions}
-          placeholder={t(['All clients', 'كل العملاء'])}
-        />
-        <SelectField
-          label={t(['Generation', 'حالة الإنشاء'])}
-          name="finalContractGenerationFilter"
-          value={draftFilters.generationStatus}
-          onChange={(event) => setDraft({ generationStatus: event.target.value })}
-          options={[
-            { value: '', label: t(['All statuses', 'كل الحالات']) },
-            { value: 'pending', label: t(['Needs generation', 'يحتاج إنشاء']) },
-            { value: 'generated', label: t(['Has PDF', 'يوجد PDF']) },
-            { value: 'complete', label: t(['Both languages', 'اللغتان']) },
-          ]}
-        />
-        <TextField
-          label={t(['Issue from', 'تاريخ الإصدار من'])}
-          type="date"
-          value={draftFilters.issueFrom}
-          onChange={(event) => setDraft({ issueFrom: event.target.value })}
-        />
-        <TextField
-          label={t(['Issue to', 'تاريخ الإصدار إلى'])}
-          type="date"
-          value={draftFilters.issueTo}
-          onChange={(event) => setDraft({ issueTo: event.target.value })}
-        />
-      </FilterPanel>
+        <Field label={t(['Issue from', 'تاريخ الإصدار من'])} htmlFor="final-filter-from">
+          <Input id="final-filter-from" type="date" value={draftFilters.issueFrom} onChange={(e) => applyPatch({ issueFrom: e.target.value })} />
+        </Field>
+        <Field label={t(['Issue to', 'تاريخ الإصدار إلى'])} htmlFor="final-filter-to">
+          <Input id="final-filter-to" type="date" value={draftFilters.issueTo} onChange={(e) => applyPatch({ issueTo: e.target.value })} />
+        </Field>
+      </Sheet>
 
       <DataTable
         columns={columns}

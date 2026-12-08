@@ -27,7 +27,7 @@ function detectArabic(): boolean {
 export function StatusBadge({
   status,
   children,
-  isArabic,
+  isArabic = typeof document !== 'undefined' && document.documentElement.dir === 'rtl',
   className,
 }: StatusBadgeProps): ReactElement {
   const arabic = isArabic ?? detectArabic();

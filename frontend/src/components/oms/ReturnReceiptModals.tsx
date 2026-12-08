@@ -16,6 +16,7 @@ import {
 import { Button } from '../Button';
 import { Modal } from '../Modal';
 import { useToast } from '../ToastProvider';
+import { tr } from '../../lib/ui-text';
 
 /**
  * M1-05 (D-129, D-134): "Confirm return receipt" with the good quantity per line.
@@ -44,7 +45,7 @@ export function ReturnReceiptModal({
     queryFn: async () => {
       const order = await OmsApi.getOrder(orderId!);
       const activeId = (order as { activeReturn?: { id?: string } | null }).activeReturn?.id;
-      if (!activeId) throw new Error('No return is awaiting warehouse receipt for this order.');
+      if (!activeId) throw new Error(tr('No return is awaiting warehouse receipt for this order.', 'لا يوجد مرتجع بانتظار استلام المستودع لهذا الطلب.'));
       return OmsReturnsApi.get(activeId);
     },
   });
@@ -60,7 +61,7 @@ export function ReturnReceiptModal({
   const confirmMut = useMutation({
     mutationFn: () => OmsApi.confirmReturnReceipt(orderId!, buildReceiptPayload(rows)),
     onSuccess: () => {
-      toast.success('Return receipt confirmed and stock updated.');
+      toast.success(tr('Return receipt confirmed and stock updated.', 'تم تأكيد استلام المرتجع وتحديث المخزون.'));
       void qc.invalidateQueries({ queryKey: QK.omsOrders });
       void qc.invalidateQueries({ queryKey: ['oms-returns'] });
       void qc.invalidateQueries({ queryKey: ['m1-05-return-receipt'] });
@@ -79,7 +80,7 @@ export function ReturnReceiptModal({
     <Modal
       open={!!orderId}
       onClose={() => !confirmMut.isPending && onClose()}
-      title={orderNumber ? `Confirm return receipt: ${orderNumber}` : 'Confirm return receipt'}
+      title={orderNumber ? tr(`Confirm return receipt: ${orderNumber}`, `تأكيد استلام المرتجع: ${orderNumber}`) : tr('Confirm return receipt', 'تأكيد استلام المرتجع')}
       widthClass="max-w-2xl"
       footer={
         <>
@@ -89,53 +90,46 @@ export function ReturnReceiptModal({
             loading={confirmMut.isPending}
             disabled={!returnQuery.data || !!formError}
             onClick={() => confirmMut.mutate()}
-          >
-            Confirm receipt
-          </Button>
-          <Button type="button" variant="secondary" disabled={confirmMut.isPending} onClick={onClose}>
-            Cancel
-          </Button>
+          >{tr('Confirm receipt', 'تأكيد الاستلام')}</Button>
+          <Button type="button" variant="secondary" disabled={confirmMut.isPending} onClick={onClose}>{tr('Cancel', 'إلغاء')}</Button>
         </>
       }
     >
       <div data-testid="return-receipt-dialog" className="space-y-3 text-sm">
-        <p className="text-text-body">
-          Enter how many units came back in good condition. The rest is recorded as damaged and goes to
-          quarantine or scrap. The returned-order fee and the COD do not change.
-        </p>
-        {returnQuery.isLoading ? <p className="text-text-muted">Loading the return…</p> : null}
+        <p className="text-text-body">{tr('Enter how many units came back in good condition. The rest is recorded as damaged and goes to quarantine or scrap. The returned-order fee and the COD do not change.', 'أدخل عدد الوحدات التي عادت بحالة جيدة. يُسجل الباقي كتالف ويذهب إلى الحجر أو الإتلاف. لا تتغير رسوم الطلب المرتجع ولا الدفع عند الاستلام.')}</p>
+        {returnQuery.isLoading ? <p className="text-text-muted">{tr('Loading the return…', 'جارٍ تحميل المرتجع…')}</p> : null}
         {returnQuery.error ? (
           <p className="text-danger-600">{(returnQuery.error as Error).message}</p>
         ) : null}
         {rows.length > 0 ? (
-          <table className="w-full text-sm">
-            <thead className="text-xs uppercase text-text-muted">
+          <table className="ed-table ed-table-legacy">
+            <thead>
               <tr>
-                <th className="py-1.5 text-start">Product</th>
-                <th className="py-1.5 text-end">Expected</th>
-                <th className="py-1.5 text-end">Good</th>
-                <th className="py-1.5 text-end">Damaged</th>
-                <th className="py-1.5 text-start ps-3">Damaged units go to</th>
+                <th>{tr('Product', 'المنتج')}</th>
+                <th className="ed-right ed-num">{tr('Expected', 'المتوقع')}</th>
+                <th className="ed-right ed-num">{tr('Good', 'جيد')}</th>
+                <th className="ed-right ed-num">{tr('Damaged', 'تالف')}</th>
+                <th>{tr('Damaged units go to', 'الوحدات التالفة تذهب إلى')}</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-border-subtle">
+            <tbody>
               {rows.map((row, i) => {
                 const remainder = receiptRemainder(row);
                 const error = receiptRowError(row);
                 return (
-                  <tr key={row.lineId} className="align-top">
-                    <td className="py-2">
+                  <tr key={row.lineId}>
+                    <td>
                       <div className="font-medium text-text-strong">{row.name}</div>
                       <div className="font-mono text-xs text-text-muted">{row.sku}</div>
                     </td>
-                    <td className="py-2 text-end">{row.expected}</td>
-                    <td className="py-2 text-end">
+                    <td className="ed-right ed-num">{row.expected}</td>
+                    <td className="ed-right ed-num">
                       <input
                         type="number"
                         min={0}
                         max={row.expected}
                         step="any"
-                        aria-label={`Good quantity for ${row.sku}`}
+                        aria-label={tr(`Good quantity for ${row.sku}`, `الكمية الجيدة لـ ${row.sku}`)}
                         data-testid={`return-receipt-good-${i}`}
                         className="w-20 rounded border border-border-subtle bg-surface-card px-2 py-1 text-end"
                         value={row.good}
@@ -143,20 +137,20 @@ export function ReturnReceiptModal({
                       />
                       {error ? <div className="mt-1 text-xs text-danger-600">{error}</div> : null}
                     </td>
-                    <td className="py-2 text-end font-semibold" data-testid={`return-receipt-remainder-${i}`}>
+                    <td className="ed-right ed-num" data-testid={`return-receipt-remainder-${i}`}>
                       {remainder}
                     </td>
-                    <td className="py-2 ps-3">
+                    <td>
                       <select
-                        aria-label={`Damaged units of ${row.sku} go to`}
+                        aria-label={tr(`Damaged units of ${row.sku} go to`, `وحدات ${row.sku} التالفة تذهب إلى`)}
                         data-testid={`return-receipt-disposition-${i}`}
                         className="rounded border border-border-subtle bg-surface-card px-2 py-1 disabled:opacity-50"
                         value={row.disposition}
                         disabled={remainder <= 0}
                         onChange={(e) => update(i, { disposition: e.target.value as ReceiptDisposition })}
                       >
-                        <option value="quarantine">Quarantine</option>
-                        <option value="scrap">Scrap</option>
+                        <option value="quarantine">{tr('Quarantine', 'الحجر')}</option>
+                        <option value="scrap">{tr('Scrap', 'الإتلاف')}</option>
                       </select>
                     </td>
                   </tr>
@@ -167,8 +161,7 @@ export function ReturnReceiptModal({
         ) : null}
         {damagedTotal > 0 && !formError ? (
           <p className="text-text-muted">
-            {damagedTotal} damaged unit(s) will be recorded and kept out of sellable stock.
-          </p>
+            {damagedTotal}{tr(' damaged unit(s) will be recorded and kept out of sellable stock.', ' وحدة تالفة ستُسجل وتُستبعد من المخزون القابل للبيع.')}</p>
         ) : null}
       </div>
     </Modal>
@@ -201,12 +194,12 @@ export function ArrangeReturnModal({
     mutationFn: async () => {
       const res = await OmsReturnsApi.expressReturn({ omsOrderIds: [order!.id], reason: 'Arranged return' });
       if (!res.created?.length) {
-        throw new Error(res.failed?.[0]?.error || 'The return could not be arranged.');
+        throw new Error(res.failed?.[0]?.error || tr('The return could not be arranged.', 'تعذر ترتيب المرتجع.'));
       }
       return res.created[0];
     },
     onSuccess: (created) => {
-      toast.success(`Return arranged (${created.returnNumber}). Stock is unchanged until the warehouse confirms receipt.`);
+      toast.success(tr(`Return arranged (${created.returnNumber}). Stock is unchanged until the warehouse confirms receipt.`, `تم ترتيب المرتجع (${created.returnNumber}). لا يتغير المخزون حتى يؤكد المستودع الاستلام.`));
       void qc.invalidateQueries({ queryKey: QK.omsOrders });
       void qc.invalidateQueries({ queryKey: ['oms-returns'] });
       onDone?.();
@@ -219,7 +212,7 @@ export function ArrangeReturnModal({
     <Modal
       open={!!order}
       onClose={() => !mut.isPending && onClose()}
-      title={order?.orderNumber ? `Arrange return: ${order.orderNumber}` : 'Arrange return'}
+      title={order?.orderNumber ? tr(`Arrange return: ${order.orderNumber}`, `ترتيب مرتجع: ${order.orderNumber}`) : tr('Arrange return', 'ترتيب مرتجع')}
       footer={
         <>
           <Button
@@ -228,12 +221,8 @@ export function ArrangeReturnModal({
             loading={mut.isPending}
             disabled={!orderQuery.data || !!codBlock}
             onClick={() => mut.mutate()}
-          >
-            Yes, arrange return
-          </Button>
-          <Button type="button" variant="secondary" disabled={mut.isPending} onClick={onClose}>
-            Cancel
-          </Button>
+          >{tr('Yes, arrange return', 'نعم، رتّب المرتجع')}</Button>
+          <Button type="button" variant="secondary" disabled={mut.isPending} onClick={onClose}>{tr('Cancel', 'إلغاء')}</Button>
         </>
       }
     >
@@ -243,10 +232,8 @@ export function ArrangeReturnModal({
         </p>
       ) : (
         <>
-          <p className="text-sm text-text-body">Arrange a return for every unit still with the customer?</p>
-          <p className="mt-2 text-sm text-text-muted">
-            The order becomes Return pending receipt. Stock changes only when the warehouse confirms receipt.
-          </p>
+          <p className="text-sm text-text-body">{tr('Arrange a return for every unit still with the customer?', 'هل تريد ترتيب مرتجع لكل وحدة لا تزال لدى العميل؟')}</p>
+          <p className="mt-2 text-sm text-text-muted">{tr('The order becomes Return pending receipt. Stock changes only when the warehouse confirms receipt.', 'يصبح الطلب «مرتجع بانتظار الاستلام». لا يتغير المخزون إلا عند تأكيد المستودع الاستلام.')}</p>
         </>
       )}
       {orderQuery.error ? (

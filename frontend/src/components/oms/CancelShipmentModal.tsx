@@ -230,7 +230,7 @@ export function CancelShipmentModal({
               {awb && (
                 <div className="flex items-center justify-between">
                   <span className="text-text-muted">{isArabic ? 'رقم البوليصة (AWB):' : 'Waybill (AWB):'}</span>
-                  <span className="font-mono font-bold text-sky-600 dark:text-sky-400">{awb}</span>
+                  <span className="font-mono font-bold text-status-info-fg">{awb}</span>
                 </div>
               )}
             </div>
@@ -269,13 +269,13 @@ export function CancelShipmentModal({
         {step === 'success' && (
           <>
             <div className="rounded-xl border border-emerald-500/30 bg-emerald-50/40 dark:bg-emerald-950/20 p-4 text-center space-y-2">
-              <div className="w-12 h-12 rounded-full bg-emerald-100 dark:bg-emerald-900/50 text-emerald-600 dark:text-emerald-400 flex items-center justify-center mx-auto text-xl">
+              <div className="w-12 h-12 rounded-full bg-status-success-bg text-status-success-fg flex items-center justify-center mx-auto text-xl">
                 <i className="fa-solid fa-check" aria-hidden="true" />
               </div>
-              <h4 className="font-bold text-emerald-800 dark:text-emerald-300 text-base">
+              <h4 className="font-bold text-status-success-fg text-base">
                 {isArabic ? 'تم إلغاء الشحنة بنجاح' : 'Shipment Cancelled Successfully'}
               </h4>
-              <p className="text-xs text-emerald-700 dark:text-emerald-400">
+              <p className="text-xs text-status-success-fg">
                 {cancelResult?.message ||
                   (isArabic
                     ? `تم تأكيد الإلغاء لدى شركة الشحن (${carrierName}). أعيد الطلب إلى مرحلة تفاصيل الشحن لتتمكن من إسناده لشركة أخرى.`
@@ -304,12 +304,12 @@ export function CancelShipmentModal({
               <div className="flex items-start gap-2.5">
                 <i className="fa-solid fa-triangle-exclamation text-amber-500 text-lg mt-0.5" aria-hidden="true" />
                 <div className="space-y-1 min-w-0 flex-1">
-                  <h4 className="font-bold text-amber-900 dark:text-amber-200 text-sm">
+                  <h4 className="font-bold text-status-warning-fg text-sm">
                     {isArabic
                       ? 'تعذر إلغاء الشحنة تلقائياً لدى شركة الشحن'
                       : 'Carrier automated cancellation failed or unsupported'}
                   </h4>
-                  <p className="text-xs text-amber-800/90 dark:text-amber-300/90 leading-relaxed">
+                  <p className="text-xs text-status-warning-fg leading-relaxed">
                     {cancelResult?.message ||
                       (isArabic
                         ? `شركة الشحن (${carrierName}) لا تدعم الإلغاء الآلي عبر النظام (API) أو رفضت طلب الإلغاء.`
@@ -337,7 +337,7 @@ export function CancelShipmentModal({
                     <div className="text-[10px] text-text-muted uppercase tracking-wider">
                       {isArabic ? 'رقم البوليصة (Waybill):' : 'Waybill / Tracking #:'}
                     </div>
-                    <div className="font-mono font-bold text-sm text-sky-600 dark:text-sky-400 select-all truncate">
+                    <div className="font-mono font-bold text-sm text-status-info-fg select-all truncate">
                       {awb}
                     </div>
                   </div>
@@ -369,7 +369,7 @@ export function CancelShipmentModal({
               </div>
             )}
 
-            <div className="p-3 rounded-xl border border-sky-500/20 bg-sky-50/40 dark:bg-sky-950/20 text-xs text-sky-900 dark:text-sky-200 space-y-1">
+            <div className="p-3 rounded-xl border border-sky-500/20 bg-status-info-bg text-xs text-status-info-fg space-y-1">
               <div className="font-bold flex items-center gap-1.5">
                 <i className="fa-solid fa-circle-info text-sky-500" aria-hidden="true" />
                 <span>{isArabic ? 'تنبيه هام للإلغاء اليدوي:' : 'Important Manual Action Required:'}</span>

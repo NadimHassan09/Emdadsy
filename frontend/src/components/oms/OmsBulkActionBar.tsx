@@ -1,4 +1,5 @@
 import type { OmsOrderListItem, OmsOrderStatus } from '../../api/oms';
+import { tr } from '../../lib/ui-text';
 
 /** OMS statuses that can be bulk-approved */
 const APPROVE_ELIGIBLE: OmsOrderStatus[] = [
@@ -144,8 +145,7 @@ function ActionButton({
       </button>
       {ineligible > 0 && eligible > 0 && (
         <span className="text-[10px] text-text-faint">
-          ({ineligible} will be skipped)
-        </span>
+          ({ineligible}{tr(' will be skipped)', ' سيتم تخطيها)')}</span>
       )}
     </div>
   );
@@ -187,7 +187,7 @@ export function OmsBulkActionBar({
   return (
     <div
       role="toolbar"
-      aria-label="Bulk actions"
+      aria-label={tr('Bulk actions', 'إجراءات جماعية')}
       className="sticky bottom-0 z-20 mx-0 mb-0 rounded-none sm:rounded-xl border-t sm:border border-border-base bg-surface-overlay/95 backdrop-blur-sm shadow-lg px-4 py-3"
     >
       <div className="flex flex-wrap items-center gap-3">
@@ -196,10 +196,10 @@ export function OmsBulkActionBar({
           <span className="rounded-full bg-brand px-2.5 py-0.5 text-xs font-semibold text-white">
             {selectedOrders.length}
           </span>
-          <span className="text-sm font-medium text-text-strong">selected</span>
+          <span className="text-sm font-medium text-text-strong">{tr('selected', 'محدد')}</span>
           <button
             onClick={onClearSelection}
-            aria-label="Clear selection"
+            aria-label={tr('Clear selection', 'إلغاء التحديد')}
             className="ml-1 rounded p-0.5 text-text-faint hover:text-text-strong hover:bg-surface-hover transition-colors"
           >
             <i className="fa-solid fa-xmark text-xs" />
@@ -212,7 +212,7 @@ export function OmsBulkActionBar({
         <div className="flex flex-wrap gap-2">
           {counts.confirm.eligible > 0 && onConfirm && (
             <ActionButton
-              label="Confirm"
+              label={tr('Confirm', 'تأكيد')}
               icon="fa-solid fa-check-double"
               eligible={counts.confirm.eligible}
               total={counts.confirm.total}
@@ -224,7 +224,7 @@ export function OmsBulkActionBar({
           )}
           {counts.cancel.eligible > 0 && onCancel && (
             <ActionButton
-              label="Cancel"
+              label={tr('Cancel', 'إلغاء')}
               icon="fa-solid fa-ban"
               eligible={counts.cancel.eligible}
               total={counts.cancel.total}
@@ -234,7 +234,7 @@ export function OmsBulkActionBar({
             />
           )}
           <ActionButton
-            label="Approve"
+            label={tr('Approve', 'موافقة')}
             icon="fa-solid fa-check"
             eligible={counts.approve.eligible}
             total={counts.approve.total}
@@ -243,7 +243,7 @@ export function OmsBulkActionBar({
             disabled={!!loadingAction}
           />
           <ActionButton
-            label="Process"
+            label={tr('Process', 'معالجة')}
             icon="fa-solid fa-play"
             eligible={counts.process.eligible}
             total={counts.process.total}
@@ -252,7 +252,7 @@ export function OmsBulkActionBar({
             disabled={!!loadingAction}
           />
           <ActionButton
-            label="Mark Picking Complete"
+            label={tr('Mark Picking Complete', 'تعليم الالتقاط كمكتمل')}
             icon="fa-solid fa-box-open"
             eligible={counts.completePicking.eligible}
             total={counts.completePicking.total}
@@ -261,7 +261,7 @@ export function OmsBulkActionBar({
             disabled={!!loadingAction}
           />
           <ActionButton
-            label="Mark Packing Complete"
+            label={tr('Mark Packing Complete', 'تعليم التغليف كمكتمل')}
             icon="fa-solid fa-box"
             eligible={counts.completePacking.eligible}
             total={counts.completePacking.total}
@@ -270,7 +270,7 @@ export function OmsBulkActionBar({
             disabled={!!loadingAction}
           />
           <ActionButton
-            label="Complete Shipping Details"
+            label={tr('Complete Shipping Details', 'إكمال تفاصيل الشحن')}
             icon="fa-solid fa-truck"
             eligible={counts.shippingDetails.eligible}
             total={counts.shippingDetails.total}
@@ -279,7 +279,7 @@ export function OmsBulkActionBar({
             disabled={!!loadingAction}
           />
           <ActionButton
-            label={`Ship (${counts.ship.eligible} eligible)`}
+            label={tr(`Ship (${counts.ship.eligible} eligible)`, `شحن (${counts.ship.eligible} مؤهل)`)}
             icon="fa-solid fa-paper-plane"
             eligible={counts.ship.eligible}
             total={counts.ship.total}

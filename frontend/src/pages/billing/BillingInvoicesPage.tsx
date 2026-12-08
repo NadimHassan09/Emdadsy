@@ -192,7 +192,7 @@ export function BillingInvoicesPage() {
             trigger={
               <button
                 type="button"
-                className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-border text-text-body transition hover:bg-surface-card-muted"
+                className="ed-iconbtn ed-iconbtn-sm"
                 data-billing-action-menu-button="true"
                 onClick={() => setOpenActionId((cur) => (cur === r.id ? null : r.id))}
                 aria-label="Open actions"
@@ -205,7 +205,7 @@ export function BillingInvoicesPage() {
           >
             <button
               type="button"
-              className="block w-full px-3 py-2 text-left text-sm hover:bg-surface-sunken"
+              className="ed-menu-item"
               onClick={() => {
                 setOpenActionId(null);
                 navigate(`/billing/invoices/${r.id}`);
@@ -216,7 +216,7 @@ export function BillingInvoicesPage() {
             {canMutate && r.status !== 'cancelled' && r.status !== 'paid' ? (
               <button
                 type="button"
-                className="block w-full px-3 py-2 text-left text-sm hover:bg-surface-sunken"
+                className="ed-menu-item"
                 onClick={() => {
                   setOpenActionId(null);
                   navigate(`/billing/invoices/${r.id}`);
@@ -229,7 +229,7 @@ export function BillingInvoicesPage() {
             (r.status === 'unpaid' || r.status === 'open' || r.status === 'overdue') ? (
               <button
                 type="button"
-                className="block w-full px-3 py-2 text-left text-sm hover:bg-surface-sunken"
+                className="ed-menu-item"
                 onClick={() => statusMut.mutate({ id: r.id, status: 'paid' })}
               >
                 Mark as paid
@@ -238,7 +238,7 @@ export function BillingInvoicesPage() {
             {canMutate && r.status === 'draft' ? (
               <button
                 type="button"
-                className="block w-full px-3 py-2 text-left text-sm text-status-error-fg hover:bg-status-error-bg"
+                className="ed-menu-item ed-danger"
                 onClick={() => {
                   if (!window.confirm(`Cancel invoice ${r.invoiceNumber}?`)) return;
                   statusMut.mutate({ id: r.id, status: 'cancelled' });
