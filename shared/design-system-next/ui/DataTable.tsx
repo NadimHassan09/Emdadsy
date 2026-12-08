@@ -194,8 +194,7 @@ function Th({
       scope="col"
       aria-sort={sortable ? (isDir === 'asc' ? 'ascending' : isDir === 'desc' ? 'descending' : 'none') : undefined}
       className={cn(
-        'bg-surface-card-muted text-text-muted',
-        'text-xs font-medium uppercase tracking-wide whitespace-nowrap',
+        'whitespace-nowrap',
         ALIGN_CLASS[align],
         sticky && 'sticky start-0 z-raised bg-surface-card-muted after:absolute after:inset-y-0 after:end-0 after:w-px after:bg-border',
         sortable && 'cursor-pointer select-none hover:text-text-strong',
@@ -335,17 +334,17 @@ export function DataTable<T>({
   return (
     <div
       className={cn(
-        'w-full overflow-hidden rounded-xl border border-border bg-surface-card shadow-sm',
+        'ed-table-wrap ed-table-legacy-wrap',
         className,
       )}
     >
-      <div className="w-full overflow-x-auto">
+      <div className="ed-table-scroll">
         <table
           role="grid"
           aria-label={ariaLabel}
           aria-labelledby={ariaLabelledBy}
           aria-busy={loading}
-          className="min-w-full border-collapse"
+          className="ed-table ed-table-legacy"
         >
           <thead>
             <tr>
@@ -417,9 +416,7 @@ export function DataTable<T>({
                     className={cn(
                       DENSITY_ROW_H[density],
                       /* Smooth row hover — GPU-friendly background-color transition */
-                      'border-t border-border-subtle',
-                      isClickable &&
-                        'cursor-pointer transition-[background-color] duration-fast ease-standard hover:bg-surface-hover focus-visible:outline-none focus-visible:bg-surface-hover',
+                      isClickable && 'cursor-pointer focus-visible:outline-none',
                       /* Zebra stripe — only on rows without an explicit state */
                       zebra && !hasState && index % 2 === 1 && 'bg-surface-card-muted',
                       ROW_STATE_STYLES[state],
@@ -463,7 +460,7 @@ export function DataTableContainer({
   return (
     <div
       className={cn(
-        'flex flex-col gap-0 overflow-hidden rounded-xl border border-border bg-surface-card shadow-sm',
+        'ed-table-wrap ed-table-legacy-wrap flex flex-col gap-0',
         className,
       )}
       {...rest}

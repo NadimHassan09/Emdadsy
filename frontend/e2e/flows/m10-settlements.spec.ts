@@ -14,6 +14,7 @@ const unique = () => `${Date.now().toString(36)}${Math.random().toString(36).sli
 
 async function newDraft(page: Page): Promise<string> {
   await page.goto('/finance/settlements');
+  await page.getByTestId('settlement-new-open').click(); // v5: the create form opens in a side sheet
   await page.getByTestId('settlement-new-company').selectOption(ACME_ID);
   await page.getByTestId('settlement-create').click();
   await expect(page).toHaveURL(/\/finance\/settlements\/[0-9a-f-]{36}$/);

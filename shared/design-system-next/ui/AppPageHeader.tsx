@@ -19,40 +19,19 @@ export function AppPageHeader({
   description,
   actions,
   meta,
-  icon,
+  icon: _icon,
   className,
   ...rest
 }: AppPageHeaderProps) {
+  // Emdad v5 page head (no icon chip; the sidebar already names the page's area).
   return (
-    <div
-      className={cn(
-        'mb-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between',
-        className,
-      )}
-      {...rest}
-    >
-      <div className="flex min-w-0 items-center gap-3">
-        {icon ? (
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-50 dark:bg-white/5">
-            <i className={`fa-solid ${icon} text-brand-600 dark:text-brand-400`} aria-hidden="true" />
-          </div>
-        ) : null}
-        <div className="min-w-0">
-          <h1 className="truncate text-xl font-bold leading-snug tracking-tight text-text-strong">
-            {title}
-          </h1>
-          {description ? (
-            <p className="mt-0.5 text-xs text-text-muted leading-relaxed">{description}</p>
-          ) : null}
-          {meta ? (
-            <div className="mt-2 flex flex-wrap items-center gap-2">{meta}</div>
-          ) : null}
-        </div>
+    <div className={cn('ed-page-head', className)} {...rest}>
+      <div className="min-w-0">
+        <h1 className="ed-page-title">{title}</h1>
+        {description ? <p className="ed-page-sub">{description}</p> : null}
+        {meta ? <div className="mt-2 flex flex-wrap items-center gap-2">{meta}</div> : null}
       </div>
-
-      {actions ? (
-        <div className="flex shrink-0 flex-wrap items-center gap-2 sm:justify-end">{actions}</div>
-      ) : null}
+      {actions ? <div className="ed-page-actions">{actions}</div> : null}
     </div>
   );
 }

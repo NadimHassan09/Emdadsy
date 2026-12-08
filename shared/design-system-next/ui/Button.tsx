@@ -16,38 +16,19 @@ export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   block?: boolean;
 }
 
-const VARIANT_STYLES: Record<Variant, string> = {
-  primary:
-    'bg-cta text-white border border-cta ' +
-    'hover:bg-cta-hover hover:border-cta-hover hover:text-white ' +
-    'active:bg-cta-active active:scale-[0.97] ' +
-    'disabled:opacity-40 disabled:text-white',
-  secondary:
-    'bg-surface-panel text-text-strong border border-border-strong ' +
-    'hover:bg-surface-hover hover:border-text-faint ' +
-    'active:bg-surface-active active:scale-[0.97] ' +
-    'disabled:opacity-40',
-  subtle:
-    'bg-surface-sunken text-text-strong border border-transparent ' +
-    'hover:bg-surface-hover ' +
-    'active:scale-[0.97] ' +
-    'disabled:opacity-40',
-  ghost:
-    'bg-transparent text-text-body border border-transparent ' +
-    'hover:bg-surface-hover ' +
-    'active:scale-[0.97] ' +
-    'disabled:opacity-40',
-  danger:
-    'bg-danger-600 text-white border border-danger-600 ' +
-    'hover:bg-danger-700 hover:border-danger-700 hover:text-white ' +
-    'active:bg-danger-700 active:scale-[0.97] ' +
-    'disabled:opacity-40 disabled:text-white',
+/** Emdad v5 button classes (shared/ds5/ds5.css): pill shape, one primary per view. */
+const VARIANT_CLASS: Record<Variant, string> = {
+  primary: 'ed-btn ed-btn-primary',
+  secondary: 'ed-btn',
+  subtle: 'ed-btn ed-btn-subtle',
+  ghost: 'ed-btn ed-btn-ghost',
+  danger: 'ed-btn ed-btn-danger',
 };
 
-const SIZE_STYLES: Record<Size, string> = {
-  sm: 'h-7 px-2.5 text-xs gap-1',
-  md: 'h-8 px-3 text-xs gap-1.5',
-  lg: 'h-9 px-3.5 text-sm gap-1.5',
+const SIZE_CLASS: Record<Size, string | null> = {
+  sm: 'ed-btn-sm',
+  md: null,
+  lg: 'ed-btn-lg',
 };
 
 /**
@@ -86,21 +67,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
         type={type}
         disabled={isDisabled}
         aria-busy={loading || undefined}
-        className={cn(
-          'inline-flex items-center justify-center select-none',
-          'font-medium whitespace-nowrap',
-          'shadow-xs',
-          /* Separate transitions so color and transform can have different speeds */
-          'transition-[colors,transform,opacity] duration-fast ease-standard',
-          'active:duration-[80ms] active:ease-spring',
-          'focus-visible:outline-none focus-visible:shadow-focus',
-          'disabled:cursor-not-allowed',
-          SIZE_STYLES[size],
-          VARIANT_STYLES[variant],
-          block && 'w-full',
-          className,
-        )}
-        style={{ borderRadius: 'var(--radius-button)' }}
+        className={cn(VARIANT_CLASS[variant], SIZE_CLASS[size], block && 'w-full', className)}
         {...rest}
       >
         {loading ? (

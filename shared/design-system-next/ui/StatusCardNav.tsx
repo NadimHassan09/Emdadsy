@@ -53,8 +53,27 @@ export const STATUS_CARD_TONES = {
   },
 } as const;
 
-const DEFAULT_TONE = STATUS_CARD_TONES.slate.tone;
-const DEFAULT_RING = STATUS_CARD_TONES.slate.ring;
+/** Old tone strings → v5 status-card tones (the colours live in shared/ds5/ds5.css). */
+const V5_TONE: Record<string, string> = {
+  slate: 'neutral',
+  emerald: 'success',
+  rose: 'danger',
+  amber: 'warning',
+  blue: 'blue',
+  purple: 'violet',
+  cyan: 'teal',
+};
+
+function v5Tone(tone: string | undefined): string {
+  if (!tone) return 'neutral';
+  for (const [key, def] of Object.entries(STATUS_CARD_TONES)) {
+    if (def.tone === tone) return V5_TONE[key] ?? 'neutral';
+  }
+  for (const key of Object.keys(V5_TONE)) {
+    if (tone.includes(`${key}-`)) return V5_TONE[key];
+  }
+  return 'neutral';
+}
 
 function formatCount(value: number | undefined): string {
   if (value == null || Number.isNaN(value)) return '—';
@@ -62,8 +81,8 @@ function formatCount(value: number | undefined): string {
 }
 
 /**
- * Standardized status card navigation component matching the Admin OMS Orders reference design.
- * Provides accessible, responsive cards with soft tones, tabular counts, and ring indicators.
+ * Status cards (Emdad v5): one tinted card per status with the count on top; the selected card is
+ * outlined. Same props as before, so every list page picks up the v5 look.
  */
 export function StatusCardNav({
   items,
@@ -73,64 +92,35 @@ export function StatusCardNav({
   title,
   ariaLabel,
   className = '',
-  gridClassName,
 }: StatusCardNavProps): ReactElement {
   const selectedValue = value || '';
   const labelText = title || (isArabic ? 'الحالات العامة' : 'General statuses');
   const navAria = ariaLabel || labelText;
 
-  // Compute adaptive grid columns based on number of cards if not specified
-  const computedGrid =
-    gridClassName ||
-    (items.length <= 4
-      ? 'grid-cols-2 sm:grid-cols-2 md:grid-cols-4'
-      : items.length <= 6
-        ? 'grid-cols-2 sm:grid-cols-3 md:grid-cols-6'
-        : items.length <= 8
-          ? 'grid-cols-2 sm:grid-cols-4 md:grid-cols-4 lg:grid-cols-8'
-          : 'grid-cols-2 sm:grid-cols-3 md:grid-cols-5 2xl:grid-cols-10');
-
   return (
     <section aria-label={navAria} className={`my-3 ${className}`}>
-      {title ? (
-        <h2 className="mb-2 text-sm font-medium text-text-muted">{title}</h2>
-      ) : null}
-      <div
-        role="group"
-        aria-label={navAria}
-        className={`flex snap-x gap-2.5 overflow-x-auto pb-1 md:grid ${computedGrid} md:overflow-visible`}
-      >
+      {title ? <h2 className="mb-2 text-sm font-medium text-text-muted">{title}</h2> : null}
+      <div role="group" aria-label={navAria} className="ed-statcards">
         {items.map((item) => {
           const active = selectedValue === item.value;
           const displayLabel = isArabic
             ? item.labelAr ?? item.label ?? item.labelEn ?? item.value
             : item.labelEn ?? item.label ?? item.labelAr ?? item.value;
-          const tone = item.tone || DEFAULT_TONE;
-          const ring = item.ring || DEFAULT_RING;
-
           return (
             <button
               key={item.value || 'all'}
               type="button"
-              role="button"
               aria-pressed={active}
               title={item.description || displayLabel}
               onClick={() => onChange(item.value)}
-              className={[
-                'flex min-h-16 min-w-36 shrink-0 snap-start flex-col items-start justify-between gap-1 rounded-xl border px-3.5 py-2.5 text-start transition md:min-w-0 cursor-pointer select-none',
-                'hover:brightness-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2',
-                tone,
-                active
-                  ? `ring-2 ring-offset-2 ring-offset-white dark:ring-offset-slate-900 ${ring}`
-                  : 'opacity-90 hover:opacity-100',
-              ].join(' ')}
+              className="ed-statcard"
+              data-tone={v5Tone(item.tone)}
             >
-              <span className="text-xl font-semibold leading-6 tabular-nums">
-                {formatCount(item.count)}
+              <span className="ed-statcard-top">
+                <span className="ed-statcard-count">{formatCount(item.count)}</span>
+                <span className="ed-statcard-icon ed-statcard-dot" aria-hidden="true" />
               </span>
-              <span className="text-xs font-medium leading-4 line-clamp-1">
-                {displayLabel}
-              </span>
+              <span className="ed-statcard-label">{displayLabel}</span>
             </button>
           );
         })}

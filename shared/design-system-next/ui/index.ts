@@ -9,6 +9,9 @@
  * RTL-ready by default. Higher-order patterns (DataTable, Combobox, Workflow
  * components) are built on top of these primitives in later phases.
  */
+/** Emdad v5 look: the primitives below render with the shared ds5 classes. */
+import '../../ds5/ds5.css';
+
 export { cn } from './cn';
 export type { ClassValue } from './cn';
 export type { Size, Variant, Tone, OperationalStatus } from './types';
