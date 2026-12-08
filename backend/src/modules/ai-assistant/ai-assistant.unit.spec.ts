@@ -549,12 +549,19 @@ describe('system prompt: money and formatting rules', () => {
     expect(p).toContain('SYP exists only in carrier costs');
   });
 
-  it('asks for plain text with no markdown', () => {
+  it('asks for simple Markdown and forbids LaTeX, HTML, images and links', () => {
     const { svc } = setup();
     const p = svc.buildSystemPrompt(superAdmin, 'en', null, 0);
-    expect(p).toContain('reply in plain text');
-    expect(p).toContain('lines starting with "- "');
-    expect(p).toContain('no markdown headings, bold, italics, tables or code blocks');
+    expect(p).toContain('reply in simple Markdown only');
+    expect(p).toContain('## or ### headings, **bold**, bullet or numbered lists, and small tables');
+    expect(p).toContain('Never use LaTeX or math notation, never HTML, no images and no links');
+    expect(p).not.toContain('reply in plain text');
+  });
+
+  it('names the assistant Emdad AI', () => {
+    const { svc } = setup();
+    const p = svc.buildSystemPrompt(superAdmin, 'en', null, 0);
+    expect(p).toContain('You are Emdad AI (إمداد الذكي), the EMDAD 3PL assistant');
   });
 });
 

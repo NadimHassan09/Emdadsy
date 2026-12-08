@@ -1,8 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Sparkles, User as UserIcon } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 
 import { Button, Spinner } from '@ds';
 
+import { useAuth } from '../../auth/AuthContext';
 import { AiReportsApi, type ReportOutputFormat } from '../../api/ai-reports';
 import {
   AssistantApi,
@@ -11,12 +13,13 @@ import {
   type AssistantTurn,
 } from '../../api/assistant';
 import { summarizeDraft } from '../../lib/assistant-draft';
-import { parseAssistantText } from '../../lib/assistant-text';
+import { userInitials } from '../../lib/assistant-text';
+import { AssistantMarkdown } from './AssistantMarkdown';
 
 export function assistantText(isArabic: boolean) {
   return isArabic
     ? {
-        title: 'المساعد الذكي',
+        title: 'إمداد الذكي',
         placeholder: 'اكتب سؤالك...',
         send: 'إرسال',
         newChat: 'محادثة جديدة',
@@ -37,7 +40,7 @@ export function assistantText(isArabic: boolean) {
         errHistory: 'تعذّر تحميل المحادثات.',
       }
     : {
-        title: 'AI assistant',
+        title: 'Emdad AI',
         placeholder: 'Type your question...',
         send: 'Send',
         newChat: 'New chat',
@@ -143,23 +146,24 @@ export function DraftCard({
   );
 }
 
-function AssistantMessageText({ text }: { text: string }) {
+function Avatar({ role, initials }: { role: 'user' | 'assistant'; initials: string }) {
   return (
-    <>
-      {parseAssistantText(text).map((b, i) =>
-        b.kind === 'list' ? (
-          <ul key={i} className="my-1 list-disc ps-5">
-            {b.items.map((it, j) => (
-              <li key={j}>{it}</li>
-            ))}
-          </ul>
-        ) : (
-          <div key={i} className="whitespace-pre-wrap">
-            {b.text}
-          </div>
-        ),
+    <span
+      data-testid={role === 'user' ? 'avatar-user' : 'avatar-assistant'}
+      aria-hidden="true"
+      className={
+        'flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[11px] font-semibold ' +
+        (role === 'user' ? 'bg-surface-sunken text-text-strong' : 'bg-cta text-white')
+      }
+    >
+      {role === 'assistant' ? (
+        <Sparkles size={15} />
+      ) : initials ? (
+        initials
+      ) : (
+        <UserIcon size={15} />
       )}
-    </>
+    </span>
   );
 }
 
@@ -168,6 +172,8 @@ type ChatItem = AssistantTurn & { draft?: AssistantDraftReport | null };
 export function AssistantChatPanel({ isArabic }: { isArabic: boolean }) {
   const tx = assistantText(isArabic);
   const qc = useQueryClient();
+  const { user } = useAuth();
+  const initials = userInitials(user?.fullName || user?.email);
   const [sessionId, setSessionId] = useState<string | undefined>();
   const [items, setItems] = useState<ChatItem[]>([]);
   const [draft, setDraft] = useState<AssistantDraftReport | null>(null);
@@ -267,14 +273,19 @@ export function AssistantChatPanel({ isArabic }: { isArabic: boolean }) {
         <div className="min-h-0 flex-1 space-y-2 overflow-y-auto p-3 text-sm" aria-live="polite">
           {items.length === 0 ? <div className="text-text-muted">{tx.empty}</div> : null}
           {items.map((m, i) => (
-            <div key={i} className={m.role === 'user' ? 'flex justify-end' : 'flex justify-start'}>
+            <div
+              key={i}
+              data-testid={m.role === 'user' ? 'row-user' : 'row-assistant'}
+              className={'flex items-end gap-2 ' + (m.role === 'user' ? 'flex-row-reverse' : 'flex-row')}
+            >
+              <Avatar role={m.role === 'user' ? 'user' : 'assistant'} initials={initials} />
               <div
                 className={
-                  'max-w-[85%] whitespace-pre-wrap rounded-lg px-3 py-2 ' +
-                  (m.role === 'user' ? 'bg-cta text-white' : 'bg-surface-sunken text-text-strong')
+                  'max-w-[85%] min-w-0 rounded-lg px-3 py-2 ' +
+                  (m.role === 'user' ? 'whitespace-pre-wrap bg-cta text-white' : 'bg-surface-sunken text-text-strong')
                 }
               >
-                {m.role === 'user' ? m.content : <AssistantMessageText text={m.content} />}
+                {m.role === 'user' ? <span dir="auto">{m.content}</span> : <AssistantMarkdown text={m.content} />}
               </div>
             </div>
           ))}

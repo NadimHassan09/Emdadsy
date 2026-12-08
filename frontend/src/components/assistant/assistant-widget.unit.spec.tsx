@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const auth = vi.hoisted(() => ({ user: null as null | { id: string; role: string } }));
+const auth = vi.hoisted(() => ({ user: null as null | { id: string; role: string; fullName?: string } }));
 vi.mock('../../auth/AuthContext', () => ({ useAuth: () => ({ user: auth.user }) }));
 
 const apiMock = vi.hoisted(() => ({
@@ -217,22 +217,51 @@ describe('mounting', () => {
 });
 
 describe('assistant reply formatting', () => {
-  it('shows markdown as plain text, a list, and HTML as text', async () => {
+  async function sendAndWait(reply: string, waitFor_: () => HTMLElement) {
     window.localStorage.setItem('assistant-widget:u1', JSON.stringify({ mode: 'open', position: null }));
-    apiMock.sendMessage.mockResolvedValue({
-      session: { id: 's1', messagesJson: [] },
-      reply: '### Heading\n**Bold** text\n- first\n- second\n| a | b |\n|---|---|\n| 1 | 2 |\n<img src=x onerror=alert(1)>',
-      draftReport: null,
-    });
+    apiMock.sendMessage.mockResolvedValue({ session: { id: 's1', messagesJson: [] }, reply, draftReport: null });
     renderWidget();
     fireEvent.change(screen.getByLabelText('Type your question...'), { target: { value: 'hi' } });
     fireEvent.click(screen.getByLabelText('Send'));
-    await waitFor(() => expect(screen.getByText('first')).toBeInTheDocument());
+    await waitFor(() => expect(waitFor_()).toBeInTheDocument());
+  }
+
+  it('renders Markdown as real elements and shows HTML as literal text', async () => {
+    await sendAndWait(
+      '### Heading\n**Bold** text\n- first\n- second\n| a | b |\n|---|---|\n| 1 | 2 |\n<img src=x onerror=alert(1)>',
+      () => screen.getByText('first'),
+    );
     const panel = screen.getByTestId('assistant-panel');
     expect(panel.textContent).not.toMatch(/\*\*|###|\|---/);
     expect(panel.querySelectorAll('li')).toHaveLength(2);
+    expect(panel.querySelector('h4')).toHaveTextContent('Heading');
+    expect(panel.querySelector('strong')).toHaveTextContent('Bold');
+    expect(panel.querySelectorAll('table td')).toHaveLength(2);
     expect(panel.querySelector('img')).toBeNull();
-    expect(panel.textContent).toContain('a · b');
     expect(panel.textContent).toContain('<img src=x onerror=alert(1)>');
+  });
+
+  it('shows the assistant avatar on assistant rows and initials on user rows', async () => {
+    auth.user = { id: 'u1', role: 'super_admin', fullName: 'Nadim Hassan' };
+    await sendAndWait('Hello there', () => screen.getByText('Hello there'));
+    const user = screen.getByTestId('row-user');
+    expect(user.querySelector('[data-testid="avatar-user"]')).toHaveTextContent('NH');
+    const bot = screen.getByTestId('row-assistant');
+    expect(bot.querySelector('[data-testid="avatar-assistant"] svg')).not.toBeNull();
+    expect(bot.querySelector('[data-testid="avatar-user"]')).toBeNull();
+  });
+
+  it('falls back to a user icon when there is no name', async () => {
+    await sendAndWait('Hello there', () => screen.getByText('Hello there'));
+    expect(screen.getByTestId('avatar-user').querySelector('svg')).not.toBeNull();
+  });
+
+  it('is titled Emdad AI in English and إمداد الذكي in Arabic', () => {
+    window.localStorage.setItem('assistant-widget:u1', JSON.stringify({ mode: 'open', position: null }));
+    const en = renderWidget(false);
+    expect(screen.getByRole('dialog', { name: 'Emdad AI' })).toBeInTheDocument();
+    en.unmount();
+    renderWidget(true);
+    expect(screen.getByRole('dialog', { name: 'إمداد الذكي' })).toBeInTheDocument();
   });
 });
