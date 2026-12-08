@@ -16,6 +16,7 @@ import { CompaniesApi } from '../api/companies';
 import type { OmsOrderListItem } from '../api/oms';
 import { OmsApi } from '../api/oms';
 import { OutboundApi } from '../api/outbound';
+import { ShippingApi } from '../api/shipping';
 import { AdminListPageShell } from '../components/AdminListPageShell';
 import { Combobox } from '../components/Combobox';
 import { OmsOrderFormModal } from '../components/oms/OmsOrderFormModal';
@@ -467,19 +468,22 @@ export function OmsOrdersListPage() {
     [companiesQuery.data, isArabic],
   );
 
-  const carrierOptions = useMemo(
-    () => [
-      { value: '', label: isArabic ? 'جميع شركات الشحن' : 'All carriers' },
-      { value: 'Babel Express', label: 'Babel Express' },
-      { value: 'ترابط', label: isArabic ? 'ترابط' : 'Tarabut (ترابط)' },
-      { value: 'ديليفرو جود', label: isArabic ? 'ديليفرو جود' : 'Deliveroo Joud (ديليفرو جود)' },
-      { value: 'كرم للشحن', label: isArabic ? 'كرم للشحن' : 'Karam Express (كرم للشحن)' },
-      { value: 'مسارات', label: isArabic ? 'مسارات' : 'Masarat (مسارات)' },
-      { value: 'مرسال', label: isArabic ? 'مرسال' : 'Mersal (مرسال)' },
-      { value: 'تكامل', label: isArabic ? 'تكامل' : 'Takamol (تكامل)' },
-    ],
-    [isArabic],
-  );
+  const carrierOptionsQuery = useQuery({
+    queryKey: ['shipping', 'carrier-filter-options'],
+    queryFn: () => ShippingApi.carrierFilterOptions(),
+    staleTime: 10 * 60_000,
+  });
+  const carrierOptions = useMemo(() => {
+    const fromServer = carrierOptionsQuery.data ?? [
+      { value: '', label: 'All carriers', labelAr: 'جميع شركات الشحن' },
+      { value: 'manual', label: 'Manual', labelAr: 'يدوي' },
+      { value: 'none', label: 'No carrier yet', labelAr: 'بدون شركة شحن بعد' },
+    ];
+    return fromServer.map((o) => ({
+      value: o.value,
+      label: `${o.indent ? '└ ' : ''}${isArabic ? o.labelAr : o.label}`,
+    }));
+  }, [carrierOptionsQuery.data, isArabic]);
 
   const {
     draftFilters: draftFiltersRaw,

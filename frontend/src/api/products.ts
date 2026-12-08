@@ -93,6 +93,24 @@ export const ProductsApi = {
     return data;
   },
 
+  /** Product identification label (PDF, 10 x 15 cm). `lotId` prints a lot label. Saves the file. */
+  async downloadLabel(productId: string, lotId?: string): Promise<void> {
+    const response = await api.get<Blob>(`/products/${encodeURIComponent(productId)}/label`, {
+      params: lotId ? { lotId } : undefined,
+      responseType: 'blob',
+    });
+    const disposition = response.headers['content-disposition'] as string | undefined;
+    const filename = disposition?.match(/filename="([^"]+)"/)?.[1] ?? 'product-label.pdf';
+    const url = URL.createObjectURL(response.data);
+    const anchor = document.createElement('a');
+    anchor.href = url;
+    anchor.download = filename;
+    document.body.appendChild(anchor);
+    anchor.click();
+    anchor.remove();
+    URL.revokeObjectURL(url);
+  },
+
   async listLots(productId: string): Promise<ProductLot[]> {
     const { data } = await api.get<ProductLot[]>(`/products/${productId}/lots`);
     return data;

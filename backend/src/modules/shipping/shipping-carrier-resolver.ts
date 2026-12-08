@@ -1,4 +1,3 @@
-import type { Prisma } from '@prisma/client';
 import { BABEL_EXPRESS_CODE, SENA_EXPRESS_CODE, SILA_SY_CODE } from './shipping.constants';
 
 export const KNOWN_COURIERS: Record<string, string> = {
@@ -19,6 +18,14 @@ export function registerCourierName(courierId: string, name: string): void {
   if (!courierId || !name) return;
   const key = courierId.trim().toLowerCase();
   dynamicCourierRegistry.set(key, normalizeCourierDisplayName(name));
+}
+
+/** Sila couriers we know by id (built-in list plus names learned from live quotes). */
+export function listKnownCouriers(): Array<{ id: string; name: string }> {
+  const out = new Map<string, string>();
+  for (const [id, name] of Object.entries(KNOWN_COURIERS)) out.set(id.toLowerCase(), name);
+  for (const [id, name] of dynamicCourierRegistry) if (!out.has(id)) out.set(id, name);
+  return [...out].map(([id, name]) => ({ id, name }));
 }
 
 /**
@@ -199,53 +206,4 @@ export function resolveShippingCarrierName(order: CarrierResolutionInput): strin
   }
 
   return displayNameForProviderCode(activeProvider);
-}
-
-/**
- * Build Prisma WHERE condition for filtering OMS orders by carrier name.
- * Matches orders where carrier is set, or orders linked via shippingServiceId or providerCode.
- */
-export function buildCarrierFilterPrismaCondition(rawCarrier: string): Prisma.OmsOrderWhereInput {
-  const t = rawCarrier.trim();
-  const lower = t.toLowerCase();
-
-  const orConditions: Prisma.OmsOrderWhereInput[] = [
-    { carrier: { contains: t, mode: 'insensitive' } },
-    { outboundOrder: { carrier: { contains: t, mode: 'insensitive' } } },
-  ];
-
-  if (lower.includes('babel') || t.includes('بابل')) {
-    orConditions.push(
-      { shippingProviderCode: BABEL_EXPRESS_CODE },
-      { outboundOrder: { shippingProviderCode: BABEL_EXPRESS_CODE } },
-    );
-  }
-
-  if (lower.includes('sena') || t.includes('سينا')) {
-    orConditions.push(
-      { shippingProviderCode: SENA_EXPRESS_CODE },
-      { outboundOrder: { shippingProviderCode: SENA_EXPRESS_CODE } },
-    );
-  }
-
-  // Check against known courier UUIDs
-  for (const [uuid, name] of Object.entries(KNOWN_COURIERS)) {
-    if (
-      lower.includes(uuid) ||
-      name.toLowerCase().includes(lower) ||
-      lower.includes(name.toLowerCase()) ||
-      (lower.includes('karam') && name.includes('كرم')) ||
-      (lower.includes('masarat') && name.includes('مسارات')) ||
-      (lower.includes('tarabut') && name.includes('ترابط')) ||
-      (lower.includes('deliveroo') && name.includes('ديليفرو')) ||
-      (lower.includes('mersal') && name.includes('مرسال'))
-    ) {
-      orConditions.push(
-        { shippingServiceId: { contains: uuid, mode: 'insensitive' } },
-        { outboundOrder: { shippingServiceId: { contains: uuid, mode: 'insensitive' } } },
-      );
-    }
-  }
-
-  return { OR: orConditions };
 }

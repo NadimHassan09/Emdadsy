@@ -84,16 +84,14 @@ describe('appendOmsOrderFieldFilters', () => {
     expect(where.subtotal).toEqual({ lt: expect.any(Prisma.Decimal) });
   });
 
-  it('filters by carrier using OR condition matching carrier or provider/service tokens', () => {
+  it('filters by carrier with an exact provider match (legacy name maps to the provider code)', () => {
     const { andParts } = run({ carrier: 'Babel Express' });
     expect(andParts).toHaveLength(1);
-    expect(andParts[0].OR).toBeDefined();
-    expect(andParts[0].OR).toEqual(
-      expect.arrayContaining([
-        { carrier: { contains: 'Babel Express', mode: 'insensitive' } },
-        { shippingProviderCode: 'BABEL_EXPRESS' },
-      ]),
-    );
+    const text = JSON.stringify(andParts[0]);
+    expect(text).toContain('"providerCode":"BABEL_EXPRESS"');
+    expect(text).toContain('"shippingProviderCode":"BABEL_EXPRESS"');
+    // no free-text match on the stored carrier name (that caused other carriers to show up)
+    expect(text).not.toContain('contains');
   });
 
   it('filters by order number range [start, end] with normalization', () => {

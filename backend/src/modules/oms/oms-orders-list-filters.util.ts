@@ -2,7 +2,7 @@ import { splitOrderSearchTerms } from './oms-search-terms.util';
 import { Prisma } from '@prisma/client';
 
 import type { ListOmsOrdersQueryDto } from './dto/list-oms-orders-query.dto';
-import { buildCarrierFilterPrismaCondition } from '../shipping/shipping-carrier-resolver';
+import { buildCarrierFilterPrismaCondition } from '../shipping/shipping-carrier-filter';
 import { buildOmsOrderNumberRangePrismaCondition } from './oms-order-number-range.util';
 
 const FULL_UUID =
@@ -129,7 +129,8 @@ export function appendOmsOrderFieldFilters(
   }
 
   if (query.carrier?.trim()) {
-    andParts.push(buildCarrierFilterPrismaCondition(query.carrier.trim()));
+    const carrierCondition = buildCarrierFilterPrismaCondition(query.carrier.trim());
+    if (carrierCondition) andParts.push(carrierCondition);
   }
 
   if (

@@ -1,3 +1,4 @@
+import { buildCarrierFilterOptions } from './shipping-carrier-filter';
 import {
   BadRequestException,
   Body,
@@ -81,6 +82,15 @@ export class ShippingController {
   @Get('orders/:omsOrderId/carrier-costs')
   carrierCosts(@Param('omsOrderId') omsOrderId: string) {
     return this.fees.carrierCostHistoryForOrder(omsOrderId);
+  }
+
+  /** Options for the OMS orders list "Carrier" filter (same admin guard as the OMS list). */
+  @Get('carrier-filter-options')
+  async carrierFilterOptions() {
+    const providers = await this.prisma.shippingProvider.findMany({
+      select: { code: true, name: true, enabled: true },
+    });
+    return buildCarrierFilterOptions(providers);
   }
 
   @Get('providers')
