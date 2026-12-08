@@ -86,11 +86,6 @@ export const SECTION_SUB_NAV_CONFIGS: SectionSubNavConfig[] = [
       (p.startsWith('/orders/oms') && !/^\/orders\/oms\/[^/]+$/.test(p)),
     items: [
       {
-        labelKey: 'OMS Dashboard',
-        to: '/oms/dashboard',
-        match: (p) => p === '/oms/dashboard' || p === '/oms',
-      },
-      {
         labelKey: 'OMS Orders',
         to: '/orders/oms',
         match: (p) => p === '/orders/oms' || p.startsWith('/orders/oms/') || p.startsWith('/oms/orders'),

@@ -1,6 +1,6 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient, keepPreviousData } from '@tanstack/react-query';
 import { useEffect, useMemo, useState } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 
 import {
   Alert,
@@ -39,6 +39,7 @@ import { useToast } from '../components/ToastProvider';
 import { QK } from '../constants/query-keys';
 import { useDefaultWarehouseId } from '../hooks/useDefaultWarehouse';
 import { useFilters } from '../hooks/useFilters';
+import { useUrlFilters } from '../hooks/useUrlFilters';
 import {
   CHUNK_SIZE_STANDARD,
   useChunkedServerPagination,
@@ -162,7 +163,6 @@ export function InboundListPage() {
     useFilters(initialList);
   const [advancedOpen, setAdvancedOpen] = useState(false);
   useClaimSectionNav();
-  const [searchParams] = useSearchParams();
 
   const companiesQuery = useQuery({
     queryKey: QK.companies,
@@ -175,12 +175,7 @@ export function InboundListPage() {
     [companiesQuery.data, isArabic],
   );
 
-  useEffect(() => {
-    const status = searchParams.get('status') ?? '';
-    if (status && status !== appliedFilters.status) {
-      applyPatch({ status });
-    }
-  }, [searchParams, appliedFilters.status, applyPatch]);
+  useUrlFilters(initialList, applyPatch);
 
   const listParams = useMemo(
     () => buildInboundListParams(appliedFilters, wid),
@@ -200,7 +195,7 @@ export function InboundListPage() {
     () => buildInboundListParams({ ...appliedFilters, status: '' }, wid),
     [appliedFilters, wid],
   );
-  const summaryQuery = useQuery({
+  const summaryQuery = useQuery({ placeholderData: keepPreviousData,
     queryKey: [...QK.inboundOrders, 'status-summary', summaryParams],
     queryFn: () => InboundApi.list({ ...summaryParams, limit: 1 }),
     enabled: !!wid,

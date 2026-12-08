@@ -137,8 +137,11 @@ export function SettlementDetailPage() {
         >
           {t('Export Excel', 'تصدير Excel')}
         </Button>
-        <Link to={`/finance/settlements/${s.id}/print`} className="text-sm text-brand-600 underline" data-testid="settlement-print-link">
-          {t('Printable view', 'نسخة للطباعة')}
+        <Link to={`/finance/settlements/${s.id}/print`} className="ed-btn ed-btn-sm" data-testid="settlement-print-link">
+          {t('Print Emdad copy', 'طباعة نسخة إمداد')}
+        </Link>
+        <Link to={`/finance/settlements/${s.id}/print?copy=client`} className="ed-btn ed-btn-sm" data-testid="settlement-print-client-link">
+          {t('Print client copy', 'طباعة نسخة العميل')}
         </Link>
       </div>
 

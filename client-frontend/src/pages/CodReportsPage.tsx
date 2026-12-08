@@ -1,6 +1,6 @@
 import { useMemo, useState, type ReactElement } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, keepPreviousData } from '@tanstack/react-query';
 
 import {
   StatusBadge,
@@ -78,7 +78,7 @@ export function CodReportsPage(): ReactElement {
     [appliedFilters],
   );
 
-  const summaryQuery = useQuery({
+  const summaryQuery = useQuery({ placeholderData: keepPreviousData,
     queryKey: ['client', 'cod-report', 'summary', filterKey],
     queryFn: () => fetchClientCodReport({ ...filterKey, offset: 0, limit: 1 }),
     select: (page) => page.summary,

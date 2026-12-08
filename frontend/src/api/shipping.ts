@@ -642,6 +642,18 @@ export const ShippingApi = {
       .then((r) => r.data);
   },
 
+  /** The fee we charge for a destination, from the configured fee rates (super admin only). Read only. */
+  previewClientFee(body: {
+    scope: 'local';
+    companyId?: string;
+    governorate: string;
+    cityRegion: string;
+    townNeighborhood?: string;
+    weightKg: number;
+  }): Promise<{ amount: number; currency: string; groupNameAr?: string; isClientSpecific?: boolean }> {
+    return api.post('/shipping/fee-rates/preview', body).then((r) => r.data);
+  },
+
   quoteRates(body: QuoteShippingRatesInput, signal?: AbortSignal): Promise<QuoteShippingRatesResult> {
     return api.post<QuoteShippingRatesResult>('/shipping/rates', body, { signal }).then((r) => r.data);
   },

@@ -1,9 +1,11 @@
+import { notificationText } from '../../../../shared/design-system-next/lib/notification-text';
 import type { AppNotification } from '../../services/notificationsService';
 
 const GROUPABLE_ADMIN_TYPES = new Set<string>([
   'admin_oms_pending_approval',
   'admin_oms_order_delivered',
   'admin_oms_order_returned',
+  'admin_oms_delivery_failed',
   'admin_inbound_pending_approval',
   'admin_outbound_pending_approval',
 ]);
@@ -40,18 +42,17 @@ export function adminNotificationHref(notification: AppNotification): string | u
 }
 
 export function localizedNotificationTitle(
-  notification: Pick<AppNotification, 'type' | 'title'>,
+  notification: Pick<AppNotification, 'type' | 'title'> & { body?: string },
   isArabic: boolean,
 ): string {
-  if (!isArabic) return notification.title;
-  const ar: Record<string, string> = {
-    admin_oms_pending_approval: 'طلب بحاجة للموافقة',
-    admin_oms_order_delivered: 'تم تسليم الطلب',
-    admin_oms_order_returned: 'تم إرجاع الطلب',
-    admin_inbound_pending_approval: 'طلب وارد جديد بحاجة للموافقة',
-    admin_outbound_pending_approval: 'طلب صادر بحاجة للموافقة',
-  };
-  return ar[notification.type] ?? notification.title;
+  return notificationText({ body: '', ...notification }, isArabic).title;
+}
+
+export function localizedNotificationBody(
+  notification: Pick<AppNotification, 'type' | 'title' | 'body'>,
+  isArabic: boolean,
+): string {
+  return notificationText(notification, isArabic).body;
 }
 
 export function groupNotificationSummaryTitle(
@@ -67,6 +68,8 @@ export function groupNotificationSummaryTitle(
         return `تم تسليم ${count} طلبات`;
       case 'admin_oms_order_returned':
         return `تم إرجاع ${count} طلبات`;
+      case 'admin_oms_delivery_failed':
+        return `فشل تسليم ${count} طلبات`;
       case 'admin_inbound_pending_approval':
         return `${count} طلبات واردة جديدة بحاجة للموافقة`;
       case 'admin_outbound_pending_approval':
@@ -82,6 +85,8 @@ export function groupNotificationSummaryTitle(
       return `${count} orders delivered`;
     case 'admin_oms_order_returned':
       return `${count} orders returned`;
+    case 'admin_oms_delivery_failed':
+      return `${count} failed delivery attempts`;
     case 'admin_inbound_pending_approval':
       return `${count} new inbound orders need approval`;
     case 'admin_outbound_pending_approval':

@@ -1,12 +1,13 @@
 import { useState } from 'react';
 
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient, keepPreviousData } from '@tanstack/react-query';
 import { Alert, Badge, Button, Card, Input, Modal, Skeleton } from '@ds';
 
 import { AdminListPageShell } from '../../components/AdminListPageShell';
 import { FinanceNav } from '../../components/finance/FinanceNav';
 import { FinanceApi, type CarrierCostRow } from '../../api/finance';
 import { useAppliedFilters } from '../../hooks/useAppliedFilters';
+import { useUrlFilters } from '../../hooks/useUrlFilters';
 import { tr } from '../../lib/ui-text';
 
 const CARRIER_COST_FILTERS: { search: string; providerCode: string; paidStatus: 'all' | 'paid' | 'unpaid'; page: number } = {
@@ -19,6 +20,8 @@ const CARRIER_COST_FILTERS: { search: string; providerCode: string; paidStatus: 
 export function CarrierCostsPage() {
   const qc = useQueryClient();
   const { filters, setFilter, reset } = useAppliedFilters(CARRIER_COST_FILTERS);
+  // The dashboard opens this page on unpaid costs (?paidStatus=unpaid).
+  useUrlFilters(CARRIER_COST_FILTERS, setFilter);
   const { search, providerCode, paidStatus, page } = filters;
   const setSearch = (v: string) => setFilter({ search: v });
   const setProviderCode = (v: string) => setFilter({ providerCode: v });
@@ -30,7 +33,7 @@ export function CarrierCostsPage() {
   const [notes, setNotes] = useState('');
   const [actionError, setActionError] = useState<string | null>(null);
 
-  const { data, isLoading, error } = useQuery({
+  const { data, isLoading, error } = useQuery({ placeholderData: keepPreviousData,
     queryKey: ['finance', 'carrier-costs', { search, providerCode, paidStatus, page }],
     queryFn: () =>
       FinanceApi.listCarrierCosts({

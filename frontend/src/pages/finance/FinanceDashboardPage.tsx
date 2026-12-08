@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, keepPreviousData } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 
@@ -21,7 +21,7 @@ export function FinanceDashboardPage() {
     (window.localStorage.getItem('wms-ui-language') === 'AR' || document.documentElement.dir === 'rtl');
   const t = (en: string, ar: string) => (isArabic ? ar : en);
   const [companyId, setCompanyId] = useState('');
-  const q = useQuery({ queryKey: ['finance', 'settlements', 'dashboard', companyId], queryFn: () => SettlementsApi.dashboard(companyId || undefined) });
+  const q = useQuery({ placeholderData: keepPreviousData, queryKey: ['finance', 'settlements', 'dashboard', companyId], queryFn: () => SettlementsApi.dashboard(companyId || undefined) });
   const companies = useQuery({ queryKey: ['companies', 'settlements'], queryFn: () => CompaniesApi.list() });
   const d = q.data;
   const withCompany = (path: string) => (companyId ? `${path}${path.includes('?') ? '&' : '?'}companyId=${companyId}` : path);

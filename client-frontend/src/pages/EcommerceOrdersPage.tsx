@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type ReactElement } from 'react';
-import { useMutation, useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, keepPreviousData } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 
 import {
@@ -270,7 +270,7 @@ export function EcommerceOrdersPage(): ReactElement {
     return rest;
   }, [filterKey]);
 
-  const navCountsQuery = useQuery({
+  const navCountsQuery = useQuery({ placeholderData: keepPreviousData,
     queryKey: ['client', 'ecommerce-orders', 'nav-counts', navCountParams],
     queryFn: () => fetchClientOmsNavCounts(navCountParams),
   });

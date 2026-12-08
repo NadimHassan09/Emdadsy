@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient, keepPreviousData } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import { useUiLanguage } from '@ds';
 
@@ -13,6 +13,7 @@ import {
   formatAdminNotificationTime,
   groupAdminNotifications,
   groupNotificationSummaryTitle,
+  localizedNotificationBody,
   localizedNotificationTitle,
   readFilterToQuery,
   type NotificationReadFilter,
@@ -63,7 +64,7 @@ export function NotificationsPage() {
   const [filter, setFilter] = useCachedState<NotificationReadFilter>('filter', 'all');
   const [expandedGroups, setExpandedGroups] = useState<Record<string, boolean>>({});
 
-  const listQuery = useQuery({
+  const listQuery = useQuery({ placeholderData: keepPreviousData,
     queryKey: QK.notifications.list({ page, filter, pageSize: PAGE_SIZE }),
     queryFn: () =>
       fetchNotificationsPage({
@@ -203,7 +204,7 @@ export function NotificationsPage() {
                             {formatAdminNotificationTime(item.createdAt, isArabic)}
                           </span>
                         </div>
-                        <p className="mt-0.5 text-xs leading-relaxed text-text-muted">{item.body}</p>
+                        <p className="mt-0.5 text-xs leading-relaxed text-text-muted">{localizedNotificationBody(item, isArabic)}</p>
                       </div>
                     </button>
                   </li>
@@ -249,7 +250,7 @@ export function NotificationsPage() {
                         </span>
                       </div>
                       <p className="mt-0.5 truncate text-xs text-text-muted">
-                        {entry.items[0]?.body}
+                        {entry.items[0] ? localizedNotificationBody(entry.items[0], isArabic) : null}
                       </p>
                     </div>
                   </button>
@@ -272,7 +273,7 @@ export function NotificationsPage() {
                                 </span>
                               </div>
                               <p className="mt-0.5 text-xs leading-relaxed text-text-muted">
-                                {item.body}
+                                {localizedNotificationBody(item, isArabic)}
                               </p>
                             </div>
                           </button>

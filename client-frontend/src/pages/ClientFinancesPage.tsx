@@ -1,5 +1,5 @@
 import { useState, type ReactElement, type FormEvent } from 'react';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient, keepPreviousData } from '@tanstack/react-query';
 import { Alert, Badge, Button, Card, Input, Modal, Skeleton } from '@ds';
 
 import { isClientArabic } from '../lib/client-ui-language';
@@ -63,13 +63,13 @@ export function ClientFinancesPage(): ReactElement {
   });
 
   // 3. Payouts Query
-  const { data: payoutsData, isLoading: payoutsLoading } = useQuery({
+  const { data: payoutsData, isLoading: payoutsLoading } = useQuery({ placeholderData: keepPreviousData,
     queryKey: ['client', 'finances', 'payouts', { page: payoutsPage }],
     queryFn: () => ClientFinancesService.getPayouts({ page: payoutsPage, limit: 20 }),
   });
 
   // 4. COD Query
-  const { data: codData, isLoading: codLoading } = useQuery({
+  const { data: codData, isLoading: codLoading } = useQuery({ placeholderData: keepPreviousData,
     queryKey: ['client', 'finances', 'cod', { search: codSearch, status: codStatus, page: codPage }],
     queryFn: () =>
       ClientFinancesService.getCod({

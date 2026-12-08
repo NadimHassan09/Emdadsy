@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient, keepPreviousData } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { Alert, Badge, Button, Card, Input, Modal, Skeleton } from '@ds';
 
@@ -22,7 +22,7 @@ export function ClientAccountsPage() {
   const [description, setDescription] = useState<string>('');
   const [formError, setFormError] = useState<string | null>(null);
 
-  const { data, isLoading, error } = useQuery({
+  const { data, isLoading, error } = useQuery({ placeholderData: keepPreviousData,
     queryKey: ['finance', 'accounts', { search, page }],
     queryFn: () => FinanceApi.listAccounts({ search: search || undefined, page, limit: 25 }),
   });

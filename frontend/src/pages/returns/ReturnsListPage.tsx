@@ -4,10 +4,9 @@ import { Link, useNavigate } from 'react-router-dom';
 
 import {
   Alert,
-    StatusCardNav,
-  STATUS_CARD_TONES,
-  type StatusCardItem,
 } from '@ds';
+import { StatusCards, type StatusCardItem } from '@ds5';
+import { useStatusCounts } from '../../hooks/useStatusCounts';
 import { CompaniesApi } from '../../api/companies';
 import { ReturnsApi, type ReturnOrderListItem, type ReturnOrderStatus } from '../../api/returns';
 import { Button as DsButton, Field, FilterBar, Input, Sheet, type FilterChip } from '@ds5';
@@ -22,6 +21,7 @@ import { useToast } from '../../components/ToastProvider';
 import { QK } from '../../constants/query-keys';
 import { useDefaultWarehouseId } from '../../hooks/useDefaultWarehouse';
 import { useFilters } from '../../hooks/useFilters';
+import { useUrlFilters } from '../../hooks/useUrlFilters';
 import {
   TASK_LIST_DEFAULT_PAGE_SIZE,
   useServerPagination,
@@ -51,6 +51,9 @@ function formatDt(iso: string | null | undefined, locale: string): string {
   });
 }
 
+/** The cards, in order; '' is "All". */
+const RETURN_CARD_STATUSES = ['', 'draft', 'confirmed', 'receiving', 'inspecting', 'completed', 'cancelled'] as const;
+
 export function ReturnsListPage() {
   const navigate = useNavigate();
   const qc = useQueryClient();
@@ -71,6 +74,7 @@ export function ReturnsListPage() {
   );
   const { draftFilters, appliedFilters, setDraft, applyFilters, applyPatch, resetFilters } =
     useFilters(initial);
+  useUrlFilters(initial, applyPatch);
 
   // v5: filters apply on change; typed search is debounced 350ms.
   const [moreOpen, setMoreOpen] = useState(false);
@@ -227,47 +231,23 @@ export function ReturnsListPage() {
     [isArabic, locale],
   );
 
-  const statusItems: StatusCardItem[] = useMemo(
-    () => [
-      {
-        value: '',
-        label: t('All', 'الكل'),
-        ...(appliedFilters.status === '' ? { count: pagination.total } : {}),
-        ...STATUS_CARD_TONES.slate,
-      },
-      {
-        value: 'draft',
-        label: t('Draft', 'مسودة'),
-        ...STATUS_CARD_TONES.slate,
-      },
-      {
-        value: 'confirmed',
-        label: t('Confirmed', 'مؤكد'),
-        ...STATUS_CARD_TONES.blue,
-      },
-      {
-        value: 'receiving',
-        label: t('Receiving', 'استلام'),
-        ...STATUS_CARD_TONES.cyan,
-      },
-      {
-        value: 'inspecting',
-        label: t('Inspecting', 'فحص'),
-        ...STATUS_CARD_TONES.amber,
-      },
-      {
-        value: 'completed',
-        label: t('Completed', 'مكتمل'),
-        ...STATUS_CARD_TONES.emerald,
-      },
-      {
-        value: 'cancelled',
-        label: t('Cancelled', 'ملغي'),
-        ...STATUS_CARD_TONES.rose,
-      },
-    ],
-    [pagination.total, appliedFilters.status, isArabic],
-  );
+  const statusCounts = useStatusCounts({
+    keyPrefix: ['return-orders', 'list'],
+    params: { ...listParams, status: undefined },
+    statuses: RETURN_CARD_STATUSES,
+    fetchTotal: async (status) =>
+      (await ReturnsApi.list({ ...listParams, status: (status as ReturnOrderStatus) || undefined, offset: 0, limit: 1 })).total,
+  });
+
+  const statusItems: StatusCardItem[] = [
+    { value: '', label: t('All', 'الكل'), count: statusCounts[''], tone: 'neutral', icon: 'grid' },
+    { value: 'draft', label: t('Draft', 'مسودة'), count: statusCounts.draft, tone: 'neutral', icon: 'file-pen' },
+    { value: 'confirmed', label: t('Confirmed', 'مؤكد'), count: statusCounts.confirmed, tone: 'blue', icon: 'circle-check' },
+    { value: 'receiving', label: t('Receiving', 'استلام'), count: statusCounts.receiving, tone: 'teal', icon: 'package-open' },
+    { value: 'inspecting', label: t('Inspecting', 'فحص'), count: statusCounts.inspecting, tone: 'warning', icon: 'search' },
+    { value: 'completed', label: t('Completed', 'مكتمل'), count: statusCounts.completed, tone: 'success', icon: 'package-check' },
+    { value: 'cancelled', label: t('Cancelled', 'ملغي'), count: statusCounts.cancelled, tone: 'danger', icon: 'circle-x' },
+  ];
 
   const handleSelectStatus = (newStatus: string) => {
     applyPatch({ status: newStatus });
@@ -330,7 +310,8 @@ export function ReturnsListPage() {
       actions={createButton}
     >
       <div className="mb-4">
-        <StatusCardNav
+        <StatusCards
+          label={t('Return statuses', 'حالات المرتجعات')}
           items={statusItems}
           value={appliedFilters.status}
           onChange={handleSelectStatus}

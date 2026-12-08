@@ -56,11 +56,11 @@ describe('tasks sub-nav', () => {
 describe('OMS sub-nav', () => {
   const omsSection = SECTION_SUB_NAV_CONFIGS.find((c) => c.ariaLabelKey === 'OMS navigation')!;
 
-  it('includes COD, OMS Returns, and OMS Dashboard tabs for super_admin', () => {
+  it('includes COD and OMS Returns tabs, without an OMS Dashboard tab, for super_admin', () => {
     const items = filterSectionSubNavItems(omsSection.items, { role: 'super_admin' });
     expect(items.some((item) => item.to === '/oms/cod')).toBe(true);
     expect(items.some((item) => item.to === '/oms/returns')).toBe(true);
-    expect(items.some((item) => item.to === '/oms/dashboard')).toBe(true);
+    expect(items.some((item) => item.to === '/oms/dashboard')).toBe(false); // owner 2026-12-08: single dashboard
   });
 });
 
@@ -71,7 +71,7 @@ describe('sidebar nav', () => {
     expect(labels).toContain('Inventory');
     expect(labels).toContain('Dashboard');
     expect(labels).toContain('Products');
-    expect(labels).toContain('OMS Dashboard');
+    expect(labels).not.toContain('OMS Dashboard'); // owner 2026-12-08: single dashboard
     expect(labels).toContain('Reports');
     expect(labels).not.toContain('Users');
     expect(labels).not.toContain('Clients');
@@ -85,7 +85,7 @@ describe('sidebar nav', () => {
     const labels = navItemsForRole('super_admin').map((item) => item.labelKey);
     expect(labels).toContain('COD');
     expect(labels).toContain('OMS Returns');
-    expect(labels).toContain('OMS Dashboard');
+    expect(labels).not.toContain('OMS Dashboard'); // owner 2026-12-08: single dashboard
   });
 });
 

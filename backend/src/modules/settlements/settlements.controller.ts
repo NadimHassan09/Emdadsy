@@ -61,6 +61,12 @@ export class SettlementsController {
     return sendTabularExport(res, await this.settlements.exportOne(user, id, parseExportFormat(format)));
   }
 
+  @Get(':id/client-copy')
+  @FinanceAccess('read')
+  clientCopy(@CurrentUser() user: AuthPrincipal, @Param('id', ParseUUIDPipe) id: string) {
+    return this.settlements.clientCopy(user, id);
+  }
+
   @Post()
   @FinanceAccess('write')
   create(@CurrentUser() user: AuthPrincipal, @Body() dto: CreateSettlementDto) {

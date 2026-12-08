@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient, keepPreviousData } from '@tanstack/react-query';
 import { FormEvent, useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 
@@ -123,7 +123,7 @@ export function WarehouseLocationsPage() {
   const warehouse = warehouseQuery.data;
 
   // Query for Tree View: fetch all warehouse locations to assemble tree
-  const treeLocationsQuery = useQuery({
+  const treeLocationsQuery = useQuery({ placeholderData: keepPreviousData,
     queryKey: ['locations', 'warehouse-tree-all', warehouseId, appliedFilters],
     queryFn: () => {
       const search =

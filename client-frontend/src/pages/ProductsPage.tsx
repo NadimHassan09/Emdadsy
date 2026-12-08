@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type ReactElement } from 'react';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient, keepPreviousData } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 
 import { Card, ListPageHeader, TableFooterPagination, useDebouncedValue, Alert, Badge, Button, EmptyState, Skeleton, StatusCardNav, STATUS_CARD_TONES, type StatusCardItem } from '@ds';
@@ -122,7 +122,7 @@ export function ProductsPage(): ReactElement {
     () => (statusFilter === 'all' ? baseFilter : { ...baseFilter, stockLevel: statusFilter }),
     [baseFilter, statusFilter],
   );
-  const levelCountsQuery = useQuery({
+  const levelCountsQuery = useQuery({ placeholderData: keepPreviousData,
     queryKey: ['client', 'products', 'stock-level-counts', baseFilter],
     queryFn: () => fetchClientProducts({ ...baseFilter, limit: 1, offset: 0, withStockLevels: true }),
   });

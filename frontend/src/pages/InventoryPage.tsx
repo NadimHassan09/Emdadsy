@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, keepPreviousData } from '@tanstack/react-query';
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
@@ -193,7 +193,7 @@ export function InventoryPage() {
     [appliedFilters, appliedWarehouseId],
   );
   // The card counts come from the server for the whole filtered list (the card itself not applied).
-  const levelCountsQuery = useQuery({
+  const levelCountsQuery = useQuery({ placeholderData: keepPreviousData,
     queryKey: [...QK.inventoryStockByProduct, 'level-counts', baseParams],
     queryFn: () => InventoryApi.stockByProductSummary({ ...baseParams, limit: 1, offset: 0 }),
     enabled: warehouseList.ready,

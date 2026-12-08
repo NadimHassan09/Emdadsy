@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient, keepPreviousData } from '@tanstack/react-query';
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 
@@ -102,7 +102,7 @@ export function AdjustmentsPage() {
     [appliedFilters, wid],
   );
 
-  const list = useQuery({
+  const list = useQuery({ placeholderData: keepPreviousData,
     queryKey: [...QK.adjustments, listParams],
     queryFn: () => AdjustmentsApi.list(listParams),
     enabled: !!wid,

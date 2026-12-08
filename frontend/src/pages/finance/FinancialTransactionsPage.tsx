@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, keepPreviousData } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router-dom';
 import { Alert, Badge, Button, Card, Input, Skeleton } from '@ds';
 
@@ -48,7 +48,7 @@ export function FinancialTransactionsPage() {
     [companyId, type, category, search, startDate, endDate, page],
   );
 
-  const { data, isLoading, error } = useQuery({
+  const { data, isLoading, error } = useQuery({ placeholderData: keepPreviousData,
     queryKey: ['finance', 'transactions', listParams],
     queryFn: () => FinanceApi.listTransactions(listParams),
   });

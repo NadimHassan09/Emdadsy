@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient, keepPreviousData } from '@tanstack/react-query';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, Navigate } from 'react-router-dom';
 import { Alert, Badge, Card } from '@ds';
@@ -254,7 +254,7 @@ export function BackupHistoryPage() {
     setCooldownMinutesInput(String(cooldown.query.data.cooldownMinutes));
   }, [cooldown.query.data]);
 
-  const listQuery = useQuery({
+  const listQuery = useQuery({ placeholderData: keepPreviousData,
     queryKey: QK.backups.list({ mode: 'server', ...listParams }),
     queryFn: () => BackupsApi.list(listParams),
     enabled: canRead,

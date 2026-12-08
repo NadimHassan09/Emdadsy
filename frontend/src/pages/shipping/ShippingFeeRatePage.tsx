@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient, keepPreviousData } from '@tanstack/react-query';
 import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, Navigate } from 'react-router-dom';
 import { Drawer } from '@ds';
@@ -109,7 +109,7 @@ export function ShippingFeeRatePage() {
   // Scope filter: 'all' | 'global' | companyId
   const [filterScope, setFilterScope] = useState<string>('all');
 
-  const configQuery = useQuery({
+  const configQuery = useQuery({ placeholderData: keepPreviousData,
     queryKey: ['shipping-fee-rates', filterScope],
     queryFn: () =>
       api

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient, keepPreviousData } from '@tanstack/react-query';
 import { Alert, Badge, Button, Card, Input, Modal, Skeleton } from '@ds';
 
 import { AdminListPageShell } from '../../components/AdminListPageShell';
@@ -23,7 +23,7 @@ export function CodFinancialPage() {
   const [notes, setNotes] = useState('');
   const [actionError, setActionError] = useState<string | null>(null);
 
-  const { data, isLoading, error } = useQuery({
+  const { data, isLoading, error } = useQuery({ placeholderData: keepPreviousData,
     queryKey: ['finance', 'cod', { search, status, page }],
     queryFn: () => FinanceApi.listCod({ search: search || undefined, status: status || undefined, page, limit: 25 }),
   });

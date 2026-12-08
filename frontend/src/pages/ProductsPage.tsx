@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient, keepPreviousData } from '@tanstack/react-query';
 import { FormEvent, useEffect, useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 
@@ -170,7 +170,7 @@ export function ProductsPage() {
     staleTime: 60_000,
   });
 
-  const { data: statusSummary } = useQuery({
+  const { data: statusSummary } = useQuery({ placeholderData: keepPreviousData,
     queryKey: [QK.products, 'status-counts', filters.companyId, filters.search],
     queryFn: () => ProductsApi.list({ companyId: filters.companyId, search: filters.search, limit: 1 }),
     staleTime: 30_000,

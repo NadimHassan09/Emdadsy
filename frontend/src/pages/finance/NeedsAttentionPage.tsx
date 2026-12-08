@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient, keepPreviousData } from '@tanstack/react-query';
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 
@@ -46,11 +46,11 @@ export function NeedsAttentionPage() {
     limit: PAGE_SIZE,
     offset: (page - 1) * PAGE_SIZE,
   };
-  const listQuery = useQuery({
+  const listQuery = useQuery({ placeholderData: keepPreviousData,
     queryKey: ['finance', 'missing-values', params],
     queryFn: () => MissingValuesApi.missingValues(params),
   });
-  const fieldsQuery = useQuery({
+  const fieldsQuery = useQuery({ placeholderData: keepPreviousData,
     queryKey: ['finance', 'missing-values', 'fields'],
     queryFn: () => MissingValuesApi.missingValueFields(),
   });
