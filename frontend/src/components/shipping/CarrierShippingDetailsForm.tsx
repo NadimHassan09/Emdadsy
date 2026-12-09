@@ -163,6 +163,8 @@ export function CarrierShippingDetailsForm({
   );
 
   const isBabel = isBabelProvider(value.shippingProviderCode);
+  // Owner 2026-12-09: Sena collects COD only in new SYP; the server converts the USD COD when sending.
+  const sypOnlyCod = (value.shippingProviderCode ?? '').trim().toUpperCase() === 'SENA_EXPRESS';
   const partsCount = value.cartons.length;
   const weightKg =
     value.packageType === 'envelope' ? 1 : totalCartonsWeightKg(value.cartons, value.catalog);
@@ -663,15 +665,22 @@ export function CarrierShippingDetailsForm({
             COD currency / عملة التحصيل
           </div>
           <PillToggle<ShippingCurrency>
-            disabled={readOnly}
-            value={value.collectionCurrency || value.currency}
+            disabled={readOnly || sypOnlyCod}
+            value={sypOnlyCod ? 'SYP' : value.collectionCurrency || value.currency}
             onChange={(collectionCurrency) => onChange(patch(value, { collectionCurrency }))}
             options={[
               { value: 'USD', label: 'USD' },
               { value: 'SYP', label: 'ليرة جديدة · New SYP' },
             ]}
           />
-          <p className="mt-1 text-[11px] text-text-faint">{tr('Collection currency for the carrier. Changing it converts the amount with the USD/SYP rate and leaves the original order value unchanged.', 'عملة التحصيل لشركة الشحن. تغييرها يحوّل المبلغ بسعر USD/SYP ويُبقي قيمة الطلب الأصلية دون تغيير.')}</p>
+          <p className="mt-1 text-[11px] text-text-faint">
+            {sypOnlyCod
+              ? tr(
+                  'This carrier collects COD only in new Syrian pounds. The USD COD is converted with the exchange rate set in Settings when the shipment is sent; the order keeps its COD in USD.',
+                  'شركة الشحن هذه تحصّل فقط بالليرة السورية الجديدة. يُحوَّل مبلغ التحصيل بالدولار بسعر الصرف المحدد في الإعدادات عند إرسال الشحنة، ويبقى مبلغ التحصيل في الطلب بالدولار.',
+                )
+              : tr('Collection currency for the carrier. Changing it converts the amount with the USD/SYP rate and leaves the original order value unchanged.', 'عملة التحصيل لشركة الشحن. تغييرها يحوّل المبلغ بسعر USD/SYP ويُبقي قيمة الطلب الأصلية دون تغيير.')}
+          </p>
         </div>
 
         <div>
