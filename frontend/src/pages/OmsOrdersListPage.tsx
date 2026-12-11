@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient, keepPreviousData } from '@tanstack/react-query';
 import {
   groupByParam,
   groupDropdownCount,
@@ -567,7 +567,7 @@ export function OmsOrdersListPage() {
     return rest;
   }, [listParams]);
 
-  const navCountsQuery = useQuery({
+  const navCountsQuery = useQuery({ placeholderData: keepPreviousData,
     queryKey: [...QK.omsOrders, 'nav-counts', navCountParams],
     queryFn: () => OmsApi.statusNavCounts(navCountParams),
   });

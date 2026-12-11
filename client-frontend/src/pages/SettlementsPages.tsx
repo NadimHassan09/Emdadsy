@@ -3,6 +3,7 @@ import { useState, type ReactElement, type ReactNode } from 'react';
 import { Link, useParams } from 'react-router-dom';
 
 import { Alert, Button, Card, EmptyState, ListPageHeader, Skeleton, StatusBadge } from '@ds';
+import { PrintDocument } from '@ds5';
 
 import { ClientLinkButton } from '../components/ClientLinkButton';
 import { ClientStatementView } from '../components/settlements/ClientStatementView';
@@ -60,7 +61,7 @@ export function ClientSettlementsPage(): ReactElement {
         {q.isLoading ? (
           <div className="overflow-x-auto" role="status" aria-label={t('Loading…', 'جارٍ التحميل…')}>
             <table className="w-full text-sm">
-              <thead className="bg-surface-card-muted text-xs font-semibold uppercase text-text-muted">{head}</thead>
+              <thead className="bg-surface-card-muted text-xs font-medium text-text-muted">{head}</thead>
               <tbody className="divide-y divide-border-subtle">
                 {Array.from({ length: 4 }).map((_, rowIdx) => (
                   <tr key={`sk-${rowIdx}`}>
@@ -83,7 +84,7 @@ export function ClientSettlementsPage(): ReactElement {
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full whitespace-nowrap text-sm" data-testid="client-settlements-table">
-              <thead className="bg-surface-card-muted text-xs font-semibold uppercase text-text-muted">{head}</thead>
+              <thead className="bg-surface-card-muted text-xs font-medium text-text-muted">{head}</thead>
               <tbody className="divide-y divide-border-subtle">
                 {rows.map((s) => (
                   <tr key={s.id} className="transition-colors hover:bg-surface-hover">
@@ -213,6 +214,23 @@ export function ClientSettlementDetailPage({ print = false }: { print?: boolean 
       </div>
       {exportError ? <Alert variant="error" title={t('The export failed.', 'فشل التصدير.')} className="print:hidden" /> : null}
 
+      {print ? (
+        <PrintDocument
+          className="settlement-print-area"
+          isArabic={isArabic}
+          title={t('Settlement', 'تسوية')}
+          number={s.number}
+          facts={[
+            { label: t('Status', 'الحالة'), value: <span data-testid="client-settlement-status">{statusLabel}</span> },
+            { label: t('Period', 'الفترة'), value: <span dir="ltr">{`${day(s.periodFrom)} → ${day(s.periodTo)}`}</span> },
+            { label: t('Payment reference', 'مرجع الدفع'), value: s.paymentReference ?? '—' },
+          ]}
+          result={clientOwesText(s.net, s.whoOwes, isArabic)}
+          resultTestId="client-settlement-owes"
+        >
+          <ClientStatementView statement={s.statement} isArabic={isArabic} printAll />
+        </PrintDocument>
+      ) : (
       <Card padding="none" className="settlement-print-area overflow-hidden">
         <Card.Body className="space-y-5">
           <h1 className="hidden text-xl font-bold text-text-strong print:block">
@@ -240,6 +258,7 @@ export function ClientSettlementDetailPage({ print = false }: { print?: boolean 
           <ClientStatementView statement={s.statement} isArabic={isArabic} printAll={print} />
         </Card.Body>
       </Card>
+      )}
       <style>{`
         @media print {
           body * { visibility: hidden !important; }

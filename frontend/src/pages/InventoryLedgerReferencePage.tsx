@@ -2,8 +2,9 @@ import { useQuery } from '@tanstack/react-query';
 import { useMemo } from 'react';
 import { Link, useParams } from 'react-router-dom';
 
+import { DataTable, EmptyState, Icon, Page, PageHead, StatusPill, type DataColumn, type Tone } from '@ds5';
+
 import { InventoryApi, LedgerRow } from '../api/inventory';
-import { Column, DataTable } from '../components/DataTable';
 import { QK } from '../constants/query-keys';
 import { useDefaultWarehouseId } from '../hooks/useDefaultWarehouse';
 import {
@@ -12,12 +13,13 @@ import {
   ledgerMovementLabel,
   ledgerSignedChange,
 } from '../lib/ledger-display';
+import { isArabicUi, tr } from '../lib/ui-text';
 
 function locationCell(row: LedgerRow): string {
   if (row.locationLabel) return row.locationLabel;
   const parts: string[] = [];
-  if (row.fromLocationId) parts.push(`from ${row.fromLocationId.slice(0, 8)}…`);
-  if (row.toLocationId) parts.push(`to ${row.toLocationId.slice(0, 8)}…`);
+  if (row.fromLocationId) parts.push(tr(`from ${row.fromLocationId.slice(0, 8)}…`, `من ${row.fromLocationId.slice(0, 8)}…`));
+  if (row.toLocationId) parts.push(tr(`to ${row.toLocationId.slice(0, 8)}…`, `إلى ${row.toLocationId.slice(0, 8)}…`));
   if (row.locationId) parts.push(row.locationId.slice(0, 8) + '…');
   return parts.length ? parts.join(' · ') : '—';
 }
@@ -66,117 +68,86 @@ export function InventoryLedgerReferencePage() {
     return narrowed.sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime());
   }, [ledger.data?.items, referenceType, referenceId]);
 
-  const columns: Column<LedgerRow>[] = useMemo(
-    () => [
-      {
-        header: 'Product',
-        accessor: (r) => (
-          <div>
-            <div className="font-medium text-text-strong">{r.product.name}</div>
-            <div className="font-mono text-xs text-text-muted">{r.product.sku}</div>
-          </div>
-        ),
+  const columns: DataColumn<LedgerRow>[] = [
+    {
+      key: 'product',
+      label: tr('Product', 'المنتج'),
+      render: (r) => (
+        <span className="ed-cell-stack">
+          <b>{r.product.name}</b>
+          <span className="ed-cell-sub ed-mono">{r.product.sku}</span>
+        </span>
+      ),
+    },
+    { key: 'client', label: tr('Client', 'العميل'), render: (r) => r.company.name },
+    {
+      key: 'movement',
+      label: tr('Movement', 'الحركة'),
+      render: (r) => {
+        const cat = ledgerMovementCategory(r.movementType);
+        const tone: Tone = cat === 'inbound' ? 'success' : cat === 'outbound' ? 'danger' : 'neutral';
+        return <StatusPill tone={tone}>{ledgerMovementLabel(cat, isArabicUi())}</StatusPill>;
       },
-      {
-        header: 'Client',
-        accessor: (r) => r.company.name,
-        width: '140px',
+    },
+    { key: 'location', label: tr('Location', 'الموقع'), render: (r) => locationCell(r) },
+    { key: 'lot', label: tr('Lot', 'الدفعة'), render: (r) => <span className="ed-mono">{r.lot?.lotNumber ?? '—'}</span> },
+    {
+      key: 'qty',
+      label: tr('Quantity', 'الكمية'),
+      align: 'right',
+      render: (r) => {
+        const delta = ledgerSignedChange(r);
+        return (
+          <span
+            className="ed-num"
+            data-tone={delta > 0 ? 'success' : delta < 0 ? 'danger' : undefined}
+            style={{ fontWeight: 600, color: delta ? 'var(--ed-tone-fg)' : 'var(--ed-text)' }}
+          >
+            {fmtSignedDelta(delta)}
+          </span>
+        );
       },
-      {
-        header: 'Movement',
-        accessor: (r) => {
-          const cat = ledgerMovementCategory(r.movementType);
-          const tone =
-            cat === 'inbound'
-              ? 'bg-surface-card-muted text-text-strong ring-status-success-border'
-              : cat === 'outbound'
-                ? 'bg-status-danger-bg text-status-danger-fg ring-status-danger-border'
-                : 'bg-surface-card-muted text-text-strong ring-border';
-          return (
-            <span
-              className={`inline-block rounded px-2 py-0.5 text-xs font-medium ring-1 ring-inset ${tone}`}
-            >
-              {ledgerMovementLabel(cat)}
-            </span>
-          );
-        },
-        width: '140px',
-      },
-      {
-        header: 'Location',
-        accessor: (r) => <span className="text-xs text-text-strong">{locationCell(r)}</span>,
-        width: '220px',
-      },
-      {
-        header: 'Lot',
-        accessor: (r) => (
-          <span className="font-mono text-xs text-text-body">{r.lot?.lotNumber ?? '—'}</span>
-        ),
-        width: '120px',
-      },
-      {
-        header: 'Quantity',
-        accessor: (r) => {
-          const delta = ledgerSignedChange(r);
-          const pos = delta > 0;
-          const neg = delta < 0;
-          return (
-            <span
-              className={`font-mono font-semibold ${pos ? 'text-status-success-fg' : neg ? 'text-status-danger-fg' : 'text-text-body'}`}
-            >
-              {fmtSignedDelta(delta)}
-            </span>
-          );
-        },
-        width: '110px',
-        className: 'text-right',
-      },
-      {
-        header: 'When',
-        accessor: (r) => new Date(r.createdAt).toLocaleString(),
-        width: '160px',
-      },
-      {
-        header: 'Operator',
-        accessor: (r) => r.operator.fullName,
-        width: '140px',
-      },
-    ],
-    [],
-  );
+    },
+    { key: 'when', label: tr('When', 'الوقت'), render: (r) => new Date(r.createdAt).toLocaleString() },
+    { key: 'operator', label: tr('Operator', 'المشغّل'), render: (r) => r.operator.fullName },
+  ];
 
   if (!referenceType || !referenceId) return null;
 
   return (
-    <>
-      <div className="mb-2 text-sm text-text-muted">
-        <Link to="/inventory/ledger" className="hover:underline">
-          ← Back to ledger
-        </Link>
-      </div>
-      {!wid ? (
-        <p className="text-sm text-text-body">Resolve warehouse configuration…</p>
-      ) : null}
+    <Page>
+      <PageHead
+        title={tr('Ledger movement detail', 'تفاصيل حركة السجل')}
+        subtitle={`${referenceType} · ${referenceId}${ledger.data?.total != null ? tr(` · ${rows.length} line(s)`, ` · ${rows.length} سطر`) : ''}`}
+        actions={
+          <Link to="/inventory/ledger" className="ed-btn ed-btn-ghost">
+            <Icon name="chevron-left" />
+            {tr('Back to ledger', 'العودة إلى السجل')}
+          </Link>
+        }
+      />
+      {!wid ? <p className="ed-card-sub">{tr('Resolve warehouse configuration…', 'جارٍ تحديد إعدادات المستودع…')}</p> : null}
 
-      {ledger.isError ? (
-        <p className="text-sm text-status-danger-fg">Could not load ledger lines for this reference.</p>
-      ) : null}
+      {ledger.isError ? <p className="ed-text-danger">{tr('Could not load ledger lines for this reference.', 'تعذر تحميل أسطر السجل لهذا المرجع.')}</p> : null}
 
       <DataTable
-        title="Ledger movement detail"
-        description={`${referenceType} · ${referenceId}${ledger.data?.total != null ? ` · ${rows.length} line(s)` : ''}`}
         columns={columns}
         rows={rows}
         rowKey={(r) => r.id}
         loading={ledger.isLoading || !wid}
-        empty={wid ? 'No ledger lines for this reference in the current warehouse.' : 'Warehouse not resolved yet.'}
+        empty={
+          <EmptyState
+            icon="scroll-text"
+            title={wid ? tr('No ledger lines for this reference in the current warehouse.', 'لا توجد أسطر لهذا المرجع في المستودع الحالي.') : tr('Warehouse not resolved yet.', 'لم يُحدَّد المستودع بعد.')}
+          />
+        }
       />
 
       {rows.length > 0 && ledger.data && rows.length < ledger.data.total ? (
-        <p className="mt-2 text-xs text-status-warning-fg">
-          Showing first {rows.length} of {ledger.data.total} line(s). Increase limit if the API allows.
+        <p className="ed-cell-sub">
+          {tr('Showing first', 'عرض أول')} {rows.length} {tr('of', 'من')} {ledger.data.total} {tr('line(s). Increase limit if the API allows.', 'سطر. زِد الحد إن سمحت الواجهة البرمجية.')}
         </p>
       ) : null}
-    </>
+    </Page>
   );
 }

@@ -1,15 +1,13 @@
 import { useMemo, useState, type ReactElement } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, keepPreviousData } from '@tanstack/react-query';
 
 import {
   StatusBadge,
   Card,
   ListPageHeader,
   TableFooterPagination,
-  AdvancedFilterSection,
   Button,
-  countNonEmptyFilters,
   FILTER_FIELD_CONTROL_CLASS,
   StatusCardNav,
   STATUS_CARD_TONES,
@@ -19,8 +17,9 @@ import {
   CHUNK_SIZE_STANDARD,
   useChunkedServerPagination,
 } from '../hooks/useChunkedServerPagination';
-import { useCachedState } from '../hooks/useCachedState';
 import { useFilters } from '../hooks/useFilters';
+import type { FilterChip } from '@ds5';
+import { ClientListFilters, useApplyOnChange } from '../components/ClientListFilters';
 
 import { StorePillTabs } from '../design-v2/StorePillTabs';
 import { isClientArabic } from '../lib/client-ui-language';
@@ -66,9 +65,8 @@ export function CodReportsPage(): ReactElement {
   const isArabic = isClientArabic();
   const t = (label: string) => labelText(label, isArabic);
 
-  const { draftFilters, appliedFilters, setDraft, applyFilters, resetFilters } =
+  const { draftFilters, appliedFilters, setDraft, applyFilters, applyPatch, resetFilters } =
     useFilters(COD_LIST_FILTERS);
-  const [advancedOpen, setAdvancedOpen] = useCachedState('advanced-filters-open', false);
   const [exporting, setExporting] = useState(false);
 
   const filterKey = useMemo(
@@ -80,7 +78,7 @@ export function CodReportsPage(): ReactElement {
     [appliedFilters],
   );
 
-  const summaryQuery = useQuery({
+  const summaryQuery = useQuery({ placeholderData: keepPreviousData,
     queryKey: ['client', 'cod-report', 'summary', filterKey],
     queryFn: () => fetchClientCodReport({ ...filterKey, offset: 0, limit: 1 }),
     select: (page) => page.summary,
@@ -151,13 +149,23 @@ export function CodReportsPage(): ReactElement {
     ];
   }, [summary, t, isArabic]);
 
-  const handleCardSelect = (statusVal: string) => {
-    setDraft({ codStatus: statusVal });
-    // Apply immediately
-    setTimeout(() => {
-      applyFilters();
-    }, 0);
-  };
+  useApplyOnChange(draftFilters, appliedFilters, applyFilters);
+
+  const handleCardSelect = (statusVal: string) => applyPatch({ codStatus: statusVal });
+
+  const filterChips: FilterChip[] = (
+    [
+      ['dateFrom', 'From date'],
+      ['dateTo', 'To date'],
+    ] as const
+  )
+    .filter(([key]) => appliedFilters[key])
+    .map(([key, label]) => ({
+      key,
+      label: t(label),
+      value: String(appliedFilters[key]),
+      onRemove: () => applyPatch({ [key]: '' }),
+    }));
 
   const handleExport = async (format: 'xlsx' | 'csv' = 'xlsx') => {
     if (exporting) return;
@@ -244,24 +252,11 @@ export function CodReportsPage(): ReactElement {
         </Card>
       </div>
 
-      <AdvancedFilterSection
-        advancedOpen={advancedOpen}
-        onAdvancedOpenChange={setAdvancedOpen}
+      <ClientListFilters
         isArabic={isArabic}
-        loading={pagination.isFetching}
-        activeCount={countNonEmptyFilters(appliedFilters, ['dateFrom', 'dateTo'])}
-        compact={
-          <span className="text-xs text-text-muted">
-            {appliedFilters.dateFrom || appliedFilters.dateTo
-              ? `${appliedFilters.dateFrom ?? ''} - ${appliedFilters.dateTo ?? ''}`
-              : (isArabic ? 'فلترة حسب التاريخ' : 'Filter by date')}
-          </span>
-        }
-        onApply={applyFilters}
-        onReset={() => {
-          resetFilters();
-          setAdvancedOpen(false);
-        }}
+        moreCount={filterChips.length}
+        chips={filterChips}
+        onReset={resetFilters}
       >
         <div className="min-w-0">
           <label className="mb-1 block text-xs font-semibold text-text-muted">{t('From date')}</label>
@@ -281,7 +276,7 @@ export function CodReportsPage(): ReactElement {
             className={FILTER_FIELD_CONTROL_CLASS}
           />
         </div>
-      </AdvancedFilterSection>
+      </ClientListFilters>
 
       <Card padding="none" className="overflow-hidden">
         {pagination.isInitialLoading ? (
@@ -298,7 +293,7 @@ export function CodReportsPage(): ReactElement {
           <>
             <div className="overflow-x-auto">
               <table className="w-full text-sm">
-                <thead className="bg-surface-card-muted text-xs uppercase text-text-muted font-semibold">
+                <thead className="bg-surface-card-muted text-xs text-text-muted font-medium">
                   <tr>
                     <th className="px-5 py-3 text-start">{t('Order #')}</th>
                     <th className="px-5 py-3 text-start">{t('Client')}</th>

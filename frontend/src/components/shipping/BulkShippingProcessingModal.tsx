@@ -16,6 +16,7 @@ import {
   parsePackedShipmentError,
   ShipmentErrorActions,
 } from './ShipmentErrorActions';
+import { tr } from '../../lib/ui-text';
 
 type Step = 'review' | 'confirm' | 'progress' | 'results';
 
@@ -106,7 +107,7 @@ export function BulkShippingProcessingModal({ open, outboundOrderIds, onClose }:
       setConfirmOpen(false);
       setJobId(job.id);
       setStep('progress');
-      toast.success('Bulk shipping started.');
+      toast.success(tr('Bulk shipping started.', 'بدأ الشحن الجماعي.'));
     },
     onError: (err: Error) => toast.error(err.message),
   });
@@ -120,7 +121,7 @@ export function BulkShippingProcessingModal({ open, outboundOrderIds, onClose }:
         acknowledgeNoExternalShipment: input.acknowledgeNoExternalShipment,
       }),
     onSuccess: () => {
-      toast.success('Retry started.');
+      toast.success(tr('Retry started.', 'بدأت إعادة المحاولة.'));
       setStep('progress');
       void jobQuery.refetch();
     },
@@ -146,9 +147,9 @@ export function BulkShippingProcessingModal({ open, outboundOrderIds, onClose }:
         }
       }
       if (printed === 0) {
-        toast.error('No printable labels returned by the carrier API.');
+        toast.error(tr('No printable labels returned by the carrier API.', 'لم تُرجع واجهة شركة الشحن أي ملصقات قابلة للطباعة.'));
       } else {
-        toast.success(`Opened ${printed} label(s).`);
+        toast.success(tr(`Opened ${printed} label(s).`, `تم فتح ${printed} ملصق.`));
       }
     },
     onError: (err: Error) => toast.error(err.message),
@@ -219,25 +220,21 @@ export function BulkShippingProcessingModal({ open, outboundOrderIds, onClose }:
       <Modal
         open={open}
         onClose={() => closeAllowed && onClose()}
-        title="Bulk Shipping Processing"
+        title={tr('Bulk Shipping Processing', 'معالجة الشحن الجماعي')}
         widthClass="max-w-5xl"
         footer={
           step === 'review' ? (
             <>
-              <DsButton variant="secondary" onClick={onClose} disabled={confirmMut.isPending}>
-                Cancel
-              </DsButton>
+              <DsButton variant="secondary" onClick={onClose} disabled={confirmMut.isPending}>{tr('Cancel', 'إلغاء')}</DsButton>
               <DsButton
                 variant="primary"
                 disabled={!preview?.lines.length || previewQuery.isLoading || confirmMut.isPending}
                 onClick={() => setConfirmOpen(true)}
-              >
-                Confirm Bulk Processing
-              </DsButton>
+              >{tr('Confirm Bulk Processing', 'تأكيد المعالجة الجماعية')}</DsButton>
             </>
           ) : step === 'progress' ? (
             <DsButton variant="secondary" onClick={onClose} disabled={!closeAllowed}>
-              {closeAllowed ? 'Close' : 'Processing…'}
+              {closeAllowed ? tr('Close', 'إغلاق') : tr('Processing…', 'جارٍ المعالجة…')}
             </DsButton>
           ) : (
             <>
@@ -245,12 +242,8 @@ export function BulkShippingProcessingModal({ open, outboundOrderIds, onClose }:
                 variant="secondary"
                 onClick={() => labelsMut.mutate()}
                 disabled={!jobId || labelsMut.isPending}
-              >
-                Print / Download Labels
-              </DsButton>
-              <DsButton variant="primary" onClick={onClose}>
-                Done
-              </DsButton>
+              >{tr('Print / Download Labels', 'طباعة / تنزيل الملصقات')}</DsButton>
+              <DsButton variant="primary" onClick={onClose}>{tr('Done', 'تم')}</DsButton>
             </>
           )
         }
@@ -273,7 +266,7 @@ export function BulkShippingProcessingModal({ open, outboundOrderIds, onClose }:
 
         {step === 'progress' && job && (
           <div className="space-y-4">
-            <p className="text-sm text-text-body">Creating shipments…</p>
+            <p className="text-sm text-text-body">{tr('Creating shipments…', 'جارٍ إنشاء الشحنات…')}</p>
             <div className="h-3 w-full overflow-hidden rounded-full bg-surface-sunken">
               <div
                 className="h-full rounded-full bg-brand transition-all"
@@ -281,10 +274,7 @@ export function BulkShippingProcessingModal({ open, outboundOrderIds, onClose }:
               />
             </div>
             <p className="text-sm text-text-muted">
-              {job.successCount + job.failedCount + job.skippedCount} / {job.totalCount} processed
-              · Successful: {job.successCount}
-              · Failed: {job.failedCount}
-              · Manual/skipped: {job.skippedCount}
+              {job.successCount + job.failedCount + job.skippedCount} / {job.totalCount}{tr(' processed · Successful: ', ' تمت معالجتها · الناجحة: ')}{job.successCount}{tr('· Failed: ', '· الفاشلة: ')}{job.failedCount}{tr('· Manual/skipped: ', '· اليدوية/المتخطاة: ')}{job.skippedCount}
             </p>
           </div>
         )}
@@ -308,25 +298,19 @@ export function BulkShippingProcessingModal({ open, outboundOrderIds, onClose }:
 
       <ConfirmModal
         open={confirmOpen}
-        title="Confirm Bulk Shipping"
-        confirmLabel="Confirm & Create Shipments"
-        cancelLabel="Cancel"
+        title={tr('Confirm Bulk Shipping', 'تأكيد الشحن الجماعي')}
+        confirmLabel={tr('Confirm & Create Shipments', 'تأكيد وإنشاء الشحنات')}
+        cancelLabel={tr('Cancel', 'إلغاء')}
         loading={confirmMut.isPending}
         onClose={() => !confirmMut.isPending && setConfirmOpen(false)}
         onConfirm={() => confirmMut.mutate(buildConfirmItems())}
       >
-        <p className="text-sm text-text-body">
-          You are about to create shipments for <strong>{outboundOrderIds.length}</strong> order
-          {outboundOrderIds.length === 1 ? '' : 's'}.
+        <p className="text-sm text-text-body">{tr('You are about to create shipments for ', 'أنت على وشك إنشاء شحنات لعدد ')}<strong>{outboundOrderIds.length}</strong>{tr(' order', ' طلب')}{outboundOrderIds.length === 1 ? '' : 's'}.
         </p>
-        <p className="mt-2 text-sm text-text-body">
-          Estimated total shipping cost:{' '}
+        <p className="mt-2 text-sm text-text-body">{tr('Estimated total shipping cost:', 'إجمالي تكلفة الشحن التقديرية:')}{' '}
           <strong>{fmtMoney(estimated.total, estimated.currency)}</strong>
         </p>
-        <p className="mt-2 text-sm text-text-muted">
-          The system will send these orders to their selected shipping companies. Orders already
-          Waiting for Dispatch stay in that state — Dispatch is separate.
-        </p>
+        <p className="mt-2 text-sm text-text-muted">{tr('The system will send these orders to their selected shipping companies. Orders already Waiting for Dispatch stay in that state — Dispatch is separate.', 'سيرسل النظام هذه الطلبات إلى شركات الشحن المحددة لها. الطلبات التي بانتظار الإرسال تبقى كذلك — الإرسال خطوة منفصلة.')}</p>
       </ConfirmModal>
     </>
   );
@@ -356,12 +340,12 @@ function ReviewStep(props: {
   } = props;
 
   if (loading) {
-    return <p className="text-sm text-text-muted">Fetching quotes (no shipments are created)…</p>;
+    return <p className="text-sm text-text-muted">{tr('Fetching quotes (no shipments are created)…', 'جارٍ جلب عروض الأسعار (لا تُنشأ شحنات)…')}</p>;
   }
   if (error) {
     return (
-      <Alert variant="error" title="Could not build bulk preview" description={error.message}>
-        <Alert.Action onClick={onRetryPreview}>Retry</Alert.Action>
+      <Alert variant="error" title={tr('Could not build bulk preview', 'تعذر بناء المعاينة الجماعية')} description={error.message}>
+        <Alert.Action onClick={onRetryPreview}>{tr('Retry', 'إعادة المحاولة')}</Alert.Action>
       </Alert>
     );
   }
@@ -369,17 +353,16 @@ function ReviewStep(props: {
 
   return (
     <div className="space-y-4">
-      <p className="text-sm text-text-body">
-        Selected orders: <strong>{preview.lines.length}</strong>
+      <p className="text-sm text-text-body">{tr('Selected orders: ', 'الطلبات المحددة: ')}<strong>{preview.lines.length}</strong>
       </p>
       <Alert
         variant="info"
-        title="Quotation only"
-        description="Opening this screen and fetching quotes does not create carrier shipments. Confirm Bulk Processing is required to send."
+        title={tr('Quotation only', 'عرض أسعار فقط')}
+        description={tr('Opening this screen and fetching quotes does not create carrier shipments. Confirm Bulk Processing is required to send.', 'فتح هذه الشاشة وجلب الأسعار لا ينشئ شحنات. يلزم تأكيد المعالجة الجماعية للإرسال.')}
       />
 
       <div className="flex flex-wrap items-center gap-2">
-        <span className="text-sm font-medium text-text-body">COD / Collection currency</span>
+        <span className="text-sm font-medium text-text-body">{tr('COD / Collection currency', 'عملة الدفع عند الاستلام / التحصيل')}</span>
         {(['all', 'USD', 'SYP'] as const).map((value) => (
           <button
             key={value}
@@ -387,11 +370,11 @@ function ReviewStep(props: {
             onClick={() => onCollectionFilter(value)}
             className={`rounded-lg border px-3 py-1 text-sm ${
               collectionFilter === value
-                ? 'border-emerald-500 bg-emerald-50 text-emerald-800'
+                ? 'border-brand-500 bg-status-success-bg text-status-success-fg'
                 : 'border-border-subtle text-text-muted'
             }`}
           >
-            {value === 'all' ? 'All' : value === 'SYP' ? 'New SYP' : value}
+            {value === 'all' ? tr('All', 'الكل') : value === 'SYP' ? tr('New SYP', 'ليرة سورية جديدة') : value}
           </button>
         ))}
       </div>
@@ -399,11 +382,11 @@ function ReviewStep(props: {
         <table className="min-w-full text-left text-sm">
           <thead className="sticky top-0 bg-surface-sunken text-text-muted">
             <tr>
-              <th className="px-3 py-2 font-medium">Order</th>
-              <th className="px-3 py-2 font-medium">Weight</th>
-              <th className="px-3 py-2 font-medium">Volume</th>
-              <th className="px-3 py-2 font-medium">Carrier</th>
-              <th className="px-3 py-2 font-medium">Price</th>
+              <th className="px-3 py-2 font-medium">{tr('Order', 'الطلب')}</th>
+              <th className="px-3 py-2 font-medium">{tr('Weight', 'الوزن')}</th>
+              <th className="px-3 py-2 font-medium">{tr('Volume', 'الحجم')}</th>
+              <th className="px-3 py-2 font-medium">{tr('Carrier', 'شركة الشحن')}</th>
+              <th className="px-3 py-2 font-medium">{tr('Price', 'السعر')}</th>
             </tr>
           </thead>
           <tbody>
@@ -422,7 +405,7 @@ function ReviewStep(props: {
       </div>
 
       <p className="text-sm text-text-body">
-        {preview.lines.length} Orders · Estimated Shipping Cost:{' '}
+        {preview.lines.length}{tr(' Orders · Estimated Shipping Cost:', ' طلبات · تكلفة الشحن التقديرية:')}{' '}
         <strong>{fmtMoney(estimated.total, estimated.currency)}</strong>
       </p>
     </div>
@@ -461,7 +444,7 @@ function ReviewRow(props: {
           className="input-premium w-full min-w-[10rem] rounded-md border border-border-strong bg-surface px-2 py-1 text-sm"
           value={selected}
           onChange={(e) => onChange(e.target.value)}
-          aria-label={`Carrier for ${line.orderNumber}`}
+          aria-label={tr(`Carrier for ${line.orderNumber}`, `شركة الشحن لـ ${line.orderNumber}`)}
         >
           {visibleProviders.map((p) => {
             // A carrier that returned no quote for this order cannot serve its address
@@ -476,16 +459,15 @@ function ReviewRow(props: {
               >
                 {p.name}
                 {p.code === line.recommendedProviderCode ? ' (recommended)' : ''}
-                {p.code !== 'MANUAL' && !p.connected ? ' — not connected' : ''}
-                {noQuote ? ' — not available for this address' : ''}
+                {p.code !== 'MANUAL' && !p.connected ? tr(' — not connected', ' — غير متصلة') : ''}
+                {noQuote ? tr(' — not available for this address', ' — غير متاحة لهذا العنوان') : ''}
               </option>
             );
           })}
         </select>
         {line.codAmount != null ? (
-          <div className="mt-1 text-xs text-text-faint">
-            Order COD {line.codAmount} {line.codCurrency ?? ''}
-            {collectionFilter !== 'all' ? ` · send ${collectionFilter}` : ''}
+          <div className="mt-1 text-xs text-text-faint">{tr('Order COD ', 'دفع الطلب عند الاستلام ')}{line.codAmount} {line.codCurrency ?? ''}
+            {collectionFilter !== 'all' ? tr(` · send ${collectionFilter}`, ` · إرسال ${collectionFilter}`) : ''}
           </div>
         ) : null}
         {line.recommendationNote && !line.recommendedProviderCode ? (
@@ -513,19 +495,16 @@ function ResultsStep(props: {
     <div className="space-y-4">
       <Alert
         variant={job.failedCount > 0 ? 'warning' : 'success'}
-        title="Bulk Processing Complete"
-        description={`Successful: ${job.successCount} · Failed: ${job.failedCount} · Manual/skipped: ${job.skippedCount}`}
+        title={tr('Bulk Processing Complete', 'اكتملت المعالجة الجماعية')}
+        description={tr(`Successful: ${job.successCount} · Failed: ${job.failedCount} · Manual/skipped: ${job.skippedCount}`, `الناجحة: ${job.successCount} · الفاشلة: ${job.failedCount} · اليدوية/المتخطاة: ${job.skippedCount}`)}
       />
-      <p className="text-xs text-text-muted">
-        Job #{job.id.slice(0, 8)} · Status: {job.status.replaceAll('_', ' ')} · Orders remain
-        Waiting for Dispatch until you complete Dispatch separately.
-      </p>
+      <p className="text-xs text-text-muted">{tr('Job #', 'المهمة رقم')}{job.id.slice(0, 8)}{tr(' · Status: ', ' · الحالة: ')}{job.status.replaceAll('_', ' ')}{tr(' · Orders remain Waiting for Dispatch until you complete Dispatch separately.', ' · تبقى الطلبات بانتظار الإرسال حتى تُكمل الإرسال بشكل منفصل.')}</p>
       <div className="flex flex-wrap gap-2">
         {(
           [
-            ['all', 'All'],
-            ['succeeded', 'View Successful Orders'],
-            ['failed', 'View Failed Orders'],
+            ['all', tr('All', 'الكل')],
+            ['succeeded', tr('View Successful Orders', 'عرض الطلبات الناجحة')],
+            ['failed', tr('View Failed Orders', 'عرض الطلبات الفاشلة')],
           ] as const
         ).map(([key, label]) => (
           <DsButton
@@ -542,11 +521,11 @@ function ResultsStep(props: {
         <table className="min-w-full text-left text-sm">
           <thead className="sticky top-0 bg-surface-sunken text-text-muted">
             <tr>
-              <th className="px-3 py-2 font-medium">Order</th>
-              <th className="px-3 py-2 font-medium">Carrier</th>
-              <th className="px-3 py-2 font-medium">AWB</th>
-              <th className="px-3 py-2 font-medium">Status</th>
-              <th className="px-3 py-2 font-medium">Actions</th>
+              <th className="px-3 py-2 font-medium">{tr('Order', 'الطلب')}</th>
+              <th className="px-3 py-2 font-medium">{tr('Carrier', 'شركة الشحن')}</th>
+              <th className="px-3 py-2 font-medium">{tr('AWB', 'رقم البوليصة')}</th>
+              <th className="px-3 py-2 font-medium">{tr('Status', 'الحالة')}</th>
+              <th className="px-3 py-2 font-medium">{tr('Actions', 'الإجراءات')}</th>
             </tr>
           </thead>
           <tbody>
@@ -581,10 +560,9 @@ function ResultsStep(props: {
                     />
                   ) : null}
                   {item.labelCapability === 'api' && item.externalAwb ? (
-                    <div className="text-xs text-text-faint">Shipping label: Available to print</div>
+                    <div className="text-xs text-text-faint">{tr('Shipping label: Available to print', 'ملصق الشحن: متاح للطباعة')}</div>
                   ) : item.status === 'succeeded' ? (
-                    <div className="text-xs text-text-faint">
-                      Shipping label: {item.labelCapability === 'carrier_provided' ? 'Provided by carrier' : 'No shipping label available from carrier API'}
+                    <div className="text-xs text-text-faint">{tr('Shipping label: ', 'ملصق الشحن: ')}{item.labelCapability === 'carrier_provided' ? tr('Provided by carrier', 'تقدمه شركة الشحن') : tr('No shipping label available from carrier API', 'لا يتوفر ملصق شحن من واجهة شركة الشحن')}
                     </div>
                   ) : null}
                 </td>

@@ -5,6 +5,10 @@ services:
     environment:
       # Milestone 6: the flows send signed Fatih Cargo webhooks with this test-only secret.
       FATIH_WEBHOOK_SECRET: e2e-fatih-webhook-test-secret
+      # Every Playwright request comes from one IP, so the whole suite shares one rate-limit bucket.
+      # The v5 pages make more API calls per page than the 120/min default allows across the suite.
+      # Test stack only: staging, production and the demo keep the default of 120.
+      THROTTLE_LIMIT: "1200"
   db:
     healthcheck:
       # A fresh e2e database loads the production schema on first start. On a busy machine (other

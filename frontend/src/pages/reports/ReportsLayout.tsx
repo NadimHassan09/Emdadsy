@@ -33,16 +33,16 @@ export function ReportsLayout() {
     >
       <nav
         aria-label={t('Reports navigation', 'تنقل قسم التقارير')}
-        className="flex flex-wrap gap-1 border-b border-border-subtle pb-px"
+        className="flex flex-wrap gap-1"
       >
         <NavLink
           to="/reports"
           end
           className={({ isActive }) =>
-            `border-b-2 px-4 py-2 text-sm font-medium transition-colors ${
+            `inline-flex items-center rounded-full px-4 py-2 text-sm font-medium transition-colors ${
               isActive
-                ? 'border-brand-600 text-brand-700 dark:text-brand-300'
-                : 'border-transparent text-text-muted hover:text-text-strong'
+                ? 'bg-surface-sunken text-text-strong'
+                : 'text-text-muted hover:bg-surface-hover hover:text-text-strong'
             }`
           }
         >
@@ -54,10 +54,10 @@ export function ReportsLayout() {
           <NavLink
             to="/reports/api-keys"
             className={({ isActive }) =>
-              `border-b-2 px-4 py-2 text-sm font-medium transition-colors ${
+              `inline-flex items-center rounded-full px-4 py-2 text-sm font-medium transition-colors ${
                 isActive
-                  ? 'border-brand-600 text-brand-700 dark:text-brand-300'
-                  : 'border-transparent text-text-muted hover:text-text-strong'
+                  ? 'bg-surface-sunken text-text-strong'
+                  : 'text-text-muted hover:bg-surface-hover hover:text-text-strong'
               }`
             }
           >

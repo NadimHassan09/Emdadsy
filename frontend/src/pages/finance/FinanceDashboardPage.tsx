@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, keepPreviousData } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 
@@ -21,7 +21,7 @@ export function FinanceDashboardPage() {
     (window.localStorage.getItem('wms-ui-language') === 'AR' || document.documentElement.dir === 'rtl');
   const t = (en: string, ar: string) => (isArabic ? ar : en);
   const [companyId, setCompanyId] = useState('');
-  const q = useQuery({ queryKey: ['finance', 'settlements', 'dashboard', companyId], queryFn: () => SettlementsApi.dashboard(companyId || undefined) });
+  const q = useQuery({ placeholderData: keepPreviousData, queryKey: ['finance', 'settlements', 'dashboard', companyId], queryFn: () => SettlementsApi.dashboard(companyId || undefined) });
   const companies = useQuery({ queryKey: ['companies', 'settlements'], queryFn: () => CompaniesApi.list() });
   const d = q.data;
   const withCompany = (path: string) => (companyId ? `${path}${path.includes('?') ? '&' : '?'}companyId=${companyId}` : path);
@@ -57,7 +57,7 @@ export function FinanceDashboardPage() {
       <div className="flex flex-wrap items-end gap-3">
         <label className="flex flex-col gap-1 text-sm">
           {t('Client', 'العميل')}
-          <select data-testid="dashboard-company" className="rounded-md border border-border-subtle bg-surface px-2 py-1" value={companyId} onChange={(e) => setCompanyId(e.target.value)}>
+          <select data-testid="dashboard-company" className="ed-select ed-select-auto" value={companyId} onChange={(e) => setCompanyId(e.target.value)}>
             <option value="">{t('All clients', 'كل العملاء')}</option>
             {(companies.data ?? []).map((c) => (
               <option key={c.id} value={c.id}>{c.name}</option>

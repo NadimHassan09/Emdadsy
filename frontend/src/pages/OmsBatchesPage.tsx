@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, keepPreviousData } from '@tanstack/react-query';
 
 import { StatusCardNav, STATUS_CARD_TONES, type StatusCardItem } from '@ds';
 import { OmsApi, type OmsBatchSummary } from '../api/oms';
@@ -50,7 +50,7 @@ export function OmsBatchesPage() {
   const search = draftFilters.search;
   const applied = appliedFilters.search.trim();
   const statusFilter = appliedFilters.statusFilter;
-  const query = useQuery({
+  const query = useQuery({ placeholderData: keepPreviousData,
     queryKey: [...QK.omsBatches, applied],
     queryFn: () => OmsApi.listBatches(applied),
   });

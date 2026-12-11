@@ -1,15 +1,33 @@
 import { useQuery } from '@tanstack/react-query';
-import { useCallback, useMemo, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 
-import { Alert, Badge, Card, ListPageHeader, Skeleton } from '@ds';
+import {
+  Alert,
+  Button,
+  DATA_TABLE_LABELS_AR,
+  DATA_TABLE_LABELS_EN,
+  DataTable,
+  EmptyState,
+  Field,
+  FilterBar,
+  Icon,
+  Input,
+  Page,
+  PageHead,
+  PillTabs,
+  Select,
+  Sheet,
+  StatusPill,
+  SummaryStrip,
+  relativeTime,
+  type DataColumn,
+  type FilterChip,
+  type Tone,
+} from '@ds5';
 
 import { InventoryApi, type LedgerRow, type StockRow } from '../api/inventory';
 import { ProductsApi, type ProductUom } from '../api/products';
-import { Column, DataTable } from '../components/DataTable';
-import { FilterPanel } from '../components/FilterPanel';
-import { SelectField } from '../components/SelectField';
-import { TextField } from '../components/TextField';
 import { QK } from '../constants/query-keys';
 import { useDefaultWarehouseId } from '../hooks/useDefaultWarehouse';
 import {
@@ -52,10 +70,7 @@ const TABS: Array<{ id: TabId; en: string; ar: string }> = [
 ];
 
 function StockStatusBadge({ status, isArabic }: { status: StockRow['status']; isArabic: boolean }) {
-  const map: Record<
-    StockRow['status'],
-    { en: string; ar: string; tone: 'success' | 'warning' | 'info' }
-  > = {
+  const map: Record<StockRow['status'], { en: string; ar: string; tone: Tone }> = {
     available: { en: 'Available', ar: 'متاح', tone: 'success' },
     quarantined: { en: 'Quarantined', ar: 'حجر', tone: 'warning' },
     awaiting_putaway: {
@@ -65,56 +80,14 @@ function StockStatusBadge({ status, isArabic }: { status: StockRow['status']; is
     },
   };
   const cfg = map[status] ?? map.available;
-  return (
-    <Badge tone={cfg.tone} size="xs">
-      {isArabic ? cfg.ar : cfg.en}
-    </Badge>
-  );
+  return <StatusPill tone={cfg.tone}>{isArabic ? cfg.ar : cfg.en}</StatusPill>;
 }
 
-function MetricTile({
-  label,
-  value,
-  tone = 'neutral',
-}: {
-  label: string;
-  value: ReactNode;
-  tone?: 'neutral' | 'success' | 'warning' | 'danger' | 'info';
-}) {
-  const bg =
-    tone === 'success'
-      ? 'bg-emerald-50 dark:bg-emerald-950/30'
-      : tone === 'warning'
-        ? 'bg-amber-50 dark:bg-amber-950/30'
-        : tone === 'danger'
-          ? 'bg-rose-50 dark:bg-rose-950/30'
-          : tone === 'info'
-            ? 'bg-sky-50 dark:bg-sky-950/30'
-            : 'bg-slate-50 dark:bg-surface-sunken';
-  return (
-    <div className={`rounded-xl border border-transparent p-4 ${bg}`}>
-      <div className="text-xs font-semibold text-text-muted">{label}</div>
-      <div className="mt-1 text-2xl font-bold tabular-nums text-text-strong">{value}</div>
-    </div>
-  );
-}
-
-function ProductDetailField({
-  iconClass,
-  label,
-  value,
-}: {
-  iconClass: string;
-  label: string;
-  value: ReactNode;
-}) {
+function ProductDetailField({ label, value }: { label: string; value: ReactNode }) {
   return (
     <div>
-      <div className="flex items-center gap-1.5 text-xs font-medium text-text-muted">
-        <i className={`${iconClass} text-[11px] text-brand-600 dark:text-brand-400`} aria-hidden />
-        <span>{label}</span>
-      </div>
-      <div className="mt-1.5 text-sm font-semibold text-text-strong">{value}</div>
+      <dt>{label}</dt>
+      <dd>{value}</dd>
     </div>
   );
 }
@@ -143,7 +116,7 @@ function StockLevelChart({
   const innerW = w - pad.l - pad.r;
   const innerH = h - pad.t - pad.b;
   if (points.length === 0) {
-    return <p className="py-10 text-center text-sm text-text-muted">No stock history in this range.</p>;
+    return <p className="ed-card-sub" style={{ padding: '40px 0', textAlign: 'center' }}>No stock history in this range.</p>;
   }
   const vals = points.map((p) => p.balance);
   const max = Math.max(...vals, 1);
@@ -156,15 +129,15 @@ function StockLevelChart({
   const area = `${pad.l},${pad.t + innerH} ${line} ${xAt(points.length - 1)},${pad.t + innerH}`;
 
   return (
-    <svg viewBox={`0 0 ${w} ${h}`} className="h-auto w-full max-w-full" role="img" aria-label="Stock over time">
+    <svg viewBox={`0 0 ${w} ${h}`} style={{ width: '100%', height: 'auto' }} role="img" aria-label="Stock over time">
       {[0, 0.25, 0.5, 0.75, 1].map((f) => {
         const y = pad.t + innerH * (1 - f);
         return (
-          <line key={f} x1={pad.l} x2={w - pad.r} y1={y} y2={y} stroke="#e2e8f0" strokeWidth="1" />
+          <line key={f} x1={pad.l} x2={w - pad.r} y1={y} y2={y} stroke="var(--ed-border)" strokeWidth="1" />
         );
       })}
-      <polygon fill="rgba(22,163,74,0.12)" points={area} />
-      <polyline fill="none" stroke="#16a34a" strokeWidth="2.5" points={line} />
+      <polygon fill="var(--ed-success-bg)" points={area} />
+      <polyline fill="none" stroke="var(--ed-success-fg)" strokeWidth="2.5" points={line} />
       {points.length <= 14
         ? points.map((p, i) => (
             <text
@@ -172,7 +145,7 @@ function StockLevelChart({
               x={xAt(i)}
               y={h - 8}
               textAnchor="middle"
-              fill="#64748b"
+              fill="var(--ed-text-muted)"
               style={{ fontSize: 9 }}
             >
               {p.day.slice(5)}
@@ -184,7 +157,7 @@ function StockLevelChart({
               x={xAt(i)}
               y={h - 8}
               textAnchor="middle"
-              fill="#64748b"
+              fill="var(--ed-text-muted)"
               style={{ fontSize: 9 }}
             >
               {points[i]!.day.slice(5)}
@@ -197,14 +170,18 @@ function StockLevelChart({
 function MovementQty({ row }: { row: LedgerRow }) {
   const n = ledgerSignedChange(row);
   const cat = ledgerMovementCategory(row.movementType, row.isOms);
-  const color =
+  const tone =
     cat === 'outbound' || cat === 'oms' || n < 0
-      ? 'text-rose-600 dark:text-rose-400'
+      ? 'danger'
       : cat === 'inbound' || cat === 'return' || n > 0
-        ? 'text-emerald-600 dark:text-emerald-400'
-        : 'text-text-body';
+        ? 'success'
+        : undefined;
   return (
-    <span className={`font-mono font-semibold tabular-nums ${color}`}>
+    <span
+      className="ed-num"
+      data-tone={tone}
+      style={{ fontWeight: 600, color: tone ? 'var(--ed-tone-fg)' : 'var(--ed-text)' }}
+    >
       {fmtSignedDelta(n)}
     </span>
   );
@@ -378,6 +355,23 @@ export function InventoryProductDetailPage() {
     applyFilters: applyMv,
     resetFilters: resetMv,
   } = useFilters(movementInitial);
+  const [mvMoreOpen, setMvMoreOpen] = useState(false);
+
+  // Design system v5: filters apply on change; typed values settle for a moment first.
+  useEffect(() => {
+    if (JSON.stringify(mvDraft) === JSON.stringify(mvApplied)) return;
+    const id = window.setTimeout(() => applyMv(), 350);
+    return () => window.clearTimeout(id);
+  }, [mvDraft, mvApplied, applyMv]);
+
+  const movementTypeOptions = [
+    { value: '', label: t('All types', 'كل الأنواع') },
+    { value: 'inbound', label: t('Inbound', 'وارد') },
+    { value: 'outbound', label: t('Outbound', 'صادر') },
+    { value: 'oms', label: t('OMS', 'طلب OMS') },
+    { value: 'return', label: t('Return', 'مرتجع') },
+    { value: 'adjustment', label: t('Adjustment', 'تعديل') },
+  ];
 
   const movementParams = useMemo(
     () => ({
@@ -403,142 +397,72 @@ export function InventoryProductDetailPage() {
     enabled: !!productId && !!wid && activeTab === 'stock-movement',
   });
 
-  const locationColumns: Column<StockRow>[] = useMemo(
-    () => [
-      {
-        header: t('Location', 'الموقع'),
-        accessor: (r) => (
-          <div>
-            <div className="font-medium text-text-strong">{r.location.name}</div>
-            <div className="font-mono text-xs text-text-muted">{r.location.fullPath}</div>
-          </div>
-        ),
-      },
-      {
-        header: t('Lot', 'الدفعة'),
-        accessor: (r) => (
-          <span className="font-mono text-text-body">{r.lot?.lotNumber ?? '—'}</span>
-        ),
-        width: '140px',
-      },
-      {
-        header: t('On hand', 'المتوفر'),
-        accessor: (r) => (
-          <span className="font-mono font-semibold tabular-nums">{fmtQty(r.quantityOnHand)}</span>
-        ),
-        width: '110px',
-        className: 'text-right',
-      },
-      {
-        header: t('Available', 'متاح'),
-        accessor: (r) => (
-          <span className="font-mono tabular-nums">
-            {fmtQty(r.status === 'available' ? r.quantityAvailable : '0')}
-          </span>
-        ),
-        width: '110px',
-        className: 'text-right',
-      },
-      {
-        header: t('Status', 'الحالة'),
-        accessor: (r) => <StockStatusBadge status={r.status} isArabic={isArabic} />,
-        width: '140px',
-      },
-    ],
-    [isArabic],
-  );
+  const locationColumns: DataColumn<StockRow>[] = [
+    {
+      key: 'location',
+      label: t('Location', 'الموقع'),
+      render: (r) => (
+        <span className="ed-cell-stack">
+          <b>{r.location.name}</b>
+          <span className="ed-cell-sub ed-mono">{r.location.fullPath}</span>
+        </span>
+      ),
+    },
+    { key: 'lot', label: t('Lot', 'الدفعة'), render: (r) => <span className="ed-mono">{r.lot?.lotNumber ?? '—'}</span> },
+    { key: 'onhand', label: t('On hand', 'المتوفر'), align: 'right', render: (r) => <b>{fmtQty(r.quantityOnHand)}</b> },
+    {
+      key: 'available',
+      label: t('Available', 'متاح'),
+      align: 'right',
+      render: (r) => fmtQty(r.status === 'available' ? r.quantityAvailable : '0'),
+    },
+    { key: 'status', label: t('Status', 'الحالة'), render: (r) => <StockStatusBadge status={r.status} isArabic={isArabic} /> },
+  ];
 
-  const lotColumns: Column<(typeof lotSummary)[number]>[] = useMemo(
-    () => [
-      {
-        header: t('Lot number', 'رقم الدفعة'),
-        accessor: (r) => <span className="font-mono">{r.lot}</span>,
-      },
-      {
-        header: t('On hand', 'المتوفر'),
-        accessor: (r) => (
-          <span className="font-mono font-semibold tabular-nums">{fmtQty(String(r.onHand))}</span>
-        ),
-        className: 'text-right',
-      },
-      {
-        header: t('Available', 'متاح'),
-        accessor: (r) => (
-          <span className="font-mono font-bold tabular-nums">{fmtQty(String(r.available))}</span>
-        ),
-        className: 'text-right',
-      },
-    ],
-    [isArabic],
-  );
+  const lotColumns: DataColumn<(typeof lotSummary)[number]>[] = [
+    { key: 'lot', label: t('Lot number', 'رقم الدفعة'), render: (r) => <span className="ed-mono">{r.lot}</span> },
+    { key: 'onhand', label: t('On hand', 'المتوفر'), align: 'right', render: (r) => <b>{fmtQty(String(r.onHand))}</b> },
+    { key: 'available', label: t('Available', 'متاح'), align: 'right', render: (r) => <b>{fmtQty(String(r.available))}</b> },
+  ];
 
-  const movementColumns: Column<LedgerRow>[] = useMemo(
-    () => [
-      {
-        header: t('Date', 'التاريخ'),
-        accessor: (r) => (
-          <span className="text-xs text-text-muted">{new Date(r.createdAt).toLocaleString()}</span>
-        ),
-        width: '170px',
+  const movementColumns: DataColumn<LedgerRow>[] = [
+    {
+      key: 'date',
+      label: t('Date', 'التاريخ'),
+      render: (r) => <span title={new Date(r.createdAt).toLocaleString()}>{relativeTime(r.createdAt, isArabic)}</span>,
+    },
+    {
+      key: 'type',
+      label: t('Movement type', 'نوع الحركة'),
+      render: (r) => {
+        const cat = ledgerMovementCategory(r.movementType, r.isOms);
+        const tone: Tone =
+          cat === 'outbound'
+            ? 'danger'
+            : cat === 'oms'
+              ? 'info'
+              : cat === 'adjustment'
+                ? 'warning'
+                : cat === 'inbound' || cat === 'return'
+                  ? 'success'
+                  : 'neutral';
+        return <StatusPill tone={tone}>{ledgerMovementLabel(cat, isArabic)}</StatusPill>;
       },
-      {
-        header: t('Movement type', 'نوع الحركة'),
-        accessor: (r) => {
-          const cat = ledgerMovementCategory(r.movementType, r.isOms);
-          const tone =
-            cat === 'outbound'
-              ? 'danger'
-              : cat === 'oms'
-                ? 'info'
-                : cat === 'adjustment'
-                  ? 'warning'
-                  : cat === 'inbound' || cat === 'return'
-                    ? 'success'
-                    : 'neutral';
-          return (
-            <Badge tone={tone} size="xs">
-              {ledgerMovementLabel(cat, isArabic)}
-            </Badge>
-          );
-        },
-        width: '130px',
-      },
-      {
-        header: t('Reference', 'المرجع'),
-        accessor: (r) => (
-          <span className="font-mono text-xs text-text-body">
-            {r.isOms ? 'OMS order' : r.referenceType.replace(/_/g, ' ')}
-          </span>
-        ),
-      },
-      {
-        header: t('Quantity', 'الكمية'),
-        accessor: (r) => <MovementQty row={r} />,
-        width: '110px',
-        className: 'text-right',
-      },
-      {
-        header: t('User', 'المستخدم'),
-        accessor: (r) => r.operator.fullName,
-        width: '140px',
-      },
-      {
-        header: t('Order', 'الطلب'),
-        accessor: (r) => (
-          <span className="font-mono text-xs">
-            {r.omsOrderNumber ?? `${r.referenceId.slice(0, 8)}…`}
-          </span>
-        ),
-        width: '130px',
-      },
-      {
-        header: t('Client', 'العميل'),
-        accessor: (r) => r.company.name,
-        width: '140px',
-      },
-    ],
-    [isArabic],
-  );
+    },
+    {
+      key: 'reference',
+      label: t('Reference', 'المرجع'),
+      render: (r) => <span className="ed-mono">{r.isOms ? 'OMS order' : r.referenceType.replace(/_/g, ' ')}</span>,
+    },
+    { key: 'qty', label: t('Quantity', 'الكمية'), align: 'right', render: (r) => <MovementQty row={r} /> },
+    { key: 'user', label: t('User', 'المستخدم'), render: (r) => r.operator.fullName },
+    {
+      key: 'order',
+      label: t('Order', 'الطلب'),
+      render: (r) => <span className="ed-mono">{r.omsOrderNumber ?? `${r.referenceId.slice(0, 8)}…`}</span>,
+    },
+    { key: 'client', label: t('Client', 'العميل'), render: (r) => r.company.name },
+  ];
 
   const totalOnHand = fmtQty(stockTotals.data?.quantityOnHand ?? '0');
   const totalReserved = fmtQty(stockTotals.data?.quantityReserved ?? '0');
@@ -547,376 +471,315 @@ export function InventoryProductDetailPage() {
   if (!productId) return null;
   if (!wid) {
     return (
-      <Alert
-        variant="warning"
-        title={t('Warehouse not configured', 'المستودع غير محدد')}
-        description={t('Resolve warehouse configuration…', 'يلزم تهيئة المستودع…')}
-      />
+      <Page>
+        <Alert tone="warning" title={t('Warehouse not configured', 'المستودع غير محدد')}>
+          {t('Resolve warehouse configuration…', 'يلزم تهيئة المستودع…')}
+        </Alert>
+      </Page>
     );
   }
   if (product.isLoading || stockPagination.isInitialLoading) {
     return (
-      <div className="space-y-4">
-        <Skeleton height={28} width="40%" />
-        <Card padding="md">
-          <Skeleton height={120} />
-        </Card>
-        <Skeleton height={240} />
-      </div>
+      <Page>
+        <div className="ed-card ed-card-body" aria-busy="true">
+          <div className="ed-stack">
+            <span className="ed-skel" style={{ width: '40%' }} />
+            <span className="ed-skel" style={{ width: '80%' }} />
+            <span className="ed-skel" style={{ width: '60%' }} />
+          </div>
+        </div>
+      </Page>
     );
   }
   if (product.isError || !product.data) {
     return (
-      <Alert
-        variant="error"
-        title={t('Product not found', 'المنتج غير موجود')}
-        description={t(
-          'The requested product could not be loaded.',
-          'تعذّر تحميل المنتج المطلوب.',
-        )}
-      />
+      <Page>
+        <Alert tone="danger" title={t('Product not found', 'المنتج غير موجود')}>
+          {t('The requested product could not be loaded.', 'تعذّر تحميل المنتج المطلوب.')}
+        </Alert>
+      </Page>
     );
   }
 
   const p = product.data;
 
+  const locationOptions = Array.from(new Map(stockRows.map((r) => [r.locationId, r.location])).values());
+  const mvChips: FilterChip[] = [];
+  if (mvApplied.movementType)
+    mvChips.push({
+      key: 'type',
+      label: t('Movement type', 'نوع الحركة'),
+      value: movementTypeOptions.find((o) => o.value === mvApplied.movementType)?.label ?? mvApplied.movementType,
+      onRemove: () => setMvDraft({ movementType: '' }),
+    });
+  const mvTextChip = (key: keyof MovementDraft, label: string) => {
+    const v = String(mvApplied[key] ?? '').trim();
+    if (v) mvChips.push({ key, label, value: v, onRemove: () => setMvDraft({ [key]: '' } as Partial<MovementDraft>) });
+  };
+  mvTextChip('createdFrom', t('From date', 'من تاريخ'));
+  mvTextChip('createdTo', t('To date', 'إلى تاريخ'));
+  mvTextChip('referenceSearch', t('Order / reference', 'طلب / مرجع'));
+  mvTextChip('operatorSearch', t('User', 'المستخدم'));
+  mvTextChip('lotNumber', t('Lot', 'الدفعة'));
+  if (mvApplied.locationId)
+    mvChips.push({
+      key: 'locationId',
+      label: t('Location', 'الموقع'),
+      value: locationOptions.find((l) => l.id === mvApplied.locationId)?.name ?? mvApplied.locationId,
+      onRemove: () => setMvDraft({ locationId: '' }),
+    });
+  const mvMoreCount = ['createdFrom', 'createdTo', 'referenceSearch', 'operatorSearch', 'lotNumber', 'locationId'].filter(
+    (k) => String(mvApplied[k as keyof MovementDraft] ?? '').trim(),
+  ).length;
+
+  const tableLabels = isArabic ? DATA_TABLE_LABELS_AR : DATA_TABLE_LABELS_EN;
+
   return (
-    <div className="space-y-5 animate-enter">
-      <div className="text-sm text-text-muted">
-        <Link to="/inventory/stock" className="text-text-link hover:underline">
-          ← {t('Back to inventory', 'العودة إلى المخزون')}
-        </Link>
-      </div>
-      <ListPageHeader
-        icon="fa-box"
+    <Page>
+      <PageHead
         title={p.name}
         subtitle={`${p.sku}${p.company?.name ? ` · ${p.company.name}` : ''}`}
+        actions={
+          <Link to="/inventory/stock" className="ed-btn ed-btn-ghost">
+            <Icon name="chevron-left" />
+            {t('Back to inventory', 'العودة إلى المخزون')}
+          </Link>
+        }
       />
 
-      <nav
-        className="flex flex-wrap gap-1 border-b border-border-subtle pb-px"
-        aria-label={t('Product sections', 'أقسام المنتج')}
-      >
-        {TABS.map((tab) => {
-          const active = activeTab === tab.id;
-          return (
-            <button
-              key={tab.id}
-              type="button"
-              onClick={() => setTab(tab.id)}
-              className={`rounded-t-lg px-3 py-2 text-sm font-medium transition ${
-                active
-                  ? 'border-b-2 border-brand-600 text-brand-700 dark:text-brand-400'
-                  : 'text-text-muted hover:text-text-strong'
-              }`}
-            >
-              {isArabic ? tab.ar : tab.en}
-            </button>
-          );
-        })}
-      </nav>
+      <PillTabs
+        label={t('Product sections', 'أقسام المنتج')}
+        items={TABS.map((tab) => ({ value: tab.id, label: isArabic ? tab.ar : tab.en }))}
+        value={activeTab}
+        onChange={(v) => setTab(v as TabId)}
+      />
 
       {activeTab === 'overview' ? (
-        <Card padding="none" className="overflow-hidden">
-          <Card.Body className="p-6">
-            <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
+        <section className="ed-card">
+          <div className="ed-card-body">
+            <dl className="ed-facts">
+              <ProductDetailField label={t('Product', 'المنتج')} value={p.name} />
+              <ProductDetailField label={t('SKU', 'رمز الصنف')} value={<span className="ed-mono">{p.sku}</span>} />
+              <ProductDetailField label={t('Client', 'العميل')} value={p.company?.name ?? '—'} />
               <ProductDetailField
-                iconClass="fa-solid fa-tag"
-                label={t('Product', 'المنتج')}
-                value={p.name}
-              />
-              <ProductDetailField
-                iconClass="fa-solid fa-hashtag"
-                label={t('SKU', 'رمز الصنف')}
-                value={<span className="font-mono">{p.sku}</span>}
-              />
-              <ProductDetailField
-                iconClass="fa-solid fa-building"
-                label={t('Client', 'العميل')}
-                value={p.company?.name ?? '—'}
-              />
-              <ProductDetailField
-                iconClass="fa-solid fa-barcode"
                 label={t('Barcode', 'الباركود')}
-                value={
-                  p.barcode ? <span className="font-mono">{p.barcode}</span> : '—'
-                }
+                value={p.barcode ? <span className="ed-mono">{p.barcode}</span> : '—'}
               />
+              <ProductDetailField label={t('Unit of measure', 'وحدة القياس')} value={uomLabel(p.uom)} />
               <ProductDetailField
-                iconClass="fa-solid fa-scale-balanced"
-                label={t('Unit of measure', 'وحدة القياس')}
-                value={uomLabel(p.uom)}
-              />
-              <ProductDetailField
-                iconClass="fa-solid fa-circle-check"
                 label={t('Available stock', 'المخزون المتاح')}
-                value={
-                  <span className="font-mono text-lg font-bold tabular-nums">{totalAvailable}</span>
-                }
+                value={<b className="ed-num" style={{ fontSize: 18 }}>{totalAvailable}</b>}
               />
-            </div>
-            <div className="mt-6 flex flex-wrap gap-2">
-              <button
-                type="button"
-                className="rounded-lg bg-brand-600 px-3 py-2 text-sm font-medium text-white hover:bg-brand-700"
-                onClick={() => setTab('stock-movement')}
-              >
+            </dl>
+            <div className="ed-btn-row" style={{ marginTop: 'var(--ed-space-5)' }}>
+              <Button icon="list-checks" onClick={() => setTab('stock-movement')}>
                 {t('View stock movement', 'عرض حركة المخزون')}
-              </button>
-              <button
-                type="button"
-                className="rounded-lg border border-border px-3 py-2 text-sm font-medium text-text-strong hover:bg-surface-sunken"
-                onClick={() => setTab('inventory')}
-              >
+              </Button>
+              <Button icon="boxes" onClick={() => setTab('inventory')}>
                 {t('Inventory details', 'تفاصيل المخزون')}
-              </button>
+              </Button>
             </div>
-          </Card.Body>
-        </Card>
+          </div>
+        </section>
       ) : null}
 
       {activeTab === 'inventory' ? (
-        <div className="space-y-4">
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
-            <MetricTile label={t('Available', 'متاح')} value={totalAvailable} tone="success" />
-            <MetricTile label={t('Reserved', 'محجوز')} value={totalReserved} tone="warning" />
-            <MetricTile label={t('On hand', 'المتوفر')} value={totalOnHand} tone="info" />
-            <MetricTile
-              label={t('Quarantine', 'الحجر')}
-              value={fmtQty(String(quarantineQty))}
-              tone="danger"
-            />
-            <MetricTile
-              label={t('Awaiting putaway', 'بانتظار التخزين')}
-              value={fmtQty(String(awaitingQty))}
-              tone="neutral"
-            />
+        <>
+          <SummaryStrip
+            label={t('Stock figures', 'أرقام المخزون')}
+            items={[
+              { key: 'available', label: t('Available', 'متاح'), value: totalAvailable, tone: 'green' },
+              { key: 'reserved', label: t('Reserved', 'محجوز'), value: totalReserved },
+              { key: 'onhand', label: t('On hand', 'المتوفر'), value: totalOnHand },
+              { key: 'quarantine', label: t('Quarantine', 'الحجر'), value: fmtQty(String(quarantineQty)), tone: quarantineQty > 0 ? 'red' : undefined },
+              { key: 'awaiting', label: t('Awaiting putaway', 'بانتظار التخزين'), value: fmtQty(String(awaitingQty)) },
+            ]}
+          />
+          <div className="ed-detail-grid">
+            <section className="ed-card">
+              <div className="ed-card-head">
+                <h3 className="ed-card-title">{t('Lot summary', 'ملخص الدفعات')}</h3>
+              </div>
+              <div className="ed-card-body">
+                {lotSummary.length === 0 ? (
+                  <p className="ed-card-sub">{t('No lots', 'لا توجد دفعات')}</p>
+                ) : (
+                  <ul className="ed-rows">
+                    {lotSummary.slice(0, 8).map((l) => (
+                      <li key={l.lot}>
+                        <span className="ed-mono">{l.lot}</span>
+                        <b className="ed-num">{fmtQty(String(l.available))}</b>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            </section>
+            <section className="ed-card">
+              <div className="ed-card-head">
+                <h3 className="ed-card-title">{t('Location summary', 'ملخص المواقع')}</h3>
+              </div>
+              <div className="ed-card-body">
+                {locationSummary.length === 0 ? (
+                  <p className="ed-card-sub">{t('No locations', 'لا توجد مواقع')}</p>
+                ) : (
+                  <ul className="ed-rows">
+                    {locationSummary.slice(0, 8).map((l) => (
+                      <li key={l.path}>
+                        <span title={l.path}>{l.name}</span>
+                        <b className="ed-num">{fmtQty(String(l.available))}</b>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            </section>
           </div>
-          <div className="grid gap-4 lg:grid-cols-2">
-            <Card padding="md">
-              <h3 className="mb-3 text-sm font-semibold text-text-strong">
-                {t('Lot summary', 'ملخص الدفعات')}
-              </h3>
-              {lotSummary.length === 0 ? (
-                <p className="text-sm text-text-muted">{t('No lots', 'لا توجد دفعات')}</p>
-              ) : (
-                <ul className="space-y-2 text-sm">
-                  {lotSummary.slice(0, 8).map((l) => (
-                    <li key={l.lot} className="flex justify-between gap-2">
-                      <span className="font-mono text-text-body">{l.lot}</span>
-                      <span className="font-mono font-semibold tabular-nums">
-                        {fmtQty(String(l.available))}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </Card>
-            <Card padding="md">
-              <h3 className="mb-3 text-sm font-semibold text-text-strong">
-                {t('Location summary', 'ملخص المواقع')}
-              </h3>
-              {locationSummary.length === 0 ? (
-                <p className="text-sm text-text-muted">{t('No locations', 'لا توجد مواقع')}</p>
-              ) : (
-                <ul className="space-y-2 text-sm">
-                  {locationSummary.slice(0, 8).map((l) => (
-                    <li key={l.path} className="flex justify-between gap-2">
-                      <span className="truncate text-text-body" title={l.path}>
-                        {l.name}
-                      </span>
-                      <span className="shrink-0 font-mono font-semibold tabular-nums">
-                        {fmtQty(String(l.available))}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </Card>
-          </div>
-        </div>
+        </>
       ) : null}
 
       {activeTab === 'locations' ? (
         <DataTable
-          title={t('Locations', 'المواقع')}
+          toolbar={<span className="ed-toolbar-label">{t('Locations', 'المواقع')}</span>}
           columns={locationColumns}
           rows={stockRows}
           rowKey={(r) => r.id}
           loading={stockPagination.isInitialLoading}
-          empty={t('No stock rows for this product.', 'لا توجد صفوف مخزون لهذا المنتج.')}
-          serverPagination={stockPagination.serverPagination}
+          empty={<EmptyState icon="map-pin" title={t('No stock rows for this product.', 'لا توجد صفوف مخزون لهذا المنتج.')} />}
+          pager={stockPagination.serverPagination}
+          labels={tableLabels}
         />
       ) : null}
 
       {activeTab === 'lots' ? (
         <DataTable
-          title={t('Lots', 'الدفعات')}
+          toolbar={<span className="ed-toolbar-label">{t('Lots', 'الدفعات')}</span>}
           columns={lotColumns}
           rows={lotSummary}
           rowKey={(r) => r.lot}
-          empty={t('No lots for this product.', 'لا توجد دفعات لهذا المنتج.')}
+          empty={<EmptyState icon="layers" title={t('No lots for this product.', 'لا توجد دفعات لهذا المنتج.')} />}
+          labels={tableLabels}
         />
       ) : null}
 
       {activeTab === 'stock-movement' ? (
-        <div className="space-y-4">
-          <Card padding="md">
-            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-              <h3 className="flex items-center gap-2 text-sm font-semibold text-text-strong">
-                <i className="fa-solid fa-chart-line text-xs text-brand-600" aria-hidden />
-                {t('Stock over time', 'المخزون عبر الزمن')}
-              </h3>
-              <div className="flex flex-wrap items-center gap-2">
-                <SelectField
-                  label=""
+        <>
+          <section className="ed-card">
+            <div className="ed-card-head">
+              <h3 className="ed-card-title">{t('Stock over time', 'المخزون عبر الزمن')}</h3>
+              <div className="ed-card-action">
+                <Select
+                  size="sm"
+                  aria-label={t('Range', 'النطاق')}
                   name="chartPreset"
                   value={chartPreset}
                   onChange={(e) => setChartPreset(e.target.value)}
-                  options={[
-                    { value: '7', label: t('Last 7 days', 'آخر 7 أيام') },
-                    { value: '30', label: t('Last 30 days', 'آخر 30 يوماً') },
-                    { value: '90', label: t('Last 90 days', 'آخر 90 يوماً') },
-                    { value: '365', label: t('Last year', 'آخر سنة') },
-                    { value: 'custom', label: t('Custom range', 'نطاق مخصص') },
-                  ]}
-                />
+                >
+                  <option value="7">{t('Last 7 days', 'آخر 7 أيام')}</option>
+                  <option value="30">{t('Last 30 days', 'آخر 30 يوماً')}</option>
+                  <option value="90">{t('Last 90 days', 'آخر 90 يوماً')}</option>
+                  <option value="365">{t('Last year', 'آخر سنة')}</option>
+                  <option value="custom">{t('Custom range', 'نطاق مخصص')}</option>
+                </Select>
                 {chartPreset === 'custom' ? (
                   <>
-                    <TextField
-                      label={t('From', 'من')}
-                      type="date"
-                      value={customFrom}
-                      onChange={(e) => setCustomFrom(e.target.value)}
-                    />
-                    <TextField
-                      label={t('To', 'إلى')}
-                      type="date"
-                      value={customTo}
-                      onChange={(e) => setCustomTo(e.target.value)}
-                    />
+                    <Input size="sm" type="date" aria-label={t('From', 'من')} value={customFrom} onChange={(e) => setCustomFrom(e.target.value)} />
+                    <Input size="sm" type="date" aria-label={t('To', 'إلى')} value={customTo} onChange={(e) => setCustomTo(e.target.value)} />
                   </>
                 ) : null}
               </div>
             </div>
-            {balanceHistory.isLoading ? (
-              <Skeleton height={220} />
-            ) : balanceHistory.isError ? (
-              <Alert
-                variant="error"
-                title={t('Could not load chart', 'تعذّر تحميل المخطط')}
-              />
-            ) : (
-              <StockLevelChart points={balanceHistory.data?.points ?? []} />
-            )}
-          </Card>
+            <div className="ed-card-body">
+              {balanceHistory.isLoading ? (
+                <span className="ed-skel" style={{ width: '100%', height: 220 }} />
+              ) : balanceHistory.isError ? (
+                <Alert tone="danger" title={t('Could not load chart', 'تعذّر تحميل المخطط')} />
+              ) : (
+                <StockLevelChart points={balanceHistory.data?.points ?? []} />
+              )}
+            </div>
+          </section>
 
-          <FilterPanel
-            title={t('Movement filters', 'فلاتر الحركة')}
-            onApply={applyMv}
-            onReset={resetMv}
-            loading={movementPagination.isFetching}
-            compact={
-              <SelectField
-                label={t('Movement type', 'نوع الحركة')}
+          <FilterBar
+            quick={
+              <Select
+                aria-label={t('Movement type', 'نوع الحركة')}
                 name="mvTypeCompact"
                 value={mvDraft.movementType}
-                onChange={(e) =>
-                  setMvDraft({
-                    movementType: e.target.value as MovementDraft['movementType'],
-                  })
-                }
-                options={[
-                  { value: '', label: t('All types', 'كل الأنواع') },
-                  { value: 'inbound', label: t('Inbound', 'وارد') },
-                  { value: 'outbound', label: t('Outbound', 'صادر') },
-                  { value: 'oms', label: t('OMS', 'طلب OMS') },
-                  { value: 'return', label: t('Return', 'مرتجع') },
-                  { value: 'adjustment', label: t('Adjustment', 'تعديل') },
-                ]}
-              />
+                onChange={(e) => setMvDraft({ movementType: e.target.value as MovementDraft['movementType'] })}
+              >
+                {movementTypeOptions.map((o) => (
+                  <option key={o.value} value={o.value}>
+                    {o.label}
+                  </option>
+                ))}
+              </Select>
             }
-            activeCount={[mvApplied.movementType, mvApplied.createdFrom, mvApplied.createdTo, mvApplied.referenceSearch, mvApplied.operatorSearch, mvApplied.lotNumber, mvApplied.locationId].filter((v) => String(v).trim()).length}
-            advancedLabel={t('Advanced Filtering', 'تصفية متقدمة')}
-            collapseLabel={t('Collapsed', 'إخفاء')}
-          >
-            <SelectField
-              label={t('Movement type', 'نوع الحركة')}
-              name="mvType"
-              value={mvDraft.movementType}
-              onChange={(e) =>
-                setMvDraft({
-                  movementType: e.target.value as MovementDraft['movementType'],
-                })
-              }
-              options={[
-                { value: '', label: t('All types', 'كل الأنواع') },
-                { value: 'inbound', label: t('Inbound', 'وارد') },
-                { value: 'outbound', label: t('Outbound', 'صادر') },
-                { value: 'oms', label: t('OMS', 'طلب OMS') },
-                { value: 'return', label: t('Return', 'مرتجع') },
-                { value: 'adjustment', label: t('Adjustment', 'تعديل') },
-              ]}
-            />
-            <TextField
-              label={t('From date', 'من تاريخ')}
-              type="date"
-              value={mvDraft.createdFrom}
-              onChange={(e) => setMvDraft({ createdFrom: e.target.value })}
-            />
-            <TextField
-              label={t('To date', 'إلى تاريخ')}
-              type="date"
-              value={mvDraft.createdTo}
-              onChange={(e) => setMvDraft({ createdTo: e.target.value })}
-            />
-            <TextField
-              label={t('Order / reference', 'طلب / مرجع')}
-              value={mvDraft.referenceSearch}
-              onChange={(e) => setMvDraft({ referenceSearch: e.target.value })}
-              placeholder={t('Order # or reference…', 'رقم الطلب أو المرجع…')}
-            />
-            <TextField
-              label={t('User', 'المستخدم')}
-              value={mvDraft.operatorSearch}
-              onChange={(e) => setMvDraft({ operatorSearch: e.target.value })}
-            />
-            <TextField
-              label={t('Lot', 'الدفعة')}
-              value={mvDraft.lotNumber}
-              onChange={(e) => setMvDraft({ lotNumber: e.target.value })}
-            />
-            <SelectField
-              label={t('Location', 'الموقع')}
-              name="mvLocation"
-              value={mvDraft.locationId}
-              onChange={(e) => setMvDraft({ locationId: e.target.value })}
-              options={[
-                { value: '', label: t('All locations', 'كل المواقع') },
-                ...Array.from(
-                  new Map(stockRows.map((r) => [r.locationId, r.location])).values(),
-                ).map((loc) => ({
-                  value: loc.id,
-                  label: loc.name,
-                })),
-              ]}
-            />
-          </FilterPanel>
+            moreLabel={t('More filters', 'فلاتر أخرى')}
+            moreCount={mvMoreCount}
+            onMore={() => setMvMoreOpen(true)}
+            chips={mvChips}
+            resetLabel={t('Reset filters', 'إعادة تعيين الفلاتر')}
+            onResetAll={resetMv}
+            removeLabel={(l) => t(`Remove ${l} filter`, `إزالة فلتر ${l}`)}
+          />
 
           <DataTable
-            title={t('Stock Movement', 'حركة المخزون')}
+            toolbar={<span className="ed-toolbar-label">{t('Stock Movement', 'حركة المخزون')}</span>}
             columns={movementColumns}
             rows={movementPagination.rows}
             rowKey={(r) => `${r.id}:${r.createdAt}`}
             loading={movementPagination.isInitialLoading}
-            empty={t('No movements match the filters.', 'لا توجد حركات مطابقة للفلاتر.')}
-            onRowClick={(r) =>
-              navigate(ledgerEntryDetailPath(r.id, r.createdAt, r.companyId))
-            }
-            serverPagination={movementPagination.serverPagination}
+            empty={<EmptyState icon="list-checks" title={t('No movements match the filters.', 'لا توجد حركات مطابقة للفلاتر.')} />}
+            onRowClick={(r) => navigate(ledgerEntryDetailPath(r.id, r.createdAt, r.companyId))}
+            pager={movementPagination.serverPagination}
+            labels={tableLabels}
           />
-        </div>
+
+          <Sheet
+            open={mvMoreOpen}
+            title={t('More filters', 'فلاتر أخرى')}
+            onClose={() => setMvMoreOpen(false)}
+            closeLabel={t('Close', 'إغلاق')}
+            footer={
+              <Button variant="primary" onClick={() => setMvMoreOpen(false)}>
+                {t('Done', 'تم')}
+              </Button>
+            }
+          >
+            <Field label={t('From date', 'من تاريخ')} htmlFor="mv-from">
+              <Input id="mv-from" type="date" value={mvDraft.createdFrom} onChange={(e) => setMvDraft({ createdFrom: e.target.value })} />
+            </Field>
+            <Field label={t('To date', 'إلى تاريخ')} htmlFor="mv-to">
+              <Input id="mv-to" type="date" value={mvDraft.createdTo} onChange={(e) => setMvDraft({ createdTo: e.target.value })} />
+            </Field>
+            <Field label={t('Order / reference', 'طلب / مرجع')} htmlFor="mv-ref">
+              <Input
+                id="mv-ref"
+                value={mvDraft.referenceSearch}
+                onChange={(e) => setMvDraft({ referenceSearch: e.target.value })}
+                placeholder={t('Order # or reference…', 'رقم الطلب أو المرجع…')}
+              />
+            </Field>
+            <Field label={t('User', 'المستخدم')} htmlFor="mv-user">
+              <Input id="mv-user" value={mvDraft.operatorSearch} onChange={(e) => setMvDraft({ operatorSearch: e.target.value })} />
+            </Field>
+            <Field label={t('Lot', 'الدفعة')} htmlFor="mv-lot">
+              <Input id="mv-lot" value={mvDraft.lotNumber} onChange={(e) => setMvDraft({ lotNumber: e.target.value })} />
+            </Field>
+            <Field label={t('Location', 'الموقع')} htmlFor="mv-loc">
+              <Select id="mv-loc" name="mvLocation" value={mvDraft.locationId} onChange={(e) => setMvDraft({ locationId: e.target.value })}>
+                <option value="">{t('All locations', 'كل المواقع')}</option>
+                {locationOptions.map((loc) => (
+                  <option key={loc.id} value={loc.id}>
+                    {loc.name}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+          </Sheet>
+        </>
       ) : null}
-    </div>
+    </Page>
   );
 }

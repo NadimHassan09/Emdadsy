@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 
 import { Button } from '@ds';
 import { Modal } from '../Modal';
+import { isArabicUi } from '../../lib/ui-text';
 
 export type OmsExportColumnOption = {
   id: string;
@@ -28,7 +29,7 @@ export function OmsOrdersExportModal({
   columns,
   exporting,
   onExport,
-  isArabic = false,
+  isArabic = isArabicUi(),
   title,
 }: Props) {
   const [selected, setSelected] = useState<Set<string>>(() => new Set(columns.map((c) => c.id)));

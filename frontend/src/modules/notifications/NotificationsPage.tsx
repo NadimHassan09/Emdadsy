@@ -1,8 +1,9 @@
 import { useState } from 'react';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient, keepPreviousData } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import { useUiLanguage } from '@ds';
 
+import { Button as DsButton, PillTabs } from '@ds5';
 import { AdminListPageShell } from '../../components/AdminListPageShell';
 import { Button } from '../../components/Button';
 import { QK } from '../../constants/query-keys';
@@ -12,6 +13,7 @@ import {
   formatAdminNotificationTime,
   groupAdminNotifications,
   groupNotificationSummaryTitle,
+  localizedNotificationBody,
   localizedNotificationTitle,
   readFilterToQuery,
   type NotificationReadFilter,
@@ -62,7 +64,7 @@ export function NotificationsPage() {
   const [filter, setFilter] = useCachedState<NotificationReadFilter>('filter', 'all');
   const [expandedGroups, setExpandedGroups] = useState<Record<string, boolean>>({});
 
-  const listQuery = useQuery({
+  const listQuery = useQuery({ placeholderData: keepPreviousData,
     queryKey: QK.notifications.list({ page, filter, pageSize: PAGE_SIZE }),
     queryFn: () =>
       fetchNotificationsPage({
@@ -118,29 +120,27 @@ export function NotificationsPage() {
       className="mx-auto max-w-7xl space-y-5 animate-enter"
     >
       <div className="flex flex-wrap items-center gap-2">
-        {(['all', 'unread', 'read'] as const).map((mode) => (
-          <button
-            key={mode}
-            type="button"
-            className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
-              filter === mode
-                ? 'bg-brand-600 text-white'
-                : 'bg-surface-card-muted text-text-body hover:bg-surface-hover'
-            }`}
-            onClick={() => onFilterChange(mode)}
-          >
-            {t(mode === 'all' ? 'All' : mode === 'unread' ? 'Unread' : 'Read')}
-          </button>
-        ))}
+        <PillTabs
+          label={t('Notifications')}
+          value={filter}
+          onChange={(v) => onFilterChange(v as NotificationReadFilter)}
+          items={[
+            { value: 'all', label: t('All') },
+            { value: 'unread', label: t('Unread') },
+            { value: 'read', label: t('Read') },
+          ]}
+        />
         {unreadCount > 0 ? (
-          <button
-            type="button"
-            className="ms-auto rounded-lg bg-brand-600 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-brand-700 disabled:cursor-not-allowed disabled:opacity-60"
-            onClick={() => void markAllMutation.mutateAsync()}
-            disabled={markAllMutation.isPending}
-          >
-            {t('Mark all read')}
-          </button>
+          <span className="ms-auto">
+            <DsButton
+              icon="check-check"
+              tone="success"
+              onClick={() => void markAllMutation.mutateAsync()}
+              disabled={markAllMutation.isPending}
+            >
+              {t('Mark all read')}
+            </DsButton>
+          </span>
         ) : null}
       </div>
 
@@ -153,7 +153,7 @@ export function NotificationsPage() {
         </div>
       ) : null}
 
-      <section className="overflow-hidden rounded-[var(--radius-card)] border border-border-subtle bg-surface-card shadow-xs">
+      <section className="ed-card overflow-hidden">
         {listQuery.isPending ? (
           <div className="space-y-2 p-3.5" aria-busy="true">
             <div className="h-14 animate-pulse rounded-lg bg-skeleton-base" />
@@ -204,7 +204,7 @@ export function NotificationsPage() {
                             {formatAdminNotificationTime(item.createdAt, isArabic)}
                           </span>
                         </div>
-                        <p className="mt-0.5 text-xs leading-relaxed text-text-muted">{item.body}</p>
+                        <p className="mt-0.5 text-xs leading-relaxed text-text-muted">{localizedNotificationBody(item, isArabic)}</p>
                       </div>
                     </button>
                   </li>
@@ -250,7 +250,7 @@ export function NotificationsPage() {
                         </span>
                       </div>
                       <p className="mt-0.5 truncate text-xs text-text-muted">
-                        {entry.items[0]?.body}
+                        {entry.items[0] ? localizedNotificationBody(entry.items[0], isArabic) : null}
                       </p>
                     </div>
                   </button>
@@ -273,7 +273,7 @@ export function NotificationsPage() {
                                 </span>
                               </div>
                               <p className="mt-0.5 text-xs leading-relaxed text-text-muted">
-                                {item.body}
+                                {localizedNotificationBody(item, isArabic)}
                               </p>
                             </div>
                           </button>

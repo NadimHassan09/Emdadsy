@@ -77,25 +77,25 @@ export function OrderManualChargesSection({ referenceType, referenceId, canEdit 
 
       {charges.length ? (
         <div className="mt-3 overflow-x-auto">
-          <table className="min-w-full text-sm">
+          <table className="ed-table ed-table-legacy">
             <thead>
-              <tr className="border-b border-border text-left text-xs uppercase text-text-muted">
-                <th className="py-2 pr-4">Description</th>
-                <th className="py-2 pr-4">Qty</th>
-                <th className="py-2 pr-4">Unit</th>
-                <th className="py-2 pr-4">Total</th>
-                {canEdit ? <th className="py-2" /> : null}
+              <tr>
+                <th>Description</th>
+                <th>Qty</th>
+                <th>Unit</th>
+                <th>Total</th>
+                {canEdit ? <th /> : null}
               </tr>
             </thead>
             <tbody>
               {charges.map((c) => (
-                <tr key={c.id} className="border-b border-border-subtle">
-                  <td className="py-2 pr-4">{c.description}</td>
-                  <td className="py-2 pr-4 font-mono tabular-nums">{formatDecimal(c.quantity, 2)}</td>
-                  <td className="py-2 pr-4 font-mono tabular-nums">{formatDecimal(c.unitPrice, 2)}</td>
-                  <td className="py-2 pr-4 font-mono tabular-nums">{formatDecimal(c.totalPrice)}</td>
+                <tr key={c.id}>
+                  <td>{c.description}</td>
+                  <td className="font-mono tabular-nums">{formatDecimal(c.quantity, 2)}</td>
+                  <td className="font-mono tabular-nums">{formatDecimal(c.unitPrice, 2)}</td>
+                  <td className="font-mono tabular-nums">{formatDecimal(c.totalPrice)}</td>
                   {canEdit ? (
-                    <td className="py-2">
+                    <td>
                       <Button
                         size="sm"
                         variant="danger"

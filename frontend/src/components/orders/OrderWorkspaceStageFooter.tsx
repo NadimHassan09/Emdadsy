@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 
-import { Button } from '@ds';
+import { Button } from '@ds5';
+import { tr } from '../../lib/ui-text';
 
 type Props = {
   onSavePlan?: () => void;
@@ -19,14 +20,14 @@ type Props = {
 
 export function OrderWorkspaceStageFooter({
   onSavePlan,
-  savePlanLabel = 'Save plan',
+  savePlanLabel = tr('Save plan', 'حفظ الخطة'),
   savePlanLoading,
   savePlanDisabled,
   onPrint,
-  printLabel = 'Print',
+  printLabel = tr('Print', 'طباعة'),
   printDisabled,
   onConfirm,
-  confirmLabel = 'Confirm',
+  confirmLabel = tr('Confirm', 'تأكيد'),
   confirmLoading,
   confirmDisabled,
   extra,
@@ -37,16 +38,15 @@ export function OrderWorkspaceStageFooter({
       {onSavePlan ? (
         <Button
           type="button"
-          variant="secondary"
-          loading={savePlanLoading}
-          disabled={savePlanDisabled}
+          icon="file-pen"
+          disabled={savePlanDisabled || savePlanLoading}
           onClick={onSavePlan}
         >
           {savePlanLabel}
         </Button>
       ) : null}
       {onPrint ? (
-        <Button type="button" variant="secondary" disabled={printDisabled} onClick={onPrint}>
+        <Button type="button" icon="printer" disabled={printDisabled} onClick={onPrint}>
           {printLabel}
         </Button>
       ) : null}
@@ -54,8 +54,8 @@ export function OrderWorkspaceStageFooter({
         <Button
           type="button"
           variant="primary"
-          loading={confirmLoading}
-          disabled={confirmDisabled}
+          icon="check"
+          disabled={confirmDisabled || confirmLoading}
           onClick={onConfirm}
         >
           {confirmLabel}

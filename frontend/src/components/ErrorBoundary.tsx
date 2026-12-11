@@ -1,4 +1,5 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react';
+import { tr } from '../lib/ui-text';
 
 interface Props {
   children: ReactNode;
@@ -33,9 +34,9 @@ export class ErrorBoundary extends Component<Props, State> {
     if (!this.state.failed) return this.props.children;
     return (
       <div role="alert" className="mx-auto my-12 max-w-md rounded-md border border-status-danger-border bg-status-danger-bg p-6 text-center">
-        <h1 className="text-lg font-semibold text-status-danger-fg">Something went wrong</h1>
+        <h1 className="text-lg font-semibold text-status-danger-fg">{tr('Something went wrong', 'حدث خطأ ما')}</h1>
         <p className="mt-2 text-sm text-status-danger-fg">
-          This page could not be displayed. Please try again or reload the page.
+          {tr('This page could not be displayed. Please try again or reload the page.', 'تعذر عرض هذه الصفحة. أعد المحاولة أو أعد تحميل الصفحة.')}
         </p>
         <div className="mt-4 flex justify-center gap-2">
           <button
@@ -43,14 +44,14 @@ export class ErrorBoundary extends Component<Props, State> {
             className="rounded-md border border-border bg-surface-panel px-3 py-1.5 text-sm"
             onClick={() => this.setState({ failed: false })}
           >
-            Try again
+            {tr('Try again', 'إعادة المحاولة')}
           </button>
           <button
             type="button"
             className="rounded-md border border-border bg-surface-panel px-3 py-1.5 text-sm"
             onClick={() => window.location.reload()}
           >
-            Reload page
+            {tr('Reload page', 'إعادة تحميل الصفحة')}
           </button>
         </div>
       </div>

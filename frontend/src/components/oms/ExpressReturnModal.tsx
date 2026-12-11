@@ -6,6 +6,7 @@ import { Button } from '../Button';
 import { Modal } from '../Modal';
 import { TextField } from '../TextField';
 import { useToast } from '../ToastProvider';
+import { tr, isArabicUi } from '../../lib/ui-text';
 
 type ValidatedOrder = {
   omsOrderId: string;
@@ -108,7 +109,7 @@ function downloadText(filename: string, body: string): void {
 export function ExpressReturnModal({
   open,
   onClose,
-  isArabic = false,
+  isArabic = isArabicUi(),
   onSuccess,
 }: Props) {
   const toast = useToast();
@@ -383,7 +384,7 @@ export function ExpressReturnModal({
   };
 
   const downloadTemplate = () => {
-    const blob = new Blob(['Order ID or Client Reference\n'], { type: 'text/csv;charset=utf-8' });
+    const blob = new Blob([tr('Order ID or Client Reference\n', 'معرّف الطلب أو مرجع العميل')], { type: 'text/csv;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
@@ -402,7 +403,7 @@ export function ExpressReturnModal({
   const submitMut = useMutation({
     mutationFn: async () => {
       const ids = [...new Set(validOrders.map((r) => r.orderData!.omsOrderId))];
-      const raw = await OmsReturnsApi.expressReturn({ omsOrderIds: ids, reason: 'Express return' });
+      const raw = await OmsReturnsApi.expressReturn({ omsOrderIds: ids, reason: tr('Express return', 'مرتجع سريع') });
       return {
         created: raw.created.length,
         failed: raw.failed.length,
@@ -522,7 +523,7 @@ export function ExpressReturnModal({
                     <p className="text-xs text-text-muted">{t('Validating…', 'جاري التحقق…')}</p>
                   )}
                   {row.status === 'valid' && (
-                    <p className="text-xs text-green-600">
+                    <p className="text-xs text-status-success-fg">
                       <i className="fa-solid fa-check mr-1" />
                       {t('Eligible', 'مؤهل')}
                       {row.orderData &&
@@ -594,29 +595,29 @@ export function ExpressReturnModal({
                   {t('Selected Orders', 'الطلبات المحددة')} ({validOrders.length})
                 </div>
                 <div className="overflow-x-auto rounded-lg border border-border">
-                  <table className="w-full text-sm">
-                    <thead className="bg-surface-card-muted text-text-muted">
+                  <table className="ed-table ed-table-legacy">
+                    <thead>
                       <tr>
-                        <th className="px-3 py-2 text-left font-medium">{t('Order #', 'رقم الطلب')}</th>
-                        <th className="px-3 py-2 text-left font-medium">
+                        <th>{t('Order #', 'رقم الطلب')}</th>
+                        <th>
                           {t('Client Reference', 'المرجع الخارجي')}
                         </th>
-                        <th className="px-3 py-2 text-left font-medium">{t('Products', 'المنتجات')}</th>
-                        <th className="px-3 py-2 text-left font-medium">
+                        <th>{t('Products', 'المنتجات')}</th>
+                        <th>
                           {t('Returnable Items', 'عناصر قابلة للإرجاع')}
                         </th>
-                        <th className="px-3 py-2 text-left font-medium">{t('Status', 'الحالة')}</th>
+                        <th>{t('Status', 'الحالة')}</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-border">
+                    <tbody>
                       {validOrders.map((row) => (
                         <tr key={row.key}>
-                          <td className="px-3 py-2 text-text-strong">{row.orderData!.orderNumber}</td>
-                          <td className="px-3 py-2">{row.orderData!.clientReference || '—'}</td>
-                          <td className="px-3 py-2">{row.orderData!.productCount}</td>
-                          <td className="px-3 py-2">{row.orderData!.returnableItemCount}</td>
-                          <td className="px-3 py-2">
-                            <span className="inline-flex items-center rounded-full bg-green-50 px-2 py-0.5 text-xs font-medium text-green-700">
+                          <td>{row.orderData!.orderNumber}</td>
+                          <td>{row.orderData!.clientReference || '—'}</td>
+                          <td>{row.orderData!.productCount}</td>
+                          <td>{row.orderData!.returnableItemCount}</td>
+                          <td>
+                            <span className="inline-flex items-center rounded-full bg-status-success-bg px-2 py-0.5 text-xs font-medium text-status-success-fg">
                               {t('Eligible', 'مؤهل')}
                             </span>
                           </td>

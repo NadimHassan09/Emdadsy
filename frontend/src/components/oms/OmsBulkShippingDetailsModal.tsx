@@ -50,6 +50,7 @@ import {
   type ProviderCompanyFilter,
   type RateCurrencyFilter,
 } from '../../lib/shipping-compare';
+import { isArabicUi } from '../../lib/ui-text';
 
 function formatMoney(price: number, currency: string): string {
   return formatMoneyLib(price, currency);
@@ -183,7 +184,7 @@ export function OmsBulkShippingDetailsModal({
   selectedOrders,
   onClose,
   onSuccess,
-  isArabic = false,
+  isArabic = isArabicUi(),
 }: Props) {
   // Loads the admin-managed USD/SYP rate into the shared comparison snapshot.
   useManagedFxSnapshot();
@@ -1544,7 +1545,7 @@ export function OmsBulkShippingDetailsModal({
                 onClick={() => handleDeliveryFilterChange(opt.value)}
                 className={`rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors ${
                   deliveryFilter === opt.value
-                    ? 'border-emerald-500 bg-emerald-50 text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200'
+                    ? 'border-emerald-500 bg-status-success-bg text-status-success-fg'
                     : 'border-border-subtle bg-surface-card text-text-muted hover:bg-surface-hover'
                 }`}
               >
@@ -1585,7 +1586,7 @@ export function OmsBulkShippingDetailsModal({
                 onClick={() => handleCurrencyFilterChange(opt.value)}
                 className={`rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors ${
                   currencyFilter === opt.value
-                    ? 'border-emerald-500 bg-emerald-50 text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200'
+                    ? 'border-emerald-500 bg-status-success-bg text-status-success-fg'
                     : 'border-border-subtle bg-surface-card text-text-muted hover:bg-surface-hover'
                 }`}
               >
@@ -1611,7 +1612,7 @@ export function OmsBulkShippingDetailsModal({
                 onClick={() => handleCollectionFilterChange(opt.value)}
                 className={`rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors ${
                   collectionFilter === opt.value
-                    ? 'border-emerald-500 bg-emerald-50 text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200'
+                    ? 'border-emerald-500 bg-status-success-bg text-status-success-fg'
                     : 'border-border-subtle bg-surface-card text-text-muted hover:bg-surface-hover'
                 }`}
               >
@@ -1637,7 +1638,7 @@ export function OmsBulkShippingDetailsModal({
                 onClick={() => handlePayerFilterChange(opt.value)}
                 className={`rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors ${
                   payerFilter === opt.value
-                    ? 'border-emerald-500 bg-emerald-50 text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200'
+                    ? 'border-emerald-500 bg-status-success-bg text-status-success-fg'
                     : 'border-border-subtle bg-surface-card text-text-muted hover:bg-surface-hover'
                 }`}
               >
@@ -1678,12 +1679,12 @@ export function OmsBulkShippingDetailsModal({
               return (
                 <div className="flex flex-col gap-2">
                   <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                    <span className="font-semibold text-sky-900 dark:text-sky-100">
+                    <span className="font-semibold text-status-info-fg">
                       {isArabic
                         ? `جاري جلب الأسعار… ${pct}% (${ratesProgress.done}/${ratesProgress.total})`
                         : `Fetching rates… ${pct}% (${ratesProgress.done}/${ratesProgress.total})`}
                     </span>
-                    <span className="text-sky-800/80 dark:text-sky-200/80 tabular-nums">
+                    <span className="text-status-info-fg tabular-nums">
                       {etaMs == null
                         ? isArabic
                           ? 'جاري تقدير الوقت…'
@@ -1703,7 +1704,7 @@ export function OmsBulkShippingDetailsModal({
                       style={{ width: `${pct}%` }}
                     />
                   </div>
-                  <div className="text-[11px] text-sky-900/80 dark:text-sky-100/80">
+                  <div className="text-[11px] text-status-info-fg">
                     {activeNames.length > 0
                       ? isArabic
                         ? `الآن: ${activeNames.join(' · ')}`
@@ -1725,7 +1726,7 @@ export function OmsBulkShippingDetailsModal({
                 ? `مرسل: ${successCount} · فاشل: ${failedRows.length} · محظور: ${blockedCount} · بدون تعيين: ${unassignedCount}`
                 : `Sent: ${successCount} · Failed: ${failedRows.length} · Blocked: ${blockedCount} · Unassigned: ${unassignedCount}`}
             </span>
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 px-2.5 py-0.5 text-[11px] font-medium text-emerald-700 dark:text-emerald-300">
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-status-success-bg border border-status-success-border px-2.5 py-0.5 text-[11px] font-medium text-status-success-fg">
               <i className="fa-solid fa-sparkles text-emerald-500" />
               <span>
                 {isArabic ? 'أرخص تكلفة فعلية (FX) — بانتظار تأكيدك' : 'Cheapest FX cost — awaiting your confirm'}
@@ -1795,7 +1796,7 @@ export function OmsBulkShippingDetailsModal({
                       {row.outboundOrderId ? (
                         <div className="flex flex-col gap-1 items-start">
                           <div className="flex items-center gap-1.5 text-xs font-semibold text-text-strong">
-                            <i className="fa-solid fa-boxes-stacked text-sky-600" />
+                            <i className="fa-solid fa-boxes-stacked text-status-info-fg" />
                             <span>
                               {isArabic
                                 ? `${row.cartons?.length || 1} طرد`
@@ -1804,12 +1805,12 @@ export function OmsBulkShippingDetailsModal({
                           </div>
                           {isBabelProvider(row.selectedProviderCode) ? (
                             isPackingComplete(row.cartons || [], row.catalog || []) ? (
-                              <span className="inline-flex items-center gap-1 rounded bg-emerald-50 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700 border border-emerald-200">
+                              <span className="inline-flex items-center gap-1 rounded bg-status-success-bg px-1.5 py-0.5 text-[10px] font-semibold text-status-success-fg border border-status-success-border">
                                 <i className="fa-solid fa-check text-[9px]" />
                                 {isArabic ? 'موزع بالكامل' : 'Allocated'}
                               </span>
                             ) : (
-                              <span className="inline-flex items-center gap-1 rounded bg-amber-50 px-1.5 py-0.5 text-[10px] font-semibold text-amber-700 border border-amber-200 animate-pulse">
+                              <span className="inline-flex items-center gap-1 rounded bg-status-warning-bg px-1.5 py-0.5 text-[10px] font-semibold text-status-warning-fg border border-status-warning-border animate-pulse">
                                 <i className="fa-solid fa-triangle-exclamation text-[9px]" />
                                 {isArabic ? 'توزيع إلزامي' : 'Required'}
                               </span>
@@ -1831,11 +1832,24 @@ export function OmsBulkShippingDetailsModal({
                     </td>
                     <td className="p-3 align-top">
                       {isRowWaitingForQuotes(row) ? (
-                        <div className="flex items-center gap-2 py-2 text-sky-600">
-                          <i className="fa-solid fa-spinner fa-spin text-sm" />
-                          <span className="text-xs font-medium">
-                            {isArabic ? 'جاري جلب الأسعار…' : 'Fetching rates…'}
+                        // Owner 2026-12-09: Manual shipping needs no carrier prices, so it can be
+                        // chosen at once instead of waiting for the rates of every carrier.
+                        <div className="flex flex-wrap items-center gap-3 py-2">
+                          <span className="flex items-center gap-2 text-status-info-fg">
+                            <i className="fa-solid fa-spinner fa-spin text-sm" />
+                            <span className="text-xs font-medium">
+                              {isArabic ? 'جاري جلب الأسعار…' : 'Fetching rates…'}
+                            </span>
                           </span>
+                          <button
+                            type="button"
+                            data-testid="bulk-ship-manual-while-loading"
+                            disabled={isSending || locked}
+                            onClick={() => handleSelectManual(row.orderId)}
+                            className="rounded-full border border-emerald-400 bg-emerald-50/60 px-3 py-1 text-xs font-semibold text-emerald-800 hover:bg-emerald-100 disabled:opacity-50 dark:bg-emerald-950/40 dark:text-emerald-200"
+                          >
+                            {isArabic ? 'شحن يدوي بدون انتظار' : 'Ship manually (no waiting)'}
+                          </button>
                         </div>
                       ) : (
                         <div className="flex flex-wrap gap-2 items-start">
@@ -1913,7 +1927,7 @@ export function OmsBulkShippingDetailsModal({
                                     )}
                                   </div>
                                   <div className="mt-1.5 flex items-baseline justify-between gap-1">
-                                    <span className="text-xs font-extrabold text-sky-600 tabular-nums">
+                                    <span className="text-xs font-extrabold text-status-info-fg tabular-nums">
                                       {formatMoney(q.price, q.currency)}
                                     </span>
                                     <span className="text-[10px] text-text-muted">
@@ -1927,7 +1941,7 @@ export function OmsBulkShippingDetailsModal({
                                     </span>
                                   </div>
                                   {q.available === false && q.unavailableReason && (
-                                    <span className="mt-1 block text-[10px] text-amber-800">
+                                    <span className="mt-1 block text-[10px] text-status-warning-fg">
                                       {q.unavailableReason}
                                     </span>
                                   )}
@@ -1979,7 +1993,7 @@ export function OmsBulkShippingDetailsModal({
                                           }}
                                           className={`rounded px-1.5 py-0.5 text-[9px] font-bold border ${
                                             active
-                                              ? 'border-sky-500 bg-sky-50 text-sky-800'
+                                              ? 'border-sky-500 bg-status-info-bg text-status-info-fg'
                                               : 'border-border-subtle text-text-muted'
                                           }`}
                                         >
@@ -2019,9 +2033,9 @@ export function OmsBulkShippingDetailsModal({
                           </button>
                           {isBabelProvider(row.selectedProviderCode) &&
                             !isPackingComplete(row.cartons || [], row.catalog || []) && (
-                              <div className="w-full mt-2 flex flex-wrap items-center justify-between gap-1.5 rounded-lg border border-amber-400 bg-amber-50/90 dark:bg-amber-950/40 px-2.5 py-1.5 text-xs text-amber-900 dark:text-amber-200">
+                              <div className="w-full mt-2 flex flex-wrap items-center justify-between gap-1.5 rounded-lg border border-status-warning-border bg-status-warning-bg px-2.5 py-1.5 text-xs text-status-warning-fg">
                                 <div className="flex items-center gap-1.5">
-                                  <i className="fa-solid fa-triangle-exclamation text-amber-600" />
+                                  <i className="fa-solid fa-triangle-exclamation text-status-warning-fg" />
                                   <span>
                                     {isArabic
                                       ? 'بابل تتطلب تحديد عدد الطرود وتوزيع المنتجات عليها'
@@ -2042,13 +2056,13 @@ export function OmsBulkShippingDetailsModal({
                     </td>
                     <td className="p-3 whitespace-nowrap align-top">
                       {row.assignmentState === 'BLOCKED' && (
-                        <span className="inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-xs font-semibold bg-amber-50 text-amber-900 border border-amber-200">
+                        <span className="inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-xs font-semibold bg-status-warning-bg text-status-warning-fg border border-status-warning-border">
                           <i className="fa-solid fa-ban text-[11px]" />
                           {isArabic ? 'محظور / معلّق' : 'Blocked'}
                         </span>
                       )}
                       {row.assignmentState === 'UNASSIGNED' && row.status === 'pending' && (
-                        <span className="inline-flex items-center gap-1 text-amber-700">
+                        <span className="inline-flex items-center gap-1 text-status-warning-fg">
                           <i className="fa-solid fa-circle-exclamation text-[10px]" />
                           {isArabic ? 'يحتاج تعيين' : 'Needs attention'}
                         </span>
@@ -2078,8 +2092,8 @@ export function OmsBulkShippingDetailsModal({
                       )}
                       {isSuccess && (
                         <div className="flex flex-col gap-1">
-                          <span className="inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-xs font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200">
-                            <i className="fa-solid fa-circle-check text-[11px] text-emerald-600" />
+                          <span className="inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-xs font-semibold bg-status-success-bg text-status-success-fg border border-status-success-border">
+                            <i className="fa-solid fa-circle-check text-[11px] text-status-success-fg" />
                             {row.assignmentState === 'CONFIRMED' || row.status === 'completed'
                               ? isArabic
                                 ? 'مؤكد'
@@ -2093,7 +2107,7 @@ export function OmsBulkShippingDetailsModal({
                           {locked && (
                             <button
                               type="button"
-                              className="text-[10px] text-sky-600 underline"
+                              className="text-[10px] text-status-info-fg underline"
                               onClick={() => handleReopenAssignment(row.orderId)}
                             >
                               {isArabic ? 'إعادة فتح التعديل' : 'Reopen to edit'}
@@ -2103,7 +2117,7 @@ export function OmsBulkShippingDetailsModal({
                       )}
                       {isFailed && (
                         <div className="flex flex-col">
-                          <span className="inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-xs font-semibold bg-rose-50 text-rose-800 border border-rose-200">
+                          <span className="inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-xs font-semibold bg-status-error-bg text-status-error-fg border border-status-error-border">
                             <i className="fa-solid fa-circle-xmark text-[11px]" />
                             {isArabic ? 'فشل' : 'Failed'}
                           </span>
@@ -2125,7 +2139,7 @@ export function OmsBulkShippingDetailsModal({
                               }}
                             />
                           ) : row.errorMessage ? (
-                            <span className="text-[10px] text-rose-600 mt-0.5 max-w-[200px] truncate" title={row.errorMessage}>
+                            <span className="text-[10px] text-status-error-fg mt-0.5 max-w-[200px] truncate" title={row.errorMessage}>
                               {row.errorMessage}
                             </span>
                           ) : null}

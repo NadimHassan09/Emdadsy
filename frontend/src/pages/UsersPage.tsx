@@ -2,7 +2,8 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { FormEvent, useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
-import { Alert, Card } from '@ds';
+import { Alert } from '@ds';
+import { FilterBar, RowMenu, StatusPill } from '@ds5';
 
 import { CompaniesApi } from '../api/companies';
 import {
@@ -14,7 +15,6 @@ import {
   type UserStatus,
 } from '../api/users';
 import { AdminListPageShell } from '../components/AdminListPageShell';
-import { AnchoredDropdown } from '../components/AnchoredDropdown';
 import { Button } from '../components/Button';
 import { Combobox } from '../components/Combobox';
 import { DataTable, type Column } from '../components/DataTable';
@@ -98,46 +98,11 @@ function formatLastLogin(iso: string | null | undefined): string {
 }
 
 function activityPill(u: UserListRow, onlineUserIds?: Set<string>) {
-  if (u.status !== 'active') {
-    return (
-      <span className="rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase bg-surface-card-muted text-text-body">
-        Offline
-      </span>
-    );
-  }
-  if (onlineUserIds?.has(u.id)) {
-    return (
-      <span className="rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase bg-status-success-bg text-status-success-fg">
-        Online
-      </span>
-    );
-  }
-  const iso = u.lastActivityAt;
-  if (iso == null || iso === '') {
-    return (
-      <span className="rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase bg-surface-card-muted text-text-body">
-        Offline
-      </span>
-    );
-  }
-  const t = new Date(iso).getTime();
-  if (Number.isNaN(t)) {
-    return (
-      <span className="rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase bg-surface-card-muted text-text-body">
-        Offline
-      </span>
-    );
-  }
-  const online = Date.now() - t < ONLINE_IDLE_MS;
-  return (
-    <span
-      className={`rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase ${
-        online ? 'bg-status-success-bg text-status-success-fg' : 'bg-surface-card-muted text-text-body'
-      }`}
-    >
-      {online ? 'Online' : 'Offline'}
-    </span>
-  );
+  const seen = u.lastActivityAt ? new Date(u.lastActivityAt).getTime() : Number.NaN;
+  const online =
+    u.status === 'active' &&
+    (!!onlineUserIds?.has(u.id) || (!Number.isNaN(seen) && Date.now() - seen < ONLINE_IDLE_MS));
+  return <StatusPill tone={online ? 'success' : 'neutral'}>{online ? 'Online' : 'Offline'}</StatusPill>;
 }
 
 function roleLabel(role: UserRole): string {
@@ -157,16 +122,7 @@ function roleLabel(role: UserRole): string {
 }
 
 function statusPill(status: string) {
-  const active = status === 'active';
-  return (
-    <span
-      className={`rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase ${
-        active ? 'bg-status-success-bg text-status-success-fg' : 'bg-surface-card-muted text-text-body'
-      }`}
-    >
-      {status}
-    </span>
-  );
+  return <StatusPill tone={status === 'active' ? 'success' : 'neutral'}>{status}</StatusPill>;
 }
 
 function UsersPageContent({ variant }: { variant: UsersPageVariant }) {
@@ -191,7 +147,6 @@ function UsersPageContent({ variant }: { variant: UsersPageVariant }) {
   const toast = useToast();
   const [createOpen, setCreateOpen] = useState(false);
   const [editUser, setEditUser] = useState<UserListRow | null>(null);
-  const [openActionId, setOpenActionId] = useState<string | null>(null);
   const [kind, setKind] = useState<'system' | 'client'>(apiKind);
   const [email, setEmail] = useState('');
   const [fullName, setFullName] = useState('');
@@ -216,23 +171,6 @@ function UsersPageContent({ variant }: { variant: UsersPageVariant }) {
     if (debouncedSearch === appliedFilters.search) return;
     applyPatch({ search: debouncedSearch });
   }, [debouncedSearch, appliedFilters.search, applyPatch]);
-
-  useEffect(() => {
-    if (!openActionId) return;
-    const onPointerDown = (ev: PointerEvent) => {
-      const target = ev.target as Element | null;
-      if (!target) return;
-      if (
-        target.closest('[data-user-action-trigger="true"]') ||
-        target.closest('[data-user-action-menu-button="true"]')
-      ) {
-        return;
-      }
-      setOpenActionId(null);
-    };
-    window.addEventListener('pointerdown', onPointerDown);
-    return () => window.removeEventListener('pointerdown', onPointerDown);
-  }, [openActionId]);
 
   const listParams = useMemo(
     () => ({
@@ -327,7 +265,6 @@ function UsersPageContent({ variant }: { variant: UsersPageVariant }) {
       toast.success('User created.');
       setCreateOpen(false);
       resetCreateForm();
-      setOpenActionId(null);
       void qc.invalidateQueries({ queryKey: ['users', 'list'], exact: false });
       void qc.invalidateQueries({ queryKey: QK.workers.all });
     },
@@ -339,7 +276,6 @@ function UsersPageContent({ variant }: { variant: UsersPageVariant }) {
     onSuccess: () => {
       toast.success('User saved.');
       closeEdit();
-      setOpenActionId(null);
       void qc.invalidateQueries({ queryKey: ['users', 'list'], exact: false });
       void qc.invalidateQueries({ queryKey: QK.workers.all });
     },
@@ -350,7 +286,6 @@ function UsersPageContent({ variant }: { variant: UsersPageVariant }) {
     mutationFn: (id: string) => UsersApi.suspend(id),
     onSuccess: () => {
       toast.success('User suspended.');
-      setOpenActionId(null);
       void qc.invalidateQueries({ queryKey: ['users', 'list'], exact: false });
       void qc.invalidateQueries({ queryKey: QK.workers.all });
     },
@@ -362,7 +297,6 @@ function UsersPageContent({ variant }: { variant: UsersPageVariant }) {
     onSuccess: () => {
       toast.success('User deleted.');
       closeEdit();
-      setOpenActionId(null);
       void qc.invalidateQueries({ queryKey: ['users', 'list'], exact: false });
       void qc.invalidateQueries({ queryKey: QK.workers.all });
     },
@@ -416,17 +350,9 @@ function UsersPageContent({ variant }: { variant: UsersPageVariant }) {
         accessor: (u) => {
           if (u.role !== 'wh_operator') return <span className="text-text-faint">—</span>;
           const label = workerProfileStatusText(u.workerProfile, u.status, t);
-          const cls =
-            label === t('Linked', 'مرتبط')
-              ? 'bg-status-success-bg text-status-success-fg'
-              : label === t('Not linked', 'غير مرتبط')
-                ? 'bg-status-warning-bg text-status-warning-fg'
-                : 'bg-surface-card-muted text-text-body';
-          return (
-            <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase ${cls}`}>
-              {label}
-            </span>
-          );
+          const tone =
+            label === t('Linked', 'مرتبط') ? 'success' : label === t('Not linked', 'غير مرتبط') ? 'warning' : 'neutral';
+          return <StatusPill tone={tone}>{label}</StatusPill>;
         },
         width: '120px',
       },
@@ -456,79 +382,53 @@ function UsersPageContent({ variant }: { variant: UsersPageVariant }) {
             return <span className="text-text-faint">—</span>;
           }
           return (
-            <div className="inline-flex" onClick={(e) => e.stopPropagation()}>
-              <AnchoredDropdown
-                open={openActionId === u.id}
-                align="end"
-                menuRootProps={{ 'data-user-action-menu': 'true' }}
-                trigger={
-                  <button
-                    type="button"
-                    className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-border text-text-body transition hover:bg-surface-card-muted"
-                    disabled={busy}
-                    data-user-action-trigger="true"
-                    onClick={() => setOpenActionId((cur) => (cur === u.id ? null : u.id))}
-                    aria-label="Open actions"
-                    aria-expanded={openActionId === u.id}
-                    aria-haspopup="menu"
-                  >
-                    <svg viewBox="0 0 20 20" className="h-4 w-4" fill="currentColor" aria-hidden>
-                      <path d="M4 10a1.5 1.5 0 1 1 3 0 1.5 1.5 0 0 1-3 0Zm4.5 0a1.5 1.5 0 1 1 3.001 0A1.5 1.5 0 0 1 8.5 10ZM13 10a1.5 1.5 0 1 1 3.001 0A1.5 1.5 0 0 1 13 10Z" />
-                    </svg>
-                  </button>
-                }
-              >
-                {showEdit ? (
-                  <button
-                    type="button"
-                    className="block w-full px-3 py-2 text-left text-sm text-text-body transition hover:bg-surface-card-muted"
-                    data-user-action-menu-button="true"
-                    onClick={() => {
-                      setOpenActionId(null);
-                      openEdit(u);
-                    }}
-                  >
-                    Edit
-                  </button>
-                ) : null}
-                {showSuspend ? (
-                  <button
-                    type="button"
-                    className="block w-full px-3 py-2 text-left text-sm text-text-body transition hover:bg-surface-card-muted"
-                    data-user-action-menu-button="true"
-                    onClick={() => {
-                      if (
-                        window.confirm(
-                          `Suspend "${u.email}"? They will not be able to sign in or appear in task assignment.`,
-                        )
-                      ) {
-                        suspendMut.mutate(u.id);
-                      }
-                    }}
-                  >
-                    Suspend
-                  </button>
-                ) : null}
-                {showDelete ? (
-                  <button
-                    type="button"
-                    className="block w-full px-3 py-2 text-left text-sm text-status-error-fg transition hover:bg-status-error-bg"
-                    data-user-action-menu-button="true"
-                    onClick={() => {
-                      if (
-                        window.confirm(
-                          `Permanently delete "${u.email}"? This fails if the user still has related orders, ledger rows, or task history.`,
-                        )
-                      ) {
-                        removeMut.mutate(u.id);
-                      }
-                    }}
-                  >
-                    Delete
-                  </button>
-                ) : null}
-              </AnchoredDropdown>
-            </div>
+            <RowMenu
+              label="Open actions"
+              items={[
+                ...(showEdit
+                  ? [{ key: 'edit', icon: 'pencil' as const, label: 'Edit', disabled: busy, onClick: () => openEdit(u) }]
+                  : []),
+                ...(showSuspend
+                  ? [
+                      {
+                        key: 'suspend',
+                        icon: 'ban' as const,
+                        label: 'Suspend',
+                        disabled: busy,
+                        onClick: () => {
+                          if (
+                            window.confirm(
+                              `Suspend "${u.email}"? They will not be able to sign in or appear in task assignment.`,
+                            )
+                          ) {
+                            suspendMut.mutate(u.id);
+                          }
+                        },
+                      },
+                    ]
+                  : []),
+                ...(showDelete
+                  ? [
+                      {
+                        key: 'delete',
+                        icon: 'trash' as const,
+                        label: 'Delete',
+                        danger: true,
+                        disabled: busy,
+                        onClick: () => {
+                          if (
+                            window.confirm(
+                              `Permanently delete "${u.email}"? This fails if the user still has related orders, ledger rows, or task history.`,
+                            )
+                          ) {
+                            removeMut.mutate(u.id);
+                          }
+                        },
+                      },
+                    ]
+                  : []),
+              ]}
+            />
           );
         },
       },
@@ -544,7 +444,6 @@ function UsersPageContent({ variant }: { variant: UsersPageVariant }) {
     openEdit,
     suspendMut.isPending,
     removeMut.isPending,
-    openActionId,
     isArabic,
     onlineUserIds,
   ]);
@@ -641,20 +540,22 @@ function UsersPageContent({ variant }: { variant: UsersPageVariant }) {
     >
       {errMsg ? <Alert variant="error" title={errMsg} className="mb-4" /> : null}
 
-      <Card padding="md">
-        <div className="relative w-full">
-          <i
-            className="fa-solid fa-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-xs text-text-faint"
-            aria-hidden
-          />
-          <input
-            value={draftFilters.search}
-            onChange={(e) => setDraft({ search: e.target.value })}
-            placeholder={t('Search by name or email…', 'ابحث بالاسم أو البريد الإلكتروني…')}
-            className="input-premium w-full rounded-lg border border-border-strong bg-surface-sunken py-2 pl-9 pr-4 text-sm text-text-strong placeholder:text-text-faint"
-          />
-        </div>
-      </Card>
+      <FilterBar
+        search={{
+          value: draftFilters.search,
+          onChange: (v) => setDraft({ search: v }),
+          placeholder: t('Search by name or email…', 'ابحث بالاسم أو البريد الإلكتروني…'),
+          label: t('Search', 'بحث'),
+        }}
+        chips={
+          appliedFilters.search.trim()
+            ? [{ key: 'search', label: t('Search', 'بحث'), value: appliedFilters.search.trim(), onRemove: () => applyPatch({ search: '' }) }]
+            : []
+        }
+        resetLabel={t('Reset filters', 'إعادة تعيين الفلاتر')}
+        onResetAll={() => applyPatch({ search: '' })}
+        removeLabel={(l) => t(`Remove ${l} filter`, `إزالة فلتر ${l}`)}
+      />
 
       <DataTable
         columns={tableColumns}

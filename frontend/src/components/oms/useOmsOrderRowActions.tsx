@@ -25,6 +25,7 @@ import { OmsWaybillModal } from './OmsWaybillModal';
 import { OmsEditShippingFeeModal } from './OmsEditShippingFeeModal';
 import { CancelShipmentModal } from './CancelShipmentModal';
 import { useAuth } from '../../auth/AuthContext';
+import { tr } from '../../lib/ui-text';
 
 export function useOmsOrderRowActions({
   isArabic,
@@ -180,7 +181,7 @@ export function useOmsOrderRowActions({
         label: isArabic ? 'تعليمات التنفيذ PDF' : 'Instructions PDF',
         onClick: () => {
           void OmsApi.downloadInstructionPdf(row.id, row.orderNumber).catch((error: unknown) => {
-            toast.error(error instanceof Error ? error.message : 'Failed to download instructions.');
+            toast.error(error instanceof Error ? error.message : tr('Failed to download instructions.', 'تعذر تنزيل التعليمات.'));
           });
         },
       });

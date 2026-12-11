@@ -4,6 +4,7 @@ import { Link, useParams } from 'react-router-dom';
 
 import { OmsReturnsApi, type OmsReturn } from '../api/oms';
 import { Alert, Badge, Button, Card, Modal, Skeleton } from '@ds';
+import { Icon, Page, PageHead, StatusPill } from '@ds5';
 import { useToast } from '../components/ToastProvider';
 import { useResolvedLocations } from '../hooks/useResolvedLocations';
 import { useAuth } from '../auth/AuthContext';
@@ -13,6 +14,7 @@ import {
   isAdminExecutionMode,
   normalizeExecutionMode,
 } from '../lib/execution-plan';
+import { tr } from '../lib/ui-text';
 
 function fmtQty(s: string | number): string {
   const n = Number(s);
@@ -137,7 +139,7 @@ function AdminOmsReturnSummary({ omsReturn }: { omsReturn: OmsReturn }) {
       if (adminStageAction === 'complete_putaway') {
         return OmsReturnsApi.completePutaway(omsReturn.id);
       }
-      throw new Error('No stage action available.');
+      throw new Error(tr('No stage action available.', 'لا يوجد إجراء مرحلة متاح.'));
     },
     onSuccess: () => {
       const messages = {
@@ -181,22 +183,22 @@ function AdminOmsReturnSummary({ omsReturn }: { omsReturn: OmsReturn }) {
 
   const stageCtaLabel =
     adminStageAction === 'approve'
-      ? 'Approve'
+      ? tr('Approve', 'موافقة')
       : adminStageAction === 'complete_receiving'
-        ? 'Mark Receiving as Complete'
+        ? tr('Mark Receiving as Complete', 'تعليم الاستلام كمكتمل')
         : adminStageAction === 'complete_putaway'
-          ? 'Mark Putaway as Complete'
+          ? tr('Mark Putaway as Complete', 'تعليم التخزين كمكتمل')
           : null;
 
   const statusDisplayLabel =
     isWaitingApproval
       ? planReady
-        ? 'Waiting for Approval'
-        : 'Plan incomplete'
+        ? tr('Waiting for Approval', 'بانتظار الموافقة')
+        : tr('Plan incomplete', 'الخطة غير مكتملة')
       : adminStageAction === 'complete_receiving'
-        ? 'Waiting for Receiving'
+        ? tr('Waiting for Receiving', 'بانتظار الاستلام')
         : adminStageAction === 'complete_putaway'
-          ? 'Waiting for Putaway'
+          ? tr('Waiting for Putaway', 'بانتظار التخزين')
           : null;
 
   const whByProduct = useMemo(() => {
@@ -212,15 +214,11 @@ function AdminOmsReturnSummary({ omsReturn }: { omsReturn: OmsReturn }) {
   }, [omsReturn.warehouseReturn?.lines]);
 
   return (
-    <div className="space-y-5 animate-enter">
-      <Link
-        to="/oms/returns"
-        className="inline-flex items-center gap-1.5 text-sm font-medium text-text-muted hover:text-text-strong"
-      >
-        ← All OMS returns
-      </Link>
+    <Page>
+      <Link to="/oms/returns" className="ed-back">
+        <Icon name="chevron-left" />{tr('All OMS returns', 'جميع مرتجعات OMS')}</Link>
 
-      {omsReturn.notes?.includes('Rollback executed') && (
+      {omsReturn.notes?.includes(tr('Rollback executed', 'تم تنفيذ التراجع')) && (
         <Alert
           variant="warning"
           title={isArabic ? 'تم التراجع عن المرتجع وعكس المخزون' : 'Return Rolled Back'}
@@ -229,32 +227,27 @@ function AdminOmsReturnSummary({ omsReturn }: { omsReturn: OmsReturn }) {
         </Alert>
       )}
 
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <div className="flex flex-wrap items-center gap-2">
-            <h1 className="text-xl font-semibold text-text-strong font-mono">
-              {omsReturn.returnNumber || omsReturn.id}
-            </h1>
+      <PageHead
+        title={
+          <span className="flex flex-wrap items-center gap-2">
+            <span className="font-mono">{omsReturn.returnNumber || omsReturn.id}</span>
             <Badge tone={RETURN_STATUS_TONE[omsReturn.status] || 'neutral'} size="sm" dot>
               {getReturnStatusDisplay(omsReturn.status, isArabic)}
             </Badge>
-            {statusDisplayLabel ? (
-              <span className="rounded-full bg-status-warning-bg px-2.5 py-0.5 text-xs font-medium text-status-warning-fg">
-                {statusDisplayLabel}
-              </span>
-            ) : null}
-          </div>
-          <p className="mt-1 text-sm text-text-muted">
-            {isAdminMode
-              ? 'Complete the plan, then approve, receive, and put away each stage separately.'
-              : 'Review the return and warehouse plan.'}
-          </p>
-        </div>
-        <div className="flex flex-wrap gap-2">
+            {statusDisplayLabel ? <StatusPill tone="warning">{statusDisplayLabel}</StatusPill> : null}
+          </span>
+        }
+        subtitle={
+          isAdminMode
+            ? tr('Complete the plan, then approve, receive, and put away each stage separately.', 'أكمل الخطة ثم وافق واستلم وخزّن كل مرحلة على حدة.')
+            : tr('Review the return and warehouse plan.', 'راجع المرتجع وخطة المستودع.')
+        }
+        actions={
+          <div className="flex flex-wrap justify-end gap-2">
           {isPlannable ? (
             <Link
               to={`/oms/returns/${omsReturn.id}/edit`}
-              className="inline-flex h-[34px] items-center rounded-lg border border-border bg-surface-card px-3 text-sm font-medium text-text-strong hover:bg-surface-sunken"
+              className="ed-btn"
             >
               {planReady
                 ? isArabic ? 'تعديل الخطة' : 'Edit plan'
@@ -279,9 +272,8 @@ function AdminOmsReturnSummary({ omsReturn }: { omsReturn: OmsReturn }) {
               size="md"
               loading={confirmReturnMut.isPending}
               onClick={() => confirmReturnMut.mutate()}
-              className="bg-emerald-600 hover:bg-emerald-700 text-white"
             >
-              <i className="fa-solid fa-check me-1.5" aria-hidden="true" />
+              <Icon name="check" />
               {isArabic ? 'تأكيد واستلام المرتجع' : 'Confirm & Restock Return'}
             </Button>
           ) : null}
@@ -302,26 +294,25 @@ function AdminOmsReturnSummary({ omsReturn }: { omsReturn: OmsReturn }) {
                 type="button"
                 variant="secondary"
                 size="md"
-                className="border-blue-400 text-blue-700 hover:bg-blue-50 dark:border-blue-800 dark:text-blue-300 dark:hover:bg-blue-950/40"
                 onClick={() => setRollbackTarget('out_for_delivery')}
               >
-                <i className="fa-solid fa-truck-fast me-1.5" aria-hidden="true" />
+                <Icon name="truck" />
                 {isArabic ? 'إعادة الإرسال مع الناقل الأصلي' : 'Rollback to Out for Delivery'}
               </Button>
               <Button
                 type="button"
                 variant="secondary"
                 size="md"
-                className="border-indigo-400 text-indigo-700 hover:bg-indigo-50 dark:border-indigo-800 dark:text-indigo-300 dark:hover:bg-indigo-950/40"
                 onClick={() => setRollbackTarget('ready_to_ship')}
               >
-                <i className="fa-solid fa-box-archive me-1.5" aria-hidden="true" />
+                <Icon name="rotate-ccw" />
                 {isArabic ? 'إعادة لتجهيز الشحن' : 'Rollback to Ready to Ship'}
               </Button>
             </>
           ) : null}
-        </div>
-      </div>
+          </div>
+        }
+      />
 
       {isPlannable && !planReady ? (
         <Alert variant="info" title={isArabic ? 'خطة المستودع الافتراضية' : 'Default Warehouse Plan'}>
@@ -333,11 +324,11 @@ function AdminOmsReturnSummary({ omsReturn }: { omsReturn: OmsReturn }) {
 
       <Card padding="none">
         <Card.Header>
-          <Card.Title>Return details</Card.Title>
+          <Card.Title>{tr('Return details', 'تفاصيل المرتجع')}</Card.Title>
         </Card.Header>
         <Card.Body>
           <dl className="grid grid-cols-1 gap-x-6 gap-y-3 sm:grid-cols-2">
-            <DetailRow label="Return #" value={omsReturn.returnNumber || omsReturn.id} />
+            <DetailRow label={tr('Return #', 'رقم المرتجع')} value={omsReturn.returnNumber || omsReturn.id} />
             <DetailRow
               label={isArabic ? 'الحالة' : 'Status'}
               value={
@@ -347,7 +338,7 @@ function AdminOmsReturnSummary({ omsReturn }: { omsReturn: OmsReturn }) {
               }
             />
             <DetailRow
-              label="OMS order"
+              label={tr('OMS order', 'طلب OMS')}
               value={
                 omsReturn.omsOrder ? (
                   <Link
@@ -361,18 +352,18 @@ function AdminOmsReturnSummary({ omsReturn }: { omsReturn: OmsReturn }) {
                 )
               }
             />
-            <DetailRow label="Client" value={omsReturn.company?.name ?? '—'} />
-            <DetailRow label="Execution" value={mode === 'admin' ? 'Admin' : 'Workers'} />
-            <DetailRow label="Created" value={formatDateTime(omsReturn.createdAt)} />
+            <DetailRow label={tr('Client', 'العميل')} value={omsReturn.company?.name ?? '—'} />
+            <DetailRow label={tr('Execution', 'التنفيذ')} value={mode === 'admin' ? tr('Admin', 'المسؤول') : tr('Workers', 'العمال')} />
+            <DetailRow label={tr('Created', 'تاريخ الإنشاء')} value={formatDateTime(omsReturn.createdAt)} />
             {omsReturn.approvedAt ? (
-              <DetailRow label="Approved" value={formatDateTime(omsReturn.approvedAt)} />
+              <DetailRow label={tr('Approved', 'تاريخ الموافقة')} value={formatDateTime(omsReturn.approvedAt)} />
             ) : null}
             {omsReturn.completedAt ? (
-              <DetailRow label="Completed" value={formatDateTime(omsReturn.completedAt)} />
+              <DetailRow label={tr('Completed', 'تاريخ الاكتمال')} value={formatDateTime(omsReturn.completedAt)} />
             ) : null}
             {omsReturn.warehouseReturn ? (
               <DetailRow
-                label="Warehouse return"
+                label={tr('Warehouse return', 'مرتجع المستودع')}
                 value={
                   <Link
                     to={`/returns/${omsReturn.warehouseReturn.id}`}
@@ -384,13 +375,13 @@ function AdminOmsReturnSummary({ omsReturn }: { omsReturn: OmsReturn }) {
               />
             ) : null}
             <DetailRow
-              label="Reason"
+              label={tr('Reason', 'السبب')}
               value={omsReturn.reason?.trim() || '—'}
               className="sm:col-span-2"
               preWrap
             />
             <DetailRow
-              label="Notes"
+              label={tr('Notes', 'ملاحظات')}
               value={omsReturn.notes?.trim() || '—'}
               className="sm:col-span-2"
               preWrap
@@ -402,12 +393,12 @@ function AdminOmsReturnSummary({ omsReturn }: { omsReturn: OmsReturn }) {
       {plan ? (
         <Card padding="none">
           <Card.Header>
-            <Card.Title>Warehouse plan</Card.Title>
+            <Card.Title>{tr('Warehouse plan', 'خطة المستودع')}</Card.Title>
           </Card.Header>
           <Card.Body>
             <dl className="grid grid-cols-1 gap-x-6 gap-y-3 sm:grid-cols-2">
               <DetailRow
-                label="Receiving area"
+                label={tr('Receiving area', 'منطقة الاستلام')}
                 value={
                   plan.receivingDockId
                     ? locationLabel(plan.receivingDockId, locationById)
@@ -415,7 +406,7 @@ function AdminOmsReturnSummary({ omsReturn }: { omsReturn: OmsReturn }) {
                 }
               />
               <DetailRow
-                label="Plan updated"
+                label={tr('Plan updated', 'تحديث الخطة')}
                 value={plan.planUpdatedAt ? formatDateTime(plan.planUpdatedAt) : '—'}
               />
             </dl>
@@ -424,8 +415,7 @@ function AdminOmsReturnSummary({ omsReturn }: { omsReturn: OmsReturn }) {
                 <div key={line.productId} className="text-sm">
                   <div className="font-medium text-text-strong">
                     {omsReturn.lines.find((l) => l.productId === line.productId)?.product
-                      ?.sku ?? line.productId}{' '}
-                    · qty {fmtQty(line.expectedQty)}
+                      ?.sku ?? line.productId}{' '}{tr('· qty ', '· الكمية ')}{fmtQty(line.expectedQty)}
                   </div>
                   <ul className="mt-1 list-inside list-disc text-text-muted">
                     {(line.putaway ?? []).map((p) => (
@@ -443,32 +433,32 @@ function AdminOmsReturnSummary({ omsReturn }: { omsReturn: OmsReturn }) {
 
       <Card padding="none" className="overflow-hidden">
         <Card.Header>
-          <Card.Title>Line items</Card.Title>
+          <Card.Title>{tr('Line items', 'بنود المرتجع')}</Card.Title>
           <span className="text-xs font-medium text-text-muted">
-            {omsReturn.lines.length} {omsReturn.lines.length === 1 ? 'item' : 'items'}
+            {omsReturn.lines.length} {omsReturn.lines.length === 1 ? tr('item', 'عنصر') : tr('items', 'عناصر')}
           </span>
         </Card.Header>
         <div className="overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead className="bg-surface-card-muted text-xs uppercase text-text-muted font-semibold">
+          <table className="ed-table">
+            <thead>
               <tr>
-                <th className="px-4 py-2.5 text-left">#</th>
-                <th className="px-4 py-2.5 text-left">Image</th>
-                <th className="px-4 py-2.5 text-left">Product</th>
-                <th className="px-4 py-2.5 text-left">SKU</th>
-                <th className="px-4 py-2.5 text-right">Return qty</th>
-                <th className="px-4 py-2.5 text-right">Received</th>
-                <th className="px-4 py-2.5 text-right">Put away</th>
+                <th>#</th>
+                <th>{tr('Image', 'الصورة')}</th>
+                <th>{tr('Product', 'المنتج')}</th>
+                <th>{tr('SKU', 'رمز SKU')}</th>
+                <th className="ed-right ed-num">{tr('Return qty', 'كمية المرتجع')}</th>
+                <th className="ed-right ed-num">{tr('Received', 'المستلم')}</th>
+                <th className="ed-right ed-num">{tr('Put away', 'المخزَّن')}</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-border-subtle">
+            <tbody>
               {omsReturn.lines.map((line) => {
                 const imageSrc = productImageSrc(line.product?.imagePath);
                 const wh = whByProduct.get(line.productId);
                 return (
                   <tr key={line.id}>
-                    <td className="px-4 py-2.5 text-text-muted">{line.lineNumber}</td>
-                    <td className="px-4 py-2.5">
+                    <td className="text-text-muted">{line.lineNumber}</td>
+                    <td>
                       {imageSrc ? (
                         <img
                           src={imageSrc}
@@ -481,17 +471,17 @@ function AdminOmsReturnSummary({ omsReturn }: { omsReturn: OmsReturn }) {
                         </div>
                       )}
                     </td>
-                    <td className="px-4 py-2.5 font-medium text-text-strong">
+                    <td>
                       {line.product?.name ?? '—'}
                     </td>
-                    <td className="px-4 py-2.5 font-mono text-xs text-text-muted">
+                    <td className="font-mono text-text-muted">
                       {line.product?.sku ?? '—'}
                     </td>
-                    <td className="px-4 py-2.5 text-right font-mono">{fmtQty(line.quantity)}</td>
-                    <td className="px-4 py-2.5 text-right font-mono">
+                    <td className="ed-right ed-num font-mono">{fmtQty(line.quantity)}</td>
+                    <td className="ed-right ed-num font-mono">
                       {wh ? fmtQty(wh.received) : '—'}
                     </td>
-                    <td className="px-4 py-2.5 text-right font-mono">
+                    <td className="ed-right ed-num font-mono">
                       {wh ? fmtQty(wh.posted) : '—'}
                     </td>
                   </tr>
@@ -503,10 +493,7 @@ function AdminOmsReturnSummary({ omsReturn }: { omsReturn: OmsReturn }) {
       </Card>
 
       {isAdminMode ? (
-        <p className="text-xs text-text-muted">
-          Approve starts receiving only. Mark receiving complete, then mark putaway complete —
-          each stage separately. Putaway restocks inventory to the planned locations.
-        </p>
+        <p className="text-xs text-text-muted">{tr('Approve starts receiving only. Mark receiving complete, then mark putaway complete — each stage separately. Putaway restocks inventory to the planned locations.', 'الموافقة تبدأ الاستلام فقط. علّم الاستلام كمكتمل ثم التخزين كمكتمل — كل مرحلة على حدة. التخزين يعيد المخزون إلى المواقع المخططة.')}</p>
       ) : null}
 
       <Modal
@@ -536,13 +523,13 @@ function AdminOmsReturnSummary({ omsReturn }: { omsReturn: OmsReturn }) {
               : `The received quantities for return (${omsReturn.returnNumber || omsReturn.id}) will be deducted from the Returns location with a compensating ledger entry, and the order (${omsReturn.omsOrder?.orderNumber ?? omsReturn.omsOrderId}) will return to the shipping workflow.`}
           </Alert>
           {rollbackTarget === 'out_for_delivery' ? (
-            <div className="rounded-lg border border-blue-200 bg-blue-50/70 p-3 text-xs text-blue-900 dark:border-blue-800 dark:bg-blue-950/30 dark:text-blue-200">
+            <div className="rounded-lg border border-status-info-border bg-status-info-bg p-3 text-xs text-status-info-fg">
               {isArabic
                 ? 'الخيار (أ): سيتم إنشاء طلب إعادة شحن فوري مع الناقل الأصلي عبر الـ API. لن يتم تحويل حالة الطلب إلى "خارج للتسليم" إلا بعد تأكيد قبول الناقل للشحنة بنجاح.'
                 : 'Option A: An immediate reshipment will be submitted to the original carrier via API. The order will NOT advance to Out for Delivery unless the carrier API confirms acceptance.'}
             </div>
           ) : (
-            <div className="rounded-lg border border-indigo-200 bg-indigo-50/70 p-3 text-xs text-indigo-900 dark:border-indigo-800 dark:bg-indigo-950/30 dark:text-indigo-200">
+            <div className="rounded-lg border border-status-info-border bg-status-info-bg p-3 text-xs text-status-info-fg">
               {isArabic
                 ? 'الخيار (ب): سيعود الطلب إلى "جاهز للشحن" في مرحلة "تفاصيل الشحن". لن يتم إرسال أي شحنة للناقل تلقائياً، مما يتيح لك مراجعة وتعديل البيانات واختيار شركة شحن أخرى.'
                 : 'Option B: The order will return to Ready to Ship / Shipping Details. No shipment is created automatically, allowing you to review details and select another carrier.'}
@@ -558,18 +545,17 @@ function AdminOmsReturnSummary({ omsReturn }: { omsReturn: OmsReturn }) {
               {isArabic ? 'إلغاء' : 'Cancel'}
             </Button>
             <Button
-              variant="primary"
-              className="bg-rose-600 hover:bg-rose-700 text-white"
+              variant="danger"
               loading={rollbackMut.isPending}
               onClick={() => rollbackTarget && rollbackMut.mutate(rollbackTarget)}
             >
-              <i className="fa-solid fa-rotate-left mr-1.5" aria-hidden />
+              <Icon name="rotate-ccw" />
               {isArabic ? 'تأكيد التراجع وعكس المخزون' : 'Confirm Rollback'}
             </Button>
           </div>
         </div>
       </Modal>
-    </div>
+    </Page>
   );
 }
 
@@ -595,7 +581,7 @@ export function OmsReturnDetailPage() {
   if (query.isError || !query.data) {
     return (
       <div className="animate-enter">
-        <Alert variant="error" title="Failed to load OMS return." />
+        <Alert variant="error" title={tr('Failed to load OMS return.', 'تعذر تحميل مرتجع OMS.')} />
       </div>
     );
   }

@@ -1,4 +1,5 @@
 import type { ReactElement } from 'react';
+import { isArabicUi } from '../../lib/ui-text';
 
 /**
  * M1-07 (D-131): the notices of the admin order form. The reasons come from the API (`editRules`), so the
@@ -6,7 +7,7 @@ import type { ReactElement } from 'react';
  */
 
 /** Products and quantities are locked: say why (the server's reason), never a silent disabled field. */
-export function LinesLockedNotice({ reason, isArabic = false }: { reason: string | null; isArabic?: boolean }): ReactElement {
+export function LinesLockedNotice({ reason, isArabic = isArabicUi() }: { reason: string | null; isArabic?: boolean }): ReactElement {
   return (
     <div
       role="status"
@@ -22,12 +23,12 @@ export function LinesLockedNotice({ reason, isArabic = false }: { reason: string
 }
 
 /** D-131.2: the COD amount was typed by hand, so a product change keeps it. Shown before and after saving. */
-export function CodKeptNotice({ isArabic = false }: { isArabic?: boolean }): ReactElement {
+export function CodKeptNotice({ isArabic = isArabicUi() }: { isArabic?: boolean }): ReactElement {
   return (
     <div
       role="alert"
       data-testid="cod-kept-warning"
-      className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-950"
+      className="rounded-lg border border-status-warning-border bg-status-warning-bg px-3 py-2 text-sm text-status-warning-fg"
     >
       <p className="font-medium">
         {isArabic

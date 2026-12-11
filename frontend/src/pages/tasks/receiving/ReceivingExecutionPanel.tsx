@@ -916,7 +916,7 @@ function ReceivingLineActionsMenu({
   const menuBtn = (label: string, onClick: () => void, className = '') => (
     <button
       type="button"
-      className={`block w-full px-3 py-2 text-left text-sm text-text-body transition hover:bg-surface-hover ${className}`}
+      className={`block w-full px-3 py-2 text-start text-sm text-text-body transition hover:bg-surface-hover ${className}`}
       data-receiving-line-action-menu-button="true"
       onClick={onClick}
     >

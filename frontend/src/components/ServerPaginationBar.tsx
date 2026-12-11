@@ -1,4 +1,5 @@
 import type { ServerPagination } from '../hooks/useServerPagination';
+import { tr } from '../lib/ui-text';
 
 type Props = {
   pagination: ServerPagination;
@@ -26,20 +27,20 @@ export function ServerPaginationBar({ pagination, loading, labels, className = '
     >
       <div className="flex flex-wrap items-center gap-2 text-sm text-text-body">
         <select
-          aria-label={labels?.rowsPerPageAria ?? 'Rows per page'}
+          aria-label={labels?.rowsPerPageAria ?? tr('Rows per page', 'عدد الصفوف')}
           className="rounded-md border border-border bg-surface-panel px-2 py-1 text-sm text-text-body outline-none transition focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20"
           value={pageSize}
           onChange={(e) => onPageSizeChange(Number(e.target.value))}
         >
           {pageSizeOptions.map((n) => (
             <option key={n} value={n}>
-              {n} {labels?.rowsSuffix ?? 'rows'}
+              {n} {labels?.rowsSuffix ?? tr('rows', 'صف')}
             </option>
           ))}
         </select>
         <span className="text-xs text-text-muted">
-          {startDisplay}-{endDisplay} {labels?.ofWord ?? 'of'} {total}{' '}
-          {labels?.resultsSuffix ?? 'results'}
+          {startDisplay}-{endDisplay} {labels?.ofWord ?? tr('of', 'من')} {total}{' '}
+          {labels?.resultsSuffix ?? tr('results', 'نتيجة')}
         </span>
       </div>
       <div className="flex w-full items-center justify-end gap-2 sm:w-auto">
@@ -49,7 +50,7 @@ export function ServerPaginationBar({ pagination, loading, labels, className = '
           onClick={() => onPageChange(Math.max(1, page - 1))}
           disabled={page <= 1 || loading || total === 0}
         >
-          {labels?.previous ?? 'Previous'}
+          {labels?.previous ?? tr('Previous', 'السابق')}
         </button>
         <button
           type="button"
@@ -57,7 +58,7 @@ export function ServerPaginationBar({ pagination, loading, labels, className = '
           onClick={() => onPageChange(Math.min(totalPages, page + 1))}
           disabled={page >= totalPages || loading || total === 0}
         >
-          {labels?.next ?? 'Next'}
+          {labels?.next ?? tr('Next', 'التالي')}
         </button>
       </div>
     </div>

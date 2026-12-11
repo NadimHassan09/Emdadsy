@@ -13,6 +13,7 @@ import {
 import { Button } from '../Button';
 import { Modal } from '../Modal';
 import { useToast } from '../ToastProvider';
+import { isArabicUi } from '../../lib/ui-text';
 
 type Props = { orderId: string; isArabic?: boolean };
 
@@ -20,7 +21,7 @@ type Props = { orderId: string; isArabic?: boolean };
  * Milestone 6 (D-016, D-023): carrier events received for this order with their classification,
  * the "Stop carrier updates" switch (super_admin, wh_manager) and staff flags.
  */
-export function OmsCarrierEventsPanel({ orderId, isArabic = false }: Props) {
+export function OmsCarrierEventsPanel({ orderId, isArabic = isArabicUi() }: Props) {
   const t = (en: string, ar: string) => (isArabic ? ar : en);
   const qc = useQueryClient();
   const toast = useToast();
@@ -84,7 +85,7 @@ export function OmsCarrierEventsPanel({ orderId, isArabic = false }: Props) {
               <span
                 data-testid="carrier-updates-state"
                 className={`rounded border px-2 py-0.5 text-xs font-medium ${
-                  updates.enabled ? 'border-emerald-200 bg-emerald-50 text-emerald-800' : 'border-red-200 bg-red-50 text-red-800'
+                  updates.enabled ? 'border-status-success-border bg-status-success-bg text-status-success-fg' : 'border-status-error-border bg-status-error-bg text-status-error-fg'
                 }`}
               >
                 {updates.enabled ? t('Carrier updates: on', 'تحديثات شركة الشحن: تعمل') : t('Carrier updates: stopped', 'تحديثات شركة الشحن: متوقفة')}
@@ -108,13 +109,13 @@ export function OmsCarrierEventsPanel({ orderId, isArabic = false }: Props) {
       <Card.Body>
         {q.isLoading ? <p className="text-sm text-text-muted">{t('Loading carrier events…', 'جارٍ تحميل أحداث شركة الشحن…')}</p> : null}
         {q.isError ? (
-          <p role="alert" className="text-sm text-red-700">
+          <p role="alert" className="text-sm text-status-error-fg">
             {(q.error as Error).message}
           </p>
         ) : null}
 
         {updates && !updates.enabled ? (
-          <div data-testid="carrier-updates-stopped" className="mb-3 rounded border border-red-200 bg-red-50 p-3 text-sm text-red-900">
+          <div data-testid="carrier-updates-stopped" className="mb-3 rounded border border-status-error-border bg-status-error-bg p-3 text-sm text-status-error-fg">
             <p className="font-medium">
               {updates.automatic
                 ? t('Carrier updates were stopped automatically.', 'أُوقفت تحديثات شركة الشحن تلقائياً.')
@@ -132,7 +133,7 @@ export function OmsCarrierEventsPanel({ orderId, isArabic = false }: Props) {
         ) : null}
 
         {data && data.openFlags > 0 ? (
-          <div role="alert" data-testid="carrier-flags-banner" className="mb-3 rounded border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
+          <div role="alert" data-testid="carrier-flags-banner" className="mb-3 rounded border border-status-warning-border bg-status-warning-bg p-3 text-sm text-status-warning-fg">
             {t(
               `${data.openFlags} carrier event(s) need a decision. Nothing was changed automatically.`,
               `${data.openFlags} من أحداث شركة الشحن تحتاج قراراً. لم يتغير شيء تلقائياً.`,
@@ -253,7 +254,7 @@ export function OmsCarrierEventsPanel({ orderId, isArabic = false }: Props) {
                 />
               </label>
               {!reasonOk && reason.length > 0 ? (
-                <p className="text-red-700">{t(`Write at least ${CARRIER_UPDATES_REASON_MIN} characters.`, `اكتب ${CARRIER_UPDATES_REASON_MIN} أحرف على الأقل.`)}</p>
+                <p className="text-status-error-fg">{t(`Write at least ${CARRIER_UPDATES_REASON_MIN} characters.`, `اكتب ${CARRIER_UPDATES_REASON_MIN} أحرف على الأقل.`)}</p>
               ) : null}
             </>
           ) : (

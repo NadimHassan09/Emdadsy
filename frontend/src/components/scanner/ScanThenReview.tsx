@@ -4,6 +4,7 @@ import { addToReview, type ApplyOutcome, type LookupOutcome, type ReviewEntry } 
 import { Button } from '../Button';
 import { Modal } from '../Modal';
 import { OmsOrderScanSearchModal, type OmsScanResult } from '../oms/OmsOrderScanSearchModal';
+import { isArabicUi } from '../../lib/ui-text';
 
 type Phase = 'scan' | 'review' | 'applying' | 'done';
 
@@ -34,7 +35,7 @@ interface ScanThenReviewProps<P> {
 export function ScanThenReview<P>({
   open,
   onClose,
-  isArabic = false,
+  isArabic = isArabicUi(),
   title,
   hint,
   submitLabel,
@@ -259,7 +260,7 @@ export function ScanThenReview<P>({
 }
 
 function RowState({
-  isArabic,
+  isArabic = isArabicUi(),
   result,
   applying,
   noChange,

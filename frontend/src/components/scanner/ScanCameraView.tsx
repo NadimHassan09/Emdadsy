@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 
 import { Button } from '../Button';
 import type { useBarcodeCamera } from '../../hooks/useBarcodeCamera';
+import { isArabicUi } from '../../lib/ui-text';
 
 type Camera = ReturnType<typeof useBarcodeCamera>;
 
@@ -11,7 +12,7 @@ type Camera = ReturnType<typeof useBarcodeCamera>;
  */
 export function ScanCameraView({
   camera,
-  isArabic = false,
+  isArabic = isArabicUi(),
   overlay,
   guide = 'qr',
 }: {

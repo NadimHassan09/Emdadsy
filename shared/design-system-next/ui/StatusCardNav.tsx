@@ -88,7 +88,7 @@ export function StatusCardNav({
   items,
   value,
   onChange,
-  isArabic = false,
+  isArabic = typeof document !== 'undefined' && document.documentElement.dir === 'rtl',
   title,
   ariaLabel,
   className = '',

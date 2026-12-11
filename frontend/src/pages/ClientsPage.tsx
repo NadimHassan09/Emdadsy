@@ -2,7 +2,8 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { FormEvent, useEffect, useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 
-import { Alert, Card } from '@ds';
+import { Alert } from '@ds';
+import { FilterBar, RowMenu } from '@ds5';
 
 import {
   CompaniesApi,
@@ -12,7 +13,6 @@ import {
   type UpdateCompanyPayload,
 } from '../api/companies';
 import { AdminListPageShell } from '../components/AdminListPageShell';
-import { AnchoredDropdown } from '../components/AnchoredDropdown';
 import { Button } from '../components/Button';
 import { CustomerLifecycleModal } from '../components/clients/CustomerLifecycleModal';
 import { DataTable, type Column } from '../components/DataTable';
@@ -116,7 +116,6 @@ export function ClientsPage() {
   const [createOpen, setCreateOpen] = useState(() => searchParams.get('create') === '1');
   const [editRow, setEditRow] = useState<CompanyListRow | null>(null);
   const [lifecycleRow, setLifecycleRow] = useState<CompanyListRow | null>(null);
-  const [openActionId, setOpenActionId] = useState<string | null>(null);
   const [createForm, setCreateForm] = useState<Omit<CreateCompanyPayload, 'plan'>>(emptyCreate);
   // FIN-0061: the plan is part of company creation.
   const [planForm, setPlanForm] = useState<PlanForm>(emptyPlanForm);
@@ -145,23 +144,6 @@ export function ClientsPage() {
     applyPatch({ search: debouncedSearch });
   }, [debouncedSearch, appliedFilters.search, applyPatch]);
 
-  useEffect(() => {
-    if (!openActionId) return;
-    const onPointerDown = (ev: PointerEvent) => {
-      const target = ev.target as Element | null;
-      if (!target) return;
-      if (
-        target.closest('[data-client-action-trigger="true"]') ||
-        target.closest('[data-client-action-menu-button="true"]')
-      ) {
-        return;
-      }
-      setOpenActionId(null);
-    };
-    window.addEventListener('pointerdown', onPointerDown);
-    return () => window.removeEventListener('pointerdown', onPointerDown);
-  }, [openActionId]);
-
   const companiesKey = QK.companies;
 
   const { data: rows = [], isLoading, error } = useQuery({
@@ -187,7 +169,6 @@ export function ClientsPage() {
       setPlanErrors({});
       setCreateLogoFile(null);
       setCreateErrors({});
-      setOpenActionId(null);
       invalidate();
     },
     onError: (err: Error) => toast.error(err.message),
@@ -201,7 +182,6 @@ export function ClientsPage() {
       setEditRow(null);
       setEditForm({});
       setEditErrors({});
-      setOpenActionId(null);
       invalidate();
     },
     onError: (err: Error) => toast.error(err.message),
@@ -363,59 +343,28 @@ export function ClientsPage() {
         accessor: (r) => {
           const busy = updateMut.isPending || createMut.isPending;
           return (
-            <div className="inline-flex" onClick={(e) => e.stopPropagation()}>
-              <AnchoredDropdown
-                open={openActionId === r.id}
-                align="end"
-                menuRootProps={{ 'data-client-action-menu': 'true' }}
-                trigger={
-                  <button
-                    type="button"
-                    className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-border text-text-body transition hover:bg-surface-card-muted"
-                    disabled={busy}
-                    data-client-action-trigger="true"
-                    onClick={() => setOpenActionId((cur) => (cur === r.id ? null : r.id))}
-                    aria-label="Open actions"
-                    aria-expanded={openActionId === r.id}
-                    aria-haspopup="menu"
-                  >
-                    <svg viewBox="0 0 20 20" className="h-4 w-4" fill="currentColor" aria-hidden>
-                      <path d="M4 10a1.5 1.5 0 1 1 3 0 1.5 1.5 0 0 1-3 0Zm4.5 0a1.5 1.5 0 1 1 3.001 0A1.5 1.5 0 0 1 8.5 10ZM13 10a1.5 1.5 0 1 1 3.001 0A1.5 1.5 0 0 1 13 10Z" />
-                    </svg>
-                  </button>
-                }
-              >
-                <button
-                  type="button"
-                  className="block w-full px-3 py-2 text-left text-sm text-text-body transition hover:bg-surface-card-muted"
-                  data-client-action-menu-button="true"
-                  onClick={() => {
-                    setOpenActionId(null);
-                    openEdit(r);
-                  }}
-                >
-                  {t('Edit', 'تعديل')}
-                </button>
-                {r.status !== 'purged' ? (
-                  <button
-                    type="button"
-                    className="block w-full px-3 py-2 text-left text-sm text-text-body transition hover:bg-surface-card-muted"
-                    data-client-action-menu-button="true"
-                    onClick={() => {
-                      setOpenActionId(null);
-                      setLifecycleRow(r);
-                    }}
-                  >
-                    {t('Manage account status', 'إدارة حالة الحساب')}
-                  </button>
-                ) : null}
-              </AnchoredDropdown>
-            </div>
+            <RowMenu
+              label="Open actions"
+              items={[
+                { key: 'edit', icon: 'pencil', label: t('Edit', 'تعديل'), disabled: busy, onClick: () => openEdit(r) },
+                ...(r.status !== 'purged'
+                  ? [
+                      {
+                        key: 'lifecycle',
+                        icon: 'settings' as const,
+                        label: t('Manage account status', 'إدارة حالة الحساب'),
+                        disabled: busy,
+                        onClick: () => setLifecycleRow(r),
+                      },
+                    ]
+                  : []),
+              ]}
+            />
           );
         },
       },
     ],
-    [updateMut.isPending, createMut.isPending, openActionId, isArabic],
+    [updateMut.isPending, createMut.isPending, isArabic],
   );
 
   const errMsg = error instanceof Error ? error.message : null;
@@ -452,23 +401,22 @@ export function ClientsPage() {
     >
       {errMsg ? <Alert variant="error" title={errMsg} className="mb-4" /> : null}
 
-      <Card padding="md">
-        <div className="relative w-full">
-          <i
-            className="fa-solid fa-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-xs text-text-faint"
-            aria-hidden
-          />
-          <input
-            value={draftFilters.search}
-            onChange={(e) => setDraft({ search: e.target.value })}
-            placeholder={t(
-              'Search name, email, phone, city…',
-              'ابحث بالاسم أو البريد أو الهاتف أو المدينة…',
-            )}
-            className="input-premium w-full rounded-lg border border-border-strong bg-surface-sunken py-2 pl-9 pr-4 text-sm text-text-strong placeholder:text-text-faint"
-          />
-        </div>
-      </Card>
+      <FilterBar
+        search={{
+          value: draftFilters.search,
+          onChange: (v) => setDraft({ search: v }),
+          placeholder: t('Search name, email, phone, city…', 'ابحث بالاسم أو البريد أو الهاتف أو المدينة…'),
+          label: t('Search', 'بحث'),
+        }}
+        chips={
+          appliedFilters.search.trim()
+            ? [{ key: 'search', label: t('Search', 'بحث'), value: appliedFilters.search.trim(), onRemove: () => applyPatch({ search: '' }) }]
+            : []
+        }
+        resetLabel={t('Reset filters', 'إعادة تعيين الفلاتر')}
+        onResetAll={() => applyPatch({ search: '' })}
+        removeLabel={(l) => t(`Remove ${l} filter`, `إزالة فلتر ${l}`)}
+      />
 
       <DataTable
         columns={columns}

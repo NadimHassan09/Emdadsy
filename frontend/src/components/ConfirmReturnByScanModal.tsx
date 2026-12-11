@@ -9,6 +9,7 @@ import { Button } from './Button';
 import { Modal } from './Modal';
 import { ScanCameraView } from './scanner/ScanCameraView';
 import { ScanResultList } from './scanner/ScanResultList';
+import { isArabicUi } from '../lib/ui-text';
 
 // Audio feedback using Web Audio API (zero external assets needed)
 function playFeedbackSound(type: 'success' | 'warning' | 'error') {
@@ -94,7 +95,7 @@ interface ConfirmReturnByScanModalProps {
 export function ConfirmReturnByScanModal({
   open,
   onClose,
-  isArabic = false,
+  isArabic = isArabicUi(),
   onRefreshNeeded,
 }: ConfirmReturnByScanModalProps) {
   const t = (en: string, ar: string) => (isArabic ? ar : en);

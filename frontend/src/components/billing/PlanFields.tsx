@@ -10,6 +10,7 @@ import {
   type PlanOrderType,
   type RuleKey,
 } from '../../lib/billing-plan-form';
+import { isArabicUi } from '../../lib/ui-text';
 
 const TYPE_TITLE: Record<PlanOrderType, { en: string; ar: string }> = {
   inbound: { en: 'Inbound orders', ar: 'طلبات الوارد' },
@@ -31,7 +32,7 @@ type Props = {
  * FIN-0066: the redesigned plan form (company creation and plan edit). Subscription per cycle,
  * one fulfillment rule per order type and the COD % fee. No volume fees (D-022).
  */
-export function PlanFields({ value, errors, onChange, isArabic = false, disabled, idPrefix = 'plan' }: Props): ReactElement {
+export function PlanFields({ value, errors, onChange, isArabic = isArabicUi(), disabled, idPrefix = 'plan' }: Props): ReactElement {
   const t = (en: string, ar: string) => (isArabic ? ar : en);
   const setTop = (key: 'cycleLengthDays' | 'fixedSubscriptionFee' | 'codFeePercent', v: string) =>
     onChange({ ...value, [key]: v });

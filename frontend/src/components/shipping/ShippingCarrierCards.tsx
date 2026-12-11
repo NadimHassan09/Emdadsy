@@ -8,6 +8,7 @@ import type { ShippingCurrency } from './carrier-shipping-form';
 import { annotateQuotesForUi } from '../../lib/shipping-compare';
 import { formatEquivalents, formatMoney } from '../../lib/money';
 import { useManagedFxSnapshot } from '../../hooks/useManagedFxSnapshot';
+import { tr } from '../../lib/ui-text';
 
 function useQuoteAge(quotedAtMs: number | undefined): string | null {
   const [now, setNow] = useState(() => Date.now());
@@ -18,19 +19,19 @@ function useQuoteAge(quotedAtMs: number | undefined): string | null {
   }, [quotedAtMs]);
   if (!quotedAtMs) return null;
   const diffMs = now - quotedAtMs;
-  if (diffMs < 60_000) return 'just now';
+  if (diffMs < 60_000) return tr('just now', 'الآن');
   const mins = Math.floor(diffMs / 60_000);
-  return `${mins} min ago`;
+  return tr(`${mins} min ago`, `منذ ${mins} دقيقة`);
 }
 
 function etaLabel(quote: ShippingRateQuote): string {
   const min = quote.estimatedDeliveryMin;
   const max = quote.estimatedDeliveryMax;
   if (min != null && max != null && min !== max) {
-    return `${min} - ${max} days`;
+    return tr(`${min} - ${max} days`, `${min} - ${max} أيام`);
   }
   const n = max ?? min ?? 3;
-  return `${Math.max(1, n - 1)} - ${n + 1} days`;
+  return tr(`${Math.max(1, n - 1)} - ${n + 1} days`, `${Math.max(1, n - 1)} - ${n + 1} أيام`);
 }
 
 const NEAREST_HUB_LABEL = 'الأقرب إلى المشتري';
@@ -85,44 +86,38 @@ export function ShippingCarrierCards({
       {/* Header with Title and Subtitle */}
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border-subtle/70 pb-2.5">
         <div>
-          <div className="text-xs font-extrabold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
-            Shipping Companies
-          </div>
-          <p className="text-xs text-text-muted mt-0.5">
-            Available shipping options for your shipment (sorted by price - lowest first).
-          </p>
+          <div className="text-xs font-extrabold uppercase tracking-wider text-status-success-fg ">{tr('Shipping Companies', 'شركات الشحن')}</div>
+          <p className="text-xs text-text-muted mt-0.5">{tr('Available shipping options for your shipment (sorted by price - lowest first).', 'خيارات الشحن المتاحة لشحنتك (مرتبة حسب السعر - الأقل أولًا).')}</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {quoteAge && !loading ? (
-            <div className="inline-flex items-center gap-1.5 rounded-full bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 px-2.5 py-1 text-xs text-amber-700 dark:text-amber-300">
-              <i className="fa-regular fa-clock text-amber-500" aria-hidden="true" />
-              <span>Quoted {quoteAge}</span>
+            <div className="inline-flex items-center gap-1.5 rounded-full bg-status-warning-bg border border-status-warning-border px-2.5 py-1 text-xs text-status-warning-fg ">
+              <i className="fa-regular fa-clock text-status-warning-fg" aria-hidden="true" />
+              <span>{tr('Quoted ', 'وقت التسعير ')}{quoteAge}</span>
               {onRefresh ? (
                 <button
                   type="button"
                   onClick={onRefresh}
                   disabled={loading || disabled}
-                  className="ml-0.5 inline-flex items-center gap-1 rounded-md bg-amber-100 dark:bg-amber-900/50 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800 dark:text-amber-200 hover:bg-amber-200 dark:hover:bg-amber-800 disabled:opacity-50"
-                  title="Refresh carrier prices"
+                  className="ml-0.5 inline-flex items-center gap-1 rounded-md bg-status-warning-bg px-1.5 py-0.5 text-[10px] font-semibold text-status-warning-fg hover:bg-amber-200 disabled:opacity-50"
+                  title={tr('Refresh carrier prices', 'تحديث أسعار شركات الشحن')}
                 >
-                  <i className="fa-solid fa-rotate text-[9px]" aria-hidden="true" />
-                  Refresh
-                </button>
+                  <i className="fa-solid fa-rotate text-[9px]" aria-hidden="true" />{tr('Refresh', 'تحديث')}</button>
               ) : null}
             </div>
           ) : null}
-          <div className="inline-flex items-center gap-1.5 rounded-full bg-sky-50 dark:bg-sky-950/40 border border-sky-200 dark:border-sky-800 px-3 py-1 text-xs font-medium text-sky-700 dark:text-sky-300">
-            <i className="fa-solid fa-circle-info text-sky-500" aria-hidden="true" />
-            <span>Showing options from all connected providers</span>
+          <div className="inline-flex items-center gap-1.5 rounded-full bg-status-info-bg border border-status-info-border px-3 py-1 text-xs font-medium text-status-info-fg ">
+            <i className="fa-solid fa-circle-info text-status-info-fg" aria-hidden="true" />
+            <span>{tr('Showing options from all connected providers', 'عرض الخيارات من جميع المزوّدين المتصلين')}</span>
           </div>
         </div>
       </div>
 
       {/* Loading state */}
       {loading ? (
-        <div className="flex items-center gap-3 rounded-xl border border-sky-200 bg-sky-50 px-4 py-3 text-sm text-sky-800 dark:border-sky-800 dark:bg-sky-950/40 dark:text-sky-200">
-          <i className="fa-solid fa-spinner fa-spin text-lg text-sky-600 shrink-0" />
-          <span>Updating carrier availability and prices from connected providers…</span>
+        <div className="flex items-center gap-3 rounded-xl border border-status-info-border bg-status-info-bg px-4 py-3 text-sm text-status-info-fg ">
+          <i className="fa-solid fa-spinner fa-spin text-lg text-status-info-fg shrink-0" />
+          <span>{tr('Updating carrier availability and prices from connected providers…', 'جارٍ تحديث توفر شركات الشحن وأسعارها من المزوّدين المتصلين…')}</span>
         </div>
       ) : null}
 
@@ -136,15 +131,13 @@ export function ShippingCarrierCards({
       {/* Providers Loading */}
       {providersLoading ? (
         <div className="rounded-xl border border-border-subtle bg-surface-sunken px-4 py-4 text-sm text-text-body">
-          <p className="font-medium">Loading shipping companies…</p>
+          <p className="font-medium">{tr('Loading shipping companies…', 'جارٍ تحميل شركات الشحن…')}</p>
         </div>
       ) : null}
 
       {/* No Connected Providers */}
       {!providersLoading && providers.length === 0 ? (
-        <p className="rounded-xl border border-border-subtle bg-surface-sunken px-4 py-3 text-sm text-text-body">
-          No connected shipping companies. Connect one under Shipping Companies.
-        </p>
+        <p className="rounded-xl border border-border-subtle bg-surface-sunken px-4 py-3 text-sm text-text-body">{tr('No connected shipping companies. Connect one under Shipping Companies.', 'لا توجد شركات شحن متصلة. اربط إحداها من صفحة شركات الشحن.')}</p>
       ) : null}
 
       {/* 3-Column Grid of Carrier Quotes */}
@@ -168,7 +161,7 @@ export function ShippingCarrierCards({
                 onClick={() => !disabled && onSelect(quote.carrierId, quote.serviceId)}
                 className={`relative flex flex-col justify-between rounded-2xl border p-4 transition-all duration-150 cursor-pointer select-none ${
                   isSelected
-                    ? 'border-emerald-500 bg-emerald-50/20 shadow-sm ring-1 ring-emerald-500/30 dark:border-emerald-500 dark:bg-emerald-950/20'
+                    ? 'border-brand-500 bg-status-success-bg shadow-sm ring-1 ring-brand-500/30  '
                     : 'border-border-subtle bg-surface-card hover:border-border hover:shadow-sm'
                 } ${disabled ? 'cursor-not-allowed opacity-60' : ''}`}
               >
@@ -180,10 +173,10 @@ export function ShippingCarrierCards({
                         <img
                           src={quote.logoUrl}
                           alt={quote.serviceName}
-                          className="h-11 w-11 shrink-0 rounded-xl border border-border-subtle bg-white object-contain p-1 shadow-2xs"
+                          className="h-11 w-11 shrink-0 rounded-xl border border-border-subtle bg-surface-card object-contain p-1 shadow-2xs"
                         />
                       ) : (
-                        <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-border-subtle bg-surface-sunken text-emerald-600 dark:text-emerald-400">
+                        <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-border-subtle bg-surface-sunken text-status-success-fg ">
                           <i className="fa-solid fa-truck-fast text-lg" aria-hidden="true" />
                         </div>
                       )}
@@ -195,8 +188,8 @@ export function ShippingCarrierCards({
                           {quote.serviceName}
                         </h4>
                         <div className="mt-1 flex items-center gap-1.5 flex-wrap">
-                          <span className="text-[11px] text-text-muted">Provider:</span>
-                          <span className="inline-flex items-center rounded-md bg-sky-50 dark:bg-sky-950/50 border border-sky-200 dark:border-sky-800/80 px-1.5 py-0.5 text-[10px] font-semibold text-sky-700 dark:text-sky-300">
+                          <span className="text-[11px] text-text-muted">{tr('Provider:', 'المزوّد:')}</span>
+                          <span className="inline-flex items-center rounded-md bg-status-info-bg border border-status-info-border px-1.5 py-0.5 text-[10px] font-semibold text-status-info-fg ">
                             {quote.providerName || quote.carrierName}
                           </span>
                         </div>
@@ -205,11 +198,9 @@ export function ShippingCarrierCards({
 
                     <div className="flex flex-col items-end shrink-0">
                       {isCheapest ? (
-                        <span className="mb-1 rounded-md bg-emerald-600 px-2 py-0.5 text-[10px] font-bold text-white uppercase tracking-wide shadow-2xs">
-                          Best Price
-                        </span>
+                        <span className="mb-1 rounded-md bg-brand-600 px-2 py-0.5 text-[10px] font-bold text-white uppercase tracking-wide shadow-2xs">{tr('Best Price', 'أفضل سعر')}</span>
                       ) : null}
-                      <div className="text-base sm:text-lg font-extrabold text-sky-600 dark:text-sky-400 tabular-nums">
+                      <div className="text-base sm:text-lg font-extrabold text-status-info-fg tabular-nums">
                         {formatMoney(quote.price, quote.currency)}
                       </div>
                       {/* The same value in the other two currencies, for comparison only. */}
@@ -222,7 +213,7 @@ export function ShippingCarrierCards({
                   {/* Middle Section: Delivery Time & Service Features */}
                   <div className="mt-3.5 space-y-2 border-t border-border-subtle/60 pt-3">
                     <div className="text-xs text-text-muted">
-                      <span>Est. delivery: {eta}</span>
+                      <span>{tr('Est. delivery: ', 'التسليم المقدَّر: ')}{eta}</span>
                     </div>
 
                     {isBranch && quote.hubs && quote.hubs.length > 0 ? (
@@ -257,7 +248,7 @@ export function ShippingCarrierCards({
                           ))}
                         </select>
                         {!quote.nearestHubDetermined && quote.hubs.length > 1 ? (
-                          <p className="mt-1 text-[11px] text-amber-700 dark:text-amber-300">
+                          <p className="mt-1 text-[11px] text-status-warning-fg ">
                             تعذر تحديد أقرب فرع للمشتري. اختر الفرع يدوياً قبل الإرسال.
                           </p>
                         ) : null}
@@ -291,19 +282,19 @@ export function ShippingCarrierCards({
                   <div
                     className={`flex items-center justify-center gap-2 rounded-xl py-2 px-3 text-xs font-semibold transition-colors ${
                       isSelected
-                        ? 'bg-emerald-600 text-white shadow-2xs'
+                        ? 'bg-brand-600 text-white shadow-2xs'
                         : 'bg-surface-sunken text-text-body hover:bg-surface-hover hover:text-text-strong border border-border-subtle/50'
                     }`}
                   >
                     {isSelected ? (
                       <>
                         <i className="fa-solid fa-circle-check text-sm text-white" aria-hidden="true" />
-                        <span>Selected</span>
+                        <span>{tr('Selected', 'محددة')}</span>
                       </>
                     ) : (
                       <>
                         <i className="fa-regular fa-circle text-sm text-text-muted" aria-hidden="true" />
-                        <span>Select</span>
+                        <span>{tr('Select', 'اختيار')}</span>
                       </>
                     )}
                   </div>
@@ -316,8 +307,8 @@ export function ShippingCarrierCards({
 
       {/* When no quotes are returned but errors occurred from providers */}
       {!loading && sortedQuotes.length === 0 && !emptyHint && errors.length > 0 ? (
-        <div className="rounded-xl border border-amber-200 bg-amber-50/70 p-4 text-xs text-amber-800 dark:border-amber-900/60 dark:bg-amber-950/30 dark:text-amber-300">
-          <div className="font-semibold mb-1">Carrier Availability:</div>
+        <div className="rounded-xl border border-status-warning-border bg-status-warning-bg p-4 text-xs text-status-warning-fg ">
+          <div className="font-semibold mb-1">{tr('Carrier Availability:', 'توفر شركات الشحن:')}</div>
           <ul className="list-disc list-inside space-y-1">
             {errors.map((err) => (
               <li key={err.carrierId}>
@@ -329,12 +320,9 @@ export function ShippingCarrierCards({
       ) : null}
 
       {/* Bottom Info Banner */}
-      <div className="flex items-center gap-2.5 rounded-xl border border-sky-200 bg-sky-50/70 p-3 text-xs text-sky-800 dark:border-sky-900/60 dark:bg-sky-950/30 dark:text-sky-300">
-        <i className="fa-solid fa-circle-info text-sm text-sky-600 shrink-0" aria-hidden="true" />
-        <span>
-          Prices are sorted from lowest to highest. Shipping options are retrieved from all connected providers
-          (Babel Express, Sila-SY.com, etc.).
-        </span>
+      <div className="flex items-center gap-2.5 rounded-xl border border-status-info-border bg-status-info-bg p-3 text-xs text-status-info-fg ">
+        <i className="fa-solid fa-circle-info text-sm text-status-info-fg shrink-0" aria-hidden="true" />
+        <span>{tr('Prices are sorted from lowest to highest. Shipping options are retrieved from all connected providers (Babel Express, Sila-SY.com, etc.).', 'الأسعار مرتبة من الأقل إلى الأعلى. تُجلب خيارات الشحن من جميع المزوّدين المتصلين (Babel Express وSila-SY.com وغيرها).')}</span>
       </div>
     </div>
   );

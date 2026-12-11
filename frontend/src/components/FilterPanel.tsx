@@ -22,6 +22,7 @@ import {
   FILTER_TOOLBAR_ROW_CLASS,
 } from './filter-panel-styles';
 import { useFilterGridColumns } from '../hooks/useFilterGridColumns';
+import { tr } from '../lib/ui-text';
 
 /** Flatten fragments, arrays, and falsy nodes so each field occupies one grid cell. */
 function flattenFilterPanelChildren(children: ReactNode): ReactNode[] {
@@ -69,8 +70,8 @@ function FilterPanelIcon() {
 /** Fixed responsive grid for filter fields — 4 cols desktop, 2 tablet, 1 mobile. */
 export function FilterPanelGrid({
   children,
-  showMoreLabel = 'Show more',
-  showLessLabel = 'Show less',
+  showMoreLabel = tr('Show more', 'عرض المزيد'),
+  showLessLabel = tr('Show less', 'عرض أقل'),
 }: {
   children: ReactNode;
   showMoreLabel?: string;
@@ -149,17 +150,17 @@ export function FilterPanelGrid({
 
 export function FilterPanel({
   children,
-  title = 'Filters',
+  title = tr('Filters', 'الفلاتر'),
   description,
   headerActions,
   onApply,
   onReset,
   applyDisabled,
   loading,
-  applyLabel = 'Apply filters',
-  resetLabel = 'Reset filters',
-  showMoreLabel = 'Show more',
-  showLessLabel = 'Show less',
+  applyLabel = tr('Apply filters', 'تطبيق الفلاتر'),
+  resetLabel = tr('Reset filters', 'إعادة ضبط الفلاتر'),
+  showMoreLabel = tr('Show more', 'عرض المزيد'),
+  showLessLabel = tr('Show less', 'عرض أقل'),
   className,
   variant,
   chips,
@@ -168,11 +169,11 @@ export function FilterPanel({
   compact,
   advancedOpen: controlledAdvancedOpen,
   onAdvancedOpenChange,
-  advancedLabel = 'Advanced Filtering',
-  collapseLabel = 'Collapsed',
+  advancedLabel = tr('Advanced Filtering', 'تصفية متقدمة'),
+  collapseLabel = tr('Collapsed', 'طيّ'),
   activeCount = 0,
   summary,
-  summaryPrefix = 'Filters: ',
+  summaryPrefix = tr('Filters: ', 'الفلاتر: '),
 }: {
   children: ReactNode;
   title?: ReactNode;

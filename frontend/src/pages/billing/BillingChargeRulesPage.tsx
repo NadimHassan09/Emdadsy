@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient, keepPreviousData } from '@tanstack/react-query';
 
 import { BillingApi, type BillingChargeKind, type BillingChargeRule } from '../../api/billing';
 import { CompaniesApi } from '../../api/companies';
@@ -27,7 +27,7 @@ export function BillingChargeRulesPage() {
   const [rules, setRules] = useState<BillingChargeRule[]>([]);
 
   const companies = useQuery({ queryKey: QK.companies, queryFn: () => CompaniesApi.list({ includeAll: true }) });
-  const loaded = useQuery({
+  const loaded = useQuery({ placeholderData: keepPreviousData,
     queryKey: ['billing', 'charge-rules', companyId],
     queryFn: () => BillingApi.getChargeRules(companyId),
     enabled: !!companyId,

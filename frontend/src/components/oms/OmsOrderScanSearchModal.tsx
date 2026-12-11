@@ -8,6 +8,7 @@ import { Button } from '../Button';
 import { Modal } from '../Modal';
 import { ScanCameraView } from '../scanner/ScanCameraView';
 import { ScanResultList } from '../scanner/ScanResultList';
+import { isArabicUi } from '../../lib/ui-text';
 
 function playSuccessChime() {
   try {
@@ -67,7 +68,7 @@ export function OmsOrderScanSearchModal({
   open,
   onClose,
   onScan,
-  isArabic = false,
+  isArabic = isArabicUi(),
   keepOpen = false,
   title,
   hint,

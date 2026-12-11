@@ -52,7 +52,7 @@ export function CycleCountMyTasksPage() {
           );
         },
         width: '88px',
-        className: 'text-right',
+        className: 'text-end',
       },
       {
         header: t('Pending', 'متبقي'),
@@ -62,7 +62,7 @@ export function CycleCountMyTasksPage() {
           </span>
         ),
         width: '72px',
-        className: 'text-right',
+        className: 'text-end',
       },
       {
         header: t('Scope', 'النطاق'),

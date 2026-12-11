@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { Button } from './Button';
 import { useToast } from './ToastProvider';
 import type { ExportFormat } from '../lib/download-export';
+import { isArabicUi } from '../lib/ui-text';
 
 type Props = {
   /** Runs the download for the chosen format; reject with an Error to show a toast. */
@@ -14,7 +15,7 @@ type Props = {
 };
 
 /** Standard "Export Excel" + "Export CSV" button pair for admin list pages. */
-export function ListExportButtons({ onExport, isArabic = false, disabled, showCsv = true }: Props) {
+export function ListExportButtons({ onExport, isArabic = isArabicUi(), disabled, showCsv = true }: Props) {
   const toast = useToast();
   const [busy, setBusy] = useState<ExportFormat | null>(null);
 

@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 
 import { useAuth } from '../auth/AuthContext';
 import { filterSectionSubNavItems, resolveSectionSubNav, sectionSubNavLabel } from '../lib/section-sub-nav';
+import { isArabicUi } from '../lib/ui-text';
 
 type SectionSubNavCardProps = {
   isArabic?: boolean;
@@ -14,7 +15,7 @@ type SectionSubNavCardProps = {
  * Horizontal sub-route nav — client-portal style pill track
  * (sunken grey capsule, white active button, dark text).
  */
-export function SectionSubNavCard({ isArabic = false, actions }: SectionSubNavCardProps) {
+export function SectionSubNavCard({ isArabic = isArabicUi(), actions }: SectionSubNavCardProps) {
   const { pathname, search } = useLocation();
   const { user } = useAuth();
   const section = resolveSectionSubNav(pathname);

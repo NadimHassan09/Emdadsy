@@ -33,6 +33,7 @@ import {
   whoOwes,
 } from './settlement-rules';
 import { buildSettlementExport } from './settlement-export';
+import { buildClientCopy } from './settlement-client-copy';
 import { buildStatement } from './settlement-statement';
 import { loadLineDetails } from './settlement-line-details';
 import { buildDashboard, notifyClient } from './settlement-dashboard';
@@ -141,6 +142,24 @@ export class SettlementsService {
       // Milestone 11 (FIN-0125..FIN-0127): the statement views, reconciling to the same net.
       statement: buildStatement(s.lines, 'admin', await loadLineDetails(tx, s.lines)),
     };
+  }
+
+  /**
+   * The copy of one settlement that staff print for the client: the client statement (client sign, no
+   * carrier cost or margin), so carrier data never reaches the page that is printed.
+   */
+  async clientCopy(user: AuthPrincipal, id: string) {
+    assertSettlementsEnabled();
+    assertFinanceLevel(user, 'read');
+    return withTenantRls(this.prisma, user, async (tx) => {
+      const s = await tx.settlement.findUnique({
+        where: { id },
+        include: { company: { select: { id: true, name: true } }, lines: { orderBy: LINE_ORDER } },
+      });
+      if (!s) throw new NotFoundException('Settlement not found.');
+      this.companyAccess.validateResourceOwnership(user, s);
+      return buildClientCopy(s, await loadLineDetails(tx, s.lines));
+    });
   }
 
   /** FIN-0218: the admin export of one settlement (any status), from the same statement as the screen. */

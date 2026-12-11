@@ -123,7 +123,7 @@ export function FloatReconciliationPage() {
                   <p className="text-[11px] font-bold uppercase tracking-wider text-text-muted">
                     Float ({t.currency})
                   </p>
-                  <p className="mt-2 text-2xl font-bold tabular-nums text-amber-600">
+                  <p className="mt-2 text-2xl font-bold tabular-nums text-status-warning-fg">
                     {Number(t.amount).toLocaleString(undefined, {
                       minimumFractionDigits: 2,
                       maximumFractionDigits: 2,
@@ -136,24 +136,24 @@ export function FloatReconciliationPage() {
           </div>
           {(floatQ.data?.items?.length ?? 0) > 0 ? (
             <Card padding="md" className="overflow-x-auto">
-              <table className="min-w-full text-sm">
+              <table className="ed-table ed-table-legacy">
                 <thead>
-                  <tr className="border-b text-left text-xs uppercase text-text-muted">
-                    <th className="py-2 pr-3">AWB</th>
-                    <th className="py-2 pr-3">Order</th>
-                    <th className="py-2 pr-3">Provider</th>
-                    <th className="py-2 pr-3">Tracking</th>
-                    <th className="py-2 pr-3 text-right">Cost</th>
+                  <tr>
+                    <th>AWB</th>
+                    <th>Order</th>
+                    <th>Provider</th>
+                    <th>Tracking</th>
+                    <th className="ed-right ed-num">Cost</th>
                   </tr>
                 </thead>
                 <tbody>
                   {floatQ.data!.items.slice(0, 100).map((row) => (
-                    <tr key={row.id} className="border-b border-border-subtle">
-                      <td className="py-2 pr-3 font-mono text-xs">{row.externalAwb ?? '—'}</td>
-                      <td className="py-2 pr-3">{row.outboundOrderNumber ?? '—'}</td>
-                      <td className="py-2 pr-3">{row.providerCode}</td>
-                      <td className="py-2 pr-3">{row.lastTrackingStatus ?? '—'}</td>
-                      <td className="py-2 pr-3 text-right tabular-nums">
+                    <tr key={row.id}>
+                      <td className="font-mono text-xs">{row.externalAwb ?? '—'}</td>
+                      <td>{row.outboundOrderNumber ?? '—'}</td>
+                      <td>{row.providerCode}</td>
+                      <td>{row.lastTrackingStatus ?? '—'}</td>
+                      <td className="ed-right ed-num tabular-nums">
                         {row.shippingCost} {row.currency}
                       </td>
                     </tr>
@@ -201,28 +201,28 @@ export function FloatReconciliationPage() {
               <Badge tone="danger">Dup: {reconMut.data.summary.duplicateInEmdad}</Badge>
             </div>
             <div className="overflow-x-auto">
-              <table className="min-w-full text-sm">
+              <table className="ed-table ed-table-legacy">
                 <thead>
-                  <tr className="border-b text-left text-xs uppercase text-text-muted">
-                    <th className="py-2 pr-3">AWB</th>
-                    <th className="py-2 pr-3">Statement</th>
-                    <th className="py-2 pr-3">EMDAD</th>
-                    <th className="py-2 pr-3">Order</th>
-                    <th className="py-2 pr-3">Status</th>
+                  <tr>
+                    <th>AWB</th>
+                    <th>Statement</th>
+                    <th>EMDAD</th>
+                    <th>Order</th>
+                    <th>Status</th>
                   </tr>
                 </thead>
                 <tbody>
                   {reconMut.data.matches.map((m) => (
                     <tr key={`${m.awb}-${m.statementAmount}`} className="border-b border-border-subtle">
-                      <td className="py-2 pr-3 font-mono text-xs">{m.awb}</td>
-                      <td className="py-2 pr-3 tabular-nums">
+                      <td className="font-mono text-xs">{m.awb}</td>
+                      <td className="tabular-nums">
                         {m.statementAmount} {m.statementCurrency}
                       </td>
-                      <td className="py-2 pr-3 tabular-nums">
+                      <td className="tabular-nums">
                         {m.emdadAmount ?? '—'} {m.emdadCurrency ?? ''}
                       </td>
-                      <td className="py-2 pr-3">{m.outboundOrderNumber ?? '—'}</td>
-                      <td className="py-2 pr-3">{statusBadge(m.status)}</td>
+                      <td>{m.outboundOrderNumber ?? '—'}</td>
+                      <td>{statusBadge(m.status)}</td>
                     </tr>
                   ))}
                 </tbody>

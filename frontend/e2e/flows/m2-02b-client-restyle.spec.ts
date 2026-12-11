@@ -16,6 +16,7 @@ const unique = () => `${Date.now().toString(36)}${Math.random().toString(36).sli
 /** An issued settlement for Acme (+50 and -10 custom lines), made through the admin page like m11. */
 async function issuedSettlementId(page: Page): Promise<string> {
   await page.goto('/finance/settlements');
+  await page.getByTestId('settlement-new-open').click(); // v5: the create form opens in a side sheet
   await page.getByTestId('settlement-new-company').selectOption(ACME_ID);
   await page.getByTestId('settlement-create').click();
   await expect(page).toHaveURL(/\/finance\/settlements\/[0-9a-f-]{36}$/);

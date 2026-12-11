@@ -5,6 +5,7 @@ import { FilterPanel } from '../FilterPanel';
 import { FilterScanField } from '../FilterScanField';
 import { SelectField } from '../SelectField';
 import type { TaskLineFilters } from '../../lib/task-line-filters';
+import { tr } from '../../lib/ui-text';
 
 export type TaskLineStatusOption = { value: string; label: string };
 
@@ -17,7 +18,7 @@ export function TaskLinesFilterCard({
   resultCount,
   totalCount,
   statusOptions,
-  searchPlaceholder = 'SKU, product name, barcode, or lot',
+  searchPlaceholder = tr('SKU, product name, barcode, or lot', 'SKU أو اسم المنتج أو الباركود أو الدفعة'),
 }: {
   draft: TaskLineFilters;
   onDraftChange: (next: TaskLineFilters) => void;
@@ -48,24 +49,24 @@ export function TaskLinesFilterCard({
   return (
     <>
       <FilterPanel
-        title="Filters"
+        title={tr('Filters', 'المرشحات')}
         onApply={onApply}
         onReset={onReset}
-        applyLabel="Apply filters"
-        resetLabel="Reset filters"
+        applyLabel={tr('Apply filters', 'تطبيق المرشحات')}
+        resetLabel={tr('Reset filters', 'إعادة ضبط المرشحات')}
         className="!mb-0"
       >
         <FilterScanField
-          label="Search"
+          label={tr('Search', 'بحث')}
           value={draft.search}
           onChange={(search) => onDraftChange({ ...draft, search })}
           placeholder={searchPlaceholder}
-          scanTitle="Scan barcode to search"
-          scanAriaLabel="Scan barcode"
+          scanTitle={tr('Scan barcode to search', 'امسح الباركود للبحث')}
+          scanAriaLabel={tr('Scan barcode', 'مسح الباركود')}
           onScanClick={() => setScanOpen(true)}
         />
         <SelectField
-          label="Line status"
+          label={tr('Line status', 'حالة السطر')}
           name="taskLineStatus"
           value={draft.status}
           onChange={(e) => onDraftChange({ ...draft, status: e.target.value })}
@@ -74,7 +75,7 @@ export function TaskLinesFilterCard({
       </FilterPanel>
       {showingFiltered ? (
         <p className="mb-4 text-xs text-text-muted">
-          Showing {resultCount} of {totalCount} lines
+          {tr('Showing', 'عرض')} {resultCount} {tr('of', 'من')} {totalCount} {tr('lines', 'سطر')}
         </p>
       ) : null}
 

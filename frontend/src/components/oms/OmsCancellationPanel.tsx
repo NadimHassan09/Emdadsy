@@ -7,6 +7,7 @@ import { QK } from '../../constants/query-keys';
 import { Button } from '../Button';
 import { useToast } from '../ToastProvider';
 import { CANCEL_REASON_MIN } from './CancelOrderModal';
+import { isArabicUi } from '../../lib/ui-text';
 
 const ACTOR: Record<string, [string, string]> = {
   staff: ['Warehouse team', 'فريق المستودع'],
@@ -27,7 +28,7 @@ export function OmsCancellationPanel({
   orderId,
   fallbackReason,
   role,
-  isArabic = false,
+  isArabic = isArabicUi(),
 }: {
   orderId: string;
   fallbackReason?: string | null;
@@ -95,7 +96,7 @@ function StockLine({ rec, t }: { rec: OmsOrderCancellation; t: T }) {
     return <p data-testid="cancellation-stock">{t('The stock was put back.', 'أُعيد المخزون.')}</p>;
   }
   return (
-    <p data-testid="cancellation-stock" className="text-amber-800">
+    <p data-testid="cancellation-stock" className="text-status-warning-fg">
       {rec.deliveredBefore
         ? t('The goods are with the customer. Stock goes back when they come back.', 'البضاعة لدى الزبون. يعود المخزون عند عودتها.')
         : t('Waiting for the goods to come back before the stock is put back.', 'بانتظار عودة البضاعة قبل إعادة المخزون.')}
@@ -158,7 +159,7 @@ function GoodsAreBack({
               {r.quantity} × {t('to', 'إلى')} <strong>{info?.name ?? r.locationId}</strong>
             </span>
             {info && !info.usable ? (
-              <span role="alert" className="text-red-700">
+              <span role="alert" className="text-status-error-fg">
                 {t('This location cannot hold stock now. Choose another one:', 'هذا الموقع لا يستطيع حمل المخزون الآن. اختر موقعاً آخر:')}
               </span>
             ) : (
@@ -229,7 +230,7 @@ function LiveShipment({
     onError: (e: Error) => toast.error(e.message),
   });
   return (
-    <div role="alert" className="space-y-2 rounded border border-amber-300 bg-amber-50 p-2 text-amber-900" data-testid="cancellation-live-shipment">
+    <div role="alert" className="space-y-2 rounded border border-status-warning-border bg-status-warning-bg p-2 text-status-warning-fg" data-testid="cancellation-live-shipment">
       <p>
         {t(
           `The carrier shipment is still live (${rec.shipment?.providerCode ?? ''} ${rec.shipment?.awb ?? ''}). Cancel it with the carrier or get the goods back, then mark it handled.`,

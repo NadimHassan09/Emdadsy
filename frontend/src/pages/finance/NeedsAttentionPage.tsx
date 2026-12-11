@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient, keepPreviousData } from '@tanstack/react-query';
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 
@@ -46,11 +46,11 @@ export function NeedsAttentionPage() {
     limit: PAGE_SIZE,
     offset: (page - 1) * PAGE_SIZE,
   };
-  const listQuery = useQuery({
+  const listQuery = useQuery({ placeholderData: keepPreviousData,
     queryKey: ['finance', 'missing-values', params],
     queryFn: () => MissingValuesApi.missingValues(params),
   });
-  const fieldsQuery = useQuery({
+  const fieldsQuery = useQuery({ placeholderData: keepPreviousData,
     queryKey: ['finance', 'missing-values', 'fields'],
     queryFn: () => MissingValuesApi.missingValueFields(),
   });
@@ -125,11 +125,11 @@ export function NeedsAttentionPage() {
       header: t('Status', 'الحالة'),
       accessor: (row) =>
         row.status === 'resolved' ? (
-          <span className="text-emerald-700">
+          <span className="text-status-success-fg">
             {t('Corrected', 'مصحح')}: {row.correctedValue}
           </span>
         ) : row.correctable ? (
-          <span className="text-amber-700">{t('Needs value', 'بحاجة لقيمة')}</span>
+          <span className="text-status-warning-fg">{t('Needs value', 'بحاجة لقيمة')}</span>
         ) : editLinkForMissingValue(row) ? (
           <Link className="font-medium text-brand-600 underline" to={editLinkForMissingValue(row)!}>
             {t('Measure and enter on the product', 'قِس المنتج وأدخل القيم عليه')}
@@ -159,7 +159,7 @@ export function NeedsAttentionPage() {
           <label className="flex flex-col gap-1 text-sm">
             {t('Status', 'الحالة')}
             <select
-              className="rounded-md border border-border-subtle bg-surface px-2 py-1"
+              className="ed-select ed-select-auto"
               value={status}
               onChange={(e) => {
                 setStatus(e.target.value as typeof status);
@@ -175,7 +175,7 @@ export function NeedsAttentionPage() {
           <label className="flex flex-col gap-1 text-sm">
             {t('Client', 'العميل')}
             <select
-              className="rounded-md border border-border-subtle bg-surface px-2 py-1"
+              className="ed-select ed-select-auto"
               value={companyId}
               onChange={(e) => {
                 setCompanyId(e.target.value);
@@ -194,7 +194,7 @@ export function NeedsAttentionPage() {
           <label className="flex flex-col gap-1 text-sm">
             {t('Field', 'الحقل')}
             <select
-              className="rounded-md border border-border-subtle bg-surface px-2 py-1"
+              className="ed-select ed-select-auto"
               value={field}
               onChange={(e) => {
                 setField(e.target.value);

@@ -1,8 +1,8 @@
 import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
-import { FormEvent, useEffect, useMemo, useState, type ReactElement } from 'react';
+import { FormEvent, useEffect, useMemo, useState, type ReactElement, type ReactNode } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 
-import { Alert, Button, Textarea } from '@ds';
+import { Alert, Button, Field, Icon, IconButton, Page, PageHead, type IconName } from '@ds5';
 
 import { CompaniesApi } from '../../api/companies';
 import { InventoryApi } from '../../api/inventory';
@@ -96,11 +96,17 @@ function tLabel(label: string, ar: boolean): string {
   return map[label] ?? label;
 }
 
-function SectionHeading({ title }: { title: string }): ReactElement {
+function FormCard({ title, sub, children }: { title: string; sub?: string; children: ReactNode }): ReactElement {
   return (
-    <h2 className="text-[11px] font-bold uppercase tracking-[0.1em] text-brand-600 dark:text-brand-400">
-      {title}
-    </h2>
+    <section className="ed-card">
+      <div className="ed-card-head">
+        <div>
+          <h2 className="ed-card-title">{title}</h2>
+          {sub ? <p className="ed-card-sub">{sub}</p> : null}
+        </div>
+      </div>
+      <div className="ed-card-body ed-stack">{children}</div>
+    </section>
   );
 }
 
@@ -118,53 +124,26 @@ function ModeOption({
 }: {
   selected: boolean;
   onSelect: () => void;
-  icon: string;
+  icon: IconName;
   title: string;
   bullets: string[];
 }): ReactElement {
   return (
-    <button
-      type="button"
-      onClick={onSelect}
-      className={[
-        'rounded-2xl border-2 p-5 text-start transition',
-        selected
-          ? 'border-brand-500 bg-brand-50 shadow-sm dark:bg-brand-950/40'
-          : 'border-border bg-surface-card hover:border-border-strong',
-      ].join(' ')}
-    >
-      <div className="flex items-start gap-3.5">
-        <span
-          className={[
-            'mt-1 flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-full border-2',
-            selected ? 'border-brand-600' : 'border-border-strong',
-          ].join(' ')}
-          aria-hidden
-        >
-          {selected ? <span className="h-2.5 w-2.5 rounded-full bg-brand-600" /> : null}
+    <button type="button" className="ed-statcard" data-tone="success" aria-pressed={selected} onClick={onSelect}>
+      <span className="ed-statcard-top">
+        <span className="ed-statcard-label ed-cell-main">{title}</span>
+        <span className="ed-statcard-icon">
+          <Icon name={icon} />
         </span>
-        <div className="min-w-0 flex-1 space-y-2">
-          <div className="flex flex-wrap items-center gap-2.5">
-            <span
-              className={[
-                'flex h-10 w-10 items-center justify-center rounded-full',
-                selected ? 'bg-brand-100 text-brand-700' : 'bg-surface-sunken text-text-muted',
-              ].join(' ')}
-            >
-              <i className={`fa-solid ${icon}`} aria-hidden />
-            </span>
-            <span className="text-[15px] font-semibold text-text-strong">{title}</span>
-          </div>
-          <ul className="space-y-2 text-sm text-text-body">
-            {bullets.map((b) => (
-              <li key={b} className="flex items-start gap-2">
-                <i className="fa-solid fa-check mt-0.5 text-brand-600" aria-hidden />
-                <span>{b}</span>
-              </li>
-            ))}
-          </ul>
-        </div>
-      </div>
+      </span>
+      <ul className="ed-rows">
+        {bullets.map((b) => (
+          <li key={b} style={{ justifyContent: 'flex-start', whiteSpace: 'normal' }}>
+            <Icon name="check" />
+            <span>{b}</span>
+          </li>
+        ))}
+      </ul>
     </button>
   );
 }
@@ -426,39 +405,26 @@ export function OutboundCreatePage() {
   const loading = saveMut.isPending;
 
   return (
-    <div className="mx-auto max-w-4xl space-y-8 animate-enter pb-10">
-      <div className="space-y-3">
-        <nav aria-label="Breadcrumb">
-          <Link
-            to="/orders/outbound"
-            className="inline-flex items-center gap-1.5 text-sm font-medium text-brand-700 no-underline hover:text-brand-800 hover:underline"
-          >
-            <i className="fa-solid fa-arrow-left rtl:rotate-180 text-xs" aria-hidden="true" />
-            {t('Back to outbound orders')}
-          </Link>
-        </nav>
-        <header className="space-y-1">
-          <h1 className="text-2xl font-bold tracking-tight text-text-strong">
-            {isEdit ? t('Edit outbound plan') : t('New outbound order')}
-          </h1>
-          <p className="text-sm text-text-muted">
-            {isEdit
-              ? t('Plan everything before execution.')
-              : t('Create a warehouse shipment request')}
-          </p>
-        </header>
-      </div>
+    <div className="mx-auto w-full max-w-4xl pb-10">
+    <Page>
+      <nav aria-label="Breadcrumb">
+        <Link to="/orders/outbound" className="ed-back">
+          <Icon name="chevron-left" />
+          {t('Back to outbound orders')}
+        </Link>
+      </nav>
+      <PageHead
+        title={isEdit ? t('Edit outbound plan') : t('New outbound order')}
+        subtitle={isEdit ? t('Plan everything before execution.') : t('Create a warehouse shipment request')}
+      />
 
-      <form id="outbound-plan-form" onSubmit={onSubmit} className="space-y-10">
-        <section className="space-y-3">
-          <p className="text-[11px] font-bold uppercase tracking-[0.08em] text-text-muted">
-            {t('Execution mode')}
-          </p>
+      <form id="outbound-plan-form" onSubmit={onSubmit} className="ed-stack">
+        <FormCard title={t('Execution mode')}>
           <div className="grid gap-4 md:grid-cols-2">
             <ModeOption
               selected={executionMode === 'admin'}
               onSelect={() => setExecutionMode('admin')}
-              icon="fa-user"
+              icon="user"
               title={t('Execute by Admin')}
               bullets={[
                 t('I will do the warehouse work myself, then Approve and complete each stage.'),
@@ -469,7 +435,7 @@ export function OutboundCreatePage() {
             <ModeOption
               selected={executionMode === 'workers'}
               onSelect={() => setExecutionMode('workers')}
-              icon="fa-users"
+              icon="users"
               title={t('Execute by Workers')}
               bullets={[
                 t('Release to workers after the plan is ready. Workers execute Tasks.'),
@@ -478,10 +444,9 @@ export function OutboundCreatePage() {
               ]}
             />
           </div>
-        </section>
+        </FormCard>
 
-        <section className="space-y-5">
-          <SectionHeading title={t('General information')} />
+        <FormCard title={t('General information')}>
           <div className="grid gap-5 md:grid-cols-2">
             <Combobox
               label={t('Client')}
@@ -510,33 +475,33 @@ export function OutboundCreatePage() {
               />
             </div>
           </div>
-          <div>
-            <Textarea
-              label={t('Notes')}
+          <Field label={t('Notes')} htmlFor="outbound-plan-notes">
+            <textarea
+              id="outbound-plan-notes"
+              className="ed-textarea"
               value={notes}
               onChange={(e) => setNotes(e.target.value.slice(0, NOTES_MAX))}
               rows={4}
               maxLength={NOTES_MAX}
               placeholder={t('Add any notes about this outbound order…')}
             />
-            <p className="mt-1.5 text-end text-xs tabular-nums text-text-muted">
+            <span className="ed-help ed-num text-end">
               {notes.length} / {NOTES_MAX}
-            </p>
-          </div>
-        </section>
+            </span>
+          </Field>
+        </FormCard>
 
-        <section className="space-y-4">
-          <SectionHeading title={t('Products')} />
+        <FormCard title={t('Products')}>
 
           <div className="space-y-3">
-            <div className="hidden gap-3 px-0.5 sm:grid sm:grid-cols-[minmax(0,1fr)_140px_40px]">
-              <span className="text-[10px] font-bold uppercase tracking-[0.08em] text-text-muted">
+            <div className="ed-line-row max-sm:!hidden">
+              <span className="ed-label">
                 {t('Product')}
                 <span aria-hidden="true" className="ms-0.5 text-danger-600">
                   *
                 </span>
               </span>
-              <span className="text-[10px] font-bold uppercase tracking-[0.08em] text-text-muted">
+              <span className="ed-label">
                 {t('Quantity')}
                 <span aria-hidden="true" className="ms-0.5 text-danger-600">
                   *
@@ -558,7 +523,7 @@ export function OutboundCreatePage() {
               return (
                 <div
                   key={line.key}
-                  className="grid grid-cols-1 items-start gap-3 sm:grid-cols-[minmax(0,1fr)_140px_40px]"
+                  className="ed-line-row"
                 >
                   <div className="min-w-0">
                     <Combobox
@@ -615,25 +580,24 @@ export function OutboundCreatePage() {
                     disabled={!line.productId}
                     placeholder={line.productId ? t('Enter Qty') : t('Select a product first')}
                   />
-                  <button
-                    type="button"
-                    aria-label={t('Remove')}
+                  <IconButton
+                    icon="trash"
+                    outline
+                    label={t('Remove')}
                     disabled={lines.length <= 1 || loading}
                     onClick={() => setLines((prev) => prev.filter((l) => l.key !== line.key))}
-                    className="mt-0.5 inline-flex h-10 w-10 items-center justify-center rounded-lg border border-border-strong text-text-muted transition hover:border-status-danger-border hover:bg-status-danger-bg hover:text-status-danger-fg disabled:cursor-not-allowed disabled:opacity-40"
-                  >
-                    <i className="fa-solid fa-trash-can text-sm" aria-hidden />
-                  </button>
+                  />
                 </div>
               );
             })}
 
-            <div className="grid grid-cols-1 items-start gap-3 sm:grid-cols-[minmax(0,1fr)_140px_40px]">
+            <div className="ed-line-row">
               <div className="hidden sm:block" />
               <div className="hidden sm:block" />
-              <button
-                type="button"
-                aria-label={t('+ Add line')}
+              <IconButton
+                icon="plus"
+                outline
+                label={t('+ Add line')}
                 disabled={!companyId || !canAddLine || loading}
                 onClick={() => {
                   if (!canAddLine) {
@@ -645,23 +609,20 @@ export function OutboundCreatePage() {
                     { key: `n-${Date.now()}`, productId: '', requestedQuantity: '' },
                   ]);
                 }}
-                className="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-border-strong text-text-muted transition hover:border-brand-400 hover:bg-brand-50 hover:text-brand-700 disabled:cursor-not-allowed disabled:opacity-40"
-              >
-                <i className="fa-solid fa-plus text-sm" aria-hidden />
-              </button>
+              />
             </div>
           </div>
 
-          <p className="text-sm text-text-muted">
+          <p className="ed-summary-line">
             {t('Total items:')}{' '}
-            <span className="font-semibold tabular-nums text-text-strong">
+            <span className="ed-strong ed-num">
               {totalItems.toLocaleString(undefined, { maximumFractionDigits: 4 })}
             </span>
           </p>
 
           {shortages.length > 0 ? (
-            <Alert variant="error" title="Order cannot be saved — insufficient stock:">
-              <ul className="mt-1 list-disc pl-4 text-xs">
+            <Alert tone="danger" title="Order cannot be saved — insufficient stock:">
+              <ul className="mt-1 list-disc ps-4 text-xs">
                 {shortages.map((s) => {
                   const p = productById.get(s.productId);
                   return (
@@ -674,10 +635,9 @@ export function OutboundCreatePage() {
               </ul>
             </Alert>
           ) : null}
-        </section>
+        </FormCard>
 
-        <section className="space-y-5">
-          <SectionHeading title={t('Packing & dispatch')} />
+        <FormCard title={t('Packing & dispatch')}>
           <label className="flex cursor-pointer items-start gap-3">
             <input
               type="checkbox"
@@ -686,7 +646,7 @@ export function OutboundCreatePage() {
                 setRequiresPacking(e.target.checked);
                 if (!e.target.checked) setPackingLocationId('');
               }}
-              className="mt-1 h-4 w-4 rounded border-border-strong text-brand-600 focus:ring-brand-500"
+              className="ed-check mt-1"
             />
             <span>
               <span className="block text-sm font-semibold text-text-strong">
@@ -750,11 +710,11 @@ export function OutboundCreatePage() {
                   </div>
                 </>
               ) : (
-                <Alert variant="warning" title={t('Set a default warehouse first.')} />
+                <Alert tone="warning" title={t('Set a default warehouse first.')} />
               )}
             </div>
           ) : null}
-        </section>
+        </FormCard>
 
         <p className="text-sm text-text-muted">
           <span className="font-semibold text-text-strong">{t('Next steps')}: </span>
@@ -763,10 +723,8 @@ export function OutboundCreatePage() {
           )}
         </p>
 
-        <div className="flex flex-wrap items-center justify-end gap-3 border-t border-border-subtle pt-6">
+        <div className="ed-formbar">
           <Button
-            type="button"
-            variant="danger"
             disabled={loading}
             onClick={() =>
               navigate(isEdit ? `/orders/outbound/${editId}` : '/orders/outbound')
@@ -777,13 +735,15 @@ export function OutboundCreatePage() {
           <Button
             type="submit"
             variant="primary"
-            loading={loading}
-            disabled={shortages.length > 0}
+            icon="check"
+            aria-busy={loading}
+            disabled={loading || shortages.length > 0}
           >
             {t('Save plan')}
           </Button>
         </div>
       </form>
+    </Page>
     </div>
   );
 }

@@ -62,7 +62,7 @@ export function ClientFormSection({
 }): ReactElement {
   return (
     <section className="space-y-2.5">
-      <h3 className="text-[10px] font-bold uppercase tracking-[0.08em] text-[var(--text-muted)]">
+      <h3 className="text-xs font-semibold text-[var(--text-muted)]">
         {title}
       </h3>
       <div className="space-y-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-raised)] p-3 sm:p-3.5">

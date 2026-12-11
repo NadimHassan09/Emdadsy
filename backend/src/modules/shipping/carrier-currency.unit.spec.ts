@@ -54,3 +54,29 @@ describe('carrier SYP unit', () => {
     expect(sena.ok && sena.amount).toBe(2600);
   });
 });
+
+describe('Sena collects COD only in the new Syrian pound (owner 2026-12-09)', () => {
+  const base = { orderAmount: 20, orderCurrency: 'USD', usdToSypRate: 13000, rateSource: 'manual', rateAt: '2026-12-09' };
+
+  it('converts a USD COD to new SYP without anyone picking SYP', () => {
+    const r = resolveCollectionForService({ ...base, providerCode: 'SENA_EXPRESS', mode: 'all' as const });
+    expect(r).toMatchObject({ ok: true, amount: 2600, currency: 'SYP_NEW', converted: true, rate: 13000 });
+  });
+
+  it('also converts when USD was chosen explicitly', () => {
+    const r = resolveCollectionForService({ ...base, providerCode: 'SENA_EXPRESS', mode: 'explicit' as const, requestedCurrency: 'USD' });
+    expect(r).toMatchObject({ ok: true, amount: 2600, currency: 'SYP_NEW' });
+  });
+
+  it('refuses to send when the admin has not set an exchange rate', () => {
+    const r = resolveCollectionForService({ ...base, providerCode: 'SENA_EXPRESS', mode: 'all' as const, usdToSypRate: null });
+    expect(r).toMatchObject({ ok: false, code: 'missing_rate' });
+  });
+
+  it('leaves other carriers in USD', () => {
+    for (const providerCode of ['BABEL_EXPRESS', 'SILA_SY', 'FATIH_CARGO']) {
+      const r = resolveCollectionForService({ ...base, providerCode, mode: 'all' as const });
+      expect(r).toMatchObject({ ok: true, amount: 20, currency: 'USD', converted: false });
+    }
+  });
+});

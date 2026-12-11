@@ -6,6 +6,7 @@ import {
   resolvePaymentModeFromPayer,
   type ShippingPaymentMode,
 } from '../../lib/shipping-payer';
+import { tr, isArabicUi } from '../../lib/ui-text';
 
 export type ShipmentFieldError = {
   message: string;
@@ -111,7 +112,7 @@ export function ShipmentErrorActions({
   companyId,
   carrierCode,
   error,
-  isArabic,
+  isArabic = isArabicUi(),
   busy,
   onRetry,
 }: Props) {
@@ -151,7 +152,7 @@ export function ShipmentErrorActions({
         companyId,
       );
     } catch (err) {
-      setSaveError(err instanceof Error ? err.message : 'Save failed');
+      setSaveError(err instanceof Error ? err.message : tr('Save failed', 'فشل الحفظ'));
       setSaving(false);
       return;
     }
@@ -160,7 +161,7 @@ export function ShipmentErrorActions({
   };
 
   return (
-    <div className="mt-2 max-w-sm space-y-1 rounded-md border border-rose-200 bg-rose-50 p-2 text-xs text-rose-900">
+    <div className="mt-2 max-w-sm space-y-1 rounded-md border border-status-danger-border bg-status-danger-bg p-2 text-xs text-status-danger-fg">
       <p>
         <span className="font-semibold">{isArabic ? 'المشكلة' : 'Problem'}: </span>
         {problem}
@@ -186,7 +187,7 @@ export function ShipmentErrorActions({
       {editable ? (
         error.field === 'shippingPayer' ? (
           <select
-            className="w-full rounded border border-rose-200 bg-white px-2 py-1 text-xs font-semibold"
+            className="w-full rounded border border-status-danger-border bg-surface-card px-2 py-1 text-xs font-semibold"
             value={resolvePaymentModeFromPayer(value)}
             onChange={(e) => {
               const mode = e.target.value as ShippingPaymentMode;
@@ -203,7 +204,7 @@ export function ShipmentErrorActions({
           </select>
         ) : error.field === 'currency' ? (
           <select
-            className="w-full rounded border border-rose-200 bg-white px-2 py-1"
+            className="w-full rounded border border-status-danger-border bg-surface-card px-2 py-1"
             value={value || 'USD'}
             onChange={(e) => setValue(e.target.value)}
           >
@@ -212,7 +213,7 @@ export function ShipmentErrorActions({
           </select>
         ) : (
           <input
-            className="w-full rounded border border-rose-200 bg-white px-2 py-1"
+            className="w-full rounded border border-status-danger-border bg-surface-card px-2 py-1"
             value={value}
             onChange={(e) => setValue(e.target.value)}
           />

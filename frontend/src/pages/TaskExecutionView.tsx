@@ -16,6 +16,7 @@ import { TaskDetailsCard } from '../components/tasks/TaskDetailsCard';
 import { TextField } from '../components/TextField';
 import { useToast } from '../components/ToastProvider';
 import { Alert, StatusBadge } from '@ds';
+import { StatusPill } from '@ds5';
 import { QK } from '../constants/query-keys';
 import { useAuth } from '../auth/AuthContext';
 import { useDefaultWarehouseId } from '../hooks/useDefaultWarehouse';
@@ -395,11 +396,11 @@ export function TaskExecutionView() {
 
   const orderLink =
     wf?.referenceType === 'inbound_order' && referenceId ? (
-      <Link className="text-brand-700 hover:underline" to={`/orders/inbound/${referenceId}`}>
+      <Link className="ed-link" to={`/orders/inbound/${referenceId}`}>
         {t(['Inbound order', 'طلب وارد'])}
       </Link>
     ) : wf?.referenceType === 'outbound_order' && referenceId ? (
-      <Link className="text-brand-700 hover:underline" to={`/orders/outbound/${referenceId}`}>
+      <Link className="ed-link" to={`/orders/outbound/${referenceId}`}>
         {t(['Outbound order', 'طلب صادر'])}
       </Link>
     ) : null;
@@ -433,9 +434,9 @@ export function TaskExecutionView() {
             <StatusBadge status={sts} />
             {!isCompleted ? (
               runnable ? (
-              <span className="text-xs font-semibold text-brand-700">{t(['Runnable', 'قابل للتشغيل'])}</span>
+              <StatusPill tone="success">{t(['Runnable', 'قابل للتشغيل'])}</StatusPill>
             ) : (
-              <span className="rounded bg-surface-card-muted px-2 py-0.5 text-xs text-text-body">{t(['Not runnable', 'غير قابل للتشغيل'])}</span>
+              <StatusPill tone="neutral">{t(['Not runnable', 'غير قابل للتشغيل'])}</StatusPill>
               )
             ) : null}
       </div>
@@ -546,7 +547,7 @@ export function TaskExecutionView() {
             )}
           </div>
           {syncedOperatorNotes.trim() ? (
-            <div className="rounded border border-border-subtle bg-surface-card-muted p-3">
+            <div className="rounded-xl bg-surface-sunken p-3">
               <div className="text-xs font-semibold uppercase tracking-wide text-text-muted">
                 {t(['Saved notes', 'الملاحظات المحفوظة'])}
               </div>
@@ -557,7 +558,7 @@ export function TaskExecutionView() {
       ) : null}
 
       {showAssignBar ? (
-        <div className="flex flex-wrap items-end gap-2 rounded-md border border-border bg-surface-card p-3">
+        <div className="ed-card flex flex-wrap items-end gap-2 p-4">
           <div className="w-full text-sm text-text-body">
             <span className="text-text-muted">{t(['Assigned worker:', 'العامل المعيّن:'])}</span>{' '}
             <span className="font-medium text-text-strong">{taskAssignedWorkerLabel(taskRow.assignments)}</span>

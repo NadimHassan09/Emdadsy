@@ -76,7 +76,7 @@ function label(text: string, isArabic: boolean): string {
 function SectionHeading({ title }: { title: string }): ReactElement {
   return (
     <div className="flex flex-wrap items-center justify-between gap-2">
-      <h2 className="text-[11px] font-bold uppercase tracking-[0.1em] text-brand-600 dark:text-brand-400">
+      <h2 className="text-xs font-semibold text-brand-600 dark:text-brand-400">
         {title}
       </h2>
     </div>
@@ -228,8 +228,8 @@ export function CreateProductPage(): ReactElement {
         </nav>
 
         <header className="space-y-1">
-          <h1 className="text-2xl font-bold tracking-tight text-text-strong">{t('New product')}</h1>
-          <p className="text-sm text-text-muted">
+          <h1 className="ed-page-title">{t('New product')}</h1>
+          <p className="ed-page-sub">
             {t('Add a catalog product to track sellable stock')}
           </p>
         </header>

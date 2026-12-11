@@ -1,8 +1,10 @@
+import { statusLabel } from '../../../../shared/design-system-next/lib/statusMeta';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { FormEvent, useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 
 import { Alert, Button } from '@ds';
+import { Icon, PageHead } from '@ds5';
 
 import { OmsReturnsApi } from '../../api/oms';
 import { Combobox } from '../../components/Combobox';
@@ -13,6 +15,7 @@ import { useToast } from '../../components/ToastProvider';
 import { useDefaultWarehouseId } from '../../hooks/useDefaultWarehouse';
 import type { InboundExecutionPlan } from '../../lib/execution-plan';
 import { inboundAdminPlanReadinessIssues } from '../../lib/execution-plan';
+import { tr, isArabicUi } from '../../lib/ui-text';
 
 type PutawayRow = { key: string; locationId: string; qty: string };
 type DraftLine = {
@@ -135,7 +138,7 @@ export function OmsReturnPlanEditPage() {
   }, [effectiveWarehouseId, lines, receivingDockId]);
 
   const readinessIssues = useMemo(() => {
-    if (!existing.data) return ['Loading…'];
+    if (!existing.data) return [tr('Loading…', 'جارٍ التحميل…')];
     return inboundAdminPlanReadinessIssues(
       planPreview,
       existing.data.lines.map((l) => ({
@@ -148,16 +151,16 @@ export function OmsReturnPlanEditPage() {
 
   const saveMut = useMutation({
     mutationFn: () => {
-      if (!planPreview) throw new Error('Select a warehouse.');
+      if (!planPreview) throw new Error(tr('Select a warehouse.', 'اختر مستودعًا.'));
       if (readinessIssues.length > 0) {
-        throw new Error(readinessIssues[0] ?? 'Plan incomplete.');
+        throw new Error(readinessIssues[0] ?? tr('Plan incomplete.', 'الخطة غير مكتملة.'));
       }
       // One putaway location per product (warehouse return posts once per line).
       for (const line of planPreview.lines) {
         const locs = [...new Set((line.putaway ?? []).map((p) => p.locationId))];
         if (locs.length > 1) {
           throw new Error(
-            `Use one putaway location per product (${line.productId}).`,
+            tr(`Use one putaway location per product (${line.productId}).`, `استخدم موقع تخزين واحدًا لكل منتج (${line.productId}).`),
           );
         }
       }
@@ -168,7 +171,7 @@ export function OmsReturnPlanEditPage() {
       });
     },
     onSuccess: () => {
-      toast.success('Return plan saved.');
+      toast.success(tr('Return plan saved.', 'تم حفظ خطة المرتجع.'));
       void qc.invalidateQueries({ queryKey: ['oms-return', id] });
       void qc.invalidateQueries({ queryKey: ['oms-returns'] });
       navigate(`/oms/returns/${id}`);
@@ -183,50 +186,36 @@ export function OmsReturnPlanEditPage() {
 
   if (!id) return null;
   if (existing.isLoading) {
-    return <p className="text-sm text-text-muted animate-enter">Loading return…</p>;
+    return <p className="text-sm text-text-muted animate-enter">{tr('Loading return…', 'جارٍ تحميل المرتجع…')}</p>;
   }
   if (existing.isError || !existing.data) {
-    return <Alert variant="error" title="Failed to load OMS return." />;
+    return <Alert variant="error" title={tr('Failed to load OMS return.', 'تعذر تحميل مرتجع OMS.')} />;
   }
   if (existing.data.status !== 'requested') {
     return (
       <div className="space-y-3 animate-enter">
-        <Alert variant="warning" title="Plan is locked">
-          This return is already {existing.data.status.replace(/_/g, ' ')}. Open the return
-          details to continue warehouse stages.
-        </Alert>
-        <Link to={`/oms/returns/${id}`} className="text-sm font-medium text-brand-700 hover:underline">
-          Back to return details
-        </Link>
+        <Alert variant="warning" title={tr('Plan is locked', 'الخطة مقفلة')}>{tr('This return is already ', 'هذا المرتجع في حالة ')}{isArabicUi() ? statusLabel(existing.data.status, true) : existing.data.status.replace(/_/g, ' ')}{tr('. Open the return details to continue warehouse stages.', ' بالفعل. افتح تفاصيل المرتجع لمتابعة مراحل المستودع.')}</Alert>
+        <Link to={`/oms/returns/${id}`} className="text-sm font-medium text-brand-700 hover:underline">{tr('Back to return details', 'العودة إلى تفاصيل المرتجع')}</Link>
       </div>
     );
   }
 
   return (
-    <form className="mx-auto max-w-3xl space-y-8 animate-enter pb-16" onSubmit={onSubmit}>
-      <div>
-        <Link
-          to={`/oms/returns/${id}`}
-          className="inline-flex items-center gap-1.5 text-sm font-medium text-text-muted hover:text-text-strong"
-        >
-          ← Back to return
-        </Link>
-        <h1 className="mt-3 text-xl font-semibold text-text-strong">
-          Edit return plan · {existing.data.returnNumber}
-        </h1>
-        <p className="mt-1 text-sm text-text-muted">
-          Set the receiving area and putaway location for each product, then save. Approve from
-          the return details page.
-        </p>
+    <form className="ed-scope mx-auto max-w-3xl space-y-4 animate-enter pb-16" onSubmit={onSubmit}>
+      <div className="space-y-3">
+        <Link to={`/oms/returns/${id}`} className="ed-back">
+          <Icon name="chevron-left" />{tr('Back to return', 'العودة إلى المرتجع')}</Link>
+        <PageHead
+          title={tr(`Edit return plan · ${existing.data.returnNumber}`, `تعديل خطة المرتجع · ${existing.data.returnNumber}`)}
+          subtitle={tr('Set the receiving area and putaway location for each product, then save. Approve from the return details page.', 'حدّد منطقة الاستلام وموقع التخزين لكل منتج ثم احفظ. تتم الموافقة من صفحة تفاصيل المرتجع.')}
+        />
       </div>
 
-      <section className="space-y-5">
-        <h2 className="text-sm font-semibold uppercase tracking-wide text-text-muted">
-          Receiving area
-        </h2>
+      <section className="ed-card ed-card-body space-y-5">
+        <h2 className="ed-card-title">{tr('Receiving area', 'منطقة الاستلام')}</h2>
         {warehouses.length > 1 ? (
           <Combobox
-            label="Warehouse"
+            label={tr('Warehouse', 'المستودع')}
             required
             value={selectedWarehouseId || warehouseId}
             onChange={setSelectedWarehouseId}
@@ -242,25 +231,18 @@ export function OmsReturnPlanEditPage() {
             warehouseId={effectiveWarehouseId}
             value={receivingDockId}
             onChange={setReceivingDockId}
-            label="Receiving dock"
+            label={tr('Receiving dock', 'رصيف الاستلام')}
             dropdownInFlow
           />
         ) : (
-          <Alert variant="warning" title="Set a default warehouse first." />
+          <Alert variant="warning" title={tr('Set a default warehouse first.', 'حدّد مستودعًا افتراضيًا أولًا.')} />
         )}
-        <p className="text-sm text-text-muted">
-          This is where the return shipment will arrive before putaway.
-        </p>
+        <p className="text-sm text-text-muted">{tr('This is where the return shipment will arrive before putaway.', 'هنا تصل شحنة المرتجع قبل التخزين.')}</p>
       </section>
 
-      <section className="space-y-5">
-        <h2 className="text-sm font-semibold uppercase tracking-wide text-text-muted">
-          Putaway plan (where to store items)
-        </h2>
-        <p className="text-sm text-text-muted">
-          Assign one storage location per product. Allocated quantity must equal the return
-          quantity.
-        </p>
+      <section className="ed-card ed-card-body space-y-5">
+        <h2 className="ed-card-title">{tr('Putaway plan (where to store items)', 'خطة التخزين (أين تُخزن العناصر)')}</h2>
+        <p className="text-sm text-text-muted">{tr('Assign one storage location per product. Allocated quantity must equal the return quantity.', 'عيّن موقع تخزين واحدًا لكل منتج. يجب أن تساوي الكمية الموزعة كمية المرتجع.')}</p>
 
         <div className="space-y-6">
           {lines.map((line) => {
@@ -281,8 +263,7 @@ export function OmsReturnPlanEditPage() {
                     <div className="font-semibold text-text-strong">
                       {line.sku ? `${line.sku} — ${line.name}` : line.name || '—'}
                     </div>
-                    <div className="mt-0.5 text-xs text-text-muted">
-                      Return qty:{' '}
+                    <div className="mt-0.5 text-xs text-text-muted">{tr('Return qty:', 'كمية المرتجع:')}{' '}
                       <span className="font-mono font-semibold text-text-strong">
                         {line.expectedQuantity || '—'}
                       </span>
@@ -295,7 +276,7 @@ export function OmsReturnPlanEditPage() {
                     allocated={allocated}
                     expected={expected}
                     complete={complete}
-                    label="Allocated"
+                    label={tr('Allocated', 'الموزع')}
                   />
                 </div>
 
@@ -325,12 +306,12 @@ export function OmsReturnPlanEditPage() {
                               ),
                             )
                           }
-                          label="Putaway location"
+                          label={tr('Putaway location', 'موقع التخزين')}
                           dropdownInFlow
                         />
                       ) : null}
                       <TextField
-                        label="Qty"
+                        label={tr('Qty', 'الكمية')}
                         type="number"
                         inputMode="decimal"
                         value={row.qty}
@@ -358,17 +339,17 @@ export function OmsReturnPlanEditPage() {
         </div>
       </section>
 
-      <section className="space-y-3">
-        <h2 className="text-sm font-semibold uppercase tracking-wide text-text-muted">Notes</h2>
+      <section className="ed-card ed-card-body space-y-3">
+        <h2 className="ed-card-title">{tr('Notes', 'ملاحظات')}</h2>
         <TextField
-          label="Notes"
+          label={tr('Notes', 'ملاحظات')}
           value={notes}
           onChange={(e) => setNotes(e.target.value)}
         />
       </section>
 
       {readinessIssues.length > 0 ? (
-        <Alert variant="warning" title="Plan incomplete">
+        <Alert variant="warning" title={tr('Plan incomplete', 'الخطة غير مكتملة')}>
           <ul className="mt-1 list-inside list-disc text-sm">
             {readinessIssues.slice(0, 5).map((issue) => (
               <li key={issue}>{issue}</li>
@@ -378,16 +359,12 @@ export function OmsReturnPlanEditPage() {
       ) : null}
 
       <div className="flex flex-wrap gap-2">
-        <Button type="submit" variant="primary" loading={saveMut.isPending}>
-          Save plan
-        </Button>
+        <Button type="submit" variant="primary" loading={saveMut.isPending}>{tr('Save plan', 'حفظ الخطة')}</Button>
         <Button
           type="button"
           variant="secondary"
           onClick={() => navigate(`/oms/returns/${id}`)}
-        >
-          Cancel
-        </Button>
+        >{tr('Cancel', 'إلغاء')}</Button>
       </div>
     </form>
   );

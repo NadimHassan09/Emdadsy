@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useMemo, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { useEffect, useMemo, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 
 import { CompaniesApi } from '../api/companies';
 import {
@@ -10,16 +10,28 @@ import {
   type QuickDirectedOutboundResult,
 } from '../api/outbound';
 import { CreateQuickDirectedOutboundModal } from '../components/outbound/CreateQuickDirectedOutboundModal';
-import { Alert, Button as DsButton } from '@ds';
-import { AdminListPageShell } from '../components/AdminListPageShell';
-import { Button } from '../components/Button';
-import { Column, DataTable } from '../components/DataTable';
-import { FILTER_PRIMARY_BUTTON_CLASS, FilterPanel } from '../components/FilterPanel';
-import { Combobox } from '../components/Combobox';
+import {
+  Alert,
+  Button,
+  DataTable,
+  DATA_TABLE_LABELS_AR,
+  DATA_TABLE_LABELS_EN,
+  EmptyState,
+  Field,
+  FilterBar,
+  Input,
+  Page,
+  PageHead,
+  Select,
+  Sheet,
+  relativeTime,
+  type DataColumn,
+  type FilterChip,
+} from '@ds5';
+import { Link } from 'react-router-dom';
 import { Modal } from '../components/Modal';
-import { SelectField } from '../components/SelectField';
-import { StatusBadge } from '../components/StatusBadge';
-import { TextField } from '../components/TextField';
+import { OrderClientCell } from '../components/orders/OrderClientCell';
+import { OrderStatusPill } from '../components/orders/OrderStatusPill';
 import { useToast } from '../components/ToastProvider';
 import { QK } from '../constants/query-keys';
 import { useDefaultWarehouseId } from '../hooks/useDefaultWarehouse';
@@ -72,7 +84,7 @@ export function QuickDirectedOutboundPage() {
     [],
   );
 
-  const { draftFilters, appliedFilters, setDraft, applyFilters, resetFilters } =
+  const { draftFilters, appliedFilters, setDraft, applyPatch, applyFilters, resetFilters } =
     useFilters(initialList);
 
   const listParams = useMemo(
@@ -141,177 +153,237 @@ export function QuickDirectedOutboundPage() {
     },
   });
 
-  const columns: Column<OutboundOrder>[] = useMemo(
-    () => [
-      {
-        header: t(['Order #', 'رقم الطلب']),
-        accessor: (order) => <span className="font-mono">{order.orderNumber || '—'}</span>,
-        width: '170px',
-      },
-      {
-        header: t(['Client', 'العميل']),
-        accessor: (order) => order.company?.name ?? '—',
-        width: '180px',
-      },
-      {
-        header: t(['Product', 'المنتج']),
-        accessor: (order) => {
-          const line = order.lines?.[0];
-          if (!line?.product) return '—';
-          return (
-            <div>
-              <div className="font-medium text-text-strong">{line.product.name}</div>
-              <div className="font-mono text-xs text-text-muted">{line.product.sku}</div>
-            </div>
-          );
-        },
-      },
-      {
-        header: t(['Qty', 'الكمية']),
-        accessor: (order) => (
-          <span className="font-mono text-text-strong">
-            {fmtQty(order.lines?.[0]?.requestedQuantity)}
+  const columns: DataColumn<OutboundOrder>[] = [
+    {
+      key: 'order',
+      label: t(['Order #', 'رقم الطلب']),
+      render: (order) => <span className="ed-cell-main ed-mono">{order.orderNumber || '—'}</span>,
+    },
+    {
+      key: 'client',
+      label: t(['Client', 'العميل']),
+      render: (order) => <OrderClientCell name={order.company?.name} logoUrl={order.company?.logoUrl} />,
+    },
+    {
+      key: 'product',
+      label: t(['Product', 'المنتج']),
+      render: (order) => {
+        const line = order.lines?.[0];
+        if (!line?.product) return '—';
+        return (
+          <span className="ed-cell-stack">
+            <span className="ed-cell-main">{line.product.name}</span>
+            <span className="ed-cell-sub ed-mono">{line.product.sku}</span>
           </span>
-        ),
-        width: '90px',
-        className: 'text-right',
+        );
       },
-      {
-        header: t(['Reason', 'السبب']),
-        accessor: (order) =>
-          quickDirectedReasonLabel(
-            quickDirectedReasonFromReference(order.clientReference),
-            isArabic,
-          ),
-        width: '120px',
-      },
-      {
-        header: t(['Status', 'الحالة']),
-        accessor: (order) => <StatusBadge status={order.status} />,
-        className: 'w-1 whitespace-nowrap',
-      },
-      {
-        header: t(['Created', 'تاريخ الإنشاء']),
-        accessor: (order) => new Date(order.createdAt).toLocaleString(),
-        width: '170px',
-      },
-    ],
-    [isArabic],
-  );
+    },
+    {
+      key: 'qty',
+      label: t(['Qty', 'الكمية']),
+      align: 'right',
+      render: (order) => fmtQty(order.lines?.[0]?.requestedQuantity),
+    },
+    {
+      key: 'reason',
+      label: t(['Reason', 'السبب']),
+      render: (order) =>
+        quickDirectedReasonLabel(quickDirectedReasonFromReference(order.clientReference), isArabic),
+    },
+    {
+      key: 'status',
+      label: t(['Status', 'الحالة']),
+      render: (order) => <OrderStatusPill status={order.status} isArabic={isArabic} />,
+    },
+    {
+      key: 'created',
+      label: t(['Created', 'تاريخ الإنشاء']),
+      render: (order) => (
+        <time className="ed-num" dateTime={order.createdAt} title={new Date(order.createdAt).toLocaleString()}>
+          {relativeTime(order.createdAt, isArabic)}
+        </time>
+      ),
+    },
+  ];
+
+  // Design system v5: filters apply on change; typed values settle for a moment first.
+  useEffect(() => {
+    if (JSON.stringify(draftFilters) === JSON.stringify(appliedFilters)) return;
+    const id = window.setTimeout(() => applyFilters(), 350);
+    return () => window.clearTimeout(id);
+  }, [draftFilters, appliedFilters, applyFilters]);
+
+  const [moreOpen, setMoreOpen] = useState(false);
+  const clear = (patch: Partial<QuickOutListDraft>) => () => applyPatch(patch);
+  const clientName = companies.data?.find((c) => c.id === appliedFilters.companyId)?.name;
+  const filterChips: FilterChip[] = [];
+  if (appliedFilters.orderSearch.trim())
+    filterChips.push({ key: 'search', label: t(['Order #', 'رقم الطلب']), value: appliedFilters.orderSearch.trim(), onRemove: clear({ orderSearch: '' }) });
+  if (appliedFilters.companyId)
+    filterChips.push({ key: 'client', label: t(['Client', 'العميل']), value: clientName ?? appliedFilters.companyId, onRemove: clear({ companyId: '' }) });
+  if (appliedFilters.status)
+    filterChips.push({
+      key: 'status',
+      label: t(['Status', 'الحالة']),
+      value: statusFilterOptions.find((o) => o.value === appliedFilters.status)?.label ?? appliedFilters.status,
+      onRemove: clear({ status: '' }),
+    });
+  if (appliedFilters.createdFrom.trim() || appliedFilters.createdTo.trim())
+    filterChips.push({
+      key: 'dates',
+      label: t(['Created', 'تاريخ الإنشاء']),
+      value: `${appliedFilters.createdFrom || '…'} – ${appliedFilters.createdTo || '…'}`,
+      onRemove: clear({ createdFrom: '', createdTo: '' }),
+    });
+  const moreCount = appliedFilters.createdFrom.trim() || appliedFilters.createdTo.trim() ? 1 : 0;
+  const resetAllFilters = () => {
+    resetFilters();
+    setMoreOpen(false);
+  };
 
   return (
-    <AdminListPageShell
-      icon="fa-bolt"
-      title={t(['Quick directed outbound', 'إخراج مخزني سريع موجّه'])}
-      isArabic={isArabic}
-      actions={
-        <DsButton
-          variant="primary"
-          size="md"
-          onClick={() => setCreateOpen(true)}
-          className={FILTER_PRIMARY_BUTTON_CLASS}
-          disabled={!warehouseId}
-        >
-          {t(['+ New quick outbound', '+ إخراج سريع جديد'])}
-        </DsButton>
-      }
-    >
+    <Page>
+      <PageHead
+        title={t(['Quick directed outbound', 'إخراج مخزني سريع موجّه'])}
+        actions={
+          <Button variant="primary" icon="plus" onClick={() => setCreateOpen(true)} disabled={!warehouseId}>
+            {t(['New quick outbound', 'إخراج سريع جديد'])}
+          </Button>
+        }
+      />
+
       {!warehouseId && (
-        <Alert
-          variant="warning"
-          title={t(['Warehouse not configured', 'المستودع غير مُعد'])}
-          description={t([
+        <Alert tone="warning" title={t(['Warehouse not configured', 'المستودع غير مُعد'])}>
+          {t([
             'No default warehouse is set. Contact your administrator before creating quick outbound orders.',
             'لم يتم تعيين مستودع افتراضي. تواصل مع المسؤول قبل إنشاء إخراج سريع.',
           ])}
-          className="mb-4"
-        />
-      )}
-
-      {pagination.isError && (
-        <Alert
-          variant="error"
-          title={t(['Failed to load orders', 'فشل تحميل الطلبات'])}
-          description={t([
-            'There was a problem retrieving quick outbound orders.',
-            'حدثت مشكلة أثناء جلب طلبات الإخراج السريع.',
-          ])}
-          className="mb-4"
-          onDismiss={() => pagination.refetch()}
-        >
-          <Alert.Action onClick={() => pagination.refetch()}>
-            {t(['Retry', 'إعادة المحاولة'])}
-          </Alert.Action>
         </Alert>
       )}
 
-      <FilterPanel
-        title={t(['Order filters', 'فلاتر الطلبات'])}
-        onApply={applyFilters}
-        onReset={resetFilters}
-        loading={pagination.isFetching}
-        applyLabel={t(['Apply filters', 'تطبيق الفلاتر'])}
-        resetLabel={t(['Reset filters', 'إعادة تعيين الفلاتر'])}
-      >
-        <TextField
-          label={t(['Order #', 'رقم الطلب'])}
-          value={draftFilters.orderSearch}
-          onChange={(event) => setDraft({ orderSearch: event.target.value })}
-          placeholder={t(['Search order...', 'ابحث عن الطلب...'])}
-          className="font-mono"
-        />
-        <Combobox
-          label={t(['Client', 'العميل'])}
-          value={draftFilters.companyId}
-          onChange={(value) => setDraft({ companyId: value })}
-          options={clientFilterOptions}
-          placeholder={t(['All clients', 'كل العملاء'])}
-        />
-        <SelectField
-          label={t(['Status', 'الحالة'])}
-          name="quickOutboundStatusFilter"
-          value={draftFilters.status}
-          onChange={(event) => setDraft({ status: event.target.value })}
-          options={statusFilterOptions}
-        />
-        <TextField
-          label={t(['Created from', 'تاريخ الإنشاء من'])}
-          type="date"
-          value={draftFilters.createdFrom}
-          onChange={(event) => setDraft({ createdFrom: event.target.value })}
-        />
-        <TextField
-          label={t(['Created to', 'تاريخ الإنشاء إلى'])}
-          type="date"
-          value={draftFilters.createdTo}
-          onChange={(event) => setDraft({ createdTo: event.target.value })}
-        />
-      </FilterPanel>
+      {pagination.isError && (
+        <Alert tone="danger" title={t(['Failed to load orders', 'فشل تحميل الطلبات'])}>
+          {t([
+            'There was a problem retrieving quick outbound orders.',
+            'حدثت مشكلة أثناء جلب طلبات الإخراج السريع.',
+          ])}{' '}
+          <button type="button" className="ed-textbtn" onClick={() => pagination.refetch()}>
+            {t(['Retry', 'إعادة المحاولة'])}
+          </button>
+        </Alert>
+      )}
+
+      <FilterBar
+        search={{
+          value: draftFilters.orderSearch,
+          onChange: (v) => setDraft({ orderSearch: v }),
+          placeholder: t(['Search order...', 'ابحث عن الطلب...']),
+          label: t(['Order #', 'رقم الطلب']),
+        }}
+        quick={
+          <>
+            <Select
+              aria-label={t(['Client', 'العميل'])}
+              value={draftFilters.companyId}
+              onChange={(e) => setDraft({ companyId: e.target.value })}
+            >
+              {clientFilterOptions.map((o) => (
+                <option key={o.value} value={o.value}>
+                  {o.label}
+                </option>
+              ))}
+            </Select>
+            <Select
+              aria-label={t(['Status', 'الحالة'])}
+              name="quickOutboundStatusFilter"
+              value={draftFilters.status}
+              onChange={(e) => setDraft({ status: e.target.value })}
+            >
+              {statusFilterOptions.map((o) => (
+                <option key={o.value} value={o.value}>
+                  {o.label}
+                </option>
+              ))}
+            </Select>
+          </>
+        }
+        moreLabel={t(['More filters', 'فلاتر أخرى'])}
+        moreCount={moreCount || undefined}
+        onMore={() => setMoreOpen(true)}
+        chips={filterChips}
+        resetLabel={t(['Reset all', 'إعادة تعيين الكل'])}
+        onResetAll={resetAllFilters}
+        resultCount={
+          pagination.isInitialLoading
+            ? undefined
+            : `${pagination.serverPagination.total.toLocaleString('en-US')} ${isArabic ? 'طلب' : 'orders'}`
+        }
+        removeLabel={(label) => (isArabic ? `إزالة فلتر ${label}` : `Remove ${label} filter`)}
+      />
 
       <DataTable
         columns={columns}
         rows={pagination.rows}
         rowKey={(order) => order.id}
-        serverPagination={pagination.serverPagination}
+        pager={pagination.serverPagination}
         loading={pagination.isInitialLoading || !warehouseId}
         onRowClick={(order) => navigate(`/orders/outbound/${order.id}`)}
+        labels={isArabic ? DATA_TABLE_LABELS_AR : DATA_TABLE_LABELS_EN}
         empty={
-          warehouseId
-            ? t([
+          warehouseId ? (
+            <EmptyState
+              icon="outbound"
+              title={t([
                 'No quick outbound orders match the filters.',
                 'لا توجد طلبات إخراج سريع مطابقة للفلاتر.',
-              ])
-            : t(['Warehouse not resolved yet.', 'لم يتم تحديد المستودع بعد.'])
+              ])}
+              action={
+                filterChips.length ? (
+                  <Button size="sm" icon="rotate-ccw" onClick={resetAllFilters}>
+                    {t(['Reset all', 'إعادة تعيين الكل'])}
+                  </Button>
+                ) : undefined
+              }
+            />
+          ) : (
+            t(['Warehouse not resolved yet.', 'لم يتم تحديد المستودع بعد.'])
+          )
         }
-        labels={{
-          rowsSuffix: t(['rows', 'صف']),
-          resultsSuffix: t(['results', 'نتيجة']),
-          ofWord: t(['of', 'من']),
-          previous: t(['Previous', 'السابق']),
-          next: t(['Next', 'التالي']),
-          rowsPerPageAria: t(['Rows per page', 'عدد الصفوف لكل صفحة']),
-        }}
       />
+
+      <Sheet
+        open={moreOpen}
+        title={t(['More filters', 'فلاتر أخرى'])}
+        onClose={() => setMoreOpen(false)}
+        closeLabel={t(['Close', 'إغلاق'])}
+        footer={
+          <>
+            <Button variant="ghost" onClick={resetAllFilters}>
+              {t(['Reset all', 'إعادة تعيين الكل'])}
+            </Button>
+            <Button onClick={() => setMoreOpen(false)}>{t(['Done', 'تم'])}</Button>
+          </>
+        }
+      >
+        <div className="ed-grid-2">
+          <Field label={t(['Created from', 'تاريخ الإنشاء من'])} htmlFor="quick-out-from">
+            <Input
+              id="quick-out-from"
+              type="date"
+              value={draftFilters.createdFrom}
+              onChange={(event) => setDraft({ createdFrom: event.target.value })}
+            />
+          </Field>
+          <Field label={t(['Created to', 'تاريخ الإنشاء إلى'])} htmlFor="quick-out-to">
+            <Input
+              id="quick-out-to"
+              type="date"
+              value={draftFilters.createdTo}
+              onChange={(event) => setDraft({ createdTo: event.target.value })}
+            />
+          </Field>
+        </div>
+      </Sheet>
 
       <CreateQuickDirectedOutboundModal
         open={createOpen}
@@ -326,49 +398,43 @@ export function QuickDirectedOutboundPage() {
         title={t(['Outbound successful', 'تم الإخراج بنجاح'])}
         widthClass="max-w-xl"
         footer={
-          <div className="flex flex-wrap justify-end gap-3">
+          <div className="ed-row" style={{ justifyContent: 'flex-end' }}>
             {successResult ? (
               <Link
                 to={`/orders/outbound/${successResult.orderId}`}
-                className="inline-flex h-9 items-center rounded-lg border border-border bg-surface-card px-3 text-sm font-medium text-text-body hover:bg-surface-hover"
+                className="ed-btn"
                 onClick={() => setSuccessResult(null)}
               >
                 {t(['View order', 'عرض الطلب'])}
               </Link>
             ) : null}
-            <Button type="button" variant="primary" onClick={() => setSuccessResult(null)}>
+            <Button type="button" variant="primary" icon="check" onClick={() => setSuccessResult(null)}>
               {t(['Done', 'تم'])}
             </Button>
           </div>
         }
       >
         {successResult ? (
-          <div className="space-y-4 text-sm text-text-body">
-            <p className="text-base font-medium text-brand-700">
-              {isArabic ? successResult.messageAr : successResult.messageEn}
-            </p>
-            <div className="rounded-lg border border-border-subtle bg-surface-card-muted p-4">
-              <p className="font-medium text-text-strong">{successResult.product.name}</p>
-              <p className="font-mono text-xs text-text-muted">{successResult.product.sku}</p>
-              <p className="mt-2 text-text-body">
-                {t(['Order', 'الطلب'])}:{' '}
-                <span className="font-mono">{successResult.orderNumber}</span>
+          <div className="ed-stack">
+            <p className="ed-card-title">{isArabic ? successResult.messageAr : successResult.messageEn}</p>
+            <div className="ed-card ed-card-body">
+              <p className="ed-cell-main">{successResult.product.name}</p>
+              <p className="ed-cell-sub ed-mono">{successResult.product.sku}</p>
+              <p className="ed-help" style={{ marginTop: 'var(--ed-space-2)' }}>
+                {t(['Order', 'الطلب'])}: <span className="ed-mono">{successResult.orderNumber}</span>
               </p>
             </div>
-            <ul className="space-y-2">
+            <ul className="ed-rows">
               {successResult.directedPick.map((slice) => (
-                <li
-                  key={`${slice.locationId}-${slice.quantity}`}
-                  className="flex items-start justify-between gap-3 rounded-lg border border-border-subtle bg-surface-card-muted px-3 py-2"
-                >
-                  <span className="font-medium text-text-strong">{slice.locationLabel}</span>
-                  <span className="shrink-0 font-mono text-brand-700">{slice.quantity}</span>
+                <li key={`${slice.locationId}-${slice.quantity}`}>
+                  <span className="ed-cell-main">{slice.locationLabel}</span>
+                  <span className="ed-num ed-cell-main">{slice.quantity}</span>
                 </li>
               ))}
             </ul>
           </div>
         ) : null}
       </Modal>
-    </AdminListPageShell>
+    </Page>
   );
 }

@@ -1,7 +1,7 @@
 /**
  * Frontend-only flag to show or hide OMS COD and OMS Returns UI surfaces.
  * Pages, routes, APIs, and permissions remain intact; when false, nav is hidden
- * and direct URLs redirect to the OMS Dashboard.
+ * and direct URLs redirect to the Dashboard.
  *
  * Re-enable / disable: set OMS_COD_RETURNS_UI_ENABLED at frontend build time (defaults true in staging).
  */

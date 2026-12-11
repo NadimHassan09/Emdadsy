@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient, keepPreviousData } from '@tanstack/react-query';
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 
@@ -30,6 +30,7 @@ import {
   type StatusCardItem,
   type Tone,
 } from '@ds5';
+import { useStatusCounts } from '../hooks/useStatusCounts';
 import { isFixedReadOnlyRole } from '../lib/rbac';
 import { getReturnStatusOptions, getReturnStatusDisplay } from '../lib/oms-return-status';
 import { CompaniesApi } from '../api/companies';
@@ -56,6 +57,7 @@ import {
   useChunkedServerPagination,
 } from '../hooks/useChunkedServerPagination';
 import { useFilters } from '../hooks/useFilters';
+import { useUrlFilters } from '../hooks/useUrlFilters';
 
 function codStatusScanCopy(
   status: CodRecordStatus | null,
@@ -120,6 +122,24 @@ function isConfirmableReturn(r: OmsReturn): boolean {
 }
 
 /** Standalone OMS COD page — not under Reporting Center. */
+const COD_FILTER_DEFAULTS = {
+  search: '',
+  status: '',
+  companyId: '',
+  createdFrom: '',
+  createdTo: '',
+  amountMin: '',
+  amountMax: '',
+};
+
+const OMS_RETURNS_FILTER_DEFAULTS = {
+  search: '',
+  status: '',
+  companyId: '',
+  createdFrom: '',
+  createdTo: '',
+};
+
 export function OmsCodPage() {
   useClaimSectionNav();
   const isArabic = useIsArabic();
@@ -136,15 +156,7 @@ export function OmsCodPage() {
   const canChangeStatus = hasFinanceLevel(user?.role, 'cod-status');
 
   const { draftFilters, appliedFilters, setDraft, applyFilters, applyPatch, resetFilters } =
-    useFilters({
-      search: '',
-      status: '',
-      companyId: '',
-      createdFrom: '',
-      createdTo: '',
-      amountMin: '',
-      amountMax: '',
-    });
+    useFilters(COD_FILTER_DEFAULTS);
   const [exportingKind, setExportingKind] = useState<'xlsx' | 'csv' | 'pdf' | null>(null);
 
   // Design system v5: filters apply on change; typed values settle for a moment first.
@@ -172,7 +184,7 @@ export function OmsCodPage() {
   });
 
   /** FIN-0210: real counts per status for the current filters (the status filter is ignored). */
-  const countsQuery = useQuery({
+  const countsQuery = useQuery({ placeholderData: keepPreviousData,
     queryKey: ['oms-cod-records', 'status-counts', listParams],
     queryFn: () => CodApi.statusCounts(listParams as Record<string, string | number | undefined>),
   });
@@ -208,14 +220,13 @@ export function OmsCodPage() {
     [counts, isArabic],
   );
 
-  // FIN-0121: the finance dashboard opens this page filtered (?status=).
+  // FIN-0121 and the main dashboard open this page filtered (?status=&companyId=).
   const [searchParams] = useSearchParams();
   useEffect(() => {
-    const fromUrl = searchParams.get('status');
-    if (fromUrl) {
-      applyPatch({ status: fromUrl });
-      setDraft((prev) => ({ ...prev, status: fromUrl }));
-    }
+    const status = searchParams.get('status');
+    const companyId = searchParams.get('companyId');
+    if (status === null && companyId === null) return;
+    applyPatch({ ...COD_FILTER_DEFAULTS, status: status ?? '', companyId: companyId ?? '' });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [searchParams]);
 
@@ -616,6 +627,9 @@ const RETURN_TONE: Record<string, Tone> = {
   rejected: 'danger',
 };
 
+/** The cards, in order; '' is "All returns". */
+const OMS_RETURN_CARD_STATUSES = ['', 'requested', 'approved', 'completed', 'rejected', 'cancelled'] as const;
+
 export function OmsReturnsPage() {
   useClaimSectionNav();
   const isArabic = useIsArabic();
@@ -640,12 +654,14 @@ export function OmsReturnsPage() {
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
 
   const { draftFilters, appliedFilters, setDraft, applyFilters, applyPatch, resetFilters } =
-    useFilters({
-      search: '',
-      status: '',
-      createdFrom: '',
-      createdTo: '',
-    });
+    useFilters(OMS_RETURNS_FILTER_DEFAULTS);
+  useUrlFilters(OMS_RETURNS_FILTER_DEFAULTS, applyPatch);
+  const returnsCompaniesQuery = useQuery({
+    queryKey: QK.companies,
+    queryFn: () => CompaniesApi.list(),
+    staleTime: 10 * 60_000,
+    enabled: !!appliedFilters.companyId,
+  });
   const [exporting, setExporting] = useState(false);
 
   // Design system v5: filters apply on change; typed values settle for a moment first.
@@ -658,6 +674,7 @@ export function OmsReturnsPage() {
   const listParams = useMemo(
     () => ({
       search: (appliedFilters.search ?? '').trim() || undefined,
+      companyId: appliedFilters.companyId || undefined,
       status: (appliedFilters.status.trim() || undefined) as OmsReturn['status'] | undefined,
       createdFrom: appliedFilters.createdFrom || undefined,
       createdTo: appliedFilters.createdTo || undefined,
@@ -673,9 +690,16 @@ export function OmsReturnsPage() {
     chunkQueryKeyPrefix: 'oms-returns-chunk',
   });
 
-  // The list API counts only the current filter, so the count shows on the selected card.
+  const statusCounts = useStatusCounts({
+    keyPrefix: ['oms-returns'],
+    params: { ...listParams, status: undefined },
+    statuses: OMS_RETURN_CARD_STATUSES,
+    fetchTotal: async (status) =>
+      (await OmsReturnsApi.list({ ...listParams, status: (status || undefined) as OmsReturn['status'] | undefined, offset: 0, limit: 1 })).total,
+  });
+
   const returnsStatusItems: StatusCardItem[] = useMemo(() => {
-    const countFor = (v: string) => (v === (appliedFilters.status ?? '') && !pagination.isInitialLoading ? pagination.total : undefined);
+    const countFor = (v: string) => statusCounts[v];
     return [
       { value: '', label: t('All returns', 'كل المرتجعات'), count: countFor(''), tone: 'neutral', icon: 'grid' },
       { value: 'requested', label: t('Pending receipt', 'بانتظار الاستلام'), count: countFor('requested'), tone: 'fuchsia', icon: 'undo' },
@@ -685,7 +709,7 @@ export function OmsReturnsPage() {
       { value: 'cancelled', label: t('Cancelled', 'ملغي'), count: countFor('cancelled'), tone: 'neutral', icon: 'circle-x' },
     ];
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pagination.total, pagination.isInitialLoading, appliedFilters.status, isArabic]);
+  }, [pagination.total, pagination.isInitialLoading, appliedFilters.status, isArabic, statusCounts]);
 
   const handleSelectReturnStatus = (newStatus: string) => {
     applyPatch({ status: newStatus });
@@ -791,6 +815,13 @@ export function OmsReturnsPage() {
       label: t('Status', 'الحالة'),
       value: getReturnStatusDisplay(appliedFilters.status, isArabic),
       onRemove: () => handleSelectReturnStatus(''),
+    });
+  if (appliedFilters.companyId)
+    chips.push({
+      key: 'client',
+      label: t('Client', 'العميل'),
+      value: returnsCompaniesQuery.data?.find((c) => c.id === appliedFilters.companyId)?.name ?? '…',
+      onRemove: () => applyPatch({ companyId: '' }),
     });
   if (appliedFilters.createdFrom)
     chips.push({ key: 'from', label: t('Created from', 'من تاريخ'), value: appliedFilters.createdFrom, onRemove: () => applyPatch({ createdFrom: '' }) });

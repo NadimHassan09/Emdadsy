@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent, type ReactElement } from 'react';
 import { useNavigate } from 'react-router-dom';
 
 import { AppPageHeader, Card, TextField } from '@ds';
+import { Icon } from '@ds5';
 import { useAuth } from '../auth/AuthContext';
 import {
   getRememberedAccount,
@@ -233,19 +234,9 @@ export function ProfilePage(): ReactElement {
       <AppPageHeader icon="fa-user" title={label('Profile', 'الملف الشخصي')} />
 
       <Card padding="none" className="overflow-hidden">
-        <div className="h-24 bg-dark-950 relative">
-          <div
-            className="absolute inset-0 opacity-20"
-            style={{
-              backgroundImage:
-                'radial-gradient(circle at 2px 2px, rgba(255,255,255,0.15) 1px, transparent 0)',
-              backgroundSize: '20px 20px',
-            }}
-          />
-        </div>
-        <div className="px-6 pb-6">
-          <div className="relative -mt-10 mb-4">
-            <div className="rounded-2xl border border-border bg-surface-panel p-3 shadow-lg">
+        <div className="p-6">
+          <div className="mb-5">
+            <div>
               <ImageUploadField
                 label={label('Profile photo', 'صورة الملف الشخصي')}
                 previewUrl={avatarSrc}
@@ -286,7 +277,7 @@ export function ProfilePage(): ReactElement {
                 }
               />
               {avatarError ? (
-                <p className="mt-1 text-xs text-danger-600 dark:text-status-danger-fg">
+                <p className="mt-1 text-xs text-status-danger-fg">
                   {avatarError}
                 </p>
               ) : null}
@@ -294,30 +285,30 @@ export function ProfilePage(): ReactElement {
           </div>
 
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <div className="rounded-lg border border-border-subtle bg-surface-sunken p-3">
-              <div className="text-[11px] font-bold uppercase tracking-wide text-text-faint">
+            <div>
+              <div className="text-xs font-medium text-text-muted">
                 {label('Name', 'الاسم')}
               </div>
               <div className="mt-0.5 text-sm font-semibold text-text-strong">{displayName}</div>
             </div>
-            <div className="rounded-lg border border-border-subtle bg-surface-sunken p-3">
-              <div className="text-[11px] font-bold uppercase tracking-wide text-text-faint">
+            <div>
+              <div className="text-xs font-medium text-text-muted">
                 {label('Email', 'البريد الإلكتروني')}
               </div>
               <div className="mt-0.5 break-all text-sm font-semibold text-text-strong">
                 {user?.email ?? '—'}
               </div>
             </div>
-            <div className="rounded-lg border border-border-subtle bg-surface-sunken p-3">
-              <div className="text-[11px] font-bold uppercase tracking-wide text-text-faint">
+            <div>
+              <div className="text-xs font-medium text-text-muted">
                 {label('Role', 'الدور')}
               </div>
               <div className="mt-0.5 text-sm font-semibold text-text-strong">
                 {user ? roleLabel(user.role, isArabic) : '—'}
               </div>
             </div>
-            <div className="rounded-lg border border-border-subtle bg-surface-sunken p-3">
-              <div className="text-[11px] font-bold uppercase tracking-wide text-text-faint">
+            <div>
+              <div className="text-xs font-medium text-text-muted">
                 {label('Auth group', 'مجموعة الصلاحية')}
               </div>
               <div className="mt-0.5 text-sm font-semibold text-text-strong">
@@ -325,8 +316,8 @@ export function ProfilePage(): ReactElement {
               </div>
             </div>
             {user?.workerId ? (
-              <div className="rounded-lg border border-border-subtle bg-surface-sunken p-3 sm:col-span-2">
-                <div className="text-[11px] font-bold uppercase tracking-wide text-text-faint">
+              <div className="sm:col-span-2">
+                <div className="text-xs font-medium text-text-muted">
                   {label('Worker ID', 'معرّف العامل')}
                 </div>
                 <div className="mt-0.5 font-mono text-sm font-semibold text-text-strong">
@@ -340,7 +331,7 @@ export function ProfilePage(): ReactElement {
           <div className="mt-4 rounded-xl border border-border bg-surface-sunken p-4">
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
               <div className="min-w-0">
-                <div className="text-[11px] font-bold uppercase tracking-wide text-text-faint">
+                <div className="text-xs font-medium text-text-muted">
                   {label('Google Sign-In', 'تسجيل الدخول عبر Google')}
                 </div>
                 <div className="mt-1 text-sm font-semibold text-text-strong">
@@ -367,19 +358,20 @@ export function ProfilePage(): ReactElement {
               </div>
               <div className="flex shrink-0 gap-2">
                 {user?.googleLinked ? (
-                  <button
+                  <Button
                     type="button"
+                    variant="danger"
                     disabled={googleBusy}
                     onClick={() => void unlinkGoogle()}
-                    className="inline-flex h-10 items-center justify-center rounded-lg border border-status-danger-border bg-white px-3 text-sm font-semibold text-status-danger-fg transition hover:bg-status-danger-bg disabled:opacity-60"
                   >
                     {googleBusy
                       ? label('Working…', 'جارٍ…')
                       : label('Unlink Google', 'إلغاء ربط Google')}
-                  </button>
+                  </Button>
                 ) : (
-                  <button
+                  <Button
                     type="button"
+                    variant="secondary"
                     disabled={googleBusy || !googleEnabled}
                     onClick={() => {
                       if (!googleEnabled) {
@@ -393,11 +385,10 @@ export function ProfilePage(): ReactElement {
                       }
                       window.location.assign(AuthApi.googleLinkUrl());
                     }}
-                    className="inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-brand-600 px-3 text-sm font-semibold text-white transition hover:bg-brand-700 disabled:cursor-not-allowed disabled:opacity-60"
                   >
                     <i className="fa-brands fa-google text-xs" aria-hidden />
                     {label('Link Google', 'ربط Google')}
-                  </button>
+                  </Button>
                 )}
               </div>
             </div>
@@ -479,7 +470,7 @@ export function ProfilePage(): ReactElement {
             onChange={(e) => setConfirmPassword(e.target.value)}
           />
           {passwordError ? <p className="text-xs text-status-danger-fg">{passwordError}</p> : null}
-          <Button type="submit" variant="brand" loading={passwordBusy} disabled={passwordBusy}>
+          <Button type="submit" variant="secondary" loading={passwordBusy} disabled={passwordBusy}>
             {label('Update password', 'تحديث كلمة المرور')}
           </Button>
         </form>
@@ -500,10 +491,8 @@ export function ProfilePage(): ReactElement {
             }
           }}
         >
-          <div className="flex items-start justify-between">
-            <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-status-info-bg">
-              <i className="fa-solid fa-bell text-status-info-fg" />
-            </div>
+          <div className="flex items-start justify-between text-text-muted">
+            <Icon name="bell" size={18} />
             <i className="fa-solid fa-arrow-right text-xs text-text-faint rtl:rotate-180" />
           </div>
           <h3 className="mt-3 text-sm font-semibold text-text-strong">
@@ -529,10 +518,8 @@ export function ProfilePage(): ReactElement {
               }
             }}
           >
-            <div className="flex items-start justify-between">
-              <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-brand-50 dark:bg-white/5">
-                <i className="fa-solid fa-cloud-arrow-up text-brand-600 dark:text-brand-400" />
-              </div>
+            <div className="flex items-start justify-between text-text-muted">
+              <Icon name="database-backup" size={18} />
               <i className="fa-solid fa-arrow-right text-xs text-text-faint rtl:rotate-180" />
             </div>
             <h3 className="mt-3 text-sm font-semibold text-text-strong">

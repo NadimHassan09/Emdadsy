@@ -125,6 +125,10 @@ export function parseOmsOrdersSearchParams(
   const companyId = search.get('companyId')?.trim();
   if (companyId) patch.companyId = companyId;
 
+  // Dashboard carrier performance: `provider:<CODE>` or `sila:<courierId>`.
+  const carrier = search.get('carrier')?.trim();
+  if (carrier) patch.carrier = carrier;
+
   // M1-01 (D-127): the "With a failed attempt" sub-filter of Out for delivery.
   if (search.get('failedAttempt')?.trim().toLowerCase() === 'true') patch.failedAttempt = true;
 

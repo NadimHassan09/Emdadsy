@@ -16,7 +16,7 @@ export function ClientSectionHeader({
   return (
     <div className="mb-2.5 flex flex-wrap items-end justify-between gap-2">
       <div className="min-w-0">
-        <h3 className="text-xs font-bold uppercase tracking-[0.08em] text-[var(--text-muted)]">
+        <h3 className="text-xs font-semibold text-[var(--text-muted)]">
           {title}
         </h3>
         {description ? (

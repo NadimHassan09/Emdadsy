@@ -1,25 +1,37 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient, keepPreviousData } from '@tanstack/react-query';
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
+
+import {
+  Button,
+  DATA_TABLE_LABELS_AR,
+  DATA_TABLE_LABELS_EN,
+  DataTable,
+  EmptyState,
+  Field,
+  FilterBar,
+  Input,
+  Page,
+  PageHead,
+  Select,
+  Sheet,
+  StatusPill,
+  relativeTime,
+  type DataColumn,
+  type FilterChip,
+  type RowMenuItem,
+} from '@ds5';
 
 import { AdjustmentsApi, type StockAdjustment } from '../api/adjustments';
 import { CompaniesApi } from '../api/companies';
 import { ProductsApi } from '../api/products';
+import { adjustmentStatusLabel } from '../components/adjustments/AdjustmentSummaryCard';
 import { NewAdjustmentModal } from '../components/adjustments/NewAdjustmentModal';
-import { AdminListPageShell } from '../components/AdminListPageShell';
-import { AnchoredDropdown } from '../components/AnchoredDropdown';
-import { Button } from '../components/Button';
-import { StatusBadge } from '../components/StatusBadge';
-import { Combobox } from '../components/Combobox';
 import { ConfirmModal } from '../components/ConfirmModal';
-import { Column, DataTable } from '../components/DataTable';
-import { FilterPanel } from '../components/FilterPanel';
-import { TextField } from '../components/TextField';
 import { useToast } from '../components/ToastProvider';
 import { QK } from '../constants/query-keys';
 import { useDefaultWarehouseId } from '../hooks/useDefaultWarehouse';
 import { useFilters } from '../hooks/useFilters';
-import { companyFilterComboboxOptions } from '../lib/company-filter-options';
 
 type AdjListDraft = {
   adjustmentId: string;
@@ -42,25 +54,7 @@ export function AdjustmentsPage() {
   const deepLinkAdjustmentId = searchParams.get('adjustmentId')?.trim() || '';
   const [newModalOpen, setNewModalOpen] = useState(false);
   const [draftDeleteTarget, setDraftDeleteTarget] = useState<StockAdjustment | null>(null);
-  const [openActionId, setOpenActionId] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (!openActionId) return;
-    const onPointerDown = (ev: PointerEvent) => {
-      const target = ev.target as Element | null;
-      if (!target) return;
-      if (
-        target.closest('[data-adjustment-action-trigger="true"]') ||
-        target.closest('[data-adjustment-action-menu="true"]') ||
-        target.closest('[data-adjustment-action-menu-button="true"]')
-      ) {
-        return;
-      }
-      setOpenActionId(null);
-    };
-    window.addEventListener('pointerdown', onPointerDown);
-    return () => window.removeEventListener('pointerdown', onPointerDown);
-  }, [openActionId]);
+  const [moreOpen, setMoreOpen] = useState(false);
 
   useEffect(() => {
     if (!deepLinkAdjustmentId) return;
@@ -84,8 +78,15 @@ export function AdjustmentsPage() {
     [],
   );
 
-  const { draftFilters, appliedFilters, setDraft, applyFilters, resetFilters } =
+  const { draftFilters, appliedFilters, setDraft, applyFilters, applyPatch, resetFilters } =
     useFilters(initialAdj);
+
+  // Design system v5: filters apply on change; typed values settle for a moment first.
+  useEffect(() => {
+    if (JSON.stringify(draftFilters) === JSON.stringify(appliedFilters)) return;
+    const id = window.setTimeout(() => applyFilters(), 350);
+    return () => window.clearTimeout(id);
+  }, [draftFilters, appliedFilters, applyFilters]);
 
   const listParams = useMemo(
     () => ({
@@ -101,7 +102,7 @@ export function AdjustmentsPage() {
     [appliedFilters, wid],
   );
 
-  const list = useQuery({
+  const list = useQuery({ placeholderData: keepPreviousData,
     queryKey: [...QK.adjustments, listParams],
     queryFn: () => AdjustmentsApi.list(listParams),
     enabled: !!wid,
@@ -113,10 +114,7 @@ export function AdjustmentsPage() {
     staleTime: 10 * 60_000,
   });
 
-  const clientListFilterOptions = useMemo(
-    () => companyFilterComboboxOptions(companies.data, t('All clients', 'كل العملاء')),
-    [companies.data, isArabic],
-  );
+  const companyList = companies.data ?? [];
 
   const productDraftOptions = useQuery({
     queryKey: [...QK.products, 'adjustments-draft-products', draftFilters.clientId || '__all__'],
@@ -139,186 +137,150 @@ export function AdjustmentsPage() {
     onError: (e: Error) => toast.error(e.message),
   });
 
-  const adjustmentCols: Column<StockAdjustment>[] = useMemo(
-    () => [
-      { header: t('Client name', 'اسم العميل'), accessor: (a) => a.company?.name ?? '—', width: '160px' },
+  const adjustmentCols: DataColumn<StockAdjustment>[] = [
+    { key: 'client', label: t('Client name', 'اسم العميل'), render: (a) => <b>{a.company?.name ?? '—'}</b> },
+    {
+      key: 'status',
+      label: t('Status', 'الحالة'),
+      render: (a) => (
+        <StatusPill status={a.status}>{adjustmentStatusLabel(a.status, isArabic)}</StatusPill>
+      ),
+    },
+    { key: 'id', label: t('Adjustment id', 'معرف التعديل'), render: (a) => <span className="ed-mono">{a.id}</span> },
+    { key: 'lines', label: t('Lines', 'البنود'), align: 'right', render: (a) => a.lines?.length ?? 0 },
+    {
+      key: 'date',
+      label: t('Date', 'التاريخ'),
+      render: (a) => <span title={new Date(a.createdAt).toLocaleString()}>{relativeTime(a.createdAt, isArabic)}</span>,
+    },
+  ];
+
+  const rowMenu = (a: StockAdjustment): RowMenuItem[] => {
+    const items: RowMenuItem[] = [
       {
-        header: t('Status', 'الحالة'),
-        accessor: (a) => <StatusBadge status={a.status} />,
-        width: '120px',
+        key: 'open',
+        icon: a.status === 'draft' ? 'pencil' : 'eye',
+        label: a.status === 'draft' ? t('Edit', 'تعديل') : t('Open', 'فتح'),
+        onClick: () => navigate(`/inventory/adjustments/${a.id}`),
       },
-      {
-        header: t('Adjustment id', 'معرف التعديل'),
-        accessor: (a) => <span className="font-mono text-[11px]">{a.id}</span>,
-        width: '280px',
-      },
-      {
-        header: t('Lines', 'البنود'),
-        accessor: (a) => <span className="font-mono text-xs">{a.lines?.length ?? 0}</span>,
-        width: '72px',
-        className: 'text-right',
-      },
-      {
-        header: t('Date', 'التاريخ'),
-        accessor: (a) => new Date(a.createdAt).toLocaleString(),
-        width: '168px',
-      },
-      {
-        header: t('Actions', 'الإجراءات'),
-        accessor: (a) => (
-          <div onClick={(e) => e.stopPropagation()}>
-            <AnchoredDropdown
-              open={openActionId === a.id}
-              align="end"
-              menuRootProps={{ 'data-adjustment-action-menu': 'true' }}
-              trigger={
-                <button
-                  type="button"
-                  className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-border text-text-body transition hover:bg-surface-hover"
-                  data-adjustment-action-trigger="true"
-                  onClick={() => setOpenActionId((cur) => (cur === a.id ? null : a.id))}
-                  aria-label={t('Open actions', 'فتح الإجراءات')}
-                  aria-expanded={openActionId === a.id}
-                  aria-haspopup="menu"
-                >
-                  <svg viewBox="0 0 20 20" className="h-4 w-4" fill="currentColor" aria-hidden>
-                    <path d="M4 10a1.5 1.5 0 1 1 3 0 1.5 1.5 0 0 1-3 0Zm4.5 0a1.5 1.5 0 1 1 3.001 0A1.5 1.5 0 0 1 8.5 10ZM13 10a1.5 1.5 0 1 1 3.001 0A1.5 1.5 0 0 1 13 10Z" />
-                  </svg>
-                </button>
-              }
-            >
-              <button
-                type="button"
-                className="block w-full px-3 py-2 text-left text-sm text-text-body transition hover:bg-surface-hover"
-                data-adjustment-action-menu-button="true"
-                onClick={() => {
-                  setOpenActionId(null);
-                  navigate(`/inventory/adjustments/${a.id}`);
-                }}
-              >
-                {a.status === 'draft' ? t('Edit', 'تعديل') : t('Open', 'فتح')}
-              </button>
-              {a.status === 'draft' ? (
-                <button
-                  type="button"
-                  className="block w-full px-3 py-2 text-left text-sm text-status-danger-fg transition hover:bg-status-danger-bg"
-                  data-adjustment-action-menu-button="true"
-                  onClick={() => {
-                    setOpenActionId(null);
-                    setDraftDeleteTarget(a);
-                  }}
-                >
-                  {t('Delete', 'حذف')}
-                </button>
-              ) : null}
-            </AnchoredDropdown>
-          </div>
-        ),
-        width: '120px',
-      },
-    ],
-    [isArabic, navigate, openActionId],
-  );
+    ];
+    if (a.status === 'draft') {
+      items.push({ key: 'delete', icon: 'trash', danger: true, label: t('Delete', 'حذف'), onClick: () => setDraftDeleteTarget(a) });
+    }
+    return items;
+  };
+
+  const chips: FilterChip[] = [];
+  if (appliedFilters.adjustmentId.trim())
+    chips.push({ key: 'id', label: t('Adjustment id', 'معرف التعديل'), value: appliedFilters.adjustmentId.trim(), onRemove: () => applyPatch({ adjustmentId: '' }) });
+  if (appliedFilters.clientId)
+    chips.push({
+      key: 'client',
+      label: t('Client', 'العميل'),
+      value: companyList.find((c) => c.id === appliedFilters.clientId)?.name ?? appliedFilters.clientId,
+      onRemove: () => applyPatch({ clientId: '' }),
+    });
+  if (appliedFilters.productId)
+    chips.push({
+      key: 'product',
+      label: t('Product', 'المنتج'),
+      value: (productDraftOptions.data?.items ?? []).find((p) => p.id === appliedFilters.productId)?.sku ?? appliedFilters.productId,
+      onRemove: () => applyPatch({ productId: '' }),
+    });
+  if (appliedFilters.lotId.trim())
+    chips.push({ key: 'lot', label: t('Lot id', 'معرف الدفعة'), value: appliedFilters.lotId.trim(), onRemove: () => applyPatch({ lotId: '' }) });
+  if (appliedFilters.createdFrom)
+    chips.push({ key: 'from', label: t('Created from', 'تاريخ الإنشاء من'), value: appliedFilters.createdFrom, onRemove: () => applyPatch({ createdFrom: '' }) });
+  if (appliedFilters.createdTo)
+    chips.push({ key: 'to', label: t('Created to', 'تاريخ الإنشاء إلى'), value: appliedFilters.createdTo, onRemove: () => applyPatch({ createdTo: '' }) });
+  const moreCount = [appliedFilters.productId, appliedFilters.lotId, appliedFilters.createdFrom, appliedFilters.createdTo].filter((v) => String(v).trim()).length;
 
   return (
-    <AdminListPageShell
-      icon="fa-sliders"
-      title={t('Stock adjustments', 'تعديلات المخزون')}
-      isArabic={isArabic}
-      actions={
-        <Button
-          disabled={!wid}
-          variant="brand"
-          onClick={() => wid && setNewModalOpen(true)}
-        >
-          {t('+ New adjustment', '+ تعديل جديد')}
-        </Button>
-      }
-    >
-      {!wid ? (
-        <p className="mb-3 text-sm text-text-body">Resolve warehouse configuration…</p>
-      ) : null}
-
-      <FilterPanel
-        title={t('Adjustment filters', 'فلاتر التعديلات')}
-        onApply={applyFilters}
-        onReset={resetFilters}
-        loading={list.isFetching}
-        applyLabel={t('Apply filters', 'تطبيق الفلاتر')}
-        resetLabel={t('Reset filters', 'إعادة تعيين الفلاتر')}
-        compact={
-          <TextField
-            label={t('Adjustment id', 'معرف التعديل')}
-            value={draftFilters.adjustmentId}
-            onChange={(e) => setDraft({ adjustmentId: e.target.value })}
-            className="font-mono text-xs"
-          />
+    <Page>
+      <PageHead
+        title={t('Stock adjustments', 'تعديلات المخزون')}
+        actions={
+          <Button variant="primary" icon="plus" disabled={!wid} onClick={() => wid && setNewModalOpen(true)}>
+            {t('New adjustment', 'تعديل جديد')}
+          </Button>
         }
-        activeCount={[appliedFilters.adjustmentId, appliedFilters.clientId, appliedFilters.productId, appliedFilters.lotId, appliedFilters.createdFrom, appliedFilters.createdTo].filter((v) => String(v).trim()).length}
-        advancedLabel={t('Advanced Filtering', 'تصفية متقدمة')}
-        collapseLabel={t('Collapsed', 'إخفاء')}
-      >
-          <TextField
-            label={t('Adjustment id', 'معرف التعديل')}
-            value={draftFilters.adjustmentId}
-            onChange={(e) => setDraft({ adjustmentId: e.target.value })}
-            className="font-mono text-xs"
-          />
-          <Combobox
-            label={t('Client', 'العميل')}
-            value={draftFilters.clientId}
-            onChange={(v) => setDraft({ clientId: v })}
-            options={clientListFilterOptions}
-            placeholder={t('All clients', 'كل العملاء')}
-          />
-          <Combobox
-            label={t('Product', 'المنتج')}
-            value={draftFilters.productId}
-            onChange={(v) => setDraft({ productId: v })}
-            options={(productDraftOptions.data?.items ?? []).map((p) => ({
-              value: p.id,
-              label: draftFilters.clientId
-                ? `${p.sku} — ${p.name}`
-                : `${p.sku} — ${p.name}${p.company?.name ? ` (${p.company.name})` : ''}`,
-            }))}
-            placeholder={t('All products', 'كل المنتجات')}
-          />
-          <TextField
-            label={t('Lot id', 'معرف الدفعة')}
-            value={draftFilters.lotId}
-            onChange={(e) => setDraft({ lotId: e.target.value })}
-            className="font-mono text-xs"
-          />
-          <TextField
-            label={t('Created from', 'تاريخ الإنشاء من')}
-            type="date"
-            value={draftFilters.createdFrom}
-            onChange={(e) => setDraft({ createdFrom: e.target.value })}
-          />
-          <TextField
-            label={t('Created to', 'تاريخ الإنشاء إلى')}
-            type="date"
-            value={draftFilters.createdTo}
-            onChange={(e) => setDraft({ createdTo: e.target.value })}
-          />
-      </FilterPanel>
+      />
+
+      {!wid ? <p className="ed-card-sub">Resolve warehouse configuration…</p> : null}
+
+      <FilterBar
+        search={{
+          value: draftFilters.adjustmentId,
+          onChange: (v) => setDraft({ adjustmentId: v }),
+          placeholder: t('Adjustment id', 'معرف التعديل'),
+          label: t('Adjustment id', 'معرف التعديل'),
+        }}
+        quick={
+          <Select aria-label={t('Client', 'العميل')} value={draftFilters.clientId} onChange={(e) => setDraft({ clientId: e.target.value, productId: '' })}>
+            <option value="">{t('All clients', 'كل العملاء')}</option>
+            {companyList.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name}
+              </option>
+            ))}
+          </Select>
+        }
+        moreLabel={t('More filters', 'فلاتر أخرى')}
+        moreCount={moreCount}
+        onMore={() => setMoreOpen(true)}
+        chips={chips}
+        resetLabel={t('Reset filters', 'إعادة تعيين الفلاتر')}
+        onResetAll={resetFilters}
+        removeLabel={(l) => t(`Remove ${l} filter`, `إزالة فلتر ${l}`)}
+        resultCount={list.isLoading ? null : t(`${(list.data?.items ?? []).length.toLocaleString('en-US')} adjustments`, `${(list.data?.items ?? []).length.toLocaleString('en-US')} تعديل`)}
+      />
 
       <DataTable
         columns={adjustmentCols}
         rows={list.data?.items ?? []}
         rowKey={(a) => a.id}
+        rowLabel={(a) => a.id}
+        rowMenu={rowMenu}
+        rowMenuLabel={t('Open actions', 'فتح الإجراءات')}
         loading={list.isLoading || !wid}
-        empty={wid ? 'No adjustments match the filters.' : 'Warehouse not resolved yet.'}
+        empty={<EmptyState icon="clipboard-pen" title={wid ? 'No adjustments match the filters.' : 'Warehouse not resolved yet.'} />}
         onRowClick={(a) => navigate(`/inventory/adjustments/${a.id}`)}
-        labels={{
-          rowsSuffix: t('rows', 'صف'),
-          resultsSuffix: t('results', 'نتيجة'),
-          ofWord: t('of', 'من'),
-          previous: t('Previous', 'السابق'),
-          next: t('Next', 'التالي'),
-          rowsPerPageAria: t('Rows per page', 'عدد الصفوف لكل صفحة'),
-        }}
+        labels={isArabic ? DATA_TABLE_LABELS_AR : DATA_TABLE_LABELS_EN}
       />
+
+      <Sheet
+        open={moreOpen}
+        title={t('More filters', 'فلاتر أخرى')}
+        onClose={() => setMoreOpen(false)}
+        closeLabel={t('Close', 'إغلاق')}
+        footer={
+          <Button variant="primary" onClick={() => setMoreOpen(false)}>
+            {t('Done', 'تم')}
+          </Button>
+        }
+      >
+        <Field label={t('Product', 'المنتج')} htmlFor="adj-filter-product">
+          <Select id="adj-filter-product" value={draftFilters.productId} onChange={(e) => setDraft({ productId: e.target.value })}>
+            <option value="">{t('All products', 'كل المنتجات')}</option>
+            {(productDraftOptions.data?.items ?? []).map((p) => (
+              <option key={p.id} value={p.id}>
+                {draftFilters.clientId
+                  ? `${p.sku} — ${p.name}`
+                  : `${p.sku} — ${p.name}${p.company?.name ? ` (${p.company.name})` : ''}`}
+              </option>
+            ))}
+          </Select>
+        </Field>
+        <Field label={t('Lot id', 'معرف الدفعة')} htmlFor="adj-filter-lot">
+          <Input id="adj-filter-lot" className="ed-mono" value={draftFilters.lotId} onChange={(e) => setDraft({ lotId: e.target.value })} />
+        </Field>
+        <Field label={t('Created from', 'تاريخ الإنشاء من')} htmlFor="adj-filter-from">
+          <Input id="adj-filter-from" type="date" value={draftFilters.createdFrom} onChange={(e) => setDraft({ createdFrom: e.target.value })} />
+        </Field>
+        <Field label={t('Created to', 'تاريخ الإنشاء إلى')} htmlFor="adj-filter-to">
+          <Input id="adj-filter-to" type="date" value={draftFilters.createdTo} onChange={(e) => setDraft({ createdTo: e.target.value })} />
+        </Field>
+      </Sheet>
 
       <NewAdjustmentModal
         open={newModalOpen}
@@ -344,6 +306,6 @@ export function AdjustmentsPage() {
           )}
         </p>
       </ConfirmModal>
-    </AdminListPageShell>
+    </Page>
   );
 }
