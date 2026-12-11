@@ -9,6 +9,8 @@ export const CLIENT_MODULE_QUERY_KEYS: Record<ClientAppModuleId, readonly QueryK
     ['client', 'ecommerce-orders'],
     ['client', 'outbound-orders'],
     ['client', 'outbound-orders-chunk'],
+    // Owner 2026-12-11: the shipment movement card updates live when staff add or delete an entry.
+    ['client-oms-shipping-movement'],
   ],
   inventory: [['client', 'stock'], ['client', 'products']],
   products: [['client', 'products']],

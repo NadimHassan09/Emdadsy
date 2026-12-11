@@ -72,7 +72,15 @@ export function stripFailedAttemptComments<T>(value: T): T {
 export function clientTimelineEvents<T>(value: T): T {
   if (!Array.isArray(value)) return value;
   // M1-03 (D-135): the "needs follow-up" flag is internal: its events are dropped whole.
-  const visible = value.filter((ev) => !(isPlain(ev) && INTERNAL_FOLLOW_UP_EVENT.test(String(ev.eventType ?? ev.event_type ?? ''))));
+  // Owner 2026-12-11: a movement entry staff removed (added by mistake), and the removal itself, are
+  // not shown: the client never sees that something was removed.
+  const visible = value.filter((ev) => {
+    if (!isPlain(ev)) return true;
+    const type = String(ev.eventType ?? ev.event_type ?? '');
+    if (INTERNAL_FOLLOW_UP_EVENT.test(type) || type === 'order.movement_entry_removed') return false;
+    const payload = ev.payload ?? ev.metadata;
+    return !(STAFF_COMMENT_EVENTS.has(type) && isPlain(payload) && payload.removedAt);
+  });
   const cleaned = visible.map((ev) => {
     if (!isPlain(ev)) return ev;
     const type = String(ev.eventType ?? ev.event_type ?? '');

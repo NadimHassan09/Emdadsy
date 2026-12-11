@@ -13,6 +13,7 @@ import {
 } from '@prisma/client';
 
 import { PrismaService } from '../../common/prisma/prisma.service';
+import { REMOVED_MOVEMENT_ROW_STATUS } from './movement-entries';
 import { NotificationsService } from '../notifications/notifications.service';
 import { RealtimeService } from '../realtime/realtime.service';
 import { EncryptionService } from '../../common/crypto/encryption.service';
@@ -915,7 +916,7 @@ export class ShippingTrackingService {
   ): Promise<T> {
     const rows = await this.prisma.carrierShipmentEvent.findMany({
       where: {
-        status: { notIn: ['unmatched_awb', 'ignored_superseded'] },
+        status: { notIn: ['unmatched_awb', 'ignored_superseded', REMOVED_MOVEMENT_ROW_STATUS] },
         OR: [
           {
             omsOrderId: params.omsOrderId,

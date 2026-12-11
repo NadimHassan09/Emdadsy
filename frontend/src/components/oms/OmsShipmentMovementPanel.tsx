@@ -13,6 +13,8 @@ import {
 import { useToast } from '../ToastProvider';
 import { useWmsTranslation } from '../../lib/ui-i18n';
 import { AddMovementEntryModal } from './AddMovementEntryModal';
+import { Button } from '../Button';
+import { Modal } from '../Modal';
 
 type Props = {
   order: OmsOrderDetail;
@@ -89,10 +91,13 @@ function MovementEventRow({
   event,
   isArabic,
   latest = false,
+  onRemove,
 }: {
   event: OmsShipmentMovementEvent;
   isArabic: boolean;
   latest?: boolean;
+  /** Owner 2026-12-11: shown on staff entries when this user may change the movement. */
+  onRemove?: () => void;
 }): ReactElement {
   const { date, time } = formatEventDateTime(event.timestamp, isArabic);
   const styling = getCardClasses(event.color);
@@ -158,12 +163,26 @@ function MovementEventRow({
             )}
           </div>
 
-          {latest && (
-            <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-white/80 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-text-strong shadow-xs dark:bg-surface-panel/80">
-              <span className={`h-1.5 w-1.5 rounded-full ${styling.dot}`} />
-              {isArabic ? 'الأحدث' : 'Latest'}
-            </span>
-          )}
+          <div className="flex shrink-0 items-center gap-2">
+            {latest && (
+              <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-white/80 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-text-strong shadow-xs dark:bg-surface-panel/80">
+                <span className={`h-1.5 w-1.5 rounded-full ${styling.dot}`} />
+                {isArabic ? 'الأحدث' : 'Latest'}
+              </span>
+            )}
+            {onRemove ? (
+              <button
+                type="button"
+                onClick={onRemove}
+                className="inline-flex h-7 w-7 items-center justify-center rounded-md text-text-muted hover:bg-rose-50 hover:text-rose-600 focus-visible:outline focus-visible:outline-2 focus-visible:outline-rose-500 dark:hover:bg-rose-950/40 dark:hover:text-rose-400"
+                aria-label={isArabic ? 'حذف هذه الحركة' : 'Delete this movement entry'}
+                title={isArabic ? 'حذف هذه الحركة' : 'Delete this movement entry'}
+                data-testid="movement-remove"
+              >
+                <i className="fa-solid fa-trash-can text-xs" aria-hidden="true" />
+              </button>
+            ) : null}
+          </div>
         </div>
       </div>
     </div>
@@ -176,6 +195,7 @@ export function OmsShipmentMovementPanel({ order }: Props): ReactElement {
   const queryClient = useQueryClient();
   const [copied, setCopied] = useState(false);
   const [addEntryOpen, setAddEntryOpen] = useState(false);
+  const [removeTarget, setRemoveTarget] = useState<OmsShipmentMovementEvent | null>(null);
 
   const { data, isLoading, isError, refetch, isFetching } = useQuery({
     queryKey: ['oms-shipping-movement', order.id],
@@ -207,6 +227,18 @@ export function OmsShipmentMovementPanel({ order }: Props): ReactElement {
     onSuccess: () => {
       toast.success(isArabic ? 'تمت إضافة الحركة' : 'Movement entry added');
       setAddEntryOpen(false);
+      void refetch();
+      void queryClient.invalidateQueries({ queryKey: [...QK.omsOrders, order.id] });
+    },
+    onError: (e: Error) => toast.error(e.message),
+  });
+
+  // Owner 2026-12-11: remove a staff entry added by mistake (same permission as adding one).
+  const removeEntryMut = useMutation({
+    mutationFn: (entryId: string) => OmsApi.removeMovementEntry(order.id, entryId),
+    onSuccess: () => {
+      toast.success(isArabic ? 'تم حذف الحركة' : 'Movement entry deleted');
+      setRemoveTarget(null);
       void refetch();
       void queryClient.invalidateQueries({ queryKey: [...QK.omsOrders, order.id] });
     },
@@ -412,6 +444,9 @@ export function OmsShipmentMovementPanel({ order }: Props): ReactElement {
                 event={event}
                 isArabic={isArabic}
                 latest={idx === 0}
+                onRemove={
+                  canAddEntry && event.removable && event.entryId ? () => setRemoveTarget(event) : undefined
+                }
               />
             ))}
           </div>
@@ -427,6 +462,41 @@ export function OmsShipmentMovementPanel({ order }: Props): ReactElement {
           onConfirm={(selection, comment) => addEntryMut.mutate({ selection, comment })}
         />
       ) : null}
+      <Modal
+        open={removeTarget !== null}
+        onClose={() => !removeEntryMut.isPending && setRemoveTarget(null)}
+        title={isArabic ? 'حذف حركة الشحنة' : 'Delete movement entry'}
+        footer={
+          <>
+            <Button
+              type="button"
+              variant="danger"
+              loading={removeEntryMut.isPending}
+              onClick={() => removeTarget?.entryId && removeEntryMut.mutate(removeTarget.entryId)}
+              data-testid="movement-remove-confirm"
+            >
+              {isArabic ? 'حذف' : 'Delete'}
+            </Button>
+            <Button
+              type="button"
+              variant="secondary"
+              disabled={removeEntryMut.isPending}
+              onClick={() => setRemoveTarget(null)}
+            >
+              {isArabic ? 'إلغاء' : 'Cancel'}
+            </Button>
+          </>
+        }
+      >
+        <div className="space-y-2 text-sm" data-testid="movement-remove-dialog">
+          <p className="font-semibold">{removeTarget ? movementEventLabel(removeTarget, isArabic) : ''}</p>
+          <p>
+            {isArabic
+              ? 'ستُحذف هذه الحركة من سجل الشحنة لدى الموظفين والعميل. لا تتغير حالة الطلب.'
+              : 'This entry is removed from the shipment movement for staff and the client. The order status does not change.'}
+          </p>
+        </div>
+      </Modal>
     </section>
   );
 }

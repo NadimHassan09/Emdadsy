@@ -1,5 +1,6 @@
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
+import { REMOVED_MOVEMENT_ROW_STATUS } from './movement-entries';
 
 import { AuditLogService } from '../../common/audit/audit-log.service';
 import { AuthPrincipal } from '../../common/auth/current-user.types';
@@ -70,6 +71,7 @@ export class CarrierEventsService {
       const [events, cod, disabler] = await Promise.all([
         tx.carrierShipmentEvent.findMany({
           where: {
+            status: { not: REMOVED_MOVEMENT_ROW_STATUS },
             OR: [
               { omsOrderId: order.id },
               ...(shipmentIds.length ? [{ carrierShipmentId: { in: shipmentIds } }] : []),

@@ -284,7 +284,10 @@ export function OmsOrderTrackingPanel({ order }: Props): ReactElement {
                 const isFailedAttempt = ev.eventType === 'order.failed_attempt';
                 // M1-01b (D-127): a staff movement entry; the status is unchanged and the comment is staff-only.
                 const isMovementEntry = ev.eventType === 'order.movement_entry';
+                // Owner 2026-12-11: staff removed an entry added by mistake (staff only).
+                const isMovementRemoved = ev.eventType === 'order.movement_entry_removed';
                 const payload = (ev.payload ?? {}) as Record<string, any>;
+                const removedNote = (isFailedAttempt || isMovementEntry) && payload.removedAt ? tr(' (deleted)', ' (محذوفة)') : '';
 
                 return (
                   <li
@@ -299,7 +302,10 @@ export function OmsOrderTrackingPanel({ order }: Props): ReactElement {
                             ? tr('Failed attempt recorded', 'تم تسجيل محاولة تسليم فاشلة')
                             : isMovementEntry
                               ? tr(`Movement entry: ${String(payload.labelEn ?? payload.labelKey ?? '')}`, `قيد حركة: ${String(payload.labelEn ?? payload.labelKey ?? '')}`)
-                              : timelineEventLabel(ev.eventType)}
+                              : isMovementRemoved
+                                ? tr(`Movement entry deleted: ${String(payload.labelEn ?? payload.labelKey ?? '')}`, `حُذفت حركة: ${String(payload.labelAr ?? payload.labelEn ?? payload.labelKey ?? '')}`)
+                                : timelineEventLabel(ev.eventType)}
+                        {removedNote}
                         {timelineActorLabel(ev) ? (
                           <span className="ms-2 text-xs font-normal text-text-muted">
                             · {timelineActorLabel(ev)}

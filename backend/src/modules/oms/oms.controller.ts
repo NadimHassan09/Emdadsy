@@ -604,6 +604,20 @@ export class OmsController {
     return this.orders.addMovementEntry(id, user, dto);
   }
 
+  /**
+   * Owner 2026-12-11: removes a staff movement entry added by mistake (hidden from everyone, kept for the
+   * audit trail). Same guards as adding one. Carrier events cannot be removed. The status never changes.
+   * A POST, not a DELETE: the order delete stays the only DELETE of this API (FIN-0191).
+   */
+  @Post('orders/:id/movement-entries/:entryId/remove')
+  removeMovementEntry(
+    @CurrentUser() user: AuthPrincipal,
+    @Param('id', ParseUuidLoosePipe) id: string,
+    @Param('entryId', ParseUuidLoosePipe) entryId: string,
+  ) {
+    return this.orders.removeMovementEntry(id, user, entryId);
+  }
+
   @Post('orders/:id/complete')
   complete(
     @CurrentUser() user: AuthPrincipal,

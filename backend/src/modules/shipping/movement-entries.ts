@@ -13,6 +13,17 @@ export const MANUAL_MOVEMENT_PROVIDER = 'manual';
 export const FAILED_ATTEMPT_EVENT_TYPE = 'failed_attempt';
 export const FAILED_ATTEMPT_NORMALIZED_STATUS = 'delivery_failed';
 
+/**
+ * Owner 2026-12-11: a staff entry removed by staff (added by mistake). The row is kept for the audit
+ * trail but every reader skips it: both movement panels, the journey order rules, the follow-up count
+ * and the failed-attempt filter.
+ */
+export const REMOVED_MOVEMENT_ROW_STATUS = 'removed_by_staff';
+/** Order event written when staff remove an entry (staff only; the client never sees it). */
+export const MOVEMENT_ENTRY_REMOVED_EVENT = 'order.movement_entry_removed';
+/** Event types of the stored rows staff may remove: their own entries and failed attempts. */
+export const REMOVABLE_STAFF_EVENT_TYPES = ['staff_entry', FAILED_ATTEMPT_EVENT_TYPE] as const;
+
 export type MovementEntrySource = 'staff' | 'migration' | 'system';
 
 export interface MovementEntryInput {

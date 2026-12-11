@@ -18,6 +18,8 @@ export const ADMIN_MODULE_QUERY_KEYS: Record<AdminAppModuleId, readonly QueryKey
     QK.omsDashboard,
     ['oms-returns'],
     ['oms-returns-chunk'],
+    // Owner 2026-12-11: the shipment movement card updates live when staff add or delete an entry.
+    ['oms-shipping-movement'],
   ],
   inventory: [
     QK.inventoryStock,
