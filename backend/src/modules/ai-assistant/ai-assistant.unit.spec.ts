@@ -13,6 +13,7 @@ import { AuthPrincipal } from '../../common/auth/current-user.types';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { AiProviderRegistryService } from '../ai-providers/ai-provider-registry.service';
 import { AiReportsService } from '../ai-reports/ai-reports.service';
+import { ReportingQueryService } from '../ai-reports/reporting-query/reporting-query.service';
 import { BUILTIN_REPORTS } from '../ai-reports/builtin-reports.catalog';
 import { MONEY_REPORTING_ENTITIES } from '../ai-reports/reporting-query/reporting-money';
 import { ASSISTANT_ALLOWED_ROLES, AssistantRoleGuard } from './ai-assistant.controller';
@@ -98,6 +99,7 @@ function setup(opts: { session?: Partial<SessionRow> | null; replies?: string[] 
     { completeWithFallback: complete } as unknown as AiProviderRegistryService,
     kb,
     { generateMulti } as unknown as AiReportsService,
+    { executeLive: jest.fn() } as unknown as ReportingQueryService,
   );
   return { svc, model, store, complete, generateMulti, kb };
 }
@@ -201,13 +203,17 @@ describe('error input (explain an error)', () => {
 });
 
 describe('read-only: the assistant has no tool that writes', () => {
-  it('has exactly the five allowed tools and none is named like a write', () => {
+  it('has exactly the allowed tools and none is named like a write', () => {
     expect([...ASSISTANT_TOOL_NAMES]).toEqual([
       'list_builtin_reports',
       'design_report',
       'search_manual',
       'explain_error',
       'developer_investigation',
+      // Owner 2026-12-11: read-only live data.
+      'get_data',
+      'describe_data',
+      'find_order',
     ]);
     expect(ASSISTANT_TOOLS.map((t) => t.name)).toEqual([...ASSISTANT_TOOL_NAMES]);
     for (const n of ASSISTANT_TOOL_NAMES) expect(n).not.toMatch(/create|update|delete|write|edit|insert|remove|set_|send|cancel|ship|approve|confirm/);
@@ -558,10 +564,13 @@ describe('system prompt: money and formatting rules', () => {
     expect(p).not.toContain('reply in plain text');
   });
 
-  it('tells the model it has no tools and must answer in text', () => {
+  // Was "you have no tools" (added for Groq native tool errors). The assistant now has read-only tools,
+  // so the rule is: tools only through the JSON reply, never native function calling.
+  it('tells the model to use tools only through the JSON reply, never native function calling', () => {
     const { svc } = setup();
     const p = svc.buildSystemPrompt(superAdmin, 'en', null, 0);
-    expect(p).toContain('Never call a tool or function; answer directly in text');
+    expect(p).toContain('Never use native function calling');
+    expect(p).not.toMatch(/you have no tools/i);
   });
 
   it('names the assistant Emdad AI', () => {

@@ -29,6 +29,33 @@ export function stripPersonalData(text: string): string {
     });
 }
 
+/** Digits of every phone-like number in a text (used to know which numbers came from allowed data). */
+export function phoneDigitsIn(text: string): string[] {
+  return (text.match(PHONE_RE) ?? []).map(toAsciiDigits).filter((d) => d.length >= 8);
+}
+
+function toAsciiDigits(s: string): string {
+  return s
+    .replace(/[\u0660-\u0669]/g, (c) => String(c.charCodeAt(0) - 0x0660))
+    .replace(/[\u06F0-\u06F9]/g, (c) => String(c.charCodeAt(0) - 0x06f0))
+    .replace(/\D/g, '');
+}
+
+/**
+ * For the assistant's own answer: like `stripPersonalData`, but a phone-like number that came from data
+ * the user may see (a recipient phone or an AWB returned by a read tool, now or earlier in the chat) is
+ * kept. Emails are always removed. Owner 2026-12-11: recipient phone numbers may be shown.
+ */
+export function stripPersonalDataExcept(text: string, allowedDigits: ReadonlySet<string>): string {
+  return text
+    .replace(EMAIL_RE, '[email removed]')
+    .replace(PHONE_RE, (m) => {
+      if (ISO_DATE_PREFIX_RE.test(m)) return m;
+      if (allowedDigits.has(toAsciiDigits(m))) return m;
+      return digitCount(m) >= 8 ? '[phone removed]' : m;
+    });
+}
+
 export interface ClientErrorEntry {
   page: string;
   apiPath: string;
