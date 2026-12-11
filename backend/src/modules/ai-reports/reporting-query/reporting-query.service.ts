@@ -8,6 +8,20 @@ import { AuthPrincipal } from '../../../common/auth/current-user.types';
 import { PrismaService } from '../../../common/prisma/prisma.service';
 import { withTenantRls } from '../../../common/prisma/tenant-rls';
 import {
+  LIVE_DEFAULT_FIELDS,
+  LIVE_DEFAULT_ROWS,
+  LIVE_EXTRA_FIELDS,
+  LIVE_MAX_ROWS,
+  LIVE_MAX_SCAN_ROWS,
+  LiveFilter,
+  filterToWhere,
+  isForbiddenLiveField,
+  liveExtrasFor,
+  liveFieldsFor,
+  orderToPrisma,
+  selectWithExtras,
+} from './live-data';
+import {
   ReportingEntityDef,
   ReportingQuerySpec,
   validateReportingQuerySpec,
@@ -33,6 +47,32 @@ export interface ReportingQueryResult {
 }
 
 const MAX_SCAN_ROWS = 5_000;
+
+export interface LiveQueryResult {
+  entity: string;
+  entityLabel: string;
+  /** Exact number of matching records (grouped: the records that were grouped). */
+  total: number;
+  returned: number;
+  truncated: boolean;
+  grouped: boolean;
+  groups?: number;
+  columns: Array<{ key: string; label: string }>;
+  rows: Array<Record<string, string | number | boolean | null>>;
+}
+
+function readPath(rec: Record<string, unknown>, path: string[]): string | number | boolean | null {
+  let cur: unknown = rec;
+  for (const seg of path) {
+    if (cur == null || typeof cur !== 'object') return null;
+    cur = (cur as Record<string, unknown>)[seg];
+  }
+  if (cur == null) return null;
+  if (cur instanceof Date) return cur.toISOString();
+  if (typeof cur === 'string') return cur.slice(0, 200);
+  if (typeof cur === 'number' || typeof cur === 'boolean') return cur;
+  return String(cur).slice(0, 200);
+}
 const QUERY_TIMEOUT_MS = 10_000;
 
 function extractValue(record: Record<string, unknown>, fieldKey: string, def: ReportingEntityDef): unknown {
@@ -106,6 +146,85 @@ function matchesFilter(
   return false;
 }
 
+type FlatRow = Record<string, string | number | boolean | null>;
+
+/** Groups flattened rows and computes the aggregations (count, sum, avg, min, max). */
+export function groupAndAggregate(
+  flattened: FlatRow[],
+  spec: ReportingQuerySpec,
+  entityDef: ReportingEntityDef,
+): { columns: ReportingColumn[]; rows: FlatRow[] } {
+  let resultColumns: ReportingColumn[] = [];
+  let resultRows: FlatRow[] = [];
+  const groupKeys = spec.groupBy ?? [];
+  const aggs = spec.aggregations?.length
+    ? spec.aggregations
+    : [{ fn: 'count' as const, field: '*', as: 'count' }];
+
+  const buckets = new Map<string, Array<Record<string, string | number | boolean | null>>>();
+  for (const row of flattened) {
+    const keyParts = groupKeys.map((gk) => {
+      const v = row[gk];
+      // Normalize ISO dates to YYYY-MM-DD when grouping by date
+      if (entityDef.fields[gk]?.type === 'date' && typeof v === 'string' && v.length >= 10) {
+        return v.slice(0, 10);
+      }
+      return v == null || v === '' ? '—' : String(v);
+    });
+    const bucketKey = keyParts.join('\u0000');
+    const list = buckets.get(bucketKey);
+    if (list) list.push(row);
+    else buckets.set(bucketKey, [row]);
+  }
+
+  resultColumns = [
+    ...groupKeys.map((gk) => ({
+      key: gk,
+      label: entityDef.fields[gk].label,
+      type: (entityDef.fields[gk].type === 'uuid' ? 'string' : entityDef.fields[gk].type) as ReportingColumn['type'],
+    })),
+    ...aggs.map((a) => ({
+      key: a.as,
+      label: a.as.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()),
+      type: 'number' as const,
+    })),
+  ];
+
+  resultRows = Array.from(buckets.entries()).map(([bucketKey, items]) => {
+    const row: Record<string, string | number | boolean | null> = {};
+    const keyParts = bucketKey.split('\u0000');
+    groupKeys.forEach((gk, idx) => {
+      row[gk] = keyParts[idx] ?? '—';
+    });
+
+    for (const agg of aggs) {
+      if (agg.fn === 'count') {
+        row[agg.as] =
+          agg.field === '*'
+            ? items.length
+            : items.filter((it) => it[agg.field] != null && it[agg.field] !== '').length;
+      } else {
+        const nums = items
+          .map((it) => Number(it[agg.field]))
+          .filter((n) => Number.isFinite(n));
+        if (nums.length === 0) {
+          row[agg.as] = 0;
+        } else if (agg.fn === 'sum') {
+          row[agg.as] = Number(nums.reduce((s, n) => s + n, 0).toFixed(2));
+        } else if (agg.fn === 'avg') {
+          row[agg.as] = Number((nums.reduce((s, n) => s + n, 0) / nums.length).toFixed(2));
+        } else if (agg.fn === 'min') {
+          row[agg.as] = Math.min(...nums);
+        } else if (agg.fn === 'max') {
+          row[agg.as] = Math.max(...nums);
+        }
+      }
+    }
+    return row;
+  });
+  return { columns: resultColumns, rows: resultRows };
+}
+
 /**
  * Controlled, read-only Reporting API gateway.
  * - Strictly validates every query against the positive entity/field allowlist.
@@ -136,101 +255,7 @@ export class ReportingQueryService {
     // Carrier costs: sums are split per currency (SYP and USD are never added together).
     const spec = withCurrencySplit(validated.spec, entityDef);
 
-    // 1. Resolve strict tenant company scope (non-global users can NEVER escape their companyId)
-    const requestedCompanyFromFilters = spec.filters?.find(
-      (f) => f.field === 'companyId' && f.op === 'eq' && typeof f.value === 'string',
-    )?.value as string | undefined;
-
-    const requestedCompanyId = runtimeOverrides?.companyId || requestedCompanyFromFilters;
-    let enforcedCompanyId: string | undefined;
-
-    if (user.tenantScope !== 'all') {
-      if (!user.companyId) {
-        throw new ForbiddenException('Your account is not associated with a tenant company.');
-      }
-      if (requestedCompanyId && requestedCompanyId !== user.companyId) {
-        throw new ForbiddenException(
-          'Cross-company reporting queries are forbidden for your role.',
-        );
-      }
-      enforcedCompanyId = user.companyId;
-    } else {
-      enforcedCompanyId = readCompanyIdFilter(this.companyAccess, user, requestedCompanyId);
-    }
-
-    // 2. Build parameterized Prisma where clause for DB-side pushdown (tenant + warehouse + date)
-    const where: Record<string, unknown> = {};
-    if (enforcedCompanyId) {
-      if (entityDef.companyScope === 'direct') {
-        where.companyId = enforcedCompanyId;
-      } else if (entityDef.companyScope === 'via_oms_order') {
-        where.order = { ...(where.order as object), companyId: enforcedCompanyId };
-      } else if (entityDef.companyScope === 'via_outbound_order') {
-        where.outboundOrder = { ...(where.outboundOrder as object), companyId: enforcedCompanyId };
-      } else if (entityDef.companyScope === 'via_workflow') {
-        where.workflowInstance = { ...(where.workflowInstance as object), companyId: enforcedCompanyId };
-      } else if (entityDef.companyScope === 'via_relation_path') {
-        const path = entityDef.companyPath ?? [];
-        if (path.length === 0) {
-          // Fail closed: a relation-scoped entity must name where its company lives.
-          throw new ForbiddenException('Tenant scope is not defined for this reporting entity.');
-        }
-        let nested: Record<string, unknown> = { companyId: enforcedCompanyId };
-        for (let i = path.length - 1; i >= 0; i -= 1) nested = { [path[i]]: nested };
-        Object.assign(where, nested);
-      }
-    }
-
-    const effectiveWarehouseId =
-      runtimeOverrides?.warehouseId ||
-      (spec.filters?.find(
-        (f) => f.field === 'warehouseId' && f.op === 'eq' && typeof f.value === 'string',
-      )?.value as string | undefined);
-
-    if (effectiveWarehouseId) {
-      if (entityDef.warehouseField === 'warehouseId') {
-        where.warehouseId = effectiveWarehouseId;
-      } else if (entityDef.companyScope === 'via_workflow') {
-        where.workflowInstance = {
-          ...(where.workflowInstance as object),
-          warehouseId: effectiveWarehouseId,
-        };
-      }
-    }
-
-    const effectiveDateFrom = runtimeOverrides?.dateFrom || spec.dateRange?.from;
-    const effectiveDateTo = runtimeOverrides?.dateTo || spec.dateRange?.to;
-    const dateField = spec.dateRange?.field || entityDef.defaultDateField;
-
-    if (dateField && (effectiveDateFrom || effectiveDateTo)) {
-      const dateCond: Record<string, Date> = {};
-      if (effectiveDateFrom) {
-        const d = new Date(effectiveDateFrom);
-        if (Number.isNaN(d.getTime())) {
-          throw new BadRequestException(`Invalid dateFrom value: "${effectiveDateFrom}".`);
-        }
-        dateCond.gte = d;
-      }
-      if (effectiveDateTo) {
-        const d = new Date(effectiveDateTo);
-        if (Number.isNaN(d.getTime())) {
-          throw new BadRequestException(`Invalid dateTo value: "${effectiveDateTo}".`);
-        }
-        // If date-only YYYY-MM-DD, include entire end day
-        if (/^\d{4}-\d{2}-\d{2}$/.test(effectiveDateTo.trim())) {
-          d.setUTCHours(23, 59, 59, 999);
-        }
-        dateCond.lte = d;
-      }
-
-      const dfDef = entityDef.fields[dateField];
-      if (dfDef && !dfDef.relationPath) {
-        where[dateField] = dateCond;
-      } else if (dfDef?.relationPath && dfDef.relationPath.length === 2) {
-        const [rel, col] = dfDef.relationPath;
-        where[rel] = { ...(where[rel] as object), [col]: dateCond };
-      }
-    }
+    const where = this.scopedWhere(user, entityDef, spec, runtimeOverrides);
 
     // 3. Execute read-only query inside PostgreSQL RLS + READ ONLY transaction + timeout
     const rawRows = await withTenantRls(this.prisma, user, async (tx) => {
@@ -280,72 +305,7 @@ export class ReportingQueryService {
     let resultRows: Array<Record<string, string | number | boolean | null>> = [];
 
     if (hasGrouping) {
-      const groupKeys = spec.groupBy ?? [];
-      const aggs = spec.aggregations?.length
-        ? spec.aggregations
-        : [{ fn: 'count' as const, field: '*', as: 'count' }];
-
-      const buckets = new Map<string, Array<Record<string, string | number | boolean | null>>>();
-      for (const row of flattened) {
-        const keyParts = groupKeys.map((gk) => {
-          const v = row[gk];
-          // Normalize ISO dates to YYYY-MM-DD when grouping by date
-          if (entityDef.fields[gk]?.type === 'date' && typeof v === 'string' && v.length >= 10) {
-            return v.slice(0, 10);
-          }
-          return v == null || v === '' ? '—' : String(v);
-        });
-        const bucketKey = keyParts.join('\u0000');
-        const list = buckets.get(bucketKey);
-        if (list) list.push(row);
-        else buckets.set(bucketKey, [row]);
-      }
-
-      resultColumns = [
-        ...groupKeys.map((gk) => ({
-          key: gk,
-          label: entityDef.fields[gk].label,
-          type: (entityDef.fields[gk].type === 'uuid' ? 'string' : entityDef.fields[gk].type) as ReportingColumn['type'],
-        })),
-        ...aggs.map((a) => ({
-          key: a.as,
-          label: a.as.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()),
-          type: 'number' as const,
-        })),
-      ];
-
-      resultRows = Array.from(buckets.entries()).map(([bucketKey, items]) => {
-        const row: Record<string, string | number | boolean | null> = {};
-        const keyParts = bucketKey.split('\u0000');
-        groupKeys.forEach((gk, idx) => {
-          row[gk] = keyParts[idx] ?? '—';
-        });
-
-        for (const agg of aggs) {
-          if (agg.fn === 'count') {
-            row[agg.as] =
-              agg.field === '*'
-                ? items.length
-                : items.filter((it) => it[agg.field] != null && it[agg.field] !== '').length;
-          } else {
-            const nums = items
-              .map((it) => Number(it[agg.field]))
-              .filter((n) => Number.isFinite(n));
-            if (nums.length === 0) {
-              row[agg.as] = 0;
-            } else if (agg.fn === 'sum') {
-              row[agg.as] = Number(nums.reduce((s, n) => s + n, 0).toFixed(2));
-            } else if (agg.fn === 'avg') {
-              row[agg.as] = Number((nums.reduce((s, n) => s + n, 0) / nums.length).toFixed(2));
-            } else if (agg.fn === 'min') {
-              row[agg.as] = Math.min(...nums);
-            } else if (agg.fn === 'max') {
-              row[agg.as] = Math.max(...nums);
-            }
-          }
-        }
-        return row;
-      });
+      ({ columns: resultColumns, rows: resultRows } = groupAndAggregate(flattened, spec, entityDef));
     } else {
       let selected =
         spec.fields && spec.fields.length > 0
@@ -444,5 +404,259 @@ export class ReportingQueryService {
       summaryStats,
       ...(currencyColumn ? { currencyColumn, perCurrencyColumns: [...perCurrencyColumns] } : {}),
     };
+  }
+
+  /**
+   * Live data for the AI assistant chat (owner 2026-12-11). Read only, same tenant, RLS and money rules
+   * as reports, but: filters and sorting run in SQL, newest first by default, the total is an exact
+   * count, few rows come back, and (when `allowContact`) recipient name, phone and address may be shown.
+   * Emails, passwords and secrets are never readable.
+   */
+  async executeLive(user: AuthPrincipal, raw: unknown, opts: { allowContact: boolean }): Promise<LiveQueryResult> {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+      throw new BadRequestException('The data request must be a JSON object.');
+    }
+    const req = raw as Record<string, unknown>;
+    const entity = typeof req.entity === 'string' ? req.entity : '';
+    const list = <T>(v: unknown): T[] => (Array.isArray(v) ? (v as T[]) : []);
+    const reqFields = list<string>(req.fields).filter((x) => typeof x === 'string');
+    const reqFilters = list<LiveFilter>(req.filters);
+    const reqOrder = list<{ field: string; dir?: 'asc' | 'desc' }>(req.orderBy);
+    const dateRange = req.dateRange as { field?: string } | undefined;
+
+    const named = [
+      ...reqFields,
+      ...reqFilters.map((x) => x?.field),
+      ...list<string>(req.groupBy),
+      ...list<{ field: string }>(req.aggregations).map((a) => a?.field),
+      ...reqOrder.map((o) => o?.field),
+      dateRange?.field ?? '',
+    ].filter((x): x is string => typeof x === 'string' && x.length > 0);
+    const forbidden = named.find((n) => isForbiddenLiveField(n));
+    if (forbidden) throw new BadRequestException(`"${forbidden}" is not available to the assistant.`);
+
+    const allExtras = LIVE_EXTRA_FIELDS[entity] ?? {};
+    const extras = liveExtrasFor(entity, opts.allowContact);
+    const refusedContact = named.find((n) => allExtras[n] && !extras[n]);
+    if (refusedContact) throw new BadRequestException(`"${refusedContact}" (recipient contact) is not available here.`);
+    const isExtra = (k: string) => Boolean(extras[k]);
+    const groupedReq = list(req.groupBy).length > 0 || list(req.aggregations).length > 0;
+    if (groupedReq && named.some((n) => isExtra(n) && !reqFilters.some((x) => x?.field === n))) {
+      throw new BadRequestException('Recipient and tracking fields can be shown or filtered, not grouped or summed.');
+    }
+
+    // Validate everything except the chat-only extras with the report validator (allowlist, operators, sizes).
+    const limit = Math.min(Math.max(Number(req.limit) || LIVE_DEFAULT_ROWS, 1), LIVE_MAX_ROWS);
+    const forValidation: Record<string, unknown> = {
+      entity,
+      ...(reqFields.filter((k) => !isExtra(k)).length ? { fields: reqFields.filter((k) => !isExtra(k)) } : {}),
+      ...(reqFilters.filter((x) => !isExtra(x?.field)).length ? { filters: reqFilters.filter((x) => !isExtra(x?.field)) } : {}),
+      ...(req.dateRange ? { dateRange: req.dateRange } : {}),
+      ...(req.groupBy ? { groupBy: req.groupBy } : {}),
+      ...(req.aggregations ? { aggregations: req.aggregations } : {}),
+      ...(reqOrder.filter((o) => !isExtra(o?.field)).length ? { orderBy: reqOrder.filter((o) => !isExtra(o?.field)) } : {}),
+      limit,
+    };
+    // Extras are validated here: the operators and value shapes of their filters go through the same schema.
+    for (const x of reqFilters.filter((y) => isExtra(y?.field))) {
+      validateReportingQuerySpec({ entity, filters: [{ ...x, field: 'id' }] });
+    }
+    const validated = validateReportingQuerySpec(forValidation);
+    const entityDef = entityDefForRole(user.role, validated.spec, validated.entityDef);
+    const spec = withCurrencySplit(validated.spec, entityDef);
+    const fields = liveFieldsFor(entityDef, extras);
+
+    const where: Record<string, unknown> = {
+      AND: [
+        this.scopedWhere(user, entityDef, spec),
+        ...reqFilters.map((x) => filterToWhere(entityDef.prismaModel, fields[x.field], x)),
+      ],
+    };
+
+    return withTenantRls(this.prisma, user, async (tx) => {
+      await tx.$executeRawUnsafe('SET LOCAL TRANSACTION READ ONLY');
+      await tx.$executeRawUnsafe(`SET LOCAL statement_timeout = '${QUERY_TIMEOUT_MS}'`);
+      const delegate = (tx as unknown as Record<string, {
+        findMany: (args: unknown) => Promise<Array<Record<string, unknown>>>;
+        count: (args: unknown) => Promise<number>;
+      }>)[entityDef.prismaModel];
+      if (!delegate || typeof delegate.findMany !== 'function') {
+        throw new BadRequestException(`Reporting model "${entityDef.prismaModel}" is unavailable.`);
+      }
+
+      if (groupedReq) {
+        const scanned = await delegate.findMany({ where, select: entityDef.prismaSelect, take: LIVE_MAX_SCAN_ROWS + 1 });
+        const truncated = scanned.length > LIVE_MAX_SCAN_ROWS;
+        const bounded = truncated ? scanned.slice(0, LIVE_MAX_SCAN_ROWS) : scanned;
+        const keys = Object.keys(entityDef.fields);
+        const flat = bounded.map((rec) => {
+          const out: FlatRow = {};
+          for (const k of keys) out[k] = extractValue(rec, k, entityDef) as string | number | boolean | null;
+          return out;
+        });
+        const g = groupAndAggregate(flat, spec, entityDef);
+        const order = spec.orderBy?.[0] ?? { field: g.columns[g.columns.length - 1]?.key, dir: 'desc' as const };
+        g.rows.sort((a, b) => {
+          const av = a[order.field];
+          const bv = b[order.field];
+          const cmp = typeof av === 'number' && typeof bv === 'number' ? av - bv : String(av ?? '').localeCompare(String(bv ?? ''));
+          return order.dir === 'asc' ? cmp : -cmp;
+        });
+        const rows = g.rows.slice(0, limit);
+        return {
+          entity,
+          entityLabel: entityDef.label,
+          total: bounded.length,
+          returned: rows.length,
+          truncated,
+          grouped: true,
+          groups: g.rows.length,
+          columns: g.columns.map((c) => ({ key: c.key, label: c.label })),
+          rows,
+        };
+      }
+
+      const wanted = reqFields.length ? reqFields : (LIVE_DEFAULT_FIELDS[entity] ?? Object.keys(fields).filter((k) => k !== 'id' && !k.endsWith('Id')).slice(0, 10));
+      const selected = wanted.filter((k) => fields[k]);
+      const usedExtras = selected.map((k) => extras[k]).filter(Boolean);
+      const orderBy = reqOrder.length
+        ? reqOrder.filter((o) => fields[o.field]).map((o) => orderToPrisma(fields[o.field], o.dir === 'asc' ? 'asc' : 'desc'))
+        : entityDef.defaultDateField && fields[entityDef.defaultDateField]
+          ? [orderToPrisma(fields[entityDef.defaultDateField], 'desc')]
+          : [];
+
+      const [total, records] = await Promise.all([
+        delegate.count({ where }),
+        delegate.findMany({ where, select: selectWithExtras(entityDef.prismaSelect, usedExtras), orderBy, take: limit }),
+      ]);
+      const rows = records.map((rec) => {
+        const out: FlatRow = {};
+        for (const k of selected) {
+          const ex = extras[k];
+          const v = ex ? readPath(rec, ex.path) : extractValue(rec, k, entityDef);
+          out[k] = fields[k].type === 'date' && typeof v === 'string' && v.length >= 16 ? v.slice(0, 16).replace('T', ' ') : (v as FlatRow[string]);
+        }
+        return out;
+      });
+      return {
+        entity,
+        entityLabel: entityDef.label,
+        total,
+        returned: rows.length,
+        truncated: total > rows.length,
+        grouped: false,
+        columns: selected.map((k) => ({ key: k, label: fields[k].label })),
+        rows,
+      };
+    });
+  }
+
+  /**
+   * Tenant, warehouse and date scope of a query as a Prisma where (shared by reports and live data).
+   * Non-global users can never leave their company.
+   */
+  private scopedWhere(
+    user: AuthPrincipal,
+    entityDef: ReportingEntityDef,
+    spec: ReportingQuerySpec,
+    runtimeOverrides?: { companyId?: string; warehouseId?: string; dateFrom?: string; dateTo?: string },
+  ): Record<string, unknown> {
+    // 1. Resolve strict tenant company scope (non-global users can NEVER escape their companyId)
+    const requestedCompanyFromFilters = spec.filters?.find(
+      (f) => f.field === 'companyId' && f.op === 'eq' && typeof f.value === 'string',
+    )?.value as string | undefined;
+
+    const requestedCompanyId = runtimeOverrides?.companyId || requestedCompanyFromFilters;
+    let enforcedCompanyId: string | undefined;
+
+    if (user.tenantScope !== 'all') {
+      if (!user.companyId) {
+        throw new ForbiddenException('Your account is not associated with a tenant company.');
+      }
+      if (requestedCompanyId && requestedCompanyId !== user.companyId) {
+        throw new ForbiddenException(
+          'Cross-company reporting queries are forbidden for your role.',
+        );
+      }
+      enforcedCompanyId = user.companyId;
+    } else {
+      enforcedCompanyId = readCompanyIdFilter(this.companyAccess, user, requestedCompanyId);
+    }
+
+    // 2. Build parameterized Prisma where clause for DB-side pushdown (tenant + warehouse + date)
+    const where: Record<string, unknown> = {};
+    if (enforcedCompanyId) {
+      if (entityDef.companyScope === 'direct') {
+        where.companyId = enforcedCompanyId;
+      } else if (entityDef.companyScope === 'via_oms_order') {
+        where.order = { ...(where.order as object), companyId: enforcedCompanyId };
+      } else if (entityDef.companyScope === 'via_outbound_order') {
+        where.outboundOrder = { ...(where.outboundOrder as object), companyId: enforcedCompanyId };
+      } else if (entityDef.companyScope === 'via_workflow') {
+        where.workflowInstance = { ...(where.workflowInstance as object), companyId: enforcedCompanyId };
+      } else if (entityDef.companyScope === 'via_relation_path') {
+        const path = entityDef.companyPath ?? [];
+        if (path.length === 0) {
+          // Fail closed: a relation-scoped entity must name where its company lives.
+          throw new ForbiddenException('Tenant scope is not defined for this reporting entity.');
+        }
+        let nested: Record<string, unknown> = { companyId: enforcedCompanyId };
+        for (let i = path.length - 1; i >= 0; i -= 1) nested = { [path[i]]: nested };
+        Object.assign(where, nested);
+      }
+    }
+
+    const effectiveWarehouseId =
+      runtimeOverrides?.warehouseId ||
+      (spec.filters?.find(
+        (f) => f.field === 'warehouseId' && f.op === 'eq' && typeof f.value === 'string',
+      )?.value as string | undefined);
+
+    if (effectiveWarehouseId) {
+      if (entityDef.warehouseField === 'warehouseId') {
+        where.warehouseId = effectiveWarehouseId;
+      } else if (entityDef.companyScope === 'via_workflow') {
+        where.workflowInstance = {
+          ...(where.workflowInstance as object),
+          warehouseId: effectiveWarehouseId,
+        };
+      }
+    }
+
+    const effectiveDateFrom = runtimeOverrides?.dateFrom || spec.dateRange?.from;
+    const effectiveDateTo = runtimeOverrides?.dateTo || spec.dateRange?.to;
+    const dateField = spec.dateRange?.field || entityDef.defaultDateField;
+
+    if (dateField && (effectiveDateFrom || effectiveDateTo)) {
+      const dateCond: Record<string, Date> = {};
+      if (effectiveDateFrom) {
+        const d = new Date(effectiveDateFrom);
+        if (Number.isNaN(d.getTime())) {
+          throw new BadRequestException(`Invalid dateFrom value: "${effectiveDateFrom}".`);
+        }
+        dateCond.gte = d;
+      }
+      if (effectiveDateTo) {
+        const d = new Date(effectiveDateTo);
+        if (Number.isNaN(d.getTime())) {
+          throw new BadRequestException(`Invalid dateTo value: "${effectiveDateTo}".`);
+        }
+        // If date-only YYYY-MM-DD, include entire end day
+        if (/^\d{4}-\d{2}-\d{2}$/.test(effectiveDateTo.trim())) {
+          d.setUTCHours(23, 59, 59, 999);
+        }
+        dateCond.lte = d;
+      }
+
+      const dfDef = entityDef.fields[dateField];
+      if (dfDef && !dfDef.relationPath) {
+        where[dateField] = dateCond;
+      } else if (dfDef?.relationPath && dfDef.relationPath.length === 2) {
+        const [rel, col] = dfDef.relationPath;
+        where[rel] = { ...(where[rel] as object), [col]: dateCond };
+      }
+    }
+
+    return where;
   }
 }
