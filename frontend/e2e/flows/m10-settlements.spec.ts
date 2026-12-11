@@ -41,7 +41,8 @@ test.describe('M10 settlements (browser)', () => {
     await loginAdmin(page);
     await page.getByRole('link', { name: 'Settlements' }).first().click();
     await expect(page).toHaveURL(/\/finance\/settlements$/);
-    await expect(page.getByRole('heading', { name: 'Settlements' })).toBeVisible();
+    // v5: the empty state ("No settlements yet.") is a heading too, so match the page title exactly.
+    await expect(page.getByRole('heading', { name: 'Settlements', exact: true })).toBeVisible();
   });
 
   test('FIN-0096 FIN-0097 FIN-0098 a draft gets signed custom lines, is issued, then settled with a payment reference and locks', async ({ page }) => {
