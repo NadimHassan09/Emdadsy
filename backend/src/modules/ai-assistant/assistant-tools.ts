@@ -10,6 +10,10 @@ export const ASSISTANT_TOOL_NAMES = [
   'search_manual',
   'explain_error',
   'developer_investigation',
+  // Owner 2026-12-11: read-only live data (view only, never create or edit).
+  'get_data',
+  'describe_data',
+  'find_order',
 ] as const;
 
 export type AssistantToolName = (typeof ASSISTANT_TOOL_NAMES)[number];
@@ -56,6 +60,27 @@ export const ASSISTANT_TOOLS: readonly AssistantToolDef[] = [
       'Super admin only. Investigate a problem using the written system map and return where it is, affected pages and workflows, whether the cause is our system, a carrier or the server, a safe fix, and the decisions it must respect. Text only.',
     args: '{"problem":"..."}',
     superAdminOnly: true,
+  },
+  // Owner 2026-12-11: read-only live data. Descriptions are short because they go with every message.
+  {
+    name: 'get_data',
+    description:
+      'Read live records (newest first) or counts. Omit fields to get the usual details. For counts use groupBy and/or aggregations [{"fn":"count","field":"*","as":"count"}]. "as" is ASCII letters only. limit max 50.',
+    args:
+      '{"entity":"oms_orders","fields":[],"filters":[{"field":"status","op":"eq|neq|in|contains|gt|gte|lt|lte","value":"..."}],"dateRange":{"from":"YYYY-MM-DD","to":"YYYY-MM-DD"},"groupBy":[],"aggregations":[],"orderBy":[{"field":"createdAt","dir":"desc"}],"limit":10}',
+    superAdminOnly: false,
+  },
+  {
+    name: 'describe_data',
+    description: 'List the fields of one entity, their types and the real status values. Use before filtering on a field you are unsure of.',
+    args: '{"entity":"oms_orders"}',
+    superAdminOnly: false,
+  },
+  {
+    name: 'find_order',
+    description: 'Find any order by its number or tracking number/AWB (OMS, outbound, inbound, returns, shipments).',
+    args: '{"reference":"OMS-2026-00006"}',
+    superAdminOnly: false,
   },
 ];
 
