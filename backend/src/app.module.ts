@@ -6,6 +6,7 @@ import { MoneyFieldsInterceptor } from './common/interceptors/money-fields.inter
 import { ConfigModule } from '@nestjs/config';
 import { ScheduleModule } from '@nestjs/schedule';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
+import { throttleLimitFromEnv } from './common/throttle/throttle-limit';
 
 import { LifecycleModule } from './common/lifecycle/lifecycle.module';
 import { CronLeaderModule } from './common/cron/cron-leader.module';
@@ -67,7 +68,8 @@ import { FinancialModule } from './modules/financial/financial.module';
       throttlers: [
         {
           ttl: 60_000,
-          limit: 120,
+          // 120 unless THROTTLE_LIMIT is set (only the e2e stack sets it); see throttle-limit.ts.
+          limit: throttleLimitFromEnv(process.env.THROTTLE_LIMIT),
         },
       ],
     }),
