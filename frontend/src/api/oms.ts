@@ -573,6 +573,10 @@ export interface OmsShipmentMovementEvent {
   sourceKind?: 'carrier' | 'staff' | 'catchup';
   /** Stored but never applied to the order (carrier switch off, order switch off, catch-up sync). */
   recordedOnly?: boolean;
+  /** Id of the stored row (missing for live carrier events). */
+  entryId?: string | null;
+  /** Owner 2026-12-11: a staff entry that staff may remove (added by mistake). */
+  removable?: boolean;
 }
 
 /** One built-in label a staff member can pick for a movement entry (the server owns the list). */
@@ -580,6 +584,12 @@ export interface OmsStaffMovementLabel {
   key: string;
   ar: string;
   en: string;
+  /**
+   * Owner 2026-12-11: false when the step cannot be added now (journey steps once and in order; after
+   * delivered / refused only a custom movement). Missing on older servers: treat as available.
+   */
+  available?: boolean;
+  blockedReason?: 'already_used' | 'out_of_order' | 'closed';
 }
 
 export interface OmsShippingMovementResult {
@@ -1414,6 +1424,11 @@ export const OmsApi = {
     return api
       .post<OmsOrderDetail>(`/oms/orders/${id}/movement-entries`, movementEntryBody(selection, comment))
       .then((r) => r.data);
+  },
+
+  /** Owner 2026-12-11: removes a staff movement entry added by mistake (hidden from everyone). */
+  removeMovementEntry(id: string, entryId: string) {
+    return api.post<OmsOrderDetail>(`/oms/orders/${id}/movement-entries/${entryId}/remove`).then((r) => r.data);
   },
 
   recordFailedAttempt(id: string, comment?: string) {

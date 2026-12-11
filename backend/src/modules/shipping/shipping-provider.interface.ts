@@ -221,6 +221,8 @@ export type UnifiedShipmentMovementEvent = {
   entryId?: string | null;
   /** True when the entry was stored but never applied to the order ("Not applied"). Staff only. */
   recordedOnly?: boolean;
+  /** Owner 2026-12-11: a staff entry that staff may remove (admin only; the client service drops it). */
+  removable?: boolean;
   notAppliedReason?: 'stored_only';
 };
 

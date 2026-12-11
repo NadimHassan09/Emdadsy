@@ -42,7 +42,9 @@ function makeOrders(status: OmsOrderStatus, opts: { shipment?: boolean } = { shi
       ),
       findUnique: jest.fn(),
     },
-    carrierShipmentEvent: { create: jest.fn().mockResolvedValue({ id: 'ev-1' }) },
+    carrierShipmentEvent: { create: jest.fn().mockResolvedValue({ id: 'ev-1' }), findMany: jest.fn().mockResolvedValue([]) },
+    // Owner 2026-12-11 sequence guard reads the current journey (empty here).
+    omsOrderEvent: { findFirst: jest.fn().mockResolvedValue(null) },
   };
   const prisma = { $transaction: jest.fn((fn: (t: typeof tx) => unknown) => fn(tx)) };
   const events = { record: jest.fn().mockResolvedValue(undefined) };
@@ -171,7 +173,11 @@ describe('M1-01b U7 staff movement entry', () => {
     const run = async (status: OmsOrderStatus, role: string) => {
       const { svc, tx } = makeOrders(status, { shipment: false });
       Object.assign(svc, {
-        prisma: { carrierShipment: { findFirst: jest.fn().mockResolvedValue(null) } },
+        prisma: {
+          carrierShipment: { findFirst: jest.fn().mockResolvedValue(null) },
+          omsOrderEvent: { findFirst: jest.fn().mockResolvedValue(null) },
+          carrierShipmentEvent: { findMany: jest.fn().mockResolvedValue([]) },
+        },
         shippingTracking: { withStoredOrderMovement: jest.fn(async (r: unknown) => r) },
       });
       void tx;

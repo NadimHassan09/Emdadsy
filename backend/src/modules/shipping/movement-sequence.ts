@@ -1,0 +1,99 @@
+/**
+ * Owner 2026-12-11 (memo item 1, shipping status workflow): staff movement entries follow the journey.
+ *
+ * The keys are the EMDAD label keys of movement-labels.ts (`labelForStoredRow(row).key`), so carrier
+ * events and staff entries are compared on one scale. The order is the owner's Babel table:
+ *
+ *   1 left the main warehouse for the departure centre           (staff: left_main_warehouse)
+ *   2 arrived at a transfer point / the departure centre        (Babel ArrivedToHub)
+ *   3 on its way to the delivery city                           (Babel EnRoute, any carrier in_transit)
+ *   4 arrived at the delivery city                              (staff: arrived_delivery_city)
+ *   5 out for delivery with the courier                         (Babel OutForDelivery, any carrier)
+ *   6 contacted the customer and agreed the delivery time       (Babel DeliveryContact)
+ *   7 closed: delivered, refused by the customer, or returning  (carrier delivered / return rows,
+ *                                                                 staff: returned_customer_refused)
+ *
+ * Rules (staff entries only; carrier events are stored as they arrive):
+ * - a journey step is used once, and never after a later step (no duplicates, no going back);
+ * - after a closing step nothing but a custom movement can be added;
+ * - contact attempts (no answer, phone off, postponed, undeliverable, failed attempt) may repeat in any
+ *   order until the shipment is closed (the M1-03 follow-up flag counts those repeats, D-135);
+ * - a custom (typed) movement is always allowed and never blocks anything.
+ */
+
+export type MovementSequenceStage =
+  | { kind: 'ordered'; rank: number }
+  | { kind: 'repeatable' }
+  | { kind: 'free' };
+
+export const CLOSING_RANK = 7;
+
+const ORDERED_RANK: Record<string, number> = {
+  left_main_warehouse: 1,
+  generic_transfer_point: 2,
+  babel_en_route: 3,
+  generic_in_transit: 3,
+  arrived_delivery_city: 4,
+  babel_out_for_delivery: 5,
+  generic_out_for_delivery: 5,
+  babel_delivery_contact: 6,
+  babel_delivered: CLOSING_RANK,
+  generic_delivered: CLOSING_RANK,
+  returned_customer_refused: CLOSING_RANK,
+  generic_return_created: CLOSING_RANK,
+  generic_returning_to_sender: CLOSING_RANK,
+  generic_returned_to_sender: CLOSING_RANK,
+  generic_returned: CLOSING_RANK,
+};
+
+const REPEATABLE = new Set([
+  'contacted_no_answer',
+  'phone_off_message_sent',
+  'delivery_postponed',
+  'undeliverable_phone_closed',
+  'failed_attempt',
+]);
+
+export function movementSequenceStage(key: string | null | undefined): MovementSequenceStage {
+  const k = (key ?? '').trim();
+  if (k in ORDERED_RANK) return { kind: 'ordered', rank: ORDERED_RANK[k] };
+  if (REPEATABLE.has(k)) return { kind: 'repeatable' };
+  return { kind: 'free' };
+}
+
+export type MovementSequenceCheck =
+  | { ok: true }
+  | { ok: false; reason: 'already_used' | 'out_of_order' | 'closed'; blockingKey: string };
+
+/**
+ * May staff add `candidateKey` after the entries `existingKeys` (label keys, any order)?
+ * The blocking key is the furthest step reached (the first one found at that rank).
+ */
+export function checkStaffMovementEntry(existingKeys: ReadonlyArray<string>, candidateKey: string): MovementSequenceCheck {
+  const candidate = movementSequenceStage(candidateKey);
+  if (candidate.kind === 'free') return { ok: true };
+
+  let furthestRank = 0;
+  let furthestKey = '';
+  for (const key of existingKeys) {
+    const stage = movementSequenceStage(key);
+    if (stage.kind === 'ordered' && stage.rank > furthestRank) {
+      furthestRank = stage.rank;
+      furthestKey = key;
+    }
+  }
+
+  if (furthestRank >= CLOSING_RANK) return { ok: false, reason: 'closed', blockingKey: furthestKey };
+  if (candidate.kind === 'repeatable') return { ok: true };
+  if (furthestRank < candidate.rank) return { ok: true };
+  if (existingKeys.includes(candidateKey)) return { ok: false, reason: 'already_used', blockingKey: candidateKey };
+  return { ok: false, reason: 'out_of_order', blockingKey: furthestKey };
+}
+
+/** The check for every staff label at once (for the admin form). */
+export function staffMovementAvailability(
+  existingKeys: ReadonlyArray<string>,
+  staffKeys: ReadonlyArray<string>,
+): Record<string, MovementSequenceCheck> {
+  return Object.fromEntries(staffKeys.map((k) => [k, checkStaffMovementEntry(existingKeys, k)]));
+}

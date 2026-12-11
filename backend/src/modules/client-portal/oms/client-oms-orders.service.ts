@@ -102,6 +102,9 @@ function clientMovementEvent(event: MovementEventInput): MovementEventInput {
     location: null,
     // A staff entry keeps its comment internal (D-127.5).
     notes: event.source === 'emdad' ? null : scrubCarrierNames(event.notes),
+    // Owner 2026-12-11: staff-only edit hints.
+    removable: undefined,
+    entryId: undefined,
   };
 }
 

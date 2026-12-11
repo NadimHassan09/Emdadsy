@@ -9,6 +9,7 @@ import {
 } from './contact-failure-follow-up';
 import { notificationPayload } from '../realtime/realtime-activity.payload';
 import { ACTIVE_CARRIER_SHIPMENT_WHERE } from './shipping-lifecycle.util';
+import { REMOVED_MOVEMENT_ROW_STATUS } from './movement-entries';
 
 type Db = Prisma.TransactionClient;
 
@@ -38,7 +39,11 @@ export async function readFollowUpThreshold(db: Db): Promise<number> {
  * At N it opens one "needs follow-up" flag and notifies staff; a postponement after the flag clears it.
  * It never writes the order (status, COD or anything else). Safe to call after every movement entry.
  */
-export async function evaluateContactFailureFollowUp(db: Db, omsOrderId: string): Promise<FollowUpEvaluation> {
+export async function evaluateContactFailureFollowUp(
+  db: Db,
+  omsOrderId: string,
+  options: { afterRemoval?: boolean } = {},
+): Promise<FollowUpEvaluation> {
   const none: FollowUpEvaluation = { flagged: false, cleared: false, count: 0, threshold: 0 };
   const order = await db.omsOrder.findUnique({
     where: { id: omsOrderId },
@@ -55,7 +60,8 @@ export async function evaluateContactFailureFollowUp(db: Db, omsOrderId: string)
     : null;
 
   const rows = await db.carrierShipmentEvent.findMany({
-    where: { omsOrderId: order.id, carrierShipmentId: shipment?.id ?? null },
+    // Owner 2026-12-11: an entry staff removed (added by mistake) is not a contact failure.
+    where: { omsOrderId: order.id, carrierShipmentId: shipment?.id ?? null, status: { not: REMOVED_MOVEMENT_ROW_STATUS } },
     select: {
       id: true,
       isCarrierEvent: true,
@@ -81,6 +87,24 @@ export async function evaluateContactFailureFollowUp(db: Db, omsOrderId: string)
   const { count, lastPostponedAt } = countContactFailures(rows, lastCleared?.clearedAt ?? null);
 
   if (open) {
+    // Owner 2026-12-11: removing a mistaken entry can bring the count back under N: the flag goes.
+    if (options.afterRemoval && count < threshold) {
+      const done = await db.omsOrderFollowUpFlag.updateMany({
+        where: { id: open.id, clearedAt: null },
+        data: { clearedAt: new Date(), clearReason: 'entry_removed' },
+      });
+      if (done.count > 0) {
+        await db.omsOrderEvent.create({
+          data: {
+            omsOrderId: order.id,
+            companyId: order.companyId,
+            eventType: FOLLOW_UP_CLEARED_EVENT,
+            payload: { reason: 'entry_removed', flagId: open.id } as Prisma.InputJsonValue,
+          },
+        });
+        return { flagged: false, cleared: true, count, threshold };
+      }
+    }
     // "Postponed by agreement" after the flag clears it.
     if (lastPostponedAt && lastPostponedAt.getTime() > open.flaggedAt.getTime()) {
       const done = await db.omsOrderFollowUpFlag.updateMany({
