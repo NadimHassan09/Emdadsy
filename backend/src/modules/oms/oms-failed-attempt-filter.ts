@@ -1,5 +1,7 @@
 import { OmsOrderStatus, Prisma } from '@prisma/client';
 
+import { REMOVED_MOVEMENT_ROW_STATUS } from '../shipping/movement-entries';
+
 /**
  * M1-01 (D-127): a failed attempt is a movement entry (a carrier event or a staff entry), never a
  * status. "With a failed attempt" is derived from the movement log of an order that is Out for
@@ -21,6 +23,8 @@ export const OUT_FOR_DELIVERY_STATUSES: OmsOrderStatus[] = [
  */
 export const FAILED_ATTEMPT_EVENT_WHERE: Prisma.CarrierShipmentEventWhereInput = {
   normalizedStatus: 'delivery_failed',
+  // Owner 2026-12-11: an attempt staff removed (added by mistake) does not count.
+  status: { not: REMOVED_MOVEMENT_ROW_STATUS },
   OR: [{ classification: null }, { classification: { not: 'pre_handover' } }],
 };
 

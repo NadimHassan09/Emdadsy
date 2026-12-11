@@ -26,7 +26,9 @@ function makeOrders(status: OmsOrderStatus) {
       findFirst: jest.fn().mockResolvedValue({ id: 'ship-1', providerCode: 'BABEL_EXPRESS', externalAwb: 'EXT', trackingNumber: 'AWB-1' }),
       findUnique: jest.fn(),
     },
-    carrierShipmentEvent: { create: jest.fn().mockResolvedValue({ id: 'ev-1' }) },
+    carrierShipmentEvent: { create: jest.fn().mockResolvedValue({ id: 'ev-1' }), findMany: jest.fn().mockResolvedValue([]) },
+    // Owner 2026-12-11 sequence guard reads the current journey (empty here).
+    omsOrderEvent: { findFirst: jest.fn().mockResolvedValue(null) },
   };
   const prisma = { $transaction: jest.fn((fn: (t: typeof tx) => unknown) => fn(tx)) };
   const events = { record: jest.fn().mockResolvedValue(undefined) };

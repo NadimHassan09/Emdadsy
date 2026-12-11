@@ -134,8 +134,13 @@ import { SILA_SY_CODE } from '../shipping/shipping.constants';
 import {
   FAILED_ATTEMPT_EVENT_TYPE,
   FAILED_ATTEMPT_NORMALIZED_STATUS,
+  MOVEMENT_ENTRY_REMOVED_EVENT,
+  REMOVABLE_STAFF_EVENT_TYPES,
+  REMOVED_MOVEMENT_ROW_STATUS,
   recordMovementEntryInTx,
 } from '../shipping/movement-entries';
+import { assertStaffMovementAllowedInTx, loadCurrentJourneyLabels } from '../shipping/movement-sequence.db';
+import { staffMovementAvailability } from '../shipping/movement-sequence';
 import {
   STAFF_ENTRY_EVENT_TYPE,
   STAFF_MOVEMENT_LABELS,
@@ -144,6 +149,7 @@ import {
   CUSTOM_MOVEMENT_MIN,
   CUSTOM_MOVEMENT_STATUS,
   isStaffMovementLabelKey,
+  labelForStoredRow,
   staffMovementLabel,
   type MovementLabel,
 } from '../shipping/movement-labels';
@@ -1424,7 +1430,9 @@ export class OmsOrdersService {
     const note = comment?.trim().slice(0, 500) || null;
 
     await withTenantRls(this.prisma, user, async (tx) => {
-      await recordMovementEntryInTx(tx, {
+      // Owner 2026-12-11: a failed attempt may repeat, but not after the shipment was closed.
+      await assertStaffMovementAllowedInTx(tx, existing, staffMovementLabel('failed_attempt')!);
+      const entry = await recordMovementEntryInTx(tx, {
         omsOrderId: existing.id,
         companyId: existing.companyId,
         eventType: FAILED_ATTEMPT_EVENT_TYPE,
@@ -1440,7 +1448,7 @@ export class OmsOrdersService {
         companyId: existing.companyId,
         eventType: 'order.failed_attempt',
         createdBy: user.id,
-        payload: { comment: note, actor: { id: user.id, email: user.email ?? null } },
+        payload: { comment: note, movementEntryId: entry?.id ?? null, actor: { id: user.id, email: user.email ?? null } },
       });
     });
     this.emitOms('order.failed_attempt', existing.companyId, existing.id, existing.status);
@@ -1498,7 +1506,9 @@ export class OmsOrdersService {
 
     let newlyFlagged = false;
     await withTenantRls(this.prisma, user, async (tx) => {
-      await recordMovementEntryInTx(tx, {
+      // Owner 2026-12-11: journey steps once and in order; a custom movement is always allowed.
+      if (!customText) await assertStaffMovementAllowedInTx(tx, existing, label);
+      const entry = await recordMovementEntryInTx(tx, {
         omsOrderId: existing.id,
         companyId: existing.companyId,
         eventType: STAFF_ENTRY_EVENT_TYPE,
@@ -1524,6 +1534,7 @@ export class OmsOrdersService {
           labelAr: label.ar,
           labelEn: label.en,
           comment: note,
+          movementEntryId: entry?.id ?? null,
           actor: { id: user.id, email: user.email ?? null },
         },
       });
@@ -1697,6 +1708,124 @@ export class OmsOrdersService {
     };
   }
 
+  /**
+   * Owner 2026-12-11: removes a staff movement entry added by mistake (a built-in step, a custom movement
+   * or a failed attempt). Allowed for the same people and order statuses as adding one. The row is kept
+   * for the audit trail but hidden from both portals, the journey order rules, the follow-up count and
+   * the failed-attempt filter. Its timeline line is marked removed (the client no longer sees it) and a
+   * staff-only removal event is written. Carrier events cannot be removed. The status never changes.
+   */
+  async removeMovementEntry(id: string, user: AuthPrincipal, entryId: string) {
+    if (isReadOnlyRole(user.role)) {
+      throw new ForbiddenException('Your role cannot change the shipment movement.');
+    }
+    const existing = await this.resolveOrder(id, user);
+    if (!MOVEMENT_ENTRY_ALLOWED_STATUSES.has(existing.status)) {
+      throw new InvalidStateException('A movement entry can only be removed while the order is out for delivery or returning.');
+    }
+
+    await withTenantRls(this.prisma, user, async (tx) => {
+      const row = await tx.carrierShipmentEvent.findFirst({
+        where: {
+          id: entryId,
+          omsOrderId: existing.id,
+          isCarrierEvent: false,
+          eventType: { in: [...REMOVABLE_STAFF_EVENT_TYPES] },
+          status: { not: REMOVED_MOVEMENT_ROW_STATUS },
+        },
+        select: {
+          id: true,
+          isCarrierEvent: true,
+          eventType: true,
+          normalizedStatus: true,
+          eventDescription: true,
+          providerCode: true,
+          createdAt: true,
+          status: true,
+        },
+      });
+      if (
+        !row ||
+        row.isCarrierEvent !== false ||
+        !(REMOVABLE_STAFF_EVENT_TYPES as readonly string[]).includes(row.eventType) ||
+        row.status === REMOVED_MOVEMENT_ROW_STATUS
+      ) {
+        throw new NotFoundException('This movement entry was not found or cannot be removed.');
+      }
+      const label = labelForStoredRow(row);
+      await tx.carrierShipmentEvent.updateMany({
+        where: { id: row.id, status: { not: REMOVED_MOVEMENT_ROW_STATUS } },
+        data: { status: REMOVED_MOVEMENT_ROW_STATUS },
+      });
+
+      // The timeline line written with the entry: linked by id (new entries) or, for older ones, the
+      // event of the same kind written in the same transaction (closest in time, within 10 seconds).
+      const orderEventType = row.eventType === FAILED_ATTEMPT_EVENT_TYPE ? 'order.failed_attempt' : 'order.movement_entry';
+      const near = await tx.omsOrderEvent.findMany({
+        where: {
+          omsOrderId: existing.id,
+          eventType: orderEventType,
+          createdAt: { gte: new Date(row.createdAt.getTime() - 10_000), lte: new Date(row.createdAt.getTime() + 10_000) },
+        },
+        select: { id: true, payload: true, createdAt: true },
+      });
+      const payloadOf = (e: { payload: unknown }) => (e.payload && typeof e.payload === 'object' ? (e.payload as Record<string, unknown>) : {});
+      const candidates = near.filter((e) => !payloadOf(e).removedAt);
+      const linked =
+        candidates.find((e) => payloadOf(e).movementEntryId === row.id) ??
+        candidates
+          .filter((e) => !payloadOf(e).movementEntryId)
+          .filter((e) => orderEventType === 'order.failed_attempt' || payloadOf(e).labelKey === label.key)
+          .sort(
+            (a, b) =>
+              Math.abs(a.createdAt.getTime() - row.createdAt.getTime()) - Math.abs(b.createdAt.getTime() - row.createdAt.getTime()),
+          )[0];
+      const removedAt = new Date().toISOString();
+      if (linked) {
+        await tx.omsOrderEvent.update({
+          where: { id: linked.id },
+          data: { payload: { ...payloadOf(linked), removedAt, removedBy: user.id } as Prisma.InputJsonValue },
+        });
+      }
+
+      await evaluateContactFailureFollowUp(tx, existing.id, { afterRemoval: true });
+      await this.events.record(tx, {
+        omsOrderId: existing.id,
+        outboundOrderId: existing.outboundOrderId ?? undefined,
+        companyId: existing.companyId,
+        eventType: MOVEMENT_ENTRY_REMOVED_EVENT,
+        createdBy: user.id,
+        payload: {
+          entryId: row.id,
+          labelKey: label.key,
+          labelAr: label.ar,
+          labelEn: label.en,
+          actor: { id: user.id, email: user.email ?? null },
+        },
+      });
+    });
+    this.emitOms(MOVEMENT_ENTRY_REMOVED_EVENT, existing.companyId, existing.id, existing.status);
+
+    const refreshed = await this.resolveOrder(id, user);
+    return serializeOmsOrder(refreshed);
+  }
+
+  /**
+   * Owner 2026-12-11: the staff labels, each marked whether it can be added now (journey steps once and
+   * in order, nothing but a custom movement after a closing step). Staff only: the client service drops it.
+   */
+  private async staffLabelsWithAvailability(order: { id: string; outboundOrderId?: string | null }) {
+    const journey = await loadCurrentJourneyLabels(this.prisma, order);
+    const availability = staffMovementAvailability(
+      journey.map((l) => l.key),
+      STAFF_MOVEMENT_LABELS.map((l) => l.key),
+    );
+    return STAFF_MOVEMENT_LABELS.map((l) => {
+      const check = availability[l.key];
+      return check.ok ? { ...l, available: true } : { ...l, available: false, blockedReason: check.reason };
+    });
+  }
+
   async getShippingMovement(id: string, user: AuthPrincipal) {
     const order = await this.resolveOrder(id, user);
     const activeShipment = order.outboundOrderId
@@ -1774,7 +1903,7 @@ export class OmsOrdersService {
       return {
         ...withRows,
         canAddEntry,
-        ...(canAddEntry ? { staffLabels: STAFF_MOVEMENT_LABELS } : {}),
+        ...(canAddEntry ? { staffLabels: await this.staffLabelsWithAvailability(order) } : {}),
       };
     };
 

@@ -13,6 +13,14 @@ import { isArabicUi } from '../../lib/ui-text';
 
 const CUSTOM_OPTION = '__custom__';
 
+/** Owner 2026-12-11: why a step is greyed out (the server decides; this is only its wording). */
+export function blockedReasonText(reason: OmsStaffMovementLabel['blockedReason'], isArabic: boolean): string {
+  if (reason === 'already_used') return isArabic ? 'مُضافة مسبقًا' : 'already added';
+  if (reason === 'out_of_order') return isArabic ? 'خطوة سابقة لحركة مُسجّلة' : 'comes before a step already recorded';
+  if (reason === 'closed') return isArabic ? 'الشحنة مُغلقة (تم التسليم أو مرتجعة)' : 'shipment closed (delivered or returned)';
+  return isArabic ? 'غير متاحة الآن' : 'not available now';
+}
+
 export interface AddMovementEntryModalProps {
   open: boolean;
   /** The built-in labels the server offers for this order. */
@@ -93,11 +101,16 @@ export function AddMovementEntryModal({
             required
           >
             <option value="">{t('Choose a movement…', 'اختر الحركة…')}</option>
-            {labels.map((l) => (
-              <option key={l.key} value={l.key}>
-                {isArabic ? l.ar : l.en}
-              </option>
-            ))}
+            {labels.map((l) => {
+              const blocked = l.available === false;
+              const why = blocked ? blockedReasonText(l.blockedReason, isArabic) : '';
+              return (
+                <option key={l.key} value={l.key} disabled={blocked} title={why || undefined}>
+                  {isArabic ? l.ar : l.en}
+                  {blocked ? ` — ${why}` : ''}
+                </option>
+              );
+            })}
             <option value={CUSTOM_OPTION}>{t('Other movement (type it)', 'حركة أخرى (اكتبها)')}</option>
           </select>
         </label>
@@ -119,6 +132,14 @@ export function AddMovementEntryModal({
               )}
             </span>
           </label>
+        ) : null}
+        {labels.some((l) => l.available === false) ? (
+          <p className="text-xs text-text-muted" data-testid="add-movement-entry-order-hint">
+            {t(
+              'Journey steps are added once and in order. Contact attempts can repeat. "Other movement" is always possible.',
+              'تُضاف خطوات الشحن مرة واحدة وبالترتيب. يمكن تكرار محاولات التواصل. «حركة أخرى» متاحة دائمًا.',
+            )}
+          </p>
         ) : null}
         <label className="block">
           <span className="font-medium">{t('Comment (optional)', 'تعليق (اختياري)')}</span>

@@ -1,3 +1,4 @@
+import { REMOVED_MOVEMENT_ROW_STATUS } from './movement-entries';
 import type { Prisma } from '@prisma/client';
 
 import type { UnifiedShipmentMovementEvent } from './shipping-provider.interface';
@@ -121,6 +122,7 @@ export function storedRowToEvent(
     sourceKind: staff ? 'staff' : row.sourceType === 'poll' ? 'catchup' : 'carrier',
     entryId: row.id ?? null,
     recordedOnly,
+    removable: staffEntry,
     ...labelFields(label),
   };
 }
@@ -175,6 +177,8 @@ export function mergeStoredRows(
 
   for (const row of rows) {
     if (row.id && seen.has(row.id)) continue;
+    // Owner 2026-12-11: a removed staff entry is shown to nobody.
+    if (row.status === REMOVED_MOVEMENT_ROW_STATUS) continue;
     const event = storedRowToEvent(row, options);
     const live = liveOnly.find((m) => m.source === 'carrier' && sameEvent(m, event));
     if (live && event.source === 'carrier') {

@@ -172,11 +172,6 @@ export function ClientShipmentMovementPanel({ order }: Props): ReactElement {
                         <span className="text-sm font-semibold" data-testid="client-movement-label">
                           {clientMovementTitle(event, isArabic)}
                         </span>
-                        {event.source === 'emdad' && (
-                          <span className="rounded-full border border-status-neutral-border bg-status-neutral-bg px-1.5 text-xs font-semibold text-status-neutral-fg">
-                            {isArabic ? 'إجراء داخلي' : 'Internal'}
-                          </span>
-                        )}
                       </div>
                       <span className="text-xs tabular-nums text-text-muted">
                         {date} · {time}
