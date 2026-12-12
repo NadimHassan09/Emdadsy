@@ -110,4 +110,51 @@ describe('movement sequence (owner 2026-12-11)', () => {
       returned_customer_refused: { ok: true },
     });
   });
+
+  describe('owner 2026-12-12: the three new built-in steps follow the same rules', () => {
+    it('they sit at journey steps 2, 3 and 6', () => {
+      expect(movementSequenceStage('arrived_departure_centre')).toEqual({ kind: 'ordered', rank: 2 });
+      expect(movementSequenceStage('in_transit_between_governorates')).toEqual({ kind: 'ordered', rank: 3 });
+      expect(movementSequenceStage('contacted_delivery_agreed')).toEqual({ kind: 'ordered', rank: 6 });
+    });
+
+    it('the full journey in order is allowed step by step', () => {
+      const journey = [
+        'left_main_warehouse',
+        'arrived_departure_centre',
+        'in_transit_between_governorates',
+        'arrived_delivery_city',
+        'contacted_delivery_agreed',
+        'returned_customer_refused',
+      ];
+      const done: string[] = [];
+      for (const key of journey) {
+        expect(checkStaffMovementEntry(done, key)).toEqual({ ok: true });
+        done.push(key);
+      }
+    });
+
+    it('none of them can be added twice', () => {
+      for (const k of ['arrived_departure_centre', 'in_transit_between_governorates', 'contacted_delivery_agreed']) {
+        expect(checkStaffMovementEntry([k], k)).toEqual({ ok: false, reason: 'already_used', blockingKey: k });
+      }
+    });
+
+    it('none of them can follow a later step', () => {
+      expect(checkStaffMovementEntry(['arrived_delivery_city'], 'arrived_departure_centre')).toMatchObject({ ok: false, reason: 'out_of_order' });
+      expect(checkStaffMovementEntry(['arrived_delivery_city'], 'in_transit_between_governorates')).toMatchObject({ ok: false, reason: 'out_of_order' });
+      expect(checkStaffMovementEntry(['in_transit_between_governorates'], 'arrived_departure_centre')).toMatchObject({ ok: false, reason: 'out_of_order' });
+      expect(checkStaffMovementEntry(['generic_delivered'], 'contacted_delivery_agreed')).toMatchObject({ ok: false, reason: 'closed' });
+    });
+
+    it('the same step from the carrier blocks the staff one (and the other way round)', () => {
+      expect(checkStaffMovementEntry(['generic_transfer_point'], 'arrived_departure_centre')).toMatchObject({ ok: false, reason: 'out_of_order' });
+      expect(checkStaffMovementEntry(['babel_en_route'], 'in_transit_between_governorates')).toMatchObject({ ok: false, reason: 'out_of_order' });
+      expect(checkStaffMovementEntry(['babel_delivery_contact'], 'contacted_delivery_agreed')).toMatchObject({ ok: false, reason: 'out_of_order' });
+    });
+
+    it('contact attempts may still be added after "agreed the delivery time"', () => {
+      expect(checkStaffMovementEntry(['contacted_delivery_agreed'], 'contacted_no_answer')).toEqual({ ok: true });
+    });
+  });
 });

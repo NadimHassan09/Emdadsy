@@ -24,7 +24,10 @@ const read = (rel: string) => readFileSync(resolve(__dirname, rel), 'utf8');
 
 const STAFF_KEYS = [
   'left_main_warehouse',
+  'arrived_departure_centre',
+  'in_transit_between_governorates',
   'arrived_delivery_city',
+  'contacted_delivery_agreed',
   'contacted_no_answer',
   'phone_off_message_sent',
   'delivery_postponed',

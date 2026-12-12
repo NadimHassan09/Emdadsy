@@ -50,6 +50,12 @@ import {
  * C. Staff built-in labels (the "extra manual statuses" of the M1-01 issue file + failed attempt)
  *   left_main_warehouse        AR: خرجت من المستودع الرئيسي إلى مركز الانطلاق
  *                              EN: Left the main warehouse for the departure centre
+ *   arrived_departure_centre   AR: وصلت إلى مركز الانطلاق                 (owner 2026-12-12)
+ *                              EN: Arrived at the departure centre
+ *   in_transit_between_governorates AR: جاري النقل بين المحافظات           (owner 2026-12-12)
+ *                              EN: In transit between governorates
+ *   contacted_delivery_agreed  AR: تم التواصل مع العميل والاتفاق على موعد التسليم (owner 2026-12-12)
+ *                              EN: Contacted the customer and agreed the delivery time
  *   arrived_delivery_city      AR: وصلت إلى مدينة التسليم
  *                              EN: Arrived at the delivery city
  *   contacted_no_answer        AR: تم التواصل مع العميل ولم يتم الرد
@@ -300,7 +306,10 @@ export function movementLabel(
 
 export type StaffMovementLabelKey =
   | 'left_main_warehouse'
+  | 'arrived_departure_centre'
+  | 'in_transit_between_governorates'
   | 'arrived_delivery_city'
+  | 'contacted_delivery_agreed'
   | 'contacted_no_answer'
   | 'phone_off_message_sent'
   | 'delivery_postponed'
@@ -317,7 +326,15 @@ export const STAFF_MOVEMENT_LABELS: ReadonlyArray<StaffMovementLabel> = [
     ar: 'خرجت من المستودع الرئيسي إلى مركز الانطلاق',
     en: 'Left the main warehouse for the departure centre',
   },
+  // Owner 2026-12-12: three more built-in steps (journey steps 2, 3 and 6 of movement-sequence.ts).
+  { key: 'arrived_departure_centre', ar: 'وصلت إلى مركز الانطلاق', en: 'Arrived at the departure centre' },
+  { key: 'in_transit_between_governorates', ar: 'جاري النقل بين المحافظات', en: 'In transit between governorates' },
   { key: 'arrived_delivery_city', ar: 'وصلت إلى مدينة التسليم', en: 'Arrived at the delivery city' },
+  {
+    key: 'contacted_delivery_agreed',
+    ar: 'تم التواصل مع العميل والاتفاق على موعد التسليم',
+    en: 'Contacted the customer and agreed the delivery time',
+  },
   {
     key: 'contacted_no_answer',
     ar: 'تم التواصل مع العميل ولم يتم الرد',

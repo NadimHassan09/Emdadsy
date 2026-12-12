@@ -176,7 +176,10 @@ describe('M1-01b U3 staff built-in labels', () => {
   it('M1-01b U3 the keys are stable and every key has Arabic and English', () => {
     expect([...STAFF_MOVEMENT_LABEL_KEYS]).toEqual([
       'left_main_warehouse',
+      'arrived_departure_centre',
+      'in_transit_between_governorates',
       'arrived_delivery_city',
+      'contacted_delivery_agreed',
       'contacted_no_answer',
       'phone_off_message_sent',
       'delivery_postponed',
@@ -196,7 +199,11 @@ describe('M1-01b U3 staff built-in labels', () => {
     expect(STAFF_MOVEMENT_LABEL_KEYS).toContain('failed_attempt');
     expect(STAFF_MOVEMENT_LABELS.filter((l) => l.key !== 'failed_attempt').map((l) => l.ar)).toEqual([
       'خرجت من المستودع الرئيسي إلى مركز الانطلاق',
+      // Owner 2026-12-12: three more built-in steps.
+      'وصلت إلى مركز الانطلاق',
+      'جاري النقل بين المحافظات',
       'وصلت إلى مدينة التسليم',
+      'تم التواصل مع العميل والاتفاق على موعد التسليم',
       'تم التواصل مع العميل ولم يتم الرد',
       'هاتف العميل مغلق، تم إرسال رسالة للمتابعة',
       'تم الاتفاق مع العميل على تأجيل التسليم',

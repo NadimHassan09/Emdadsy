@@ -29,6 +29,7 @@ import {
 import { streetForCreate, streetForUpdate } from '../../../shared/lib/order-street';
 import { canClientEditOrder, clientEditKeepsStatus } from '../lib/client-order-edit';
 import { fetchProductAvailability } from '../services/clientInventoryService';
+import { addressAreaChanged } from '../lib/address-area';
 import {
   createClientOmsOrder,
   fetchClientOmsOrder,
@@ -466,6 +467,10 @@ export function CreateEcommerceOrderPage(): ReactElement {
               <CascadingAddressSelector
                 value={{ city, district, addressLine1 }}
                 onChange={(next) => {
+                  if (addressAreaChanged({ city, district, addressLine1 }, next)) {
+                    setDeliveryLat('');
+                    setDeliveryLng('');
+                  }
                   setCity(next.city);
                   setDistrict(next.district);
                   setAddressLine1(next.addressLine1);

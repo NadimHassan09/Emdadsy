@@ -178,10 +178,16 @@ export function DeliveryLocationMap({
 
   const t = (en: string, ar: string) => (isArabic ? ar : en);
 
+  // Owner 2026-12-12: when the form removes the saved pin (for example a different area was picked in
+  // the dropdowns), the map drops its copy too, so no stale pin stays behind or can be confirmed.
+  const hadConfirmedPin = useRef(hasConfirmedPin);
   useEffect(() => {
     if (hasConfirmedPin) {
       setDraft({ lat: confirmedLat!, lng: confirmedLng! });
+    } else if (hadConfirmedPin.current) {
+      setDraft(null);
     }
+    hadConfirmedPin.current = hasConfirmedPin;
   }, [hasConfirmedPin, confirmedLat, confirmedLng]);
 
   useEffect(() => {
