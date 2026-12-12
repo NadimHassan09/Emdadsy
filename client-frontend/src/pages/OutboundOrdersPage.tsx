@@ -1,3 +1,4 @@
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { useEffect, useMemo, useState, type ReactElement } from 'react';
 import { useNavigate } from 'react-router-dom';
 
@@ -23,7 +24,11 @@ import { ClientListFilters, useApplyOnChange } from '../components/ClientListFil
 import { ClientOrderImportModal } from '../components/ClientOrderImportModal';
 import { ClientOmsOrdersExportModal } from '../components/ClientOmsOrdersExportModal';
 import { useClientOperationalAccess } from '../hooks/useClientOperationalAccess';
-import { mapClientOutboundDisplayStatus, clientOutboundStatusLabel } from '../lib/client-outbound-status';
+import {
+  clientOutboundCardCounts,
+  clientOutboundStatusLabel,
+  mapClientOutboundDisplayStatus,
+} from '../lib/client-outbound-status';
 import { isClientArabic } from '../lib/client-ui-language';
 import { isProductionClientPortal } from '../lib/production-client-portal';
 import { fetchClientOutboundOrders } from '../services/clientOutboundOrdersService';
@@ -154,46 +159,54 @@ export function OutboundOrdersPage(): ReactElement {
     }
   };
 
-  const statusCards: StatusCardItem[] = useMemo(() => {
-    const totalCount = pagination.serverPagination.total;
-    return [
-      {
-        value: '',
-        label: t('All statuses'),
-        count: appliedFilters.status === '' ? totalCount : undefined,
-        tone: STATUS_CARD_TONES.slate.tone,
-        ring: STATUS_CARD_TONES.slate.ring,
-      },
-      {
-        value: 'pending_approval',
-        label: t('Waiting for approval'),
-        count: appliedFilters.status === 'pending_approval' ? totalCount : undefined,
-        tone: STATUS_CARD_TONES.amber.tone,
-        ring: STATUS_CARD_TONES.amber.ring,
-      },
-      {
-        value: 'in_progress',
-        label: t('In progress'),
-        count: appliedFilters.status === 'in_progress' ? totalCount : undefined,
-        tone: STATUS_CARD_TONES.blue.tone,
-        ring: STATUS_CARD_TONES.blue.ring,
-      },
-      {
-        value: 'shipped',
-        label: t('Shipped'),
-        count: appliedFilters.status === 'shipped' ? totalCount : undefined,
-        tone: STATUS_CARD_TONES.purple.tone,
-        ring: STATUS_CARD_TONES.purple.ring,
-      },
-      {
-        value: 'cancelled',
-        label: t('Cancelled'),
-        count: appliedFilters.status === 'cancelled' ? totalCount : undefined,
-        tone: STATUS_CARD_TONES.rose.tone,
-        ring: STATUS_CARD_TONES.rose.ring,
-      },
-    ];
-  }, [appliedFilters.status, pagination.serverPagination.total, t]);
+  // Owner 2026-12-12: every card shows its count without being clicked. One small request with the
+  // same filters minus the status reads the API's per-status counts (as the admin outbound list does);
+  // the "rt" key prefix keeps it refreshed with the list.
+  const summaryParams = useMemo(() => ({ ...filterKey, status: undefined }), [filterKey]);
+  const summaryQuery = useQuery({
+    queryKey: ['client', 'outbound-orders', 'status-summary', summaryParams],
+    queryFn: () => fetchClientOutboundOrders({ ...summaryParams, offset: 0, limit: 1 }),
+    placeholderData: keepPreviousData,
+  });
+  const cardCounts = clientOutboundCardCounts(summaryQuery.data?.statusCounts);
+
+  const statusCards: StatusCardItem[] = [
+    {
+      value: '',
+      label: t('All statuses'),
+      count: cardCounts?.[''],
+      tone: STATUS_CARD_TONES.slate.tone,
+      ring: STATUS_CARD_TONES.slate.ring,
+    },
+    {
+      value: 'pending_approval',
+      label: t('Waiting for approval'),
+      count: cardCounts?.pending_approval,
+      tone: STATUS_CARD_TONES.amber.tone,
+      ring: STATUS_CARD_TONES.amber.ring,
+    },
+    {
+      value: 'in_progress',
+      label: t('In progress'),
+      count: cardCounts?.in_progress,
+      tone: STATUS_CARD_TONES.blue.tone,
+      ring: STATUS_CARD_TONES.blue.ring,
+    },
+    {
+      value: 'shipped',
+      label: t('Shipped'),
+      count: cardCounts?.shipped,
+      tone: STATUS_CARD_TONES.purple.tone,
+      ring: STATUS_CARD_TONES.purple.ring,
+    },
+    {
+      value: 'cancelled',
+      label: t('Cancelled'),
+      count: cardCounts?.cancelled,
+      tone: STATUS_CARD_TONES.rose.tone,
+      ring: STATUS_CARD_TONES.rose.ring,
+    },
+  ];
 
   useApplyOnChange(draftFilters, appliedFilters, applyFilters);
 
@@ -338,26 +351,16 @@ export function OutboundOrdersPage(): ReactElement {
       </ClientListFilters>
 
       <Card padding="none" className="overflow-hidden">
+        {/* Owner 2026-12-12: no second Export here; the Export at the top takes the ticked rows. */}
+        {allowExportUi && selectedIds.size > 0 ? (
+          <p className="border-b border-border-subtle bg-surface-card-muted/60 px-4 py-2.5 text-sm text-text-muted" aria-live="polite">
+            {isArabic
+              ? `${selectedIds.size} طلب محدد. زر التصدير في الأعلى يصدّر المحدد فقط.`
+              : `${selectedIds.size} selected. Export at the top exports only these.`}
+          </p>
+        ) : null}
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
-            {allowExportUi && selectedIds.size > 0 ? (
-              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border-subtle bg-surface-card-muted/60 px-4 py-3">
-                <p className="text-sm text-text-muted">
-                  {isArabic ? `${selectedIds.size} طلب محدد` : `${selectedIds.size} selected`}
-                </p>
-                <button
-                  type="button"
-                  disabled={exporting}
-                  onClick={() => {
-                    setExportError(null);
-                    setExportOpen(true);
-                  }}
-                  className="ed-btn ed-btn-sm" data-tone="info"
-                >
-                  {t('Export')}
-                </button>
-              </div>
-            ) : null}
             <thead className="bg-surface-card-muted text-xs text-text-muted font-medium">
               <tr>
                 {allowExportUi ? (

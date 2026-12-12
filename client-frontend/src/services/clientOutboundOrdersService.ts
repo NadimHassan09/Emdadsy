@@ -20,6 +20,8 @@ export interface ClientOutboundOrdersPage {
   total: number;
   limit: number;
   offset: number;
+  /** Count per raw status for the same filters without the status (plus `all`). */
+  statusCounts?: Record<string, number>;
 }
 
 export interface ClientOutboundOrderLine {

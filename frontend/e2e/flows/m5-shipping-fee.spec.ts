@@ -30,10 +30,31 @@ async function saveGlobalSettings(request: APIRequestContext) {
 
 type Destination = { governorate: string; cityRegion: string; town: string };
 
-/** A random town (never Idlib, which the M4 flows use), so each run gets its own destination. */
+/**
+ * A random town (never Idlib, which the M4 flows use), so each run gets its own destination. A town
+ * that a rate group already covers (an earlier test's group, or one left by an earlier run) is never
+ * picked: saving a second group with it is refused ("These locations already belong to another
+ * group"), which failed FIN-0032 at random on small governorates (CI run 48997321749).
+ */
 async function randomDestination(request: APIRequestContext): Promise<Destination> {
   const pick = <T>(xs: T[]) => xs[Math.floor(Math.random() * xs.length)];
   const { governorates } = await api<{ governorates: string[] }>(request, 'GET', '/shipping/fee-rates/locations');
+  const config = await api<any>(request, 'GET', `/shipping/fee-rates?companyId=${ACME_ID}`);
+  const taken: Array<{ governorate: string; cityRegion?: string | null; town?: string | null }> = (config.groups ?? []).flatMap(
+    (g: any) =>
+      (g.locations ?? []).map((l: any) => ({
+        governorate: l.governorate,
+        cityRegion: l.cityRegion ?? null,
+        town: l.townNeighborhood ?? l.town ?? null,
+      })),
+  );
+  // A group location covers the whole governorate (no city), the whole city (no town), or one town.
+  const isTaken = (governorate: string, cityRegion: string, town: string) =>
+    taken.some(
+      (l) =>
+        l.governorate === governorate &&
+        (!l.cityRegion || (l.cityRegion === cityRegion && (!l.town || l.town === town))),
+    );
   // Some city regions have no towns in the catalogue; a town-level group needs a real town, so keep
   // picking until one has towns (the old fallback to the city name was refused as "Unknown town").
   for (let attempt = 0; attempt < 30; attempt += 1) {
@@ -50,7 +71,8 @@ async function randomDestination(request: APIRequestContext): Promise<Destinatio
       'GET',
       `/shipping/fee-rates/locations?governorate=${encodeURIComponent(governorate)}&cityRegion=${encodeURIComponent(cityRegion)}`,
     );
-    if (towns.length) return { governorate, cityRegion, town: pick(towns) };
+    const free = towns.filter((t) => !isTaken(governorate, cityRegion, t));
+    if (free.length) return { governorate, cityRegion, town: pick(free) };
   }
   throw new Error('No city region with towns found in the location catalogue');
 }
