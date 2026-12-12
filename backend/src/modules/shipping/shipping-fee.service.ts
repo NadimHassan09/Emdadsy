@@ -495,8 +495,11 @@ export class ShippingFeeService {
       ...(() => {
         const live = (order.outboundOrder?.carrierShipments ?? []).find((cs) => !cs.supersededAt && cs.quotedAmount != null);
         if (live) return { carrierQuote: live.quotedAmount!.toString(), carrierQuoteCurrency: live.quotedCurrency ?? null };
+        // A 0 quote is "no price" (Delivery Joud has no price API), never free shipping.
+        const saved = order.outboundOrder?.shippingQuotedPrice;
+        if (saved == null || !(Number(saved) > 0)) return { carrierQuote: null, carrierQuoteCurrency: null };
         return {
-          carrierQuote: order.outboundOrder?.shippingQuotedPrice?.toString() ?? null,
+          carrierQuote: saved.toString(),
           carrierQuoteCurrency: order.outboundOrder?.shippingQuotedCurrency ?? null,
         };
       })(),
