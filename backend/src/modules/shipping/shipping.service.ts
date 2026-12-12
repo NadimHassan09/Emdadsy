@@ -56,7 +56,7 @@ import type {
   ShippingProvider,
   ShippingQuoteResult,
 } from './shipping-provider.interface';
-import { resolveCollectionForService } from './provider-cod';
+import { collectsCodOnlyInSyp, resolveCollectionForService } from './provider-cod';
 import {
   annotateRateQuotes,
   type ShippingRateError,
@@ -663,7 +663,10 @@ export class ShippingService implements OnModuleInit {
                 ? Math.max(...dto.parts.map((p) => Number(p.weight) || 0))
                 : null,
               codAmount: dto.codAmount,
-              codCurrency: dto.currency,
+              // Owner 2026-12-12: a carrier that collects only Syrian pounds (Sena) is sent the USD COD
+              // converted to its pound on send, so it is checked against the currency it really
+              // collects in. Before, the outbound page asked with USD and Sena was hidden there.
+              codCurrency: collectsCodOnlyInSyp(row.code) ? 'SYP' : dto.currency,
               collectionMode: dto.collectionMode ?? 'explicit',
             });
             quotes.push({
