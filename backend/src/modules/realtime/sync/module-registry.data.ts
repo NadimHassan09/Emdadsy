@@ -30,8 +30,8 @@ export const MODULE_REGISTRY: Record<string, ModuleRegistryRow> = {
     admin: ['outbound', 'inventory', 'tasks', 'dashboard'],
   },
   OmsOrderEvent: {
-    client: ['oms', 'outbound', 'dashboard', 'cod'],
-    admin: ['oms', 'outbound', 'dashboard', 'cod'],
+    client: ['oms', 'outbound', 'dashboard', 'cod', 'finance'],
+    admin: ['oms', 'outbound', 'dashboard', 'cod', 'finance'],
   },
   OmsReturnEvent: {
     client: ['returns', 'oms', 'dashboard'],
@@ -162,8 +162,13 @@ export const MODULE_REGISTRY: Record<string, ModuleRegistryRow> = {
     admin: ['billing', 'clients', 'dashboard'],
   },
   CodUpdated: {
-    client: ['cod', 'oms', 'dashboard'],
-    admin: ['cod', 'oms', 'dashboard'],
+    client: ['cod', 'oms', 'dashboard', 'finance'],
+    admin: ['cod', 'oms', 'dashboard', 'finance'],
+  },
+  /** Owner 2026-12-12: settlements, payouts, carrier-cost payments and finance settings. */
+  FinanceChanged: {
+    client: ['finance', 'cod', 'dashboard'],
+    admin: ['finance', 'cod', 'dashboard'],
   },
   DocumentGenerated: {
     client: ['documents'],

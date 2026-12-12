@@ -8,6 +8,7 @@ import {
   resolveAdminActiveModule,
   type AdminAppModuleId,
 } from './module-route-map';
+import { refreshCurrentPage, setLiveConnected } from './live-refresh';
 import { ADMIN_MODULE_QUERY_KEYS } from './module-query-map';
 
 export const SYSTEM_VERSION_EVENT = 'system.version';
@@ -90,18 +91,35 @@ export function useAdminSystemVersionSync(socket: Socket | null): void {
     const onSystemVersion = (payload: SystemVersionPayload): void => {
       const modules = Array.isArray(payload?.modules) ? payload.modules : [];
       const active = activeRef.current;
+      void active;
       for (const m of modules) {
         // Presence is hydrated via dedicated socket patches + connect snapshot.
         if (m === 'presence') continue;
-        if (ADMIN_ALWAYS_ACTIVE.includes(m as AdminAppModuleId) || m === active) {
-          runModule(m);
-        }
+        // Owner 2026-12-12: refresh every announced module, not only the current page's. A page often
+        // shows another module's data (an order page shows outbound, COD and finance data); queries
+        // not on screen are only marked changed and refetch when opened (refetchOnMount: true).
+        runModule(m);
       }
     };
 
+    // Changes saved while the connection was down were never announced: catch up on (re)connect.
+    let connectedOnce = false;
+    const onConnect = (): void => {
+      setLiveConnected(true);
+      if (connectedOnce) refreshCurrentPage(qc, router.state.location.pathname);
+      connectedOnce = true;
+    };
+    const onDisconnect = (): void => setLiveConnected(false);
+    if (socket.connected) onConnect();
+
     socket.on(SYSTEM_VERSION_EVENT, onSystemVersion);
+    socket.on('connect', onConnect);
+    socket.on('disconnect', onDisconnect);
     return () => {
       socket.off(SYSTEM_VERSION_EVENT, onSystemVersion);
+      socket.off('connect', onConnect);
+      socket.off('disconnect', onDisconnect);
+      setLiveConnected(false);
     };
   }, [socket, qc]);
 }
