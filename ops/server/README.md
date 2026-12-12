@@ -11,6 +11,7 @@ server runs them, GitHub never does (except the staging deploy through the deplo
 | `nginx/maintenance.conf.tmpl` | `/etc/nginx/emdad/<instance>-maintenance.conf` | `/maintenance.json` and the closed page |
 | `nginx/emdad-docker-proxy.conf`, `nginx/prod-site.conf.tmpl` | `/etc/nginx/emdad/`, `sites-available/*.docker` | Production sites on Docker (enabled only by the cutover) |
 | `maintenance/closed.html`, `closed.json` | `/var/www/emdad-maintenance/<instance>/` | What users and API clients get while the site is closed |
+| `emdad-image-cleanup` | `/usr/local/sbin/`, cron `/etc/cron.d/docker-image-prune` (03:19) | Daily Docker image clean-up that keeps every release's images (see "Image clean-up") |
 | `install.sh` | | Installs all of the above |
 
 ## The flow
@@ -145,3 +146,18 @@ journalctl -u emdad-prod-publish -n 200   # what happened
 - `prepare` refuses an archive that is not approved, does not match its checksum, or is not the commit it
   claims to be (`git get-tar-commit-id`). `publish` refuses a rehearsal older than 24 hours or one made
   at a different migration level than production has now.
+
+## Image clean-up
+
+`emdad-prod rollback`, `emdad-staging rollback` and the automatic undo inside a publish start the previous
+release from its images (`--no-build`). A plain `docker image prune -af --filter until=24h` deletes those
+images after a day, so the previous release could no longer start. `emdad-image-cleanup` runs daily
+instead (installed by `install.sh`; log `/var/log/emdad-image-cleanup.log`) and keeps, whatever their age:
+
+- the images of every folder in `/var/www/emdad-*/releases/` (live, previous, prepared). The release
+  commands keep 3 releases and remove older ones' images themselves;
+- the 3 newest images of each emdad service (`emdad-<instance>-<service>`), even without a folder;
+- any image a container uses.
+
+Everything else unused and older than 24 hours goes, plus dangling layers. `emdad-image-cleanup --dry-run`
+lists what it would keep and remove, with the reason. Tests: `bash ops/server/tests/image-cleanup.test.sh`.

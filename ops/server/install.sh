@@ -3,7 +3,8 @@
 # the repository (for example the live staging release):
 #
 #   bash ops/server/install.sh                  commands, library, shared files, maintenance snippet
-#                                               for staging (not yet wired into any site)
+#                                               for staging (not yet wired into any site), and the
+#                                               daily image clean-up (cron + log rotation)
 #   bash ops/server/install.sh --staging-nginx  also wire the maintenance snippet into the staging sites
 #   bash ops/server/install.sh --prod-sites     also write the Docker-era production site files
 #                                               (sites-available/<site>.docker, NOT enabled) and the
@@ -38,6 +39,24 @@ install -m 644 "$HERE/lib/emdad-release.sh" /usr/local/lib/emdad/emdad-release.s
 install -m 644 "$HERE/maintenance/closed.html" "$HERE/maintenance/closed.json" /usr/local/share/emdad/
 install -m 644 "$HERE/nginx/emdad-docker-proxy.conf" "$NGINX_EMDAD/emdad-docker-proxy.conf"
 install -d -m 750 /var/www/emdad-artifacts
+
+# Daily Docker image clean-up that keeps every release's images (rollback starts the previous release
+# with --no-build). It replaces the plain `docker image prune -af --filter until=24h` cron line; a
+# different existing line is saved to /root/cron-backups/ first.
+install -m 755 "$HERE/emdad-image-cleanup" /usr/local/sbin/emdad-image-cleanup
+cron_line="19 3 * * * root /usr/local/sbin/emdad-image-cleanup >> /var/log/emdad-image-cleanup.log 2>&1"
+cron_file=/etc/cron.d/docker-image-prune
+if [ -f "$cron_file" ] && ! grep -qxF "$cron_line" "$cron_file"; then
+  install -d -m 700 /root/cron-backups
+  cp -a "$cron_file" "/root/cron-backups/docker-image-prune.before-$(date -u +%Y%m%dT%H%M%SZ)"
+  say "previous $cron_file saved in /root/cron-backups/"
+fi
+printf '%s\n' "# Daily image clean-up that keeps the images of the last releases (ops/server/emdad-image-cleanup)." \
+  "$cron_line" > "$cron_file"
+chmod 644 "$cron_file"
+printf '%s\n' "/var/log/emdad-image-cleanup.log {" "  monthly" "  su root syslog" "  rotate 6" "  compress" \
+  "  missingok" "  notifempty" "}" > /etc/logrotate.d/emdad-image-cleanup
+say "image clean-up installed: /usr/local/sbin/emdad-image-cleanup, $cron_file (03:19 daily)"
 say "commands installed: /usr/local/sbin/emdad-staging, /usr/local/sbin/emdad-prod"
 
 # 2. Maintenance snippet and served files for one instance (inert until a site includes it).

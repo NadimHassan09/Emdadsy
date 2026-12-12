@@ -49,6 +49,8 @@ jobs:
         run: bash ops/server/tests/data-check.test.sh
       - name: Update notice (the countdown banner both portals read) self-tests
         run: bash ops/server/tests/notice.test.sh
+      - name: Image clean-up (keeps every release's images for rollback) self-tests
+        run: bash ops/server/tests/image-cleanup.test.sh
 
   finance-tree:
     name: Finance problem tree (validator + self-tests)
