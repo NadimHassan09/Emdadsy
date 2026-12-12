@@ -3,7 +3,9 @@ import { beforeEach, describe, expect, it } from 'vitest';
 
 import {
   BUBBLE_SIZE,
+  BUBBLE_SIZE_MOBILE,
   EDGE_MARGIN,
+  bubbleSizeFor,
   PANEL_SIZE,
   canUseAssistant,
   clampPosition,
@@ -66,5 +68,25 @@ describe('tap versus drag', () => {
   it('a press that barely moves is a tap; a real move is not', () => {
     expect(isTap({ x: 10, y: 10 }, { x: 12, y: 11 })).toBe(true);
     expect(isTap({ x: 10, y: 10 }, { x: 10, y: 60 })).toBe(false);
+  });
+});
+
+describe('bubble size on phones (client report 2026-12-11: the 56px bubble covered cards and the pager)', () => {
+  it('a phone-width screen (≤ 767px) gets the smaller 44px bubble', () => {
+    expect(BUBBLE_SIZE_MOBILE).toEqual({ width: 44, height: 44 });
+    expect(bubbleSizeFor({ width: 360, height: 800 })).toEqual(BUBBLE_SIZE_MOBILE);
+    expect(bubbleSizeFor({ width: 767, height: 1024 })).toEqual(BUBBLE_SIZE_MOBILE);
+  });
+
+  it('tablets and desktops keep the 56px bubble', () => {
+    expect(bubbleSizeFor({ width: 768, height: 1024 })).toEqual(BUBBLE_SIZE);
+    expect(bubbleSizeFor(VP)).toEqual(BUBBLE_SIZE);
+  });
+
+  it('the smaller bubble still stays inside a phone screen at the default corner', () => {
+    const phone = { width: 360, height: 800 };
+    const p = defaultPosition(true, bubbleSizeFor(phone), phone);
+    expect(p.x).toBe(EDGE_MARGIN);
+    expect(p.y + BUBBLE_SIZE_MOBILE.height + EDGE_MARGIN).toBe(phone.height);
   });
 });

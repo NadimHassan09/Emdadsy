@@ -34,6 +34,14 @@
     color-scheme: light;
   }
 
+  /* Phones: at 14px, text-xs rendered at 10.5px and text-sm at 12.25px next to desktop-size controls
+     (client report 2026-12-11). 15px keeps the compact desktop density and lifts phone text. */
+  @media (max-width: 767px) {
+    html {
+      font-size: 15px;
+    }
+  }
+
   html.dark {
     color-scheme: dark;
   }
