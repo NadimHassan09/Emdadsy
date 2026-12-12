@@ -3,8 +3,7 @@ import {
   ForbiddenException,
   Injectable, Optional,
   Logger,
-  NotFoundException,
-} from '@nestjs/common';
+  NotFoundException, OnApplicationBootstrap } from '@nestjs/common';
 import {
   CarrierShipmentStatus,
   OmsOrderStatus,
@@ -61,7 +60,7 @@ import {
   type SilaCancelMeta,
 } from './providers/sila-sy/sila-meta.util';
 import { BABEL_EXPRESS_CODE, SILA_SY_CODE } from './shipping.constants';
-import { applyCarrierCostEvent } from './carrier-cost.store';
+import { applyCarrierCostEvent, catchUpShipmentQuotes } from './carrier-cost.store';
 import {
   CarrierEventClassification,
   CLASSIFICATION_REASON_TEXT,
@@ -149,8 +148,22 @@ const LEFT_WAREHOUSE_STATUSES = new Set<string>([
 ]);
 
 @Injectable()
-export class ShippingTrackingService {
+export class ShippingTrackingService implements OnApplicationBootstrap {
   private readonly logger = new Logger(ShippingTrackingService.name);
+
+  /**
+   * Owner 2026-12-12: shipments sent before the quote/actual-fee rule get their quote and a starting
+   * actual fee once (never overwrites a quote, carrier fee or manual fee; a second run does nothing).
+   */
+  async onApplicationBootstrap(): Promise<void> {
+    if (process.env.NODE_ENV === 'test') return;
+    try {
+      const n = await catchUpShipmentQuotes(this.prisma as never);
+      if (n > 0) this.logger.log(`Carrier quote catch-up: ${n} shipment(s) got their quote and starting actual fee.`);
+    } catch (err) {
+      this.logger.warn(`Carrier quote catch-up failed: ${err instanceof Error ? err.message : String(err)}`);
+    }
+  }
 
   constructor(
     private readonly prisma: PrismaService,

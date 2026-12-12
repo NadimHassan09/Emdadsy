@@ -371,3 +371,52 @@ export async function setCarrierCostRate(
   });
   return { order, shipmentId: shipment.id, providerCode: shipment.providerCode, before, after };
 }
+
+/**
+ * Owner 2026-12-12: shipments sent before the quote/actual-fee rule have no quote and showed
+ * "Actual carrier cost: Missing". Gives each live carrier shipment its first quote (the order's saved
+ * quote when it is for the same carrier, else the price in the carrier's booking reply) and starts the
+ * actual fee from it, exactly like a new send. Shipments that already have a quote, a carrier fee or
+ * a manual fee are never touched, so running it again changes nothing. Returns how many were set.
+ */
+export async function catchUpShipmentQuotes(db: Db): Promise<number> {
+  const rows = await db.carrierShipment.findMany({
+    where: {
+      supersededAt: null,
+      quotedAmount: null,
+      shippingCost: null,
+      manualCostAmount: null,
+      externalAwb: { not: null },
+      status: { notIn: ['cancelled', 'failed'] as never },
+      providerCode: { not: 'manual' },
+    },
+    select: {
+      id: true,
+      providerCode: true,
+      rawResultMeta: true,
+      outboundOrder: {
+        select: { shippingProviderCode: true, shippingQuotedPrice: true, shippingQuotedCurrency: true },
+      },
+    },
+    take: 5000,
+  });
+  let recorded = 0;
+  for (const row of rows) {
+    const ob = row.outboundOrder;
+    const saved = ob?.shippingQuotedPrice != null ? Number(ob.shippingQuotedPrice) : NaN;
+    const sameCarrier =
+      (ob?.shippingProviderCode ?? '').trim().toUpperCase() === (row.providerCode ?? '').trim().toUpperCase();
+    const quote =
+      sameCarrier && Number.isFinite(saved) && saved > 0 && ob?.shippingQuotedCurrency?.trim()
+        ? { amount: saved, currency: ob.shippingQuotedCurrency.trim().toUpperCase() }
+        : null;
+    const res = await recordShipmentQuoteAndInitialFee(db, {
+      carrierShipmentId: row.id,
+      providerCode: row.providerCode,
+      quote,
+      bookingRaw: row.rawResultMeta,
+    });
+    if (res === 'recorded') recorded++;
+  }
+  return recorded;
+}
