@@ -1432,12 +1432,10 @@ export function OmsOrdersListPage() {
             align: 'right' as const,
             render: (row: OmsOrderListItem) => {
               const fee = carrierFeeCell(row.carrierCostUsd, row.carrierCostOriginal, isArabic);
-              return fee.pending ? (
-                <span className="whitespace-nowrap text-amber-700 dark:text-amber-400" data-testid="oms-carrier-fee-pending">
+              return (
+                <span className={fee.unknown ? 'whitespace-nowrap text-amber-700 dark:text-amber-400' : 'whitespace-nowrap'} data-testid="oms-carrier-fee">
                   {fee.text}
                 </span>
-              ) : (
-                fee.text
               );
             },
           },

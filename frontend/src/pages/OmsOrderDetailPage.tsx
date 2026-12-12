@@ -905,7 +905,7 @@ export function OmsOrderDetailPage() {
                     value={
                       <div className="flex items-center justify-end gap-2">
                         {/* FIN-0035 / FIN-0213 / FIN-0037: the effective cost (manual wins); missing is shown, never 0. */}
-                        <span className={order.carrierCost?.usd == null ? 'font-semibold text-amber-700' : ''}>
+                        <span className={order.carrierCost?.originalAmount == null || order.carrierCost?.missing === 'no_currency' ? 'font-semibold text-amber-700' : ''}>
                           {carrierCostLine(order.carrierCost, 'en')}
                         </span>
                         {canSeeCarrierHistory ? (
@@ -929,7 +929,14 @@ export function OmsOrderDetailPage() {
                           {marginText(order.shippingMargin, 'en')}
                         </span>
                       ) : (
-                        <span className="text-text-muted">{tr('No carrier cost yet', 'لا توجد تكلفة شحن بعد')}</span>
+                        <span className="text-text-muted">
+                          {order.carrierCost?.missing === 'no_rate'
+                            ? tr(
+                                'Enter the exchange rate (Edit on the carrier cost) to see the margin in USD',
+                                'أدخل سعر الصرف (تعديل تكلفة الشحن) لرؤية الهامش بالدولار',
+                              )
+                            : tr('No carrier cost yet', 'لا توجد تكلفة شحن بعد')}
+                        </span>
                       )
                     }
                   />
