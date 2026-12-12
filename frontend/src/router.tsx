@@ -105,6 +105,7 @@ const GoogleOAuthSettingsPage  = lazyPage(() => import('./pages/settings/GoogleO
 const BackupGoogleDrivePage   = lazyPage(() => import('./pages/settings/BackupGoogleDrivePage'), 'BackupGoogleDrivePage');
 const ShippingCompaniesPage   = lazyPage(() => import('./pages/shipping/ShippingCompaniesPage'), 'ShippingCompaniesPage');
 const ShippingFeeRatePage     = lazyPage(() => import('./pages/shipping/ShippingFeeRatePage'), 'ShippingFeeRatePage');
+const ReleaseCatchUpPage      = lazyPage(() => import('./pages/shipping/ReleaseCatchUpPage'), 'ReleaseCatchUpPage');
 const CycleCountListPage      = lazyPage(() => import('./pages/cycle-count/CycleCountListPage'), 'CycleCountListPage');
 const CycleCountDetailPage    = lazyPage(() => import('./pages/cycle-count/CycleCountDetailPage'), 'CycleCountDetailPage');
 const CycleCountExecutePage   = lazyPage(() => import('./pages/cycle-count/CycleCountExecutePage'), 'CycleCountExecutePage');
@@ -283,6 +284,7 @@ export const router = createBrowserRouter([
       { path: 'shipping', element: <Navigate to="/shipping/companies" replace /> },
       { path: 'shipping/companies', element: <ShippingCompaniesPage /> },
       { path: 'shipping/fee-rates', element: <ShippingFeeRatePage /> },
+      { path: 'shipping/catch-up', element: <ReleaseCatchUpPage /> },
       {
         path: 'settings',
         children: [

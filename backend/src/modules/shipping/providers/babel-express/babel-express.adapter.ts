@@ -77,7 +77,7 @@ export function babelWebhookSignature(awb: string, type: string, key: string): s
 }
 
 /** Babel event codes (OpenAPI TrackingUpdate.code / webhooks.yaml WebhookEvent.type). */
-const BABEL_KNOWN_CODES = new Set([
+export const BABEL_KNOWN_CODES: ReadonlySet<string> = new Set([
   'Created',
   'ChangedReceiver',
   'ArrivedToHub',

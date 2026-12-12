@@ -85,6 +85,13 @@ import {
   type ShipmentLookupState,
 } from './shipping-lookup.util';
 
+/**
+ * Post-release catch-up (2026-12-12): a stored poll that staff apply through the webhook path after a
+ * release window. The order event names the staff actor, the carrier row carries the staff note
+ * (admin only; the client never sees notes) and no carrier cost is read from the poll payload.
+ */
+export type TrackingApplyContext = { actorId: string; note: string };
+
 export type CancelShipmentResult = {
   success: boolean;
   status: 'cancelled' | 'pending_confirmation' | 'unsupported' | 'refused' | 'error';
@@ -175,8 +182,9 @@ export class ShippingTrackingService {
    */
   async processTrackingEvent(
     event: NormalizedTrackingEvent,
+    context?: TrackingApplyContext,
   ): Promise<{ success: boolean; action: string; orderId?: string; message?: string }> {
-    const result = await this.processTrackingEventCore(event);
+    const result = await this.processTrackingEventCore(event, context);
     // Owner 2026-12-08: tell admins about a failed attempt. Not awaited: it never fails or slows the webhook.
     if (result.orderId && result.action === 'failed_attempt_recorded') {
       void this.notifications?.notifyAdminsOmsDeliveryFailed(result.orderId).catch((err: Error) => {
@@ -200,6 +208,7 @@ export class ShippingTrackingService {
 
   private async processTrackingEventCore(
     event: NormalizedTrackingEvent,
+    context?: TrackingApplyContext,
   ): Promise<{ success: boolean; action: string; orderId?: string; message?: string }> {
     const rawPayload = event.rawPayload ?? {};
     const payloadHash = crypto
@@ -407,6 +416,7 @@ export class ShippingTrackingService {
         rawPayload,
         classification,
         classificationReason,
+        context,
       });
 
     // FIN-0200: events on a cancelled order are recorded only; staff are told (the parcel may still
@@ -538,6 +548,7 @@ export class ShippingTrackingService {
         flag: false,
         message: correction.message,
         updateShipment: true,
+        context,
       });
     }
 
@@ -714,7 +725,7 @@ export class ShippingTrackingService {
         sourceType: event.sourceType || 'webhook',
         isCarrierEvent: event.isCarrierEvent ?? true,
         locationText: event.locationText || null,
-        notes: event.notes || null,
+        notes: context?.note || event.notes || null,
         status: 'processed',
         payloadHash,
         payload: rawPayload as any,
@@ -753,7 +764,8 @@ export class ShippingTrackingService {
           lastTrackingAt: new Date(),
         },
       });
-      await this.applyVerifiedCarrierCost(carrierShipment, event);
+      // A catch-up replays a poll payload, not a webhook payload: no carrier cost is read from it.
+      if (!context) await this.applyVerifiedCarrierCost(carrierShipment, event);
     }
 
     // 7. Audit log in OMS Order Events
@@ -763,12 +775,13 @@ export class ShippingTrackingService {
           omsOrderId: omsOrder.id,
           companyId,
           eventType: `carrier.tracking.${event.normalizedStatus}`,
-          createdBy: omsOrder.createdBy,
+          createdBy: context?.actorId ?? omsOrder.createdBy,
           payload: {
             providerCode: event.providerCode,
             awb: trimmedAwb,
             eventType: event.eventType,
             actionTaken,
+            ...(context ? { appliedAfterReleaseWindow: true, appliedBy: context.actorId } : {}),
             notes: event.notes,
             location: event.locationText,
             preOfd,
@@ -1277,6 +1290,7 @@ export class ShippingTrackingService {
     message?: string;
     /** Keep the shipment's last carrier status current (only when the event was applied). */
     updateShipment?: boolean;
+    context?: TrackingApplyContext;
   }): Promise<{ success: boolean; action: string; orderId?: string; message?: string }> {
     const { event, carrierShipment, omsOrder, companyId, trimmedAwb } = params;
     const storedExternalEventId = event.deliveryId
@@ -1296,7 +1310,7 @@ export class ShippingTrackingService {
         sourceType: event.sourceType || 'webhook',
         isCarrierEvent: event.isCarrierEvent ?? true,
         locationText: event.locationText || null,
-        notes: event.notes || null,
+        notes: params.context?.note || event.notes || null,
         status: params.status,
         payloadHash: params.payloadHash,
         payload: params.rawPayload as any,
@@ -1326,12 +1340,13 @@ export class ShippingTrackingService {
           omsOrderId: omsOrder.id,
           companyId,
           eventType: `carrier.tracking.${event.normalizedStatus}`,
-          createdBy: omsOrder.createdBy,
+          createdBy: params.context?.actorId ?? omsOrder.createdBy,
           payload: {
             providerCode: event.providerCode,
             awb: trimmedAwb,
             eventType: event.eventType,
             actionTaken: params.actionTaken,
+            ...(params.context ? { appliedAfterReleaseWindow: true, appliedBy: params.context.actorId } : {}),
             notes: event.notes,
             location: event.locationText,
             classification: params.classification,

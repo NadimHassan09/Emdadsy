@@ -189,7 +189,8 @@ export type NormalizedTrackingEvent = {
   carrierReturnStage?: 'return_created' | 'returning_to_sender' | 'returned_to_sender';
   /** webhook: provider pushed the event. poll: OMS fetched cargo/tracking. */
   costSource?: 'webhook' | 'poll';
-  sourceType?: 'webhook' | 'poll' | 'carrier_timeline' | 'manual';
+  /** release_catch_up: a stored poll applied by staff after a release window (webhook path). */
+  sourceType?: 'webhook' | 'poll' | 'carrier_timeline' | 'manual' | 'release_catch_up';
   isCarrierEvent?: boolean;
   /** Sila X-Sila-Delivery header — retry dedup, distinct from dual terminal events. */
   deliveryId?: string;

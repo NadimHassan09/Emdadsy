@@ -36,6 +36,8 @@ import { ShippingSyncScheduler } from './shipping-sync.scheduler';
 import { SilaEventSyncService } from './sila-event-sync.service';
 import { CarrierEventsController } from './carrier-events.controller';
 import { CarrierEventsService } from './carrier-events.service';
+import { ReleaseCatchUpController } from './release-catch-up.controller';
+import { ReleaseCatchUpService } from './release-catch-up.service';
 
 @Module({
   imports: [
@@ -47,8 +49,9 @@ import { CarrierEventsService } from './carrier-events.service';
     InventoryModule,
     CodModule,
   ],
-  controllers: [ShippingController, ShippingWebhookController, ShippingFeeController, CarrierEventsController],
+  controllers: [ShippingController, ShippingWebhookController, ShippingFeeController, CarrierEventsController, ReleaseCatchUpController],
   providers: [
+    ReleaseCatchUpService,
     BabelExpressHttpClient,
     BabelExpressAdapter,
     BabelAddressAdapter,

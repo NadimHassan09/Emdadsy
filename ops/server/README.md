@@ -39,6 +39,10 @@ After opening: `emdad-prod rollback` (previous code, same database) is always sa
 only add (rules below). `emdad-prod rollback --with-database` is for a release that damaged data, by the
 owner's decision only: the newer database is kept as `<db>_damaged_<time>` for manual recovery.
 
+Right after `open`, run the carrier catch-up for the window start (admin → Admin → Carrier catch-up, the
+closing time T 0): carrier webhooks got 503 while the site was closed and may never be resent; the page
+lists the orders whose carrier status, recorded by the poll, is ahead of them, and a super admin applies it.
+
 Staging and production share one lock (`/run/lock/emdad-release.lock`): a staging deploy waits while a
 production publish runs.
 
