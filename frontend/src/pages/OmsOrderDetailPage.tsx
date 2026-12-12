@@ -1022,7 +1022,12 @@ export function OmsOrderDetailPage() {
 
       {/* Milestone 7: the cancellation (reason, stock, COD, live shipment, "Goods are back"). */}
       {order.status === 'cancelled' ? (
-        <OmsCancellationPanel orderId={order.id} fallbackReason={order.cancellationReason ?? null} role={user?.role} />
+        <OmsCancellationPanel
+          orderId={order.id}
+          fallbackReason={order.cancellationReason ?? null}
+          role={user?.role}
+          carrierCostUsd={canSeeCarrierCost ? (order.carrierCost?.usd ?? null) : undefined}
+        />
       ) : null}
 
       {/* Milestone 6: carrier events with their classification, the switch and staff flags. */}

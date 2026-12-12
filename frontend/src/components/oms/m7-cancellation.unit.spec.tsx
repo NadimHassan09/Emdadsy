@@ -221,6 +221,22 @@ describe('Milestone 7 admin cancellation', () => {
     expect(screen.getByTestId('goods-are-back-continue')).toBeDisabled();
   });
 
+  it('FIN-0186 the order page shows the carrier cost of a cancelled order with a live shipment as needing review', async () => {
+    vi.spyOn(OmsApi, 'cancellations').mockResolvedValue([record()]);
+    wrap(<OmsCancellationPanel orderId="o-1" role="wh_manager" carrierCostUsd="3.50" />);
+    expect(await screen.findByTestId('cancelled-live-shipment-cost')).toHaveTextContent(
+      'Carrier cost 3.50 USD on a cancelled order, needs review',
+    );
+    cleanup();
+    wrap(<OmsCancellationPanel orderId="o-1" role="wh_manager" carrierCostUsd={null} />);
+    expect(await screen.findByTestId('cancelled-live-shipment-cost')).toHaveTextContent('Carrier cost unknown: needs review');
+    cleanup();
+    // a user who may not see carrier costs gets no cost line
+    wrap(<OmsCancellationPanel orderId="o-1" role="wh_manager" />);
+    expect(await screen.findByTestId('cancellation-live-shipment')).toBeInTheDocument();
+    expect(screen.queryByTestId('cancelled-live-shipment-cost')).toBeNull();
+  });
+
   it('owner 2026-12-12: a cancelled order with a live shipment is a bell notification, not a banner on the orders page', async () => {
     const page = readFileSync(resolve(__dirname, '../../pages/OmsOrdersListPage.tsx'), 'utf8');
     expect(page).not.toMatch(/CancelledLiveShipmentsBanner|cancelled-live-shipments/);

@@ -1278,7 +1278,7 @@ flowchart LR
 - capability (code: backend/prisma/schema.prisma:2788-2826): Carrier cost stored on the shipment independent of order status.
 - Verification: Unit tests (gate backend) for the rule of margin/dashboard queries + Finance database suite (gate backend-db, FIN-0007).
 - Test (integration, gate backend-db, test:integration:finance): `backend/src/integration-tests/finance/finance-m7.cases.ts`: FIN-0186 the carrier cost of a cancelled order is listed for staff to review and never charged by itself
-- Test (unit, gate frontend): `frontend/src/components/oms/m7-cancellation.unit.spec.tsx`: FIN-0186 the live-shipment list shows the carrier cost of a cancelled order as needing review
+- Test (unit, gate frontend): `frontend/src/components/oms/m7-cancellation.unit.spec.tsx`: FIN-0186 the order page shows the carrier cost of a cancelled order with a live shipment as needing review
 
 ### FIN-0187 Client cancellation before approval, no reason required
 
