@@ -6,6 +6,7 @@ const GROUPABLE_ADMIN_TYPES = new Set<string>([
   'admin_oms_order_delivered',
   'admin_oms_order_returned',
   'admin_oms_delivery_failed',
+  'admin_oms_cancelled_live_shipment',
   'admin_inbound_pending_approval',
   'admin_outbound_pending_approval',
 ]);
@@ -70,6 +71,8 @@ export function groupNotificationSummaryTitle(
         return `تم إرجاع ${count} طلبات`;
       case 'admin_oms_delivery_failed':
         return `فشل تسليم ${count} طلبات`;
+      case 'admin_oms_cancelled_live_shipment':
+        return `${count} طلبات ملغاة ما زالت شحنتها قائمة`;
       case 'admin_inbound_pending_approval':
         return `${count} طلبات واردة جديدة بحاجة للموافقة`;
       case 'admin_outbound_pending_approval':
@@ -87,6 +90,8 @@ export function groupNotificationSummaryTitle(
       return `${count} orders returned`;
     case 'admin_oms_delivery_failed':
       return `${count} failed delivery attempts`;
+    case 'admin_oms_cancelled_live_shipment':
+      return `${count} cancelled orders still shipping`;
     case 'admin_inbound_pending_approval':
       return `${count} new inbound orders need approval`;
     case 'admin_outbound_pending_approval':

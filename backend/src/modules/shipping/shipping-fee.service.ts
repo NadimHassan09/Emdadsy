@@ -1,3 +1,4 @@
+import { isActiveCarrierShipment } from './shipping-lifecycle.util';
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 
@@ -492,17 +493,11 @@ export class ShippingFeeService {
       clientShippingRateBreakdown: order.clientShippingRateBreakdown,
       // Owner 2026-12-12: the quote of the shipment that is live now (fixed at send); before any
       // shipment exists, the quote saved when the carrier was picked.
-      ...(() => {
-        const live = (order.outboundOrder?.carrierShipments ?? []).find((cs) => !cs.supersededAt && cs.quotedAmount != null);
-        if (live) return { carrierQuote: live.quotedAmount!.toString(), carrierQuoteCurrency: live.quotedCurrency ?? null };
-        // A 0 quote is "no price" (Delivery Joud has no price API), never free shipping.
-        const saved = order.outboundOrder?.shippingQuotedPrice;
-        if (saved == null || !(Number(saved) > 0)) return { carrierQuote: null, carrierQuoteCurrency: null };
-        return {
-          carrierQuote: saved.toString(),
-          carrierQuoteCurrency: order.outboundOrder?.shippingQuotedCurrency ?? null,
-        };
-      })(),
+      ...currentCarrierQuote(
+        order.outboundOrder?.carrierShipments ?? [],
+        order.outboundOrder?.shippingQuotedPrice ?? null,
+        order.outboundOrder?.shippingQuotedCurrency ?? null,
+      ),
       // D-138 (A2.1): the order's carrier cost is the sum of all its shipments (active and superseded).
       total: orderCarrierCostTotals(order.outboundOrder?.carrierShipments ?? []),
       shipments: (order.outboundOrder?.carrierShipments ?? []).map((shipment) => ({
@@ -773,4 +768,33 @@ export class ShippingFeeService {
       })),
     };
   }
+}
+
+type QuotedShipment = { status: string | null; supersededAt: Date | null; quotedAmount: unknown; quotedCurrency: string | null };
+
+/**
+ * Owner 2026-12-12: the carrier quote on the order page.
+ * - a live shipment shows its own quote (fixed at send);
+ * - before anything was sent, the quote saved when the carrier was picked;
+ * - after the shipment was cancelled (or failed), no quote: the old one no longer applies. A quote
+ *   picked since (a different price than the cancelled shipment's) shows again.
+ * A 0 quote is "no price" (Delivery Joud has no price API), never free shipping.
+ * Shipments come newest first.
+ */
+export function currentCarrierQuote(
+  shipments: QuotedShipment[],
+  savedQuote: unknown,
+  savedCurrency: string | null,
+): { carrierQuote: string | null; carrierQuoteCurrency: string | null } {
+  const none = { carrierQuote: null, carrierQuoteCurrency: null };
+  const saved = savedQuote != null && Number(savedQuote) > 0 ? { carrierQuote: String(savedQuote), carrierQuoteCurrency: savedCurrency } : null;
+  const active = shipments.find((cs) => isActiveCarrierShipment(cs));
+  if (active) {
+    if (active.quotedAmount != null) return { carrierQuote: String(active.quotedAmount), carrierQuoteCurrency: active.quotedCurrency ?? null };
+    return saved ?? none;
+  }
+  if (!shipments.length) return saved ?? none;
+  const last = shipments[0];
+  const staleSaved = saved && last.quotedAmount != null && Number(last.quotedAmount) === Number(savedQuote);
+  return saved && !staleSaved ? saved : none;
 }

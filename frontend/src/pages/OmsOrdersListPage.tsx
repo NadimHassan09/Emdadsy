@@ -83,7 +83,6 @@ import { RecordFailedAttemptModal } from '../components/oms/RecordFailedAttemptM
 import { ArrangeReturnModal, ReturnReceiptModal } from '../components/oms/ReturnReceiptModals';
 import { canArrangeReturn } from '../lib/m1-05-return-receipt';
 import { canRecordFailedAttempt } from '../lib/oms-failed-attempt';
-import { OmsCancelledLiveShipmentsBanner } from '../components/oms/OmsCancelledLiveShipmentsBanner';
 import {
   mapOmsCommercialDisplayStatus,
   omsCommercialStatusBadgeKey,
@@ -2008,7 +2007,6 @@ export function OmsOrdersListPage() {
         </div>
       ) : null}
 
-      <OmsCancelledLiveShipmentsBanner isArabic={isArabic} />
       <OmsOrdersStatusNav
         isArabic={isArabic}
         status={appliedFilters.status}

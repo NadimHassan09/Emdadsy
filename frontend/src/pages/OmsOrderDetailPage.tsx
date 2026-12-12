@@ -875,7 +875,7 @@ export function OmsOrderDetailPage() {
                           onClick={() => setEditShippingFeeOpen(true)}
                           aria-label="Edit shipping fee" {...((isArabicUi() ? { 'aria-label': 'تعديل رسوم الشحن' } : {}) as object)}
                           data-testid="order-shipping-fee-edit"
-                          className="inline-flex items-center gap-1 rounded border border-border-subtle bg-white px-2 py-0.5 text-xs font-semibold text-text-strong shadow-2xs hover:bg-surface-hover"
+                          className="inline-flex items-center gap-1 rounded border border-border-subtle bg-surface-card px-2 py-0.5 text-xs font-semibold text-text-strong shadow-2xs hover:bg-surface-hover"
                         >
                           <i className="fa-solid fa-pen text-[10px]" aria-hidden="true" />{tr('Edit', 'تعديل')}</button>
                       ) : null}
@@ -886,12 +886,16 @@ export function OmsOrderDetailPage() {
                   <Field
                     label={tr('Carrier quote', 'عرض سعر شركة الشحن')}
                     value={fmtMoney(
-                      carrierCostQuery.data?.carrierQuote ??
-                        (order.linkedOutboundOrder?.shippingQuotedPrice != null
+                      // Once the server answered, its quote is the truth (none after a cancelled shipment);
+                      // the outbound's saved quote is only shown while that answer loads.
+                      carrierCostQuery.data
+                        ? carrierCostQuery.data.carrierQuote
+                        : order.linkedOutboundOrder?.shippingQuotedPrice != null
                           ? String(order.linkedOutboundOrder.shippingQuotedPrice)
-                          : null),
-                      carrierCostQuery.data?.carrierQuoteCurrency ??
-                        order.linkedOutboundOrder?.shippingQuotedCurrency,
+                          : null,
+                      carrierCostQuery.data
+                        ? carrierCostQuery.data.carrierQuoteCurrency
+                        : order.linkedOutboundOrder?.shippingQuotedCurrency,
                     )}
                   />
                 ) : null}
@@ -908,7 +912,7 @@ export function OmsOrderDetailPage() {
                           <button
                             type="button"
                             onClick={() => setCarrierCostOpen(true)}
-                            className="inline-flex items-center gap-1 rounded border border-border-subtle bg-white px-2 py-0.5 text-xs font-semibold text-text-strong shadow-2xs hover:bg-surface-hover"
+                            className="inline-flex items-center gap-1 rounded border border-border-subtle bg-surface-card px-2 py-0.5 text-xs font-semibold text-text-strong shadow-2xs hover:bg-surface-hover"
                           >
                             <i className="fa-solid fa-pen text-[10px]" aria-hidden="true" />{tr('Edit', 'تعديل')}</button>
                         ) : null}

@@ -22,4 +22,20 @@ describe('order page carrier quote', () => {
     const res = await svc(order({ shippingQuotedPrice: 9, shippingQuotedCurrency: 'USD' }, [live])).carrierCostHistoryForOrder('oms-1');
     expect(res).toMatchObject({ carrierQuote: '3.8', carrierQuoteCurrency: 'USD' });
   });
+  it('after the shipment is cancelled the old quote is gone', async () => {
+    const cancelled = { id: 'cs', providerCode: 'SENA_EXPRESS', status: 'cancelled', supersededAt: null, quotedAmount: 4.8, quotedCurrency: 'USD', shippingCost: null, currency: 'USD', costChanges: [] };
+    const res = await svc(order({ shippingQuotedPrice: 4.8, shippingQuotedCurrency: 'USD' }, [cancelled])).carrierCostHistoryForOrder('oms-1');
+    expect(res).toMatchObject({ carrierQuote: null, carrierQuoteCurrency: null });
+  });
+  it('a new carrier picked after the cancel shows its quote', async () => {
+    const cancelled = { id: 'cs', providerCode: 'SENA_EXPRESS', status: 'cancelled', supersededAt: null, quotedAmount: 4.8, quotedCurrency: 'USD', shippingCost: null, currency: 'USD', costChanges: [] };
+    const res = await svc(order({ shippingQuotedPrice: 3, shippingQuotedCurrency: 'USD' }, [cancelled])).carrierCostHistoryForOrder('oms-1');
+    expect(res).toMatchObject({ carrierQuote: '3', carrierQuoteCurrency: 'USD' });
+  });
+  it('a re-sent shipment shows the new shipment quote, not the cancelled one', async () => {
+    const cancelled = { id: 'c1', providerCode: 'SENA_EXPRESS', status: 'cancelled', supersededAt: new Date(), quotedAmount: 4.8, quotedCurrency: 'USD', shippingCost: null, currency: 'USD', costChanges: [] };
+    const live = { ...cancelled, id: 'c2', status: 'created', supersededAt: null, quotedAmount: 5.2 };
+    const res = await svc(order({ shippingQuotedPrice: 5.2, shippingQuotedCurrency: 'USD' }, [live, cancelled])).carrierCostHistoryForOrder('oms-1');
+    expect(res).toMatchObject({ carrierQuote: '5.2', carrierQuoteCurrency: 'USD' });
+  });
 });

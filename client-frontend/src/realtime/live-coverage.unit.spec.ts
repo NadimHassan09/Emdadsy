@@ -63,4 +63,11 @@ describe('every client page query is refreshed by live updates', () => {
     expect(resolveClientActiveModule('/finances')).toBe('finance');
     expect(CLIENT_MODULE_QUERY_KEYS.finance).toContainEqual(['client', 'finances']);
   });
+  it('owner 2026-12-12: data is fresh for a short time, so a click into the window does not load the page twice', async () => {
+    const { queryClient } = await import('../lib/queryClient');
+    const q = queryClient.getDefaultOptions().queries!;
+    expect(q.staleTime).toBeGreaterThan(0);
+    expect(q.staleTime).toBeLessThanOrEqual(30_000);
+    expect(q.refetchOnMount).not.toBe(false);
+  });
 });
