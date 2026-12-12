@@ -51,6 +51,7 @@ import {
   getClientFxSnapshot,
   isLockedAssignmentState,
   normalizeDeliveryType,
+  quotePriceText,
   runPool,
   runProviderAwarePool,
   type AssignmentState,
@@ -2147,7 +2148,7 @@ export function OmsBulkShippingDetailsModal({
                                   </div>
                                   <div className="mt-1.5 flex items-baseline justify-between gap-1">
                                     <span className="text-xs font-extrabold text-status-info-fg tabular-nums">
-                                      {formatMoney(q.price, q.currency)}
+                                      {quotePriceText(q, isArabic, formatMoney)}
                                     </span>
                                     <span className="text-[10px] text-text-muted">
                                       {q.deliveryType === 'hub'
