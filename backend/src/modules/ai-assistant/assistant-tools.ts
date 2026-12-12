@@ -78,7 +78,7 @@ export const ASSISTANT_TOOLS: readonly AssistantToolDef[] = [
   },
   {
     name: 'find_order',
-    description: 'Find any order by its number or tracking number/AWB (OMS, outbound, inbound, returns, shipments).',
+    description: 'Find any order by its number or tracking number/AWB (OMS, outbound, inbound, returns, shipments). One OMS order also gets its shipment movement.',
     args: '{"reference":"OMS-2026-00006"}',
     superAdminOnly: false,
   },
