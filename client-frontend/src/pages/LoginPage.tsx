@@ -344,7 +344,7 @@ export function LoginPage(): ReactElement {
     <button
       type="button"
       onClick={() => setClientLanguage(isArabic ? 'EN' : 'AR')}
-      className="inline-flex items-center gap-2 rounded-xl border border-border bg-white px-3 py-2 text-xs font-semibold text-text-body shadow-sm transition-colors hover:bg-white"
+      className="inline-flex items-center gap-2 rounded-xl border border-border bg-white px-3 py-2 text-sm font-semibold text-text-body shadow-sm transition-colors hover:bg-white"
     >
       <i className="fa-solid fa-globe text-brand-600" aria-hidden />
       {isArabic ? 'English' : 'العربية'}
