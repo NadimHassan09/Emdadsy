@@ -1,0 +1,55 @@
+#!/usr/bin/env bash
+# /usr/local/sbin/emdad-image-cleanup : daily Docker image clean-up that never removes a release's images.
+# Source: ops/server/emdad-image-cleanup; installed by ops/server/install.sh with the cron line
+# /etc/cron.d/docker-image-prune (03:19 daily) and log /var/log/emdad-image-cleanup.log.
+#
+# It replaces `docker image prune -af --filter until=24h`, which deleted the previous release's images.
+# `emdad-prod rollback` and the automatic undo inside a publish start the previous release with
+# --no-build, so without its images they cannot start it.
+#
+# Kept, whatever their age:
+#   - images of every release folder in <root>/emdad-*/releases/ (live, previous, prepared);
+#     the release commands themselves keep 3 releases and remove older ones' images;
+#   - the KEEP_PER_SERVICE newest images of each emdad service (emdad-<instance>-<service>);
+#   - any image a container (running or stopped) uses.
+# Removed: dangling layers, and other unused images older than MIN_AGE_HOURS.
+# Usage: emdad-image-cleanup [--dry-run]       (EMDAD_RELEASES_ROOT overrides /var/www, for tests)
+set -uo pipefail
+KEEP_PER_SERVICE=3
+MIN_AGE_HOURS=24
+ROOT=${EMDAD_RELEASES_ROOT:-/var/www}
+DRY=false; [ "${1:-}" = --dry-run ] && DRY=true
+now=$(date +%s)
+
+declare -A keep_tag
+for d in "$ROOT"/emdad-*/releases/*/; do
+  [ -d "$d" ] || continue
+  inst=$(basename "$(dirname "$(dirname "$d")")"); sha=$(basename "$d")
+  keep_tag["$inst|${sha:0:12}"]=1
+done
+used=$(docker ps -aq | xargs -r docker inspect --format '{{.Image}}' 2>/dev/null | sort -u)
+
+$DRY || docker image prune -f >/dev/null 2>&1 || true   # dangling layers only (skipped in a dry run)
+
+declare -A seen
+removed=0; kept=0
+# Newest first, so the per-service count keeps the newest.
+while IFS='|' read -r repo tag id created; do
+  [ -z "$repo" ] || [ "$repo" = "<none>" ] && continue
+  ref="$repo:$tag"
+  full=$(docker image inspect --format '{{.Id}}' "$id" 2>/dev/null)
+  age_h=$(( (now - $(date -d "${created% *}" +%s)) / 3600 ))
+  reason=""
+  if [[ "$repo" =~ ^(emdad-[a-z0-9]+)-(db|backend|admin|client)$ ]]; then
+    inst=${BASH_REMATCH[1]}
+    seen[$repo]=$(( ${seen[$repo]:-0} + 1 ))
+    if [ -n "${keep_tag[$inst|$tag]:-}" ]; then reason="release folder"
+    elif [ "${seen[$repo]}" -le "$KEEP_PER_SERVICE" ]; then reason="newest $KEEP_PER_SERVICE"; fi
+  fi
+  [ -z "$reason" ] && [ -n "$full" ] && grep -qxF "$full" <<<"$used" && reason="used by a container"
+  [ -z "$reason" ] && [ "$age_h" -lt "$MIN_AGE_HOURS" ] && reason="younger than ${MIN_AGE_HOURS}h"
+  if [ -n "$reason" ]; then kept=$((kept + 1)); $DRY && echo "keep    $ref ($reason)"; continue; fi
+  if $DRY; then echo "REMOVE  $ref (${age_h}h old)"; removed=$((removed + 1))
+  elif docker image rm "$ref" >/dev/null 2>&1; then echo "$(date -u +%FT%TZ) removed $ref (${age_h}h old)"; removed=$((removed + 1)); fi
+done < <(docker images --format '{{.Repository}}|{{.Tag}}|{{.ID}}|{{.CreatedAt}}' | sort -t'|' -k4,4r)
+echo "$(date -u +%FT%TZ) emdad-image-cleanup: kept $kept, $($DRY && echo 'would remove' || echo removed) $removed"
