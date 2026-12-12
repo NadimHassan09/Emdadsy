@@ -36,6 +36,8 @@ import { FINANCE_TEST_COMPANY_ID, seedAdminId } from './finance-fixtures';
 type Case = { name: string; run: () => Promise<void> };
 
 const PICKING_MSG = 'Products and quantities can no longer be changed: picking has started.';
+/** Option A (owner 2026-12-11): staff may edit a picked order, but never while the pick is running. */
+const STAFF_PICKING_MSG = 'Products and quantities cannot be changed while picking is in progress.';
 const LEFT_MSG =
   'Products and quantities can no longer be changed: the order left the warehouse. Use the audited COD correction.';
 const CARRIER_MSG = 'The carrier already has the parcel and cannot cancel it. Use the return flow.';
@@ -417,7 +419,7 @@ export function m107Cases(prisma: PrismaClient): Case[] {
           const beforePicking = await snapshot(picking);
           await expect409(
             () => orders.update(picking.orderId, admin, { lines: [{ productId: picking.productId, requestedQuantity: 5 }] }),
-            PICKING_MSG,
+            STAFF_PICKING_MSG,
           );
           assert.deepEqual(await snapshot(picking), beforePicking, 'nothing changed after picking started');
           assert.equal(await activeReserved(picking), 2);

@@ -14,7 +14,16 @@ async function openOrder(page: Page, orderId: string) {
   await page.goto(`/orders/oms/${orderId}`);
   const panel = page.getByTestId('carrier-events-panel');
   await expect(panel).toBeVisible();
+  await showEvents(page);
   return panel;
+}
+
+/** Owner 2026-12-12: the event list starts collapsed; open it with its Show button. */
+async function showEvents(page: Page) {
+  const toggle = page.getByTestId('carrier-events-toggle');
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+  await toggle.click();
+  await expect(toggle).toHaveAttribute('aria-expanded', 'true');
 }
 
 test.describe('M6 carrier events (browser)', () => {
@@ -68,6 +77,7 @@ test.describe('M6 carrier events (browser)', () => {
 
     await sendFatihWebhook(request, { orderNumber: order.orderNumber, status: 'delivered', label: 'Delivered' });
     await page.reload();
+    await showEvents(page);
     const row = page.getByTestId('carrier-event-row').filter({ hasText: 'delivered' });
     await expect(row.getByTestId('carrier-event-outcome')).toContainText('Received while carrier updates were stopped. Not applied.');
     expect((await api<any>(request, 'GET', `/oms/orders/${order.orderId}`)).status).not.toBe('delivered');
