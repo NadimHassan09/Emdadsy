@@ -1497,7 +1497,59 @@ export class ShippingTrackingService {
    * If the carrier confirms cancellation, the order returns to Ready to Ship / Shipping Details.
    * If the carrier does not support cancel or refuses, state remains unchanged.
    */
+  /**
+   * Owner 2026-12-12: cancelling in EMDAD never depends on the carrier. The carrier is asked first;
+   * when it refuses, is down, no longer has the shipment, or is not connected, the admin's "cancel
+   * locally" (force) still releases the order, and the carrier's answer is kept in the reason.
+   * An order already past shipping preparation is still refused.
+   */
   async cancelCarrierShipmentForOrder(params: {
+    omsOrderId: string;
+    user: { id: string; role: string; companyId?: string | null };
+    reason?: string;
+    force?: boolean;
+  }): Promise<CancelShipmentResult> {
+    const attempt = await this.cancelViaCarrier(params);
+    if (attempt.success || !params.force) return attempt;
+    if (attempt.errorCode === 'invalid_status' || attempt.errorCode === 'no_active_shipment') return attempt;
+
+    const omsOrder = await this.prisma.omsOrder.findUnique({
+      where: { id: params.omsOrderId },
+      include: {
+        outboundOrder: {
+          include: {
+            carrierShipments: {
+              where: { supersededAt: null },
+              orderBy: { createdAt: 'desc' },
+              include: { provider: { include: { connection: true } } },
+            },
+          },
+        },
+      },
+    });
+    const outbound = omsOrder?.outboundOrder;
+    const activeShipment = outbound?.carrierShipments?.find((cs) => isActiveCarrierShipment(cs));
+    if (!omsOrder || !outbound || !activeShipment) return attempt;
+
+    const carrierSaid = attempt.message?.trim() || attempt.errorCode || attempt.status;
+    const carrierName = attempt.carrierName || attempt.providerCode || activeShipment.providerCode;
+    await this.applyConfirmedShipmentCancellation({
+      omsOrder,
+      outbound,
+      carrierShipment: activeShipment,
+      user: params.user,
+      reason: `${params.reason?.trim() || 'Cancelled locally in EMDAD by admin'} (carrier ${carrierName} said: ${carrierSaid})`,
+    });
+    return {
+      ...attempt,
+      success: true,
+      status: 'cancelled',
+      message: `Cancelled in EMDAD only. ${carrierName} said: ${carrierSaid}. If the shipment still exists at ${carrierName}, cancel it in their portal too.`,
+      errorCode: undefined,
+    };
+  }
+
+  private async cancelViaCarrier(params: {
     omsOrderId: string;
     user: { id: string; role: string; companyId?: string | null };
     reason?: string;

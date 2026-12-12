@@ -218,13 +218,40 @@ describe('SenaExpressAdapter', () => {
     });
   });
 
-  describe('cancelShipment', () => {
-    it('returns outcome refused without calling undocumented endpoints', async () => {
+  describe('cancelShipment (live sandbox 2026-12-12: POST /shipments/{n}/cancel exists)', () => {
+    const cancelled = { status: 'success', data: { shipment: { shipment_number: '260080555944', status: 'cancelled', can_cancel: false } } };
+
+    it('cancels through POST shipments/{n}/cancel', async () => {
+      mockHttpClient.post.mockResolvedValueOnce(cancelled);
       const result = await adapter.cancelShipment(credentials, '260080555944');
-      expect(result.outcome).toBe('refused');
-      expect(result.message).toContain('portal');
-      expect(mockHttpClient.get).not.toHaveBeenCalled();
-      expect(mockHttpClient.post).not.toHaveBeenCalled();
+      expect(result.outcome).toBe('cancelled');
+      expect(mockHttpClient.post).toHaveBeenCalledWith(
+        'shipments/260080555944/cancel',
+        credentials,
+        expect.objectContaining({ reason: expect.any(String) }),
+      );
+    });
+
+    it('reports not found at the carrier on 404 shipment_not_found', async () => {
+      mockHttpClient.post.mockRejectedValueOnce(
+        new SenaApiError('SENA POST failed (404)', 404, { status: 'error', code: 'shipment_not_found' }),
+      );
+      const result = await adapter.cancelShipment(credentials, 'NOPE');
+      expect(result).toMatchObject({ outcome: 'refused', errorCode: 'not_found_at_carrier' });
+    });
+
+    it('reports a refusal when Sena no longer allows the cancel (picked up)', async () => {
+      mockHttpClient.post.mockRejectedValueOnce(
+        new SenaApiError('SENA POST failed (422)', 422, { status: 'error', code: 'shipment_not_cancellable' }),
+      );
+      const result = await adapter.cancelShipment(credentials, '260080555944');
+      expect(result).toMatchObject({ outcome: 'refused', errorCode: 'shipment_not_cancellable' });
+    });
+
+    it('returns retry when Sena is down, so staff can still cancel locally', async () => {
+      mockHttpClient.post.mockRejectedValueOnce(new SenaApiError('SENA POST failed (503)', 503, {}));
+      const result = await adapter.cancelShipment(credentials, '260080555944');
+      expect(result.outcome).toBe('retry');
     });
   });
 

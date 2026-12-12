@@ -439,14 +439,50 @@ export class SenaExpressAdapter implements ShippingProvider {
     return buildSenaNormalizedEvent(headers, body);
   }
 
+  /**
+   * Live sandbox 2026-12-12: `POST /shipments/{n}/cancel` cancels (idempotent: a second call answers
+   * success with status cancelled); an unknown number answers 404 shipment_not_found.
+   */
   async cancelShipment(
-    _credentials: ShippingCredentials,
-    _providerId: string,
+    credentials: ShippingCredentials,
+    providerId: string,
   ): Promise<ShippingCancelResult> {
-    return {
-      outcome: 'refused',
-      message:
-        'SENA Express Merchant API does not support automated cancellation via API. Please cancel the shipment directly in the SENA merchant portal.',
-    };
+    const number = providerId.trim();
+    if (!number) return { outcome: 'refused', message: 'Missing Sena shipment number.' };
+    try {
+      const res = await this.http.post<{ data?: { shipment?: SenaShipment } & Partial<SenaShipment> }>(
+        `shipments/${encodeURIComponent(number)}/cancel`,
+        credentials,
+        { reason: 'Cancelled from EMDAD WMS' },
+      );
+      const shipment = (res?.data?.shipment ?? res?.data) as Partial<SenaShipment> | undefined;
+      const status = String(shipment?.status ?? '').toLowerCase();
+      if (status === 'cancelled' || status === 'canceled') {
+        return { outcome: 'cancelled', message: 'SENA Express cancelled the shipment.', cargoStatus: status, raw: res };
+      }
+      return {
+        outcome: 'pending_confirmation',
+        message: `SENA Express answered the cancel with status "${status || 'unknown'}"; confirm in the SENA portal.`,
+        cargoStatus: status || undefined,
+        raw: res,
+      };
+    } catch (err) {
+      const status = err instanceof SenaApiError ? err.statusCode : undefined;
+      const body = err instanceof SenaApiError ? (err.body as { code?: string; message?: string } | undefined) : undefined;
+      const code = String(body?.code ?? '');
+      const message = body?.message || (err instanceof Error ? err.message : String(err));
+      if (status === 404 || code === 'shipment_not_found') {
+        return {
+          outcome: 'refused',
+          errorCode: 'not_found_at_carrier',
+          message: `SENA Express has no shipment ${number} (it may have been deleted or cancelled in the SENA portal).`,
+          raw: body,
+        };
+      }
+      if (status != null && status >= 400 && status < 500) {
+        return { outcome: 'refused', errorCode: code || 'shipment_not_cancellable', message, raw: body };
+      }
+      return { outcome: 'retry', errorCode: 'carrier_unavailable', message, raw: body };
+    }
   }
 }

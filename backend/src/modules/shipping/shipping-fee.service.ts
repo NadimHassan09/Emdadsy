@@ -465,6 +465,9 @@ export class ShippingFeeService {
                 currency: true,
                 shippingCostEventAt: true,
                 shippingCostSource: true,
+                quotedAmount: true,
+                quotedCurrency: true,
+                supersededAt: true,
                 manualCostAmount: true,
                 manualCostCurrency: true,
                 manualCostReason: true,
@@ -487,8 +490,16 @@ export class ShippingFeeService {
       clientShippingCurrency: order.currency,
       clientShippingRateAppliedAt: order.clientShippingRateAppliedAt,
       clientShippingRateBreakdown: order.clientShippingRateBreakdown,
-      carrierQuote: order.outboundOrder?.shippingQuotedPrice?.toString() ?? null,
-      carrierQuoteCurrency: order.outboundOrder?.shippingQuotedCurrency ?? null,
+      // Owner 2026-12-12: the quote of the shipment that is live now (fixed at send); before any
+      // shipment exists, the quote saved when the carrier was picked.
+      ...(() => {
+        const live = (order.outboundOrder?.carrierShipments ?? []).find((cs) => !cs.supersededAt && cs.quotedAmount != null);
+        if (live) return { carrierQuote: live.quotedAmount!.toString(), carrierQuoteCurrency: live.quotedCurrency ?? null };
+        return {
+          carrierQuote: order.outboundOrder?.shippingQuotedPrice?.toString() ?? null,
+          carrierQuoteCurrency: order.outboundOrder?.shippingQuotedCurrency ?? null,
+        };
+      })(),
       // D-138 (A2.1): the order's carrier cost is the sum of all its shipments (active and superseded).
       total: orderCarrierCostTotals(order.outboundOrder?.carrierShipments ?? []),
       shipments: (order.outboundOrder?.carrierShipments ?? []).map((shipment) => ({
@@ -499,6 +510,8 @@ export class ShippingFeeService {
         actualCostCurrency: shipment.currency,
         actualCostEventAt: shipment.shippingCostEventAt,
         actualCostSource: shipment.shippingCostSource,
+        quote: shipment.quotedAmount?.toString() ?? null,
+        quoteCurrency: shipment.quotedCurrency ?? null,
         awb: shipment.externalAwb,
         // FIN-0035 / FIN-0213: the one effective cost (USD), with the original and the admin rate.
         effective: effectiveCarrierCost(shipment),

@@ -249,6 +249,11 @@ export class FatihCargoAdapter implements ShippingProvider {
     ];
   }
 
+  /**
+   * Fatih's GET /shipments/{x} takes only Fatih's internal id, while we store the tracking number
+   * (live 2026-12-12: 5018004 -> 404, 353460 -> found). On "not found" the tracking number is looked
+   * up through GET /shipments?tracking_number=.
+   */
   async getShipment(credentials: ShippingCredentials, idOrTracking: string): Promise<FatihShipment | null> {
     const trimmed = idOrTracking.trim();
     if (!trimmed) return null;
@@ -257,7 +262,25 @@ export class FatihCargoAdapter implements ShippingProvider {
         `shipments/${encodeURIComponent(trimmed)}`,
         credentials,
       );
-      return res?.data || null;
+      if (res?.data) return res.data;
+    } catch (err) {
+      if (!(err instanceof FatihApiError && (err.statusCode === 404 || /not found/i.test(err.message)))) {
+        throw err;
+      }
+    }
+    return this.findByTrackingNumber(credentials, trimmed);
+  }
+
+  private async findByTrackingNumber(
+    credentials: ShippingCredentials,
+    trackingNumber: string,
+  ): Promise<FatihShipment | null> {
+    try {
+      const res = await this.http.get<{ data?: FatihShipment[] }>('shipments', credentials, {
+        tracking_number: trackingNumber,
+      });
+      const rows = Array.isArray(res?.data) ? res.data : [];
+      return rows.find((row) => String(row.tracking_number ?? '').trim() === trackingNumber) ?? null;
     } catch (err) {
       if (err instanceof FatihApiError && (err.statusCode === 404 || /not found/i.test(err.message))) {
         return null;
@@ -346,10 +369,24 @@ export class FatihCargoAdapter implements ShippingProvider {
     credentials: ShippingCredentials,
     providerId: string,
   ): Promise<ShippingCancelResult> {
-    const id = providerId.trim();
-    if (!id) {
+    const given = providerId.trim();
+    if (!given) {
       return { outcome: 'refused', message: 'Missing Fatih shipment id.' };
     }
+    // We store the tracking number; Fatih cancels only by its internal id (live 2026-12-12).
+    const found = await this.getShipment(credentials, given);
+    if (!found) {
+      return {
+        outcome: 'refused',
+        errorCode: 'not_found_at_carrier',
+        message: `Fatih Cargo has no shipment ${given} (it may have been deleted or cancelled in the Fatih portal).`,
+      };
+    }
+    const current = String(found.status ?? '').toLowerCase();
+    if (current === 'canceled' || current === 'cancelled') {
+      return { outcome: 'already_cancelled', message: 'Fatih Cargo shipment is already cancelled.', cargoStatus: current };
+    }
+    const id = found.id != null ? String(found.id) : given;
     try {
       const res = await this.http.post<{ data?: FatihShipment }>(
         `shipments/${encodeURIComponent(id)}/cancel`,

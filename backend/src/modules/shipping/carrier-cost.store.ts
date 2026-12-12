@@ -5,7 +5,7 @@ import { AuthPrincipal } from '../../common/auth/current-user.types';
 import { EffectiveCarrierCost, effectiveCarrierCost, isUsd, orderCarrierCost } from '../../common/finance/carrier-cost';
 import { FINANCE_AUDIT_ACTIONS, recordFinanceAudit } from '../../common/finance/finance-audit';
 import { flagMissingValue, resolveOpenMissingValue } from '../finance/missing-values/missing-values.service';
-import { decideCarrierCostUpdate } from './carrier-cost.update';
+import { decideCarrierCostUpdate, planInitialCarrierFee } from './carrier-cost.update';
 import { pickActiveCarrierShipment } from './shipping-lifecycle.util';
 
 /**
@@ -28,6 +28,9 @@ export const SHIPMENT_COST_SELECT = {
   shippingCost: true,
   currency: true,
   shippingCostEventAt: true,
+  shippingCostSource: true,
+  quotedAmount: true,
+  quotedCurrency: true,
   manualCostAmount: true,
   manualCostCurrency: true,
   costFxRate: true,
@@ -126,7 +129,13 @@ export async function flagMissingCarrierCost(db: Db, omsOrderId: string): Promis
  */
 export async function applyCarrierCostEvent(
   db: Db,
-  carrierShipment: { id: string; shippingCost?: unknown; currency?: string | null; shippingCostEventAt?: Date | null },
+  carrierShipment: {
+    id: string;
+    shippingCost?: unknown;
+    currency?: string | null;
+    shippingCostEventAt?: Date | null;
+    quotedCurrency?: string | null;
+  },
   event: CarrierCostEvent,
 ): Promise<string> {
   const applied = await db.carrierCostChange.findMany({
@@ -142,6 +151,7 @@ export async function applyCarrierCostEvent(
     stored: {
       amount: currentAmount != null && Number.isFinite(currentAmount) ? currentAmount : null,
       currency: carrierShipment.currency ?? null,
+      quoteCurrency: carrierShipment.quotedCurrency ?? null,
       eventAt: carrierShipment.shippingCostEventAt ?? null,
       appliedEventIds: applied.map((r) => r.externalEventId).filter((id): id is string => Boolean(id)),
     },
@@ -174,6 +184,57 @@ export async function applyCarrierCostEvent(
   });
   await refreshCarrierCost(db, carrierShipment.id);
   return 'carrier_cost_updated';
+}
+
+/**
+ * Owner 2026-12-12: right after a carrier accepts a shipment, store its first quote (never changed
+ * afterwards) and start the actual carrier fee equal to it; a different price in the create reply is
+ * recorded as the carrier's first update. Runs once per shipment (skipped when a quote is stored).
+ * No event time is stored, so the carrier's later updates are never mistaken for older ones.
+ */
+export async function recordShipmentQuoteAndInitialFee(
+  db: Db,
+  params: {
+    carrierShipmentId: string;
+    providerCode: string;
+    quote: { amount: number | null | undefined; currency: string | null | undefined } | null;
+    bookingRaw: unknown;
+  },
+): Promise<'recorded' | 'no_quote' | 'already_recorded'> {
+  const plan = planInitialCarrierFee({ providerCode: params.providerCode, quote: params.quote, bookingRaw: params.bookingRaw });
+  if (!plan.quoted || !plan.actual) return 'no_quote';
+  const last = plan.changes[plan.changes.length - 1];
+  // Only a shipment with no quote and no fee yet (runs once; never overwrites a carrier/manual value).
+  const res = await db.carrierShipment.updateMany({
+    where: { id: params.carrierShipmentId, quotedAmount: null, shippingCost: null },
+    data: {
+      quotedAmount: plan.quoted.amount,
+      quotedCurrency: plan.quoted.currency,
+      shippingCost: plan.actual.amount,
+      currency: plan.actual.currency,
+      shippingCostEventAt: null,
+      shippingCostSource: last.source,
+    },
+  });
+  if (res.count === 0) return 'already_recorded';
+  for (const change of plan.changes) {
+    await db.carrierCostChange.create({
+      data: {
+        carrierShipmentId: params.carrierShipmentId,
+        previousAmount: change.previous?.amount ?? null,
+        previousCurrency: change.previous?.currency ?? null,
+        amount: change.next.amount,
+        currency: change.next.currency,
+        providerCode: params.providerCode,
+        externalEventId: null,
+        eventAt: new Date(),
+        source: change.source,
+        applied: true,
+      },
+    });
+  }
+  await refreshCarrierCost(db, params.carrierShipmentId);
+  return 'recorded';
 }
 
 async function activeShipmentOf(db: Db, omsOrderId: string) {

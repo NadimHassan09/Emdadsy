@@ -7,6 +7,7 @@ import {
   Optional,
   forwardRef,
 } from '@nestjs/common';
+import { recordShipmentQuoteAndInitialFee } from '../shipping/carrier-cost.store';
 import {
   CarrierShipmentStatus,
   LedgerRefType,
@@ -2931,7 +2932,7 @@ export class OmsReturnsService {
         }
 
         if (order.outboundOrderId && providerId) {
-          await tx.carrierShipment.create({
+          const reshipped = await tx.carrierShipment.create({
             data: {
               outboundOrderId: order.outboundOrderId,
               providerId,
@@ -2944,6 +2945,14 @@ export class OmsReturnsService {
                 ? reshipRes.raw
                 : { awb: reshipRes.awb }) as object,
             },
+            select: { id: true },
+          });
+          // Owner 2026-12-12: the new shipment keeps its own first quote; actual fee starts equal.
+          await recordShipmentQuoteAndInitialFee(tx, {
+            carrierShipmentId: reshipped.id,
+            providerCode: reshipRes.providerCode || 'carrier',
+            quote: reshipRes.quote ?? null,
+            bookingRaw: reshipRes.raw,
           });
         }
 
