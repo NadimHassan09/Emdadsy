@@ -467,8 +467,11 @@ export class ShippingTrackingService {
       });
     }
 
-    // D-016 case 3: ambiguous events are recorded, flagged and staff are told. Nothing changes.
+    // D-016 case 3: ambiguous events are recorded, flagged and staff are told. Nothing changes,
+    // except the fee: owner 2026-12-12, a fee the carrier states is the actual fee whatever the
+    // movement means (the quote never changes; a manual fee still wins).
     if (omsOrder && classification === 'ambiguous') {
+      if (carrierShipment) await this.applyVerifiedCarrierCost(carrierShipment, event);
       return recordOnly({
         status: 'processed',
         actionTaken: silaPendingCancel
