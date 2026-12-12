@@ -7,6 +7,8 @@ export type SenaDeliveryZone = {
   warehouse_name: string;
   country: string;
   delivery_price: number | null;
+  /** Currency of delivery_price (Sena sandbox 2026-12-12: "USD" on every zone). Older responses had none. */
+  currency?: string | null;
 };
 
 export type SenaPickupAddress = {

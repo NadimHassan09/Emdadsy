@@ -93,9 +93,35 @@ describe('SenaExpressAdapter', () => {
       const options = await adapter.getServiceOptions(credentials, quoteInput);
       expect(options).toHaveLength(1);
       expect(options[0].price).toBe(25);
-      expect(options[0].currency).toBe('AED');
+      // Sena prices in its merchant account currency (USD), whatever currency the request names.
+      expect(options[0].currency).toBe('USD');
       expect(options[0].serviceId).toBe('SENA_EXPRESS:2');
       expect(options[0].providerName).toBe('شركة سينا (SENA Express)');
+    });
+
+    // Owner 2026-12-12: Sena's price was shown as "3.8 new SYP" (and ranked cheapest) because the adapter
+    // labelled it with the requested currency, falling back to SYP. Sena's dashboard shows the account in USD.
+    it('labels Sena prices USD even when no currency or a pound is requested', async () => {
+      for (const currency of [undefined, 'SYP', 'SYP_NEW']) {
+        mockHttpClient.get.mockResolvedValueOnce({ status: 'success', data: { zones } });
+        const options = await adapter.getServiceOptions(credentials, { ...quoteInput, currency });
+        expect(options[0]).toMatchObject({ price: 25, currency: 'USD' });
+      }
+    });
+
+    it("uses the currency Sena returns on the zone when it has one", async () => {
+      mockHttpClient.get.mockResolvedValueOnce({ status: 'success', data: { zones: [{ ...zones[0], delivery_price: 3.8, currency: 'usd' }] } });
+      const usd = await adapter.getServiceOptions(credentials, { ...quoteInput, currency: 'SYP' });
+      expect(usd[0]).toMatchObject({ price: 3.8, currency: 'USD' });
+      mockHttpClient.get.mockResolvedValueOnce({ status: 'success', data: { zones: [{ ...zones[0], currency: 'AED' }] } });
+      const aed = await adapter.getServiceOptions(credentials, quoteInput);
+      expect(aed[0].currency).toBe('AED');
+    });
+
+    it('labels the no-zone fallback option USD too', async () => {
+      mockHttpClient.get.mockResolvedValueOnce({ status: 'success', data: { zones: [] } });
+      const options = await adapter.getServiceOptions(credentials, { ...quoteInput, currency: undefined });
+      expect(options[0].currency).toBe('USD');
     });
 
     it('returns best quote via getQuote', async () => {
