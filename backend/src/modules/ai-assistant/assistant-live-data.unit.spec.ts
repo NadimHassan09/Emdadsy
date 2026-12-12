@@ -279,3 +279,81 @@ describe('assistant prompt: short, tools by JSON, glossary', () => {
     expect(s.complete.mock.calls[0][0].temperature).toBe(0.4);
   });
 });
+
+// Owner 2026-12-12: the assistant said it could not see the shipment movement. find_order now returns it
+// for one OMS order, from the same service the order page uses (which also checks the user may open it).
+describe('assistant shipment movement', () => {
+  const movementResult = {
+    providerName: 'Manual',
+    awb: null,
+    isDelivered: false,
+    events: [
+      { timestamp: '2026-12-12T00:51:00.000Z', title: 'staff_entry', labelEn: 'Left the main warehouse for the departure centre', labelAr: 'خرجت من المستودع الرئيسي إلى مركز الانطلاق', sourceKind: 'auto', notes: 'secret staff comment', entryId: 'e1' },
+      { timestamp: '2026-12-12T02:55:00.000Z', title: 'staff_entry', labelEn: 'Contacted the customer and agreed the delivery time', labelAr: 'تم التواصل مع العميل والاتفاق على موعد التسليم', sourceKind: 'staff', notes: 'call at 5' },
+      { timestamp: '2026-12-12T01:51:00.000Z', title: 'Arrived', labelEn: 'Arrived at the delivery city', sourceKind: 'carrier', location: 'Hama' },
+    ],
+  };
+
+  function withMovement(getShippingMovement: jest.Mock, live: unknown = liveResult(1)) {
+    const s = setup([], live);
+    const prisma = { aiAssistantChatSession: {}, omsOrder: { findFirst: jest.fn().mockResolvedValue({ id: 'order-1' }) } } as unknown as PrismaService;
+    const svc = new AiAssistantService(
+      prisma,
+      {} as AiProviderRegistryService,
+      new AssistantKbService({ get: () => undefined } as unknown as ConfigService),
+      {} as AiReportsService,
+      { executeLive: s.executeLive } as unknown as ReportingQueryService,
+      { getShippingMovement } as never,
+    );
+    return { svc, prisma };
+  }
+  const ctx = { sessionId: SESSION_ID, recentErrors: [], language: 'en' as const };
+
+  it('find_order returns the movement of one OMS order: labels, times, source and place, newest first', async () => {
+    const getShippingMovement = jest.fn().mockResolvedValue(movementResult);
+    const { svc } = withMovement(getShippingMovement);
+    const out = (await svc.executeTool(superAdmin, 'find_order', { reference: 'OMS-2026-01000' }, ctx)) as {
+      result: { shipmentMovement: { entries: Array<Record<string, unknown>>; orderNumber: string }; matches: unknown[] };
+    };
+    expect(getShippingMovement).toHaveBeenCalledWith('order-1', superAdmin);
+    const m = out.result.shipmentMovement;
+    expect(m.orderNumber).toBe('OMS-2026-01000');
+    expect(m.entries.map((e) => e.label)).toEqual([
+      'Contacted the customer and agreed the delivery time',
+      'Arrived at the delivery city',
+      'Left the main warehouse for the departure centre',
+    ]);
+    expect(m.entries[0]).toMatchObject({ source: 'staff', labelAr: 'تم التواصل مع العميل والاتفاق على موعد التسليم' });
+    expect(m.entries[1]).toMatchObject({ source: 'carrier', location: 'Hama' });
+    expect(m.entries[2]).toMatchObject({ source: 'auto' });
+    // Staff comments and internal ids are not passed on.
+    expect(JSON.stringify(m)).not.toMatch(/secret staff comment|call at 5|entryId|e1"/);
+    // The movement comes first, so the result size limit never cuts it.
+    expect(Object.keys(out.result)[0]).toBe('shipmentMovement');
+  });
+
+  it('an order the user may not open (the service refuses) gets no movement and find_order still answers', async () => {
+    const getShippingMovement = jest.fn().mockRejectedValue(new Error('Access to company resource denied.'));
+    const { svc } = withMovement(getShippingMovement);
+    const out = (await svc.executeTool(superAdmin, 'find_order', { reference: 'OMS-2026-01000' }, ctx)) as {
+      result: Record<string, unknown>;
+    };
+    expect(out.result.shipmentMovement).toBeUndefined();
+    expect((out.result.matches as unknown[]).length).toBeGreaterThan(0);
+  });
+
+  it('several OMS matches: no movement is guessed for one of them', async () => {
+    const getShippingMovement = jest.fn().mockResolvedValue(movementResult);
+    const { svc } = withMovement(getShippingMovement, liveResult(2));
+    const out = (await svc.executeTool(superAdmin, 'find_order', { reference: 'OMS-2026-010' }, ctx)) as {
+      result: Record<string, unknown>;
+    };
+    expect(getShippingMovement).not.toHaveBeenCalled();
+    expect(out.result.shipmentMovement).toBeUndefined();
+  });
+
+  it('the tool description and the instructions tell the model the movement is available', () => {
+    const tool = toolsForRole('viewer').find((t) => t.name === 'find_order')!;
+    expect(tool.description).toMatch(/shipment movement/i);
+  });
+});

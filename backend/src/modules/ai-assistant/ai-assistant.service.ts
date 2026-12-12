@@ -4,11 +4,14 @@ import {
   Injectable,
   Logger,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 
 import { AuthPrincipal } from '../../common/auth/current-user.types';
 import { PrismaService } from '../../common/prisma/prisma.service';
+import { OmsOrdersService } from '../oms/oms-orders.service';
+import type { UnifiedShipmentMovementEvent } from '../shipping/shipping-provider.interface';
 import { AiProviderRegistryService } from '../ai-providers/ai-provider-registry.service';
 import { extractJsonObject } from '../ai-reports/ai-report-chat.service';
 import { AiReportsService } from '../ai-reports/ai-reports.service';
@@ -74,6 +77,10 @@ const ENTITY_HINTS: Record<string, string> = {
   carrier_costs: 'carrier cost changes (SYP or USD)',
   billing_plans: 'client billing plans',
 };
+
+/** Owner 2026-12-12: limits for the shipment movement added to find_order. */
+const MOVEMENT_TIMEOUT_MS = 10_000;
+const MOVEMENT_MAX_ENTRIES = 20;
 
 /** The live-data search behind `find_order`: which entity and field may hold an order reference. */
 const FIND_ORDER_SEARCHES: Array<{ entity: string; field: string; op: 'contains' | 'eq' }> = [
@@ -172,6 +179,8 @@ export class AiAssistantService {
     private readonly kb: AssistantKbService,
     private readonly reports: AiReportsService,
     private readonly reportingQuery: ReportingQueryService,
+    // Owner 2026-12-12: the shipment movement the order page shows (same service, same rules).
+    @Optional() private readonly omsOrders?: OmsOrdersService,
   ) {}
 
   // ── sessions ──────────────────────────────────────────────────────────────
@@ -452,6 +461,7 @@ export class AiAssistantService {
     const ref = reference.trim().slice(0, 64);
     if (ref.length < 3) throw new BadRequestException('find_order needs an order number or tracking number.');
     const matches: Array<ReturnType<typeof compactLive>> = [];
+    let movement: Awaited<ReturnType<AiAssistantService['orderMovement']>> = null;
     for (const s of FIND_ORDER_SEARCHES) {
       try {
         const r = await this.reportingQuery.executeLive(
@@ -460,11 +470,60 @@ export class AiAssistantService {
           LIVE_OPTS,
         );
         if (r.rows.length) matches.push(compactLive(r, 2500));
+        if (s.entity === 'oms_orders' && r.rows.length === 1 && !movement) {
+          movement = await this.orderMovement(user, String(r.rows[0].orderNumber ?? ''));
+        }
       } catch {
         // An entity the role may not read is simply not searched.
       }
     }
-    return matches.length ? { matches } : { matches: [], note: `No order matches "${ref}".` };
+    if (!matches.length) return { matches: [], note: `No order matches "${ref}".` };
+    // The movement goes first so the result size limit never cuts it off.
+    return movement ? { shipmentMovement: movement, matches } : { matches };
+  }
+
+  /**
+   * Owner 2026-12-12: the shipment movement of one OMS order, as the order page shows it (carrier events,
+   * staff entries and automatic entries; removed entries are already left out). The same service also
+   * checks the user may open this order. Labels, times, source and place only: no staff comments.
+   */
+  private async orderMovement(user: AuthPrincipal, orderNumber: string) {
+    if (!this.omsOrders || !orderNumber.trim()) return null;
+    try {
+      const order = await this.prisma.omsOrder.findFirst({
+        where: { orderNumber: orderNumber.trim() },
+        select: { id: true },
+      });
+      if (!order) return null;
+      const result = await Promise.race([
+        this.omsOrders.getShippingMovement(order.id, user),
+        new Promise<null>((resolve) => setTimeout(() => resolve(null), MOVEMENT_TIMEOUT_MS)),
+      ]);
+      if (!result) return { note: 'The shipment movement could not be loaded in time; it is on the order page.' };
+      const events = ((result as { events?: UnifiedShipmentMovementEvent[] }).events ?? [])
+        .slice()
+        .sort((a, b) => String(b.timestamp).localeCompare(String(a.timestamp)))
+        .slice(0, MOVEMENT_MAX_ENTRIES)
+        .map((e) => ({
+          time: e.timestamp,
+          label: e.labelEn || e.title,
+          labelAr: e.labelAr ?? null,
+          source: e.sourceKind ?? e.source ?? null,
+          location: e.location ?? null,
+        }));
+      const r = result as { providerName?: string | null; awb?: string | null; isDelivered?: boolean };
+      return {
+        orderNumber: orderNumber.trim(),
+        carrier: r.providerName ?? null,
+        awb: r.awb ?? null,
+        delivered: Boolean(r.isDelivered),
+        entries: events,
+        ...(events.length ? {} : { note: 'No shipment movement yet for this order.' }),
+      };
+    } catch {
+      // An order the user may not open, or a carrier lookup failure: the movement is simply not added.
+      return null;
+    }
   }
 
   /** Built-in reports the role may run (money reports are hidden from money-hidden roles). */
@@ -570,7 +629,7 @@ export class AiAssistantService {
       '',
       'DATA QUESTIONS: answer with live data: call get_data (or find_order for one order) and answer from the result. Do not offer a report unless the user asks for a file. When the user gives few details ("the last 10 orders"), do not ask which details: omit fields to get the usual ones and summarise them clearly (a small table for lists). Use totals from "total"; if "truncated" is true say the list shows only part. Prefer one well-built query; call describe_data only when unsure of a field or status value. Never reply that you will fetch, are checking or are preparing data: call the tool now, in this turn, and reply only with the answer.',
       `Dates: today (UTC) is ${new Date().toISOString().slice(0, 10)}; turn "last month", "this week", "today" into dateRange from/to.`,
-      'GLOSSARY (Arabic): طلبية/طلب/أوردر = order (OMS orders unless the user says warehouse); اتسلمت/تسلمت/وصلت للزبون/تم التسليم = oms_orders status delivered; مرتجع/مرجوع/رجعت = returns (oms_returns, or status returned); ملغي = cancelled; معلق/بالانتظار = pending; قيد التوصيل/مع المندوب = out for delivery / shipped; الوارد/استلام المستودع/بضاعة واردة = inbound_orders; الصادر = outbound_orders; المخزون/الستوك = current_stock; التحصيل/الكاش = cod_records; التسوية = settlements; الفاتورة = invoices; وين الطلب = find_order; شو/ايش = what; كم = how many; بدي = I want.',
+      'GLOSSARY (Arabic): طلبية/طلب/أوردر = order (OMS orders unless the user says warehouse); اتسلمت/تسلمت/وصلت للزبون/تم التسليم = oms_orders status delivered; مرتجع/مرجوع/رجعت = returns (oms_returns, or status returned); ملغي = cancelled; معلق/بالانتظار = pending; قيد التوصيل/مع المندوب = out for delivery / shipped; الوارد/استلام المستودع/بضاعة واردة = inbound_orders; الصادر = outbound_orders; المخزون/الستوك = current_stock; التحصيل/الكاش = cod_records; التسوية = settlements; الفاتورة = invoices; وين الطلب/حركة الشحنة = find_order (shipment movement: its shipmentMovement; you can see it); شو/ايش = what; كم = how many; بدي = I want.',
       `ENTITIES: ${entities}.`,
       '',
       'TOOLS: to use a tool reply with ONLY {"tool":"<name>","args":{...}}. To answer the user reply with ONLY {"reply":"..."}. One tool per turn. Never use native function calling: tools are used only through this JSON reply.',
