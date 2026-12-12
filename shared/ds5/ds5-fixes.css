@@ -1,0 +1,93 @@
+/* Hand-written fixes on top of the generated ds5.css. Loaded right after it (shared/design-system-next/ui/index.ts),
+   kept in their own file so re-generating ds5.css does not drop them. Tests: frontend/src/lib/ds5-fixes.unit.spec.ts.
+   Source: client report 2026-12-11 (phone: text too small next to the buttons; icons misplaced in buttons) and
+   measurements on staging 2026-12-12. */
+
+/* ---------- 1. Arabic face ----------
+   ds5.css names 'IBM Plex Sans Arabic', which neither app loads: Arabic fell back to the system font and lost the
+   110% size-adjust. Both apps load IBM Plex Sans Arabic as 'EMDAD Arabic' (src/styles/arabic-font.css, Arabic
+   letters only), the same stack as their --font-sans. */
+:root {
+  --ed-font-sans: Inter, 'EMDAD Arabic', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --ed-font-arabic: 'EMDAD Arabic', Inter, system-ui, sans-serif;
+}
+
+/* ---------- 2. Icons inside buttons (every screen size) ----------
+   The shared Button puts icon + label in one <span>, and Tailwind's base makes every <svg> a block, so the icon took
+   its own line ABOVE the label and spilled out of the pill (order page: Edit, Waybill). The span lays them out in a
+   row, centred, with the button's own gap. */
+.ed-btn > span {
+  display: inline-flex;
+  align-items: center;
+  gap: inherit;
+  min-width: 0;
+}
+.ed-tab > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.ed-btn svg, .ed-tab svg, .ed-iconbtn svg { flex: none; }
+/* Font Awesome glyphs: their own line-height pushed them off the label's centre. */
+.ed-btn i[class*="fa-"], .ed-tab i[class*="fa-"], .ed-iconbtn i[class*="fa-"], .ed-pill i[class*="fa-"] {
+  flex: none;
+  line-height: 1;
+  vertical-align: middle;
+}
+
+/* The notification count sat 4px inside the button and covered 60% of the bell: move it to the outer corner,
+   with a ring in the bar's colour so it reads as a separate dot. */
+.ed-iconbtn > .ed-count {
+  top: -5px;
+  inset-inline-end: -6px;
+  box-shadow: 0 0 0 2px var(--ed-surface);
+}
+
+/* ---------- 3. Phones: text up, controls slightly tighter, so they are in proportion ---------- */
+@media (max-width: 767px) {
+  .ed-scope { font-size: 15px; line-height: 22px; }
+
+  /* Small text: 11-12px was too small next to 36px controls. */
+  .ed-label, .ed-help, .ed-error, .ed-table th, .ed-cell-sub, .ed-statcard-sub, .ed-facts dt,
+  .ed-notif-text, .ed-tabs-label, .ed-tab-count, .ed-nav-section, .ed-menu-label {
+    font-size: 13px;
+    line-height: 18px;
+  }
+  .ed-pill { font-size: 13px; line-height: 18px; height: auto; min-height: 24px; }
+  .ed-tab { font-size: 13px; }
+  .ed-nav-item .ed-nav-badge { font-size: 13px; }
+
+  /* Controls: a little lower and narrower than desktop, still easy to tap. */
+  .ed-btn { height: 34px; padding: 0 14px; font-size: 14px; }
+  .ed-btn-sm { height: 30px; padding: 0 10px; font-size: 13px; }
+  .ed-btn-lg { height: 38px; padding: 0 18px; }
+  .ed-iconbtn { width: 34px; height: 34px; }
+  .ed-iconbtn-sm { width: 30px; height: 30px; }
+  /* 16px text in fields: readable, and iOS does not zoom the page on focus. */
+  .ed-input, .ed-select, .ed-textarea { font-size: 16px; }
+  .ed-input, .ed-select { height: 38px; }
+  .ed-input-sm, .ed-select-sm { height: 34px; }
+  .ed-tabs-sm .ed-tab { font-size: 13px; }
+
+  /* Tabs stay on one row and scroll sideways instead of wrapping into a giant oval. */
+  .ed-tabs {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    max-width: 100%;
+    scrollbar-width: none;
+  }
+  .ed-tabs::-webkit-scrollbar { display: none; }
+  .ed-tabs .ed-tab { flex: none; white-space: nowrap; }
+
+  /* Status cards: same grid, less chrome around the number and label. */
+  .ed-statcards { gap: 6px; }
+  .ed-statcard { padding: 10px 12px; gap: 4px; }
+  .ed-statcard-icon { width: 26px; height: 26px; }
+  .ed-statcard-icon svg { width: 14px; height: 14px; }
+  .ed-statcard-count { font-size: 19px; line-height: 24px; }
+  .ed-statcard-label { min-height: 0; font-size: 13px; line-height: 18px; }
+
+  /* Room under the AI bubble, so the last card or the pager is never trapped behind it. */
+  .ed-main { padding-bottom: 72px; }
+  .ed-assist-bubble .ed-icon { width: 20px; height: 20px; }
+}

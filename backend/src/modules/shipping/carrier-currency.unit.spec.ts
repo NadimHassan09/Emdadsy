@@ -55,22 +55,24 @@ describe('carrier SYP unit', () => {
   });
 });
 
-describe('Sena collects COD only in the new Syrian pound (owner 2026-12-09)', () => {
+// Owner 2026-12-12: Sena's merchant dashboard shows the account currency USD and Sena refused the
+// converted SYP COD. The 2026-12-09 conversion is removed: Sena gets the USD COD like other carriers.
+describe('Sena collects COD in USD, unconverted (owner 2026-12-12)', () => {
   const base = { orderAmount: 20, orderCurrency: 'USD', usdToSypRate: 13000, rateSource: 'manual', rateAt: '2026-12-09' };
 
-  it('converts a USD COD to new SYP without anyone picking SYP', () => {
+  it('sends the USD COD as it is (no conversion to new SYP)', () => {
     const r = resolveCollectionForService({ ...base, providerCode: 'SENA_EXPRESS', mode: 'all' as const });
-    expect(r).toMatchObject({ ok: true, amount: 2600, currency: 'SYP_NEW', converted: true, rate: 13000 });
+    expect(r).toMatchObject({ ok: true, amount: 20, currency: 'USD', converted: false });
   });
 
-  it('also converts when USD was chosen explicitly', () => {
+  it('keeps USD when USD was chosen explicitly', () => {
     const r = resolveCollectionForService({ ...base, providerCode: 'SENA_EXPRESS', mode: 'explicit' as const, requestedCurrency: 'USD' });
-    expect(r).toMatchObject({ ok: true, amount: 2600, currency: 'SYP_NEW' });
+    expect(r).toMatchObject({ ok: true, amount: 20, currency: 'USD', converted: false });
   });
 
-  it('refuses to send when the admin has not set an exchange rate', () => {
+  it('needs no exchange rate to send to Sena', () => {
     const r = resolveCollectionForService({ ...base, providerCode: 'SENA_EXPRESS', mode: 'all' as const, usdToSypRate: null });
-    expect(r).toMatchObject({ ok: false, code: 'missing_rate' });
+    expect(r).toMatchObject({ ok: true, amount: 20, currency: 'USD' });
   });
 
   it('leaves other carriers in USD', () => {
@@ -80,3 +82,4 @@ describe('Sena collects COD only in the new Syrian pound (owner 2026-12-09)', ()
     }
   });
 });
+

@@ -336,6 +336,7 @@ function resolveChunkSize(pageSize: number): number {
 }
 
 import type { CancelShipmentResult } from '../api/oms';
+import { useBulkShippingWindowOrders } from '../lib/bulk-shipping-eligibility';
 
 type BulkResult =
   | OmsBulkApproveResponse
@@ -726,6 +727,14 @@ export function OmsOrdersListPage() {
         );
       }),
     [selectedOrders],
+  );
+
+  // Owner 2026-12-12: a sent order stays in the open Bulk Shipping window for "Confirm Shipping as Complete".
+  const shippingWindowOrders = useBulkShippingWindowOrders(
+    shippingDetailsModalOpen,
+    shippingDetailsEligibleOrders,
+    pagination.rows,
+    selectedIds,
   );
 
   const shippingConfirmEligibleOrders = useMemo(
@@ -2246,7 +2255,7 @@ export function OmsOrdersListPage() {
           })
         }
         open={shippingDetailsModalOpen}
-        selectedOrders={shippingDetailsEligibleOrders}
+        selectedOrders={shippingWindowOrders}
         onClose={() => setShippingDetailsModalOpen(false)}
         onSuccess={() => {
           setShippingDetailsModalOpen(false);

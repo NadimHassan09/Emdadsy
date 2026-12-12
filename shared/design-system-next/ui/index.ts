@@ -11,6 +11,8 @@
  */
 /** Emdad v5 look: the primitives below render with the shared ds5 classes. */
 import '../../ds5/ds5.css';
+// Hand-written fixes on top of the generated stylesheet (fonts, icons in buttons, phone sizes).
+import '../../ds5/ds5-fixes.css';
 
 export { cn } from './cn';
 export type { ClassValue } from './cn';

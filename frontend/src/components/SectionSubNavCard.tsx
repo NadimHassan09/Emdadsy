@@ -34,7 +34,9 @@ export function SectionSubNavCard({ isArabic = isArabicUi(), actions }: SectionS
     <nav aria-label={t(section.ariaLabelKey)} className="mb-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div
-          className="inline-flex max-w-full flex-wrap gap-1 rounded-xl bg-surface-sunken p-1"
+          // Phones: one row that scrolls sideways (wrapping stacked the tabs into a second row);
+          // from md (768px) the track wraps as before.
+          className="inline-flex max-w-full flex-nowrap gap-1 overflow-x-auto rounded-xl bg-surface-sunken p-1 [scrollbar-width:none] md:flex-wrap md:overflow-visible [&::-webkit-scrollbar]:hidden"
           role="list"
         >
           {items.map((item) => {
@@ -46,7 +48,7 @@ export function SectionSubNavCard({ isArabic = isArabicUi(), actions }: SectionS
                 role="listitem"
                 aria-current={active ? 'page' : undefined}
                 className={[
-                  'inline-flex items-center whitespace-nowrap rounded-lg px-4 py-2 text-sm font-medium transition-all',
+                  'inline-flex shrink-0 items-center whitespace-nowrap rounded-lg px-3 py-1.5 text-sm font-medium transition-all md:px-4 md:py-2',
                   'focus-visible:outline-none focus-visible:shadow-focus',
                   active
                     ? 'bg-white text-text-strong shadow-sm dark:bg-surface-panel'

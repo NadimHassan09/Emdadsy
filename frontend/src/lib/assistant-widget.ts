@@ -25,6 +25,14 @@ export interface WidgetState {
 
 export const EDGE_MARGIN = 16;
 export const BUBBLE_SIZE: Size = { width: 56, height: 56 };
+/** Phones (≤ 767px, the DS5 mobile breakpoint): the 56px bubble covered cards and the pager. */
+export const BUBBLE_SIZE_MOBILE: Size = { width: 44, height: 44 };
+export const MOBILE_MAX_WIDTH = 767;
+
+/** The bubble's size on this viewport. */
+export function bubbleSizeFor(vp: Size): Size {
+  return vp.width <= MOBILE_MAX_WIDTH ? BUBBLE_SIZE_MOBILE : BUBBLE_SIZE;
+}
 export const PANEL_SIZE: Size = { width: 380, height: 560 };
 /** Pointer movement (px) above which a press is a drag/scroll, not a tap. */
 export const TAP_MOVE_TOLERANCE = 6;

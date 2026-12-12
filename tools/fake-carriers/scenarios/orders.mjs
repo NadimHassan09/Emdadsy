@@ -85,8 +85,8 @@ async function ship(provider, res, ob, [name, phone, gov, region, hood, street, 
     const weight = lines.reduce((s, [sku, q]) => s + P[sku].weightKg * q, 0);
     const cod = lines.reduce((s, [, q, pr]) => s + q * pr, 0);
     const payer = provider === 'BABEL_EXPRESS' ? 'reseller' : 'sender';
-    // SENA collects COD in Syrian pounds only (live account evidence): staff pick SYP collection for it.
-    const collect = provider === 'SENA_EXPRESS' ? 'SYP_NEW' : 'USD';
+    // Owner 2026-12-12: SENA's merchant account currency is USD, like the order: no SYP collection.
+    const collect = 'USD';
     const rates = await call('POST', '/shipping/rates', {
       packageType: 'box', weightKg: Number(weight.toFixed(2)), deliveryType: 'address', pickupType: 'address',
       codAmount: cod, parts: [{ weight: Number(Math.max(0.1, weight).toFixed(2)) }], governorate: gov, city: region, neighborhood: hood,

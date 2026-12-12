@@ -33,13 +33,14 @@ const EVENT_FOR = {
   cancelled: 'shipment.cancelled',
 };
 
-// Zones of a Syrian SENA merchant account. delivery_price null is what the guide's example returns.
+// Zones of a Syrian SENA merchant account. Like Sena's sandbox (2026-12-12): prices in USD (3.8 / 4.8)
+// with "currency" on every zone; delivery_price null is what the guide's example returns.
 const ZONES = [
-  { id: 11, name: 'دمشق', zone_code: 'DAM', display_name: 'Syria - SENA EXPRESS SY - دمشق', warehouse_id: 5, warehouse_name: 'Damascus warehouse', country: 'Syria', delivery_price: 150 },
-  { id: 12, name: 'ريف دمشق', zone_code: 'RDM', display_name: 'Syria - SENA EXPRESS SY - ريف دمشق', warehouse_id: 5, warehouse_name: 'Damascus warehouse', country: 'Syria', delivery_price: 200 },
-  { id: 13, name: 'حلب', zone_code: 'ALP', display_name: 'Syria - SENA EXPRESS SY - حلب', warehouse_id: 6, warehouse_name: 'Aleppo warehouse', country: 'Syria', delivery_price: 250 },
-  { id: 14, name: 'حمص', zone_code: 'HMS', display_name: 'Syria - SENA EXPRESS SY - حمص', warehouse_id: 5, warehouse_name: 'Damascus warehouse', country: 'Syria', delivery_price: 225 },
-  { id: 15, name: 'اللاذقية', zone_code: 'LTK', display_name: 'Syria - SENA EXPRESS SY - اللاذقية', warehouse_id: 5, warehouse_name: 'Damascus warehouse', country: 'Syria', delivery_price: null },
+  { id: 11, name: 'دمشق', zone_code: 'DAM', display_name: 'Syria - SENA EXPRESS SY - دمشق', warehouse_id: 5, warehouse_name: 'Damascus warehouse', country: 'Syria', delivery_price: 3.8, currency: 'USD' },
+  { id: 12, name: 'ريف دمشق', zone_code: 'RDM', display_name: 'Syria - SENA EXPRESS SY - ريف دمشق', warehouse_id: 5, warehouse_name: 'Damascus warehouse', country: 'Syria', delivery_price: 3.8, currency: 'USD' },
+  { id: 13, name: 'حلب', zone_code: 'ALP', display_name: 'Syria - SENA EXPRESS SY - حلب', warehouse_id: 6, warehouse_name: 'Aleppo warehouse', country: 'Syria', delivery_price: 4.8, currency: 'USD' },
+  { id: 14, name: 'حمص', zone_code: 'HMS', display_name: 'Syria - SENA EXPRESS SY - حمص', warehouse_id: 5, warehouse_name: 'Damascus warehouse', country: 'Syria', delivery_price: 4.8, currency: 'USD' },
+  { id: 15, name: 'اللاذقية', zone_code: 'LTK', display_name: 'Syria - SENA EXPRESS SY - اللاذقية', warehouse_id: 5, warehouse_name: 'Damascus warehouse', country: 'Syria', delivery_price: null, currency: 'USD' },
 ];
 
 export function createSena(store) {
@@ -151,8 +152,9 @@ export function createSena(store) {
         if (!String(b[f] || '').trim()) return fail(res, 422, `The ${f} field is required.`);
       }
       if (!Array.isArray(b.items) || !b.items.length) return fail(res, 422, 'The items field is required.');
-      // Recorded on the live Syrian account (3 Nov 2026): a USD COD create was refused with this message.
-      if (Number(b.cod_amount || 0) > 0 && b.currency && !/^SYP/i.test(String(b.currency))) {
+      // Owner 2026-12-12: Sena's merchant dashboard shows the account currency USD, and a SYP COD create
+      // was refused with this message. (An earlier sandbox test, 3 Nov 2026, accepted only SYP.)
+      if (Number(b.cod_amount || 0) > 0 && b.currency && String(b.currency).toUpperCase() !== 'USD') {
         return fail(res, 422, 'Currency is not supported for this merchant account');
       }
       const type = b.fulfillment_type || 'merchant_prepared';
@@ -171,7 +173,7 @@ export function createSena(store) {
         receiver: { name: b.customer_name, phone: b.customer_phone, city: b.city, address: b.address },
         zone,
         pickup_address: b.pickup_address ? { id: 9, label: `${b.pickup_address.contact_name || ''} - ${b.pickup_address.city || ''}` } : { id: 3, label: 'Emdad Warehouse - دمشق' },
-        cod: { expected_amount: Number(b.cod_amount || 0), collected_amount: 0, status: 'pending', currency: b.currency || 'SYP' },
+        cod: { expected_amount: Number(b.cod_amount || 0), collected_amount: 0, status: 'pending', currency: b.currency || 'USD' },
         items: b.items,
         status: 'pending',
         created_at: at,

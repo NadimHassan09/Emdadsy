@@ -3,9 +3,9 @@ import { ShippingProviderConnectionStatus } from '@prisma/client';
 import { ShippingService } from './shipping.service';
 
 /**
- * Owner 2026-12-12: Sena was offered in Bulk shipping but hidden on the outbound page. The outbound page
- * asks for rates with the order's USD COD in explicit mode, and an older rule marked Sena unavailable
- * ("collects COD in SYP only") although the server converts the USD COD to Sena's pound on send.
+ * Owner 2026-12-12: Sena was offered in Bulk shipping but hidden on the outbound page.
+ * Owner 2026-12-12 (later): Sena's merchant dashboard shows the account currency USD and Sena refuses SYP
+ * ("Currency is not supported for this merchant account"), so Sena is quoted and sent in USD like the order.
  */
 describe('Sena rates on a USD COD order (owner 2026-12-12)', () => {
   function provider(code: string, name: string) {
@@ -22,20 +22,24 @@ describe('Sena rates on a USD COD order (owner 2026-12-12)', () => {
     const rows = Object.keys(options).map((code) =>
       provider(code, code === 'SENA_EXPRESS' ? 'شركة سينا (SENA Express)' : code),
     );
+    const adapters: Record<string, any> = {};
+    for (const code of Object.keys(options)) {
+      adapters[code] = {
+        code,
+        capabilities: { supportsQuote: true },
+        getServiceOptions: jest.fn().mockResolvedValue(
+          options[code].map((o, i) => ({ ...o, serviceId: `${code}:${i}`, shippable: true, effectiveDeliveryType: 'address' })),
+        ),
+        getQuote: jest.fn(),
+      };
+    }
     const service: any = Object.create(ShippingService.prototype);
     Object.assign(service, {
       prisma: { shippingProvider: { findMany: jest.fn().mockResolvedValue(rows) } },
       encryption: { decrypt: (v: string) => v },
       registry: {
         has: (code: string) => code in options,
-        get: (code: string) => ({
-          code,
-          capabilities: { supportsQuote: true },
-          getServiceOptions: jest.fn().mockResolvedValue(
-            options[code].map((o, i) => ({ ...o, serviceId: `${code}:${i}`, shippable: true, effectiveDeliveryType: 'address' })),
-          ),
-          getQuote: jest.fn(),
-        }),
+        get: (code: string) => adapters[code],
       },
       babelAddress: { resolveNeighbourhoodId: jest.fn().mockResolvedValue(null) },
       addressResolve: { resolveFromAddress: () => ({ found: false }) },
@@ -45,7 +49,8 @@ describe('Sena rates on a USD COD order (owner 2026-12-12)', () => {
     });
     service.getConfiguredPickupParty = jest.fn().mockResolvedValue({ name: 'WH', phoneCountry: 'SY', phoneLocal: '944000000', address: 'a', city: 'Damascus' });
     service.resolveReceiverCoordinatesFromAddress = jest.fn().mockReturnValue({ lat: 35.13, lng: 36.75 });
-    return service as ShippingService;
+    service.adapters = adapters;
+    return service as ShippingService & { adapters: Record<string, any> };
   }
 
   // What the outbound page sends: the order's USD COD, explicit collection.
@@ -62,8 +67,8 @@ describe('Sena rates on a USD COD order (owner 2026-12-12)', () => {
     collectionMode: 'explicit',
   } as any;
 
-  it('Sena (the server converts its COD) is available on the outbound page request', async () => {
-    const service = build({ SENA_EXPRESS: [{ serviceName: 'شركة سينا - حماة', price: 4, currency: 'SYP' }] });
+  it('Sena is available on the outbound page request (USD COD, explicit)', async () => {
+    const service = build({ SENA_EXPRESS: [{ serviceName: 'شركة سينا - حماة', price: 3.8, currency: 'USD' }] });
     const res = await service.quoteDestinationRates(outboundPageRequest);
     const sena = res.quotes.find((q) => q.carrierId === 'SENA_EXPRESS');
     expect(sena).toBeDefined();
@@ -71,19 +76,19 @@ describe('Sena rates on a USD COD order (owner 2026-12-12)', () => {
     expect(sena!.unavailableReason ?? null).toBeNull();
   });
 
-  it('the outbound page and Bulk shipping (all mode) now agree on Sena', async () => {
-    const opts = { SENA_EXPRESS: [{ serviceName: 'شركة سينا - حماة', price: 4, currency: 'SYP' }] };
+  it('the outbound page and Bulk shipping (all mode) agree on Sena', async () => {
+    const opts = { SENA_EXPRESS: [{ serviceName: 'شركة سينا - حماة', price: 3.8, currency: 'USD' }] };
     const page = await build(opts).quoteDestinationRates(outboundPageRequest);
     const bulk = await build(opts).quoteDestinationRates({ ...outboundPageRequest, collectionMode: 'all' });
     expect(page.quotes.map((q) => [q.carrierId, q.available])).toEqual(bulk.quotes.map((q) => [q.carrierId, q.available]));
   });
 
-  it('a courier named Sena behind another provider (no conversion there) is still blocked for USD COD', async () => {
-    const service = build({ SILA_SY: [{ serviceName: 'Sena courier', price: 3, currency: 'USD' }] });
-    const res = await service.quoteDestinationRates(outboundPageRequest);
-    const q = res.quotes.find((x) => x.carrierId === 'SILA_SY')!;
+  it('Sena is blocked when someone explicitly picks SYP COD (its account refuses SYP)', async () => {
+    const service = build({ SENA_EXPRESS: [{ serviceName: 'شركة سينا - حماة', price: 3.8, currency: 'USD' }] });
+    const res = await service.quoteDestinationRates({ ...outboundPageRequest, currency: 'SYP_NEW' });
+    const q = res.quotes.find((x) => x.carrierId === 'SENA_EXPRESS')!;
     expect(q.available).toBe(false);
-    expect(q.unavailableReason).toMatch(/SYP only/);
+    expect(q.unavailableReason).toMatch(/USD only/);
   });
 
   it('other documented COD limits are unchanged (Mersal collects USD only)', async () => {

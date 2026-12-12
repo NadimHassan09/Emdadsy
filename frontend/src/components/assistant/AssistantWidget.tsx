@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPoi
 
 import { useAuth } from '../../auth/AuthContext';
 import {
-  BUBBLE_SIZE,
+  bubbleSizeFor,
   PANEL_SIZE,
   canUseAssistant,
   clampPosition,
@@ -24,7 +24,7 @@ function viewportSize(): Size {
 
 /** Panel size for the current mode, never larger than the viewport. */
 function sizeFor(mode: WidgetMode, vp: Size): Size {
-  if (mode === 'minimized') return BUBBLE_SIZE;
+  if (mode === 'minimized') return bubbleSizeFor(vp);
   if (mode === 'maximized') {
     return { width: Math.min(820, vp.width - 32), height: Math.max(240, vp.height - 32) };
   }
