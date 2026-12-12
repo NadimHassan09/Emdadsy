@@ -2228,6 +2228,14 @@ export function OmsOrdersListPage() {
         isArabic={isArabic}
       />
       <OmsBulkShippingDetailsModal
+        // Owner 2026-12-11: rows removed in the window (✕) leave the selection too.
+        onRemoveOrders={(ids) =>
+          setSelectedIds((prev) => {
+            const next = new Set(prev);
+            for (const id of ids) next.delete(id);
+            return next;
+          })
+        }
         open={shippingDetailsModalOpen}
         selectedOrders={shippingDetailsEligibleOrders}
         onClose={() => setShippingDetailsModalOpen(false)}

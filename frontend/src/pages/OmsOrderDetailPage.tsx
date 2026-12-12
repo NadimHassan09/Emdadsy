@@ -346,10 +346,13 @@ export function OmsOrderDetailPage() {
   const canReject =
     commercial === 'confirmed_waiting_for_admin_approval' ||
     commercial === 'waiting_for_confirmation';
+  // Owner 2026-12-11: the full edit stays open after picking while the server allows products and
+  // details (until the shipment is sent to a carrier or the order left the warehouse).
   const canEditCommercial =
     commercial === 'waiting_for_confirmation' ||
     commercial === 'confirmed_waiting_for_admin_approval' ||
-    commercial === 'processing';
+    commercial === 'processing' ||
+    (order.editRules?.lines?.editable === true && order.editRules?.details?.editable === true);
   // M1-01 (D-127): `commercial === 'shipped'` is Out for delivery, including legacy shipped / failed_delivery rows.
   const canMarkDelivered = commercial === 'shipped';
   const canRecordFailed = canRecordFailedAttempt(order.status);

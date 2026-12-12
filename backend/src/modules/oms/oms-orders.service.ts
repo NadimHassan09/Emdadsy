@@ -72,9 +72,13 @@ import {
   contactEditBlock,
   detailsEditBlock,
   lineEditBlock,
+  MSG_LINES_PICKING_STARTED,
+  pickingHasStarted,
   resolveCodAmountAfterEdit,
+  staffLineEditBlock,
   type EditFacts,
 } from './oms-order-edit-rules';
+import { OmsPickedLineEditService, PickedStockInstruction } from './oms-picked-line-edit.service';
 import { ListOmsOrdersQueryDto } from './dto/list-oms-orders-query.dto';
 import { appendOmsOrderFieldFilters } from './oms-orders-list-filters.util';
 import { buildOmsOrderDateWhere } from './oms-order-status-filter.util';
@@ -396,6 +400,8 @@ export class OmsOrdersService {
     private readonly cancellation?: OmsCancellationService,
     @Optional()
     private readonly notifications?: NotificationsService,
+    @Optional()
+    private readonly pickedEdit?: OmsPickedLineEditService,
   ) {}
 
   async assertBillingAllowed(companyId: string): Promise<void> {
@@ -1698,7 +1704,7 @@ export class OmsOrdersService {
       revertCancelToStatus,
       canRevertCancel: mayRevert,
       editedByClient: isEditedByClient(order.status, timeline),
-      editRules: this.editRulesFor(order, hasCodRecord),
+      editRules: this.editRulesFor(order, hasCodRecord, resolveOmsActorRole(user.role) !== 'client'),
       timeline,
       reservations: reservations.map((r) => ({
         ...r,
@@ -1969,9 +1975,16 @@ export class OmsOrdersService {
         where: { omsOrderId: existing.id },
         select: { id: true },
       }));
+      // Owner 2026-12-11: staff may change products after picking, until the shipment is sent.
       const block =
         dto.lines !== undefined
-          ? lineEditBlock({ ...editFacts, hasCodRecord })
+          ? actorRole === 'client'
+            ? lineEditBlock({ ...editFacts, hasCodRecord })
+            : staffLineEditBlock({
+                ...editFacts,
+                hasCodRecord,
+                hasCarrierShipment: await this.hasSentCarrierShipment(existing.outboundOrderId),
+              })
           : codAmountEditBlock({ ...editFacts, hasCodRecord });
       if (block) throw new InvalidStateException(block.message);
       if (dto.codAmount !== undefined) {
@@ -2341,6 +2354,7 @@ export class OmsOrdersService {
 
     let stockReleased = false as boolean;
     let codKeptManual = false as boolean;
+    let stockInstructions: PickedStockInstruction[] = [];
     const updated = await withTenantRls(this.prisma, user, async (tx) => {
       const nextPayment = dto.paymentMethod ?? existing.paymentMethod;
       const nextShipping =
@@ -2352,7 +2366,14 @@ export class OmsOrdersService {
       // checked again on fresh facts, the old reservation is released and the new one made. A stock
       // shortage throws (409, product names) and rolls everything back, so nothing changes.
       if (plannedLines) {
-        stockReleased = await this.replaceLinesInTx(tx, existing, plannedLines, user);
+        if (actorRole !== 'client' && existing.outboundOrderId && pickingHasStarted(editFacts)) {
+          // Owner 2026-12-11 (option A): the order was picked; move its reservation and tell the staff.
+          const res = await this.replacePickedLinesInTx(tx, existing, plannedLines);
+          stockReleased = res.changed;
+          stockInstructions = res.instructions;
+        } else {
+          stockReleased = await this.replaceLinesInTx(tx, existing, plannedLines, user);
+        }
       }
 
       const linesSum = plannedLines
@@ -2641,6 +2662,7 @@ export class OmsOrdersService {
                   quantity: l.qty.toString(),
                 })),
                 reservationRemade: stockReleased,
+                ...(stockInstructions.length ? { stockInstructions } : {}),
               }
             : {}),
           ...(codKeptManual ? { codKeptManual: true } : {}),
@@ -2671,7 +2693,12 @@ export class OmsOrdersService {
     }
     const serialized = serializeOmsOrder(updated);
     // D-131.2: the admin is warned when a hand-typed COD amount was kept after a product change.
-    return codKeptManual ? { ...serialized, codKeptManual: true } : serialized;
+    return {
+      ...serialized,
+      ...(codKeptManual ? { codKeptManual: true } : {}),
+      // Owner 2026-12-11: where to take extra units from / put returned units back to.
+      ...(stockInstructions.length ? { stockInstructions } : {}),
+    };
   }
 
   /**
@@ -3623,12 +3650,19 @@ export class OmsOrdersService {
       } | null;
     },
     hasCodRecord: boolean,
+    staff = false,
   ) {
     const facts = { ...this.editFactsFor(order), hasCodRecord };
     const details = detailsEditBlock(facts);
-    const lines = lineEditBlock(facts);
-    const contact = contactEditBlock(facts);
     const shipment = pickActiveCarrierShipment(order.outboundOrder?.carrierShipments ?? []);
+    // Owner 2026-12-11: staff may change products until the shipment is sent to a carrier.
+    const lines = staff
+      ? staffLineEditBlock({
+          ...facts,
+          hasCarrierShipment: !!shipment && String(shipment.providerCode ?? '').toLowerCase() !== 'manual',
+        })
+      : lineEditBlock(facts);
+    const contact = contactEditBlock(facts);
     const carrier = carrierChangeDecision(
       facts,
       shipment
@@ -3901,6 +3935,118 @@ export class OmsOrdersService {
     );
   }
 
+  /** OMS lines: a product that stays keeps its line (and its traceability links). */
+  private async writeOmsLinesInTx(
+    tx: Prisma.TransactionClient,
+    existing: { id: string; lines: Array<{ id: string; productId: string }> },
+    planned: PlannedEditLine[],
+  ): Promise<void> {
+    const keep = new Set(planned.map((p) => p.productId));
+    const removeIds = existing.lines.filter((l) => !keep.has(l.productId)).map((l) => l.id);
+    if (removeIds.length) await tx.omsOrderLine.deleteMany({ where: { id: { in: removeIds } } });
+    const omsByProduct = new Map(existing.lines.map((l) => [l.productId, l]));
+    let lineNumber = 0;
+    for (const p of planned) {
+      lineNumber += 1;
+      const data = {
+        requestedQuantity: p.qty,
+        unitPrice: p.unitPrice,
+        lineTotal: p.lineTotal,
+        discountAmount: p.discount,
+        specificLotId: p.specificLotId,
+        lineNumber,
+      };
+      const cur = omsByProduct.get(p.productId);
+      if (cur) {
+        await tx.omsOrderLine.update({ where: { id: cur.id }, data });
+      } else {
+        await tx.omsOrderLine.create({
+          data: { omsOrderId: existing.id, productId: p.productId, ...data },
+        });
+      }
+    }
+  }
+
+  /** A shipment was sent to a real carrier (not own-driver / manual) for this outbound order. */
+  private async hasSentCarrierShipment(outboundOrderId: string | null): Promise<boolean> {
+    if (!outboundOrderId) return false;
+    const shipments = await this.prisma.carrierShipment.findMany({
+      where: { outboundOrderId },
+      select: { status: true, supersededAt: true, trackingNumber: true, externalAwb: true, providerCode: true },
+    });
+    return shipments.some(
+      (sh) => isActiveCarrierShipment(sh) && String(sh.providerCode ?? '').toLowerCase() !== 'manual',
+    );
+  }
+
+  /**
+   * Owner 2026-12-11 (option A): change the products of an order that was already picked. The order row
+   * is claimed, the staff rule is checked again on fresh facts, the OMS lines are written, and the
+   * picked stock reservation is moved (OmsPickedLineEditService). Throws (409) on a stock shortage, so
+   * the caller's transaction rolls everything back.
+   */
+  private async replacePickedLinesInTx(
+    tx: Prisma.TransactionClient,
+    existing: {
+      id: string;
+      status: OmsOrderStatus;
+      outboundOrderId: string | null;
+      lines: Array<{ id: string; productId: string }>;
+    },
+    planned: PlannedEditLine[],
+  ): Promise<{ changed: boolean; instructions: PickedStockInstruction[] }> {
+    if (!this.pickedEdit || !existing.outboundOrderId) {
+      throw new InvalidStateException(MSG_LINES_PICKING_STARTED);
+    }
+    const claimed = await tx.omsOrder.updateMany({
+      where: { id: existing.id, status: existing.status },
+      data: { updatedAt: new Date() },
+    });
+    if (claimed.count !== 1) {
+      throw new InvalidStateException('Order changed state concurrently; refresh and retry.');
+    }
+    const fresh = await tx.omsOrder.findUnique({
+      where: { id: existing.id },
+      select: {
+        status: true,
+        outboundOrder: { select: { id: true, status: true, pickingStartedAt: true, shippedAt: true } },
+        codRecord: { select: { id: true } },
+      },
+    });
+    if (!fresh) throw new NotFoundException('OMS order not found.');
+    const block = staffLineEditBlock({
+      ...this.editFactsFor(fresh),
+      hasCodRecord: !!fresh.codRecord,
+      hasCarrierShipment: await this.hasSentCarrierShipment(existing.outboundOrderId),
+    });
+    if (block) throw new InvalidStateException(block.message);
+    await this.writeOmsLinesInTx(tx, existing, planned);
+    return this.pickedEdit.applyInTx(tx, existing.outboundOrderId, planned);
+  }
+
+  /**
+   * Owner 2026-12-11: the edit window shows, before saving, where to take extra units from and where to
+   * put removed units back (orders already picked). Read only. Staff only.
+   */
+  async previewPickedLineStock(id: string, user: AuthPrincipal, lines: UpdateOmsOrderDto['lines']) {
+    if (resolveOmsActorRole(user.role) === 'client') {
+      throw new ForbiddenException('Only warehouse staff can preview stock changes.');
+    }
+    const existing = await this.resolveOrder(id, user);
+    const facts = this.editFactsFor(existing);
+    if (!lines?.length || !existing.outboundOrderId || !pickingHasStarted(facts) || !this.pickedEdit) {
+      return { picked: false, instructions: [], shortages: [] };
+    }
+    const { lines: planned } = await this.validateEditLines(existing, lines);
+    const pickedEdit = this.pickedEdit;
+    const outboundOrderId = existing.outboundOrderId;
+    const out = await withTenantRls(this.prisma, user, async (tx) => {
+      await tx.$executeRawUnsafe('SET LOCAL TRANSACTION READ ONLY');
+      return pickedEdit.preview(tx, outboundOrderId, planned);
+    });
+    return { picked: true, ...out };
+  }
+
   /**
    * M1-07 (D-131; REMAINING-WORK-AGREED.md section 8): replace the product list of an order that picking
    * has not started on. Runs inside the caller's transaction: the order row is locked, the rule is checked
@@ -3956,29 +4102,8 @@ export class OmsOrdersService {
 
     // OMS lines: a product that stays keeps its line (and its traceability links).
     const keep = new Set(planned.map((p) => p.productId));
-    const removeIds = existing.lines.filter((l) => !keep.has(l.productId)).map((l) => l.id);
-    if (removeIds.length) await tx.omsOrderLine.deleteMany({ where: { id: { in: removeIds } } });
-    const omsByProduct = new Map(existing.lines.map((l) => [l.productId, l]));
+    await this.writeOmsLinesInTx(tx, existing, planned);
     let lineNumber = 0;
-    for (const p of planned) {
-      lineNumber += 1;
-      const data = {
-        requestedQuantity: p.qty,
-        unitPrice: p.unitPrice,
-        lineTotal: p.lineTotal,
-        discountAmount: p.discount,
-        specificLotId: p.specificLotId,
-        lineNumber,
-      };
-      const cur = omsByProduct.get(p.productId);
-      if (cur) {
-        await tx.omsOrderLine.update({ where: { id: cur.id }, data });
-      } else {
-        await tx.omsOrderLine.create({
-          data: { omsOrderId: existing.id, productId: p.productId, ...data },
-        });
-      }
-    }
 
     if (!outboundId) return false;
 
