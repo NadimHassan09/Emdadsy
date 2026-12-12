@@ -58,6 +58,7 @@ import { m101Cases } from './finance-m1-01.cases';
 import { m101bCases } from './finance-m1-01b.cases';
 import { m103Cases } from './finance-m1-03.cases';
 import { m107Cases } from './finance-m1-07.cases';
+import { catchUpCases } from './finance-catchup.cases';
 
 const prisma = new PrismaClient();
 
@@ -930,6 +931,8 @@ const cases = [
   ...m103Cases(prisma),
   // M1-07 (D-131): order editing before picking, COD recalculation, carrier change before handover.
   ...m107Cases(prisma),
+  // 2026-12-12: post-release carrier catch-up (webhooks missed while production was closed).
+  ...catchUpCases(prisma),
   // Owner 2026-12-07: exports follow the ticked rows and the nested group-by levels.
   ...ownerExportCases(prisma),
   // Milestone 16: end-to-end scenarios over HTTP (boots the whole application; keep last).

@@ -289,6 +289,14 @@ const NAV_CATALOG: Array<NavItemDef & { roles: InternalRole[]; feature?: keyof N
     match: (p) => p.startsWith('/shipping/fee-rates'),
     roles: ADMIN_ROLES,
   },
+  {
+    // 2026-12-12: after a release window, carrier statuses the poll recorded but no webhook applied.
+    labelKey: 'Carrier catch-up',
+    iconKey: 'Shipping',
+    to: '/shipping/catch-up',
+    match: (p) => p.startsWith('/shipping/catch-up'),
+    roles: ADMIN_ROLES,
+  },
 ];
 
 /** First path segment groups used for route guards. */

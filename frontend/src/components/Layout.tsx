@@ -94,6 +94,7 @@ function sidebarLabel(label: string, isArabic: boolean): string {
     Backups: "النسخ الاحتياطي",
     "Shipping Companies": "شركات الشحن",
     "Shipping Fee Rates": "تسعيرات الشحن",
+    "Carrier catch-up": "استدراك تحديثات الشحن",
     Contracts: "العقود",
     Billing: "الفوترة",
     Profile: "الملف الشخصي",
@@ -164,6 +165,7 @@ const NAV_ICONS: Record<string, IconName> = {
   "/backups": "database-backup",
   "/shipping/companies": "truck",
   "/shipping/fee-rates": "badge-dollar",
+  "/shipping/catch-up": "rotate-ccw",
 };
 
 const ADMIN_PATHS = [

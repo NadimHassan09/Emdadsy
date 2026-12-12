@@ -809,3 +809,58 @@ export type BulkShippingLabelsResult = {
     message: string;
   }>;
 };
+
+/** Post-release carrier catch-up (2026-12-12): polled carrier statuses the order has not reached. */
+export type CatchUpBlockReason =
+  | 'not_left_warehouse'
+  | 'order_returned'
+  | 'order_cancelled'
+  | 'order_delivered'
+  | 'updates_stopped'
+  | 'carrier_switch_off'
+  | 'cod_paid_out'
+  | 'in_progress';
+
+export type CatchUpRow = {
+  orderId: string;
+  orderNumber: string;
+  companyId: string;
+  carrierCode: string;
+  carrierName: string | null;
+  awb: string | null;
+  orderStatus: string;
+  carrierStatus: string;
+  carrierLabelAr: string;
+  carrierLabelEn: string;
+  carrierRawStatus: string | null;
+  carrierText: string | null;
+  eventAt: string | null;
+  polledAt: string;
+  eventId: string;
+  canApply: boolean;
+  blockedReason: CatchUpBlockReason | null;
+  blockedMessage: string | null;
+};
+
+export type CatchUpReport = { since: string; generatedAt: string; rows: CatchUpRow[] };
+
+export type CatchUpApplyResult = {
+  orderId: string;
+  orderNumber: string | null;
+  outcome: 'applied' | 'already_applied' | 'refused' | 'recorded_only' | 'nothing_to_apply';
+  reason?: CatchUpBlockReason;
+  action?: string;
+  message: string;
+};
+
+export const ReleaseCatchUpApi = {
+  report(since: string): Promise<CatchUpReport> {
+    return api.get<CatchUpReport>('/shipping/release-catch-up', { params: { since } }).then((r) => r.data);
+  },
+
+  apply(body: { since: string; orderIds: string[] }): Promise<{ results: CatchUpApplyResult[] }> {
+    return api
+      .post<{ results: CatchUpApplyResult[] }>('/shipping/release-catch-up/apply', body)
+      .then((r) => r.data);
+  },
+};

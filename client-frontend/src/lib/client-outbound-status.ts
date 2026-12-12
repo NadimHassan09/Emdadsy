@@ -54,3 +54,22 @@ export const CLIENT_OUTBOUND_IN_PROGRESS_STATUSES = [
   'out_for_delivery',
   'returned',
 ] as const;
+
+export type ClientOutboundCardCounts = Record<'' | ClientOutboundDisplayStatus, number>;
+
+/**
+ * The status cards' counts from the list API's `statusCounts` (raw statuses, whatever card is
+ * selected), folded into the four client groups exactly like the rows are. `null` while loading.
+ */
+export function clientOutboundCardCounts(
+  statusCounts: Record<string, number> | null | undefined,
+): ClientOutboundCardCounts | null {
+  if (!statusCounts) return null;
+  const out: ClientOutboundCardCounts = { '': 0, pending_approval: 0, in_progress: 0, shipped: 0, cancelled: 0 };
+  for (const [status, n] of Object.entries(statusCounts)) {
+    if (status === 'all') continue;
+    out[mapClientOutboundDisplayStatus(status)] += n;
+  }
+  out[''] = statusCounts.all ?? out.pending_approval + out.in_progress + out.shipped + out.cancelled;
+  return out;
+}
