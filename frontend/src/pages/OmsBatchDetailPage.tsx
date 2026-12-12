@@ -32,6 +32,7 @@ import { isOmsAdminCancellableStatus } from '../lib/oms-order-cancel';
 import { RecordFailedAttemptModal } from '../components/oms/RecordFailedAttemptModal';
 import { canRecordFailedAttempt } from '../lib/oms-failed-attempt';
 import { omsOperationalStageLabel, orderOperationalStage, orderMainStatus } from '../lib/oms-operational-stage';
+import { useBulkShippingWindowOrders } from '../lib/bulk-shipping-eligibility';
 import {
   carrierSypUnit,
   toComparableUsd,
@@ -248,6 +249,12 @@ export function OmsBatchDetailPage() {
     const stage = outbound === 'waiting_for_shipping_method' || outbound === 'waiting_for_shipping_details';
     return stage && !shipmentSent(order);
   });
+  // Owner 2026-12-12: a sent order stays in the open Bulk Shipping window for "Confirm Shipping as Complete".
+  const shippingWindowIds = useMemo(
+    () => (selected.size ? selected : new Set(orders.map((order) => order.id))),
+    [selected, orders],
+  );
+  const shippingWindowOrders = useBulkShippingWindowOrders(shippingOpen, shippingDetails, orders, shippingWindowIds);
   // Confirm shipping only after a real AWB / carrier shipment — never because default manual.
   const shippingConfirm = scoped.filter((order) => {
     const outbound = order.linkedOutboundOrder?.status;
@@ -1086,7 +1093,7 @@ export function OmsBatchDetailPage() {
               })
             }
             open={shippingOpen}
-            selectedOrders={shippingDetails}
+            selectedOrders={shippingWindowOrders}
             isArabic={isArabic}
             onClose={() => {
               setShippingOpen(false);
