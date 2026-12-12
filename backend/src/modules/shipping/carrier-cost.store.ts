@@ -1,5 +1,5 @@
 import { BadRequestException, NotFoundException } from '@nestjs/common';
-import { Prisma } from '@prisma/client';
+import { CarrierShipmentStatus, Prisma } from '@prisma/client';
 
 import { AuthPrincipal } from '../../common/auth/current-user.types';
 import { EffectiveCarrierCost, effectiveCarrierCost, isUsd, orderCarrierCost } from '../../common/finance/carrier-cost';
@@ -387,7 +387,7 @@ export async function catchUpShipmentQuotes(db: Db): Promise<number> {
       shippingCost: null,
       manualCostAmount: null,
       externalAwb: { not: null },
-      status: { notIn: ['cancelled', 'failed'] as never },
+      status: CarrierShipmentStatus.created,
       providerCode: { not: 'manual' },
     },
     select: {

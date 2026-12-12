@@ -41,7 +41,7 @@ describe('catch-up: old shipments get their quote and a starting actual fee', ()
     const { mock } = db([]);
     await catchUpShipmentQuotes(mock);
     const where = mock.carrierShipment.findMany.mock.calls[0][0].where;
-    expect(where).toMatchObject({ supersededAt: null, quotedAmount: null, shippingCost: null, manualCostAmount: null });
+    expect(where).toMatchObject({ supersededAt: null, quotedAmount: null, shippingCost: null, manualCostAmount: null, status: 'created' });
   });
 
   it('SENA shipment sent before the fix: quote 4.8 USD and actual 4.8 USD', async () => {
