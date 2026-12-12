@@ -44,3 +44,19 @@ export const CLIENT_INBOUND_IN_PROGRESS_STATUSES = [
   'in_progress',
   'partially_received',
 ] as const;
+
+export type ClientInboundCardCounts = Record<'' | ClientInboundDisplayStatus, number>;
+
+/** The status cards' counts from the list API's `statusCounts`, folded like the rows. `null` while loading. */
+export function clientInboundCardCounts(
+  statusCounts: Record<string, number> | null | undefined,
+): ClientInboundCardCounts | null {
+  if (!statusCounts) return null;
+  const out: ClientInboundCardCounts = { '': 0, pending_approval: 0, in_progress: 0, completed: 0, cancelled: 0 };
+  for (const [status, n] of Object.entries(statusCounts)) {
+    if (status === 'all') continue;
+    out[mapClientInboundDisplayStatus(status)] += n;
+  }
+  out[''] = statusCounts.all ?? out.pending_approval + out.in_progress + out.completed + out.cancelled;
+  return out;
+}
