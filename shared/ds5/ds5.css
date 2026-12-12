@@ -88,6 +88,14 @@
   --ed-chart-1:#059669;
   --ed-chart-2:#2563eb;
   --ed-chart-3:#94a3b8;
+  /* Group-by colours: the Okabe–Ito categorical palette (colour-blind safe; its yellow is left out,
+     too faint as a thin bar on white). Only a bar and a light tint: the group's name stays the label. */
+  --ed-group-1:#0072b2;
+  --ed-group-2:#e69f00;
+  --ed-group-3:#009e73;
+  --ed-group-4:#cc79a7;
+  --ed-group-5:#56b4e9;
+  --ed-group-6:#d55e00;
   --ed-logo-ink:#0b2513;
   --ed-shadow-card:0 1px 2px rgba(15,23,42,0.04);
   --ed-shadow-popover:0 8px 24px rgba(15,23,42,0.10), 0 2px 6px rgba(15,23,42,0.06);
@@ -208,6 +216,13 @@ html.dark {
   --ed-chart-1:#10b981;
   --ed-chart-2:#60a5fa;
   --ed-chart-3:#52525b;
+  /* Same hues on dark; the deep blue and vermillion are lifted so the bar stays visible. */
+  --ed-group-1:#3d9be0;
+  --ed-group-2:#e69f00;
+  --ed-group-3:#14b88a;
+  --ed-group-4:#d68fb8;
+  --ed-group-5:#56b4e9;
+  --ed-group-6:#ef7a2e;
   --ed-logo-ink:#f1f7f2;
   --ed-shadow-card:none;
   --ed-shadow-popover:0 8px 24px rgba(0,0,0,0.5);
@@ -501,6 +516,13 @@ html[dir="rtl"] .ed-scope, html[dir="rtl"] .ed-sheet, html[dir="rtl"] .ed-menu {
 .ed-table tbody tr.ed-clickable { cursor: pointer; }
 .ed-table tr.ed-group-row td { height: 36px; background: var(--ed-surface-sunken); font-size: 12px; font-weight: 500; color: var(--ed-text); }
 .ed-group-count { margin-inline-start: var(--ed-space-2); color: var(--ed-text-muted); font-weight: 400; font-variant-numeric: tabular-nums; }
+/* Owner 2026-12-12: group colour = a 3px bar on the leading edge of every header and row of a
+   top-level group, and a light tint of the header (stronger on the group, lighter on a subgroup). */
+.ed-table tr.ed-grouped > td:first-child { box-shadow: inset 3px 0 0 var(--ed-grp); }
+[dir="rtl"] .ed-table tr.ed-grouped > td:first-child { box-shadow: inset -3px 0 0 var(--ed-grp); }
+.ed-table tr.ed-group-row.ed-grouped td { background: color-mix(in srgb, var(--ed-grp) 10%, var(--ed-surface-sunken)); font-weight: 600; }
+.ed-table tr.ed-group-row.ed-group-sub td { background: color-mix(in srgb, var(--ed-grp) 4%, var(--ed-surface)); font-weight: 500; }
+.ed-table tr.ed-group-row td.ed-group-check { width: 1%; }
 .ed-skel { display: block; height: 10px; width: 70%; border-radius: 4px; background: var(--ed-surface-sunken); animation: ed-pulse 1.2s ease-in-out infinite; }
 @keyframes ed-pulse { 50% { opacity: .5; } }
 .ed-truncate { display: block; max-width: 240px; overflow: hidden; text-overflow: ellipsis; }

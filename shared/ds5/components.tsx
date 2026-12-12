@@ -19,6 +19,7 @@ import {
   useRef,
   useState,
   type ButtonHTMLAttributes,
+  type CSSProperties,
   type InputHTMLAttributes,
   type ReactNode,
   type SelectHTMLAttributes,
@@ -636,11 +637,14 @@ export type DataTableLabels = {
   previous: string;
   next: string;
   actions: string;
+  /** The box on a group-by header row (optional so older label sets keep working). */
+  selectGroup?: (group: string, n: number) => string;
 };
 
 export const DATA_TABLE_LABELS_EN: DataTableLabels = {
   selectAll: 'Select all on page',
   selectRow: (r) => `Select ${r}`,
+  selectGroup: (g, n) => `Select all ${n.toLocaleString('en-US')} in ${g}`,
   selected: (n) => `${n.toLocaleString('en-US')} selected`,
   range: (a, b, t) => `${a.toLocaleString('en-US')}–${b.toLocaleString('en-US')} of ${t.toLocaleString('en-US')}`,
   previous: 'Previous page',
@@ -651,6 +655,7 @@ export const DATA_TABLE_LABELS_EN: DataTableLabels = {
 export const DATA_TABLE_LABELS_AR: DataTableLabels = {
   selectAll: 'تحديد الكل في الصفحة',
   selectRow: (r) => `تحديد ${r}`,
+  selectGroup: (g, n) => `تحديد الكل (${n.toLocaleString('en-US')}) في ${g}`,
   selected: (n) => `تم تحديد ${n.toLocaleString('en-US')}`,
   range: (a, b, t) => `${a.toLocaleString('en-US')}–${b.toLocaleString('en-US')} من ${t.toLocaleString('en-US')}`,
   previous: 'الصفحة السابقة',
@@ -660,6 +665,31 @@ export const DATA_TABLE_LABELS_AR: DataTableLabels = {
 
 function groupPath(v: string | string[]): string[] {
   return Array.isArray(v) ? v : [v];
+}
+
+/** Number of group colours (--ed-group-1..N in ds5.css). */
+const GROUP_COLOURS = 6;
+const groupKey = (levels: string[], l: number) => levels.slice(0, l + 1).join('\u001f');
+
+/**
+ * Owner 2026-12-12: for each group and subgroup (by its path), the ids of its rows on this page; and
+ * for each top-level group, its colour, in order of appearance so neighbouring groups always differ.
+ */
+function groupIndex<T>(rows: T[], ids: string[], groupBy: (row: T) => string | string[]) {
+  const members = new Map<string, string[]>();
+  const colour = new Map<string, string>();
+  rows.forEach((row, i) => {
+    const levels = groupPath(groupBy(row));
+    levels.forEach((_, l) => {
+      const k = groupKey(levels, l);
+      const list = members.get(k);
+      if (list) list.push(ids[i]);
+      else members.set(k, [ids[i]]);
+    });
+    const top = groupKey(levels, 0);
+    if (!colour.has(top)) colour.set(top, `var(--ed-group-${(colour.size % GROUP_COLOURS) + 1})`);
+  });
+  return { members, colour };
 }
 
 /**
@@ -710,6 +740,11 @@ export function DataTable<T>({
   const someOn = selectedOnPage > 0 && !allOn;
   const colCount = columns.length + (selection ? 1 : 0) + (rowMenu ? 1 : 0);
   const selectedCount = selection?.selected.size ?? 0;
+  const groups = groupBy ? groupIndex(rows, ids, groupBy) : null;
+  const toggleGroup = (members: string[], on: boolean) => {
+    if (!selection) return;
+    for (const id of members) if (selection.selected.has(id) !== on) selection.onToggle(id, on);
+  };
 
   const from = pager && pager.total > 0 ? (pager.page - 1) * pager.pageSize + 1 : 0;
   const to = pager ? Math.min(pager.page * pager.pageSize, pager.total) : rows.length;
@@ -782,22 +817,48 @@ export function DataTable<T>({
                     ? 0
                     : levels.findIndex((_, l) => levels.slice(0, l + 1).join('\u001f') !== prev.slice(0, l + 1).join('\u001f'));
                 const headers = groupBy && firstNew >= 0 ? levels.slice(firstNew).map((_, i) => firstNew + i) : [];
+                // Every row and header of a top-level group carries its colour (a bar on the leading edge).
+                const groupColour = groups ? groups.colour.get(groupKey(levels, 0)) : undefined;
+                const colourStyle = groupColour ? ({ '--ed-grp': groupColour } as CSSProperties) : undefined;
                 return (
                   <Fragment key={id}>
                     {headers.map((l) => {
-                      const path = levels.slice(0, l + 1).join('\u001f');
-                      const count = rows.filter((r) => groupPath(groupBy!(r)).slice(0, l + 1).join('\u001f') === path).length;
+                      const members = groups?.members.get(groupKey(levels, l)) ?? [];
+                      const name = levels[l] || '—';
+                      const onCount = selection ? members.filter((m) => selection.selected.has(m)).length : 0;
+                      const allIn = members.length > 0 && onCount === members.length;
                       return (
-                        <tr key={`g-${l}`} className="ed-group-row" data-testid={`table-group-${l}`}>
-                          <td colSpan={colCount} style={{ paddingInlineStart: 16 + l * 20 }}>
-                            {levels[l] || '—'}
-                            <span className="ed-group-count">{count.toLocaleString('en-US')}</span>
+                        <tr
+                          key={`g-${l}`}
+                          className={cx('ed-group-row', 'ed-grouped', l > 0 && 'ed-group-sub')}
+                          style={colourStyle}
+                          data-testid={`table-group-${l}`}
+                        >
+                          {selection ? (
+                            <td className="ed-group-check">
+                              <input
+                                type="checkbox"
+                                className="ed-check"
+                                aria-label={(labels.selectGroup ?? DATA_TABLE_LABELS_EN.selectGroup!)(name, members.length)}
+                                checked={allIn}
+                                ref={(el) => {
+                                  if (el) el.indeterminate = onCount > 0 && !allIn;
+                                }}
+                                onChange={(e) => toggleGroup(members, e.target.checked)}
+                              />
+                            </td>
+                          ) : null}
+                          <td colSpan={colCount - (selection ? 1 : 0)} style={{ paddingInlineStart: (selection ? 0 : 16) + l * 20 }}>
+                            {/* An Arabic name in an English page (and the reverse) must not swallow its count. */}
+                            <bdi>{name}</bdi>
+                            <span className="ed-group-count">{members.length.toLocaleString('en-US')}</span>
                           </td>
                         </tr>
                       );
                     })}
                     <tr
-                      className={cx(on && 'ed-selected', onRowClick && 'ed-clickable')}
+                      className={cx(on && 'ed-selected', onRowClick && 'ed-clickable', groupColour && 'ed-grouped')}
+                      style={colourStyle}
                       onClick={onRowClick ? () => onRowClick(row) : undefined}
                     >
                       {selection ? (
