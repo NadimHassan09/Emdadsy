@@ -17,9 +17,10 @@ export type CarrierConstraint = {
 export const CARRIER_CONSTRAINTS: CarrierConstraint[] = [
   { match: /karam|كرم/i, label: 'Karam', maxWeightKg: 10 },
   { match: /mersal|مرسال/i, label: 'Mersal', codCurrencies: ['USD'] },
-  // Sena merchant account: four creates with SYP COD succeeded; a USD COD create was
-  // rejected with "Currency is not supported for this merchant account" (3 Nov 2026).
-  { match: /sena|سينا/i, label: 'Sena', codCurrencies: ['SYP'] },
+  // Sena merchant account (owner 2026-12-12): Sena's merchant dashboard shows the account currency USD,
+  // and a create with SYP COD was rejected with "Currency is not supported for this merchant account".
+  // (The 3 Nov 2026 note "SYP only" came from an earlier sandbox test and no longer holds.)
+  { match: /sena|سينا/i, label: 'Sena', codCurrencies: ['USD'] },
 ];
 
 export type ConstraintInput = {

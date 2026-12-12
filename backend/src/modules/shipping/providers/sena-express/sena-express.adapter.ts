@@ -1,4 +1,3 @@
-import { wireCurrencyCode } from '../../../../common/money/currency';
 import { BadRequestException, Injectable, Logger } from '@nestjs/common';
 import type {
   NormalizedTrackingEvent,
@@ -15,6 +14,7 @@ import type {
   UnifiedShipmentMovementEvent,
 } from '../../shipping-provider.interface';
 import { SENA_EXPRESS_CODE } from '../../shipping.constants';
+import { SENA_ACCOUNT_CURRENCY } from './sena-express.constants';
 import { SenaApiError, SenaExpressHttpClient } from './sena-express.http-client';
 import {
   mapCreateShipmentPayload,
@@ -204,7 +204,9 @@ export class SenaExpressAdapter implements ShippingProvider {
     input: ShippingQuoteInput,
   ): Promise<ShippingQuoteResult[]> {
     const zones = await this.getDeliveryZones(credentials);
-    const currency = wireCurrencyCode(input.currency);
+    // Sena's price is in the merchant account currency (USD), not the currency of the request. Before
+    // 2026-12-12 it was labelled with the request, falling back to SYP ("3.8 new SYP").
+    const currency = SENA_ACCOUNT_CURRENCY;
     if (zones.length === 0) {
       return [
         {
@@ -238,7 +240,8 @@ export class SenaExpressAdapter implements ShippingProvider {
         : `شركة سينا (Zone ${z.id})`;
       return {
         price,
-        currency,
+        // Sena names the price currency on each zone (2026-12-12); older responses did not.
+        currency: z.currency?.trim() ? z.currency.trim().toUpperCase() : currency,
         effectiveDeliveryType: 'address' as const,
         shippable: true,
         serviceId: `${this.code}:${z.id}`,

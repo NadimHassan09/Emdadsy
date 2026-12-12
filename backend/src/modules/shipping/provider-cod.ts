@@ -85,13 +85,6 @@ export function providerSupportsCodCurrency(
   return verifiedCodCurrencies({ ...identity, providerCode }).includes(cur);
 }
 
-/** Carriers that accept COD only in Syrian pounds (their own unit, see carrier-currency.ts). */
-const SYP_ONLY_COD_CARRIERS = new Set(['SENA_EXPRESS']);
-
-export function collectsCodOnlyInSyp(providerCode: string | null | undefined): boolean {
-  return SYP_ONLY_COD_CARRIERS.has((providerCode ?? '').trim().toUpperCase());
-}
-
 export type CollectionResolution =
   | (CodCollection & { ok: true })
   | { ok: false; reason: string; code: 'unsupported' | 'missing_rate' | 'invalid_amount' };
@@ -138,11 +131,9 @@ export function resolveCollectionForService(input: {
     : orderCurrency;
   // All keeps the order currency. Explicit uses the currency the user selected.
   // Fee currency is not an input and does not choose the target.
-  const chosen: CollectionCurrency = input.mode === 'explicit' ? requested : orderCurrency;
-  // Owner 2026-12-09: EMDAD keeps COD in USD only. A carrier that collects only Syrian pounds (Sena)
-  // is sent the COD converted to its pound with the admin's rate; the converted amount is sent, never
-  // stored as the order's COD.
-  const target: CollectionCurrency = collectsCodOnlyInSyp(input.providerCode) ? 'SYP' : chosen;
+  // Owner 2026-12-12: no carrier is forced to Syrian pounds any more. Sena was (2026-12-09), but its
+  // merchant account currency is USD and it refused the converted SYP COD, so it gets the USD COD.
+  const target: CollectionCurrency = input.mode === 'explicit' ? requested : orderCurrency;
 
   // A carrier collects pounds in its own unit: USD stays USD; pounds become that carrier's pound.
   const unit = carrierSypUnit(input.providerCode);
