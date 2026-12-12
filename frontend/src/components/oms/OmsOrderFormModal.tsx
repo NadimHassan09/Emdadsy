@@ -22,7 +22,7 @@ import {
   type InternationalPhoneValue,
 } from '@ds';
 import { useToast } from '../ToastProvider';
-import { CodKeptNotice, LinesLockedNotice } from './OmsEditNotices';
+import { LinesLockedNotice } from './OmsEditNotices';
 import { OmsStockMoves } from './OmsStockMoves';
 import {
   MSG_CARRIER_NOT_UPDATED_AR,
@@ -42,6 +42,7 @@ import {
 } from '../../../../shared/lib/recipient-contact';
 import { streetForCreate, streetForUpdate } from '../../../../shared/lib/order-street';
 import { tr } from '../../lib/ui-text';
+import { addressAreaChanged } from '../../lib/address-area';
 
 type LineDraft = { productId: string; requestedQuantity: string; unitPrice: string };
 
@@ -86,7 +87,6 @@ export function OmsOrderFormModal({
   const [shippingFee, setShippingFee] = useState('');
   const [currency, setCurrency] = useState('USD');
   const [lines, setLines] = useState<LineDraft[]>([emptyLine()]);
-  const [codAmountInput, setCodAmountInput] = useState('');
   // Owner 2026-12-11: after saving a product change on a picked order, the stock moves stay on screen.
   const [savedMoves, setSavedMoves] = useState<OmsStockInstruction[] | null>(null);
   const [savedOrder, setSavedOrder] = useState<OmsOrderDetail | null>(null);
@@ -132,7 +132,6 @@ export function OmsOrderFormModal({
       setPaymentMethod(initial.paymentMethod ?? '');
       setShippingFee(initial.shippingFee ?? '');
       setCurrency(initial.currency ?? 'USD');
-      setCodAmountInput(initial.codAmount != null ? String(Number(initial.codAmount)) : '');
       setLines(
         initial.lines.length
           ? initial.lines.map((l) => ({
@@ -360,13 +359,7 @@ export function OmsOrderFormModal({
         }));
         if (key(parsed) !== key(before)) lineChange = { lines: parsed };
       }
-      const typedCod = codAmountInput.trim();
-      const initialCod = initial.codAmount != null ? String(Number(initial.codAmount)) : '';
-      const codChange =
-        !linesLocked && paymentMethod === 'COD' && typedCod !== '' && typedCod !== initialCod
-          ? { codAmount: Number(typedCod) }
-          : undefined;
-      if (codChange && !(codChange.codAmount > 0)) throw new Error(tr('The COD amount must be above 0.', 'يجب أن يكون مبلغ الدفع عند الاستلام أكبر من 0.'));
+      // Owner 2026-12-12: no COD field in the edit form; the COD follows the product prices.
       return OmsApi.update(initial.id, {
         recipientName: recipientName.trim() || undefined,
         recipientPhone: recipientPhone.e164 || undefined,
@@ -379,7 +372,7 @@ export function OmsOrderFormModal({
         notes,
         paymentMethod: paymentMethod || undefined,
         shippingFee: shippingFee ? shipAmount : 0,
-        currency,
+        // Owner 2026-12-12: the currency is not edited here (the order keeps its currency).
         // Shipping keys only when their value really changed: a name-only or phone-only edit never
         // trips the shipping lock (the lock itself is unchanged).
         ...shippingKeysForUpdate(initial, {
@@ -389,7 +382,6 @@ export function OmsOrderFormModal({
           lng: deliveryLng,
         }),
         ...lineChange,
-        ...codChange,
       });
     },
     onSuccess: (order) => {
@@ -516,6 +508,10 @@ export function OmsOrderFormModal({
           <CascadingAddressSelector
             value={{ city, district, addressLine1 }}
             onChange={(next) => {
+              if (addressAreaChanged({ city, district, addressLine1 }, next)) {
+                setDeliveryLat('');
+                setDeliveryLng('');
+              }
               setCity(next.city);
               setDistrict(next.district);
               setAddressLine1(next.addressLine1);
@@ -593,14 +589,19 @@ export function OmsOrderFormModal({
             value={shippingFee}
             onChange={(e) => setShippingFee(e.target.value)}
           />
-          <TextField label={tr('Currency', 'العملة')} value={currency} onChange={(e) => setCurrency(e.target.value)} />
-          <div>
-            <div className="mb-1 text-xs font-medium text-text-body">{tr('Subtotal', 'المجموع الفرعي')}</div>
-            <div className="rounded-lg border border-border bg-surface-sunken px-3 py-2 text-sm text-text-strong">
-              {calculatedSubtotal || 0}
-              <span className="ms-2 text-xs text-text-muted">{tr('(lines + shipping)', '(البنود + الشحن)')}</span>
+          {/* Owner 2026-12-12: no Currency or Subtotal in the edit form. */}
+          {mode === 'create' ? (
+            <TextField label={tr('Currency', 'العملة')} value={currency} onChange={(e) => setCurrency(e.target.value)} />
+          ) : null}
+          {mode === 'create' ? (
+            <div>
+              <div className="mb-1 text-xs font-medium text-text-body">{tr('Subtotal', 'المجموع الفرعي')}</div>
+              <div className="rounded-lg border border-border bg-surface-sunken px-3 py-2 text-sm text-text-strong">
+                {calculatedSubtotal || 0}
+                <span className="ms-2 text-xs text-text-muted">{tr('(lines + shipping)', '(البنود + الشحن)')}</span>
+              </div>
             </div>
-          </div>
+          ) : null}
         </div>
 
         <TextField label={tr('Notes', 'ملاحظات')} value={notes} onChange={(e) => setNotes(e.target.value)} />
@@ -620,16 +621,12 @@ export function OmsOrderFormModal({
         ) : null}
 
         {mode === 'edit' && !linesLocked && paymentMethod === 'COD' ? (
-          <div className="space-y-2">
-            {initial?.codAmountManual ? <CodKeptNotice /> : null}
-            <TextField
-              label={tr('COD amount', 'مبلغ الدفع عند الاستلام')}
-              value={codAmountInput}
-              onChange={(e) => setCodAmountInput(e.target.value)}
-              placeholder={String(linesSum || '')}
-            />
-            <p className="text-xs text-text-muted">{tr('Follows the products total. Typing a different amount keeps it when the products change.', 'يتبع إجمالي المنتجات. كتابة مبلغ مختلف تبقيه عند تغيّر المنتجات.')}</p>
-          </div>
+          <p className="text-xs text-text-muted" data-testid="cod-follows-prices">
+            {tr(
+              `COD: ${linesSum || 0} (the products total). To change the COD, change the product prices.`,
+              `الدفع عند الاستلام: ${linesSum || 0} (إجمالي المنتجات). لتغيير المبلغ غيّر أسعار المنتجات.`,
+            )}
+          </p>
         ) : null}
 
         {mode === 'create' || !linesLocked ? (

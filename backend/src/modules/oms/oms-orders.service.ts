@@ -2142,8 +2142,19 @@ export class OmsOrdersService {
         throw new BadRequestException(errorMsg);
       }
       if (resolved.complete) {
-        const userLat = dto.shippingReceiverLat ?? existing.shippingReceiverLat;
-        const userLng = dto.shippingReceiverLng ?? existing.shippingReceiverLng;
+        // Owner 2026-12-12: when the area (governorate, city/region, town) really changes and no new map
+        // pin is sent with it, the old coordinates belong to the old address. They are replaced by the
+        // new area's point (or cleared), never kept: the carrier must not get the old location.
+        const normArea = (v?: string | null) => (v ?? '').trim().toLowerCase();
+        const areaChanged =
+          hasAddressUpdate &&
+          (normArea(resolved.city) !== normArea(existing.city) ||
+            normArea(resolved.district) !== normArea(existing.district) ||
+            normArea(resolved.addressLine1) !== normArea(existing.addressLine1));
+        const pinSent = dto.shippingReceiverLat != null && dto.shippingReceiverLng != null;
+        const keepOld = !areaChanged || pinSent;
+        const userLat = dto.shippingReceiverLat ?? (keepOld ? existing.shippingReceiverLat : null);
+        const userLng = dto.shippingReceiverLng ?? (keepOld ? existing.shippingReceiverLng : null);
         incompletePatch = {
           needsInformation: false,
           city: resolved.city,
@@ -2356,6 +2367,11 @@ export class OmsOrdersService {
     let stockReleased = false as boolean;
     let codKeptManual = false as boolean;
     let stockInstructions: PickedStockInstruction[] = [];
+    // Owner 2026-12-12: a shipping fee changed by staff in the edit form is a manual fee. It is fixed
+    // (like the "Edit shipping fee" action), so the fee engine never writes the old rate back over it.
+    const previousFee = existing.shippingFee ?? new Prisma.Decimal(0);
+    const staffFeeChanged =
+      actorRole !== 'client' && dto.shippingFee != null && !new Prisma.Decimal(dto.shippingFee).equals(previousFee);
     const updated = await withTenantRls(this.prisma, user, async (tx) => {
       const nextPayment = dto.paymentMethod ?? existing.paymentMethod;
       const nextShipping =
@@ -2403,7 +2419,9 @@ export class OmsOrdersService {
           linesChanged,
           typedAmount: dto.codAmount ?? null,
           currentAmount: existing.codAmount?.toString() ?? null,
-          currentManual: existing.codAmountManual === true,
+          // Owner 2026-12-12: staff change the COD by changing the product prices, so a staff product
+          // change always brings the COD back to the products total (no hand-typed COD is kept).
+          currentManual: actorRole !== 'client' && linesChanged ? false : existing.codAmountManual === true,
           linesTotal: linesSum.toString(),
           recalcRequested: dto.paymentMethod !== undefined || dto.shippingFee !== undefined,
         });
@@ -2560,7 +2578,10 @@ export class OmsOrdersService {
         normLoc(existing.addressLine1) !== normLoc(row.addressLine1);
 
       let refreshed = row;
-      if (destinationChanged) {
+      if (staffFeeChanged) {
+        await this.recordEditFormFeeInTx(tx, user, existing, new Prisma.Decimal(dto.shippingFee as number));
+        refreshed = (await tx.omsOrder.findUnique({ where: { id: row.id }, include: ORDER_INCLUDE })) ?? row;
+      } else if (destinationChanged) {
         const isLocked = Boolean(existing.clientShippingRateAppliedAt);
         const rated = await this.shippingFees.syncClientRate(tx, row.id, {
           lock: isLocked,
@@ -4352,6 +4373,77 @@ export class OmsOrdersService {
    * Updates shippingFee, subtotal, and creates an auditable order event.
    * Carrier shipment records, tracking numbers, and actual costs remain untouched.
    */
+  /**
+   * Owner 2026-12-12: the shipping fee typed in the order edit form. Same effect as the "Edit shipping
+   * fee" action: the fee is fixed as a manual fee (so the fee engine keeps it), the outbound copy follows,
+   * an open "missing fee" item is resolved, and the change is audited and shown on the timeline.
+   */
+  private async recordEditFormFeeInTx(
+    tx: Prisma.TransactionClient,
+    user: AuthPrincipal,
+    existing: { id: string; orderNumber: string; companyId: string; outboundOrderId: string | null; shippingFee: Prisma.Decimal | null; clientShippingRateAppliedAt: Date | null; clientShippingRateBreakdown: unknown },
+    newFee: Prisma.Decimal,
+  ) {
+    const reason = 'Changed in the order edit form';
+    const previousFee = existing.shippingFee ?? new Prisma.Decimal(0);
+    const diff = newFee.sub(previousFee);
+    const breakdown =
+      typeof existing.clientShippingRateBreakdown === 'object' && existing.clientShippingRateBreakdown !== null
+        ? (existing.clientShippingRateBreakdown as object)
+        : {};
+    await tx.omsOrder.update({
+      where: { id: existing.id },
+      data: {
+        clientShippingRateAppliedAt: existing.clientShippingRateAppliedAt ?? new Date(),
+        clientShippingRateBreakdown: {
+          ...breakdown,
+          manualOverride: true,
+          adjustedAt: new Date().toISOString(),
+          adjustedByUserId: user.id,
+          adjustmentReason: reason,
+          previousFee: previousFee.toString(),
+          newFee: newFee.toString(),
+          difference: diff.toString(),
+        },
+      },
+    });
+    if (existing.outboundOrderId) {
+      await tx.outboundOrder.update({ where: { id: existing.outboundOrderId }, data: { shippingFee: newFee } });
+    }
+    await recordFinanceAudit(tx, user, {
+      action: FINANCE_AUDIT_ACTIONS.SHIPPING_FEE_ADJUSTED,
+      resourceType: 'oms_order',
+      resourceId: existing.id,
+      companyId: existing.companyId,
+      reason,
+      before: { shippingFee: previousFee.toFixed(2), fixedAt: existing.clientShippingRateAppliedAt?.toISOString() ?? null },
+      after: { shippingFee: newFee.toFixed(2), mode: 'edit_form' },
+    });
+    await resolveOpenMissingValue(tx, {
+      entityType: 'oms_order',
+      entityId: existing.id,
+      field: SHIPPING_FEE_FIELD,
+      value: newFee.toFixed(2),
+      userId: user.id,
+    });
+    await this.events.record(tx, {
+      omsOrderId: existing.id,
+      outboundOrderId: existing.outboundOrderId ?? undefined,
+      companyId: existing.companyId,
+      eventType: 'shipping_fee.adjusted',
+      createdBy: user.id,
+      payload: {
+        orderId: existing.id,
+        orderNumber: existing.orderNumber,
+        previousShippingFee: previousFee.toString(),
+        newShippingFee: newFee.toString(),
+        difference: diff.toString(),
+        reason,
+        mode: 'edit_form',
+      },
+    });
+  }
+
   async adjustShippingFee(
     user: AuthPrincipal,
     id: string,

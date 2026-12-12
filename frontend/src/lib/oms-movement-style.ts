@@ -25,7 +25,10 @@ const NEUTRAL: MovementStyle = { tone: 'slate', icon: 'fa-circle-info' };
 export const MOVEMENT_STYLES: Record<string, MovementStyle> = {
   // Staff built-in labels (in journey order).
   left_main_warehouse: { tone: 'indigo', icon: 'fa-warehouse' },
+  arrived_departure_centre: { tone: 'teal', icon: 'fa-building-flag' },
+  in_transit_between_governorates: { tone: 'blue', icon: 'fa-route' },
   arrived_delivery_city: { tone: 'sky', icon: 'fa-city' },
+  contacted_delivery_agreed: { tone: 'emerald', icon: 'fa-handshake' },
   contacted_no_answer: { tone: 'amber', icon: 'fa-phone-slash' },
   phone_off_message_sent: { tone: 'orange', icon: 'fa-comment-sms' },
   delivery_postponed: { tone: 'yellow', icon: 'fa-calendar-days' },

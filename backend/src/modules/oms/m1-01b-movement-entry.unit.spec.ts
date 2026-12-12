@@ -198,7 +198,7 @@ describe('M1-01b U7 staff movement entry', () => {
     };
     const ofd = await run(OmsOrderStatus.out_for_delivery, 'wh_manager');
     expect(ofd.canAddEntry).toBe(true);
-    expect(ofd.staffLabels).toHaveLength(8);
+    expect(ofd.staffLabels).toHaveLength(11); // owner 2026-12-12: 8 + 3 new built-in steps
     expect((await run(OmsOrderStatus.return_pending_receipt, 'wh_operator')).canAddEntry).toBe(true);
     expect((await run(OmsOrderStatus.ready_to_ship, 'super_admin')).canAddEntry).toBe(false);
     expect((await run(OmsOrderStatus.delivered, 'super_admin')).canAddEntry).toBe(false);

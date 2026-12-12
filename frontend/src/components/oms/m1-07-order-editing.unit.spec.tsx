@@ -117,14 +117,17 @@ describe('M1-07 admin order form', () => {
     expect(screen.getByRole('button', { name: /add line/i })).toBeInTheDocument();
   });
 
-  it('M1-07 A2 warns that a hand-typed COD amount is kept', () => {
+  // Owner 2026-12-12: the edit form has no COD, Currency or Subtotal field. Staff change the COD by
+  // changing the product prices (the server brings the COD back to the products total).
+  it('Owner 2026-12-12 the edit form has no COD amount, Currency or Subtotal field', () => {
     form(order({ codAmountManual: true }));
-    expect(screen.getByTestId('cod-kept-warning')).toHaveTextContent(/typed by hand/i);
-  });
-
-  it('M1-07 A2 shows no warning when the COD follows the products', () => {
-    form(order({ codAmountManual: false }));
+    expect(screen.queryByLabelText(/COD amount/i)).toBeNull();
+    expect(screen.queryByLabelText(/^Currency$/i)).toBeNull();
+    expect(screen.queryByText('Subtotal')).toBeNull();
     expect(screen.queryByTestId('cod-kept-warning')).toBeNull();
+    expect(screen.getByTestId('cod-follows-prices')).toHaveTextContent(/change the product prices/i);
+    // The shipping fee stays editable.
+    expect(screen.getByLabelText(/Shipping fee/i)).toBeInTheDocument();
   });
 });
 

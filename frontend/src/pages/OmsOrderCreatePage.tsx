@@ -34,6 +34,7 @@ import {
   writeListUiCache,
 } from '../../../shared/design-system-next/hooks/listUiCache';
 import { tr } from '../lib/ui-text';
+import { addressAreaChanged } from '../lib/address-area';
 
 type DraftLine = {
   key: string;
@@ -432,6 +433,10 @@ export function OmsOrderCreatePage(): ReactElement {
             <CascadingAddressSelector
               value={{ city, district, addressLine1 }}
               onChange={(next) => {
+                if (addressAreaChanged({ city, district, addressLine1 }, next)) {
+                  setDeliveryLat('');
+                  setDeliveryLng('');
+                }
                 setCity(next.city);
                 setDistrict(next.district);
                 setAddressLine1(next.addressLine1);

@@ -294,4 +294,54 @@ describe('M2-08 optional street — saving orders', () => {
       expectCleanDestination(data.destinationAddress);
     });
   });
+
+  // Owner 2026-12-12: the map pin stayed on the old address after the area was changed in the edit form.
+  describe('owner 2026-12-12 coordinates follow an edited address', () => {
+    const OLD = { shippingReceiverLat: new Prisma.Decimal('35.93'), shippingReceiverLng: new Prisma.Decimal('36.63') };
+    function newAreaPoint() {
+      // The new area's boundary: its centre is the point used when no new pin is sent.
+      (service as any).geo.lookupBoundary.mockResolvedValue({ bbox: { south: 36, north: 37, west: 40, east: 41 } });
+      (service as any).geo.containsPoint.mockReturnValue(true);
+    }
+
+    it('a changed town without a new pin replaces the old coordinates with the new area point', async () => {
+      existing = makeExisting(OLD);
+      newAreaPoint();
+      await service.update('oms-order-1', admin, { city: 'الحسكة', district: 'الحسكة', addressLine1: '16 تشرين' });
+      const data = savedUpdateData();
+      expect(Number(data.shippingReceiverLat)).toBeCloseTo(36.5);
+      expect(Number(data.shippingReceiverLng)).toBeCloseTo(40.5);
+    });
+
+    it('a changed town with a new pin keeps the new pin', async () => {
+      existing = makeExisting(OLD);
+      newAreaPoint();
+      await service.update('oms-order-1', admin, {
+        city: 'الحسكة', district: 'الحسكة', addressLine1: '16 تشرين',
+        shippingReceiverLat: 36.51, shippingReceiverLng: 40.74,
+      } as any);
+      const data = savedUpdateData();
+      expect(Number(data.shippingReceiverLat)).toBe(36.51);
+      expect(Number(data.shippingReceiverLng)).toBe(40.74);
+    });
+
+    it('the same area re-sent (only the street changed) keeps the placed pin', async () => {
+      existing = makeExisting(OLD);
+      newAreaPoint();
+      await service.update('oms-order-1', admin, {
+        city: 'دمشق', district: 'دمشق', addressLine1: 'حي الروضة - دمشق', addressLine2: 'شارع جديد',
+      });
+      const data = savedUpdateData();
+      expect(String(data.shippingReceiverLat)).toBe('35.93');
+      expect(String(data.shippingReceiverLng)).toBe('36.63');
+    });
+
+    it('a changed town that has no known point clears the old coordinates instead of keeping them', async () => {
+      existing = makeExisting(OLD);
+      await service.update('oms-order-1', admin, { city: 'الحسكة', district: 'الحسكة', addressLine1: '16 تشرين' });
+      const data = savedUpdateData();
+      expect(String(data.shippingReceiverLat ?? 'none')).not.toBe('35.93');
+      expect(String(data.shippingReceiverLng ?? 'none')).not.toBe('36.63');
+    });
+  });
 });
