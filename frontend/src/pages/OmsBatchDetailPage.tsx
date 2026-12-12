@@ -1077,6 +1077,14 @@ export function OmsBatchDetailPage() {
           )}
           {rowActions.modals}
           <OmsBulkShippingDetailsModal
+            // Owner 2026-12-11: rows removed in the window (✕) leave the selection too.
+            onRemoveOrders={(ids) =>
+              setSelected((prev) => {
+                const next = new Set(prev);
+                for (const id of ids) next.delete(id);
+                return next;
+              })
+            }
             open={shippingOpen}
             selectedOrders={shippingDetails}
             isArabic={isArabic}

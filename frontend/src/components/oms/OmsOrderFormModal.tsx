@@ -2,7 +2,7 @@ import { useMutation, useQuery } from '@tanstack/react-query';
 import { FormEvent, useEffect, useMemo, useState } from 'react';
 
 import { CompaniesApi } from '../../api/companies';
-import type { CreateOmsOrderInput, OmsOrderDetail, OmsPaymentMethod } from '../../api/oms';
+import type { CreateOmsOrderInput, OmsOrderDetail, OmsPaymentMethod, OmsStockInstruction } from '../../api/oms';
 import { OmsApi } from '../../api/oms';
 import type { Product } from '../../api/products';
 import { ProductsApi } from '../../api/products';
@@ -23,6 +23,7 @@ import {
 } from '@ds';
 import { useToast } from '../ToastProvider';
 import { CodKeptNotice, LinesLockedNotice } from './OmsEditNotices';
+import { OmsStockMoves } from './OmsStockMoves';
 import {
   MSG_CARRIER_NOT_UPDATED_AR,
   MSG_CARRIER_NOT_UPDATED_EN,
@@ -86,6 +87,9 @@ export function OmsOrderFormModal({
   const [currency, setCurrency] = useState('USD');
   const [lines, setLines] = useState<LineDraft[]>([emptyLine()]);
   const [codAmountInput, setCodAmountInput] = useState('');
+  // Owner 2026-12-11: after saving a product change on a picked order, the stock moves stay on screen.
+  const [savedMoves, setSavedMoves] = useState<OmsStockInstruction[] | null>(null);
+  const [savedOrder, setSavedOrder] = useState<OmsOrderDetail | null>(null);
 
   const companies = useQuery({
     queryKey: QK.companies,
@@ -100,6 +104,14 @@ export function OmsOrderFormModal({
     queryFn: () => ProductsApi.list({ companyId: effectiveCompanyId || undefined, limit: 200 }),
     enabled: !!effectiveCompanyId && open,
   });
+
+  // The saved stock moves are cleared only when the window opens again (the page reloads the order after
+  // saving, which must not hide them).
+  useEffect(() => {
+    if (!open) return;
+    setSavedMoves(null);
+    setSavedOrder(null);
+  }, [open]);
 
   useEffect(() => {
     if (!open) return;
@@ -204,6 +216,42 @@ export function OmsOrderFormModal({
     recipientPhoneE164: recipientPhone.e164 || '',
   });
   const carrierWarning = mode === 'edit' && showCarrierNotUpdatedWarning(initial, contactChange);
+
+  // Owner 2026-12-11 (option A): products changed on a picked order → show where to take / put back stock
+  // before saving. Only once picking started (earlier, the warehouse simply re-allocates).
+  const pickedOrder =
+    mode === 'edit' &&
+    !!initial &&
+    !linesLocked &&
+    ['picking', 'packing', 'ready_to_ship'].includes(initial.status);
+  const previewLines = useMemo(
+    () =>
+      lines
+        .filter((l) => l.productId && Number(l.requestedQuantity) > 0)
+        .map((l) => ({ productId: l.productId, requestedQuantity: Number(l.requestedQuantity) })),
+    [lines],
+  );
+  const linesDiffer = useMemo(() => {
+    if (!initial) return false;
+    const k = (rows: Array<{ productId: string; requestedQuantity: number }>) =>
+      rows.map((r) => `${r.productId}|${r.requestedQuantity}`).sort().join(';');
+    return (
+      k(previewLines) !==
+      k(initial.lines.map((l) => ({ productId: l.productId, requestedQuantity: Number(l.requestedQuantity) })))
+    );
+  }, [previewLines, initial]);
+  const [debouncedLines, setDebouncedLines] = useState(previewLines);
+  useEffect(() => {
+    const t = window.setTimeout(() => setDebouncedLines(previewLines), 400);
+    return () => window.clearTimeout(t);
+  }, [previewLines]);
+  const stockPreview = useQuery({
+    queryKey: ['oms-line-stock-preview', initial?.id, debouncedLines],
+    queryFn: () => OmsApi.previewLineStock(initial!.id, debouncedLines),
+    enabled: open && pickedOrder && linesDiffer && debouncedLines.length > 0,
+    retry: false,
+    staleTime: 10_000,
+  });
 
   const saveMut = useMutation({
     mutationFn: async () => {
@@ -351,6 +399,13 @@ export function OmsOrderFormModal({
         toast.push('info', tr('The COD amount was typed by hand, so it was kept. Check it against the new products.', 'أُدخل مبلغ الدفع عند الاستلام يدويًا لذا تم الاحتفاظ به. تحقق منه مقابل المنتجات الجديدة.'));
       }
       onSaved(order);
+      // Owner 2026-12-11: keep the window open on the stock moves the staff must do now.
+      const moves = (order as { stockInstructions?: OmsStockInstruction[] }).stockInstructions ?? [];
+      if (moves.length) {
+        setSavedOrder(order);
+        setSavedMoves(moves);
+        return;
+      }
       onClose();
     },
     onError: (e: Error) => toast.error(e.message),
@@ -390,6 +445,17 @@ export function OmsOrderFormModal({
       title={mode === 'create' ? tr('Create OMS Order', 'إنشاء طلب OMS') : tr('Edit OMS Order', 'تعديل طلب OMS')}
       widthClass="max-w-4xl"
     >
+      {savedMoves ? (
+        <div className="space-y-4" data-testid="oms-saved-stock-moves">
+          <OmsStockMoves instructions={savedMoves} saved />
+          <div className="flex justify-end border-t border-border-subtle pt-4">
+            <Button type="button" onClick={onClose}>
+              {tr('Done', 'تم')}
+              {savedOrder?.orderNumber ? ` · ${savedOrder.orderNumber}` : ''}
+            </Button>
+          </div>
+        </div>
+      ) : (
       <form onSubmit={onSubmit} className="space-y-4">
         {isAdmin ? (
           <Combobox
@@ -621,6 +687,12 @@ export function OmsOrderFormModal({
               variant="secondary"
               onClick={() => setLines((prev) => [...prev, emptyLine()])}
             >{tr('+ Add line', '+ إضافة بند')}</Button>
+            {pickedOrder && linesDiffer && stockPreview.data ? (
+              <OmsStockMoves
+                instructions={stockPreview.data.instructions}
+                shortages={stockPreview.data.shortages}
+              />
+            ) : null}
           </div>
         ) : null}
 
@@ -632,6 +704,7 @@ export function OmsOrderFormModal({
           </Button>
         </div>
       </form>
+      )}
     </Modal>
   );
 }

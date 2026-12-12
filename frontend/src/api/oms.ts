@@ -928,6 +928,24 @@ function saveOmsBlob(data: Blob, filename: string): void {
   URL.revokeObjectURL(url);
 }
 
+/** Owner 2026-12-11: one stock move the staff must do after a product change on a picked order. */
+export type OmsStockInstruction = {
+  action: 'take' | 'put_back';
+  productId: string;
+  sku: string;
+  productName: string;
+  quantity: string;
+  location: string;
+  lot: string | null;
+  expiry: string | null;
+};
+
+export type OmsStockPreview = {
+  picked: boolean;
+  instructions: OmsStockInstruction[];
+  shortages: Array<{ productId: string; sku: string; name: string; missing: string; available: string }>;
+};
+
 export const OmsApi = {
   dashboard(companyId?: string) {
     return api
@@ -1268,7 +1286,17 @@ export const OmsApi = {
 
   update(id: string, input: UpdateOmsOrderInput) {
     return api
-      .patch<OmsOrderDetail & { codKeptManual?: boolean }>(`/oms/orders/${id}`, input)
+      .patch<OmsOrderDetail & { codKeptManual?: boolean; stockInstructions?: OmsStockInstruction[] }>(
+        `/oms/orders/${id}`,
+        input,
+      )
+      .then((r) => r.data);
+  },
+
+  /** Owner 2026-12-11: a product change on a picked order: where to take / put back stock (read only). */
+  previewLineStock(id: string, lines: NonNullable<UpdateOmsOrderInput['lines']>) {
+    return api
+      .post<OmsStockPreview>(`/oms/orders/${id}/lines/stock-preview`, { lines })
       .then((r) => r.data);
   },
 

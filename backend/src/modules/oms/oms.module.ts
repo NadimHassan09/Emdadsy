@@ -15,6 +15,7 @@ import { OmsBulkService } from './oms-bulk.service';
 import { OmsDashboardService } from './oms-dashboard.service';
 import { OmsOrderEventsService } from './oms-order-events.service';
 import { OmsOrdersCsvService } from './oms-orders-csv.service';
+import { OmsPickedLineEditService } from './oms-picked-line-edit.service';
 import { OmsOrdersService } from './oms-orders.service';
 import { OmsOrderDeletionService } from './oms-order-deletion.service';
 import { OmsOutboundSyncService } from './oms-outbound-sync.service';
@@ -50,6 +51,7 @@ import { InventoryModule } from '../inventory/inventory.module';
     OmsOrderEventsService,
     OmsOutboundSyncService,
     OmsOrdersService,
+    OmsPickedLineEditService,
     OmsOrderDeletionService,
     OmsBulkService,
     OmsOrdersCsvService,
