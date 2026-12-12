@@ -90,7 +90,10 @@ const { test, expect } = h;
   test("[PC019.1] Timeline shows detailed statuses (Sila/Babel) in order @blocking @P0", async ({ page }, info) => {
     h.nt("S: docs/testing/04b PC019.1 (Online order detail)", "A2", []);
     const c = await h.begin(page, info, 'client', "/ecommerce-orders/:id", {  });
-    await h.shows(c, [/timeline|history|الجدول الزمني|سجل/i]);
+    // Owner 2026-12-12: the client follows the order in "Order tracking" and "Shipment movement";
+    // the technical Timeline section is removed from the client page.
+    await h.shows(c, [/order tracking|تتبع الطلب/i, /shipment movement|حركة الشحنة/i]);
+    await h.absent(c, /^\s*(Timeline|الجدول الزمني)\s*$/m, 'Owner 2026-12-12: no Timeline section for clients');
     await h.noTechText(c);
   });
 

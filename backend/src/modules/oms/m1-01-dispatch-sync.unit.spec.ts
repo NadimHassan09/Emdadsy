@@ -4,9 +4,11 @@ import { OmsOutboundSyncService } from './oms-outbound-sync.service';
 
 jest.mock('../billing/plan/plan-store', () => ({ fixFeeWhenOutboundLeft: jest.fn().mockResolvedValue(undefined) }));
 jest.mock('../shipping/carrier-cost.store', () => ({ flagMissingCarrierCost: jest.fn().mockResolvedValue(undefined) }));
+jest.mock('../shipping/auto-left-warehouse', () => ({ recordAutoLeftWarehouseInTx: jest.fn().mockResolvedValue('mv-1') }));
 
 import { fixFeeWhenOutboundLeft } from '../billing/plan/plan-store';
 import { flagMissingCarrierCost } from '../shipping/carrier-cost.store';
+import { recordAutoLeftWarehouseInTx } from '../shipping/auto-left-warehouse';
 
 function setup(omsStatus: OmsOrderStatus, outboundStatus: OutboundOrderStatus) {
   const tx = {
@@ -47,6 +49,14 @@ describe('M1-01 (D-127) dispatch goes straight to Out for delivery', () => {
       tx,
       expect.objectContaining({ eventType: 'oms.shipped', payload: expect.objectContaining({ omsStatus: 'out_for_delivery' }) }),
     );
+    // Owner 2026-12-12: leaving the warehouse adds the first movement step once.
+    expect(recordAutoLeftWarehouseInTx).toHaveBeenCalledTimes(1);
+    expect(recordAutoLeftWarehouseInTx).toHaveBeenCalledWith(tx, {
+      omsOrderId: 'oms-1',
+      companyId: 'c1',
+      outboundOrderId: 'out-1',
+      actorId: 'user-1',
+    });
   });
 
   it('a second sync (the order is already out_for_delivery) changes nothing and fixes nothing again', async () => {
@@ -56,6 +66,7 @@ describe('M1-01 (D-127) dispatch goes straight to Out for delivery', () => {
     expect(shippingFees.syncClientRate).not.toHaveBeenCalled();
     expect(flagMissingCarrierCost).not.toHaveBeenCalled();
     expect(events.record).not.toHaveBeenCalled();
+    expect(recordAutoLeftWarehouseInTx).not.toHaveBeenCalled();
   });
 
   it('a leftover legacy shipped row is moved to out_for_delivery without repeating the dispatch side effects', async () => {
@@ -66,6 +77,7 @@ describe('M1-01 (D-127) dispatch goes straight to Out for delivery', () => {
     expect(data.status).toBe(OmsOrderStatus.out_for_delivery);
     expect(data.outForDeliveryAt).toBeUndefined();
     expect(shippingFees.syncClientRate).not.toHaveBeenCalled();
+    expect(recordAutoLeftWarehouseInTx).not.toHaveBeenCalled();
     expect(flagMissingCarrierCost).not.toHaveBeenCalled();
   });
 

@@ -10,6 +10,8 @@ import {
   MSG_CARRIER_AFTER_HANDOVER,
   MSG_LINES_COD_FIXED,
   MSG_LINES_LEFT_WAREHOUSE,
+  MSG_LINES_CARRIER_SHIPMENT,
+  MSG_LINES_PICKING_IN_PROGRESS,
   MSG_LINES_PICKING_STARTED,
   MSG_COD_CARRIER_SHIPMENT,
   carrierChangeDecision,
@@ -212,6 +214,15 @@ describe('M1-07 order editing and carrier change', () => {
       shippingFees: { syncClientRate: jest.fn().mockResolvedValue({ applied: false, reason: 'already_applied' }) },
       emitOms: jest.fn(),
       logger: { log: jest.fn(), warn: jest.fn(), error: jest.fn() },
+      pickedEdit: {
+        applyInTx: jest.fn().mockImplementation(async () => {
+          calls.push('picked-edit');
+          return {
+            changed: true,
+            instructions: [{ action: 'take', productId: 'prod-1', sku: 'SKU-1', productName: 'Widget', quantity: '1', location: 'A-01', lot: null, expiry: null }],
+          };
+        }),
+      },
     });
     // resolveOrder is covered elsewhere; the order is handed back as loaded.
     service.resolveOrder = jest.fn().mockResolvedValue(existing);
@@ -269,18 +280,58 @@ describe('M1-07 order editing and carrier change', () => {
   describe('U3 admin product and quantity edit', () => {
     const newLines = [{ productId: 'prod-1', requestedQuantity: 3 }];
 
-    it('M1-07 U3 refused after picking started, with the exact message and nothing written', async () => {
+    // Owner 2026-12-11: staff may change products after picking (until the shipment is sent), but not
+    // while a pick is in progress. The client rule (MSG_LINES_PICKING_STARTED) is unchanged.
+    it('M1-07 U3 refused while picking is in progress, with the exact message and nothing written', async () => {
       const existing = makeExisting({
         outboundOrder: { id: 'out-1', status: 'picking', pickingStartedAt: new Date(), shippedAt: null, carrierShipments: [] },
       });
       const { service, prisma, allocation } = build(existing);
       await expect(service.update('oms-1', admin, { lines: newLines })).rejects.toMatchObject({
         status: 409,
-        response: { message: MSG_LINES_PICKING_STARTED },
+        response: { message: MSG_LINES_PICKING_IN_PROGRESS },
       });
       expect(MSG_LINES_PICKING_STARTED).toBe('Products and quantities can no longer be changed: picking has started.');
       expect(prisma.$transaction).not.toHaveBeenCalled();
       expect(allocation.releaseAllocation).not.toHaveBeenCalled();
+    });
+
+    it('owner 2026-12-11: an admin may change products of a picked order; the reservation moves, staff get instructions', async () => {
+      const existing = makeExisting({
+        status: OmsOrderStatus.ready_to_ship,
+        outboundOrder: { id: 'out-1', status: 'waiting_for_shipping_method', pickingStartedAt: new Date(), shippedAt: null, carrierShipments: [] },
+      });
+      const { service, calls, allocation } = build(existing);
+      const out = await service.update('oms-1', admin, { lines: newLines });
+      expect(calls).toEqual(['picked-edit']);
+      expect(allocation.releaseAllocation).not.toHaveBeenCalled();
+      expect(out.stockInstructions).toEqual([expect.objectContaining({ action: 'take', location: 'A-01' })]);
+    });
+
+    it('owner 2026-12-11: no product change on a picked order once a carrier shipment was sent', async () => {
+      const existing = makeExisting({
+        status: OmsOrderStatus.ready_to_ship,
+        outboundOrder: { id: 'out-1', status: 'ready_to_ship', pickingStartedAt: new Date(), shippedAt: null, carrierShipments: [] },
+      });
+      const { service, prisma, calls } = build(existing);
+      prisma.carrierShipment.findMany.mockResolvedValue([
+        { status: 'created', supersededAt: null, trackingNumber: 'T1', externalAwb: 'AWB1', providerCode: 'sila' },
+      ]);
+      await expect(service.update('oms-1', admin, { lines: newLines })).rejects.toMatchObject({
+        status: 409,
+        response: { message: MSG_LINES_CARRIER_SHIPMENT },
+      });
+      expect(calls).toEqual([]);
+    });
+
+    it('owner 2026-12-11: a client still may not change products after picking started', async () => {
+      const existing = makeExisting({
+        status: OmsOrderStatus.ready_to_ship,
+        outboundOrder: { id: 'out-1', status: 'waiting_for_shipping_method', pickingStartedAt: new Date(), shippedAt: null, carrierShipments: [] },
+      });
+      const { service, calls } = build(existing);
+      await expect(service.update('oms-1', client, { lines: newLines }, { clientEdit: true })).rejects.toThrow();
+      expect(calls).toEqual([]);
     });
 
     it('M1-07 U3 refused after the order left the warehouse, with the exact message', async () => {

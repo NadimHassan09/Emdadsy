@@ -119,7 +119,7 @@ export function storedRowToEvent(
     color: colorFor(row.normalizedStatus, Boolean(options.shipmentSuperseded)),
     code: staffEntry ? null : code,
     source: row.isCarrierEvent === false ? 'emdad' : 'carrier',
-    sourceKind: staff ? 'staff' : row.sourceType === 'poll' ? 'catchup' : 'carrier',
+    sourceKind: staff ? (row.sourceType === 'system' ? 'auto' : 'staff') : row.sourceType === 'poll' ? 'catchup' : 'carrier',
     entryId: row.id ?? null,
     recordedOnly,
     removable: staffEntry,

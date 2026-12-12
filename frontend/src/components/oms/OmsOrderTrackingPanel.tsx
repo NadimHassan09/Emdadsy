@@ -1,4 +1,6 @@
-import type { ReactElement } from 'react';
+import { useState, type ReactElement } from 'react';
+
+import { SectionCollapseToggle } from './SectionCollapseToggle';
 
 import { timelineActorLabel } from '../../lib/timeline-actor';
 import type { OmsOrderDetail, OmsOrderEvent } from '../../api/oms';
@@ -181,6 +183,9 @@ export function OmsOrderTrackingPanel({ order }: Props): ReactElement {
     MILESTONES.findIndex((m) => m.key === currentKey),
   );
   const isFullyDelivered = order.status === 'delivered' || order.status === 'completed';
+  // Owner 2026-12-12: the timeline is long and technical, so it starts collapsed.
+  const [timelineOpen, setTimelineOpen] = useState(false);
+  const timelineCount = order.timeline?.length ?? 0;
 
   return (
     <section className="overflow-hidden rounded-xl border border-border-subtle bg-surface-card shadow-sm">
@@ -274,10 +279,20 @@ export function OmsOrderTrackingPanel({ order }: Props): ReactElement {
           </div>
         )}
 
-        <div className="mt-5 border-t border-border-subtle pt-4">
-          <h3 className="text-[10px] font-bold uppercase tracking-[0.08em] text-text-muted">{tr('Timeline', 'المخطط الزمني')}</h3>
-          {order.timeline && order.timeline.length > 0 ? (
-            <ol className="mt-2 m-0 list-none space-y-0 p-0">
+        <div className="mt-5 border-t border-border-subtle pt-4" data-testid="order-timeline">
+          <div className="flex items-center justify-between gap-2">
+            <h3 className="text-[10px] font-bold uppercase tracking-[0.08em] text-text-muted">{tr('Timeline', 'المخطط الزمني')}</h3>
+            <SectionCollapseToggle
+              open={timelineOpen}
+              onToggle={() => setTimelineOpen((v) => !v)}
+              count={timelineCount}
+              isArabic={isArabicUi()}
+              controls="order-timeline-body"
+              testId="order-timeline-toggle"
+            />
+          </div>
+          {!timelineOpen ? null : order.timeline && order.timeline.length > 0 ? (
+            <ol id="order-timeline-body" className="mt-2 m-0 list-none space-y-0 p-0">
               {order.timeline.map((ev) => {
                 const isShippingFeeAdjusted = ev.eventType === 'shipping_fee.adjusted';
                 // M1-01 (D-127): a failed attempt is an event on an order that stays Out for delivery.
@@ -364,7 +379,7 @@ export function OmsOrderTrackingPanel({ order }: Props): ReactElement {
               })}
             </ol>
           ) : (
-            <p className="mt-2 text-sm text-text-muted">{tr('No tracking events yet.', 'لا توجد أحداث تتبع بعد.')}</p>
+            <p id="order-timeline-body" className="mt-2 text-sm text-text-muted">{tr('No tracking events yet.', 'لا توجد أحداث تتبع بعد.')}</p>
           )}
         </div>
       </div>

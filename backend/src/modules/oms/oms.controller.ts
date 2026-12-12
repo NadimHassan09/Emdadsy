@@ -421,6 +421,16 @@ export class OmsController {
     return this.traceability.getTraceabilityForOrder(id, user);
   }
 
+  /** Owner 2026-12-11: before saving a product change on a picked order, where to take / put back stock. */
+  @Post('orders/:id/lines/stock-preview')
+  previewLineStock(
+    @CurrentUser() user: AuthPrincipal,
+    @Param('id', ParseUuidLoosePipe) id: string,
+    @Body() dto: UpdateOmsOrderDto,
+  ) {
+    return this.orders.previewPickedLineStock(id, user, dto.lines);
+  }
+
   @Patch('orders/:id')
   update(
     @CurrentUser() user: AuthPrincipal,

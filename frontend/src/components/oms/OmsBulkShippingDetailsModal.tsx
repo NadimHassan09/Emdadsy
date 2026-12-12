@@ -1,5 +1,13 @@
 import { currencyFamily, formatMoney as formatMoneyLib } from '../../lib/money';
-import { isRowWaitingForQuotes, showRatesProgressBar } from '../../lib/bulk-shipping-loading';
+import {
+  activeHiddenFilterCount,
+  canRemoveBulkRow,
+  isManualRow,
+  isRowWaitingForQuotes,
+  ratesNotFetched,
+  rowsNeedingRates,
+  showRatesProgressBar,
+} from '../../lib/bulk-shipping-loading';
 import { useManagedFxSnapshot } from '../../hooks/useManagedFxSnapshot';
 import { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -8,7 +16,8 @@ import { Button } from '../Button';
 import { useToast } from '../ToastProvider';
 import { OutboundApi, type OutboundOrder } from '../../api/outbound';
 import { ShippingApi, type ShippingProviderAdminView, type ShippingRateQuote } from '../../api/shipping';
-import type { OmsOrderListItem } from '../../api/oms';
+import { OmsApi, type OmsOrderDetail, type OmsOrderListItem } from '../../api/oms';
+import { OmsOrderFormModal } from './OmsOrderFormModal';
 import {
   buildCarrierShippingFormFromOrder,
   carrierFormToSavePayload,
@@ -61,6 +70,8 @@ type Props = {
   selectedOrders: OmsOrderListItem[];
   onClose: () => void;
   onSuccess: () => void;
+  /** Owner 2026-12-11: orders removed from the window (✕) leave the page selection too (on close). */
+  onRemoveOrders?: (orderIds: string[]) => void;
   isArabic?: boolean;
 };
 
@@ -128,6 +139,8 @@ type BulkShippingRow = {
   catalog: OrderProductCatalog[];
   /** True only when admin explicitly picked Manual. */
   explicitManual?: boolean;
+  /** Owner 2026-12-11: carrier rates were asked for (they are never fetched on open). */
+  ratesRequested?: boolean;
 };
 
 function applyFiltersAndRecommend(
@@ -184,6 +197,7 @@ export function OmsBulkShippingDetailsModal({
   selectedOrders,
   onClose,
   onSuccess,
+  onRemoveOrders,
   isArabic = isArabicUi(),
 }: Props) {
   // Loads the admin-managed USD/SYP rate into the shared comparison snapshot.
@@ -215,6 +229,17 @@ export function OmsBulkShippingDetailsModal({
   const activeProvidersRef = useRef<ShippingProviderAdminView[]>([]);
   const prevOpenRef = useRef(false);
   const prevOrdersKeyRef = useRef('');
+  // Owner 2026-12-11: removed rows, simpler filters, full order edit from a row.
+  const removedRef = useRef<Set<string>>(new Set());
+  const [showMoreFilters, setShowMoreFilters] = useState(false);
+  const [editOrder, setEditOrder] = useState<OmsOrderDetail | null>(null);
+  const [editLoadingId, setEditLoadingId] = useState<string | null>(null);
+  const closeWindow = () => {
+    const removed = [...removedRef.current];
+    removedRef.current.clear();
+    if (removed.length) onRemoveOrders?.(removed);
+    onClose();
+  };
 
   const providersQuery = useQuery({
     queryKey: ['shipping-providers-list'],
@@ -447,101 +472,25 @@ export function OmsBulkShippingDetailsModal({
     [applyAssignmentFromQuotes],
   );
 
-  useEffect(() => {
-    if (!open) {
-      quotesAbortRef.current?.abort();
-      prevOpenRef.current = false;
-      return;
-    }
-
-    const ordersKey = eligibleOrders.map((o) => o.id).sort().join(',');
-    const wasOpen = prevOpenRef.current;
-    prevOpenRef.current = true;
-
-    // Do not reset rows if the modal was already open and the order IDs have not changed
-    if (wasOpen && prevOrdersKeyRef.current === ordersKey) {
-      return;
-    }
-    prevOrdersKeyRef.current = ordersKey;
-
-    const abortController = new AbortController();
-    quotesAbortRef.current = abortController;
-
-    const initialRows: BulkShippingRow[] = eligibleOrders.map((order) => {
-      const outboundId = order.outboundOrderId ?? order.linkedOutboundOrder?.id ?? '';
-      const existingAwb =
-        order.trackingNumber?.trim() ||
-        order.linkedOutboundOrder?.trackingNumber?.trim() ||
-        null;
-      // Confirmed ONLY when a real AWB already exists — never because shippingMethod defaults to manual.
-      const hasAwb = Boolean(existingAwb);
-      const priorCarrierCode =
-        order.linkedOutboundOrder?.shippingProviderCode ||
-        (order.shippingMethod === 'carrier' ? (order as { shippingProviderCode?: string }).shippingProviderCode : '') ||
-        '';
-      const priorCarrier = priorCarrierCode ? priorCarrierCode.toUpperCase() : '';
-
-      const storedPayer = (order as { shippingPayer?: string }).shippingPayer;
-      const orderPaymentMode = resolvePaymentModeFromPayer(storedPayer);
-      const rowPaymentMode: ShippingPaymentMode =
-        payerFilterRef.current === 'keep' ? orderPaymentMode : payerFilterRef.current;
-      const effectiveCarrier = hasAwb ? priorCarrier || '' : '';
-      const initialPayer = mapPayerForCarrier(rowPaymentMode, effectiveCarrier);
-
-      return {
-        orderId: order.id,
-        outboundOrderId: outboundId,
-        companyId: order.companyId,
-        orderNumber: order.orderNumber,
-        clientName: order.company?.name ?? '—',
-        customerName: order.recipientName ?? '—',
-        customerPhone: order.recipientPhone ?? '—',
-        city: order.city ?? '—',
-        district: '',
-        destinationAddress: order.city ?? '—',
-        total: order.total ? `${order.total} ${order.currency ?? ''}`.trim() : '—',
-        quotesLoading: Boolean(outboundId),
-        quotesError: outboundId
-          ? null
-          : isArabic
-            ? 'لا يوجد طلب مستودع مرتبط'
-            : 'No linked outbound order',
-        allQuotes: [],
-        quotes: [],
-        selectedProviderCode: hasAwb ? priorCarrier || '' : '',
-        selectedServiceId: '',
-        selectedCarrierName: hasAwb ? order.shippingCarrierName || order.carrier || '' : '',
-        assignmentState: hasAwb ? 'CONFIRMED' : 'UNASSIGNED',
-        status: hasAwb ? 'success' : 'pending',
-        awb: existingAwb,
-        sentProviderCode: hasAwb ? priorCarrier : '',
-        sentServiceId: '',
-        paymentMode: rowPaymentMode,
-        selectedPayer: initialPayer,
-        errorMessage: null,
-        explicitManual: false,
-        cartons: [],
-        catalog: [],
-      };
-    });
-
-    setRows(initialRows);
-    setIsSending(false);
-    setIsCompleting(false);
-    setDeliveryFilter('mixed');
-    setCompanyFilter('auto');
-    deliveryFilterRef.current = 'mixed';
-    companyFilterRef.current = 'auto';
-
-    const rowsToFetch = initialRows.filter((row) => Boolean(row.outboundOrderId));
+  /**
+   * Loads the rows' order details and, when `withQuotes`, the carrier rates (owner 2026-12-11: rates
+   * only on demand). Same work as before, split so opening the window never calls the carriers.
+   */
+  const loadRows = async (
+    targetRows: BulkShippingRow[],
+    withQuotes: boolean,
+    abortController: AbortController,
+  ) => {
     // Coalesce identical destination/weight quotes across orders in this modal open.
     const quoteInflight = new Map<string, Promise<BulkCarrierQuote[]>>();
-    const fetchTotal = rowsToFetch.length;
-    setRatesProgress(
-      fetchTotal > 0
-        ? { total: fetchTotal, done: 0, startedAt: Date.now(), providerInFlight: {} }
-        : null,
-    );
+    const fetchTotal = targetRows.length;
+    if (withQuotes && fetchTotal > 0) {
+      setRatesProgress((prev) =>
+        prev
+          ? { ...prev, total: prev.total + fetchTotal }
+          : { total: fetchTotal, done: 0, startedAt: Date.now(), providerInFlight: {} },
+      );
+    }
 
     const bumpProvider = (code: string, name: string, delta: number) => {
       setRatesProgress((prev) => {
@@ -563,10 +512,11 @@ export function OmsBulkShippingDetailsModal({
       });
     };
 
-    void runPool(rowsToFetch, BULK_RATES_FETCH_CONCURRENCY, async (row) => {
+    await runPool(targetRows, BULK_RATES_FETCH_CONCURRENCY, async (row) => {
       if (abortController.signal.aborted) return;
       try {
-        const outbound = await OutboundApi.get(row.outboundOrderId);
+        const outbound =
+          withQuotes && row.outboundOrder ? row.outboundOrder : await OutboundApi.get(row.outboundOrderId);
         if (abortController.signal.aborted) return;
 
         const form = buildCarrierShippingFormFromOrder(outbound);
@@ -597,7 +547,9 @@ export function OmsBulkShippingDetailsModal({
         let allQuotes: BulkCarrierQuote[] = [];
         let addressError: string | null = null;
 
-        if (!governorate) {
+        if (!withQuotes) {
+          // Details only: carrier rates are fetched on demand.
+        } else if (!governorate) {
           addressError = isArabic ? 'العنوان غير مكتمل' : 'Incomplete address';
         } else {
           try {
@@ -739,7 +691,9 @@ export function OmsBulkShippingDetailsModal({
               destinationKey,
               cartons: form.cartons,
               catalog: form.catalog,
+              ratesRequested: withQuotes ? true : r.ratesRequested,
             };
+            if (!withQuotes) return { ...base, quotes: [] };
             if (isLockedAssignmentState(r.assignmentState)) {
               return {
                 ...base,
@@ -783,21 +737,192 @@ export function OmsBulkShippingDetailsModal({
           ),
         );
       } finally {
-        if (!abortController.signal.aborted) markOrderDone();
+        if (withQuotes && !abortController.signal.aborted) markOrderDone();
       }
     });
+  };
+  const loadRowsRef = useRef(loadRows);
+  loadRowsRef.current = loadRows;
+
+  const ratesController = () => {
+    const cur = quotesAbortRef.current;
+    if (cur && !cur.signal.aborted) return cur;
+    const next = new AbortController();
+    quotesAbortRef.current = next;
+    return next;
+  };
+
+  /** "Fetch carrier rates": for every open row, or for one row. */
+  const fetchRatesFor = (targets: BulkShippingRow[]) => {
+    const list = rowsNeedingRates(targets);
+    if (!list.length) return;
+    const ids = new Set(list.map((t) => t.orderId));
+    setRows((prev) =>
+      prev.map((r) =>
+        ids.has(r.orderId) ? { ...r, quotesLoading: true, ratesRequested: true, quotesError: null } : r,
+      ),
+    );
+    void loadRows(list, true, ratesController());
+  };
+
+  const handleRemoveRow = (orderId: string) => {
+    removedRef.current.add(orderId);
+    setRows((prev) => prev.filter((r) => r.orderId !== orderId));
+  };
+
+  const openEditOrder = async (orderId: string) => {
+    setEditLoadingId(orderId);
+    try {
+      setEditOrder(await OmsApi.getOrder(orderId));
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : isArabic ? 'تعذر تحميل الطلب' : 'Could not load the order');
+    } finally {
+      setEditLoadingId(null);
+    }
+  };
+
+  /** After a full edit: show the new contact/total, reload the order details; rates must be fetched again. */
+  const handleOrderEdited = (order: OmsOrderDetail) => {
+    const target = rows.find((r) => r.orderId === order.id);
+    if (!target) return;
+    const keepChoice = isLockedAssignmentState(target.assignmentState) || isManualRow(target);
+    const next: BulkShippingRow = {
+      ...target,
+      customerName: order.recipientName ?? target.customerName,
+      customerPhone: order.recipientPhone ?? target.customerPhone,
+      city: order.city ?? target.city,
+      total: order.total ? `${order.total} ${order.currency ?? ''}`.trim() : target.total,
+      outboundOrder: undefined,
+      quotesLoading: Boolean(target.outboundOrderId),
+      ratesRequested: false,
+      allQuotes: [],
+      quotes: [],
+      ...(keepChoice
+        ? {}
+        : {
+            selectedProviderCode: '',
+            selectedServiceId: '',
+            selectedCarrierName: '',
+            selectedPrice: undefined,
+            selectedCurrency: undefined,
+            quoteFingerprint: null,
+            assignmentState: 'UNASSIGNED' as AssignmentState,
+            status: 'pending' as const,
+          }),
+    };
+    setRows((prev) => prev.map((r) => (r.orderId === order.id ? next : r)));
+    if (next.outboundOrderId) void loadRows([next], false, ratesController());
+    void qc.invalidateQueries({ queryKey: QK.omsOrders });
+  };
+
+  useEffect(() => {
+    if (!open) {
+      quotesAbortRef.current?.abort();
+      prevOpenRef.current = false;
+      return;
+    }
+
+    const ordersKey = eligibleOrders.map((o) => o.id).sort().join(',');
+    const wasOpen = prevOpenRef.current;
+    prevOpenRef.current = true;
+
+    // Do not reset rows if the modal was already open and the order IDs have not changed
+    if (wasOpen && prevOrdersKeyRef.current === ordersKey) {
+      return;
+    }
+    prevOrdersKeyRef.current = ordersKey;
+
+    const abortController = new AbortController();
+    quotesAbortRef.current = abortController;
+
+    const initialRows: BulkShippingRow[] = eligibleOrders.map((order) => {
+      const outboundId = order.outboundOrderId ?? order.linkedOutboundOrder?.id ?? '';
+      const existingAwb =
+        order.trackingNumber?.trim() ||
+        order.linkedOutboundOrder?.trackingNumber?.trim() ||
+        null;
+      // Confirmed ONLY when a real AWB already exists — never because shippingMethod defaults to manual.
+      const hasAwb = Boolean(existingAwb);
+      const priorCarrierCode =
+        order.linkedOutboundOrder?.shippingProviderCode ||
+        (order.shippingMethod === 'carrier' ? (order as { shippingProviderCode?: string }).shippingProviderCode : '') ||
+        '';
+      const priorCarrier = priorCarrierCode ? priorCarrierCode.toUpperCase() : '';
+
+      const storedPayer = (order as { shippingPayer?: string }).shippingPayer;
+      const orderPaymentMode = resolvePaymentModeFromPayer(storedPayer);
+      const rowPaymentMode: ShippingPaymentMode =
+        payerFilterRef.current === 'keep' ? orderPaymentMode : payerFilterRef.current;
+      const effectiveCarrier = hasAwb ? priorCarrier || '' : '';
+      const initialPayer = mapPayerForCarrier(rowPaymentMode, effectiveCarrier);
+
+      return {
+        orderId: order.id,
+        outboundOrderId: outboundId,
+        companyId: order.companyId,
+        orderNumber: order.orderNumber,
+        clientName: order.company?.name ?? '—',
+        customerName: order.recipientName ?? '—',
+        customerPhone: order.recipientPhone ?? '—',
+        city: order.city ?? '—',
+        district: '',
+        destinationAddress: order.city ?? '—',
+        total: order.total ? `${order.total} ${order.currency ?? ''}`.trim() : '—',
+        quotesLoading: Boolean(outboundId),
+        quotesError: outboundId
+          ? null
+          : isArabic
+            ? 'لا يوجد طلب مستودع مرتبط'
+            : 'No linked outbound order',
+        allQuotes: [],
+        quotes: [],
+        selectedProviderCode: hasAwb ? priorCarrier || '' : '',
+        selectedServiceId: '',
+        selectedCarrierName: hasAwb ? order.shippingCarrierName || order.carrier || '' : '',
+        assignmentState: hasAwb ? 'CONFIRMED' : 'UNASSIGNED',
+        status: hasAwb ? 'success' : 'pending',
+        awb: existingAwb,
+        sentProviderCode: hasAwb ? priorCarrier : '',
+        sentServiceId: '',
+        paymentMode: rowPaymentMode,
+        selectedPayer: initialPayer,
+        errorMessage: null,
+        explicitManual: false,
+        cartons: [],
+        catalog: [],
+        ratesRequested: false,
+      };
+    });
+
+    setRows(initialRows);
+    setIsSending(false);
+    setIsCompleting(false);
+    setDeliveryFilter('mixed');
+    setCompanyFilter('auto');
+    deliveryFilterRef.current = 'mixed';
+    companyFilterRef.current = 'auto';
+
+    removedRef.current.clear();
+    setShowMoreFilters(false);
+    // Owner 2026-12-11: only the order details load here (our own server). Carrier rates load when
+    // someone clicks "Fetch carrier rates" (all rows) or the row's own button: 100 manual orders must
+    // not call every carrier.
+    setRatesProgress(null);
+    void loadRowsRef.current(
+      initialRows.filter((row) => Boolean(row.outboundOrderId)),
+      false,
+      abortController,
+    );
 
     return () => {
       abortController.abort();
       setRatesProgress(null);
     };
-  }, [
-    open,
-    eligibleOrders.map((order) => order.id).sort().join(','),
-    activeProviders,
-    isArabic,
-    applyAssignmentFromQuotes,
-  ]);
+    // Only opening and the set of orders restart this: a re-run aborts in-flight loads (its cleanup)
+    // and then returns early, so a dependency like the providers list arriving must not trigger it.
+    // The loader reads providers and filters through refs.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, eligibleOrders.map((order) => order.id).sort().join(',')]);
 
   const softSaveAssignment = async (row: BulkShippingRow) => {
     if (!row.outboundOrderId || !row.selectedProviderCode || row.selectedProviderCode === 'manual') {
@@ -1515,7 +1640,7 @@ export function OmsBulkShippingDetailsModal({
     );
 
     onSuccess();
-    if (completedCount === successful.length) onClose();
+    if (completedCount === successful.length) closeWindow();
   };
 
   const filterOptions: Array<{ value: DeliveryFilter; labelAr: string; labelEn: string }> = [
@@ -1527,130 +1652,170 @@ export function OmsBulkShippingDetailsModal({
   return (
     <Modal
       open={open}
-      onClose={onClose}
+      onClose={closeWindow}
       title={isArabic ? `شحن الطلبات المحددة (${rows.length})` : `Bulk Shipping (${rows.length})`}
       widthClass="max-w-7xl"
     >
       <div className="flex flex-col gap-4 p-6" dir={isArabic ? 'rtl' : 'ltr'}>
-        <div className="flex flex-wrap items-center gap-2 rounded-xl border border-border-subtle bg-surface-sunken p-3">
-          <span className="text-xs font-semibold text-text-strong">
-            {isArabic ? 'نوع التوصيل' : 'Delivery Type'}
-          </span>
-          <div className="flex flex-wrap gap-1.5">
-            {filterOptions.map((opt) => (
-              <button
-                key={opt.value}
-                type="button"
+        {/* Owner 2026-12-11: the important filters stay in view; the rest are behind "More filters". */}
+        <div className="flex flex-col gap-2 rounded-xl border border-border-subtle bg-surface-sunken p-3" data-testid="bulk-ship-filters">
+          <div className="flex flex-wrap items-center gap-2">
+              <span className="text-xs font-semibold text-text-strong">
+                {isArabic ? 'شركة الشحن' : 'Shipping Company'}
+              </span>
+              <select
+                className="rounded-lg border border-border-subtle bg-surface-card px-2 py-1.5 text-xs font-semibold"
+                value={companyFilter}
                 disabled={isSending || isCompleting}
-                onClick={() => handleDeliveryFilterChange(opt.value)}
-                className={`rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors ${
-                  deliveryFilter === opt.value
-                    ? 'border-emerald-500 bg-status-success-bg text-status-success-fg'
-                    : 'border-border-subtle bg-surface-card text-text-muted hover:bg-surface-hover'
-                }`}
+                onChange={(e) => handleCompanyFilterChange(e.target.value)}
               >
-                {isArabic ? opt.labelAr : opt.labelEn}
-              </button>
-            ))}
+                {companyOptions.map((o) => (
+                  <option key={o.value} value={o.value}>
+                    {o.label}
+                  </option>
+                ))}
+              </select>
+              <span className="text-xs font-semibold text-text-strong ms-2">
+                {isArabic ? 'دافع الشحن' : 'Shipping Payer'}
+              </span>
+              <div className="flex flex-wrap gap-1.5">
+                {(
+                  [
+                    { value: 'EMDAD_PAYS', labelAr: 'إمداد تتحمل تكلفة الشحن (افتراضي)', labelEn: 'Emdad Pays (Default)' },
+                    { value: 'RECIPIENT_PAYS', labelAr: 'المستلم يتحمل تكلفة الشحن', labelEn: 'Recipient Pays' },
+                    { value: 'keep', labelAr: 'حسب الطلب المحفوظ', labelEn: 'Per Saved Order' },
+                  ] as const
+                ).map((opt) => (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    disabled={isSending || isCompleting}
+                    onClick={() => handlePayerFilterChange(opt.value)}
+                    className={`rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors ${
+                      payerFilter === opt.value
+                        ? 'border-emerald-500 bg-status-success-bg text-status-success-fg'
+                        : 'border-border-subtle bg-surface-card text-text-muted hover:bg-surface-hover'
+                    }`}
+                  >
+                    {isArabic ? opt.labelAr : opt.labelEn}
+                  </button>
+                ))}
+              </div>
+            <button
+              type="button"
+              data-testid="bulk-ship-more-filters"
+              aria-expanded={showMoreFilters}
+              onClick={() => setShowMoreFilters((v) => !v)}
+              className="ms-auto inline-flex items-center gap-1.5 rounded-lg border border-border-subtle bg-surface-card px-3 py-1.5 text-xs font-semibold text-text-body hover:bg-surface-hover"
+            >
+              <i className={`fa-solid ${showMoreFilters ? 'fa-chevron-up' : 'fa-sliders'} text-[10px]`} />
+              {showMoreFilters
+                ? isArabic ? 'إخفاء الفلاتر الإضافية' : 'Hide more filters'
+                : isArabic ? 'فلاتر إضافية' : 'More filters'}
+              {(() => {
+                const n = activeHiddenFilterCount({ delivery: deliveryFilter, currency: currencyFilter, collection: collectionFilter });
+                return n > 0 ? (
+                  <span className="rounded-full bg-primary px-1.5 text-[10px] text-white">{n}</span>
+                ) : null;
+              })()}
+            </button>
+            <Button
+              variant="secondary"
+              size="sm"
+              data-testid="bulk-ship-fetch-rates"
+              disabled={isSending || isCompleting || rowsNeedingRates(rows).length === 0}
+              onClick={() => fetchRatesFor(rows)}
+              className="gap-1.5"
+            >
+              <i className="fa-solid fa-rotate text-[10px]" />
+              <span>
+                {isArabic
+                  ? `جلب أسعار شركات الشحن (${rowsNeedingRates(rows).length})`
+                  : `Fetch carrier rates (${rowsNeedingRates(rows).length})`}
+              </span>
+            </Button>
           </div>
-          <span className="text-xs font-semibold text-text-strong ms-2">
-            {isArabic ? 'شركة الشحن' : 'Shipping Company'}
-          </span>
-          <select
-            className="rounded-lg border border-border-subtle bg-surface-card px-2 py-1.5 text-xs font-semibold"
-            value={companyFilter}
-            disabled={isSending || isCompleting}
-            onChange={(e) => handleCompanyFilterChange(e.target.value)}
-          >
-            {companyOptions.map((o) => (
-              <option key={o.value} value={o.value}>
-                {o.label}
-              </option>
-            ))}
-          </select>
-          <span className="text-xs font-semibold text-text-strong ms-2">
-            {isArabic ? 'عملة السعر' : 'Rate currency'}
-          </span>
-          <div className="flex flex-wrap gap-1.5">
-            {(
-              [
-                { value: 'all', labelAr: 'الكل', labelEn: 'All' },
-                { value: 'USD', labelAr: 'USD', labelEn: 'USD' },
-                { value: 'SYP', labelAr: 'ليرة جديدة', labelEn: 'New SYP' },
-              ] as const
-            ).map((opt) => (
-              <button
-                key={opt.value}
-                type="button"
-                disabled={isSending || isCompleting}
-                onClick={() => handleCurrencyFilterChange(opt.value)}
-                className={`rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors ${
-                  currencyFilter === opt.value
-                    ? 'border-emerald-500 bg-status-success-bg text-status-success-fg'
-                    : 'border-border-subtle bg-surface-card text-text-muted hover:bg-surface-hover'
-                }`}
-              >
-                {isArabic ? opt.labelAr : opt.labelEn}
-              </button>
-            ))}
-          </div>
-          <span className="text-xs font-semibold text-text-strong ms-2">
-            {isArabic ? 'عملة التحصيل' : 'COD / Collection currency'}
-          </span>
-          <div className="flex flex-wrap gap-1.5">
-            {(
-              [
-                { value: 'all', labelAr: 'الكل', labelEn: 'All' },
-                { value: 'USD', labelAr: 'USD', labelEn: 'USD' },
-                { value: 'SYP', labelAr: 'ليرة جديدة', labelEn: 'New SYP' },
-              ] as const
-            ).map((opt) => (
-              <button
-                key={`cod-${opt.value}`}
-                type="button"
-                disabled={isSending || isCompleting}
-                onClick={() => handleCollectionFilterChange(opt.value)}
-                className={`rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors ${
-                  collectionFilter === opt.value
-                    ? 'border-emerald-500 bg-status-success-bg text-status-success-fg'
-                    : 'border-border-subtle bg-surface-card text-text-muted hover:bg-surface-hover'
-                }`}
-              >
-                {isArabic ? opt.labelAr : opt.labelEn}
-              </button>
-            ))}
-          </div>
-          <span className="text-xs font-semibold text-text-strong ms-2">
-            {isArabic ? 'دافع الشحن' : 'Shipping Payer'}
-          </span>
-          <div className="flex flex-wrap gap-1.5">
-            {(
-              [
-                { value: 'EMDAD_PAYS', labelAr: 'إمداد تتحمل تكلفة الشحن (افتراضي)', labelEn: 'Emdad Pays (Default)' },
-                { value: 'RECIPIENT_PAYS', labelAr: 'المستلم يتحمل تكلفة الشحن', labelEn: 'Recipient Pays' },
-                { value: 'keep', labelAr: 'حسب الطلب المحفوظ', labelEn: 'Per Saved Order' },
-              ] as const
-            ).map((opt) => (
-              <button
-                key={opt.value}
-                type="button"
-                disabled={isSending || isCompleting}
-                onClick={() => handlePayerFilterChange(opt.value)}
-                className={`rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors ${
-                  payerFilter === opt.value
-                    ? 'border-emerald-500 bg-status-success-bg text-status-success-fg'
-                    : 'border-border-subtle bg-surface-card text-text-muted hover:bg-surface-hover'
-                }`}
-              >
-                {isArabic ? opt.labelAr : opt.labelEn}
-              </button>
-            ))}
-          </div>
-          <span className="text-[11px] text-text-muted">
-            {isArabic
-              ? 'التوصية بعد الفلتر · بدون تأكيد تلقائي · Manual يدوي فقط'
-              : 'Recommend after filter · no auto-confirm · Manual is manual-only'}
-          </span>
+          {showMoreFilters ? (
+            <div className="flex flex-wrap items-center gap-2 border-t border-border-subtle pt-2" data-testid="bulk-ship-hidden-filters">
+                  <span className="text-xs font-semibold text-text-strong">
+                    {isArabic ? 'نوع التوصيل' : 'Delivery Type'}
+                  </span>
+                  <div className="flex flex-wrap gap-1.5">
+                    {filterOptions.map((opt) => (
+                      <button
+                        key={opt.value}
+                        type="button"
+                        disabled={isSending || isCompleting}
+                        onClick={() => handleDeliveryFilterChange(opt.value)}
+                        className={`rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors ${
+                          deliveryFilter === opt.value
+                            ? 'border-emerald-500 bg-status-success-bg text-status-success-fg'
+                            : 'border-border-subtle bg-surface-card text-text-muted hover:bg-surface-hover'
+                        }`}
+                      >
+                        {isArabic ? opt.labelAr : opt.labelEn}
+                      </button>
+                    ))}
+                  </div>
+                  <span className="text-xs font-semibold text-text-strong ms-2">
+                    {isArabic ? 'عملة السعر' : 'Rate currency'}
+                  </span>
+                  <div className="flex flex-wrap gap-1.5">
+                    {(
+                      [
+                        { value: 'all', labelAr: 'الكل', labelEn: 'All' },
+                        { value: 'USD', labelAr: 'USD', labelEn: 'USD' },
+                        { value: 'SYP', labelAr: 'ليرة جديدة', labelEn: 'New SYP' },
+                      ] as const
+                    ).map((opt) => (
+                      <button
+                        key={opt.value}
+                        type="button"
+                        disabled={isSending || isCompleting}
+                        onClick={() => handleCurrencyFilterChange(opt.value)}
+                        className={`rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors ${
+                          currencyFilter === opt.value
+                            ? 'border-emerald-500 bg-status-success-bg text-status-success-fg'
+                            : 'border-border-subtle bg-surface-card text-text-muted hover:bg-surface-hover'
+                        }`}
+                      >
+                        {isArabic ? opt.labelAr : opt.labelEn}
+                      </button>
+                    ))}
+                  </div>
+                  <span className="text-xs font-semibold text-text-strong ms-2">
+                    {isArabic ? 'عملة التحصيل' : 'COD / Collection currency'}
+                  </span>
+                  <div className="flex flex-wrap gap-1.5">
+                    {(
+                      [
+                        { value: 'all', labelAr: 'الكل', labelEn: 'All' },
+                        { value: 'USD', labelAr: 'USD', labelEn: 'USD' },
+                        { value: 'SYP', labelAr: 'ليرة جديدة', labelEn: 'New SYP' },
+                      ] as const
+                    ).map((opt) => (
+                      <button
+                        key={`cod-${opt.value}`}
+                        type="button"
+                        disabled={isSending || isCompleting}
+                        onClick={() => handleCollectionFilterChange(opt.value)}
+                        className={`rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors ${
+                          collectionFilter === opt.value
+                            ? 'border-emerald-500 bg-status-success-bg text-status-success-fg'
+                            : 'border-border-subtle bg-surface-card text-text-muted hover:bg-surface-hover'
+                        }`}
+                      >
+                        {isArabic ? opt.labelAr : opt.labelEn}
+                      </button>
+                    ))}
+                  </div>
+                  <span className="text-[11px] text-text-muted">
+                    {isArabic
+                      ? 'التوصية بعد الفلتر · بدون تأكيد تلقائي · Manual يدوي فقط'
+                      : 'Recommend after filter · no auto-confirm · Manual is manual-only'}
+                  </span>
+            </div>
+          ) : null}
         </div>
 
         {ratesProgress && ratesProgress.total > 0 && showRatesProgressBar(companyFilter) && (
@@ -1781,7 +1946,33 @@ export function OmsBulkShippingDetailsModal({
                 return (
                   <tr key={row.orderId} className={`transition-colors ${rowBgClass}`}>
                     <td className="p-3 font-bold text-text-strong whitespace-nowrap align-top">
-                      {row.orderNumber}
+                      <div className="flex flex-col items-start gap-1">
+                        <span>{row.orderNumber}</span>
+                        <div className="flex items-center gap-1">
+                          <button
+                            type="button"
+                            data-testid="bulk-ship-edit-order"
+                            title={isArabic ? 'تعديل الطلب' : 'Edit order'}
+                            disabled={isSending || isSuccess || editLoadingId === row.orderId}
+                            onClick={() => void openEditOrder(row.orderId)}
+                            className="inline-flex items-center gap-1 rounded border border-border-subtle bg-surface-card px-2 py-0.5 text-[11px] font-medium text-brand-600 hover:bg-surface-sunken disabled:opacity-50"
+                          >
+                            <i className={`fa-solid ${editLoadingId === row.orderId ? 'fa-spinner fa-spin' : 'fa-pen'} text-[9px]`} />
+                            <span>{isArabic ? 'تعديل' : 'Edit'}</span>
+                          </button>
+                          <button
+                            type="button"
+                            data-testid="bulk-ship-remove-row"
+                            title={isArabic ? 'إزالة من القائمة' : 'Remove from this list'}
+                            aria-label={isArabic ? `إزالة ${row.orderNumber}` : `Remove ${row.orderNumber}`}
+                            disabled={isSending || !canRemoveBulkRow(row)}
+                            onClick={() => handleRemoveRow(row.orderId)}
+                            className="inline-flex h-6 w-6 items-center justify-center rounded border border-border-subtle bg-surface-card text-[11px] text-status-danger-fg hover:bg-rose-500/10 disabled:opacity-40"
+                          >
+                            <i className="fa-solid fa-xmark" />
+                          </button>
+                        </div>
+                      </div>
                     </td>
                     <td className="p-3 text-text-strong whitespace-nowrap align-top">{row.clientName}</td>
                     <td className="p-3 text-text-strong whitespace-nowrap align-top">{row.customerName}</td>
@@ -1831,14 +2022,42 @@ export function OmsBulkShippingDetailsModal({
                       )}
                     </td>
                     <td className="p-3 align-top">
-                      {isRowWaitingForQuotes(row) ? (
+                      {ratesNotFetched(row) && !locked ? (
+                        // Owner 2026-12-11: no carrier call until someone asks for this row's rates.
+                        <div className="flex flex-wrap items-center gap-2 py-2" data-testid="bulk-ship-rates-not-fetched">
+                          <span className="text-xs text-text-muted">
+                            {row.quotesError ||
+                              (isArabic ? 'لم يتم جلب الأسعار بعد' : 'Rates not fetched yet')}
+                          </span>
+                          <button
+                            type="button"
+                            data-testid="bulk-ship-fetch-row-rates"
+                            disabled={isSending || !row.outboundOrderId}
+                            onClick={() => fetchRatesFor([row])}
+                            className="rounded-full border border-sky-400 bg-sky-50/60 px-3 py-1 text-xs font-semibold text-sky-800 hover:bg-sky-100 disabled:opacity-50 dark:bg-sky-950/40 dark:text-sky-200"
+                          >
+                            {isArabic ? 'جلب الأسعار' : 'Fetch rates'}
+                          </button>
+                          <button
+                            type="button"
+                            data-testid="bulk-ship-manual-no-rates"
+                            disabled={isSending || locked}
+                            onClick={() => handleSelectManual(row.orderId)}
+                            className="rounded-full border border-emerald-400 bg-emerald-50/60 px-3 py-1 text-xs font-semibold text-emerald-800 hover:bg-emerald-100 disabled:opacity-50 dark:bg-emerald-950/40 dark:text-emerald-200"
+                          >
+                            {isArabic ? 'شحن يدوي' : 'Ship manually'}
+                          </button>
+                        </div>
+                      ) : isRowWaitingForQuotes(row) ? (
                         // Owner 2026-12-09: Manual shipping needs no carrier prices, so it can be
                         // chosen at once instead of waiting for the rates of every carrier.
                         <div className="flex flex-wrap items-center gap-3 py-2">
                           <span className="flex items-center gap-2 text-status-info-fg">
                             <i className="fa-solid fa-spinner fa-spin text-sm" />
                             <span className="text-xs font-medium">
-                              {isArabic ? 'جاري جلب الأسعار…' : 'Fetching rates…'}
+                              {row.ratesRequested
+                                ? isArabic ? 'جاري جلب الأسعار…' : 'Fetching rates…'
+                                : isArabic ? 'جاري تحميل الطلب…' : 'Loading order…'}
                             </span>
                           </span>
                           <button
@@ -2154,7 +2373,7 @@ export function OmsBulkShippingDetailsModal({
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-border-subtle">
-          <Button variant="secondary" size="sm" onClick={onClose} disabled={isSending || isCompleting}>
+          <Button variant="secondary" size="sm" onClick={closeWindow} disabled={isSending || isCompleting}>
             {isArabic ? 'إغلاق' : 'Close'}
           </Button>
           <Button
@@ -2190,6 +2409,13 @@ export function OmsBulkShippingDetailsModal({
           isArabic={isArabic}
         />
       )}
+      <OmsOrderFormModal
+        open={Boolean(editOrder)}
+        mode="edit"
+        initial={editOrder}
+        onClose={() => setEditOrder(null)}
+        onSaved={handleOrderEdited}
+      />
     </Modal>
   );
 }

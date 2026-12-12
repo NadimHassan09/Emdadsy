@@ -28,6 +28,11 @@ test.describe('M1-01b movement labels and the carrier switch (browser)', () => {
     await page.goto(`/orders/oms/${order.orderId}`);
     const panel = page.getByRole('region', { name: 'Shipment Movement' });
     await expect(panel).toBeVisible();
+    // Owner 2026-12-12: the dispatch already added "Left the main warehouse" automatically (once).
+    const auto = panel.getByTestId('movement-entry').filter({ hasText: 'Left the main warehouse for the departure centre' });
+    await expect(auto).toHaveCount(1);
+    await expect(auto.getByTestId('movement-source')).toHaveText('Automatic');
+    await expect(panel.getByTestId('movement-entry')).toHaveCount(1);
     await panel.getByTestId('add-movement-entry-button').click();
 
     const dialog = page.getByTestId('add-movement-entry-dialog');
@@ -45,9 +50,10 @@ test.describe('M1-01b movement labels and the carrier switch (browser)', () => {
     await expect(entry.getByTestId('movement-staff-comment')).toContainText('Staff only');
     await expect(entry.getByTestId('movement-staff-comment')).toContainText(COMMENT);
 
-    // The main status did not change, and the log has exactly one entry.
+    // The main status did not change, and the log has the automatic entry plus exactly one staff entry.
     expect((await api<any>(request, 'GET', `/oms/orders/${order.orderId}`)).status).toBe('out_for_delivery');
-    await expect(panel.getByTestId('movement-entry')).toHaveCount(1);
+    await expect(panel.getByTestId('movement-entry')).toHaveCount(2);
+    await expect(panel.getByTestId('movement-entry').filter({ hasText: LABEL_EN })).toHaveCount(1);
   });
 
   test('P2 client: sees the label, not the staff comment and no carrier name', async ({ browser, request }) => {

@@ -1065,18 +1065,7 @@ export function OmsBatchDetailPage() {
                 </span>
               </div>
               <div className="h-4 w-px bg-border-subtle" />
-              {canEditShippingFee && (
-                <button
-                  id="btn-batch-edit-shipping-fee-floating"
-                  type="button"
-                  disabled={!!busy}
-                  onClick={() => setEditShippingFeeOpen(true)}
-                  className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg bg-purple-600 hover:bg-purple-700 active:bg-purple-800 px-4 py-2 text-xs font-bold text-white shadow-sm focus:outline-none focus:ring-2 focus:ring-purple-400/50 transition-all cursor-pointer disabled:opacity-50"
-                >
-                  <i className="fa-solid fa-dollar-sign text-[11px]" aria-hidden="true" />
-                  <span>{isArabic ? 'تعديل رسوم الشحن' : 'Edit Shipping Fee'}</span>
-                </button>
-              )}
+              {/* Owner 2026-12-12: "Edit shipping fee" lives in the bulk toolbar only (it was shown twice). */}
               <button
                 type="button"
                 onClick={() => setSelected(new Set())}
@@ -1088,6 +1077,14 @@ export function OmsBatchDetailPage() {
           )}
           {rowActions.modals}
           <OmsBulkShippingDetailsModal
+            // Owner 2026-12-11: rows removed in the window (✕) leave the selection too.
+            onRemoveOrders={(ids) =>
+              setSelected((prev) => {
+                const next = new Set(prev);
+                for (const id of ids) next.delete(id);
+                return next;
+              })
+            }
             open={shippingOpen}
             selectedOrders={shippingDetails}
             isArabic={isArabic}

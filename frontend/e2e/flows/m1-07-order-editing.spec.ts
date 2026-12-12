@@ -16,7 +16,8 @@ import { ADMIN_URL, CLIENT_URL, loginAdmin, loginClient } from './helpers/ui';
 
 const LEFT_REASON =
   'Products and quantities can no longer be changed: the order left the warehouse. Use the audited COD correction.';
-const PICKING_REASON = 'Products and quantities can no longer be changed: picking has started.';
+/** Option A (owner 2026-12-11): staff may edit a picked order, but never while the pick is running. */
+const PICKING_REASON = 'Products and quantities cannot be changed while picking is in progress. Finish the pick, then edit the order.';
 
 function today(): string {
   return new Date().toISOString().slice(0, 10);

@@ -67,6 +67,9 @@ export interface ClientOmsOrderListItem {
   carrier?: string | null;
   total?: string | null;
   currency?: string | null;
+  /** Owner 2026-12-12: the list shows the COD and EMDAD's shipping fee as separate columns. */
+  codAmount?: string | null;
+  shippingFee?: string | number | null;
   outboundOrderId?: string | null;
   linkedOutboundOrder?: { id: string; orderNumber: string; status: string } | null;
   createdAt: string;

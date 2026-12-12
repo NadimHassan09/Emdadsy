@@ -2,7 +2,6 @@ import type { ReactElement } from 'react';
 
 import { Card, cn } from '@ds';
 
-import { clientTimelineMovementText } from '../lib/client-movement-label';
 import { isClientArabic } from '../lib/client-ui-language';
 import type { ClientOmsOrderDetail, ClientOmsOrderEvent } from '../services/clientOmsOrdersService';
 
@@ -167,9 +166,6 @@ function t(label: string, isArabic: boolean): string {
     'This order was cancelled.': 'تم إلغاء هذا الطلب.',
     Rejected: 'مرفوض',
     Returned: 'مرتجع',
-    'Failed attempt': 'محاولة تسليم فاشلة',
-    'No tracking events yet.': 'لا توجد أحداث تتبع بعد.',
-    Timeline: 'الجدول الزمني',
   };
   return ar[label] ?? label;
 }
@@ -277,31 +273,8 @@ export function ClientOrderTrackingPanel({ order }: Props): ReactElement {
           </div>
         )}
 
-        <div className="mt-5 border-t border-border-subtle pt-4">
-          <h3 className="m-0 text-xs font-semibold text-text-muted">{label('Timeline')}</h3>
-          {order.timeline && order.timeline.length > 0 ? (
-            <ol className="m-0 mt-2 list-none space-y-0 p-0">
-              {order.timeline.map((ev) => (
-                <li
-                  key={ev.id}
-                  className="flex flex-wrap items-baseline justify-between gap-2 border-b border-border-subtle py-3 last:border-b-0"
-                >
-                  <span className="text-sm font-medium text-text-strong">
-                    {/* D-127: a failed attempt shows its label only; the staff comment is internal. */}
-                    {ev.eventType === 'order.failed_attempt'
-                      ? label('Failed attempt')
-                      : clientTimelineMovementText(ev, isArabic) ?? ev.eventType.replace(/\./g, ' ')}
-                  </span>
-                  <time className="text-xs tabular-nums text-text-muted" dateTime={ev.createdAt}>
-                    {new Date(ev.createdAt).toLocaleString()}
-                  </time>
-                </li>
-              ))}
-            </ol>
-          ) : (
-            <p className="mt-2 text-sm text-text-muted">{label('No tracking events yet.')}</p>
-          )}
-        </div>
+        {/* Owner 2026-12-12: no Timeline section for clients (too technical); the steps above and the
+            shipment movement below are what the client follows. */}
       </Card.Body>
     </Card>
   );
