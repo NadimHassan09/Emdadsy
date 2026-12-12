@@ -1,0 +1,140 @@
+// @vitest-environment jsdom
+/** Owner 2026-12-12: order page tuning (movement colours and icons, collapsible timeline, list money columns). */
+import '@testing-library/jest-dom/vitest';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+import { OmsApi, type OmsOrderDetail, type OmsShipmentMovementEvent } from '../../api/oms';
+import { movementSourceLabel } from '../../lib/oms-movement-entry';
+import { MOVEMENT_STYLES, movementStyle } from '../../lib/oms-movement-style';
+import { moneyCell } from '../../lib/order-money-cell';
+import { ToastProvider } from '../ToastProvider';
+import { OmsOrderTrackingPanel } from './OmsOrderTrackingPanel';
+import { OmsShipmentMovementPanel } from './OmsShipmentMovementPanel';
+
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
+
+const read = (rel: string) => readFileSync(resolve(__dirname, rel), 'utf8');
+
+const STAFF_KEYS = [
+  'left_main_warehouse',
+  'arrived_departure_centre',
+  'in_transit_between_governorates',
+  'arrived_delivery_city',
+  'contacted_delivery_agreed',
+  'contacted_no_answer',
+  'phone_off_message_sent',
+  'delivery_postponed',
+  'undeliverable_phone_closed',
+  'returned_customer_refused',
+  'failed_attempt',
+];
+
+function order(partial: Partial<OmsOrderDetail> = {}): OmsOrderDetail {
+  return {
+    id: 'o-1',
+    orderNumber: 'OMS-1',
+    status: 'out_for_delivery',
+    companyId: 'c-1',
+    createdAt: '2026-12-01T10:00:00.000Z',
+    updatedAt: '2026-12-01T10:00:00.000Z',
+    timeline: [
+      { id: 't1', eventType: 'oms.created', createdAt: '2026-12-01T10:00:00.000Z' },
+      { id: 't2', eventType: 'oms.shipped', createdAt: '2026-12-02T10:00:00.000Z' },
+    ],
+    ...partial,
+  } as unknown as OmsOrderDetail;
+}
+
+describe('Owner 2026-12-12 shipment movement: each built-in status has its own colour and icon', () => {
+  it('every staff built-in label has a style, and no two of them look the same', () => {
+    const looks = STAFF_KEYS.map((k) => {
+      expect(MOVEMENT_STYLES[k], k).toBeDefined();
+      return `${movementStyle(k).tone}|${movementStyle(k).icon}`;
+    });
+    expect(new Set(looks).size).toBe(STAFF_KEYS.length);
+    expect(movementStyle('generic_delivered').tone).toBe('emerald');
+    expect(movementStyle('something_new')).toEqual({ tone: 'slate', icon: 'fa-circle-info' });
+    expect(movementStyle(null)).toEqual({ tone: 'slate', icon: 'fa-circle-info' });
+  });
+
+  it('a movement row shows its icon and colour; an automatic entry is tagged Automatic', async () => {
+    const events: OmsShipmentMovementEvent[] = [
+      {
+        timestamp: '2026-12-02T10:00:00.000Z',
+        title: 'x',
+        labelKey: 'left_main_warehouse',
+        labelEn: 'Left the main warehouse for the departure centre',
+        labelAr: 'خرجت من المستودع الرئيسي إلى مركز الانطلاق',
+        source: 'emdad',
+        sourceKind: 'auto',
+        color: 'info',
+        entryId: 'mv-1',
+        removable: true,
+      } as OmsShipmentMovementEvent,
+    ];
+    vi.spyOn(OmsApi, 'getShippingMovement').mockResolvedValue({
+      events,
+      canAddEntry: true,
+      staffLabels: [{ key: 'left_main_warehouse', ar: 'a', en: 'b' }],
+    } as never);
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={qc}>
+        <ToastProvider>
+          <OmsShipmentMovementPanel order={order()} />
+        </ToastProvider>
+      </QueryClientProvider>,
+    );
+    const card = await screen.findByTestId('movement-card');
+    expect(card).toHaveAttribute('data-tone', 'indigo');
+    expect(card.className).toContain('bg-indigo-50');
+    expect(screen.getByTestId('movement-icon').querySelector('i')?.className).toContain('fa-warehouse');
+    expect(screen.getByTestId('movement-source')).toHaveTextContent('Automatic');
+    // Staff may delete the automatic entry like any staff entry.
+    expect(screen.getByTestId('movement-remove')).toBeInTheDocument();
+    expect(movementSourceLabel({ sourceKind: 'auto' } as OmsShipmentMovementEvent, true)).toBe('تلقائي');
+  });
+});
+
+describe('Owner 2026-12-12 the order timeline starts collapsed and the button shows or hides it', () => {
+  it('collapsed by default, then opens and closes', () => {
+    render(<OmsOrderTrackingPanel order={order()} />);
+    const toggle = screen.getByTestId('order-timeline-toggle');
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(toggle).toHaveTextContent('Show (2)');
+    expect(screen.queryByText('oms created')).toBeNull();
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByText('oms created')).toBeInTheDocument();
+    fireEvent.click(toggle);
+    expect(screen.queryByText('oms created')).toBeNull();
+  });
+});
+
+describe('Owner 2026-12-12 OMS orders list: COD, carrier fee and EMDAD shipping fee instead of one Total', () => {
+  it('money cells show 2 decimals and the currency, or a dash', () => {
+    expect(moneyCell('10', 'USD')).toBe('10.00 USD');
+    expect(moneyCell(3.456, 'USD')).toBe('3.46 USD');
+    expect(moneyCell(null, 'USD')).toBe('—');
+    expect(moneyCell('', 'USD')).toBe('—');
+    expect(moneyCell('abc', 'USD')).toBe('—');
+  });
+
+  it('the list has the three columns, no Total column, and no floating "Edit shipping fee" button', () => {
+    const src = read('../../pages/OmsOrdersListPage.tsx');
+    expect(src).toMatch(/key: 'cod'/);
+    expect(src).toMatch(/key: 'carrierFee'/);
+    expect(src).toMatch(/key: 'shippingFee'/);
+    expect(src).not.toContain('row.total ?');
+    expect(src).not.toContain('btn-edit-shipping-fee-floating');
+    expect(src).toContain('btn-edit-shipping-fee-bulk');
+    expect(read('../../pages/OmsBatchDetailPage.tsx')).not.toContain('btn-batch-edit-shipping-fee-floating');
+  });
+});

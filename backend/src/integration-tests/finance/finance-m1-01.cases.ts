@@ -183,6 +183,13 @@ export function m101Cases(prisma: PrismaClient): Case[] {
               const shippedEvents = () =>
                 tx.omsOrderEvent.count({ where: { omsOrderId: f.orderId, eventType: 'oms.shipped' } });
               assert.equal(await shippedEvents(), 1, 'the dispatch event is recorded once');
+              // Owner 2026-12-12: the hand-over adds "Left the main warehouse" once, as a removable system entry.
+              const autoMoves = () =>
+                tx.carrierShipmentEvent.findMany({
+                  where: { omsOrderId: f.orderId, isCarrierEvent: false, normalizedStatus: 'left_main_warehouse' },
+                  select: { eventType: true, sourceType: true },
+                });
+              assert.deepEqual(await autoMoves(), [{ eventType: 'staff_entry', sourceType: 'system' }]);
 
               // A second sync with the same outbound status changes nothing.
               await sync.syncFromOutbound(tx, f.outboundId);
@@ -191,6 +198,7 @@ export function m101Cases(prisma: PrismaClient): Case[] {
               assert.equal(second.outForDeliveryAt?.toISOString(), first.outForDeliveryAt?.toISOString(), 'dispatch time unchanged');
               assert.equal(feeCalls.filter((c) => c.omsOrderId === f.orderId && c.lock).length, 1, 'still fixed once');
               assert.equal(await shippedEvents(), 1);
+              assert.equal((await autoMoves()).length, 1, 'the automatic movement is not repeated');
 
               // The outbound order keeps its own shipped status (finance reads it as "left the warehouse").
               const ob = await tx.outboundOrder.findUniqueOrThrow({ where: { id: f.outboundId } });

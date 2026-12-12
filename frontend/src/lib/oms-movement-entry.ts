@@ -40,6 +40,7 @@ export function movementEventLabel(event: OmsShipmentMovementEvent, isArabic: bo
 /** Where an entry came from, for the small source tag. */
 export function movementSourceLabel(event: OmsShipmentMovementEvent, isArabic: boolean): string {
   const kind = event.sourceKind ?? (event.source === 'emdad' ? 'staff' : 'carrier');
+  if (kind === 'auto') return isArabic ? 'تلقائي' : 'Automatic';
   if (kind === 'staff') return isArabic ? 'موظف' : 'Staff';
   if (kind === 'catchup') return isArabic ? 'مزامنة تعويضية' : 'Catch-up sync';
   return isArabic ? 'شركة الشحن' : 'Carrier';

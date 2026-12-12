@@ -89,7 +89,8 @@ describe('M1-01 C4 the client never shows the failed-attempt comment', () => {
     expect(read('components/ClientShipmentMovementPanel.tsx')).toContain('clientVisibleMovementNotes(event)');
     expect(read('components/ClientShipmentMovementPanel.tsx')).not.toMatch(/\{event\.notes\}/);
     const timeline = read('components/ClientOrderTrackingPanel.tsx');
-    expect(timeline).toContain("ev.eventType === 'order.failed_attempt'");
+    // Owner 2026-12-12: the client order page has no Timeline section any more.
+    expect(timeline).not.toMatch(/order\.timeline\.map|label\('Timeline'\)/);
     expect(timeline).not.toMatch(/ev\.payload|payload\./);
   });
 });

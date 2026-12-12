@@ -101,7 +101,11 @@ describe('M2-02a C1 — the Orders page', () => {
 
   it('the loading skeleton has the same number of columns as the table', () => {
     const src = page();
-    expect(src).toContain('allowBulkActions ? 8 : 7');
+    // Owner 2026-12-12: Total became two columns (COD, Shipping fee).
+    expect(src).toContain('allowBulkActions ? 9 : 8');
+    expect(src).toContain("t('COD')");
+    expect(src).toContain("t('Shipping fee')");
+    expect(src).not.toContain("t('Total')}</th>");
   });
 
   it('never shows a carrier field', () => {
@@ -164,5 +168,19 @@ describe('M2-02a C4 — easy to scan at a glance', () => {
     expect(src).toContain('latestMovementTone(');
     expect(src).toContain('latestMovementRelative(');
     expect(src).toMatch(/tabular-nums/);
+  });
+});
+
+describe('Owner 2026-12-12 — COD and shipping fee cells', () => {
+  it('shows 2 decimals with the currency, or a dash', async () => {
+    const { moneyCell } = await import('./client-order-money');
+    expect(moneyCell('25', 'USD')).toBe('25.00 USD');
+    expect(moneyCell(4.5, 'USD')).toBe('4.50 USD');
+    expect(moneyCell(null, 'USD')).toBe('—');
+    expect(moneyCell(undefined, 'USD')).toBe('—');
+  });
+
+  it('the page never shows the carrier fee (internal)', () => {
+    expect(page()).not.toMatch(/carrierCost|carrierFee/);
   });
 });

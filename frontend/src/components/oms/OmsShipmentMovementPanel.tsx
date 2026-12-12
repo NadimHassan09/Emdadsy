@@ -10,6 +10,7 @@ import {
   movementSourceLabel,
   movementStaffComment,
 } from '../../lib/oms-movement-entry';
+import { MOVEMENT_TONE_CLASSES, movementStyle } from '../../lib/oms-movement-style';
 import { useToast } from '../ToastProvider';
 import { useWmsTranslation } from '../../lib/ui-i18n';
 import { AddMovementEntryModal } from './AddMovementEntryModal';
@@ -100,7 +101,10 @@ function MovementEventRow({
   onRemove?: () => void;
 }): ReactElement {
   const { date, time } = formatEventDateTime(event.timestamp, isArabic);
-  const styling = getCardClasses(event.color);
+  // Owner 2026-12-12: each built-in status has its own colour and icon (by label key).
+  const look = movementStyle(event.labelKey);
+  const tone = MOVEMENT_TONE_CLASSES[look.tone];
+  const styling = event.labelKey ? { card: tone.card, dot: tone.dot } : getCardClasses(event.color);
   const raw = movementRawCarrierText(event);
   const staffComment = movementStaffComment(event);
   const carrierNote = !staffComment && event.notes ? event.notes : null;
@@ -114,9 +118,20 @@ function MovementEventRow({
         <span className="text-[11px] opacity-80">{time}</span>
       </div>
 
-      <div className={`flex-1 rounded-xl border p-3.5 sm:p-4 transition-all shadow-xs ${styling.card}`}>
+      <div
+        className={`flex-1 rounded-xl border p-3.5 sm:p-4 transition-all shadow-xs ${styling.card}`}
+        data-testid="movement-card"
+        data-tone={event.labelKey ? look.tone : event.color ?? 'default'}
+      >
         <div className="flex items-start justify-between gap-3">
-          <div className="space-y-1">
+          <span
+            className={`mt-0.5 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full shadow-xs ${tone.icon}`}
+            aria-hidden="true"
+            data-testid="movement-icon"
+          >
+            <i className={`fa-solid ${look.icon} text-[13px]`} />
+          </span>
+          <div className="min-w-0 flex-1 space-y-1">
             <div className="flex flex-wrap items-center gap-2">
               <p className="text-sm font-semibold leading-snug tracking-tight" data-testid="movement-label">
                 {movementEventLabel(event, isArabic)}

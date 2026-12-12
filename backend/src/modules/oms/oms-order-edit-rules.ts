@@ -69,7 +69,7 @@ export type EditFacts = {
 };
 
 export type EditBlock = {
-  code: 'cancelled' | 'left_warehouse' | 'cod_fixed' | 'picking_started' | 'carrier_shipment';
+  code: 'cancelled' | 'left_warehouse' | 'cod_fixed' | 'picking_started' | 'picking_in_progress' | 'carrier_shipment';
   message: string;
 };
 
@@ -107,6 +107,32 @@ export function lineEditBlock(facts: EditFacts): EditBlock | null {
   if (orderLeftWarehouse(facts)) return { code: 'left_warehouse', message: MSG_LINES_LEFT_WAREHOUSE };
   if (facts.hasCodRecord) return { code: 'cod_fixed', message: MSG_LINES_COD_FIXED };
   if (pickingHasStarted(facts)) return { code: 'picking_started', message: MSG_LINES_PICKING_STARTED };
+  return null;
+}
+
+export const MSG_LINES_PICKING_IN_PROGRESS =
+  'Products and quantities cannot be changed while picking is in progress. Finish the pick, then edit the order.';
+export const MSG_LINES_CARRIER_SHIPMENT =
+  'Products and quantities can no longer be changed: the shipment was already sent to the carrier. Cancel the carrier shipment first.';
+
+/** A pick task is running for the order (its reservations are being picked right now). */
+export function pickingInProgress(facts: EditFacts): boolean {
+  return facts.omsStatus === 'picking' || facts.outboundStatus === 'picking';
+}
+
+/**
+ * Owner 2026-12-11 (bulk shipping full edit): warehouse staff and admins may change products and
+ * quantities until the shipment is sent to a carrier or the order left the warehouse, also after
+ * picking (the picked stock is still reserved; the change moves the reservation, see
+ * picked-line-edit.plan.ts). Not during a running pick, and never once the COD record is fixed.
+ * Clients keep `lineEditBlock`.
+ */
+export function staffLineEditBlock(facts: EditFacts): EditBlock | null {
+  if (OMS_DEAD_STATUSES.has(facts.omsStatus)) return { code: 'cancelled', message: MSG_LINES_CANCELLED };
+  if (orderLeftWarehouse(facts)) return { code: 'left_warehouse', message: MSG_LINES_LEFT_WAREHOUSE };
+  if (facts.hasCodRecord) return { code: 'cod_fixed', message: MSG_LINES_COD_FIXED };
+  if (facts.hasCarrierShipment) return { code: 'carrier_shipment', message: MSG_LINES_CARRIER_SHIPMENT };
+  if (pickingInProgress(facts)) return { code: 'picking_in_progress', message: MSG_LINES_PICKING_IN_PROGRESS };
   return null;
 }
 

@@ -1,5 +1,15 @@
 import { OmsOrderStatus, OmsPaymentMethod, Prisma } from '@prisma/client';
 
+jest.mock('../../common/finance/finance-audit', () => ({
+  ...jest.requireActual('../../common/finance/finance-audit'),
+  recordFinanceAudit: jest.fn().mockResolvedValue(undefined),
+}));
+jest.mock('../finance/missing-values/missing-values.service', () => ({
+  ...jest.requireActual('../finance/missing-values/missing-values.service'),
+  resolveOpenMissingValue: jest.fn().mockResolvedValue(undefined),
+}));
+import { recordFinanceAudit } from '../../common/finance/finance-audit';
+
 import { AuthPrincipal } from '../../common/auth/current-user.types';
 import { ClientOmsOrdersService } from '../client-portal/oms/client-oms-orders.service';
 import {
@@ -10,6 +20,8 @@ import {
   MSG_CARRIER_AFTER_HANDOVER,
   MSG_LINES_COD_FIXED,
   MSG_LINES_LEFT_WAREHOUSE,
+  MSG_LINES_CARRIER_SHIPMENT,
+  MSG_LINES_PICKING_IN_PROGRESS,
   MSG_LINES_PICKING_STARTED,
   MSG_COD_CARRIER_SHIPMENT,
   carrierChangeDecision,
@@ -212,6 +224,15 @@ describe('M1-07 order editing and carrier change', () => {
       shippingFees: { syncClientRate: jest.fn().mockResolvedValue({ applied: false, reason: 'already_applied' }) },
       emitOms: jest.fn(),
       logger: { log: jest.fn(), warn: jest.fn(), error: jest.fn() },
+      pickedEdit: {
+        applyInTx: jest.fn().mockImplementation(async () => {
+          calls.push('picked-edit');
+          return {
+            changed: true,
+            instructions: [{ action: 'take', productId: 'prod-1', sku: 'SKU-1', productName: 'Widget', quantity: '1', location: 'A-01', lot: null, expiry: null }],
+          };
+        }),
+      },
     });
     // resolveOrder is covered elsewhere; the order is handed back as loaded.
     service.resolveOrder = jest.fn().mockResolvedValue(existing);
@@ -269,18 +290,58 @@ describe('M1-07 order editing and carrier change', () => {
   describe('U3 admin product and quantity edit', () => {
     const newLines = [{ productId: 'prod-1', requestedQuantity: 3 }];
 
-    it('M1-07 U3 refused after picking started, with the exact message and nothing written', async () => {
+    // Owner 2026-12-11: staff may change products after picking (until the shipment is sent), but not
+    // while a pick is in progress. The client rule (MSG_LINES_PICKING_STARTED) is unchanged.
+    it('M1-07 U3 refused while picking is in progress, with the exact message and nothing written', async () => {
       const existing = makeExisting({
         outboundOrder: { id: 'out-1', status: 'picking', pickingStartedAt: new Date(), shippedAt: null, carrierShipments: [] },
       });
       const { service, prisma, allocation } = build(existing);
       await expect(service.update('oms-1', admin, { lines: newLines })).rejects.toMatchObject({
         status: 409,
-        response: { message: MSG_LINES_PICKING_STARTED },
+        response: { message: MSG_LINES_PICKING_IN_PROGRESS },
       });
       expect(MSG_LINES_PICKING_STARTED).toBe('Products and quantities can no longer be changed: picking has started.');
       expect(prisma.$transaction).not.toHaveBeenCalled();
       expect(allocation.releaseAllocation).not.toHaveBeenCalled();
+    });
+
+    it('owner 2026-12-11: an admin may change products of a picked order; the reservation moves, staff get instructions', async () => {
+      const existing = makeExisting({
+        status: OmsOrderStatus.ready_to_ship,
+        outboundOrder: { id: 'out-1', status: 'waiting_for_shipping_method', pickingStartedAt: new Date(), shippedAt: null, carrierShipments: [] },
+      });
+      const { service, calls, allocation } = build(existing);
+      const out = await service.update('oms-1', admin, { lines: newLines });
+      expect(calls).toEqual(['picked-edit']);
+      expect(allocation.releaseAllocation).not.toHaveBeenCalled();
+      expect(out.stockInstructions).toEqual([expect.objectContaining({ action: 'take', location: 'A-01' })]);
+    });
+
+    it('owner 2026-12-11: no product change on a picked order once a carrier shipment was sent', async () => {
+      const existing = makeExisting({
+        status: OmsOrderStatus.ready_to_ship,
+        outboundOrder: { id: 'out-1', status: 'ready_to_ship', pickingStartedAt: new Date(), shippedAt: null, carrierShipments: [] },
+      });
+      const { service, prisma, calls } = build(existing);
+      prisma.carrierShipment.findMany.mockResolvedValue([
+        { status: 'created', supersededAt: null, trackingNumber: 'T1', externalAwb: 'AWB1', providerCode: 'sila' },
+      ]);
+      await expect(service.update('oms-1', admin, { lines: newLines })).rejects.toMatchObject({
+        status: 409,
+        response: { message: MSG_LINES_CARRIER_SHIPMENT },
+      });
+      expect(calls).toEqual([]);
+    });
+
+    it('owner 2026-12-11: a client still may not change products after picking started', async () => {
+      const existing = makeExisting({
+        status: OmsOrderStatus.ready_to_ship,
+        outboundOrder: { id: 'out-1', status: 'waiting_for_shipping_method', pickingStartedAt: new Date(), shippedAt: null, carrierShipments: [] },
+      });
+      const { service, calls } = build(existing);
+      await expect(service.update('oms-1', client, { lines: newLines }, { clientEdit: true })).rejects.toThrow();
+      expect(calls).toEqual([]);
     });
 
     it('M1-07 U3 refused after the order left the warehouse, with the exact message', async () => {
@@ -322,7 +383,10 @@ describe('M1-07 order editing and carrier change', () => {
       });
       const { service, txUpdate } = build(existing);
       await service.update('oms-1', admin, { shippingFee: 5 });
-      expect(txUpdate).toHaveBeenCalledTimes(1);
+      // One order write with the new fee; owner 2026-12-12: plus one write that fixes it as a manual fee.
+      expect(txUpdate).toHaveBeenCalledTimes(2);
+      expect(txUpdate.mock.calls[0][0].data.shippingFee.toString()).toBe('5');
+      expect(txUpdate.mock.calls[1][0].data.clientShippingRateBreakdown).toMatchObject({ manualOverride: true, newFee: '5' });
     });
 
     it('M1-07 U3 allowed before picking: the reservation is released then re-made in the same transaction', async () => {
@@ -370,13 +434,42 @@ describe('M1-07 order editing and carrier change', () => {
       expect(result.codKeptManual).toBeUndefined();
     });
 
-    it('M1-07 U4 a hand-typed COD is kept after a line change and the admin is warned', async () => {
+    it('owner 2026-12-12: a staff product change brings an old hand-typed COD back to the products total', async () => {
       const { service, txUpdate } = build(makeExisting({ codAmount: new Prisma.Decimal(777), codAmountManual: true }));
       const result = await service.update('oms-1', admin, { lines: newLines });
       const data = txUpdate.mock.calls[0][0].data;
+      expect(data.codAmount.toString()).toBe('1500');
+      expect(data.codAmountManual).toBe(false);
+      expect(result.codKeptManual).toBeUndefined();
+    });
+
+    it('owner 2026-12-12: a hand-typed COD stays when staff change nothing in the products', async () => {
+      const { service, txUpdate } = build(makeExisting({ codAmount: new Prisma.Decimal(777), codAmountManual: true }));
+      await service.update('oms-1', admin, { notes: 'call first' });
+      const data = txUpdate.mock.calls[0][0].data;
       expect(data.codAmount).toBeUndefined();
-      expect(data.codAmountManual).toBeUndefined();
-      expect(result.codKeptManual).toBe(true);
+    });
+
+    it('owner 2026-12-12: a shipping fee changed in the edit form is kept (fixed as a manual fee, audited, no engine rewrite)', async () => {
+      const { service, tx, txUpdate, events } = build(makeExisting({ shippingFee: new Prisma.Decimal(5) }));
+      await service.update('oms-1', admin, { shippingFee: 9 });
+      expect(txUpdate.mock.calls[0][0].data.shippingFee.toString()).toBe('9');
+      const fixed = txUpdate.mock.calls.map((c: any) => c[0].data).find((d: any) => d.clientShippingRateAppliedAt);
+      expect(fixed).toBeDefined();
+      expect(fixed.clientShippingRateBreakdown).toMatchObject({ manualOverride: true, previousFee: '5', newFee: '9' });
+      expect(service.shippingFees.syncClientRate).not.toHaveBeenCalled();
+      expect(recordFinanceAudit).toHaveBeenCalledWith(tx, admin, expect.objectContaining({ reason: 'Changed in the order edit form' }));
+      expect(events.record).toHaveBeenCalledWith(
+        tx,
+        expect.objectContaining({ eventType: 'shipping_fee.adjusted', payload: expect.objectContaining({ newShippingFee: '9', previousShippingFee: '5' }) }),
+      );
+    });
+
+    it('owner 2026-12-12: the form re-sending the same fee is not a manual change (the fee engine runs as before)', async () => {
+      const { service, txUpdate } = build(makeExisting({ shippingFee: new Prisma.Decimal(5), clientShippingRateAppliedAt: null }));
+      await service.update('oms-1', admin, { shippingFee: 5, notes: 'x' });
+      expect(txUpdate.mock.calls.some((c: any) => c[0].data.clientShippingRateAppliedAt)).toBe(false);
+      expect(service.shippingFees.syncClientRate).toHaveBeenCalled();
     });
 
     it('M1-07 U4 typing the COD amount marks it manual', async () => {

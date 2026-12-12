@@ -3,7 +3,8 @@
  *   D1 admin quantity change before picking: the reservation is released and re-made in one transaction
  *      (reserved = new quantity, available stock consistent), COD = new total, no COD record, no fee fixed.
  *   D2 stock short: 409 with the product name, and nothing changed (the old reservation stays).
- *   D3 a hand-typed COD amount is kept after a line change, and the warning is returned.
+ *   D3 owner 2026-12-12: staff change the COD through the product prices: a staff product change brings an
+ *      old hand-typed COD back to the products total. A shipping fee typed in the edit form is kept.
  *   D4 after dispatch the edit is refused; order, reservation, COD and fees are unchanged.
  *   D5 carrier change before handover leaves exactly one active carrier shipment; after handover it is
  *      refused with the reason and still one.
@@ -36,6 +37,8 @@ import { FINANCE_TEST_COMPANY_ID, seedAdminId } from './finance-fixtures';
 type Case = { name: string; run: () => Promise<void> };
 
 const PICKING_MSG = 'Products and quantities can no longer be changed: picking has started.';
+/** Option A (owner 2026-12-11): staff may edit a picked order, but never while the pick is running. */
+const STAFF_PICKING_MSG = 'Products and quantities cannot be changed while picking is in progress.';
 const LEFT_MSG =
   'Products and quantities can no longer be changed: the order left the warehouse. Use the audited COD correction.';
 const CARRIER_MSG = 'The carrier already has the parcel and cannot cancel it. Use the return flow.';
@@ -366,26 +369,56 @@ export function m107Cases(prisma: PrismaClient): Case[] {
       },
     },
     {
-      name: 'M1-07 D3 a hand-typed COD amount is kept after a line change and the warning is returned',
+      name: 'M1-07 D3 (owner 2026-12-12) a staff product change brings a hand-typed COD back to the products total',
       run: async () => {
         const f = await createOrder({ omsStatus: 'processing', outbound: 'allocated', qty: 2, onHand: 10 });
         try {
           const admin = await staff();
-          // Typing the COD amount marks it as typed by hand.
+          // An older hand-typed COD (the API still accepts it) is marked as typed by hand.
           await orders.update(f.orderId, admin, { codAmount: 12 });
           const typed = await orderRow(f);
           assert.equal(typed.codAmount?.toString(), '12');
           assert.equal(typed.codAmountManual, true);
 
           const result = await orders.update(f.orderId, admin, { lines: [{ productId: f.productId, requestedQuantity: 4 }] });
-          assert.equal((result as { codKeptManual?: boolean }).codKeptManual, true, 'the admin is warned');
+          assert.equal((result as { codKeptManual?: boolean }).codKeptManual, undefined, 'no kept-COD warning any more');
           const after = await orderRow(f);
-          assert.equal(after.codAmount?.toString(), '12', 'the typed COD amount is kept');
-          assert.equal(after.codAmountManual, true);
+          assert.equal(after.codAmount?.toString(), '14', 'the COD follows the products (4 x 3.50)');
+          assert.equal(after.codAmountManual, false);
           assert.equal(after.lines[0].requestedQuantity.toString(), '4');
           assert.equal(after.subtotal?.toString(), '14', 'the subtotal still follows the lines (4 x 3.50)');
           assert.equal(await activeReserved(f), 4, 'the reservation still follows the lines');
           assert.equal(await prisma.codRecord.count({ where: { omsOrderId: f.orderId } }), 0);
+        } finally {
+          await f.cleanup();
+        }
+      },
+    },
+    {
+      name: 'M1-07 D3b (owner 2026-12-12) a shipping fee typed in the edit form is saved and kept on the next edit',
+      run: async () => {
+        const f = await createOrder({ omsStatus: 'processing', outbound: 'allocated', qty: 2, onHand: 10 });
+        try {
+          const admin = await staff();
+          // The edit form sends the whole form: the fee together with the other fields.
+          await orders.update(f.orderId, admin, { shippingFee: 9.5, notes: 'fee from the edit form', paymentMethod: 'COD' });
+          const saved = await orderRow(f);
+          assert.equal(saved.shippingFee?.toString(), '9.5', 'the typed fee is saved');
+          assert.notEqual(saved.clientShippingRateAppliedAt, null, 'the typed fee is fixed, so the fee engine keeps it');
+          assert.equal((saved.clientShippingRateBreakdown as { manualOverride?: boolean }).manualOverride, true);
+          const adjusted = await prisma.omsOrderEvent.count({ where: { omsOrderId: f.orderId, eventType: 'shipping_fee.adjusted' } });
+          assert.equal(adjusted, 1, 'the change is on the timeline');
+
+          // A later edit of something else (the form re-sends the same fee) keeps it.
+          await orders.update(f.orderId, admin, { shippingFee: 9.5, notes: 'second edit', lines: [{ productId: f.productId, requestedQuantity: 3 }] });
+          const later = await orderRow(f);
+          assert.equal(later.shippingFee?.toString(), '9.5', 'still the typed fee');
+          assert.equal(later.codAmount?.toString(), '10.5', 'the COD follows the products (3 x 3.50)');
+          assert.equal(
+            await prisma.omsOrderEvent.count({ where: { omsOrderId: f.orderId, eventType: 'shipping_fee.adjusted' } }),
+            1,
+            'an unchanged fee is not logged again',
+          );
         } finally {
           await f.cleanup();
         }
@@ -417,7 +450,7 @@ export function m107Cases(prisma: PrismaClient): Case[] {
           const beforePicking = await snapshot(picking);
           await expect409(
             () => orders.update(picking.orderId, admin, { lines: [{ productId: picking.productId, requestedQuantity: 5 }] }),
-            PICKING_MSG,
+            STAFF_PICKING_MSG,
           );
           assert.deepEqual(await snapshot(picking), beforePicking, 'nothing changed after picking started');
           assert.equal(await activeReserved(picking), 2);

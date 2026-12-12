@@ -58,7 +58,7 @@ function data(partial: Partial<OmsCarrierEvents> = {}, updates: Partial<OmsCarri
   };
 }
 
-function renderPanel(d: OmsCarrierEvents) {
+function renderPanel(d: OmsCarrierEvents, opts: { expand?: boolean } = { expand: true }) {
   vi.spyOn(OmsApi, 'carrierEvents').mockResolvedValue(d);
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
@@ -68,6 +68,8 @@ function renderPanel(d: OmsCarrierEvents) {
       </ToastProvider>
     </QueryClientProvider>,
   );
+  // Owner 2026-12-12: the event list starts collapsed; open it to check the rows.
+  if (opts.expand) fireEvent.click(screen.getByTestId('carrier-events-toggle'));
 }
 
 describe('Milestone 6 admin carrier events', () => {
@@ -143,6 +145,20 @@ describe('Milestone 6 admin carrier events', () => {
     await screen.findAllByTestId('carrier-event-row');
     expect(screen.queryByTestId('carrier-updates-toggle')).toBeNull();
     expect(screen.queryByTestId('carrier-event-review')).toBeNull();
+  });
+
+  it('Owner 2026-12-12 the event list starts collapsed, the warnings stay visible, and the toggle shows and hides it', async () => {
+    renderPanel(data({ openFlags: 1 }), { expand: false });
+    const toggle = screen.getByTestId('carrier-events-toggle');
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(await screen.findByTestId('carrier-flags-banner')).toBeInTheDocument();
+    await waitFor(() => expect(toggle).toHaveTextContent('Show (1)'));
+    expect(screen.queryByTestId('carrier-event-row')).toBeNull();
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    expect(await screen.findAllByTestId('carrier-event-row')).toHaveLength(1);
+    fireEvent.click(toggle);
+    expect(screen.queryByTestId('carrier-event-row')).toBeNull();
   });
 
   it('FIN-0199 the admin order page shows the carrier events panel', () => {

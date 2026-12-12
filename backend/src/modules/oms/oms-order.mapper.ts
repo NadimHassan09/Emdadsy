@@ -236,6 +236,10 @@ export function serializeOmsOrderListItem(order: OmsOrderWithRelations) {
     total: computeTotal(order),
     currency: order.currency,
     shippingFee: dec(order.shippingFee),
+    /** Owner 2026-12-12: the list shows COD, the carrier fee and our shipping fee apart (not one total). */
+    codAmount: dec(order.codAmount),
+    /** Admin-only: what EMDAD pays the carrier in USD (the one effective-cost rule). Removed for clients. */
+    carrierCostUsd: activeShipment ? effectiveCarrierCost(activeShipment).usd : null,
     outboundOrderId: order.outboundOrderId,
     trackingNumber: liveTracking,
     needsInformation: order.needsInformation,

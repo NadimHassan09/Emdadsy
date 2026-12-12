@@ -217,6 +217,14 @@ describe('M2-02a B — latest movement in the client list', () => {
     expect(JSON.stringify(item)).not.toContain('hub Aleppo');
   });
 
+  it('Owner 2026-12-12: the client row has COD and our shipping fee but never the carrier cost', async () => {
+    const item = await listOne(rawOrder(withCarrier(null as never)));
+    expect(item).not.toHaveProperty('carrierCostUsd');
+    expect(JSON.stringify(item)).not.toMatch(/carrierCost|shippingCost/);
+    expect(item).toHaveProperty('codAmount');
+    expect(item).toHaveProperty('shippingFee');
+  });
+
   it('B2: an event with only a status code gives the code (translated on screen)', async () => {
     const item = await listOne(
       rawOrder(

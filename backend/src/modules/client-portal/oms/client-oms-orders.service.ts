@@ -46,6 +46,8 @@ function stripClientCarrierCosts<T extends Record<string, unknown>>(order: T): T
     lastCarrierEvent?: unknown;
   };
   delete next.lastCarrierEvent;
+  // Owner 2026-12-12: the carrier fee is internal (clients never learn an outside carrier is used).
+  delete (next as Record<string, unknown>).carrierCostUsd;
   delete next.clientShippingRateBreakdown;
   delete next.clientShippingRateGroupId;
   delete next.carrier;

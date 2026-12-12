@@ -1,3 +1,4 @@
+import { recordAutoLeftWarehouseInTx } from '../shipping/auto-left-warehouse';
 import {
   BadRequestException,
   ForbiddenException,
@@ -72,9 +73,13 @@ import {
   contactEditBlock,
   detailsEditBlock,
   lineEditBlock,
+  MSG_LINES_PICKING_STARTED,
+  pickingHasStarted,
   resolveCodAmountAfterEdit,
+  staffLineEditBlock,
   type EditFacts,
 } from './oms-order-edit-rules';
+import { OmsPickedLineEditService, PickedStockInstruction } from './oms-picked-line-edit.service';
 import { ListOmsOrdersQueryDto } from './dto/list-oms-orders-query.dto';
 import { appendOmsOrderFieldFilters } from './oms-orders-list-filters.util';
 import { buildOmsOrderDateWhere } from './oms-order-status-filter.util';
@@ -396,6 +401,8 @@ export class OmsOrdersService {
     private readonly cancellation?: OmsCancellationService,
     @Optional()
     private readonly notifications?: NotificationsService,
+    @Optional()
+    private readonly pickedEdit?: OmsPickedLineEditService,
   ) {}
 
   async assertBillingAllowed(companyId: string): Promise<void> {
@@ -1698,7 +1705,7 @@ export class OmsOrdersService {
       revertCancelToStatus,
       canRevertCancel: mayRevert,
       editedByClient: isEditedByClient(order.status, timeline),
-      editRules: this.editRulesFor(order, hasCodRecord),
+      editRules: this.editRulesFor(order, hasCodRecord, resolveOmsActorRole(user.role) !== 'client'),
       timeline,
       reservations: reservations.map((r) => ({
         ...r,
@@ -1969,9 +1976,16 @@ export class OmsOrdersService {
         where: { omsOrderId: existing.id },
         select: { id: true },
       }));
+      // Owner 2026-12-11: staff may change products after picking, until the shipment is sent.
       const block =
         dto.lines !== undefined
-          ? lineEditBlock({ ...editFacts, hasCodRecord })
+          ? actorRole === 'client'
+            ? lineEditBlock({ ...editFacts, hasCodRecord })
+            : staffLineEditBlock({
+                ...editFacts,
+                hasCodRecord,
+                hasCarrierShipment: await this.hasSentCarrierShipment(existing.outboundOrderId),
+              })
           : codAmountEditBlock({ ...editFacts, hasCodRecord });
       if (block) throw new InvalidStateException(block.message);
       if (dto.codAmount !== undefined) {
@@ -2128,8 +2142,19 @@ export class OmsOrdersService {
         throw new BadRequestException(errorMsg);
       }
       if (resolved.complete) {
-        const userLat = dto.shippingReceiverLat ?? existing.shippingReceiverLat;
-        const userLng = dto.shippingReceiverLng ?? existing.shippingReceiverLng;
+        // Owner 2026-12-12: when the area (governorate, city/region, town) really changes and no new map
+        // pin is sent with it, the old coordinates belong to the old address. They are replaced by the
+        // new area's point (or cleared), never kept: the carrier must not get the old location.
+        const normArea = (v?: string | null) => (v ?? '').trim().toLowerCase();
+        const areaChanged =
+          hasAddressUpdate &&
+          (normArea(resolved.city) !== normArea(existing.city) ||
+            normArea(resolved.district) !== normArea(existing.district) ||
+            normArea(resolved.addressLine1) !== normArea(existing.addressLine1));
+        const pinSent = dto.shippingReceiverLat != null && dto.shippingReceiverLng != null;
+        const keepOld = !areaChanged || pinSent;
+        const userLat = dto.shippingReceiverLat ?? (keepOld ? existing.shippingReceiverLat : null);
+        const userLng = dto.shippingReceiverLng ?? (keepOld ? existing.shippingReceiverLng : null);
         incompletePatch = {
           needsInformation: false,
           city: resolved.city,
@@ -2341,6 +2366,12 @@ export class OmsOrdersService {
 
     let stockReleased = false as boolean;
     let codKeptManual = false as boolean;
+    let stockInstructions: PickedStockInstruction[] = [];
+    // Owner 2026-12-12: a shipping fee changed by staff in the edit form is a manual fee. It is fixed
+    // (like the "Edit shipping fee" action), so the fee engine never writes the old rate back over it.
+    const previousFee = existing.shippingFee ?? new Prisma.Decimal(0);
+    const staffFeeChanged =
+      actorRole !== 'client' && dto.shippingFee != null && !new Prisma.Decimal(dto.shippingFee).equals(previousFee);
     const updated = await withTenantRls(this.prisma, user, async (tx) => {
       const nextPayment = dto.paymentMethod ?? existing.paymentMethod;
       const nextShipping =
@@ -2352,7 +2383,14 @@ export class OmsOrdersService {
       // checked again on fresh facts, the old reservation is released and the new one made. A stock
       // shortage throws (409, product names) and rolls everything back, so nothing changes.
       if (plannedLines) {
-        stockReleased = await this.replaceLinesInTx(tx, existing, plannedLines, user);
+        if (actorRole !== 'client' && existing.outboundOrderId && pickingHasStarted(editFacts)) {
+          // Owner 2026-12-11 (option A): the order was picked; move its reservation and tell the staff.
+          const res = await this.replacePickedLinesInTx(tx, existing, plannedLines);
+          stockReleased = res.changed;
+          stockInstructions = res.instructions;
+        } else {
+          stockReleased = await this.replaceLinesInTx(tx, existing, plannedLines, user);
+        }
       }
 
       const linesSum = plannedLines
@@ -2381,7 +2419,9 @@ export class OmsOrdersService {
           linesChanged,
           typedAmount: dto.codAmount ?? null,
           currentAmount: existing.codAmount?.toString() ?? null,
-          currentManual: existing.codAmountManual === true,
+          // Owner 2026-12-12: staff change the COD by changing the product prices, so a staff product
+          // change always brings the COD back to the products total (no hand-typed COD is kept).
+          currentManual: actorRole !== 'client' && linesChanged ? false : existing.codAmountManual === true,
           linesTotal: linesSum.toString(),
           recalcRequested: dto.paymentMethod !== undefined || dto.shippingFee !== undefined,
         });
@@ -2538,7 +2578,10 @@ export class OmsOrdersService {
         normLoc(existing.addressLine1) !== normLoc(row.addressLine1);
 
       let refreshed = row;
-      if (destinationChanged) {
+      if (staffFeeChanged) {
+        await this.recordEditFormFeeInTx(tx, user, existing, new Prisma.Decimal(dto.shippingFee as number));
+        refreshed = (await tx.omsOrder.findUnique({ where: { id: row.id }, include: ORDER_INCLUDE })) ?? row;
+      } else if (destinationChanged) {
         const isLocked = Boolean(existing.clientShippingRateAppliedAt);
         const rated = await this.shippingFees.syncClientRate(tx, row.id, {
           lock: isLocked,
@@ -2641,6 +2684,7 @@ export class OmsOrdersService {
                   quantity: l.qty.toString(),
                 })),
                 reservationRemade: stockReleased,
+                ...(stockInstructions.length ? { stockInstructions } : {}),
               }
             : {}),
           ...(codKeptManual ? { codKeptManual: true } : {}),
@@ -2671,7 +2715,12 @@ export class OmsOrdersService {
     }
     const serialized = serializeOmsOrder(updated);
     // D-131.2: the admin is warned when a hand-typed COD amount was kept after a product change.
-    return codKeptManual ? { ...serialized, codKeptManual: true } : serialized;
+    return {
+      ...serialized,
+      ...(codKeptManual ? { codKeptManual: true } : {}),
+      // Owner 2026-12-11: where to take extra units from / put returned units back to.
+      ...(stockInstructions.length ? { stockInstructions } : {}),
+    };
   }
 
   /**
@@ -3623,12 +3672,19 @@ export class OmsOrdersService {
       } | null;
     },
     hasCodRecord: boolean,
+    staff = false,
   ) {
     const facts = { ...this.editFactsFor(order), hasCodRecord };
     const details = detailsEditBlock(facts);
-    const lines = lineEditBlock(facts);
-    const contact = contactEditBlock(facts);
     const shipment = pickActiveCarrierShipment(order.outboundOrder?.carrierShipments ?? []);
+    // Owner 2026-12-11: staff may change products until the shipment is sent to a carrier.
+    const lines = staff
+      ? staffLineEditBlock({
+          ...facts,
+          hasCarrierShipment: !!shipment && String(shipment.providerCode ?? '').toLowerCase() !== 'manual',
+        })
+      : lineEditBlock(facts);
+    const contact = contactEditBlock(facts);
     const carrier = carrierChangeDecision(
       facts,
       shipment
@@ -3901,6 +3957,118 @@ export class OmsOrdersService {
     );
   }
 
+  /** OMS lines: a product that stays keeps its line (and its traceability links). */
+  private async writeOmsLinesInTx(
+    tx: Prisma.TransactionClient,
+    existing: { id: string; lines: Array<{ id: string; productId: string }> },
+    planned: PlannedEditLine[],
+  ): Promise<void> {
+    const keep = new Set(planned.map((p) => p.productId));
+    const removeIds = existing.lines.filter((l) => !keep.has(l.productId)).map((l) => l.id);
+    if (removeIds.length) await tx.omsOrderLine.deleteMany({ where: { id: { in: removeIds } } });
+    const omsByProduct = new Map(existing.lines.map((l) => [l.productId, l]));
+    let lineNumber = 0;
+    for (const p of planned) {
+      lineNumber += 1;
+      const data = {
+        requestedQuantity: p.qty,
+        unitPrice: p.unitPrice,
+        lineTotal: p.lineTotal,
+        discountAmount: p.discount,
+        specificLotId: p.specificLotId,
+        lineNumber,
+      };
+      const cur = omsByProduct.get(p.productId);
+      if (cur) {
+        await tx.omsOrderLine.update({ where: { id: cur.id }, data });
+      } else {
+        await tx.omsOrderLine.create({
+          data: { omsOrderId: existing.id, productId: p.productId, ...data },
+        });
+      }
+    }
+  }
+
+  /** A shipment was sent to a real carrier (not own-driver / manual) for this outbound order. */
+  private async hasSentCarrierShipment(outboundOrderId: string | null): Promise<boolean> {
+    if (!outboundOrderId) return false;
+    const shipments = await this.prisma.carrierShipment.findMany({
+      where: { outboundOrderId },
+      select: { status: true, supersededAt: true, trackingNumber: true, externalAwb: true, providerCode: true },
+    });
+    return shipments.some(
+      (sh) => isActiveCarrierShipment(sh) && String(sh.providerCode ?? '').toLowerCase() !== 'manual',
+    );
+  }
+
+  /**
+   * Owner 2026-12-11 (option A): change the products of an order that was already picked. The order row
+   * is claimed, the staff rule is checked again on fresh facts, the OMS lines are written, and the
+   * picked stock reservation is moved (OmsPickedLineEditService). Throws (409) on a stock shortage, so
+   * the caller's transaction rolls everything back.
+   */
+  private async replacePickedLinesInTx(
+    tx: Prisma.TransactionClient,
+    existing: {
+      id: string;
+      status: OmsOrderStatus;
+      outboundOrderId: string | null;
+      lines: Array<{ id: string; productId: string }>;
+    },
+    planned: PlannedEditLine[],
+  ): Promise<{ changed: boolean; instructions: PickedStockInstruction[] }> {
+    if (!this.pickedEdit || !existing.outboundOrderId) {
+      throw new InvalidStateException(MSG_LINES_PICKING_STARTED);
+    }
+    const claimed = await tx.omsOrder.updateMany({
+      where: { id: existing.id, status: existing.status },
+      data: { updatedAt: new Date() },
+    });
+    if (claimed.count !== 1) {
+      throw new InvalidStateException('Order changed state concurrently; refresh and retry.');
+    }
+    const fresh = await tx.omsOrder.findUnique({
+      where: { id: existing.id },
+      select: {
+        status: true,
+        outboundOrder: { select: { id: true, status: true, pickingStartedAt: true, shippedAt: true } },
+        codRecord: { select: { id: true } },
+      },
+    });
+    if (!fresh) throw new NotFoundException('OMS order not found.');
+    const block = staffLineEditBlock({
+      ...this.editFactsFor(fresh),
+      hasCodRecord: !!fresh.codRecord,
+      hasCarrierShipment: await this.hasSentCarrierShipment(existing.outboundOrderId),
+    });
+    if (block) throw new InvalidStateException(block.message);
+    await this.writeOmsLinesInTx(tx, existing, planned);
+    return this.pickedEdit.applyInTx(tx, existing.outboundOrderId, planned);
+  }
+
+  /**
+   * Owner 2026-12-11: the edit window shows, before saving, where to take extra units from and where to
+   * put removed units back (orders already picked). Read only. Staff only.
+   */
+  async previewPickedLineStock(id: string, user: AuthPrincipal, lines: UpdateOmsOrderDto['lines']) {
+    if (resolveOmsActorRole(user.role) === 'client') {
+      throw new ForbiddenException('Only warehouse staff can preview stock changes.');
+    }
+    const existing = await this.resolveOrder(id, user);
+    const facts = this.editFactsFor(existing);
+    if (!lines?.length || !existing.outboundOrderId || !pickingHasStarted(facts) || !this.pickedEdit) {
+      return { picked: false, instructions: [], shortages: [] };
+    }
+    const { lines: planned } = await this.validateEditLines(existing, lines);
+    const pickedEdit = this.pickedEdit;
+    const outboundOrderId = existing.outboundOrderId;
+    const out = await withTenantRls(this.prisma, user, async (tx) => {
+      await tx.$executeRawUnsafe('SET LOCAL TRANSACTION READ ONLY');
+      return pickedEdit.preview(tx, outboundOrderId, planned);
+    });
+    return { picked: true, ...out };
+  }
+
   /**
    * M1-07 (D-131; REMAINING-WORK-AGREED.md section 8): replace the product list of an order that picking
    * has not started on. Runs inside the caller's transaction: the order row is locked, the rule is checked
@@ -3956,29 +4124,8 @@ export class OmsOrdersService {
 
     // OMS lines: a product that stays keeps its line (and its traceability links).
     const keep = new Set(planned.map((p) => p.productId));
-    const removeIds = existing.lines.filter((l) => !keep.has(l.productId)).map((l) => l.id);
-    if (removeIds.length) await tx.omsOrderLine.deleteMany({ where: { id: { in: removeIds } } });
-    const omsByProduct = new Map(existing.lines.map((l) => [l.productId, l]));
+    await this.writeOmsLinesInTx(tx, existing, planned);
     let lineNumber = 0;
-    for (const p of planned) {
-      lineNumber += 1;
-      const data = {
-        requestedQuantity: p.qty,
-        unitPrice: p.unitPrice,
-        lineTotal: p.lineTotal,
-        discountAmount: p.discount,
-        specificLotId: p.specificLotId,
-        lineNumber,
-      };
-      const cur = omsByProduct.get(p.productId);
-      if (cur) {
-        await tx.omsOrderLine.update({ where: { id: cur.id }, data });
-      } else {
-        await tx.omsOrderLine.create({
-          data: { omsOrderId: existing.id, productId: p.productId, ...data },
-        });
-      }
-    }
 
     if (!outboundId) return false;
 
@@ -4204,6 +4351,15 @@ export class OmsOrdersService {
         eventType: opts.event,
         createdBy: user.id,
       });
+      // Owner 2026-12-12: leaving the warehouse adds the first movement step (staff may delete it).
+      if (opts.event === 'oms.shipped' && opts.next === OmsOrderStatus.out_for_delivery) {
+        await recordAutoLeftWarehouseInTx(tx, {
+          omsOrderId: row.id,
+          companyId: row.companyId,
+          outboundOrderId: row.outboundOrderId,
+          actorId: user.id,
+        });
+      }
       return row;
     });
 
@@ -4217,6 +4373,77 @@ export class OmsOrdersService {
    * Updates shippingFee, subtotal, and creates an auditable order event.
    * Carrier shipment records, tracking numbers, and actual costs remain untouched.
    */
+  /**
+   * Owner 2026-12-12: the shipping fee typed in the order edit form. Same effect as the "Edit shipping
+   * fee" action: the fee is fixed as a manual fee (so the fee engine keeps it), the outbound copy follows,
+   * an open "missing fee" item is resolved, and the change is audited and shown on the timeline.
+   */
+  private async recordEditFormFeeInTx(
+    tx: Prisma.TransactionClient,
+    user: AuthPrincipal,
+    existing: { id: string; orderNumber: string; companyId: string; outboundOrderId: string | null; shippingFee: Prisma.Decimal | null; clientShippingRateAppliedAt: Date | null; clientShippingRateBreakdown: unknown },
+    newFee: Prisma.Decimal,
+  ) {
+    const reason = 'Changed in the order edit form';
+    const previousFee = existing.shippingFee ?? new Prisma.Decimal(0);
+    const diff = newFee.sub(previousFee);
+    const breakdown =
+      typeof existing.clientShippingRateBreakdown === 'object' && existing.clientShippingRateBreakdown !== null
+        ? (existing.clientShippingRateBreakdown as object)
+        : {};
+    await tx.omsOrder.update({
+      where: { id: existing.id },
+      data: {
+        clientShippingRateAppliedAt: existing.clientShippingRateAppliedAt ?? new Date(),
+        clientShippingRateBreakdown: {
+          ...breakdown,
+          manualOverride: true,
+          adjustedAt: new Date().toISOString(),
+          adjustedByUserId: user.id,
+          adjustmentReason: reason,
+          previousFee: previousFee.toString(),
+          newFee: newFee.toString(),
+          difference: diff.toString(),
+        },
+      },
+    });
+    if (existing.outboundOrderId) {
+      await tx.outboundOrder.update({ where: { id: existing.outboundOrderId }, data: { shippingFee: newFee } });
+    }
+    await recordFinanceAudit(tx, user, {
+      action: FINANCE_AUDIT_ACTIONS.SHIPPING_FEE_ADJUSTED,
+      resourceType: 'oms_order',
+      resourceId: existing.id,
+      companyId: existing.companyId,
+      reason,
+      before: { shippingFee: previousFee.toFixed(2), fixedAt: existing.clientShippingRateAppliedAt?.toISOString() ?? null },
+      after: { shippingFee: newFee.toFixed(2), mode: 'edit_form' },
+    });
+    await resolveOpenMissingValue(tx, {
+      entityType: 'oms_order',
+      entityId: existing.id,
+      field: SHIPPING_FEE_FIELD,
+      value: newFee.toFixed(2),
+      userId: user.id,
+    });
+    await this.events.record(tx, {
+      omsOrderId: existing.id,
+      outboundOrderId: existing.outboundOrderId ?? undefined,
+      companyId: existing.companyId,
+      eventType: 'shipping_fee.adjusted',
+      createdBy: user.id,
+      payload: {
+        orderId: existing.id,
+        orderNumber: existing.orderNumber,
+        previousShippingFee: previousFee.toString(),
+        newShippingFee: newFee.toString(),
+        difference: diff.toString(),
+        reason,
+        mode: 'edit_form',
+      },
+    });
+  }
+
   async adjustShippingFee(
     user: AuthPrincipal,
     id: string,

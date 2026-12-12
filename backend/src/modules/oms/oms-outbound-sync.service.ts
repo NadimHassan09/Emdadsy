@@ -1,3 +1,4 @@
+import { recordAutoLeftWarehouseInTx } from '../shipping/auto-left-warehouse';
 import {
   BadRequestException,
   Injectable,
@@ -145,6 +146,16 @@ export class OmsOutboundSyncService {
         requiresPacking: outbound.requiresPacking,
       },
     });
+
+    if (leavesWarehouse) {
+      // Owner 2026-12-12: the first movement step is added for staff (they may delete it).
+      await recordAutoLeftWarehouseInTx(tx, {
+        omsOrderId: oms.id,
+        companyId: oms.companyId,
+        outboundOrderId,
+        actorId: actorUserId ?? null,
+      });
+    }
 
     this.realtime?.emitOmsOrderEvent(oms.companyId, {
       orderId: oms.id,
