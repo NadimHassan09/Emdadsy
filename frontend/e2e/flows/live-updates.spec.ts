@@ -114,7 +114,7 @@ test.describe('pages show changes without a refresh', () => {
     const description = `Live line ${Date.now().toString(36)}`;
     await api(request, 'POST', `/finance/settlements/${settlement.id}/custom-lines`, {
       description,
-      amount: 25,
+      amount: '25.00',
       reason: 'e2e live update',
     });
     await expect(page.getByText(description, { exact: true }).first()).toBeVisible({ timeout: 15_000 });
