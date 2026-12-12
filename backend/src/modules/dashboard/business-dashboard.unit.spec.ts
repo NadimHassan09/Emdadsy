@@ -38,7 +38,7 @@ describe('owner dashboard calculations', () => {
   it('never adds currencies together', () => {
     const r = unpaidByCurrency([
       { shippingCost: '5', currency: 'SYP' },
-      { shippingCost: '3', currency: null },
+      { shippingCost: '3', currency: 'USD' },
       { shippingCost: '9', currency: 'SYP', manualCostAmount: '2', manualCostCurrency: 'USD' },
       {},
     ]);
@@ -49,6 +49,8 @@ describe('owner dashboard calculations', () => {
       ],
       withoutCost: 1,
     });
+    // owner 2026-12-12: a carrier fee with no stated currency is never counted as dollars
+    expect(unpaidByCurrency([{ shippingCost: '3', currency: null }])).toEqual({ totals: [], withoutCost: 1 });
   });
 });
 

@@ -11,6 +11,7 @@ const CASES: Array<[string, string, string, string[]]> = [
   ['admin_oms_order_delivered', 'Order delivered', 'Acme: order OMS-2026-0001 has been delivered.', ['OMS-2026-0001']],
   ['admin_oms_order_returned', 'Order returned', 'order OMS-2026-0001 has been returned to the warehouse.', ['OMS-2026-0001']],
   ['admin_oms_delivery_failed', 'Delivery attempt failed', 'Acme: order OMS-2026-0001 had a failed delivery attempt and needs follow-up.', ['OMS-2026-0001']],
+  ['admin_oms_cancelled_live_shipment', 'Cancelled order still shipping', 'Acme: order OMS-2026-0001 was cancelled but its carrier shipment is still live.', ['OMS-2026-0001']],
   ['admin_inbound_pending_approval', 'Inbound order needs approval', 'Acme: inbound order INB-2026-0002 is waiting for your approval.', ['INB-2026-0002']],
   ['admin_outbound_pending_approval', 'Outbound order needs approval', 'Acme: outbound order OUT-2026-0003 is waiting for your approval.', ['OUT-2026-0003']],
   ['inbound_order_confirmed', 'Inbound order confirmed', 'Your inbound order INB-2026-0002 was confirmed by the warehouse.', ['INB-2026-0002']],

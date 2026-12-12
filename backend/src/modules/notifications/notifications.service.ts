@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable, NotFoundException, OnApplicationBootstrap } from '@nestjs/common';
 import { NotificationChannel, Prisma, UserRole, UserStatus } from '@prisma/client';
 
 import { AuthPrincipal } from '../../common/auth/current-user.types';
@@ -25,6 +25,7 @@ export const ADMIN_NOTIFICATION_TYPES = {
   omsOrderDelivered: 'admin_oms_order_delivered',
   omsOrderReturned: 'admin_oms_order_returned',
   omsDeliveryFailed: 'admin_oms_delivery_failed',
+  omsCancelledLiveShipment: 'admin_oms_cancelled_live_shipment',
 } as const;
 
 const SLA_MANAGER_NOTIFY_ROLES: UserRole[] = [UserRole.super_admin, UserRole.wh_manager];
@@ -79,11 +80,17 @@ function toDto(row: {
 }
 
 @Injectable()
-export class NotificationsService {
+export class NotificationsService implements OnApplicationBootstrap {
   constructor(
     private readonly prisma: PrismaService,
     private readonly realtime: RealtimeService,
   ) {}
+
+  /** Cancelled orders with a live shipment from before this notification existed get one too. */
+  onApplicationBootstrap(): void {
+    if (process.env.NODE_ENV === 'test') return;
+    void this.notifyAdminsCancelledLiveShipments().catch(() => undefined);
+  }
 
   private scopeWhere(user: AuthPrincipal): Prisma.NotificationWhereInput {
     return {
@@ -528,6 +535,37 @@ export class NotificationsService {
       referenceType: 'oms_order',
       referenceId: orderId,
     });
+  }
+
+  /**
+   * Owner 2026-12-12: a cancelled order whose carrier shipment is still live goes to the notification
+   * bell (it was a big banner on the OMS orders page). One notification per order; every open case is
+   * checked, so it is safe to call after any cancel path and at start-up (catches older cases).
+   */
+  async notifyAdminsCancelledLiveShipments(): Promise<number> {
+    const open = await this.prisma.omsOrderCancellation.findMany({
+      where: { liveShipment: true, shipmentReviewedAt: null, revertedAt: null },
+      select: { omsOrderId: true, omsOrder: { select: { orderNumber: true, company: { select: { name: true } } } } },
+      take: 500,
+    });
+    let created = 0;
+    for (const row of open) {
+      const orderRef = row.omsOrder?.orderNumber || row.omsOrderId.slice(0, 8);
+      const name = row.omsOrder?.company?.name?.trim();
+      created += await this.notifyAdminsOnce({
+        type: ADMIN_NOTIFICATION_TYPES.omsCancelledLiveShipment,
+        title: 'Cancelled order still shipping',
+        body: `${name ? `${name}: ` : ''}order ${orderRef} was cancelled but its carrier shipment is still live.`,
+        referenceType: 'oms_order',
+        referenceId: row.omsOrderId,
+      });
+    }
+    return created;
+  }
+
+  /** The live-shipment follow-up is done (handled at the carrier, or the cancel was undone). */
+  async dismissCancelledLiveShipment(omsOrderId: string): Promise<void> {
+    await this.dismissAdminOrderEventNotification('oms_order', omsOrderId, ADMIN_NOTIFICATION_TYPES.omsCancelledLiveShipment);
   }
 
   async dismissPendingAdminNotifications(

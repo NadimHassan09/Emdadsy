@@ -94,17 +94,29 @@ export function useClientSystemVersionSync(socket: Socket | null): void {
 
     const onSystemVersion = (payload: SystemVersionPayload): void => {
       const modules = Array.isArray(payload?.modules) ? payload.modules : [];
-      const active = activeRef.current;
       for (const m of modules) {
-        if (CLIENT_ALWAYS_ACTIVE.includes(m as ClientAppModuleId) || m === active) {
-          runModule(m);
-        }
+        // Owner 2026-12-12: refresh every announced module, not only the current page's: a page often
+        // shows another module's data. Queries not on screen are only marked changed and refetch
+        // when that page is opened again.
+        runModule(m);
       }
     };
 
+    // Changes saved while the connection was down were never announced: catch up on reconnect.
+    let connectedOnce = socket.connected;
+    const onConnect = (): void => {
+      if (connectedOnce) {
+        const active = activeRef.current;
+        if (active) refetchModule(qc, active);
+      }
+      connectedOnce = true;
+    };
+
     socket.on(SYSTEM_VERSION_EVENT, onSystemVersion);
+    socket.on('connect', onConnect);
     return () => {
       socket.off(SYSTEM_VERSION_EVENT, onSystemVersion);
+      socket.off('connect', onConnect);
     };
   }, [socket, qc]);
 }

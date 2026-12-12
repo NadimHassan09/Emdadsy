@@ -195,6 +195,12 @@ const RULES: Record<string, Rule> = {
     ' had a failed delivery attempt and needs follow-up.',
     ' فشلت محاولة تسليمه ويحتاج إلى متابعة.',
   ),
+  admin_oms_cancelled_live_shipment: orderEvent(
+    'Cancelled order still shipping',
+    'طلب ملغى ما زالت شحنته قائمة',
+    ' was cancelled but its carrier shipment is still live.',
+    ' أُلغي لكن شحنته ما زالت قائمة لدى شركة الشحن.',
+  ),
   admin_inbound_pending_approval: warehouseApproval('Inbound', 'الوارد', 'طلب وارد جديد بحاجة للموافقة'),
   admin_outbound_pending_approval: warehouseApproval('Outbound', 'الصادر', 'طلب صادر بحاجة للموافقة'),
   inbound_order_confirmed: clientOrder('Inbound order confirmed', 'تم تأكيد الطلب الوارد', 'inbound', 'was confirmed by the warehouse', 'الوارد', 'أكده المستودع'),

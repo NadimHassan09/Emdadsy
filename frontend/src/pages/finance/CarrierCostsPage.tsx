@@ -8,7 +8,12 @@ import { FinanceNav } from '../../components/finance/FinanceNav';
 import { FinanceApi, type CarrierCostRow } from '../../api/finance';
 import { useAppliedFilters } from '../../hooks/useAppliedFilters';
 import { useUrlFilters } from '../../hooks/useUrlFilters';
-import { tr } from '../../lib/ui-text';
+import { carrierFeeCell } from '../../lib/order-money-cell';
+import { isArabicUi, tr } from '../../lib/ui-text';
+
+/** A carrier fee as the carrier charged it: "3.80 USD", "425.00 new SYP". */
+const feeText = (amount: string, currency: string | null | undefined) =>
+  carrierFeeCell(null, { amount, currency: currency ?? null }, isArabicUi()).text;
 
 const CARRIER_COST_FILTERS: { search: string; providerCode: string; paidStatus: 'all' | 'paid' | 'unpaid'; page: number } = {
   search: '',
@@ -182,7 +187,8 @@ export function CarrierCostsPage() {
                       {row.clientName ?? '—'}
                     </td>
                     <td className="ed-right ed-num font-bold tabular-nums">
-                      {row.shippingCost ? `$${Number(row.shippingCost).toFixed(2)}` : tr('Pending Quote', 'بانتظار التسعير')}
+                      {/* Owner rule 2026-12-12: in the carrier's own currency (it said "$425" for a 425 SYP fee). */}
+                      {row.shippingCost ? feeText(row.shippingCost, row.currency) : tr('Pending Quote', 'بانتظار التسعير')}
                     </td>
                     <td className="text-xs text-text-muted">
                       {!row.shippingCostSource || row.shippingCostSource === 'api_estimate' ? tr('api_estimate', 'تقدير آلي') : row.shippingCostSource}
@@ -257,7 +263,7 @@ export function CarrierCostsPage() {
           {actionError ? <Alert variant="error">{actionError}</Alert> : null}
           <p className="text-sm text-text-strong">
             {tr('Record that EMDAD has paid carrier', 'سجّل أن إمداد دفعت لشركة الشحن')} <strong>{payRecord?.providerName}</strong> {tr('for shipment AWB', 'عن الشحنة ذات البوليصة')}{' '}
-            <span className="font-mono">{payRecord?.externalAwb ?? payRecord?.trackingNumber}</span> ({payRecord?.shippingCost ? `$${payRecord.shippingCost}` : tr('Cost', 'التكلفة')}).
+            <span className="font-mono">{payRecord?.externalAwb ?? payRecord?.trackingNumber}</span> ({payRecord?.shippingCost ? feeText(payRecord.shippingCost, payRecord.currency) : tr('Cost', 'التكلفة')}).
           </p>
           <div>
             <label className="mb-1 block text-xs font-semibold text-text-strong">

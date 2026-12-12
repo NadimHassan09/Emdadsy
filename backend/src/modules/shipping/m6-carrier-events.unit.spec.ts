@@ -146,6 +146,32 @@ describe('Milestone 6 carrier events in the tracking pipeline', () => {
     }
   });
 
+  it('owner 2026-12-12: a flagged event that states a new fee still updates the actual fee (status unchanged)', async () => {
+    const { service, prisma } = setup({ status: 'out_for_delivery', outboundStatus: 'out_for_delivery' }, { providerCode: 'SENA_EXPRESS' });
+    const spy = jest.spyOn(service as any, 'applyVerifiedCarrierCost').mockResolvedValue('applied');
+    const res = await service.processTrackingEvent(
+      ev({
+        providerCode: 'SENA_EXPRESS',
+        originalCarrierStatus: 'shipment_lost',
+        normalizedStatus: 'unknown',
+        sourceType: 'webhook',
+        rawPayload: { shipment_number: 'AWB-1', delivery_price: { amount: 7, currency: 'USD' } },
+      }),
+    );
+    expect(res.action).toBe('carrier_event_ambiguous_flagged');
+    expect(spy).toHaveBeenCalledTimes(1);
+    expect(prisma.omsOrder.update).not.toHaveBeenCalled();
+  });
+
+  it('owner 2026-12-12: with carrier updates stopped, a new fee is not applied either', async () => {
+    const { service } = setup({ status: 'out_for_delivery', carrierUpdatesDisabledAt: new Date() }, { providerCode: 'SENA_EXPRESS' });
+    const spy = jest.spyOn(service as any, 'applyVerifiedCarrierCost').mockResolvedValue('applied');
+    await service.processTrackingEvent(
+      ev({ providerCode: 'SENA_EXPRESS', normalizedStatus: 'delivered', sourceType: 'webhook', rawPayload: { delivery_price: { amount: 9, currency: 'USD' } } }),
+    );
+    expect(spy).not.toHaveBeenCalled();
+  });
+
   it('FIN-0202 a pre-handover carrier cancel still unlinks the shipment (the order is not cancelled)', async () => {
     const { service, prisma } = setup({ status: 'ready_to_ship', outboundStatus: 'ready_to_ship' });
     const res = await service.processTrackingEvent(

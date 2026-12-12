@@ -54,9 +54,11 @@ import { ShippingGeoService, type AreaBoundary } from './shipping-geo.service';
 import type {
   ShippingParty,
   ShippingProvider,
+  ShippingQuoteInput,
   ShippingQuoteResult,
 } from './shipping-provider.interface';
 import { resolveCollectionForService } from './provider-cod';
+import { recordShipmentQuoteAndInitialFee } from './carrier-cost.store';
 import {
   annotateRateQuotes,
   type ShippingRateError,
@@ -1612,6 +1614,34 @@ export class ShippingService implements OnModuleInit {
         order.shippingServiceId ??
         order.omsOrder?.shippingServiceId ??
         undefined;
+      const hubForQuote =
+        order.shippingDeliveryType === 'hub'
+          ? order.shippingHubId ?? order.omsOrder?.shippingHubId ?? undefined
+          : undefined;
+      const sendQuote = await this.sendTimeQuote({
+        order,
+        providerCode: provider.code,
+        adapter,
+        credentials: { username, password },
+        serviceId,
+        quoteInput: {
+          receiverLat: shipmentReceiverLat,
+          receiverLng: shipmentReceiverLng,
+          neighbourhoodId: babelNeighbourhoodId != null ? Number(babelNeighbourhoodId) : undefined,
+          packageType: order.shippingPackageType === 'envelope' ? 'envelope' : 'box',
+          weightKg: order.shippingPackageType === 'envelope' ? 1 : weightKg,
+          parts: babelParts,
+          deliveryType: order.shippingDeliveryType === 'hub' ? 'hub' : 'address',
+          pickupType: 'address',
+          pickup,
+          governorate: receiverGovernorate ?? undefined,
+          city: receiverCity ?? undefined,
+          neighborhood: receiverNeighborhood ?? undefined,
+          codAmount: isCod && Number.isFinite(codAmount) ? codAmount : 0,
+          currency: codCurrency,
+          ...(hubForQuote ? { hubId: hubForQuote } : {}),
+        },
+      });
       const result = await adapter.createShipment(
         { username, password },
         {
@@ -1711,6 +1741,14 @@ export class ShippingService implements OnModuleInit {
               },
             } as Prisma.InputJsonValue,
           },
+        });
+
+        // Owner 2026-12-12: first quote (fixed) + actual fee starting equal to it.
+        await recordShipmentQuoteAndInitialFee(tx, {
+          carrierShipmentId: claimId,
+          providerCode: provider.code,
+          quote: sendQuote,
+          bookingRaw: result.raw,
         });
 
         const identity = confirmedCarrierIdentityPatch({
@@ -2180,6 +2218,8 @@ export class ShippingService implements OnModuleInit {
     awb?: string;
     trackingNumber?: string;
     providerCode?: string;
+    /** Owner 2026-12-12: the quote this shipment was sent with (value + currency), when known. */
+    quote?: { amount: number; currency: string | null } | null;
     message?: string;
     raw?: unknown;
   }> {
@@ -2346,11 +2386,35 @@ export class ShippingService implements OnModuleInit {
       : toBabelWeightParts(physicalParts, packageType);
 
     try {
+      const reshipServiceId = order.shippingServiceId ?? order.omsOrder?.shippingServiceId ?? undefined;
+      const quote = await this.sendTimeQuote({
+        order,
+        providerCode: provider.code,
+        adapter,
+        credentials: { username, password },
+        serviceId: reshipServiceId,
+        quoteInput: {
+          receiverLat: Number(order.shippingReceiverLat) || 0,
+          receiverLng: Number(order.shippingReceiverLng) || 0,
+          neighbourhoodId: babelNeighbourhoodId != null ? Number(babelNeighbourhoodId) : undefined,
+          packageType: order.shippingPackageType === 'envelope' ? 'envelope' : 'box',
+          weightKg: order.shippingPackageType === 'envelope' ? 1 : weightKg,
+          parts: babelParts,
+          deliveryType: order.shippingDeliveryType === 'hub' ? 'hub' : 'address',
+          pickupType: 'address',
+          pickup,
+          governorate: receiverCity ?? undefined,
+          city: order.district ?? undefined,
+          neighborhood: receiverNeighborhood ?? undefined,
+          codAmount: isCod && Number.isFinite(codAmount) ? codAmount : 0,
+          currency: codCurrency,
+        },
+      });
       const result = await adapter.createShipment(
         { username, password },
         {
           reference,
-          serviceId: order.shippingServiceId ?? order.omsOrder?.shippingServiceId ?? undefined,
+          serviceId: reshipServiceId,
           receiver: {
             name: order.recipientName.trim(),
             phoneCountry: phone.country,
@@ -2401,6 +2465,7 @@ export class ShippingService implements OnModuleInit {
         trackingNumber: result.trackingNumber || result.awb,
         providerCode: provider.code,
         raw: result.raw,
+        quote,
       };
     } catch (err: any) {
       const msg = safeErrorMessage(err);
@@ -2409,6 +2474,42 @@ export class ShippingService implements OnModuleInit {
         ok: false,
         message: msg,
       };
+    }
+  }
+
+  /**
+   * Owner 2026-12-12: the carrier quote a shipment is sent with (value + currency). The quote saved
+   * when the carrier was picked counts only when it belongs to this carrier; otherwise the carrier is
+   * asked again for the chosen service just before booking. A price nobody knows (Joud) stays null.
+   */
+  private async sendTimeQuote(params: {
+    order: { shippingProviderCode?: string | null; shippingQuotedPrice?: unknown; shippingQuotedCurrency?: string | null };
+    providerCode: string;
+    adapter: ShippingProvider;
+    credentials: { username: string; password: string };
+    serviceId?: string;
+    quoteInput: ShippingQuoteInput;
+  }): Promise<{ amount: number; currency: string | null } | null> {
+    const saved = params.order.shippingQuotedPrice != null ? Number(params.order.shippingQuotedPrice) : NaN;
+    const sameCarrier =
+      (params.order.shippingProviderCode ?? '').trim().toUpperCase() === params.providerCode.trim().toUpperCase();
+    // A 0 price means the carrier gave no real price (Joud), never free shipping.
+    if (sameCarrier && Number.isFinite(saved) && saved > 0 && params.order.shippingQuotedCurrency?.trim()) {
+      return { amount: saved, currency: params.order.shippingQuotedCurrency.trim().toUpperCase() };
+    }
+    try {
+      const options = params.adapter.getServiceOptions
+        ? await params.adapter.getServiceOptions(params.credentials, params.quoteInput)
+        : [await params.adapter.getQuote(params.credentials, params.quoteInput)];
+      const wanted = (params.serviceId ?? '').trim();
+      const pick =
+        (wanted ? options.find((o) => (o.serviceId ?? '').trim() === wanted) : undefined) ??
+        (options.length === 1 || !wanted ? options[0] : undefined);
+      if (!pick || !Number.isFinite(pick.price) || pick.price <= 0 || pick.restrictions?.includes('area_fee_unknown')) return null;
+      return { amount: pick.price, currency: pick.currency?.trim() ? pick.currency.trim().toUpperCase() : null };
+    } catch (err) {
+      this.logger.warn(`sendTimeQuote: ${params.providerCode} quote failed: ${safeErrorMessage(err)}`);
+      return null;
     }
   }
 

@@ -5172,7 +5172,7 @@ window.PROBLEM_TREE = {
      "kind": "unit",
      "gate": "frontend",
      "cases": [
-      "FIN-0186 the live-shipment list shows the carrier cost of a cancelled order as needing review"
+      "FIN-0186 the order page shows the carrier cost of a cancelled order with a live shipment as needing review"
      ]
     }
    ],

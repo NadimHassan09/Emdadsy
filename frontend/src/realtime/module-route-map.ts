@@ -26,7 +26,9 @@ export type AdminAppModuleId =
   | 'session'
   | 'presence'
   | 'warehouses'
-  | 'locations';
+  | 'locations'
+  /** Owner 2026-12-12: settlements, carrier costs, payouts. */
+  | 'finance';
 
 /** Longest prefix first. */
 export const ADMIN_ROUTE_MODULE_MAP: ReadonlyArray<{ prefix: string; module: AdminAppModuleId }> = [
@@ -61,6 +63,8 @@ export const ADMIN_ROUTE_MODULE_MAP: ReadonlyArray<{ prefix: string; module: Adm
   { prefix: 'warehouses', module: 'warehouses' },
   { prefix: 'locations', module: 'locations' },
   { prefix: 'reports', module: 'dashboard' },
+  { prefix: 'finance', module: 'finance' },
+  { prefix: 'shipping', module: 'oms' },
 ];
 
 export const ADMIN_ALWAYS_ACTIVE: readonly AdminAppModuleId[] = [

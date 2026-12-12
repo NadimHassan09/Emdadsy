@@ -9,7 +9,8 @@ import { MoneyInput, moneyString, roundMoney, toDecimal } from '../money/money';
  * FIN-0038: margin = shipping fee charged (USD) - carrier cost (USD).
  */
 export type CarrierCostSource = 'manual' | 'carrier';
-export type CarrierCostMissing = 'no_cost' | 'no_rate' | 'no_shipment';
+/** no_currency: a fee with no stated currency is never counted as dollars (owner 2026-12-12). */
+export type CarrierCostMissing = 'no_cost' | 'no_rate' | 'no_shipment' | 'no_currency';
 
 export type CarrierCostRow = {
   shippingCost?: MoneyInput | null;
@@ -89,6 +90,10 @@ export function effectiveCarrierCost(row: CarrierCostRow): EffectiveCarrierCost 
   }
 
   const originalAmount = moneyString(amount);
+  if (source === 'carrier' && isBlank(currency?.trim())) {
+    // Owner 2026-12-12: a carrier fee whose currency nobody stated is not dollars. Shown as missing.
+    return { usd: null, source, originalAmount, originalCurrency: null, ...base, missing: 'no_currency' };
+  }
   const originalCurrency = isUsd(currency) ? 'USD' : (currency as string).trim().toUpperCase();
   if (originalCurrency === 'USD') {
     return { usd: originalAmount, source, originalAmount, originalCurrency, ...base, missing: null };

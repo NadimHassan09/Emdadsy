@@ -875,7 +875,7 @@ export function OmsOrderDetailPage() {
                           onClick={() => setEditShippingFeeOpen(true)}
                           aria-label="Edit shipping fee" {...((isArabicUi() ? { 'aria-label': 'تعديل رسوم الشحن' } : {}) as object)}
                           data-testid="order-shipping-fee-edit"
-                          className="inline-flex items-center gap-1 rounded border border-border-subtle bg-white px-2 py-0.5 text-xs font-semibold text-text-strong shadow-2xs hover:bg-surface-hover"
+                          className="inline-flex items-center gap-1 rounded border border-border-subtle bg-surface-card px-2 py-0.5 text-xs font-semibold text-text-strong shadow-2xs hover:bg-surface-hover"
                         >
                           <i className="fa-solid fa-pen text-[10px]" aria-hidden="true" />{tr('Edit', 'تعديل')}</button>
                       ) : null}
@@ -886,12 +886,16 @@ export function OmsOrderDetailPage() {
                   <Field
                     label={tr('Carrier quote', 'عرض سعر شركة الشحن')}
                     value={fmtMoney(
-                      carrierCostQuery.data?.carrierQuote ??
-                        (order.linkedOutboundOrder?.shippingQuotedPrice != null
+                      // Once the server answered, its quote is the truth (none after a cancelled shipment);
+                      // the outbound's saved quote is only shown while that answer loads.
+                      carrierCostQuery.data
+                        ? carrierCostQuery.data.carrierQuote
+                        : order.linkedOutboundOrder?.shippingQuotedPrice != null
                           ? String(order.linkedOutboundOrder.shippingQuotedPrice)
-                          : null),
-                      carrierCostQuery.data?.carrierQuoteCurrency ??
-                        order.linkedOutboundOrder?.shippingQuotedCurrency,
+                          : null,
+                      carrierCostQuery.data
+                        ? carrierCostQuery.data.carrierQuoteCurrency
+                        : order.linkedOutboundOrder?.shippingQuotedCurrency,
                     )}
                   />
                 ) : null}
@@ -901,14 +905,14 @@ export function OmsOrderDetailPage() {
                     value={
                       <div className="flex items-center justify-end gap-2">
                         {/* FIN-0035 / FIN-0213 / FIN-0037: the effective cost (manual wins); missing is shown, never 0. */}
-                        <span className={order.carrierCost?.usd == null ? 'font-semibold text-amber-700' : ''}>
+                        <span className={order.carrierCost?.originalAmount == null || order.carrierCost?.missing === 'no_currency' ? 'font-semibold text-amber-700' : ''}>
                           {carrierCostLine(order.carrierCost, 'en')}
                         </span>
                         {canSeeCarrierHistory ? (
                           <button
                             type="button"
                             onClick={() => setCarrierCostOpen(true)}
-                            className="inline-flex items-center gap-1 rounded border border-border-subtle bg-white px-2 py-0.5 text-xs font-semibold text-text-strong shadow-2xs hover:bg-surface-hover"
+                            className="inline-flex items-center gap-1 rounded border border-border-subtle bg-surface-card px-2 py-0.5 text-xs font-semibold text-text-strong shadow-2xs hover:bg-surface-hover"
                           >
                             <i className="fa-solid fa-pen text-[10px]" aria-hidden="true" />{tr('Edit', 'تعديل')}</button>
                         ) : null}
@@ -925,7 +929,14 @@ export function OmsOrderDetailPage() {
                           {marginText(order.shippingMargin, 'en')}
                         </span>
                       ) : (
-                        <span className="text-text-muted">{tr('No carrier cost yet', 'لا توجد تكلفة شحن بعد')}</span>
+                        <span className="text-text-muted">
+                          {order.carrierCost?.missing === 'no_rate'
+                            ? tr(
+                                'Enter the exchange rate (Edit on the carrier cost) to see the margin in USD',
+                                'أدخل سعر الصرف (تعديل تكلفة الشحن) لرؤية الهامش بالدولار',
+                              )
+                            : tr('No carrier cost yet', 'لا توجد تكلفة شحن بعد')}
+                        </span>
                       )
                     }
                   />
@@ -1018,7 +1029,12 @@ export function OmsOrderDetailPage() {
 
       {/* Milestone 7: the cancellation (reason, stock, COD, live shipment, "Goods are back"). */}
       {order.status === 'cancelled' ? (
-        <OmsCancellationPanel orderId={order.id} fallbackReason={order.cancellationReason ?? null} role={user?.role} />
+        <OmsCancellationPanel
+          orderId={order.id}
+          fallbackReason={order.cancellationReason ?? null}
+          role={user?.role}
+          carrierCostUsd={canSeeCarrierCost ? (order.carrierCost?.usd ?? null) : undefined}
+        />
       ) : null}
 
       {/* Milestone 6: carrier events with their classification, the switch and staff flags. */}

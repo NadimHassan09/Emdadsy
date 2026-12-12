@@ -3,6 +3,7 @@ import { Button } from '../Button';
 import { Modal } from '../Modal';
 import { OmsApi, type CancelShipmentResult } from '../../api/oms';
 import { useToast } from '../ToastProvider';
+import { isArabicUi } from '../../lib/ui-text';
 
 export interface CancelShipmentTargetOrder {
   id: string;
@@ -28,7 +29,7 @@ export function CancelShipmentModal({
   order,
   onClose,
   onSuccess,
-  isArabic = true,
+  isArabic = isArabicUi(),
 }: CancelShipmentModalProps) {
   const toast = useToast();
   const [step, setStep] = useState<ModalStep>('confirm');

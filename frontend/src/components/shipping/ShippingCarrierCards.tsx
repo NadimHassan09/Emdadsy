@@ -5,7 +5,7 @@ import type {
   ShippingRateQuote,
 } from '../../api/shipping';
 import type { ShippingCurrency } from './carrier-shipping-form';
-import { annotateQuotesForUi } from '../../lib/shipping-compare';
+import { annotateQuotesForUi, quotePriceText } from '../../lib/shipping-compare';
 import { formatEquivalents, formatMoney } from '../../lib/money';
 import { useManagedFxSnapshot } from '../../hooks/useManagedFxSnapshot';
 import { tr } from '../../lib/ui-text';
@@ -201,7 +201,7 @@ export function ShippingCarrierCards({
                         <span className="mb-1 rounded-md bg-brand-600 px-2 py-0.5 text-[10px] font-bold text-white uppercase tracking-wide shadow-2xs">{tr('Best Price', 'أفضل سعر')}</span>
                       ) : null}
                       <div className="text-base sm:text-lg font-extrabold text-status-info-fg tabular-nums">
-                        {formatMoney(quote.price, quote.currency)}
+                        {quotePriceText(quote, typeof document !== 'undefined' && document.documentElement.dir === 'rtl', formatMoney)}
                       </div>
                       {/* The same value in the other two currencies, for comparison only. */}
                       <div className="text-[10px] text-text-muted tabular-nums">

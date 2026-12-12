@@ -439,7 +439,7 @@ const TESTS = {
   ],
   'FIN-0186': [
     db7(['FIN-0186 the carrier cost of a cancelled order is listed for staff to review and never charged by itself']),
-    fe7(['FIN-0186 the live-shipment list shows the carrier cost of a cancelled order as needing review']),
+    fe7(['FIN-0186 the order page shows the carrier cost of a cancelled order with a live shipment as needing review']),
   ],
   'FIN-0187': [
     u7([

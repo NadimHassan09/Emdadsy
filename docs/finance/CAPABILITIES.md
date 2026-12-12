@@ -345,8 +345,11 @@ unreachable). Evidence: code (search for `omsOrder.create(`).
 - **Deliveroo Joud (official Postman):** only create_order, create_multi_orders, order (get),
   get_areas, get_sub_areas; no status list, webhook or cancel endpoint documented.
 - **Sena Express (merchant portal, read-only):** endpoints: create shipment, list shipments, get one
-  shipment, label, `GET /shipment-statuses` (needs an API key, not read); **no cancel endpoint** for
-  merchants. Webhook events: shipment created, any status update, out for delivery, delivered,
+  shipment, label, `GET /shipment-statuses` (needs an API key, not read); no cancel endpoint is
+  listed, **but `POST /shipments/{number}/cancel` works (live sandbox 2026-12-12: status `cancelled`;
+  a second call answers success again; an unknown number answers 404 `shipment_not_found`)**. Create
+  is idempotent by reference and returns a cancelled shipment too, so EMDAD re-sends as `<ref>-R2`.
+  Webhook events: shipment created, any status update, out for delivery, delivered,
   delivery failed, in return, returned to sender, shipment cancelled. Status codes (shipments filter,
   47): before pickup `pending`, `awaiting_pickup`, `awaiting_address_confirmation`, `on_hold`,
   `customer_confirmed`; pickup `merchant_pickup_scanned` ("picked up from the merchant"), `picked_up`,
@@ -359,7 +362,9 @@ unreachable). Evidence: code (search for `omsOrder.create(`).
 - **Fatih Cargo (v2 guide, the only API; v1 answers 410):** statuses `pending` (waiting for our
   courier to pick it up; **the only status that can be cancelled**), `in_transit` (picked up from the
   merchant, moving between branches and to the recipient), `delivered`, `returning`, `returned`,
-  `canceled`, `lost`, `damaged`. `POST /shipments/{id}/cancel` with an optional reason; after pickup
+  `canceled`, `lost`, `damaged`. `POST /shipments/{id}/cancel` with an optional reason (`{id}` is
+  Fatih's internal id, not the tracking number: live 2026-12-12; EMDAD finds it through
+  `GET /shipments?tracking_number=`); after pickup
   409 `shipment_not_cancellable`. `POST /shipments/{id}/return-request` after pickup and before
   delivery; the status changes only when `returning` / `returned` arrive. Webhook
   `shipment.status_changed` with `previous_status`, `cancellation_reason`, `return_reason`; delivered

@@ -24,6 +24,8 @@ export const APP_MODULES = [
   'presence',
   'warehouses',
   'locations',
+  /** Owner 2026-12-12: settlements, carrier costs and payouts pages update live too. */
+  'finance',
 ] as const;
 
 export type AppModuleId = (typeof APP_MODULES)[number];

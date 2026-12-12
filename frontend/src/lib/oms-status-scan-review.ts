@@ -80,6 +80,17 @@ export async function orderReviewLookup(
       if (!noChange && !check.allowed.includes(order.status)) {
         return { ok: false, message: `${order.orderNumber} ${t(check.en, check.ar)}` };
       }
+      // Owner 2026-12-12: the list showed "Ready to ship" and the preview promised "Out for delivery",
+      // then Apply failed. The server also needs the warehouse order confirmed (Confirm shipping).
+      if (!noChange && kind === 'handover' && outboundStatus && outboundStatus !== 'ready_to_ship') {
+        return {
+          ok: false,
+          message: `${order.orderNumber} ${t(
+            'is waiting for shipping confirmation. Press Confirm shipping first, then hand it over.',
+            'بانتظار تأكيد الشحن. اضغط «تأكيد الشحن» أولاً ثم سلّمه.',
+          )}`,
+        };
+      }
     }
     return {
       ok: true,

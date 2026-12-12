@@ -1420,6 +1420,7 @@ export class OmsOrdersService {
     await this.notifications
       ?.dismissPendingAdminNotifications('oms_order', updated.id)
       .catch(() => undefined);
+    void this.notifications?.notifyAdminsCancelledLiveShipments?.()?.catch(() => undefined);
     return serializeOmsOrder(updated);
   }
 
@@ -2776,6 +2777,7 @@ export class OmsOrdersService {
     await this.notifications
       ?.dismissPendingAdminNotifications('oms_order', updated.id)
       .catch(() => undefined);
+    void this.notifications?.notifyAdminsCancelledLiveShipments?.()?.catch(() => undefined);
     if (existing.status === OmsOrderStatus.delivered) {
       await this.notifications
         ?.dismissAdminOrderEventNotification(
@@ -3011,6 +3013,7 @@ export class OmsOrdersService {
     });
 
     this.emitOms('oms.cancel_reverted', updated.companyId, updated.id, updated.status);
+    void this.notifications?.dismissCancelledLiveShipment?.(updated.id)?.catch(() => undefined);
     if (updated.status === OmsOrderStatus.confirmed_waiting_for_admin_approval) {
       await this.notifications
         ?.notifyAdminsOmsPendingApproval(
@@ -3078,6 +3081,7 @@ export class OmsOrdersService {
     await withTenantRls(this.prisma, user, (tx) =>
       this.cancellation!.markShipmentHandledInTx(tx, { omsOrderId: existing.id, actor: user, note: clean }),
     );
+    void this.notifications?.dismissCancelledLiveShipment?.(existing.id)?.catch(() => undefined);
     return { ok: true };
   }
 
