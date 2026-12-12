@@ -111,17 +111,22 @@ export type CarrierCostView = {
   originalCurrency: string | null;
   fxRate: string | null;
   fxRateDate: string | null;
-  missing: 'no_cost' | 'no_rate' | 'no_shipment' | null;
+  missing: 'no_cost' | 'no_rate' | 'no_shipment' | 'no_currency' | null;
 };
 
 export function carrierCostLine(c: CarrierCostView | null | undefined, lang: Lang): string {
   const ar = lang === 'ar';
   if (!c || (c.usd == null && c.originalAmount == null)) return ar ? 'غير متوفرة' : 'Missing';
   const source = c.source === 'manual' ? (ar ? 'يدوي' : 'manual') : ar ? 'شركة الشحن' : 'carrier';
-  if (c.usd == null) return `${c.originalAmount} ${c.originalCurrency} · ${ar ? 'يلزم سعر الصرف' : 'rate needed'}`;
+  if (c.missing === 'no_currency') {
+    return `${c.originalAmount} · ${ar ? 'العملة غير معروفة' : 'currency unknown'}`;
+  }
+  // Owner rule 2026-12-12 (all carriers): the fee in the currency the carrier charges; the USD value is
+  // only added when a rate is known (the margin needs it, the fee does not).
   if (c.originalCurrency && c.originalCurrency !== 'USD') {
-    const at = ar ? 'بسعر' : 'at';
-    return `$${c.usd} (${c.originalAmount} ${c.originalCurrency} ${at} ${c.fxRate} SYP/USD, ${c.fxRateDate}) · ${source}`;
+    const own = `${c.originalAmount} ${c.originalCurrency} · ${source}`;
+    if (c.usd == null) return own;
+    return `${own} ($${c.usd} ${ar ? 'بسعر' : 'at'} ${c.fxRate} ${ar ? 'للدولار' : 'per USD'}, ${c.fxRateDate})`;
   }
   return `$${c.usd} · ${source}`;
 }

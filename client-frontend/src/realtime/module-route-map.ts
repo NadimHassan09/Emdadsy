@@ -12,7 +12,9 @@ export type ClientAppModuleId =
   | 'billing'
   | 'notifications'
   | 'cod'
-  | 'session';
+  | 'session'
+  /** Owner 2026-12-12: finances and settlements pages update live. */
+  | 'finance';
 
 export const CLIENT_ROUTE_MODULE_MAP: ReadonlyArray<{ prefix: string; module: ClientAppModuleId }> = [
   { prefix: 'inbound-orders', module: 'inbound' },
@@ -28,6 +30,8 @@ export const CLIENT_ROUTE_MODULE_MAP: ReadonlyArray<{ prefix: string; module: Cl
   { prefix: 'notifications', module: 'notifications' },
   { prefix: 'returns', module: 'returns' },
   { prefix: 'profile', module: 'session' },
+  { prefix: 'finances', module: 'finance' },
+  { prefix: 'settlements', module: 'finance' },
 ];
 
 export const CLIENT_ALWAYS_ACTIVE: readonly ClientAppModuleId[] = ['session', 'notifications'];

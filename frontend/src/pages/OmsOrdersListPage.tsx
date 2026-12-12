@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient, keepPreviousData } from '@tanstack/react-query';
-import { moneyCell } from '../lib/order-money-cell';
+import { carrierFeeCell, moneyCell } from '../lib/order-money-cell';
 import {
   groupByParam,
   groupDropdownCount,
@@ -83,7 +83,6 @@ import { RecordFailedAttemptModal } from '../components/oms/RecordFailedAttemptM
 import { ArrangeReturnModal, ReturnReceiptModal } from '../components/oms/ReturnReceiptModals';
 import { canArrangeReturn } from '../lib/m1-05-return-receipt';
 import { canRecordFailedAttempt } from '../lib/oms-failed-attempt';
-import { OmsCancelledLiveShipmentsBanner } from '../components/oms/OmsCancelledLiveShipmentsBanner';
 import {
   mapOmsCommercialDisplayStatus,
   omsCommercialStatusBadgeKey,
@@ -1431,7 +1430,14 @@ export function OmsOrdersListPage() {
             key: 'carrierFee',
             label: t('Carrier fee', 'رسوم شركة الشحن'),
             align: 'right' as const,
-            render: (row: OmsOrderListItem) => moneyCell(row.carrierCostUsd, 'USD'),
+            render: (row: OmsOrderListItem) => {
+              const fee = carrierFeeCell(row.carrierCostUsd, row.carrierCostOriginal, isArabic);
+              return (
+                <span className={fee.unknown ? 'whitespace-nowrap text-amber-700 dark:text-amber-400' : 'whitespace-nowrap'} data-testid="oms-carrier-fee">
+                  {fee.text}
+                </span>
+              );
+            },
           },
           {
             key: 'shippingFee',
@@ -2008,7 +2014,6 @@ export function OmsOrdersListPage() {
         </div>
       ) : null}
 
-      <OmsCancelledLiveShipmentsBanner isArabic={isArabic} />
       <OmsOrdersStatusNav
         isArabic={isArabic}
         status={appliedFilters.status}

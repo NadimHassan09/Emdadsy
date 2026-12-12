@@ -62,11 +62,16 @@ describe('Milestone 5: Shipping Fee Rates page (FIN-0022, FIN-0023)', () => {
       fxRateDate: '2026-12-03',
       missing: null,
     };
-    expect(carrierCostLine(syp, 'en')).toBe('$2.50 (300.00 SYP at 120 SYP/USD, 2026-12-03) · carrier');
+    // Owner rule 2026-12-12: the fee leads with the carrier's own currency; USD only when a rate is known.
+    expect(carrierCostLine(syp, 'en')).toBe('300.00 SYP · carrier ($2.50 at 120 per USD, 2026-12-03)');
     expect(carrierCostLine({ ...syp, usd: null, fxRate: null, fxRateDate: null, missing: 'no_rate' }, 'en')).toBe(
-      '300.00 SYP · rate needed',
+      '300.00 SYP · carrier',
     );
     expect(carrierCostLine(null, 'en')).toBe('Missing');
+    // Owner 2026-12-12: a carrier fee with no stated currency is never shown as USD.
+    expect(carrierCostLine({ ...syp, usd: null, originalCurrency: null, fxRate: null, fxRateDate: null, missing: 'no_currency' }, 'en')).toBe(
+      '300.00 · currency unknown',
+    );
   });
 
   it('FIN-0031 Needs attention says why the fee or carrier cost is missing, in plain words', () => {

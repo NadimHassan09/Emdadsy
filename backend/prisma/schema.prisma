@@ -3162,6 +3162,9 @@ model CarrierShipment {
   /// Provider event time of the cost currently stored in shippingCost. Older events must not overwrite it.
   shippingCostEventAt        DateTime?             @map("shipping_cost_event_at") @db.Timestamptz(6)
   shippingCostSource         String?               @map("shipping_cost_source") @db.VarChar(16)
+  /// Owner 2026-12-12: the carrier's first quote for this shipment (value + currency), set when it is sent; never changed.
+  quotedAmount               Decimal?              @map("quoted_amount") @db.Decimal(15, 4)
+  quotedCurrency             String?               @map("quoted_currency") @db.VarChar(8)
   costPaidAt                 DateTime?             @map("cost_paid_at") @db.Timestamptz(6)
   costPaidReference          String?               @map("cost_paid_reference")
   /// FIN-0035 / FIN-0039: a manual carrier cost entered by an admin (wins over the carrier's value).

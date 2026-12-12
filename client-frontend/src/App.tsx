@@ -1,6 +1,8 @@
 import { LegacyMoneyRoute } from './components/LegacyMoney';
 import { lazy, type ReactElement } from 'react';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClientProvider } from '@tanstack/react-query';
+
+import { queryClient } from './lib/queryClient';
 import { BrowserRouter, Navigate, Route, Routes, useNavigate, useParams } from 'react-router-dom';
 
 import { AuthProvider } from './auth/AuthContext';
@@ -98,11 +100,6 @@ const SheetsPage              = lazyPage(() => import('./pages/SheetsPage'),    
 const ApisPage                = lazyPage(() => import('./pages/ApisPage'),                'ApisPage');
 const NotFoundPage            = lazyPage(() => import('./pages/NotFoundPage'),            'NotFoundPage');
 
-const queryClient = new QueryClient({
-  defaultOptions: {
-    queries: { retry: false, refetchOnWindowFocus: true },
-  },
-});
 
 function LegacyBillingInvoiceRedirect(): ReactElement {
   const { id = '' } = useParams<{ id: string }>();

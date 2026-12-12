@@ -9,6 +9,7 @@ import {
   annotateQuotesForUi,
   type AssignmentState,
 } from './shipping-compare';
+import { quotePriceText } from './shipping-compare';
 
 describe('shipping-compare assignment + filters', () => {
   const quotes = [
@@ -149,5 +150,17 @@ describe('rate currency filter', () => {
       'all',
     );
     expect(kept).toHaveLength(1);
+  });
+});
+
+describe('quotePriceText (owner 2026-12-12: Joud has no price API)', () => {
+  const fmt = (p: number, c: string) => `${p} ${c}`;
+  it('a 0 price reads "Price unknown", never "0 old SYP"', () => {
+    expect(quotePriceText({ price: 0, currency: 'SYP' }, false, fmt)).toBe('Price unknown');
+    expect(quotePriceText({ price: 0, currency: 'SYP' }, true, fmt)).toBe('السعر غير معروف');
+    expect(quotePriceText({ price: Number.NaN, currency: 'USD' }, false, fmt)).toBe('Price unknown');
+  });
+  it('a real price is formatted', () => {
+    expect(quotePriceText({ price: 3.8, currency: 'USD' }, false, fmt)).toBe('3.8 USD');
   });
 });

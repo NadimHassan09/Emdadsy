@@ -28,11 +28,14 @@ export function OmsCancellationPanel({
   orderId,
   fallbackReason,
   role,
+  carrierCostUsd,
   isArabic = isArabicUi(),
 }: {
   orderId: string;
   fallbackReason?: string | null;
   role?: string;
+  /** FIN-0186: the shipment's carrier cost in USD (null = unknown); undefined = not shown to this user. */
+  carrierCostUsd?: string | null;
   isArabic?: boolean;
 }) {
   const t = (en: string, ar: string) => (isArabic ? ar : en);
@@ -75,7 +78,7 @@ export function OmsCancellationPanel({
             <GoodsAreBack orderId={orderId} rec={rec} onDone={refresh} t={t} toast={toast} />
           ) : null}
           {rec.liveShipment && !rec.shipmentReviewedAt ? (
-            <LiveShipment orderId={orderId} rec={rec} canAct={canManage(role)} onDone={refresh} t={t} toast={toast} />
+            <LiveShipment orderId={orderId} rec={rec} canAct={canManage(role)} onDone={refresh} t={t} toast={toast} carrierCostUsd={carrierCostUsd} />
           ) : null}
           {rec.shipmentReviewedAt ? (
             <p className="text-text-muted">
@@ -212,6 +215,7 @@ function LiveShipment({
   onDone,
   t,
   toast,
+  carrierCostUsd,
 }: {
   orderId: string;
   rec: OmsOrderCancellation;
@@ -219,6 +223,7 @@ function LiveShipment({
   onDone: () => void;
   t: T;
   toast: ReturnType<typeof useToast>;
+  carrierCostUsd?: string | null;
 }) {
   const [note, setNote] = useState('');
   const mut = useMutation({
@@ -237,6 +242,17 @@ function LiveShipment({
           `ما زالت الشحنة قائمة لدى شركة الشحن (${rec.shipment?.providerCode ?? ''} ${rec.shipment?.awb ?? ''}). ألغها لدى الشركة أو استرجع البضاعة ثم علّمها كمعالَجة.`,
         )}
       </p>
+      {/* FIN-0186: the carrier cost stays on the shipment and is never charged automatically; staff review it. */}
+      {carrierCostUsd !== undefined ? (
+        <p className="font-semibold" data-testid="cancelled-live-shipment-cost">
+          {carrierCostUsd === null
+            ? t('Carrier cost unknown: needs review', 'تكلفة شركة الشحن غير معروفة: تحتاج مراجعة')
+            : t(
+                `Carrier cost ${carrierCostUsd} USD on a cancelled order, needs review`,
+                `تكلفة شحن ${carrierCostUsd} دولار على طلب ملغى، تحتاج مراجعة`,
+              )}
+        </p>
+      ) : null}
       {canAct ? (
         <div className="flex flex-wrap items-center gap-2">
           <input

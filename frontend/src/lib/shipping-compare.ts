@@ -422,3 +422,16 @@ export function isClientHubQuoteStale(input: {
   return Boolean(selected) && selected !== fp;
 }
 
+
+/**
+ * Owner 2026-12-12: a 0 (or missing) carrier price is not free shipping: Delivery Joud has no price
+ * API, so its rate card says "Price unknown" instead of "0 old SYP".
+ */
+export function quotePriceText(
+  quote: { price: number; currency: string },
+  isArabic: boolean,
+  format: (price: number, currency: string) => string,
+): string {
+  if (!Number.isFinite(quote.price) || quote.price <= 0) return isArabic ? 'السعر غير معروف' : 'Price unknown';
+  return format(quote.price, quote.currency);
+}

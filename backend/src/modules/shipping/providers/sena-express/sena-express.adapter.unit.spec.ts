@@ -216,15 +216,80 @@ describe('SenaExpressAdapter', () => {
       expect(result.awb).toBe('260080555944');
       expect((result.raw as SenaShipment).idempotent).toBe(true);
     });
+
+    // Live sandbox 2026-12-12: after a cancel, sending OMS-2026-00278 again returned the cancelled
+    // TEST-261212-ADB56618 (idempotent: true), and EMDAD stored it as a new live shipment.
+    it('a cancelled shipment returned for our reference is not reused: sends again as <ref>-R2', async () => {
+      mockHttpClient.get.mockResolvedValueOnce({ status: 'success', data: { zones } });
+      const cancelledOld: SenaShipment = { id: 1, shipment_number: 'OLD-1', reference: 'ORD-100', status: 'cancelled', idempotent: true };
+      const fresh: SenaShipment = { id: 2, shipment_number: 'NEW-2', reference: 'ORD-100-R2', status: 'pending', idempotent: false };
+      mockHttpClient.post
+        .mockResolvedValueOnce({ status: 'success', data: { shipment: cancelledOld } })
+        .mockResolvedValueOnce({ status: 'success', data: { shipment: fresh } });
+
+      const result = await adapter.createShipment(credentials, createInput);
+      expect(result.awb).toBe('NEW-2');
+      const refs = mockHttpClient.post.mock.calls.map((c: unknown[]) => (c[2] as { reference?: string }).reference);
+      expect(refs).toEqual(['ORD-100', 'ORD-100-R2']);
+    });
+
+    it('a network retry after a re-send lands on the same live -R shipment (no duplicate)', async () => {
+      mockHttpClient.get.mockResolvedValueOnce({ status: 'success', data: { zones } });
+      const cancelledOld: SenaShipment = { id: 1, shipment_number: 'OLD-1', reference: 'ORD-100', status: 'cancelled', idempotent: true };
+      const liveR2: SenaShipment = { id: 2, shipment_number: 'NEW-2', reference: 'ORD-100-R2', status: 'pending', idempotent: true };
+      mockHttpClient.post
+        .mockResolvedValueOnce({ status: 'success', data: { shipment: cancelledOld } })
+        .mockResolvedValueOnce({ status: 'success', data: { shipment: liveR2 } });
+
+      const result = await adapter.createShipment(credentials, createInput);
+      expect(result.awb).toBe('NEW-2');
+      expect(mockHttpClient.post).toHaveBeenCalledTimes(2);
+    });
+
+    it('gives up with a clear error when every numbered reference is a cancelled shipment', async () => {
+      mockHttpClient.get.mockResolvedValueOnce({ status: 'success', data: { zones } });
+      mockHttpClient.post.mockResolvedValue({
+        status: 'success',
+        data: { shipment: { id: 1, shipment_number: 'X', status: 'cancelled', idempotent: true } },
+      });
+      await expect(adapter.createShipment(credentials, createInput)).rejects.toThrow(/cancelled/i);
+    });
   });
 
-  describe('cancelShipment', () => {
-    it('returns outcome refused without calling undocumented endpoints', async () => {
+  describe('cancelShipment (live sandbox 2026-12-12: POST /shipments/{n}/cancel exists)', () => {
+    const cancelled = { status: 'success', data: { shipment: { shipment_number: '260080555944', status: 'cancelled', can_cancel: false } } };
+
+    it('cancels through POST shipments/{n}/cancel', async () => {
+      mockHttpClient.post.mockResolvedValueOnce(cancelled);
       const result = await adapter.cancelShipment(credentials, '260080555944');
-      expect(result.outcome).toBe('refused');
-      expect(result.message).toContain('portal');
-      expect(mockHttpClient.get).not.toHaveBeenCalled();
-      expect(mockHttpClient.post).not.toHaveBeenCalled();
+      expect(result.outcome).toBe('cancelled');
+      expect(mockHttpClient.post).toHaveBeenCalledWith(
+        'shipments/260080555944/cancel',
+        credentials,
+        expect.objectContaining({ reason: expect.any(String) }),
+      );
+    });
+
+    it('reports not found at the carrier on 404 shipment_not_found', async () => {
+      mockHttpClient.post.mockRejectedValueOnce(
+        new SenaApiError('SENA POST failed (404)', 404, { status: 'error', code: 'shipment_not_found' }),
+      );
+      const result = await adapter.cancelShipment(credentials, 'NOPE');
+      expect(result).toMatchObject({ outcome: 'refused', errorCode: 'not_found_at_carrier' });
+    });
+
+    it('reports a refusal when Sena no longer allows the cancel (picked up)', async () => {
+      mockHttpClient.post.mockRejectedValueOnce(
+        new SenaApiError('SENA POST failed (422)', 422, { status: 'error', code: 'shipment_not_cancellable' }),
+      );
+      const result = await adapter.cancelShipment(credentials, '260080555944');
+      expect(result).toMatchObject({ outcome: 'refused', errorCode: 'shipment_not_cancellable' });
+    });
+
+    it('returns retry when Sena is down, so staff can still cancel locally', async () => {
+      mockHttpClient.post.mockRejectedValueOnce(new SenaApiError('SENA POST failed (503)', 503, {}));
+      const result = await adapter.cancelShipment(credentials, '260080555944');
+      expect(result.outcome).toBe('retry');
     });
   });
 

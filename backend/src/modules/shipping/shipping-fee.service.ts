@@ -1,3 +1,4 @@
+import { isActiveCarrierShipment } from './shipping-lifecycle.util';
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 
@@ -465,6 +466,9 @@ export class ShippingFeeService {
                 currency: true,
                 shippingCostEventAt: true,
                 shippingCostSource: true,
+                quotedAmount: true,
+                quotedCurrency: true,
+                supersededAt: true,
                 manualCostAmount: true,
                 manualCostCurrency: true,
                 manualCostReason: true,
@@ -487,8 +491,13 @@ export class ShippingFeeService {
       clientShippingCurrency: order.currency,
       clientShippingRateAppliedAt: order.clientShippingRateAppliedAt,
       clientShippingRateBreakdown: order.clientShippingRateBreakdown,
-      carrierQuote: order.outboundOrder?.shippingQuotedPrice?.toString() ?? null,
-      carrierQuoteCurrency: order.outboundOrder?.shippingQuotedCurrency ?? null,
+      // Owner 2026-12-12: the quote of the shipment that is live now (fixed at send); before any
+      // shipment exists, the quote saved when the carrier was picked.
+      ...currentCarrierQuote(
+        order.outboundOrder?.carrierShipments ?? [],
+        order.outboundOrder?.shippingQuotedPrice ?? null,
+        order.outboundOrder?.shippingQuotedCurrency ?? null,
+      ),
       // D-138 (A2.1): the order's carrier cost is the sum of all its shipments (active and superseded).
       total: orderCarrierCostTotals(order.outboundOrder?.carrierShipments ?? []),
       shipments: (order.outboundOrder?.carrierShipments ?? []).map((shipment) => ({
@@ -499,6 +508,8 @@ export class ShippingFeeService {
         actualCostCurrency: shipment.currency,
         actualCostEventAt: shipment.shippingCostEventAt,
         actualCostSource: shipment.shippingCostSource,
+        quote: shipment.quotedAmount?.toString() ?? null,
+        quoteCurrency: shipment.quotedCurrency ?? null,
         awb: shipment.externalAwb,
         // FIN-0035 / FIN-0213: the one effective cost (USD), with the original and the admin rate.
         effective: effectiveCarrierCost(shipment),
@@ -757,4 +768,33 @@ export class ShippingFeeService {
       })),
     };
   }
+}
+
+type QuotedShipment = { status: string | null; supersededAt: Date | null; quotedAmount: unknown; quotedCurrency: string | null };
+
+/**
+ * Owner 2026-12-12: the carrier quote on the order page.
+ * - a live shipment shows its own quote (fixed at send);
+ * - before anything was sent, the quote saved when the carrier was picked;
+ * - after the shipment was cancelled (or failed), no quote: the old one no longer applies. A quote
+ *   picked since (a different price than the cancelled shipment's) shows again.
+ * A 0 quote is "no price" (Delivery Joud has no price API), never free shipping.
+ * Shipments come newest first.
+ */
+export function currentCarrierQuote(
+  shipments: QuotedShipment[],
+  savedQuote: unknown,
+  savedCurrency: string | null,
+): { carrierQuote: string | null; carrierQuoteCurrency: string | null } {
+  const none = { carrierQuote: null, carrierQuoteCurrency: null };
+  const saved = savedQuote != null && Number(savedQuote) > 0 ? { carrierQuote: String(savedQuote), carrierQuoteCurrency: savedCurrency } : null;
+  const active = shipments.find((cs) => isActiveCarrierShipment(cs));
+  if (active) {
+    if (active.quotedAmount != null) return { carrierQuote: String(active.quotedAmount), carrierQuoteCurrency: active.quotedCurrency ?? null };
+    return saved ?? none;
+  }
+  if (!shipments.length) return saved ?? none;
+  const last = shipments[0];
+  const staleSaved = saved && last.quotedAmount != null && Number(last.quotedAmount) === Number(savedQuote);
+  return saved && !staleSaved ? saved : none;
 }

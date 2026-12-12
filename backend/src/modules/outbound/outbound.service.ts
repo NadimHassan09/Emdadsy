@@ -2401,6 +2401,8 @@ export class OutboundService {
       listItem: adminOutboundListItem(cancelled),
       reason: 'cancel',
     });
+    // the linked OMS order may now be a cancelled order with a live carrier shipment (owner 2026-12-12)
+    void this.notifications?.notifyAdminsCancelledLiveShipments?.()?.catch(() => undefined);
     await this.audit.log(
       this.audit.fromPrincipal(user, {
         action: 'OUTBOUND_ORDER_CANCELLED',

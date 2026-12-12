@@ -5,7 +5,12 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { MemoryRouter } from 'react-router-dom';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+
+import { notificationText } from '../../../../shared/design-system-next/lib/notification-text';
+import { adminNotificationHref } from '../../modules/notifications/notification-links';
 
 import { LocationsApi } from '../../api/locations';
 import { OmsApi, type OmsOrderCancellation, type OmsRevertCancelPreview } from '../../api/oms';
@@ -13,7 +18,6 @@ import { isOmsAdminCancellableStatus, isOmsAdminSingleCancellableStatus } from '
 import { ToastProvider } from '../ToastProvider';
 import { CancelOrderModal } from './CancelOrderModal';
 import { OmsCancellationPanel } from './OmsCancellationPanel';
-import { OmsCancelledLiveShipmentsBanner } from './OmsCancelledLiveShipmentsBanner';
 import { RevertCancelModal } from './RevertCancelModal';
 
 afterEach(() => {
@@ -217,29 +221,33 @@ describe('Milestone 7 admin cancellation', () => {
     expect(screen.getByTestId('goods-are-back-continue')).toBeDisabled();
   });
 
-  it('FIN-0186 the live-shipment list shows the carrier cost of a cancelled order as needing review', async () => {
-    const row = {
-      orderId: 'o-1',
-      orderNumber: 'OMS-2026-00001',
-      companyId: 'c',
-      reason: 'customer refused',
-      cancelledAt: '2026-12-04T10:00:00Z',
-      shipment: { providerCode: 'FATIH_CARGO', status: 'created', awb: 'AWB-1' },
-      stockState: 'awaiting_return',
-      carrierCancelResult: null,
-    };
-    vi.spyOn(OmsApi, 'cancelledLiveShipments').mockResolvedValue([
-      { ...row, carrierCostUsd: '3.50' },
-      { ...row, orderId: 'o-2', orderNumber: 'OMS-2026-00002', carrierCostUsd: null },
-    ]);
-    wrap(
-      <MemoryRouter>
-        <OmsCancelledLiveShipmentsBanner />
-      </MemoryRouter>,
+  it('FIN-0186 the order page shows the carrier cost of a cancelled order with a live shipment as needing review', async () => {
+    vi.spyOn(OmsApi, 'cancellations').mockResolvedValue([record()]);
+    wrap(<OmsCancellationPanel orderId="o-1" role="wh_manager" carrierCostUsd="3.50" />);
+    expect(await screen.findByTestId('cancelled-live-shipment-cost')).toHaveTextContent(
+      'Carrier cost 3.50 USD on a cancelled order, needs review',
     );
-    fireEvent.click(await screen.findByTestId('cancelled-live-shipments-toggle'));
-    const costs = screen.getAllByTestId('cancelled-live-shipment-cost').map((e) => e.textContent);
-    expect(costs[0]).toContain('Carrier cost 3.50 USD on a cancelled order, needs review');
-    expect(costs[1]).toContain('Carrier cost unknown: needs review');
+    cleanup();
+    wrap(<OmsCancellationPanel orderId="o-1" role="wh_manager" carrierCostUsd={null} />);
+    expect(await screen.findByTestId('cancelled-live-shipment-cost')).toHaveTextContent('Carrier cost unknown: needs review');
+    cleanup();
+    // a user who may not see carrier costs gets no cost line
+    wrap(<OmsCancellationPanel orderId="o-1" role="wh_manager" />);
+    expect(await screen.findByTestId('cancellation-live-shipment')).toBeInTheDocument();
+    expect(screen.queryByTestId('cancelled-live-shipment-cost')).toBeNull();
+  });
+
+  it('owner 2026-12-12: a cancelled order with a live shipment is a bell notification, not a banner on the orders page', async () => {
+    const page = readFileSync(resolve(__dirname, '../../pages/OmsOrdersListPage.tsx'), 'utf8');
+    expect(page).not.toMatch(/CancelledLiveShipmentsBanner|cancelled-live-shipments/);
+    const n = {
+      type: 'admin_oms_cancelled_live_shipment',
+      title: 'Cancelled order still shipping',
+      body: 'Acme: order OMS-2026-00001 was cancelled but its carrier shipment is still live.',
+    };
+    expect(notificationText(n, false).body).toBe(n.body);
+    expect(notificationText(n, true).title).toBe('طلب ملغى ما زالت شحنته قائمة');
+    expect(notificationText(n, true).body).toContain('OMS-2026-00001');
+    expect(adminNotificationHref({ referenceType: 'oms_order', referenceId: 'o-1' } as never)).toBe('/orders/oms/o-1');
   });
 });

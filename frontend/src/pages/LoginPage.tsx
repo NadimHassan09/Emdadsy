@@ -482,7 +482,7 @@ export function LoginPage() {
           onClick={() => {
             window.location.assign(AuthApi.googleLoginUrl({ rememberMe: rememberFor30Days }));
           }}
-          className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl border border-border-strong bg-white text-sm font-semibold text-text-strong shadow-sm transition hover:bg-surface-sunken disabled:cursor-not-allowed disabled:opacity-60"
+          className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl border border-border-strong bg-white text-sm font-semibold text-text-strong dark:bg-surface-card shadow-sm transition hover:bg-surface-sunken disabled:cursor-not-allowed disabled:opacity-60"
         >
           <svg viewBox="0 0 24 24" className="h-4 w-4" aria-hidden>
             <path

@@ -413,6 +413,8 @@ export interface OmsOrderListItem {
   codAmount?: string | null;
   /** Owner 2026-12-12: what EMDAD pays the carrier, in USD (admin only; null when unknown). */
   carrierCostUsd?: string | null;
+  /** The fee as the carrier charged it (e.g. 425 SYP_NEW), for when there is no USD value yet. */
+  carrierCostOriginal?: { amount: string; currency: string | null; missing?: string | null } | null;
   outboundOrderId?: string | null;
   needsInformation?: boolean;
   importBatchId?: string | null;
