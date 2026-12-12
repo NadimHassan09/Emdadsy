@@ -100,6 +100,19 @@ describe('group-by: select a whole group', () => {
     expect(selected()).toBe('4');
   });
 
+  it('G7 the boxes step in with their level (a tree), not one column; level 0 lines up with the rows', () => {
+    render(<Table />);
+    const inset = (el: HTMLElement) => parseInt((el.querySelector('td') as HTMLElement).style.paddingInlineStart, 10);
+    const top = inset(screen.getAllByTestId('table-group-0')[0]);
+    const sub = inset(screen.getAllByTestId('table-group-1')[0]);
+    expect(top).toBe(16); // same as a row's checkbox cell padding
+    expect(sub).toBeGreaterThan(top);
+    // The box sits inside the header's own cell, next to its name.
+    const cell = screen.getAllByTestId('table-group-1')[0].querySelector('td') as HTMLElement;
+    expect(within(cell).getByRole('checkbox')).toBeInTheDocument();
+    expect(cell).toHaveTextContent('Mug');
+  });
+
   it('G6 a table without selection shows no boxes in the group headers', () => {
     render(<Table selectable={false} />);
     expect(within(screen.getAllByTestId('table-group-0')[0]).queryByRole('checkbox')).toBeNull();

@@ -522,7 +522,8 @@ html[dir="rtl"] .ed-scope, html[dir="rtl"] .ed-sheet, html[dir="rtl"] .ed-menu {
 [dir="rtl"] .ed-table tr.ed-grouped > td:first-child { box-shadow: inset -3px 0 0 var(--ed-grp); }
 .ed-table tr.ed-group-row.ed-grouped td { background: color-mix(in srgb, var(--ed-grp) 10%, var(--ed-surface-sunken)); font-weight: 600; }
 .ed-table tr.ed-group-row.ed-group-sub td { background: color-mix(in srgb, var(--ed-grp) 4%, var(--ed-surface)); font-weight: 500; }
-.ed-table tr.ed-group-row td.ed-group-check { width: 1%; }
+.ed-group-head { display: inline-flex; align-items: center; gap: 10px; }
+.ed-group-head .ed-group-count { margin-inline-start: 0; }
 .ed-skel { display: block; height: 10px; width: 70%; border-radius: 4px; background: var(--ed-surface-sunken); animation: ed-pulse 1.2s ease-in-out infinite; }
 @keyframes ed-pulse { 50% { opacity: .5; } }
 .ed-truncate { display: block; max-width: 240px; overflow: hidden; text-overflow: ellipsis; }

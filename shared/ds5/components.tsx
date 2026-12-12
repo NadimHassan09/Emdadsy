@@ -834,24 +834,26 @@ export function DataTable<T>({
                           style={colourStyle}
                           data-testid={`table-group-${l}`}
                         >
-                          {selection ? (
-                            <td className="ed-group-check">
-                              <input
-                                type="checkbox"
-                                className="ed-check"
-                                aria-label={(labels.selectGroup ?? DATA_TABLE_LABELS_EN.selectGroup!)(name, members.length)}
-                                checked={allIn}
-                                ref={(el) => {
-                                  if (el) el.indeterminate = onCount > 0 && !allIn;
-                                }}
-                                onChange={(e) => toggleGroup(members, e.target.checked)}
-                              />
-                            </td>
-                          ) : null}
-                          <td colSpan={colCount - (selection ? 1 : 0)} style={{ paddingInlineStart: (selection ? 0 : 16) + l * 20 }}>
-                            {/* An Arabic name in an English page (and the reverse) must not swallow its count. */}
-                            <bdi>{name}</bdi>
-                            <span className="ed-group-count">{members.length.toLocaleString('en-US')}</span>
+                          {/* Owner 2026-12-12: the box steps in with its level (a tree), so each box is read
+                              with its own header; level 0 lines up with the rows' boxes. */}
+                          <td colSpan={colCount} style={{ paddingInlineStart: 16 + l * 24 }}>
+                            <span className="ed-group-head">
+                              {selection ? (
+                                <input
+                                  type="checkbox"
+                                  className="ed-check"
+                                  aria-label={(labels.selectGroup ?? DATA_TABLE_LABELS_EN.selectGroup!)(name, members.length)}
+                                  checked={allIn}
+                                  ref={(el) => {
+                                    if (el) el.indeterminate = onCount > 0 && !allIn;
+                                  }}
+                                  onChange={(e) => toggleGroup(members, e.target.checked)}
+                                />
+                              ) : null}
+                              {/* An Arabic name in an English page (and the reverse) must not swallow its count. */}
+                              <bdi>{name}</bdi>
+                              <span className="ed-group-count">{members.length.toLocaleString('en-US')}</span>
+                            </span>
                           </td>
                         </tr>
                       );
