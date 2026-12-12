@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient, keepPreviousData } from '@tanstack/react-query';
-import { moneyCell } from '../lib/order-money-cell';
+import { carrierFeeCell, moneyCell } from '../lib/order-money-cell';
 import {
   groupByParam,
   groupDropdownCount,
@@ -1430,7 +1430,16 @@ export function OmsOrdersListPage() {
             key: 'carrierFee',
             label: t('Carrier fee', 'رسوم شركة الشحن'),
             align: 'right' as const,
-            render: (row: OmsOrderListItem) => moneyCell(row.carrierCostUsd, 'USD'),
+            render: (row: OmsOrderListItem) => {
+              const fee = carrierFeeCell(row.carrierCostUsd, row.carrierCostOriginal, isArabic);
+              return fee.pending ? (
+                <span className="whitespace-nowrap text-amber-700 dark:text-amber-400" data-testid="oms-carrier-fee-pending">
+                  {fee.text}
+                </span>
+              ) : (
+                fee.text
+              );
+            },
           },
           {
             key: 'shippingFee',

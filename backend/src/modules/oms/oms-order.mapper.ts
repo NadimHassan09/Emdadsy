@@ -240,6 +240,15 @@ export function serializeOmsOrderListItem(order: OmsOrderWithRelations) {
     codAmount: dec(order.codAmount),
     /** Admin-only: what EMDAD pays the carrier in USD (the one effective-cost rule). Removed for clients. */
     carrierCostUsd: activeShipment ? effectiveCarrierCost(activeShipment).usd : null,
+    /**
+     * Owner 2026-12-12: the fee as the carrier charged it, for the list when there is no USD value yet
+     * (Babel charges SYP_NEW; without a rate the column was blank). Admin-only, removed for clients.
+     */
+    carrierCostOriginal: (() => {
+      if (!activeShipment) return null;
+      const c = effectiveCarrierCost(activeShipment);
+      return c.originalAmount == null ? null : { amount: c.originalAmount, currency: c.originalCurrency, missing: c.missing };
+    })(),
     outboundOrderId: order.outboundOrderId,
     trackingNumber: liveTracking,
     needsInformation: order.needsInformation,
