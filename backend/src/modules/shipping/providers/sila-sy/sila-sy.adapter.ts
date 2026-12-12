@@ -1288,8 +1288,13 @@ export class SilaSyAdapter implements ShippingProvider {
         apiKey(credentials),
       );
       const rows = silaCargoRows(envelope.data);
+      // A cancelled cargo with our reference is an old send, never the answer.
       const cargo =
-        rows.find((row) => firstNonEmptyString(row.reference) === trimmed) ?? rows[0] ?? null;
+        rows.find(
+          (row) =>
+            firstNonEmptyString(row.reference) === trimmed &&
+            !/^cancel/i.test(String(firstNonEmptyString(row.status, row.state) ?? '')),
+        ) ?? null;
       if (!cargo) return null;
       const providerId = extractSilaProviderId(cargo);
       if (!providerId) return null;

@@ -216,6 +216,44 @@ describe('SenaExpressAdapter', () => {
       expect(result.awb).toBe('260080555944');
       expect((result.raw as SenaShipment).idempotent).toBe(true);
     });
+
+    // Live sandbox 2026-12-12: after a cancel, sending OMS-2026-00278 again returned the cancelled
+    // TEST-261212-ADB56618 (idempotent: true), and EMDAD stored it as a new live shipment.
+    it('a cancelled shipment returned for our reference is not reused: sends again as <ref>-R2', async () => {
+      mockHttpClient.get.mockResolvedValueOnce({ status: 'success', data: { zones } });
+      const cancelledOld: SenaShipment = { id: 1, shipment_number: 'OLD-1', reference: 'ORD-100', status: 'cancelled', idempotent: true };
+      const fresh: SenaShipment = { id: 2, shipment_number: 'NEW-2', reference: 'ORD-100-R2', status: 'pending', idempotent: false };
+      mockHttpClient.post
+        .mockResolvedValueOnce({ status: 'success', data: { shipment: cancelledOld } })
+        .mockResolvedValueOnce({ status: 'success', data: { shipment: fresh } });
+
+      const result = await adapter.createShipment(credentials, createInput);
+      expect(result.awb).toBe('NEW-2');
+      const refs = mockHttpClient.post.mock.calls.map((c: unknown[]) => (c[2] as { reference?: string }).reference);
+      expect(refs).toEqual(['ORD-100', 'ORD-100-R2']);
+    });
+
+    it('a network retry after a re-send lands on the same live -R shipment (no duplicate)', async () => {
+      mockHttpClient.get.mockResolvedValueOnce({ status: 'success', data: { zones } });
+      const cancelledOld: SenaShipment = { id: 1, shipment_number: 'OLD-1', reference: 'ORD-100', status: 'cancelled', idempotent: true };
+      const liveR2: SenaShipment = { id: 2, shipment_number: 'NEW-2', reference: 'ORD-100-R2', status: 'pending', idempotent: true };
+      mockHttpClient.post
+        .mockResolvedValueOnce({ status: 'success', data: { shipment: cancelledOld } })
+        .mockResolvedValueOnce({ status: 'success', data: { shipment: liveR2 } });
+
+      const result = await adapter.createShipment(credentials, createInput);
+      expect(result.awb).toBe('NEW-2');
+      expect(mockHttpClient.post).toHaveBeenCalledTimes(2);
+    });
+
+    it('gives up with a clear error when every numbered reference is a cancelled shipment', async () => {
+      mockHttpClient.get.mockResolvedValueOnce({ status: 'success', data: { zones } });
+      mockHttpClient.post.mockResolvedValue({
+        status: 'success',
+        data: { shipment: { id: 1, shipment_number: 'X', status: 'cancelled', idempotent: true } },
+      });
+      await expect(adapter.createShipment(credentials, createInput)).rejects.toThrow(/cancelled/i);
+    });
   });
 
   describe('cancelShipment (live sandbox 2026-12-12: POST /shipments/{n}/cancel exists)', () => {

@@ -300,7 +300,9 @@ export class FatihCargoAdapter implements ShippingProvider {
         reference: ref,
       });
       const list = Array.isArray(res?.data) ? res.data : [];
-      const hit = list.find((s) => (s.reference || '').trim() === ref) || list[0];
+      // A cancelled shipment with our reference is an old send, never the answer.
+      const live = list.filter((s) => !/^cancel/i.test(String(s.status ?? '')));
+      const hit = live.find((s) => (s.reference || '').trim() === ref);
       if (!hit) return null;
       const result = mapFatihShipmentToResult(hit);
       return { awb: result.awb, trackingNumber: result.trackingNumber };

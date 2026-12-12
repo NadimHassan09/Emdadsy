@@ -35,6 +35,9 @@ import {
   verifySenaSignature,
 } from './sena-express.webhook.util';
 
+/** How many numbered references (<ref>, <ref>-R2 ...) a re-send may try. */
+const SENA_MAX_REFERENCE_ATTEMPTS = 6;
+
 @Injectable()
 export class SenaExpressAdapter implements ShippingProvider {
   private readonly logger = new Logger(SenaExpressAdapter.name);
@@ -159,23 +162,40 @@ export class SenaExpressAdapter implements ShippingProvider {
       zoneId = matched.id;
     }
 
-    const payload = mapCreateShipmentPayload(input, zoneId);
+    const baseReference = (input.reference ?? '').trim();
+    // SENA answers a repeat reference with the shipment it already has (idempotent: true), even
+    // when that one was cancelled (live sandbox 2026-12-12). A cancelled one is never reused: send
+    // again as <ref>-R2, -R3 ... (fixed names, so a network retry still lands on the same shipment).
+    let shipment: SenaShipment | undefined;
+    for (let attempt = 1; attempt <= SENA_MAX_REFERENCE_ATTEMPTS; attempt++) {
+      const reference = attempt === 1 || !baseReference ? input.reference : `${baseReference}-R${attempt}`;
+      const payload = mapCreateShipmentPayload({ ...input, reference }, zoneId);
+      const res = await this.http.post<{
+        status?: string;
+        data?: { shipment?: SenaShipment };
+        shipment?: SenaShipment;
+      }>('shipments', credentials, payload);
 
-    const res = await this.http.post<{
-      status?: string;
-      data?: { shipment?: SenaShipment };
-      shipment?: SenaShipment;
-    }>('shipments', credentials, payload);
-
-    const shipment = res?.data?.shipment || res?.shipment;
-    if (!shipment) {
-      throw new SenaApiError('SENA Express create shipment succeeded without shipment data in response.', undefined, res);
+      shipment = res?.data?.shipment || res?.shipment;
+      if (!shipment) {
+        throw new SenaApiError('SENA Express create shipment succeeded without shipment data in response.', undefined, res);
+      }
+      if (shipment.idempotent === true) {
+        this.logger.log(
+          `SENA Express createShipment returned existing shipment for reference=${reference} (idempotent=true, shipment_number=${shipment.shipment_number}, status=${shipment.status})`,
+        );
+      }
+      const status = String(shipment.status ?? '').toLowerCase();
+      const reusedCancelled = shipment.idempotent === true && (status === 'cancelled' || status === 'canceled');
+      if (!reusedCancelled || !baseReference) break;
+      if (attempt === SENA_MAX_REFERENCE_ATTEMPTS) {
+        throw new BadRequestException(
+          `SENA Express keeps returning cancelled shipments for reference ${baseReference}; send it manually or contact SENA.`,
+        );
+      }
     }
-
-    if (shipment.idempotent === true) {
-      this.logger.log(
-        `SENA Express createShipment returned existing shipment for reference=${input.reference} (idempotent=true, shipment_number=${shipment.shipment_number})`,
-      );
+    if (!shipment) {
+      throw new SenaApiError('SENA Express create shipment returned no shipment.', undefined, null);
     }
 
     return mapSenaShipmentToResult(shipment);
@@ -405,11 +425,12 @@ export class SenaExpressAdapter implements ShippingProvider {
 
     try {
       const shipments = await this.listShipments(credentials);
+      // Our reference or a re-send of it (<ref>-R2 ...); a cancelled shipment is never the answer.
+      const ours = new RegExp(`^${trimmed.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(-R\\d+)?$`);
       const match = shipments.find(
         (s) =>
-          s.reference === trimmed ||
-          s.merchant_reference === trimmed ||
-          s.shipment_reference === trimmed,
+          !/^cancel/i.test(String(s.status ?? '')) &&
+          [s.reference, s.merchant_reference, s.shipment_reference].some((r) => ours.test(String(r ?? '').trim())),
       );
       if (match) {
         const awb = String(match.shipment_number || match.id);
