@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, type ReactElement } from 'react';
+import { moneyCell } from '../lib/client-order-money';
 import { useMutation, useQuery, keepPreviousData } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 
@@ -76,6 +77,8 @@ function labelText(label: string, isArabic: boolean): string {
     City: 'المدينة',
     Channel: 'القناة',
     Total: 'الإجمالي',
+    COD: 'الدفع عند الاستلام',
+    'Shipping fee': 'رسوم الشحن',
     Created: 'تاريخ الإنشاء',
     Contents: 'محتوى الشحنة',
     'Latest movement': 'آخر حركة',
@@ -696,13 +699,14 @@ export function EcommerceOrdersPage(): ReactElement {
                   <th className="px-5 py-3 text-start">{t('City')}</th>
                   <th className="px-5 py-3 text-start">{t('Contents')}</th>
                   <th className="px-5 py-3 text-start">{t('Latest movement')}</th>
-                  <th className="px-5 py-3 text-start">{t('Total')}</th>
+                  <th className="px-5 py-3 text-start">{t('COD')}</th>
+                  <th className="px-5 py-3 text-start">{t('Shipping fee')}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-border-subtle">
                 {Array.from({ length: 6 }).map((_, rowIdx) => (
                   <tr key={`sk-${rowIdx}`}>
-                    {Array.from({ length: allowBulkActions ? 8 : 7 }).map((__, colIdx) => (
+                    {Array.from({ length: allowBulkActions ? 9 : 8 }).map((__, colIdx) => (
                       <td key={colIdx} className="px-5 py-3.5">
                         <Skeleton height={14} width={colIdx === 0 ? '70%' : '55%'} />
                       </td>
@@ -843,7 +847,8 @@ export function EcommerceOrdersPage(): ReactElement {
                     <th className="px-5 py-3 text-start">{t('City')}</th>
                     <th className="px-5 py-3 text-start">{t('Contents')}</th>
                     <th className="px-5 py-3 text-start">{t('Latest movement')}</th>
-                    <th className="px-5 py-3 text-start">{t('Total')}</th>
+                    <th className="px-5 py-3 text-start">{t('COD')}</th>
+                    <th className="px-5 py-3 text-start">{t('Shipping fee')}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border-subtle">
@@ -949,10 +954,11 @@ export function EcommerceOrdersPage(): ReactElement {
                             </div>
                           </div>
                         </td>
-                        <td className="px-5 py-3.5 font-medium text-text-strong">
-                          {row.total == null
-                            ? '—'
-                            : `${row.total}${row.currency ? ` ${row.currency}` : ''}`}
+                        <td className="px-5 py-3.5 font-medium text-text-strong tabular-nums" data-testid="client-order-cod">
+                          {moneyCell(row.codAmount, 'USD')}
+                        </td>
+                        <td className="px-5 py-3.5 font-medium text-text-strong tabular-nums" data-testid="client-order-shipping-fee">
+                          {moneyCell(row.shippingFee, row.currency || 'USD')}
                         </td>
                       </tr>
                     );

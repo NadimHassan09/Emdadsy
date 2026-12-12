@@ -110,7 +110,8 @@ describe('M1-01b C1 the client movement panel shows the label only', () => {
     expect(clientTimelineMovementText({ eventType: 'carrier.tracking.in_transit', payload: null }, false)).toBe('Shipment update');
     expect(clientTimelineMovementText({ eventType: 'oms.created' }, false)).toBeNull();
     const panel = read('components/ClientOrderTrackingPanel.tsx');
-    expect(panel).toContain("ev.eventType === 'order.failed_attempt'");
+    // Owner 2026-12-12: the client order page has no Timeline section any more.
+    expect(panel).not.toMatch(/order\.timeline\.map|label\('Timeline'\)/);
     expect(panel).not.toMatch(/ev\.payload|payload\./);
     expect(read('components/ClientShipmentMovementPanel.tsx')).not.toMatch(/originalDescription|event\.code|providerName/);
   });

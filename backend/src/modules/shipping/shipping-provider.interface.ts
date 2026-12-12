@@ -216,7 +216,8 @@ export type UnifiedShipmentMovementEvent = {
   /** True when the label is the generic fallback of a status (not a carrier-specific approved row). */
   labelGeneric?: boolean;
   /** Where the entry came from: the carrier, a staff member, or the store-only catch-up sync. */
-  sourceKind?: 'carrier' | 'staff' | 'catchup';
+  /** 'auto': added by the system (Owner 2026-12-12: left the main warehouse on hand-over). */
+  sourceKind?: 'carrier' | 'staff' | 'catchup' | 'auto';
   /** Stored row id (staff / admin only; dropped for clients). */
   entryId?: string | null;
   /** True when the entry was stored but never applied to the order ("Not applied"). Staff only. */

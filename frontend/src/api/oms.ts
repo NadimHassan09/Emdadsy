@@ -409,6 +409,10 @@ export interface OmsOrderListItem {
   total?: string | null;
   currency?: string | null;
   shippingFee?: string | number | null;
+  /** Owner 2026-12-12: the COD amount of the order (list column). */
+  codAmount?: string | null;
+  /** Owner 2026-12-12: what EMDAD pays the carrier, in USD (admin only; null when unknown). */
+  carrierCostUsd?: string | null;
   outboundOrderId?: string | null;
   needsInformation?: boolean;
   importBatchId?: string | null;
@@ -570,7 +574,7 @@ export interface OmsShipmentMovementEvent {
   labelAr?: string;
   labelEn?: string;
   /** Where the entry came from: the carrier, a staff member, or the store-only catch-up sync. */
-  sourceKind?: 'carrier' | 'staff' | 'catchup';
+  sourceKind?: 'carrier' | 'staff' | 'catchup' | 'auto';
   /** Stored but never applied to the order (carrier switch off, order switch off, catch-up sync). */
   recordedOnly?: boolean;
   /** Id of the stored row (missing for live carrier events). */

@@ -1,3 +1,4 @@
+import { recordAutoLeftWarehouseInTx } from '../shipping/auto-left-warehouse';
 import {
   BadRequestException,
   ForbiddenException,
@@ -4204,6 +4205,15 @@ export class OmsOrdersService {
         eventType: opts.event,
         createdBy: user.id,
       });
+      // Owner 2026-12-12: leaving the warehouse adds the first movement step (staff may delete it).
+      if (opts.event === 'oms.shipped' && opts.next === OmsOrderStatus.out_for_delivery) {
+        await recordAutoLeftWarehouseInTx(tx, {
+          omsOrderId: row.id,
+          companyId: row.companyId,
+          outboundOrderId: row.outboundOrderId,
+          actorId: user.id,
+        });
+      }
       return row;
     });
 

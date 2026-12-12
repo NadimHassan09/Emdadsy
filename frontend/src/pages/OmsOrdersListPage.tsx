@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient, keepPreviousData } from '@tanstack/react-query';
+import { moneyCell } from '../lib/order-money-cell';
 import {
   groupByParam,
   groupDropdownCount,
@@ -1410,12 +1411,24 @@ export function OmsOrdersListPage() {
     },
     ...(showMoney
       ? [
+          // Owner 2026-12-12: COD, the carrier's fee and our shipping fee as separate columns (no summed total).
           {
-            key: 'total',
-            label: t('Total', 'الإجمالي'),
+            key: 'cod',
+            label: t('COD', 'الدفع عند الاستلام'),
             align: 'right' as const,
-            render: (row: OmsOrderListItem) =>
-              row.total ? `${row.total}${row.currency ? ` ${row.currency}` : ''}` : '—',
+            render: (row: OmsOrderListItem) => moneyCell(row.codAmount, 'USD'),
+          },
+          {
+            key: 'carrierFee',
+            label: t('Carrier fee', 'رسوم شركة الشحن'),
+            align: 'right' as const,
+            render: (row: OmsOrderListItem) => moneyCell(row.carrierCostUsd, 'USD'),
+          },
+          {
+            key: 'shippingFee',
+            label: t('EMDAD shipping fee', 'رسوم شحن إمداد'),
+            align: 'right' as const,
+            render: (row: OmsOrderListItem) => moneyCell(row.shippingFee, row.currency || 'USD'),
           },
         ]
       : []),
@@ -2048,11 +2061,7 @@ export function OmsOrdersListPage() {
       {selectedIds.size > 0 && (
         <FloatBar label={t('Selected orders', 'الطلبات المحددة')}>
           <span className="ed-bulkbar-count">{tableLabels.selected(selectedIds.size)}</span>
-          {canEditShippingFee && (
-            <Button id="btn-edit-shipping-fee-floating" size="sm" tone="violet" icon="dollar" onClick={() => setEditShippingFeeOpen(true)}>
-              {t('Edit shipping fee', 'تعديل رسوم الشحن')}
-            </Button>
-          )}
+          {/* Owner 2026-12-12: "Edit shipping fee" lives in the bulk toolbar only (it was shown twice). */}
           <Button size="sm" variant="ghost" onClick={() => setSelectedIds(new Set())}>
             {t('Clear', 'إلغاء')}
           </Button>

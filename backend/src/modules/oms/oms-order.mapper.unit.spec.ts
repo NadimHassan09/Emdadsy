@@ -506,3 +506,41 @@ describe('serializeOmsOrder', () => {
     );
   });
 });
+
+describe('Owner 2026-12-12 list money columns', () => {
+  const base = {
+    id: 'o-m',
+    orderNumber: 'OMS-M',
+    status: 'out_for_delivery',
+    companyId: 'c1',
+    currency: 'USD',
+    subtotal: null,
+    shippingFee: new Prisma.Decimal('5'),
+    codAmount: new Prisma.Decimal('20'),
+    lines: [],
+    createdAt: new Date('2026-12-01T00:00:00Z'),
+    updatedAt: new Date('2026-12-01T00:00:00Z'),
+  };
+
+  it('a list row carries the COD, our shipping fee and the carrier cost in USD apart', () => {
+    const list = serializeOmsOrderListItem({
+      ...base,
+      outboundOrder: {
+        id: 'out-m',
+        orderNumber: 'OUT-M',
+        status: 'shipped',
+        carrierShipments: [
+          { status: 'created', supersededAt: null, providerCode: 'BABEL_EXPRESS', shippingCost: new Prisma.Decimal('3.5'), currency: 'USD' },
+        ],
+      },
+    } as never);
+    expect(list.codAmount).toBe('20');
+    expect(list.shippingFee).toBe('5');
+    expect(list.carrierCostUsd).toBe('3.50');
+  });
+
+  it('no active carrier shipment: the carrier cost is null (shown as a dash)', () => {
+    const list = serializeOmsOrderListItem({ ...base, outboundOrder: null } as never);
+    expect(list.carrierCostUsd).toBeNull();
+  });
+});

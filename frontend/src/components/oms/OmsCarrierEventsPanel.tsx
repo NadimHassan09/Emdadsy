@@ -13,6 +13,7 @@ import {
 import { Button } from '../Button';
 import { Modal } from '../Modal';
 import { useToast } from '../ToastProvider';
+import { SectionCollapseToggle } from './SectionCollapseToggle';
 import { isArabicUi } from '../../lib/ui-text';
 
 type Props = { orderId: string; isArabic?: boolean };
@@ -28,6 +29,8 @@ export function OmsCarrierEventsPanel({ orderId, isArabic = isArabicUi() }: Prop
   const [switchOpen, setSwitchOpen] = useState(false);
   const [reason, setReason] = useState('');
   const [step, setStep] = useState<'reason' | 'confirm'>('reason');
+  // Owner 2026-12-12: the event list starts collapsed; the stop/flag warnings always stay visible.
+  const [listOpen, setListOpen] = useState(false);
 
   const key = ['oms-carrier-events', orderId];
   const q = useQuery({ queryKey: key, queryFn: () => OmsApi.carrierEvents(orderId), enabled: !!orderId });
@@ -79,7 +82,17 @@ export function OmsCarrierEventsPanel({ orderId, isArabic = isArabicUi() }: Prop
     <Card padding="none">
       <Card.Header>
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <Card.Title>{t('Carrier events', 'أحداث شركة الشحن')}</Card.Title>
+          <div className="flex items-center gap-2">
+            <Card.Title>{t('Carrier events', 'أحداث شركة الشحن')}</Card.Title>
+            <SectionCollapseToggle
+              open={listOpen}
+              onToggle={() => setListOpen((v) => !v)}
+              count={data?.events.length}
+              isArabic={isArabic}
+              controls="carrier-events-body"
+              testId="carrier-events-toggle"
+            />
+          </div>
           {updates ? (
             <div className="flex items-center gap-2">
               <span
@@ -106,8 +119,9 @@ export function OmsCarrierEventsPanel({ orderId, isArabic = isArabicUi() }: Prop
           ) : null}
         </div>
       </Card.Header>
+      {listOpen || q.isError || (updates && !updates.enabled) || (data && data.openFlags > 0) ? (
       <Card.Body>
-        {q.isLoading ? <p className="text-sm text-text-muted">{t('Loading carrier events…', 'جارٍ تحميل أحداث شركة الشحن…')}</p> : null}
+        {listOpen && q.isLoading ? <p className="text-sm text-text-muted">{t('Loading carrier events…', 'جارٍ تحميل أحداث شركة الشحن…')}</p> : null}
         {q.isError ? (
           <p role="alert" className="text-sm text-status-error-fg">
             {(q.error as Error).message}
@@ -141,12 +155,12 @@ export function OmsCarrierEventsPanel({ orderId, isArabic = isArabicUi() }: Prop
           </div>
         ) : null}
 
-        {data && data.events.length === 0 ? (
+        {listOpen && data && data.events.length === 0 ? (
           <p className="text-sm text-text-muted">{t('No carrier events received yet.', 'لم تصل أحداث من شركة الشحن بعد.')}</p>
         ) : null}
 
-        {data && data.events.length > 0 ? (
-          <ul className="divide-y divide-slate-100" data-testid="carrier-events-list">
+        {listOpen && data && data.events.length > 0 ? (
+          <ul id="carrier-events-body" className="divide-y divide-slate-100" data-testid="carrier-events-list">
             {data.events.map((e: OmsCarrierEvent) => (
               <li key={e.id} className="py-2 text-sm" data-testid="carrier-event-row" data-classification={e.classification ?? ''}>
                 <div className="flex flex-wrap items-center gap-2">
@@ -189,6 +203,7 @@ export function OmsCarrierEventsPanel({ orderId, isArabic = isArabicUi() }: Prop
           </ul>
         ) : null}
       </Card.Body>
+      ) : null}
 
       <Modal
         open={switchOpen}

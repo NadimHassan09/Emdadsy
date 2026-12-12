@@ -472,9 +472,11 @@ describe('M2-02b V4 the movement and tracking panels show the label only, in bot
     const html = movementHtml() + trackingHtml();
     expect(html).toContain('Out for delivery with the courier');
     expect(html).toContain('Contacted the customer, no answer');
-    expect(html).toContain('Delivery postponed by agreement with the customer');
-    expect(html).toContain('Shipment update');
-    expect(html).toContain('Failed attempt');
+    // Owner 2026-12-12: the tracking panel has no Timeline, so no timeline line is shown at all.
+    const tracking = trackingHtml();
+    for (const gone of ['Timeline', 'Delivery postponed by agreement with the customer', 'Failed attempt', 'Shipment update', 'STAFF-ONLY-COMMENT']) {
+      expect(tracking, gone).not.toContain(gone);
+    }
     expect(html.match(/data-testid="client-movement-label"/g)).toHaveLength(2);
     for (const leaked of [...RAW, 'AWB-SECRET', 'TRK-1']) expect(html, leaked).not.toContain(leaked);
   });
@@ -484,9 +486,11 @@ describe('M2-02b V4 the movement and tracking panels show the label only, in bot
     const html = movementHtml() + trackingHtml();
     expect(html).toContain('خرجت للتسليم مع المندوب');
     expect(html).toContain('تم التواصل مع العميل ولم يتم الرد');
-    expect(html).toContain('تم الاتفاق مع العميل على تأجيل التسليم');
-    expect(html).toContain('تحديث على الشحنة');
-    expect(html).toContain('محاولة تسليم فاشلة');
+    // Owner 2026-12-12: no Timeline in the client tracking panel.
+    const tracking = trackingHtml();
+    for (const gone of ['الجدول الزمني', 'تم الاتفاق مع العميل على تأجيل التسليم', 'محاولة تسليم فاشلة', 'تحديث على الشحنة']) {
+      expect(tracking, gone).not.toContain(gone);
+    }
     for (const leaked of [...RAW.filter((r) => r !== 'بابل' && r !== 'حمص'), 'خرجت الشحنة للتسليم مع مندوب بابل', 'فرع بابل - حمص', 'AWB-SECRET', 'TRK-1']) {
       expect(html, leaked).not.toContain(leaked);
     }
