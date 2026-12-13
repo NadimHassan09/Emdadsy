@@ -2,7 +2,7 @@
 
 # Finance, Billing and COD: problem tree
 
-Leaves: done 138 · dropped 6
+Leaves: analysing 2 · done 136 · dropped 6
 
 ## Overview (root, areas and problems)
 
@@ -219,8 +219,8 @@ flowchart LR
     - **FIN-0203** Carrier documentation read for all five carriers _(leaf · done · working)_
     - **FIN-0207** Fatih and Sena status mappings keep pickup and problem outcomes _(leaf · done · broken)_
     - **FIN-0208** Carrier corrections of Delivered are applied through the normal lifecycle _(leaf · done · broken)_
-    - **FIN-0219** Carrier status polling removed; webhooks only _(leaf · done · partial)_
-    - **FIN-0220** Disable webhooks for a whole carrier from the Carriers page _(leaf · done · missing)_
+    - **FIN-0219** Carrier status polling removed; webhooks only _(leaf · analysing · partial)_
+    - **FIN-0220** Disable webhooks for a whole carrier from the Carriers page _(leaf · analysing · missing)_
     - **FIN-0209** Per-shipment switch to stop carrier updates _(leaf · done · missing)_
     - **FIN-0205** Sila status vocabulary matches the official list _(leaf · done · broken)_
     - **FIN-0206** Babel deleteShipment available for the optional carrier cancel _(leaf · done · missing)_
@@ -397,7 +397,7 @@ flowchart LR
 - Kind / status: leaf · done · missing
 - Parent: FIN-0010
 - Why it matters: 82 of 122 products have no weight, so 2,090 orders cannot be priced by weight.
-- Expected behaviour: Weight and dimensions are measured by warehouse staff: the client never enters them; staff may create a product without them. A product without weight, length, width and height (all above 0) can be used on inbound orders only; a new OMS or outbound order with it is refused. When its first inbound order is completed it is listed on Needs attention for warehouse staff (FIN-0009); entering the values on the product edit form closes the row. Once entered they can be changed, never removed.
+- Expected behaviour: Weight and dimensions are measured by warehouse staff: the client never enters them; staff may create a product without them. A product without weight, length, width and height (all above 0) can be used on inbound orders only; a new direct outbound order with it is refused. Owner 2026-12-13: a new OMS order with it is accepted (the client gets its order number), carries needsMeasuring and waits at admin approval until the warehouse measures the product. When its first inbound order is completed it is listed on Needs attention for warehouse staff (FIN-0009); entering the values on the product edit form closes the row. Once entered they can be changed, never removed.
 - Needed by: FIN-0012
 - Affects: SVC.products, ADMIN.products, CLIENT.products
 - Decisions: D-027
@@ -406,8 +406,9 @@ flowchart LR
 - defect (code: backend/src/modules/products/dto/create-product.dto.ts:95-106): weightKg is optional in the product DTO.
 - requirement (owner: DECISIONS.md D-027): The warehouse measures weight and dimensions after the first inbound; the client never enters them; no OMS or outbound order before that.
 - Verification: DTO unit test + database test for each product entry point.
-- Test (unit, gate backend): `backend/src/common/finance/product-measurements.unit.spec.ts`: FIN-0011 staff may create a product without weight and dimensions; when given they must be above 0; FIN-0011 the client cannot enter weight or dimensions; FIN-0011 an edit may change weight and dimensions but not remove them; FIN-0011 a product is measured only when weight, length, width and height are all above 0; FIN-0011 an order with an unmeasured product is refused and names it
-- Test (unit, gate backend): `backend/src/modules/oms/oms-orders-validation-parity.unit.spec.ts`: FIN-0011 a new OMS order with a product that has no weight and dimensions is refused
+- Test (unit, gate backend): `backend/src/common/finance/product-measurements.unit.spec.ts`: FIN-0011 staff may create a product without weight and dimensions; when given they must be above 0; FIN-0011 the client cannot enter weight or dimensions; FIN-0011 an edit may change weight and dimensions but not remove them; FIN-0011 a product is measured only when weight, length, width and height are all above 0; FIN-0011 a direct outbound order with an unmeasured product is refused and names it; FIN-0011 (owner 2026-12-13) the products still to measure on an order, once each, in line order; FIN-0011 (owner 2026-12-13) an OMS order with unmeasured products waits at approval, with the reason in both languages
+- Test (unit, gate backend): `backend/src/modules/oms/oms-orders-validation-parity.unit.spec.ts`: FIN-0011 (owner 2026-12-13) an OMS order with a product that has no weight and dimensions is ACCEPTED (held at approval instead)
+- Test (unit, gate backend): `backend/src/modules/oms/needs-measuring-hold.unit.spec.ts`: FIN-0011 NM5: create, import check and staff edit never refuse an order for missing measurements; FIN-0011 NM6: approve() holds the order before it leaves for the warehouse (single, bulk and QR approval all use it)
 - Test (unit, gate backend): `backend/src/modules/outbound/outbound-measured-products.unit.spec.ts`: FIN-0011 a new outbound order with a product that has no weight and dimensions is refused
 - Test (unit, gate backend): `backend/src/modules/finance/missing-values/registered-fields.unit.spec.ts`: FIN-0011 product measurements are listed but corrected only on the product form
 - Test (integration, gate backend-db, test:integration:finance): `backend/src/integration-tests/finance/finance.integration.ts`: FIN-0011 a product may be created without weight and dimensions; once entered they cannot be removed; FIN-0011 after its first completed inbound an unmeasured product is listed once and closed when measured
@@ -2447,33 +2448,28 @@ flowchart LR
 
 ### FIN-0219 Carrier status polling removed; webhooks only
 
-- Kind / status: leaf · done · partial
+- Kind / status: leaf · analysing · partial
 - Parent: FIN-0198
 - Why it matters: Polling can set wrong statuses (owner P10).
 - Expected behaviour: No scheduled carrier status sync; carriers update orders only through webhooks.
 - Affects: JOB.shipping-sync, SVC.shipping-tracking
-- Decisions: D-023, D-127
+- Decisions: D-023
 - capability (code: backend/src/modules/shipping/shipping-sync.scheduler.ts): Shipping sync scheduler polls carriers.
 - requirement (owner: TARGET.md Q-34 (answered, owner P10)): Webhooks only, no polling.
 - Verification: Unit tests (gate backend) for the rule: scheduler not registered / no status writes from polling.
-- Test (unit, gate backend): `backend/src/modules/shipping/m1-01b-store-only-and-switch.unit.spec.ts`: M1-01b FIN-0219 U4 syncShipmentByAwb (the 10-minute poll and the manual refresh) stores and never applies; M1-01b FIN-0219 U4 the 10-minute scheduler only picks orders and carriers whose switches are on, and only stores; M1-01b FIN-0219 U4 passes every event to the store-only path, marked as a poll
-- Test (integration, gate backend-db, test:integration:finance): `backend/src/integration-tests/finance/finance-m1-01b.cases.ts`: M1-01b FIN-0219 D2 the sync behind the 10-minute job stores a polled event and changes nothing
-- Notes: Done in M1-01b (D-127.1/.2): every poll (10-minute job, Sila backup sync, Joud catch-up, the manual Refresh) only stores events in the movement log; nothing polled changes an order. The scheduler stays, store-only.
+- Notes: Not built in Milestone 16; assigned to the follow-up shipment-movement work (docs/issues/REMAINING-WORK-AGREED.md, section 3.3). One of the only two blockers of FIN-0198 and ROOT.
 
 ### FIN-0220 Disable webhooks for a whole carrier from the Carriers page
 
-- Kind / status: leaf · done · missing
+- Kind / status: leaf · analysing · missing
 - Parent: FIN-0198
 - Why it matters: Owner P10: per-carrier switch besides the per-order one.
 - Expected behaviour: An admin switch per carrier; while off, incoming webhooks are stored and shown but not applied; audited.
 - Affects: SVC.shipping-tracking, ADMIN.carriers
-- Decisions: D-023, D-127
+- Decisions: D-023
 - requirement (owner: TARGET.md Q-34 (answered, owner P10)): Disable the webhook of a certain carrier from the carriers page.
 - Verification: Finance database suite (gate backend-db, FIN-0007) + browser check.
-- Test (unit, gate backend): `backend/src/modules/shipping/m1-01b-carrier-switch.unit.spec.ts`: M1-01b FIN-0220 U6 the route is PATCH shipping/providers/:code/webhooks, admin portal only; M1-01b FIN-0220 U6 turning it back on is audited and does NOT replay missed events (it only flips the flag)
-- Test (unit, gate backend): `backend/src/modules/shipping/m1-01b-store-only-and-switch.unit.spec.ts`: M1-01b FIN-0220 U5 switch OFF: a delivered webhook is stored (recorded only); order, outbound and COD are untouched; M1-01b FIN-0220 U5 switch ON: the same webhook is applied as before
-- Test (integration, gate backend-db, test:integration:finance): `backend/src/integration-tests/finance/finance-m1-01b.cases.ts`: M1-01b FIN-0220 D1 carrier switch off: a webhook is stored and not applied; M1-01b FIN-0220 D4 the migration adds webhooks_enabled with default true
-- Notes: Done in M1-01b (D-127): Carriers page switch per carrier (super_admin, wh_manager, reason, audited); while off, webhooks are stored and shown as Not applied; no replay when turned on.
+- Notes: Not built in Milestone 16; assigned to the follow-up shipment-movement work (docs/issues/REMAINING-WORK-AGREED.md, section 3.3). One of the only two blockers of FIN-0198 and ROOT.
 
 ### FIN-0209 Per-shipment switch to stop carrier updates
 

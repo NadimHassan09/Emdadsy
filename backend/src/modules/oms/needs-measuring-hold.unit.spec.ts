@@ -85,11 +85,11 @@ describe('NM — create accepts, approval holds', () => {
     return src.slice(start, src.indexOf('\n  async ', start + 10));
   };
 
-  it('NM5: create, import check and staff edit never refuse an order for missing measurements', () => {
+  it('FIN-0011 NM5: create, import check and staff edit never refuse an order for missing measurements', () => {
     expect(src).not.toMatch(/assertProductsMeasured\(/);
   });
 
-  it('NM6: approve() holds the order before it leaves for the warehouse (single, bulk and QR approval all use it)', () => {
+  it('FIN-0011 NM6: approve() holds the order before it leaves for the warehouse (single, bulk and QR approval all use it)', () => {
     const approve = body('approve');
     const hold = approve.indexOf('assertOrderMeasuredForApproval(');
     expect(hold).toBeGreaterThan(0);

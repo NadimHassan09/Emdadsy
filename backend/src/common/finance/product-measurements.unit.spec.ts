@@ -56,14 +56,14 @@ describe('FIN-0011 product weight and dimensions', () => {
     expect(() => assertProductsMeasured([{ sku: 'NEW-1' }])).toThrow(/NEW-1/);
   });
 
-  it('owner 2026-12-13: the products still to measure on an order, once each, in line order', () => {
+  it('FIN-0011 (owner 2026-12-13) the products still to measure on an order, once each, in line order', () => {
     const weightOnly = { sku: 'BKR2XL', weightKg: '0.1000', lengthCm: null, widthCm: null, heightCm: null };
     expect(unmeasuredSkus([{ sku: 'A', ...measured }, weightOnly, { sku: 'NEW-1' }, weightOnly])).toEqual(['BKR2XL', 'NEW-1']);
     expect(unmeasuredSkus([{ sku: 'A', ...measured }])).toEqual([]);
     expect(unmeasuredSkus([null, undefined])).toEqual([]);
   });
 
-  it('owner 2026-12-13: an OMS order with unmeasured products waits at approval, with the reason in both languages', () => {
+  it('FIN-0011 (owner 2026-12-13) an OMS order with unmeasured products waits at approval, with the reason in both languages', () => {
     expect(() => assertOrderMeasuredForApproval([{ sku: 'A', ...measured }])).not.toThrow();
     const hold = () => assertOrderMeasuredForApproval([{ sku: 'BKR2XL', weightKg: '0.1' }, { sku: 'A', ...measured }]);
     expect(hold).toThrow(BadRequestException);

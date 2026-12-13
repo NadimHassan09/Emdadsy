@@ -481,7 +481,7 @@ describe('OMS Orders Validation Parity (F-01, F-03, F-08)', () => {
   });
 
   describe('FIN-0011 unmeasured products', () => {
-    it('owner 2026-12-13: an OMS order with a product that has no weight and dimensions is ACCEPTED (held at approval instead)', async () => {
+    it('FIN-0011 (owner 2026-12-13) an OMS order with a product that has no weight and dimensions is ACCEPTED (held at approval instead)', async () => {
       // Production 2026-12-13: 12 of 14 orders after the release were refused this way (client API,
       // portal, admin); 155 of 171 active products had no dimensions and 127 no weight.
       mockPrisma.product.findMany.mockResolvedValue([

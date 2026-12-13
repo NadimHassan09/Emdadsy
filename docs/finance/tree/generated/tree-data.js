@@ -56,11 +56,11 @@ window.PROBLEM_TREE = {
    "waitingOn": [],
    "rollup": {
     "proposed": 0,
-    "analysing": 0,
+    "analysing": 2,
     "needs-decision": 0,
     "ready": 0,
     "in-progress": 0,
-    "done": 138,
+    "done": 136,
     "dropped": 6
    }
   },
@@ -873,7 +873,7 @@ window.PROBLEM_TREE = {
    "dependsOn": [],
    "classification": "missing",
    "why": "82 of 122 products have no weight, so 2,090 orders cannot be priced by weight.",
-   "expected": "Weight and dimensions are measured by warehouse staff: the client never enters them; staff may create a product without them. A product without weight, length, width and height (all above 0) can be used on inbound orders only; a new OMS or outbound order with it is refused. When its first inbound order is completed it is listed on Needs attention for warehouse staff (FIN-0009); entering the values on the product edit form closes the row. Once entered they can be changed, never removed.",
+   "expected": "Weight and dimensions are measured by warehouse staff: the client never enters them; staff may create a product without them. A product without weight, length, width and height (all above 0) can be used on inbound orders only; a new direct outbound order with it is refused. Owner 2026-12-13: a new OMS order with it is accepted (the client gets its order number), carries needsMeasuring and waits at admin approval until the warehouse measures the product. When its first inbound order is completed it is listed on Needs attention for warehouse staff (FIN-0009); entering the values on the product edit form closes the row. Once entered they can be changed, never removed.",
    "affects": [
     "SVC.products",
     "ADMIN.products",
@@ -917,7 +917,9 @@ window.PROBLEM_TREE = {
       "FIN-0011 the client cannot enter weight or dimensions",
       "FIN-0011 an edit may change weight and dimensions but not remove them",
       "FIN-0011 a product is measured only when weight, length, width and height are all above 0",
-      "FIN-0011 an order with an unmeasured product is refused and names it"
+      "FIN-0011 a direct outbound order with an unmeasured product is refused and names it",
+      "FIN-0011 (owner 2026-12-13) the products still to measure on an order, once each, in line order",
+      "FIN-0011 (owner 2026-12-13) an OMS order with unmeasured products waits at approval, with the reason in both languages"
      ]
     },
     {
@@ -925,7 +927,16 @@ window.PROBLEM_TREE = {
      "kind": "unit",
      "gate": "backend",
      "cases": [
-      "FIN-0011 a new OMS order with a product that has no weight and dimensions is refused"
+      "FIN-0011 (owner 2026-12-13) an OMS order with a product that has no weight and dimensions is ACCEPTED (held at approval instead)"
+     ]
+    },
+    {
+     "file": "backend/src/modules/oms/needs-measuring-hold.unit.spec.ts",
+     "kind": "unit",
+     "gate": "backend",
+     "cases": [
+      "FIN-0011 NM5: create, import check and staff edit never refuse an order for missing measurements",
+      "FIN-0011 NM6: approve() holds the order before it leaves for the warehouse (single, bulk and QR approval all use it)"
      ]
     },
     {
@@ -10285,11 +10296,11 @@ window.PROBLEM_TREE = {
    "waitingOn": [],
    "rollup": {
     "proposed": 0,
-    "analysing": 0,
+    "analysing": 2,
     "needs-decision": 0,
     "ready": 0,
     "in-progress": 0,
-    "done": 12,
+    "done": 10,
     "dropped": 0
    }
   },
@@ -10872,7 +10883,7 @@ window.PROBLEM_TREE = {
    "id": "FIN-0219",
    "kind": "leaf",
    "title": "Carrier status polling removed; webhooks only",
-   "status": "done",
+   "status": "analysing",
    "parent": "FIN-0198",
    "dependsOn": [],
    "classification": "partial",
@@ -10897,44 +10908,23 @@ window.PROBLEM_TREE = {
     }
    ],
    "decisions": [
-    "D-023",
-    "D-127"
+    "D-023"
    ],
    "historicalRefs": [],
    "verify": "Unit tests (gate backend) for the rule: scheduler not registered / no status writes from polling.",
-   "tests": [
-    {
-     "file": "backend/src/modules/shipping/m1-01b-store-only-and-switch.unit.spec.ts",
-     "kind": "unit",
-     "gate": "backend",
-     "cases": [
-      "M1-01b FIN-0219 U4 syncShipmentByAwb (the 10-minute poll and the manual refresh) stores and never applies",
-      "M1-01b FIN-0219 U4 the 10-minute scheduler only picks orders and carriers whose switches are on, and only stores",
-      "M1-01b FIN-0219 U4 passes every event to the store-only path, marked as a poll"
-     ]
-    },
-    {
-     "file": "backend/src/integration-tests/finance/finance-m1-01b.cases.ts",
-     "kind": "integration",
-     "gate": "backend-db",
-     "script": "test:integration:finance",
-     "cases": [
-      "M1-01b FIN-0219 D2 the sync behind the 10-minute job stores a polled event and changes nothing"
-     ]
-    }
-   ],
-   "notes": "Done in M1-01b (D-127.1/.2): every poll (10-minute job, Sila backup sync, Joud catch-up, the manual Refresh) only stores events in the movement log; nothing polled changes an order. The scheduler stays, store-only.",
+   "tests": [],
+   "notes": "Not built in Milestone 16; assigned to the follow-up shipment-movement work (docs/issues/REMAINING-WORK-AGREED.md, section 3.3). One of the only two blockers of FIN-0198 and ROOT.",
    "depth": 2,
    "children": [],
    "dependents": [],
    "waitingOn": [],
    "rollup": {
     "proposed": 0,
-    "analysing": 0,
+    "analysing": 1,
     "needs-decision": 0,
     "ready": 0,
     "in-progress": 0,
-    "done": 1,
+    "done": 0,
     "dropped": 0
    }
   },
@@ -10942,7 +10932,7 @@ window.PROBLEM_TREE = {
    "id": "FIN-0220",
    "kind": "leaf",
    "title": "Disable webhooks for a whole carrier from the Carriers page",
-   "status": "done",
+   "status": "analysing",
    "parent": "FIN-0198",
    "dependsOn": [],
    "classification": "missing",
@@ -10961,53 +10951,23 @@ window.PROBLEM_TREE = {
     }
    ],
    "decisions": [
-    "D-023",
-    "D-127"
+    "D-023"
    ],
    "historicalRefs": [],
    "verify": "Finance database suite (gate backend-db, FIN-0007) + browser check.",
-   "tests": [
-    {
-     "file": "backend/src/modules/shipping/m1-01b-carrier-switch.unit.spec.ts",
-     "kind": "unit",
-     "gate": "backend",
-     "cases": [
-      "M1-01b FIN-0220 U6 the route is PATCH shipping/providers/:code/webhooks, admin portal only",
-      "M1-01b FIN-0220 U6 turning it back on is audited and does NOT replay missed events (it only flips the flag)"
-     ]
-    },
-    {
-     "file": "backend/src/modules/shipping/m1-01b-store-only-and-switch.unit.spec.ts",
-     "kind": "unit",
-     "gate": "backend",
-     "cases": [
-      "M1-01b FIN-0220 U5 switch OFF: a delivered webhook is stored (recorded only); order, outbound and COD are untouched",
-      "M1-01b FIN-0220 U5 switch ON: the same webhook is applied as before"
-     ]
-    },
-    {
-     "file": "backend/src/integration-tests/finance/finance-m1-01b.cases.ts",
-     "kind": "integration",
-     "gate": "backend-db",
-     "script": "test:integration:finance",
-     "cases": [
-      "M1-01b FIN-0220 D1 carrier switch off: a webhook is stored and not applied",
-      "M1-01b FIN-0220 D4 the migration adds webhooks_enabled with default true"
-     ]
-    }
-   ],
-   "notes": "Done in M1-01b (D-127): Carriers page switch per carrier (super_admin, wh_manager, reason, audited); while off, webhooks are stored and shown as Not applied; no replay when turned on.",
+   "tests": [],
+   "notes": "Not built in Milestone 16; assigned to the follow-up shipment-movement work (docs/issues/REMAINING-WORK-AGREED.md, section 3.3). One of the only two blockers of FIN-0198 and ROOT.",
    "depth": 2,
    "children": [],
    "dependents": [],
    "waitingOn": [],
    "rollup": {
     "proposed": 0,
-    "analysing": 0,
+    "analysing": 1,
     "needs-decision": 0,
     "ready": 0,
     "in-progress": 0,
-    "done": 1,
+    "done": 0,
     "dropped": 0
    }
   },

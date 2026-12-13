@@ -89,7 +89,7 @@ const EXPECTED = {
   'FIN-0037': 'When an order with a carrier shipment leaves the warehouse without a carrier cost (or an SYP cost without a rate), it gets a missing-value marker and is listed on Needs attention; entering the cost or the rate closes it.',
   'FIN-0039': 'Every manual shipping fee or carrier cost change needs a reason (3+ characters) and writes one finance audit row (who, when, why, before, after). The block once the order is in a Settled settlement arrives with settlements (FIN-0214, Milestone 10).',
   'FIN-0012': 'One function: weight = sum(product weight x quantity); units = sum(quantity); lines whose product has no weight are reported, never guessed.',
-  'FIN-0011': 'Weight and dimensions are measured by warehouse staff: the client never enters them; staff may create a product without them. A product without weight, length, width and height (all above 0) can be used on inbound orders only; a new OMS or outbound order with it is refused. When its first inbound order is completed it is listed on Needs attention for warehouse staff (FIN-0009); entering the values on the product edit form closes the row. Once entered they can be changed, never removed.',
+  'FIN-0011': 'Weight and dimensions are measured by warehouse staff: the client never enters them; staff may create a product without them. A product without weight, length, width and height (all above 0) can be used on inbound orders only; a new direct outbound order with it is refused. Owner 2026-12-13: a new OMS order with it is accepted (the client gets its order number), carries needsMeasuring and waits at admin approval until the warehouse measures the product. When its first inbound order is completed it is listed on Needs attention for warehouse staff (FIN-0009); entering the values on the product edit form closes the row. Once entered they can be changed, never removed.',
   'FIN-0013': 'Every order creation path (admin, client portal, import, API) needs a payment method and an order amount (price x quantity - discount) above 0, so a COD amount is always positive; checked when an order is created, imported, edited and approved.',
   'FIN-0208': 'Carrier webhook updates are applied normally while the order\'s webhooks are enabled; once the COD is Available they are disabled for that order (FIN-0209), so a carrier can never change a cash-confirmed delivery.',
   'FIN-0209': 'Webhooks can be disabled per order (Order details) and per carrier (Carriers page); setting a COD to Available disables them for that order automatically; actor and time recorded; events received while disabled are stored and shown, never applied.',
@@ -1312,10 +1312,16 @@ const TESTS = {
       'FIN-0011 the client cannot enter weight or dimensions',
       'FIN-0011 an edit may change weight and dimensions but not remove them',
       'FIN-0011 a product is measured only when weight, length, width and height are all above 0',
-      'FIN-0011 an order with an unmeasured product is refused and names it',
+      'FIN-0011 a direct outbound order with an unmeasured product is refused and names it',
+      'FIN-0011 (owner 2026-12-13) the products still to measure on an order, once each, in line order',
+      'FIN-0011 (owner 2026-12-13) an OMS order with unmeasured products waits at approval, with the reason in both languages',
     ] },
     { file: 'backend/src/modules/oms/oms-orders-validation-parity.unit.spec.ts', kind: 'unit', gate: 'backend', cases: [
-      'FIN-0011 a new OMS order with a product that has no weight and dimensions is refused',
+      'FIN-0011 (owner 2026-12-13) an OMS order with a product that has no weight and dimensions is ACCEPTED (held at approval instead)',
+    ] },
+    { file: 'backend/src/modules/oms/needs-measuring-hold.unit.spec.ts', kind: 'unit', gate: 'backend', cases: [
+      'FIN-0011 NM5: create, import check and staff edit never refuse an order for missing measurements',
+      'FIN-0011 NM6: approve() holds the order before it leaves for the warehouse (single, bulk and QR approval all use it)',
     ] },
     { file: 'backend/src/modules/outbound/outbound-measured-products.unit.spec.ts', kind: 'unit', gate: 'backend', cases: [
       'FIN-0011 a new outbound order with a product that has no weight and dimensions is refused',
