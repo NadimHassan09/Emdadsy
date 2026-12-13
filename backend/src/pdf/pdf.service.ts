@@ -19,7 +19,7 @@ const importPuppeteer = new Function('return import("puppeteer")') as () => Prom
 
 /** Prefer an explicit path; otherwise use a system Chrome so a polluted
  *  PUPPETEER_CACHE_DIR (e.g. Cursor sandbox) cannot break PDF generation. */
-function resolveChromeExecutable(): string | undefined {
+export function resolveChromeExecutable(): string | undefined {
   const fromEnv = process.env.PUPPETEER_EXECUTABLE_PATH?.trim();
   if (fromEnv && existsSync(fromEnv)) return fromEnv;
 
@@ -258,6 +258,8 @@ export class PdfService implements OnModuleDestroy {
     return this.withPage(async (page) => {
       await page.setContent(html, { waitUntil: 'load' });
       await page.evaluateHandle('document.fonts.ready').catch(() => undefined);
+      // A document may fit itself to its pages once the fonts are in (e.g. waybills, owner 2026-12-13).
+      await page.evaluate('window.__beforePrint && window.__beforePrint()').catch(() => undefined);
       const pdfOptions: Record<string, unknown> = {
         landscape: options?.landscape || false,
         printBackground: true,

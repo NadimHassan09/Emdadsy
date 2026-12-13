@@ -5,6 +5,8 @@ import { useQuery } from '@tanstack/react-query';
 import { OmsApi } from '../api/oms';
 import { Button } from '../components/Button';
 import { OmsWaybillView } from '../components/oms/OmsWaybillView';
+import { Alert } from '@ds';
+import { singleWaybillBlockedText } from '../lib/oms-waybill-selection';
 
 export function OmsWaybillPage() {
   const { id } = useParams<{ id: string }>();
@@ -26,6 +28,9 @@ export function OmsWaybillPage() {
     refetchOnMount: 'always',
   });
 
+  // M2-07: the server's own answer; when it will not print, say why instead of failing on click.
+  const blocked = waybill ? singleWaybillBlockedText(waybill, isArabic) : null;
+
   const handleDownloadPdf = async () => {
     if (!id || !waybill) return;
     try {
@@ -33,7 +38,7 @@ export function OmsWaybillPage() {
       await OmsApi.downloadWaybillPdf(id, waybill.orderNumber);
     } catch (err) {
       console.error('Failed to download waybill PDF:', err);
-      alert(isArabic ? 'فشل تحميل ملف PDF للبوليصة' : 'Failed to download waybill PDF');
+      alert(err instanceof Error && err.message ? err.message : isArabic ? 'فشل تحميل ملف PDF للبوليصة' : 'Failed to download waybill PDF');
     } finally {
       setIsDownloading(false);
     }
@@ -46,8 +51,8 @@ export function OmsWaybillPage() {
       const blob = await OmsApi.waybillPdfBlob(id);
       const { printPdfBlob } = await import('../lib/print-pdf-blob');
       printPdfBlob(blob);
-    } catch {
-      alert(isArabic ? 'تعذر تجهيز البوليصة للطباعة' : 'Could not prepare the label for printing');
+    } catch (err) {
+      alert(err instanceof Error && err.message ? err.message : isArabic ? 'تعذر تجهيز البوليصة للطباعة' : 'Could not prepare the label for printing');
     } finally {
       setIsDownloading(false);
     }
@@ -119,7 +124,7 @@ export function OmsWaybillPage() {
               variant="secondary"
               size="sm"
               onClick={handleDownloadPdf}
-              disabled={isLoading || !waybill || isDownloading}
+              disabled={isLoading || !waybill || isDownloading || Boolean(blocked)}
               className="gap-1.5 border-slate-300 font-bold"
             >
               <i
@@ -134,7 +139,7 @@ export function OmsWaybillPage() {
               variant="primary"
               size="sm"
               onClick={handlePrint}
-              disabled={isLoading || !waybill}
+              disabled={isLoading || !waybill || isDownloading || Boolean(blocked)}
               className="gap-1.5 bg-primary text-white font-bold"
             >
               <i className="fa-solid fa-print text-xs" aria-hidden="true" />
@@ -162,6 +167,12 @@ export function OmsWaybillPage() {
             <p className="text-xs text-rose-600 mt-1 font-mono">
               {error instanceof Error ? error.message : 'Unknown error'}
             </p>
+          </div>
+        ) : blocked ? (
+          <div className="my-8 print:hidden">
+            <Alert variant="warning" title={isArabic ? 'لا توجد بوليصة بعد' : 'No waybill yet'}>
+              {blocked}
+            </Alert>
           </div>
         ) : (
           <div className="print:m-0 print:p-0">

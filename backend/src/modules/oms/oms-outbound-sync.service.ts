@@ -15,6 +15,7 @@ import {
   omsEventTypeForStatus,
 } from './oms-order.mapper';
 import { OmsOrderEventsService } from './oms-order-events.service';
+import { assertOrderMeasuredForApproval } from '../../common/finance/product-measurements';
 import { OMS_PRE_FULFILLMENT, OMS_TERMINAL_STATUSES } from './oms-order-transitions';
 import { OrderAllocationService } from './order-allocation.service';
 import { copyShippingFieldsFromOms } from '../shipping/shipping-config.util';
@@ -219,10 +220,16 @@ export class OmsOutboundSyncService {
     const oms = await tx.omsOrder.findUnique({
       where: { id: params.omsOrderId },
       include: {
-        lines: { orderBy: { lineNumber: 'asc' } },
+        lines: {
+          orderBy: { lineNumber: 'asc' },
+          include: { product: { select: { sku: true, weightKg: true, lengthCm: true, widthCm: true, heightCm: true } } },
+        },
       },
     });
     if (!oms) throw new NotFoundException('OMS order not found.');
+    // Owner 2026-12-13: the one gate into the warehouse. Accepted orders with unmeasured products never
+    // get past it, whatever path calls it (single, bulk or QR approval, or any future one).
+    assertOrderMeasuredForApproval(oms.lines.map((l) => l.product));
     if (oms.outboundOrderId) {
       const existing = await tx.outboundOrder.findUnique({
         where: { id: oms.outboundOrderId },

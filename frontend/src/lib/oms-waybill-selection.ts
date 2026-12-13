@@ -111,3 +111,18 @@ export function waybillCutWarning(
     ? `تمت طباعة أول ${limit} بوليصة فقط من أصل ${requested}. اطبع الباقي في تحديد آخر.`
     : `Only the first ${limit} of ${requested} labels were printed. Print the rest in another selection.`;
 }
+
+/**
+ * The single waybill (page and order-list window): what to say when the server will not print it now,
+ * or null when it will. Read from the server's own answer (`waybill`); absent from older servers = print.
+ */
+export function singleWaybillBlockedText(
+  data: { orderNumber: string; waybill?: { printable: boolean; reason: WaybillSkipReason | null } | null },
+  isArabic: boolean,
+): string | null {
+  if (!data.waybill || data.waybill.printable) return null;
+  const reason = SKIP_TEXT[data.waybill.reason ?? 'not_ready_to_ship'][isArabic ? 'ar' : 'en'];
+  return isArabic
+    ? `لا توجد بوليصة للطلب ${data.orderNumber} بعد: ${reason}.`
+    : `No waybill for ${data.orderNumber} yet: ${reason}.`;
+}

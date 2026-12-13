@@ -169,7 +169,7 @@ export function useOmsOrderRowActions({
       row.status === 'pending_approval' ||
       row.status === 'pending'
     ) {
-      if (!row.needsInformation) {
+      if (!row.needsInformation && !row.needsMeasuring?.length) {
         items.push({ key: 'approve', label: isArabic ? 'اعتماد الطلب' : 'Approve', onClick: () => approveMut.mutate(row.id) });
       }
       items.push({ key: 'cancel', label: isArabic ? 'إلغاء الطلب' : 'Cancel', danger: true, onClick: () => setCancelOrder(row) });

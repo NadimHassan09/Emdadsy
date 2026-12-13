@@ -293,12 +293,13 @@ export function toneFor(status: string | null | undefined): Tone {
   return STATUS_TONE[String(status ?? '').toLowerCase().replace(/[\s-]+/g, '_')] ?? 'neutral';
 }
 
-export function StatusPill({ status, tone, children, title }: { status?: string; tone?: Tone; children?: ReactNode; title?: string }) {
+export function StatusPill({ status, tone, children, title, icon }: { status?: string; tone?: Tone; children?: ReactNode; title?: string; icon?: IconName }) {
   const t = tone ?? toneFor(status);
   const label = children ?? String(status ?? '').replace(/[_-]+/g, ' ');
   return (
     <span className={cx('ed-pill', `ed-tone-${t}`)} title={title}>
-      <span className="ed-pill-dot" aria-hidden="true" />
+      {/* A flag beside a status can carry its own icon, so it never reads as a second status. */}
+      {icon ? <Icon name={icon} className="ed-pill-icon" /> : <span className="ed-pill-dot" aria-hidden="true" />}
       {label}
     </span>
   );

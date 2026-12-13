@@ -10,6 +10,8 @@ export type OmsOrdersListFilters = {
   operationalStage: string;
   /** M1-01 (D-127): Out for delivery orders with at least one failed attempt. */
   failedAttempt: boolean;
+  /** Owner 2026-12-13: only orders waiting at approval for the warehouse to measure their products. */
+  needsMeasuring: boolean;
   orderId: string;
   startOrderNo: string;
   endOrderNo: string;
@@ -31,6 +33,7 @@ export const OMS_ORDERS_FILTER_DEFAULTS: OmsOrdersListFilters = {
   status: '',
   operationalStage: '',
   failedAttempt: false,
+  needsMeasuring: false,
   orderId: '',
   startOrderNo: '',
   endOrderNo: '',
@@ -78,6 +81,8 @@ export type OmsOrdersListQueryParams = {
   operationalStage?: 'picking' | 'packing' | 'shipping_details' | 'shipping_confirmation';
   /** Only sent as `true`; absent means every out for delivery order (M1-01, D-127). */
   failedAttempt?: true;
+  /** Only sent as `true`. */
+  needsMeasuring?: true;
 };
 
 function text(value: unknown): string {
@@ -220,6 +225,7 @@ export function normalizeOmsOrdersListFilters(
     status: legacyFailed ? 'shipped' : rawStatus,
     operationalStage: isOmsOperationalStage(stage) ? stage : '',
     failedAttempt: legacyFailed || src.failedAttempt === true,
+    needsMeasuring: src.needsMeasuring === true || (src.needsMeasuring as unknown) === 'true',
     orderId: text(src.orderId),
     startOrderNo: text(src.startOrderNo),
     endOrderNo: text(src.endOrderNo),
@@ -289,6 +295,7 @@ export function buildOmsOrdersListParams(
         ? stage
         : undefined,
     failedAttempt: applied.failedAttempt && isOutForDeliveryFilter(status) ? true : undefined,
+    needsMeasuring: applied.needsMeasuring ? true : undefined,
   };
 }
 
@@ -307,6 +314,7 @@ export function countAppliedOmsAdvancedFilters(
   if (applied.city.trim()) n += 1;
   if (applied.carrier.trim()) n += 1;
   if (applied.shippingPayer) n += 1;
+  if (applied.needsMeasuring) n += 1;
   if (applied.createdFrom.trim()) n += 1;
   if (applied.createdTo.trim()) n += 1;
   if (applied.dateMode === 'closed') n += 1;

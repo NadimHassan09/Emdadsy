@@ -13,16 +13,16 @@ import {
   WAYBILL_SKIP_TEXT,
   type WaybillSkipReason,
 } from './oms-label-ready';
-import { waybillAddressText } from './oms-waybill-address';
+import { waybillAddressText, waybillDistrictText, waybillNotesText } from './oms-waybill-address';
 import { esc, fontFace as cairoFontFace } from './oms-instruction-sheet';
 
 /** Every user-controlled value placed into the waybill HTML goes through this. */
 const h = (value: unknown): string => esc(String(value ?? ''));
 
 /**
- * M2-05: the full address can be long (the longest real street is 546 characters), but the label
- * is one 10 × 15 cm page. At most 3 lines, cut with "…"; long words without spaces wrap; long
- * text is set a little smaller so more of it fits.
+ * M2-05: the full address can be long (the longest real street is 546 characters). Owner 2026-12-13:
+ * it is printed in full (no line limit, no "…"); long words without spaces wrap; long text is set a
+ * little smaller. The label makes room for it (LABEL_FIT_SCRIPT).
  */
 const addressStyle = (text: string): string =>
   [
@@ -31,14 +31,134 @@ const addressStyle = (text: string): string =>
     'margin-top: 0.4mm',
     'padding-right: 4mm',
     'line-height: 1.3',
-    'display: -webkit-box',
-    '-webkit-box-orient: vertical',
-    '-webkit-line-clamp: 3',
-    'overflow: hidden',
     'overflow-wrap: anywhere',
     'word-break: break-word',
     'unicode-bidi: plaintext',
   ].join('; ');
+
+/**
+ * Owner 2026-12-13: nothing on a label may be clipped or dropped. Runs in Chromium after the fonts load
+ * (PdfService calls window.__beforePrint) and measures each 100 × 150 mm label: if its content is taller,
+ * it first tightens spacing and the QR size (text never gets smaller), then moves the last product rows,
+ * then the notes, to a continuation label of the same order ("تابع", numbered 1/n). A label that still
+ * does not fit (absurd content) is scaled down as a whole, never cut.
+ */
+const LABEL_FIT_SCRIPT = `
+(function () {
+  function over(w) { return w.scrollHeight > w.clientHeight + 1; }
+  function make(tag, cls, html) {
+    var e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (html != null) e.innerHTML = html;
+    return e;
+  }
+  function continuation(sec, w) {
+    var s = sec.cloneNode(false);
+    var cw = make('div', 'waybill fit-1 cont');
+    cw.setAttribute('data-label', w.getAttribute('data-label') || '');
+    var head = make('div', 'cont-head');
+    head.appendChild(make('div', 'cont-title', 'بوليصة شحن — تابع <span class="cont-en">Continued</span>'));
+    var no = make('div', 'cont-order');
+    no.textContent = w.getAttribute('data-order') || '';
+    head.appendChild(no);
+    head.appendChild(make('div', 'cont-page page-no')).setAttribute('data-page', '');
+    cw.setAttribute('data-order', w.getAttribute('data-order') || '');
+    cw.appendChild(head);
+    s.appendChild(cw);
+    sec.parentNode.insertBefore(s, sec.nextSibling);
+    return { sec: s, w: cw };
+  }
+  window.__beforePrint = function () {
+    var sections = Array.prototype.slice.call(document.querySelectorAll('section.label'));
+    for (var i = 0; i < sections.length; i++) {
+      var sec = sections[i];
+      var w = sec.querySelector('.waybill');
+      if (!w || !over(w)) continue;
+      for (var step = 1; step <= 2 && over(w); step++) w.classList.add('fit-' + step);
+      if (!over(w)) continue;
+      // A continuation label keeps what it was given (at least one product row, its notes): handing
+      // everything on again would create labels forever. If even that is too tall, it is scaled below.
+      var isCont = w.classList.contains('cont');
+      var keep = isCont ? 1 : 0;
+      var tbody = w.querySelector('.items tbody');
+      var rows = tbody ? Array.prototype.slice.call(tbody.querySelectorAll('tr.item-row')) : [];
+      var moved = [];
+      var marker = null;
+      var mark = function () {
+        marker.firstChild.textContent = '+' + moved.length + ' في البوليصة التالية · continued on the next label';
+      };
+      if (rows.length > keep) {
+        // The marker is in place (with its text) while rows are measured, so it is counted too.
+        marker = make('tr', 'cont-row', '<td colspan="4"></td>');
+        tbody.appendChild(marker);
+        while (over(w) && rows.length > keep) {
+          var r = rows.pop();
+          moved.unshift(r);
+          tbody.removeChild(r);
+          mark();
+        }
+      }
+      var notes = null;
+      if (over(w) && !isCont) {
+        notes = w.querySelector('[data-fit="notes"]');
+        if (notes) {
+          var note = make('div', 'cont-note', 'الملاحظات في البوليصة التالية · notes continue on the next label');
+          notes.parentNode.replaceChild(note, notes);
+          // With the notes moved, the products that fit again come back to this label.
+          while (marker && moved.length) {
+            var back = moved.shift();
+            tbody.insertBefore(back, marker);
+            // Bringing back the last one: the "continued" row is not needed any more, measure without it.
+            if (!moved.length) marker.style.display = 'none';
+            mark();
+            if (over(w)) { tbody.removeChild(back); moved.unshift(back); marker.style.display = ''; mark(); break; }
+          }
+        }
+      }
+      if (marker && !moved.length) tbody.removeChild(marker);
+      if (moved.length || notes) {
+        var next = continuation(sec, w);
+        if (notes) next.w.appendChild(notes);
+        if (moved.length) {
+          var items = w.querySelector('.items');
+          var block = make('div', 'items');
+          var title = items.querySelector('.items-head');
+          if (title) block.appendChild(title.cloneNode(true));
+          var table = make('table', 'items-table');
+          var thead = items.querySelector('thead');
+          if (thead) table.appendChild(thead.cloneNode(true));
+          var tb = make('tbody');
+          moved.forEach(function (row) { tb.appendChild(row); });
+          table.appendChild(tb);
+          block.appendChild(table);
+          next.w.appendChild(block);
+        }
+        sections.splice(i + 1, 0, next.sec);
+      }
+      if (over(w)) {
+        var f = w.clientHeight / w.scrollHeight;
+        w.style.zoom = String(f);
+        w.style.width = (100 / f) + 'mm';
+        w.style.height = (150 / f) + 'mm';
+      }
+    }
+    var groups = {};
+    Array.prototype.forEach.call(document.querySelectorAll('.waybill[data-label]'), function (w) {
+      var key = w.getAttribute('data-label');
+      (groups[key] = groups[key] || []).push(w);
+    });
+    Object.keys(groups).forEach(function (key) {
+      var list = groups[key];
+      if (list.length < 2) return;
+      list.forEach(function (w, k) {
+        var p = w.querySelector('[data-page]');
+        if (p) p.textContent = (k + 1) + '/' + list.length;
+      });
+    });
+  };
+})();
+`;
+
 import { BABEL_EXPRESS_CODE, SENA_EXPRESS_CODE, SILA_SY_CODE } from '../shipping/shipping.constants';
 import { resolveShippingCarrierName } from '../shipping/shipping-carrier-resolver';
 import {
@@ -320,9 +440,9 @@ export class OmsWaybillService {
         name: order.recipientName || 'عميل',
         phone: order.recipientPhone || '—',
         city: order.city || '—',
-        district: order.district || '',
+        district: waybillDistrictText(order),
         address: waybillAddressText(order),
-        instructions: order.deliveryInstructions || order.notes || '',
+        instructions: waybillNotesText(order),
       },
       sender: {
         name: (order.company as any).tradeName || order.company.name,
@@ -413,6 +533,33 @@ export class OmsWaybillService {
               display: flex; flex-direction: column;
               overflow: hidden;
             }
+            /* Owner 2026-12-13: no block is squeezed (that clipped addresses and hid product rows);
+               a label that is too tall is fitted by LABEL_FIT_SCRIPT instead. */
+            .waybill > * { flex-shrink: 0; }
+            /* A word with no spaces (long SKU, product name, street) wraps instead of widening the label. */
+            .waybill { overflow-wrap: anywhere; }
+            table.items-table { table-layout: fixed; }
+            table.items-table td { overflow-wrap: anywhere; word-break: break-word; }
+            /* Headers and numbers (row #, quantity) are never broken onto two lines. */
+            table.items-table th, table.items-table tr.item-row td:first-child, table.items-table tr.item-row td:last-child { overflow-wrap: normal; word-break: keep-all; white-space: nowrap; }
+            .cont-note { font-size: 8px; font-weight: 800; color: #14532d; background: #dcfce7; border-radius: 3px; padding: 0.6mm 1.5mm; text-align: center; }
+            .waybill.fit-1 { gap: 1.1mm; padding: 1.4mm; }
+            .waybill.fit-1 .qr-row .qr-card { height: 29mm; }
+            .waybill.fit-1 .section-body { padding: 0.9mm 1.4mm; }
+            .waybill.fit-1 table.items-table th, .waybill.fit-1 table.items-table td { padding: 0.5mm 0.8mm; }
+            .waybill.fit-2 .qr-row .qr-card { height: 26mm; }
+            .waybill.fit-2 .section-hdr { padding: 0.6mm 1.6mm; }
+            .waybill.fit-2 .footer-row { padding-top: 0.6mm; }
+            .page-no:empty { display: none; }
+            .page-no { font-weight: 900; }
+            tr.cont-row td { text-align: center; font-weight: 800; color: #14532d; background: #dcfce7; font-size: 8.5px; }
+            .cont-head {
+              display: flex; justify-content: space-between; align-items: center; gap: 2mm;
+              border-bottom: 2px solid #14532d; padding-bottom: 1mm;
+            }
+            .cont-title { font-size: 12px; font-weight: 900; color: #14532d; }
+            .cont-en { font-size: 8px; font-weight: 700; color: #166534; }
+            .cont-order { font-family: monospace; font-size: 11px; font-weight: 900; color: #0f172a; }
             .section-hdr {
               background: #14532d; color: #ffffff;
               padding: 1mm 1.8mm; font-weight: 800; font-size: 9px;
@@ -433,11 +580,13 @@ export class OmsWaybillService {
               display: flex; flex-direction: column; align-items: center; justify-content: flex-start;
               min-height: 6.5mm;
             }
+            /* The QR fills the room its card has left under the title (up to 24 mm), so it never runs
+               over the card's border whatever the card height (normal, fitted, part label). */
             .qr-slot {
-              flex: 1 1 auto; width: 100%;
+              flex: 1 1 0; min-height: 0; width: 100%;
               display: flex; align-items: center; justify-content: center;
             }
-            .qr-slot img { width: 24mm; height: 24mm; object-fit: contain; display: block; }
+            .qr-slot img { height: 100%; max-height: 24mm; width: auto; aspect-ratio: 1 / 1; object-fit: contain; display: block; }
             .qr-awb-line {
               width: 100%; flex: 0 0 auto;
               font-size: 7.5px; font-weight: 700; color: #334155;
@@ -456,7 +605,7 @@ export class OmsWaybillService {
             .manual-en { font-size: 12px; font-weight: 800; color: #166534; line-height: 1.15; }
             .name-row { display: flex; flex-wrap: wrap; align-items: center; gap: 2mm; }
             .name-row .phone { direction: ltr; unicode-bidi: embed; font-family: monospace; font-weight: 700; }
-            .items { flex: 0 1 auto; min-height: 0; overflow: hidden; }
+            .items { flex: 0 0 auto; }
             table.items-table { width: 100%; border-collapse: collapse; font-size: 9.5px; }
             table.items-table th, table.items-table td { border: 1px solid #cbd5e1; text-align: right; }
             table.items-table th { background: #14532d; color: #ffffff; font-weight: 800; font-size: 8px; text-align: center; }
@@ -477,33 +626,15 @@ export class OmsWaybillService {
 
   /** One label as a standalone document (single label, preview, layout checks). */
   async labelHtml(data: OmsWaybillData): Promise<string> {
-    const { body, singleSku } = await this.labelBody(data, false);
-    return `
-      <!DOCTYPE html>
-      <html dir="rtl" lang="ar">
-        <head>
-          <meta charset="utf-8" />
-          <title>بوليصة شحن - ${h(data.orderNumber)}</title>
-          <style>
-            ${cairoFontFace}
-            @page { size: 100mm 150mm; margin: 0; }
-            html, body {
-              width: 100mm; height: 150mm;
-              background: #fff; color: #0f172a;
-              font-family: 'Cairo', Tahoma, "Segoe UI", sans-serif;
-              font-size: ${singleSku ? '9.5px' : '10px'}; line-height: 1.25;
-              -webkit-print-color-adjust: exact; print-color-adjust: exact;
-              overflow: hidden;
-            }
-            ${OmsWaybillService.LABEL_BASE_CSS}
-            ${OmsWaybillService.labelVariantCss(singleSku, '')}
-          </style>
-        </head>
-        <body>
-          ${body}
-        </body>
-      </html>
-    `;
+    // The same document as the bulk print (one label in it), so one fitting rule serves both.
+    return this.combinedLabelsHtml([await this.labelBody(data, false)], `بوليصة شحن - ${data.orderNumber}`);
+  }
+
+  /** Labels of these orders (each Babel / SENA part is its own label) as one printable document. */
+  async combinedHtmlFor(data: OmsWaybillData[]): Promise<string> {
+    const labels: Array<{ body: string; singleSku: boolean }> = [];
+    for (const page of data.flatMap((d) => this.labelDataPages(d))) labels.push(await this.labelBody(page, true));
+    return this.combinedLabelsHtml(labels);
   }
 
   /**
@@ -511,13 +642,13 @@ export class OmsWaybillService {
    * is its own 100 × 150 mm section that breaks to a new page (none after the last), so a long
    * label is cut inside its own page and can never run into the next one.
    */
-  combinedLabelsHtml(labels: Array<{ body: string; singleSku: boolean }>): string {
+  combinedLabelsHtml(labels: Array<{ body: string; singleSku: boolean }>, title = 'بوليصة شحن'): string {
     const logo = this.pdfService.logo;
     return `<!DOCTYPE html>
 <html dir="rtl" lang="ar">
   <head>
     <meta charset="utf-8" />
-    <title>بوليصة شحن</title>
+    <title>${h(title)}</title>
     <style>
       ${cairoFontFace}
       @page { size: 100mm 150mm; margin: 0; }
@@ -544,6 +675,7 @@ export class OmsWaybillService {
   </head>
   <body>
 ${labels.map((l) => `<section class="label ${l.singleSku ? 'lbl-one' : 'lbl-many'}">${l.body}</section>`).join('\n')}
+    <script>${LABEL_FIT_SCRIPT}</script>
   </body>
 </html>`;
   }
@@ -609,7 +741,7 @@ ${labels.map((l) => `<section class="label ${l.singleSku ? 'lbl-one' : 'lbl-many
             <div class="qr-title">باركود الطرد لدى الناقل</div>
             <div class="qr-number">${h(data.partBarcode)}</div>
           </div>
-          <div class="qr-slot"><img src="${carrierQrUri}" alt="Part QR" style="width: 20mm; height: 20mm;" /></div>
+          <div class="qr-slot"><img src="${carrierQrUri}" alt="Part QR" style="max-height: 20mm;" /></div>
           <div class="qr-awb-line">
             <span>AWB:</span> <span class="qr-awb-num">${h(data.mainAwb || data.carrierTrackingNumber)}</span>
           </div>
@@ -642,7 +774,7 @@ ${labels.map((l) => `<section class="label ${l.singleSku ? 'lbl-one' : 'lbl-many
         </div>
       `;
     const body = `
-          <div class="waybill">
+          <div class="waybill" data-order="${h(data.orderNumber)}" data-label="${h(data.orderNumber)}${data.partIndex ? `#${data.partIndex}` : ''}">
 
             <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid #14532d; padding-bottom: 1mm; flex: 0 0 auto;">
               <div style="background: #14532d; color: #ffffff; border-radius: 4px; padding: 1.2mm 2.5mm; text-align: center;">
@@ -650,7 +782,7 @@ ${labels.map((l) => `<section class="label ${l.singleSku ? 'lbl-one' : 'lbl-many
                   <span style="font-size: 13px; font-weight: 900; line-height: 1; color: #ffffff;">بوليصة شحن</span>
                   ${data.partIndex && data.partTotal ? `<span style="font-size: 8px; font-weight: 900; background: #86efac; color: #14532d; padding: 0.5mm 1.5mm; border-radius: 3px; line-height: 1;">طرد ${data.partIndex}/${data.partTotal}</span>` : ''}
                 </div>
-                <div style="font-size: 7px; font-weight: 700; letter-spacing: 1px; color: #ffffff; margin-top: 0.6mm;">SHIPPING WAYBILL</div>
+                <div style="font-size: 7px; font-weight: 700; letter-spacing: 1px; color: #ffffff; margin-top: 0.6mm;">SHIPPING WAYBILL <span class="page-no" data-page></span></div>
               </div>
               <div style="display: flex; align-items: center; gap: 2mm;">
                 <div style="text-align: right;">
@@ -697,7 +829,7 @@ ${labels.map((l) => `<section class="label ${l.singleSku ? 'lbl-one' : 'lbl-many
                   <span style="font-size: 11px; font-weight: 900; color: #0f172a;">${h(data.sender.name)}</span>
                   ${data.sender.phone ? `<span style="display:inline-flex;align-items:center;gap:1mm;font-size:10px;color:#0f172a;">${svg.phone}<span class="phone">${h(data.sender.phone)}</span></span>` : ''}
                 </div>
-                <div style="display: flex; align-items: flex-start; gap: 1.2mm; margin-top: 0.5mm; font-size: 9.5px; color: #334155;">${svg.pin}<span>${h(data.sender.hub)}</span></div>
+                <div style="display: flex; align-items: flex-start; gap: 1.2mm; margin-top: 0.5mm; font-size: 9.5px; color: #334155;">${svg.pin}<span style="overflow-wrap: anywhere; unicode-bidi: plaintext;">${h(data.sender.hub)}</span></div>
               </div>
             </div>
 
@@ -718,10 +850,10 @@ ${labels.map((l) => `<section class="label ${l.singleSku ? 'lbl-one' : 'lbl-many
 
             <!-- ═══ NOTES ═══ -->
             ${data.recipient.instructions ? `
-              <div style="border: 1.5px solid #14532d; border-radius: 4px; overflow: hidden;">
+              <div data-fit="notes" style="border: 1.5px solid #14532d; border-radius: 4px; overflow: hidden;">
                 <div class="section-hdr"><span>ملاحظات</span></div>
                 <div class="section-body">
-                  <div style="font-size: 7.5px; color: #334155; line-height: 1.3;">${h(data.recipient.instructions)}</div>
+                  <div style="font-size: 8px; color: #334155; line-height: 1.3; overflow-wrap: anywhere; unicode-bidi: plaintext;">${h(data.recipient.instructions)}</div>
                 </div>
               </div>
             ` : ''}
@@ -753,22 +885,22 @@ ${labels.map((l) => `<section class="label ${l.singleSku ? 'lbl-one' : 'lbl-many
 
             <!-- ═══ ITEMS TABLE ═══ -->
             <div class="items">
-              <div style="display: flex; justify-content: space-between; align-items: center; font-size: 10px; font-weight: 800; color: #14532d; margin-bottom: 0.6mm;">
+              <div class="items-head" style="display: flex; justify-content: space-between; align-items: center; font-size: 10px; font-weight: 800; color: #14532d; margin-bottom: 0.6mm;">
                 <span style="display: flex; align-items: center; gap: 1mm;">${svg.box}<span>محتويات الشحنة</span></span>
                 <span>إجمالي القطع : ${data.totalQuantity}</span>
               </div>
               <table class="items-table">
                 <thead>
                   <tr>
-                    <th style="width: 18px; text-align: center; color: #ffffff;">#</th>
+                    <th style="width: 24px; text-align: center; color: #ffffff;">#</th>
                     <th style="color: #ffffff;">المنتج</th>
                     <th style="width: 65px; color: #ffffff;">الرمز (SKU)</th>
-                    <th style="width: 28px; text-align: center; color: #ffffff;">الكمية</th>
+                    <th style="width: 40px; text-align: center; color: #ffffff;">الكمية</th>
                   </tr>
                 </thead>
                 <tbody>
                   ${items.map((item: any, idx: number) => `
-                    <tr style="background: ${idx % 2 === 0 ? '#ffffff' : '#f0fdf4'};">
+                    <tr class="item-row" style="background: ${idx % 2 === 0 ? '#ffffff' : '#f0fdf4'};">
                       <td style="text-align: center; font-family: monospace;">${idx + 1}</td>
                       <td><strong>${h(item.name)}</strong></td>
                       <td style="font-family: monospace; color: #475569; font-size: 9px;">${h(item.sku)}</td>

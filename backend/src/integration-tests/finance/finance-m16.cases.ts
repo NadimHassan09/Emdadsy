@@ -672,7 +672,12 @@ export function m16Cases(prisma: PrismaClient): Case[] {
       run: () =>
         inWorld(async (w) => {
           const unmeasured = await staff(w, 'POST', '/products', { companyId: w.companyId, name: `Unmeasured ${uid()}` });
-          await refused(w, 'POST', '/oms/orders', { ...orderBody(w, 1, 10), lines: [{ productId: unmeasured.id, requestedQuantity: 1, unitPrice: 10 }] });
+          // FIN-0011 (owner 2026-12-13): the order is accepted and marked; it waits at approval until measured.
+          const held = await staff(w, 'POST', '/oms/orders', { ...orderBody(w, 1, 10), lines: [{ productId: unmeasured.id, requestedQuantity: 1, unitPrice: 10 }] });
+          assert.deepEqual(held.needsMeasuring, [unmeasured.sku], 'the accepted order names the product to measure');
+          await staff(w, 'POST', `/oms/orders/${held.id}/confirm`, {});
+          const hold = await refused(w, 'POST', `/oms/orders/${held.id}/approve`, {});
+          assert.match(hold.text, /Waiting for measurements/);
           const preview = await attempt(w, 'POST', '/shipping/fee-rates/preview', { scope: 'local', companyId: w.companyId, governorate: 'إدلب', cityRegion: 'أبو الظهور', townNeighborhood: 'أبو الظهور', weightKg: 1 });
           assert.ok(preview.status < 300 || /NO_FEE_RATE/.test(preview.text), `preview: HTTP ${preview.status} ${preview.text.slice(0, 300)}`);
           const { shippingFee: _fee, ...noFee } = orderBody(w, 1, 10);

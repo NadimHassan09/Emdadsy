@@ -481,13 +481,17 @@ describe('OMS Orders Validation Parity (F-01, F-03, F-08)', () => {
   });
 
   describe('FIN-0011 unmeasured products', () => {
-    it('FIN-0011 a new OMS order with a product that has no weight and dimensions is refused', async () => {
+    it('FIN-0011 (owner 2026-12-13) an OMS order with a product that has no weight and dimensions is ACCEPTED (held at approval instead)', async () => {
+      // Production 2026-12-13: 12 of 14 orders after the release were refused this way (client API,
+      // portal, admin); 155 of 171 active products had no dimensions and 127 no weight.
       mockPrisma.product.findMany.mockResolvedValue([
         { id: 'prod-1', companyId: 'co-1', status: 'ACTIVE', uom: ProductUom.piece, sku: 'NEW-1', weightKg: null, lengthCm: null, widthCm: null, heightCm: null },
       ]);
-      await expect(service.create(mockUser, validSyrianAddressDto)).rejects.toThrow(/Not measured yet: NEW-1/);
-      await expect(service.assertImportCreateReady(mockUser, validSyrianAddressDto)).rejects.toThrow(/NEW-1/);
-      expect(mockPrisma.$transaction).not.toHaveBeenCalled();
+      await expect(service.assertImportCreateReady(mockUser, validSyrianAddressDto)).resolves.toBeUndefined();
+      await service.create(mockUser, validSyrianAddressDto).catch((e: Error) => {
+        expect(e.message).not.toMatch(/Not measured yet|measure/i);
+      });
+      expect(mockPrisma.$transaction).toHaveBeenCalled();
     });
   });
 

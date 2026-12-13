@@ -260,6 +260,7 @@ function OmsStatusPills({
   status,
   isArabic,
   needsInformation,
+  needsMeasuring,
   partiallyDelivered,
   editedByClient,
   needsFollowUp,
@@ -267,6 +268,8 @@ function OmsStatusPills({
   status: string;
   isArabic: boolean;
   needsInformation?: boolean;
+  /** Owner 2026-12-13: products still to measure; the order waits at approval. */
+  needsMeasuring?: string[];
   partiallyDelivered?: boolean;
   editedByClient?: boolean;
   needsFollowUp?: boolean;
@@ -274,6 +277,13 @@ function OmsStatusPills({
   return (
     <span className="ed-pills">
       {needsInformation ? <StatusPill tone="danger">{isArabic ? 'طلب غير مكتمل' : 'Incomplete order'}</StatusPill> : null}
+      {needsMeasuring?.length ? (
+        <StatusPill tone="info" icon="ruler" title={needsMeasuring.join(', ')}>
+          <span data-testid="needs-measuring">
+            {isArabic ? `بانتظار القياس · ${needsMeasuring.length}` : `Needs measuring · ${needsMeasuring.length}`}
+          </span>
+        </StatusPill>
+      ) : null}
       <StatusPill status={omsCommercialStatusBadgeKey(status)}>{omsCommercialStatusLabel(status, isArabic)}</StatusPill>
       {editedByClient ? (
         <StatusPill tone="warning">
@@ -1315,6 +1325,13 @@ export function OmsOrdersListPage() {
     if (a.phone.trim()) filterChips.push({ key: 'phone', label: t('Phone', 'الهاتف'), value: a.phone.trim(), onRemove: clear({ phone: '' }) });
     if (a.city.trim()) filterChips.push({ key: 'city', label: t('City', 'المدينة'), value: a.city.trim(), onRemove: clear({ city: '' }) });
     if (a.carrier) filterChips.push({ key: 'carrier', label: t('Carrier', 'شركة الشحن'), value: carrierLabel(a.carrier), onRemove: clear({ carrier: '' }) });
+    if (a.needsMeasuring)
+      filterChips.push({
+        key: 'needs-measuring',
+        label: t('Measurements', 'القياس'),
+        value: t('Waiting for measurements only', 'بانتظار القياس فقط'),
+        onRemove: clear({ needsMeasuring: false }),
+      });
     if (a.shippingPayer)
       filterChips.push({
         key: 'payer',
@@ -1455,6 +1472,7 @@ export function OmsOrdersListPage() {
           status={orderMainStatus(row)}
           isArabic={isArabic}
           needsInformation={row.needsInformation}
+          needsMeasuring={row.needsMeasuring}
           partiallyDelivered={row.partiallyDelivered}
           editedByClient={row.editedByClient}
           needsFollowUp={Boolean(row.needsFollowUp)}
@@ -1554,7 +1572,7 @@ export function OmsOrdersListPage() {
       row.status === 'pending_approval' ||
       row.status === 'pending'
     ) {
-      if (!row.needsInformation) {
+      if (!row.needsInformation && !row.needsMeasuring?.length) {
         actionItems.push({ key: 'approve', icon: 'stamp', label: t('Approve', 'اعتماد الطلب'), onClick: () => approveSingleMut.mutate(row.id) });
       }
       actionItems.push({ key: 'cancel', icon: 'ban', label: t('Cancel', 'إلغاء الطلب'), danger: true, onClick: () => setSingleCancelOrder(row) });
@@ -2131,6 +2149,15 @@ export function OmsOrdersListPage() {
             </Select>
           </Field>
         </div>
+        <label htmlFor={fid('needs-measuring')} className="flex items-center gap-2 text-sm text-text-strong">
+          <input
+            id={fid('needs-measuring')}
+            type="checkbox"
+            checked={draftFilters.needsMeasuring}
+            onChange={(e) => setDraft({ needsMeasuring: e.target.checked })}
+          />
+          <span>{t('Waiting for measurements only', 'بانتظار القياس فقط')}</span>
+        </label>
         <Field label={t('Date basis', 'نوع التاريخ')} htmlFor={fid('date-mode')}>
           <Select id={fid('date-mode')} value={draftFilters.dateMode} onChange={(e) => setDraft({ dateMode: e.target.value as OmsOrderDateMode })}>
             <option value="created">{t('Creation date', 'تاريخ الإنشاء')}</option>

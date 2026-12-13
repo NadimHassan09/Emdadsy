@@ -148,7 +148,7 @@ describe('combined waybill document', () => {
     expect(html).toContain('<section class="label lbl-many">');
   });
 
-  it('keeps the single label document as it was (one label, 150mm page, own CSS)', async () => {
+  it('a single label is the same document as the bulk print with one label in it (owner 2026-12-13: one fitting rule)', async () => {
     const { service } = build([]);
     const html = await service.labelHtml({
       orderId: 'o', orderNumber: 'O-1', internalWaybillNumber: 'O-1', carrier: 'c', isCarrierAwbFromApi: false,
@@ -158,9 +158,10 @@ describe('combined waybill document', () => {
       financials: { codAmount: 0, currency: 'USD', shippingFee: 0, paymentMethod: 'COD', total: 0 },
       items: [], totalQuantity: 0,
     } as never);
-    expect(html).toContain('<div class="waybill">');
-    expect(html).toMatch(/html, body \{[^}]*height: 150mm/s);
-    expect(sections(html)).toBe(0);
+    expect(html).toContain('<div class="waybill" data-order="O-1" data-label="O-1">');
+    expect(html).toMatch(/\.label \{[^}]*height: 150mm/s);
+    expect(sections(html)).toBe(1);
+    expect(html).toContain('window.__beforePrint');
   });
 });
 
@@ -234,7 +235,7 @@ describe('bulk waybill loader: one query', () => {
   const mixed = () => [
     order('m1'),
     order('c1', { shippingMethod: 'carrier', outboundOrder: { carrierShipments: [shipment()] } }),
-    order('p1', { status: 'processing', outboundOrder: { status: 'processing' } }),
+    order('p1', { status: 'approved', outboundOrder: { status: 'pending' } }),
     order('c2', { shippingMethod: 'carrier', outboundOrder: { carrierShipments: [] } }),
     order('x1', { status: 'cancelled' }),
     order('m2', { status: 'delivered' }),
