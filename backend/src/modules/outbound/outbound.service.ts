@@ -30,7 +30,13 @@ import {
   StockShortage,
 } from '../../common/errors/domain-exceptions';
 import { assertProductOrderableForOrders } from '../../common/utils/assert-product-orderable';
-import { assertProductsMeasured } from '../../common/finance/product-measurements';
+import {
+  assertOrderMeasuredForApproval,
+  assertProductsMeasured,
+  isOutboundBeforeApproval,
+  MISSING_MEASUREMENT_WHERE,
+  outboundNeedsMeasuring,
+} from '../../common/finance/product-measurements';
 import { assertCalendarDateNotBeforeToday } from '../../common/utils/order-planning-date';
 import { assertDiscreteUomPositiveIntegerQuantity } from '../../common/utils/discrete-uom-quantity';
 import { PrismaService } from '../../common/prisma/prisma.service';
@@ -253,7 +259,11 @@ const FULL_UUID =
 
 const CONFIRM_LINE_INCLUDE = {
   orderBy: { lineNumber: 'asc' as const },
-  include: { product: { select: { status: true } } },
+  include: {
+    product: {
+      select: { status: true, sku: true, weightKg: true, lengthCm: true, widthCm: true, heightCm: true },
+    },
+  },
 };
 
 @Injectable()
@@ -343,9 +353,8 @@ export class OutboundService {
     for (const p of products) {
       assertProductOrderableForOrders(p.status);
     }
-    // FIN-0011: a product without weight and dimensions cannot be put on a new outbound order
-    // (an outbound made when an OMS order is approved was checked when that order was created).
-    if (!opts?.oms) assertProductsMeasured(products);
+    // FIN-0011 / D-139 (owner 2026-12-13): a product without weight and dimensions never refuses the
+    // order (page, import or API); the order waits at approval (gateConfirmTransaction) until measured.
 
     const destination = dto.destinationAddress?.trim();
     if (!destination) {
@@ -676,9 +685,11 @@ export class OutboundService {
       const items = (await withSafeOutboundStatus(tx, rawItems as unknown as Array<{ id: string }>)) as unknown as Array<
         Prisma.OutboundOrderGetPayload<{ include: typeof listInclude }>
       >;
+      const toMeasure = await this.unmeasuredSkusByOrder(tx, items);
       return {
         items: items.map((o) => ({
           ...o,
+          needsMeasuring: toMeasure.get(o.id) ?? [],
           company: {
             id: o.company.id,
             name: o.company.name,
@@ -691,6 +702,30 @@ export class OutboundService {
         statusCounts,
       };
     });
+  }
+
+  /**
+   * D-139: for list rows still before approval and not made by an OMS order, the SKUs that are not
+   * fully measured (one query for the page; same rule as outboundNeedsMeasuring).
+   */
+  private async unmeasuredSkusByOrder(
+    tx: Prisma.TransactionClient,
+    items: Array<{ id: string; status: string }>,
+  ): Promise<Map<string, string[]>> {
+    const ids = items.filter((o) => isOutboundBeforeApproval(o.status)).map((o) => o.id);
+    const out = new Map<string, string[]>();
+    if (!ids.length) return out;
+    const lines = await tx.outboundOrderLine.findMany({
+      where: { outboundOrderId: { in: ids }, order: { omsOrder: { is: null } }, product: MISSING_MEASUREMENT_WHERE },
+      orderBy: [{ outboundOrderId: 'asc' }, { lineNumber: 'asc' }],
+      select: { outboundOrderId: true, product: { select: { sku: true } } },
+    });
+    for (const l of lines) {
+      const skus = out.get(l.outboundOrderId) ?? [];
+      if (!skus.includes(l.product.sku)) skus.push(l.product.sku);
+      out.set(l.outboundOrderId, skus);
+    }
+    return out;
   }
 
   private async buildListWhere(
@@ -889,8 +924,7 @@ export class OutboundService {
       );
     }
     for (const p of products) assertProductOrderableForOrders(p.status);
-    // FIN-0011: a product without weight and dimensions cannot be put on a new order.
-    assertProductsMeasured(products);
+    // FIN-0011 / D-139: an unmeasured product is accepted here; the order waits at approval.
     const productById = new Map(products.map((p) => [p.id, p]));
     for (const l of dto.lines) {
       const p = productById.get(l.productId)!;
@@ -945,7 +979,8 @@ export class OutboundService {
       });
       if (!order) throw new NotFoundException('Outbound order not found.');
       this.companyAccess.validateResourceOwnership(user, order);
-      return order;
+      // D-139: the products this order waits for the warehouse to measure ([] = none).
+      return { ...order, needsMeasuring: outboundNeedsMeasuring(order) };
     });
   }
 
@@ -2816,6 +2851,10 @@ export class OutboundService {
     for (const line of order.lines) {
       assertProductOrderableForOrders(line.product.status);
     }
+    // D-139 (owner 2026-12-13): the one gate every approval goes through (Approve, Confirm, bulk, the
+    // stage runner, picking without an approve). An order with a product that is not fully measured
+    // waits here. An OMS fulfilment order was held at OMS approval instead (or predates the rule).
+    if (!linkedOms) assertOrderMeasuredForApproval(order.lines.map((l) => l.product));
 
     return { kind: 'proceed', order };
   }
@@ -3040,7 +3079,7 @@ export class OutboundService {
         throw new NotFoundException('Product not found for the given barcode or SKU.');
       }
       assertProductOrderableForOrders(product.status);
-      // FIN-0011: a product without weight and dimensions cannot be shipped out yet.
+      // FIN-0011 / D-139: Quick outbound ships at once (no approval step), so the product must be measured.
       assertProductsMeasured([product]);
       assertDiscreteUomPositiveIntegerQuantity(product.uom, dto.quantity, 'Quantity');
 

@@ -74,6 +74,8 @@ export function buildOmsOrdersDrilldownUrl(params: {
   companyId?: string;
   /** M1-01 (D-127): open Out for delivery with the "With a failed attempt" sub-filter on. */
   failedAttempt?: boolean;
+  /** Owner 2026-12-13: open the list with "Waiting for measurements only" on. */
+  needsMeasuring?: boolean;
 }): string {
   const sp = new URLSearchParams();
   if (params.status?.trim()) sp.set('status', params.status.trim());
@@ -84,6 +86,7 @@ export function buildOmsOrdersDrilldownUrl(params: {
   if (params.createdTo?.trim()) sp.set('createdTo', params.createdTo.trim());
   if (params.companyId?.trim()) sp.set('companyId', params.companyId.trim());
   if (params.failedAttempt) sp.set('failedAttempt', 'true');
+  if (params.needsMeasuring) sp.set('needsMeasuring', 'true');
   const qs = sp.toString();
   return qs ? `/orders/oms?${qs}` : '/orders/oms';
 }
@@ -131,6 +134,10 @@ export function parseOmsOrdersSearchParams(
 
   // M1-01 (D-127): the "With a failed attempt" sub-filter of Out for delivery.
   if (search.get('failedAttempt')?.trim().toLowerCase() === 'true') patch.failedAttempt = true;
+
+  // Owner 2026-12-13: a link to /orders/oms?needsMeasuring=true opens "Waiting for measurements only"
+  // (it was only read from the saved filters, so a fresh tab showed every order).
+  if (search.get('needsMeasuring')?.trim().toLowerCase() === 'true') patch.needsMeasuring = true;
 
   return patch;
 }

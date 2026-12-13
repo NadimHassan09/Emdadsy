@@ -71,6 +71,8 @@ export interface OutboundOrder {
   companyId: string;
   orderNumber: string;
   status: OutboundOrderStatus;
+  /** D-139 (owner 2026-12-13): SKUs still to measure; the order waits at approval until none. */
+  needsMeasuring?: string[];
   destinationAddress: string;
   city?: string | null;
   district?: string | null;

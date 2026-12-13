@@ -329,6 +329,11 @@ export async function createDraftOutboundFixture(prisma: PrismaService): Promise
       trackingType: 'none',
       uom: 'piece',
       status: 'active',
+      // D-139: an outbound order is approved only once its products are measured.
+      weightKg: 1,
+      lengthCm: 10,
+      widthCm: 10,
+      heightCm: 10,
     },
   });
   await prisma.outboundOrder.create({

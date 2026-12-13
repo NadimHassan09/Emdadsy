@@ -199,7 +199,9 @@ export function ProductsPage() {
     onSuccess: (updated) => {
       toast.success(t(['Product saved.', 'تم حفظ المنتج.']));
       upsertProductAcrossCaches(qc, updated);
-      setEditProduct(null);
+      // Also drops ?edit=<id> (opened from an order's "Waiting for measurements" card or Needs attention),
+      // so a reload after saving does not open the form again.
+      closeEdit();
     },
     onError: (err: Error) => toast.error(err.message),
   });
@@ -812,8 +814,8 @@ function CreateProductModal({
           value={weightKg}
           onChange={(e) => setWeightKg(e.target.value)}
           hint={t([
-            'Optional. The warehouse measures new products after their first inbound; until weight and dimensions are entered the product can only be used on inbound orders.',
-            'اختياري. يقيس المستودع المنتجات الجديدة بعد أول طلب وارد؛ وحتى إدخال الوزن والأبعاد لا يمكن استخدام المنتج إلا في الطلبات الواردة.',
+            'Optional. The warehouse measures new products after their first inbound; until weight and dimensions are entered, OMS and outbound orders with the product wait at approval.',
+            'اختياري. يقيس المستودع المنتجات الجديدة بعد أول طلب وارد؛ وحتى إدخال الوزن والأبعاد تنتظر طلبات OMS والصادر التي تحتويه الاعتماد.',
           ])}
         />
       </form>
