@@ -194,6 +194,8 @@ export interface ClientOmsOrdersFilterParams {
   storeChannel?: string;
   createdFrom?: string;
   createdTo?: string;
+  /** Which date createdFrom / createdTo apply to (owner 2026-12-13); absent = creation date. */
+  dateMode?: 'created' | 'closed';
   customer?: string;
   phone?: string;
   city?: string;
