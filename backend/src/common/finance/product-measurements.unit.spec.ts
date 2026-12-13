@@ -6,6 +6,7 @@ import { ClientCreateProductDto } from '../../modules/client-portal/products/dto
 import { CreateProductDto } from '../../modules/products/dto/create-product.dto';
 import { UpdateProductDto } from '../../modules/products/dto/update-product.dto';
 import {
+  assertAddedProductsMeasured,
   assertOrderMeasuredForApproval,
   assertProductsMeasured,
   isProductMeasured,
@@ -61,6 +62,13 @@ describe('FIN-0011 product weight and dimensions', () => {
     expect(unmeasuredSkus([{ sku: 'A', ...measured }, weightOnly, { sku: 'NEW-1' }, weightOnly])).toEqual(['BKR2XL', 'NEW-1']);
     expect(unmeasuredSkus([{ sku: 'A', ...measured }])).toEqual([]);
     expect(unmeasuredSkus([null, undefined])).toEqual([]);
+  });
+
+  it('FIN-0011 (owner 2026-12-13) a product added to an order already in the warehouse must be measured', () => {
+    expect(() => assertAddedProductsMeasured([{ sku: 'A', ...measured }])).not.toThrow();
+    const add = () => assertAddedProductsMeasured([{ sku: 'BKR2XL', weightKg: '0.1' }]);
+    expect(add).toThrow(BadRequestException);
+    expect(add).toThrow(/BKR2XL.*already approved.*BKR2XL/s);
   });
 
   it('FIN-0011 (owner 2026-12-13) an OMS order with unmeasured products waits at approval, with the reason in both languages', () => {

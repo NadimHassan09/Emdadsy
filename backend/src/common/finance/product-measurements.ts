@@ -103,3 +103,17 @@ export function IsMeasurementUpdate(decimals: number, max: number): PropertyDeco
     Max(max),
   );
 }
+
+/**
+ * Owner 2026-12-13: once an order is approved (in the warehouse), a product added by a staff edit must
+ * already be measured; only orders still before approval may carry unmeasured products (held there).
+ */
+export function assertAddedProductsMeasured(products: Array<Measurable | null | undefined>): void {
+  const missing = unmeasuredSkus(products);
+  if (!missing.length) return;
+  const list = missing.join(', ');
+  throw new BadRequestException(
+    `Not measured yet: ${list}. This order is already approved, so only measured products can be added; enter the weight and dimensions on the product first. / ` +
+      `لم يُقَس بعد: ${list}. هذا الطلب معتمد، فلا يمكن إضافة إلا منتجات مقاسة؛ أدخل الوزن والأبعاد على المنتج أولاً.`,
+  );
+}

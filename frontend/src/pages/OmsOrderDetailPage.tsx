@@ -48,7 +48,7 @@ import { deliveryRevertBlock } from '../lib/oms-delivery-revert';
 import { isOmsReturnEligibleStatus } from '../lib/oms-return-eligibility';
 import { orderOperationalStage, orderMainStatus } from '../lib/oms-operational-stage';
 import { tr, isArabicUi } from '../lib/ui-text';
-import { needsMeasuringText } from '../lib/oms-needs-measuring';
+import { needsMeasuringIntro, needsMeasuringText } from '../lib/oms-needs-measuring';
 
 type CarrierCostView = {
   carrierQuote: string | null;
@@ -547,8 +547,27 @@ export function OmsOrderDetailPage() {
       ) : null}
 
       {needsMeasuringText(order.needsMeasuring, isArabicUi()) ? (
-        <Alert variant="warning" title={tr('Waiting for measurements', 'بانتظار القياس')}>
-          {needsMeasuringText(order.needsMeasuring, isArabicUi())}
+        <Alert variant="info" title={tr('Waiting for measurements', 'بانتظار القياس')}>
+          <p>{needsMeasuringIntro(isArabicUi())}</p>
+          <ul className="mt-2 flex flex-wrap gap-2" data-testid="needs-measuring-products">
+            {(order.needsMeasuring ?? []).map((sku) => {
+              const line = order.lines.find((l) => l.product?.sku === sku);
+              const name = line?.product?.name;
+              const productId = line?.productId ?? line?.product?.id;
+              return (
+                <li key={sku}>
+                  <Link
+                    // Opens the product's edit form at its weight and dimensions (as Needs attention does).
+                    to={productId ? `/products?edit=${encodeURIComponent(productId)}` : `/products/${encodeURIComponent(sku)}`}
+                    className="inline-flex items-center gap-1.5 rounded-md border border-border bg-surface-card px-2 py-1 text-xs font-medium text-text-strong hover:border-primary hover:text-primary"
+                  >
+                    {name ? <span>{name}</span> : null}
+                    <span className="font-mono text-text-muted">{sku}</span>
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
         </Alert>
       ) : null}
 

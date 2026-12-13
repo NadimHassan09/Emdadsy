@@ -1013,6 +1013,7 @@ export const OmsApi = {
     operationalStage?: 'picking' | 'packing' | 'shipping_details' | 'shipping_confirmation';
     /** M1-01 (D-127): only Out for delivery orders with a failed attempt. */
     failedAttempt?: boolean;
+    needsMeasuring?: boolean;
     storeChannel?: string;
     linkStatus?: 'linked' | 'unlinked';
     createdFrom?: string;
@@ -1041,6 +1042,7 @@ export const OmsApi = {
     operationalStage?: 'picking' | 'packing' | 'shipping_details' | 'shipping_confirmation';
     /** M1-01 (D-127): only Out for delivery orders with a failed attempt. */
     failedAttempt?: boolean;
+    needsMeasuring?: boolean;
     storeChannel?: string;
     linkStatus?: 'linked' | 'unlinked';
     createdFrom?: string;
@@ -1090,6 +1092,7 @@ export const OmsApi = {
     operationalStage?: 'picking' | 'packing' | 'shipping_details' | 'shipping_confirmation';
     /** M1-01 (D-127): only Out for delivery orders with a failed attempt. */
     failedAttempt?: boolean;
+    needsMeasuring?: boolean;
     storeChannel?: string;
     linkStatus?: 'linked' | 'unlinked';
     createdFrom?: string;

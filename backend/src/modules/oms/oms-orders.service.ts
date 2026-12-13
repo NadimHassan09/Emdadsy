@@ -43,7 +43,7 @@ import { withTenantRls } from '../../common/prisma/tenant-rls';
 import { assertDiscreteUomPositiveIntegerQuantity } from '../../common/utils/discrete-uom-quantity';
 import { assertCalendarDateNotBeforeToday } from '../../common/utils/order-planning-date';
 import { assertProductOrderableForOrders } from '../../common/utils/assert-product-orderable';
-import { assertOrderMeasuredForApproval } from '../../common/finance/product-measurements';
+import { assertAddedProductsMeasured, assertOrderMeasuredForApproval } from '../../common/finance/product-measurements';
 import { normalizeRecipientContact } from '../../common/validators/recipient-contact';
 import { isReadOnlyRole } from '../../common/auth/fixed-roles';
 import { RealtimeService } from '../realtime/realtime.service';
@@ -106,12 +106,14 @@ import {
   composeDestinationAddress,
   deriveCodStatus,
   mapOutboundStatusToOms,
+  NEEDS_MEASURING_ORDER_WHERE,
   serializeOmsOrder,
   serializeOmsOrderListItem,
 } from './oms-order.mapper';
 import {
   assertOmsCancelRevert,
   assertOmsTransition,
+  OMS_PRE_FULFILLMENT,
   resolveOmsActorRole,
 } from './oms-order-transitions';
 import { syncOutboundOnOmsTerminal } from './oms-outbound-terminal-sync';
@@ -434,6 +436,10 @@ export class OmsOrdersService {
     if (query.failedAttempt) {
       // M1-03 (D-135): staff also see orders flagged "needs follow-up"; clients never see the flag.
       andParts.push(isClientPortalRole(user.role) ? failedAttemptOrderWhere() : failedAttemptOrFollowUpWhere());
+    }
+    // Owner 2026-12-13: "Waiting for measurements only" (accepted orders held at approval).
+    if (query.needsMeasuring) {
+      andParts.push(NEEDS_MEASURING_ORDER_WHERE);
     }
     if (query.storeChannel?.trim()) {
       where.storeChannel = { contains: query.storeChannel.trim(), mode: 'insensitive' };
@@ -3833,6 +3839,8 @@ export class OmsOrdersService {
   private async validateEditLines(
     existing: {
       companyId: string;
+      status?: OmsOrderStatus | string | null;
+      outboundOrderId?: string | null;
       lines: Array<{
         productId: string;
         unitPrice?: Prisma.Decimal | null;
@@ -3878,6 +3886,11 @@ export class OmsOrdersService {
     // Products already on the order stay allowed even if they were archived since (their line is kept).
     const added = products.filter((p) => !onOrder.has(p.id));
     for (const p of added) assertProductOrderableForOrders(p.status);
+    // Owner 2026-12-13: before approval an unmeasured product only holds the order; once approved, an
+    // added product must already be measured.
+    if (existing.outboundOrderId || !OMS_PRE_FULFILLMENT.has(existing.status as OmsOrderStatus)) {
+      assertAddedProductsMeasured(added);
+    }
 
     const seen = new Set<string>();
     const planned: PlannedEditLine[] = [];

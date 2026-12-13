@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { serializeOmsOrder, serializeOmsOrderListItem } from './oms-order.mapper';
+import { NEEDS_MEASURING_ORDER_WHERE, serializeOmsOrder, serializeOmsOrderListItem } from './oms-order.mapper';
 
 /**
  * Owner 2026-12-13 (client report: "no reference code, no orders received through the integration").
@@ -95,4 +95,39 @@ describe('NM — create accepts, approval holds', () => {
     expect(hold).toBeGreaterThan(0);
     expect(hold).toBeLessThan(approve.indexOf('createOutboundFromOms'));
   });
+
+  it('FIN-0011 NM7: the one gate into the warehouse (createOutboundFromOms) also refuses unmeasured products, before both of its branches', () => {
+    const sync = readFileSync(join(__dirname, 'oms-outbound-sync.service.ts'), 'utf8');
+    const fn = sync.slice(sync.indexOf('  async createOutboundFromOms('));
+    const gate = fn.indexOf('assertOrderMeasuredForApproval(');
+    expect(gate).toBeGreaterThan(0);
+    expect(gate).toBeLessThan(fn.indexOf('if (oms.outboundOrderId)'));
+    for (const f of ['weightKg: true', 'lengthCm: true', 'widthCm: true', 'heightCm: true']) expect(fn.slice(0, gate)).toContain(f);
+  });
+
+  it('FIN-0011 NM8: an order already approved cannot get an unmeasured product through a staff edit', () => {
+    const start = src.indexOf('  private async validateEditLines(');
+    const fn = src.slice(start, src.indexOf('  private ', start + 10));
+    expect(fn).toMatch(/OMS_PRE_FULFILLMENT\.has\([^)]*status[^)]*\)/);
+    expect(fn).toContain('assertAddedProductsMeasured(');
+  });
+
+  it('FIN-0011 NM9: the admin list can show only the orders waiting for measurements', () => {
+    const dto = readFileSync(join(__dirname, 'dto', 'list-oms-orders-query.dto.ts'), 'utf8');
+    expect(dto).toMatch(/needsMeasuring\?: boolean;/);
+    expect(src).toMatch(/if \(query\.needsMeasuring\) \{\s*andParts\.push\(NEEDS_MEASURING_ORDER_WHERE\)/);
+  });
 });
+
+describe('NM — the "waiting for measurements" query', () => {
+  it('FIN-0011 NM10: before approval, with a line whose product lacks weight or any dimension', () => {
+    const where = JSON.stringify(NEEDS_MEASURING_ORDER_WHERE);
+    for (const s of ['waiting_for_confirmation', 'confirmed_waiting_for_admin_approval', 'pending_approval']) expect(where).toContain(s);
+    expect(where).not.toContain('processing');
+    for (const f of ['weightKg', 'lengthCm', 'widthCm', 'heightCm']) {
+      expect(where).toContain(`{"${f}":null}`);
+      expect(where).toContain(`{"${f}":{"lte":0}}`);
+    }
+  });
+});
+

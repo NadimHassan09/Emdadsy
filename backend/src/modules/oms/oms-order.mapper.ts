@@ -28,6 +28,17 @@ const BEFORE_APPROVAL = new Set([
   'confirmed_waiting_for_admin_approval',
 ]);
 
+const MISSING_MEASUREMENT = (['weightKg', 'lengthCm', 'widthCm', 'heightCm'] as const).flatMap((f) => [
+  { [f]: null },
+  { [f]: { lte: 0 } },
+]);
+
+/** The same rule as orderNeedsMeasuring, as a list filter: before approval, a line still to measure. */
+export const NEEDS_MEASURING_ORDER_WHERE: Prisma.OmsOrderWhereInput = {
+  status: { in: [...BEFORE_APPROVAL] as OmsOrderStatus[] },
+  lines: { some: { product: { OR: MISSING_MEASUREMENT } } },
+};
+
 /** Owner 2026-12-13: the products this order waits for the warehouse to measure ([] = none). */
 export function orderNeedsMeasuring(order: { status?: string | null; lines?: Array<{ product?: unknown } | null> | null }): string[] {
   if (!BEFORE_APPROVAL.has(order.status ?? '')) return [];

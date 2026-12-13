@@ -43,6 +43,9 @@
   box-shadow: 0 0 0 2px var(--ed-surface);
 }
 
+/* A pill with its own icon (e.g. "Needs measuring") instead of the status dot. */
+.ed-pill > .ed-pill-icon { width: 12px; height: 12px; flex: none; color: var(--ed-tone-fg); }
+
 /* ---------- 3. Phones: text up, controls slightly tighter, so they are in proportion ---------- */
 @media (max-width: 767px) {
   .ed-scope { font-size: 15px; line-height: 22px; }

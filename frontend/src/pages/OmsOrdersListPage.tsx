@@ -278,9 +278,9 @@ function OmsStatusPills({
     <span className="ed-pills">
       {needsInformation ? <StatusPill tone="danger">{isArabic ? 'طلب غير مكتمل' : 'Incomplete order'}</StatusPill> : null}
       {needsMeasuring?.length ? (
-        <StatusPill tone="warning">
-          <span data-testid="needs-measuring" title={needsMeasuring.join(', ')}>
-            {isArabic ? 'بانتظار القياس' : 'Needs measuring'}
+        <StatusPill tone="info" icon="ruler" title={needsMeasuring.join(', ')}>
+          <span data-testid="needs-measuring">
+            {isArabic ? `بانتظار القياس · ${needsMeasuring.length}` : `Needs measuring · ${needsMeasuring.length}`}
           </span>
         </StatusPill>
       ) : null}
@@ -1325,6 +1325,13 @@ export function OmsOrdersListPage() {
     if (a.phone.trim()) filterChips.push({ key: 'phone', label: t('Phone', 'الهاتف'), value: a.phone.trim(), onRemove: clear({ phone: '' }) });
     if (a.city.trim()) filterChips.push({ key: 'city', label: t('City', 'المدينة'), value: a.city.trim(), onRemove: clear({ city: '' }) });
     if (a.carrier) filterChips.push({ key: 'carrier', label: t('Carrier', 'شركة الشحن'), value: carrierLabel(a.carrier), onRemove: clear({ carrier: '' }) });
+    if (a.needsMeasuring)
+      filterChips.push({
+        key: 'needs-measuring',
+        label: t('Measurements', 'القياس'),
+        value: t('Waiting for measurements only', 'بانتظار القياس فقط'),
+        onRemove: clear({ needsMeasuring: false }),
+      });
     if (a.shippingPayer)
       filterChips.push({
         key: 'payer',
@@ -2142,6 +2149,15 @@ export function OmsOrdersListPage() {
             </Select>
           </Field>
         </div>
+        <label htmlFor={fid('needs-measuring')} className="flex items-center gap-2 text-sm text-text-strong">
+          <input
+            id={fid('needs-measuring')}
+            type="checkbox"
+            checked={draftFilters.needsMeasuring}
+            onChange={(e) => setDraft({ needsMeasuring: e.target.checked })}
+          />
+          <span>{t('Waiting for measurements only', 'بانتظار القياس فقط')}</span>
+        </label>
         <Field label={t('Date basis', 'نوع التاريخ')} htmlFor={fid('date-mode')}>
           <Select id={fid('date-mode')} value={draftFilters.dateMode} onChange={(e) => setDraft({ dateMode: e.target.value as OmsOrderDateMode })}>
             <option value="created">{t('Creation date', 'تاريخ الإنشاء')}</option>
