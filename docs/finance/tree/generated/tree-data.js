@@ -873,7 +873,7 @@ window.PROBLEM_TREE = {
    "dependsOn": [],
    "classification": "missing",
    "why": "82 of 122 products have no weight, so 2,090 orders cannot be priced by weight.",
-   "expected": "Weight and dimensions are measured by warehouse staff: the client never enters them; staff may create a product without them. A product without weight, length, width and height (all above 0) can be used on inbound orders only; a new direct outbound order with it is refused. Owner 2026-12-13: a new OMS order with it is accepted (the client gets its order number), carries needsMeasuring and waits at admin approval until the warehouse measures the product. When its first inbound order is completed it is listed on Needs attention for warehouse staff (FIN-0009); entering the values on the product edit form closes the row. Once entered they can be changed, never removed.",
+   "expected": "Weight and dimensions are measured by warehouse staff: the client never enters them; staff may create a product without them. Owner 2026-12-13 (D-139): inbound, outbound and OMS orders with a product without weight, length, width and height (all above 0) are accepted on every path (page, import, API; the client gets its order number) and the client can confirm them; an OMS or outbound order with it carries needsMeasuring and waits at admin approval until the warehouse measures the product (inbound orders are approved as usual: that is how the product arrives); only Quick outbound, which ships at once, refuses it. When its first inbound order is completed it is listed on Needs attention for warehouse staff (FIN-0009); entering the values on the product edit form closes the row. Once entered they can be changed, never removed.",
    "affects": [
     "SVC.products",
     "ADMIN.products",
@@ -900,7 +900,8 @@ window.PROBLEM_TREE = {
     }
    ],
    "decisions": [
-    "D-027"
+    "D-027",
+    "D-139"
    ],
    "historicalRefs": [
     "H-001",
@@ -917,7 +918,7 @@ window.PROBLEM_TREE = {
       "FIN-0011 the client cannot enter weight or dimensions",
       "FIN-0011 an edit may change weight and dimensions but not remove them",
       "FIN-0011 a product is measured only when weight, length, width and height are all above 0",
-      "FIN-0011 a direct outbound order with an unmeasured product is refused and names it",
+      "FIN-0011 (D-139) a quick outbound (ships at once, no approval) with an unmeasured product is refused and names it",
       "FIN-0011 (owner 2026-12-13) the products still to measure on an order, once each, in line order",
       "FIN-0011 (owner 2026-12-13) an OMS order with unmeasured products waits at approval, with the reason in both languages"
      ]
@@ -944,7 +945,10 @@ window.PROBLEM_TREE = {
      "kind": "unit",
      "gate": "backend",
      "cases": [
-      "FIN-0011 a new outbound order with a product that has no weight and dimensions is refused"
+      "FIN-0011 (owner 2026-12-13, D-139) a new outbound order with a product that has no weight and dimensions is ACCEPTED (held at approval instead)",
+      "FIN-0011 (D-139) outbound approval holds an order with a product that is not fully measured, naming it in both languages",
+      "FIN-0011 (D-139) outbound approval passes once every product is measured; an OMS fulfilment order is held at OMS approval instead",
+      "FIN-0011 (D-139) an outbound order before approval lists the products still to measure; after approval or from OMS it lists none"
      ]
     },
     {
@@ -971,6 +975,15 @@ window.PROBLEM_TREE = {
      "gate": "frontend",
      "cases": [
       "FIN-0011 an open product measurement row links to the product edit form, others do not"
+     ]
+    },
+    {
+     "file": "backend/src/integration-tests/finance/finance-m16.cases.ts",
+     "kind": "integration",
+     "gate": "backend-db",
+     "script": "test:integration:finance",
+     "cases": [
+      "FIN-0011 (D-139) an outbound order with an unmeasured product is accepted from the client page and API, waits at admin approval and continues once measured; inbound approval is never held"
      ]
     }
    ],

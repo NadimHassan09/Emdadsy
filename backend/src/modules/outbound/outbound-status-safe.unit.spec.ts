@@ -57,6 +57,8 @@ describe('outbound status safety (legacy waiting_for_confirmation enum value)', 
         count: jest.fn().mockResolvedValue(1),
         groupBy: jest.fn().mockResolvedValue([]),
       },
+      // D-139: the list also reads which rows still wait for measurements (none here).
+      outboundOrderLine: { findMany: jest.fn().mockResolvedValue([]) },
     };
     const service = Object.create(OutboundService.prototype) as any;
     service.buildListWhere = jest.fn().mockResolvedValue({});
@@ -66,6 +68,7 @@ describe('outbound status safety (legacy waiting_for_confirmation enum value)', 
     );
     const result = await service.list({} as any, { limit: 20, offset: 0 });
     expect(result.items[0].status).toBe('draft');
+    expect(result.items[0].needsMeasuring).toEqual([]);
     expect(result.statusCounts).toEqual({ all: 1, draft: 1 });
     // the page query never selects the enum column
     expect(tx.outboundOrder.findMany.mock.calls[0][0].select.status).toBeUndefined();

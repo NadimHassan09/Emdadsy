@@ -89,7 +89,7 @@ const EXPECTED = {
   'FIN-0037': 'When an order with a carrier shipment leaves the warehouse without a carrier cost (or an SYP cost without a rate), it gets a missing-value marker and is listed on Needs attention; entering the cost or the rate closes it.',
   'FIN-0039': 'Every manual shipping fee or carrier cost change needs a reason (3+ characters) and writes one finance audit row (who, when, why, before, after). The block once the order is in a Settled settlement arrives with settlements (FIN-0214, Milestone 10).',
   'FIN-0012': 'One function: weight = sum(product weight x quantity); units = sum(quantity); lines whose product has no weight are reported, never guessed.',
-  'FIN-0011': 'Weight and dimensions are measured by warehouse staff: the client never enters them; staff may create a product without them. A product without weight, length, width and height (all above 0) can be used on inbound orders only; a new direct outbound order with it is refused. Owner 2026-12-13: a new OMS order with it is accepted (the client gets its order number), carries needsMeasuring and waits at admin approval until the warehouse measures the product. When its first inbound order is completed it is listed on Needs attention for warehouse staff (FIN-0009); entering the values on the product edit form closes the row. Once entered they can be changed, never removed.',
+  'FIN-0011': 'Weight and dimensions are measured by warehouse staff: the client never enters them; staff may create a product without them. Owner 2026-12-13 (D-139): inbound, outbound and OMS orders with a product without weight, length, width and height (all above 0) are accepted on every path (page, import, API; the client gets its order number) and the client can confirm them; an OMS or outbound order with it carries needsMeasuring and waits at admin approval until the warehouse measures the product (inbound orders are approved as usual: that is how the product arrives); only Quick outbound, which ships at once, refuses it. When its first inbound order is completed it is listed on Needs attention for warehouse staff (FIN-0009); entering the values on the product edit form closes the row. Once entered they can be changed, never removed.',
   'FIN-0013': 'Every order creation path (admin, client portal, import, API) needs a payment method and an order amount (price x quantity - discount) above 0, so a COD amount is always positive; checked when an order is created, imported, edited and approved.',
   'FIN-0208': 'Carrier webhook updates are applied normally while the order\'s webhooks are enabled; once the COD is Available they are disabled for that order (FIN-0209), so a carrier can never change a cash-confirmed delivery.',
   'FIN-0209': 'Webhooks can be disabled per order (Order details) and per carrier (Carriers page); setting a COD to Available disables them for that order automatically; actor and time recorded; events received while disabled are stored and shown, never applied.',
@@ -1312,7 +1312,7 @@ const TESTS = {
       'FIN-0011 the client cannot enter weight or dimensions',
       'FIN-0011 an edit may change weight and dimensions but not remove them',
       'FIN-0011 a product is measured only when weight, length, width and height are all above 0',
-      'FIN-0011 a direct outbound order with an unmeasured product is refused and names it',
+      'FIN-0011 (D-139) a quick outbound (ships at once, no approval) with an unmeasured product is refused and names it',
       'FIN-0011 (owner 2026-12-13) the products still to measure on an order, once each, in line order',
       'FIN-0011 (owner 2026-12-13) an OMS order with unmeasured products waits at approval, with the reason in both languages',
     ] },
@@ -1324,7 +1324,10 @@ const TESTS = {
       'FIN-0011 NM6: approve() holds the order before it leaves for the warehouse (single, bulk and QR approval all use it)',
     ] },
     { file: 'backend/src/modules/outbound/outbound-measured-products.unit.spec.ts', kind: 'unit', gate: 'backend', cases: [
-      'FIN-0011 a new outbound order with a product that has no weight and dimensions is refused',
+      'FIN-0011 (owner 2026-12-13, D-139) a new outbound order with a product that has no weight and dimensions is ACCEPTED (held at approval instead)',
+      'FIN-0011 (D-139) outbound approval holds an order with a product that is not fully measured, naming it in both languages',
+      'FIN-0011 (D-139) outbound approval passes once every product is measured; an OMS fulfilment order is held at OMS approval instead',
+      'FIN-0011 (D-139) an outbound order before approval lists the products still to measure; after approval or from OMS it lists none',
     ] },
     { file: 'backend/src/modules/finance/missing-values/registered-fields.unit.spec.ts', kind: 'unit', gate: 'backend', cases: [
       'FIN-0011 product measurements are listed but corrected only on the product form',
@@ -1335,6 +1338,9 @@ const TESTS = {
     ]),
     { file: ADMIN_FIN, kind: 'unit', gate: 'frontend', cases: [
       'FIN-0011 an open product measurement row links to the product edit form, others do not',
+    ] },
+    { file: 'backend/src/integration-tests/finance/finance-m16.cases.ts', kind: 'integration', gate: 'backend-db', script: 'test:integration:finance', cases: [
+      'FIN-0011 (D-139) an outbound order with an unmeasured product is accepted from the client page and API, waits at admin approval and continues once measured; inbound approval is never held',
     ] },
   ],
   'FIN-0012': [{ file: 'backend/src/common/finance/order-rules.unit.spec.ts', kind: 'unit', gate: 'backend', cases: [
@@ -1855,7 +1861,7 @@ leaf('FIN-0011', 'FIN-0010', 'Weight and dimensions measured before a product is
     def('weightKg is optional in the product DTO.', M + 'products/dto/create-product.dto.ts:95-106'),
     req('The warehouse measures weight and dimensions after the first inbound; the client never enters them; no OMS or outbound order before that.', 'DECISIONS.md D-027'),
   ],
-  decisions: ['D-027'],
+  decisions: ['D-027', 'D-139'],
   historicalRefs: ['H-001', 'H-002'],
   verify: 'DTO unit test + database test for each product entry point.',
 });
