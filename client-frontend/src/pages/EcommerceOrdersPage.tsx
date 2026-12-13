@@ -78,7 +78,6 @@ function labelText(label: string, isArabic: boolean): string {
     Channel: 'القناة',
     Total: 'الإجمالي',
     COD: 'الدفع عند الاستلام',
-    'Shipping fee': 'رسوم الشحن',
     Created: 'تاريخ الإنشاء',
     Contents: 'محتوى الشحنة',
     'Latest movement': 'آخر حركة',
@@ -119,6 +118,13 @@ function labelText(label: string, isArabic: boolean): string {
     'Shipping confirmation': 'تأكيد الشحن',
     'Created from': 'تاريخ الإنشاء من',
     'Created to': 'تاريخ الإنشاء إلى',
+    'Closed from': 'تاريخ الإغلاق من',
+    'Closed to': 'تاريخ الإغلاق إلى',
+    'Date type': 'نوع التاريخ',
+    'Creation date': 'تاريخ الإنشاء',
+    'Closing date': 'تاريخ الإغلاق',
+    From: 'من',
+    To: 'إلى',
     'Equals (=)': 'يساوي (=)',
     'Greater than (>)': 'أكبر من (>)',
     'At least (≥)': 'على الأقل (≥)',
@@ -160,6 +166,8 @@ type EcommerceListFilters = {
   operationalStage: string;
   /** M1-01 (D-127): Out for delivery orders with at least one failed attempt. */
   failedAttempt: boolean;
+  /** Owner 2026-12-13: which date From / To apply to (the admin's "Date type"). */
+  dateMode: 'created' | 'closed';
   createdFrom: string;
   createdTo: string;
 };
@@ -176,6 +184,7 @@ const ECOMMERCE_LIST_FILTERS: EcommerceListFilters = {
   totalValue: '',
   operationalStage: '',
   failedAttempt: false,
+  dateMode: 'created',
   createdFrom: '',
   createdTo: '',
 };
@@ -248,6 +257,8 @@ export function EcommerceOrdersPage(): ReactElement {
   const filterKey = useMemo(() => {
     const totalValue = trimmed(appliedFilters.totalValue);
     const outForDelivery = resolveOutForDeliveryFilter(appliedFilters.status, appliedFilters.failedAttempt);
+    const createdFrom = trimmed(appliedFilters.createdFrom);
+    const createdTo = trimmed(appliedFilters.createdTo);
     return {
       orderSearch: trimmed(appliedFilters.search),
       status: (outForDelivery.status || undefined) as ClientOmsOrderStatus | undefined,
@@ -262,8 +273,12 @@ export function EcommerceOrdersPage(): ReactElement {
         | ClientOmsOperationalStage
         | undefined,
       failedAttempt: outForDelivery.failedAttempt,
-      createdFrom: trimmed(appliedFilters.createdFrom),
-      createdTo: trimmed(appliedFilters.createdTo),
+      createdFrom,
+      createdTo,
+      // Closing date only with a date: on its own the server would show closed orders only.
+      dateMode: (appliedFilters.dateMode === 'closed' && (createdFrom || createdTo) ? 'closed' : undefined) as
+        | 'closed'
+        | undefined,
     };
   }, [appliedFilters]);
 
@@ -457,9 +472,12 @@ export function EcommerceOrdersPage(): ReactElement {
       const stage = key === 'operationalStage' ? STAGE_OPTIONS.find((o) => o.value === raw) : undefined;
       const op =
         key === 'totalValue' ? TOTAL_OP_OPTIONS.find((o) => o.value === appliedFilters.totalOp) : undefined;
+      const closed = appliedFilters.dateMode === 'closed';
+      const dateLabel =
+        key === 'createdFrom' ? (closed ? 'Closed from' : 'Created from') : key === 'createdTo' ? (closed ? 'Closed to' : 'Created to') : label;
       return {
         key,
-        label: t(label),
+        label: t(dateLabel),
         value: stage ? t(stage.label) : op ? `${t(op.label)} ${raw}` : raw,
         onRemove: () => applyPatch({ [key]: '' }),
       };
@@ -658,22 +676,40 @@ export function EcommerceOrdersPage(): ReactElement {
           </select>
         </div>
         <div className="min-w-0">
-          <label className="mb-1 block text-xs font-semibold text-text-muted">{t('Created from')}</label>
-          <input
-            type="date"
-            value={draftFilters.createdFrom}
-            onChange={(e) => setDraft({ createdFrom: e.target.value })}
+          <label htmlFor="client-orders-date-mode" className="mb-1 block text-xs font-semibold text-text-muted">
+            {t('Date type')}
+          </label>
+          <select
+            id="client-orders-date-mode"
+            value={draftFilters.dateMode}
+            onChange={(e) => setDraft({ dateMode: e.target.value === 'closed' ? 'closed' : 'created' })}
             className={FILTER_FIELD_CONTROL_CLASS}
-          />
+          >
+            <option value="created">{t('Creation date')}</option>
+            <option value="closed">{t('Closing date')}</option>
+          </select>
         </div>
-        <div className="min-w-0">
-          <label className="mb-1 block text-xs font-semibold text-text-muted">{t('Created to')}</label>
-          <input
-            type="date"
-            value={draftFilters.createdTo}
-            onChange={(e) => setDraft({ createdTo: e.target.value })}
-            className={FILTER_FIELD_CONTROL_CLASS}
-          />
+        <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-2">
+          <div className="min-w-0">
+            <label htmlFor="client-orders-date-from" className="mb-1 block text-xs font-semibold text-text-muted">{t('From')}</label>
+            <input
+              id="client-orders-date-from"
+              type="date"
+              value={draftFilters.createdFrom}
+              onChange={(e) => setDraft({ createdFrom: e.target.value })}
+              className={FILTER_FIELD_CONTROL_CLASS}
+            />
+          </div>
+          <div className="min-w-0">
+            <label htmlFor="client-orders-date-to" className="mb-1 block text-xs font-semibold text-text-muted">{t('To')}</label>
+            <input
+              id="client-orders-date-to"
+              type="date"
+              value={draftFilters.createdTo}
+              onChange={(e) => setDraft({ createdTo: e.target.value })}
+              className={FILTER_FIELD_CONTROL_CLASS}
+            />
+          </div>
         </div>
       </ClientListFilters>
 
@@ -700,13 +736,12 @@ export function EcommerceOrdersPage(): ReactElement {
                   <th className="px-5 py-3 text-start">{t('Contents')}</th>
                   <th className="px-5 py-3 text-start">{t('Latest movement')}</th>
                   <th className="px-5 py-3 text-start">{t('COD')}</th>
-                  <th className="px-5 py-3 text-start">{t('Shipping fee')}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-border-subtle">
                 {Array.from({ length: 6 }).map((_, rowIdx) => (
                   <tr key={`sk-${rowIdx}`}>
-                    {Array.from({ length: allowBulkActions ? 9 : 8 }).map((__, colIdx) => (
+                    {Array.from({ length: allowBulkActions ? 8 : 7 }).map((__, colIdx) => (
                       <td key={colIdx} className="px-5 py-3.5">
                         <Skeleton height={14} width={colIdx === 0 ? '70%' : '55%'} />
                       </td>
@@ -848,7 +883,6 @@ export function EcommerceOrdersPage(): ReactElement {
                     <th className="px-5 py-3 text-start">{t('Contents')}</th>
                     <th className="px-5 py-3 text-start">{t('Latest movement')}</th>
                     <th className="px-5 py-3 text-start">{t('COD')}</th>
-                    <th className="px-5 py-3 text-start">{t('Shipping fee')}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border-subtle">
@@ -956,9 +990,6 @@ export function EcommerceOrdersPage(): ReactElement {
                         </td>
                         <td className="px-5 py-3.5 font-medium text-text-strong tabular-nums" data-testid="client-order-cod">
                           {moneyCell(row.codAmount, 'USD')}
-                        </td>
-                        <td className="px-5 py-3.5 font-medium text-text-strong tabular-nums" data-testid="client-order-shipping-fee">
-                          {moneyCell(row.shippingFee, row.currency || 'USD')}
                         </td>
                       </tr>
                     );

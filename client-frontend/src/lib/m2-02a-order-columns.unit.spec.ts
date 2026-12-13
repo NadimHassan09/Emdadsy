@@ -101,10 +101,11 @@ describe('M2-02a C1 — the Orders page', () => {
 
   it('the loading skeleton has the same number of columns as the table', () => {
     const src = page();
-    // Owner 2026-12-12: Total became two columns (COD, Shipping fee).
-    expect(src).toContain('allowBulkActions ? 9 : 8');
+    // Owner 2026-12-12: Total became COD + Shipping fee; owner 2026-12-13: the Shipping fee column is removed.
+    expect(src).toContain('allowBulkActions ? 8 : 7');
     expect(src).toContain("t('COD')");
-    expect(src).toContain("t('Shipping fee')");
+    expect(src).not.toMatch(/<th[^>]*>\{t\('Shipping fee'\)\}<\/th>/);
+    expect(src).not.toMatch(/moneyCell\(row\.shippingFee/);
     expect(src).not.toContain("t('Total')}</th>");
   });
 
