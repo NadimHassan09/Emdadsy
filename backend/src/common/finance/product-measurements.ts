@@ -7,7 +7,8 @@ import { IsNumber, IsOptional, Max, Min, ValidateIf } from 'class-validator';
  * FIN-0011: weight and dimensions of a product are measured by warehouse staff, never entered by the
  * client. A new product may be created without them and used on inbound orders; once its first inbound
  * order is completed it is listed on Needs attention for measuring. Until weight, length, width and
- * height are all entered (above 0) it cannot be put on a new OMS or outbound order. Once entered they
+ * height are all entered (above 0) it cannot be put on a new direct outbound order, and an OMS order
+ * with it waits at admin approval (owner 2026-12-13: the OMS order itself is accepted). Once entered they
  * can be changed but not removed.
  */
 export const MEASUREMENT_MESSAGE =
@@ -41,10 +42,36 @@ export function unmeasuredProductsMessage(skus: string[]): string {
   );
 }
 
-/** Refuses a new OMS or outbound order that contains a product without weight and dimensions. */
+/** Refuses a new direct outbound order that contains a product without weight and dimensions. */
 export function assertProductsMeasured(products: Measurable[]): void {
   const missing = products.filter((p) => !isProductMeasured(p)).map((p) => p.sku ?? '?');
   if (missing.length) throw new BadRequestException(unmeasuredProductsMessage(missing));
+}
+
+/** The SKUs on an order that still need weight or dimensions, once each, in line order. */
+export function unmeasuredSkus(products: Array<Measurable | null | undefined>): string[] {
+  const out: string[] = [];
+  for (const p of products) {
+    if (!p || isProductMeasured(p)) continue;
+    const sku = p.sku ?? '?';
+    if (!out.includes(sku)) out.push(sku);
+  }
+  return out;
+}
+
+/**
+ * Owner 2026-12-13: an OMS order is never refused for missing measurements (the client's store must
+ * get its order number back). It is accepted, marked "needs measuring", and waits here, at admin
+ * approval, until the warehouse enters weight and dimensions on the product; then it continues.
+ */
+export function assertOrderMeasuredForApproval(products: Array<Measurable | null | undefined>): void {
+  const missing = unmeasuredSkus(products);
+  if (!missing.length) return;
+  const list = missing.join(', ');
+  throw new BadRequestException(
+    `Waiting for measurements: ${list}. The warehouse enters the weight and dimensions on the product, then this order can be approved. / ` +
+      `بانتظار قياس المنتجات: ${list}. يُدخل المستودع الوزن والأبعاد على المنتج، ثم يمكن اعتماد هذا الطلب.`,
+  );
 }
 
 const toNumber = ({ value }: { value: unknown }) => {
@@ -74,5 +101,19 @@ export function IsMeasurementUpdate(decimals: number, max: number): PropertyDeco
     IsNumber({ maxDecimalPlaces: decimals }, { message: MEASUREMENT_REMOVE_MESSAGE }),
     Min(Number(`1e-${decimals}`), { message: MEASUREMENT_MESSAGE }),
     Max(max),
+  );
+}
+
+/**
+ * Owner 2026-12-13: once an order is approved (in the warehouse), a product added by a staff edit must
+ * already be measured; only orders still before approval may carry unmeasured products (held there).
+ */
+export function assertAddedProductsMeasured(products: Array<Measurable | null | undefined>): void {
+  const missing = unmeasuredSkus(products);
+  if (!missing.length) return;
+  const list = missing.join(', ');
+  throw new BadRequestException(
+    `Not measured yet: ${list}. This order is already approved, so only measured products can be added; enter the weight and dimensions on the product first. / ` +
+      `لم يُقَس بعد: ${list}. هذا الطلب معتمد، فلا يمكن إضافة إلا منتجات مقاسة؛ أدخل الوزن والأبعاد على المنتج أولاً.`,
   );
 }

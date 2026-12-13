@@ -143,6 +143,12 @@ export class ListOmsOrdersQueryDto extends PaginationDto {
   @IsBoolean()
   failedAttempt?: boolean;
 
+  /** Owner 2026-12-13: only orders waiting at approval for the warehouse to measure their products. */
+  @QueryBoolOptional()
+  @IsOptional()
+  @IsBoolean()
+  needsMeasuring?: boolean;
+
   /** When "linked" or "unlinked", filter by warehouse link state. */
   @EmptyToUndefined()
   @IsOptional()

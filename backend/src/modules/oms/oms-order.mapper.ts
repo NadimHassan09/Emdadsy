@@ -16,6 +16,34 @@ import {
 import { isCancellationUnconfirmed } from '../shipping/shipping-lookup.util';
 import { waybillEligibilityForOrder } from './oms-label-ready';
 import { effectiveCarrierCost, shippingMargin } from '../../common/finance/carrier-cost';
+import { unmeasuredSkus } from '../../common/finance/product-measurements';
+
+/** Before admin approval: where an order with unmeasured products waits (owner 2026-12-13). */
+const BEFORE_APPROVAL = new Set([
+  'draft',
+  'pending',
+  'pending_approval',
+  'waiting_for_confirmation',
+  'confirmed',
+  'confirmed_waiting_for_admin_approval',
+]);
+
+const MISSING_MEASUREMENT = (['weightKg', 'lengthCm', 'widthCm', 'heightCm'] as const).flatMap((f) => [
+  { [f]: null },
+  { [f]: { lte: 0 } },
+]);
+
+/** The same rule as orderNeedsMeasuring, as a list filter: before approval, a line still to measure. */
+export const NEEDS_MEASURING_ORDER_WHERE: Prisma.OmsOrderWhereInput = {
+  status: { in: [...BEFORE_APPROVAL] as OmsOrderStatus[] },
+  lines: { some: { product: { OR: MISSING_MEASUREMENT } } },
+};
+
+/** Owner 2026-12-13: the products this order waits for the warehouse to measure ([] = none). */
+export function orderNeedsMeasuring(order: { status?: string | null; lines?: Array<{ product?: unknown } | null> | null }): string[] {
+  if (!BEFORE_APPROVAL.has(order.status ?? '')) return [];
+  return unmeasuredSkus((order.lines ?? []).map((l) => (l?.product ?? null) as never));
+}
 
 export type OmsOrderLineWithProduct = OmsOrderLine & {
   product?: {
@@ -252,6 +280,7 @@ export function serializeOmsOrderListItem(order: OmsOrderWithRelations) {
     outboundOrderId: order.outboundOrderId,
     trackingNumber: liveTracking,
     needsInformation: order.needsInformation,
+    needsMeasuring: orderNeedsMeasuring(order),
     importBatchId: order.importBatchId ?? null,
     externalReference: order.externalReference ?? null,
     clientReference: order.clientReference ?? null,
@@ -318,6 +347,7 @@ export function serializeOmsOrder(order: OmsOrderWithRelations) {
     ...order,
     partiallyDelivered: isPartiallyDelivered(order),
     deliveryFailedAt: (order as any).deliveryFailedAt ?? null,
+    needsMeasuring: orderNeedsMeasuring(order),
     activeReturn: activeReturn
       ? {
           id: activeReturn.id,

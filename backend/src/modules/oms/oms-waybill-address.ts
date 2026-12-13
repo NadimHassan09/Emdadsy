@@ -34,3 +34,26 @@ export function waybillAddressText(order: WaybillAddressInput): string {
   }
   return kept.map((line) => line.text).join('، ');
 }
+
+/**
+ * Owner 2026-12-13 (waybill text cut): store integrations often send the whole address in city,
+ * district, address line and notes alike (the 25 longest production orders all do). The label prints
+ * each text once: the district after the city only when the city does not already contain it, and the
+ * notes only when they add something to the address printed above them. Nothing that differs is dropped.
+ */
+export function waybillDistrictText(order: WaybillAddressInput): string {
+  const district = clean(order.district);
+  const city = key(clean(order.city));
+  if (!district) return '';
+  return city && city.includes(key(district)) ? '' : district;
+}
+
+export function waybillNotesText(
+  order: WaybillAddressInput & { deliveryInstructions?: string | null; notes?: string | null },
+): string {
+  const notes = (order.deliveryInstructions || order.notes || '').trim();
+  const notesKey = key(clean(notes));
+  if (!notesKey) return '';
+  const printed = [order.city, order.district, waybillAddressText(order)].map((value) => key(clean(value)));
+  return printed.some((text) => text && text.includes(notesKey)) ? '' : notes;
+}

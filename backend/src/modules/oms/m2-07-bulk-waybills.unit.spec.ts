@@ -6,11 +6,12 @@ import { serializeOmsOrderListItem } from './oms-order.mapper';
 import { OmsWaybillService } from './oms-waybill.service';
 
 /**
- * M2-07 (owner's answer): a waybill exists only from Ready to Ship onward, for manual and carrier
- * orders alike, and a carrier label always shows the CURRENT carrier and its tracking number.
+ * M2-07 (owner's answer): a carrier waybill exists only from Ready to Ship onward and always shows
+ * the CURRENT carrier and its tracking number. Owner 2026-12-13: a MANUAL order's waybill prints from
+ * Processing (the warehouse sticks it on while preparing the parcel, as before the 12 Dec release).
  * One rule, on the server, used by single and bulk PDFs, batches and the order list.
  */
-const BEFORE_READY = [
+const BEFORE_PROCESSING = [
   'draft',
   'pending',
   'pending_approval',
@@ -18,11 +19,8 @@ const BEFORE_READY = [
   'confirmed',
   'confirmed_waiting_for_admin_approval',
   'approved',
-  'processing',
-  'allocated',
-  'picking',
-  'packing',
 ];
+const PROCESSING_STAGE = ['processing', 'allocated', 'picking', 'packing'];
 const READY_ONWARD = [
   'ready_to_ship',
   'shipped',
@@ -47,9 +45,33 @@ const shipment = (over: Record<string, unknown> = {}) => ({
 });
 
 describe('M2-07 — one waybill rule', () => {
-  it.each(BEFORE_READY)('B1: %s is refused as not ready to ship (manual and carrier)', (status) => {
+  it.each(BEFORE_PROCESSING)('B1: %s is refused as not ready to ship (manual and carrier)', (status) => {
     expect(waybillEligibility({ status, shippingMethod: 'manual' })).toEqual({ printable: false, reason: 'not_ready_to_ship' });
     expect(waybillEligibility({ status, shippingMethod: 'carrier', activeShipment: shipment() })).toEqual({
+      printable: false,
+      reason: 'not_ready_to_ship',
+    });
+  });
+
+  it.each(PROCESSING_STAGE)('B1b (owner 2026-12-13): %s prints for a manual order, not for a carrier order', (status) => {
+    expect(waybillEligibility({ status, shippingMethod: 'manual' })).toEqual({ printable: true, reason: null });
+    expect(waybillEligibility({ status: 'processing', outboundStatus: status, outboundShippingMethod: 'manual' })).toEqual({
+      printable: true,
+      reason: null,
+    });
+    expect(waybillEligibility({ status, shippingMethod: 'carrier', activeShipment: shipment() })).toEqual({
+      printable: false,
+      reason: 'not_ready_to_ship',
+    });
+  });
+
+  it('B1c: production shape (OMS-2026-11024): Processing, no OMS method, warehouse order allocated + manual → prints', () => {
+    const o = { status: 'processing', shippingMethod: null, outboundOrder: { status: 'allocated', shippingMethod: 'manual', carrierShipments: [] } };
+    expect(waybillEligibilityForOrder(o)).toEqual({ printable: true, reason: null });
+  });
+
+  it('B1d: Processing with no shipping method chosen yet → still not ready (could become a carrier order)', () => {
+    expect(waybillEligibility({ status: 'processing', outboundStatus: 'allocated' })).toEqual({
       printable: false,
       reason: 'not_ready_to_ship',
     });
@@ -219,7 +241,7 @@ describe('M2-07 — bulk PDF', () => {
   const mixed = () => [
     order('m1'),
     order('c1', { shippingMethod: 'carrier', outboundOrder: { carrierShipments: [shipment()] } }),
-    order('p1', { status: 'processing', outboundOrder: { status: 'processing' } }),
+    order('p1', { status: 'approved', outboundOrder: { status: 'pending' } }),
     order('c2', { shippingMethod: 'carrier', outboundOrder: { carrierShipments: [] } }),
     order('x1', { status: 'cancelled' }),
     order('m2', { status: 'delivered' }),
@@ -295,9 +317,24 @@ describe('M2-07 — carrier change and single waybill', () => {
     expect(data.shippingMethod).toBe('carrier');
   });
 
-  it('B9: a single PDF before Ready to Ship is refused with the reason', async () => {
-    const { service } = build([order('p2', { status: 'packing', outboundOrder: { status: 'packing' } })]);
+  it('B9: a single PDF before Processing is refused with the reason', async () => {
+    const { service } = build([order('p2', { status: 'approved', outboundOrder: { status: 'pending' } })]);
     await expect(service.generateWaybillPdf('p2', user)).rejects.toThrow(/not ready to ship/);
+  });
+
+  it('B9b (owner 2026-12-13): a single PDF for a manual order in Processing downloads', async () => {
+    const { service } = build([
+      order('p3', { status: 'processing', shippingMethod: null, outboundOrder: { status: 'allocated', shippingMethod: 'manual' } }),
+    ]);
+    const result = await service.generateWaybillPdf('p3', user);
+    expect((await PDFDocument.load(result.buffer)).getPageCount()).toBe(1);
+  });
+
+  it('B9c: a carrier order in Processing is still refused as not ready to ship', async () => {
+    const { service } = build([
+      order('p4', { status: 'packing', shippingMethod: 'carrier', outboundOrder: { status: 'packing', carrierShipments: [shipment()] } }),
+    ]);
+    await expect(service.generateWaybillPdf('p4', user)).rejects.toThrow(/not ready to ship/);
   });
 });
 
@@ -305,7 +342,7 @@ describe('M2-07 — the order list and batch rows carry the same answer', () => 
   it('F1 (server side): every list item has waybill = the rule’s answer', () => {
     const cases = [
       order('m1'),
-      order('p1', { status: 'processing', outboundOrder: { status: 'processing' } }),
+      order('p1', { status: 'approved', outboundOrder: { status: 'pending' } }),
       order('c2', { shippingMethod: 'carrier', outboundOrder: { carrierShipments: [] } }),
       order('c1', { shippingMethod: 'carrier', outboundOrder: { carrierShipments: [shipment()] } }),
     ];
