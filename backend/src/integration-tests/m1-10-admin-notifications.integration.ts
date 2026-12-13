@@ -283,6 +283,11 @@ async function main() {
         uom: ProductUom.piece,
         trackingType: ProductTrackingType.none,
         status: ProductStatus.active,
+        // Measured, so its orders can be approved (FIN-0011, owner 2026-12-13: unmeasured orders wait at approval).
+        weightKg: 1,
+        lengthCm: 10,
+        widthCm: 10,
+        heightCm: 10,
       },
       select: { id: true, sku: true },
     });
