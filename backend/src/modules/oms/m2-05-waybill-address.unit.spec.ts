@@ -124,11 +124,12 @@ describe('M2-05 — the label data, HTML and Excel use the full address', () => 
     expect(html).toContain('&lt;script&gt;alert(1)&lt;/script&gt; &amp; Co');
   });
 
-  it('the address block is limited to 3 lines, breaks long words, and shrinks for long text', async () => {
+  it('the address block is printed in full (owner 2026-12-13: no line limit), breaks long words, and shrinks for long text', async () => {
     const service = build({ ...order, addressLine2: 'ش'.repeat(400) });
     const html = await service.labelHtml(await service.getWaybillData('oms-1', user));
     const block = html.match(/<div[^>]*data-waybill-address[^>]*>/)?.[0] ?? '';
-    expect(block).toContain('-webkit-line-clamp: 3');
+    expect(block).not.toContain('line-clamp');
+    expect(html).toContain('ش'.repeat(400));
     expect(block).toContain('overflow-wrap: anywhere');
     expect(block).toMatch(/font-size: 8px/);
     const short = await service.labelHtml(await build().getWaybillData('oms-1', user));

@@ -115,7 +115,7 @@ export function OmsWaybillView({ waybill, isArabic: _isArabic = true }: Props) {
           border: `2px solid ${G_DARK}`, borderRadius: '8px',
           display: 'flex', flexDirection: 'column', gap: '0',
           fontFamily: "'Cairo', -apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif",
-          direction: 'rtl', maxWidth: '440px', margin: '0 auto', overflow: 'hidden',
+          direction: 'rtl', maxWidth: '440px', margin: '0 auto', overflow: 'hidden', overflowWrap: 'anywhere',
         }}
       >
 
@@ -329,18 +329,13 @@ export function OmsWaybillView({ waybill, isArabic: _isArabic = true }: Props) {
               </span>
             </div>
             {waybill.recipient.address && (
-              // Same limit as the printed label (M2-05): 3 lines, full text on hover.
+              // Owner 2026-12-13: printed in full, like the label (no line limit).
               <div
-                title={waybill.recipient.address}
                 style={{
                   fontSize: '10px',
                   color: '#475569',
                   paddingRight: '17px',
                   lineHeight: 1.4,
-                  display: '-webkit-box',
-                  WebkitBoxOrient: 'vertical',
-                  WebkitLineClamp: 3,
-                  overflow: 'hidden',
                   overflowWrap: 'anywhere',
                   unicodeBidi: 'plaintext',
                 }}
@@ -356,7 +351,7 @@ export function OmsWaybillView({ waybill, isArabic: _isArabic = true }: Props) {
           <div style={{ border: `1.5px solid ${G_DARK}`, borderRadius: '6px', overflow: 'hidden' }}>
             <SectionHeader faIcon="fa-file-lines" label="ملاحظات" />
             <div style={{ background: G_LIGHT, padding: '7px 10px' }}>
-              <div style={{ fontSize: '11px', color: '#334155', lineHeight: 1.5 }}>{waybill.recipient.instructions}</div>
+              <div style={{ fontSize: '11px', color: '#334155', lineHeight: 1.5, overflowWrap: 'anywhere', unicodeBidi: 'plaintext' }}>{waybill.recipient.instructions}</div>
             </div>
           </div>
         )}
@@ -411,7 +406,7 @@ export function OmsWaybillView({ waybill, isArabic: _isArabic = true }: Props) {
             </div>
             <span>إجمالي القطع : {waybill.totalQuantity}</span>
           </div>
-          <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '11px' }}>
+          <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '11px', tableLayout: 'fixed' }}>
             <thead>
               <tr style={{ background: G_DARK, color: '#fff' }}>
                 <th style={{ border: `1px solid ${G_DARK}`, padding: '4px', textAlign: 'center', width: '24px', fontSize: '10px' }}>#</th>
@@ -421,21 +416,15 @@ export function OmsWaybillView({ waybill, isArabic: _isArabic = true }: Props) {
               </tr>
             </thead>
             <tbody>
-              {waybill.items.slice(0, 4).map((item, idx) => (
+              {/* Owner 2026-12-13: every product is shown (the printed label continues on a 2nd label). */}
+              {waybill.items.map((item, idx) => (
                 <tr key={item.id || idx} style={{ background: idx % 2 === 0 ? '#fff' : G_LIGHT }}>
-                  <td style={{ border: '1px solid #e2e8f0', padding: '4px', textAlign: 'center', fontFamily: 'monospace' }}>{idx + 1}</td>
-                  <td style={{ border: '1px solid #e2e8f0', padding: '4px' }}><strong>{item.name}</strong></td>
-                  <td style={{ border: '1px solid #e2e8f0', padding: '4px', fontFamily: 'monospace', color: '#475569', fontSize: '10px' }}>{item.sku}</td>
-                  <td style={{ border: '1px solid #e2e8f0', padding: '4px', textAlign: 'center', fontWeight: 800 }}>{item.quantity}</td>
+                  <td style={{ border: '1px solid #e2e8f0', padding: '4px', textAlign: 'center', fontFamily: 'monospace', whiteSpace: 'nowrap' }}>{idx + 1}</td>
+                  <td style={{ border: '1px solid #e2e8f0', padding: '4px', overflowWrap: 'anywhere' }}><strong>{item.name}</strong></td>
+                  <td style={{ border: '1px solid #e2e8f0', padding: '4px', fontFamily: 'monospace', color: '#475569', fontSize: '10px', overflowWrap: 'anywhere' }}>{item.sku}</td>
+                  <td style={{ border: '1px solid #e2e8f0', padding: '4px', textAlign: 'center', fontWeight: 800, whiteSpace: 'nowrap' }}>{item.quantity}</td>
                 </tr>
               ))}
-              {waybill.items.length > 4 && (
-                <tr>
-                  <td colSpan={4} style={{ border: '1px solid #e2e8f0', padding: '4px', textAlign: 'center', fontWeight: 700, color: G_MID, fontSize: '10px' }}>
-                    + {waybill.items.length - 4} أصناف إضافية (إجمالي: {waybill.totalQuantity} قطعة)
-                  </td>
-                </tr>
-              )}
             </tbody>
           </table>
         </div>
