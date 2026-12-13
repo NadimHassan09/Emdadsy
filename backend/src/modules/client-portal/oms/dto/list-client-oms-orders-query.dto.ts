@@ -4,6 +4,7 @@ import { IsBoolean, IsIn, IsOptional, IsString, Matches, MaxLength } from 'class
 import { PaginationDto } from '../../../../common/dto/pagination.dto';
 import { EmptyToUndefined, QueryBoolOptional } from '../../../../common/transformers/query-transform';
 import { OMS_OPERATIONAL_STAGE_VALUES } from '../../../oms/oms-operational-stage';
+import { OMS_ORDER_DATE_MODES, type OmsOrderDateMode } from '../../../oms/oms-order-status-filter.util';
 
 const ORDER_STATUSES = Object.values(OmsOrderStatus);
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
@@ -25,6 +26,12 @@ export class ListClientOmsOrdersQueryDto extends PaginationDto {
   @IsOptional()
   @Matches(DAY, { message: 'createdTo must be YYYY-MM-DD' })
   createdTo?: string;
+
+  /** Owner 2026-12-13: From / To apply to the creation date (default) or the closing date, as in the admin list. */
+  @EmptyToUndefined()
+  @IsOptional()
+  @IsIn(OMS_ORDER_DATE_MODES, { message: 'dateMode must be created or closed' })
+  dateMode?: OmsOrderDateMode;
 
   @EmptyToUndefined()
   @IsOptional()
