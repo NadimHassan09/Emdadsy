@@ -5,11 +5,13 @@ import { IsNumber, IsOptional, Max, Min, ValidateIf } from 'class-validator';
 
 /**
  * FIN-0011: weight and dimensions of a product are measured by warehouse staff, never entered by the
- * client. A new product may be created without them and used on inbound orders; once its first inbound
- * order is completed it is listed on Needs attention for measuring. Until weight, length, width and
- * height are all entered (above 0) it cannot be put on a new direct outbound order, and an OMS order
- * with it waits at admin approval (owner 2026-12-13: the OMS order itself is accepted). Once entered they
- * can be changed but not removed.
+ * client. A new product may be created without them; once its first inbound order is completed it is
+ * listed on Needs attention for measuring. Owner 2026-12-13 (D-139): inbound, outbound and OMS orders
+ * with it are accepted on every path (page, import, API) and the client can confirm them; until weight,
+ * length, width and height are all entered (above 0) an OMS or outbound order with it waits at admin
+ * approval (inbound orders are approved as usual: that is how the product arrives to be measured). Only
+ * Quick outbound, which ships at once with no approval step, refuses it. Once entered they can be
+ * changed but not removed.
  */
 export const MEASUREMENT_MESSAGE =
   'Weight and dimensions must be above 0. / يجب أن يكون الوزن والأبعاد أكبر من 0.';
@@ -36,13 +38,13 @@ export function isProductMeasured(p: Measurable): boolean {
 export function unmeasuredProductsMessage(skus: string[]): string {
   const list = skus.join(', ');
   return (
-    `Not measured yet: ${list}. The warehouse enters weight and dimensions after the product's first inbound order; ` +
-    `until then it can only be used on inbound orders. / لم يُقَس بعد: ${list}. يُدخل المستودع الوزن والأبعاد بعد ` +
-    `أول طلب وارد للمنتج؛ وحتى ذلك الحين لا يمكن استخدامه إلا في الطلبات الواردة.`
+    `Not measured yet: ${list}. Quick outbound ships at once, so enter the product's weight and dimensions first, ` +
+    `or create an outbound order (it waits at approval until they are entered). / لم يُقَس بعد: ${list}. الصادر السريع ` +
+    `يُشحن فوراً، لذا أدخل وزن المنتج وأبعاده أولاً، أو أنشئ طلب صادر (ينتظر الاعتماد حتى إدخالها).`
   );
 }
 
-/** Refuses a new direct outbound order that contains a product without weight and dimensions. */
+/** Quick outbound only (it ships at once, no approval step): refuses a product without weight and dimensions. */
 export function assertProductsMeasured(products: Measurable[]): void {
   const missing = products.filter((p) => !isProductMeasured(p)).map((p) => p.sku ?? '?');
   if (missing.length) throw new BadRequestException(unmeasuredProductsMessage(missing));
@@ -59,8 +61,33 @@ export function unmeasuredSkus(products: Array<Measurable | null | undefined>): 
   return out;
 }
 
+/** Outbound statuses before admin approval: where an outbound order with unmeasured products waits. */
+const OUTBOUND_BEFORE_APPROVAL = new Set(['draft', 'pending_approval', 'allocated']);
+
+export function isOutboundBeforeApproval(status: string | null | undefined): boolean {
+  return OUTBOUND_BEFORE_APPROVAL.has(status ?? '');
+}
+
+/** A product with any of weight, length, width or height missing or not above 0 (database filter). */
+export const MISSING_MEASUREMENT_WHERE: Prisma.ProductWhereInput = {
+  OR: MEASUREMENT_FIELDS.flatMap((f) => [{ [f]: null }, { [f]: { lte: 0 } }]),
+};
+
 /**
- * Owner 2026-12-13: an OMS order is never refused for missing measurements (the client's store must
+ * D-139 (owner 2026-12-13): the products an outbound order waits for the warehouse to measure ([] = none).
+ * An outbound order made by an approved OMS order lists none: the OMS approval is where it was held.
+ */
+export function outboundNeedsMeasuring(order: {
+  status?: string | null;
+  omsOrder?: { id: string } | null;
+  lines?: Array<{ product?: Measurable | null } | null> | null;
+}): string[] {
+  if (order.omsOrder || !isOutboundBeforeApproval(order.status)) return [];
+  return unmeasuredSkus((order.lines ?? []).map((l) => l?.product ?? null));
+}
+
+/**
+ * Used for OMS and (D-139) outbound approval. Owner 2026-12-13: an OMS order is never refused for missing measurements (the client's store must
  * get its order number back). It is accepted, marked "needs measuring", and waits here, at admin
  * approval, until the warehouse enters weight and dimensions on the product; then it continues.
  */

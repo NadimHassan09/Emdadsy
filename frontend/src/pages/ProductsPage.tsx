@@ -812,8 +812,8 @@ function CreateProductModal({
           value={weightKg}
           onChange={(e) => setWeightKg(e.target.value)}
           hint={t([
-            'Optional. The warehouse measures new products after their first inbound; until weight and dimensions are entered the product can only be used on inbound orders.',
-            'اختياري. يقيس المستودع المنتجات الجديدة بعد أول طلب وارد؛ وحتى إدخال الوزن والأبعاد لا يمكن استخدام المنتج إلا في الطلبات الواردة.',
+            'Optional. The warehouse measures new products after their first inbound; until weight and dimensions are entered, OMS and outbound orders with the product wait at approval.',
+            'اختياري. يقيس المستودع المنتجات الجديدة بعد أول طلب وارد؛ وحتى إدخال الوزن والأبعاد تنتظر طلبات OMS والصادر التي تحتويه الاعتماد.',
           ])}
         />
       </form>

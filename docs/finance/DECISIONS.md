@@ -1631,3 +1631,25 @@ Rules:
   dispatch key per attempt is unchanged). Net stock after dispatch 2 is -1.
   (e) Unchanged: the status never changes automatically, the rollback "ship again with the carrier"
   to Out for delivery (no new shipment attempt in the warehouse) is not covered by (c) and (d).
+
+## D-139 Unmeasured products: every order is accepted, OMS and outbound wait at approval (FIN-0011; D-027)
+- Status: approved
+- Date proposed: 2026-12-13
+- Context: production refused 12 of 14 store orders on 2026-12-13 because a product had no weight or
+  dimensions (most active products are not measured yet), so the client's store got no order number.
+  The OMS part was changed the same day (accepted, held at approval); outbound orders were still
+  refused on the client page, the Excel import and the API. The owner set the rule through the user
+  on 2026-12-13.
+- Decision:
+  (a) Inbound, outbound and OMS orders with a product that is not fully measured (weight, length,
+  width and height all above 0) are accepted on every path: client page, Excel import, API, and staff
+  creation. The client can confirm them as usual.
+  (b) An OMS or outbound order with such a product cannot be approved by the admin until every product
+  on it is measured. For outbound the hold sits in the one gate every approval goes through (Approve,
+  Confirm, bulk processing, the stage runner, picking without an approve). The order names the
+  products (`needsMeasuring`); the admin list shows "Needs measuring · N" and the order page lists each
+  product with a link to its edit form. Once measured, the order continues normally.
+  (c) Inbound orders are approved as usual: that is how the product arrives to be measured.
+  (d) An outbound order made by an approved OMS order is not held again: its OMS approval is where
+  it waited (older ones, approved before this rule, are not stranded in the warehouse).
+  (e) Quick outbound ships at once with no approval step, so it still refuses an unmeasured product.

@@ -668,6 +668,65 @@ export function m16Cases(prisma: PrismaClient): Case[] {
         }),
     },
     {
+      name: 'FIN-0011 (D-139) an outbound order with an unmeasured product is accepted from the client page and API, waits at admin approval and continues once measured; inbound approval is never held',
+      run: () =>
+        inWorld(async (w) => {
+          // Weight only: not measured (weight, length, width and height are all needed).
+          const p = await staff(w, 'POST', '/products', { companyId: w.companyId, name: `Unmeasured outbound ${uid()}`, weightKg: 1 });
+          const found = await staff(w, 'GET', `/locations/lookup?warehouseId=${WAREHOUSE_ID}&type=input&status=active&limit=1`);
+          const inputId = (Array.isArray(found) ? found : (found?.items ?? found?.data ?? []))[0].id as string;
+          // Inbound is approved as usual: that is how the product arrives to be measured.
+          const inbound = await staff(w, 'POST', '/inbound-orders', {
+            companyId: w.companyId,
+            expectedArrivalDate: today(),
+            executionMode: 'admin',
+            executionPlan: { warehouseId: WAREHOUSE_ID, receivingDockId: inputId, lines: [{ productId: p.id, expectedQty: 5, putaway: [{ locationId: w.storageId, qty: 5 }] }] },
+            lines: [{ productId: p.id, expectedQuantity: 5 }],
+          });
+          for (const step of ['approve', 'complete-receiving', 'complete-putaway']) {
+            await staff(w, 'POST', `/inbound-orders/${inbound.id}/${step}`, {});
+          }
+
+          // Client page: accepted, waiting for approval, and named as still to measure.
+          const page = await raw('POST', '/client/outbound-orders', {
+            token: w.clientToken,
+            body: { destinationAddress: 'Damascus', requiredShipDate: today(), lines: [{ productId: p.id, requestedQuantity: 1 }] },
+          });
+          assert.ok(page.status < 300, `client outbound: HTTP ${page.status} ${page.text.slice(0, 300)}`);
+          const viewed = await staff(w, 'GET', `/outbound-orders/${page.data.id}`);
+          assert.equal(viewed.status, 'pending_approval');
+          assert.deepEqual(viewed.needsMeasuring, [p.sku], 'the order page names the product to measure');
+          const listed = await staff(w, 'GET', `/outbound-orders?limit=50`);
+          const row = (listed.items ?? []).find((o: { id: string }) => o.id === page.data.id);
+          assert.deepEqual(row?.needsMeasuring, [p.sku], 'the list names it too');
+
+          // Client API: accepted, and the store gets its order number and reference back.
+          const key = await raw('POST', '/client/apis', { token: w.clientToken, body: { name: `M16 outbound ${uid()}`, scope: 'outbound' } });
+          assert.ok(key.status < 300, `api key: HTTP ${key.status} ${key.text.slice(0, 300)}`);
+          const ref = `M16-OUT-${uid()}`;
+          const api = await raw('POST', '/v1/outbound/orders', {
+            headers: { 'x-api-key': key.data.apiKey, 'x-api-secret': key.data.apiSecret },
+            body: { externalOrderId: ref, destination: 'Damascus', requiredShipDate: today(), lines: [{ sku: p.sku, quantity: 1 }] },
+          });
+          assert.ok(api.status < 300, `API outbound: HTTP ${api.status} ${api.text.slice(0, 300)}`);
+          assert.match(String(api.data.orderNumber), /^OUT-/);
+          assert.equal(api.data.externalOrderId, ref);
+
+          // Admin approval (Approve and Confirm) waits for the measurements.
+          const hold = await refused(w, 'POST', `/outbound-orders/${page.data.id}/approve`, {});
+          assert.match(hold.text, /Waiting for measurements/);
+          assert.match(hold.text, new RegExp(p.sku));
+          await refused(w, 'POST', `/outbound-orders/${page.data.id}/confirm`, { warehouseId: WAREHOUSE_ID });
+          assert.equal((await staff(w, 'GET', `/outbound-orders/${page.data.id}`)).status, 'pending_approval');
+
+          // Measured on the product form: the order is approved and the warehouse work starts.
+          await staff(w, 'PATCH', `/products/${p.id}`, { lengthCm: 10, widthCm: 10, heightCm: 10 });
+          assert.deepEqual((await staff(w, 'GET', `/outbound-orders/${page.data.id}`)).needsMeasuring, []);
+          await staff(w, 'POST', `/outbound-orders/${page.data.id}/approve`, {});
+          assert.equal((await staff(w, 'GET', `/outbound-orders/${page.data.id}`)).status, 'picking');
+        }),
+    },
+    {
       name: 'FIN-0010 FIN-0021 FIN-0025 FIN-0020 order data together: admin and client creation store payment, COD and the previewed fee (or mark it), and the settlement charges exactly that',
       run: () =>
         inWorld(async (w) => {

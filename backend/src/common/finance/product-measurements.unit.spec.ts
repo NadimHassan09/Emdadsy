@@ -51,10 +51,13 @@ describe('FIN-0011 product weight and dimensions', () => {
     expect(isProductMeasured({})).toBe(false);
   });
 
-  it('FIN-0011 a direct outbound order with an unmeasured product is refused and names it', () => {
+  // D-139 (owner 2026-12-13): outbound orders are accepted and held at approval; only Quick outbound,
+  // which ships at once with no approval step, still refuses an unmeasured product.
+  it('FIN-0011 (D-139) a quick outbound (ships at once, no approval) with an unmeasured product is refused and names it', () => {
     expect(() => assertProductsMeasured([{ sku: 'A', ...measured }])).not.toThrow();
     expect(() => assertProductsMeasured([{ sku: 'A', ...measured }, { sku: 'NEW-1' }])).toThrow(BadRequestException);
     expect(() => assertProductsMeasured([{ sku: 'NEW-1' }])).toThrow(/NEW-1/);
+    expect(() => assertProductsMeasured([{ sku: 'NEW-1' }])).not.toThrow(/only be used on inbound orders/);
   });
 
   it('FIN-0011 (owner 2026-12-13) the products still to measure on an order, once each, in line order', () => {

@@ -20,6 +20,7 @@ import {
   Select,
   Sheet,
   StatusCards,
+  StatusPill,
   formatDate,
   type DataColumn,
   type FilterChip,
@@ -380,7 +381,20 @@ export function OutboundListPage() {
     {
       key: 'status',
       label: t('Status'),
-      render: (o) => <OrderStatusPill status={o.status} isArabic={isArabic} />,
+      render: (o) =>
+        o.needsMeasuring?.length ? (
+          // D-139 (owner 2026-12-13): waits at approval until the warehouse measures these products.
+          <span className="ed-pills">
+            <StatusPill tone="info" icon="ruler" title={o.needsMeasuring.join(', ')}>
+              <span data-testid="needs-measuring">
+                {isArabic ? `بانتظار القياس · ${o.needsMeasuring.length}` : `Needs measuring · ${o.needsMeasuring.length}`}
+              </span>
+            </StatusPill>
+            <OrderStatusPill status={o.status} isArabic={isArabic} />
+          </span>
+        ) : (
+          <OrderStatusPill status={o.status} isArabic={isArabic} />
+        ),
     },
     {
       key: 'required',

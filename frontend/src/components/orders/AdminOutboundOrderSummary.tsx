@@ -29,6 +29,7 @@ import { canAccessPath } from '../../lib/rbac';
 import { invalidateWorkflowTasksInventory } from '../../lib/invalidate-wms-queries';
 import { taskDetailHref } from '../../lib/workflow-next-task';
 import { tr, isArabicUi } from '../../lib/ui-text';
+import { needsMeasuringIntro } from '../../lib/oms-needs-measuring';
 
 type Props = { order: OutboundOrder };
 
@@ -272,6 +273,9 @@ export function AdminOutboundOrderSummary({ order }: Props) {
   const skuCount = new Set(lines.map((line) => line.product?.sku || line.productId)).size;
 
   const stageNeedsPlan = (adminStageAction === 'approve' || adminStageAction === 'release') && !planReady;
+  // D-139 (owner 2026-12-13): an order with a product that is not fully measured waits at approval.
+  const toMeasure = order.needsMeasuring ?? [];
+  const stageNeedsMeasuring = (adminStageAction === 'approve' || adminStageAction === 'release') && toMeasure.length > 0;
   const headStatus = isPlannable ? (
     <StatusPill tone="warning">{order.status === 'pending_approval' ? tr('Waiting for Approval', 'بانتظار الموافقة') : tr('Planned', 'مخطط')}</StatusPill>
   ) : statusDisplayLabel ? (
@@ -321,8 +325,15 @@ export function AdminOutboundOrderSummary({ order }: Props) {
                 type="button"
                 variant="primary"
                 icon="check"
-                disabled={stageMut.isPending || stageNeedsPlan}
-                title={stageNeedsPlan ? tr('Complete the warehouse plan first.', 'أكمل خطة المستودع أولًا.') : undefined}
+                disabled={stageMut.isPending || stageNeedsPlan || stageNeedsMeasuring}
+                data-testid="outbound-stage-action"
+                title={
+                  stageNeedsMeasuring
+                    ? tr('Enter the weight and dimensions of every product first.', 'أدخل وزن وأبعاد كل منتج أولًا.')
+                    : stageNeedsPlan
+                      ? tr('Complete the warehouse plan first.', 'أكمل خطة المستودع أولًا.')
+                      : undefined
+                }
                 onClick={runStageAction}
               >
                 {stageCtaLabel}
@@ -331,6 +342,30 @@ export function AdminOutboundOrderSummary({ order }: Props) {
           </>
         }
       />
+
+      {toMeasure.length ? (
+        <Alert tone="info" title={tr('Waiting for measurements', 'بانتظار القياس')}>
+          <p>{needsMeasuringIntro(isArabicUi())}</p>
+          <ul className="mt-2 flex flex-wrap gap-2" data-testid="needs-measuring-products">
+            {toMeasure.map((sku) => {
+              const line = lines.find((l) => l.product?.sku === sku);
+              const productId = line?.productId ?? line?.product?.id;
+              return (
+                <li key={sku}>
+                  <Link
+                    // Opens the product's edit form at its weight and dimensions (as on the OMS order page).
+                    to={productId ? `/products?edit=${encodeURIComponent(productId)}` : `/products/${encodeURIComponent(sku)}`}
+                    className="inline-flex items-center gap-1.5 rounded-md border border-border bg-surface-card px-2 py-1 text-xs font-medium text-text-strong hover:border-primary hover:text-primary"
+                  >
+                    {line?.product?.name ? <span>{line.product.name}</span> : null}
+                    <span className="font-mono text-text-muted">{sku}</span>
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
+        </Alert>
+      ) : null}
 
       {isPlannable && !planReady ? (
         <Alert tone="warning" title={tr('Warehouse plan incomplete', 'خطة المستودع غير مكتملة')}>{tr('Open Complete plan, then ', 'افتح إكمال الخطة، ثم ')}{isAdminMode ? tr('Approve', 'موافقة') : tr('Release', 'إرسال')}.

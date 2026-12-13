@@ -63,3 +63,28 @@ describe('NMF2 — list and order page show it', () => {
   });
 });
 
+
+describe('NMF-OUT — D-139 (owner 2026-12-13): outbound orders wait for measurements too', () => {
+  it('the outbound list puts the same "Needs measuring · N" tag beside the status', () => {
+    const src = read('../pages/OutboundListPage.tsx');
+    expect(src).toMatch(/o\.needsMeasuring\?\.length/);
+    expect(src).toMatch(/<StatusPill tone="info" icon="ruler"/);
+    expect(src).toMatch(/Needs measuring · \$\{o\.needsMeasuring\.length\}/);
+    expect(src).toMatch(/بانتظار القياس · \$\{o\.needsMeasuring\.length\}/);
+  });
+
+  it('the outbound order page lists each product to measure as a link to its edit form, and Approve waits', () => {
+    const src = read('../components/orders/AdminOutboundOrderSummary.tsx');
+    expect(src).toMatch(/order\.needsMeasuring \?\? \[\]/);
+    expect(src).toMatch(/data-testid="needs-measuring-products"/);
+    expect(src).toMatch(/\/products\?edit=\$\{encodeURIComponent\(productId\)\}/);
+    expect(src).toMatch(/disabled=\{stageMut\.isPending \|\| stageNeedsPlan \|\| stageNeedsMeasuring\}/);
+    expect(src).toMatch(/Enter the weight and dimensions of every product first\./);
+  });
+
+  it('the product form no longer says an unmeasured product can only be used on inbound orders', () => {
+    const src = read('../pages/ProductsPage.tsx');
+    expect(src).not.toMatch(/can only be used on inbound orders/);
+    expect(src).toMatch(/OMS and outbound orders with the product wait at approval/);
+  });
+});
