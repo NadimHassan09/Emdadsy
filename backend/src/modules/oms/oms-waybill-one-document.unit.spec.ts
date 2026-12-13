@@ -234,7 +234,7 @@ describe('bulk waybill loader: one query', () => {
   const mixed = () => [
     order('m1'),
     order('c1', { shippingMethod: 'carrier', outboundOrder: { carrierShipments: [shipment()] } }),
-    order('p1', { status: 'processing', outboundOrder: { status: 'processing' } }),
+    order('p1', { status: 'approved', outboundOrder: { status: 'pending' } }),
     order('c2', { shippingMethod: 'carrier', outboundOrder: { carrierShipments: [] } }),
     order('x1', { status: 'cancelled' }),
     order('m2', { status: 'delivered' }),

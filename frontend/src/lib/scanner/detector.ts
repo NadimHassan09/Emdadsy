@@ -55,15 +55,65 @@ async function nativeDetectorFor(formats: readonly ScanFormat[]): Promise<Detect
   }
 }
 
+/** Empty frames from the phone's own detector before the same frame also goes to ZXing. */
+export const NATIVE_EMPTY_FRAMES_BEFORE_FALLBACK = 3;
+
+/**
+ * Client report 2026-12-13: on some Android phones the browser's own BarcodeDetector claims every
+ * format but never reads anything (its system barcode module missing or broken), so a sharp waybill QR
+ * was never read. Every Nth empty frame also goes to ZXing; once ZXing reads what the phone's detector
+ * missed (or the phone's detector throws), ZXing alone is used from then on. A working native detector
+ * never loads ZXing; an empty table costs one ZXing pass every N frames.
+ */
+export function withDecoderFallback(primary: ScanDetector, makeFallback: () => Promise<ScanDetector>): ScanDetector {
+  let fallback: Promise<ScanDetector> | null = null;
+  let useFallbackOnly = false;
+  let empty = 0;
+  const viaFallback = (source: ImageBitmapSource) => {
+    fallback ??= makeFallback();
+    return fallback.then((d) => d.detect(source));
+  };
+  return {
+    async detect(source) {
+      if (useFallbackOnly) return viaFallback(source);
+      let hits: ScanHit[];
+      try {
+        hits = await primary.detect(source);
+      } catch {
+        useFallbackOnly = true;
+        return viaFallback(source);
+      }
+      if (hits.length > 0) {
+        empty = 0;
+        return hits;
+      }
+      empty += 1;
+      if (empty % NATIVE_EMPTY_FRAMES_BEFORE_FALLBACK !== 0) return hits;
+      const rescued = await viaFallback(source);
+      if (rescued.length > 0) useFallbackOnly = true;
+      return rescued;
+    },
+  };
+}
+
 export async function createBarcodeDetector(
   formats: readonly ScanFormat[],
   opts: { native?: boolean } = {},
 ): Promise<ScanDetector> {
   if (!configured) configureZxing();
-  const Cls =
-    (opts.native === false ? null : await nativeDetectorFor(formats)) ??
-    (ZxingBarcodeDetector as unknown as DetectorClass);
-  const detector = new Cls({ formats: [...formats] });
+  const Native = opts.native === false ? null : await nativeDetectorFor(formats);
+  if (Native) {
+    return withDecoderFallback(wrapDetector(new Native({ formats: [...formats] }), formats), async () =>
+      wrapDetector(new (ZxingBarcodeDetector as unknown as DetectorClass)({ formats: [...formats] }), formats),
+    );
+  }
+  return wrapDetector(new (ZxingBarcodeDetector as unknown as DetectorClass)({ formats: [...formats] }), formats);
+}
+
+function wrapDetector(
+  detector: { detect(source: ImageBitmapSource): Promise<DetectedBarcode[]> },
+  formats: readonly ScanFormat[],
+): ScanDetector {
   return {
     async detect(source) {
       const found = await detector.detect(source);

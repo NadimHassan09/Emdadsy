@@ -48,6 +48,7 @@ import { deliveryRevertBlock } from '../lib/oms-delivery-revert';
 import { isOmsReturnEligibleStatus } from '../lib/oms-return-eligibility';
 import { orderOperationalStage, orderMainStatus } from '../lib/oms-operational-stage';
 import { tr, isArabicUi } from '../lib/ui-text';
+import { needsMeasuringText } from '../lib/oms-needs-measuring';
 
 type CarrierCostView = {
   carrierQuote: string | null;
@@ -342,7 +343,7 @@ export function OmsOrderDetailPage() {
   const canConfirm =
     commercial === 'waiting_for_confirmation';
   const canApprove =
-    commercial === 'confirmed_waiting_for_admin_approval' && !order.needsInformation;
+    commercial === 'confirmed_waiting_for_admin_approval' && !order.needsInformation && !order.needsMeasuring?.length;
   const canReject =
     commercial === 'confirmed_waiting_for_admin_approval' ||
     commercial === 'waiting_for_confirmation';
@@ -543,6 +544,12 @@ export function OmsOrderDetailPage() {
             {canRetryCod ? tr(' Fix the cause, then use Retry COD.', ' أصلح السبب، ثم استخدم إعادة محاولة الدفع عند الاستلام.') : tr(' A finance user can retry it.', ' يمكن لمستخدم مالي إعادة المحاولة.')}
           </div>
         </div>
+      ) : null}
+
+      {needsMeasuringText(order.needsMeasuring, isArabicUi()) ? (
+        <Alert variant="warning" title={tr('Waiting for measurements', 'بانتظار القياس')}>
+          {needsMeasuringText(order.needsMeasuring, isArabicUi())}
+        </Alert>
       ) : null}
 
       {order.needsInformation ? (

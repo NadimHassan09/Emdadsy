@@ -43,7 +43,7 @@ import { withTenantRls } from '../../common/prisma/tenant-rls';
 import { assertDiscreteUomPositiveIntegerQuantity } from '../../common/utils/discrete-uom-quantity';
 import { assertCalendarDateNotBeforeToday } from '../../common/utils/order-planning-date';
 import { assertProductOrderableForOrders } from '../../common/utils/assert-product-orderable';
-import { assertProductsMeasured } from '../../common/finance/product-measurements';
+import { assertOrderMeasuredForApproval } from '../../common/finance/product-measurements';
 import { normalizeRecipientContact } from '../../common/validators/recipient-contact';
 import { isReadOnlyRole } from '../../common/auth/fixed-roles';
 import { RealtimeService } from '../realtime/realtime.service';
@@ -360,6 +360,9 @@ const ORDER_INCLUDE = {
           trackingType: true,
           uom: true,
           weightKg: true,
+          lengthCm: true,
+          widthCm: true,
+          heightCm: true,
           volumeCbm: true,
         },
       },
@@ -756,8 +759,8 @@ export class OmsOrdersService {
       );
     }
     for (const p of products) assertProductOrderableForOrders(p.status);
-    // FIN-0011: a product without weight and dimensions cannot be put on a new order.
-    assertProductsMeasured(products);
+    // Owner 2026-12-13: a product without weight and dimensions no longer refuses the order; the
+    // order is accepted and waits at approval until it is measured (assertOrderMeasuredForApproval).
     const productById = new Map(products.map((p) => [p.id, p]));
     for (const l of dto.lines) {
       const p = productById.get(l.productId)!;
@@ -916,8 +919,8 @@ export class OmsOrdersService {
       );
     }
     for (const p of products) assertProductOrderableForOrders(p.status);
-    // FIN-0011: a product without weight and dimensions cannot be put on a new order.
-    assertProductsMeasured(products);
+    // Owner 2026-12-13: a product without weight and dimensions no longer refuses the order; the
+    // order is accepted and waits at approval until it is measured (assertOrderMeasuredForApproval).
     const productById = new Map(products.map((p) => [p.id, p]));
 
     const seenProductIds = new Set<string>();
@@ -1289,6 +1292,8 @@ export class OmsOrdersService {
     }
 
     assertOmsTransition(existing.status, 'admin_approve', 'admin');
+    // Owner 2026-12-13: accepted with unmeasured products, the order waits here until they are measured.
+    assertOrderMeasuredForApproval(existing.lines.map((l) => l.product));
 
     if (!skipStockCheck) {
       const products = existing.lines.map((l) => ({
@@ -3873,7 +3878,6 @@ export class OmsOrdersService {
     // Products already on the order stay allowed even if they were archived since (their line is kept).
     const added = products.filter((p) => !onOrder.has(p.id));
     for (const p of added) assertProductOrderableForOrders(p.status);
-    assertProductsMeasured(added);
 
     const seen = new Set<string>();
     const planned: PlannedEditLine[] = [];

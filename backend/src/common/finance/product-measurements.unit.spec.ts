@@ -5,7 +5,12 @@ import { validateSync } from 'class-validator';
 import { ClientCreateProductDto } from '../../modules/client-portal/products/dto/client-create-product.dto';
 import { CreateProductDto } from '../../modules/products/dto/create-product.dto';
 import { UpdateProductDto } from '../../modules/products/dto/update-product.dto';
-import { assertProductsMeasured, isProductMeasured } from './product-measurements';
+import {
+  assertOrderMeasuredForApproval,
+  assertProductsMeasured,
+  isProductMeasured,
+  unmeasuredSkus,
+} from './product-measurements';
 
 const STRICT = { whitelist: true, forbidNonWhitelisted: true };
 const errorsOf = <T extends object>(cls: new () => T, body: Record<string, unknown>) =>
@@ -45,9 +50,23 @@ describe('FIN-0011 product weight and dimensions', () => {
     expect(isProductMeasured({})).toBe(false);
   });
 
-  it('FIN-0011 an order with an unmeasured product is refused and names it', () => {
+  it('FIN-0011 a direct outbound order with an unmeasured product is refused and names it', () => {
     expect(() => assertProductsMeasured([{ sku: 'A', ...measured }])).not.toThrow();
     expect(() => assertProductsMeasured([{ sku: 'A', ...measured }, { sku: 'NEW-1' }])).toThrow(BadRequestException);
     expect(() => assertProductsMeasured([{ sku: 'NEW-1' }])).toThrow(/NEW-1/);
+  });
+
+  it('owner 2026-12-13: the products still to measure on an order, once each, in line order', () => {
+    const weightOnly = { sku: 'BKR2XL', weightKg: '0.1000', lengthCm: null, widthCm: null, heightCm: null };
+    expect(unmeasuredSkus([{ sku: 'A', ...measured }, weightOnly, { sku: 'NEW-1' }, weightOnly])).toEqual(['BKR2XL', 'NEW-1']);
+    expect(unmeasuredSkus([{ sku: 'A', ...measured }])).toEqual([]);
+    expect(unmeasuredSkus([null, undefined])).toEqual([]);
+  });
+
+  it('owner 2026-12-13: an OMS order with unmeasured products waits at approval, with the reason in both languages', () => {
+    expect(() => assertOrderMeasuredForApproval([{ sku: 'A', ...measured }])).not.toThrow();
+    const hold = () => assertOrderMeasuredForApproval([{ sku: 'BKR2XL', weightKg: '0.1' }, { sku: 'A', ...measured }]);
+    expect(hold).toThrow(BadRequestException);
+    expect(hold).toThrow(/Waiting for measurements: BKR2XL\..*بانتظار قياس المنتجات: BKR2XL/s);
   });
 });

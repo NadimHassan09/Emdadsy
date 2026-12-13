@@ -3,9 +3,9 @@ import { isAwbPendingReassignment, pickActiveCarrierShipment } from '../shipping
 import { extractSilaCarrierAwb, isSilaPlatformIdentifier } from '../shipping/providers/sila-sy/sila-identifiers';
 
 /**
- * M2-07 — the one waybill rule (owner's answer): a waybill exists only from Ready to Ship onward,
- * for manual and carrier orders alike, and a carrier label must carry the CURRENT carrier's
- * tracking number. Used by the single PDF, the bulk / batch PDF, the screen preview and the order
+ * M2-07 — the one waybill rule (owner's answer): a carrier waybill exists only from Ready to Ship
+ * onward and must carry the CURRENT carrier's tracking number. Owner 2026-12-13: a MANUAL order's
+ * waybill prints from Processing (picking / packing), as it did before the 12 Dec release. Used by the single PDF, the bulk / batch PDF, the screen preview and the order
  * list (each list row carries the answer), so no screen can disagree with the PDF.
  */
 export const WAYBILL_READY_STATUSES = new Set([
@@ -18,6 +18,9 @@ export const WAYBILL_READY_STATUSES = new Set([
   'return_pending_receipt',
   'returned',
 ]);
+
+/** The warehouse is preparing the order: a manual order's waybill prints from here (owner 2026-12-13). */
+export const MANUAL_WAYBILL_EARLY_STATUSES = new Set(['processing', 'allocated', 'picking', 'packing']);
 
 /** These end the order without shipping it; they win over the warehouse order's status. */
 const NEVER_SHIPPED = new Set(['cancelled', 'rejected']);
@@ -77,15 +80,19 @@ export function waybillEligibility(input: {
   activeShipment?: LabelShipment | null;
 }): WaybillEligibility {
   const status = input.status ?? '';
-  const ready =
-    !NEVER_SHIPPED.has(status) &&
-    (WAYBILL_READY_STATUSES.has(status) || WAYBILL_READY_STATUSES.has(input.outboundStatus ?? ''));
-  if (!ready) return { printable: false, reason: 'not_ready_to_ship' };
-
+  const outboundStatus = input.outboundStatus ?? '';
   const viaCarrier =
     input.shippingMethod === 'carrier' ||
     input.outboundShippingMethod === 'carrier' ||
     Boolean(input.activeShipment);
+  const manual = !viaCarrier && (input.shippingMethod === 'manual' || input.outboundShippingMethod === 'manual');
+  const ready =
+    !NEVER_SHIPPED.has(status) &&
+    (WAYBILL_READY_STATUSES.has(status) ||
+      WAYBILL_READY_STATUSES.has(outboundStatus) ||
+      (manual && (MANUAL_WAYBILL_EARLY_STATUSES.has(status) || MANUAL_WAYBILL_EARLY_STATUSES.has(outboundStatus))));
+  if (!ready) return { printable: false, reason: 'not_ready_to_ship' };
+
   if (viaCarrier && !labelCarrierAwb(input.activeShipment)) {
     return { printable: false, reason: 'awaiting_carrier_tracking' };
   }

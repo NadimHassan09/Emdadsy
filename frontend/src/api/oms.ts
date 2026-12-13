@@ -108,6 +108,8 @@ export type OmsWaybillData = {
     partBarcode: string;
     mainAwb: string;
   }>;
+  /** M2-07: the server's answer for this waybill (null/absent from older servers = printable). */
+  waybill?: { printable: boolean; reason: WaybillSkipReason | null } | null;
 };
 
 export type OmsImportRowError = {
@@ -417,6 +419,8 @@ export interface OmsOrderListItem {
   carrierCostOriginal?: { amount: string; currency: string | null; missing?: string | null } | null;
   outboundOrderId?: string | null;
   needsInformation?: boolean;
+  /** Owner 2026-12-13: products still to measure; the order waits at approval until they are ([] = none). */
+  needsMeasuring?: string[];
   importBatchId?: string | null;
   linkedOutboundOrder?: LinkedOutboundSummary | null;
   createdAt: string;
@@ -1185,20 +1189,29 @@ export const OmsApi = {
   },
 
   async waybillPdfBlob(id: string): Promise<Blob> {
-    const response = await api.get<Blob>(`/oms/orders/${id}/waybill/pdf`, {
-      responseType: 'blob',
-      params: { t: Date.now() },
-      headers: { 'Cache-Control': 'no-store', Pragma: 'no-cache' },
-    });
-    return response.data;
+    try {
+      const response = await api.get<Blob>(`/oms/orders/${id}/waybill/pdf`, {
+        responseType: 'blob',
+        params: { t: Date.now() },
+        headers: { 'Cache-Control': 'no-store', Pragma: 'no-cache' },
+      });
+      return response.data;
+    } catch (error) {
+      // The refusal's reason is JSON inside a Blob: read it so the screen can show it.
+      throw await blobRequestError(error);
+    }
   },
 
   async downloadWaybillPdf(id: string, orderNumber?: string): Promise<void> {
-    const response = await api.get<Blob>(`/oms/orders/${id}/waybill/pdf`, {
-      responseType: 'blob',
-      params: { t: Date.now() },
-      headers: { 'Cache-Control': 'no-store', Pragma: 'no-cache' },
-    });
+    const response = await api
+      .get<Blob>(`/oms/orders/${id}/waybill/pdf`, {
+        responseType: 'blob',
+        params: { t: Date.now() },
+        headers: { 'Cache-Control': 'no-store', Pragma: 'no-cache' },
+      })
+      .catch(async (error: unknown) => {
+        throw await blobRequestError(error);
+      });
     const filename = `Waybill_${orderNumber || id}.pdf`;
     const url = URL.createObjectURL(response.data);
     const anchor = document.createElement('a');

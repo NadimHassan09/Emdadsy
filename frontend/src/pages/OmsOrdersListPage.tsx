@@ -260,6 +260,7 @@ function OmsStatusPills({
   status,
   isArabic,
   needsInformation,
+  needsMeasuring,
   partiallyDelivered,
   editedByClient,
   needsFollowUp,
@@ -267,6 +268,8 @@ function OmsStatusPills({
   status: string;
   isArabic: boolean;
   needsInformation?: boolean;
+  /** Owner 2026-12-13: products still to measure; the order waits at approval. */
+  needsMeasuring?: string[];
   partiallyDelivered?: boolean;
   editedByClient?: boolean;
   needsFollowUp?: boolean;
@@ -274,6 +277,13 @@ function OmsStatusPills({
   return (
     <span className="ed-pills">
       {needsInformation ? <StatusPill tone="danger">{isArabic ? 'طلب غير مكتمل' : 'Incomplete order'}</StatusPill> : null}
+      {needsMeasuring?.length ? (
+        <StatusPill tone="warning">
+          <span data-testid="needs-measuring" title={needsMeasuring.join(', ')}>
+            {isArabic ? 'بانتظار القياس' : 'Needs measuring'}
+          </span>
+        </StatusPill>
+      ) : null}
       <StatusPill status={omsCommercialStatusBadgeKey(status)}>{omsCommercialStatusLabel(status, isArabic)}</StatusPill>
       {editedByClient ? (
         <StatusPill tone="warning">
@@ -1455,6 +1465,7 @@ export function OmsOrdersListPage() {
           status={orderMainStatus(row)}
           isArabic={isArabic}
           needsInformation={row.needsInformation}
+          needsMeasuring={row.needsMeasuring}
           partiallyDelivered={row.partiallyDelivered}
           editedByClient={row.editedByClient}
           needsFollowUp={Boolean(row.needsFollowUp)}
@@ -1554,7 +1565,7 @@ export function OmsOrdersListPage() {
       row.status === 'pending_approval' ||
       row.status === 'pending'
     ) {
-      if (!row.needsInformation) {
+      if (!row.needsInformation && !row.needsMeasuring?.length) {
         actionItems.push({ key: 'approve', icon: 'stamp', label: t('Approve', 'اعتماد الطلب'), onClick: () => approveSingleMut.mutate(row.id) });
       }
       actionItems.push({ key: 'cancel', icon: 'ban', label: t('Cancel', 'إلغاء الطلب'), danger: true, onClick: () => setSingleCancelOrder(row) });
