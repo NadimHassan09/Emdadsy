@@ -134,7 +134,9 @@ describe('the banner', () => {
     expect(banner).toHaveTextContent('Update in progress');
   });
 
-  it('M10 after the update: a page that saw it asks to reload', async () => {
+  // Owner 2026-12-16: nobody presses anything — the page reloads itself once it is safe.
+  it('M10 after the update: a page that saw it reloads itself (no button to press)', async () => {
+    sessionStorage.clear();
     served = [SCRIPT_CLOSED, SCRIPT_NONE];
     const onReload = vi.fn();
     render(<MaintenanceBanner isArabic={false} onReload={onReload} />);
@@ -142,8 +144,68 @@ describe('the banner', () => {
     await act(async () => { window.dispatchEvent(new Event('focus')); });
     const banner = await screen.findByRole('status');
     await waitFor(() => expect(banner).toHaveTextContent('The site is back'));
+    expect(banner).toHaveTextContent('This page updates itself to the new version');
+    expect(screen.queryByRole('button', { name: 'Reload now' })).toBeNull();
+    // Nobody is typing: after the idle time it reloads by itself, once.
+    const realNow = Date.now();
+    vi.spyOn(Date, 'now').mockReturnValue(realNow + 6_000);
+    await waitFor(() => expect(onReload).toHaveBeenCalledTimes(1), { timeout: 2_500 });
+    vi.restoreAllMocks();
+  });
+
+  it('M10b the same page that already reloaded itself and is still old shows the button instead (no loop)', async () => {
+    sessionStorage.clear();
+    sessionStorage.setItem('emdad:auto-reload', JSON.stringify({ 'maintenance-finished': Date.now() }));
+    served = [SCRIPT_CLOSED, SCRIPT_NONE];
+    const onReload = vi.fn();
+    render(<MaintenanceBanner isArabic={false} onReload={onReload} />);
+    await screen.findByText('Update in progress');
+    await act(async () => { window.dispatchEvent(new Event('focus')); });
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('The site is back'));
     fireEvent.click(screen.getByRole('button', { name: 'Reload now' }));
     expect(onReload).toHaveBeenCalledTimes(1);
+    sessionStorage.clear();
+  });
+
+  // Owner 2026-12-16: when the countdown ends and the site closes, a page that is open must not stay usable
+  // (its saves fail): it goes to the update screen at once (a reload: Nginx serves the closed page).
+  it('M16 the site closes while the page is open: it switches to the update screen by itself', async () => {
+    sessionStorage.clear();
+    served = [SCRIPT_SCHEDULED, SCRIPT_CLOSED];
+    const onReload = vi.fn();
+    render(<MaintenanceBanner isArabic={false} onReload={onReload} />);
+    await screen.findByText(/Update in/);
+    await act(async () => { window.dispatchEvent(new Event('focus')); }); // the next read: closed
+    await waitFor(() => expect(onReload).toHaveBeenCalledTimes(1));
+  });
+
+  it('M17 a page opened while closed (the private review link) is not sent away', async () => {
+    sessionStorage.clear();
+    served = [SCRIPT_CLOSED];
+    const onReload = vi.fn();
+    render(<MaintenanceBanner isArabic={false} onReload={onReload} />);
+    await screen.findByText('Update in progress');
+    await act(async () => { window.dispatchEvent(new Event('focus')); });
+    await new Promise((r) => setTimeout(r, 300));
+    expect(onReload).not.toHaveBeenCalled();
+  });
+
+  it('M18 never a loop: once per update', async () => {
+    sessionStorage.clear();
+    sessionStorage.setItem('emdad:auto-reload', JSON.stringify({ 'maintenance-closed': Date.now() }));
+    served = [SCRIPT_NONE, SCRIPT_CLOSED];
+    const onReload = vi.fn();
+    render(<MaintenanceBanner isArabic={false} onReload={onReload} />);
+    await act(async () => { window.dispatchEvent(new Event('focus')); });
+    await screen.findByText('Update in progress');
+    expect(onReload).not.toHaveBeenCalled();
+    sessionStorage.clear();
+  });
+
+  it('M19 in the last minute the notice is read every 3 s (the switch happens within seconds)', () => {
+    const src = readFileSync(resolve(__dirname, '../../../shared/design-system-next/lib/maintenance-notice.ts'), 'utf8');
+    expect(src).toMatch(/POLL_CLOSING_MS = 3_000/);
+    expect(src).toMatch(/nearClosing \? POLL_CLOSING_MS/);
   });
 
   it('M11 a cancelled countdown simply removes the banner (no "finished" message)', async () => {

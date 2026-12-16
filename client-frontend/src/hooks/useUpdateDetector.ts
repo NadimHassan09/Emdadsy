@@ -25,6 +25,8 @@ export function triggerAppUpdate(): void {
 export function useUpdateDetector() {
   const [hasUpdate, setHasUpdate] = useState<boolean>(false);
   const [latestVersion, setLatestVersion] = useState<string | null>(null);
+  /** The build the server now serves: the key of the one automatic reload per new build. */
+  const [latestBuildId, setLatestBuildId] = useState<string | null>(null);
   const checkingRef = useRef<boolean>(false);
 
   const currentBuildId = typeof __APP_BUILD_ID__ !== 'undefined' ? __APP_BUILD_ID__ : '';
@@ -46,6 +48,7 @@ export function useUpdateDetector() {
       const data = (await res.json()) as VersionPayload;
       if (data && typeof data.buildId === 'string' && data.buildId !== currentBuildId) {
         setHasUpdate(true);
+        setLatestBuildId(data.buildId);
         if (data.version) {
           setLatestVersion(data.version);
         }
@@ -98,6 +101,7 @@ export function useUpdateDetector() {
   return {
     hasUpdate,
     latestVersion,
+    latestBuildId,
     refreshApp,
     checkForUpdate,
   };
