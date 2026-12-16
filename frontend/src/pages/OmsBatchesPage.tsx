@@ -2,7 +2,7 @@ import { useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQuery, keepPreviousData } from '@tanstack/react-query';
 
-import { StatusCardNav, STATUS_CARD_TONES, type StatusCardItem } from '@ds';
+import { StatusCards, type StatusCardItem } from '@ds5';
 import { OmsApi, type OmsBatchSummary } from '../api/oms';
 import { AdminListPageShell } from '../components/AdminListPageShell';
 import { DataTable, type Column } from '../components/DataTable';
@@ -67,30 +67,10 @@ export function OmsBatchesPage() {
 
   const statusItems: StatusCardItem[] = useMemo(
     () => [
-      {
-        value: '',
-        label: isArabic ? 'كل المجموعات' : 'All batches',
-        count: totals.total,
-        ...STATUS_CARD_TONES.slate,
-      },
-      {
-        value: 'active',
-        label: isArabic ? 'قيد العمل' : 'Active batches',
-        count: totals.active,
-        ...STATUS_CARD_TONES.blue,
-      },
-      {
-        value: 'issues',
-        label: isArabic ? 'فيها مشكلات' : 'Batches with issues',
-        count: totals.issues,
-        ...STATUS_CARD_TONES.rose,
-      },
-      {
-        value: 'completed',
-        label: isArabic ? 'مكتملة' : 'Completed batches',
-        count: totals.completed,
-        ...STATUS_CARD_TONES.emerald,
-      },
+      { value: '', label: isArabic ? 'كل المجموعات' : 'All batches', count: totals.total, tone: 'neutral', icon: 'grid' },
+      { value: 'active', label: isArabic ? 'قيد العمل' : 'Active batches', count: totals.active, tone: 'blue', icon: 'package-open' },
+      { value: 'issues', label: isArabic ? 'فيها مشكلات' : 'Batches with issues', count: totals.issues, tone: 'danger', icon: 'alert' },
+      { value: 'completed', label: isArabic ? 'مكتملة' : 'Completed batches', count: totals.completed, tone: 'success', icon: 'check-check' },
     ],
     [totals, isArabic],
   );
@@ -178,7 +158,8 @@ export function OmsBatchesPage() {
       isArabic={isArabic}
     >
       <div className="mb-4">
-        <StatusCardNav
+        <StatusCards
+          label={isArabic ? 'حالات المجموعات' : 'Batch statuses'}
           items={statusItems}
           value={statusFilter}
           onChange={(val) => applyPatch({ statusFilter: val })}

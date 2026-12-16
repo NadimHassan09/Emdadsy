@@ -130,6 +130,7 @@ export function ShippingMethodStageCard({ order }: Props) {
         <p className="ed-card-sub">{tr('Choose how this order will be shipped. For Shipping Company, review the prefilled shipment details, then pick an available carrier.', 'اختر كيف سيُشحن هذا الطلب. لشركة الشحن، راجع تفاصيل الشحنة المعبأة مسبقًا ثم اختر شركة متاحة.')}</p>
 
         <StatusCards
+          layout="cards"
           label={tr('Shipping method', 'طريقة الشحن')}
           value={method ?? '__none'}
           items={[
