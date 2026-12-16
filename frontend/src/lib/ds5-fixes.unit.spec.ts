@@ -106,9 +106,15 @@ describe('F4 — on phones the text grows and the controls tighten, so they are 
     expect(d).toMatch(/overflow-x:\s*auto/);
   });
 
-  it('status cards are compact: smaller icon circle, no forced two-line label', () => {
+  // Owner 2026-12-16: the phone status cards had become too small ("make them a little bigger, a
+  // more pleasant way of viewing them"). The count is larger than on desktop, the label readable,
+  // and the label still never forces two empty lines.
+  it('status cards on phones: a large count, a readable label, a roomy card', () => {
     const m = mobile(fixes());
-    expect(px(rule(m, '.ed-statcard-icon'), 'width')).toBeLessThan(32);
+    expect(px(rule(m, '.ed-statcard-count'), 'font-size')).toBeGreaterThanOrEqual(24);
+    expect(px(rule(m, '.ed-statcard-label'), 'font-size')).toBeGreaterThanOrEqual(14);
+    expect(px(rule(m, '.ed-statcard-icon'), 'width')).toBeGreaterThanOrEqual(30);
+    expect(px(rule(m, '.ed-statcard-icon'), 'width')).toBeLessThanOrEqual(32);
     expect(rule(m, '.ed-statcard-label')).toMatch(/min-height:\s*0/);
   });
 
