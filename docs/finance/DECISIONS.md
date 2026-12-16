@@ -1653,3 +1653,18 @@ Rules:
   (d) An outbound order made by an approved OMS order is not held again: its OMS approval is where
   it waited (older ones, approved before this rule, are not stranded in the warehouse).
   (e) Quick outbound ships at once with no approval step, so it still refuses an unmeasured product.
+
+## D-140 The COD pages show only COD of orders that are Delivered now (FIN-0054, FIN-0128; D-002)
+- Status: approved
+- Date proposed: 2026-12-16
+- Context: the admin and client COD pages listed COD of returned orders and of orders whose delivery
+  was cancelled (Returned and Invalid cards). The owner set the rule through the user on 2026-12-16:
+  COD is tracked only for delivered orders.
+- Decision:
+  (a) The admin COD page (list, status cards, totals, export) and the client COD report show a COD
+  record only while its OMS order is Delivered and the record is not Returned or Invalid. If the
+  order leaves Delivered (returned, return waiting for receipt, cancelled, delivery reverted), its COD
+  disappears from both pages.
+  (b) The records are not deleted or changed (D-002): finance, settlements and the order page keep them.
+  (c) The Returned and Invalid (delivery cancelled) cards and filter options are removed from both
+  portals; the totals line reads "COD total (delivered orders)".
