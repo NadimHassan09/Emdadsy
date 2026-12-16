@@ -31,5 +31,27 @@
     <p>We are updating the system now. It will be back in a few minutes. This page refreshes by itself.</p>
   </section>
 </main>
+<script>
+/* Owner 2026-12-16: back to the site by itself, within seconds of the update ending (nobody presses
+   anything). /maintenance.json is answered even while the site is closed; when it says "none" the site
+   is open again. The meta refresh above stays as the fallback without JavaScript. Never a fast loop: if
+   this page reloaded less than 30 s ago and is still closed, it waits 30 s before the next reload. */
+(function () {
+  var KEY = 'emdad:closed-page-reload', every = 5000, wait = 0;
+  try { var last = Number(sessionStorage.getItem(KEY)); if (last && Date.now() - last < 30000) wait = 30000; } catch (e) {}
+  function check() {
+    fetch('/maintenance.json?t=' + Date.now(), { cache: 'no-store', credentials: 'same-origin' })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (n) {
+        if (n && n.state === 'none') {
+          try { sessionStorage.setItem(KEY, String(Date.now())); } catch (e) {}
+          location.reload();
+        } else { setTimeout(check, every); }
+      })
+      .catch(function () { setTimeout(check, every); });
+  }
+  setTimeout(check, wait || every);
+})();
+</script>
 </body>
 </html>

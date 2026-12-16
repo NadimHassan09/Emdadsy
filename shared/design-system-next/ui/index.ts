@@ -160,6 +160,16 @@ export {
   useMaintenanceNotice,
 } from '../lib/maintenance-notice';
 export type { MaintenanceNotice, MaintenancePhase } from '../lib/maintenance-notice';
+export {
+  AUTO_RELOAD_GUARD_MS,
+  AUTO_RELOAD_IDLE_MS,
+  autoReloadSpent,
+  pageIsBusy,
+  recordAutoReload,
+  safeToReload,
+  useAutoReload,
+} from '../lib/auto-reload';
+export type { AutoReloadState } from '../lib/auto-reload';
 
 export { WorkflowStatus } from './WorkflowStatus';
 export type { WorkflowStep, WorkflowStatusProps } from './WorkflowStatus';
