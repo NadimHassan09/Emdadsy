@@ -262,6 +262,10 @@ export const FinanceApi = {
       page: number;
       limit: number;
       totalPages: number;
+      /** Every carrier that has shipments, with its count (the provider filter's options). */
+      providers?: Array<{ code: string; name: string; count: number }>;
+      /** Paid / unpaid counts under the other filters. */
+      counts?: { paid: number; unpaid: number };
     }>('/finance/carrier-costs', { params });
     return res.data;
   },

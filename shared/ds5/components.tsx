@@ -385,6 +385,11 @@ export type FilterChip = { key: string; label: string; value: string; onRemove: 
 /**
  * One row: search + up to 3 quick filters + More filters. Active filters show as removable chips with
  * "Reset all" and the result count. Filters apply on change: there is no Apply button.
+ *
+ * Phones (owner 2026-12-16, clients use the system mostly on a phone): the bar was taller than the status
+ * cards. Below 640px only the search and one row [Filters (n)] [actions] show; the quick filters and More
+ * filters open from the Filters button. Active filters stay visible as chips, so nothing hides silently.
+ * Desktop is unchanged (the button is hidden there and the filters always show).
  */
 export function FilterBar({
   search,
@@ -399,6 +404,7 @@ export function FilterBar({
   resultCount,
   removeLabel = (label: string) => `Remove ${label} filter`,
   resetTestId,
+  filtersLabel,
 }: {
   /** Omit when the list has no free-text search. */
   search?: { value: string; onChange: (v: string) => void; placeholder: string; label: string };
@@ -413,9 +419,16 @@ export function FilterBar({
   resultCount?: ReactNode;
   removeLabel?: (label: string) => string;
   resetTestId?: string;
+  /** Label of the phone-only button that opens the filters. Default: Filters / الفلاتر. */
+  filtersLabel?: string;
 }) {
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const filtersId = useId();
+  const hasFilters = Boolean(quick || onMore);
+  const rtl = typeof document !== 'undefined' && document.documentElement.dir === 'rtl';
+  const activeCount = chips.length;
   return (
-    <div className="ed-filterbar" role="search">
+    <div className="ed-filterbar" role="search" data-filters-open={filtersOpen ? 'true' : 'false'}>
       <div className="ed-filter-row">
         {search ? (
           <Input
@@ -426,12 +439,28 @@ export function FilterBar({
             aria-label={search.label}
           />
         ) : null}
-        {quick}
-        {onMore ? (
-          <Button icon="sliders" onClick={onMore} aria-haspopup="dialog">
-            {moreLabel}
-            {moreCount ? <span className="ed-tab-count">{moreCount}</span> : null}
+        {hasFilters ? (
+          <Button
+            className="ed-filter-toggle"
+            icon="sliders"
+            aria-expanded={filtersOpen}
+            aria-controls={filtersId}
+            onClick={() => setFiltersOpen((v) => !v)}
+          >
+            {filtersLabel ?? (rtl ? 'الفلاتر' : 'Filters')}
+            {activeCount ? <span className="ed-tab-count">{activeCount}</span> : null}
           </Button>
+        ) : null}
+        {hasFilters ? (
+          <div id={filtersId} className="ed-filter-quick">
+            {quick}
+            {onMore ? (
+              <Button icon="sliders" onClick={onMore} aria-haspopup="dialog">
+                {moreLabel}
+                {moreCount ? <span className="ed-tab-count">{moreCount}</span> : null}
+              </Button>
+            ) : null}
+          </div>
         ) : null}
         {/* Active filters sit on the same row: choosing one must not push the page down. */}
         {chips.length ? (
