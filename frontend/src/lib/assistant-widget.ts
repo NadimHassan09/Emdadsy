@@ -29,6 +29,21 @@ export const BUBBLE_SIZE: Size = { width: 56, height: 56 };
 export const BUBBLE_SIZE_MOBILE: Size = { width: 44, height: 44 };
 export const MOBILE_MAX_WIDTH = 767;
 
+/**
+ * Owner 2026-12-16: on a phone the floating bubble sat exactly where the cards' action buttons are (end
+ * side, in English and Arabic) and covered them. Phones have no bubble: the assistant opens from a
+ * top-bar icon (Layout) as a full-screen sheet. Desktop keeps the bubble.
+ */
+export function isPhoneViewport(vp: Size): boolean {
+  return vp.width <= MOBILE_MAX_WIDTH;
+}
+
+/** The top-bar icon opens the assistant through this window event (the widget listens for it). */
+export const OPEN_ASSISTANT_EVENT = 'emdad:assistant-open';
+export function openAssistant(): void {
+  if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent(OPEN_ASSISTANT_EVENT));
+}
+
 /** The bubble's size on this viewport. */
 export function bubbleSizeFor(vp: Size): Size {
   return vp.width <= MOBILE_MAX_WIDTH ? BUBBLE_SIZE_MOBILE : BUBBLE_SIZE;

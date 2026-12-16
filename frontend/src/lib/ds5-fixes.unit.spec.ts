@@ -112,8 +112,16 @@ describe('F4 — on phones the text grows and the controls tighten, so they are 
     expect(rule(m, '.ed-statcard-label')).toMatch(/min-height:\s*0/);
   });
 
-  it('the page leaves room under the AI bubble', () => {
-    expect(px(rule(mobile(fixes()), '.ed-main'), 'padding-bottom')).toBeGreaterThanOrEqual(64);
+  // Owner 2026-12-16 (option A): phones have no floating AI bubble any more; the assistant opens
+  // from a top-bar icon as a full-screen sheet. So no bottom padding is reserved, and the sheet
+  // covers the whole screen with no rounded card edges.
+  it('the AI assistant opens as a full-screen sheet, with no room reserved for a bubble', () => {
+    const m = mobile(fixes());
+    const sheet = rule(m, '.ed-assist.ed-assist-sheet');
+    expect(sheet).toMatch(/inset:\s*0/);
+    expect(sheet).toMatch(/height:\s*100dvh/);
+    expect(sheet).toMatch(/border-radius:\s*0/);
+    expect(m).not.toMatch(/\.ed-main\s*\{[^}]*padding-bottom/);
   });
 });
 
