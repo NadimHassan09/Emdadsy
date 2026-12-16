@@ -9,16 +9,13 @@ import {
   TableFooterPagination,
   Button,
   FILTER_FIELD_CONTROL_CLASS,
-  StatusCardNav,
-  STATUS_CARD_TONES,
-  type StatusCardItem,
 } from '@ds';
 import {
   CHUNK_SIZE_STANDARD,
   useChunkedServerPagination,
 } from '../hooks/useChunkedServerPagination';
 import { useFilters } from '../hooks/useFilters';
-import type { FilterChip } from '@ds5';
+import { StatusCards, type FilterChip, type StatusCardItem } from '@ds5';
 import { ClientListFilters, useApplyOnChange } from '../components/ClientListFilters';
 
 import { StorePillTabs } from '../design-v2/StorePillTabs';
@@ -98,46 +95,16 @@ export function CodReportsPage(): ReactElement {
   const statusCards: StatusCardItem[] = useMemo(() => {
     const counts = summary?.statusCounts;
     return [
-      {
-        value: '',
-        label: t('All COD statuses'),
-        count: counts?.all ?? summary?.orderCount ?? 0,
-        tone: STATUS_CARD_TONES.slate.tone,
-        ring: STATUS_CARD_TONES.slate.ring,
-        description: isArabic ? 'جميع طلبات الدفع عند الاستلام' : 'All cash-on-delivery orders',
-      },
-      {
-        value: 'pending',
-        label: t('Pending'),
-        count: counts?.pending ?? 0,
-        tone: STATUS_CARD_TONES.amber.tone,
-        ring: STATUS_CARD_TONES.amber.ring,
-        description: isArabic ? 'سُلّمت للزبون وقيمتها ما زالت مع المندوب' : 'Delivered; the amount is still with the courier',
-      },
-      {
-        value: 'collected',
-        label: t('Collected'),
-        count: counts?.collected ?? 0,
-        tone: STATUS_CARD_TONES.blue.tone,
-        ring: STATUS_CARD_TONES.blue.ring,
-        description: isArabic ? 'تم تحصيل المبلغ ومتاح للتسوية' : 'Funds collected, ready for remittance',
-      },
-      {
-        value: 'remitted',
-        label: t('Remitted'),
-        count: counts?.remitted ?? 0,
-        tone: STATUS_CARD_TONES.purple.tone,
-        ring: STATUS_CARD_TONES.purple.ring,
-        description: isArabic ? 'تم تحويل الدفعة' : 'Transferred to account',
-      },
-      {
-        value: 'settled',
-        label: t('Settled'),
-        count: counts?.settled ?? 0,
-        tone: STATUS_CARD_TONES.emerald.tone,
-        ring: STATUS_CARD_TONES.emerald.ring,
-        description: isArabic ? 'تمت التسوية النهائية' : 'Fully settled and reconciled',
-      },
+      { value: '', label: t('All COD statuses'), count: counts?.all ?? summary?.orderCount ?? 0, tone: 'neutral', icon: 'grid',
+        title: isArabic ? 'جميع طلبات الدفع عند الاستلام' : 'All cash-on-delivery orders' },
+      { value: 'pending', label: t('Pending'), count: counts?.pending ?? 0, tone: 'warning', icon: 'hourglass',
+        title: isArabic ? 'سُلّمت للزبون وقيمتها ما زالت مع المندوب' : 'Delivered; the amount is still with the courier' },
+      { value: 'collected', label: t('Collected'), count: counts?.collected ?? 0, tone: 'info', icon: 'wallet',
+        title: isArabic ? 'تم تحصيل المبلغ ومتاح للتسوية' : 'Funds collected, ready for remittance' },
+      { value: 'remitted', label: t('Remitted'), count: counts?.remitted ?? 0, tone: 'success', icon: 'send',
+        title: isArabic ? 'تم تحويل الدفعة' : 'Transferred to account' },
+      { value: 'settled', label: t('Settled'), count: counts?.settled ?? 0, tone: 'teal', icon: 'handshake',
+        title: isArabic ? 'تمت التسوية النهائية' : 'Fully settled and reconciled' },
       // D-140 (owner 2026-12-16): no Returned card: this page lists only orders that are Delivered now.
     ];
   }, [summary, t, isArabic]);
@@ -208,14 +175,14 @@ export function CodReportsPage(): ReactElement {
 
       <StorePillTabs isArabic={isArabic} />
 
-      {/* Standardized Status Card Nav */}
-      <StatusCardNav
-        items={statusCards}
-        value={appliedFilters.codStatus || ''}
-        onChange={handleCardSelect}
-        isArabic={isArabic}
-        className="w-full"
-      />
+      <div className="my-3">
+        <StatusCards
+          label={isArabic ? 'الحالات' : 'Statuses'}
+          items={statusCards}
+          value={appliedFilters.codStatus || ''}
+          onChange={handleCardSelect}
+        />
+      </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <Card padding="none" className="p-6" interactive>
