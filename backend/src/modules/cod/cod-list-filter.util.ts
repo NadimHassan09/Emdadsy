@@ -81,5 +81,7 @@ export const COD_PAGE_VISIBLE_WHERE: Prisma.CodRecordWhereInput = {
 
 /** D-140: the COD page's list/count/export filter = the user's filters AND "order is Delivered now". */
 export function withCodPageVisibility(where: Prisma.CodRecordWhereInput): Prisma.CodRecordWhereInput {
-  return { AND: [where, COD_PAGE_VISIBLE_WHERE] };
+  // The user's filters stay at the top level (the export reads `companyId` for its file name).
+  const and = where.AND == null ? [] : Array.isArray(where.AND) ? where.AND : [where.AND];
+  return { ...where, AND: [...and, COD_PAGE_VISIBLE_WHERE] };
 }

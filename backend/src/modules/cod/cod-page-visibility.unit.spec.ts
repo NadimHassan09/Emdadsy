@@ -10,12 +10,13 @@ describe('D-140 COD page shows only COD of orders that are Delivered now', () =>
 
   it('keeps every filter the user chose and adds the rule on top', () => {
     const filters = buildCodRecordWhere({ companyId: 'c1', status: 'pending', search: 'OMS-1' });
-    expect(withCodPageVisibility(filters)).toEqual({ AND: [filters, COD_PAGE_VISIBLE_WHERE] });
+    expect(withCodPageVisibility(filters)).toEqual({ ...filters, AND: [COD_PAGE_VISIBLE_WHERE] });
+    expect(withCodPageVisibility(filters).companyId).toBe('c1');
   });
 
   it('a Returned filter can never match a visible record', () => {
     const where = withCodPageVisibility(buildCodRecordWhere({ status: 'returned' }));
-    const [user, rule] = where.AND as [{ status: string }, { status: { notIn: string[] } }];
-    expect(rule.status.notIn).toContain(user.status);
+    const [rule] = where.AND as [{ status: { notIn: string[] } }];
+    expect(rule.status.notIn).toContain(where.status);
   });
 });
