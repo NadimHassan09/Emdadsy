@@ -284,6 +284,62 @@ describe('M2-07 — bulk PDF', () => {
   });
 });
 
+/**
+ * Client 2026-12-16: after confirming a Sila shipment the waybill waits a minute or two for Sila's
+ * tracking number. The app asks "which of these can print now?" without making a PDF (the PDF route
+ * allows 10 calls a minute), and the answer must be the PDF's own rule.
+ */
+describe('Waybill readiness — which orders can print now, by the same rule as the PDF', () => {
+  const mixed = () => [
+    order('m1'),
+    order('c1', { shippingMethod: 'carrier', outboundOrder: { carrierShipments: [shipment()] } }),
+    order('p1', { status: 'approved', outboundOrder: { status: 'pending' } }),
+    order('c2', { shippingMethod: 'carrier', outboundOrder: { carrierShipments: [] } }),
+    order('other', { companyId: 'comp-2' }),
+  ];
+
+  it('R1: one answer per order, in the order asked, with the PDF reasons', async () => {
+    const { service, pdf } = build(mixed());
+    const result = await service.waybillReadiness(['c2', 'm1', 'p1', 'c1'], user);
+    expect(result).toEqual([
+      { orderId: 'c2', orderNumber: 'C2', printable: false, reason: 'awaiting_carrier_tracking' },
+      { orderId: 'm1', orderNumber: 'M1', printable: true, reason: null },
+      { orderId: 'p1', orderNumber: 'P1', printable: false, reason: 'not_ready_to_ship' },
+      { orderId: 'c1', orderNumber: 'C1', printable: true, reason: null },
+    ]);
+    expect(pdf.renderHtml).not.toHaveBeenCalled(); // no PDF is made to answer
+  });
+
+  it('R2: the answer matches what the PDF prints and skips for the same orders', async () => {
+    const ids = ['c2', 'm1', 'p1', 'c1'];
+    const { service } = build(mixed());
+    const ready = await service.waybillReadiness(ids, user);
+    const printed = await service.generateCombinedWaybillPdf(ids, user);
+    expect(ready.filter((r) => r.printable).map((r) => r.orderNumber)).toEqual(printed.printedOrderNumbers);
+    expect(ready.filter((r) => !r.printable).map((r) => ({ orderId: r.orderId, orderNumber: r.orderNumber, reason: r.reason })))
+      .toEqual(printed.skipped);
+  });
+
+  it('R3: another company\'s order, an unknown id and repeats are left out', async () => {
+    const { service } = build(mixed());
+    const result = await service.waybillReadiness(['m1', 'other', 'nope', 'm1', ' '], user);
+    expect(result.map((r) => r.orderId)).toEqual(['m1']);
+  });
+
+  it('R4: the tracking number arriving later flips the answer (Sila webhook)', async () => {
+    const waiting = order('s1', { shippingMethod: 'carrier', outboundOrder: { carrierShipments: [] } });
+    expect((await build([waiting]).service.waybillReadiness(['s1'], user))[0].printable).toBe(false);
+    const arrived = order('s1', { shippingMethod: 'carrier', outboundOrder: { carrierShipments: [shipment()] } });
+    expect((await build([arrived]).service.waybillReadiness(['s1'], user))[0].printable).toBe(true);
+  });
+
+  it('R5: the route exists next to the PDF, with its own allowance for checking every few seconds', () => {
+    const src = require('node:fs').readFileSync(require('node:path').join(__dirname, 'oms.controller.ts'), 'utf8');
+    expect(src).toMatch(/@Post\('orders\/waybills\/readiness'\)\s*@Throttle\(\{ default: \{ limit: 60, ttl: 60_000 \} \}\)/);
+    expect(src).toMatch(/this\.waybillService\.waybillReadiness\(dto\.orderIds, user\)/);
+  });
+});
+
 describe('M2-07 — carrier change and single waybill', () => {
   it('B8: after a carrier change the label shows the new carrier and new tracking, never the old ones', async () => {
     const changed = order('c9', {

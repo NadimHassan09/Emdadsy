@@ -9,6 +9,7 @@ import {
   sentOrderIds,
   serverMessageIn,
   shippingStep,
+  waybillDialogPlan,
 } from './oms-shipping-actions';
 
 /**
@@ -114,6 +115,30 @@ describe('Waybills for the orders just shipped, in the bulk shipping window', ()
     expect(serverMessageIn(msg, false)).toBe("No shipping labels for the selected orders: 2 waiting for the carrier's tracking number.");
     expect(serverMessageIn('Network Error', true)).toBe('Network Error');
     expect(serverMessageIn('a / b', true)).toBe('a / b'); // not an English / Arabic pair
+  });
+
+  it('WB5: the dialog plan: ready, waiting for the carrier, and never the same waybill twice', () => {
+    const items = [
+      { orderId: 'a', orderNumber: 'A', printable: true, reason: null },
+      { orderId: 'b', orderNumber: 'B', printable: false, reason: 'awaiting_carrier_tracking' as const },
+      { orderId: 'c', orderNumber: 'C', printable: false, reason: 'not_ready_to_ship' as const },
+    ];
+    const first = waybillDialogPlan(items, new Set());
+    expect(first.ready).toEqual(['a']);
+    expect(first.waiting.map((w) => w.orderNumber)).toEqual(['B']);
+    expect(first.notReady.map((w) => w.orderNumber)).toEqual(['C']);
+    expect(first.toDownload).toEqual(['a']);
+    expect(first.allDownloaded).toBe(false);
+
+    // A was downloaded; B's number arrives: only B is offered, A is not printed again.
+    const later = waybillDialogPlan([{ ...items[0] }, { ...items[1], printable: true, reason: null }], new Set(['a']));
+    expect(later.toDownload).toEqual(['b']);
+    expect(later.waiting).toEqual([]);
+
+    // Everything downloaded and nothing waiting: done (a deliberate "download again" sends all ready).
+    const done = waybillDialogPlan([{ ...items[0] }, { ...items[1], printable: true, reason: null }], new Set(['a', 'b']));
+    expect(done.toDownload).toEqual([]);
+    expect(done.allDownloaded).toBe(true);
   });
 
   it('WB3: the window footer has a download for the sent orders, next to Confirm', () => {

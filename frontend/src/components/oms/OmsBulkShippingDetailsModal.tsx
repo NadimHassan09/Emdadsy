@@ -29,8 +29,8 @@ import {
   type ShippingCartonValue,
 } from '../shipping/carrier-shipping-form';
 import { OmsBulkCartonModal } from './OmsBulkCartonModal';
-import { ShippedWaybillsDialog, useWaybillDownload, WaybillNote } from './ShippedWaybillsDialog';
-import { manualShippingOffered, sentOrderIds } from '../../lib/oms-shipping-actions';
+import { ShippedWaybillsDialog, useWaybillDownload, WaybillNote, type ConfirmFailure } from './ShippedWaybillsDialog';
+import { manualShippingOffered, sentOrderIds, serverMessageIn } from '../../lib/oms-shipping-actions';
 import { QK } from '../../constants/query-keys';
 import {
   parseShipmentError,
@@ -213,6 +213,7 @@ export function OmsBulkShippingDetailsModal({
   const [isCompleting, setIsCompleting] = useState(false);
   // Client 2026-12-16: the orders just confirmed keep a waybill download after the window closes.
   const [shippedOrderIds, setShippedOrderIds] = useState<string[]>([]);
+  const [confirmFailures, setConfirmFailures] = useState<ConfirmFailure[]>([]);
   const sentWaybills = useWaybillDownload(isArabic);
   const [deliveryFilter, setDeliveryFilter] = useState<DeliveryFilter>('mixed');
   const [companyFilter, setCompanyFilter] = useState<ProviderCompanyFilter>('auto');
@@ -1642,15 +1643,22 @@ export function OmsBulkShippingDetailsModal({
     // The pages close this window in onSuccess; the confirmed orders' waybills open in their own
     // dialog, whose title says what was confirmed.
     const confirmedIds = updatedRows.filter((r) => r.status === 'completed').map((r) => r.orderId);
-    if (confirmedIds.length > 0) setShippedOrderIds(confirmedIds);
-    const failedNow = successful.length - completedCount;
-    if (failedNow > 0) {
+    const failedIds = new Set(successful.map((r) => r.orderId));
+    const failures = updatedRows
+      .filter((r) => failedIds.has(r.orderId) && r.status === 'failed')
+      .map((r) => ({ orderNumber: r.orderNumber, message: r.errorMessage || (isArabic ? 'فشل' : 'Failed') }));
+    if (confirmedIds.length > 0) {
+      // The dialog lists the failed ones too, so none is lost when this window closes.
+      setShippedOrderIds(confirmedIds);
+      setConfirmFailures(failures);
+    } else if (failures.length > 0) {
       const first = updatedRows.find((r) => r.status === 'failed' && r.errorMessage);
+      const failedNow = failures.length;
       toast.error(
         (isArabic
           ? `تعذر تأكيد اكتمال الشحن لـ ${failedNow} طلب`
           : `Shipping could not be confirmed for ${failedNow} order(s)`) +
-          (first ? ` — ${first.orderNumber}: ${first.errorMessage}` : ''),
+          (first ? ` — ${first.orderNumber}: ${serverMessageIn(first.errorMessage ?? '', isArabic)}` : ''),
       );
     }
     sentWaybills.clearNote();
@@ -1667,7 +1675,15 @@ export function OmsBulkShippingDetailsModal({
 
   return (
     <>
-    <ShippedWaybillsDialog orderIds={shippedOrderIds} isArabic={isArabic} onClose={() => setShippedOrderIds([])} />
+    <ShippedWaybillsDialog
+      orderIds={shippedOrderIds}
+      failures={confirmFailures}
+      isArabic={isArabic}
+      onClose={() => {
+        setShippedOrderIds([]);
+        setConfirmFailures([]);
+      }}
+    />
     <Modal
       open={open}
       onClose={closeWindow}

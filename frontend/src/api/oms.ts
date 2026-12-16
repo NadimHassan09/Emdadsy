@@ -2,6 +2,7 @@ import type { ImportPreview } from '../../../shared/lib/order-import-preview';
 import { ONLINE_ORDERS_TEMPLATE_FILENAME } from '../../../shared/lib/order-import-template';
 import { PageResult, api } from './client';
 import type { WaybillSkipCounts, WaybillSkipReason } from '../lib/oms-waybill-selection';
+import type { WaybillReadiness } from '../lib/oms-shipping-actions';
 import type { ShippingConfigPayload, ShippingMethod, ShippingPackageType, ShippingDeliveryType, ShippingPickupType, ShippingPayer } from './shipping';
 import type { CarrierCostView } from '../lib/shipping-fee-rates';
 import { failedAttemptBody } from '../lib/oms-failed-attempt';
@@ -1267,6 +1268,12 @@ export const OmsApi = {
       response.data,
       filenameFromDisposition(response.headers['content-disposition'], 'instructions.zip'),
     );
+  },
+
+  /** Client 2026-12-16: which of these orders can print a waybill now (same rule as the PDF, no PDF made). */
+  async waybillReadiness(orderIds: string[]): Promise<WaybillReadiness[]> {
+    const { data } = await api.post<{ items: WaybillReadiness[] }>('/oms/orders/waybills/readiness', { orderIds });
+    return data.items;
   },
 
   async downloadWaybillsPdf(

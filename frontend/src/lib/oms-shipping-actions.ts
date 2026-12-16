@@ -43,6 +43,32 @@ export function sentOrderIds(rows: ReadonlyArray<{ orderId: string; status: stri
   return rows.filter((row) => row.status === 'success' || row.status === 'completed').map((row) => row.orderId);
 }
 
+export type WaybillReadiness = {
+  orderId: string;
+  orderNumber: string;
+  printable: boolean;
+  reason: 'not_ready_to_ship' | 'awaiting_carrier_tracking' | null;
+};
+
+/**
+ * What the waybill dialog offers now: the ready waybills not downloaded yet (so a second press after
+ * Sila's numbers arrive prints only the rest, never the same waybill twice), the ones still waiting
+ * for the carrier's tracking number, and any that cannot print at all.
+ */
+export function waybillDialogPlan(items: readonly WaybillReadiness[], downloaded: ReadonlySet<string>) {
+  const ready = items.filter((item) => item.printable).map((item) => item.orderId);
+  const waiting = items.filter((item) => !item.printable && item.reason === 'awaiting_carrier_tracking');
+  const notReady = items.filter((item) => !item.printable && item.reason !== 'awaiting_carrier_tracking');
+  const toDownload = ready.filter((id) => !downloaded.has(id));
+  return {
+    ready,
+    waiting,
+    notReady,
+    toDownload,
+    allDownloaded: ready.length > 0 && toDownload.length === 0 && waiting.length === 0,
+  };
+}
+
 const ARABIC = /[؀-ۿ]/;
 
 /** The server writes some messages as "English / Arabic"; show only the screen's language. */
