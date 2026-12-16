@@ -4,71 +4,14 @@ import { OmsReturnsApi, type OmsConfirmReturnByScanResponse } from '../api/oms';
 import { useBarcodeCamera, useScanQueue } from '../hooks/useBarcodeCamera';
 import { ORDER_SCAN_FORMATS } from '../lib/scanner/formats';
 import { addScanToList, alreadyRecorded, scanKey } from '../lib/scanner/scan-list';
+import { scanFeedback } from '../lib/scanner/scan-feedback';
 import { cleanScanText } from '../lib/scanner/scan-text';
 import { Button } from './Button';
 import { Modal } from './Modal';
 import { ScanCameraView } from './scanner/ScanCameraView';
 import { ScanResultList } from './scanner/ScanResultList';
+import { ScanResultScreen, type ScanOutcome } from './scanner/ScanResultScreen';
 import { isArabicUi } from '../lib/ui-text';
-
-// Audio feedback using Web Audio API (zero external assets needed)
-function playFeedbackSound(type: 'success' | 'warning' | 'error') {
-  try {
-    const AudioContextClass = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-    if (!AudioContextClass) return;
-    const ctx = new AudioContextClass();
-    const now = ctx.currentTime;
-
-    if (type === 'success') {
-      // Pleasant high-pitch double chime
-      const osc1 = ctx.createOscillator();
-      const osc2 = ctx.createOscillator();
-      const gain = ctx.createGain();
-      gain.gain.setValueAtTime(0.15, now);
-      gain.gain.exponentialRampToValueAtTime(0.01, now + 0.28);
-
-      osc1.type = 'sine';
-      osc1.frequency.setValueAtTime(880, now); // A5
-      osc1.connect(gain);
-      osc1.start(now);
-      osc1.stop(now + 0.12);
-
-      osc2.type = 'sine';
-      osc2.frequency.setValueAtTime(1318.51, now + 0.12); // E6
-      osc2.connect(gain);
-      osc2.start(now + 0.12);
-      osc2.stop(now + 0.28);
-
-      gain.connect(ctx.destination);
-    } else if (type === 'warning') {
-      // Warm neutral double tone
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      gain.gain.setValueAtTime(0.12, now);
-      gain.gain.exponentialRampToValueAtTime(0.01, now + 0.25);
-      osc.type = 'triangle';
-      osc.frequency.setValueAtTime(587.33, now); // D5
-      osc.connect(gain);
-      gain.connect(ctx.destination);
-      osc.start(now);
-      osc.stop(now + 0.25);
-    } else {
-      // Low buzzer tone
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      gain.gain.setValueAtTime(0.2, now);
-      gain.gain.exponentialRampToValueAtTime(0.01, now + 0.3);
-      osc.type = 'sawtooth';
-      osc.frequency.setValueAtTime(220, now); // A3
-      osc.connect(gain);
-      gain.connect(ctx.destination);
-      osc.start(now);
-      osc.stop(now + 0.3);
-    }
-  } catch {
-    // AudioContext blocked or not supported
-  }
-}
 
 export interface ScannedItemLog {
   id: string;
@@ -104,6 +47,12 @@ export function ConfirmReturnByScanModal({
   const [logs, setLogs] = useState<LogRow[]>([]);
   const logsRef = useRef<LogRow[]>([]);
   const hasNewConfirmedRef = useRef(false);
+  /** Owner 2026-12-16: every result full screen; the camera waits while it is shown. */
+  const [result, setResult] = useState<ScanOutcome | null>(null);
+  const show = useCallback((outcome: ScanOutcome) => {
+    scanFeedback(outcome.tone);
+    setResult(outcome);
+  }, []);
 
   const pushLog = useCallback((row: LogRow) => {
     const next = addScanToList(logsRef.current, row).list;
@@ -123,8 +72,13 @@ export function ConfirmReturnByScanModal({
 
       // Already confirmed in this session: do not send it to the server again.
       if (alreadyRecorded(logsRef.current, key)) {
-        playFeedbackSound('warning');
         pushLog({ ...base, ok: true, status: 'warning', message: '' });
+        show({
+          tone: 'warning',
+          headline: t('Already scanned', 'تم مسحه مسبقاً'),
+          code,
+          detail: t('This return was confirmed earlier in this session.', 'تم تأكيد هذا المرتجع سابقاً في هذه الجلسة.'),
+        });
         return;
       }
 
@@ -132,8 +86,17 @@ export function ConfirmReturnByScanModal({
       try {
         const res: OmsConfirmReturnByScanResponse = await OmsReturnsApi.confirmReturnByScan(code);
         const already = res.action === 'already_completed';
-        playFeedbackSound(already ? 'warning' : 'success');
         if (!already) hasNewConfirmedRef.current = true;
+        show({
+          tone: already ? 'warning' : 'ok',
+          headline: already ? t('Already received', 'مستلم مسبقاً') : t('Return received', 'تم استلام المرتجع'),
+          code: res.orderNumber || code,
+          detail:
+            res.message ||
+            (already
+              ? t('This return was completed before. Nothing changed.', 'هذا المرتجع مكتمل مسبقاً. لم يتغير شيء.')
+              : t('Confirmed and put back in stock.', 'تم التأكيد وإعادته إلى المخزون.')),
+        });
         pushLog({
           ...base,
           ok: true,
@@ -149,18 +112,18 @@ export function ConfirmReturnByScanModal({
               : t('Confirmed & restocked.', 'تم استلام وتأكيد المرتجع بنجاح.')),
         });
       } catch (err: unknown) {
-        playFeedbackSound('error');
         const errMessage =
           (err as { response?: { data?: { message?: string } } })?.response?.data?.message ||
           (err instanceof Error ? err.message : String(err)) ||
           t('Failed to process code.', 'فشل التحقق من الرمز أو الطلب.');
         pushLog({ ...base, ok: false, action: 'failed', status: 'error', message: errMessage });
+        show({ tone: 'error', headline: t('Return not received', 'لم يُستلم المرتجع'), code, detail: errMessage });
       } finally {
         setIsSubmitting(false);
       }
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [isArabic, pushLog],
+    [isArabic, pushLog, show],
   );
 
   // One code after another: a code that arrives while the previous one is confirmed waits its turn.
@@ -178,11 +141,13 @@ export function ConfirmReturnByScanModal({
     active: open,
     formats: ORDER_SCAN_FORMATS,
     onDetect: (hit) => handleCode(hit.text),
+    paused: result != null,
     isArabic,
   });
 
   useEffect(() => {
     if (!open) return;
+    setResult(null);
     setLogs([]);
     logsRef.current = [];
     hasNewConfirmedRef.current = false;
@@ -339,6 +304,14 @@ export function ConfirmReturnByScanModal({
           }))}
         />
       </div>
+      {open ? (
+        <ScanResultScreen
+          outcome={result}
+          onDone={() => setResult(null)}
+          counts={{ ok: successCount, warning: warningCount, error: errorCount }}
+          isArabic={isArabic}
+        />
+      ) : null}
     </Modal>
   );
 }

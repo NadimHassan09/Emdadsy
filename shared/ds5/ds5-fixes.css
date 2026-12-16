@@ -82,13 +82,15 @@
   .ed-tabs::-webkit-scrollbar { display: none; }
   .ed-tabs .ed-tab { flex: none; white-space: nowrap; }
 
-  /* Status cards: same grid, less chrome around the number and label. */
-  .ed-statcards { gap: 6px; }
-  .ed-statcard { padding: 10px 12px; gap: 4px; }
-  .ed-statcard-icon { width: 26px; height: 26px; }
-  .ed-statcard-icon svg { width: 14px; height: 14px; }
-  .ed-statcard-count { font-size: 19px; line-height: 24px; }
-  .ed-statcard-label { min-height: 0; font-size: 13px; line-height: 18px; }
+  /* Status cards. Owner 2026-12-16: the compact cards had become too small to read at a glance on a
+     phone; the count is now the largest thing on the card and the label reads clearly. The label
+     still takes only the lines it needs. */
+  .ed-statcards { gap: 8px; }
+  .ed-statcard { padding: 14px; gap: 8px; }
+  .ed-statcard-icon { width: 30px; height: 30px; }
+  .ed-statcard-icon svg { width: 16px; height: 16px; }
+  .ed-statcard-count { font-size: 24px; line-height: 30px; font-weight: 700; }
+  .ed-statcard-label { min-height: 0; font-size: 14px; line-height: 20px; color: var(--ed-text); }
 
   /* Owner 2026-12-16: phones have no floating AI bubble (it covered the cards' action buttons); the
      assistant opens from the top bar as a full-screen sheet, so the page needs no extra bottom room. */
