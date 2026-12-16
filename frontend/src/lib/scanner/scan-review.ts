@@ -15,7 +15,9 @@ export type ReviewEntry<P> = {
   payload: P;
 };
 
-export type LookupOutcome<P> = { ok: true; entry: ReviewEntry<P> } | { ok: false; message: string };
+/** `message`: the scan-list row (names the code). `detail`: the result screen's reason, which shows the
+ *  code in its own chip, so it need not repeat it. */
+export type LookupOutcome<P> = { ok: true; entry: ReviewEntry<P> } | { ok: false; message: string; detail?: string };
 
 export type ApplyOutcome = { state: 'ok' } | { state: 'unchanged' } | { state: 'error'; message: string };
 

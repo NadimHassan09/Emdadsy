@@ -201,8 +201,9 @@ export function ScanResultScreen({
             </>
           ) : (
             <>
-              <p className="mb-3 text-center text-sm opacity-80">{t('Tap to continue', 'اضغط للمتابعة')}</p>
-              <div className={`h-1 overflow-hidden rounded-full ${tone.track}`} aria-hidden>
+              {/* Client 2026-12-16: "tap to continue" read as a step he had to do after every scan. Green
+                  and amber close by themselves (a tap still closes them early); the bar shows that. */}
+              <div data-countdown className={`h-1 overflow-hidden rounded-full ${tone.track}`} aria-hidden>
                 <div
                   key={shownAt}
                   className={`h-full rounded-full ${tone.bar}`}

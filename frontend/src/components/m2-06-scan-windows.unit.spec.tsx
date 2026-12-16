@@ -416,6 +416,10 @@ describe('Owner 2026-12-16 — full-screen result after every scan; the camera w
     showCode('OMS-2');
     await waitFor(() => expect(resultScreen()).toHaveAttribute('data-tone', 'warning'));
     expect(resultScreen()).toHaveTextContent(/already scanned/i);
+    // Owner 2026-12-16: the client read "already scanned … will be set to …" as a contradiction.
+    // The amber screen only says it is in the list and needs no second scan.
+    expect(resultScreen()).toHaveTextContent('This waybill is already in the list. No need to scan it again.');
+    expect(resultScreen()).not.toHaveTextContent('OMS-2 ok');
     expect(rows()[0]).toHaveAttribute('data-status', 'ok');
     expect(within(rows()[0]).getByText(/already scanned/i)).toBeInTheDocument();
     expect(onScan).toHaveBeenCalledTimes(1);

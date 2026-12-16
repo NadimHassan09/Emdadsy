@@ -7,8 +7,9 @@
  * - after each scan the camera stops reading while the result screen is shown;
  * - the code just scanned is not read again for 1.5 s after the screen closes (the duplicate filter
  *   Scandit documents for manual scanning);
- * - green closes by itself after 1.2 s, amber after 2 s; red waits for a tap, which only counts after
- *   0.8 s so a stray touch cannot close it unseen.
+ * - green closes by itself after 0.5 s, amber after 1 s; red waits for a tap, which only counts after
+ *   0.8 s so a stray touch cannot close it unseen. (Client 2026-12-16, "the delay is too much": green
+ *   was 1.2 s and amber 2 s, so every good scan cost ~1.7 s; a success should confirm, not stop him.)
  * Tests may shorten the screen times; the values themselves are checked in scan-steady.unit.spec.ts.
  */
 export const SCAN_PACE = {
@@ -16,6 +17,6 @@ export const SCAN_PACE = {
   steadyMs: 250,
   gapMs: 150,
   sameCodeBlockMs: 1500,
-  showMs: { ok: 1200, warning: 2000 },
+  showMs: { ok: 500, warning: 1000 },
   errorTapGuardMs: 800,
 };

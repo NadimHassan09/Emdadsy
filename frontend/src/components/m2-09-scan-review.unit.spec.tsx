@@ -182,12 +182,14 @@ describe('M2-09 P — COD page', () => {
     expect(page).not.toMatch(/COD_RECORD_STATUS_OPTIONS\.map\(\(opt\) => \(\s*<Button/);
   });
 
-  it('P2: scan 3 orders → 3 rows "will be set to Returned", nothing is written', async () => {
+  // Owner 2026-12-16: "will be set to" read as if it had already happened; the row now says it
+  // changes on Apply.
+  it('P2: scan 3 orders → 3 rows "becomes Returned on Apply", nothing is written', async () => {
     codDb = { 'EMD-2025-00001': cod(1), 'EMD-2025-00002': cod(2), 'EMD-2025-00003': cod(3, 'available') };
     renderCod('returned');
     await scanAll(['EMD-2025-00001', 'EMD-2025-00002', 'EMD-2025-00003']);
     expect(scanRows()).toHaveLength(3);
-    for (const r of scanRows()) expect(r).toHaveTextContent(/will be set to Returned/);
+    for (const r of scanRows()) expect(r).toHaveTextContent(/becomes "Returned" on Apply/);
     finishScanning();
     expect(reviewRows()).toHaveLength(3);
     expect(writes()).toBe(0);
@@ -225,7 +227,7 @@ describe('M2-09 P — COD page', () => {
     codDb = { A: cod(1), B: cod(2, 'returned'), C: cod(3) };
     renderCod('returned');
     await scanAll(['A', 'B', 'C']);
-    expect(scanRows().find((r) => r.textContent?.includes('EMD-2025-00002'))).toHaveTextContent(/already Returned/i);
+    expect(scanRows().find((r) => r.textContent?.includes('EMD-2025-00002'))).toHaveTextContent(/already "Returned", no change/i);
     finishScanning();
     fireEvent.click(screen.getByRole('button', { name: /apply to 3 orders/i }));
     await waitFor(() => expect(codSetStatus).toHaveBeenCalledTimes(2));
@@ -239,20 +241,32 @@ describe('M2-09 P — COD page', () => {
     renderCod('returned');
     await scanAll(['B']);
     const shown = () => screen.queryByTestId('scan-result-screen');
-    await waitFor(() => expect(shown()).toHaveAttribute('data-tone', 'warning'));
-    expect(shown()).toHaveTextContent(/no change needed/i);
-    expect(shown()).toHaveTextContent('EMD-2025-00002');
+    // Screens close after 30 ms in these tests: check colour and text in one go.
+    await waitFor(() => {
+      expect(shown()).toHaveAttribute('data-tone', 'warning');
+      expect(shown()).toHaveTextContent(/no change needed/i);
+      expect(shown()).toHaveTextContent('EMD-2025-00002');
+      expect(shown()).toHaveTextContent('Already "Returned". Nothing will change.');
+    });
     await waitFor(() => expect(shown()).toBeNull());
     await scanAll(['A']);
-    await waitFor(() => expect(shown()).toHaveAttribute('data-tone', 'ok'));
-    expect(shown()).toHaveTextContent(/added to the list/i);
+    // Pending, not done: the screen says when the change happens.
+    await waitFor(() => {
+      expect(shown()).toHaveAttribute('data-tone', 'ok');
+      expect(shown()).toHaveTextContent(/added to the list/i);
+      expect(shown()).toHaveTextContent('Becomes "Returned" when you press Apply.');
+    });
   });
 
   it('P6b (2026-12-16): an unknown code → red "Not added" screen with the reason', async () => {
     renderCod('returned');
     await scanAll(['EMD-2025-99999']);
     await waitFor(() => expect(screen.getByTestId('scan-result-screen')).toHaveAttribute('data-tone', 'error'));
-    expect(screen.getByRole('alertdialog')).toHaveTextContent(/not added/i);
+    const dialog = screen.getByRole('alertdialog');
+    expect(dialog).toHaveTextContent(/not added/i);
+    // The code is in the chip; the reason does not repeat it (owner 2026-12-16).
+    expect(dialog).toHaveTextContent('No order has this code.');
+    expect(dialog.textContent!.split('EMD-2025-99999').length - 1).toBe(1);
   });
 
   it('P6: unknown code / another company / no COD record → red row in the scan list, not added to the review', async () => {
@@ -326,8 +340,8 @@ describe('M2-09 P — COD page', () => {
     await waitFor(() => expect(scanRows()).toHaveLength(1), { timeout: 3000 });
     await scanAll(['B']);
     expect(scanRows().map((r) => r.textContent)).toEqual([
-      expect.stringMatching(/EMD-2025-00002.*will be set to Returned/),
-      expect.stringMatching(/EMD-2025-00001.*will be set to Returned/),
+      expect.stringMatching(/EMD-2025-00002.*becomes "Returned" on Apply/),
+      expect.stringMatching(/EMD-2025-00001.*becomes "Returned" on Apply/),
     ]);
   });
 
@@ -335,9 +349,16 @@ describe('M2-09 P — COD page', () => {
     codDb = { A: cod(1), B: cod(2, 'returned') };
     renderCod('returned', true);
     await scanAll(['A', 'B']);
-    expect(scanRows()[1]).toHaveTextContent('سيتم التحويل إلى مرتجع');
-    expect(scanRows()[0]).toHaveTextContent('مرتجع مسبقاً');
+    expect(scanRows()[1]).toHaveTextContent('ستتغيّر إلى «مرتجع» عند التطبيق');
+    expect(scanRows()[0]).toHaveTextContent('حالته «مرتجع» مسبقاً، بدون تغيير');
+    for (const r of scanRows()) expect(r).not.toHaveTextContent('سيتم التحويل');
     finishScanning(/^تم$/);
+    // Arabic reads right to left: old status ← new status, never →.
+    const pending = reviewRows().find((r) => r.textContent?.includes('EMD-2025-00001'))!;
+    expect(pending.textContent).toContain('←');
+    expect(pending.textContent).not.toContain('→');
+    // The status name is quoted, so «تم التسليم»-style names read as a name, not a verb.
+    expect(screen.getByText('راجع قبل تغيير الحالة إلى «مرتجع»')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'إزالة EMD-2025-00001' })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /تطبيق على 2/ }));
     await waitFor(() => expect(screen.getByText('تم. يظهر بجانب كل طلب ما حدث.')).toBeInTheDocument());

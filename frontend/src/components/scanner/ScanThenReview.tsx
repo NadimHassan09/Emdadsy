@@ -72,7 +72,9 @@ export function ScanThenReview<P>({
       setLookingUp((n) => n + 1);
       try {
         const found = await lookup(code);
-        if (!found.ok) return { ok: false, message: found.message, headline: t('Not added', 'لم تتم الإضافة'), code, detail: found.message };
+        if (!found.ok) {
+          return { ok: false, message: found.message, headline: t('Not added', 'لم تتم الإضافة'), code, detail: found.detail ?? found.message };
+        }
         const { entry } = found;
         const { list, added } = addToReview(entriesRef.current, entry);
         if (!added) {
@@ -89,15 +91,17 @@ export function ScanThenReview<P>({
         return {
           ok: true,
           tone: entry.noChange ? 'warning' : 'ok',
+          // Client 2026-12-16: "will be set to …" (سيتم التحويل إلى تم التسليم) read as if it had already
+          // happened, and a status name like «تم التسليم» read oddly after «إلى». Nothing changes until
+          // Apply, so every line says when it happens, with the status name quoted.
           message: entry.noChange
-            ? `${entry.title} — ${t(`already ${targetLabel} (no change)`, `${targetLabel} مسبقاً (بدون تغيير)`)}`
-            : `${entry.title} — ${t(`will be set to ${targetLabel}`, `سيتم التحويل إلى ${targetLabel}`)}`,
+            ? `${entry.title} — ${t(`already "${targetLabel}", no change`, `حالته «${targetLabel}» مسبقاً، بدون تغيير`)}`
+            : `${entry.title} — ${t(`becomes "${targetLabel}" on Apply`, `ستتغيّر إلى «${targetLabel}» عند التطبيق`)}`,
           headline: entry.noChange ? t('No change needed', 'لا يلزم تغيير') : t('Added to the list', 'أُضيف إلى القائمة'),
           code: entry.title,
           detail: entry.noChange
-            ? t(`Already ${targetLabel}.`, `${targetLabel} مسبقاً.`)
-            : // Arabic reads right to left: the arrow points from the old status to the new one.
-              `${entry.from} ${isArabic ? '←' : '→'} ${targetLabel}`,
+            ? t(`Already "${targetLabel}". Nothing will change.`, `حالته «${targetLabel}» مسبقاً. لن يتغيّر شيء.`)
+            : t(`Becomes "${targetLabel}" when you press Apply.`, `ستتغيّر حالته إلى «${targetLabel}» عند الضغط على «تطبيق».`),
         };
       } finally {
         setLookingUp((n) => n - 1);
@@ -178,7 +182,7 @@ export function ScanThenReview<P>({
       <Modal
         open={open && phase !== 'scan'}
         onClose={closeReview}
-        title={t(`Check before setting to ${targetLabel}`, `راجع قبل التحويل إلى ${targetLabel}`)}
+        title={t(`Check before setting to "${targetLabel}"`, `راجع قبل تغيير الحالة إلى «${targetLabel}»`)}
         widthClass="max-w-lg"
         footer={
           <div className="flex w-full flex-wrap items-center justify-between gap-3">
@@ -210,8 +214,8 @@ export function ScanThenReview<P>({
             {phase === 'done'
               ? t('Done. Each order shows what happened.', 'تم. يظهر بجانب كل طلب ما حدث.')
               : t(
-                  `Nothing has changed yet. Remove any order that should not be set to ${targetLabel}, then apply.`,
-                  `لم يتغير شيء بعد. أزل أي طلب لا يجب تحويله إلى ${targetLabel}، ثم طبّق.`,
+                  `Nothing has changed yet. Remove any order that should not become "${targetLabel}", then apply.`,
+                  `لم يتغير شيء بعد. أزل أي طلب لا يجب أن تصبح حالته «${targetLabel}»، ثم طبّق.`,
                 )}
           </p>
           <ol
@@ -232,7 +236,7 @@ export function ScanThenReview<P>({
                     </div>
                     <div dir="auto" className="mt-0.5 text-xs text-text-muted">
                       {entry.noChange
-                        ? t(`Already ${targetLabel}`, `${targetLabel} مسبقاً`)
+                        ? t(`Already "${targetLabel}"`, `حالته «${targetLabel}» مسبقاً`)
                         : `${entry.from ?? '—'} ${isArabic ? '←' : '→'} ${targetLabel}`}
                     </div>
                     {result?.state === 'error' ? (

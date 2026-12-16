@@ -142,6 +142,17 @@ describe('ScanResultScreen — one big result per scan', () => {
     expect(new Set([okIcon, warnIcon, badIcon]).size).toBe(3);
   });
 
+  it('RS15 (2026-12-16): green and amber never ask for a tap — they close by themselves; the bar shows it', () => {
+    for (const outcome of [ok, warn]) {
+      const { unmount } = show(outcome);
+      expect(layer()).not.toHaveTextContent(/tap to continue|اضغط للمتابعة/i);
+      expect(layer().querySelector('[data-countdown]')).not.toBeNull();
+      unmount();
+    }
+    show(ok, { isArabic: true });
+    expect(layer()).not.toHaveTextContent('اضغط للمتابعة');
+  });
+
   it('RS14: the reason does not repeat the order number already shown in the chip', () => {
     show({ tone: 'error', headline: 'Not added', code: 'OMS-2026-00001', detail: 'OMS-2026-00001 is not out for delivery.' });
     expect(screen.getByText('Is not out for delivery.')).toBeInTheDocument();
