@@ -85,6 +85,8 @@ export type OmsWaybillData = {
     shippingFee?: number;
     paymentMethod: string;
     total?: number;
+    /** Owner 2026-12-16: shown only when the buyer pays shipping (the carrier's fee, its currency). */
+    recipientShippingFee?: { show: boolean; amount: number | null; currency: string | null };
   };
   items: Array<{
     id: string;
