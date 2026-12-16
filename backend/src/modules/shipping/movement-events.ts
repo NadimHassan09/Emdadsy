@@ -248,7 +248,7 @@ export function toClientMovementEvent(event: UnifiedShipmentMovementEvent): Unif
     title: ar,
     labelAr: ar,
     labelEn: event.labelEn || ar,
-    labelKey: event.labelKey,
+    // D-141: the internal step key is not sent (some keys carry the carrier's name, e.g. babel_en_route).
     color: event.color,
     source: event.source,
     location: null,

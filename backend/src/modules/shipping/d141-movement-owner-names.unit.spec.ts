@@ -198,5 +198,14 @@ describe('D-141 the admin sees who added a staff movement; clients never do', ()
     const client = toClientMovementEvent(staff) as unknown as Record<string, unknown>;
     expect(client.actorName).toBeUndefined();
     expect(client.sourceKind).toBeUndefined();
+    // No carrier name anywhere in the client copy of a carrier event (the internal key is not sent).
+    const [carrier] = mergeStoredRows(
+      [],
+      [{ id: 'c1', providerCode: 'BABEL_EXPRESS', eventType: 'webhook', isCarrierEvent: true, status: 'processed',
+         originalCarrierStatus: 'EnRoute', normalizedStatus: 'in_transit', locationText: 'Babel hub',
+         eventTimestamp: new Date('2026-12-12T10:00:00Z'), createdAt: new Date('2026-12-12T10:00:00Z') }] as never,
+    );
+    expect(carrier.labelKey).toBe('babel_en_route');
+    expect(JSON.stringify(toClientMovementEvent(carrier))).not.toMatch(/babel/i);
   });
 });
