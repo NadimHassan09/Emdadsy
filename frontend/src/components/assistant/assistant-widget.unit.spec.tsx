@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -205,6 +205,66 @@ describe('report drafts', () => {
     fireEvent.click(screen.getByLabelText('إرسال'));
     await waitFor(() => expect(apiMock.sendMessage).toHaveBeenCalled());
     expect(apiMock.sendMessage.mock.calls[0][0].language).toBe('ar');
+  });
+});
+
+// Owner 2026-12-16: on a phone the bubble covered the cards' action buttons. Phones have no bubble; the
+// assistant opens from a top-bar icon as a full-screen sheet. Desktop keeps the bubble.
+describe('on a phone', () => {
+  const phone = () => {
+    Object.defineProperty(window, 'innerWidth', { value: 375, configurable: true });
+    Object.defineProperty(window, 'innerHeight', { value: 812, configurable: true });
+  };
+
+  it('PH1 no floating bubble on a phone (desktop keeps it)', () => {
+    phone();
+    renderWidget();
+    expect(screen.queryByTestId('assistant-bubble')).toBeNull();
+    cleanup();
+    Object.defineProperty(window, 'innerWidth', { value: 1200, configurable: true });
+    renderWidget();
+    expect(screen.getByTestId('assistant-bubble')).toBeInTheDocument();
+  });
+
+  it('PH2 the top-bar icon opens it as a full-screen sheet; Close puts it away', async () => {
+    phone();
+    renderWidget();
+    const { openAssistant } = await import('../../lib/assistant-widget');
+    act(() => openAssistant());
+    const sheet = await screen.findByTestId('assistant-panel');
+    expect(sheet).toHaveClass('ed-assist-sheet');
+    expect(sheet).toHaveAttribute('aria-modal', 'true');
+    expect(sheet.getAttribute('style')).toBeNull(); // no floating box size/position: CSS makes it full screen
+    expect(document.body.style.overflow).toBe('hidden'); // the page behind does not scroll
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    expect(screen.queryByTestId('assistant-panel')).toBeNull();
+    expect(screen.queryByTestId('assistant-bubble')).toBeNull();
+    expect(document.body.style.overflow).toBe('');
+  });
+
+  it('PH3 a phone never starts with the assistant open, even if it was left open', () => {
+    phone();
+    window.localStorage.setItem('assistant-widget:u1', JSON.stringify({ mode: 'open', position: null }));
+    renderWidget();
+    expect(screen.queryByTestId('assistant-panel')).toBeNull();
+  });
+
+  it('PH4 Arabic close label', async () => {
+    phone();
+    renderWidget(true);
+    const { openAssistant } = await import('../../lib/assistant-widget');
+    act(() => openAssistant());
+    expect(await screen.findByRole('button', { name: 'إغلاق' })).toBeInTheDocument();
+  });
+
+  it('PH5 the admin top bar has the phone-only icon, for roles that may use the assistant', () => {
+    const src = readFileSync(resolve(__dirname, '../Layout.tsx'), 'utf8');
+    const icon = src.slice(src.indexOf('data-testid="assistant-topbar"') - 400, src.indexOf('data-testid="assistant-topbar"') + 300);
+    expect(icon).toMatch(/canUseAssistant\(user\.role\)/);
+    expect(icon).toMatch(/className="ed-mobile-only"/);
+    expect(icon).toMatch(/onClick=\{openAssistant\}/);
+    const css = readFileSync(resolve(__dirname, '../../../../shared/ds5/ds5-fixes.css'), 'utf8');
+    expect(css).toMatch(/\.ed-assist\.ed-assist-sheet \{\s*inset: 0;/);
   });
 });
 

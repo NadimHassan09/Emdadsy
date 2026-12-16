@@ -90,9 +90,14 @@
   .ed-statcard-count { font-size: 19px; line-height: 24px; }
   .ed-statcard-label { min-height: 0; font-size: 13px; line-height: 18px; }
 
-  /* Room under the AI bubble, so the last card or the pager is never trapped behind it. */
-  .ed-main { padding-bottom: 72px; }
-  .ed-assist-bubble .ed-icon { width: 20px; height: 20px; }
+  /* Owner 2026-12-16: phones have no floating AI bubble (it covered the cards' action buttons); the
+     assistant opens from the top bar as a full-screen sheet, so the page needs no extra bottom room. */
+  .ed-assist.ed-assist-sheet {
+    inset: 0; width: auto; height: 100dvh; max-height: none;
+    border: 0; border-radius: 0; animation: none;
+  }
+  .ed-assist-sheet .ed-assist-head { cursor: default; padding-top: max(var(--ed-space-3), env(safe-area-inset-top)); }
+  .ed-assist-sheet .ed-assist-head .ed-iconbtn { width: 40px; height: 40px; }
 }
 
 /* F-CHIP (owner 2026-12-16): a filter chip with a long value (many order numbers) stays on one line and is
@@ -113,3 +118,23 @@
 .ed-statcard[data-count-size="sm"] .ed-statcard-count { font-size: 15px; line-height: 22px; }
 .ed-statcard[data-count-size] .ed-statcard-icon { width: 26px; height: 26px; }
 .ed-statcard[data-count-size] .ed-statcard-icon svg { width: 14px; height: 14px; }
+
+/* F-FILTERBAR-PHONE (owner 2026-12-16): on a phone the filter bar was taller than the status cards.
+   Desktop: the quick filters sit in the row as before (the wrapper takes no box) and the toggle is hidden.
+   Below 640px: search on its own line, then [Filters (n)] and the page actions on one line; the quick
+   filters and More filters open below from the Filters button. Chips (active filters) always show. */
+.ed-filter-quick { display: contents; }
+.ed-filter-toggle { display: none; }
+@media (max-width: 639.98px) {
+  .ed-filterbar { padding: var(--ed-space-2); gap: var(--ed-space-2); }
+  .ed-filter-row .ed-input-icon { flex: 1 1 100%; max-width: none; }
+  .ed-filter-toggle { display: inline-flex; flex: 1 1 auto; justify-content: center; }
+  .ed-filter-quick { display: none; }
+  .ed-filterbar[data-filters-open='true'] .ed-filter-quick {
+    display: flex; flex-direction: column; align-items: stretch; gap: var(--ed-space-2);
+    flex: 1 1 100%; order: 10; padding-top: var(--ed-space-2); border-top: 1px solid var(--ed-border);
+  }
+  .ed-filterbar[data-filters-open='true'] .ed-filter-quick > * { width: 100%; min-width: 0; }
+  .ed-filter-row .ed-filter-spacer { display: none; }
+  .ed-filter-row .ed-chips { flex: 1 1 100%; order: 11; }
+}
