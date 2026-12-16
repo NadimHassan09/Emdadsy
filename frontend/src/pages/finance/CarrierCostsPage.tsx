@@ -1,7 +1,8 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import { useMutation, useQuery, useQueryClient, keepPreviousData } from '@tanstack/react-query';
-import { Alert, Badge, Button, Card, Input, Modal, Skeleton } from '@ds';
+import { Alert, Badge, Button, Card, Input, Modal, Pagination, Skeleton } from '@ds';
+import { FilterBar, Select, type FilterChip } from '@ds5';
 
 import { AdminListPageShell } from '../../components/AdminListPageShell';
 import { FinanceNav } from '../../components/finance/FinanceNav';
@@ -10,27 +11,38 @@ import { useAppliedFilters } from '../../hooks/useAppliedFilters';
 import { useUrlFilters } from '../../hooks/useUrlFilters';
 import { carrierFeeCell } from '../../lib/order-money-cell';
 import { isArabicUi, tr } from '../../lib/ui-text';
+import {
+  CARRIER_COST_FILTERS,
+  CARRIER_COST_PAGE_SIZES,
+  costSourceLabel,
+  paidStatusLabel,
+  providerOptions,
+} from '../../lib/carrier-costs-view';
+import { useDebouncedValue } from '../../../../shared/design-system-next/lib/use-debounced-value';
 
 /** A carrier fee as the carrier charged it: "3.80 USD", "425.00 new SYP". */
 const feeText = (amount: string, currency: string | null | undefined) =>
   carrierFeeCell(null, { amount, currency: currency ?? null }, isArabicUi()).text;
 
-const CARRIER_COST_FILTERS: { search: string; providerCode: string; paidStatus: 'all' | 'paid' | 'unpaid'; page: number } = {
-  search: '',
-  providerCode: '',
-  paidStatus: 'all',
-  page: 1,
-};
-
 export function CarrierCostsPage() {
   const qc = useQueryClient();
-  const { filters, setFilter, reset } = useAppliedFilters(CARRIER_COST_FILTERS);
+  const ar = isArabicUi();
+  const { filters, setFilter, setPage, reset } = useAppliedFilters(CARRIER_COST_FILTERS);
   // The dashboard opens this page on unpaid costs (?paidStatus=unpaid).
   useUrlFilters(CARRIER_COST_FILTERS, setFilter);
   const { search, providerCode, paidStatus, page } = filters;
-  const setSearch = (v: string) => setFilter({ search: v });
-  const setProviderCode = (v: string) => setFilter({ providerCode: v });
-  const setPaidStatus = (v: 'all' | 'paid' | 'unpaid') => setFilter({ paidStatus: v });
+  const limit = CARRIER_COST_PAGE_SIZES.includes(Number(filters.limit) as 25) ? Number(filters.limit) : 25;
+
+  // Typing searches after a short pause (not one request per key).
+  const [searchInput, setSearchInput] = useState(search);
+  const debouncedSearch = useDebouncedValue(searchInput, 350);
+  useEffect(() => {
+    if (debouncedSearch !== search) setFilter({ search: debouncedSearch });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [debouncedSearch]);
+  useEffect(() => {
+    setSearchInput(search); // "Reset all" / a chip removal clears the box too
+  }, [search]);
 
   // Mark Paid Modal
   const [payRecord, setPayRecord] = useState<CarrierCostRow | null>(null);
@@ -38,17 +50,23 @@ export function CarrierCostsPage() {
   const [notes, setNotes] = useState('');
   const [actionError, setActionError] = useState<string | null>(null);
 
-  const { data, isLoading, error } = useQuery({ placeholderData: keepPreviousData,
-    queryKey: ['finance', 'carrier-costs', { search, providerCode, paidStatus, page }],
+  const { data, isLoading, isFetching, error } = useQuery({ placeholderData: keepPreviousData,
+    queryKey: ['finance', 'carrier-costs', { search, providerCode, paidStatus, page, limit }],
     queryFn: () =>
       FinanceApi.listCarrierCosts({
         search: search || undefined,
         providerCode: providerCode || undefined,
         paidStatus,
         page,
-        limit: 25,
+        limit,
       }),
   });
+
+  // The provider list stays while a new page loads (it does not depend on the filters).
+  const lastProviders = useRef<NonNullable<typeof data>['providers']>(undefined);
+  if (data?.providers) lastProviders.current = data.providers;
+  const providers = providerOptions(lastProviders.current, providerCode);
+  const providerLabel = providers.find((o) => o.value.toUpperCase() === providerCode.toUpperCase())?.label ?? providerCode;
 
   const markPaidMut = useMutation({
     mutationFn: ({ id, ref, notes }: { id: string; ref?: string; notes?: string }) =>
@@ -65,6 +83,46 @@ export function CarrierCostsPage() {
     },
   });
 
+  const chips: FilterChip[] = [
+    ...(search ? [{ key: 'search', label: tr('Search', 'بحث'), value: search, onRemove: () => setFilter({ search: '' }) }] : []),
+    ...(providerCode ? [{ key: 'provider', label: tr('Provider', 'المزود'), value: providerLabel, onRemove: () => setFilter({ providerCode: '' }) }] : []),
+    ...(paidStatus !== 'all'
+      ? [{ key: 'paid', label: tr('Payment', 'الدفع'), value: paidStatusLabel(paidStatus, ar), onRemove: () => setFilter({ paidStatus: 'all' }) }]
+      : []),
+  ];
+  const total = data?.total ?? 0;
+  const items = data?.items ?? [];
+  const openPay = (row: CarrierCostRow) => {
+    setActionError(null);
+    setReference('');
+    setPayRecord(row);
+  };
+  const costCell = (row: CarrierCostRow) =>
+    // Owner rule 2026-12-12: in the carrier's own currency (it said "$425" for a 425 SYP fee).
+    row.shippingCost ? feeText(row.shippingCost, row.currency) : tr('Pending quote', 'بانتظار التسعير');
+  const orderLine = (row: CarrierCostRow) =>
+    // Owner 2026-12-16: name the OMS order (OMS-2026-…); a direct outbound order keeps its own number.
+    row.omsOrderNumber
+      ? <>{tr('Order:', 'الطلب:')} {row.omsOrderNumber}</>
+      : <>{tr('Outbound:', 'الصادر:')} {row.outboundOrderNumber ?? row.outboundOrderId.slice(0, 8)}</>;
+  const paidCell = (row: CarrierCostRow) =>
+    row.costPaidAt ? (
+      <span className="inline-flex flex-col items-center">
+        <Badge tone="success">{tr('Paid', 'مدفوع')}</Badge>
+        <span className="text-[10px] text-text-muted">{new Date(row.costPaidAt).toLocaleDateString()}</span>
+      </span>
+    ) : (
+      <Badge tone="warning">{tr('Unpaid', 'غير مدفوع')}</Badge>
+    );
+  const actionCell = (row: CarrierCostRow) =>
+    !row.costPaidAt ? (
+      <Button size="sm" variant="secondary" onClick={() => openPay(row)}>
+        {tr('Mark Paid', 'تسجيل كمدفوع')}
+      </Button>
+    ) : (
+      <span className="font-mono text-xs text-text-muted">{row.costPaidReference ?? tr('✓ Settled', '✓ مسوّى')}</span>
+    );
+
   return (
     <AdminListPageShell
       icon="Orders"
@@ -79,61 +137,53 @@ export function CarrierCostsPage() {
         <strong>{tr('Confidential:', 'سري:')}</strong> {tr('Carrier shipping costs and provider margins are internal to EMDAD and are never exposed to clients.', 'تكاليف الشحن وهوامش المزودين داخلية لدى إمداد ولا تُعرض للعملاء أبداً.')}
       </Alert>
 
-      {/* Filters */}
-      <Card padding="md" className="mb-4">
-        <div className="grid gap-3 sm:grid-cols-4">
-          <div>
-            <label className="mb-1 block text-xs font-semibold text-text-muted">{tr('Search', 'بحث')}</label>
-            <Input
-              placeholder={tr('Search AWB, order #, tracking...', 'ابحث برقم البوليصة أو الطلب أو التتبع...')}
-              value={search}
-              onChange={(e) => {
-                setSearch(e.target.value);
-              }}
-            />
-          </div>
-
-          <div>
-            <label className="mb-1 block text-xs font-semibold text-text-muted">{tr('Provider', 'المزود')}</label>
-            <select
-              value={providerCode}
-              onChange={(e) => {
-                setProviderCode(e.target.value);
-              }}
-              className="ed-select w-full"
-            >
-              <option value="">{tr('All Providers', 'كل المزودين')}</option>
-              <option value="babel_express">Babel Express</option>
-              <option value="sila_sy">Sila</option>
-              <option value="sena_express">Sena Express</option>
-            </select>
-          </div>
-
-          <div>
-            <label className="mb-1 block text-xs font-semibold text-text-muted">{tr('Payment Status', 'حالة الدفع')}</label>
-            <select
-              value={paidStatus}
-              onChange={(e) => {
-                setPaidStatus(e.target.value as 'all' | 'paid' | 'unpaid');
-              }}
-              className="ed-select w-full"
-            >
-              <option value="all">{tr('All', 'الكل')}</option>
-              <option value="unpaid">{tr('Unpaid', 'غير مدفوع')}</option>
-              <option value="paid">{tr('Paid', 'مدفوع')}</option>
-            </select>
-          </div>
-
-          <div className="flex items-end justify-end gap-3">
-            <Button variant="secondary" size="sm" data-testid="reset-filters" onClick={reset}>
-              {tr('Reset filters', 'إعادة ضبط المرشحات')}
-            </Button>
-            <span className="text-xs text-text-muted">
-              {tr('Total:', 'الإجمالي:')} {data?.total ?? 0} {tr('shipments', 'شحنة')}
-            </span>
-          </div>
-        </div>
-      </Card>
+      {/* Owner 2026-12-16: the same filter bar as the other lists (compact on a phone, filters apply on change). */}
+      <div className="mb-4" data-testid="carrier-costs-filters">
+        <FilterBar
+          search={{
+            value: searchInput,
+            onChange: setSearchInput,
+            placeholder: tr('Search AWB, order #, tracking, client', 'ابحث برقم البوليصة أو الطلب أو التتبع أو العميل'),
+            label: tr('Search', 'بحث'),
+          }}
+          quick={
+            <>
+              <Select
+                aria-label={tr('Provider', 'المزود')}
+                data-testid="carrier-costs-provider"
+                value={providerCode}
+                onChange={(e) => setFilter({ providerCode: e.target.value })}
+              >
+                <option value="">{tr('Provider: all', 'المزود: الكل')}</option>
+                {providers.map((o) => (
+                  <option key={o.value} value={o.value}>{o.label}</option>
+                ))}
+              </Select>
+              <Select
+                aria-label={tr('Payment status', 'حالة الدفع')}
+                data-testid="carrier-costs-paid"
+                value={paidStatus}
+                onChange={(e) => setFilter({ paidStatus: e.target.value as 'all' | 'paid' | 'unpaid' })}
+              >
+                {(['all', 'unpaid', 'paid'] as const).map((v) => (
+                  <option key={v} value={v}>
+                    {(v === 'all' ? tr('Payment: ', 'الدفع: ') : '') + paidStatusLabel(v, ar, data?.counts)}
+                  </option>
+                ))}
+              </Select>
+            </>
+          }
+          chips={chips}
+          resetLabel={tr('Reset all', 'إعادة تعيين الكل')}
+          onResetAll={() => {
+            setSearchInput('');
+            reset();
+          }}
+          resetTestId="reset-filters"
+          resultCount={tr(`${total.toLocaleString('en-US')} shipments`, `${total.toLocaleString('en-US')} شحنة`)}
+          removeLabel={(label) => tr(`Remove ${label} filter`, `إزالة فلتر ${label}`)}
+        />
+      </div>
 
       {error ? (
         <Alert variant="error" className="mb-4">
@@ -141,97 +191,113 @@ export function CarrierCostsPage() {
         </Alert>
       ) : null}
 
-      <Card padding="none" className="overflow-hidden">
-        <div className="overflow-x-auto">
-          <table className="ed-table ed-table-legacy">
-            <thead>
-              <tr>
-                <th>{tr('Carrier / Provider', 'شركة الشحن / المزود')}</th>
-                <th>{tr('Shipment / AWB', 'الشحنة / البوليصة')}</th>
-                <th>{tr('Client', 'العميل')}</th>
-                <th className="ed-right ed-num">{tr('Carrier Cost', 'تكلفة الشحن')}</th>
-                <th>{tr('Cost Source', 'مصدر التكلفة')}</th>
-                <th className="text-center">{tr('Paid Status', 'حالة الدفع')}</th>
-                <th className="ed-right ed-num">{tr('Actions', 'الإجراءات')}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {isLoading ? (
-                <tr>
-                  <td colSpan={7} className="p-8 text-center">
-                    <Skeleton className="h-6 w-full" />
-                  </td>
-                </tr>
-              ) : (data?.items ?? []).length === 0 ? (
-                <tr>
-                  <td colSpan={7} className="p-8 text-center text-text-muted">
-                    {tr('No carrier shipments found.', 'لا توجد شحنات.')}
-                  </td>
-                </tr>
-              ) : (
-                data!.items.map((row) => (
-                  <tr key={row.id}>
-                    <td>
+      <Card padding="none" className="overflow-hidden" aria-busy={isFetching}>
+        {isLoading ? (
+          <div className="p-6"><Skeleton className="h-6 w-full" /></div>
+        ) : items.length === 0 ? (
+          <div className="p-8 text-center text-text-muted" data-testid="carrier-costs-empty">
+            {paidStatus === 'paid' && (data?.counts?.paid ?? 0) === 0
+              ? tr('No carrier cost has been marked paid yet.', 'لم يُسجَّل دفع أي تكلفة شحن بعد.')
+              : tr('No carrier shipments match these filters.', 'لا توجد شحنات تطابق هذه الفلاتر.')}
+          </div>
+        ) : (
+          <>
+            {/* Phone: one card per shipment (owner 2026-12-16: clients use the system mostly on a phone). */}
+            <ul className="divide-y divide-border-subtle md:hidden" data-testid="carrier-costs-cards">
+              {items.map((row) => (
+                <li key={row.id} className="space-y-2 p-3">
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0">
                       <div className="font-semibold text-text-strong">{row.providerName}</div>
-                      <div className="font-mono text-xs text-text-muted">{row.providerCode}</div>
-                    </td>
-                    <td>
-                      <div className="font-mono text-xs font-semibold text-text-strong">
-                        {tr('AWB:', 'البوليصة:')} {row.externalAwb ?? row.trackingNumber ?? '—'}
-                      </div>
-                      <div className="text-xs text-text-muted">
-                        {/* Owner 2026-12-16: name the OMS order (OMS-2026-…); a direct outbound order keeps its own number. */}
-                        {row.omsOrderNumber
-                          ? <>{tr('Order:', 'الطلب:')} {row.omsOrderNumber}</>
-                          : <>{tr('Outbound:', 'الصادر:')} {row.outboundOrderNumber ?? row.outboundOrderId.slice(0, 8)}</>}
-                      </div>
-                    </td>
-                    <td className="text-xs">
-                      {row.clientName ?? '—'}
-                    </td>
-                    <td className="ed-right ed-num font-bold tabular-nums">
-                      {/* Owner rule 2026-12-12: in the carrier's own currency (it said "$425" for a 425 SYP fee). */}
-                      {row.shippingCost ? feeText(row.shippingCost, row.currency) : tr('Pending Quote', 'بانتظار التسعير')}
-                    </td>
-                    <td className="text-xs text-text-muted">
-                      {!row.shippingCostSource || row.shippingCostSource === 'api_estimate' ? tr('api_estimate', 'تقدير آلي') : row.shippingCostSource}
-                      {row.shippingCostEventAt ? (
-                        <div className="text-[10px]">{new Date(row.shippingCostEventAt).toLocaleDateString()}</div>
-                      ) : null}
-                    </td>
-                    <td className="text-center">
-                      {row.costPaidAt ? (
-                        <div>
-                          <Badge tone="success">{tr('Paid', 'مدفوع')}</Badge>
-                          <div className="text-[10px] text-text-muted">{new Date(row.costPaidAt).toLocaleDateString()}</div>
-                        </div>
-                      ) : (
-                        <Badge tone="warning">{tr('Unpaid', 'غير مدفوع')}</Badge>
-                      )}
-                    </td>
-                    <td className="ed-right ed-num">
-                      {!row.costPaidAt ? (
-                        <Button
-                          size="sm"
-                          variant="secondary"
-                          onClick={() => {
-                            setActionError(null);
-                            setReference('');
-                            setPayRecord(row);
-                          }}
-                        >
-                          {tr('Mark Paid', 'تسجيل كمدفوع')}
-                        </Button>
-                      ) : (
-                        <span className="font-mono text-xs text-text-muted">{row.costPaidReference ?? tr('✓ Settled', '✓ مسوّى')}</span>
-                      )}
-                    </td>
+                      <div className="text-xs text-text-muted">{orderLine(row)}</div>
+                    </div>
+                    <div className="shrink-0 text-end font-bold tabular-nums text-text-strong">{costCell(row)}</div>
+                  </div>
+                  <div className="break-all font-mono text-[11px] text-text-muted">
+                    {tr('AWB:', 'البوليصة:')} {row.externalAwb ?? row.trackingNumber ?? '—'}
+                  </div>
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <span className="text-text-muted">
+                      {row.clientName ?? '—'} · {costSourceLabel(row.shippingCostSource, ar)}
+                    </span>
+                    <span className="flex items-center gap-2">
+                      {paidCell(row)}
+                      {actionCell(row)}
+                    </span>
+                  </div>
+                </li>
+              ))}
+            </ul>
+
+            <div className="hidden overflow-x-auto md:block">
+              <table className="ed-table ed-table-legacy">
+                <thead>
+                  <tr>
+                    <th>{tr('Carrier / Provider', 'شركة الشحن / المزود')}</th>
+                    <th>{tr('Shipment / AWB', 'الشحنة / البوليصة')}</th>
+                    <th>{tr('Client', 'العميل')}</th>
+                    <th className="ed-right ed-num">{tr('Carrier Cost', 'تكلفة الشحن')}</th>
+                    <th>{tr('Cost Source', 'مصدر التكلفة')}</th>
+                    <th className="text-center">{tr('Paid Status', 'حالة الدفع')}</th>
+                    <th className="ed-right ed-num">{tr('Actions', 'الإجراءات')}</th>
                   </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
+                </thead>
+                <tbody>
+                  {items.map((row) => (
+                    <tr key={row.id}>
+                      <td>
+                        <div className="font-semibold text-text-strong">{row.providerName}</div>
+                        <div className="font-mono text-xs text-text-muted">{row.providerCode}</div>
+                      </td>
+                      <td>
+                        <div className="font-mono text-xs font-semibold text-text-strong">
+                          {tr('AWB:', 'البوليصة:')} {row.externalAwb ?? row.trackingNumber ?? '—'}
+                        </div>
+                        <div className="text-xs text-text-muted">{orderLine(row)}</div>
+                      </td>
+                      <td className="text-xs">{row.clientName ?? '—'}</td>
+                      <td className="ed-right ed-num font-bold tabular-nums">{costCell(row)}</td>
+                      <td className="text-xs text-text-muted">
+                        {costSourceLabel(row.shippingCostSource, ar)}
+                        {row.shippingCostEventAt ? (
+                          <div className="text-[10px]">{new Date(row.shippingCostEventAt).toLocaleDateString()}</div>
+                        ) : null}
+                      </td>
+                      <td className="text-center">{paidCell(row)}</td>
+                      <td className="ed-right ed-num">{actionCell(row)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </>
+        )}
+
+        {/* Owner 2026-12-16: every shipment can be reached (it showed the first 25 of 2,678 and stopped). */}
+        {total > 0 ? (
+          <div className="border-t border-border-subtle px-3 py-2" data-testid="carrier-costs-pagination">
+            <Pagination
+              page={page - 1}
+              pageSize={limit}
+              total={total}
+              loading={isFetching}
+              pageSizeOptions={[...CARRIER_COST_PAGE_SIZES]}
+              onPageChange={(p) => {
+                setPage(p + 1);
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }}
+              onPageSizeChange={(size) => setFilter({ limit: size })}
+              labels={{
+                rowsPerPage: tr('Rows per page', 'عدد الصفوف'),
+                rowsSuffix: tr('rows', 'صف'),
+                previous: tr('Previous', 'السابق'),
+                next: tr('Next', 'التالي'),
+                countTemplate: (from, to, n) =>
+                  tr(`${from}–${to} of ${n.toLocaleString('en-US')}`, `${from}–${to} من ${n.toLocaleString('en-US')}`),
+              }}
+            />
+          </div>
+        ) : null}
       </Card>
 
       {/* Mark Carrier Cost Paid Modal */}
