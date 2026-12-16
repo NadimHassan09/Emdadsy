@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 
-import { StatusCardNav, STATUS_CARD_TONES, type StatusCardItem } from '@ds';
+import { StatusCards, type StatusCardItem } from '@ds5';
 import { OmsApi, type OmsOrderListItem } from '../api/oms';
 import { OutboundApi, type BulkIdsResponse } from '../api/outbound';
 import { AdminListPageShell } from '../components/AdminListPageShell';
@@ -149,42 +149,12 @@ export function OmsBatchDetailPage() {
 
   const batchStatusItems: StatusCardItem[] = useMemo(
     () => [
-      {
-        value: '',
-        label: isArabic ? 'كل الطلبات' : 'All orders',
-        count: batchStatusTotals.all,
-        ...STATUS_CARD_TONES.slate,
-      },
-      {
-        value: 'pending',
-        label: isArabic ? 'قيد الموافقة' : 'Pending approval',
-        count: batchStatusTotals.pending,
-        ...STATUS_CARD_TONES.amber,
-      },
-      {
-        value: 'processing',
-        label: isArabic ? 'قيد التجهيز' : 'Processing',
-        count: batchStatusTotals.processing,
-        ...STATUS_CARD_TONES.cyan,
-      },
-      {
-        value: 'ready',
-        label: isArabic ? 'جاهز للشحن' : 'Ready to ship',
-        count: batchStatusTotals.ready,
-        ...STATUS_CARD_TONES.blue,
-      },
-      {
-        value: 'shipped',
-        label: isArabic ? 'تم الشحن والتسليم' : 'Shipped & Delivered',
-        count: batchStatusTotals.shipped,
-        ...STATUS_CARD_TONES.emerald,
-      },
-      {
-        value: 'issues',
-        label: isArabic ? 'المشكلات' : 'Issues',
-        count: batchStatusTotals.issues,
-        ...STATUS_CARD_TONES.rose,
-      },
+      { value: '', label: isArabic ? 'كل الطلبات' : 'All orders', count: batchStatusTotals.all, tone: 'neutral', icon: 'grid' },
+      { value: 'pending', label: isArabic ? 'قيد الموافقة' : 'Pending approval', count: batchStatusTotals.pending, tone: 'warning', icon: 'hourglass' },
+      { value: 'processing', label: isArabic ? 'قيد التجهيز' : 'Processing', count: batchStatusTotals.processing, tone: 'blue', icon: 'package-open' },
+      { value: 'ready', label: isArabic ? 'جاهز للشحن' : 'Ready to ship', count: batchStatusTotals.ready, tone: 'teal', icon: 'package-check' },
+      { value: 'shipped', label: isArabic ? 'تم الشحن والتسليم' : 'Shipped & Delivered', count: batchStatusTotals.shipped, tone: 'success', icon: 'truck' },
+      { value: 'issues', label: isArabic ? 'المشكلات' : 'Issues', count: batchStatusTotals.issues, tone: 'danger', icon: 'alert' },
     ],
     [batchStatusTotals, isArabic],
   );
@@ -987,7 +957,8 @@ export function OmsBatchDetailPage() {
           </div>
 
           <div className="mb-4">
-            <StatusCardNav
+            <StatusCards
+              label={isArabic ? 'حالات الطلبات' : 'Order statuses'}
               items={batchStatusItems}
               value={orderStatusFilter}
               onChange={(val) => setOrderStatusFilter(val)}

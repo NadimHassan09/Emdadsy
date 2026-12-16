@@ -2,7 +2,8 @@ import { useMemo, useState, type ReactElement } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 
-import { StatusBadge, Card, TableFooterPagination, Button, StatusCardNav, STATUS_CARD_TONES, type StatusCardItem } from '@ds';
+import { StatusBadge, Card, TableFooterPagination, Button } from '@ds';
+import { StatusCards, type StatusCardItem } from '@ds5';
 import {
   CHUNK_SIZE_STANDARD,
   useChunkedServerPagination,
@@ -84,31 +85,11 @@ export function InvoicesPage(): ReactElement {
 
   const statusItems: StatusCardItem[] = useMemo(
     () => [
-      {
-        value: '',
-        label: t('All statuses'),
-        count: statusCounts.all ?? invoicePagination.total,
-        ...STATUS_CARD_TONES.slate,
-      },
-      {
-        value: 'unpaid',
-        label: t('Pending'),
-        count: statusCounts.unpaid ?? 0,
-        ...STATUS_CARD_TONES.amber,
-      },
-      {
-        value: 'paid',
-        label: t('Paid'),
-        count: statusCounts.paid ?? 0,
-        ...STATUS_CARD_TONES.emerald,
-      },
+      { value: '', label: t('All statuses'), count: statusCounts.all ?? invoicePagination.total, tone: 'neutral', icon: 'grid' },
+      { value: 'unpaid', label: t('Pending'), count: statusCounts.unpaid ?? 0, tone: 'warning', icon: 'hourglass' },
+      { value: 'paid', label: t('Paid'), count: statusCounts.paid ?? 0, tone: 'success', icon: 'circle-check' },
       // FIN-0003: draft invoices are internal and never reach the client (no Draft card).
-      {
-        value: 'cancelled',
-        label: t('Cancelled'),
-        count: statusCounts.cancelled ?? 0,
-        ...STATUS_CARD_TONES.rose,
-      },
+      { value: 'cancelled', label: t('Cancelled'), count: statusCounts.cancelled ?? 0, tone: 'danger', icon: 'circle-x' },
     ],
     [statusCounts, invoicePagination.total, isArabic],
   );
@@ -135,7 +116,8 @@ export function InvoicesPage(): ReactElement {
   return (
     <div className="space-y-5 animate-enter">
       <div className="flex items-center justify-between flex-wrap gap-3">
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-3">
+
           <div>
             <h1 className="ed-page-title">{t('Invoices')}</h1>
             <p className="ed-page-sub">{t('Invoice history and payment status')}</p>
@@ -168,11 +150,14 @@ export function InvoicesPage(): ReactElement {
         </div>
       </div>
 
-      <StatusCardNav
-        items={statusItems}
-        value={statusFilter}
-        onChange={(val) => setStatusFilter(val)}
-      />
+      <div className="my-3">
+        <StatusCards
+          label={isArabic ? 'الحالات' : 'Statuses'}
+          items={statusItems}
+          value={statusFilter}
+          onChange={(val) => setStatusFilter(val)}
+        />
+      </div>
 
       <Card padding="none" className="overflow-hidden">
         <div className="overflow-x-auto">

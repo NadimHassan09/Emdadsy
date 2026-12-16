@@ -541,30 +541,68 @@ export function PillTabs({
 
 export type StatusCardItem = { value: string; label: ReactNode; count?: number | null; tone: Tone; icon: IconName; title?: string; /** A short figure under the label (an amount). */ sub?: ReactNode };
 
+/** From a million a count is shown short (2.5M); below it, exact. */
+const STATUS_COUNT_SHORT_FROM = 1_000_000;
+const shortCount = new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 1 });
+
 /**
  * The status strip of a list page: one colour-coded card per status with an icon, the count and the
  * label. Toggle buttons (aria-pressed); the pressed card is the active filter.
+ *
+ * Owner 2026-12-17 (direction B): a strip of counters is laid out as icon-led tiles (`data-layout="tiles"`):
+ * a large solid icon in the status colour, the number under it, the name under that; on a phone three a
+ * row with the first "all" card (value '' or 'all') as a wide summary card on top. The number is sized
+ * from the card's width by CSS (`--n` = its length), so it never leaves the card; from a million it is
+ * short (2.5M) with the exact number for screen readers and on hover. A strip of choices without counts
+ * (the shipping method) passes layout="cards" and keeps the plain card look.
  */
-export function StatusCards({ label, items, value, onChange }: { label: string; items: StatusCardItem[]; value: string; onChange: (value: string) => void }) {
+export function StatusCards({
+  label,
+  items,
+  value,
+  onChange,
+  layout = 'tiles',
+}: {
+  label: string;
+  items: StatusCardItem[];
+  value: string;
+  onChange: (value: string) => void;
+  /** 'tiles' (default): a strip of counters. 'cards': choices without counts (e.g. the shipping method). */
+  layout?: 'tiles' | 'cards';
+}) {
+  const tiles = layout === 'tiles';
   return (
-    <div className="ed-statcards" role="group" aria-label={label}>
-      {items.map((it) => {
-        const countText = it.count === undefined ? '\u00a0' : it.count === null ? '—' : it.count.toLocaleString('en-US');
-        // Owner 2026-12-16: a long count (11,157) is drawn smaller so the icon stays in the card.
-        const countSize = countText.length >= 8 ? 'sm' : countText.length >= 6 ? 'md' : undefined;
+    <div className="ed-statcards" role="group" aria-label={label} data-layout={tiles ? 'tiles' : undefined}>
+      {items.map((it, index) => {
+        const exact = typeof it.count === 'number' ? it.count.toLocaleString('en-US') : null;
+        const short = typeof it.count === 'number' && it.count >= STATUS_COUNT_SHORT_FROM ? shortCount.format(it.count) : null;
+        const countText = it.count === undefined ? ' ' : it.count === null ? '—' : (exact as string);
+        const shown = short ?? countText;
+        const summary = tiles && index === 0 && (it.value === '' || it.value === 'all');
         return (
         <button
           key={it.value || '__all'}
           type="button"
           className="ed-statcard"
           data-tone={it.tone}
-          data-count-size={countSize}
-          title={it.title}
+          data-summary={summary ? 'true' : undefined}
+          data-zero={tiles && it.count === 0 ? 'true' : undefined}
+          style={tiles ? ({ '--n': shown.length } as CSSProperties) : undefined}
+          title={it.title ?? (short ? (exact as string) : undefined)}
           aria-pressed={it.value === value}
           onClick={() => onChange(it.value)}
         >
           <span className="ed-statcard-top">
-            <span className="ed-statcard-count">{countText}</span>
+            <span className="ed-statcard-count">
+              {short ? (
+                <>
+                  <span aria-hidden="true">{short}</span>
+                  <span className="sr-only-ed">{exact}</span>
+                </>
+              ) : (
+                countText
+              )}
+            </span>
             <span className="ed-statcard-icon">
               <Icon name={it.icon} />
             </span>
