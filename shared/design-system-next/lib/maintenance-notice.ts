@@ -23,6 +23,9 @@ export type MaintenancePhase = 'none' | 'scheduled' | 'closing' | 'closed';
 export const MAINTENANCE_CLOSING_SECONDS = 60;
 const POLL_IDLE_MS = 60_000;
 const POLL_ACTIVE_MS = 15_000;
+/** In the last minute before closing (and after the time is up) the notice is read every 3 s, so an open
+ * page switches to the update screen within seconds of the site closing. */
+const POLL_CLOSING_MS = 3_000;
 const NONE: MaintenanceNotice = { state: 'none' };
 
 /** Anything that is not a valid notice (no file, the app page, bad JSON) means no update. */
@@ -72,6 +75,9 @@ export function formatCountdown(totalSeconds: number): string {
  * Reads the notice: every minute normally, every 15 seconds while an update is announced or running,
  * and again whenever the tab comes back to the front. `finished` turns on when the notice goes back to
  * none after this page saw the site close (it now runs old code: offer a reload).
+ * `closedWhileOpen` (owner 2026-12-16) turns on when the site closes while this page is open: the page must
+ * go to the update screen instead of letting the person keep working in an app whose saves now fail. A page
+ * that was LOADED while the site was closed came in through the private review link: it is left alone.
  */
 export function useMaintenanceNotice(url = '/maintenance.json') {
   const [notice, setNotice] = useState<MaintenanceNotice>(NONE);
@@ -81,6 +87,9 @@ export function useMaintenanceNotice(url = '/maintenance.json') {
   const sawUpdate = useRef(false);
   const lastRequest = useRef(0);
   const lastStartsAt = useRef<number | null>(null);
+  const firstRead = useRef(true);
+  const loadedWhileOpen = useRef(false);
+  const [closedWhileOpen, setClosedWhileOpen] = useState(false);
 
   const load = useCallback(async () => {
     const request = ++lastRequest.current;
@@ -97,6 +106,11 @@ export function useMaintenanceNotice(url = '/maintenance.json') {
       return; // offline or blocked: keep what we know
     }
     const serverNow = Date.now() + offsetMs.current;
+    if (firstRead.current) {
+      firstRead.current = false;
+      loadedWhileOpen.current = next.state !== 'closed';
+    }
+    if (next.state === 'closed' && loadedWhileOpen.current) setClosedWhileOpen(true);
     if (next.state === 'closed' || (next.state === 'scheduled' && next.startsAt <= serverNow)) {
       sawUpdate.current = true;
       setFinished(false);
@@ -115,12 +129,16 @@ export function useMaintenanceNotice(url = '/maintenance.json') {
     setNow(Date.now());
   }, [url]);
 
-  // Poll, faster while something is announced.
+  // Poll, faster while something is announced, fastest around the moment of closing.
+  const toClosingMs = notice.state === 'scheduled' ? notice.startsAt - (now + offsetMs.current) : Infinity;
+  // Up to 30 min after the announced time (the publish may wait for a backup before closing); a countdown
+  // left behind longer than that is not polled fast.
+  const nearClosing = toClosingMs <= MAINTENANCE_CLOSING_SECONDS * 1000 && toClosingMs > -30 * 60_000;
+  const pollMs = notice.state === 'none' ? POLL_IDLE_MS : nearClosing ? POLL_CLOSING_MS : POLL_ACTIVE_MS;
   useEffect(() => {
-    const ms = notice.state === 'none' ? POLL_IDLE_MS : POLL_ACTIVE_MS;
-    const id = window.setInterval(() => void load(), ms);
+    const id = window.setInterval(() => void load(), pollMs);
     return () => window.clearInterval(id);
-  }, [load, notice.state]);
+  }, [load, pollMs]);
 
   // First read, and a fresh one when the tab is back in front.
   useEffect(() => {
@@ -145,5 +163,5 @@ export function useMaintenanceNotice(url = '/maintenance.json') {
 
   const dismissFinished = useCallback(() => setFinished(false), []);
 
-  return { notice, finished, serverNow: now + offsetMs.current, dismissFinished };
+  return { notice, finished, closedWhileOpen, serverNow: now + offsetMs.current, dismissFinished };
 }
