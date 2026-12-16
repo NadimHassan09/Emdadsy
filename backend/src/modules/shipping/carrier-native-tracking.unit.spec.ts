@@ -372,11 +372,10 @@ describe('Carrier-Native Statuses & Tracking Timeline (14 Core Requirements)', (
       providerName: 'Babel Express',
     });
 
-    expect(result.events).toHaveLength(2);
+    // Owner 2026-12-16: an internal row with no EMDAD step ("Shipment update") is no longer shown.
+    expect(result.events).toHaveLength(1);
     expect(result.events[0].source).toBe('carrier');
     expect(result.events[0].title).toBe('خروج للتسليم');
-    expect(result.events[1].source).toBe('emdad');
-    expect(result.events[1].title).toBe('تخصيص المخزون وتجهيز الطلب في المستودع');
   });
 
   // Requirement 10: A carrier's original description remains unchanged after internal status normalization

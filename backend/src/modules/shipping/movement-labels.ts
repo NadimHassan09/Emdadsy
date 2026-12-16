@@ -257,6 +257,9 @@ const BABEL_TEXT_RULES: Array<{ code: BabelCode; phrases: string[] }> = [
 /** A DeliveryContact that failed or postponed is not the approved "agreed on a time" label. */
 const CONTACT_FAILURE_PHRASES = ['لم يتم الرد', 'فشل', 'غير متاح', 'تاجيل', 'مغلق', 'لا يرد', 'تعذر'];
 
+/** Phrases of CONTACT_FAILURE_PHRASES that mean the delivery itself failed (not only the call). */
+const CONTACT_FAILED_DELIVERY_PHRASES = ['فشل', 'تعذر'];
+
 /** The phrase of CONTACT_FAILURE_PHRASES that means "postponed" (M1-03: a reset, not a failure). */
 const POSTPONED_CONTACT_PHRASE = 'تاجيل';
 
@@ -350,7 +353,9 @@ export function movementLabel(
       // D-141: a postponed contact is the owner's "postponed" step (it may repeat, like the staff one).
       if (normalizedText.includes(POSTPONED_CONTACT_PHRASE)) return staffMovementLabel('delivery_postponed')!;
       // A contact that failed or has no usable answer is not "agreed on a time".
-      if (CONTACT_FAILURE_PHRASES.some((p) => normalizedText.includes(p))) return UNKNOWN_MOVEMENT_LABEL;
+      // Owner 2026-12-16: no "Shipment update" any more; a failed contact is the matching EMDAD step.
+      if (CONTACT_FAILED_DELIVERY_PHRASES.some((p) => normalizedText.includes(p))) return genericLabel('delivery_failed');
+      if (CONTACT_FAILURE_PHRASES.some((p) => normalizedText.includes(p))) return staffMovementLabel('contacted_no_answer')!;
       return BABEL_APPROVED.DeliveryContact;
     }
     if (code) return BABEL_APPROVED[code];

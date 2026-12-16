@@ -5,6 +5,7 @@ import type { UnifiedShipmentMovementEvent } from './shipping-provider.interface
 import { journeyAcceptance } from './movement-sequence';
 import {
   STAFF_ENTRY_EVENT_TYPE,
+  UNKNOWN_MOVEMENT_LABEL,
   labelForStoredRow,
   movementLabel,
   resolveArrivalLabels,
@@ -204,7 +205,9 @@ export function mergeStoredRows(
     }
   }
   merged.sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime());
-  return withArrivalStages(merged);
+  // Owner 2026-12-16: "Shipment update" (a carrier event with no EMDAD meaning) confused clients and the
+  // owner, so it is not shown in either portal. The stored row is kept.
+  return withArrivalStages(merged).filter((e) => e.labelKey !== UNKNOWN_MOVEMENT_LABEL.key);
 }
 
 /**
@@ -241,6 +244,13 @@ export function withArrivalStages(events: UnifiedShipmentMovementEvent[]): Unifi
  * comment, a location (it can name a hub), a carrier code or a recorded-only entry (D-127.5).
  * `title` stays (it now holds the label) so the response shape is backward compatible.
  */
+/** A step key without any carrier name: `babel_en_route` -> `en_route`, `generic_in_transit` -> `in_transit`. */
+export function clientStyleKey(labelKey: string | null | undefined): string | null {
+  const key = (labelKey ?? '').trim().replace(/^(babel|generic)_/, '');
+  if (!key || /babel|fatih|sila|sena/i.test(key)) return null;
+  return key;
+}
+
 export function toClientMovementEvent(event: UnifiedShipmentMovementEvent): UnifiedShipmentMovementEvent {
   const ar = event.labelAr || event.title;
   return {
@@ -248,7 +258,9 @@ export function toClientMovementEvent(event: UnifiedShipmentMovementEvent): Unif
     title: ar,
     labelAr: ar,
     labelEn: event.labelEn || ar,
-    // D-141: the internal step key is not sent (some keys carry the carrier's name, e.g. babel_en_route).
+    // D-141: the internal step key is not sent (some keys carry the carrier's name, e.g. babel_en_route);
+    // the client gets the same step without the carrier prefix, for its icon (owner 2026-12-16).
+    styleKey: clientStyleKey(event.labelKey),
     color: event.color,
     source: event.source,
     location: null,

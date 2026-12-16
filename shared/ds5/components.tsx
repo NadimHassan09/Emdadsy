@@ -519,18 +519,23 @@ export type StatusCardItem = { value: string; label: ReactNode; count?: number |
 export function StatusCards({ label, items, value, onChange }: { label: string; items: StatusCardItem[]; value: string; onChange: (value: string) => void }) {
   return (
     <div className="ed-statcards" role="group" aria-label={label}>
-      {items.map((it) => (
+      {items.map((it) => {
+        const countText = it.count === undefined ? '\u00a0' : it.count === null ? '—' : it.count.toLocaleString('en-US');
+        // Owner 2026-12-16: a long count (11,157) is drawn smaller so the icon stays in the card.
+        const countSize = countText.length >= 8 ? 'sm' : countText.length >= 6 ? 'md' : undefined;
+        return (
         <button
           key={it.value || '__all'}
           type="button"
           className="ed-statcard"
           data-tone={it.tone}
+          data-count-size={countSize}
           title={it.title}
           aria-pressed={it.value === value}
           onClick={() => onChange(it.value)}
         >
           <span className="ed-statcard-top">
-            <span className="ed-statcard-count">{it.count === undefined ? '\u00a0' : it.count === null ? '—' : it.count.toLocaleString('en-US')}</span>
+            <span className="ed-statcard-count">{countText}</span>
             <span className="ed-statcard-icon">
               <Icon name={it.icon} />
             </span>
@@ -538,7 +543,8 @@ export function StatusCards({ label, items, value, onChange }: { label: string; 
           <span className="ed-statcard-label">{it.label}</span>
           {it.sub != null ? <span className="ed-statcard-sub ed-num">{it.sub}</span> : null}
         </button>
-      ))}
+        );
+      })}
     </div>
   );
 }

@@ -216,6 +216,8 @@ export type UnifiedShipmentMovementEvent = {
   labelEn?: string;
   /** True when the label is the generic fallback of a status (not a carrier-specific approved row). */
   labelGeneric?: boolean;
+  /** Client portal only: the step key without a carrier prefix (for its icon). */
+  styleKey?: string | null;
   /** D-141: the staff account that added a staff entry (admin portal only; stripped for clients). */
   actorName?: string | null;
   /** Where the entry came from: the carrier, a staff member, or the store-only catch-up sync. */
