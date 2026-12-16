@@ -380,6 +380,14 @@ export class OmsController {
     res.end(result.buffer);
   }
 
+  /** Client 2026-12-16: which orders can print a waybill now (no PDF made); checked every few seconds. */
+  @Post('orders/waybills/readiness')
+  @Throttle({ default: { limit: 60, ttl: 60_000 } })
+  @Header('Cache-Control', 'no-store')
+  async waybillReadiness(@CurrentUser() user: AuthPrincipal, @Body() dto: ExportWaybillsDto) {
+    return { items: await this.waybillService.waybillReadiness(dto.orderIds, user) };
+  }
+
   @Post('orders/instructions/pdf')
   @Throttle({ default: { limit: 10, ttl: 60_000 } })
   @Header('Cache-Control', 'no-store')

@@ -40,6 +40,14 @@ describe('Steady read — a code counts only once it is held, not when the phone
     expect(SCAN_PACE.sameCodeBlockMs).toBe(1500);
   });
 
+  it('ST1b (owner 2026-12-16, "the delay is too much"): green is a short flash, amber about a second, red still waits', () => {
+    expect(SCAN_PACE.showMs.ok).toBeLessThanOrEqual(600);
+    expect(SCAN_PACE.showMs.ok).toBeGreaterThanOrEqual(400); // still long enough to see the order number
+    expect(SCAN_PACE.showMs.warning).toBeLessThanOrEqual(1100);
+    expect(SCAN_PACE.showMs.warning).toBeGreaterThan(SCAN_PACE.showMs.ok);
+    expect(SCAN_PACE.errorTapGuardMs).toBe(800);
+  });
+
   it('ST2: a waybill seen in one frame only (phone swept past it) is never recorded', () => {
     expect(run([[centre('OMS-1')], [], [], [], [], [], [], [], [], []]).reported).toEqual([]);
   });

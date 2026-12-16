@@ -32,6 +32,7 @@ import { isOmsAdminCancellableStatus } from '../lib/oms-order-cancel';
 import { RecordFailedAttemptModal } from '../components/oms/RecordFailedAttemptModal';
 import { canRecordFailedAttempt } from '../lib/oms-failed-attempt';
 import { omsOperationalStageLabel, orderOperationalStage, orderMainStatus } from '../lib/oms-operational-stage';
+import { canCompleteDispatch } from '../lib/oms-shipping-actions';
 import { useBulkShippingWindowOrders } from '../lib/bulk-shipping-eligibility';
 import {
   carrierSypUnit,
@@ -353,12 +354,8 @@ export function OmsBatchDetailPage() {
       show: inShippingStage && assigned > 0,
     };
   }, [orders, isArabic, inShippingStage, managedFx]);
-  const dispatch = scoped.filter(
-    (order) =>
-      order.status === 'ready_to_ship' ||
-      order.linkedOutboundOrder?.status === 'ready_to_ship' ||
-      order.linkedOutboundOrder?.status === 'packed',
-  );
+  // Client 2026-12-16: only orders whose shipping is confirmed; the server refuses any other step.
+  const dispatch = scoped.filter(canCompleteDispatch);
   // M1-01 (D-127): legacy shipped / failed_delivery rows are Out for delivery too.
   const delivery = scoped.filter((order) => canRecordFailedAttempt(order.status));
   const pendingReceipts = scoped.filter((order) => order.status === 'return_pending_receipt');

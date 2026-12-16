@@ -77,6 +77,7 @@ import {
   waybillCutWarning,
   waybillDownloadMessage,
 } from '../lib/oms-waybill-selection';
+import { canCompleteDispatch, shippingStep } from '../lib/oms-shipping-actions';
 import { isOmsAdminCancellableStatus, isOmsAdminSingleCancellableStatus } from '../lib/oms-order-cancel';
 import { CancelOrderModal } from '../components/oms/CancelOrderModal';
 import { RecordFailedAttemptModal } from '../components/oms/RecordFailedAttemptModal';
@@ -730,10 +731,7 @@ export function OmsOrdersListPage() {
   const shippingDetailsEligibleOrders = useMemo(
     () =>
       selectedOrders.filter((o) => {
-        return (
-          (o.status === 'ready_to_ship' || orderMainStatus(o) === 'ready_to_ship') &&
-          orderOperationalStage(o) === 'shipping_details'
-        );
+        return shippingStep(o) === 'shipping' && orderOperationalStage(o) === 'shipping_details';
       }),
     [selectedOrders],
   );
@@ -749,22 +747,16 @@ export function OmsOrdersListPage() {
   const shippingConfirmEligibleOrders = useMemo(
     () =>
       selectedOrders.filter((o) => {
-        return (
-          (o.status === 'ready_to_ship' || orderMainStatus(o) === 'ready_to_ship') &&
-          orderOperationalStage(o) === 'shipping_confirmation'
-        );
+        // Client 2026-12-16: a confirmed order (warehouse order ready_to_ship) still has its tracking
+        // number, so the stage alone kept offering Confirm again; the step decides.
+        return shippingStep(o) === 'shipping' && orderOperationalStage(o) === 'shipping_confirmation';
       }),
     [selectedOrders],
   );
 
+  // Only orders whose shipping is confirmed; the server refuses dispatch from any other step.
   const dispatchEligibleOrders = useMemo(
-    () =>
-      selectedOrders.filter(
-        (o) =>
-          o.status === 'ready_to_ship' ||
-          o.linkedOutboundOrder?.status === 'ready_to_ship' ||
-          o.linkedOutboundOrder?.status === 'packed',
-      ),
+    () => selectedOrders.filter(canCompleteDispatch),
     [selectedOrders],
   );
 
@@ -1639,7 +1631,7 @@ export function OmsOrdersListPage() {
     }
 
     // 4. Ready to ship: Mark Dispatch Complete
-    if (row.status === 'ready_to_ship' && outboundId) {
+    if (canCompleteDispatch(row) && outboundId) {
       actionItems.push({
         key: 'completeDispatch',
         icon: 'send',

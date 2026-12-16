@@ -963,6 +963,66 @@ ${labels.map((l) => `<section class="label ${l.singleSku ? 'lbl-one' : 'lbl-many
     return result;
   }
 
+  /**
+   * Client 2026-12-16: which of these orders can print a waybill now, without making a PDF. A
+   * carrier waybill waits for the carrier's tracking number (Sila sends it a minute or two after the
+   * shipment), and the app checks again every few seconds. Same company scope, same active shipment
+   * and same rule (`waybillEligibility`) as the PDF, so the two never disagree; in the order asked,
+   * each order once, at most as many as one PDF holds.
+   */
+  async waybillReadiness(
+    orderIds: string[],
+    user: AuthPrincipal,
+  ): Promise<Array<{ orderId: string; orderNumber: string; printable: boolean; reason: WaybillSkipReason | null }>> {
+    const unique = [...new Set(orderIds.map((id) => id.trim()).filter(Boolean))].slice(
+      0,
+      OmsWaybillService.MAX_LABEL_ORDERS,
+    );
+    if (unique.length === 0) return [];
+    const orders = (await this.prisma.omsOrder.findMany({
+      where: {
+        id: { in: unique },
+        ...(user.companyId ? { companyId: user.companyId } : {}),
+      },
+      select: {
+        id: true,
+        orderNumber: true,
+        status: true,
+        shippingMethod: true,
+        outboundOrderId: true,
+        outboundOrder: {
+          select: {
+            status: true,
+            shippingMethod: true,
+            carrierShipments: {
+              where: ACTIVE_CARRIER_SHIPMENT_WHERE,
+              orderBy: { createdAt: 'desc' },
+              take: 1,
+              include: { provider: true },
+            },
+          },
+        },
+      },
+    })) as any[];
+    const byId = new Map<string, any>(orders.map((order) => [order.id, order]));
+    const result: Array<{ orderId: string; orderNumber: string; printable: boolean; reason: WaybillSkipReason | null }> = [];
+    for (const id of unique) {
+      const order = byId.get(id);
+      if (!order) continue;
+      // The same active shipment the PDF loader picks (loadWaybillDataBatch).
+      const shipment = order.outboundOrderId ? (order.outboundOrder?.carrierShipments?.[0] ?? null) : null;
+      const waybill = waybillEligibility({
+        status: order.status,
+        outboundStatus: order.outboundOrder?.status,
+        shippingMethod: order.shippingMethod,
+        outboundShippingMethod: order.outboundOrder?.shippingMethod,
+        activeShipment: shipment,
+      });
+      result.push({ orderId: order.id, orderNumber: order.orderNumber, printable: waybill.printable, reason: waybill.reason });
+    }
+    return result;
+  }
+
   /** A Babel/Sena order is one label per part; every other order is one label. */
   private labelDataPages(data: OmsWaybillData): OmsWaybillData[] {
     if (!data.partBarcodes || data.partBarcodes.length === 0) return [data];

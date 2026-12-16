@@ -32,6 +32,9 @@ export const ADMIN_MODULE_QUERY_KEYS: Record<AdminAppModuleId, readonly QueryKey
     ['oms-cancel-revert-preview'],
     ['oms-delete-check'],
     ['oms-waybill'],
+    // Client 2026-12-16: the carrier webhook that brings the tracking number (Sila) is an order
+    // event, so the waybill dialog updates at once; its own 10 s check stays as a fallback.
+    ['oms-waybill-readiness'],
     ['oms-return'],
     ['m7-restore-locations'],
     ['m1-05-return-receipt'],

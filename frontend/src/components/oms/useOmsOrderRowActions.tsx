@@ -19,6 +19,7 @@ import { DeleteOrderPermanentlyModal } from './DeleteOrderPermanentlyModal';
 import { canPrintWaybill } from '../../lib/oms-waybill-selection';
 import { mapOmsCommercialDisplayStatus } from '../../lib/oms-commercial-status';
 import { orderOperationalStage } from '../../lib/oms-operational-stage';
+import { canCompleteDispatch, shippingStep } from '../../lib/oms-shipping-actions';
 import { OmsOrderFormModal } from './OmsOrderFormModal';
 import { OmsSingleShippingModal } from './OmsSingleShippingModal';
 import { OmsWaybillModal } from './OmsWaybillModal';
@@ -233,7 +234,9 @@ export function useOmsOrderRowActions({
 
     if (row.status === 'ready_to_ship') {
       const stage = orderOperationalStage(row);
-      if (stage === 'shipping_details') {
+      // Client 2026-12-16: one action per step, as the server accepts it (oms-shipping-actions.ts).
+      const onShipmentStep = shippingStep(row) === 'shipping';
+      if (onShipmentStep && stage === 'shipping_details') {
         items.push({
           key: 'completeShipping',
           label: isArabic ? 'إكمال تفاصيل الشحن' : 'Complete Shipping Details',
@@ -246,7 +249,7 @@ export function useOmsOrderRowActions({
           danger: true,
           onClick: () => setCancelShipmentOrder(row),
         });
-        if (outboundId) {
+        if (onShipmentStep && outboundId) {
           items.push({
             key: 'confirmShippingComplete',
             label: isArabic ? 'تأكيد اكتمال الشحن' : 'Confirm Shipping Complete',
@@ -254,7 +257,7 @@ export function useOmsOrderRowActions({
           });
         }
       }
-      if (outboundId) {
+      if (canCompleteDispatch(row) && outboundId) {
         items.push({
           key: 'completeDispatch',
           label: isArabic ? 'إكمال الإرسال والخروج للتسليم' : 'Mark Dispatch as Complete',
