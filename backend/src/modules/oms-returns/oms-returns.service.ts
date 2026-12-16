@@ -62,6 +62,7 @@ import {
   looksLikeUuid,
   resolveExpressReturnOrder,
 } from './express-return-resolve';
+import { returnScanRejectMessageAr } from './return-scan-reject-ar';
 import {
   aggregateNormalReturnRows,
   resolveProductOnOrderLines,
@@ -1021,9 +1022,7 @@ export class OmsReturnsService {
 
     // If no existing return, verify order eligibility
     if (!isOmsReturnEligibleStatus(matchedOrder.status)) {
-      throw new BadRequestException(
-        `لا يمكن إرجاع هذا الطلب لأن حالته الحالية (${matchedOrder.status}) غير مؤهلة للإرجاع. ${expressReturnStatusRejectReason(matchedOrder.status)}`,
-      );
+      throw new BadRequestException(returnScanRejectMessageAr(matchedOrder.status));
     }
 
     // Calculate returnable lines

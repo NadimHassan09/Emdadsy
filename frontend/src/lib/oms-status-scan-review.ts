@@ -59,8 +59,16 @@ export async function orderReviewLookup(
   if (!code) return { ok: false, message: t('The scanned code is empty.', 'الرمز فارغ.') };
   try {
     const { order, ambiguous } = await findOrder(code);
-    if (ambiguous) return { ok: false, message: t(`${code} matches more than one order.`, `الرمز ${code} يطابق أكثر من طلب.`) };
-    if (!order) return { ok: false, message: t(`No order found for ${code}.`, `لا يوجد طلب للرمز ${code}.`) };
+    if (ambiguous) {
+      return {
+        ok: false,
+        message: t(`${code} matches more than one order.`, `الرمز ${code} يطابق أكثر من طلب.`),
+        detail: t('This code matches more than one order.', 'هذا الرمز يطابق أكثر من طلب.'),
+      };
+    }
+    if (!order) {
+      return { ok: false, message: t(`No order found for ${code}.`, `لا يوجد طلب للرمز ${code}.`), detail: t('No order has this code.', 'لا يوجد طلب بهذا الرمز.') };
+    }
     const check = CHECKS[kind];
     const outboundStatus = order.linkedOutboundOrder?.status ?? null;
     let noChange: boolean;
