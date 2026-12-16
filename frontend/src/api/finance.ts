@@ -119,6 +119,9 @@ export type CarrierCostRow = {
   id: string;
   outboundOrderId: string;
   outboundOrderNumber?: string;
+  /** Owner 2026-12-16: the OMS order the shipment belongs to (null for a direct outbound order). */
+  omsOrderId?: string | null;
+  omsOrderNumber?: string | null;
   clientName?: string;
   providerCode: string;
   providerName: string;

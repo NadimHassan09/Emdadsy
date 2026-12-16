@@ -123,7 +123,8 @@ test.describe('M11 settlement pages (browser)', () => {
     await expect(page).toHaveURL(/\/oms\/cod\?status=pending/);
     // v5: the status filter select also has a (hidden) "Settled" option; check the card in the status strip.
     await expect(page.getByRole('group', { name: 'COD status' }).getByText('Settled', { exact: true })).toBeVisible();
-    await expect(page.getByTestId('cod-amounts-line')).toContainText('Invalid (not counted in totals)');
-    await expect(page.getByTestId('cod-amounts-line')).toContainText(/Valid COD total: \d+\.\d{2}/);
+    // D-140: the totals cover delivered orders only; Invalid COD is not on the page any more.
+    await expect(page.getByTestId('cod-amounts-line')).toContainText(/COD total \(delivered orders\): \d+\.\d{2}/);
+    await expect(page.getByTestId('cod-amounts-line')).not.toContainText('Invalid');
   });
 });

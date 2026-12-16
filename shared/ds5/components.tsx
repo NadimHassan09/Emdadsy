@@ -437,8 +437,8 @@ export function FilterBar({
         {chips.length ? (
           <div className="ed-chips">
             {chips.map((c) => (
-              <span key={c.key} className="ed-chip">
-                {c.label}: <b>{c.value}</b>
+              <span key={c.key} className="ed-chip" title={`${c.label}: ${c.value}`}>
+                <span className="ed-chip-text">{c.label}: <b>{c.value}</b></span>
                 <button type="button" className="ed-chip-x" aria-label={removeLabel(c.label)} onClick={c.onRemove}>
                   <Icon name="x" />
                 </button>

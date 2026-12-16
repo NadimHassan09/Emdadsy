@@ -31,6 +31,7 @@ export class FinancialCarrierCostsService {
               { externalAwb: { contains: params.search, mode: 'insensitive' } },
               { trackingNumber: { contains: params.search, mode: 'insensitive' } },
               { outboundOrder: { orderNumber: { contains: params.search, mode: 'insensitive' } } },
+              { outboundOrder: { omsOrder: { orderNumber: { contains: params.search, mode: 'insensitive' } } } },
             ],
           }
         : {}),
@@ -50,6 +51,8 @@ export class FinancialCarrierCostsService {
               orderNumber: true,
               companyId: true,
               company: { select: { id: true, name: true } },
+              // Owner 2026-12-16: the list names the OMS order (OMS-2026-…), not the outbound order.
+              omsOrder: { select: { id: true, orderNumber: true } },
             },
           },
           costChanges: {
@@ -75,6 +78,8 @@ export class FinancialCarrierCostsService {
       id: s.id,
       outboundOrderId: s.outboundOrderId,
       outboundOrderNumber: s.outboundOrder?.orderNumber,
+      omsOrderId: s.outboundOrder?.omsOrder?.id ?? null,
+      omsOrderNumber: s.outboundOrder?.omsOrder?.orderNumber ?? null,
       clientName: s.outboundOrder?.company?.name,
       providerCode: s.providerCode,
       providerName: s.provider?.name ?? s.providerCode,

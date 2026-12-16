@@ -34,7 +34,12 @@ test.describe('M1 COD staff rules (browser)', () => {
     await loginAdmin(page);
     await page.goto('/oms/cod');
 
-    const labels = ['Pending', 'Available', 'Paid out before settlements', 'Returned', 'Invalidated (delivery reverted)'];
+    // D-140 (owner 2026-12-16): the page lists only Delivered orders, so there is no Returned or Invalid card.
+    const strip = page.getByRole('group', { name: 'COD status' });
+    await expect(strip.getByText('Pending', { exact: true })).toBeVisible();
+    await expect(strip.getByText('Returned', { exact: true })).toHaveCount(0);
+    await expect(strip.getByText('Invalidated (delivery reverted)', { exact: true })).toHaveCount(0);
+    const labels = ['Pending', 'Available', 'Paid out before settlements', 'Settled'];
     const all = await cardCount(page, 'All statuses');
     let sum = 0;
     for (const l of labels) sum += await cardCount(page, l);

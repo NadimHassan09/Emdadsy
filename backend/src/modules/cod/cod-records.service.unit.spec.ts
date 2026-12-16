@@ -1,6 +1,7 @@
 import { NotFoundException } from '@nestjs/common';
 
 import { CodRecordsService } from './cod-records.service';
+import { COD_PAGE_VISIBLE_WHERE } from './cod-list-filter.util';
 
 const CLIENT_A = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
 const CLIENT_B = 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb';
@@ -127,11 +128,13 @@ describe('CodRecordsService list and export', () => {
     findMany.mockResolvedValue([]);
     count.mockResolvedValue(0);
     await service.list(adminUser(), { limit: 50, offset: 0 });
+    // D-140: the only condition is "order is Delivered now"; no companyId is added.
     expect(findMany).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: {},
+        where: { AND: [COD_PAGE_VISIBLE_WHERE] },
       }),
     );
+    expect(findMany.mock.calls[0][0].where).not.toHaveProperty('companyId');
   });
 
   it('restricted users cannot export another client', async () => {

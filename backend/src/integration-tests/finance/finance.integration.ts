@@ -17,6 +17,7 @@ import {
   rollBackReturnCodInTx,
 } from '../../modules/cod/cod-lifecycle';
 import { CodRecordsService } from '../../modules/cod/cod-records.service';
+import { COD_PAGE_VISIBLE_WHERE } from '../../modules/cod/cod-list-filter.util';
 import { ExpectedReturnHoldService } from '../../modules/inventory/expected-return-hold.service';
 import { ShippingAutoReturnService } from '../../modules/shipping/shipping-auto-return.service';
 import { ProductsService } from '../../modules/products/products.service';
@@ -178,9 +179,12 @@ async function statusCountsAddUp() {
     } as never);
     const real = await prisma.codRecord.groupBy({
       by: ['status'],
-      where: { companyId: FINANCE_TEST_COMPANY_ID },
+      // D-140: the cards count only COD of orders that are Delivered now.
+      where: { AND: [{ companyId: FINANCE_TEST_COMPANY_ID }, COD_PAGE_VISIBLE_WHERE] },
       _count: { _all: true },
     });
+    assert.equal(counts.returned, 0, 'D-140: returned COD is not counted');
+    assert.equal(counts.invalidated, 0, 'D-140: Invalid COD is not counted');
     for (const r of real) assert.equal(counts[r.status], r._count._all, `count of ${r.status}`);
     assert.equal(
       counts.all,
@@ -569,7 +573,10 @@ async function revertThenDeliverKeepsOneRecord() {
     assert.equal(order.codStatus, null, 'the order has no active COD');
 
     const counts = await cod.statusCounts(admin, { companyId: FINANCE_TEST_COMPANY_ID } as never);
-    assert.ok(counts.invalidated >= 1, 'invalidated is counted on its own card');
+    // D-140: the record is kept (checked above) but the COD page no longer lists or counts it.
+    assert.equal(counts.invalidated, 0, 'D-140: an invalidated COD is not on the COD page');
+    const listed = await cod.list(admin, { companyId: FINANCE_TEST_COMPANY_ID, limit: 1000, offset: 0 } as never);
+    assert.ok(!listed.items.some((i: { id: string }) => i.id === f.codRecordId), 'D-140: not listed either');
 
     await prisma.omsOrder.update({ where: { id: f.orderId }, data: { status: 'delivered' } });
     await cod.generateForDeliveredOrder(admin, f.orderId);
@@ -751,6 +758,51 @@ async function clientReportHidesInvalidatedAndReturnedTotals() {
   }
 }
 
+/** D-140 (owner 2026-12-16): the COD pages show only COD of orders that are Delivered now. */
+async function codPagesShowOnlyDeliveredOrders() {
+  const kept = await createDeliveredCodOrder(prisma, { codAmount: '21.00' });
+  const returned = await createDeliveredCodOrder(prisma, { codAmount: '22.00' });
+  const returning = await createDeliveredCodOrder(prisma, { codAmount: '23.00' });
+  try {
+    const actor = await staff('super_admin');
+    await prisma.$transaction(async (tx) => {
+      await tx.omsOrder.update({ where: { id: returned.orderId }, data: { status: 'returned' } });
+      await markCodReturnedInTx(tx, { omsOrderId: returned.orderId, actor, reason: 'fully returned' });
+    });
+    // Delivered, then a return was started: the COD record stays Pending but the order is not Delivered now.
+    await prisma.omsOrder.update({ where: { id: returning.orderId }, data: { status: 'return_pending_receipt' } });
+
+    const page = await cod.list(actor, { companyId: FINANCE_TEST_COMPANY_ID, limit: 1000, offset: 0 } as never);
+    const listed = page.items.map((i: { id: string }) => i.id);
+    assert.ok(listed.includes(kept.codRecordId), 'the delivered order is listed');
+    assert.ok(!listed.includes(returned.codRecordId), 'a returned order is not listed');
+    assert.ok(!listed.includes(returning.codRecordId), 'an order no longer Delivered is not listed');
+    const asReturned = await cod.list(actor, { companyId: FINANCE_TEST_COMPANY_ID, status: 'returned', limit: 1000, offset: 0 } as never);
+    assert.equal(asReturned.total, 0, 'the Returned filter finds nothing');
+
+    const svc = new ClientOmsOrdersService(prisma as never, null as never, null as never);
+    const client = {
+      id: await seedAdminId(prisma), email: null, fullName: 'Finance suite', role: 'client_admin' as const,
+      companyId: FINANCE_TEST_COMPANY_ID, companyName: 'QA',
+    };
+    const report = await svc.codReport(client, { offset: 0, limit: 1000 } as never);
+    const ids = report.items.map((r: { id: string }) => r.id);
+    assert.ok(ids.includes(kept.orderId), 'client: the delivered order is listed');
+    assert.ok(!ids.includes(returned.orderId), 'client: a returned order is not listed');
+    assert.ok(!ids.includes(returning.orderId), 'client: an order no longer Delivered is not listed');
+    assert.equal(report.summary.statusCounts.returned, 0, 'client: nothing counted as returned');
+
+    const stillThere = await prisma.codRecord.findMany({
+      where: { id: { in: [returned.codRecordId, returning.codRecordId] } }, select: { id: true },
+    });
+    assert.equal(stillThere.length, 2, 'the records stay in the database for finance');
+  } finally {
+    await kept.cleanup();
+    await returned.cleanup();
+    await returning.cleanup();
+  }
+}
+
 async function clientReportIgnoresOldCodBeforeDelivery() {
   // Client report (2026-12-07): the old system made COD records before delivery. They stay in the
   // database (D-002, D-124) but the client never sees or counts them (FIN-0052, R-010).
@@ -899,6 +951,7 @@ const cases = [
   { name: 'FIN-0048 a rolled back return keeps its adjustment, adds one counter-entry and invalidates the COD', run: rollbackReversesAdjustmentAndInvalidates },
   { name: 'FIN-0049 a manual COD correction needs a reason, an active COD and leaves the amount above 0', run: manualAdjustmentNeedsReasonAndActiveCod },
   { name: 'FIN-0054 the client COD report hides an invalidated COD', run: clientReportHidesInvalidatedAndReturnedTotals },
+  { name: 'D-140 the COD pages show only COD of orders that are Delivered now', run: codPagesShowOnlyDeliveredOrders },
   { name: 'FIN-0052 an old COD record on an undelivered order is not shown or counted for the client', run: clientReportIgnoresOldCodBeforeDelivery },
   { name: 'FIN-0047 a return waiting for receipt keeps the COD; delivered again keeps the same record', run: returnPendingReceiptKeepsCod },
   { name: 'FIN-0050 confirming receipt of a partial return lowers the COD and keeps the order delivered; the rest marks it returned', run: confirmReceiptOfPartialThenRest },
