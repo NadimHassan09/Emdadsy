@@ -573,7 +573,10 @@ async function revertThenDeliverKeepsOneRecord() {
     assert.equal(order.codStatus, null, 'the order has no active COD');
 
     const counts = await cod.statusCounts(admin, { companyId: FINANCE_TEST_COMPANY_ID } as never);
-    assert.ok(counts.invalidated >= 1, 'invalidated is counted on its own card');
+    // D-140: the record is kept (checked above) but the COD page no longer lists or counts it.
+    assert.equal(counts.invalidated, 0, 'D-140: an invalidated COD is not on the COD page');
+    const listed = await cod.list(admin, { companyId: FINANCE_TEST_COMPANY_ID, limit: 1000, offset: 0 } as never);
+    assert.ok(!listed.items.some((i: { id: string }) => i.id === f.codRecordId), 'D-140: not listed either');
 
     await prisma.omsOrder.update({ where: { id: f.orderId }, data: { status: 'delivered' } });
     await cod.generateForDeliveredOrder(admin, f.orderId);
