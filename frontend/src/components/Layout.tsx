@@ -25,6 +25,7 @@ import { adminMediaSrc } from "../lib/admin-media";
 
 import { WorkflowUxProvider } from "../workflow/WorkflowUxContext";
 import { AssistantWidget } from './assistant/AssistantWidget';
+import { canUseAssistant, openAssistant } from '../lib/assistant-widget';
 import { SectionSubNavCard } from "./SectionSubNavCard";
 import {
   SectionNavOwnershipProvider,
@@ -559,6 +560,16 @@ export function Layout() {
               className="ed-topbar-sep ed-desktop-only"
               aria-hidden="true"
             />
+            {/* Owner 2026-12-16: on a phone the assistant lives here (no floating bubble over the page). */}
+            {canUseAssistant(user.role) ? (
+              <IconButton
+                className="ed-mobile-only"
+                data-testid="assistant-topbar"
+                icon="sparkles"
+                label={isArabic ? "المساعد الذكي" : "AI assistant"}
+                onClick={openAssistant}
+              />
+            ) : null}
             <IconButton
               ref={bellRef}
               icon="bell"

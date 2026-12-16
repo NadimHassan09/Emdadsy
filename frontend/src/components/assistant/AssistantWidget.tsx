@@ -6,7 +6,9 @@ import {
   PANEL_SIZE,
   canUseAssistant,
   clampPosition,
+  isPhoneViewport,
   isTap,
+  OPEN_ASSISTANT_EVENT,
   loadWidgetState,
   resolvePosition,
   saveWidgetState,
@@ -44,7 +46,8 @@ export function AssistantWidget({ isArabic }: { isArabic: boolean }) {
 function AssistantWidgetInner({ isArabic, userId }: { isArabic: boolean; userId: string }) {
   const tx = assistantText(isArabic);
   const [saved] = useState(() => loadWidgetState(userId));
-  const [mode, setMode] = useState<WidgetMode>(saved.mode);
+  // A phone never starts with the assistant covering the page: it opens only from the top-bar icon.
+  const [mode, setMode] = useState<WidgetMode>(() => (isPhoneViewport(viewportSize()) ? 'minimized' : saved.mode));
   const [custom, setCustom] = useState<Point | null>(saved.position);
   const [vp, setVp] = useState<Size>(viewportSize);
   const [drag, setDrag] = useState<Point | null>(null);
@@ -62,6 +65,23 @@ function AssistantWidgetInner({ isArabic, userId }: { isArabic: boolean; userId:
   useEffect(() => {
     saveWidgetState({ mode, position: custom }, userId);
   }, [mode, custom, userId]);
+
+  const phone = isPhoneViewport(vp);
+  // The top-bar icon (phones) opens the assistant.
+  useEffect(() => {
+    const onOpen = () => setMode('open');
+    window.addEventListener(OPEN_ASSISTANT_EVENT, onOpen);
+    return () => window.removeEventListener(OPEN_ASSISTANT_EVENT, onOpen);
+  }, []);
+  // The full-screen sheet holds the screen: the page behind it does not scroll.
+  useEffect(() => {
+    if (!phone || mode === 'minimized') return undefined;
+    const previous = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = previous;
+    };
+  }, [phone, mode]);
 
   useEffect(() => {
     if (mode === 'minimized') return;
@@ -122,6 +142,32 @@ function AssistantWidgetInner({ isArabic, userId }: { isArabic: boolean; userId:
   );
 
   const style = { left: pos.x, top: pos.y, width: size.width, height: size.height, touchAction: 'none' as const };
+
+  if (phone) {
+    // Phones: no floating bubble (the top bar has the icon); open = a full-screen sheet.
+    if (mode === 'minimized') return null;
+    return (
+      <section
+        data-testid="assistant-panel"
+        role="dialog"
+        aria-modal="true"
+        aria-label={tx.title}
+        className="ed-assist ed-assist-sheet ed-scope"
+      >
+        <header data-testid="assistant-header" className="ed-assist-head">
+          <span className="ed-assist-mark" aria-hidden="true">
+            <Icon name="sparkles" />
+          </span>
+          <span className="ed-assist-title">
+            <b>{tx.title}</b>
+            <span>{tx.subtitle}</span>
+          </span>
+          <IconButton icon="x" label={isArabic ? 'إغلاق' : 'Close'} onClick={() => setMode('minimized')} />
+        </header>
+        <AssistantChatPanel isArabic={isArabic} />
+      </section>
+    );
+  }
 
   if (mode === 'minimized') {
     return (
