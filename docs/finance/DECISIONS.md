@@ -1668,3 +1668,28 @@ Rules:
   (b) The records are not deleted or changed (D-002): finance, settlements and the order page keep them.
   (c) The Returned and Invalid (delivery cancelled) cards and filter options are removed from both
   portals; the totals line reads "COD total (delivered orders)".
+
+## D-141 Shipment movement: the owner's names, carriers follow the journey order, and who added a step (D-127, D-137; owner 2026-12-16)
+
+- **Names.** Every carrier maps to the owner's EMDAD names: Babel "وصلت الشحنة الى نقطة التحويل" is
+  "وصلت إلى مركز الانطلاق" before the shipment is on its way and "وصلت إلى مدينة التسليم" after it
+  (production order: Created > ArrivedToHub > EnRoute > ArrivedToHub > OutForDelivery); "الشحنة ضمن النقل"
+  and any carrier's in transit = "الشحنة في طريقها إلى مدينة التسليم"; out for delivery = "خرجت للتسليم مع
+  المندوب"; Babel's agreed contact = "تم التواصل مع العميل والاتفاق على موعد التسليم"; a postponed contact
+  or a carrier "postponed" = "تم الاتفاق مع العميل على تأجيل التسليم"; delivered = "تم التسليم بنجاح"; a
+  carrier code that means not moving yet (created, pending, new, processing, ...) = "تحديث على الشحنة".
+  Manual steps use the owner's wording ("هاتف العميل مغلق - ...", "تعذر التسليم - ...", "مرتجعة - ...").
+  Labels are computed when shown, so old rows show the new names (no data migration).
+- **Carriers follow the journey rules of staff entries.** A carrier event counts only if a staff member
+  could have added the same step at that point: a step once, never back, nothing ordered after the shipment
+  is closed. Contact attempts, postponements and failed attempts (staff or carrier) may repeat until it is
+  closed; free events (shipment updates, custom movements) never block. A carrier event that breaks the
+  order is kept for staff with an "Out of order" badge and is never shown to the client. It changes no
+  order status (the carrier status handling is unchanged).
+- **Delivered successfully** is a built-in closing step: added by the system when staff mark the order
+  Delivered, unless the journey is already closed. On a carrier delivery the carrier's own Delivered event
+  (shown with the same name) is the closing step. Staff
+  may also add it by hand. "Left the main warehouse" stays automatic on Out for delivery.
+- **Who added a step (admin only).** A staff step shows "بواسطة <account name>" (the account's full
+  name, or its email); a carrier event shows "شركة الشحن"; a system step "تلقائي". The client portal shows
+  no source badge and never receives the name or the carrier's name.

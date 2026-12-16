@@ -103,6 +103,16 @@ describe('Owner 2026-12-12 shipment movement: each built-in status has its own c
   });
 });
 
+describe('D-141 the admin movement badge names who added the step', () => {
+  it('a staff step shows "by <account name>", a carrier event only "Carrier"', () => {
+    const ev = (over: Partial<OmsShipmentMovementEvent>) => ({ ...over }) as OmsShipmentMovementEvent;
+    expect(movementSourceLabel(ev({ sourceKind: 'staff', actorName: 'Nadim Hassan' }), true)).toBe('بواسطة Nadim Hassan');
+    expect(movementSourceLabel(ev({ sourceKind: 'staff', actorName: 'Nadim Hassan' }), false)).toBe('By Nadim Hassan');
+    expect(movementSourceLabel(ev({ sourceKind: 'staff', actorName: null }), true)).toBe('موظف');
+    expect(movementSourceLabel(ev({ sourceKind: 'carrier', actorName: 'ignored' }), true)).toBe('شركة الشحن');
+  });
+});
+
 describe('Owner 2026-12-12 the order timeline starts collapsed and the button shows or hides it', () => {
   it('collapsed by default, then opens and closes', () => {
     render(<OmsOrderTrackingPanel order={order()} />);

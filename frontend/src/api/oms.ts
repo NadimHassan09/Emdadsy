@@ -581,8 +581,12 @@ export interface OmsShipmentMovementEvent {
   labelEn?: string;
   /** Where the entry came from: the carrier, a staff member, or the store-only catch-up sync. */
   sourceKind?: 'carrier' | 'staff' | 'catchup' | 'auto';
+  /** D-141: the staff account that added a staff entry (admin only). */
+  actorName?: string | null;
   /** Stored but never applied to the order (carrier switch off, order switch off, catch-up sync). */
   recordedOnly?: boolean;
+  /** D-141: out_of_order = a carrier event against the movement order (hidden from clients). */
+  notAppliedReason?: 'stored_only' | 'out_of_order';
   /** Id of the stored row (missing for live carrier events). */
   entryId?: string | null;
   /** Owner 2026-12-11: a staff entry that staff may remove (added by mistake). */

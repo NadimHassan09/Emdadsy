@@ -38,6 +38,9 @@ export const MOVEMENT_STYLES: Record<string, MovementStyle> = {
   custom_movement: { tone: 'slate', icon: 'fa-pen' },
   // Carrier labels.
   generic_transfer_point: { tone: 'sky', icon: 'fa-building' },
+  // D-141: Babel's arrival named by its stage (same look as the staff steps of the same name).
+  babel_arrived_departure_centre: { tone: 'teal', icon: 'fa-building-flag' },
+  babel_arrived_delivery_city: { tone: 'sky', icon: 'fa-city' },
   babel_en_route: { tone: 'blue', icon: 'fa-truck-fast' },
   generic_in_transit: { tone: 'blue', icon: 'fa-truck-fast' },
   babel_out_for_delivery: { tone: 'violet', icon: 'fa-truck' },

@@ -1,4 +1,5 @@
 import { recordAutoLeftWarehouseInTx } from '../shipping/auto-left-warehouse';
+import { recordAutoDeliveredInTx } from '../shipping/auto-delivered';
 import {
   BadRequestException,
   ForbiddenException,
@@ -3401,6 +3402,13 @@ export class OmsOrdersService {
         companyId: row.companyId,
         eventType: 'oms.delivered',
         createdBy: user.id,
+      });
+      // D-141 (owner 2026-12-16): delivering closes the movement with "Delivered successfully".
+      await recordAutoDeliveredInTx(tx, {
+        omsOrderId: row.id,
+        companyId: row.companyId,
+        outboundOrderId: row.outboundOrderId,
+        actorId: user.id,
       });
       return row;
     });

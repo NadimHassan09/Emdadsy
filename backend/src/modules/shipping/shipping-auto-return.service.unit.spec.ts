@@ -44,6 +44,16 @@ describe('ShippingAutoReturnService', () => {
       },
       omsOrderEvent: {
         create: jest.fn(),
+        findFirst: jest.fn().mockResolvedValue(null),
+      },
+      // D-141: delivering adds the "Delivered successfully" movement step.
+      carrierShipment: {
+        findFirst: jest.fn().mockResolvedValue(null),
+        findUnique: jest.fn().mockResolvedValue(null),
+      },
+      carrierShipmentEvent: {
+        findMany: jest.fn().mockResolvedValue([]),
+        create: jest.fn().mockResolvedValue({ id: 'move-1' }),
       },
       codRecord: {
         findUnique: jest.fn().mockResolvedValue(null),
@@ -446,6 +456,9 @@ describe('ShippingAutoReturnService', () => {
 
       // COD triggered
       expect(codRecordsMock.generateForDeliveredOrder).toHaveBeenCalled();
+
+      // D-141: the carrier's own Delivered event closes the movement; no extra system step here.
+      expect(prismaMock.carrierShipmentEvent.create).not.toHaveBeenCalled();
     });
 
     it('rejects delivered rollback and flags conflict if return was already completed in warehouse', async () => {
