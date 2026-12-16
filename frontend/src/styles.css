@@ -45,3 +45,9 @@
   max-height: min(90dvh, calc(100vh - 2rem)) !important;
   margin: 0 auto !important;
 }
+
+/* Scan result screen: the bar that empties while a green / amber result closes by itself. */
+@keyframes scanCountdown {
+  from { transform: scaleX(1); }
+  to   { transform: scaleX(0); }
+}

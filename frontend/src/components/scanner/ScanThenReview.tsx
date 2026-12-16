@@ -72,18 +72,32 @@ export function ScanThenReview<P>({
       setLookingUp((n) => n + 1);
       try {
         const found = await lookup(code);
-        if (!found.ok) return { ok: false, message: found.message };
+        if (!found.ok) return { ok: false, message: found.message, headline: t('Not added', 'لم تتم الإضافة'), code, detail: found.message };
         const { entry } = found;
         const { list, added } = addToReview(entriesRef.current, entry);
         if (!added) {
-          return { ok: true, message: `${entry.title} — ${t('already in the list', 'موجود في القائمة مسبقاً')}` };
+          return {
+            ok: true,
+            tone: 'warning',
+            message: `${entry.title} — ${t('already in the list', 'موجود في القائمة مسبقاً')}`,
+            headline: t('Already scanned', 'تم مسحها مسبقاً'),
+            code: entry.title,
+            detail: t('This order is already in the list.', 'هذا الطلب موجود في القائمة.'),
+          };
         }
         setList(list);
         return {
           ok: true,
+          tone: entry.noChange ? 'warning' : 'ok',
           message: entry.noChange
             ? `${entry.title} — ${t(`already ${targetLabel} (no change)`, `${targetLabel} مسبقاً (بدون تغيير)`)}`
             : `${entry.title} — ${t(`will be set to ${targetLabel}`, `سيتم التحويل إلى ${targetLabel}`)}`,
+          headline: entry.noChange ? t('No change needed', 'لا يلزم تغيير') : t('Added to the list', 'أُضيف إلى القائمة'),
+          code: entry.title,
+          detail: entry.noChange
+            ? t(`Already ${targetLabel}.`, `${targetLabel} مسبقاً.`)
+            : // Arabic reads right to left: the arrow points from the old status to the new one.
+              `${entry.from} ${isArabic ? '←' : '→'} ${targetLabel}`,
         };
       } finally {
         setLookingUp((n) => n - 1);

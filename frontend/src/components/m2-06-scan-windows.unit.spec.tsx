@@ -4,7 +4,10 @@
  * them: many waybills in a row, repeats, failures, a hardware scanner, no camera.
  */
 import '@testing-library/jest-dom/vitest';
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+// Frames arrive at camera speed (~33 ms) and a code must be held 250 ms, so a scan takes ~0.3 s plus
+// the lookup; under a loaded test run that can pass the default 1 s wait.
+configure({ asyncUtilTimeout: 4000 });
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -14,8 +17,12 @@ const frames: Array<Array<{ text: string; format: string }>> = [];
 vi.mock('../lib/scanner/detector', () => ({
   configureZxing: () => undefined,
   zxingOverrides: () => ({}),
+  // A phone camera gives ~30 frames a second (owner 2026-12-16: codes must be held steady to count).
   createBarcodeDetector: async () => ({
-    detect: async () => frames.shift() ?? [],
+    detect: async () => {
+      await new Promise((r) => setTimeout(r, 33));
+      return frames.shift() ?? [];
+    },
   }),
 }));
 
@@ -25,6 +32,7 @@ vi.mock('../api/oms', async (orig) => ({
   OmsReturnsApi: { confirmReturnByScan: (code: string) => confirmReturnByScan(code) },
 }));
 
+import { SCAN_PACE } from '../lib/scanner/scan-pace';
 import { BarcodeScanModal } from './BarcodeScanModal';
 import { ConfirmReturnByScanModal } from './ConfirmReturnByScanModal';
 import { OmsOrderScanSearchModal } from './oms/OmsOrderScanSearchModal';
@@ -57,16 +65,34 @@ beforeEach(() => {
   Object.defineProperty(HTMLVideoElement.prototype, 'videoHeight', { configurable: true, get: () => 1080 });
   // Sounds are not part of the test.
   (window as unknown as { AudioContext?: unknown }).AudioContext = undefined;
+  // Short screen times here; the real values are checked in scan-steady / scan-result-screen specs.
+  Object.assign(SCAN_PACE, { sameCodeBlockMs: 300, showMs: { ok: 30, warning: 30 }, errorTapGuardMs: 0 });
 });
 
 afterEach(() => {
   cleanup();
 });
 
-/** One code in front of the camera for one frame. */
-const showCode = (text: string, format = 'qr_code') => frames.push([{ text, format }]);
+/** One code held in front of the camera (~0.4 s, long enough to count as a steady read). */
+const showCode = (text: string, format = 'qr_code', n = 12) => {
+  for (let i = 0; i < n; i++) frames.push([{ text, format }]);
+};
+const resultScreen = () => screen.queryByTestId('scan-result-screen');
+/** Red results wait for "Scan next". */
+const scanNext = () =>
+  waitFor(() => {
+    const b = screen.queryByRole('button', { name: /scan next/i });
+    if (b) fireEvent.click(b);
+    expect(resultScreen()).toBeNull();
+  });
 /** The waybill is taken away from the camera before the next one is shown (a held code counts once). */
-const takeAway = () => act(() => new Promise((r) => setTimeout(r, 800)));
+// 1.2 s, in short steps so React applies each update on the way (one long act() would hold the
+// result screen's own "close" until the end, keeping the camera paused the whole time). Frames queued
+// before a result screen are read after it closes, as if the code were still held; a person puts a
+// parcel down and picks the next one up in no less than that.
+const takeAway = async () => {
+  for (let i = 0; i < 24; i++) await act(() => new Promise((r) => setTimeout(r, 50)));
+};
 const scanList = () => screen.getByRole('list', { name: /scanned/i });
 const rows = () => within(scanList()).queryAllByRole('listitem');
 const typeAndEnter = (text: string) => {
@@ -93,13 +119,13 @@ describe('M2-06 C — order scan window (waybill status scan, keepOpen)', () => 
     expect(rows()[9]).toHaveTextContent('EMD-2025-00001 — ready to ship');
     expect(screen.getByText(/10 recorded/)).toBeTruthy();
     expect(getUserMedia).toHaveBeenCalledTimes(1);
-  });
+  }, 20_000); // each waybill is held ~0.4 s and gets its result screen, as on a phone
 
   it('C2: a waybill held in view is read once; shown again later → "already scanned", not recorded twice', async () => {
     // Held in front of the camera for several frames: one scan.
     const held = vi.fn(async () => ({ ok: true, message: 'held' }));
     const v = renderOrderScan(held);
-    for (let i = 0; i < 5; i++) showCode('EMD-2025-00555');
+    showCode('EMD-2025-00555', 'qr_code', 20);
     await waitFor(() => expect(rows()).toHaveLength(1));
     await takeAway();
     expect(held).toHaveBeenCalledTimes(1);
@@ -118,14 +144,14 @@ describe('M2-06 C — order scan window (waybill status scan, keepOpen)', () => 
     await takeAway();
     expect(rows()).toHaveLength(1);
     expect(onScan).toHaveBeenCalledTimes(1);
-  });
+  }, 20_000);
 
   it('C3: a waybill shows two QRs (order + tracking) side by side → one scan per waybill, whichever QR is read first', async () => {
     const onScan = vi.fn(async (code: string) => ({ ok: true, message: `${code} confirmed` }));
     renderOrderScan(onScan);
     const waybill = (order: string, awb: string) => {
       // The decoder may list the two codes in either order from one frame to the next.
-      for (let i = 0; i < 4; i++) {
+      for (let i = 0; i < 12; i++) {
         // 24 mm QRs 1.6 mm apart, ~110 px wide in the frame.
         const pair = [
           { text: order, format: 'qr_code', box: { x: 500 + i, y: 400, width: 110, height: 110 } },
@@ -143,7 +169,7 @@ describe('M2-06 C — order scan window (waybill status scan, keepOpen)', () => 
     await waitFor(() => expect(rows()).toHaveLength(2));
     await takeAway();
     expect(onScan).toHaveBeenCalledTimes(2);
-  });
+  }, 20_000);
 
   it('C4: a failed lookup → red row with the message, and scanning goes on', async () => {
     const onScan = vi
@@ -155,6 +181,7 @@ describe('M2-06 C — order scan window (waybill status scan, keepOpen)', () => 
     await waitFor(() => expect(rows()).toHaveLength(1));
     expect(rows()[0]).toHaveAttribute('data-status', 'error');
     expect(rows()[0]).toHaveTextContent('Order not found');
+    await scanNext();
     showCode('EMD-2025-00002');
     await waitFor(() => expect(rows()).toHaveLength(2));
     expect(rows()[0]).toHaveAttribute('data-status', 'ok');
@@ -168,6 +195,7 @@ describe('M2-06 C — order scan window (waybill status scan, keepOpen)', () => 
     renderOrderScan(onScan);
     showCode('EMD-2025-00001');
     await waitFor(() => expect(rows()[0]).toHaveTextContent('Network down'));
+    await scanNext();
     showCode('EMD-2025-00002');
     await waitFor(() => expect(rows()).toHaveLength(2));
     expect(getUserMedia).toHaveBeenCalledTimes(1);
@@ -270,7 +298,7 @@ describe('M2-06 C — return confirmation window', () => {
     await waitFor(() => expect(within(rows()[0]).getByText(/already scanned/i)).toBeTruthy());
     expect(rows()).toHaveLength(2);
     expect(confirmReturnByScan).toHaveBeenCalledTimes(2);
-  });
+  }, 20_000);
 
   it('a code arriving while the previous one is being confirmed is not lost', async () => {
     let release: () => void = () => undefined;
@@ -363,6 +391,92 @@ describe('Barcode window — live camera only (photo option removed)', () => {
   });
 });
 
+describe('Owner 2026-12-16 — full-screen result after every scan; the camera waits for it', () => {
+  const renderOrderScan = (onScan: (code: string) => unknown) =>
+    render(<OmsOrderScanSearchModal open keepOpen onClose={() => undefined} onScan={onScan as never} />);
+
+  it('W1: a recorded waybill → green screen with the order number, the result, and the running count', async () => {
+    const onScan = vi.fn(async () => ({ ok: true, message: 'OMS-1 — will be set to Delivered', headline: 'Added to the list', code: 'OMS-1', detail: 'Out for delivery → Delivered' }));
+    renderOrderScan(onScan);
+    showCode('OMS-1');
+    await waitFor(() => expect(resultScreen()).toHaveAttribute('data-tone', 'ok'));
+    expect(resultScreen()).toHaveTextContent('Added to the list');
+    expect(resultScreen()).toHaveTextContent('OMS-1');
+    expect(resultScreen()).toHaveTextContent('Out for delivery → Delivered');
+    expect(screen.getByTestId('scan-result-tally')).toHaveTextContent('1');
+    await waitFor(() => expect(resultScreen()).toBeNull()); // green closes by itself
+  });
+
+  it('W2: the same waybill again later → amber "Already scanned" screen, never green; its row keeps its result with an "already scanned" badge', async () => {
+    const onScan = vi.fn(async (code: string) => ({ ok: true, message: `${code} ok` }));
+    renderOrderScan(onScan);
+    showCode('OMS-2');
+    await waitFor(() => expect(rows()).toHaveLength(1));
+    await takeAway();
+    showCode('OMS-2');
+    await waitFor(() => expect(resultScreen()).toHaveAttribute('data-tone', 'warning'));
+    expect(resultScreen()).toHaveTextContent(/already scanned/i);
+    expect(rows()[0]).toHaveAttribute('data-status', 'ok');
+    expect(within(rows()[0]).getByText(/already scanned/i)).toBeInTheDocument();
+    expect(onScan).toHaveBeenCalledTimes(1);
+  }, 20_000);
+
+  it('W3: a failed waybill → red screen that stays; codes shown meanwhile are NOT read; after "Scan next" they are', async () => {
+    const onScan = vi
+      .fn()
+      .mockResolvedValueOnce({ ok: false, message: 'OMS-404 is not out for delivery.' })
+      .mockResolvedValue({ ok: true, message: 'ok' });
+    renderOrderScan(onScan);
+    showCode('OMS-404');
+    await waitFor(() => expect(resultScreen()).toHaveAttribute('data-tone', 'error'));
+    // The chip shows OMS-404; the reason is not repeated with it.
+    expect(screen.getByRole('alertdialog')).toHaveTextContent('Is not out for delivery.');
+    showCode('OMS-5', 'qr_code', 20); // he keeps scanning without looking
+    await takeAway();
+    expect(onScan).toHaveBeenCalledTimes(1);
+    expect(resultScreen()).toHaveAttribute('data-tone', 'error');
+    await scanNext();
+    showCode('OMS-5');
+    await waitFor(() => expect(onScan).toHaveBeenCalledTimes(2));
+  }, 20_000);
+
+  it('W4: sweeping the phone across parcels (each in view for 2 frames) records nothing', async () => {
+    const onScan = vi.fn(async () => ({ ok: true, message: 'ok' }));
+    renderOrderScan(onScan);
+    for (const c of ['OMS-11', 'OMS-12', 'OMS-13', 'OMS-14']) showCode(c, 'qr_code', 2);
+    await takeAway();
+    expect(onScan).not.toHaveBeenCalled();
+    expect(resultScreen()).toBeNull();
+  });
+
+  it('W5: the order search (one order) closes after the scan and shows no result screen', async () => {
+    const onClose = vi.fn();
+    render(<OmsOrderScanSearchModal open onClose={onClose} onScan={async () => undefined} />);
+    showCode('OMS-21');
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    expect(resultScreen()).toBeNull();
+  });
+
+  it('W6: return window — received (green), received before (amber), not returnable (red)', async () => {
+    confirmReturnByScan
+      .mockResolvedValueOnce({ action: 'confirmed', orderNumber: 'OMS-31', message: '' })
+      .mockResolvedValueOnce({ action: 'already_completed', orderNumber: 'OMS-32', message: '' })
+      .mockRejectedValueOnce(new Error('Order OMS-33 is not waiting for a return.'));
+    render(<ConfirmReturnByScanModal open onClose={() => undefined} isArabic={false} />);
+    showCode('OMS-31');
+    await waitFor(() => expect(resultScreen()).toHaveAttribute('data-tone', 'ok'));
+    expect(resultScreen()).toHaveTextContent('Return received');
+    await waitFor(() => expect(resultScreen()).toBeNull());
+    showCode('OMS-32');
+    await waitFor(() => expect(resultScreen()).toHaveAttribute('data-tone', 'warning'));
+    expect(resultScreen()).toHaveTextContent('Already received');
+    await waitFor(() => expect(resultScreen()).toBeNull());
+    showCode('OMS-33');
+    await waitFor(() => expect(resultScreen()).toHaveAttribute('data-tone', 'error'));
+    expect(resultScreen()).toHaveTextContent('not waiting for a return');
+  }, 20_000);
+});
+
 describe('M2-06 D1 — the pages that use the windows do not change', () => {
   const src = (p: string) => readFileSync(fileURLToPath(new URL(p, import.meta.url)), 'utf8');
   it.each([
@@ -372,7 +486,8 @@ describe('M2-06 D1 — the pages that use the windows do not change', () => {
       [
         'open: boolean;',
         'onClose: () => void;',
-        'onScan: (scannedText: string) => void | Promise<OmsScanResult | void>;',
+        // Widened 2026-12-16 (a page may answer at once); every existing page still fits.
+        'onScan: (scannedText: string) => void | OmsScanResult | Promise<OmsScanResult | void>;',
         'isArabic?: boolean;',
         'keepOpen?: boolean;',
         'title?: string;',
