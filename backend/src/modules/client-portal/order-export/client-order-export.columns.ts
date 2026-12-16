@@ -1,3 +1,5 @@
+import { expandLegacyTotalColumns } from '../../oms/admin-order-export.columns';
+
 /**
  * Client Portal — exportable columns (must match what the client can see in UI).
  */
@@ -18,7 +20,9 @@ export const CLIENT_OMS_EXPORT_COLUMNS: ClientExportColumnDef[] = [
   { id: 'district', labelEn: 'District', labelAr: 'المنطقة' },
   { id: 'address', labelEn: 'Address', labelAr: 'العنوان' },
   { id: 'required_ship_date', labelEn: 'Required ship date', labelAr: 'تاريخ الشحن المطلوب' },
-  { id: 'total', labelEn: 'Total', labelAr: 'الإجمالي' },
+  // Owner 2026-12-16: COD and EMDAD's shipping fee are separate (the old "Total" added the fee to the COD).
+  { id: 'cod_amount', labelEn: 'COD amount', labelAr: 'مبلغ التحصيل (COD)' },
+  { id: 'shipping_fee', labelEn: 'EMDAD shipping fee', labelAr: 'أجور شحن إمداد' },
   { id: 'product_name', labelEn: 'Product name', labelAr: 'اسم المنتج' },
   { id: 'product_weight', labelEn: 'Product weight (kg)', labelAr: 'وزن المنتج (كغ)' },
   { id: 'currency', labelEn: 'Currency', labelAr: 'العملة' },
@@ -80,5 +84,6 @@ export function orderedColumnIds(
   columnIds: string[],
 ): string[] {
   const allowed = new Set(columns.map((c) => c.id));
-  return columnIds.filter((id) => allowed.has(id));
+  // Owner 2026-12-16: a saved choice with the removed "total" gets COD + EMDAD shipping fee instead.
+  return expandLegacyTotalColumns(columnIds, ['cod_amount', 'shipping_fee']).filter((id) => allowed.has(id));
 }

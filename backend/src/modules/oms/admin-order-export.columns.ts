@@ -23,11 +23,12 @@ export const ADMIN_OMS_EXPORT_COLUMNS: AdminExportColumnDef[] = [
   { id: 'store_channel', labelEn: 'Store channel', labelAr: 'قناة المتجر' },
   { id: 'payment_method', labelEn: 'Payment method', labelAr: 'طريقة الدفع' },
   { id: 'cod_status', labelEn: 'COD status', labelAr: 'حالة COD' },
+  // Owner 2026-12-16: COD, EMDAD's shipping fee and the carrier fee are separate columns, as on the OMS
+  // orders page. The old "Total" / "Subtotal" (products + shipping fee) are gone: they added the fee to COD.
   { id: 'cod_amount', labelEn: 'COD amount', labelAr: 'مبلغ COD' },
   { id: 'currency', labelEn: 'Currency', labelAr: 'العملة' },
-  { id: 'subtotal', labelEn: 'Subtotal', labelAr: 'المجموع الفرعي' },
-  { id: 'shipping_fee', labelEn: 'Shipping fee', labelAr: 'رسوم الشحن' },
-  { id: 'total', labelEn: 'Total', labelAr: 'الإجمالي' },
+  { id: 'shipping_fee', labelEn: 'EMDAD shipping fee', labelAr: 'أجور شحن إمداد' },
+  { id: 'carrier_fee', labelEn: 'Carrier fee', labelAr: 'أجور شركة الشحن' },
   { id: 'line_count', labelEn: 'Line count', labelAr: 'عدد البنود' },
   { id: 'total_quantity', labelEn: 'Total quantity', labelAr: 'إجمالي الكمية' },
   { id: 'product_name', labelEn: 'Product name', labelAr: 'اسم المنتج' },
@@ -101,11 +102,26 @@ export function adminHeaderLabels(
     .map((c) => (arabic ? c.labelAr : c.labelEn));
 }
 
+/**
+ * Owner 2026-12-16: a saved column choice with the removed "total" / "subtotal" gets the COD and the
+ * EMDAD shipping fee columns in its place (never a summed figure).
+ */
+export const LEGACY_TOTAL_COLUMN_IDS = ['total', 'subtotal'] as const;
+
+export function expandLegacyTotalColumns(columnIds: string[], replacement: string[]): string[] {
+  const out: string[] = [];
+  for (const id of columnIds) {
+    const next = (LEGACY_TOTAL_COLUMN_IDS as readonly string[]).includes(id) ? replacement : [id];
+    for (const n of next) if (!out.includes(n)) out.push(n);
+  }
+  return out;
+}
+
 export function adminOrderedColumnIds(
   columns: AdminExportColumnDef[],
   columnIds?: string[],
 ): string[] {
   if (!columnIds?.length) return columns.map((c) => c.id);
   const allowed = new Set(columns.map((c) => c.id));
-  return columnIds.filter((id) => allowed.has(id));
+  return expandLegacyTotalColumns(columnIds, ['cod_amount', 'shipping_fee']).filter((id) => allowed.has(id));
 }

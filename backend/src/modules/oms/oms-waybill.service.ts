@@ -455,6 +455,7 @@ export class OmsWaybillService {
         shippingFee: Number(order.shippingFee ?? 0),
         paymentMethod: order.paymentMethod || 'COD',
         total: Number(order.subtotal ?? 0),
+        recipientShippingFee: waybillRecipientShippingFee(order, carrierShipment),
       },
       items,
       totalQuantity,
@@ -868,12 +869,13 @@ ${labels.map((l) => `<section class="label ${l.singleSku ? 'lbl-one' : 'lbl-many
                     <span style="font-size: 10px; font-weight: 700; color: #166534; margin-right: 1mm;">${h(data.financials.currency)}</span>
                   </div>
                 </div>
+                ${data.financials.recipientShippingFee?.show ? `
                 <div style="flex: 1; border-left: 1px solid #14532d;">
-                  <div style="background: #14532d; color: #ffffff; padding: 1.1mm; font-size: 8.5px; font-weight: 700; display: flex; align-items: center; justify-content: center; gap: 1mm;">${svg.truckSm}<span>أجور الشحن</span></div>
+                  <div style="background: #14532d; color: #ffffff; padding: 1.1mm; font-size: 8.5px; font-weight: 700; display: flex; align-items: center; justify-content: center; gap: 1mm;">${svg.truckSm}<span>أجور الشحن على المستلم</span></div>
                   <div style="background: #f0fdf4; padding: 1.1mm; text-align: center;">
-                    <div style="font-size: 11px; font-weight: 900; color: #14532d;">${data.financials.shippingFee > 0 ? `${data.financials.shippingFee} ${h(data.financials.currency)}` : 'متضمنة'}</div>
+                    <div style="font-size: 11px; font-weight: 900; color: #14532d;">${h(waybillRecipientFeeText(data.financials.recipientShippingFee))}</div>
                   </div>
-                </div>
+                </div>` : ''}
                 <div style="flex: 1;">
                   <div style="background: #14532d; color: #ffffff; padding: 1.1mm; font-size: 8.5px; font-weight: 700; display: flex; align-items: center; justify-content: center; gap: 1mm;">${svg.card}<span>طريقة الدفع</span></div>
                   <div style="background: #f0fdf4; padding: 1.1mm; text-align: center;">
@@ -1143,7 +1145,11 @@ ${labels.map((l) => `<section class="label ${l.singleSku ? 'lbl-one' : 'lbl-many
       'مبلغ COD': Number(order.codAmount ?? 0),
       'العملة': order.currency || 'USD',
       'طريقة الدفع': order.paymentMethod || 'COD',
-      'أجور الشحن': Number(order.shippingFee ?? 0),
+      // Owner 2026-12-16: the waybill sheet follows the waybill: a fee only when the buyer pays it.
+      'أجور الشحن على المستلم': (() => {
+        const fee = waybillRecipientShippingFee(order, shipment);
+        return fee.show ? waybillRecipientFeeText(fee) : '—';
+      })(),
       'رقم البوليصة الداخلي': order.orderNumber,
       'رقم التتبع لدى الناقل': this.resolveCarrierAwb(shipment) || 'بانتظار رقم الناقل',
       'اسم الناقل':
@@ -1186,4 +1192,39 @@ ${labels.map((l) => `<section class="label ${l.singleSku ? 'lbl-one' : 'lbl-many
       count: orders.length,
     };
   }
+}
+
+/**
+ * Owner 2026-12-16: the buyer never sees EMDAD's shipping fee (EMDAD's price to the merchant). The waybill
+ * shows a shipping fee only when the buyer pays it (shipping payer = receiver), and then it is what the
+ * buyer pays the carrier: the carrier's fee in its own currency (manual cost, else the carrier's cost,
+ * else its first quote); null when no carrier fee is known yet.
+ */
+export function waybillRecipientShippingFee(
+  order: { shippingPayer?: string | null },
+  shipment: {
+    manualCostAmount?: unknown;
+    manualCostCurrency?: string | null;
+    shippingCost?: unknown;
+    currency?: string | null;
+    quotedAmount?: unknown;
+    quotedCurrency?: string | null;
+  } | null | undefined,
+): { show: boolean; amount: number | null; currency: string | null } {
+  if (order.shippingPayer !== 'receiver') return { show: false, amount: null, currency: null };
+  const pick = (amount: unknown, currency: string | null | undefined) => {
+    const n = amount == null ? NaN : Number(amount);
+    return Number.isFinite(n) && n > 0 ? { show: true, amount: n, currency: currency || null } : null;
+  };
+  return (
+    pick(shipment?.manualCostAmount, shipment?.manualCostCurrency) ??
+    pick(shipment?.shippingCost, shipment?.currency) ??
+    pick(shipment?.quotedAmount, shipment?.quotedCurrency) ?? { show: true, amount: null, currency: null }
+  );
+}
+
+/** The fee cell text: "3.5 USD", "25,000 SYP", or "paid by the recipient" when the amount is not known. */
+export function waybillRecipientFeeText(fee: { amount: number | null; currency: string | null }): string {
+  if (fee.amount == null) return 'يدفعها المستلم';
+  return `${fee.amount.toLocaleString('en-US')}${fee.currency ? ` ${fee.currency}` : ''}`;
 }

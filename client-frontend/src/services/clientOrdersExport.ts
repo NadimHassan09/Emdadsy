@@ -31,7 +31,9 @@ export const CLIENT_OMS_EXPORT_COLUMNS: ClientOrdersExportColumn[] = [
   { id: 'district', labelEn: 'District', labelAr: 'المنطقة' },
   { id: 'address', labelEn: 'Address', labelAr: 'العنوان' },
   { id: 'required_ship_date', labelEn: 'Required ship date', labelAr: 'تاريخ الشحن المطلوب' },
-  { id: 'total', labelEn: 'Total', labelAr: 'الإجمالي' },
+  // Owner 2026-12-16: COD and EMDAD's shipping fee apart (never one summed "Total").
+  { id: 'cod_amount', labelEn: 'COD amount', labelAr: 'مبلغ التحصيل (COD)' },
+  { id: 'shipping_fee', labelEn: 'EMDAD shipping fee', labelAr: 'أجور شحن إمداد' },
   { id: 'product_name', labelEn: 'Product name', labelAr: 'اسم المنتج' },
   { id: 'product_weight', labelEn: 'Product weight (kg)', labelAr: 'وزن المنتج (كغ)' },
   { id: 'currency', labelEn: 'Currency', labelAr: 'العملة' },

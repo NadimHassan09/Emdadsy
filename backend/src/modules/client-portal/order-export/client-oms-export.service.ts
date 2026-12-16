@@ -37,8 +37,10 @@ function cell(order: Record<string, unknown>, id: string): string {
       return order.requiredShipDate
         ? new Date(String(order.requiredShipDate)).toISOString().slice(0, 10)
         : '';
-    case 'total':
-      return order.total != null ? String(order.total) : '';
+    case 'cod_amount':
+      return order.codAmount != null ? String(Number(order.codAmount)) : '';
+    case 'shipping_fee':
+      return order.shippingFee != null ? String(Number(order.shippingFee)) : '';
     case 'product_name':
       return exportProductNames(order.lines);
     case 'product_weight':
