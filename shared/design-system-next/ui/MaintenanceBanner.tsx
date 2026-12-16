@@ -11,7 +11,8 @@
  *   scheduled  amber   "Update in 09:41" + closing time + minutes closed
  *   closing    red     last minute: "Save your work now" (the dot pulses, unless reduced motion)
  *   closed     grey    update in progress (saves fail until it ends)
- *   finished   green   the site is back: reload for the new version
+ *   finished   green   the site is back: the page reloads itself to the new version as soon as it is safe
+ *                       (owner 2026-12-16: nobody has to press anything; see lib/auto-reload.ts)
  *
  * Screen readers: role="status" (polite). The ticking clock is hidden from them; they hear the minutes
  * left, which change once a minute.
@@ -23,6 +24,7 @@ import {
   maintenancePhase,
   useMaintenanceNotice,
 } from '../lib/maintenance-notice';
+import { useAutoReload } from '../lib/auto-reload';
 import { Button } from './Button';
 import { cn } from './cn';
 
@@ -30,7 +32,7 @@ interface MaintenanceBannerProps {
   isArabic: boolean;
   /** Where the notice is served. Default: /maintenance.json on the same host. */
   url?: string;
-  /** Called by "Reload now" after the update. Default: reload the page. */
+  /** Reloads the page after the update (automatically when safe, or by "Reload now"). Default: reload. */
   onReload?: () => void;
   className?: string;
 }
@@ -80,6 +82,8 @@ function Countdown({ seconds, tone }: { seconds: number; tone: 'warning' | 'dang
 
 export function MaintenanceBanner({ isArabic, url, onReload, className }: MaintenanceBannerProps) {
   const { notice, finished, serverNow, dismissFinished } = useMaintenanceNotice(url);
+  const reload = onReload ?? (() => window.location.reload());
+  const autoReload = useAutoReload(finished, 'maintenance-finished', reload);
   const { phase, secondsLeft } = maintenancePhase(notice, serverNow);
   const ar = isArabic;
 
@@ -146,12 +150,19 @@ export function MaintenanceBanner({ isArabic, url, onReload, className }: Mainte
   } else if (finished) {
     tone = 'success';
     title = ar ? 'عاد الموقع' : 'The site is back';
-    detail = ar ? 'أعد تحميل الصفحة لتعمل بالنسخة الحالية.' : 'Reload the page so it runs the current version.';
+    detail =
+      autoReload === 'spent'
+        ? ar ? 'أعد تحميل الصفحة لتعمل بالنسخة الحالية.' : 'Reload the page so it runs the current version.'
+        : ar
+          ? 'يتم تحديث الصفحة إلى النسخة الجديدة تلقائياً، بعد أن تنتهي مما تكتبه.'
+          : 'This page updates itself to the new version, as soon as you finish what you are typing.';
     trailing = (
       <div className="flex items-center gap-1 ms-auto">
-        <Button size="sm" variant="secondary" onClick={onReload ?? (() => window.location.reload())}>
-          {ar ? 'إعادة التحميل الآن' : 'Reload now'}
-        </Button>
+        {autoReload === 'spent' && (
+          <Button size="sm" variant="secondary" onClick={reload}>
+            {ar ? 'إعادة التحميل الآن' : 'Reload now'}
+          </Button>
+        )}
         <button
           type="button"
           onClick={dismissFinished}
