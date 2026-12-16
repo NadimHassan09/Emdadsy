@@ -10,21 +10,23 @@
  *
  *   scheduled  amber   "Update in 09:41" + closing time + minutes closed
  *   closing    red     last minute: "Save your work now" (the dot pulses, unless reduced motion)
- *   closed     grey    update in progress (saves fail until it ends)
+ *   closed     grey    update in progress. A page that was open when the site closed reloads at once and
+ *                       gets the update screen (owner 2026-12-16); only a page opened through the private
+ *                       review link stays and shows this.
  *   finished   green   the site is back: the page reloads itself to the new version as soon as it is safe
  *                       (owner 2026-12-16: nobody has to press anything; see lib/auto-reload.ts)
  *
  * Screen readers: role="status" (polite). The ticking clock is hidden from them; they hear the minutes
  * left, which change once a minute.
  */
-import { useRef, type ReactNode } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 
 import {
   formatCountdown,
   maintenancePhase,
   useMaintenanceNotice,
 } from '../lib/maintenance-notice';
-import { useAutoReload } from '../lib/auto-reload';
+import { autoReloadSpent, recordAutoReload, useAutoReload } from '../lib/auto-reload';
 import { Button } from './Button';
 import { cn } from './cn';
 
@@ -81,9 +83,19 @@ function Countdown({ seconds, tone }: { seconds: number; tone: 'warning' | 'dang
 }
 
 export function MaintenanceBanner({ isArabic, url, onReload, className }: MaintenanceBannerProps) {
-  const { notice, finished, serverNow, dismissFinished } = useMaintenanceNotice(url);
+  const { notice, finished, closedWhileOpen, serverNow, dismissFinished } = useMaintenanceNotice(url);
   const reload = onReload ?? (() => window.location.reload());
   const autoReload = useAutoReload(finished, 'maintenance-finished', reload);
+
+  // Owner 2026-12-16: the moment the site closes, an open page goes to the update screen ("the system is
+  // being updated, please wait", served by Nginx; it comes back by itself when the update ends) instead of
+  // letting the person keep working while every save fails. Once per update (no loop).
+  useEffect(() => {
+    if (!closedWhileOpen || autoReloadSpent('maintenance-closed', Date.now())) return;
+    recordAutoReload('maintenance-closed', Date.now());
+    reload();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [closedWhileOpen]);
   const { phase, secondsLeft } = maintenancePhase(notice, serverNow);
   const ar = isArabic;
 
