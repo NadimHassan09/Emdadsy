@@ -18,24 +18,47 @@ export class FinancialCarrierCostsService {
     const limit = Math.min(100, Math.max(1, params.limit ?? 25));
     const skip = (page - 1) * limit;
 
+    // Owner 2026-12-16 (the filters "did not work"): codes are stored upper case (BABEL_EXPRESS) and the
+    // screen sent lower case, so a provider never matched; the match is now case-insensitive. Search also
+    // finds the client's name.
+    const search = params.search?.trim();
+    const baseWhere: Prisma.CarrierShipmentWhereInput = {
+      ...(params.providerCode?.trim()
+        ? { providerCode: { equals: params.providerCode.trim(), mode: 'insensitive' } }
+        : {}),
+      ...(search
+        ? {
+            OR: [
+              { externalAwb: { contains: search, mode: 'insensitive' } },
+              { trackingNumber: { contains: search, mode: 'insensitive' } },
+              { outboundOrder: { orderNumber: { contains: search, mode: 'insensitive' } } },
+              { outboundOrder: { omsOrder: { orderNumber: { contains: search, mode: 'insensitive' } } } },
+              { outboundOrder: { company: { name: { contains: search, mode: 'insensitive' } } } },
+            ],
+          }
+        : {}),
+    };
     const where: Prisma.CarrierShipmentWhereInput = {
-      ...(params.providerCode ? { providerCode: params.providerCode } : {}),
+      ...baseWhere,
       ...(params.paidStatus === 'paid'
         ? { costPaidAt: { not: null } }
         : params.paidStatus === 'unpaid'
           ? { costPaidAt: null }
           : {}),
-      ...(params.search
-        ? {
-            OR: [
-              { externalAwb: { contains: params.search, mode: 'insensitive' } },
-              { trackingNumber: { contains: params.search, mode: 'insensitive' } },
-              { outboundOrder: { orderNumber: { contains: params.search, mode: 'insensitive' } } },
-              { outboundOrder: { omsOrder: { orderNumber: { contains: params.search, mode: 'insensitive' } } } },
-            ],
-          }
-        : {}),
     };
+
+    // The provider filter offers every carrier that has shipments (not a hard-coded list), with counts;
+    // the paid/unpaid counts follow the other filters, so "Paid (0)" reads as an answer, not a failure.
+    const [providerGroups, providerRows, paidCount, unpaidCount] = await Promise.all([
+      this.prisma.carrierShipment.groupBy({ by: ['providerCode'], _count: { _all: true } }),
+      this.prisma.shippingProvider.findMany({ select: { code: true, name: true } }),
+      this.prisma.carrierShipment.count({ where: { ...baseWhere, costPaidAt: { not: null } } }),
+      this.prisma.carrierShipment.count({ where: { ...baseWhere, costPaidAt: null } }),
+    ]);
+    const providerName = new Map(providerRows.map((p) => [p.code.toUpperCase(), p.name]));
+    const providers = providerGroups
+      .map((g) => ({ code: g.providerCode, name: providerName.get(g.providerCode.toUpperCase()) ?? g.providerCode, count: g._count._all }))
+      .sort((x, y) => y.count - x.count);
 
     const [total, items] = await Promise.all([
       this.prisma.carrierShipment.count({ where }),
@@ -113,6 +136,8 @@ export class FinancialCarrierCostsService {
       page,
       limit,
       totalPages: Math.ceil(total / limit),
+      providers,
+      counts: { paid: paidCount, unpaid: unpaidCount },
     };
   }
 
