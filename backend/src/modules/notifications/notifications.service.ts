@@ -79,6 +79,16 @@ function toDto(row: {
   };
 }
 
+export type ClientOmsNotificationKind = 'out_for_delivery' | 'delivered' | 'delivery_failed' | 'returned';
+
+/** The stored English text (the portals translate it by type, notification-text.ts). */
+export const CLIENT_OMS_NOTIFICATION_TEXT: Record<ClientOmsNotificationKind, { title: string; tail: string }> = {
+  out_for_delivery: { title: 'Order out for delivery', tail: ' is out for delivery.' },
+  delivered: { title: 'Order delivered', tail: ' has been delivered.' },
+  delivery_failed: { title: 'Delivery attempt failed', tail: ' had a failed delivery attempt.' },
+  returned: { title: 'Order returned', tail: ' has been returned to the warehouse.' },
+};
+
 @Injectable()
 export class NotificationsService implements OnApplicationBootstrap {
   constructor(
@@ -490,6 +500,7 @@ export class NotificationsService implements OnApplicationBootstrap {
   }): Promise<number> {
     const orderRef = input.orderNumber || input.orderId.slice(0, 8);
     const prefix = input.companyName?.trim() ? `${input.companyName.trim()}: ` : '';
+    await this.notifyClientOmsStatus(input.orderId, 'delivered').catch(() => undefined);
     return this.notifyAdminsOnce({
       type: ADMIN_NOTIFICATION_TYPES.omsOrderDelivered,
       title: 'Order delivered',
@@ -507,6 +518,7 @@ export class NotificationsService implements OnApplicationBootstrap {
   }): Promise<number> {
     const orderRef = input.orderNumber || input.orderId.slice(0, 8);
     const prefix = input.companyName?.trim() ? `${input.companyName.trim()}: ` : '';
+    await this.notifyClientOmsStatus(input.orderId, 'returned').catch(() => undefined);
     return this.notifyAdminsOnce({
       type: ADMIN_NOTIFICATION_TYPES.omsOrderReturned,
       title: 'Order returned',
@@ -526,6 +538,7 @@ export class NotificationsService implements OnApplicationBootstrap {
       select: { orderNumber: true, company: { select: { name: true } } },
     });
     if (!order) return 0;
+    await this.notifyClientOmsStatus(orderId, 'delivery_failed').catch(() => undefined);
     const orderRef = order.orderNumber || orderId.slice(0, 8);
     const prefix = order.company?.name?.trim() ? `${order.company.name.trim()}: ` : '';
     return this.notifyAdminsOnce({
@@ -603,6 +616,29 @@ export class NotificationsService implements OnApplicationBootstrap {
         this.realtime.emitNotificationDeleted(row.userId, row.id);
       }
     }
+  }
+
+  /**
+   * Owner 2026-12-16: the client bell is about OMS orders and settlements. One notification per order and
+   * step (out for delivery, delivered, failed attempt, returned), to the client company. Never throws
+   * into the caller's flow (callers add .catch).
+   */
+  async notifyClientOmsStatus(orderId: string, kind: ClientOmsNotificationKind): Promise<void> {
+    const order = await this.prisma.omsOrder.findUnique({
+      where: { id: orderId },
+      select: { companyId: true, orderNumber: true },
+    });
+    if (!order?.companyId) return;
+    const ref = order.orderNumber || orderId.slice(0, 8);
+    const text = CLIENT_OMS_NOTIFICATION_TEXT[kind];
+    await this.createClientNotificationOnce({
+      companyId: order.companyId,
+      type: `client_oms_order_${kind}`,
+      title: text.title,
+      body: `Your order ${ref}${text.tail}`,
+      referenceType: 'oms_order',
+      referenceId: orderId,
+    });
   }
 
   /** Notify client company users when the warehouse confirms their order. */

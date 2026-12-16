@@ -97,7 +97,8 @@ describe('M1-01b U1 Babel table maps to the approved Arabic labels', () => {
   it('M1-01b U1 a contact that failed or was postponed is not the approved "agreed on a time" label', () => {
     const label = movementLabel(BABEL_EXPRESS_CODE, 'DeliveryContact', 'unknown', 'الاتصال بالمستلم - لم يتم الرد');
     expect(label.ar).not.toBe('تم التواصل مع العميل والاتفاق على موعد التسليم');
-    expect(label.key).toBe(UNKNOWN_MOVEMENT_LABEL.key);
+    // Owner 2026-12-16: no "Shipment update" any more; a contact with no answer is the matching EMDAD step.
+    expect(label.key).toBe('contacted_no_answer');
   });
 
   it('M1-01b U1 a Babel code that is not in the approved table uses the generic label of its status', () => {

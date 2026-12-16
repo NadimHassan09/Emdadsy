@@ -101,3 +101,15 @@
 .ed-chip { max-width: min(100%, 320px); min-width: 0; overflow: hidden; }
 .ed-chip-text { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .ed-chip-x { flex-shrink: 0; }
+
+/* F-STATCARD (owner 2026-12-16): a big count (11,157) never pushes the icon out of the status card, on
+   phone or desktop. Long counts are drawn smaller; if the card is still too narrow the icon moves under
+   the count (the row wraps) instead of leaving the card. */
+.ed-statcards { grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); }
+.ed-statcard { overflow: hidden; }
+.ed-statcard-top { flex-wrap: wrap; min-width: 0; row-gap: 4px; }
+.ed-statcard-count { min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ed-statcard[data-count-size="md"] .ed-statcard-count { font-size: 18px; line-height: 24px; }
+.ed-statcard[data-count-size="sm"] .ed-statcard-count { font-size: 15px; line-height: 22px; }
+.ed-statcard[data-count-size] .ed-statcard-icon { width: 26px; height: 26px; }
+.ed-statcard[data-count-size] .ed-statcard-icon svg { width: 14px; height: 14px; }

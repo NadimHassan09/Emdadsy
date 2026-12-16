@@ -10,6 +10,7 @@ import { Alert, Button, Card, EmptyState, cn, statusMeta } from '@ds';
 import { clientVisibleMovementNotes } from '../lib/client-oms-failed-attempt';
 import { clientMovementTitle, isLabelOnlyMovement } from '../lib/client-movement-label';
 import { isClientArabic } from '../lib/client-ui-language';
+import { MOVEMENT_TONE_CLASSES, movementStyle } from '../../../shared/design-system-next/lib/movement-style';
 
 function formatEventDateTime(isoString: string, isArabic: boolean): { date: string; time: string } {
   try {
@@ -158,7 +159,10 @@ export function ClientShipmentMovementPanel({ order }: Props): ReactElement {
         {events.length > 0 ? (
           <ol className="relative m-0 list-none space-y-3 border-s border-border-subtle p-0 ps-4">
             {events.map((event: ClientShipmentMovementEvent, idx: number) => {
-              const tones = getCardClasses(event.color);
+              // Owner 2026-12-16: the same colour and icon as the admin card of the same step.
+              const look = movementStyle(event.styleKey);
+              const tone = MOVEMENT_TONE_CLASSES[look.tone];
+              const tones = event.styleKey ? { card: tone.card, dot: tone.dot } : getCardClasses(event.color);
               const { date, time } = formatEventDateTime(event.timestamp, isArabic);
               return (
                 <li key={`${event.timestamp}-${idx}`} className="relative">
@@ -168,7 +172,14 @@ export function ClientShipmentMovementPanel({ order }: Props): ReactElement {
                   />
                   <div className={cn('rounded-lg border px-3 py-2.5', tones.card)}>
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div className="flex flex-wrap items-center gap-1.5">
+                      <div className="flex min-w-0 items-center gap-2">
+                        <span
+                          className={cn('flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs', tone.icon)}
+                          data-testid="client-movement-icon"
+                          aria-hidden="true"
+                        >
+                          <i className={cn('fa-solid', look.icon)} />
+                        </span>
                         <span className="text-sm font-semibold" data-testid="client-movement-label">
                           {clientMovementTitle(event, isArabic)}
                         </span>

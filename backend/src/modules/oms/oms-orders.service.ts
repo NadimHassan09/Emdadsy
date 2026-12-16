@@ -4393,6 +4393,10 @@ export class OmsOrdersService {
     });
 
     this.emitOms(opts.event, updated.companyId, updated.id, updated.status);
+    if (opts.event === 'oms.shipped' && opts.next === OmsOrderStatus.out_for_delivery) {
+      // Owner 2026-12-16: the client is told the order is out for delivery (once).
+      void this.notifications?.notifyClientOmsStatus?.(updated.id, 'out_for_delivery')?.catch(() => undefined);
+    }
     return serializeOmsOrder(updated);
   }
 

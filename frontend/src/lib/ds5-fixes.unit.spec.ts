@@ -145,3 +145,12 @@ describe('F-CHIP — a long filter chip is cut with "…" instead of spilling ou
     expect(src).toContain('<span className="ed-chip-text">{c.label}: <b>{c.value}</b></span>');
   });
 });
+
+describe('F-STATCARD — a big count never pushes the icon out of the status card (owner 2026-12-16)', () => {
+  it('long counts are smaller and the top row wraps instead of overflowing', () => {
+    expect(rule(fixes(), '.ed-statcard-top')).toMatch(/flex-wrap:\s*wrap/);
+    expect(fixes()).toMatch(/\.ed-statcard\s*\{\s*overflow:\s*hidden;?\s*\}/);
+    expect(rule(fixes(), '.ed-statcard[data-count-size="md"] .ed-statcard-count')).toMatch(/font-size:\s*18px/);
+    expect(rule(fixes(), '.ed-statcard[data-count-size="sm"] .ed-statcard-count')).toMatch(/font-size:\s*15px/);
+  });
+});

@@ -79,6 +79,16 @@ function clientOrder(titleEn: string, titleAr: string, kind: string, tailEn: str
   };
 }
 
+/** Owner 2026-12-16: the client's OMS order steps ("Your order OMS-… is out for delivery."). */
+function clientOmsOrder(titleEn: string, titleAr: string, tailEn: string, tailAr: string): Rule {
+  return {
+    title: fixed(titleEn, titleAr),
+    pattern: new RegExp(`^Your order (\\S+) ${tailEn}\\.$`),
+    body: (m) => ({ en: `Your order ${m[1]} ${tailEn}.`, ar: `طلبك ${m[1]} ${tailAr}.` }),
+    fallback: (ref) => ({ en: `Your order ${ref} ${tailEn}.`, ar: `طلبك ${ref} ${tailAr}.` }),
+  };
+}
+
 const days = (n: string) => `${n} day${n === '1' ? '' : 's'}`;
 const cycleTitle = (n: NotificationTextInput): Lang => {
   const d = n.type.match(/_(\d+)d$/)?.[1] ?? '';
@@ -206,6 +216,10 @@ const RULES: Record<string, Rule> = {
   inbound_order_confirmed: clientOrder('Inbound order confirmed', 'تم تأكيد الطلب الوارد', 'inbound', 'was confirmed by the warehouse', 'الوارد', 'أكده المستودع'),
   outbound_order_confirmed: clientOrder('Outbound order confirmed', 'تم تأكيد الطلب الصادر', 'outbound', 'was confirmed by the warehouse', 'الصادر', 'أكده المستودع'),
   inbound_order_completed: clientOrder('Inbound order completed', 'اكتمل الطلب الوارد', 'inbound', 'has been received and completed', 'الوارد', 'تم استلامه وإكماله'),
+  client_oms_order_out_for_delivery: clientOmsOrder('Order out for delivery', 'طلبك خرج للتسليم', 'is out for delivery', 'خرج للتسليم مع المندوب'),
+  client_oms_order_delivered: clientOmsOrder('Order delivered', 'تم تسليم طلبك', 'has been delivered', 'تم تسليمه بنجاح'),
+  client_oms_order_delivery_failed: clientOmsOrder('Delivery attempt failed', 'تعذّر تسليم طلبك', 'had a failed delivery attempt', 'لم تنجح محاولة تسليمه'),
+  client_oms_order_returned: clientOmsOrder('Order returned', 'تم إرجاع طلبك', 'has been returned to the warehouse', 'أُعيد إلى المستودع'),
   outbound_order_completed: clientOrder('Outbound order shipped', 'تم شحن الطلب الصادر', 'outbound', 'has been shipped', 'الصادر', 'تم شحنه'),
 
   oms_follow_up_needed: {

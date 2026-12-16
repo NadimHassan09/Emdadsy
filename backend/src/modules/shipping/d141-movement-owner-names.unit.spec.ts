@@ -209,3 +209,41 @@ describe('D-141 the admin sees who added a staff movement; clients never do', ()
     expect(JSON.stringify(toClientMovementEvent(carrier))).not.toMatch(/babel/i);
   });
 });
+
+describe('Owner 2026-12-16: no "Shipment update" in the movement log', () => {
+  const row = (id: string, code: string, status: string | null, hour: number) => ({
+    id,
+    providerCode: 'SILA_SY',
+    eventType: 'webhook',
+    isCarrierEvent: true,
+    status: 'processed',
+    originalCarrierStatus: code,
+    normalizedStatus: status,
+    eventTimestamp: new Date(Date.UTC(2026, 11, 12, hour)),
+    createdAt: new Date(Date.UTC(2026, 11, 12, hour)),
+  });
+
+  it('a carrier event without an EMDAD meaning is left out; the real steps stay', () => {
+    const events = mergeStoredRows(
+      [],
+      [row('a', 'processing', 'in_transit', 8), row('b', 'shipped', 'in_transit', 9), row('c', 'something_odd', 'unknown', 10)] as never,
+    );
+    expect(events.map((e) => e.labelKey)).toEqual(['generic_in_transit']);
+  });
+
+  it('a failed Babel contact is a named step, not a "Shipment update"', () => {
+    expect(babel('DeliveryContact', 'تم الاتصال بالمستلم - لم يتم الرد').key).toBe('contacted_no_answer');
+    expect(babel('DeliveryContact', 'تم الاتصال بالمستلم - هاتف مغلق').key).toBe('contacted_no_answer');
+    expect(babel('DeliveryContact', 'تم الاتصال بالمستلم - فشل التسليم').key).toBe('generic_delivery_failed');
+  });
+});
+
+describe('Owner 2026-12-16: the client gets a step key without the carrier name (for its icons)', () => {
+  it('strips the carrier prefix and never sends a carrier name', () => {
+    const { clientStyleKey } = jest.requireActual('./movement-events');
+    expect(clientStyleKey('babel_en_route')).toBe('en_route');
+    expect(clientStyleKey('generic_in_transit')).toBe('in_transit');
+    expect(clientStyleKey('contacted_no_answer')).toBe('contacted_no_answer');
+    expect(clientStyleKey(undefined)).toBeNull();
+  });
+});

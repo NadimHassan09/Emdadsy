@@ -42,3 +42,17 @@ export function visibleNotificationWhere(): Prisma.NotificationWhereInput {
     },
   };
 }
+
+/**
+ * Owner 2026-12-16: the client portal bell, page and unread count show only OMS order and settlement
+ * notifications (not inbound, outbound, billing or anything else). Stored rows are kept.
+ */
+export const CLIENT_NOTIFICATION_TYPE_PREFIXES: readonly string[] = ['client_oms_order_', 'settlement_'];
+
+export function isClientVisibleNotificationType(type: string): boolean {
+  return CLIENT_NOTIFICATION_TYPE_PREFIXES.some((prefix) => type.startsWith(prefix));
+}
+
+export function clientVisibleNotificationWhere(): Prisma.NotificationWhereInput {
+  return { OR: CLIENT_NOTIFICATION_TYPE_PREFIXES.map((prefix) => ({ type: { startsWith: prefix } })) };
+}
