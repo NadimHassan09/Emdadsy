@@ -142,15 +142,20 @@ describe('ScanResultScreen — one big result per scan', () => {
     expect(new Set([okIcon, warnIcon, badIcon]).size).toBe(3);
   });
 
-  it('RS15 (2026-12-16): green and amber never ask for a tap — they close by themselves; the bar shows it', () => {
+  // Client 2026-12-16 (second answer): he now likes "اضغط للمتابعة" and wants it back. The screens
+  // still close by themselves at the shorter times; the text and the bar both stay.
+  it('RS15: green and amber show "Tap to continue" above the countdown bar, and still close by themselves', () => {
     for (const outcome of [ok, warn]) {
       const { unmount } = show(outcome);
-      expect(layer()).not.toHaveTextContent(/tap to continue|اضغط للمتابعة/i);
+      expect(layer()).toHaveTextContent('Tap to continue');
       expect(layer().querySelector('[data-countdown]')).not.toBeNull();
       unmount();
     }
     show(ok, { isArabic: true });
-    expect(layer()).not.toHaveTextContent('اضغط للمتابعة');
+    expect(layer()).toHaveTextContent('اضغط للمتابعة');
+    cleanup();
+    show(bad, { isArabic: true });
+    expect(layer()).not.toHaveTextContent('اضغط للمتابعة'); // red keeps its "مسح التالي" button instead
   });
 
   it('RS14: the reason does not repeat the order number already shown in the chip', () => {
