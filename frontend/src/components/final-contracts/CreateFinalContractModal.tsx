@@ -6,6 +6,7 @@ import {
   FinalContractsApi,
   type CreateFinalContractInput,
   type FinalContractRow,
+  type UpdatedFinalContractRow,
 } from '../../api/final-contracts';
 import { Button } from '../Button';
 import { Combobox } from '../Combobox';
@@ -112,12 +113,35 @@ export function CreateFinalContractModal({ open, onClose, onSaved, contract }: P
       isEdit && contract
         ? FinalContractsApi.update(contract.id, input)
         : FinalContractsApi.create(input),
-    onSuccess: () => {
-      toast.success(
-        isEdit
-          ? t(['Final contract updated.', 'تم تحديث العقد النهائي.'])
-          : t(['Final contract created.', 'تم إنشاء العقد النهائي.']),
-      );
+    onSuccess: (saved) => {
+      const failed = (saved as Partial<UpdatedFinalContractRow>).pdfRefreshFailed ?? [];
+      if (failed.length > 0) {
+        const which =
+          failed.length > 1
+            ? t(['the English and Arabic PDFs', 'PDF الإنجليزي والعربي'])
+            : failed[0] === 'en'
+              ? t(['the English PDF', 'PDF الإنجليزي'])
+              : t(['the Arabic PDF', 'PDF العربي']);
+        toast.error(
+          t([
+            `Could not refresh ${which}. Your changes are saved. Save again to retry.`,
+            `تعذر تحديث ${which}. تم حفظ التعديلات، احفظ مرة أخرى لإعادة المحاولة.`,
+          ]),
+        );
+      } else if (isEdit && (saved.en || saved.ar)) {
+        toast.success(
+          t([
+            'Final contract updated. Its PDFs now show the changes.',
+            'تم تحديث العقد النهائي. ملفات PDF تعرض التعديلات الآن.',
+          ]),
+        );
+      } else {
+        toast.success(
+          isEdit
+            ? t(['Final contract updated.', 'تم تحديث العقد النهائي.'])
+            : t(['Final contract created.', 'تم إنشاء العقد النهائي.']),
+        );
+      }
       onSaved();
       onClose();
     },
