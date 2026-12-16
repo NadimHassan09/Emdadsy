@@ -2409,7 +2409,14 @@ export function OmsOrdersListPage() {
             applyPatch({ orderSearch: next.join(', ') });
             return next;
           });
-          toast.success(isArabic ? `أُضيف إلى القائمة: ${code}` : `Added to the list: ${code}`);
+          // The scan window shows this full screen (owner 2026-12-16), so no toast underneath it.
+          return {
+            ok: true,
+            message: code,
+            headline: isArabic ? 'أُضيف إلى البحث' : 'Added to the search',
+            code,
+            detail: isArabic ? 'ستظهر الطلبات الممسوحة في القائمة عند الانتهاء.' : 'The scanned orders show in the list when you finish.',
+          };
         }}
       />
       <ScanThenReview

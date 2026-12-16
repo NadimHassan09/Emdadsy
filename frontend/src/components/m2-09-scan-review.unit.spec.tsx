@@ -15,7 +15,13 @@ const frames: Array<Array<{ text: string; format: string }>> = [];
 vi.mock('../lib/scanner/detector', () => ({
   configureZxing: () => undefined,
   zxingOverrides: () => ({}),
-  createBarcodeDetector: async () => ({ detect: async () => frames.shift() ?? [] }),
+  // ~30 frames a second, like a phone camera (a code must be held steady to count, 2026-12-16).
+  createBarcodeDetector: async () => ({
+    detect: async () => {
+      await new Promise((r) => setTimeout(r, 33));
+      return frames.shift() ?? [];
+    },
+  }),
 }));
 
 // ── Fake API ─────────────────────────────────────────────────────────────────────────────────────
@@ -67,6 +73,7 @@ vi.mock('../api/oms', async (orig) => ({
   },
 }));
 
+import { SCAN_PACE } from '../lib/scanner/scan-pace';
 import { ScanThenReview } from './scanner/ScanThenReview';
 import { COD_SCAN_STATUSES, codReviewApply, codReviewLookup } from '../lib/oms-cod-scan-review';
 import { orderReviewApply, orderReviewLookup, type OrderScanAction } from '../lib/oms-status-scan-review';
@@ -88,6 +95,7 @@ beforeEach(() => {
   Object.defineProperty(HTMLVideoElement.prototype, 'videoWidth', { configurable: true, get: () => 1920 });
   Object.defineProperty(HTMLVideoElement.prototype, 'videoHeight', { configurable: true, get: () => 1080 });
   (window as unknown as { AudioContext?: unknown }).AudioContext = undefined;
+  Object.assign(SCAN_PACE, { sameCodeBlockMs: 300, showMs: { ok: 30, warning: 30 }, errorTapGuardMs: 0 });
 });
 afterEach(() => cleanup());
 
@@ -226,6 +234,27 @@ describe('M2-09 P — COD page', () => {
     await waitFor(() => expect(b).toHaveTextContent(/no change/i));
   });
 
+  it('P5b (2026-12-16): already in that status → amber "No change needed" screen; a new one → green "Added to the list"', async () => {
+    codDb = { A: cod(1), B: cod(2, 'returned') };
+    renderCod('returned');
+    await scanAll(['B']);
+    const shown = () => screen.queryByTestId('scan-result-screen');
+    await waitFor(() => expect(shown()).toHaveAttribute('data-tone', 'warning'));
+    expect(shown()).toHaveTextContent(/no change needed/i);
+    expect(shown()).toHaveTextContent('EMD-2025-00002');
+    await waitFor(() => expect(shown()).toBeNull());
+    await scanAll(['A']);
+    await waitFor(() => expect(shown()).toHaveAttribute('data-tone', 'ok'));
+    expect(shown()).toHaveTextContent(/added to the list/i);
+  });
+
+  it('P6b (2026-12-16): an unknown code → red "Not added" screen with the reason', async () => {
+    renderCod('returned');
+    await scanAll(['EMD-2025-99999']);
+    await waitFor(() => expect(screen.getByTestId('scan-result-screen')).toHaveAttribute('data-tone', 'error'));
+    expect(screen.getByRole('alertdialog')).toHaveTextContent(/not added/i);
+  });
+
   it('P6: unknown code / another company / no COD record → red row in the scan list, not added to the review', async () => {
     codDb = { A: cod(1) };
     renderCod('returned');
@@ -293,7 +322,7 @@ describe('M2-09 P — COD page', () => {
   it('P12: a camera scan and a hardware-scanner code give the same rows', async () => {
     codDb = { A: cod(1), B: cod(2) };
     renderCod('returned');
-    frames.push([{ text: 'https://admin.example/o/A', format: 'qr_code' }]);
+    for (let i = 0; i < 12; i++) frames.push([{ text: 'https://admin.example/o/A', format: 'qr_code' }]);
     await waitFor(() => expect(scanRows()).toHaveLength(1), { timeout: 3000 });
     await scanAll(['B']);
     expect(scanRows().map((r) => r.textContent)).toEqual([
@@ -434,7 +463,7 @@ describe('M2-09 P14 — the scan windows keep their props; the pages use the rev
     for (const p of [
       'open: boolean;',
       'onClose: () => void;',
-      'onScan: (scannedText: string) => void | Promise<OmsScanResult | void>;',
+      'onScan: (scannedText: string) => void | OmsScanResult | Promise<OmsScanResult | void>;',
       'keepOpen?: boolean;',
     ])
       expect(s).toContain(p);

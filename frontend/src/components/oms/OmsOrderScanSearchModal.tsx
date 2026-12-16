@@ -3,59 +3,28 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useBarcodeCamera, useScanQueue } from '../../hooks/useBarcodeCamera';
 import { ORDER_SCAN_FORMATS } from '../../lib/scanner/formats';
 import { addScanToList, alreadyRecorded, scanKey, type ScanRow } from '../../lib/scanner/scan-list';
+import { scanFeedback, type ScanTone } from '../../lib/scanner/scan-feedback';
 import { cleanScanText } from '../../lib/scanner/scan-text';
 import { Button } from '../Button';
 import { Modal } from '../Modal';
 import { ScanCameraView } from '../scanner/ScanCameraView';
 import { ScanResultList } from '../scanner/ScanResultList';
+import { ScanResultScreen, type ScanOutcome, type ScanTally } from '../scanner/ScanResultScreen';
 import { isArabicUi } from '../../lib/ui-text';
 
-function playSuccessChime() {
-  try {
-    const AudioContextClass =
-      window.AudioContext ||
-      (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-    if (!AudioContextClass) return;
-    const ctx = new AudioContextClass();
-    const tone = () => {
-      const now = ctx.currentTime;
+/**
+ * What a scan did. `tone: 'warning'` (with ok) = nothing changed (already scanned, already in that
+ * status). `headline` / `code` / `detail` feed the full-screen result; `message` is the list row.
+ */
+export type OmsScanResult = { ok: boolean; message: string; tone?: ScanTone; headline?: string; code?: string; detail?: string };
 
-      const osc1 = ctx.createOscillator();
-      const osc2 = ctx.createOscillator();
-      const gain = ctx.createGain();
-      gain.gain.setValueAtTime(0.15, now);
-      gain.gain.exponentialRampToValueAtTime(0.01, now + 0.25);
-
-      osc1.type = 'sine';
-      osc1.frequency.setValueAtTime(784, now); // G5
-      osc1.connect(gain);
-      osc1.start(now);
-      osc1.stop(now + 0.1);
-
-      osc2.type = 'sine';
-      osc2.frequency.setValueAtTime(1046.5, now + 0.1); // C6
-      osc2.connect(gain);
-      osc2.start(now + 0.1);
-      osc2.stop(now + 0.25);
-
-      gain.connect(ctx.destination);
-    };
-    if (ctx.state === 'suspended') {
-      void ctx.resume().then(tone).catch(() => undefined);
-      return;
-    }
-    tone();
-  } catch {
-    /* ignore */
-  }
-}
-
-export type OmsScanResult = { ok: boolean; message: string };
+type Row = ScanRow & { tone?: ScanTone };
+const NO_TALLY: ScanTally = { ok: 0, warning: 0, error: 0 };
 
 interface OmsOrderScanSearchModalProps {
   open: boolean;
   onClose: () => void;
-  onScan: (scannedText: string) => void | Promise<OmsScanResult | void>;
+  onScan: (scannedText: string) => void | OmsScanResult | Promise<OmsScanResult | void>;
   isArabic?: boolean;
   /** Stay open after each scan so the next waybill can be scanned immediately. */
   keepOpen?: boolean;
@@ -82,14 +51,22 @@ export function OmsOrderScanSearchModal({
 
   const [manualCode, setManualCode] = useState('');
   const [detectedCode, setDetectedCode] = useState<string | null>(null);
-  const [rows, setRows] = useState<ScanRow[]>([]);
-  const rowsRef = useRef<ScanRow[]>([]);
+  const [rows, setRows] = useState<Row[]>([]);
+  const rowsRef = useRef<Row[]>([]);
+  /** Owner 2026-12-16: every result full screen; the camera waits while it is shown. */
+  const [result, setResult] = useState<ScanOutcome | null>(null);
+  const [tally, setTally] = useState<ScanTally>(NO_TALLY);
+  const show = useCallback((outcome: ScanOutcome) => {
+    scanFeedback(outcome.tone);
+    setTally((n) => ({ ...n, [outcome.tone]: n[outcome.tone] + 1 }));
+    setResult(outcome);
+  }, []);
   const [acceptedCount, setAcceptedCount] = useState(0);
   /** One-order search: stop reading after the first code. */
   const [done, setDone] = useState(false);
   const doneRef = useRef(false);
 
-  const pushRow = useCallback((row: ScanRow) => {
+  const pushRow = useCallback((row: Row) => {
     const next = addScanToList(rowsRef.current, row).list;
     rowsRef.current = next;
     setRows(next);
@@ -100,7 +77,14 @@ export function OmsOrderScanSearchModal({
     async (code: string) => {
       const key = scanKey(code);
       if (alreadyRecorded(rowsRef.current, key)) {
+        const first = rowsRef.current.find((r) => r.key === key);
         pushRow({ key, code, ok: true, message: code, at: Date.now() });
+        show({
+          tone: 'warning',
+          headline: t('Already scanned', 'تم مسحها مسبقاً'),
+          code,
+          detail: first?.message && first.message !== code ? first.message : t('This waybill is already in the list.', 'هذه البوليصة موجودة في القائمة.'),
+        });
         return;
       }
       setDetectedCode(code);
@@ -112,13 +96,20 @@ export function OmsOrderScanSearchModal({
         outcome = { ok: false, message: error instanceof Error && error.message ? error.message : code };
       }
       setDetectedCode(null);
-      pushRow({ key, code, ok: outcome.ok, message: outcome.message || code, at: Date.now() });
-      if (outcome.ok) {
-        playSuccessChime();
-        setAcceptedCount((n) => n + 1);
-      }
+      const tone: ScanTone = outcome.ok ? (outcome.tone ?? 'ok') : 'error';
+      pushRow({ key, code, ok: outcome.ok, tone, message: outcome.message || code, at: Date.now() });
+      if (outcome.ok && tone === 'ok') setAcceptedCount((n) => n + 1);
+      show({
+        tone,
+        headline:
+          outcome.headline ??
+          (tone === 'error' ? t('Not recorded', 'لم يُسجَّل') : tone === 'warning' ? t('No change', 'بدون تغيير') : t('Recorded', 'تم التسجيل')),
+        code: outcome.code ?? code,
+        detail: outcome.detail ?? (outcome.message && outcome.message !== code ? outcome.message : undefined),
+      });
     },
-    [pushRow],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [pushRow, show, isArabic],
   );
   const { enqueue, reset: resetQueue } = useScanQueue(recordCode);
 
@@ -137,7 +128,7 @@ export function OmsOrderScanSearchModal({
       void (async () => {
         try {
           await onScanRef.current(code);
-          playSuccessChime();
+          scanFeedback('ok');
           setTimeout(() => onCloseRef.current(), 400);
         } catch {
           onCloseRef.current();
@@ -151,7 +142,7 @@ export function OmsOrderScanSearchModal({
     active: open,
     formats: ORDER_SCAN_FORMATS,
     onDetect: (hit) => handleCode(hit.text),
-    paused: done,
+    paused: done || result != null,
     isArabic,
   });
 
@@ -162,6 +153,8 @@ export function OmsOrderScanSearchModal({
     setRows([]);
     rowsRef.current = [];
     setAcceptedCount(0);
+    setResult(null);
+    setTally(NO_TALLY);
     setDone(false);
     doneRef.current = false;
     resetQueue();
@@ -253,13 +246,18 @@ export function OmsOrderScanSearchModal({
             isArabic={isArabic}
             items={rows.map((r) => ({
               key: r.key,
-              status: r.ok ? 'ok' : 'error',
+              // The row is what will happen to the order; a repeat keeps it green with an "already
+              // scanned" badge (the full-screen amber result told him at the time).
+              status: !r.ok ? 'error' : r.tone === 'warning' ? 'warning' : 'ok',
               text: r.message,
               duplicate: r.duplicate,
             }))}
           />
         ) : null}
       </div>
+      {open && keepOpen ? (
+        <ScanResultScreen outcome={result} onDone={() => setResult(null)} counts={tally} isArabic={isArabic} />
+      ) : null}
     </Modal>
   );
 }

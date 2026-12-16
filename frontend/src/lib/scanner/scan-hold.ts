@@ -26,12 +26,16 @@ export function besideEachOther(a?: ScanBox, b?: ScanBox): boolean {
   return Math.max(dx, dy) <= small * 0.5;
 }
 
-export function pickNewCode(
+type Keyed = { hit: ScanHit; key: string };
+export type FrameAnalysis = { live: Map<string, SeenCode>; keyed: Keyed[]; known: Set<string>; fresh: Keyed | null };
+
+/** What a frame holds: codes already seen (and their twins beside them), and the new code aimed at. */
+export function analyseFrame(
   hits: ScanHit[],
   recent: SeenCode[],
   now: number,
   frame?: { width: number; height: number },
-): { report: ScanHit | null; recent: SeenCode[] } {
+): FrameAnalysis {
   const live = new Map(recent.filter((s) => now - s.at < HOLD_MS).map((s) => [s.key, s] as const));
   const keyed = hits.map((h) => ({ hit: h, key: scanKey(cleanScanText(h.text)) })).filter((k) => k.key);
 
@@ -54,7 +58,7 @@ export function pickNewCode(
   // the picture, under the guide, is the one aimed at. It is read as soon as the phone points at it,
   // even with other waybills still in the picture; a parcel next to it is never read by mistake.
   // A lone waybill anywhere in the picture is still read (no fitting it into the guide).
-  let fresh: (typeof keyed)[number] | null = null;
+  let fresh: Keyed | null = null;
   const withBox = frame ? keyed.filter((k) => k.hit.box) : [];
   if (frame && withBox.length > 0) {
     const cx = frame.width / 2;
@@ -65,11 +69,27 @@ export function pickNewCode(
   } else {
     fresh = keyed.find((k) => !known.has(k.key)) ?? null; // decoder gave no positions
   }
-  if (fresh) {
-    known.add(fresh.key);
-    for (const k of keyed) if (besideEachOther(fresh.hit.box, k.hit.box)) known.add(k.key);
-  }
+  return { live, keyed, known, fresh };
+}
 
-  for (const k of keyed) if (known.has(k.key)) live.set(k.key, { key: k.key, at: now, box: k.hit.box });
-  return { report: fresh?.hit ?? null, recent: [...live.values()] };
+/** The codes in view stay "seen"; with `withFresh`, the new code (and its twin) become seen too. */
+export function markSeen(a: FrameAnalysis, now: number, withFresh: boolean): SeenCode[] {
+  const known = new Set(a.known);
+  const live = new Map(a.live);
+  if (withFresh && a.fresh) {
+    known.add(a.fresh.key);
+    for (const k of a.keyed) if (besideEachOther(a.fresh.hit.box, k.hit.box)) known.add(k.key);
+  }
+  for (const k of a.keyed) if (known.has(k.key)) live.set(k.key, { key: k.key, at: now, box: k.hit.box });
+  return [...live.values()];
+}
+
+export function pickNewCode(
+  hits: ScanHit[],
+  recent: SeenCode[],
+  now: number,
+  frame?: { width: number; height: number },
+): { report: ScanHit | null; recent: SeenCode[] } {
+  const a = analyseFrame(hits, recent, now, frame);
+  return { report: a.fresh?.hit ?? null, recent: markSeen(a, now, true) };
 }

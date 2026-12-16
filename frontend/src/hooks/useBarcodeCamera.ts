@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { cameraConstraints, type CameraDetail, type Facing, focusAdvanced, torchSupported, zoomRange, type ZoomRange } from '../lib/scanner/camera';
 import { createBarcodeDetector, type ScanDetector, type ScanHit } from '../lib/scanner/detector';
 import type { ScanFormat } from '../lib/scanner/formats';
-import { pickNewCode, type SeenCode } from '../lib/scanner/scan-hold';
+import { emptyScanState, holdBlock, steadyPick, type ScanState } from '../lib/scanner/scan-steady';
 import { scanKey } from '../lib/scanner/scan-list';
 
 /**
@@ -13,6 +13,9 @@ import { scanKey } from '../lib/scanner/scan-list';
  * - The camera stays on between scans: it is never switched off and on for each code.
  * - A code held in front of the camera is reported once, not on every frame, and a waybill's two
  *   QRs count as one scan (see scan-hold.ts).
+ * - Owner 2026-12-16: a code is reported only once it is held steady (scan-steady.ts), so a parcel
+ *   the phone passes over is not recorded; while `paused` (a result screen is up) nothing is read,
+ *   and the code just reported stays blocked until 1.5 s after the pause ends.
  */
 export type CameraStatus = 'idle' | 'starting' | 'live' | 'error';
 
@@ -85,7 +88,7 @@ export function useBarcodeCamera({ active, formats, onDetect, detail = 'standard
     let cancelled = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let detector: ScanDetector | null = null;
-    let recent: SeenCode[] = [];
+    let scan: ScanState = emptyScanState();
 
     const stopStream = () => {
       streamRef.current?.getTracks().forEach((t) => t.stop());
@@ -98,13 +101,14 @@ export function useBarcodeCamera({ active, formats, onDetect, detail = 'standard
       if (cancelled) return;
       const video = videoRef.current;
       let found = false;
+      if (pausedRef.current) scan = holdBlock(scan, Date.now());
       if (detector && video && !pausedRef.current && video.readyState >= 2 && video.videoWidth > 0) {
         try {
           const hits = await detector.detect(video);
           if (cancelled) return;
           found = hits.length > 0;
-          const picked = pickNewCode(hits, recent, Date.now(), { width: video.videoWidth, height: video.videoHeight });
-          recent = picked.recent;
+          const picked = steadyPick(hits, scan, Date.now(), { width: video.videoWidth, height: video.videoHeight });
+          scan = picked.state;
           if (picked.report) onDetectRef.current(picked.report);
         } catch {
           /* a frame the decoder could not take; try the next one */
