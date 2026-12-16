@@ -77,13 +77,13 @@ export function OmsOrderScanSearchModal({
     async (code: string) => {
       const key = scanKey(code);
       if (alreadyRecorded(rowsRef.current, key)) {
-        const first = rowsRef.current.find((r) => r.key === key);
         pushRow({ key, code, ok: true, message: code, at: Date.now() });
         show({
           tone: 'warning',
           headline: t('Already scanned', 'تم مسحها مسبقاً'),
           code,
-          detail: first?.message && first.message !== code ? first.message : t('This waybill is already in the list.', 'هذه البوليصة موجودة في القائمة.'),
+          // Client 2026-12-16: repeating the first scan's "will be set to …" here read as a contradiction.
+          detail: t('This waybill is already in the list. No need to scan it again.', 'هذه البوليصة في القائمة. لا داعي لمسحها مرة أخرى.'),
         });
         return;
       }

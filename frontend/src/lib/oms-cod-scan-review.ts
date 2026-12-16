@@ -36,7 +36,10 @@ export async function codReviewLookup(
       },
     };
   } catch (error) {
-    return { ok: false, message: errorText(error, isArabic ? 'فشل المسح.' : 'Scan failed.') };
+    const message = errorText(error, isArabic ? 'فشل المسح.' : 'Scan failed.');
+    // The server's not-found text names the code, which the result screen already shows in its chip.
+    const notFound = /^No order found for code/i.test(message);
+    return { ok: false, message, detail: notFound ? (isArabic ? 'لا يوجد طلب بهذا الرمز.' : 'No order has this code.') : undefined };
   }
 }
 
