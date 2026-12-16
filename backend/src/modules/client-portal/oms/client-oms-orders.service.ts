@@ -636,13 +636,14 @@ export class ClientOmsOrdersService {
         tx.codRecord.findMany({
           where: {
             companyId: client.companyId,
-            // FIN-0044: an invalidated COD (delivery reverted) is not shown to the client.
-            status: { not: CodRecordStatus.invalidated },
+            // FIN-0044 + D-140 (owner 2026-12-16): only COD of orders that are Delivered now. Returned,
+            // cancelled or reverted orders keep their COD record in the database, but it is not shown.
+            status: { notIn: [CodRecordStatus.invalidated, CodRecordStatus.returned] },
             ...(createdAt
               ? {
                   omsOrder: {
                     paymentMethod: 'COD',
-                    ...DELIVERED_ORDER_WHERE,
+                    status: 'delivered',
                     createdAt,
                     ...(query.storeChannel?.trim()
                       ? {
@@ -657,7 +658,7 @@ export class ClientOmsOrdersService {
               : {
                   omsOrder: {
                     paymentMethod: 'COD',
-                    ...DELIVERED_ORDER_WHERE,
+                    status: 'delivered',
                     ...(query.storeChannel?.trim()
                       ? {
                           storeChannel: {

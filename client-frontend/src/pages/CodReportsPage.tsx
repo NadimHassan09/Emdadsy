@@ -138,14 +138,7 @@ export function CodReportsPage(): ReactElement {
         ring: STATUS_CARD_TONES.emerald.ring,
         description: isArabic ? 'تمت التسوية النهائية' : 'Fully settled and reconciled',
       },
-      {
-        value: 'returned',
-        label: t('Returned'),
-        count: counts?.returned ?? 0,
-        tone: STATUS_CARD_TONES.rose.tone,
-        ring: STATUS_CARD_TONES.rose.ring,
-        description: isArabic ? 'مرتجع دون تحصيل' : 'Returned without collection',
-      },
+      // D-140 (owner 2026-12-16): no Returned card: this page lists only orders that are Delivered now.
     ];
   }, [summary, t, isArabic]);
 
