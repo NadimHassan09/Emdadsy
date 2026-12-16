@@ -29,6 +29,8 @@ import {
   type ShippingCartonValue,
 } from '../shipping/carrier-shipping-form';
 import { OmsBulkCartonModal } from './OmsBulkCartonModal';
+import { ShippedWaybillsDialog, useWaybillDownload, WaybillNote } from './ShippedWaybillsDialog';
+import { manualShippingOffered, sentOrderIds } from '../../lib/oms-shipping-actions';
 import { QK } from '../../constants/query-keys';
 import {
   parseShipmentError,
@@ -209,6 +211,9 @@ export function OmsBulkShippingDetailsModal({
   const [editingCartonsRow, setEditingCartonsRow] = useState<BulkShippingRow | null>(null);
   const [isSending, setIsSending] = useState(false);
   const [isCompleting, setIsCompleting] = useState(false);
+  // Client 2026-12-16: the orders just confirmed keep a waybill download after the window closes.
+  const [shippedOrderIds, setShippedOrderIds] = useState<string[]>([]);
+  const sentWaybills = useWaybillDownload(isArabic);
   const [deliveryFilter, setDeliveryFilter] = useState<DeliveryFilter>('mixed');
   const [companyFilter, setCompanyFilter] = useState<ProviderCompanyFilter>('auto');
   const [currencyFilter, setCurrencyFilter] = useState<RateCurrencyFilter>('all');
@@ -1634,11 +1639,21 @@ export function OmsBulkShippingDetailsModal({
     void qc.invalidateQueries({ queryKey: QK.outboundOrders });
     void qc.invalidateQueries({ queryKey: QK.omsBatches });
 
-    toast.success(
-      isArabic
-        ? `تم تأكيد اكتمال الشحن لـ ${completedCount} طلب`
-        : `Marked shipping complete for ${completedCount} order(s).`,
-    );
+    // The pages close this window in onSuccess; the confirmed orders' waybills open in their own
+    // dialog, whose title says what was confirmed.
+    const confirmedIds = updatedRows.filter((r) => r.status === 'completed').map((r) => r.orderId);
+    if (confirmedIds.length > 0) setShippedOrderIds(confirmedIds);
+    const failedNow = successful.length - completedCount;
+    if (failedNow > 0) {
+      const first = updatedRows.find((r) => r.status === 'failed' && r.errorMessage);
+      toast.error(
+        (isArabic
+          ? `تعذر تأكيد اكتمال الشحن لـ ${failedNow} طلب`
+          : `Shipping could not be confirmed for ${failedNow} order(s)`) +
+          (first ? ` — ${first.orderNumber}: ${first.errorMessage}` : ''),
+      );
+    }
+    sentWaybills.clearNote();
 
     onSuccess();
     if (completedCount === successful.length) closeWindow();
@@ -1651,6 +1666,8 @@ export function OmsBulkShippingDetailsModal({
   ];
 
   return (
+    <>
+    <ShippedWaybillsDialog orderIds={shippedOrderIds} isArabic={isArabic} onClose={() => setShippedOrderIds([])} />
     <Modal
       open={open}
       onClose={closeWindow}
@@ -2039,6 +2056,8 @@ export function OmsBulkShippingDetailsModal({
                           >
                             {isArabic ? 'جلب الأسعار' : 'Fetch rates'}
                           </button>
+                          {/* Client 2026-12-16: under one carrier, manual only where it has nothing for the order. */}
+                          {manualShippingOffered(companyFilter, null) && (
                           <button
                             type="button"
                             data-testid="bulk-ship-manual-no-rates"
@@ -2048,6 +2067,7 @@ export function OmsBulkShippingDetailsModal({
                           >
                             {isArabic ? 'شحن يدوي' : 'Ship manually'}
                           </button>
+                          )}
                         </div>
                       ) : isRowWaitingForQuotes(row) ? (
                         // Owner 2026-12-09: Manual shipping needs no carrier prices, so it can be
@@ -2061,6 +2081,7 @@ export function OmsBulkShippingDetailsModal({
                                 : isArabic ? 'جاري تحميل الطلب…' : 'Loading order…'}
                             </span>
                           </span>
+                          {manualShippingOffered(companyFilter, null) && (
                           <button
                             type="button"
                             data-testid="bulk-ship-manual-while-loading"
@@ -2070,6 +2091,7 @@ export function OmsBulkShippingDetailsModal({
                           >
                             {isArabic ? 'شحن يدوي بدون انتظار' : 'Ship manually (no waiting)'}
                           </button>
+                          )}
                         </div>
                       ) : (
                         <div className="flex flex-wrap gap-2 items-start">
@@ -2226,8 +2248,10 @@ export function OmsBulkShippingDetailsModal({
                               </div>
                             );
                           })}
+                          {manualShippingOffered(companyFilter, row.quotes.length) && (
                           <button
                             type="button"
+                            data-testid="bulk-ship-manual-option"
                             disabled={isSending || locked}
                             onClick={() => handleSelectManual(row.orderId)}
                             className={`flex min-w-[130px] flex-col justify-between rounded-xl border p-2 text-start ${
@@ -2251,6 +2275,7 @@ export function OmsBulkShippingDetailsModal({
                                   : 'Manual pick only'}
                             </span>
                           </button>
+                          )}
                           {isBabelProvider(row.selectedProviderCode) &&
                             !isPackingComplete(row.cartons || [], row.catalog || []) && (
                               <div className="w-full mt-2 flex flex-wrap items-center justify-between gap-1.5 rounded-lg border border-status-warning-border bg-status-warning-bg px-2.5 py-1.5 text-xs text-status-warning-fg">
@@ -2373,9 +2398,24 @@ export function OmsBulkShippingDetailsModal({
           </table>
         </div>
 
+        <WaybillNote note={sentWaybills.note} />
         <div className="flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-border-subtle">
           <Button variant="secondary" size="sm" onClick={closeWindow} disabled={isSending || isCompleting}>
             {isArabic ? 'إغلاق' : 'Close'}
+          </Button>
+          <div className="flex flex-wrap items-center gap-2">
+          {/* Client 2026-12-16: the waybills of the orders sent in this window, before or after Confirm. */}
+          <Button
+            variant="secondary"
+            size="sm"
+            data-testid="bulk-ship-download-waybills"
+            loading={sentWaybills.busy === 'download'}
+            disabled={successCount === 0 || isSending || isCompleting || sentWaybills.busy !== null}
+            onClick={() => void sentWaybills.run(sentOrderIds(rows), 'download')}
+            className="gap-2"
+          >
+            <i className="fa-solid fa-download text-xs" aria-hidden />
+            <span>{isArabic ? `تحميل البوالص (${successCount})` : `Download waybills (${successCount})`}</span>
           </Button>
           <Button
             variant="primary"
@@ -2392,6 +2432,7 @@ export function OmsBulkShippingDetailsModal({
                 : `Confirm Shipping as Complete (${successCount})`}
             </span>
           </Button>
+          </div>
         </div>
       </div>
 
@@ -2418,5 +2459,6 @@ export function OmsBulkShippingDetailsModal({
         onSaved={handleOrderEdited}
       />
     </Modal>
+    </>
   );
 }
