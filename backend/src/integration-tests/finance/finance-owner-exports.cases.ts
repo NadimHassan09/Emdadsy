@@ -96,10 +96,14 @@ export function ownerExportCases(prisma: PrismaClient): Case[] {
         ] as const;
         const ids: string[] = [];
         try {
-          for (const p of plan) {
+          // Each order gets its own creation time, one second apart: created in a tight loop, two
+          // could share a millisecond and the "newest first" check below became random (release PR #128).
+          const base = Date.now() - plan.length * 1000;
+          for (const [i, p] of plan.entries()) {
             const o = await prisma.omsOrder.create({
               data: {
                 companyId: FINANCE_TEST_COMPANY_ID,
+                createdAt: new Date(base + i * 1000),
                 status: p.status,
                 requiredShipDate: new Date(),
                 recipientName: tag,
