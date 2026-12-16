@@ -180,7 +180,10 @@ export function CarrierCostsPage() {
                         {tr('AWB:', 'البوليصة:')} {row.externalAwb ?? row.trackingNumber ?? '—'}
                       </div>
                       <div className="text-xs text-text-muted">
-                        {tr('Outbound:', 'الصادر:')} {row.outboundOrderNumber ?? row.outboundOrderId.slice(0, 8)}
+                        {/* Owner 2026-12-16: name the OMS order (OMS-2026-…); a direct outbound order keeps its own number. */}
+                        {row.omsOrderNumber
+                          ? <>{tr('Order:', 'الطلب:')} {row.omsOrderNumber}</>
+                          : <>{tr('Outbound:', 'الصادر:')} {row.outboundOrderNumber ?? row.outboundOrderId.slice(0, 8)}</>}
                       </div>
                     </td>
                     <td className="text-xs">

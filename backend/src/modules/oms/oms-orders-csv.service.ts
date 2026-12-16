@@ -148,9 +148,8 @@ export class OmsOrdersCsvService {
         cod_status: o.codStatus ?? '',
         cod_amount: o.codAmount ?? '',
         currency: o.currency ?? '',
-        subtotal: o.subtotal ?? '',
         shipping_fee: o.shippingFee ?? '',
-        total: o.total ?? '',
+        carrier_fee: exportCarrierFee(o),
         line_count: lineCount,
         total_quantity: totalQty,
         product_name: exportProductNames(o.lines),
@@ -225,9 +224,8 @@ export class OmsOrdersCsvService {
         cod_status: o.codStatus ?? '',
         cod_amount: o.codAmount ? Number(o.codAmount) : '',
         currency: o.currency ?? '',
-        subtotal: o.subtotal ? Number(o.subtotal) : '',
         shipping_fee: o.shippingFee ? Number(o.shippingFee) : '',
-        total: o.total ? Number(o.total) : '',
+        carrier_fee: exportCarrierFee(o),
         line_count: lineCount,
         total_quantity: totalQty,
         product_name: exportProductNames(o.lines),
@@ -681,4 +679,13 @@ export function omsGroupHeaders(groupBy: unknown, arabic: boolean): string[] {
   return parseOmsGroupBy(groupBy).map((k, i) =>
     arabic ? `تجميع ${i + 1}: ${GROUP_HEADER[k][1]}` : `Group ${i + 1}: ${GROUP_HEADER[k][0]}`,
   );
+}
+
+/** Owner 2026-12-16: the carrier fee as the carrier charged it ("25000 SYP_NEW", "4.8 USD"); blank if none. */
+export function exportCarrierFee(o: { carrierCost?: { originalAmount?: unknown; originalCurrency?: string | null } | null }): string {
+  const c = o.carrierCost;
+  if (!c || c.originalAmount == null || c.originalAmount === '') return '';
+  const n = Number(c.originalAmount);
+  if (!Number.isFinite(n)) return '';
+  return `${n}${c.originalCurrency ? ` ${c.originalCurrency}` : ''}`;
 }

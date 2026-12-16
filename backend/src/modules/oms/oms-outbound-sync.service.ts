@@ -1,3 +1,4 @@
+import { NotificationsService } from '../notifications/notifications.service';
 import { recordAutoLeftWarehouseInTx } from '../shipping/auto-left-warehouse';
 import {
   BadRequestException,
@@ -36,6 +37,7 @@ export class OmsOutboundSyncService {
     @Optional() private readonly realtime?: RealtimeService,
     @Optional() private readonly shippingFees?: ShippingFeeService,
     @Optional() private readonly cancellation?: OmsCancellationService,
+    @Optional() private readonly notifications?: NotificationsService,
   ) {}
 
   /**
@@ -163,6 +165,11 @@ export class OmsOutboundSyncService {
       status: next,
       event: eventType,
     });
+    if (leavesWarehouse) {
+      // Owner 2026-12-16: the client is told the order is out for delivery (once). Not awaited: a
+      // notification never fails or slows the warehouse step.
+      void this.notifications?.notifyClientOmsStatus(oms.id, 'out_for_delivery').catch(() => undefined);
+    }
   }
 
   private async cancelFromOutbound(

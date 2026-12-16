@@ -14,10 +14,10 @@ import {
  * unless marked "generic". English is a proposal written for every Arabic label.
  *
  * A. Babel Express (mapped by code first, then by free text)
- *   ArrivedToHub  "وصلت الشحنة الى نقطة التحويل"
- *       AR: وصلت إلى نقطة تحويل                  EN: Arrived at a transfer point            (generic)
- *       The adapter cannot tell "departure centre" from "delivery city", so the safe generic label
- *       is used (REMAINING-WORK-AGREED 3.3 item 4). Not guessed.
+ *   ArrivedToHub  "وصلت الشحنة الى نقطة التحويل"   (owner 2026-12-16, D-141: by the journey stage)
+ *       before EnRoute  AR: وصلت إلى مركز الانطلاق     EN: Arrived at the departure centre
+ *       after EnRoute   AR: وصلت إلى مدينة التسليم     EN: Arrived at the delivery city
+ *       (resolveArrivalLabels; one event alone is the departure centre)
  *   EnRoute       "الشحنة ضمن النقل"
  *       AR: الشحنة في طريقها إلى مدينة التسليم    EN: The shipment is on its way to the delivery city
  *   OutForDelivery "خرجت الشحنة للتسليم"
@@ -34,7 +34,9 @@ import {
  *
  * B. Generic EMDAD label per normalized status (Sila, Fatih, Sena, Joud, mock, and Babel codes that
  *    are not in section A). All "generic".
- *   in_transit            AR: الشحنة في الطريق                 EN: The shipment is on its way
+ *   in_transit            AR: الشحنة في طريقها إلى مدينة التسليم  EN: The shipment is on its way to the delivery city
+ *   (D-141) a carrier code that means "not moving yet" (created, pending, new, processing, ...) is
+ *   "Shipment update"; a carrier "postponed" is the staff label delivery_postponed.
  *   out_for_delivery      AR: خرجت للتسليم مع المندوب           EN: Out for delivery with the courier
  *   delivered             AR: تم التسليم بنجاح                  EN: Delivered successfully
  *   delivery_failed       AR: محاولة تسليم غير ناجحة            EN: Unsuccessful delivery attempt
@@ -52,21 +54,21 @@ import {
  *                              EN: Left the main warehouse for the departure centre
  *   arrived_departure_centre   AR: وصلت إلى مركز الانطلاق                 (owner 2026-12-12)
  *                              EN: Arrived at the departure centre
- *   in_transit_between_governorates AR: جاري النقل بين المحافظات           (owner 2026-12-12)
- *                              EN: In transit between governorates
+ *   in_transit_between_governorates AR: الشحنة في طريقها إلى مدينة التسليم (D-141, owner 2026-12-16)
+ *                              EN: The shipment is on its way to the delivery city
  *   contacted_delivery_agreed  AR: تم التواصل مع العميل والاتفاق على موعد التسليم (owner 2026-12-12)
  *                              EN: Contacted the customer and agreed the delivery time
  *   arrived_delivery_city      AR: وصلت إلى مدينة التسليم
  *                              EN: Arrived at the delivery city
  *   contacted_no_answer        AR: تم التواصل مع العميل ولم يتم الرد
  *                              EN: Contacted the customer, no answer
- *   phone_off_message_sent     AR: هاتف العميل مغلق، تم إرسال رسالة للمتابعة
+ *   phone_off_message_sent     AR: هاتف العميل مغلق - تم إرسال رسالة للمتابعة
  *                              EN: The customer's phone is off, a follow-up message was sent
  *   delivery_postponed         AR: تم الاتفاق مع العميل على تأجيل التسليم
  *                              EN: Delivery postponed by agreement with the customer
- *   undeliverable_phone_closed AR: تعذّر التسليم، العميل أغلق هاتفه بعد التواصل
+ *   undeliverable_phone_closed AR: تعذر التسليم - العميل أغلق هاتفه بعد التواصل
  *                              EN: Delivery not possible, the customer switched off the phone after contact
- *   returned_customer_refused  AR: مرتجعة، العميل رفض الاستلام
+ *   returned_customer_refused  AR: مرتجعة - العميل رفض الاستلام
  *                              EN: Returned, the customer refused the delivery
  *   failed_attempt             AR: محاولة تسليم غير ناجحة
  *                              EN: Failed delivery attempt
@@ -96,7 +98,8 @@ export type MovementNormalizedStatus =
   | 'unknown';
 
 const GENERIC_BY_STATUS: Record<MovementNormalizedStatus, { ar: string; en: string }> = {
-  in_transit: { ar: 'الشحنة في الطريق', en: 'The shipment is on its way' },
+  // Owner 2026-12-16 (D-141): every carrier's "on the way" is the owner's EnRoute name.
+  in_transit: { ar: 'الشحنة في طريقها إلى مدينة التسليم', en: 'The shipment is on its way to the delivery city' },
   out_for_delivery: { ar: 'خرجت للتسليم مع المندوب', en: 'Out for delivery with the courier' },
   delivered: { ar: 'تم التسليم بنجاح', en: 'Delivered successfully' },
   delivery_failed: { ar: 'محاولة تسليم غير ناجحة', en: 'Unsuccessful delivery attempt' },
@@ -115,13 +118,70 @@ export const UNKNOWN_MOVEMENT_LABEL: MovementLabel = {
   generic: true,
 };
 
-/** Babel's "arrived at hub": the adapter cannot tell departure centre from delivery city (do not guess). */
-export const BABEL_TRANSFER_POINT_LABEL: MovementLabel = {
-  key: 'generic_transfer_point',
-  ar: 'وصلت إلى نقطة تحويل',
-  en: 'Arrived at a transfer point',
-  generic: true,
+/**
+ * Owner 2026-12-16 (D-141): Babel's "arrived at the transfer point" is named by the stage of the journey.
+ * Before the shipment is on its way (no EnRoute yet) it is the departure centre; after it, the delivery
+ * city. One event alone is labelled as the departure centre; `resolveArrivalLabels` (which sees the whole
+ * movement list) renames an arrival that follows an "on its way" step. Production: Babel sends
+ * Created > ArrivedToHub > EnRoute > ArrivedToHub > OutForDelivery.
+ */
+export const BABEL_ARRIVED_DEPARTURE_LABEL: MovementLabel = {
+  key: 'babel_arrived_departure_centre',
+  ar: 'وصلت إلى مركز الانطلاق',
+  en: 'Arrived at the departure centre',
+  generic: false,
 };
+export const BABEL_ARRIVED_DELIVERY_CITY_LABEL: MovementLabel = {
+  key: 'babel_arrived_delivery_city',
+  ar: 'وصلت إلى مدينة التسليم',
+  en: 'Arrived at the delivery city',
+  generic: false,
+};
+/** @deprecated D-141: kept for older callers; an arrival is labelled by its stage now. */
+export const BABEL_TRANSFER_POINT_LABEL: MovementLabel = BABEL_ARRIVED_DEPARTURE_LABEL;
+
+/** Label keys of the "on its way to the delivery city" step (any carrier, or staff). */
+const ON_THE_WAY_KEYS = new Set(['babel_en_route', 'generic_in_transit', 'in_transit_between_governorates']);
+/** Label keys at or after the delivery city: an arrival after them is the delivery city too. */
+const AT_DELIVERY_CITY_OR_LATER_KEYS = new Set([
+  'arrived_delivery_city',
+  'babel_arrived_delivery_city',
+  'babel_out_for_delivery',
+  'generic_out_for_delivery',
+]);
+
+/**
+ * D-141: names each Babel arrival by its stage. `labels` must be in time order (oldest first); returns a
+ * new array of the same length. An arrival after an "on its way" step (or after the delivery city / out
+ * for delivery) is the delivery city; any earlier arrival is the departure centre.
+ */
+export function resolveArrivalLabels(labels: ReadonlyArray<MovementLabel>): MovementLabel[] {
+  let pastDeparture = false;
+  return labels.map((label) => {
+    if (label.key === BABEL_ARRIVED_DEPARTURE_LABEL.key && pastDeparture) return BABEL_ARRIVED_DELIVERY_CITY_LABEL;
+    if (ON_THE_WAY_KEYS.has(label.key) || AT_DELIVERY_CITY_OR_LATER_KEYS.has(label.key)) pastDeparture = true;
+    return label;
+  });
+}
+
+/**
+ * D-141: carrier codes that mean the shipment exists but has not left yet (created, pending, processing,
+ * awaiting the merchant, ready for pickup). No owner name fits them, so they are a plain "Shipment update"
+ * (never "on its way"). Production sends Sila pending / new / processing and Fatih pending.
+ */
+const NOT_YET_MOVING_CODES = new Set([
+  'created',
+  'pending',
+  'new',
+  'draft',
+  'confirmed',
+  'processing',
+  'awaiting_merchant',
+  'ready_for_pickup',
+]);
+
+/** D-141: a carrier's "postponed" is the owner's "postponed by agreement with the customer". */
+const POSTPONED_CODES = new Set(['postponed', 'postponed_delivery']);
 
 /** Babel rows of the owner-approved table (M1-01 issue file). */
 const BABEL_APPROVED: Record<
@@ -156,7 +216,7 @@ const BABEL_APPROVED: Record<
 
 /** Every Babel code that has an approved (or approved-generic) label, with its label. For tests and docs. */
 export const BABEL_CODE_LABELS: Record<string, MovementLabel> = {
-  ArrivedToHub: BABEL_TRANSFER_POINT_LABEL,
+  ArrivedToHub: BABEL_ARRIVED_DEPARTURE_LABEL,
   EnRoute: BABEL_APPROVED.EnRoute,
   OutForDelivery: BABEL_APPROVED.OutForDelivery,
   DeliveryContact: BABEL_APPROVED.DeliveryContact,
@@ -196,6 +256,9 @@ const BABEL_TEXT_RULES: Array<{ code: BabelCode; phrases: string[] }> = [
 
 /** A DeliveryContact that failed or postponed is not the approved "agreed on a time" label. */
 const CONTACT_FAILURE_PHRASES = ['لم يتم الرد', 'فشل', 'غير متاح', 'تاجيل', 'مغلق', 'لا يرد', 'تعذر'];
+
+/** Phrases of CONTACT_FAILURE_PHRASES that mean the delivery itself failed (not only the call). */
+const CONTACT_FAILED_DELIVERY_PHRASES = ['فشل', 'تعذر'];
 
 /** The phrase of CONTACT_FAILURE_PHRASES that means "postponed" (M1-03: a reset, not a failure). */
 const POSTPONED_CONTACT_PHRASE = 'تاجيل';
@@ -284,15 +347,22 @@ export function movementLabel(
   const text = (rawText ?? '').trim();
   if ((providerCode ?? '').toUpperCase() === BABEL_EXPRESS_CODE) {
     const code = babelCodeFrom(raw, text);
-    if (code === 'ArrivedToHub') return BABEL_TRANSFER_POINT_LABEL;
+    if (code === 'ArrivedToHub') return BABEL_ARRIVED_DEPARTURE_LABEL;
     if (code === 'DeliveryContact') {
       const normalizedText = normalizeArabic(`${raw} ${text}`);
-      // A contact that failed, was postponed or has no usable answer is not "agreed on a time".
-      if (CONTACT_FAILURE_PHRASES.some((p) => normalizedText.includes(p))) return UNKNOWN_MOVEMENT_LABEL;
+      // D-141: a postponed contact is the owner's "postponed" step (it may repeat, like the staff one).
+      if (normalizedText.includes(POSTPONED_CONTACT_PHRASE)) return staffMovementLabel('delivery_postponed')!;
+      // A contact that failed or has no usable answer is not "agreed on a time".
+      // Owner 2026-12-16: no "Shipment update" any more; a failed contact is the matching EMDAD step.
+      if (CONTACT_FAILED_DELIVERY_PHRASES.some((p) => normalizedText.includes(p))) return genericLabel('delivery_failed');
+      if (CONTACT_FAILURE_PHRASES.some((p) => normalizedText.includes(p))) return staffMovementLabel('contacted_no_answer')!;
       return BABEL_APPROVED.DeliveryContact;
     }
     if (code) return BABEL_APPROVED[code];
   }
+  const codeKey = raw.toLowerCase().replace(/[\s-]+/g, '_');
+  if (POSTPONED_CODES.has(codeKey)) return staffMovementLabel('delivery_postponed')!;
+  if (NOT_YET_MOVING_CODES.has(codeKey)) return UNKNOWN_MOVEMENT_LABEL;
   const status =
     normalizedStatus && normalizedStatus !== 'unknown'
       ? normalizedStatus
@@ -314,6 +384,7 @@ export type StaffMovementLabelKey =
   | 'phone_off_message_sent'
   | 'delivery_postponed'
   | 'undeliverable_phone_closed'
+  | 'delivered_successfully'
   | 'returned_customer_refused'
   | 'failed_attempt';
 
@@ -328,7 +399,12 @@ export const STAFF_MOVEMENT_LABELS: ReadonlyArray<StaffMovementLabel> = [
   },
   // Owner 2026-12-12: three more built-in steps (journey steps 2, 3 and 6 of movement-sequence.ts).
   { key: 'arrived_departure_centre', ar: 'وصلت إلى مركز الانطلاق', en: 'Arrived at the departure centre' },
-  { key: 'in_transit_between_governorates', ar: 'جاري النقل بين المحافظات', en: 'In transit between governorates' },
+  // D-141: the owner's name for this step is the EnRoute one (the key stays: it is stored).
+  {
+    key: 'in_transit_between_governorates',
+    ar: 'الشحنة في طريقها إلى مدينة التسليم',
+    en: 'The shipment is on its way to the delivery city',
+  },
   { key: 'arrived_delivery_city', ar: 'وصلت إلى مدينة التسليم', en: 'Arrived at the delivery city' },
   {
     key: 'contacted_delivery_agreed',
@@ -342,7 +418,7 @@ export const STAFF_MOVEMENT_LABELS: ReadonlyArray<StaffMovementLabel> = [
   },
   {
     key: 'phone_off_message_sent',
-    ar: 'هاتف العميل مغلق، تم إرسال رسالة للمتابعة',
+    ar: 'هاتف العميل مغلق - تم إرسال رسالة للمتابعة',
     en: "The customer's phone is off, a follow-up message was sent",
   },
   {
@@ -352,12 +428,14 @@ export const STAFF_MOVEMENT_LABELS: ReadonlyArray<StaffMovementLabel> = [
   },
   {
     key: 'undeliverable_phone_closed',
-    ar: 'تعذّر التسليم، العميل أغلق هاتفه بعد التواصل',
+    ar: 'تعذر التسليم - العميل أغلق هاتفه بعد التواصل',
     en: 'Delivery not possible, the customer switched off the phone after contact',
   },
+  // D-141: closes the journey; added by the system when the order becomes Delivered, or by staff.
+  { key: 'delivered_successfully', ar: 'تم التسليم بنجاح', en: 'Delivered successfully' },
   {
     key: 'returned_customer_refused',
-    ar: 'مرتجعة، العميل رفض الاستلام',
+    ar: 'مرتجعة - العميل رفض الاستلام',
     en: 'Returned, the customer refused the delivery',
   },
   { key: 'failed_attempt', ar: 'محاولة تسليم غير ناجحة', en: 'Failed delivery attempt' },

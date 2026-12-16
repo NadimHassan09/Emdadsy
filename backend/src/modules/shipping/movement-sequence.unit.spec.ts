@@ -84,9 +84,11 @@ describe('movement sequence (owner 2026-12-11)', () => {
   });
 
   it('unknown or unranked carrier rows block nothing', () => {
-    for (const k of ['shipment_update', 'generic_delivery_failed', 'generic_cancelled', 'something_new']) {
+    for (const k of ['shipment_update', 'generic_cancelled', 'something_new']) {
       expect(movementSequenceStage(k).kind).toBe('free');
     }
+    // D-141: a carrier failed attempt repeats like the staff one (never blocks, allowed until closed).
+    expect(movementSequenceStage('generic_delivery_failed').kind).toBe('repeatable');
     expect(checkStaffMovementEntry(['shipment_update', 'generic_cancelled'], 'left_main_warehouse')).toEqual({ ok: true });
   });
 

@@ -124,3 +124,33 @@ describe('F5 — Tailwind pages: the 14px compact root grows to 15px on phones o
     expect(mobile(read('../shared/design-system-next/globals.css'))).toMatch(/html \{[^}]*font-size: 15px/);
   });
 });
+
+describe('F-CHIP — a long filter chip is cut with "…" instead of spilling out (owner 2026-12-16)', () => {
+  it('the chip has a width limit and hides what does not fit', () => {
+    const d = rule(fixes(), '.ed-chip');
+    expect(d).toMatch(/max-width:\s*min\(100%,\s*320px\)/);
+    expect(d).toMatch(/overflow:\s*hidden/);
+  });
+
+  it('the chip text stays on one line with an ellipsis, and the remove button never shrinks', () => {
+    const t = rule(fixes(), '.ed-chip-text');
+    expect(t).toMatch(/white-space:\s*nowrap/);
+    expect(t).toMatch(/text-overflow:\s*ellipsis/);
+    expect(rule(fixes(), '.ed-chip-x')).toMatch(/flex-shrink:\s*0/);
+  });
+
+  it('the FilterBar wraps the chip text and shows the full value as a tooltip', () => {
+    const src = read('../shared/ds5/components.tsx');
+    expect(src).toContain('className="ed-chip" title={`${c.label}: ${c.value}`}');
+    expect(src).toContain('<span className="ed-chip-text">{c.label}: <b>{c.value}</b></span>');
+  });
+});
+
+describe('F-STATCARD — a big count never pushes the icon out of the status card (owner 2026-12-16)', () => {
+  it('long counts are smaller and the top row wraps instead of overflowing', () => {
+    expect(rule(fixes(), '.ed-statcard-top')).toMatch(/flex-wrap:\s*wrap/);
+    expect(fixes()).toMatch(/\.ed-statcard\s*\{\s*overflow:\s*hidden;?\s*\}/);
+    expect(rule(fixes(), '.ed-statcard[data-count-size="md"] .ed-statcard-count')).toMatch(/font-size:\s*18px/);
+    expect(rule(fixes(), '.ed-statcard[data-count-size="sm"] .ed-statcard-count')).toMatch(/font-size:\s*15px/);
+  });
+});

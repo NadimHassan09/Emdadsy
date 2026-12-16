@@ -72,18 +72,16 @@ describe('M1-01b U1 Babel table maps to the approved Arabic labels', () => {
     expect(movementLabel(BABEL_EXPRESS_CODE, 'x', 'delivered', 'تم تسليم الشحنة').ar).toBe('تم التسليم بنجاح');
   });
 
-  it('M1-01b U1 ArrivedToHub gets the generic transfer-point label (departure centre vs delivery city is not guessed)', () => {
+  it('D-141 ArrivedToHub alone is the departure centre (owner name, not a generic label)', () => {
     for (const label of [
       webhookLabel('ArrivedToHub'),
       movementLabel(BABEL_EXPRESS_CODE, undefined, undefined, 'وصلت الشحنة الى نقطة التحويل'),
       movementLabel(BABEL_EXPRESS_CODE, 'ArrivedToHub', 'in_transit', 'وصلت الشحنة إلى نقطة التحويل'),
     ]) {
-      expect(label.ar).toBe('وصلت إلى نقطة تحويل');
-      expect(label.en).toBe('Arrived at a transfer point');
-      expect(label.generic).toBe(true);
+      expect(label.ar).toBe('وصلت إلى مركز الانطلاق');
+      expect(label.en).toBe('Arrived at the departure centre');
+      expect(label.generic).toBe(false);
     }
-    // Never the two specific labels.
-    expect(webhookLabel('ArrivedToHub').ar).not.toMatch(/مركز الانطلاق|مدينة التسليم/);
   });
 
   it('M1-01b U1 every code of the adapter\'s table is covered by BABEL_CODE_LABELS', () => {
@@ -99,7 +97,8 @@ describe('M1-01b U1 Babel table maps to the approved Arabic labels', () => {
   it('M1-01b U1 a contact that failed or was postponed is not the approved "agreed on a time" label', () => {
     const label = movementLabel(BABEL_EXPRESS_CODE, 'DeliveryContact', 'unknown', 'الاتصال بالمستلم - لم يتم الرد');
     expect(label.ar).not.toBe('تم التواصل مع العميل والاتفاق على موعد التسليم');
-    expect(label.key).toBe(UNKNOWN_MOVEMENT_LABEL.key);
+    // Owner 2026-12-16: no "Shipment update" any more; a contact with no answer is the matching EMDAD step.
+    expect(label.key).toBe('contacted_no_answer');
   });
 
   it('M1-01b U1 a Babel code that is not in the approved table uses the generic label of its status', () => {
@@ -112,7 +111,7 @@ describe('M1-01b U1 Babel table maps to the approved Arabic labels', () => {
 describe('M1-01b U2 other carriers: one generic label per normalized status', () => {
   const carriers = [SILA_SY_CODE, FATIH_CARGO_CODE, SENA_EXPRESS_CODE, DELIVERY_JOUD_CODE, MOCK_CARRIER_CODE];
   const statuses = [
-    ['in_transit', 'الشحنة في الطريق'],
+    ['in_transit', 'الشحنة في طريقها إلى مدينة التسليم'],
     ['out_for_delivery', 'خرجت للتسليم مع المندوب'],
     ['delivered', 'تم التسليم بنجاح'],
     ['delivery_failed', 'محاولة تسليم غير ناجحة'],
@@ -184,6 +183,8 @@ describe('M1-01b U3 staff built-in labels', () => {
       'phone_off_message_sent',
       'delivery_postponed',
       'undeliverable_phone_closed',
+      // D-141 (owner 2026-12-16): closes the journey; added automatically when the order is delivered.
+      'delivered_successfully',
       'returned_customer_refused',
       'failed_attempt',
     ]);
@@ -201,14 +202,15 @@ describe('M1-01b U3 staff built-in labels', () => {
       'خرجت من المستودع الرئيسي إلى مركز الانطلاق',
       // Owner 2026-12-12: three more built-in steps.
       'وصلت إلى مركز الانطلاق',
-      'جاري النقل بين المحافظات',
+      'الشحنة في طريقها إلى مدينة التسليم',
       'وصلت إلى مدينة التسليم',
       'تم التواصل مع العميل والاتفاق على موعد التسليم',
       'تم التواصل مع العميل ولم يتم الرد',
-      'هاتف العميل مغلق، تم إرسال رسالة للمتابعة',
+      'هاتف العميل مغلق - تم إرسال رسالة للمتابعة',
       'تم الاتفاق مع العميل على تأجيل التسليم',
-      'تعذّر التسليم، العميل أغلق هاتفه بعد التواصل',
-      'مرتجعة، العميل رفض الاستلام',
+      'تعذر التسليم - العميل أغلق هاتفه بعد التواصل',
+      'تم التسليم بنجاح',
+      'مرتجعة - العميل رفض الاستلام',
     ]);
   });
 

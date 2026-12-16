@@ -5,10 +5,10 @@
  * events and staff entries are compared on one scale. The order is the owner's Babel table:
  *
  *   1 left the main warehouse for the departure centre           (staff: left_main_warehouse)
- *   2 arrived at a transfer point / the departure centre        (Babel ArrivedToHub, staff: arrived_departure_centre)
+ *   2 arrived at the departure centre                           (Babel ArrivedToHub before EnRoute, staff: arrived_departure_centre)
  *   3 on its way to the delivery city                           (Babel EnRoute, any carrier in_transit,
  *                                                                 staff: in_transit_between_governorates)
- *   4 arrived at the delivery city                              (staff: arrived_delivery_city)
+ *   4 arrived at the delivery city                              (Babel ArrivedToHub after EnRoute, D-141; staff: arrived_delivery_city)
  *   5 out for delivery with the courier                         (Babel OutForDelivery, any carrier)
  *   6 contacted the customer and agreed the delivery time       (Babel DeliveryContact, staff: contacted_delivery_agreed)
  *   7 closed: delivered, refused by the customer, or returning  (carrier delivered / return rows,
@@ -32,16 +32,20 @@ export const CLOSING_RANK = 7;
 const ORDERED_RANK: Record<string, number> = {
   left_main_warehouse: 1,
   generic_transfer_point: 2,
+  babel_arrived_departure_centre: 2,
   arrived_departure_centre: 2,
   babel_en_route: 3,
   generic_in_transit: 3,
   in_transit_between_governorates: 3,
   arrived_delivery_city: 4,
+  babel_arrived_delivery_city: 4,
   babel_out_for_delivery: 5,
   generic_out_for_delivery: 5,
   babel_delivery_contact: 6,
   contacted_delivery_agreed: 6,
   babel_delivered: CLOSING_RANK,
+  // D-141: the built-in "Delivered successfully" step (added automatically when the order is delivered).
+  delivered_successfully: CLOSING_RANK,
   generic_delivered: CLOSING_RANK,
   returned_customer_refused: CLOSING_RANK,
   generic_return_created: CLOSING_RANK,
@@ -56,6 +60,8 @@ const REPEATABLE = new Set([
   'delivery_postponed',
   'undeliverable_phone_closed',
   'failed_attempt',
+  // D-141: a carrier's failed delivery attempt repeats like the staff one.
+  'generic_delivery_failed',
 ]);
 
 export function movementSequenceStage(key: string | null | undefined): MovementSequenceStage {
@@ -100,4 +106,25 @@ export function staffMovementAvailability(
   staffKeys: ReadonlyArray<string>,
 ): Record<string, MovementSequenceCheck> {
   return Object.fromEntries(staffKeys.map((k) => [k, checkStaffMovementEntry(existingKeys, k)]));
+}
+
+/**
+ * D-141 (owner 2026-12-16): carrier events follow the same journey rules as staff entries. Walks the
+ * movement list in time order (oldest first) and says which entries count. A staff entry always counts
+ * (it was checked when it was written); a carrier event counts only when `checkStaffMovementEntry` would
+ * allow it after the entries that already count: a step once, never back, nothing ordered after the
+ * shipment is closed; contact attempts may repeat until it is closed; free events (shipment updates,
+ * custom movements) always count. An event that does not count is kept for staff and hidden from clients.
+ */
+export function journeyAcceptance(items: ReadonlyArray<{ key: string; carrier: boolean }>): boolean[] {
+  const accepted: string[] = [];
+  return items.map((item) => {
+    if (!item.carrier) {
+      accepted.push(item.key);
+      return true;
+    }
+    const ok = checkStaffMovementEntry(accepted, item.key).ok;
+    if (ok) accepted.push(item.key);
+    return ok;
+  });
 }

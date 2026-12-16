@@ -216,6 +216,10 @@ export type UnifiedShipmentMovementEvent = {
   labelEn?: string;
   /** True when the label is the generic fallback of a status (not a carrier-specific approved row). */
   labelGeneric?: boolean;
+  /** Client portal only: the step key without a carrier prefix (for its icon). */
+  styleKey?: string | null;
+  /** D-141: the staff account that added a staff entry (admin portal only; stripped for clients). */
+  actorName?: string | null;
   /** Where the entry came from: the carrier, a staff member, or the store-only catch-up sync. */
   /** 'auto': added by the system (Owner 2026-12-12: left the main warehouse on hand-over). */
   sourceKind?: 'carrier' | 'staff' | 'catchup' | 'auto';
@@ -225,7 +229,8 @@ export type UnifiedShipmentMovementEvent = {
   recordedOnly?: boolean;
   /** Owner 2026-12-11: a staff entry that staff may remove (admin only; the client service drops it). */
   removable?: boolean;
-  notAppliedReason?: 'stored_only';
+  /** stored_only: kept for staff (switch off, catch-up, ...); out_of_order: a carrier event against the journey rules (D-141). */
+  notAppliedReason?: 'stored_only' | 'out_of_order';
 };
 
 export type ShipmentTrackingResult = {

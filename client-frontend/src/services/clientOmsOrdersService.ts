@@ -272,6 +272,8 @@ export type ClientShipmentMovementEvent = {
   source?: 'carrier' | 'emdad';
   /** M1-01b (D-127): the EMDAD label. `title` holds the Arabic label; nothing else of the entry is shown. */
   labelKey?: string;
+  /** The step without a carrier prefix (icon and colour, same as the admin). */
+  styleKey?: string | null;
   labelAr?: string;
   labelEn?: string;
 };

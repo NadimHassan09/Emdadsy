@@ -99,6 +99,10 @@ const COD_RECORD_STATUS_OPTIONS: { value: CodRecordStatus; label: string }[] = [
   { value: 'settled', label: 'Settled' },
 ];
 
+/** D-140 (owner 2026-12-16): the COD page lists only Delivered orders, so it has no Returned or Invalid filter. */
+const COD_PAGE_HIDDEN_STATUSES: readonly CodRecordStatus[] = ['returned', 'invalidated'];
+const COD_PAGE_FILTER_OPTIONS = COD_RECORD_STATUS_OPTIONS.filter((o) => !COD_PAGE_HIDDEN_STATUSES.includes(o.value));
+
 /** FIN-0043: the only statuses staff can choose (single, bulk, scan). */
 const STAFF_COD_STATUS_OPTIONS = COD_RECORD_STATUS_OPTIONS.filter((o) => isStaffCodStatus(o.value));
 
@@ -198,22 +202,13 @@ export function OmsCodPage() {
         count: counts?.all,
         tone: 'neutral',
         icon: 'grid',
-        // FIN-0128 (D-103): the total leaves Invalid COD out.
         sub: counts?.amounts?.allValid != null ? `$${counts.amounts.allValid}` : undefined,
-        title: t('Valid total (Invalid COD left out)', 'الإجمالي بدون غير الصالح'),
+        title: t('COD of delivered orders', 'تحصيل الطلبات المسلّمة'),
       },
       { value: 'pending', label: t('Pending', 'معلق'), count: counts?.pending, tone: 'warning', icon: 'hourglass', sub: counts?.amounts?.pending != null ? `$${counts.amounts.pending}` : undefined },
       { value: 'available', label: t('Available', 'متاح'), count: counts?.available, tone: 'info', icon: 'wallet', sub: counts?.amounts?.available != null ? `$${counts.amounts.available}` : undefined },
       { value: 'paid_out', label: isArabic ? COD_STATUS_LABELS.paid_out.ar : COD_STATUS_LABELS.paid_out.en, count: counts?.paid_out, tone: 'success', icon: 'send' },
-      { value: 'returned', label: t('Returned', 'مرتجع'), count: counts?.returned, tone: 'danger', icon: 'undo' },
-      {
-        value: 'invalidated',
-        label: isArabic ? COD_STATUS_LABELS.invalidated.ar : COD_STATUS_LABELS.invalidated.en,
-        count: counts?.invalidated,
-        tone: 'neutral',
-        icon: 'ban',
-        title: t('Not counted in totals', 'غير محسوب في الإجمالي'),
-      },
+      // D-140: no Returned / Invalid cards: the COD page shows only orders that are Delivered now.
       { value: 'settled', label: t('Settled', 'مسوّى'), count: counts?.settled, tone: 'teal', icon: 'handshake', sub: counts?.amounts?.settled != null ? `$${counts.amounts.settled}` : undefined },
     ],
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -445,7 +440,7 @@ export function OmsCodPage() {
           <>
             <Select aria-label="Status" value={draftFilters.status} onChange={(e) => handleSelectCodStatus(e.target.value)}>
               <option value="">{t('All statuses', 'كل الحالات')}</option>
-              {COD_RECORD_STATUS_OPTIONS.map((opt) => (
+              {COD_PAGE_FILTER_OPTIONS.map((opt) => (
                 <option key={opt.value} value={opt.value}>
                   {statusOptionLabel(opt.value)}
                 </option>
@@ -475,12 +470,10 @@ export function OmsCodPage() {
 
       <div className="ed-stack-sm">
         <StatusCards label={t('COD status', 'حالة COD')} items={codStatusItems} value={appliedFilters.status} onChange={handleSelectCodStatus} />
-        {/* FIN-0128 (D-103): the cards count records; the money totals leave Invalid COD out. */}
+        {/* D-140: the cards and totals cover only COD of orders that are Delivered now. */}
         {counts?.amounts && (
           <p className="ed-cell-sub ed-num" data-testid="cod-amounts-line">
-            {isArabic ? 'إجمالي التحصيل الصالح' : 'Valid COD total'}: {counts.amounts.allValid}
-            {' · '}
-            {isArabic ? 'غير الصالح (غير محسوب في الإجمالي)' : 'Invalid (not counted in totals)'}: {counts.amounts.invalidated ?? '0.00'}
+            {isArabic ? 'إجمالي التحصيل (الطلبات المسلّمة)' : 'COD total (delivered orders)'}: {counts.amounts.allValid}
             {' · '}
             {isArabic ? 'مسوّى' : 'Settled'}: {counts.amounts.settled ?? '0.00'}
           </p>

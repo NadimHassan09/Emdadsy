@@ -137,8 +137,9 @@ function MovementEventRow({
                 {movementEventLabel(event, isArabic)}
               </p>
               <span
-                className="rounded bg-slate-200/80 dark:bg-slate-700 px-1.5 py-0.5 text-[10px] font-medium text-slate-700 dark:text-slate-300"
+                className="max-w-[12rem] truncate rounded bg-slate-200/80 dark:bg-slate-700 px-1.5 py-0.5 text-[10px] font-medium text-slate-700 dark:text-slate-300"
                 data-testid="movement-source"
+                title={movementSourceLabel(event, isArabic)}
               >
                 {movementSourceLabel(event, isArabic)}
               </span>
@@ -147,12 +148,22 @@ function MovementEventRow({
                   className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-900 dark:bg-amber-900/50 dark:text-amber-100"
                   data-testid="movement-not-applied"
                   title={
-                    isArabic
-                      ? 'سُجلت فقط ولم تُطبق على الطلب.'
-                      : 'Stored for staff only. It was not applied to the order.'
+                    event.notAppliedReason === 'out_of_order'
+                      ? isArabic
+                        ? 'من شركة الشحن، لكنها لا تتبع ترتيب حركة الشحنة، فلا يراها العميل.'
+                        : 'From the carrier, but out of the movement order, so the client does not see it.'
+                      : isArabic
+                        ? 'سُجلت فقط ولم تُطبق على الطلب.'
+                        : 'Stored for staff only. It was not applied to the order.'
                   }
                 >
-                  {isArabic ? 'غير مطبّقة' : 'Not applied'}
+                  {event.notAppliedReason === 'out_of_order'
+                    ? isArabic
+                      ? 'خارج الترتيب'
+                      : 'Out of order'
+                    : isArabic
+                      ? 'غير مطبّقة'
+                      : 'Not applied'}
                 </span>
               ) : null}
             </div>

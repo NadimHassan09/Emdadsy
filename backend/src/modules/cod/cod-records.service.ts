@@ -45,6 +45,7 @@ import {
   buildCodRecordWhere,
   buildCodStatusCountWhere,
   toCodStatusCounts,
+  withCodPageVisibility,
   type CodListFilterInput,
 } from './cod-list-filter.util';
 import {
@@ -194,8 +195,9 @@ export class CodRecordsService {
     });
   }
 
+  /** D-140: the COD page lists only COD of orders that are Delivered now (list, counts and export). */
   private resolveListWhere(user: AuthPrincipal, query: ListCodRecordsQueryDto) {
-    return buildCodRecordWhere(this.resolveListFilter(user, query));
+    return withCodPageVisibility(buildCodRecordWhere(this.resolveListFilter(user, query)));
   }
 
   private resolveListFilter(user: AuthPrincipal, query: ListCodRecordsQueryDto): CodListFilterInput {
@@ -241,7 +243,7 @@ export class CodRecordsService {
 
   /** FIN-0210: count per status for the current filters (the status filter itself is ignored). */
   async statusCounts(user: AuthPrincipal, query: ListCodRecordsQueryDto) {
-    const where = buildCodStatusCountWhere(this.resolveListFilter(user, query));
+    const where = withCodPageVisibility(buildCodStatusCountWhere(this.resolveListFilter(user, query)));
     return withTenantRls(this.prisma, user, async (tx) => {
       const rows = await tx.codRecord.groupBy({ by: ['status'], where, _count: { _all: true }, _sum: { originalAmount: true } });
       // FIN-0128 (D-103): current amount per status (original + adjustments); the total leaves Invalid COD out.

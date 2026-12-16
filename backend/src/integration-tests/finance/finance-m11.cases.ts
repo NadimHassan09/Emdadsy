@@ -156,7 +156,9 @@ export function m11Cases(prisma: PrismaClient): Case[] {
             assert.deepEqual(settled?.settlement, { id: s.id, number: done.number });
 
             const counts = await cod.statusCounts(user, { companyId: c.companyId } as never);
-            assert.equal(counts.amounts.invalidated, '100.00', 'shown on its own card');
+            // D-140 (owner 2026-12-16): Invalid COD is kept in the database but not shown on the COD page.
+            assert.equal(counts.invalidated, 0, 'D-140: Invalid COD is not on the COD page');
+            assert.equal(counts.amounts.invalidated, undefined, 'D-140: no Invalid amount either');
             assert.equal(counts.amounts.allValid, '15.00', 'Invalid COD is not in the total');
 
             const list = await settlements.list(user, { companyId: c.companyId });

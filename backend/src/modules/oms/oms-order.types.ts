@@ -120,11 +120,18 @@ export interface OmsWaybillData {
     hub: string;
   };
   financials: {
+    /** The order COD only (the product amount); never includes any shipping fee. */
     codAmount: number;
     currency: string;
     shippingFee: number;
     paymentMethod: string;
     total: number;
+    /**
+     * Owner 2026-12-16: the shipping fee is printed only when the buyer pays it (shipping payer =
+     * receiver). Then it is the carrier's fee in the carrier's currency (null when not known yet).
+     * When EMDAD pays (sender / reseller / not set) the waybill shows no shipping fee.
+     */
+    recipientShippingFee?: { show: boolean; amount: number | null; currency: string | null };
   };
   items: OmsWaybillItem[];
   totalQuantity: number;

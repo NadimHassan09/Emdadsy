@@ -370,20 +370,22 @@ export function OmsWaybillView({ waybill, isArabic: _isArabic = true }: Props) {
                 <span style={{ fontSize: '12px', fontWeight: 700, color: G_MID }}>{waybill.financials.currency}</span>
               </div>
             </div>
-            {/* Shipping fee */}
-            <div style={{ flex: 1, borderLeft: `1px solid ${G_DARK}` }}>
-              <div style={{ background: G_DARK, color: '#fff', padding: '5px 8px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '5px' }}>
-                <i className="fa-solid fa-truck" style={{ color: '#fff', fontSize: '11px' }} aria-hidden="true" />
-                <span style={{ fontSize: '9px', fontWeight: 700 }}>أجور الشحن</span>
-              </div>
-              <div style={{ background: G_LIGHT, padding: '6px 8px', textAlign: 'center' }}>
-                <div style={{ fontSize: '13px', fontWeight: 900, color: G_DARK }}>
-                  {(waybill.financials.shippingFee ?? 0) > 0
-                    ? `${waybill.financials.shippingFee} ${waybill.financials.currency}`
-                    : 'متضمنة'}
+            {/* Shipping fee: owner 2026-12-16, only when the buyer pays it (never EMDAD's fee). */}
+            {waybill.financials.recipientShippingFee?.show ? (
+              <div style={{ flex: 1, borderLeft: `1px solid ${G_DARK}` }} data-testid="waybill-recipient-fee">
+                <div style={{ background: G_DARK, color: '#fff', padding: '5px 8px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '5px' }}>
+                  <i className="fa-solid fa-truck" style={{ color: '#fff', fontSize: '11px' }} aria-hidden="true" />
+                  <span style={{ fontSize: '9px', fontWeight: 700 }}>أجور الشحن على المستلم</span>
+                </div>
+                <div style={{ background: G_LIGHT, padding: '6px 8px', textAlign: 'center' }}>
+                  <div style={{ fontSize: '13px', fontWeight: 900, color: G_DARK }}>
+                    {waybill.financials.recipientShippingFee.amount == null
+                      ? 'يدفعها المستلم'
+                      : `${waybill.financials.recipientShippingFee.amount.toLocaleString('en-US')}${waybill.financials.recipientShippingFee.currency ? ` ${waybill.financials.recipientShippingFee.currency}` : ''}`}
+                  </div>
                 </div>
               </div>
-            </div>
+            ) : null}
             {/* Payment method */}
             <div style={{ flex: 1 }}>
               <div style={{ background: G_DARK, color: '#fff', padding: '5px 8px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '5px' }}>

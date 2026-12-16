@@ -4,7 +4,7 @@ import { NotificationChannel, Prisma } from '@prisma/client';
 import { ClientPrincipal } from '../../../common/auth/client-principal.types';
 import { PrismaService } from '../../../common/prisma/prisma.service';
 import { notificationPayload } from '../../realtime/realtime-activity.payload';
-import { visibleNotificationWhere } from '../../notifications/notification-scope';
+import { clientVisibleNotificationWhere, visibleNotificationWhere } from '../../notifications/notification-scope';
 import { RealtimeService } from '../../realtime/realtime.service';
 
 const IN_APP_CHANNELS: NotificationChannel[] = [
@@ -83,7 +83,10 @@ export class ClientNotificationsService {
     limit: number;
     offset: number;
   }> {
-    const where = { ...this.scopeWhere(client), ...visibleNotificationWhere() };
+    // Owner 2026-12-16: OMS orders and settlements only.
+    const where: Prisma.NotificationWhereInput = {
+      AND: [this.scopeWhere(client), visibleNotificationWhere(), clientVisibleNotificationWhere()],
+    };
     const limit = Math.min(Math.max(params.limit ?? 50, 1), 100);
     const offset = Math.max(params.offset ?? 0, 0);
     const [items, total, unreadCount] = await Promise.all([

@@ -46,7 +46,8 @@ test.describe('M1-01b movement labels and the carrier switch (browser)', () => {
     // The entry appears in the log: label, source Staff, and the comment marked Staff only.
     const entry = panel.getByTestId('movement-entry').filter({ hasText: LABEL_EN });
     await expect(entry).toBeVisible();
-    await expect(entry.getByTestId('movement-source')).toHaveText('Staff');
+    // D-141 (owner 2026-12-16): admins see which account added the step.
+    await expect(entry.getByTestId('movement-source')).toHaveText(/^By \S/);
     await expect(entry.getByTestId('movement-staff-comment')).toContainText('Staff only');
     await expect(entry.getByTestId('movement-staff-comment')).toContainText(COMMENT);
 
