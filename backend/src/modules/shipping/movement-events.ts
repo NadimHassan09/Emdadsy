@@ -6,6 +6,7 @@ import {
   STAFF_ENTRY_EVENT_TYPE,
   labelForStoredRow,
   movementLabel,
+  resolveArrivalLabels,
   type MovementLabel,
 } from './movement-labels';
 
@@ -198,7 +199,27 @@ export function mergeStoredRows(
     }
   }
   merged.sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime());
-  return merged;
+  return withArrivalStages(merged);
+}
+
+/**
+ * D-141: a Babel arrival is the departure centre before the shipment is on its way and the delivery
+ * city after it. `events` is newest first (as the panels show it). Recorded-only events (never applied
+ * to the order) do not move the stage.
+ */
+export function withArrivalStages(events: UnifiedShipmentMovementEvent[]): UnifiedShipmentMovementEvent[] {
+  const oldestFirst = events.slice().reverse();
+  const applied = oldestFirst.filter((e) => !e.recordedOnly && e.labelKey);
+  const resolved = resolveArrivalLabels(
+    applied.map((e) => ({ key: e.labelKey!, ar: e.labelAr ?? '', en: e.labelEn ?? '', generic: Boolean(e.labelGeneric) })),
+  );
+  const byEvent = new Map(applied.map((e, i) => [e, resolved[i]] as const));
+  return events.map((e) => {
+    const label = byEvent.get(e);
+    if (!label || label.key === e.labelKey) return e;
+    const staffTitled = e.title === e.labelAr;
+    return { ...e, ...labelFields(label), ...(staffTitled ? { title: label.ar } : {}) };
+  });
 }
 
 /**

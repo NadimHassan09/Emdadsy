@@ -5,10 +5,10 @@
  * events and staff entries are compared on one scale. The order is the owner's Babel table:
  *
  *   1 left the main warehouse for the departure centre           (staff: left_main_warehouse)
- *   2 arrived at a transfer point / the departure centre        (Babel ArrivedToHub, staff: arrived_departure_centre)
+ *   2 arrived at the departure centre                           (Babel ArrivedToHub before EnRoute, staff: arrived_departure_centre)
  *   3 on its way to the delivery city                           (Babel EnRoute, any carrier in_transit,
  *                                                                 staff: in_transit_between_governorates)
- *   4 arrived at the delivery city                              (staff: arrived_delivery_city)
+ *   4 arrived at the delivery city                              (Babel ArrivedToHub after EnRoute, D-141; staff: arrived_delivery_city)
  *   5 out for delivery with the courier                         (Babel OutForDelivery, any carrier)
  *   6 contacted the customer and agreed the delivery time       (Babel DeliveryContact, staff: contacted_delivery_agreed)
  *   7 closed: delivered, refused by the customer, or returning  (carrier delivered / return rows,
@@ -32,11 +32,13 @@ export const CLOSING_RANK = 7;
 const ORDERED_RANK: Record<string, number> = {
   left_main_warehouse: 1,
   generic_transfer_point: 2,
+  babel_arrived_departure_centre: 2,
   arrived_departure_centre: 2,
   babel_en_route: 3,
   generic_in_transit: 3,
   in_transit_between_governorates: 3,
   arrived_delivery_city: 4,
+  babel_arrived_delivery_city: 4,
   babel_out_for_delivery: 5,
   generic_out_for_delivery: 5,
   babel_delivery_contact: 6,

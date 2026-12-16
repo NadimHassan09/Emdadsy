@@ -3,7 +3,7 @@ import { Prisma } from '@prisma/client';
 import { InvalidStateException } from '../../common/errors/domain-exceptions';
 import { REMOVED_MOVEMENT_ROW_STATUS } from './movement-entries';
 import { isNotAppliedRowStatus } from './movement-events';
-import { labelForStoredRow, type MovementLabel } from './movement-labels';
+import { labelForStoredRow, resolveArrivalLabels, type MovementLabel } from './movement-labels';
 import { checkStaffMovementEntry, type MovementSequenceCheck } from './movement-sequence';
 import { ACTIVE_CARRIER_SHIPMENT_WHERE } from './shipping-lifecycle.util';
 
@@ -50,6 +50,8 @@ export async function loadCurrentJourneyLabels(
       ...(restart ? { createdAt: { gt: restart.createdAt } } : {}),
     },
     select: {
+      eventTimestamp: true,
+      createdAt: true,
       providerCode: true,
       eventType: true,
       normalizedStatus: true,
@@ -61,7 +63,16 @@ export async function loadCurrentJourneyLabels(
   });
   // A carrier event that was stored but not applied (switch off, order cancelled, superseded) is not
   // part of the journey: the client does not see it either.
-  return (rows ?? []).filter((row) => !isNotAppliedRowStatus(row.status)).map((row) => labelForStoredRow(row));
+  // D-141: time order (event time, else when it was stored), so a Babel arrival after "on its way"
+  // counts as the delivery city.
+  const at = (r: { eventTimestamp?: Date | null; createdAt?: Date | null }) =>
+    (r.eventTimestamp ?? r.createdAt ?? new Date(0)).getTime();
+  return resolveArrivalLabels(
+    (rows ?? [])
+      .filter((row) => !isNotAppliedRowStatus(row.status))
+      .sort((a, b) => at(a) - at(b))
+      .map((row) => labelForStoredRow(row)),
+  );
 }
 
 function refusalMessage(check: Exclude<MovementSequenceCheck, { ok: true }>, candidate: string, labels: MovementLabel[]) {
