@@ -41,7 +41,12 @@ export function movementEventLabel(event: OmsShipmentMovementEvent, isArabic: bo
 export function movementSourceLabel(event: OmsShipmentMovementEvent, isArabic: boolean): string {
   const kind = event.sourceKind ?? (event.source === 'emdad' ? 'staff' : 'carrier');
   if (kind === 'auto') return isArabic ? 'تلقائي' : 'Automatic';
-  if (kind === 'staff') return isArabic ? 'موظف' : 'Staff';
+  if (kind === 'staff') {
+    // D-141 (owner 2026-12-16): admins see which account added the step.
+    const name = event.actorName?.trim();
+    if (name) return isArabic ? `بواسطة ${name}` : `By ${name}`;
+    return isArabic ? 'موظف' : 'Staff';
+  }
   if (kind === 'catchup') return isArabic ? 'مزامنة تعويضية' : 'Catch-up sync';
   return isArabic ? 'شركة الشحن' : 'Carrier';
 }

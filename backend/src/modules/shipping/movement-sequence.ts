@@ -44,6 +44,8 @@ const ORDERED_RANK: Record<string, number> = {
   babel_delivery_contact: 6,
   contacted_delivery_agreed: 6,
   babel_delivered: CLOSING_RANK,
+  // D-141: the built-in "Delivered successfully" step (added automatically when the order is delivered).
+  delivered_successfully: CLOSING_RANK,
   generic_delivered: CLOSING_RANK,
   returned_customer_refused: CLOSING_RANK,
   generic_return_created: CLOSING_RANK,
@@ -58,6 +60,8 @@ const REPEATABLE = new Set([
   'delivery_postponed',
   'undeliverable_phone_closed',
   'failed_attempt',
+  // D-141: a carrier's failed delivery attempt repeats like the staff one.
+  'generic_delivery_failed',
 ]);
 
 export function movementSequenceStage(key: string | null | undefined): MovementSequenceStage {
@@ -102,4 +106,25 @@ export function staffMovementAvailability(
   staffKeys: ReadonlyArray<string>,
 ): Record<string, MovementSequenceCheck> {
   return Object.fromEntries(staffKeys.map((k) => [k, checkStaffMovementEntry(existingKeys, k)]));
+}
+
+/**
+ * D-141 (owner 2026-12-16): carrier events follow the same journey rules as staff entries. Walks the
+ * movement list in time order (oldest first) and says which entries count. A staff entry always counts
+ * (it was checked when it was written); a carrier event counts only when `checkStaffMovementEntry` would
+ * allow it after the entries that already count: a step once, never back, nothing ordered after the
+ * shipment is closed; contact attempts may repeat until it is closed; free events (shipment updates,
+ * custom movements) always count. An event that does not count is kept for staff and hidden from clients.
+ */
+export function journeyAcceptance(items: ReadonlyArray<{ key: string; carrier: boolean }>): boolean[] {
+  const accepted: string[] = [];
+  return items.map((item) => {
+    if (!item.carrier) {
+      accepted.push(item.key);
+      return true;
+    }
+    const ok = checkStaffMovementEntry(accepted, item.key).ok;
+    if (ok) accepted.push(item.key);
+    return ok;
+  });
 }

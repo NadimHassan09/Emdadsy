@@ -104,3 +104,99 @@ describe('D-141 shipment movement uses the owner names (2026-12-16)', () => {
     expect(ar).not.toContain('جاري النقل بين المحافظات');
   });
 });
+
+import { journeyAcceptance, checkStaffMovementEntry } from './movement-sequence';
+import { mergeStoredRows, toClientMovementEvent } from './movement-events';
+
+describe('D-141 carrier movements follow the journey order (owner 2026-12-16)', () => {
+  const c = (key: string) => ({ key, carrier: true });
+  const s = (key: string) => ({ key, carrier: false });
+
+  it('a carrier step after a later step, a repeated step, or anything ordered after closing is not applied', () => {
+    expect(
+      journeyAcceptance([
+        s('arrived_delivery_city'),
+        c('babel_arrived_departure_centre'), // back to the departure centre: out of order
+        c('babel_out_for_delivery'),
+        c('babel_out_for_delivery'), // the same step twice
+        s('delivered_successfully'),
+        c('babel_delivered'), // after the shipment was closed
+      ]),
+    ).toEqual([true, false, true, false, true, false]);
+  });
+
+  it('contact attempts and postponements repeat freely until closed; free events never block', () => {
+    expect(
+      journeyAcceptance([
+        c('babel_out_for_delivery'),
+        c('delivery_postponed'),
+        s('contacted_no_answer'),
+        c('delivery_postponed'),
+        c('generic_delivery_failed'),
+        c('shipment_update'),
+        c('babel_delivered'),
+        c('delivery_postponed'),
+        c('shipment_update'),
+      ]),
+    ).toEqual([true, true, true, true, true, true, true, false, true]);
+  });
+
+  it('a Babel postponed contact is the postponed step', () => {
+    expect(babel('DeliveryContact', 'تم الاتصال بالمستلم وتم تاجيل التسليم').key).toBe('delivery_postponed');
+  });
+
+  it('"Delivered successfully" closes the journey: nothing ordered may follow it', () => {
+    expect(checkStaffMovementEntry(['delivered_successfully'], 'arrived_delivery_city')).toMatchObject({ ok: false, reason: 'closed' });
+    expect(checkStaffMovementEntry(['babel_delivered'], 'delivered_successfully').ok).toBe(false);
+    expect(checkStaffMovementEntry(['babel_out_for_delivery'], 'delivered_successfully').ok).toBe(true);
+  });
+
+  it('the timeline marks an out-of-order carrier event "not applied" and clients never get it', () => {
+    const row = (id: string, over: Record<string, unknown>) => ({
+      id,
+      providerCode: 'BABEL_EXPRESS',
+      eventType: 'webhook',
+      isCarrierEvent: true,
+      status: 'processed',
+      createdAt: new Date('2026-12-12T10:00:00Z'),
+      ...over,
+    });
+    const events = mergeStoredRows(
+      [],
+      [
+        row('a', { originalCarrierStatus: 'OutForDelivery', eventTimestamp: new Date('2026-12-12T09:00:00Z') }),
+        row('b', { originalCarrierStatus: 'EnRoute', normalizedStatus: 'in_transit', eventTimestamp: new Date('2026-12-12T10:00:00Z') }),
+      ] as never,
+    );
+    const late = events.find((e) => e.labelKey === 'babel_en_route')!;
+    expect(late.recordedOnly).toBe(true);
+    expect(late.notAppliedReason).toBe('out_of_order');
+    expect(events.find((e) => e.labelKey === 'babel_out_for_delivery')!.recordedOnly).toBeFalsy();
+  });
+});
+
+describe('D-141 the admin sees who added a staff movement; clients never do', () => {
+  const staffRow = (sourceType: string) =>
+    ({
+      id: 'r1',
+      providerCode: 'MANUAL',
+      eventType: 'staff_entry',
+      isCarrierEvent: false,
+      sourceType,
+      normalizedStatus: 'contacted_no_answer',
+      status: 'processed',
+      eventTimestamp: new Date('2026-12-12T10:00:00Z'),
+      createdAt: new Date('2026-12-12T10:00:00Z'),
+      actorName: 'Nadim Hassan',
+    }) as never;
+
+  it('a staff entry carries the account name; a system entry and the client copy do not', () => {
+    const [staff] = mergeStoredRows([], [staffRow('staff')], { staff: true } as never);
+    expect(staff.actorName).toBe('Nadim Hassan');
+    const [auto] = mergeStoredRows([], [staffRow('system')], { staff: true } as never);
+    expect(auto.actorName).toBeNull();
+    const client = toClientMovementEvent(staff) as unknown as Record<string, unknown>;
+    expect(client.actorName).toBeUndefined();
+    expect(client.sourceKind).toBeUndefined();
+  });
+});

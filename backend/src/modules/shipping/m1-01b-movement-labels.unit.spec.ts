@@ -182,6 +182,8 @@ describe('M1-01b U3 staff built-in labels', () => {
       'phone_off_message_sent',
       'delivery_postponed',
       'undeliverable_phone_closed',
+      // D-141 (owner 2026-12-16): closes the journey; added automatically when the order is delivered.
+      'delivered_successfully',
       'returned_customer_refused',
       'failed_attempt',
     ]);
@@ -206,6 +208,7 @@ describe('M1-01b U3 staff built-in labels', () => {
       'هاتف العميل مغلق - تم إرسال رسالة للمتابعة',
       'تم الاتفاق مع العميل على تأجيل التسليم',
       'تعذر التسليم - العميل أغلق هاتفه بعد التواصل',
+      'تم التسليم بنجاح',
       'مرتجعة - العميل رفض الاستلام',
     ]);
   });

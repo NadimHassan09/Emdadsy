@@ -2,6 +2,7 @@ import { REMOVED_MOVEMENT_ROW_STATUS } from './movement-entries';
 import type { Prisma } from '@prisma/client';
 
 import type { UnifiedShipmentMovementEvent } from './shipping-provider.interface';
+import { journeyAcceptance } from './movement-sequence';
 import {
   STAFF_ENTRY_EVENT_TYPE,
   labelForStoredRow,
@@ -71,6 +72,8 @@ export type MovementRow = {
   isCarrierEvent?: boolean | null;
   status?: string | null;
   awb?: string | null;
+  /** D-141: the name of the staff account that added a staff entry (admin only; never sent to clients). */
+  actorName?: string | null;
 };
 
 function labelFields(label: MovementLabel) {
@@ -124,6 +127,8 @@ export function storedRowToEvent(
     entryId: row.id ?? null,
     recordedOnly,
     removable: staffEntry,
+    // D-141: who added a staff entry (shown to admins as "by <name>"); null for carrier and system rows.
+    actorName: staffEntry && row.sourceType !== 'system' ? row.actorName ?? null : null,
     ...labelFields(label),
   };
 }
@@ -203,9 +208,12 @@ export function mergeStoredRows(
 }
 
 /**
- * D-141: a Babel arrival is the departure centre before the shipment is on its way and the delivery
- * city after it. `events` is newest first (as the panels show it). Recorded-only events (never applied
- * to the order) do not move the stage.
+ * D-141 (owner 2026-12-16), on the whole movement list (`events` newest first, as the panels show it):
+ * 1. a Babel arrival is the departure centre before the shipment is on its way, the delivery city after;
+ * 2. carrier events follow the journey rules like staff entries (movement-sequence.ts
+ *    `journeyAcceptance`): one that repeats a step, goes back or follows a closing step is marked
+ *    "not applied" (`notAppliedReason: 'out_of_order'`), so staff still see it and clients do not.
+ * Events already recorded-only do not take part.
  */
 export function withArrivalStages(events: UnifiedShipmentMovementEvent[]): UnifiedShipmentMovementEvent[] {
   const oldestFirst = events.slice().reverse();
@@ -213,12 +221,18 @@ export function withArrivalStages(events: UnifiedShipmentMovementEvent[]): Unifi
   const resolved = resolveArrivalLabels(
     applied.map((e) => ({ key: e.labelKey!, ar: e.labelAr ?? '', en: e.labelEn ?? '', generic: Boolean(e.labelGeneric) })),
   );
-  const byEvent = new Map(applied.map((e, i) => [e, resolved[i]] as const));
+  const accepted = journeyAcceptance(resolved.map((l, i) => ({ key: l.key, carrier: applied[i].source !== 'emdad' })));
+  const byEvent = new Map(applied.map((e, i) => [e, { label: resolved[i], ok: accepted[i] }] as const));
   return events.map((e) => {
-    const label = byEvent.get(e);
-    if (!label || label.key === e.labelKey) return e;
-    const staffTitled = e.title === e.labelAr;
-    return { ...e, ...labelFields(label), ...(staffTitled ? { title: label.ar } : {}) };
+    const r = byEvent.get(e);
+    if (!r) return e;
+    let next = e;
+    if (r.label.key !== e.labelKey) {
+      const staffTitled = e.title === e.labelAr;
+      next = { ...next, ...labelFields(r.label), ...(staffTitled ? { title: r.label.ar } : {}) };
+    }
+    if (!r.ok) next = { ...next, recordedOnly: true, notAppliedReason: 'out_of_order' };
+    return next;
   });
 }
 

@@ -4,7 +4,7 @@ import { InvalidStateException } from '../../common/errors/domain-exceptions';
 import { REMOVED_MOVEMENT_ROW_STATUS } from './movement-entries';
 import { isNotAppliedRowStatus } from './movement-events';
 import { labelForStoredRow, resolveArrivalLabels, type MovementLabel } from './movement-labels';
-import { checkStaffMovementEntry, type MovementSequenceCheck } from './movement-sequence';
+import { checkStaffMovementEntry, journeyAcceptance, type MovementSequenceCheck } from './movement-sequence';
 import { ACTIVE_CARRIER_SHIPMENT_WHERE } from './shipping-lifecycle.util';
 
 type Db = Prisma.TransactionClient;
@@ -67,12 +67,11 @@ export async function loadCurrentJourneyLabels(
   // counts as the delivery city.
   const at = (r: { eventTimestamp?: Date | null; createdAt?: Date | null }) =>
     (r.eventTimestamp ?? r.createdAt ?? new Date(0)).getTime();
-  return resolveArrivalLabels(
-    (rows ?? [])
-      .filter((row) => !isNotAppliedRowStatus(row.status))
-      .sort((a, b) => at(a) - at(b))
-      .map((row) => labelForStoredRow(row)),
-  );
+  const ordered = (rows ?? []).filter((row) => !isNotAppliedRowStatus(row.status)).sort((a, b) => at(a) - at(b));
+  const labels = resolveArrivalLabels(ordered.map((row) => labelForStoredRow(row)));
+  // D-141: a carrier event against the journey rules does not count (the timeline hides it too).
+  const ok = journeyAcceptance(labels.map((l, i) => ({ key: l.key, carrier: ordered[i].isCarrierEvent !== false })));
+  return labels.filter((_, i) => ok[i]);
 }
 
 function refusalMessage(check: Exclude<MovementSequenceCheck, { ok: true }>, candidate: string, labels: MovementLabel[]) {

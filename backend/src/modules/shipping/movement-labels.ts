@@ -347,7 +347,9 @@ export function movementLabel(
     if (code === 'ArrivedToHub') return BABEL_ARRIVED_DEPARTURE_LABEL;
     if (code === 'DeliveryContact') {
       const normalizedText = normalizeArabic(`${raw} ${text}`);
-      // A contact that failed, was postponed or has no usable answer is not "agreed on a time".
+      // D-141: a postponed contact is the owner's "postponed" step (it may repeat, like the staff one).
+      if (normalizedText.includes(POSTPONED_CONTACT_PHRASE)) return staffMovementLabel('delivery_postponed')!;
+      // A contact that failed or has no usable answer is not "agreed on a time".
       if (CONTACT_FAILURE_PHRASES.some((p) => normalizedText.includes(p))) return UNKNOWN_MOVEMENT_LABEL;
       return BABEL_APPROVED.DeliveryContact;
     }
@@ -377,6 +379,7 @@ export type StaffMovementLabelKey =
   | 'phone_off_message_sent'
   | 'delivery_postponed'
   | 'undeliverable_phone_closed'
+  | 'delivered_successfully'
   | 'returned_customer_refused'
   | 'failed_attempt';
 
@@ -423,6 +426,8 @@ export const STAFF_MOVEMENT_LABELS: ReadonlyArray<StaffMovementLabel> = [
     ar: 'تعذر التسليم - العميل أغلق هاتفه بعد التواصل',
     en: 'Delivery not possible, the customer switched off the phone after contact',
   },
+  // D-141: closes the journey; added by the system when the order becomes Delivered, or by staff.
+  { key: 'delivered_successfully', ar: 'تم التسليم بنجاح', en: 'Delivered successfully' },
   {
     key: 'returned_customer_refused',
     ar: 'مرتجعة - العميل رفض الاستلام',

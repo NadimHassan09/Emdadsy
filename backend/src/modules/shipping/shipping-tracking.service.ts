@@ -922,7 +922,7 @@ export class ShippingTrackingService implements OnApplicationBootstrap {
       providerName: providerName || shipment.providerCode || 'Carrier',
       awb,
       // M1-01b (D-127): every row carries its EMDAD label; not-applied rows are marked.
-      events: mergeStoredRows([], rows as MovementRow[], {
+      events: mergeStoredRows([], (await this.withMovementActorNames(rows)) as MovementRow[], {
         shipmentSuperseded: shipmentState === 'superseded',
         forLocalShipment: true,
       }),
@@ -931,6 +931,42 @@ export class ShippingTrackingService implements OnApplicationBootstrap {
       cancellationUnconfirmed: false,
       message: historical,
     };
+  }
+
+  /**
+   * D-141 (owner 2026-12-16): the admin movement log names the staff account that added each staff
+   * entry. The actor id is in the staff row's own small payload; carrier payloads are never loaded.
+   */
+  private async withMovementActorNames<R extends { id?: string | null; isCarrierEvent?: boolean | null; sourceType?: string | null }>(
+    rows: R[],
+  ): Promise<Array<R & { actorName?: string | null }>> {
+    const staffIds = rows
+      .filter((r) => r.isCarrierEvent === false && r.sourceType !== 'system' && r.id)
+      .map((r) => r.id as string);
+    if (staffIds.length === 0) return rows;
+    try {
+      const payloads = await this.prisma.carrierShipmentEvent.findMany({
+        where: { id: { in: staffIds } },
+        select: { id: true, payload: true },
+      });
+      const actorOf = new Map<string, string>();
+      for (const p of payloads) {
+        const actorId = p.payload && typeof p.payload === 'object' ? (p.payload as Record<string, unknown>).actorId : null;
+        if (typeof actorId === 'string' && actorId) actorOf.set(p.id, actorId);
+      }
+      const userIds = [...new Set(actorOf.values())];
+      const users = userIds.length
+        ? await this.prisma.user.findMany({ where: { id: { in: userIds } }, select: { id: true, fullName: true, email: true } })
+        : [];
+      const nameOf = new Map(users.map((u) => [u.id, (u.fullName || '').trim() || u.email]));
+      return rows.map((r) => {
+        const actorId = r.id ? actorOf.get(r.id) : undefined;
+        return actorId ? { ...r, actorName: nameOf.get(actorId) ?? null } : r;
+      });
+    } catch {
+      // A name is a hint: never fail the movement log for it.
+      return rows;
+    }
   }
 
   /**
@@ -961,7 +997,7 @@ export class ShippingTrackingService implements OnApplicationBootstrap {
       select: MOVEMENT_ROW_SELECT,
     });
     const live = labelLiveEvents(params.providerCode ?? result.providerCode, [...(result.events ?? [])]);
-    return { ...result, events: mergeStoredRows(live, rows as MovementRow[]) };
+    return { ...result, events: mergeStoredRows(live, (await this.withMovementActorNames(rows)) as MovementRow[]) };
   }
 
   /**
@@ -2434,7 +2470,7 @@ export class ShippingTrackingService implements OnApplicationBootstrap {
         take: 50,
         select: MOVEMENT_ROW_SELECT,
       });
-      mergedEvents = mergeStoredRows(mergedEvents, storedRows as MovementRow[]);
+      mergedEvents = mergeStoredRows(mergedEvents, (await this.withMovementActorNames(storedRows)) as MovementRow[]);
     }
 
     return {
