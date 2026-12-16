@@ -1686,8 +1686,9 @@ Rules:
   closed; free events (shipment updates, custom movements) never block. A carrier event that breaks the
   order is kept for staff with an "Out of order" badge and is never shown to the client. It changes no
   order status (the carrier status handling is unchanged).
-- **Delivered successfully** is a built-in closing step: added by the system when the order becomes
-  Delivered (admin action or the carrier's delivered event), unless the journey is already closed. Staff
+- **Delivered successfully** is a built-in closing step: added by the system when staff mark the order
+  Delivered, unless the journey is already closed. On a carrier delivery the carrier's own Delivered event
+  (shown with the same name) is the closing step. Staff
   may also add it by hand. "Left the main warehouse" stays automatic on Out for delivery.
 - **Who added a step (admin only).** A staff step shows "بواسطة <account name>" (the account's full
   name, or its email); a carrier event shows "شركة الشحن"; a system step "تلقائي". The client portal shows

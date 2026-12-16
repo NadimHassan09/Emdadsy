@@ -10,9 +10,10 @@ type Tx = Prisma.TransactionClient;
 export const AUTO_DELIVERED_KEY = 'delivered_successfully';
 
 /**
- * Owner 2026-12-16 (D-141): when an order becomes Delivered, the closing movement step "Delivered
+ * Owner 2026-12-16 (D-141): when staff mark an order Delivered, the closing movement step "Delivered
  * successfully" is added by the system (like "Left the main warehouse" on Out for delivery). Skipped when
- * the journey is already closed (a carrier Delivered event, a return, or the step itself). A normal
+ * the journey is already closed (a carrier Delivered event, a return, or the step itself). A carrier
+ * delivery needs no extra step: the carrier's own Delivered event is the closing step. A normal
  * staff-type entry (sourceType "system"): staff may delete it. Never changes the order status.
  */
 export async function recordAutoDeliveredInTx(

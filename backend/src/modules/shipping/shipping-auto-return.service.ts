@@ -1,4 +1,3 @@
-import { recordAutoDeliveredInTx } from './auto-delivered';
 import {
   CodLockedError,
   applyReturnAdjustmentInTx,
@@ -1236,15 +1235,6 @@ export class ShippingAutoReturnService {
             cancelledDraftReturnIds: unconfirmedReturns.map((r) => r.id),
           },
         },
-      });
-      // D-141: the movement is closed with "Delivered successfully" unless the carrier's own Delivered
-      // event already closed it (the journey check skips it then).
-      await recordAutoDeliveredInTx(tx as never, {
-        omsOrderId: order.id,
-        companyId: order.companyId,
-        outboundOrderId: order.outboundOrder?.id ?? null,
-        actorId: null,
-        at: deliveredTime,
       });
     });
 

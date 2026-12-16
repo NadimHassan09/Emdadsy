@@ -457,17 +457,8 @@ describe('ShippingAutoReturnService', () => {
       // COD triggered
       expect(codRecordsMock.generateForDeliveredOrder).toHaveBeenCalled();
 
-      // D-141: the movement is closed with "Delivered successfully" (by the system, no account name)
-      expect(prismaMock.carrierShipmentEvent.create).toHaveBeenCalledWith(
-        expect.objectContaining({
-          data: expect.objectContaining({
-            omsOrderId: 'ord-1',
-            normalizedStatus: 'delivered_successfully',
-            isCarrierEvent: false,
-            sourceType: 'system',
-          }),
-        }),
-      );
+      // D-141: the carrier's own Delivered event closes the movement; no extra system step here.
+      expect(prismaMock.carrierShipmentEvent.create).not.toHaveBeenCalled();
     });
 
     it('rejects delivered rollback and flags conflict if return was already completed in warehouse', async () => {
