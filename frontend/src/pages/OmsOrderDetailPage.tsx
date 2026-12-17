@@ -22,7 +22,8 @@ import { Modal } from '../components/Modal';
 import { TextField } from '../components/TextField';
 import { useToast } from '../components/ToastProvider';
 import { useAuth } from '../auth/AuthContext';
-import { hasFinanceLevel } from '../lib/finance-access';
+import { canOfferZeroCod, hasFinanceLevel } from '../lib/finance-access';
+import { ZeroCodModal } from '../components/oms/ZeroCodModal';
 import { canAccessPath, canSeeMoney, isFixedReadOnlyRole, isReadOnlyRole } from '../lib/rbac';
 import { OmsEditShippingFeeModal } from '../components/oms/OmsEditShippingFeeModal';
 import { OmsOrderEditModal } from '../components/oms/OmsOrderEditModal';
@@ -162,6 +163,19 @@ export function OmsOrderDetailPage() {
     void qc.invalidateQueries({ queryKey: QK.omsOrders });
     navigate('/orders/oms');
   };
+
+  // D-142: a delivered order's product was broken: its COD becomes 0, the order stays Delivered.
+  const [zeroCodOpen, setZeroCodOpen] = useState(false);
+  const [zeroCodError, setZeroCodError] = useState<string | null>(null);
+  const zeroCodMut = useMutation({
+    mutationFn: (reason: string) => CodApi.zeroAfterDelivery(codQuery.data!.id, reason),
+    onSuccess: () => {
+      setZeroCodOpen(false);
+      toast.success(tr('The COD is now 0. The order stays Delivered.', 'أصبح مبلغ التحصيل صفراً. يبقى الطلب مُسلَّماً.'));
+      invalidate();
+    },
+    onError: (e: Error) => setZeroCodError(e.message),
+  });
 
   const approveMut = useMutation({
     mutationFn: () => OmsApi.approve(id),
@@ -1012,6 +1026,28 @@ export function OmsOrderDetailPage() {
                       className="text-xs font-medium text-brand-700 hover:underline"
                     >{tr('View details', 'عرض التفاصيل')}</Link>
                   </div>
+                  {canOfferZeroCod(user?.role, order, codQuery.data) ? (
+                    <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-md border border-border-subtle bg-surface p-3">
+                      <p className="text-xs text-text-muted">
+                        {tr(
+                          'Product broken after delivery? Set the COD to 0 instead of creating a return.',
+                          'المنتج تالف بعد التسليم؟ صفّر مبلغ التحصيل بدلاً من إنشاء مرتجع.',
+                        )}
+                      </p>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="danger"
+                        onClick={() => {
+                          setZeroCodError(null);
+                          setZeroCodOpen(true);
+                        }}
+                        data-testid="zero-cod-open"
+                      >
+                        {tr('Set COD to 0', 'تصفير التحصيل')}
+                      </Button>
+                    </div>
+                  ) : null}
                   <div className="grid gap-3 sm:grid-cols-2">
                     <Field label={tr('Status', 'الحالة')} value={isArabicUi() ? statusLabel(codQuery.data.status, true) : codQuery.data.status.replace(/_/g, ' ')} />
                     <Field
@@ -1065,6 +1101,18 @@ export function OmsOrderDetailPage() {
 
       {/* Milestone 6: carrier events with their classification, the switch and staff flags. */}
       <OmsCarrierEventsPanel orderId={order.id} />
+
+      {codQuery.data ? (
+        <ZeroCodModal
+          open={zeroCodOpen}
+          orderNumber={order.orderNumber}
+          currentText={fmtMoney(codQuery.data.currentAmount, codQuery.data.currency)}
+          busy={zeroCodMut.isPending}
+          error={zeroCodError}
+          onConfirm={(reason) => zeroCodMut.mutate(reason)}
+          onClose={() => setZeroCodOpen(false)}
+        />
+      ) : null}
 
       <OmsOrderFormModal
         open={editOpen}

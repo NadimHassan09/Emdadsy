@@ -21,6 +21,24 @@ export function hasFinanceLevel(role: string | undefined | null, level: FinanceL
   return !!role && FINANCE_LEVEL_ROLES[level].includes(role);
 }
 
+/**
+ * D-142: who may set a delivered order's COD to 0 (broken product), and when. Same rule as the backend
+ * (`backend/src/modules/cod/cod-zero-after-delivery.rule.ts`): owner, admins, warehouse staff, finance;
+ * a delivered COD order whose COD record is Pending or Available and above 0.
+ */
+export const COD_ZERO_ROLES: readonly string[] = ['super_admin', 'wh_manager', 'wh_operator', 'finance'];
+
+export function canOfferZeroCod(
+  role: string | undefined | null,
+  order: { status: string; paymentMethod?: string | null },
+  cod: { status: string; currentAmount: string | number } | null | undefined,
+): boolean {
+  if (!role || !COD_ZERO_ROLES.includes(role)) return false;
+  if (order.status !== 'delivered' || order.paymentMethod !== 'COD' || !cod) return false;
+  if (cod.status !== 'pending' && cod.status !== 'available') return false;
+  return Number(cod.currentAmount) > 0;
+}
+
 /** FIN-0043: the only statuses staff can choose. Paid out and Returned are shown, never offered. */
 export const STAFF_COD_STATUSES = ['pending', 'available'] as const satisfies readonly CodRecordStatus[];
 

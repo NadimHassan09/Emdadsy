@@ -1693,3 +1693,25 @@ Rules:
 - **Who added a step (admin only).** A staff step shows "بواسطة <account name>" (the account's full
   name, or its email); a carrier event shows "شركة الشحن"; a system step "تلقائي". The client portal shows
   no source badge and never receives the name or the carrier's name.
+
+## D-142 A delivered order with a broken product: staff set its COD to 0, the order stays Delivered (D-027, FIN-0013, FIN-0049; owner 2026-12-17)
+- Status: approved
+- Date proposed: 2026-12-17
+- Context: sometimes the buyer receives the order, then finds the product broken. A return is wrong
+  here: it puts stock back (the product is broken) and, under a future policy not built yet, a returned
+  order's shipping fee would be halved, although the delivery was done. The buyer gets the money back,
+  so the COD must become 0.
+- Decision:
+  - On a **delivered** COD order, the owner (super_admin), admins (wh_manager), warehouse staff
+    (wh_operator) and finance can use **Set COD to 0** (order page, COD box). A reason is required.
+  - In one transaction: a correction of minus the current amount brings the COD record to 0, the
+    order's COD becomes 0, an order event `cod.zeroed_after_delivery` is written, and the finance audit
+    row (`finance.cod.adjusted`, `kind: zeroed_after_delivery`) keeps who, when, why, before and after.
+  - The order stays Delivered, no return is created, no stock moves, and the shipping fee is unchanged
+    (the client still pays it). In a settlement the COD (and the COD fee, a percentage of it) is 0.
+  - Refused when: the order is not Delivered (use the return flow), the COD was already paid to the
+    client (Settled / Paid out; correct it on the next settlement), the record is Returned or
+    Invalidated, the COD is on an Issued settlement (Q-04), or the COD is already 0.
+  - This is the only way a COD reaches 0. Every other COD correction stays above 0 (D-027). Clients,
+    client API and imports can never create or type a COD of 0 (FIN-0013), and read-only roles cannot use
+    this action.

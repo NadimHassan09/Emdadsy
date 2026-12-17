@@ -3,6 +3,7 @@ import { COD_AVAILABLE_DISABLE_REASON, disableCarrierUpdatesInTx } from '../ship
 import { isSyrianPound } from '../../common/money/currency';
 import {
   BadRequestException,
+  ForbiddenException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -27,7 +28,8 @@ import { withTenantRls } from '../../common/prisma/tenant-rls';
 import { assertCodMayBeCorrected, assertCodMayLeaveAvailable } from '../settlements/settlement-cod';
 import { resolveBranding } from '../../pdf/branding';
 import { PdfService } from '../../pdf/pdf.service';
-import { COD_ADJUSTMENT_REASON_MESSAGE, CreateCodAdjustmentDto } from './dto/cod.dto';
+import { COD_ADJUSTMENT_REASON_MESSAGE, CreateCodAdjustmentDto, ZeroCodAfterDeliveryDto } from './dto/cod.dto';
+import { canZeroCodAfterDelivery, codZeroAfterDeliveryBlock, COD_ZERO_REASON_MESSAGE } from './cod-zero-after-delivery.rule';
 import {
   CodLockedError,
   applyReturnAdjustmentInTx,
@@ -965,6 +967,84 @@ export class CodRecordsService {
       return after;
     });
 
+    return serialize(updated!);
+  }
+
+  /**
+   * D-142 (owner 2026-12-17): the product of a delivered order turned out broken. The order stays
+   * Delivered and no stock moves; its COD becomes 0 (the buyer is paid back, the client still pays the
+   * shipping fee). One transaction: a correction of minus the current amount (COD record to 0), the
+   * order's COD to 0, an order event and the finance audit row. Owner, admins, warehouse staff, finance.
+   */
+  async zeroAfterDelivery(id: string, user: AuthPrincipal, dto: ZeroCodAfterDeliveryDto) {
+    if (!canZeroCodAfterDelivery(user.role)) {
+      throw new ForbiddenException('Only the owner, admins and warehouse staff can set the COD to 0.');
+    }
+    const reason = dto.reason?.trim() ?? '';
+    if (reason.length < 3) throw new BadRequestException(COD_ZERO_REASON_MESSAGE);
+    const existing = await this.prisma.codRecord.findUnique({
+      where: { id },
+      include: { omsOrder: { select: { id: true, status: true, paymentMethod: true, codAmount: true } } },
+    });
+    if (!existing) throw new NotFoundException('COD record not found.');
+    this.companyAccess.validateResourceOwnership(user, existing);
+
+    const updated = await withTenantRls(this.prisma, user, async (tx) => {
+      // Read again inside the transaction so two clicks cannot both subtract the amount.
+      const before = await tx.codRecord.findUnique({ where: { id }, include: INCLUDE });
+      const order = await tx.omsOrder.findUnique({
+        where: { id: existing.omsOrderId },
+        select: { id: true, status: true, paymentMethod: true, codAmount: true },
+      });
+      const sums = await tx.codAdjustment.aggregate({ where: { codRecordId: id }, _sum: { amount: true } });
+      const current = existing.originalAmount.plus(sums._sum.amount ?? 0);
+      const block = codZeroAfterDeliveryBlock({
+        orderStatus: order?.status ?? '',
+        paymentMethod: order?.paymentMethod ?? null,
+        codStatus: before?.status ?? null,
+        currentAmount: current,
+      });
+      if (block) throw new InvalidStateException(block);
+      // Q-04: not while the COD is on an Issued settlement.
+      await assertCodMayBeCorrected(tx, id);
+      await tx.codAdjustment.create({
+        data: { codRecordId: id, amount: current.neg(), reason, createdBy: user.id },
+      });
+      await tx.omsOrder.update({
+        where: { id: existing.omsOrderId },
+        data: { codAmount: new Prisma.Decimal(0), codAmountManual: true },
+      });
+      await this.recordEvent(tx, {
+        omsOrderId: existing.omsOrderId,
+        companyId: existing.companyId,
+        eventType: 'cod.zeroed_after_delivery',
+        createdBy: user.id,
+        payload: { previousAmount: current.toString(), orderCodAmount: order?.codAmount?.toString() ?? null, reason },
+      });
+      const after = await tx.codRecord.findUnique({ where: { id }, include: INCLUDE });
+      // FIN-0006: saved with the change or not at all.
+      await recordFinanceAudit(tx, user, {
+        action: FINANCE_AUDIT_ACTIONS.COD_ADJUSTED,
+        resourceType: 'cod_record',
+        resourceId: id,
+        companyId: existing.companyId,
+        reason,
+        before: { currentAmount: serialize(before!).currentAmount, orderCodAmount: order?.codAmount?.toString() ?? null },
+        after: {
+          currentAmount: serialize(after!).currentAmount,
+          orderCodAmount: '0',
+          adjustment: current.neg().toString(),
+          kind: 'zeroed_after_delivery',
+        },
+      });
+      return after;
+    });
+
+    this.realtime.emitCodUpdated(updated!.companyId, {
+      orderId: updated!.omsOrderId,
+      codRecordId: updated!.id,
+      status: updated!.status,
+    });
     return serialize(updated!);
   }
 
