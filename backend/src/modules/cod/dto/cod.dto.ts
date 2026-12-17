@@ -88,25 +88,31 @@ export class CodRecordsExportDto extends ListCodRecordsQueryDto {
 
 export const COD_ADJUSTMENT_REASON_MESSAGE =
   'A reason is required to correct the COD amount. / يجب ذكر سبب تعديل مبلغ الدفع عند الاستلام.';
+export const REASON_TOO_LONG_MESSAGE = 'The reason can be at most 500 characters. / يجب ألا يتجاوز السبب 500 حرف.';
 
 export class CreateCodAdjustmentDto {
   @IsNumber({ maxDecimalPlaces: 4 })
   amount!: number;
 
   /** FIN-0049: a correction of the current amount always says why. */
+  // Validation stops at the first error and runs these bottom-up: "required" must be the last one.
   @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
-  @IsString({ message: COD_ADJUSTMENT_REASON_MESSAGE })
+  @MaxLength(500, { message: REASON_TOO_LONG_MESSAGE })
   @MinLength(3, { message: COD_ADJUSTMENT_REASON_MESSAGE })
-  @MaxLength(500)
+  @IsString({ message: COD_ADJUSTMENT_REASON_MESSAGE })
   reason!: string;
 }
 
+export const ZERO_COD_REASON_REQUIRED_MESSAGE =
+  'A reason is required to set the COD to 0. / يجب ذكر سبب تصفير مبلغ الدفع عند الاستلام.';
+
 /** D-142: set a delivered order's COD to 0 (broken product); the reason is required and audited. */
 export class ZeroCodAfterDeliveryDto {
+  // Validation stops at the first error and runs these bottom-up: "required" must be the last one.
   @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
-  @IsString({ message: 'A reason is required to set the COD to 0. / يجب ذكر سبب تصفير مبلغ الدفع عند الاستلام.' })
-  @MinLength(3, { message: 'A reason is required to set the COD to 0. / يجب ذكر سبب تصفير مبلغ الدفع عند الاستلام.' })
-  @MaxLength(500)
+  @MaxLength(500, { message: REASON_TOO_LONG_MESSAGE })
+  @MinLength(3, { message: ZERO_COD_REASON_REQUIRED_MESSAGE })
+  @IsString({ message: ZERO_COD_REASON_REQUIRED_MESSAGE })
   reason!: string;
 }
 

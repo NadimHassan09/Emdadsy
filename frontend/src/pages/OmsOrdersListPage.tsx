@@ -77,7 +77,7 @@ import {
   waybillCutWarning,
   waybillDownloadMessage,
 } from '../lib/oms-waybill-selection';
-import { canCompleteDispatch, shippingStep } from '../lib/oms-shipping-actions';
+import { canCompleteDispatch, rowShippingAction, shippingStep } from '../lib/oms-shipping-actions';
 import { isOmsAdminCancellableStatus, isOmsAdminSingleCancellableStatus } from '../lib/oms-order-cancel';
 import { CancelOrderModal } from '../components/oms/CancelOrderModal';
 import { RecordFailedAttemptModal } from '../components/oms/RecordFailedAttemptModal';
@@ -1602,35 +1602,29 @@ export function OmsOrdersListPage() {
           label: t('Mark packing as complete', 'إكمال مرحلة التعبئة'),
           onClick: () => completePackingSingleMut.mutate(outboundId),
         });
-      } else if (
-        outboundStatus === 'waiting_for_shipping_method' ||
-        outboundStatus === 'waiting_for_shipping_details'
-      ) {
-        const hasShipmentSent = Boolean(
-          row.trackingNumber?.trim() ||
-          row.linkedOutboundOrder?.trackingNumber?.trim() ||
-          row.linkedOutboundOrder?.hasCarrierShipment,
-        );
-
-        if (hasShipmentSent) {
-          actionItems.push({
-            key: 'confirmShippingComplete',
-            icon: 'check-check',
-            label: t('Confirm shipping complete', 'تأكيد اكتمال الشحن'),
-            onClick: () => completeShippingDetailsSingleMut.mutate(outboundId),
-          });
-        } else {
-          actionItems.push({
-            key: 'completeShipping',
-            icon: 'truck',
-            label: t('Complete shipping details', 'إكمال تفاصيل الشحن'),
-            onClick: () => setSingleShippingOrder(row),
-          });
-        }
       }
     }
 
-    // 4. Ready to ship: Mark Dispatch Complete
+    // 4. Shipment step: one action, the same rule as the bulk bar (oms-shipping-actions.ts).
+    // The order is "Processing" or already "Ready to ship" here, so its own status does not decide.
+    const shippingAction = outboundId ? rowShippingAction(row) : null;
+    if (shippingAction === 'confirmShipping') {
+      actionItems.push({
+        key: 'confirmShippingComplete',
+        icon: 'check-check',
+        label: t('Confirm shipping complete', 'تأكيد اكتمال الشحن'),
+        onClick: () => completeShippingDetailsSingleMut.mutate(outboundId!),
+      });
+    } else if (shippingAction === 'shippingDetails') {
+      actionItems.push({
+        key: 'completeShipping',
+        icon: 'truck',
+        label: t('Complete shipping details', 'إكمال تفاصيل الشحن'),
+        onClick: () => setSingleShippingOrder(row),
+      });
+    }
+
+    // 5. Ready to ship: Mark Dispatch Complete
     if (canCompleteDispatch(row) && outboundId) {
       actionItems.push({
         key: 'completeDispatch',
@@ -1640,7 +1634,7 @@ export function OmsOrdersListPage() {
       });
     }
 
-    // 5. Out for delivery (legacy shipped / failed_delivery rows are Out for delivery too)
+    // 6. Out for delivery (legacy shipped / failed_delivery rows are Out for delivery too)
     if (canRecordFailedAttempt(row.status)) {
       actionItems.push(
         { key: 'markDelivered', icon: 'check', label: t('Mark as delivered', 'تم التسليم بنجاح'), onClick: () => markDeliveredSingleMut.mutate(row.id) },
