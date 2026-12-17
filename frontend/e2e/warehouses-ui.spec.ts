@@ -132,7 +132,7 @@ test.describe.configure({ mode: 'serial' });
 test.describe('Warehouses UI', () => {
   test('warehouses page shows list and create action', async ({ page }) => {
     await openWarehousesPage(page);
-    await expect(page.getByRole('heading', { name: 'Warehouse sites' })).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByRole('heading', { name: 'Warehouses', level: 1 })).toBeVisible({ timeout: 15_000 });
     await expect(page.getByText('WH-001')).toBeVisible();
     await expect(page.getByText('Riyadh Main DC')).toBeVisible();
     await expect(page.getByRole('button', { name: '+ New warehouse' })).toBeVisible();
@@ -156,5 +156,25 @@ test.describe('Warehouses UI', () => {
     // v5: filters apply on change (no Apply button).
     await expect(page.getByText('WH-001')).toBeVisible();
     await expect(page.getByText('Jeddah Hub')).toHaveCount(0);
+  });
+
+  test('new warehouse form offers Syria first, preselected, and sends country SY', async ({ page }) => {
+    await openWarehousesPage(page);
+    await page.getByRole('button', { name: '+ New warehouse' }).click();
+    const dialog = page.getByRole('dialog');
+    const country = dialog.getByLabel('Country');
+    await expect(country).toHaveValue('SY', { timeout: 15_000 });
+    await expect(country.locator('option').first()).toHaveText('Syria (SY)');
+    const city = dialog.getByLabel('City');
+    await expect(city.locator('option', { hasText: 'Damascus' })).toHaveCount(1);
+    await city.selectOption('Damascus');
+    await dialog.getByLabel('Name').fill('Damascus DC');
+    const createReq = page.waitForRequest(
+      (r) => r.method() === 'POST' && new URL(r.url()).pathname.endsWith('/warehouses'),
+    );
+    await dialog.getByRole('button', { name: 'Create' }).click();
+    const body = (await createReq).postDataJSON();
+    expect(body.country).toBe('SY');
+    expect(body.city).toBe('Damascus');
   });
 });

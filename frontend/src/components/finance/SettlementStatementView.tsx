@@ -61,7 +61,7 @@ export function SettlementStatementView({
       )}
 
       {!statement.reconciles && (
-        <div className="rounded-md bg-red-50 p-2 text-sm text-red-700" data-testid="statement-mismatch">
+        <div className="rounded-md bg-red-50 p-2 text-sm text-red-700 dark:bg-red-900/30 dark:text-red-200" data-testid="statement-mismatch">
           {t('The views of this settlement do not add up to the same net. Do not issue it.', 'أقسام التسوية لا تعطي نفس الصافي. لا تصدرها.')}
         </div>
       )}
@@ -243,14 +243,14 @@ function StatementTableRow({
     (c === 'carrierCost' && flags.includes('missing_carrier_cost')) ||
     (flags.includes('zero_fee') && (c === 'fulfillmentFee' || c === 'shippingFee' || c === 'subscriptionFee') && Number(row[c as keyof StatementRow]) === 0);
   return (
-    <tr className={flags.length ? 'bg-amber-50' : undefined} data-testid={flags.length ? 'statement-row-flagged' : 'statement-row'}>
+    <tr className={flags.length ? 'bg-amber-50 dark:bg-amber-900/30' : undefined} data-testid={flags.length ? 'statement-row-flagged' : 'statement-row'}>
       <td className="px-2 py-1">
         <div>{row.description}</div>
         {row.reason && <div className="text-xs text-text-muted">{row.reason}</div>}
         {flags.length > 0 && (
-          <div className="flex flex-wrap gap-1 text-xs text-amber-800" data-testid="statement-row-flags">
+          <div className="flex flex-wrap gap-1 text-xs text-amber-800 dark:text-amber-200" data-testid="statement-row-flags">
             {flags.map((f) => (
-              <span key={f} className="rounded bg-amber-100 px-1">
+              <span key={f} className="rounded bg-amber-100 px-1 dark:bg-amber-800/60">
                 {isArabic ? FLAG_LABEL[f]?.ar ?? f : FLAG_LABEL[f]?.en ?? f}
               </span>
             ))}
@@ -276,7 +276,7 @@ function StatementTableRow({
         return (
           <td
             key={c}
-            className={`${cell} ${flagged(c) ? 'font-semibold text-amber-800' : ''}`}
+            className={`${cell} ${flagged(c) ? 'font-semibold text-amber-800 dark:text-amber-300' : ''}`}
             data-testid={c === 'net' ? 'settlement-line-net' : undefined}
           >
             {v == null ? '—' : String(v)}

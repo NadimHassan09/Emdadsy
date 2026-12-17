@@ -2461,6 +2461,9 @@ model SettlementLine {
   reason            String?
   correctsLineId    String?            @map("corrects_line_id") @db.Uuid
   shippingFeeEdited Boolean            @default(false) @map("shipping_fee_edited")
+  /// D-143: amounts an admin edited on the settlement (fulfillmentFee, codFee, subscriptionFee,
+  /// carrierCost as "12.50"); a refresh applies them over the source. Internal (never to the client).
+  amountOverrides   Json?              @map("amount_overrides") @db.JsonB
   sourceChangedAt   DateTime?          @map("source_changed_at") @db.Timestamptz(6)
   sourceChange      String?            @map("source_change")
   createdBy         String             @map("created_by") @db.Uuid

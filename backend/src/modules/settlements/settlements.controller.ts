@@ -12,6 +12,7 @@ import {
   CorrectionLineDto,
   CreateSettlementDto,
   CustomLineDto,
+  LineAmountsDto,
   ListSettlementsQueryDto,
   ReasonDto,
   RequiredReasonDto,
@@ -129,6 +130,18 @@ export class SettlementsController {
     @Body() dto: ShippingFeeDto,
   ) {
     return this.settlements.editShippingFee(user, id, lineId, dto);
+  }
+
+  /** D-143: edit any money amount of a line (Draft or Issued), with a reason. Staff with finance write only. */
+  @Patch(':id/lines/:lineId/amounts')
+  @FinanceAccess('write')
+  amounts(
+    @CurrentUser() user: AuthPrincipal,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('lineId', ParseUUIDPipe) lineId: string,
+    @Body() dto: LineAmountsDto,
+  ) {
+    return this.settlements.editAmounts(user, id, lineId, dto);
   }
 
   @Post(':id/lines/:lineId/apply-source-change')
