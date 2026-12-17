@@ -34,6 +34,10 @@ export interface FinalContractRow {
   ar: ContractLangSlot | null;
 }
 
+export interface UpdatedFinalContractRow extends FinalContractRow {
+  pdfRefreshFailed: DocumentLang[];
+}
+
 export interface CreateFinalContractInput {
   companyId: string;
   issueDate: string;
@@ -76,8 +80,12 @@ export const FinalContractsApi = {
     return api.post('/final-contracts', input).then((r) => r.data as FinalContractRow);
   },
 
-  update(id: string, input: Partial<CreateFinalContractInput>): Promise<FinalContractRow> {
-    return api.patch(`/final-contracts/${id}`, input).then((r) => r.data as FinalContractRow);
+  /**
+   * Saving an edit also re-renders the contract's existing PDFs on the server, so "Open PDF"
+   * shows the new text. `pdfRefreshFailed` lists any language whose PDF could not be refreshed.
+   */
+  update(id: string, input: Partial<CreateFinalContractInput>): Promise<UpdatedFinalContractRow> {
+    return api.patch(`/final-contracts/${id}`, input).then((r) => r.data as UpdatedFinalContractRow);
   },
 
   generatePdf(contractId: string, lang: DocumentLang) {

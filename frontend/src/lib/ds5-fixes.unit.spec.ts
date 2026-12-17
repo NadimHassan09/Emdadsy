@@ -161,10 +161,55 @@ describe('F-CHIP — a long filter chip is cut with "…" instead of spilling ou
 });
 
 describe('F-STATCARD — a big count never pushes the icon out of the status card (owner 2026-12-16)', () => {
-  it('long counts are smaller and the top row wraps instead of overflowing', () => {
-    expect(rule(fixes(), '.ed-statcard-top')).toMatch(/flex-wrap:\s*wrap/);
+  // 2026-12-17: the stepped sizes (18px / 15px by character count) were replaced by a size taken from the
+  // card's own width, which holds on every phone width and digit font (direction B).
+  it('the card is a size container and the count is sized from its width and length, never past one line', () => {
+    // The bare rule (not a scoped one that ends with the same selector).
+    expect(flat(fixes())).toMatch(/\}\s*\.ed-statcard-top\s*\{[^}]*flex-wrap:\s*wrap/);
     expect(fixes()).toMatch(/\.ed-statcard\s*\{\s*overflow:\s*hidden;?\s*\}/);
-    expect(rule(fixes(), '.ed-statcard[data-count-size="md"] .ed-statcard-count')).toMatch(/font-size:\s*18px/);
-    expect(rule(fixes(), '.ed-statcard[data-count-size="sm"] .ed-statcard-count')).toMatch(/font-size:\s*15px/);
+    expect(rule(fixes(), '.ed-statcards[data-layout="tiles"] .ed-statcard')).toMatch(/container-type:\s*inline-size/);
+    const count = rule(fixes(), '.ed-statcards[data-layout="tiles"] .ed-statcard-count');
+    expect(count).toMatch(/font-size:\s*min\(24px,\s*calc\(100cqi \/ \(var\(--n\) \* 0\.64\)\)\)/);
+    expect(count).toMatch(/white-space:\s*nowrap/);
+    expect(fixes()).not.toMatch(/data-count-size/);
+  });
+});
+
+describe('F-STATCARD-B — icon-led status tiles (owner 2026-12-17, direction B)', () => {
+  const tiles = (sel = '') => rule(fixes(), `.ed-statcards[data-layout="tiles"]${sel}`);
+
+  it('phones: three tiles a row, the "all" card wide on top', () => {
+    const m = mobile(fixes());
+    expect(rule(m, '.ed-statcards[data-layout="tiles"]')).toMatch(/grid-template-columns:\s*repeat\(3,\s*minmax\(0,\s*1fr\)\)/);
+    expect(rule(m, '.ed-statcards[data-layout="tiles"] .ed-statcard[data-summary="true"]')).toMatch(/grid-column:\s*1 \/ -1/);
+  });
+
+  it('the desktop grid applies only from 768px, so it never overrides the phone\'s three columns', () => {
+    // Chrome check 2026-12-17: a later same-specificity desktop rule made phones show 2 a row.
+    const f = flat(fixes());
+    expect(f).toMatch(/@media \(min-width: 768px\) \{ \.ed-statcards\[data-layout="tiles"\] \{ grid-template-columns: repeat\(auto-fit, minmax\(128px, 1fr\)\); \} \}/);
+    expect(f.replace(/@media \(min-width: 768px\) \{[^{}]*\{[^}]*\} \}/g, '')).not.toMatch(/\.ed-statcards\[data-layout="tiles"\] \{ grid-template-columns: repeat\(auto-fit/);
+  });
+
+  it('the icon comes first, large and solid in the status colour with a white glyph; the number takes the colour', () => {
+    expect(tiles(' .ed-statcard-top')).toMatch(/flex-direction:\s*column/);
+    const icon = tiles(' .ed-statcard-icon');
+    expect(icon).toMatch(/order:\s*-1/);
+    expect(px(icon, 'width')).toBeGreaterThanOrEqual(44);
+    expect(icon).toMatch(/background:\s*var\(--ed-tone-fg\)/);
+    expect(icon).toMatch(/color:\s*#fff/);
+    expect(tiles(' .ed-statcard-count')).toMatch(/color:\s*var\(--ed-tone-fg\)/);
+  });
+
+  it('a zero steps back in grey; the summary card keeps a neutral number', () => {
+    expect(tiles(' .ed-statcard[data-zero="true"] .ed-statcard-count')).toMatch(/color:\s*var\(--ed-text-subtle\)/);
+    expect(flat(fixes())).toMatch(
+      /\.ed-statcards\[data-layout="tiles"\] \.ed-statcard\[data-summary="true"\] \.ed-statcard-count \{ color: var\(--ed-text-strong\); \}/,
+    );
+  });
+
+  it('only the tiles change: the hand-written option cards (inbound / outbound create) keep their look', () => {
+    // Every new rule is scoped to the tile strip; no bare .ed-statcard-icon rule paints it in the tone colour.
+    expect(flat(fixes())).not.toMatch(/(^|\}\s*)\.ed-statcard-icon\s*\{[^}]*var\(--ed-tone-fg\)/);
   });
 });

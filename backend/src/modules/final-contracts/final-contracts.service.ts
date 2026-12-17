@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 
 import { AuthPrincipal } from '../../common/auth/current-user.types';
@@ -9,6 +9,8 @@ import {
 import { CompanyAccessService } from '../../common/company-access/company-access.service';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { withTenantRls } from '../../common/prisma/tenant-rls';
+import { FinalContractPdfService } from '../../pdf/final-contract-pdf.service';
+import type { DocLang } from '../../pdf/i18n';
 import { RealtimeService } from '../realtime/realtime.service';
 import { CreateFinalContractDto } from './dto/create-final-contract.dto';
 import { ListFinalContractsQueryDto } from './dto/list-final-contracts-query.dto';
@@ -30,10 +32,13 @@ function generationStatus(en: LangSlot, ar: LangSlot): 'pending' | 'partial' | '
 
 @Injectable()
 export class FinalContractsService {
+  private readonly logger = new Logger(FinalContractsService.name);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly companyAccess: CompanyAccessService,
     private readonly realtime: RealtimeService,
+    private readonly contractPdf: FinalContractPdfService,
   ) {}
 
   async nextContractNumber(): Promise<string> {
@@ -218,6 +223,16 @@ export class FinalContractsService {
       include: { company: { select: { id: true, name: true } } },
     });
 
+    // The contract's PDFs belong to its client: who may download them follows a client change.
+    if (row.companyId !== existing.companyId) {
+      await this.prisma.document.updateMany({
+        where: { referenceType: 'final_contract', referenceId: id },
+        data: { companyId: row.companyId },
+      });
+    }
+
+    const pdfRefreshFailed = await this.refreshExistingPdfs(id, existing, user.id ?? null);
+
     this.realtime.emitFinalContractChanged(row.companyId, {
       contractId: row.id,
       companyId: row.companyId,
@@ -229,7 +244,36 @@ export class FinalContractsService {
     });
     const enDoc = docs.find((d) => d.language === 'en') ?? null;
     const arDoc = docs.find((d) => d.language === 'ar') ?? null;
-    return this.serializeRow(row, enDoc, arDoc);
+    return { ...this.serializeRow(row, enDoc, arDoc), pdfRefreshFailed };
+  }
+
+  /**
+   * A contract PDF is rendered once and stored; "Open PDF" serves that stored file. So after an
+   * edit, every language that already has a PDF is re-rendered from the saved fields (same
+   * document id and number, file overwritten). Languages without a PDF stay un-generated.
+   * A failed render never undoes the saved edit: the language is returned so the admin is told
+   * to save again (saving re-renders).
+   */
+  private async refreshExistingPdfs(
+    id: string,
+    before: { en: unknown; ar: unknown },
+    userId: string | null,
+  ): Promise<DocLang[]> {
+    const langs = (['en', 'ar'] as const).filter((lang) => before[lang]);
+    const failed: DocLang[] = [];
+    for (const lang of langs) {
+      try {
+        await this.contractPdf.generateForContract(id, lang, { force: true }, userId);
+      } catch (err) {
+        failed.push(lang);
+        this.logger.error(
+          `Final contract ${id}: ${lang} PDF could not be refreshed after an edit — ${
+            err instanceof Error ? err.message : String(err)
+          }`,
+        );
+      }
+    }
+    return failed;
   }
 
   private serializeRow(

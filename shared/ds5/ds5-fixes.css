@@ -92,6 +92,23 @@
   .ed-statcard-count { font-size: 24px; line-height: 30px; font-weight: 700; }
   .ed-statcard-label { min-height: 0; font-size: 14px; line-height: 20px; color: var(--ed-text); }
 
+  /* F-STATCARD-B (owner 2026-12-17): three tiles a row on a phone; the first "all" card is a wide summary
+     card on top (icon, name, total in one line), so the statuses fill whole rows under it. */
+  .ed-statcards[data-layout="tiles"] { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+  .ed-statcards[data-layout="tiles"] .ed-statcard[data-summary="true"] {
+    grid-column: 1 / -1; flex-direction: row; flex-wrap: wrap; align-items: center; text-align: start;
+    padding: 14px 16px; column-gap: 12px;
+  }
+  .ed-statcards[data-layout="tiles"] .ed-statcard[data-summary="true"] .ed-statcard-top { display: contents; }
+  .ed-statcards[data-layout="tiles"] .ed-statcard[data-summary="true"] .ed-statcard-label {
+    order: 0; flex: 1; min-width: 0; min-height: 0; font-size: 15px; line-height: 22px; font-weight: 600;
+    color: var(--ed-text-strong); -webkit-line-clamp: 1;
+  }
+  .ed-statcards[data-layout="tiles"] .ed-statcard[data-summary="true"] .ed-statcard-count {
+    order: 1; font-size: min(28px, calc(55cqi / (var(--n) * 0.64)));
+  }
+  .ed-statcards[data-layout="tiles"] .ed-statcard[data-summary="true"] .ed-statcard-sub { order: 2; flex-basis: 100%; }
+
   /* Owner 2026-12-16: phones have no floating AI bubble (it covered the cards' action buttons); the
      assistant opens from the top bar as a full-screen sheet, so the page needs no extra bottom room. */
   .ed-assist.ed-assist-sheet {
@@ -110,16 +127,48 @@
 .ed-chip-x { flex-shrink: 0; }
 
 /* F-STATCARD (owner 2026-12-16): a big count (11,157) never pushes the icon out of the status card, on
-   phone or desktop. Long counts are drawn smaller; if the card is still too narrow the icon moves under
-   the count (the row wraps) instead of leaving the card. */
+   phone or desktop. If a card is too narrow the icon moves under the count (the row wraps) instead of
+   leaving the card. 2026-12-17: the stepped sizes by character count were replaced by F-STATCARD-B. */
 .ed-statcards { grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); }
 .ed-statcard { overflow: hidden; }
 .ed-statcard-top { flex-wrap: wrap; min-width: 0; row-gap: 4px; }
 .ed-statcard-count { min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ed-statcard[data-count-size="md"] .ed-statcard-count { font-size: 18px; line-height: 24px; }
-.ed-statcard[data-count-size="sm"] .ed-statcard-count { font-size: 15px; line-height: 22px; }
-.ed-statcard[data-count-size] .ed-statcard-icon { width: 26px; height: 26px; }
-.ed-statcard[data-count-size] .ed-statcard-icon svg { width: 14px; height: 14px; }
+
+/* F-STATCARD-B (owner 2026-12-17, direction B chosen with the client): a strip of counters is a row of
+   icon-led tiles. The status is read from a large solid icon in its colour, then the number in that
+   colour, then the name. Only strips that StatusCards marks data-layout="tiles" change; hand-written
+   .ed-statcard option cards (inbound / outbound create, shipping method) keep the plain look.
+   The number is sized from the card's own width (container units) and its length (--n, set by the
+   component), so it stays on one line inside the card on every phone width and digit font. */
+/* Desktop only: a later rule of the same weight would otherwise undo the phone's three a row. */
+@media (min-width: 768px) {
+  .ed-statcards[data-layout="tiles"] { grid-template-columns: repeat(auto-fit, minmax(128px, 1fr)); }
+}
+.ed-statcards[data-layout="tiles"] .ed-statcard {
+  container-type: inline-size; align-items: center; text-align: center; gap: 6px; padding: 14px 8px 12px;
+}
+.ed-statcards[data-layout="tiles"] .ed-statcard-top {
+  flex-direction: column; flex-wrap: nowrap; align-items: center; gap: 8px; width: 100%;
+}
+.ed-statcards[data-layout="tiles"] .ed-statcard-icon {
+  order: -1; width: 46px; height: 46px; border-radius: 14px; background: var(--ed-tone-fg); color: #fff;
+  box-shadow: 0 6px 14px -6px color-mix(in srgb, var(--ed-tone-fg) 70%, transparent);
+}
+.ed-statcards[data-layout="tiles"] .ed-statcard-icon svg { width: 24px; height: 24px; }
+.ed-statcards[data-layout="tiles"] .ed-statcard[aria-pressed="true"] .ed-statcard-icon { background: var(--ed-tone-fg); }
+.ed-statcards[data-layout="tiles"] .ed-statcard-count {
+  font-size: min(24px, calc(100cqi / (var(--n) * 0.64))); line-height: 1.15; font-weight: 700;
+  letter-spacing: -0.02em; white-space: nowrap; color: var(--ed-tone-fg);
+}
+.ed-statcards[data-layout="tiles"] .ed-statcard[data-zero="true"] .ed-statcard-count { color: var(--ed-text-subtle); }
+.ed-statcards[data-layout="tiles"] .ed-statcard[data-summary="true"] .ed-statcard-count { color: var(--ed-text-strong); }
+.ed-statcards[data-layout="tiles"] .ed-statcard-label {
+  font-size: 13px; line-height: 17px; min-height: 34px; font-weight: 500; color: var(--ed-text-muted); text-wrap: balance;
+}
+.ed-statcards[data-layout="tiles"] .ed-statcard[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--ed-tone-bg) 55%, var(--ed-surface));
+}
+.ed-statcards[data-layout="tiles"] .ed-statcard[aria-pressed="true"] .ed-statcard-label { color: var(--ed-tone-fg); font-weight: 600; }
 
 /* F-FILTERBAR-PHONE (owner 2026-12-16): on a phone the filter bar was taller than the status cards.
    Desktop: the quick filters sit in the row as before (the wrapper takes no box) and the toggle is hidden.

@@ -9,16 +9,13 @@ import {
   TableFooterPagination,
   Alert,
   FILTER_FIELD_CONTROL_CLASS,
-  StatusCardNav,
-  STATUS_CARD_TONES,
-  type StatusCardItem,
 } from '@ds';
 import {
   CHUNK_SIZE_STANDARD,
   useChunkedServerPagination,
 } from '../hooks/useChunkedServerPagination';
 import { useFilters } from '../hooks/useFilters';
-import type { FilterChip } from '@ds5';
+import { StatusCards, type FilterChip, type StatusCardItem } from '@ds5';
 import { ClientListFilters, useApplyOnChange } from '../components/ClientListFilters';
 
 import { ClientOrderImportModal } from '../components/ClientOrderImportModal';
@@ -171,41 +168,11 @@ export function OutboundOrdersPage(): ReactElement {
   const cardCounts = clientOutboundCardCounts(summaryQuery.data?.statusCounts);
 
   const statusCards: StatusCardItem[] = [
-    {
-      value: '',
-      label: t('All statuses'),
-      count: cardCounts?.[''],
-      tone: STATUS_CARD_TONES.slate.tone,
-      ring: STATUS_CARD_TONES.slate.ring,
-    },
-    {
-      value: 'pending_approval',
-      label: t('Waiting for approval'),
-      count: cardCounts?.pending_approval,
-      tone: STATUS_CARD_TONES.amber.tone,
-      ring: STATUS_CARD_TONES.amber.ring,
-    },
-    {
-      value: 'in_progress',
-      label: t('In progress'),
-      count: cardCounts?.in_progress,
-      tone: STATUS_CARD_TONES.blue.tone,
-      ring: STATUS_CARD_TONES.blue.ring,
-    },
-    {
-      value: 'shipped',
-      label: t('Shipped'),
-      count: cardCounts?.shipped,
-      tone: STATUS_CARD_TONES.purple.tone,
-      ring: STATUS_CARD_TONES.purple.ring,
-    },
-    {
-      value: 'cancelled',
-      label: t('Cancelled'),
-      count: cardCounts?.cancelled,
-      tone: STATUS_CARD_TONES.rose.tone,
-      ring: STATUS_CARD_TONES.rose.ring,
-    },
+    { value: '', label: t('All statuses'), count: cardCounts?.[''] ?? null, tone: 'neutral', icon: 'grid' },
+    { value: 'pending_approval', label: t('Waiting for approval'), count: cardCounts?.pending_approval ?? null, tone: 'warning', icon: 'hourglass' },
+    { value: 'in_progress', label: t('In progress'), count: cardCounts?.in_progress ?? null, tone: 'blue', icon: 'package-open' },
+    { value: 'shipped', label: t('Shipped'), count: cardCounts?.shipped ?? null, tone: 'success', icon: 'truck' },
+    { value: 'cancelled', label: t('Cancelled'), count: cardCounts?.cancelled ?? null, tone: 'danger', icon: 'circle-x' },
   ];
 
   useApplyOnChange(draftFilters, appliedFilters, applyFilters);
@@ -275,14 +242,14 @@ export function OutboundOrdersPage(): ReactElement {
         }
       />
 
-      {/* Standardized Status Card Nav */}
-      <StatusCardNav
-        items={statusCards}
-        value={appliedFilters.status || ''}
-        onChange={handleStatusChange}
-        isArabic={isArabic}
-        className="w-full"
-      />
+      <div className="my-3">
+        <StatusCards
+          label={isArabic ? 'الحالات' : 'Statuses'}
+          items={statusCards}
+          value={appliedFilters.status || ''}
+          onChange={handleStatusChange}
+        />
+      </div>
 
       {!hideImportUi ? (
         <ClientOrderImportModal

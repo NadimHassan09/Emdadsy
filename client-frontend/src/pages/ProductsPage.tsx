@@ -2,7 +2,8 @@ import { useEffect, useMemo, useState, type ReactElement } from 'react';
 import { useMutation, useQuery, useQueryClient, keepPreviousData } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 
-import { Card, ListPageHeader, TableFooterPagination, useDebouncedValue, Alert, Badge, Button, EmptyState, Skeleton, StatusCardNav, STATUS_CARD_TONES, type StatusCardItem } from '@ds';
+import { Card, ListPageHeader, TableFooterPagination, useDebouncedValue, Alert, Badge, Button, EmptyState, Skeleton } from '@ds';
+import { StatusCards, type StatusCardItem } from '@ds5';
 import { ClientListFilters } from '../components/ClientListFilters';
 import {
   CHUNK_SIZE_STANDARD,
@@ -225,30 +226,10 @@ export function ProductsPage(): ReactElement {
 
   const statusCards: StatusCardItem[] = useMemo(
     () => [
-      {
-        value: 'all',
-        label: isArabic ? 'كل المنتجات' : 'All products',
-        count: counts.all,
-        ...STATUS_CARD_TONES.slate,
-      },
-      {
-        value: 'in_stock',
-        label: t('In stock'),
-        count: counts.in_stock,
-        ...STATUS_CARD_TONES.emerald,
-      },
-      {
-        value: 'low_stock',
-        label: t('Low stock'),
-        count: counts.low_stock,
-        ...STATUS_CARD_TONES.amber,
-      },
-      {
-        value: 'out_of_stock',
-        label: t('Out of stock'),
-        count: counts.out_of_stock,
-        ...STATUS_CARD_TONES.rose,
-      },
+      { value: 'all', label: isArabic ? 'كل المنتجات' : 'All products', count: counts.all, tone: 'neutral', icon: 'grid' },
+      { value: 'in_stock', label: t('In stock'), count: counts.in_stock, tone: 'success', icon: 'package-check' },
+      { value: 'low_stock', label: t('Low stock'), count: counts.low_stock, tone: 'warning', icon: 'alert' },
+      { value: 'out_of_stock', label: t('Out of stock'), count: counts.out_of_stock, tone: 'danger', icon: 'circle-x' },
     ],
     [isArabic, t, counts],
   );
@@ -333,11 +314,14 @@ export function ProductsPage(): ReactElement {
         />
       ) : null}
 
-      <StatusCardNav
-        items={statusCards}
-        value={statusFilter}
-        onChange={(val) => setStatusFilter(val as any)}
-      />
+      <div className="my-3">
+        <StatusCards
+          label={isArabic ? 'الحالات' : 'Statuses'}
+          items={statusCards}
+          value={statusFilter}
+          onChange={(val) => setStatusFilter(val as any)}
+        />
+      </div>
 
       <ClientListFilters
         isArabic={isArabic}

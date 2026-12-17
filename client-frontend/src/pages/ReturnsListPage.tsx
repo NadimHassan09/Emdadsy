@@ -8,10 +8,8 @@ import {
   Button,
   EmptyState,
   ListPageHeader,
-  StatusCardNav,
-  STATUS_CARD_TONES,
-  type StatusCardItem,
 } from '@ds';
+import { StatusCards, type StatusCardItem } from '@ds5';
 
 import {
   CHUNK_SIZE_STANDARD,
@@ -165,88 +163,24 @@ function ReturnsListPage({ source }: Props): ReactElement {
 
   const statusCards: StatusCardItem[] = useMemo(() => {
     const totalCount = pagination.serverPagination.total;
+    // Only the selected card is counted (the list total); the others show the dash.
+    const countOf = (v: string) => (status === v ? totalCount : null);
     if (source === 'oms') {
       return [
-        {
-          value: '',
-          label: t('All statuses'),
-          count: status === '' ? totalCount : undefined,
-          tone: STATUS_CARD_TONES.slate.tone,
-          ring: STATUS_CARD_TONES.slate.ring,
-        },
-        {
-          value: 'requested',
-          label: t('Requested'),
-          count: status === 'requested' ? totalCount : undefined,
-          tone: STATUS_CARD_TONES.amber.tone,
-          ring: STATUS_CARD_TONES.amber.ring,
-        },
-        {
-          value: 'approved',
-          label: t('Approved'),
-          count: status === 'approved' ? totalCount : undefined,
-          tone: STATUS_CARD_TONES.blue.tone,
-          ring: STATUS_CARD_TONES.blue.ring,
-        },
-        {
-          value: 'in_progress',
-          label: t('In progress'),
-          count: status === 'in_progress' ? totalCount : undefined,
-          tone: STATUS_CARD_TONES.cyan.tone,
-          ring: STATUS_CARD_TONES.cyan.ring,
-        },
-        {
-          value: 'completed',
-          label: t('Completed'),
-          count: status === 'completed' ? totalCount : undefined,
-          tone: STATUS_CARD_TONES.emerald.tone,
-          ring: STATUS_CARD_TONES.emerald.ring,
-        },
-        {
-          value: 'rejected',
-          label: t('Rejected'),
-          count: status === 'rejected' ? totalCount : undefined,
-          tone: STATUS_CARD_TONES.rose.tone,
-          ring: STATUS_CARD_TONES.rose.ring,
-        },
+        { value: '', label: t('All statuses'), count: countOf(''), tone: 'neutral', icon: 'grid' },
+        { value: 'requested', label: t('Requested'), count: countOf('requested'), tone: 'fuchsia', icon: 'undo' },
+        { value: 'approved', label: t('Approved'), count: countOf('approved'), tone: 'blue', icon: 'shield-check' },
+        { value: 'in_progress', label: t('In progress'), count: countOf('in_progress'), tone: 'teal', icon: 'package-open' },
+        { value: 'completed', label: t('Completed'), count: countOf('completed'), tone: 'success', icon: 'package-check' },
+        { value: 'rejected', label: t('Rejected'), count: countOf('rejected'), tone: 'danger', icon: 'ban' },
       ];
     }
     return [
-      {
-        value: '',
-        label: t('All statuses'),
-        count: status === '' ? totalCount : undefined,
-        tone: STATUS_CARD_TONES.slate.tone,
-        ring: STATUS_CARD_TONES.slate.ring,
-      },
-      {
-        value: 'pending',
-        label: t('Pending'),
-        count: status === 'pending' ? totalCount : undefined,
-        tone: STATUS_CARD_TONES.amber.tone,
-        ring: STATUS_CARD_TONES.amber.ring,
-      },
-      {
-        value: 'receiving',
-        label: t('Receiving'),
-        count: status === 'receiving' ? totalCount : undefined,
-        tone: STATUS_CARD_TONES.blue.tone,
-        ring: STATUS_CARD_TONES.blue.ring,
-      },
-      {
-        value: 'completed',
-        label: t('Completed'),
-        count: status === 'completed' ? totalCount : undefined,
-        tone: STATUS_CARD_TONES.emerald.tone,
-        ring: STATUS_CARD_TONES.emerald.ring,
-      },
-      {
-        value: 'cancelled',
-        label: t('Cancelled'),
-        count: status === 'cancelled' ? totalCount : undefined,
-        tone: STATUS_CARD_TONES.rose.tone,
-        ring: STATUS_CARD_TONES.rose.ring,
-      },
+      { value: '', label: t('All statuses'), count: countOf(''), tone: 'neutral', icon: 'grid' },
+      { value: 'pending', label: t('Pending'), count: countOf('pending'), tone: 'warning', icon: 'hourglass' },
+      { value: 'receiving', label: t('Receiving'), count: countOf('receiving'), tone: 'teal', icon: 'package-open' },
+      { value: 'completed', label: t('Completed'), count: countOf('completed'), tone: 'success', icon: 'package-check' },
+      { value: 'cancelled', label: t('Cancelled'), count: countOf('cancelled'), tone: 'danger', icon: 'circle-x' },
     ];
   }, [source, status, pagination.serverPagination.total, t]);
 
@@ -319,14 +253,14 @@ function ReturnsListPage({ source }: Props): ReactElement {
         </div>
       ) : null}
 
-      {/* Standardized Status Card Nav */}
-      <StatusCardNav
-        items={statusCards}
-        value={status}
-        onChange={setStatus}
-        isArabic={isArabic}
-        className="w-full"
-      />
+      <div className="my-3">
+        <StatusCards
+          label={isArabic ? 'الحالات' : 'Statuses'}
+          items={statusCards}
+          value={status}
+          onChange={setStatus}
+        />
+      </div>
 
       <Card padding="none" className="overflow-hidden">
         {pagination.isInitialLoading ? (
