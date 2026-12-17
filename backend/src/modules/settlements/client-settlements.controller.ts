@@ -69,6 +69,9 @@ export function clientSettlementView(s: {
   };
 }
 
+/** Settlement history entries the client never sees (carrier data is internal, I-03). */
+export const INTERNAL_EVENT_ACTIONS = new Set<string>(['carrier_cost_edited']);
+
 export function clientLineView(l: SettlementLine) {
   return {
     id: l.id,
@@ -154,6 +157,8 @@ export class ClientSettlementsController {
         lines: s.lines.filter((l) => !l.removedAt || l.removedAt >= issuedAt).map(clientLineView),
         events: s.events
           .filter((e) => e.createdAt >= issuedAt || e.action === 'issued')
+          // D-143 (I-03): a carrier-cost-only change is internal.
+          .filter((e) => !INTERNAL_EVENT_ACTIONS.has(e.action))
           .map((e) => ({ action: e.action, reason: e.reason, lineId: e.lineId, createdAt: e.createdAt })),
       };
     });

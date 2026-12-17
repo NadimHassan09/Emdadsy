@@ -25,6 +25,8 @@ export const FINANCE_AUDIT_ACTIONS = {
   // Milestone 10 part A: settlements (FIN-0092, FIN-0098).
   SETTLEMENT_CREATED: 'finance.settlement.created',
   SETTLEMENT_STATUS_CHANGED: 'finance.settlement.status_changed',
+  // D-143: the money amounts of a settlement line edited by an admin (always with a reason).
+  SETTLEMENT_LINE_AMOUNTS_EDITED: 'finance.settlement.line_amounts_edited',
 } as const;
 
 export type FinanceAuditAction = (typeof FINANCE_AUDIT_ACTIONS)[keyof typeof FINANCE_AUDIT_ACTIONS];
@@ -35,6 +37,7 @@ const REASON_REQUIRED = new Set<string>([
   FINANCE_AUDIT_ACTIONS.MISSING_VALUE_CORRECTED,
   FINANCE_AUDIT_ACTIONS.SHIPPING_FEE_ADJUSTED,
   FINANCE_AUDIT_ACTIONS.CARRIER_COST_ADJUSTED,
+  FINANCE_AUDIT_ACTIONS.SETTLEMENT_LINE_AMOUNTS_EDITED,
 ]);
 
 export type FinanceAuditActor =
