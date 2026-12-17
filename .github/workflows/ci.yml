@@ -181,6 +181,8 @@ jobs:
       - run: npm ci --no-audit --no-fund
       - run: npm run test:rbac
       - run: npm run build
+      # The built CSS must contain shared/ds5/ds5-fixes.css (a production build once dropped it).
+      - run: node ../shared/ds5/check-built-css.mjs dist
 
   client-frontend:
     name: Client portal (tests + build)
@@ -199,6 +201,8 @@ jobs:
       - run: npm ci --no-audit --no-fund
       - run: npm test
       - run: npm run build
+      # The built CSS must contain shared/ds5/ds5-fixes.css (a production build once dropped it).
+      - run: node ../shared/ds5/check-built-css.mjs dist
 
   # One stable check name for branch rules, so adding or renaming jobs never needs a settings change.
   docker:
