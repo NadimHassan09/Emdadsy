@@ -12,6 +12,7 @@ import { codExportContentDisposition } from './cod-export.util';
 import {
   CodRecordsExportDto,
   CreateCodAdjustmentDto,
+  ZeroCodAfterDeliveryDto,
   ListCodRecordsQueryDto,
   SetCodStatusByScanDto,
   UpdateCodStatusDto,
@@ -134,6 +135,17 @@ export class CodController {
     @Body() dto: UpdateCodStatusDto,
   ) {
     return this.cod.setStatus(id, user, dto.status as CodRecordStatus);
+  }
+
+  /** D-142: a delivered order's product was broken: COD to 0, order stays Delivered (owner, admins, staff). */
+  @Post('records/:id/zero-after-delivery')
+  @FinanceAccess('cod-status')
+  zeroAfterDelivery(
+    @CurrentUser() user: AuthPrincipal,
+    @Param('id', ParseUuidLoosePipe) id: string,
+    @Body() dto: ZeroCodAfterDeliveryDto,
+  ) {
+    return this.cod.zeroAfterDelivery(id, user, dto);
   }
 
   @Post('records/:id/adjustments')
