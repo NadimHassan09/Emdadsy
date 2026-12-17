@@ -41,7 +41,7 @@ const MILESTONES: MilestoneDef[] = [
   }, icon: 'fa-box' },
 ];
 
-function resolveCurrentKey(status: string): MilestoneKey {
+function resolveCurrentKey(status: string): MilestoneKey | null {
   switch (status) {
     case 'waiting_for_confirmation':
     case 'draft':
@@ -65,10 +65,10 @@ function resolveCurrentKey(status: string): MilestoneKey {
       return 'shipped';
     case 'delivered':
     case 'completed':
-    case 'returned':
       return 'delivered';
     default:
-      return 'waiting_for_confirmation';
+      // Returns, rejected and any status not listed here: see trackingCurrentKey.
+      return null;
   }
 }
 
@@ -162,6 +162,30 @@ function stepTimestamp(key: MilestoneKey, order: OmsOrderDetail): string | null 
   }
 }
 
+/** Statuses that end the journey early: the card shows how far the order really got. */
+const RETURN_STATUSES = new Set(['return_pending_receipt', 'returned']);
+
+/**
+ * Production 2026-12-17 (OMS-2026-10975, OMS-2026-11007): orders in "Return pending receipt" were
+ * shown at "Waiting for confirmation", because any status not listed in resolveCurrentKey fell back
+ * to the first step, while the shipment movement below showed the carrier's return.
+ * For a return, a rejected order or any other unlisted status, the current step is now the furthest
+ * step the order reached (the same dates shown under each step). A return always left the warehouse,
+ * so it is at least "Out for delivery".
+ */
+export function trackingCurrentKey(order: OmsOrderDetail): MilestoneKey {
+  const mapped = resolveCurrentKey(order.status);
+  if (mapped) return mapped;
+  let furthest = 0;
+  MILESTONES.forEach((step, idx) => {
+    if (stepTimestamp(step.key, order)) furthest = idx;
+  });
+  if (RETURN_STATUSES.has(order.status)) {
+    furthest = Math.max(furthest, MILESTONES.findIndex((m) => m.key === 'shipped'));
+  }
+  return MILESTONES[furthest].key;
+}
+
 function connectorClass(solid: boolean): string {
   return solid
     ? 'border-t-2 border-solid border-success-600'
@@ -176,8 +200,9 @@ export function OmsOrderTrackingPanel({ order }: Props): ReactElement {
   const isReturned = order.status === 'returned';
   const isRejected = order.status === 'rejected';
   const isCancelled = order.status === 'cancelled';
-  const terminalBad = isReturned || isRejected;
-  const currentKey = resolveCurrentKey(order.status);
+  const isReturnPending = order.status === 'return_pending_receipt';
+  const terminalBad = isReturned || isRejected || isReturnPending;
+  const currentKey = trackingCurrentKey(order);
   const currentIdx = Math.max(
     0,
     MILESTONES.findIndex((m) => m.key === currentKey),
@@ -273,7 +298,11 @@ export function OmsOrderTrackingPanel({ order }: Props): ReactElement {
                 className="mt-4 inline-flex rounded-full border border-danger-200 bg-danger-50 px-3 py-1 text-xs font-semibold text-danger-700"
                 role="status"
               >
-                {isRejected ? tr('Rejected', 'مرفوض') : tr('Returned', 'مرتجع')}
+                {isRejected
+                  ? tr('Rejected', 'مرفوض')
+                  : isReturnPending
+                    ? tr('Return pending receipt', 'مرتجع بانتظار الاستلام')
+                    : tr('Returned', 'مرتجع')}
               </p>
             ) : null}
           </div>
