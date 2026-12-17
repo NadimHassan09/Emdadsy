@@ -58,6 +58,7 @@ import { m102Cases } from './finance-m1-02.cases';
 import { m101Cases } from './finance-m1-01.cases';
 import { m101bCases } from './finance-m1-01b.cases';
 import { m103Cases } from './finance-m1-03.cases';
+import { d142Cases } from './finance-d142.cases';
 import { m107Cases } from './finance-m1-07.cases';
 import { catchUpCases } from './finance-catchup.cases';
 
@@ -982,6 +983,8 @@ const cases = [
   // M1-01b (D-127): movement labels, staff entries, the per-carrier webhook switch, store-only polling.
   ...m101bCases(prisma),
   ...m103Cases(prisma),
+  // D-142: a delivered order's COD set to 0 for a broken product (staff only).
+  ...d142Cases(prisma),
   // M1-07 (D-131): order editing before picking, COD recalculation, carrier change before handover.
   ...m107Cases(prisma),
   // 2026-12-12: post-release carrier catch-up (webhooks missed while production was closed).

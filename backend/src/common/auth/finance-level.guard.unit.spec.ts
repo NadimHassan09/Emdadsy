@@ -63,6 +63,8 @@ describe('FIN-0002 finance role rule', () => {
       setStatus: 'cod-status',
       retry: 'write',
       adjust: 'write',
+      // D-142: a delivered order's COD to 0 (broken product): owner, admins, warehouse staff, finance.
+      zeroAfterDelivery: 'cod-status',
     };
     const proto = CodController.prototype as unknown as Record<string, unknown>;
     const handlers = Object.getOwnPropertyNames(proto).filter((n) => n !== 'constructor');

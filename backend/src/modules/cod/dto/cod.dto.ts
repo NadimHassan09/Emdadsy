@@ -101,6 +101,15 @@ export class CreateCodAdjustmentDto {
   reason!: string;
 }
 
+/** D-142: set a delivered order's COD to 0 (broken product); the reason is required and audited. */
+export class ZeroCodAfterDeliveryDto {
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
+  @IsString({ message: 'A reason is required to set the COD to 0. / يجب ذكر سبب تصفير مبلغ الدفع عند الاستلام.' })
+  @MinLength(3, { message: 'A reason is required to set the COD to 0. / يجب ذكر سبب تصفير مبلغ الدفع عند الاستلام.' })
+  @MaxLength(500)
+  reason!: string;
+}
+
 /** FIN-0043: staff set only Pending or Available. */
 export class UpdateCodStatusDto {
   @IsIn(STAFF_COD_STATUSES)

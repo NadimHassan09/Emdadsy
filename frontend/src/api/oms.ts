@@ -1794,6 +1794,11 @@ export const CodApi = {
       .then((r) => r.data);
   },
 
+  /** D-142: a delivered order's product was broken: its COD becomes 0 (owner, admins, warehouse staff). */
+  zeroAfterDelivery(id: string, reason: string) {
+    return api.post<CodRecord>(`/cod/records/${id}/zero-after-delivery`, { reason }).then((r) => r.data);
+  },
+
   addAdjustment(id: string, input: { amount: number; reason: string }) {
     return api.post<CodRecord>(`/cod/records/${id}/adjustments`, input).then((r) => r.data);
   },
