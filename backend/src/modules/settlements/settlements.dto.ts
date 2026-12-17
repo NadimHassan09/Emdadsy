@@ -72,6 +72,21 @@ export class ShippingFeeDto {
   @IsString() @MaxLength(500) reason!: string;
 }
 
+const AMOUNT = /^\d+(\.\d{1,2})?$/;
+const AMOUNT_MESSAGE = 'Enter an amount like 3.50 (0 or more, at most 2 decimals).';
+
+/** D-143: the amounts of one line to change (only those the line type has), with a reason. */
+export class LineAmountsDto {
+  @IsOptional() @IsString() @Matches(AMOUNT, { message: AMOUNT_MESSAGE }) codAmount?: string;
+  @IsOptional() @IsString() @Matches(AMOUNT, { message: AMOUNT_MESSAGE }) codFee?: string;
+  @IsOptional() @IsString() @Matches(AMOUNT, { message: AMOUNT_MESSAGE }) fulfillmentFee?: string;
+  @IsOptional() @IsString() @Matches(AMOUNT, { message: AMOUNT_MESSAGE }) shippingFee?: string;
+  @IsOptional() @IsString() @Matches(AMOUNT, { message: AMOUNT_MESSAGE }) carrierCost?: string;
+  @IsOptional() @IsString() @Matches(AMOUNT, { message: AMOUNT_MESSAGE }) subscriptionFee?: string;
+  @IsOptional() @IsString() @Matches(/^-?\d+(\.\d{1,2})?$/, { message: 'Enter an amount like 12.50 or -12.50.' }) adjustment?: string;
+  @IsString() @MaxLength(500) reason!: string;
+}
+
 export class SettleDto {
   @IsString() @MaxLength(200) paymentReference!: string;
 }

@@ -51,6 +51,8 @@ export const SETTLEMENT_EVENT_LABEL: Record<string, string> = {
   custom_line_added: 'Custom line added',
   correction_line_added: 'Correction line added',
   shipping_fee_edited: 'Shipping fee edited',
+  amounts_edited: 'Amounts edited',
+  carrier_cost_edited: 'Carrier cost edited (internal)',
   line_refreshed: 'Line updated from its source',
   issued: 'Issued',
   settled: 'Settled',

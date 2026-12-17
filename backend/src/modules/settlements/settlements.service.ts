@@ -33,6 +33,7 @@ import {
   whoOwes,
 } from './settlement-rules';
 import { buildSettlementExport } from './settlement-export';
+import { AmountEditInput, itemAmountsWithOverrides, lineAfterAmountEdit, planAmountEdit } from './settlement-amounts';
 import { buildClientCopy } from './settlement-client-copy';
 import { buildStatement } from './settlement-statement';
 import { loadLineDetails } from './settlement-line-details';
@@ -51,6 +52,10 @@ export const SETTLEMENT_ACTIONS = {
   CUSTOM_LINE_ADDED: 'custom_line_added',
   CORRECTION_LINE_ADDED: 'correction_line_added',
   SHIPPING_FEE_EDITED: 'shipping_fee_edited',
+  /** D-143: amounts of a line edited (the client sees the event and its reason once Issued). */
+  AMOUNTS_EDITED: 'amounts_edited',
+  /** D-143: only the carrier cost changed; internal, never shown to the client (I-03). */
+  CARRIER_COST_EDITED: 'carrier_cost_edited',
   LINE_REFRESHED: 'line_refreshed',
   ISSUED: 'issued',
   SETTLED: 'settled',
@@ -434,26 +439,7 @@ export class SettlementsService {
         where: { id: line.id },
         data: { shippingFee: a.shippingFee, net: a.net, shippingFeeEdited: true },
       });
-      const order = await tx.omsOrder.findFirst({
-        where: { id: line.sourceId, companyId: s.companyId },
-        select: { id: true, shippingFee: true },
-      });
-      if (order) {
-        await tx.omsOrder.update({
-          where: { id: order.id },
-          data: {
-            shippingFee: a.shippingFee,
-            clientShippingRateAppliedAt: new Date(),
-            clientShippingRateBreakdown: {
-              manualOverride: true,
-              source: 'settlement',
-              settlementId: s.id,
-              previousFee: order.shippingFee?.toString() ?? null,
-              newFee: a.shippingFee.toFixed(2),
-            },
-          },
-        });
-      }
+      await this.syncOrderShippingFee(tx, s, line.sourceId, a.shippingFee);
       const before = { shippingFee: line.shippingFee.toFixed(2), net: line.net.toFixed(2) };
       const after = { shippingFee: a.shippingFee.toFixed(2), net: a.net.toFixed(2) };
       await this.event(tx, s, user, SETTLEMENT_ACTIONS.SHIPPING_FEE_EDITED, why, { lineId: line.id, before, after }, line.id);
@@ -465,6 +451,60 @@ export class SettlementsService {
         reason: why,
         before: { ...before, settlementId: s.id },
         after: { ...after, settlementId: s.id },
+      });
+    });
+  }
+
+  /**
+   * D-143 (owner 2026-12-17): on a Draft or Issued settlement an admin edits every money amount of a
+   * line its type has (COD, COD fee, fulfillment, shipping, carrier cost, subscription, adjustment),
+   * always with a reason. The COD goes through an audited COD correction and the order; the shipping fee
+   * through the order (FIN-0214); the other fees are kept as overrides a refresh never reverts. The
+   * line's net and the totals follow; a settlement event and a finance audit row keep the reason.
+   */
+  async editAmounts(user: AuthPrincipal, id: string, lineId: string, dto: AmountEditInput & { reason: string }) {
+    return this.mutate(user, id, async (tx, s) => {
+      const why = validReason(dto.reason);
+      if (!why) throw new BadRequestException(SETTLEMENT_REASON_MESSAGE);
+      const line = await this.activeLine(tx, s.id, lineId);
+      const plan = planAmountEdit(line, dto);
+      const next = lineAfterAmountEdit(line, plan);
+      if (plan.codAmount !== undefined) await this.correctCod(tx, s, line, plan.codAmount, why, user);
+      const { amountOverrides, ...amounts } = next.data;
+      await tx.settlementLine.update({
+        where: { id: line.id },
+        data: { ...amounts, ...(amountOverrides ? { amountOverrides: amountOverrides as Prisma.InputJsonValue } : {}) },
+      });
+      if (plan.shippingFee !== undefined && line.lineType === 'oms_order' && line.sourceId) {
+        await this.syncOrderShippingFee(tx, s, line.sourceId, next.data.shippingFee);
+        await recordFinanceAudit(tx, user, {
+          action: FINANCE_AUDIT_ACTIONS.SHIPPING_FEE_ADJUSTED,
+          resourceType: 'oms_order',
+          resourceId: line.sourceId,
+          companyId: s.companyId,
+          reason: why,
+          before: { shippingFee: next.before.shippingFee, net: next.before.net, settlementId: s.id },
+          after: { shippingFee: next.after.shippingFee, net: next.after.net, settlementId: s.id },
+        });
+      }
+      const internalOnly = next.changed.every((f) => f === 'carrierCost');
+      await this.event(
+        tx,
+        s,
+        user,
+        internalOnly ? SETTLEMENT_ACTIONS.CARRIER_COST_EDITED : SETTLEMENT_ACTIONS.AMOUNTS_EDITED,
+        why,
+        { lineId: line.id, changed: next.changed, before: next.before, after: next.after },
+        line.id,
+      );
+      await recordFinanceAudit(tx, user, {
+        action: FINANCE_AUDIT_ACTIONS.SETTLEMENT_LINE_AMOUNTS_EDITED,
+        resourceType: 'settlement_line',
+        resourceId: line.id,
+        companyId: s.companyId,
+        reason: why,
+        before: { ...next.before, settlementId: s.id, settlementNumber: s.number },
+        after: { ...next.after, changed: next.changed, settlementId: s.id, settlementNumber: s.number },
       });
     });
   }
@@ -648,9 +688,10 @@ export class SettlementsService {
     return line;
   }
 
-  private amountsFor(item: EligibleItem, keep?: Pick<SettlementLine, 'shippingFee' | 'shippingFeeEdited'>) {
-    const shippingFee = keep?.shippingFeeEdited ? keep.shippingFee : item.shippingFee;
-    const a = lineAmounts({ ...item, shippingFee });
+  /** FIN-0104 + D-143: the source's amounts, with an edited shipping fee and the overrides kept. */
+  private amountsFor(item: EligibleItem, keep?: Pick<SettlementLine, 'shippingFee' | 'shippingFeeEdited' | 'amountOverrides'>) {
+    const v = itemAmountsWithOverrides(item, keep);
+    const a = lineAmounts(v);
     return {
       data: {
         codAmount: a.codAmount,
@@ -659,7 +700,7 @@ export class SettlementsService {
         codFee: a.codFee,
         subscriptionFee: a.subscriptionFee,
         net: a.net,
-        carrierCost: item.carrierCost == null ? null : roundMoney(item.carrierCost),
+        carrierCost: v.carrierCost == null ? null : roundMoney(v.carrierCost),
         ruleSnapshot: item.ruleSnapshot as Prisma.InputJsonValue,
         description: item.description,
       },
@@ -672,6 +713,69 @@ export class SettlementsService {
         net: a.net.toFixed(2),
       },
     };
+  }
+
+  /** FIN-0214: the order keeps a shipping fee changed on a settlement (manual override). */
+  private async syncOrderShippingFee(tx: Tx, s: LockedSettlement, orderId: string, fee: Prisma.Decimal) {
+    const order = await tx.omsOrder.findFirst({
+      where: { id: orderId, companyId: s.companyId },
+      select: { id: true, shippingFee: true },
+    });
+    if (!order) return;
+    await tx.omsOrder.update({
+      where: { id: order.id },
+      data: {
+        shippingFee: fee,
+        clientShippingRateAppliedAt: new Date(),
+        clientShippingRateBreakdown: {
+          manualOverride: true,
+          source: 'settlement',
+          settlementId: s.id,
+          previousFee: order.shippingFee?.toString() ?? null,
+          newFee: fee.toFixed(2),
+        },
+      },
+    });
+  }
+
+  /**
+   * D-143: a COD changed on the settlement. Like a manual correction (FIN-0049): one COD adjustment of
+   * the difference, the order event `cod.adjustment_created` and the finance audit `COD_ADJUSTED`, with
+   * the reason; the order's COD follows (`codAmountManual`, as D-142). 0 is allowed (D-142). Q-04 does not
+   * apply: the edit is made on the settlement itself, so the line and the COD stay in step.
+   */
+  private async correctCod(tx: Tx, s: LockedSettlement, line: SettlementLine, amount: Prisma.Decimal, why: string, user: AuthPrincipal) {
+    const cod = line.codRecordId
+      ? await tx.codRecord.findUnique({ where: { id: line.codRecordId }, include: { adjustments: { select: { amount: true } } } })
+      : null;
+    if (!cod || cod.companyId !== s.companyId) throw new BadRequestException('This line has no COD.');
+    if (cod.status !== CodRecordStatus.available) {
+      throw new InvalidStateException(`The COD is now ${cod.status}; only an Available COD is changed here. Remove the line instead.`);
+    }
+    const current = cod.adjustments.reduce((sum, a) => sum.plus(a.amount), cod.originalAmount);
+    const diff = amount.minus(current);
+    if (!diff.isZero()) {
+      await tx.codAdjustment.create({ data: { codRecordId: cod.id, amount: diff, reason: why, createdBy: user.id } });
+      await tx.omsOrderEvent.create({
+        data: {
+          omsOrderId: cod.omsOrderId,
+          companyId: cod.companyId,
+          eventType: 'cod.adjustment_created',
+          createdBy: user.id,
+          payload: { amount: diff.toFixed(2), reason: why, manual: true, settlementId: s.id, settlementNumber: s.number },
+        },
+      });
+      await recordFinanceAudit(tx, user, {
+        action: FINANCE_AUDIT_ACTIONS.COD_ADJUSTED,
+        resourceType: 'cod_record',
+        resourceId: cod.id,
+        companyId: cod.companyId,
+        reason: why,
+        before: { currentAmount: current.toFixed(2) },
+        after: { currentAmount: amount.toFixed(2), adjustment: diff.toFixed(2), kind: 'settlement_edit', settlementId: s.id },
+      });
+    }
+    await tx.omsOrder.update({ where: { id: cod.omsOrderId }, data: { codAmount: amount, codAmountManual: true } });
   }
 
   private async insertSourcedLine(tx: Tx, s: LockedSettlement, item: EligibleItem, user: AuthPrincipal) {
