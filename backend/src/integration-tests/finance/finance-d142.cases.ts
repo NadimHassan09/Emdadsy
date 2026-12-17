@@ -5,7 +5,7 @@
  *     order COD 0, status still Delivered, no return, shipping fee unchanged, audit row with reason and
  *     an order event. A second call is refused (already 0).
  *   B warehouse staff (wh_operator) may do it; client_admin and viewer may not.
- *   C refused: no reason, order not Delivered, COD already paid to the client (settled / paid out).
+ *   C refused: no reason, order not Delivered, COD already paid to the client (paid out; settled in the unit test).
  *   D every other correction still stays above 0 (D-027), and a client can never type a COD.
  * Rows are removed in `finally`.
  */
@@ -174,10 +174,9 @@ export function d142Cases(prisma: PrismaClient): Case[] {
           await prisma.omsOrder.update({ where: { id: f.orderId }, data: { status: 'out_for_delivery' } });
           await refused(cod.zeroAfterDelivery(f.codId, admin, { reason: 'broken' }), /only on a delivered order/, 'not delivered');
           await prisma.omsOrder.update({ where: { id: f.orderId }, data: { status: 'delivered' } });
-          for (const status of ['settled', 'paid_out'] as const) {
-            await prisma.codRecord.update({ where: { id: f.codId }, data: { status } });
-            await refused(cod.zeroAfterDelivery(f.codId, admin, { reason: 'broken' }), /already paid to the client/, status);
-          }
+          // Paid out here; Settled is written only by its settlement (DB trigger), so the rule's unit test covers it.
+          await prisma.codRecord.update({ where: { id: f.codId }, data: { status: 'paid_out' } });
+          await refused(cod.zeroAfterDelivery(f.codId, admin, { reason: 'broken' }), /already paid to the client/, 'paid_out');
           assert.equal(Number(await current(f.codId)), 20);
           assert.equal(Number((await prisma.omsOrder.findUniqueOrThrow({ where: { id: f.orderId } })).codAmount), 20);
         } finally {
