@@ -136,3 +136,42 @@ describe('Same-code block — after the result screen, the waybill still in fron
     expect(run(hold(blank, 20)).reported).toEqual([]);
   });
 });
+
+/**
+ * Client 2026-12-17, «وقت التحقق طويل جدا لل OMS returns» (return scan takes far too long). Measured
+ * in a real browser on the ZXing decoder (the one iPhones, and Android phones whose own detector fails,
+ * use): frames reach the steady check one per decode, not every 33 ms. At ~150 ms per frame a held
+ * waybill took 1.4 s; at 180 ms and 258 ms per frame it was NEVER recorded, because every frame came
+ * more than `gapMs` (150 ms) after the last one and the count restarted. Phones decode several times
+ * slower than the PC that measured this, so the steady rule must follow the decoder's own pace.
+ */
+describe('Slow decoder — a held waybill is still recorded when each frame takes longer than 150 ms', () => {
+  for (const step of [180, 260, 400]) {
+    it(`SL1 (${step} ms per frame): a held waybill is recorded after 3 frames, not never`, () => {
+      const { reported } = run(hold(centre('OMS-R1'), 12), { start: 0, step });
+      expect(reported.map((r) => r.text)).toEqual(['OMS-R1']);
+      expect(reported[0].at).toBeLessThanOrEqual(step * 2); // frames at 0, step, 2·step
+    });
+  }
+
+  it('SL2: at a slow pace a waybill seen in one frame only (phone swept past) is still never recorded', () => {
+    expect(run([[centre('OMS-1')], [], [], [], [], []], { step: 260 }).reported).toEqual([]);
+    const frames = [[centre('OMS-1')], [centre('OMS-2')], [centre('OMS-3')], ...hold(centre('OMS-4'), 4)];
+    expect(run(frames, { step: 260 }).reported.map((r) => r.text)).toEqual(['OMS-4']);
+  });
+
+  it('SL3: at a slow pace one blank frame (the decoder blinked) does not restart the count; a longer gap does', () => {
+    const blink = [...hold(centre('OMS-8'), 2), [], ...hold(centre('OMS-8'), 1)];
+    expect(run(blink, { step: 260 }).reported.map((r) => r.text)).toEqual(['OMS-8']);
+    const away = [...hold(centre('OMS-8'), 2), [], [], [], ...hold(centre('OMS-8'), 1)];
+    expect(run(away, { step: 260 }).reported).toEqual([]);
+  });
+
+  it('SL4: a pause with no frames (result screen up) does not stretch the blink allowance afterwards', () => {
+    const first = run(hold(centre('OMS-5'), 12), { step: 33 });
+    expect(first.reported).toHaveLength(1);
+    // Screen up 3 s, then a fast decoder again: a code seen once, gone for 300 ms, seen twice → not steady.
+    const frames = [[centre('OMS-6')], ...Array.from({ length: 9 }, () => []), [centre('OMS-6')], [centre('OMS-6')]];
+    expect(run(frames, { start: first.now + 3000, step: 33, state: first.state }).reported).toEqual([]);
+  });
+});
