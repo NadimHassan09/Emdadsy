@@ -207,6 +207,8 @@ export function d143Cases(prisma: PrismaClient): Case[] {
             assert.equal(done.status, 'settled', 'no line needs review after a COD edit');
             await assert.rejects(settlements.editAmounts(user, s.id, lineId, { codAmount: '5', reason: 'too late' }), InvalidStateException);
           } finally {
+            // Test data only: M1-07 D7 expects no order in the database marked manual (D-142 removes its rows too).
+            await prisma.omsOrder.updateMany({ where: { companyId: c.companyId }, data: { codAmountManual: false } });
             await c.archive();
           }
         }),
