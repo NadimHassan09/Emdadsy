@@ -33,7 +33,7 @@ import { TextField } from '../components/TextField';
 import { useToast } from '../components/ToastProvider';
 import { QK } from '../constants/query-keys';
 import { useFilters } from '../hooks/useFilters';
-import { COUNTRIES, OTHER_COUNTRY } from '../lib/geography';
+import { COUNTRIES, DEFAULT_WAREHOUSE_COUNTRY, OTHER_COUNTRY } from '../lib/geography';
 import { tr } from '../lib/ui-text';
 
 type StatusFilter = '' | WarehouseStatus;
@@ -308,7 +308,7 @@ function CreateWarehouseModal({ open, onClose, loading, onSubmit }: CreateWareho
   const toast = useToast();
   const [name, setName] = useState('');
   const [code, setCode] = useState('');
-  const [country, setCountry] = useState('SY');
+  const [country, setCountry] = useState(DEFAULT_WAREHOUSE_COUNTRY);
   const [city, setCity] = useState('');
   const [otherCity, setOtherCity] = useState('');
   const [address, setAddress] = useState('');
@@ -327,7 +327,7 @@ function CreateWarehouseModal({ open, onClose, loading, onSubmit }: CreateWareho
   const reset = () => {
     setName('');
     setCode('');
-    setCountry('SA');
+    setCountry(DEFAULT_WAREHOUSE_COUNTRY);
     setCity('');
     setOtherCity('');
     setAddress('');
@@ -366,7 +366,7 @@ function CreateWarehouseModal({ open, onClose, loading, onSubmit }: CreateWareho
   };
 
   const COUNTRY_OPTIONS = [
-    ...COUNTRIES.map((c) => ({ value: c.code, label: `${c.name} (${c.code})` })),
+    ...COUNTRIES.map((c) => ({ value: c.code, label: `${tr(c.name, c.nameAr)} (${c.code})` })),
     { value: OTHER_COUNTRY, label: tr('Other / not listed', 'أخرى / غير مدرجة') },
   ];
 

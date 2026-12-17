@@ -57,7 +57,7 @@ export class WarehousesService {
           code,
           address: dto.address,
           city: dto.city,
-          country: dto.country ?? 'SA',
+          country: dto.country ?? 'SY',
         },
       });
     });
