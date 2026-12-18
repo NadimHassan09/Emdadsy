@@ -191,25 +191,73 @@ describe('F-STATCARD-B — icon-led status tiles (owner 2026-12-17, direction B)
     expect(f.replace(/@media \(min-width: 768px\) \{[^{}]*\{[^}]*\} \}/g, '')).not.toMatch(/\.ed-statcards\[data-layout="tiles"\] \{ grid-template-columns: repeat\(auto-fit/);
   });
 
-  it('the icon comes first, large and solid in the status colour with a white glyph; the number takes the colour', () => {
+  it('the icon comes first and large; its square, glyph and the number take the tile colours (F-STATCARD-C)', () => {
+    // 2026-12-19: the solid square + white glyph of 17 Dec was replaced by the client's soft square.
     expect(tiles(' .ed-statcard-top')).toMatch(/flex-direction:\s*column/);
     const icon = tiles(' .ed-statcard-icon');
     expect(icon).toMatch(/order:\s*-1/);
     expect(px(icon, 'width')).toBeGreaterThanOrEqual(44);
-    expect(icon).toMatch(/background:\s*var\(--ed-tone-fg\)/);
-    expect(icon).toMatch(/color:\s*#fff/);
-    expect(tiles(' .ed-statcard-count')).toMatch(/color:\s*var\(--ed-tone-fg\)/);
+    expect(icon).toMatch(/background:\s*var\(--tile-box\)/);
+    expect(icon).toMatch(/color:\s*var\(--tile-icon\)/);
+    expect(icon).not.toMatch(/color:\s*#fff/);
+    expect(tiles(' .ed-statcard-count')).toMatch(/color:\s*var\(--tile-num\)/);
   });
 
   it('a zero steps back in grey; the summary card keeps a neutral number', () => {
     expect(tiles(' .ed-statcard[data-zero="true"] .ed-statcard-count')).toMatch(/color:\s*var\(--ed-text-subtle\)/);
+    // The summary card is the neutral tone: its number is the neutral --tile-num (#21253d in light).
     expect(flat(fixes())).toMatch(
-      /\.ed-statcards\[data-layout="tiles"\] \.ed-statcard\[data-summary="true"\] \.ed-statcard-count \{ color: var\(--ed-text-strong\); \}/,
+      /\.ed-statcards\[data-layout="tiles"\] \.ed-statcard\[data-summary="true"\] \.ed-statcard-count \{ color: var\(--tile-num\); \}/,
     );
   });
 
+  it('F-STATCARD-C: every status has the client\'s exact square, glyph and number colours (light theme)', () => {
+    // Client-approved image, 2026-12-19, sampled pixel by pixel: [square, glyph, number].
+    const APPROVED: Record<string, [string, string, string]> = {
+      warning: ['#fdeac8', '#d08d36', '#c1802d'],
+      orange: ['#fedeca', '#cf7247', '#be5327'],
+      blue: ['#d4defa', '#4054a6', '#344596'],
+      teal: ['#cbeeee', '#2c8182', '#21747a'],
+      info: ['#ccebf8', '#2f7ba0', '#1f76a0'],
+      success: ['#cff2da', '#409265', '#29764e'],
+      fuchsia: ['#f3d2e9', '#9e447e', '#862c68'],
+      violet: ['#e5d4f5', '#693d9a', '#4b2783'],
+      danger: ['#fad4d6', '#aa3b47', '#a6253a'],
+      neutral: ['#ffffff', '#777983', '#21253d'],
+    };
+    const f = flat(fixes());
+    for (const [tone, [box, icon, num]] of Object.entries(APPROVED)) {
+      expect(f).toContain(
+        `.ed-statcards[data-layout="tiles"] .ed-statcard[data-tone="${tone}"] { --tile-box: ${box}; --tile-icon: ${icon}; --tile-num: ${num}; }`,
+      );
+    }
+  });
+
+  it('F-STATCARD-C: the neutral square is white with a grey outline; no coloured shadow under any square', () => {
+    const f = flat(fixes());
+    expect(f).toMatch(/\.ed-statcards\[data-layout="tiles"\] \.ed-statcard\[data-tone="neutral"\] \.ed-statcard-icon \{ box-shadow: inset 0 0 0 1px #e4e5ea; \}/);
+    expect(tiles(' .ed-statcard-icon')).toMatch(/box-shadow:\s*none/);
+  });
+
+  it('F-STATCARD-C: dark theme keeps the soft square in its own dark colours (no light hexes on a dark card)', () => {
+    expect(flat(fixes())).toMatch(
+      /html\.dark \.ed-statcards\[data-layout="tiles"\] \.ed-statcard \{ --tile-box: color-mix\(in srgb, var\(--ed-tone-fg\) 18%, var\(--ed-surface\)\); --tile-icon: var\(--ed-tone-fg\); --tile-num: var\(--ed-tone-fg\); \}/,
+    );
+  });
+
+  it('F-STATCARD-C: a selected tile is outlined and its name coloured with the tile colours', () => {
+    const pressed = tiles(' .ed-statcard[aria-pressed="true"]');
+    expect(pressed).toMatch(/border-color:\s*var\(--tile-icon\)/);
+    // A soft inner ring (35% of the glyph colour): the solid 2px outline looked heavy next to the soft colours.
+    expect(pressed).toMatch(/box-shadow:\s*inset 0 0 0 1px color-mix\(in srgb, var\(--tile-icon\) 35%, transparent\)/);
+    expect(tiles(' .ed-statcard[aria-pressed="true"] .ed-statcard-label')).toMatch(/color:\s*var\(--tile-num\)/);
+  });
+
   it('only the tiles change: the hand-written option cards (inbound / outbound create) keep their look', () => {
-    // Every new rule is scoped to the tile strip; no bare .ed-statcard-icon rule paints it in the tone colour.
-    expect(flat(fixes())).not.toMatch(/(^|\}\s*)\.ed-statcard-icon\s*\{[^}]*var\(--ed-tone-fg\)/);
+    // Every new rule is scoped to the tile strip; no bare .ed-statcard-icon rule paints it in the tone colour,
+    // and no tile colour variable is set outside the tile strip.
+    const f = flat(fixes());
+    expect(f).not.toMatch(/(^|\}\s*)\.ed-statcard-icon\s*\{[^}]*var\(--ed-tone-fg\)/);
+    expect(f).not.toMatch(/(^|\}\s*)\.ed-statcard\[data-tone="[a-z]+"\]\s*\{[^}]*--tile-/);
   });
 });
