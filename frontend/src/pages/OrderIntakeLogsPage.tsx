@@ -57,6 +57,8 @@ export function OrderIntakeLogsPage() {
     queryFn: ({ pageParam }) => listOrderIntakeLogs({ ...params, cursor: pageParam || undefined, limit: 50 }),
     initialPageParam: '' as string,
     getNextPageParam: (last) => last.nextCursor ?? undefined,
+    // A refused order sends no live event, so the open page also checks by itself.
+    refetchInterval: 15_000,
     enabled: allowed,
   });
 
