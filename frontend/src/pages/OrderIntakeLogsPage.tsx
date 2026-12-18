@@ -196,8 +196,8 @@ export function OrderIntakeLogsPage() {
                 </option>
               ))}
             </Select>
-            <Input type="date" aria-label={t('Date from', 'من تاريخ')} value={from} onChange={(e) => setFrom(e.target.value)} />
-            <Input type="date" aria-label={t('Date to', 'إلى تاريخ')} value={to} onChange={(e) => setTo(e.target.value)} />
+            <Input type="date" className="w-40" aria-label={t('Date from', 'من تاريخ')} value={from} onChange={(e) => setFrom(e.target.value)} />
+            <Input type="date" className="w-40" aria-label={t('Date to', 'إلى تاريخ')} value={to} onChange={(e) => setTo(e.target.value)} />
           </>
         }
         chips={[]}

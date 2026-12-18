@@ -11,6 +11,7 @@ import { JsonBlock } from '../components/order-intake-logs/JsonBlock';
 import { useToast } from '../components/ToastProvider';
 import { QK } from '../constants/query-keys';
 import {
+  formatReceivedAt,
   channelLabel,
   formatValue,
   hasLengthMismatch,
@@ -139,7 +140,7 @@ function DetailBody({
       <Section title={t('Summary', 'الملخص')}>
         <KV
           rows={[
-            [t('Received', 'الاستلام'), new Date(d.receivedAt).toISOString()],
+            [t('Received', 'الاستلام'), formatReceivedAt(d.receivedAt)],
             [t('Duration', 'المدة'), d.durationMs != null ? `${d.durationMs} ms` : '—'],
             [t('Channel', 'القناة'), channelLabel(d.channel, isArabic)],
             [t('Outcome', 'النتيجة'), <StatusPill key="o" tone={outcomeTone(d.outcome)}>{outcomeLabel(d.outcome, isArabic)}</StatusPill>],
