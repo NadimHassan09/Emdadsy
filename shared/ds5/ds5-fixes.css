@@ -150,25 +150,43 @@
 .ed-statcards[data-layout="tiles"] .ed-statcard-top {
   flex-direction: column; flex-wrap: nowrap; align-items: center; gap: 8px; width: 100%;
 }
+/* F-STATCARD-C (client-approved colours, 2026-12-19): each status has three colours, sampled pixel by
+   pixel from the image the client approved: a soft square (--tile-box), the glyph in it (--tile-icon)
+   and the number (--tile-num). Light theme takes the exact values; dark theme keeps the same soft look
+   in its own dark tone colours. Set only on the tile strip, so pills, badges and option cards keep theirs. */
+.ed-statcards[data-layout="tiles"] .ed-statcard[data-tone="warning"] { --tile-box: #fdeac8; --tile-icon: #d08d36; --tile-num: #c1802d; }
+.ed-statcards[data-layout="tiles"] .ed-statcard[data-tone="orange"] { --tile-box: #fedeca; --tile-icon: #cf7247; --tile-num: #be5327; }
+.ed-statcards[data-layout="tiles"] .ed-statcard[data-tone="blue"] { --tile-box: #d4defa; --tile-icon: #4054a6; --tile-num: #344596; }
+.ed-statcards[data-layout="tiles"] .ed-statcard[data-tone="teal"] { --tile-box: #cbeeee; --tile-icon: #2c8182; --tile-num: #21747a; }
+.ed-statcards[data-layout="tiles"] .ed-statcard[data-tone="info"] { --tile-box: #ccebf8; --tile-icon: #2f7ba0; --tile-num: #1f76a0; }
+.ed-statcards[data-layout="tiles"] .ed-statcard[data-tone="success"] { --tile-box: #cff2da; --tile-icon: #409265; --tile-num: #29764e; }
+.ed-statcards[data-layout="tiles"] .ed-statcard[data-tone="fuchsia"] { --tile-box: #f3d2e9; --tile-icon: #9e447e; --tile-num: #862c68; }
+.ed-statcards[data-layout="tiles"] .ed-statcard[data-tone="violet"] { --tile-box: #e5d4f5; --tile-icon: #693d9a; --tile-num: #4b2783; }
+.ed-statcards[data-layout="tiles"] .ed-statcard[data-tone="danger"] { --tile-box: #fad4d6; --tile-icon: #aa3b47; --tile-num: #a6253a; }
+.ed-statcards[data-layout="tiles"] .ed-statcard[data-tone="neutral"] { --tile-box: #ffffff; --tile-icon: #777983; --tile-num: #21253d; }
+.ed-statcards[data-layout="tiles"] .ed-statcard[data-tone="neutral"] .ed-statcard-icon { box-shadow: inset 0 0 0 1px #e4e5ea; }
+html.dark .ed-statcards[data-layout="tiles"] .ed-statcard { --tile-box: color-mix(in srgb, var(--ed-tone-fg) 18%, var(--ed-surface)); --tile-icon: var(--ed-tone-fg); --tile-num: var(--ed-tone-fg); }
+html.dark .ed-statcards[data-layout="tiles"] .ed-statcard[data-tone="neutral"] .ed-statcard-icon { box-shadow: inset 0 0 0 1px var(--ed-border); }
 .ed-statcards[data-layout="tiles"] .ed-statcard-icon {
-  order: -1; width: 46px; height: 46px; border-radius: 14px; background: var(--ed-tone-fg); color: #fff;
-  box-shadow: 0 6px 14px -6px color-mix(in srgb, var(--ed-tone-fg) 70%, transparent);
+  order: -1; width: 46px; height: 46px; border-radius: 14px; background: var(--tile-box); color: var(--tile-icon);
+  box-shadow: none;
 }
 .ed-statcards[data-layout="tiles"] .ed-statcard-icon svg { width: 24px; height: 24px; }
-.ed-statcards[data-layout="tiles"] .ed-statcard[aria-pressed="true"] .ed-statcard-icon { background: var(--ed-tone-fg); }
+.ed-statcards[data-layout="tiles"] .ed-statcard[aria-pressed="true"] .ed-statcard-icon { background: var(--tile-box); }
 .ed-statcards[data-layout="tiles"] .ed-statcard-count {
   font-size: min(24px, calc(100cqi / (var(--n) * 0.64))); line-height: 1.15; font-weight: 700;
-  letter-spacing: -0.02em; white-space: nowrap; color: var(--ed-tone-fg);
+  letter-spacing: -0.02em; white-space: nowrap; color: var(--tile-num);
 }
 .ed-statcards[data-layout="tiles"] .ed-statcard[data-zero="true"] .ed-statcard-count { color: var(--ed-text-subtle); }
-.ed-statcards[data-layout="tiles"] .ed-statcard[data-summary="true"] .ed-statcard-count { color: var(--ed-text-strong); }
+.ed-statcards[data-layout="tiles"] .ed-statcard[data-summary="true"] .ed-statcard-count { color: var(--tile-num); }
 .ed-statcards[data-layout="tiles"] .ed-statcard-label {
   font-size: 13px; line-height: 17px; min-height: 34px; font-weight: 500; color: var(--ed-text-muted); text-wrap: balance;
 }
 .ed-statcards[data-layout="tiles"] .ed-statcard[aria-pressed="true"] {
-  background: color-mix(in srgb, var(--ed-tone-bg) 55%, var(--ed-surface));
+  background: color-mix(in srgb, var(--tile-box) 45%, var(--ed-surface));
+  border-color: var(--tile-icon); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--tile-icon) 35%, transparent);
 }
-.ed-statcards[data-layout="tiles"] .ed-statcard[aria-pressed="true"] .ed-statcard-label { color: var(--ed-tone-fg); font-weight: 600; }
+.ed-statcards[data-layout="tiles"] .ed-statcard[aria-pressed="true"] .ed-statcard-label { color: var(--tile-num); font-weight: 600; }
 
 /* F-FILTERBAR-PHONE (owner 2026-12-16): on a phone the filter bar was taller than the status cards.
    Desktop: the quick filters sit in the row as before (the wrapper takes no box) and the toggle is hidden.

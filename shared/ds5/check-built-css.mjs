@@ -1,6 +1,7 @@
-#!/usr/bin/env node
 /**
  * Fails when a portal's production build is missing the hand-written fixes in shared/ds5/ds5-fixes.css.
+ * (No "#!" first line: on a Windows checkout it ends in CRLF and the test runner cannot parse it.
+ * Always run as `node shared/ds5/check-built-css.mjs <dist>`.)
  *
  * 2026-12-17: the client portal's builds never had them. shared/design-system-next/package.json lists
  * only "./globals.css" under "sideEffects", so the bundler dropped `import '../../ds5/ds5-fixes.css'`
