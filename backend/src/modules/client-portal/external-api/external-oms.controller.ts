@@ -7,7 +7,9 @@ import {
   Post,
   Query,
   UseGuards,
+  Req,
 } from '@nestjs/common';
+import type { Request } from 'express';
 import { ApiCredentialScope } from '@prisma/client';
 import { Throttle } from '@nestjs/throttler';
 
@@ -19,6 +21,7 @@ import { ExternalCreateOmsOrderDto } from './dto/external-create-oms-order.dto';
 import { ExternalListOmsOrdersQueryDto } from './dto/external-list-orders-query.dto';
 import { ExternalOmsService } from './external-oms.service';
 import { RequireApiScope } from './require-api-scope.decorator';
+import { markIntakeProcessed } from '../../order-intake-log/order-intake-log.middleware';
 
 @Public()
 @UseGuards(ApiKeyGuard)
@@ -29,7 +32,8 @@ export class ExternalOmsController {
   constructor(private readonly oms: ExternalOmsService) {}
 
   @Post('orders')
-  create(@ClientUser() client: ClientPrincipal, @Body() dto: ExternalCreateOmsOrderDto) {
+  create(@ClientUser() client: ClientPrincipal, @Body() dto: ExternalCreateOmsOrderDto, @Req() req: Request) {
+    markIntakeProcessed(req.res, dto); // D-149
     return this.oms.create(client, dto);
   }
 

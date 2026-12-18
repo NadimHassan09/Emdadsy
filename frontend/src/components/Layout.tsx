@@ -90,6 +90,7 @@ function sidebarLabel(label: string, isArabic: boolean): string {
     Forms: "النماذج",
     Users: "المستخدمون",
     "Audit logs": "سجل التدقيق",
+    "Order intake log": "سجل استلام الطلبات",
     Notifications: "الإشعارات",
     Settings: "الإعدادات",
     Backups: "النسخ الاحتياطي",
@@ -162,6 +163,7 @@ const NAV_ICONS: Record<string, IconName> = {
   "/billing/plans": "receipt",
   "/users/warehouse_users": "users",
   "/audit-logs": "scroll-text",
+  "/order-intake-logs": "scroll-text",
   "/notifications": "bell",
   "/backups": "database-backup",
   "/shipping/companies": "truck",
@@ -172,6 +174,7 @@ const NAV_ICONS: Record<string, IconName> = {
 const ADMIN_PATHS = [
   "/users",
   "/audit-logs",
+  "/order-intake-logs",
   "/notifications",
   "/backups",
   "/shipping",
