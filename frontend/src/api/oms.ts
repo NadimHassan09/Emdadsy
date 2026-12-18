@@ -591,6 +591,10 @@ export interface OmsShipmentMovementEvent {
   /** Where the entry came from: the carrier, a staff member, or the store-only catch-up sync. */
   sourceKind?: 'carrier' | 'staff' | 'catchup' | 'auto';
   /** D-141: the staff account that added a staff entry (admin only). */
+  /** D-145: the delivery city of the "reached the delivery city" step (the order's city). */
+  deliveryCity?: string | null;
+  /** D-145: staff shared this entry's comment with the client. */
+  commentForClient?: boolean;
   actorName?: string | null;
   /** Stored but never applied to the order (carrier switch off, order switch off, catch-up sync). */
   recordedOnly?: boolean;
@@ -1489,9 +1493,9 @@ export const OmsApi = {
 
   /** M1-01 (D-127): records a failed attempt (a movement entry); the status stays Out for delivery. */
   /** M1-01b (D-127): a staff entry in the movement log. The order status never changes. */
-  addMovementEntry(id: string, selection: MovementEntrySelection, comment?: string) {
+  addMovementEntry(id: string, selection: MovementEntrySelection, comment?: string, commentForClient?: boolean) {
     return api
-      .post<OmsOrderDetail>(`/oms/orders/${id}/movement-entries`, movementEntryBody(selection, comment))
+      .post<OmsOrderDetail>(`/oms/orders/${id}/movement-entries`, movementEntryBody(selection, comment, commentForClient))
       .then((r) => r.data);
   },
 

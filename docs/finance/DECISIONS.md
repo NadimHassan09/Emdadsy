@@ -1757,6 +1757,31 @@ Rules:
   - Flagged rows of the settlement tables and the "fee not fixed" eligible row are readable in dark
     mode.
 
+## D-145 Shipment movement: one card per step, the delivery city named, shared comments, one design (D-127, D-141; owner 2026-12-18)
+- Status: approved
+- Date proposed: 2026-12-18
+- Context: the owner saw the same latest step twice (a catch-up copy marked «مزامنة تعويضية / غير مطبقة»
+  next to the carrier event, both at 09:57), a hand-added «وصلت إلى مدينة التسليم» with no city, and a
+  client section that looked different from the admin one, without the city or the notes.
+- Decision:
+  - **One card per step.** A "not applied" card (catch-up copy, out-of-order repeat) of the same step as
+    another card within 10 minutes is the same event seen twice and is dropped; the kept card takes its
+    location. Applied cards are never dropped (contact attempts can repeat) and the same step far apart
+    in time stays. The «الأحدث» badge is on the newest applied card, and only there, in both portals.
+  - **The delivery city.** Whoever adds «وصلت إلى مدينة التسليم» (staff or the carrier API), the card names
+    the order's delivery city: in the title («وصلت إلى مدينة التسليم: حلب») in both portals, and on the
+    location line (a staff entry: "district, city"; a carrier event keeps its own location for staff).
+    The Add movement form has no city field, so the order's city is used. The client receives only that
+    city (`deliveryCity`), never a carrier location.
+  - **Comments for the client.** The Add movement form has a "Show this comment to the client" box, off
+    by default; the comment reaches the client only when it is ticked (stored in the entry payload, no
+    migration). Comments written before D-145, unticked comments and failed-attempt comments stay staff
+    only (D-127.5). The client copy has carrier names, phone numbers and emails removed.
+  - **One design.** Both portals render the same movement card and section header
+    (`shared/design-system-next/lib/movement-card.tsx`): date and time column, tinted card, step icon,
+    location line, «الأحدث» badge. The client gets no source chip, no «بواسطة», no «مزامنة تعويضية»,
+    «غير مطبقة» or «خارج الترتيب», and never a carrier name (D-141 unchanged).
+
 ## D-146 Staff change a COD at any time down to 0; broken units come off the COD or stay out of stock (D-027, D-134, D-142, Q-04, FIN-0013; owner 2026-12-18)
 - Status: approved
 - Date proposed: 2026-12-18

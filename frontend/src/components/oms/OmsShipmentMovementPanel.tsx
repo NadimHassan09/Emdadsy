@@ -10,7 +10,7 @@ import {
   movementSourceLabel,
   movementStaffComment,
 } from '../../lib/oms-movement-entry';
-import { MOVEMENT_TONE_CLASSES, movementStyle } from '../../lib/oms-movement-style';
+import { MovementCard, latestMovementIndex, movementHeadline } from '../../../../shared/design-system-next/lib/movement-card';
 import { useToast } from '../ToastProvider';
 import { useWmsTranslation } from '../../lib/ui-i18n';
 import { AddMovementEntryModal } from './AddMovementEntryModal';
@@ -21,72 +21,11 @@ type Props = {
   order: OmsOrderDetail;
 };
 
-function formatEventDateTime(isoString: string, isArabic: boolean): { date: string; time: string } {
-  try {
-    const d = new Date(isoString);
-    if (isNaN(d.getTime())) return { date: '—', time: '—' };
-
-    const date = d.toLocaleDateString(isArabic ? 'ar-SY' : 'en-GB', {
-      year: 'numeric',
-      month: '2-digit',
-      day: '2-digit',
-    });
-
-    const time = d.toLocaleTimeString(isArabic ? 'ar-SY' : 'en-US', {
-      hour: '2-digit',
-      minute: '2-digit',
-      hour12: true,
-    });
-
-    return { date, time };
-  } catch {
-    return { date: '—', time: '—' };
-  }
-}
-
-function getCardClasses(color?: string): {
-  card: string;
-  badge: string;
-  dot: string;
-} {
-  switch (color) {
-    case 'success':
-      return {
-        card: 'bg-emerald-50/90 border-emerald-200 text-emerald-950 dark:bg-emerald-950/30 dark:border-emerald-800 dark:text-emerald-100',
-        badge: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/60 dark:text-emerald-200',
-        dot: 'bg-emerald-500 ring-emerald-200 dark:ring-emerald-900',
-      };
-    case 'info':
-      return {
-        card: 'bg-blue-50/90 border-blue-200 text-blue-950 dark:bg-blue-950/30 dark:border-blue-800 dark:text-blue-100',
-        badge: 'bg-blue-100 text-blue-800 dark:bg-blue-900/60 dark:text-blue-200',
-        dot: 'bg-blue-500 ring-blue-200 dark:ring-blue-900',
-      };
-    case 'error':
-      return {
-        card: 'bg-rose-50/90 border-rose-200 text-rose-950 dark:bg-rose-950/30 dark:border-rose-800 dark:text-rose-100',
-        badge: 'bg-rose-100 text-rose-800 dark:bg-rose-900/60 dark:text-rose-200',
-        dot: 'bg-rose-500 ring-rose-200 dark:ring-rose-900',
-      };
-    case 'warning':
-      return {
-        card: 'bg-amber-50/90 border-amber-200 text-amber-950 dark:bg-amber-950/30 dark:border-amber-800 dark:text-amber-100',
-        badge: 'bg-amber-100 text-amber-800 dark:bg-amber-900/60 dark:text-amber-200',
-        dot: 'bg-amber-500 ring-amber-200 dark:ring-amber-900',
-      };
-    default:
-      return {
-        card: 'bg-slate-50/90 border-slate-200 text-slate-900 dark:bg-slate-800/40 dark:border-slate-700 dark:text-slate-100',
-        badge: 'bg-slate-200/70 text-slate-700 dark:bg-slate-700 dark:text-slate-200',
-        dot: 'bg-slate-400 ring-slate-200 dark:ring-slate-700',
-      };
-  }
-}
-
 /**
  * One line of the movement log. M1-01b (D-127): the EMDAD label is the title; the carrier's own text
- * is shown small and muted (carrier entries only); a staff comment is marked "Staff only"; an entry
- * that was stored but never applied to the order carries a "Not applied" tag.
+ * is shown small and muted (carrier entries only); a staff comment is marked "Staff only" unless staff
+ * shared it with the client (D-145); an entry that was stored but never applied to the order carries a
+ * "Not applied" tag. D-145: the card itself is the shared one the client portal renders too.
  */
 function MovementEventRow({
   event,
@@ -100,118 +39,89 @@ function MovementEventRow({
   /** Owner 2026-12-11: shown on staff entries when this user may change the movement. */
   onRemove?: () => void;
 }): ReactElement {
-  const { date, time } = formatEventDateTime(event.timestamp, isArabic);
-  // Owner 2026-12-12: each built-in status has its own colour and icon (by label key).
-  const look = movementStyle(event.labelKey);
-  const tone = MOVEMENT_TONE_CLASSES[look.tone];
-  const styling = event.labelKey ? { card: tone.card, dot: tone.dot } : getCardClasses(event.color);
   const raw = movementRawCarrierText(event);
   const staffComment = movementStaffComment(event);
   const carrierNote = !staffComment && event.notes ? event.notes : null;
-  return (
-    <div
-      className="flex flex-col sm:flex-row sm:items-center gap-3 sm:gap-5"
-      data-testid="movement-entry"
-    >
-      <div className="flex sm:flex-col items-baseline sm:items-end justify-between sm:justify-center gap-2 sm:gap-0.5 sm:w-28 shrink-0 text-xs tabular-nums text-text-muted">
-        <span className="font-semibold text-text-strong">{date}</span>
-        <span className="text-[11px] opacity-80">{time}</span>
-      </div>
-
-      <div
-        className={`flex-1 rounded-xl border p-3.5 sm:p-4 transition-all shadow-xs ${styling.card}`}
-        data-testid="movement-card"
-        data-tone={event.labelKey ? look.tone : event.color ?? 'default'}
+  const chips = (
+    <>
+      <span
+        className="max-w-[12rem] truncate rounded bg-slate-200/80 dark:bg-slate-700 px-1.5 py-0.5 text-[10px] font-medium text-slate-700 dark:text-slate-300"
+        data-testid="movement-source"
+        title={movementSourceLabel(event, isArabic)}
       >
-        <div className="flex items-start justify-between gap-3">
-          <span
-            className={`mt-0.5 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full shadow-xs ${tone.icon}`}
-            aria-hidden="true"
-            data-testid="movement-icon"
+        {movementSourceLabel(event, isArabic)}
+      </span>
+      {event.recordedOnly ? (
+        <span
+          className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-900 dark:bg-amber-900/50 dark:text-amber-100"
+          data-testid="movement-not-applied"
+          title={
+            event.notAppliedReason === 'out_of_order'
+              ? isArabic
+                ? 'من شركة الشحن، لكنها لا تتبع ترتيب حركة الشحنة، فلا يراها العميل.'
+                : 'From the carrier, but out of the movement order, so the client does not see it.'
+              : isArabic
+                ? 'سُجلت فقط ولم تُطبق على الطلب.'
+                : 'Stored for staff only. It was not applied to the order.'
+          }
+        >
+          {event.notAppliedReason === 'out_of_order'
+            ? isArabic
+              ? 'خارج الترتيب'
+              : 'Out of order'
+            : isArabic
+              ? 'غير مطبّقة'
+              : 'Not applied'}
+        </span>
+      ) : null}
+    </>
+  );
+  return (
+    <MovementCard
+      timestamp={event.timestamp}
+      isArabic={isArabic}
+      styleKey={event.labelKey}
+      color={event.color}
+      title={movementHeadline(movementEventLabel(event, isArabic), event.deliveryCity)}
+      latest={latest}
+      chips={chips}
+      location={event.location}
+      actions={
+        onRemove ? (
+          <button
+            type="button"
+            onClick={onRemove}
+            className="inline-flex h-7 w-7 items-center justify-center rounded-md text-text-muted hover:bg-rose-50 hover:text-rose-600 focus-visible:outline focus-visible:outline-2 focus-visible:outline-rose-500 dark:hover:bg-rose-950/40 dark:hover:text-rose-400"
+            aria-label={isArabic ? 'حذف هذه الحركة' : 'Delete this movement entry'}
+            title={isArabic ? 'حذف هذه الحركة' : 'Delete this movement entry'}
+            data-testid="movement-remove"
           >
-            <i className={`fa-solid ${look.icon} text-[13px]`} />
+            <i className="fa-solid fa-trash-can text-xs" aria-hidden="true" />
+          </button>
+        ) : null
+      }
+    >
+      {raw ? (
+        <p className="text-[11px] leading-snug text-text-muted" data-testid="movement-raw">
+          {raw}
+        </p>
+      ) : null}
+      {staffComment ? (
+        <p className="text-xs leading-relaxed" data-testid="movement-staff-comment">
+          <span className="me-1 rounded bg-black/5 px-1 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-text-muted dark:bg-white/10">
+            {event.commentForClient
+              ? isArabic
+                ? 'يراه العميل'
+                : 'Client sees it'
+              : isArabic
+                ? 'للموظفين فقط'
+                : 'Staff only'}
           </span>
-          <div className="min-w-0 flex-1 space-y-1">
-            <div className="flex flex-wrap items-center gap-2">
-              <p className="text-sm font-semibold leading-snug tracking-tight" data-testid="movement-label">
-                {movementEventLabel(event, isArabic)}
-              </p>
-              <span
-                className="max-w-[12rem] truncate rounded bg-slate-200/80 dark:bg-slate-700 px-1.5 py-0.5 text-[10px] font-medium text-slate-700 dark:text-slate-300"
-                data-testid="movement-source"
-                title={movementSourceLabel(event, isArabic)}
-              >
-                {movementSourceLabel(event, isArabic)}
-              </span>
-              {event.recordedOnly ? (
-                <span
-                  className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-900 dark:bg-amber-900/50 dark:text-amber-100"
-                  data-testid="movement-not-applied"
-                  title={
-                    event.notAppliedReason === 'out_of_order'
-                      ? isArabic
-                        ? 'من شركة الشحن، لكنها لا تتبع ترتيب حركة الشحنة، فلا يراها العميل.'
-                        : 'From the carrier, but out of the movement order, so the client does not see it.'
-                      : isArabic
-                        ? 'سُجلت فقط ولم تُطبق على الطلب.'
-                        : 'Stored for staff only. It was not applied to the order.'
-                  }
-                >
-                  {event.notAppliedReason === 'out_of_order'
-                    ? isArabic
-                      ? 'خارج الترتيب'
-                      : 'Out of order'
-                    : isArabic
-                      ? 'غير مطبّقة'
-                      : 'Not applied'}
-                </span>
-              ) : null}
-            </div>
-            {raw ? (
-              <p className="text-[11px] leading-snug text-text-muted" data-testid="movement-raw">
-                {raw}
-              </p>
-            ) : null}
-            {staffComment ? (
-              <p className="text-xs leading-relaxed" data-testid="movement-staff-comment">
-                <span className="me-1 rounded bg-black/5 px-1 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-text-muted dark:bg-white/10">
-                  {isArabic ? 'للموظفين فقط' : 'Staff only'}
-                </span>
-                {staffComment}
-              </p>
-            ) : null}
-            {carrierNote ? <p className="text-xs opacity-85 leading-relaxed">{carrierNote}</p> : null}
-            {event.location && (
-              <div className="flex items-center gap-1.5 pt-1 text-xs opacity-90">
-                <i className="fa-solid fa-location-dot text-[11px] text-rose-500 dark:text-rose-400 shrink-0" aria-hidden="true" />
-                <span className="font-medium">{event.location}</span>
-              </div>
-            )}
-          </div>
-
-          <div className="flex shrink-0 items-center gap-2">
-            {latest && (
-              <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-white/80 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-text-strong shadow-xs dark:bg-surface-panel/80">
-                <span className={`h-1.5 w-1.5 rounded-full ${styling.dot}`} />
-                {isArabic ? 'الأحدث' : 'Latest'}
-              </span>
-            )}
-            {onRemove ? (
-              <button
-                type="button"
-                onClick={onRemove}
-                className="inline-flex h-7 w-7 items-center justify-center rounded-md text-text-muted hover:bg-rose-50 hover:text-rose-600 focus-visible:outline focus-visible:outline-2 focus-visible:outline-rose-500 dark:hover:bg-rose-950/40 dark:hover:text-rose-400"
-                aria-label={isArabic ? 'حذف هذه الحركة' : 'Delete this movement entry'}
-                title={isArabic ? 'حذف هذه الحركة' : 'Delete this movement entry'}
-                data-testid="movement-remove"
-              >
-                <i className="fa-solid fa-trash-can text-xs" aria-hidden="true" />
-              </button>
-            ) : null}
-          </div>
-        </div>
-      </div>
-    </div>
+          {staffComment}
+        </p>
+      ) : null}
+      {carrierNote ? <p className="text-xs opacity-85 leading-relaxed">{carrierNote}</p> : null}
+    </MovementCard>
   );
 }
 
@@ -242,14 +152,18 @@ export function OmsShipmentMovementPanel({ order }: Props): ReactElement {
   const awb = awbPending && !historical ? null : data?.awb || (!historical ? order.trackingNumber : data?.awb) || null;
   const carrierName = data?.providerName || order.shippingCarrierName || order.carrier || null;
   const events = data?.events || [];
+  // D-145: the "Latest" badge goes on the newest card applied to the order, and only there.
+  const latestIndex = latestMovementIndex(events);
   const errorMessage = data?.error;
   const infoMessage = data?.message;
 
   // M1-01b (D-127): the server says whether this user may add a staff entry to this order now.
   const canAddEntry = Boolean(data?.canAddEntry) && (data?.staffLabels?.length ?? 0) > 0;
   const addEntryMut = useMutation({
-    mutationFn: (input: { selection: MovementEntrySelection; comment: string }) =>
-      OmsApi.addMovementEntry(order.id, input.selection, input.comment),
+    mutationFn: (input: { selection: MovementEntrySelection; comment: string; commentForClient?: boolean }) =>
+      input.commentForClient
+        ? OmsApi.addMovementEntry(order.id, input.selection, input.comment, true)
+        : OmsApi.addMovementEntry(order.id, input.selection, input.comment),
     onSuccess: () => {
       toast.success(isArabic ? 'تمت إضافة الحركة' : 'Movement entry added');
       setAddEntryOpen(false);
@@ -469,7 +383,7 @@ export function OmsShipmentMovementPanel({ order }: Props): ReactElement {
                 key={`${event.timestamp}-${idx}`}
                 event={event}
                 isArabic={isArabic}
-                latest={idx === 0}
+                latest={idx === latestIndex}
                 onRemove={
                   canAddEntry && event.removable && event.entryId ? () => setRemoveTarget(event) : undefined
                 }
@@ -485,7 +399,7 @@ export function OmsShipmentMovementPanel({ order }: Props): ReactElement {
           busy={addEntryMut.isPending}
           isArabic={isArabic}
           onClose={() => setAddEntryOpen(false)}
-          onConfirm={(selection, comment) => addEntryMut.mutate({ selection, comment })}
+          onConfirm={(selection, comment, commentForClient) => addEntryMut.mutate({ selection, comment, commentForClient })}
         />
       ) : null}
       <Modal

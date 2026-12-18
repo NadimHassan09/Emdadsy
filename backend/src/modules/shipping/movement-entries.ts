@@ -37,6 +37,8 @@ export interface MovementEntryInput {
   label?: string | null;
   /** Free staff comment (stored as notes; internal, the client sees the label only, D-127). */
   comment?: string | null;
+  /** D-145: staff chose to show the comment to the client (stored in the row payload). */
+  commentForClient?: boolean;
   sourceType: MovementEntrySource;
   actorId?: string | null;
   eventTimestamp?: Date;
@@ -112,6 +114,7 @@ export async function recordMovementEntryInTx(tx: Tx, input: MovementEntryInput)
         source: input.sourceType,
         comment,
         actorId: input.actorId ?? null,
+        ...(comment && input.commentForClient === true ? { commentForClient: true } : {}),
       } as Prisma.InputJsonValue,
       processedAt: at,
     },
