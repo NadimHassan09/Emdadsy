@@ -31,6 +31,15 @@ export class CreateOmsReturnLineDto {
   @IsOptional()
   @IsUuidLoose()
   lotId?: string;
+
+  /**
+   * D-146: how many of the returned units are broken (0 to quantity). They count as returned (COD and
+   * "order returned" follow the full quantity) but are never put back into stock. Staff only.
+   */
+  @IsOptional()
+  @IsNumber({ maxDecimalPlaces: 4 })
+  @Min(0)
+  brokenQuantity?: number;
 }
 
 export class CreateOmsReturnDto {

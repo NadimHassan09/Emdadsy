@@ -36,6 +36,8 @@ type OrderBlock = {
   lines?: PreviewLine[];
   /** productId → return qty string */
   returnQty: Record<string, string>;
+  /** D-146: productId → broken units among the returned ones (not added back to stock). */
+  brokenQty?: Record<string, string>;
 };
 
 type ImportErrorRow = {
@@ -228,6 +230,13 @@ export function CreateOmsReturnModal({
       return next.length === 0 ? [emptyBlock()] : next;
     });
 
+  // D-146: broken units (0 to the return quantity) are recorded but never added back to stock.
+  const setBroken = (blockKey: string, productId: string, value: string) => {
+    setBlocks((prev) =>
+      prev.map((b) => (b.key === blockKey ? { ...b, brokenQty: { ...(b.brokenQty ?? {}), [productId]: value } } : b)),
+    );
+  };
+
   const setQty = (blockKey: string, productId: string, value: string, returnable: number) => {
     setBlocks((prev) =>
       prev.map((b) => {
@@ -277,9 +286,24 @@ export function CreateOmsReturnModal({
                 ),
               );
             }
-            return { productId: line.productId, quantity: qty };
+            const brokenRaw = (block.brokenQty?.[line.productId] ?? '').trim();
+            const broken = brokenRaw === '' ? 0 : Number(brokenRaw);
+            if (!Number.isFinite(broken) || broken < 0 || broken > qty) {
+              throw new Error(
+                t(
+                  `Broken units for ${line.sku} must be between 0 and the return quantity (${qty}).`,
+                  `يجب أن تكون الوحدات التالفة لـ ${line.sku} بين 0 وكمية الإرجاع (${qty}).`,
+                ),
+              );
+            }
+            if (isDiscreteUom(line.uom) && !Number.isInteger(broken)) {
+              throw new Error(
+                t(`Broken units for ${line.sku} must be a whole number.`, `يجب أن تكون الوحدات التالفة لـ ${line.sku} عدداً صحيحاً.`),
+              );
+            }
+            return { productId: line.productId, quantity: qty, ...(broken > 0 ? { brokenQuantity: broken } : {}) };
           })
-          .filter(Boolean) as Array<{ productId: string; quantity: number }>;
+          .filter(Boolean) as Array<{ productId: string; quantity: number; brokenQuantity?: number }>;
 
         if (lines.length === 0) continue;
 
@@ -493,6 +517,9 @@ export function CreateOmsReturnModal({
                           <th>
                             {t('Return Qty', 'كمية الإرجاع')}
                           </th>
+                          <th title={t('Broken units are returned but not added back to stock.', 'الوحدات التالفة تُرجع لكن لا تُضاف إلى المخزون.')}>
+                            {t('Broken (not to stock)', 'تالف (لا يُضاف للمخزون)')}
+                          </th>
                         </tr>
                       </thead>
                       <tbody>
@@ -518,6 +545,21 @@ export function CreateOmsReturnModal({
                                   onChange={(e) =>
                                     setQty(block.key, line.productId, e.target.value, line.returnable)
                                   }
+                                />
+                              </td>
+                              <td>
+                                <input
+                                  type="number"
+                                  min={0}
+                                  max={Number(block.returnQty[line.productId] ?? 0) || 0}
+                                  step={isDiscreteUom(line.uom) ? 1 : 'any'}
+                                  disabled={disabled || !(Number(block.returnQty[line.productId] ?? 0) > 0)}
+                                  placeholder="0"
+                                  aria-label={t(`Broken units of ${line.sku}`, `الوحدات التالفة من ${line.sku}`)}
+                                  data-testid={`create-return-broken-${line.productId}`}
+                                  className="w-24 rounded-md border border-border px-2 py-1 text-sm disabled:bg-surface-card-muted"
+                                  value={block.brokenQty?.[line.productId] ?? ''}
+                                  onChange={(e) => setBroken(block.key, line.productId, e.target.value)}
                                 />
                               </td>
                             </tr>

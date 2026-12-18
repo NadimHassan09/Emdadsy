@@ -14,10 +14,11 @@ import { CLIENT_URL, loginAdmin, loginClient } from '../flows/helpers/ui';
 /**
  * M1-05 (D-129, D-134): one-click return and partial return receipt.
  * P1 order page: "Arrange return" on a Delivered order (one click + "Are you sure?"), then "Confirm return
- *    receipt": 1 good of 2, the remainder goes to quarantine (preselected). Stock: 1 good back, 1 quarantined.
+ *    receipt": 1 good of 2. D-146 (owner 2026-12-18): the remainder is broken and is not added to stock
+ *    (no quarantine/scrap choice any more). Stock: 1 good back, nothing else.
  * P2 client portal: the return shows good 1 / damaged 1, and no internal location.
- * P3 orders list row menu: "Arrange return" on a Delivered order, then "Confirm Return Receipt" with 0 good,
- *    everything to scrap. The order is Returned and nothing went back to sellable stock.
+ * P3 orders list row menu: "Arrange return" on a Delivered order, then "Confirm Return Receipt" with 0 good
+ *    (everything broken, D-146). The order is Returned and no stock was added at all.
  * Orders are prepared through the same endpoints as the buttons (manual shipping, no live carrier).
  */
 
@@ -39,7 +40,7 @@ async function arrangeReturnOnOrderPage(page: Page, orderId: string) {
 }
 
 test.describe('M1-05 one-click return and partial receipt (browser)', () => {
-  test('P1 order page: arrange return in one click, receive 1 of 2, remainder to quarantine; stock correct', async ({ page, request }) => {
+  test('P1 order page: arrange return in one click, receive 1 of 2, the broken one not added to stock', async ({ page, request }) => {
     const order = await createDeliveredCodOrder(request, { quantity: 2, unitPrice: 7 });
     const before = await stockOf(request, order.productId);
     await loginAdmin(page);
@@ -50,7 +51,7 @@ test.describe('M1-05 one-click return and partial receipt (browser)', () => {
     await page.getByRole('button', { name: 'Confirm return receipt' }).click();
     const dialog = page.getByTestId('return-receipt-dialog');
     await expect(dialog).toBeVisible();
-    // Starts at full quantity with quarantine preselected for any remainder.
+    // Starts at full quantity; any remainder is broken (D-146).
     await expect(page.getByTestId('return-receipt-good-0')).toHaveValue('2');
     await expect(page.getByTestId('return-receipt-remainder-0')).toHaveText('0');
     await page.getByTestId('return-receipt-good-0').fill('3');
@@ -58,17 +59,17 @@ test.describe('M1-05 one-click return and partial receipt (browser)', () => {
     await expect(page.getByTestId('return-receipt-confirm')).toBeDisabled();
     await page.getByTestId('return-receipt-good-0').fill('1');
     await expect(page.getByTestId('return-receipt-remainder-0')).toHaveText('1');
-    await expect(page.getByTestId('return-receipt-disposition-0')).toHaveValue('quarantine');
+    await expect(dialog).toContainText('not added to stock');
     await page.getByTestId('return-receipt-confirm').click();
     await expect(page.getByText(/Return receipt confirmed/).first()).toBeVisible();
 
     expect((await api<any>(request, 'GET', `/oms/orders/${order.orderId}`)).status).toBe('returned');
     const after = await stockOf(request, order.productId);
-    expect(sum(after) - sum(before), 'both returned units are on hand (nothing dropped)').toBe(2);
+    expect(sum(after) - sum(before), 'only the good unit is on hand (D-146: the broken one is not added)').toBe(1);
     expect(
       sum(after, (r) => r.status === 'quarantined') - sum(before, (r) => r.status === 'quarantined'),
-      'the damaged unit is quarantined',
-    ).toBe(1);
+      'nothing quarantined',
+    ).toBe(0);
     expect((await api<any>(request, 'GET', `/cod/by-order/${order.orderId}`)).status).toBe('returned');
   });
 
@@ -92,7 +93,7 @@ test.describe('M1-05 one-click return and partial receipt (browser)', () => {
     await ctx.close();
   });
 
-  test('P3 orders list row menu: arrange return, then receive 0 good with everything to scrap', async ({ page, request }) => {
+  test('P3 orders list row menu: arrange return, then receive 0 good, everything broken', async ({ page, request }) => {
     const order = await createDeliveredCodOrder(request, { quantity: 2, unitPrice: 7 });
     const before = await stockOf(request, order.productId);
     await loginAdmin(page);
@@ -109,13 +110,12 @@ test.describe('M1-05 one-click return and partial receipt (browser)', () => {
     await page.getByText('Confirm Return Receipt', { exact: true }).click();
     await expect(page.getByTestId('return-receipt-dialog')).toBeVisible();
     await page.getByTestId('return-receipt-good-0').fill('0');
-    await page.getByTestId('return-receipt-disposition-0').selectOption('scrap');
     await page.getByTestId('return-receipt-confirm').click();
     await expect(page.getByText(/Return receipt confirmed/).first()).toBeVisible();
 
     await expect.poll(async () => (await api<any>(request, 'GET', `/oms/orders/${order.orderId}`)).status).toBe('returned');
     const after = await stockOf(request, order.productId);
     expect(sum(after, (r) => r.status === 'available') - sum(before, (r) => r.status === 'available'), 'nothing back in sellable stock').toBe(0);
-    expect(sum(after) - sum(before), 'the 2 scrapped units are recorded in a scrap bin').toBe(2);
+    expect(sum(after) - sum(before), 'D-146: the 2 broken units are not added to stock at all').toBe(0);
   });
 });

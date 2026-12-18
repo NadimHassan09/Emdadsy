@@ -3,11 +3,12 @@
  * "Arrange return". Kept out of the components so it can be unit tested.
  *
  * Staff enter how many units came back good (0 to the expected quantity) per line. The rest is
- * damaged and goes to quarantine (preselected) or scrap. The money is not affected: the returned fee
- * and the COD follow the return, not the condition of the goods.
+ * broken. D-146 (owner 2026-12-18): broken units are not added to stock at all (`broken`); the form no
+ * longer offers quarantine or scrap (the server still accepts them). The money is not affected: the
+ * returned fee and the COD follow the return, not the condition of the goods.
  */
 
-export type ReceiptDisposition = 'quarantine' | 'scrap';
+export type ReceiptDisposition = 'broken' | 'quarantine' | 'scrap';
 
 export type ReceiptRow = {
   lineId: string;
@@ -23,6 +24,9 @@ export type ReceiptRow = {
 export type ReceiptSourceLine = {
   id: string;
   quantity: string | number;
+  /** D-146: broken units typed when the return was created (prefilled as not good). */
+  damagedQuantity?: string | number | null;
+  damagedDisposition?: string | null;
   product?: { sku?: string | null; name?: string | null; uom?: string | null } | null;
 };
 
@@ -35,18 +39,23 @@ const DISCRETE_UOMS = new Set(['piece', 'box', 'roll', 'pallet', 'carton']);
 
 const round4 = (n: number) => Math.round(n * 10_000) / 10_000;
 
-/** The form starts at full quantity (every unit good) with quarantine preselected. */
+/**
+ * The form starts at full quantity (every unit good), minus the broken units typed when the return was
+ * created (D-146). Any remainder is broken: not added to stock.
+ */
 export function initialReceiptRows(lines: ReceiptSourceLine[]): ReceiptRow[] {
   return lines.map((l) => {
     const expected = Number(l.quantity);
+    const storedBroken =
+      l.damagedDisposition === 'broken' && l.damagedQuantity != null ? Math.min(expected, Number(l.damagedQuantity) || 0) : 0;
     return {
       lineId: l.id,
       sku: l.product?.sku ?? '—',
       name: l.product?.name ?? '—',
       uom: l.product?.uom ?? '',
       expected,
-      good: String(expected),
-      disposition: 'quarantine',
+      good: String(round4(expected - storedBroken)),
+      disposition: 'broken',
     };
   });
 }

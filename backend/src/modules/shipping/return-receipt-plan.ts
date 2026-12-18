@@ -16,12 +16,24 @@ import { isDiscreteProductUom } from '../../common/utils/discrete-uom-quantity';
  * the condition of the goods.
  */
 
-export type ReceiptRemainderChoice = 'quarantine' | 'scrap';
+/**
+ * D-146 (owner 2026-12-18): `broken` units are recorded on the return line only. They are not posted
+ * to any bin and write no ledger row, so they never count in the product's stock again. The forms send
+ * `broken`; quarantine and scrap stay accepted for older callers.
+ */
+export type ReceiptRemainderChoice = 'broken' | 'quarantine' | 'scrap';
 
-export const RECEIPT_REMAINDER_CHOICES: readonly ReceiptRemainderChoice[] = ['quarantine', 'scrap'];
+/** Remainder choices that put the units into a bin (stock and ledger). */
+export type StockedRemainderChoice = Exclude<ReceiptRemainderChoice, 'broken'>;
 
-/** The existing return disposition each remainder choice is posted with (see return-disposition.policy). */
-export const REMAINDER_DISPOSITION: Record<ReceiptRemainderChoice, ReturnItemDisposition> = {
+export const RECEIPT_REMAINDER_CHOICES: readonly ReceiptRemainderChoice[] = ['broken', 'quarantine', 'scrap'];
+
+export function isStockedRemainder(choice: ReceiptRemainderChoice | null | undefined): choice is StockedRemainderChoice {
+  return choice === 'quarantine' || choice === 'scrap';
+}
+
+/** The existing return disposition each stocked remainder choice is posted with (see return-disposition.policy). */
+export const REMAINDER_DISPOSITION: Record<StockedRemainderChoice, ReturnItemDisposition> = {
   quarantine: ReturnItemDisposition.damaged,
   scrap: ReturnItemDisposition.scrap,
 };
@@ -116,7 +128,7 @@ export function planReturnReceipt(
     if (remainder.gt(0)) {
       if (!isChoice(entry.remainderDisposition)) {
         throw new BadRequestException(
-          'Choose quarantine or scrap for the damaged units (expected minus good) of every line.',
+          'Choose broken, quarantine or scrap for the damaged units (expected minus good) of every line.',
         );
       }
       remainderDisposition = entry.remainderDisposition;
@@ -130,5 +142,31 @@ export function planReturnReceipt(
       remainder,
       remainderDisposition,
     };
+  });
+}
+
+/**
+ * D-146: broken units typed when the return was created (create-return form) are kept on the return
+ * line (`damagedQuantity`, `damagedDisposition = 'broken'`) until the return is received. A receipt
+ * without a form uses them, so every receive path (one click, bulk, scan) leaves them out of stock.
+ * Null when no line carries broken units (today's full receipt).
+ */
+export function storedBrokenReceipt(
+  lines: Array<{
+    id: string;
+    quantity: Prisma.Decimal | number | string;
+    damagedQuantity?: Prisma.Decimal | number | string | null;
+    damagedDisposition?: string | null;
+  }>,
+): ReceiptLineInput[] | null {
+  const broken = (l: (typeof lines)[number]) =>
+    l.damagedDisposition === 'broken' && l.damagedQuantity != null ? new Prisma.Decimal(l.damagedQuantity) : new Prisma.Decimal(0);
+  if (!lines.some((l) => broken(l).gt(0))) return null;
+  return lines.map((l) => {
+    const qty = new Prisma.Decimal(l.quantity);
+    const b = Prisma.Decimal.min(broken(l), qty);
+    return b.gt(0)
+      ? { lineId: l.id, goodQuantity: Number(qty.minus(b)), remainderDisposition: 'broken' as const }
+      : { lineId: l.id, goodQuantity: Number(qty) };
   });
 }
