@@ -10,6 +10,8 @@ export type SettlementLine = {
   lineType: 'oms_order' | 'inbound_order' | 'outbound_order' | 'subscription_cycle' | 'custom' | 'correction';
   sourceType: string | null;
   sourceId: string | null;
+  /** The COD this line settles (OMS orders with an Available COD only). */
+  codRecordId?: string | null;
   description: string;
   occurredAt: string | null;
   codAmount: string;
@@ -24,11 +26,17 @@ export type SettlementLine = {
   reason: string | null;
   correctsLineId: string | null;
   shippingFeeEdited: boolean;
+  /** D-143: amounts an admin edited on the settlement (kept by a refresh). */
+  amountOverrides?: Record<string, string> | null;
   sourceChangedAt: string | null;
   sourceChange: string | null;
   removedAt: string | null;
   removeReason: string | null;
 };
+
+/** D-143: the money amounts of a line an admin can edit. */
+export type LineAmountField = 'codAmount' | 'codFee' | 'fulfillmentFee' | 'shippingFee' | 'carrierCost' | 'subscriptionFee' | 'adjustment';
+export type LineAmountsBody = Partial<Record<LineAmountField, string>> & { reason: string };
 
 export type SettlementEvent = {
   id: string;
@@ -219,6 +227,10 @@ export const SettlementsApi = {
   },
   editShippingFee(id: string, lineId: string, body: { shippingFee: string; reason: string }) {
     return api.patch<SettlementDetail>(`/finance/settlements/${id}/lines/${lineId}/shipping-fee`, body).then((r) => r.data);
+  },
+  /** D-143: edit any money amount of a line (only the changed ones), with a reason. */
+  editAmounts(id: string, lineId: string, body: LineAmountsBody) {
+    return api.patch<SettlementDetail>(`/finance/settlements/${id}/lines/${lineId}/amounts`, body).then((r) => r.data);
   },
   applySourceChange(id: string, lineId: string, reason: string) {
     return api

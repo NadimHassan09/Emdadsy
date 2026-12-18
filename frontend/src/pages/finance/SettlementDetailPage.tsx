@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 
+import { LineAmountsModal } from '../../components/finance/LineAmountsModal';
 import { SettlementStatementView } from '../../components/finance/SettlementStatementView';
 import { Link, useParams } from 'react-router-dom';
 
@@ -44,8 +45,8 @@ export function SettlementDetailPage() {
   const [lineReason, setLineReason] = useState('');
   const [reference, setReference] = useState('');
   const [cancelReason, setCancelReason] = useState('');
-  const [feeLine, setFeeLine] = useState<string | null>(null);
-  const [fee, setFee] = useState('');
+  // D-143: the line whose amounts are being edited (modal).
+  const [amountsLine, setAmountsLine] = useState<string | null>(null);
 
   const run = useMutation({
     mutationFn: (fn: () => Promise<SettlementDetail>) => fn(),
@@ -88,15 +89,19 @@ export function SettlementDetailPage() {
             >
               {t('Remove', 'إزالة')}
             </Button>
-            {l.lineType === 'oms_order' && (
-              <Button size="sm" variant="ghost" onClick={() => { setFeeLine(l.id); setFee(l.shippingFee); }}>
-                {t('Edit shipping fee', 'تعديل رسوم الشحن')}
-              </Button>
-            )}
+            <Button
+              size="sm"
+              variant="secondary"
+              data-testid="settlement-line-edit-amounts"
+              disabled={run.isPending}
+              onClick={() => setAmountsLine(l.id)}
+            >
+              {t('Edit amounts', 'تعديل المبالغ')}
+            </Button>
             {l.sourceChangedAt && (
               <Button
                 size="sm"
-                variant="ghost"
+                variant="secondary"
                 disabled={!!reasonProblem(lineReason, true, isArabic) || run.isPending}
                 onClick={() => run.mutate(() => SettlementsApi.applySourceChange(s.id, l.id, lineReason.trim()))}
               >
@@ -183,31 +188,25 @@ export function SettlementDetailPage() {
               {t('Check sources', 'فحص المصادر')}
             </Button>
           </div>
-          {feeLine && (
-            <div className="flex flex-wrap items-end gap-3 border-t border-border-subtle p-3">
-              <label className="flex flex-col gap-1 text-sm">
-                {t('New shipping fee', 'رسوم الشحن الجديدة')}
-                <input className={input} value={fee} onChange={(e) => setFee(e.target.value)} />
-              </label>
-              <Button
-                disabled={!/^\d+(\.\d{1,2})?$/.test(fee.trim()) || !!reasonProblem(lineReason, true, isArabic) || run.isPending}
-                title={reasonProblem(lineReason, true, isArabic) ?? undefined}
-                onClick={() =>
-                  run.mutate(async () => {
-                    const r = await SettlementsApi.editShippingFee(s.id, feeLine, { shippingFee: fee.trim(), reason: lineReason.trim() });
-                    setFeeLine(null);
-                    return r;
-                  })
-                }
-              >
-                {t('Save shipping fee', 'حفظ رسوم الشحن')}
-              </Button>
-              <Button variant="ghost" onClick={() => setFeeLine(null)}>
-                {t('Close', 'إغلاق')}
-              </Button>
-            </div>
-          )}
         </Card>
+      )}
+
+      {write && amountsLine && lineById.get(amountsLine) && (
+        <LineAmountsModal
+          key={amountsLine}
+          line={lineById.get(amountsLine)!}
+          isArabic={isArabic}
+          pending={run.isPending}
+          onClose={() => setAmountsLine(null)}
+          onSave={async (body) => {
+            try {
+              await run.mutateAsync(() => SettlementsApi.editAmounts(s.id, amountsLine, body));
+              setAmountsLine(null);
+            } catch (err) {
+              throw new Error(apiErrorMessage(err, t('The change was refused.', 'تم رفض التغيير.')));
+            }
+          }}
+        />
       )}
 
       {active.length === 0 && <div className="p-3 text-sm text-text-muted">{t('No lines yet.', 'لا توجد سطور بعد.')}</div>}
@@ -388,7 +387,7 @@ function EligibleItemsPanel({
                   const noPrice = i.ruleSnapshot?.flags?.includes('fee_not_fixed');
                   const cell = (v: string | number | undefined) => (v == null ? '—' : Number(v).toFixed(2));
                   return (
-                    <tr key={i.sourceId} data-testid="settlement-eligible-row" className={noPrice ? 'bg-amber-50' : undefined}>
+                    <tr key={i.sourceId} data-testid="settlement-eligible-row" className={noPrice ? 'bg-amber-50 dark:bg-amber-900/30' : undefined}>
                       <td>
                         <input
                           type="checkbox"

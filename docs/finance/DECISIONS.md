@@ -1716,6 +1716,47 @@ Rules:
     client API and imports can never create or type a COD of 0 (FIN-0013), and read-only roles cannot use
     this action.
 
+## D-143 An admin edits every money amount of a settlement line, with a reason (FIN-0097, FIN-0102, FIN-0104, FIN-0214, D-142, Q-04; owner 2026-12-17)
+- Status: approved
+- Date proposed: 2026-12-17
+- Context: on a settlement only the shipping fee of an OMS line could be changed, from a form far below
+  the line, with the reason in a separate box. The owner asked to "edit any money: COD, COD fee,
+  shipping fee, carrier fee, subscription, inbound order fees, outbound order fees, etc.".
+- Decision:
+  - Every line of a **Draft** or **Issued** settlement has an **Edit amounts** button. It opens a modal
+    with the amounts the line type has and a required reason (at least 3 characters) inside the modal;
+    problems are shown next to the field. Settled (locked by the database, D-010) and cancelled
+    settlements are refused. Staff with finance write access only (`PATCH
+    /finance/settlements/:id/lines/:lineId/amounts`).
+  - Amounts per line type:
+    - OMS order: COD (only when the line settles a COD), COD fee, fulfillment fee, shipping fee,
+      carrier cost;
+    - outbound order: fulfillment fee, shipping fee, carrier cost;
+    - inbound order: fulfillment fee;
+    - subscription: subscription fee;
+    - custom and correction lines: the amount (signed, never 0).
+  - Where each change is kept:
+    - **COD**: an audited COD correction of the difference, as a manual correction (a `cod_adjustments`
+      row, the order event `cod.adjustment_created` and the finance audit `finance.cod.adjusted`), and the
+      order's COD follows (`codAmountManual`, as D-142). The COD may become 0 (this extends D-142, which
+      was the only way to reach 0). Q-04 does not apply here: the change is made on the settlement
+      itself, so the line and the COD stay in step. Only an Available COD is changed.
+      The COD fee follows the new COD at the fixed COD % unless the COD fee is edited too.
+    - **Shipping fee**: on the order, exactly as FIN-0214 (manual override in the order's rate
+      breakdown, `finance.shipping_fee.adjusted`); the old shipping-fee route stays.
+    - **Fulfillment fee, COD fee, subscription fee, carrier cost**: kept on the line in
+      `settlement_lines.amount_overrides` and applied over the source on every refresh, so a refresh
+      never reverts them and never flags them for review (Draft or Issued).
+    - **Custom / correction amount**: on the line.
+  - The line's net (COD − (fulfillment + shipping + COD fee + subscription) + adjustment) and the
+    settlement totals are recomputed. The carrier cost is internal: it is not part of net and never
+    reaches the client (not in the client lines, statement, export, or history; a change of the carrier
+    cost alone is recorded as the internal event `carrier_cost_edited`, which the client never sees).
+  - Each edit writes a settlement event (`amounts_edited`, with the reason, the changed fields, before
+    and after) and the finance audit `finance.settlement.line_amounts_edited` (reason required).
+  - Flagged rows of the settlement tables and the "fee not fixed" eligible row are readable in dark
+    mode.
+
 ## D-145 Shipment movement: one card per step, the delivery city named, shared comments, one design (D-127, D-141; owner 2026-12-18)
 - Status: approved
 - Date proposed: 2026-12-18
