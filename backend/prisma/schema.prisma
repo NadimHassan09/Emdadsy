@@ -3757,7 +3757,7 @@ model OrderIntakeLog {
   bytesReceived       BigInt?   @map("bytes_received")
   contentEncoding     String?   @map("content_encoding")
   rawBody             String?   @map("raw_body")
-  rawBodyTruncated    Boolean   @default(false) @map("raw_body_truncated")
+  rawBodyTruncated    Boolean   @default(false) @map("raw_body_partial")
   parsedBody          Json?     @map("parsed_body") @db.JsonB
   processedBody       Json?     @map("processed_body") @db.JsonB
   fileName            String?   @map("file_name")

@@ -27,7 +27,7 @@ CREATE TABLE "order_intake_logs" (
     "bytes_received" BIGINT,
     "content_encoding" TEXT,
     "raw_body" TEXT,
-    "raw_body_truncated" BOOLEAN NOT NULL DEFAULT false,
+    "raw_body_partial" BOOLEAN NOT NULL DEFAULT false,
     "parsed_body" JSONB,
     "processed_body" JSONB,
     "file_name" TEXT,
