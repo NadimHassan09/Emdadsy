@@ -14,6 +14,7 @@
  *   5. One unit, broken: nothing goes back to stock, the return completes.
  *   6. The receipt form with "broken" puts nothing in any bin.
  *   7. The staged flow refuses a return with broken units; a client cannot record broken units.
+ *   8. The QR scan of a return with a broken unit puts back only the good units (D-144 + D-146).
  *
  * Run: npm run test:integration:d146
  */
@@ -371,6 +372,22 @@ async function main() {
       () => omsReturns.create(owner, { omsOrderId: o7b.id, lines: [{ productId: p1, quantity: 1, brokenQuantity: 2 }] }),
       /more than the returned/,
     );
+
+    // ------------------------------------------------------------------------------------------
+    console.log('8) QR scan of a return with a broken unit...');
+    const o8 = await seedOrder({ status: OmsOrderStatus.out_for_delivery, qty: 3, outbound: true });
+    const stockBefore8 = await stockOf(p1);
+    const ret8 = await omsReturns.create(owner, { omsOrderId: o8.id, lines: [{ productId: p1, quantity: 3, brokenQuantity: 1 }] });
+    const scan8 = await omsReturns.confirmReturnByScan(owner, ret8.returnNumber);
+    assert.ok(scan8.ok, scan8.message);
+    const done8 = await prisma.omsReturn.findUniqueOrThrow({ where: { id: ret8.id }, include: { lines: true } });
+    assert.equal(done8.status, OmsReturnStatus.completed, 'scan completed the return');
+    assert.equal(Number(done8.lines[0].goodQuantity), 2);
+    assert.equal(done8.lines[0].damagedDisposition, 'broken');
+    assert.equal(await stockOf(p1), stockBefore8 + 2, 'the scan put back only the 2 good units');
+    const again8 = await omsReturns.confirmReturnByScan(owner, ret8.returnNumber);
+    assert.equal(again8.action, 'already_completed');
+    assert.equal(await stockOf(p1), stockBefore8 + 2, 'a second scan adds nothing');
 
     console.log('D-146 COD change and broken units: all checks passed.');
   } finally {
