@@ -90,6 +90,11 @@ export const QK = {
     workload: (id: string) => ['workers', id, 'workload'] as const,
     load: (warehouseId: string | 'none') => ['workers', 'load', warehouseId] as const,
   },
+  orderIntakeLogs: {
+    all: ['order-intake-logs'] as const,
+    list: (params: Record<string, unknown>) => ['order-intake-logs', 'list', params] as const,
+    detail: (id: string) => ['order-intake-logs', 'detail', id] as const,
+  },
   auditLogs: {
     all: ['audit-logs'] as const,
     policy: ['audit-logs', 'policy'] as const,

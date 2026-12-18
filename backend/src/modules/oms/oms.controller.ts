@@ -14,10 +14,11 @@ import {
   UploadedFile,
   UseGuards,
   UseInterceptors,
+  Req,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { Throttle } from '@nestjs/throttler';
-import type { Response } from 'express';
+import type { Request, Response } from 'express';
 import { memoryStorage } from 'multer';
 
 import { CurrentUser } from '../../common/auth/current-user.decorator';
@@ -65,6 +66,7 @@ import { OmsClientImportService } from '../client-portal/order-import/oms-client
 import { OmsShippingScanService } from './oms-shipping-scan.service';
 import { ScanShippingTransitionDto } from './dto/scan-shipping-transition.dto';
 import { InboundTraceabilityService } from './inbound-traceability.service';
+import { markIntakeProcessed } from '../order-intake-log/order-intake-log.middleware';
 
 @Controller('oms')
 export class OmsController {
@@ -268,7 +270,8 @@ export class OmsController {
   }
 
   @Post('orders')
-  create(@CurrentUser() user: AuthPrincipal, @Body() dto: CreateOmsOrderDto) {
+  create(@CurrentUser() user: AuthPrincipal, @Body() dto: CreateOmsOrderDto, @Req() req: Request) {
+    markIntakeProcessed(req.res, dto); // D-149
     return this.orders.create(user, dto);
   }
 

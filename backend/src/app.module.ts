@@ -19,6 +19,7 @@ import { SecurityModule } from './common/security/security.module';
 import { AdjustmentsModule } from './modules/adjustments/adjustments.module';
 import { CycleCountModule } from './modules/cycle-count/cycle-count.module';
 import { AuditLogsModule } from './modules/audit-logs/audit-logs.module';
+import { OrderIntakeLogModule } from './modules/order-intake-log/order-intake-log.module';
 import { BackupsModule } from './modules/backups/backups.module';
 import { AuthModule } from './modules/auth/auth.module';
 import { JwtAuthGuard } from './modules/auth/guards/jwt-auth.guard';
@@ -96,6 +97,7 @@ import { FinancialModule } from './modules/financial/financial.module';
     AdjustmentsModule,
     CycleCountModule,
     AuditLogsModule,
+    OrderIntakeLogModule,
     BackupsModule,
     WarehouseWorkflowModule,
     RealtimeModule,

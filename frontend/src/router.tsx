@@ -94,6 +94,8 @@ const NotificationsPage         = lazyPage(() => import('./modules/notifications
 const ProfilePage               = lazyPage(() => import('./pages/ProfilePage'),               'ProfilePage');
 const LoginPage               = lazyPage(() => import('./pages/LoginPage'),               'LoginPage');
 const AuditLogsPage           = lazyPage(() => import('./pages/AuditLogsPage'),           'AuditLogsPage');
+const OrderIntakeLogsPage     = lazyPage(() => import('./pages/OrderIntakeLogsPage'),     'OrderIntakeLogsPage');
+const OrderIntakeLogDetailPage = lazyPage(() => import('./pages/OrderIntakeLogDetailPage'), 'OrderIntakeLogDetailPage');
 const FinalContractPage     = lazyPage(() => import('./pages/FinalContractPage'),     'FinalContractPage');
 const ContractsPage           = lazyPage(() => import('./pages/ContractsPage'),           'ContractsPage');
 const SettingsLayout          = lazyPage(() => import('./pages/settings/SettingsLayout'), 'SettingsLayout');
@@ -263,6 +265,8 @@ export const router = createBrowserRouter([
       { path: 'users/client_users', element: <ClientUsersPage /> },
       { path: 'users/client_users/:id', element: <ClientUserDetailPage /> },
       { path: 'audit-logs', element: <AuditLogsPage /> },
+      { path: 'order-intake-logs', element: <OrderIntakeLogsPage /> },
+      { path: 'order-intake-logs/:id', element: <OrderIntakeLogDetailPage /> },
       { path: 'notifications', element: <NotificationsPage /> },
       { path: 'profile', element: <ProfilePage /> },
       {
