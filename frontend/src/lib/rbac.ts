@@ -262,6 +262,13 @@ const NAV_CATALOG: Array<NavItemDef & { roles: InternalRole[]; feature?: keyof N
     roles: ['super_admin', 'wh_manager', 'finance', 'viewer'],
   },
   {
+    labelKey: 'Order intake log',
+    iconKey: 'AuditLogs',
+    to: '/order-intake-logs',
+    match: (p) => p.startsWith('/order-intake-logs'),
+    roles: ['super_admin', 'wh_manager'],
+  },
+  {
     labelKey: 'Notifications',
     iconKey: 'Notifications',
     to: '/notifications',
@@ -324,6 +331,7 @@ function routeGroup(pathname: string): string {
   if (p.startsWith('/billing')) return 'billing';
   if (p.startsWith('/users')) return 'users';
   if (p.startsWith('/audit-logs')) return 'audit-logs';
+  if (p.startsWith('/order-intake-logs')) return 'order-intake-logs';
   if (p.startsWith('/notifications')) return 'notifications';
   if (p.startsWith('/backups') || p.startsWith('/settings')) return 'backups';
   if (p.startsWith('/shipping')) return 'shipping';
@@ -357,6 +365,7 @@ const ROUTE_GROUP_ROLES: Record<string, InternalRole[]> = {
   billing: ['super_admin', 'wh_manager', 'finance', 'viewer'],
   users: ADMIN_ROLES,
   'audit-logs': ['super_admin', 'wh_manager', 'finance', 'viewer'],
+  'order-intake-logs': ['super_admin', 'wh_manager'],
   notifications: [...ALL_ROLES, ...FIXED_RO],
   settings: ADMIN_ROLES,
   backups: ADMIN_ROLES,

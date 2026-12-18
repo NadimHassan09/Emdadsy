@@ -1877,3 +1877,31 @@ Rules:
 - **Phone refusals** describe the number: digit count, prefix, two numbers joined, wrong country. They never echo the number itself.
 - **Logging:** each refused `/api/v1/` call writes one `api_refusal` log line. It holds the company id, the API key id, the endpoint, the code, the fields with their rules, and the client's `externalOrderId`. Input values are masked, and personal data and secrets are never written.
 - **No validation rule changed.** Wafa Telecom numbers (091/092) are still refused; accepting them is open for the owner.
+
+## D-149 Order intake log: every attempt to create an order, with all the data received (owner 2026-12-18)
+- Status: approved
+- Date proposed: 2026-12-18
+- Context: Plaza's API orders were refused for the recipient phone; the logs had only the reason, never
+  the data (D-148 kept no personal data), so nobody could see what number actually arrived, or whether
+  something changed it on the way. The owner: "we stored personal data on our system anyways… we want
+  the logs to keep the full data of the order… the date of the request… the IP address… if there is a
+  packet loss".
+- Decision:
+  - Every POST that creates OMS orders is recorded in `order_intake_logs`: the public API
+    (`/api/v1/oms/orders`), the client form and import file, the admin form and import file.
+  - Kept: when it arrived and how long it took; the channel; client, user, role, API key id; the
+    client IP (the last public X-Forwarded-For entry, which is what our Nginx saw; earlier entries can
+    be typed by the sender), the whole forwarded chain and the proxy address; user agent and the non-secret headers (never Authorization,
+    cookies, the API key or secret); the raw body exactly as received (up to 1 MB) or the uploaded file
+    itself (up to 5 MB, with its SHA-256); the input after validation and conversion, and the list of
+    fields that changed between the two; the HTTP status, the outcome (created, duplicate, refused,
+    failed, aborted), the error code, message and fields, and the answer sent back.
+  - A request without a valid login or API key keeps at most 16 KB of its body, and its 429 refusals
+    are not recorded, so strangers cannot fill the disk.
+  - Transport facts: Content-Length declared vs bytes received, a body cut short or unreadable (the
+    body parser's error), and a client that disconnected before the answer. TCP retransmits lost
+    packets below the application, so a "packet loss" the application can see shows up as one of these.
+  - Only super_admin and wh_manager can read it (Admin → Order intake log). Kept 180 days; a daily job
+    at 05:45 UTC deletes older entries. Writing it never delays or fails the order request.
+  - The D-148 `api_refusal` line in the server log stays as it is.
+- Approved by / date: owner, 2026-12-18 (message above).

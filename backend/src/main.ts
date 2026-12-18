@@ -16,6 +16,8 @@ import { ApplicationLifecycleService } from './common/lifecycle/application-life
 import { AllExceptionsFilter } from './common/filters/all-exceptions.filter';
 import { APP_VALIDATION_OPTIONS, AppValidationPipe } from './common/validation/app-validation-pipe';
 import { ResponseInterceptor } from './common/interceptors/response.interceptor';
+import { PrismaService } from './common/prisma/prisma.service';
+import { orderIntakeLogMiddleware } from './modules/order-intake-log/order-intake-log.middleware';
 import { RedisIoAdapter } from './common/redis/redis-io.adapter';
 
 type JsonLike = Record<string, unknown> | unknown[];
@@ -65,7 +67,8 @@ function installRequestTracingAndStructuredLogs(app: INestApplication): void {
   app.use((req: Request, res: Response, next: NextFunction) => {
     const started = process.hrtime.bigint();
     const incomingRequestId = req.header('x-request-id') || req.header('x-correlation-id');
-    const requestId = incomingRequestId?.trim() || randomUUID();
+    // D-149: the order intake log may have set it already (it runs before the body parsers).
+    const requestId = (res.locals.requestId as string | undefined) || incomingRequestId?.trim() || randomUUID();
     res.setHeader('x-request-id', requestId);
     res.locals.requestId = requestId;
 
@@ -133,6 +136,17 @@ async function bootstrap() {
     }),
   );
 
+  // D-149: before the body parsers, so a body that is cut short, malformed or too large is logged too.
+  app.use((req: Request, res: Response, next: NextFunction) => {
+    if (!res.locals.requestId) {
+      const incoming = (req.header('x-request-id') || req.header('x-correlation-id'))?.trim();
+      res.locals.requestId = incoming || randomUUID();
+      res.setHeader('x-request-id', res.locals.requestId as string);
+    }
+    next();
+  });
+  app.use(orderIntakeLogMiddleware(app.get(PrismaService)));
+
   app.use(
     express.json({
       limit: config.get<string>('HTTP_JSON_BODY_LIMIT') ?? '1mb',
@@ -169,6 +183,15 @@ async function bootstrap() {
     if (!err || res.headersSent) {
       next(err);
       return;
+    }
+    const bp = err as { type?: unknown; message?: unknown; expected?: unknown; received?: unknown };
+    if (typeof bp.type === 'string') {
+      res.locals.bodyParserError = {
+        type: bp.type,
+        message: typeof bp.message === 'string' ? bp.message : String(bp.message),
+        expected: typeof bp.expected === 'number' ? bp.expected : undefined,
+        received: typeof bp.received === 'number' ? bp.received : undefined,
+      };
     }
     earlyErrorFilter.catch(err, {
       switchToHttp: () => ({ getResponse: () => res, getRequest: () => req }),

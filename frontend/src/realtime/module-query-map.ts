@@ -45,6 +45,8 @@ export const ADMIN_MODULE_QUERY_KEYS: Record<AdminAppModuleId, readonly QueryKey
     ['shipping-providers-list'],
     ['shipping-fee-rates'],
     ['shipping-fee-companies'],
+    // D-149: a new order is a new entry of the order intake log.
+    QK.orderIntakeLogs.all,
   ],
   inventory: [
     QK.inventoryStock,

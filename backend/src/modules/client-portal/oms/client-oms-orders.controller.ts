@@ -12,10 +12,11 @@ import {
   UploadedFile,
   UseGuards,
   UseInterceptors,
+  Req,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { Throttle } from '@nestjs/throttler';
-import type { Response } from 'express';
+import type { Request, Response } from 'express';
 import { memoryStorage } from 'multer';
 
 import { Public } from '../../../common/auth/public.decorator';
@@ -42,6 +43,7 @@ import { UpdateClientOmsOrderDto } from './dto/update-client-oms-order.dto';
 import { ClientCodReportQueryDto } from './dto/client-cod-report-query.dto';
 import { ClientOmsStatusSummaryQueryDto } from './dto/client-oms-status-summary-query.dto';
 import { ListClientOmsOrdersQueryDto } from './dto/list-client-oms-orders-query.dto';
+import { markIntakeProcessed } from '../../order-intake-log/order-intake-log.middleware';
 
 @Public()
 @UseGuards(JwtClientAuthGuard)
@@ -123,7 +125,8 @@ export class ClientOmsOrdersController {
   }
 
   @Post('orders')
-  create(@ClientUser() client: ClientPrincipal, @Body() dto: CreateClientOmsOrderDto) {
+  create(@ClientUser() client: ClientPrincipal, @Body() dto: CreateClientOmsOrderDto, @Req() req: Request) {
+    markIntakeProcessed(req.res, dto); // D-149
     return this.oms.create(client, dto);
   }
 

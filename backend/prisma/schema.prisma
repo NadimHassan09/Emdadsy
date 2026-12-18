@@ -3727,3 +3727,61 @@ model OmsOrderFollowUpFlag {
   @@index([omsOrderId, flaggedAt(sort: Desc)], map: "idx_oms_follow_up_flags_order")
   @@map("oms_order_follow_up_flags")
 }
+
+/// D-149: every attempt to create an OMS order (public API, client form, client import, admin form,
+/// admin import), with everything received exactly as it arrived, what was processed, and the answer.
+/// Staff only (super_admin, wh_manager). Kept 180 days. No foreign keys: the log outlives its rows.
+model OrderIntakeLog {
+  id                  String    @id @default(uuid()) @db.Uuid
+  receivedAt          DateTime  @map("received_at") @db.Timestamptz(6)
+  durationMs          Int?      @map("duration_ms")
+  /// api | client_form | client_import | admin_form | admin_import
+  channel             String    @db.VarChar(24)
+  /// created | duplicate | refused | failed | aborted
+  outcome             String    @db.VarChar(16)
+  method              String    @db.VarChar(8)
+  path                String
+  requestId           String?   @map("request_id") @db.VarChar(100)
+  statusCode          Int?      @map("status_code")
+  companyId           String?   @map("company_id") @db.Uuid
+  actorId             String?   @map("actor_id") @db.Uuid
+  actorRole           String?   @map("actor_role") @db.VarChar(40)
+  apiCredentialId     String?   @map("api_credential_id") @db.Uuid
+  clientIp            String?   @map("client_ip") @db.VarChar(64)
+  forwardedFor        String?   @map("forwarded_for")
+  proxyIp             String?   @map("proxy_ip") @db.VarChar(64)
+  userAgent           String?   @map("user_agent")
+  requestHeaders      Json?     @map("request_headers") @db.JsonB
+  contentType         String?   @map("content_type")
+  contentLengthHeader BigInt?   @map("content_length_header")
+  bytesReceived       BigInt?   @map("bytes_received")
+  contentEncoding     String?   @map("content_encoding")
+  rawBody             String?   @map("raw_body")
+  rawBodyTruncated    Boolean   @default(false) @map("raw_body_partial")
+  parsedBody          Json?     @map("parsed_body") @db.JsonB
+  processedBody       Json?     @map("processed_body") @db.JsonB
+  fileName            String?   @map("file_name")
+  fileMime            String?   @map("file_mime")
+  fileSize            Int?      @map("file_size")
+  fileSha256          String?   @map("file_sha256") @db.VarChar(64)
+  fileContent         Bytes?    @map("file_content")
+  errorCode           String?   @map("error_code") @db.VarChar(64)
+  errorMessage        String?   @map("error_message")
+  errorFields         Json?     @map("error_fields") @db.JsonB
+  responseBody        String?   @map("response_body")
+  omsOrderId          String?   @map("oms_order_id") @db.Uuid
+  orderNumber         String?   @map("order_number") @db.VarChar(40)
+  externalOrderId     String?   @map("external_order_id") @db.VarChar(200)
+  recipientName       String?   @map("recipient_name")
+  recipientPhone      String?   @map("recipient_phone") @db.VarChar(80)
+  codAmount           String?   @map("cod_amount") @db.VarChar(40)
+  transport           Json?     @db.JsonB
+  createdAt           DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([receivedAt(sort: Desc)], map: "idx_order_intake_logs_received")
+  @@index([companyId, receivedAt(sort: Desc)], map: "idx_order_intake_logs_company")
+  @@index([requestId], map: "idx_order_intake_logs_request")
+  @@index([externalOrderId], map: "idx_order_intake_logs_external")
+  @@index([orderNumber], map: "idx_order_intake_logs_order_number")
+  @@map("order_intake_logs")
+}

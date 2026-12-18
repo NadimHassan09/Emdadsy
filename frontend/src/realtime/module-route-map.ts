@@ -60,6 +60,7 @@ export const ADMIN_ROUTE_MODULE_MAP: ReadonlyArray<{ prefix: string; module: Adm
   { prefix: 'forms', module: 'forms' },
   { prefix: 'settings', module: 'backups' },
   { prefix: 'audit', module: 'audit' },
+  { prefix: 'order-intake-logs', module: 'oms' },
   { prefix: 'warehouses', module: 'warehouses' },
   { prefix: 'locations', module: 'locations' },
   { prefix: 'reports', module: 'dashboard' },
