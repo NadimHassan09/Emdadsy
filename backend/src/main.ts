@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import type { ArgumentsHost, INestApplication } from '@nestjs/common';
-import { Logger, ValidationPipe } from '@nestjs/common';
+import { Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { NestFactory } from '@nestjs/core';
 import cookieParser from 'cookie-parser';
@@ -14,6 +14,7 @@ import helmet from 'helmet';
 import { AppModule } from './app.module';
 import { ApplicationLifecycleService } from './common/lifecycle/application-lifecycle.service';
 import { AllExceptionsFilter } from './common/filters/all-exceptions.filter';
+import { APP_VALIDATION_OPTIONS, AppValidationPipe } from './common/validation/app-validation-pipe';
 import { ResponseInterceptor } from './common/interceptors/response.interceptor';
 import { RedisIoAdapter } from './common/redis/redis-io.adapter';
 
@@ -224,20 +225,8 @@ async function bootstrap() {
     maxAge: 86400,
   });
 
-  app.useGlobalPipes(
-    new ValidationPipe({
-      whitelist: true,
-      transform: true,
-      forbidNonWhitelisted: true,
-      forbidUnknownValues: true,
-      stopAtFirstError: true,
-      validationError: {
-        target: false,
-        value: false,
-      },
-      transformOptions: { enableImplicitConversion: false, exposeDefaultValues: true },
-    }),
-  );
+  // D-147: same options as before; validation errors also carry a `fields` map.
+  app.useGlobalPipes(new AppValidationPipe(APP_VALIDATION_OPTIONS));
   app.useGlobalInterceptors(new ResponseInterceptor());
   app.useGlobalFilters(new AllExceptionsFilter());
 

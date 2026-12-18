@@ -1,0 +1,207 @@
+/**
+ * D-148: a client API order refusal says exactly which field failed and how to fix it, and lists
+ * every problem of the order at once (2026-12-18: a client's order was refused with only
+ * "Please enter a valid phone number for Syria.", and nothing in the logs said why).
+ */
+import { BadRequestException } from '@nestjs/common';
+import { OmsOrderStatus } from '@prisma/client';
+
+import { ClientPrincipal } from '../../../common/auth/client-principal.types';
+import { ShippingGeoService } from '../../shipping/shipping-geo.service';
+import { ClientOmsOrdersService } from '../oms/client-oms-orders.service';
+import { explainRecipientPhoneRefusal } from './api-phone-explain';
+import { ExternalCreateOmsOrderDto } from './dto/external-create-oms-order.dto';
+import { ExternalOmsService } from './external-oms.service';
+
+const client: ClientPrincipal = {
+  id: 'user-1',
+  companyId: 'company-1',
+  companyName: 'Company 1',
+  fullName: 'Client Admin',
+  role: 'client_admin',
+  email: 'client@example.com',
+} as ClientPrincipal;
+
+function ymd(offsetDays: number): string {
+  const d = new Date(Date.now() + offsetDays * 24 * 60 * 60 * 1000);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+function goodDto(over: Partial<ExternalCreateOmsOrderDto> = {}): ExternalCreateOmsOrderDto {
+  return {
+    externalOrderId: 'EXT-147-1',
+    requiredShipDate: ymd(1),
+    recipientName: 'Omar Khaled',
+    countryCode: '963',
+    recipientPhone: '944123456',
+    paymentMethod: 'COD',
+    address: { governorate: 'حلب', city: 'أتارب', neighborhood: 'أرناز' },
+    lines: [{ sku: 'SKU-1', quantity: 1, unitPrice: 15 }],
+    ...over,
+  } as ExternalCreateOmsOrderDto;
+}
+
+function setup() {
+  const oms = {
+    findByExternalReference: jest.fn().mockResolvedValue(null),
+    findOne: jest.fn(),
+    resolveSkus: jest.fn().mockResolvedValue(new Map([['SKU-1', 'p-1']])),
+    createFromApi: jest.fn().mockResolvedValue({
+      id: 'oms-1',
+      orderNumber: 'OMS-1',
+      status: OmsOrderStatus.waiting_for_confirmation,
+      lines: [],
+    }),
+  };
+  const geo = {
+    lookupBoundary: jest.fn().mockResolvedValue(null),
+    containsPoint: jest.fn().mockReturnValue(false),
+    findGovernorateByName: jest.fn().mockResolvedValue(null),
+    findCityByName: jest.fn().mockResolvedValue(null),
+  };
+  const service = new ExternalOmsService(
+    oms as unknown as ClientOmsOrdersService,
+    geo as unknown as ShippingGeoService,
+  );
+  return { service, oms };
+}
+
+async function refusal(service: ExternalOmsService, dto: ExternalCreateOmsOrderDto) {
+  try {
+    await service.create(client, dto);
+  } catch (err) {
+    expect(err).toBeInstanceOf(BadRequestException);
+    return (err as BadRequestException).getResponse() as {
+      code: string;
+      message: string;
+      fields: Record<string, string>;
+    };
+  }
+  throw new Error('expected the order to be refused');
+}
+
+describe('D-148 phone refusal explains the number shape (no number echoed)', () => {
+  it('a Syrian mobile with a missing digit names the digit count and the right format', () => {
+    const msg = explainRecipientPhoneRefusal('94412345', 'SY', '963');
+    expect(msg).toContain('8 digits');
+    expect(msg).toContain('exactly 9');
+    expect(msg).toContain('944123456');
+    expect(msg).not.toContain('94412345 ');
+  });
+
+  it('an extra digit is called out too', () => {
+    expect(explainRecipientPhoneRefusal('09441234567', 'SY', '963')).toContain('10 digits');
+  });
+
+  it('an unknown Syrian prefix names the prefix and the accepted ones', () => {
+    const msg = explainRecipientPhoneRefusal('0912345678', 'SY', '963');
+    expect(msg).toContain('091');
+    expect(msg).toContain('093');
+    expect(msg).toContain('099');
+  });
+
+  it('two numbers sent in one field are recognised', () => {
+    expect(explainRecipientPhoneRefusal('09441234560933123456', 'SY', '963')).toMatch(/one phone number only/);
+  });
+
+  it('a foreign number with countryCode 963 is pointed at countryCode', () => {
+    const msg = explainRecipientPhoneRefusal('5321234567', 'SY', '963');
+    expect(msg).toMatch(/countryCode/);
+  });
+
+  it('a number invalid for another country names that country and suggests 963', () => {
+    const msg = explainRecipientPhoneRefusal('12', 'TR', '90');
+    expect(msg).toMatch(/T(u|ü)rk/);
+    expect(msg).toContain('"963"');
+  });
+});
+
+describe('D-148 ExternalOmsService refusals', () => {
+  it('the 2026-12-18 case: an invalid Syrian phone is refused with the field, the reason and the fix', async () => {
+    const { service, oms } = setup();
+    const r = await refusal(service, goodDto({ recipientPhone: '94412345' }));
+    expect(r.code).toBe('VALIDATION_ERROR');
+    expect(r.message.startsWith('Order payload is invalid.')).toBe(true);
+    expect(r.message).toContain('recipientPhone');
+    expect(r.message).toContain('exactly 9');
+    expect(r.fields.recipientPhone).toContain('8 digits');
+    expect(oms.createFromApi).not.toHaveBeenCalled();
+  });
+
+  it('lists every problem at once instead of only the first', async () => {
+    const { service, oms } = setup();
+    oms.resolveSkus.mockRejectedValue(
+      new BadRequestException({
+        code: 'VALIDATION_ERROR',
+        message: 'Unknown SKU(s): NOPE-1',
+        fields: { sku: 'Unknown SKU(s): NOPE-1' },
+      }),
+    );
+    const r = await refusal(
+      service,
+      goodDto({
+        requiredShipDate: ymd(-3),
+        recipientName: 'Omar 123',
+        recipientPhone: '94412345',
+        lines: [{ sku: 'NOPE-1', quantity: 1, unitPrice: 15 }],
+      }),
+    );
+    expect(Object.keys(r.fields).sort()).toEqual(
+      ['recipientName', 'recipientPhone', 'requiredShipDate', 'sku'].sort(),
+    );
+    expect(r.fields.sku).toContain('NOPE-1');
+    expect(r.message).toContain('4 problems');
+    for (const key of Object.keys(r.fields)) expect(r.message).toContain(key);
+    expect(oms.createFromApi).not.toHaveBeenCalled();
+  });
+
+  it('a duplicate SKU and a bad unit price name the line', async () => {
+    const { service } = setup();
+    const r = await refusal(
+      service,
+      goodDto({
+        lines: [
+          { sku: 'SKU-1', quantity: 1, unitPrice: 15 },
+          { sku: 'sku-1', quantity: 1, unitPrice: 2.5 as unknown as number },
+        ],
+      }),
+    );
+    expect(r.fields.sku).toContain('line 2');
+    expect(r.fields.unitPrice).toContain('line 2');
+  });
+
+  it('only the missing-field kind keeps the "incomplete" headline', async () => {
+    const { service } = setup();
+    const r = await refusal(
+      service,
+      goodDto({ address: { governorate: 'حلب', city: 'أتارب', neighborhood: '  ' } }),
+    );
+    expect(r.message.startsWith('Order payload is incomplete.')).toBe(true);
+    expect(r.fields['address.neighborhood']).toBeDefined();
+  });
+
+  it('an unknown governorate keeps the address headline and field', async () => {
+    const { service } = setup();
+    const r = await refusal(
+      service,
+      goodDto({ address: { governorate: 'Atlantis', city: 'x', neighborhood: 'y' } }),
+    );
+    expect(r.message.startsWith('Delivery address is invalid.')).toBe(true);
+    expect(r.fields['address.governorate'] ?? r.fields.governorate).toBeDefined();
+  });
+
+  it('a repeated externalOrderId still returns the existing order before any validation (idempotency)', async () => {
+    const { service, oms } = setup();
+    oms.findByExternalReference.mockResolvedValue({ id: 'oms-old' });
+    oms.findOne.mockResolvedValue({ id: 'oms-old', orderNumber: 'OMS-OLD', status: 'draft', lines: [] });
+    const out = await service.create(client, goodDto({ recipientPhone: '94412345' }));
+    expect(out.idempotentReplay).toBe(true);
+  });
+
+  it('a valid order is still created', async () => {
+    const { service, oms } = setup();
+    const out = await service.create(client, goodDto());
+    expect(out.idempotentReplay).toBe(false);
+    expect(oms.createFromApi).toHaveBeenCalledTimes(1);
+  });
+});

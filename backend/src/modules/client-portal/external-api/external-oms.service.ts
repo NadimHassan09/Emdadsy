@@ -15,7 +15,8 @@ import {
   validateImportRecipientName,
   validateImportRecipientPhone,
 } from '../order-import/oms-client-import.validation';
-import { throwApiValidation } from './api-validation';
+import { explainRecipientPhoneRefusal } from './api-phone-explain';
+import { ApiOrderProblems, apiFieldsOf, throwApiValidation } from './api-validation';
 import { ExternalCreateOmsOrderDto } from './dto/external-create-oms-order.dto';
 import {
   isUuidLike,
@@ -67,64 +68,102 @@ export class ExternalOmsService {
       return { ...publicOmsOrder(order), idempotentReplay: true };
     }
 
+    // D-148: collect every problem of the order and refuse once, naming each field and its fix.
+    const problems = new ApiOrderProblems();
+
     const shipDate = parseApiShipDate(dto.requiredShipDate);
     if (!shipDate.ok) {
-      throwApiValidation('Order payload is invalid.', {
-        requiredShipDate: shipDate.message,
-      });
-    }
-    if (shipDate.ymd < calendarTodayYmdServerLocal()) {
-      throwApiValidation('Order payload is invalid.', {
-        requiredShipDate: 'requiredShipDate cannot be before today.',
-      });
+      problems.invalid('requiredShipDate', shipDate.message);
+    } else if (shipDate.ymd < calendarTodayYmdServerLocal()) {
+      problems.invalid(
+        'requiredShipDate',
+        `requiredShipDate cannot be before today (the server's date today is ${calendarTodayYmdServerLocal()}). Send today's date or a later one.`,
+      );
     }
 
     const nameResult = validateImportRecipientName(dto.recipientName);
     if (!nameResult.ok) {
-      throwApiValidation('Order payload is invalid.', {
-        recipientName: nameResult.message,
-      });
+      problems.invalid(
+        'recipientName',
+        `${nameResult.message} Remove digits, symbols and emoji from recipientName.`,
+      );
     }
 
     const countryResult = validateImportCountryCode(dto.countryCode);
     if (!countryResult.ok) {
-      throwApiValidation('Order payload is invalid.', {
-        countryCode: countryResult.message,
-      });
+      problems.invalid('countryCode', countryResult.message);
     }
 
-    const phoneResult = validateImportRecipientPhone(
-      dto.recipientPhone,
-      countryResult.iso,
-    );
-    if (!phoneResult.ok) {
-      throwApiValidation('Order payload is invalid.', {
-        recipientPhone: phoneResult.message,
-      });
-    }
-
-    if (!dto.address?.neighborhood?.trim()) {
-      throwApiValidation('Order payload is incomplete.', {
-        'address.neighborhood': 'Neighborhood is required.',
-      });
+    const phoneResult = countryResult.ok
+      ? validateImportRecipientPhone(dto.recipientPhone, countryResult.iso)
+      : null;
+    if (phoneResult && !phoneResult.ok && countryResult.ok) {
+      problems.invalid(
+        'recipientPhone',
+        explainRecipientPhoneRefusal(dto.recipientPhone, countryResult.iso, countryResult.callingCode),
+      );
     }
 
     // M2-08: address.street is optional.
-
-    const address = resolveSyriaAddress({
-      governorate: dto.address.governorate,
-      city: dto.address.city,
-      neighborhood: dto.address.neighborhood,
-      street: dto.address.street ?? undefined,
-    });
-    if (!address.ok) {
-      throwApiValidation('Delivery address is invalid.', address.fields);
-    }
-    if (!address.value.neighborhood?.trim()) {
-      throwApiValidation('Order payload is incomplete.', {
-        'address.neighborhood':
-          'Neighborhood is required and must match the Client Portal address list (Arabic).',
+    let address: ReturnType<typeof resolveSyriaAddress> | null = null;
+    if (!dto.address?.neighborhood?.trim()) {
+      problems.missing('address.neighborhood', 'Neighborhood is required.');
+    } else {
+      address = resolveSyriaAddress({
+        governorate: dto.address.governorate,
+        city: dto.address.city,
+        neighborhood: dto.address.neighborhood,
+        street: dto.address.street ?? undefined,
       });
+      if (!address.ok) {
+        for (const [field, message] of Object.entries(address.fields)) problems.address(field, message);
+      } else if (!address.value.neighborhood?.trim()) {
+        problems.missing(
+          'address.neighborhood',
+          'Neighborhood is required and must match the Client Portal address list (Arabic).',
+        );
+      }
+    }
+
+    const seenSkus = new Set<string>();
+    dto.lines.forEach((line, index) => {
+      const skuKey = line.sku.trim().toUpperCase();
+      if (seenSkus.has(skuKey)) {
+        problems.invalid(
+          'sku',
+          `Duplicate SKU "${line.sku}" in the same order (line ${index + 1}). Each product can only appear once: add the quantities into one line.`,
+        );
+      }
+      seenSkus.add(skuKey);
+      if (line.unitPrice == null || !Number.isInteger(line.unitPrice) || line.unitPrice < 0) {
+        problems.missing(
+          'unitPrice',
+          `Unit price is required and must be a whole number ≥ 0 (line ${index + 1}, SKU "${line.sku}").`,
+        );
+      }
+    });
+
+    let products: Map<string, string> | null = null;
+    try {
+      products = await this.oms.resolveSkus(
+        client.companyId,
+        dto.lines.map((l) => l.sku),
+      );
+    } catch (err) {
+      const fields = apiFieldsOf(err);
+      if (!fields) throw err;
+      for (const [field, message] of Object.entries(fields)) {
+        problems.invalid(
+          field,
+          `${message}. Use the SKU exactly as it appears on the product in the Client Portal (Products page).`,
+        );
+      }
+    }
+
+    problems.throwIfAny();
+    if (!address || !address.ok || !products || !phoneResult?.ok || !nameResult.ok || !shipDate.ok) {
+      // Unreachable: every failure above was recorded and thrown.
+      throwApiValidation('Order payload is invalid.');
     }
 
     const coords = await this.resolveCoordinates({
@@ -132,27 +171,6 @@ export class ExternalOmsService {
       city: address.value.city,
       neighborhood: address.value.neighborhood,
     });
-
-    const products = await this.oms.resolveSkus(
-      client.companyId,
-      dto.lines.map((l) => l.sku),
-    );
-
-    const seenSkus = new Set<string>();
-    for (const line of dto.lines) {
-      const skuKey = line.sku.trim().toUpperCase();
-      if (seenSkus.has(skuKey)) {
-        throwApiValidation('Order payload is invalid.', {
-          sku: `Duplicate SKU "${line.sku}" in the same order. Each product can only appear once.`,
-        });
-      }
-      seenSkus.add(skuKey);
-      if (line.unitPrice == null || !Number.isInteger(line.unitPrice) || line.unitPrice < 0) {
-        throwApiValidation('Order payload is incomplete.', {
-          unitPrice: 'Unit price is required and must be a whole number ≥ 0.',
-        });
-      }
-    }
 
     try {
       const created = await this.oms.createFromApi(client, {
@@ -162,7 +180,7 @@ export class ExternalOmsService {
         shippingPhoneCountry: phoneResult.shippingPhoneCountry,
         city: address.value.governorate,
         district: address.value.city,
-        addressLine1: address.value.neighborhood,
+        addressLine1: address.value.neighborhood!,
         addressLine2: address.value.street ?? undefined,
         notes: dto.notes,
         storeChannel: dto.storeChannel,
@@ -173,7 +191,7 @@ export class ExternalOmsService {
         shippingReceiverLat: coords.lat,
         shippingReceiverLng: coords.lng,
         lines: dto.lines.map((l) => ({
-          productId: products.get(l.sku.trim().toUpperCase())!,
+          productId: products!.get(l.sku.trim().toUpperCase())!,
           requestedQuantity: l.quantity,
           unitPrice: l.unitPrice,
         })),

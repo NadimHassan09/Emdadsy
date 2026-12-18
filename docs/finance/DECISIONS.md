@@ -1867,3 +1867,13 @@ Rules:
   price) are left. The COD is never changed.
 - Not changed on purpose: Sila. When the buyer pays the fee on a COD order, Sila only accepts one
   amount to collect, so Sila is sent COD + Sila's own fee (what the buyer really pays the courier).
+
+## D-148 Client API refusals name every bad field and how to fix it, and are logged without personal data (owner 2026-12-18)
+
+- **Why:** on 2026-12-18 a client's API order was refused with only "Order payload is invalid.". The cause had to be worked out from the response size. It was the recipient phone, and the same refusal had happened 7 times since 4 Dec. Details: `docs/handover/2026-12-18-client-api-refusals.md`.
+- **The error shape is unchanged:** `{ code: 'VALIDATION_ERROR', message, fields }`. The message keeps its old headline and then lists every problem as "field: what to change".
+- **All problems in one reply:** the business checks (ship date, name, country code, phone, address, duplicate SKU, unit price, unknown SKU) are all reported together. Format errors (step 1) now carry a `fields` map too, with the same message list as before.
+- **Request id:** client API errors always carry `requestId`, the id of the request's log line.
+- **Phone refusals** describe the number: digit count, prefix, two numbers joined, wrong country. They never echo the number itself.
+- **Logging:** each refused `/api/v1/` call writes one `api_refusal` log line. It holds the company id, the API key id, the endpoint, the code, the fields with their rules, and the client's `externalOrderId`. Input values are masked, and personal data and secrets are never written.
+- **No validation rule changed.** Wafa Telecom numbers (091/092) are still refused; accepting them is open for the owner.
