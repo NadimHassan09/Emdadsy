@@ -42,7 +42,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
     const tracedRequestId =
       typeof res?.locals?.requestId === 'string' ? (res.locals.requestId as string) : undefined;
     const isClientApi = (req?.originalUrl ?? req?.url ?? '').startsWith('/api/v1/');
-    // D-147: client API errors always carry the request id the logs use, so a client can quote it.
+    // D-148: client API errors always carry the request id the logs use, so a client can quote it.
     const requestId =
       req?.headers?.['x-request-id'] ??
       req?.headers?.['x-correlation-id'] ??
@@ -64,7 +64,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
       this.logger.warn(
         `[${req?.method ?? 'HTTP'} ${req?.url ?? 'unknown'}] ${status} ${body.error.code}: ${this.redact(isClientApi ? maskRefusalText(body.error.message) : body.error.message)}`,
       );
-      // D-147: a refused client API call says why in the logs (no personal data, no secrets).
+      // D-148: a refused client API call says why in the logs (no personal data, no secrets).
       const refusal = req ? apiRefusalLogRecord(req, status, body, tracedRequestId ?? requestId ?? null) : null;
       if (refusal) this.logger.warn(JSON.stringify(refusal));
     }

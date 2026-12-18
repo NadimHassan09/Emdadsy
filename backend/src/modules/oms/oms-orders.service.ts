@@ -1018,7 +1018,8 @@ export class OmsOrdersService {
     );
     const shippingFee =
       dto.shippingFee != null ? new Prisma.Decimal(dto.shippingFee) : new Prisma.Decimal(0);
-    const subtotal = linesSum.add(shippingFee);
+    // D-147: subtotal = products only; the shipping fee is never added to it (nor to COD).
+    const subtotal = linesSum;
     // COD is merchandise collection only — shipping fee is client billing, not receiver COD.
     const derivedCod = dto.paymentMethod === 'COD' ? linesSum : null;
     // FIN-0013: every new order has a payment method and an amount above 0 (the COD amount for COD).
@@ -1345,7 +1346,7 @@ export class OmsOrdersService {
           return sum;
         }, new Prisma.Decimal(0));
         const ship = new Prisma.Decimal(dto.shippingFee);
-        const subtotal = linesSum.add(ship);
+        const subtotal = linesSum; // D-147: products only
         await tx.omsOrder.update({
           where: { id: existing.id },
           data: {
@@ -2398,11 +2399,6 @@ export class OmsOrdersService {
       actorRole !== 'client' && dto.shippingFee != null && !new Prisma.Decimal(dto.shippingFee).equals(previousFee);
     const updated = await withTenantRls(this.prisma, user, async (tx) => {
       const nextPayment = dto.paymentMethod ?? existing.paymentMethod;
-      const nextShipping =
-        dto.shippingFee != null
-          ? new Prisma.Decimal(dto.shippingFee)
-          : (existing.shippingFee ?? new Prisma.Decimal(0));
-
       // M1-07 (D-131): products and quantities. One transaction: the order row is locked, the rule is
       // checked again on fresh facts, the old reservation is released and the new one made. A stock
       // shortage throws (409, product names) and rolls everything back, so nothing changes.
@@ -2430,8 +2426,8 @@ export class OmsOrdersService {
             return sum;
           }, new Prisma.Decimal(0));
 
-      // Subtotal = shipping fee + sum of line totals (always recalculated server-side).
-      const nextSubtotal = linesSum.add(nextShipping);
+      // D-147: subtotal = sum of line totals only (always recalculated server-side); the fee is apart.
+      const nextSubtotal = linesSum;
 
       // COD defaults to merchandise (linesSum) when COD. Shipping remains on subtotal / client billing.
       // M1-07 (D-131.2): unless the COD amount was typed by hand: then it is kept and the admin is warned.
@@ -4419,7 +4415,7 @@ export class OmsOrdersService {
   /**
    * Manually adjusts the client-facing shipping fee on an OMS order.
    * Can be performed by Admin / Super Admin regardless of order lifecycle status.
-   * Updates shippingFee, subtotal, and creates an auditable order event.
+   * Updates shippingFee (the subtotal stays the products total, D-147) and creates an auditable order event.
    * Carrier shipment records, tracking numbers, and actual costs remain untouched.
    */
   /**
@@ -4542,7 +4538,7 @@ export class OmsOrdersService {
         return sum;
       }, new Prisma.Decimal(0));
 
-      const newSubtotal = linesSum.add(newFee);
+      const newSubtotal = linesSum; // D-147: the subtotal never includes the shipping fee
 
       const closedInvoice = await tx.invoice.findFirst({
         where: {

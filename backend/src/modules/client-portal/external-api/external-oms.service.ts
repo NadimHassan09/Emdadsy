@@ -68,7 +68,7 @@ export class ExternalOmsService {
       return { ...publicOmsOrder(order), idempotentReplay: true };
     }
 
-    // D-147: collect every problem of the order and refuse once, naming each field and its fix.
+    // D-148: collect every problem of the order and refuse once, naming each field and its fix.
     const problems = new ApiOrderProblems();
 
     const shipDate = parseApiShipDate(dto.requiredShipDate);

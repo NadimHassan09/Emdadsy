@@ -1,5 +1,5 @@
 /**
- * D-147: body validation errors keep their message list unchanged and add a `fields` map
+ * D-148: body validation errors keep their message list unchanged and add a `fields` map
  * (field path → what is wrong), so an API client can see every bad field at once.
  */
 import { BadRequestException, ValidationPipe } from '@nestjs/common';
@@ -35,7 +35,7 @@ async function responseOf(pipe: ValidationPipe) {
   throw new Error('expected a validation error');
 }
 
-describe('D-147 AppValidationPipe', () => {
+describe('D-148 AppValidationPipe', () => {
   it('keeps the same message list as the stock pipe', async () => {
     const stock = await responseOf(new ValidationPipe(APP_VALIDATION_OPTIONS));
     const ours = await responseOf(new AppValidationPipe(APP_VALIDATION_OPTIONS));

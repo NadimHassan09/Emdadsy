@@ -1,5 +1,5 @@
 /**
- * D-147: one structured `api_refusal` log line per refused client API call (/api/v1/...), so the
+ * D-148: one structured `api_refusal` log line per refused client API call (/api/v1/...), so the
  * next refusal can be diagnosed from the logs alone. It names the company, the API key id, the
  * endpoint, the error code, each field with its rule, and the client's own order reference.
  * It never carries the request body's personal data (name, phone, address) or any secret:

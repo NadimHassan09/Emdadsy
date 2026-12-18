@@ -1,5 +1,5 @@
 /**
- * D-147: a client API order refusal says exactly which field failed and how to fix it, and lists
+ * D-148: a client API order refusal says exactly which field failed and how to fix it, and lists
  * every problem of the order at once (2026-12-18: a client's order was refused with only
  * "Please enter a valid phone number for Syria.", and nothing in the logs said why).
  */
@@ -80,7 +80,7 @@ async function refusal(service: ExternalOmsService, dto: ExternalCreateOmsOrderD
   throw new Error('expected the order to be refused');
 }
 
-describe('D-147 phone refusal explains the number shape (no number echoed)', () => {
+describe('D-148 phone refusal explains the number shape (no number echoed)', () => {
   it('a Syrian mobile with a missing digit names the digit count and the right format', () => {
     const msg = explainRecipientPhoneRefusal('94412345', 'SY', '963');
     expect(msg).toContain('8 digits');
@@ -116,7 +116,7 @@ describe('D-147 phone refusal explains the number shape (no number echoed)', () 
   });
 });
 
-describe('D-147 ExternalOmsService refusals', () => {
+describe('D-148 ExternalOmsService refusals', () => {
   it('the 2026-12-18 case: an invalid Syrian phone is refused with the field, the reason and the fix', async () => {
     const { service, oms } = setup();
     const r = await refusal(service, goodDto({ recipientPhone: '94412345' }));

@@ -1,5 +1,5 @@
 /**
- * D-147: every refused client API call leaves one `api_refusal` log line with the company, the
+ * D-148: every refused client API call leaves one `api_refusal` log line with the company, the
  * API key id, the endpoint, the code, the fields and rules, and the client's order reference,
  * and never the recipient's name, phone, address or any secret.
  */
@@ -31,7 +31,7 @@ const body = {
   },
 };
 
-describe('D-147 apiRefusalLogRecord', () => {
+describe('D-148 apiRefusalLogRecord', () => {
   it('names company, key, endpoint, code, fields and the client order reference', () => {
     const rec = apiRefusalLogRecord(req, 400, body, 'req-1')!;
     expect(rec).toMatchObject({

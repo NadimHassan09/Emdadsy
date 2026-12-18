@@ -7,7 +7,7 @@ const EXAMPLE = 'Example: recipientPhone "944123456" (or "0944123456") with coun
 const SY_MOBILE_PREFIXES = '090, 093, 094, 095, 096, 098 or 099';
 
 /**
- * D-147: why the client API refused a recipient phone, in words a developer can act on.
+ * D-148: why the client API refused a recipient phone, in words a developer can act on.
  * Describes the shape of the number (digit count, prefix) and never repeats the number itself.
  */
 export function explainRecipientPhoneRefusal(

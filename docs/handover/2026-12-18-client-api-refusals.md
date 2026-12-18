@@ -1,4 +1,4 @@
-# Client orders API: why orders are refused (2026-12-18, D-147)
+# Client orders API: why orders are refused (2026-12-18, D-148)
 
 Endpoint: `POST /api/v1/oms/orders` (API key + secret, scope `oms`).
 Every refusal returns HTTP 4xx with this shape:
@@ -52,7 +52,7 @@ Likelihood is based on production nginx and backend logs from 4–18 Dec 2026 (8
 
 ### Before validation
 
-| # | Reason | HTTP | Code | Message the client gets now (after D-147) | Likelihood |
+| # | Reason | HTTP | Code | Message the client gets now (after D-148) | Likelihood |
 |---|---|---|---|---|---|
 | 1 | No key/secret sent | 401 | UNAUTHORIZED | Provide X-API-Key and X-API-Secret (or Authorization: Bearer <API_KEY>:<API_SECRET>). | Low (setup only) |
 | 2 | Wrong key or secret, or the secret was regenerated | 401 | UNAUTHORIZED | Invalid API credentials. | Low (setup / after regenerate) |
@@ -65,7 +65,7 @@ Likelihood is based on production nginx and backend logs from 4–18 Dec 2026 (8
 
 ### Format checks (step 1: all bad fields listed together)
 
-| # | Reason | HTTP | Code | Message the client gets now (after D-147) | Likelihood |
+| # | Reason | HTTP | Code | Message the client gets now (after D-148) | Likelihood |
 |---|---|---|---|---|---|
 | 9 | Missing field, or an unknown extra field | 400 | VALIDATION_ERROR | e.g. "property extra should not exist; address.Governorate is required." + `fields` per path (`address.governorate`, `lines[0].sku`) | Medium (new integrations) |
 | 10 | `recipientPhone` has `+`, spaces or symbols | 400 | VALIDATION_ERROR | recipientPhone must be English digits only (no +, spaces, letters, or symbols). | Medium |
@@ -77,7 +77,7 @@ Likelihood is based on production nginx and backend logs from 4–18 Dec 2026 (8
 
 ### Business checks (step 2: all problems listed together)
 
-| # | Reason | HTTP | Code | Message the client gets now (after D-147) | Likelihood |
+| # | Reason | HTTP | Code | Message the client gets now (after D-148) | Likelihood |
 |---|---|---|---|---|---|
 | 16 | **Recipient phone not valid for the country** | 400 | VALIDATION_ERROR | **recipientPhone is not a valid Syrian mobile number: it has 8 digits after 963 and the leading 0, but a Syrian mobile number has exactly 9 … Example: recipientPhone "944123456" … with countryCode "963".** Other cases explained: wrong prefix (names it), two numbers joined, a foreign 10-digit number sent with 963, another country. | **High (Plaza's 7 refusals)** |
 | 17 | `requiredShipDate` before today, or not a date | 400 | VALIDATION_ERROR | requiredShipDate cannot be before today (the server's date today is YYYY-MM-DD). Send today's date or a later one. | **High (18 refusals for the Apps Script client)** |
@@ -95,7 +95,7 @@ Stock is **not** checked when an order is created; it is checked at admin approv
 A COD of 0 cannot happen through the API (D-142): the COD comes from the lines.
 Shipping payer and currency are not API fields: the currency is always USD.
 
-## 3. What D-147 changed
+## 3. What D-148 changed
 
 - **The reason is in the message.** The headline stays the same ("Order payload is invalid." / "Order payload is incomplete." / "Delivery address is invalid."). After it comes "N problem(s): field: what to change | …". A client that only logs `message` now sees why.
 - **All problems at once.** Each of the two steps lists all of its problems in one reply:

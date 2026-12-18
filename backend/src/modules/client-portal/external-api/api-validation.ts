@@ -22,7 +22,7 @@ export function apiFieldsOf(err: unknown): Record<string, string> | null {
 type ProblemKind = 'invalid' | 'missing' | 'address';
 
 /**
- * D-147: every problem of one API order, refused together. The error shape stays
+ * D-148: every problem of one API order, refused together. The error shape stays
  * `{ code: 'VALIDATION_ERROR', message, fields }`; the message keeps its old headline
  * ("Order payload is invalid." / "Order payload is incomplete." / "Delivery address is invalid.")
  * and then lists each field and what to change, so a client that only logs `message` still sees why.

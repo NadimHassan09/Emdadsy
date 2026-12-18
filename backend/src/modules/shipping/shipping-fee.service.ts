@@ -344,7 +344,7 @@ export class ShippingFeeService {
       where: { id: order.id },
       data: {
         shippingFee: fee,
-        subtotal: this.linesSum(order).add(fee),
+        subtotal: this.linesSum(order), // D-147: products only, never + shipping fee
         clientShippingRateGroupId: match.group.id,
         clientShippingRateWeightKg: new Prisma.Decimal(weightKg),
         clientShippingRateBreakdown: breakdown,
