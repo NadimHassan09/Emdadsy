@@ -80,7 +80,8 @@ describe('D-138 A2.2: addReshipFeeInTx writes the fee, the audit row and the ord
     expect(res).toEqual({ added: true, newFee: '4.00' });
     const data = t.omsOrder.update.mock.calls[0][0].data;
     expect(data.shippingFee.toFixed(2)).toBe('4.00');
-    expect(data.subtotal.toFixed(2)).toBe('14.00');
+    // D-146: the subtotal is the products only (10), never products + shipping fee (14).
+    expect(data.subtotal.toFixed(2)).toBe('10.00');
     expect(data.clientShippingRateBreakdown.attemptFee).toBe('2.00');
     expect(t.outboundOrder.update).toHaveBeenCalledWith({ where: { id: 'ob1' }, data: { shippingFee: expect.anything() } });
     expect(t.$executeRaw).toHaveBeenCalled();
