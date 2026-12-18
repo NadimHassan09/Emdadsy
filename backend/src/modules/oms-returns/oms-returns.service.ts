@@ -25,6 +25,7 @@ import { AuthPrincipal } from '../../common/auth/current-user.types';
 import { readCompanyIdCatalogFilter } from '../../common/auth/company-read-scope';
 import { CompanyAccessService } from '../../common/company-access/company-access.service';
 import { InvalidStateException } from '../../common/errors/domain-exceptions';
+import { isDiscreteProductUom } from '../../common/utils/discrete-uom-quantity';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { withTenantRls } from '../../common/prisma/tenant-rls';
 import { StockHelpers } from '../inventory/stock.helpers';
@@ -37,6 +38,7 @@ import {
 } from '../notifications/notifications.service';
 import { ReturnsService } from '../returns/returns.service';
 import { ShippingService } from '../shipping/shipping.service';
+import { ShippingAutoReturnService } from '../shipping/shipping-auto-return.service';
 import { carrierUnlinkPatch } from '../shipping/shipping-lifecycle.util';
 import {
   ApproveOmsReturnDto,
@@ -54,6 +56,7 @@ import {
   applyReturnAdjustmentInTx,
   markCodReturnedInTx,
   rollBackReturnCodInTx,
+  returnCoversWholeOrder,
 } from '../cod/cod-lifecycle';
 import {
   assertOmsOrderUuid,
@@ -63,6 +66,7 @@ import {
   resolveExpressReturnOrder,
 } from './express-return-resolve';
 import { returnScanRejectMessageAr } from './return-scan-reject-ar';
+import { QuickReturnService } from './quick-return.service';
 import {
   aggregateNormalReturnRows,
   resolveProductOnOrderLines,
@@ -326,7 +330,17 @@ export class OmsReturnsService {
     private readonly shipping: ShippingService,
     @Optional()
     private readonly notifications?: NotificationsService,
+    @Optional()
+    private readonly quickReturn?: QuickReturnService,
+    @Optional()
+    @Inject(forwardRef(() => ShippingAutoReturnService))
+    private readonly autoReturn?: ShippingAutoReturnService,
   ) {}
+
+  /** D-146: true when the return carries broken units typed at creation (kept out of stock). */
+  private hasStoredBrokenUnits(lines: Array<{ damagedQuantity?: Prisma.Decimal | null; damagedDisposition?: string | null }>): boolean {
+    return lines.some((l) => l.damagedDisposition === 'broken' && l.damagedQuantity != null && l.damagedQuantity.gt(0));
+  }
 
   private async notifyAdminOrderReturned(omsOrderId: string): Promise<void> {
     if (!this.notifications) return;
@@ -561,7 +575,7 @@ export class OmsReturnsService {
     const productIds = Array.from(new Set(dto.lines.map((l) => l.productId)));
     const products = await this.prisma.product.findMany({
       where: { id: { in: productIds } },
-      select: { id: true, companyId: true, trackingType: true, sku: true },
+      select: { id: true, companyId: true, trackingType: true, sku: true, uom: true },
     });
     if (products.length !== productIds.length) {
       throw new NotFoundException('One or more products not found.');
@@ -577,7 +591,9 @@ export class OmsReturnsService {
       quantity: number;
       unitPrice?: number;
       lotId: string | null;
+      brokenQuantity: number;
     }> = [];
+    const isClientActor = user.role === 'client_admin' || user.role === 'client_staff';
 
     // Transactional remaining-qty guard: sum active prior return lines per product.
     const priorReturned = await this.sumActiveReturnedQtyByProduct(order.id);
@@ -615,11 +631,25 @@ export class OmsReturnsService {
             `(ordered ${orderLine.requestedQuantity.toString()}, already returned ${already.toString()}, available ${available.toString()}).`,
         );
       }
+      // D-146: broken units are for warehouse staff to record, never more than the returned quantity.
+      const broken = Number(line.brokenQuantity ?? 0);
+      if (broken > 0 && isClientActor) {
+        throw new ForbiddenException('Only warehouse staff can record broken units.');
+      }
+      if (broken > line.quantity) {
+        throw new BadRequestException(
+          `Broken units for ${p.sku} (${broken}) are more than the returned quantity (${line.quantity}). / عدد الوحدات التالفة أكبر من كمية الإرجاع.`,
+        );
+      }
+      if (broken > 0 && isDiscreteProductUom(p.uom as never) && !Number.isInteger(broken)) {
+        throw new BadRequestException(`Broken units for ${p.sku} must be a whole number.`);
+      }
       resolvedLines.push({
         productId: line.productId,
         quantity: line.quantity,
         unitPrice: line.unitPrice,
         lotId,
+        brokenQuantity: broken,
       });
     }
 
@@ -651,6 +681,9 @@ export class OmsReturnsService {
                 lineTotal: lineTotal ?? undefined,
                 lotId: l.lotId,
                 lineNumber: idx + 1,
+                ...(l.brokenQuantity > 0
+                  ? { damagedQuantity: new Prisma.Decimal(l.brokenQuantity), damagedDisposition: 'broken' }
+                  : {}),
               };
             }),
           },
@@ -814,6 +847,12 @@ export class OmsReturnsService {
    * Accepts a scanned code (Waybill QR code with OMS order number, Return number,
    * tracking number, or Carrier AWB) and confirms/restocks the return immediately.
    */
+  /**
+   * D-144: the QR scan of a parcel coming back. One operation (QuickReturnService): finds the order
+   * or return, then creates/takes the return and receives the whole order into the "Returns"
+   * location in ONE transaction. It no longer chains the screen actions (create, plan, approve,
+   * receive, put away), which cost 560-660 queries in 25-28 saves and could stop half-way.
+   */
   async confirmReturnByScan(
     user: AuthPrincipal,
     rawCode: string,
@@ -826,253 +865,26 @@ export class OmsReturnsService {
     clientName?: string;
     message: string;
   }> {
-    const trimmed = (rawCode || '').trim();
-    if (!trimmed) {
-      throw new BadRequestException('الرجاء إدخال أو مسح رمز صالح.');
-    }
+    if (!this.quickReturn) throw new Error('QuickReturnService is not available.');
+    return this.quickReturn.receiveByScan(user, rawCode, (id) => this.finishWarehouseReturnForScan(id, user));
+  }
 
-    // Extract clean identifier if rawCode is a URL
-    let cleanCode = trimmed;
-    try {
-      if (cleanCode.startsWith('http://') || cleanCode.startsWith('https://')) {
-        const url = new URL(cleanCode);
-        const segments = url.pathname.split('/').filter(Boolean);
-        if (segments.length > 0) {
-          cleanCode = segments[segments.length - 1];
-        }
-      }
-    } catch {
-      // ignore URL parse errors
-    }
-
-    const candidates = Array.from(new Set([cleanCode, trimmed].filter(Boolean)));
-
-    // 1. First, search OmsReturn by returnNumber or ID
-    for (const candidate of candidates) {
-      const isUuid = looksLikeUuid(candidate);
-      const ret = await this.prisma.omsReturn.findFirst({
-        where: isUuid
-          ? { id: candidate }
-          : { returnNumber: { equals: candidate, mode: 'insensitive' } },
-        include: {
-          company: true,
-          omsOrder: true,
-        },
-      });
-
-      if (ret) {
-        this.companyAccess.validateResourceOwnership(user, ret);
-        if (ret.status === OmsReturnStatus.completed) {
-          return {
-            ok: true,
-            action: 'already_completed',
-            returnId: ret.id,
-            returnNumber: ret.returnNumber,
-            orderNumber: ret.omsOrder?.orderNumber ?? '—',
-            clientName: ret.company?.name ?? '—',
-            message: 'المرتجع مكتمل ومستلم مسبقاً في المستودع.',
-          };
-        }
-
-        if (ret.status === OmsReturnStatus.cancelled || ret.status === OmsReturnStatus.rejected) {
-          throw new BadRequestException(
-            `لا يمكن استلام هذا المرتجع لأنه ملغي أو مرفوض (الحالة: ${ret.status}).`,
-          );
-        }
-
-        await this.runConfirmPipeline(ret.id, ret.status, user);
-        return {
-          ok: true,
-          action: 'confirmed',
-          returnId: ret.id,
-          returnNumber: ret.returnNumber,
-          orderNumber: ret.omsOrder?.orderNumber ?? '—',
-          clientName: ret.company?.name ?? '—',
-          message: 'تم استلام وتأكيد المرتجع وإعادة البضاعة للمستودع بنجاح.',
-        };
-      }
-    }
-
-    // 2. Search OmsOrder by orderNumber, id, clientReference, trackingNumber
-    let matchedOrder: any = null;
-    for (const candidate of candidates) {
-      const isUuid = looksLikeUuid(candidate);
-      const order = await this.prisma.omsOrder.findFirst({
-        where: {
-          OR: [
-            ...(isUuid ? [{ id: candidate }] : []),
-            { orderNumber: { equals: candidate, mode: 'insensitive' } },
-            { clientReference: { equals: candidate, mode: 'insensitive' } },
-            { trackingNumber: { equals: candidate, mode: 'insensitive' } },
-          ],
-        },
-        include: {
-          company: true,
-          lines: true,
-        },
-      });
-
-      if (order) {
-        matchedOrder = order;
-        break;
-      }
-    }
-
-    // Also check OutboundOrder tracking or CarrierShipment if not found
-    if (!matchedOrder) {
-      for (const candidate of candidates) {
-        // Check OutboundOrder tracking number or order number
-        const outbound = await this.prisma.outboundOrder.findFirst({
-          where: {
-            OR: [
-              { trackingNumber: { equals: candidate, mode: 'insensitive' } },
-              { orderNumber: { equals: candidate, mode: 'insensitive' } },
-            ],
-          },
-          include: {
-            omsOrder: {
-              include: { company: true, lines: true },
-            },
-          },
-        });
-        if (outbound?.omsOrder) {
-          matchedOrder = outbound.omsOrder;
-          break;
-        }
-
-        // Check CarrierShipment externalAwb or trackingNumber
-        const carrierShipment = await this.prisma.carrierShipment.findFirst({
-          where: {
-            OR: [
-              { trackingNumber: { equals: candidate, mode: 'insensitive' } },
-              { externalAwb: { equals: candidate, mode: 'insensitive' } },
-            ],
-          },
-          include: {
-            outboundOrder: {
-              include: {
-                omsOrder: {
-                  include: { company: true, lines: true },
-                },
-              },
-            },
-          },
-        });
-        if (carrierShipment?.outboundOrder?.omsOrder) {
-          matchedOrder = carrierShipment.outboundOrder.omsOrder;
-          break;
-        }
-      }
-    }
-
-    if (!matchedOrder) {
-      throw new NotFoundException(
-        `لم يتم العثور على طلب أو مرتجع مطابق للرمز (${cleanCode}). تأكد من مسح QR بوليصة الشحن الصحيحة.`,
-      );
-    }
-
-    this.companyAccess.validateResourceOwnership(user, matchedOrder);
-
-    // Check existing returns for this OMS order
-    const existingReturns = await this.prisma.omsReturn.findMany({
-      where: { omsOrderId: matchedOrder.id },
-      orderBy: { createdAt: 'desc' },
-      include: { company: true },
+  /**
+   * D-144: a scanned return that was started on the warehouse returns screen (it has a warehouse
+   * return document) is finished through that document, as before. When the document is already
+   * completed (the stock is in) only the OMS side is finished.
+   */
+  private async finishWarehouseReturnForScan(id: string, user: AuthPrincipal): Promise<void> {
+    const ret = await this.prisma.omsReturn.findUnique({
+      where: { id },
+      select: { status: true, warehouseReturnId: true, warehouseReturn: { select: { status: true } } },
     });
-
-    const activeReturn = existingReturns.find(
-      (r) => r.status === OmsReturnStatus.requested || r.status === OmsReturnStatus.approved,
-    );
-
-    if (activeReturn) {
-      await this.runConfirmPipeline(activeReturn.id, activeReturn.status, user);
-      return {
-        ok: true,
-        action: 'confirmed',
-        returnId: activeReturn.id,
-        returnNumber: activeReturn.returnNumber,
-        orderNumber: matchedOrder.orderNumber,
-        clientName: matchedOrder.company?.name ?? '—',
-        message: 'تم استلام وتأكيد المرتجع بنجاح.',
-      };
+    if (!ret) throw new NotFoundException('OMS return not found.');
+    if (ret.warehouseReturnId && ret.warehouseReturn?.status === 'completed') {
+      await this.onWarehouseReturnCompleted(user, ret.warehouseReturnId);
+      return;
     }
-
-    // If all existing returns are completed
-    if (
-      existingReturns.length > 0 &&
-      existingReturns.every((r) => r.status === OmsReturnStatus.completed)
-    ) {
-      if (matchedOrder.status !== OmsOrderStatus.returned) {
-        await this.prisma.omsOrder.update({
-          where: { id: matchedOrder.id },
-          data: { status: OmsOrderStatus.returned },
-        });
-        await this.notifyAdminOrderReturned(matchedOrder.id);
-      }
-      return {
-        ok: true,
-        action: 'already_completed',
-        returnId: existingReturns[0].id,
-        returnNumber: existingReturns[0].returnNumber,
-        orderNumber: matchedOrder.orderNumber,
-        clientName: matchedOrder.company?.name ?? '—',
-        message: 'تم استلام هذا الطلب وإرجاعه للمستودع مسبقاً.',
-      };
-    }
-
-    // If no existing return, verify order eligibility
-    if (!isOmsReturnEligibleStatus(matchedOrder.status)) {
-      throw new BadRequestException(returnScanRejectMessageAr(matchedOrder.status));
-    }
-
-    // Calculate returnable lines
-    const priorReturned = await this.sumActiveReturnedQtyByProduct(matchedOrder.id);
-    const returnLines: Array<{ productId: string; quantity: number }> = [];
-
-    for (const ol of matchedOrder.lines) {
-      const already = priorReturned.get(ol.productId) ?? new Prisma.Decimal(0);
-      const returnable = Number(ol.requestedQuantity.sub(already));
-      if (returnable > 0) {
-        returnLines.push({ productId: ol.productId, quantity: returnable });
-      }
-    }
-
-    if (returnLines.length === 0) {
-      if (matchedOrder.status !== OmsOrderStatus.returned) {
-        await this.prisma.omsOrder.update({
-          where: { id: matchedOrder.id },
-          data: { status: OmsOrderStatus.returned },
-        });
-        await this.notifyAdminOrderReturned(matchedOrder.id);
-      }
-      return {
-        ok: true,
-        action: 'already_completed',
-        orderNumber: matchedOrder.orderNumber,
-        clientName: matchedOrder.company?.name ?? '—',
-        message: 'كامل بنود وكميات هذا الطلب تم إرجاعها مسبقاً.',
-      };
-    }
-
-    // Create the return
-    const createdReturn = await this.create(user, {
-      omsOrderId: matchedOrder.id,
-      lines: returnLines,
-      reason: 'استرجاع فوري عبر مسح QR بوليصة الشحن',
-    });
-
-    // Confirm and restock immediately
-    await this.confirmReturn(createdReturn.id, user);
-
-    return {
-      ok: true,
-      action: 'created_and_confirmed',
-      returnId: createdReturn.id,
-      returnNumber: createdReturn.returnNumber,
-      orderNumber: matchedOrder.orderNumber,
-      clientName: matchedOrder.company?.name ?? '—',
-      message: 'تم إنشاء المرتجع وتأكيد استلامه في المستودع بنجاح.',
-    };
+    await this.runConfirmPipeline(id, ret.status, user);
   }
 
   /**
@@ -1258,6 +1070,13 @@ export class OmsReturnsService {
     });
     if (!omsReturn || omsReturn.status !== OmsReturnStatus.requested) return;
 
+    // D-146: a return with broken units is received in one step that restocks only the good units.
+    if (this.hasStoredBrokenUnits(omsReturn.lines) && this.autoReturn) {
+      const res = await this.autoReturn.confirmWarehouseReturnReceipt(user, returnId);
+      if (!res.success) throw new InvalidStateException(res.message ?? 'The return could not be received.');
+      return;
+    }
+
     const isCovered = await this.isOrderFullyReturnedByCompletedReturns(omsReturn.omsOrderId);
     if (isCovered) {
       await withTenantRls(this.prisma, user, async (tx) => {
@@ -1395,6 +1214,12 @@ export class OmsReturnsService {
     }
 
     assertOmsReturnAdminStageAction(existing.status, 'approve');
+    // D-146: the staged warehouse flow would put every unit back; broken units must stay out of stock.
+    if (this.hasStoredBrokenUnits(existing.lines)) {
+      throw new InvalidStateException(
+        'This return has broken units. Receive it with "Confirm return" so only the good units go back to stock. / هذا المرتجع يحتوي وحدات تالفة. استلمه بزر "تأكيد المرتجع" ليُعاد الجيد فقط إلى المخزون.',
+      );
+    }
 
     let plan = parseInboundExecutionPlan(existing.executionPlan);
     let warehouseId = dto.warehouseId ?? plan?.warehouseId;
@@ -1957,6 +1782,12 @@ export class OmsReturnsService {
       }>;
     },
   ) {
+    // D-144: a whole-order return of a COD order that never got a COD record (a parcel that came
+    // back without being delivered) has no COD to lower; the order is marked returned by the caller.
+    // Before, this threw, the warehouse code hid the error and the return stayed "approved".
+    const record = await tx.codRecord.findUnique({ where: { omsOrderId: omsReturn.omsOrderId }, select: { id: true } });
+    if (!record && (await this.returnsCoverWholeOrderInTx(tx, omsReturn.omsOrderId))) return;
+
     const amount = omsReturn.lines.reduce((sum, l) => {
       if (l.lineTotal != null) return sum.add(l.lineTotal);
       if (l.unitPrice != null) return sum.add(l.unitPrice.mul(l.quantity));
@@ -1970,6 +1801,18 @@ export class OmsReturnsService {
       reason: omsReturn.reason,
       actor: user,
     });
+  }
+
+  /** D-144: do the completed returns of this order bring back every ordered unit? */
+  private async returnsCoverWholeOrderInTx(tx: Prisma.TransactionClient, omsOrderId: string): Promise<boolean> {
+    const [orderLines, completedLines] = await Promise.all([
+      tx.omsOrderLine.findMany({ where: { omsOrderId }, select: { productId: true, requestedQuantity: true } }),
+      tx.omsReturnLine.findMany({
+        where: { omsReturn: { omsOrderId, status: OmsReturnStatus.completed } },
+        select: { productId: true, quantity: true },
+      }),
+    ]);
+    return returnCoversWholeOrder(orderLines, completedLines);
   }
 
   /**

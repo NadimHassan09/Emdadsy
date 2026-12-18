@@ -293,7 +293,8 @@ export function canonicalApiDocs(scope: ApiCredentialScope): CanonicalApiDocs {
       {
         name: 'recipientName / countryCode / recipientPhone',
         required: 'Yes',
-        description: 'Same validation as Create order / Import.',
+        description:
+          'Same validation as Create order / Import. recipientPhone: English digits only, no + or spaces. A Syrian mobile is 9 digits starting with 9 (944123456 or 0944123456) with countryCode 963; one number per order.',
       },
       {
         name: 'paymentMethod',
@@ -310,6 +311,12 @@ export function canonicalApiDocs(scope: ApiCredentialScope): CanonicalApiDocs {
         name: 'lines[].sku / quantity / unitPrice',
         required: 'Yes',
         description: 'SKU lines; unitPrice whole number ≥ 0; currency always USD.',
+      },
+      {
+        name: 'Refusals (HTTP 400)',
+        required: 'Read',
+        description:
+          'A refused order returns { success: false, error: { code: "VALIDATION_ERROR", message, fields, requestId } }. fields lists every bad field (for example recipientPhone, requiredShipDate, address.neighborhood, sku) with what to change; message repeats them. Quote requestId when you contact Emdad.',
       },
       {
         name: 'GET List mode',

@@ -276,6 +276,10 @@ export type ClientShipmentMovementEvent = {
   styleKey?: string | null;
   labelAr?: string;
   labelEn?: string;
+  /** D-145: the delivery city of the "reached the delivery city" step (the only place a client sees). */
+  deliveryCity?: string | null;
+  /** D-145: a comment staff chose to show the client (carrier names and phone numbers removed). */
+  comment?: string | null;
 };
 
 export type ClientOmsShippingMovementResult = {

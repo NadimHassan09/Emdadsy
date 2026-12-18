@@ -83,7 +83,7 @@ export class ListOmsOrdersQueryDto extends PaginationDto {
 
   /**
    * Numeric total operator used with `totalValue`.
-   * Compared against stored `subtotal` (order total maintained on write).
+   * Compared against stored `subtotal` (the products total maintained on write, D-147).
    */
   @EmptyToUndefined()
   @IsOptional()

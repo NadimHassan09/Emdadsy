@@ -231,6 +231,15 @@ export type UnifiedShipmentMovementEvent = {
   removable?: boolean;
   /** stored_only: kept for staff (switch off, catch-up, ...); out_of_order: a carrier event against the journey rules (D-141). */
   notAppliedReason?: 'stored_only' | 'out_of_order';
+  /**
+   * D-145: the delivery city of the "reached the delivery city" step (the order's city), whoever added it.
+   * Both portals show it; it is the only location a client receives.
+   */
+  deliveryCity?: string | null;
+  /** D-145: staff chose to show this staff entry's comment to the client (admin payload only). */
+  commentForClient?: boolean;
+  /** D-145, client payload only: the staff comment staff shared with the client (never `notes`). */
+  comment?: string | null;
 };
 
 export type ShipmentTrackingResult = {

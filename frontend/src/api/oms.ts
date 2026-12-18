@@ -251,6 +251,10 @@ export interface OmsReturnLine {
   lineTotal: string | null;
   lotId: string | null;
   lineNumber: number;
+  /** M1-05 / D-146: what came back good and broken (broken units typed at creation are kept here). */
+  goodQuantity?: string | null;
+  damagedQuantity?: string | null;
+  damagedDisposition?: string | null;
   product?: {
     id: string;
     sku: string;
@@ -320,6 +324,8 @@ export interface CreateOmsReturnLineInput {
   quantity: number;
   unitPrice?: number;
   lotId?: string;
+  /** D-146: broken units among the returned ones (staff only; not added back to stock). */
+  brokenQuantity?: number;
 }
 
 export interface CreateOmsReturnInput {
@@ -585,6 +591,10 @@ export interface OmsShipmentMovementEvent {
   /** Where the entry came from: the carrier, a staff member, or the store-only catch-up sync. */
   sourceKind?: 'carrier' | 'staff' | 'catchup' | 'auto';
   /** D-141: the staff account that added a staff entry (admin only). */
+  /** D-145: the delivery city of the "reached the delivery city" step (the order's city). */
+  deliveryCity?: string | null;
+  /** D-145: staff shared this entry's comment with the client. */
+  commentForClient?: boolean;
   actorName?: string | null;
   /** Stored but never applied to the order (carrier switch off, order switch off, catch-up sync). */
   recordedOnly?: boolean;
@@ -1483,9 +1493,9 @@ export const OmsApi = {
 
   /** M1-01 (D-127): records a failed attempt (a movement entry); the status stays Out for delivery. */
   /** M1-01b (D-127): a staff entry in the movement log. The order status never changes. */
-  addMovementEntry(id: string, selection: MovementEntrySelection, comment?: string) {
+  addMovementEntry(id: string, selection: MovementEntrySelection, comment?: string, commentForClient?: boolean) {
     return api
-      .post<OmsOrderDetail>(`/oms/orders/${id}/movement-entries`, movementEntryBody(selection, comment))
+      .post<OmsOrderDetail>(`/oms/orders/${id}/movement-entries`, movementEntryBody(selection, comment, commentForClient))
       .then((r) => r.data);
   },
 
@@ -1799,6 +1809,16 @@ export const CodApi = {
     return api.post<CodRecord>(`/cod/records/${id}/zero-after-delivery`, { reason }).then((r) => r.data);
   },
 
+  /** D-146: set the COD of this record's order (0 allowed) or take broken units off it, with a reason. */
+  setAmount(id: string, input: SetCodAmountInput) {
+    return api.post<SetCodAmountResult>(`/cod/records/${id}/set-amount`, input).then((r) => r.data);
+  },
+
+  /** D-146: the same for an order, also before its COD record exists (OMS edit form). */
+  setOrderAmount(omsOrderId: string, input: SetCodAmountInput) {
+    return api.post<SetCodAmountResult>(`/cod/orders/${omsOrderId}/set-amount`, input).then((r) => r.data);
+  },
+
   addAdjustment(id: string, input: { amount: number; reason: string }) {
     return api.post<CodRecord>(`/cod/records/${id}/adjustments`, input).then((r) => r.data);
   },
@@ -2097,4 +2117,18 @@ export type OmsOrderDeleteCheck = {
   allowedRole: boolean;
   deletable: boolean;
   blockers: Array<{ code: string; message: string }>;
+};
+
+/** D-146: new COD (0 allowed) or broken units taken off at their order-line price; reason required. */
+export type SetCodAmountInput = {
+  amount?: number;
+  brokenUnits?: Array<{ productId: string; quantity: number }>;
+  reason: string;
+};
+
+export type SetCodAmountResult = {
+  omsOrderId: string;
+  previousAmount: string;
+  codAmount: string;
+  codRecord: CodRecord | null;
 };

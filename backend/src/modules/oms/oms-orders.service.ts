@@ -149,6 +149,7 @@ import {
 } from '../shipping/movement-entries';
 import { assertStaffMovementAllowedInTx, loadCurrentJourneyLabels } from '../shipping/movement-sequence.db';
 import { staffMovementAvailability } from '../shipping/movement-sequence';
+import { withDeliveryCity } from '../shipping/movement-events';
 import {
   STAFF_ENTRY_EVENT_TYPE,
   STAFF_MOVEMENT_LABELS,
@@ -1017,7 +1018,8 @@ export class OmsOrdersService {
     );
     const shippingFee =
       dto.shippingFee != null ? new Prisma.Decimal(dto.shippingFee) : new Prisma.Decimal(0);
-    const subtotal = linesSum.add(shippingFee);
+    // D-147: subtotal = products only; the shipping fee is never added to it (nor to COD).
+    const subtotal = linesSum;
     // COD is merchandise collection only — shipping fee is client billing, not receiver COD.
     const derivedCod = dto.paymentMethod === 'COD' ? linesSum : null;
     // FIN-0013: every new order has a payment method and an amount above 0 (the COD amount for COD).
@@ -1344,7 +1346,7 @@ export class OmsOrdersService {
           return sum;
         }, new Prisma.Decimal(0));
         const ship = new Prisma.Decimal(dto.shippingFee);
-        const subtotal = linesSum.add(ship);
+        const subtotal = linesSum; // D-147: products only
         await tx.omsOrder.update({
           where: { id: existing.id },
           data: {
@@ -1494,7 +1496,13 @@ export class OmsOrdersService {
   async addMovementEntry(
     id: string,
     user: AuthPrincipal,
-    input: { labelKey?: string | null; customLabel?: string | null; comment?: string | null },
+    input: {
+      labelKey?: string | null;
+      customLabel?: string | null;
+      comment?: string | null;
+      /** D-145: show the comment to the client too (never for a failed attempt). */
+      commentForClient?: boolean | null;
+    },
   ) {
     const hasKey = input?.labelKey !== undefined && input?.labelKey !== null;
     const hasCustom = input?.customLabel !== undefined && input?.customLabel !== null;
@@ -1536,6 +1544,7 @@ export class OmsOrdersService {
         normalizedStatus: customText ? CUSTOM_MOVEMENT_STATUS : label.key,
         label: label.ar,
         comment: note,
+        commentForClient: input.commentForClient === true,
         sourceType: 'staff',
         actorId: user.id,
       });
@@ -1554,6 +1563,7 @@ export class OmsOrdersService {
           labelAr: label.ar,
           labelEn: label.en,
           comment: note,
+          commentForClient: Boolean(note) && input.commentForClient === true,
           movementEntryId: entry?.id ?? null,
           actor: { id: user.id, email: user.email ?? null },
         },
@@ -1922,6 +1932,8 @@ export class OmsOrdersService {
       const canAddEntry = MOVEMENT_ENTRY_ALLOWED_STATUSES.has(order.status) && !isReadOnlyRole(user.role);
       return {
         ...withRows,
+        // D-145: "reached the delivery city" names the order's delivery city, whoever added it.
+        events: withDeliveryCity(withRows.events ?? [], { city: order.city, district: order.district }),
         canAddEntry,
         ...(canAddEntry ? { staffLabels: await this.staffLabelsWithAvailability(order) } : {}),
       };
@@ -2387,11 +2399,6 @@ export class OmsOrdersService {
       actorRole !== 'client' && dto.shippingFee != null && !new Prisma.Decimal(dto.shippingFee).equals(previousFee);
     const updated = await withTenantRls(this.prisma, user, async (tx) => {
       const nextPayment = dto.paymentMethod ?? existing.paymentMethod;
-      const nextShipping =
-        dto.shippingFee != null
-          ? new Prisma.Decimal(dto.shippingFee)
-          : (existing.shippingFee ?? new Prisma.Decimal(0));
-
       // M1-07 (D-131): products and quantities. One transaction: the order row is locked, the rule is
       // checked again on fresh facts, the old reservation is released and the new one made. A stock
       // shortage throws (409, product names) and rolls everything back, so nothing changes.
@@ -2419,8 +2426,8 @@ export class OmsOrdersService {
             return sum;
           }, new Prisma.Decimal(0));
 
-      // Subtotal = shipping fee + sum of line totals (always recalculated server-side).
-      const nextSubtotal = linesSum.add(nextShipping);
+      // D-147: subtotal = sum of line totals only (always recalculated server-side); the fee is apart.
+      const nextSubtotal = linesSum;
 
       // COD defaults to merchandise (linesSum) when COD. Shipping remains on subtotal / client billing.
       // M1-07 (D-131.2): unless the COD amount was typed by hand: then it is kept and the admin is warned.
@@ -2452,10 +2459,15 @@ export class OmsOrdersService {
         plannedLines ||
         dto.codAmount !== undefined
       ) {
-        assertOrderPayment(
-          nextPayment,
-          nextPayment === 'COD' ? (nextCod ?? existing.codAmount ?? linesSum) : linesSum,
-        );
+        const payAmount = nextPayment === 'COD' ? (nextCod ?? existing.codAmount ?? linesSum) : linesSum;
+        // D-146: a COD that staff set to 0 by hand (broken product) stays valid on later staff edits
+        // (for example the shipping fee). Clients still never reach 0 (FIN-0013).
+        const staffZeroCod =
+          actorRole !== 'client' &&
+          nextPayment === 'COD' &&
+          new Prisma.Decimal(payAmount ?? 0).isZero() &&
+          (nextCodManual ?? existing.codAmountManual) === true;
+        if (!staffZeroCod) assertOrderPayment(nextPayment, payAmount);
       }
 
       const row = await tx.omsOrder.update({
@@ -4403,7 +4415,7 @@ export class OmsOrdersService {
   /**
    * Manually adjusts the client-facing shipping fee on an OMS order.
    * Can be performed by Admin / Super Admin regardless of order lifecycle status.
-   * Updates shippingFee, subtotal, and creates an auditable order event.
+   * Updates shippingFee (the subtotal stays the products total, D-147) and creates an auditable order event.
    * Carrier shipment records, tracking numbers, and actual costs remain untouched.
    */
   /**
@@ -4526,7 +4538,7 @@ export class OmsOrdersService {
         return sum;
       }, new Prisma.Decimal(0));
 
-      const newSubtotal = linesSum.add(newFee);
+      const newSubtotal = linesSum; // D-147: the subtotal never includes the shipping fee
 
       const closedInvoice = await tx.invoice.findFirst({
         where: {

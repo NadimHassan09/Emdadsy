@@ -1756,3 +1756,124 @@ Rules:
     and after) and the finance audit `finance.settlement.line_amounts_edited` (reason required).
   - Flagged rows of the settlement tables and the "fee not fixed" eligible row are readable in dark
     mode.
+
+## D-144 The return QR scan is one operation: the whole order back into "Returns" in one transaction (FIN-0046, FIN-0050, D-134; owner 2026-12-18)
+
+- **Owner, 2026-12-18:** the scan of a returned parcel must be its own quick-return operation, not a
+  pipeline of the screen actions (create, plan, approve, receive, put away). Staff return whole orders;
+  they choose neither products, nor a receiving dock, nor a location: the default "Returns" location is
+  used. No useless or repeated queries.
+- **Decision:**
+  - `POST /oms/returns/confirm-by-scan` keeps its route and answer. It runs `QuickReturnService`:
+    - It finds the return (by number or id) or the order (by number, id, client reference, tracking
+      number, then the outbound and the carrier AWB) with one query per kind.
+    - It returns every ordered unit not already on an open or completed return.
+    - In ONE transaction it locks the order, checks again, creates the return (or takes the open one),
+      puts every unit into the warehouse's "Returns" location (created if missing, as the order page's
+      "Confirm return receipt" does) with a `return_receive` ledger row, records the events and
+      completes the return and the order with the same COD rule as the order page (FIN-0050):
+      - a whole-order return marks the order, its outbound and its COD returned;
+      - a partial one lowers the COD and puts the order back to its status before the return.
+    - After the commit it sends one live update per record and one admin notification.
+    - Two scans of the same parcel at the same time make one return; the second answers "already
+      received".
+  - A scanned return that was started on the warehouse returns screen (it has a warehouse return
+    document) is still finished through that document.
+  - A whole-order return of a COD order that never got a COD record (a parcel back undelivered) no
+    longer fails: there is no COD to lower, and the order is marked returned. Before, the error was
+    hidden and the return stayed "approved" (5 production returns on 17 Dec).
+  - The warehouse return completion no longer hides a failed OMS completion: it is logged.
+  - A partly returned order, scanned again, receives the rest (it was wrongly called "already
+    returned" and marked returned).
+  - The manual return (products, dock and locations chosen by hand) and its stage buttons are
+    unchanged. The other places that chain screen actions are listed in
+    `docs/engineering/pipeline-anti-pattern.md`.
+
+## D-145 Shipment movement: one card per step, the delivery city named, shared comments, one design (D-127, D-141; owner 2026-12-18)
+- Status: approved
+- Date proposed: 2026-12-18
+- Context: the owner saw the same latest step twice (a catch-up copy marked «مزامنة تعويضية / غير مطبقة»
+  next to the carrier event, both at 09:57), a hand-added «وصلت إلى مدينة التسليم» with no city, and a
+  client section that looked different from the admin one, without the city or the notes.
+- Decision:
+  - **One card per step.** A "not applied" card (catch-up copy, out-of-order repeat) of the same step as
+    another card within 10 minutes is the same event seen twice and is dropped; the kept card takes its
+    location. Applied cards are never dropped (contact attempts can repeat) and the same step far apart
+    in time stays. The «الأحدث» badge is on the newest applied card, and only there, in both portals.
+  - **The delivery city.** Whoever adds «وصلت إلى مدينة التسليم» (staff or the carrier API), the card names
+    the order's delivery city: in the title («وصلت إلى مدينة التسليم: حلب») in both portals, and on the
+    location line (a staff entry: "district, city"; a carrier event keeps its own location for staff).
+    The Add movement form has no city field, so the order's city is used. The client receives only that
+    city (`deliveryCity`), never a carrier location.
+  - **Comments for the client.** The Add movement form has a "Show this comment to the client" box, off
+    by default; the comment reaches the client only when it is ticked (stored in the entry payload, no
+    migration). Comments written before D-145, unticked comments and failed-attempt comments stay staff
+    only (D-127.5). The client copy has carrier names, phone numbers and emails removed.
+  - **One design.** Both portals render the same movement card and section header
+    (`shared/design-system-next/lib/movement-card.tsx`): date and time column, tinted card, step icon,
+    location line, «الأحدث» badge. The client gets no source chip, no «بواسطة», no «مزامنة تعويضية»,
+    «غير مطبقة» or «خارج الترتيب», and never a carrier name (D-141 unchanged).
+
+## D-146 Staff change a COD at any time down to 0; broken units come off the COD or stay out of stock (D-027, D-134, D-142, Q-04, FIN-0013; owner 2026-12-18)
+- Status: approved
+- Date proposed: 2026-12-18
+- Context: D-142 let staff set a delivered order's COD to 0, but only through one button on the order
+  page; the normal COD correction still refused 0 and the OMS edit pop-up had no COD field. The owner
+  wants admins and warehouse staff to change the COD "whenever they want, as long as the order is not
+  settled", 0 included, mostly because some or all units turn out broken. A broken unit must count for
+  neither the COD nor the stock.
+- Decision:
+  - **Change COD** (COD page, order page COD box, a "Change" link next to the order's COD before its
+    COD record exists, and a COD section in the OMS edit pop-up): owner, admins (wh_manager), warehouse
+    staff (wh_operator) and finance. Two ways: type the new COD (0 or more), or enter the **broken units**
+    per product, and the server takes their order-line price off the current COD (never below 0). A
+    reason is required. `POST /cod/records/:id/set-amount` and `POST /cod/orders/:omsOrderId/set-amount`.
+  - With a COD record: one correction of the difference (`cod_adjustments`), the order's COD follows
+    (`codAmountManual`), the order event `cod.amount_set` (kind `set_amount` or `broken_units`, with the
+    units) and the finance audit `finance.cod.adjusted`. Without a COD record: the order's COD changes
+    with the same event and audit. The order status, stock and fees do not change.
+  - Refused when: the COD was paid in a settlement (Settled / Paid out), the record is Returned or
+    Invalidated, the COD is on an Issued settlement (Q-04), the order is cancelled, rejected or
+    returned, the order is not COD, the amount is negative or unchanged, or a broken product is unknown,
+    above its ordered quantity or has no price. A Draft settlement allows it (the line follows on refresh).
+  - A COD that staff set to 0 by hand still gets its COD record (at 0) when the order is delivered, and
+    later staff edits (for example the shipping fee) keep it valid. A 0 that comes from missing prices is
+    still refused (D-027), and clients still never create or type a COD of 0 (FIN-0013).
+  - **Returns with broken units**: staff enter, per product, how many returned units are broken
+    (create-return window "Broken (not to stock)", or "Confirm return receipt" where the remainder of the
+    good quantity is broken). Broken units count as returned (the COD and "order returned" follow the
+    full returned quantity) but are **not added to stock at all**: no bin, no ledger row. The return line
+    keeps `goodQuantity`, `damagedQuantity` and `damagedDisposition = 'broken'`. This replaces the
+    quarantine/scrap choice of D-134 in the forms (the API still accepts quarantine and scrap).
+  - Broken units typed when the return is created are used by every receive path (one click, bulk,
+    order page). The staged warehouse flow (approve → receive → put away) refuses such a return, so
+    broken units can never be put back by it.
+  - D-142's "Set COD to 0" button stays and works as before; the older correction route
+    (`POST /cod/records/:id/adjustments`) keeps its rules.
+
+## D-147 COD and the shipping fee are never added together: the order subtotal is the products only (owner 2026-12-18)
+
+- The order subtotal / total is the products total only (sum of price × qty), which is what the COD
+  defaults to. It used to be "products + shipping fee", so a $15 COD with a $3 fee showed an $18 total
+  on the admin and client order pages, the client dashboard, the Google Sheets export, the public API,
+  the OMS dashboard revenue, the "Total value" filter and the sales report.
+- This holds whoever pays the fee (Emdad pays or the buyer pays). The shipping fee is always shown as
+  its own amount; the waybill shows a fee only when the buyer pays it (owner 2026-12-16).
+- Every write path stores subtotal = products: create, approve with a fee, order edit, Edit shipping
+  fee, the client rate engine and the re-ship fee.
+- Bulk shipping details asks carriers for quotes with the COD only, never the order total.
+- Old data: migration `20270220120000_oms_subtotal_products_only` sets subtotal = products only on
+  the orders stored exactly as "products + fee". Others (no fee, typed subtotal, lines without a
+  price) are left. The COD is never changed.
+- Not changed on purpose: Sila. When the buyer pays the fee on a COD order, Sila only accepts one
+  amount to collect, so Sila is sent COD + Sila's own fee (what the buyer really pays the courier).
+
+## D-148 Client API refusals name every bad field and how to fix it, and are logged without personal data (owner 2026-12-18)
+
+- **Why:** on 2026-12-18 a client's API order was refused with only "Order payload is invalid.". The cause had to be worked out from the response size. It was the recipient phone, and the same refusal had happened 7 times since 4 Dec. Details: `docs/handover/2026-12-18-client-api-refusals.md`.
+- **The error shape is unchanged:** `{ code: 'VALIDATION_ERROR', message, fields }`. The message keeps its old headline and then lists every problem as "field: what to change".
+- **All problems in one reply:** the business checks (ship date, name, country code, phone, address, duplicate SKU, unit price, unknown SKU) are all reported together. Format errors (step 1) now carry a `fields` map too, with the same message list as before.
+- **Request id:** client API errors always carry `requestId`, the id of the request's log line.
+- **Phone refusals** describe the number: digit count, prefix, two numbers joined, wrong country. They never echo the number itself.
+- **Logging:** each refused `/api/v1/` call writes one `api_refusal` log line. It holds the company id, the API key id, the endpoint, the code, the fields with their rules, and the client's `externalOrderId`. Input values are masked, and personal data and secrets are never written.
+- **No validation rule changed.** Wafa Telecom numbers (091/092) are still refused; accepting them is open for the owner.

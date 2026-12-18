@@ -12,6 +12,7 @@ import { codExportContentDisposition } from './cod-export.util';
 import {
   CodRecordsExportDto,
   CreateCodAdjustmentDto,
+  SetCodAmountDto,
   ZeroCodAfterDeliveryDto,
   ListCodRecordsQueryDto,
   SetCodStatusByScanDto,
@@ -135,6 +136,28 @@ export class CodController {
     @Body() dto: UpdateCodStatusDto,
   ) {
     return this.cod.setStatus(id, user, dto.status as CodRecordStatus);
+  }
+
+  /** D-146: set the COD of this record's order (0 allowed) or take broken units off it, with a reason. */
+  @Post('records/:id/set-amount')
+  @FinanceAccess('cod-status')
+  setAmount(
+    @CurrentUser() user: AuthPrincipal,
+    @Param('id', ParseUuidLoosePipe) id: string,
+    @Body() dto: SetCodAmountDto,
+  ) {
+    return this.cod.setAmount(id, user, dto);
+  }
+
+  /** D-146: the same for an order, also before its COD record exists (OMS edit form). */
+  @Post('orders/:omsOrderId/set-amount')
+  @FinanceAccess('cod-status')
+  setOrderAmount(
+    @CurrentUser() user: AuthPrincipal,
+    @Param('omsOrderId', ParseUuidLoosePipe) omsOrderId: string,
+    @Body() dto: SetCodAmountDto,
+  ) {
+    return this.cod.setOrderCodAmount(omsOrderId, user, dto);
   }
 
   /** D-142: a delivered order's product was broken: COD to 0, order stays Delivered (owner, admins, staff). */
