@@ -44,6 +44,9 @@ import { OmsReturnsService } from '../modules/oms-returns/oms-returns.service';
 import { OmsOrdersService } from '../modules/oms/oms-orders.service';
 import { ShippingAutoReturnService } from '../modules/shipping/shipping-auto-return.service';
 
+// The app context starts the backup module; CI cannot write its default folder and backups are not tested here.
+process.env.BACKUP_ENABLED = 'false';
+
 const prisma = new PrismaClient();
 const RUN_TAG = `d146-${randomUUID().slice(0, 8)}`;
 

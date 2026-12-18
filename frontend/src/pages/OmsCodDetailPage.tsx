@@ -89,7 +89,7 @@ export function OmsCodDetailPage() {
 
   // D-146: the order's lines, for the broken-units choice of the COD change.
   const orderLinesQuery = useQuery({
-    queryKey: ['oms-order', detail.data?.omsOrderId, 'cod-edit-lines'],
+    queryKey: ['oms-cod-records', id, 'cod-edit-lines', detail.data?.omsOrderId],
     queryFn: () => OmsApi.getOrder(detail.data!.omsOrderId),
     enabled: correctOpen && !!detail.data?.omsOrderId,
   });
