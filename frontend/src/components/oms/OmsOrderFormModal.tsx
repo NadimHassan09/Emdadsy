@@ -194,10 +194,10 @@ export function OmsOrderFormModal({
   const shipAmount = shippingFee ? Number(shippingFee) || 0 : 0;
 
 
-  /** Subtotal = shipping fee + sum(price × qty) for each line. */
+  /** D-146: Subtotal = sum(price × qty) for each line; the shipping fee is never added. */
   const calculatedSubtotal = useMemo(() => {
     // M1-07: while the products can be edited, the subtotal follows what is on screen.
-    if (mode === 'edit' && initial && !linesLocked) return linesSum + shipAmount;
+    if (mode === 'edit' && initial && !linesLocked) return linesSum;
     if (mode === 'edit' && initial) {
       const existingLinesSum = initial.lines.reduce((sum, l) => {
         if (l.lineTotal != null && l.lineTotal !== '') return sum + Number(l.lineTotal);
@@ -205,10 +205,10 @@ export function OmsOrderFormModal({
         const price = Number(l.unitPrice ?? 0);
         return sum + (Number.isFinite(qty * price) ? qty * price : 0);
       }, 0);
-      return existingLinesSum + shipAmount;
+      return existingLinesSum;
     }
-    return linesSum + shipAmount;
-  }, [mode, initial, linesLocked, linesSum, shipAmount]);
+    return linesSum;
+  }, [mode, initial, linesLocked, linesSum]);
 
   const contactChange = contactChanges(initial ?? {}, {
     recipientName,
@@ -598,7 +598,7 @@ export function OmsOrderFormModal({
               <div className="mb-1 text-xs font-medium text-text-body">{tr('Subtotal', 'المجموع الفرعي')}</div>
               <div className="rounded-lg border border-border bg-surface-sunken px-3 py-2 text-sm text-text-strong">
                 {calculatedSubtotal || 0}
-                <span className="ms-2 text-xs text-text-muted">{tr('(lines + shipping)', '(البنود + الشحن)')}</span>
+                <span className="ms-2 text-xs text-text-muted">{tr('(products only)', '(المنتجات فقط)')}</span>
               </div>
             </div>
           ) : null}

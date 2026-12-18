@@ -1756,3 +1756,19 @@ Rules:
     and after) and the finance audit `finance.settlement.line_amounts_edited` (reason required).
   - Flagged rows of the settlement tables and the "fee not fixed" eligible row are readable in dark
     mode.
+
+- **D-146 (owner 2026-12-18): COD and the shipping fee are never added together.**
+  - The order subtotal / total is the products total only (sum of price × qty), which is what the COD
+    defaults to. It used to be "products + shipping fee", so a $15 COD with a $3 fee showed an $18 total
+    on the admin and client order pages, the client dashboard, the Google Sheets export, the public API,
+    the OMS dashboard revenue, the "Total value" filter and the sales report.
+  - This holds whoever pays the fee (Emdad pays or the buyer pays). The shipping fee is always shown as
+    its own amount; the waybill shows a fee only when the buyer pays it (owner 2026-12-16).
+  - Every write path stores subtotal = products: create, approve with a fee, order edit, Edit shipping
+    fee, the client rate engine and the re-ship fee.
+  - Bulk shipping details asks carriers for quotes with the COD only, never the order total.
+  - Old data: migration `20270218120000_oms_subtotal_products_only` sets subtotal = products only on
+    the orders stored exactly as "products + fee". Others (no fee, typed subtotal, lines without a
+    price) are left. The COD is never changed.
+  - Not changed on purpose: Sila. When the buyer pays the fee on a COD order, Sila only accepts one
+    amount to collect, so Sila is sent COD + Sila's own fee (what the buyer really pays the courier).

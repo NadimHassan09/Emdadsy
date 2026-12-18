@@ -188,7 +188,8 @@ export class OmsReportsRunner {
         client: o.company?.name ?? '',
         subtotal: dec(o.subtotal) || String(subtotal),
         shippingFee: dec(o.shippingFee) || String(shipping),
-        total: String(subtotal + shipping),
+        // D-146: COD/products and the shipping fee are never added together; the total is the products.
+        total: String(subtotal),
         currency: o.currency ?? '',
         paymentMethod: o.paymentMethod ?? '',
         deliveredAt: fmtDateTime(o.deliveredAt ?? o.shippedAt),

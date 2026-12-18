@@ -147,19 +147,20 @@ function linesSum(order: OmsOrderWithRelations): number {
   }, 0);
 }
 
-/** Subtotal = shipping fee + sum of each line total (price × qty). */
+/**
+ * D-146 (owner 2026-12-18): subtotal = the products only (sum of price × qty). The shipping fee is
+ * never added: COD and the shipping fee are different amounts and are shown apart.
+ */
 function computeSubtotal(order: OmsOrderWithRelations): string | null {
-  const ship = order.shippingFee != null ? Number(order.shippingFee) : 0;
   if ((order.lines?.length ?? 0) > 0) {
-    return String(linesSum(order) + ship);
+    return String(linesSum(order));
   }
   if (order.subtotal != null) return order.subtotal.toString();
-  if (order.shippingFee != null) return String(ship);
   return null;
 }
 
 function computeTotal(order: OmsOrderWithRelations): string | null {
-  // Total equals calculated subtotal (already includes shipping).
+  // D-146: the order total is the products total (the shipping fee is its own amount).
   return computeSubtotal(order);
 }
 
