@@ -18,6 +18,8 @@
 import 'reflect-metadata';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
+import * as os from 'node:os';
+import * as path from 'node:path';
 
 import { ForbiddenException, NotFoundException, BadRequestException } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
@@ -38,6 +40,10 @@ import {
 import { AppModule } from '../app.module';
 import { AuthPrincipal } from '../common/auth/current-user.types';
 import { OmsReturnsService } from '../modules/oms-returns/oms-returns.service';
+
+// Same as m1-10: keep BackupStorageService off /var/lib/emdad-wms on non-root CI runners.
+process.env.BACKUP_STORAGE_PATH =
+  process.env.BACKUP_STORAGE_PATH ?? path.join(os.tmpdir(), 'emdad-d144-backups');
 
 const prisma = new PrismaClient();
 const RUN_TAG = `d144-${randomUUID().slice(0, 8)}`;
