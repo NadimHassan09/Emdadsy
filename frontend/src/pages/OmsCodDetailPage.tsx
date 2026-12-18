@@ -20,6 +20,7 @@ import {
   isStaffCodStatus,
   needsAvailableConfirmation,
 } from '../lib/finance-access';
+import { QK } from '../constants/query-keys';
 import { tr, isArabicUi } from '../lib/ui-text';
 import { codEditLinesFromOrder } from '../lib/cod-amount-edit';
 
@@ -313,7 +314,7 @@ export function OmsCodDetailPage() {
           onDone={() => {
             toast.success(tr('COD amount changed.', 'تم تعديل مبلغ التحصيل.'));
             invalidate();
-            void qc.invalidateQueries({ queryKey: ['oms-order', record.omsOrderId] });
+            void qc.invalidateQueries({ queryKey: [...QK.omsOrders, record.omsOrderId] });
           }}
           orderId={record.omsOrderId}
           codRecordId={record.id}

@@ -10,29 +10,44 @@ import { CLIENT_URL, loginAdmin, loginClient } from './helpers/ui';
  */
 
 test.describe('M4 COD lifecycle (browser)', () => {
-  test('FIN-0049 staff correct the COD amount on the COD page; 0 is refused', async ({ page, request }) => {
+  // D-146 (owner 2026-12-18): staff may now set the COD to 0 (an item broken after delivery); below 0 is
+  // still refused and a reason is still required. This replaces the old "0 is refused" check.
+  test('FIN-0049 D-146 staff change the COD amount on the COD page; below 0 is refused, 0 is accepted', async ({ page, request }) => {
     const order = await createDeliveredCodOrder(request, { quantity: 2, unitPrice: 5 });
     await loginAdmin(page);
     await page.goto(`/oms/cod/${order.codRecordId}`);
 
     await expect(page.getByText('Current amount')).toBeVisible();
-    await page.getByRole('button', { name: 'Correct amount' }).click();
+    await page.getByRole('button', { name: 'Change COD' }).click();
     const dialog = page.getByRole('dialog');
-    await expect(dialog.getByText('Correct COD amount')).toBeVisible();
+    await expect(dialog.getByText(/^Change COD/)).toBeVisible();
 
-    await dialog.getByLabel(/New amount/).fill('0');
-    await dialog.getByLabel('Reason').fill('e2e check');
-    await expect(dialog.getByText('The COD amount must be above 0.')).toBeVisible();
-    await expect(dialog.getByRole('button', { name: 'Save correction' })).toBeDisabled();
+    const amount = dialog.getByLabel(/New COD \(USD\), 0 allowed/);
+    const reason = dialog.getByLabel('Reason (required)');
+    const save = dialog.getByRole('button', { name: 'Save COD' });
 
-    await dialog.getByLabel(/New amount/).fill('8');
-    await expect(dialog.getByText(/Adjustment: -2 USD/)).toBeVisible();
-    await dialog.getByRole('button', { name: 'Save correction' }).click();
+    await amount.fill('-1');
+    await reason.fill('e2e check');
+    await expect(dialog.getByText('The COD cannot be below 0.')).toBeVisible();
+    await expect(save).toBeDisabled();
+
+    await amount.fill('8');
+    await expect(dialog.getByText(/new COD: 8/)).toBeVisible();
+    await save.click();
     await expect(dialog).toBeHidden();
-
     await expect(fieldValue(page, 'Current amount')).toContainText('8');
     await expect(fieldValue(page, 'Original amount')).toContainText('10');
     await expect(page.getByRole('cell', { name: 'e2e check' })).toBeVisible();
+
+    await page.getByRole('button', { name: 'Change COD' }).click();
+    await amount.fill('0');
+    await reason.fill('e2e broken after delivery');
+    await expect(save).toBeEnabled();
+    await save.click();
+    await expect(dialog).toBeHidden();
+    await expect(fieldValue(page, 'Current amount')).toContainText('0');
+    await expect(fieldValue(page, 'Original amount')).toContainText('10');
+    await expect(page.getByRole('cell', { name: 'e2e broken after delivery' })).toBeVisible();
   });
 
   test('FIN-0050 FIN-0222 a partial return lowers the COD, keeps Delivered and shows the badge in both portals; the rest marks it returned', async ({ page, request, browser }) => {
