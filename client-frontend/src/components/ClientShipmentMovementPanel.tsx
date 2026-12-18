@@ -6,55 +6,27 @@ import {
   type ClientOmsOrderDetail,
   type ClientShipmentMovementEvent,
 } from '../services/clientOmsOrdersService';
-import { Alert, Button, Card, EmptyState, cn, statusMeta } from '@ds';
+import { Alert, EmptyState } from '@ds';
 import { clientVisibleMovementNotes } from '../lib/client-oms-failed-attempt';
 import { clientMovementTitle, isLabelOnlyMovement } from '../lib/client-movement-label';
 import { isClientArabic } from '../lib/client-ui-language';
-import { MOVEMENT_TONE_CLASSES, movementStyle } from '../../../shared/design-system-next/lib/movement-style';
-
-function formatEventDateTime(isoString: string, isArabic: boolean): { date: string; time: string } {
-  try {
-    const d = new Date(isoString);
-    if (isNaN(d.getTime())) return { date: '—', time: '—' };
-    const date = d.toLocaleDateString(isArabic ? 'ar-SY' : 'en-GB', {
-      year: 'numeric',
-      month: '2-digit',
-      day: '2-digit',
-    });
-    const time = d.toLocaleTimeString(isArabic ? 'ar-SY' : 'en-US', {
-      hour: '2-digit',
-      minute: '2-digit',
-      hour12: true,
-    });
-    return { date, time };
-  } catch {
-    return { date: '—', time: '—' };
-  }
-}
-
-/** Entry colour -> the shared status tones (same tokens the status badges use). */
-const TONE_KEY: Record<string, string> = {
-  success: 'success',
-  info: 'confirmed',
-  error: 'cancelled',
-  warning: 'pending',
-};
-
-function getCardClasses(color?: string): { card: string; dot: string } {
-  const meta = statusMeta[TONE_KEY[color ?? ''] ?? 'draft'] ?? statusMeta.draft;
-  return {
-    card: `${meta.bg} ${meta.border} ${meta.text}`,
-    dot: meta.dot,
-  };
-}
+import {
+  MovementCard,
+  MovementRefreshButton,
+  MovementSectionHeader,
+  latestMovementIndex,
+  movementHeadline,
+} from '../../../shared/design-system-next/lib/movement-card';
 
 type Props = {
   order: ClientOmsOrderDetail;
 };
 
 /**
- * Full carrier shipment movement history for clients.
- * Does NOT show shipping company / provider name.
+ * Shipment movement for clients. D-145 (owner 2026-12-18): the same section and cards as the admin
+ * (shared component), with the date and time of every step, the delivery city on "reached the delivery
+ * city", and a comment staff chose to share. Never a carrier name, a staff name, a raw carrier text or
+ * location, or an admin-only chip.
  */
 export function ClientShipmentMovementPanel({ order }: Props): ReactElement {
   const isArabic = isClientArabic();
@@ -67,6 +39,7 @@ export function ClientShipmentMovementPanel({ order }: Props): ReactElement {
   });
 
   const events = data?.events || [];
+  const latestIndex = latestMovementIndex(events);
   const errorMessage = data?.error;
   const infoMessage = data?.message;
   // M1-01b (D-127): the headline is the latest EMDAD label in the portal language, never carrier wording.
@@ -77,22 +50,16 @@ export function ClientShipmentMovementPanel({ order }: Props): ReactElement {
     Boolean(data?.cancellationUnconfirmed) || data?.lookupState === 'not_found';
 
   return (
-    <Card padding="none">
-      <Card.Header className="items-center">
-        <Card.Title>{isArabic ? 'حركة الشحنة' : 'Shipment movement'}</Card.Title>
-        <Button
-          variant="ghost"
-          size="sm"
-          onClick={() => void refetch()}
-          disabled={isFetching}
-          title={isArabic ? 'تحديث حركة الشحنة' : 'Refresh shipment movement'}
-          startIcon={<i className={cn('fa-solid fa-rotate text-xs', isFetching && 'fa-spin')} aria-hidden="true" />}
-        >
-          {isArabic ? 'تحديث' : 'Refresh'}
-        </Button>
-      </Card.Header>
+    <section
+      aria-label={isArabic ? 'حركة الشحنة' : 'Shipment Movement'}
+      className="overflow-hidden rounded-xl border border-border-subtle bg-surface-card shadow-sm"
+    >
+      <MovementSectionHeader
+        isArabic={isArabic}
+        actions={<MovementRefreshButton isArabic={isArabic} busy={isFetching} onClick={() => void refetch()} />}
+      />
 
-      <Card.Body className="space-y-4 px-4 py-4 sm:px-5">
+      <div className="space-y-4 p-4 sm:p-5">
         {statusLabel ? (
           <p className="text-sm font-medium text-text-strong">{statusLabel}</p>
         ) : null}
@@ -157,52 +124,38 @@ export function ClientShipmentMovementPanel({ order }: Props): ReactElement {
         ) : null}
 
         {events.length > 0 ? (
-          <ol className="relative m-0 list-none space-y-3 border-s border-border-subtle p-0 ps-4">
+          <div className="space-y-3">
             {events.map((event: ClientShipmentMovementEvent, idx: number) => {
-              // Owner 2026-12-16: the same colour and icon as the admin card of the same step.
-              const look = movementStyle(event.styleKey);
-              const tone = MOVEMENT_TONE_CLASSES[look.tone];
-              const tones = event.styleKey ? { card: tone.card, dot: tone.dot } : getCardClasses(event.color);
-              const { date, time } = formatEventDateTime(event.timestamp, isArabic);
+              const labelOnly = isLabelOnlyMovement(event);
+              // D-145: a labelled entry shows the delivery city only (never a carrier location);
+              // an old-shape entry keeps its scrubbed location as before.
+              const city = labelOnly ? event.deliveryCity : null;
+              const note = clientVisibleMovementNotes(event);
+              const comment = labelOnly ? event.comment?.trim() || null : null;
               return (
-                <li key={`${event.timestamp}-${idx}`} className="relative">
-                  <span
-                    className={cn('absolute -start-5 top-3 h-2.5 w-2.5 rounded-full ring-4 ring-surface-card', tones.dot)}
-                    aria-hidden="true"
-                  />
-                  <div className={cn('rounded-lg border px-3 py-2.5', tones.card)}>
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div className="flex min-w-0 items-center gap-2">
-                        <span
-                          className={cn('flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs', tone.icon)}
-                          data-testid="client-movement-icon"
-                          aria-hidden="true"
-                        >
-                          <i className={cn('fa-solid', look.icon)} />
-                        </span>
-                        <span className="text-sm font-semibold" data-testid="client-movement-label">
-                          {clientMovementTitle(event, isArabic)}
-                        </span>
-                      </div>
-                      <span className="text-xs tabular-nums text-text-muted">
-                        {date} · {time}
-                      </span>
-                    </div>
-                    {!isLabelOnlyMovement(event) && event.location ? (
-                      <p className="mt-1 text-xs opacity-80">{event.location}</p>
-                    ) : null}
-                    {clientVisibleMovementNotes(event) ? (
-                      <p className="mt-1 whitespace-pre-wrap text-xs opacity-80">
-                        {clientVisibleMovementNotes(event)}
-                      </p>
-                    ) : null}
-                  </div>
-                </li>
+                <MovementCard
+                  key={`${event.timestamp}-${idx}`}
+                  testIdPrefix="client-movement"
+                  timestamp={event.timestamp}
+                  isArabic={isArabic}
+                  styleKey={event.styleKey}
+                  color={event.color}
+                  title={movementHeadline(clientMovementTitle(event, isArabic), city)}
+                  latest={idx === latestIndex}
+                  location={city || (!labelOnly ? event.location : null)}
+                >
+                  {comment ? (
+                    <p className="whitespace-pre-wrap text-xs leading-relaxed" data-testid="client-movement-comment">
+                      {comment}
+                    </p>
+                  ) : null}
+                  {note ? <p className="whitespace-pre-wrap text-xs opacity-85 leading-relaxed">{note}</p> : null}
+                </MovementCard>
               );
             })}
-          </ol>
+          </div>
         ) : null}
-      </Card.Body>
-    </Card>
+      </div>
+    </section>
   );
 }
