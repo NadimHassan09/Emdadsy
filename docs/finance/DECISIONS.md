@@ -1757,6 +1757,38 @@ Rules:
   - Flagged rows of the settlement tables and the "fee not fixed" eligible row are readable in dark
     mode.
 
+## D-144 The return QR scan is one operation: the whole order back into "Returns" in one transaction (FIN-0046, FIN-0050, D-134; owner 2026-12-18)
+
+- **Owner, 2026-12-18:** the scan of a returned parcel must be its own quick-return operation, not a
+  pipeline of the screen actions (create, plan, approve, receive, put away). Staff return whole orders;
+  they choose neither products, nor a receiving dock, nor a location: the default "Returns" location is
+  used. No useless or repeated queries.
+- **Decision:**
+  - `POST /oms/returns/confirm-by-scan` keeps its route and answer. It runs `QuickReturnService`:
+    - It finds the return (by number or id) or the order (by number, id, client reference, tracking
+      number, then the outbound and the carrier AWB) with one query per kind.
+    - It returns every ordered unit not already on an open or completed return.
+    - In ONE transaction it locks the order, checks again, creates the return (or takes the open one),
+      puts every unit into the warehouse's "Returns" location (created if missing, as the order page's
+      "Confirm return receipt" does) with a `return_receive` ledger row, records the events and
+      completes the return and the order with the same COD rule as the order page (FIN-0050):
+      - a whole-order return marks the order, its outbound and its COD returned;
+      - a partial one lowers the COD and puts the order back to its status before the return.
+    - After the commit it sends one live update per record and one admin notification.
+    - Two scans of the same parcel at the same time make one return; the second answers "already
+      received".
+  - A scanned return that was started on the warehouse returns screen (it has a warehouse return
+    document) is still finished through that document.
+  - A whole-order return of a COD order that never got a COD record (a parcel back undelivered) no
+    longer fails: there is no COD to lower, and the order is marked returned. Before, the error was
+    hidden and the return stayed "approved" (5 production returns on 17 Dec).
+  - The warehouse return completion no longer hides a failed OMS completion: it is logged.
+  - A partly returned order, scanned again, receives the rest (it was wrongly called "already
+    returned" and marked returned).
+  - The manual return (products, dock and locations chosen by hand) and its stage buttons are
+    unchanged. The other places that chain screen actions are listed in
+    `docs/engineering/pipeline-anti-pattern.md`.
+
 ## D-145 Shipment movement: one card per step, the delivery city named, shared comments, one design (D-127, D-141; owner 2026-12-18)
 - Status: approved
 - Date proposed: 2026-12-18
