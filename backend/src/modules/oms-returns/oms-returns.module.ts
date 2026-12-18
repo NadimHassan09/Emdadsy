@@ -7,6 +7,7 @@ import { ReturnsModule } from '../returns/returns.module';
 import { ShippingModule } from '../shipping/shipping.module';
 import { OmsReturnsController } from './oms-returns.controller';
 import { OmsReturnsService } from './oms-returns.service';
+import { QuickReturnService } from './quick-return.service';
 
 @Module({
   imports: [
@@ -17,7 +18,7 @@ import { OmsReturnsService } from './oms-returns.service';
     forwardRef(() => ShippingModule),
   ],
   controllers: [OmsReturnsController],
-  providers: [OmsReturnsService],
-  exports: [OmsReturnsService],
+  providers: [OmsReturnsService, QuickReturnService],
+  exports: [OmsReturnsService, QuickReturnService],
 })
 export class OmsReturnsModule {}
