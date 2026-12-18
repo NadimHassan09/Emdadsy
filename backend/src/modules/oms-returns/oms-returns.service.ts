@@ -25,6 +25,7 @@ import { AuthPrincipal } from '../../common/auth/current-user.types';
 import { readCompanyIdCatalogFilter } from '../../common/auth/company-read-scope';
 import { CompanyAccessService } from '../../common/company-access/company-access.service';
 import { InvalidStateException } from '../../common/errors/domain-exceptions';
+import { isDiscreteProductUom } from '../../common/utils/discrete-uom-quantity';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { withTenantRls } from '../../common/prisma/tenant-rls';
 import { StockHelpers } from '../inventory/stock.helpers';
@@ -37,6 +38,7 @@ import {
 } from '../notifications/notifications.service';
 import { ReturnsService } from '../returns/returns.service';
 import { ShippingService } from '../shipping/shipping.service';
+import { ShippingAutoReturnService } from '../shipping/shipping-auto-return.service';
 import { carrierUnlinkPatch } from '../shipping/shipping-lifecycle.util';
 import {
   ApproveOmsReturnDto,
@@ -326,7 +328,15 @@ export class OmsReturnsService {
     private readonly shipping: ShippingService,
     @Optional()
     private readonly notifications?: NotificationsService,
+    @Optional()
+    @Inject(forwardRef(() => ShippingAutoReturnService))
+    private readonly autoReturn?: ShippingAutoReturnService,
   ) {}
+
+  /** D-146: true when the return carries broken units typed at creation (kept out of stock). */
+  private hasStoredBrokenUnits(lines: Array<{ damagedQuantity?: Prisma.Decimal | null; damagedDisposition?: string | null }>): boolean {
+    return lines.some((l) => l.damagedDisposition === 'broken' && l.damagedQuantity != null && l.damagedQuantity.gt(0));
+  }
 
   private async notifyAdminOrderReturned(omsOrderId: string): Promise<void> {
     if (!this.notifications) return;
@@ -561,7 +571,7 @@ export class OmsReturnsService {
     const productIds = Array.from(new Set(dto.lines.map((l) => l.productId)));
     const products = await this.prisma.product.findMany({
       where: { id: { in: productIds } },
-      select: { id: true, companyId: true, trackingType: true, sku: true },
+      select: { id: true, companyId: true, trackingType: true, sku: true, uom: true },
     });
     if (products.length !== productIds.length) {
       throw new NotFoundException('One or more products not found.');
@@ -577,7 +587,9 @@ export class OmsReturnsService {
       quantity: number;
       unitPrice?: number;
       lotId: string | null;
+      brokenQuantity: number;
     }> = [];
+    const isClientActor = user.role === 'client_admin' || user.role === 'client_staff';
 
     // Transactional remaining-qty guard: sum active prior return lines per product.
     const priorReturned = await this.sumActiveReturnedQtyByProduct(order.id);
@@ -615,11 +627,25 @@ export class OmsReturnsService {
             `(ordered ${orderLine.requestedQuantity.toString()}, already returned ${already.toString()}, available ${available.toString()}).`,
         );
       }
+      // D-146: broken units are for warehouse staff to record, never more than the returned quantity.
+      const broken = Number(line.brokenQuantity ?? 0);
+      if (broken > 0 && isClientActor) {
+        throw new ForbiddenException('Only warehouse staff can record broken units.');
+      }
+      if (broken > line.quantity) {
+        throw new BadRequestException(
+          `Broken units for ${p.sku} (${broken}) are more than the returned quantity (${line.quantity}). / عدد الوحدات التالفة أكبر من كمية الإرجاع.`,
+        );
+      }
+      if (broken > 0 && isDiscreteProductUom(p.uom as never) && !Number.isInteger(broken)) {
+        throw new BadRequestException(`Broken units for ${p.sku} must be a whole number.`);
+      }
       resolvedLines.push({
         productId: line.productId,
         quantity: line.quantity,
         unitPrice: line.unitPrice,
         lotId,
+        brokenQuantity: broken,
       });
     }
 
@@ -651,6 +677,9 @@ export class OmsReturnsService {
                 lineTotal: lineTotal ?? undefined,
                 lotId: l.lotId,
                 lineNumber: idx + 1,
+                ...(l.brokenQuantity > 0
+                  ? { damagedQuantity: new Prisma.Decimal(l.brokenQuantity), damagedDisposition: 'broken' }
+                  : {}),
               };
             }),
           },
@@ -1258,6 +1287,13 @@ export class OmsReturnsService {
     });
     if (!omsReturn || omsReturn.status !== OmsReturnStatus.requested) return;
 
+    // D-146: a return with broken units is received in one step that restocks only the good units.
+    if (this.hasStoredBrokenUnits(omsReturn.lines) && this.autoReturn) {
+      const res = await this.autoReturn.confirmWarehouseReturnReceipt(user, returnId);
+      if (!res.success) throw new InvalidStateException(res.message ?? 'The return could not be received.');
+      return;
+    }
+
     const isCovered = await this.isOrderFullyReturnedByCompletedReturns(omsReturn.omsOrderId);
     if (isCovered) {
       await withTenantRls(this.prisma, user, async (tx) => {
@@ -1395,6 +1431,12 @@ export class OmsReturnsService {
     }
 
     assertOmsReturnAdminStageAction(existing.status, 'approve');
+    // D-146: the staged warehouse flow would put every unit back; broken units must stay out of stock.
+    if (this.hasStoredBrokenUnits(existing.lines)) {
+      throw new InvalidStateException(
+        'This return has broken units. Receive it with "Confirm return" so only the good units go back to stock. / هذا المرتجع يحتوي وحدات تالفة. استلمه بزر "تأكيد المرتجع" ليُعاد الجيد فقط إلى المخزون.',
+      );
+    }
 
     let plan = parseInboundExecutionPlan(existing.executionPlan);
     let warehouseId = dto.warehouseId ?? plan?.warehouseId;

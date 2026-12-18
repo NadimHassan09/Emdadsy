@@ -28,7 +28,16 @@ import { withTenantRls } from '../../common/prisma/tenant-rls';
 import { assertCodMayBeCorrected, assertCodMayLeaveAvailable } from '../settlements/settlement-cod';
 import { resolveBranding } from '../../pdf/branding';
 import { PdfService } from '../../pdf/pdf.service';
-import { COD_ADJUSTMENT_REASON_MESSAGE, CreateCodAdjustmentDto, ZeroCodAfterDeliveryDto } from './dto/cod.dto';
+import { COD_ADJUSTMENT_REASON_MESSAGE, CreateCodAdjustmentDto, SetCodAmountDto, ZeroCodAfterDeliveryDto } from './dto/cod.dto';
+import {
+  brokenUnitsDeduction,
+  canEditCodAmount,
+  codRecordAmountBlock,
+  COD_EDIT_CLOSED_ORDER_STATUSES,
+  COD_EDIT_FORBIDDEN_MESSAGE,
+  COD_SET_REASON_MESSAGE,
+  resolveNewCodAmount,
+} from './cod-set-amount.rule';
 import { canZeroCodAfterDelivery, codZeroAfterDeliveryBlock, COD_ZERO_REASON_MESSAGE } from './cod-zero-after-delivery.rule';
 import {
   CodLockedError,
@@ -469,7 +478,10 @@ export class CodRecordsService {
 
     // Prefer stored COD (merchandise). Do not fall back to order.subtotal (includes shipping fee / billing).
     const amount = order.codAmount ?? new Prisma.Decimal(0);
-    if (amount.lte(0)) {
+    // D-146: a COD that staff set to 0 by hand (broken product) still gets its record, at 0, so the
+    // order settles like any delivered order. A 0 from missing prices is still refused (D-027).
+    const staffZero = amount.isZero() && order.codAmountManual === true;
+    if (amount.lte(0) && !staffZero) {
       return fail('The COD amount is 0, so no COD record was created. Correct the item prices first.');
     }
 
@@ -1046,6 +1058,131 @@ export class CodRecordsService {
       status: updated!.status,
     });
     return serialize(updated!);
+  }
+
+  /** D-146: set the COD of the order behind this COD record (see `setOrderCodAmount`). */
+  async setAmount(id: string, user: AuthPrincipal, dto: SetCodAmountDto) {
+    const rec = await this.prisma.codRecord.findUnique({ where: { id }, select: { omsOrderId: true, companyId: true } });
+    if (!rec) throw new NotFoundException('COD record not found.');
+    this.companyAccess.validateResourceOwnership(user, rec);
+    return this.setOrderCodAmount(rec.omsOrderId, user, dto);
+  }
+
+  /**
+   * D-146 (owner 2026-12-18): owner, admins, warehouse staff and finance change an order's COD at any
+   * time, down to 0, with a reason; or take broken units off it at their order-line price. The order's
+   * status, stock and fees do not change.
+   * - With a COD record: an audited correction of the difference (as D-142), refused when the COD was
+   *   paid in a settlement (Settled / Paid out), is closed, or sits on an Issued settlement (Q-04). On a
+   *   Draft settlement it is allowed and the draft line follows on refresh (FIN-0104).
+   * - Before the COD record exists: the order's COD amount changes (typed by hand), audited the same way.
+   */
+  async setOrderCodAmount(omsOrderId: string, user: AuthPrincipal, dto: SetCodAmountDto) {
+    if (!canEditCodAmount(user.role)) throw new ForbiddenException(COD_EDIT_FORBIDDEN_MESSAGE);
+    const reason = dto.reason?.trim() ?? '';
+    if (reason.length < 3) throw new BadRequestException(COD_SET_REASON_MESSAGE);
+    const head = await this.prisma.omsOrder.findUnique({
+      where: { id: omsOrderId },
+      select: { id: true, companyId: true },
+    });
+    if (!head) throw new NotFoundException('OMS order not found.');
+    this.companyAccess.validateResourceOwnership(user, head);
+    const broken = (dto.brokenUnits ?? []).filter((b) => Number(b.quantity) > 0);
+
+    const result = await withTenantRls(this.prisma, user, async (tx) => {
+      // Lock the order row so two saves cannot both apply their difference.
+      await tx.$queryRaw`SELECT id FROM oms_orders WHERE id = ${omsOrderId}::uuid FOR UPDATE`;
+      const order = await tx.omsOrder.findUnique({
+        where: { id: omsOrderId },
+        select: {
+          id: true,
+          companyId: true,
+          status: true,
+          paymentMethod: true,
+          codAmount: true,
+          lines: { select: { productId: true, requestedQuantity: true, unitPrice: true } },
+        },
+      });
+      if (!order) throw new NotFoundException('OMS order not found.');
+      if (order.paymentMethod !== 'COD') {
+        throw new InvalidStateException('Only a COD order has a COD amount. / فقط طلب الدفع عند الاستلام له مبلغ تحصيل.');
+      }
+      if (COD_EDIT_CLOSED_ORDER_STATUSES.includes(String(order.status))) {
+        throw new InvalidStateException(
+          `The COD can no longer be changed: the order is ${order.status}. / لا يمكن تعديل المبلغ: حالة الطلب ${order.status}.`,
+        );
+      }
+      const record = await tx.codRecord.findUnique({ where: { omsOrderId }, include: INCLUDE });
+      let current: Prisma.Decimal;
+      if (record) {
+        const block = codRecordAmountBlock(record.status);
+        if (block) throw new InvalidStateException(block);
+        const sums = await tx.codAdjustment.aggregate({ where: { codRecordId: record.id }, _sum: { amount: true } });
+        current = record.originalAmount.plus(sums._sum.amount ?? 0);
+      } else {
+        current = order.codAmount ?? new Prisma.Decimal(0);
+      }
+      const deduction = broken.length ? brokenUnitsDeduction(order.lines, broken) : null;
+      const next = resolveNewCodAmount({ current, typed: broken.length ? null : dto.amount, brokenDeduction: deduction });
+      const diff = next.sub(current);
+      const kind = broken.length ? 'broken_units' : 'set_amount';
+      const payload = {
+        previousAmount: current.toString(),
+        newAmount: next.toString(),
+        kind,
+        reason,
+        ...(broken.length ? { brokenUnits: broken.map((b) => ({ productId: b.productId, quantity: b.quantity })) } : {}),
+      };
+
+      if (record) {
+        // Q-04: not while the COD is on an Issued settlement (a correction line is used there).
+        await assertCodMayBeCorrected(tx, record.id);
+        await tx.codAdjustment.create({ data: { codRecordId: record.id, amount: diff, reason, createdBy: user.id } });
+      }
+      await tx.omsOrder.update({
+        where: { id: omsOrderId },
+        data: { codAmount: next, codAmountManual: true },
+      });
+      await this.recordEvent(tx, {
+        omsOrderId,
+        companyId: order.companyId,
+        eventType: 'cod.amount_set',
+        createdBy: user.id,
+        payload,
+      });
+      const after = record ? await tx.codRecord.findUnique({ where: { id: record.id }, include: INCLUDE }) : null;
+      // FIN-0006: saved with the change or not at all.
+      await recordFinanceAudit(tx, user, {
+        action: FINANCE_AUDIT_ACTIONS.COD_ADJUSTED,
+        resourceType: record ? 'cod_record' : 'oms_order',
+        resourceId: record ? record.id : omsOrderId,
+        companyId: order.companyId,
+        reason,
+        before: { currentAmount: current.toString(), orderCodAmount: order.codAmount?.toString() ?? null },
+        after: {
+          currentAmount: next.toString(),
+          orderCodAmount: next.toString(),
+          adjustment: diff.toString(),
+          kind,
+          ...(broken.length ? { brokenUnits: payload.brokenUnits } : {}),
+        },
+      });
+      return { companyId: order.companyId, record: after, orderCodAmount: next.toString(), previousAmount: current.toString() };
+    });
+
+    if (result.record) {
+      this.realtime.emitCodUpdated(result.companyId, {
+        orderId: omsOrderId,
+        codRecordId: result.record.id,
+        status: result.record.status,
+      });
+    }
+    return {
+      omsOrderId,
+      previousAmount: result.previousAmount,
+      codAmount: result.orderCodAmount,
+      codRecord: result.record ? serialize(result.record) : null,
+    };
   }
 
   /**

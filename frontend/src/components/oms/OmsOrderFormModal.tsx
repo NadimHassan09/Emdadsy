@@ -3,7 +3,7 @@ import { FormEvent, useEffect, useMemo, useState } from 'react';
 
 import { CompaniesApi } from '../../api/companies';
 import type { CreateOmsOrderInput, OmsOrderDetail, OmsPaymentMethod, OmsStockInstruction } from '../../api/oms';
-import { OmsApi } from '../../api/oms';
+import { CodApi, OmsApi } from '../../api/oms';
 import type { Product } from '../../api/products';
 import { ProductsApi } from '../../api/products';
 import { useAuth } from '../../auth/AuthContext';
@@ -42,6 +42,15 @@ import {
 } from '../../../../shared/lib/recipient-contact';
 import { streetForCreate, streetForUpdate } from '../../../../shared/lib/order-street';
 import { tr } from '../../lib/ui-text';
+import { canEditCodAmount } from '../../lib/finance-access';
+import {
+  codEditLinesFromOrder,
+  codEditPayload,
+  codEditProblem,
+  emptyCodEditDraft,
+  type CodEditDraft,
+} from '../../lib/cod-amount-edit';
+import { CodAmountFields } from './CodAmountEditor';
 import { addressAreaChanged } from '../../lib/address-area';
 
 type LineDraft = { productId: string; requestedQuantity: string; unitPrice: string };
@@ -90,6 +99,12 @@ export function OmsOrderFormModal({
   // Owner 2026-12-11: after saving a product change on a picked order, the stock moves stay on screen.
   const [savedMoves, setSavedMoves] = useState<OmsStockInstruction[] | null>(null);
   const [savedOrder, setSavedOrder] = useState<OmsOrderDetail | null>(null);
+  // D-146 (owner 2026-12-18): staff change the COD here (0 allowed, or broken units taken off), with a
+  // reason. Null = the COD is not being changed.
+  const [codDraft, setCodDraft] = useState<CodEditDraft | null>(null);
+  const canChangeCod = mode === 'edit' && !!initial && canEditCodAmount(user?.role, initial, null);
+  const codCurrent = Number(initial?.codAmount ?? 0);
+  const codLines = useMemo(() => codEditLinesFromOrder(initial), [initial]);
 
   const companies = useQuery({
     queryKey: QK.companies,
@@ -111,6 +126,7 @@ export function OmsOrderFormModal({
     if (!open) return;
     setSavedMoves(null);
     setSavedOrder(null);
+    setCodDraft(null);
   }, [open]);
 
   useEffect(() => {
@@ -359,8 +375,9 @@ export function OmsOrderFormModal({
         }));
         if (key(parsed) !== key(before)) lineChange = { lines: parsed };
       }
-      // Owner 2026-12-12: no COD field in the edit form; the COD follows the product prices.
-      return OmsApi.update(initial.id, {
+      // Owner 2026-12-12: the COD follows the product prices; D-146 (2026-12-18): staff may also change
+      // it below (saved after the order, so a product change cannot overwrite it).
+      const updated = await OmsApi.update(initial.id, {
         recipientName: recipientName.trim() || undefined,
         recipientPhone: recipientPhone.e164 || undefined,
         city,
@@ -383,6 +400,21 @@ export function OmsOrderFormModal({
         }),
         ...lineChange,
       });
+      if (!codDraft) return updated;
+      try {
+        await CodApi.setOrderAmount(initial.id, codEditPayload(codLines, codDraft));
+      } catch (err) {
+        throw new Error(
+          tr('The order was saved, but the COD was not changed: ', 'تم حفظ الطلب، لكن لم يُعدَّل مبلغ التحصيل: ') +
+            (err as Error).message,
+        );
+      }
+      const fresh = await OmsApi.getOrder(initial.id);
+      return {
+        ...fresh,
+        stockInstructions: (updated as { stockInstructions?: OmsStockInstruction[] }).stockInstructions,
+        codKeptManual: (updated as { codKeptManual?: boolean }).codKeptManual,
+      } as OmsOrderDetail;
     },
     onSuccess: (order) => {
       toast.success(mode === 'create' ? tr('OMS order created.', 'تم إنشاء طلب OMS.') : tr('OMS order updated.', 'تم تحديث طلب OMS.'));
@@ -406,6 +438,14 @@ export function OmsOrderFormModal({
   const onSubmit = (e: FormEvent) => {
     e.preventDefault();
     setContactSubmitted(true);
+    // D-146: a COD change must be complete (amount or broken units, and the reason) before saving.
+    if (codDraft) {
+      const codProblem = codEditProblem(codCurrent, codLines, codDraft);
+      if (codProblem) {
+        toast.error(codProblem);
+        return;
+      }
+    }
     if (!recipientName.trim()) {
       toast.error(tr('Recipient name is required.', 'اسم المستلم مطلوب.'));
       return;
@@ -627,6 +667,49 @@ export function OmsOrderFormModal({
               `الدفع عند الاستلام: ${linesSum || 0} (إجمالي المنتجات). لتغيير المبلغ غيّر أسعار المنتجات.`,
             )}
           </p>
+        ) : null}
+
+        {canChangeCod && initial ? (
+          <div className="space-y-2 rounded-lg border border-border-subtle p-3" data-testid="oms-edit-cod">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="text-sm">
+                <span className="font-medium text-text-strong">{tr('COD amount', 'مبلغ الدفع عند الاستلام')}: </span>
+                {codCurrent.toFixed(2)} {initial.currency ?? 'USD'}
+              </div>
+              <Button
+                type="button"
+                size="sm"
+                variant="secondary"
+                onClick={() => setCodDraft(codDraft ? null : emptyCodEditDraft())}
+                data-testid="oms-edit-cod-toggle"
+              >
+                {codDraft ? tr('Keep the COD', 'إبقاء المبلغ') : tr('Change COD', 'تعديل مبلغ التحصيل')}
+              </Button>
+            </div>
+            {codDraft ? (
+              <>
+                <CodAmountFields
+                  current={codCurrent}
+                  currency={initial.currency ?? 'USD'}
+                  lines={codLines}
+                  draft={codDraft}
+                  onChange={setCodDraft}
+                  idPrefix="oms-edit-cod"
+                />
+                <p className="text-xs text-text-muted">
+                  {tr(
+                    'Saved with the order, with your name and the reason. Not possible once the COD is on an issued or paid settlement. If a carrier already has the shipment, it may still collect the old amount.',
+                    'يُحفظ مع الطلب باسمك ومع السبب. غير ممكن بعد إدراج التحصيل في تسوية صادرة أو مدفوعة. إن كانت الشحنة لدى شركة شحن فقد تحصّل المبلغ القديم.',
+                  )}
+                </p>
+                {codEditProblem(codCurrent, codLines, codDraft) ? (
+                  <p className="text-xs text-status-error-fg" data-testid="oms-edit-cod-problem">
+                    {codEditProblem(codCurrent, codLines, codDraft)}
+                  </p>
+                ) : null}
+              </>
+            ) : null}
+          </div>
         ) : null}
 
         {mode === 'create' || !linesLocked ? (

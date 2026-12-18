@@ -43,9 +43,11 @@ import { setReturnStockStatusInTx } from '../returns/return-stock-status';
 import {
   RECEIPT_REMAINDER_MOVEMENTS,
   REMAINDER_DISPOSITION,
+  isStockedRemainder,
   planReturnReceipt,
+  storedBrokenReceipt,
   type ReceiptLineInput,
-  type ReceiptRemainderChoice,
+  type StockedRemainderChoice,
 } from './return-receipt-plan';
 
 /** M1-05 (D-134): the quarantine bin of damaged returned units, and the default scrap bin name. */
@@ -550,6 +552,10 @@ export class ShippingAutoReturnService {
       return { success: false, message: 'Linked OMS order not found.' };
     }
 
+    // D-146: without a form, broken units typed when the return was created stay out of stock.
+    const effectiveReceipt =
+      receipt?.length || receivedLines?.length ? receipt : storedBrokenReceipt(omsReturn.lines) ?? undefined;
+
     // M1-05 (D-134): validated before anything is written, so a refused form changes nothing.
     const plan = planReturnReceipt(
       omsReturn.lines.map((l) => ({
@@ -559,9 +565,9 @@ export class ShippingAutoReturnService {
         quantity: l.quantity,
         uom: l.product?.uom ?? null,
       })),
-      receivedLines?.length ? undefined : receipt,
+      receivedLines?.length ? undefined : effectiveReceipt,
     );
-    const usesForm = !receivedLines?.length && !!receipt?.length;
+    const usesForm = !receivedLines?.length && !!effectiveReceipt?.length;
 
     // Resolve warehouse ID
     let warehouseId: string | null = null;
@@ -637,9 +643,10 @@ export class ShippingAutoReturnService {
 
     // M1-05 (D-134): where each damaged remainder goes, resolved (and checked against the disposition
     // policy) before the transaction, like the Returns location above.
-    const remainders = plan.filter((p) => p.remainderDisposition && p.remainder.gt(0));
-    const remainderLocation = new Map<ReceiptRemainderChoice, string>();
-    for (const choice of new Set(remainders.map((r) => r.remainderDisposition!))) {
+    // D-146: broken units are only recorded on the line (no bin, no ledger row).
+    const remainders = plan.filter((p) => isStockedRemainder(p.remainderDisposition) && p.remainder.gt(0));
+    const remainderLocation = new Map<StockedRemainderChoice, string>();
+    for (const choice of new Set(remainders.map((r) => r.remainderDisposition as StockedRemainderChoice))) {
       remainderLocation.set(choice, await this.resolveRemainderLocation(warehouseId, choice));
     }
 
@@ -682,8 +689,9 @@ export class ShippingAutoReturnService {
       // expected quantity. Nothing is dropped.
       for (let i = 0; i < remainders.length; i++) {
         const r = remainders[i];
-        const disposition = REMAINDER_DISPOSITION[r.remainderDisposition!];
-        const locationId = remainderLocation.get(r.remainderDisposition!)!;
+        const choice = r.remainderDisposition as StockedRemainderChoice;
+        const disposition = REMAINDER_DISPOSITION[choice];
+        const locationId = remainderLocation.get(choice)!;
         await this.stockHelpers.upsertPositiveWithMeta(tx, {
           companyId: order.companyId,
           productId: r.productId,
@@ -848,7 +856,7 @@ export class ShippingAutoReturnService {
    * quarantine bin (kept apart from the Returns bin of the good units). Scrap: any active scrap bin.
    * Created once when missing, like the Returns bin.
    */
-  private async resolveRemainderLocation(warehouseId: string, choice: ReceiptRemainderChoice): Promise<string> {
+  private async resolveRemainderLocation(warehouseId: string, choice: StockedRemainderChoice): Promise<string> {
     const disposition = REMAINDER_DISPOSITION[choice];
     const name = choice === 'quarantine' ? DAMAGED_RETURNS_LOCATION : SCRAP_LOCATION;
     const type = choice === 'quarantine' ? 'quarantine' : 'scrap';

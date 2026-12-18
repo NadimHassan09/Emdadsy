@@ -2452,10 +2452,15 @@ export class OmsOrdersService {
         plannedLines ||
         dto.codAmount !== undefined
       ) {
-        assertOrderPayment(
-          nextPayment,
-          nextPayment === 'COD' ? (nextCod ?? existing.codAmount ?? linesSum) : linesSum,
-        );
+        const payAmount = nextPayment === 'COD' ? (nextCod ?? existing.codAmount ?? linesSum) : linesSum;
+        // D-146: a COD that staff set to 0 by hand (broken product) stays valid on later staff edits
+        // (for example the shipping fee). Clients still never reach 0 (FIN-0013).
+        const staffZeroCod =
+          actorRole !== 'client' &&
+          nextPayment === 'COD' &&
+          new Prisma.Decimal(payAmount ?? 0).isZero() &&
+          (nextCodManual ?? existing.codAmountManual) === true;
+        if (!staffZeroCod) assertOrderPayment(nextPayment, payAmount);
       }
 
       const row = await tx.omsOrder.update({

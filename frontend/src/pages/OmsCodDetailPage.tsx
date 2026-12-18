@@ -7,20 +7,23 @@ import { Alert, Card, Skeleton } from '@ds';
 import { Icon, Page, PageHead, StatusPill, type Tone } from '@ds5';
 
 import { COD_STATUS_LABELS, type CodRecordStatus } from '../api/oms';
-import { CodApi } from '../api/oms';
+import { CodApi, OmsApi } from '../api/oms';
 import { Button } from '../components/Button';
 import { Column, DataTable } from '../components/DataTable';
-import { Modal } from '../components/Modal';
-import { TextField } from '../components/TextField';
+import { CodAmountModal } from '../components/oms/CodAmountEditor';
 import { useToast } from '../components/ToastProvider';
 import { useAuth } from '../auth/AuthContext';
 import {
   availableConfirmationText,
+  COD_ZERO_ROLES,
   hasFinanceLevel,
   isStaffCodStatus,
   needsAvailableConfirmation,
 } from '../lib/finance-access';
 import { tr, isArabicUi } from '../lib/ui-text';
+import { codEditLinesFromOrder } from '../lib/cod-amount-edit';
+
+const canEditCodRole = (role: string | undefined | null) => !!role && COD_ZERO_ROLES.includes(role);
 
 const COD_RECORD_STATUS_OPTIONS: { value: CodRecordStatus; label: string }[] = [
   { value: 'pending', get label() {
@@ -70,20 +73,27 @@ export function OmsCodDetailPage() {
   const qc = useQueryClient();
   const { user } = useAuth();
   const canChangeStatus = hasFinanceLevel(user?.role, 'cod-status');
-  const canCorrect = hasFinanceLevel(user?.role, 'write');
+  // D-146: owner, admins, warehouse staff and finance change the COD (0 allowed).
+  const canCorrect = canEditCodRole(user?.role);
   // Owner (2026-12-07): the order page's Edit -> "Correct COD" opens the audited correction here.
   const openCorrectionRequested = Boolean(
     (useLocation().state as { openCorrection?: boolean } | null)?.openCorrection,
   );
   const [correctOpen, setCorrectOpen] = useState(openCorrectionRequested && canCorrect);
-  const [newAmount, setNewAmount] = useState('');
-  const [reason, setReason] = useState('');
 
   const detail = useQuery({
     queryKey: ['oms-cod-records', id],
     queryFn: () => CodApi.getRecord(id),
     enabled: !!id,
   });
+
+  // D-146: the order's lines, for the broken-units choice of the COD change.
+  const orderLinesQuery = useQuery({
+    queryKey: ['oms-order', detail.data?.omsOrderId, 'cod-edit-lines'],
+    queryFn: () => OmsApi.getOrder(detail.data!.omsOrderId),
+    enabled: correctOpen && !!detail.data?.omsOrderId,
+  });
+  const codLines = codEditLinesFromOrder(orderLinesQuery.data);
 
   const invalidate = () => {
     void qc.invalidateQueries({ queryKey: ['oms-cod-records', id] });
@@ -94,18 +104,6 @@ export function OmsCodDetailPage() {
     mutationFn: (status: CodRecordStatus) => CodApi.setStatus(id, status),
     onSuccess: () => {
       toast.success(tr('COD status updated.', 'تم تحديث حالة الدفع عند الاستلام.'));
-      invalidate();
-    },
-    onError: (e: Error) => toast.error(e.message),
-  });
-
-  const correctMut = useMutation({
-    mutationFn: (input: { amount: number; reason: string }) => CodApi.addAdjustment(id, input),
-    onSuccess: () => {
-      toast.success(tr('COD amount corrected.', 'تم تصحيح مبلغ الدفع عند الاستلام.'));
-      setCorrectOpen(false);
-      setNewAmount('');
-      setReason('');
       invalidate();
     },
     onError: (e: Error) => toast.error(e.message),
@@ -140,18 +138,6 @@ export function OmsCodDetailPage() {
   const record = detail.data;
   /** FIN-0049: only an active COD (Pending or Available) can be corrected. */
   const correctable = record.status === 'pending' || record.status === 'available';
-  const target = Number(newAmount);
-  const delta = Math.round((target - Number(record.currentAmount)) * 10000) / 10000;
-  const correctionProblem =
-    newAmount.trim() === '' || !Number.isFinite(target)
-      ? tr('Enter the new amount.', 'أدخل المبلغ الجديد.')
-      : target <= 0
-        ? tr('The COD amount must be above 0.', 'يجب أن يكون مبلغ الدفع عند الاستلام أكبر من 0.')
-        : delta === 0
-          ? tr('The new amount is the same as the current amount.', 'المبلغ الجديد مطابق للمبلغ الحالي.')
-          : reason.trim().length < 3
-            ? tr('A reason is required (at least 3 characters).', 'السبب مطلوب (3 أحرف على الأقل).')
-            : null;
   const orderLabel = record.omsOrder?.orderNumber ?? record.omsOrderId.slice(0, 8);
 
   const adjustmentCols: Column<(typeof record.adjustments)[number]>[] = [
@@ -306,8 +292,8 @@ export function OmsCodDetailPage() {
         <Card.Header>
           <Card.Title>{tr('Adjustments', 'التعديلات')}</Card.Title>
           {canCorrect && correctable ? (
-            <Button variant="secondary" onClick={() => setCorrectOpen(true)}>
-              <Icon name="pencil" />{tr('Correct amount', 'تصحيح المبلغ')}</Button>
+            <Button variant="secondary" onClick={() => setCorrectOpen(true)} data-testid="cod-change-open">
+              <Icon name="pencil" />{tr('Change COD', 'تعديل مبلغ التحصيل')}</Button>
           ) : null}
         </Card.Header>
         <Card.Body className="px-0 py-0 sm:px-0">
@@ -320,36 +306,23 @@ export function OmsCodDetailPage() {
         </Card.Body>
       </Card>
 
-      <Modal open={correctOpen} onClose={() => setCorrectOpen(false)} title={tr('Correct COD amount', 'تصحيح مبلغ الدفع عند الاستلام')}>
-        <div className="space-y-4">
-          <p className="text-sm text-text-body">{tr('Current amount: ', 'المبلغ الحالي: ')}<strong>{fmtMoney(record.currentAmount, record.currency)}</strong>{tr('. The original amount (', '. المبلغ الأصلي (')}{fmtMoney(record.originalAmount, record.currency)}{tr(') is kept; the correction is added as an adjustment with your reason.', ') محفوظ؛ ويُضاف التصحيح كتعديل مع سببك.')}</p>
-          <TextField
-            label={tr(`New amount (${record.currency})`, `المبلغ الجديد (${record.currency})`)}
-            type="number"
-            min="0"
-            step="0.01"
-            value={newAmount}
-            onChange={(e) => setNewAmount(e.target.value)}
-          />
-          <TextField label={tr('Reason', 'السبب')} value={reason} onChange={(e) => setReason(e.target.value)} />
-          {newAmount.trim() !== '' && Number.isFinite(target) && delta !== 0 ? (
-            <p className="text-xs text-text-muted">{tr('Adjustment: ', 'التعديل: ')}{delta > 0 ? '+' : ''}
-              {delta} {record.currency}
-            </p>
-          ) : null}
-          {correctionProblem && (newAmount || reason) ? (
-            <p className="text-xs text-status-error-fg">{correctionProblem}</p>
-          ) : null}
-          <div className="flex justify-end gap-2">
-            <Button variant="secondary" onClick={() => setCorrectOpen(false)}>{tr('Cancel', 'إلغاء')}</Button>
-            <Button
-              disabled={!!correctionProblem}
-              loading={correctMut.isPending}
-              onClick={() => correctMut.mutate({ amount: delta, reason: reason.trim() })}
-            >{tr('Save correction', 'حفظ التصحيح')}</Button>
-          </div>
-        </div>
-      </Modal>
+      {correctOpen ? (
+        <CodAmountModal
+          open={correctOpen}
+          onClose={() => setCorrectOpen(false)}
+          onDone={() => {
+            toast.success(tr('COD amount changed.', 'تم تعديل مبلغ التحصيل.'));
+            invalidate();
+            void qc.invalidateQueries({ queryKey: ['oms-order', record.omsOrderId] });
+          }}
+          orderId={record.omsOrderId}
+          codRecordId={record.id}
+          orderNumber={orderLabel}
+          current={Number(record.currentAmount)}
+          currency={record.currency}
+          lines={codLines}
+        />
+      ) : null}
     </Page>
   );
 }
