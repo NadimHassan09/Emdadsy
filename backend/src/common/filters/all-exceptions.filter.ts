@@ -10,6 +10,7 @@ import { Prisma } from '@prisma/client';
 import { Response } from 'express';
 
 import { DomainException, OverReceiveException } from '../errors/domain-exceptions';
+import { apiRefusalLogRecord, maskRefusalText } from './api-refusal-log';
 
 interface ErrorPayload {
   success: false;
@@ -29,8 +30,23 @@ export class AllExceptionsFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
     const ctx = host.switchToHttp();
     const res = ctx.getResponse<Response>();
-    const req = ctx.getRequest<{ method?: string; url?: string; headers?: Record<string, string | undefined> }>();
-    const requestId = req?.headers?.['x-request-id'] ?? req?.headers?.['x-correlation-id'];
+    const req = ctx.getRequest<{
+      method?: string;
+      url?: string;
+      originalUrl?: string;
+      headers?: Record<string, string | undefined>;
+      user?: { companyId?: string | null } | null;
+      apiCredential?: { id?: string; companyId?: string } | null;
+      body?: unknown;
+    }>();
+    const tracedRequestId =
+      typeof res?.locals?.requestId === 'string' ? (res.locals.requestId as string) : undefined;
+    const isClientApi = (req?.originalUrl ?? req?.url ?? '').startsWith('/api/v1/');
+    // D-147: client API errors always carry the request id the logs use, so a client can quote it.
+    const requestId =
+      req?.headers?.['x-request-id'] ??
+      req?.headers?.['x-correlation-id'] ??
+      (isClientApi ? tracedRequestId : undefined);
     const env = process.env.NODE_ENV ?? 'development';
     const isProd = env === 'production';
 
@@ -46,8 +62,11 @@ export class AllExceptionsFilter implements ExceptionFilter {
       }
     } else {
       this.logger.warn(
-        `[${req?.method ?? 'HTTP'} ${req?.url ?? 'unknown'}] ${status} ${body.error.code}: ${this.redact(body.error.message)}`,
+        `[${req?.method ?? 'HTTP'} ${req?.url ?? 'unknown'}] ${status} ${body.error.code}: ${this.redact(isClientApi ? maskRefusalText(body.error.message) : body.error.message)}`,
       );
+      // D-147: a refused client API call says why in the logs (no personal data, no secrets).
+      const refusal = req ? apiRefusalLogRecord(req, status, body, tracedRequestId ?? requestId ?? null) : null;
+      if (refusal) this.logger.warn(JSON.stringify(refusal));
     }
 
     res.status(status).json(body);
