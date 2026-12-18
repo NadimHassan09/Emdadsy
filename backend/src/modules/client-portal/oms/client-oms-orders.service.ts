@@ -28,6 +28,7 @@ import { ListClientOmsOrdersQueryDto } from './dto/list-client-oms-orders-query.
 import { clientTimelineEvents, scrubInternalKeys } from '../shared/client-payload-scrub';
 import { scrubCarrierNames } from './client-carrier-scrub';
 import { toClientMovementEvent } from '../../shipping/movement-events';
+import { stripPersonalData } from '../../ai-assistant/assistant-text-safety';
 import { clientLatestMovement } from './client-latest-movement';
 import { portalCodStatusFromRecord } from './portal-cod-status.util';
 import { ClientSheetsGoogleService } from '../sheets/client-sheets-google.service';
@@ -95,7 +96,10 @@ type MovementEventInput = {
  */
 function clientMovementEvent(event: MovementEventInput): MovementEventInput {
   if (event.labelAr) {
-    return toClientMovementEvent(event as never) as unknown as MovementEventInput;
+    const out = toClientMovementEvent(event as never) as unknown as MovementEventInput;
+    // D-145: a shared staff comment never carries a carrier name, a phone number or an email.
+    const comment = typeof out.comment === 'string' ? scrubCarrierNames(stripPersonalData(out.comment)) : null;
+    return { ...out, comment: comment?.trim() || null };
   }
   return {
     ...event,
