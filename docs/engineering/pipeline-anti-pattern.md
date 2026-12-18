@@ -53,16 +53,16 @@ A related but separate shape is the **N+1 loop**: one query per row inside a loo
 
 | Measure (one parcel) | Before | After (D-144) |
 |---|---|---|
-| Database queries | 560–660 | see the PR (target ~50–80) |
-| Separate saves (transactions) | 25–28 | **1** (+1 only when a "Returns" location must be created) |
-| Server time on production | median 0.40 s, 90% < 0.58 s, worst 2.57 s | target ~0.1 s |
+| Database queries | 560–660 | **74–79** (the return itself: 17 statements in 1 transaction) |
+| Separate saves (transactions) | 25–28 | **1** (+1 for the admin notification) |
+| Server time | production: median 0.40 s, 90% < 0.58 s, worst 2.57 s; local ~1.0 s | local under heavy load 0.27–0.45 s; production expected ~0.1 s |
 | Half-done returns possible | yes | no: all or nothing |
 
 **Production damage found.** On 17 Dec at 14:11, all 5 scanned returns were left half-done:
 - 4 stuck at `approved`: OR-2026-06091, 05555, 06092, 06047. Their stock was already back on the shelf.
 - 1 stuck at `receiving`: OR-2026-06093.
 
-The cause: `applyReturnAdjustmentInTx` throws for a COD order that has no COD record, which is the normal case for a parcel that comes back undelivered. `ReturnsService.complete` hid that error with an empty `catch {}`. 244 of the 250 returns waiting at that time would have been hit the same way.
+The cause: `applyReturnAdjustmentInTx` throws for a COD order that has no COD record, which is the normal case for a parcel that comes back undelivered. `ReturnsService.complete` hid that error with an empty `catch {}`. 244 of the 250 returns waiting at that time would have been hit the same way. A second half-done case: for a delivered order the old scan answered 400 ("Returns linked to an outbound order require that order to be in shipped status") but left a `requested` return and the order in "Return pending receipt".
 
 **After (D-144).**
 - `QuickReturnService.receiveByScan` (`backend/src/modules/oms-returns/quick-return.service.ts`, rules in `quick-return.ts`):
@@ -74,6 +74,7 @@ The cause: `applyReturnAdjustmentInTx` throws for a COD order that has no COD re
 - `applyCodAdjustmentInTx` no longer throws for a whole-order return of a COD order without a COD record.
 - `ReturnsService.complete` now logs a failed OMS completion instead of hiding it.
 - A partly returned order, when scanned, receives the rest. Before, it was wrongly called "already returned" and marked returned.
+- PR: NadimHassan09/Emdadsy#153.
 - Tests: `quick-return.unit.spec.ts` (QR1–QR11); integration test `src/integration-tests/d144-quick-return-scan.integration.ts`, in CI as `test:integration:d144`.
 
 **Still open on returns** (same pattern, not changed by D-144):
