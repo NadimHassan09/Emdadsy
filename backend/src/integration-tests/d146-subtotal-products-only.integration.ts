@@ -46,6 +46,7 @@ const RUN_TAG = `d146-${randomUUID().slice(0, 8)}`;
 const createdOrderIds: string[] = [];
 const createdProductIds: string[] = [];
 const createdCompanyIds: string[] = [];
+const createdBillingPlanIds: string[] = [];
 
 const MIGRATION_SQL = readFileSync(
   join(__dirname, '..', '..', 'prisma', 'migrations', '20270218120000_oms_subtotal_products_only', 'migration.sql'),
@@ -65,6 +66,10 @@ async function cleanup() {
       await prisma.outboundOrderLine.deleteMany({ where: { outboundOrderId: row.outboundOrderId } }).catch(() => undefined);
       await prisma.outboundOrder.delete({ where: { id: row.outboundOrderId } }).catch(() => undefined);
     }
+  }
+  for (const planId of createdBillingPlanIds) {
+    await prisma.billingCycle.deleteMany({ where: { billingPlanId: planId } }).catch(() => undefined);
+    await prisma.billingPlan.delete({ where: { id: planId } }).catch(() => undefined);
   }
   for (const id of createdProductIds) await prisma.product.delete({ where: { id } }).catch(() => undefined);
   for (const id of createdCompanyIds) {
@@ -94,6 +99,12 @@ async function main() {
       select: { id: true },
     });
     createdCompanyIds.push(company.id);
+    // An order can be created only for a client with an active billing plan (as m1-10).
+    const billingPlan = await prisma.billingPlan.create({
+      data: { companyId: company.id, active: true, cycleLengthDays: 30 },
+      select: { id: true },
+    });
+    createdBillingPlanIds.push(billingPlan.id);
     const product = await prisma.product.create({
       data: {
         companyId: company.id,
@@ -166,9 +177,11 @@ async function main() {
           requiredShipDate: new Date().toISOString().slice(0, 10),
           recipientName: 'Test Recipient',
           recipientPhone: '+963991234567',
-          city: 'Damascus',
-          district: 'Mazzeh',
-          destinationAddress: 'Damascus, Mazzeh',
+          // A real Syria address (governorate / city / neighbourhood), as the create form requires.
+          city: 'دمشق',
+          district: 'دمشق',
+          addressLine1: 'أبو رمانة',
+          destinationAddress: 'دمشق، أبو رمانة',
           paymentMethod: 'COD',
           shippingFee: 3,
           currency: 'USD',
