@@ -535,7 +535,7 @@ export function OmsBulkShippingDetailsModal({
               1;
         const parts = toBabelPartsFromCartons(form.cartons, form.catalog, form.packageType);
         const partsKey = (parts ?? []).map((p) => String(p.weight)).join(',');
-        // D-146: the COD only, never the order total (which used to include our shipping fee).
+        // D-147: the COD only, never the order total (which used to include our shipping fee).
         const codAmount = Number(outbound.codAmount) || undefined;
 
         const governorate = (form.city || outbound.city || row.city || '').trim();

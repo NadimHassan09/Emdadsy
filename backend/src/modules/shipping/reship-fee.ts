@@ -87,7 +87,7 @@ export async function addReshipFeeInTx(
     where: { id: order.id },
     data: {
       shippingFee: decision.newFee,
-      subtotal: linesSum, // D-146: products only, never + shipping fee
+      subtotal: linesSum, // D-147: products only, never + shipping fee
       clientShippingRateBreakdown: {
         ...breakdown,
         attemptFee: decision.attemptFee.toFixed(2),

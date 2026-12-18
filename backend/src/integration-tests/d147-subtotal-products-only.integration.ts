@@ -1,5 +1,5 @@
 /**
- * D-146 — COD and the shipping fee are never added together (owner 2026-12-18).
+ * D-147 — COD and the shipping fee are never added together (owner 2026-12-18).
  *
  * The order subtotal / total used to be "products + shipping fee", so a $15 COD with a $3 fee showed
  * an $18 total on the order pages, the client dashboard, the Google Sheets export and the reports.
@@ -11,7 +11,7 @@
  *   4. The waybill data total is the products total.
  *   5. The data migration fixes only orders stored as "products + fee" and leaves every other order.
  *
- * Run: npm run test:integration:d146
+ * Run: npm run test:integration:d147
  */
 import 'reflect-metadata';
 import assert from 'node:assert/strict';
@@ -24,7 +24,7 @@ import { NestFactory } from '@nestjs/core';
 
 // Prevent BackupStorageService.onModuleInit from creating /var/lib/emdad-wms on non-root CI runners (as m1-10).
 process.env.BACKUP_ENABLED = process.env.BACKUP_ENABLED ?? 'false';
-process.env.BACKUP_STORAGE_PATH = process.env.BACKUP_STORAGE_PATH ?? join(os.tmpdir(), 'emdad-d146-backups');
+process.env.BACKUP_STORAGE_PATH = process.env.BACKUP_STORAGE_PATH ?? join(os.tmpdir(), 'emdad-d147-backups');
 import {
   OmsOrderStatus,
   Prisma,
@@ -42,14 +42,14 @@ import { OmsOrdersService } from '../modules/oms/oms-orders.service';
 import { OmsWaybillService } from '../modules/oms/oms-waybill.service';
 
 const prisma = new PrismaClient();
-const RUN_TAG = `d146-${randomUUID().slice(0, 8)}`;
+const RUN_TAG = `d147-${randomUUID().slice(0, 8)}`;
 const createdOrderIds: string[] = [];
 const createdProductIds: string[] = [];
 const createdCompanyIds: string[] = [];
 const createdBillingPlanIds: string[] = [];
 
 const MIGRATION_SQL = readFileSync(
-  join(__dirname, '..', '..', 'prisma', 'migrations', '20270218120000_oms_subtotal_products_only', 'migration.sql'),
+  join(__dirname, '..', '..', 'prisma', 'migrations', '20270220120000_oms_subtotal_products_only', 'migration.sql'),
   'utf8',
 );
 
@@ -95,7 +95,7 @@ async function main() {
     const waybills = app.get(OmsWaybillService);
 
     const company = await prisma.company.create({
-      data: { name: `D146 Co ${RUN_TAG}`, contactEmail: `${RUN_TAG}@test.local`, status: 'active' },
+      data: { name: `D147 Co ${RUN_TAG}`, contactEmail: `${RUN_TAG}@test.local`, status: 'active' },
       select: { id: true },
     });
     createdCompanyIds.push(company.id);
@@ -109,7 +109,7 @@ async function main() {
       data: {
         companyId: company.id,
         sku: `SKU-${RUN_TAG}`.toUpperCase(),
-        name: `D146 product`,
+        name: `D147 product`,
         uom: ProductUom.piece,
         trackingType: ProductTrackingType.none,
         status: ProductStatus.active,
@@ -197,7 +197,7 @@ async function main() {
 
     await run('2a the Edit shipping fee action keeps subtotal = products and the COD as it is', async () => {
       const id = await rawOrder({ subtotal: 15, fee: 3 });
-      await orders.adjustShippingFee(admin, id, { shippingFee: 4, reason: 'D-146 test' });
+      await orders.adjustShippingFee(admin, id, { shippingFee: 4, reason: 'D-147 test' });
       const row = await stored(id);
       assert.equal(row.shippingFee?.toString(), '4');
       assert.equal(row.subtotal?.toString(), '15');
@@ -255,10 +255,10 @@ async function main() {
     await prisma.$disconnect();
   }
   if (failures > 0) {
-    console.error(`D-146: ${failures} check(s) failed`);
+    console.error(`D-147: ${failures} check(s) failed`);
     process.exit(1);
   }
-  console.log('D-146: all checks passed');
+  console.log('D-147: all checks passed');
   // The app's schedulers keep Node alive after app.close(): exit like the other suites (m1-10).
   process.exit(0);
 }

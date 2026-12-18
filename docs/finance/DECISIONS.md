@@ -1814,7 +1814,44 @@ Rules:
     location line, «الأحدث» badge. The client gets no source chip, no «بواسطة», no «مزامنة تعويضية»,
     «غير مطبقة» or «خارج الترتيب», and never a carrier name (D-141 unchanged).
 
-## D-146 COD and the shipping fee are never added together: the order subtotal is the products only (owner 2026-12-18)
+## D-146 Staff change a COD at any time down to 0; broken units come off the COD or stay out of stock (D-027, D-134, D-142, Q-04, FIN-0013; owner 2026-12-18)
+- Status: approved
+- Date proposed: 2026-12-18
+- Context: D-142 let staff set a delivered order's COD to 0, but only through one button on the order
+  page; the normal COD correction still refused 0 and the OMS edit pop-up had no COD field. The owner
+  wants admins and warehouse staff to change the COD "whenever they want, as long as the order is not
+  settled", 0 included, mostly because some or all units turn out broken. A broken unit must count for
+  neither the COD nor the stock.
+- Decision:
+  - **Change COD** (COD page, order page COD box, a "Change" link next to the order's COD before its
+    COD record exists, and a COD section in the OMS edit pop-up): owner, admins (wh_manager), warehouse
+    staff (wh_operator) and finance. Two ways: type the new COD (0 or more), or enter the **broken units**
+    per product, and the server takes their order-line price off the current COD (never below 0). A
+    reason is required. `POST /cod/records/:id/set-amount` and `POST /cod/orders/:omsOrderId/set-amount`.
+  - With a COD record: one correction of the difference (`cod_adjustments`), the order's COD follows
+    (`codAmountManual`), the order event `cod.amount_set` (kind `set_amount` or `broken_units`, with the
+    units) and the finance audit `finance.cod.adjusted`. Without a COD record: the order's COD changes
+    with the same event and audit. The order status, stock and fees do not change.
+  - Refused when: the COD was paid in a settlement (Settled / Paid out), the record is Returned or
+    Invalidated, the COD is on an Issued settlement (Q-04), the order is cancelled, rejected or
+    returned, the order is not COD, the amount is negative or unchanged, or a broken product is unknown,
+    above its ordered quantity or has no price. A Draft settlement allows it (the line follows on refresh).
+  - A COD that staff set to 0 by hand still gets its COD record (at 0) when the order is delivered, and
+    later staff edits (for example the shipping fee) keep it valid. A 0 that comes from missing prices is
+    still refused (D-027), and clients still never create or type a COD of 0 (FIN-0013).
+  - **Returns with broken units**: staff enter, per product, how many returned units are broken
+    (create-return window "Broken (not to stock)", or "Confirm return receipt" where the remainder of the
+    good quantity is broken). Broken units count as returned (the COD and "order returned" follow the
+    full returned quantity) but are **not added to stock at all**: no bin, no ledger row. The return line
+    keeps `goodQuantity`, `damagedQuantity` and `damagedDisposition = 'broken'`. This replaces the
+    quarantine/scrap choice of D-134 in the forms (the API still accepts quarantine and scrap).
+  - Broken units typed when the return is created are used by every receive path (one click, bulk,
+    order page). The staged warehouse flow (approve → receive → put away) refuses such a return, so
+    broken units can never be put back by it.
+  - D-142's "Set COD to 0" button stays and works as before; the older correction route
+    (`POST /cod/records/:id/adjustments`) keeps its rules.
+
+## D-147 COD and the shipping fee are never added together: the order subtotal is the products only (owner 2026-12-18)
 
 - The order subtotal / total is the products total only (sum of price × qty), which is what the COD
   defaults to. It used to be "products + shipping fee", so a $15 COD with a $3 fee showed an $18 total
@@ -1825,7 +1862,7 @@ Rules:
 - Every write path stores subtotal = products: create, approve with a fee, order edit, Edit shipping
   fee, the client rate engine and the re-ship fee.
 - Bulk shipping details asks carriers for quotes with the COD only, never the order total.
-- Old data: migration `20270218120000_oms_subtotal_products_only` sets subtotal = products only on
+- Old data: migration `20270220120000_oms_subtotal_products_only` sets subtotal = products only on
   the orders stored exactly as "products + fee". Others (no fee, typed subtotal, lines without a
   price) are left. The COD is never changed.
 - Not changed on purpose: Sila. When the buyer pays the fee on a COD order, Sila only accepts one

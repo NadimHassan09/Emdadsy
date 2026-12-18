@@ -1018,7 +1018,7 @@ export class OmsOrdersService {
     );
     const shippingFee =
       dto.shippingFee != null ? new Prisma.Decimal(dto.shippingFee) : new Prisma.Decimal(0);
-    // D-146: subtotal = products only; the shipping fee is never added to it (nor to COD).
+    // D-147: subtotal = products only; the shipping fee is never added to it (nor to COD).
     const subtotal = linesSum;
     // COD is merchandise collection only — shipping fee is client billing, not receiver COD.
     const derivedCod = dto.paymentMethod === 'COD' ? linesSum : null;
@@ -1346,7 +1346,7 @@ export class OmsOrdersService {
           return sum;
         }, new Prisma.Decimal(0));
         const ship = new Prisma.Decimal(dto.shippingFee);
-        const subtotal = linesSum; // D-146: products only
+        const subtotal = linesSum; // D-147: products only
         await tx.omsOrder.update({
           where: { id: existing.id },
           data: {
@@ -2426,7 +2426,7 @@ export class OmsOrdersService {
             return sum;
           }, new Prisma.Decimal(0));
 
-      // D-146: subtotal = sum of line totals only (always recalculated server-side); the fee is apart.
+      // D-147: subtotal = sum of line totals only (always recalculated server-side); the fee is apart.
       const nextSubtotal = linesSum;
 
       // COD defaults to merchandise (linesSum) when COD. Shipping remains on subtotal / client billing.
@@ -2459,10 +2459,15 @@ export class OmsOrdersService {
         plannedLines ||
         dto.codAmount !== undefined
       ) {
-        assertOrderPayment(
-          nextPayment,
-          nextPayment === 'COD' ? (nextCod ?? existing.codAmount ?? linesSum) : linesSum,
-        );
+        const payAmount = nextPayment === 'COD' ? (nextCod ?? existing.codAmount ?? linesSum) : linesSum;
+        // D-146: a COD that staff set to 0 by hand (broken product) stays valid on later staff edits
+        // (for example the shipping fee). Clients still never reach 0 (FIN-0013).
+        const staffZeroCod =
+          actorRole !== 'client' &&
+          nextPayment === 'COD' &&
+          new Prisma.Decimal(payAmount ?? 0).isZero() &&
+          (nextCodManual ?? existing.codAmountManual) === true;
+        if (!staffZeroCod) assertOrderPayment(nextPayment, payAmount);
       }
 
       const row = await tx.omsOrder.update({
@@ -4410,7 +4415,7 @@ export class OmsOrdersService {
   /**
    * Manually adjusts the client-facing shipping fee on an OMS order.
    * Can be performed by Admin / Super Admin regardless of order lifecycle status.
-   * Updates shippingFee (the subtotal stays the products total, D-146) and creates an auditable order event.
+   * Updates shippingFee (the subtotal stays the products total, D-147) and creates an auditable order event.
    * Carrier shipment records, tracking numbers, and actual costs remain untouched.
    */
   /**
@@ -4533,7 +4538,7 @@ export class OmsOrdersService {
         return sum;
       }, new Prisma.Decimal(0));
 
-      const newSubtotal = linesSum; // D-146: the subtotal never includes the shipping fee
+      const newSubtotal = linesSum; // D-147: the subtotal never includes the shipping fee
 
       const closedInvoice = await tx.invoice.findFirst({
         where: {

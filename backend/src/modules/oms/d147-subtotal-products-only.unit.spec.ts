@@ -1,5 +1,5 @@
 /**
- * D-146 (owner 2026-12-18): COD and the shipping fee are never added together. The order subtotal /
+ * D-147 (owner 2026-12-18): COD and the shipping fee are never added together. The order subtotal /
  * total is the products total only; the shipping fee stays its own amount.
  */
 import { Prisma } from '@prisma/client';
@@ -34,21 +34,21 @@ function order(over: Record<string, unknown> = {}) {
   } as never;
 }
 
-describe('D-146 subtotal is products only', () => {
-  it('D146-1 order details: subtotal and total are the products (15), not COD + fee (18)', () => {
+describe('D-147 subtotal is products only', () => {
+  it('D147-1 order details: subtotal and total are the products (15), not COD + fee (18)', () => {
     const out = serializeOmsOrder(order()) as { subtotal: string | null; total: string | null; shippingFee: unknown };
     expect(out.subtotal).toBe('15');
     expect(out.total).toBe('15');
     expect(String(out.shippingFee)).toBe('3');
   });
 
-  it('D146-2 order list item: total is the products only', () => {
+  it('D147-2 order list item: total is the products only', () => {
     const out = serializeOmsOrderListItem(order()) as { total?: string | null; subtotal?: string | null };
     if ('total' in out) expect(out.total).toBe('15');
     if ('subtotal' in out) expect(out.subtotal).toBe('15');
   });
 
-  it('D146-3 an order without lines keeps its stored subtotal and never adds the fee', () => {
+  it('D147-3 an order without lines keeps its stored subtotal and never adds the fee', () => {
     const out = serializeOmsOrder(order({ lines: [], subtotal: new Prisma.Decimal(15) })) as { subtotal: string | null };
     expect(out.subtotal).toBe('15');
     const noStored = serializeOmsOrder(order({ lines: [], subtotal: null })) as { subtotal: string | null };

@@ -1,4 +1,4 @@
--- D-146 (owner 2026-12-18): an order's subtotal is the products total only. It used to add the
+-- D-147 (owner 2026-12-18): an order's subtotal is the products total only. It used to add the
 -- shipping fee, so a $15 COD with a $3 fee showed a $18 "total". COD and the shipping fee are
 -- different things and are never added together.
 -- Data only: fixes the orders whose stored subtotal is exactly "products + shipping fee". Every other

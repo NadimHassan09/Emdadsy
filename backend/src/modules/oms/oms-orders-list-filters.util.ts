@@ -163,7 +163,7 @@ export function appendOmsOrderFieldFilters(
             : op === 'lt'
               ? { lt: totalValue }
               : { lte: totalValue };
-    // Displayed list total is maintained on write as `subtotal` (products only, D-146).
+    // Displayed list total is maintained on write as `subtotal` (products only, D-147).
     where.subtotal = filter;
   }
 }

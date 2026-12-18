@@ -181,7 +181,7 @@ describe('Manual Shipping Fee Adjustment', () => {
     it('accepts zero shipping fee', async () => {
       const res = await ordersService.adjustShippingFee(superAdminUser, 'order-1', { shippingFee: 0, reason: 'Test adjustment' });
       expect(res.shippingFee).toBe('0');
-      expect(res.subtotal).toBe('100'); // D-146: the products only (the fee is never added)
+      expect(res.subtotal).toBe('100'); // D-147: the products only (the fee is never added)
     });
 
     it('throws NotFoundException if order does not exist', async () => {
@@ -218,7 +218,7 @@ describe('Manual Shipping Fee Adjustment', () => {
     });
 
     it('updates dependent subtotal correctly', async () => {
-      // D-146: line total is 100, new fee is 25 => the subtotal stays the products (100), never 125.
+      // D-147: line total is 100, new fee is 25 => the subtotal stays the products (100), never 125.
       const res = await ordersService.adjustShippingFee(superAdminUser, 'order-1', { shippingFee: 25, reason: 'Test adjustment' });
       expect(res.subtotal).toBe('100');
       expect(res.shippingFee).toBe('25');

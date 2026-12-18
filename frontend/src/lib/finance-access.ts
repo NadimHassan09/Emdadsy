@@ -64,3 +64,21 @@ export function availableConfirmationText(count: number, isArabic: boolean): str
 
 /** FIN-0210: counts per COD status from `GET /cod/records/status-counts`. */
 export type CodStatusCounts = Record<CodRecordStatus, number> & { all: number };
+
+/**
+ * D-146 (owner 2026-12-18): who may change an order's COD (0 allowed) and when. Same rule as the backend
+ * (`backend/src/modules/cod/cod-set-amount.rule.ts`): owner, admins, warehouse staff, finance; a COD
+ * order that is not cancelled, rejected or returned, whose COD record (if any) is Pending or Available.
+ * An Issued settlement is refused by the server with its own message.
+ */
+export function canEditCodAmount(
+  role: string | undefined | null,
+  order: { status: string; paymentMethod?: string | null },
+  cod?: { status: string } | null,
+): boolean {
+  if (!role || !COD_ZERO_ROLES.includes(role)) return false;
+  if (order.paymentMethod !== 'COD') return false;
+  if (['cancelled', 'rejected', 'returned'].includes(order.status)) return false;
+  if (cod && cod.status !== 'pending' && cod.status !== 'available') return false;
+  return true;
+}

@@ -22,7 +22,9 @@ import { Modal } from '../components/Modal';
 import { TextField } from '../components/TextField';
 import { useToast } from '../components/ToastProvider';
 import { useAuth } from '../auth/AuthContext';
-import { canOfferZeroCod, hasFinanceLevel } from '../lib/finance-access';
+import { canEditCodAmount, canOfferZeroCod, hasFinanceLevel } from '../lib/finance-access';
+import { codEditLinesFromOrder } from '../lib/cod-amount-edit';
+import { CodAmountModal } from '../components/oms/CodAmountEditor';
 import { ZeroCodModal } from '../components/oms/ZeroCodModal';
 import { canAccessPath, canSeeMoney, isFixedReadOnlyRole, isReadOnlyRole } from '../lib/rbac';
 import { OmsEditShippingFeeModal } from '../components/oms/OmsEditShippingFeeModal';
@@ -164,6 +166,8 @@ export function OmsOrderDetailPage() {
     navigate('/orders/oms');
   };
 
+  // D-146: change the COD (0 allowed, or broken units taken off), with a reason.
+  const [codEditOpen, setCodEditOpen] = useState(false);
   // D-142: a delivered order's product was broken: its COD becomes 0, the order stays Delivered.
   const [zeroCodOpen, setZeroCodOpen] = useState(false);
   const [zeroCodError, setZeroCodError] = useState<string | null>(null);
@@ -989,7 +993,25 @@ export function OmsOrderDetailPage() {
                     </span>
                   }
                 />
-                <Field label={tr('COD amount', 'مبلغ الدفع عند الاستلام')} value={fmtMoney(order.codAmount, order.currency)} />
+                <Field
+                  label={tr('COD amount', 'مبلغ الدفع عند الاستلام')}
+                  value={
+                    <span className="inline-flex flex-wrap items-center gap-2">
+                      {fmtMoney(order.codAmount, order.currency)}
+                      {/* D-146: before the COD record exists the COD is changed here (after: in the COD box). */}
+                      {!codQuery.isLoading && !codQuery.data && canEditCodAmount(user?.role, order, null) ? (
+                        <button
+                          type="button"
+                          className="text-xs font-medium text-brand-700 hover:underline"
+                          onClick={() => setCodEditOpen(true)}
+                          data-testid="cod-change-open-order"
+                        >
+                          {tr('Change', 'تعديل')}
+                        </button>
+                      ) : null}
+                    </span>
+                  }
+                />
                 <Field label={tr('Legacy COD status', 'حالة الدفع عند الاستلام القديمة')} value={order.codStatus ?? '—'} />
               </div>
               {canSeeCarrierHistory && (carrierCostQuery.data?.shipments.length ?? 0) > 0 ? (
@@ -1026,6 +1048,19 @@ export function OmsOrderDetailPage() {
                       className="text-xs font-medium text-brand-700 hover:underline"
                     >{tr('View details', 'عرض التفاصيل')}</Link>
                   </div>
+                  {canEditCodAmount(user?.role, order, codQuery.data) ? (
+                    <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-md border border-border-subtle bg-surface p-3">
+                      <p className="text-xs text-text-muted">
+                        {tr(
+                          'Some units broken, or the COD must change? Change it here (0 allowed). The order stays as it is.',
+                          'وحدات تالفة أو يجب تعديل المبلغ؟ عدّله هنا (يُسمح بـ 0). يبقى الطلب كما هو.',
+                        )}
+                      </p>
+                      <Button type="button" size="sm" variant="secondary" onClick={() => setCodEditOpen(true)} data-testid="cod-change-open">
+                        {tr('Change COD', 'تعديل مبلغ التحصيل')}
+                      </Button>
+                    </div>
+                  ) : null}
                   {canOfferZeroCod(user?.role, order, codQuery.data) ? (
                     <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-md border border-border-subtle bg-surface p-3">
                       <p className="text-xs text-text-muted">
@@ -1101,6 +1136,23 @@ export function OmsOrderDetailPage() {
 
       {/* Milestone 6: carrier events with their classification, the switch and staff flags. */}
       <OmsCarrierEventsPanel orderId={order.id} />
+
+      {codEditOpen ? (
+        <CodAmountModal
+          open={codEditOpen}
+          onClose={() => setCodEditOpen(false)}
+          onDone={() => {
+            toast.success(tr('COD amount changed.', 'تم تعديل مبلغ التحصيل.'));
+            invalidate();
+          }}
+          orderId={order.id}
+          codRecordId={codQuery.data?.id ?? null}
+          orderNumber={order.orderNumber}
+          current={Number(codQuery.data ? codQuery.data.currentAmount : order.codAmount ?? 0)}
+          currency={codQuery.data?.currency ?? order.currency ?? 'USD'}
+          lines={codEditLinesFromOrder(order)}
+        />
+      ) : null}
 
       {codQuery.data ? (
         <ZeroCodModal

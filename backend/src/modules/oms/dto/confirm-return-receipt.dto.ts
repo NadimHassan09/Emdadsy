@@ -21,10 +21,13 @@ export class ConfirmReturnReceiptLineDto {
   @Min(0)
   goodQuantity!: number;
 
-  /** Required by the service when good is below expected. */
+  /**
+   * Required by the service when good is below expected. D-146: `broken` = not put back into stock at
+   * all (the form sends it); quarantine and scrap stay accepted.
+   */
   @IsOptional()
-  @IsIn(['quarantine', 'scrap'])
-  remainderDisposition?: 'quarantine' | 'scrap';
+  @IsIn(['broken', 'quarantine', 'scrap'])
+  remainderDisposition?: 'broken' | 'quarantine' | 'scrap';
 }
 
 /**

@@ -10,7 +10,6 @@ import {
   receiptFormError,
   receiptRemainder,
   receiptRowError,
-  type ReceiptDisposition,
   type ReceiptRow,
 } from '../../lib/m1-05-return-receipt';
 import { Button } from '../Button';
@@ -96,7 +95,7 @@ export function ReturnReceiptModal({
       }
     >
       <div data-testid="return-receipt-dialog" className="space-y-3 text-sm">
-        <p className="text-text-body">{tr('Enter how many units came back in good condition. The rest is recorded as damaged and goes to quarantine or scrap. The returned-order fee and the COD do not change.', 'أدخل عدد الوحدات التي عادت بحالة جيدة. يُسجل الباقي كتالف ويذهب إلى الحجر أو الإتلاف. لا تتغير رسوم الطلب المرتجع ولا الدفع عند الاستلام.')}</p>
+        <p className="text-text-body">{tr('Enter how many units came back in good condition. Only good units go back to stock. The rest is recorded as broken and is not added to stock. The returned-order fee and the COD do not change.', 'أدخل عدد الوحدات التي عادت بحالة جيدة. تعود الوحدات الجيدة فقط إلى المخزون. يُسجَّل الباقي كتالف ولا يُضاف إلى المخزون. لا تتغير رسوم الطلب المرتجع ولا الدفع عند الاستلام.')}</p>
         {returnQuery.isLoading ? <p className="text-text-muted">{tr('Loading the return…', 'جارٍ تحميل المرتجع…')}</p> : null}
         {returnQuery.error ? (
           <p className="text-danger-600">{(returnQuery.error as Error).message}</p>
@@ -108,8 +107,7 @@ export function ReturnReceiptModal({
                 <th>{tr('Product', 'المنتج')}</th>
                 <th className="ed-right ed-num">{tr('Expected', 'المتوقع')}</th>
                 <th className="ed-right ed-num">{tr('Good', 'جيد')}</th>
-                <th className="ed-right ed-num">{tr('Damaged', 'تالف')}</th>
-                <th>{tr('Damaged units go to', 'الوحدات التالفة تذهب إلى')}</th>
+                <th className="ed-right ed-num">{tr('Broken (not added to stock)', 'تالف (لا يُضاف إلى المخزون)')}</th>
               </tr>
             </thead>
             <tbody>
@@ -140,19 +138,6 @@ export function ReturnReceiptModal({
                     <td className="ed-right ed-num" data-testid={`return-receipt-remainder-${i}`}>
                       {remainder}
                     </td>
-                    <td>
-                      <select
-                        aria-label={tr(`Damaged units of ${row.sku} go to`, `وحدات ${row.sku} التالفة تذهب إلى`)}
-                        data-testid={`return-receipt-disposition-${i}`}
-                        className="rounded border border-border-subtle bg-surface-card px-2 py-1 disabled:opacity-50"
-                        value={row.disposition}
-                        disabled={remainder <= 0}
-                        onChange={(e) => update(i, { disposition: e.target.value as ReceiptDisposition })}
-                      >
-                        <option value="quarantine">{tr('Quarantine', 'الحجر')}</option>
-                        <option value="scrap">{tr('Scrap', 'الإتلاف')}</option>
-                      </select>
-                    </td>
                   </tr>
                 );
               })}
@@ -161,7 +146,7 @@ export function ReturnReceiptModal({
         ) : null}
         {damagedTotal > 0 && !formError ? (
           <p className="text-text-muted">
-            {damagedTotal}{tr(' damaged unit(s) will be recorded and kept out of sellable stock.', ' وحدة تالفة ستُسجل وتُستبعد من المخزون القابل للبيع.')}</p>
+            {damagedTotal}{tr(' broken unit(s) will be recorded and not added to stock.', ' وحدة تالفة ستُسجَّل ولن تُضاف إلى المخزون.')}</p>
         ) : null}
       </div>
     </Modal>

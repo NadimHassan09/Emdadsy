@@ -86,7 +86,16 @@ const RETURN_SELECT = {
   warehouseReturnId: true,
   lines: {
     orderBy: { lineNumber: 'asc' as const },
-    select: { id: true, productId: true, quantity: true, unitPrice: true, lineTotal: true, lotId: true },
+    select: {
+      id: true,
+      productId: true,
+      quantity: true,
+      unitPrice: true,
+      lineTotal: true,
+      lotId: true,
+      damagedQuantity: true,
+      damagedDisposition: true,
+    },
   },
   omsOrder: { select: ORDER_SELECT },
 } satisfies Prisma.OmsReturnSelect;
@@ -222,7 +231,12 @@ export class QuickReturnService {
       throw new BadRequestException(MSG.closedReturn(ret.status));
     }
 
-    if (ret.warehouseReturnId) {
+    // D-146: broken units typed when the return was created must stay out of stock; the receipt that
+    // knows them (good units only, no bin and no ledger row for the broken ones) does this return.
+    const hasBroken = ret.lines.some(
+      (l) => l.damagedDisposition === 'broken' && l.damagedQuantity != null && l.damagedQuantity.gt(0),
+    );
+    if (ret.warehouseReturnId || hasBroken) {
       // Started on the warehouse returns screen: its stock moves through that document.
       await finishWarehouseReturn(ret.id);
       const after = await this.prisma.omsReturn.findUnique({ where: { id: ret.id }, select: { status: true } });

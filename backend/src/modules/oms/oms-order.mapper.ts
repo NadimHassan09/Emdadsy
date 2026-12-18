@@ -148,7 +148,7 @@ function linesSum(order: OmsOrderWithRelations): number {
 }
 
 /**
- * D-146 (owner 2026-12-18): subtotal = the products only (sum of price × qty). The shipping fee is
+ * D-147 (owner 2026-12-18): subtotal = the products only (sum of price × qty). The shipping fee is
  * never added: COD and the shipping fee are different amounts and are shown apart.
  */
 function computeSubtotal(order: OmsOrderWithRelations): string | null {
@@ -160,7 +160,7 @@ function computeSubtotal(order: OmsOrderWithRelations): string | null {
 }
 
 function computeTotal(order: OmsOrderWithRelations): string | null {
-  // D-146: the order total is the products total (the shipping fee is its own amount).
+  // D-147: the order total is the products total (the shipping fee is its own amount).
   return computeSubtotal(order);
 }
 
