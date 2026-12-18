@@ -259,6 +259,8 @@ async function main() {
     process.exit(1);
   }
   console.log('D-146: all checks passed');
+  // The app's schedulers keep Node alive after app.close(): exit like the other suites (m1-10).
+  process.exit(0);
 }
 
 main().catch(async (err) => {
