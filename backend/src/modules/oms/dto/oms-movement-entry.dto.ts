@@ -1,4 +1,4 @@
-import { IsIn, IsOptional, IsString, MaxLength, MinLength, ValidateIf } from 'class-validator';
+import { IsBoolean, IsIn, IsOptional, IsString, MaxLength, MinLength, ValidateIf } from 'class-validator';
 
 import { STAFF_MOVEMENT_LABEL_KEYS } from '../../shipping/movement-labels';
 
@@ -25,6 +25,14 @@ export class AddMovementEntryDto {
   @IsString()
   @MaxLength(500)
   comment?: string;
+
+  /**
+   * D-145 (owner 2026-12-18): show the comment to the client too. Off when not sent (older callers and
+   * every comment written before D-145 stay internal). Failed attempts always stay internal.
+   */
+  @IsOptional()
+  @IsBoolean()
+  commentForClient?: boolean;
 }
 
 /** M1-03 (D-135): "Mark followed up" with an optional internal note (at most 500 characters). */

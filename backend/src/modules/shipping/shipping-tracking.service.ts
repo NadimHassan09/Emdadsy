@@ -939,7 +939,7 @@ export class ShippingTrackingService implements OnApplicationBootstrap {
    */
   private async withMovementActorNames<R extends { id?: string | null; isCarrierEvent?: boolean | null; sourceType?: string | null }>(
     rows: R[],
-  ): Promise<Array<R & { actorName?: string | null }>> {
+  ): Promise<Array<R & { actorName?: string | null; commentForClient?: boolean | null }>> {
     const staffIds = rows
       .filter((r) => r.isCarrierEvent === false && r.sourceType !== 'system' && r.id)
       .map((r) => r.id as string);
@@ -950,9 +950,13 @@ export class ShippingTrackingService implements OnApplicationBootstrap {
         select: { id: true, payload: true },
       });
       const actorOf = new Map<string, string>();
+      // D-145: staff entries whose comment staff chose to show to the client.
+      const sharedComment = new Set<string>();
       for (const p of payloads) {
-        const actorId = p.payload && typeof p.payload === 'object' ? (p.payload as Record<string, unknown>).actorId : null;
+        const payload = p.payload && typeof p.payload === 'object' ? (p.payload as Record<string, unknown>) : null;
+        const actorId = payload?.actorId;
         if (typeof actorId === 'string' && actorId) actorOf.set(p.id, actorId);
+        if (payload?.commentForClient === true) sharedComment.add(p.id);
       }
       const userIds = [...new Set(actorOf.values())];
       const users = userIds.length
@@ -961,7 +965,13 @@ export class ShippingTrackingService implements OnApplicationBootstrap {
       const nameOf = new Map(users.map((u) => [u.id, (u.fullName || '').trim() || u.email]));
       return rows.map((r) => {
         const actorId = r.id ? actorOf.get(r.id) : undefined;
-        return actorId ? { ...r, actorName: nameOf.get(actorId) ?? null } : r;
+        const shared = r.id ? sharedComment.has(r.id) : false;
+        if (!actorId && !shared) return r;
+        return {
+          ...r,
+          ...(actorId ? { actorName: nameOf.get(actorId) ?? null } : {}),
+          ...(shared ? { commentForClient: true } : {}),
+        };
       });
     } catch {
       // A name is a hint: never fail the movement log for it.
