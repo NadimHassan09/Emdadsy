@@ -2,6 +2,7 @@ import {
   BadRequestException,
   Inject,
   Injectable,
+  Logger,
   NotFoundException,
   Optional,
   forwardRef,
@@ -90,6 +91,8 @@ const ORDER_INCLUDE = {
 
 @Injectable()
 export class ReturnsService {
+  private readonly logger = new Logger(ReturnsService.name);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly companyAccess: CompanyAccessService,
@@ -599,8 +602,12 @@ export class ReturnsService {
     this.emitReturnEvent(updated, 'completed');
     try {
       await this.omsReturns?.onWarehouseReturnCompleted(user, id);
-    } catch {
-      // COD adjustment failure must not roll back warehouse completion.
+    } catch (err) {
+      // COD adjustment failure must not roll back warehouse completion, but it is no longer silent
+      // (D-144: a hidden failure here left OMS returns stuck at "approved").
+      this.logger.error(
+        `OMS completion after warehouse return ${id} failed: ${err instanceof Error ? err.message : String(err)}`,
+      );
     }
     return updated;
   }
