@@ -75,6 +75,8 @@ export type MovementRow = {
   awb?: string | null;
   /** D-141: the name of the staff account that added a staff entry (admin only; never sent to clients). */
   actorName?: string | null;
+  /** D-145: staff chose to show the entry's comment to the client (from the entry's own payload). */
+  commentForClient?: boolean | null;
 };
 
 function labelFields(label: MovementLabel) {
@@ -130,6 +132,8 @@ export function storedRowToEvent(
     removable: staffEntry,
     // D-141: who added a staff entry (shown to admins as "by <name>"); null for carrier and system rows.
     actorName: staffEntry && row.sourceType !== 'system' ? row.actorName ?? null : null,
+    // D-145: only a staff entry's own comment can be shared with the client, and only when staff chose to.
+    commentForClient: row.eventType === STAFF_ENTRY_EVENT_TYPE && staff && row.commentForClient === true && Boolean(row.notes),
     ...labelFields(label),
   };
 }
@@ -207,7 +211,64 @@ export function mergeStoredRows(
   merged.sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime());
   // Owner 2026-12-16: "Shipment update" (a carrier event with no EMDAD meaning) confused clients and the
   // owner, so it is not shown in either portal. The stored row is kept.
-  return withArrivalStages(merged).filter((e) => e.labelKey !== UNKNOWN_MOVEMENT_LABEL.key);
+  return dropRepeatedSteps(withArrivalStages(merged).filter((e) => e.labelKey !== UNKNOWN_MOVEMENT_LABEL.key));
+}
+
+/** D-145: how close two cards of the same step must be to be one event seen twice. */
+export const REPEATED_STEP_WINDOW_MS = 10 * 60_000;
+
+/**
+ * D-145 (owner 2026-12-18): one card per step. A "not applied" card (a catch-up copy, an out-of-order
+ * repeat) of the same EMDAD step as another card within a few minutes is the same event seen twice
+ * (for example the carrier webhook and the catch-up sync): it is dropped, and the kept card takes its
+ * location when it has none. Applied cards are never dropped (staff contact attempts can repeat), and
+ * the same step far apart in time stays (a real repeat staff should see).
+ */
+export function dropRepeatedSteps(events: UnifiedShipmentMovementEvent[]): UnifiedShipmentMovementEvent[] {
+  const kept = events.map((e) => (e.recordedOnly ? null : { ...e }));
+  const sameStep = (a: UnifiedShipmentMovementEvent, b: UnifiedShipmentMovementEvent) =>
+    Boolean(a.labelKey) &&
+    a.labelKey === b.labelKey &&
+    (a.labelAr ?? '') === (b.labelAr ?? '') &&
+    Math.abs(new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime()) <= REPEATED_STEP_WINDOW_MS;
+  events.forEach((e, i) => {
+    if (!e.recordedOnly) return;
+    // Prefer an applied twin (the card the client sees), else an earlier kept not-applied one.
+    const twin =
+      kept.find((k) => k && !k.recordedOnly && sameStep(k, e)) ?? kept.find((k) => k && sameStep(k, e));
+    if (twin) {
+      if (!twin.location && e.location) twin.location = e.location;
+      return;
+    }
+    kept[i] = { ...e };
+  });
+  return kept.filter((e): e is UnifiedShipmentMovementEvent => e !== null);
+}
+
+/** D-145: the label keys of the "reached the delivery city" step (staff built-in and the Babel arrival). */
+export const DELIVERY_CITY_LABEL_KEYS: ReadonlySet<string> = new Set(['arrived_delivery_city', 'babel_arrived_delivery_city']);
+
+export function isDeliveryCityStep(labelKey: string | null | undefined): boolean {
+  return DELIVERY_CITY_LABEL_KEYS.has((labelKey ?? '').trim());
+}
+
+/**
+ * D-145 (owner 2026-12-18): whoever adds "reached the delivery city" (staff, or the carrier API), the
+ * card names the delivery city. The city is the order's delivery city; an entry without a location
+ * (every staff entry) also gets "district, city" as its location line. A carrier location is kept for
+ * staff (clients never get it: they get `deliveryCity` only).
+ */
+export function withDeliveryCity(
+  events: UnifiedShipmentMovementEvent[],
+  order: { city?: string | null; district?: string | null },
+): UnifiedShipmentMovementEvent[] {
+  const city = (order.city ?? '').trim();
+  if (!city) return events;
+  const district = (order.district ?? '').trim();
+  const place = district && district !== city ? `${district}, ${city}` : city;
+  return events.map((e) =>
+    isDeliveryCityStep(e.labelKey) ? { ...e, deliveryCity: city, location: e.location || place } : e,
+  );
 }
 
 /**
@@ -267,5 +328,9 @@ export function toClientMovementEvent(event: UnifiedShipmentMovementEvent): Unif
     notes: null,
     code: null,
     originalDescription: null,
+    // D-145: the delivery city of that step (the order's city, never the carrier's location text).
+    deliveryCity: isDeliveryCityStep(event.labelKey) ? event.deliveryCity?.trim() || null : null,
+    // D-145: a staff comment staff chose to share (the client service also removes phone numbers).
+    comment: event.source === 'emdad' && event.commentForClient === true ? event.notes?.trim() || null : null,
   };
 }

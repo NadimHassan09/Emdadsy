@@ -26,10 +26,13 @@ export type MovementEntrySelection = string | { customLabel: string };
 export function movementEntryBody(
   selection: MovementEntrySelection,
   comment: string | null | undefined,
-): { labelKey?: string; customLabel?: string; comment?: string } {
+  commentForClient?: boolean,
+): { labelKey?: string; customLabel?: string; comment?: string; commentForClient?: true } {
   const trimmed = (comment ?? '').trim().slice(0, MOVEMENT_ENTRY_COMMENT_MAX);
   const base = typeof selection === 'string' ? { labelKey: selection } : { customLabel: selection.customLabel.trim() };
-  return trimmed ? { ...base, comment: trimmed } : base;
+  if (!trimmed) return base;
+  // D-145: sent only when staff ticked "Show this comment to the client" (off by default).
+  return commentForClient === true ? { ...base, comment: trimmed, commentForClient: true } : { ...base, comment: trimmed };
 }
 
 /** The EMDAD label of an entry in the page language; falls back to the carrier's own title for old payloads. */

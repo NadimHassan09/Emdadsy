@@ -26,7 +26,8 @@ export interface AddMovementEntryModalProps {
   /** The built-in labels the server offers for this order. */
   labels: OmsStaffMovementLabel[];
   /** The page runs the request; the modal only collects the label and the optional comment. */
-  onConfirm: (selection: MovementEntrySelection, comment: string) => void;
+  /** D-145: the third argument is sent (true) only when staff ticked "Show this comment to the client". */
+  onConfirm: (selection: MovementEntrySelection, comment: string, commentForClient?: true) => void;
   onClose: () => void;
   busy?: boolean;
   isArabic?: boolean;
@@ -49,7 +50,10 @@ export function AddMovementEntryModal({
   const [labelKey, setLabelKey] = useState('');
   const [comment, setComment] = useState('');
   const [customText, setCustomText] = useState('');
+  const [shareComment, setShareComment] = useState(false);
   const custom = labelKey === CUSTOM_OPTION;
+  // A failed attempt's comment always stays internal (M1-01).
+  const canShare = labelKey !== 'failed_attempt' && comment.trim().length > 0;
   const valid = custom ? isValidCustomMovement(customText) : Boolean(labelKey);
 
   useEffect(() => {
@@ -57,6 +61,7 @@ export function AddMovementEntryModal({
       setLabelKey('');
       setComment('');
       setCustomText('');
+      setShareComment(false);
     }
   }, [open]);
 
@@ -66,7 +71,11 @@ export function AddMovementEntryModal({
         type="button"
         loading={busy}
         disabled={!valid}
-        onClick={() => onConfirm(custom ? { customLabel: customText.trim() } : labelKey, comment)}
+        onClick={() => {
+          const selection = custom ? { customLabel: customText.trim() } : labelKey;
+          if (canShare && shareComment) onConfirm(selection, comment, true);
+          else onConfirm(selection, comment);
+        }}
         data-testid="add-movement-entry-confirm"
       >
         {t('Add entry', 'إضافة')}
@@ -152,8 +161,25 @@ export function AddMovementEntryModal({
             data-testid="add-movement-entry-comment"
           />
         </label>
-        <p className="text-xs text-text-muted">
-          {t('The comment is for staff only. Clients do not see it.', 'التعليق للموظفين فقط ولا يراه العملاء.')}
+        {canShare ? (
+          <label className="flex items-start gap-2 text-sm">
+            <input
+              type="checkbox"
+              className="mt-0.5"
+              checked={shareComment}
+              onChange={(e) => setShareComment(e.target.checked)}
+              data-testid="add-movement-entry-share"
+            />
+            <span>{t('Show this comment to the client', 'إظهار التعليق للعميل')}</span>
+          </label>
+        ) : null}
+        <p className="text-xs text-text-muted" data-testid="add-movement-entry-comment-hint">
+          {canShare && shareComment
+            ? t(
+                'The client sees this comment under the movement. Do not type phone numbers or emails.',
+                'سيرى العميل هذا التعليق تحت الحركة. لا تكتب أرقام هواتف أو بريدًا إلكترونيًا.',
+              )
+            : t('The comment is for staff only. Clients do not see it.', 'التعليق للموظفين فقط ولا يراه العملاء.')}
         </p>
       </div>
     </Modal>

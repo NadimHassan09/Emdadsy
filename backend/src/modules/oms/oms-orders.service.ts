@@ -149,6 +149,7 @@ import {
 } from '../shipping/movement-entries';
 import { assertStaffMovementAllowedInTx, loadCurrentJourneyLabels } from '../shipping/movement-sequence.db';
 import { staffMovementAvailability } from '../shipping/movement-sequence';
+import { withDeliveryCity } from '../shipping/movement-events';
 import {
   STAFF_ENTRY_EVENT_TYPE,
   STAFF_MOVEMENT_LABELS,
@@ -1495,7 +1496,13 @@ export class OmsOrdersService {
   async addMovementEntry(
     id: string,
     user: AuthPrincipal,
-    input: { labelKey?: string | null; customLabel?: string | null; comment?: string | null },
+    input: {
+      labelKey?: string | null;
+      customLabel?: string | null;
+      comment?: string | null;
+      /** D-145: show the comment to the client too (never for a failed attempt). */
+      commentForClient?: boolean | null;
+    },
   ) {
     const hasKey = input?.labelKey !== undefined && input?.labelKey !== null;
     const hasCustom = input?.customLabel !== undefined && input?.customLabel !== null;
@@ -1537,6 +1544,7 @@ export class OmsOrdersService {
         normalizedStatus: customText ? CUSTOM_MOVEMENT_STATUS : label.key,
         label: label.ar,
         comment: note,
+        commentForClient: input.commentForClient === true,
         sourceType: 'staff',
         actorId: user.id,
       });
@@ -1555,6 +1563,7 @@ export class OmsOrdersService {
           labelAr: label.ar,
           labelEn: label.en,
           comment: note,
+          commentForClient: Boolean(note) && input.commentForClient === true,
           movementEntryId: entry?.id ?? null,
           actor: { id: user.id, email: user.email ?? null },
         },
@@ -1923,6 +1932,8 @@ export class OmsOrdersService {
       const canAddEntry = MOVEMENT_ENTRY_ALLOWED_STATUSES.has(order.status) && !isReadOnlyRole(user.role);
       return {
         ...withRows,
+        // D-145: "reached the delivery city" names the order's delivery city, whoever added it.
+        events: withDeliveryCity(withRows.events ?? [], { city: order.city, district: order.district }),
         canAddEntry,
         ...(canAddEntry ? { staffLabels: await this.staffLabelsWithAvailability(order) } : {}),
       };
