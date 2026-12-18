@@ -69,6 +69,12 @@ describe('D-145 client movement section', () => {
     expect(html).toContain('18/12/2026');
   });
 
+  it('D-145 a replaced or cancelled shipment has no "Latest" card (same as the admin)', () => {
+    const html = render({ ...data, shipmentState: 'superseded' });
+    expect(html.match(/data-testid="client-movement-entry"/g)).toHaveLength(2);
+    expect(html).not.toContain('client-movement-latest');
+  });
+
   it('D-145 the delivery city is named in the text and on the location line', () => {
     const html = render(data);
     expect(html).toContain('Arrived at the delivery city: حلب');

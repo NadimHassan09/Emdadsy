@@ -141,7 +141,8 @@ export function ClientShipmentMovementPanel({ order }: Props): ReactElement {
                   styleKey={event.styleKey}
                   color={event.color}
                   title={movementHeadline(clientMovementTitle(event, isArabic), city)}
-                  latest={idx === latestIndex}
+                  // Same as the admin: a replaced or cancelled shipment has no "Latest" card.
+                  latest={!historical && idx === latestIndex}
                   location={city || (!labelOnly ? event.location : null)}
                 >
                   {comment ? (
