@@ -55,7 +55,7 @@ export function OmsCarrierCostModal({
         reason: reason.trim(),
       }),
     onSuccess: () => {
-      toast.success(tr('Carrier cost saved.', 'تم حفظ تكلفة شركة الشحن.'));
+      toast.success(tr('Carrier cost saved.', 'تم حفظ تكلفة الناقل.'));
       onSuccess?.();
       onClose();
     },
@@ -63,7 +63,7 @@ export function OmsCarrierCostModal({
   });
 
   return (
-    <Modal open={open} onClose={mut.isPending ? () => {} : onClose} title={tr('Carrier cost', 'تكلفة شركة الشحن')} widthClass="max-w-lg">
+    <Modal open={open} onClose={mut.isPending ? () => {} : onClose} title={tr('Carrier cost', 'تكلفة الناقل')} widthClass="max-w-lg">
       <div className="space-y-4">
         <p className="text-xs text-text-muted">{tr('Current: ', 'الحالية: ')}<span className="font-semibold text-text-strong">{carrierCostLine(current, 'en')}</span>{tr('. Internal only; the client never sees it.', '. للاستخدام الداخلي فقط؛ لا يراها العميل أبدًا.')}</p>
         {current?.originalCurrency === 'SYP' ? (
@@ -111,7 +111,7 @@ export function OmsCarrierCostModal({
           label={tr('Reason (required)', 'السبب (مطلوب)')}
           value={reason}
           onChange={(e) => setReason(e.target.value)}
-          placeholder={tr('e.g. Carrier invoice received', 'مثال: استلام فاتورة شركة الشحن')}
+          placeholder={tr('e.g. Carrier invoice received', 'مثال: استلام فاتورة الناقل')}
         />
         <div className="flex justify-end gap-2">
           <Button variant="secondary" onClick={onClose} disabled={mut.isPending}>{tr('Cancel', 'إلغاء')}</Button>

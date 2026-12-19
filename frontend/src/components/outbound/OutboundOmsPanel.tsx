@@ -172,7 +172,7 @@ export function OutboundOmsPanel({
 
       {tab === 'shipment' && (
         <dl className="ed-facts">
-          <Field label={tr('Carrier', 'شركة الشحن')} value={order.carrier ?? '—'} />
+          <Field label={tr('Carrier', 'الناقل')} value={order.carrier ?? '—'} />
           <Field label={tr('Tracking', 'التتبع')} value={order.trackingNumber ?? '—'} />
           <Field label={tr('Required ship', 'تاريخ الشحن المطلوب')} value={new Date(order.requiredShipDate).toLocaleDateString()} />
           <Field label={tr('Out for delivery', 'خرج للتسليم')} value={order.outForDeliveryAt ? new Date(order.outForDeliveryAt).toLocaleString() : '—'} />

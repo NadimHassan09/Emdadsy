@@ -147,7 +147,7 @@ export function BulkShippingProcessingModal({ open, outboundOrderIds, onClose }:
         }
       }
       if (printed === 0) {
-        toast.error(tr('No printable labels returned by the carrier API.', 'لم تُرجع واجهة شركة الشحن أي ملصقات قابلة للطباعة.'));
+        toast.error(tr('No printable labels returned by the carrier API.', 'لم تُرجع واجهة الناقل أي ملصقات قابلة للطباعة.'));
       } else {
         toast.success(tr(`Opened ${printed} label(s).`, `تم فتح ${printed} ملصق.`));
       }
@@ -310,7 +310,7 @@ export function BulkShippingProcessingModal({ open, outboundOrderIds, onClose }:
         <p className="mt-2 text-sm text-text-body">{tr('Estimated total shipping cost:', 'إجمالي تكلفة الشحن التقديرية:')}{' '}
           <strong>{fmtMoney(estimated.total, estimated.currency)}</strong>
         </p>
-        <p className="mt-2 text-sm text-text-muted">{tr('The system will send these orders to their selected shipping companies. Orders already Waiting for Dispatch stay in that state — Dispatch is separate.', 'سيرسل النظام هذه الطلبات إلى شركات الشحن المحددة لها. الطلبات التي بانتظار الإرسال تبقى كذلك — الإرسال خطوة منفصلة.')}</p>
+        <p className="mt-2 text-sm text-text-muted">{tr('The system will send these orders to their selected carriers. Orders already Waiting for Dispatch stay in that state — Dispatch is separate.', 'سيرسل النظام هذه الطلبات إلى الناقلين المحددين لها. الطلبات التي بانتظار الإرسال تبقى كذلك — الإرسال خطوة منفصلة.')}</p>
       </ConfirmModal>
     </>
   );
@@ -385,7 +385,7 @@ function ReviewStep(props: {
               <th className="px-3 py-2 font-medium">{tr('Order', 'الطلب')}</th>
               <th className="px-3 py-2 font-medium">{tr('Weight', 'الوزن')}</th>
               <th className="px-3 py-2 font-medium">{tr('Volume', 'الحجم')}</th>
-              <th className="px-3 py-2 font-medium">{tr('Carrier', 'شركة الشحن')}</th>
+              <th className="px-3 py-2 font-medium">{tr('Carrier', 'الناقل')}</th>
               <th className="px-3 py-2 font-medium">{tr('Price', 'السعر')}</th>
             </tr>
           </thead>
@@ -444,7 +444,7 @@ function ReviewRow(props: {
           className="input-premium w-full min-w-[10rem] rounded-md border border-border-strong bg-surface px-2 py-1 text-sm"
           value={selected}
           onChange={(e) => onChange(e.target.value)}
-          aria-label={tr(`Carrier for ${line.orderNumber}`, `شركة الشحن لـ ${line.orderNumber}`)}
+          aria-label={tr(`Carrier for ${line.orderNumber}`, `الناقل لـ ${line.orderNumber}`)}
         >
           {visibleProviders.map((p) => {
             // A carrier that returned no quote for this order cannot serve its address
@@ -522,7 +522,7 @@ function ResultsStep(props: {
           <thead className="sticky top-0 bg-surface-sunken text-text-muted">
             <tr>
               <th className="px-3 py-2 font-medium">{tr('Order', 'الطلب')}</th>
-              <th className="px-3 py-2 font-medium">{tr('Carrier', 'شركة الشحن')}</th>
+              <th className="px-3 py-2 font-medium">{tr('Carrier', 'الناقل')}</th>
               <th className="px-3 py-2 font-medium">{tr('AWB', 'رقم البوليصة')}</th>
               <th className="px-3 py-2 font-medium">{tr('Status', 'الحالة')}</th>
               <th className="px-3 py-2 font-medium">{tr('Actions', 'الإجراءات')}</th>
@@ -562,7 +562,7 @@ function ResultsStep(props: {
                   {item.labelCapability === 'api' && item.externalAwb ? (
                     <div className="text-xs text-text-faint">{tr('Shipping label: Available to print', 'ملصق الشحن: متاح للطباعة')}</div>
                   ) : item.status === 'succeeded' ? (
-                    <div className="text-xs text-text-faint">{tr('Shipping label: ', 'ملصق الشحن: ')}{item.labelCapability === 'carrier_provided' ? tr('Provided by carrier', 'تقدمه شركة الشحن') : tr('No shipping label available from carrier API', 'لا يتوفر ملصق شحن من واجهة شركة الشحن')}
+                    <div className="text-xs text-text-faint">{tr('Shipping label: ', 'ملصق الشحن: ')}{item.labelCapability === 'carrier_provided' ? tr('Provided by carrier', 'يقدّمه الناقل') : tr('No shipping label available from carrier API', 'لا يتوفر ملصق شحن من واجهة الناقل')}
                     </div>
                   ) : null}
                 </td>

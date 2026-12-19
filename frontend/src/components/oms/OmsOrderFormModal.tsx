@@ -521,7 +521,7 @@ export function OmsOrderFormModal({
             role="status"
             className="rounded-lg border border-status-warning-border bg-status-warning-bg px-3 py-2 text-sm text-status-warning-fg"
           >
-            <p className="font-medium">{tr('Carrier shipment already exists — this save updates EMDAD only.', 'شحنة شركة الشحن موجودة بالفعل — هذا الحفظ يحدّث EMDAD فقط.')}</p>
+            <p className="font-medium">{tr('Carrier shipment already exists — this save updates EMDAD only.', 'شحنة الناقل موجودة بالفعل — هذا الحفظ يحدّث EMDAD فقط.')}</p>
             <p className="mt-1 text-xs">{tr('Babel, Sila, and Sena have no edit API. If the courier must see address, COD, or phone changes, cancel the shipment from the order actions and resend. Delivery Joud can edit via its own API when that path is used.', 'لا تملك Babel وSila وSena واجهة تعديل. إذا كان يجب أن يرى المندوب تغييرات العنوان أو الدفع عند الاستلام أو الهاتف، فألغِ الشحنة من إجراءات الطلب وأعد إرسالها. يمكن لـ Delivery Joud التعديل عبر واجهتها الخاصة عند استخدام ذلك المسار.')}</p>
             <p className="mt-1 text-xs" dir="rtl">
               الشحنة موجودة عند الناقل — التعديل هنا محلي في إمداد فقط. لو لازم الناقل يشوف التغيير:
@@ -699,7 +699,7 @@ export function OmsOrderFormModal({
                 <p className="text-xs text-text-muted">
                   {tr(
                     'Saved with the order, with your name and the reason. Not possible once the COD is on an issued or paid settlement. If a carrier already has the shipment, it may still collect the old amount.',
-                    'يُحفظ مع الطلب باسمك ومع السبب. غير ممكن بعد إدراج التحصيل في تسوية صادرة أو مدفوعة. إن كانت الشحنة لدى شركة شحن فقد تحصّل المبلغ القديم.',
+                    'يُحفظ مع الطلب باسمك ومع السبب. غير ممكن بعد إدراج التحصيل في تسوية صادرة أو مدفوعة. إن كانت الشحنة لدى ناقل فقد تحصّل المبلغ القديم.',
                   )}
                 </p>
                 {codEditProblem(codCurrent, codLines, codDraft) ? (

@@ -49,9 +49,9 @@ const REASONS: Record<string, Record<string, { en: string; ar: string }>> = {
     no_m8_rates: { en: 'The plan needs its Milestone 8 order fee rates', ar: 'الخطة تحتاج أسعار رسوم الطلبات الجديدة' },
   },
   carrier_cost: {
-    no_cost: { en: 'The carrier has not sent a cost', ar: 'لم ترسل شركة الشحن التكلفة' },
+    no_cost: { en: 'The carrier has not sent a cost', ar: 'لم يرسل الناقل التكلفة' },
     no_rate: { en: 'The SYP cost has no exchange rate yet', ar: 'تكلفة الليرة السورية بلا سعر صرف بعد' },
-    no_shipment: { en: 'The order has no carrier shipment', ar: 'لا توجد شحنة لدى شركة الشحن' },
+    no_shipment: { en: 'The order has no carrier shipment', ar: 'لا توجد شحنة لدى الناقل' },
   },
 };
 

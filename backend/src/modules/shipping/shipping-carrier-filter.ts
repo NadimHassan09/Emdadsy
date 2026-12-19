@@ -294,7 +294,7 @@ export function buildCarrierFilterOptions(
   providers: Array<{ code: string; name: string; enabled: boolean }>,
   couriers: Array<{ id: string; name: string }> = listKnownCouriers(),
 ): CarrierFilterOption[] {
-  const options: CarrierFilterOption[] = [{ value: '', label: 'All carriers', labelAr: 'جميع شركات الشحن' }];
+  const options: CarrierFilterOption[] = [{ value: '', label: 'All carriers', labelAr: 'جميع الناقلين' }];
   const hidden = new Set<string>([MANUAL_SHIPPING_CODE, 'MOCK_CARRIER']);
   for (const p of [...providers].sort((a, b) => a.name.localeCompare(b.name))) {
     const code = p.code.trim().toUpperCase();
@@ -315,7 +315,7 @@ export function buildCarrierFilterOptions(
   options.push({
     value: 'none',
     label: 'No carrier yet',
-    labelAr: 'بدون شركة شحن بعد',
+    labelAr: 'بدون ناقل بعد',
   });
   return options;
 }

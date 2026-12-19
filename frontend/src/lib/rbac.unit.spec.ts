@@ -77,7 +77,7 @@ describe('sidebar nav', () => {
     expect(labels).not.toContain('Clients');
     expect(labels).not.toContain('Forms');
     expect(labels).not.toContain('Backups');
-    expect(labels).not.toContain('Shipping Companies');
+    expect(labels).not.toContain('Carriers');
     expect(labels).not.toContain('Audit logs');
   });
 

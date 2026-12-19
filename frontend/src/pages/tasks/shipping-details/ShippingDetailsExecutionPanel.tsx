@@ -153,7 +153,7 @@ export function ShippingDetailsExecutionPanel({
           <p className="text-sm text-text-muted">
             {t([
               'Manual shipping — no carrier form required.',
-              'شحن يدوي — لا يلزم نموذج شركة شحن.',
+              'شحن يدوي — لا يلزم نموذج ناقل.',
             ])}
           </p>
         ) : (

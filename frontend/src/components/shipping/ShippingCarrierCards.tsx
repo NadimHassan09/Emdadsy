@@ -86,7 +86,7 @@ export function ShippingCarrierCards({
       {/* Header with Title and Subtitle */}
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border-subtle/70 pb-2.5">
         <div>
-          <div className="text-xs font-extrabold uppercase tracking-wider text-status-success-fg ">{tr('Shipping Companies', 'شركات الشحن')}</div>
+          <div className="text-xs font-extrabold uppercase tracking-wider text-status-success-fg ">{tr('Carriers', 'الناقلون')}</div>
           <p className="text-xs text-text-muted mt-0.5">{tr('Available shipping options for your shipment (sorted by price - lowest first).', 'خيارات الشحن المتاحة لشحنتك (مرتبة حسب السعر - الأقل أولًا).')}</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -100,7 +100,7 @@ export function ShippingCarrierCards({
                   onClick={onRefresh}
                   disabled={loading || disabled}
                   className="ml-0.5 inline-flex items-center gap-1 rounded-md bg-status-warning-bg px-1.5 py-0.5 text-[10px] font-semibold text-status-warning-fg hover:bg-amber-200 disabled:opacity-50"
-                  title={tr('Refresh carrier prices', 'تحديث أسعار شركات الشحن')}
+                  title={tr('Refresh carrier prices', 'تحديث أسعار الناقلين')}
                 >
                   <i className="fa-solid fa-rotate text-[9px]" aria-hidden="true" />{tr('Refresh', 'تحديث')}</button>
               ) : null}
@@ -117,7 +117,7 @@ export function ShippingCarrierCards({
       {loading ? (
         <div className="flex items-center gap-3 rounded-xl border border-status-info-border bg-status-info-bg px-4 py-3 text-sm text-status-info-fg ">
           <i className="fa-solid fa-spinner fa-spin text-lg text-status-info-fg shrink-0" />
-          <span>{tr('Updating carrier availability and prices from connected providers…', 'جارٍ تحديث توفر شركات الشحن وأسعارها من المزوّدين المتصلين…')}</span>
+          <span>{tr('Updating carrier availability and prices from connected providers…', 'جارٍ تحديث توفر الناقلين وأسعارهم من المزوّدين المتصلين…')}</span>
         </div>
       ) : null}
 
@@ -131,13 +131,13 @@ export function ShippingCarrierCards({
       {/* Providers Loading */}
       {providersLoading ? (
         <div className="rounded-xl border border-border-subtle bg-surface-sunken px-4 py-4 text-sm text-text-body">
-          <p className="font-medium">{tr('Loading shipping companies…', 'جارٍ تحميل شركات الشحن…')}</p>
+          <p className="font-medium">{tr('Loading carriers…', 'جارٍ تحميل الناقلين…')}</p>
         </div>
       ) : null}
 
       {/* No Connected Providers */}
       {!providersLoading && providers.length === 0 ? (
-        <p className="rounded-xl border border-border-subtle bg-surface-sunken px-4 py-3 text-sm text-text-body">{tr('No connected shipping companies. Connect one under Shipping Companies.', 'لا توجد شركات شحن متصلة. اربط إحداها من صفحة شركات الشحن.')}</p>
+        <p className="rounded-xl border border-border-subtle bg-surface-sunken px-4 py-3 text-sm text-text-body">{tr('No connected carriers. Connect one under Carriers.', 'لا يوجد ناقلون متصلون. اربط أحدهم من صفحة الناقلين.')}</p>
       ) : null}
 
       {/* 3-Column Grid of Carrier Quotes */}
@@ -308,7 +308,7 @@ export function ShippingCarrierCards({
       {/* When no quotes are returned but errors occurred from providers */}
       {!loading && sortedQuotes.length === 0 && !emptyHint && errors.length > 0 ? (
         <div className="rounded-xl border border-status-warning-border bg-status-warning-bg p-4 text-xs text-status-warning-fg ">
-          <div className="font-semibold mb-1">{tr('Carrier Availability:', 'توفر شركات الشحن:')}</div>
+          <div className="font-semibold mb-1">{tr('Carrier Availability:', 'توفر الناقلين:')}</div>
           <ul className="list-disc list-inside space-y-1">
             {errors.map((err) => (
               <li key={err.carrierId}>

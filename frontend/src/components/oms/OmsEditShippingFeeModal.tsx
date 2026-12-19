@@ -263,7 +263,7 @@ export function OmsEditShippingFeeModal({
                 {isArabic ? 'تعديل يدوي لرسوم الشحن:' : 'Manual Fee Override:'}
               </span>{' '}
               {isArabic
-                ? 'يقوم هذا الإجراء بتعديل رسوم الشحن المحسوبة على العميل في هذا الطلب فقط. لا يؤثر على تكاليف شركة الشحن (Carrier Cost) أو بوالص الشحن أو حالة الطلب.'
+                ? 'يقوم هذا الإجراء بتعديل رسوم الشحن المحسوبة على العميل في هذا الطلب فقط. لا يؤثر على تكاليف الناقل (Carrier Cost) أو بوالص الشحن أو حالة الطلب.'
                 : 'This modifies the client-facing shipping fee charged on this order. It does NOT alter carrier costs, carrier tracking, or order statuses.'}
             </div>
           </div>

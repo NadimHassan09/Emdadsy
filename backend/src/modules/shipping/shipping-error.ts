@@ -99,7 +99,7 @@ export function classifyShippingError(raw: string, ctx: ShippingErrorContext = {
         message:
           'The carrier did not confirm failure. The shipment may already exist. Do not send again until you confirm the carrier has no shipment for this reference.',
         messageAr:
-          'شركة الشحن لم تؤكد فشل الإرسال. قد تكون الشحنة أُنشئت. لا تعِد الإرسال قبل التأكد أن الشركة لا تملك شحنة لهذا المرجع.',
+          'الناقل لم تؤكد فشل الإرسال. قد تكون الشحنة أُنشئت. لا تعِد الإرسال قبل التأكد أن الشركة لا تملك شحنة لهذا المرجع.',
         currentValue: null,
         requiredAction: 'Confirm no shipment exists for this reference, then retry.',
         requiredActionAr: 'أكّد أن لا شحنة لهذا المرجع، ثم أعد المحاولة.',
@@ -194,7 +194,7 @@ export function classifyShippingError(raw: string, ctx: ShippingErrorContext = {
         message:
           'The delivery address is too short for this carrier (it needs more than 10 characters). Add the neighbourhood or the street.',
         messageAr:
-          'عنوان التسليم قصير جداً لشركة الشحن (يجب أن يزيد عن 10 أحرف). أضف الحي أو الشارع.',
+          'عنوان التسليم قصير جداً للناقل (يجب أن يزيد عن 10 أحرف). أضف الحي أو الشارع.',
         currentValue: null,
         requiredAction: 'Add the neighbourhood or the street for this order, save, then retry.',
         requiredActionAr: 'أضف الحي أو الشارع لهذا الطلب، احفظ، ثم أعد الإرسال.',

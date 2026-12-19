@@ -488,7 +488,7 @@ export function OmsBatchDetailPage() {
             <div className="max-w-xs space-y-0.5">
               {isProviderCancel ? (
                 <div className="text-[11px] font-bold uppercase tracking-wide text-rose-800">
-                  {isArabic ? 'ألغتها شركة الشحن' : 'Provider cancelled'}
+                  {isArabic ? 'ألغتها الناقل' : 'Provider cancelled'}
                 </div>
               ) : null}
               <span className="text-rose-700 text-xs leading-snug whitespace-pre-wrap">
@@ -575,7 +575,7 @@ export function OmsBatchDetailPage() {
             <div className="mb-4 space-y-3">
               <div className="rounded-xl border border-border-subtle bg-surface px-4 py-3">
                 <div className="text-sm font-semibold text-text-strong">
-                  {isArabic ? 'تحليل شركات الشحن' : 'Shipping companies analysis'}
+                  {isArabic ? 'تحليل الناقلين' : 'Carriers analysis'}
                 </div>
                 <div className="mt-1 text-[11px] text-text-muted">
                   {isArabic

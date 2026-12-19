@@ -204,7 +204,7 @@ export function CreateTemplateModal({
           onChange={(e) => setDescription(e.target.value)}
           placeholder={t(
             'Summarize COD amounts by carrier and highlight unusual changes.',
-            'تلخيص مبالغ الدفع عند الاستلام حسب شركة الشحن وإبراز التغيرات غير المعتادة.',
+            'تلخيص مبالغ الدفع عند الاستلام حسب الناقل وإبراز التغيرات غير المعتادة.',
           )}
         />
 

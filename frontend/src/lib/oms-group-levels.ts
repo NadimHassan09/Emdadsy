@@ -14,7 +14,7 @@ export const OMS_GROUP_LABEL: Record<OmsGroupKey, { en: string; ar: string }> = 
   city: { en: 'City', ar: 'المحافظة' },
   client: { en: 'Client', ar: 'العميل' },
   product: { en: 'Product', ar: 'المنتج' },
-  carrier: { en: 'Carrier', ar: 'شركة الشحن' },
+  carrier: { en: 'Carrier', ar: 'الناقل' },
   status: { en: 'Status', ar: 'الحالة' },
 };
 

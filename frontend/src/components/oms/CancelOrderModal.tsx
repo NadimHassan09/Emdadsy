@@ -146,7 +146,7 @@ export function CancelOrderModal({ open, orders, onClose, onDone, onSubmit, isAr
                 <span>
                   {t(
                     'Also ask the carrier to cancel the shipment. The order is cancelled here first; the carrier answer is recorded on the order.',
-                    'اطلب من شركة الشحن إلغاء الشحنة أيضاً. يُلغى الطلب هنا أولاً ويُسجّل رد شركة الشحن على الطلب.',
+                    'اطلب من الناقل إلغاء الشحنة أيضاً. يُلغى الطلب هنا أولاً ويُسجّل رد الناقل على الطلب.',
                   )}
                 </span>
               </label>

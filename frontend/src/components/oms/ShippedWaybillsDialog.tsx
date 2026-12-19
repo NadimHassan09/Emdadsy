@@ -251,7 +251,7 @@ export function ShippedWaybillsDialog({ orderIds, failures = [], isArabic, onClo
               {plan.waiting.length > 0 && (
                 <p className="text-sm text-status-warning-fg">
                   {isArabic
-                    ? `بانتظار رقم التتبع من شركة الشحن: ${namesOf(plan.waiting, true)}.`
+                    ? `بانتظار رقم التتبع من الناقل: ${namesOf(plan.waiting, true)}.`
                     : `Waiting for the carrier's tracking number: ${namesOf(plan.waiting, false)}.`}{' '}
                   {stoppedChecking
                     ? ''

@@ -101,7 +101,7 @@ const cycleTitle = (n: NotificationTextInput): Lang => {
 
 const FIELD_AR: Record<string, string> = {
   'Order shipping fee (USD)': 'رسوم شحن الطلب (دولار)',
-  'Order carrier cost (USD, internal)': 'تكلفة شركة الشحن للطلب (دولار، داخلية)',
+  'Order carrier cost (USD, internal)': 'تكلفة الناقل للطلب (دولار، داخلية)',
   'Billing plan order fee rates (Milestone 8)': 'أسعار رسوم الطلبات في خطة الفوترة',
   'Product weight and dimensions (measure)': 'وزن المنتج وأبعاده (للقياس)',
 };
@@ -113,9 +113,9 @@ const REASON_AR: Record<string, string> = {
   'a product on the order has no weight': 'أحد منتجات الطلب بلا وزن',
   'the order currency is not USD': 'عملة الطلب ليست الدولار',
   'the plan needs its Milestone 8 order fee rates': 'الخطة تحتاج إلى أسعار رسوم الطلبات',
-  'the carrier has not sent a cost': 'لم ترسل شركة الشحن التكلفة',
+  'the carrier has not sent a cost': 'لم يرسل الناقل التكلفة',
   'the SYP cost has no exchange rate yet': 'لا يوجد سعر صرف لتكلفة الليرة السورية بعد',
-  'the order has no carrier shipment': 'لا توجد شحنة لدى شركة الشحن لهذا الطلب',
+  'the order has no carrier shipment': 'لا توجد شحنة لدى الناقل لهذا الطلب',
 };
 
 function missingValueBody(body: string): Lang | null {
@@ -144,30 +144,30 @@ function missingValueBody(body: string): Lang | null {
 const SENTENCES: Array<[RegExp, string]> = [
   // COD generation
   [/The COD amount is 0, so no COD record was created\. Correct the item prices first\./, 'مبلغ الدفع عند الاستلام يساوي 0، فلم يُنشأ سجل. صحّح أسعار الأصناف أولاً.'],
-  [/No USD\/SYP exchange rate is available, so this SYP COD cannot be added to the client account\. Set the rate on Shipping Companies first\./, 'لا يوجد سعر صرف بين الدولار والليرة، لذلك لا يمكن إضافة هذا المبلغ إلى حساب العميل. حدّد السعر من صفحة شركات الشحن أولاً.'],
+  [/No USD\/SYP exchange rate is available, so this SYP COD cannot be added to the client account\. Set the rate on Carriers first\./, 'لا يوجد سعر صرف بين الدولار والليرة، لذلك لا يمكن إضافة هذا المبلغ إلى حساب العميل. حدّد السعر من صفحة الناقلين أولاً.'],
   [/COD could not be created:/, 'تعذر إنشاء سجل الدفع عند الاستلام:'],
   [/Fix it, then use Retry COD on the order\./, 'صحّح المشكلة ثم اضغط إعادة محاولة COD في الطلب.'],
   // Carrier event classification
-  [/The carrier has not collected the parcel yet\./, 'لم تستلم شركة الشحن الطرد بعد.'],
-  [/The carrier has the parcel\./, 'الطرد لدى شركة الشحن.'],
+  [/The carrier has not collected the parcel yet\./, 'لم يستلم الناقل الطرد بعد.'],
+  [/The carrier has the parcel\./, 'الطرد لدى الناقل.'],
   [/The parcel left our warehouse\./, 'غادر الطرد مستودعنا.'],
-  [/Nothing shows the carrier received the parcel\./, 'لا يوجد ما يثبت أن شركة الشحن استلمت الطرد.'],
-  [/The carrier reported an unclear outcome \(for example lost or damaged\)\./, 'أبلغت شركة الشحن عن نتيجة غير واضحة (مثل فقدان أو تلف).'],
-  [/The carrier sent a status that is not in its documentation\./, 'أرسلت شركة الشحن حالة غير موجودة في توثيقها.'],
-  [/The carrier cancelled after it received the parcel\./, 'ألغت شركة الشحن بعد استلامها الطرد.'],
-  [/The carrier cancelled, but its courier has not confirmed\./, 'ألغت شركة الشحن، لكن المندوب لم يؤكد.'],
-  [/The carrier does not document when a cancel can happen\./, 'لا توضح شركة الشحن متى يمكن أن يحدث الإلغاء.'],
-  [/The carrier reported having the parcel, but our warehouse never dispatched it\./, 'أبلغت شركة الشحن أن الطرد لديها، لكن مستودعنا لم يرسله.'],
-  [/We deleted the shipment at the carrier\./, 'حذفنا الشحنة لدى شركة الشحن.'],
-  [/The carrier no longer finds this shipment\./, 'لم تعد شركة الشحن تعثر على هذه الشحنة.'],
+  [/Nothing shows the carrier received the parcel\./, 'لا يوجد ما يثبت أن الناقل استلم الطرد.'],
+  [/The carrier reported an unclear outcome \(for example lost or damaged\)\./, 'أبلغ الناقل عن نتيجة غير واضحة (مثل فقدان أو تلف).'],
+  [/The carrier sent a status that is not in its documentation\./, 'أرسل الناقل حالة غير موجودة في توثيقه.'],
+  [/The carrier cancelled after it received the parcel\./, 'ألغى الناقل بعد استلامه الطرد.'],
+  [/The carrier cancelled, but its courier has not confirmed\./, 'ألغى الناقل، لكن المندوب لم يؤكد.'],
+  [/The carrier does not document when a cancel can happen\./, 'لا يوضح الناقل متى يمكن أن يحدث الإلغاء.'],
+  [/The carrier reported having the parcel, but our warehouse never dispatched it\./, 'أبلغ الناقل أن الطرد لديه، لكن مستودعنا لم يرسله.'],
+  [/We deleted the shipment at the carrier\./, 'حذفنا الشحنة لدى الناقل.'],
+  [/The carrier no longer finds this shipment\./, 'لم يعد الناقل يعثر على هذه الشحنة.'],
   // Carrier event outcome
   [/Nothing was changed automatically\./, 'لم يتغير أي شيء تلقائياً.'],
-  [/The order is cancelled; the carrier event was recorded and did not change anything\./, 'الطلب ملغى؛ سُجّل حدث شركة الشحن ولم يغيّر شيئاً.'],
+  [/The order is cancelled; the carrier event was recorded and did not change anything\./, 'الطلب ملغى؛ سُجّل حدث الناقل ولم يغيّر شيئاً.'],
   [/The order is no longer Delivered; nothing was changed\./, 'لم يعد الطلب بحالة مُسلَّم؛ لم يتغير شيء.'],
-  [/Carrier updates are stopped for this order; nothing was changed\./, 'تحديثات شركة الشحن موقوفة لهذا الطلب؛ لم يتغير شيء.'],
-  [/The COD is (\S+?), so the delivery was not changed\. Check with the carrier and correct it by hand\./, 'حالة مبلغ COD هي $1، لذلك لم يتغير التسليم. راجع شركة الشحن وصحّحه يدوياً.'],
-  [/The carrier corrected the delivery of (\S+?); the order is now (\S+?) and its COD is invalidated\./, 'صحّحت شركة الشحن تسليم الطلب $1؛ حالته الآن $2 وأُلغي مبلغ COD.'],
-  [/The carrier corrected the delivery of (\S+?); the order is now (\S+?)\./, 'صحّحت شركة الشحن تسليم الطلب $1؛ حالته الآن $2.'],
+  [/Carrier updates are stopped for this order; nothing was changed\./, 'تحديثات الناقل موقوفة لهذا الطلب؛ لم يتغير شيء.'],
+  [/The COD is (\S+?), so the delivery was not changed\. Check with the carrier and correct it by hand\./, 'حالة مبلغ COD هي $1، لذلك لم يتغير التسليم. راجع الناقل وصحّحه يدوياً.'],
+  [/The carrier corrected the delivery of (\S+?); the order is now (\S+?) and its COD is invalidated\./, 'صحّح الناقل تسليم الطلب $1؛ حالته الآن $2 وأُلغي مبلغ COD.'],
+  [/The carrier corrected the delivery of (\S+?); the order is now (\S+?)\./, 'صحّح الناقل تسليم الطلب $1؛ حالته الآن $2.'],
   [/The delivery was not changed\./, 'لم يتغير التسليم.'],
 ];
 
@@ -175,9 +175,9 @@ const translateSentences = (text: string): string =>
   SENTENCES.reduce((out, [en, ar]) => out.replace(en, ar), text);
 
 const CARRIER_TITLES: Record<string, string> = {
-  'Carrier event needs a decision': 'حدث من شركة الشحن يحتاج إلى قرار',
-  'Carrier event on a cancelled order': 'حدث من شركة الشحن على طلب ملغى',
-  'Carrier corrected a delivered order': 'صحّحت شركة الشحن طلباً مُسلَّماً',
+  'Carrier event needs a decision': 'حدث من الناقل يحتاج إلى قرار',
+  'Carrier event on a cancelled order': 'حدث من الناقل على طلب ملغى',
+  'Carrier corrected a delivered order': 'صحّح الناقل طلباً مُسلَّماً',
 };
 
 // ---------------------------------------------------------------------------------------------
@@ -209,7 +209,7 @@ const RULES: Record<string, Rule> = {
     'Cancelled order still shipping',
     'طلب ملغى ما زالت شحنته قائمة',
     ' was cancelled but its carrier shipment is still live.',
-    ' أُلغي لكن شحنته ما زالت قائمة لدى شركة الشحن.',
+    ' أُلغي لكن شحنته ما زالت قائمة لدى الناقل.',
   ),
   admin_inbound_pending_approval: warehouseApproval('Inbound', 'الوارد', 'طلب وارد جديد بحاجة للموافقة'),
   admin_outbound_pending_approval: warehouseApproval('Outbound', 'الصادر', 'طلب صادر بحاجة للموافقة'),
@@ -244,7 +244,7 @@ const RULES: Record<string, Rule> = {
     },
     pattern: /^(\S+): [\s\S]*\b(?:The|We|Nothing) /,
     body: (m) => ({ en: m.input ?? '', ar: translateSentences(m.input ?? '') }),
-    fallback: withRef('The carrier sent an event that needs a decision.', 'أرسلت شركة الشحن حدثاً يحتاج إلى قرار.'),
+    fallback: withRef('The carrier sent an event that needs a decision.', 'أرسل الناقل حدثاً يحتاج إلى قرار.'),
   },
   finance_missing_value: {
     title: fixed('Financial value missing', 'قيمة مالية ناقصة'),

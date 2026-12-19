@@ -32,7 +32,7 @@ export const WAYBILL_SKIP_TEXT: Record<WaybillSkipReason, { en: string; ar: stri
   not_ready_to_ship: { en: 'not ready to ship yet', ar: 'لم يصبح جاهزاً للشحن بعد' },
   awaiting_carrier_tracking: {
     en: "waiting for the carrier's tracking number",
-    ar: 'بانتظار رقم التتبع من شركة الشحن',
+    ar: 'بانتظار رقم التتبع من الناقل',
   },
 };
 

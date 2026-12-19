@@ -1692,7 +1692,7 @@ export function OmsBulkShippingDetailsModal({
         <div className="flex flex-col gap-2 rounded-xl border border-border-subtle bg-surface-sunken p-3" data-testid="bulk-ship-filters">
           <div className="flex flex-wrap items-center gap-2">
               <span className="text-xs font-semibold text-text-strong">
-                {isArabic ? 'شركة الشحن' : 'Shipping Company'}
+                {isArabic ? 'الناقل' : 'Carrier'}
               </span>
               <select
                 className="rounded-lg border border-border-subtle bg-surface-card px-2 py-1.5 text-xs font-semibold"
@@ -1761,7 +1761,7 @@ export function OmsBulkShippingDetailsModal({
               <i className="fa-solid fa-rotate text-[10px]" />
               <span>
                 {isArabic
-                  ? `جلب أسعار شركات الشحن (${rowsNeedingRates(rows).length})`
+                  ? `جلب أسعار الناقلين (${rowsNeedingRates(rows).length})`
                   : `Fetch carrier rates (${rowsNeedingRates(rows).length})`}
               </span>
             </Button>
@@ -1906,7 +1906,7 @@ export function OmsBulkShippingDetailsModal({
                         ? `الآن: ${activeNames.join(' · ')}`
                         : `Loading: ${activeNames.join(' · ')}`
                       : isArabic
-                        ? 'بانتظار استجابة شركات الشحن…'
+                        ? 'بانتظار استجابة الناقلين…'
                         : 'Waiting on carrier responses…'}
                   </div>
                 </div>
@@ -1954,7 +1954,7 @@ export function OmsBulkShippingDetailsModal({
                 <th className="p-3 text-start font-semibold whitespace-nowrap">{isArabic ? 'الإجمالي' : 'Total'}</th>
                 <th className="p-3 text-start font-semibold whitespace-nowrap">{isArabic ? 'الطرود' : 'Packages'}</th>
                 <th className="p-3 text-start font-semibold min-w-[340px]">
-                  {isArabic ? 'شركات الشحن المتاحة' : 'Available Carriers'}
+                  {isArabic ? 'الناقلون المتاحون' : 'Available Carriers'}
                 </th>
                 <th className="p-3 text-start font-semibold whitespace-nowrap">{isArabic ? 'الحالة' : 'Status'}</th>
               </tr>
@@ -2139,7 +2139,7 @@ export function OmsBulkShippingDetailsModal({
                               <span>
                                 {row.quotesError ||
                                   (isArabic
-                                    ? 'لا توجد شركات شحن لهذا الفلتر — يمكنك المتابعة بشحن يدوي'
+                                    ? 'لا يوجد ناقلون لهذا الفلتر — يمكنك المتابعة بشحن يدوي'
                                     : 'No carriers for this filter — continue with Manual shipping')}
                               </span>
                             </div>
