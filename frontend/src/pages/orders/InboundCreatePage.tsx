@@ -17,6 +17,7 @@ import { QK } from '../../constants/query-keys';
 import { useDefaultWarehouseId } from '../../hooks/useDefaultWarehouse';
 import type { InboundExecutionPlan, OrderExecutionMode } from '../../lib/execution-plan';
 import { inboundAdminPlanReadinessIssues } from '../../lib/execution-plan';
+import { inboundLinesEditable, inboundPlanUpdateBody } from '../../lib/inbound-plan-edit';
 import { isYmdOnOrAfterLocalToday, localCalendarDateYmd } from '../../lib/order-planning-dates';
 
 const NOTES_MAX = 500;
@@ -90,6 +91,10 @@ function tLabel(label: string, ar: boolean): string {
     'Add products above to plan putaway.': 'أضف منتجات أعلاه لتخطيط التخزين.',
     Status: 'الحالة',
     'Expected qty': 'الكمية المتوقعة',
+    'Plan updated.': 'تم تحديث الخطة.',
+    'Plan saved.': 'تم حفظ الخطة.',
+    'Products and quantities can only change before the order is approved.':
+      'لا يمكن تغيير المنتجات والكميات إلا قبل الموافقة على الطلب.',
   };
   return map[label] ?? label;
 }
@@ -200,6 +205,8 @@ export function InboundCreatePage() {
     queryFn: () => InboundApi.get(editId!),
     enabled: isEdit,
   });
+  // P-008: after approval the products and quantities are locked (the receiving task uses them).
+  const linesLocked = isEdit && !!existing.data && !inboundLinesEditable(existing.data.status);
 
   useEffect(() => {
     if (!existing.data) return;
@@ -357,17 +364,23 @@ export function InboundCreatePage() {
       };
 
       if (isEdit) {
-        return InboundApi.updatePlan(editId!, {
-          executionMode: mode,
-          executionPlan,
-          expectedArrivalDate: arrival,
-          notes: notes.trim() || undefined,
-        });
+        // P-008: the products and quantities are saved with the plan while they can change.
+        return InboundApi.updatePlan(
+          editId!,
+          inboundPlanUpdateBody({
+            linesEditable: !linesLocked,
+            executionMode: mode,
+            executionPlan,
+            expectedArrivalDate: arrival,
+            notes: notes.trim() || undefined,
+            lines: payload.lines.map((l) => ({ productId: l.productId, expectedQuantity: l.expectedQuantity })),
+          }),
+        );
       }
       return InboundApi.create(payload);
     },
     onSuccess: (order) => {
-      toast.success(isEdit ? 'Plan updated.' : 'Plan saved.');
+      toast.success(isEdit ? t('Plan updated.') : t('Plan saved.'));
       qc.invalidateQueries({ queryKey: QK.inboundOrders });
       navigate(`/orders/inbound/${order.id}`);
     },
@@ -467,7 +480,10 @@ export function InboundCreatePage() {
         </FormCard>
 
         {/* Products */}
-        <FormCard title={t('Products')}>
+        <FormCard
+          title={t('Products')}
+          sub={linesLocked ? t('Products and quantities can only change before the order is approved.') : undefined}
+        >
 
           <div className="space-y-3">
             <div className="ed-line-row max-sm:!hidden">
@@ -514,7 +530,7 @@ export function InboundCreatePage() {
                       }
                       options={optionsForLine(line.key)}
                       placeholder={t('Search and select a product...')}
-                      disabled={!companyId}
+                      disabled={!companyId || linesLocked}
                       clearable={false}
                       dropdownInFlow
                       emptyMessage={t('All products are already on this order.')}
@@ -552,14 +568,14 @@ export function InboundCreatePage() {
                         ),
                       );
                     }}
-                    disabled={!line.productId}
+                    disabled={!line.productId || linesLocked}
                     placeholder={line.productId ? t('Enter Qty') : t('Select a product first')}
                   />
                   <IconButton
                     icon="trash"
                     outline
                     label={t('Remove')}
-                    disabled={lines.length <= 1}
+                    disabled={lines.length <= 1 || linesLocked}
                     onClick={() => setLines((prev) => prev.filter((l) => l.key !== line.key))}
                   />
                 </div>
@@ -573,7 +589,7 @@ export function InboundCreatePage() {
                 icon="plus"
                 outline
                 label={t('+ Add line')}
-                disabled={!canAddLine}
+                disabled={!canAddLine || linesLocked}
                 title={
                   !canAddLine && activeProducts.length > 0
                     ? t('All products are already on this order.')
