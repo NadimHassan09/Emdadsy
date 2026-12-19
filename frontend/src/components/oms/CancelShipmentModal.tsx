@@ -57,7 +57,7 @@ export function CancelShipmentModal({
     cancelResult?.carrierName ||
     order.shippingCarrierName ||
     order.carrier ||
-    (isArabic ? 'شركة الشحن' : 'Carrier');
+    (isArabic ? 'الناقل' : 'Carrier');
 
   const providerCode =
     cancelResult?.providerCode ||
@@ -100,10 +100,10 @@ export function CancelShipmentModal({
           <div class="card">
             <h2>${isArabic ? 'بيانات الشحنة الملغاة' : 'Cancelled Shipment Details'}</h2>
             <div class="row"><span>${isArabic ? 'رقم الطلب' : 'Order Number'}:</span><strong>${order.orderNumber}</strong></div>
-            <div class="row"><span>${isArabic ? 'شركة الشحن' : 'Shipping Carrier'}:</span><strong>${carrierName}</strong></div>
+            <div class="row"><span>${isArabic ? 'الناقل' : 'Shipping Carrier'}:</span><strong>${carrierName}</strong></div>
             <div class="row"><span>${isArabic ? 'مزود الخدمة' : 'Provider'}:</span><strong>${providerCode}</strong></div>
             <div class="barcode">${awb}</div>
-            <p style="font-size: 13px; color: #666; text-align: center;">${isArabic ? 'استخدم رقم البوليصة أعلاه لإلغاء الشحنة في لوحة تحكم شركة الشحن.' : 'Use the waybill number above to cancel the shipment in the carrier merchant portal.'}</p>
+            <p style="font-size: 13px; color: #666; text-align: center;">${isArabic ? 'استخدم رقم البوليصة أعلاه لإلغاء الشحنة في لوحة تحكم الناقل.' : 'Use the waybill number above to cancel the shipment in the carrier merchant portal.'}</p>
           </div>
           <script>
             window.onload = function() { window.print(); };
@@ -138,7 +138,7 @@ export function CancelShipmentModal({
                 status: 'error',
                 message:
                   res?.message ||
-                  (isArabic ? 'تعذر إتمام الإلغاء لدى شركة الشحن' : 'Cancellation failed or unsupported'),
+                  (isArabic ? 'تعذر إتمام الإلغاء لدى الناقل' : 'Cancellation failed or unsupported'),
                 orderId: order.id,
                 orderNumber: order.orderNumber,
                 carrierName,
@@ -186,7 +186,7 @@ export function CancelShipmentModal({
         setStep('success');
         toast.success(
           isArabic
-            ? 'تم الإلغاء المحلي في إمداد بنجاح. تذكر إلغاء الشحنة لدى شركة الشحن.'
+            ? 'تم الإلغاء المحلي في إمداد بنجاح. تذكر إلغاء الشحنة لدى الناقل.'
             : 'Local cancellation confirmed. Remember to cancel on the carrier portal.',
         );
       } else {
@@ -225,7 +225,7 @@ export function CancelShipmentModal({
                 <span className="font-bold text-text-strong font-mono">{order.orderNumber}</span>
               </div>
               <div className="flex items-center justify-between">
-                <span className="text-text-muted">{isArabic ? 'شركة الشحن:' : 'Carrier:'}</span>
+                <span className="text-text-muted">{isArabic ? 'الناقل:' : 'Carrier:'}</span>
                 <span className="font-semibold text-text-strong">{carrierName}</span>
               </div>
               {awb && (
@@ -238,7 +238,7 @@ export function CancelShipmentModal({
 
             <p className="text-sm text-text-body">
               {isArabic
-                ? 'سيتم إرسال طلب إلغاء مباشر لشركة الشحن لإلغاء الشحنة إلكترونياً. في حال نجاح الإلغاء هناك، سيعود الطلب تلقائياً إلى مرحلة "تفاصيل الشحن".'
+                ? 'سيتم إرسال طلب إلغاء مباشر للناقل لإلغاء الشحنة إلكترونياً. في حال نجاح الإلغاء هناك، سيعود الطلب تلقائياً إلى مرحلة "تفاصيل الشحن".'
                 : 'A direct cancellation request will be sent to the carrier via API. Upon confirmed cancellation, the order will return to "Shipping Details".'}
             </p>
 
@@ -247,7 +247,7 @@ export function CancelShipmentModal({
                 {isArabic ? 'تراجع' : 'Close'}
               </Button>
               <Button type="button" variant="danger" onClick={handleStartCancel}>
-                {isArabic ? 'إرسال طلب الإلغاء لشركة الشحن' : 'Submit Cancellation to Carrier'}
+                {isArabic ? 'إرسال طلب الإلغاء للناقل' : 'Submit Cancellation to Carrier'}
               </Button>
             </div>
           </>
@@ -257,11 +257,11 @@ export function CancelShipmentModal({
           <div className="py-8 flex flex-col items-center justify-center text-center space-y-3">
             <div className="w-10 h-10 border-3 border-sky-500 border-t-transparent rounded-full animate-spin" />
             <h4 className="font-bold text-text-strong text-base">
-              {isArabic ? 'جاري إرسال طلب الإلغاء إلى شركة الشحن...' : 'Sending cancellation request to carrier...'}
+              {isArabic ? 'جاري إرسال طلب الإلغاء إلى الناقل...' : 'Sending cancellation request to carrier...'}
             </h4>
             <p className="text-xs text-text-muted max-w-sm">
               {isArabic
-                ? 'نتحقق من استجابة شركة الشحن وما إذا تم إلغاء البوليصة والشحنة بنجاح عندهم.'
+                ? 'نتحقق من استجابة الناقل وما إذا تم إلغاء البوليصة والشحنة بنجاح عندهم.'
                 : 'Verifying carrier response and confirming whether the shipment and waybill were cancelled.'}
             </p>
           </div>
@@ -279,7 +279,7 @@ export function CancelShipmentModal({
               <p className="text-xs text-status-success-fg">
                 {cancelResult?.message ||
                   (isArabic
-                    ? `تم تأكيد الإلغاء لدى شركة الشحن (${carrierName}). أعيد الطلب إلى مرحلة تفاصيل الشحن لتتمكن من إسناده لشركة أخرى.`
+                    ? `تم تأكيد الإلغاء لدى الناقل (${carrierName}). أعيد الطلب إلى مرحلة تفاصيل الشحن لتتمكن من إسناده لشركة أخرى.`
                     : `Cancellation confirmed with carrier (${carrierName}). Order returned to Shipping Details.`)}
               </p>
             </div>
@@ -307,13 +307,13 @@ export function CancelShipmentModal({
                 <div className="space-y-1 min-w-0 flex-1">
                   <h4 className="font-bold text-status-warning-fg text-sm">
                     {isArabic
-                      ? 'تعذر إلغاء الشحنة تلقائياً لدى شركة الشحن'
+                      ? 'تعذر إلغاء الشحنة تلقائياً لدى الناقل'
                       : 'Carrier automated cancellation failed or unsupported'}
                   </h4>
                   <p className="text-xs text-status-warning-fg leading-relaxed">
                     {cancelResult?.message ||
                       (isArabic
-                        ? `شركة الشحن (${carrierName}) لا تدعم الإلغاء الآلي عبر النظام (API) أو رفضت طلب الإلغاء.`
+                        ? `الناقل (${carrierName}) لا تدعم الإلغاء الآلي عبر النظام (API) أو رفضت طلب الإلغاء.`
                         : `Carrier (${carrierName}) does not support API cancellation or rejected the request.`)}
                   </p>
                 </div>
@@ -323,10 +323,10 @@ export function CancelShipmentModal({
             {awb && (
               <div className="rounded-xl border border-border-subtle bg-surface-sunken p-3.5 space-y-2.5">
                 <div className="text-xs font-semibold text-text-muted">
-                  {isArabic ? 'بيانات الشحنة لدى شركة الشحن:' : 'Carrier Shipment Reference:'}
+                  {isArabic ? 'بيانات الشحنة لدى الناقل:' : 'Carrier Shipment Reference:'}
                 </div>
                 <div className="flex items-center justify-between text-xs">
-                  <span className="text-text-muted">{isArabic ? 'شركة الشحن:' : 'Carrier:'}</span>
+                  <span className="text-text-muted">{isArabic ? 'الناقل:' : 'Carrier:'}</span>
                   <span className="font-bold text-text-strong">{carrierName}</span>
                 </div>
                 <div className="flex items-center justify-between text-xs">
@@ -377,7 +377,7 @@ export function CancelShipmentModal({
               </div>
               <p className="leading-relaxed">
                 {isArabic
-                  ? `إذا اخترت "إلغاء محلي في إمداد"، سيتم فك ربط الشحنة في النظام ليتسنى لك المتابعة، ولكن يجب عليك التوجه فوراً إلى لوحة تحكم شركة الشحن (${carrierName}) وإلغاء الشحنة هناك يدوياً برقم البوليصة أعلاه حتى لا تخرج للتسليم بالخطأ.`
+                  ? `إذا اخترت "إلغاء محلي في إمداد"، سيتم فك ربط الشحنة في النظام ليتسنى لك المتابعة، ولكن يجب عليك التوجه فوراً إلى لوحة تحكم الناقل (${carrierName}) وإلغاء الشحنة هناك يدوياً برقم البوليصة أعلاه حتى لا تخرج للتسليم بالخطأ.`
                   : `If you force release in EMDAD, the order will be unlinked locally so you can proceed, but you MUST visit the ${carrierName} portal and cancel the shipment manually using the waybill above.`}
               </p>
             </div>

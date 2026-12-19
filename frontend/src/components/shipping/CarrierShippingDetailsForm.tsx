@@ -131,7 +131,7 @@ function PillToggle<T extends string>({
 
 /**
  * Shipping Details for carrier flow: address + cartons + currency + delivery,
- * then shipping company cards. Prefill lives in state (defaults always set).
+ * then carrier cards. Prefill lives in state (defaults always set).
  */
 export function CarrierShippingDetailsForm({
   value,
@@ -504,7 +504,7 @@ export function CarrierShippingDetailsForm({
   let emptyHint: string | null = null;
   if (!isRefreshingCarrierQuotes) {
     if (!inputsHaveAddress) {
-      emptyHint = tr('Complete Governorate and City/Region to calculate carrier rates.', 'أكمل المحافظة والمدينة/المنطقة لحساب أسعار شركات الشحن.');
+      emptyHint = tr('Complete Governorate and City/Region to calculate carrier rates.', 'أكمل المحافظة والمدينة/المنطقة لحساب أسعار الناقلين.');
     } else if (packingInvalid) {
       emptyHint = tr('Fix over-packed quantities before requesting carrier rates.', 'صحّح الكميات الزائدة قبل طلب أسعار الشحن.');
     } else if (!resolvedLocation) {
@@ -515,7 +515,7 @@ export function CarrierShippingDetailsForm({
       emptyHint =
         ratesQuery.error instanceof Error
           ? ratesQuery.error.message
-          : tr('Carrier quote failed. Confirm the destination and retry before sending.', 'فشل تسعير شركة الشحن. أكد الوجهة وأعد المحاولة قبل الإرسال.');
+          : tr('Carrier quote failed. Confirm the destination and retry before sending.', 'فشل تسعير الناقل. أكد الوجهة وأعد المحاولة قبل الإرسال.');
     }
   }
 
@@ -527,7 +527,7 @@ export function CarrierShippingDetailsForm({
       {showTitle ? (
         <div>
           <div className="text-sm font-semibold text-text-strong">{tr('Shipping Details', 'تفاصيل الشحن')}</div>
-          <p className="mt-1 text-xs text-text-muted">{tr('Prefilled from the OMS / outbound order. Edit before choosing a shipping company.', 'معبأة مسبقًا من طلب OMS / الصادر. عدّلها قبل اختيار شركة الشحن.')}</p>
+          <p className="mt-1 text-xs text-text-muted">{tr('Prefilled from the OMS / outbound order. Edit before choosing a carrier.', 'معبأة مسبقًا من طلب OMS / الصادر. عدّلها قبل اختيار الناقل.')}</p>
         </div>
       ) : null}
 
@@ -638,7 +638,7 @@ export function CarrierShippingDetailsForm({
                 );
               }}
             />
-            <p className="text-[11px] text-text-faint">{tr('Physical cartons the carrier will receive (not product quantity).', 'الكراتين الفعلية التي ستستلمها شركة الشحن (وليست كمية المنتجات).')}</p>
+            <p className="text-[11px] text-text-faint">{tr('Physical cartons the carrier will receive (not product quantity).', 'الكراتين الفعلية التي سيستلمها الناقل (وليست كمية المنتجات).')}</p>
 
             <PackingSummaryPanel rows={packingRows} />
 
@@ -678,9 +678,9 @@ export function CarrierShippingDetailsForm({
             {lockedCodCurrency
               ? tr(
                   `This carrier collects COD only in ${lockedCodCurrency}. The COD is sent as it is, with no conversion.`,
-                  `شركة الشحن هذه تحصّل فقط بـ ${lockedCodCurrency}. يُرسل مبلغ التحصيل كما هو دون تحويل.`,
+                  `الناقل هذه تحصّل فقط بـ ${lockedCodCurrency}. يُرسل مبلغ التحصيل كما هو دون تحويل.`,
                 )
-              : tr('Collection currency for the carrier. Changing it converts the amount with the USD/SYP rate and leaves the original order value unchanged.', 'عملة التحصيل لشركة الشحن. تغييرها يحوّل المبلغ بسعر USD/SYP ويُبقي قيمة الطلب الأصلية دون تغيير.')}
+              : tr('Collection currency for the carrier. Changing it converts the amount with the USD/SYP rate and leaves the original order value unchanged.', 'عملة التحصيل للناقل. تغييرها يحوّل المبلغ بسعر USD/SYP ويُبقي قيمة الطلب الأصلية دون تغيير.')}
           </p>
         </div>
 

@@ -51,7 +51,7 @@ export function movementSourceLabel(event: OmsShipmentMovementEvent, isArabic: b
     return isArabic ? 'موظف' : 'Staff';
   }
   if (kind === 'catchup') return isArabic ? 'مزامنة تعويضية' : 'Catch-up sync';
-  return isArabic ? 'شركة الشحن' : 'Carrier';
+  return isArabic ? 'الناقل' : 'Carrier';
 }
 
 /** D-137.1: a bare status code is one token of letters, digits, "_" or "-" (shipped, IN_TRANSIT, out-for-delivery). */

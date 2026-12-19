@@ -342,7 +342,7 @@ export class OutboundBulkService {
     const method = item.shippingMethod;
     if (method === ShippingMethod.carrier && !item.shippingProviderCode?.trim()) {
       throw new BadRequestException(
-        'shippingProviderCode is required when shipping via a shipping company.',
+        'shippingProviderCode is required when shipping via a carrier.',
       );
     }
 
@@ -522,7 +522,7 @@ export class OutboundBulkService {
     if (!order.addressLine1?.trim()) issues.push('Town/neighborhood address is missing.');
     if (method === ShippingMethod.carrier) {
       if (!order.shippingProviderCode?.trim()) {
-        issues.push('Shipping company (provider) is not selected.');
+        issues.push('Carrier (provider) is not selected.');
       }
       if (!order.shippingContents?.trim()) {
         issues.push('Shipment contents are required for carrier shipping.');

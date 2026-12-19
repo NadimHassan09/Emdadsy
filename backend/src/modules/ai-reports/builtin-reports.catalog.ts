@@ -100,7 +100,7 @@ export const BUILTIN_REPORTS: readonly BuiltinReportDefinition[] = [
     description:
       'Analyzes OMS return volume grouped by client, status, and carrier return stage (free-text reasons are not reported because they can hold customer names).',
     descriptionAr:
-      'يحلل حجم مرتجعات OMS حسب العميل والحالة ومرحلة الإرجاع لدى شركة الشحن.',
+      'يحلل حجم مرتجعات OMS حسب العميل والحالة ومرحلة الإرجاع لدى الناقل.',
     supportedFilters: ['dateRange', 'companyId'],
     supportedFormats: ['pdf', 'xlsx', 'csv'],
     preferredChart: 'bar',

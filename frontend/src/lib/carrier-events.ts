@@ -11,9 +11,9 @@ export function canSwitchCarrierUpdates(role: string | null | undefined): boolea
 export function classificationLabel(c: OmsCarrierEvent['classification'], isArabic = false): string {
   switch (c) {
     case 'pre_handover':
-      return isArabic ? 'قبل التسليم لشركة الشحن' : 'Before handover';
+      return isArabic ? 'قبل التسليم للناقل' : 'Before handover';
     case 'post_handover':
-      return isArabic ? 'مع شركة الشحن' : 'With the carrier';
+      return isArabic ? 'مع الناقل' : 'With the carrier';
     case 'ambiguous':
       return isArabic ? 'غير واضح' : 'Unclear';
     default:
@@ -37,7 +37,7 @@ export function classificationTone(c: OmsCarrierEvent['classification']): string
 /** What happened to the event, in staff words. */
 export function eventOutcomeText(e: OmsCarrierEvent, isArabic = false): string {
   const t = (en: string, ar: string) => (isArabic ? ar : en);
-  if (e.missedWhileStopped) return t('Received while carrier updates were stopped. Not applied.', 'وصل أثناء إيقاف تحديثات شركة الشحن. لم يُطبق.');
+  if (e.missedWhileStopped) return t('Received while carrier updates were stopped. Not applied.', 'وصل أثناء إيقاف تحديثات الناقل. لم يُطبق.');
   // M1-01b (D-127): the carrier's webhook switch was off, or a poll / catch-up sync stored it.
   if (e.recordStatus === 'ignored_carrier_disabled') return t('Received while webhook updates were off for this carrier. Not applied.', 'وصل أثناء إيقاف تحديثات الويب هوك لهذه الشركة. لم يُطبق.');
   if (e.recordStatus === 'recorded_store_only') return t('Catch-up sync. Stored only, not applied.', 'مزامنة تعويضية. سُجل فقط ولم يُطبق.');

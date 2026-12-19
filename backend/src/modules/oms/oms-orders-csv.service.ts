@@ -670,7 +670,7 @@ const GROUP_HEADER: Record<OmsGroupKey, [string, string]> = {
   city: ['City', 'المحافظة'],
   client: ['Client', 'العميل'],
   product: ['Product', 'المنتج'],
-  carrier: ['Carrier', 'شركة الشحن'],
+  carrier: ['Carrier', 'الناقل'],
   status: ['Status', 'الحالة'],
 };
 

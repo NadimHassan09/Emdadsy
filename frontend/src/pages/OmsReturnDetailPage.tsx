@@ -531,7 +531,7 @@ function AdminOmsReturnSummary({ omsReturn }: { omsReturn: OmsReturn }) {
           ) : (
             <div className="rounded-lg border border-status-info-border bg-status-info-bg p-3 text-xs text-status-info-fg">
               {isArabic
-                ? 'الخيار (ب): سيعود الطلب إلى "جاهز للشحن" في مرحلة "تفاصيل الشحن". لن يتم إرسال أي شحنة للناقل تلقائياً، مما يتيح لك مراجعة وتعديل البيانات واختيار شركة شحن أخرى.'
+                ? 'الخيار (ب): سيعود الطلب إلى "جاهز للشحن" في مرحلة "تفاصيل الشحن". لن يتم إرسال أي شحنة للناقل تلقائياً، مما يتيح لك مراجعة وتعديل البيانات واختيار ناقل آخر.'
                 : 'Option B: The order will return to Ready to Ship / Shipping Details. No shipment is created automatically, allowing you to review details and select another carrier.'}
             </div>
           )}

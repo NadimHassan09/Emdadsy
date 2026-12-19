@@ -110,8 +110,8 @@ describe('Waybills for the orders just shipped, in the bulk shipping window', ()
 
   it('WB2: the server message is shown in the screen language only', () => {
     const msg =
-      "No shipping labels for the selected orders: 2 waiting for the carrier's tracking number. / لا توجد بوالص للطلبات المحددة: 2 بانتظار رقم التتبع من شركة الشحن.";
-    expect(serverMessageIn(msg, true)).toBe('لا توجد بوالص للطلبات المحددة: 2 بانتظار رقم التتبع من شركة الشحن.');
+      "No shipping labels for the selected orders: 2 waiting for the carrier's tracking number. / لا توجد بوالص للطلبات المحددة: 2 بانتظار رقم التتبع من الناقل.";
+    expect(serverMessageIn(msg, true)).toBe('لا توجد بوالص للطلبات المحددة: 2 بانتظار رقم التتبع من الناقل.');
     expect(serverMessageIn(msg, false)).toBe("No shipping labels for the selected orders: 2 waiting for the carrier's tracking number.");
     expect(serverMessageIn('Network Error', true)).toBe('Network Error');
     expect(serverMessageIn('a / b', true)).toBe('a / b'); // not an English / Arabic pair

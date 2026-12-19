@@ -54,8 +54,8 @@ export function needsAvailableConfirmation(from: string, to: string): boolean {
 export function availableConfirmationText(count: number, isArabic: boolean): string {
   if (isArabic) {
     return count === 1
-      ? 'هل أنت متأكد؟ "متاح" يعني أن مبلغ التحصيل استُلم فعلاً من شركة الشحن.'
-      : `هل أنت متأكد؟ سيتم تعيين ${count} سجلات إلى "متاح"، أي أن المبالغ استُلمت فعلاً من شركة الشحن.`;
+      ? 'هل أنت متأكد؟ "متاح" يعني أن مبلغ التحصيل استُلم فعلاً من الناقل.'
+      : `هل أنت متأكد؟ سيتم تعيين ${count} سجلات إلى "متاح"، أي أن المبالغ استُلمت فعلاً من الناقل.`;
   }
   return count === 1
     ? 'Are you sure? Available means the COD cash was actually received from the carrier.'

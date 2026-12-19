@@ -388,7 +388,7 @@ function MoneySections({ money, go, companyId }: {
           testId="kpi-owed-to-carriers"
           tone="violet"
           icon="truck"
-          title={tr('We owe carriers', 'مستحق لشركات الشحن')}
+          title={tr('We owe carriers', 'مستحق للناقلين')}
           value={
             unpaid.totals.length
               ? unpaid.totals.map((t) => (

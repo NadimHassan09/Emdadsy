@@ -91,7 +91,7 @@ export class DeliveryJoudAdapter implements ShippingProvider {
     if (!matched || !joudAreaName(matched)) {
       throw new BadRequestException(
         'Delivery Joud has no area that exactly matches this destination (city and district), so the shipment was not sent. Choose another carrier or Manual Shipping. / ' +
-          'لا توجد منطقة في ديليفري جود تطابق وجهة الشحنة تماما (المدينة والحي)، لذلك لم يتم إرسال الشحنة. اختر شركة شحن أخرى أو الشحن اليدوي.',
+          'لا توجد منطقة في ديليفري جود تطابق وجهة الشحنة تماما (المدينة والحي)، لذلك لم يتم إرسال الشحنة. اختر ناقلاً آخر أو الشحن اليدوي.',
       );
     }
     return matched;

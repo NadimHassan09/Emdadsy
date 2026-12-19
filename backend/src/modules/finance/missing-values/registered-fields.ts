@@ -38,7 +38,7 @@ export const OMS_ORDER_CARRIER_COST = 'oms_order.carrier_cost';
  */
 registerMissingValueField({
   key: OMS_ORDER_CARRIER_COST,
-  label: { en: 'Order carrier cost (USD, internal)', ar: 'تكلفة شركة الشحن للطلب (دولار، داخلية)' },
+  label: { en: 'Order carrier cost (USD, internal)', ar: 'تكلفة الناقل للطلب (دولار، داخلية)' },
   validate: validateMoneyValue,
   apply: async (tx, marker, value) => {
     const order = await tx.omsOrder.findFirst({

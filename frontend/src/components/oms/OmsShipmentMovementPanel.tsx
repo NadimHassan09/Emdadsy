@@ -58,7 +58,7 @@ function MovementEventRow({
           title={
             event.notAppliedReason === 'out_of_order'
               ? isArabic
-                ? 'من شركة الشحن، لكنها لا تتبع ترتيب حركة الشحنة، فلا يراها العميل.'
+                ? 'من الناقل، لكنها لا تتبع ترتيب حركة الشحنة، فلا يراها العميل.'
                 : 'From the carrier, but out of the movement order, so the client does not see it.'
               : isArabic
                 ? 'سُجلت فقط ولم تُطبق على الطلب.'
@@ -345,7 +345,7 @@ export function OmsShipmentMovementPanel({ order }: Props): ReactElement {
               <div>
                 <p className="font-medium">
                   {isArabic
-                    ? 'تعذر الحصول على حركة الشحنة من شركة الشحن حالياً.'
+                    ? 'تعذر الحصول على حركة الشحنة من الناقل حالياً.'
                     : 'Unable to fetch shipment movement from the shipping carrier at this moment.'}
                 </p>
                 {errorMessage && (
@@ -372,7 +372,7 @@ export function OmsShipmentMovementPanel({ order }: Props): ReactElement {
             </p>
             <p className="mt-1 max-w-sm text-xs text-text-muted">
               {isArabic
-                ? 'يتم عرض حركة الشحنة تلقائياً بمجرد استلام وتحديث أحداث التتبع من شركة الشحن.'
+                ? 'يتم عرض حركة الشحنة تلقائياً بمجرد استلام وتحديث أحداث التتبع من الناقل.'
                 : 'Shipment movements will be shown here as soon as tracking updates are received from the carrier.'}
             </p>
           </div>

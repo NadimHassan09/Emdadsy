@@ -107,7 +107,7 @@ export function OmsWaybillModal({ open, orderId, onClose, isArabic = isArabicUi(
                 className="gap-1.5"
               >
                 <i className="fa-solid fa-arrow-up-right-from-square text-xs" aria-hidden="true" />
-                <span>{isArabic ? 'بوليصة شركة الشحن' : 'Carrier Label PDF'}</span>
+                <span>{isArabic ? 'بوليصة الناقل' : 'Carrier Label PDF'}</span>
               </Button>
             )}
 

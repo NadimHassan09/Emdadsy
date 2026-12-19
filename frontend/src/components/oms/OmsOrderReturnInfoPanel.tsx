@@ -140,7 +140,7 @@ export function OmsOrderReturnInfoPanel({ order, onRefresh }: Props): ReactEleme
             </h3>
             <p className="text-xs text-muted-foreground mt-0.5">
               {isArabic
-                ? 'تتبع مراحل المرتجع لدى شركة الشحن ومطابقة الاستلام الفعلي بالمخزون'
+                ? 'تتبع مراحل المرتجع لدى الناقل ومطابقة الاستلام الفعلي بالمخزون'
                 : 'Carrier return progression with warehouse stock confirmation'}
             </p>
           </div>
@@ -237,7 +237,7 @@ export function OmsOrderReturnInfoPanel({ order, onRefresh }: Props): ReactEleme
 
         <div>
           <span className="text-muted-foreground block mb-0.5">
-            {isArabic ? 'حالة شركة الشحن الأصلية:' : 'Original Carrier Status:'}
+            {isArabic ? 'حالة الناقل الأصلية:' : 'Original Carrier Status:'}
           </span>
           <span className="font-semibold text-foreground font-mono">
             {activeReturn?.carrierOriginalStatus || '—'}
@@ -267,7 +267,7 @@ export function OmsOrderReturnInfoPanel({ order, onRefresh }: Props): ReactEleme
               </h4>
               <p className="text-xs text-status-warning-fg mt-0.5">
                 {isArabic
-                  ? 'بناءً على السياسة المحكمة، إشعارات شركة الشحن لا تغير المخزون تلقائياً. يرجى الضغط على زر التأكيد بعد الفحص الفعلي للبضاعة في المستودع.'
+                  ? 'بناءً على السياسة المحكمة، إشعارات الناقل لا تغير المخزون تلقائياً. يرجى الضغط على زر التأكيد بعد الفحص الفعلي للبضاعة في المستودع.'
                   : 'Carrier status updates do not affect stock. Confirm physical intake below once goods are verified.'}
               </p>
             </div>

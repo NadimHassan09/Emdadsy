@@ -72,7 +72,7 @@ describe('ShippedWaybillsDialog — the waybills of the orders just confirmed', 
     show();
     await waitFor(() => expect(status()).toHaveTextContent('جاهزة 1 من 2'));
     expect(status()).toHaveTextContent('OMS-B');
-    expect(status()).toHaveTextContent('بانتظار رقم التتبع من شركة الشحن');
+    expect(status()).toHaveTextContent('بانتظار رقم التتبع من الناقل');
     expect(button()).toHaveTextContent('تحميل البوالص (1)');
     fireEvent.click(button());
     await waitFor(() => expect(downloadWaybillsPdf).toHaveBeenLastCalledWith(['a'], 'download'));
@@ -123,7 +123,7 @@ describe('ShippedWaybillsDialog — the waybills of the orders just confirmed', 
   it('SW7: a server error shows once, in Arabic only, in the dialog (no toast)', async () => {
     waybillReadiness.mockResolvedValue([ready('a'), ready('b')]);
     downloadWaybillsPdf.mockRejectedValue(
-      new Error("No shipping labels for the selected orders: 2 waiting for the carrier's tracking number. / لا توجد بوالص للطلبات المحددة: 2 بانتظار رقم التتبع من شركة الشحن."),
+      new Error("No shipping labels for the selected orders: 2 waiting for the carrier's tracking number. / لا توجد بوالص للطلبات المحددة: 2 بانتظار رقم التتبع من الناقل."),
     );
     show();
     await waitFor(() => expect(button()).not.toBeDisabled());

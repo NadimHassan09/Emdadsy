@@ -386,7 +386,7 @@ function statusScanCopy(
       };
     case 'handover':
       return {
-        title: isArabic ? 'تسليم لشركة الشحن بالـ QR' : 'Handover to carrier by QR',
+        title: isArabic ? 'تسليم للناقل بالـ QR' : 'Handover to carrier by QR',
         hint: isArabic
           ? 'وجّه الكاميرا إلى QR البوليصة. الطلب الجاهز للشحن يصبح خارجًا للتسليم فورًا، ويمكنك مسح الطلب التالي.'
           : 'Point the camera at the waybill QR. A ready-to-ship order is marked out for delivery immediately, then scan the next one.',
@@ -508,9 +508,9 @@ export function OmsOrdersListPage() {
   });
   const carrierOptions = useMemo(() => {
     const fromServer = carrierOptionsQuery.data ?? [
-      { value: '', label: 'All carriers', labelAr: 'جميع شركات الشحن' },
+      { value: '', label: 'All carriers', labelAr: 'جميع الناقلين' },
       { value: 'manual', label: 'Manual', labelAr: 'يدوي' },
-      { value: 'none', label: 'No carrier yet', labelAr: 'بدون شركة شحن بعد' },
+      { value: 'none', label: 'No carrier yet', labelAr: 'بدون ناقل بعد' },
     ];
     return fromServer.map((o) => ({
       value: o.value,
@@ -988,7 +988,7 @@ export function OmsOrdersListPage() {
     try {
       const result = await OmsApi.cancelShipmentsBulk(ids);
       setBulkResult({
-        title: isArabic ? 'نتائج إلغاء الشحنات مع شركات الشحن' : 'Carrier Shipment Cancellation Results',
+        title: isArabic ? 'نتائج إلغاء الشحنات مع الناقلين' : 'Carrier Shipment Cancellation Results',
         result,
       });
       void qc.invalidateQueries({ queryKey: QK.omsOrders });
@@ -2371,7 +2371,7 @@ export function OmsOrdersListPage() {
         <div className="space-y-2 text-sm">
           <p>
             {isArabic
-              ? `سيتم إرسال طلب إلغاء مستقل لكل شحنة مع شركة الشحن المحددة لها. الطلبات التي يتم تأكيد إلغاء شحنتها ستعود لمرحلة "تفاصيل الشحن".`
+              ? `سيتم إرسال طلب إلغاء مستقل لكل شحنة مع الناقل المحدد لها. الطلبات التي يتم تأكيد إلغاء شحنتها ستعود لمرحلة "تفاصيل الشحن".`
               : `Each shipment will be cancelled independently with its carrier. Orders with confirmed cancellation will return to "Shipping Details".`}
           </p>
           <p className="text-xs text-text-muted">

@@ -622,8 +622,8 @@ export function OmsOrderDetailPage() {
                         .join(', ') || '—'}`, `العنوان: ${[order.city, order.district, order.addressLine1, order.addressLine2 || order.destinationAddress]
                         .filter(Boolean)
                         .join(', ') || '—'}`),
-                      tr(`Carrier: ${order.shippingCarrierName || order.carrier || '—'}`, `شركة الشحن: ${order.shippingCarrierName || order.carrier || '—'}`),
-                      tr(`Tracking: ${order.awbPending ? 'Carrier AWB pending' : order.trackingNumber ?? '—'}`, `التتبع: ${order.awbPending ? 'رقم بوليصة شركة الشحن قيد الانتظار' : order.trackingNumber ?? '—'}`),
+                      tr(`Carrier: ${order.shippingCarrierName || order.carrier || '—'}`, `الناقل: ${order.shippingCarrierName || order.carrier || '—'}`),
+                      tr(`Tracking: ${order.awbPending ? 'Carrier AWB pending' : order.trackingNumber ?? '—'}`, `التتبع: ${order.awbPending ? 'رقم بوليصة الناقل قيد الانتظار' : order.trackingNumber ?? '—'}`),
                     ].join('\n');
                     void navigator.clipboard
                       .writeText(text)
@@ -645,19 +645,19 @@ export function OmsOrderDetailPage() {
                   value={order.addressLine2 || order.destinationAddress || '—'}
                 />
                 <Field
-                  label={tr('Carrier', 'شركة الشحن')}
+                  label={tr('Carrier', 'الناقل')}
                   value={order.shippingCarrierName || order.carrier || '—'}
                 />
                 <Field
                   label={tr('Tracking', 'التتبع')}
                   value={
                     order.awbPending
-                      ? tr('Carrier AWB pending', 'رقم بوليصة شركة الشحن قيد الانتظار')
+                      ? tr('Carrier AWB pending', 'رقم بوليصة الناقل قيد الانتظار')
                       : order.trackingNumber ?? '—'
                   }
                 />
                 {order.cancellationUnconfirmed ? (
-                  <div className="sm:col-span-2 rounded-lg border border-status-warning-border bg-status-warning-bg px-3 py-2 text-xs text-status-warning-fg">{tr('Babel did not return this shipment. Cancellation is not confirmed; the current carrier and AWB stay assigned.', 'لم تُرجع Babel هذه الشحنة. الإلغاء غير مؤكد؛ تبقى شركة الشحن ورقم البوليصة الحاليان معيَّنين.')}</div>
+                  <div className="sm:col-span-2 rounded-lg border border-status-warning-border bg-status-warning-bg px-3 py-2 text-xs text-status-warning-fg">{tr('Babel did not return this shipment. Cancellation is not confirmed; the current carrier and AWB stay assigned.', 'لم تُرجع Babel هذه الشحنة. الإلغاء غير مؤكد؛ يبقى الناقل ورقم البوليصة الحاليان معيَّنين.')}</div>
                 ) : null}
                 {order.deliveryInstructions ? (
                   <div className="sm:col-span-2">
@@ -937,7 +937,7 @@ export function OmsOrderDetailPage() {
                 />
                 {canSeeCarrierCost ? (
                   <Field
-                    label={tr('Carrier quote', 'عرض سعر شركة الشحن')}
+                    label={tr('Carrier quote', 'عرض سعر الناقل')}
                     value={fmtMoney(
                       // Once the server answered, its quote is the truth (none after a cancelled shipment);
                       // the outbound's saved quote is only shown while that answer loads.
@@ -1025,7 +1025,7 @@ export function OmsOrderDetailPage() {
               </div>
               {canSeeCarrierHistory && (carrierCostQuery.data?.shipments.length ?? 0) > 0 ? (
                 <div className="mt-4 space-y-2">
-                  <h3 className="text-xs font-semibold uppercase tracking-wide text-text-muted">{tr('Carrier cost history', 'سجل تكلفة شركة الشحن')}</h3>
+                  <h3 className="text-xs font-semibold uppercase tracking-wide text-text-muted">{tr('Carrier cost history', 'سجل تكلفة الناقل')}</h3>
                   {carrierCostQuery.data?.shipments.map((shipment) => (
                     <div key={shipment.id} className="rounded-lg border border-border-subtle p-3 text-sm">
                       <div className="text-text-body">
@@ -1335,7 +1335,7 @@ export function OmsOrderDetailPage() {
 
       <ConfirmModal
         open={rollbackOfdOpen}
-        title={tr(`Rollback to Out for Delivery (Reship with original carrier)?`, 'التراجع إلى «خرج للتسليم» (إعادة الشحن مع شركة الشحن الأصلية)؟')}
+        title={tr(`Rollback to Out for Delivery (Reship with original carrier)?`, 'التراجع إلى «خرج للتسليم» (إعادة الشحن مع الناقل الأصلي)؟')}
         confirmLabel={tr('Reship & Out for Delivery', 'إعادة الشحن وخرج للتسليم')}
         cancelLabel={tr('Cancel', 'إلغاء')}
         loading={rollbackReturnMut.isPending}
@@ -1343,8 +1343,8 @@ export function OmsOrderDetailPage() {
         onConfirm={() => rollbackReturnMut.mutate('out_for_delivery')}
       >
         <div className="space-y-2 text-sm">
-          <p>{tr('This action reverses the inventory from the Returns quarantine location and initiates a real reshipment with the original shipping provider via API.', 'يعكس هذا الإجراء المخزون من موقع حجر المرتجعات ويبدأ إعادة شحن فعلية مع شركة الشحن الأصلية عبر API.')}</p>
-          <p className="text-xs font-semibold text-text-strong">{tr('Crucial safeguard: The order status will NOT advance to Out for Delivery unless the carrier API successfully confirms acceptance.', 'إجراء وقائي مهم: لن تنتقل حالة الطلب إلى «خرج للتسليم» ما لم تؤكد واجهة شركة الشحن القبول بنجاح.')}</p>
+          <p>{tr('This action reverses the inventory from the Returns quarantine location and initiates a real reshipment with the original shipping provider via API.', 'يعكس هذا الإجراء المخزون من موقع حجر المرتجعات ويبدأ إعادة شحن فعلية مع الناقل الأصلي عبر API.')}</p>
+          <p className="text-xs font-semibold text-text-strong">{tr('Crucial safeguard: The order status will NOT advance to Out for Delivery unless the carrier API successfully confirms acceptance.', 'إجراء وقائي مهم: لن تنتقل حالة الطلب إلى «خرج للتسليم» ما لم تؤكد واجهة الناقل القبول بنجاح.')}</p>
         </div>
       </ConfirmModal>
 
@@ -1360,7 +1360,7 @@ export function OmsOrderDetailPage() {
         <div className="space-y-2 text-sm">
           <p>{tr('This action reverses the inventory from the Returns quarantine location and resets the order to ', 'يعكس هذا الإجراء المخزون من موقع حجر المرتجعات ويعيد الطلب إلى ')}<strong>{tr('Ready to Ship / Shipping Details', 'جاهز للشحن / تفاصيل الشحن')}</strong>.
           </p>
-          <p className="text-xs text-text-muted">{tr('No shipment will be created automatically. You will be able to review addresses, package dimensions, and choose any carrier you prefer.', 'لن تُنشأ أي شحنة تلقائيًا. ستتمكن من مراجعة العناوين وأبعاد الطرد واختيار أي شركة شحن تفضلها.')}</p>
+          <p className="text-xs text-text-muted">{tr('No shipment will be created automatically. You will be able to review addresses, package dimensions, and choose any carrier you prefer.', 'لن تُنشأ أي شحنة تلقائيًا. ستتمكن من مراجعة العناوين وأبعاد الطرد واختيار أي ناقل تفضّله.')}</p>
         </div>
       </ConfirmModal>
     </Page>

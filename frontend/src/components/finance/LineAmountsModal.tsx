@@ -31,7 +31,7 @@ const LABEL: Record<LineAmountField, { en: string; ar: string }> = {
   codFee: { en: 'COD fee', ar: 'رسوم التحصيل' },
   fulfillmentFee: { en: 'Fulfillment fee', ar: 'رسوم التجهيز' },
   shippingFee: { en: 'Shipping fee', ar: 'رسوم الشحن' },
-  carrierCost: { en: 'Carrier cost', ar: 'تكلفة شركة الشحن' },
+  carrierCost: { en: 'Carrier cost', ar: 'تكلفة الناقل' },
   subscriptionFee: { en: 'Subscription fee', ar: 'رسوم الاشتراك' },
   adjustment: { en: 'Amount (+ Emdad owes the client, − the client owes Emdad)', ar: 'المبلغ (+ إمداد تدين للعميل، − العميل يدين لإمداد)' },
 };

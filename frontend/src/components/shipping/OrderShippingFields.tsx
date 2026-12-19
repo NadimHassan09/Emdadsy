@@ -288,9 +288,9 @@ export function OrderShippingFields({
   let emptyHint: string | null = null;
   if (carrier && !ratesQuery.isFetching) {
     if (!hasDestination) {
-      emptyHint = tr('Select a receiver location — carriers stay listed while you complete shipping details.', 'اختر موقع المستلم — تبقى شركات الشحن ظاهرة أثناء إكمال تفاصيل الشحن.');
+      emptyHint = tr('Select a receiver location — carriers stay listed while you complete shipping details.', 'اختر موقع المستلم — يبقى الناقلون ظاهرين أثناء إكمال تفاصيل الشحن.');
     } else if (!hasPin) {
-      emptyHint = tr('Place or enter map coordinates to calculate rates. Carriers remain listed below.', 'ضع الإحداثيات على الخريطة أو أدخلها لحساب الأسعار. تبقى شركات الشحن مدرجة أدناه.');
+      emptyHint = tr('Place or enter map coordinates to calculate rates. Carriers remain listed below.', 'ضع الإحداثيات على الخريطة أو أدخلها لحساب الأسعار. يبقى الناقلون مدرجين أدناه.');
     } else if (!hasWeight) {
       emptyHint = tr('Enter the shipment weight to calculate shipping rates.', 'أدخل وزن الشحنة لحساب أسعار الشحن.');
     } else if (!hasPackage) {
@@ -331,7 +331,7 @@ export function OrderShippingFields({
           }
           options={[
             { value: 'manual', label: tr('Manual', 'يدوي') },
-            { value: 'carrier', label: tr('Shipping Company', 'شركة شحن') },
+            { value: 'carrier', label: tr('Carrier', 'ناقل') },
           ]}
         />
       )}

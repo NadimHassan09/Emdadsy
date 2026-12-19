@@ -117,7 +117,7 @@ export type CarrierCostView = {
 export function carrierCostLine(c: CarrierCostView | null | undefined, lang: Lang): string {
   const ar = lang === 'ar';
   if (!c || (c.usd == null && c.originalAmount == null)) return ar ? 'غير متوفرة' : 'Missing';
-  const source = c.source === 'manual' ? (ar ? 'يدوي' : 'manual') : ar ? 'شركة الشحن' : 'carrier';
+  const source = c.source === 'manual' ? (ar ? 'يدوي' : 'manual') : ar ? 'الناقل' : 'carrier';
   if (c.missing === 'no_currency') {
     return `${c.originalAmount} · ${ar ? 'العملة غير معروفة' : 'currency unknown'}`;
   }

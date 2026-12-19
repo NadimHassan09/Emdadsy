@@ -51,7 +51,7 @@ export function CarrierPerformanceCard({ data, open }: {
   const hasMoney = data.rows.some((r) => r.carrierCost);
   const names = new Map(data.rows.map((r) => [r.key, r.name]));
   const columns: Array<{ key: CarrierSortKey; label: string }> = [
-    { key: 'name', label: tr('Carrier', 'شركة الشحن') },
+    { key: 'name', label: tr('Carrier', 'الناقل') },
     { key: 'delivered', label: tr('Delivered', 'تم التسليم') },
     { key: 'returned', label: tr('Returned', 'مرتجع') },
     { key: 'successRate', label: tr('Success', 'النجاح') },
@@ -77,7 +77,7 @@ export function CarrierPerformanceCard({ data, open }: {
     <section className="ed-card" data-testid="dashboard-carriers">
       <div className="ed-card-head">
         <div>
-          <h2 className="ed-card-title">{tr('Carrier performance', 'أداء شركات الشحن')}</h2>
+          <h2 className="ed-card-title">{tr('Carrier performance', 'أداء الناقلين')}</h2>
           <p className="ed-card-sub">
             {tr(
               'Orders created in the period. Success = delivered ÷ (delivered + returned). Sila includes its couriers.',
@@ -147,7 +147,7 @@ export function CarrierPerformanceCard({ data, open }: {
           </div>
         </>
       ) : (
-        <EmptyState title={tr('No carrier orders in this period', 'لا توجد طلبات مع شركات الشحن في هذه الفترة')} />
+        <EmptyState title={tr('No carrier orders in this period', 'لا توجد طلبات مع الناقلين في هذه الفترة')} />
       )}
     </section>
   );
