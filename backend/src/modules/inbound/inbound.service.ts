@@ -51,6 +51,12 @@ import {
   assertInboundAdminStageAction,
   nextInboundAdminAction,
 } from './inbound-admin-stages';
+import {
+  INBOUND_LINES_LOCKED_MESSAGE,
+  inboundLinesEditable,
+  inboundPlanLinesMismatch,
+  planInboundLineEdit,
+} from './inbound-line-edit';
 import { waitForOpenWarehouseTask } from '../outbound/outbound-admin-task.helpers';
 import { ConfirmInboundBodyDto } from './dto/confirm-inbound-body.dto';
 import { CreateInboundOrderDto } from './dto/create-inbound.dto';
@@ -591,6 +597,11 @@ export class InboundService {
 
   async updatePlan(user: AuthPrincipal, id: string, dto: UpdateInboundPlanDto) {
     const order = await this.findById(id, user);
+    // P-008: the products and quantities change only before approval (the receiving task is built
+    // from the lines at approval).
+    if (dto.lines !== undefined && !inboundLinesEditable(order.status)) {
+      throw new InvalidStateException(INBOUND_LINES_LOCKED_MESSAGE);
+    }
     if (!isInboundPlanEditable(order.status, order.lines)) {
       // Once receiving is done and putaway is still open, the putaway destinations (and only they)
       // can be corrected; otherwise a wrong destination would leave the order stuck for good.
@@ -612,30 +623,15 @@ export class InboundService {
       return this.updatePutawayDestinations(user, order, dto);
     }
     const executionMode = normalizeExecutionMode(dto.executionMode ?? order.executionMode);
-    let executionPlan: Prisma.InputJsonValue | undefined | null = undefined;
+    let parsedPlan: ReturnType<typeof parseInboundExecutionPlan> = null;
     if (dto.executionPlan !== undefined) {
-      const parsed = parseInboundExecutionPlan(dto.executionPlan);
-      if (!parsed) throw new BadRequestException('Invalid executionPlan.');
-      const used = new Set<string>();
-      parsed.lines = parsed.lines.map((pl) => {
-        let orderLineId = pl.orderLineId;
-        if (!orderLineId || !order.lines.some((l) => l.id === orderLineId)) {
-          const match = order.lines.find(
-            (l) => l.productId === pl.productId && !used.has(l.id),
-          );
-          orderLineId = match?.id;
-          if (match) used.add(match.id);
-        } else {
-          used.add(orderLineId);
-        }
-        return { ...pl, orderLineId };
-      });
-      parsed.planUpdatedAt = new Date().toISOString();
+      parsedPlan = parseInboundExecutionPlan(dto.executionPlan);
+      if (!parsedPlan) throw new BadRequestException('Invalid executionPlan.');
+      parsedPlan.planUpdatedAt = new Date().toISOString();
       if (executionMode === 'admin') {
-        assertInboundAdminPlanComplete(parsed);
-        await this.assertPutawayDestinationsUsable(parsed);
+        assertInboundAdminPlanComplete(parsedPlan);
+        await this.assertPutawayDestinationsUsable(parsedPlan);
       }
-      executionPlan = parsed as unknown as Prisma.InputJsonValue;
     } else if (executionMode === 'admin') {
       const existing = parseInboundExecutionPlan(order.executionPlan);
       if (!existing) throw new BadRequestException('Admin mode requires executionPlan.');
@@ -646,7 +642,104 @@ export class InboundService {
       assertCalendarDateNotBeforeToday(dto.expectedArrivalDate, 'Expected arrival date');
     }
 
+    // P-008 (client 2026-12-19): the lines follow what staff saved (fewer arrived, or an item did not
+    // come). In admin mode the plan saved with them must match them, or receiving would count stock
+    // the plan has no place for.
+    const lineEdit = dto.lines
+      ? planInboundLineEdit(
+          order.lines.map((l) => ({
+            id: l.id,
+            productId: l.productId,
+            expectedQuantity: Number(l.expectedQuantity),
+            lineNumber: l.lineNumber,
+          })),
+          dto.lines,
+        )
+      : null;
+    const newLotNumbers = new Map<string, string | null>();
+    if (dto.lines && lineEdit) {
+      if (executionMode === 'admin') {
+        const plan = parsedPlan ?? parseInboundExecutionPlan(order.executionPlan);
+        const mismatch = plan ? inboundPlanLinesMismatch(dto.lines, plan) : null;
+        if (mismatch) throw new BadRequestException(mismatch);
+      }
+      const products = await this.prisma.product.findMany({
+        where: { id: { in: dto.lines.map((l) => l.productId) } },
+        select: { id: true, companyId: true, status: true, uom: true, trackingType: true },
+      });
+      const byId = new Map(products.map((p) => [p.id, p]));
+      for (const l of dto.lines) {
+        const p = byId.get(l.productId);
+        if (!p) throw new NotFoundException('One or more products not found.');
+        if (p.companyId !== order.companyId) {
+          throw new BadRequestException('All line products must belong to the same company as the order.');
+        }
+        assertDiscreteUomPositiveIntegerQuantity(p.uom, l.expectedQuantity, 'Expected quantity');
+      }
+      for (const c of lineEdit.creates) {
+        const p = byId.get(c.productId)!;
+        assertProductOrderableForOrders(p.status);
+        newLotNumbers.set(
+          c.productId,
+          p.trackingType === 'lot' ? await this.allocateInboundExpectedLotNumber(c.productId) : null,
+        );
+      }
+    }
+
     return withTenantRls(this.prisma, user, async (tx) => {
+      let lines: Array<{ id: string; productId: string }> = order.lines;
+      if (lineEdit?.changed) {
+        if (lineEdit.deletes.length) {
+          await tx.inboundOrderLine.deleteMany({ where: { id: { in: lineEdit.deletes }, inboundOrderId: id } });
+        }
+        for (const u of lineEdit.updates) {
+          await tx.inboundOrderLine.update({
+            where: { id: u.id },
+            data: { expectedQuantity: new Prisma.Decimal(u.expectedQuantity), updatedAt: new Date() },
+          });
+        }
+        for (const c of lineEdit.creates) {
+          await tx.inboundOrderLine.create({
+            data: {
+              inboundOrderId: id,
+              productId: c.productId,
+              expectedQuantity: new Prisma.Decimal(c.expectedQuantity),
+              expectedLotNumber: newLotNumbers.get(c.productId) ?? null,
+              lineNumber: c.lineNumber,
+            },
+          });
+        }
+        const after = await tx.inboundOrderLine.findMany({
+          where: { inboundOrderId: id },
+          orderBy: { lineNumber: 'asc' },
+          select: { id: true, productId: true, lineNumber: true },
+        });
+        // Keep the line numbers 1..n after a removal (the order page lists them as #).
+        for (let i = 0; i < after.length; i++) {
+          if (after[i]!.lineNumber !== i + 1) {
+            await tx.inboundOrderLine.update({ where: { id: after[i]!.id }, data: { lineNumber: i + 1 } });
+          }
+        }
+        lines = after;
+      }
+
+      let executionPlan: Prisma.InputJsonValue | undefined = undefined;
+      if (parsedPlan) {
+        const used = new Set<string>();
+        parsedPlan.lines = parsedPlan.lines.map((pl) => {
+          let orderLineId = pl.orderLineId;
+          if (!orderLineId || !lines.some((l) => l.id === orderLineId)) {
+            const match = lines.find((l) => l.productId === pl.productId && !used.has(l.id));
+            orderLineId = match?.id;
+            if (match) used.add(match.id);
+          } else {
+            used.add(orderLineId);
+          }
+          return { ...pl, orderLineId };
+        });
+        executionPlan = parsedPlan as unknown as Prisma.InputJsonValue;
+      }
+
       const updated = await tx.inboundOrder.update({
         where: { id },
         data: {
@@ -705,6 +798,16 @@ export class InboundService {
     if (normalizeExecutionMode(order.executionMode) !== 'admin') {
       throw new BadRequestException('Approve requires executionMode=admin.');
     }
+    // P-008: receiving counts the order lines and putaway follows the plan; refuse when they differ
+    // (INB-2026-00152: the plan lost a 50-unit line the order still had, which would be received).
+    const savedPlan = parseInboundExecutionPlan(order.executionPlan);
+    const planMismatch = savedPlan
+      ? inboundPlanLinesMismatch(
+          order.lines.map((l) => ({ productId: l.productId, expectedQuantity: Number(l.expectedQuantity) })),
+          savedPlan,
+        )
+      : null;
+    if (planMismatch) throw new BadRequestException(planMismatch);
     if (!taskOnlyFlows(this.config)) {
       throw new BadRequestException(
         'Admin Approve requires TASK_ONLY_FLOWS=true so approval only starts receiving.',

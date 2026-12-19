@@ -42,6 +42,8 @@ import { isOmsAdminSingleCancellableStatus } from '../lib/oms-order-cancel';
 import { CancelOrderModal, CANCEL_REASON_MIN } from '../components/oms/CancelOrderModal';
 import { RecordFailedAttemptModal } from '../components/oms/RecordFailedAttemptModal';
 import { ArrangeReturnModal, ReturnReceiptModal } from '../components/oms/ReturnReceiptModals';
+import { ResumeDeliveryModal } from '../components/oms/ResumeDeliveryModal';
+import { canResumeDelivery } from '../lib/oms-resume-delivery';
 import { canArrangeReturn } from '../lib/m1-05-return-receipt';
 import { canRecordFailedAttempt } from '../lib/oms-failed-attempt';
 import { RevertCancelModal } from '../components/oms/RevertCancelModal';
@@ -108,6 +110,7 @@ export function OmsOrderDetailPage() {
   const [undoCancelOpen, setUndoCancelOpen] = useState(false);
   const [cancelShipmentOpen, setCancelShipmentOpen] = useState(false);
   const [rollbackOfdOpen, setRollbackOfdOpen] = useState(false);
+  const [resumeOpen, setResumeOpen] = useState(false);
   const [rollbackReadyOpen, setRollbackReadyOpen] = useState(false);
   const [returnOpen, setReturnOpen] = useState(false);
   const [shippingFeeAfterOpen, setShippingFeeAfterOpen] = useState(false);
@@ -376,6 +379,8 @@ export function OmsOrderDetailPage() {
   const canMarkDelivered = commercial === 'shipped';
   const canRecordFailed = canRecordFailedAttempt(order.status);
   const canConfirmReturnReceipt = order.status === 'return_pending_receipt';
+  // P-009: the customer accepted after all and the parcel is still with the carrier.
+  const canResume = canResumeDelivery(order.status);
   const canUndoConfirmedReturn = user?.role === 'super_admin' && order.status === 'returned';
   const stage = order ? orderOperationalStage(order) : null;
   const canCancelShipment = order.status === 'ready_to_ship' && stage === 'shipping_confirmation';
@@ -458,6 +463,10 @@ export function OmsOrderDetailPage() {
             ) : null}
             {canConfirmReturnReceipt ? (
               <Button onClick={() => setReceiptOpen(true)}>{tr('Confirm return receipt', 'تأكيد استلام المرتجع')}</Button>
+            ) : null}
+            {canResume ? (
+              <Button variant="secondary" onClick={() => setResumeOpen(true)}>
+                <Icon name="truck" />{tr('Back to out for delivery', 'إعادة إلى خارج للتسليم')}</Button>
             ) : null}
             {canRollbackReturn ? (
               <>
@@ -1315,6 +1324,13 @@ export function OmsOrderDetailPage() {
         order={order}
         onClose={() => setCancelShipmentOpen(false)}
         onSuccess={() => invalidate()}
+      />
+
+      <ResumeDeliveryModal
+        orderId={resumeOpen ? order.id : null}
+        orderNumber={order.orderNumber}
+        onClose={() => setResumeOpen(false)}
+        onDone={() => invalidate()}
       />
 
       <ConfirmModal

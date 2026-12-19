@@ -82,6 +82,8 @@ import { isOmsAdminCancellableStatus, isOmsAdminSingleCancellableStatus } from '
 import { CancelOrderModal } from '../components/oms/CancelOrderModal';
 import { RecordFailedAttemptModal } from '../components/oms/RecordFailedAttemptModal';
 import { ArrangeReturnModal, ReturnReceiptModal } from '../components/oms/ReturnReceiptModals';
+import { ResumeDeliveryModal } from '../components/oms/ResumeDeliveryModal';
+import { canResumeDelivery } from '../lib/oms-resume-delivery';
 import { canArrangeReturn } from '../lib/m1-05-return-receipt';
 import { canRecordFailedAttempt } from '../lib/oms-failed-attempt';
 import {
@@ -893,6 +895,7 @@ export function OmsOrdersListPage() {
 
   // M1-05 (D-134): the single "Confirm Return Receipt" opens the receipt form; bulk stays full receipt.
   const [receiptOrder, setReceiptOrder] = useState<OmsOrderListItem | null>(null);
+  const [resumeOrder, setResumeOrder] = useState<OmsOrderListItem | null>(null);
   const [arrangeReturnOrder, setArrangeReturnOrder] = useState<OmsOrderListItem | null>(null);
 
   const markDeliveredSingleMut = useMutation({
@@ -1631,6 +1634,10 @@ export function OmsOrdersListPage() {
       );
     } else if (row.status === 'return_pending_receipt') {
       actionItems.push({ key: 'confirmReceipt', icon: 'package-open', label: t('Confirm return receipt', 'تأكيد استلام المرتجع'), onClick: () => setReceiptOrder(row) });
+      // P-009: the customer accepted after all; the parcel is still with the carrier.
+      if (canResumeDelivery(row.status)) {
+        actionItems.push({ key: 'resumeDelivery', icon: 'truck', label: t('Back to out for delivery', 'إعادة إلى خارج للتسليم'), onClick: () => setResumeOrder(row) });
+      }
     }
 
     // Generic cancellable fallback (for processing or other cancellable stages)
@@ -2303,6 +2310,11 @@ export function OmsOrdersListPage() {
         orderId={receiptOrder?.id ?? null}
         orderNumber={receiptOrder?.orderNumber}
         onClose={() => setReceiptOrder(null)}
+      />
+      <ResumeDeliveryModal
+        orderId={resumeOrder?.id ?? null}
+        orderNumber={resumeOrder?.orderNumber}
+        onClose={() => setResumeOrder(null)}
       />
       <ArrangeReturnModal order={arrangeReturnOrder} onClose={() => setArrangeReturnOrder(null)} />
       <RecordFailedAttemptModal
