@@ -415,7 +415,10 @@ export interface OmsOrderListItem {
   isManualShipping?: boolean;
   recipientName?: string | null;
   recipientPhone?: string | null;
+  /** The governorate. */
   city?: string | null;
+  /** Client 2026-12-19: the city / area inside the governorate (list column). */
+  district?: string | null;
   storeChannel?: string | null;
   total?: string | null;
   currency?: string | null;
