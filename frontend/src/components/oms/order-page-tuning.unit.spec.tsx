@@ -137,11 +137,15 @@ describe('Owner 2026-12-12 OMS orders list: COD, carrier fee and EMDAD shipping 
     expect(moneyCell('abc', 'USD')).toBe('—');
   });
 
-  it('the list has the three columns, no Total column, and no floating "Edit shipping fee" button', () => {
+  it('the list keeps COD only (client 2026-12-19: no carrier fee or EMDAD shipping fee column), no Total column, and no floating "Edit shipping fee" button', () => {
     const src = read('../../pages/OmsOrdersListPage.tsx');
     expect(src).toMatch(/key: 'cod'/);
-    expect(src).toMatch(/key: 'carrierFee'/);
-    expect(src).toMatch(/key: 'shippingFee'/);
+    expect(src).not.toMatch(/key: 'carrierFee'/);
+    expect(src).not.toMatch(/key: 'shippingFee',\s*label: t\('EMDAD shipping fee'/);
+    // The row menu still lets staff set the shipping fee.
+    expect(src).toContain("label: t('Specify shipping fee', 'تحديد رسوم الشحن')");
+    expect(src).not.toContain('oms-carrier-fee');
+    for (const label of ['Carrier fee', 'EMDAD shipping fee', 'رسوم شركة الشحن', 'رسوم شحن إمداد']) expect(src).not.toContain(label);
     expect(src).not.toContain('row.total ?');
     expect(src).not.toContain('btn-edit-shipping-fee-floating');
     expect(src).toContain('btn-edit-shipping-fee-bulk');
