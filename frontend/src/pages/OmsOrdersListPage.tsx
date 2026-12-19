@@ -1315,7 +1315,7 @@ export function OmsOrdersListPage() {
     if (a.companyId) filterChips.push({ key: 'client', label: t('Client', 'العميل'), value: clientName ?? a.companyId, onRemove: clear({ companyId: '' }) });
     if (a.customer.trim()) filterChips.push({ key: 'customer', label: t('Customer', 'الزبون'), value: a.customer.trim(), onRemove: clear({ customer: '' }) });
     if (a.phone.trim()) filterChips.push({ key: 'phone', label: t('Phone', 'الهاتف'), value: a.phone.trim(), onRemove: clear({ phone: '' }) });
-    if (a.city.trim()) filterChips.push({ key: 'city', label: t('City', 'المدينة'), value: a.city.trim(), onRemove: clear({ city: '' }) });
+    if (a.city.trim()) filterChips.push({ key: 'city', label: t('Governorate', 'المحافظة'), value: a.city.trim(), onRemove: clear({ city: '' }) });
     if (a.carrier) filterChips.push({ key: 'carrier', label: t('Carrier', 'شركة الشحن'), value: carrierLabel(a.carrier), onRemove: clear({ carrier: '' }) });
     if (a.needsMeasuring)
       filterChips.push({
@@ -1410,8 +1410,14 @@ export function OmsOrdersListPage() {
     },
     {
       key: 'city',
-      label: t('City', 'المدينة'),
+      label: t('Governorate', 'المحافظة'),
       render: (row) => row.city?.trim() || '—',
+    },
+    // Client 2026-12-19: the city / area as its own column, next to the governorate (same labels as the order page).
+    {
+      key: 'district',
+      label: t('City / Region', 'المدينة / المنطقة'),
+      render: (row) => row.district?.trim() || '—',
     },
     {
       key: 'carrier',
@@ -2102,7 +2108,7 @@ export function OmsOrdersListPage() {
           </Field>
         </div>
         <div className="ed-grid-2">
-          <Field label={t('City', 'المدينة')} htmlFor={fid('city')}>
+          <Field label={t('Governorate', 'المحافظة')} htmlFor={fid('city')}>
             <Input id={fid('city')} value={draftFilters.city} onChange={(e) => setDraft({ city: e.target.value })} />
           </Field>
           <Field label={t('Shipping payer', 'دافع الشحن')} htmlFor={fid('payer')}>

@@ -261,6 +261,8 @@ export function serializeOmsOrderListItem(order: OmsOrderWithRelations) {
     recipientName: order.recipientName,
     recipientPhone: order.recipientPhone,
     city: order.city,
+    /** Client 2026-12-19: the city / area inside the governorate (city), its own list column. */
+    district: order.district ?? null,
     storeChannel: order.storeChannel,
     total: computeTotal(order),
     currency: order.currency,

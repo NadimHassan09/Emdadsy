@@ -152,3 +152,16 @@ describe('Owner 2026-12-12 OMS orders list: COD, carrier fee and EMDAD shipping 
     expect(read('../../pages/OmsBatchDetailPage.tsx')).not.toContain('btn-batch-edit-shipping-fee-floating');
   });
 });
+
+describe('Client 2026-12-19 OMS orders list: governorate and city / area as two columns', () => {
+  it('the list shows Governorate (city) and City / Region (district), with the same labels as the order page', () => {
+    const src = read('../../pages/OmsOrdersListPage.tsx');
+    expect(src).toMatch(/key: 'city',\s*label: t\('Governorate', 'المحافظة'\),\s*render: \(row\) => row\.city\?\.trim\(\) \|\| '—'/);
+    expect(src).toMatch(/key: 'district',\s*label: t\('City \/ Region', 'المدينة \/ المنطقة'\),\s*render: \(row\) => row\.district\?\.trim\(\) \|\| '—'/);
+    expect(src.indexOf("key: 'district'")).toBeGreaterThan(src.indexOf("key: 'city',"));
+    expect(src).not.toMatch(/key: 'city',\s*label: t\('City', 'المدينة'\)/);
+    // The city filter searches the governorate, so its field and chip say Governorate too.
+    expect(src).toContain("<Field label={t('Governorate', 'المحافظة')} htmlFor={fid('city')}>");
+    expect(src).not.toContain("t('City', 'المدينة')");
+  });
+});
