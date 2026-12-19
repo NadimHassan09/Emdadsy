@@ -3,7 +3,7 @@ import { ShippingApi } from '../api/shipping';
 import { getClientFxSnapshot, setManagedFxSnapshot, type FxRateSnapshot } from '../lib/shipping-compare';
 
 /**
- * Loads the USD/SYP rate managed on Shipping Companies so price comparison uses the same rate
+ * Loads the USD/SYP rate managed on Carriers so price comparison uses the same rate
  * as COD conversion. Until it is usable, comparison keeps the env/fallback snapshot.
  */
 export function useManagedFxSnapshot(): FxRateSnapshot {

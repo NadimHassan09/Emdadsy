@@ -55,7 +55,7 @@ function FxRateCard({ canEdit }: { canEdit: boolean }) {
       title={t(['Exchange rates', 'أسعار الصرف'])}
       description={t([
         'Clients and invoices use USD only. The pound is used with carriers. 1 new SYP = 100 old SYP is fixed. Every SYP conversion uses the rate entered here; rates are not fetched automatically.',
-        'العملاء والفواتير بالدولار فقط. الليرة تُستخدم مع شركات الشحن. 1 ليرة جديدة = 100 قديمة ثابتة. كل تحويل بالليرة يستخدم السعر المُدخل هنا؛ لا يُجلب السعر تلقائيًا.',
+        'العملاء والفواتير بالدولار فقط. الليرة تُستخدم مع الناقلين. 1 ليرة جديدة = 100 قديمة ثابتة. كل تحويل بالليرة يستخدم السعر المُدخل هنا؛ لا يُجلب السعر تلقائيًا.',
       ])}
     >
       {query.isLoading ? (
@@ -230,7 +230,7 @@ function ProviderCard({
             ? 'Webhook registered with the carrier. Signing secret stored on the server.'
             : result.message || 'Webhook registered.',
           result.secretSaved
-            ? 'تم تسجيل الويب هوك لدى شركة الشحن. تم حفظ سر التوقيع على الخادم.'
+            ? 'تم تسجيل الويب هوك لدى الناقل. تم حفظ سر التوقيع على الخادم.'
             : result.message || 'تم تسجيل الويب هوك.',
         ]),
       );
@@ -522,7 +522,7 @@ function ProviderCard({
       {canMutate ? (
         <ConfirmModal
           open={disconnectOpen}
-          title={t(['Disconnect shipping company?', 'فصل شركة الشحن؟'])}
+          title={t(['Disconnect carrier?', 'فصل الناقل؟'])}
           confirmLabel={t(['Disconnect', 'فصل'])}
           cancelLabel={t(['Cancel', 'إلغاء'])}
           danger
@@ -600,8 +600,8 @@ function PickupAddressCard({ canEdit }: { canEdit: boolean }) {
     <SectionContainer
       title={t(['Pickup address', 'عنوان الاستلام'])}
       description={t([
-        'Set once by a super admin. Every shipping company collects the parcel from this address. The customer delivery address stays on the order.',
-        'يحدده مدير النظام مرة واحدة. تستلم كل شركات الشحن الشحنة من هذا العنوان. عنوان توصيل العميل يبقى على الطلب.',
+        'Set once by a super admin. Every carrier collects the parcel from this address. The customer delivery address stays on the order.',
+        'يحدده مدير النظام مرة واحدة. يستلم كل الناقلين الشحنة من هذا العنوان. عنوان توصيل العميل يبقى على الطلب.',
       ])}
     >
       {query.isLoading ? (
@@ -697,10 +697,10 @@ export function ShippingCompaniesPage() {
         </Link>
       ) : null}
       <SectionContainer
-        title={t(['Shipping Companies', 'شركات الشحن'])}
+        title={t(['Carriers', 'الناقلون'])}
         description={t([
           'Connect carrier accounts (e.g. Babel Express). Credentials are stored encrypted; passwords are never shown after save.',
-          'اربط حسابات شركات الشحن (مثل Babel Express). تُخزَّن بيانات الاعتماد مشفّرة؛ لا تُعرض كلمات المرور بعد الحفظ.',
+          'اربط حسابات الناقلين (مثل Babel Express). تُخزَّن بيانات الاعتماد مشفّرة؛ لا تُعرض كلمات المرور بعد الحفظ.',
         ])}
       >
         {providersQuery.isLoading ? (
@@ -709,7 +709,7 @@ export function ShippingCompaniesPage() {
           <p className="text-sm text-status-danger-fg">{providersQuery.error.message}</p>
         ) : (providersQuery.data?.length ?? 0) === 0 ? (
           <p className="text-sm text-text-muted">
-            {t(['No shipping providers configured.', 'لا توجد شركات شحن مُعدّة.'])}
+            {t(['No shipping providers configured.', 'لا يوجد ناقلون مُعدّون.'])}
           </p>
         ) : (
           <p className="text-sm text-text-muted">

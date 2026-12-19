@@ -100,7 +100,7 @@ export function OmsBulkCartonModal({
             <span className="font-bold text-text-strong">{customerName}</span>
           </div>
           <div>
-            <span className="text-text-muted">{isArabic ? 'شركة الشحن: ' : 'Carrier: '}</span>
+            <span className="text-text-muted">{isArabic ? 'الناقل: ' : 'Carrier: '}</span>
             <span className="font-bold text-text-strong">{carrierName || providerCode || '—'}</span>
           </div>
         </div>
@@ -145,7 +145,7 @@ export function OmsBulkCartonModal({
             </div>
             <p className="mt-1 text-[11px] text-text-muted">
               {isArabic
-                ? 'الطرود الفعلية التي ستستلمها شركة الشحن'
+                ? 'الطرود الفعلية التي سيستلمها الناقل'
                 : 'Physical cartons the carrier will receive'}
             </p>
           </div>

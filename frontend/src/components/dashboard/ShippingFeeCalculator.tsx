@@ -148,7 +148,7 @@ export function ShippingFeeCalculator({ companyId, canSeeOurFee }: { companyId: 
       </div>
       <form className="ed-card-body ed-dash" onSubmit={submit}>
         <div className="ed-dash-form">
-          <Field label={tr('Carrier', 'شركة الشحن')} htmlFor="calc-carrier">
+          <Field label={tr('Carrier', 'الناقل')} htmlFor="calc-carrier">
             <Select id="calc-carrier" value={form.carrier} onChange={(e) => set({ carrier: e.target.value, courier: '' })}>
               <option value="">—</option>
               {carriers.map((c) => (

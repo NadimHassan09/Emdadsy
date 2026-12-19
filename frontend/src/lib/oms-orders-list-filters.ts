@@ -398,7 +398,7 @@ export function buildOmsAppliedFilterSummary(
   if (applied.carrier.trim()) {
     parts.push(
       opts.isArabic
-        ? `شركة الشحن: ${applied.carrier.trim()}`
+        ? `الناقل: ${applied.carrier.trim()}`
         : `Carrier: ${applied.carrier.trim()}`,
     );
   }

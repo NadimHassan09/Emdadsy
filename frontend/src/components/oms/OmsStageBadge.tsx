@@ -48,7 +48,7 @@ export function OmsStageBadge({ order, isArabic = isArabicUi() }: Props): ReactE
               ? 'الناقل لم يُرجع الشحنة. الإلغاء غير مؤكد وما زالت مرتبطة بالطلب.'
               : 'Carrier did not return this shipment. Cancellation is not confirmed; the assignment stays in place.'
             : isArabic
-              ? 'تم إرسال الشحنة لشركة الشحن - بانتظار تأكيد الشحن'
+              ? 'تم إرسال الشحنة للناقل - بانتظار تأكيد الشحن'
               : 'Shipment request sent to carrier - Waiting for shipping confirmation'
         }
       >

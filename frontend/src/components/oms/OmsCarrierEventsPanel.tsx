@@ -45,8 +45,8 @@ export function OmsCarrierEventsPanel({ orderId, isArabic = isArabicUi() }: Prop
     onSuccess: (res) => {
       toast.success(
         res.enabled
-          ? t('Carrier updates restarted. Events received while they were stopped are not replayed.', 'أُعيد تشغيل تحديثات شركة الشحن. لا يُعاد تطبيق الأحداث التي وصلت أثناء الإيقاف.')
-          : t('Carrier updates stopped for this order.', 'أُوقفت تحديثات شركة الشحن لهذا الطلب.'),
+          ? t('Carrier updates restarted. Events received while they were stopped are not replayed.', 'أُعيد تشغيل تحديثات الناقل. لا يُعاد تطبيق الأحداث التي وصلت أثناء الإيقاف.')
+          : t('Carrier updates stopped for this order.', 'أُوقفت تحديثات الناقل لهذا الطلب.'),
       );
       setSwitchOpen(false);
       refresh();
@@ -83,7 +83,7 @@ export function OmsCarrierEventsPanel({ orderId, isArabic = isArabicUi() }: Prop
       <Card.Header>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <Card.Title>{t('Carrier events', 'أحداث شركة الشحن')}</Card.Title>
+            <Card.Title>{t('Carrier events', 'أحداث الناقل')}</Card.Title>
             <SectionCollapseToggle
               open={listOpen}
               onToggle={() => setListOpen((v) => !v)}
@@ -101,7 +101,7 @@ export function OmsCarrierEventsPanel({ orderId, isArabic = isArabicUi() }: Prop
                   updates.enabled ? 'border-status-success-border bg-status-success-bg text-status-success-fg' : 'border-status-error-border bg-status-error-bg text-status-error-fg'
                 }`}
               >
-                {updates.enabled ? t('Carrier updates: on', 'تحديثات شركة الشحن: تعمل') : t('Carrier updates: stopped', 'تحديثات شركة الشحن: متوقفة')}
+                {updates.enabled ? t('Carrier updates: on', 'تحديثات الناقل: تعمل') : t('Carrier updates: stopped', 'تحديثات الناقل: متوقفة')}
               </span>
               {updates.canSwitch ? (
                 <Button
@@ -112,7 +112,7 @@ export function OmsCarrierEventsPanel({ orderId, isArabic = isArabicUi() }: Prop
                   onClick={openSwitch}
                   data-testid="carrier-updates-toggle"
                 >
-                  {updates.enabled ? t('Stop carrier updates', 'إيقاف تحديثات شركة الشحن') : t('Restart carrier updates', 'إعادة تشغيل التحديثات')}
+                  {updates.enabled ? t('Stop carrier updates', 'إيقاف تحديثات الناقل') : t('Restart carrier updates', 'إعادة تشغيل التحديثات')}
                 </Button>
               ) : null}
             </div>
@@ -121,7 +121,7 @@ export function OmsCarrierEventsPanel({ orderId, isArabic = isArabicUi() }: Prop
       </Card.Header>
       {listOpen || q.isError || (updates && !updates.enabled) || (data && data.openFlags > 0) ? (
       <Card.Body>
-        {listOpen && q.isLoading ? <p className="text-sm text-text-muted">{t('Loading carrier events…', 'جارٍ تحميل أحداث شركة الشحن…')}</p> : null}
+        {listOpen && q.isLoading ? <p className="text-sm text-text-muted">{t('Loading carrier events…', 'جارٍ تحميل أحداث الناقل…')}</p> : null}
         {q.isError ? (
           <p role="alert" className="text-sm text-status-error-fg">
             {(q.error as Error).message}
@@ -132,14 +132,14 @@ export function OmsCarrierEventsPanel({ orderId, isArabic = isArabicUi() }: Prop
           <div data-testid="carrier-updates-stopped" className="mb-3 rounded border border-status-error-border bg-status-error-bg p-3 text-sm text-status-error-fg">
             <p className="font-medium">
               {updates.automatic
-                ? t('Carrier updates were stopped automatically.', 'أُوقفت تحديثات شركة الشحن تلقائياً.')
-                : t(`Carrier updates were stopped by ${updates.disabledByName ?? 'staff'}.`, `أوقف ${updates.disabledByName ?? 'الموظف'} تحديثات شركة الشحن.`)}
+                ? t('Carrier updates were stopped automatically.', 'أُوقفت تحديثات الناقل تلقائياً.')
+                : t(`Carrier updates were stopped by ${updates.disabledByName ?? 'staff'}.`, `أوقف ${updates.disabledByName ?? 'الموظف'} تحديثات الناقل.`)}
             </p>
             {updates.reason ? <p>{updates.reason}</p> : null}
             <p>
               {t(
                 'New carrier events are recorded below but do not change the order. Polling is stopped.',
-                'تُسجل أحداث شركة الشحن الجديدة أدناه لكنها لا تغير الطلب. الاستعلام الدوري متوقف.',
+                'تُسجل أحداث الناقل الجديدة أدناه لكنها لا تغير الطلب. الاستعلام الدوري متوقف.',
               )}
             </p>
             {updates.reenableBlockedReason ? <p data-testid="carrier-updates-blocked">{updates.reenableBlockedReason}</p> : null}
@@ -150,13 +150,13 @@ export function OmsCarrierEventsPanel({ orderId, isArabic = isArabicUi() }: Prop
           <div role="alert" data-testid="carrier-flags-banner" className="mb-3 rounded border border-status-warning-border bg-status-warning-bg p-3 text-sm text-status-warning-fg">
             {t(
               `${data.openFlags} carrier event(s) need a decision. Nothing was changed automatically.`,
-              `${data.openFlags} من أحداث شركة الشحن تحتاج قراراً. لم يتغير شيء تلقائياً.`,
+              `${data.openFlags} من أحداث الناقل تحتاج قراراً. لم يتغير شيء تلقائياً.`,
             )}
           </div>
         ) : null}
 
         {listOpen && data && data.events.length === 0 ? (
-          <p className="text-sm text-text-muted">{t('No carrier events received yet.', 'لم تصل أحداث من شركة الشحن بعد.')}</p>
+          <p className="text-sm text-text-muted">{t('No carrier events received yet.', 'لم تصل أحداث من الناقل بعد.')}</p>
         ) : null}
 
         {listOpen && data && data.events.length > 0 ? (
@@ -208,7 +208,7 @@ export function OmsCarrierEventsPanel({ orderId, isArabic = isArabicUi() }: Prop
       <Modal
         open={switchOpen}
         onClose={() => !switchMutation.isPending && setSwitchOpen(false)}
-        title={enabling ? t('Restart carrier updates?', 'إعادة تشغيل تحديثات شركة الشحن؟') : t('Stop carrier updates?', 'إيقاف تحديثات شركة الشحن؟')}
+        title={enabling ? t('Restart carrier updates?', 'إعادة تشغيل تحديثات الناقل؟') : t('Stop carrier updates?', 'إيقاف تحديثات الناقل؟')}
         footer={
           step === 'reason' ? (
             <>
@@ -250,11 +250,11 @@ export function OmsCarrierEventsPanel({ orderId, isArabic = isArabicUi() }: Prop
                 {enabling
                   ? t(
                       'Carrier webhooks and polling will change this order again. Events received while updates were stopped stay recorded and are not replayed.',
-                      'ستعود أحداث شركة الشحن والاستعلام الدوري لتغيير هذا الطلب. تبقى الأحداث التي وصلت أثناء الإيقاف مسجلة ولا يُعاد تطبيقها.',
+                      'ستعود أحداث الناقل والاستعلام الدوري لتغيير هذا الطلب. تبقى الأحداث التي وصلت أثناء الإيقاف مسجلة ولا يُعاد تطبيقها.',
                     )
                   : t(
                       'Carrier webhooks and polling will no longer change this order. New events are still recorded and shown here.',
-                      'لن تغير أحداث شركة الشحن والاستعلام الدوري هذا الطلب. تُسجل الأحداث الجديدة وتظهر هنا.',
+                      'لن تغير أحداث الناقل والاستعلام الدوري هذا الطلب. تُسجل الأحداث الجديدة وتظهر هنا.',
                     )}
               </p>
               <label className="block">
@@ -275,8 +275,8 @@ export function OmsCarrierEventsPanel({ orderId, isArabic = isArabicUi() }: Prop
           ) : (
             <p className="font-medium">
               {enabling
-                ? t('Are you sure? Carrier updates will change this order again.', 'هل أنت متأكد؟ ستعود تحديثات شركة الشحن لتغيير هذا الطلب.')
-                : t('Are you sure? Carrier updates will stop for this order.', 'هل أنت متأكد؟ ستتوقف تحديثات شركة الشحن لهذا الطلب.')}
+                ? t('Are you sure? Carrier updates will change this order again.', 'هل أنت متأكد؟ ستعود تحديثات الناقل لتغيير هذا الطلب.')
+                : t('Are you sure? Carrier updates will stop for this order.', 'هل أنت متأكد؟ ستتوقف تحديثات الناقل لهذا الطلب.')}
             </p>
           )}
         </div>

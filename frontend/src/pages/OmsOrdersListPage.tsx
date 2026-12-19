@@ -384,7 +384,7 @@ function statusScanCopy(
       };
     case 'handover':
       return {
-        title: isArabic ? 'تسليم لشركة الشحن بالـ QR' : 'Handover to carrier by QR',
+        title: isArabic ? 'تسليم للناقل بالـ QR' : 'Handover to carrier by QR',
         hint: isArabic
           ? 'وجّه الكاميرا إلى QR البوليصة. الطلب الجاهز للشحن يصبح خارجًا للتسليم فورًا، ويمكنك مسح الطلب التالي.'
           : 'Point the camera at the waybill QR. A ready-to-ship order is marked out for delivery immediately, then scan the next one.',
@@ -506,9 +506,9 @@ export function OmsOrdersListPage() {
   });
   const carrierOptions = useMemo(() => {
     const fromServer = carrierOptionsQuery.data ?? [
-      { value: '', label: 'All carriers', labelAr: 'جميع شركات الشحن' },
+      { value: '', label: 'All carriers', labelAr: 'جميع الناقلين' },
       { value: 'manual', label: 'Manual', labelAr: 'يدوي' },
-      { value: 'none', label: 'No carrier yet', labelAr: 'بدون شركة شحن بعد' },
+      { value: 'none', label: 'No carrier yet', labelAr: 'بدون ناقل بعد' },
     ];
     return fromServer.map((o) => ({
       value: o.value,
@@ -985,7 +985,7 @@ export function OmsOrdersListPage() {
     try {
       const result = await OmsApi.cancelShipmentsBulk(ids);
       setBulkResult({
-        title: isArabic ? 'نتائج إلغاء الشحنات مع شركات الشحن' : 'Carrier Shipment Cancellation Results',
+        title: isArabic ? 'نتائج إلغاء الشحنات مع الناقلين' : 'Carrier Shipment Cancellation Results',
         result,
       });
       void qc.invalidateQueries({ queryKey: QK.omsOrders });
@@ -1316,7 +1316,7 @@ export function OmsOrdersListPage() {
     if (a.customer.trim()) filterChips.push({ key: 'customer', label: t('Customer', 'الزبون'), value: a.customer.trim(), onRemove: clear({ customer: '' }) });
     if (a.phone.trim()) filterChips.push({ key: 'phone', label: t('Phone', 'الهاتف'), value: a.phone.trim(), onRemove: clear({ phone: '' }) });
     if (a.city.trim()) filterChips.push({ key: 'city', label: t('Governorate', 'المحافظة'), value: a.city.trim(), onRemove: clear({ city: '' }) });
-    if (a.carrier) filterChips.push({ key: 'carrier', label: t('Carrier', 'شركة الشحن'), value: carrierLabel(a.carrier), onRemove: clear({ carrier: '' }) });
+    if (a.carrier) filterChips.push({ key: 'carrier', label: t('Carrier', 'الناقل'), value: carrierLabel(a.carrier), onRemove: clear({ carrier: '' }) });
     if (a.needsMeasuring)
       filterChips.push({
         key: 'needs-measuring',
@@ -1421,7 +1421,7 @@ export function OmsOrdersListPage() {
     },
     {
       key: 'carrier',
-      label: t('Carrier', 'شركة الشحن'),
+      label: t('Carrier', 'الناقل'),
       render: (row) => (
         <OmsCarrierCell
           carrier={row.shippingCarrierName || row.carrier}
@@ -1944,13 +1944,13 @@ export function OmsOrdersListPage() {
               ))}
             </Select>
             <Select
-              aria-label={t('Carrier', 'شركة الشحن')}
+              aria-label={t('Carrier', 'الناقل')}
               value={draftFilters.carrier}
               onChange={(e) => setDraft({ carrier: e.target.value })}
             >
               {carrierOptions.map((o) => (
                 <option key={o.value} value={o.value}>
-                  {o.value ? o.label : t('Carrier: all', 'شركة الشحن: الكل')}
+                  {o.value ? o.label : t('Carrier: all', 'الناقل: الكل')}
                 </option>
               ))}
             </Select>
@@ -2359,7 +2359,7 @@ export function OmsOrdersListPage() {
         <div className="space-y-2 text-sm">
           <p>
             {isArabic
-              ? `سيتم إرسال طلب إلغاء مستقل لكل شحنة مع شركة الشحن المحددة لها. الطلبات التي يتم تأكيد إلغاء شحنتها ستعود لمرحلة "تفاصيل الشحن".`
+              ? `سيتم إرسال طلب إلغاء مستقل لكل شحنة مع الناقل المحدد لها. الطلبات التي يتم تأكيد إلغاء شحنتها ستعود لمرحلة "تفاصيل الشحن".`
               : `Each shipment will be cancelled independently with its carrier. Orders with confirmed cancellation will return to "Shipping Details".`}
           </p>
           <p className="text-xs text-text-muted">

@@ -283,7 +283,7 @@ const NAV_CATALOG: Array<NavItemDef & { roles: InternalRole[]; feature?: keyof N
     roles: ADMIN_ROLES,
   },
   {
-    labelKey: 'Shipping Companies',
+    labelKey: 'Carriers',
     iconKey: 'Shipping',
     to: '/shipping/companies',
     match: (p) => p.startsWith('/shipping/companies'),

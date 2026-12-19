@@ -651,7 +651,7 @@ export function ShippingFeeRatePage() {
           className="inline-flex items-center gap-1.5 text-xs font-semibold text-brand-700 hover:text-brand-800 transition-colors"
         >
           <span>←</span>
-          <span>{t(['Shipping Companies', 'شركات الشحن'])}</span>
+          <span>{t(['Carriers', 'الناقلون'])}</span>
         </Link>
         <button
           type="button"
@@ -1454,7 +1454,7 @@ export function ShippingFeeRatePage() {
                 <p>
                   {t([
                     'This is the client-facing shipping charge. Carrier names and carrier costs are managed separately and never appear in the client portal.',
-                    'هذا هو المبلغ الذي يُحسب على العميل للشحن. أسماء وتكاليف شركات الشحن تدار بشكل منفصل تماماً ومحجوبة عن بوابة العميل.',
+                    'هذا هو المبلغ الذي يُحسب على العميل للشحن. أسماء وتكاليف الناقلين تدار بشكل منفصل تماماً ومحجوبة عن بوابة العميل.',
                   ])}
                 </p>
               </div>

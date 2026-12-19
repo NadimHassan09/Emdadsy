@@ -1234,7 +1234,7 @@ export class ShippingTrackingService implements OnApplicationBootstrap {
         providerName: params.carrierName || 'Carrier',
         awb: trimmed,
         events: [],
-        message: 'لا توجد بيانات لحركة الشحنة من شركة الشحن.',
+        message: 'لا توجد بيانات لحركة الشحنة من الناقل.',
       };
     }
 
@@ -1247,7 +1247,7 @@ export class ShippingTrackingService implements OnApplicationBootstrap {
         providerName: params.carrierName || code,
         awb: trimmed,
         events: [],
-        message: 'لا توجد بيانات لحركة الشحنة من شركة الشحن.',
+        message: 'لا توجد بيانات لحركة الشحنة من الناقل.',
       };
     }
 
@@ -1257,7 +1257,7 @@ export class ShippingTrackingService implements OnApplicationBootstrap {
         providerName: params.carrierName || code,
         awb: trimmed,
         events: [],
-        message: 'لا توجد بيانات لحركة الشحنة من شركة الشحن.',
+        message: 'لا توجد بيانات لحركة الشحنة من الناقل.',
       };
     }
 
@@ -1271,7 +1271,7 @@ export class ShippingTrackingService implements OnApplicationBootstrap {
         providerName: params.carrierName || code,
         awb: trimmed,
         events: [],
-        message: 'شركة الشحن غير متصلة بالنظام حالياً.',
+        message: 'الناقل غير متصل بالنظام حالياً.',
       };
     }
 
@@ -1288,7 +1288,7 @@ export class ShippingTrackingService implements OnApplicationBootstrap {
           providerName: params.carrierName || code,
           awb: trimmed,
           events: [],
-          message: 'لا توجد بيانات لحركة الشحنة من شركة الشحن.',
+          message: 'لا توجد بيانات لحركة الشحنة من الناقل.',
         };
       }
       const withHistory = await this.withSilaAlternateHistory(
@@ -1306,7 +1306,7 @@ export class ShippingTrackingService implements OnApplicationBootstrap {
         providerName: params.carrierName || code,
         awb: trimmed,
         events: [],
-        error: 'تعذر الحصول على حركة الشحنة من شركة الشحن حالياً.',
+        error: 'تعذر الحصول على حركة الشحنة من الناقل حالياً.',
       };
     }
   }

@@ -25,7 +25,7 @@ type MethodChoice = 'manual' | 'carrier' | null;
 
 /**
  * Waiting-for-shipping-method stage:
- * 1) Choose Manual vs Shipping Company
+ * 1) Choose Manual vs Carrier
  * 2) If company → prefilled Shipping Details + company cards (Available / Unavailable)
  */
 export function ShippingMethodStageCard({ order }: Props) {
@@ -81,7 +81,7 @@ export function ShippingMethodStageCard({ order }: Props) {
     onSuccess: () => {
       toast.success(
         method === 'carrier'
-          ? tr('Shipping company and details saved. Continue with Send / Complete on Shipping Details.', 'تم حفظ شركة الشحن والتفاصيل. تابع بالإرسال / الإكمال في تفاصيل الشحن.')
+          ? tr('Carrier and details saved. Continue with Send / Complete on Shipping Details.', 'تم حفظ الناقل والتفاصيل. تابع بالإرسال / الإكمال في تفاصيل الشحن.')
           : tr('Manual shipping selected. Proceed to shipping details.', 'تم اختيار الشحن اليدوي. تابع إلى تفاصيل الشحن.'),
       );
       invalidate();
@@ -116,9 +116,9 @@ export function ShippingMethodStageCard({ order }: Props) {
     method === 'carrier' && packingInvalid
       ? tr('Fix over-packed product quantities in packages.', 'صحّح كميات المنتجات الزائدة في الطرود.')
       : method === 'carrier' && quotesRefreshing
-        ? tr('Wait until carrier availability finishes updating.', 'انتظر حتى ينتهي تحديث توفر شركات الشحن.')
+        ? tr('Wait until carrier availability finishes updating.', 'انتظر حتى ينتهي تحديث توفر الناقلين.')
         : method === 'carrier' && !selectedCarrierAvailable
-          ? tr('Select an available shipping company.', 'اختر شركة شحن متاحة.')
+          ? tr('Select an available carrier.', 'اختر ناقلاً متاحاً.')
           : undefined;
 
   return (
@@ -127,7 +127,7 @@ export function ShippingMethodStageCard({ order }: Props) {
         <h2 className="ed-card-title">{tr('Select Shipping Method', 'اختيار طريقة الشحن')}</h2>
       </div>
       <div className="ed-card-body ed-stack">
-        <p className="ed-card-sub">{tr('Choose how this order will be shipped. For Shipping Company, review the prefilled shipment details, then pick an available carrier.', 'اختر كيف سيُشحن هذا الطلب. لشركة الشحن، راجع تفاصيل الشحنة المعبأة مسبقًا ثم اختر شركة متاحة.')}</p>
+        <p className="ed-card-sub">{tr('Choose how this order will be shipped. For Carrier, review the prefilled shipment details, then pick an available carrier.', 'اختر كيف سيُشحن هذا الطلب. للناقل، راجع تفاصيل الشحنة المعبأة مسبقًا ثم اختر شركة متاحة.')}</p>
 
         <StatusCards
           layout="cards"
@@ -139,14 +139,14 @@ export function ShippingMethodStageCard({ order }: Props) {
               label: tr('Manual', 'يدوي'),
               tone: 'success',
               icon: 'package-check',
-              sub: tr('Handle shipping manually without a carrier API', 'تولَّ الشحن يدويًا دون API لشركة شحن'),
+              sub: tr('Handle shipping manually without a carrier API', 'تولَّ الشحن يدويًا دون API لناقل'),
             },
             {
               value: 'carrier',
-              label: tr('Shipping Company', 'شركة شحن'),
+              label: tr('Carrier', 'ناقل'),
               tone: 'info',
               icon: 'truck',
-              sub: tr('Use a connected carrier to create AWB and track', 'استخدم شركة شحن متصلة لإنشاء البوليصة والتتبع'),
+              sub: tr('Use a connected carrier to create AWB and track', 'استخدم ناقلاً متصلاً لإنشاء البوليصة والتتبع'),
             },
           ]}
           onChange={(v) => {
@@ -163,7 +163,7 @@ export function ShippingMethodStageCard({ order }: Props) {
         {method === 'carrier' ? (
           <div className="ed-stack">
             {!form.city || !form.district ? (
-              <Alert tone="warning" title={tr('Address incomplete', 'العنوان غير مكتمل')}>{tr('Governorate / city are missing on this order. Complete the address so carriers can quote correctly.', 'المحافظة / المدينة مفقودة في هذا الطلب. أكمل العنوان لتتمكن شركات الشحن من التسعير بشكل صحيح.')}</Alert>
+              <Alert tone="warning" title={tr('Address incomplete', 'العنوان غير مكتمل')}>{tr('Governorate / city are missing on this order. Complete the address so carriers can quote correctly.', 'المحافظة / المدينة مفقودة في هذا الطلب. أكمل العنوان ليتمكن الناقلون من التسعير بشكل صحيح.')}</Alert>
             ) : null}
             <CarrierShippingDetailsForm
               value={form}
@@ -188,8 +188,8 @@ export function ShippingMethodStageCard({ order }: Props) {
             {method === 'manual'
               ? tr('Continue with Manual Shipping', 'المتابعة بالشحن اليدوي')
               : quotesRefreshing
-                ? tr('Updating carriers…', 'جارٍ تحديث شركات الشحن…')
-                : tr('Continue with Selected Carrier', 'المتابعة مع شركة الشحن المحددة')}
+                ? tr('Updating carriers…', 'جارٍ تحديث الناقلين…')
+                : tr('Continue with Selected Carrier', 'المتابعة مع الناقل المحدد')}
           </Button>
         </div>
       </div>

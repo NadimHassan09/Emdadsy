@@ -109,7 +109,7 @@ describe('D-141 the admin movement badge names who added the step', () => {
     expect(movementSourceLabel(ev({ sourceKind: 'staff', actorName: 'Nadim Hassan' }), true)).toBe('بواسطة Nadim Hassan');
     expect(movementSourceLabel(ev({ sourceKind: 'staff', actorName: 'Nadim Hassan' }), false)).toBe('By Nadim Hassan');
     expect(movementSourceLabel(ev({ sourceKind: 'staff', actorName: null }), true)).toBe('موظف');
-    expect(movementSourceLabel(ev({ sourceKind: 'carrier', actorName: 'ignored' }), true)).toBe('شركة الشحن');
+    expect(movementSourceLabel(ev({ sourceKind: 'carrier', actorName: 'ignored' }), true)).toBe('الناقل');
   });
 });
 

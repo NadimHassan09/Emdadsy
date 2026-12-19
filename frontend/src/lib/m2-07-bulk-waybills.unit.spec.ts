@@ -56,7 +56,7 @@ describe('M2-07 order list', () => {
       "3 waybills ready. 3 skipped: 1 not ready to ship yet, 2 waiting for the carrier's tracking number.",
     );
     expect(waybillDownloadMessage(result, true)).toBe(
-      'تم تجهيز 3 بوالص. تم تخطي 3: 1 لم يصبح جاهزاً للشحن بعد، 2 بانتظار رقم التتبع من شركة الشحن.',
+      'تم تجهيز 3 بوالص. تم تخطي 3: 1 لم يصبح جاهزاً للشحن بعد، 2 بانتظار رقم التتبع من الناقل.',
     );
     expect(waybillDownloadMessage({ count: 1, skipped: {} }, false)).toBe('1 waybill ready.');
   });

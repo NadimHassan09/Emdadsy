@@ -108,7 +108,7 @@ export function ShippingDetailsStageCard({
         ...(form.quoteFingerprint ? { quoteFingerprint: form.quoteFingerprint } : {}),
       }),
     onSuccess: () => {
-      toast.success(tr('Shipment sent to carrier. AWB created.', 'أُرسلت الشحنة إلى شركة الشحن. تم إنشاء بوليصة الشحن.'));
+      toast.success(tr('Shipment sent to carrier. AWB created.', 'أُرسلت الشحنة إلى الناقل. تم إنشاء بوليصة الشحن.'));
       setSendOpen(false);
       setEditing(false);
       invalidate();
@@ -183,16 +183,16 @@ export function ShippingDetailsStageCard({
                 disabled={!canSaveEdit || saveMut.isPending}
                 title={
                   quotesRefreshing
-                    ? tr('Wait until carrier availability finishes updating.', 'انتظر حتى ينتهي تحديث توفر شركات الشحن.')
+                    ? tr('Wait until carrier availability finishes updating.', 'انتظر حتى ينتهي تحديث توفر الناقلين.')
                     : !form.shippingProviderCode.trim()
-                      ? tr('Select an available shipping company.', 'اختر شركة شحن متاحة.')
+                      ? tr('Select an available carrier.', 'اختر ناقلاً متاحاً.')
                       : !selectedCarrierAvailable
-                        ? tr('Selected carrier is not available for the current details.', 'شركة الشحن المحددة غير متاحة للتفاصيل الحالية.')
+                        ? tr('Selected carrier is not available for the current details.', 'الناقل المحدد غير متاح للتفاصيل الحالية.')
                         : undefined
                 }
                 onClick={() => saveMut.mutate()}
               >
-                {quotesRefreshing ? tr('Updating carriers…', 'جارٍ تحديث شركات الشحن…') : tr('Save', 'حفظ')}
+                {quotesRefreshing ? tr('Updating carriers…', 'جارٍ تحديث الناقلين…') : tr('Save', 'حفظ')}
               </Button>
             ) : null}
             {canSend ? (
@@ -220,7 +220,7 @@ export function ShippingDetailsStageCard({
         </div>
         <div className="ed-card-body ed-stack">
           {carrierMethod && shipmentCreated ? (
-            <Alert tone="success" title={tr('Carrier shipment created', 'تم إنشاء شحنة شركة الشحن')}>{tr('AWB', 'رقم البوليصة')}{' '}
+            <Alert tone="success" title={tr('Carrier shipment created', 'تم إنشاء شحنة الناقل')}>{tr('AWB', 'رقم البوليصة')}{' '}
               <span className="ed-mono">
                 {latestShipment?.externalAwb?.trim() ||
                   latestShipment?.trackingNumber?.trim() ||
@@ -231,12 +231,12 @@ export function ShippingDetailsStageCard({
 
           {carrierMethod && latestShipment?.status === 'failed' &&
           /^Manually cancelled by admin/i.test(latestShipment?.lastErrorSafe || '') ? (
-            <Alert tone="warning" title={tr('Cancelled locally — carrier not notified', 'أُلغيت محليًا — لم تُبلَّغ شركة الشحن')}>
+            <Alert tone="warning" title={tr('Cancelled locally — carrier not notified', 'أُلغيت محليًا — لم يُبلَّغ الناقل')}>
               {stripPackedErrorBlock(latestShipment.lastErrorSafe).replace(/^Manually cancelled by admin:\s*/i, '') ||
-                tr('The order was cancelled locally. Cancel manually in the carrier portal if needed.', 'أُلغي الطلب محليًا. ألغه يدويًا في بوابة شركة الشحن إذا لزم.')}
+                tr('The order was cancelled locally. Cancel manually in the carrier portal if needed.', 'أُلغي الطلب محليًا. ألغه يدويًا في بوابة الناقل إذا لزم.')}
             </Alert>
           ) : carrierMethod && latestShipment?.status === 'failed' ? (
-            <Alert tone="danger" title={tr('Carrier send failed', 'فشل الإرسال إلى شركة الشحن')}>
+            <Alert tone="danger" title={tr('Carrier send failed', 'فشل الإرسال إلى الناقل')}>
               {sendError?.message || tr('Submission failed. Fix details and Send again.', 'فشل الإرسال. صحّح التفاصيل وأرسل مجددًا.')}
               {sendError?.requiredAction ? (
                 <div className="ed-help">{sendError.requiredAction}</div>
@@ -247,11 +247,11 @@ export function ShippingDetailsStageCard({
           {carrierMethod &&
           shipmentCreated &&
           /cancellation is not confirmed/i.test(latestShipment?.lastErrorSafe || '') ? (
-            <Alert tone="warning" title={tr('Carrier lookup pending', 'بحث شركة الشحن قيد الانتظار')}>{tr('The carrier did not return this shipment. Cancellation is not confirmed. The current AWB stays assigned until you replace the carrier from Shipping Details.', 'لم تُرجع شركة الشحن هذه الشحنة. الإلغاء غير مؤكد. يبقى رقم البوليصة الحالي معيَّنًا حتى تستبدل شركة الشحن من تفاصيل الشحن.')}</Alert>
+            <Alert tone="warning" title={tr('Carrier lookup pending', 'بحث الناقل قيد الانتظار')}>{tr('The carrier did not return this shipment. Cancellation is not confirmed. The current AWB stays assigned until you replace the carrier from Shipping Details.', 'لم يُرجع الناقل هذه الشحنة. الإلغاء غير مؤكد. يبقى رقم البوليصة الحالي معيَّنًا حتى تستبدل الناقل من تفاصيل الشحن.')}</Alert>
           ) : null}
 
           {!allowSendAndComplete && carrierMethod ? (
-            <Alert tone="info" title={tr('Admin completes carrier handoff', 'المسؤول يكمل التسليم إلى شركة الشحن')}>{tr('Save package details here. An admin must Send Shipment and Mark Complete on the outbound order page.', 'احفظ تفاصيل الطرد هنا. يجب أن يقوم مسؤول بإرسال الشحنة وتعليمها كمكتملة من صفحة طلب الصادر.')}</Alert>
+            <Alert tone="info" title={tr('Admin completes carrier handoff', 'المسؤول يكمل التسليم إلى الناقل')}>{tr('Save package details here. An admin must Send Shipment and Mark Complete on the outbound order page.', 'احفظ تفاصيل الطرد هنا. يجب أن يقوم مسؤول بإرسال الشحنة وتعليمها كمكتملة من صفحة طلب الصادر.')}</Alert>
           ) : null}
 
           {editing && !detailsLocked && carrierMethod ? (
@@ -268,7 +268,7 @@ export function ShippingDetailsStageCard({
             <dl className="ed-facts">
               <DetailRow
                 label={tr('Method', 'الطريقة')}
-                value={carrierMethod ? tr('Shipping Company', 'شركة شحن') : tr('Manual', 'يدوي')}
+                value={carrierMethod ? tr('Carrier', 'ناقل') : tr('Manual', 'يدوي')}
               />
               {carrierMethod ? (
                 <DetailRow
@@ -360,7 +360,7 @@ export function ShippingDetailsStageCard({
         loading={sendMut.isPending}
         onClose={() => !sendMut.isPending && setSendOpen(false)}
         onConfirm={() => sendMut.mutate()}
-      >{tr('This submits the shipment to the carrier and creates an AWB. The order stays in Waiting for Shipping Details until you mark shipping details complete.', 'يرسل هذا الشحنة إلى شركة الشحن وينشئ بوليصة. يبقى الطلب «بانتظار تفاصيل الشحن» حتى تعلّم تفاصيل الشحن كمكتملة.')}</ConfirmModal>
+      >{tr('This submits the shipment to the carrier and creates an AWB. The order stays in Waiting for Shipping Details until you mark shipping details complete.', 'يرسل هذا الشحنة إلى الناقل وينشئ بوليصة. يبقى الطلب «بانتظار تفاصيل الشحن» حتى تعلّم تفاصيل الشحن كمكتملة.')}</ConfirmModal>
     </>
   );
 }

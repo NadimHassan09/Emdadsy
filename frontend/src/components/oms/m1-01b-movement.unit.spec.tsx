@@ -124,7 +124,7 @@ describe('M1-01b A1 the admin movement panel', () => {
     renderPanel(movement());
     const rows = await screen.findAllByTestId('movement-entry');
     expect(within(rows[0]).getByTestId('movement-label')).toHaveTextContent('خرجت للتسليم مع المندوب');
-    expect(within(rows[0]).getByTestId('movement-source')).toHaveTextContent('شركة الشحن');
+    expect(within(rows[0]).getByTestId('movement-source')).toHaveTextContent('الناقل');
     expect(within(rows[2]).getByTestId('movement-not-applied')).toHaveTextContent('غير مطبّقة');
   });
 

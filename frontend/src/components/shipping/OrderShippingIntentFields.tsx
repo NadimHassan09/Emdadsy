@@ -52,7 +52,7 @@ export function OrderShippingIntentFields({
 
   const providerOptions = useMemo(
     () => [
-      { value: '', label: tr('Select shipping company…', 'اختر شركة الشحن…') },
+      { value: '', label: tr('Select carrier…', 'اختر الناقل…') },
       ...connectedProviders.map((p) => ({ value: p.code, label: p.name })),
       ...(value.shippingProviderCode &&
       !connectedProviders.some((p) => p.code === value.shippingProviderCode)
@@ -76,7 +76,7 @@ export function OrderShippingIntentFields({
       ) : !available ? (
         <p className="rounded-lg border border-border-subtle bg-surface-sunken px-3 py-2 text-xs text-text-body">{tr('Add products and their quantities first, then choose the shipping method for this plan. Package details (contents, dimensions, etc.) are still completed after packing.', 'أضف المنتجات وكمياتها أولًا ثم اختر طريقة الشحن لهذه الخطة. تُكمل تفاصيل الطرد (المحتويات والأبعاد وغيرها) بعد التغليف.')}</p>
       ) : (
-        <p className="text-xs text-text-muted">{tr('Choose Manual or a shipping company for this plan. Provider-specific package details (contents, pickup/delivery, etc.) are completed after packing — not here.', 'اختر «يدوي» أو شركة شحن لهذه الخطة. تُكمل تفاصيل الطرد الخاصة بالمزوّد (المحتويات، الاستلام/التسليم وغيرها) بعد التغليف — وليس هنا.')}</p>
+        <p className="text-xs text-text-muted">{tr('Choose Manual or a carrier for this plan. Provider-specific package details (contents, pickup/delivery, etc.) are completed after packing — not here.', 'اختر «يدوي» أو ناقلاً لهذه الخطة. تُكمل تفاصيل الطرد الخاصة بالمزوّد (المحتويات، الاستلام/التسليم وغيرها) بعد التغليف — وليس هنا.')}</p>
       )}
 
       {available && (calculatedWeightKg != null || calculatedVolumeCbm != null) ? (
@@ -100,13 +100,13 @@ export function OrderShippingIntentFields({
           }
           options={[
             { value: 'manual', label: tr('Manual', 'يدوي') },
-            { value: 'carrier', label: tr('Shipping Company', 'شركة شحن') },
+            { value: 'carrier', label: tr('Carrier', 'ناقل') },
           ]}
         />
 
         {carrier ? (
           <SelectField
-            label={tr('Shipping company', 'شركة الشحن')}
+            label={tr('Carrier', 'الناقل')}
             value={value.shippingProviderCode}
             disabled={readOnly}
             onChange={(e) =>

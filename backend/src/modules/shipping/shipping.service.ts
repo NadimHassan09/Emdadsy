@@ -345,7 +345,7 @@ export class ShippingService implements OnModuleInit {
       throw new BadRequestException({
         message:
           converted.error === 'missing_rate'
-            ? 'No USD/SYP exchange rate is available. Set one on Shipping Companies before converting COD.'
+            ? 'No USD/SYP exchange rate is available. Set one on Carriers before converting COD.'
             : 'COD amount is not a valid number.',
         code: 'SHIPMENT_CURRENCY',
         fields: { currency: 'missing_rate' },
@@ -390,7 +390,7 @@ export class ShippingService implements OnModuleInit {
   }
 
   /**
-   * Pickup party shared by every carrier. Comes only from the Shipping Companies
+   * Pickup party shared by every carrier. Comes only from the Carriers
    * origin address — never from the order, warehouse, or customer delivery address.
    */
   async getConfiguredPickupParty(): Promise<ShippingParty | undefined> {
@@ -874,7 +874,7 @@ export class ShippingService implements OnModuleInit {
     if (!canQuote) {
       if (params.requireQuote) {
         throw new BadRequestException(
-          'Shipping address (Governorate / City / Town), package type, weight, and delivery type are required to confirm the shipping company.',
+          'Shipping address (Governorate / City / Town), package type, weight, and delivery type are required to confirm the carrier.',
         );
       }
       return;
@@ -1479,7 +1479,7 @@ export class ShippingService implements OnModuleInit {
         outboundOrderId,
         order.companyId,
         order.status,
-        'Pickup address is not set. A super admin must save it once on Shipping Companies.',
+        'Pickup address is not set. A super admin must save it once on Carriers.',
       );
       return;
     }

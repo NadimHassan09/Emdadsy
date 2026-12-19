@@ -6,7 +6,7 @@
 export const MSG_CARRIER_NOT_UPDATED_EN =
   "This change is saved in EMDAD only. The carrier is not updated: call the carrier or change it on the carrier's website.";
 export const MSG_CARRIER_NOT_UPDATED_AR =
-  'سيُحفظ هذا التعديل في إمداد فقط ولن يصل إلى شركة الشحن. اتصل بشركة الشحن أو عدّل البيانات من موقعها.';
+  'سيُحفظ هذا التعديل في إمداد فقط ولن يصل إلى الناقل. اتصل بالناقل أو عدّل البيانات من موقعها.';
 
 type ShipmentFacts = {
   trackingNumber?: string | null;

@@ -755,8 +755,8 @@ export const REPORTING_ENTITIES: Record<string, ReportingEntityDef> = {
 
   shipping_companies: {
     entity: 'shipping_companies',
-    label: 'Shipping Companies',
-    description: 'Carriers (shipping companies) with code, name and whether they are enabled. No credentials or webhook secrets.',
+    label: 'Carriers',
+    description: 'Carriers (carriers) with code, name and whether they are enabled. No credentials or webhook secrets.',
     prismaModel: 'shippingProvider',
     companyScope: 'global',
     defaultDateField: 'createdAt',

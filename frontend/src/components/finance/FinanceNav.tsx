@@ -11,7 +11,7 @@ const FINANCE_TABS = [
   { key: 'transactions', label: 'Transactions', labelAr: 'الحركات المالية', to: '/finance/transactions' },
   { key: 'cod', label: 'COD Management', labelAr: 'إدارة الدفع عند الاستلام', to: '/finance/cod' },
   { key: 'payouts', label: 'Payouts', labelAr: 'المسحوبات', to: '/finance/payouts' },
-  { key: 'carrier-costs', label: 'Carrier Costs', labelAr: 'تكاليف شركات الشحن', to: '/finance/carrier-costs' },
+  { key: 'carrier-costs', label: 'Carrier Costs', labelAr: 'تكاليف الناقلين', to: '/finance/carrier-costs' },
   { key: 'float', label: 'Float & Recon', labelAr: 'الفلوت والتسوية', to: '/finance/float' },
   { key: 'eligibility', label: 'Eligible items', labelAr: 'العناصر المؤهلة', to: '/finance/eligibility' },
   { key: 'policies', label: 'Policies', labelAr: 'السياسات المالية', to: '/finance/policies' },

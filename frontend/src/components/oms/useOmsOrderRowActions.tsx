@@ -471,7 +471,7 @@ export function useOmsOrderRowActions({
           ) : (
             <p>
               {isArabic
-                ? 'سيتم عكس المخزون من موقع المرتجعات وإعادة الطلب إلى حالة "جاهز للشحن" في مرحلة "تفاصيل الشحن". لن يتم إنشاء أي شحنة للناقل تلقائياً، مما يتيح لك مراجعة البيانات أو اختيار شركة شحن أخرى.'
+                ? 'سيتم عكس المخزون من موقع المرتجعات وإعادة الطلب إلى حالة "جاهز للشحن" في مرحلة "تفاصيل الشحن". لن يتم إنشاء أي شحنة للناقل تلقائياً، مما يتيح لك مراجعة البيانات أو اختيار ناقل آخر.'
                 : 'Inventory will be reversed from the Returns location and the order will return to "Ready to Ship" / "Shipping Details". No shipment will be auto-submitted, allowing you to review details or select a different carrier.'}
             </p>
           )}
