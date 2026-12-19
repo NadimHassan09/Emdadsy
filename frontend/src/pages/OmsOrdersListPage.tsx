@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient, keepPreviousData } from '@tanstack/react-query';
-import { carrierFeeCell, moneyCell } from '../lib/order-money-cell';
+import { moneyCell } from '../lib/order-money-cell';
 import {
   groupByParam,
   groupDropdownCount,
@@ -1428,31 +1428,13 @@ export function OmsOrdersListPage() {
     },
     ...(showMoney
       ? [
-          // Owner 2026-12-12: COD, the carrier's fee and our shipping fee as separate columns (no summed total).
+          // Owner 2026-12-12: COD as its own column (no summed total). Client 2026-12-19: the two fee columns (the
+          // carrier's fee and ours) are removed from this list only; the fees themselves are unchanged.
           {
             key: 'cod',
             label: t('COD', 'الدفع عند الاستلام'),
             align: 'right' as const,
             render: (row: OmsOrderListItem) => moneyCell(row.codAmount, 'USD'),
-          },
-          {
-            key: 'carrierFee',
-            label: t('Carrier fee', 'رسوم شركة الشحن'),
-            align: 'right' as const,
-            render: (row: OmsOrderListItem) => {
-              const fee = carrierFeeCell(row.carrierCostUsd, row.carrierCostOriginal, isArabic);
-              return (
-                <span className={fee.unknown ? 'whitespace-nowrap text-amber-700 dark:text-amber-400' : 'whitespace-nowrap'} data-testid="oms-carrier-fee">
-                  {fee.text}
-                </span>
-              );
-            },
-          },
-          {
-            key: 'shippingFee',
-            label: t('EMDAD shipping fee', 'رسوم شحن إمداد'),
-            align: 'right' as const,
-            render: (row: OmsOrderListItem) => moneyCell(row.shippingFee, row.currency || 'USD'),
           },
         ]
       : []),
