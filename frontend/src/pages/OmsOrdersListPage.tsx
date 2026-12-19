@@ -82,6 +82,8 @@ import { isOmsAdminCancellableStatus, isOmsAdminSingleCancellableStatus } from '
 import { CancelOrderModal } from '../components/oms/CancelOrderModal';
 import { RecordFailedAttemptModal } from '../components/oms/RecordFailedAttemptModal';
 import { ArrangeReturnModal, ReturnReceiptModal } from '../components/oms/ReturnReceiptModals';
+import { ResumeDeliveryModal } from '../components/oms/ResumeDeliveryModal';
+import { canResumeDelivery } from '../lib/oms-resume-delivery';
 import { canArrangeReturn } from '../lib/m1-05-return-receipt';
 import { canRecordFailedAttempt } from '../lib/oms-failed-attempt';
 import {
@@ -893,6 +895,7 @@ export function OmsOrdersListPage() {
 
   // M1-05 (D-134): the single "Confirm Return Receipt" opens the receipt form; bulk stays full receipt.
   const [receiptOrder, setReceiptOrder] = useState<OmsOrderListItem | null>(null);
+  const [resumeOrder, setResumeOrder] = useState<OmsOrderListItem | null>(null);
   const [arrangeReturnOrder, setArrangeReturnOrder] = useState<OmsOrderListItem | null>(null);
 
   const markDeliveredSingleMut = useMutation({
@@ -1316,7 +1319,7 @@ export function OmsOrdersListPage() {
     if (a.customer.trim()) filterChips.push({ key: 'customer', label: t('Customer', 'الزبون'), value: a.customer.trim(), onRemove: clear({ customer: '' }) });
     if (a.phone.trim()) filterChips.push({ key: 'phone', label: t('Phone', 'الهاتف'), value: a.phone.trim(), onRemove: clear({ phone: '' }) });
     if (a.city.trim()) filterChips.push({ key: 'city', label: t('Governorate', 'المحافظة'), value: a.city.trim(), onRemove: clear({ city: '' }) });
-    if (a.carrier) filterChips.push({ key: 'carrier', label: t('Carrier', 'شركة الشحن'), value: carrierLabel(a.carrier), onRemove: clear({ carrier: '' }) });
+    if (a.carrier) filterChips.push({ key: 'carrier', label: t('Carrier', 'الناقل'), value: carrierLabel(a.carrier), onRemove: clear({ carrier: '' }) });
     if (a.needsMeasuring)
       filterChips.push({
         key: 'needs-measuring',
@@ -1421,7 +1424,7 @@ export function OmsOrdersListPage() {
     },
     {
       key: 'carrier',
-      label: t('Carrier', 'شركة الشحن'),
+      label: t('Carrier', 'الناقل'),
       render: (row) => (
         <OmsCarrierCell
           carrier={row.shippingCarrierName || row.carrier}
@@ -1631,6 +1634,10 @@ export function OmsOrdersListPage() {
       );
     } else if (row.status === 'return_pending_receipt') {
       actionItems.push({ key: 'confirmReceipt', icon: 'package-open', label: t('Confirm return receipt', 'تأكيد استلام المرتجع'), onClick: () => setReceiptOrder(row) });
+      // P-009: the customer accepted after all; the parcel is still with the carrier.
+      if (canResumeDelivery(row.status)) {
+        actionItems.push({ key: 'resumeDelivery', icon: 'truck', label: t('Back to out for delivery', 'إعادة إلى خارج للتسليم'), onClick: () => setResumeOrder(row) });
+      }
     }
 
     // Generic cancellable fallback (for processing or other cancellable stages)
@@ -1944,13 +1951,13 @@ export function OmsOrdersListPage() {
               ))}
             </Select>
             <Select
-              aria-label={t('Carrier', 'شركة الشحن')}
+              aria-label={t('Carrier', 'الناقل')}
               value={draftFilters.carrier}
               onChange={(e) => setDraft({ carrier: e.target.value })}
             >
               {carrierOptions.map((o) => (
                 <option key={o.value} value={o.value}>
-                  {o.value ? o.label : t('Carrier: all', 'شركة الشحن: الكل')}
+                  {o.value ? o.label : t('Carrier: all', 'الناقل: الكل')}
                 </option>
               ))}
             </Select>
@@ -2303,6 +2310,11 @@ export function OmsOrdersListPage() {
         orderId={receiptOrder?.id ?? null}
         orderNumber={receiptOrder?.orderNumber}
         onClose={() => setReceiptOrder(null)}
+      />
+      <ResumeDeliveryModal
+        orderId={resumeOrder?.id ?? null}
+        orderNumber={resumeOrder?.orderNumber}
+        onClose={() => setResumeOrder(null)}
       />
       <ArrangeReturnModal order={arrangeReturnOrder} onClose={() => setArrangeReturnOrder(null)} />
       <RecordFailedAttemptModal

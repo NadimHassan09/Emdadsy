@@ -153,6 +153,16 @@ describe('Owner 2026-12-12 OMS orders list: COD, carrier fee and EMDAD shipping 
   });
 });
 
+describe('Client 2026-12-20 OMS orders list: the carrier is "الناقل", never "شركة الشحن"', () => {
+  it('the column, the filter and its chip say الناقل (English stays Carrier)', () => {
+    const src = read('../../pages/OmsOrdersListPage.tsx');
+    expect(src).toMatch(/key: 'carrier',\s*label: t\('Carrier', 'الناقل'\)/);
+    expect(src).toContain("t('Carrier: all', 'الناقل: الكل')");
+    expect(src).not.toContain("t('Carrier', 'شركة الشحن')");
+    expect(src).not.toContain("'شركة الشحن: الكل'");
+  });
+});
+
 describe('Client 2026-12-19 OMS orders list: governorate and city / area as two columns', () => {
   it('the list shows Governorate (city) and City / Region (district), with the same labels as the order page', () => {
     const src = read('../../pages/OmsOrdersListPage.tsx');
