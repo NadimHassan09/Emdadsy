@@ -1,9 +1,18 @@
 # OMS orders (e-commerce orders)
 
-Keywords: OMS, order, create order, approve, reject, cancel, revert cancellation, undo cancellation, bulk, group by, export, import, waybill, edit order, delete permanently.
+Keywords: OMS, order, batch, group of orders, create order, approve, reject, cancel, revert cancellation, undo cancellation, bulk, group by, export, import, waybill, edit order, delete permanently.
 
 ## Where to find them
-Sidebar, OMS group: OMS Dashboard, OMS Orders, Batches, COD, OMS Returns. OMS Orders is the list; open a row to see the order page. New orders come from the client portal or the New order button (Import brings many at once).
+Sidebar, OMS group: OMS Dashboard, OMS Orders, COD, OMS Returns. OMS Orders is the list; open a row to see the order page. New orders come from the client portal or the New order button (Import brings many at once).
+
+## Batches (groups of orders)
+There is no Batches page. A batch is a label on a set of orders in the OMS Orders list. Its orders can be at any status, and an order can be in several batches.
+- Create: select orders, press Create batch, type a name if you want one (optional). The batch gets an ID automatically, such as BATCH-1012.
+- Add to existing batch adds the selected orders. They stay in their other batches too.
+- Remove from batch takes the selected orders out of one batch. If they are in several, it asks which one. The orders themselves do not change.
+- Set Group by to Batch to see each batch as a group, newest first. An order in two batches shows under both. With any other Group by, or None, its batches show as a small label under the order number.
+- The Batch filter finds a batch by ID or name and shows only its orders. The status cards then count only that batch. Select all selects the whole batch, and each bulk button acts only on the orders ready for that step.
+- When all the selected orders are in the same batch, Batch picking list and Batch packing list download one PDF for the whole batch.
 
 ## Statuses
 Waiting for Confirmation, Confirmed — Waiting for Admin Approval, Processing, Ready for Shipping, Out for Delivery, Delivered, Return Pending Receipt, Return Received, Cancelled. Inside Processing the warehouse stages are Waiting for picking and Waiting for packing. Inside Ready for Shipping they are Shipping details and Waiting for shipping confirmation.

@@ -20,7 +20,8 @@ const MONEY_MENUS = ['Finance', 'Carrier Costs', 'Settlements', 'Needs attention
 describe('M1-06 menus of the fixed roles', () => {
   it('M1-06 OMS read-only sees the OMS menus and notifications only', () => {
     // owner 2026-12-08: single dashboard
-    expect(labels('oms_readonly')).toEqual(['Dashboard', 'OMS Orders', 'Batches', 'OMS Returns', 'Notifications']);
+    // Owner 2026-12-19 (D-150): the Batches page was removed.
+    expect(labels('oms_readonly')).toEqual(['Dashboard', 'OMS Orders', 'OMS Returns', 'Notifications']);
   });
 
   it('M1-06 WMS read-only sees the WMS menus and notifications only', () => {

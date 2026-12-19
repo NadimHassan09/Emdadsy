@@ -160,6 +160,7 @@ const { test, expect } = h;
 
   // covers: PA080.3
   test("[PA080.3] Batch waybills PDF/Excel from batch page @nonblocking @P1", async ({ page }, info) => {
+    test.skip(true, 'Owner 2026-12-19: the batch pages were removed; batches live in /orders/oms');
     h.nt("S: docs/testing/04a PA080.3 (OMS waybill (print))", "All orders included", []);
     const c = await h.begin(page, info, 'admin', "/orders/oms/:id/waybill", { nav: false });
     h.partial('batch waybill PDF/Excel is generated from the batch page');
@@ -178,6 +179,7 @@ const { test, expect } = h;
 
   // covers: PA081.1
   test("[PA081.1] Bulk actions apply to selection or all eligible; counts in button label correct @blocking @P0", async ({ page }, info) => {
+    test.skip(true, 'Owner 2026-12-19: the batch pages were removed; batches live in /orders/oms');
     h.nt("S: docs/testing/04a PA081.1 (OMS batch detail)", "Equal", []);
     const c = await h.begin(page, info, 'admin', "/oms/batches/:id", {  });
     await h.shows(c, [/selected|all eligible|المحدد/i]);
@@ -188,6 +190,7 @@ const { test, expect } = h;
 
   // covers: PA081.2
   test("[PA081.2] Cost block: USD inside, SYP only for carrier; exchange-rate unit @nonblocking @P1", async ({ page }, info) => {
+    test.skip(true, 'Owner 2026-12-19: the batch pages were removed; batches live in /orders/oms');
     h.nt("S: docs/testing/04a PA081.2 (OMS batch detail); USD-only money (A-03)", "Consistent with settings (A-03)", []);
     const c = await h.begin(page, info, 'admin', "/oms/batches/:id", {  });
     await h.usdOnly(c);
@@ -196,6 +199,7 @@ const { test, expect } = h;
 
   // covers: PA081.3
   test("[PA081.3] Picking list vs Packing list PDFs @nonblocking @P1", async ({ page }, info) => {
+    test.skip(true, 'Owner 2026-12-19: the batch pages were removed; batches live in /orders/oms');
     h.nt("S: docs/testing/04a PA081.3 (OMS batch detail)", "Separate, per order (B17)", []);
     const c = await h.begin(page, info, 'admin', "/oms/batches/:id", {  });
     await h.shows(c, [/picking list|قائمة الالتقاط/i, /packing list|قائمة التعبئة/i]);
@@ -203,6 +207,7 @@ const { test, expect } = h;
 
   // covers: PA081.4
   test("[PA081.4] Issues counter definition @nonblocking @P1", async ({ page }, info) => {
+    test.skip(true, 'Owner 2026-12-19: the batch pages were removed; batches live in /orders/oms');
     h.nt("S: docs/testing/04a PA081.4 (OMS batch detail)", "Documented", ["A-11"]);
     const c = await h.begin(page, info, 'admin', "/oms/batches/:id", {  });
     await h.shows(c, [/issues|مشاكل/i]);

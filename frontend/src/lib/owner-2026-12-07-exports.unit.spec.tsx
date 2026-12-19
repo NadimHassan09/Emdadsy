@@ -59,10 +59,10 @@ describe('nested group-by levels', () => {
     expect(setGroupLevel(levels, 0, 'carrier')).toEqual(['carrier']);
   });
 
-  it('a key is offered once; all five used: no extra dropdown', () => {
-    expect(groupLevelOptions(['client', 'city'], 2)).toEqual(['product', 'carrier', 'status']);
+  it('a key is offered once; all six used (batch added, owner 2026-12-19): no extra dropdown', () => {
+    expect(groupLevelOptions(['client', 'city'], 2)).toEqual(['product', 'carrier', 'status', 'batch']);
     expect(setGroupLevel(['client'], 1, 'client')).toEqual(['client']);
-    expect(groupDropdownCount(['city', 'client', 'product', 'carrier', 'status'])).toBe(5);
+    expect(groupDropdownCount(['city', 'client', 'product', 'carrier', 'status', 'batch'])).toBe(6);
   });
 
   it('the list and the export get the levels', () => {

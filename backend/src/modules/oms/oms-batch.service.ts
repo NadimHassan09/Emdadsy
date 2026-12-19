@@ -18,36 +18,31 @@ export class OmsBatchService {
     private readonly shippingTracking: ShippingTrackingService,
   ) {}
 
+  /** Owner 2026-12-19: an order can be in several batches; a new batch never takes it out of another one. */
   async create(user: AuthPrincipal, ids: string[], name?: string) {
     const unique = [...new Set(ids.map((id) => id.trim()).filter(Boolean))];
     return withTenantRls(this.prisma, user, async (tx) => {
-      const orders = await tx.omsOrder.findMany({
-        where: {
-          id: { in: unique },
-          ...(user.companyId ? { companyId: user.companyId } : {}),
-        },
-        select: { id: true },
-      });
-      if (orders.length !== unique.length) {
-        throw new BadRequestException('Some selected orders were not found.');
-      }
+      await this.assertOrders(tx, user, unique);
       const seq = await tx.$queryRaw<Array<{ n: bigint }>>(
         Prisma.sql`SELECT nextval('oms_batch_number_seq') AS n`,
       );
       const batchNumber = `BATCH-${seq[0]?.n?.toString() ?? ''}`;
       const batch = await tx.omsBatch.create({
-        data: {
-          batchNumber,
-          name: name?.trim() || null,
-          createdBy: user.id,
-          orders: {
-            create: unique.map((omsOrderId) => ({ omsOrderId })),
-          },
-        },
-        select: { id: true, batchNumber: true },
+        data: { batchNumber, name: name?.trim() || null, createdBy: user.id },
+        select: { id: true, batchNumber: true, name: true },
+      });
+      await tx.omsBatchOrder.createMany({
+        data: unique.map((omsOrderId) => ({ batchId: batch.id, omsOrderId })),
       });
       return batch;
     });
+  }
+
+  private async assertOrders(tx: Prisma.TransactionClient, user: AuthPrincipal, ids: string[]) {
+    const found = await tx.omsOrder.count({
+      where: { id: { in: ids }, ...(user.companyId ? { companyId: user.companyId } : {}) },
+    });
+    if (found !== ids.length) throw new BadRequestException('Some selected orders were not found.');
   }
 
   async list(user: AuthPrincipal, search?: string) {
@@ -202,57 +197,43 @@ export class OmsBatchService {
       throw new BadRequestException('You can add at most 1000 orders in one request.');
     }
     return withTenantRls(this.prisma, user, async (tx) => {
-      const batch = await tx.omsBatch.findFirst({
-        where: { id: batchId },
-        select: { id: true },
-      });
+      const batch = await tx.omsBatch.findFirst({ where: { id: batchId }, select: { id: true } });
       if (!batch) throw new NotFoundException('Batch not found.');
-
-      const orders = await tx.omsOrder.findMany({
-        where: {
-          id: { in: unique },
-          ...(user.companyId ? { companyId: user.companyId } : {}),
-        },
-        select: { id: true },
-      });
-      if (orders.length !== unique.length) {
-        throw new BadRequestException('Some selected orders were not found.');
-      }
+      await this.assertOrders(tx, user, unique);
 
       const existing = await tx.omsBatchOrder.findMany({
         where: { batchId, omsOrderId: { in: unique } },
         select: { id: true, omsOrderId: true, removedAt: true },
       });
-      const byOrderId = new Map(existing.map((row) => [row.omsOrderId, row]));
-      let added = 0;
-      let reactivated = 0;
-      let alreadyActive = 0;
-
-      for (const omsOrderId of unique) {
-        const row = byOrderId.get(omsOrderId);
-        if (!row) {
-          await tx.omsBatchOrder.create({ data: { batchId, omsOrderId } });
-          added += 1;
-          continue;
-        }
-        if (row.removedAt) {
-          await tx.omsBatchOrder.update({
-            where: { id: row.id },
-            data: { removedAt: null, issueNote: null },
-          });
-          reactivated += 1;
-          continue;
-        }
-        alreadyActive += 1;
-      }
-
-      if (added + reactivated === 0) {
+      const known = new Set(existing.map((row) => row.omsOrderId));
+      const fresh = unique.filter((id) => !known.has(id));
+      const closed = existing.filter((row) => row.removedAt).map((row) => row.id);
+      if (fresh.length + closed.length === 0) {
         throw new BadRequestException('All selected orders are already in this batch.');
       }
-      return { added, reactivated, alreadyActive, total: added + reactivated };
+      if (closed.length) {
+        await tx.omsBatchOrder.updateMany({
+          where: { id: { in: closed } },
+          data: { removedAt: null, issueNote: null },
+        });
+      }
+      if (fresh.length) {
+        // skipDuplicates: someone else may add the same order to this batch at the same moment.
+        await tx.omsBatchOrder.createMany({
+          data: fresh.map((omsOrderId) => ({ batchId, omsOrderId })),
+          skipDuplicates: true,
+        });
+      }
+      return {
+        added: fresh.length,
+        reactivated: closed.length,
+        alreadyActive: existing.length - closed.length,
+        total: fresh.length + closed.length,
+      };
     });
   }
 
+  /** Takes the orders out of this batch only; they stay in their other batches. */
   async removeOrders(user: AuthPrincipal, batchId: string, ids: string[]) {
     return this.touchMemberships(user, batchId, ids, { removedAt: new Date(), issueNote: null });
   }

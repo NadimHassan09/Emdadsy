@@ -8,43 +8,9 @@ import { join, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 const root = resolve(process.cwd(), 'src');
-const read = (rel: string) => readFileSync(join(root, rel), 'utf8');
 
-const PAGES: Record<string, Record<string, [string, string]>> = {
-  'pages/OmsBatchesPage.tsx': {
-    "''": ['neutral', 'grid'],
-    "'active'": ['blue', 'package-open'],
-    "'issues'": ['danger', 'alert'],
-    "'completed'": ['success', 'check-check'],
-  },
-  'pages/OmsBatchDetailPage.tsx': {
-    "''": ['neutral', 'grid'],
-    "'pending'": ['warning', 'hourglass'],
-    "'processing'": ['blue', 'package-open'],
-    "'ready'": ['teal', 'package-check'],
-    "'shipped'": ['success', 'truck'],
-    "'issues'": ['danger', 'alert'],
-  },
-};
-
-describe('OMS batch pages use the shared status cards (direction B)', () => {
-  for (const [page, statuses] of Object.entries(PAGES)) {
-    const src = read(page);
-
-    it(`${page}: the shared StatusCards, not the old StatusCardNav`, () => {
-      expect(src).not.toContain('StatusCardNav');
-      expect(src).not.toContain('STATUS_CARD_TONES');
-      expect(src).toMatch(/import \{[^}]*\bStatusCards\b[^}]*\} from '@ds5'/);
-      expect(src).toMatch(/<StatusCards\s/);
-    });
-
-    for (const [value, [tone, icon]] of Object.entries(statuses)) {
-      it(`${page}: ${value} gets tone ${tone} and icon ${icon}`, () => {
-        expect(src).toMatch(new RegExp(`value: ${value},[^\\n]*tone: '${tone}', icon: '${icon}'`));
-      });
-    }
-  }
-
+// Owner 2026-12-19: the batch pages are gone; the orders list is the only place to work on a batch.
+describe('the old StatusCardNav is gone (direction B)', () => {
   it('no admin page imports the old StatusCardNav any more', () => {
     const offenders: string[] = [];
     const walk = (dir: string) => {

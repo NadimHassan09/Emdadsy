@@ -131,7 +131,7 @@ How to read the page list: "route -> page file -> API areas". The API areas are 
 Source of truth: `frontend/src/lib/rbac.ts` (menu and route guard) and `backend/src/common/auth/fixed-roles.ts` (API side). The sidebar shows only entries the role may open.
 
 - Everyone with an internal role: Dashboard, Notifications, Profile.
-- WMS group: Inbound, Outbound, Inventory, Tasks, Cycle count, Outbound Order Returns, Products, Locations, Warehouses. OMS group: OMS Dashboard, OMS Orders, Batches, COD, OMS Returns.
+- WMS group: Inbound, Outbound, Inventory, Tasks, Cycle count, Outbound Order Returns, Products, Locations, Warehouses. OMS group: OMS Dashboard, OMS Orders, COD, OMS Returns.
 - Admin-only (super_admin, wh_manager): Clients, Forms, Users, Backups, Shipping Companies, Shipping Fee Rates (the page itself opens for super_admin only).
 - Finance-level: Settlements, Carrier Costs (finance read roles); Needs attention (finance write roles). The Settlements entries show only while the settlements switch is on (it is on by default, D-125). The old Finance overview entry goes away with it (D-121).
 - Reports (AI Reports) for the operational roles; API keys tab for super_admin.
@@ -155,7 +155,7 @@ Corrected in PR 3: the earlier list repeated every API of a shared client on eve
 - /orders/oms/:id and /oms/orders/:id (same page) -> pages/OmsOrderDetailPage.tsx -> /oms (order actions, cancel, revert, edit), /oms/orders/:id/carrier-events and /shipping (movement log, carrier), /cod (COD record of the order), /oms/returns (arrange return, receipt)
 - /orders/oms/:id/waybill and /oms/orders/:id/waybill -> pages/OmsWaybillPage.tsx -> /oms (waybill data)
 - /oms/dashboard -> pages/OmsDashboardPage.tsx -> /oms (dashboard summary), /companies
-- /oms/batches, /oms/batches/:id -> pages/OmsBatchesPage.tsx, OmsBatchDetailPage.tsx -> /oms/batches, /outbound-orders
+- /oms/batches, /oms/batches/:id -> redirect to /orders/oms (?batch=:id)
 - /oms/cod, /oms/cod/:id -> pages/OmsCodReturnsPages.tsx, OmsCodDetailPage.tsx -> /cod (records, status counts, switch Pending/Available, export), /companies
 - /oms/returns, /oms/returns/:id, /oms/returns/:id/edit -> pages/OmsCodReturnsPages.tsx, OmsReturnDetailPage.tsx, pages/oms/OmsReturnPlanEditPage.tsx -> /oms/returns
 - /reports/oms/cod, /reports/oms/returns, /reports/cod-report, /reports/returns-report -> redirects to /oms/cod and /oms/returns

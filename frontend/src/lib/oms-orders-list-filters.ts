@@ -12,6 +12,8 @@ export type OmsOrdersListFilters = {
   failedAttempt: boolean;
   /** Owner 2026-12-13: only orders waiting at approval for the warehouse to measure their products. */
   needsMeasuring: boolean;
+  /** Owner 2026-12-19: only the orders of this batch. */
+  batchId: string;
   orderId: string;
   startOrderNo: string;
   endOrderNo: string;
@@ -34,6 +36,7 @@ export const OMS_ORDERS_FILTER_DEFAULTS: OmsOrdersListFilters = {
   operationalStage: '',
   failedAttempt: false,
   needsMeasuring: false,
+  batchId: '',
   orderId: '',
   startOrderNo: '',
   endOrderNo: '',
@@ -83,6 +86,7 @@ export type OmsOrdersListQueryParams = {
   failedAttempt?: true;
   /** Only sent as `true`. */
   needsMeasuring?: true;
+  batchId?: string;
 };
 
 function text(value: unknown): string {
@@ -226,6 +230,7 @@ export function normalizeOmsOrdersListFilters(
     operationalStage: isOmsOperationalStage(stage) ? stage : '',
     failedAttempt: legacyFailed || src.failedAttempt === true,
     needsMeasuring: src.needsMeasuring === true || (src.needsMeasuring as unknown) === 'true',
+    batchId: text(src.batchId),
     orderId: text(src.orderId),
     startOrderNo: text(src.startOrderNo),
     endOrderNo: text(src.endOrderNo),
@@ -296,6 +301,7 @@ export function buildOmsOrdersListParams(
         : undefined,
     failedAttempt: applied.failedAttempt && isOutForDeliveryFilter(status) ? true : undefined,
     needsMeasuring: applied.needsMeasuring ? true : undefined,
+    batchId: applied.batchId.trim() || undefined,
   };
 }
 

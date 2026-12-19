@@ -24,10 +24,9 @@ describe('waybill cut warning (server prints at most 500 labels)', () => {
     expect(waybillCutWarning({}, true)).toBeNull();
   });
 
-  it('is shown after the order-list print/download and both batch-page buttons', () => {
+  it('is shown after the order-list print/download', () => {
     expect(read('../pages/OmsOrdersListPage.tsx')).toMatch(/waybillCutWarning\(result, isArabic\)/);
-    const batch = read('../pages/OmsBatchDetailPage.tsx');
-    expect(batch.match(/waybillCutWarning\(result, isArabic\)/g)).toHaveLength(2);
+    // Owner 2026-12-19: the batch pages are gone; the orders list is the only place to work on a batch.
   });
 
   it('reads the new headers from the labels response', () => {

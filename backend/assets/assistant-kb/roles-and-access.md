@@ -13,7 +13,7 @@ The sidebar shows only the pages a role may open. A missing menu entry means the
 - Worker: the warehouse floor and OMS pages. A Worker can switch a COD between Pending and Available and nothing else in finance. A Worker cannot revert a delivery.
 - Accountant (finance) and Viewer: read the finance pages (Settlements, Carrier Costs, Audit logs). Writing in finance (Needs attention, issuing a settlement, reverting a delivery) is for Super admin, Admin and Accountant. Viewer never writes.
 - Inventory controller: warehouse and OMS pages, and never sees money values.
-- OMS read-only: sees only the OMS area (OMS Dashboard, OMS Orders, Batches, OMS Returns), plus Dashboard and Notifications. Never writes, never sees money, cannot export.
+- OMS read-only: sees only the OMS area (OMS Dashboard, OMS Orders, OMS Returns), plus Dashboard and Notifications. Never writes, never sees money, cannot export.
 - WMS read-only: sees only the warehouse area (Inbound, Outbound, Inventory, Tasks, Cycle count, Outbound Order Returns, Products, Locations, Warehouses). Never writes, never sees money, cannot export.
 
 ## Money is hidden by design

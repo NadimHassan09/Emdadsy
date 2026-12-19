@@ -5,11 +5,19 @@
  * `omsGroupLabel`; status = the page's main status, `orderMainStatus`): the same key always lands in
  * the same group on the screen and in the file.
  */
-export const OMS_GROUP_KEYS = ['city', 'client', 'product', 'carrier', 'status'] as const;
+export const OMS_GROUP_KEYS = ['city', 'client', 'product', 'carrier', 'status', 'batch'] as const;
 export type OmsGroupKey = (typeof OMS_GROUP_KEYS)[number];
 
 /** Most orders grouped across pages; above this the page groups only its own rows (and says so). */
 export const OMS_GROUP_SORT_MAX = 5000;
+
+export type OmsBatchLabelSource = { batchNumber: string; name?: string | null };
+
+/** "BATCH-1012 · Morning shift"; the number alone when the batch has no name (the name is optional). */
+export function omsBatchLabel(batch: OmsBatchLabelSource): string {
+  const name = batch.name?.trim();
+  return name ? `${batch.batchNumber} · ${name}` : batch.batchNumber;
+}
 
 /** The fields of a serialized list item the labels read. */
 export type OmsGroupSource = {
@@ -19,6 +27,8 @@ export type OmsGroupSource = {
   contents?: Array<{ name?: string | null; sku?: string | null }>;
   shippingCarrierName?: string | null;
   carrier?: string | null;
+  /** Owner 2026-12-19: the batches of the order (staff only). The list groups one row per batch, so it passes one. */
+  batches?: readonly OmsBatchLabelSource[];
   trackingNumber?: string | null;
   linkedOutboundOrder?: { status?: string | null; trackingNumber?: string | null; hasCarrierShipment?: boolean } | null;
 };
@@ -86,6 +96,8 @@ export function omsGroupLabel(o: OmsGroupSource, key: OmsGroupKey): string {
       return (o.shippingCarrierName || o.carrier || '').trim() || '—';
     case 'status':
       return omsMainStatus(o).replace(/_/g, ' ');
+    case 'batch':
+      return o.batches?.map(omsBatchLabel).join(', ') || '—';
   }
 }
 

@@ -1,40 +1,32 @@
-import { useMemo, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useEffect, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 
-import { OmsApi, type OmsOrderListItem } from '../../api/oms';
+import { Button, Field, Input } from '@ds5';
+import { OmsApi } from '../../api/oms';
 import { QK } from '../../constants/query-keys';
+import { omsBatchLabel } from '../../lib/oms-batch-groups';
 import { useToast } from '../ToastProvider';
 import { Modal } from '../Modal';
-import { tr } from '../../lib/ui-text';
-
-// M1-01 (D-127): failed delivery is no longer a status (a failed attempt is a movement entry).
-const ISSUE = new Set(['return_pending_receipt', 'cancelled', 'rejected', 'returned']);
-const FINISHED = new Set(['delivered', 'completed']);
 
 type Props = {
   open: boolean;
   selectedIds: string[];
-  loadedOrders: OmsOrderListItem[];
   isArabic: boolean;
   onClose: () => void;
+  /** Owner 2026-12-19: the user stays on the orders list, where each order shows its batches. */
+  onCreated: () => void;
 };
 
-export function OmsCreateBatchModal({ open, selectedIds, loadedOrders, isArabic, onClose }: Props) {
-  const navigate = useNavigate();
+export function OmsCreateBatchModal({ open, selectedIds, isArabic, onClose, onCreated }: Props) {
+  const t = (en: string, ar: string) => (isArabic ? ar : en);
   const toast = useToast();
   const qc = useQueryClient();
   const [name, setName] = useState('');
   const [saving, setSaving] = useState(false);
 
-  const loaded = useMemo(
-    () => loadedOrders.filter((order) => selectedIds.includes(order.id)),
-    [loadedOrders, selectedIds],
-  );
-  const canPreview = loaded.length === selectedIds.length && selectedIds.length > 0;
-  const issues = loaded.filter((order) => ISSUE.has(order.status)).length;
-  const finished = loaded.filter((order) => FINISHED.has(order.status)).length;
-  const eligible = Math.max(0, loaded.length - issues - finished);
+  useEffect(() => {
+    if (open) setName('');
+  }, [open]);
 
   async function create() {
     if (!selectedIds.length || saving) return;
@@ -42,16 +34,17 @@ export function OmsCreateBatchModal({ open, selectedIds, loadedOrders, isArabic,
     try {
       const batch = await OmsApi.createBatch(selectedIds, name.trim());
       toast.success(
-        isArabic
-          ? `تم إنشاء ${batch.batchNumber}. ستُفتح صفحة المجموعة الآن.`
-          : `${batch.batchNumber} created. Opening the batch workspace.`,
+        t(
+          `${omsBatchLabel(batch)} created with ${selectedIds.length} orders.`,
+          `تم إنشاء ${omsBatchLabel(batch)} وفيها ${selectedIds.length} طلب.`,
+        ),
       );
       void qc.invalidateQueries({ queryKey: QK.omsBatches });
+      void qc.invalidateQueries({ queryKey: QK.omsOrders });
       onClose();
-      setName('');
-      navigate(`/oms/batches/${batch.id}`);
+      onCreated();
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : tr('Could not create the batch.', 'تعذر إنشاء الدفعة.'));
+      toast.error(error instanceof Error ? error.message : t('Could not create the batch.', 'تعذر إنشاء المجموعة.'));
     } finally {
       setSaving(false);
     }
@@ -61,73 +54,46 @@ export function OmsCreateBatchModal({ open, selectedIds, loadedOrders, isArabic,
     <Modal
       open={open}
       onClose={onClose}
-      title={isArabic ? 'إنشاء مجموعة' : 'Create batch'}
-      widthClass="max-w-xl"
+      title={t('Create batch', 'إنشاء مجموعة')}
       footer={
         <div className="flex justify-end gap-2">
-          <button
-            type="button"
-            onClick={onClose}
-            className="rounded-lg border border-border-subtle px-4 py-2 text-sm font-semibold"
-          >
-            {isArabic ? 'إلغاء' : 'Cancel'}
-          </button>
-          <button
-            type="button"
-            disabled={saving || selectedIds.length === 0}
-            onClick={() => void create()}
-            className="rounded-lg bg-emerald-700 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"
-          >
-            {saving ? (isArabic ? 'جارٍ الإنشاء…' : 'Creating…') : isArabic ? 'إنشاء المجموعة' : 'Create batch'}
-          </button>
+          <Button onClick={onClose}>{t('Cancel', 'إلغاء')}</Button>
+          <Button variant="primary" disabled={saving || selectedIds.length === 0} onClick={() => void create()}>
+            {saving ? t('Creating…', 'جارٍ الإنشاء…') : t('Create batch', 'إنشاء المجموعة')}
+          </Button>
         </div>
       }
     >
-      <p className="text-sm text-text-muted">
-        {isArabic
-          ? 'تُحفظ الطلبات المحددة كمجموعة تشغيلية. تبقى حالات كل طلب كما هي، ويمكنك متابعة نفس المجموعة بعد تغيير المرحلة دون البحث عنها مرة أخرى.'
-          : 'The selected orders are saved as an operational group. Each order keeps its own status, and you can continue this same group after the stage changes.'}
-      </p>
-      <div className="mt-4 rounded-xl border border-emerald-100 bg-emerald-50 px-4 py-3">
-        <div className="text-lg font-bold text-status-success-fg">
-          {isArabic ? `${selectedIds.length} طلب محدد` : `${selectedIds.length} orders selected`}
-        </div>
-        <div className="text-sm text-status-success-fg">
-          {isArabic ? 'ستُضاف هذه الطلبات إلى المجموعة الجديدة.' : 'These orders will belong to the new batch.'}
-        </div>
-      </div>
-      {canPreview ? (
-        <div className="mt-3 grid grid-cols-3 gap-2 text-center text-sm">
-          <Stat label={isArabic ? 'قابلة للمتابعة' : 'Eligible'} value={eligible} />
-          <Stat label={isArabic ? 'فيها مشكلة' : 'With issues'} value={issues} />
-          <Stat label={isArabic ? 'مكتملة' : 'Already finished'} value={finished} />
-        </div>
-      ) : (
-        <p className="mt-3 text-sm text-text-muted">
-          {isArabic
-            ? 'بعض الطلبات المحددة موجودة في صفحات أخرى. سيتم حساب التفصيل بعد فتح المجموعة.'
-            : 'Some selected orders are on other pages. The breakdown appears after the batch opens.'}
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          void create();
+        }}
+      >
+        <p className="mb-3 text-sm text-text-muted">
+          {t(
+            `${selectedIds.length} selected orders will be grouped together. Each order keeps its own status and its other batches.`,
+            `سيتم تجميع ${selectedIds.length} طلب محدد معاً. يحتفظ كل طلب بحالته وبمجموعاته الأخرى.`,
+          )}
         </p>
-      )}
-      <label className="mt-4 block text-sm font-semibold">
-        {isArabic ? 'اسم المجموعة (اختياري)' : 'Batch name (optional)'}
-        <input
-          value={name}
-          maxLength={120}
-          onChange={(event) => setName(event.target.value)}
-          className="mt-1 w-full rounded-lg border border-border-subtle px-3 py-2 text-sm font-normal"
-          placeholder={isArabic ? 'مثال: وردية الصباح' : 'Example: Morning shift'}
-        />
-      </label>
+        <Field
+          label={t('Batch name (optional)', 'اسم المجموعة (اختياري)')}
+          htmlFor="oms-batch-name"
+          help={t(
+            'The batch also gets an ID automatically. You can search by either.',
+            'تحصل المجموعة أيضاً على رقم تلقائي، ويمكنك البحث بأي منهما.',
+          )}
+        >
+          <Input
+            id="oms-batch-name"
+            autoFocus
+            value={name}
+            maxLength={120}
+            onChange={(e) => setName(e.target.value)}
+            placeholder={t('Example: Morning shift', 'مثال: وردية الصباح')}
+          />
+        </Field>
+      </form>
     </Modal>
-  );
-}
-
-function Stat({ label, value }: { label: string; value: number }) {
-  return (
-    <div className="rounded-lg border border-border-subtle bg-surface px-2 py-2">
-      <div className="text-lg font-bold">{value}</div>
-      <div className="text-xs text-text-muted">{label}</div>
-    </div>
   );
 }

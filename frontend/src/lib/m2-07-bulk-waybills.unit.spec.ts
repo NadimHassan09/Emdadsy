@@ -111,17 +111,15 @@ describe('M2-07 batch page', () => {
   it('BA3: a selection with nothing printable sends nothing and never falls back to the whole batch', () => {
     const targets = batchWaybillTargets(orders, new Set(['o3', 'o4']));
     expect(targets.ids).toEqual([]);
-    const page = read('../pages/OmsBatchDetailPage.tsx');
-    expect(page).toContain('disabled={waybillTargets.ids.length === 0}');
-    expect(page).toContain('title={waybillTargetsBlockedReason}');
-    expect(page).not.toMatch(/source\.length \? source : printable/);
+    expect(targets.total).toBe(2);
   });
 
-  it('BA4: the batch page uses the shared rule, not its own status list', () => {
-    const page = read('../pages/OmsBatchDetailPage.tsx');
+  it('BA4: the orders list (where batches live now) uses the shared rule, not its own status list', () => {
+    // Owner 2026-12-19: the batch pages are gone; the orders list is the only place to work on a batch.
+    const page = read('../pages/OmsOrdersListPage.tsx');
     expect(page).not.toMatch(/CONFIRMED_SHIPPING|function labelReadiness/);
-    expect(page).toContain('batchWaybillTargets(orders, selected)');
-    expect(page).toMatch(/downloadBatchLabels\(id, waybillTargets\.ids, 'download'\)/);
-    expect(page).toMatch(/downloadBatchLabels\(id, waybillTargets\.ids, 'print'\)/);
+    expect(page).toContain('planWaybills(selectedOrders)');
+    expect(page).toMatch(/handleWaybillsPdf\('download'\)/);
+    expect(page).toMatch(/handleWaybillsPdf\('print'\)/);
   });
 });

@@ -156,14 +156,6 @@ const NAV_CATALOG: Array<NavItemDef & { roles: InternalRole[]; feature?: keyof N
     roles: OMS_PAGES,
   },
   {
-    labelKey: 'Batches',
-    iconKey: 'Orders',
-    to: '/oms/batches',
-    match: (p) => p === '/oms/batches' || p.startsWith('/oms/batches/'),
-    group: 'oms',
-    roles: OMS_PAGES,
-  },
-  {
     labelKey: 'COD',
     iconKey: 'Reports',
     to: '/oms/cod',

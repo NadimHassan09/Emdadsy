@@ -139,6 +139,10 @@ export function parseOmsOrdersSearchParams(
   // (it was only read from the saved filters, so a fresh tab showed every order).
   if (search.get('needsMeasuring')?.trim().toLowerCase() === 'true') patch.needsMeasuring = true;
 
+  // Owner 2026-12-19: a link to one batch (old /oms/batches/:id links land here too).
+  const batchId = search.get('batch')?.trim();
+  if (batchId) patch.batchId = batchId;
+
   return patch;
 }
 

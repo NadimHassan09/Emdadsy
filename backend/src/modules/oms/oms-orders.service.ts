@@ -374,6 +374,27 @@ const ORDER_INCLUDE = {
   },
 } satisfies Prisma.OmsOrderInclude;
 
+type OrderBatch = { id: string; batchNumber: string; name: string | null };
+/** A row of the list: an order and, when the list is grouped by batch, the batch it is listed under. */
+type ListEntry = { order: Prisma.OmsOrderGetPayload<{ include: typeof ORDER_INCLUDE }>; batch: OrderBatch | null };
+const NO_BATCHES: ReadonlyMap<string, OrderBatch[]> = new Map();
+
+/** Owner 2026-12-19: the batches each order is in now, newest first (staff only; never put in a client payload). */
+async function loadOrderBatches(
+  tx: Prisma.TransactionClient,
+  orderIds: string[],
+): Promise<ReadonlyMap<string, OrderBatch[]>> {
+  if (orderIds.length === 0) return NO_BATCHES;
+  const rows = await tx.omsBatchOrder.findMany({
+    where: { omsOrderId: { in: orderIds }, removedAt: null },
+    orderBy: [{ batch: { createdAt: 'desc' } }, { batchId: 'asc' }],
+    select: { omsOrderId: true, batch: { select: { id: true, batchNumber: true, name: true } } },
+  });
+  const byOrder = new Map<string, OrderBatch[]>();
+  for (const r of rows) byOrder.set(r.omsOrderId, [...(byOrder.get(r.omsOrderId) ?? []), r.batch]);
+  return byOrder;
+}
+
 @Injectable()
 export class OmsOrdersService {
   private readonly logger = new Logger(OmsOrdersService.name);
@@ -442,6 +463,10 @@ export class OmsOrdersService {
     // Owner 2026-12-13: "Waiting for measurements only" (accepted orders held at approval).
     if (query.needsMeasuring) {
       andParts.push(NEEDS_MEASURING_ORDER_WHERE);
+    }
+    // Owner 2026-12-19: the orders of one batch. Batches are internal, so a client's query never uses it.
+    if (query.batchId && !isClientPortalRole(user.role)) {
+      andParts.push({ batchMemberships: { some: { batchId: query.batchId, removedAt: null } } });
     }
     if (query.storeChannel?.trim()) {
       where.storeChannel = { contains: query.storeChannel.trim(), mode: 'insensitive' };
@@ -520,25 +545,54 @@ export class OmsOrdersService {
   async list(user: AuthPrincipal, query: ListOmsOrdersQueryDto) {
     const where = this.buildListWhere(user, query);
     const groupKeys = parseOmsGroupBy(query.groupBy);
+    // Owner 2026-12-19: batches are staff-only; a client's list never loads or shows them.
+    const staff = !isClientPortalRole(user.role);
 
     return withTenantRls(this.prisma, user, async (tx) => {
-      const total = await tx.omsOrder.count({ where });
+      const orderTotal = await tx.omsOrder.count({ where });
       // Owner 2026-12-07: with group-by levels the whole filtered list is sorted by them (up to
       // OMS_GROUP_SORT_MAX orders), so a group is never split by the page boundary.
-      const groupedAcrossPages = groupKeys.length > 0 && total <= OMS_GROUP_SORT_MAX;
-      const items = groupedAcrossPages
-        ? sortByOmsGroups(
-            await tx.omsOrder.findMany({ where, orderBy: { createdAt: 'desc' }, include: ORDER_INCLUDE }),
-            groupKeys,
-            (o) => serializeOmsOrderListItem(o),
-          ).slice(query.offset ?? 0, (query.offset ?? 0) + (query.limit ?? 50))
-        : await tx.omsOrder.findMany({
-            where,
-            orderBy: { createdAt: 'desc' },
-            include: ORDER_INCLUDE,
-            take: query.limit,
-            skip: query.offset,
-          });
+      // Grouped by batch alone: newest batch first, paged by the database, so it works at any list size.
+      const byBatch = staff && groupKeys.length === 1 && groupKeys[0] === 'batch';
+      const groupedAcrossPages = byBatch || (groupKeys.length > 0 && orderTotal <= OMS_GROUP_SORT_MAX);
+      const withBatch = staff && groupKeys.includes('batch');
+      // With the batch filter on, only that batch is a group.
+      const groupBatches = (all: OrderBatch[] = []) =>
+        query.batchId ? all.filter((b) => b.id === query.batchId) : all;
+      const loadGrouped = async () => {
+        const rows = await tx.omsOrder.findMany({ where, orderBy: { createdAt: 'desc' }, include: ORDER_INCLUDE });
+        const batches = withBatch ? await loadOrderBatches(tx, rows.map((o) => o.id)) : NO_BATCHES;
+        // Owner 2026-12-19: an order in several batches is listed once under each of them.
+        const entries = rows.flatMap((order): ListEntry[] => {
+          const own = groupBatches(batches.get(order.id));
+          return own.length ? own.map((batch) => ({ order, batch })) : [{ order, batch: null }];
+        });
+        const start = query.offset ?? 0;
+        return {
+          total: entries.length,
+          entries: sortByOmsGroups(entries, groupKeys, (e) => ({
+            ...serializeOmsOrderListItem(e.order),
+            batches: e.batch ? [e.batch] : [],
+          })).slice(start, start + (query.limit ?? 50)),
+        };
+      };
+      const loadPlain = async () => {
+        const rows = await tx.omsOrder.findMany({
+          where,
+          orderBy: { createdAt: 'desc' },
+          include: ORDER_INCLUDE,
+          take: query.limit,
+          skip: query.offset,
+        });
+        return { total: orderTotal, entries: rows.map((order): ListEntry => ({ order, batch: null })) };
+      };
+      // `total` counts rows, so the pager is right when an order is listed under several batches.
+      const { total, entries } = byBatch
+        ? await this.listByBatch(tx, where, query.batchId, query.offset ?? 0, query.limit ?? 50)
+        : groupedAcrossPages
+          ? await loadGrouped()
+          : await loadPlain();
+      const items = entries.map((e) => e.order);
       // M1-07 (D-131.1): the "Edited by client" mark, derived from the order history (one query per page).
       const waitingIds = items
         .filter((o) => o.status === OmsOrderStatus.confirmed_waiting_for_admin_approval)
@@ -552,8 +606,30 @@ export class OmsOrdersService {
         });
         for (const e of edited) if (e.omsOrderId) editedIds.add(e.omsOrderId);
       }
+      const batchOf = staff ? await loadOrderBatches(tx, items.map((o) => o.id)) : NO_BATCHES;
+      // How many orders of each batch match the current filters: a group can continue on other pages.
+      const batchIds = [...new Set([...batchOf.values()].flat().map((b) => b.id))];
+      const matching = new Map<string, number>();
+      if (batchIds.length) {
+        const counts = await tx.omsBatchOrder.groupBy({
+          by: ['batchId'],
+          where: { batchId: { in: batchIds }, removedAt: null, order: where },
+          _count: { _all: true },
+        });
+        for (const c of counts) matching.set(c.batchId, c._count._all);
+      }
       return {
-        items: items.map((o) => ({ ...serializeOmsOrderListItem(o), editedByClient: editedIds.has(o.id) })),
+        items: entries.map(({ order: o, batch }) => {
+          const counted = (b: OrderBatch) => ({ ...b, matchingCount: matching.get(b.id) ?? 0 });
+          const own = batchOf.get(o.id) ?? [];
+          // Not sorted across pages (a very large list): the page groups the order under its newest batch.
+          const group = withBatch ? (batch ?? groupBatches(own)[0]) : undefined;
+          return {
+            ...serializeOmsOrderListItem(o),
+            editedByClient: editedIds.has(o.id),
+            ...(staff ? { batches: own.map(counted), groupBatch: group ? counted(group) : null } : {}),
+          };
+        }),
         total,
         limit: query.limit,
         offset: query.offset,
@@ -561,6 +637,60 @@ export class OmsOrdersService {
         groupedAcrossPages,
       };
     });
+  }
+
+  /**
+   * Owner 2026-12-19: one page of the list grouped by batch: the orders of each batch together (newest batch
+   * first), then the orders in no batch. An order in several batches is listed under each. Two paged
+   * queries, so it works at any list size.
+   */
+  private async listByBatch(
+    tx: Prisma.TransactionClient,
+    where: Prisma.OmsOrderWhereInput,
+    batchId: string | undefined,
+    offset: number,
+    limit: number,
+  ): Promise<{ total: number; entries: ListEntry[] }> {
+    const memberWhere: Prisma.OmsBatchOrderWhereInput = { removedAt: null, order: where, ...(batchId ? { batchId } : {}) };
+    const looseWhere: Prisma.OmsOrderWhereInput = {
+      AND: [where, { batchMemberships: { none: { removedAt: null } } }],
+    };
+    const batched = await tx.omsBatchOrder.count({ where: memberWhere });
+    const total = batched + (await tx.omsOrder.count({ where: looseWhere }));
+    const members =
+      offset < batched
+        ? await tx.omsBatchOrder.findMany({
+            where: memberWhere,
+            orderBy: [
+              { batch: { createdAt: 'desc' } },
+              { batchId: 'asc' },
+              { order: { createdAt: 'desc' } },
+              { omsOrderId: 'asc' },
+            ],
+            skip: offset,
+            take: limit,
+            select: { omsOrderId: true, batch: { select: { id: true, batchNumber: true, name: true } } },
+          })
+        : [];
+    const ids = [...new Set(members.map((m) => m.omsOrderId))];
+    const found = ids.length
+      ? await tx.omsOrder.findMany({ where: { id: { in: ids } }, include: ORDER_INCLUDE })
+      : [];
+    const byId = new Map(found.map((o) => [o.id, o]));
+    const entries = members.flatMap((m): ListEntry[] => {
+      const order = byId.get(m.omsOrderId);
+      return order ? [{ order, batch: m.batch }] : [];
+    });
+    const left = limit - members.length;
+    if (left <= 0) return { total, entries };
+    const rest = await tx.omsOrder.findMany({
+      where: looseWhere,
+      orderBy: { createdAt: 'desc' },
+      include: ORDER_INCLUDE,
+      skip: Math.max(0, offset - batched),
+      take: left,
+    });
+    return { total, entries: [...entries, ...rest.map((order): ListEntry => ({ order, batch: null }))] };
   }
 
   /** Same filters as list(), capped for CSV export (no pagination window). */
@@ -586,7 +716,7 @@ export class OmsOrdersService {
           include: ORDER_INCLUDE,
         });
         return {
-          items: withGroupLabels(rows, parseOmsGroupBy(query.groupBy)),
+          items: await this.exportRows(tx, user, rows, parseOmsGroupBy(query.groupBy), query.batchId),
           total: rows.length,
           truncated: unique.length > rows.length,
         };
@@ -602,11 +732,29 @@ export class OmsOrdersService {
         take: opts.maxRows,
       });
       return {
-        items: withGroupLabels(rows, parseOmsGroupBy(query.groupBy)),
+        items: await this.exportRows(tx, user, rows, parseOmsGroupBy(query.groupBy), query.batchId),
         total,
         truncated: total > rows.length,
       };
     });
+  }
+
+  private async exportRows(
+    tx: Prisma.TransactionClient,
+    user: AuthPrincipal,
+    rows: Array<Prisma.OmsOrderGetPayload<{ include: typeof ORDER_INCLUDE }>>,
+    keys: OmsGroupKey[],
+    batchId?: string,
+  ) {
+    // One row per order, so the file's money adds up: an order in several batches names them all.
+    const batches =
+      keys.includes('batch') && !isClientPortalRole(user.role)
+        ? await loadOrderBatches(tx, rows.map((o) => o.id))
+        : NO_BATCHES;
+    const shown = batchId
+      ? new Map([...batches].map(([id, own]) => [id, own.filter((b) => b.id === batchId)]))
+      : batches;
+    return withGroupLabels(rows, keys, shown);
   }
 
   resolveImportCompanyId(user: AuthPrincipal, companyId?: string): string {
@@ -4751,9 +4899,14 @@ export class OmsOrdersService {
  * Owner 2026-12-07: export rows sorted by the group-by levels, each with its group labels (the file
  * shows one column per level first). No levels: the usual order and no labels.
  */
-function withGroupLabels<T extends Parameters<typeof serializeOmsOrderListItem>[0]>(rows: T[], keys: OmsGroupKey[]) {
-  return sortByOmsGroups(rows, keys, (o) => serializeOmsOrderListItem(o)).map((o) => {
-    const item = serializeOmsOrderListItem(o);
+function withGroupLabels<T extends Parameters<typeof serializeOmsOrderListItem>[0]>(
+  rows: T[],
+  keys: OmsGroupKey[],
+  batches: ReadonlyMap<string, OrderBatch[]>,
+) {
+  const source = (o: T) => ({ ...serializeOmsOrderListItem(o), batches: batches.get(o.id) ?? [] });
+  return sortByOmsGroups(rows, keys, source).map((o) => {
+    const item = source(o);
     return { ...serializeOmsOrder(o), groupLabels: keys.map((k) => omsGroupLabel(item, k)) };
   });
 }

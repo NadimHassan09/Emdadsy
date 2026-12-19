@@ -149,6 +149,12 @@ export class ListOmsOrdersQueryDto extends PaginationDto {
   @IsBoolean()
   needsMeasuring?: boolean;
 
+  /** Owner 2026-12-19: only the orders of this batch (a batch is a label; its orders can be at any status). */
+  @EmptyToUndefined()
+  @IsOptional()
+  @IsUuidLoose()
+  batchId?: string;
+
   /** When "linked" or "unlinked", filter by warehouse link state. */
   @EmptyToUndefined()
   @IsOptional()

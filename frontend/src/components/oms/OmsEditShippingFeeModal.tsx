@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
-import { useMutation } from '@tanstack/react-query';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
+
+import { QK } from '../../constants/query-keys';
 
 import { Alert, Badge, Button, Modal, TextField } from '@ds';
 import { OmsApi, type OmsBulkShippingFeeResponse } from '../../api/oms';
@@ -185,6 +187,7 @@ export function OmsEditShippingFeeModal({
   });
 
   // Bulk mutation (operates on activeOrders with individual values)
+  const qc = useQueryClient();
   const bulkMut = useMutation({
     mutationFn: async () => {
       if (activeOrders.length === 0) {
@@ -229,6 +232,8 @@ export function OmsEditShippingFeeModal({
       }
     },
     onError: (err: Error) => {
+      // Sent in parts: the parts before the failure are already saved.
+      void qc.invalidateQueries({ queryKey: QK.omsOrders });
       toast.error(err.message);
       setConfirmStep(false);
     },

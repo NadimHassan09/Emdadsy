@@ -1,6 +1,6 @@
 import { LegacyMoneyRoute } from './components/finance/LegacyFinance';
 import { lazy, type ReactNode } from 'react';
-import { createBrowserRouter, Navigate } from 'react-router-dom';
+import { createBrowserRouter, Navigate, useParams } from 'react-router-dom';
 
 import { RequireAuth } from './auth/RequireAuth';
 import { RoleHomeRedirect } from './auth/RoleHomeRedirect';
@@ -69,8 +69,6 @@ const OmsOrdersListPage       = lazyPage(() => import('./pages/OmsOrdersListPage
 const OmsOrderCreatePage      = lazyPage(() => import('./pages/OmsOrderCreatePage'),      'OmsOrderCreatePage');
 const OmsOrderDetailPage      = lazyPage(() => import('./pages/OmsOrderDetailPage'),      'OmsOrderDetailPage');
 const OmsWaybillPage          = lazyPage(() => import('./pages/OmsWaybillPage'),          'OmsWaybillPage');
-const OmsBatchesPage          = lazyPage(() => import('./pages/OmsBatchesPage'),          'OmsBatchesPage');
-const OmsBatchDetailPage      = lazyPage(() => import('./pages/OmsBatchDetailPage'),      'OmsBatchDetailPage');
 const OutboundDetailPage      = lazyPage(() => import('./pages/OutboundDetailPage'),      'OutboundDetailPage');
 const TasksListPage           = lazyPage(() => import('./pages/TasksListPage'),           'TasksListPage');
 const TaskDetailPage          = lazyPage(() => import('./pages/TaskDetailPage'),          'TaskDetailPage');
@@ -140,6 +138,12 @@ const FinanceDashboardPage      = lazyPage(() => import('./pages/finance/Finance
 const EligibleItemsPage         = lazyPage(() => import('./pages/finance/EligibleItemsPage'), 'EligibleItemsPage');
 
 /** Data router required for `useBlocker` (task execution exit guard). */
+/** Owner 2026-12-19: the batch pages are gone; an old batch link opens the orders list on that batch. */
+function OldBatchLink() {
+  const { id = '' } = useParams();
+  return <Navigate to={`/orders/oms?batch=${encodeURIComponent(id)}`} replace />;
+}
+
 export const router = createBrowserRouter([
   { path: '/login', element: <LoginPage /> },
   {
@@ -187,8 +191,8 @@ export const router = createBrowserRouter([
       { path: 'orders/oms/:id/waybill', element: <OmsWaybillPage /> },
       { path: 'oms', element: <Navigate to="/dashboard/overview" replace /> },
       { path: 'oms/dashboard', element: <Navigate to="/dashboard/overview" replace /> },
-      { path: 'oms/batches', element: <OmsBatchesPage /> },
-      { path: 'oms/batches/:id', element: <OmsBatchDetailPage /> },
+      { path: 'oms/batches', element: <Navigate to="/orders/oms" replace /> },
+      { path: 'oms/batches/:id', element: <OldBatchLink /> },
       { path: 'oms/cod', element: omsCodReturnsElement(<OmsCodPage />) },
       { path: 'oms/cod/:id', element: omsCodReturnsElement(<OmsCodDetailPage />) },
       { path: 'oms/returns', element: omsCodReturnsElement(<OmsReturnsPage />) },

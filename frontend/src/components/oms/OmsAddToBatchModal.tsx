@@ -1,12 +1,13 @@
 import { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 
+import { Button, Input } from '@ds5';
 import { OmsApi } from '../../api/oms';
 import { QK } from '../../constants/query-keys';
 import { useToast } from '../ToastProvider';
 import { Modal } from '../Modal';
 import { tr } from '../../lib/ui-text';
+import { omsBatchLabel } from '../../lib/oms-batch-groups';
 
 const MAX_IDS_PER_OPERATION = 1000;
 
@@ -15,12 +16,11 @@ type Props = {
   selectedIds: string[];
   isArabic: boolean;
   onClose: () => void;
-  /** Called after orders were added (before navigation). */
-  onAdded?: () => void;
+  /** Owner 2026-12-19: the user stays on the orders list. */
+  onAdded: () => void;
 };
 
 export function OmsAddToBatchModal({ open, selectedIds, isArabic, onClose, onAdded }: Props) {
-  const navigate = useNavigate();
   const toast = useToast();
   const qc = useQueryClient();
   const [search, setSearch] = useState('');
@@ -61,17 +61,17 @@ export function OmsAddToBatchModal({ open, selectedIds, isArabic, onClose, onAdd
     }
     setSaving(true);
     try {
-      await OmsApi.addBatchOrders(batchId, selectedIds);
+      const added = await OmsApi.addBatchOrders(batchId, selectedIds);
       const batch = batches.find((b) => b.id === batchId);
       toast.success(
         isArabic
-          ? `تمت إضافة ${selectedIds.length} طلب إلى ${batch?.batchNumber ?? 'المجموعة'}.`
-          : `Added ${selectedIds.length} orders to ${batch?.batchNumber ?? 'the batch'}.`,
+          ? `تمت إضافة ${added.total} طلب إلى ${batch ? omsBatchLabel(batch) : 'المجموعة'}.`
+          : `Added ${added.total} orders to ${batch ? omsBatchLabel(batch) : 'the batch'}.`,
       );
       void qc.invalidateQueries({ queryKey: QK.omsBatches });
-      onAdded?.();
+      void qc.invalidateQueries({ queryKey: QK.omsOrders });
       onClose();
-      navigate(`/oms/batches/${batchId}`);
+      onAdded();
     } catch (error) {
       toast.error(error instanceof Error ? error.message : tr('Could not add orders to the batch.', 'تعذر إضافة الطلبات إلى الدفعة.'));
     } finally {
@@ -89,18 +89,11 @@ export function OmsAddToBatchModal({ open, selectedIds, isArabic, onClose, onAdd
       widthClass="max-w-xl"
       footer={
         <div className="flex justify-end gap-2">
-          <button
-            type="button"
-            onClick={onClose}
-            className="rounded-lg border border-border-subtle px-4 py-2 text-sm font-semibold"
-          >
-            {isArabic ? 'إلغاء' : 'Cancel'}
-          </button>
-          <button
-            type="button"
-            disabled={saving || !batchId || selectedIds.length === 0}
+          <Button onClick={onClose}>{isArabic ? 'إلغاء' : 'Cancel'}</Button>
+          <Button
+            variant="primary"
+            disabled={saving || overLimit || !batchId || selectedIds.length === 0}
             onClick={() => void confirm()}
-            className="rounded-lg bg-emerald-700 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"
           >
             {saving
               ? isArabic
@@ -109,36 +102,27 @@ export function OmsAddToBatchModal({ open, selectedIds, isArabic, onClose, onAdd
               : isArabic
                 ? 'إضافة إلى المجموعة'
                 : 'Add to batch'}
-          </button>
+          </Button>
         </div>
       }
     >
-      <p className="text-sm text-text-muted">
+      <p className="mb-3 text-sm text-text-muted">
         {isArabic
-          ? 'اختر مجموعة موجودة لإضافة الطلبات المحددة إليها. الطلبات الموجودة فيها مسبقًا لن تتكرر.'
-          : 'Pick an existing batch to add the selected orders to. Orders already in the batch are not duplicated.'}
+          ? `اختر المجموعة التي ستُضاف إليها الطلبات المحددة (${selectedIds.length}).`
+          : `Pick the batch for the ${selectedIds.length} selected ${selectedIds.length === 1 ? 'order' : 'orders'}.`}
       </p>
-      <div className="mt-4 rounded-xl border border-emerald-100 bg-emerald-50 px-4 py-3">
-        <div className="text-lg font-bold text-status-success-fg">
-          {isArabic ? `${selectedIds.length} طلب محدد` : `${selectedIds.length} orders selected`}
-        </div>
-        {overLimit ? (
-          <div className="text-sm font-semibold text-status-error-fg">
-            {isArabic
-              ? 'يمكن إضافة حتى 1000 طلب في المرة الواحدة.'
-              : 'You can add up to 1000 orders at once.'}
-          </div>
-        ) : null}
-      </div>
-      <label className="mt-4 block text-sm font-semibold">
-        {isArabic ? 'بحث عن مجموعة' : 'Search batches'}
-        <input
-          value={search}
-          onChange={(event) => setSearch(event.target.value)}
-          className="mt-1 w-full rounded-lg border border-border-subtle px-3 py-2 text-sm font-normal"
-          placeholder={isArabic ? 'رقم المجموعة أو الاسم…' : 'Batch number or name…'}
-        />
-      </label>
+      {overLimit ? (
+        <p className="ed-error mb-3" role="alert">
+          {isArabic ? 'يمكن إضافة حتى 1000 طلب في المرة الواحدة.' : 'You can add up to 1000 orders at once.'}
+        </p>
+      ) : null}
+      <Input
+        icon="search"
+        value={search}
+        onChange={(event) => setSearch(event.target.value)}
+        placeholder={isArabic ? 'رقم المجموعة أو اسمها' : 'Batch ID or name'}
+        aria-label={isArabic ? 'رقم المجموعة أو اسمها' : 'Batch ID or name'}
+      />
       <div className="mt-3 max-h-72 overflow-y-auto rounded-lg border border-border-subtle">
         {batchesQuery.isLoading ? (
           <div className="px-3 py-4 text-sm text-text-muted">{isArabic ? 'جارٍ التحميل…' : 'Loading…'}</div>

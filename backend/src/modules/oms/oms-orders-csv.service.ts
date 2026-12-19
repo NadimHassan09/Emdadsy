@@ -672,6 +672,7 @@ const GROUP_HEADER: Record<OmsGroupKey, [string, string]> = {
   product: ['Product', 'المنتج'],
   carrier: ['Carrier', 'شركة الشحن'],
   status: ['Status', 'الحالة'],
+  batch: ['Batch', 'المجموعة'],
 };
 
 /** Owner 2026-12-07: one leading column per group-by level ("Group 1: Client", …). */

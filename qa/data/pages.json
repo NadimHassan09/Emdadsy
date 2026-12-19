@@ -85,12 +85,6 @@
  },
  {
   "app": "admin",
-  "route": "/oms/batches",
-  "kind": "list",
-  "seq": 15
- },
- {
-  "app": "admin",
   "route": "/oms/cod",
   "kind": "list",
   "seq": 16
@@ -478,12 +472,6 @@
   "route": "/orders/oms/:id/waybill",
   "kind": "detail",
   "seq": 80
- },
- {
-  "app": "admin",
-  "route": "/oms/batches/:id",
-  "kind": "detail",
-  "seq": 81
  },
  {
   "app": "admin",

@@ -1,3 +1,4 @@
+import { bulkInParts } from '../lib/bulk-parts';
 import { PageResult, api } from './client';
 import type { OrderExecutionMode, OutboundExecutionPlan } from '../lib/execution-plan';
 import type {
@@ -587,13 +588,15 @@ export const OutboundApi = {
   },
 
   async bulkCompletePicking(ids: string[]): Promise<BulkIdsResponse> {
-    const { data } = await api.post<BulkIdsResponse>('/outbound-orders/bulk/complete-picking', { ids });
-    return data;
+    return bulkInParts(ids, async (part) =>
+      (await api.post<BulkIdsResponse>('/outbound-orders/bulk/complete-picking', { ids: part })).data,
+    );
   },
 
   async bulkCompletePacking(ids: string[]): Promise<BulkIdsResponse> {
-    const { data } = await api.post<BulkIdsResponse>('/outbound-orders/bulk/complete-packing', { ids });
-    return data;
+    return bulkInParts(ids, async (part) =>
+      (await api.post<BulkIdsResponse>('/outbound-orders/bulk/complete-packing', { ids: part })).data,
+    );
   },
 
   async bulkShippingDetailsPreview(ids: string[]): Promise<ShippingDetailsPreviewResponse> {
@@ -612,8 +615,9 @@ export const OutboundApi = {
   },
 
   async bulkCompleteDispatch(ids: string[]): Promise<BulkIdsResponse> {
-    const { data } = await api.post<BulkIdsResponse>('/outbound-orders/bulk/complete-dispatch', { ids });
-    return data;
+    return bulkInParts(ids, async (part) =>
+      (await api.post<BulkIdsResponse>('/outbound-orders/bulk/complete-dispatch', { ids: part })).data,
+    );
   },
 
   async bulkCompleteShippingDetails(ids: string[]): Promise<BulkIdsResponse> {

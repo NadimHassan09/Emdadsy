@@ -145,6 +145,6 @@ describe('Owner 2026-12-12 OMS orders list: COD, carrier fee and EMDAD shipping 
     expect(src).not.toContain('row.total ?');
     expect(src).not.toContain('btn-edit-shipping-fee-floating');
     expect(src).toContain('btn-edit-shipping-fee-bulk');
-    expect(read('../../pages/OmsBatchDetailPage.tsx')).not.toContain('btn-batch-edit-shipping-fee-floating');
+    // Owner 2026-12-19: the batch pages are gone; the orders list is the only place to work on a batch.
   });
 });

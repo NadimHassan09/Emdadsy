@@ -4,7 +4,7 @@
  * level after it. A key is used once. The server sorts the whole filtered list by the levels (up to
  * OMS_GROUP_SORT_MAX orders) and the export follows them.
  */
-export const OMS_GROUP_KEYS = ['city', 'client', 'product', 'carrier', 'status'] as const;
+export const OMS_GROUP_KEYS = ['city', 'client', 'product', 'carrier', 'status', 'batch'] as const;
 export type OmsGroupKey = (typeof OMS_GROUP_KEYS)[number];
 
 /** Same cap as the server: above it only the rows on the current page are grouped. */
@@ -16,6 +16,7 @@ export const OMS_GROUP_LABEL: Record<OmsGroupKey, { en: string; ar: string }> = 
   product: { en: 'Product', ar: 'المنتج' },
   carrier: { en: 'Carrier', ar: 'شركة الشحن' },
   status: { en: 'Status', ar: 'الحالة' },
+  batch: { en: 'Batch', ar: 'المجموعة' },
 };
 
 /** Choose `value` at `index`; "none" (or an unknown key) ends the levels there. Deeper levels are cleared. */

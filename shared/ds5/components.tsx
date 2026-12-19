@@ -779,6 +779,7 @@ export function DataTable<T>({
   rowMenu,
   onRowClick,
   groupBy,
+  groupHeader,
   loading,
   empty,
   toolbar,
@@ -797,6 +798,11 @@ export function DataTable<T>({
   rowMenu?: (row: T) => RowMenuItem[];
   onRowClick?: (row: T) => void;
   groupBy?: (row: T) => string | string[];
+  /**
+   * Extras on a group's header row, from its first row: `total` when the group continues on other pages
+   * ("50 / 1,000"), and an `action` at the end of the header.
+   */
+  groupHeader?: (row: T, level: number) => { total?: number; action?: ReactNode } | undefined;
   loading?: boolean;
   empty?: ReactNode;
   toolbar?: ReactNode;
@@ -809,6 +815,9 @@ export function DataTable<T>({
   labels?: DataTableLabels;
 }) {
   const ids = rows.map(rowKey);
+  // The same record may be listed in two groups: its second row needs a React key of its own.
+  const seenIds = new Set<string>();
+  const reactKeys = ids.map((id, i) => (seenIds.has(id) ? `${id}#${i}` : (seenIds.add(id), id)));
   const selectedOnPage = selection ? ids.filter((id) => selection.selected.has(id)).length : 0;
   const allOn = rows.length > 0 && selectedOnPage === rows.length;
   const someOn = selectedOnPage > 0 && !allOn;
@@ -895,12 +904,13 @@ export function DataTable<T>({
                 const groupColour = groups ? groups.colour.get(groupKey(levels, 0)) : undefined;
                 const colourStyle = groupColour ? ({ '--ed-grp': groupColour } as CSSProperties) : undefined;
                 return (
-                  <Fragment key={id}>
+                  <Fragment key={reactKeys[idx]}>
                     {headers.map((l) => {
                       const members = groups?.members.get(groupKey(levels, l)) ?? [];
                       const name = levels[l] || '—';
                       const onCount = selection ? members.filter((m) => selection.selected.has(m)).length : 0;
                       const allIn = members.length > 0 && onCount === members.length;
+                      const extra = groupHeader?.(row, l);
                       return (
                         <tr
                           key={`g-${l}`}
@@ -926,7 +936,13 @@ export function DataTable<T>({
                               ) : null}
                               {/* An Arabic name in an English page (and the reverse) must not swallow its count. */}
                               <bdi>{name}</bdi>
-                              <span className="ed-group-count">{members.length.toLocaleString('en-US')}</span>
+                              <span className="ed-group-count">
+                                {members.length.toLocaleString('en-US')}
+                                {extra?.total != null && extra.total > members.length
+                                  ? ` / ${extra.total.toLocaleString('en-US')}`
+                                  : ''}
+                              </span>
+                              {extra?.action}
                             </span>
                           </td>
                         </tr>

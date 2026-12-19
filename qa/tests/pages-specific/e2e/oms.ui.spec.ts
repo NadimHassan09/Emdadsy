@@ -189,6 +189,7 @@ const { test, expect } = h;
 
   // covers: PA015.1
   test("[PA015.1] Create batch from OMS list selection; batch appears here @blocking @P0", async ({ page }, info) => {
+    test.skip(true, 'Owner 2026-12-19: the batch pages were removed; batches live in /orders/oms');
     h.nt("S: docs/testing/04a PA015.1 (OMS batches)", "Batch number BATCH-nnnn", []);
     const c = await h.begin(page, info, 'admin', "/oms/batches", { nav: false });
     h.manual('creating a batch consumes real OMS orders; needs QA- OMS orders (Sena sandbox)');
@@ -196,6 +197,7 @@ const { test, expect } = h;
 
   // covers: PA015.2
   test("[PA015.2] Issues chip = batches with ≥1 failing order @nonblocking @P1", async ({ page }, info) => {
+    test.skip(true, 'Owner 2026-12-19: the batch pages were removed; batches live in /orders/oms');
     h.nt("S: docs/testing/04a PA015.2 (OMS batches)", "Definition documented (A-11)", []);
     const c = await h.begin(page, info, 'admin', "/oms/batches", {  });
     const b = await h.listOf('SUPERADMIN', '/oms/batches', { limit: 50, page: 1 });

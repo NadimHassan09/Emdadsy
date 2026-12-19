@@ -1,3 +1,4 @@
+import { bulkInParts } from '../lib/bulk-parts';
 import type { ImportPreview } from '../../../shared/lib/order-import-preview';
 import { ONLINE_ORDERS_TEMPLATE_FILENAME } from '../../../shared/lib/order-import-template';
 import { PageResult, api } from './client';
@@ -431,10 +432,16 @@ export interface OmsOrderListItem {
   /** Owner 2026-12-13: products still to measure; the order waits at approval until they are ([] = none). */
   needsMeasuring?: string[];
   importBatchId?: string | null;
+  /** Owner 2026-12-19: the batches the order is in, newest first (staff list only). */
+  batches?: import('../lib/oms-batch-groups').OmsOrderBatch[];
+  /** The batch this row is listed under when the list is grouped by batch (an order has a row per batch). */
+  groupBatch?: import('../lib/oms-batch-groups').OmsOrderBatch | null;
   linkedOutboundOrder?: LinkedOutboundSummary | null;
   createdAt: string;
   updatedAt: string;
 }
+
+export type { OmsOrderBatch } from '../lib/oms-batch-groups';
 
 export interface OmsBatchSummary {
   id: string;
@@ -1013,6 +1020,8 @@ export const OmsApi = {
   },
 
   list(params: {
+    /** Owner 2026-12-19: only this batch. */
+    batchId?: string;
     /** Owner 2026-12-07: nested group-by levels, "client,city" (the server sorts the whole list by them). */
     groupBy?: string;
     companyId?: string;
@@ -1416,9 +1425,14 @@ export const OmsApi = {
     reason?: string;
     items?: Array<{ id: string; shippingFee: number; reason?: string }>;
   }): Promise<OmsBulkShippingFeeResponse> {
-    return api
-      .post<OmsBulkShippingFeeResponse>('/oms/orders/adjust-shipping-fee-bulk', input)
-      .then((r) => r.data);
+    const send = (body: typeof input) =>
+      api.post<OmsBulkShippingFeeResponse>('/oms/orders/adjust-shipping-fee-bulk', body).then((r) => r.data);
+    const { items, ids } = input;
+    if (items?.length) {
+      const byId = new Map(items.map((item) => [item.id, item]));
+      return bulkInParts([...byId.keys()], (part) => send({ ...input, items: part.map((id) => byId.get(id)!) }));
+    }
+    return ids?.length ? bulkInParts(ids, (part) => send({ ...input, ids: part })) : send(input);
   },
 
   confirm(id: string) {
@@ -1562,9 +1576,9 @@ export const OmsApi = {
   },
 
   cancelShipmentsBulk(ids: string[], reason?: string): Promise<CancelShipmentResult[]> {
-    return api
-      .post<CancelShipmentResult[]>('/oms/orders/cancel-shipments-bulk', { ids, reason })
-      .then((r) => r.data);
+    return bulkInParts(ids, (part) =>
+      api.post<CancelShipmentResult[]>('/oms/orders/cancel-shipments-bulk', { ids: part, reason }).then((r) => r.data),
+    );
   },
 
   rollbackReturn(id: string, options?: { targetStatus?: 'out_for_delivery' | 'ready_to_ship' }) {
@@ -1580,47 +1594,55 @@ export const OmsApi = {
   // ─── Bulk actions ──────────────────────────────────────────────────────────
 
   approveBulk(ids: string[]): Promise<OmsBulkApproveResponse> {
-    return api
-      .post<OmsBulkApproveResponse>('/oms/orders/approve-bulk', { ids })
-      .then((r) => r.data);
+    return bulkInParts(ids, (part) =>
+      api.post<OmsBulkApproveResponse>('/oms/orders/approve-bulk', { ids: part }).then((r) => r.data),
+    );
   },
 
   confirmBulk(ids: string[]): Promise<OmsBulkConfirmResponse> {
-    return api
-      .post<OmsBulkConfirmResponse>('/oms/orders/confirm-bulk', { ids })
-      .then((r) => r.data);
+    return bulkInParts(ids, (part) =>
+      api.post<OmsBulkConfirmResponse>('/oms/orders/confirm-bulk', { ids: part }).then((r) => r.data),
+    );
   },
 
   cancelBulk(ids: string[], reason: string): Promise<OmsBulkCancelResponse> {
-    return api
-      .post<OmsBulkCancelResponse>('/oms/orders/cancel-bulk', { ids, reason })
-      .then((r) => r.data);
+    return bulkInParts(ids, (part) =>
+      api.post<OmsBulkCancelResponse>('/oms/orders/cancel-bulk', { ids: part, reason }).then((r) => r.data),
+    );
   },
 
   deliveredBulk(ids: string[]): Promise<OmsBulkStatusTransitionResponse> {
-    return api
-      .post<OmsBulkStatusTransitionResponse>('/oms/orders/delivered-bulk', { ids })
-      .then((r) => r.data);
+    return bulkInParts(ids, (part) =>
+      api.post<OmsBulkStatusTransitionResponse>('/oms/orders/delivered-bulk', { ids: part }).then((r) => r.data),
+    );
   },
 
   recordFailedAttemptBulk(ids: string[], comment?: string): Promise<OmsBulkStatusTransitionResponse> {
-    return api
-      .post<OmsBulkStatusTransitionResponse>('/oms/orders/failed-delivery-bulk', {
-        ids,
-        ...failedAttemptBody(comment),
-      })
-      .then((r) => r.data);
+    return bulkInParts(ids, (part) =>
+      api
+        .post<OmsBulkStatusTransitionResponse>('/oms/orders/failed-delivery-bulk', {
+          ids: part,
+          ...failedAttemptBody(comment),
+        })
+        .then((r) => r.data),
+    );
   },
 
   returnedBulk(ids: string[]): Promise<OmsBulkStatusTransitionResponse> {
-    return api
-      .post<OmsBulkStatusTransitionResponse>('/oms/orders/returned-bulk', { ids })
-      .then((r) => r.data);
+    return bulkInParts(ids, (part) =>
+      api.post<OmsBulkStatusTransitionResponse>('/oms/orders/returned-bulk', { ids: part }).then((r) => r.data),
+    );
   },
 
-  createBatch(ids: string[], name?: string): Promise<{ id: string; batchNumber: string }> {
+  createBatch(
+    ids: string[],
+    name?: string,
+  ): Promise<{ id: string; batchNumber: string; name: string | null }> {
     return api
-      .post<{ id: string; batchNumber: string }>('/oms/batches', { ids, name: name || undefined })
+      .post<{ id: string; batchNumber: string; name: string | null }>('/oms/batches', {
+        ids,
+        name: name || undefined,
+      })
       .then((r) => r.data);
   },
 
@@ -1651,6 +1673,11 @@ export const OmsApi = {
     return result;
   },
 
+  /** Take orders out of one batch; they stay in their other batches and do not change. */
+  removeFromBatch(id: string, ids: string[]): Promise<{ updated: number }> {
+    return api.post<{ updated: number }>(`/oms/batches/${id}/remove-orders`, { ids }).then((r) => r.data);
+  },
+
   async downloadBatchInstructionsPdf(id: string, kind: 'full' | 'picking' | 'packing' = 'full'): Promise<void> {
     const response = await api.get<Blob>(`/oms/batches/${id}/instructions/pdf`, {
       params: { kind },
@@ -1665,24 +1692,10 @@ export const OmsApi = {
     );
   },
 
-  addBatchOrders(id: string, ids: string[]): Promise<{ updated?: number; added?: number; [key: string]: unknown }> {
+  addBatchOrders(id: string, ids: string[]): Promise<{ total: number }> {
     return api
-      .post<{ updated?: number; added?: number; [key: string]: unknown }>(`/oms/batches/${id}/orders`, { ids })
+      .post<{ total: number }>(`/oms/batches/${id}/orders`, { ids })
       .then((r) => r.data);
-  },
-
-  removeBatchOrders(id: string, ids: string[]): Promise<{ updated: number }> {
-    return api.post<{ updated: number }>(`/oms/batches/${id}/remove-orders`, { ids }).then((r) => r.data);
-  },
-
-  flagBatchOrders(id: string, ids: string[], note: string): Promise<{ updated: number }> {
-    return api
-      .post<{ updated: number }>(`/oms/batches/${id}/flag-orders`, { ids, note })
-      .then((r) => r.data);
-  },
-
-  clearBatchFlags(id: string, ids: string[]): Promise<{ updated: number }> {
-    return api.post<{ updated: number }>(`/oms/batches/${id}/clear-flags`, { ids }).then((r) => r.data);
   },
 
   cancelShipments(id: string, ids?: string[]): Promise<CancelShipmentResult[]> {

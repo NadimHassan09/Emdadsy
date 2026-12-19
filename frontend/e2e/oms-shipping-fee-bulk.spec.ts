@@ -192,94 +192,14 @@ test.describe('OMS Shipping Fee Adjustment (Single & Bulk UI)', () => {
     await expect(page.locator('[role="dialog"]')).not.toBeVisible();
   });
 
-  test('Batches: shows Edit Shipping Fee when selecting orders inside a batch', async ({
+  // Owner 2026-12-19: the batch pages are gone; an old batch link opens the orders list on that batch.
+  test('Batches: an old batch link opens the orders list, where Edit Shipping Fee works on the selection', async ({
     page,
   }) => {
-    // Mock Batch Detail API
-    await page.route('**/api/oms/batches/batch-123', async (route) => {
-      await route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: JSON.stringify({
-          success: true,
-          data: {
-            id: 'batch-123',
-            batchNumber: 'BATCH-2026-001',
-            name: 'Damascus Express Run',
-            status: 'in_progress',
-            orderCount: 3,
-            completedCount: 0,
-            pendingCount: 3,
-            issueCount: 0,
-            orders: [
-              {
-                membershipId: 'mem-1',
-                issueNote: null,
-                order: {
-                  id: 'order-b1',
-                  orderNumber: 'ORD-B1',
-                  status: 'ready_to_ship',
-                  shippingFee: '6.00',
-                  currency: 'USD',
-                  company: { name: 'Merchant One' },
-                },
-              },
-              {
-                membershipId: 'mem-2',
-                issueNote: null,
-                order: {
-                  id: 'order-b2',
-                  orderNumber: 'ORD-B2',
-                  // M1-01 (D-127): was 'shipped'; OMS 'shipped' is no longer written.
-                  status: 'out_for_delivery',
-                  shippingFee: '8.50',
-                  currency: 'USD',
-                  company: { name: 'Merchant Two' },
-                },
-              },
-              {
-                membershipId: 'mem-3',
-                issueNote: null,
-                order: {
-                  id: 'order-b3',
-                  orderNumber: 'ORD-B3',
-                  status: 'delivered',
-                  shippingFee: '12.00',
-                  currency: 'USD',
-                  company: { name: 'Merchant One' },
-                },
-              },
-            ],
-          },
-        }),
-      });
-    });
-
     await page.goto('/oms/batches/batch-123');
+    await expect(page).toHaveURL(/\/orders\/oms\?batch=batch-123/);
     await expect(page.locator('table')).toBeVisible({ timeout: 10000 });
-
-    // Select orders in batch table
-    const batchCheckboxes = page.locator('tbody tr input[type="checkbox"]');
-    await expect(batchCheckboxes.first()).toBeVisible();
-    await batchCheckboxes.nth(0).check();
-    await batchCheckboxes.nth(1).check();
-
-    // Verify Edit Shipping Fee action is visible both above table and floating
-    const batchTopBtn = page.locator('#btn-batch-edit-shipping-fee-top');
-    const batchTableBtn = page.locator('#btn-batch-edit-shipping-fee-table');
-    const batchFloatingBtn = page.locator('#btn-batch-edit-shipping-fee-floating');
-
-    await expect(batchTableBtn).toBeVisible();
-    await expect(batchTopBtn).toBeVisible();
-    await expect(batchFloatingBtn).toBeVisible();
-
-    // Click table button
-    await batchTableBtn.click();
-    await expect(page.locator('[role="dialog"]')).toBeVisible();
-    await expect(page.locator('[role="dialog"]')).toContainText(/2/);
-
-    // Cancel modal
-    await page.locator('[role="dialog"] button:has-text("Cancel"), [role="dialog"] button:has-text("إلغاء")').first().click();
-    await expect(page.locator('[role="dialog"]')).not.toBeVisible();
+    await page.locator('tbody tr input[type="checkbox"]').first().check();
+    await expect(page.locator('#btn-edit-shipping-fee-bulk')).toBeVisible();
   });
 });

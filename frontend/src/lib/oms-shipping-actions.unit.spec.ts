@@ -53,7 +53,7 @@ describe('One shipping action per order — the step the server accepts (outboun
     expect(shippingStep(order('rejected', 'waiting_for_shipping_details'))).toBeNull();
   });
 
-  it('SA5: the order list bar and row menu, the row-actions menu and the batch page all use this rule', () => {
+  it('SA5: the order list bar and row menu and the row-actions menu all use this rule', () => {
     const list = read('../pages/OmsOrdersListPage.tsx');
     expect(list).toMatch(/const dispatchEligibleOrders = useMemo\(\s*\(\) => selectedOrders\.filter\(canCompleteDispatch\)/);
     expect(list).toMatch(/shippingStep\(o\) === 'shipping'/);
@@ -61,8 +61,7 @@ describe('One shipping action per order — the step the server accepts (outboun
     const rowActions = read('../components/oms/useOmsOrderRowActions.tsx');
     expect(rowActions).toMatch(/canCompleteDispatch\(row\)/);
     expect(rowActions).toMatch(/shippingStep\(row\) === 'shipping'/);
-    const batch = read('../pages/OmsBatchDetailPage.tsx');
-    expect(batch).toMatch(/const dispatch = scoped\.filter\(canCompleteDispatch\)/);
+    // Owner 2026-12-19: the batch pages are gone; the orders list is the only place to work on a batch.
   });
 });
 

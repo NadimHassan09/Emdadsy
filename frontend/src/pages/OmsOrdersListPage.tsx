@@ -47,6 +47,10 @@ import { OmsBulkExecutionPlanModal } from '../components/oms/OmsBulkExecutionPla
 import { OmsBulkShippingDetailsModal } from '../components/oms/OmsBulkShippingDetailsModal';
 import { OmsCreateBatchModal } from '../components/oms/OmsCreateBatchModal';
 import { OmsAddToBatchModal } from '../components/oms/OmsAddToBatchModal';
+import { OmsPickBatchModal } from '../components/oms/OmsPickBatchModal';
+import { OmsBatchFilter } from '../components/oms/OmsBatchFilter';
+import { batchesOf, omsBatchLabel, sharedBatches, uniqueOrders } from '../lib/oms-batch-groups';
+import { runInChunks } from '../lib/chunk-ids';
 import { OmsOrderScanSearchModal } from '../components/oms/OmsOrderScanSearchModal';
 import { ScanThenReview } from '../components/scanner/ScanThenReview';
 import { OmsSingleShippingModal } from '../components/oms/OmsSingleShippingModal';
@@ -419,6 +423,8 @@ function omsGroupLabel(row: OmsOrderListItem, key: OmsGroupKey): string {
       return (row.shippingCarrierName || row.carrier || '').trim() || '—';
     case 'status':
       return String(orderMainStatus(row)).replace(/_/g, ' ');
+    case 'batch':
+      return row.groupBatch ? omsBatchLabel(row.groupBatch) : '—';
   }
 }
 
@@ -547,6 +553,24 @@ export function OmsOrdersListPage() {
     },
     [searchParams, setSearchParams],
   );
+  /**
+   * Owner 2026-12-19: show one batch ('' = all). The status filter is cleared, so the cards and the list
+   * start with the whole batch; the other filters stay (they show as chips).
+   */
+  const showBatch = useCallback(
+    (batchId: string) => {
+      applyPatch({ batchId, ...(batchId ? { status: '', operationalStage: '', failedAttempt: false } : {}) });
+      const next = new URLSearchParams(searchParams);
+      if (batchId) {
+        next.set('batch', batchId);
+        next.delete('status');
+        next.delete('failedAttempt');
+      } else next.delete('batch');
+      lastSearchRef.current = next.toString();
+      setSearchParams(next, { replace: true });
+    },
+    [applyPatch, searchParams, setSearchParams],
+  );
   useEffect(() => {
     const rawSearch = searchParams.toString();
     if (!rawSearch || rawSearch === lastSearchRef.current) return;
@@ -602,6 +626,38 @@ export function OmsOrdersListPage() {
     rtQueryKeyPrefix: QK.omsOrders,
     chunkQueryKeyPrefix: 'oms-orders-chunk',
   });
+
+  // Owner 2026-12-19: with the batch filter on, every order of the batch is loaded, so "select all" and
+  // the bulk buttons cover the whole batch and not only the page on screen.
+  const batchTotal = pagination.serverPagination.total;
+  // Above OMS_GROUP_SORT_MAX the server does not sort by the levels (batch alone always works).
+  const sortsOwnPage =
+    groupLevels.length > 0 && batchTotal > OMS_GROUP_SORT_MAX && groupByParam(groupLevels) !== 'batch';
+  const batchSpansPages = Boolean(listParams.batchId) && batchTotal > pagination.rows.length;
+  const batchRowsQuery = useQuery({
+    queryKey: [...QK.omsOrders, 'batch-rows', listParams],
+    enabled: batchSpansPages,
+    queryFn: async () => {
+      const rows: OmsOrderListItem[] = [];
+      for (;;) {
+        const page = await OmsApi.list({ ...listParams, offset: rows.length, limit: 500 });
+        rows.push(...page.items);
+        if (page.items.length === 0 || rows.length >= page.total) return rows;
+      }
+    },
+  });
+  // Grouped by batch, an order in several batches has a row under each: count and act on it once.
+  const pageRows = pagination.rows;
+  const loadedRows = useMemo(
+    () => uniqueOrders((batchSpansPages ? batchRowsQuery.data : undefined) ?? pageRows),
+    [batchSpansPages, batchRowsQuery.data, pageRows],
+  );
+  const orderTotalQuery = useQuery({
+    queryKey: [...QK.omsOrders, 'order-total', listParams],
+    enabled: groupLevels.includes('batch'),
+    queryFn: () => OmsApi.list({ ...listParams, offset: 0, limit: 1 }).then((r) => r.total),
+  });
+  const orderTotal = (groupLevels.includes('batch') ? orderTotalQuery.data : undefined) ?? batchTotal;
 
   const changePageSize = (choice: string) => {
     setPageSizeChoice(choice);
@@ -664,7 +720,18 @@ export function OmsOrdersListPage() {
     });
   };
 
+  const selectWholeBatch = async () => {
+    const rows = batchSpansPages ? (batchRowsQuery.data ?? (await batchRowsQuery.refetch()).data) : pagination.rows;
+    if (rows) setSelectedIds(new Set(rows.map((r) => r.id)));
+    else toast.error(isArabic ? 'تعذر تحميل كل طلبات المجموعة.' : 'Could not load all the orders of the batch.');
+  };
+
   const toggleAllPage = (checked: boolean) => {
+    if (listParams.batchId) {
+      if (checked) void selectWholeBatch();
+      else setSelectedIds(new Set());
+      return;
+    }
     setSelectedIds((prev) => {
       const next = new Set(prev);
       for (const id of pageIds) {
@@ -677,8 +744,8 @@ export function OmsOrdersListPage() {
 
   // ─── Derived selected orders ─────────────────────────────────────────────────
   const selectedOrders = useMemo(
-    () => pagination.rows.filter((r) => selectedIds.has(r.id)),
-    [pagination.rows, selectedIds],
+    () => loadedRows.filter((r) => selectedIds.has(r.id)),
+    [loadedRows, selectedIds],
   );
 
   const waitingConfirmOrders = useMemo(
@@ -740,7 +807,7 @@ export function OmsOrdersListPage() {
   const shippingWindowOrders = useBulkShippingWindowOrders(
     shippingDetailsModalOpen,
     shippingDetailsEligibleOrders,
-    pagination.rows,
+    loadedRows,
     selectedIds,
   );
 
@@ -941,6 +1008,7 @@ export function OmsOrdersListPage() {
 
   // ─── Bulk action handlers ─────────────────────────────────────────────────────
 
+  // Large selections go out in parts: refresh also when a later part fails, the earlier ones are done.
   const handleBulkConfirm = async () => {
     const ids = waitingConfirmOrders.map((o) => o.id);
     if (!ids.length) return;
@@ -948,10 +1016,10 @@ export function OmsOrdersListPage() {
     try {
       const result = await OmsApi.confirmBulk(ids);
       setBulkResult({ title: isArabic ? 'نتائج تأكيد الطلبات' : 'Bulk Confirm Results', result });
-      void qc.invalidateQueries({ queryKey: QK.omsOrders });
     } catch (e) {
       toast.error(e instanceof Error ? e.message : 'Bulk confirm failed.');
     } finally {
+      void qc.invalidateQueries({ queryKey: QK.omsOrders });
       setLoadingAction(null);
     }
   };
@@ -963,10 +1031,10 @@ export function OmsOrdersListPage() {
     try {
       const result = await OmsApi.approveBulk(ids);
       setBulkResult({ title: isArabic ? 'نتائج اعتماد الطلبات' : 'Bulk Approve Results', result });
-      void qc.invalidateQueries({ queryKey: QK.omsOrders });
     } catch (e) {
       toast.error(e instanceof Error ? e.message : 'Bulk approve failed.');
     } finally {
+      void qc.invalidateQueries({ queryKey: QK.omsOrders });
       setLoadingAction(null);
     }
   };
@@ -988,10 +1056,10 @@ export function OmsOrdersListPage() {
         title: isArabic ? 'نتائج إلغاء الشحنات مع شركات الشحن' : 'Carrier Shipment Cancellation Results',
         result,
       });
-      void qc.invalidateQueries({ queryKey: QK.omsOrders });
     } catch (e) {
       toast.error(e instanceof Error ? e.message : 'Bulk shipment cancellation failed.');
     } finally {
+      void qc.invalidateQueries({ queryKey: QK.omsOrders });
       setLoadingAction(null);
     }
   };
@@ -1002,10 +1070,10 @@ export function OmsOrdersListPage() {
       const result = await OutboundApi.bulkProcess(items);
       setProcessModalOpen(false);
       setBulkResult({ title: 'Bulk Process Results', result });
-      void qc.invalidateQueries({ queryKey: QK.omsOrders });
     } catch (e) {
       toast.error(e instanceof Error ? e.message : 'Bulk process failed.');
     } finally {
+      void qc.invalidateQueries({ queryKey: QK.omsOrders });
       setLoadingAction(null);
     }
   };
@@ -1022,10 +1090,10 @@ export function OmsOrdersListPage() {
     try {
       const result = await OutboundApi.bulkCompletePicking(outboundIds);
       setBulkResult({ title: isArabic ? 'نتائج إكمال الالتقاط' : 'Mark Picking Complete Results', result });
-      void qc.invalidateQueries({ queryKey: QK.omsOrders });
     } catch (e) {
       toast.error(e instanceof Error ? e.message : 'Bulk complete picking failed.');
     } finally {
+      void qc.invalidateQueries({ queryKey: QK.omsOrders });
       setLoadingAction(null);
     }
   };
@@ -1042,10 +1110,10 @@ export function OmsOrdersListPage() {
     try {
       const result = await OutboundApi.bulkCompletePacking(outboundIds);
       setBulkResult({ title: isArabic ? 'نتائج إكمال التعبئة' : 'Mark Packing Complete Results', result });
-      void qc.invalidateQueries({ queryKey: QK.omsOrders });
     } catch (e) {
       toast.error(e instanceof Error ? e.message : 'Bulk complete packing failed.');
     } finally {
+      void qc.invalidateQueries({ queryKey: QK.omsOrders });
       setLoadingAction(null);
     }
   };
@@ -1062,10 +1130,10 @@ export function OmsOrdersListPage() {
     try {
       const result = await OutboundApi.bulkCompleteDispatch(outboundIds);
       setBulkResult({ title: isArabic ? 'نتائج إكمال الإرسال والخروج للتسليم' : 'Complete Dispatch Results', result });
-      void qc.invalidateQueries({ queryKey: QK.omsOrders });
     } catch (e) {
       toast.error(e instanceof Error ? e.message : 'Bulk complete dispatch failed.');
     } finally {
+      void qc.invalidateQueries({ queryKey: QK.omsOrders });
       setLoadingAction(null);
     }
   };
@@ -1077,10 +1145,10 @@ export function OmsOrdersListPage() {
     try {
       const result = await OmsApi.deliveredBulk(ids);
       setBulkResult({ title: isArabic ? 'نتائج تأكيد تسليم الطلبات' : 'Bulk Delivered Results', result });
-      void qc.invalidateQueries({ queryKey: QK.omsOrders });
     } catch (e) {
       toast.error(e instanceof Error ? e.message : 'Bulk delivered failed.');
     } finally {
+      void qc.invalidateQueries({ queryKey: QK.omsOrders });
       setLoadingAction(null);
     }
   };
@@ -1095,11 +1163,11 @@ export function OmsOrdersListPage() {
         title: isArabic ? 'نتائج تحويل الطلبات لمرتجع' : 'Bulk Return Results',
         result,
       });
-      void qc.invalidateQueries({ queryKey: QK.omsOrders });
       void qc.invalidateQueries({ queryKey: ['oms-returns'] });
     } catch (e) {
       toast.error(e instanceof Error ? e.message : 'Bulk return failed.');
     } finally {
+      void qc.invalidateQueries({ queryKey: QK.omsOrders });
       setLoadingAction(null);
     }
   };
@@ -1115,10 +1183,10 @@ export function OmsOrdersListPage() {
         result,
       });
       setBulkFailedAttemptOpen(false);
-      void qc.invalidateQueries({ queryKey: QK.omsOrders });
     } catch (e) {
       toast.error(e instanceof Error ? e.message : 'Recording the failed attempts failed.');
     } finally {
+      void qc.invalidateQueries({ queryKey: QK.omsOrders });
       setLoadingAction(null);
     }
   };
@@ -1173,7 +1241,9 @@ export function OmsOrdersListPage() {
     if (exporting) return;
     setExporting(true);
     try {
-      const ids = selectedIds.size > 0 ? Array.from(selectedIds) : undefined;
+      // The whole batch selected: the batch filter already says which orders (the id list is capped at 500).
+      const wholeBatch = Boolean(listParams.batchId) && selectedIds.size >= batchTotal;
+      const ids = selectedIds.size > 0 && !wholeBatch ? Array.from(selectedIds) : undefined;
       await OmsApi.exportDownloadPost({
         ...listParams,
         ...payload,
@@ -1274,7 +1344,82 @@ export function OmsOrdersListPage() {
     }
   };
 
+  // ─── Batch of the selected orders (owner 2026-12-19) ─────────────────────────
+  const batchedSelectedOrders = selectedOrders.filter((o) => o.batches?.length);
+  const filterBatchId = appliedFilters.batchId;
+  /** With the batch filter on, "the batch" is that one; otherwise the batches of the selected orders. */
+  const inFilter = <T extends { batch: { id: string } }>(options: T[]) =>
+    filterBatchId ? options.filter((o) => o.batch.id === filterBatchId) : options;
+  const removeOptions = inFilter(batchesOf(selectedOrders));
+  const listOptions = inFilter(sharedBatches(selectedOrders).map((batch) => ({ batch, count: selectedOrders.length })));
+  const [pickBatchFor, setPickBatchFor] = useState<'remove' | 'picking' | 'packing' | null>(null);
+
+  const handleRemoveFromBatch = async (batchId: string) => {
+    const ids = selectedOrders.filter((o) => o.batches?.some((b) => b.id === batchId)).map((o) => o.id);
+    if (!ids.length) return;
+    const label = removeOptions.find((o) => o.batch.id === batchId);
+    setLoadingAction('remove-from-batch');
+    try {
+      const parts = await runInChunks(ids, 1000, (part) => OmsApi.removeFromBatch(batchId, part));
+      const n = parts.reduce((sum, p) => sum + p.updated, 0);
+      const from = label ? omsBatchLabel(label.batch) : isArabic ? 'المجموعة' : 'the batch';
+      toast.success(isArabic ? `تمت إزالة ${n} طلب من ${from}.` : `Removed ${n} order(s) from ${from}.`);
+      setSelectedIds(new Set());
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : 'Could not remove the orders from the batch.');
+    } finally {
+      setLoadingAction(null);
+      void qc.invalidateQueries({ queryKey: QK.omsOrders });
+      void qc.invalidateQueries({ queryKey: QK.omsBatches });
+    }
+  };
+
+  const handleBatchList = async (kind: 'picking' | 'packing', batchId: string) => {
+    setLoadingAction(`batch-${kind}`);
+    try {
+      await OmsApi.downloadBatchInstructionsPdf(batchId, kind);
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : 'Could not download the list.');
+    } finally {
+      setLoadingAction(null);
+    }
+  };
+
+  const runBatchAction = (action: 'remove' | 'picking' | 'packing', batchId: string) => {
+    setPickBatchFor(null);
+    void (action === 'remove' ? handleRemoveFromBatch(batchId) : handleBatchList(action, batchId));
+  };
+  /** One possible batch: go ahead. Several: ask which one. */
+  const startBatchAction = (action: 'remove' | 'picking' | 'packing') => {
+    const options = action === 'remove' ? removeOptions : listOptions;
+    if (options.length === 1) runBatchAction(action, options[0].batch.id);
+    else if (options.length > 1) setPickBatchFor(action);
+  };
+
+  const onBatchSaved = () => {
+    setSelectedIds(new Set());
+    pagination.resetPage();
+  };
+
   const t = (en: string, ar: string) => (isArabic ? ar : en);
+
+  // The label of the batch being shown: from its rows, else (no row matches the filters) from the server.
+  const shownBatchId = appliedFilters.batchId;
+  const rowBatch = batchesOf(pagination.rows).find((b) => b.batch.id === shownBatchId)?.batch;
+  const batchInfoQuery = useQuery({
+    queryKey: QK.omsBatch(shownBatchId),
+    queryFn: () => OmsApi.getBatch(shownBatchId),
+    enabled: Boolean(shownBatchId) && !rowBatch && !pagination.isInitialLoading,
+    retry: false,
+  });
+  const shownBatch = rowBatch ?? batchInfoQuery.data;
+  const shownBatchLabel = shownBatchId ? (shownBatch ? omsBatchLabel(shownBatch) : t('Batch', 'المجموعة')) : null;
+
+  const otherBatches = (row: OmsOrderListItem) => {
+    const shown = row.groupBatch?.id ?? filterBatchId;
+    return (row.batches ?? []).filter((b) => b.id !== shown);
+  };
+
   const tableLabels = isArabic ? DATA_TABLE_LABELS_AR : DATA_TABLE_LABELS_EN;
   const blockBatchOver1000 = (en: string, ar: string) => {
     if (selectedIds.size <= 1000) return false;
@@ -1292,6 +1437,7 @@ export function OmsOrdersListPage() {
   }, [draftFilters, appliedFilters, draftRangeError, applyFilters]);
 
   const resetAllFilters = () => {
+    if (appliedFilters.batchId) showBatch('');
     resetFilters();
     setScannedCodes([]);
   };
@@ -1317,6 +1463,8 @@ export function OmsOrdersListPage() {
     if (a.phone.trim()) filterChips.push({ key: 'phone', label: t('Phone', 'الهاتف'), value: a.phone.trim(), onRemove: clear({ phone: '' }) });
     if (a.city.trim()) filterChips.push({ key: 'city', label: t('City', 'المدينة'), value: a.city.trim(), onRemove: clear({ city: '' }) });
     if (a.carrier) filterChips.push({ key: 'carrier', label: t('Carrier', 'شركة الشحن'), value: carrierLabel(a.carrier), onRemove: clear({ carrier: '' }) });
+    if (a.batchId)
+      filterChips.push({ key: 'batch', label: t('Batch', 'المجموعة'), value: shownBatchLabel ?? '', onRemove: () => showBatch('') });
     if (a.needsMeasuring)
       filterChips.push({
         key: 'needs-measuring',
@@ -1349,8 +1497,8 @@ export function OmsOrdersListPage() {
   const resultCount = pagination.isInitialLoading
     ? undefined
     : t(
-        `${pagination.serverPagination.total.toLocaleString('en-US')} orders`,
-        `${pagination.serverPagination.total.toLocaleString('en-US')} طلب`,
+        `${orderTotal.toLocaleString('en-US')} orders`,
+        `${orderTotal.toLocaleString('en-US')} طلب`,
       );
 
   const pageActions = (
@@ -1388,6 +1536,16 @@ export function OmsOrdersListPage() {
           <time className="ed-cell-sub ed-num" dateTime={row.createdAt} title={new Date(row.createdAt).toLocaleString()}>
             {relativeTime(row.createdAt, isArabic)}
           </time>
+          {/* The order's batches, except the one whose group or filter it is already shown under. */}
+          {otherBatches(row).length ? (
+            <span className="ed-cell-sub" data-testid="order-batch" title={otherBatches(row).map(omsBatchLabel).join('\n')}>
+              {groupLevels.includes('batch') || filterBatchId ? `${t('Also in', 'أيضاً في')} ` : ''}
+              <bdi>
+                {otherBatches(row).slice(0, 2).map(omsBatchLabel).join(', ')}
+                {otherBatches(row).length > 2 ? ` +${otherBatches(row).length - 2}` : ''}
+              </bdi>
+            </span>
+          ) : null}
         </span>
       ),
     },
@@ -1713,6 +1871,33 @@ export function OmsOrdersListPage() {
       >
         {t('Add to existing batch', 'إضافة إلى مجموعة موجودة')}
       </Button>
+      {removeOptions.length > 0 && (
+        <Button size="sm" tone="warning" icon="x" disabled={!!loadingAction} onClick={() => startBatchAction('remove')}>
+          {t(`Remove from batch (${batchedSelectedOrders.length})`, `إزالة من المجموعة (${batchedSelectedOrders.length})`)}
+        </Button>
+      )}
+      {listOptions.length > 0 && (
+        <ButtonGroup label={t('Batch lists', 'قوائم المجموعة')}>
+          <Button
+            size="sm"
+            icon="file-text"
+            disabled={!!loadingAction}
+            title={t('For the whole batch', 'للمجموعة كاملة')}
+            onClick={() => startBatchAction('picking')}
+          >
+            {t('Batch picking list', 'قائمة التقاط المجموعة')}
+          </Button>
+          <Button
+            size="sm"
+            icon="file-text"
+            disabled={!!loadingAction}
+            title={t('For the whole batch', 'للمجموعة كاملة')}
+            onClick={() => startBatchAction('packing')}
+          >
+            {t('Batch packing list', 'قائمة تعبئة المجموعة')}
+          </Button>
+        </ButtonGroup>
+      )}
       {canEditShippingFee && (
         <Button id="btn-edit-shipping-fee-bulk" size="sm" tone="violet" icon="dollar" onClick={() => setEditShippingFeeOpen(true)}>
           {t('Edit shipping fee', 'تعديل رسوم الشحن')}
@@ -1868,7 +2053,12 @@ export function OmsOrdersListPage() {
           ))}
         </Select>
       ))}
-      {groupLevels.length > 0 && pagination.serverPagination.total > OMS_GROUP_SORT_MAX ? (
+      {appliedFilters.batchId && !isFixedReadOnly && batchTotal > 0 ? (
+        <Button size="sm" icon="check-check" disabled={batchRowsQuery.isFetching} onClick={() => void selectWholeBatch()}>
+          {t(`Select all ${batchTotal.toLocaleString('en-US')} orders`, `تحديد كل الطلبات (${batchTotal.toLocaleString('en-US')})`)}
+        </Button>
+      ) : null}
+      {sortsOwnPage ? (
         <span className="ed-help">
           {t(
             `Over ${OMS_GROUP_SORT_MAX} orders: grouping applies to the rows on this page`,
@@ -1915,7 +2105,7 @@ export function OmsOrdersListPage() {
   const tableRows =
     // The server sorts the whole list by the levels; above OMS_GROUP_SORT_MAX it does not, so the
     // page sorts its own rows.
-    groupLevels.length === 0 || pagination.serverPagination.total <= OMS_GROUP_SORT_MAX
+    !sortsOwnPage
       ? pagination.rows
       : [...pagination.rows].sort((a, b) =>
           groupLevels
@@ -1966,6 +2156,7 @@ export function OmsOrdersListPage() {
                 </option>
               ))}
             </Select>
+            <OmsBatchFilter label={shownBatchLabel} isArabic={isArabic} onPick={showBatch} />
           </>
         }
         moreLabel={t('More filters', 'فلاتر أخرى')}
@@ -2053,7 +2244,28 @@ export function OmsOrdersListPage() {
         }
         rowMenu={isFixedReadOnly ? undefined : rowActions}
         onRowClick={(row) => navigate(`/orders/oms/${row.id}`)}
-        groupBy={groupLevels.length === 0 ? undefined : (row) => groupLevels.map((k) => omsGroupLabel(row, k))}
+        groupBy={
+          groupLevels.length > 0
+            ? (row) =>
+                groupLevels.map((k) =>
+                  k === 'batch' && !row.groupBatch ? t('Not in a batch', 'بدون مجموعة') : omsGroupLabel(row, k),
+                )
+            : undefined
+        }
+        groupHeader={(row, level) => {
+          const batch = row.groupBatch;
+          if (!batch || groupLevels[level] !== 'batch') return undefined;
+          return {
+            // The count covers the whole filtered list, so it fits only a top-level batch group.
+            total: level === 0 ? batch.matchingCount : undefined,
+            action:
+              appliedFilters.batchId === batch.id ? undefined : (
+                <button type="button" className="ed-textbtn" onClick={() => showBatch(batch.id)}>
+                  {t('Show only this batch', 'عرض هذه المجموعة فقط')}
+                </button>
+              ),
+          };
+        }}
         loading={pagination.isInitialLoading}
         empty={
           <EmptyState
@@ -2235,18 +2447,42 @@ export function OmsOrdersListPage() {
       />
 
       {/* ─── Bulk Shipping Details Modal ─────────────────────────────────────── */}
+      {pickBatchFor ? (
+        <OmsPickBatchModal
+          title={
+            pickBatchFor === 'remove'
+              ? t('Remove from which batch?', 'الإزالة من أي مجموعة؟')
+              : pickBatchFor === 'picking'
+                ? t('Picking list of which batch?', 'قائمة التقاط أي مجموعة؟')
+                : t('Packing list of which batch?', 'قائمة تعبئة أي مجموعة؟')
+          }
+          text={
+            pickBatchFor === 'remove'
+              ? t(
+                  'The selected orders are in several batches. They stay in the batches you do not pick.',
+                  'الطلبات المحددة موجودة في عدة مجموعات. ستبقى في المجموعات التي لا تختارها.',
+                )
+              : t('The selected orders are together in several batches.', 'الطلبات المحددة موجودة معاً في عدة مجموعات.')
+          }
+          options={pickBatchFor === 'remove' ? removeOptions : listOptions}
+          isArabic={isArabic}
+          onPick={(batchId) => runBatchAction(pickBatchFor, batchId)}
+          onClose={() => setPickBatchFor(null)}
+        />
+      ) : null}
       <OmsCreateBatchModal
         open={createBatchOpen}
         selectedIds={Array.from(selectedIds)}
-        loadedOrders={pagination.rows}
         isArabic={isArabic}
         onClose={() => setCreateBatchOpen(false)}
+        onCreated={onBatchSaved}
       />
       <OmsAddToBatchModal
         open={addToBatchOpen}
         selectedIds={Array.from(selectedIds)}
         isArabic={isArabic}
         onClose={() => setAddToBatchOpen(false)}
+        onAdded={onBatchSaved}
       />
       <OmsEditShippingFeeModal
         open={editShippingFeeOpen}

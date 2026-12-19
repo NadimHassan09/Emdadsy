@@ -1905,3 +1905,25 @@ Rules:
     at 05:45 UTC deletes older entries. Writing it never delays or fails the order request.
   - The D-148 `api_refusal` line in the server log stays as it is.
 - Approved by / date: owner, 2026-12-18 (message above).
+
+## D-150 Batches are groups in the OMS orders list, not a page (owner 2026-12-19)
+- Status: approved
+- Context: the Batches page was not easy for the owner or the warehouse. After each bulk step the same
+  orders had to be found and selected again.
+- Decision:
+  - The batch pages, the sidebar entry and the tab are removed. Old links open the orders list on that batch.
+  - A batch is only a label: an automatic ID (`BATCH-<n>`) and an optional name. Its orders can be at any
+    status, and one order's problem never holds the others.
+  - An order can be in several batches (owner's final decision, 2026-12-19; "one batch at most" was tried on
+    the local demo only and never released). Adding an order to a batch never takes it out of another one.
+    Remove from batch removes from one batch, and asks which one when there are several. No migration.
+  - Grouped by batch, an order shows under each of its batches and the pager counts rows; status cards, bulk
+    buttons and the export still count each order once (the export names all its batches in one row).
+  - The list is grouped by batch only when Group by is set to Batch (newest batch first, then the orders in
+    no batch). With None or another level the batch is a small label on the order (owner, 2026-12-19, after
+    testing: None must not group). The batch filter (ID or name) limits the list and the status cards to the batch.
+  - Bulk buttons send large selections in parts of 100, the server's limit per request.
+  - Dropped with the page: issue notes and the progress counters. Kept: one picking and one packing list PDF
+    for a whole batch.
+  - Batches stay internal: the client portal and the public API never receive or filter by them.
+- Approved by / date: owner, 2026-12-19.
