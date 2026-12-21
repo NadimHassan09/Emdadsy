@@ -1,7 +1,8 @@
 /**
- * TableFooterPagination — 1-based page footer for chunked server lists.
+ * TableFooterPagination — 1-based page footer for chunked server lists. Same look as the ds5 DataTable footer (D-155).
  */
 
+import { IconButton } from '../../ds5/components';
 import { cn } from './cn';
 
 export interface ServerPaginationLike {
@@ -30,43 +31,27 @@ export function TableFooterPagination({
   const canNext = page * pageSize < total;
 
   return (
-    <div
-      className={cn(
-        'flex items-center justify-between border-t border-border-subtle px-5 py-3 text-xs text-text-muted',
-        className,
-      )}
-    >
-      <span>
-        {isArabic ? 'عرض' : 'Showing'}{' '}
-        <span className="font-semibold text-text-body">
-          {start}-{end}
-        </span>{' '}
-        {isArabic ? 'من' : 'of'} <span className="font-semibold text-text-body">{total}</span>{' '}
-        {isArabic ? 'نتيجة' : 'results'}
-      </span>
-      <div className="flex gap-1">
-        <button
-          type="button"
+    <div className={cn('ed-table-foot', className)}>
+      <div className="ed-pager">
+        <span className="ed-num">
+          {start}–{end} {isArabic ? 'من' : 'of'} {total}
+        </span>
+        <IconButton
+          icon="chevron-left"
+          label={isArabic ? 'السابق' : 'Previous'}
+          size="sm"
+          outline
           disabled={!canPrev}
           onClick={() => onPageChange(page - 1)}
-          className={cn(
-            'rounded-md border border-border px-2.5 py-1.5 transition-colors focus-visible:outline-none focus-visible:shadow-focus',
-            canPrev ? 'text-text-body hover:bg-surface-hover' : 'cursor-not-allowed text-text-faint',
-          )}
-        >
-          {isArabic ? 'السابق' : 'Previous'}
-        </button>
-        <button
-          type="button"
+        />
+        <IconButton
+          icon="chevron-right"
+          label={isArabic ? 'التالي' : 'Next'}
+          size="sm"
+          outline
           disabled={!canNext}
           onClick={() => onPageChange(page + 1)}
-          className={cn(
-            'rounded-md border border-border px-2.5 py-1.5 transition-colors focus-visible:outline-none focus-visible:shadow-focus',
-            canNext ? 'text-text-body hover:bg-surface-hover' : 'cursor-not-allowed text-text-faint',
-          )}
-        >
-          {isArabic ? 'التالي' : 'Next'}
-        </button>
+        />
       </div>
     </div>
   );

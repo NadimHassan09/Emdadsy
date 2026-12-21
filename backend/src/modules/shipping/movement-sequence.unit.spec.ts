@@ -28,13 +28,15 @@ describe('movement sequence (owner 2026-12-11)', () => {
     expect(movementSequenceStage('generic_in_transit')).toEqual(movementSequenceStage('babel_en_route'));
     expect(movementSequenceStage('generic_out_for_delivery')).toEqual(movementSequenceStage('babel_out_for_delivery'));
     expect(movementSequenceStage('generic_delivered')).toEqual(movementSequenceStage('babel_delivered'));
-    expect(movementSequenceStage('returned_customer_refused')).toEqual(movementSequenceStage('babel_delivered'));
+    // P-010: "refused by the customer" starts the return leg, with the carrier's stop (no longer the delivered rank).
+    expect(movementSequenceStage('returned_customer_refused')).toEqual(movementSequenceStage('shipment_stopped_return'));
   });
 
   it('a journey step cannot be added twice (the screenshot: "Returned, the customer refused" twice)', () => {
     expect(checkStaffMovementEntry(['returned_customer_refused'], 'returned_customer_refused')).toEqual({
       ok: false,
-      reason: 'closed',
+      // P-010: still refused; the reason now names the step that was already added.
+      reason: 'already_used',
       blockingKey: 'returned_customer_refused',
     });
     expect(checkStaffMovementEntry(['left_main_warehouse'], 'left_main_warehouse')).toEqual({

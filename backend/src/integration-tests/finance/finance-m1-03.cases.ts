@@ -248,7 +248,7 @@ export function m103Cases(prisma: PrismaClient): Case[] {
       },
     },
     {
-      name: 'M1-03 A three staff "no answer" entries flag the order once and notify each super_admin / wh_manager once; status, COD and finance unchanged; staff see it, the client never',
+      name: 'M1-03 A three staff "no answer" entries flag the order once and notify each super_admin / wh_manager once; status, COD and finance unchanged; staff and the client see it, the client as yes / no only (P-012)',
       run: async () => {
         await withThreshold(null, async () => {
           const f = await createOrder();
@@ -283,15 +283,17 @@ export function m103Cases(prisma: PrismaClient): Case[] {
             assert.ok(row, 'the flagged order is under "With a failed attempt" for staff');
             assert.equal(row?.needsFollowUp?.failureCount, 3);
 
-            // The client portal: no flag field, no follow-up events, not under its failed-attempt filter.
+            // The client portal (P-012): the same order under the same filter with the same count, and yes / no only.
             const client = await clientPrincipal();
             const cOrder = (await clientOrders.findOne(client as never, f.orderId)) as unknown as Record<string, unknown>;
-            assert.equal('needsFollowUp' in cOrder, false, 'the client order has no follow-up field');
+            assert.equal(cOrder.needsFollowUp, true, 'the client order says yes / no, never the count or the time');
             assert.equal(JSON.stringify(cOrder).includes('follow_up'), false, 'no follow-up event in the client payload');
             const cList = (await clientOrders.list(client as never, { failedAttempt: true, limit: 200, offset: 0 } as never)) as unknown as {
-              items: Array<{ id: string }>;
+              items: Array<{ id: string; needsFollowUp?: unknown }>;
             };
-            assert.equal(cList.items.some((o) => o.id === f.orderId), false, 'the client filter is unchanged (no failed attempt)');
+            assert.equal(cList.items.find((o) => o.id === f.orderId)?.needsFollowUp, true, 'the flagged order is in the client list too');
+            const sameCompany = list.items.filter((o) => o.companyId === client.companyId).map((o) => o.id).sort();
+            assert.deepEqual(cList.items.map((o) => o.id).sort(), sameCompany, 'admin and client list the same orders');
           } finally {
             await f.cleanup();
           }

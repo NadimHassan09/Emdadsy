@@ -940,6 +940,11 @@ export function EcommerceOrdersPage(): ReactElement {
                                 {t('Incomplete Order')}
                               </StatusBadge>
                             ) : null}
+                            {row.needsFollowUp ? (
+                              <StatusBadge status="failed delivery" isArabic={isArabic}>
+                                <span data-testid="needs-follow-up">{isArabic ? 'يحتاج متابعة' : 'Needs follow-up'}</span>
+                              </StatusBadge>
+                            ) : null}
                             {row.partiallyDelivered ? (
                               <StatusBadge status="pending" isArabic={isArabic}>
                                 {isArabic ? 'سُلّم جزئياً' : 'Partially delivered'}

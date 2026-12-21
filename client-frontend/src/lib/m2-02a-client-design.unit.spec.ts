@@ -27,10 +27,8 @@ describe('T1 — the portal does not force Inter or tracking on Arabic', () => {
     expect(css()).not.toMatch(/font-family:\s*'Inter',\s*system-ui/);
   });
 
-  it('negative letter-spacing only applies to left-to-right text', () => {
-    const rules = [...css().matchAll(/([^{}]+)\{[^}]*letter-spacing:\s*-[^;]+;[^}]*\}/g)].map((m) => m[1].trim());
-    expect(rules.length).toBeGreaterThan(0);
-    for (const selector of rules) expect(selector).toMatch(/:not\(\[dir='rtl'\]\)/);
+  it('no text is tracked at all: the admin portal does not track it either (D-155)', () => {
+    expect(css()).not.toMatch(/letter-spacing/);
   });
 });
 

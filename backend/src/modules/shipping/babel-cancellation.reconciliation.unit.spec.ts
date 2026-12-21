@@ -259,6 +259,7 @@ describe('Babel cancellation reconciliation', () => {
     prismaMock.carrierShipment.findFirst.mockResolvedValueOnce(
       shipmentWithOms({ omsStatus: 'out_for_delivery', outboundStatus: 'out_for_delivery' }),
     );
+    autoReturnMock.processCarrierReturnEvent.mockResolvedValueOnce({ success: true, returnId: 'ret-8', stage: 'return_created' });
     const ofd = await service.processTrackingEvent({
       providerCode: 'BABEL_EXPRESS',
       awb: '260303707929',
@@ -267,10 +268,13 @@ describe('Babel cancellation reconciliation', () => {
       rawPayload: { type: 'Cancelled', stage: 'ofd' },
     });
     // Milestone 6 changed this on purpose (FIN-0201, D-016, D-055): a carrier cancel after handover
-    // used to set the order to failed delivery; now it is ambiguous, flagged for staff, and the
-    // order is not changed at all.
-    expect(ofd.action).toBe('carrier_event_ambiguous_flagged');
-    expect(prismaMock.omsOrder.update).not.toHaveBeenCalled();
+    // used to set the order to failed delivery, then became a staff decision. P-010 (client 2026-12-20):
+    // Babel's stop ("تم ايقاف الشحنة") while out for delivery starts the return; the order is never
+    // cancelled and never rolled back to processing.
+    expect(ofd.action).toBe('carrier_return_return_created');
+    expect(autoReturnMock.processCarrierReturnEvent).toHaveBeenCalledWith(
+      expect.objectContaining({ stage: 'return_created' }),
+    );
     expect(prismaMock.omsOrder.update).not.toHaveBeenCalledWith(
       expect.objectContaining({
         data: expect.objectContaining({ status: 'processing' }),

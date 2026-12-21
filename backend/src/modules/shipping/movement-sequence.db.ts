@@ -2,7 +2,8 @@ import { Prisma } from '@prisma/client';
 
 import { InvalidStateException } from '../../common/errors/domain-exceptions';
 import { REMOVED_MOVEMENT_ROW_STATUS } from './movement-entries';
-import { isNotAppliedRowStatus } from './movement-events';
+import { isNotAppliedRowStatus, stoppedReturnLabels } from './movement-events';
+import { cancelKeepsItsLabel } from './carrier-event-classification';
 import { labelForStoredRow, resolveArrivalLabels, type MovementLabel } from './movement-labels';
 import { checkStaffMovementEntry, journeyAcceptance, type MovementSequenceCheck } from './movement-sequence';
 import { ACTIVE_CARRIER_SHIPMENT_WHERE } from './shipping-lifecycle.util';
@@ -59,6 +60,9 @@ export async function loadCurrentJourneyLabels(
       eventDescription: true,
       isCarrierEvent: true,
       status: true,
+      // P-010: a lost/damaged or unconfirmed carrier cancel is not a stopped return.
+      notes: true,
+      classificationReason: true,
     },
   });
   // A carrier event that was stored but not applied (switch off, order cancelled, superseded) is not
@@ -68,7 +72,19 @@ export async function loadCurrentJourneyLabels(
   const at = (r: { eventTimestamp?: Date | null; createdAt?: Date | null }) =>
     (r.eventTimestamp ?? r.createdAt ?? new Date(0)).getTime();
   const ordered = (rows ?? []).filter((row) => !isNotAppliedRowStatus(row.status)).sort((a, b) => at(a) - at(b));
-  const labels = resolveArrivalLabels(ordered.map((row) => labelForStoredRow(row)));
+  // P-010: the same names as the timeline (a carrier cancel after the parcel left us is a stopped return).
+  const labels = resolveArrivalLabels(
+    stoppedReturnLabels(
+      ordered.map((row) => labelForStoredRow(row)),
+      ordered.map((row) => row.isCarrierEvent !== false),
+      ordered.map((row) =>
+        cancelKeepsItsLabel({
+          text: [row.eventDescription, row.originalCarrierStatus, row.notes].filter(Boolean).join(' '),
+          classificationReason: row.classificationReason,
+        }),
+      ),
+    ),
+  );
   // D-141: a carrier event against the journey rules does not count (the timeline hides it too).
   const ok = journeyAcceptance(labels.map((l, i) => ({ key: l.key, carrier: ordered[i].isCarrierEvent !== false })));
   return labels.filter((_, i) => ok[i]);
@@ -82,7 +98,7 @@ function refusalMessage(check: Exclude<MovementSequenceCheck, { ok: true }>, can
   if (check.reason === 'already_used') {
     return `"${candidate}" is already in the shipment movement. This step can be added once.`;
   }
-  return `"${candidate}" cannot be added after "${blocking}": it is an earlier step of the journey.`;
+  return `"${candidate}" cannot be added after "${blocking}": it is not a later step of the journey.`;
 }
 
 /** Refuses (409) a staff entry that would repeat a journey step, go back, or follow a closing step. */

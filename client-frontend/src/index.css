@@ -1,11 +1,12 @@
 @import '../../shared/design-system-next/globals.css';
 
 @import './styles/arabic-font.css';
+@import './styles/admin-match.css' screen;
 
 /*
- * One font stack for both languages: Inter for Latin text and digits, then the Arabic face for
- * Arabic letters (an Arabic name on an English page renders properly too). Overrides the shared
- * tokens so `body`, `[lang='ar']` and Tailwind `font-sans` all resolve to it.
+ * One font stack for both languages, the same as frontend/src/styles.css: Inter when the device has it, the
+ * Arabic face for Arabic letters, then the device's own font. D-155: no web font is downloaded (the admin never
+ * did; the client portal waited for Google's Inter before its first paint and looked different from the admin).
  */
 :root {
   --font-sans: 'Inter', 'EMDAD Arabic', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto,
@@ -14,10 +15,6 @@
     sans-serif;
 }
 
-/* Inter reads best slightly tightened; Arabic letters must never be tracked (it breaks joining). */
-html:not([dir='rtl']) #client-portal-root {
-  letter-spacing: -0.011em;
-}
 #client-portal-root ::-webkit-scrollbar {
   width: 5px;
   height: 5px;

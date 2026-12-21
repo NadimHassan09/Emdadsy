@@ -27,6 +27,7 @@ import {
 } from './shipping-provider.interface';
 import { ShippingProviderRegistry } from './shipping-provider.registry';
 import { ShippingAutoReturnService } from './shipping-auto-return.service';
+import { polledReturnStep, RETURN_DECISION_EVENT_TYPES, type PolledReturnStage } from './polled-return-step';
 import {
   courierIdFromServiceId,
   extractSilaApiLookupKeys,
@@ -62,6 +63,7 @@ import {
 import { BABEL_EXPRESS_CODE, SILA_SY_CODE } from './shipping.constants';
 import { applyCarrierCostEvent, catchUpShipmentQuotes } from './carrier-cost.store';
 import {
+  CANCEL_STARTS_RETURN_FROM,
   CarrierEventClassification,
   CLASSIFICATION_REASON_TEXT,
   CarrierEventClassificationReason,
@@ -73,6 +75,7 @@ import {
   MOVEMENT_ROW_SELECT,
   ROW_STATUS_CARRIER_DISABLED,
   ROW_STATUS_STORE_ONLY,
+  confirmPolledReturnSteps,
   labelLiveEvents,
   mergeStoredRows,
   type MovementRow,
@@ -246,13 +249,32 @@ export class ShippingTrackingService implements OnApplicationBootstrap {
 
     // M1-01b (D-127.1/.2): a poll / catch-up event is stored once; the same poll answer is not stored again.
     const isPollEvent = event.sourceType === 'poll' || event.costSource === 'poll';
+    // P-010 / D-152: a polled Babel / Joud return step may start the return. Its repeats are decided below, when
+    // the order is known: an answer that was only stored so far may still have to be applied.
+    const polledStep = polledReturnStep(event);
+    let repeatedPoll: string | null = null;
     if (
       existingEvent &&
       (existingEvent.status === 'processed' ||
-        (isPollEvent && existingEvent.status === ROW_STATUS_STORE_ONLY))
+        (isPollEvent && !polledStep && existingEvent.status === ROW_STATUS_STORE_ONLY))
     ) {
       this.logger.log(`Skipping duplicate tracking event for awb=${event.awb}, type=${event.eventType}`);
       return { success: true, action: 'skipped_duplicate' };
+    }
+    if (polledStep) {
+      if (existingEvent) repeatedPoll = 'skipped_duplicate';
+      const applied = await this.prisma.carrierShipmentEvent.findFirst({
+        where: {
+          providerCode: event.providerCode,
+          awb: trimmedAwb,
+          sourceType: 'poll',
+          status: 'processed',
+          eventDescription: (event.eventDescription || event.notes) ?? null,
+          ...(event.timestamp ? { eventTimestamp: event.timestamp } : {}),
+        },
+        select: { id: true },
+      });
+      if (applied) return { success: true, action: 'skipped_duplicate' };
     }
 
     // Owner report 2026-12-07: a Babel poll carries the courier's live position, so its payload hash is
@@ -272,7 +294,8 @@ export class ShippingTrackingService implements OnApplicationBootstrap {
         (lastEntry.eventDescription ?? null) === ((event.eventDescription || event.notes) ?? null) &&
         (lastEntry.locationText ?? null) === (event.locationText || null)
       ) {
-        return { success: true, action: 'skipped_same_as_last_entry' };
+        if (!polledStep) return { success: true, action: 'skipped_same_as_last_entry' };
+        repeatedPoll = 'skipped_same_as_last_entry';
       }
     }
 
@@ -365,6 +388,19 @@ export class ShippingTrackingService implements OnApplicationBootstrap {
       this.logger.warn(`Shipment ${carrierShipment.id} is not linked to an OMS order.`);
     }
 
+    const appliedPollStage = polledStep
+      ? await this.polledReturnStageToApply(event, polledStep, omsOrder, carrierShipment)
+      : null;
+    if (repeatedPoll && !appliedPollStage) return { success: true, action: repeatedPoll };
+    if (appliedPollStage) {
+      event = {
+        ...event,
+        normalizedStatus: appliedPollStage,
+        carrierReturnStage: appliedPollStage,
+        returnReason: event.returnReason || event.eventDescription || event.notes,
+      };
+    }
+
     if (carrierShipment && !shouldApplyTrackingToOrder(carrierShipment)) {
       const storedExternalEventId = event.deliveryId
         ? `sila-delivery:${event.deliveryId}`
@@ -406,11 +442,24 @@ export class ShippingTrackingService implements OnApplicationBootstrap {
       rawStatus: event.originalCarrierStatus || event.eventType,
       normalizedStatus: event.normalizedStatus,
       dispatched: !preOfd,
+      orderStatus: omsOrder?.status ?? null,
+      eventText: [event.eventDescription, event.notes, event.returnReason].filter(Boolean).join(' ') || null,
       lastCarrierStatus: carrierShipment?.originalCarrierStatus ?? null,
       silaPendingCancel,
       lookupNotFound,
       deletedByUs: isDeletedByUsMeta(carrierShipment?.rawResultMeta),
     });
+    // P-010 (client 2026-12-20): a carrier cancel after the parcel left our warehouse starts the return
+    // ("a sub-status of the return, never a cancelled order"). The stored row keeps the carrier's own
+    // "cancelled" code; its label is "تم إيقاف الشحنة وتحديدها كمرتجع" (movement-labels.ts).
+    if (classificationReason === 'cancel_after_handover_return') {
+      event = {
+        ...event,
+        normalizedStatus: 'return_created',
+        carrierReturnStage: 'return_created',
+        returnReason: event.returnReason || event.notes || 'The carrier stopped the shipment after it left our warehouse.',
+      };
+    }
     const recordOnly = (params: {
       status: string;
       actionTaken: string;
@@ -481,12 +530,31 @@ export class ShippingTrackingService implements OnApplicationBootstrap {
     // M1-01b (D-127.1/.2): NO polling changes anything. A poll / catch-up event (Delivery Joud has no
     // webhook; Sila's twice-daily sync; the manual refresh button) is stored for staff and never applied:
     // no status, outbound, COD or return change, no carrier cost, no notification.
-    if (isPollEvent) {
+    // D-152 (owner 2026-12-21), the one exception: a return step of Babel or Joud (polled-return-step.ts).
+    if (isPollEvent && !appliedPollStage) {
       return recordOnly({
         status: ROW_STATUS_STORE_ONLY,
         actionTaken: 'poll_stored_only',
         flag: false,
         message: 'Polled events are stored in the movement log only; they never change the order.',
+      });
+    }
+
+    // D-152: Babel stopped this parcel and now sends it on under a new waybill (5 of 826 stops), so the return
+    // the order waits for will not come. Staff decide; nothing changes automatically.
+    if (
+      omsOrder?.status === OmsOrderStatus.return_pending_receipt &&
+      event.providerCode === BABEL_EXPRESS_CODE &&
+      event.eventType === 'CreatedFollowupShipment' &&
+      event.normalizedStatus === 'unknown'
+    ) {
+      const newAwb = String((rawPayload as { details?: { newAwb?: unknown } })?.details?.newAwb ?? '').trim();
+      return recordOnly({
+        status: 'processed',
+        actionTaken: 'continues_under_new_waybill_flagged',
+        flag: true,
+        flagTitle: 'The parcel continues under a new waybill',
+        message: `The carrier sends this parcel on under ${newAwb ? `waybill ${newAwb}` : 'a new waybill'}, but the order is waiting for a return. Check it with the carrier. Nothing was changed.`,
       });
     }
 
@@ -774,14 +842,18 @@ export class ShippingTrackingService implements OnApplicationBootstrap {
       await this.prisma.carrierShipment.update({
         where: { id: carrierShipment.id },
         data: {
-          lastTrackingStatus: event.normalizedStatus,
+          // P-010: a carrier cancel on a parcel already coming back must not turn the return's
+          // tracking status into "cancelled"; the raw carrier status is still kept below.
+          ...(classificationReason === 'cancel_after_return_started'
+            ? {}
+            : { lastTrackingStatus: event.normalizedStatus }),
           originalCarrierStatus: event.originalCarrierStatus || event.eventType,
           originalCarrierDescription: event.eventDescription || event.notes || null,
           lastTrackingAt: new Date(),
         },
       });
-      // A catch-up replays a poll payload, not a webhook payload: no carrier cost is read from it.
-      if (!context) await this.applyVerifiedCarrierCost(carrierShipment, event);
+      // A poll or a catch-up (which replays a poll payload) is not a webhook payload: no carrier cost is read from it.
+      if (!context && !isPollEvent) await this.applyVerifiedCarrierCost(carrierShipment, event);
     }
 
     // 7. Audit log in OMS Order Events
@@ -823,6 +895,59 @@ export class ShippingTrackingService implements OnApplicationBootstrap {
       action: actionTaken,
       orderId: omsOrder?.id,
     };
+  }
+
+  /**
+   * P-010 / D-152: may this polled return step change the order? Only while the parcel is out with the carrier
+   * (or, for the hand-back, while its return is waiting), and never when staff, or a later carrier webhook,
+   * already decided after it. Otherwise the poll is stored only, as before.
+   */
+  private async polledReturnStageToApply(
+    event: NormalizedTrackingEvent,
+    step: PolledReturnStage,
+    omsOrder: { id: string; status: string; carrierUpdatesDisabledAt?: Date | null } | null,
+    carrierShipment: { id: string; status?: string | null; supersededAt?: Date | string | null } | null,
+  ): Promise<PolledReturnStage | null> {
+    if (!omsOrder || !carrierShipment || !shouldApplyTrackingToOrder(carrierShipment)) return null;
+    if (omsOrder.carrierUpdatesDisabledAt) return null;
+
+    if (omsOrder.status === OmsOrderStatus.return_pending_receipt) {
+      if (step !== 'returned_to_sender') return null;
+      const waiting = await this.prisma.omsReturn.findFirst({
+        where: { omsOrderId: omsOrder.id, status: { in: ['requested', 'approved'] } },
+        orderBy: { createdAt: 'desc' },
+        select: { carrierReturnStage: true },
+      });
+      if (!waiting || waiting.carrierReturnStage === 'returned_to_sender') return null;
+    } else if (!CANCEL_STARTS_RETURN_FROM.has(omsOrder.status)) {
+      return null;
+    }
+    if (await this.isCarrierWebhookDisabled(event.providerCode)) return null;
+
+    // An answer without its own time cannot prove it is newer, so any earlier staff decision stands.
+    const decided = await this.prisma.omsOrderEvent.findFirst({
+      where: {
+        omsOrderId: omsOrder.id,
+        eventType: { in: [...RETURN_DECISION_EVENT_TYPES] },
+        ...(event.timestamp ? { createdAt: { gt: event.timestamp } } : {}),
+      },
+      select: { id: true },
+    });
+    if (decided) return null;
+    if (event.timestamp) {
+      const later = await this.prisma.carrierShipmentEvent.findFirst({
+        where: {
+          carrierShipmentId: carrierShipment.id,
+          sourceType: 'webhook',
+          status: 'processed',
+          normalizedStatus: { in: ['out_for_delivery', 'delivered'] },
+          eventTimestamp: { gt: event.timestamp },
+        },
+        select: { id: true },
+      });
+      if (later) return null;
+    }
+    return step;
   }
 
   /**
@@ -980,6 +1105,61 @@ export class ShippingTrackingService implements OnApplicationBootstrap {
   }
 
   /**
+   * D-154: the newest movement card a client may see of each order of a list page, from the stored rows only (no
+   * carrier call): the same rows, names and order rules as the order page, so the two never disagree. Two queries
+   * for the whole page. `orders` must already be limited to what the user may see.
+   */
+  async latestStoredMovementFor(
+    orders: ReadonlyArray<{ id: string; status: string; outboundOrderId?: string | null }>,
+  ): Promise<Map<string, UnifiedShipmentMovementEvent>> {
+    const latest = new Map<string, UnifiedShipmentMovementEvent>();
+    if (orders.length === 0) return latest;
+    const outboundIds = orders.map((o) => o.outboundOrderId).filter((v): v is string => Boolean(v));
+    const shipments = outboundIds.length
+      ? await this.prisma.carrierShipment.findMany({
+          where: { outboundOrderId: { in: outboundIds } },
+          orderBy: { createdAt: 'desc' },
+          select: { id: true, outboundOrderId: true, status: true, supersededAt: true },
+        })
+      : [];
+    // The current shipment, as on the order page: the newest active one, else the newest.
+    const shipmentOf = new Map<string, string>();
+    for (const o of orders) {
+      const own = o.outboundOrderId ? shipments.filter((s) => s.outboundOrderId === o.outboundOrderId) : [];
+      const current = own.find((s) => isActiveCarrierShipment(s)) ?? own[0];
+      if (current) shipmentOf.set(o.id, current.id);
+    }
+    const shipmentIds = [...shipmentOf.values()];
+    const rows = await this.prisma.carrierShipmentEvent.findMany({
+      where: {
+        status: { notIn: ['unmatched_awb', 'ignored_superseded', REMOVED_MOVEMENT_ROW_STATUS] },
+        OR: [
+          { omsOrderId: { in: orders.map((o) => o.id) } },
+          ...(shipmentIds.length ? [{ carrierShipmentId: { in: shipmentIds } }] : []),
+        ],
+      },
+      orderBy: { createdAt: 'desc' },
+      select: { ...MOVEMENT_ROW_SELECT, omsOrderId: true, carrierShipmentId: true },
+    });
+    const byOrder = new Map<string, typeof rows>();
+    const orderOfShipment = new Map([...shipmentOf].map(([orderId, shipmentId]) => [shipmentId, orderId]));
+    for (const row of rows) {
+      // A row of the current shipment, or a row of the order that belongs to no shipment (a staff entry).
+      const orderId = row.carrierShipmentId ? orderOfShipment.get(row.carrierShipmentId) : row.omsOrderId;
+      if (!orderId) continue;
+      const list = byOrder.get(orderId);
+      if (list) list.push(row);
+      else byOrder.set(orderId, [row]);
+    }
+    for (const o of orders) {
+      const events = confirmPolledReturnSteps(mergeStoredRows([], (byOrder.get(o.id) ?? []).slice(0, 100) as MovementRow[]), o.status);
+      const top = events.find((e) => e.recordedOnly !== true);
+      if (top) latest.set(o.id, top);
+    }
+    return latest;
+  }
+
+  /**
    * M1-01b (D-127): the order's movement log = the carrier timeline (live, or empty) + every stored row
    * of the order: staff entries (also for manual own-driver shipping, which has no carrier shipment),
    * store-only catch-up events and events received while a switch was off. Safe to call on a result
@@ -1113,7 +1293,8 @@ export class ShippingTrackingService implements OnApplicationBootstrap {
 
   /**
    * Polls live tracking status for an active shipment by AWB and STORES it in the movement log.
-   * M1-01b (D-127.1): polling never changes an order; only an enabled webhook or staff do.
+   * M1-01b (D-127.1): polling never changes an order; only an enabled webhook or staff do. The one exception
+   * is a Babel / Joud return step (P-010, D-152).
    */
   async syncShipmentByAwb(
     awb: string,
@@ -1168,7 +1349,7 @@ export class ShippingTrackingService implements OnApplicationBootstrap {
       return { success: false, message: 'No new tracking information returned by provider.' };
     }
     trackingEvent.costSource = 'poll';
-    // M1-01b (D-127.1): a poll is store-only. processTrackingEvent stores it and never applies it.
+    // M1-01b (D-127.1): a poll is store-only (D-152: except a Babel / Joud return step).
     trackingEvent.sourceType = 'poll';
 
     const result = await this.processTrackingEvent(trackingEvent);

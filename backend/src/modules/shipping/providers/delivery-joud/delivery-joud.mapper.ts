@@ -5,6 +5,7 @@ import type {
 } from '../../shipping-provider.interface';
 import { normalizeArabicCompare } from '../../../../common/utils/arabic-text-normalize';
 import { DELIVERY_JOUD_CODE } from './delivery-joud.constants';
+import { joudStatusFromCode } from './delivery-joud.statuses';
 import type { JoudArea, JoudCreateOrderParams, JoudOrder } from './delivery-joud.types';
 
 export function parseJoudAreaFromServiceId(serviceId?: string | null): string | null {
@@ -174,12 +175,16 @@ export function mapJoudOrderToResult(order: JoudOrder | null | undefined): Shipp
 }
 
 export function mapJoudStatusToNormalized(status?: string | null): NormalizedTrackingStatus {
+  const known = joudStatusFromCode(status);
+  if (known) return known;
+  // Free text (the platform lets each company rename its statuses): a return or a trip to the customer is
+  // read before "delivered", so neither can be taken for a delivery.
   const s = normalizeArabicCompare(status || '');
   if (!s) return 'unknown';
   if (/cancel|ملغ|الغاء|إلغاء/.test(s)) return 'cancelled';
-  if (/deliver|تم التسليم|مسلّم|مسلم/.test(s) && !/fail|فشل|attempt/.test(s)) return 'delivered';
-  if (/out.?for|مع المندوب|للتوصيل/.test(s)) return 'out_for_delivery';
   if (/return|مرتجع|راجع/.test(s)) return 'returning_to_sender';
+  if (/out.?for|مع المندوب|للتوصيل/.test(s)) return 'out_for_delivery';
+  if (/deliver|تم التسليم|مسلّم|مسلم/.test(s) && !/fail|فشل|attempt|undeliver/.test(s)) return 'delivered';
   if (/fail|رفض|تعذر|failed/.test(s)) return 'delivery_failed';
   if (/transit|ship|قيد|شحن|collected|pickup|استلام/.test(s)) return 'in_transit';
   return 'unknown';

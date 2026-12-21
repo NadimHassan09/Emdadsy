@@ -51,7 +51,16 @@ describe('M1-01 C2 client status nav sub-filter', () => {
     expect(off).toMatch(/With a failed attempt<span[^>]*>4<\/span>/);
     expect(off).toMatch(/All out for delivery<span[^>]*>9<\/span>/);
     const on = html({ failedAttempt: true });
-    expect(on).toMatch(/aria-pressed="true"[^>]*>With a failed attempt/);
+    expect(on).toMatch(/aria-pressed="true"[^>]*>(?:(?!<\/button>).)*With a failed attempt/);
+  });
+
+  it('P-012 the failed-attempt pill is the admin\'s own: a red icon and the danger tone; the other pill has neither', () => {
+    const pill = (markup: string, name: string) => markup.match(/<button(?:(?!<\/button>).)*<\/button>/g)!.find((b) => b.includes(name))!;
+    for (const markup of [html(), html({ failedAttempt: true })]) {
+      expect(pill(markup, 'With a failed attempt')).toMatch(/class="ed-tab" data-tone="danger"/);
+      expect(pill(markup, 'With a failed attempt')).toContain('<svg');
+      expect(pill(markup, 'All out for delivery')).not.toMatch(/data-tone|<svg/);
+    }
   });
 
   it('M1-01 Arabic labels', () => {

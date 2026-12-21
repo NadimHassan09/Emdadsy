@@ -207,7 +207,8 @@ describe('M1-06 money fields removed from responses (D-136 d)', () => {
     expect(await run('viewer')).toBe(order);
     for (const r of ['oms_readonly', 'wms_readonly', 'inventory_controller']) {
       const out = (await run(r)) as Record<string, unknown>;
-      expect('codAmount' in out).toBe(false);
+      // P-011 (client 2026-12-20): OMS read-only keeps the COD amount only; the two other roles still lose it.
+      expect('codAmount' in out).toBe(r === 'oms_readonly');
       expect(out.orderNumber).toBe('OMS-1');
     }
   });

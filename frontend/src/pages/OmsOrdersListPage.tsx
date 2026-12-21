@@ -53,7 +53,7 @@ import { OmsSingleShippingModal } from '../components/oms/OmsSingleShippingModal
 import { BulkActionResultModal } from '../components/oms/BulkActionResultModal';
 import { BulkShippingProcessingModal } from '../components/shipping/BulkShippingProcessingModal';
 import { OmsEditShippingFeeModal } from '../components/oms/OmsEditShippingFeeModal';
-import { canSeeMoney, isFixedReadOnlyRole, isViewerRole } from '../lib/rbac';
+import { canSeeCodAmount, isFixedReadOnlyRole, isViewerRole } from '../lib/rbac';
 import { useAuth } from '../auth/AuthContext';
 import { ConfirmModal } from '../components/ConfirmModal';
 import { OmsOrdersStatusNav } from '../components/oms/OmsOrdersStatusNav';
@@ -460,8 +460,8 @@ export function OmsOrdersListPage() {
   // ─── Bulk state ─────────────────────────────────────────────────────────────
   const { user } = useAuth();
   const isViewer = isViewerRole(user?.role);
-  // M1-06 (D-136 d): no Total column for the roles whose API carries no money.
-  const showMoney = canSeeMoney(user?.role);
+  // M1-06 (D-136 d) + P-011 (2026-12-21): COD column shows for money-visible roles and oms_readonly.
+  const showCodColumn = canSeeCodAmount(user?.role);
   const isFixedReadOnly = isFixedReadOnlyRole(user?.role);
   const canEditShippingFee =
     !user ||
@@ -1429,7 +1429,7 @@ export function OmsOrdersListPage() {
         />
       ),
     },
-    ...(showMoney
+    ...(showCodColumn
       ? [
           // Owner 2026-12-12: COD as its own column (no summed total). Client 2026-12-19: the two fee columns (the
           // carrier's fee and ours) are removed from this list only; the fees themselves are unchanged.
@@ -1522,7 +1522,10 @@ export function OmsOrdersListPage() {
         const when = ev.at ? new Date(ev.at).toLocaleString() : '';
         return (
           <span className="ed-cell-stack" title={`${ev.text}${ev.location ? ` · ${ev.location}` : ''}${when ? ` · ${when}` : ''}`}>
-            <span className="ed-truncate">{ev.text}</span>
+            {/* P-010: a return step in our words; the carrier's own text stays in the tooltip. */}
+            <span className="ed-truncate" data-testid="last-carrier-status">
+              {ev.returnStep ? (isArabic ? ev.returnStep.ar : ev.returnStep.en) : ev.text}
+            </span>
             {ev.at ? <span className="ed-cell-sub ed-num">{relativeTime(ev.at, isArabic)}</span> : null}
           </span>
         );

@@ -35,6 +35,7 @@ export function StatusBadge({
   const meta = statusMeta[key] ?? statusMeta.draft;
   return (
     <span
+      data-ui="status-badge"
       className={cn(
         'inline-flex w-fit items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-semibold',
         meta.bg,

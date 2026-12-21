@@ -45,7 +45,7 @@ export function ClientSettlementsPage(): ReactElement {
   );
 
   return (
-    <div className="space-y-5 animate-enter" dir={isArabic ? 'rtl' : 'ltr'}>
+    <div className="ds5-text space-y-5 animate-enter" dir={isArabic ? 'rtl' : 'ltr'}>
       <ListPageHeader icon="fa-scale-balanced" title={t('Settlements', 'التسويات')} />
 
       <Alert variant="info">
@@ -145,7 +145,7 @@ export function ClientSettlementDetailPage({ print = false }: { print?: boolean 
 
   if (q.isLoading) {
     return (
-      <div className="space-y-5 animate-enter" dir={dir} role="status" aria-label={t('Loading…', 'جارٍ التحميل…')}>
+      <div className="ds5-text space-y-5 animate-enter" dir={dir} role="status" aria-label={t('Loading…', 'جارٍ التحميل…')}>
         <Skeleton height={28} width="40%" />
         <Skeleton height={140} />
         <Skeleton height={220} />
@@ -154,7 +154,7 @@ export function ClientSettlementDetailPage({ print = false }: { print?: boolean 
   }
   if (!s) {
     return (
-      <div className="space-y-5 animate-enter" dir={dir}>
+      <div className="ds5-text space-y-5 animate-enter" dir={dir}>
         <Alert variant="error" title={t('Settlement not found.', 'التسوية غير موجودة.')} />
       </div>
     );
@@ -163,7 +163,7 @@ export function ClientSettlementDetailPage({ print = false }: { print?: boolean 
   const statusLabel = t(CLIENT_SETTLEMENT_STATUS_LABEL[s.status].en, CLIENT_SETTLEMENT_STATUS_LABEL[s.status].ar);
 
   return (
-    <div className="space-y-5 animate-enter" dir={dir}>
+    <div className="ds5-text space-y-5 animate-enter" dir={dir}>
       <Link
         to="/settlements"
         className="inline-flex items-center gap-1.5 text-sm font-medium text-text-muted no-underline transition-colors hover:text-text-strong print:hidden"

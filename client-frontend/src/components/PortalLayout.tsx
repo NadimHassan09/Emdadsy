@@ -504,9 +504,12 @@ export function PortalLayout(): ReactElement {
         <>
           <BillingRestrictionBanner />
           <ClientRoleAccessBanner />
-          <Suspense fallback={<PageLoadFallback />}>
-            <Outlet />
-          </Suspense>
+          {/* D-155: the design system's base text, as every admin page has (ds5 <Page>). */}
+          <div className="ed-scope">
+            <Suspense fallback={<PageLoadFallback />}>
+              <Outlet />
+            </Suspense>
+          </div>
         </>
       </Shell>
 

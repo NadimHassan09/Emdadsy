@@ -314,7 +314,7 @@ export function BillingPage(): ReactElement {
   const salesCopyText = SALES_EMAIL;
 
   return (
-    <div className="space-y-5 animate-enter">
+    <div className="ds5-text space-y-5 animate-enter">
       <div className="flex items-center gap-3">
         <div>
           <h1 className="ed-page-title">{t('Billing')}</h1>

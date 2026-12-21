@@ -80,6 +80,10 @@ function stripClientCarrierCosts<T extends Record<string, unknown>>(order: T): T
 }
 
 
+/** D-154: never a word about a carrier. The portal shows them in its own language (client-movement-label.ts). */
+export const CLIENT_NO_MOVEMENT_TEXT = 'لا توجد بيانات لحركة الشحنة حالياً.';
+export const CLIENT_MOVEMENT_ERROR_TEXT = 'تعذر جلب حركة الشحنة حالياً.';
+
 type MovementEventInput = {
   title?: string | null;
   notes?: string | null;
@@ -87,40 +91,30 @@ type MovementEventInput = {
   labelAr?: string;
   labelEn?: string;
   recordedOnly?: boolean;
+  /** P-010: internal naming hint; never sent to the client. */
+  cancelKeepsLabel?: boolean;
+  /** D-152: internal; never sent to the client. */
+  polledOnly?: boolean;
   [key: string]: unknown;
 };
 
-/**
- * One event for a client. An event with an EMDAD label (every event the API builds) is reduced to the
- * label. An event without one (an old or foreign payload) falls back to the shared carrier-name scrubber.
- */
+/** One event for a client: our label, our reason and a comment staff shared. Never the carrier's words. */
 function clientMovementEvent(event: MovementEventInput): MovementEventInput {
-  if (event.labelAr) {
-    const out = toClientMovementEvent(event as never) as unknown as MovementEventInput;
-    // D-145: a shared staff comment never carries a carrier name, a phone number or an email.
-    const comment = typeof out.comment === 'string' ? scrubCarrierNames(stripPersonalData(out.comment)) : null;
-    return { ...out, comment: comment?.trim() || null };
-  }
-  return {
-    ...event,
-    title: scrubCarrierNames(event.title) ?? (null as unknown as string),
-    originalDescription: null,
-    code: null,
-    location: null,
-    // A staff entry keeps its comment internal (D-127.5).
-    notes: event.source === 'emdad' ? null : scrubCarrierNames(event.notes),
-    // Owner 2026-12-11: staff-only edit hints.
-    removable: undefined,
-    entryId: undefined,
-  };
+  const out = toClientMovementEvent(event as never) as unknown as MovementEventInput;
+  // D-145: a shared staff comment never carries a carrier name, a phone number or an email.
+  const comment = typeof out.comment === 'string' ? scrubCarrierNames(stripPersonalData(out.comment)) : null;
+  return { ...out, comment: comment?.trim() || null };
 }
 
 /**
- * M2-02a: one row of the client Orders table. Adds the cleaned latest movement (computed before
+ * M2-02a: one row of the client Orders table. Adds the latest movement (computed before
  * the carrier event is stripped) and hides tracking numbers, as the client detail page does.
  */
-function clientListItem(item: Record<string, unknown>): Record<string, unknown> {
-  const latestMovement = clientLatestMovement(item as Parameters<typeof clientLatestMovement>[0]);
+function clientListItem(
+  item: Record<string, unknown>,
+  latest: Parameters<typeof clientLatestMovement>[1],
+): Record<string, unknown> {
+  const latestMovement = clientLatestMovement(item as Parameters<typeof clientLatestMovement>[0], latest);
   const next = stripClientCarrierCosts(item) as Record<string, unknown>;
   next.latestMovement = latestMovement;
   next.trackingNumber = null;
@@ -168,9 +162,18 @@ export class ClientOmsOrdersService {
       companyId: client.companyId,
     };
     const result = await this.omsOrders.list(user, scoped);
+    // P-012: why an order is under "With a failed attempt". Yes / no only: never the count, the time or who.
+    const [flags, latest] = await Promise.all([
+      this.omsOrders.followUpFlagsFor(result.items.map((o) => o.id)),
+      // D-154: the newest card of each order page, never the carrier's own text.
+      this.omsOrders.latestStoredMovementFor(result.items),
+    ]);
     return {
       ...result,
-      items: result.items.map((item) => clientListItem(item as Record<string, unknown>)),
+      items: result.items.map((item) => ({
+        ...clientListItem(item as Record<string, unknown>, latest.get(item.id)),
+        needsFollowUp: flags.has(item.id),
+      })),
     };
   }
 
@@ -538,8 +541,11 @@ export class ClientOmsOrdersService {
   async findOne(client: ClientPrincipal, id: string) {
     const user = clientAuthPrincipal(client);
     const order = await this.omsOrders.findById(id, user);
+    const flags = await this.omsOrders.followUpFlagsFor([order.id]);
     return stripClientCarrierCosts({
       ...order,
+      // P-012: yes / no only (see list()).
+      needsFollowUp: flags.has(order.id),
       // M1-01b (D-127.5): the event list carries labels only (no staff comment, no carrier payload).
       timeline: clientTimelineEvents(order.timeline),
       trackingNumber: null,
@@ -565,45 +571,35 @@ export class ClientOmsOrdersService {
   async getShippingMovement(client: ClientPrincipal, id: string) {
     const user = clientAuthPrincipal(client);
     const result = await this.omsOrders.getShippingMovement(id, user);
-    const {
-      providerName: _providerName,
-      providerCode: _providerCode,
-      canAddEntry: _canAddEntry,
-      staffLabels: _staffLabels,
-      ...rest
-    } = result as {
-      providerName?: string | null;
-      providerCode?: string | null;
-      canAddEntry?: boolean;
-      staffLabels?: unknown;
-      awb?: string | null;
+    const rest = result as {
       isDelivered?: boolean;
-      statusLabel?: string;
       statusColor?: string;
       events?: Array<MovementEventInput>;
       message?: string;
       error?: string;
+      lookupState?: string;
+      shipmentState?: string;
+      cancellationUnconfirmed?: boolean;
     };
 
-    const visible = Array.isArray(rest.events)
-      ? rest.events.filter((event) => event.recordedOnly !== true)
-      : rest.events;
-    const events = Array.isArray(visible)
-      ? visible.map((event) => clientMovementEvent(event))
-      : visible;
+    // Only steps with an EMDAD label: a step without one holds nothing but carrier wording.
+    const events = (rest.events ?? [])
+      .filter((event) => event.recordedOnly !== true && Boolean(event.labelAr))
+      .map((event) => clientMovementEvent(event));
 
-    // The carrier's own status text is raw carrier wording: show the latest label instead.
-    const latest = Array.isArray(events) ? events[0] : undefined;
-    const statusLabel = latest?.labelAr
-      ? latest.labelAr
-      : scrubCarrierNames(rest.statusLabel) ?? undefined;
-
+    // D-154: every field is named here, so nothing the carrier answers reaches the client by default. The
+    // carrier's own status text is never used, not even when there is no step to show.
     return {
-      ...rest,
+      isDelivered: rest.isDelivered,
+      statusColor: rest.statusColor,
+      lookupState: rest.lookupState,
+      shipmentState: rest.shipmentState,
+      cancellationUnconfirmed: rest.cancellationUnconfirmed,
       events,
-      statusLabel,
-      message: scrubCarrierNames(rest.message) ?? undefined,
-      error: scrubCarrierNames(rest.error) ?? undefined,
+      statusLabel: events[0]?.labelAr,
+      // These say "الناقل" / "provider": the client gets one neutral sentence instead.
+      message: rest.message ? CLIENT_NO_MOVEMENT_TEXT : undefined,
+      error: rest.error ? CLIENT_MOVEMENT_ERROR_TEXT : undefined,
       awb: null,
       providerName: null,
       providerCode: null,

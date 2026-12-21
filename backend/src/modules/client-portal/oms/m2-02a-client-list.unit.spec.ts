@@ -11,6 +11,7 @@ import * as ShippingConstants from '../../shipping/shipping.constants';
 import { serializeOmsOrderListItem } from '../../oms/oms-order.mapper';
 import { ClientOmsOrdersService } from './client-oms-orders.service';
 import { scrubCarrierNames } from './client-carrier-scrub';
+import { mergeStoredRows } from '../../shipping/movement-events';
 import { clientLatestMovement } from './client-latest-movement';
 
 const CO_A = '00000000-0000-4000-8000-0000000000aa';
@@ -175,8 +176,21 @@ function withCarrier(event: Record<string, unknown> | null, provider = ShippingC
   };
 }
 
-function serviceFor(rows: ReturnType<typeof rawOrder>[]) {
+function serviceFor(rows: ReturnType<typeof rawOrder>[], flagged: string[] = []) {
   const omsOrders = {
+    followUpFlagsFor: jest.fn(async () => new Map(flagged.map((id) => [id, { flaggedAt: new Date(), failureCount: 3, threshold: 3 }]))),
+    // D-154: the real reader's card for the order's carrier event (the database part has its own test).
+    latestStoredMovementFor: jest.fn(async () => {
+      const cards = new Map();
+      for (const r of rows) {
+        const ev = (r.outboundOrder as any)?.carrierShipments?.[0]?.events?.[0];
+        if (!ev) continue;
+        const row = { id: `ev-${r.id}`, createdAt: ev.eventTimestamp, eventType: ev.eventType ?? '', isCarrierEvent: true, status: 'processed', providerCode: ShippingConstants.BABEL_EXPRESS_CODE, ...ev };
+        const [card] = mergeStoredRows([], [row as never]);
+        if (card) cards.set(r.id, card);
+      }
+      return cards;
+    }),
     list: jest.fn(async () => ({
       items: rows.map((r) => serializeOmsOrderListItem(r as never)),
       total: rows.length,
@@ -196,13 +210,13 @@ async function listOne(order: ReturnType<typeof rawOrder>) {
 }
 
 describe('M2-02a B — latest movement in the client list', () => {
-  it('B1: a carrier event gives the scrubbed text and its time, never the location', async () => {
+  it('B1 (D-154): a carrier event gives our step name and reason, never the carrier text or location', async () => {
     const item = await listOne(
       rawOrder(
         withCarrier({
-          eventDescription: 'وصلت الشحنة إلى مستودع بابل في حلب',
-          originalCarrierStatus: 'IN_HUB',
-          normalizedStatus: 'in_transit',
+          eventDescription: 'فشل تسليم الشحنة - تم الاتصال ورفض الاستلام - قال اتصلوا ببابل',
+          originalCarrierStatus: 'DeliveryFailed',
+          normalizedStatus: 'delivery_failed',
           eventTimestamp: new Date('2026-11-04T09:30:00Z'),
           locationText: 'Babel hub Aleppo',
         }),
@@ -210,11 +224,14 @@ describe('M2-02a B — latest movement in the client list', () => {
     );
     expect(item.latestMovement).toEqual({
       source: 'carrier',
-      text: 'وصلت الشحنة إلى مستودع في حلب',
-      code: 'in_transit',
-      at: new Date('2026-11-04T09:30:00Z'),
+      text: 'محاولة تسليم غير ناجحة',
+      textEn: 'Unsuccessful delivery attempt',
+      reasonAr: 'رفض العميل الاستلام',
+      reasonEn: 'The customer refused the delivery',
+      code: 'delivery_failed',
+      at: '2026-11-04T09:30:00.000Z',
     });
-    expect(JSON.stringify(item)).not.toContain('hub Aleppo');
+    expect(JSON.stringify(item)).not.toMatch(/hub Aleppo|اتصلوا|فشل تسليم/);
   });
 
   it('Owner 2026-12-12: the client row has COD and our shipping fee but never the carrier cost', async () => {
@@ -225,7 +242,7 @@ describe('M2-02a B — latest movement in the client list', () => {
     expect(item).toHaveProperty('shippingFee');
   });
 
-  it('B2: an event with only a status code gives the code (translated on screen)', async () => {
+  it('B2: an event with only a status code gives our step name', async () => {
     const item = await listOne(
       rawOrder(
         withCarrier({
@@ -239,9 +256,12 @@ describe('M2-02a B — latest movement in the client list', () => {
     );
     expect(item.latestMovement).toEqual({
       source: 'carrier',
-      text: null,
+      text: 'خرجت للتسليم مع المندوب',
+      textEn: 'Out for delivery with the courier',
+      reasonAr: null,
+      reasonEn: null,
       code: 'out_for_delivery',
-      at: new Date('2026-11-04T09:30:00Z'),
+      at: '2026-11-04T09:30:00.000Z',
     });
   });
 
@@ -284,7 +304,7 @@ describe('M2-02a B — latest movement in the client list', () => {
   });
 
   it('clientLatestMovement is a pure helper over the list item', () => {
-    expect(clientLatestMovement({ status: 'processing', statusChangedAt: null, lastCarrierEvent: null } as never)).toEqual({
+    expect(clientLatestMovement({ status: 'processing', statusChangedAt: null, lastCarrierEvent: null } as never, undefined)).toEqual({
       source: 'status',
       status: 'processing',
       at: null,
@@ -351,14 +371,24 @@ describe('M2-02a B5 — nothing about the carrier reaches the client', () => {
 });
 
 describe('M2-02a B6/B7 — one query, own client only', () => {
-  it('B6: a page of 100 orders makes one list call and no database call of its own', async () => {
+  it('B6: a page of 100 orders makes one list call, one flag and one movement lookup, no call per row', async () => {
     const rows = Array.from({ length: 100 }, (_, i) =>
       rawOrder(i % 2 ? withCarrier({ eventDescription: 'x', normalizedStatus: 'in_transit', eventTimestamp: new Date(), locationText: null }) : {}),
     );
     const { service, omsOrders } = serviceFor(rows);
     const res = await service.list(client, {} as never);
     expect(omsOrders.list).toHaveBeenCalledTimes(1);
+    expect(omsOrders.followUpFlagsFor).toHaveBeenCalledTimes(1);
+    expect(omsOrders.latestStoredMovementFor).toHaveBeenCalledTimes(1);
     expect(res.items).toHaveLength(100);
+  });
+
+  it('P-012: a flagged order says needsFollowUp true, the others false; never the count, the threshold or the time', async () => {
+    const rows = [{ ...rawOrder({}), id: 'flagged' }, { ...rawOrder({}), id: 'plain' }];
+    const { service } = serviceFor(rows as never, ['flagged']);
+    const res = await service.list(client, {} as never);
+    expect(res.items.map((o) => (o as { needsFollowUp?: unknown }).needsFollowUp)).toEqual([true, false]);
+    expect(JSON.stringify(res.items)).not.toMatch(/failureCount|threshold|flaggedAt/);
   });
 
   it('B7: asking for another client still lists only the signed-in client', async () => {
@@ -373,7 +403,7 @@ describe('M2-02a B6/B7 — one query, own client only', () => {
 // a carrier name comes back unchanged. Un-skip in PR 2b and switch that code to scrubCarrierNames.
 // M1-01b (D-127): un-skipped; getShippingMovement now uses the shared scrubCarrierNames.
 describe('M2-02a B8 — tracking history uses the same scrubber (PR 2b)', () => {
-  it('brand-only titles become empty, not the brand; normal words stay', async () => {
+  it('steps without an EMDAD label are not sent', async () => {
     const omsOrders = {
       getShippingMovement: jest.fn(async () => ({
         providerName: 'Babel Express',
@@ -390,12 +420,9 @@ describe('M2-02a B8 — tracking history uses the same scrubber (PR 2b)', () => 
     const res = (await service.getShippingMovement(client, 'o-1')) as Record<string, any>;
     expect(res.providerName).toBeNull();
     expect(res.awb).toBeNull();
-    expect(res.statusLabel ?? '').not.toMatch(FORBIDDEN);
-    expect(res.events[0].title ?? '').not.toMatch(FORBIDDEN);
-    expect(res.events[0].notes).toBe('المنتج غير موجود');
-    // M1-01b (D-127): the shared scrubber also drops the linking word left dangling at the end
-    // ("تم التسليم عبر بابل" -> "تم التسليم", the same result the scrubber's own case on line 36 pins).
-    expect(res.events[1].title).toBe('تم التسليم');
+    // D-154: a step without an EMDAD label holds only carrier wording, so it is not sent at all.
+    expect(res.statusLabel).toBeUndefined();
+    expect(res.events).toEqual([]);
     expect(readFileSync(join(__dirname, 'client-oms-orders.service.ts'), 'utf8')).toContain('scrubCarrierNames');
   });
 });

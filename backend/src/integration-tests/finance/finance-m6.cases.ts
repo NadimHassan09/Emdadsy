@@ -14,6 +14,7 @@ import { AuditLogService } from '../../common/audit/audit-log.service';
 import { CompanyAccessService } from '../../common/company-access/company-access.service';
 import { CodRecordsService } from '../../modules/cod/cod-records.service';
 import { CarrierEventsService } from '../../modules/shipping/carrier-events.service';
+import { ExpectedReturnHoldService } from '../../modules/inventory/expected-return-hold.service';
 import { ShippingAutoReturnService } from '../../modules/shipping/shipping-auto-return.service';
 import { NormalizedTrackingEvent } from '../../modules/shipping/shipping-provider.interface';
 import { ShippingTrackingService } from '../../modules/shipping/shipping-tracking.service';
@@ -32,8 +33,9 @@ export function m6Cases(prisma: PrismaClient): Case[] {
     emitOmsReturnEvent: () => undefined,
   } as never;
   const companyAccess = new CompanyAccessService(prisma as never);
-  // Only prisma and realtime are used by the delivered / correction paths exercised here.
-  const autoReturn = new ShippingAutoReturnService(prisma as never, realtime, null as never, null as never, null as never, null as never);
+  // Only prisma, realtime and the return hold (P-010) are used by the paths exercised here.
+  const returnHold = new ExpectedReturnHoldService(prisma as never);
+  const autoReturn = new ShippingAutoReturnService(prisma as never, realtime, null as never, null as never, null as never, returnHold);
   const tracking = new ShippingTrackingService(prisma as never, { get: () => undefined } as never, autoReturn, realtime, null as never);
   const carrierEvents = new CarrierEventsService(prisma as never, companyAccess, new AuditLogService(prisma as never, realtime), realtime);
   const cod = new CodRecordsService(prisma as never, companyAccess, realtime, null as never, null as never);
@@ -66,6 +68,8 @@ export function m6Cases(prisma: PrismaClient): Case[] {
     cod?: string | null;
     deliveredAt?: Date | null;
     lastCarrierStatus?: string | null;
+    /** P-010: a real product line (an order without lines is closed as fully returned at once). */
+    withLine?: boolean;
   }): Promise<Fixture> {
     const createdBy = await seedAdminId(prisma);
     const tag = randomUUID().slice(0, 8);
@@ -99,6 +103,17 @@ export function m6Cases(prisma: PrismaClient): Case[] {
       } as never,
       select: { id: true },
     });
+    const product = opts.withLine
+      ? await prisma.product.create({
+          data: { companyId: FINANCE_TEST_COMPANY_ID, name: `M6 product ${tag}`, sku: `M6-${tag}`, weightKg: new Prisma.Decimal(1) },
+          select: { id: true },
+        })
+      : null;
+    if (product) {
+      await prisma.omsOrderLine.create({
+        data: { omsOrderId: order.id, productId: product.id, requestedQuantity: new Prisma.Decimal(1), lineNumber: 1, unitPrice: amount },
+      });
+    }
     const provider = await prisma.shippingProvider.create({ data: { code: `M6_TEST_${tag}`, name: 'M6 test carrier' } });
     const shipment = await prisma.carrierShipment.create({
       data: {
@@ -139,12 +154,20 @@ export function m6Cases(prisma: PrismaClient): Case[] {
         await prisma.carrierShipment.deleteMany({ where: { outboundOrderId: outbound.id } });
         await prisma.outboundOrder.deleteMany({ where: { id: outbound.id } });
         await prisma.shippingProvider.deleteMany({ where: { id: provider.id } });
+        if (product) await prisma.product.deleteMany({ where: { id: product.id } });
       },
     };
   }
 
-  function fatihEvent(f: Fixture, status: string, normalized: NormalizedTrackingEvent['normalizedStatus'], at?: Date) {
+  function fatihEvent(
+    f: Fixture,
+    status: string,
+    normalized: NormalizedTrackingEvent['normalizedStatus'],
+    at?: Date,
+    eventDescription?: string,
+  ) {
     return {
+      ...(eventDescription ? { eventDescription } : {}),
       providerCode: FATIH,
       externalEventId: `fatih:${f.awb}:${status}:${randomUUID()}`,
       awb: f.awb,
@@ -188,11 +211,84 @@ export function m6Cases(prisma: PrismaClient): Case[] {
       },
     },
     {
-      name: 'FIN-0201 a carrier cancel after dispatch never cancels the order; it is flagged and staff are notified',
+      // P-010 (client 2026-12-20): a carrier cancel after the parcel left us is a stopped return.
+      name: 'FIN-0201 + P-010 a carrier cancel after dispatch never cancels the order; it starts the return',
+      run: async () => {
+        const f = await createShippedOrder({ status: 'out_for_delivery', outboundStatus: 'out_for_delivery', cod: 'pending', withLine: true });
+        try {
+          const res = await tracking.processTrackingEvent(fatihEvent(f, 'canceled', 'cancelled', new Date()));
+          assert.equal(res.action, 'carrier_return_return_created');
+          const o = await orderRow(f);
+          assert.equal(o.status, 'return_pending_receipt');
+          assert.equal(o.cancelledAt, null);
+          const draft = await prisma.omsReturn.findFirstOrThrow({ where: { omsOrderId: f.orderId }, include: { lines: true } });
+          assert.equal(draft.status, 'requested', 'the warehouse still has to receive it');
+          assert.equal(draft.lines.length, 1);
+          const ob = await prisma.outboundOrder.findUniqueOrThrow({ where: { id: f.outboundId } });
+          assert.notEqual(ob.status, 'cancelled');
+          const e = await lastEvent(f);
+          assert.equal(e.classification, 'post_handover');
+          assert.equal(e.classificationReason, 'cancel_after_handover_return');
+          assert.equal(e.normalizedStatus, 'return_created');
+          assert.equal(e.needsReview, false);
+        } finally {
+          await f.cleanup();
+        }
+      },
+    },
+    {
+      // P-010 / D-152 (owner 2026-12-21): Babel's stop is only ever polled; the real order keeps repeating it.
+      name: 'FIN-0219 + P-010 D-152 a polled Babel stop starts the return once; after staff resume the delivery the same poll never moves it back',
+      run: async () => {
+        const f = await createShippedOrder({ status: 'out_for_delivery', outboundStatus: 'out_for_delivery', cod: 'pending', withLine: true });
+        const stopAt = new Date(Date.now() - 3_600_000);
+        const poll = () =>
+          tracking.processTrackingEvent({
+            providerCode: 'BABEL_EXPRESS',
+            awb: f.awb,
+            eventType: 'ArrivedToHub',
+            originalCarrierStatus: 'ArrivedToHub',
+            normalizedStatus: 'in_transit',
+            carrierReturnStage: 'return_created',
+            eventDescription: 'تم ايقاف الشحنة',
+            carrierStateText: 'بانتظار الاعادة الى المرسل',
+            timestamp: stopAt,
+            sourceType: 'poll',
+            costSource: 'poll',
+            isCarrierEvent: true,
+            // The courier's position is new on every poll.
+            rawPayload: { tracking: { lastLocation: { lat: Math.random() } } },
+          } satisfies NormalizedTrackingEvent);
+        try {
+          assert.equal((await poll()).action, 'carrier_return_return_created');
+          const o = await orderRow(f);
+          assert.equal(o.status, 'return_pending_receipt');
+          assert.equal(o.cancelledAt, null, 'never counted with the cancelled orders');
+          assert.equal(o.deliveredAt, null);
+          assert.equal((await poll()).action, 'skipped_duplicate');
+          assert.equal(await prisma.omsReturn.count({ where: { omsOrderId: f.orderId } }), 1, 'one return');
+          assert.equal(await prisma.carrierShipmentEvent.count({ where: { awb: f.awb } }), 1, 'one movement entry');
+
+          // The customer changed their mind: staff send it out again (what "Out for delivery" does on the order page).
+          await autoReturn.cancelUnconfirmedDraftReturns({ omsOrderId: f.orderId, reason: 'Auto-cancelled: admin resumed out-for-delivery.' });
+          await prisma.omsOrder.update({ where: { id: f.orderId }, data: { status: 'out_for_delivery' } });
+          await prisma.omsOrderEvent.create({
+            data: { omsOrderId: f.orderId, companyId: FINANCE_TEST_COMPANY_ID, eventType: 'oms.out_for_delivery_resumed', createdBy: await seedAdminId(prisma), payload: {} },
+          });
+          await poll();
+          assert.equal((await orderRow(f)).status, 'out_for_delivery', 'the staff decision stands');
+          assert.equal(await prisma.omsReturn.count({ where: { omsOrderId: f.orderId, status: 'requested' } }), 0);
+        } finally {
+          await f.cleanup();
+        }
+      },
+    },
+    {
+      name: 'FIN-0201 a carrier cancel reporting a lost parcel never cancels the order; it is flagged and staff are notified',
       run: async () => {
         const f = await createShippedOrder({ status: 'out_for_delivery', outboundStatus: 'out_for_delivery', cod: 'pending' });
         try {
-          const res = await tracking.processTrackingEvent(fatihEvent(f, 'canceled', 'cancelled', new Date()));
+          const res = await tracking.processTrackingEvent(fatihEvent(f, 'canceled', 'cancelled', new Date(), 'Cancelled: parcel lost'));
           assert.equal(res.action, 'carrier_event_ambiguous_flagged');
           const o = await orderRow(f);
           assert.equal(o.status, 'out_for_delivery');

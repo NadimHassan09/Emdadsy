@@ -18,7 +18,16 @@ const staff: AuthPrincipal = {
   authorizedCompanyIds: [],
 };
 
-type Row = { status?: string; isCarrierEvent: boolean; eventType: string; normalizedStatus: string; providerCode?: string; eventDescription?: string };
+type Row = {
+  status?: string;
+  isCarrierEvent: boolean;
+  eventType: string;
+  normalizedStatus: string;
+  providerCode?: string;
+  eventDescription?: string;
+  notes?: string;
+  classificationReason?: string;
+};
 const staffRow = (key: string): Row => ({ isCarrierEvent: false, eventType: 'staff_entry', normalizedStatus: key });
 const carrierRow = (status: string): Row => ({ isCarrierEvent: true, eventType: status, normalizedStatus: status, providerCode: 'SILA_SY' });
 
@@ -50,7 +59,8 @@ describe('Owner 2026-12-11 movement sequence through the service', () => {
     await expect(svc.addMovementEntry('oms-1', staff, { labelKey: 'returned_customer_refused' })).rejects.toBeInstanceOf(
       InvalidStateException,
     );
-    await expect(svc.addMovementEntry('oms-1', staff, { labelKey: 'returned_customer_refused' })).rejects.toThrow(/closed/);
+    // P-010: "refused" now opens the return leg; a second one is refused as already in the movement.
+    await expect(svc.addMovementEntry('oms-1', staff, { labelKey: 'returned_customer_refused' })).rejects.toThrow(/already in the shipment movement/);
     expect(tx.carrierShipmentEvent.create).not.toHaveBeenCalled();
     expect(events.record).not.toHaveBeenCalled();
   });
@@ -100,6 +110,25 @@ describe('Owner 2026-12-11 movement sequence through the service', () => {
     const open = makeOrders([{ isCarrierEvent: false, eventType: 'failed_attempt', normalizedStatus: 'delivery_failed' }]);
     await open.svc.markFailedDelivery('oms-1', staff);
     expect(open.tx.carrierShipmentEvent.create).toHaveBeenCalledTimes(1);
+  });
+
+  // P-010 (Neon round 3): a carrier cancel after the parcel left us is a stopped return and closes the
+  // delivery steps; a lost/damaged cancel, or our own Sila cancel its courier has not confirmed, does not.
+  it('a carrier cancel after out for delivery closes the delivery steps; a lost or unconfirmed one does not', async () => {
+    const cancel = (extra: Partial<Row> = {}): Row => ({ ...carrierRow('cancelled'), ...extra });
+
+    const stopped = makeOrders([carrierRow('out_for_delivery'), cancel()]);
+    await expect(stopped.svc.addMovementEntry('oms-1', staff, { labelKey: 'contacted_no_answer' })).rejects.toThrow(
+      /closed by "Shipment stopped and marked as a return"/,
+    );
+
+    const lost = makeOrders([carrierRow('out_for_delivery'), cancel({ eventDescription: 'تم إلغاء الشحنة', notes: 'الشحنة مفقودة' })]);
+    await lost.svc.addMovementEntry('oms-1', staff, { labelKey: 'contacted_no_answer' });
+    expect(lost.tx.carrierShipmentEvent.create).toHaveBeenCalledTimes(1);
+
+    const pending = makeOrders([carrierRow('out_for_delivery'), cancel({ classificationReason: 'cancel_pending_courier_confirmation' })]);
+    await pending.svc.addMovementEntry('oms-1', staff, { labelKey: 'contacted_no_answer' });
+    expect(pending.tx.carrierShipmentEvent.create).toHaveBeenCalledTimes(1);
   });
 
   it('only rows of the active shipment written after the latest restart count', async () => {
