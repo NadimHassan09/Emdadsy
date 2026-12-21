@@ -28,6 +28,8 @@
     "test:integration:d144": "ts-node --transpile-only src/integration-tests/d144-quick-return-scan.integration.ts",
     "test:integration:d146": "ts-node --transpile-only src/integration-tests/d146-cod-broken-units.integration.ts",
     "test:integration:d147": "ts-node --transpile-only src/integration-tests/d147-subtotal-products-only.integration.ts",
+    "test:integration:d151": "ts-node --transpile-only src/integration-tests/d151-edit-any-order.integration.ts",
+    "test:integration:d151-warehouse": "ts-node --transpile-only src/integration-tests/d151-edit-warehouse-orders.integration.ts",
     "test:integration:p008": "ts-node --transpile-only src/integration-tests/p008-inbound-edit-lines.integration.ts",
     "test:integration:p009": "ts-node --transpile-only src/integration-tests/p009-resume-delivery.integration.ts",
     "test": "NODE_OPTIONS='--max-old-space-size=4096' jest --runInBand",

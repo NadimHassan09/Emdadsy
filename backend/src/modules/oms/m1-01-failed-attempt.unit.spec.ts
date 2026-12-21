@@ -4,7 +4,7 @@ import { AuthPrincipal } from '../../common/auth/current-user.types';
 import { InvalidStateException } from '../../common/errors/domain-exceptions';
 import { OmsBulkService } from './oms-bulk.service';
 import { OmsOrdersService } from './oms-orders.service';
-import { failedAttemptOrderWhere, FAILED_ATTEMPT_EVENT_WHERE } from './oms-failed-attempt-filter';
+import { failedAttemptOrFollowUpWhere, FAILED_ATTEMPT_EVENT_WHERE } from './oms-failed-attempt-filter';
 import { OMS_LIST_STATUS_EXPANSIONS, OMS_NAV_STATUS_KEYS } from './oms-operational-stage';
 import { recordMovementEntryInTx, movementEntryPayloadHash } from '../shipping/movement-entries';
 import { buildOmsOrderDateWhere } from './oms-order-status-filter.util';
@@ -161,8 +161,8 @@ describe('M1-01 (D-127) status filter and counts', () => {
   });
 
   it('the failed-attempt filter is one relation `some` on Out for delivery orders', () => {
-    const where = failedAttemptOrderWhere();
-    expect(where.carrierEvents).toEqual({ some: FAILED_ATTEMPT_EVENT_WHERE });
+    const where = failedAttemptOrFollowUpWhere();
+    expect(where.OR).toContainEqual({ carrierEvents: { some: FAILED_ATTEMPT_EVENT_WHERE } });
     expect(FAILED_ATTEMPT_EVENT_WHERE.normalizedStatus).toBe('delivery_failed');
     expect((where.status as { in: OmsOrderStatus[] }).in).toContain(OmsOrderStatus.out_for_delivery);
     expect((where.status as { in: OmsOrderStatus[] }).in).not.toContain(OmsOrderStatus.delivered);

@@ -25,7 +25,8 @@ type Props = {
 /**
  * Shipment movement for clients. D-145 (owner 2026-12-18): the same section and cards as the admin
  * (shared component), with the date and time of every step, the delivery city on "reached the delivery
- * city", and a comment staff chose to share. Never a carrier name, a staff name, a raw carrier text or
+ * city", the reason of a failed contact or delivery in EMDAD's own words (D-154), and a comment staff chose to
+ * share. Never a carrier name, a staff name, a raw carrier text or
  * location, or an admin-only chip.
  */
 export function ClientShipmentMovementPanel({ order }: Props): ReactElement {
@@ -40,8 +41,7 @@ export function ClientShipmentMovementPanel({ order }: Props): ReactElement {
 
   const events = data?.events || [];
   const latestIndex = latestMovementIndex(events);
-  const errorMessage = data?.error;
-  const infoMessage = data?.message;
+  const hasError = Boolean(data?.error);
   // M1-01b (D-127): the headline is the latest EMDAD label in the portal language, never carrier wording.
   const statusLabel =
     events.length > 0 && isLabelOnlyMovement(events[0]) ? clientMovementTitle(events[0], isArabic) : data?.statusLabel;
@@ -97,14 +97,13 @@ export function ClientShipmentMovementPanel({ order }: Props): ReactElement {
           </Alert>
         ) : null}
 
-        {!historical && !cancellationUnconfirmed && (isError || errorMessage) ? (
+        {!historical && !cancellationUnconfirmed && (isError || hasError) ? (
           <Alert
             variant="error"
             title={
-              errorMessage ||
-              (isArabic
+              isArabic
                 ? 'تعذر جلب حركة الشحنة حالياً.'
-                : 'Unable to fetch shipment movement at this moment.')
+                : 'Unable to fetch shipment movement at this moment.'
             }
           />
         ) : null}
@@ -112,14 +111,11 @@ export function ClientShipmentMovementPanel({ order }: Props): ReactElement {
         {!isLoading &&
         !historical &&
         !cancellationUnconfirmed &&
-        !errorMessage &&
+        !hasError &&
         events.length === 0 ? (
           <EmptyState
             size="sm"
-            title={
-              infoMessage ||
-              (isArabic ? 'لا توجد بيانات لحركة الشحنة حالياً.' : 'No shipment movement data available currently.')
-            }
+            title={isArabic ? 'لا توجد بيانات لحركة الشحنة حالياً.' : 'No shipment movement data available currently.'}
           />
         ) : null}
 
@@ -132,6 +128,7 @@ export function ClientShipmentMovementPanel({ order }: Props): ReactElement {
               const city = labelOnly ? event.deliveryCity : null;
               const note = clientVisibleMovementNotes(event);
               const comment = labelOnly ? event.comment?.trim() || null : null;
+              const reason = labelOnly ? (isArabic ? event.reasonAr : event.reasonEn)?.trim() || null : null;
               return (
                 <MovementCard
                   key={`${event.timestamp}-${idx}`}
@@ -145,6 +142,11 @@ export function ClientShipmentMovementPanel({ order }: Props): ReactElement {
                   latest={!historical && idx === latestIndex}
                   location={city || (!labelOnly ? event.location : null)}
                 >
+                  {reason ? (
+                    <p className="text-xs leading-relaxed opacity-85" data-testid="client-movement-reason">
+                      {reason}
+                    </p>
+                  ) : null}
                   {comment ? (
                     <p className="whitespace-pre-wrap text-xs leading-relaxed" data-testid="client-movement-comment">
                       {comment}

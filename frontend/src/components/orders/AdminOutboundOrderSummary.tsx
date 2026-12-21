@@ -17,6 +17,7 @@ import { ShippingMethodStageCard } from './ShippingMethodStageCard';
 import { OrderStatusPill } from './OrderStatusPill';
 import { useToast } from '../ToastProvider';
 import { QK } from '../../constants/query-keys';
+import { OutboundOrderEditWindow } from './WarehouseOrderEditWindow';
 import { useResolvedLocations } from '../../hooks/useResolvedLocations';
 import {
   isAdminExecutionMode,
@@ -25,7 +26,7 @@ import {
 } from '../../lib/execution-plan';
 import { openOutboundInstructionsPdf } from '../../lib/order-instructions-print';
 import { useAuth } from '../../auth/AuthContext';
-import { canAccessPath } from '../../lib/rbac';
+import { canAccessPath, isReadOnlyRole } from '../../lib/rbac';
 import { invalidateWorkflowTasksInventory } from '../../lib/invalidate-wms-queries';
 import { taskDetailHref } from '../../lib/workflow-next-task';
 import { tr, isArabicUi } from '../../lib/ui-text';
@@ -100,6 +101,9 @@ export function AdminOutboundOrderSummary({ order }: Props) {
   const requiresPacking = order.requiresPacking !== false;
   const lines = order.lines ?? [];
   const [printedAt, setPrintedAt] = useState<string | null>(null);
+  // D-151: staff edit the order in any status, always in the same window.
+  const canEdit = !isReadOnlyRole(user?.role);
+  const [editing, setEditing] = useState(false);
 
   const planReady = useMemo(
     () => outboundAdminPlanIsComplete(plan, lines),
@@ -286,6 +290,11 @@ export function AdminOutboundOrderSummary({ order }: Props) {
 
   return (
     <Page>
+      <OutboundOrderEditWindow
+        orderId={editing ? order.id : null}
+        onClose={() => setEditing(false)}
+        onSaved={() => void qc.invalidateQueries({ queryKey: QK.outboundOrders })}
+      />
       <Link to="/orders/outbound" className="ed-back">
         <Icon name="chevron-left" />{tr('All outbound orders', 'جميع طلبات الصادر')}</Link>
 
@@ -303,7 +312,13 @@ export function AdminOutboundOrderSummary({ order }: Props) {
         }
         actions={
           <>
-            {isPlannable ? (
+            {canEdit ? (
+              <Button type="button" icon="pencil" onClick={() => setEditing(true)} data-testid="order-edit">
+                {isPlannable && !planReady && !order.omsOrder ? tr('Complete plan', 'إكمال الخطة') : tr('Edit', 'تعديل')}
+              </Button>
+            ) : null}
+            {/* An outbound made from an OMS order is edited there; only its warehouse plan is set here. */}
+            {isPlannable && canEdit && order.omsOrder ? (
               <Link to={`/orders/outbound/${order.id}/edit`} className="ed-btn">
                 <Icon name="pencil" />
                 {planReady ? tr('Edit plan', 'تعديل الخطة') : tr('Complete plan', 'إكمال الخطة')}

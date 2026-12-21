@@ -1,6 +1,5 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useState, type ReactNode } from 'react';
-import { useNavigate } from 'react-router-dom';
 
 import { OmsApi, type OmsOrderListItem } from '../../api/oms';
 import { OutboundApi } from '../../api/outbound';
@@ -22,10 +21,10 @@ import { canPrintWaybill } from '../../lib/oms-waybill-selection';
 import { mapOmsCommercialDisplayStatus } from '../../lib/oms-commercial-status';
 import { orderOperationalStage } from '../../lib/oms-operational-stage';
 import { canCompleteDispatch, shippingStep } from '../../lib/oms-shipping-actions';
-import { OmsOrderFormModal } from './OmsOrderFormModal';
+import { isReadOnlyRole } from '../../lib/rbac';
+import { OmsOrderEditWindow } from './OmsOrderEditWindow';
 import { OmsSingleShippingModal } from './OmsSingleShippingModal';
 import { OmsWaybillModal } from './OmsWaybillModal';
-import { OmsEditShippingFeeModal } from './OmsEditShippingFeeModal';
 import { CancelShipmentModal } from './CancelShipmentModal';
 import { useAuth } from '../../auth/AuthContext';
 import { tr } from '../../lib/ui-text';
@@ -37,16 +36,10 @@ export function useOmsOrderRowActions({
   isArabic: boolean;
   batchId?: string;
 }) {
-  const navigate = useNavigate();
   const qc = useQueryClient();
   const toast = useToast();
   const { user } = useAuth();
-  const canEditShippingFee =
-    !user ||
-    user?.role === 'super_admin' ||
-    user?.role === 'wh_manager' ||
-    user?.role === 'admin' ||
-    user?.authGroup === 'ADMIN';
+  const readOnly = isReadOnlyRole(user?.role);
   const [editOrderId, setEditOrderId] = useState<string | null>(null);
   const [deleteOrder, setDeleteOrder] = useState<OmsOrderListItem | null>(null);
   const [cancelOrder, setCancelOrder] = useState<OmsOrderListItem | null>(null);
@@ -58,19 +51,12 @@ export function useOmsOrderRowActions({
   } | null>(null);
   const [shippingOrder, setShippingOrder] = useState<OmsOrderListItem | null>(null);
   const [waybillOrderId, setWaybillOrderId] = useState<string | null>(null);
-  const [shippingFeeOrder, setShippingFeeOrder] = useState<OmsOrderListItem | null>(null);
 
   const refresh = () => {
     void qc.invalidateQueries({ queryKey: QK.omsOrders });
     void qc.invalidateQueries({ queryKey: QK.omsBatches });
     if (batchId) void qc.invalidateQueries({ queryKey: QK.omsBatch(batchId) });
   };
-
-  const editDetailQuery = useQuery({
-    queryKey: [...QK.omsOrders, editOrderId],
-    queryFn: () => OmsApi.getOrder(editOrderId!),
-    enabled: Boolean(editOrderId),
-  });
 
   const success = (message: string) => ({
     onSuccess: () => {
@@ -326,7 +312,8 @@ export function useOmsOrderRowActions({
       items.push({ key: 'cancel', label: isArabic ? 'إلغاء الطلب' : 'Cancel', danger: true, onClick: () => setCancelOrder(row) });
     }
 
-    items.push({ key: 'edit', label: isArabic ? 'تعديل' : 'Edit', onClick: () => setEditOrderId(row.id) });
+    // D-151: staff edit an order in any status, always in the same window.
+    if (!readOnly) items.push({ key: 'edit', label: isArabic ? 'تعديل' : 'Edit', onClick: () => setEditOrderId(row.id) });
 
     if (canPrintWaybill(row)) {
       items.push({
@@ -344,20 +331,6 @@ export function useOmsOrderRowActions({
       });
     }
 
-    if (canEditShippingFee) {
-      items.push({
-        key: 'editShippingFee',
-        label: isArabic ? 'تعديل رسوم الشحن' : 'Edit Shipping Fee',
-        onClick: () => setShippingFeeOrder(row),
-      });
-    } else if (row.status === 'delivered' || row.status === 'completed') {
-      items.push({
-        key: 'shippingFee',
-        label: isArabic ? 'تحديد رسوم الشحن' : 'Specify shipping fee',
-        onClick: () => navigate(`/orders/oms/${row.id}`, { state: { openShippingFee: true } }),
-      });
-    }
-
     if (showPermanentDelete(row.status, user?.role)) {
       items.push({ key: 'delete', label: isArabic ? 'حذف نهائي' : 'Delete permanently', danger: true, onClick: () => setDeleteOrder(row) });
     }
@@ -371,18 +344,7 @@ export function useOmsOrderRowActions({
 
   const modals: ReactNode = (
     <>
-      {editOrderId ? (
-        <OmsOrderFormModal
-          open
-          mode="edit"
-          initial={editDetailQuery.data ?? null}
-          onClose={() => setEditOrderId(null)}
-          onSaved={() => {
-            setEditOrderId(null);
-            refresh();
-          }}
-        />
-      ) : null}
+      <OmsOrderEditWindow orderId={editOrderId} onClose={() => setEditOrderId(null)} onSaved={refresh} />
       <OmsWaybillModal open={Boolean(waybillOrderId)} orderId={waybillOrderId} onClose={() => setWaybillOrderId(null)} isArabic={isArabic} />
       <OmsSingleShippingModal
         open={Boolean(shippingOrder)}
@@ -429,16 +391,6 @@ export function useOmsOrderRowActions({
         orders={cancelOrder ? [cancelOrder] : []}
         onClose={() => setCancelOrder(null)}
         onDone={onCancelled}
-        isArabic={isArabic}
-      />
-      <OmsEditShippingFeeModal
-        open={Boolean(shippingFeeOrder)}
-        orders={shippingFeeOrder ? [shippingFeeOrder] : []}
-        onClose={() => setShippingFeeOrder(null)}
-        onSuccess={() => {
-          setShippingFeeOrder(null);
-          refresh();
-        }}
         isArabic={isArabic}
       />
       <CancelShipmentModal

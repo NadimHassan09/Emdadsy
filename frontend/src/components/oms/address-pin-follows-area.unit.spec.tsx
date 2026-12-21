@@ -10,9 +10,9 @@ import type { ReactNode } from 'react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { OmsApi, type OmsOrderDetail } from '../../api/oms';
+import { OmsApi, type OmsEditContext, type OmsOrderDetail } from '../../api/oms';
 import { ToastProvider } from '../ToastProvider';
-import { OmsOrderFormModal } from './OmsOrderFormModal';
+import { OmsOrderEditWindow } from './OmsOrderEditWindow';
 
 vi.mock('../../auth/AuthContext', () => ({ useAuth: () => ({ user: { role: 'super_admin', tenantCompanyId: null } }) }));
 // The map stand-in shows the pin the form holds.
@@ -34,6 +34,7 @@ vi.mock('../../data/syria-address', async (orig) => ({
   ...(await orig<Record<string, unknown>>()),
   validateSyrianAddressHierarchy: () => ({ valid: true }),
 }));
+vi.mock('../../api/inventory', () => ({ InventoryApi: { availability: async () => ({ available: '10' }) } }));
 vi.mock('../../api/shipping', () => ({ ShippingApi: { listProviders: async () => [] } }));
 
 (globalThis as { ResizeObserver?: unknown }).ResizeObserver ??= class {
@@ -91,37 +92,57 @@ function order(over: Partial<OmsOrderDetail> = {}): OmsOrderDetail {
   } as unknown as OmsOrderDetail;
 }
 
-function form(initial: OmsOrderDetail) {
+const context = (over: Partial<OmsEditContext> = {}): OmsEditContext => ({
+  orderId: 'o1',
+  editVersion: 'v1',
+  stockStage: 'lines_only',
+  money: { state: 'none', settlementNumber: null, codFeePercent: null },
+  carrier: null,
+  returned: [],
+  ...over,
+});
+
+/** D-151: the one edit window; it loads the order itself. */
+async function form(initial: OmsOrderDetail, ctx: Partial<OmsEditContext> = {}) {
+  vi.spyOn(OmsApi, 'getOrder').mockResolvedValue(initial);
+  vi.spyOn(OmsApi, 'editContext').mockResolvedValue(context(ctx));
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const ui: ReactNode = (
     <MemoryRouter>
       <QueryClientProvider client={qc}>
         <ToastProvider>
-          <OmsOrderFormModal open mode="edit" initial={initial} onClose={() => undefined} onSaved={() => undefined} />
+          <OmsOrderEditWindow orderId="o1" onClose={() => undefined} />
         </ToastProvider>
       </QueryClientProvider>
     </MemoryRouter>
   );
-  return render(ui);
+  render(ui);
+  await screen.findByTestId('oms-edit-window');
 }
 
+const saveAndConfirm = async () => {
+  fireEvent.click(screen.getByTestId('oms-edit-save'));
+  fireEvent.click(await screen.findByRole('button', { name: /save changes/i }));
+};
+
 describe('owner 2026-12-12 the map pin follows the edited address', () => {
-  it('picking another area removes the old pin and Save sends no old coordinates', async () => {
+  it('picking another area removes the old pin and Save clears the old coordinates', async () => {
     const update = vi.spyOn(OmsApi, 'update').mockResolvedValue(order() as never);
-    form(order());
+    await form(order());
     expect(screen.getByTestId('pin')).toHaveTextContent('33.5,36.3');
     fireEvent.click(screen.getByRole('button', { name: 'pick other area' }));
     expect(screen.getByTestId('pin')).toHaveTextContent('no pin');
-    fireEvent.click(screen.getByRole('button', { name: /save changes/i }));
+    await saveAndConfirm();
     await waitFor(() => expect(update).toHaveBeenCalledTimes(1));
     const body = update.mock.calls[0][1] as Record<string, unknown>;
     expect(body.city).toBe('Hasakah');
-    expect(body).not.toHaveProperty('shippingReceiverLat');
-    expect(body).not.toHaveProperty('shippingReceiverLng');
+    // D-151: null removes the saved point, so the old one cannot stay behind.
+    expect(body.shippingReceiverLat).toBeNull();
+    expect(body.shippingReceiverLng).toBeNull();
   });
 
-  it('re-picking the same area keeps the placed pin', () => {
-    form(order());
+  it('re-picking the same area keeps the placed pin', async () => {
+    await form(order());
     fireEvent.click(screen.getByRole('button', { name: 'pick same area' }));
     expect(screen.getByTestId('pin')).toHaveTextContent('33.5,36.3');
   });

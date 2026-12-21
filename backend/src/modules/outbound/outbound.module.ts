@@ -9,6 +9,7 @@ import { BillingModule } from '../billing/billing.module';
 import { ClientPortalModule } from '../client-portal/client-portal.module';
 import { OutboundController } from './outbound.controller';
 import { OutboundBulkService } from './outbound-bulk.service';
+import { OutboundOrderEditService } from './outbound-order-edit.service';
 import { OutboundOrdersCsvService } from './outbound-orders-csv.service';
 import { OutboundService } from './outbound.service';
 
@@ -23,7 +24,7 @@ import { OutboundService } from './outbound.service';
     forwardRef(() => ClientPortalModule),
   ],
   controllers: [OutboundController],
-  providers: [OutboundService, OutboundBulkService, OutboundOrdersCsvService],
+  providers: [OutboundService, OutboundOrderEditService, OutboundBulkService, OutboundOrdersCsvService],
   exports: [OutboundService],
 })
 export class OutboundModule {}

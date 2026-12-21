@@ -69,6 +69,7 @@ export async function evaluateContactFailureFollowUp(
       normalizedStatus: true,
       originalCarrierStatus: true,
       eventDescription: true,
+      notes: true,
       providerCode: true,
       externalEventId: true,
       payloadHash: true,

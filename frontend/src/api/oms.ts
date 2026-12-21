@@ -395,7 +395,13 @@ export interface OmsOrderListItem {
   /** Quick summary of the order lines for the list. */
   contents?: Array<{ sku: string | null; name: string | null; quantity: string | null }>;
   /** Last event reported by the carrier (admin only). */
-  lastCarrierEvent?: { text: string | null; at: string | null; location: string | null } | null;
+  lastCarrierEvent?: {
+    text: string | null;
+    at: string | null;
+    location: string | null;
+    /** P-010: our name for a return step; null = show the carrier's text. */
+    returnStep?: { ar: string; en: string } | null;
+  } | null;
   id: string;
   orderNumber: string;
   status: OmsOrderStatus;
@@ -779,6 +785,36 @@ export interface UpdateOmsOrderInput extends ShippingConfigPayload {
   outboundOrderId?: string | null;
   storeChannel?: string;
   externalReference?: string;
+  /** D-151: the fingerprint the edit window was opened with; a stale one is refused. */
+  editVersion?: string;
+  /** D-151: an optional note for the order history. */
+  editNote?: string;
+}
+
+/** D-151: where the order's stock, money and shipment are, for the edit window. */
+export interface OmsEditContext {
+  orderId: string;
+  editVersion: string;
+  stockStage: 'lines_only' | 'before_picking' | 'reserved' | 'sent';
+  money: {
+    state: 'none' | 'draft' | 'issued' | 'settled';
+    settlementNumber: string | null;
+    codFeePercent: string | null;
+  };
+  carrier: { name: string | null } | null;
+  returned: Array<{ productId: string; quantity: string }>;
+}
+
+/** D-151: what a save did besides changing the order. */
+export interface OmsEditResult {
+  codKeptManual?: boolean;
+  stockInstructions?: OmsStockInstruction[];
+  editMoney?: {
+    state: string;
+    settlementNumber: string | null;
+    nextSettlementAmount: string | null;
+    draftNumber: string | null;
+  } | null;
 }
 
 export type OmsOrdersNavCounts = {
@@ -1330,11 +1366,12 @@ export const OmsApi = {
 
   update(id: string, input: UpdateOmsOrderInput) {
     return api
-      .patch<OmsOrderDetail & { codKeptManual?: boolean; stockInstructions?: OmsStockInstruction[] }>(
-        `/oms/orders/${id}`,
-        input,
-      )
+      .patch<OmsOrderDetail & OmsEditResult>(`/oms/orders/${id}`, input)
       .then((r) => r.data);
+  },
+
+  editContext(id: string) {
+    return api.get<OmsEditContext>(`/oms/orders/${id}/edit-context`).then((r) => r.data);
   },
 
   /** Owner 2026-12-11: a product change on a picked order: where to take / put back stock (read only). */

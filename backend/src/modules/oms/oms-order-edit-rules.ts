@@ -11,6 +11,7 @@ import { classifyCarrierEvent } from '../shipping/carrier-event-classification';
  *   - Details (address, recipient, notes, ...): until the order left the warehouse.
  *   - Products and quantities: before picking starts, and only while no COD record exists. Never after
  *     the order left the warehouse (the fee is fixed then, D-004).
+ *   - These two are the client's rules. Staff edit everything in any status (D-151, `staffLineStage`).
  *   - Carrier change: only while the carrier does not have the parcel (D-016 pre-handover).
  */
 
@@ -64,12 +65,10 @@ export type EditFacts = {
   shippedAt?: Date | string | null;
   /** A COD record exists for the order. */
   hasCodRecord?: boolean;
-  /** D-133 (a): an active carrier shipment (not own-driver) exists for the order. */
-  hasCarrierShipment?: boolean;
 };
 
 export type EditBlock = {
-  code: 'cancelled' | 'left_warehouse' | 'cod_fixed' | 'picking_started' | 'picking_in_progress' | 'carrier_shipment';
+  code: 'cancelled' | 'left_warehouse' | 'cod_fixed' | 'picking_started';
   message: string;
 };
 
@@ -110,58 +109,32 @@ export function lineEditBlock(facts: EditFacts): EditBlock | null {
   return null;
 }
 
-export const MSG_LINES_PICKING_IN_PROGRESS =
-  'Products and quantities cannot be changed while picking is in progress. Finish the pick, then edit the order.';
-export const MSG_LINES_CARRIER_SHIPMENT =
-  'Products and quantities can no longer be changed: the shipment was already sent to the carrier. Cancel the carrier shipment first.';
-
 /** A pick task is running for the order (its reservations are being picked right now). */
 export function pickingInProgress(facts: EditFacts): boolean {
   return facts.omsStatus === 'picking' || facts.outboundStatus === 'picking';
 }
 
 /**
- * Owner 2026-12-11 (bulk shipping full edit): warehouse staff and admins may change products and
- * quantities until the shipment is sent to a carrier or the order left the warehouse, also after
- * picking (the picked stock is still reserved; the change moves the reservation, see
- * picked-line-edit.plan.ts). Not during a running pick, and never once the COD record is fixed.
- * Clients keep `lineEditBlock`.
+ * D-151 (owner 2026-12-20): the owner, admins and warehouse staff edit every field of an order in any
+ * status (only the client never changes). Nothing is blocked any more; the stage only says how the stock
+ * follows a product change. Clients keep `detailsEditBlock` and `lineEditBlock`.
+ *   - lines_only: no warehouse order yet, or the order is cancelled / rejected: no stock moves;
+ *   - before_picking: the reservation is released and made again;
+ *   - reserved: the pick is running or done, the units are still reserved: the reservation moves;
+ *   - sent: the order left the warehouse: the difference moves real stock.
  */
-export function staffLineEditBlock(facts: EditFacts): EditBlock | null {
-  if (OMS_DEAD_STATUSES.has(facts.omsStatus)) return { code: 'cancelled', message: MSG_LINES_CANCELLED };
-  if (orderLeftWarehouse(facts)) return { code: 'left_warehouse', message: MSG_LINES_LEFT_WAREHOUSE };
-  if (facts.hasCodRecord) return { code: 'cod_fixed', message: MSG_LINES_COD_FIXED };
-  if (facts.hasCarrierShipment) return { code: 'carrier_shipment', message: MSG_LINES_CARRIER_SHIPMENT };
-  if (pickingInProgress(facts)) return { code: 'picking_in_progress', message: MSG_LINES_PICKING_IN_PROGRESS };
-  return null;
-}
+export type StaffLineStage = 'lines_only' | 'before_picking' | 'reserved' | 'sent';
 
-/** Why the COD amount can no longer be typed on the order, or null when it can. */
-export function codAmountEditBlock(facts: EditFacts): EditBlock | null {
-  if (OMS_DEAD_STATUSES.has(facts.omsStatus)) {
-    return { code: 'cancelled', message: 'The COD amount can no longer be changed: the order is cancelled.' };
-  }
-  if (orderLeftWarehouse(facts)) {
-    return {
-      code: 'left_warehouse',
-      message: 'The COD amount can no longer be changed here: the order left the warehouse. Use the audited COD correction.',
-    };
-  }
-  if (facts.hasCodRecord) {
-    return {
-      code: 'cod_fixed',
-      message: 'The COD amount can no longer be changed here: the COD record is already fixed. Use the audited COD correction.',
-    };
-  }
-  // D-133 (a): staff type the COD by hand only before the carrier shipment exists.
-  if (facts.hasCarrierShipment) {
-    return { code: 'carrier_shipment', message: MSG_COD_CARRIER_SHIPMENT };
-  }
-  return null;
+export function staffLineStage(facts: EditFacts & { hasOutbound: boolean; hasTakenStock?: boolean }): StaffLineStage {
+  if (!facts.hasOutbound || OMS_DEAD_STATUSES.has(facts.omsStatus) || facts.outboundStatus === 'cancelled') return 'lines_only';
+  const leftNow =
+    OMS_LEFT_WAREHOUSE_STATUSES.has(facts.omsStatus) ||
+    OUTBOUND_LEFT_STATUSES.includes((facts.outboundStatus ?? '') as OutboundOrderStatus);
+  if (leftNow) return 'sent';
+  // `shipped_at` is written once and stays when an order comes back to be prepared again.
+  if (facts.shippedAt && facts.hasTakenStock) return 'sent';
+  return pickingHasStarted(facts) ? 'reserved' : 'before_picking';
 }
-
-export const MSG_COD_CARRIER_SHIPMENT =
-  'The COD amount can no longer be typed here: the carrier shipment already exists. Use the audited COD correction.';
 
 export type CarrierShipmentFacts = {
   providerCode?: string | null;
@@ -218,13 +191,15 @@ export function carrierChangeDecision(
   return { allowed: true, requiresCancel: true };
 }
 
+type ComparedLine = { productId: string; quantity: string; unitPrice: string | null; discount?: string | null };
+
 /** Field names of an edit that really change the order (names only; never values: no personal data in logs). */
 export function changedOrderFieldNames(
   existing: Record<string, unknown>,
   patch: Record<string, unknown>,
   lines?: {
-    before: Array<{ productId: string; quantity: string; unitPrice: string | null }>;
-    after: Array<{ productId: string; quantity: string; unitPrice: string | null }> | null;
+    before: ComparedLine[];
+    after: ComparedLine[] | null;
   },
 ): string[] {
   const norm = (v: unknown): string => {
@@ -239,8 +214,8 @@ export function changedOrderFieldNames(
     if (norm(value) !== norm(existing[key])) names.push(key);
   }
   if (lines?.after) {
-    const key = (l: { productId: string; quantity: string; unitPrice: string | null }) =>
-      `${l.productId}|${Number(l.quantity)}|${l.unitPrice == null ? '' : Number(l.unitPrice)}`;
+    const key = (l: ComparedLine) =>
+      `${l.productId}|${Number(l.quantity)}|${l.unitPrice == null ? '' : Number(l.unitPrice)}|${Number(l.discount ?? 0)}`;
     const a = lines.before.map(key).sort().join(';');
     const b = lines.after.map(key).sort().join(';');
     if (a !== b) names.push('lines');

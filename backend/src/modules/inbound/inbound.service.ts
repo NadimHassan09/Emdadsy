@@ -6,7 +6,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { InboundOrderStatus, Prisma, WarehouseTaskStatus, WarehouseTaskType } from '@prisma/client';
+import { InboundOrderStatus, Prisma, ProductUom, WarehouseTaskStatus, WarehouseTaskType } from '@prisma/client';
 
 import { readCompanyIdCatalogFilter } from '../../common/auth/company-read-scope';
 import { AuthPrincipal } from '../../common/auth/current-user.types';
@@ -540,6 +540,11 @@ export class InboundService {
     });
   }
 
+  /** Whole units for pieces, boxes and the like (shared with the edit window). */
+  assertLineQuantity(uom: ProductUom, quantity: number): void {
+    assertDiscreteUomPositiveIntegerQuantity(uom, quantity, 'Quantity');
+  }
+
   async findById(id: string, user: AuthPrincipal) {
     return withTenantRls(this.prisma, user, async (tx) => {
       const order = await tx.inboundOrder.findUnique({
@@ -765,7 +770,7 @@ export class InboundService {
    * A putaway destination must be a real storage bin of the plan's warehouse. Checked when the plan
    * is saved and at approve, so the order cannot reach putaway with a destination that will fail.
    */
-  private async assertPutawayDestinationsUsable(plan: {
+  async assertPutawayDestinationsUsable(plan: {
     warehouseId: string;
     lines: Array<{ putaway?: Array<{ locationId: string }> }>;
   }): Promise<void> {
@@ -1452,7 +1457,7 @@ export class InboundService {
   }
 
   /** Lot-tracked inbound lines get a unique expected lot number when the client omits one. */
-  private async allocateInboundExpectedLotNumber(productId: string): Promise<string> {
+  async allocateInboundExpectedLotNumber(productId: string): Promise<string> {
     for (let attempt = 0; attempt < 24; attempt++) {
       const candidate = generateLotCandidate();
       const clash = await this.prisma.lot.findUnique({

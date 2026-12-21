@@ -39,7 +39,7 @@ import type { OmsOrderListItem } from '../api/oms';
 import { OmsApi } from '../api/oms';
 import { OutboundApi } from '../api/outbound';
 import { ShippingApi } from '../api/shipping';
-import { OmsOrderFormModal } from '../components/oms/OmsOrderFormModal';
+import { OmsOrderEditWindow } from '../components/oms/OmsOrderEditWindow';
 import { OmsOrdersImportModal } from '../components/oms/OmsOrdersImportModal';
 import { OmsOrdersExportModal } from '../components/oms/OmsOrdersExportModal';
 import { OmsWaybillModal } from '../components/oms/OmsWaybillModal';
@@ -53,7 +53,7 @@ import { OmsSingleShippingModal } from '../components/oms/OmsSingleShippingModal
 import { BulkActionResultModal } from '../components/oms/BulkActionResultModal';
 import { BulkShippingProcessingModal } from '../components/shipping/BulkShippingProcessingModal';
 import { OmsEditShippingFeeModal } from '../components/oms/OmsEditShippingFeeModal';
-import { canSeeMoney, isFixedReadOnlyRole, isViewerRole } from '../lib/rbac';
+import { canSeeCodAmount, isFixedReadOnlyRole, isViewerRole } from '../lib/rbac';
 import { useAuth } from '../auth/AuthContext';
 import { ConfirmModal } from '../components/ConfirmModal';
 import { OmsOrdersStatusNav } from '../components/oms/OmsOrdersStatusNav';
@@ -460,8 +460,8 @@ export function OmsOrdersListPage() {
   // ─── Bulk state ─────────────────────────────────────────────────────────────
   const { user } = useAuth();
   const isViewer = isViewerRole(user?.role);
-  // M1-06 (D-136 d): no Total column for the roles whose API carries no money.
-  const showMoney = canSeeMoney(user?.role);
+  // M1-06 (D-136 d) + P-011 (2026-12-21): COD column shows for money-visible roles and oms_readonly.
+  const showCodColumn = canSeeCodAmount(user?.role);
   const isFixedReadOnly = isFixedReadOnlyRole(user?.role);
   const canEditShippingFee =
     !user ||
@@ -479,12 +479,6 @@ export function OmsOrdersListPage() {
   const [customPageSize, setCustomPageSize] = useCachedState<string>('oms-orders:page-size-custom', '');
   const [shipModalOpen, setShipModalOpen] = useState(false);
   const [bulkResult, setBulkResult] = useState<{ title: string; result: BulkResult } | null>(null);
-
-  const editDetailQuery = useQuery({
-    queryKey: [...QK.omsOrders, editOrderId],
-    queryFn: () => OmsApi.getOrder(editOrderId!),
-    enabled: !!editOrderId,
-  });
 
   const companiesQuery = useQuery({
     queryKey: QK.companies,
@@ -1435,7 +1429,7 @@ export function OmsOrdersListPage() {
         />
       ),
     },
-    ...(showMoney
+    ...(showCodColumn
       ? [
           // Owner 2026-12-12: COD as its own column (no summed total). Client 2026-12-19: the two fee columns (the
           // carrier's fee and ours) are removed from this list only; the fees themselves are unchanged.
@@ -1528,7 +1522,10 @@ export function OmsOrdersListPage() {
         const when = ev.at ? new Date(ev.at).toLocaleString() : '';
         return (
           <span className="ed-cell-stack" title={`${ev.text}${ev.location ? ` · ${ev.location}` : ''}${when ? ` · ${when}` : ''}`}>
-            <span className="ed-truncate">{ev.text}</span>
+            {/* P-010: a return step in our words; the carrier's own text stays in the tooltip. */}
+            <span className="ed-truncate" data-testid="last-carrier-status">
+              {ev.returnStep ? (isArabic ? ev.returnStep.ar : ev.returnStep.en) : ev.text}
+            </span>
             {ev.at ? <span className="ed-cell-sub ed-num">{relativeTime(ev.at, isArabic)}</span> : null}
           </span>
         );
@@ -1652,8 +1649,8 @@ export function OmsOrdersListPage() {
       actionItems.push({ key: 'cancel', icon: 'ban', label: t('Cancel', 'إلغاء الطلب'), danger: true, onClick: () => setSingleCancelOrder(row) });
     }
 
-    // Edit
-    actionItems.push({ key: 'edit', icon: 'pencil', label: t('Edit', 'تعديل'), onClick: () => setEditOrderId(row.id) });
+    // D-151: staff edit an order in any status, always in the same window.
+    if (!isViewer) actionItems.push({ key: 'edit', icon: 'pencil', label: t('Edit', 'تعديل'), onClick: () => setEditOrderId(row.id) });
 
     // Waybill: only when the server says it can be printed now (M2-07).
     if (canPrintWaybill(row)) {
@@ -1667,15 +1664,6 @@ export function OmsOrdersListPage() {
 
     if (canArrangeReturn(row.status)) {
       actionItems.push({ key: 'arrangeReturn', icon: 'rotate-ccw', label: t('Arrange return', 'ترتيب مرتجع'), onClick: () => setArrangeReturnOrder(row) });
-    }
-
-    if (row.status === 'delivered' || row.status === 'completed') {
-      actionItems.push({
-        key: 'shippingFee',
-        icon: 'dollar',
-        label: t('Specify shipping fee', 'تحديد رسوم الشحن'),
-        onClick: () => navigate(`/orders/oms/${row.id}`, { state: { openShippingFee: true } }),
-      });
     }
 
     if (showPermanentDelete(row.status, user?.role)) {
@@ -2169,18 +2157,7 @@ export function OmsOrdersListPage() {
         </div>
       </Sheet>
 
-      {editOrderId ? (
-        <OmsOrderFormModal
-          open
-          mode="edit"
-          initial={editDetailQuery.data ?? null}
-          onClose={() => setEditOrderId(null)}
-          onSaved={() => {
-            setEditOrderId(null);
-            void qc.invalidateQueries({ queryKey: QK.omsOrders });
-          }}
-        />
-      ) : null}
+      <OmsOrderEditWindow orderId={editOrderId} onClose={() => setEditOrderId(null)} />
 
       <OmsWaybillModal
         open={Boolean(waybillOrderId)}

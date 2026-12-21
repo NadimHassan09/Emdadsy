@@ -57,6 +57,11 @@ export const MOVEMENT_STYLES: Record<string, MovementStyle> = {
   generic_returned_to_sender: { tone: 'orange', icon: 'fa-box' },
   generic_returned: { tone: 'orange', icon: 'fa-box' },
   generic_cancelled: { tone: 'rose', icon: 'fa-ban' },
+  // P-010: the return path in the return colour (never the delivered green, never the cancel rose);
+  // the delivery point is a place, like the delivery city.
+  shipment_stopped_return: { tone: 'orange', icon: 'fa-hand' },
+  babel_returned_to_warehouse: { tone: 'orange', icon: 'fa-warehouse' },
+  babel_arrived_delivery_point: { tone: 'sky', icon: 'fa-location-dot' },
   shipment_update: NEUTRAL,
 };
 

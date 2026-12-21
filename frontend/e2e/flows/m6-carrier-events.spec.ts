@@ -27,9 +27,11 @@ async function showEvents(page: Page) {
 }
 
 test.describe('M6 carrier events (browser)', () => {
-  test('FIN-0201 FIN-0199 a carrier cancel after dispatch is shown as unclear and flagged; the order is not cancelled', async ({ page, request }) => {
+  // P-010: a plain cancel after dispatch now starts the return (database suite); one that reports the
+  // parcel lost still needs a staff decision, which is what this page flow checks.
+  test('FIN-0201 FIN-0199 a carrier cancel reporting a lost parcel is shown as unclear and flagged; the order is not cancelled', async ({ page, request }) => {
     const order = await createDispatchedCodOrder(request);
-    await sendFatihWebhook(request, { orderNumber: order.orderNumber, status: 'canceled', label: 'Cancelled by carrier' });
+    await sendFatihWebhook(request, { orderNumber: order.orderNumber, status: 'canceled', label: 'Cancelled: parcel lost' });
 
     const detail = await api<any>(request, 'GET', `/oms/orders/${order.orderId}`);
     expect(detail.status).not.toBe('cancelled');

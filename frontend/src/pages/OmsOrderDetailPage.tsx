@@ -1,14 +1,14 @@
 import { statusLabel } from '../../../shared/design-system-next/lib/statusMeta';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { type ReactNode, useEffect, useRef, useState } from 'react';
-import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
+import { type ReactNode, useState } from 'react';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 
 import { Alert, Card, Skeleton } from '@ds';
 import { Icon, Page, PageHead, StatusPill } from '@ds5';
 import { api } from '../api/client';
 import { CodApi, OmsApi, OmsReturnsApi } from '../api/oms';
 import { OmsChangeCarrierControl } from '../components/oms/OmsChangeCarrier';
-import { OmsOrderFormModal } from '../components/oms/OmsOrderFormModal';
+import { OmsOrderEditWindow } from '../components/oms/OmsOrderEditWindow';
 import { CreateOmsReturnModal } from '../components/oms/CreateOmsReturnModal';
 import { OmsOrderTrackingPanel } from '../components/oms/OmsOrderTrackingPanel';
 import { OmsFollowUpPanel } from '../components/oms/OmsFollowUpPanel';
@@ -26,10 +26,7 @@ import { canEditCodAmount, canOfferZeroCod, hasFinanceLevel } from '../lib/finan
 import { codEditLinesFromOrder } from '../lib/cod-amount-edit';
 import { CodAmountModal } from '../components/oms/CodAmountEditor';
 import { ZeroCodModal } from '../components/oms/ZeroCodModal';
-import { canAccessPath, canSeeMoney, isFixedReadOnlyRole, isReadOnlyRole } from '../lib/rbac';
-import { OmsEditShippingFeeModal } from '../components/oms/OmsEditShippingFeeModal';
-import { OmsOrderEditModal } from '../components/oms/OmsOrderEditModal';
-import { adminEditPlan } from '../lib/oms-admin-edit';
+import { canAccessPath, canSeeCodAmount, canSeeMoney, isFixedReadOnlyRole, isReadOnlyRole } from '../lib/rbac';
 import { OmsCarrierCostModal } from '../components/oms/OmsCarrierCostModal';
 import { carrierCostLine, marginText } from '../lib/shipping-fee-rates';
 import { CancelShipmentModal } from '../components/oms/CancelShipmentModal';
@@ -91,7 +88,6 @@ function fmtMoney(value: string | null | undefined, currency?: string | null): s
 
 export function OmsOrderDetailPage() {
   const { id = '' } = useParams();
-  const location = useLocation();
   const navigate = useNavigate();
   const qc = useQueryClient();
   const toast = useToast();
@@ -99,6 +95,8 @@ export function OmsOrderDetailPage() {
   // M1-06 (D-136): the fixed read-only roles get no write button; money-hidden roles get no money card.
   const readOnly = isFixedReadOnlyRole(user?.role);
   const showMoney = canSeeMoney(user?.role);
+  // P-011 (2026-12-21): oms_readonly sees a read-only COD card (Payment + COD amount only).
+  const showCodAmount = canSeeCodAmount(user?.role);
   // M1-06: OMS read-only cannot open WMS pages, so their numbers show as plain text.
   const canOpenWms = !user?.role || canAccessPath(user.role, '/orders/outbound');
 
@@ -114,16 +112,11 @@ export function OmsOrderDetailPage() {
   const [rollbackReadyOpen, setRollbackReadyOpen] = useState(false);
   const [returnOpen, setReturnOpen] = useState(false);
   const [shippingFeeAfterOpen, setShippingFeeAfterOpen] = useState(false);
-  const [editShippingFeeOpen, setEditShippingFeeOpen] = useState(false);
-  const [limitedEditOpen, setLimitedEditOpen] = useState(false);
   const [carrierCostOpen, setCarrierCostOpen] = useState(false);
   const [revertOpen, setRevertOpen] = useState(false);
   const [shippingFeeAfter, setShippingFeeAfter] = useState('');
   const [rejectReason, setRejectReason] = useState('');
   const [revertReason, setRevertReason] = useState('');
-
-  const openShippingFeeRequested = Boolean((location.state as { openShippingFee?: boolean } | null)?.openShippingFee);
-  const autoOpenedShippingFeeModalRef = useRef(false);
 
   const orderQuery = useQuery({
     queryKey: [...QK.omsOrders, id],
@@ -324,17 +317,6 @@ export function OmsOrderDetailPage() {
   const order = orderQuery.data;
   const commercial = order ? mapOmsCommercialDisplayStatus(order.status) : null;
 
-  // Auto-open the "Specify shipping fee" modal when coming from the /orders/oms row actions.
-  // Must be declared before any early-return (loading/error) paths to keep React hook order stable.
-  // Auto-open the shipping fee adjustment modal when coming with openShippingFee in navigation state.
-  useEffect(() => {
-    if (!openShippingFeeRequested) return;
-    if (autoOpenedShippingFeeModalRef.current) return;
-    if (!order) return;
-    setEditShippingFeeOpen(true);
-    autoOpenedShippingFeeModalRef.current = true;
-  }, [openShippingFeeRequested, order]);
-
   if (orderQuery.isLoading) {
     return (
       <Page>
@@ -368,13 +350,6 @@ export function OmsOrderDetailPage() {
   const canReject =
     commercial === 'confirmed_waiting_for_admin_approval' ||
     commercial === 'waiting_for_confirmation';
-  // Owner 2026-12-11: the full edit stays open after picking while the server allows products and
-  // details (until the shipment is sent to a carrier or the order left the warehouse).
-  const canEditCommercial =
-    commercial === 'waiting_for_confirmation' ||
-    commercial === 'confirmed_waiting_for_admin_approval' ||
-    commercial === 'processing' ||
-    (order.editRules?.lines?.editable === true && order.editRules?.details?.editable === true);
   // M1-01 (D-127): `commercial === 'shipped'` is Out for delivery, including legacy shipped / failed_delivery rows.
   const canMarkDelivered = commercial === 'shipped';
   const canRecordFailed = canRecordFailedAttempt(order.status);
@@ -394,23 +369,7 @@ export function OmsOrderDetailPage() {
   const canCreateReturn = isOmsReturnEligibleStatus(order.status);
   const canDelete = showPermanentDelete(order.status, user?.role);
   const canRetryCod = order.codGenerationStatus === 'failed' && hasFinanceLevel(user?.role, 'write');
-  const canEditShippingFee =
-    !user ||
-    user?.role === 'super_admin' ||
-    user?.role === 'wh_manager' ||
-    user?.role === 'admin' ||
-    user?.authGroup === 'ADMIN';
-
-  const editPlan = adminEditPlan({
-    canEditCommercial: canEditCommercial && !isReadOnlyRole(user?.role),
-    canEditShippingFee: canEditShippingFee && !isReadOnlyRole(user?.role),
-    canCorrectCod: hasFinanceLevel(user?.role, 'write'),
-    codRecord: codQuery.data ? { id: codQuery.data.id, status: codQuery.data.status } : null,
-    linesLockedReason: order.editRules && !order.editRules.lines.editable ? order.editRules.lines.reason : null,
-    canEditContact:
-      (order.editRules?.contact?.editable ?? !['cancelled', 'rejected'].includes(order.status)) &&
-      !isReadOnlyRole(user?.role),
-  });
+  const canEdit = !isReadOnlyRole(user?.role);
 
   return (
     <Page>
@@ -518,13 +477,12 @@ export function OmsOrderDetailPage() {
             {outboundId ? (
               <Button variant="secondary" onClick={() => navigate(`/orders/outbound/${outboundId}`)}>{tr('Open outbound', 'فتح الصادر')}</Button>
             ) : null}
-            {/* Owner (2026-12-07): one Edit replaces "Edit shipping fee". Full edit before the order leaves
-                the warehouse; afterwards only the audited paths (oms-admin-edit.ts, D-004, D-133). */}
-            {editPlan.mode !== 'none' ? (
+            {/* D-151: one Edit, the same window as the orders table, in any order status. */}
+            {canEdit ? (
               <Button
                 variant="secondary"
                 data-testid="order-edit"
-                onClick={() => (editPlan.mode === 'full' ? setEditOpen(true) : setLimitedEditOpen(true))}
+                onClick={() => setEditOpen(true)}
               >
                 <Icon name="pencil" />{tr('Edit', 'تعديل')}</Button>
             ) : null}
@@ -551,13 +509,6 @@ export function OmsOrderDetailPage() {
 
       {/* M1-07 (D-131): change the carrier before the carrier has the parcel; the reason shows after. */}
       <OmsChangeCarrierControl order={order} onChanged={invalidate} />
-
-      {/* M1-07 (D-131): once picking started or the order left the warehouse, say why the products are locked. */}
-      {order.editRules && !order.editRules.lines.editable && order.status !== 'cancelled' ? (
-        <p data-testid="order-lines-locked" className="text-xs text-text-muted">
-          {order.editRules.lines.reason}
-        </p>
-      ) : null}
 
       {order.codGenerationStatus === 'failed' ? (
         <div
@@ -922,10 +873,10 @@ export function OmsOrderDetailPage() {
                   value={
                     <div className="flex items-center justify-end gap-2">
                       <span>{fmtMoney(order.shippingFee, order.currency)}</span>
-                      {canEditShippingFee ? (
+                      {canEdit ? (
                         <button
                           type="button"
-                          onClick={() => setEditShippingFeeOpen(true)}
+                          onClick={() => setEditOpen(true)}
                           aria-label="Edit shipping fee" {...((isArabicUi() ? { 'aria-label': 'تعديل رسوم الشحن' } : {}) as object)}
                           data-testid="order-shipping-fee-edit"
                           className="inline-flex items-center gap-1 rounded border border-border-subtle bg-surface-card px-2 py-0.5 text-xs font-semibold text-text-strong shadow-2xs hover:bg-surface-hover"
@@ -1007,12 +958,12 @@ export function OmsOrderDetailPage() {
                   value={
                     <span className="inline-flex flex-wrap items-center gap-2">
                       {fmtMoney(order.codAmount, order.currency)}
-                      {/* D-146: before the COD record exists the COD is changed here (after: in the COD box). */}
-                      {!codQuery.isLoading && !codQuery.data && canEditCodAmount(user?.role, order, null) ? (
+                      {/* D-151: the COD is a field of the edit window (broken units: the COD box below). */}
+                      {!codQuery.isLoading && !codQuery.data && canEdit ? (
                         <button
                           type="button"
                           className="text-xs font-medium text-brand-700 hover:underline"
-                          onClick={() => setCodEditOpen(true)}
+                          onClick={() => setEditOpen(true)}
                           data-testid="cod-change-open-order"
                         >
                           {tr('Change', 'تعديل')}
@@ -1117,6 +1068,19 @@ export function OmsOrderDetailPage() {
               ) : null}
             </Card.Body>
           </Card>
+          ) : showCodAmount ? (
+          /* P-011 (2026-12-21): oms_readonly follow-up caller needs the COD amount only (no fees, subtotal or edits). */
+          <Card padding="none" data-testid="order-cod-readonly-card">
+            <Card.Header>
+              <Card.Title>{tr('COD', 'الدفع عند الاستلام')}</Card.Title>
+            </Card.Header>
+            <Card.Body className="px-4 py-4 sm:px-5">
+              <div className="space-y-3">
+                <Field label={tr('Payment', 'الدفع')} value={(isArabicUi() ? ({ cod: 'الدفع عند الاستلام', prepaid: 'مدفوع مسبقًا', credit: 'آجل' } as Record<string, string>)[order.paymentMethod ?? ''] : null) ?? order.paymentMethod ?? '—'} />
+                <Field label={tr('COD amount', 'مبلغ الدفع عند الاستلام')} value={fmtMoney(order.codAmount, order.currency)} />
+              </div>
+            </Card.Body>
+          </Card>
           ) : null}
         </div>
       </div>
@@ -1175,13 +1139,7 @@ export function OmsOrderDetailPage() {
         />
       ) : null}
 
-      <OmsOrderFormModal
-        open={editOpen}
-        mode="edit"
-        initial={order}
-        onClose={() => setEditOpen(false)}
-        onSaved={invalidate}
-      />
+      <OmsOrderEditWindow orderId={editOpen ? order.id : null} onClose={() => setEditOpen(false)} onSaved={invalidate} />
 
       <DeleteOrderPermanentlyModal
         open={deleteOpen}
@@ -1300,23 +1258,6 @@ export function OmsOrderDetailPage() {
           invalidate();
           void carrierCostQuery.refetch();
         }}
-      />
-
-      {editPlan.mode === 'limited' ? (
-        <OmsOrderEditModal
-          open={limitedEditOpen}
-          onClose={() => setLimitedEditOpen(false)}
-          plan={editPlan}
-          order={order}
-          onSaved={invalidate}
-          onEditShippingFee={() => setEditShippingFeeOpen(true)}
-        />
-      ) : null}
-      <OmsEditShippingFeeModal
-        open={editShippingFeeOpen}
-        onClose={() => setEditShippingFeeOpen(false)}
-        orders={order ? [order] : []}
-        onSuccess={() => invalidate()}
       />
 
       <CancelShipmentModal

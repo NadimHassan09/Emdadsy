@@ -116,7 +116,7 @@ export function planAmountEdit(line: EditableLine, input: AmountEditInput): Amou
 }
 
 /** The COD % fixed in the line's fee snapshot (D-030 (3)), if any. */
-function codFeePercent(ruleSnapshot: Prisma.JsonValue | null): Prisma.Decimal | null {
+export function codFeePercentOf(ruleSnapshot: Prisma.JsonValue | null): Prisma.Decimal | null {
   const snap = ruleSnapshot && typeof ruleSnapshot === 'object' && !Array.isArray(ruleSnapshot) ? (ruleSnapshot as Record<string, unknown>) : null;
   const fee = snap?.feeSnapshot && typeof snap.feeSnapshot === 'object' ? (snap.feeSnapshot as Record<string, unknown>) : null;
   const pct = fee?.codFeePercent;
@@ -137,7 +137,7 @@ export function lineAfterAmountEdit(line: EditableLine, plan: AmountEditPlan) {
   let codFee = plan.codFee ?? line.codFee;
   // The source's COD fee is the current COD x the fixed COD %; it follows a new COD unless edited.
   if (plan.codAmount !== undefined && plan.codFee === undefined && overrides.codFee === undefined) {
-    const pct = codFeePercent(line.ruleSnapshot);
+    const pct = codFeePercentOf(line.ruleSnapshot);
     if (pct) codFee = roundMoney(codAmount.mul(pct).div(100));
   }
   const a = lineAmounts({

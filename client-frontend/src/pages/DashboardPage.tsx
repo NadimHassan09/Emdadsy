@@ -629,7 +629,7 @@ export function DashboardPage(): ReactElement {
     codPendingQuery.isPending || codCollectedQuery.isPending || codRemittedQuery.isPending;
 
   return (
-    <div className="space-y-5 animate-enter">
+    <div className="ds5-text space-y-5 animate-enter">
       <ListPageHeader
         icon="fa-chart-line"
         title={t('Dashboard')}
@@ -876,7 +876,7 @@ export function DashboardPage(): ReactElement {
                 </select>
               </div>
             </AdvancedFilterSection>
-          <div className="grid grid-cols-7 divide-x divide-border-subtle rtl:divide-x-reverse rounded-xl border border-border-subtle bg-surface-card-muted">
+          <div className="grid grid-cols-3 rounded-xl border border-border-subtle bg-surface-card-muted md:grid-cols-7 md:divide-x md:divide-border-subtle md:rtl:divide-x-reverse">
             <StatusCell label={t('Total orders')} count={totalOrders} total={totalOrders || 1} colorClass="text-text-strong" />
             <StatusCell label={t('Waiting')} count={statusCounts.unprocessed} total={totalOrders || 1} colorClass="text-amber-600 dark:text-amber-400" />
             <StatusCell label={t('Pending')} count={statusCounts.processing} total={totalOrders || 1} colorClass="text-blue-600 dark:text-blue-400" />

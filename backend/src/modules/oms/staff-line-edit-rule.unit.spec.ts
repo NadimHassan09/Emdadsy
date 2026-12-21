@@ -1,38 +1,29 @@
 /**
- * Owner 2026-12-11: staff may change products and quantities after picking, until the shipment is sent
- * to a carrier (or the order left the warehouse). Clients keep the old rule (lineEditBlock).
+ * Owner 2026-12-11 first let staff change products after picking; D-151 (owner 2026-12-20) lets them
+ * change products in every status. The rule now only picks how the stock follows (`staffLineStage`).
+ * Clients keep the old rule (lineEditBlock).
  */
-import {
-  MSG_LINES_CARRIER_SHIPMENT,
-  MSG_LINES_PICKING_IN_PROGRESS,
-  lineEditBlock,
-  staffLineEditBlock,
-} from './oms-order-edit-rules';
+import { lineEditBlock, staffLineStage } from './oms-order-edit-rules';
 
-describe('staff product edit rule (after picking, before the shipment is sent)', () => {
-  it('allowed before picking and after picking finished (packing, waiting for shipping, ready to ship)', () => {
-    expect(staffLineEditBlock({ omsStatus: 'processing', outboundStatus: 'allocated' })).toBeNull();
-    expect(staffLineEditBlock({ omsStatus: 'packing', outboundStatus: 'packing', pickingStartedAt: new Date() })).toBeNull();
-    expect(staffLineEditBlock({ omsStatus: 'ready_to_ship', outboundStatus: 'waiting_for_shipping_method', pickingStartedAt: new Date() })).toBeNull();
-    expect(staffLineEditBlock({ omsStatus: 'ready_to_ship', outboundStatus: 'ready_to_ship', pickingStartedAt: new Date() })).toBeNull();
+const stage = (omsStatus: string, outboundStatus?: string, more = {}) =>
+  staffLineStage({ omsStatus, outboundStatus, hasOutbound: !!outboundStatus, ...more });
+
+describe('(D-151) staff product edit rule', () => {
+  it('before picking the reservation is made again; after picking it moves', () => {
+    expect(stage('processing', 'allocated')).toBe('before_picking');
+    expect(stage('packing', 'packing', { pickingStartedAt: new Date() })).toBe('reserved');
+    expect(stage('ready_to_ship', 'waiting_for_shipping_method', { pickingStartedAt: new Date() })).toBe('reserved');
+    expect(stage('ready_to_ship', 'ready_to_ship', { pickingStartedAt: new Date() })).toBe('reserved');
   });
 
-  it('refused while picking is in progress, with a clear reason', () => {
-    const b = staffLineEditBlock({ omsStatus: 'picking', outboundStatus: 'picking', pickingStartedAt: new Date() });
-    expect(b?.code).toBe('picking_in_progress');
-    expect(b?.message).toBe(MSG_LINES_PICKING_IN_PROGRESS);
+  it('a running pick, a sent carrier shipment and a fixed COD record no longer block staff', () => {
+    expect(stage('picking', 'picking', { pickingStartedAt: new Date() })).toBe('reserved');
+    expect(stage('ready_to_ship', 'ready_to_ship', { hasCodRecord: true })).toBe('reserved');
   });
 
-  it('refused once the shipment was sent to a carrier', () => {
-    const b = staffLineEditBlock({ omsStatus: 'ready_to_ship', outboundStatus: 'ready_to_ship', hasCarrierShipment: true });
-    expect(b?.code).toBe('carrier_shipment');
-    expect(b?.message).toBe(MSG_LINES_CARRIER_SHIPMENT);
-  });
-
-  it('still refused when cancelled, left the warehouse, or the COD record is fixed', () => {
-    expect(staffLineEditBlock({ omsStatus: 'cancelled' })?.code).toBe('cancelled');
-    expect(staffLineEditBlock({ omsStatus: 'out_for_delivery', outboundStatus: 'shipped' })?.code).toBe('left_warehouse');
-    expect(staffLineEditBlock({ omsStatus: 'ready_to_ship', hasCodRecord: true })?.code).toBe('cod_fixed');
+  it('after it left the warehouse real stock moves; a cancelled order moves none', () => {
+    expect(stage('out_for_delivery', 'shipped')).toBe('sent');
+    expect(stage('cancelled')).toBe('lines_only');
   });
 
   it('the client rule is unchanged: no product change once picking started', () => {

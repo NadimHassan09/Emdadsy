@@ -187,6 +187,8 @@ describe('M1-08 Main dashboard accuracy, RLS, OMS linkage, stock & catalog parit
     // (the mocked count() returns 12).
     expect(oms.failedDelivery).toBeUndefined();
     expect(oms.outForDeliveryFailedAttempt).toBe(12);
+    // P-012: the tile counts by the same rule as the list it opens (with the "needs follow-up" orders).
+    expect(JSON.stringify(tx.omsOrder.count.mock.calls)).toContain('followUpFlags');
     expect(oms.openOrders).toBe(580);
   });
 

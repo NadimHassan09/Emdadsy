@@ -7,11 +7,8 @@ import { validateSync } from 'class-validator';
 import { clientTimelineEvents } from '../client-portal/shared/client-payload-scrub';
 import { FinancialPoliciesService } from '../financial/financial-policies.service';
 import { MarkFollowedUpDto } from './dto/oms-movement-entry.dto';
-import {
-  failedAttemptOrFollowUpWhere,
-  failedAttemptOrderWhere,
-  isClientPortalRole,
-} from './oms-failed-attempt-filter';
+import { failedAttemptOrFollowUpWhere } from './oms-failed-attempt-filter';
+import { OmsOrdersService } from './oms-orders.service';
 
 /** M1-03 (D-128, D-135): the API side of the "needs follow-up" flag. */
 describe('M1-03 follow-up flag API (D-135)', () => {
@@ -26,14 +23,23 @@ describe('M1-03 follow-up flag API (D-135)', () => {
     expect('comment' in shown[0].payload).toBe(false);
   });
 
-  it('M1-03 staff see flagged orders under "With a failed attempt"; clients keep the failed-attempt filter only', () => {
-    expect(isClientPortalRole('client_admin')).toBe(true);
-    expect(isClientPortalRole('client_staff')).toBe(true);
-    for (const r of ['super_admin', 'wh_manager', 'wh_operator', 'viewer', undefined]) expect(isClientPortalRole(r)).toBe(false);
-    const staff = JSON.stringify(failedAttemptOrFollowUpWhere());
-    expect(staff).toContain('followUpFlags');
-    expect(staff).toContain('"clearedAt":null');
-    expect(JSON.stringify(failedAttemptOrderWhere())).not.toContain('followUpFlags');
+  it('P-012 staff and clients get the same orders under "With a failed attempt" (4 in admin, 3 in the client portal before)', () => {
+    const rule = JSON.stringify(failedAttemptOrFollowUpWhere());
+    expect(rule).toContain('followUpFlags');
+    expect(rule).toContain('"clearedAt":null');
+    expect(rule).toContain('delivery_failed');
+    const svc = Object.create(OmsOrdersService.prototype) as OmsOrdersService;
+    Object.assign(svc, { companyAccess: { assertCompanyAccess: () => undefined } });
+    const whereFor = (role: string) =>
+      JSON.stringify(
+        svc.buildListWhere(
+          { id: 'u', role, companyId: 'c1', tenantScope: 'company', authorizedCompanyIds: ['c1'] } as never,
+          { limit: 50, offset: 0, companyId: 'c1', failedAttempt: true } as never,
+        ),
+      );
+    expect(whereFor('client_admin')).toContain(rule);
+    expect(whereFor('client_staff')).toBe(whereFor('client_admin'));
+    expect(whereFor('super_admin')).toBe(whereFor('client_admin'));
   });
 
   it('M1-03 "Mark followed up" takes an optional note of at most 500 characters and nothing else', () => {

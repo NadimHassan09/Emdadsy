@@ -69,6 +69,7 @@ import { InventoryModule } from '../inventory/inventory.module';
     OmsOrderEventsService,
     OmsOutboundSyncService,
     OmsOrdersService,
+    OmsPickedLineEditService,
     OmsWaybillService,
     InboundTraceabilityService,
     OmsCancellationService,

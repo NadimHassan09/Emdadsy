@@ -12,7 +12,15 @@ export type ClientOrderContentsLine = {
 };
 
 export type ClientLatestMovement =
-  | { source: 'carrier'; text: string | null; code: string | null; at: string | null }
+  | {
+      source: 'carrier';
+      text: string | null;
+      textEn?: string | null;
+      reasonAr?: string | null;
+      reasonEn?: string | null;
+      code: string | null;
+      at: string | null;
+    }
   | { source: 'status'; status: string; at: string | null };
 
 const clean = (v: string | null | undefined) => (v ?? '').trim();
@@ -49,7 +57,10 @@ const CARRIER_CODE_LABELS: Record<string, { en: string; ar: string }> = {
 export function latestMovementText(m: ClientLatestMovement | null | undefined, isArabic: boolean): string {
   if (!m) return '—';
   if (m.source === 'status') return clientOmsCommercialStatusLabel(m.status, isArabic);
-  if (clean(m.text)) return clean(m.text);
+  // D-154: the EMDAD step in the portal language, with the reason of a failed contact or delivery.
+  const step = clean(isArabic ? m.text : m.textEn) || clean(m.text);
+  const reason = clean(isArabic ? m.reasonAr : m.reasonEn);
+  if (step) return reason ? `${step}: ${reason}` : step;
   const label = m.code ? CARRIER_CODE_LABELS[m.code] : undefined;
   if (label) return isArabic ? label.ar : label.en;
   return isArabic ? 'تحديث من الشحن' : 'Shipping update';

@@ -47,6 +47,7 @@ export type ContactEventRow = {
   normalizedStatus: string | null;
   originalCarrierStatus?: string | null;
   eventDescription?: string | null;
+  notes?: string | null;
   providerCode?: string | null;
   externalEventId?: string | null;
   payloadHash?: string | null;
@@ -67,7 +68,7 @@ export function contactSignal(row: ContactEventRow): 'failure' | 'postponed' | n
   }
   // D-016: the carrier did not have the parcel yet, so it cannot be a contact with the customer.
   if (row.classification === 'pre_handover') return null;
-  const contact = deliveryContactOutcome(row.providerCode, row.originalCarrierStatus ?? row.eventType, row.eventDescription);
+  const contact = deliveryContactOutcome(row.providerCode, row.originalCarrierStatus ?? row.eventType, row.eventDescription, row.notes);
   if (contact) return contact;
   const status = lower(row.originalCarrierStatus ?? row.eventType);
   if (CARRIER_CONTACT_FAILURE_STATUSES.includes(status)) return 'failure';

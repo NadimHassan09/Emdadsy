@@ -216,7 +216,9 @@ const RULES: Record<string, Rule> = {
   inbound_order_confirmed: clientOrder('Inbound order confirmed', 'تم تأكيد الطلب الوارد', 'inbound', 'was confirmed by the warehouse', 'الوارد', 'أكده المستودع'),
   outbound_order_confirmed: clientOrder('Outbound order confirmed', 'تم تأكيد الطلب الصادر', 'outbound', 'was confirmed by the warehouse', 'الصادر', 'أكده المستودع'),
   inbound_order_completed: clientOrder('Inbound order completed', 'اكتمل الطلب الوارد', 'inbound', 'has been received and completed', 'الوارد', 'تم استلامه وإكماله'),
-  client_oms_order_out_for_delivery: clientOmsOrder('Order out for delivery', 'طلبك خرج للتسليم', 'is out for delivery', 'خرج للتسليم مع المندوب'),
+  // Client 2026-12-21: sent when the parcel leaves our warehouse, about a day before the courier takes it to the
+  // customer, so it never says "مع المندوب" (that is the last-mile movement step).
+  client_oms_order_out_for_delivery: clientOmsOrder('Order out for delivery', 'طلبك خرج للتسليم', 'is out for delivery', 'خرج للتسليم'),
   client_oms_order_delivered: clientOmsOrder('Order delivered', 'تم تسليم طلبك', 'has been delivered', 'تم تسليمه بنجاح'),
   client_oms_order_delivery_failed: clientOmsOrder('Delivery attempt failed', 'تعذّر تسليم طلبك', 'had a failed delivery attempt', 'لم تنجح محاولة تسليمه'),
   client_oms_order_returned: clientOmsOrder('Order returned', 'تم إرجاع طلبك', 'has been returned to the warehouse', 'أُعيد إلى المستودع'),

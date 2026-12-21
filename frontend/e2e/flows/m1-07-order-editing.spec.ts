@@ -9,15 +9,10 @@ import { ADMIN_URL, CLIENT_URL, loginAdmin, loginClient } from './helpers/ui';
  * P1 the client edits an order that is waiting for the admin's approval: the status is unchanged and
  *    the admin sees "Edited by client".
  * P2 the admin changes a quantity before picking: the COD amount follows the products.
- * P3 after dispatch the products are locked with the reason (page and API); before dispatch, once
- *    picking has started, the form locks the lines and says why.
+ * P3 (D-151, owner 2026-12-20) staff edit an order that already left the warehouse in the same window: one
+ *    alert lists the changes, stock follows by the difference, and the order keeps its status.
  * Orders are made through the same endpoints as the buttons; no live carrier is called.
  */
-
-const LEFT_REASON =
-  'Products and quantities can no longer be changed: the order left the warehouse. Use the audited COD correction.';
-/** Option A (owner 2026-12-11): staff may edit a picked order, but never while the pick is running. */
-const PICKING_REASON = 'Products and quantities cannot be changed while picking is in progress. Finish the pick, then edit the order.';
 
 function today(): string {
   return new Date().toISOString().slice(0, 10);
@@ -100,11 +95,10 @@ test.describe('M1-07 order editing (browser)', () => {
     await loginAdmin(page);
     await page.goto(`${ADMIN_URL}/orders/oms/${order.orderId}`);
     await page.getByRole('button', { name: 'Edit', exact: true }).first().click(); // the order's Edit (sections have their own)
-    const dialog = page.getByRole('dialog');
-    await expect(dialog.getByTestId('lines-locked-reason')).toHaveCount(0);
-    await dialog.getByLabel('Qty').first().fill('3');
-    await dialog.getByRole('button', { name: 'Save changes' }).click();
-    await expect(page.getByText('OMS order updated.').first()).toBeVisible();
+    await page.getByTestId('oms-edit-window').getByLabel('Quantity', { exact: true }).first().fill('3');
+    await page.getByTestId('oms-edit-save').click();
+    await page.getByRole('button', { name: 'Save changes' }).click();
+    await expect(page.getByTestId('oms-edit-window')).toBeHidden();
 
     const after = await api<any>(request, 'GET', `/oms/orders/${order.orderId}`);
     expect(Number(after.lines[0].requestedQuantity)).toBe(3);
@@ -119,41 +113,33 @@ test.describe('M1-07 order editing (browser)', () => {
     expect(activeReserved(after)).toBe(activeReserved(before) > 0 ? 3 : 0);
   });
 
-  test('P3 after dispatch the products are locked with the reason (page and API); once picking started the form locks them too', async ({
+  test('P3 (D-151) an order that left the warehouse is edited in the same window; stock follows and the status stays', async ({
     page,
     request,
   }) => {
-    // Picking started: the form opens, the lines are locked and the reason is shown.
-    const picking = await createApprovedOrder(request);
-    await api(request, 'POST', `/outbound-orders/${picking.outboundId}/approve`, {});
-    await loginAdmin(page);
-    await page.goto(`${ADMIN_URL}/orders/oms/${picking.orderId}`);
-    await page.getByRole('button', { name: 'Edit', exact: true }).first().click(); // the order's Edit (sections have their own)
-    await expect(page.getByRole('dialog').getByTestId('lines-locked-reason')).toContainText(PICKING_REASON);
-    await page.getByRole('dialog').getByRole('button', { name: 'Cancel', exact: true }).last().click(); // the form's own Cancel (footer)
-
-    // After dispatch: the page says why, and the API refuses with the same reason (409).
     const sent = await createDispatchedCodOrder(request);
+    const before = await api<any>(request, 'GET', `/oms/orders/${sent.orderId}`);
+    const productId = before.lines[0].productId as string;
+    const available = async () =>
+      Number((await api<any>(request, 'GET', `/inventory/availability?productId=${productId}&companyId=${ACME_ID}`)).available);
+    const stockBefore = await available();
+
+    await loginAdmin(page);
     await page.goto(`${ADMIN_URL}/orders/oms/${sent.orderId}`);
-    await expect(page.getByTestId('order-lines-locked')).toHaveText(LEFT_REASON);
-    const detail = await api<any>(request, 'GET', `/oms/orders/${sent.orderId}`);
-    const res = await request.fetch(`${ADMIN_URL}/api/oms/orders/${sent.orderId}`, {
-      method: 'PATCH',
-      headers: { Authorization: `Bearer ${await adminToken(request)}`, 'X-Company-Id': ACME_ID },
-      data: { lines: [{ productId: detail.lines[0].productId, requestedQuantity: 5 }] },
-    });
-    expect(res.status()).toBe(409);
-    expect(await res.text()).toContain(LEFT_REASON);
-    const unchanged = await api<any>(request, 'GET', `/oms/orders/${sent.orderId}`);
-    expect(Number(unchanged.lines[0].requestedQuantity)).toBe(1);
-    expect(Number(unchanged.codAmount)).toBe(9);
+    await page.getByRole('button', { name: 'Edit', exact: true }).first().click();
+    const form = page.getByTestId('oms-edit-window');
+    await form.getByLabel('Quantity', { exact: true }).first().fill('2');
+    await form.getByLabel(/recipient name/i).fill('Changed Name');
+    await page.getByTestId('oms-edit-save').click();
+    await expect(page.getByTestId('edit-save-alert').getByTestId('edit-change')).not.toHaveCount(0);
+    await page.getByRole('button', { name: 'Save changes' }).click();
+    await expect(form).toBeHidden();
+
+    const after = await api<any>(request, 'GET', `/oms/orders/${sent.orderId}`);
+    expect(after.status).toBe(before.status);
+    expect(after.recipientName).toBe('Changed Name');
+    expect(Number(after.lines[0].requestedQuantity)).toBe(2);
+    expect(Number(after.codAmount)).toBe(18);
+    expect(await available()).toBe(stockBefore - 1);
   });
 });
-
-async function adminToken(request: APIRequestContext): Promise<string> {
-  const res = await request.post(`${ADMIN_URL}/api/auth/login`, {
-    data: { email: 'superadmin@emdad.example', password: 'demo123' },
-  });
-  expect(res.ok()).toBeTruthy();
-  return (await res.json()).data.access_token as string;
-}

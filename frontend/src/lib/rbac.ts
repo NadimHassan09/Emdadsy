@@ -501,6 +501,14 @@ export function canSeeMoney(role: string | undefined): boolean {
   return !(r === 'oms_readonly' || r === 'wms_readonly' || r === 'inventory_controller');
 }
 
+/**
+ * P-011 (2026-12-21): oms_readonly still hides all other money fields, but sees the order's COD
+ * amount so the follow-up caller knows what the customer pays on delivery.
+ */
+export function canSeeCodAmount(role: string | undefined): boolean {
+  return canSeeMoney(role) || normalizeInternalRole(role) === 'oms_readonly';
+}
+
 
 /** Actor may suspend / delete / edit existing accounts only for strictly lower ranks. */
 export function canManageTargetRole(

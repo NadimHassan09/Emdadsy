@@ -442,6 +442,12 @@ export class OmsController {
     return this.orders.previewPickedLineStock(id, user, dto.lines);
   }
 
+  /** D-151: where the order's stock, money and shipment are, for the edit window. */
+  @Get('orders/:id/edit-context')
+  editContext(@CurrentUser() user: AuthPrincipal, @Param('id', ParseUuidLoosePipe) id: string) {
+    return this.orders.editContext(id, user);
+  }
+
   @Patch('orders/:id')
   update(
     @CurrentUser() user: AuthPrincipal,

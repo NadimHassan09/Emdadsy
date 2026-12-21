@@ -735,7 +735,7 @@ flowchart LR
 - Verification: Finance database suite (gate backend-db, FIN-0007).
 - Test (integration, gate backend-db, test:integration:finance): `backend/src/integration-tests/finance/finance-m5.cases.ts`: FIN-0039 a shipping fee or carrier cost edit needs a reason and writes a finance audit row
 - Test (unit, gate frontend): `frontend/src/lib/shipping-fee-rates.unit.spec.ts`: FIN-0039 a shipping fee or carrier cost change needs a reason of 3 characters or more
-- Test (e2e, gate e2e): `frontend/e2e/flows/m5-shipping-fee.spec.ts`: FIN-0039 a shipping fee change needs a reason and is recorded
+- Test (e2e, gate e2e): `frontend/e2e/flows/m5-shipping-fee.spec.ts`: FIN-0039 (D-151) a shipping fee change in the edit window is recorded with its note
 
 ### FIN-0040 COD lifecycle follows the order and is never lost
 
@@ -2383,10 +2383,11 @@ flowchart LR
 - Decisions: D-016, D-051
 - defect (code: backend/src/modules/shipping/shipping-tracking.service.ts:1023-1061): Sila cancel -> OMS cancelled.
 - Verification: Finance database suite (gate backend-db, FIN-0007).
-- Test (unit, gate backend): `backend/src/modules/shipping/m6-carrier-events.unit.spec.ts`: FIN-0201 a carrier cancel after dispatch never cancels the order: ambiguous, flagged, nothing changes
-- Test (unit, gate backend): `backend/src/modules/shipping/shipping-tracking.service.unit.spec.ts`: FIN-0201 post-OFD cancel is ambiguous: flagged, the order is not changed and no return draft; FIN-0201 an unsolicited Sila cancel after dispatch does not cancel the OMS order; it is flagged
-- Test (integration, gate backend-db, test:integration:finance): `backend/src/integration-tests/finance/finance-m6.cases.ts`: FIN-0201 a carrier cancel after dispatch never cancels the order; it is flagged and staff are notified
-- Test (e2e, gate e2e): `frontend/e2e/flows/m6-carrier-events.spec.ts`: FIN-0201 FIN-0199 a carrier cancel after dispatch is shown as unclear and flagged; the order is not cancelled
+- Test (unit, gate backend): `backend/src/modules/shipping/m6-carrier-events.unit.spec.ts`: FIN-0201 + P-010 a carrier cancel after dispatch never cancels the order: it starts the return
+- Test (unit, gate backend): `backend/src/modules/shipping/shipping-tracking.service.unit.spec.ts`: FIN-0201 post-OFD cancel is ambiguous: flagged, the order is not changed and no return draft; FIN-0201 + P-010 an unsolicited Sila cancel after dispatch never cancels the order: it starts the return
+- Test (integration, gate backend-db, test:integration:finance): `backend/src/integration-tests/finance/finance-m6.cases.ts`: FIN-0201 + P-010 a carrier cancel after dispatch never cancels the order; it starts the return; FIN-0201 a carrier cancel reporting a lost parcel never cancels the order; it is flagged and staff are notified
+- Test (e2e, gate e2e): `frontend/e2e/flows/m6-carrier-events.spec.ts`: FIN-0201 FIN-0199 a carrier cancel reporting a lost parcel is shown as unclear and flagged; the order is not cancelled
+- Notes: P-010 (client 2026-12-20, PR 168): a carrier cancel after the parcel left us on a shipped / out-for-delivery / failed-delivery order now starts the return (a stopped return, still never a cancel). Lost or damaged cancels, unconfirmed Sila cancels, cancels after delivery and Joud cancels stay ambiguous for staff.
 
 ### FIN-0202 Carrier rejection before handover unlinks and lets staff re-ship
 
@@ -2458,7 +2459,7 @@ flowchart LR
 - capability (code: backend/src/modules/shipping/shipping-sync.scheduler.ts): Shipping sync scheduler polls carriers.
 - requirement (owner: TARGET.md Q-34 (answered, owner P10)): Webhooks only, no polling.
 - Verification: Unit tests (gate backend) for the rule: scheduler not registered / no status writes from polling.
-- Notes: Not built in Milestone 16; assigned to the follow-up shipment-movement work (docs/issues/REMAINING-WORK-AGREED.md, section 3.3). One of the only two blockers of FIN-0198 and ROOT.
+- Notes: Not built in Milestone 16; assigned to the follow-up shipment-movement work (docs/issues/REMAINING-WORK-AGREED.md, section 3.3). One of the only two blockers of FIN-0198 and ROOT. D-127 (2026-12): polls are stored and never change an order. D-152 (2026-12-21, P-010) is the one exception: a polled Babel stop, return shipment or hand-back, or a polled Joud cancel, starts or advances the return (p010-polled-return-step.unit.spec.ts and the FIN-0219 case of test:integration:finance).
 
 ### FIN-0220 Disable webhooks for a whole carrier from the Carriers page
 

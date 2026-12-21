@@ -176,14 +176,26 @@ function isPlainObject(v: unknown): v is Record<string, unknown> {
   return proto === Object.prototype || proto === null;
 }
 
+/**
+ * P-011 (client 2026-12-20): the OMS follow-up caller needs the COD amount when phoning the
+ * customer to confirm delivery. Every other money field stays hidden; other roles have no exception.
+ */
+export const MONEY_KEYS_VISIBLE_BY_ROLE: Readonly<Record<string, readonly string[]>> = {
+  [UserRole.oms_readonly]: ['codAmount'],
+};
+
 /** A copy of the value without money fields, at any depth. Dates, buffers and the like pass through. */
-export function stripMoneyFields<T>(value: T): T {
-  if (Array.isArray(value)) return value.map((v) => stripMoneyFields(v)) as unknown as T;
+export function stripMoneyFields<T>(value: T, role?: string | null): T {
+  if (Array.isArray(value)) return value.map((v) => stripMoneyFields(v, role)) as unknown as T;
   if (!isPlainObject(value)) return value;
+  const visible =
+    role && Object.prototype.hasOwnProperty.call(MONEY_KEYS_VISIBLE_BY_ROLE, role)
+      ? MONEY_KEYS_VISIBLE_BY_ROLE[role]
+      : undefined;
   const out: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(value)) {
-    if (isMoneyKey(k, value)) continue;
-    out[k] = stripMoneyFields(v);
+    if (isMoneyKey(k, value) && !visible?.includes(k)) continue;
+    out[k] = stripMoneyFields(v, role);
   }
   return out as T;
 }

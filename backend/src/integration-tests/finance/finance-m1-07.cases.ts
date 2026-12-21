@@ -5,7 +5,8 @@
  *   D2 stock short: 409 with the product name, and nothing changed (the old reservation stays).
  *   D3 owner 2026-12-12: staff change the COD through the product prices: a staff product change brings an
  *      old hand-typed COD back to the products total. A shipping fee typed in the edit form is kept.
- *   D4 after dispatch the edit is refused; order, reservation, COD and fees are unchanged.
+ *   D4 after picking started or after dispatch a client edit is refused and nothing changes; since D-151 (owner
+ *      2026-12-20) staff may still edit (stock and money paths: d151-edit-any-order.integration.ts).
  *   D5 carrier change before handover leaves exactly one active carrier shipment; after handover it is
  *      refused with the reason and still one.
  *   D6 client edit in confirmed_waiting_for_admin_approval keeps the status; stock stays consistent.
@@ -37,10 +38,6 @@ import { FINANCE_TEST_COMPANY_ID, seedAdminId } from './finance-fixtures';
 type Case = { name: string; run: () => Promise<void> };
 
 const PICKING_MSG = 'Products and quantities can no longer be changed: picking has started.';
-/** Option A (owner 2026-12-11): staff may edit a picked order, but never while the pick is running. */
-const STAFF_PICKING_MSG = 'Products and quantities cannot be changed while picking is in progress.';
-const LEFT_MSG =
-  'Products and quantities can no longer be changed: the order left the warehouse. Use the audited COD correction.';
 const CARRIER_MSG = 'The carrier already has the parcel and cannot cancel it. Use the return flow.';
 
 export function m107Cases(prisma: PrismaClient): Case[] {
@@ -425,7 +422,7 @@ export function m107Cases(prisma: PrismaClient): Case[] {
       },
     },
     {
-      name: 'M1-07 D4 after picking started or after dispatch the edit is refused; order, reservation, COD and fees are unchanged',
+      name: 'M1-07 D4 (D-151) after picking started or after dispatch a client edit is refused and nothing changes; staff may still edit',
       run: async () => {
         // Picking started: the reservation is active and must stay.
         const picking = await createOrder({ omsStatus: 'processing', outbound: 'allocated', qty: 2, onHand: 10 });
@@ -447,22 +444,23 @@ export function m107Cases(prisma: PrismaClient): Case[] {
             };
           };
 
-          const beforePicking = await snapshot(picking);
-          await expect409(
-            () => orders.update(picking.orderId, admin, { lines: [{ productId: picking.productId, requestedQuantity: 5 }] }),
-            STAFF_PICKING_MSG,
-          );
-          assert.deepEqual(await snapshot(picking), beforePicking, 'nothing changed after picking started');
-          assert.equal(await activeReserved(picking), 2);
+          const client = await clientPrincipal();
+          for (const f of [picking, sent]) {
+            const before = await snapshot(f);
+            for (const edit of [{ lines: [{ productId: f.productId, requestedQuantity: 5 }] }, { notes: 'late note' }]) {
+              await assert.rejects(
+                clientOrders.updateEditable(client as never, f.orderId, edit as never),
+                (e: { getStatus?: () => number }) => e.getStatus?.() === 403,
+              );
+            }
+            assert.deepEqual(await snapshot(f), before, 'a refused client edit changes nothing');
 
-          const beforeSent = await snapshot(sent);
-          await expect409(
-            () => orders.update(sent.orderId, admin, { lines: [{ productId: sent.productId, requestedQuantity: 5 }] }),
-            LEFT_MSG,
-          );
-          // Address, recipient and notes are refused too once the order left the warehouse.
-          await expect409(() => orders.update(sent.orderId, admin, { notes: 'late note' }), 'left the warehouse');
-          assert.deepEqual(await snapshot(sent), beforeSent, 'nothing changed after dispatch');
+            // D-151: staff save it, and a note moves no stock, COD or fee.
+            await orders.update(f.orderId, admin, { notes: 'late note' });
+            assert.equal((await orderRow(f)).notes, 'late note');
+            assert.deepEqual(await snapshot(f), before, 'only the note changed');
+          }
+          assert.equal(await activeReserved(picking), 2);
           assert.equal(await prisma.codRecord.count({ where: { omsOrderId: sent.orderId } }), 0);
         } finally {
           await picking.cleanup();

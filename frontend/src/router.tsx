@@ -174,7 +174,7 @@ export const router = createBrowserRouter([
       { path: 'orders', element: <Navigate to="/orders/inbound" replace /> },
       { path: 'orders/inbound', element: <InboundListPage /> },
       { path: 'orders/inbound/new', element: <InboundCreatePage /> },
-      { path: 'orders/inbound/:id/edit', element: <InboundCreatePage /> },
+      { path: 'orders/inbound/:id/edit', element: <InboundDetailPage /> },
       { path: 'orders/inbound/:id', element: <InboundDetailPage /> },
       { path: 'orders/outbound', element: <OutboundListPage /> },
       { path: 'orders/outbound/new', element: <OutboundCreatePage /> },

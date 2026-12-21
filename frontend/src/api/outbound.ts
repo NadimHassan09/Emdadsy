@@ -305,6 +305,16 @@ export interface ShippingDetailsPreviewResponse {
   orders: ShippingDetailsPreviewItem[];
 }
 
+/** D-151: what the edit window needs besides the order. */
+export interface OutboundEditContext {
+  orderId: string;
+  /** Set when the outbound was made from an OMS order: that order is edited instead. */
+  omsOrderId: string | null;
+  editVersion: string;
+  planEditable: boolean;
+  carrier: { name: string | null } | null;
+}
+
 export const OutboundApi = {
   async list(params: {
     warehouseId?: string;
@@ -404,6 +414,28 @@ export const OutboundApi = {
   async create(input: CreateOutboundOrderInput): Promise<OutboundOrder> {
     const headers = input.companyId ? { 'X-Company-Id': input.companyId } : undefined;
     const { data } = await api.post<OutboundOrder>('/outbound-orders', input, { headers });
+    return data;
+  },
+  async editContext(id: string): Promise<OutboundEditContext> {
+    const { data } = await api.get<OutboundEditContext>(`/outbound-orders/${id}/edit-context`);
+    return data;
+  },
+  /** D-151: staff edit the order in any status; stock follows by the difference. */
+  async edit(
+    id: string,
+    body: {
+      requiredShipDate?: string;
+      destinationAddress?: string;
+      notes?: string;
+      lines?: Array<{ productId: string; quantity: number }>;
+      requiresPacking?: boolean;
+      executionMode?: OrderExecutionMode;
+      executionPlan?: OutboundExecutionPlan;
+      editVersion?: string;
+      editNote?: string;
+    },
+  ): Promise<OutboundOrder> {
+    const { data } = await api.patch<OutboundOrder>(`/outbound-orders/${id}`, body);
     return data;
   },
   async updatePlan(

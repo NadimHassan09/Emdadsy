@@ -1362,6 +1362,7 @@ Rules:
 - Context: REMAINING-WORK-AGREED.md section 3 (the owner's 5 conditions); D-016, D-023, D-051, D-052.
 - Decision:
   1. **No polling changes a status.** Carriers change an order only by an enabled webhook (D-023, P10).
+     (Amended by D-152: a Babel or Joud return step.)
      Delivery Joud has no webhook: its polling may stay only as a **store-only catch-up**: events are
      saved to the movement log and shown to staff, never applied to the order. Staff change Joud orders
      by hand until Joud has a webhook.
@@ -1508,6 +1509,7 @@ Rules:
   (f) Staff see a "Needs follow-up" badge beside the status (list and order page) and the flagged
   orders under "With a failed attempt". The client portal never sees the flag: not in the list, the
   filter, the order payload or the timeline (follow-up events are removed in the API).
+  (Amended by D-153: the client portal shows these orders too, with a yes / no badge.)
   (g) Evaluation runs after each carrier tracking event (webhook and poll) and after each staff
   movement entry. A failure to evaluate never fails the tracking event.
   (h) Like the other OMS tables, the new table has no RLS policy; access goes through the OMS
@@ -1905,3 +1907,102 @@ Rules:
     at 05:45 UTC deletes older entries. Writing it never delays or fails the order request.
   - The D-148 `api_refusal` line in the server log stays as it is.
 - Approved by / date: owner, 2026-12-18 (message above).
+
+## D-151 Staff edit any order, in any status, in one window (owner 2026-12-20)
+- Status: approved
+- Date proposed: 2026-12-20
+- Overrides, for staff only, the status locks of D-004, D-131, D-133 and D-146. Clients gain no right, and the read-only
+  roles stay read-only.
+- Decision:
+  - Every OMS, inbound and outbound order can be edited in any status, from one edit window that has the fields of the
+    creation page. Only the client (trader) is fixed. An outbound made from an OMS order is edited on that OMS order.
+  - An edit is saved in EMDAD only and never sent to a carrier. Before saving, one alert lists the changes and, when a
+    carrier has the shipment, says to call them. Carrier webhooks keep moving the status and the shipment movement; they
+    never change the recipient, address, products, COD or fees.
+  - Products: stock follows by the difference (reservation, picked units, sent units or received units), in the same
+    transaction; a shortage refuses the whole edit. Quantities cannot go below what already came back.
+  - Money: not settled, the records follow directly (a draft settlement too). Settled, the settlement is never changed;
+    the difference goes to the client's next settlement as one correction that always equals "what it should be now"
+    minus "what was settled", so editing 29, 20, 25 gives -4 and never counts twice. The COD fee percent follows the
+    corrected COD and is shown as its own amount.
+  - Each edit is recorded with who, when, and old and new values. If somebody else changed the order meanwhile, the save
+    is refused and the window offers to reload.
+- Tests: `test:integration:d151`, `test:integration:d151-warehouse`, and the window specs in the admin portal.
+- Approved by / date: owner, 2026-12-20.
+
+## D-152 A polled Babel or Joud stop starts the return (amends D-127.1; P-010; owner 2026-12-21)
+- Status: approved
+- Date proposed: 2026-12-21
+- Context: the client's report P-010: Babel "تم ايقاف الشحنة" and Joud "تم الغاء الشحنة" are "a sub-status inside the
+  return". Neither carrier sends it by webhook. Babel's stop is only in the answer to our poll, and Joud has no webhook,
+  so under D-127 the order stayed Out for delivery (60 of 60 production stops, a median of 30 hours).
+- Decision:
+  1. A polled Babel stop, return shipment or hand-back, or a polled Joud cancel, is applied like a webhook: the order
+     becomes "waiting for the return" and the warehouse confirms the receipt as before. Stock never changes here.
+  2. Only while the order is out with the carrier. A polled hand-back also moves a waiting return forward.
+  3. A staff decision always wins: a polled step older than an undone, rejected or received return, or a resumed
+     delivery, never moves the order again. An answer without its own time never overturns any staff decision.
+  4. Never for a parcel reported lost or damaged. No carrier fee is read from a poll.
+  5. An order that was already stuck enters the return on the first poll after the release.
+  6. The step is shown as applied, to the client too, once the order really is in returns.
+  7. When a stopped parcel continues under a new waybill (5 of 826 stops), staff are told; nothing changes by itself.
+  8. Every other poll stays store-only: all of Sila, Fatih and Sena, and every other Babel and Joud status.
+- Tests: `p010-polled-return-step.unit.spec.ts`; `FIN-0219 + P-010 D-152` in `test:integration:finance`.
+- Approved by / date: owner, 2026-12-21.
+
+## D-153 "With a failed attempt" is one rule on every screen (amends D-135 f; P-012; owner 2026-12-21)
+- Status: approved
+- Date proposed: 2026-12-21
+- Context: the client's report P-012: the same company had 4 orders under "With a failed attempt" in the admin portal
+  and 3 in the client portal. The fourth was flagged "needs follow-up", which D-135 hid from clients. The admin
+  dashboard tile did not count it either, although it opens the list that shows it.
+- Decision:
+  1. One filter for the lists, the status counts, the exports and the dashboard tile of both portals: a failed attempt,
+     or an open "needs follow-up" flag.
+  2. The client portal shows the red "يحتاج متابعة" badge on the list and the order page. It receives yes / no only:
+     never the number of failures, the time, who, or a note, and the follow-up events stay out of its timeline.
+     Clearing the flag stays with staff.
+  3. The "With a failed attempt" pill has a red icon and is red, not green, when selected, in both portals.
+- Tests: `m1-03-follow-up-api.unit.spec.ts`, `m1-01-client-failed-attempt.unit.spec.tsx`, `M1-03 A` in
+  `test:integration:finance`.
+- Approved by / date: owner, 2026-12-21.
+
+## D-154 The client sees the reason of a failed contact or delivery, in our own words (D-127.5, D-141, D-145; owner 2026-12-21)
+- Status: approved
+- Date proposed: 2026-12-21
+- Context: the client asked why the text under a movement step ("فشل التسليم بعد الذهاب الى العنوان - تم الاتصال ورفض
+  الاستلام") is only on the admin page. The owner's rule stands above it: the client must never learn that an outside
+  carrier exists. Couriers type freely in that text (production: "سمع بابل وفصل الاتصال", a price agreed with the
+  merchant), so removing carrier names is not enough.
+- Decision:
+  1. An allowed list (`movement-reason.ts`): refused, not ordered, asked to open the parcel, wrong number, wrong
+     address, address change, not at the address, out of coverage, no answer. A part of the carrier text must equal a
+     listed phrase; the client gets our sentence. Anything else shows nothing and stays with staff.
+  2. "استلام مركز" reads "سيستلم العميل من نقطة التسليم". Only a certain agreed time is shown (hours 1 to 12, a day,
+     the morning). Courier notes and carrier places are never sent.
+  3. The client Orders table shows the newest card of the order page (step and reason) instead of the last carrier
+     text with the names removed.
+  4. A contact whose text gives one of these reasons is never titled "agreed the delivery time" or "postponed by
+     agreement", in both portals, and it does not reset the follow-up count (amends D-135 a for these texts).
+  5. The movement section never passes on an API message or error: they named "الناقل" and "provider".
+  6. The client notification sent when the parcel leaves our warehouse says "خرج للتسليم". "مع المندوب" is only for the
+     last-mile movement step (client 2026-12-21: 303 notifications, a median of 23 hours before the courier step).
+- Tests: `d154-client-movement-reason.unit.spec.ts`, `m2-02a-client-list.unit.spec.ts`,
+  `notification-text-client.unit.spec.ts`, `d154-client-reason.unit.spec.tsx`.
+- Approved by / date: owner, 2026-12-21.
+
+## D-155 The client portal has the admin portal's fonts, sizes and theme, phone first (client 2026-12-21)
+- Status: approved
+- Date proposed: 2026-12-21
+- Context: the client asked for the client portal to look like the admin portal, mostly on phones. Measured on the same
+  orders at 375px: client tables were 10.7px / 12.8px next to the admin's 13px / 14px, status labels 10.7px next to
+  13px, and only the client portal downloaded Inter from Google (and tightened its letters).
+- Decision:
+  1. The admin portal is the reference for fonts, sizes, weights and colours. The content of the pages stays different.
+  2. No web font download in either portal; the same font names, the same self-hosted Arabic face, no letter spacing.
+  3. Client tables and status labels take the design system's own values (`client-frontend/src/styles/admin-match.css`).
+     Dashboard, notifications, billing and settlements take its text sizes (`ds5-text` on the page root).
+  4. The failed-attempt pills are the shared `PillTabs`; the table footer has the design system look. The dashboard's
+     order summary shows three tiles a row on a phone.
+- Tests: `d155-admin-match.unit.spec.ts` reads both stylesheets, so a change in the design system fails it.
+- Approved by / date: owner, 2026-12-21.
