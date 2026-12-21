@@ -174,7 +174,7 @@ export function NotificationsPage(): ReactElement {
   }
 
   return (
-    <div className="space-y-4">
+    <div className="ds5-text space-y-4">
       <ClientPageIntro
         title={t('Notifications')}
         description={
