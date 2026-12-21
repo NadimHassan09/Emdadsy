@@ -14,6 +14,8 @@ import {
   pickActiveCarrierShipment,
 } from '../shipping/shipping-lifecycle.util';
 import { isCancellationUnconfirmed } from '../shipping/shipping-lookup.util';
+import { labelForStoredRow } from '../shipping/movement-labels';
+import { cancelKeepsItsLabel } from '../shipping/carrier-event-classification';
 import { waybillEligibilityForOrder } from './oms-label-ready';
 import { effectiveCarrierCost, shippingMargin } from '../../common/finance/carrier-cost';
 import { unmeasuredSkus } from '../../common/finance/product-measurements';
@@ -88,6 +90,11 @@ export type OmsOrderWithRelations = OmsOrder & {
         normalizedStatus?: string | null;
         eventTimestamp?: Date | string | null;
         locationText?: string | null;
+        providerCode?: string | null;
+        eventType?: string | null;
+        needsReview?: boolean | null;
+        notes?: string | null;
+        classificationReason?: string | null;
       }> | null;
     }> | null;
   }) | null;
@@ -297,6 +304,7 @@ export function serializeOmsOrderListItem(order: OmsOrderWithRelations) {
     lastCarrierEvent: (() => {
       const ev = activeShipment?.events?.[0];
       if (!ev) return null;
+      const label = ev.providerCode || ev.eventType ? labelForStoredRow({ ...ev, isCarrierEvent: true }) : null;
       return {
         text: ev.eventDescription || ev.originalCarrierStatus || ev.normalizedStatus || null,
         at: ev.eventTimestamp ?? null,
@@ -304,6 +312,15 @@ export function serializeOmsOrderListItem(order: OmsOrderWithRelations) {
         normalizedStatus: ev.normalizedStatus ?? null,
         /** Carrier wording only (no status-code fallback); used for the client list. */
         description: ev.eventDescription || ev.originalCarrierStatus || null,
+        /** P-010: the EMDAD label of this event (the client list shows it instead of the carrier's text). */
+        labelKey: label?.key ?? null,
+        labelAr: label?.ar ?? null,
+        needsReview: ev.needsReview ?? false,
+        /** P-010: a lost/damaged or unconfirmed carrier cancel is not a stopped return. */
+        cancelKeepsLabel: cancelKeepsItsLabel({
+          text: [ev.eventDescription, ev.originalCarrierStatus, ev.notes].filter(Boolean).join(' '),
+          classificationReason: ev.classificationReason,
+        }),
       };
     })(),
     /** When the order reached its current status (client "latest movement" fallback). */

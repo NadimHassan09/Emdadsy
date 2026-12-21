@@ -26,7 +26,7 @@ import { canEditCodAmount, canOfferZeroCod, hasFinanceLevel } from '../lib/finan
 import { codEditLinesFromOrder } from '../lib/cod-amount-edit';
 import { CodAmountModal } from '../components/oms/CodAmountEditor';
 import { ZeroCodModal } from '../components/oms/ZeroCodModal';
-import { canAccessPath, canSeeMoney, isFixedReadOnlyRole, isReadOnlyRole } from '../lib/rbac';
+import { canAccessPath, canSeeCodAmount, canSeeMoney, isFixedReadOnlyRole, isReadOnlyRole } from '../lib/rbac';
 import { OmsCarrierCostModal } from '../components/oms/OmsCarrierCostModal';
 import { carrierCostLine, marginText } from '../lib/shipping-fee-rates';
 import { CancelShipmentModal } from '../components/oms/CancelShipmentModal';
@@ -95,6 +95,8 @@ export function OmsOrderDetailPage() {
   // M1-06 (D-136): the fixed read-only roles get no write button; money-hidden roles get no money card.
   const readOnly = isFixedReadOnlyRole(user?.role);
   const showMoney = canSeeMoney(user?.role);
+  // P-011 (2026-12-21): oms_readonly sees a read-only COD card (Payment + COD amount only).
+  const showCodAmount = canSeeCodAmount(user?.role);
   // M1-06: OMS read-only cannot open WMS pages, so their numbers show as plain text.
   const canOpenWms = !user?.role || canAccessPath(user.role, '/orders/outbound');
 
@@ -1064,6 +1066,19 @@ export function OmsOrderDetailPage() {
               ) : codQuery.isLoading ? (
                 <p className="mt-3 text-sm text-text-muted">{tr('Loading COD record…', 'جارٍ تحميل سجل الدفع عند الاستلام…')}</p>
               ) : null}
+            </Card.Body>
+          </Card>
+          ) : showCodAmount ? (
+          /* P-011 (2026-12-21): oms_readonly follow-up caller needs the COD amount only (no fees, subtotal or edits). */
+          <Card padding="none" data-testid="order-cod-readonly-card">
+            <Card.Header>
+              <Card.Title>{tr('COD', 'الدفع عند الاستلام')}</Card.Title>
+            </Card.Header>
+            <Card.Body className="px-4 py-4 sm:px-5">
+              <div className="space-y-3">
+                <Field label={tr('Payment', 'الدفع')} value={(isArabicUi() ? ({ cod: 'الدفع عند الاستلام', prepaid: 'مدفوع مسبقًا', credit: 'آجل' } as Record<string, string>)[order.paymentMethod ?? ''] : null) ?? order.paymentMethod ?? '—'} />
+                <Field label={tr('COD amount', 'مبلغ الدفع عند الاستلام')} value={fmtMoney(order.codAmount, order.currency)} />
+              </div>
             </Card.Body>
           </Card>
           ) : null}

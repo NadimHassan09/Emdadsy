@@ -26,6 +26,8 @@ export type CarrierEventClassificationReason =
   | 'outcome_unclear'
   | 'status_not_documented'
   | 'cancel_after_handover'
+  | 'cancel_after_handover_return'
+  | 'cancel_after_return_started'
   | 'cancel_pending_courier_confirmation'
   | 'cancel_timing_not_documented'
   | 'carrier_had_parcel_not_dispatched'
@@ -295,12 +297,38 @@ export type ClassifyCarrierEventInput = {
   lookupNotFound?: boolean;
   /** We deleted the shipment at the carrier ourselves (Babel deleteShipment, FIN-0206). */
   deletedByUs?: boolean;
+  /** P-010: the order's current OMS status (a cancel after handover is read by where the order is). */
+  orderStatus?: string | null;
+  /** P-010: the carrier's text and note for the event (a cancel that says "lost" is never a return). */
+  eventText?: string | null;
 };
+
+/** P-010: a cancel that reports a lost or damaged parcel: nothing comes back, staff decide (never a return). */
+const LOST_OR_DAMAGED_TEXT = /lost|damag|missing|ضائع|ضايع|مفقود|فقدان|فقد|تلف|تالف|متضرر/i;
+
+/** P-010: does a carrier text or note report the parcel lost or damaged? */
+export function reportsLostOrDamaged(text: string | null | undefined): boolean {
+  return LOST_OR_DAMAGED_TEXT.test(text ?? '');
+}
+
+/**
+ * P-010: a carrier cancel after the parcel left us is named a stopped return, except when it reports the
+ * parcel lost or damaged, or it is our own Sila cancel its courier has not confirmed yet (the parcel may still
+ * be delivered). Those keep the plain "cancelled" label for staff to decide.
+ */
+export function cancelKeepsItsLabel(input: { text?: string | null; classificationReason?: string | null }): boolean {
+  return reportsLostOrDamaged(input.text) || input.classificationReason === 'cancel_pending_courier_confirmation';
+}
 
 export type CarrierEventClassificationResult = {
   classification: CarrierEventClassification;
   reason: CarrierEventClassificationReason;
 };
+
+/** P-010: the order is out with the carrier; a carrier cancel then starts the return. */
+const CANCEL_STARTS_RETURN_FROM: ReadonlySet<string> = new Set(['shipped', 'out_for_delivery', 'failed_delivery']);
+/** P-010: a return is already open or done; a late carrier cancel changes nothing and needs no decision. */
+const RETURN_UNDER_WAY_STATUSES: ReadonlySet<string> = new Set(['return_pending_receipt', 'returned']);
 
 /** FIN-0199: pure classification of one carrier event (D-016, D-050). */
 export function classifyCarrierEvent(input: ClassifyCarrierEventInput): CarrierEventClassificationResult {
@@ -333,7 +361,23 @@ export function classifyCarrierEvent(input: ClassifyCarrierEventInput): CarrierE
     if (input.silaPendingCancel) {
       return { classification: 'ambiguous', reason: 'cancel_pending_courier_confirmation' };
     }
-    if (handover) return { classification: 'ambiguous', reason: 'cancel_after_handover' };
+    if (handover) {
+      // P-010 (client 2026-12-20): a carrier cancel after the parcel left our warehouse is the start of a
+      // return, never a cancellation (Sila: 174 of 193 cancels came after the parcel left). Only while the
+      // parcel is out with the carrier; a return already under way just records it; a delivered order (or
+      // one the carrier had but we never dispatched) still needs a decision, and so does a cancel that
+      // reports the parcel lost or damaged (nothing will come back to the warehouse).
+      if (LOST_OR_DAMAGED_TEXT.test(`${input.rawStatus ?? ''} ${input.eventText ?? ''}`)) {
+        return { classification: 'ambiguous', reason: 'cancel_after_handover' };
+      }
+      if (input.dispatched && CANCEL_STARTS_RETURN_FROM.has(String(input.orderStatus ?? ''))) {
+        return { classification: 'post_handover', reason: 'cancel_after_handover_return' };
+      }
+      if (input.dispatched && RETURN_UNDER_WAY_STATUSES.has(String(input.orderStatus ?? ''))) {
+        return { classification: 'post_handover', reason: 'cancel_after_return_started' };
+      }
+      return { classification: 'ambiguous', reason: 'cancel_after_handover' };
+    }
     return { classification: 'pre_handover', reason: 'carrier_not_yet_collected' };
   }
 
@@ -370,6 +414,8 @@ export const CLASSIFICATION_REASON_TEXT: Record<CarrierEventClassificationReason
   outcome_unclear: 'The carrier reported an unclear outcome (for example lost or damaged).',
   status_not_documented: 'The carrier sent a status that is not in its documentation.',
   cancel_after_handover: 'The carrier cancelled after it received the parcel.',
+  cancel_after_handover_return: 'The carrier stopped the shipment after it left our warehouse: it is a return.',
+  cancel_after_return_started: 'The carrier stopped the shipment after its return had started.',
   cancel_pending_courier_confirmation: 'The carrier cancelled, but its courier has not confirmed.',
   cancel_timing_not_documented: 'The carrier does not document when a cancel can happen.',
   carrier_had_parcel_not_dispatched: 'The carrier reported having the parcel, but our warehouse never dispatched it.',

@@ -406,11 +406,24 @@ export class ShippingTrackingService implements OnApplicationBootstrap {
       rawStatus: event.originalCarrierStatus || event.eventType,
       normalizedStatus: event.normalizedStatus,
       dispatched: !preOfd,
+      orderStatus: omsOrder?.status ?? null,
+      eventText: [event.eventDescription, event.notes, event.returnReason].filter(Boolean).join(' ') || null,
       lastCarrierStatus: carrierShipment?.originalCarrierStatus ?? null,
       silaPendingCancel,
       lookupNotFound,
       deletedByUs: isDeletedByUsMeta(carrierShipment?.rawResultMeta),
     });
+    // P-010 (client 2026-12-20): a carrier cancel after the parcel left our warehouse starts the return
+    // ("a sub-status of the return, never a cancelled order"). The stored row keeps the carrier's own
+    // "cancelled" code; its label is "تم إيقاف الشحنة وتحديدها كمرتجع" (movement-labels.ts).
+    if (classificationReason === 'cancel_after_handover_return') {
+      event = {
+        ...event,
+        normalizedStatus: 'return_created',
+        carrierReturnStage: 'return_created',
+        returnReason: event.returnReason || event.notes || 'The carrier stopped the shipment after it left our warehouse.',
+      };
+    }
     const recordOnly = (params: {
       status: string;
       actionTaken: string;
@@ -774,7 +787,11 @@ export class ShippingTrackingService implements OnApplicationBootstrap {
       await this.prisma.carrierShipment.update({
         where: { id: carrierShipment.id },
         data: {
-          lastTrackingStatus: event.normalizedStatus,
+          // P-010: a carrier cancel on a parcel already coming back must not turn the return's
+          // tracking status into "cancelled"; the raw carrier status is still kept below.
+          ...(classificationReason === 'cancel_after_return_started'
+            ? {}
+            : { lastTrackingStatus: event.normalizedStatus }),
           originalCarrierStatus: event.originalCarrierStatus || event.eventType,
           originalCarrierDescription: event.eventDescription || event.notes || null,
           lastTrackingAt: new Date(),

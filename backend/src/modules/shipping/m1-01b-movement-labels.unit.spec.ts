@@ -103,7 +103,8 @@ describe('M1-01b U1 Babel table maps to the approved Arabic labels', () => {
 
   it('M1-01b U1 a Babel code that is not in the approved table uses the generic label of its status', () => {
     expect(webhookLabel('DeliveryFailed').ar).toBe('محاولة تسليم غير ناجحة');
-    expect(webhookLabel('ReturnedToSender').ar).toBe('عادت الشحنة إلى المرسل');
+    // P-010 (client 2026-12-20): Babel's hand-back has its own label, never "delivered".
+    expect(webhookLabel('ReturnedToSender').ar).toBe('تم استلام المرتجع في المستودع');
     expect(webhookLabel('ShipmentLost')).toEqual(UNKNOWN_MOVEMENT_LABEL);
   });
 });

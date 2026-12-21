@@ -231,6 +231,8 @@ export type UnifiedShipmentMovementEvent = {
   removable?: boolean;
   /** stored_only: kept for staff (switch off, catch-up, ...); out_of_order: a carrier event against the journey rules (D-141). */
   notAppliedReason?: 'stored_only' | 'out_of_order';
+  /** P-010: a carrier cancel that stays "cancelled" (lost/damaged, or courier not confirmed). Internal; never sent to clients. */
+  cancelKeepsLabel?: boolean;
   /**
    * D-145: the delivery city of the "reached the delivery city" step (the order's city), whoever added it.
    * Both portals show it; it is the only location a client receives.

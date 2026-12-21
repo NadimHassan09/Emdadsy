@@ -127,23 +127,47 @@ describe('Milestone 6 carrier events in the tracking pipeline', () => {
     expect(poll).not.toHaveBeenCalled();
   });
 
-  it('FIN-0201 a carrier cancel after dispatch never cancels the order: ambiguous, flagged, nothing changes', async () => {
+  it('FIN-0201 + P-010 a carrier cancel after dispatch never cancels the order: it starts the return', async () => {
     for (const [providerCode, raw] of [
       ['FATIH_CARGO', 'canceled'],
       ['SENA_EXPRESS', 'cancelled'],
       ['SILA_SY', 'cancelled'],
     ]) {
-      const { service, prisma } = setup({ status: 'out_for_delivery', outboundStatus: 'out_for_delivery' }, { providerCode });
+      const { service, prisma, autoReturn } = setup({ status: 'out_for_delivery', outboundStatus: 'out_for_delivery' }, { providerCode });
       const res = await service.processTrackingEvent(
         ev({ providerCode, originalCarrierStatus: raw, normalizedStatus: 'cancelled' }),
       );
-      expect([providerCode, res.action]).toEqual([providerCode, 'carrier_event_ambiguous_flagged']);
-      expect(prisma.omsOrder.update).not.toHaveBeenCalled();
-      expect(prisma.outboundOrder.update).not.toHaveBeenCalled();
+      expect([providerCode, res.action]).toEqual([providerCode, 'carrier_return_return_created']);
+      expect(autoReturn.processCarrierReturnEvent).toHaveBeenCalledWith(expect.objectContaining({ stage: 'return_created' }));
+      expect(prisma.omsOrder.update).not.toHaveBeenCalledWith(
+        expect.objectContaining({ data: expect.objectContaining({ status: 'cancelled' }) }),
+      );
       expect(storedEvent(prisma)).toEqual(
-        expect.objectContaining({ classification: 'ambiguous', classificationReason: 'cancel_after_handover', needsReview: true }),
+        expect.objectContaining({
+          classification: 'post_handover',
+          classificationReason: 'cancel_after_handover_return',
+          normalizedStatus: 'return_created',
+          originalCarrierStatus: raw,
+        }),
       );
     }
+  });
+
+  it('P-010 a carrier cancel that reports the parcel lost, or on a delivered order, still needs a staff decision', async () => {
+    const lost = setup({ status: 'out_for_delivery', outboundStatus: 'out_for_delivery' }, { providerCode: 'SILA_SY' });
+    const lostRes = await lost.service.processTrackingEvent(
+      ev({ providerCode: 'SILA_SY', originalCarrierStatus: 'cancelled', normalizedStatus: 'cancelled', notes: 'الشحنة مفقودة' }),
+    );
+    expect(lostRes.action).toBe('carrier_event_ambiguous_flagged');
+    expect(lost.autoReturn.processCarrierReturnEvent).not.toHaveBeenCalled();
+
+    const delivered = setup({ status: 'delivered', outboundStatus: 'delivered' }, { providerCode: 'SILA_SY' });
+    const deliveredRes = await delivered.service.processTrackingEvent(
+      ev({ providerCode: 'SILA_SY', originalCarrierStatus: 'cancelled', normalizedStatus: 'cancelled' }),
+    );
+    expect(deliveredRes.action).toBe('carrier_event_ambiguous_flagged');
+    expect(delivered.autoReturn.processCarrierReturnEvent).not.toHaveBeenCalled();
+    expect(storedEvent(delivered.prisma)).toEqual(expect.objectContaining({ needsReview: true }));
   });
 
   it('owner 2026-12-12: a flagged event that states a new fee still updates the actual fee (status unchanged)', async () => {

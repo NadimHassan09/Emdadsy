@@ -25,9 +25,28 @@
 export type MovementSequenceStage =
   | { kind: 'ordered'; rank: number }
   | { kind: 'repeatable' }
+  | { kind: 'until_closed' }
   | { kind: 'free' };
 
-export const CLOSING_RANK = 7;
+/**
+ * P-010 (client 2026-12-20): the return has its own steps after the delivery leg, so each one shows once
+ * (before, every return step closed the journey and the later ones were hidden as out of order):
+ *   7 the shipment was stopped / refused (carrier stop or cancel after handover, staff "refused")
+ *   8 a return was created
+ *   9 on its way back
+ *  10 returned to the sender (a carrier's own "returned": Sila sends it on refusal, and 2 Sila shipments
+ *     were delivered afterwards, so it does not close the journey)
+ *  11 closed: the return is received at the warehouse (Babel's hand-back), or the shipment was delivered (a
+ *     delivery after a stop still shows: 5 Babel and 3 Sila shipments were delivered after all)
+ * Once the return leg starts, contact attempts are refused, as when a return closed the journey.
+ * Babel's arrival at the delivery point (back at the hub after a failed attempt) takes no rank and may
+ * repeat at any point until the journey is closed.
+ */
+export const RETURN_LEG_START_RANK = 7;
+export const CLOSING_RANK = 11;
+
+/** P-010: steps that may come at any point (and repeat) until the journey is closed. */
+const UNTIL_CLOSED = new Set(['babel_arrived_delivery_point']);
 
 const ORDERED_RANK: Record<string, number> = {
   left_main_warehouse: 1,
@@ -47,11 +66,14 @@ const ORDERED_RANK: Record<string, number> = {
   // D-141: the built-in "Delivered successfully" step (added automatically when the order is delivered).
   delivered_successfully: CLOSING_RANK,
   generic_delivered: CLOSING_RANK,
-  returned_customer_refused: CLOSING_RANK,
-  generic_return_created: CLOSING_RANK,
-  generic_returning_to_sender: CLOSING_RANK,
-  generic_returned_to_sender: CLOSING_RANK,
-  generic_returned: CLOSING_RANK,
+  // P-010: the return leg.
+  returned_customer_refused: RETURN_LEG_START_RANK,
+  shipment_stopped_return: RETURN_LEG_START_RANK,
+  generic_return_created: 8,
+  generic_returning_to_sender: 9,
+  generic_returned_to_sender: 10,
+  generic_returned: 10,
+  babel_returned_to_warehouse: CLOSING_RANK,
 };
 
 const REPEATABLE = new Set([
@@ -68,6 +90,7 @@ export function movementSequenceStage(key: string | null | undefined): MovementS
   const k = (key ?? '').trim();
   if (k in ORDERED_RANK) return { kind: 'ordered', rank: ORDERED_RANK[k] };
   if (REPEATABLE.has(k)) return { kind: 'repeatable' };
+  if (UNTIL_CLOSED.has(k)) return { kind: 'until_closed' };
   return { kind: 'free' };
 }
 
@@ -94,7 +117,15 @@ export function checkStaffMovementEntry(existingKeys: ReadonlyArray<string>, can
   }
 
   if (furthestRank >= CLOSING_RANK) return { ok: false, reason: 'closed', blockingKey: furthestKey };
-  if (candidate.kind === 'repeatable') return { ok: true };
+  if (candidate.kind === 'until_closed') return { ok: true };
+  // P-010: once the return started, the delivery leg is closed (as when a return closed the journey).
+  if (candidate.kind === 'ordered' && candidate.rank < RETURN_LEG_START_RANK && furthestRank >= RETURN_LEG_START_RANK) {
+    return { ok: false, reason: 'closed', blockingKey: furthestKey };
+  }
+  // P-010: once the return started, no more contact attempts (as when a return closed the journey).
+  if (candidate.kind === 'repeatable') {
+    return furthestRank >= RETURN_LEG_START_RANK ? { ok: false, reason: 'closed', blockingKey: furthestKey } : { ok: true };
+  }
   if (furthestRank < candidate.rank) return { ok: true };
   if (existingKeys.includes(candidateKey)) return { ok: false, reason: 'already_used', blockingKey: candidateKey };
   return { ok: false, reason: 'out_of_order', blockingKey: furthestKey };

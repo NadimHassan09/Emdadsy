@@ -352,6 +352,12 @@ const ORDER_INCLUDE = {
               normalizedStatus: true,
               eventTimestamp: true,
               locationText: true,
+              // P-010: the client list shows the EMDAD label of this event, never the carrier's raw text.
+              providerCode: true,
+              eventType: true,
+              needsReview: true,
+              notes: true,
+              classificationReason: true,
             },
           },
         },

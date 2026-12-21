@@ -596,8 +596,10 @@ describe('ShippingTrackingService', () => {
   });
 
   // Milestone 6 changed this on purpose (FIN-0201, D-016): an unsolicited Sila cancel after dispatch
-  // used to cancel the OMS order; a carrier event never cancels the order now. It is flagged instead.
-  it('FIN-0201 an unsolicited Sila cancel after dispatch does not cancel the OMS order; it is flagged', async () => {
+  // used to cancel the OMS order; a carrier event never cancels the order now. P-010 (client 2026-12-20):
+  // it starts the return instead of waiting for a staff decision ("a sub-status of the return, never a
+  // cancelled order"; production: 174 of 193 Sila cancels came after the parcel left us).
+  it('FIN-0201 + P-010 an unsolicited Sila cancel after dispatch never cancels the order: it starts the return', async () => {
     prismaMock.carrierShipmentEvent.findFirst.mockResolvedValueOnce(null);
     prismaMock.carrierShipment.findFirst.mockResolvedValueOnce({
       id: 'ship-unsol',
@@ -616,6 +618,11 @@ describe('ShippingTrackingService', () => {
         },
       },
     });
+    autoReturnMock.processCarrierReturnEvent.mockResolvedValueOnce({
+      success: true,
+      returnId: 'ret-unsol',
+      stage: 'return_created',
+    });
 
     const res = await service.processTrackingEvent({
       providerCode: 'SILA_SY',
@@ -624,13 +631,65 @@ describe('ShippingTrackingService', () => {
       normalizedStatus: 'cancelled',
       rawPayload: { id: 'sila-unsol', new_status: 'cancelled' },
     });
-    expect(res.action).toBe('carrier_event_ambiguous_flagged');
-    expect(prismaMock.omsOrder.update).not.toHaveBeenCalled();
-    expect(prismaMock.outboundOrder.update).not.toHaveBeenCalled();
+    expect(res.success).toBe(true);
+    // Never a cancellation of the order or its outbound.
+    expect(prismaMock.omsOrder.update).not.toHaveBeenCalledWith(
+      expect.objectContaining({ data: expect.objectContaining({ status: 'cancelled' }) }),
+    );
+    expect(prismaMock.outboundOrder.update).not.toHaveBeenCalledWith(
+      expect.objectContaining({ data: expect.objectContaining({ status: 'cancelled' }) }),
+    );
+    // The return starts at its first stage, through the normal return path.
+    expect(autoReturnMock.processCarrierReturnEvent).toHaveBeenCalledWith(
+      expect.objectContaining({ omsOrderId: 'oms-unsol', stage: 'return_created' }),
+    );
+    // Stored with the carrier's own code; the label reads it as a stopped return.
     expect(prismaMock.carrierShipmentEvent.create).toHaveBeenCalledWith(
       expect.objectContaining({
-        data: expect.objectContaining({ classification: 'ambiguous', classificationReason: 'cancel_after_handover' }),
+        data: expect.objectContaining({
+          classification: 'post_handover',
+          classificationReason: 'cancel_after_handover_return',
+          normalizedStatus: 'return_created',
+        }),
       }),
+    );
+  });
+
+  // P-010 review (Neon B5): a cancel on a parcel already coming back is recorded, but it never turns the
+  // shipment's tracking status into "cancelled".
+  it('P-010 a Sila cancel after the return started keeps the shipment tracking status', async () => {
+    prismaMock.carrierShipmentEvent.findFirst.mockResolvedValueOnce(null);
+    prismaMock.carrierShipment.findFirst.mockResolvedValueOnce({
+      id: 'ship-ret',
+      providerCode: 'SILA_SY',
+      rawResultMeta: {},
+      outboundOrder: {
+        id: 'out-ret',
+        companyId: 'comp-1',
+        status: 'shipped',
+        omsOrder: {
+          id: 'oms-ret',
+          status: 'return_pending_receipt',
+          createdBy: 'user-1',
+          companyId: 'comp-1',
+          orderNumber: 'ORD-RET',
+        },
+      },
+    });
+
+    await service.processTrackingEvent({
+      providerCode: 'SILA_SY',
+      awb: 'sila-ret',
+      eventType: 'cargo.cancelled',
+      normalizedStatus: 'cancelled',
+      rawPayload: { id: 'sila-ret', new_status: 'cancelled' },
+    });
+    expect(prismaMock.carrierShipmentEvent.create).toHaveBeenCalledWith(
+      expect.objectContaining({ data: expect.objectContaining({ classificationReason: 'cancel_after_return_started' }) }),
+    );
+    expect(autoReturnMock.processCarrierReturnEvent).not.toHaveBeenCalled();
+    expect(prismaMock.carrierShipment.update).not.toHaveBeenCalledWith(
+      expect.objectContaining({ data: expect.objectContaining({ lastTrackingStatus: expect.anything() }) }),
     );
   });
 

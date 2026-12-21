@@ -137,6 +137,40 @@ export const BABEL_ARRIVED_DELIVERY_CITY_LABEL: MovementLabel = {
   en: 'Arrived at the delivery city',
   generic: false,
 };
+/**
+ * P-010 (client 2026-12-20): Babel's arrival at its hub once the shipment has been out for delivery is the
+ * parcel coming back after a failed attempt (production: 244 of 253 failed deliveries), "a normal step of the
+ * return path, not a new arrival in the delivery city and not out of order". It never takes a journey rank.
+ */
+export const BABEL_ARRIVED_DELIVERY_POINT_LABEL: MovementLabel = {
+  key: 'babel_arrived_delivery_point',
+  ar: 'وصلت إلى نقطة التسليم',
+  en: 'Arrived at the delivery point',
+  generic: false,
+};
+/**
+ * P-010: a carrier stop or cancel after the parcel left us (Babel's undocumented `Cancelled` "تم ايقاف الشحنة",
+ * a Sila / Fatih / Sena / Joud cancel after handover) is the start of a return, never a cancellation:
+ * "a sub-status of the return, never counted with the cancelled orders". Babel: 818 stops, 526 followed by a
+ * return follow-up and 196 by the hand-back; Sila: 174 of 193 cancels came after the parcel left.
+ */
+export const CARRIER_STOPPED_RETURN_LABEL: MovementLabel = {
+  key: 'shipment_stopped_return',
+  ar: 'تم إيقاف الشحنة وتحديدها كمرتجع',
+  en: 'Shipment stopped and marked as a return',
+  generic: false,
+};
+/**
+ * P-010: Babel "تم تسليم الشحنة الى المرسل" (ReturnedToSender) is the parcel handed back to our warehouse: the
+ * return received at the warehouse, kept apart from a delivery to the customer (other colour, never counted as
+ * delivered). The warehouse check and the stock entry still happen when staff confirm the return.
+ */
+export const BABEL_RETURNED_TO_WAREHOUSE_LABEL: MovementLabel = {
+  key: 'babel_returned_to_warehouse',
+  ar: 'تم استلام المرتجع في المستودع',
+  en: 'Return received at the warehouse',
+  generic: false,
+};
 /** @deprecated D-141: kept for older callers; an arrival is labelled by its stage now. */
 export const BABEL_TRANSFER_POINT_LABEL: MovementLabel = BABEL_ARRIVED_DEPARTURE_LABEL;
 
@@ -146,20 +180,45 @@ const ON_THE_WAY_KEYS = new Set(['babel_en_route', 'generic_in_transit', 'in_tra
 const AT_DELIVERY_CITY_OR_LATER_KEYS = new Set([
   'arrived_delivery_city',
   'babel_arrived_delivery_city',
+]);
+/**
+ * P-010: label keys that show the shipment has been out for delivery (or its delivery failed, or its return
+ * started). An arrival at a hub after any of them, however many steps later, is the delivery point.
+ */
+const DELIVERY_STARTED_KEYS = new Set([
   'babel_out_for_delivery',
   'generic_out_for_delivery',
+  // An agreed delivery time can come before the parcel reaches the delivery city: it does not count.
+  'contacted_no_answer',
+  'phone_off_message_sent',
+  'delivery_postponed',
+  'undeliverable_phone_closed',
+  'failed_attempt',
+  'generic_delivery_failed',
+  'returned_customer_refused',
+  'shipment_stopped_return',
+  'generic_return_created',
+  'generic_returning_to_sender',
 ]);
 
 /**
- * D-141: names each Babel arrival by its stage. `labels` must be in time order (oldest first); returns a
- * new array of the same length. An arrival after an "on its way" step (or after the delivery city / out
- * for delivery) is the delivery city; any earlier arrival is the departure centre.
+ * D-141 + P-010: names each Babel arrival by its stage. `labels` must be in time order (oldest first); returns
+ * a new array of the same length. Once the shipment has been out for delivery (or failed, or its return
+ * started) an arrival is the delivery point; after an "on its way" step (or the delivery city) it is the
+ * delivery city; any earlier arrival is the departure centre.
  */
 export function resolveArrivalLabels(labels: ReadonlyArray<MovementLabel>): MovementLabel[] {
   let pastDeparture = false;
+  let deliveryStarted = false;
   return labels.map((label) => {
-    if (label.key === BABEL_ARRIVED_DEPARTURE_LABEL.key && pastDeparture) return BABEL_ARRIVED_DELIVERY_CITY_LABEL;
-    if (ON_THE_WAY_KEYS.has(label.key) || AT_DELIVERY_CITY_OR_LATER_KEYS.has(label.key)) pastDeparture = true;
+    if (label.key === BABEL_ARRIVED_DEPARTURE_LABEL.key) {
+      if (deliveryStarted) return BABEL_ARRIVED_DELIVERY_POINT_LABEL;
+      if (pastDeparture) return BABEL_ARRIVED_DELIVERY_CITY_LABEL;
+    }
+    if (DELIVERY_STARTED_KEYS.has(label.key)) deliveryStarted = true;
+    if (ON_THE_WAY_KEYS.has(label.key) || AT_DELIVERY_CITY_OR_LATER_KEYS.has(label.key) || deliveryStarted) {
+      pastDeparture = true;
+    }
     return label;
   });
 }
@@ -235,7 +294,10 @@ function normalizeArabic(text: string): string {
     .toLowerCase();
 }
 
-type BabelCode = 'ArrivedToHub' | 'EnRoute' | 'OutForDelivery' | 'DeliveryContact' | 'Delivered';
+type BabelApprovedCode = 'ArrivedToHub' | 'EnRoute' | 'OutForDelivery' | 'DeliveryContact' | 'Delivered';
+/** P-010: the return path. `ReturnCreated` is CreatedFollowupShipment when its text says it is a return. */
+type BabelReturnCode = 'Cancelled' | 'ReturnCreated' | 'ReturnedToSender';
+type BabelCode = BabelApprovedCode | BabelReturnCode;
 
 const BABEL_CODE_ALIASES: Record<string, BabelCode> = {
   arrivedtohub: 'ArrivedToHub',
@@ -243,16 +305,55 @@ const BABEL_CODE_ALIASES: Record<string, BabelCode> = {
   outfordelivery: 'OutForDelivery',
   deliverycontact: 'DeliveryContact',
   delivered: 'Delivered',
+  // P-010: undocumented in Babel's webhooks, seen in every polled return history ("تم ايقاف الشحنة").
+  cancelled: 'Cancelled',
+  returnedtosender: 'ReturnedToSender',
 };
 
+/**
+ * P-010: return phrases read BEFORE the code. A stored poll row carries the shipment's overall code with the
+ * text of another update (production: "تم ايقاف الشحنة" and "بانتظار الاعادة الى المرسل" stored under
+ * ArrivedToHub), and "تم تسليم الشحنة الى المرسل" also contains the delivered phrase. Normalised text
+ * (ى→ي, ة→ه, إ→ا). The hand-back phrases are exact: "بانتظار الاعادة الى المرسل" (waiting to go back) is the
+ * stop, never the hand-back.
+ */
+const BABEL_RETURN_TEXT_RULES: Array<{ code: BabelReturnCode; phrases: string[] }> = [
+  {
+    code: 'ReturnedToSender',
+    phrases: ['تم تسليم الشحنه الي المرسل', 'تمت الاعاده الي المرسل', 'تم ارجاع الشحنه الي المرسل'],
+  },
+  { code: 'Cancelled', phrases: ['تم ايقاف الشحنه', 'تم ايفاف الشحنه', 'بانتظار الاعاده الي المرسل'] },
+  { code: 'ReturnCreated', phrases: ['تكوين شحنه الاعاده'] },
+];
+/** Raw codes (lower case, no separators) whose own meaning always wins over a return phrase. */
+const BABEL_CODES_NEVER_RELABELLED: ReadonlySet<string> = new Set(['deliverycontact', 'deliveryfailed', 'outfordelivery']);
+
+/** The carrier's own status text without a courier note: the adapter writes "<status> - <note>". */
+function babelStatusSegment(value: string): string {
+  return normalizeArabic(value.split(' - ')[0] ?? '');
+}
+
+function babelReturnCodeFromText(raw: string, text: string): BabelReturnCode | null {
+  for (const candidate of [babelStatusSegment(text), babelStatusSegment(raw)]) {
+    if (!candidate) continue;
+    for (const rule of BABEL_RETURN_TEXT_RULES) {
+      if (rule.phrases.some((p) => candidate.includes(p))) return rule.code;
+    }
+  }
+  return null;
+}
+
 /** Babel free text -> code. Order matters: the more specific phrases first. */
-const BABEL_TEXT_RULES: Array<{ code: BabelCode; phrases: string[] }> = [
+const BABEL_TEXT_RULES: Array<{ code: BabelApprovedCode; phrases: string[] }> = [
   { code: 'ArrivedToHub', phrases: ['نقطه التحويل'] },
   { code: 'EnRoute', phrases: ['الشحنه ضمن النقل'] },
   { code: 'OutForDelivery', phrases: ['خرجت الشحنه للتسليم', 'خرجت للتسليم'] },
   { code: 'DeliveryContact', phrases: ['الاتصال بالمستلم', 'تم التواصل مع العميل'] },
   { code: 'Delivered', phrases: ['تم تسليم الشحنه', 'تم التسليم'] },
 ];
+
+/** P-010: the normalized statuses a carrier cancel takes when it is applied as the start of a return. */
+const RETURN_STATUSES_OF_A_CANCEL: ReadonlySet<string> = new Set(['return_created', 'returning_to_sender']);
 
 /** A DeliveryContact that failed or postponed is not the approved "agreed on a time" label. */
 const CONTACT_FAILURE_PHRASES = ['لم يتم الرد', 'فشل', 'غير متاح', 'تاجيل', 'مغلق', 'لا يرد', 'تعذر'];
@@ -265,6 +366,12 @@ const POSTPONED_CONTACT_PHRASE = 'تاجيل';
 
 function babelCodeFrom(raw: string, text: string): BabelCode | null {
   const key = raw.replace(/[\s_-]+/g, '').toLowerCase();
+  // P-010: a return phrase wins over the shipment-level code a poll row carries, never over a contact,
+  // a failed delivery or out for delivery (their text may carry a courier note).
+  if (!BABEL_CODES_NEVER_RELABELLED.has(key)) {
+    const returnCode = babelReturnCodeFromText(raw, text);
+    if (returnCode) return returnCode;
+  }
   if (key && BABEL_CODE_ALIASES[key]) return BABEL_CODE_ALIASES[key];
   // Free text, from the code field (the adapter sometimes stores the Arabic text as the code) or the text field.
   for (const candidate of [normalizeArabic(raw), normalizeArabic(text)]) {
@@ -302,6 +409,11 @@ export function inferNormalizedStatus(
   if (/(^|_)delivered(_|$)|^completed$/.test(code)) return 'delivered';
   if (/transit|picked_?up|en_?route|hub|arrived|dispatched|shipped/.test(code)) return 'in_transit';
   if (text.includes('خرجت') && text.includes('للتسليم')) return 'out_for_delivery';
+  // P-010: "delivered / returned to the sender" is a return, never a delivery (read before "تم تسليم");
+  // "waiting to go back to the sender" is still on its way back.
+  const toSender = text.includes('الي المرسل') || text.includes('للمرسل');
+  if (toSender && text.includes('بانتظار')) return 'returning_to_sender';
+  if (toSender) return 'returned_to_sender';
   if (text.includes('تم تسليم') || text.includes('تم التسليم')) return 'delivered';
   if (text.includes('فشل') || text.includes('تعذر')) return 'delivery_failed';
   if (text.includes('ملغ') || text.includes('الغاء')) return 'cancelled';
@@ -347,6 +459,10 @@ export function movementLabel(
   const text = (rawText ?? '').trim();
   if ((providerCode ?? '').toUpperCase() === BABEL_EXPRESS_CODE) {
     const code = babelCodeFrom(raw, text);
+    // P-010: the return path is never "cancelled" or "delivered".
+    if (code === 'Cancelled') return CARRIER_STOPPED_RETURN_LABEL;
+    if (code === 'ReturnedToSender') return BABEL_RETURNED_TO_WAREHOUSE_LABEL;
+    if (code === 'ReturnCreated') return genericLabel('return_created');
     if (code === 'ArrivedToHub') return BABEL_ARRIVED_DEPARTURE_LABEL;
     if (code === 'DeliveryContact') {
       const normalizedText = normalizeArabic(`${raw} ${text}`);
@@ -361,6 +477,10 @@ export function movementLabel(
     if (code) return BABEL_APPROVED[code];
   }
   const codeKey = raw.toLowerCase().replace(/[\s-]+/g, '_');
+  // P-010: a carrier cancel after handover is applied as the start of a return (shipping-tracking.service).
+  if (/cancel|الغاء|إلغاء|ملغ/.test(codeKey) && RETURN_STATUSES_OF_A_CANCEL.has(String(normalizedStatus ?? ''))) {
+    return CARRIER_STOPPED_RETURN_LABEL;
+  }
   if (POSTPONED_CODES.has(codeKey)) return staffMovementLabel('delivery_postponed')!;
   if (NOT_YET_MOVING_CODES.has(codeKey)) return UNKNOWN_MOVEMENT_LABEL;
   const status =

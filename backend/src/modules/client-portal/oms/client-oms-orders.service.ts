@@ -87,6 +87,8 @@ type MovementEventInput = {
   labelAr?: string;
   labelEn?: string;
   recordedOnly?: boolean;
+  /** P-010: internal naming hint; never sent to the client. */
+  cancelKeepsLabel?: boolean;
   [key: string]: unknown;
 };
 
@@ -112,6 +114,7 @@ function clientMovementEvent(event: MovementEventInput): MovementEventInput {
     // Owner 2026-12-11: staff-only edit hints.
     removable: undefined,
     entryId: undefined,
+    cancelKeepsLabel: undefined,
   };
 }
 
