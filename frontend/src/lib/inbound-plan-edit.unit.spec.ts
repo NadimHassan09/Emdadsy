@@ -35,10 +35,14 @@ describe('P-008 the edit inbound page saves the lines while they can change', ()
     expect(inboundPlanUpdateBody({ ...base, linesEditable: false }).expectedArrivalDate).toBe('2026-12-21');
   });
 
-  it('the page builds its edit body with this helper and locks the line inputs after approval', () => {
-    const src = readFileSync(resolve(__dirname, '../pages/orders/InboundCreatePage.tsx'), 'utf8');
-    expect(src).toContain('inboundPlanUpdateBody(');
-    expect(src).toContain('linesLocked');
-    expect(src).toContain('Products and quantities can only change before the order is approved.');
+  // D-151 (owner 2026-12-20): staff edit inbound orders in one window, in any status, so the edit
+  // page that locked the lines after approval is gone. P-008's point still holds: products and
+  // quantities changed in the edit are sent and saved, never shown as editable and then lost.
+  it('the edit window sends the changed products and quantities with the edit (D-151)', () => {
+    const src = readFileSync(resolve(__dirname, '../components/orders/InboundOrderForm.tsx'), 'utf8');
+    expect(src).toContain('InboundApi.edit(');
+    expect(src).toContain('...(linesChanged ? { lines: productLinesNow } : {})');
+    const page = readFileSync(resolve(__dirname, '../pages/orders/InboundCreatePage.tsx'), 'utf8');
+    expect(page).not.toContain('InboundApi.updatePlan(');
   });
 });
