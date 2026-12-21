@@ -1,6 +1,7 @@
-import {
-  BABEL_EXPRESS_CODE,
-} from './shipping.constants';
+import { normalizeArabic } from './arabic-text';
+import { movementReasonKey } from './movement-reason';
+import { joudStatusFromCode } from './providers/delivery-joud/delivery-joud.statuses';
+import { BABEL_EXPRESS_CODE, DELIVERY_JOUD_CODE } from './shipping.constants';
 
 /**
  * M1-01b (D-127): the ONE label mapping layer for the shipment-movement log.
@@ -171,6 +172,37 @@ export const BABEL_RETURNED_TO_WAREHOUSE_LABEL: MovementLabel = {
   en: 'Return received at the warehouse',
   generic: false,
 };
+/**
+ * P-010: order statuses where the parcel is with the carrier or coming back. A carrier cancel then is a stopped
+ * return. Delivered/completed are left out: a cancel after delivery is for staff to review.
+ */
+const LEFT_US_STATUSES: ReadonlySet<string> = new Set([
+  'shipped',
+  'out_for_delivery',
+  'failed_delivery',
+  'return_pending_receipt',
+  'returned',
+]);
+
+/** P-010: is this carrier cancel really a stopped return (not lost/damaged, not an unconfirmed cancel)? */
+export function isStoppedReturn(orderStatus: string, cancelKeepsLabel: boolean | null | undefined): boolean {
+  return LEFT_US_STATUSES.has(orderStatus) && !cancelKeepsLabel;
+}
+
+/**
+ * P-010: our name for the last carrier event in an Orders list (admin and client) when it is one of the return
+ * steps the client named; null = keep the carrier's text (an arrival cannot be named from one row).
+ */
+export function returnStepLabel(
+  orderStatus: string,
+  event: { labelKey?: string | null; cancelKeepsLabel?: boolean | null },
+): MovementLabel | null {
+  if (event.labelKey === CARRIER_STOPPED_RETURN_LABEL.key) return CARRIER_STOPPED_RETURN_LABEL;
+  if (event.labelKey === BABEL_RETURNED_TO_WAREHOUSE_LABEL.key) return BABEL_RETURNED_TO_WAREHOUSE_LABEL;
+  if (event.labelKey === 'generic_cancelled' && isStoppedReturn(orderStatus, event.cancelKeepsLabel)) return CARRIER_STOPPED_RETURN_LABEL;
+  return null;
+}
+
 /** @deprecated D-141: kept for older callers; an arrival is labelled by its stage now. */
 export const BABEL_TRANSFER_POINT_LABEL: MovementLabel = BABEL_ARRIVED_DEPARTURE_LABEL;
 
@@ -282,18 +314,6 @@ export const BABEL_CODE_LABELS: Record<string, MovementLabel> = {
   Delivered: BABEL_APPROVED.Delivered,
 };
 
-/** Arabic text normalisation: alef forms, ya/alef-maksura, ta-marbuta, diacritics, spacing. */
-function normalizeArabic(text: string): string {
-  return text
-    .replace(/[ً-ْـ]/g, '')
-    .replace(/[أإآٱ]/g, 'ا')
-    .replace(/ى/g, 'ي')
-    .replace(/ة/g, 'ه')
-    .replace(/\s+/g, ' ')
-    .trim()
-    .toLowerCase();
-}
-
 type BabelApprovedCode = 'ArrivedToHub' | 'EnRoute' | 'OutForDelivery' | 'DeliveryContact' | 'Delivered';
 /** P-010: the return path. `ReturnCreated` is CreatedFollowupShipment when its text says it is a return. */
 type BabelReturnCode = 'Cancelled' | 'ReturnCreated' | 'ReturnedToSender';
@@ -326,7 +346,14 @@ const BABEL_RETURN_TEXT_RULES: Array<{ code: BabelReturnCode; phrases: string[] 
   { code: 'ReturnCreated', phrases: ['تكوين شحنه الاعاده'] },
 ];
 /** Raw codes (lower case, no separators) whose own meaning always wins over a return phrase. */
-const BABEL_CODES_NEVER_RELABELLED: ReadonlySet<string> = new Set(['deliverycontact', 'deliveryfailed', 'outfordelivery']);
+const BABEL_CODES_NEVER_RELABELLED: ReadonlySet<string> = new Set([
+  'deliverycontact',
+  'deliveryfailed',
+  'outfordelivery',
+  // Lost or destroyed: nothing comes back.
+  'shipmentlost',
+  'disposed',
+]);
 
 /** The carrier's own status text without a courier note: the adapter writes "<status> - <note>". */
 function babelStatusSegment(value: string): string {
@@ -361,8 +388,25 @@ const CONTACT_FAILURE_PHRASES = ['لم يتم الرد', 'فشل', 'غير مت�
 /** Phrases of CONTACT_FAILURE_PHRASES that mean the delivery itself failed (not only the call). */
 const CONTACT_FAILED_DELIVERY_PHRASES = ['فشل', 'تعذر'];
 
+/** A failed contact, by its words ("no request to postpone" is not one). */
+const contactFailedWithoutPostponement = (normalizedText: string) =>
+  CONTACT_FAILURE_PHRASES.some((p) => p !== 'تاجيل' && normalizedText.includes(p));
+
 /** The phrase of CONTACT_FAILURE_PHRASES that means "postponed" (M1-03: a reset, not a failure). */
 const POSTPONED_CONTACT_PHRASE = 'تاجيل';
+
+/**
+ * D-154: is this contact really a postponement agreed with the customer? Not when the same text says the customer
+ * refused, did not answer or gives another standard reason ("رفض الاستلام - تأجيل متكرر" was titled "agreed to
+ * postpone"), nor when it says there was no request to postpone.
+ */
+function isPostponedContact(raw: string, text: string, notes: string | null | undefined, normalizedText: string): boolean {
+  return (
+    normalizedText.includes(POSTPONED_CONTACT_PHRASE) &&
+    !normalizedText.includes('لم يتواجد طلب التاجيل') &&
+    !movementReasonKey(raw, text, notes)
+  );
+}
 
 function babelCodeFrom(raw: string, text: string): BabelCode | null {
   const key = raw.replace(/[\s_-]+/g, '').toLowerCase();
@@ -431,14 +475,16 @@ export function deliveryContactOutcome(
   providerCode: string | null | undefined,
   rawStatusOrCode: string | null | undefined,
   rawText?: string | null,
+  /** D-154: Babel's webhook puts the standard reason here, not in the text. */
+  notes?: string | null,
 ): 'failure' | 'postponed' | null {
   if ((providerCode ?? '').toUpperCase() !== BABEL_EXPRESS_CODE) return null;
   const raw = (rawStatusOrCode ?? '').trim();
   const text = (rawText ?? '').trim();
   if (babelCodeFrom(raw, text) !== 'DeliveryContact') return null;
   const normalizedText = normalizeArabic(`${raw} ${text}`);
-  if (normalizedText.includes(POSTPONED_CONTACT_PHRASE)) return 'postponed';
-  if (CONTACT_FAILURE_PHRASES.some((p) => normalizedText.includes(p))) return 'failure';
+  if (isPostponedContact(raw, text, notes, normalizedText)) return 'postponed';
+  if (contactFailedWithoutPostponement(normalizedText)) return 'failure';
   return null;
 }
 
@@ -448,12 +494,14 @@ export function deliveryContactOutcome(
  * @param rawStatusOrCode the carrier's status code (or, when it has none, its status text)
  * @param normalizedStatus the normalized status the adapter gave the event (optional for live history)
  * @param rawText         the carrier's text for the event (optional; used for Babel free-text matching)
+ * @param notes           the event's second text: Babel's webhook puts the standard reason there (D-154)
  */
 export function movementLabel(
   providerCode: string | null | undefined,
   rawStatusOrCode: string | null | undefined,
   normalizedStatus?: string | null,
   rawText?: string | null,
+  notes?: string | null,
 ): MovementLabel {
   const raw = (rawStatusOrCode ?? '').trim();
   const text = (rawText ?? '').trim();
@@ -467,11 +515,15 @@ export function movementLabel(
     if (code === 'DeliveryContact') {
       const normalizedText = normalizeArabic(`${raw} ${text}`);
       // D-141: a postponed contact is the owner's "postponed" step (it may repeat, like the staff one).
-      if (normalizedText.includes(POSTPONED_CONTACT_PHRASE)) return staffMovementLabel('delivery_postponed')!;
+      if (isPostponedContact(raw, text, notes, normalizedText)) return staffMovementLabel('delivery_postponed')!;
       // A contact that failed or has no usable answer is not "agreed on a time".
       // Owner 2026-12-16: no "Shipment update" any more; a failed contact is the matching EMDAD step.
       if (CONTACT_FAILED_DELIVERY_PHRASES.some((p) => normalizedText.includes(p))) return genericLabel('delivery_failed');
-      if (CONTACT_FAILURE_PHRASES.some((p) => normalizedText.includes(p))) return staffMovementLabel('contacted_no_answer')!;
+      // D-154: a standard reason (refused, out of coverage, ...) is never titled "agreed the delivery time".
+      const reason = movementReasonKey(raw, text, notes);
+      if (reason === 'no_answer' || reason === 'out_of_coverage') return staffMovementLabel('contacted_no_answer')!;
+      if (reason) return genericLabel('delivery_failed');
+      if (contactFailedWithoutPostponement(normalizedText)) return staffMovementLabel('contacted_no_answer')!;
       return BABEL_APPROVED.DeliveryContact;
     }
     if (code) return BABEL_APPROVED[code];
@@ -483,10 +535,11 @@ export function movementLabel(
   }
   if (POSTPONED_CODES.has(codeKey)) return staffMovementLabel('delivery_postponed')!;
   if (NOT_YET_MOVING_CODES.has(codeKey)) return UNKNOWN_MOVEMENT_LABEL;
+  // Joud's own codes (`returned_delivered` is a return, never a delivery).
+  const joud = (providerCode ?? '').toUpperCase() === DELIVERY_JOUD_CODE ? joudStatusFromCode(raw) : null;
+  // Joud's code wins over the stored status: rows stored before the table had `returned_delivered` as delivered.
   const status =
-    normalizedStatus && normalizedStatus !== 'unknown'
-      ? normalizedStatus
-      : inferNormalizedStatus(raw, text);
+    joud ?? (normalizedStatus && normalizedStatus !== 'unknown' ? normalizedStatus : inferNormalizedStatus(raw, text));
   return genericLabel(status);
 }
 
@@ -590,6 +643,7 @@ export function labelForStoredRow(row: {
   normalizedStatus?: string | null;
   originalCarrierStatus?: string | null;
   eventDescription?: string | null;
+  notes?: string | null;
   isCarrierEvent?: boolean | null;
 }): MovementLabel {
   if (row.isCarrierEvent === false) {
@@ -611,5 +665,6 @@ export function labelForStoredRow(row: {
     row.originalCarrierStatus || row.eventType,
     row.normalizedStatus,
     row.eventDescription,
+    row.notes,
   );
 }

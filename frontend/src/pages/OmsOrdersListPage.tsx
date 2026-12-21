@@ -1522,7 +1522,10 @@ export function OmsOrdersListPage() {
         const when = ev.at ? new Date(ev.at).toLocaleString() : '';
         return (
           <span className="ed-cell-stack" title={`${ev.text}${ev.location ? ` · ${ev.location}` : ''}${when ? ` · ${when}` : ''}`}>
-            <span className="ed-truncate">{ev.text}</span>
+            {/* P-010: a return step in our words; the carrier's own text stays in the tooltip. */}
+            <span className="ed-truncate" data-testid="last-carrier-status">
+              {ev.returnStep ? (isArabic ? ev.returnStep.ar : ev.returnStep.en) : ev.text}
+            </span>
             {ev.at ? <span className="ed-cell-sub ed-num">{relativeTime(ev.at, isArabic)}</span> : null}
           </span>
         );

@@ -91,8 +91,6 @@ import { appendOmsOrderFieldFilters } from './oms-orders-list-filters.util';
 import { buildOmsOrderDateWhere } from './oms-order-status-filter.util';
 import {
   failedAttemptOrFollowUpWhere,
-  failedAttemptOrderWhere,
-  isClientPortalRole,
 } from './oms-failed-attempt-filter';
 import {
   evaluateContactFailureFollowUp,
@@ -154,7 +152,7 @@ import {
 } from '../shipping/movement-entries';
 import { assertStaffMovementAllowedInTx, loadCurrentJourneyLabels } from '../shipping/movement-sequence.db';
 import { staffMovementAvailability } from '../shipping/movement-sequence';
-import { withDeliveryCity } from '../shipping/movement-events';
+import { confirmPolledReturnSteps, withDeliveryCity } from '../shipping/movement-events';
 import {
   STAFF_ENTRY_EVENT_TYPE,
   STAFF_MOVEMENT_LABELS,
@@ -492,8 +490,8 @@ export class OmsOrdersService {
     }
     // M1-01 (D-127): "With a failed attempt" sub-filter, derived from the movement log.
     if (query.failedAttempt) {
-      // M1-03 (D-135): staff also see orders flagged "needs follow-up"; clients never see the flag.
-      andParts.push(isClientPortalRole(user.role) ? failedAttemptOrderWhere() : failedAttemptOrFollowUpWhere());
+      // M1-03 (D-135), P-012: with the orders flagged "needs follow-up", the same for staff and clients.
+      andParts.push(failedAttemptOrFollowUpWhere());
     }
     // Owner 2026-12-13: "Waiting for measurements only" (accepted orders held at approval).
     if (query.needsMeasuring) {
@@ -565,7 +563,7 @@ export class OmsOrdersService {
       // M1-01 (D-127): the "With a failed attempt" sub-count of the Out for delivery card.
       byStatus.out_for_delivery_failed_attempt = await tx.omsOrder.count({
         where: {
-          AND: [where, isClientPortalRole(user.role) ? failedAttemptOrderWhere() : failedAttemptOrFollowUpWhere()],
+          AND: [where, failedAttemptOrFollowUpWhere()],
         },
       });
 
@@ -1634,7 +1632,7 @@ export class OmsOrdersService {
     return serializeOmsOrder(refreshed);
   }
 
-  /** M1-03 (D-135): the open "needs follow-up" flag of each order (staff views only). */
+  /** M1-03 (D-135): the open "needs follow-up" flag of each order (the client portal gets only yes / no, P-012). */
   async followUpFlagsFor(orderIds: string[]) {
     const map = new Map<string, { flaggedAt: Date; failureCount: number; threshold: number }>();
     if (orderIds.length === 0) return map;
@@ -1644,6 +1642,11 @@ export class OmsOrdersService {
     });
     for (const r of rows) map.set(r.omsOrderId, { flaggedAt: r.flaggedAt, failureCount: r.failureCount, threshold: r.threshold });
     return map;
+  }
+
+  /** D-154: the newest movement a client may see of each order of a page (see ShippingTrackingService). */
+  latestStoredMovementFor(orders: ReadonlyArray<{ id: string; status: string; outboundOrderId?: string | null }>) {
+    return this.shippingTracking.latestStoredMovementFor(orders);
   }
 
   /** The staff order list: list() plus the "needs follow-up" flag. The client portal uses list(). */
@@ -1989,7 +1992,8 @@ export class OmsOrdersService {
       return {
         ...withRows,
         // D-145: "reached the delivery city" names the order's delivery city, whoever added it.
-        events: withDeliveryCity(withRows.events ?? [], { city: order.city, district: order.district }),
+        // D-152: a polled return step reads as applied once the order really is in returns.
+        events: withDeliveryCity(confirmPolledReturnSteps(withRows.events ?? [], order.status), { city: order.city, district: order.district }),
         canAddEntry,
         ...(canAddEntry ? { staffLabels: await this.staffLabelsWithAvailability(order) } : {}),
       };

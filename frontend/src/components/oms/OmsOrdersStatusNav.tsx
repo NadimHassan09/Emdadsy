@@ -128,6 +128,9 @@ export function OmsOrdersStatusNav({
               {
                 value: 'failed',
                 label: isArabic ? 'مع محاولة فاشلة' : 'With a failed attempt',
+                // P-012 (client 2026-12-21): a red icon, and red instead of green when selected.
+                icon: 'alert',
+                tone: 'danger',
                 count: counts?.byStatus?.[OUT_FOR_DELIVERY_FAILED_ATTEMPT_KEY] ?? null,
               },
             ]}

@@ -1,6 +1,6 @@
 import type { ReactElement } from 'react';
 
-import { StatusCards, type IconName, type Tone } from '@ds5';
+import { PillTabs, StatusCards, type IconName, type Tone } from '@ds5';
 
 import { clientOmsCommercialStatusLabel } from '../lib/client-oms-commercial-status';
 import type { ClientOmsOrdersNavCounts } from '../services/clientOmsOrdersService';
@@ -43,11 +43,6 @@ type Props = {
   onFailedAttemptChange?: (failedAttempt: boolean) => void;
 };
 
-function formatCount(value: number | undefined): string {
-  if (value == null || Number.isNaN(value)) return '—';
-  return value.toLocaleString('en-US');
-}
-
 export function ClientOmsOrdersStatusNav({
   isArabic,
   status,
@@ -58,6 +53,7 @@ export function ClientOmsOrdersStatusNav({
 }: Props): ReactElement {
   const selectedStatus = status || '';
   const showDeliverySubFilter = selectedStatus === 'shipped';
+  const deliveryLabel = isArabic ? 'خارج للتسليم' : 'Out for delivery';
 
   return (
     <div className="ed-stack my-3" style={{ gap: 'var(--ed-space-3)' }}>
@@ -76,63 +72,31 @@ export function ClientOmsOrdersStatusNav({
       />
 
       {showDeliverySubFilter ? (
-        <div
-          role="group"
-          aria-label={isArabic ? 'خارج للتسليم' : 'Out for delivery'}
-          className="mt-3 flex flex-wrap items-center gap-2"
-        >
-          <SubFilterChip
-            label={isArabic ? 'الكل قيد التوصيل' : 'All out for delivery'}
-            count={counts?.byStatus?.shipped}
-            active={!failedAttempt}
-            onClick={() => onFailedAttemptChange?.(false)}
-          />
-          <SubFilterChip
-            label={isArabic ? 'مع محاولة فاشلة' : 'With a failed attempt'}
-            count={counts?.byStatus?.[OUT_FOR_DELIVERY_FAILED_ATTEMPT_KEY]}
-            active={failedAttempt}
-            onClick={() => onFailedAttemptChange?.(true)}
+        <div className="ed-tabs-row">
+          <span className="ed-tabs-label">{deliveryLabel}</span>
+          <PillTabs
+            size="sm"
+            label={deliveryLabel}
+            value={failedAttempt ? 'failed' : 'all'}
+            onChange={(v) => onFailedAttemptChange?.(v === 'failed')}
+            items={[
+              {
+                value: 'all',
+                label: isArabic ? 'الكل قيد التوصيل' : 'All out for delivery',
+                count: counts?.byStatus?.shipped ?? null,
+              },
+              {
+                value: 'failed',
+                label: isArabic ? 'مع محاولة فاشلة' : 'With a failed attempt',
+                // P-012 (client 2026-12-21): a red icon, and red instead of green when selected.
+                icon: 'alert',
+                tone: 'danger',
+                count: counts?.byStatus?.[OUT_FOR_DELIVERY_FAILED_ATTEMPT_KEY] ?? null,
+              },
+            ]}
           />
         </div>
       ) : null}
     </div>
   );
 }
-
-function SubFilterChip({
-  label,
-  count,
-  active,
-  onClick,
-}: {
-  label: string;
-  count: number | undefined;
-  active: boolean;
-  onClick: () => void;
-}): ReactElement {
-  return (
-    <button
-      type="button"
-      aria-pressed={active}
-      onClick={onClick}
-      className={[
-        'inline-flex min-h-10 cursor-pointer select-none items-center gap-2 rounded-full border px-3.5 text-sm font-medium transition-colors',
-        'focus-visible:outline-2 focus-visible:outline-offset-2',
-        active
-          ? 'border-brand-600 bg-brand-600 text-white'
-          : 'border-slate-200 bg-white text-slate-800 hover:bg-slate-50 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-100 dark:hover:bg-slate-700',
-      ].join(' ')}
-    >
-      {label}
-      <span
-        className={[
-          'rounded-full px-2 text-xs tabular-nums',
-          active ? 'bg-white/20' : 'bg-slate-100 text-slate-600 dark:bg-slate-700 dark:text-slate-200',
-        ].join(' ')}
-      >
-        {formatCount(count)}
-      </span>
-    </button>
-  );
-}
-

@@ -13,7 +13,7 @@ import { AuthPrincipal } from '../../common/auth/current-user.types';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { withTenantRls } from '../../common/prisma/tenant-rls';
 import { BillingUsageService } from '../billing/billing-usage.service';
-import { failedAttemptOrderWhere } from '../oms/oms-failed-attempt-filter';
+import { failedAttemptOrFollowUpWhere } from '../oms/oms-failed-attempt-filter';
 import type { TaskRunnableShape } from '../warehouse-workflow/task-runnable.util';
 import type { DashboardQueryDto } from './dto/dashboard-query.dto';
 import {
@@ -654,10 +654,10 @@ export class DashboardService {
         } else if (OMS_CANCELLED.has(row.status)) omsCancelled += n;
       }
       const omsOpen = omsWaiting + omsProcessing + omsOut + omsReturnPending;
-      // M1-01 (D-127): the "With a failed attempt" sub-count, derived from the movement log.
+      // M1-01 (D-127): the "With a failed attempt" sub-count; P-012: the same rule as the list the tile opens.
       const omsOutFailedAttempt =
         (await tx.omsOrder.count({
-          where: { AND: [companyWhere, failedAttemptOrderWhere()] },
+          where: { AND: [companyWhere, failedAttemptOrFollowUpWhere()] },
         })) ?? 0;
 
       const openTaskCounts = new Map<string, number>();

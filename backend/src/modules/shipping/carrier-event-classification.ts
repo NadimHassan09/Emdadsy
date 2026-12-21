@@ -326,7 +326,7 @@ export type CarrierEventClassificationResult = {
 };
 
 /** P-010: the order is out with the carrier; a carrier cancel then starts the return. */
-const CANCEL_STARTS_RETURN_FROM: ReadonlySet<string> = new Set(['shipped', 'out_for_delivery', 'failed_delivery']);
+export const CANCEL_STARTS_RETURN_FROM: ReadonlySet<string> = new Set(['shipped', 'out_for_delivery', 'failed_delivery']);
 /** P-010: a return is already open or done; a late carrier cancel changes nothing and needs no decision. */
 const RETURN_UNDER_WAY_STATUSES: ReadonlySet<string> = new Set(['return_pending_receipt', 'returned']);
 

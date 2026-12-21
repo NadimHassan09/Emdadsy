@@ -10927,7 +10927,7 @@ window.PROBLEM_TREE = {
    "historicalRefs": [],
    "verify": "Unit tests (gate backend) for the rule: scheduler not registered / no status writes from polling.",
    "tests": [],
-   "notes": "Not built in Milestone 16; assigned to the follow-up shipment-movement work (docs/issues/REMAINING-WORK-AGREED.md, section 3.3). One of the only two blockers of FIN-0198 and ROOT.",
+   "notes": "Not built in Milestone 16; assigned to the follow-up shipment-movement work (docs/issues/REMAINING-WORK-AGREED.md, section 3.3). One of the only two blockers of FIN-0198 and ROOT. D-127 (2026-12): polls are stored and never change an order. D-152 (2026-12-21, P-010) is the one exception: a polled Babel stop, return shipment or hand-back, or a polled Joud cancel, starts or advances the return (p010-polled-return-step.unit.spec.ts and the FIN-0219 case of test:integration:finance).",
    "depth": 2,
    "children": [],
    "dependents": [],

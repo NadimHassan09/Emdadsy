@@ -71,8 +71,9 @@ export function OmsOrderReturnInfoPanel({ order, onRefresh }: Props): ReactEleme
     },
     {
       id: 'returned_to_sender',
-      labelAr: 'وصلت مقر الإرجاع',
-      labelEn: 'Arrived at Dock',
+      // P-010: the client's own words for Babel's "delivered to the sender", the same as in the movement.
+      labelAr: 'تم استلام المرتجع في المستودع',
+      labelEn: 'Return received at the warehouse',
       icon: Building2,
       timestamp: activeReturn?.carrierReturnedAt,
       isCurrent: currentIndex === 2,

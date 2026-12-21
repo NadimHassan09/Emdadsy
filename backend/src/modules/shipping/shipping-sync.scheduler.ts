@@ -20,7 +20,8 @@ export class ShippingSyncScheduler {
   /**
    * M1-01b (D-127.1): STORE-ONLY catch-up. Polls live tracking for in-flight shipments (Delivery Joud
    * has no webhook) and saves what the carrier says to the movement log, where staff see it. It never
-   * changes an order's status, outbound, COD or returns: only staff and an enabled webhook do.
+   * changes an order's status, outbound, COD or returns: only staff and an enabled webhook do. The one
+   * exception (P-010, D-152): a Babel or Joud return step, which neither carrier sends by webhook in time.
    * Orders whose per-order switch is off and carriers whose per-carrier switch is off are skipped.
    * Runs every 10 minutes.
    */

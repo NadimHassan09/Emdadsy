@@ -18,6 +18,7 @@ import type {
   UnifiedShipmentMovementEvent,
 } from '../../shipping-provider.interface';
 import { logSanitizedProviderRequest, sanitizeBabelCreatePayload } from '../../provider-request-log';
+import { CARRIER_STOPPED_RETURN_LABEL, movementLabel } from '../../movement-labels';
 import { BABEL_EXPRESS_CODE } from '../../shipping.constants';
 import {
   isBabelShipmentNotFoundMessage,
@@ -630,6 +631,12 @@ export class BabelExpressAdapter implements ShippingProvider {
         }
       }
 
+      // P-010 / D-152: the last update says the shipment was stopped ("تم ايقاف الشحنة", code Cancelled), while the
+      // shipment-level code still says ArrivedToHub: it is waiting to go back to the sender.
+      if (last0 && movementLabel(this.code, last0.code, null, last0.text).key === CARRIER_STOPPED_RETURN_LABEL.key) {
+        carrierReturnStage = 'return_created';
+      }
+
       const rawStatusText = t.shipmentStatus?.text || 'TRACKING_UPDATE';
       const rawStatusCode = statusCode || rawStatusText;
       const updates = Array.isArray(t.updates) ? t.updates : [];
@@ -639,7 +646,7 @@ export class BabelExpressAdapter implements ShippingProvider {
         ? new Date(t.deliverDate * 1000)
         : updateTime && Number.isFinite(updateTime)
           ? new Date(updateTime * 1000)
-          : new Date();
+          : undefined; // D-152: never invent a time (it would look newer than a staff decision)
       const eventDescription = lastUpdate?.text || rawStatusText;
 
       return {
@@ -650,6 +657,7 @@ export class BabelExpressAdapter implements ShippingProvider {
         carrierReturnStage,
         originalCarrierStatus: rawStatusCode,
         eventDescription,
+        carrierStateText: t.shipmentStatus?.text || undefined,
         sourceType: 'poll',
         isCarrierEvent: true,
         timestamp,

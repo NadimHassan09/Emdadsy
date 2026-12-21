@@ -161,6 +161,7 @@ describe('M1-01b U8 client movement: label only', () => {
 
   it('M1-01b U8 the order detail timeline has no staff comment and no carrier payload (code, AWB, raw text)', async () => {
     const omsOrders = {
+      followUpFlagsFor: jest.fn(async () => new Map()),
       findById: jest.fn(async () => ({
         id: 'o-1',
         status: 'out_for_delivery',

@@ -2459,7 +2459,7 @@ flowchart LR
 - capability (code: backend/src/modules/shipping/shipping-sync.scheduler.ts): Shipping sync scheduler polls carriers.
 - requirement (owner: TARGET.md Q-34 (answered, owner P10)): Webhooks only, no polling.
 - Verification: Unit tests (gate backend) for the rule: scheduler not registered / no status writes from polling.
-- Notes: Not built in Milestone 16; assigned to the follow-up shipment-movement work (docs/issues/REMAINING-WORK-AGREED.md, section 3.3). One of the only two blockers of FIN-0198 and ROOT.
+- Notes: Not built in Milestone 16; assigned to the follow-up shipment-movement work (docs/issues/REMAINING-WORK-AGREED.md, section 3.3). One of the only two blockers of FIN-0198 and ROOT. D-127 (2026-12): polls are stored and never change an order. D-152 (2026-12-21, P-010) is the one exception: a polled Babel stop, return shipment or hand-back, or a polled Joud cancel, starts or advances the return (p010-polled-return-step.unit.spec.ts and the FIN-0219 case of test:integration:finance).
 
 ### FIN-0220 Disable webhooks for a whole carrier from the Carriers page
 

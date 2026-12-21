@@ -490,7 +490,16 @@ export function FilterBar({
 
 /* ---------------- Pill tabs ---------------- */
 
-export type PillTabItem = { value: string; label: ReactNode; count?: number | null; title?: string };
+export type PillTabItem = {
+  value: string;
+  label: ReactNode;
+  count?: number | null;
+  title?: string;
+  /** An icon before the words, in the tone's colour. */
+  icon?: IconName;
+  /** A pill that asks for attention: its icon, and the pill itself when selected, take the tone's colour. */
+  tone?: Tone;
+};
 
 /**
  * Status strip. `mode="toggle"` (default) renders toggle buttons with aria-pressed, for filters that
@@ -520,12 +529,14 @@ export function PillTabs({
             key={it.value || '__all'}
             type="button"
             className="ed-tab"
+            data-tone={it.tone}
             title={it.title}
             role={mode === 'tabs' ? 'tab' : undefined}
             aria-selected={mode === 'tabs' ? on : undefined}
             aria-pressed={mode === 'toggle' ? on : undefined}
             onClick={() => onChange(it.value)}
           >
+            {it.icon ? <Icon name={it.icon} /> : null}
             {it.label}
             {it.count !== undefined ? (
               <span className="ed-tab-count">{it.count == null ? '—' : it.count.toLocaleString('en-US')}</span>

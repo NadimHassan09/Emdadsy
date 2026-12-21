@@ -187,6 +187,8 @@ export type NormalizedTrackingEvent = {
   /** Carrier-provided status or event description in original language (e.g. Arabic) */
   eventDescription?: string;
   carrierReturnStage?: 'return_created' | 'returning_to_sender' | 'returned_to_sender';
+  /** P-010: the shipment's overall state in the carrier's words (Babel `shipmentStatus.text`), next to its last update. */
+  carrierStateText?: string;
   /** webhook: provider pushed the event. poll: OMS fetched cargo/tracking. */
   costSource?: 'webhook' | 'poll';
   /** release_catch_up: a stored poll applied by staff after a release window (webhook path). */
@@ -233,6 +235,8 @@ export type UnifiedShipmentMovementEvent = {
   notAppliedReason?: 'stored_only' | 'out_of_order';
   /** P-010: a carrier cancel that stays "cancelled" (lost/damaged, or courier not confirmed). Internal; never sent to clients. */
   cancelKeepsLabel?: boolean;
+  /** D-152: stored by a poll only (not for another reason, such as updates switched off). Internal; never sent to clients. */
+  polledOnly?: boolean;
   /**
    * D-145: the delivery city of the "reached the delivery city" step (the order's city), whoever added it.
    * Both portals show it; it is the only location a client receives.
@@ -242,6 +246,9 @@ export type UnifiedShipmentMovementEvent = {
   commentForClient?: boolean;
   /** D-145, client payload only: the staff comment staff shared with the client (never `notes`). */
   comment?: string | null;
+  /** D-154, client payload only: why the contact or the delivery failed, in EMDAD's own words. */
+  reasonAr?: string | null;
+  reasonEn?: string | null;
 };
 
 export type ShipmentTrackingResult = {

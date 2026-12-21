@@ -237,6 +237,53 @@ export function m6Cases(prisma: PrismaClient): Case[] {
       },
     },
     {
+      // P-010 / D-152 (owner 2026-12-21): Babel's stop is only ever polled; the real order keeps repeating it.
+      name: 'FIN-0219 + P-010 D-152 a polled Babel stop starts the return once; after staff resume the delivery the same poll never moves it back',
+      run: async () => {
+        const f = await createShippedOrder({ status: 'out_for_delivery', outboundStatus: 'out_for_delivery', cod: 'pending', withLine: true });
+        const stopAt = new Date(Date.now() - 3_600_000);
+        const poll = () =>
+          tracking.processTrackingEvent({
+            providerCode: 'BABEL_EXPRESS',
+            awb: f.awb,
+            eventType: 'ArrivedToHub',
+            originalCarrierStatus: 'ArrivedToHub',
+            normalizedStatus: 'in_transit',
+            carrierReturnStage: 'return_created',
+            eventDescription: 'تم ايقاف الشحنة',
+            carrierStateText: 'بانتظار الاعادة الى المرسل',
+            timestamp: stopAt,
+            sourceType: 'poll',
+            costSource: 'poll',
+            isCarrierEvent: true,
+            // The courier's position is new on every poll.
+            rawPayload: { tracking: { lastLocation: { lat: Math.random() } } },
+          } satisfies NormalizedTrackingEvent);
+        try {
+          assert.equal((await poll()).action, 'carrier_return_return_created');
+          const o = await orderRow(f);
+          assert.equal(o.status, 'return_pending_receipt');
+          assert.equal(o.cancelledAt, null, 'never counted with the cancelled orders');
+          assert.equal(o.deliveredAt, null);
+          assert.equal((await poll()).action, 'skipped_duplicate');
+          assert.equal(await prisma.omsReturn.count({ where: { omsOrderId: f.orderId } }), 1, 'one return');
+          assert.equal(await prisma.carrierShipmentEvent.count({ where: { awb: f.awb } }), 1, 'one movement entry');
+
+          // The customer changed their mind: staff send it out again (what "Out for delivery" does on the order page).
+          await autoReturn.cancelUnconfirmedDraftReturns({ omsOrderId: f.orderId, reason: 'Auto-cancelled: admin resumed out-for-delivery.' });
+          await prisma.omsOrder.update({ where: { id: f.orderId }, data: { status: 'out_for_delivery' } });
+          await prisma.omsOrderEvent.create({
+            data: { omsOrderId: f.orderId, companyId: FINANCE_TEST_COMPANY_ID, eventType: 'oms.out_for_delivery_resumed', createdBy: await seedAdminId(prisma), payload: {} },
+          });
+          await poll();
+          assert.equal((await orderRow(f)).status, 'out_for_delivery', 'the staff decision stands');
+          assert.equal(await prisma.omsReturn.count({ where: { omsOrderId: f.orderId, status: 'requested' } }), 0);
+        } finally {
+          await f.cleanup();
+        }
+      },
+    },
+    {
       name: 'FIN-0201 a carrier cancel reporting a lost parcel never cancels the order; it is flagged and staff are notified',
       run: async () => {
         const f = await createShippedOrder({ status: 'out_for_delivery', outboundStatus: 'out_for_delivery', cod: 'pending' });

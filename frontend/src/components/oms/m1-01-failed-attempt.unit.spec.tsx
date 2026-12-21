@@ -85,6 +85,16 @@ describe('M1-01 A2 Out for delivery sub-filters', () => {
     expect(screen.getByRole('button', { name: /All out for delivery/ })).toHaveTextContent('12');
   });
 
+  it('P-012 it has a red icon and the danger tone; All out for delivery has neither', () => {
+    nav();
+    const failed = screen.getByRole('button', { name: /With a failed attempt/ });
+    expect(failed).toHaveAttribute('data-tone', 'danger');
+    expect(failed.querySelector('svg')).not.toBeNull();
+    const all = screen.getByRole('button', { name: /All out for delivery/ });
+    expect(all).not.toHaveAttribute('data-tone');
+    expect(all.querySelector('svg')).toBeNull();
+  });
+
   it('M1-01 selecting it asks for failedAttempt=true; All removes it', () => {
     const props = nav();
     expect(screen.getByRole('button', { name: /All out for delivery/ })).toHaveAttribute('aria-pressed', 'true');

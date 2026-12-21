@@ -34,9 +34,27 @@ import {
 } from './movement-events';
 import { BABEL_EXPRESS_CODE, DELIVERY_JOUD_CODE, SILA_SY_CODE } from './shipping.constants';
 import { classifyCarrierEvent } from './carrier-event-classification';
-import { clientLatestMovement } from '../client-portal/oms/client-latest-movement';
+import { clientLatestMovement as latestOfCard } from '../client-portal/oms/client-latest-movement';
 import type { UnifiedShipmentMovementEvent } from './shipping-provider.interface';
 import { movementStyle } from '../../../../shared/design-system-next/lib/movement-style';
+
+/** D-154: the client list reads the newest card; here that card is the order's last carrier event. */
+const clientLatestMovement = (item: {
+  status: string;
+  statusChangedAt?: null;
+  lastCarrierEvent: { labelKey: string; labelAr?: string; at: string | null; needsReview?: boolean; cancelKeepsLabel?: boolean; [key: string]: unknown };
+}) => {
+  const ev = item.lastCarrierEvent;
+  return latestOfCard(item, {
+    timestamp: ev.at ?? '2026-12-02T10:00:00.000Z',
+    title: 'raw carrier text',
+    source: 'carrier',
+    labelKey: ev.labelKey,
+    labelAr: ev.labelAr ?? 'label',
+    labelEn: 'label',
+    cancelKeepsLabel: ev.cancelKeepsLabel,
+  });
+};
 
 const babel = (code: string, text = '') => movementLabel(BABEL_EXPRESS_CODE, code, undefined, text);
 
@@ -363,7 +381,7 @@ describe('P-010 the client Orders table shows the EMDAD label, never the carrier
     expect(
       clientLatestMovement({
         status: 'return_pending_receipt',
-        lastCarrierEvent: { description: 'تمت الاعادة الى المرسل', normalizedStatus: 'returned_to_sender', labelKey: label.key, labelAr: label.ar, at: null },
+        lastCarrierEvent: { description: 'تمت الاعادة الى المرسل', normalizedStatus: 'returned_to_sender', labelKey: label.key, at: null },
       }),
     ).toMatchObject({ text: RETURNED_AR });
   });
@@ -407,10 +425,9 @@ describe('P-010 review round 2 (Neon)', () => {
     recordedOnly: opts.recordedOnly ?? false,
   });
 
-  it('B1: the client list keeps the carrier text for steps the client did not ask about', () => {
-    // One row cannot be named from the history (a hub arrival may be the delivery city or the delivery point).
+  it('B1: the client list shows our step name, never the carrier text (D-154)', () => {
     const arrival = { description: 'وصلت الشحنة الى نقطة التحويل', normalizedStatus: 'in_transit', labelKey: 'babel_arrived_delivery_city', labelAr: 'وصلت إلى مدينة التسليم', at: null };
-    expect(clientLatestMovement({ status: 'out_for_delivery', lastCarrierEvent: arrival })).toMatchObject({ text: 'وصلت الشحنة الى نقطة التحويل' });
+    expect(clientLatestMovement({ status: 'out_for_delivery', lastCarrierEvent: arrival })).toMatchObject({ text: 'وصلت إلى مدينة التسليم' });
   });
 
   it('B2: an event staff must review is never shown to the client; a cancel after delivery is not a stopped return', () => {
@@ -528,7 +545,7 @@ describe('P-010 review round 4 (Neon)', () => {
 
     it('a flagged transit event is shown as before', () => {
       const transit = { description: 'الشحنة في الطريق', normalizedStatus: 'in_transit', labelKey: 'generic_in_transit', labelAr: 'في الطريق', at: null, needsReview: true };
-      expect(clientLatestMovement({ status: 'shipped', lastCarrierEvent: transit })).toMatchObject({ source: 'carrier', text: 'الشحنة في الطريق' });
+      expect(clientLatestMovement({ status: 'shipped', lastCarrierEvent: transit })).toMatchObject({ source: 'carrier', text: 'في الطريق' });
     });
 
     it('an unconfirmed or lost cancel under review shows the order status, never "stopped" or "cancelled"', () => {

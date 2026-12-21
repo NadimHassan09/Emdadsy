@@ -77,9 +77,11 @@ export interface ClientOmsOrderListItem {
   needsInformation?: boolean;
   /** FIN-0222: delivered, with a completed return (a badge; the status stays Delivered). */
   partiallyDelivered?: boolean;
+  /** P-012: repeated contact failures; the order is under "With a failed attempt" too. */
+  needsFollowUp?: boolean;
   /** M2-02a: products in the order. */
   contents?: ClientOrderContentsLine[];
-  /** M2-02a: latest movement, cleaned of carrier names by the server. */
+  /** M2-02a, D-154: the newest card of the order page (EMDAD step name and reason, never carrier wording). */
   latestMovement?: ClientLatestMovement | null;
 }
 
@@ -139,6 +141,8 @@ export interface ClientOmsOrderDetail {
   canRevertCancel?: boolean;
   needsInformation?: boolean;
   partiallyDelivered?: boolean;
+  /** P-012: repeated contact failures; the order is under "With a failed attempt" too. */
+  needsFollowUp?: boolean;
   importBatchId?: string | null;
   company?: { id: string; name: string } | null;
   linkedOutboundOrder?: { id: string; orderNumber: string; status: string } | null;
@@ -280,6 +284,9 @@ export type ClientShipmentMovementEvent = {
   deliveryCity?: string | null;
   /** D-145: a comment staff chose to show the client (carrier names and phone numbers removed). */
   comment?: string | null;
+  /** D-154: why the contact or the delivery failed, in EMDAD's own words. */
+  reasonAr?: string | null;
+  reasonEn?: string | null;
 };
 
 export type ClientOmsShippingMovementResult = {

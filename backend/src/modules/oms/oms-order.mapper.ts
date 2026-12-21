@@ -14,7 +14,7 @@ import {
   pickActiveCarrierShipment,
 } from '../shipping/shipping-lifecycle.util';
 import { isCancellationUnconfirmed } from '../shipping/shipping-lookup.util';
-import { labelForStoredRow } from '../shipping/movement-labels';
+import { labelForStoredRow, returnStepLabel } from '../shipping/movement-labels';
 import { cancelKeepsItsLabel } from '../shipping/carrier-event-classification';
 import { waybillEligibilityForOrder } from './oms-label-ready';
 import { effectiveCarrierCost, shippingMargin } from '../../common/finance/carrier-cost';
@@ -305,22 +305,25 @@ export function serializeOmsOrderListItem(order: OmsOrderWithRelations) {
       const ev = activeShipment?.events?.[0];
       if (!ev) return null;
       const label = ev.providerCode || ev.eventType ? labelForStoredRow({ ...ev, isCarrierEvent: true }) : null;
+      /** P-010: a lost/damaged or unconfirmed carrier cancel is not a stopped return. */
+      const cancelKeepsLabel = cancelKeepsItsLabel({
+        text: [ev.eventDescription, ev.originalCarrierStatus, ev.notes].filter(Boolean).join(' '),
+        classificationReason: ev.classificationReason,
+      });
+      const returnStep = returnStepLabel(order.status, { labelKey: label?.key, cancelKeepsLabel });
       return {
+        /** P-010: our name for a return step ("تم استلام المرتجع في المستودع"); null = show the carrier's text. */
+        returnStep: returnStep ? { ar: returnStep.ar, en: returnStep.en } : null,
         text: ev.eventDescription || ev.originalCarrierStatus || ev.normalizedStatus || null,
         at: ev.eventTimestamp ?? null,
         location: ev.locationText ?? null,
         normalizedStatus: ev.normalizedStatus ?? null,
         /** Carrier wording only (no status-code fallback); used for the client list. */
         description: ev.eventDescription || ev.originalCarrierStatus || null,
-        /** P-010: the EMDAD label of this event (the client list shows it instead of the carrier's text). */
+        /** P-010: the EMDAD label of this event (it decides `returnStep` and the client list's wording). */
         labelKey: label?.key ?? null,
-        labelAr: label?.ar ?? null,
         needsReview: ev.needsReview ?? false,
-        /** P-010: a lost/damaged or unconfirmed carrier cancel is not a stopped return. */
-        cancelKeepsLabel: cancelKeepsItsLabel({
-          text: [ev.eventDescription, ev.originalCarrierStatus, ev.notes].filter(Boolean).join(' '),
-          classificationReason: ev.classificationReason,
-        }),
+        cancelKeepsLabel,
       };
     })(),
     /** When the order reached its current status (client "latest movement" fallback). */

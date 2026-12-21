@@ -2,9 +2,11 @@ import { REMOVED_MOVEMENT_ROW_STATUS } from './movement-entries';
 import type { Prisma } from '@prisma/client';
 
 import type { UnifiedShipmentMovementEvent } from './shipping-provider.interface';
+import { clientMovementReason } from './movement-reason';
 import { journeyAcceptance, movementSequenceStage } from './movement-sequence';
 import { cancelKeepsItsLabel } from './carrier-event-classification';
 import {
+  BABEL_RETURNED_TO_WAREHOUSE_LABEL,
   CARRIER_STOPPED_RETURN_LABEL,
   STAFF_ENTRY_EVENT_TYPE,
   UNKNOWN_MOVEMENT_LABEL,
@@ -141,6 +143,7 @@ export function storedRowToEvent(
     sourceKind: staff ? (row.sourceType === 'system' ? 'auto' : 'staff') : row.sourceType === 'poll' ? 'catchup' : 'carrier',
     entryId: row.id ?? null,
     recordedOnly,
+    ...(row.status === ROW_STATUS_STORE_ONLY ? { polledOnly: true } : {}),
     ...(cancelKeepsLabel ? { cancelKeepsLabel: true } : {}),
     removable: staffEntry,
     // D-141: who added a staff entry (shown to admins as "by <name>"); null for carrier and system rows.
@@ -163,6 +166,7 @@ export function labelLiveEvents(
       e.code || e.title,
       undefined,
       e.originalDescription || e.title,
+      e.notes,
     );
     return {
       ...e,
@@ -209,6 +213,7 @@ export function mergeStoredRows(
       live.entryId = live.entryId ?? event.entryId;
       // P-010 (Neon round 4): the stored row knows a cancel is unconfirmed or lost; the live event does not.
       if (event.cancelKeepsLabel) live.cancelKeepsLabel = true;
+      if (event.polledOnly) live.polledOnly = true;
       if (event.recordedOnly) notAppliedMatch.add(live);
       else appliedMatch.add(live);
       if (row.id) seen.add(row.id);
@@ -227,6 +232,31 @@ export function mergeStoredRows(
   // Owner 2026-12-16: "Shipment update" (a carrier event with no EMDAD meaning) confused clients and the
   // owner, so it is not shown in either portal. The stored row is kept.
   return dropRepeatedSteps(withArrivalStages(merged).filter((e) => e.labelKey !== UNKNOWN_MOVEMENT_LABEL.key));
+}
+
+const RETURN_STATUSES = new Set(['return_pending_receipt', 'returned']);
+
+/**
+ * D-152: a return step that was only polled is shown as applied once the order really is in returns: the order
+ * did take it (60 production orders stopped by Babel before the poll could start a return). One card per step;
+ * the hand-back only when the return is received. When staff undid the return, the order is not in returns any
+ * more and the step stays "not applied".
+ */
+export function confirmPolledReturnSteps(
+  events: UnifiedShipmentMovementEvent[],
+  orderStatus: string | null | undefined,
+): UnifiedShipmentMovementEvent[] {
+  if (!RETURN_STATUSES.has(orderStatus ?? '')) return events;
+  const keys = new Set([CARRIER_STOPPED_RETURN_LABEL.key, 'generic_return_created']);
+  if (orderStatus === 'returned') keys.add(BABEL_RETURNED_TO_WAREHOUSE_LABEL.key);
+  // A step already shown as applied, or already confirmed here, is not shown twice (events are newest first).
+  const shown = new Set(events.filter((e) => !e.recordedOnly).map((e) => e.labelKey));
+  return events.map((e) => {
+    if (!e.recordedOnly || !e.polledOnly || e.notAppliedReason === 'out_of_order') return e;
+    if (!e.labelKey || !keys.has(e.labelKey) || shown.has(e.labelKey)) return e;
+    shown.add(e.labelKey);
+    return { ...e, recordedOnly: false, notAppliedReason: undefined };
+  });
 }
 
 /** D-145: how close two cards of the same step must be to be one event seen twice. */
@@ -364,6 +394,7 @@ export function withArrivalStages(events: UnifiedShipmentMovementEvent[]): Unifi
 /**
  * What a client may see of one event: the EMDAD label only. Never the raw carrier text, a staff
  * comment, a location (it can name a hub), a carrier code or a recorded-only entry (D-127.5).
+ * D-154: with the reason of a failed contact or delivery, in our own words (movement-reason.ts).
  * `title` stays (it now holds the label) so the response shape is backward compatible.
  */
 /** A step key without any carrier name: `babel_en_route` -> `en_route`, `generic_in_transit` -> `in_transit`. */
@@ -375,6 +406,10 @@ export function clientStyleKey(labelKey: string | null | undefined): string | nu
 
 export function toClientMovementEvent(event: UnifiedShipmentMovementEvent): UnifiedShipmentMovementEvent {
   const ar = event.labelAr || event.title;
+  const reason =
+    event.source === 'emdad'
+      ? null
+      : clientMovementReason({ labelKey: event.labelKey, text: event.originalDescription || event.title, notes: event.notes });
   return {
     timestamp: event.timestamp,
     title: ar,
@@ -389,6 +424,8 @@ export function toClientMovementEvent(event: UnifiedShipmentMovementEvent): Unif
     notes: null,
     code: null,
     originalDescription: null,
+    reasonAr: reason?.ar ?? null,
+    reasonEn: reason?.en ?? null,
     // D-145: the delivery city of that step (the order's city, never the carrier's location text).
     deliveryCity: isDeliveryCityStep(event.labelKey) ? event.deliveryCity?.trim() || null : null,
     // D-145: a staff comment staff chose to share (the client service also removes phone numbers).
