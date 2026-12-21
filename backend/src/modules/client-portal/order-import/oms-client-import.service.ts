@@ -48,8 +48,14 @@ type CheckedOrder = ImportPreviewOrder & {
   duplicateRef: boolean;
 };
 
+type MapSearch = { governorate?: string; city?: string; neighborhood?: string };
+
 @Injectable()
 export class OmsClientImportService {
+  /** Map searches waiting behind the previews: one list per company, the last preview's (D-156). */
+  private readonly mapSearches = new Map<string, MapSearch[]>();
+  private searchingMap = false;
+
   constructor(
     private readonly omsOrders: OmsOrdersService,
     private readonly geo: ShippingGeoService,
@@ -89,7 +95,7 @@ export class OmsClientImportService {
     originalName?: string,
     choicesRaw?: unknown,
   ): Promise<ImportPreview> {
-    const { totalRows, orders, mapSearches } = await this.checkFile(
+    const { companyId, totalRows, orders } = await this.checkFile(
       user,
       companyIdRaw,
       fileBuffer,
@@ -97,7 +103,17 @@ export class OmsClientImportService {
       choicesRaw,
       true,
     );
-    void this.warmMapSearches(mapSearches);
+    this.mapSearches.set(
+      companyId,
+      orders
+        .filter((o) => o.status === 'ready' && o.payload)
+        .map(({ payload }) => ({
+          governorate: payload!.city,
+          city: payload!.district,
+          neighborhood: payload!.addressLine1,
+        })),
+    );
+    void this.searchMapBehindPreviews();
     const shown: ImportPreviewOrder[] = orders.map(
       ({ payload: _payload, duplicateRef: _duplicateRef, ...order }) => order,
     );
@@ -209,16 +225,30 @@ export class OmsClientImportService {
   }
 
   /**
-   * D-156: the import saves the map point of each address. It is searched while the client reads the preview, one
-   * address at a time: the searches share one queue with every other order, which must not wait for a whole file.
+   * D-156: the import saves the map point of each address. It is searched while the client reads the preview.
+   * These searches share one queue with every other order, so there is a single worker with one search at a time,
+   * whatever the number of previews. A new preview replaces the list of the same company; companies take turns.
    */
-  private async warmMapSearches(searches: ReadonlyArray<Parameters<ShippingGeoService['lookupBoundary']>[0]>) {
-    for (const search of searches) {
-      try {
-        await this.geo.lookupBoundary(search);
-      } catch {
-        // The import asks again and decides.
+  private async searchMapBehindPreviews(): Promise<void> {
+    if (this.searchingMap) return;
+    this.searchingMap = true;
+    try {
+      while (this.mapSearches.size > 0) {
+        for (const [companyId, waiting] of [...this.mapSearches]) {
+          const search = waiting.shift();
+          if (!search) {
+            if (this.mapSearches.get(companyId) === waiting) this.mapSearches.delete(companyId);
+            continue;
+          }
+          try {
+            await this.geo.lookupBoundary(search);
+          } catch {
+            // The import asks again and decides.
+          }
+        }
       }
+    } finally {
+      this.searchingMap = false;
     }
   }
 
@@ -231,13 +261,7 @@ export class OmsClientImportService {
     choicesRaw: unknown,
     /** The preview creates nothing, so it needs no map point: our own location list answers at once (D-156). */
     preview = false,
-  ): Promise<{
-    companyId: string;
-    totalRows: number;
-    orders: CheckedOrder[];
-    mapSearches: Array<Parameters<ShippingGeoService['lookupBoundary']>[0]>;
-  }> {
-    const mapSearches: Array<Parameters<ShippingGeoService['lookupBoundary']>[0]> = [];
+  ): Promise<{ companyId: string; totalRows: number; orders: CheckedOrder[] }> {
     const choices = parseImportChoices(choicesRaw);
     const companyId = this.omsOrders.resolveImportCompanyId(user, companyIdRaw);
     await this.omsOrders.assertBillingAllowed(companyId);
@@ -353,12 +377,9 @@ export class OmsClientImportService {
       let delivery: Awaited<ReturnType<typeof resolveOmsDeliveryLocation>> | null = null;
       if (address.resolved) {
         const place = { ...address.resolved, street: group.fields.street };
-        delivery = preview ? checkOmsDeliveryLocationLocally(place) : null;
-        if (delivery) {
-          mapSearches.push({ governorate: delivery.city, city: delivery.district, neighborhood: delivery.addressLine1 });
-        } else {
-          delivery = await resolveOmsDeliveryLocation(this.geo, place);
-        }
+        delivery =
+          (preview ? checkOmsDeliveryLocationLocally(place) : null) ??
+          (await resolveOmsDeliveryLocation(this.geo, place));
         if (!delivery.complete || !delivery.city || !delivery.district || !delivery.addressLine1) {
           const reasons = Object.entries(delivery.reasons);
           if (reasons.length === 0) problem('The address could not be located.', 'address');
@@ -461,6 +482,6 @@ export class OmsClientImportService {
       };
     }
 
-    return { companyId, totalRows: dataRows.length, orders, mapSearches };
+    return { companyId, totalRows: dataRows.length, orders };
   }
 }

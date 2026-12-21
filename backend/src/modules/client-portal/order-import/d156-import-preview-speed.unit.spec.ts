@@ -67,6 +67,39 @@ describe('D-156 the import preview does not wait for the map', () => {
     expect(most).toBe(1);
   });
 
+  it('previewing again replaces the old list, and still only one search runs at a time (Neon review)', async () => {
+    let running = 0;
+    let most = 0;
+    const asked: string[] = [];
+    const lookup = jest.fn(async (q: { governorate: string }) => {
+      asked.push(q.governorate);
+      most = Math.max(most, ++running);
+      await new Promise((r) => setTimeout(r, 40));
+      running -= 1;
+      return null;
+    });
+    const { service } = setup(lookup);
+    const first = file([PLACES[0]!, PLACES[1]!, PLACES[1]!, PLACES[1]!].map(row));
+    await service.previewFile(client, first, 'orders.xlsx');
+    await service.previewFile(client, first, 'orders.xlsx');
+    await service.previewFile(client, file([row(PLACES[0]!, 0)]), 'orders.xlsx');
+    await new Promise((r) => setTimeout(r, 400));
+    expect(most).toBe(1);
+    expect(asked.length).toBeLessThan(9);
+    expect(asked[asked.length - 1]).toBe('دمشق');
+  });
+
+  it('an order with an error is not searched on the map', async () => {
+    const lookup = jest.fn(async () => null);
+    const { service } = setup(lookup);
+    const noPhone = row(PLACES[0]!, 0);
+    noPhone[2] = '';
+    const res = await service.previewFile(client, file([noPhone]), 'orders.xlsx');
+    await new Promise((r) => setTimeout(r, 20));
+    expect(res.withErrors).toBe(1);
+    expect(lookup).not.toHaveBeenCalled();
+  });
+
   it('a map failure behind the preview is not an error for anybody', async () => {
     const { service } = setup(jest.fn(async () => Promise.reject(new Error('map down'))));
     await expect(service.previewFile(client, file(PLACES.map(row)), 'orders.xlsx')).resolves.toMatchObject({ ready: 2 });

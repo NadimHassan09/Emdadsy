@@ -2018,7 +2018,8 @@ Rules:
      The same D-154 rules build both answers. "No data" is only said after the live answer.
   2. The preview asks our own location list whether an address is known (all 1,092 valid addresses of our orders are
      in it) and the map service only when it is not. The import still saves the same map point: it is searched while the
-     client reads the preview, one address at a time, because all orders share that queue.
+     client reads the preview, by one worker with one search at a time, because all orders share that queue. A new
+     preview replaces the waiting list of the same company, and orders with errors are not searched.
   3. The client portal keeps its 10-second refresh.
 - Tests: `d156-import-preview-speed.unit.spec.ts`, `movement-sequence-entry.unit.spec.ts` (savedOnly),
   `d156-movement-saved-first.unit.spec.tsx`.
