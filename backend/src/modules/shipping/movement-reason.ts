@@ -128,6 +128,8 @@ export function clientMovementReason(event: {
   const parts = [...partsOf(event.text), ...partsOf(event.notes)];
   const reason = findReason(parts);
   const visited = parts.some((p) => p.includes('بعد الذهاب الي العنوان'));
+  // "Agreed to postpone" never stands above "refused" or "no answer".
+  if (reason && step === POSTPONED_STEP) return null;
   if (reason) {
     if (visited) return { ar: `ذهب المندوب إلى العنوان، و${reason.ar}`, en: `The courier went to the address: ${reason.en}` };
     // "Contacted the customer, no answer" already says it.

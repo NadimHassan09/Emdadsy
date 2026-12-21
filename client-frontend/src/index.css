@@ -1,7 +1,7 @@
 @import '../../shared/design-system-next/globals.css';
 
 @import './styles/arabic-font.css';
-@import './styles/admin-match.css';
+@import './styles/admin-match.css' screen;
 
 /*
  * One font stack for both languages, the same as frontend/src/styles.css: Inter when the device has it, the

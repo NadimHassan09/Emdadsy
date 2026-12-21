@@ -403,7 +403,7 @@ describe('M2-02a B6/B7 — one query, own client only', () => {
 // a carrier name comes back unchanged. Un-skip in PR 2b and switch that code to scrubCarrierNames.
 // M1-01b (D-127): un-skipped; getShippingMovement now uses the shared scrubCarrierNames.
 describe('M2-02a B8 — tracking history uses the same scrubber (PR 2b)', () => {
-  it('brand-only titles become empty, not the brand; normal words stay', async () => {
+  it('steps without an EMDAD label are not sent', async () => {
     const omsOrders = {
       getShippingMovement: jest.fn(async () => ({
         providerName: 'Babel Express',
@@ -420,12 +420,9 @@ describe('M2-02a B8 — tracking history uses the same scrubber (PR 2b)', () => 
     const res = (await service.getShippingMovement(client, 'o-1')) as Record<string, any>;
     expect(res.providerName).toBeNull();
     expect(res.awb).toBeNull();
-    expect(res.statusLabel ?? '').not.toMatch(FORBIDDEN);
-    expect(res.events[0].title ?? '').not.toMatch(FORBIDDEN);
-    expect(res.events[0].notes).toBe('المنتج غير موجود');
-    // M1-01b (D-127): the shared scrubber also drops the linking word left dangling at the end
-    // ("تم التسليم عبر بابل" -> "تم التسليم", the same result the scrubber's own case on line 36 pins).
-    expect(res.events[1].title).toBe('تم التسليم');
+    // D-154: a step without an EMDAD label holds only carrier wording, so it is not sent at all.
+    expect(res.statusLabel).toBeUndefined();
+    expect(res.events).toEqual([]);
     expect(readFileSync(join(__dirname, 'client-oms-orders.service.ts'), 'utf8')).toContain('scrubCarrierNames');
   });
 });

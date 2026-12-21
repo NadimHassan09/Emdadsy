@@ -117,6 +117,18 @@ describe('M1-01b U8 client movement: label only', () => {
     for (const e of res.events) expect(Object.keys(e)).toEqual(expect.arrayContaining(['timestamp', 'title', 'notes', 'source', 'color']));
   });
 
+  it.each(['تم تكوين شحنة متابعة', 'في مركز الناقل', 'money_received', 'سمع بابل وفصل الاتصال'])(
+    'D-154 no visible step: the carrier status "%s" and any unknown field never reach the client',
+    async (statusLabel) => {
+      const answer = { ...adminResult(), statusLabel, rawPayload: { note: statusLabel }, events: [], message: 'لا توجد بيانات من الناقل' };
+      const service = new ClientOmsOrdersService({} as never, { getShippingMovement: jest.fn(async () => answer) } as never, {} as never);
+      const res = (await service.getShippingMovement(client, 'o-1')) as Record<string, any>;
+      expect(res.statusLabel).toBeUndefined();
+      expect(JSON.stringify(res)).not.toContain(statusLabel);
+      expect(JSON.stringify(res)).not.toMatch(/الناقل|rawPayload/);
+    },
+  );
+
   it('M1-01b U8 a stored-only carrier entry (switch off, catch-up sync) is hidden from the client', async () => {
     const omsOrders = { getShippingMovement: jest.fn(async () => adminResult()) };
     const service = new ClientOmsOrdersService({} as never, omsOrders as never, {} as never);

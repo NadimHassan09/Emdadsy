@@ -98,31 +98,12 @@ type MovementEventInput = {
   [key: string]: unknown;
 };
 
-/**
- * One event for a client. An event with an EMDAD label (every event the API builds) is reduced to the
- * label. An event without one (an old or foreign payload) falls back to the shared carrier-name scrubber.
- */
+/** One event for a client: our label, our reason and a comment staff shared. Never the carrier's words. */
 function clientMovementEvent(event: MovementEventInput): MovementEventInput {
-  if (event.labelAr) {
-    const out = toClientMovementEvent(event as never) as unknown as MovementEventInput;
-    // D-145: a shared staff comment never carries a carrier name, a phone number or an email.
-    const comment = typeof out.comment === 'string' ? scrubCarrierNames(stripPersonalData(out.comment)) : null;
-    return { ...out, comment: comment?.trim() || null };
-  }
-  return {
-    ...event,
-    title: scrubCarrierNames(event.title) ?? (null as unknown as string),
-    originalDescription: null,
-    code: null,
-    location: null,
-    // A staff entry keeps its comment internal (D-127.5).
-    notes: event.source === 'emdad' ? null : scrubCarrierNames(event.notes),
-    // Owner 2026-12-11: staff-only edit hints.
-    removable: undefined,
-    entryId: undefined,
-    cancelKeepsLabel: undefined,
-    polledOnly: undefined,
-  };
+  const out = toClientMovementEvent(event as never) as unknown as MovementEventInput;
+  // D-145: a shared staff comment never carries a carrier name, a phone number or an email.
+  const comment = typeof out.comment === 'string' ? scrubCarrierNames(stripPersonalData(out.comment)) : null;
+  return { ...out, comment: comment?.trim() || null };
 }
 
 /**
@@ -590,44 +571,33 @@ export class ClientOmsOrdersService {
   async getShippingMovement(client: ClientPrincipal, id: string) {
     const user = clientAuthPrincipal(client);
     const result = await this.omsOrders.getShippingMovement(id, user);
-    const {
-      providerName: _providerName,
-      providerCode: _providerCode,
-      canAddEntry: _canAddEntry,
-      staffLabels: _staffLabels,
-      ...rest
-    } = result as {
-      providerName?: string | null;
-      providerCode?: string | null;
-      canAddEntry?: boolean;
-      staffLabels?: unknown;
-      awb?: string | null;
+    const rest = result as {
       isDelivered?: boolean;
-      statusLabel?: string;
       statusColor?: string;
       events?: Array<MovementEventInput>;
       message?: string;
       error?: string;
+      lookupState?: string;
+      shipmentState?: string;
+      cancellationUnconfirmed?: boolean;
     };
 
-    const visible = Array.isArray(rest.events)
-      ? rest.events.filter((event) => event.recordedOnly !== true)
-      : rest.events;
-    const events = Array.isArray(visible)
-      ? visible.map((event) => clientMovementEvent(event))
-      : visible;
+    // Only steps with an EMDAD label: a step without one holds nothing but carrier wording.
+    const events = (rest.events ?? [])
+      .filter((event) => event.recordedOnly !== true && Boolean(event.labelAr))
+      .map((event) => clientMovementEvent(event));
 
-    // The carrier's own status text is raw carrier wording: show the latest label instead.
-    const latest = Array.isArray(events) ? events[0] : undefined;
-    const statusLabel = latest?.labelAr
-      ? latest.labelAr
-      : scrubCarrierNames(rest.statusLabel) ?? undefined;
-
+    // D-154: every field is named here, so nothing the carrier answers reaches the client by default. The
+    // carrier's own status text is never used, not even when there is no step to show.
     return {
-      ...rest,
+      isDelivered: rest.isDelivered,
+      statusColor: rest.statusColor,
+      lookupState: rest.lookupState,
+      shipmentState: rest.shipmentState,
+      cancellationUnconfirmed: rest.cancellationUnconfirmed,
       events,
-      statusLabel,
-      // D-154: these say "الناقل" / "provider": the client gets one neutral sentence instead.
+      statusLabel: events[0]?.labelAr,
+      // These say "الناقل" / "provider": the client gets one neutral sentence instead.
       message: rest.message ? CLIENT_NO_MOVEMENT_TEXT : undefined,
       error: rest.error ? CLIENT_MOVEMENT_ERROR_TEXT : undefined,
       awb: null,

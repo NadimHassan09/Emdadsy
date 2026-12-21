@@ -16,7 +16,7 @@ const value = (body: string, prop: string) => body.match(new RegExp(`(?:^|[\\s;]
 
 const phone = match.slice(match.indexOf('@media'));
 const desktop = match.slice(0, match.indexOf('@media'));
-const T = '#client-portal-root main table:not(.ed-table, [data-sheet])';
+const T = '#client-portal-root main table:not(.ed-table, [data-sheet], .ed-doc *)';
 const PILL = '#client-portal-root main [data-ui="status-badge"]';
 
 describe('D-155 fonts', () => {
@@ -56,4 +56,9 @@ describe('D-155 table and status label sizes equal the design system', () => {
       expect(value(rule(phone, PILL), prop)).toBe(value(pill, prop));
     }
   });
+});
+
+it('printed settlements and invoices keep the document sizes', () => {
+  expect(clientCss).toContain("@import './styles/admin-match.css' screen;");
+  for (const line of match.split('\n').filter((l) => l.includes('main table'))) expect(line).toContain('.ed-doc *');
 });

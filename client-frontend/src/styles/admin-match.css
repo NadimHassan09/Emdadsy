@@ -5,11 +5,12 @@
  * still write their own <table> with utility classes, which came out at 10.7px / 12.8px on a phone next to the
  * admin's 13px / 14px. These rules give those tables and status labels the design system's own values
  * (ds5.css .ed-table, .ed-cell-sub, .ed-pill; phone values from ds5-fixes.css), without touching the pages.
- * A page moved to the shared DataTable needs none of this. Spreadsheet grids (data-sheet) keep their own size.
+ * A page moved to the shared DataTable needs none of this. Spreadsheet grids (data-sheet) and
+ * printed documents (.ed-doc) keep their own size, and index.css loads this file for screens only, never for print.
  */
-#client-portal-root main table:not(.ed-table, [data-sheet]) { font-size: 14px; line-height: 20px; }
-#client-portal-root main table:not(.ed-table, [data-sheet]) thead { background: var(--ed-surface-sunken); }
-#client-portal-root main table:not(.ed-table, [data-sheet]) thead th {
+#client-portal-root main table:not(.ed-table, [data-sheet], .ed-doc *) { font-size: 14px; line-height: 20px; }
+#client-portal-root main table:not(.ed-table, [data-sheet], .ed-doc *) thead { background: var(--ed-surface-sunken); }
+#client-portal-root main table:not(.ed-table, [data-sheet], .ed-doc *) thead th {
   height: 40px;
   padding: 0 var(--ed-space-4);
   font-size: 12px;
@@ -19,11 +20,11 @@
   text-transform: none;
   color: var(--ed-text-muted);
 }
-#client-portal-root main table:not(.ed-table, [data-sheet]) tbody td { height: 48px; padding-inline: var(--ed-space-4); }
-#client-portal-root main table:not(.ed-table, [data-sheet]) tbody :is(td, .text-sm) { font-size: 14px; line-height: 20px; }
-#client-portal-root main table:not(.ed-table, [data-sheet]) tbody .font-mono { font-size: 13px; font-weight: 500; white-space: nowrap; }
-#client-portal-root main table:not(.ed-table, [data-sheet]) tbody .font-mono :is(time, .text-xs) { font-family: var(--ed-font-sans); }
-#client-portal-root main table:not(.ed-table, [data-sheet]) tbody .text-xs { font-size: 12px; line-height: 16px; }
+#client-portal-root main table:not(.ed-table, [data-sheet], .ed-doc *) tbody td { height: 48px; padding-inline: var(--ed-space-4); }
+#client-portal-root main table:not(.ed-table, [data-sheet], .ed-doc *) tbody :is(td, .text-sm) { font-size: 14px; line-height: 20px; }
+#client-portal-root main table:not(.ed-table, [data-sheet], .ed-doc *) tbody .font-mono { font-size: 13px; font-weight: 500; white-space: nowrap; }
+#client-portal-root main table:not(.ed-table, [data-sheet], .ed-doc *) tbody .font-mono :is(time, .text-xs) { font-family: var(--ed-font-sans); }
+#client-portal-root main table:not(.ed-table, [data-sheet], .ed-doc *) tbody .text-xs { font-size: 12px; line-height: 16px; }
 
 /* The shared StatusBadge / Badge, at the size of the admin's status pill (.ed-pill). */
 #client-portal-root main [data-ui="status-badge"] {
@@ -48,8 +49,8 @@
 @media (max-width: 767px) {
   #client-portal-root .ds5-text :is(.text-xs, [class*="text-[10px]"], [class*="text-[11px]"]):not(i, [data-ui]) { font-size: 13px; line-height: 18px; }
   #client-portal-root .ds5-text .text-sm:not(i) { line-height: 22px; }
-  #client-portal-root main table:not(.ed-table, [data-sheet]) thead th { font-size: 13px; line-height: 18px; }
-  #client-portal-root main table:not(.ed-table, [data-sheet]) tbody :is(td, .text-sm) { line-height: 22px; }
-  #client-portal-root main table:not(.ed-table, [data-sheet]) tbody .text-xs { font-size: 13px; line-height: 18px; }
+  #client-portal-root main table:not(.ed-table, [data-sheet], .ed-doc *) thead th { font-size: 13px; line-height: 18px; }
+  #client-portal-root main table:not(.ed-table, [data-sheet], .ed-doc *) tbody :is(td, .text-sm) { line-height: 22px; }
+  #client-portal-root main table:not(.ed-table, [data-sheet], .ed-doc *) tbody .text-xs { font-size: 13px; line-height: 18px; }
   #client-portal-root main [data-ui="status-badge"] { height: auto; min-height: 24px; font-size: 13px; line-height: 18px; }
 }

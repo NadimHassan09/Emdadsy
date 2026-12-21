@@ -157,3 +157,7 @@ describe('D-154 what leaves the API for a client', () => {
     expect(JSON.stringify(out)).not.toContain('رفض');
   });
 });
+
+it('a postponed step never carries a reason that contradicts it (Neon review)', () => {
+  expect(clientMovementReason({ labelKey: 'delivery_postponed', text: 'تم الاتصال ورفض الاستلام', notes: null })).toBeNull();
+});
