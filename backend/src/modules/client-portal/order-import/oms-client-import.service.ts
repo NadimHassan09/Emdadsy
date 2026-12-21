@@ -7,7 +7,7 @@ import { AuthPrincipal } from '../../../common/auth/current-user.types';
 import { clientAuthPrincipal } from '../../../common/auth/client-auth-principal';
 import { calendarTodayYmdServerLocal } from '../../../common/utils/order-planning-date';
 import { CreateOmsOrderDto } from '../../oms/dto/oms-order.dto';
-import { resolveOmsDeliveryLocation } from '../../oms/oms-delivery-resolution';
+import { checkOmsDeliveryLocationLocally, resolveOmsDeliveryLocation } from '../../oms/oms-delivery-resolution';
 import { OmsOrdersService } from '../../oms/oms-orders.service';
 import { ShippingGeoService } from '../../shipping/shipping-geo.service';
 import { OMS_ORDER_LEVEL_FIELDS } from './oms-client-import.schema';
@@ -89,7 +89,15 @@ export class OmsClientImportService {
     originalName?: string,
     choicesRaw?: unknown,
   ): Promise<ImportPreview> {
-    const { totalRows, orders } = await this.checkFile(user, companyIdRaw, fileBuffer, originalName, choicesRaw);
+    const { totalRows, orders, mapSearches } = await this.checkFile(
+      user,
+      companyIdRaw,
+      fileBuffer,
+      originalName,
+      choicesRaw,
+      true,
+    );
+    void this.warmMapSearches(mapSearches);
     const shown: ImportPreviewOrder[] = orders.map(
       ({ payload: _payload, duplicateRef: _duplicateRef, ...order }) => order,
     );
@@ -200,6 +208,20 @@ export class OmsClientImportService {
     };
   }
 
+  /**
+   * D-156: the import saves the map point of each address. It is searched while the client reads the preview, one
+   * address at a time: the searches share one queue with every other order, which must not wait for a whole file.
+   */
+  private async warmMapSearches(searches: ReadonlyArray<Parameters<ShippingGeoService['lookupBoundary']>[0]>) {
+    for (const search of searches) {
+      try {
+        await this.geo.lookupBoundary(search);
+      } catch {
+        // The import asks again and decides.
+      }
+    }
+  }
+
   /** Every check on every order, collecting all problems instead of stopping at the first. */
   private async checkFile(
     user: AuthPrincipal,
@@ -207,7 +229,15 @@ export class OmsClientImportService {
     fileBuffer: Buffer,
     originalName: string | undefined,
     choicesRaw: unknown,
-  ): Promise<{ companyId: string; totalRows: number; orders: CheckedOrder[] }> {
+    /** The preview creates nothing, so it needs no map point: our own location list answers at once (D-156). */
+    preview = false,
+  ): Promise<{
+    companyId: string;
+    totalRows: number;
+    orders: CheckedOrder[];
+    mapSearches: Array<Parameters<ShippingGeoService['lookupBoundary']>[0]>;
+  }> {
+    const mapSearches: Array<Parameters<ShippingGeoService['lookupBoundary']>[0]> = [];
     const choices = parseImportChoices(choicesRaw);
     const companyId = this.omsOrders.resolveImportCompanyId(user, companyIdRaw);
     await this.omsOrders.assertBillingAllowed(companyId);
@@ -322,10 +352,13 @@ export class OmsClientImportService {
       // M2-08: the street is optional (empty cell, number cell or short text are all fine).
       let delivery: Awaited<ReturnType<typeof resolveOmsDeliveryLocation>> | null = null;
       if (address.resolved) {
-        delivery = await resolveOmsDeliveryLocation(this.geo, {
-          ...address.resolved,
-          street: group.fields.street,
-        });
+        const place = { ...address.resolved, street: group.fields.street };
+        delivery = preview ? checkOmsDeliveryLocationLocally(place) : null;
+        if (delivery) {
+          mapSearches.push({ governorate: delivery.city, city: delivery.district, neighborhood: delivery.addressLine1 });
+        } else {
+          delivery = await resolveOmsDeliveryLocation(this.geo, place);
+        }
         if (!delivery.complete || !delivery.city || !delivery.district || !delivery.addressLine1) {
           const reasons = Object.entries(delivery.reasons);
           if (reasons.length === 0) problem('The address could not be located.', 'address');
@@ -428,6 +461,6 @@ export class OmsClientImportService {
       };
     }
 
-    return { companyId, totalRows: dataRows.length, orders };
+    return { companyId, totalRows: dataRows.length, orders, mapSearches };
   }
 }

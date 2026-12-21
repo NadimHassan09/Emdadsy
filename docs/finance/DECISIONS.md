@@ -2006,3 +2006,20 @@ Rules:
      order summary shows three tiles a row on a phone.
 - Tests: `d155-admin-match.unit.spec.ts` reads both stylesheets, so a change in the design system fails it.
 - Approved by / date: owner, 2026-12-21.
+
+## D-156 The client portal answers first and checks behind it (owner 2026-12-21)
+- Status: approved
+- Date proposed: 2026-12-22
+- Context: the client said the portal is slow. In production its API is not slower than the admin's, but two screens
+  wait for an outside service: the shipment movement (1.0 to 1.6 s when the carrier is asked) and the Excel import
+  preview (14 s and 16 s), which searched every address on the map service, one at a time and 1.1 s apart.
+- Decision:
+  1. The order page shows the steps already saved at once (`shipping-movement?saved=1`); the live answer replaces them.
+     The same D-154 rules build both answers. "No data" is only said after the live answer.
+  2. The preview asks our own location list whether an address is known (all 1,092 valid addresses of our orders are
+     in it) and the map service only when it is not. The import still saves the same map point: it is searched while the
+     client reads the preview, one address at a time, because all orders share that queue.
+  3. The client portal keeps its 10-second refresh.
+- Tests: `d156-import-preview-speed.unit.spec.ts`, `movement-sequence-entry.unit.spec.ts` (savedOnly),
+  `d156-movement-saved-first.unit.spec.tsx`.
+- Approved by / date: owner, 2026-12-21.

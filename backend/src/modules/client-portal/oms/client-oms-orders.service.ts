@@ -568,9 +568,9 @@ export class ClientOmsOrdersService {
    * The response keeps its old shape (`events[].title` now holds the label) so the latest-movement
    * column and older clients keep working.
    */
-  async getShippingMovement(client: ClientPrincipal, id: string) {
+  async getShippingMovement(client: ClientPrincipal, id: string, opts: { savedOnly?: boolean } = {}) {
     const user = clientAuthPrincipal(client);
-    const result = await this.omsOrders.getShippingMovement(id, user);
+    const result = await this.omsOrders.getShippingMovement(id, user, opts);
     const rest = result as {
       isDelivered?: boolean;
       statusColor?: string;
