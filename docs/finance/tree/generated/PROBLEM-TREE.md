@@ -2383,10 +2383,11 @@ flowchart LR
 - Decisions: D-016, D-051
 - defect (code: backend/src/modules/shipping/shipping-tracking.service.ts:1023-1061): Sila cancel -> OMS cancelled.
 - Verification: Finance database suite (gate backend-db, FIN-0007).
-- Test (unit, gate backend): `backend/src/modules/shipping/m6-carrier-events.unit.spec.ts`: FIN-0201 a carrier cancel after dispatch never cancels the order: ambiguous, flagged, nothing changes
-- Test (unit, gate backend): `backend/src/modules/shipping/shipping-tracking.service.unit.spec.ts`: FIN-0201 post-OFD cancel is ambiguous: flagged, the order is not changed and no return draft; FIN-0201 an unsolicited Sila cancel after dispatch does not cancel the OMS order; it is flagged
-- Test (integration, gate backend-db, test:integration:finance): `backend/src/integration-tests/finance/finance-m6.cases.ts`: FIN-0201 a carrier cancel after dispatch never cancels the order; it is flagged and staff are notified
-- Test (e2e, gate e2e): `frontend/e2e/flows/m6-carrier-events.spec.ts`: FIN-0201 FIN-0199 a carrier cancel after dispatch is shown as unclear and flagged; the order is not cancelled
+- Test (unit, gate backend): `backend/src/modules/shipping/m6-carrier-events.unit.spec.ts`: FIN-0201 + P-010 a carrier cancel after dispatch never cancels the order: it starts the return
+- Test (unit, gate backend): `backend/src/modules/shipping/shipping-tracking.service.unit.spec.ts`: FIN-0201 post-OFD cancel is ambiguous: flagged, the order is not changed and no return draft; FIN-0201 + P-010 an unsolicited Sila cancel after dispatch never cancels the order: it starts the return
+- Test (integration, gate backend-db, test:integration:finance): `backend/src/integration-tests/finance/finance-m6.cases.ts`: FIN-0201 + P-010 a carrier cancel after dispatch never cancels the order; it starts the return; FIN-0201 a carrier cancel reporting a lost parcel never cancels the order; it is flagged and staff are notified
+- Test (e2e, gate e2e): `frontend/e2e/flows/m6-carrier-events.spec.ts`: FIN-0201 FIN-0199 a carrier cancel reporting a lost parcel is shown as unclear and flagged; the order is not cancelled
+- Notes: P-010 (client 2026-12-20, PR 168): a carrier cancel after the parcel left us on a shipped / out-for-delivery / failed-delivery order now starts the return (a stopped return, still never a cancel). Lost or damaged cancels, unconfirmed Sila cancels, cancels after delivery and Joud cancels stay ambiguous for staff.
 
 ### FIN-0202 Carrier rejection before handover unlinks and lets staff re-ship
 

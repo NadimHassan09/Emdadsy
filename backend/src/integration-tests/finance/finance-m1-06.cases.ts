@@ -56,8 +56,8 @@ function moneyKeys(value: unknown, at = '$', out: string[] = []): string[] {
   return out;
 }
 
-function assertNoMoney(label: string, body: unknown) {
-  const found = moneyKeys(body);
+function assertNoMoney(label: string, body: unknown, allowed: ReadonlyArray<string> = []) {
+  const found = moneyKeys(body).filter((path) => !allowed.includes(path.split('.').pop() ?? ''));
   assert.deepEqual(found, [], `${label} must carry no money field, found: ${found.slice(0, 8).join(', ')}`);
 }
 
@@ -177,7 +177,8 @@ export function m106Cases<W>(prisma: PrismaClient, h: M106Harness<W>): Case[] {
         }),
     },
     {
-      name: 'M1-06 B OMS read-only reads orders with names, phones and addresses and no money field; WMS is refused',
+      // P-011 (client 2026-12-20): the follow-up caller needs the COD amount; nothing else about money.
+      name: 'M1-06 B OMS read-only reads orders with names, phones, addresses and the COD amount, no other money field; WMS is refused',
       run: () =>
         h.inWorld(async (w) => {
           const o = await h.dispatched(w);
@@ -187,17 +188,20 @@ export function m106Cases<W>(prisma: PrismaClient, h: M106Harness<W>): Case[] {
           const row = (list.data.items as any[]).find((x) => x.id === o.id);
           assert.ok(row, 'the order is listed');
           assert.equal(typeof list.data.total, 'number', 'the page total stays');
-          assertNoMoney('OMS read-only order list', list.data);
+          assertNoMoney('OMS read-only order list', list.data, ['codAmount']);
+          assert.ok(row.codAmount !== undefined && row.codAmount !== null, 'the COD amount is listed (P-011)');
           const detail = await as(t, w, 'GET', `/oms/orders/${o.id}`);
           assert.equal(detail.status, 200, detail.text.slice(0, 200));
           assert.equal(detail.data.recipientPhone, '+963944123456', 'phones are shown (D-132)');
           assert.equal(detail.data.recipientName, 'Scenario Recipient');
           assert.ok(detail.data.city, 'addresses are shown');
-          assertNoMoney('OMS read-only order detail', detail.data);
+          assertNoMoney('OMS read-only order detail', detail.data, ['codAmount']);
+          assert.ok(detail.data.codAmount !== undefined && detail.data.codAmount !== null, 'the COD amount is on the order (P-011)');
           for (const url of ['/oms/dashboard', '/oms/returns?limit=5', '/oms/orders/nav-counts']) {
             const res = await as(t, w, 'GET', url);
             assert.equal(res.status, 200, `${url}: ${res.status} ${res.text.slice(0, 160)}`);
-            assertNoMoney(`OMS read-only ${url}`, res.data);
+            // P-011: the dashboard's recent orders show the same COD amount as the list; no total or fee.
+            assertNoMoney(`OMS read-only ${url}`, res.data, url === '/oms/dashboard' ? ['codAmount'] : []);
           }
           for (const url of ['/inventory/stock', '/products', '/inbound-orders', `/outbound-orders/${o.outboundId}`, '/users', '/reports/schema']) {
             assert.equal((await as(t, w, 'GET', url)).status, 403, `OMS read-only GET ${url} is refused`);

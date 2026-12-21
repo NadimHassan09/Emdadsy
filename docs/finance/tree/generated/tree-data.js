@@ -10562,7 +10562,7 @@ window.PROBLEM_TREE = {
      "kind": "unit",
      "gate": "backend",
      "cases": [
-      "FIN-0201 a carrier cancel after dispatch never cancels the order: ambiguous, flagged, nothing changes"
+      "FIN-0201 + P-010 a carrier cancel after dispatch never cancels the order: it starts the return"
      ]
     },
     {
@@ -10571,7 +10571,7 @@ window.PROBLEM_TREE = {
      "gate": "backend",
      "cases": [
       "FIN-0201 post-OFD cancel is ambiguous: flagged, the order is not changed and no return draft",
-      "FIN-0201 an unsolicited Sila cancel after dispatch does not cancel the OMS order; it is flagged"
+      "FIN-0201 + P-010 an unsolicited Sila cancel after dispatch never cancels the order: it starts the return"
      ]
     },
     {
@@ -10580,7 +10580,8 @@ window.PROBLEM_TREE = {
      "gate": "backend-db",
      "script": "test:integration:finance",
      "cases": [
-      "FIN-0201 a carrier cancel after dispatch never cancels the order; it is flagged and staff are notified"
+      "FIN-0201 + P-010 a carrier cancel after dispatch never cancels the order; it starts the return",
+      "FIN-0201 a carrier cancel reporting a lost parcel never cancels the order; it is flagged and staff are notified"
      ]
     },
     {
@@ -10588,11 +10589,11 @@ window.PROBLEM_TREE = {
      "kind": "e2e",
      "gate": "e2e",
      "cases": [
-      "FIN-0201 FIN-0199 a carrier cancel after dispatch is shown as unclear and flagged; the order is not cancelled"
+      "FIN-0201 FIN-0199 a carrier cancel reporting a lost parcel is shown as unclear and flagged; the order is not cancelled"
      ]
     }
    ],
-   "notes": "",
+   "notes": "P-010 (client 2026-12-20, PR 168): a carrier cancel after the parcel left us on a shipped / out-for-delivery / failed-delivery order now starts the return (a stopped return, still never a cancel). Lost or damaged cancels, unconfirmed Sila cancels, cancels after delivery and Joud cancels stay ambiguous for staff.",
    "depth": 2,
    "children": [],
    "dependents": [],
