@@ -27,15 +27,15 @@ const BLOCK_TEXT: Record<CatchUpBlockReason, [string, string]> = {
   ],
   order_returned: [
     'The carrier says delivered, but the order is returned or waiting for its return. Decide by hand.',
-    'شركة الشحن تقول تم التسليم، لكن الطلب مرتجع أو بانتظار الإرجاع. قرّر يدويًا.',
+    'الناقل يقول تم التسليم، لكن الطلب مرتجع أو بانتظار الإرجاع. قرّر يدويًا.',
   ],
   order_cancelled: ['The order is cancelled. Nothing is applied to a cancelled order.', 'الطلب ملغى. لا يُطبَّق شيء على طلب ملغى.'],
   order_delivered: [
     'The order is delivered and the carrier now reports a return. Decide by hand.',
-    'الطلب مُسلَّم وشركة الشحن تبلّغ الآن عن إرجاع. قرّر يدويًا.',
+    'الطلب مُسلَّم والناقل يبلّغ الآن عن إرجاع. قرّر يدويًا.',
   ],
-  updates_stopped: ['Carrier updates are stopped for this order.', 'تحديثات شركة الشحن موقوفة لهذا الطلب.'],
-  carrier_switch_off: ['Webhook updates are switched off for this carrier.', 'تحديثات الويب هوك متوقفة لشركة الشحن هذه.'],
+  updates_stopped: ['Carrier updates are stopped for this order.', 'تحديثات الناقل موقوفة لهذا الطلب.'],
+  carrier_switch_off: ['Webhook updates are switched off for this carrier.', 'تحديثات الويب هوك متوقفة للناقل هذه.'],
   cod_paid_out: [
     'The COD is already paid out or settled. Nothing is applied; handle it by hand.',
     'مبلغ التحصيل مدفوع أو مُسوّى. لا يُطبَّق شيء؛ عالجه يدويًا.',
@@ -167,7 +167,7 @@ export function ReleaseCatchUpPage() {
       ),
     },
     {
-      header: t(['Carrier', 'شركة الشحن']),
+      header: t(['Carrier', 'الناقل']),
       accessor: (row) => (
         <div className="min-w-0">
           <div>{row.carrierName ?? row.carrierCode}</div>
@@ -179,7 +179,7 @@ export function ReleaseCatchUpPage() {
     },
     { header: t(['Order status', 'حالة الطلب']), accessor: (row) => <OmsStatusBadge status={row.orderStatus} isArabic={isArabic} /> },
     {
-      header: t(['Carrier says', 'حسب شركة الشحن']),
+      header: t(['Carrier says', 'حسب الناقل']),
       accessor: (row) => (
         <div className="min-w-0 max-w-[18rem]">
           <div className="font-medium">{isArabic ? row.carrierLabelAr : row.carrierLabelEn}</div>
@@ -225,7 +225,7 @@ export function ReleaseCatchUpPage() {
         icon="fa-clock-rotate-left"
         subtitle={t([
           'After a release, carrier updates sent while the site was closed may be missing. Enter when the window started to see orders whose carrier is ahead of them.',
-          'بعد الإصدار قد تكون تحديثات شركات الشحن المرسلة أثناء إغلاق الموقع ناقصة. أدخل وقت بدء النافذة لعرض الطلبات التي سبقتها شركة الشحن.',
+          'بعد الإصدار قد تكون تحديثات الناقلين المرسلة أثناء إغلاق الموقع ناقصة. أدخل وقت بدء النافذة لعرض الطلبات التي سبقها الناقل.',
         ])}
       />
 
@@ -242,7 +242,7 @@ export function ReleaseCatchUpPage() {
             />
           </div>
           <Button type="submit" variant="brand" disabled={report.isFetching}>
-            {t(['Check carriers', 'فحص شركات الشحن'])}
+            {t(['Check carriers', 'فحص الناقلين'])}
           </Button>
           {report.data ? (
             <p className="text-sm text-text-muted" aria-live="polite">
@@ -309,14 +309,14 @@ export function ReleaseCatchUpPage() {
           loading={report.isLoading}
           empty={t([
             'Every in-flight order matches what its carrier reported since then.',
-            'كل الطلبات قيد الشحن مطابقة لما أبلغت عنه شركات الشحن منذ ذلك الوقت.',
+            'كل الطلبات قيد الشحن مطابقة لما أبلغ عنه الناقلون منذ ذلك الوقت.',
           ])}
         />
       ) : null}
 
       <ConfirmModal
         open={confirming !== null}
-        title={t(['Apply the carrier status?', 'تطبيق حالة شركة الشحن؟'])}
+        title={t(['Apply the carrier status?', 'تطبيق حالة الناقل؟'])}
         confirmLabel={t(['Apply', 'تطبيق'])}
         cancelLabel={t(['Cancel', 'إلغاء'])}
         loading={apply.isPending}

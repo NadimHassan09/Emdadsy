@@ -1522,11 +1522,11 @@ export class OutboundService {
   }
 
   /**
-   * Admin-owned stage gate (Manual vs Shipping Company).
+   * Admin-owned stage gate (Manual vs Carrier).
    * Allowed for both executionMode=admin and executionMode=workers:
    * workers execute pick/pack/dispatch tasks; shipping-method selection stays with admin/manager roles.
    *
-   * When choosing Shipping Company, optional shipping-details fields may be saved in the
+   * When choosing Carrier, optional shipping-details fields may be saved in the
    * same step (reviewed/edited form on the method stage before picking a carrier).
    */
   async selectShippingMethodAdmin(
@@ -1554,7 +1554,7 @@ export class OutboundService {
     }
     const method = body.shippingMethod === 'carrier' ? ShippingMethod.carrier : ShippingMethod.manual;
     if (method === ShippingMethod.carrier && !body.shippingProviderCode?.trim()) {
-      throw new BadRequestException('shippingProviderCode is required when selecting Shipping Company.');
+      throw new BadRequestException('shippingProviderCode is required when selecting Carrier.');
     }
     if (method === ShippingMethod.carrier) {
       assertShippingIntentReady({

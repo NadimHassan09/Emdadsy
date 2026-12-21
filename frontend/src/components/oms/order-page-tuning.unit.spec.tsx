@@ -109,7 +109,7 @@ describe('D-141 the admin movement badge names who added the step', () => {
     expect(movementSourceLabel(ev({ sourceKind: 'staff', actorName: 'Nadim Hassan' }), true)).toBe('بواسطة Nadim Hassan');
     expect(movementSourceLabel(ev({ sourceKind: 'staff', actorName: 'Nadim Hassan' }), false)).toBe('By Nadim Hassan');
     expect(movementSourceLabel(ev({ sourceKind: 'staff', actorName: null }), true)).toBe('موظف');
-    expect(movementSourceLabel(ev({ sourceKind: 'carrier', actorName: 'ignored' }), true)).toBe('شركة الشحن');
+    expect(movementSourceLabel(ev({ sourceKind: 'carrier', actorName: 'ignored' }), true)).toBe('الناقل');
   });
 });
 
@@ -150,6 +150,16 @@ describe('Owner 2026-12-12 OMS orders list: COD, carrier fee and EMDAD shipping 
     expect(src).not.toContain('btn-edit-shipping-fee-floating');
     expect(src).toContain('btn-edit-shipping-fee-bulk');
     expect(read('../../pages/OmsBatchDetailPage.tsx')).not.toContain('btn-batch-edit-shipping-fee-floating');
+  });
+});
+
+describe('Client 2026-12-20 OMS orders list: the carrier is "الناقل", never "شركة الشحن"', () => {
+  it('the column, the filter and its chip say الناقل (English stays Carrier)', () => {
+    const src = read('../../pages/OmsOrdersListPage.tsx');
+    expect(src).toMatch(/key: 'carrier',\s*label: t\('Carrier', 'الناقل'\)/);
+    expect(src).toContain("t('Carrier: all', 'الناقل: الكل')");
+    expect(src).not.toContain("t('Carrier', 'شركة الشحن')");
+    expect(src).not.toContain("'شركة الشحن: الكل'");
   });
 });
 

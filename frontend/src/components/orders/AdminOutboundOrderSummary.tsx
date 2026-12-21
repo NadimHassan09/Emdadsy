@@ -223,7 +223,7 @@ export function AdminOutboundOrderSummary({ order }: Props) {
   const retryShipmentMut = useMutation({
     mutationFn: () => ShippingApi.retryShipment(order.id),
     onSuccess: () => {
-      toast.success(tr('Carrier shipment retry started.', 'بدأت إعادة محاولة شحنة شركة الشحن.'));
+      toast.success(tr('Carrier shipment retry started.', 'بدأت إعادة محاولة شحنة الناقل.'));
       qc.invalidateQueries({ queryKey: [...QK.outboundOrders, order.id] });
       qc.invalidateQueries({ queryKey: QK.outboundOrders });
     },
@@ -408,15 +408,15 @@ export function AdminOutboundOrderSummary({ order }: Props) {
             />
             <DetailRow
               label={tr('Shipping method', 'طريقة الشحن')}
-              value={carrierMethod ? tr('Shipping Company', 'شركة شحن') : tr('Manual', 'يدوي')}
+              value={carrierMethod ? tr('Carrier', 'ناقل') : tr('Manual', 'يدوي')}
             />
             {carrierMethod ? (
               <DetailRow
-                label={tr('Shipping company', 'شركة الشحن')}
+                label={tr('Carrier', 'الناقل')}
                 value={order.shippingProviderCode?.trim() || order.carrier?.trim() || '—'}
               />
             ) : order.carrier?.trim() ? (
-              <DetailRow label={tr('Carrier label', 'ملصق شركة الشحن')} value={order.carrier.trim()} />
+              <DetailRow label={tr('Carrier label', 'ملصق الناقل')} value={order.carrier.trim()} />
             ) : null}
             {order.omsOrder ? (
               <DetailRow
@@ -464,7 +464,7 @@ export function AdminOutboundOrderSummary({ order }: Props) {
       {order.status === 'waiting_for_shipping_method' ? (
         <>
           {!isAdminMode ? (
-            <Alert tone="info" title={tr('Admin handoff — shipping method', 'تسليم للمسؤول — طريقة الشحن')}>{tr('Warehouse workers completed pick/pack. An admin or manager must select Manual or Shipping Company before shipping details and dispatch can continue.', 'أكمل عمال المستودع الالتقاط/التغليف. يجب أن يختار مسؤول أو مدير «يدوي» أو «شركة شحن» قبل متابعة تفاصيل الشحن والإرسال.')}</Alert>
+            <Alert tone="info" title={tr('Admin handoff — shipping method', 'تسليم للمسؤول — طريقة الشحن')}>{tr('Warehouse workers completed pick/pack. An admin or manager must select Manual or Carrier before shipping details and dispatch can continue.', 'أكمل عمال المستودع الالتقاط/التغليف. يجب أن يختار مسؤول أو مدير «يدوي» أو «ناقل» قبل متابعة تفاصيل الشحن والإرسال.')}</Alert>
           ) : null}
           <ShippingMethodStageCard order={order} />
         </>
@@ -477,7 +477,7 @@ export function AdminOutboundOrderSummary({ order }: Props) {
       {carrierMethod && order.status !== 'waiting_for_shipping_details' ? (
         <section className="ed-card">
           <div className="ed-card-head">
-            <h2 className="ed-card-title">{tr('Carrier shipment', 'شحنة شركة الشحن')}</h2>
+            <h2 className="ed-card-title">{tr('Carrier shipment', 'شحنة الناقل')}</h2>
             {canRetryCarrier ? (
               <span className="ed-card-action">
                 <Button

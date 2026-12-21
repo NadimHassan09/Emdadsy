@@ -1740,7 +1740,7 @@ export class SilaSyAdapter implements ShippingProvider {
           providerName: 'Sila-SY',
           awb: trimmed,
           events: [],
-          message: 'لا توجد بيانات لحركة الشحنة من شركة الشحن.',
+          message: 'لا توجد بيانات لحركة الشحنة من الناقل.',
         };
       }
 
@@ -1791,7 +1791,7 @@ export class SilaSyAdapter implements ShippingProvider {
           awb: trimmed,
           events: [],
           rawPayload: identityCargo || undefined,
-          message: 'لا توجد بيانات لحركة الشحنة من شركة الشحن.',
+          message: 'لا توجد بيانات لحركة الشحنة من الناقل.',
         };
       }
 

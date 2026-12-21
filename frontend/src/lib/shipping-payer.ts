@@ -23,14 +23,14 @@ export const SHIPPING_PAYMENT_MODE_OPTIONS: ReadonlyArray<{
     labelEn: 'Emdad Pays',
     labelAr: 'إمداد تتحمل تكلفة الشحن',
     descriptionEn: 'Emdad settles shipping fee with carrier; client billed separately; recipient pays 0 shipping.',
-    descriptionAr: 'إمداد تسدد أجور الشحن مع شركة الشحن وتفوتر العميل بشكل منفصل، ولا يدفع المستلم أجور شحن.',
+    descriptionAr: 'إمداد تسدد أجور الشحن مع الناقل وتفوتر العميل بشكل منفصل، ولا يدفع المستلم أجور شحن.',
   },
   {
     value: 'RECIPIENT_PAYS',
     labelEn: 'Recipient Pays',
     labelAr: 'المستلم يتحمل تكلفة الشحن',
     descriptionEn: 'Recipient pays shipping fee directly to the carrier upon delivery.',
-    descriptionAr: 'المستلم يدفع أجور الشحن مباشرة لشركة الشحن عند الاستلام.',
+    descriptionAr: 'المستلم يدفع أجور الشحن مباشرة للناقل عند الاستلام.',
   },
 ] as const;
 

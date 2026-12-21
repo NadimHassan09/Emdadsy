@@ -3064,7 +3064,7 @@ export class OmsReturnsService {
       carrierReactivationStatus: 'reshipment_required',
       reversedLinesCount: receiptMovements.length,
       message:
-        'تم التراجع عن استلام المرتجع وعكس حركات المخزون، وإعادة الطلب إلى (جاهز للشحن / تفاصيل الشحن) لإعادة تجهيزه واختيار شركة الشحن.',
+        'تم التراجع عن استلام المرتجع وعكس حركات المخزون، وإعادة الطلب إلى (جاهز للشحن / تفاصيل الشحن) لإعادة تجهيزه واختيار الناقل.',
     };
   }
 

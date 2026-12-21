@@ -11,6 +11,8 @@ import { isOmsAdminSingleCancellableStatus } from '../../lib/oms-order-cancel';
 import { CancelOrderModal } from './CancelOrderModal';
 import { RecordFailedAttemptModal } from './RecordFailedAttemptModal';
 import { ArrangeReturnModal, ReturnReceiptModal } from './ReturnReceiptModals';
+import { ResumeDeliveryModal } from './ResumeDeliveryModal';
+import { canResumeDelivery } from '../../lib/oms-resume-delivery';
 import { canArrangeReturn } from '../../lib/m1-05-return-receipt';
 import { canRecordFailedAttempt } from '../../lib/oms-failed-attempt';
 import { showPermanentDelete } from '../../lib/oms-order-delete';
@@ -114,6 +116,7 @@ export function useOmsOrderRowActions({
   });
   // M1-05 (D-134): "Confirm Return Receipt" opens the receipt form; "Arrange return" for Delivered.
   const [receiptOrder, setReceiptOrder] = useState<OmsOrderListItem | null>(null);
+  const [resumeOrder, setResumeOrder] = useState<OmsOrderListItem | null>(null);
   const [arrangeReturnOrder, setArrangeReturnOrder] = useState<OmsOrderListItem | null>(null);
   const onCancelled = () => {
     toast.success(isArabic ? 'تم إلغاء الطلب.' : 'Order cancelled.');
@@ -275,6 +278,14 @@ export function useOmsOrderRowActions({
         label: isArabic ? 'تأكيد استلام المرتجع' : 'Confirm Return Receipt',
         onClick: () => setReceiptOrder(row),
       });
+      // P-009: the customer accepted after all; the parcel is still with the carrier.
+      if (canResumeDelivery(row.status)) {
+        items.push({
+          key: 'resumeDelivery',
+          label: isArabic ? 'إعادة إلى خارج للتسليم' : 'Back to out for delivery',
+          onClick: () => setResumeOrder(row),
+        });
+      }
     } else if (row.status === 'returned') {
       items.push(
         {
@@ -358,6 +369,12 @@ export function useOmsOrderRowActions({
         onClose={() => setReceiptOrder(null)}
         onDone={refresh}
       />
+      <ResumeDeliveryModal
+        orderId={resumeOrder?.id ?? null}
+        orderNumber={resumeOrder?.orderNumber}
+        onClose={() => setResumeOrder(null)}
+        onDone={refresh}
+      />
       <ArrangeReturnModal order={arrangeReturnOrder} onClose={() => setArrangeReturnOrder(null)} onDone={refresh} />
       <RecordFailedAttemptModal
         open={Boolean(failedAttemptOrder)}
@@ -423,7 +440,7 @@ export function useOmsOrderRowActions({
           ) : (
             <p>
               {isArabic
-                ? 'سيتم عكس المخزون من موقع المرتجعات وإعادة الطلب إلى حالة "جاهز للشحن" في مرحلة "تفاصيل الشحن". لن يتم إنشاء أي شحنة للناقل تلقائياً، مما يتيح لك مراجعة البيانات أو اختيار شركة شحن أخرى.'
+                ? 'سيتم عكس المخزون من موقع المرتجعات وإعادة الطلب إلى حالة "جاهز للشحن" في مرحلة "تفاصيل الشحن". لن يتم إنشاء أي شحنة للناقل تلقائياً، مما يتيح لك مراجعة البيانات أو اختيار ناقل آخر.'
                 : 'Inventory will be reversed from the Returns location and the order will return to "Ready to Ship" / "Shipping Details". No shipment will be auto-submitted, allowing you to review details or select a different carrier.'}
             </p>
           )}

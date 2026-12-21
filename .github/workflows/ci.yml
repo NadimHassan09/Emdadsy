@@ -167,6 +167,10 @@ jobs:
       - if: ${{ !cancelled() }}
         run: npm run test:integration:d151-warehouse
       - if: ${{ !cancelled() }}
+        run: npm run test:integration:p008
+      - if: ${{ !cancelled() }}
+        run: npm run test:integration:p009
+      - if: ${{ !cancelled() }}
         name: Try migrations on an empty database (known to fail until baselined; does not block)
         continue-on-error: true
         run: |

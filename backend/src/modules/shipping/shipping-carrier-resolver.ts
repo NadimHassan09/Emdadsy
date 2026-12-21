@@ -120,7 +120,7 @@ export function displayNameForProviderCode(providerCode: string | null | undefin
 }
 
 /**
- * Resolve the actual shipping company name (not provider/aggregator like Sila).
+ * Resolve the actual carrier name (not provider/aggregator like Sila).
  * The active shipment's provider identity always wins over leftover OMS/outbound
  * fields from a previous carrier (e.g. TARABUT after a successful Babel send).
  */

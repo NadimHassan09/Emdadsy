@@ -489,7 +489,7 @@ export class CodRecordsService {
     const accountAmount = toAccountAmount(amount, order.currency, await readManagedUsdToSypRate(this.prisma));
     if (!accountAmount) {
       return fail(
-        'No USD/SYP exchange rate is available, so this SYP COD cannot be added to the client account. Set the rate on Shipping Companies first.',
+        'No USD/SYP exchange rate is available, so this SYP COD cannot be added to the client account. Set the rate on Carriers first.',
       );
     }
 

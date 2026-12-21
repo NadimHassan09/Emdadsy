@@ -238,6 +238,8 @@ export const InboundApi = {
       executionPlan?: InboundExecutionPlan;
       expectedArrivalDate?: string;
       notes?: string;
+      /** P-008: the order's products and quantities (draft / awaiting approval only). */
+      lines?: Array<{ productId: string; expectedQuantity: number }>;
     },
   ): Promise<InboundOrder> {
     const { data } = await api.patch<InboundOrder>(`/inbound-orders/${id}/plan`, body);

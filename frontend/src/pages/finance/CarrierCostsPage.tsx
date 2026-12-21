@@ -126,8 +126,8 @@ export function CarrierCostsPage() {
   return (
     <AdminListPageShell
       icon="Orders"
-      title={tr('Carrier Internal Costs', 'التكاليف الداخلية لشركات الشحن')}
-      subtitle={tr('Track carrier payables, provider invoices, confirmed costs, and carrier payments (Internal Only)', 'تتبع مستحقات شركات الشحن وفواتير المزودين والتكاليف المؤكدة والمدفوعات (داخلي فقط)')}
+      title={tr('Carrier Internal Costs', 'التكاليف الداخلية للناقلين')}
+      subtitle={tr('Track carrier payables, provider invoices, confirmed costs, and carrier payments (Internal Only)', 'تتبع مستحقات الناقلين وفواتير المزودين والتكاليف المؤكدة والمدفوعات (داخلي فقط)')}
       showSectionNav={false}
     >
       <FinanceNav />
@@ -233,7 +233,7 @@ export function CarrierCostsPage() {
               <table className="ed-table ed-table-legacy">
                 <thead>
                   <tr>
-                    <th>{tr('Carrier / Provider', 'شركة الشحن / المزود')}</th>
+                    <th>{tr('Carrier / Provider', 'الناقل / المزود')}</th>
                     <th>{tr('Shipment / AWB', 'الشحنة / البوليصة')}</th>
                     <th>{tr('Client', 'العميل')}</th>
                     <th className="ed-right ed-num">{tr('Carrier Cost', 'تكلفة الشحن')}</th>
@@ -323,7 +323,7 @@ export function CarrierCostsPage() {
                 }
               }}
             >
-              {markPaidMut.isPending ? tr('Saving...', 'جارٍ الحفظ...') : tr('Confirm Paid to Carrier', 'تأكيد الدفع لشركة الشحن')}
+              {markPaidMut.isPending ? tr('Saving...', 'جارٍ الحفظ...') : tr('Confirm Paid to Carrier', 'تأكيد الدفع للناقل')}
             </Button>
           </div>
         }
@@ -331,7 +331,7 @@ export function CarrierCostsPage() {
         <div className="space-y-3">
           {actionError ? <Alert variant="error">{actionError}</Alert> : null}
           <p className="text-sm text-text-strong">
-            {tr('Record that EMDAD has paid carrier', 'سجّل أن إمداد دفعت لشركة الشحن')} <strong>{payRecord?.providerName}</strong> {tr('for shipment AWB', 'عن الشحنة ذات البوليصة')}{' '}
+            {tr('Record that EMDAD has paid carrier', 'سجّل أن إمداد دفعت للناقل')} <strong>{payRecord?.providerName}</strong> {tr('for shipment AWB', 'عن الشحنة ذات البوليصة')}{' '}
             <span className="font-mono">{payRecord?.externalAwb ?? payRecord?.trackingNumber}</span> ({payRecord?.shippingCost ? feeText(payRecord.shippingCost, payRecord.currency) : tr('Cost', 'التكلفة')}).
           </p>
           <div>

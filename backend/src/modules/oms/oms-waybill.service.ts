@@ -344,7 +344,7 @@ export class OmsWaybillService {
       !carrierShipment &&
       (order.shippingMethod === 'carrier' || order.outboundOrder?.shippingMethod === 'carrier');
 
-    let carrierName = awaitingCarrier ? 'بانتظار شركة الشحن' : 'إمداد اكسبرس (داخلي)';
+    let carrierName = awaitingCarrier ? 'بانتظار الناقل' : 'إمداد اكسبرس (داخلي)';
     let carrierLogoUrl: string | undefined = undefined;
     let isCarrierAwbFromApi = false;
     const carrierTrackingNumber = this.resolveCarrierAwb(carrierShipment);
@@ -371,7 +371,7 @@ export class OmsWaybillService {
               },
             ],
           },
-        }) || 'شركة شحن';
+        }) || 'الناقل';
       carrierLogoUrl = undefined;
       isCarrierAwbFromApi = Boolean(carrierTrackingNumber);
     }

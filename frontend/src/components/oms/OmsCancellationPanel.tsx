@@ -70,7 +70,7 @@ export function OmsCancellationPanel({
           ) : null}
           {rec.carrierCancelRequested ? (
             <p data-testid="cancellation-carrier-result">
-              {t('Carrier cancel request', 'طلب الإلغاء لدى شركة الشحن')}: {rec.carrierCancelResult?.outcome ?? '—'}
+              {t('Carrier cancel request', 'طلب الإلغاء لدى الناقل')}: {rec.carrierCancelResult?.outcome ?? '—'}
               {rec.carrierCancelResult?.message ? ` (${rec.carrierCancelResult.message})` : ''}
             </p>
           ) : null}
@@ -239,14 +239,14 @@ function LiveShipment({
       <p>
         {t(
           `The carrier shipment is still live (${rec.shipment?.providerCode ?? ''} ${rec.shipment?.awb ?? ''}). Cancel it with the carrier or get the goods back, then mark it handled.`,
-          `ما زالت الشحنة قائمة لدى شركة الشحن (${rec.shipment?.providerCode ?? ''} ${rec.shipment?.awb ?? ''}). ألغها لدى الشركة أو استرجع البضاعة ثم علّمها كمعالَجة.`,
+          `ما زالت الشحنة قائمة لدى الناقل (${rec.shipment?.providerCode ?? ''} ${rec.shipment?.awb ?? ''}). ألغها لدى الشركة أو استرجع البضاعة ثم علّمها كمعالَجة.`,
         )}
       </p>
       {/* FIN-0186: the carrier cost stays on the shipment and is never charged automatically; staff review it. */}
       {carrierCostUsd !== undefined ? (
         <p className="font-semibold" data-testid="cancelled-live-shipment-cost">
           {carrierCostUsd === null
-            ? t('Carrier cost unknown: needs review', 'تكلفة شركة الشحن غير معروفة: تحتاج مراجعة')
+            ? t('Carrier cost unknown: needs review', 'تكلفة الناقل غير معروفة: تحتاج مراجعة')
             : t(
                 `Carrier cost ${carrierCostUsd} USD on a cancelled order, needs review`,
                 `تكلفة شحن ${carrierCostUsd} دولار على طلب ملغى، تحتاج مراجعة`,

@@ -43,7 +43,7 @@ export function rateForCarrierUnit(platformRate: number, carrierUnit?: SypUnit |
   return carrierUnit === 'new' ? platformRate / OLD_SYP_PER_NEW_SYP : platformRate * OLD_SYP_PER_NEW_SYP;
 }
 
-/** Rate managed by the admin on Shipping Companies; set once it has been fetched. */
+/** Rate managed by the admin on Carriers; set once it has been fetched. */
 let managedFxSnapshot: FxRateSnapshot | null = null;
 
 export function setManagedFxSnapshot(snapshot: FxRateSnapshot | null): void {

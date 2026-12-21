@@ -427,7 +427,7 @@ export function InboundOrderForm({
       return InboundApi.create(payload);
     },
     onSuccess: (order) => {
-      toast.success('Plan saved.');
+      toast.success(tr('Plan saved.', 'تم حفظ الخطة.'));
       void qc.invalidateQueries({ queryKey: QK.inboundOrders });
       onSaved(order);
     },

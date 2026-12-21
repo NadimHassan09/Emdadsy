@@ -65,12 +65,12 @@ export function EditSaveAlert({
             className="rounded-lg border border-status-warning-border bg-status-warning-bg px-3 py-2 text-sm text-status-warning-fg"
           >
             <p className="font-medium">
-              {tr('This is saved in EMDAD only. The carrier is not told.', 'يُحفظ هذا في إمداد فقط، ولن تعلم به شركة الشحن.')}
+              {tr('This is saved in EMDAD only. The carrier is not told.', 'يُحفظ هذا في إمداد فقط، ولن يعلم به الناقل.')}
             </p>
             <p className="mt-1">
               {name
-                ? tr(`Tip: call ${name} and tell them about the changes.`, `نصيحة: اتصل بشركة ${name} وأخبرها بالتغييرات.`)
-                : tr('Tip: call the carrier and tell them about the changes.', 'نصيحة: اتصل بشركة الشحن وأخبرها بالتغييرات.')}
+                ? tr(`Tip: call ${name} and tell them about the changes.`, `نصيحة: اتصل بالناقل ${name} وأخبره بالتغييرات.`)
+                : tr('Tip: call the carrier and tell them about the changes.', 'نصيحة: اتصل بالناقل وأخبره بالتغييرات.')}
             </p>
           </div>
         ) : null}

@@ -34,7 +34,7 @@ const FIELD_LABELS: Record<string, { en: string; ar: string }> = {
   currency: { en: 'COD currency', ar: 'عملة التحصيل' },
   weight: { en: 'Weight', ar: 'الوزن' },
   deliveryType: { en: 'Delivery type', ar: 'نوع التسليم' },
-  provider: { en: 'Carrier', ar: 'شركة الشحن' },
+  provider: { en: 'Carrier', ar: 'الناقل' },
   service: { en: 'Service', ar: 'الخدمة' },
 };
 
@@ -228,7 +228,7 @@ export function ShipmentErrorActions({
           />
           <span>
             {isArabic
-              ? 'تأكدت أن شركة الشحن لا تملك شحنة لهذا المرجع'
+              ? 'تأكدت أن الناقل لا تملك شحنة لهذا المرجع'
               : 'I confirmed the carrier has no shipment for this reference'}
           </span>
         </label>

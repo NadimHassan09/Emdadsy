@@ -149,7 +149,7 @@ export function OmsSingleShippingModal({
     onSuccess: () => {
       toast.success(
         isArabic
-          ? 'تم إرسال الشحنة لشركة الشحن وإصدار بوليصة الشحن بنجاح!'
+          ? 'تم إرسال الشحنة للناقل وإصدار بوليصة الشحن بنجاح!'
           : 'Shipment sent to carrier. AWB generated successfully!',
       );
       invalidate();
@@ -306,14 +306,14 @@ export function OmsSingleShippingModal({
             {/* Carrier Error Alert */}
             {latestShipment?.status === 'failed' &&
             /^Manually cancelled by admin/i.test(latestShipment?.lastErrorSafe || '') ? (
-              <Alert variant="warning" title={isArabic ? 'تم فك الربط محلياً — لم يُبلَّغ شركة الشحن' : 'Cancelled locally — carrier not notified'}>
+              <Alert variant="warning" title={isArabic ? 'تم فك الربط محلياً — لم يُبلَّغ الناقل' : 'Cancelled locally — carrier not notified'}>
                 {stripPackedErrorBlock(latestShipment.lastErrorSafe).replace(/^Manually cancelled by admin:\s*/i, '').trim() ||
                   (isArabic
-                    ? 'تم فك ربط الشحنة في النظام. يرجى إلغاؤها يدوياً في بوابة شركة الشحن.'
+                    ? 'تم فك ربط الشحنة في النظام. يرجى إلغاؤها يدوياً في بوابة الناقل.'
                     : 'The shipment was unlinked locally. Cancel it manually in the carrier portal if needed.')}
               </Alert>
             ) : latestShipment?.status === 'failed' ? (
-              <Alert variant="error" title={isArabic ? 'فشل إرسال الشحنة لشركة الشحن' : 'Carrier Send Failed'}>
+              <Alert variant="error" title={isArabic ? 'فشل إرسال الشحنة للناقل' : 'Carrier Send Failed'}>
                 {stripPackedErrorBlock(latestShipment.lastErrorSafe) || parsePackedShipmentError(latestShipment.lastErrorSafe)?.message ||
                   (isArabic
                     ? 'تعذر إرسال الشحنة. يرجى مراجعة الحقول وإعادة المحاولة.'
