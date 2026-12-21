@@ -246,19 +246,17 @@ test.describe('M5 shipping fee (browser)', () => {
     await expect(row).not.toContainText('no_rate');
   });
 
-  test('FIN-0039 a shipping fee change needs a reason and is recorded', async ({ page, request }) => {
+  test('FIN-0039 (D-151) a shipping fee change in the edit window is recorded with its note', async ({ page, request }) => {
     const order = await createApprovedOrder(request, await randomDestination(request));
     await loginAdmin(page);
     await page.goto(`/orders/oms/${order.orderId}`);
 
     await page.getByRole('button', { name: 'Edit shipping fee' }).click();
-    const dialog = page.getByRole('dialog');
-    await dialog.getByLabel(/New Fee/).fill('9');
-    await expect(dialog.getByRole('button', { name: 'Save Fee' })).toBeDisabled();
-    await dialog.getByLabel('Adjustment reason (required)').fill('e2e agreed with client');
-    await expect(dialog.getByRole('button', { name: 'Save Fee' })).toBeEnabled();
-    await dialog.getByRole('button', { name: 'Save Fee' }).click();
-    await expect(dialog).toBeHidden();
+    await page.getByTestId('oms-form-fee').fill('9');
+    await page.getByTestId('oms-edit-save').click();
+    await page.getByLabel(/note for the order history/i).fill('e2e agreed with client');
+    await page.getByRole('button', { name: 'Save changes' }).click();
+    await expect(page.getByTestId('oms-edit-window')).toBeHidden();
     await expect(fieldValue(page, 'Client shipping rate')).toContainText(/(^|[^\d.])9(\.00)?\s*USD/);
 
     const timeline = await api<any[]>(request, 'GET', `/oms/orders/${order.orderId}/timeline`);

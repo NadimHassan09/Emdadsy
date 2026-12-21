@@ -47,7 +47,8 @@ import {
 import { buildOutboundListParams } from '../lib/outbound-list-params';
 import { invalidateWorkflowTasksInventory } from '../lib/invalidate-wms-queries';
 import { companyFilterComboboxOptions } from '../lib/company-filter-options';
-import { canAccessInternalTransfer, canSeeMoney, isViewerRole } from '../lib/rbac';
+import { canAccessInternalTransfer, canSeeMoney, isReadOnlyRole, isViewerRole } from '../lib/rbac';
+import { OutboundOrderEditWindow } from '../components/orders/WarehouseOrderEditWindow';
 
 type OutListDraft = {
   orderSearch: string;
@@ -142,6 +143,7 @@ export function OutboundListPage() {
   const isAdmin = canAccessInternalTransfer(user?.role);
   const isViewer = isViewerRole(user?.role);
   const [toCancel, setToCancel] = useState<OutboundOrder | null>(null);
+  const [editId, setEditId] = useState<string | null>(null);
   const [toDelete, setToDelete] = useState<OutboundOrder | null>(null);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [bulkOpen, setBulkOpen] = useState(false);
@@ -297,13 +299,9 @@ export function OutboundListPage() {
 
   const rowActions = (o: OutboundOrder): RowMenuItem[] => {
     const actions: RowMenuItem[] = [];
-    if (o.status === 'draft' || o.status === 'pending_approval') {
-      actions.push({
-        key: 'edit',
-        label: t('Edit'),
-        icon: 'pencil',
-        onClick: () => navigate(`/orders/outbound/${o.id}`),
-      });
+    // D-151: staff edit an order in any status, always in the same window.
+    if (!isReadOnlyRole(user?.role)) {
+      actions.push({ key: 'edit', label: t('Edit'), icon: 'pencil', onClick: () => setEditId(o.id) });
     }
     if (o.status !== 'shipped' && o.status !== 'cancelled') {
       actions.push({
@@ -677,6 +675,12 @@ export function OutboundListPage() {
           </Field>
         </div>
       </Sheet>
+
+      <OutboundOrderEditWindow
+        orderId={editId}
+        onClose={() => setEditId(null)}
+        onSaved={() => void qc.invalidateQueries({ queryKey: QK.outboundOrders })}
+      />
 
       <ConfirmModal
         open={!!toCancel}

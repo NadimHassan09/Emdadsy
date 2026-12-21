@@ -39,7 +39,7 @@ import type { OmsOrderListItem } from '../api/oms';
 import { OmsApi } from '../api/oms';
 import { OutboundApi } from '../api/outbound';
 import { ShippingApi } from '../api/shipping';
-import { OmsOrderFormModal } from '../components/oms/OmsOrderFormModal';
+import { OmsOrderEditWindow } from '../components/oms/OmsOrderEditWindow';
 import { OmsOrdersImportModal } from '../components/oms/OmsOrdersImportModal';
 import { OmsOrdersExportModal } from '../components/oms/OmsOrdersExportModal';
 import { OmsWaybillModal } from '../components/oms/OmsWaybillModal';
@@ -479,12 +479,6 @@ export function OmsOrdersListPage() {
   const [customPageSize, setCustomPageSize] = useCachedState<string>('oms-orders:page-size-custom', '');
   const [shipModalOpen, setShipModalOpen] = useState(false);
   const [bulkResult, setBulkResult] = useState<{ title: string; result: BulkResult } | null>(null);
-
-  const editDetailQuery = useQuery({
-    queryKey: [...QK.omsOrders, editOrderId],
-    queryFn: () => OmsApi.getOrder(editOrderId!),
-    enabled: !!editOrderId,
-  });
 
   const companiesQuery = useQuery({
     queryKey: QK.companies,
@@ -1652,8 +1646,8 @@ export function OmsOrdersListPage() {
       actionItems.push({ key: 'cancel', icon: 'ban', label: t('Cancel', 'إلغاء الطلب'), danger: true, onClick: () => setSingleCancelOrder(row) });
     }
 
-    // Edit
-    actionItems.push({ key: 'edit', icon: 'pencil', label: t('Edit', 'تعديل'), onClick: () => setEditOrderId(row.id) });
+    // D-151: staff edit an order in any status, always in the same window.
+    if (!isViewer) actionItems.push({ key: 'edit', icon: 'pencil', label: t('Edit', 'تعديل'), onClick: () => setEditOrderId(row.id) });
 
     // Waybill: only when the server says it can be printed now (M2-07).
     if (canPrintWaybill(row)) {
@@ -1667,15 +1661,6 @@ export function OmsOrdersListPage() {
 
     if (canArrangeReturn(row.status)) {
       actionItems.push({ key: 'arrangeReturn', icon: 'rotate-ccw', label: t('Arrange return', 'ترتيب مرتجع'), onClick: () => setArrangeReturnOrder(row) });
-    }
-
-    if (row.status === 'delivered' || row.status === 'completed') {
-      actionItems.push({
-        key: 'shippingFee',
-        icon: 'dollar',
-        label: t('Specify shipping fee', 'تحديد رسوم الشحن'),
-        onClick: () => navigate(`/orders/oms/${row.id}`, { state: { openShippingFee: true } }),
-      });
     }
 
     if (showPermanentDelete(row.status, user?.role)) {
@@ -2169,18 +2154,7 @@ export function OmsOrdersListPage() {
         </div>
       </Sheet>
 
-      {editOrderId ? (
-        <OmsOrderFormModal
-          open
-          mode="edit"
-          initial={editDetailQuery.data ?? null}
-          onClose={() => setEditOrderId(null)}
-          onSaved={() => {
-            setEditOrderId(null);
-            void qc.invalidateQueries({ queryKey: QK.omsOrders });
-          }}
-        />
-      ) : null}
+      <OmsOrderEditWindow orderId={editOrderId} onClose={() => setEditOrderId(null)} />
 
       <OmsWaybillModal
         open={Boolean(waybillOrderId)}

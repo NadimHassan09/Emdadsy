@@ -2,14 +2,12 @@
  * Owner list of 2026-12-07 (admin portal):
  *  - no Confirm / Approve by QR (the waybill is printed only after approval);
  *  - the Inventory status cards filter and count on the server (whole list, not one page);
- *  - one Edit button replaces "Edit shipping fee"; after the order left the warehouse it offers only the
- *    audited paths (D-004, D-133). The Ready-to-ship scan fix is tested in m2-09-scan-review.unit.spec.tsx.
+ *  - one Edit button replaces "Edit shipping fee"; since D-151 (2026-12-20) it opens the same full window
+ *    everywhere and in any order status. The Ready-to-ship scan fix is tested in m2-09-scan-review.unit.spec.tsx.
  */
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-
-import { adminEditPlan, MSG_CONTACT_AFTER_DISPATCH } from './oms-admin-edit';
 
 const read = (p: string) => readFileSync(resolve(process.cwd(), p), 'utf8');
 
@@ -42,64 +40,41 @@ describe('Inventory status cards use the server', () => {
   });
 });
 
-describe('admin order Edit (owner 2026-12-07; D-004, D-133)', () => {
-  const base = { canEditShippingFee: true, canCorrectCod: true, codRecord: null, linesLockedReason: null };
+describe('admin order Edit: one window everywhere (owner 2026-12-20, D-151)', () => {
+  const OMS_EDIT_PLACES = [
+    'src/pages/OmsOrderDetailPage.tsx',
+    'src/pages/OmsOrdersListPage.tsx',
+    'src/components/oms/useOmsOrderRowActions.tsx',
+    'src/components/oms/OmsBulkShippingDetailsModal.tsx',
+  ];
 
-  it('before the order left the warehouse: the full edit', () => {
-    expect(adminEditPlan({ ...base, canEditCommercial: true })).toEqual({ mode: 'full' });
+  it.each(OMS_EDIT_PLACES)('%s opens the shared edit window', (file) => {
+    const src = read(file);
+    expect(src).toContain('<OmsOrderEditWindow');
+    expect(src).not.toMatch(/OmsOrderFormModal|OmsOrderEditModal|adminEditPlan/);
   });
 
-  it('after: shipping fee and, once delivered, the audited COD correction; address and products stay locked', () => {
-    const plan = adminEditPlan({
-      ...base,
-      canEditCommercial: false,
-      codRecord: { id: 'cod-1', status: 'available' },
-      linesLockedReason: 'Products and quantities can no longer be changed: the order left the warehouse.',
-    });
-    expect(plan).toEqual({
-      mode: 'limited',
-      fee: true,
-      cod: { state: 'open', codRecordId: 'cod-1' },
-      lockedReasons: [
-        'Products and quantities can no longer be changed: the order left the warehouse.',
-        MSG_CONTACT_AFTER_DISPATCH,
-      ],
-    });
-  });
-
-  it('out for delivery (no COD record yet): COD waits for delivery', () => {
-    const plan = adminEditPlan({ ...base, canEditCommercial: false });
-    expect(plan.mode === 'limited' && plan.cod).toEqual({ state: 'no_record' });
-  });
-
-  it.each(['paid_out', 'settled'])('a %s COD is locked (D-010)', (status) => {
-    const plan = adminEditPlan({ ...base, canEditCommercial: false, codRecord: { id: 'c', status } });
-    expect(plan.mode === 'limited' && plan.cod.state).toBe('locked');
-  });
-
-  it('without finance write the COD option is not offered (D-007)', () => {
-    const plan = adminEditPlan({ ...base, canEditCommercial: false, canCorrectCod: false });
-    expect(plan.mode === 'limited' && plan.cod).toEqual({ state: 'no_right' });
-  });
-
-  it('no rights at all: no Edit button', () => {
-    expect(
-      adminEditPlan({ ...base, canEditCommercial: false, canEditShippingFee: false, canCorrectCod: false }),
-    ).toEqual({ mode: 'none' });
-  });
-
-  it('the order page has one Edit button and no separate header "Edit shipping fee" button', () => {
+  it('the order page has one Edit button; the fee and COD shortcuts open the same window', () => {
     const page = read('src/pages/OmsOrderDetailPage.tsx');
     expect(page).toContain('data-testid="order-edit"');
     expect(page.match(/>\s*Edit shipping fee\s*</g) ?? []).toHaveLength(0);
-    // the small pen next to the fee in the Pricing card stays
-    expect(page).toContain('setEditShippingFeeOpen(true)');
-    // ...and keeps its own accessible name, distinct from the order Edit button
+    expect(page).not.toContain('OmsEditShippingFeeModal');
     expect(page).toContain('aria-label="Edit shipping fee"');
   });
 
-  it('the limited window offers no product, quantity, price or address field', () => {
-    const modal = read('src/components/oms/OmsOrderEditModal.tsx');
-    expect(modal).not.toMatch(/TextField|<input/);
+  it('the creation page and the window use the same form, and neither links to the COD page', () => {
+    expect(read('src/pages/OmsOrderCreatePage.tsx')).toContain('<OmsOrderFormFields');
+    const window = read('src/components/oms/OmsOrderEditWindow.tsx');
+    expect(window).toContain('<OmsOrderFormFields');
+    expect(window + read('src/components/oms/OmsOrderFormFields.tsx')).not.toContain('/oms/cod/');
+  });
+
+  it.each([
+    ['src/pages/InboundListPage.tsx', '<InboundOrderEditWindow'],
+    ['src/components/orders/AdminInboundOrderSummary.tsx', '<InboundOrderEditWindow'],
+    ['src/pages/OutboundListPage.tsx', '<OutboundOrderEditWindow'],
+    ['src/components/orders/AdminOutboundOrderSummary.tsx', '<OutboundOrderEditWindow'],
+  ])('%s opens %s', (file, tag) => {
+    expect(read(file)).toContain(tag);
   });
 });

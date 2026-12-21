@@ -10,10 +10,9 @@ import type { ReactNode } from 'react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { OmsApi, type OmsOrderDetail } from '../../api/oms';
-import { MSG_CARRIER_NOT_UPDATED_AR, MSG_CARRIER_NOT_UPDATED_EN } from '../../lib/oms-contact-edit';
+import { OmsApi, type OmsEditContext, type OmsOrderDetail } from '../../api/oms';
 import { ToastProvider } from '../ToastProvider';
-import { OmsOrderFormModal } from './OmsOrderFormModal';
+import { OmsOrderEditWindow } from './OmsOrderEditWindow';
 
 vi.mock('../../auth/AuthContext', () => ({
   useAuth: () => ({ user: { role: 'super_admin', tenantCompanyId: 'co-1' } }),
@@ -27,6 +26,7 @@ vi.mock('../../data/syria-address', async (orig) => ({
   // The address is not under test: accept the fixture address.
   validateSyrianAddressHierarchy: () => ({ valid: true }),
 }));
+vi.mock('../../api/inventory', () => ({ InventoryApi: { availability: async () => ({ available: '10' }) } }));
 vi.mock('../../api/shipping', () => ({ ShippingApi: { listProviders: async () => [] } }));
 
 (globalThis as { ResizeObserver?: unknown }).ResizeObserver ??= class {
@@ -84,19 +84,38 @@ function order(over: Partial<OmsOrderDetail> = {}): OmsOrderDetail {
   } as unknown as OmsOrderDetail;
 }
 
-function form(initial: OmsOrderDetail) {
+const context = (over: Partial<OmsEditContext> = {}): OmsEditContext => ({
+  orderId: 'o1',
+  editVersion: 'v1',
+  stockStage: 'lines_only',
+  money: { state: 'none', settlementNumber: null, codFeePercent: null },
+  carrier: null,
+  returned: [],
+  ...over,
+});
+
+/** D-151: the one edit window; it loads the order itself. */
+async function form(initial: OmsOrderDetail, ctx: Partial<OmsEditContext> = {}) {
+  vi.spyOn(OmsApi, 'getOrder').mockResolvedValue(initial);
+  vi.spyOn(OmsApi, 'editContext').mockResolvedValue(context(ctx));
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const ui: ReactNode = (
     <MemoryRouter>
       <QueryClientProvider client={qc}>
         <ToastProvider>
-          <OmsOrderFormModal open mode="edit" initial={initial} onClose={() => undefined} onSaved={() => undefined} />
+          <OmsOrderEditWindow orderId="o1" onClose={() => undefined} />
         </ToastProvider>
       </QueryClientProvider>
     </MemoryRouter>
   );
-  return render(ui);
+  render(ui);
+  await screen.findByTestId('oms-edit-window');
 }
+
+const saveAndConfirm = async () => {
+  fireEvent.click(screen.getByTestId('oms-edit-save'));
+  fireEvent.click(await screen.findByRole('button', { name: /save changes/i }));
+};
 
 const typeName = (v: string) =>
   fireEvent.change(screen.getByLabelText(/recipient name/i), { target: { value: v } });
@@ -104,9 +123,9 @@ const typeName = (v: string) =>
 describe('recipient contact edit', () => {
   it('a name-only edit sends no shipping keys', async () => {
     const update = vi.spyOn(OmsApi, 'update').mockResolvedValue(order() as never);
-    form(order());
+    await form(order());
     typeName('Layla');
-    fireEvent.click(screen.getByRole('button', { name: /save changes/i }));
+    await saveAndConfirm();
     await waitFor(() => expect(update).toHaveBeenCalledTimes(1));
     const body = update.mock.calls[0][1] as Record<string, unknown>;
     expect(body.recipientName).toBe('Layla');
@@ -115,18 +134,21 @@ describe('recipient contact edit', () => {
     expect(body).not.toHaveProperty('shippingReceiverLng');
   });
 
-  it('warns that the carrier is not updated when a carrier shipment exists and the name changed', () => {
-    form(order({ linkedOutboundOrder: { hasCarrierShipment: true, trackingNumber: 'AWB1' } } as never));
-    expect(screen.queryByTestId('carrier-not-updated-warning')).toBeNull();
+  // D-151: one alert before saving, with the tip to call the carrier.
+  it('the alert says the carrier is not told and who to call when a carrier has the shipment', async () => {
+    await form(order(), { carrier: { name: 'SILA_SY' } });
     typeName('Layla');
-    const warning = screen.getByTestId('carrier-not-updated-warning');
-    expect(warning).toHaveTextContent(MSG_CARRIER_NOT_UPDATED_EN);
-    expect(warning).toHaveTextContent(MSG_CARRIER_NOT_UPDATED_AR);
+    fireEvent.click(screen.getByTestId('oms-edit-save'));
+    const tip = await screen.findByTestId('edit-carrier-tip');
+    expect(tip).toHaveTextContent('saved in EMDAD only');
+    expect(tip).toHaveTextContent('call Sila');
   });
 
-  it('shows no warning when there is no carrier shipment', () => {
-    form(order());
+  it('shows no carrier tip when there is no carrier shipment', async () => {
+    await form(order());
     typeName('Layla');
-    expect(screen.queryByTestId('carrier-not-updated-warning')).toBeNull();
+    fireEvent.click(screen.getByTestId('oms-edit-save'));
+    await screen.findByTestId('edit-save-alert');
+    expect(screen.queryByTestId('edit-carrier-tip')).toBeNull();
   });
 });

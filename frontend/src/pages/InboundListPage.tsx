@@ -48,7 +48,8 @@ import { buildInboundListParams } from '../lib/inbound-list-params';
 import { inboundHasQuantityShortfall } from '../lib/inbound-shortfall';
 import { invalidateWorkflowTasksInventory } from '../lib/invalidate-wms-queries';
 import { companyFilterComboboxOptions } from '../lib/company-filter-options';
-import { canAccessInternalTransfer, isViewerRole } from '../lib/rbac';
+import { canAccessInternalTransfer, isReadOnlyRole, isViewerRole } from '../lib/rbac';
+import { InboundOrderEditWindow } from '../components/orders/WarehouseOrderEditWindow';
 
 type ListDraft = {
   orderSearch: string;
@@ -132,6 +133,7 @@ export function InboundListPage() {
   const isAdmin = canAccessInternalTransfer(user?.role);
   const isViewer = isViewerRole(user?.role);
   const [toCancel, setToCancel] = useState<InboundOrder | null>(null);
+  const [editId, setEditId] = useState<string | null>(null);
   const [toDelete, setToDelete] = useState<InboundOrder | null>(null);
   const [importOpen, setImportOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
@@ -244,18 +246,9 @@ export function InboundListPage() {
 
   const rowActions = (o: InboundOrder): RowMenuItem[] => {
     const actions: RowMenuItem[] = [];
-    const hasReceived = (o.lines ?? []).some((l) => Number(l.receivedQuantity) > 0);
-    const canEditPlan =
-      o.status === 'draft' ||
-      o.status === 'pending_approval' ||
-      ((o.status === 'confirmed' || o.status === 'in_progress') && !hasReceived);
-    if (canEditPlan) {
-      actions.push({
-        key: 'edit',
-        label: t('Edit'),
-        icon: 'pencil',
-        onClick: () => navigate(`/orders/inbound/${o.id}/edit`),
-      });
+    // D-151: staff edit an order in any status, always in the same window.
+    if (!isReadOnlyRole(user?.role)) {
+      actions.push({ key: 'edit', label: t('Edit'), icon: 'pencil', onClick: () => setEditId(o.id) });
     }
     if (o.status !== 'completed' && o.status !== 'cancelled') {
       actions.push({
@@ -594,6 +587,8 @@ export function InboundListPage() {
           </Field>
         </div>
       </Sheet>
+
+      <InboundOrderEditWindow orderId={editId} onClose={() => setEditId(null)} />
 
       <ConfirmModal
         open={!!toCancel}

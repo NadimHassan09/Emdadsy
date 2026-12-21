@@ -1905,3 +1905,25 @@ Rules:
     at 05:45 UTC deletes older entries. Writing it never delays or fails the order request.
   - The D-148 `api_refusal` line in the server log stays as it is.
 - Approved by / date: owner, 2026-12-18 (message above).
+
+## D-151 Staff edit any order, in any status, in one window (owner 2026-12-20)
+- Status: approved
+- Date proposed: 2026-12-20
+- Overrides, for staff only, the status locks of D-004, D-131, D-133 and D-146. Clients gain no right, and the read-only
+  roles stay read-only.
+- Decision:
+  - Every OMS, inbound and outbound order can be edited in any status, from one edit window that has the fields of the
+    creation page. Only the client (trader) is fixed. An outbound made from an OMS order is edited on that OMS order.
+  - An edit is saved in EMDAD only and never sent to a carrier. Before saving, one alert lists the changes and, when a
+    carrier has the shipment, says to call them. Carrier webhooks keep moving the status and the shipment movement; they
+    never change the recipient, address, products, COD or fees.
+  - Products: stock follows by the difference (reservation, picked units, sent units or received units), in the same
+    transaction; a shortage refuses the whole edit. Quantities cannot go below what already came back.
+  - Money: not settled, the records follow directly (a draft settlement too). Settled, the settlement is never changed;
+    the difference goes to the client's next settlement as one correction that always equals "what it should be now"
+    minus "what was settled", so editing 29, 20, 25 gives -4 and never counts twice. The COD fee percent follows the
+    corrected COD and is shown as its own amount.
+  - Each edit is recorded with who, when, and old and new values. If somebody else changed the order meanwhile, the save
+    is refused and the window offers to reload.
+- Tests: `test:integration:d151`, `test:integration:d151-warehouse`, and the window specs in the admin portal.
+- Approved by / date: owner, 2026-12-20.

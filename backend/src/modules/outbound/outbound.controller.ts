@@ -38,6 +38,8 @@ import {
 } from './dto/bulk-outbound.dto';
 import { OutboundBulkService } from './outbound-bulk.service';
 import { OutboundOrdersCsvService } from './outbound-orders-csv.service';
+import { EditOutboundOrderDto } from './dto/edit-outbound-order.dto';
+import { OutboundOrderEditService } from './outbound-order-edit.service';
 import { OutboundService } from './outbound.service';
 import { sendImportTemplateResponse } from '../client-portal/order-import/import-template-xlsx';
 import { OutboundClientImportService } from '../client-portal/order-import/outbound-client-import.service';
@@ -46,6 +48,7 @@ import { OutboundClientImportService } from '../client-portal/order-import/outbo
 export class OutboundController {
   constructor(
     private readonly outbound: OutboundService,
+    private readonly orderEdit: OutboundOrderEditService,
     private readonly bulkOutbound: OutboundBulkService,
     private readonly csv: OutboundOrdersCsvService,
     private readonly clientImport: OutboundClientImportService,
@@ -240,6 +243,22 @@ export class OutboundController {
   @Get(':id')
   findOne(@CurrentUser() user: AuthPrincipal, @Param('id', ParseUuidLoosePipe) id: string) {
     return this.outbound.findById(id, user);
+  }
+
+  /** D-151: what the edit window needs besides the order itself. */
+  @Get(':id/edit-context')
+  editContext(@CurrentUser() user: AuthPrincipal, @Param('id', ParseUuidLoosePipe) id: string) {
+    return this.orderEdit.editContext(user, id);
+  }
+
+  /** D-151: staff edit the order in any status. */
+  @Patch(':id')
+  edit(
+    @CurrentUser() user: AuthPrincipal,
+    @Param('id', ParseUuidLoosePipe) id: string,
+    @Body() body: EditOutboundOrderDto,
+  ) {
+    return this.orderEdit.edit(user, id, body);
   }
 
   @Patch(':id/plan')

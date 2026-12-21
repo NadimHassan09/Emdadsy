@@ -2534,7 +2534,7 @@ window.PROBLEM_TREE = {
      "kind": "e2e",
      "gate": "e2e",
      "cases": [
-      "FIN-0039 a shipping fee change needs a reason and is recorded"
+      "FIN-0039 (D-151) a shipping fee change in the edit window is recorded with its note"
      ]
     }
    ],

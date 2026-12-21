@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 /**
- * M1-07 (D-131): the admin order form locks products and quantities with the server's reason (A1), warns
- * when a hand-typed COD amount is kept (A2), the carrier change is disabled with its reason after handover
- * (A3), and the order carries an "Edited by client" mark (A4).
+ * M1-07 (D-131): the carrier change is disabled with its reason after handover (A3), and the order carries
+ * an "Edited by client" mark (A4). The order form itself (A1, A2) is the D-151 edit window now: staff edit
+ * in any status; see d151-order-edit-window.unit.spec.tsx.
  */
 import '@testing-library/jest-dom/vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -14,7 +14,6 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { OmsEditRules, OmsOrderDetail } from '../../api/oms';
 import { ToastProvider } from '../ToastProvider';
 import { OmsChangeCarrierControl } from './OmsChangeCarrier';
-import { OmsOrderFormModal } from './OmsOrderFormModal';
 import { OmsStatusBadge } from './OmsStatusBadge';
 
 vi.mock('../../auth/AuthContext', () => ({
@@ -38,7 +37,6 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-const LOCK_REASON = 'Products and quantities can no longer be changed: picking has started.';
 const CARRIER_REASON = 'The carrier already has the parcel and cannot cancel it. Use the return flow.';
 
 function rules(over: Partial<OmsEditRules> = {}): OmsEditRules {
@@ -97,39 +95,6 @@ function wrap(ui: ReactNode) {
     </MemoryRouter>,
   );
 }
-
-function form(initial: OmsOrderDetail) {
-  return wrap(<OmsOrderFormModal open mode="edit" initial={initial} onClose={() => undefined} onSaved={() => undefined} />);
-}
-
-describe('M1-07 admin order form', () => {
-  it('M1-07 A1 locks the products and quantities and shows the reason', () => {
-    form(order({ editRules: rules({ lines: { editable: false, reason: LOCK_REASON } }) }));
-    expect(screen.getByTestId('lines-locked-reason')).toHaveTextContent(LOCK_REASON);
-    expect(screen.getByTestId('locked-lines')).toHaveTextContent('SKU-1');
-    // No way to add or remove a line while locked.
-    expect(screen.queryByRole('button', { name: /add line/i })).toBeNull();
-  });
-
-  it('M1-07 A1 offers the lines for editing before picking starts', () => {
-    form(order());
-    expect(screen.queryByTestId('lines-locked-reason')).toBeNull();
-    expect(screen.getByRole('button', { name: /add line/i })).toBeInTheDocument();
-  });
-
-  // Owner 2026-12-12: the edit form has no COD, Currency or Subtotal field. Staff change the COD by
-  // changing the product prices (the server brings the COD back to the products total).
-  it('Owner 2026-12-12 the edit form has no COD amount, Currency or Subtotal field', () => {
-    form(order({ codAmountManual: true }));
-    expect(screen.queryByLabelText(/COD amount/i)).toBeNull();
-    expect(screen.queryByLabelText(/^Currency$/i)).toBeNull();
-    expect(screen.queryByText('Subtotal')).toBeNull();
-    expect(screen.queryByTestId('cod-kept-warning')).toBeNull();
-    expect(screen.getByTestId('cod-follows-prices')).toHaveTextContent(/change the product prices/i);
-    // The shipping fee stays editable.
-    expect(screen.getByLabelText(/Shipping fee/i)).toBeInTheDocument();
-  });
-});
 
 describe('M1-07 carrier change', () => {
   it('M1-07 A3 is disabled with the reason after handover', () => {

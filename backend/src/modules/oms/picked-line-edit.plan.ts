@@ -114,3 +114,31 @@ export function planPickedEdit(
   }
   return plan;
 }
+
+/** Units of the order that are out of stock now, oldest movement first. */
+export interface TakenStock {
+  productId: string;
+  locationId: string;
+  lotId: string | null;
+  quantity: D;
+}
+
+/**
+ * D-151: the same plan for an order that already left the warehouse, from what its dispatch really took.
+ * Fewer units go back to the bins they came from (last one first), never more than was taken. An order
+ * whose dispatch moved no stock (`taken` empty) moves none now either.
+ */
+export function planSentEdit(
+  current: PlannedPickedLine[],
+  planned: PlannedPickedLine[],
+  taken: TakenStock[],
+  candidates: Map<string, StockCandidate[]>,
+): PickedEditPlan {
+  const plan = planPickedEdit(
+    current.map((c, i) => ({ lineId: String(i), productId: c.productId, qty: c.qty })),
+    taken.map((t, i) => ({ id: `taken:${i}`, lineId: null, ...t, createdAt: new Date(i) })),
+    planned,
+    candidates,
+  );
+  return taken.length ? plan : { ...plan, takes: [], releases: [], shortages: [] };
+}

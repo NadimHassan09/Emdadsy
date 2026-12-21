@@ -14,6 +14,7 @@ import {
   CarrierShipmentStatus,
   OutboundOrderStatus,
   Prisma,
+  ProductUom,
   ShippingMethod,
   WarehouseTaskStatus,
   WarehouseTaskType,
@@ -1028,6 +1029,11 @@ export class OutboundService {
       this.companyAccess.validateResourceOwnership(user, order);
       return order;
     });
+  }
+
+  /** Whole units for pieces, boxes and the like (shared with the edit window). */
+  assertLineQuantity(uom: ProductUom, quantity: number): void {
+    assertDiscreteUomPositiveIntegerQuantity(uom, quantity, 'Quantity');
   }
 
   async updatePlan(user: AuthPrincipal, id: string, dto: UpdateOutboundPlanDto) {

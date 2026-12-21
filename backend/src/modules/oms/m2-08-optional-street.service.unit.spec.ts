@@ -120,6 +120,7 @@ describe('M2-08 optional street — saving orders', () => {
       $transaction: jest.fn().mockImplementation(async (callback: any) =>
         callback({
           $executeRaw: jest.fn().mockResolvedValue(0),
+          $queryRaw: jest.fn().mockResolvedValue([]),
           omsOrder: {
             findUnique: jest.fn().mockImplementation(() => Promise.resolve(existing)),
             findFirst: jest.fn().mockResolvedValue(null),
@@ -147,7 +148,7 @@ describe('M2-08 optional street — saving orders', () => {
       outbound: { findById: jest.fn().mockResolvedValue({ id: 'out-1', companyId: 'co-1', destinationAddress: 'دمشق' }) },
       billingAccess: { assertOperationalBilling: jest.fn().mockResolvedValue(undefined) },
       allocation: {},
-      audit: { logBestEffort: jest.fn().mockResolvedValue(undefined), fromPrincipal: jest.fn((_u: unknown, e: unknown) => e) },
+      audit: { logTx: jest.fn().mockResolvedValue(undefined), logBestEffort: jest.fn().mockResolvedValue(undefined), fromPrincipal: jest.fn((_u: unknown, e: unknown) => e) },
       events: { record: jest.fn().mockResolvedValue(undefined) },
       sync: {},
       realtime: {},

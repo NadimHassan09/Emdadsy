@@ -457,7 +457,8 @@ export class TaskInventoryEffectsService {
       // Record the dock→bin movement in the inventory ledger so location-level
       // history can be fully reconstructed (product totals already reconcile via
       // inbound_receive; this leg fills the missing putaway hop).
-      const idemKey = `bm:putaway:${inboundOrderId}:${src.productId}:line:${l.inbound_order_line_id}:task:${taskId}`;
+      // The bin is part of the key: a line split over two bins writes one row per bin.
+      const idemKey = `bm:putaway:${inboundOrderId}:${src.productId}:line:${l.inbound_order_line_id}:task:${taskId}:to:${l.destination_location_id}:lot:${lotId ?? 'null'}`;
       await this.ledgerDedup.appendIfAbsent(tx, idemKey, {
         companyId,
         productId: src.productId,

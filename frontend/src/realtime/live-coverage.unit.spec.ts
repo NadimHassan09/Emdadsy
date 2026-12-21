@@ -19,6 +19,9 @@ const NOT_LIVE: Record<string, string> = {
   'shipping-bulk-preview': 'one-off preview inside the bulk shipping window',
   'shipping-bulk-job': 'polls its own job until it finishes',
   'oms-line-stock-preview': 'live preview while typing an order form',
+  'oms-order-edit': 'D-151 open edit window: a refresh would wipe what is typed; a stale save is refused',
+  'inbound-order-edit': 'D-151 open edit window (same)',
+  'outbound-order-edit': 'D-151 open edit window (same)',
   integrations: 'Google Drive connection settings; changed only on that page',
 };
 

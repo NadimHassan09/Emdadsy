@@ -11,6 +11,9 @@ import { OrderDocumentsCard } from '../documents/OrderDocumentsCard';
 import { OrderStatusPill } from './OrderStatusPill';
 import { useToast } from '../ToastProvider';
 import { QK } from '../../constants/query-keys';
+import { InboundOrderEditWindow } from './WarehouseOrderEditWindow';
+import { useAuth } from '../../auth/AuthContext';
+import { isReadOnlyRole } from '../../lib/rbac';
 import { useResolvedLocations } from '../../hooks/useResolvedLocations';
 import {
   inboundAdminPlanIsComplete,
@@ -87,6 +90,10 @@ export function AdminInboundOrderSummary({ order }: Props) {
   const isPlannable = isWaitingApproval;
   const plan = order.executionPlan;
   const [printedAt, setPrintedAt] = useState<string | null>(null);
+  // D-151: staff edit the order in any status, always in the same window.
+  const { user } = useAuth();
+  const canEdit = !isReadOnlyRole(user?.role);
+  const [editing, setEditing] = useState(false);
 
   const planReady = useMemo(
     () => inboundAdminPlanIsComplete(plan, order.lines),
@@ -232,6 +239,7 @@ export function AdminInboundOrderSummary({ order }: Props) {
 
   return (
     <Page>
+      <InboundOrderEditWindow orderId={editing ? order.id : null} onClose={() => setEditing(false)} />
       <Link to="/orders/inbound" className="ed-back">
         <Icon name="chevron-left" />{tr('All inbound orders', 'جميع طلبات الوارد')}</Link>
 
@@ -249,11 +257,10 @@ export function AdminInboundOrderSummary({ order }: Props) {
         }
         actions={
           <>
-            {isPlannable || (isAdminMode && adminStageAction === 'complete_putaway') ? (
-              <Link to={`/orders/inbound/${order.id}/edit`} className="ed-btn">
-                <Icon name="pencil" />
-                {isPlannable ? (planReady ? tr('Edit plan', 'تعديل الخطة') : tr('Complete plan', 'إكمال الخطة')) : tr('Change putaway locations', 'تغيير مواقع التخزين')}
-              </Link>
+            {canEdit ? (
+              <Button type="button" icon="pencil" onClick={() => setEditing(true)} data-testid="order-edit">
+                {isPlannable && !planReady ? tr('Complete plan', 'إكمال الخطة') : tr('Edit', 'تعديل')}
+              </Button>
             ) : null}
             <Button
               type="button"

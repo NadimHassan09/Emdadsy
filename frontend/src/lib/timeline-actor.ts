@@ -11,6 +11,11 @@ const PROVIDER_NAME: Record<string, string> = {
   DELIVERY_JOUD: 'Delivery Joud',
 };
 
+/** The carrier's name as people know it ("SILA_SY" -> "Sila"). */
+export function carrierDisplayName(code: string | null | undefined): string | null {
+  return code ? (PROVIDER_NAME[code] ?? code) : null;
+}
+
 /** Carrier-family events that a staff member does (the saved person is right). */
 const STAFF_CARRIER_EVENTS = new Set(['carrier.updates_enabled', 'carrier.event_reviewed']);
 

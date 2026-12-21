@@ -30,6 +30,8 @@ import { ListInboundQueryDto } from './dto/list-inbound-query.dto';
 import { ReceiveLineDto } from './dto/receive-line.dto';
 import { UpdateInboundPlanDto } from './dto/update-inbound-plan.dto';
 import { InboundOrdersCsvService } from './inbound-orders-csv.service';
+import { EditInboundOrderDto } from './dto/edit-inbound-order.dto';
+import { InboundOrderEditService } from './inbound-order-edit.service';
 import { InboundService } from './inbound.service';
 import { sendImportTemplateResponse } from '../client-portal/order-import/import-template-xlsx';
 import { InboundClientImportService } from '../client-portal/order-import/inbound-client-import.service';
@@ -38,6 +40,7 @@ import { InboundClientImportService } from '../client-portal/order-import/inboun
 export class InboundController {
   constructor(
     private readonly inbound: InboundService,
+    private readonly orderEdit: InboundOrderEditService,
     private readonly csv: InboundOrdersCsvService,
     private readonly clientImport: InboundClientImportService,
   ) {}
@@ -172,6 +175,22 @@ export class InboundController {
   @Get(':id')
   findOne(@CurrentUser() user: AuthPrincipal, @Param('id', ParseUuidLoosePipe) id: string) {
     return this.inbound.findById(id, user);
+  }
+
+  /** D-151: what the edit window needs besides the order itself. */
+  @Get(':id/edit-context')
+  editContext(@CurrentUser() user: AuthPrincipal, @Param('id', ParseUuidLoosePipe) id: string) {
+    return this.orderEdit.editContext(user, id);
+  }
+
+  /** D-151: staff edit the order in any status. */
+  @Patch(':id')
+  edit(
+    @CurrentUser() user: AuthPrincipal,
+    @Param('id', ParseUuidLoosePipe) id: string,
+    @Body() body: EditInboundOrderDto,
+  ) {
+    return this.orderEdit.edit(user, id, body);
   }
 
   @Patch(':id/plan')
