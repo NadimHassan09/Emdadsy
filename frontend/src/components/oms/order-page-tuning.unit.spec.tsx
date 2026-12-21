@@ -142,8 +142,8 @@ describe('Owner 2026-12-12 OMS orders list: COD, carrier fee and EMDAD shipping 
     expect(src).toMatch(/key: 'cod'/);
     expect(src).not.toMatch(/key: 'carrierFee'/);
     expect(src).not.toMatch(/key: 'shippingFee',\s*label: t\('EMDAD shipping fee'/);
-    // The row menu still lets staff set the shipping fee.
-    expect(src).toContain("label: t('Specify shipping fee', 'تحديد رسوم الشحن')");
+    // The row menu's Edit window has the shipping fee as a field (D-151).
+    expect(src).toContain('<OmsOrderEditWindow');
     expect(src).not.toContain('oms-carrier-fee');
     for (const label of ['Carrier fee', 'EMDAD shipping fee', 'رسوم شركة الشحن', 'رسوم شحن إمداد']) expect(src).not.toContain(label);
     expect(src).not.toContain('row.total ?');

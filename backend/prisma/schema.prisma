@@ -829,6 +829,7 @@ model Company {
   billingPlanFeeRules       BillingPlanFeeRule[]
   settlements               Settlement[]
   settlementLines           SettlementLine[]
+  orderEditCorrections OrderEditCorrection[]
   settlementEvents          SettlementEvent[]
   orderFeeSnapshots         OrderFeeSnapshot[]
   financialTransactions     FinancialTransaction[]
@@ -2472,16 +2473,48 @@ model SettlementLine {
   removedAt         DateTime?          @map("removed_at") @db.Timestamptz(6)
   removedBy         String?            @map("removed_by") @db.Uuid
   removeReason      String?            @map("remove_reason")
+  /// D-151: the order whose edit after settlement this line carries, which amount, and how much of it.
+  correctionSourceId String?           @map("correction_source_id") @db.Uuid
+  correctionKind     String?           @map("correction_kind") @db.VarChar(24)
+  correctionAmount   Decimal?          @map("correction_amount") @db.Decimal(14, 2)
 
   settlement   Settlement       @relation(fields: [settlementId], references: [id], onDelete: Restrict)
   company      Company          @relation(fields: [companyId], references: [id], onDelete: Restrict)
   codRecord    CodRecord?       @relation(fields: [codRecordId], references: [id], onDelete: Restrict)
   correctsLine SettlementLine?  @relation("SettlementLineCorrection", fields: [correctsLineId], references: [id], onDelete: Restrict)
   corrections  SettlementLine[] @relation("SettlementLineCorrection")
+  orderEdits   OrderEditCorrection[]
 
   @@index([settlementId], map: "idx_settlement_lines_settlement")
   @@index([companyId], map: "idx_settlement_lines_company")
   @@map("settlement_lines")
+}
+
+/// D-151: a money difference of an order edited after it was paid in a Settled settlement. Never changed;
+/// the client's next settlement picks up what is still waiting.
+model OrderEditCorrection {
+  id             String   @id @default(uuid()) @db.Uuid
+  companyId      String   @map("company_id") @db.Uuid
+  sourceType     String   @map("source_type") @db.VarChar(32)
+  sourceId       String   @map("source_id") @db.Uuid
+  orderNumber    String   @map("order_number") @db.VarChar(64)
+  /// cod | cod_fee | shipping_fee
+  kind           String   @db.VarChar(24)
+  oldValue       Decimal  @map("old_value") @db.Decimal(14, 2)
+  newValue       Decimal  @map("new_value") @db.Decimal(14, 2)
+  /// Client view: + = Emdad owes the client, - = the client owes Emdad.
+  difference     Decimal  @db.Decimal(14, 2)
+  correctsLineId String?  @map("corrects_line_id") @db.Uuid
+  reason         String
+  createdBy      String   @map("created_by") @db.Uuid
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  company      Company         @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  correctsLine SettlementLine? @relation(fields: [correctsLineId], references: [id], onDelete: Restrict)
+
+  @@index([companyId], map: "idx_order_edit_corrections_company")
+  @@index([sourceId, kind], map: "idx_order_edit_corrections_source")
+  @@map("order_edit_corrections")
 }
 
 /// FIN-0102: the history of a settlement; the client sees it once the settlement is Issued.

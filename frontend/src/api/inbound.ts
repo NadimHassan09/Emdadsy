@@ -103,6 +103,15 @@ export type InboundImportExecuteResult = {
   errors: InboundImportRowError[];
 };
 
+/** D-151: what the edit window needs besides the order. */
+export interface InboundEditContext {
+  orderId: string;
+  editVersion: string;
+  planEditable: boolean;
+  putawayEditable: boolean;
+  received: boolean;
+}
+
 export const InboundApi = {
   async list(params: {
     warehouseId?: string;
@@ -200,6 +209,26 @@ export const InboundApi = {
   async create(input: CreateInboundOrderInput): Promise<InboundOrder> {
     const headers = input.companyId ? { 'X-Company-Id': input.companyId } : undefined;
     const { data } = await api.post<InboundOrder>('/inbound-orders', input, { headers });
+    return data;
+  },
+  async editContext(id: string): Promise<InboundEditContext> {
+    const { data } = await api.get<InboundEditContext>(`/inbound-orders/${id}/edit-context`);
+    return data;
+  },
+  /** D-151: staff edit the order in any status; stock follows by the difference. */
+  async edit(
+    id: string,
+    body: {
+      expectedArrivalDate?: string;
+      notes?: string;
+      lines?: Array<{ productId: string; quantity: number }>;
+      executionMode?: OrderExecutionMode;
+      executionPlan?: InboundExecutionPlan;
+      editVersion?: string;
+      editNote?: string;
+    },
+  ): Promise<InboundOrder> {
+    const { data } = await api.patch<InboundOrder>(`/inbound-orders/${id}`, body);
     return data;
   },
   async updatePlan(

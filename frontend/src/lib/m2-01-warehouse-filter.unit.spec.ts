@@ -212,6 +212,9 @@ describe('M2-01 D — no regressions elsewhere', () => {
     walk(srcDir);
     expect(files.sort()).toEqual(
       [
+        // D-151: the creation pages' forms moved here (shared with the edit windows).
+        'components/orders/InboundOrderForm.tsx',
+        'components/orders/OutboundOrderForm.tsx',
         'components/reports/ReportWorkspace.tsx',
         'components/users/WorkerProfilePanel.tsx',
         'hooks/useDefaultWarehouse.ts',
@@ -231,8 +234,6 @@ describe('M2-01 D — no regressions elsewhere', () => {
         'pages/cycle-count/CycleCountListPage.tsx',
         'pages/cycle-count/CycleCountMyTasksPage.tsx',
         'pages/oms/OmsReturnPlanEditPage.tsx',
-        'pages/orders/InboundCreatePage.tsx',
-        'pages/orders/OutboundCreatePage.tsx',
         'pages/reports/ReportsLayout.tsx',
         'pages/returns/ReturnsListPage.tsx',
         'workflow/WorkflowUxContext.tsx',

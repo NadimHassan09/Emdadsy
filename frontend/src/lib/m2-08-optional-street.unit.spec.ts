@@ -14,8 +14,8 @@ import { singleShippingCanSave } from './oms-single-shipping';
 const read = (p: string) => readFileSync(fileURLToPath(new URL(p, import.meta.url)), 'utf8');
 
 const ADMIN_STREET_SCREENS = {
-  'create page': '../pages/OmsOrderCreatePage.tsx',
-  'order form': '../components/oms/OmsOrderFormModal.tsx',
+  // The creation page and the edit window share this form (D-151).
+  'create page and edit window': '../components/oms/OmsOrderFormFields.tsx',
   'shipping details form': '../components/shipping/CarrierShippingDetailsForm.tsx',
   'import window': '../components/oms/OmsOrdersImportModal.tsx',
 };
@@ -73,7 +73,7 @@ describe('M2-08 admin screen texts (D1, D4, D5)', () => {
     expect(src).not.toMatch(/Street \/ Detailed Address is required/i);
   });
 
-  it.each(Object.entries(ADMIN_STREET_SCREENS).slice(0, 3))('D5: %s marks the street as optional', (_n, file) => {
+  it.each(Object.entries(ADMIN_STREET_SCREENS).slice(0, 2))('D5: %s marks the street as optional', (_n, file) => {
     const src = read(file);
     expect(src).not.toMatch(/label="Street \/ Detailed Address \*"/);
     expect(src).toMatch(/Street \/ Detailed Address \(optional\)/);

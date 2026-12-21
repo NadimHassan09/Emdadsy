@@ -37,6 +37,7 @@ import { AmountEditInput, itemAmountsWithOverrides, lineAfterAmountEdit, planAmo
 import { buildClientCopy } from './settlement-client-copy';
 import { buildStatement } from './settlement-statement';
 import { loadLineDetails } from './settlement-line-details';
+import { syncOrderEditCorrections } from './order-edit-money';
 import { buildDashboard, notifyClient } from './settlement-dashboard';
 import type { TabularExportFormat } from '../../common/utils/tabular-export.util';
 
@@ -305,6 +306,8 @@ export class SettlementsService {
         const noRule = this.source.listLeftOut ? await this.source.listLeftOut(dto.companyId, eligibilityPeriod(s)) : [];
         built = { added: added.length, skippedWithoutPrice: pick.skipped.length, skippedNoRule: noRule.length };
       }
+      // D-151: differences of orders edited after they were settled go on the client's next settlement.
+      await syncOrderEditCorrections(tx, user, s);
       const detail = await this.detail(tx, user, s.id);
       return built ? { ...detail, built } : detail;
     }).catch((err) => {
@@ -517,6 +520,7 @@ export class SettlementsService {
   async refresh(user: AuthPrincipal, id: string) {
     return this.mutate(user, id, async (tx, s) => {
       await this.reviewSources(tx, s, user);
+      if (s.status === 'draft') await syncOrderEditCorrections(tx, user, s);
     });
   }
 

@@ -16,8 +16,8 @@ import { Button } from '../Button';
 import { useToast } from '../ToastProvider';
 import { OutboundApi, type OutboundOrder } from '../../api/outbound';
 import { ShippingApi, type ShippingProviderAdminView, type ShippingRateQuote } from '../../api/shipping';
-import { OmsApi, type OmsOrderDetail, type OmsOrderListItem } from '../../api/oms';
-import { OmsOrderFormModal } from './OmsOrderFormModal';
+import { type OmsOrderDetail, type OmsOrderListItem } from '../../api/oms';
+import { OmsOrderEditWindow } from './OmsOrderEditWindow';
 import {
   buildCarrierShippingFormFromOrder,
   carrierFormToSavePayload,
@@ -239,8 +239,7 @@ export function OmsBulkShippingDetailsModal({
   // Owner 2026-12-11: removed rows, simpler filters, full order edit from a row.
   const removedRef = useRef<Set<string>>(new Set());
   const [showMoreFilters, setShowMoreFilters] = useState(false);
-  const [editOrder, setEditOrder] = useState<OmsOrderDetail | null>(null);
-  const [editLoadingId, setEditLoadingId] = useState<string | null>(null);
+  const [editOrderId, setEditOrderId] = useState<string | null>(null);
   const closeWindow = () => {
     const removed = [...removedRef.current];
     removedRef.current.clear();
@@ -774,21 +773,21 @@ export function OmsBulkShippingDetailsModal({
     setRows((prev) => prev.filter((r) => r.orderId !== orderId));
   };
 
-  const openEditOrder = async (orderId: string) => {
-    setEditLoadingId(orderId);
-    try {
-      setEditOrder(await OmsApi.getOrder(orderId));
-    } catch (err: unknown) {
-      toast.error(err instanceof Error ? err.message : isArabic ? 'تعذر تحميل الطلب' : 'Could not load the order');
-    } finally {
-      setEditLoadingId(null);
-    }
-  };
-
   /** After a full edit: show the new contact/total, reload the order details; rates must be fetched again. */
   const handleOrderEdited = (order: OmsOrderDetail) => {
     const target = rows.find((r) => r.orderId === order.id);
     if (!target) return;
+    if (target.status === 'success') {
+      // Already sent to the carrier: only the shown details change, the result stays.
+      setRows((prev) =>
+        prev.map((r) =>
+          r.orderId === order.id
+            ? { ...r, customerName: order.recipientName ?? r.customerName, customerPhone: order.recipientPhone ?? r.customerPhone, city: order.city ?? r.city }
+            : r,
+        ),
+      );
+      return;
+    }
     const keepChoice = isLockedAssignmentState(target.assignmentState) || isManualRow(target);
     const next: BulkShippingRow = {
       ...target,
@@ -1686,6 +1685,7 @@ export function OmsBulkShippingDetailsModal({
       onClose={closeWindow}
       title={isArabic ? `شحن الطلبات المحددة (${rows.length})` : `Bulk Shipping (${rows.length})`}
       widthClass="max-w-7xl"
+      dismissOnEscape={!editOrderId}
     >
       <div className="flex flex-col gap-4 p-6" dir={isArabic ? 'rtl' : 'ltr'}>
         {/* Owner 2026-12-11: the important filters stay in view; the rest are behind "More filters". */}
@@ -1984,11 +1984,11 @@ export function OmsBulkShippingDetailsModal({
                             type="button"
                             data-testid="bulk-ship-edit-order"
                             title={isArabic ? 'تعديل الطلب' : 'Edit order'}
-                            disabled={isSending || isSuccess || editLoadingId === row.orderId}
-                            onClick={() => void openEditOrder(row.orderId)}
+                            disabled={isSending}
+                            onClick={() => setEditOrderId(row.orderId)}
                             className="inline-flex items-center gap-1 rounded border border-border-subtle bg-surface-card px-2 py-0.5 text-[11px] font-medium text-brand-600 hover:bg-surface-sunken disabled:opacity-50"
                           >
-                            <i className={`fa-solid ${editLoadingId === row.orderId ? 'fa-spinner fa-spin' : 'fa-pen'} text-[9px]`} />
+                            <i className="fa-solid fa-pen text-[9px]" />
                             <span>{isArabic ? 'تعديل' : 'Edit'}</span>
                           </button>
                           <button
@@ -2464,13 +2464,7 @@ export function OmsBulkShippingDetailsModal({
           isArabic={isArabic}
         />
       )}
-      <OmsOrderFormModal
-        open={Boolean(editOrder)}
-        mode="edit"
-        initial={editOrder}
-        onClose={() => setEditOrder(null)}
-        onSaved={handleOrderEdited}
-      />
+      <OmsOrderEditWindow orderId={editOrderId} onClose={() => setEditOrderId(null)} onSaved={handleOrderEdited} />
     </Modal>
     </>
   );

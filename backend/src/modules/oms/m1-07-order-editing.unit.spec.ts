@@ -8,6 +8,12 @@ jest.mock('../finance/missing-values/missing-values.service', () => ({
   ...jest.requireActual('../finance/missing-values/missing-values.service'),
   resolveOpenMissingValue: jest.fn().mockResolvedValue(undefined),
 }));
+// D-151: the money side has its own specs and the d151 database suite.
+jest.mock('../settlements/order-edit-money', () => ({
+  applyOrderEditMoney: jest.fn().mockResolvedValue({ state: 'none', settlementNumber: null, nextSettlementAmount: null, draftNumber: null }),
+  lockSettlementOfOrder: jest.fn().mockResolvedValue(undefined),
+  orderMoneyState: jest.fn(),
+}));
 import { recordFinanceAudit } from '../../common/finance/finance-audit';
 
 import { AuthPrincipal } from '../../common/auth/current-user.types';
@@ -20,16 +26,14 @@ import {
   MSG_CARRIER_AFTER_HANDOVER,
   MSG_LINES_COD_FIXED,
   MSG_LINES_LEFT_WAREHOUSE,
-  MSG_LINES_CARRIER_SHIPMENT,
-  MSG_LINES_PICKING_IN_PROGRESS,
   MSG_LINES_PICKING_STARTED,
-  MSG_COD_CARRIER_SHIPMENT,
   carrierChangeDecision,
-  codAmountEditBlock,
   changedOrderFieldNames,
   lineEditBlock,
+  staffLineStage,
   resolveCodAmountAfterEdit,
 } from './oms-order-edit-rules';
+import { applyOrderEditMoney } from '../settlements/order-edit-money';
 import { OmsOrdersService, isEditedByClient } from './oms-orders.service';
 
 /**
@@ -150,7 +154,10 @@ describe('M1-07 order editing and carrier change', () => {
     };
     const tx = {
       $executeRaw: jest.fn().mockResolvedValue(0),
+      $queryRaw: jest.fn().mockResolvedValue([]),
+      omsReturnLine: { groupBy: jest.fn().mockResolvedValue([]) },
       omsOrder: {
+        findUniqueOrThrow: jest.fn().mockImplementation(() => Promise.resolve(existing)),
         updateMany: jest.fn().mockResolvedValue({ count: 1 }),
         findUnique: jest.fn().mockImplementation(({ select }: any) =>
           Promise.resolve(
@@ -223,8 +230,17 @@ describe('M1-07 order editing and carrier change', () => {
       },
       shippingFees: { syncClientRate: jest.fn().mockResolvedValue({ applied: false, reason: 'already_applied' }) },
       emitOms: jest.fn(),
+      audit: { logTx: jest.fn().mockResolvedValue(undefined), fromPrincipal: jest.fn((_u: unknown, i: unknown) => i) },
+      cod: { generateForDeliveredOrder: jest.fn() },
       logger: { log: jest.fn(), warn: jest.fn(), error: jest.fn() },
       pickedEdit: {
+        syncWaitingPickTasks: jest.fn().mockResolvedValue(undefined),
+        hasTakenStock: jest.fn().mockResolvedValue(true),
+        writeOutboundLines: jest.fn().mockImplementation(async () => void calls.push('lines-only')),
+        applySentInTx: jest.fn().mockImplementation(async () => {
+          calls.push('sent-edit');
+          return { changed: true, instructions: [] };
+        }),
         applyInTx: jest.fn().mockImplementation(async () => {
           calls.push('picked-edit');
           return {
@@ -290,20 +306,18 @@ describe('M1-07 order editing and carrier change', () => {
   describe('U3 admin product and quantity edit', () => {
     const newLines = [{ productId: 'prod-1', requestedQuantity: 3 }];
 
-    // Owner 2026-12-11: staff may change products after picking (until the shipment is sent), but not
-    // while a pick is in progress. The client rule (MSG_LINES_PICKING_STARTED) is unchanged.
-    it('M1-07 U3 refused while picking is in progress, with the exact message and nothing written', async () => {
+    // D-151 (owner 2026-12-20): staff may change products in any status. The client rule
+    // (MSG_LINES_PICKING_STARTED) is unchanged.
+    it('(D-151) staff may change products while the pick runs; the reservation moves', async () => {
       const existing = makeExisting({
+        status: OmsOrderStatus.picking,
         outboundOrder: { id: 'out-1', status: 'picking', pickingStartedAt: new Date(), shippedAt: null, carrierShipments: [] },
       });
-      const { service, prisma, allocation } = build(existing);
-      await expect(service.update('oms-1', admin, { lines: newLines })).rejects.toMatchObject({
-        status: 409,
-        response: { message: MSG_LINES_PICKING_IN_PROGRESS },
-      });
-      expect(MSG_LINES_PICKING_STARTED).toBe('Products and quantities can no longer be changed: picking has started.');
-      expect(prisma.$transaction).not.toHaveBeenCalled();
+      const { service, allocation, calls } = build(existing);
+      await service.update('oms-1', admin, { lines: newLines });
+      expect(calls).toEqual(['picked-edit']);
       expect(allocation.releaseAllocation).not.toHaveBeenCalled();
+      expect(MSG_LINES_PICKING_STARTED).toBe('Products and quantities can no longer be changed: picking has started.');
     });
 
     it('owner 2026-12-11: an admin may change products of a picked order; the reservation moves, staff get instructions', async () => {
@@ -318,20 +332,19 @@ describe('M1-07 order editing and carrier change', () => {
       expect(out.stockInstructions).toEqual([expect.objectContaining({ action: 'take', location: 'A-01' })]);
     });
 
-    it('owner 2026-12-11: no product change on a picked order once a carrier shipment was sent', async () => {
+    it('(D-151) a sent carrier shipment no longer blocks a product change; nothing is sent to the carrier', async () => {
       const existing = makeExisting({
         status: OmsOrderStatus.ready_to_ship,
-        outboundOrder: { id: 'out-1', status: 'ready_to_ship', pickingStartedAt: new Date(), shippedAt: null, carrierShipments: [] },
+        outboundOrder: {
+          id: 'out-1', status: 'ready_to_ship', pickingStartedAt: new Date(), shippedAt: null,
+          carrierShipments: [{ id: 'cs-1', status: 'created', supersededAt: null, trackingNumber: 'T1', externalAwb: 'AWB1', providerCode: 'sila' }],
+        },
       });
-      const { service, prisma, calls } = build(existing);
-      prisma.carrierShipment.findMany.mockResolvedValue([
-        { status: 'created', supersededAt: null, trackingNumber: 'T1', externalAwb: 'AWB1', providerCode: 'sila' },
-      ]);
-      await expect(service.update('oms-1', admin, { lines: newLines })).rejects.toMatchObject({
-        status: 409,
-        response: { message: MSG_LINES_CARRIER_SHIPMENT },
-      });
-      expect(calls).toEqual([]);
+      const { service, calls } = build(existing);
+      await service.update('oms-1', admin, { lines: newLines });
+      expect(calls).toEqual(['picked-edit']);
+      expect(service.shipping.assertLiveCarrierSelection).not.toHaveBeenCalled();
+      expect(service.shippingTracking.cancelCarrierShipmentForOrder).not.toHaveBeenCalled();
     });
 
     it('owner 2026-12-11: a client still may not change products after picking started', async () => {
@@ -344,36 +357,48 @@ describe('M1-07 order editing and carrier change', () => {
       expect(calls).toEqual([]);
     });
 
-    it('M1-07 U3 refused after the order left the warehouse, with the exact message', async () => {
+    it('(D-151) after the order left the warehouse staff may change products; a client may not', async () => {
       const existing = makeExisting({
         status: OmsOrderStatus.out_for_delivery,
         outboundOrder: { id: 'out-1', status: 'shipped', pickingStartedAt: new Date(), shippedAt: new Date(), carrierShipments: [] },
       });
-      const { service, prisma } = build(existing);
-      await expect(service.update('oms-1', admin, { lines: newLines })).rejects.toMatchObject({
+      const staffRun = build(existing);
+      await staffRun.service.update('oms-1', admin, { lines: newLines });
+      expect(staffRun.calls).toEqual(['sent-edit']);
+      const clientRun = build(existing);
+      await expect(clientRun.service.update('oms-1', client, { lines: newLines }, { clientEdit: true })).rejects.toMatchObject({
         status: 409,
         response: { message: MSG_LINES_LEFT_WAREHOUSE },
       });
       expect(MSG_LINES_LEFT_WAREHOUSE).toBe(
         'Products and quantities can no longer be changed: the order left the warehouse. Use the audited COD correction.',
       );
-      expect(prisma.$transaction).not.toHaveBeenCalled();
+      expect(clientRun.prisma.$transaction).not.toHaveBeenCalled();
     });
 
-    it('M1-07 U3 refused when a COD record already exists', async () => {
+    it('(D-151) a COD record refuses a client product edit only', async () => {
       const { service } = build(makeExisting(), { codRecord: true });
-      await expect(service.update('oms-1', admin, { lines: newLines })).rejects.toMatchObject({
+      await expect(service.update('oms-1', client, { lines: newLines }, { clientEdit: true })).rejects.toMatchObject({
         response: { message: MSG_LINES_COD_FIXED },
       });
+      await service.update('oms-1', admin, { lines: newLines });
+      expect(applyOrderEditMoney).toHaveBeenCalledWith(
+        expect.anything(),
+        admin,
+        expect.objectContaining({ cod: { before: new Prisma.Decimal(1000), after: new Prisma.Decimal(1500) } }),
+      );
     });
 
-    it('M1-07 U3 the address of an order that left the warehouse is refused too (details rule, 409)', async () => {
+    it('(D-151) the details of an order that left the warehouse: staff yes, client no', async () => {
       const existing = makeExisting({
         status: OmsOrderStatus.out_for_delivery,
         outboundOrder: { id: 'out-1', status: 'out_for_delivery', pickingStartedAt: new Date(), shippedAt: new Date(), carrierShipments: [] },
       });
-      const { service } = build(existing);
-      await expect(service.update('oms-1', admin, { notes: 'x' })).rejects.toMatchObject({ status: 409 });
+      const { service, txUpdate } = build(existing);
+      await service.update('oms-1', admin, { notes: 'x' });
+      expect(txUpdate.mock.calls[0][0].data.notes).toBe('x');
+      expect(service.shippingFees.syncClientRate).not.toHaveBeenCalled();
+      await expect(service.update('oms-1', client, { notes: 'y' }, { clientEdit: true })).rejects.toMatchObject({ status: 409 });
     });
 
     it('M1-07 U3 a patch that only sets the shipping fee (the existing "Specify shipping fee" path) is not a details edit', async () => {
@@ -504,9 +529,11 @@ describe('M1-07 order editing and carrier change', () => {
       expect(r.amount).toBeUndefined();
     });
 
-    it('M1-07 U4 a COD amount cannot be typed once a COD record exists', async () => {
-      const { service } = build(makeExisting(), { codRecord: true });
-      await expect(service.update('oms-1', admin, { codAmount: 5 })).rejects.toMatchObject({ status: 409 });
+    it('(D-151) staff may type the COD, also 0, once a COD record exists', async () => {
+      const { service, txUpdate } = build(makeExisting(), { codRecord: true });
+      await service.update('oms-1', admin, { codAmount: 0 });
+      expect(txUpdate.mock.calls[0][0].data.codAmount.toString()).toBe('0');
+      expect(txUpdate.mock.calls[0][0].data.codAmountManual).toBe(true);
     });
   });
 
@@ -520,13 +547,20 @@ describe('M1-07 order editing and carrier change', () => {
       lastTrackingStatus: null,
       originalCarrierStatus: null,
     });
-    it('M1-07 D-133 (a) staff type the COD by hand only before the carrier shipment exists', () => {
-      const facts = { omsStatus: 'confirmed', outboundStatus: 'allocated' };
-      expect(codAmountEditBlock(facts)).toBeNull();
-      expect(codAmountEditBlock({ ...facts, hasCarrierShipment: true })).toMatchObject({
-        code: 'carrier_shipment',
-        message: MSG_COD_CARRIER_SHIPMENT,
-      });
+    it('(D-151) the stock stage of a staff product edit, in every status', () => {
+      const st = (omsStatus: string, outboundStatus: string | null, more = {}) =>
+        staffLineStage({ omsStatus, outboundStatus, hasOutbound: outboundStatus != null, ...more });
+      expect(st('waiting_for_confirmation', null)).toBe('lines_only');
+      expect(st('cancelled', 'cancelled')).toBe('lines_only');
+      expect(st('rejected', null)).toBe('lines_only');
+      expect(st('processing', 'allocated')).toBe('before_picking');
+      expect(st('picking', 'picking')).toBe('reserved');
+      expect(st('ready_to_ship', 'ready_to_ship')).toBe('reserved');
+      for (const s of ['shipped', 'out_for_delivery', 'delivered']) expect(st(s, s)).toBe('sent');
+      // Back in preparation after a dispatch that was undone: reserved stock again.
+      const shippedAt = new Date();
+      expect(st('ready_to_ship', 'ready_to_ship', { shippedAt, hasTakenStock: false })).toBe('reserved');
+      expect(st('ready_to_ship', 'ready_to_ship', { shippedAt, hasTakenStock: true })).toBe('sent');
     });
 
     it('M1-07 D-133 (b) a carrier change never uses force release: force is refused and the cancel is asked without it', async () => {
@@ -545,7 +579,7 @@ describe('M1-07 order editing and carrier change', () => {
       );
     });
 
-    it('M1-07 D-133 (c) D-004 kept: no product or quantity edit after the order left the warehouse', () => {
+    it('M1-07 D-133 (c) D-004 kept for clients (D-151): no product or quantity edit after the order left the warehouse', () => {
       expect(
         lineEditBlock({ omsStatus: 'out_for_delivery', outboundStatus: 'shipped', shippedAt: new Date() }),
       ).toMatchObject({ code: 'left_warehouse', message: MSG_LINES_LEFT_WAREHOUSE });
@@ -653,10 +687,10 @@ describe('M1-07 order editing and carrier change', () => {
       expect(tx.outboundOrder.update.mock.calls[0][0].data.recipientPhone).toBeDefined();
     });
 
-    it.each([OmsOrderStatus.cancelled, OmsOrderStatus.rejected])('is refused at %s', async (status) => {
+    it.each([OmsOrderStatus.cancelled, OmsOrderStatus.rejected])('(D-151) is allowed for staff at %s', async (status) => {
       const { service, txUpdate } = build(late(status, 'cancelled'));
-      await expect(service.update('oms-1', admin, { recipientName: 'Layla' })).rejects.toMatchObject({ status: 409 });
-      expect(txUpdate).not.toHaveBeenCalled();
+      await service.update('oms-1', admin, { recipientName: 'Layla' });
+      expect(txUpdate.mock.calls[0][0].data.recipientName).toBe('Layla');
     });
 
     it('a name-only edit with the outbound at ready_to_ship passes the shipping lock', async () => {
@@ -678,14 +712,11 @@ describe('M1-07 order editing and carrier change', () => {
       expect(txUpdate).not.toHaveBeenCalled();
     });
 
-    it('a product, quantity or price edit after the warehouse is still refused', async () => {
+    it('(D-151) the map pin and phone country never hit the carrier settings lock', async () => {
       const { service, txUpdate } = build(late(OmsOrderStatus.out_for_delivery, 'out_for_delivery'));
-      await expect(
-        service.update('oms-1', admin, { recipientName: 'Layla', lines: [{ productId: 'prod-1', requestedQuantity: 3 }] }),
-      ).rejects.toMatchObject({ response: { message: MSG_LINES_LEFT_WAREHOUSE } });
-      await expect(service.update('oms-1', admin, { recipientName: 'Layla', notes: 'other change' })).rejects.toMatchObject({ status: 409 });
-      await expect(service.update('oms-1', admin, { recipientName: 'Layla', codAmount: 5 })).rejects.toMatchObject({ status: 409 });
-      expect(txUpdate).not.toHaveBeenCalled();
+      await service.update('oms-1', admin, { recipientName: 'Layla', shippingPhoneCountry: 'SY', shippingReceiverLat: 33.5, shippingReceiverLng: 36.3 });
+      expect(txUpdate).toHaveBeenCalledTimes(1);
+      expect(service.shipping.assertLiveCarrierSelection).not.toHaveBeenCalled();
     });
 
     it('the history event names the fields only: no raw phone or name', async () => {
