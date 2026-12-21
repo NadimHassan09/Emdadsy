@@ -735,7 +735,7 @@ flowchart LR
 - Verification: Finance database suite (gate backend-db, FIN-0007).
 - Test (integration, gate backend-db, test:integration:finance): `backend/src/integration-tests/finance/finance-m5.cases.ts`: FIN-0039 a shipping fee or carrier cost edit needs a reason and writes a finance audit row
 - Test (unit, gate frontend): `frontend/src/lib/shipping-fee-rates.unit.spec.ts`: FIN-0039 a shipping fee or carrier cost change needs a reason of 3 characters or more
-- Test (e2e, gate e2e): `frontend/e2e/flows/m5-shipping-fee.spec.ts`: FIN-0039 a shipping fee change needs a reason and is recorded
+- Test (e2e, gate e2e): `frontend/e2e/flows/m5-shipping-fee.spec.ts`: FIN-0039 (D-151) a shipping fee change in the edit window is recorded with its note
 
 ### FIN-0040 COD lifecycle follows the order and is never lost
 

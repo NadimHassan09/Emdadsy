@@ -1441,7 +1441,7 @@ const TESTS = {
   'FIN-0039': [
     db5(['FIN-0039 a shipping fee or carrier cost edit needs a reason and writes a finance audit row']),
     fe(['FIN-0039 a shipping fee or carrier cost change needs a reason of 3 characters or more']),
-    flow5(['FIN-0039 a shipping fee change needs a reason and is recorded']),
+    flow5(['FIN-0039 (D-151) a shipping fee change in the edit window is recorded with its note']),
   ],
   // ---- Milestone 16 (end-to-end scenarios and parent integration tests)
   'FIN-0161': [
