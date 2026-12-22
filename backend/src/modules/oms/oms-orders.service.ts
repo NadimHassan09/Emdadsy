@@ -1915,7 +1915,11 @@ export class OmsOrdersService {
     });
   }
 
-  async getShippingMovement(id: string, user: AuthPrincipal) {
+  /**
+   * `savedOnly` (D-156): the steps we already stored, without asking the carrier (about a second or more). The
+   * client page shows them at once and the live answer replaces them.
+   */
+  async getShippingMovement(id: string, user: AuthPrincipal, opts: { savedOnly?: boolean } = {}) {
     const order = await this.resolveOrder(id, user);
     const activeShipment = order.outboundOrderId
       ? await this.prisma.carrierShipment.findFirst({
@@ -2026,6 +2030,16 @@ export class OmsOrdersService {
         isDelivered: order.status === 'delivered' || order.status === 'completed',
         events: [] as UnifiedShipmentMovementEvent[],
         message: 'لا توجد بيانات لحركة الشحنة حالياً.',
+      });
+    }
+
+    if (opts.savedOnly) {
+      return finish({
+        providerCode: providerCode || null,
+        providerName: resolvedName || order.carrier || null,
+        awb: lookupAwb,
+        isDelivered: order.status === 'delivered' || order.status === 'completed',
+        events: [] as UnifiedShipmentMovementEvent[],
       });
     }
 

@@ -308,9 +308,12 @@ export type ClientOmsShippingMovementResult = {
 /** Full carrier tracking history (not OMS milestones). Provider name omitted by API. */
 export async function fetchClientOmsShippingMovement(
   id: string,
+  /** D-156: only the steps already saved, an answer without the wait for the live check. */
+  opts: { savedOnly?: boolean } = {},
 ): Promise<ClientOmsShippingMovementResult> {
   const { data } = await apiClient.get<ClientOmsShippingMovementResult>(
     `/oms/orders/${id}/shipping-movement`,
+    opts.savedOnly ? { params: { saved: 1 } } : undefined,
   );
   return data;
 }

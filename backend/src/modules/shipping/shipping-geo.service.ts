@@ -24,11 +24,15 @@ type CacheEntry = { at: number; value: AreaBoundary | null };
 const NOMINATIM_URL = 'https://nominatim.openstreetmap.org/search';
 const CACHE_TTL_MS = 24 * 60 * 60 * 1000;
 const MIN_INTERVAL_MS = 1100;
+/** D-156: a big import file must not push its own first addresses out before it is imported. */
+const CACHE_MAX_ENTRIES = 1000;
 
 @Injectable()
 export class ShippingGeoService {
   private readonly logger = new Logger(ShippingGeoService.name);
   private readonly cache = new Map<string, CacheEntry>();
+  /** Searches on their way: a second caller waits for the same answer instead of queuing the question again. */
+  private readonly inFlight = new Map<string, Promise<AreaBoundary | null>>();
   private lastCallAt = 0;
   private chain: Promise<unknown> = Promise.resolve();
 
@@ -70,13 +74,21 @@ export class ShippingGeoService {
       return cached.value;
     }
 
-    const result = await this.enqueue(() => this.fetchNominatim(query));
-    this.cache.set(key, { at: Date.now(), value: result });
-    if (this.cache.size > 200) {
-      const first = this.cache.keys().next().value;
-      if (first) this.cache.delete(first);
-    }
-    return result;
+    const running = this.inFlight.get(key);
+    if (running) return running;
+
+    const search = this.enqueue(() => this.fetchNominatim(query))
+      .then((result) => {
+        this.cache.set(key, { at: Date.now(), value: result });
+        if (this.cache.size > CACHE_MAX_ENTRIES) {
+          const first = this.cache.keys().next().value;
+          if (first) this.cache.delete(first);
+        }
+        return result;
+      })
+      .finally(() => this.inFlight.delete(key));
+    this.inFlight.set(key, search);
+    return search;
   }
 
   private enqueue<T>(fn: () => Promise<T>): Promise<T> {

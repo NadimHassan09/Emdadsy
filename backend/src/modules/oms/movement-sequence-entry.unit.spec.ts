@@ -184,4 +184,28 @@ describe('Owner 2026-12-11 movement sequence through the service', () => {
     expect(byKey.contacted_no_answer).toMatchObject({ available: true });
     expect(byKey.returned_customer_refused).toMatchObject({ available: true });
   });
+
+  it('D-156 savedOnly: the stored steps, without asking the carrier; without it the carrier is asked', async () => {
+    const { svc } = makeOrders([]);
+    const history = jest.fn().mockResolvedValue({ providerCode: 'SILA_SY', events: [], message: 'x' });
+    Object.assign(svc, {
+      prisma: {
+        carrierShipment: {
+          findFirst: jest.fn().mockResolvedValue({ id: 'ship-1', status: 'created', externalAwb: 'A1', trackingNumber: 'A1', providerCode: 'SILA_SY', rawResultMeta: null }),
+        },
+        omsOrderEvent: { findFirst: jest.fn().mockResolvedValue(null) },
+        carrierShipmentEvent: { findMany: jest.fn().mockResolvedValue([]) },
+      },
+      shippingTracking: { withStoredOrderMovement: jest.fn(async (r: object) => ({ ...r, stored: true })), getShipmentTrackingHistory: history },
+    });
+    (svc as unknown as { resolveOrder: jest.Mock }).resolveOrder.mockResolvedValue({
+      id: 'oms-1', companyId: 'c1', status: OmsOrderStatus.out_for_delivery, outboundOrderId: 'out-1', outboundOrder: null, carrier: null, shippingProviderCode: 'SILA_SY', shippingServiceId: null,
+    });
+    const saved = (await svc.getShippingMovement('oms-1', staff, { savedOnly: true })) as Record<string, unknown>;
+    expect(saved.stored).toBe(true);
+    expect(saved.message).toBeUndefined();
+    expect(history).not.toHaveBeenCalled();
+    await svc.getShippingMovement('oms-1', staff);
+    expect(history).toHaveBeenCalledTimes(1);
+  });
 });

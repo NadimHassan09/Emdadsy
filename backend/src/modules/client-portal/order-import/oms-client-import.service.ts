@@ -7,7 +7,7 @@ import { AuthPrincipal } from '../../../common/auth/current-user.types';
 import { clientAuthPrincipal } from '../../../common/auth/client-auth-principal';
 import { calendarTodayYmdServerLocal } from '../../../common/utils/order-planning-date';
 import { CreateOmsOrderDto } from '../../oms/dto/oms-order.dto';
-import { resolveOmsDeliveryLocation } from '../../oms/oms-delivery-resolution';
+import { checkOmsDeliveryLocationLocally, resolveOmsDeliveryLocation } from '../../oms/oms-delivery-resolution';
 import { OmsOrdersService } from '../../oms/oms-orders.service';
 import { ShippingGeoService } from '../../shipping/shipping-geo.service';
 import { OMS_ORDER_LEVEL_FIELDS } from './oms-client-import.schema';
@@ -48,8 +48,14 @@ type CheckedOrder = ImportPreviewOrder & {
   duplicateRef: boolean;
 };
 
+type MapSearch = { governorate?: string; city?: string; neighborhood?: string };
+
 @Injectable()
 export class OmsClientImportService {
+  /** Map searches waiting behind the previews: one list per company, the last preview's (D-156). */
+  private readonly mapSearches = new Map<string, MapSearch[]>();
+  private searchingMap = false;
+
   constructor(
     private readonly omsOrders: OmsOrdersService,
     private readonly geo: ShippingGeoService,
@@ -89,7 +95,25 @@ export class OmsClientImportService {
     originalName?: string,
     choicesRaw?: unknown,
   ): Promise<ImportPreview> {
-    const { totalRows, orders } = await this.checkFile(user, companyIdRaw, fileBuffer, originalName, choicesRaw);
+    const { companyId, totalRows, orders } = await this.checkFile(
+      user,
+      companyIdRaw,
+      fileBuffer,
+      originalName,
+      choicesRaw,
+      true,
+    );
+    this.mapSearches.set(
+      companyId,
+      orders
+        .filter((o) => o.status === 'ready' && o.payload)
+        .map(({ payload }) => ({
+          governorate: payload!.city,
+          city: payload!.district,
+          neighborhood: payload!.addressLine1,
+        })),
+    );
+    void this.searchMapBehindPreviews();
     const shown: ImportPreviewOrder[] = orders.map(
       ({ payload: _payload, duplicateRef: _duplicateRef, ...order }) => order,
     );
@@ -200,6 +224,34 @@ export class OmsClientImportService {
     };
   }
 
+  /**
+   * D-156: the import saves the map point of each address. It is searched while the client reads the preview.
+   * These searches share one queue with every other order, so there is a single worker with one search at a time,
+   * whatever the number of previews. A new preview replaces the list of the same company; companies take turns.
+   */
+  private async searchMapBehindPreviews(): Promise<void> {
+    if (this.searchingMap) return;
+    this.searchingMap = true;
+    try {
+      while (this.mapSearches.size > 0) {
+        for (const [companyId, waiting] of [...this.mapSearches]) {
+          const search = waiting.shift();
+          if (!search) {
+            if (this.mapSearches.get(companyId) === waiting) this.mapSearches.delete(companyId);
+            continue;
+          }
+          try {
+            await this.geo.lookupBoundary(search);
+          } catch {
+            // The import asks again and decides.
+          }
+        }
+      }
+    } finally {
+      this.searchingMap = false;
+    }
+  }
+
   /** Every check on every order, collecting all problems instead of stopping at the first. */
   private async checkFile(
     user: AuthPrincipal,
@@ -207,6 +259,8 @@ export class OmsClientImportService {
     fileBuffer: Buffer,
     originalName: string | undefined,
     choicesRaw: unknown,
+    /** The preview creates nothing, so it needs no map point: our own location list answers at once (D-156). */
+    preview = false,
   ): Promise<{ companyId: string; totalRows: number; orders: CheckedOrder[] }> {
     const choices = parseImportChoices(choicesRaw);
     const companyId = this.omsOrders.resolveImportCompanyId(user, companyIdRaw);
@@ -322,10 +376,10 @@ export class OmsClientImportService {
       // M2-08: the street is optional (empty cell, number cell or short text are all fine).
       let delivery: Awaited<ReturnType<typeof resolveOmsDeliveryLocation>> | null = null;
       if (address.resolved) {
-        delivery = await resolveOmsDeliveryLocation(this.geo, {
-          ...address.resolved,
-          street: group.fields.street,
-        });
+        const place = { ...address.resolved, street: group.fields.street };
+        delivery =
+          (preview ? checkOmsDeliveryLocationLocally(place) : null) ??
+          (await resolveOmsDeliveryLocation(this.geo, place));
         if (!delivery.complete || !delivery.city || !delivery.district || !delivery.addressLine1) {
           const reasons = Object.entries(delivery.reasons);
           if (reasons.length === 0) problem('The address could not be located.', 'address');
