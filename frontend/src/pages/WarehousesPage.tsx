@@ -186,6 +186,14 @@ export function WarehousesPage() {
   if (appliedFilters.includeInactive)
     chips.push({ key: 'inactive', label: tr('Include inactive', 'تضمين غير النشطة'), value: tr('On', 'مفعّل'), onRemove: () => applyPatch({ includeInactive: false }) });
 
+  const statusFilter = (
+    <DsSelect aria-label={tr('Status', 'الحالة')} value={draftFilters.status} onChange={(e) => setDraft({ status: e.target.value as StatusFilter })}>
+      <option value="">{tr('All statuses', 'كل الحالات')}</option>
+      <option value="active">{tr('Active', 'نشط')}</option>
+      <option value="inactive">{tr('Inactive', 'غير نشط')}</option>
+    </DsSelect>
+  );
+
   return (
     <Page>
       <PageHead
@@ -209,15 +217,12 @@ export function WarehousesPage() {
           label: tr('Search', 'بحث'),
         }}
         quick={
-          <DsSelect aria-label={tr('Status', 'الحالة')} value={draftFilters.status} onChange={(e) => setDraft({ status: e.target.value as StatusFilter })}>
-            <option value="">{tr('All statuses', 'كل الحالات')}</option>
-            <option value="active">{tr('Active', 'نشط')}</option>
-            <option value="inactive">{tr('Inactive', 'غير نشط')}</option>
-          </DsSelect>
+          statusFilter
         }
         moreCount={draftFilters.includeInactive ? 1 : 0}
         onMore={() => setMoreOpen(true)}
         chips={chips}
+        chipEditors={{ status: () => statusFilter }}
         resetLabel={tr('Reset filters', 'إعادة ضبط المرشحات')}
         onResetAll={resetFilters}
         resultCount={list.isLoading ? null : filteredRows.length.toLocaleString('en-US')}

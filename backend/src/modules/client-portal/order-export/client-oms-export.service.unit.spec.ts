@@ -1,3 +1,8 @@
+import 'reflect-metadata';
+import { plainToInstance } from 'class-transformer';
+import { validateSync } from 'class-validator';
+
+import { ClientOmsOrdersExportDto } from '../oms/dto/bulk-confirm-client-oms-orders.dto';
 import { ClientOmsExportService } from './client-oms-export.service';
 import { CLIENT_OMS_EXPORT_COLUMNS } from './client-order-export.columns';
 
@@ -11,6 +16,21 @@ describe('ClientOmsExportService', () => {
     const delivered = CLIENT_OMS_EXPORT_COLUMNS.find((c) => c.id === 'delivered_at');
     expect(delivered?.labelAr).toBe('تاريخ التسليم');
     expect(delivered?.labelEn).toBe('Delivery date');
+  });
+
+  it.each(['created', 'closed', 'shipped'])('P-005: the date type "%s" of the page is accepted and used by the export', async (dateMode) => {
+    const body = { columnIds: ['order_number'], dateMode, createdFrom: '2026-12-15', createdTo: '2026-12-15' };
+    const dto = plainToInstance(ClientOmsOrdersExportDto, body);
+    // The same options as the API's own pipe: an unknown field refuses the whole export.
+    expect(validateSync(dto, { whitelist: true, forbidNonWhitelisted: true })).toEqual([]);
+    const listForExport = jest.fn().mockResolvedValue({ items: [], truncated: false });
+    await new ClientOmsExportService({ listForExport } as never).exportCsv({ companyId: 'c1' } as never, dto);
+    expect(JSON.stringify(listForExport.mock.calls[0])).toContain(`"dateMode":"${dateMode}"`);
+  });
+
+  it('P-005: another date type is refused', () => {
+    const dto = plainToInstance(ClientOmsOrdersExportDto, { columnIds: ['order_number'], dateMode: 'planned' });
+    expect(validateSync(dto).map((e) => e.property)).toEqual(['dateMode']);
   });
 
   it('writes outForDeliveryAt into CSV as dispatch timestamp', async () => {

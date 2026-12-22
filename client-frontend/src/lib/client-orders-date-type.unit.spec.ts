@@ -29,13 +29,22 @@ describe('Client orders — date type filter', () => {
     expect(src).toContain("To: 'إلى'");
   });
 
-  it('the list asks the server for the closing date only when a date is set', () => {
-    expect(page()).toMatch(/dateMode:\s*\(?appliedFilters\.dateMode === 'closed' && \(createdFrom \|\| createdTo\) \? 'closed' : undefined/);
-    expect(service()).toMatch(/dateMode\?: 'created' \| 'closed'/);
+  it('the list asks the server for the closing or shipping date only when a date is set', () => {
+    expect(page()).toMatch(
+      /dateMode:\s*appliedFilters\.dateMode !== 'created' && \(createdFrom \|\| createdTo\) \? appliedFilters\.dateMode : undefined/,
+    );
+    expect(service()).toMatch(/dateMode\?: 'created' \| 'closed' \| 'shipped'/);
+  });
+
+  it('P-005 (owner 2026-12-22): the shipping date is offered too, worded like the admin', () => {
+    expect(page()).toMatch(/<option value="shipped">\{t\('Shipping date'\)\}<\/option>/);
+    expect(page()).toContain("'Shipping date': 'تاريخ الشحن'");
+    expect(page()).toContain("'Shipped from': 'تاريخ الشحن من'");
+    expect(page()).toContain("'Shipped to': 'تاريخ الشحن إلى'");
   });
 
   it('the active-filter chips name the date type', () => {
-    expect(page()).toMatch(/Closed from/);
+    expect(page()).toMatch(/closed: 'Closed'/);
     expect(page()).toContain("'Closed from': 'تاريخ الإغلاق من'");
   });
 });

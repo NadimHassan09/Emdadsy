@@ -222,13 +222,14 @@ export class ClientOmsOrdersController {
     return this.oms.timeline(client, id);
   }
 
-  /** Full carrier tracking history (not OMS milestones). Provider name omitted. */
+  /** Full carrier tracking history (not OMS milestones). Provider name omitted. `saved=1`: stored steps only (D-156). */
   @Get('orders/:id/shipping-movement')
   shippingMovement(
     @ClientUser() client: ClientPrincipal,
     @Param('id', ParseUuidLoosePipe) id: string,
+    @Query('saved') saved?: string,
   ) {
-    return this.oms.getShippingMovement(client, id);
+    return this.oms.getShippingMovement(client, id, { savedOnly: saved === '1' });
   }
 
   @Get('cod-report/export')

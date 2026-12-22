@@ -30,7 +30,7 @@ export class ListClientOmsOrdersQueryDto extends PaginationDto {
   /** Owner 2026-12-13: From / To apply to the creation date (default) or the closing date, as in the admin list. */
   @EmptyToUndefined()
   @IsOptional()
-  @IsIn(OMS_ORDER_DATE_MODES, { message: 'dateMode must be created or closed' })
+  @IsIn(OMS_ORDER_DATE_MODES, { message: 'dateMode must be created, closed or shipped' })
   dateMode?: OmsOrderDateMode;
 
   @EmptyToUndefined()

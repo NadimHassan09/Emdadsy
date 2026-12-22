@@ -120,9 +120,12 @@ function labelText(label: string, isArabic: boolean): string {
     'Created to': 'تاريخ الإنشاء إلى',
     'Closed from': 'تاريخ الإغلاق من',
     'Closed to': 'تاريخ الإغلاق إلى',
+    'Shipped from': 'تاريخ الشحن من',
+    'Shipped to': 'تاريخ الشحن إلى',
     'Date type': 'نوع التاريخ',
     'Creation date': 'تاريخ الإنشاء',
     'Closing date': 'تاريخ الإغلاق',
+    'Shipping date': 'تاريخ الشحن',
     From: 'من',
     To: 'إلى',
     'Equals (=)': 'يساوي (=)',
@@ -167,7 +170,7 @@ type EcommerceListFilters = {
   /** M1-01 (D-127): Out for delivery orders with at least one failed attempt. */
   failedAttempt: boolean;
   /** Owner 2026-12-13: which date From / To apply to (the admin's "Date type"). */
-  dateMode: 'created' | 'closed';
+  dateMode: 'created' | 'closed' | 'shipped';
   createdFrom: string;
   createdTo: string;
 };
@@ -275,10 +278,9 @@ export function EcommerceOrdersPage(): ReactElement {
       failedAttempt: outForDelivery.failedAttempt,
       createdFrom,
       createdTo,
-      // Closing date only with a date: on its own the server would show closed orders only.
-      dateMode: (appliedFilters.dateMode === 'closed' && (createdFrom || createdTo) ? 'closed' : undefined) as
-        | 'closed'
-        | undefined,
+      // Closing / shipping date only with a date: on its own the server would hide every other order.
+      dateMode:
+        appliedFilters.dateMode !== 'created' && (createdFrom || createdTo) ? appliedFilters.dateMode : undefined,
     };
   }, [appliedFilters]);
 
@@ -472,9 +474,9 @@ export function EcommerceOrdersPage(): ReactElement {
       const stage = key === 'operationalStage' ? STAGE_OPTIONS.find((o) => o.value === raw) : undefined;
       const op =
         key === 'totalValue' ? TOTAL_OP_OPTIONS.find((o) => o.value === appliedFilters.totalOp) : undefined;
-      const closed = appliedFilters.dateMode === 'closed';
+      const dateType = { created: 'Created', closed: 'Closed', shipped: 'Shipped' }[appliedFilters.dateMode];
       const dateLabel =
-        key === 'createdFrom' ? (closed ? 'Closed from' : 'Created from') : key === 'createdTo' ? (closed ? 'Closed to' : 'Created to') : label;
+        key === 'createdFrom' ? `${dateType} from` : key === 'createdTo' ? `${dateType} to` : label;
       return {
         key,
         label: t(dateLabel),
@@ -682,11 +684,12 @@ export function EcommerceOrdersPage(): ReactElement {
           <select
             id="client-orders-date-mode"
             value={draftFilters.dateMode}
-            onChange={(e) => setDraft({ dateMode: e.target.value === 'closed' ? 'closed' : 'created' })}
+            onChange={(e) => setDraft({ dateMode: e.target.value as EcommerceListFilters['dateMode'] })}
             className={FILTER_FIELD_CONTROL_CLASS}
           >
             <option value="created">{t('Creation date')}</option>
             <option value="closed">{t('Closing date')}</option>
+            <option value="shipped">{t('Shipping date')}</option>
           </select>
         </div>
         <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-2">

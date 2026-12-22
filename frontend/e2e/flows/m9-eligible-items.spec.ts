@@ -1,7 +1,7 @@
 import { test, expect, type Page } from '@playwright/test';
 
-import { createCancelledOrder, createDeliveredCodOrder } from './helpers/setup';
-import { loginAdmin } from './helpers/ui';
+import { ACME_ID, createCancelledOrder, createDeliveredCodOrder } from './helpers/setup';
+import { loginAdmin, pickClient } from './helpers/ui';
 
 /**
  * Milestone 9 owner checklist (Eligibility), clicked in the admin portal: Finance > Eligible items
@@ -13,10 +13,7 @@ async function openEligibleItems(page: Page) {
   await page.goto('/finance/eligibility');
   await expect(page.getByRole('heading', { name: 'Eligible items' }).first()).toBeVisible();
   await expect(page.getByText('Choose a client to see its eligible items.')).toBeVisible();
-  const client = page.getByLabel('Client');
-  await expect(client.locator('option', { hasText: 'Acme' }).first()).toBeAttached();
-  const value = await client.locator('option', { hasText: 'Acme' }).first().getAttribute('value');
-  await client.selectOption(value!);
+  await pickClient(page, page.getByRole('combobox', { name: 'Client' }), ACME_ID);
 }
 
 function eligibleRow(page: Page, orderNumber: string) {

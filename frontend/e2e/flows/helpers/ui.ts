@@ -1,4 +1,4 @@
-import { expect, type Page } from '@playwright/test';
+import { expect, type Locator, type Page } from '@playwright/test';
 
 /** Demo seed logins (backend/prisma/seed.ts); the flows only run against local or CI stacks. */
 export const ADMIN_EMAIL = 'superadmin@emdad.example';
@@ -26,4 +26,10 @@ export async function loginClient(page: Page, email = CLIENT_EMAIL) {
   await page.locator('input[type="password"]').first().fill(DEMO_PASSWORD);
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();
   await expect(page).toHaveURL(/\/dashboard/);
+}
+
+/** P-005: the client lists are searched by name, not plain drop-downs. Picks a client by its id. */
+export async function pickClient(page: Page, field: Locator, companyId: string) {
+  await field.click();
+  await page.locator(`[role="option"][data-value="${companyId}"]`).click();
 }

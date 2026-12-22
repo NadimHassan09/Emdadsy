@@ -8,6 +8,7 @@ import { CompaniesApi } from '../../api/companies';
 import { SettlementsApi, type FinanceDashboard } from '../../api/settlements';
 import { Column, DataTable } from '../../components/DataTable';
 import { SETTLEMENT_STATUS_LABEL } from '../../lib/settlements';
+import { ClientFilterSelect } from '../../components/ClientFilterSelect';
 
 type OpenRow = FinanceDashboard['open'][number];
 
@@ -55,15 +56,18 @@ export function FinanceDashboardPage() {
         subtitle={t('Open money by bucket. Each amount is counted once. There are no carried-forward balances.', 'الأموال المفتوحة حسب الفئة. كل مبلغ يُحسب مرة واحدة. لا توجد أرصدة مرحلة.')}
       />
       <div className="flex flex-wrap items-end gap-3">
-        <label className="flex flex-col gap-1 text-sm">
+        <div className="flex flex-col gap-1 text-sm">
           {t('Client', 'العميل')}
-          <select data-testid="dashboard-company" className="ed-select ed-select-auto" value={companyId} onChange={(e) => setCompanyId(e.target.value)}>
-            <option value="">{t('All clients', 'كل العملاء')}</option>
-            {(companies.data ?? []).map((c) => (
-              <option key={c.id} value={c.id}>{c.name}</option>
-            ))}
-          </select>
-        </label>
+          <ClientFilterSelect
+            label={t('Client', 'العميل')}
+            allLabel={t('All clients', 'كل العملاء')}
+            clients={companies.data}
+            value={companyId}
+            onChange={setCompanyId}
+            data-testid="dashboard-company"
+            className="w-56"
+          />
+        </div>
         <Link to="/finance/settlements" className="text-sm text-brand-600 underline">{t('All settlements', 'كل التسويات')}</Link>
       </div>
       {q.isLoading && <div>{t('Loading…', 'جارٍ التحميل…')}</div>}

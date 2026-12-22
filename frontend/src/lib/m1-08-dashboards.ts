@@ -79,7 +79,7 @@ export function buildOmsOrdersDrilldownUrl(params: {
 }): string {
   const sp = new URLSearchParams();
   if (params.status?.trim()) sp.set('status', params.status.trim());
-  if (params.dateMode === 'created' || params.dateMode === 'closed') {
+  if (params.dateMode) {
     sp.set('dateMode', params.dateMode);
   }
   if (params.createdFrom?.trim()) sp.set('createdFrom', params.createdFrom.trim());
@@ -111,7 +111,7 @@ export function parseOmsOrdersSearchParams(
   if (status) patch.status = status;
 
   const dateMode = search.get('dateMode')?.trim();
-  if (dateMode === 'created' || dateMode === 'closed') {
+  if (dateMode === 'created' || dateMode === 'closed' || dateMode === 'shipped') {
     patch.dateMode = dateMode;
   }
 

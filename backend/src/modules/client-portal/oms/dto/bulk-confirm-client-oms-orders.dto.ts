@@ -4,12 +4,15 @@ import {
   ArrayMinSize,
   IsArray,
   IsBoolean,
+  IsIn,
   IsOptional,
   IsString,
   MaxLength,
 } from 'class-validator';
 
 import { IsUuidLoose } from '../../../../common/validators/is-uuid-loose';
+import { EmptyToUndefined } from '../../../../common/transformers/query-transform';
+import { OMS_ORDER_DATE_MODES, type OmsOrderDateMode } from '../../../oms/oms-order-status-filter.util';
 
 export class BulkConfirmClientOmsOrdersDto {
   @IsArray()
@@ -131,6 +134,12 @@ export class ClientOmsOrdersExportDto {
   @IsString()
   @MaxLength(10)
   createdTo?: string;
+
+  /** P-005 (D-157): the date type of From / To, as on the page (creation, closing or shipping date). */
+  @EmptyToUndefined()
+  @IsOptional()
+  @IsIn(OMS_ORDER_DATE_MODES, { message: 'dateMode must be created, closed or shipped' })
+  dateMode?: OmsOrderDateMode;
 
   @IsOptional()
   @IsString()

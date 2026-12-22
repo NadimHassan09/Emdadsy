@@ -32,12 +32,23 @@ type Props = {
 export function ClientShipmentMovementPanel({ order }: Props): ReactElement {
   const isArabic = isClientArabic();
 
-  const { data, isLoading, isError, refetch, isFetching } = useQuery({
+  const live = useQuery({
     queryKey: ['client-oms-shipping-movement', order.id],
     queryFn: () => fetchClientOmsShippingMovement(order.id),
     staleTime: 60 * 1000,
     retry: 1,
   });
+  const { isError, refetch, isFetching } = live;
+  // D-156: the live check takes a second or more, so the steps already saved are shown first.
+  const saved = useQuery({
+    queryKey: ['client-oms-shipping-movement', order.id, 'saved'],
+    queryFn: () => fetchClientOmsShippingMovement(order.id, { savedOnly: true }),
+    enabled: !live.data,
+    staleTime: 60 * 1000,
+    retry: false,
+  });
+  const data = live.data ?? (saved.data?.events?.length ? saved.data : undefined);
+  const isLoading = live.isLoading && !data;
 
   const events = data?.events || [];
   const latestIndex = latestMovementIndex(events);

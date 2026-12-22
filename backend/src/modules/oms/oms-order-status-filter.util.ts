@@ -1,7 +1,7 @@
 import { OmsOrderStatus, Prisma } from '@prisma/client';
 
-/** Date filter modes supported on OMS Dashboard and OMS Orders list (M1-08). */
-export const OMS_ORDER_DATE_MODES = ['created', 'closed'] as const;
+/** Date filter modes supported on OMS Dashboard and OMS Orders list (M1-08); `shipped` is P-005 (D-157). */
+export const OMS_ORDER_DATE_MODES = ['created', 'closed', 'shipped'] as const;
 export type OmsOrderDateMode = (typeof OMS_ORDER_DATE_MODES)[number];
 
 /** Terminal/closed OMS statuses that have a single final closing date. */
@@ -25,6 +25,8 @@ function makeDateRangeFilter(fromDate?: Date, toDate?: Date): Prisma.DateTimeFil
  * Single source of truth for OMS order date filtering (M1-08).
  *
  * - `created`: filters strictly by `createdAt`. Every order has one creation date.
+ * - `shipped`: the day the order went out (`outForDeliveryAt`, the export's "تاريخ الشحن"), whatever its status is
+ *   now. Never the planned `requiredShipDate`.
  * - `closed`: filters strictly to terminal orders (`delivered`/`completed`, `returned`,
  *   `cancelled`, `rejected`) using ONLY each order's own final-status closing timestamp:
  *     * delivered / completed -> deliveredAt (fallback updatedAt only if deliveredAt is null)
@@ -46,6 +48,10 @@ export function buildOmsOrderDateWhere(
   if (mode === 'created') {
     if (!dateFilter) return null;
     return { createdAt: dateFilter };
+  }
+
+  if (mode === 'shipped') {
+    return { outForDeliveryAt: dateFilter ?? { not: null } };
   }
 
   // `closed` mode without date bounds still restricts to terminal/closed orders.

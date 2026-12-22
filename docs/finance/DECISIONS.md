@@ -2006,3 +2006,43 @@ Rules:
      order summary shows three tiles a row on a phone.
 - Tests: `d155-admin-match.unit.spec.ts` reads both stylesheets, so a change in the design system fails it.
 - Approved by / date: owner, 2026-12-21.
+
+## D-156 The client portal answers first and checks behind it (owner 2026-12-21)
+- Status: approved
+- Date proposed: 2026-12-22
+- Context: the client said the portal is slow. In production its API is not slower than the admin's, but two screens
+  wait for an outside service: the shipment movement (1.0 to 1.6 s when the carrier is asked) and the Excel import
+  preview (14 s and 16 s), which searched every address on the map service, one at a time and 1.1 s apart.
+- Decision:
+  1. The order page shows the steps already saved at once (`shipping-movement?saved=1`); the live answer replaces them.
+     The same D-154 rules build both answers. "No data" is only said after the live answer.
+  2. The preview asks our own location list whether an address is known (all 1,092 valid addresses of our orders are
+     in it) and the map service only when it is not. The import still saves the same map point: it is searched while the
+     client reads the preview, by one worker with one search at a time, because all orders share that queue. A new
+     preview replaces the waiting list of the same company, and orders with errors are not searched.
+  3. The client portal keeps its 10-second refresh.
+- Tests: `d156-import-preview-speed.unit.spec.ts`, `movement-sequence-entry.unit.spec.ts` (savedOnly),
+  `d156-movement-saved-first.unit.spec.tsx`.
+- Approved by / date: owner, 2026-12-21.
+
+## D-157 Filters: shipping date, coming back, one filter at its tag, clients searched by name (P-005, owner 2026-12-22)
+- Status: approved
+- Date proposed: 2026-12-22
+- Context: P-005. The client had asked for a filter by shipping date, lost his client filter when he came back from an
+  order, had to open the More filters panel to change one filter, and could no longer search a client by name.
+- Decision:
+  1. "تاريخ الشحن" is the third date type of the orders filter, in the admin app and in the client portal. It is
+     `out_for_delivery_at`, the same date as the "تاريخ الشحن" column of the orders export. It is never the planned
+     "تاريخ الشحن المطلوب". The list, the status counts, the groups and the export use one filter. It is sent only
+     with a date.
+     The client portal export used to refuse any date type (HTTP 400), the closing date included; it accepts them now.
+  2. An address is read once for each new link (`useFiltersFromAddress`). Coming back to a list (browser Back or a
+     reload) keeps every filter chosen on it. A new click on a dashboard card still opens a clean list.
+  3. On every admin list, the tag of a filter that is a choice opens that filter at the tag; the x still removes it.
+     The tags of the search box and of on/off choices only have the x.
+  4. OMS returns has a client filter.
+  5. Every client filter of the admin app is `ClientFilterSelect`, searched by name.
+- Not changed: every date filter still counts days in UTC, not Damascus time.
+- Tests: `p005-ship-date-filter`, `p005-ship-date`, `useFiltersFromAddress`, `p005-filter-controls`,
+  `client-orders-date-type`, `client-oms-export.service`.
+- Approved by / date: owner, 2026-12-22.

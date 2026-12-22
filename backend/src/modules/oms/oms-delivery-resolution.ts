@@ -16,6 +16,42 @@ export type OmsDeliveryResolution = {
   lng: number | null;
 };
 
+/**
+ * D-156: is this address deliverable? The same yes / no as `resolveOmsDeliveryLocation`, but our own location list is
+ * asked first, so the import preview does not wait for the map search (1.1 s or more for each address). Null when
+ * our list does not know it: the full check decides then.
+ */
+export function checkOmsDeliveryLocationLocally(input: {
+  governorate?: string | null;
+  city?: string | null;
+  neighborhood?: string | null;
+  street?: string | null;
+}): OmsDeliveryResolution | null {
+  const address = resolveSyriaAddress({
+    governorate: input.governorate ?? undefined,
+    city: input.city ?? undefined,
+    neighborhood: input.neighborhood ?? undefined,
+    street: input.street ?? undefined,
+  });
+  if (!address.ok) return null;
+  const internal = internalResolver.resolveFromAddress({
+    governorate: address.value.governorate,
+    cityRegion: address.value.city,
+    townNeighborhood: address.value.neighborhood,
+  });
+  if (!internal.found) return null;
+  return {
+    complete: true,
+    reasons: {},
+    city: address.value.governorate,
+    district: address.value.city,
+    addressLine1: address.value.neighborhood,
+    addressLine2: address.value.street,
+    lat: internal.lat,
+    lng: internal.lng,
+  };
+}
+
 export async function resolveOmsDeliveryLocation(
   geo: ShippingGeoService,
   input: {

@@ -27,6 +27,7 @@ import {
 } from '../hooks/useChunkedServerPagination';
 import { useWmsTranslation } from '../lib/ui-i18n';
 import { useDebounced } from '../lib/useDebounced';
+import { ClientFilterSelect } from '../components/ClientFilterSelect';
 
 type ContractFilters = {
   search: string;
@@ -323,6 +324,29 @@ export function ContractsPage() {
     }));
   const moreCount = [appliedFilters.language, appliedFilters.createdFrom, appliedFilters.createdTo].filter((v) => String(v).trim()).length;
 
+  const languageFilter = (
+    <Field label={t(['Language', 'اللغة'])} htmlFor="contract-filter-language">
+      <Select id="contract-filter-language" value={draftFilters.language} onChange={(e) => applyPatch({ language: e.target.value })}>
+        <option value="">{t(['All languages', 'كل اللغات'])}</option>
+        {languageOptions.map((o) => (
+          <option key={o.value} value={o.value}>
+            {o.label}
+          </option>
+        ))}
+      </Select>
+    </Field>
+  );
+  const datesFilter = (
+    <>
+      <Field label={t(['Completed from', 'تاريخ الإكمال من'])} htmlFor="contract-filter-from">
+        <Input id="contract-filter-from" type="date" value={draftFilters.createdFrom} onChange={(e) => applyPatch({ createdFrom: e.target.value })} />
+      </Field>
+      <Field label={t(['Completed to', 'تاريخ الإكمال إلى'])} htmlFor="contract-filter-to">
+        <Input id="contract-filter-to" type="date" value={draftFilters.createdTo} onChange={(e) => applyPatch({ createdTo: e.target.value })} />
+      </Field>
+    </>
+  );
+
   return (
     <AdminListPageShell
       icon="fa-file-contract"
@@ -360,14 +384,13 @@ export function ContractsPage() {
         }}
         quick={
           <>
-            <Select aria-label={t(['Client', 'العميل'])} value={draftFilters.companyId} onChange={(e) => applyPatch({ companyId: e.target.value })}>
-              <option value="">{t(['All clients', 'كل العملاء'])}</option>
-              {clientRows.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
-                </option>
-              ))}
-            </Select>
+            <ClientFilterSelect
+              label={t(['Client', 'العميل'])}
+              allLabel={t(['All clients', 'كل العملاء'])}
+              clients={clientRows}
+              value={draftFilters.companyId}
+              onChange={(companyId) => applyPatch({ companyId })}
+            />
             <Select aria-label={t(['Generation', 'حالة الإنشاء'])} value={draftFilters.generationStatus} onChange={(e) => applyPatch({ generationStatus: e.target.value })}>
               <option value="">{t(['All statuses', 'كل الحالات'])}</option>
               {generationOptions.map((o) => (
@@ -382,6 +405,24 @@ export function ContractsPage() {
         moreCount={moreCount}
         onMore={() => setMoreOpen(true)}
         chips={chips}
+        chipEditors={{
+          companyId: (close) => (
+          <ClientFilterSelect
+            inTag
+            label={t(['Client', 'العميل'])}
+            allLabel={t(['All clients', 'كل العملاء'])}
+            clients={clientRows}
+            value={draftFilters.companyId}
+            onChange={(id) => {
+              applyPatch({ companyId: id });
+              close();
+            }}
+          />
+        ),
+          language: () => languageFilter,
+          createdFrom: () => datesFilter,
+          createdTo: () => datesFilter,
+        }}
         resetLabel={t(['Reset filters', 'إعادة تعيين الفلاتر'])}
         onResetAll={resetFilters}
         removeLabel={(l) => (isArabic ? `إزالة فلتر ${l}` : `Remove ${l} filter`)}
@@ -398,22 +439,8 @@ export function ContractsPage() {
           </DsButton>
         }
       >
-        <Field label={t(['Language', 'اللغة'])} htmlFor="contract-filter-language">
-          <Select id="contract-filter-language" value={draftFilters.language} onChange={(e) => applyPatch({ language: e.target.value })}>
-            <option value="">{t(['All languages', 'كل اللغات'])}</option>
-            {languageOptions.map((o) => (
-              <option key={o.value} value={o.value}>
-                {o.label}
-              </option>
-            ))}
-          </Select>
-        </Field>
-        <Field label={t(['Completed from', 'تاريخ الإكمال من'])} htmlFor="contract-filter-from">
-          <Input id="contract-filter-from" type="date" value={draftFilters.createdFrom} onChange={(e) => applyPatch({ createdFrom: e.target.value })} />
-        </Field>
-        <Field label={t(['Completed to', 'تاريخ الإكمال إلى'])} htmlFor="contract-filter-to">
-          <Input id="contract-filter-to" type="date" value={draftFilters.createdTo} onChange={(e) => applyPatch({ createdTo: e.target.value })} />
-        </Field>
+        {languageFilter}
+        {datesFilter}
       </Sheet>
 
       <DataTable

@@ -12,7 +12,6 @@ import { ReturnsApi, type ReturnOrderListItem, type ReturnOrderStatus } from '..
 import { Button as DsButton, Field, FilterBar, Input, Sheet, type FilterChip } from '@ds5';
 import { AdminListPageShell } from '../../components/AdminListPageShell';
 import { Button } from '../../components/Button';
-import { Combobox } from '../../components/Combobox';
 import { Column, DataTable } from '../../components/DataTable';
 import { NewReturnModal } from '../../components/returns/NewReturnModal';
 import { ServerPaginationBar } from '../../components/ServerPaginationBar';
@@ -27,11 +26,11 @@ import {
   useServerPagination,
 } from '../../hooks/useServerPagination';
 import { useTenantCompanyId } from '../../hooks/useTenantCompanyId';
-import { companyFilterComboboxOptions } from '../../lib/company-filter-options';
 import {
   formatReturnListDisposition,
   formatReturnListQuantities,
 } from '../../lib/return-list-summary';
+import { ClientFilterSelect } from '../../components/ClientFilterSelect';
 
 type FilterDraft = {
   companyId: string;
@@ -91,11 +90,6 @@ export function ReturnsListPage() {
     queryFn: () => CompaniesApi.list(),
     staleTime: 10 * 60_000,
   });
-
-  const clientFilterOptions = useMemo(
-    () => companyFilterComboboxOptions(companiesQuery.data, t('All clients', 'كل العملاء')),
-    [companiesQuery.data, isArabic],
-  );
 
   // Strictly show standalone outbound returns only (OMS returns live under /oms/returns).
   const listParams = useMemo(
@@ -275,7 +269,7 @@ export function ReturnsListPage() {
           key: 'companyId',
           label: t('Client', 'العميل'),
           value:
-            clientFilterOptions.find((o) => o.value === appliedFilters.companyId)?.label ??
+            companiesQuery.data?.find((c) => c.id === appliedFilters.companyId)?.name ??
             appliedFilters.companyId,
           onRemove: () => applyPatch({ companyId: '' }),
         }
@@ -297,6 +291,27 @@ export function ReturnsListPage() {
         }
       : null,
   ].filter(Boolean) as FilterChip[];
+
+  const datesFilter = (
+    <>
+      <Field label={t('Created from', 'من تاريخ')} htmlFor="returns-created-from">
+        <Input
+          id="returns-created-from"
+          type="date"
+          value={appliedFilters.createdFrom}
+          onChange={(e) => applyPatch({ createdFrom: e.target.value })}
+        />
+      </Field>
+      <Field label={t('Created to', 'إلى تاريخ')} htmlFor="returns-created-to">
+        <Input
+          id="returns-created-to"
+          type="date"
+          value={appliedFilters.createdTo}
+          onChange={(e) => applyPatch({ createdTo: e.target.value })}
+        />
+      </Field>
+    </>
+  );
 
   return (
     <AdminListPageShell
@@ -330,34 +345,40 @@ export function ReturnsListPage() {
           moreCount={moreChips.length}
           onMore={() => setMoreOpen(true)}
           chips={moreChips}
+          chipEditors={{
+            companyId: (close) => (
+          <ClientFilterSelect
+            inTag
+            label={t('Client', 'العميل')}
+            allLabel={t('All clients', 'كل العملاء')}
+            clients={companiesQuery.data}
+            value={appliedFilters.companyId}
+            onChange={(id) => {
+              applyPatch({ companyId: id });
+              close();
+            }}
+          />
+        ),
+            createdFrom: () => datesFilter,
+            createdTo: () => datesFilter,
+          }}
           resetLabel={t('Reset filters', 'إعادة تعيين الفلاتر')}
           onResetAll={resetFilters}
         />
       </div>
       <Sheet open={moreOpen} title={t('More filters', 'فلاتر إضافية')} onClose={() => setMoreOpen(false)}>
         <div className="ed-stack">
-          <Combobox
-            label={t('Client', 'العميل')}
-            value={appliedFilters.companyId}
-            onChange={(value) => applyPatch({ companyId: value })}
-            options={clientFilterOptions}
-          />
-          <Field label={t('Created from', 'من تاريخ')} htmlFor="returns-created-from">
-            <Input
-              id="returns-created-from"
-              type="date"
-              value={appliedFilters.createdFrom}
-              onChange={(e) => applyPatch({ createdFrom: e.target.value })}
+          <Field label={t('Client', 'العميل')} htmlFor="returns-client">
+            <ClientFilterSelect
+              id="returns-client"
+              label={t('Client', 'العميل')}
+              allLabel={t('All clients', 'كل العملاء')}
+              clients={companiesQuery.data}
+              value={appliedFilters.companyId}
+              onChange={(id) => applyPatch({ companyId: id })}
             />
           </Field>
-          <Field label={t('Created to', 'إلى تاريخ')} htmlFor="returns-created-to">
-            <Input
-              id="returns-created-to"
-              type="date"
-              value={appliedFilters.createdTo}
-              onChange={(e) => applyPatch({ createdTo: e.target.value })}
-            />
-          </Field>
+          {datesFilter}
         </div>
       </Sheet>
 

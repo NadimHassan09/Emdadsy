@@ -1,7 +1,7 @@
 import { test, expect, type Page } from '@playwright/test';
 
 import { ACME_ID, api, createDeliveredCodOrder, ensureAcmePlan } from './helpers/setup';
-import { CLIENT_URL, loginAdmin, loginClient } from './helpers/ui';
+import { CLIENT_URL, loginAdmin, loginClient, pickClient } from './helpers/ui';
 
 /**
  * Milestone 10 part B owner checklist (draft builder), clicked in the real admin and client portals with
@@ -35,7 +35,7 @@ test.describe('M10 part B draft builder (browser)', () => {
     await loginAdmin(page);
     await page.goto('/finance/settlements');
     await page.getByTestId('settlement-new-open').click(); // v5: the create form opens in a side sheet
-    await page.getByTestId('settlement-new-company').selectOption(ACME_ID);
+    await pickClient(page, page.getByTestId('settlement-new-company'), ACME_ID);
     await page.getByTestId('settlement-build').click();
     await expect(page).toHaveURL(/\/finance\/settlements\/[0-9a-f-]{36}$/);
     await expect(page.getByTestId('settlement-status')).toContainText('Draft');
@@ -64,7 +64,7 @@ test.describe('M10 part B draft builder (browser)', () => {
     await loginAdmin(page);
     await page.goto('/finance/settlements');
     await page.getByTestId('settlement-new-open').click(); // v5: the create form opens in a side sheet
-    await page.getByTestId('settlement-new-company').selectOption(ACME_ID);
+    await pickClient(page, page.getByTestId('settlement-new-company'), ACME_ID);
     await page.getByTestId('settlement-create').click();
     await expect(page).toHaveURL(/\/finance\/settlements\/[0-9a-f-]{36}$/);
     const id = page.url().split('/').pop()!;
