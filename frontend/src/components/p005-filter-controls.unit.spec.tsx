@@ -257,6 +257,41 @@ describe('P-005 the shared search box in the other forms', () => {
     expect(onSearch).toHaveBeenLastCalledWith('');
   });
 
+  it('the full name typed again picks that very option', () => {
+    const onChange = vi.fn();
+    render(<Combobox value="b" onChange={onChange} options={AREAS} />);
+    fireEvent.focus(box());
+    fireEvent.change(box(), { target: { value: 'Damascu' } });
+    fireEvent.change(box(), { target: { value: 'damascus' } });
+    fireEvent.keyDown(box(), { key: 'Enter' });
+    expect(onChange).toHaveBeenLastCalledWith('b');
+  });
+
+  it('a free-text box: passing through it, or a click outside, never replaces its value', () => {
+    const onChange = vi.fn();
+    render(<Combobox value="b" onChange={onChange} options={AREAS} allowCustomValue />);
+    fireEvent.focus(box());
+    fireEvent.keyDown(box(), { key: 'Tab' });
+    fireEvent.focus(box());
+    fireEvent.pointerDown(document.body);
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it('a free-text box holding its own value still offers the options', () => {
+    render(<Combobox value="Somewhere" onChange={vi.fn()} options={AREAS} allowCustomValue />);
+    fireEvent.focus(box());
+    expect(screen.getAllByRole('option')).toHaveLength(3);
+  });
+
+  it('a click outside also ends a server-side search', () => {
+    const onSearch = vi.fn();
+    render(<Combobox value="" onChange={vi.fn()} options={AREAS} onSearchQueryChange={onSearch} />);
+    fireEvent.focus(box());
+    fireEvent.change(box(), { target: { value: 'zzz' } });
+    fireEvent.pointerDown(document.body);
+    expect(onSearch).toHaveBeenLastCalledWith('');
+  });
+
   it('a disabled box never opens by itself', () => {
     render(<Combobox value="" onChange={vi.fn()} options={AREAS} autoFocus disabled dropdownInFlow />);
     expect(screen.queryByRole('listbox')).toBeNull();

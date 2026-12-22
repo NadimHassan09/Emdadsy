@@ -219,13 +219,13 @@ export function Combobox({
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    if (!q || (selected && q === selected.label.toLowerCase())) return options;
+    if (!typed || !q) return options;
     return options.filter(
       (o) =>
         o.label.toLowerCase().includes(q) ||
         (o.hint?.toLowerCase().includes(q) ?? false),
     );
-  }, [options, query, selected]);
+  }, [options, query, typed]);
 
   const pick = (v: string) => {
     onChange(v);
@@ -285,18 +285,16 @@ export function Combobox({
       const t = e.target as Node;
       if (wrapperRef.current?.contains(t)) return;
       if (listRef.current?.contains(t)) return;
-      if (allowCustomValue) commitCustom(query);
+      if (typed) commitCustom(query);
       setOpen(false);
-      if (allowCustomValue) {
-        setQuery('');
-        onSearchQueryChange?.('');
-      }
+      setQuery('');
+      onSearchQueryChange?.('');
     }
     // pointerdown covers mouse + touch; avoids mobile taps closing before select.
     if (open) document.addEventListener('pointerdown', onDocPointerDown);
     return () => document.removeEventListener('pointerdown', onDocPointerDown);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- commit uses latest query/value via closure when open
-  }, [open, allowCustomValue, query, value]);
+  }, [open, allowCustomValue, query, value, typed]);
 
   useEffect(() => {
     if (!open) setTyped(false);
@@ -308,8 +306,9 @@ export function Combobox({
   }, [open, typed, query]);
 
   useEffect(() => {
-    // Opened on the chosen option, so Enter keeps it; a search starts at its first match.
-    if (open) setActiveIdx(typed ? 0 : Math.max(0, filtered.findIndex((o) => o.value === value)));
+    // Opened on the chosen option, so Enter keeps it; a search starts at the exact name, else its first match.
+    const q = query.trim().toLowerCase();
+    if (open) setActiveIdx(Math.max(0, filtered.findIndex((o) => (typed ? o.label.toLowerCase() === q : o.value === value))));
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only when the list opens or what it shows changes
   }, [query, open, typed, filtered.length]);
 
@@ -344,7 +343,7 @@ export function Combobox({
       }
     } else if (e.key === 'Tab') {
       if (open) {
-        commitCustom(query);
+        if (typed) commitCustom(query);
         setQuery('');
         onSearchQueryChange?.('');
       }
@@ -474,14 +473,15 @@ export function Combobox({
               e.preventDefault();
               e.stopPropagation();
               if (disabled) return;
-              setOpen((prev) => {
-                const next = !prev;
-                if (next) {
-                  setQuery(closedDisplay);
-                  inputRef.current?.focus();
-                }
-                return next;
-              });
+              if (open) {
+                setOpen(false);
+                setQuery('');
+                onSearchQueryChange?.('');
+              } else {
+                setQuery(closedDisplay);
+                setOpen(true);
+                inputRef.current?.focus();
+              }
             }}
             className="flex h-6 w-6 items-center justify-center text-text-muted hover:text-text-strong disabled:cursor-not-allowed disabled:opacity-50 transition-colors"
             aria-label={open ? 'Close dropdown' : 'Open dropdown'}
