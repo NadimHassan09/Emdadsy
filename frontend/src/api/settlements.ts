@@ -1,5 +1,6 @@
+import type { SettlementPdfLayout } from '../lib/pdf-layout';
 import { api } from './client';
-import { saveBlob } from '../lib/download-export';
+import { filenameFromDisposition, saveBlob } from '../lib/download-export';
 
 /** Milestone 10 part A: settlements (behind the server switch FINANCE_SETTLEMENTS_ENABLED). */
 export type SettlementStatus = 'draft' | 'issued' | 'settled' | 'cancelled';
@@ -115,20 +116,6 @@ export type Statement = {
 
 export type SettlementDetail = Settlement & { lines: SettlementLine[]; events: SettlementEvent[]; statement: Statement };
 
-export type SettlementClientCopy = {
-  id: string;
-  number: string;
-  status: Settlement['status'];
-  periodFrom: string | null;
-  periodTo: string | null;
-  paymentReference: string | null;
-  company: { id: string; name: string };
-  /** Client sign: + = Emdad owes the client. */
-  net: string;
-  whoOwes: 'emdad_owes_client' | 'client_owes_emdad' | 'even';
-  statement: Statement;
-};
-
 export type SettlementTotals = { count: number; codTotal: string; chargesTotal: string; adjustmentsTotal: string; net: string };
 
 export type SettlementsPage = { items: Settlement[]; total: number; page: number; limit: number; totals?: SettlementTotals };
@@ -172,6 +159,8 @@ export type FinanceDashboard = {
   }>;
 };
 
+export type SettlementPdfDefault = { company: { id: string; name: string }; layout: SettlementPdfLayout };
+
 export const SettlementsApi = {
   features() {
     return api.get<{ settlementsEnabled: boolean }>('/finance/features').then((r) => r.data);
@@ -183,9 +172,17 @@ export const SettlementsApi = {
   get(id: string) {
     return api.get<SettlementDetail>(`/finance/settlements/${id}`).then((r) => r.data);
   },
-  /** The statement staff print for the client: client sign, no carrier cost or margin (server-built). */
-  clientCopy(id: string) {
-    return api.get<SettlementClientCopy>(`/finance/settlements/${id}/client-copy`).then((r) => r.data);
+  /** The A4 PDF staff send to the client: client sign, no carrier cost or margin (server-built). */
+  async clientCopyPdf(id: string, lang: 'ar' | 'en', layout?: SettlementPdfLayout) {
+    const r = await api.get<Blob>(`/finance/settlements/${id}/client-copy.pdf`, { params: { lang, ...layout }, responseType: 'blob' });
+    return { blob: r.data, fileName: filenameFromDisposition(r.headers['content-disposition'], 'settlement.pdf') };
+  },
+  /** P-007: the client's saved choice for sorting and grouping that PDF. */
+  pdfLayout(id: string) {
+    return api.get<SettlementPdfDefault>(`/finance/settlements/${id}/pdf-layout`).then((r) => r.data);
+  },
+  savePdfLayout(id: string, layout: SettlementPdfLayout) {
+    return api.put<SettlementPdfDefault>(`/finance/settlements/${id}/pdf-layout`, layout).then((r) => r.data);
   },
   dashboard(companyId?: string) {
     return api

@@ -19,6 +19,8 @@ import { CodRecordStatus } from '@prisma/client';
 import { PaginationDto } from '../../../common/dto/pagination.dto';
 import { EmptyToUndefined } from '../../../common/transformers/query-transform';
 import { IsUuidLoose } from '../../../common/validators/is-uuid-loose';
+import { REPORT_DIRECTIONS } from '../../../pdf/report-order';
+import { COD_REPORT_GROUPS, COD_REPORT_SORTS, type CodReportLayout } from '../cod-report-layout';
 import { STAFF_COD_STATUSES, type StaffCodStatus } from '../cod-staff-status.rule';
 
 export class ListCodRecordsQueryDto extends PaginationDto {
@@ -87,6 +89,24 @@ export class CodRecordsExportDto extends ListCodRecordsQueryDto {
   @ArrayMaxSize(COD_EXPORT_MAX_IDS)
   @IsUuidLoose({ each: true })
   ids?: string[];
+
+  /** P-007: the language of the PDF report. */
+  @IsOptional()
+  @IsIn(['ar', 'en'])
+  lang?: 'ar' | 'en';
+
+  /** P-007 (client 2026-12-22): how the PDF is sorted and grouped; without them, as the list on the page. */
+  @IsOptional()
+  @IsIn(COD_REPORT_SORTS)
+  sort?: CodReportLayout['sort'];
+
+  @IsOptional()
+  @IsIn(REPORT_DIRECTIONS)
+  dir?: CodReportLayout['dir'];
+
+  @IsOptional()
+  @IsIn(COD_REPORT_GROUPS)
+  group?: CodReportLayout['group'];
 }
 
 export const COD_ADJUSTMENT_REASON_MESSAGE =

@@ -27,6 +27,8 @@ export const FINANCE_AUDIT_ACTIONS = {
   SETTLEMENT_STATUS_CHANGED: 'finance.settlement.status_changed',
   // D-143: the money amounts of a settlement line edited by an admin (always with a reason).
   SETTLEMENT_LINE_AMOUNTS_EDITED: 'finance.settlement.line_amounts_edited',
+  // P-007: the client's default for sorting and grouping its settlement PDF.
+  SETTLEMENT_PDF_LAYOUT_SAVED: 'finance.settlement.pdf_layout_saved',
 } as const;
 
 export type FinanceAuditAction = (typeof FINANCE_AUDIT_ACTIONS)[keyof typeof FINANCE_AUDIT_ACTIONS];

@@ -1917,8 +1917,8 @@ export function OmsOrdersListPage() {
       <Field label={t('Date basis', 'نوع التاريخ')} htmlFor={fid('date-mode')}>
         <Select id={fid('date-mode')} value={draftFilters.dateMode} onChange={(e) => setDraft({ dateMode: e.target.value as OmsOrderDateMode })}>
           <option value="created">{t('Creation date', 'تاريخ الإنشاء')}</option>
-          <option value="closed">{t('Closing date', 'تاريخ الإغلاق')}</option>
           <option value="shipped">{t('Shipping date', 'تاريخ الشحن')}</option>
+          <option value="closed">{t('Closing date', 'تاريخ الإغلاق')}</option>
         </Select>
       </Field>
       <div className="ed-grid-2">

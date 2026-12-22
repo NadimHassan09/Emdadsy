@@ -688,8 +688,8 @@ export function EcommerceOrdersPage(): ReactElement {
             className={FILTER_FIELD_CONTROL_CLASS}
           >
             <option value="created">{t('Creation date')}</option>
-            <option value="closed">{t('Closing date')}</option>
             <option value="shipped">{t('Shipping date')}</option>
+            <option value="closed">{t('Closing date')}</option>
           </select>
         </div>
         <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-2">

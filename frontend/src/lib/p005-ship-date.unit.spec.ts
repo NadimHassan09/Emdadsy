@@ -52,3 +52,10 @@ describe('P-005 shipping date in the OMS orders filters', () => {
     expect(buildOmsOrdersListParams({ ...OMS_ORDERS_FILTER_DEFAULTS, dateMode: 'closed' }).dateMode).toBe('closed');
   });
 });
+
+it('the date types are listed in the order they happen: created, shipped, closed (client 2026-12-22)', async () => {
+  const { readFileSync } = await import('node:fs');
+  const src = readFileSync('src/pages/OmsOrdersListPage.tsx', 'utf8');
+  const types = [...src.matchAll(/<option value="(created|shipped|closed)">/g)].map((m) => m[1]);
+  expect(types).toEqual(['created', 'shipped', 'closed']);
+});

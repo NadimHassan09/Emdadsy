@@ -1,260 +1,221 @@
 import {
-  COD_DETAIL_HEADERS,
-  COD_SUMMARY_HEADERS,
+  amountText,
+  escapeReportHtml as esc,
+  fitWidth,
+  ltr,
+  plainMoney,
+  reportDocument,
+  reportSection,
+  statusWord,
+  type ReportBrand,
+  type ReportColumn,
+  type ReportLang,
+} from '../../pdf/report-document';
+import { groupRows, sortRows } from '../../pdf/report-order';
+import type { CodReportLayout } from './cod-report-layout';
+import {
+  ALL_CLIENTS_LABEL,
   buildCodReportView,
   collectionStatusLabel,
-  displayOrderNumber,
   displayRecipientName,
   parseCodAmount,
   payoutStatusLabel,
-  roundMoney,
+  summarizeCodRecords,
   type CodCurrencySummary,
   type CodExportRecord,
-  type CodReportView,
 } from './cod-export.util';
 
-export type CodPdfBrand = {
-  companyName: string;
-  companyNameAr: string;
-  tagline: string;
-  logoDataUri: string;
-  fontFaceCss: string;
-};
+/** P-007 (client 2026-12-19): the COD report on the same A4 page as the settlement client copy, Arabic or English. */
+const TEXT = {
+  ar: {
+    title: 'تقرير التحصيل',
+    client: 'العميل',
+    allClients: 'كل العملاء',
+    records: 'عدد السجلات',
+    reportDate: 'تاريخ التقرير',
+    collected: 'إجمالي المبالغ المحصّلة',
+    paidOut: 'مدفوع للعميل',
+    collectedUnpaid: 'محصّل ولم يُدفع بعد',
+    uncollected: 'لم يُحصّل بعد',
+    returned: 'مرتجع (غير محسوب في المجموع)',
+    section: 'سجلات التحصيل',
+    count: (n: number) => `العدد: ${n}`,
+    order: 'رقم الطلب',
+    recipient: 'المستلم',
+    city: 'المدينة',
+    amount: 'المبلغ',
+    collection: 'حالة التحصيل',
+    payout: 'الدفع للعميل',
+    collectionDate: 'تاريخ التحصيل',
+    payoutDate: 'تاريخ الدفع',
+    empty: 'لا توجد سجلات تحصيل مطابقة للفلاتر الحالية.',
+    noCity: 'بدون مدينة',
+    noClient: 'بدون عميل',
+    groupCollected: 'المحصّل:',
+    status: {
+      Collected: 'محصّل',
+      Returned: 'مرتجع',
+      'Invalidated (delivery reverted)': 'ملغى',
+      'Not collected': 'غير محصّل',
+      Settled: 'مدفوع',
+      'Paid out before settlements': 'مدفوع',
+      'Not paid out': 'لم يُدفع',
+    } as Record<string, string>,
+  },
+  en: {
+    title: 'COD Report',
+    client: 'Client',
+    allClients: ALL_CLIENTS_LABEL,
+    records: 'Records',
+    reportDate: 'Report date',
+    collected: 'Total collected',
+    paidOut: 'Paid out to the client',
+    collectedUnpaid: 'Collected, not yet paid out',
+    uncollected: 'Not yet collected',
+    returned: 'Returned (not in the total)',
+    section: 'COD records',
+    count: (n: number) => `Count: ${n}`,
+    order: 'OMS Order ID',
+    recipient: 'Buyer / Recipient Name',
+    city: 'City',
+    amount: 'COD Amount',
+    collection: 'Collection Status',
+    payout: 'Client Payout Status',
+    collectionDate: 'Collection Date',
+    payoutDate: 'Client Payout Date',
+    empty: 'No COD records match the current filters.',
+    noCity: 'No city',
+    noClient: 'No client',
+    groupCollected: 'Collected:',
+    // The client reads that he was paid; how the system recorded it is staff wording.
+    status: { Settled: 'Paid out', 'Paid out before settlements': 'Paid out', 'Invalidated (delivery reverted)': 'Cancelled' } as Record<string, string>,
+  },
+} as const;
 
-const DEFAULT_BRAND: Omit<CodPdfBrand, 'logoDataUri' | 'fontFaceCss'> = {
-  companyName: 'EMDAD Logistics & Warehousing',
-  companyNameAr: 'إمداد للخدمات اللوجستية والتخزين',
-  tagline: 'Logistics & Warehousing',
-};
-
-export function escapeHtml(value: unknown): string {
-  return String(value ?? '')
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
-}
-
-export function formatCodReportDate(value: Date | string | null | undefined): string {
+/** The same (UTC) day as the Excel export of these records. */
+export function codReportDay(value: Date | string | null | undefined): string {
   if (!value) return '—';
   const date = value instanceof Date ? value : new Date(value);
-  if (Number.isNaN(date.getTime())) return '—';
-  const pad = (n: number) => String(n).padStart(2, '0');
-  return `${date.getUTCFullYear()}-${pad(date.getUTCMonth() + 1)}-${pad(date.getUTCDate())} ${pad(
-    date.getUTCHours(),
-  )}:${pad(date.getUTCMinutes())}`;
+  return Number.isNaN(date.getTime()) ? '—' : date.toISOString().slice(0, 10);
 }
 
-export function formatCodMoney(value: number): string {
-  return roundMoney(value).toLocaleString('en-US', {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  });
-}
-
-function summaryRows(view: CodReportView): CodCurrencySummary[] {
-  if (view.summary.byCurrency.length > 0) return view.summary.byCurrency;
-  return [
-    {
-      currency: '—',
-      recordCount: 0,
-      collected: 0,
-      paidOut: 0,
-      collectedUnpaid: 0,
-      uncollected: 0,
-      returned: 0,
-    },
-  ];
-}
-
-export function buildCodPdfFooterTemplate(companyName: string): string {
-  const safe = escapeHtml(companyName);
-  return `<div style="width:100%;font-family:'Cairo',Arial,sans-serif;font-size:8px;color:#555555;padding:0 12mm;box-sizing:border-box;">
-    <div style="border-top:1px solid #0B5E3C;padding-top:3px;display:flex;justify-content:space-between;align-items:center;gap:8px;">
-      <span style="color:#08452c;font-weight:700;">${safe}</span>
-      <span>Page <span class="pageNumber"></span> of <span class="totalPages"></span></span>
-    </div>
-  </div>`;
-}
+type Key = (r: CodExportRecord) => string | number | Date | null;
+const dateOf = (value: Date | string | null | undefined) => (value ? new Date(value) : null);
+const cityOf = (r: CodExportRecord) => r.city?.trim() || null;
+const clientOf = (r: CodExportRecord) => r.companyName?.trim() || null;
+const SORT_KEY: Record<CodReportLayout['sort'], Key> = {
+  created: (r) => dateOf(r.createdAt),
+  number: (r) => r.orderNumber,
+  collected: (r) => dateOf(r.availableAt),
+  paid: (r) => dateOf(r.paidOutAt),
+  client: clientOf,
+  city: cityOf,
+  recipient: (r) => r.recipientName?.trim() || null,
+  amount: (r) => parseCodAmount(r.currentAmount),
+};
+/** Collected first, returned near the end. */
+const STATUS_ORDER = ['Collected', 'Not collected', 'Returned'];
+const GROUP_KEY: Record<Exclude<CodReportLayout['group'], 'none'>, Key> = {
+  client: clientOf,
+  city: cityOf,
+  status: (r) => {
+    const at = STATUS_ORDER.indexOf(collectionStatusLabel(r.status));
+    return at < 0 ? STATUS_ORDER.length : at;
+  },
+};
 
 export function buildCodReportHtml(params: {
   records: CodExportRecord[];
   clientLabel: string;
-  brand: CodPdfBrand;
+  brand: ReportBrand;
+  lang?: ReportLang;
+  now?: Date;
+  /** Without a sort, the records stay as they come: the list on the page. */
+  layout?: Partial<CodReportLayout>;
 }): string {
+  const lang = params.lang ?? 'en';
+  const t = TEXT[lang];
   const view = buildCodReportView(params.records, params.clientLabel);
-  const brand = { ...DEFAULT_BRAND, ...params.brand };
-  const logo = brand.logoDataUri
-    ? `<img class="logo" src="${brand.logoDataUri}" alt="EMDAD" />`
-    : '';
+  const everyone = view.clientLabel === ALL_CLIENTS_LABEL;
+  const status = (label: string) => t.status[label] ?? label;
+  const empty: CodCurrencySummary = { currency: 'USD', recordCount: 0, collected: 0, paidOut: 0, collectedUnpaid: 0, uncollected: 0, returned: 0 };
 
-  const summaryBody = summaryRows(view)
-    .map(
-      (row) => `<tr>
-        <td class="center">${escapeHtml(row.currency)}</td>
-        <td class="center">${row.recordCount}</td>
-        <td class="num">${formatCodMoney(row.collected)}</td>
-        <td class="num">${formatCodMoney(row.paidOut)}</td>
-        <td class="num">${formatCodMoney(row.collectedUnpaid)}</td>
-        <td class="num">${formatCodMoney(row.uncollected)}</td>
-        <td class="num">${formatCodMoney(row.returned)}</td>
-      </tr>`,
-    )
+  // One block per currency: amounts of different currencies are never added.
+  const totals = (view.summary.byCurrency.length ? view.summary.byCurrency : [empty])
+    .map((c) => {
+      const row = (label: string, value: number, cls = '') => `<tr><td>${esc(label)}</td><td class="${cls}">${plainMoney(value)}</td></tr>`;
+      return `<div class="result"><span>${esc(t.collected)}</span><strong><bdi dir="ltr">${plainMoney(c.collected)} ${esc(c.currency)}</bdi></strong></div>
+  <table class="sum"><tbody>${row(t.paidOut, c.paidOut)}${row(t.collectedUnpaid, c.collectedUnpaid, 'plus')}${row(t.uncollected, c.uncollected)}${
+    c.returned ? row(t.returned, c.returned) : ''
+  }</tbody></table>`;
+    })
     .join('');
 
-  const detailBody =
-    view.records.length === 0
-      ? `<tr class="empty-row"><td colspan="7">No COD records match the current filters.</td></tr>`
-      : view.records
-          .map(
-            (record) => `<tr>
-        <td class="order-id">${escapeHtml(displayOrderNumber(record))}</td>
-        <td class="name">${escapeHtml(displayRecipientName(record))}</td>
-        <td class="num">${formatCodMoney(parseCodAmount(record.currentAmount))}</td>
-        <td class="center">${escapeHtml(collectionStatusLabel(record.status))}</td>
-        <td class="center">${escapeHtml(payoutStatusLabel(record.status))}</td>
-        <td class="center nowrap">${escapeHtml(formatCodReportDate(record.availableAt))}</td>
-        <td class="center nowrap">${escapeHtml(formatCodReportDate(record.paidOutAt))}</td>
-      </tr>`,
-          )
-          .join('');
+  const { sort, dir = 'asc', group = 'none' } = params.layout ?? {};
+  const sorted = sort ? sortRows(view.records, SORT_KEY[sort], dir, SORT_KEY.number) : view.records;
+  const groups = group === 'none' ? null : groupRows(sorted, GROUP_KEY[group], group === sort ? dir : 'asc');
+  const records = groups?.flat() ?? sorted;
+  /** Per currency. A status group holds one kind of amount; any other group says how much of it was collected. */
+  const groupAmount = (list: CodExportRecord[]) => {
+    const amounts = summarizeCodRecords(list)
+      .byCurrency.map((c) => ({ currency: c.currency, value: group === 'status' ? c.collected + c.uncollected + c.returned : c.collected }))
+      .map((c) => `${plainMoney(c.value)} <small>${esc(c.currency)}</small>`)
+      .join(' + ');
+    return group === 'status' ? amounts : `${esc(t.groupCollected)} ${amounts}`;
+  };
+  const groupTitle = (r: CodExportRecord) =>
+    group === 'status'
+      ? esc(status(collectionStatusLabel(r.status)))
+      : group === 'city'
+        ? `<bdi>${esc(cityOf(r) ?? t.noCity)}</bdi>`
+        : `<bdi>${esc(clientOf(r) ?? t.noClient)}</bdi>`;
 
-  const summaryHead = COD_SUMMARY_HEADERS.map((h) => `<th>${escapeHtml(h)}</th>`).join('');
-  const detailHead = COD_DETAIL_HEADERS.map((h) => `<th>${escapeHtml(h)}</th>`).join('');
+  const orderNumber = (r: CodExportRecord) => r.orderNumber?.trim() || '—';
+  type Column = ReportColumn & { cell: (r: CodExportRecord) => string };
+  const columns: Column[] = [
+    { label: t.order, width: fitWidth(15, view.records.map(orderNumber)), kind: 'code', cell: (r) => ltr(orderNumber(r)) },
+    ...(everyone ? [{ label: t.client, width: 15, cell: (r: CodExportRecord) => `<bdi>${esc(r.companyName ?? '—')}</bdi>` }] : []),
+    { label: t.recipient, width: 17, cell: (r) => `<bdi>${esc(displayRecipientName(r))}</bdi>` },
+    { label: t.city, width: 10, cell: (r) => `<bdi>${esc(r.city?.trim() || '—')}</bdi>` },
+    {
+      label: t.amount,
+      width: fitWidth(12, view.records.map((r) => `${amountText(parseCodAmount(r.currentAmount))}${r.currency}`)),
+      kind: 'number',
+      cell: (r) => `<b>${plainMoney(parseCodAmount(r.currentAmount))}</b> <small>${esc(r.currency)}</small>`,
+    },
+    {
+      label: t.collection,
+      width: 11,
+      cell: (r) => {
+        const label = collectionStatusLabel(r.status);
+        return statusWord(status(label), label === 'Collected' ? 'done' : label === 'Returned' ? 'returned' : 'other');
+      },
+    },
+    { label: t.payout, width: 12, cell: (r) => esc(status(payoutStatusLabel(r.status))) },
+    { label: t.collectionDate, width: 10.5, kind: 'date', cell: (r) => ltr(codReportDay(r.availableAt)) },
+    { label: t.payoutDate, width: 11.5, kind: 'date', cell: (r) => ltr(codReportDay(r.paidOutAt)) },
+  ];
 
-  return `<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="utf-8" />
-  <title>COD Report</title>
-  <style>
-    ${brand.fontFaceCss}
-    * { box-sizing: border-box; }
-    @page { size: A4 landscape; }
-    html, body {
-      margin: 0;
-      padding: 0;
-      color: #222222;
-      font-family: 'Cairo', 'Noto Naskh Arabic', Arial, sans-serif;
-      font-size: 11px;
-      line-height: 1.35;
-    }
-    .brand {
-      display: flex;
-      align-items: center;
-      gap: 16px;
-      padding-bottom: 10px;
-      border-bottom: 3px solid #08452c;
-      margin-bottom: 12px;
-      page-break-inside: avoid;
-      break-inside: avoid;
-    }
-    .logo { height: 54px; width: auto; display: block; }
-    .brand-copy { min-width: 0; }
-    .brand-name { font-size: 18px; font-weight: 700; color: #08452c; }
-    .brand-name-ar { font-size: 13px; color: #0b5e3c; margin-top: 1px; }
-    .brand-tag { font-size: 10px; color: #5b6b63; margin-top: 2px; }
-    .report-title {
-      margin: 10px 0 6px;
-      font-size: 16px;
-      font-weight: 700;
-      color: #08452c;
-      page-break-after: avoid;
-    }
-    .client-line {
-      margin: 0 0 14px;
-      font-size: 13px;
-      page-break-after: avoid;
-    }
-    .client-line span { color: #5b6b63; font-weight: 600; }
-    .client-line strong { color: #08452c; font-size: 14px; }
-    .section-title {
-      margin: 0 0 6px;
-      font-size: 12px;
-      font-weight: 700;
-      color: #08452c;
-      page-break-after: avoid;
-    }
-    table.report {
-      width: 100%;
-      border-collapse: collapse;
-      table-layout: fixed;
-    }
-    table.report thead { display: table-header-group; }
-    table.report tbody { display: table-row-group; }
-    table.report tr {
-      page-break-inside: avoid;
-      break-inside: avoid;
-    }
-    table.report th, table.report td {
-      padding: 7px 8px;
-      border: 1px solid #c5d5cc;
-      vertical-align: middle;
-      word-wrap: break-word;
-      overflow-wrap: break-word;
-    }
-    table.report th {
-      background: #08452c;
-      color: #ffffff;
-      font-weight: 700;
-      text-align: left;
-      font-size: 10px;
-    }
-    table.summary { margin-bottom: 16px; }
-    table.summary th { background: #0b5e3c; }
-    table.summary col.currency { width: 10%; }
-    table.summary col.records { width: 9%; }
-    table.detail col.order { width: 16%; }
-    table.detail col.name { width: 22%; }
-    table.detail col.amount { width: 12%; }
-    table.detail col.status { width: 13%; }
-    table.detail col.payout { width: 14%; }
-    table.detail col.date { width: 11.5%; }
-    .num {
-      text-align: right;
-      font-variant-numeric: tabular-nums;
-      white-space: nowrap;
-      font-weight: 700;
-    }
-    .center { text-align: center; }
-    .nowrap { white-space: nowrap; }
-    .name { text-align: left; unicode-bidi: isolate; }
-    .order-id { font-weight: 700; color: #08452c; overflow-wrap: break-word; word-break: break-word; }
-    .empty-row td {
-      text-align: center;
-      color: #66736c;
-      padding: 16px 8px;
-      font-style: italic;
-    }
-  </style>
-</head>
-<body>
-  <header class="brand">
-    ${logo}
-    <div class="brand-copy">
-      <div class="brand-name">${escapeHtml(brand.companyName)}</div>
-      <div class="brand-name-ar">${escapeHtml(brand.companyNameAr)}</div>
-      <div class="brand-tag">${escapeHtml(brand.tagline)}</div>
-    </div>
-  </header>
-  <h1 class="report-title">COD Report</h1>
-  <p class="client-line"><span>Client</span> · <strong>${escapeHtml(view.clientLabel)}</strong></p>
-  <h2 class="section-title">Financial summary</h2>
-  <table class="report summary">
-    <colgroup>
-      <col class="currency" /><col class="records" /><col /><col /><col /><col /><col />
-    </colgroup>
-    <thead><tr>${summaryHead}</tr></thead>
-    <tbody>${summaryBody}</tbody>
-  </table>
-  <h2 class="section-title">COD records</h2>
-  <table class="report detail">
-    <colgroup>
-      <col class="order" /><col class="name" /><col class="amount" /><col class="status" /><col class="payout" /><col class="date" /><col class="date" />
-    </colgroup>
-    <thead><tr>${detailHead}</tr></thead>
-    <tbody>${detailBody}</tbody>
-  </table>
-</body>
-</html>`;
+  return reportDocument({
+    lang,
+    brand: params.brand,
+    title: t.title,
+    facts: [
+      { label: t.client, html: `<bdi>${esc(everyone ? t.allClients : view.clientLabel)}</bdi>` },
+      { label: t.records, html: ltr(String(view.records.length)) },
+      { label: t.reportDate, html: ltr(codReportDay(params.now ?? new Date())) },
+    ],
+    body: `${totals}${
+      view.records.length
+        ? reportSection({
+            tone: 'plus',
+            title: t.section,
+            count: t.count(view.records.length),
+            columns,
+            rows: records.map((r) => columns.map((c) => c.cell(r))),
+            groups: groups?.map((g) => ({ title: groupTitle(g[0]), count: t.count(g.length), size: g.length, note: groupAmount(g) })),
+          })
+        : `<p class="empty">${esc(t.empty)}</p>`
+    }`,
+  });
 }
