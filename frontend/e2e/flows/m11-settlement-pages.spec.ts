@@ -80,8 +80,9 @@ test.describe('M11 settlement pages (browser)', () => {
     const remade = page.waitForResponse((r) => r.url().includes('client-copy.pdf') && r.url().includes('group=city'));
     await page.getByTestId('pdf-group').selectOption('city');
     expect((await remade).status()).toBe(200);
+    const saved = page.waitForResponse((r) => r.url().endsWith('/pdf-layout') && r.request().method() === 'PUT');
     await page.getByTestId('pdf-save-default').click();
-    await expect(page.getByTestId('pdf-save-default')).toBeDisabled();
+    expect((await saved).status()).toBe(200);
     await page.reload();
     await expect(page.getByTestId('pdf-group')).toHaveValue('city');
     await expectSettlementPdf(page, number);
