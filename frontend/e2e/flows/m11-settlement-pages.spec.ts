@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+
 import { test, expect, type Page } from '@playwright/test';
 
 import { ACME_ID, api, ensureAcmePlan } from './helpers/setup';
@@ -34,6 +36,15 @@ async function draftWithLines(page: Page): Promise<{ id: string; number: string 
   return { id, number };
 }
 
+/** P-007: the print page offers the PDF the server made; it is downloaded under the settlement's number. */
+async function expectSettlementPdf(page: Page, number: string): Promise<void> {
+  const download = page.waitForEvent('download');
+  await page.getByRole('link', { name: 'Download PDF' }).click();
+  const file = await download;
+  expect(file.suggestedFilename()).toMatch(new RegExp(`^${number}_.+\\.pdf$`));
+  expect(readFileSync(await file.path()).subarray(0, 5).toString()).toBe('%PDF-');
+}
+
 test.describe('M11 settlement pages (browser)', () => {
   test.beforeAll(async ({ request }) => {
     await ensureAcmePlan(request);
@@ -62,6 +73,9 @@ test.describe('M11 settlement pages (browser)', () => {
     await expect(page.getByTestId('settlement-print-area')).toContainText(number);
     await expect(page.getByTestId('settlement-print-result')).toHaveText('Emdad owes the client $40.00');
     await expect(page.getByTestId('statement-summary')).toBeVisible();
+
+    await page.goto(`/finance/settlements/${id}/print?copy=client`);
+    await expectSettlementPdf(page, number);
   });
 
   test('FIN-0141 FIN-0142 Q-36 the client is notified on issue and sees the same net with its own sign', async ({ page, browser }) => {
@@ -92,7 +106,8 @@ test.describe('M11 settlement pages (browser)', () => {
     expect((await download).suggestedFilename()).toMatch(new RegExp(`^settlement-${number}.*\\.xlsx$`));
 
     await client.getByTestId('client-settlement-print-link').click();
-    await expect(client.getByTestId('client-statement-summary')).toBeVisible();
+    await expect(client).toHaveURL(new RegExp(`/settlements/${id}/print$`));
+    await expectSettlementPdf(client, number);
 
     await client.goto('/settlements');
     await expect(client.getByRole('row').filter({ hasText: number }).getByTestId('client-settlement-row-net')).toHaveText('40.00');
