@@ -292,6 +292,28 @@ describe('P-005 the shared search box in the other forms', () => {
     expect(onSearch).toHaveBeenLastCalledWith('');
   });
 
+  it.each([false, true])('the x after typing empties the box and offers everything again (free text: %s)', (allowCustomValue) => {
+    function Held() {
+      const [v, setV] = useState('b');
+      return (
+        <>
+          <Combobox value={v} onChange={setV} options={AREAS} allowCustomValue={allowCustomValue} />
+          <output>{v}</output>
+        </>
+      );
+    }
+    render(<Held />);
+    act(() => box().focus());
+    fireEvent.change(box(), { target: { value: 'rural' } });
+    const x = screen.getByRole('button', { name: /clear/i });
+    if (fireEvent.mouseDown(x)) act(() => x.focus()); // what a real press does
+    fireEvent.click(x);
+    expect(box().value).toBe('');
+    expect(screen.getAllByRole('option')).toHaveLength(3);
+    fireEvent.pointerDown(document.body);
+    expect(screen.getByRole('status').textContent).toBe('');
+  });
+
   it('a disabled box never opens by itself', () => {
     render(<Combobox value="" onChange={vi.fn()} options={AREAS} autoFocus disabled dropdownInFlow />);
     expect(screen.queryByRole('listbox')).toBeNull();

@@ -451,11 +451,13 @@ export function Combobox({
             <button
               type="button"
               tabIndex={-1}
+              onMouseDown={(e) => e.preventDefault()} // the box keeps the focus
               onClick={(e) => {
                 e.preventDefault();
                 e.stopPropagation();
                 onChange('');
                 setQuery('');
+                setTyped(false);
                 onSearchQueryChange?.('');
                 inputRef.current?.focus();
               }}
