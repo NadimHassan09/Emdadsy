@@ -65,7 +65,7 @@ describe('FIN-0141 FIN-0218 Q-36 pages, menu and notifications', () => {
   it('FIN-0218 the detail page exports Excel and has a printable view', () => {
     const page = src('pages/SettlementsPages.tsx');
     expect(page).toContain('downloadClientSettlement');
-    expect(page).toContain('window.print()');
+    expect(page).toContain('fetchClientSettlementPdf'); // P-007: the printable view is the server's PDF
     expect(src('App.tsx')).toContain('path="settlements/:id/print"');
   });
 

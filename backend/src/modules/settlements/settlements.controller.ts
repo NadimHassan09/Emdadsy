@@ -19,7 +19,9 @@ import {
   SettleDto,
   ShippingFeeDto,
 } from './settlements.dto';
+import { sendPdf, SettlementClientPdfService } from './settlement-client-pdf';
 import { SettlementsService } from './settlements.service';
+import { reportLang } from '../../pdf/report-document';
 
 /** FIN-0212: tells the admin app whether to show settlements (the switch itself is server-side). */
 @Controller('finance/features')
@@ -35,7 +37,10 @@ export class FinanceFeaturesController {
 @RequiresSettlements()
 @Controller('finance/settlements')
 export class SettlementsController {
-  constructor(private readonly settlements: SettlementsService) {}
+  constructor(
+    private readonly settlements: SettlementsService,
+    private readonly clientPdf: SettlementClientPdfService,
+  ) {}
 
   @Get()
   @FinanceAccess('read')
@@ -66,6 +71,18 @@ export class SettlementsController {
   @FinanceAccess('read')
   clientCopy(@CurrentUser() user: AuthPrincipal, @Param('id', ParseUUIDPipe) id: string) {
     return this.settlements.clientCopy(user, id);
+  }
+
+  /** P-007: the client copy as an A4 PDF. */
+  @Get(':id/client-copy.pdf')
+  @FinanceAccess('read')
+  async clientCopyPdf(
+    @CurrentUser() user: AuthPrincipal,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Query('lang') lang: string | undefined,
+    @Res() res: Response,
+  ) {
+    sendPdf(res, await this.clientPdf.render(await this.settlements.clientCopy(user, id), reportLang(lang)));
   }
 
   @Post()

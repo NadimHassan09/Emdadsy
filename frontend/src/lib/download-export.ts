@@ -2,10 +2,12 @@ import { api } from '../api/client';
 
 export type ExportFormat = 'xlsx' | 'csv';
 
-function filenameFromDisposition(disposition: unknown, fallback: string): string {
+/** The name the server gave the file: the UTF-8 one first, since the plain one has no Arabic letters. */
+export function filenameFromDisposition(disposition: unknown, fallback: string): string {
   const header = typeof disposition === 'string' ? disposition : '';
-  const match = header.match(/filename="?([^";]+)"?/i);
-  return match?.[1] || fallback;
+  const utf8 = /filename\*=UTF-8''([^;]+)/i.exec(header)?.[1];
+  if (utf8) return decodeURIComponent(utf8);
+  return /filename="?([^";]+)"?/i.exec(header)?.[1] || fallback;
 }
 
 export function saveBlob(data: Blob, filename: string): void {

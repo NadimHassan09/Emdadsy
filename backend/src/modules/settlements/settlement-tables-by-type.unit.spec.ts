@@ -118,7 +118,7 @@ describe('settlement tables by type (owner 2026-12-07)', () => {
       { sourceType: 'billing_cycle', sourceId: 'c1' },
       { sourceType: null, sourceId: null },
     ]);
-    expect(map.get('o1')).toEqual({ recipient: 'Shop', products: 'Drops ×1', orderStatus: 'delivered' });
+    expect(map.get('o1')).toEqual({ recipient: 'Shop', products: 'Drops ×1', orderStatus: 'delivered', city: null });
     expect(map.get('i1')).toEqual({ recipient: null, products: 'Wax ×4', orderStatus: 'completed' });
     expect(map.get('b1')).toEqual({ recipient: null, products: 'Box ×3', orderStatus: 'waiting_for_confirmation' });
     expect(map.has('c1')).toBe(false);

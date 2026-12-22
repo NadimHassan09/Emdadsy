@@ -275,7 +275,7 @@ export function OmsCodPage() {
         ? () => CodApi.exportExcel(withExportSelection(listParams, selectedIds, isArabic))
         : kind === 'csv'
           ? () => CodApi.exportExcel({ ...withExportSelection(listParams, selectedIds, isArabic), format: 'csv' })
-          : () => CodApi.exportPdf(withExportSelection(listParams, selectedIds, isArabic));
+          : () => CodApi.exportPdf({ ...withExportSelection(listParams, selectedIds, isArabic), lang: isArabic ? 'ar' : 'en' });
     void Promise.resolve()
       .then(run)
       .catch((err: Error) => toast.error(err.message))

@@ -1,0 +1,325 @@
+/**
+ * P-007 (client 2026-12-19): the client copy of a settlement as an A4 document. Every order is listed once (the
+ * separate collection table repeated them), delivered orders first and returned ones below, with the city. Built
+ * from `buildClientCopy`, so it can only show what the client may see.
+ */
+import { Injectable } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import type { Response } from 'express';
+
+import { toDecimal } from '../../common/money/money';
+import { resolveBranding } from '../../pdf/branding';
+import { PdfService } from '../../pdf/pdf.service';
+import {
+  amountText,
+  escapeReportHtml as esc,
+  fitWidth,
+  ltr,
+  plainMoney,
+  REPORT_PDF_OPTIONS,
+  reportDocument,
+  reportFooterTemplate,
+  reportSection,
+  signedMoney,
+  type ReportBrand,
+  type ReportColumn,
+  type ReportLang,
+  type ReportTone,
+} from '../../pdf/report-document';
+import type { buildClientCopy } from './settlement-client-copy';
+
+export type SettlementClientCopy = ReturnType<typeof buildClientCopy>;
+type Row = SettlementClientCopy['statement']['tables'][number]['rows'][number];
+
+const TEXT = {
+  ar: {
+    title: 'كشف تسوية',
+    client: 'العميل',
+    period: 'الفترة',
+    status: 'الحالة',
+    payment: 'مرجع الدفع',
+    statuses: { draft: 'مسودة', issued: 'صادرة', settled: 'مسددة', cancelled: 'ملغاة' } as Record<string, string>,
+    draftNote: 'هذه مسودة، وقد تتغير المبالغ قبل إصدار التسوية.',
+    cancelledNote: 'هذه التسوية ملغاة.',
+    owesYou: 'مستحق لكم لدى إمداد',
+    youOwe: 'مستحق عليكم لإمداد',
+    even: 'لا يوجد مبلغ مستحق',
+    paidToYou: 'مبلغ مدفوع لكم من إمداد',
+    paidByYou: 'مبلغ مدفوع منكم لإمداد',
+    notPayable: 'مبلغ ملغى وغير مستحق',
+    cod: 'المبالغ المحصّلة من زبائنكم',
+    charges: 'رسوم إمداد',
+    adjustments: 'تعديلات',
+    currency: 'جميع المبالغ بالدولار الأمريكي.',
+    delivered: 'الطلبات المسلّمة',
+    returned: 'الطلبات المرتجعة',
+    otherStatus: 'طلبات بحالات أخرى',
+    inbound: 'طلبات الوارد',
+    outbound: 'طلبات الصادر',
+    subscription: 'الاشتراك',
+    other: 'تعديلات وبنود أخرى',
+    count: (n: number) => `العدد: ${n}`,
+    total: 'المجموع',
+    order: 'رقم الطلب',
+    recipient: 'المستلم',
+    city: 'المدينة',
+    products: 'المنتج',
+    codAmount: 'التحصيل',
+    codFee: 'رسوم التحصيل',
+    shippingFee: 'الشحن',
+    fulfillmentFee: 'التجهيز',
+    subscriptionFee: 'الاشتراك',
+    adjustment: 'تعديل',
+    amount: 'المبلغ',
+    from: 'من',
+    to: 'إلى',
+    until: 'حتى',
+    correction: (n: string) => `تصحيح على ${ltr(n)}`,
+    net: 'الصافي',
+    item: 'البيان',
+    empty: 'لا توجد بنود في هذه التسوية.',
+    subscriptionLine: (a: string, b: string) => `اشتراك من ${ltr(a)} إلى ${ltr(b)}`,
+    orderStatuses: {
+      waiting_for_confirmation: 'بانتظار التأكيد',
+      confirmed_waiting_for_admin_approval: 'بانتظار موافقة الإدارة',
+      ready_to_ship: 'جاهز للشحن',
+      out_for_delivery: 'خارج للتسليم',
+      failed_delivery: 'خارج للتسليم',
+      cancelled: 'ملغي',
+      fallback: 'قيد المعالجة',
+    } as Record<string, string>,
+  },
+  en: {
+    title: 'Settlement statement',
+    client: 'Client',
+    period: 'Period',
+    status: 'Status',
+    payment: 'Payment reference',
+    statuses: { draft: 'Draft', issued: 'Issued', settled: 'Settled', cancelled: 'Cancelled' } as Record<string, string>,
+    draftNote: 'This is a draft. The amounts can change before the settlement is issued.',
+    cancelledNote: 'This settlement is cancelled.',
+    owesYou: 'Emdad owes you',
+    youOwe: 'You owe Emdad',
+    even: 'Nothing is owed',
+    paidToYou: 'Paid to you by Emdad',
+    paidByYou: 'Paid by you to Emdad',
+    notPayable: 'Cancelled, not payable',
+    cod: 'Collected from your customers',
+    charges: 'Emdad fees',
+    adjustments: 'Adjustments',
+    currency: 'All amounts are in US dollars.',
+    delivered: 'Delivered orders',
+    returned: 'Returned orders',
+    otherStatus: 'Orders in another status',
+    inbound: 'Inbound orders',
+    outbound: 'Outbound orders',
+    subscription: 'Subscription',
+    other: 'Adjustments and other items',
+    count: (n: number) => `Count: ${n}`,
+    total: 'Total',
+    order: 'Order',
+    recipient: 'Recipient',
+    city: 'City',
+    products: 'Product',
+    codAmount: 'Collected',
+    codFee: 'Collection fee',
+    shippingFee: 'Shipping',
+    fulfillmentFee: 'Fulfillment',
+    subscriptionFee: 'Subscription',
+    adjustment: 'Adjustment',
+    amount: 'Amount',
+    from: 'from',
+    to: 'to',
+    until: 'until',
+    correction: (n: string) => `Correction of ${ltr(n)}`,
+    net: 'Net',
+    item: 'Item',
+    empty: 'This settlement has no items.',
+    subscriptionLine: (a: string, b: string) => `Subscription from ${ltr(a)} to ${ltr(b)}`,
+    orderStatuses: {
+      waiting_for_confirmation: 'Waiting for confirmation',
+      confirmed_waiting_for_admin_approval: 'Waiting for approval',
+      ready_to_ship: 'Ready for shipping',
+      out_for_delivery: 'Out for delivery',
+      failed_delivery: 'Out for delivery',
+      cancelled: 'Cancelled',
+      fallback: 'Processing',
+    } as Record<string, string>,
+  },
+} as const;
+
+const AMOUNTS = ['codAmount', 'codFee', 'shippingFee', 'fulfillmentFee', 'subscriptionFee', 'adjustment', 'net'] as const;
+type AmountKey = (typeof AMOUNTS)[number];
+/** The narrowest each amount column may be, in percent: room for its heading. */
+const LEAST: Record<AmountKey, number> = { codAmount: 9, codFee: 8.5, shippingFee: 8.5, fulfillmentFee: 10, subscriptionFee: 10, adjustment: 10, net: 9.5 };
+/** Fees are stored positive; on the page they are taken off. */
+const IS_FEE = new Set<AmountKey>(['codFee', 'shippingFee', 'fulfillmentFee', 'subscriptionFee']);
+const effect = (key: AmountKey, amount: number) => (IS_FEE.has(key) ? -amount : amount);
+const sumOf = (rows: Row[], key: AmountKey) => rows.reduce((s, r) => s.plus(toDecimal(r[key])), toDecimal(0));
+
+const DELIVERED = new Set(['delivered', 'completed']);
+const RETURNED = new Set(['returned', 'return_pending_receipt']);
+
+const day = (d: Date | null) => (d ? new Date(d).toISOString().slice(0, 10) : null);
+/** "Wax ×2, Drops ×1": each product on its own line, its quantity kept beside it. */
+const productsHtml = (products: string | null) => {
+  const items = [...(products ?? '').matchAll(/(.+?) ×([\d.]+)(?:, |$)/g)];
+  if (items.length === 0) return esc(products || '—');
+  return items.map(([, name, qty]) => `<span class="line"><bdi>${esc(name)}</bdi> ${ltr(`×${qty}`)}</span>`).join('');
+};
+/** "Order OMS-2026-09749" → "OMS-2026-09749"; any other text stays as written. */
+const orderNumber = (description: string) => /^[A-Za-z ]+ (\S*\d\S*)$/.exec(description.trim())?.[1] ?? description;
+
+export function buildSettlementClientHtml(copy: SettlementClientCopy, lang: ReportLang, brand: ReportBrand): string {
+  const t = TEXT[lang];
+  const { statement } = copy;
+  const rowsOf = (key: string) => statement.tables.find((x) => x.key === key)?.rows ?? [];
+  const byNumber = (rows: Row[]) =>
+    [...rows].sort((a, b) => orderNumber(a.description).localeCompare(orderNumber(b.description), 'en', { numeric: true }));
+
+  type Text = { label: string; width: number; kind?: ReportColumn['kind']; cell: (r: Row) => string };
+  const name = (value: string | null | undefined) => `<bdi>${esc(value?.trim() || '—')}</bdi>`;
+  const order: Text = {
+    label: t.order,
+    width: fitWidth(15, statement.tables.flatMap((x) => (x.key === 'subscription' || x.key === 'other' ? [] : x.rows.map((r) => orderNumber(r.description))))),
+    kind: 'code',
+    cell: (r) => ltr(orderNumber(r.description)),
+  };
+  const recipient: Text = { label: t.recipient, width: 14, cell: (r) => name(r.recipient) };
+  const city: Text = { label: t.city, width: 11.5, cell: (r) => name(r.city) };
+  const products: Text = { label: t.products, width: 20, cell: (r) => productsHtml(r.products) };
+  const status: Text = { label: t.status, width: 11, cell: (r) => esc(t.orderStatuses[r.orderStatus ?? ''] ?? t.orderStatuses.fallback) };
+  const describe = (text: string): string => {
+    const correction = /^Correction of (\S+): (.+)$/s.exec(text);
+    if (correction) return `${t.correction(correction[1])}: ${describe(correction[2])}`;
+    const period = /^Subscription (\S+) to (\S+)$/.exec(text);
+    if (period) return t.subscriptionLine(period[1], period[2]);
+    const source = /^(?:Order|Inbound|Outbound) (\S+)$/.exec(text);
+    return source ? ltr(source[1]) : `<bdi>${esc(text)}</bdi>`;
+  };
+  const item: Text = {
+    label: t.item,
+    width: 50,
+    cell: (r) => `<b>${describe(r.description)}</b>${r.reason ? `<span class="note"><bdi>${esc(r.reason)}</bdi></span>` : ''}`,
+  };
+
+  /** `always`: the amounts shown even at zero. Any other amount gets its column only when a row has it. */
+  const section = (tone: ReportTone, title: string, all: Row[], texts: Text[], always: AmountKey[], amountLabel?: string) => {
+    if (all.length === 0) return '';
+    const rows = byNumber(all);
+    const amounts = AMOUNTS.filter((key) => always.includes(key) || rows.some((r) => Number(r[key]) !== 0)).filter(
+      (key, _, keys) => key !== 'net' || keys.length > 2,
+    );
+    const value = (r: Row, key: AmountKey) => effect(key, Number(r[key]));
+    const total = (key: AmountKey) => effect(key, sumOf(rows, key).toNumber());
+    const widths = amounts.map((key) => fitWidth(LEAST[key], [...rows.map((r) => value(r, key)), total(key)].map(amountText)));
+    return reportSection({
+      tone,
+      title,
+      count: t.count(rows.length),
+      net: sumOf(rows, 'net').toFixed(2),
+      columns: [
+        ...texts.map((x) => ({ label: x.label, kind: x.kind, width: x.width })),
+        ...amounts.map((key, i) => ({ label: amounts.length === 1 && amountLabel ? amountLabel : t[key], width: widths[i], kind: 'number' as const })),
+      ],
+      rows: rows.map((r) => [...texts.map((x) => x.cell(r)), ...amounts.map((key) => signedMoney(value(r, key)))]),
+      total: { label: t.total, span: texts.length, cells: amounts.map((key) => signedMoney(total(key))) },
+    });
+  };
+
+  const oms = rowsOf('oms');
+  const delivered = oms.filter((r) => DELIVERED.has(r.orderStatus ?? ''));
+  const returned = oms.filter((r) => RETURNED.has(r.orderStatus ?? ''));
+  const rest = oms.filter((r) => !delivered.includes(r) && !returned.includes(r));
+  const orderFees: AmountKey[] = ['shippingFee', 'fulfillmentFee', 'net'];
+
+  const sections = [
+    section('plus', t.delivered, delivered, [order, recipient, city, products], ['codAmount', ...orderFees]),
+    section('minus', t.returned, returned, [order, recipient, city, products], orderFees),
+    section('neutral', t.otherStatus, rest, [order, recipient, city, products, status], ['codAmount', ...orderFees]),
+    section('neutral', t.inbound, rowsOf('inbound'), [order, products], ['fulfillmentFee', 'net']),
+    section('neutral', t.outbound, rowsOf('outbound'), [order, products], orderFees),
+    section('neutral', t.subscription, rowsOf('subscription'), [item], ['subscriptionFee', 'net'], t.amount),
+    section('neutral', t.other, rowsOf('other'), [item], ['adjustment', 'net'], t.amount),
+  ].join('');
+
+  const { summary, fees } = statement;
+  const feeParts = (
+    [
+      ['shippingFee', fees.shipping],
+      ['fulfillmentFee', fees.fulfillment],
+      ['codFee', fees.codFee],
+      ['subscriptionFee', fees.subscription],
+    ] as const
+  )
+    .filter(([, v]) => Number(v) !== 0)
+    .map(([key, v]) => `<span>${esc(t[key])} ${plainMoney(Number(v))}</span>`)
+    .join('');
+  const sum = [
+    `<tr><td>${esc(t.cod)}</td><td>${signedMoney(Number(summary.codCollected))}</td></tr>`,
+    `<tr><td>${esc(t.charges)}${feeParts ? `<small>${feeParts}</small>` : ''}</td><td>${signedMoney(-Number(summary.charges))}</td></tr>`,
+    Number(summary.adjustments) === 0 ? '' : `<tr><td>${esc(t.adjustments)}</td><td>${signedMoney(Number(summary.adjustments))}</td></tr>`,
+  ].join('');
+
+  const net = Number(copy.net);
+  const paid = copy.status === 'settled';
+  const resultText =
+    net === 0 ? t.even : copy.status === 'cancelled' ? t.notPayable : net > 0 ? (paid ? t.paidToYou : t.owesYou) : paid ? t.paidByYou : t.youOwe;
+  const result = `<div class="result"><span>${esc(resultText)}</span><strong><bdi dir="ltr">$${Math.abs(net).toLocaleString('en-US', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  })}</bdi></strong></div>`;
+  const note = copy.status === 'draft' ? t.draftNote : copy.status === 'cancelled' ? t.cancelledNote : '';
+
+  const [from, to] = [day(copy.periodFrom), day(copy.periodTo)];
+  const facts: { label: string; html: string }[] = [{ label: t.client, html: `<bdi>${esc(copy.company.name)}</bdi>` }];
+  const period = from && to ? `${ltr(from)} ${t.to} ${ltr(to)}` : from ? `${t.from} ${ltr(from)}` : to ? `${t.until} ${ltr(to)}` : '';
+  if (period) facts.push({ label: t.period, html: period });
+  facts.push({ label: t.status, html: esc(t.statuses[copy.status] ?? copy.status) });
+  if (copy.paymentReference) facts.push({ label: t.payment, html: `<bdi>${esc(copy.paymentReference)}</bdi>` });
+
+  return reportDocument({
+    lang,
+    brand,
+    title: t.title,
+    subtitle: copy.number,
+    facts,
+    body: `${note ? `<p class="notice">${esc(note)}</p>` : ''}${result}
+  <table class="sum"><tbody>${sum}<tr><td><small style="margin:0">${esc(t.currency)}</small></td><td></td></tr></tbody></table>
+  ${sections || `<p class="empty">${esc(t.empty)}</p>`}`,
+  });
+}
+
+export function settlementPdfFilename(number: string, clientName: string): string {
+  const client = clientName
+    .trim()
+    .replace(/[<>:"/\\|?*\u0000-\u001f]+/g, '_')
+    .replace(/\s+/g, '_')
+    .slice(0, 60);
+  return `${number}${client ? `_${client}` : ''}.pdf`;
+}
+
+export function sendPdf(res: Response, { buffer, filename }: { buffer: Buffer; filename: string }): void {
+  const ascii = filename.replace(/[^\x20-\x7E]/g, '_');
+  res.setHeader('Content-Type', 'application/pdf');
+  res.setHeader('Content-Disposition', `inline; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(filename)}`);
+  res.send(buffer);
+}
+
+@Injectable()
+export class SettlementClientPdfService {
+  constructor(
+    private readonly pdf: PdfService,
+    private readonly config: ConfigService,
+  ) {}
+
+  async render(copy: SettlementClientCopy, lang: ReportLang): Promise<{ buffer: Buffer; filename: string }> {
+    const { companyName, companyNameAr } = resolveBranding(this.config);
+    const brand: ReportBrand = { companyName, companyNameAr, logoDataUri: this.pdf.logo, fontFaceCss: this.pdf.fontFaceCss };
+    const buffer = await this.pdf.renderHtml(buildSettlementClientHtml(copy, lang, brand), {
+      ...REPORT_PDF_OPTIONS,
+      footerTemplate: reportFooterTemplate({ lang, brand, reference: copy.number }),
+    });
+    return { buffer, filename: settlementPdfFilename(copy.number, copy.company.name) };
+  }
+}

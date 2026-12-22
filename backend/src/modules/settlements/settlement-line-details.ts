@@ -13,6 +13,8 @@ export type LineDetails = {
   products: string | null;
   /** The source order's status (raw enum value; the screens translate it). */
   orderStatus: string | null;
+  /** P-007: OMS orders only, the delivery city. */
+  city?: string | null;
 };
 
 type LineRef = { sourceType: string | null; sourceId: string | null };
@@ -46,12 +48,14 @@ export async function loadLineDetails(db: Db, lines: LineRef[]): Promise<Map<str
         id: true,
         status: true,
         recipientName: true,
+        city: true,
         lines: { select: { requestedQuantity: true, product: { select: { name: true } } } },
       },
     });
     for (const r of rows) {
       out.set(r.id, {
         recipient: r.recipientName ?? null,
+        city: r.city?.trim() || null,
         products: productsText(r.lines.map((l) => ({ name: l.product.name, quantity: l.requestedQuantity }))),
         orderStatus: r.status,
       });

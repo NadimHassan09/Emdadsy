@@ -196,7 +196,6 @@ describe('COD PDF export HTML', () => {
       brand: {
         companyName: 'EMDAD Logistics & Warehousing',
         companyNameAr: 'إمداد للخدمات اللوجستية والتخزين',
-        tagline: 'Logistics & Warehousing',
         logoDataUri: officialLogo,
         fontFaceCss: "@font-face{font-family:'Cairo';src:local('Cairo');}",
       },
@@ -235,7 +234,6 @@ describe('COD PDF export HTML', () => {
       brand: {
         companyName: 'EMDAD Logistics & Warehousing',
         companyNameAr: 'إمداد للخدمات اللوجستية والتخزين',
-        tagline: 'Logistics & Warehousing',
         logoDataUri: officialLogo,
         fontFaceCss: '',
       },
@@ -267,7 +265,6 @@ describe('COD PDF export HTML', () => {
       brand: {
         companyName: 'EMDAD',
         companyNameAr: 'إمداد',
-        tagline: 'Logistics',
         logoDataUri: officialLogo,
         fontFaceCss: '',
       },
@@ -290,7 +287,6 @@ describe('COD PDF export HTML', () => {
       brand: {
         companyName: 'EMDAD Logistics & Warehousing',
         companyNameAr: 'إمداد للخدمات اللوجستية والتخزين',
-        tagline: 'Logistics & Warehousing',
         logoDataUri: officialLogo,
         fontFaceCss: '',
       },

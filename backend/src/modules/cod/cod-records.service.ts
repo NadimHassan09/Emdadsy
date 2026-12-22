@@ -28,6 +28,7 @@ import { withTenantRls } from '../../common/prisma/tenant-rls';
 import { assertCodMayBeCorrected, assertCodMayLeaveAvailable } from '../settlements/settlement-cod';
 import { resolveBranding } from '../../pdf/branding';
 import { PdfService } from '../../pdf/pdf.service';
+import { REPORT_PDF_OPTIONS, reportFooterTemplate, type ReportBrand, type ReportLang } from '../../pdf/report-document';
 import { COD_ADJUSTMENT_REASON_MESSAGE, CreateCodAdjustmentDto, SetCodAmountDto, ZeroCodAfterDeliveryDto } from './dto/cod.dto';
 import {
   brokenUnitsDeduction,
@@ -59,13 +60,11 @@ import {
   withCodPageVisibility,
   type CodListFilterInput,
 } from './cod-list-filter.util';
-import {
-  buildCodPdfFooterTemplate,
-  buildCodReportHtml,
-} from './cod-export-pdf.util';
+import { buildCodReportHtml } from './cod-export-pdf.util';
 import {
   buildCodReportWorkbook,
   codExportFilename,
+  codReportClientLabel,
   type CodExportRecord,
 } from './cod-export.util';
 
@@ -79,6 +78,7 @@ const INCLUDE = {
       orderNumber: true,
       status: true,
       recipientName: true,
+      city: true,
       paymentMethod: true,
       trackingNumber: true,
       outboundOrderId: true,
@@ -279,7 +279,8 @@ export class CodRecordsService {
     query: ListCodRecordsQueryDto & { ids?: string[] },
   ): Promise<{ records: CodExportRecord[]; clientLabel: string }> {
     // Owner 2026-12-07: ticked rows narrow the export; the filters and company access still apply.
-    const where = codExportWhere(this.resolveListWhere(user, query), query.ids);
+    const listWhere = this.resolveListWhere(user, query);
+    const where = codExportWhere(listWhere, query.ids);
     const records = await withTenantRls(this.prisma, user, async (tx) => {
       const rows: CodExportRecord[] = [];
       let offset = 0;
@@ -300,6 +301,7 @@ export class CodRecordsService {
             orderNumber: serialized.omsOrder?.orderNumber ?? null,
             outboundOrderNumber: serialized.omsOrder?.outboundOrder?.orderNumber ?? null,
             recipientName: serialized.omsOrder?.recipientName ?? null,
+            city: record.omsOrder?.city ?? null,
             trackingNumber:
               serialized.omsOrder?.trackingNumber?.trim() ||
               serialized.omsOrder?.outboundOrder?.trackingNumber?.trim() ||
@@ -317,17 +319,18 @@ export class CodRecordsService {
       return rows;
     });
 
-    let clientLabel = 'All Clients';
-    const scopedCompanyId = where.companyId;
+    // P-007: read from the page's filter, not from `where`: ticked rows wrap it, and the client's name was lost.
+    let filteredClient: string | null = null;
+    const scopedCompanyId = listWhere.companyId;
     if (typeof scopedCompanyId === 'string' && scopedCompanyId) {
       const company = await this.prisma.company.findUnique({
         where: { id: scopedCompanyId },
         select: { name: true },
       });
-      clientLabel = company?.name?.trim() || scopedCompanyId;
+      filteredClient = company?.name?.trim() || scopedCompanyId;
     }
 
-    return { records, clientLabel };
+    return { records, clientLabel: codReportClientLabel(filteredClient, records) };
   }
 
   async exportXlsx(
@@ -380,27 +383,16 @@ export class CodRecordsService {
 
   async exportPdf(
     user: AuthPrincipal,
-    query: ListCodRecordsQueryDto & { ids?: string[] },
+    query: ListCodRecordsQueryDto & { ids?: string[]; lang?: ReportLang },
   ): Promise<{ buffer: Buffer; filename: string }> {
     const { records, clientLabel } = await this.loadExportDataset(user, query);
-    const branding = resolveBranding(this.config);
-    const html = buildCodReportHtml({
-      records,
-      clientLabel,
-      brand: {
-        companyName: branding.companyName,
-        companyNameAr: branding.companyNameAr,
-        tagline: branding.tagline,
-        logoDataUri: this.pdf.logo,
-        fontFaceCss: this.pdf.fontFaceCss,
-      },
-    });
-    const buffer = await this.pdf.renderHtml(html, {
-      format: 'A4',
-      landscape: true,
-      preferCSSPageSize: false,
-      margin: { top: '10mm', bottom: '16mm', left: '10mm', right: '10mm' },
-      footerTemplate: buildCodPdfFooterTemplate(branding.companyName),
+    // The report was in English only; it stays so for a caller that does not say.
+    const lang = query.lang ?? 'en';
+    const { companyName, companyNameAr } = resolveBranding(this.config);
+    const brand: ReportBrand = { companyName, companyNameAr, logoDataUri: this.pdf.logo, fontFaceCss: this.pdf.fontFaceCss };
+    const buffer = await this.pdf.renderHtml(buildCodReportHtml({ records, clientLabel, brand, lang }), {
+      ...REPORT_PDF_OPTIONS,
+      footerTemplate: reportFooterTemplate({ lang, brand, reference: '' }),
     });
     return { buffer, filename: codExportFilename(clientLabel, 'pdf') };
   }

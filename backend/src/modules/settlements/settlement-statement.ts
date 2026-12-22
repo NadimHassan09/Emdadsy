@@ -102,6 +102,7 @@ export function statementLine(l: StatementLineInput, audience: Audience, details
     recipient: details?.recipient ?? null,
     products: details?.products ?? null,
     orderStatus: details?.orderStatus ?? null,
+    city: details?.city ?? null,
   };
   if (audience === 'client') return base;
   return {

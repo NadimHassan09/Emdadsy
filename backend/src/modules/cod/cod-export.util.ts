@@ -11,6 +11,8 @@ export type CodExportRecord = {
   orderNumber: string | null;
   outboundOrderNumber: string | null;
   recipientName: string | null;
+  /** P-007: the delivery city (PDF report). */
+  city?: string | null;
   trackingNumber: string | null;
   currentAmount: string;
   currency: string;
@@ -53,6 +55,19 @@ export const COD_SUMMARY_HEADERS = [
   'Not yet collected',
   'Returned (excluded from collection totals)',
 ] as const;
+
+export const ALL_CLIENTS_LABEL = 'All Clients';
+
+/**
+ * P-007: whose report this is. The chosen client first; without one, the client of the rows when they all belong to
+ * the same one (ticked rows, a search by name). "All Clients" only when that is true.
+ */
+export function codReportClientLabel(filteredClient: string | null | undefined, records: CodExportRecord[]): string {
+  if (filteredClient?.trim()) return filteredClient.trim();
+  const names = new Set(records.map((r) => r.companyName?.trim() || ''));
+  const [only] = names;
+  return names.size === 1 && only ? only : ALL_CLIENTS_LABEL;
+}
 
 export type CodReportView = {
   clientLabel: string;
@@ -177,7 +192,7 @@ export function buildCodReportView(
   clientLabel: string,
 ): CodReportView {
   return {
-    clientLabel: clientLabel.trim() || 'All Clients',
+    clientLabel: clientLabel.trim() || ALL_CLIENTS_LABEL,
     summary: summarizeCodRecords(records),
     records,
   };

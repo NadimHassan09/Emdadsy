@@ -87,6 +87,11 @@ export class CodRecordsExportDto extends ListCodRecordsQueryDto {
   @ArrayMaxSize(COD_EXPORT_MAX_IDS)
   @IsUuidLoose({ each: true })
   ids?: string[];
+
+  /** P-007: the language of the PDF report. */
+  @IsOptional()
+  @IsIn(['ar', 'en'])
+  lang?: 'ar' | 'en';
 }
 
 export const COD_ADJUSTMENT_REASON_MESSAGE =

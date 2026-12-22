@@ -870,9 +870,17 @@ html[dir="rtl"] .ed-select-sm { padding-right: 12px; background-position: left 1
   .ed-shell { display: block !important; height: auto !important; overflow: visible !important; }
   .ed-main { overflow: visible !important; padding: 0 !important; }
   .ed-corner, .ed-sidebar, .ed-topwrap, .ed-scrim, .ed-assist, .ed-assist-bubble { display: none !important; }
-  .ed-doc { border: 0; border-radius: 0; padding: 0; }
+  /* The whole sheet: at the 760px of the screen, half of the landscape page stayed empty (P-007). */
+  .ed-doc { border: 0; border-radius: 0; padding: 0; max-width: none; }
   .ed-doc-facts { grid-template-columns: repeat(4, minmax(0, 1fr)) !important; }
 }
+
+/* A server-made PDF inside a page (P-007) */
+.ed-pdf { display: flex; flex-direction: column; gap: var(--ed-space-3); }
+.ed-pdf-actions { display: flex; flex-wrap: wrap; gap: var(--ed-space-2); }
+.ed-pdf-frame { width: 100%; height: calc(100vh - 220px); min-height: 480px; border: 1px solid var(--ed-border); border-radius: var(--ed-radius-md); background: var(--ed-surface-sunken); }
+.ed-pdf-state { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ed-space-3); margin: 0; padding: var(--ed-space-5) 0; color: var(--ed-text); }
+.ed-pdf-state p { margin: 0; }
 
 /* Single dashboard (owner 2026-12-08) */
 .ed-dash { display: flex; flex-direction: column; gap: var(--ed-space-5); }

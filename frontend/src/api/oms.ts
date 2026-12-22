@@ -1,3 +1,4 @@
+import { filenameFromDisposition } from '../lib/download-export';
 import type { ImportPreview } from '../../../shared/lib/order-import-preview';
 import { ONLINE_ORDERS_TEMPLATE_FILENAME } from '../../../shared/lib/order-import-template';
 import { PageResult, api } from './client';
@@ -931,12 +932,6 @@ export type OmsBulkShippingFeeResponse = {
   failures: OmsBulkShippingFeeFailure[];
 };
 
-function filenameFromDisposition(disposition: unknown, fallback: string): string {
-  const header = typeof disposition === 'string' ? disposition : '';
-  const match = header.match(/filename="?([^";]+)"?/i);
-  return match?.[1] || fallback;
-}
-
 /** M2-07: what the server put in a labels PDF (its count wins over what the page expected). */
 export type WaybillPdfResult = {
   count: number;
@@ -1776,6 +1771,8 @@ export const CodApi = {
     amountMin?: number;
     amountMax?: number;
     ids?: string[];
+    /** The report's language (P-007). */
+    lang?: 'ar' | 'en';
   } = {}): Promise<void> {
     const response = await api.post<Blob>('/cod/records/export.pdf', params, { responseType: 'blob' });
     saveOmsBlob(

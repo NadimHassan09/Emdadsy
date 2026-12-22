@@ -2046,3 +2046,23 @@ Rules:
 - Tests: `p005-ship-date-filter`, `p005-ship-date`, `useFiltersFromAddress`, `p005-filter-controls`,
   `client-orders-date-type`, `client-oms-export.service`.
 - Approved by / date: owner, 2026-12-22.
+
+## D-158 The settlement client copy and the COD report are A4 PDFs made by the server (P-007, client 2026-12-19)
+- Status: proposed
+- Date proposed: 2026-12-22
+- Context: P-007. The client copy was the screen printed by the browser: half of the sheet stayed empty, order numbers
+  broke over four lines and every order appeared twice (once under COD, once in the fees table). The COD report said
+  "All Clients" although one client was chosen.
+- Decision:
+  1. Both documents share one page (`backend/src/pdf/report-document.ts`): A4 portrait, Arabic or English like the
+     screen, with the client's name, one large result and coloured sections whose headings repeat on every page.
+  2. Client copy: each order once, delivered orders first and returned ones below, with the city. + is added to the
+     client, − is taken off. Section totals add up to the settlement's net. A paid settlement says paid, and a cancelled
+     one says the amount is not payable. Staff and the client portal get the same file.
+  3. The COD report names the chosen client also when rows are ticked. Without a client filter it names the client when
+     every row is his. In the PDF a payout reads "Paid out", without how the system recorded it.
+  4. The PDF is shown in the page on a computer, and opened or downloaded on a phone.
+- Not changed: the settlement screens, the Excel files' columns, and the Emdad copy apart from using the full sheet width.
+  The dates stay in UTC, like the Excel export.
+- Tests: `p007-settlement-client-pdf`, `p007-cod-report`, `p007-pdf-document`, `cod-export.util`.
+- Requested by / date: owner, 2026-12-22. The design was sent to him as samples; his client's answer is open.
