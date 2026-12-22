@@ -52,9 +52,11 @@ test.describe('M11 settlement pages (browser)', () => {
     expect(features.settlementsEnabled, 'the e2e stack runs with the settlements switch on').toBe(true);
   });
 
-  test('FIN-0124 FIN-0125 FIN-0218 the admin statement tabs agree, export Excel and print', async ({ page }) => {
+  test('FIN-0124 FIN-0125 FIN-0218 the admin statement tabs agree, export Excel and print', async ({ page, request }) => {
     await loginAdmin(page);
     const { id, number } = await draftWithLines(page);
+    // The choice is kept on the client, so a repeated run starts from the standard one.
+    await api(request, 'PUT', `/finance/settlements/${id}/pdf-layout`, { sort: 'status', dir: 'asc', group: 'none' });
 
     // Admin sign: − means Emdad owes the client.
     await expect(page.getByTestId('statement-overview-net')).toHaveText('-40.00');
@@ -80,6 +82,9 @@ test.describe('M11 settlement pages (browser)', () => {
     const remade = page.waitForResponse((r) => r.url().includes('client-copy.pdf') && r.url().includes('group=city'));
     await page.getByTestId('pdf-group').selectOption('city');
     expect((await remade).status()).toBe(200);
+    await page.reload();
+    await expect(page.getByTestId('pdf-group')).toHaveValue('none');
+    await page.getByTestId('pdf-group').selectOption('city');
     const saved = page.waitForResponse((r) => r.url().endsWith('/pdf-layout') && r.request().method() === 'PUT');
     await page.getByTestId('pdf-save-default').click();
     expect((await saved).status()).toBe(200);

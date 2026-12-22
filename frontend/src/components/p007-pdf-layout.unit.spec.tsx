@@ -19,10 +19,10 @@ import { SettlementClientPdf } from './finance/SettlementClientPdf';
 
 const STANDARD = { sort: 'status', dir: 'asc', group: 'none' };
 const company = { id: 'c', name: 'Dala3' };
-const show = (isArabic = false) =>
+const show = (isArabic = false, id = 's1', client = new QueryClient({ defaultOptions: { queries: { retry: false } } })) =>
   render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <SettlementClientPdf id="s1" isArabic={isArabic} />
+    <QueryClientProvider client={client}>
+      <SettlementClientPdf id={id} isArabic={isArabic} />
     </QueryClientProvider>,
   );
 const pick = (id: string, value: string) => fireEvent.change(screen.getByTestId(id), { target: { value } });
@@ -68,6 +68,28 @@ describe('P-007 the choices above the settlement PDF', () => {
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Saved for Dala3.'));
     expect(api.savePdfLayout).toHaveBeenCalledWith('s1', { ...STANDARD, group: 'city' });
     expect(screen.getByTestId('pdf-save-default')).toBeDisabled();
+  });
+
+  it('a choice saved on one settlement is there on another of the same client, seen a moment ago, with one PDF request', async () => {
+    let stored: object = STANDARD;
+    api.pdfLayout.mockImplementation(async () => ({ company, layout: stored }));
+    api.savePdfLayout.mockImplementation(async (_id: string, layout: object) => ({ company, layout: (stored = layout) }));
+    // The app keeps answers for minutes.
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 180_000, gcTime: 1_200_000 } } });
+    show(false, 'A', client);
+    await screen.findByTitle('Client copy');
+    cleanup();
+    show(false, 'B', client);
+    await screen.findByTestId('pdf-group');
+    pick('pdf-group', 'city');
+    fireEvent.click(screen.getByTestId('pdf-save-default'));
+    await waitFor(() => expect(toast.success).toHaveBeenCalled());
+    cleanup();
+    api.clientCopyPdf.mockClear();
+    show(false, 'A', client);
+    await screen.findByTitle('Client copy');
+    expect(screen.getByTestId('pdf-group')).toHaveValue('city');
+    expect(api.clientCopyPdf.mock.calls).toEqual([['A', 'en', { ...STANDARD, group: 'city' }]]);
   });
 
   it('says when saving failed and keeps the choice', async () => {

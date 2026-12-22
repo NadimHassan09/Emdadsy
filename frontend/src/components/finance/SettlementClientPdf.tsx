@@ -20,7 +20,8 @@ export function SettlementClientPdf({ id, isArabic }: { id: string; isArabic: bo
   const toast = useToast();
   const qc = useQueryClient();
   const key = ['finance', 'settlements', id, 'pdf-layout'];
-  const saved = useQuery({ queryKey: key, queryFn: () => SettlementsApi.pdfLayout(id), enabled: !!id });
+  // Never kept: the choice belongs to the client, so it can change from any of his settlements.
+  const saved = useQuery({ queryKey: key, queryFn: () => SettlementsApi.pdfLayout(id), enabled: !!id, staleTime: 0, gcTime: 0 });
   const [chosen, setChosen] = useState<SettlementPdfLayout | null>(null);
   const save = useMutation({
     mutationFn: (layout: SettlementPdfLayout) => SettlementsApi.savePdfLayout(id, layout),

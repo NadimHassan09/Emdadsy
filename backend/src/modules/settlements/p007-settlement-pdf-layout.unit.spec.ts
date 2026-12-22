@@ -74,6 +74,10 @@ describe('P-007 sorting the orders of the PDF', () => {
     expect(order(html(layout))).toEqual(expected);
   });
 
+  it('order numbers are compared as numbers: 99 comes before 101', () => {
+    expect(order(html({ sort: 'number' }, 'ar', [ORDERS[0], ORDERS[1], { n: '99', cod: '1' }]))).toEqual(['99', '101', '103']);
+  });
+
   it('the delivery date is the return date for a returned order, and an order without one stays last both ways', () => {
     expect(order(html({ sort: 'date' }))).toEqual(['101', '102', '103', '104']);
     expect(order(html({ sort: 'date', dir: 'desc' }))).toEqual(['103', '102', '101', '104']);
@@ -116,6 +120,14 @@ describe('P-007 grouping the orders of the PDF', () => {
     const h = html({ group: 'day', sort: 'date', dir: 'desc' });
     expect(groups(h).map((g) => g.split(' العدد')[0])).toEqual(['2026-12-05', '2026-12-03', 'بدون تاريخ']);
     expect(text(h).match(/2026-12-03/g)).toHaveLength(1);
+  });
+
+  it('makes room for a group amount that is much larger than the total', () => {
+    const many = (n: number, o: O): O[] => Array.from({ length: n }, (_, i) => ({ ...o, n: `${o.n}${i}` }));
+    const orders = [...many(100, { n: '1', cod: '153', ship: '3' }), ...many(100, { n: '2', status: 'returned', ship: '149.5' })];
+    const net = (h: string) => Number([.../<colgroup>(.*?)<\/colgroup>/s.exec(h)![1].matchAll(/width:([\d.]+)%/g)].at(-1)![1]);
+    expect(groups(html({ group: 'status' }, 'ar', orders))[0]).toContain('+15,000.00');
+    expect(net(html({ group: 'status' }, 'ar', orders))).toBeGreaterThan(net(html({}, 'ar', orders)));
   });
 
   it('groups only the online orders, and never prints a carrier cost', () => {

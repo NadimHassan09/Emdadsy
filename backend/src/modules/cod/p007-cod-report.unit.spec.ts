@@ -95,7 +95,8 @@ describe('P-007 COD report', () => {
     it('sorts by number and by amount, and a record without the date stands last', () => {
       expect(order(html({ sort: 'number' }))).toEqual(['1', '2', '3', '10']);
       expect(order(html({ sort: 'amount', dir: 'desc' }))).toEqual(['3', '1', '2', '10']);
-      expect(order(html({ sort: 'collected', dir: 'desc' }))[0]).toBe('2');
+      // Only OMS-2 has a collection date; the others follow it by number, whichever way the dates go.
+      for (const dir of ['asc', 'desc']) expect(order(html({ sort: 'collected', dir }))).toEqual(['2', '1', '3', '10']);
     });
 
     it('a group says what was collected in it, and never adds two currencies', () => {

@@ -2078,5 +2078,5 @@ Rules:
 - Not changed: the settlement screens, the Excel files' columns, and the Emdad copy apart from using the full sheet width.
   The dates of the COD report and of the period stay in UTC, like the Excel export; the order dates of the client copy
   are days in Syria (UTC+3).
-- Tests: `p007-settlement-client-pdf`, `p007-settlement-pdf-layout`, `p007-pdf-layout`, `p007-cod-report`, `p007-pdf-document`, `cod-export.util`.
+- Tests: `p007-settlement-client-pdf`, `p007-settlement-pdf-layout`, `p007-settlement-pdf-default`, `p007-pdf-layout`, `p007-cod-report`, `p007-pdf-document`, `cod-export.util`.
 - Requested by / date: owner, 2026-12-22. The design was sent to him as samples; his client's answer is open.

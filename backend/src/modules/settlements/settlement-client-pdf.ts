@@ -268,7 +268,7 @@ export function buildSettlementClientHtml(
     );
     const value = (r: Row, key: AmountKey) => effect(key, Number(r[key]));
     const total = (key: AmountKey, of = rows) => effect(key, sumOf(of, key).toNumber());
-    const widths = amounts.map((key) => fitWidth(LEAST[key], [...rows.map((r) => value(r, key)), total(key)].map(amountText)));
+    const widths = amounts.map((key) => fitWidth(LEAST[key], [...rows.map((r) => value(r, key)), ...(groups ?? []).map((g) => total(key, g)), total(key)].map(amountText)));
     return reportSection({
       tone,
       title,

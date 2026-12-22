@@ -878,10 +878,9 @@ html[dir="rtl"] .ed-select-sm { padding-right: 12px; background-position: left 1
 /* A server-made PDF inside a page (P-007) */
 .ed-pdf { display: flex; flex-direction: column; gap: var(--ed-space-3); }
 .ed-pdf-options { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--ed-space-3); }
-.ed-pdf-options > .ed-field { flex: 1 1 140px; }
-.ed-pdf-options > .ed-field:first-child { flex-basis: 210px; }
+.ed-pdf-options > .ed-field { flex: 1 1 100%; }
 .ed-pdf-save { flex: 1 1 100%; display: flex; flex-wrap: wrap; align-items: center; gap: var(--ed-space-2) var(--ed-space-3); }
-@media (min-width: 640px) { .ed-pdf-options > .ed-field { max-width: 260px; } }
+@media (min-width: 640px) { .ed-pdf-options > .ed-field { flex: 1 1 170px; max-width: 260px; } }
 .ed-pdf-actions { display: flex; flex-wrap: wrap; gap: var(--ed-space-2); }
 .ed-pdf-frame { width: 100%; height: calc(100vh - 220px); min-height: 480px; border: 1px solid var(--ed-border); border-radius: var(--ed-radius-md); background: var(--ed-surface-sunken); }
 .ed-pdf-state { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ed-space-3); margin: 0; padding: var(--ed-space-5) 0; color: var(--ed-text); }
