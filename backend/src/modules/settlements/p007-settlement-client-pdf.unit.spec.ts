@@ -109,6 +109,14 @@ describe('P-007 settlement client copy PDF', () => {
     expect(row).toContain('<span class="minus"><bdi dir="ltr">−4.00</bdi></span>');
   });
 
+  it('has no inbound, outbound, subscription or adjustment section when there is none (client 2026-12-22)', () => {
+    const only = (type: string, description: string) => copyOf([line({ id: 'x', type, description, ship: '1', fulfil: '1' })]);
+    const titles = (copy: ReturnType<typeof copyOf>) =>
+      [...buildSettlementClientHtml(copy, 'ar', BRAND).matchAll(/<tr class="bar">.*?<span>(.*?)<\/span>/gs)].map((m) => m[1]);
+    expect(titles(only('oms_order', 'Order OMS-2026-1'))).toEqual(['الطلبات']);
+    expect(titles(only('inbound_order', 'Inbound IN-2026-1'))).toEqual(['طلبات الوارد']);
+  });
+
   it('shows the city of every order', () => {
     const html = ar();
     expect(html).toContain('المدينة');

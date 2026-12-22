@@ -31,6 +31,8 @@ export type ReportSection = {
   columns: ReportColumn[];
   /** Cells are ready-made HTML: build them with the helpers below, which escape. */
   rows: string[][];
+  /** Splits `rows` in order: a light heading over each run of `size` rows, with its own amounts (or a `note`). */
+  groups?: { title: string; count: string; size: number; cells?: string[]; note?: string }[];
   /** The closing line: a label over the leading text columns, then one cell per remaining column. */
   total?: { label: string; span: number; cells: string[] };
   /** Lets a test add up the sections. */
@@ -88,9 +90,19 @@ export function reportSection(s: ReportSection): string {
   const cols = s.columns.map((c) => `<col style="width:${(c.width * (isText(c) ? share : scale)).toFixed(2)}%" />`).join('');
   const cls = (c: ReportColumn) => c.kind ?? 'text';
   const heads = s.columns.map((c) => `<th class="${cls(c)}">${escapeReportHtml(c.label)}</th>`).join('');
-  const rows = s.rows
-    .map((r) => `<tr>${r.map((cell, i) => `<td class="${cls(s.columns[i])}">${cell}</td>`).join('')}</tr>`)
-    .join('');
+  const rowHtml = s.rows.map((r) => `<tr>${r.map((cell, i) => `<td class="${cls(s.columns[i])}">${cell}</td>`).join('')}</tr>`);
+  let from = 0;
+  const rows = s.groups
+    ? s.groups
+        .map((g) => {
+          const cells = g.cells ?? [];
+          const head = `<td class="text" colspan="${s.columns.length - cells.length}"><div><span>${g.title} <span class="count">${escapeReportHtml(g.count)}</span></span>${
+            g.note ? `<span>${g.note}</span>` : ''
+          }</div></td>${cells.map((c) => `<td class="number">${c}</td>`).join('')}`;
+          return `<tr class="group">${head}</tr>${rowHtml.slice(from, (from += g.size)).join('')}`;
+        })
+        .join('')
+    : rowHtml.join('');
   const total = s.total
     ? `<tr class="total"><td class="text" colspan="${s.total.span}">${escapeReportHtml(s.total.label)}</td>${s.total.cells
         .map((c) => `<td class="number">${c}</td>`)
@@ -163,10 +175,15 @@ const REPORT_CSS = `
     .status.done { color: #2f8f63; }
     .status.returned { color: #c8605a; }
     .status.other { color: #69756e; font-weight: 400; }
-    .section td.code .status { display: block; white-space: normal; }
+    .section td.code .under { display: block; font-weight: 400; white-space: normal; }
+    .under .when { color: #55655d; font-size: 7pt; white-space: nowrap; }
     .section td b { font-weight: 700; }
     .section td .line { display: block; }
     .section td .note { display: block; color: #55655d; font-size: 8pt; }
+    .section .group { break-after: avoid; }
+    .section .group td { padding-block: 1.5mm; background: #f1f4f2; font-weight: 700; }
+    .section .group td div { display: flex; justify-content: space-between; align-items: baseline; gap: 4mm; }
+    .section .group .count { margin-inline-start: 2mm; font-weight: 400; font-size: 8pt; color: #55655d; }
     .section .total td { border-bottom: 0; border-top: 0.5mm solid currentColor; font-weight: 700; padding-block: 2mm; }
     .section.plus .total td { background: #eef7f2; border-top-color: #0b6b43; }
     .section.neutral .total td { background: #f1f4f2; border-top-color: #3f4e47; }

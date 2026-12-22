@@ -76,6 +76,15 @@ test.describe('M11 settlement pages (browser)', () => {
 
     await page.goto(`/finance/settlements/${id}/print?copy=client`);
     await expectSettlementPdf(page, number);
+    // P-007: a choice remakes the PDF at once, and is kept for the client only when it is saved.
+    const remade = page.waitForResponse((r) => r.url().includes('client-copy.pdf') && r.url().includes('group=city'));
+    await page.getByTestId('pdf-group').selectOption('city');
+    expect((await remade).status()).toBe(200);
+    await page.getByTestId('pdf-save-default').click();
+    await expect(page.getByTestId('pdf-save-default')).toBeDisabled();
+    await page.reload();
+    await expect(page.getByTestId('pdf-group')).toHaveValue('city');
+    await expectSettlementPdf(page, number);
   });
 
   test('FIN-0141 FIN-0142 Q-36 the client is notified on issue and sees the same net with its own sign', async ({ page, browser }) => {

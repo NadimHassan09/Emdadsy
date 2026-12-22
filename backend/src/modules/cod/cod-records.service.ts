@@ -61,6 +61,7 @@ import {
   type CodListFilterInput,
 } from './cod-list-filter.util';
 import { buildCodReportHtml } from './cod-export-pdf.util';
+import type { CodReportLayout } from './cod-report-layout';
 import {
   buildCodReportWorkbook,
   codExportFilename,
@@ -311,6 +312,7 @@ export class CodRecordsService {
             status: serialized.status,
             availableAt: serialized.availableAt,
             paidOutAt: serialized.paidOutAt,
+            createdAt: record.createdAt,
           });
         }
         if (page.length < EXPORT_PAGE_SIZE) break;
@@ -383,14 +385,14 @@ export class CodRecordsService {
 
   async exportPdf(
     user: AuthPrincipal,
-    query: ListCodRecordsQueryDto & { ids?: string[]; lang?: ReportLang },
+    query: ListCodRecordsQueryDto & { ids?: string[]; lang?: ReportLang } & Partial<CodReportLayout>,
   ): Promise<{ buffer: Buffer; filename: string }> {
     const { records, clientLabel } = await this.loadExportDataset(user, query);
     // The report was in English only; it stays so for a caller that does not say.
     const lang = query.lang ?? 'en';
     const { companyName, companyNameAr } = resolveBranding(this.config);
     const brand: ReportBrand = { companyName, companyNameAr, logoDataUri: this.pdf.logo, fontFaceCss: this.pdf.fontFaceCss };
-    const buffer = await this.pdf.renderHtml(buildCodReportHtml({ records, clientLabel, brand, lang }), {
+    const buffer = await this.pdf.renderHtml(buildCodReportHtml({ records, clientLabel, brand, lang, layout: query }), {
       ...REPORT_PDF_OPTIONS,
       footerTemplate: reportFooterTemplate({ lang, brand, reference: '' }),
     });

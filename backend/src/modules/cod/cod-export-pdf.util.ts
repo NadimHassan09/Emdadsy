@@ -11,6 +11,8 @@ import {
   type ReportColumn,
   type ReportLang,
 } from '../../pdf/report-document';
+import { groupRows, sortRows } from '../../pdf/report-order';
+import type { CodReportLayout } from './cod-report-layout';
 import {
   ALL_CLIENTS_LABEL,
   buildCodReportView,
@@ -18,6 +20,7 @@ import {
   displayRecipientName,
   parseCodAmount,
   payoutStatusLabel,
+  summarizeCodRecords,
   type CodCurrencySummary,
   type CodExportRecord,
 } from './cod-export.util';
@@ -46,6 +49,9 @@ const TEXT = {
     collectionDate: 'تاريخ التحصيل',
     payoutDate: 'تاريخ الدفع',
     empty: 'لا توجد سجلات تحصيل مطابقة للفلاتر الحالية.',
+    noCity: 'بدون مدينة',
+    noClient: 'بدون عميل',
+    groupCollected: 'المحصّل:',
     status: {
       Collected: 'محصّل',
       Returned: 'مرتجع',
@@ -78,6 +84,9 @@ const TEXT = {
     collectionDate: 'Collection Date',
     payoutDate: 'Client Payout Date',
     empty: 'No COD records match the current filters.',
+    noCity: 'No city',
+    noClient: 'No client',
+    groupCollected: 'Collected:',
     // The client reads that he was paid; how the system recorded it is staff wording.
     status: { Settled: 'Paid out', 'Paid out before settlements': 'Paid out', 'Invalidated (delivery reverted)': 'Cancelled' } as Record<string, string>,
   },
@@ -90,12 +99,39 @@ export function codReportDay(value: Date | string | null | undefined): string {
   return Number.isNaN(date.getTime()) ? '—' : date.toISOString().slice(0, 10);
 }
 
+type Key = (r: CodExportRecord) => string | number | Date | null;
+const dateOf = (value: Date | string | null | undefined) => (value ? new Date(value) : null);
+const cityOf = (r: CodExportRecord) => r.city?.trim() || null;
+const clientOf = (r: CodExportRecord) => r.companyName?.trim() || null;
+const SORT_KEY: Record<CodReportLayout['sort'], Key> = {
+  created: (r) => dateOf(r.createdAt),
+  number: (r) => r.orderNumber,
+  collected: (r) => dateOf(r.availableAt),
+  paid: (r) => dateOf(r.paidOutAt),
+  client: clientOf,
+  city: cityOf,
+  recipient: (r) => r.recipientName?.trim() || null,
+  amount: (r) => parseCodAmount(r.currentAmount),
+};
+/** Collected first, returned near the end. */
+const STATUS_ORDER = ['Collected', 'Not collected', 'Returned'];
+const GROUP_KEY: Record<Exclude<CodReportLayout['group'], 'none'>, Key> = {
+  client: clientOf,
+  city: cityOf,
+  status: (r) => {
+    const at = STATUS_ORDER.indexOf(collectionStatusLabel(r.status));
+    return at < 0 ? STATUS_ORDER.length : at;
+  },
+};
+
 export function buildCodReportHtml(params: {
   records: CodExportRecord[];
   clientLabel: string;
   brand: ReportBrand;
   lang?: ReportLang;
   now?: Date;
+  /** Without a sort, the records stay as they come: the list on the page. */
+  layout?: Partial<CodReportLayout>;
 }): string {
   const lang = params.lang ?? 'en';
   const t = TEXT[lang];
@@ -114,6 +150,25 @@ export function buildCodReportHtml(params: {
   }</tbody></table>`;
     })
     .join('');
+
+  const { sort, dir = 'asc', group = 'none' } = params.layout ?? {};
+  const sorted = sort ? sortRows(view.records, SORT_KEY[sort], dir, SORT_KEY.number) : view.records;
+  const groups = group === 'none' ? null : groupRows(sorted, GROUP_KEY[group], group === sort ? dir : 'asc');
+  const records = groups?.flat() ?? sorted;
+  /** Per currency. A status group holds one kind of amount; any other group says how much of it was collected. */
+  const groupAmount = (list: CodExportRecord[]) => {
+    const amounts = summarizeCodRecords(list)
+      .byCurrency.map((c) => ({ currency: c.currency, value: group === 'status' ? c.collected + c.uncollected + c.returned : c.collected }))
+      .map((c) => `${plainMoney(c.value)} <small>${esc(c.currency)}</small>`)
+      .join(' + ');
+    return group === 'status' ? amounts : `${esc(t.groupCollected)} ${amounts}`;
+  };
+  const groupTitle = (r: CodExportRecord) =>
+    group === 'status'
+      ? esc(status(collectionStatusLabel(r.status)))
+      : group === 'city'
+        ? `<bdi>${esc(cityOf(r) ?? t.noCity)}</bdi>`
+        : `<bdi>${esc(clientOf(r) ?? t.noClient)}</bdi>`;
 
   const orderNumber = (r: CodExportRecord) => r.orderNumber?.trim() || '—';
   type Column = ReportColumn & { cell: (r: CodExportRecord) => string };
@@ -157,7 +212,8 @@ export function buildCodReportHtml(params: {
             title: t.section,
             count: t.count(view.records.length),
             columns,
-            rows: view.records.map((r) => columns.map((c) => c.cell(r))),
+            rows: records.map((r) => columns.map((c) => c.cell(r))),
+            groups: groups?.map((g) => ({ title: groupTitle(g[0]), count: t.count(g.length), size: g.length, note: groupAmount(g) })),
           })
         : `<p class="empty">${esc(t.empty)}</p>`
     }`,

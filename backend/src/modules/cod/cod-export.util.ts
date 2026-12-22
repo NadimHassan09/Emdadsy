@@ -19,6 +19,8 @@ export type CodExportRecord = {
   status: CodExportStatus;
   availableAt: Date | string | null;
   paidOutAt: Date | string | null;
+  /** P-007: when the record was made (the order of the list on the page). */
+  createdAt?: Date | string | null;
 };
 
 export type CodCurrencySummary = {

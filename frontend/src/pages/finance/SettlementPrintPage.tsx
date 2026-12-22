@@ -1,10 +1,11 @@
 import { useQuery } from '@tanstack/react-query';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 
-import { PdfDocument, PrintDocument } from '@ds5';
+import { PrintDocument } from '@ds5';
 
 import { SettlementsApi } from '../../api/settlements';
 import { Button } from '../../components/Button';
+import { SettlementClientPdf } from '../../components/finance/SettlementClientPdf';
 import { SettlementStatementView } from '../../components/finance/SettlementStatementView';
 import { adminOwesText, SETTLEMENT_STATUS_LABEL } from '../../lib/settlements';
 
@@ -29,17 +30,10 @@ export function SettlementPrintPage() {
     </Link>
   );
   if (forClient) {
-    const lang = isArabic ? 'ar' : 'en';
     return (
       <div className="space-y-3">
         {back}
-        <PdfDocument
-          docKey={`${id}:${lang}`}
-          load={() => SettlementsApi.clientCopyPdf(id, lang)}
-          title={t('Client copy', 'نسخة العميل')}
-          isArabic={isArabic}
-          printTestId="settlement-print"
-        />
+        <SettlementClientPdf key={id} id={id} isArabic={isArabic} />
       </div>
     );
   }

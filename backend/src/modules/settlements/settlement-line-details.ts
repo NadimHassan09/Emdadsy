@@ -15,7 +15,14 @@ export type LineDetails = {
   orderStatus: string | null;
   /** P-007: OMS orders only, the delivery city. */
   city?: string | null;
+  /** P-007: OMS orders only, to sort the client's PDF. Delivered or returned, whichever the order is. */
+  doneAt?: Date | null;
+  createdAt?: Date | null;
+  shippedAt?: Date | null;
 };
+
+const DELIVERED = new Set<string>(['delivered', 'completed']);
+const RETURNED = new Set<string>(['returned', 'return_pending_receipt']);
 
 type LineRef = { sourceType: string | null; sourceId: string | null };
 
@@ -49,6 +56,10 @@ export async function loadLineDetails(db: Db, lines: LineRef[]): Promise<Map<str
         status: true,
         recipientName: true,
         city: true,
+        createdAt: true,
+        outForDeliveryAt: true,
+        deliveredAt: true,
+        returnedAt: true,
         lines: { select: { requestedQuantity: true, product: { select: { name: true } } } },
       },
     });
@@ -56,6 +67,9 @@ export async function loadLineDetails(db: Db, lines: LineRef[]): Promise<Map<str
       out.set(r.id, {
         recipient: r.recipientName ?? null,
         city: r.city?.trim() || null,
+        doneAt: DELIVERED.has(r.status) ? r.deliveredAt : RETURNED.has(r.status) ? r.returnedAt : null,
+        createdAt: r.createdAt,
+        shippedAt: r.outForDeliveryAt,
         products: productsText(r.lines.map((l) => ({ name: l.product.name, quantity: l.requestedQuantity }))),
         orderStatus: r.status,
       });

@@ -1,3 +1,4 @@
+import type { SettlementPdfLayout } from '../lib/pdf-layout';
 import { api } from './client';
 import { filenameFromDisposition, saveBlob } from '../lib/download-export';
 
@@ -158,6 +159,8 @@ export type FinanceDashboard = {
   }>;
 };
 
+export type SettlementPdfDefault = { company: { id: string; name: string }; layout: SettlementPdfLayout };
+
 export const SettlementsApi = {
   features() {
     return api.get<{ settlementsEnabled: boolean }>('/finance/features').then((r) => r.data);
@@ -170,9 +173,16 @@ export const SettlementsApi = {
     return api.get<SettlementDetail>(`/finance/settlements/${id}`).then((r) => r.data);
   },
   /** The A4 PDF staff send to the client: client sign, no carrier cost or margin (server-built). */
-  async clientCopyPdf(id: string, lang: 'ar' | 'en') {
-    const r = await api.get<Blob>(`/finance/settlements/${id}/client-copy.pdf`, { params: { lang }, responseType: 'blob' });
+  async clientCopyPdf(id: string, lang: 'ar' | 'en', layout?: SettlementPdfLayout) {
+    const r = await api.get<Blob>(`/finance/settlements/${id}/client-copy.pdf`, { params: { lang, ...layout }, responseType: 'blob' });
     return { blob: r.data, fileName: filenameFromDisposition(r.headers['content-disposition'], 'settlement.pdf') };
+  },
+  /** P-007: the client's saved choice for sorting and grouping that PDF. */
+  pdfLayout(id: string) {
+    return api.get<SettlementPdfDefault>(`/finance/settlements/${id}/pdf-layout`).then((r) => r.data);
+  },
+  savePdfLayout(id: string, layout: SettlementPdfLayout) {
+    return api.put<SettlementPdfDefault>(`/finance/settlements/${id}/pdf-layout`, layout).then((r) => r.data);
   },
   dashboard(companyId?: string) {
     return api

@@ -1,7 +1,7 @@
 /**
  * P-007 (client 2026-12-19): the client copy of a settlement as an A4 document. Every order is listed once (the
- * separate collection table repeated them), in one table with its city and status, delivered orders first. Built
- * from `buildClientCopy`, so it can only show what the client may see.
+ * separate collection table repeated them), in one table with its city and status, sorted and grouped as the admin
+ * chose. Built from `buildClientCopy`, so it can only show what the client may see.
  */
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
@@ -27,7 +27,9 @@ import {
   type ReportLang,
   type ReportTone,
 } from '../../pdf/report-document';
+import { groupRows, sortRows } from '../../pdf/report-order';
 import type { buildClientCopy } from './settlement-client-copy';
+import { STANDARD_PDF_LAYOUT, type SettlementPdfLayout } from './settlement-pdf-layout';
 
 export type SettlementClientCopy = ReturnType<typeof buildClientCopy>;
 type Row = SettlementClientCopy['statement']['tables'][number]['rows'][number];
@@ -77,6 +79,10 @@ const TEXT = {
     net: 'الصافي',
     item: 'البيان',
     empty: 'لا توجد بنود في هذه التسوية.',
+    noCity: 'بدون مدينة',
+    noDay: 'بدون تاريخ',
+    created: 'أُنشئ',
+    shipped: 'شُحن',
     subscriptionLine: (a: string, b: string) => `اشتراك من ${ltr(a)} إلى ${ltr(b)}`,
     orderStatuses: {
       delivered: 'مسلّم',
@@ -134,6 +140,10 @@ const TEXT = {
     net: 'Net',
     item: 'Item',
     empty: 'This settlement has no items.',
+    noCity: 'No city',
+    noDay: 'No date',
+    created: 'Created',
+    shipped: 'Shipped',
     subscriptionLine: (a: string, b: string) => `Subscription from ${ltr(a)} to ${ltr(b)}`,
     orderStatuses: {
       delivered: 'Delivered',
@@ -165,6 +175,8 @@ const statusOf = (r: Row) => SAME_STATUS[r.orderStatus ?? ''] ?? r.orderStatus ?
 const rank = (r: Row) => (statusOf(r) === 'delivered' ? 0 : statusOf(r) === 'returned' ? 2 : 1);
 
 const day = (d: Date | null) => (d ? new Date(d).toISOString().slice(0, 10) : null);
+/** The day of a moment as people in Syria read it (UTC+3 all year). */
+const syriaDay = (d: Date | null) => (d ? day(new Date(new Date(d).getTime() + 3 * 3_600_000)) : null);
 /** "Wax ×2, Drops ×1": each product on its own line, its quantity kept beside it. */
 const productsHtml = (products: string | null) => {
   const items = [...(products ?? '').matchAll(/(.+?) ×([\d.]+)(?:, |$)/g)];
@@ -174,12 +186,30 @@ const productsHtml = (products: string | null) => {
 /** "Order OMS-2026-09749" → "OMS-2026-09749"; any other text stays as written. */
 const orderNumber = (description: string) => /^[A-Za-z ]+ (\S*\d\S*)$/.exec(description.trim())?.[1] ?? description;
 
-export function buildSettlementClientHtml(copy: SettlementClientCopy, lang: ReportLang, brand: ReportBrand): string {
+/** What each choice sorts or groups the online orders by. */
+const SORT_KEY: Record<SettlementPdfLayout['sort'], (r: Row) => string | number | Date | null> = {
+  status: rank,
+  number: (r) => orderNumber(r.description),
+  date: (r) => r.doneAt,
+  created: (r) => r.orderCreatedAt,
+  shipped: (r) => r.shippedAt,
+  city: (r) => r.city,
+  recipient: (r) => r.recipient?.trim() ?? null,
+  cod: (r) => Number(r.codAmount),
+  net: (r) => Number(r.net),
+};
+/** Grouped by the value it is also sorted by, the groups follow that direction; otherwise they ascend. */
+const GROUP_SORT = { status: 'status', city: 'city', day: 'date' } as const;
+
+export function buildSettlementClientHtml(
+  copy: SettlementClientCopy,
+  lang: ReportLang,
+  brand: ReportBrand,
+  layout: SettlementPdfLayout = STANDARD_PDF_LAYOUT,
+): string {
   const t = TEXT[lang];
   const { statement } = copy;
   const rowsOf = (key: string) => statement.tables.find((x) => x.key === key)?.rows ?? [];
-  const inOrder = (rows: Row[]) =>
-    [...rows].sort((a, b) => rank(a) - rank(b) || orderNumber(a.description).localeCompare(orderNumber(b.description), 'en', { numeric: true }));
 
   type Text = { label: string; width: number; kind?: ReportColumn['kind']; cell: (r: Row) => string };
   const name = (value: string | null | undefined) => `<bdi>${esc(value?.trim() || '—')}</bdi>`;
@@ -194,7 +224,24 @@ export function buildSettlementClientHtml(copy: SettlementClientCopy, lang: Repo
   const products: Text = { label: t.products, width: 20, cell: (r) => productsHtml(r.products) };
   /** The status stands small under the order number, never as a section of its own. */
   const STATE = { delivered: 'done', returned: 'returned' } as Record<string, 'done' | 'returned'>;
-  const orderAndStatus: Text = { ...order, cell: (r) => `${order.cell(r)}${statusWord(t.orderStatuses[statusOf(r)] ?? t.orderStatuses.fallback, STATE[statusOf(r)] ?? 'other')}` };
+  const statusText = (r: Row) => t.orderStatuses[statusOf(r)] ?? t.orderStatuses.fallback;
+  /** The date the orders are sorted by is shown, or their order would look random. */
+  const when = (r: Row) => {
+    const { sort, group } = layout;
+    const date = syriaDay(sort === 'date' && group !== 'day' ? r.doneAt : sort === 'created' ? r.orderCreatedAt : sort === 'shipped' ? r.shippedAt : null);
+    if (!date) return '';
+    const label = sort === 'date' ? '' : `${esc(sort === 'created' ? t.created : t.shipped)} `;
+    return ` <span class="when">${label}${ltr(date)}</span>`;
+  };
+  const orderAndStatus: Text = {
+    ...order,
+    cell: (r) => `${order.cell(r)}<span class="under">${statusWord(statusText(r), STATE[statusOf(r)] ?? 'other')}${when(r)}</span>`,
+  };
+  const GROUPS: Record<'status' | 'city' | 'day', { key: (r: Row) => string | null; title: (r: Row) => string }> = {
+    status: { key: (r) => `${rank(r)}${statusText(r)}`, title: (r) => esc(statusText(r)) },
+    city: { key: (r) => r.city, title: (r) => (r.city ? `<bdi>${esc(r.city)}</bdi>` : esc(t.noCity)) },
+    day: { key: (r) => syriaDay(r.doneAt), title: (r) => (r.doneAt ? ltr(syriaDay(r.doneAt)!) : esc(t.noDay)) },
+  };
   const describe = (text: string): string => {
     const correction = /^Correction of (\S+): (.+)$/s.exec(text);
     if (correction) return `${t.correction(correction[1])}: ${describe(correction[2])}`;
@@ -210,14 +257,17 @@ export function buildSettlementClientHtml(copy: SettlementClientCopy, lang: Repo
   };
 
   /** `always`: the amounts shown even at zero. Any other amount gets its column only when a row has it. */
-  const section = (tone: ReportTone, title: string, all: Row[], texts: Text[], always: AmountKey[], amountLabel?: string) => {
+  const section = (tone: ReportTone, title: string, all: Row[], texts: Text[], always: AmountKey[], opts: { amountLabel?: string; layout?: SettlementPdfLayout } = {}) => {
     if (all.length === 0) return '';
-    const rows = inOrder(all);
+    const { sort, dir, group } = opts.layout ?? { sort: 'number', dir: 'asc', group: 'none' };
+    const sorted = sortRows(all, SORT_KEY[sort], dir, SORT_KEY.number);
+    const groups = group === 'none' ? null : groupRows(sorted, GROUPS[group].key, GROUP_SORT[group] === sort ? dir : 'asc');
+    const rows = groups?.flat() ?? sorted;
     const amounts = AMOUNTS.filter((key) => always.includes(key) || rows.some((r) => Number(r[key]) !== 0)).filter(
       (key, _, keys) => key !== 'net' || keys.length > 2,
     );
     const value = (r: Row, key: AmountKey) => effect(key, Number(r[key]));
-    const total = (key: AmountKey) => effect(key, sumOf(rows, key).toNumber());
+    const total = (key: AmountKey, of = rows) => effect(key, sumOf(of, key).toNumber());
     const widths = amounts.map((key) => fitWidth(LEAST[key], [...rows.map((r) => value(r, key)), total(key)].map(amountText)));
     return reportSection({
       tone,
@@ -226,9 +276,18 @@ export function buildSettlementClientHtml(copy: SettlementClientCopy, lang: Repo
       net: sumOf(rows, 'net').toFixed(2),
       columns: [
         ...texts.map((x) => ({ label: x.label, kind: x.kind, width: x.width })),
-        ...amounts.map((key, i) => ({ label: amounts.length === 1 && amountLabel ? amountLabel : t[key], width: widths[i], kind: 'number' as const })),
+        ...amounts.map((key, i) => ({ label: amounts.length === 1 && opts.amountLabel ? opts.amountLabel : t[key], width: widths[i], kind: 'number' as const })),
       ],
       rows: rows.map((r) => [...texts.map((x) => x.cell(r)), ...amounts.map((key) => signedMoney(value(r, key)))]),
+      groups:
+        groups && group !== 'none'
+          ? groups.map((g) => ({
+              title: GROUPS[group].title(g[0]),
+              count: t.count(g.length),
+              size: g.length,
+              cells: amounts.map((key) => signedMoney(total(key, g))),
+            }))
+          : undefined,
       total: { label: t.total, span: texts.length, cells: amounts.map((key) => signedMoney(total(key))) },
     });
   };
@@ -237,11 +296,11 @@ export function buildSettlementClientHtml(copy: SettlementClientCopy, lang: Repo
 
   // One table for every order: returns are not set apart (client 2026-12-22), their status is a small word.
   const sections = [
-    section('plus', t.orders, rowsOf('oms'), [orderAndStatus, recipient, city, products], ['codAmount', ...orderFees]),
+    section('plus', t.orders, rowsOf('oms'), [orderAndStatus, recipient, city, products], ['codAmount', ...orderFees], { layout }),
     section('neutral', t.inbound, rowsOf('inbound'), [order, products], ['fulfillmentFee', 'net']),
     section('neutral', t.outbound, rowsOf('outbound'), [order, products], orderFees),
-    section('neutral', t.subscription, rowsOf('subscription'), [item], ['subscriptionFee', 'net'], t.amount),
-    section('neutral', t.other, rowsOf('other'), [item], ['adjustment', 'net'], t.amount),
+    section('neutral', t.subscription, rowsOf('subscription'), [item], ['subscriptionFee', 'net'], { amountLabel: t.amount }),
+    section('neutral', t.other, rowsOf('other'), [item], ['adjustment', 'net'], { amountLabel: t.amount }),
   ].join('');
 
   const { summary, fees } = statement;
@@ -314,10 +373,10 @@ export class SettlementClientPdfService {
     private readonly config: ConfigService,
   ) {}
 
-  async render(copy: SettlementClientCopy, lang: ReportLang): Promise<{ buffer: Buffer; filename: string }> {
+  async render(copy: SettlementClientCopy, lang: ReportLang, layout: SettlementPdfLayout): Promise<{ buffer: Buffer; filename: string }> {
     const { companyName, companyNameAr } = resolveBranding(this.config);
     const brand: ReportBrand = { companyName, companyNameAr, logoDataUri: this.pdf.logo, fontFaceCss: this.pdf.fontFaceCss };
-    const buffer = await this.pdf.renderHtml(buildSettlementClientHtml(copy, lang, brand), {
+    const buffer = await this.pdf.renderHtml(buildSettlementClientHtml(copy, lang, brand, layout), {
       ...REPORT_PDF_OPTIONS,
       footerTemplate: reportFooterTemplate({ lang, brand, reference: copy.number }),
     });

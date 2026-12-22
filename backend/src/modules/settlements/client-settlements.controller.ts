@@ -16,6 +16,7 @@ import { ClientUser } from '../client-portal/auth/client-user.decorator';
 import { JwtClientAuthGuard } from '../client-portal/auth/jwt-client-auth.guard';
 import { buildClientCopy } from './settlement-client-copy';
 import { sendPdf, SettlementClientPdfService } from './settlement-client-pdf';
+import { savedPdfLayout } from './settlement-pdf-layout';
 import { presentNet, whoOwes } from './settlement-rules';
 import { reportLang } from '../../pdf/report-document';
 
@@ -143,7 +144,7 @@ export class ClientSettlementsController {
     return sendTabularExport(res, result);
   }
 
-  /** P-007: the client's own settlement as an A4 PDF, the same file staff send. */
+  /** P-007: the client's own settlement as an A4 PDF, sorted and grouped as Emdad saved for this client. */
   @Get(':id/pdf')
   async pdf(
     @ClientUser() client: ClientPrincipal,
@@ -151,15 +152,18 @@ export class ClientSettlementsController {
     @Query('lang') lang: string | undefined,
     @Res() res: Response,
   ) {
-    const copy = await withTenantRls(this.prisma, asPrincipal(client), async (tx) => {
+    const { copy, layout } = await withTenantRls(this.prisma, asPrincipal(client), async (tx) => {
       const s = await tx.settlement.findFirst({
         where: { id, companyId: client.companyId, ...CLIENT_VISIBLE },
-        include: { lines: { orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] } },
+        include: { company: { select: { settlementPdfLayout: true } }, lines: { orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] } },
       });
       if (!s) throw new NotFoundException('Settlement not found.');
-      return buildClientCopy({ ...s, company: { id: s.companyId, name: client.companyName } }, await loadLineDetails(tx, s.lines));
+      return {
+        copy: buildClientCopy({ ...s, company: { id: s.companyId, name: client.companyName } }, await loadLineDetails(tx, s.lines)),
+        layout: savedPdfLayout(s.company.settlementPdfLayout),
+      };
     });
-    sendPdf(res, await this.clientPdf.render(copy, reportLang(lang)));
+    sendPdf(res, await this.clientPdf.render(copy, reportLang(lang), layout));
   }
 
   @Get(':id')

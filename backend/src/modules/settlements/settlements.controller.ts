@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, ParseUUIDPipe, Patch, Post, Query, Res } from '@nestjs/common';
+import { Body, Controller, Get, Param, ParseUUIDPipe, Patch, Post, Put, Query, Res } from '@nestjs/common';
 import type { Response } from 'express';
 
 import { parseExportFormat, sendTabularExport } from '../../common/utils/tabular-export.util';
@@ -20,6 +20,7 @@ import {
   ShippingFeeDto,
 } from './settlements.dto';
 import { sendPdf, SettlementClientPdfService } from './settlement-client-pdf';
+import { SaveSettlementPdfLayoutDto, SettlementPdfQueryDto } from './settlement-pdf-layout';
 import { SettlementsService } from './settlements.service';
 import { reportLang } from '../../pdf/report-document';
 
@@ -73,16 +74,29 @@ export class SettlementsController {
     return this.settlements.clientCopy(user, id);
   }
 
-  /** P-007: the client copy as an A4 PDF. */
+  /** P-007: the client copy as an A4 PDF, sorted and grouped as asked, else as saved for the client. */
   @Get(':id/client-copy.pdf')
   @FinanceAccess('read')
   async clientCopyPdf(
     @CurrentUser() user: AuthPrincipal,
     @Param('id', ParseUUIDPipe) id: string,
-    @Query('lang') lang: string | undefined,
+    @Query() query: SettlementPdfQueryDto,
     @Res() res: Response,
   ) {
-    sendPdf(res, await this.clientPdf.render(await this.settlements.clientCopy(user, id), reportLang(lang)));
+    const { copy, layout } = await this.settlements.clientPdfData(user, id, query);
+    sendPdf(res, await this.clientPdf.render(copy, reportLang(query.lang), layout));
+  }
+
+  @Get(':id/pdf-layout')
+  @FinanceAccess('read')
+  pdfLayout(@CurrentUser() user: AuthPrincipal, @Param('id', ParseUUIDPipe) id: string) {
+    return this.settlements.pdfLayout(user, id);
+  }
+
+  @Put(':id/pdf-layout')
+  @FinanceAccess('write')
+  savePdfLayout(@CurrentUser() user: AuthPrincipal, @Param('id', ParseUUIDPipe) id: string, @Body() dto: SaveSettlementPdfLayoutDto) {
+    return this.settlements.savePdfLayout(user, id, dto);
   }
 
   @Post()

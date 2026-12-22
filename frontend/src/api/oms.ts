@@ -1,3 +1,4 @@
+import type { CodPdfGroup, CodPdfSort, PdfDirection } from '../lib/pdf-layout';
 import { filenameFromDisposition } from '../lib/download-export';
 import type { ImportPreview } from '../../../shared/lib/order-import-preview';
 import { ONLINE_ORDERS_TEMPLATE_FILENAME } from '../../../shared/lib/order-import-template';
@@ -1773,6 +1774,10 @@ export const CodApi = {
     ids?: string[];
     /** The report's language (P-007). */
     lang?: 'ar' | 'en';
+    /** How the report is sorted and grouped. */
+    sort?: CodPdfSort;
+    dir?: PdfDirection;
+    group?: CodPdfGroup;
   } = {}): Promise<void> {
     const response = await api.post<Blob>('/cod/records/export.pdf', params, { responseType: 'blob' });
     saveOmsBlob(

@@ -74,4 +74,44 @@ describe('P-007 COD report', () => {
     expect(html).toContain('200.00');
     expect(html).not.toContain('285.00');
   });
+
+  describe('sorting and grouping (client 2026-12-22)', () => {
+    const rows = [
+      rec({ orderNumber: 'OMS-3', city: 'حلب', currentAmount: '30', createdAt: '2026-12-03' }),
+      rec({ orderNumber: 'OMS-1', city: 'دمشق', currentAmount: '20', status: 'returned', companyName: 'Madino', createdAt: '2026-12-02' }),
+      rec({ orderNumber: 'OMS-10', city: null, currentAmount: '5', status: 'pending', createdAt: '2026-12-01' }),
+      rec({ orderNumber: 'OMS-2', city: 'حلب', currentAmount: '7', currency: 'SYP', availableAt: '2026-12-09', createdAt: '2026-11-30' }),
+    ];
+    const html = (layout?: object) => buildCodReportHtml({ records: rows, clientLabel: 'All Clients', brand: BRAND, lang: 'en', layout });
+    const order = (h: string) => [...h.matchAll(/OMS-(\d+)/g)].map((m) => m[1]);
+    const groups = (h: string) =>
+      [...h.matchAll(/<tr class="group">(.*?)<\/tr>/gs)].map((m) => m[1].replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim());
+
+    it('without a choice it follows the list on the page, and the default choice is that list', () => {
+      expect(order(html())).toEqual(['3', '1', '10', '2']);
+      expect(html({ sort: 'created', dir: 'desc', group: 'none' })).toBe(html());
+    });
+
+    it('sorts by number and by amount, and a record without the date stands last', () => {
+      expect(order(html({ sort: 'number' }))).toEqual(['1', '2', '3', '10']);
+      expect(order(html({ sort: 'amount', dir: 'desc' }))).toEqual(['3', '1', '2', '10']);
+      expect(order(html({ sort: 'collected', dir: 'desc' }))[0]).toBe('2');
+    });
+
+    it('a group says what was collected in it, and never adds two currencies', () => {
+      expect(groups(html({ group: 'city', sort: 'number' }))).toEqual([
+        'حلب Count: 2 Collected: 7.00 SYP + 30.00 USD',
+        'دمشق Count: 1 Collected: 0.00 USD',
+        'No city Count: 1 Collected: 0.00 USD',
+      ]);
+    });
+
+    it('by status: collected first, returned last, each with its own amount', () => {
+      expect(groups(html({ group: 'status' }))).toEqual(['Collected Count: 2 7.00 SYP + 30.00 USD', 'Not collected Count: 1 5.00 USD', 'Returned Count: 1 20.00 USD']);
+    });
+
+    it('by client', () => {
+      expect(groups(html({ group: 'client' })).map((g) => g.split(' Count')[0])).toEqual(['Glow Mart', 'Madino']);
+    });
+  });
 });
