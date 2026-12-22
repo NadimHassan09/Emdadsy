@@ -123,6 +123,35 @@ export function CarrierCostsPage() {
       <span className="font-mono text-xs text-text-muted">{row.costPaidReference ?? tr('✓ Settled', '✓ مسوّى')}</span>
     );
 
+  const providerFilter = (
+    <Select
+      aria-label={tr('Provider', 'المزود')}
+      data-testid="carrier-costs-provider"
+      value={providerCode}
+      onChange={(e) => setFilter({ providerCode: e.target.value })}
+    >
+      <option value="">{tr('Provider: all', 'المزود: الكل')}</option>
+      {providers.map((o) => (
+        <option key={o.value} value={o.value}>{o.label}</option>
+      ))}
+    </Select>
+  );
+
+  const paidFilter = (
+    <Select
+      aria-label={tr('Payment status', 'حالة الدفع')}
+      data-testid="carrier-costs-paid"
+      value={paidStatus}
+      onChange={(e) => setFilter({ paidStatus: e.target.value as 'all' | 'paid' | 'unpaid' })}
+    >
+      {(['all', 'unpaid', 'paid'] as const).map((v) => (
+        <option key={v} value={v}>
+          {(v === 'all' ? tr('Payment: ', 'الدفع: ') : '') + paidStatusLabel(v, ar, data?.counts)}
+        </option>
+      ))}
+    </Select>
+  );
+
   return (
     <AdminListPageShell
       icon="Orders"
@@ -148,32 +177,12 @@ export function CarrierCostsPage() {
           }}
           quick={
             <>
-              <Select
-                aria-label={tr('Provider', 'المزود')}
-                data-testid="carrier-costs-provider"
-                value={providerCode}
-                onChange={(e) => setFilter({ providerCode: e.target.value })}
-              >
-                <option value="">{tr('Provider: all', 'المزود: الكل')}</option>
-                {providers.map((o) => (
-                  <option key={o.value} value={o.value}>{o.label}</option>
-                ))}
-              </Select>
-              <Select
-                aria-label={tr('Payment status', 'حالة الدفع')}
-                data-testid="carrier-costs-paid"
-                value={paidStatus}
-                onChange={(e) => setFilter({ paidStatus: e.target.value as 'all' | 'paid' | 'unpaid' })}
-              >
-                {(['all', 'unpaid', 'paid'] as const).map((v) => (
-                  <option key={v} value={v}>
-                    {(v === 'all' ? tr('Payment: ', 'الدفع: ') : '') + paidStatusLabel(v, ar, data?.counts)}
-                  </option>
-                ))}
-              </Select>
+              {providerFilter}
+              {paidFilter}
             </>
           }
           chips={chips}
+          chipEditors={{ provider: () => providerFilter, paid: () => paidFilter }}
           resetLabel={tr('Reset all', 'إعادة تعيين الكل')}
           onResetAll={() => {
             setSearchInput('');

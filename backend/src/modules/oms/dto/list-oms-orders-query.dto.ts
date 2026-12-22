@@ -111,7 +111,7 @@ export class ListOmsOrdersQueryDto extends PaginationDto {
 
   @EmptyToUndefined()
   @IsOptional()
-  @IsIn(OMS_ORDER_DATE_MODES, { message: 'dateMode must be created or closed' })
+  @IsIn(OMS_ORDER_DATE_MODES, { message: 'dateMode must be created, closed or shipped' })
   dateMode?: OmsOrderDateMode;
 
   @EmptyToUndefined()

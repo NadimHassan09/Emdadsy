@@ -32,6 +32,7 @@ import { useToast } from '../components/ToastProvider';
 import { QK } from '../constants/query-keys';
 import { useDefaultWarehouseId } from '../hooks/useDefaultWarehouse';
 import { useFilters } from '../hooks/useFilters';
+import { ClientFilterSelect } from '../components/ClientFilterSelect';
 
 type AdjListDraft = {
   adjustmentId: string;
@@ -195,6 +196,36 @@ export function AdjustmentsPage() {
     chips.push({ key: 'to', label: t('Created to', 'تاريخ الإنشاء إلى'), value: appliedFilters.createdTo, onRemove: () => applyPatch({ createdTo: '' }) });
   const moreCount = [appliedFilters.productId, appliedFilters.lotId, appliedFilters.createdFrom, appliedFilters.createdTo].filter((v) => String(v).trim()).length;
 
+  const productFilter = (
+    <Field label={t('Product', 'المنتج')} htmlFor="adj-filter-product">
+      <Select id="adj-filter-product" value={draftFilters.productId} onChange={(e) => setDraft({ productId: e.target.value })}>
+        <option value="">{t('All products', 'كل المنتجات')}</option>
+        {(productDraftOptions.data?.items ?? []).map((p) => (
+          <option key={p.id} value={p.id}>
+            {draftFilters.clientId
+              ? `${p.sku} — ${p.name}`
+              : `${p.sku} — ${p.name}${p.company?.name ? ` (${p.company.name})` : ''}`}
+          </option>
+        ))}
+      </Select>
+    </Field>
+  );
+  const lotFilter = (
+    <Field label={t('Lot id', 'معرف الدفعة')} htmlFor="adj-filter-lot">
+      <Input id="adj-filter-lot" className="ed-mono" value={draftFilters.lotId} onChange={(e) => setDraft({ lotId: e.target.value })} />
+    </Field>
+  );
+  const datesFilter = (
+    <>
+      <Field label={t('Created from', 'تاريخ الإنشاء من')} htmlFor="adj-filter-from">
+        <Input id="adj-filter-from" type="date" value={draftFilters.createdFrom} onChange={(e) => setDraft({ createdFrom: e.target.value })} />
+      </Field>
+      <Field label={t('Created to', 'تاريخ الإنشاء إلى')} htmlFor="adj-filter-to">
+        <Input id="adj-filter-to" type="date" value={draftFilters.createdTo} onChange={(e) => setDraft({ createdTo: e.target.value })} />
+      </Field>
+    </>
+  );
+
   return (
     <Page>
       <PageHead
@@ -216,19 +247,37 @@ export function AdjustmentsPage() {
           label: t('Adjustment id', 'معرف التعديل'),
         }}
         quick={
-          <Select aria-label={t('Client', 'العميل')} value={draftFilters.clientId} onChange={(e) => setDraft({ clientId: e.target.value, productId: '' })}>
-            <option value="">{t('All clients', 'كل العملاء')}</option>
-            {companyList.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name}
-              </option>
-            ))}
-          </Select>
+          <ClientFilterSelect
+            label={t('Client', 'العميل')}
+            allLabel={t('All clients', 'كل العملاء')}
+            clients={companyList}
+            value={draftFilters.clientId}
+            onChange={(clientId) => setDraft({ clientId, productId: '' })}
+          />
         }
         moreLabel={t('More filters', 'فلاتر أخرى')}
         moreCount={moreCount}
         onMore={() => setMoreOpen(true)}
         chips={chips}
+        chipEditors={{
+          client: (close) => (
+          <ClientFilterSelect
+            inTag
+            label={t('Client', 'العميل')}
+            allLabel={t('All clients', 'كل العملاء')}
+            clients={companyList}
+            value={draftFilters.clientId}
+            onChange={(id) => {
+              setDraft({ clientId: id, productId: '' });
+              close();
+            }}
+          />
+        ),
+          product: () => productFilter,
+          lot: () => lotFilter,
+          from: () => datesFilter,
+          to: () => datesFilter,
+        }}
         resetLabel={t('Reset filters', 'إعادة تعيين الفلاتر')}
         onResetAll={resetFilters}
         removeLabel={(l) => t(`Remove ${l} filter`, `إزالة فلتر ${l}`)}
@@ -259,27 +308,9 @@ export function AdjustmentsPage() {
           </Button>
         }
       >
-        <Field label={t('Product', 'المنتج')} htmlFor="adj-filter-product">
-          <Select id="adj-filter-product" value={draftFilters.productId} onChange={(e) => setDraft({ productId: e.target.value })}>
-            <option value="">{t('All products', 'كل المنتجات')}</option>
-            {(productDraftOptions.data?.items ?? []).map((p) => (
-              <option key={p.id} value={p.id}>
-                {draftFilters.clientId
-                  ? `${p.sku} — ${p.name}`
-                  : `${p.sku} — ${p.name}${p.company?.name ? ` (${p.company.name})` : ''}`}
-              </option>
-            ))}
-          </Select>
-        </Field>
-        <Field label={t('Lot id', 'معرف الدفعة')} htmlFor="adj-filter-lot">
-          <Input id="adj-filter-lot" className="ed-mono" value={draftFilters.lotId} onChange={(e) => setDraft({ lotId: e.target.value })} />
-        </Field>
-        <Field label={t('Created from', 'تاريخ الإنشاء من')} htmlFor="adj-filter-from">
-          <Input id="adj-filter-from" type="date" value={draftFilters.createdFrom} onChange={(e) => setDraft({ createdFrom: e.target.value })} />
-        </Field>
-        <Field label={t('Created to', 'تاريخ الإنشاء إلى')} htmlFor="adj-filter-to">
-          <Input id="adj-filter-to" type="date" value={draftFilters.createdTo} onChange={(e) => setDraft({ createdTo: e.target.value })} />
-        </Field>
+        {productFilter}
+        {lotFilter}
+        {datesFilter}
       </Sheet>
 
       <NewAdjustmentModal

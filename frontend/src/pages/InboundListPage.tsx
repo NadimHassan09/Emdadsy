@@ -47,9 +47,9 @@ import {
 import { buildInboundListParams } from '../lib/inbound-list-params';
 import { inboundHasQuantityShortfall } from '../lib/inbound-shortfall';
 import { invalidateWorkflowTasksInventory } from '../lib/invalidate-wms-queries';
-import { companyFilterComboboxOptions } from '../lib/company-filter-options';
 import { canAccessInternalTransfer, isReadOnlyRole, isViewerRole } from '../lib/rbac';
 import { InboundOrderEditWindow } from '../components/orders/WarehouseOrderEditWindow';
+import { ClientFilterSelect } from '../components/ClientFilterSelect';
 
 type ListDraft = {
   orderSearch: string;
@@ -171,11 +171,6 @@ export function InboundListPage() {
     queryFn: () => CompaniesApi.list(),
     staleTime: 10 * 60_000,
   });
-
-  const clientOptions = useMemo(
-    () => companyFilterComboboxOptions(companiesQuery.data, t('All clients')),
-    [companiesQuery.data, isArabic],
-  );
 
   useUrlFilters(initialList, applyPatch);
 
@@ -453,6 +448,42 @@ export function InboundListPage() {
     </>
   );
 
+  const statusFilter = (
+    <Field label={t('Status')} htmlFor="inbound-filter-status">
+      <Select
+        id="inbound-filter-status"
+        value={draftFilters.status}
+        onChange={(e) => setDraft({ status: e.target.value })}
+      >
+        {statusFilterOptions.map((opt) => (
+          <option key={opt.value || 'all'} value={opt.value}>
+            {opt.label}
+          </option>
+        ))}
+      </Select>
+    </Field>
+  );
+  const datesFilter = (
+    <div className="ed-grid-2">
+      <Field label={t('Created from')} htmlFor="inbound-filter-from">
+        <Input
+          id="inbound-filter-from"
+          type="date"
+          value={draftFilters.createdFrom}
+          onChange={(e) => setDraft({ createdFrom: e.target.value })}
+        />
+      </Field>
+      <Field label={t('Created to')} htmlFor="inbound-filter-to">
+        <Input
+          id="inbound-filter-to"
+          type="date"
+          value={draftFilters.createdTo}
+          onChange={(e) => setDraft({ createdTo: e.target.value })}
+        />
+      </Field>
+    </div>
+  );
+
   return (
     <Page>
       <PageHead title={t('Inbound orders')} actions={pageActions} />
@@ -488,22 +519,35 @@ export function InboundListPage() {
           label: t('Search'),
         }}
         quick={
-          <Select
-            aria-label={t('Client')}
+          <ClientFilterSelect
+            label={t('Client')}
+            allLabel={t('All clients')}
+            clients={companiesQuery.data}
             value={draftFilters.companyId}
-            onChange={(e) => setDraft({ companyId: e.target.value })}
-          >
-            {clientOptions.map((o) => (
-              <option key={o.value} value={o.value}>
-                {o.label}
-              </option>
-            ))}
-          </Select>
+            onChange={(companyId) => setDraft({ companyId })}
+          />
         }
         moreLabel={t('More filters')}
         moreCount={moreCount || undefined}
         onMore={() => setAdvancedOpen(true)}
         chips={filterChips}
+        chipEditors={{
+          status: () => statusFilter,
+          client: (close) => (
+          <ClientFilterSelect
+            inTag
+            label={t('Client')}
+            allLabel={t('All clients')}
+            clients={companiesQuery.data}
+            value={draftFilters.companyId}
+            onChange={(id) => {
+              setDraft({ companyId: id });
+              close();
+            }}
+          />
+        ),
+          dates: () => datesFilter,
+        }}
         resetLabel={t('Reset all')}
         onResetAll={resetAllFilters}
         resultCount={
@@ -555,37 +599,8 @@ export function InboundListPage() {
           </>
         }
       >
-        <Field label={t('Status')} htmlFor="inbound-filter-status">
-          <Select
-            id="inbound-filter-status"
-            value={draftFilters.status}
-            onChange={(e) => setDraft({ status: e.target.value })}
-          >
-            {statusFilterOptions.map((opt) => (
-              <option key={opt.value || 'all'} value={opt.value}>
-                {opt.label}
-              </option>
-            ))}
-          </Select>
-        </Field>
-        <div className="ed-grid-2">
-          <Field label={t('Created from')} htmlFor="inbound-filter-from">
-            <Input
-              id="inbound-filter-from"
-              type="date"
-              value={draftFilters.createdFrom}
-              onChange={(e) => setDraft({ createdFrom: e.target.value })}
-            />
-          </Field>
-          <Field label={t('Created to')} htmlFor="inbound-filter-to">
-            <Input
-              id="inbound-filter-to"
-              type="date"
-              value={draftFilters.createdTo}
-              onChange={(e) => setDraft({ createdTo: e.target.value })}
-            />
-          </Field>
-        </div>
+        {statusFilter}
+        {datesFilter}
       </Sheet>
 
       <InboundOrderEditWindow orderId={editId} onClose={() => setEditId(null)} />

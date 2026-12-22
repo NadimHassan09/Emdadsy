@@ -151,6 +151,19 @@ export function LocationsPage() {
   if (appliedFilters.search.trim())
     chips.push({ key: 'search', label: t(['Search', 'بحث']), value: appliedFilters.search.trim(), onRemove: () => applyPatch({ search: '' }) });
 
+  const statusFilter = (
+    <Select
+      aria-label={t(['Status', 'الحالة'])}
+      name="warehouseStatusFilter"
+      value={draftFilters?.status ?? ''}
+      onChange={(e) => setDraft({ status: e.target.value as StatusFilter })}
+    >
+      <option value="">{t(['All statuses', 'كل الحالات'])}</option>
+      <option value="active">{t(['Active only', 'النشطة فقط'])}</option>
+      <option value="inactive">{t(['Inactive only', 'غير النشطة فقط'])}</option>
+    </Select>
+  );
+
   return (
     <Page>
       <PageHead
@@ -186,18 +199,10 @@ export function LocationsPage() {
           label: t(['Search', 'بحث']),
         }}
         quick={
-          <Select
-            aria-label={t(['Status', 'الحالة'])}
-            name="warehouseStatusFilter"
-            value={draftFilters?.status ?? ''}
-            onChange={(e) => setDraft({ status: e.target.value as StatusFilter })}
-          >
-            <option value="">{t(['All statuses', 'كل الحالات'])}</option>
-            <option value="active">{t(['Active only', 'النشطة فقط'])}</option>
-            <option value="inactive">{t(['Inactive only', 'غير النشطة فقط'])}</option>
-          </Select>
+          statusFilter
         }
         chips={chips}
+        chipEditors={{ status: () => statusFilter }}
         resetLabel={t(['Reset', 'إعادة تعيين'])}
         onResetAll={resetFilters}
         removeLabel={(l) => t([`Remove ${l} filter`, `إزالة فلتر ${l}`])}

@@ -534,6 +534,66 @@ export function InventoryProductDetailPage() {
 
   const tableLabels = isArabic ? DATA_TABLE_LABELS_AR : DATA_TABLE_LABELS_EN;
 
+  const mvFields = {
+    createdFrom: (
+      <Field label={t('From date', 'من تاريخ')} htmlFor="mv-from">
+        <Input id="mv-from" type="date" value={mvDraft.createdFrom} onChange={(e) => setMvDraft({ createdFrom: e.target.value })} />
+      </Field>
+    ),
+    createdTo: (
+      <Field label={t('To date', 'إلى تاريخ')} htmlFor="mv-to">
+        <Input id="mv-to" type="date" value={mvDraft.createdTo} onChange={(e) => setMvDraft({ createdTo: e.target.value })} />
+      </Field>
+    ),
+    referenceSearch: (
+      <Field label={t('Order / reference', 'طلب / مرجع')} htmlFor="mv-ref">
+        <Input
+          id="mv-ref"
+          value={mvDraft.referenceSearch}
+          onChange={(e) => setMvDraft({ referenceSearch: e.target.value })}
+          placeholder={t('Order # or reference…', 'رقم الطلب أو المرجع…')}
+        />
+      </Field>
+    ),
+    operatorSearch: (
+      <Field label={t('User', 'المستخدم')} htmlFor="mv-user">
+        <Input id="mv-user" value={mvDraft.operatorSearch} onChange={(e) => setMvDraft({ operatorSearch: e.target.value })} />
+      </Field>
+    ),
+    lotNumber: (
+      <Field label={t('Lot', 'الدفعة')} htmlFor="mv-lot">
+        <Input id="mv-lot" value={mvDraft.lotNumber} onChange={(e) => setMvDraft({ lotNumber: e.target.value })} />
+      </Field>
+    ),
+    locationId: (
+      <Field label={t('Location', 'الموقع')} htmlFor="mv-loc">
+        <Select id="mv-loc" name="mvLocation" value={mvDraft.locationId} onChange={(e) => setMvDraft({ locationId: e.target.value })}>
+          <option value="">{t('All locations', 'كل المواقع')}</option>
+          {locationOptions.map((loc) => (
+            <option key={loc.id} value={loc.id}>
+              {loc.name}
+            </option>
+          ))}
+        </Select>
+      </Field>
+    ),
+  };
+
+  const typeFilter = (
+    <Select
+      aria-label={t('Movement type', 'نوع الحركة')}
+      name="mvTypeCompact"
+      value={mvDraft.movementType}
+      onChange={(e) => setMvDraft({ movementType: e.target.value as MovementDraft['movementType'] })}
+    >
+      {movementTypeOptions.map((o) => (
+        <option key={o.value} value={o.value}>
+          {o.label}
+        </option>
+      ))}
+    </Select>
+  );
+
   return (
     <Page>
       <PageHead
@@ -702,23 +762,21 @@ export function InventoryProductDetailPage() {
 
           <FilterBar
             quick={
-              <Select
-                aria-label={t('Movement type', 'نوع الحركة')}
-                name="mvTypeCompact"
-                value={mvDraft.movementType}
-                onChange={(e) => setMvDraft({ movementType: e.target.value as MovementDraft['movementType'] })}
-              >
-                {movementTypeOptions.map((o) => (
-                  <option key={o.value} value={o.value}>
-                    {o.label}
-                  </option>
-                ))}
-              </Select>
+              typeFilter
             }
             moreLabel={t('More filters', 'فلاتر أخرى')}
             moreCount={mvMoreCount}
             onMore={() => setMvMoreOpen(true)}
             chips={mvChips}
+            chipEditors={{
+              type: () => typeFilter,
+              createdFrom: () => mvFields.createdFrom,
+              createdTo: () => mvFields.createdTo,
+              referenceSearch: () => mvFields.referenceSearch,
+              operatorSearch: () => mvFields.operatorSearch,
+              lotNumber: () => mvFields.lotNumber,
+              locationId: () => mvFields.locationId,
+            }}
             resetLabel={t('Reset filters', 'إعادة تعيين الفلاتر')}
             onResetAll={resetMv}
             removeLabel={(l) => t(`Remove ${l} filter`, `إزالة فلتر ${l}`)}
@@ -747,36 +805,12 @@ export function InventoryProductDetailPage() {
               </Button>
             }
           >
-            <Field label={t('From date', 'من تاريخ')} htmlFor="mv-from">
-              <Input id="mv-from" type="date" value={mvDraft.createdFrom} onChange={(e) => setMvDraft({ createdFrom: e.target.value })} />
-            </Field>
-            <Field label={t('To date', 'إلى تاريخ')} htmlFor="mv-to">
-              <Input id="mv-to" type="date" value={mvDraft.createdTo} onChange={(e) => setMvDraft({ createdTo: e.target.value })} />
-            </Field>
-            <Field label={t('Order / reference', 'طلب / مرجع')} htmlFor="mv-ref">
-              <Input
-                id="mv-ref"
-                value={mvDraft.referenceSearch}
-                onChange={(e) => setMvDraft({ referenceSearch: e.target.value })}
-                placeholder={t('Order # or reference…', 'رقم الطلب أو المرجع…')}
-              />
-            </Field>
-            <Field label={t('User', 'المستخدم')} htmlFor="mv-user">
-              <Input id="mv-user" value={mvDraft.operatorSearch} onChange={(e) => setMvDraft({ operatorSearch: e.target.value })} />
-            </Field>
-            <Field label={t('Lot', 'الدفعة')} htmlFor="mv-lot">
-              <Input id="mv-lot" value={mvDraft.lotNumber} onChange={(e) => setMvDraft({ lotNumber: e.target.value })} />
-            </Field>
-            <Field label={t('Location', 'الموقع')} htmlFor="mv-loc">
-              <Select id="mv-loc" name="mvLocation" value={mvDraft.locationId} onChange={(e) => setMvDraft({ locationId: e.target.value })}>
-                <option value="">{t('All locations', 'كل المواقع')}</option>
-                {locationOptions.map((loc) => (
-                  <option key={loc.id} value={loc.id}>
-                    {loc.name}
-                  </option>
-                ))}
-              </Select>
-            </Field>
+            {mvFields.createdFrom}
+            {mvFields.createdTo}
+            {mvFields.referenceSearch}
+            {mvFields.operatorSearch}
+            {mvFields.lotNumber}
+            {mvFields.locationId}
           </Sheet>
         </>
       ) : null}

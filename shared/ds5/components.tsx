@@ -62,6 +62,7 @@ export function useAnchoredLayer({
   layerRef,
   align = 'end',
   side = 'below',
+  anchorKey,
 }: {
   open: boolean;
   onClose: () => void;
@@ -69,15 +70,18 @@ export function useAnchoredLayer({
   layerRef: { current: HTMLElement | null };
   align?: LayerAlign;
   side?: 'below' | 'above';
+  /** Changes when the layer moves to another button, so it is placed again. */
+  anchorKey?: string;
 }): { top: number; left: number } | null {
   const [pos, setPos] = useState<{ top: number; left: number } | null>(null);
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
 
   const place = useCallback(() => {
-    const b = anchorRef.current?.getBoundingClientRect();
+    // An anchor that left the page (a filter tag whose value was emptied) keeps the layer where it is.
+    if (!anchorRef.current?.isConnected) return;
+    const b = anchorRef.current.getBoundingClientRect();
     const m = layerRef.current;
-    if (!b) return;
     const w = m?.offsetWidth ?? 200;
     const h = m?.offsetHeight ?? 0;
     const rtl = document.documentElement.dir === 'rtl';
@@ -93,7 +97,7 @@ export function useAnchoredLayer({
   useLayoutEffect(() => {
     if (open) place();
     else setPos(null);
-  }, [open, place]);
+  }, [open, place, anchorKey]);
 
   useEffect(() => {
     if (!open) return;
@@ -405,6 +409,7 @@ export function FilterBar({
   removeLabel = (label: string) => `Remove ${label} filter`,
   resetTestId,
   filtersLabel,
+  chipEditors = {},
 }: {
   /** Omit when the list has no free-text search. */
   search?: { value: string; onChange: (v: string) => void; placeholder: string; label: string };
@@ -421,12 +426,45 @@ export function FilterBar({
   resetTestId?: string;
   /** Label of the phone-only button that opens the filters. Default: Filters / الفلاتر. */
   filtersLabel?: string;
+  /**
+   * P-005 (D-157): by chip key, the control of that filter alone. Its tag becomes a button that opens the control at
+   * the tag, so changing one filter never needs the More filters panel. `close` closes it (after a pick).
+   */
+  chipEditors?: Record<string, (close: () => void) => ReactNode>;
 }) {
   const [filtersOpen, setFiltersOpen] = useState(false);
   const filtersId = useId();
   const hasFilters = Boolean(quick || onMore);
   const rtl = typeof document !== 'undefined' && document.documentElement.dir === 'rtl';
   const activeCount = chips.length;
+  const [editing, setEditing] = useState<{ key: string; label: string } | null>(null);
+  const editingTagRef = useRef<HTMLElement | null>(null);
+  const editorRef = useRef<HTMLDivElement>(null);
+  const editorId = useId();
+  const closeEditor = useCallback(() => setEditing(null), []);
+  // Closed from inside (a pick, a key): the focus goes back to the tag.
+  const finishEditor = useCallback(() => {
+    setEditing(null);
+    if (editingTagRef.current?.isConnected) editingTagRef.current.focus();
+  }, []);
+  const editorPos = useAnchoredLayer({
+    open: editing != null,
+    onClose: closeEditor,
+    anchorRef: editingTagRef,
+    layerRef: editorRef,
+    align: 'start',
+    anchorKey: editing ? `${editing.key}|${chips.some((c) => c.key === editing.key)}` : undefined,
+  });
+  useEffect(() => {
+    if (!editing) return;
+    editorRef.current?.querySelector<HTMLElement>('input, select, button')?.focus();
+    const onFocusIn = (e: FocusEvent) => {
+      const t = e.target as Node;
+      if (!editorRef.current?.contains(t) && !editingTagRef.current?.contains(t)) closeEditor();
+    };
+    document.addEventListener('focusin', onFocusIn);
+    return () => document.removeEventListener('focusin', onFocusIn);
+  }, [editing, closeEditor]);
   return (
     <div className="ed-filterbar" role="search" data-filters-open={filtersOpen ? 'true' : 'false'}>
       <div className="ed-filter-row">
@@ -467,14 +505,41 @@ export function FilterBar({
           <div className="ed-chips">
             {chips.map((c) => (
               <span key={c.key} className="ed-chip" title={`${c.label}: ${c.value}`}>
-                <span className="ed-chip-text">{c.label}: <b>{c.value}</b></span>
-                <button type="button" className="ed-chip-x" aria-label={removeLabel(c.label)} onClick={c.onRemove}>
+                {chipEditors[c.key] ? (
+                  <button
+                    type="button"
+                    // A tag emptied and filled again is a new button: the filter stays tied to it.
+                    ref={editing?.key === c.key ? (el) => void (el && (editingTagRef.current = el)) : undefined}
+                    className="ed-chip-edit"
+                    aria-haspopup="dialog"
+                    aria-expanded={editing?.key === c.key}
+                    aria-controls={editing?.key === c.key ? editorId : undefined}
+                    onClick={(e) => {
+                      editingTagRef.current = e.currentTarget;
+                      setEditing(editing?.key === c.key ? null : { key: c.key, label: c.label });
+                    }}
+                  >
+                    <span className="ed-chip-text">{c.label}: <b>{c.value}</b></span>
+                    <Icon name="chevron-down" />
+                  </button>
+                ) : (
+                  <span className="ed-chip-text">{c.label}: <b>{c.value}</b></span>
+                )}
+                <button
+                  type="button"
+                  className="ed-chip-x"
+                  aria-label={removeLabel(c.label)}
+                  onClick={() => {
+                    closeEditor();
+                    c.onRemove();
+                  }}
+                >
                   <Icon name="x" />
                 </button>
               </span>
             ))}
             {onResetAll ? (
-              <button type="button" className="ed-textbtn" data-testid={resetTestId} onClick={onResetAll}>
+              <button type="button" className="ed-textbtn" data-testid={resetTestId} onClick={() => { closeEditor(); onResetAll(); }}>
                 {resetLabel}
               </button>
             ) : null}
@@ -484,6 +549,32 @@ export function FilterBar({
         <span className="ed-filter-spacer" />
         {right}
       </div>
+      {editing && chipEditors[editing.key]
+        ? createPortal(
+            <div
+              ref={editorRef}
+              id={editorId}
+              role="dialog"
+              aria-label={editing.label}
+              className="ed-popover ed-scope ed-chip-editor"
+              style={{ top: editorPos?.top ?? -9999, left: editorPos?.left ?? -9999 }}
+              onKeyDown={(e) => {
+                // Filters apply as they change, so Enter only closes. The client list uses Enter to pick.
+                const el = e.target as HTMLElement;
+                const clientList = el.getAttribute('role') === 'combobox';
+                if (e.key === 'Enter' && el.tagName === 'INPUT' && !clientList) finishEditor();
+                // The client list is the only control of its filter: Tab leaves it for the tag.
+                if (e.key === 'Tab' && clientList) {
+                  e.preventDefault();
+                  finishEditor();
+                }
+              }}
+            >
+              {chipEditors[editing.key](finishEditor)}
+            </div>,
+            document.body,
+          )
+        : null}
     </div>
   );
 }

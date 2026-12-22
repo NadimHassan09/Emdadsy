@@ -1,7 +1,7 @@
 import { test, expect, type BrowserContext, type Page } from '@playwright/test';
 
 import { ACME_ID, api, createWaitingOrder, ensureAcmePlan } from './helpers/setup';
-import { CLIENT_URL, loginAdmin, loginClient } from './helpers/ui';
+import { CLIENT_URL, loginAdmin, loginClient, pickClient } from './helpers/ui';
 
 /**
  * M2-02 PR 2b (REMAINING-WORK-AGREED.md section 10): the restyled client pages fit a phone.
@@ -17,7 +17,7 @@ const unique = () => `${Date.now().toString(36)}${Math.random().toString(36).sli
 async function issuedSettlementId(page: Page): Promise<string> {
   await page.goto('/finance/settlements');
   await page.getByTestId('settlement-new-open').click(); // v5: the create form opens in a side sheet
-  await page.getByTestId('settlement-new-company').selectOption(ACME_ID);
+  await pickClient(page, page.getByTestId('settlement-new-company'), ACME_ID);
   await page.getByTestId('settlement-create').click();
   await expect(page).toHaveURL(/\/finance\/settlements\/[0-9a-f-]{36}$/);
   for (const [d, a, r] of [

@@ -12,8 +12,8 @@ import {
   FilterBar,
   Page,
   PageHead,
-  Select as DsSelect,
   ButtonGroup,
+  Select as DsSelect,
   StatusCards,
   StatusPill,
   type DataColumn,
@@ -54,6 +54,7 @@ import { MODAL_CANCEL_BUTTON_CLASS } from '../lib/modal-button-styles';
 import { productUomLabel, PRODUCT_UOM_MESSAGES } from '../lib/ui-labels/products';
 import { useWmsTranslation } from '../lib/ui-i18n';
 import { useDebounced } from '../lib/useDebounced';
+import { ClientFilterSelect } from '../components/ClientFilterSelect';
 
 const UOM_VALUES = Object.keys(PRODUCT_UOM_MESSAGES) as ProductUom[];
 
@@ -493,14 +494,13 @@ export function ProductsPage() {
           label: t(['Search', 'بحث']),
         }}
         quick={
-          <DsSelect aria-label={t(['Client', 'العميل'])} value={draftFilters.companyId} onChange={(e) => setClient(e.target.value)}>
-            <option value="">{t(['All clients', 'كل العملاء'])}</option>
-            {companies.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name}
-              </option>
-            ))}
-          </DsSelect>
+          <ClientFilterSelect
+            label={t(['Client', 'العميل'])}
+            allLabel={t(['All clients', 'كل العملاء'])}
+            clients={companies}
+            value={draftFilters.companyId}
+            onChange={setClient}
+          />
         }
         right={
           <DsButton
@@ -514,6 +514,30 @@ export function ProductsPage() {
           </DsButton>
         }
         chips={chips}
+        chipEditors={{
+          status: () => (
+            <DsSelect aria-label={t(['Status', 'الحالة'])} value={appliedFilters.status || 'all'} onChange={(e) => setStatus(e.target.value as Parameters<typeof setStatus>[0])}>
+              {statusCards.map((o) => (
+                <option key={o.value || 'all'} value={o.value}>
+                  {o.label}
+                </option>
+              ))}
+            </DsSelect>
+          ),
+          client: (close) => (
+          <ClientFilterSelect
+            inTag
+            label={t(['Client', 'العميل'])}
+            allLabel={t(['All clients', 'كل العملاء'])}
+            clients={companies}
+            value={draftFilters.companyId}
+            onChange={(id) => {
+              setClient(id);
+              close();
+            }}
+          />
+        ),
+        }}
         resetLabel={t(['Reset filters', 'إعادة تعيين الفلاتر'])}
         onResetAll={() => {
           setDraft({ ...initialProductFilters });

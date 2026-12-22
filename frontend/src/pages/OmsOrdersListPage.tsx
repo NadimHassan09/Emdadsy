@@ -9,7 +9,7 @@ import {
   setGroupLevel,
   type OmsGroupKey,
 } from '../lib/oms-group-levels';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 
 import {
@@ -66,8 +66,8 @@ import {
   useChunkedServerPagination,
 } from '../hooks/useChunkedServerPagination';
 import { useFilters } from '../hooks/useFilters';
+import { useFiltersFromAddress } from '../hooks/useFiltersFromAddress';
 import { useGroupBy } from '../hooks/useGroupBy';
-import { companyFilterComboboxOptions } from '../lib/company-filter-options';
 import { showPermanentDelete } from '../lib/oms-order-delete';
 import { DeleteOrderPermanentlyModal } from '../components/oms/DeleteOrderPermanentlyModal';
 import {
@@ -349,6 +349,7 @@ function resolveChunkSize(pageSize: number): number {
 
 import type { CancelShipmentResult } from '../api/oms';
 import { useBulkShippingWindowOrders } from '../lib/bulk-shipping-eligibility';
+import { ClientFilterSelect } from '../components/ClientFilterSelect';
 
 type BulkResult =
   | OmsBulkApproveResponse
@@ -486,15 +487,6 @@ export function OmsOrdersListPage() {
     staleTime: 10 * 60_000,
   });
 
-  const clientOptions = useMemo(
-    () =>
-      companyFilterComboboxOptions(
-        companiesQuery.data,
-        isArabic ? 'كل العملاء' : 'All clients',
-      ),
-    [companiesQuery.data, isArabic],
-  );
-
   const carrierOptionsQuery = useQuery({
     queryKey: ['shipping', 'carrier-filter-options'],
     queryFn: () => ShippingApi.carrierFilterOptions(),
@@ -522,12 +514,16 @@ export function OmsOrdersListPage() {
   } = useFilters<OmsOrdersListFilters>(OMS_ORDERS_FILTER_DEFAULTS);
 
   const [searchParams, setSearchParams] = useSearchParams();
-  const lastSearchRef = useRef<string>('');
+  const markOwnAddress = useFiltersFromAddress((params) => {
+    const parsed = parseOmsOrdersSearchParams(params);
+    if (Object.keys(parsed).length === 0) return;
+    applyPatch({ ...OMS_ORDERS_FILTER_DEFAULTS, ...parsed });
+  });
 
   /**
    * M1-01 (D-127): keep the status and the "With a failed attempt" sub-filter in the URL, so a reload
-   * (or a copied link) opens the same list. The change is marked as already applied so the effect
-   * below does not reset the other filters.
+   * (or a copied link) opens the same list. The change is marked as our own so it does not
+   * reset the other filters.
    */
   const syncStatusToUrl = useCallback(
     (status: string, failedAttempt: boolean) => {
@@ -538,22 +534,11 @@ export function OmsOrdersListPage() {
       else next.delete('status');
       if (failedAttempt) next.set('failedAttempt', 'true');
       else next.delete('failedAttempt');
-      lastSearchRef.current = next.toString();
+      markOwnAddress(next.toString());
       setSearchParams(next, { replace: true });
     },
-    [searchParams, setSearchParams],
+    [searchParams, setSearchParams, markOwnAddress],
   );
-  useEffect(() => {
-    const rawSearch = searchParams.toString();
-    if (!rawSearch || rawSearch === lastSearchRef.current) return;
-    const parsed = parseOmsOrdersSearchParams(searchParams);
-    if (Object.keys(parsed).length === 0) return;
-    lastSearchRef.current = rawSearch;
-    applyPatch({
-      ...OMS_ORDERS_FILTER_DEFAULTS,
-      ...parsed,
-    });
-  }, [searchParams, applyPatch]);
 
   // Older cached filter entries only had orderSearch/status — fill missing keys.
   const draftFilters = useMemo(
@@ -1331,7 +1316,12 @@ export function OmsOrdersListPage() {
     if (a.createdFrom || a.createdTo)
       filterChips.push({
         key: 'dates',
-        label: a.dateMode === 'closed' ? t('Closed', 'تاريخ الإغلاق') : t('Created', 'تاريخ الإنشاء'),
+        label:
+          a.dateMode === 'closed'
+            ? t('Closed', 'تاريخ الإغلاق')
+            : a.dateMode === 'shipped'
+              ? t('Shipped', 'تاريخ الشحن')
+              : t('Created', 'تاريخ الإنشاء'),
         value: `${a.createdFrom || '…'} – ${a.createdTo || '…'}`,
         onRemove: clear({ createdFrom: '', createdTo: '' }),
       });
@@ -1909,6 +1899,98 @@ export function OmsOrdersListPage() {
 
   const fid = (s: string) => `oms-filter-${s}`;
 
+  const carrierFilter = (
+    <Select
+      aria-label={t('Carrier', 'الناقل')}
+      value={draftFilters.carrier}
+      onChange={(e) => setDraft({ carrier: e.target.value })}
+    >
+      {carrierOptions.map((o) => (
+        <option key={o.value} value={o.value}>
+          {o.value ? o.label : t('Carrier: all', 'الناقل: الكل')}
+        </option>
+      ))}
+    </Select>
+  );
+  const datesFilter = (
+    <>
+      <Field label={t('Date basis', 'نوع التاريخ')} htmlFor={fid('date-mode')}>
+        <Select id={fid('date-mode')} value={draftFilters.dateMode} onChange={(e) => setDraft({ dateMode: e.target.value as OmsOrderDateMode })}>
+          <option value="created">{t('Creation date', 'تاريخ الإنشاء')}</option>
+          <option value="closed">{t('Closing date', 'تاريخ الإغلاق')}</option>
+          <option value="shipped">{t('Shipping date', 'تاريخ الشحن')}</option>
+        </Select>
+      </Field>
+      <div className="ed-grid-2">
+        <Field label={t('From', 'من')} htmlFor={fid('from')}>
+          <Input id={fid('from')} type="date" value={draftFilters.createdFrom} onChange={(e) => setDraft({ createdFrom: e.target.value })} />
+        </Field>
+        <Field label={t('To', 'إلى')} htmlFor={fid('to')}>
+          <Input id={fid('to')} type="date" value={draftFilters.createdTo} onChange={(e) => setDraft({ createdTo: e.target.value })} />
+        </Field>
+      </div>
+    </>
+  );
+  const orderIdFilter = (
+    <Field label={t('Order ID', 'رقم الطلب')} htmlFor={fid('order-id')}>
+      <Input id={fid('order-id')} value={draftFilters.orderId} onChange={(e) => setDraft({ orderId: e.target.value })} placeholder={t('Order # or reference', 'رقم الطلب أو المرجع')} />
+    </Field>
+  );
+  const rangeFilter = (
+    <div className="ed-grid-2">
+      <Field label={t('Start order no.', 'رقم طلب البداية')} htmlFor={fid('start')}>
+        <Input id={fid('start')} value={draftFilters.startOrderNo} invalid={Boolean(draftRangeError)} onChange={(e) => setDraft({ startOrderNo: e.target.value })} placeholder="OMS-2026-03700" />
+      </Field>
+      <Field label={t('End order no.', 'رقم طلب النهاية')} htmlFor={fid('end')} error={draftRangeError || undefined}>
+        <Input id={fid('end')} value={draftFilters.endOrderNo} invalid={Boolean(draftRangeError)} onChange={(e) => setDraft({ endOrderNo: e.target.value })} placeholder="OMS-2026-03800" />
+      </Field>
+    </div>
+  );
+  const customerFilter = (
+    <Field label={t('Customer', 'الزبون')} htmlFor={fid('customer')}>
+      <Input id={fid('customer')} value={draftFilters.customer} onChange={(e) => setDraft({ customer: e.target.value })} placeholder={t('Customer name', 'اسم الزبون')} />
+    </Field>
+  );
+  const phoneFilter = (
+    <Field label={t('Phone', 'الهاتف')} htmlFor={fid('phone')}>
+      <Input id={fid('phone')} value={draftFilters.phone} onChange={(e) => setDraft({ phone: e.target.value })} inputMode="tel" />
+    </Field>
+  );
+  const cityFilter = (
+    <Field label={t('Governorate', 'المحافظة')} htmlFor={fid('city')}>
+      <Input id={fid('city')} value={draftFilters.city} onChange={(e) => setDraft({ city: e.target.value })} />
+    </Field>
+  );
+  const payerFilter = (
+    <Field label={t('Shipping payer', 'دافع الشحن')} htmlFor={fid('payer')}>
+      <Select
+        id={fid('payer')}
+        value={draftFilters.shippingPayer}
+        onChange={(e) => setDraft({ shippingPayer: e.target.value as typeof draftFilters.shippingPayer })}
+      >
+        <option value="">{t('All', 'الكل')}</option>
+        <option value="sender">{t('Emdad pays', 'إمداد تتحمل تكلفة الشحن')}</option>
+        <option value="receiver">{t('Recipient pays', 'المستلم يتحمل تكلفة الشحن')}</option>
+      </Select>
+    </Field>
+  );
+  const totalFilter = (
+    <div className="ed-grid-2">
+      <Field label={t('Total / cost', 'الإجمالي / التكلفة')} htmlFor={fid('total-op')}>
+        <Select id={fid('total-op')} value={draftFilters.totalOp || 'gte'} onChange={(e) => setDraft({ totalOp: e.target.value as OmsTotalOperator })}>
+          {OMS_TOTAL_OPERATOR_OPTIONS.map((opt) => (
+            <option key={opt.value} value={opt.value}>
+              {opt.label}
+            </option>
+          ))}
+        </Select>
+      </Field>
+      <Field label={t('Amount', 'القيمة')} htmlFor={fid('total')}>
+        <Input id={fid('total')} type="number" min={0} step="0.01" inputMode="decimal" value={draftFilters.totalValue} onChange={(e) => setDraft({ totalValue: e.target.value })} placeholder="0" />
+      </Field>
+    </div>
+  );
+
   return (
     <Page>
       <PageHead
@@ -1927,28 +2009,14 @@ export function OmsOrdersListPage() {
         }}
         quick={
           <>
-            <Select
-              aria-label={t('Client', 'العميل')}
+            <ClientFilterSelect
+              label={t('Client', 'العميل')}
+              allLabel={t('Client: all', 'العميل: الكل')}
+              clients={companiesQuery.data}
               value={draftFilters.companyId}
-              onChange={(e) => setDraft({ companyId: e.target.value })}
-            >
-              {clientOptions.map((o) => (
-                <option key={o.value} value={o.value}>
-                  {o.value ? o.label : t('Client: all', 'العميل: الكل')}
-                </option>
-              ))}
-            </Select>
-            <Select
-              aria-label={t('Carrier', 'الناقل')}
-              value={draftFilters.carrier}
-              onChange={(e) => setDraft({ carrier: e.target.value })}
-            >
-              {carrierOptions.map((o) => (
-                <option key={o.value} value={o.value}>
-                  {o.value ? o.label : t('Carrier: all', 'الناقل: الكل')}
-                </option>
-              ))}
-            </Select>
+              onChange={(companyId) => setDraft({ companyId })}
+            />
+            {carrierFilter}
           </>
         }
         moreLabel={t('More filters', 'فلاتر أخرى')}
@@ -1960,6 +2028,30 @@ export function OmsOrdersListPage() {
           </Button>
         }
         chips={filterChips}
+        chipEditors={{
+          orderId: () => orderIdFilter,
+          range: () => rangeFilter,
+          client: (close) => (
+          <ClientFilterSelect
+            inTag
+            label={t('Client', 'العميل')}
+            allLabel={t('Client: all', 'العميل: الكل')}
+            clients={companiesQuery.data}
+            value={draftFilters.companyId}
+            onChange={(id) => {
+              setDraft({ companyId: id });
+              close();
+            }}
+          />
+        ),
+          customer: () => customerFilter,
+          phone: () => phoneFilter,
+          city: () => cityFilter,
+          carrier: () => carrierFilter,
+          payer: () => payerFilter,
+          dates: () => datesFilter,
+          total: () => totalFilter,
+        }}
         resetLabel={t('Reset all', 'إعادة تعيين الكل')}
         onResetAll={resetAllFilters}
         resultCount={resultCount}
@@ -2083,40 +2175,15 @@ export function OmsOrdersListPage() {
           </>
         }
       >
-        <Field label={t('Order ID', 'رقم الطلب')} htmlFor={fid('order-id')}>
-          <Input id={fid('order-id')} value={draftFilters.orderId} onChange={(e) => setDraft({ orderId: e.target.value })} placeholder={t('Order # or reference', 'رقم الطلب أو المرجع')} />
-        </Field>
+        {orderIdFilter}
+        {rangeFilter}
         <div className="ed-grid-2">
-          <Field label={t('Start order no.', 'رقم طلب البداية')} htmlFor={fid('start')}>
-            <Input id={fid('start')} value={draftFilters.startOrderNo} invalid={Boolean(draftRangeError)} onChange={(e) => setDraft({ startOrderNo: e.target.value })} placeholder="OMS-2026-03700" />
-          </Field>
-          <Field label={t('End order no.', 'رقم طلب النهاية')} htmlFor={fid('end')} error={draftRangeError || undefined}>
-            <Input id={fid('end')} value={draftFilters.endOrderNo} invalid={Boolean(draftRangeError)} onChange={(e) => setDraft({ endOrderNo: e.target.value })} placeholder="OMS-2026-03800" />
-          </Field>
+          {customerFilter}
+          {phoneFilter}
         </div>
         <div className="ed-grid-2">
-          <Field label={t('Customer', 'الزبون')} htmlFor={fid('customer')}>
-            <Input id={fid('customer')} value={draftFilters.customer} onChange={(e) => setDraft({ customer: e.target.value })} placeholder={t('Customer name', 'اسم الزبون')} />
-          </Field>
-          <Field label={t('Phone', 'الهاتف')} htmlFor={fid('phone')}>
-            <Input id={fid('phone')} value={draftFilters.phone} onChange={(e) => setDraft({ phone: e.target.value })} inputMode="tel" />
-          </Field>
-        </div>
-        <div className="ed-grid-2">
-          <Field label={t('Governorate', 'المحافظة')} htmlFor={fid('city')}>
-            <Input id={fid('city')} value={draftFilters.city} onChange={(e) => setDraft({ city: e.target.value })} />
-          </Field>
-          <Field label={t('Shipping payer', 'دافع الشحن')} htmlFor={fid('payer')}>
-            <Select
-              id={fid('payer')}
-              value={draftFilters.shippingPayer}
-              onChange={(e) => setDraft({ shippingPayer: e.target.value as typeof draftFilters.shippingPayer })}
-            >
-              <option value="">{t('All', 'الكل')}</option>
-              <option value="sender">{t('Emdad pays', 'إمداد تتحمل تكلفة الشحن')}</option>
-              <option value="receiver">{t('Recipient pays', 'المستلم يتحمل تكلفة الشحن')}</option>
-            </Select>
-          </Field>
+          {cityFilter}
+          {payerFilter}
         </div>
         <label htmlFor={fid('needs-measuring')} className="flex items-center gap-2 text-sm text-text-strong">
           <input
@@ -2127,34 +2194,8 @@ export function OmsOrdersListPage() {
           />
           <span>{t('Waiting for measurements only', 'بانتظار القياس فقط')}</span>
         </label>
-        <Field label={t('Date basis', 'نوع التاريخ')} htmlFor={fid('date-mode')}>
-          <Select id={fid('date-mode')} value={draftFilters.dateMode} onChange={(e) => setDraft({ dateMode: e.target.value as OmsOrderDateMode })}>
-            <option value="created">{t('Creation date', 'تاريخ الإنشاء')}</option>
-            <option value="closed">{t('Closing date', 'تاريخ الإغلاق')}</option>
-          </Select>
-        </Field>
-        <div className="ed-grid-2">
-          <Field label={t('From', 'من')} htmlFor={fid('from')}>
-            <Input id={fid('from')} type="date" value={draftFilters.createdFrom} onChange={(e) => setDraft({ createdFrom: e.target.value })} />
-          </Field>
-          <Field label={t('To', 'إلى')} htmlFor={fid('to')}>
-            <Input id={fid('to')} type="date" value={draftFilters.createdTo} onChange={(e) => setDraft({ createdTo: e.target.value })} />
-          </Field>
-        </div>
-        <div className="ed-grid-2">
-          <Field label={t('Total / cost', 'الإجمالي / التكلفة')} htmlFor={fid('total-op')}>
-            <Select id={fid('total-op')} value={draftFilters.totalOp || 'gte'} onChange={(e) => setDraft({ totalOp: e.target.value as OmsTotalOperator })}>
-              {OMS_TOTAL_OPERATOR_OPTIONS.map((opt) => (
-                <option key={opt.value} value={opt.value}>
-                  {opt.label}
-                </option>
-              ))}
-            </Select>
-          </Field>
-          <Field label={t('Amount', 'القيمة')} htmlFor={fid('total')}>
-            <Input id={fid('total')} type="number" min={0} step="0.01" inputMode="decimal" value={draftFilters.totalValue} onChange={(e) => setDraft({ totalValue: e.target.value })} placeholder="0" />
-          </Field>
-        </div>
+        {datesFilter}
+        {totalFilter}
       </Sheet>
 
       <OmsOrderEditWindow orderId={editOrderId} onClose={() => setEditOrderId(null)} />

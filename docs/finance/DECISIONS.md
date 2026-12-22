@@ -2024,3 +2024,25 @@ Rules:
 - Tests: `d156-import-preview-speed.unit.spec.ts`, `movement-sequence-entry.unit.spec.ts` (savedOnly),
   `d156-movement-saved-first.unit.spec.tsx`.
 - Approved by / date: owner, 2026-12-21.
+
+## D-157 Filters: shipping date, coming back, one filter at its tag, clients searched by name (P-005, owner 2026-12-22)
+- Status: approved
+- Date proposed: 2026-12-22
+- Context: P-005. The client had asked for a filter by shipping date, lost his client filter when he came back from an
+  order, had to open the More filters panel to change one filter, and could no longer search a client by name.
+- Decision:
+  1. "تاريخ الشحن" is the third date type of the orders filter, in the admin app and in the client portal. It is
+     `out_for_delivery_at`, the same date as the "تاريخ الشحن" column of the orders export. It is never the planned
+     "تاريخ الشحن المطلوب". The list, the status counts, the groups and the export use one filter. It is sent only
+     with a date.
+     The client portal export used to refuse any date type (HTTP 400), the closing date included; it accepts them now.
+  2. An address is read once for each new link (`useFiltersFromAddress`). Coming back to a list (browser Back or a
+     reload) keeps every filter chosen on it. A new click on a dashboard card still opens a clean list.
+  3. On every admin list, the tag of a filter that is a choice opens that filter at the tag; the x still removes it.
+     The tags of the search box and of on/off choices only have the x.
+  4. OMS returns has a client filter.
+  5. Every client filter of the admin app is `ClientFilterSelect`, searched by name.
+- Not changed: every date filter still counts days in UTC, not Damascus time.
+- Tests: `p005-ship-date-filter`, `p005-ship-date`, `useFiltersFromAddress`, `p005-filter-controls`,
+  `client-orders-date-type`, `client-oms-export.service`.
+- Approved by / date: owner, 2026-12-22.

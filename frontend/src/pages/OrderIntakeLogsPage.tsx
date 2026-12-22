@@ -25,6 +25,7 @@ import {
 } from '../lib/order-intake-log-display';
 import { defaultHomePath } from '../lib/rbac';
 import { useDebounced } from '../lib/useDebounced';
+import { ClientFilterSelect } from '../components/ClientFilterSelect';
 
 export function OrderIntakeLogsPage() {
   const { user } = useAuth();
@@ -190,14 +191,13 @@ export function OrderIntakeLogsPage() {
                 </option>
               ))}
             </Select>
-            <Select aria-label={t('Client', 'العميل')} value={companyId} onChange={(e) => setCompanyId(e.target.value)}>
-              <option value="">{t('All clients', 'كل العملاء')}</option>
-              {(companiesQuery.data ?? []).map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
-                </option>
-              ))}
-            </Select>
+            <ClientFilterSelect
+              label={t('Client', 'العميل')}
+              allLabel={t('All clients', 'كل العملاء')}
+              clients={companiesQuery.data}
+              value={companyId}
+              onChange={setCompanyId}
+            />
             <Input type="date" className="w-40" aria-label={t('Date from', 'من تاريخ')} value={from} onChange={(e) => setFrom(e.target.value)} />
             <Input type="date" className="w-40" aria-label={t('Date to', 'إلى تاريخ')} value={to} onChange={(e) => setTo(e.target.value)} />
           </>

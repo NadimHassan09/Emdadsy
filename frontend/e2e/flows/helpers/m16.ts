@@ -1,7 +1,7 @@
 import { expect, type APIRequestContext, type Page } from '@playwright/test';
 
 import { WAREHOUSE_ID, STORAGE_LOCATION_ID, api, ensureAcmePlan } from './setup';
-import { ADMIN_EMAIL, ADMIN_URL, CLIENT_URL, DEMO_PASSWORD } from './ui';
+import { ADMIN_EMAIL, ADMIN_URL, CLIENT_URL, DEMO_PASSWORD, pickClient } from './ui';
 
 /**
  * Milestone 16: each scenario runs on its own new client, so its settlement holds exactly the
@@ -132,7 +132,7 @@ export async function setAvailableOnCodPage(page: Page, codId: string) {
 export async function buildSettlement(page: Page, w: World): Promise<string> {
   await page.goto('/finance/settlements');
   await page.getByTestId('settlement-new-open').click(); // v5: the create form opens in a side sheet
-  await page.getByTestId('settlement-new-company').selectOption(w.companyId);
+  await pickClient(page, page.getByTestId('settlement-new-company'), w.companyId);
   await page.getByTestId('settlement-build').click();
   await expect(page).toHaveURL(/\/finance\/settlements\/[0-9a-f-]{36}$/);
   await expect(page.getByTestId('settlement-status')).toContainText('Draft');

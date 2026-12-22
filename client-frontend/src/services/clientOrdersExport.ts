@@ -101,6 +101,7 @@ export async function downloadClientOrdersExport(
     endOrderNo?: string;
     createdFrom?: string;
     createdTo?: string;
+    dateMode?: 'created' | 'closed' | 'shipped';
     totalOp?: string;
     totalValue?: string;
     operationalStage?: string;

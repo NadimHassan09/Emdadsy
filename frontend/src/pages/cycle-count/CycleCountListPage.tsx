@@ -16,7 +16,6 @@ import { WorkersApi } from '../../api/workers';
 import { useAuth } from '../../auth/AuthContext';
 import { AdminListPageShell } from '../../components/AdminListPageShell';
 import { Button } from '../../components/Button';
-import { Combobox } from '../../components/Combobox';
 import { Column, DataTable } from '../../components/DataTable';
 import { CycleCountSchedulesModal } from '../../components/cycle-count/CycleCountSchedulesModal';
 import { NewCycleCountModal } from '../../components/cycle-count/NewCycleCountModal';
@@ -31,13 +30,13 @@ import {
   useServerPagination,
 } from '../../hooks/useServerPagination';
 import { useTenantCompanyId } from '../../hooks/useTenantCompanyId';
-import { companyFilterComboboxOptions } from '../../lib/company-filter-options';
 import {
   formatAleppoDateTime,
   formatCurrentAleppoTime,
   formatScheduleTime,
 } from '../../lib/m1-04-cycle-count-helpers';
 import { isOperatorRole } from '../../lib/rbac';
+import { ClientFilterSelect } from '../../components/ClientFilterSelect';
 
 type Tab = 'sessions' | 'schedule';
 
@@ -109,11 +108,6 @@ export function CycleCountListPage() {
     queryFn: () => CompaniesApi.list(),
     staleTime: 10 * 60_000,
   });
-
-  const clientFilterOptions = useMemo(
-    () => companyFilterComboboxOptions(companiesQuery.data, t('All clients', 'كل العملاء')),
-    [companiesQuery.data, isArabic],
-  );
 
   const sessionListParams = useMemo(() => {
     const params: Record<string, string | undefined> = {
@@ -383,7 +377,7 @@ export function CycleCountListPage() {
           key: 'companyId',
           label: t('Client', 'العميل'),
           value:
-            clientFilterOptions.find((o) => o.value === appliedFilters.companyId)?.label ??
+            companiesQuery.data?.find((c) => c.id === appliedFilters.companyId)?.name ??
             appliedFilters.companyId,
           onRemove: () => applyPatch({ companyId: '' }),
         }
@@ -421,6 +415,27 @@ export function CycleCountListPage() {
         </option>
       ))}
     </Select>
+  );
+
+  const datesFilter = (
+    <>
+      <Field label={t('Date from', 'من تاريخ')} htmlFor="cc-date-from">
+        <Input
+          id="cc-date-from"
+          type="date"
+          value={appliedFilters.dateFrom}
+          onChange={(e) => applyPatch({ dateFrom: e.target.value })}
+        />
+      </Field>
+      <Field label={t('Date to', 'إلى تاريخ')} htmlFor="cc-date-to">
+        <Input
+          id="cc-date-to"
+          type="date"
+          value={appliedFilters.dateTo}
+          onChange={(e) => applyPatch({ dateTo: e.target.value })}
+        />
+      </Field>
+    </>
   );
 
   return (
@@ -491,33 +506,39 @@ export function CycleCountListPage() {
         moreCount={moreChips.length}
         onMore={() => setMoreOpen(true)}
         chips={moreChips}
+        chipEditors={{
+          companyId: (close) => (
+          <ClientFilterSelect
+            inTag
+            label={t('Client', 'العميل')}
+            allLabel={t('All clients', 'كل العملاء')}
+            clients={companiesQuery.data}
+            value={appliedFilters.companyId}
+            onChange={(id) => {
+              applyPatch({ companyId: id });
+              close();
+            }}
+          />
+        ),
+          dateFrom: () => datesFilter,
+          dateTo: () => datesFilter,
+        }}
         resetLabel={t('Reset filters', 'إعادة تعيين')}
         onResetAll={resetFilters}
       />
       <Sheet open={moreOpen} title={t('More filters', 'فلاتر إضافية')} onClose={() => setMoreOpen(false)}>
         <div className="ed-stack">
-          <Combobox
-            label={t('Client', 'العميل')}
-            value={appliedFilters.companyId}
-            onChange={(value) => applyPatch({ companyId: value })}
-            options={clientFilterOptions}
-          />
-          <Field label={t('Date from', 'من تاريخ')} htmlFor="cc-date-from">
-            <Input
-              id="cc-date-from"
-              type="date"
-              value={appliedFilters.dateFrom}
-              onChange={(e) => applyPatch({ dateFrom: e.target.value })}
+          <Field label={t('Client', 'العميل')} htmlFor="cc-client">
+            <ClientFilterSelect
+              id="cc-client"
+              label={t('Client', 'العميل')}
+              allLabel={t('All clients', 'كل العملاء')}
+              clients={companiesQuery.data}
+              value={appliedFilters.companyId}
+              onChange={(id) => applyPatch({ companyId: id })}
             />
           </Field>
-          <Field label={t('Date to', 'إلى تاريخ')} htmlFor="cc-date-to">
-            <Input
-              id="cc-date-to"
-              type="date"
-              value={appliedFilters.dateTo}
-              onChange={(e) => applyPatch({ dateTo: e.target.value })}
-            />
-          </Field>
+          {datesFilter}
         </div>
       </Sheet>
 
