@@ -62,10 +62,10 @@ describe('P-007 COD report', () => {
     expect(html).not.toContain('internal-id');
   });
 
-  it('a returned order is not shown in red (client 2026-12-22)', () => {
+  it('a returned order is a word in the soft red of the settlement, a collected one in green (client 2026-12-22)', () => {
     const html = buildCodReportHtml({ records: [rec({ status: 'returned' })], clientLabel: 'Glow Mart', brand: BRAND, lang: 'ar' });
-    expect(html).toContain('<span class="quiet">مرتجع</span>');
-    expect(html).not.toMatch(/class="minus/);
+    expect(html).toContain('<span class="status returned">مرتجع</span>');
+    expect(buildCodReportHtml({ records: [rec({})], clientLabel: 'Glow Mart', brand: BRAND, lang: 'ar' })).toContain('<span class="status done">محصّل</span>');
   });
 
   it('keeps currencies apart in the totals', () => {

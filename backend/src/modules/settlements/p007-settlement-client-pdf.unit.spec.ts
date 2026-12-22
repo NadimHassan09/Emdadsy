@@ -99,12 +99,13 @@ describe('P-007 settlement client copy PDF', () => {
     expect(html.match(/<table class="section/g)).toHaveLength(3); // orders, subscription, other
   });
 
-  it('does not put the returns forward: no heading of their own, no red bar; only the amounts keep their colour (client 2026-12-22)', () => {
+  it('does not put the returns forward: no heading of their own, no red bar; the status is a small word in a soft colour (client 2026-12-22)', () => {
     const html = ar();
     expect(html).not.toContain('الطلبات المرتجعة');
     expect(html).not.toMatch(/class="section minus/);
     const row = /<tr>(?:(?!<\/tr>).)*OMS-2026-09800(?:(?!<\/tr>).)*<\/tr>/s.exec(html)![0];
-    expect(row).toContain('<span class="quiet">مرتجع</span>');
+    expect(row).toContain('<span class="status returned">مرتجع</span>');
+    expect(html).toContain('<span class="status done">مسلّم</span>');
     expect(row).toContain('<span class="minus"><bdi dir="ltr">−4.00</bdi></span>');
   });
 

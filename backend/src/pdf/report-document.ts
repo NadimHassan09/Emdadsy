@@ -1,7 +1,7 @@
 /**
  * P-007 (client 2026-12-19): the page every money report sent to a client shares (settlement client copy, COD
  * report): A4 portrait, brand head, one large result, and tables whose section bar repeats on every page.
- * Colour belongs to the amounts: green = added to the client, red = taken off. A status is never coloured as a warning.
+ * Colour belongs to the amounts: green = added to the client, red = taken off. A status word has a softer green or red, to be found at a glance.
  */
 import { moneyNumber } from '../common/money/money';
 
@@ -74,8 +74,8 @@ export function signedMoney(value: number): string {
   return `<span class="${tone}">${ltr(amountText(n))}</span>`;
 }
 
-/** A status said once and softly: grey, never a coloured flag. */
-export const quiet = (text: string) => `<span class="quiet">${escapeReportHtml(text)}</span>`;
+/** A status as a small word: soft green when done, soft red when returned, grey otherwise. */
+export const statusWord = (text: string, state: 'done' | 'returned' | 'other') => `<span class="status ${state}">${escapeReportHtml(text)}</span>`;
 
 export function reportSection(s: ReportSection): string {
   const isText = (c: ReportColumn) => (c.kind ?? 'text') === 'text';
@@ -159,7 +159,11 @@ const REPORT_CSS = `
     .section .heads .number { white-space: normal; }
     .section td.code { font-weight: 700; font-size: 8pt; white-space: nowrap; }
     .section td.date { white-space: nowrap; }
-    .section td.code .quiet { display: block; font-weight: 400; white-space: normal; }
+    .status { font-weight: 600; }
+    .status.done { color: #2f8f63; }
+    .status.returned { color: #c8605a; }
+    .status.other { color: #69756e; font-weight: 400; }
+    .section td.code .status { display: block; white-space: normal; }
     .section td b { font-weight: 700; }
     .section td .line { display: block; }
     .section td .note { display: block; color: #55655d; font-size: 8pt; }
@@ -168,7 +172,7 @@ const REPORT_CSS = `
     .section.neutral .total td { background: #f1f4f2; border-top-color: #3f4e47; }
     .plus > bdi, span.plus { color: #0a6a41; }
     .minus > bdi, span.minus { color: #a32a1e; }
-    .zero, .quiet { color: #69756e; }
+    .zero { color: #69756e; }
     .empty { padding: 12mm 0; text-align: center; color: #55655d; font-size: 11pt; }
 `;
 

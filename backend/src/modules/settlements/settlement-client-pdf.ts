@@ -16,12 +16,12 @@ import {
   fitWidth,
   ltr,
   plainMoney,
-  quiet,
   REPORT_PDF_OPTIONS,
   reportDocument,
   reportFooterTemplate,
   reportSection,
   signedMoney,
+  statusWord,
   type ReportBrand,
   type ReportColumn,
   type ReportLang,
@@ -192,8 +192,9 @@ export function buildSettlementClientHtml(copy: SettlementClientCopy, lang: Repo
   const recipient: Text = { label: t.recipient, width: 14, cell: (r) => name(r.recipient) };
   const city: Text = { label: t.city, width: 11.5, cell: (r) => name(r.city) };
   const products: Text = { label: t.products, width: 20, cell: (r) => productsHtml(r.products) };
-  /** The status stands small under the order number: there for whoever looks, never put forward. */
-  const orderAndStatus: Text = { ...order, cell: (r) => `${order.cell(r)}${quiet(t.orderStatuses[statusOf(r)] ?? t.orderStatuses.fallback)}` };
+  /** The status stands small under the order number, never as a section of its own. */
+  const STATE = { delivered: 'done', returned: 'returned' } as Record<string, 'done' | 'returned'>;
+  const orderAndStatus: Text = { ...order, cell: (r) => `${order.cell(r)}${statusWord(t.orderStatuses[statusOf(r)] ?? t.orderStatuses.fallback, STATE[statusOf(r)] ?? 'other')}` };
   const describe = (text: string): string => {
     const correction = /^Correction of (\S+): (.+)$/s.exec(text);
     if (correction) return `${t.correction(correction[1])}: ${describe(correction[2])}`;
@@ -234,7 +235,7 @@ export function buildSettlementClientHtml(copy: SettlementClientCopy, lang: Repo
 
   const orderFees: AmountKey[] = ['shippingFee', 'fulfillmentFee', 'net'];
 
-  // One table for every order: returns are not set apart (client 2026-12-22), their status says it quietly.
+  // One table for every order: returns are not set apart (client 2026-12-22), their status is a small word.
   const sections = [
     section('plus', t.orders, rowsOf('oms'), [orderAndStatus, recipient, city, products], ['codAmount', ...orderFees]),
     section('neutral', t.inbound, rowsOf('inbound'), [order, products], ['fulfillmentFee', 'net']),
