@@ -92,6 +92,14 @@ export async function downloadClientSettlement(id: string, number: string, forma
   window.URL.revokeObjectURL(url);
 }
 
+/** P-007: the client's settlement as an A4 PDF, the same file staff send. */
+export async function fetchClientSettlementPdf(id: string, lang: 'ar' | 'en'): Promise<{ blob: Blob; fileName: string }> {
+  const res = await apiClient.get<Blob>(`/settlements/${id}/pdf`, { params: { lang }, responseType: 'blob' });
+  // The UTF-8 name: the plain one has no Arabic letters.
+  const name = /filename\*=UTF-8''([^;]+)/i.exec(String(res.headers['content-disposition'] ?? ''))?.[1];
+  return { blob: res.data, fileName: name ? decodeURIComponent(name) : 'settlement.pdf' };
+}
+
 /** What the client reads: + = Emdad owes you. */
 export function clientOwesText(net: string, whoOwes: WhoOwes, isArabic: boolean): string {
   const abs = net.replace(/^-/, '');

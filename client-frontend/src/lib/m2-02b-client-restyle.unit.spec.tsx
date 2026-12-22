@@ -13,7 +13,7 @@ import { ClientOrderTrackingPanel } from '../components/ClientOrderTrackingPanel
 import { ClientShipmentMovementPanel } from '../components/ClientShipmentMovementPanel';
 import { CreateEcommerceOrderPage } from '../pages/CreateEcommerceOrderPage';
 import { EcommerceOrderDetailPage } from '../pages/EcommerceOrderDetailPage';
-import { ClientSettlementDetailPage, ClientSettlementsPage } from '../pages/SettlementsPages';
+import { ClientSettlementDetailPage, ClientSettlementPrintPage, ClientSettlementsPage } from '../pages/SettlementsPages';
 import type { ClientOmsOrderDetail } from '../services/clientOmsOrdersService';
 import type { ClientSettlement, ClientSettlementDetail } from '../services/clientSettlementsService';
 import { canClientEditOrder } from './client-order-edit';
@@ -134,13 +134,11 @@ describe('M2-02b V1 settlements keep every number and sign', () => {
     expect(html).toContain('href="/settlements/s-1/print"');
   });
 
-  it('M2-02b V1 the printable view shows the whole statement, a Print button and no tabs', () => {
-    const html = page(<ClientSettlementDetailPage print />, '/settlements/s-1/print', '/settlements/:id/print', [[['client-settlements', 's-1'], detail({ status: 'settled' })]]);
-    expect(html).toContain('data-testid="client-settlement-print"');
-    expect(html).not.toContain('client-statement-tab-');
-    expect(html).toMatch(/data-testid="client-statement-summary-net"[^>]*>1209\.25</);
-    expect(html).toMatch(/data-testid="client-statement-fees"/);
-    expect(html).toContain('settlement-print-area');
+  it('P-007 the printable view is the PDF of the server, not the statement printed by the browser', () => {
+    const html = page(<ClientSettlementPrintPage />, '/settlements/s-1/print', '/settlements/:id/print', []);
+    expect(html).toContain('Preparing the PDF');
+    expect(html).toContain('href="/settlements/s-1"');
+    expect(html).not.toContain('client-statement-');
   });
 
   it('M2-02b V1 a cancelled settlement still shows its reason', () => {

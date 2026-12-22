@@ -39,6 +39,8 @@ import { CodApi, OmsReturnsApi } from '../api/oms';
 import { Modal } from '../components/Modal';
 import { QK } from '../constants/query-keys';
 import { buildCodListParams } from '../lib/oms-cod-list-params';
+import { COD_PDF_GROUPS, COD_PDF_SORTS, COD_PDF_STANDARD, type CodPdfLayout } from '../lib/pdf-layout';
+import { PdfLayoutFields } from '../components/PdfLayoutFields';
 import { exportCaption, withExportSelection } from '../lib/export-selection';
 import { ConfirmReturnByScanModal } from '../components/ConfirmReturnByScanModal';
 import { CreateOmsReturnModal } from '../components/oms/CreateOmsReturnModal';
@@ -164,6 +166,9 @@ export function OmsCodPage() {
   const { draftFilters, appliedFilters, setDraft, applyFilters, applyPatch, resetFilters } =
     useFilters(COD_FILTER_DEFAULTS);
   const [exportingKind, setExportingKind] = useState<'xlsx' | 'csv' | 'pdf' | null>(null);
+  const [pdfOptionsOpen, setPdfOptionsOpen] = useState(false);
+  /** Kept while the page is open, so the next export starts from the last choice. */
+  const [pdfLayout, setPdfLayout] = useState<CodPdfLayout>(COD_PDF_STANDARD);
 
   // Design system v5: filters apply on change; typed values settle for a moment first.
   useEffect(() => {
@@ -275,7 +280,7 @@ export function OmsCodPage() {
         ? () => CodApi.exportExcel(withExportSelection(listParams, selectedIds, isArabic))
         : kind === 'csv'
           ? () => CodApi.exportExcel({ ...withExportSelection(listParams, selectedIds, isArabic), format: 'csv' })
-          : () => CodApi.exportPdf(withExportSelection(listParams, selectedIds, isArabic));
+          : () => CodApi.exportPdf({ ...withExportSelection(listParams, selectedIds, isArabic), lang: isArabic ? 'ar' : 'en', ...pdfLayout });
     void Promise.resolve()
       .then(run)
       .catch((err: Error) => toast.error(err.message))
@@ -453,7 +458,7 @@ export function OmsCodPage() {
             <Button disabled={exportingKind !== null} onClick={() => runExport('csv')}>
               {exportLabel('csv', 'Export CSV', 'تصدير CSV')}
             </Button>
-            <Button disabled={exportingKind !== null} onClick={() => runExport('pdf')}>
+            <Button disabled={exportingKind !== null} onClick={() => setPdfOptionsOpen(true)}>
               {exportLabel('pdf', 'Export PDF', 'تصدير PDF')}
             </Button>
           </ButtonGroup>
@@ -641,6 +646,31 @@ export function OmsCodPage() {
         apply={(entry) => codReviewApply(entry, statusScan ?? 'pending')}
         onApplied={() => void qc.invalidateQueries({ queryKey: ['oms-cod-records'] })}
       />
+
+      <Modal
+        open={pdfOptionsOpen}
+        onClose={() => setPdfOptionsOpen(false)}
+        title={t('Export PDF', 'تصدير PDF')}
+        footer={
+          <div className="ed-scope flex justify-end gap-2">
+            <Button onClick={() => setPdfOptionsOpen(false)}>{t('Cancel', 'إلغاء')}</Button>
+            <Button
+              variant="primary"
+              data-testid="cod-pdf-export"
+              onClick={() => {
+                setPdfOptionsOpen(false);
+                runExport('pdf');
+              }}
+            >
+              {exportLabel('pdf', 'Export PDF', 'تصدير PDF')}
+            </Button>
+          </div>
+        }
+      >
+        <div className="ed-scope ed-stack-sm">
+          <PdfLayoutFields value={pdfLayout} onChange={setPdfLayout} sorts={COD_PDF_SORTS} groups={COD_PDF_GROUPS} isArabic={isArabic} />
+        </div>
+      </Modal>
     </Page>
   );
 }

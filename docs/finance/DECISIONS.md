@@ -2046,3 +2046,37 @@ Rules:
 - Tests: `p005-ship-date-filter`, `p005-ship-date`, `useFiltersFromAddress`, `p005-filter-controls`,
   `client-orders-date-type`, `client-oms-export.service`.
 - Approved by / date: owner, 2026-12-22.
+
+## D-158 The settlement client copy and the COD report are A4 PDFs made by the server (P-007, client 2026-12-19)
+- Status: approved
+- Date proposed: 2026-12-22
+- Context: P-007. The client copy was the screen printed by the browser: half of the sheet stayed empty, order numbers
+  broke over four lines and every order appeared twice (once under COD, once in the fees table). The COD report said
+  "All Clients" although one client was chosen.
+- Decision:
+  1. Both documents share one page (`backend/src/pdf/report-document.ts`): A4 portrait, Arabic or English like the
+     screen, with the client's name, one large result and coloured sections whose headings repeat on every page.
+  2. Client copy: all orders in one table, each once, with the city; by default delivered orders first, then returned
+     ones, by order number (point 5). Returns have no section of their own (client 2026-12-22: a red "returned" block reads badly for a
+     trader); the status is a small word under the order number, soft green or soft red so the eye finds it.
+     On amounts + is green and − is red. Section totals add up to the settlement's net. A section without lines is not
+     printed, so a client without inbound or outbound orders never sees one. A paid settlement says paid, and a
+     cancelled one says the amount is not payable.
+  3. The COD report names the chosen client also when rows are ticked. Without a client filter it names the client when
+     every row is his. In the PDF a payout reads "Paid out", without how the system recorded it.
+  4. The PDF is shown in the page on a computer, and opened or downloaded on a phone.
+  5. Staff choose how the orders are sorted and grouped (client 2026-12-22), above the PDF. Sort by status, order number,
+     delivery or return date, creation date, shipping date, city, recipient, collected amount or net, both ways; group by
+     status, city, or delivery or return day, each group with its count and its own amounts. A choice counts for that one
+     PDF. "Save for this client" (finance write, audited as `finance.settlement.pdf_layout_saved`) keeps it on the client
+     (`companies.settlement_pdf_layout`), and every later PDF of that client uses it, in the client portal too; the
+     client himself has no choices. Only the order of the lines changes, never an amount.
+     The delivery or return date is the order's `delivered_at` or `returned_at`, not the line's `occurred_at`, which is
+     when the money became available. An order without the date stands last. The date sorted by is printed.
+  6. The COD PDF asks for the same kind of choices at each export and saves none. A group shows what was collected in it,
+     per currency; grouped by collection status it shows the amount of that status.
+- Not changed: the settlement screens, the Excel files' columns, and the Emdad copy apart from using the full sheet width.
+  The dates of the COD report and of the period stay in UTC, like the Excel export; the order dates of the client copy
+  are days in Syria (UTC+3).
+- Tests: `p007-settlement-client-pdf`, `p007-settlement-pdf-layout`, `p007-settlement-pdf-default`, `p007-pdf-layout`, `p007-cod-report`, `p007-pdf-document`, `cod-export.util`.
+- Approved by / date: owner, 2026-12-22, after the client saw the samples and his feedback was built in (points 2, 5 and 6).

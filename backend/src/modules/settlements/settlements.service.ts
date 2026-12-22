@@ -6,6 +6,7 @@ import { AuthPrincipal } from '../../common/auth/current-user.types';
 import { assertFinanceLevel } from '../../common/auth/finance-level.guard';
 import { CompanyAccessService } from '../../common/company-access/company-access.service';
 import { InvalidStateException } from '../../common/errors/domain-exceptions';
+import { chosenPdfLayout, savedPdfLayout, type SettlementPdfLayout } from './settlement-pdf-layout';
 import { FINANCE_AUDIT_ACTIONS, FinanceAuditAction, recordFinanceAudit } from '../../common/finance/finance-audit';
 import { assertSettlementsEnabled } from '../../common/finance/go-live-switch';
 import { roundMoney, toDecimal } from '../../common/money/money';
@@ -155,17 +156,65 @@ export class SettlementsService {
    * carrier cost or margin), so carrier data never reaches the page that is printed.
    */
   async clientCopy(user: AuthPrincipal, id: string) {
+    return (await this.clientPdfData(user, id)).copy;
+  }
+
+  /** P-007: the client copy with the sorting and grouping of its PDF: what is chosen now, else the client's default. */
+  async clientPdfData(user: AuthPrincipal, id: string, chosen: Partial<SettlementPdfLayout> = {}) {
     assertSettlementsEnabled();
     assertFinanceLevel(user, 'read');
     return withTenantRls(this.prisma, user, async (tx) => {
       const s = await tx.settlement.findUnique({
         where: { id },
-        include: { company: { select: { id: true, name: true } }, lines: { orderBy: LINE_ORDER } },
+        include: { company: { select: { id: true, name: true, settlementPdfLayout: true } }, lines: { orderBy: LINE_ORDER } },
       });
       if (!s) throw new NotFoundException('Settlement not found.');
       this.companyAccess.validateResourceOwnership(user, s);
-      return buildClientCopy(s, await loadLineDetails(tx, s.lines));
+      return {
+        copy: buildClientCopy(s, await loadLineDetails(tx, s.lines)),
+        layout: chosenPdfLayout(chosen, s.company.settlementPdfLayout),
+      };
     });
+  }
+
+  /** P-007: the client's default for the PDF, for the choices on the print page. */
+  async pdfLayout(user: AuthPrincipal, id: string) {
+    assertSettlementsEnabled();
+    assertFinanceLevel(user, 'read');
+    return withTenantRls(this.prisma, user, async (tx) => {
+      const { company } = await this.settlementCompany(tx, user, id);
+      return { company: { id: company.id, name: company.name }, layout: savedPdfLayout(company.settlementPdfLayout) };
+    });
+  }
+
+  /** P-007: saves the default of this settlement's client; every later PDF uses it, in the client portal too. */
+  async savePdfLayout(user: AuthPrincipal, id: string, next: SettlementPdfLayout) {
+    assertSettlementsEnabled();
+    assertFinanceLevel(user, 'write');
+    return withTenantRls(this.prisma, user, async (tx) => {
+      const { company } = await this.settlementCompany(tx, user, id);
+      const layout: SettlementPdfLayout = { sort: next.sort, dir: next.dir, group: next.group };
+      await tx.company.update({ where: { id: company.id }, data: { settlementPdfLayout: layout } });
+      await recordFinanceAudit(tx, user, {
+        action: FINANCE_AUDIT_ACTIONS.SETTLEMENT_PDF_LAYOUT_SAVED,
+        resourceType: 'company',
+        resourceId: company.id,
+        companyId: company.id,
+        before: savedPdfLayout(company.settlementPdfLayout),
+        after: layout,
+      });
+      return { company: { id: company.id, name: company.name }, layout };
+    });
+  }
+
+  private async settlementCompany(tx: Tx, user: AuthPrincipal, id: string) {
+    const s = await tx.settlement.findUnique({
+      where: { id },
+      select: { companyId: true, company: { select: { id: true, name: true, settlementPdfLayout: true } } },
+    });
+    if (!s) throw new NotFoundException('Settlement not found.');
+    this.companyAccess.validateResourceOwnership(user, s);
+    return s;
   }
 
   /** FIN-0218: the admin export of one settlement (any status), from the same statement as the screen. */

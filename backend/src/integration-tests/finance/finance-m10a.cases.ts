@@ -84,7 +84,7 @@ export function settlementFixtures(prisma: PrismaClient) {
     {} as never,
     { get: () => undefined } as never,
   );
-  const client = new ClientSettlementsController(prisma as never);
+  const client = new ClientSettlementsController(prisma as never, {} as never);
   const realtime = { emitOmsOrderEvent: () => undefined, emitAuditLogCreated: () => undefined } as never;
   const deletion = new OmsOrderDeletionService(prisma as never, access, new AuditLogService(prisma as never, realtime), realtime);
 

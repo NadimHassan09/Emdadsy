@@ -777,6 +777,8 @@ model Company {
   notes              String?
   logoPath           String?          @map("logo_path")
   workflowUxSettings Json?            @map("workflow_ux_settings") @db.JsonB
+  /// P-007: how the orders of the settlement PDF are sorted and grouped; null = the standard order.
+  settlementPdfLayout Json?           @map("settlement_pdf_layout") @db.JsonB
   suspendedAt        DateTime?        @map("suspended_at") @db.Timestamptz(6)
   suspendedBy        String?          @map("suspended_by") @db.Uuid
   suspensionReason   String?          @map("suspension_reason")
