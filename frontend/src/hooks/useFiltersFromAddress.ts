@@ -30,7 +30,8 @@ export function forgetVisitedAddresses({ keepSaved = false } = {}): void {
  */
 export function useFiltersFromAddress(apply: (params: URLSearchParams) => void): (search: string) => void {
   const { pathname, search, key } = useLocation();
-  const lastSearch = useRef<string | null>(null);
+  const lastVisit = useRef<string | null>(null);
+  const ownQuery = useRef<string | null>(null);
   const applyRef = useRef(apply);
   applyRef.current = apply;
 
@@ -38,19 +39,21 @@ export function useFiltersFromAddress(apply: (params: URLSearchParams) => void):
     const params = new URLSearchParams(search);
     const query = params.toString();
     const visit = `${key}|${query}`;
+    if (lastVisit.current === `${pathname}|${visit}`) return;
+    lastVisit.current = `${pathname}|${visit}`;
+    const own = ownQuery.current === query;
+    ownQuery.current = null;
+    // An address without filters (the page's own back link) says nothing: the last real one stays remembered.
+    if (!query) return;
     const cameBack =
-      lastSearch.current === null &&
       (visitedHere.has(pathname) || pageWasReloaded()) &&
       readListUiCache<string>(cacheKey(pathname)) === visit;
-    const alreadyApplied = lastSearch.current === query;
-    lastSearch.current = query;
     visitedHere.add(pathname);
     writeListUiCache(cacheKey(pathname), visit);
-    if (cameBack || alreadyApplied || !query) return;
-    applyRef.current(params);
+    if (!cameBack && !own) applyRef.current(params);
   }, [pathname, search, key]);
 
   return useCallback((own: string) => {
-    lastSearch.current = new URLSearchParams(own).toString();
+    ownQuery.current = new URLSearchParams(own).toString();
   }, []);
 }

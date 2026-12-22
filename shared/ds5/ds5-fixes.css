@@ -228,7 +228,7 @@ html.dark .ed-statcards[data-layout="tiles"] .ed-statcard[data-tone="neutral"] .
 .ed-client-filter { flex: 0 1 220px; min-width: 170px; }
 .ed-client-field input { height: 36px; font-size: 14px; padding-inline: 16px 36px; text-overflow: ellipsis; }
 .ed-client-field input::placeholder { color: var(--ed-text-strong); opacity: 1; }
-ul.ed-client-list { position: relative; font-size: 14px; line-height: 20px; border-color: var(--ed-border); border-radius: var(--ed-radius-md); }
+ul.ed-client-list { font-size: 14px; line-height: 20px; border-color: var(--ed-border); border-radius: var(--ed-radius-md); }
 .ed-client-list [role='option'] { padding: 8px 12px; }
 @media (max-width: 639px) {
   .ed-client-filter { flex: 0 0 auto; width: 100%; }

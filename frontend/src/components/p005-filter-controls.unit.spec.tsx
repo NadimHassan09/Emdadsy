@@ -7,6 +7,7 @@ import { useState } from 'react';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { FilterBar, type FilterChip } from '@ds5';
+import { Combobox } from './Combobox';
 import { ClientFilterSelect } from './ClientFilterSelect';
 
 beforeAll(() => {
@@ -76,6 +77,41 @@ describe('P-005 a filter tag opens only its own filter', () => {
     render(<Bar onRemove={onRemove} />);
     fireEvent.click(screen.getByRole('button', { name: 'Remove Shipping date filter' }));
     expect(onRemove).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('a tag that came back after its value was emptied still closes its filter', () => {
+    render(<Bar />);
+    fireEvent.click(screen.getByRole('button', { name: /^Shipping date:/ }));
+    fireEvent.change(screen.getByLabelText('From'), { target: { value: '' } });
+    fireEvent.change(screen.getByLabelText('From'), { target: { value: '2026-12-20' } });
+    const tag = screen.getByRole('button', { name: /^Shipping date:/ });
+    fireEvent.pointerDown(tag);
+    fireEvent.click(tag);
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('removing the tag, or resetting all, closes its open filter', () => {
+    render(<Bar />);
+    fireEvent.click(screen.getByRole('button', { name: /^Shipping date:/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Remove Shipping date filter' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('closing with a key gives the focus back to the tag; focus that goes elsewhere closes the filter', () => {
+    render(
+      <>
+        <Bar />
+        <button>elsewhere</button>
+      </>,
+    );
+    const tag = screen.getByRole('button', { name: /^Shipping date:/ });
+    fireEvent.click(tag);
+    fireEvent.keyDown(screen.getByLabelText('From'), { key: 'Enter' });
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(tag).toHaveFocus();
+    fireEvent.click(tag);
+    act(() => screen.getByText('elsewhere').focus());
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 
@@ -157,6 +193,72 @@ describe('P-005 the client list is searched by name', () => {
     const { input } = setup();
     fireEvent.focus(input);
     act(() => void fireEvent.keyDown(input, { key: 'Tab' }));
+    expect(screen.queryByRole('listbox')).toBeNull();
+  });
+});
+
+/** Neon's review: the box is shared by many forms, so what they relied on must hold. */
+describe('P-005 the shared search box in the other forms', () => {
+  const AREAS = [
+    { value: 'a', label: 'Damascus city' },
+    { value: 'b', label: 'Damascus' },
+    { value: 'c', label: 'Damascus Rural' },
+  ];
+  const marked = (el: HTMLInputElement) => el.value.slice(el.selectionStart ?? 0, el.selectionEnd ?? 0);
+  const box = () => screen.getByRole('textbox') as HTMLInputElement;
+
+  it('after typing, Enter picks the first match, not the old choice further down', () => {
+    const onChange = vi.fn();
+    render(<Combobox value="c" onChange={onChange} options={AREAS} />);
+    fireEvent.focus(box());
+    fireEvent.change(box(), { target: { value: 'dama' } });
+    fireEvent.keyDown(box(), { key: 'Enter' });
+    expect(onChange).toHaveBeenLastCalledWith('a');
+  });
+
+  it('a mouse click on a filled box marks the text, also when the browser moved the caret', () => {
+    render(<Combobox value="b" onChange={vi.fn()} options={AREAS} />);
+    fireEvent.pointerDown(box());
+    act(() => box().focus());
+    box().setSelectionRange(3, 3); // what the browser does with the mouse press
+    fireEvent.click(box());
+    expect(marked(box())).toBe('Damascus');
+  });
+
+  it('a second click while it is open leaves the caret where it was put', () => {
+    render(<Combobox value="b" onChange={vi.fn()} options={AREAS} />);
+    act(() => box().focus());
+    fireEvent.pointerDown(box());
+    box().setSelectionRange(3, 3);
+    fireEvent.click(box());
+    expect(marked(box())).toBe('');
+  });
+
+  it('names that arrive after it opened: the choice is shown and Enter keeps it', () => {
+    const onChange = vi.fn();
+    const ui = (clients: typeof CLIENTS | undefined) => (
+      <ClientFilterSelect inTag label="Client" allLabel="All clients" clients={clients} value="c2" onChange={onChange} />
+    );
+    const { rerender } = render(ui(undefined));
+    rerender(ui(CLIENTS));
+    const input = screen.getByRole('combobox') as HTMLInputElement;
+    expect(input.value).toBe('Mr Zakaria');
+    expect(marked(input)).toBe('Mr Zakaria');
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(onChange).toHaveBeenLastCalledWith('c2');
+  });
+
+  it('Tab tells a server-side search that the search ended', () => {
+    const onSearch = vi.fn();
+    render(<Combobox value="" onChange={vi.fn()} options={AREAS} onSearchQueryChange={onSearch} />);
+    fireEvent.focus(box());
+    fireEvent.change(box(), { target: { value: 'dam' } });
+    fireEvent.keyDown(box(), { key: 'Tab' });
+    expect(onSearch).toHaveBeenLastCalledWith('');
+  });
+
+  it('a disabled box never opens by itself', () => {
+    render(<Combobox value="" onChange={vi.fn()} options={AREAS} autoFocus disabled dropdownInFlow />);
     expect(screen.queryByRole('listbox')).toBeNull();
   });
 });

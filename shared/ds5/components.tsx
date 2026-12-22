@@ -62,6 +62,7 @@ export function useAnchoredLayer({
   layerRef,
   align = 'end',
   side = 'below',
+  anchorKey,
 }: {
   open: boolean;
   onClose: () => void;
@@ -69,6 +70,8 @@ export function useAnchoredLayer({
   layerRef: { current: HTMLElement | null };
   align?: LayerAlign;
   side?: 'below' | 'above';
+  /** Changes when the layer moves to another button, so it is placed again. */
+  anchorKey?: string;
 }): { top: number; left: number } | null {
   const [pos, setPos] = useState<{ top: number; left: number } | null>(null);
   const closeRef = useRef(onClose);
@@ -94,7 +97,7 @@ export function useAnchoredLayer({
   useLayoutEffect(() => {
     if (open) place();
     else setPos(null);
-  }, [open, place]);
+  }, [open, place, anchorKey]);
 
   useEffect(() => {
     if (!open) return;
@@ -439,16 +442,29 @@ export function FilterBar({
   const editorRef = useRef<HTMLDivElement>(null);
   const editorId = useId();
   const closeEditor = useCallback(() => setEditing(null), []);
+  // Closed from inside (a pick, a key): the focus goes back to the tag.
+  const finishEditor = useCallback(() => {
+    setEditing(null);
+    if (editingTagRef.current?.isConnected) editingTagRef.current.focus();
+  }, []);
   const editorPos = useAnchoredLayer({
     open: editing != null,
     onClose: closeEditor,
     anchorRef: editingTagRef,
     layerRef: editorRef,
     align: 'start',
+    anchorKey: editing ? `${editing.key}|${chips.some((c) => c.key === editing.key)}` : undefined,
   });
   useEffect(() => {
-    if (editing) editorRef.current?.querySelector<HTMLElement>('input, select, button')?.focus();
-  }, [editing]);
+    if (!editing) return;
+    editorRef.current?.querySelector<HTMLElement>('input, select, button')?.focus();
+    const onFocusIn = (e: FocusEvent) => {
+      const t = e.target as Node;
+      if (!editorRef.current?.contains(t) && !editingTagRef.current?.contains(t)) closeEditor();
+    };
+    document.addEventListener('focusin', onFocusIn);
+    return () => document.removeEventListener('focusin', onFocusIn);
+  }, [editing, closeEditor]);
   return (
     <div className="ed-filterbar" role="search" data-filters-open={filtersOpen ? 'true' : 'false'}>
       <div className="ed-filter-row">
@@ -492,6 +508,8 @@ export function FilterBar({
                 {chipEditors[c.key] ? (
                   <button
                     type="button"
+                    // A tag emptied and filled again is a new button: the filter stays tied to it.
+                    ref={editing?.key === c.key ? (el) => void (el && (editingTagRef.current = el)) : undefined}
                     className="ed-chip-edit"
                     aria-haspopup="dialog"
                     aria-expanded={editing?.key === c.key}
@@ -507,13 +525,21 @@ export function FilterBar({
                 ) : (
                   <span className="ed-chip-text">{c.label}: <b>{c.value}</b></span>
                 )}
-                <button type="button" className="ed-chip-x" aria-label={removeLabel(c.label)} onClick={c.onRemove}>
+                <button
+                  type="button"
+                  className="ed-chip-x"
+                  aria-label={removeLabel(c.label)}
+                  onClick={() => {
+                    closeEditor();
+                    c.onRemove();
+                  }}
+                >
                   <Icon name="x" />
                 </button>
               </span>
             ))}
             {onResetAll ? (
-              <button type="button" className="ed-textbtn" data-testid={resetTestId} onClick={onResetAll}>
+              <button type="button" className="ed-textbtn" data-testid={resetTestId} onClick={() => { closeEditor(); onResetAll(); }}>
                 {resetLabel}
               </button>
             ) : null}
@@ -535,10 +561,16 @@ export function FilterBar({
               onKeyDown={(e) => {
                 // Filters apply as they change, so Enter only closes. The client list uses Enter to pick.
                 const el = e.target as HTMLElement;
-                if (e.key === 'Enter' && el.tagName === 'INPUT' && el.getAttribute('role') !== 'combobox') closeEditor();
+                const clientList = el.getAttribute('role') === 'combobox';
+                if (e.key === 'Enter' && el.tagName === 'INPUT' && !clientList) finishEditor();
+                // The client list is the only control of its filter: Tab leaves it for the tag.
+                if (e.key === 'Tab' && clientList) {
+                  e.preventDefault();
+                  finishEditor();
+                }
               }}
             >
-              {chipEditors[editing.key](closeEditor)}
+              {chipEditors[editing.key](finishEditor)}
             </div>,
             document.body,
           )

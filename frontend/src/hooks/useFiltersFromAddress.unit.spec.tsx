@@ -115,6 +115,32 @@ describe('P-005 filters stay when coming back to a list', () => {
     expect(filters()).toBe('failed|');
   });
 
+  it('the same card clicked again while its list is open opens it clean', async () => {
+    const router = start('/home');
+    await go(router, '/list?status=failed');
+    await click('client');
+    await go(router, '/list?status=failed');
+    expect(filters()).toBe('failed|');
+  });
+
+  it('a link to the status the page itself just wrote is a new link too', async () => {
+    const router = start('/list');
+    await click('failed attempts');
+    await click('client');
+    await go(router, '/list?status=failed');
+    expect(filters()).toBe('failed|');
+  });
+
+  it('Back past the page back link still keeps the client', async () => {
+    const router = start('/home');
+    await go(router, '/list?status=failed');
+    await click('client');
+    await click('open');
+    await click('page back link');
+    await go(router, -2);
+    expect(filters()).toBe('failed|glow');
+  });
+
   it('Back to an older card shows that card, not the filters of the newer one', async () => {
     const router = start('/home');
     await go(router, '/list?status=failed');

@@ -2017,6 +2017,7 @@ Rules:
      `out_for_delivery_at`, the same date as the "تاريخ الشحن" column of the orders export. It is never the planned
      "تاريخ الشحن المطلوب". The list, the status counts, the groups and the export use one filter. It is sent only
      with a date.
+     The client portal export used to refuse any date type (HTTP 400), the closing date included; it accepts them now.
   2. An address is read once for each new link (`useFiltersFromAddress`). Coming back to a list (browser Back or a
      reload) keeps every filter chosen on it. A new click on a dashboard card still opens a clean list.
   3. On every admin list, the tag of a filter that is a choice opens that filter at the tag; the x still removes it.
@@ -2025,5 +2026,5 @@ Rules:
   5. Every client filter of the admin app is `ClientFilterSelect`, searched by name.
 - Not changed: every date filter still counts days in UTC, not Damascus time.
 - Tests: `p005-ship-date-filter`, `p005-ship-date`, `useFiltersFromAddress`, `p005-filter-controls`,
-  `client-orders-date-type`.
+  `client-orders-date-type`, `client-oms-export.service`.
 - Approved by / date: owner, 2026-12-22.

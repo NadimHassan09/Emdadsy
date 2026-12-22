@@ -92,12 +92,13 @@ function OptionsList({
     const li = activeRef.current;
     const ul = li?.parentElement;
     if (li && ul && !hoveredRef.current) {
-      if (li.offsetTop < ul.scrollTop) ul.scrollTop = li.offsetTop;
-      else if (li.offsetTop + li.offsetHeight > ul.scrollTop + ul.clientHeight)
-        ul.scrollTop = li.offsetTop + li.offsetHeight - ul.clientHeight;
+      const item = li.getBoundingClientRect();
+      const list = ul.getBoundingClientRect();
+      if (item.top < list.top) ul.scrollTop -= list.top - item.top;
+      else if (item.bottom > list.bottom) ul.scrollTop += item.bottom - list.bottom;
     }
     hoveredRef.current = false;
-  }, [activeIdx]);
+  }, [activeIdx, filtered.length]);
   return (
     <ul
       ref={listRef}
@@ -197,8 +198,11 @@ export function Combobox({
   const ownId = useId();
   const inputId = id ?? ownId;
   const listId = `${inputId}-list`;
-  const [open, setOpen] = useState(autoFocus);
+  const [open, setOpen] = useState(autoFocus && !disabled);
   const [query, setQuery] = useState(() => (autoFocus ? options.find((o) => o.value === value)?.label ?? '' : ''));
+  // Until something is typed, the box shows the chosen option, all marked, so typing replaces it.
+  const [typed, setTyped] = useState(false);
+  const pressedFresh = useRef(false);
   const [activeIdx, setActiveIdx] = useState(0);
   const [coords, setCoords] = useState<{
     top: number;
@@ -295,10 +299,19 @@ export function Combobox({
   }, [open, allowCustomValue, query, value]);
 
   useEffect(() => {
+    if (!open) setTyped(false);
+    else if (!typed) setQuery(closedDisplay); // also when the options arrive after it opened
+  }, [open, typed, closedDisplay]);
+
+  useEffect(() => {
+    if (open && !typed && document.activeElement === inputRef.current) inputRef.current?.select();
+  }, [open, typed, query]);
+
+  useEffect(() => {
     // Opened on the chosen option, so Enter keeps it; a search starts at its first match.
-    if (open) setActiveIdx(Math.max(0, filtered.findIndex((o) => o.value === value)));
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- only when the list opens or the search changes
-  }, [query, open]);
+    if (open) setActiveIdx(typed ? 0 : Math.max(0, filtered.findIndex((o) => o.value === value)));
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only when the list opens or what it shows changes
+  }, [query, open, typed, filtered.length]);
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (e.key === 'ArrowDown') {
@@ -330,8 +343,12 @@ export function Combobox({
         if (opt) pick(opt.value);
       }
     } else if (e.key === 'Tab') {
+      if (open) {
+        commitCustom(query);
+        setQuery('');
+        onSearchQueryChange?.('');
+      }
       setOpen(false);
-      if (!allowCustomValue) setQuery('');
     } else if (e.key === 'Escape') {
       setOpen(false);
       setQuery('');
@@ -399,15 +416,22 @@ export function Combobox({
           required={required && !value}
           placeholder={closedDisplay ? '' : placeholder}
           value={display}
+          onPointerDown={() => {
+            pressedFresh.current = document.activeElement !== inputRef.current;
+          }}
           onClick={(e) => {
+            // The press itself puts the caret in the text after the focus event, so mark it again here.
+            if (pressedFresh.current && !typed) e.currentTarget.select();
+            pressedFresh.current = false;
             if (!disabled && !open) {
               setQuery(closedDisplay);
               setOpen(true);
-              e.currentTarget.select(); // typing replaces the name, as on focus
+              e.currentTarget.select();
             }
           }}
           onChange={(e) => {
             const v = e.target.value;
+            setTyped(true);
             setQuery(v);
             onSearchQueryChange?.(v);
             setOpen(true);
