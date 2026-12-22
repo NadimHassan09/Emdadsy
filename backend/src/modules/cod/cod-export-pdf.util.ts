@@ -4,6 +4,7 @@ import {
   fitWidth,
   ltr,
   plainMoney,
+  quiet,
   reportDocument,
   reportSection,
   type ReportBrand,
@@ -132,7 +133,7 @@ export function buildCodReportHtml(params: {
       width: 11,
       cell: (r) => {
         const label = collectionStatusLabel(r.status);
-        return `<span class="${label === 'Collected' ? 'plus' : label === 'Not collected' ? '' : 'minus'}">${esc(status(label))}</span>`;
+        return label === 'Collected' ? `<span class="plus">${esc(status(label))}</span>` : quiet(status(label));
       },
     },
     { label: t.payout, width: 12, cell: (r) => esc(status(payoutStatusLabel(r.status))) },

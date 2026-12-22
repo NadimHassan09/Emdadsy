@@ -1,7 +1,7 @@
 /**
  * P-007 (client 2026-12-19): the page every money report sent to a client shares (settlement client copy, COD
  * report): A4 portrait, brand head, one large result, and tables whose section bar repeats on every page.
- * Colour only carries meaning: green = added to the client, red = taken off, grey = no effect.
+ * Colour belongs to the amounts: green = added to the client, red = taken off. A status is never coloured as a warning.
  */
 import { moneyNumber } from '../common/money/money';
 
@@ -14,7 +14,7 @@ export type ReportBrand = {
   fontFaceCss: string;
 };
 
-export type ReportTone = 'plus' | 'minus' | 'neutral';
+export type ReportTone = 'plus' | 'neutral';
 
 export type ReportColumn = {
   label: string;
@@ -73,6 +73,9 @@ export function signedMoney(value: number): string {
   const tone = n > 0 ? 'plus' : n < 0 ? 'minus' : 'zero';
   return `<span class="${tone}">${ltr(amountText(n))}</span>`;
 }
+
+/** A status said once and softly: grey, never a coloured flag. */
+export const quiet = (text: string) => `<span class="quiet">${escapeReportHtml(text)}</span>`;
 
 export function reportSection(s: ReportSection): string {
   const isText = (c: ReportColumn) => (c.kind ?? 'text') === 'text';
@@ -142,11 +145,9 @@ const REPORT_CSS = `
     .section .bar div { display: flex; justify-content: space-between; align-items: baseline; }
     .section .bar .count { font-size: 9.5pt; font-weight: 600; }
     .section.plus .bar th { background: #0b6b43; }
-    .section.minus .bar th { background: #a32a1e; }
     .section.neutral .bar th { background: #3f4e47; }
     .section .heads th { padding: 1.6mm 1.4mm; font-size: 8.5pt; line-height: 1.3; font-weight: 700; text-align: start; vertical-align: bottom; color: #1c1c1c; }
     .section.plus .heads th { background: #dff0e7; }
-    .section.minus .heads th { background: #f8e1dd; }
     .section.neutral .heads th { background: #e6ebe8; }
     .section td { padding: 1.3mm 1.4mm; border-bottom: 0.2mm solid #d9e1dc; vertical-align: middle; overflow-wrap: break-word; }
     .section th:first-child, .section td:first-child { padding-inline-start: 3mm; }
@@ -158,16 +159,16 @@ const REPORT_CSS = `
     .section .heads .number { white-space: normal; }
     .section td.code { font-weight: 700; font-size: 8pt; white-space: nowrap; }
     .section td.date { white-space: nowrap; }
+    .section td.code .quiet { display: block; font-weight: 400; white-space: normal; }
     .section td b { font-weight: 700; }
     .section td .line { display: block; }
     .section td .note { display: block; color: #55655d; font-size: 8pt; }
     .section .total td { border-bottom: 0; border-top: 0.5mm solid currentColor; font-weight: 700; padding-block: 2mm; }
     .section.plus .total td { background: #eef7f2; border-top-color: #0b6b43; }
-    .section.minus .total td { background: #fcf0ee; border-top-color: #a32a1e; }
     .section.neutral .total td { background: #f1f4f2; border-top-color: #3f4e47; }
     .plus > bdi, span.plus { color: #0a6a41; }
     .minus > bdi, span.minus { color: #a32a1e; }
-    .zero { color: #69756e; }
+    .zero, .quiet { color: #69756e; }
     .empty { padding: 12mm 0; text-align: center; color: #55655d; font-size: 11pt; }
 `;
 

@@ -1,6 +1,6 @@
 /**
  * P-007 (client 2026-12-19): the client copy of a settlement as an A4 document. Every order is listed once (the
- * separate collection table repeated them), delivered orders first and returned ones below, with the city. Built
+ * separate collection table repeated them), in one table with its city and status, delivered orders first. Built
  * from `buildClientCopy`, so it can only show what the client may see.
  */
 import { Injectable } from '@nestjs/common';
@@ -16,6 +16,7 @@ import {
   fitWidth,
   ltr,
   plainMoney,
+  quiet,
   REPORT_PDF_OPTIONS,
   reportDocument,
   reportFooterTemplate,
@@ -51,9 +52,7 @@ const TEXT = {
     charges: 'رسوم إمداد',
     adjustments: 'تعديلات',
     currency: 'جميع المبالغ بالدولار الأمريكي.',
-    delivered: 'الطلبات المسلّمة',
-    returned: 'الطلبات المرتجعة',
-    otherStatus: 'طلبات بحالات أخرى',
+    orders: 'الطلبات',
     inbound: 'طلبات الوارد',
     outbound: 'طلبات الصادر',
     subscription: 'الاشتراك',
@@ -80,6 +79,8 @@ const TEXT = {
     empty: 'لا توجد بنود في هذه التسوية.',
     subscriptionLine: (a: string, b: string) => `اشتراك من ${ltr(a)} إلى ${ltr(b)}`,
     orderStatuses: {
+      delivered: 'مسلّم',
+      returned: 'مرتجع',
       waiting_for_confirmation: 'بانتظار التأكيد',
       confirmed_waiting_for_admin_approval: 'بانتظار موافقة الإدارة',
       ready_to_ship: 'جاهز للشحن',
@@ -108,9 +109,7 @@ const TEXT = {
     charges: 'Emdad fees',
     adjustments: 'Adjustments',
     currency: 'All amounts are in US dollars.',
-    delivered: 'Delivered orders',
-    returned: 'Returned orders',
-    otherStatus: 'Orders in another status',
+    orders: 'Orders',
     inbound: 'Inbound orders',
     outbound: 'Outbound orders',
     subscription: 'Subscription',
@@ -137,6 +136,8 @@ const TEXT = {
     empty: 'This settlement has no items.',
     subscriptionLine: (a: string, b: string) => `Subscription from ${ltr(a)} to ${ltr(b)}`,
     orderStatuses: {
+      delivered: 'Delivered',
+      returned: 'Returned',
       waiting_for_confirmation: 'Waiting for confirmation',
       confirmed_waiting_for_admin_approval: 'Waiting for approval',
       ready_to_ship: 'Ready for shipping',
@@ -157,8 +158,11 @@ const IS_FEE = new Set<AmountKey>(['codFee', 'shippingFee', 'fulfillmentFee', 's
 const effect = (key: AmountKey, amount: number) => (IS_FEE.has(key) ? -amount : amount);
 const sumOf = (rows: Row[], key: AmountKey) => rows.reduce((s, r) => s.plus(toDecimal(r[key])), toDecimal(0));
 
-const DELIVERED = new Set(['delivered', 'completed']);
-const RETURNED = new Set(['returned', 'return_pending_receipt']);
+/** Raw statuses that read the same to the client. */
+const SAME_STATUS: Record<string, string> = { completed: 'delivered', return_pending_receipt: 'returned' };
+const statusOf = (r: Row) => SAME_STATUS[r.orderStatus ?? ''] ?? r.orderStatus ?? '';
+/** Delivered orders first, returned ones after them. */
+const rank = (r: Row) => (statusOf(r) === 'delivered' ? 0 : statusOf(r) === 'returned' ? 2 : 1);
 
 const day = (d: Date | null) => (d ? new Date(d).toISOString().slice(0, 10) : null);
 /** "Wax ×2, Drops ×1": each product on its own line, its quantity kept beside it. */
@@ -174,8 +178,8 @@ export function buildSettlementClientHtml(copy: SettlementClientCopy, lang: Repo
   const t = TEXT[lang];
   const { statement } = copy;
   const rowsOf = (key: string) => statement.tables.find((x) => x.key === key)?.rows ?? [];
-  const byNumber = (rows: Row[]) =>
-    [...rows].sort((a, b) => orderNumber(a.description).localeCompare(orderNumber(b.description), 'en', { numeric: true }));
+  const inOrder = (rows: Row[]) =>
+    [...rows].sort((a, b) => rank(a) - rank(b) || orderNumber(a.description).localeCompare(orderNumber(b.description), 'en', { numeric: true }));
 
   type Text = { label: string; width: number; kind?: ReportColumn['kind']; cell: (r: Row) => string };
   const name = (value: string | null | undefined) => `<bdi>${esc(value?.trim() || '—')}</bdi>`;
@@ -188,7 +192,8 @@ export function buildSettlementClientHtml(copy: SettlementClientCopy, lang: Repo
   const recipient: Text = { label: t.recipient, width: 14, cell: (r) => name(r.recipient) };
   const city: Text = { label: t.city, width: 11.5, cell: (r) => name(r.city) };
   const products: Text = { label: t.products, width: 20, cell: (r) => productsHtml(r.products) };
-  const status: Text = { label: t.status, width: 11, cell: (r) => esc(t.orderStatuses[r.orderStatus ?? ''] ?? t.orderStatuses.fallback) };
+  /** The status stands small under the order number: there for whoever looks, never put forward. */
+  const orderAndStatus: Text = { ...order, cell: (r) => `${order.cell(r)}${quiet(t.orderStatuses[statusOf(r)] ?? t.orderStatuses.fallback)}` };
   const describe = (text: string): string => {
     const correction = /^Correction of (\S+): (.+)$/s.exec(text);
     if (correction) return `${t.correction(correction[1])}: ${describe(correction[2])}`;
@@ -206,7 +211,7 @@ export function buildSettlementClientHtml(copy: SettlementClientCopy, lang: Repo
   /** `always`: the amounts shown even at zero. Any other amount gets its column only when a row has it. */
   const section = (tone: ReportTone, title: string, all: Row[], texts: Text[], always: AmountKey[], amountLabel?: string) => {
     if (all.length === 0) return '';
-    const rows = byNumber(all);
+    const rows = inOrder(all);
     const amounts = AMOUNTS.filter((key) => always.includes(key) || rows.some((r) => Number(r[key]) !== 0)).filter(
       (key, _, keys) => key !== 'net' || keys.length > 2,
     );
@@ -227,16 +232,11 @@ export function buildSettlementClientHtml(copy: SettlementClientCopy, lang: Repo
     });
   };
 
-  const oms = rowsOf('oms');
-  const delivered = oms.filter((r) => DELIVERED.has(r.orderStatus ?? ''));
-  const returned = oms.filter((r) => RETURNED.has(r.orderStatus ?? ''));
-  const rest = oms.filter((r) => !delivered.includes(r) && !returned.includes(r));
   const orderFees: AmountKey[] = ['shippingFee', 'fulfillmentFee', 'net'];
 
+  // One table for every order: returns are not set apart (client 2026-12-22), their status says it quietly.
   const sections = [
-    section('plus', t.delivered, delivered, [order, recipient, city, products], ['codAmount', ...orderFees]),
-    section('minus', t.returned, returned, [order, recipient, city, products], orderFees),
-    section('neutral', t.otherStatus, rest, [order, recipient, city, products, status], ['codAmount', ...orderFees]),
+    section('plus', t.orders, rowsOf('oms'), [orderAndStatus, recipient, city, products], ['codAmount', ...orderFees]),
     section('neutral', t.inbound, rowsOf('inbound'), [order, products], ['fulfillmentFee', 'net']),
     section('neutral', t.outbound, rowsOf('outbound'), [order, products], orderFees),
     section('neutral', t.subscription, rowsOf('subscription'), [item], ['subscriptionFee', 'net'], t.amount),

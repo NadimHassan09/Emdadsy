@@ -92,11 +92,20 @@ describe('P-007 settlement client copy PDF', () => {
     for (const n of ['OMS-2026-09744', 'OMS-2026-09749', 'OMS-2026-09800']) expect(times(html, n)).toBe(1);
   });
 
-  it('puts the delivered orders first and the returned ones below, each under its own heading', () => {
+  it('keeps all orders in one table, delivered first and returned after them, by order number', () => {
     const html = ar();
-    const at = ['الطلبات المسلّمة', 'OMS-2026-09744', 'OMS-2026-09749', 'الطلبات المرتجعة', 'OMS-2026-09800'].map((x) => html.indexOf(x));
-    expect(at.every((x) => x >= 0)).toBe(true);
+    const at = ['OMS-2026-09744', 'OMS-2026-09749', 'OMS-2026-09800'].map((x) => html.indexOf(x));
     expect([...at].sort((a, b) => a - b)).toEqual(at);
+    expect(html.match(/<table class="section/g)).toHaveLength(3); // orders, subscription, other
+  });
+
+  it('does not put the returns forward: no heading of their own, no red bar; only the amounts keep their colour (client 2026-12-22)', () => {
+    const html = ar();
+    expect(html).not.toContain('الطلبات المرتجعة');
+    expect(html).not.toMatch(/class="section minus/);
+    const row = /<tr>(?:(?!<\/tr>).)*OMS-2026-09800(?:(?!<\/tr>).)*<\/tr>/s.exec(html)![0];
+    expect(row).toContain('<span class="quiet">مرتجع</span>');
+    expect(row).toContain('<span class="minus"><bdi dir="ltr">−4.00</bdi></span>');
   });
 
   it('shows the city of every order', () => {
@@ -145,9 +154,8 @@ describe('P-007 settlement client copy PDF', () => {
     expect(ar()).not.toContain(' tight"');
   });
 
-  it('keeps an order with another status in its own section with that status', () => {
+  it('shows the status of an order that is neither delivered nor returned', () => {
     const html = ar(copyOf([line({ id: 'a', description: 'Order OMS-9', cod: '5' })], { a: { status: 'out_for_delivery' } }));
-    expect(html).toContain('طلبات بحالات أخرى');
     expect(html).toContain('خارج للتسليم');
     expect(html).not.toContain('out_for_delivery');
   });
@@ -163,7 +171,7 @@ describe('P-007 settlement client copy PDF', () => {
   it('works in English, left to right', () => {
     const html = buildSettlementClientHtml(sample(), 'en', BRAND);
     expect(html).toContain('dir="ltr"');
-    for (const w of ['Delivered orders', 'Returned orders', 'City', 'Emdad owes you']) expect(html).toContain(w);
+    for (const w of ['>Orders<', 'Delivered', 'Returned', 'City', 'Emdad owes you']) expect(html).toContain(w);
   });
 
   it('escapes names and carries nothing about the carrier', () => {
@@ -198,7 +206,7 @@ describe('P-007 settlement client copy PDF', () => {
   it('gives a large amount a wider column instead of letting it run into the next one', () => {
     const width = (cod: string) => {
       const html = ar(copyOf([line({ id: 'a', description: 'Order OMS-1', cod })], { a: { status: 'delivered' } }));
-      return [...html.matchAll(/<col style="width:([\d.]+)%"/g)].map((m) => Number(m[1]))[4];
+      return [...html.matchAll(/<col style="width:([\d.]+)%"/g)].map((m) => Number(m[1]))[4]; // after the four text columns
     };
     expect(width('1234567.89')).toBeGreaterThan(width('20'));
   });

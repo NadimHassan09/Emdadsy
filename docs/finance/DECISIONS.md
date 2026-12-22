@@ -2056,8 +2056,9 @@ Rules:
 - Decision:
   1. Both documents share one page (`backend/src/pdf/report-document.ts`): A4 portrait, Arabic or English like the
      screen, with the client's name, one large result and coloured sections whose headings repeat on every page.
-  2. Client copy: each order once, delivered orders first and returned ones below, with the city. + is added to the
-     client, − is taken off. Section totals add up to the settlement's net. A paid settlement says paid, and a cancelled
+  2. Client copy: all orders in one table, each once, with the city; delivered orders first, then returned ones, by
+     order number. Returns have no section or colour of their own (client 2026-12-22: a red "returned" block reads badly
+     for a trader); the status is a small grey word under the order number. + is green and − is red, on amounts only. Section totals add up to the settlement's net. A paid settlement says paid, and a cancelled
      one says the amount is not payable. Staff and the client portal get the same file.
   3. The COD report names the chosen client also when rows are ticked. Without a client filter it names the client when
      every row is his. In the PDF a payout reads "Paid out", without how the system recorded it.
