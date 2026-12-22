@@ -46,6 +46,14 @@ interface ComboboxProps {
    * Commits the typed text on each change, blur, and Enter when no list item is chosen.
    */
   allowCustomValue?: boolean;
+  /** Names the field when it has no visible label (a filter bar). */
+  ariaLabel?: string;
+  /** Put the cursor in the search box, and so open the list, when the field appears. */
+  autoFocus?: boolean;
+  id?: string;
+  /** Added to the options list (it is drawn outside the field). */
+  listClassName?: string;
+  'data-testid'?: string;
 }
 
 const VIEWPORT_PAD = 8;
@@ -63,7 +71,9 @@ function OptionsList({
   listRef,
   style,
   className,
+  id,
 }: {
+  id?: string;
   filtered: ComboboxOption[];
   value: string;
   activeIdx: number;
@@ -75,9 +85,23 @@ function OptionsList({
   className?: string;
 }) {
   const tapRef = useRef<{ x: number; y: number; scrollTop: number; value: string } | null>(null);
+  const activeRef = useRef<HTMLLIElement>(null);
+  const hoveredRef = useRef(false);
+  // The arrow keys and the chosen option stay in view; the list never moves under the mouse.
+  useLayoutEffect(() => {
+    const li = activeRef.current;
+    const ul = li?.parentElement;
+    if (li && ul && !hoveredRef.current) {
+      if (li.offsetTop < ul.scrollTop) ul.scrollTop = li.offsetTop;
+      else if (li.offsetTop + li.offsetHeight > ul.scrollTop + ul.clientHeight)
+        ul.scrollTop = li.offsetTop + li.offsetHeight - ul.clientHeight;
+    }
+    hoveredRef.current = false;
+  }, [activeIdx]);
   return (
     <ul
       ref={listRef}
+      id={id}
       className={
         className ??
         'max-h-60 overflow-auto rounded-md border border-border bg-surface-panel py-1 text-sm shadow-lg'
@@ -94,7 +118,9 @@ function OptionsList({
           return (
             <li
               key={o.value}
+              ref={isActive ? activeRef : undefined}
               role="option"
+              data-value={o.value}
               aria-selected={isSelected}
               onPointerDown={(e) => {
                 // Keep input focus for mouse; do NOT pick yet (a touch may be the start of a scroll).
@@ -118,7 +144,10 @@ function OptionsList({
               onPointerCancel={() => {
                 tapRef.current = null;
               }}
-              onMouseEnter={() => setActiveIdx(idx)}
+              onMouseEnter={() => {
+                hoveredRef.current = true;
+                setActiveIdx(idx);
+              }}
               className={`cursor-pointer px-3 py-1.5 ${
                 isActive
                   ? 'bg-brand-50 text-brand-800 dark:bg-white/5 dark:text-brand-400'
@@ -153,16 +182,23 @@ export function Combobox({
   error,
   disabled,
   required,
-  emptyMessage = 'No matches',
+  emptyMessage = (typeof document !== 'undefined' && document.documentElement.dir === 'rtl') ? 'لا توجد نتائج' : 'No matches',
   className = '',
   onSearchQueryChange,
   dropdownInFlow = false,
   clearable = true,
   allowCustomValue = false,
+  ariaLabel,
+  autoFocus = false,
+  id,
+  listClassName = '',
+  'data-testid': testId,
 }: ComboboxProps) {
-  const inputId = useId();
-  const [open, setOpen] = useState(false);
-  const [query, setQuery] = useState('');
+  const ownId = useId();
+  const inputId = id ?? ownId;
+  const listId = `${inputId}-list`;
+  const [open, setOpen] = useState(autoFocus);
+  const [query, setQuery] = useState(() => (autoFocus ? options.find((o) => o.value === value)?.label ?? '' : ''));
   const [activeIdx, setActiveIdx] = useState(0);
   const [coords, setCoords] = useState<{
     top: number;
@@ -259,7 +295,9 @@ export function Combobox({
   }, [open, allowCustomValue, query, value]);
 
   useEffect(() => {
-    if (open) setActiveIdx(0);
+    // Opened on the chosen option, so Enter keeps it; a search starts at its first match.
+    if (open) setActiveIdx(Math.max(0, filtered.findIndex((o) => o.value === value)));
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only when the list opens or the search changes
   }, [query, open]);
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
@@ -291,6 +329,9 @@ export function Combobox({
         const opt = filtered[activeIdx];
         if (opt) pick(opt.value);
       }
+    } else if (e.key === 'Tab') {
+      setOpen(false);
+      if (!allowCustomValue) setQuery('');
     } else if (e.key === 'Escape') {
       setOpen(false);
       setQuery('');
@@ -308,13 +349,14 @@ export function Combobox({
       ? createPortal(
           <OptionsList
             listRef={listRef}
+            id={listId}
             filtered={filtered}
             value={value}
             activeIdx={activeIdx}
             emptyMessage={emptyMessage}
             onPick={pick}
             setActiveIdx={setActiveIdx}
-            className="overflow-auto rounded-md border border-border bg-surface-panel py-1 text-sm shadow-2xl"
+            className={`overflow-auto rounded-md border border-border bg-surface-panel py-1 text-sm shadow-2xl ${listClassName}`}
             style={{
               position: 'fixed',
               top: coords.top,
@@ -340,20 +382,28 @@ export function Combobox({
           ) : null}
         </span>
       ) : null}
-      <div ref={wrapperRef} className="relative">
+      <div ref={wrapperRef}>
+        <div className="relative">
         <input
           ref={inputRef}
           id={inputId}
           type="text"
           autoComplete="off"
+          autoFocus={autoFocus}
+          data-testid={testId}
+          aria-label={ariaLabel}
+          role={ariaLabel ? 'combobox' : undefined}
+          aria-expanded={ariaLabel ? open : undefined}
+          aria-controls={ariaLabel && open ? listId : undefined}
           disabled={disabled}
           required={required && !value}
           placeholder={closedDisplay ? '' : placeholder}
           value={display}
-          onClick={() => {
+          onClick={(e) => {
             if (!disabled && !open) {
               setQuery(closedDisplay);
               setOpen(true);
+              e.currentTarget.select(); // typing replaces the name, as on focus
             }
           }}
           onChange={(e) => {
@@ -419,16 +469,19 @@ export function Combobox({
             />
           </button>
         </div>
+        </div>
         {dropdownInFlow ? (
           open ? (
             <div className="mt-1">
               <OptionsList
+                id={listId}
                 filtered={filtered}
                 value={value}
                 activeIdx={activeIdx}
                 emptyMessage={emptyMessage}
                 onPick={pick}
                 setActiveIdx={setActiveIdx}
+                className={`max-h-60 overflow-auto rounded-md border border-border bg-surface-panel py-1 text-sm ${listClassName}`}
               />
             </div>
           ) : null

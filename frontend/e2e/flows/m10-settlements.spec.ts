@@ -1,7 +1,7 @@
 import { test, expect, type Page } from '@playwright/test';
 
 import { ACME_ID, api, ensureAcmePlan } from './helpers/setup';
-import { loginAdmin } from './helpers/ui';
+import { loginAdmin, pickClient } from './helpers/ui';
 
 /**
  * Milestone 10 part A owner checklist (settlement foundation), clicked in the real admin portal with
@@ -15,7 +15,7 @@ const unique = () => `${Date.now().toString(36)}${Math.random().toString(36).sli
 async function newDraft(page: Page): Promise<string> {
   await page.goto('/finance/settlements');
   await page.getByTestId('settlement-new-open').click(); // v5: the create form opens in a side sheet
-  await page.getByTestId('settlement-new-company').selectOption(ACME_ID);
+  await pickClient(page, page.getByTestId('settlement-new-company'), ACME_ID);
   await page.getByTestId('settlement-create').click();
   await expect(page).toHaveURL(/\/finance\/settlements\/[0-9a-f-]{36}$/);
   await expect(page.getByTestId('settlement-status')).toContainText('Draft');

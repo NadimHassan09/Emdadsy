@@ -44,6 +44,7 @@ import {
   type InventorySearchCategory,
 } from '../lib/inventory-warehouse-filter';
 import { fmtSignedDelta, ledgerMovementCategory } from '../lib/ledger-display';
+import { ClientFilterSelect } from '../components/ClientFilterSelect';
 
 const fmtQty = (s: string): string => {
   const n = Number(s);
@@ -296,6 +297,21 @@ export function InventoryPage() {
       onRemove: () => setStockStatusFilter(''),
     });
 
+  const warehouseFilter = (
+    <Select
+      aria-label={t('Warehouse', 'المستودع')}
+      name="warehouseId"
+      value={draftWarehouseId}
+      onChange={(e) => setDraft({ warehouseId: e.target.value })}
+    >
+      {warehouseOptions.map((o) => (
+        <option key={o.value} value={o.value}>
+          {o.label}
+        </option>
+      ))}
+    </Select>
+  );
+
   return (
     <Page>
       <PageHead
@@ -376,30 +392,14 @@ export function InventoryPage() {
         }}
         quick={
           <>
-            <Select
-              aria-label={t('Warehouse', 'المستودع')}
-              name="warehouseId"
-              value={draftWarehouseId}
-              onChange={(e) => setDraft({ warehouseId: e.target.value })}
-            >
-              {warehouseOptions.map((o) => (
-                <option key={o.value} value={o.value}>
-                  {o.label}
-                </option>
-              ))}
-            </Select>
-            <Select
-              aria-label={t('Client', 'العميل')}
+            {warehouseFilter}
+            <ClientFilterSelect
+              label={t('Client', 'العميل')}
+              allLabel={t('All clients', 'كل العملاء')}
+              clients={companyList}
               value={draftFilters.companyId}
-              onChange={(e) => setDraft({ companyId: e.target.value })}
-            >
-              <option value="">{t('All clients', 'كل العملاء')}</option>
-              {companyList.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
-                </option>
-              ))}
-            </Select>
+              onChange={(companyId) => setDraft({ companyId })}
+            />
           </>
         }
         moreLabel={t('More filters', 'فلاتر أخرى')}
@@ -417,6 +417,31 @@ export function InventoryPage() {
           </Button>
         }
         chips={chips}
+        chipEditors={{
+          level: () => (
+            <Select aria-label={t('Stock level', 'مستوى المخزون')} value={stockStatusFilter} onChange={(e) => setStockStatusFilter(e.target.value as Parameters<typeof setStockStatusFilter>[0])}>
+              {stockStatusItems.map((o) => (
+                <option key={o.value || 'all'} value={o.value}>
+                  {o.label}
+                </option>
+              ))}
+            </Select>
+          ),
+          warehouse: () => warehouseFilter,
+          client: (close) => (
+          <ClientFilterSelect
+            inTag
+            label={t('Client', 'العميل')}
+            allLabel={t('All clients', 'كل العملاء')}
+            clients={companyList}
+            value={draftFilters.companyId}
+            onChange={(id) => {
+              setDraft({ companyId: id });
+              close();
+            }}
+          />
+        ),
+        }}
         resetLabel={t('Reset filters', 'إعادة تعيين الفلاتر')}
         onResetAll={() => {
           resetFilters();

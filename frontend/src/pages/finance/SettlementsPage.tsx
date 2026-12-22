@@ -1,5 +1,5 @@
 import { useMutation, useQuery, keepPreviousData } from '@tanstack/react-query';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 
 import { CompaniesApi } from '../../api/companies';
@@ -31,7 +31,9 @@ import {
   type Tone,
 } from '@ds5';
 import { useFilters } from '../../hooks/useFilters';
+import { useFiltersFromAddress } from '../../hooks/useFiltersFromAddress';
 import { adminOwesText, SETTLEMENT_STATUS_LABEL } from '../../lib/settlements';
+import { ClientFilterSelect } from '../../components/ClientFilterSelect';
 
 const PAGE_SIZE = 25;
 const INITIAL_FILTERS: { status: SettlementStatus | ''; companyId: string; page: number } = {
@@ -68,12 +70,12 @@ export function SettlementsPage() {
 
   // FIN-0121: the dashboard cards open this list filtered (?status=&companyId=).
   const [search] = useSearchParams();
-  // Filters and page stay until "Reset filters" (list -> detail -> back); the URL wins when it carries them.
+  // Filters and page stay until "Reset filters" (list -> detail -> back); a new link wins when it carries them.
   const { appliedFilters, applyPatch, resetFilters } = useFilters(INITIAL_FILTERS);
   const { status, companyId, page } = appliedFilters;
-  useEffect(() => {
-    const urlStatus = search.get('status');
-    const urlCompany = search.get('companyId');
+  useFiltersFromAddress((params) => {
+    const urlStatus = params.get('status');
+    const urlCompany = params.get('companyId');
     if (urlStatus || urlCompany) {
       applyPatch({
         status: urlStatus && urlStatus in SETTLEMENT_STATUS_LABEL ? (urlStatus as SettlementStatus) : '',
@@ -81,8 +83,7 @@ export function SettlementsPage() {
         page: 1,
       });
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  });
   const setStatus = (v: SettlementStatus | '') => applyPatch({ status: v, page: 1 });
   const setCompanyId = (v: string) => applyPatch({ companyId: v, page: 1 });
   const setPage = (v: number) => applyPatch({ page: v });
@@ -192,6 +193,17 @@ export function SettlementsPage() {
   const totals = list.data?.totals;
   const net = Number(totals?.net ?? 0);
 
+  const statusFilter = (
+    <Select aria-label={t('Status', 'الحالة')} value={status} onChange={(e) => setStatus(e.target.value as SettlementStatus | '')}>
+      <option value="">{t('All', 'الكل')}</option>
+      {(Object.keys(SETTLEMENT_STATUS_LABEL) as SettlementStatus[]).map((s) => (
+        <option key={s} value={s}>
+          {statusLabel(s)}
+        </option>
+      ))}
+    </Select>
+  );
+
   return (
     <Page>
       <PageHead
@@ -226,25 +238,33 @@ export function SettlementsPage() {
       <FilterBar
         quick={
           <>
-            <Select aria-label={t('Status', 'الحالة')} value={status} onChange={(e) => setStatus(e.target.value as SettlementStatus | '')}>
-              <option value="">{t('All', 'الكل')}</option>
-              {(Object.keys(SETTLEMENT_STATUS_LABEL) as SettlementStatus[]).map((s) => (
-                <option key={s} value={s}>
-                  {statusLabel(s)}
-                </option>
-              ))}
-            </Select>
-            <Select aria-label={t('Client', 'العميل')} value={companyId} onChange={(e) => setCompanyId(e.target.value)}>
-              <option value="">{t('All clients', 'كل العملاء')}</option>
-              {companies.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
-                </option>
-              ))}
-            </Select>
+            {statusFilter}
+            <ClientFilterSelect
+              label={t('Client', 'العميل')}
+              allLabel={t('All clients', 'كل العملاء')}
+              clients={companies}
+              value={companyId}
+              onChange={setCompanyId}
+            />
           </>
         }
         chips={chips}
+        chipEditors={{
+          status: () => statusFilter,
+          client: (close) => (
+          <ClientFilterSelect
+            inTag
+            label={t('Client', 'العميل')}
+            allLabel={t('All clients', 'كل العملاء')}
+            clients={companies}
+            value={companyId}
+            onChange={(id) => {
+              setCompanyId(id);
+              close();
+            }}
+          />
+        ),
+        }}
         resetLabel={t('Reset filters', 'إعادة تعيين الفلاتر')}
         resetTestId="settlements-reset-filters"
         onResetAll={resetFilters}
@@ -333,14 +353,16 @@ export function SettlementsPage() {
         }
       >
         <Field label={t('Client', 'العميل')} htmlFor="settlement-new-company">
-          <Select id="settlement-new-company" data-testid="settlement-new-company" value={newCompanyId} onChange={(e) => setNewCompanyId(e.target.value)}>
-            <option value="">{t('Choose a client', 'اختر عميلاً')}</option>
-            {companies.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name}
-              </option>
-            ))}
-          </Select>
+          <ClientFilterSelect
+            label={t('Client', 'العميل')}
+            allLabel={t('Choose a client', 'اختر عميلاً')}
+            clients={companies}
+            value={newCompanyId}
+            onChange={setNewCompanyId}
+            id="settlement-new-company"
+            data-testid="settlement-new-company"
+            className="w-full"
+          />
         </Field>
         <Field label={t('From', 'من')} htmlFor="settlement-new-from" help={t('Leave empty for every date.', 'اتركه فارغاً لكل التواريخ.')}>
           <Input id="settlement-new-from" type="date" value={periodFrom} onChange={(e) => setPeriodFrom(e.target.value)} />

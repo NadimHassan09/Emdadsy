@@ -279,6 +279,36 @@ export function TasksListPage() {
     ? t(['No tasks match these filters.', 'لا توجد مهام مطابقة لهذه الفلاتر.'])
     : t(['No warehouse tasks yet.', 'لا توجد مهام مستودع بعد.']);
 
+  const taskTypeFilter = (
+    <Select
+      aria-label={t(['Task type', 'نوع المهمة'])}
+      name="taskTypeFilter"
+      value={draftFilters.taskType}
+      onChange={(e) => changeTaskType(e.target.value)}
+    >
+      {taskTypeOptions.map((o) => (
+        <option key={o.value} value={o.value}>
+          {o.label}
+        </option>
+      ))}
+    </Select>
+  );
+
+  const statusFilter = (
+    <Select
+      aria-label={t(['Status', 'الحالة'])}
+      name="taskStatusFilter"
+      value={draftFilters.status}
+      onChange={(e) => applyPatch({ status: e.target.value })}
+    >
+      {statusFilterOptions.map((o) => (
+        <option key={o.value} value={o.value}>
+          {o.label}
+        </option>
+      ))}
+    </Select>
+  );
+
   return (
     <AdminListPageShell
       icon="fa-list-check"
@@ -294,33 +324,12 @@ export function TasksListPage() {
         }}
         quick={
           <>
-            <Select
-              aria-label={t(['Task type', 'نوع المهمة'])}
-              name="taskTypeFilter"
-              value={draftFilters.taskType}
-              onChange={(e) => changeTaskType(e.target.value)}
-            >
-              {taskTypeOptions.map((o) => (
-                <option key={o.value} value={o.value}>
-                  {o.label}
-                </option>
-              ))}
-            </Select>
-            <Select
-              aria-label={t(['Status', 'الحالة'])}
-              name="taskStatusFilter"
-              value={draftFilters.status}
-              onChange={(e) => applyPatch({ status: e.target.value })}
-            >
-              {statusFilterOptions.map((o) => (
-                <option key={o.value} value={o.value}>
-                  {o.label}
-                </option>
-              ))}
-            </Select>
+            {taskTypeFilter}
+            {statusFilter}
           </>
         }
         chips={chips}
+        chipEditors={{ taskType: () => taskTypeFilter, status: () => statusFilter }}
         resetLabel={t(['Reset filters', 'إعادة تعيين الفلاتر'])}
         onResetAll={handleResetFilters}
       />

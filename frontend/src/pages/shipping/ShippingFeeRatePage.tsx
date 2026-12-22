@@ -25,6 +25,7 @@ import {
   listDistricts,
   listNeighborhoods,
 } from '../../data/syria-address';
+import { ClientFilterSelect } from '../../components/ClientFilterSelect';
 
 type FeeLocation = {
   id?: string;
@@ -687,19 +688,15 @@ export function ShippingFeeRatePage() {
           <label className="text-xs font-bold text-text-muted block mb-1">
             {t(['Client', 'العميل'])}
           </label>
-          <select
-            className="w-72 max-w-full rounded-lg border border-border-subtle bg-surface-card px-3 py-2 text-sm text-text-strong focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-600"
-            value={filterScope}
-            onChange={(e) => setFilterScope(e.target.value)}
-          >
-            <option value="all">{t(['All Clients / All Groups', 'كافة العملاء / جميع المجموعات'])}</option>
-            <option value="global">{t(['Global Default (Shared Rate Card)', 'الأسعار العامة (البطاقة المشتركة)'])}</option>
-            {companies.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name}
-              </option>
-            ))}
-          </select>
+          <ClientFilterSelect
+            label={t(['Client', 'العميل'])}
+            allLabel={t(['All Clients / All Groups', 'كافة العملاء / جميع المجموعات'])}
+            clients={companies}
+            value={filterScope === 'all' ? '' : filterScope}
+            onChange={(scope) => setFilterScope(scope || 'all')}
+            extraOptions={[{ value: 'global', label: t(['Global Default (Shared Rate Card)', 'الأسعار العامة (البطاقة المشتركة)']) }]}
+            className="w-72 max-w-full"
+          />
         </div>
 
         <div className="pt-5">
@@ -1389,18 +1386,14 @@ export function ShippingFeeRatePage() {
                   <label className="text-xs font-bold text-text-muted block mb-1">
                     {t(['Client Scope', 'نطاق التسعير'])}
                   </label>
-                  <select
-                    className="w-full rounded-lg border border-border-subtle bg-surface-card px-3 py-2 text-sm text-text-strong focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-600"
+                  <ClientFilterSelect
+                    label={t(['Client Scope', 'نطاق التسعير'])}
+                    allLabel={t(['Global Default (All Clients)', 'عام لكافة العملاء (افتراضي)'])}
+                    clients={companies}
                     value={drawerCompanyId}
-                    onChange={(e) => setDrawerCompanyId(e.target.value)}
-                  >
-                    <option value="">{t(['Global Default (All Clients)', 'عام لكافة العملاء (افتراضي)'])}</option>
-                    {companies.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.name}
-                      </option>
-                    ))}
-                  </select>
+                    onChange={setDrawerCompanyId}
+                    className="w-full"
+                  />
                 </div>
 
                 <div>

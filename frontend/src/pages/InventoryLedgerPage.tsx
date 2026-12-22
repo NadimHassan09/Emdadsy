@@ -42,6 +42,7 @@ import {
   ledgerMovementLabel,
   ledgerSignedChange,
 } from '../lib/ledger-display';
+import { ClientFilterSelect } from '../components/ClientFilterSelect';
 
 type LedgerSearchCategory = 'name' | 'sku' | 'barcode';
 
@@ -231,6 +232,32 @@ export function InventoryLedgerPage() {
     (appliedFilters.createdFrom ? 1 : 0) +
     (appliedFilters.createdTo ? 1 : 0);
 
+  const datesFilter = (
+    <>
+      <Field label={t('Created from', 'تاريخ الإنشاء من')} htmlFor="ledger-from">
+        <Input id="ledger-from" type="date" value={draftFilters.createdFrom} onChange={(e) => setDraft({ createdFrom: e.target.value })} />
+      </Field>
+      <Field label={t('Created to', 'تاريخ الإنشاء إلى')} htmlFor="ledger-to">
+        <Input id="ledger-to" type="date" value={draftFilters.createdTo} onChange={(e) => setDraft({ createdTo: e.target.value })} />
+      </Field>
+    </>
+  );
+
+  const typeFilter = (
+    <Select
+      aria-label={t('Movement type', 'نوع الحركة')}
+      name="movementType"
+      value={draftFilters.movementType}
+      onChange={(e) => setDraft({ movementType: e.target.value as LedgerDraft['movementType'] })}
+    >
+      {movementOptions.map((o) => (
+        <option key={o.value} value={o.value}>
+          {o.label}
+        </option>
+      ))}
+    </Select>
+  );
+
   return (
     <Page>
       <PageHead
@@ -255,26 +282,14 @@ export function InventoryLedgerPage() {
         }}
         quick={
           <>
-            <Select
-              aria-label={t('Movement type', 'نوع الحركة')}
-              name="movementType"
-              value={draftFilters.movementType}
-              onChange={(e) => setDraft({ movementType: e.target.value as LedgerDraft['movementType'] })}
-            >
-              {movementOptions.map((o) => (
-                <option key={o.value} value={o.value}>
-                  {o.label}
-                </option>
-              ))}
-            </Select>
-            <Select aria-label={t('Client', 'العميل')} value={draftFilters.companyId} onChange={(e) => setDraft({ companyId: e.target.value })}>
-              <option value="">{t('All clients', 'كل العملاء')}</option>
-              {companyList.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
-                </option>
-              ))}
-            </Select>
+            {typeFilter}
+            <ClientFilterSelect
+              label={t('Client', 'العميل')}
+              allLabel={t('All clients', 'كل العملاء')}
+              clients={companyList}
+              value={draftFilters.companyId}
+              onChange={(companyId) => setDraft({ companyId })}
+            />
           </>
         }
         moreLabel={t('More filters', 'فلاتر أخرى')}
@@ -292,6 +307,24 @@ export function InventoryLedgerPage() {
           </Button>
         }
         chips={chips}
+        chipEditors={{
+          type: () => typeFilter,
+          client: (close) => (
+          <ClientFilterSelect
+            inTag
+            label={t('Client', 'العميل')}
+            allLabel={t('All clients', 'كل العملاء')}
+            clients={companyList}
+            value={draftFilters.companyId}
+            onChange={(id) => {
+              setDraft({ companyId: id });
+              close();
+            }}
+          />
+        ),
+          from: () => datesFilter,
+          to: () => datesFilter,
+        }}
         resetLabel={t('Reset filters', 'إعادة تعيين الفلاتر')}
         onResetAll={resetFilters}
         removeLabel={(l) => t(`Remove ${l} filter`, `إزالة فلتر ${l}`)}
@@ -349,12 +382,7 @@ export function InventoryLedgerPage() {
             </span>
           </span>
         </label>
-        <Field label={t('Created from', 'تاريخ الإنشاء من')} htmlFor="ledger-from">
-          <Input id="ledger-from" type="date" value={draftFilters.createdFrom} onChange={(e) => setDraft({ createdFrom: e.target.value })} />
-        </Field>
-        <Field label={t('Created to', 'تاريخ الإنشاء إلى')} htmlFor="ledger-to">
-          <Input id="ledger-to" type="date" value={draftFilters.createdTo} onChange={(e) => setDraft({ createdTo: e.target.value })} />
-        </Field>
+        {datesFilter}
       </Sheet>
 
       <BarcodeScanModal

@@ -108,8 +108,12 @@ describe('Milestone 9 admin eligible items preview', () => {
     expect(screen.getByText('Choose a client to see its eligible items.')).toBeInTheDocument();
     expect(preview).not.toHaveBeenCalled();
 
+    // P-005: the client list is searched by name.
+    const client = screen.getByRole('combobox', { name: 'Client' });
+    fireEvent.click(client);
+    fireEvent.change(client, { target: { value: 'acm' } });
     await waitFor(() => expect(screen.getByRole('option', { name: 'Acme' })).toBeInTheDocument());
-    fireEvent.change(screen.getByLabelText('Client'), { target: { value: 'c1' } });
+    fireEvent.keyDown(client, { key: 'Enter' });
 
     await waitFor(() => expect(screen.getByText('OMS-1')).toBeInTheDocument());
     expect(preview).toHaveBeenCalledWith({ companyId: 'c1' });

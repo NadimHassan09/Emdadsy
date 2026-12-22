@@ -240,7 +240,7 @@ export function normalizeOmsOrdersListFilters(
     })(),
     createdFrom: text(src.createdFrom),
     createdTo: text(src.createdTo),
-    dateMode: src.dateMode === 'closed' ? 'closed' : 'created',
+    dateMode: src.dateMode === 'closed' || src.dateMode === 'shipped' ? src.dateMode : 'created',
     totalOp,
     totalValue: text(src.totalValue),
   };
@@ -286,7 +286,12 @@ export function buildOmsOrdersListParams(
     shippingPayer: applied.shippingPayer || undefined,
     createdFrom: applied.createdFrom.trim() || undefined,
     createdTo: applied.createdTo.trim() || undefined,
-    dateMode: applied.dateMode === 'closed' ? 'closed' : undefined,
+    // The shipping date only with a date: on its own it would hide every order that has not gone out.
+    dateMode:
+      applied.dateMode === 'closed' ||
+      (applied.dateMode === 'shipped' && (applied.createdFrom.trim() || applied.createdTo.trim()))
+        ? applied.dateMode
+        : undefined,
     totalOp,
     totalValue: totalOp ? totalValue : undefined,
     status: (status || undefined) as OmsOrderStatus | undefined,
@@ -306,8 +311,7 @@ export function countAppliedOmsAdvancedFilters(
   const applied = normalizeOmsOrdersListFilters(appliedRaw);
   let n = 0;
   if (applied.orderId.trim()) n += 1;
-  if (applied.startOrderNo.trim()) n += 1;
-  if (applied.endOrderNo.trim()) n += 1;
+  if (applied.startOrderNo.trim() || applied.endOrderNo.trim()) n += 1;
   if (applied.companyId.trim()) n += 1;
   if (applied.customer.trim()) n += 1;
   if (applied.phone.trim()) n += 1;
@@ -315,9 +319,8 @@ export function countAppliedOmsAdvancedFilters(
   if (applied.carrier.trim()) n += 1;
   if (applied.shippingPayer) n += 1;
   if (applied.needsMeasuring) n += 1;
-  if (applied.createdFrom.trim()) n += 1;
-  if (applied.createdTo.trim()) n += 1;
-  if (applied.dateMode === 'closed') n += 1;
+  // One date filter, shown as one tag, whatever its type and ends.
+  if (applied.createdFrom.trim() || applied.createdTo.trim() || applied.dateMode === 'closed') n += 1;
   if (applied.totalValue.trim() && applied.totalOp) n += 1;
   if (applied.status.trim()) n += 1;
   return n;
@@ -408,6 +411,10 @@ export function buildOmsAppliedFilterSummary(
         ? opts.isArabic
           ? 'تاريخ الإغلاق'
           : 'Closing date'
+        : applied.dateMode === 'shipped'
+          ? opts.isArabic
+            ? 'تاريخ الشحن'
+            : 'Shipping date'
         : opts.isArabic
           ? 'تاريخ الإنشاء'
           : 'Creation date';

@@ -27,6 +27,7 @@ import {
 } from '../lib/audit-logs-filters';
 import { defaultHomePath } from '../lib/rbac';
 import { useDebounced } from '../lib/useDebounced';
+import { ClientFilterSelect } from '../components/ClientFilterSelect';
 
 export function AuditLogsPage() {
   const { user } = useAuth();
@@ -282,6 +283,32 @@ export function AuditLogsPage() {
     });
   const moreCount = [appliedFilters.actorEmail, appliedFilters.action, appliedFilters.resourceType, appliedFilters.dateFrom, appliedFilters.dateTo].filter((v) => String(v).trim()).length;
 
+  const emailFilter = (
+    <Field label={t('Actor email', 'بريد المستخدم')} htmlFor="audit-filter-email">
+      <Input id="audit-filter-email" value={draftFilters.actorEmail} placeholder={t('Exact email', 'بريد مطابق')} onChange={(e) => setDraft({ actorEmail: e.target.value })} />
+    </Field>
+  );
+  const actionFilter = (
+    <Field label={t('Action', 'الإجراء')} htmlFor="audit-filter-action">
+      <Input id="audit-filter-action" className="ed-mono" value={draftFilters.action} placeholder="AUTH_LOGIN_SUCCESS" onChange={(e) => setDraft({ action: e.target.value })} />
+    </Field>
+  );
+  const resourceFilter = (
+    <Field label={t('Resource type', 'نوع المورد')} htmlFor="audit-filter-resource">
+      <Input id="audit-filter-resource" value={draftFilters.resourceType} placeholder="user, warehouse_task…" onChange={(e) => setDraft({ resourceType: e.target.value })} />
+    </Field>
+  );
+  const datesFilter = (
+    <>
+      <Field label={t('Date from', 'من تاريخ')} htmlFor="audit-filter-from">
+        <Input id="audit-filter-from" type="date" value={draftFilters.dateFrom} onChange={(e) => patch({ dateFrom: e.target.value })} />
+      </Field>
+      <Field label={t('Date to', 'إلى تاريخ')} htmlFor="audit-filter-to">
+        <Input id="audit-filter-to" type="date" value={draftFilters.dateTo} onChange={(e) => patch({ dateTo: e.target.value })} />
+      </Field>
+    </>
+  );
+
   return (
     <AdminListPageShell
       icon="fa-clock-rotate-left"
@@ -319,14 +346,13 @@ export function AuditLogsPage() {
         }}
         quick={
           <>
-            <Select aria-label={t('Company', 'الشركة')} value={draftFilters.companyId} onChange={(e) => patch({ companyId: e.target.value })}>
-              <option value="">{t('All clients', 'كل العملاء')}</option>
-              {(companiesQuery.data ?? []).map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
-                </option>
-              ))}
-            </Select>
+            <ClientFilterSelect
+              label={t('Company', 'الشركة')}
+              allLabel={t('All clients', 'كل العملاء')}
+              clients={companiesQuery.data}
+              value={draftFilters.companyId}
+              onChange={(companyId) => patch({ companyId })}
+            />
             <Select aria-label={t('Role', 'الدور')} value={draftFilters.actorRole} onChange={(e) => patch({ actorRole: e.target.value })}>
               {roleOptions.map((o) => (
                 <option key={o.value} value={o.value}>
@@ -340,6 +366,26 @@ export function AuditLogsPage() {
         moreCount={moreCount}
         onMore={() => setMoreOpen(true)}
         chips={chips}
+        chipEditors={{
+          companyId: (close) => (
+          <ClientFilterSelect
+            inTag
+            label={t('Company', 'الشركة')}
+            allLabel={t('All clients', 'كل العملاء')}
+            clients={companiesQuery.data}
+            value={draftFilters.companyId}
+            onChange={(id) => {
+              patch({ companyId: id });
+              close();
+            }}
+          />
+        ),
+          actorEmail: () => emailFilter,
+          action: () => actionFilter,
+          resourceType: () => resourceFilter,
+          dateFrom: () => datesFilter,
+          dateTo: () => datesFilter,
+        }}
         resetLabel={t('Reset filters', 'إعادة تعيين الفلاتر')}
         onResetAll={handleReset}
         removeLabel={(l) => t(`Remove ${l} filter`, `إزالة فلتر ${l}`)}
@@ -356,21 +402,10 @@ export function AuditLogsPage() {
           </DsButton>
         }
       >
-        <Field label={t('Actor email', 'بريد المستخدم')} htmlFor="audit-filter-email">
-          <Input id="audit-filter-email" value={draftFilters.actorEmail} placeholder={t('Exact email', 'بريد مطابق')} onChange={(e) => setDraft({ actorEmail: e.target.value })} />
-        </Field>
-        <Field label={t('Action', 'الإجراء')} htmlFor="audit-filter-action">
-          <Input id="audit-filter-action" className="ed-mono" value={draftFilters.action} placeholder="AUTH_LOGIN_SUCCESS" onChange={(e) => setDraft({ action: e.target.value })} />
-        </Field>
-        <Field label={t('Resource type', 'نوع المورد')} htmlFor="audit-filter-resource">
-          <Input id="audit-filter-resource" value={draftFilters.resourceType} placeholder="user, warehouse_task…" onChange={(e) => setDraft({ resourceType: e.target.value })} />
-        </Field>
-        <Field label={t('Date from', 'من تاريخ')} htmlFor="audit-filter-from">
-          <Input id="audit-filter-from" type="date" value={draftFilters.dateFrom} onChange={(e) => patch({ dateFrom: e.target.value })} />
-        </Field>
-        <Field label={t('Date to', 'إلى تاريخ')} htmlFor="audit-filter-to">
-          <Input id="audit-filter-to" type="date" value={draftFilters.dateTo} onChange={(e) => patch({ dateTo: e.target.value })} />
-        </Field>
+        {emailFilter}
+        {actionFilter}
+        {resourceFilter}
+        {datesFilter}
       </Sheet>
 
       <DataTable

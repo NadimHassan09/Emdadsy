@@ -199,7 +199,7 @@ export interface ClientOmsOrdersFilterParams {
   createdFrom?: string;
   createdTo?: string;
   /** Which date createdFrom / createdTo apply to (owner 2026-12-13); absent = creation date. */
-  dateMode?: 'created' | 'closed';
+  dateMode?: 'created' | 'closed' | 'shipped';
   customer?: string;
   phone?: string;
   city?: string;

@@ -18,6 +18,7 @@ import {
   periodProblem,
   sourceLink,
 } from '../../lib/eligibility';
+import { ClientFilterSelect } from '../../components/ClientFilterSelect';
 
 function when(v: string | null | undefined): string {
   return v ? new Date(v).toLocaleString() : '—';
@@ -124,21 +125,17 @@ export function EligibleItemsPage() {
 
       <Card>
         <div className="flex flex-wrap items-end gap-3 p-3">
-          <label className="flex flex-col gap-1 text-sm">
+          <div className="flex flex-col gap-1 text-sm">
             {t('Client', 'العميل')}
-            <select
-              className="ed-select ed-select-auto"
+            <ClientFilterSelect
+              label={t('Client', 'العميل')}
+              allLabel={t('Choose a client', 'اختر عميلاً')}
+              clients={companiesQuery.data}
               value={companyId}
-              onChange={(e) => setCompanyId(e.target.value)}
-            >
-              <option value="">{t('Choose a client', 'اختر عميلاً')}</option>
-              {(companiesQuery.data ?? []).map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
-                </option>
-              ))}
-            </select>
-          </label>
+              onChange={setCompanyId}
+              className="w-56"
+            />
+          </div>
           <label className="flex flex-col gap-1 text-sm">
             {t('From', 'من')}
             <input

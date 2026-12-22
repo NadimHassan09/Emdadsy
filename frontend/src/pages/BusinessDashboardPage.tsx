@@ -1,7 +1,7 @@
 import { useMemo, type ReactNode } from 'react';
 import { useQuery, keepPreviousData } from '@tanstack/react-query';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { Alert, Button, EmptyState, Icon, Input, Page, PageHead, PillTabs, Select, StatusCards, formatDate } from '@ds5';
+import { Alert, Button, EmptyState, Icon, Input, Page, PageHead, PillTabs, StatusCards, formatDate } from '@ds5';
 import type { IconName, StatusCardItem, Tone } from '@ds5';
 
 import { BusinessDashboardApi, type BusinessDashboard, type StatusCounts } from '../api/business-dashboard';
@@ -15,6 +15,7 @@ import { PERIODS, periodRange, listLink, type DashboardPeriod } from '../lib/bus
 import { isOmsCodReturnsPath, isOmsCodReturnsUiEnabled } from '../lib/oms-cod-returns-ui';
 import { canAccessPath, isFixedReadOnlyRole, isViewerRole } from '../lib/rbac';
 import { isArabicUi, tr } from '../lib/ui-text';
+import { ClientFilterSelect } from '../components/ClientFilterSelect';
 
 type Labels = Record<string, [string, string]>;
 
@@ -259,14 +260,13 @@ export function BusinessDashboardPage() {
               <Input type="date" aria-label={tr('To', 'إلى')} value={range.to} onChange={(e) => setFilter({ to: e.target.value })} />
             </>
           ) : null}
-          <Select aria-label={tr('Client', 'العميل')} value={companyId} onChange={(e) => setFilter({ companyId: e.target.value })}>
-            <option value="">{tr('All clients', 'كل العملاء')}</option>
-            {(companies.data ?? []).map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name}
-              </option>
-            ))}
-          </Select>
+          <ClientFilterSelect
+            label={tr('Client', 'العميل')}
+            allLabel={tr('All clients', 'كل العملاء')}
+            clients={companies.data}
+            value={companyId}
+            onChange={(id) => setFilter({ companyId: id })}
+          />
         </div>
 
         {dashboard.isError ? (

@@ -15,6 +15,7 @@ import {
   isSelectableMissingValue,
   missingValueReason,
 } from '../../lib/missing-values';
+import { ClientFilterSelect } from '../../components/ClientFilterSelect';
 
 const PAGE_SIZE = 50;
 
@@ -172,25 +173,21 @@ export function NeedsAttentionPage() {
               <option value="all">{t('All', 'الكل')} ({counts?.all ?? 0})</option>
             </select>
           </label>
-          <label className="flex flex-col gap-1 text-sm">
+          <div className="flex flex-col gap-1 text-sm">
             {t('Client', 'العميل')}
-            <select
-              className="ed-select ed-select-auto"
+            <ClientFilterSelect
+              label={t('Client', 'العميل')}
+              allLabel={t('All clients', 'كل العملاء')}
+              clients={companiesQuery.data}
               value={companyId}
-              onChange={(e) => {
-                setCompanyId(e.target.value);
+              onChange={(id) => {
+                setCompanyId(id);
                 setPage(1);
                 setSelected(new Set());
               }}
-            >
-              <option value="">{t('All clients', 'كل العملاء')}</option>
-              {(companiesQuery.data ?? []).map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
-                </option>
-              ))}
-            </select>
-          </label>
+              className="w-56"
+            />
+          </div>
           <label className="flex flex-col gap-1 text-sm">
             {t('Field', 'الحقل')}
             <select

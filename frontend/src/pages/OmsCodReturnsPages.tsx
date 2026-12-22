@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient, keepPreviousData } from '@tanstack/react-query';
 import { useEffect, useMemo, useState } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 
 import { useAuth } from '../auth/AuthContext';
 import { SectionSubNavCard } from '../components/SectionSubNavCard';
@@ -57,7 +57,9 @@ import {
   useChunkedServerPagination,
 } from '../hooks/useChunkedServerPagination';
 import { useFilters } from '../hooks/useFilters';
+import { useFiltersFromAddress } from '../hooks/useFiltersFromAddress';
 import { useUrlFilters } from '../hooks/useUrlFilters';
+import { ClientFilterSelect } from '../components/ClientFilterSelect';
 
 function codStatusScanCopy(
   status: CodRecordStatus | null,
@@ -216,14 +218,12 @@ export function OmsCodPage() {
   );
 
   // FIN-0121 and the main dashboard open this page filtered (?status=&companyId=).
-  const [searchParams] = useSearchParams();
-  useEffect(() => {
-    const status = searchParams.get('status');
-    const companyId = searchParams.get('companyId');
+  useFiltersFromAddress((params) => {
+    const status = params.get('status');
+    const companyId = params.get('companyId');
     if (status === null && companyId === null) return;
     applyPatch({ ...COD_FILTER_DEFAULTS, status: status ?? '', companyId: companyId ?? '' });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [searchParams]);
+  });
 
   const handleSelectCodStatus = (newStatus: string) => {
     applyPatch({ status: newStatus });
@@ -408,6 +408,38 @@ export function OmsCodPage() {
 
   const scanTone: Record<string, Tone> = { pending: 'warning', available: 'info' };
 
+  const amountFilter = (
+    <>
+      <Field label={t('Amount from', 'المبلغ من')} htmlFor="cod-filter-min">
+        <Input id="cod-filter-min" type="number" min={0} value={draftFilters.amountMin ?? ''} onChange={(e) => setDraft({ amountMin: e.target.value })} />
+      </Field>
+      <Field label={t('Amount to', 'المبلغ إلى')} htmlFor="cod-filter-max">
+        <Input id="cod-filter-max" type="number" min={0} value={draftFilters.amountMax ?? ''} onChange={(e) => setDraft({ amountMax: e.target.value })} />
+      </Field>
+    </>
+  );
+  const datesFilter = (
+    <>
+      <Field label={t('Created from', 'من تاريخ')} htmlFor="cod-filter-from">
+        <Input id="cod-filter-from" type="date" value={draftFilters.createdFrom ?? ''} onChange={(e) => setDraft({ createdFrom: e.target.value })} />
+      </Field>
+      <Field label={t('Created to', 'إلى تاريخ')} htmlFor="cod-filter-to">
+        <Input id="cod-filter-to" type="date" value={draftFilters.createdTo ?? ''} onChange={(e) => setDraft({ createdTo: e.target.value })} />
+      </Field>
+    </>
+  );
+
+  const statusFilter = (
+    <Select aria-label="Status" value={draftFilters.status} onChange={(e) => handleSelectCodStatus(e.target.value)}>
+      <option value="">{t('All statuses', 'كل الحالات')}</option>
+      {COD_PAGE_FILTER_OPTIONS.map((opt) => (
+        <option key={opt.value} value={opt.value}>
+          {statusOptionLabel(opt.value)}
+        </option>
+      ))}
+    </Select>
+  );
+
   return (
     <Page>
       <PageHead
@@ -438,28 +470,40 @@ export function OmsCodPage() {
         }}
         quick={
           <>
-            <Select aria-label="Status" value={draftFilters.status} onChange={(e) => handleSelectCodStatus(e.target.value)}>
-              <option value="">{t('All statuses', 'كل الحالات')}</option>
-              {COD_PAGE_FILTER_OPTIONS.map((opt) => (
-                <option key={opt.value} value={opt.value}>
-                  {statusOptionLabel(opt.value)}
-                </option>
-              ))}
-            </Select>
-            <Select aria-label={t('Client', 'العميل')} value={draftFilters.companyId ?? ''} onChange={(e) => setDraft({ companyId: e.target.value })}>
-              <option value="">{t('All clients', 'كل العملاء')}</option>
-              {companies.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
-                </option>
-              ))}
-            </Select>
+            {statusFilter}
+            <ClientFilterSelect
+              label={t('Client', 'العميل')}
+              allLabel={t('All clients', 'كل العملاء')}
+              clients={companies}
+              value={draftFilters.companyId ?? ''}
+              onChange={(companyId) => setDraft({ companyId })}
+            />
           </>
         }
         moreLabel={t('More filters', 'فلاتر أخرى')}
         moreCount={moreCount}
         onMore={() => setMoreOpen(true)}
         chips={chips}
+        chipEditors={{
+          status: () => statusFilter,
+          client: (close) => (
+          <ClientFilterSelect
+            inTag
+            label={t('Client', 'العميل')}
+            allLabel={t('All clients', 'كل العملاء')}
+            clients={companies}
+            value={draftFilters.companyId ?? ''}
+            onChange={(id) => {
+              setDraft({ companyId: id });
+              close();
+            }}
+          />
+        ),
+          from: () => datesFilter,
+          to: () => datesFilter,
+          min: () => amountFilter,
+          max: () => amountFilter,
+        }}
         resetLabel={t('Reset filters', 'إعادة تعيين الفلاتر')}
         onResetAll={resetFilters}
         removeLabel={(l) => t(`Remove ${l} filter`, `إزالة فلتر ${l}`)}
@@ -581,18 +625,8 @@ export function OmsCodPage() {
           </Button>
         }
       >
-        <Field label={t('Created from', 'من تاريخ')} htmlFor="cod-filter-from">
-          <Input id="cod-filter-from" type="date" value={draftFilters.createdFrom ?? ''} onChange={(e) => setDraft({ createdFrom: e.target.value })} />
-        </Field>
-        <Field label={t('Created to', 'إلى تاريخ')} htmlFor="cod-filter-to">
-          <Input id="cod-filter-to" type="date" value={draftFilters.createdTo ?? ''} onChange={(e) => setDraft({ createdTo: e.target.value })} />
-        </Field>
-        <Field label={t('Amount from', 'المبلغ من')} htmlFor="cod-filter-min">
-          <Input id="cod-filter-min" type="number" min={0} value={draftFilters.amountMin ?? ''} onChange={(e) => setDraft({ amountMin: e.target.value })} />
-        </Field>
-        <Field label={t('Amount to', 'المبلغ إلى')} htmlFor="cod-filter-max">
-          <Input id="cod-filter-max" type="number" min={0} value={draftFilters.amountMax ?? ''} onChange={(e) => setDraft({ amountMax: e.target.value })} />
-        </Field>
+        {datesFilter}
+        {amountFilter}
       </Sheet>
 
       <ScanThenReview
@@ -653,7 +687,6 @@ export function OmsReturnsPage() {
     queryKey: QK.companies,
     queryFn: () => CompaniesApi.list(),
     staleTime: 10 * 60_000,
-    enabled: !!appliedFilters.companyId,
   });
   const [exporting, setExporting] = useState(false);
 
@@ -822,6 +855,27 @@ export function OmsReturnsPage() {
     chips.push({ key: 'to', label: t('Created to', 'إلى تاريخ'), value: appliedFilters.createdTo, onRemove: () => applyPatch({ createdTo: '' }) });
   const moreCount = (appliedFilters.createdFrom ? 1 : 0) + (appliedFilters.createdTo ? 1 : 0);
 
+  const datesFilter = (
+    <>
+      <Field label={t('Created from', 'من تاريخ')} htmlFor="ret-filter-from">
+        <Input id="ret-filter-from" type="date" value={draftFilters.createdFrom ?? ''} onChange={(e) => setDraft({ createdFrom: e.target.value })} />
+      </Field>
+      <Field label={t('Created to', 'إلى تاريخ')} htmlFor="ret-filter-to">
+        <Input id="ret-filter-to" type="date" value={draftFilters.createdTo ?? ''} onChange={(e) => setDraft({ createdTo: e.target.value })} />
+      </Field>
+    </>
+  );
+
+  const statusFilter = (
+    <Select aria-label={t('Status', 'الحالة')} value={draftFilters.status} onChange={(e) => handleSelectReturnStatus(e.target.value)}>
+      {statusOptions.map((opt) => (
+        <option key={opt.value || 'all'} value={opt.value}>
+          {opt.label}
+        </option>
+      ))}
+    </Select>
+  );
+
   return (
     <Page>
       <PageHead
@@ -877,18 +931,39 @@ export function OmsReturnsPage() {
           label: t('Search', 'بحث'),
         }}
         quick={
-          <Select aria-label={t('Status', 'الحالة')} value={draftFilters.status} onChange={(e) => handleSelectReturnStatus(e.target.value)}>
-            {statusOptions.map((opt) => (
-              <option key={opt.value || 'all'} value={opt.value}>
-                {opt.label}
-              </option>
-            ))}
-          </Select>
+          <>
+            {statusFilter}
+            <ClientFilterSelect
+              label={t('Client', 'العميل')}
+              allLabel={t('All clients', 'كل العملاء')}
+              clients={returnsCompaniesQuery.data}
+              value={draftFilters.companyId ?? ''}
+              onChange={(companyId) => setDraft({ companyId })}
+            />
+          </>
         }
         moreLabel={t('More filters', 'فلاتر أخرى')}
         moreCount={moreCount}
         onMore={() => setMoreOpen(true)}
         chips={chips}
+        chipEditors={{
+          status: () => statusFilter,
+          client: (close) => (
+          <ClientFilterSelect
+            inTag
+            label={t('Client', 'العميل')}
+            allLabel={t('All clients', 'كل العملاء')}
+            clients={returnsCompaniesQuery.data}
+            value={draftFilters.companyId ?? ''}
+            onChange={(id) => {
+              setDraft({ companyId: id });
+              close();
+            }}
+          />
+        ),
+          from: () => datesFilter,
+          to: () => datesFilter,
+        }}
         resetLabel={t('Reset filters', 'إعادة تعيين الفلاتر')}
         onResetAll={resetFilters}
         removeLabel={(l) => t(`Remove ${l} filter`, `إزالة فلتر ${l}`)}
@@ -996,12 +1071,7 @@ export function OmsReturnsPage() {
           </Button>
         }
       >
-        <Field label={t('Created from', 'من تاريخ')} htmlFor="ret-filter-from">
-          <Input id="ret-filter-from" type="date" value={draftFilters.createdFrom ?? ''} onChange={(e) => setDraft({ createdFrom: e.target.value })} />
-        </Field>
-        <Field label={t('Created to', 'إلى تاريخ')} htmlFor="ret-filter-to">
-          <Input id="ret-filter-to" type="date" value={draftFilters.createdTo ?? ''} onChange={(e) => setDraft({ createdTo: e.target.value })} />
-        </Field>
+        {datesFilter}
       </Sheet>
 
       <ConfirmReturnByScanModal

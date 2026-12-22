@@ -40,13 +40,13 @@ import {
   CHUNK_SIZE_STANDARD,
   useChunkedServerPagination,
 } from '../hooks/useChunkedServerPagination';
-import { companyFilterComboboxOptions } from '../lib/company-filter-options';
 import { invalidateWorkflowTasksInventory } from '../lib/invalidate-wms-queries';
 import {
   quickDirectedReasonFromReference,
   quickDirectedReasonLabel,
 } from '../lib/quick-directed-outbound';
 import { useWmsTranslation } from '../lib/ui-i18n';
+import { ClientFilterSelect } from '../components/ClientFilterSelect';
 
 type QuickOutListDraft = {
   orderSearch: string;
@@ -114,11 +114,6 @@ export function QuickDirectedOutboundPage() {
     queryFn: () => CompaniesApi.list(),
     staleTime: 10 * 60_000,
   });
-
-  const clientFilterOptions = useMemo(
-    () => companyFilterComboboxOptions(companies.data, t(['All clients', 'كل العملاء'])),
-    [companies.data, isArabic],
-  );
 
   const statusFilterOptions = useMemo(
     () => [
@@ -241,6 +236,27 @@ export function QuickDirectedOutboundPage() {
     setMoreOpen(false);
   };
 
+  const datesFilter = (
+    <div className="ed-grid-2">
+      <Field label={t(['Created from', 'تاريخ الإنشاء من'])} htmlFor="quick-out-from">
+        <Input
+          id="quick-out-from"
+          type="date"
+          value={draftFilters.createdFrom}
+          onChange={(event) => setDraft({ createdFrom: event.target.value })}
+        />
+      </Field>
+      <Field label={t(['Created to', 'تاريخ الإنشاء إلى'])} htmlFor="quick-out-to">
+        <Input
+          id="quick-out-to"
+          type="date"
+          value={draftFilters.createdTo}
+          onChange={(event) => setDraft({ createdTo: event.target.value })}
+        />
+      </Field>
+    </div>
+  );
+
   return (
     <Page>
       <PageHead
@@ -282,17 +298,13 @@ export function QuickDirectedOutboundPage() {
         }}
         quick={
           <>
-            <Select
-              aria-label={t(['Client', 'العميل'])}
+            <ClientFilterSelect
+              label={t(['Client', 'العميل'])}
+              allLabel={t(['All clients', 'كل العملاء'])}
+              clients={companies.data}
               value={draftFilters.companyId}
-              onChange={(e) => setDraft({ companyId: e.target.value })}
-            >
-              {clientFilterOptions.map((o) => (
-                <option key={o.value} value={o.value}>
-                  {o.label}
-                </option>
-              ))}
-            </Select>
+              onChange={(companyId) => setDraft({ companyId })}
+            />
             <Select
               aria-label={t(['Status', 'الحالة'])}
               name="quickOutboundStatusFilter"
@@ -311,6 +323,22 @@ export function QuickDirectedOutboundPage() {
         moreCount={moreCount || undefined}
         onMore={() => setMoreOpen(true)}
         chips={filterChips}
+        chipEditors={{
+          client: (close) => (
+          <ClientFilterSelect
+            inTag
+            label={t(['Client', 'العميل'])}
+            allLabel={t(['All clients', 'كل العملاء'])}
+            clients={companies.data}
+            value={draftFilters.companyId}
+            onChange={(id) => {
+              setDraft({ companyId: id });
+              close();
+            }}
+          />
+        ),
+          dates: () => datesFilter,
+        }}
         resetLabel={t(['Reset all', 'إعادة تعيين الكل'])}
         onResetAll={resetAllFilters}
         resultCount={
@@ -365,24 +393,7 @@ export function QuickDirectedOutboundPage() {
           </>
         }
       >
-        <div className="ed-grid-2">
-          <Field label={t(['Created from', 'تاريخ الإنشاء من'])} htmlFor="quick-out-from">
-            <Input
-              id="quick-out-from"
-              type="date"
-              value={draftFilters.createdFrom}
-              onChange={(event) => setDraft({ createdFrom: event.target.value })}
-            />
-          </Field>
-          <Field label={t(['Created to', 'تاريخ الإنشاء إلى'])} htmlFor="quick-out-to">
-            <Input
-              id="quick-out-to"
-              type="date"
-              value={draftFilters.createdTo}
-              onChange={(event) => setDraft({ createdTo: event.target.value })}
-            />
-          </Field>
-        </div>
+        {datesFilter}
       </Sheet>
 
       <CreateQuickDirectedOutboundModal

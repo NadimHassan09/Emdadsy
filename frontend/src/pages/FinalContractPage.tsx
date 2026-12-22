@@ -19,6 +19,7 @@ import {
 } from '../hooks/useChunkedServerPagination';
 import { useWmsTranslation } from '../lib/ui-i18n';
 import { useDebounced } from '../lib/useDebounced';
+import { ClientFilterSelect } from '../components/ClientFilterSelect';
 
 type FinalContractFilters = {
   search: string;
@@ -234,6 +235,17 @@ export function FinalContractPage() {
     }));
   const moreCount = [appliedFilters.issueFrom, appliedFilters.issueTo].filter((v) => String(v).trim()).length;
 
+  const datesFilter = (
+    <>
+      <Field label={t(['Issue from', 'تاريخ الإصدار من'])} htmlFor="final-filter-from">
+        <Input id="final-filter-from" type="date" value={draftFilters.issueFrom} onChange={(e) => applyPatch({ issueFrom: e.target.value })} />
+      </Field>
+      <Field label={t(['Issue to', 'تاريخ الإصدار إلى'])} htmlFor="final-filter-to">
+        <Input id="final-filter-to" type="date" value={draftFilters.issueTo} onChange={(e) => applyPatch({ issueTo: e.target.value })} />
+      </Field>
+    </>
+  );
+
   return (
     <AdminListPageShell
       icon="fa-file-signature"
@@ -271,14 +283,13 @@ export function FinalContractPage() {
         }}
         quick={
           <>
-            <Select aria-label={t(['Client', 'العميل'])} value={draftFilters.companyId} onChange={(e) => applyPatch({ companyId: e.target.value })}>
-              <option value="">{t(['All clients', 'كل العملاء'])}</option>
-              {clientRows.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
-                </option>
-              ))}
-            </Select>
+            <ClientFilterSelect
+              label={t(['Client', 'العميل'])}
+              allLabel={t(['All clients', 'كل العملاء'])}
+              clients={clientRows}
+              value={draftFilters.companyId}
+              onChange={(companyId) => applyPatch({ companyId })}
+            />
             <Select aria-label={t(['Generation', 'حالة الإنشاء'])} value={draftFilters.generationStatus} onChange={(e) => applyPatch({ generationStatus: e.target.value })}>
               <option value="">{t(['All statuses', 'كل الحالات'])}</option>
               {generationOptions.map((o) => (
@@ -293,6 +304,23 @@ export function FinalContractPage() {
         moreCount={moreCount}
         onMore={() => setMoreOpen(true)}
         chips={chips}
+        chipEditors={{
+          companyId: (close) => (
+          <ClientFilterSelect
+            inTag
+            label={t(['Client', 'العميل'])}
+            allLabel={t(['All clients', 'كل العملاء'])}
+            clients={clientRows}
+            value={draftFilters.companyId}
+            onChange={(id) => {
+              applyPatch({ companyId: id });
+              close();
+            }}
+          />
+        ),
+          issueFrom: () => datesFilter,
+          issueTo: () => datesFilter,
+        }}
         resetLabel={t(['Reset filters', 'إعادة تعيين الفلاتر'])}
         onResetAll={resetFilters}
         removeLabel={(l) => (isArabic ? `إزالة فلتر ${l}` : `Remove ${l} filter`)}
@@ -309,12 +337,7 @@ export function FinalContractPage() {
           </DsButton>
         }
       >
-        <Field label={t(['Issue from', 'تاريخ الإصدار من'])} htmlFor="final-filter-from">
-          <Input id="final-filter-from" type="date" value={draftFilters.issueFrom} onChange={(e) => applyPatch({ issueFrom: e.target.value })} />
-        </Field>
-        <Field label={t(['Issue to', 'تاريخ الإصدار إلى'])} htmlFor="final-filter-to">
-          <Input id="final-filter-to" type="date" value={draftFilters.issueTo} onChange={(e) => applyPatch({ issueTo: e.target.value })} />
-        </Field>
+        {datesFilter}
       </Sheet>
 
       <DataTable

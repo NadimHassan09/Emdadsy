@@ -828,7 +828,7 @@ export type OmsOrdersNavCounts = {
   };
 };
 
-export type OmsOrderDateMode = 'created' | 'closed';
+export type OmsOrderDateMode = 'created' | 'closed' | 'shipped';
 
 export type OmsOrderStatusSummary = {
   dateMode?: OmsOrderDateMode;

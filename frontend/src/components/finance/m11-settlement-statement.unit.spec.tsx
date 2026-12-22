@@ -131,8 +131,9 @@ describe('FIN-0121 FIN-0123 FIN-0128 FIN-0218 pages and links', () => {
 
   it('FIN-0121 the dashboard cards drill down to filtered lists that read ?status=', () => {
     expect(src('pages/finance/FinanceDashboardPage.tsx')).toContain('/oms/cod?status=available');
-    expect(src('pages/finance/SettlementsPage.tsx')).toContain("search.get('status')");
-    expect(src('pages/OmsCodReturnsPages.tsx')).toContain("searchParams.get('status')");
+    // P-005: read once per new link, so coming back keeps the filters chosen on the page.
+    for (const page of ['pages/finance/SettlementsPage.tsx', 'pages/OmsCodReturnsPages.tsx'])
+      expect(src(page)).toMatch(/useFiltersFromAddress\(\(params\) => \{\s*const \w+ = params\.get\('status'\)/);
   });
 
   it('FIN-0123 FIN-0218 the list shows totals and the detail page exports and prints', () => {
