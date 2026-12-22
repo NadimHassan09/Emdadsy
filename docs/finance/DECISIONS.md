@@ -2048,7 +2048,7 @@ Rules:
 - Approved by / date: owner, 2026-12-22.
 
 ## D-158 The settlement client copy and the COD report are A4 PDFs made by the server (P-007, client 2026-12-19)
-- Status: proposed
+- Status: approved
 - Date proposed: 2026-12-22
 - Context: P-007. The client copy was the screen printed by the browser: half of the sheet stayed empty, order numbers
   broke over four lines and every order appeared twice (once under COD, once in the fees table). The COD report said
@@ -2079,4 +2079,4 @@ Rules:
   The dates of the COD report and of the period stay in UTC, like the Excel export; the order dates of the client copy
   are days in Syria (UTC+3).
 - Tests: `p007-settlement-client-pdf`, `p007-settlement-pdf-layout`, `p007-settlement-pdf-default`, `p007-pdf-layout`, `p007-cod-report`, `p007-pdf-document`, `cod-export.util`.
-- Requested by / date: owner, 2026-12-22. The design was sent to him as samples; his client's answer is open.
+- Approved by / date: owner, 2026-12-22, after the client saw the samples and his feedback was built in (points 2, 5 and 6).
