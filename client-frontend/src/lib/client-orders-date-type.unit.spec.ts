@@ -48,3 +48,8 @@ describe('Client orders — date type filter', () => {
     expect(page()).toContain("'Closed from': 'تاريخ الإغلاق من'");
   });
 });
+
+it('the date types are listed in the order they happen: created, shipped, closed (client 2026-12-22)', () => {
+  const types = [...page().matchAll(/<option value="(created|shipped|closed)">/g)].map((m) => m[1]);
+  expect(types).toEqual(['created', 'shipped', 'closed']);
+});
