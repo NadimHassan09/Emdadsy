@@ -1205,6 +1205,8 @@ model User {
   googleSub      String?    @unique @map("google_sub")
   googleEmail    String?    @map("google_email")
   googleLinkedAt DateTime?  @map("google_linked_at") @db.Timestamptz(6)
+  /// The last "What's new" note this account closed (frontend/src/data/whats-new.ts).
+  whatsNewSeen   String?    @map("whats_new_seen")
   tokenVersion   Int        @default(0) @map("token_version")
   lastLoginAt    DateTime?  @map("last_login_at") @db.Timestamptz(6)
   lastActivityAt DateTime?  @map("last_activity_at") @db.Timestamptz(6)

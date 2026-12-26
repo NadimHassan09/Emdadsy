@@ -4,6 +4,10 @@
 
 ## What changed
 
+## What's new
+
+<!-- Will Emdad's owner notice this change? Then update frontend/src/data/whats-new.ts (new id, Arabic and English). Otherwise: "nothing to announce". -->
+
 ## Test list (every case, edge cases included)
 
 <!-- One line per case: input / role / language / limit -> expected result. -->

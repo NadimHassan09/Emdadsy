@@ -29,6 +29,7 @@ import { LoginDto } from './dto/login.dto';
 import { RequestPasswordResetDto } from './dto/request-password-reset.dto';
 import { ResetPasswordDto } from './dto/reset-password.dto';
 import { UpdateProfileDto } from './dto/update-profile.dto';
+import { WhatsNewSeenDto } from './dto/whats-new-seen.dto';
 import { GoogleOAuthService } from './google-oauth.service';
 
 class LogoutDto {
@@ -172,6 +173,12 @@ export class AuthController {
   @Patch('profile')
   updateProfile(@CurrentUser() user: AuthPrincipal, @Body() dto: UpdateProfileDto) {
     return this.auth.updateProfile(user, dto);
+  }
+
+  @Post('whats-new-seen')
+  @HttpCode(204)
+  markWhatsNewSeen(@CurrentUser() user: AuthPrincipal, @Body() dto: WhatsNewSeenDto) {
+    return this.auth.markWhatsNewSeen(user, dto.id);
   }
 
   @Post('change-password')
