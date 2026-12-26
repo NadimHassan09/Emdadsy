@@ -30,6 +30,8 @@ export type MeResponse = {
   googleLinked?: boolean;
   googleEmail?: string | null;
   googleLinkedAt?: string | null;
+  /** The last "What's new" note this account closed. */
+  whatsNewSeen?: string | null;
 };
 
 export const AuthApi = {
@@ -51,6 +53,10 @@ export const AuthApi = {
 
   async logout(options?: { soft?: boolean }): Promise<void> {
     await api.post('/auth/logout', options?.soft ? { soft: true } : {});
+  },
+
+  async markWhatsNewSeen(id: string): Promise<void> {
+    await api.post('/auth/whats-new-seen', { id });
   },
 
   async me(): Promise<MeResponse> {

@@ -406,6 +406,7 @@ export class AuthService {
           googleSub: true,
           googleEmail: true,
           googleLinkedAt: true,
+          whatsNewSeen: true,
         },
       }),
       this.prisma.worker.findUnique({
@@ -425,7 +426,13 @@ export class AuthService {
       googleLinked: Boolean(dbUser?.googleSub),
       googleEmail: dbUser?.googleEmail ?? null,
       googleLinkedAt: dbUser?.googleLinkedAt?.toISOString() ?? null,
+      whatsNewSeen: dbUser?.whatsNewSeen ?? null,
     };
+  }
+
+  /** The account closed this "What's new" note, so it is not shown to it again on any device. */
+  async markWhatsNewSeen(user: AuthPrincipal, noteId: string): Promise<void> {
+    await this.prisma.user.update({ where: { id: user.id }, data: { whatsNewSeen: noteId }, select: { id: true } });
   }
 
   async uploadAvatar(user: AuthPrincipal, file: Express.Multer.File) {

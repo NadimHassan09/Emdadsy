@@ -25,6 +25,7 @@ import { adminMediaSrc } from "../lib/admin-media";
 
 import { WorkflowUxProvider } from "../workflow/WorkflowUxContext";
 import { AssistantWidget } from './assistant/AssistantWidget';
+import { WhatsNewModal } from './WhatsNewModal';
 import { canUseAssistant, openAssistant } from '../lib/assistant-widget';
 import { SectionSubNavCard } from "./SectionSubNavCard";
 import {
@@ -600,6 +601,7 @@ export function Layout() {
   );
 
   return (
+    <>
     <div id="admin-root" key={language}>
       <AppShell.SkipNav />
       <Shell
@@ -719,6 +721,9 @@ export function Layout() {
 
       <AssistantWidget isArabic={isArabic} />
     </div>
+    {/* Outside the frame above, which is rebuilt on a language change. */}
+    <WhatsNewModal user={user} isArabic={isArabic} />
+    </>
   );
 }
 

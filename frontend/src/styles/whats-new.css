@@ -1,0 +1,102 @@
+/*
+ * The picture in the "What's new" window: a piece of the real printed label on Emdad green. The label is
+ * paper, so it stays white in the dark theme. It moves once and rests on the new state; without motion the
+ * new state is simply there.
+ */
+.wn-stage {
+  height: 188px;
+  margin: -1.25rem -1.25rem 1.25rem;
+  overflow: hidden;
+  background: #08452c;
+}
+.wn-label {
+  width: min(300px, calc(100% - 48px));
+  height: 180px;
+  margin: 24px auto 0;
+  padding: 12px;
+  background: #fff;
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.28);
+  color: #14532d;
+  text-align: center;
+}
+.wn-label b {
+  display: block;
+  padding: 3px 8px;
+  background: #14532d;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 16px;
+  white-space: nowrap;
+}
+.wn-to,
+.wn-pay {
+  overflow: hidden;
+  border: 1px solid #14532d;
+  border-radius: 4px;
+  background: #f0fdf4;
+}
+.wn-to {
+  margin-bottom: 8px;
+  text-align: start;
+}
+.wn-to span,
+.wn-to small {
+  display: block;
+  padding: 0 8px;
+}
+.wn-to span {
+  padding-top: 3px;
+  font-weight: 700;
+  font-size: 13px;
+  line-height: 18px;
+}
+.wn-to small {
+  padding-bottom: 4px;
+  font-size: 11px;
+  line-height: 16px;
+}
+.wn-pay {
+  display: flex;
+}
+.wn-pay > div {
+  position: relative;
+  min-width: 0;
+  overflow: hidden;
+}
+.wn-pay span {
+  display: block;
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 40px;
+  white-space: nowrap;
+}
+.wn-cod {
+  flex: 0 1 0;
+  animation: wn-fold 560ms cubic-bezier(0.4, 0, 0.2, 1) 1000ms backwards;
+}
+.wn-method {
+  flex: 1 1 0;
+}
+.wn-pay .wn-old {
+  position: absolute;
+  inset-inline: 0;
+  bottom: 0;
+  opacity: 0;
+  animation: wn-out 160ms ease-out 1000ms backwards;
+}
+.wn-pay .wn-new {
+  animation: wn-in 260ms ease-out 1360ms backwards;
+}
+@keyframes wn-fold {
+  from { flex-grow: 1.5; }
+}
+@keyframes wn-out {
+  from { opacity: 1; }
+}
+@keyframes wn-in {
+  from { opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .wn-label * { animation: none !important; }
+}
