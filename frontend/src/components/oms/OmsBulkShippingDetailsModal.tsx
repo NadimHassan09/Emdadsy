@@ -794,7 +794,7 @@ export function OmsBulkShippingDetailsModal({
       customerName: order.recipientName ?? target.customerName,
       customerPhone: order.recipientPhone ?? target.customerPhone,
       city: order.city ?? target.city,
-      total: order.total ? `${order.total} ${order.currency ?? ''}`.trim() : target.total,
+      total: order.total ? `${order.total} ${order.currency ?? ''}`.trim() : '—',
       outboundOrder: undefined,
       quotesLoading: Boolean(target.outboundOrderId),
       ratesRequested: false,

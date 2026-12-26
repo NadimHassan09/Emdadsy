@@ -4,6 +4,7 @@ import { OutboundOrderStatus, OmsCodStatus, OmsAllocationStatus, Prisma, Reserva
 import { AuthPrincipal } from '../../common/auth/current-user.types';
 import { readCompanyIdCatalogFilter } from '../../common/auth/company-read-scope';
 import { CompanyAccessService } from '../../common/company-access/company-access.service';
+import { shownOrderAmount } from '../../common/finance/order-payment';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import type { RunReportQueryDto } from './dto/run-report-query.dto';
 import type { ReportRowDto } from './reports.service';
@@ -181,15 +182,16 @@ export class OmsReportsRunner {
         0,
       );
       const subtotal = o.subtotal ? Number(o.subtotal) : lineTotal;
+      const products = String(shownOrderAmount(o.paymentMethod, subtotal) ?? '');
       const shipping = o.shippingFee ? Number(o.shippingFee) : 0;
       return {
         id: o.id,
         orderNumber: o.orderNumber,
         client: o.company?.name ?? '',
-        subtotal: dec(o.subtotal) || String(subtotal),
+        subtotal: products,
         shippingFee: dec(o.shippingFee) || String(shipping),
         // D-147: COD/products and the shipping fee are never added together; the total is the products.
-        total: String(subtotal),
+        total: products,
         currency: o.currency ?? '',
         paymentMethod: o.paymentMethod ?? '',
         deliveredAt: fmtDateTime(o.deliveredAt ?? o.shippedAt),
@@ -221,7 +223,7 @@ export class OmsReportsRunner {
       client: o.company?.name ?? '',
       recipient: o.recipientName ?? '',
       returnedAt: fmtDateTime(o.returnedAt),
-      codAmount: dec(o.codAmount),
+      codAmount: o.paymentMethod === 'PREPAID' ? '' : dec(o.codAmount),
       paymentMethod: o.paymentMethod ?? '',
     }));
 

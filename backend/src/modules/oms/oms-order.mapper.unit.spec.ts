@@ -544,3 +544,24 @@ describe('Owner 2026-12-12 list money columns', () => {
     expect(list.carrierCostUsd).toBeNull();
   });
 });
+
+describe('D-159 the amount of a prepaid order', () => {
+  const view = (paymentMethod: string, unitPrice: number | null) => {
+    const price = unitPrice == null ? null : new Prisma.Decimal(unitPrice);
+    return serializeOmsOrder({
+      id: 'o1', orderNumber: 'OMS-1', status: 'waiting_for_confirmation', paymentMethod, currency: 'USD',
+      subtotal: new Prisma.Decimal(unitPrice ?? 0), shippingFee: new Prisma.Decimal(3), codAmount: null,
+      createdAt: new Date(), requiredShipDate: new Date(), updatedAt: new Date(),
+      lines: [{ id: 'l1', productId: 'p1', requestedQuantity: new Prisma.Decimal(1), unitPrice: price, lineTotal: price, lineNumber: 1 }],
+    } as never) as unknown as { subtotal: string | null; total: string | null; codAmount: string | null };
+  };
+
+  it('without prices the subtotal, total and COD are empty, not 0', () => {
+    expect(view('PREPAID', null)).toMatchObject({ subtotal: null, total: null, codAmount: null });
+    expect(view('PREPAID', 0)).toMatchObject({ subtotal: null, total: null, codAmount: null });
+  });
+
+  it('with prices the products total is kept, and there is still no COD', () => {
+    expect(view('PREPAID', 12)).toMatchObject({ subtotal: '12', total: '12', codAmount: null });
+  });
+});

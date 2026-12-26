@@ -63,3 +63,23 @@ describe('OmsReportsRunner.codReport', () => {
     );
   });
 });
+
+describe('OmsReportsRunner returns report (D-159)', () => {
+  it('a returned prepaid order has an empty COD, a returned COD order keeps its amount', async () => {
+    const row = (id: string, paymentMethod: string, codAmount: string | null) => ({
+      id,
+      orderNumber: id,
+      company: { name: 'Acme' },
+      recipientName: 'Ali',
+      returnedAt: new Date('2026-12-01'),
+      codAmount: codAmount == null ? null : { toString: () => codAmount },
+      paymentMethod,
+    });
+    const runner = buildRunner({
+      outboundOrder: { findMany: jest.fn().mockResolvedValue([row('OUT-1', 'PREPAID', null), row('OUT-2', 'COD', '50')]) },
+      $queryRaw: jest.fn().mockResolvedValue([]),
+    });
+    const page = await runner.run(adminUser, 'returns-report', { companyId, limit: 25, offset: 0 });
+    expect(page.items.map((r) => r.codAmount)).toEqual(['', '50']);
+  });
+});

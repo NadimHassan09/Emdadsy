@@ -6,6 +6,7 @@ import type { OmsOrderDetail } from '../api/oms';
 import {
   nextSettlementDifference,
   omsFormProblem,
+  omsLinesInput,
   omsOrderEdit,
   omsValuesFromOrder,
   shownCod,
@@ -102,5 +103,52 @@ describe('(D-151) OMS order edit', () => {
     expect(nextSettlementDifference(v, { ...v, paymentMethod: 'PREPAID' }, money('settled'))).toBe(-29);
     expect(nextSettlementDifference(v, next, money('draft'))).toBeNull();
     expect(nextSettlementDifference(v, { ...v, notes: 'x' }, money('settled'))).toBeNull();
+  });
+});
+
+describe('(D-159) a prepaid order has no amount', () => {
+  const noPrices = (v: OmsOrderFormValues) => v.lines.map((l) => ({ ...l, unitPrice: '' }));
+
+  it('a prepaid order is saved without any price; COD and credit still need one', () => {
+    const v = order();
+    expect(omsFormProblem({ ...v, paymentMethod: 'PREPAID', lines: noPrices(v) }, v)).toBeNull();
+    for (const paymentMethod of ['COD', 'CREDIT'] as const) {
+      expect(omsFormProblem({ ...v, paymentMethod, lines: noPrices(v) }, v)).toMatch(/price/);
+    }
+  });
+
+  it('a wrong price is refused on a prepaid order too', () => {
+    const v = order();
+    expect(omsFormProblem({ ...v, paymentMethod: 'PREPAID', lines: line(v, 'p1', { unitPrice: '-1' }) }, v)).toMatch(/price/);
+  });
+
+  it('a prepaid order without prices needs them when it becomes COD, unless the COD amount is typed', () => {
+    const before = order({ paymentMethod: 'PREPAID', codAmount: null, lines: [
+      { id: 'l1', productId: 'p1', requestedQuantity: '2', unitPrice: null, discountAmount: null },
+    ] } as never);
+    expect(omsFormProblem({ ...before, notes: 'x' }, before)).toBeNull();
+    expect(omsFormProblem({ ...before, paymentMethod: 'COD' }, before)).toMatch(/price/);
+    expect(omsFormProblem({ ...before, paymentMethod: 'COD', codFollows: false, codAmount: '12' }, before)).toBeNull();
+    expect(omsFormProblem({ ...before, paymentMethod: 'COD', codFollows: false, codAmount: '0' }, before)).toMatch(/price/);
+  });
+
+  it('a price cleared on a prepaid order is sent as null, so the old price does not come back', () => {
+    const v = order({ paymentMethod: 'PREPAID', codAmount: null });
+    expect(edit(v, { lines: line(v, 'p1', { unitPrice: '' }) }).input.lines).toEqual([
+      { productId: 'p1', requestedQuantity: 2, unitPrice: null },
+      { productId: 'p2', requestedQuantity: 1, unitPrice: 9 },
+    ]);
+  });
+
+  it('an empty price is sent as no price, never as 0', () => {
+    const lines = [
+      { key: 'a', productId: 'p1', requestedQuantity: '2', unitPrice: '' },
+      { key: 'b', productId: 'p2', requestedQuantity: '1', unitPrice: '9' },
+      { key: 'c', productId: '', requestedQuantity: '', unitPrice: '' },
+    ];
+    expect(omsLinesInput(lines)).toEqual([
+      { productId: 'p1', requestedQuantity: 2 },
+      { productId: 'p2', requestedQuantity: 1, unitPrice: 9 },
+    ]);
   });
 });

@@ -87,6 +87,13 @@ describe('OmsWaybillService', () => {
     expect(html).toContain('&lt;script&gt;alert(2)&lt;/script&gt;');
   });
 
+  it('D-159 the waybill data of a prepaid order has an empty COD, never 0', async () => {
+    prisma.omsOrder.findFirst.mockResolvedValue({ ...order, paymentMethod: 'PREPAID', codAmount: null, subtotal: 0 });
+    prisma.carrierShipment.findFirst.mockResolvedValue(null);
+    const data = await service.getWaybillData('oms-1', user);
+    expect(data.financials.codAmount).toBeNull();
+  });
+
   it('11. waybill reflects a carrier change immediately on a new request', async () => {
     prisma.carrierShipment.findFirst.mockResolvedValueOnce({
       status: 'created',

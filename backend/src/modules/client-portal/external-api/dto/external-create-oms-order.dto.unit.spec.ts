@@ -64,6 +64,15 @@ describe('ExternalCreateOmsOrderDto', () => {
     );
   });
 
+  it('D-159 a line without unitPrice passes the shape check (the service refuses it unless Prepaid)', async () => {
+    const dto = plainToInstance(ExternalCreateOmsOrderDto, {
+      ...validPayload,
+      paymentMethod: 'Prepaid',
+      lines: [{ sku: 'SKU-100', quantity: 1 }],
+    });
+    expect(await validate(dto)).toEqual([]);
+  });
+
   it('rejects externalOrderId with Arabic or symbols', async () => {
     const dto = plainToInstance(ExternalCreateOmsOrderDto, {
       ...validPayload,

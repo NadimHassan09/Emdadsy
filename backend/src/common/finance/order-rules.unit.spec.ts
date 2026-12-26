@@ -6,6 +6,7 @@ import {
   ORDER_AMOUNT_REQUIRED_MESSAGE,
   PAYMENT_METHOD_REQUIRED_MESSAGE,
   assertOrderPayment,
+  effectivePaymentMethod,
   orderPaymentProblem,
 } from './order-payment';
 
@@ -21,10 +22,19 @@ describe('FIN-0013 order payment rule', () => {
     expect(orderPaymentProblem('COD', '-5')).toBe(COD_AMOUNT_REQUIRED_MESSAGE);
     expect(orderPaymentProblem('COD', '0.01')).toBeNull();
   });
-  it('FIN-0013 a prepaid or credit order needs an amount above 0 too', () => {
-    expect(orderPaymentProblem('PREPAID', null)).toBe(ORDER_AMOUNT_REQUIRED_MESSAGE);
+  it('D-159 a prepaid order needs no amount at all: empty, 0 and a price are all accepted', () => {
+    for (const amount of [undefined, null, '', 0, '0.5']) expect(orderPaymentProblem('PREPAID', amount)).toBeNull();
+  });
+  it('D-159 the payment method is the OMS order\'s; its warehouse copy counts only without one', () => {
+    expect(effectivePaymentMethod({ paymentMethod: 'COD' }, { paymentMethod: 'PREPAID' })).toBe('COD');
+    expect(effectivePaymentMethod({ paymentMethod: 'PREPAID' }, { paymentMethod: 'COD' })).toBe('PREPAID');
+    expect(effectivePaymentMethod(null, { paymentMethod: 'COD' })).toBe('COD');
+    expect(effectivePaymentMethod({ paymentMethod: null }, { paymentMethod: null })).toBeNull();
+  });
+  it('FIN-0013 a credit order still needs an amount above 0', () => {
+    expect(orderPaymentProblem('CREDIT', null)).toBe(ORDER_AMOUNT_REQUIRED_MESSAGE);
     expect(orderPaymentProblem('CREDIT', 0)).toBe(ORDER_AMOUNT_REQUIRED_MESSAGE);
-    expect(orderPaymentProblem('PREPAID', '0.5')).toBeNull();
+    expect(orderPaymentProblem('CREDIT', '0.5')).toBeNull();
   });
 });
 

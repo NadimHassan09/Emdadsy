@@ -309,8 +309,9 @@ export function canonicalApiDocs(scope: ApiCredentialScope): CanonicalApiDocs {
       },
       {
         name: 'lines[].sku / quantity / unitPrice',
-        required: 'Yes',
-        description: 'SKU lines; unitPrice whole number ≥ 0; currency always USD.',
+        required: 'Yes (unitPrice is optional for Prepaid)',
+        description:
+          'SKU lines; unitPrice whole number ≥ 0; currency always USD. A Prepaid order has no amount to collect: leave unitPrice out.',
       },
       {
         name: 'Refusals (HTTP 400)',

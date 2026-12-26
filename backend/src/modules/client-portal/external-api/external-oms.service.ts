@@ -135,7 +135,9 @@ export class ExternalOmsService {
         );
       }
       seenSkus.add(skuKey);
-      if (line.unitPrice == null || !Number.isInteger(line.unitPrice) || line.unitPrice < 0) {
+      // D-159: a prepaid order has no amount, so its price may be left out.
+      const price = line.unitPrice;
+      if (price == null ? dto.paymentMethod !== 'PREPAID' : !Number.isInteger(price) || price < 0) {
         problems.missing(
           'unitPrice',
           `Unit price is required and must be a whole number ≥ 0 (line ${index + 1}, SKU "${line.sku}").`,
@@ -193,7 +195,7 @@ export class ExternalOmsService {
         lines: dto.lines.map((l) => ({
           productId: products!.get(l.sku.trim().toUpperCase())!,
           requestedQuantity: l.quantity,
-          unitPrice: l.unitPrice,
+          unitPrice: l.unitPrice ?? undefined,
         })),
       });
       // Creation initial status aligns with Manual and Import: waiting_for_confirmation.

@@ -18,6 +18,7 @@ import { labelForStoredRow, returnStepLabel } from '../shipping/movement-labels'
 import { cancelKeepsItsLabel } from '../shipping/carrier-event-classification';
 import { waybillEligibilityForOrder } from './oms-label-ready';
 import { effectiveCarrierCost, shippingMargin } from '../../common/finance/carrier-cost';
+import { shownOrderAmount } from '../../common/finance/order-payment';
 import { unmeasuredSkus } from '../../common/finance/product-measurements';
 
 /** Before admin approval: where an order with unmeasured products waits (owner 2026-12-13). */
@@ -159,11 +160,8 @@ function linesSum(order: OmsOrderWithRelations): number {
  * never added: COD and the shipping fee are different amounts and are shown apart.
  */
 function computeSubtotal(order: OmsOrderWithRelations): string | null {
-  if ((order.lines?.length ?? 0) > 0) {
-    return String(linesSum(order));
-  }
-  if (order.subtotal != null) return order.subtotal.toString();
-  return null;
+  const amount = (order.lines?.length ?? 0) > 0 ? String(linesSum(order)) : order.subtotal?.toString();
+  return shownOrderAmount(order.paymentMethod, amount);
 }
 
 function computeTotal(order: OmsOrderWithRelations): string | null {

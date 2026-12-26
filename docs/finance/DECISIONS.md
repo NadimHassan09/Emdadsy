@@ -561,7 +561,7 @@ Rules:
   for warehouse staff to measure; entering the values on the product edit form closes the row and
   the product can then be used on OMS and outbound orders. Once entered they can be changed but not
   removed. Every order needs an amount above 0 (a COD of 0 or below is never accepted, from the
-  client or from staff), whatever its payment method.
+  client or from staff), whatever its payment method. (Changed by D-159: a prepaid order needs no amount.)
 - Approved by / date: owner, 2026-12-03 (PR #29 review).
 
 ## D-028 Milestone 4 delegated decisions
@@ -2080,3 +2080,32 @@ Rules:
   are days in Syria (UTC+3).
 - Tests: `p007-settlement-client-pdf`, `p007-settlement-pdf-layout`, `p007-settlement-pdf-default`, `p007-pdf-layout`, `p007-cod-report`, `p007-pdf-document`, `cod-export.util`.
 - Approved by / date: owner, 2026-12-22, after the client saw the samples and his feedback was built in (points 2, 5 and 6).
+
+## D-159 A prepaid order has no COD and needs no amount (D-027, FIN-0013; client 2026-12-26)
+- Status: approved
+- Date proposed: 2026-12-26
+- Tree nodes: FIN-0013
+- Context: every order with a total of 0 was refused, whatever its payment method, so a trader who was already paid had to
+  invent a price to send a prepaid order. The label then printed "COD 0 USD". Next-phase requirements, group 1 (item 1.1).
+- Decision:
+  1. A prepaid order is accepted without any price, wherever an order is created, edited, imported or approved: admin,
+     client portal, admin CSV, client Excel and client API. Its COD is empty, never 0.
+  2. It gets no COD record, so it is not on the COD page and pays no COD fee. It is settled with its other fees only.
+  3. A price may still be given on a prepaid order; it is information and is never collected.
+  4. Without prices, screens, exports and the API show no order amount (empty, not 0). The database keeps subtotal 0.
+  5. The waybill reads "prepaid" in Arabic and has no COD cell. The shipping companies get a shipment with nothing to collect.
+     A shipping price request sends the order's COD only, never the products total of a prepaid order.
+  6. A prepaid order without prices that becomes COD needs its prices, or a COD amount above 0 typed by staff.
+  7. On an edit, a price sent as null (or 0) on a prepaid order removes the old price; a price that is not sent is kept.
+  8. The OMS order's payment method decides what is collected. An edit after approval updates the warehouse order too, so
+     the shipping company is told the new COD. Shipping details never write a COD on a prepaid order.
+  9. A delivered COD order that becomes prepaid leaves the COD page (its record stays for finance, corrected to 0), unless
+     that COD was already paid in a settlement.
+- Replaces the last sentence of D-027 for prepaid orders. COD and credit orders keep their required amount.
+- Not changed: D-142 and D-146 (staff may set the COD of a COD order to 0 for broken units; that is a COD of 0, not "no COD").
+- Outside the code: Sila's documentation refuses a shipment with nothing to collect unless "no collection" is enabled on the
+  account, or the buyer pays the shipping. Emdad has to ask Sila to confirm it.
+- Tests: `order-rules`, `oms-orders-validation-parity`, `m2-04-import`, `external-oms-refusals`, `waybill-cod-fee`,
+  `oms-order.mapper`, `d159-prepaid-no-collection`, `d159-prepaid-no-cod`, `d159-prepaid-order-lines`, `oms-order-edit`, and
+  `test:integration:d159` (creation to settlement on a database).
+- Approved by / date: owner, 2026-12-26 (requirements PDF and his confirmation in chat).

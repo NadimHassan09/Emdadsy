@@ -30,6 +30,7 @@ import { streetForCreate, streetForUpdate } from '../../../shared/lib/order-stre
 import { canClientEditOrder, clientEditKeepsStatus } from '../lib/client-order-edit';
 import { fetchProductAvailability } from '../services/clientInventoryService';
 import { addressAreaChanged } from '../lib/address-area';
+import { orderLinesFromDraft, type DraftOrderLine } from '../lib/order-lines';
 import {
   createClientOmsOrder,
   fetchClientOmsOrder,
@@ -41,9 +42,8 @@ import {
   type ClientProductRow,
 } from '../services/clientProductsService';
 
-type DraftLine = { productId: string; requestedQuantity: string; unitPrice: string };
 
-const emptyLine = (): DraftLine => ({ productId: '', requestedQuantity: '1', unitPrice: '' });
+const emptyLine = (): DraftOrderLine => ({ productId: '', requestedQuantity: '1', unitPrice: '' });
 
 function label(text: string, isArabic: boolean): string {
   if (!isArabic) return text;
@@ -90,6 +90,7 @@ function label(text: string, isArabic: boolean): string {
     'Pick product…': 'اختر المنتج…',
     Qty: 'الكمية',
     Price: 'السعر',
+    Optional: 'اختياري',
     Remove: 'إزالة',
     '+ Add line': '+ إضافة بند',
     Cancel: 'إلغاء',
@@ -146,7 +147,7 @@ export function CreateEcommerceOrderPage(): ReactElement {
   const [deliveryLng, setDeliveryLng] = useState('');
   const [paymentMethod, setPaymentMethod] = useState('');
   const [notes, setNotes] = useState('');
-  const [lines, setLines] = useState<DraftLine[]>([emptyLine()]);
+  const [lines, setLines] = useState<DraftOrderLine[]>([emptyLine()]);
   const [error, setError] = useState<string | null>(null);
 
   const products = useQuery({
@@ -290,28 +291,12 @@ export function CreateEcommerceOrderPage(): ReactElement {
     // Map pin is optional — hierarchy address is enough for OMS create.
     // Babel neighbourhood id is resolved later when a pin is present or at shipping time.
 
-    const payloadLines: CreateClientOmsOrderInput['lines'] = [];
-    for (const l of lines) {
-      if (!l.productId.trim()) {
-        setError(t('Product is required on every line.'));
-        return;
-      }
-      if (!l.requestedQuantity.trim()) {
-        setError(t('Qty is required on every line.'));
-        return;
-      }
-      const qty = Number(l.requestedQuantity);
-      const unitPrice = Number(l.unitPrice);
-      if (!(qty > 0) || !Number.isFinite(qty)) {
-        setError(t('Qty must be a positive number.'));
-        return;
-      }
-      if (Number.isNaN(unitPrice) || unitPrice < 0 || l.unitPrice.trim() === '') {
-        setError(t('Each product line needs a valid price.'));
-        return;
-      }
-      payloadLines.push({ productId: l.productId, requestedQuantity: qty, unitPrice });
+    const checked = orderLinesFromDraft(lines, paymentMethod, { edit: isEdit });
+    if (!checked.lines) {
+      setError(t(checked.error));
+      return;
     }
+    const payloadLines: CreateClientOmsOrderInput['lines'] = checked.lines;
     if (payloadLines.length === 0) {
       setError(t('Add at least one line with quantity and price.'));
       return;
@@ -618,7 +603,8 @@ export function CreateEcommerceOrderPage(): ReactElement {
                             ),
                           )
                         }
-                        required
+                        required={paymentMethod !== 'PREPAID'}
+                        placeholder={paymentMethod === 'PREPAID' ? t('Optional') : undefined}
                         disabled={fieldsDisabled}
                       />
                     </div>

@@ -68,7 +68,8 @@ export const OMS_TEMPLATE_COLUMNS = [
   },
   {
     key: 'unit_price', field: 'unit_price', section: 'PRODUCT', label: 'Unit Price (USD)', width: 19, kind: 'money', required: true,
-    what: 'Price of one item in US dollars. Decimals are fine.', example: '12.50', ar: 'سعر القطعة بالدولار.',
+    what: 'Price of one item in US dollars. Decimals are fine. Leave it empty for Prepaid.', example: '12.50',
+    ar: 'سعر القطعة بالدولار. اتركه فارغاً إذا كان الطلب مدفوعاً مسبقاً.',
   },
   {
     key: 'payment_method', field: 'payment_method', section: 'PAYMENT & SHIPPING', label: 'Payment Method', width: 20, kind: 'list', required: true,
