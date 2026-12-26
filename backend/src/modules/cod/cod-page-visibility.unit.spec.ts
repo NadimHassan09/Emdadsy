@@ -5,6 +5,11 @@ describe('D-140 COD page shows only COD of orders that are Delivered now', () =>
     expect(COD_PAGE_VISIBLE_WHERE).toEqual({
       omsOrder: { status: 'delivered' },
       status: { notIn: ['returned', 'invalidated'] },
+      // D-159: a prepaid order has no COD to show, unless it was already paid in a settlement.
+      OR: [
+        { status: { in: ['paid_out', 'settled'] } },
+        { omsOrder: { OR: [{ paymentMethod: null }, { paymentMethod: { not: 'PREPAID' } }] } },
+      ],
     });
   });
 

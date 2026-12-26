@@ -32,7 +32,8 @@ export type ClientOmsPaymentMethod = 'COD' | 'PREPAID' | 'CREDIT';
 export interface CreateClientOmsOrderLineInput {
   productId: string;
   requestedQuantity: number;
-  unitPrice?: number;
+  /** Null only on an edit of a prepaid order: the old price is removed (D-159). */
+  unitPrice?: number | null;
 }
 
 export interface CreateClientOmsOrderInput {

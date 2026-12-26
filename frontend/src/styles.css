@@ -1,5 +1,6 @@
 @import '../../shared/design-system-next/globals.css';
 @import './styles/arabic-font.css';
+@import './styles/whats-new.css';
 
 /*
  * One font stack for both languages: Inter for Latin text and digits, then the Arabic face for

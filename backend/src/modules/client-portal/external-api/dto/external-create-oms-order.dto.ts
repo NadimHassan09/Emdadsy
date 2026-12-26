@@ -55,10 +55,12 @@ export class ExternalOmsLineDto {
   @IsPositive({ message: 'Quantity must be a positive number.' })
   quantity!: number;
 
+  /** D-159: may be left out on a Prepaid order only; the service refuses it on COD and Credit. */
+  @IsOptional()
   @Type(() => Number)
   @IsInt({ message: 'Unit price must be a whole number (no decimals).' })
   @Min(0, { message: 'Unit price cannot be negative.' })
-  unitPrice!: number;
+  unitPrice?: number;
 }
 
 /**

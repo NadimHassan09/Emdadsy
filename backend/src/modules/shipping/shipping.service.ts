@@ -13,6 +13,7 @@ import {
   ShippingProviderConnectionStatus,
 } from '@prisma/client';
 
+import { effectivePaymentMethod } from '../../common/finance/order-payment';
 import { EncryptionService } from '../../common/crypto/encryption.service';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { RealtimeService } from '../realtime/realtime.service';
@@ -326,10 +327,12 @@ export class ShippingService implements OnModuleInit {
     const order = await this.prisma.outboundOrder.findUnique({
       where: { id: outboundOrderId },
       include: {
-        omsOrder: { select: { id: true, codAmount: true, currency: true } },
+        omsOrder: { select: { id: true, codAmount: true, currency: true, paymentMethod: true } },
       },
     });
     if (!order) throw new NotFoundException('Outbound order not found');
+    // D-159: a prepaid order has no COD, so there is nothing to convert.
+    if (effectivePaymentMethod(order.omsOrder, order) === 'PREPAID') return this.clearCodCollection(outboundOrderId);
     const originalAmount = Number(order.omsOrder?.codAmount ?? order.codAmount ?? 0);
     const originalCurrency = order.omsOrder?.currency?.trim() || order.currency || 'USD';
     const rate = await this.fx.usableRate();
@@ -1405,7 +1408,7 @@ export class ShippingService implements OnModuleInit {
     }
 
     const oms = order.omsOrder;
-    const paymentMethod = order.paymentMethod ?? oms?.paymentMethod ?? null;
+    const paymentMethod = effectivePaymentMethod(oms, order);
     const rawCodAmount = oms?.codAmount != null ? oms.codAmount : order.codAmount;
     const orderCurrency = oms?.currency?.trim() ? oms.currency : order.currency;
     const isCod = paymentMethod === 'COD';
@@ -2348,7 +2351,7 @@ export class ShippingService implements OnModuleInit {
       order.babelNeighbourhoodId ?? order.omsOrder?.babelNeighbourhoodId ?? undefined;
 
     const oms = order.omsOrder;
-    const paymentMethod = order.paymentMethod ?? oms?.paymentMethod ?? null;
+    const paymentMethod = effectivePaymentMethod(oms, order);
     const isCod = paymentMethod === 'COD';
     const rawCodAmount = oms?.codAmount != null ? oms.codAmount : order.codAmount;
     const codAmount = isCod && rawCodAmount != null ? Number(rawCodAmount) : 0;

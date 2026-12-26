@@ -32,6 +32,7 @@
     "test:integration:d151-warehouse": "ts-node --transpile-only src/integration-tests/d151-edit-warehouse-orders.integration.ts",
     "test:integration:p008": "ts-node --transpile-only src/integration-tests/p008-inbound-edit-lines.integration.ts",
     "test:integration:p009": "ts-node --transpile-only src/integration-tests/p009-resume-delivery.integration.ts",
+    "test:integration:d159": "ts-node --transpile-only src/integration-tests/d159-prepaid-no-cod.integration.ts",
     "test": "NODE_OPTIONS='--max-old-space-size=4096' jest --runInBand",
     "test:unit": "NODE_OPTIONS='--max-old-space-size=4096' jest --runInBand",
     "test:unit:products": "NODE_OPTIONS='--max-old-space-size=4096' jest --runInBand src/modules/products"

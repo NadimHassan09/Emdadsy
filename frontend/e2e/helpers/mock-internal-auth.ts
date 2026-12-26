@@ -67,7 +67,7 @@ export async function mockInternalAuth(page: Page, user: MockInternalUser) {
     await route.fulfill({
       status: 200,
       contentType: 'application/json',
-      body: JSON.stringify({ success: true, data: user }),
+      body: JSON.stringify({ success: true, data: { ...user, whatsNewSeen: WHATS_NEW?.id ?? null } }),
     });
   });
 

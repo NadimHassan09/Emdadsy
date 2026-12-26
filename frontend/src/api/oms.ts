@@ -83,7 +83,8 @@ export type OmsWaybillData = {
   };
   /** M1-06 (D-136 d): the amounts are missing for the roles whose API carries no money. */
   financials: {
-    codAmount?: number;
+    /** Null on a prepaid order: it has no COD (D-159). */
+    codAmount?: number | null;
     currency: string;
     shippingFee?: number;
     paymentMethod: string;
@@ -733,7 +734,8 @@ export interface CreateOmsOrderLineInput {
   productId: string;
   requestedQuantity: number;
   specificLotId?: string;
-  unitPrice?: number;
+  /** Null only on an edit of a prepaid order: the old price is removed (D-159). */
+  unitPrice?: number | null;
   discountAmount?: number;
 }
 

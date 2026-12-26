@@ -958,8 +958,8 @@ export function OmsOrderDetailPage() {
                   value={
                     <span className="inline-flex flex-wrap items-center gap-2">
                       {fmtMoney(order.codAmount, order.currency)}
-                      {/* D-151: the COD is a field of the edit window (broken units: the COD box below). */}
-                      {!codQuery.isLoading && !codQuery.data && canEdit ? (
+                      {/* D-151: the COD is a field of the edit window (broken units: the COD box below). D-159: prepaid has no COD. */}
+                      {!codQuery.isLoading && !codQuery.data && canEdit && order.paymentMethod !== 'PREPAID' ? (
                         <button
                           type="button"
                           className="text-xs font-medium text-brand-700 hover:underline"

@@ -90,7 +90,7 @@ const EXPECTED = {
   'FIN-0039': 'Every manual shipping fee or carrier cost change needs a reason (3+ characters) and writes one finance audit row (who, when, why, before, after). The block once the order is in a Settled settlement arrives with settlements (FIN-0214, Milestone 10).',
   'FIN-0012': 'One function: weight = sum(product weight x quantity); units = sum(quantity); lines whose product has no weight are reported, never guessed.',
   'FIN-0011': 'Weight and dimensions are measured by warehouse staff: the client never enters them; staff may create a product without them. Owner 2026-12-13 (D-139): inbound, outbound and OMS orders with a product without weight, length, width and height (all above 0) are accepted on every path (page, import, API; the client gets its order number) and the client can confirm them; an OMS or outbound order with it carries needsMeasuring and waits at admin approval until the warehouse measures the product (inbound orders are approved as usual: that is how the product arrives); only Quick outbound, which ships at once, refuses it. When its first inbound order is completed it is listed on Needs attention for warehouse staff (FIN-0009); entering the values on the product edit form closes the row. Once entered they can be changed, never removed.',
-  'FIN-0013': 'Every order creation path (admin, client portal, import, API) needs a payment method and an order amount (price x quantity - discount) above 0, so a COD amount is always positive; checked when an order is created, imported, edited and approved.',
+  'FIN-0013': 'Every order creation path (admin, client portal, import, API) needs a payment method and an order amount (price x quantity - discount) above 0, so a COD amount is always positive; checked when an order is created, imported, edited and approved. D-159: a prepaid order has no COD and needs no amount.',
   'FIN-0208': 'Carrier webhook updates are applied normally while the order\'s webhooks are enabled; once the COD is Available they are disabled for that order (FIN-0209), so a carrier can never change a cash-confirmed delivery.',
   'FIN-0209': 'Webhooks can be disabled per order (Order details) and per carrier (Carriers page); setting a COD to Available disables them for that order automatically; actor and time recorded; events received while disabled are stored and shown, never applied.',
   'FIN-0083': 'Suspended company: client portal fully read only (FIN-0215); orders already in progress are charged with the last active plan; no subscription waiver logic.',
@@ -1351,12 +1351,14 @@ const TESTS = {
     { file: 'backend/src/common/finance/order-rules.unit.spec.ts', kind: 'unit', gate: 'backend', cases: [
       'FIN-0013 an order without a payment method is refused',
       'FIN-0013 a COD order needs a COD amount above 0',
-      'FIN-0013 a prepaid or credit order needs an amount above 0 too',
+      'D-159 a prepaid order needs no amount at all: empty, 0 and a price are all accepted',
+      'FIN-0013 a credit order still needs an amount above 0',
       'FIN-0013 the order amount is price x quantity - discount per line, never below 0',
     ] },
     { file: 'backend/src/modules/oms/oms-orders-validation-parity.unit.spec.ts', kind: 'unit', gate: 'backend', cases: [
       'FIN-0013 a COD order with no COD amount is refused before anything is written',
-      'FIN-0013 a zero-priced order is refused as prepaid or credit too; priced it is accepted',
+      'FIN-0013 a zero-priced credit order is refused; priced it is accepted',
+      'D-159 a prepaid order without any price is accepted, by create and by the import preview',
     ] },
   ],
   // ---- Milestone 5
