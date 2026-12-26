@@ -267,13 +267,15 @@ function addRules(orders: ExcelJS.Worksheet, hasProducts: boolean): void {
   // Live hints.
   const inUse = `OR($${COL.recipient_name}${FIRST}<>"",$${COL.recipient_phone}${FIRST}<>"",$${COL.governorate}${FIRST}<>"",$${COL.sku}${FIRST}<>"")`;
   for (const f of OMS_TEMPLATE_COLUMNS.filter((x) => x.required)) {
+    // D-159: a prepaid order has no amount, so its empty price is not a missing cell.
+    const needed = f.key === 'unit_price' ? `,$${COL.payment_method}${FIRST}<>"Prepaid"` : '';
     orders.addConditionalFormatting({
       ref: range(f.key),
       rules: [
         {
           type: 'expression',
           priority: 2,
-          formulae: [`AND(${inUse},${COL[f.key]}${FIRST}="")`],
+          formulae: [`AND(${inUse},${COL[f.key]}${FIRST}=""${needed})`],
           style: { fill: { type: 'pattern', pattern: 'solid', bgColor: { argb: C.amber } } },
         },
       ],
@@ -437,7 +439,6 @@ function addExample(example: ExcelJS.Worksheet, products: TemplateProduct[], nex
       sku: p3!.sku,
       product_name: p3!.name,
       quantity: 1,
-      unit_price: 20,
       payment_method: 'Prepaid',
       ship_day: 5,
       ship_month: 1,
@@ -455,7 +456,7 @@ function addExample(example: ExcelJS.Worksheet, products: TemplateProduct[], nex
   const tipRow = FIRST + rows.length + 1;
   const tip = example.getCell(tipRow, 1);
   tip.value =
-    'Rows 1 and 2 share the ref A-1042, so they are one order with two products. Row 3 has no ref, so it is its own order and ships on the date given. Fill in your orders on the Orders sheet.';
+    'Rows 1 and 2 share the ref A-1042, so they are one order with two products. Row 3 has no ref, so it is its own order and ships on the date given. It is prepaid, so it has no price. Fill in your orders on the Orders sheet.';
   tip.font = { name: FONT, size: 11, italic: true, color: { argb: C.muted } };
   example.mergeCells(tipRow, 1, tipRow, 9);
   tip.alignment = { vertical: 'middle', horizontal: 'left', wrapText: true, indent: 1 };

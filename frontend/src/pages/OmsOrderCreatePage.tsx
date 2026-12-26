@@ -14,7 +14,7 @@ import { OmsOrderFormFields, SectionHeading, useOmsFormStock } from '../componen
 import { useToast } from '../components/ToastProvider';
 import { QK } from '../constants/query-keys';
 import { companyFilterComboboxOptions } from '../lib/company-filter-options';
-import { emptyOmsValues, omsFormProblem, type OmsOrderFormValues } from '../lib/oms-order-edit';
+import { emptyOmsValues, omsFormProblem, omsLinesInput, type OmsOrderFormValues } from '../lib/oms-order-edit';
 import { canAccessInternalTransfer } from '../lib/rbac';
 import { phoneFromStoredValue } from '../../../shared/lib/recipient-contact';
 import { streetForCreate } from '../../../shared/lib/order-street';
@@ -116,13 +116,7 @@ export function OmsOrderCreatePage(): ReactElement {
       notes: values.notes.trim() || undefined,
       paymentMethod: values.paymentMethod || undefined,
       currency: 'USD',
-      lines: values.lines
-        .filter((l) => l.productId && Number(l.requestedQuantity) > 0)
-        .map((l) => ({
-          productId: l.productId,
-          requestedQuantity: Number(l.requestedQuantity),
-          unitPrice: Number(l.unitPrice),
-        })),
+      lines: omsLinesInput(values.lines),
       shippingPhoneCountry: values.recipientPhone.countryIso || undefined,
     });
   };

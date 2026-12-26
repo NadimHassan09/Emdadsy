@@ -508,19 +508,22 @@ describe('OMS Orders Validation Parity (F-01, F-03, F-08)', () => {
       await expect(service.assertImportCreateReady(mockUser, zeroPriced)).rejects.toThrow(/COD amount above 0/);
     });
 
-    it('FIN-0013 a zero-priced order is refused as prepaid or credit too; priced it is accepted', async () => {
-      for (const paymentMethod of [OmsPaymentMethod.PREPAID, OmsPaymentMethod.CREDIT]) {
-        await expect(service.create(mockUser, { ...zeroPriced, paymentMethod })).rejects.toThrow(
-          /order amount must be above 0/,
-        );
-      }
+    it('FIN-0013 a zero-priced credit order is refused; priced it is accepted', async () => {
+      const credit = { ...zeroPriced, paymentMethod: OmsPaymentMethod.CREDIT };
+      await expect(service.create(mockUser, credit)).rejects.toThrow(/order amount must be above 0/);
       expect(mockPrisma.$transaction).not.toHaveBeenCalled();
-      const result = await service.create(mockUser, {
-        ...zeroPriced,
+      const lines = [{ productId: 'prod-1', requestedQuantity: 2, unitPrice: 0.5 }];
+      await expect(service.create(mockUser, { ...credit, lines })).resolves.toBeDefined();
+    });
+
+    it('D-159 a prepaid order without any price is accepted, by create and by the import preview', async () => {
+      const prepaid: CreateOmsOrderDto = {
+        ...validSyrianAddressDto,
         paymentMethod: OmsPaymentMethod.PREPAID,
-        lines: [{ productId: 'prod-1', requestedQuantity: 2, unitPrice: 0.5 }],
-      });
-      expect(result).toBeDefined();
+        lines: [{ productId: 'prod-1', requestedQuantity: 2 }],
+      };
+      await expect(service.assertImportCreateReady(mockUser, prepaid)).resolves.toBeUndefined();
+      await expect(service.create(mockUser, prepaid)).resolves.toBeDefined();
     });
   });
   describe('FIN-0026 shipping fee on the admin create page (EP-01)', () => {

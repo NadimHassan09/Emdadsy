@@ -388,7 +388,7 @@ export class OmsClientImportService {
         }
       }
 
-      const lines: Array<{ productId: string; requestedQuantity: number; unitPrice: number }> = [];
+      const lines: Array<{ productId: string; requestedQuantity: number; unitPrice?: number }> = [];
       const seenProductIds = new Set<string>();
       for (const line of group.lines) {
         // product_name is documentation-only — intentionally ignored.
@@ -419,7 +419,10 @@ export class OmsClientImportService {
           }
         }
 
-        const priceResult = validateImportUnitPrice(line.values.unit_price ?? '');
+        // D-159: a prepaid order has no amount, so its price may stay empty.
+        const priceRaw = line.values.unit_price ?? '';
+        const noPrice = paymentResult.ok && paymentResult.value === 'PREPAID' && !priceRaw.trim();
+        const priceResult = noPrice ? ({ ok: true, value: undefined } as const) : validateImportUnitPrice(priceRaw);
         if (!priceResult.ok) problem(priceResult.message, 'unit_price', line.rowNumber);
 
         if (product && !seenProductIds.has(product.id) && quantity !== null && priceResult.ok) {

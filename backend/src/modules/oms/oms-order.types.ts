@@ -120,8 +120,8 @@ export interface OmsWaybillData {
     hub: string;
   };
   financials: {
-    /** The order COD only (the product amount); never includes any shipping fee. */
-    codAmount: number;
+    /** The order COD only (the product amount); never any shipping fee. Null: prepaid, no COD (D-159). */
+    codAmount: number | null;
     currency: string;
     shippingFee: number;
     paymentMethod: string;

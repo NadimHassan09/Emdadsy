@@ -116,6 +116,19 @@ export function shownCod(v: OmsOrderFormValues): string {
   return v.codFollows ? String(omsLinesTotal(v.lines)) : v.codAmount;
 }
 
+/**
+ * What a save sends for the products. An empty price is sent as no price, never as 0 (D-159). `cleared`: the
+ * products whose old price was removed; they send null, because a missing price means "not changed".
+ */
+export function omsLinesInput(lines: OmsFormLine[], cleared?: Set<string>) {
+  return filled(lines).map((l) => ({
+    productId: l.productId,
+    requestedQuantity: Number(l.requestedQuantity),
+    ...(l.unitPrice.trim() !== '' ? { unitPrice: Number(l.unitPrice) } : cleared?.has(l.productId) ? { unitPrice: null } : {}),
+    ...(l.specificLotId ? { specificLotId: l.specificLotId } : {}),
+  }));
+}
+
 const filled = (lines: OmsFormLine[]) => lines.filter((l) => l.productId && Number(l.requestedQuantity) > 0);
 const phoneText = (p: InternationalPhoneValue) => p.e164 || p.nationalNumber;
 const blank = (v: string) => v.trim();
@@ -161,10 +174,13 @@ export function omsFormProblem(v: OmsOrderFormValues, before?: OmsOrderFormValue
   if (new Set(lines.map((l) => l.productId)).size !== lines.length) {
     return tr('Each product can only appear once in an order.', 'يمكن أن يظهر كل منتج مرة واحدة فقط في الطلب.');
   }
+  // D-159: a prepaid order has no amount, so its products need no price. When it becomes COD they do,
+  // unless the COD amount is typed by hand.
+  const newlyPriced = before && v.paymentMethod !== before.paymentMethod && (v.paymentMethod !== 'COD' || v.codFollows || !(Number(v.codAmount) > 0));
   for (const l of lines) {
     // A product that had no price on the order may stay without one; a new one needs its price.
-    const hadNoPrice = before?.lines.some((b) => b.productId === l.productId && b.unitPrice === '');
-    if (l.unitPrice.trim() === '' ? !hadNoPrice : !(Number(l.unitPrice) >= 0)) {
+    const hadNoPrice = !newlyPriced && before?.lines.some((b) => b.productId === l.productId && b.unitPrice === '');
+    if (l.unitPrice.trim() === '' ? v.paymentMethod !== 'PREPAID' && !hadNoPrice : !(Number(l.unitPrice) >= 0)) {
       return tr('Each product line needs a valid price.', 'يحتاج كل بند منتج إلى سعر صالح.');
     }
   }
@@ -235,12 +251,8 @@ export function omsOrderEdit(
   for (const [id, old] of was) lineChanges.push({ label: productName(id), from: text(old), to: tr('removed', 'محذوف') });
   if (lineChanges.length) {
     changes.push(...lineChanges);
-    input.lines = now.map((l) => ({
-      productId: l.productId,
-      requestedQuantity: Number(l.requestedQuantity),
-      ...(l.unitPrice.trim() !== '' ? { unitPrice: Number(l.unitPrice) } : {}),
-      ...(l.specificLotId ? { specificLotId: l.specificLotId } : {}),
-    }));
+    const priced = filled(before.lines).filter((l) => l.unitPrice !== '').map((l) => l.productId);
+    input.lines = omsLinesInput(now, v.paymentMethod === 'PREPAID' ? new Set(priced) : undefined);
   }
 
   if (v.paymentMethod !== before.paymentMethod) {

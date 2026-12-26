@@ -20,6 +20,7 @@ import {
 } from '../shipping/carrier-shipping-form';
 import { QK } from '../../constants/query-keys';
 import { singleShippingCanSave } from '../../lib/oms-single-shipping';
+import { orderCodForQuote } from '../../lib/order-cod';
 import { tr, isArabicUi } from '../../lib/ui-text';
 
 type Props = {
@@ -64,13 +65,7 @@ export function OmsSingleShippingModal({
     setSelectedCarrierAvailable(Boolean(outbound.shippingProviderCode?.trim()));
   }, [open, outbound]);
 
-  const codAmount = useMemo(() => {
-    if (!outbound) return null;
-    const raw = outbound.codAmount ?? order?.total;
-    if (raw == null || raw === '') return null;
-    const n = Number(raw);
-    return Number.isFinite(n) ? n : null;
-  }, [outbound, order?.total]);
+  const codAmount = orderCodForQuote(outbound);
 
   const latestShipment = outbound?.carrierShipments?.[0] ?? null;
   const shipmentCreated =

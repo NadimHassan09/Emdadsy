@@ -1083,7 +1083,7 @@ window.PROBLEM_TREE = {
    "dependsOn": [],
    "classification": "partial",
    "why": "A delivered COD order needs a COD amount; COD 0 only for non-COD payment (R-016).",
-   "expected": "Every order creation path (admin, client portal, import, API) needs a payment method and an order amount (price x quantity - discount) above 0, so a COD amount is always positive; checked when an order is created, imported, edited and approved.",
+   "expected": "Every order creation path (admin, client portal, import, API) needs a payment method and an order amount (price x quantity - discount) above 0, so a COD amount is always positive; checked when an order is created, imported, edited and approved. D-159: a prepaid order has no COD and needs no amount.",
    "affects": [
     "SVC.oms-orders",
     "API.external",
@@ -1123,7 +1123,8 @@ window.PROBLEM_TREE = {
      "cases": [
       "FIN-0013 an order without a payment method is refused",
       "FIN-0013 a COD order needs a COD amount above 0",
-      "FIN-0013 a prepaid or credit order needs an amount above 0 too",
+      "D-159 a prepaid order needs no amount at all: empty, 0 and a price are all accepted",
+      "FIN-0013 a credit order still needs an amount above 0",
       "FIN-0013 the order amount is price x quantity - discount per line, never below 0"
      ]
     },
@@ -1133,7 +1134,8 @@ window.PROBLEM_TREE = {
      "gate": "backend",
      "cases": [
       "FIN-0013 a COD order with no COD amount is refused before anything is written",
-      "FIN-0013 a zero-priced order is refused as prepaid or credit too; priced it is accepted"
+      "FIN-0013 a zero-priced credit order is refused; priced it is accepted",
+      "D-159 a prepaid order without any price is accepted, by create and by the import preview"
      ]
     }
    ],

@@ -104,6 +104,31 @@ describe('waybill HTML', () => {
   });
 });
 
+describe('D-159 the waybill of a prepaid order has no COD', () => {
+  const service = new OmsWaybillService({} as never, {} as never);
+  const label = (financials: object) =>
+    service.labelHtml({
+      orderId: 'o1', orderNumber: 'OMS-1', internalWaybillNumber: 'OMS-1', carrier: 'C', carrierTrackingNumber: 'A1',
+      isCarrierAwbFromApi: true, shippingMethod: 'carrier', waybill: { printable: true, reason: null },
+      createdAt: '2026-12-26T00:00:00.000Z', qrCodeData: 'OMS-1', company: { id: 'c1', name: 'Co' },
+      recipient: { name: 'R', phone: '1', city: 'D', address: 'A' }, sender: { name: 'Co', hub: 'Hub' },
+      items: [], totalQuantity: 0, financials,
+    } as never);
+
+  it('prints "prepaid" in Arabic, without a COD cell or a 0', async () => {
+    const html = await label({ codAmount: null, currency: 'USD', shippingFee: 3, paymentMethod: 'PREPAID', total: 0 });
+    expect(html).toContain('مدفوع مسبقاً');
+    expect(html).not.toContain('التحصيل عند الاستلام');
+    expect(html).not.toContain('>0<');
+  });
+
+  it('a COD order whose COD staff set to 0 still prints its COD cell', async () => {
+    const html = await label({ codAmount: 0, currency: 'USD', shippingFee: 3, paymentMethod: 'COD', total: 9 });
+    expect(html).toContain('التحصيل عند الاستلام (COD)');
+    expect(html).toContain('>0<');
+  });
+});
+
 describe('order exports: COD and fees apart', () => {
   it('admin columns: COD, EMDAD fee and carrier fee; no Total or Subtotal', () => {
     const ids = ADMIN_OMS_EXPORT_COLUMNS.map((c) => c.id);

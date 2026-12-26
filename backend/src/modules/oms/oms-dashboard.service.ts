@@ -4,6 +4,7 @@ import { CodRecordStatus, OmsOrderStatus, Prisma } from '@prisma/client';
 import { AuthPrincipal } from '../../common/auth/current-user.types';
 import { readCompanyIdCatalogFilter } from '../../common/auth/company-read-scope';
 import { CompanyAccessService } from '../../common/company-access/company-access.service';
+import { shownOrderAmount } from '../../common/finance/order-payment';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { withTenantRls } from '../../common/prisma/tenant-rls';
 import {
@@ -382,7 +383,7 @@ export class OmsDashboardService {
           storeChannel: o.storeChannel,
           paymentMethod: o.paymentMethod,
           codAmount: o.codAmount?.toString() ?? null,
-          subtotal: o.subtotal?.toString() ?? null,
+          subtotal: shownOrderAmount(o.paymentMethod, o.subtotal)?.toString() ?? null,
           currency: o.currency,
           createdAt: o.createdAt,
           companyName: o.company?.name ?? null,
