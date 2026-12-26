@@ -20,6 +20,7 @@ import {
   WarehouseTaskType,
 } from '@prisma/client';
 
+import { effectivePaymentMethod } from '../../common/finance/order-payment';
 import { readCompanyIdCatalogFilter } from '../../common/auth/company-read-scope';
 import { AuthPrincipal } from '../../common/auth/current-user.types';
 import { AuditLogService } from '../../common/audit/audit-log.service';
@@ -189,6 +190,7 @@ const ORDER_INCLUDE = {
       orderNumber: true,
       currency: true,
       codAmount: true,
+      paymentMethod: true,
       babelNeighbourhoodId: true,
       city: true,
       district: true,
@@ -1692,6 +1694,8 @@ export class OutboundService {
     dto: UpdateShippingDetailsDto,
   ): Promise<any> {
     const order = await this.findById(orderId, user);
+    // D-159: a prepaid order has no COD; the shipping details never write one.
+    const prepaid = effectivePaymentMethod(order.omsOrder, order) === 'PREPAID';
     if (order.status !== OutboundOrderStatus.waiting_for_shipping_details) {
       if (
         order.status === OutboundOrderStatus.waiting_for_shipping_method ||
@@ -1845,7 +1849,7 @@ export class OutboundService {
                 currency: normalizeCurrency(dto.currency),
               }
             : {}),
-          ...(dto.codAmount !== undefined && dto.codAmount != null
+          ...(!prepaid && dto.codAmount != null
             ? { codAmount: new Prisma.Decimal(dto.codAmount) }
             : {}),
           ...(dto.shippingPackages !== undefined
@@ -1897,7 +1901,7 @@ export class OutboundService {
                 }
               : {}),
             ...(dto.shippingPayer ? { shippingPayer: dto.shippingPayer } : {}),
-            ...(dto.codAmount !== undefined && dto.codAmount != null
+            ...(!prepaid && dto.codAmount != null
               ? { codAmount: new Prisma.Decimal(dto.codAmount) }
               : {}),
             ...(nextOmsCity !== undefined ? { city: nextOmsCity } : {}),

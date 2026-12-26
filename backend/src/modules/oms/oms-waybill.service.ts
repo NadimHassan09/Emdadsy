@@ -450,7 +450,7 @@ export class OmsWaybillService {
         hub,
       },
       financials: {
-        codAmount: Number(order.codAmount ?? 0),
+        codAmount: order.paymentMethod === 'PREPAID' ? null : Number(order.codAmount ?? 0),
         currency: order.currency || 'USD',
         shippingFee: Number(order.shippingFee ?? 0),
         paymentMethod: order.paymentMethod || 'COD',
@@ -698,6 +698,7 @@ ${labels.map((l) => `<section class="label ${l.singleSku ? 'lbl-one' : 'lbl-many
 
     const createdFormatted = new Date(data.createdAt).toISOString().split('T')[0];
     const emdadLogoUri = this.pdfService.logo;
+    const prepaid = data.financials.paymentMethod === 'PREPAID';
 
     const icon = (path: string) =>
       `<svg viewBox="0 0 24 24" width="10" height="10" fill="#14532d" aria-hidden="true" style="flex-shrink:0;display:block;">${path}</svg>`;
@@ -859,16 +860,17 @@ ${labels.map((l) => `<section class="label ${l.singleSku ? 'lbl-one' : 'lbl-many
               </div>
             ` : ''}
 
-            <!-- ═══ COD (3-column table) ═══ -->
+            <!-- ═══ COD (3-column table); a prepaid order has no COD cell (D-159) ═══ -->
             <div style="border: 1.5px solid #14532d; border-radius: 4px; overflow: hidden; flex: 0 0 auto;">
               <div style="display: flex;">
+                ${prepaid ? '' : `
                 <div style="flex: 2; border-left: 1px solid #14532d;">
                   <div style="background: #14532d; color: #ffffff; padding: 1.1mm; font-size: 8.5px; font-weight: 700; display: flex; align-items: center; justify-content: center; gap: 1mm;">${svg.layers}<span>التحصيل عند الاستلام (COD)</span></div>
                   <div style="background: #f0fdf4; padding: 1.1mm; text-align: center;">
-                    <span style="font-size: 15px; font-weight: 900; color: #14532d;">${data.financials.codAmount.toLocaleString('en-US')}</span>
+                    <span style="font-size: 15px; font-weight: 900; color: #14532d;">${(data.financials.codAmount ?? 0).toLocaleString('en-US')}</span>
                     <span style="font-size: 10px; font-weight: 700; color: #166534; margin-right: 1mm;">${h(data.financials.currency)}</span>
                   </div>
-                </div>
+                </div>`}
                 ${data.financials.recipientShippingFee?.show ? `
                 <div style="flex: 1; border-left: 1px solid #14532d;">
                   <div style="background: #14532d; color: #ffffff; padding: 1.1mm; font-size: 8.5px; font-weight: 700; display: flex; align-items: center; justify-content: center; gap: 1mm;">${svg.truckSm}<span>أجور الشحن على المستلم</span></div>
@@ -879,7 +881,7 @@ ${labels.map((l) => `<section class="label ${l.singleSku ? 'lbl-one' : 'lbl-many
                 <div style="flex: 1;">
                   <div style="background: #14532d; color: #ffffff; padding: 1.1mm; font-size: 8.5px; font-weight: 700; display: flex; align-items: center; justify-content: center; gap: 1mm;">${svg.card}<span>طريقة الدفع</span></div>
                   <div style="background: #f0fdf4; padding: 1.1mm; text-align: center;">
-                    <div style="font-size: 11px; font-weight: 900; color: #14532d;">${h(data.financials.paymentMethod)}</div>
+                    <div style="font-size: ${prepaid ? 15 : 11}px; font-weight: 900; color: #14532d;">${prepaid ? 'مدفوع مسبقاً' : h(data.financials.paymentMethod)}</div>
                   </div>
                 </div>
               </div>
@@ -1202,7 +1204,7 @@ ${labels.map((l) => `<section class="label ${l.singleSku ? 'lbl-one' : 'lbl-many
       'الحي/المنطقة': order.district || '—',
       'العنوان': waybillAddressText(order) || '—',
       'ملاحظات والتسليم': order.deliveryInstructions || order.notes || '—',
-      'مبلغ COD': Number(order.codAmount ?? 0),
+      'مبلغ COD': order.paymentMethod === 'PREPAID' ? '—' : Number(order.codAmount ?? 0),
       'العملة': order.currency || 'USD',
       'طريقة الدفع': order.paymentMethod || 'COD',
       // Owner 2026-12-16: the waybill sheet follows the waybill: a fee only when the buyer pays it.

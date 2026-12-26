@@ -205,3 +205,26 @@ describe('D-148 ExternalOmsService refusals', () => {
     expect(oms.createFromApi).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('D-159 a prepaid API order has no amount', () => {
+  const noPrice = [{ sku: 'SKU-1', quantity: 1 }] as ExternalCreateOmsOrderDto['lines'];
+
+  it('Prepaid without unitPrice is accepted and no price is invented', async () => {
+    const { service, oms } = setup();
+    await service.create(client, goodDto({ paymentMethod: 'PREPAID', lines: noPrice }));
+    expect(oms.createFromApi.mock.calls[0][1].lines[0].unitPrice).toBeUndefined();
+  });
+
+  it.each(['COD', 'CREDIT'] as const)('%s without unitPrice is refused, naming the field', async (paymentMethod) => {
+    const { service, oms } = setup();
+    const r = await refusal(service, goodDto({ paymentMethod, lines: noPrice }));
+    expect(r.fields.unitPrice).toContain('line 1');
+    expect(oms.createFromApi).not.toHaveBeenCalled();
+  });
+
+  it('a wrong unitPrice is refused on Prepaid too', async () => {
+    const { service } = setup();
+    const lines = [{ sku: 'SKU-1', quantity: 1, unitPrice: -1 }];
+    expect((await refusal(service, goodDto({ paymentMethod: 'PREPAID', lines }))).fields.unitPrice).toContain('line 1');
+  });
+});

@@ -129,7 +129,7 @@ import {
   resolvePreviousOmsStatus,
   parseOutboundStatus,
 } from './oms-cancel-revert';
-import { assertOrderPayment, orderAmountFromLines } from '../../common/finance/order-payment';
+import { assertOrderPayment, orderAmountFromLines, storedUnitPrice } from '../../common/finance/order-payment';
 import { OrderAllocationService } from './order-allocation.service';
 import { ShippingGeoService } from '../shipping/shipping-geo.service';
 import { SHIPPING_FEE_FIELD, ShippingFeeService } from '../shipping/shipping-fee.service';
@@ -1055,8 +1055,7 @@ export class OmsOrdersService {
 
     const linesWithTotals = dto.lines.map((l) => {
       const qty = new Prisma.Decimal(l.requestedQuantity);
-      const unitPrice =
-        l.unitPrice != null ? new Prisma.Decimal(l.unitPrice) : null;
+      const unitPrice = storedUnitPrice(dto.paymentMethod, l.unitPrice);
       const discount =
         l.discountAmount != null ? new Prisma.Decimal(l.discountAmount) : new Prisma.Decimal(0);
       const lineTotal =
@@ -1076,7 +1075,7 @@ export class OmsOrdersService {
     const subtotal = linesSum;
     // COD is merchandise collection only — shipping fee is client billing, not receiver COD.
     const derivedCod = dto.paymentMethod === 'COD' ? linesSum : null;
-    // FIN-0013: every new order has a payment method and an amount above 0 (the COD amount for COD).
+    // FIN-0013: every new order has a payment method, and an amount above 0 unless it is prepaid (D-159).
     assertOrderPayment(dto.paymentMethod, linesSum);
 
     const codStatus = deriveCodStatus(dto.paymentMethod, derivedCod);
@@ -2102,7 +2101,7 @@ export class OmsOrdersService {
       existing as unknown as Record<string, unknown>,
     );
     if (dto.lines !== undefined) {
-      const checked = await this.validateEditLines(existing, dto.lines);
+      const checked = await this.validateEditLines(existing, dto.lines, dto.paymentMethod ?? existing.paymentMethod);
       plannedLines = checked.lines;
       plannedProducts = checked.products;
     }
@@ -2527,9 +2526,11 @@ export class OmsOrdersService {
         const payAmount = nextPayment === 'COD' ? (nextCod ?? existing.codAmount ?? linesSum) : linesSum;
         // D-146: a COD that staff set to 0 by hand (broken product) stays valid on later staff edits
         // (for example the shipping fee). Clients still never reach 0 (FIN-0013).
+        // D-159: only an order that already was COD; a switch to COD needs an amount.
         const staffZeroCod =
           actorRole !== 'client' &&
           nextPayment === 'COD' &&
+          existing.paymentMethod === 'COD' &&
           new Prisma.Decimal(payAmount ?? 0).isZero() &&
           (nextCodManual ?? existing.codAmountManual) === true;
         if (!staffZeroCod) assertOrderPayment(nextPayment, payAmount);
@@ -2633,6 +2634,9 @@ export class OmsOrdersService {
           shippingReceiverLng: row.shippingReceiverLng?.toString() ?? null,
           // V-042: linked outbound always mirrors the OMS carrier.
           carrier: row.carrier,
+          // D-159: what the carrier collects depends on it.
+          paymentMethod: row.paymentMethod,
+          codStatus: row.codStatus,
           ...convertedCod,
           // M1-07: the amounts follow a product or COD change (the outbound is a copy of the order).
           ...(plannedLines || nextCod !== undefined
@@ -4027,7 +4031,8 @@ export class OmsOrdersService {
   /**
    * M1-07 (D-131): validates a new product list with the same rules as create (one line per product, same
    * company, orderable, measured, whole units for discrete products) and prepares the stored lines. A line
-   * that keeps its product keeps its price and discount when the request does not send them.
+   * that keeps its product keeps its price and discount when the request does not send them. A price sent as
+   * null is cleared, on a prepaid order only (D-159).
    */
   private async validateEditLines(
     existing: {
@@ -4044,10 +4049,11 @@ export class OmsOrdersService {
     lines: Array<{
       productId: string;
       requestedQuantity: number;
-      unitPrice?: number;
+      unitPrice?: number | null;
       discountAmount?: number;
       specificLotId?: string;
     }>,
+    paymentMethod?: string | null,
   ): Promise<{ lines: PlannedEditLine[]; products: Map<string, { weightKg: unknown; volumeCbm: unknown }> }> {
     if (!lines.length) {
       throw new BadRequestException('An order needs at least one product line.');
@@ -4098,8 +4104,14 @@ export class OmsOrdersService {
       assertDiscreteUomPositiveIntegerQuantity(p.uom, l.requestedQuantity, 'Requested quantity');
       const kept = onOrder.get(l.productId);
       const qty = new Prisma.Decimal(l.requestedQuantity);
+      const clearsPrice = l.unitPrice === null;
+      if (clearsPrice && kept?.unitPrice != null && paymentMethod !== undefined && paymentMethod !== 'PREPAID') {
+        throw new BadRequestException(
+          'A price can be removed only on a prepaid order. / يمكن حذف السعر في الطلب المدفوع مسبقاً فقط.',
+        );
+      }
       const unitPrice =
-        l.unitPrice != null ? new Prisma.Decimal(l.unitPrice) : (kept?.unitPrice ?? null);
+        l.unitPrice != null ? storedUnitPrice(paymentMethod, l.unitPrice) : clearsPrice ? null : (kept?.unitPrice ?? null);
       const discount =
         l.discountAmount != null
           ? new Prisma.Decimal(l.discountAmount)

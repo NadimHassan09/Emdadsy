@@ -2,6 +2,7 @@ import { ForbiddenException, Injectable, Logger, NotFoundException, ServiceUnava
 import { OAuth2Client } from 'google-auth-library';
 
 import type { ClientPrincipal } from '../../../common/auth/client-principal.types';
+import { shownOrderAmount } from '../../../common/finance/order-payment';
 import { PrismaService } from '../../../common/prisma/prisma.service';
 import { SettingsService } from '../../settings/settings.service';
 
@@ -188,7 +189,7 @@ export class ClientSheetsGoogleService {
       o.city ?? '',
       o.requiredShipDate ? new Date(o.requiredShipDate as unknown as string).toISOString().slice(0, 10) : '',
       o.paymentMethod ?? '',
-      o.subtotal != null ? String(o.subtotal) : '',
+      String(shownOrderAmount(o.paymentMethod, o.subtotal) ?? ''),
       String(o.lines.length),
       o.externalReference ?? o.clientReference ?? '',
       o.createdAt.toISOString(),

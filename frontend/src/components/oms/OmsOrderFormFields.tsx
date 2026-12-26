@@ -134,6 +134,8 @@ export function OmsOrderFormFields({
     set({ lines: v.lines.map((l) => (l.key === key ? { ...l, ...patch } : l)) });
   const addLine = () => set({ lines: [...v.lines, emptyOmsLine()] });
   const linesSum = omsLinesTotal(v.lines);
+  // D-159: a prepaid order has no amount, so its products need no price.
+  const prepaid = v.paymentMethod === 'PREPAID';
   const totalItems = [...requested(v.lines).values()].reduce((t, n) => t + n, 0);
 
   return (
@@ -303,9 +305,9 @@ export function OmsOrderFormFields({
                 *
               </span>
             </span>
-            <span className="text-[10px] font-bold uppercase tracking-[0.08em] text-text-muted">{tr('Unit price', 'سعر الوحدة')}<span aria-hidden="true" className="ms-0.5 text-danger-600">
+            <span className="text-[10px] font-bold uppercase tracking-[0.08em] text-text-muted">{tr('Unit price', 'سعر الوحدة')}{prepaid ? null : <span aria-hidden="true" className="ms-0.5 text-danger-600">
                 *
-              </span>
+              </span>}
             </span>
             <span className="sr-only">{tr('Remove', 'إزالة')}</span>
           </div>
@@ -375,9 +377,9 @@ export function OmsOrderFormFields({
                     aria-label={tr('Unit price', 'سعر الوحدة')}
                     value={line.unitPrice}
                     onChange={(e) => setLine(line.key, { unitPrice: e.target.value })}
-                    required={!edit}
+                    required={!edit && !prepaid}
                     disabled={loading || !line.productId}
-                    placeholder={line.productId ? tr('Enter price', 'أدخل السعر') : tr('Select a product first', 'اختر منتجًا أولًا')}
+                    placeholder={line.productId ? (prepaid ? tr('Optional', 'اختياري') : tr('Enter price', 'أدخل السعر')) : tr('Select a product first', 'اختر منتجًا أولًا')}
                   />
                 ) : (
                   <div className="hidden sm:block" />
@@ -419,7 +421,7 @@ export function OmsOrderFormFields({
               <>
                 <span className="mx-2 text-border-strong">·</span>{tr('Subtotal:', 'المجموع الفرعي:')}{' '}
             <span className="font-semibold tabular-nums text-text-strong">
-              {linesSum.toLocaleString(undefined, { maximumFractionDigits: 2 })} USD
+              {prepaid && linesSum === 0 ? '—' : `${linesSum.toLocaleString(undefined, { maximumFractionDigits: 2 })} USD`}
             </span>
               </>
             ) : null}

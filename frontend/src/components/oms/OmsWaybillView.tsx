@@ -51,6 +51,7 @@ export function OmsWaybillView({ waybill, isArabic: _isArabic = true }: Props) {
   const [activePartIndex, setActivePartIndex] = useState(0);
 
   const hasParts = Boolean(waybill.partBarcodes && waybill.partBarcodes.length > 0);
+  const prepaid = waybill.financials.paymentMethod === 'PREPAID';
   const currentPartBarcode = hasParts ? waybill.partBarcodes![activePartIndex] : undefined;
   const currentPartTotal = hasParts ? waybill.partBarcodes!.length : undefined;
   const currentPartNum = hasParts ? activePartIndex + 1 : undefined;
@@ -359,7 +360,8 @@ export function OmsWaybillView({ waybill, isArabic: _isArabic = true }: Props) {
         {/* ── COD — 3-column table ── */}
         <div style={{ border: `2px solid ${G_DARK}`, borderRadius: '6px', overflow: 'hidden' }}>
           <div style={{ display: 'flex' }}>
-            {/* COD amount */}
+            {/* COD amount; a prepaid order has none (D-159) */}
+            {prepaid ? null : (
             <div style={{ flex: 2, borderLeft: `1px solid ${G_DARK}` }}>
               <div style={{ background: G_DARK, color: '#fff', padding: '5px 8px', display: 'flex', alignItems: 'center', gap: '5px' }}>
                 <i className="fa-solid fa-layer-group" style={{ color: '#fff', fontSize: '11px' }} aria-hidden="true" />
@@ -370,6 +372,7 @@ export function OmsWaybillView({ waybill, isArabic: _isArabic = true }: Props) {
                 <span style={{ fontSize: '12px', fontWeight: 700, color: G_MID }}>{waybill.financials.currency}</span>
               </div>
             </div>
+            )}
             {/* Shipping fee: owner 2026-12-16, only when the buyer pays it (never EMDAD's fee). */}
             {waybill.financials.recipientShippingFee?.show ? (
               <div style={{ flex: 1, borderLeft: `1px solid ${G_DARK}` }} data-testid="waybill-recipient-fee">
@@ -393,7 +396,7 @@ export function OmsWaybillView({ waybill, isArabic: _isArabic = true }: Props) {
                 <span style={{ fontSize: '9px', fontWeight: 700 }}>طريقة الدفع</span>
               </div>
               <div style={{ background: G_LIGHT, padding: '6px 8px', textAlign: 'center' }}>
-                <div style={{ fontSize: '13px', fontWeight: 900, color: G_DARK, textAlign: 'center' as const }}>{waybill.financials.paymentMethod}</div>
+                <div style={{ fontSize: prepaid ? '22px' : '13px', fontWeight: 900, color: G_DARK, textAlign: 'center' as const }}>{prepaid ? 'مدفوع مسبقاً' : waybill.financials.paymentMethod}</div>
               </div>
             </div>
           </div>

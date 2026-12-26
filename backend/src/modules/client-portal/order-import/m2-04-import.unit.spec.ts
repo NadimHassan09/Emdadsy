@@ -288,6 +288,27 @@ describe('M2-04 reading an uploaded online-orders file', () => {
       expect(summary.errors[0]?.field).toBe(field);
     });
   });
+  describe('D-159 a prepaid order has no amount', () => {
+    it('an empty price is accepted on a Prepaid order and stays empty (never 0)', async () => {
+      const summary = await run(ourFile([line({ pay: 'Prepaid', price: '' })]));
+      expect(summary.errors).toEqual([]);
+      expect(created).toHaveLength(1);
+      expect(created[0]!.paymentMethod).toBe('PREPAID');
+      expect(created[0]!.lines[0].unitPrice).toBeUndefined();
+    });
+
+    it.each(['COD', 'Credit'])('an empty price is still refused on a %s order, naming the column', async (pay) => {
+      const summary = await run(ourFile([line({ pay, price: '' })]));
+      expect(created).toHaveLength(0);
+      expect(summary.errors[0]?.field).toBe('unit_price');
+    });
+
+    it('a price that is not a number is refused on a Prepaid order too', async () => {
+      const summary = await run(ourFile([line({ pay: 'Prepaid', price: 'free' })]));
+      expect(created).toHaveLength(0);
+      expect(summary.errors[0]?.field).toBe('unit_price');
+    });
+  });
   describe('FIN-0028 shipping fee on the client Excel import (EP-03)', () => {
     it('FIN-0028 every imported order goes through the shared order create (fee step) with no fee from the file', async () => {
       const summary = await run(ourFile([line(), line({ sku: 'SKU-2' })]));

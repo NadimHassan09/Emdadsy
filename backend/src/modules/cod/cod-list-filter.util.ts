@@ -73,10 +73,16 @@ export function toCodStatusCounts(
  * Owner 2026-12-16 (D-140): the COD pages (admin and client) show only COD whose OMS order is Delivered
  * right now. A returned, cancelled or reverted order's COD is kept in the database for finance, but is not
  * listed, counted or exported on the COD page.
+ * D-159: the same for an order that became prepaid, unless its COD was already paid in a settlement.
  */
 export const COD_PAGE_VISIBLE_WHERE: Prisma.CodRecordWhereInput = {
   omsOrder: { status: 'delivered' },
   status: { notIn: [CodRecordStatus.returned, CodRecordStatus.invalidated] },
+  // The payment method is empty on some old orders; "not PREPAID" alone would hide them in SQL.
+  OR: [
+    { status: { in: [CodRecordStatus.paid_out, CodRecordStatus.settled] } },
+    { omsOrder: { OR: [{ paymentMethod: null }, { paymentMethod: { not: 'PREPAID' } }] } },
+  ],
 };
 
 /** D-140: the COD page's list/count/export filter = the user's filters AND "order is Delivered now". */
