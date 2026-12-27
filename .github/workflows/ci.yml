@@ -219,6 +219,8 @@ jobs:
       - run: npm run build
       # The built CSS must contain shared/ds5/ds5-fixes.css (a production build once dropped it).
       - run: node ../shared/ds5/check-built-css.mjs dist
+      # Owner rule: a client never learns of the outside carriers, not even from the JavaScript of the portal.
+      - run: node scripts/check-no-carrier-text.mjs dist
 
   # One stable check name for branch rules, so adding or renaming jobs never needs a settings change.
   docker:

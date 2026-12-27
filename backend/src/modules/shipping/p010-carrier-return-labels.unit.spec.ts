@@ -36,6 +36,7 @@ import { BABEL_EXPRESS_CODE, DELIVERY_JOUD_CODE, SILA_SY_CODE } from './shipping
 import { classifyCarrierEvent } from './carrier-event-classification';
 import { clientLatestMovement as latestOfCard } from '../client-portal/oms/client-latest-movement';
 import type { UnifiedShipmentMovementEvent } from './shipping-provider.interface';
+import { movementStyle as adminMovementStyle } from '../../../../frontend/src/lib/oms-movement-style';
 import { movementStyle } from '../../../../shared/design-system-next/lib/movement-style';
 
 /** D-154: the client list reads the newest card; here that card is the order's last carrier event. */
@@ -101,9 +102,9 @@ describe('P-010 Babel labels', () => {
   });
 
   it('the new steps use the return colour (orange), never the delivered green; the delivery point is a place colour', () => {
-    expect(movementStyle(CARRIER_STOPPED_RETURN_LABEL.key).tone).toBe('orange');
-    expect(movementStyle(BABEL_RETURNED_TO_WAREHOUSE_LABEL.key).tone).toBe('orange');
-    expect(movementStyle(BABEL_ARRIVED_DELIVERY_POINT_LABEL.key).tone).toBe('sky');
+    expect(adminMovementStyle(CARRIER_STOPPED_RETURN_LABEL.key).tone).toBe('orange');
+    expect(adminMovementStyle(BABEL_RETURNED_TO_WAREHOUSE_LABEL.key).tone).toBe('orange');
+    expect(adminMovementStyle(BABEL_ARRIVED_DELIVERY_POINT_LABEL.key).tone).toBe('sky');
     // The client portal gets the key without the carrier prefix and must find the same look.
     expect(movementStyle(clientStyleKey(BABEL_RETURNED_TO_WAREHOUSE_LABEL.key)).tone).toBe('orange');
     expect(movementStyle(clientStyleKey(BABEL_ARRIVED_DELIVERY_POINT_LABEL.key)).tone).toBe('sky');
