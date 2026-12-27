@@ -10,7 +10,7 @@ import {
   normalizeCompanyId,
   userRoomName,
 } from './realtime-socket-auth';
-import { clientLiveMessage } from './realtime-client.payload';
+import { clientLiveMessage, STAFF_ONLY_EVENTS } from './realtime-client.payload';
 import { RealtimeEvents, type RealtimeEventName } from './realtime.events';
 import type { UserListRealtimePayload } from './realtime-master-data.payload';
 import { buildTaskListPayload } from './realtime-task.payload';
@@ -110,7 +110,7 @@ export class RealtimeService {
       const body = { ...payload, companyId: normalizedCompanyId, at: new Date().toISOString() };
       const clients = clientCompanyRoomName(normalizedCompanyId);
       this.io.to(companyRoomName(normalizedCompanyId)).except(clients).emit(event, body);
-      this.io.to(clients).emit(event, clientLiveMessage(body));
+      if (!STAFF_ONLY_EVENTS.has(event)) this.io.to(clients).emit(event, clientLiveMessage(body));
     } catch (err) {
       this.log.warn(`Emit ${event} failed: ${err instanceof Error ? err.message : String(err)}`);
     }
