@@ -317,7 +317,8 @@ export class FinancialCodService {
         ? {
             OR: [
               { omsOrder: { orderNumber: { contains: params.search, mode: 'insensitive' } } },
-              { omsOrder: { trackingNumber: { contains: params.search, mode: 'insensitive' } } },
+              // The client never learns of the carrier: only staff search by its number.
+              ...(user?.companyId ? [] : [{ omsOrder: { trackingNumber: { contains: params.search, mode: 'insensitive' as const } } }]),
             ],
           }
         : {}),

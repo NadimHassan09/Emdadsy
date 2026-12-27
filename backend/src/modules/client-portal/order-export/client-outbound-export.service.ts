@@ -30,10 +30,6 @@ function cell(order: Record<string, unknown>, id: string): string {
       return order.requiredShipDate
         ? new Date(String(order.requiredShipDate)).toISOString().slice(0, 10)
         : '';
-    case 'carrier':
-      return '';
-    case 'tracking_number':
-      return String(order.trackingNumber ?? '');
     case 'lines':
       return String(Array.isArray(order.lines) ? order.lines.length : '');
     case 'product_name':

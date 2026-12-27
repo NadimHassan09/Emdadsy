@@ -19,6 +19,7 @@ import {
 } from '../../common/utils/tabular-export.util';
 import { ClientUser } from '../client-portal/auth/client-user.decorator';
 import { JwtClientAuthGuard } from '../client-portal/auth/jwt-client-auth.guard';
+import { scrubInternalKeys } from '../client-portal/shared/client-payload-scrub';
 import { FinancialAccountsService } from './financial-accounts.service';
 import { FinancialTransactionsService } from './financial-transactions.service';
 import { FinancialPayoutsService } from './financial-payouts.service';
@@ -119,13 +120,22 @@ export class ClientFinancialController {
   }
 
   @Get('cod')
-  listCod(
+  async listCod(
     @ClientUser() client: ClientPrincipal,
     @Query() query: ListCodFinancialQueryDto,
   ) {
-    return this.cod.listCodFinancial(
+    const page = await this.cod.listCodFinancial(
       { ...query, companyId: client.companyId },
       { companyId: client.companyId },
     );
+    // The client never learns of the carrier: no tracking number, no carrier code, no remittance reference.
+    return {
+      ...page,
+      items: page.items.map(({ carrierCollectedAt, carrierRemittedAt, remittanceReference: _internal, ...row }) => ({
+        ...scrubInternalKeys(row),
+        collectedAt: carrierCollectedAt,
+        remittedAt: carrierRemittedAt,
+      })),
+    };
   }
 }

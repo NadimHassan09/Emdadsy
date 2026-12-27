@@ -57,15 +57,12 @@ export interface ClientCodRecord {
   currentAmount: string | number;
   currency: string;
   status: string;
-  carrierCollectedAt?: string | null;
-  carrierRemittedAt?: string | null;
-  remittanceReference?: string | null;
+  collectedAt?: string | null;
+  remittedAt?: string | null;
   creditedToAccountAt?: string | null;
   createdAt: string;
   omsOrder?: {
     orderNumber: string;
-    trackingNumber?: string | null;
-    shippingProviderCode?: string | null;
     status: string;
   };
 }

@@ -2,6 +2,7 @@ import { expandLegacyTotalColumns } from '../../oms/admin-order-export.columns';
 
 /**
  * Client Portal — exportable columns (must match what the client can see in UI).
+ * No tracking number: it is the carrier's, and the client never learns of the carrier. An old saved choice of it is ignored.
  */
 
 export type ClientExportColumnDef = {
@@ -27,7 +28,6 @@ export const CLIENT_OMS_EXPORT_COLUMNS: ClientExportColumnDef[] = [
   { id: 'product_weight', labelEn: 'Product weight (kg)', labelAr: 'وزن المنتج (كغ)' },
   { id: 'currency', labelEn: 'Currency', labelAr: 'العملة' },
   { id: 'payment_method', labelEn: 'Payment method', labelAr: 'طريقة الدفع' },
-  { id: 'tracking_number', labelEn: 'Tracking number', labelAr: 'رقم التتبع' },
   { id: 'warehouse_status', labelEn: 'Warehouse status', labelAr: 'حالة المستودع' },
   { id: 'incomplete', labelEn: 'Incomplete', labelAr: 'غير مكتمل' },
   { id: 'created_at', labelEn: 'Created', labelAr: 'تاريخ الإنشاء' },
@@ -57,7 +57,6 @@ export const CLIENT_OUTBOUND_EXPORT_COLUMNS: ClientExportColumnDef[] = [
   { id: 'destination', labelEn: 'Destination', labelAr: 'الوجهة' },
   { id: 'recipient_name', labelEn: 'Recipient', labelAr: 'المستلم' },
   { id: 'required_ship_date', labelEn: 'Required ship date', labelAr: 'تاريخ الشحن المطلوب' },
-  { id: 'tracking_number', labelEn: 'Tracking number', labelAr: 'رقم التتبع' },
   { id: 'lines', labelEn: 'Lines', labelAr: 'البنود' },
   { id: 'product_name', labelEn: 'Product name', labelAr: 'اسم المنتج' },
   { id: 'product_weight', labelEn: 'Product weight (kg)', labelAr: 'وزن المنتج (كغ)' },

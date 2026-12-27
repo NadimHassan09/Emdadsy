@@ -503,7 +503,7 @@ export class OmsOrdersService {
     if (query.linkStatus === 'linked') where.outboundOrderId = { not: null };
     if (query.linkStatus === 'unlinked') where.outboundOrderId = null;
 
-    appendOmsOrderFieldFilters(query, where, andParts);
+    appendOmsOrderFieldFilters(query, where, andParts, { hideCarrier: resolveOmsActorRole(user.role) === 'client' });
 
     const fromDate = query.createdFrom ? new Date(`${query.createdFrom}T00:00:00.000Z`) : undefined;
     const toDate = query.createdTo ? new Date(`${query.createdTo}T23:59:59.999Z`) : undefined;

@@ -1,4 +1,23 @@
+import { scrubInternalKeys } from '../client-portal/shared/client-payload-scrub';
+
 /** Admin + shared order list-row payloads for incremental WS cache patches. */
+
+/**
+ * The same live message for the client portal's sockets. Owner rule: the client never learns of the carrier.
+ * Carrier fields go, notes are left out (the page reads them from the API, where they are made safe), and an event
+ * named after the carrier becomes a shipment event. Missing keys keep the value the page already has.
+ */
+export function clientLiveMessage(message: Record<string, unknown>): Record<string, unknown> {
+  const withoutNotes = (row: unknown): unknown => {
+    if (!row || typeof row !== 'object' || Array.isArray(row)) return row;
+    const { notes: _notes, trackingNumber: _number, ...rest } = row as Record<string, unknown>;
+    return rest;
+  };
+  const out: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(scrubInternalKeys(message))) out[key] = withoutNotes(value);
+  if (typeof out.event === 'string') out.event = out.event.replace(/^carrier\./, 'shipment.');
+  return out;
+}
 
 export function adminInboundListItem(order: {
   id: string;

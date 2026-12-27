@@ -13,6 +13,7 @@ import { CompanyAccessService } from '../../common/company-access/company-access
 import { PrismaService } from '../../common/prisma/prisma.service';
 import {
   authenticateSocketConnection,
+  clientCompanyRoomName,
   companyRoomName,
   INTERNAL_MASTER_DATA_ROOM,
   normalizeCompanyId,
@@ -74,6 +75,7 @@ export class RealtimeGateway implements OnGatewayInit, OnGatewayConnection, OnGa
         return;
       }
       client.join(companyRoomName(principal.companyId));
+      client.join(clientCompanyRoomName(principal.companyId));
       client.join(userRoomName(principal.userId));
       (client.data as { roomCompanyId?: string }).roomCompanyId = principal.companyId;
       this.presence.handleConnect(client, principal);

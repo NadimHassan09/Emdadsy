@@ -133,7 +133,6 @@ export function canonicalApiDocs(scope: ApiCredentialScope): CanonicalApiDocs {
   "externalOrderId": "SHOP-OUT-1001",
   "destination": "Damascus — customer delivery address",
   "requiredShipDate": "2026-08-25",
-  "carrier": "Babel",
   "notes": "Customer shipment",
   "lines": [
     { "sku": "SKU-100", "quantity": 2 }
@@ -147,8 +146,6 @@ export function canonicalApiDocs(scope: ApiCredentialScope): CanonicalApiDocs {
     "externalOrderId": "SHOP-OUT-1001",
     "destination": "لبلبلبلب",
     "requiredShipDate": "2026-08-23T00:00:00.000Z",
-    "carrier": null,
-    "trackingNumber": null,
     "confirmedAt": "2026-08-23T07:04:12.000Z",
     "shippedAt": "2026-08-23T07:04:27.000Z",
     "lines": [
@@ -182,7 +179,7 @@ export function canonicalApiDocs(scope: ApiCredentialScope): CanonicalApiDocs {
           description: 'YYYY-MM-DD or M/DD/YYYY. Cannot be before today.',
         },
         {
-          name: 'carrier / notes',
+          name: 'notes',
           required: 'No (Optional)',
           description: 'Same as Create outbound.',
         },
@@ -201,7 +198,7 @@ export function canonicalApiDocs(scope: ApiCredentialScope): CanonicalApiDocs {
           name: 'GET Single mode',
           required: 'Read',
           description:
-            'GET /outbound/orders/OUT-… or ?orderNumber= or ?externalOrderId= → detail: destination, carrier, tracking, confirmedAt/shippedAt, lines with requested/picked.',
+            'GET /outbound/orders/OUT-… or ?orderNumber= or ?externalOrderId= → detail: destination, confirmedAt/shippedAt, lines with requested/picked.',
         },
         {
           name: 'orderNumber / status / timestamps',
@@ -256,8 +253,6 @@ export function canonicalApiDocs(scope: ApiCredentialScope): CanonicalApiDocs {
     "address": "أبراج",
     "city": "حلب",
     "district": "مدينة حلب",
-    "carrier": "Babel Express",
-    "trackingNumber": "260303380991",
     "requiredShipDate": "2026-08-22T00:00:00.000Z",
     "warehouseStatus": "waiting_for_shipping_details",
     "paymentMethod": "COD",
@@ -329,7 +324,7 @@ export function canonicalApiDocs(scope: ApiCredentialScope): CanonicalApiDocs {
         name: 'GET Single mode',
         required: 'Read',
         description:
-          'GET /oms/orders/OMS-… or ?orderNumber= or ?externalOrderId= → order details page fields (recipient, carrier/tracking, warehouseStatus, pricing/COD, lines, timeline). No admin-only fields.',
+          'GET /oms/orders/OMS-… or ?orderNumber= or ?externalOrderId= → order details page fields (recipient, warehouseStatus, pricing/COD, lines, timeline). No admin-only fields.',
       },
     ],
   };

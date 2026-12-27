@@ -49,10 +49,6 @@ function cell(order: Record<string, unknown>, id: string): string {
       return String(order.currency ?? '');
     case 'payment_method':
       return String(order.paymentMethod ?? '');
-    case 'carrier':
-      return '';
-    case 'tracking_number':
-      return String(order.trackingNumber ?? '');
     case 'warehouse_status':
       return String(order.warehouseStatus ?? '');
     case 'incomplete':

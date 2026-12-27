@@ -88,8 +88,8 @@ export function ClientShipmentMovementPanel({ order }: Props): ReactElement {
                 ? 'هذه الشحنة استُبدلت ولم تعد الشحنة النشطة.'
                 : 'This shipment was replaced and is no longer the active assignment.'
               : isArabic
-                ? 'هذه الشحنة لم تعد نشطة. رقم التتبع محفوظ للمراجعة.'
-                : 'This shipment is no longer active. The tracking number is kept for audit.'}
+                ? 'هذه الشحنة لم تعد نشطة.'
+                : 'This shipment is no longer active.'}
           </p>
         ) : null}
 
