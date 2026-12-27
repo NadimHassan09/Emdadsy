@@ -5,7 +5,7 @@ import { MovementType, Prisma, ReturnItemDisposition, StockStatus } from '@prism
 import { plainToInstance } from 'class-transformer';
 import { validateSync } from 'class-validator';
 
-import { hideInternalReceiptFields } from '../client-portal/oms-returns/client-oms-returns.service';
+import { clientReturnView } from '../client-portal/shared/client-return-view';
 import { ConfirmReturnReceiptDto } from '../oms/dto/confirm-return-receipt.dto';
 import {
   movementTypeForDisposition,
@@ -236,9 +236,9 @@ describe('M1-05 partial return receipt (D-129, D-134)', () => {
   describe('client view', () => {
     it('M1-05 the client gets good and damaged quantities, never the disposition (detail and list)', () => {
       const ret = { id: 'r1', lines: [{ id: 'l1', quantity: '2', goodQuantity: '1', damagedQuantity: '1', damagedDisposition: 'scrap' }] };
-      const one = hideInternalReceiptFields(ret);
+      const one = clientReturnView(ret);
       expect(one.lines[0]).toEqual({ id: 'l1', quantity: '2', goodQuantity: '1', damagedQuantity: '1' });
-      const page = hideInternalReceiptFields({ items: [ret], total: 1 });
+      const page = clientReturnView({ items: [ret], total: 1 });
       expect('damagedDisposition' in page.items[0].lines[0]).toBe(false);
       expect(page.total).toBe(1);
       // The original object is not modified (the admin view keeps it).

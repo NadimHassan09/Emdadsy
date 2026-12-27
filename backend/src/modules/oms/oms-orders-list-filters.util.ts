@@ -46,7 +46,27 @@ export function appendOmsOrderFieldFilters(
   >,
   where: Prisma.OmsOrderWhereInput,
   andParts: Prisma.OmsOrderWhereInput[],
+  /** A client never learns of the carrier, so it cannot find an order by the carrier's name or number. */
+  opts: { hideCarrier?: boolean } = {},
 ): void {
+  const byCarrierNumber = (t: string): Prisma.OmsOrderWhereInput[] =>
+    opts.hideCarrier
+      ? []
+      : [
+          { trackingNumber: { contains: t, mode: 'insensitive' } },
+          {
+            outboundOrder: {
+              carrierShipments: {
+                some: {
+                  OR: [
+                    { externalAwb: { contains: t, mode: 'insensitive' } },
+                    { trackingNumber: { contains: t, mode: 'insensitive' } },
+                  ],
+                },
+              },
+            },
+          },
+        ];
   const rangeCondition = buildOmsOrderNumberRangePrismaCondition(
     query.startOrderNo,
     query.endOrderNo,
@@ -61,24 +81,12 @@ export function appendOmsOrderFieldFilters(
     for (const t of searchTerms) {
       const orParts: Prisma.OmsOrderWhereInput[] = [
         { orderNumber: { contains: t, mode: 'insensitive' } },
-        { trackingNumber: { contains: t, mode: 'insensitive' } },
         { recipientName: { contains: t, mode: 'insensitive' } },
         { recipientPhone: { contains: t, mode: 'insensitive' } },
-        { carrier: { contains: t, mode: 'insensitive' } },
+        ...(opts.hideCarrier ? [] : [{ carrier: { contains: t, mode: 'insensitive' as const } }]),
         { externalReference: { contains: t, mode: 'insensitive' } },
         { clientReference: { contains: t, mode: 'insensitive' } },
-        {
-          outboundOrder: {
-            carrierShipments: {
-              some: {
-                OR: [
-                  { externalAwb: { contains: t, mode: 'insensitive' } },
-                  { trackingNumber: { contains: t, mode: 'insensitive' } },
-                ],
-              },
-            },
-          },
-        },
+        ...byCarrierNumber(t),
       ];
       if (FULL_UUID.test(t)) orParts.push({ id: t });
       termMatches.push(...orParts);
@@ -90,21 +98,9 @@ export function appendOmsOrderFieldFilters(
     const t = query.orderId.trim();
     const orParts: Prisma.OmsOrderWhereInput[] = [
       { orderNumber: { contains: t, mode: 'insensitive' } },
-      { trackingNumber: { contains: t, mode: 'insensitive' } },
       { externalReference: { contains: t, mode: 'insensitive' } },
       { clientReference: { contains: t, mode: 'insensitive' } },
-      {
-        outboundOrder: {
-          carrierShipments: {
-            some: {
-              OR: [
-                { externalAwb: { contains: t, mode: 'insensitive' } },
-                { trackingNumber: { contains: t, mode: 'insensitive' } },
-              ],
-            },
-          },
-        },
-      },
+      ...byCarrierNumber(t),
     ];
     if (FULL_UUID.test(t)) orParts.push({ id: t });
     andParts.push({ OR: orParts });
@@ -128,7 +124,7 @@ export function appendOmsOrderFieldFilters(
     });
   }
 
-  if (query.carrier?.trim()) {
+  if (query.carrier?.trim() && !opts.hideCarrier) {
     const carrierCondition = buildCarrierFilterPrismaCondition(query.carrier.trim());
     if (carrierCondition) andParts.push(carrierCondition);
   }

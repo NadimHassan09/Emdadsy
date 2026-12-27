@@ -49,7 +49,6 @@ function labelText(label: string, isArabic: boolean): string {
     Address: 'العنوان',
     City: 'المدينة',
     District: 'المنطقة',
-    Tracking: 'رقم التتبع',
     'Line items': 'بنود الطلب',
     '#': '#',
     SKU: 'SKU',
