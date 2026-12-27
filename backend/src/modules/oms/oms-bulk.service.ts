@@ -7,6 +7,7 @@ import { PrismaService } from '../../common/prisma/prisma.service';
 import { runPool } from '../../common/utils/async-pool';
 import { NotificationsService } from '../notifications/notifications.service';
 import { AdjustShippingFeeBulkDto } from './dto/adjust-shipping-fee.dto';
+import type { OrderEditMoneyResult } from '../settlements/order-edit-money';
 import { OmsOrdersService } from './oms-orders.service';
 
 export type OmsBulkResultItem = {
@@ -64,6 +65,8 @@ export type OmsBulkShippingFeeResultItem = {
   status: string;
   invoiceNumber?: string | null;
   isInvoiceClosed?: boolean;
+  /** What the change did to the settlement the order is on (D-151). */
+  editMoney?: OrderEditMoneyResult;
 };
 
 export type OmsBulkShippingFeeFailure = {
@@ -483,6 +486,7 @@ export class OmsBulkService {
               status: res.status,
               invoiceNumber: res.invoiceNumber,
               isInvoiceClosed: res.isInvoiceClosed,
+              ...(res.editMoney ? { editMoney: res.editMoney } : {}),
             },
           };
         } catch (err: any) {

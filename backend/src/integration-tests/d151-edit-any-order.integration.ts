@@ -14,6 +14,7 @@
  *   9. a stale window is refused, a carrier update in between is not; 10. a client gains nothing;
  *   11. COD <-> prepaid after delivery; 12. old ship date stays, a new one must be today or later.
  *   13. the webhook and the polling of every carrier update status and movement and never change an edited detail.
+ *   14. the "Adjust shipping fee" button (single, bulk) and Needs attention follow the money rules above.
  *
  * Run: npm run test:integration:d151
  */
@@ -28,6 +29,8 @@ import { AppModule } from '../app.module';
 import { AuthPrincipal } from '../common/auth/current-user.types';
 import { CompanyAccessService } from '../common/company-access/company-access.service';
 import { CodRecordsService } from '../modules/cod/cod-records.service';
+import { MissingValuesService } from '../modules/finance/missing-values/missing-values.service';
+import { OmsBulkService } from '../modules/oms/oms-bulk.service';
 import { OmsCancellationService } from '../modules/oms/oms-cancellation.service';
 import { OmsOrdersService } from '../modules/oms/oms-orders.service';
 import { OmsReturnsService } from '../modules/oms-returns/oms-returns.service';
@@ -452,6 +455,83 @@ async function main() {
       const stored = await prisma.carrierShipmentEvent.count({ where: { awb } });
       assert.ok(stored >= 2, 'both updates are on the shipment movement');
     }
+  }
+
+  console.log('14) the "Adjust shipping fee" button and Needs attention reach the settlement');
+  {
+    const bulk = app.get(OmsBulkService);
+    const missing = app.get(MissingValuesService);
+    const press = (id: string, shippingFee: number) =>
+      orders.adjustShippingFee(owner, id, { shippingFee, reason: 'Agreed with the client' }) as Promise<Record<string, any>>;
+    const payAll = async (companyId: string, reference: string) => {
+      const s = await settlements.createDraft(owner, { companyId, build: true });
+      await settlements.issue(owner, s.id);
+      return settlements.settle(owner, s.id, { paymentReference: reference });
+    };
+    const waiting = async (sourceId: string) =>
+      (await prisma.orderEditCorrection.findMany({ where: { sourceId } })).reduce((t, c) => t.plus(c.difference), D(0)).toFixed(2);
+
+    // Paid: the difference waits for the next settlement, once; the paid one never changes.
+    const paidClient = await newCompany('fee-paid');
+    const paid = await available(paidClient.id, 30);
+    const s1 = await payAll(paidClient.id, 'F-1');
+    const paidJson = JSON.stringify([s1.net, s1.lines]);
+    const r = await press(paid.id, 6.5);
+    assert.deepEqual([r.editMoney?.state, r.editMoney?.nextSettlementAmount], ['settled', '-1.50'], 'fee 5 -> 6.50 after payment');
+    const unchanged = await settlements.get(owner, s1.id);
+    assert.equal(JSON.stringify([unchanged.net, unchanged.lines]), paidJson, 'the paid settlement never changes');
+    const next = await settlements.createDraft(owner, { companyId: paidClient.id });
+    assert.deepEqual(active(next), [['shipping_fee', '-1.50']]);
+    const back = await press(paid.id, 5);
+    assert.equal(back.editMoney?.nextSettlementAmount, '1.50');
+    assert.deepEqual(active(await settlements.get(owner, next.id)), [], 'changed back: nothing is left to settle');
+    assert.equal((await press(paid.id, 5)).editMoney ?? null, null, 'the same fee again moves nothing');
+
+    // Two people at once: what waits always matches the fee the order ended with.
+    await Promise.all([press(paid.id, 7), press(paid.id, 9)]);
+    const ended = Number((await read(paid.id)).shippingFee);
+    assert.equal(await waiting(paid.id), D(5).minus(ended).toFixed(2), 'two changes at the same moment');
+
+    // Draft and Issued: the line follows at once, with a history entry, and the payment needs no review.
+    const openClient = await newCompany('fee-open');
+    const open = await available(openClient.id, 30);
+    const s2 = await settlements.createDraft(owner, { companyId: openClient.id, build: true });
+    assert.equal(s2.net, '21.00', '30 - 1 - 5 - 3');
+    assert.equal((await press(open.id, 4)).editMoney?.state, 'draft');
+    assert.equal((await settlements.get(owner, s2.id)).net, '22.00', 'the draft follows without Refresh');
+    await settlements.issue(owner, s2.id);
+    const issued = await press(open.id, 6);
+    assert.deepEqual([issued.editMoney?.state, issued.editMoney?.nextSettlementAmount], ['issued', null]);
+    assert.equal((await settlements.get(owner, s2.id)).net, '20.00');
+    assert.equal(await prisma.settlementEvent.count({ where: { settlementId: s2.id, action: 'amounts_edited' } }), 2);
+    assert.deepEqual((await settlements.settle(owner, s2.id, { paymentReference: 'F-2' })).net, '20.00', 'paid without a review');
+
+    // Bulk: two paid orders of one settlement, one on a draft of the same client, one on no settlement.
+    const bulkClient = await newCompany('fee-bulk');
+    const [a, b] = [await available(bulkClient.id, 30), await available(bulkClient.id, 40)];
+    await payAll(bulkClient.id, 'F-3');
+    const c = await available(bulkClient.id, 50);
+    const s3 = await settlements.createDraft(owner, { companyId: bulkClient.id, build: true });
+    const free = await newOrder({ status: 'processing', companyId: bulkClient.id, cod: 10 });
+    const res = await bulk.adjustShippingFeeBulk(owner, { ids: [a.id, b.id, c.id, free.id], shippingFee: 6, reason: 'New price' });
+    assert.deepEqual([res.updated, res.failed], [4, 0], JSON.stringify(res.failures));
+    const byId = new Map(res.updatedOrders.map((u) => [u.id, u.editMoney?.nextSettlementAmount ?? null]));
+    assert.deepEqual([a, b, c, free].map((o) => byId.get(o.id)), ['-1.00', '-1.00', null, null]);
+    const lines = (await settlements.get(owner, s3.id)).lines.filter((l) => !l.removedAt);
+    assert.deepEqual(lines.filter((l) => l.correctionKind === 'shipping_fee').map((l) => l.net), ['-1.00', '-1.00']);
+    assert.equal(lines.find((l) => l.sourceId === c.id)!.shippingFee, '6.00');
+
+    // Needs attention: an order paid with a missing fee (0) is corrected afterwards.
+    const lateClient = await newCompany('fee-late');
+    const late = await available(lateClient.id, 30, 0);
+    await payAll(lateClient.id, 'F-4');
+    const marker = await prisma.financeMissingValue.create({
+      data: { companyId: lateClient.id, entityType: 'oms_order', entityId: late.id, field: 'shipping_fee', defaultValue: '0', status: 'open' },
+      select: { id: true },
+    });
+    await missing.bulkCorrect(owner, { ids: [marker.id], value: '2.50', reason: 'Price found' } as never);
+    assert.equal(Number((await read(late.id)).shippingFee), 2.5);
+    assert.deepEqual(active(await settlements.createDraft(owner, { companyId: lateClient.id })), [['shipping_fee', '-2.50']]);
   }
 
   console.log('D-151 edit any order: all checks passed.');

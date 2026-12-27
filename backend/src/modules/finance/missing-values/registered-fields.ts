@@ -1,5 +1,6 @@
 import { Prisma } from '@prisma/client';
 
+import { applyOrderEditMoney, lockSettlementOfOrder } from '../../settlements/order-edit-money';
 import { pickActiveCarrierShipment } from '../../shipping/shipping-lifecycle.util';
 import { registerMissingValueField, validateMoneyValue } from './missing-value-fields';
 
@@ -13,9 +14,15 @@ registerMissingValueField({
   key: OMS_ORDER_SHIPPING_FEE,
   label: { en: 'Order shipping fee (USD)', ar: 'رسوم شحن الطلب (دولار)' },
   validate: validateMoneyValue,
-  apply: async (tx, marker, value) => {
+  apply: async (tx, marker, value, by) => {
     // Only the order the marker belongs to, and only inside its own company.
     const fee = new Prisma.Decimal(value.trim());
+    await lockSettlementOfOrder(tx, 'oms_order', marker.entityId);
+    await tx.$queryRaw`SELECT id FROM oms_orders WHERE id = ${marker.entityId}::uuid FOR UPDATE`;
+    const order = await tx.omsOrder.findFirst({
+      where: { id: marker.entityId, companyId: marker.companyId },
+      select: { orderNumber: true, shippingFee: true },
+    });
     const res = await tx.omsOrder.updateMany({
       where: { id: marker.entityId, companyId: marker.companyId },
       data: {
@@ -25,7 +32,19 @@ registerMissingValueField({
         clientShippingRateBreakdown: { manualOverride: true, source: 'needs_attention', newFee: fee.toString() },
       },
     });
-    if (res.count !== 1) throw new Error('The order for this value was not found.');
+    if (!order || res.count !== 1) throw new Error('The order for this value was not found.');
+    // D-151: the settlement the order is on follows; after payment the difference goes to the next one.
+    const before = order.shippingFee ?? new Prisma.Decimal(0);
+    if (!before.equals(fee)) {
+      await applyOrderEditMoney(tx, by.user, {
+        sourceType: 'oms_order',
+        sourceId: marker.entityId,
+        companyId: marker.companyId,
+        orderNumber: order.orderNumber,
+        shippingFee: { before, after: fee },
+        reason: by.reason,
+      });
+    }
   },
 });
 

@@ -5,7 +5,7 @@
  */
 import { createInternationalPhoneValue, type InternationalPhoneValue } from '@ds';
 
-import type { OmsEditContext, OmsOrderDetail, OmsPaymentMethod, UpdateOmsOrderInput } from '../api/oms';
+import type { OmsEditContext, OmsEditMoney, OmsOrderDetail, OmsPaymentMethod, UpdateOmsOrderInput } from '../api/oms';
 import { validateSyrianAddressHierarchy } from '../data/syria-address';
 import { DEFAULT_PHONE_COUNTRY, isValidRecipientName, phoneFromStoredValue } from '../../../shared/lib/recipient-contact';
 import { streetForUpdate } from '../../../shared/lib/order-street';
@@ -272,6 +272,17 @@ export function omsOrderEdit(
     say(tr('Shipping fee', 'رسوم الشحن'), before.shippingFee, String(input.shippingFee));
   }
   return { input, changes };
+}
+
+export const signedUsd = (n: number) => `${n > 0 ? '+' : ''}${n.toFixed(2)} USD`;
+
+/** "-1.50 USD goes to the client's next settlement." after a saved change, or null when nothing goes there. */
+export function nextSettlementNote(money: OmsEditMoney | null | undefined, isArabic: boolean): string | null {
+  const amount = Number(money?.nextSettlementAmount ?? 0);
+  if (!amount) return null;
+  return isArabic
+    ? `سيُضاف \u2066${signedUsd(amount)}\u2069 إلى التسوية القادمة للعميل.` // isolated: the sign stays before the number
+    : `${signedUsd(amount)} goes to the client's next settlement.`;
 }
 
 /**

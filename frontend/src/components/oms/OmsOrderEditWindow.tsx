@@ -9,13 +9,15 @@ import { useAuth } from '../../auth/AuthContext';
 import { QK } from '../../constants/query-keys';
 import {
   nextSettlementDifference,
+  nextSettlementNote,
   omsFormProblem,
   omsOrderEdit,
   omsValuesFromOrder,
+  signedUsd,
   type OmsOrderFormValues,
 } from '../../lib/oms-order-edit';
 import { canSeeMoney } from '../../lib/rbac';
-import { tr } from '../../lib/ui-text';
+import { isArabicUi, tr } from '../../lib/ui-text';
 import { TextField } from '../TextField';
 import { useToast } from '../ToastProvider';
 import { EditSaveAlert } from './EditSaveAlert';
@@ -23,7 +25,6 @@ import { OmsOrderFormFields, SectionHeading, useOmsFormStock, type OmsFormEdit }
 import { OmsStockMoves } from './OmsStockMoves';
 
 type Loaded = { context: OmsEditContext; order: OmsOrderDetail };
-const signedUsd = (n: number) => `${n > 0 ? '+' : ''}${n.toFixed(2)} USD`;
 
 /**
  * D-151 (owner 2026-12-20): the one edit window of an OMS order. Every Edit button opens it, in any order
@@ -154,15 +155,8 @@ function EditForm({
       OmsApi.update(order.id, { ...input, editVersion: context.editVersion, ...(note ? { editNote: note } : {}) }),
     onSuccess: (saved: OmsOrderDetail & OmsEditResult) => {
       setAsking(false);
-      const next = saved.editMoney?.nextSettlementAmount;
-      toast.success(
-        next && Number(next) !== 0
-          ? tr(
-              `Order updated. ${signedUsd(Number(next))} goes to the client's next settlement.`,
-              `تم تحديث الطلب. سيُضاف ${signedUsd(Number(next))} إلى التسوية القادمة للعميل.`,
-            )
-          : tr('Order updated.', 'تم تحديث الطلب.'),
-      );
+      const next = nextSettlementNote(saved.editMoney, isArabicUi());
+      toast.success([tr('Order updated.', 'تم تحديث الطلب.'), next].filter(Boolean).join(' '));
       void qc.invalidateQueries({ queryKey: QK.omsOrders });
       void qc.invalidateQueries({ queryKey: ['availability'] });
       onSaved?.(saved);
