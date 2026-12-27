@@ -813,12 +813,15 @@ export interface OmsEditContext {
 export interface OmsEditResult {
   codKeptManual?: boolean;
   stockInstructions?: OmsStockInstruction[];
-  editMoney?: {
-    state: string;
-    settlementNumber: string | null;
-    nextSettlementAmount: string | null;
-    draftNumber: string | null;
-  } | null;
+  editMoney?: OmsEditMoney | null;
+}
+
+/** D-151: what a change did to the settlement the order is on. */
+export interface OmsEditMoney {
+  state: string;
+  settlementNumber: string | null;
+  nextSettlementAmount: string | null;
+  draftNumber: string | null;
 }
 
 export type OmsOrdersNavCounts = {
@@ -907,6 +910,7 @@ export type OmsAdjustShippingFeeResponse = {
   status: string;
   invoiceNumber?: string | null;
   isInvoiceClosed?: boolean;
+  editMoney?: OmsEditMoney | null;
 };
 
 export type OmsBulkShippingFeeResultItem = {
@@ -919,6 +923,7 @@ export type OmsBulkShippingFeeResultItem = {
   status: string;
   invoiceNumber?: string | null;
   isInvoiceClosed?: boolean;
+  editMoney?: OmsEditMoney | null;
 };
 
 export type OmsBulkShippingFeeFailure = {

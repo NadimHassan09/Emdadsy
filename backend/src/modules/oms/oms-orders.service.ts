@@ -4720,6 +4720,9 @@ export class OmsOrdersService {
     }
 
     const result = await withTenantRls(this.prisma, user, async (tx) => {
+      // Settlement first, then the order, as settling does: a payment and a second change wait for this one.
+      await lockSettlementOfOrder(tx, 'oms_order', id);
+      await tx.$queryRaw`SELECT id FROM oms_orders WHERE id = ${id}::uuid FOR UPDATE`;
       const order = await tx.omsOrder.findUnique({
         where: { id },
         include: {
@@ -4799,6 +4802,17 @@ export class OmsOrdersService {
         before: { shippingFee: previousFee.toFixed(2), fixedAt: order.clientShippingRateAppliedAt?.toISOString() ?? null },
         after: { shippingFee: newFee.toFixed(2), mode: context?.mode ?? 'single' },
       });
+      // D-151: the settlement the order is on follows; after payment the difference goes to the next one.
+      const editMoney = diff.isZero()
+        ? null
+        : await applyOrderEditMoney(tx, user, {
+            sourceType: 'oms_order',
+            sourceId: order.id,
+            companyId: order.companyId,
+            orderNumber: order.orderNumber,
+            shippingFee: { before: previousFee, after: newFee },
+            reason,
+          });
       await resolveOpenMissingValue(tx, {
         entityType: 'oms_order',
         entityId: order.id,
@@ -4842,6 +4856,7 @@ export class OmsOrdersService {
         status: updated.status,
         invoiceNumber: closedInvoice?.invoiceNumber ?? null,
         isInvoiceClosed: Boolean(closedInvoice),
+        ...(editMoney ? { editMoney } : {}),
       };
     });
 

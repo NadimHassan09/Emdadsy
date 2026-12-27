@@ -1,5 +1,7 @@
 import { Prisma } from '@prisma/client';
 
+import { AuthPrincipal } from '../../../common/auth/current-user.types';
+
 /**
  * FIN-0009 (D-009): the registry of financial fields that can be missing.
  * Each field says how a correction is checked and how it is written back to its record.
@@ -24,7 +26,12 @@ export type MissingValueField = {
    */
   validate?: (value: string) => string | null;
   /** Writes the corrected value to the record, inside the correction's transaction. */
-  apply?: (tx: Prisma.TransactionClient, marker: MissingValueMarker, value: string) => Promise<void>;
+  apply?: (
+    tx: Prisma.TransactionClient,
+    marker: MissingValueMarker,
+    value: string,
+    by: { user: AuthPrincipal; reason: string },
+  ) => Promise<void>;
 };
 
 const FIELDS = new Map<string, MissingValueField>();
