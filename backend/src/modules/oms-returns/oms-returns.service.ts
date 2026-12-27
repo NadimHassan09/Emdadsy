@@ -457,8 +457,14 @@ export class OmsReturnsService {
     });
   }
 
-  async exportCsv(user: AuthPrincipal, query: ListOmsReturnsQueryDto & { ids?: string[] }) {
-    const { items, truncated } = await this.listForExport(user, query);
+  /** `view`: what of each return the reader may see (the client portal passes its own; staff see all). */
+  async exportCsv(
+    user: AuthPrincipal,
+    query: ListOmsReturnsQueryDto & { ids?: string[] },
+    view: <T>(row: T) => T = (row) => row,
+  ) {
+    const { items: rowsFound, truncated } = await this.listForExport(user, query);
+    const items = rowsFound.map((row) => view(row));
     const headers = [
       'return_number',
       'status',
@@ -488,8 +494,13 @@ export class OmsReturnsService {
     };
   }
 
-  async exportXlsx(user: AuthPrincipal, query: ListOmsReturnsQueryDto & { ids?: string[] }) {
-    const { items, truncated } = await this.listForExport(user, query);
+  async exportXlsx(
+    user: AuthPrincipal,
+    query: ListOmsReturnsQueryDto & { ids?: string[] },
+    view: <T>(row: T) => T = (row) => row,
+  ) {
+    const { items: rowsFound, truncated } = await this.listForExport(user, query);
+    const items = rowsFound.map((row) => view(row));
     const stamp = new Date().toISOString().slice(0, 10);
     const statusCounts = items.reduce<Record<string, number>>((acc, r) => {
       acc[r.status] = (acc[r.status] ?? 0) + 1;

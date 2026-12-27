@@ -28,8 +28,6 @@ type AnyOrder = Record<string, unknown> & {
   paymentMethod?: string | null;
   currency?: string | null;
   notes?: string | null;
-  carrier?: string | null;
-  trackingNumber?: string | null;
   warehouseStatus?: string | null;
   needsInformation?: boolean | null;
   rejectionReason?: string | null;
@@ -113,8 +111,9 @@ export function publicOmsOrder(order: AnyOrder) {
     address: order.addressLine1 ?? order.destinationAddress ?? null,
     city: order.city ?? null,
     district: order.district ?? null,
+    // The keys stay for old integrations, always null: the client never learns of the carrier.
     carrier: null,
-    trackingNumber: order.trackingNumber ?? null,
+    trackingNumber: null,
     requiredShipDate: order.requiredShipDate ?? null,
     createdAt: order.createdAt ?? null,
     warehouseStatus: order.warehouseStatus ?? null,
@@ -218,8 +217,9 @@ export function publicOutboundOrder(order: AnyOrder) {
     externalOrderId: externalOrderIdOf(order),
     destination: order.destinationAddress ?? null,
     requiredShipDate: order.requiredShipDate ?? null,
+    // The keys stay for old integrations, always null: the client never learns of the carrier.
     carrier: null,
-    trackingNumber: order.trackingNumber ?? null,
+    trackingNumber: null,
     createdAt: order.createdAt ?? null,
     confirmedAt: order.confirmedAt ?? null,
     shippedAt: order.shippedAt ?? null,

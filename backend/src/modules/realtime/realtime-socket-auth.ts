@@ -23,6 +23,11 @@ export function companyRoomName(companyId: string): string {
   return `tenant:company:${companyId}`;
 }
 
+/** Only the client portal's sockets of a company (staff sockets share `companyRoomName` with them). */
+export function clientCompanyRoomName(companyId: string): string {
+  return `tenant:company:${companyId}:clients`;
+}
+
 export function userRoomName(userId: string): string {
   return `room:user:${userId}`;
 }

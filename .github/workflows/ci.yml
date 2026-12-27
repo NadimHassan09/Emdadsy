@@ -172,6 +172,9 @@ jobs:
         run: npm run test:integration:p009
       - if: ${{ !cancelled() }}
         run: npm run test:integration:d159
+      # Owner rule: a client never learns of the outside carrier (every client response, export and API document).
+      - if: ${{ !cancelled() }}
+        run: npm run test:integration:client-no-carrier
       - if: ${{ !cancelled() }}
         name: Try migrations on an empty database (known to fail until baselined; does not block)
         continue-on-error: true

@@ -605,7 +605,7 @@ export function ClientFinancesPage(): ReactElement {
               <div className="flex flex-wrap items-center gap-3">
                 <div className="w-64">
                   <Input
-                    placeholder={t('Search order #, tracking #...', 'ابحث برقم الطلب أو التتبع...', isAr)}
+                    placeholder={t('Search order #...', 'ابحث برقم الطلب...', isAr)}
                     value={codSearch}
                     onChange={(e) => {
                       setCodSearch(e.target.value);
@@ -667,11 +667,6 @@ export function ClientFinancesPage(): ReactElement {
                           <div className="font-mono text-xs font-semibold text-text-strong">
                             {row.omsOrder?.orderNumber ?? row.omsOrderId.slice(0, 8)}
                           </div>
-                          {row.omsOrder?.trackingNumber ? (
-                            <div className="text-[11px] text-text-muted">
-                              AWB: {row.omsOrder.trackingNumber}
-                            </div>
-                          ) : null}
                         </td>
                         <td className="px-4 py-3 text-right rtl:text-left font-bold tabular-nums text-text-strong">
                           ${Number(row.currentAmount).toFixed(2)}
@@ -696,18 +691,18 @@ export function ClientFinancesPage(): ReactElement {
                           </Badge>
                         </td>
                         <td className="px-4 py-3 text-xs">
-                          {row.carrierCollectedAt ? (
+                          {row.collectedAt ? (
                             <span className="font-medium text-emerald-600 dark:text-emerald-400">
-                              ✓ {t('Collected', 'تم التحصيل', isAr)} ({new Date(row.carrierCollectedAt).toLocaleDateString()})
+                              ✓ {t('Collected', 'تم التحصيل', isAr)} ({new Date(row.collectedAt).toLocaleDateString()})
                             </span>
                           ) : (
                             <span className="text-text-muted">{t('In transit / Pending', 'قيد التوصيل والتحصيل', isAr)}</span>
                           )}
                         </td>
                         <td className="px-4 py-3 text-xs">
-                          {row.carrierRemittedAt ? (
+                          {row.remittedAt ? (
                             <span className="font-medium text-emerald-600 dark:text-emerald-400">
-                              ✓ {t('Remitted', 'تم التحويل لإمداد', isAr)} ({new Date(row.carrierRemittedAt).toLocaleDateString()})
+                              ✓ {t('Remitted', 'تم التحويل لإمداد', isAr)} ({new Date(row.remittedAt).toLocaleDateString()})
                             </span>
                           ) : (
                             <span className="text-text-muted">{t('Still with the courier', 'ما زال مع المندوب', isAr)}</span>
