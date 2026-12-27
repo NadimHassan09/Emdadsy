@@ -12,6 +12,7 @@ import {
 } from '../../lib/oms-movement-entry';
 import { MovementCard, latestMovementIndex, movementHeadline } from '../../../../shared/design-system-next/lib/movement-card';
 import { useToast } from '../ToastProvider';
+import { movementStepKey } from '../../lib/oms-movement-style';
 import { useWmsTranslation } from '../../lib/ui-i18n';
 import { AddMovementEntryModal } from './AddMovementEntryModal';
 import { Button } from '../Button';
@@ -80,7 +81,7 @@ function MovementEventRow({
     <MovementCard
       timestamp={event.timestamp}
       isArabic={isArabic}
-      styleKey={event.labelKey}
+      styleKey={movementStepKey(event.labelKey)}
       color={event.color}
       title={movementHeadline(movementEventLabel(event, isArabic), event.deliveryCity)}
       latest={latest}

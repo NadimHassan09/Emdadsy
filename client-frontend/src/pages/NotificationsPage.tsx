@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient, keepPreviousData } from '@tansta
 
 import { Alert, Button, EmptyState } from '@ds';
 
-import { notificationText } from '../../../shared/design-system-next/lib/notification-text';
+import { clientNotificationText } from '../../../shared/design-system-next/lib/notification-text-client';
 import { ClientPageIntro } from '../components/ClientPageIntro';
 import { useCachedState } from '../hooks/useCachedState';
 import { isClientArabic } from '../lib/client-ui-language';
@@ -279,14 +279,14 @@ export function NotificationsPage(): ReactElement {
                                   : 'font-semibold text-[var(--text-strong)]'
                               }`}
                             >
-                              {notificationText(item, isArabic).title}
+                              {clientNotificationText(item, isArabic).title}
                             </span>
                             <span className="shrink-0 text-[10px] tabular-nums text-[var(--text-faint)]">
                               {formatNotificationTime(item.createdAt, isArabic)}
                             </span>
                           </div>
                           <p className="mt-0.5 text-xs leading-relaxed text-[var(--text-muted)]">
-                            {notificationText(item, isArabic).body}
+                            {clientNotificationText(item, isArabic).body}
                           </p>
                         </div>
                       </button>

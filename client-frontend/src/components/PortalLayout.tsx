@@ -31,7 +31,7 @@ import {
 } from '@ds5';
 
 import { useAuth } from '../auth/AuthContext';
-import { notificationText } from '../../../shared/design-system-next/lib/notification-text';
+import { clientNotificationText } from '../../../shared/design-system-next/lib/notification-text-client';
 import { useClientNotifications } from '../hooks/useClientNotifications';
 import { clientMediaSrc } from '../lib/client-media';
 import { clientNavForRole, type ClientNavItem } from '../lib/rbac';
@@ -523,7 +523,7 @@ export function PortalLayout(): ReactElement {
         <NotificationList
           items={notifications.items.map((n) => ({
             id: n.id,
-            ...notificationText(n, isArabic),
+            ...clientNotificationText(n, isArabic),
             isRead: n.isRead,
             createdAt: n.createdAt,
           }))}

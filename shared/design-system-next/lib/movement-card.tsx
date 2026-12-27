@@ -80,7 +80,7 @@ export function latestMovementIndex(events: ReadonlyArray<object>): number {
 export type MovementCardProps = {
   timestamp: string;
   isArabic: boolean;
-  /** The step key (admin `labelKey`, client `styleKey`): its colour and icon. */
+  /** The step key without a carrier prefix (admin `movementStepKey`, client `styleKey`): its colour and icon. */
   styleKey?: string | null;
   /** Fallback colour of an entry without a known step. */
   color?: string | null;

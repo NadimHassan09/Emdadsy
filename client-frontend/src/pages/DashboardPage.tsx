@@ -1,5 +1,5 @@
 import { useMemo, useState, type ReactElement } from 'react';
-import { notificationText } from '../../../shared/design-system-next/lib/notification-text';
+import { clientNotificationText } from '../../../shared/design-system-next/lib/notification-text-client';
 import { useLegacyMoney } from '../components/LegacyMoney';
 import { Link, useNavigate } from 'react-router-dom';
 import { useQuery, keepPreviousData } from '@tanstack/react-query';
@@ -612,8 +612,8 @@ export function DashboardPage(): ReactElement {
       items.push({
         id: `n-${n.id}`,
         kind: n.type.includes('cod') || n.type.includes('payment') ? t('Payment') : t('Order'),
-        title: notificationText(n, isArabic).title,
-        subtitle: notificationText(n, isArabic).body,
+        title: clientNotificationText(n, isArabic).title,
+        subtitle: clientNotificationText(n, isArabic).body,
         at: n.createdAt,
         href: clientNotificationHref(n),
       });

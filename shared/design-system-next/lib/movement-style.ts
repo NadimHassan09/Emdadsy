@@ -1,9 +1,13 @@
 /**
  * Shared by both portals (moved from the admin, 2026-12-16: the client cards use the same icons).
  * Owner 2026-12-12: every built-in shipment-movement status has its own colour and icon, so staff can
- * read the movement log at a glance. Keyed by the EMDAD label key the API sends (`labelKey`): the staff
- * built-in labels, the Babel approved labels and the generic label of each normalized status. A custom
- * movement and an unknown key use the neutral style.
+ * read the movement log at a glance. Keyed by step: the staff built-in labels, the approved steps of the
+ * journey and the generic label of each normalized status. A custom movement and an unknown key use the
+ * neutral style.
+ *
+ * This file is in the client portal's JavaScript, which anyone can read: no key names a carrier (CI:
+ * client-frontend/scripts/check-no-carrier-text.mjs). The admin removes the prefix of its label keys first
+ * (frontend/src/lib/oms-movement-style.ts); the client API already sends keys without it (D-141).
  */
 export type MovementTone =
   | 'indigo'
@@ -39,17 +43,12 @@ export const MOVEMENT_STYLES: Record<string, MovementStyle> = {
   // D-141: the built-in closing step.
   delivered_successfully: { tone: 'emerald', icon: 'fa-circle-check' },
   custom_movement: { tone: 'slate', icon: 'fa-pen' },
-  // Carrier labels.
+  // Steps read from the tracking updates.
   generic_transfer_point: { tone: 'sky', icon: 'fa-building' },
-  // D-141: Babel's arrival named by its stage (same look as the staff steps of the same name).
-  babel_arrived_departure_centre: { tone: 'teal', icon: 'fa-building-flag' },
-  babel_arrived_delivery_city: { tone: 'sky', icon: 'fa-city' },
-  babel_en_route: { tone: 'blue', icon: 'fa-truck-fast' },
+  en_route: { tone: 'blue', icon: 'fa-truck-fast' },
   generic_in_transit: { tone: 'blue', icon: 'fa-truck-fast' },
-  babel_out_for_delivery: { tone: 'violet', icon: 'fa-truck' },
   generic_out_for_delivery: { tone: 'violet', icon: 'fa-truck' },
-  babel_delivery_contact: { tone: 'teal', icon: 'fa-phone' },
-  babel_delivered: { tone: 'emerald', icon: 'fa-circle-check' },
+  delivery_contact: { tone: 'teal', icon: 'fa-phone' },
   generic_delivered: { tone: 'emerald', icon: 'fa-circle-check' },
   generic_delivery_failed: { tone: 'red', icon: 'fa-circle-xmark' },
   generic_return_created: { tone: 'orange', icon: 'fa-rotate-left' },
@@ -60,18 +59,15 @@ export const MOVEMENT_STYLES: Record<string, MovementStyle> = {
   // P-010: the return path in the return colour (never the delivered green, never the cancel rose);
   // the delivery point is a place, like the delivery city.
   shipment_stopped_return: { tone: 'orange', icon: 'fa-hand' },
-  babel_returned_to_warehouse: { tone: 'orange', icon: 'fa-warehouse' },
-  babel_arrived_delivery_point: { tone: 'sky', icon: 'fa-location-dot' },
+  returned_to_warehouse: { tone: 'orange', icon: 'fa-warehouse' },
+  arrived_delivery_point: { tone: 'sky', icon: 'fa-location-dot' },
   shipment_update: NEUTRAL,
 };
 
-/**
- * The look of one step. The admin passes the full label key; the client portal gets a key without the
- * carrier prefix (`en_route`, never `babel_en_route`, D-141), so both forms are looked up.
- */
-export function movementStyle(labelKey: string | null | undefined): MovementStyle {
-  if (!labelKey) return NEUTRAL;
-  return MOVEMENT_STYLES[labelKey] || MOVEMENT_STYLES[`babel_${labelKey}`] || MOVEMENT_STYLES[`generic_${labelKey}`] || NEUTRAL;
+/** The look of one step, by its key without a carrier prefix (`en_route`, `out_for_delivery`). */
+export function movementStyle(stepKey: string | null | undefined): MovementStyle {
+  if (!stepKey) return NEUTRAL;
+  return MOVEMENT_STYLES[stepKey] || MOVEMENT_STYLES[`generic_${stepKey}`] || NEUTRAL;
 }
 
 /** Tailwind classes of a tone: the card, the round icon badge and the "Latest" dot. */
