@@ -60,7 +60,7 @@ describe('Milestone 15 admin views', () => {
   });
 
   it('FIN-0221 the exchange-rate card offers only the manual rate', () => {
-    const page = src('pages/shipping/ShippingCompaniesPage.tsx');
+    const page = src('components/shipping/ExchangeRatePanel.tsx');
     expect(page).toMatch(/Save manual rate/);
     expect(page).not.toMatch(/mode: 'automatic'/);
     expect(page).not.toMatch(/testFxSource|Test source|Use built-in source|Custom HTTPS JSON API/);
