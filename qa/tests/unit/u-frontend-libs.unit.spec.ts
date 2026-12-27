@@ -198,7 +198,7 @@ test.describe('UT frontend libs - admin (3)', () => {
     expect(feConvert(1, 'USD', 'SYP', null)).toBeNull(); expect(feConvert(1, 'USD', 'SYP', 0)).toBeNull(); expect(feConvert(1, 'USD', 'SYP', -5)).toBeNull();
     expect(feConvert(NaN, 'USD', 'SYP', 14500)).toBeNull();
     expect(Number('١٢٣')).toBeNaN();
-    expect(formatMoney(2.5, 'SYP_NEW', false)).toBe('3 new SYP');
+    expect(formatMoney(2.5, 'SYP_NEW', false)).toBe('3 SYP'); // D-160: one lira, called SYP
   });
 
   test('[UT-FE-013] shipping helpers: payer defaults and mapping stay consistent @blocking @P1', () => {

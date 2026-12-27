@@ -2109,3 +2109,28 @@ Rules:
   `oms-order.mapper`, `d159-prepaid-no-collection`, `d159-prepaid-no-cod`, `d159-prepaid-order-lines`, `oms-order-edit`, and
   `test:integration:d159` (creation to settlement on a database).
 - Approved by / date: owner, 2026-12-26 (requirements PDF and his confirmation in chat).
+
+## D-160 New orders run in the new Syrian lira; EMDAD's own prices stay in dollars until settlement (client 2026-12-27, member B 2026-12-28)
+- Status: approved
+- Decision:
+  1. A new order's COD and product prices are new Syrian lira (`SYP_NEW`), exact whole numbers, never converted.
+  2. EMDAD's shipping, fulfillment and subscription prices stay in dollars and become lira when the settlement is issued,
+     each rounded half-up to the nearest 10. The COD fee is a percentage of the lira COD, to a whole lira; EMDAD also
+     reads it in dollars at the settlement's rate.
+  3. One settlement may hold both currencies. Every line has one; each currency has its own total and its own payment, and
+     nothing adds or subtracts across them. A Draft follows today's rate; issuing fixes it.
+  4. Old dollar orders, inbound orders and subscription cycles finish in dollars, in the dollar part of the settlement.
+  5. The client sees only lira on a lira order: the exact COD, and the shipping fee as an estimate at the rate of the
+     creation day. The estimate never follows the rate and is never used to charge. Issuing the settlement gives the
+     final amount. COD fee, packing and subscription appear on the settlement only. Only super admins see dollar prices.
+  6. One switch (`money_settings.order_currency`) moves every client together.
+  7. "SYP" always means the new lira, also from a carrier. The old lira is not used.
+  8. The rate is typed by a super admin or read from an API, chosen with one switch on the Carriers page. A super admin
+     can type a special rate inside one Draft settlement. It counts for that settlement only and always wins.
+- Replaces: D-008 (USD only), D-021 (its currency part), D-023 and D-061 (manual rate only).
+
+<!-- D-161 to D-169: member A writes below this line -->
+
+The decisions of the order side (rate, switch, order entry, COD, carriers) come before this sentence.
+
+<!-- D-170 to D-179: member B writes below this line -->
