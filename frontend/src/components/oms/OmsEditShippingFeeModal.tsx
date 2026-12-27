@@ -1,9 +1,10 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useMutation } from '@tanstack/react-query';
 
 import { Alert, Badge, Button, Modal, TextField } from '@ds';
 import { OmsApi, type OmsBulkShippingFeeResponse } from '../../api/oms';
 import { useToast } from '../ToastProvider';
+import { nextSettlementNote } from '../../lib/oms-order-edit';
 import { hasFeeReason } from '../../lib/shipping-fee-rates';
 import { isArabicUi } from '../../lib/ui-text';
 
@@ -89,9 +90,12 @@ export function OmsEditShippingFeeModal({
   // Results state after batch execution
   const [result, setResult] = useState<OmsBulkShippingFeeResponse | null>(null);
 
-  // Initialize inputs when modal opens or orders change
+  // Only when the window opens: the page loads its list again after a save, and that must not wipe the result.
+  const wasOpen = useRef(false);
   useEffect(() => {
-    if (open) {
+    const opening = open && !wasOpen.current;
+    wasOpen.current = open;
+    if (opening) {
       setActiveOrders(orders);
       setConfirmStep(false);
       setResult(null);
@@ -171,11 +175,10 @@ export function OmsEditShippingFeeModal({
     },
     onSuccess: (data) => {
       if (!data) return;
-      toast.success(
-        isArabic
-          ? `تم تحديث رسوم الشحن للطلب ${data.orderNumber} بنجاح.`
-          : `Shipping fee updated for order ${data.orderNumber}.`,
-      );
+      const saved = isArabic
+        ? `تم تحديث رسوم الشحن للطلب ${data.orderNumber} بنجاح.`
+        : `Shipping fee updated for order ${data.orderNumber}.`;
+      toast.success([saved, nextSettlementNote(data.editMoney, isArabic)].filter(Boolean).join(' '));
       onSuccess?.();
       onClose();
     },
@@ -340,9 +343,13 @@ export function OmsEditShippingFeeModal({
                         const diffVal = Number(u.difference ?? 0);
                         const cur = initialCurrency;
                         const diffInfo = formatDiff(diffVal, cur);
+                        const next = nextSettlementNote(u.editMoney, isArabic);
                         return (
                           <tr key={u.id}>
-                            <td>{u.orderNumber || u.id}</td>
+                            <td>
+                              {u.orderNumber || u.id}
+                              {next ? <div className="text-xs text-text-muted">{next}</div> : null}
+                            </td>
                             <td className="ed-right ed-num text-text-muted">
                               {formatFee(Number(u.previousShippingFee ?? 0), cur)}
                             </td>

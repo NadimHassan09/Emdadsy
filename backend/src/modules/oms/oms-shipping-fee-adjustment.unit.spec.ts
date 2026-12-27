@@ -1,7 +1,13 @@
 import { BadRequestException, ForbiddenException, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 
+jest.mock('../settlements/order-edit-money', () => ({
+  applyOrderEditMoney: jest.fn().mockResolvedValue({ state: 'none', settlementNumber: null, nextSettlementAmount: null, draftNumber: null }),
+  lockSettlementOfOrder: jest.fn().mockResolvedValue(undefined),
+}));
+
 import { AuthPrincipal } from '../../common/auth/current-user.types';
+import { applyOrderEditMoney, lockSettlementOfOrder } from '../settlements/order-edit-money';
 import { OmsBulkService } from './oms-bulk.service';
 import { OmsOrdersService } from './oms-orders.service';
 
@@ -49,6 +55,8 @@ describe('Manual Shipping Fee Adjustment', () => {
   let bulkService: OmsBulkService;
 
   beforeEach(() => {
+    jest.mocked(applyOrderEditMoney).mockClear();
+    jest.mocked(lockSettlementOfOrder).mockClear();
     mockEvents = {
       record: jest.fn().mockResolvedValue(undefined),
     };
@@ -117,6 +125,7 @@ describe('Manual Shipping Fee Adjustment', () => {
         updateMany: jest.fn().mockResolvedValue({ count: 0 }),
       },
       $executeRaw: jest.fn().mockResolvedValue(0),
+      $queryRaw: jest.fn().mockResolvedValue([]),
       $transaction: jest.fn(async (fn: (tx: any) => Promise<any>) => fn(mockPrisma)),
     };
 
@@ -291,6 +300,34 @@ describe('Manual Shipping Fee Adjustment', () => {
           }),
         }),
       );
+    });
+  });
+
+  describe('The settlement the order is on (D-151)', () => {
+    it('is locked first and told about the change, and the answer says what goes to the next one', async () => {
+      const money = { state: 'settled' as const, settlementNumber: 'SET-1', nextSettlementAmount: '-1.50', draftNumber: null };
+      jest.mocked(applyOrderEditMoney).mockResolvedValueOnce(money);
+      const res = await ordersService.adjustShippingFee(superAdminUser, 'order-1', { shippingFee: 6.5, reason: 'Weight correction' });
+      expect(res.editMoney).toEqual(money);
+      expect(applyOrderEditMoney).toHaveBeenCalledWith(
+        mockPrisma,
+        superAdminUser,
+        expect.objectContaining({
+          sourceType: 'oms_order',
+          sourceId: 'order-1',
+          shippingFee: { before: new Prisma.Decimal(5), after: new Prisma.Decimal(6.5) },
+          reason: 'Weight correction',
+        }),
+      );
+      const order = (m: unknown) => (m as jest.Mock).mock.invocationCallOrder[0];
+      expect(order(lockSettlementOfOrder)).toBeLessThan(order(mockPrisma.$queryRaw));
+      expect(order(mockPrisma.$queryRaw)).toBeLessThan(order(mockPrisma.omsOrder.findUnique));
+    });
+
+    it('hears nothing when the fee stays the same', async () => {
+      const res = await ordersService.adjustShippingFee(superAdminUser, 'order-1', { shippingFee: 5, reason: 'No change' });
+      expect(applyOrderEditMoney).not.toHaveBeenCalled();
+      expect(res.editMoney).toBeUndefined();
     });
   });
 

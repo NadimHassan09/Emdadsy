@@ -300,7 +300,7 @@ export class MissingValuesService implements OnApplicationBootstrap {
 
       const now = new Date();
       for (const m of markers) {
-        await getMissingValueField(m.entityType, m.field)!.apply!(tx, m, value);
+        await getMissingValueField(m.entityType, m.field)!.apply!(tx, m, value, { user, reason: dto.reason });
         await tx.financeMissingValue.update({
           where: { id: m.id },
           data: { status: 'resolved', correctedValue: value, resolvedAt: now, resolvedBy: user.id },
