@@ -215,7 +215,7 @@ async function main() {
   const returns = get(ClientOmsReturnsService);
   const page = { limit: 50, offset: 0 } as never;
 
-  const list = await oms.list(client, page);
+  const list = (await oms.list(client, page)) as unknown as { items: Array<Record<string, any>> };
   assert.equal(list.items.length, 2, 'the client sees both orders');
   scan('orders list', list);
   const detail = (await oms.findOne(client, orderId)) as Record<string, any>;
@@ -304,7 +304,7 @@ async function main() {
   assert.deepEqual([own.reason, own.notes], ['The size is wrong', 'The size is wrong'], "the client's own words stay");
   assert.ok('trackingNumber' in apiOrder && 'carrier' in apiOrder, 'integrations still find the keys');
   assert.ok('trackingNumber' in apiOutbound && 'carrier' in apiOutbound);
-  const cancelled = list.items.find((o) => o.id === cancelledId) as Record<string, any>;
+  const cancelled = list.items.find((o) => o.id === cancelledId)!;
   assert.equal(cancelled.cancellationReason, 'Customer changed their mind');
 
   console.log('what staff see does not change');
