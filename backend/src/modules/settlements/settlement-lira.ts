@@ -3,7 +3,7 @@
  * meet a rate. Its other fees are dollar prices; the settlement turns them into lira at its own rate, and the exact
  * dollars stay beside them.
  */
-import { HttpStatus } from '@nestjs/common';
+import { ConflictException, HttpStatus } from '@nestjs/common';
 import type { Prisma, Settlement } from '@prisma/client';
 
 import { DomainException } from '../../common/errors/domain-exceptions';
@@ -32,6 +32,17 @@ export class SettlementRateChangedException extends DomainException {
       now,
     );
   }
+}
+
+/** D-174: 409 that carries both numbers, so the page can ask with them. The same code as for the global rate (D-161). */
+export function askBeforeBigChange(globalRate: Prisma.Decimal, next: Prisma.Decimal): ConflictException {
+  return new ConflictException({
+    code: 'RATE_BIG_CHANGE',
+    message:
+      `The special rate ${next} is more than 25% away from the global rate ${globalRate}. Confirm it on the page of the settlement. / ` +
+      `السعر الخاص ${next} يبعد أكثر من 25% عن السعر العام ${globalRate}. أكّده في صفحة التسوية.`,
+    fields: { current: globalRate.toString(), next: next.toString() },
+  });
 }
 
 export type LineMoney = Record<'codAmount' | 'codFee' | 'shippingFee' | 'fulfillmentFee' | 'subscriptionFee', Prisma.Decimal> &
@@ -100,6 +111,12 @@ export function feesInDollarsView(lines: Omit<LineMoney, 'codAmount'>[], newSypP
   const total = (key: keyof FeesInDollars) => sumMoney(fees.map((f) => f[key])).toFixed(2);
   return { codFee: total('codFee'), shipping: total('shipping'), packing: total('packing'), subscription: total('subscription') };
 }
+
+/** D-174: the two rates a draft can use, for the box on its page: the special one of this settlement and the global one. */
+export const rateChoice = (s: RateFields, globalRate: Prisma.Decimal | null) => ({
+  special: s.ownSypPerUsd?.toString() ?? null,
+  global: globalRate?.toString() ?? null,
+});
 
 /** What staff read about the rate of a settlement with lira lines: the one its amounts were counted with, and the one in use. */
 export function rateView(s: RateFields & Pick<Settlement, 'status'>, globalRate: Prisma.Decimal | null) {

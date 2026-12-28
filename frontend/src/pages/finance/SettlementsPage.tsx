@@ -33,7 +33,7 @@ import {
 } from '@ds5';
 import { useFilters } from '../../hooks/useFilters';
 import { useFiltersFromAddress } from '../../hooks/useFiltersFromAddress';
-import { adminOwesText, SETTLEMENT_STATUS_LABEL } from '../../lib/settlements';
+import { adminOwesText, SETTLEMENT_STATUS_LABEL, SPECIAL_RATE_LABEL } from '../../lib/settlements';
 import { moneyText } from '../../../../shared/lib/money-text';
 import { serverText } from '../../lib/ui-text';
 import { ClientFilterSelect } from '../../components/ClientFilterSelect';
@@ -172,7 +172,12 @@ export function SettlementsPage() {
     {
       key: 'status',
       label: t('Status', 'الحالة'),
-      render: (s) => <StatusPill tone={STATUS_TONE[s.status]}>{statusLabel(s.status)}</StatusPill>,
+      render: (s) => (
+        <span className="ed-pills">
+          <StatusPill tone={STATUS_TONE[s.status]}>{statusLabel(s.status)}</StatusPill>
+          {s.ownSypPerUsd ? <StatusPill tone="info">{t(SPECIAL_RATE_LABEL.en, SPECIAL_RATE_LABEL.ar)}</StatusPill> : null}
+        </span>
+      ),
     },
     { key: 'lines', label: t('Lines', 'السطور'), align: 'right', render: (s) => <span className="ed-num">{s.lineCount ?? 0}</span> },
     { key: 'cod', label: t('COD collected', 'التحصيل'), align: 'right', render: (s) => perCurrency(s, (m) => <span className="ed-num">{abs(m.codTotal, m.currency)}</span>) },

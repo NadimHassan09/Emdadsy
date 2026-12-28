@@ -168,3 +168,16 @@ describe('D-171 the page of eligible items', () => {
     expect(page()).not.toMatch(/SYP_NEW/);
   });
 });
+
+describe('D-174 the settlements list', () => {
+  it('marks only the settlement that has a special exchange rate', async () => {
+    settlementsApi.list.mockResolvedValue({
+      items: [{ ...both, ownSypPerUsd: '130.000000' }, { ...dollars, id: 's2', number: 'STL-2026-00002', ownSypPerUsd: null }],
+      total: 2, page: 1, limit: 25,
+    });
+    mount('/finance/settlements');
+    const special = (await screen.findByText('STL-2026-00001')).closest('tr')!;
+    expect(within(special).getByText('Special rate')).toBeInTheDocument();
+    expect(screen.getAllByText('Special rate')).toHaveLength(1);
+  });
+});

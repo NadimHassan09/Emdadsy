@@ -1,7 +1,9 @@
 import { Alert } from '@ds';
+import { StatusPill } from '@ds5';
 
 import type { SettlementRate } from '../../api/settlements';
 import { rateText } from '../../lib/exchange-rate';
+import { SPECIAL_RATE_LABEL } from '../../lib/settlements';
 
 /**
  * D-172: which exchange rate the lira amounts of a settlement are at. `counted`: the page has just counted the draft
@@ -33,7 +35,7 @@ export function SettlementRateNote({ rate, open, counted, isArabic }: { rate: Se
       ),
     );
   }
-  if (open && counted) {
+  if (open && counted && rate.from === 'global') {
     return note(
       'info',
       t(`The exchange rate is now ${at}. The SYP amounts were counted again.`, `سعر الصرف الآن ${at}. أعيد حساب مبالغ الليرة السورية.`),
@@ -43,7 +45,8 @@ export function SettlementRateNote({ rate, open, counted, isArabic }: { rate: Se
     <div className="text-sm text-text-muted" data-testid="settlement-rate">
       {rate.fixedAt
         ? t(`Exchange rate: ${at}, fixed when this settlement was issued`, `سعر الصرف: ${at}، ثُبّت عند إصدار هذه التسوية`)
-        : t(`Exchange rate: ${at}`, `سعر الصرف: ${at}`)}
+        : t(`Exchange rate: ${at}`, `سعر الصرف: ${at}`)}{' '}
+      {rate.from === 'settlement' && <StatusPill tone="info">{t(SPECIAL_RATE_LABEL.en, SPECIAL_RATE_LABEL.ar)}</StatusPill>}
     </div>
   );
 }

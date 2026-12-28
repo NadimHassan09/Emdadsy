@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 
 import { IssueSettlementModal } from '../../components/finance/IssueSettlementModal';
 import { LineAmountsModal } from '../../components/finance/LineAmountsModal';
+import { SettlementRateBox } from '../../components/finance/SettlementRateBox';
 import { SettlementRateNote } from '../../components/finance/SettlementRateNote';
 import { SettlementStatementView } from '../../components/finance/SettlementStatementView';
 import { SettlementTotals } from '../../components/finance/SettlementTotals';
@@ -21,6 +22,7 @@ import {
   SETTLEMENT_STATUS_LABEL,
   settlementActions,
   signedAmountProblem,
+  specialRateEventText,
 } from '../../lib/settlements';
 import { apiErrorMessage } from './SettlementsPage';
 
@@ -103,6 +105,14 @@ export function SettlementDetailPage() {
     askedFor.current = newRate;
     countAgain();
   }, [newRate, countAgain]);
+
+  // D-174: without a global rate only this list knows that SYP orders wait, so it decides whether the box shows.
+  const isSuperAdmin = user?.role === 'super_admin';
+  const leftOut = useQuery({
+    queryKey: ['finance', 'settlements', id, 'left-out'],
+    queryFn: () => SettlementsApi.leftOut(id),
+    enabled: isSuperAdmin && s?.status === 'draft' && !s.rateChoice,
+  });
 
   if (q.isLoading) return <div className="p-4">{t('Loading…', 'جارٍ التحميل…')}</div>;
   if (!s) return <div className="p-4">{t('Settlement not found.', 'التسوية غير موجودة.')}</div>;
@@ -208,7 +218,19 @@ export function SettlementDetailPage() {
         )}
       </div>
 
-      {s.rate && <SettlementRateNote rate={s.rate} open={s.status === 'draft'} counted={followRate.isSuccess} isArabic={isArabic} />}
+      {s.status === 'draft' && (s.rateChoice || leftOut.data?.some((i) => i.code === 'no_rate')) ? (
+        <SettlementRateBox
+          settlement={s}
+          canEdit={isSuperAdmin}
+          canAdd={canWrite}
+          counted={followRate.isSuccess}
+          isArabic={isArabic}
+          onSaved={saved}
+          onRefused={refused}
+        />
+      ) : (
+        s.rate && <SettlementRateNote rate={s.rate} open={s.status === 'draft'} counted={followRate.isSuccess} isArabic={isArabic} />
+      )}
 
       <SettlementTotals
         settlement={s}
@@ -347,6 +369,11 @@ export function SettlementDetailPage() {
                 <label className="flex flex-col gap-1 text-sm">
                   {t('Cancel reason', 'سبب الإلغاء')}
                   <input data-testid="settlement-cancel-reason" className={input} value={cancelReason} onChange={(e) => setCancelReason(e.target.value)} />
+                  {s.ownSypPerUsd && (
+                    <span className="text-xs text-text-muted">
+                      {t('A new settlement starts with the global exchange rate.', 'تبدأ التسوية الجديدة بسعر الصرف العام.')}
+                    </span>
+                  )}
                 </label>
                 <Button
                   variant="danger"
@@ -380,7 +407,7 @@ export function SettlementDetailPage() {
         <ul className="px-3 pb-3 text-sm" data-testid="settlement-history">
           {s.events.map((e) => (
             <li key={e.id}>
-              {new Date(e.createdAt).toLocaleString()} · {SETTLEMENT_EVENT_LABEL[e.action] ?? e.action}
+              {new Date(e.createdAt).toLocaleString()} · {specialRateEventText(e, isArabic) ?? SETTLEMENT_EVENT_LABEL[e.action] ?? e.action}
               {e.reason ? ` · ${e.reason}` : ''}
             </li>
           ))}

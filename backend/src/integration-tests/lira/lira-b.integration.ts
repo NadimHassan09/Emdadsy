@@ -3,6 +3,7 @@ import { closeLiraApp } from './lira-app';
 import { liraPartsCases } from './lira-b.cases';
 import { liraFeesCases } from './lira-b2.cases';
 import { liraIssueCases } from './lira-b3.cases';
+import { liraSpecialRateCases } from './lira-b4.cases';
 import { runLiraSuite } from './lira-harness';
 
-void runLiraSuite('lira-b', [...liraPartsCases, ...liraFeesCases, ...liraIssueCases], closeLiraApp);
+void runLiraSuite('lira-b', [...liraPartsCases, ...liraFeesCases, ...liraIssueCases, ...liraSpecialRateCases], closeLiraApp);

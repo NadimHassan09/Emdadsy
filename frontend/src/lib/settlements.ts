@@ -1,6 +1,7 @@
 import { moneyText } from '../../../shared/lib/money-text';
 import { omsCommercialStatusLabel } from './oms-commercial-status';
-import type { SettlementStatus, WhoOwes } from '../api/settlements';
+import type { SettlementEvent, SettlementStatus, WhoOwes } from '../api/settlements';
+import { rateText } from './exchange-rate';
 
 /** FIN-0098: what an admin may do on a settlement in each status. */
 export function settlementActions(status: SettlementStatus) {
@@ -44,6 +45,20 @@ export function signedAmountProblem(amount: string, isArabic: boolean): string |
   if (!/^-?\d+(\.\d{1,2})?$/.test(t)) return isArabic ? 'أدخل مبلغاً مثل 12.50 أو ‎-12.50.' : 'Enter an amount like 12.50 or -12.50.';
   if (Number(t) === 0) return isArabic ? 'لا يمكن أن يكون المبلغ 0.' : 'The amount cannot be 0.';
   return null;
+}
+
+/** D-174: the mark of a settlement that does not follow the global exchange rate. */
+export const SPECIAL_RATE_LABEL = { en: 'Special rate', ar: 'سعر خاص' };
+
+/** D-174: "Special exchange rate: from 140 to 130 · Rana". Null for every other entry. */
+export function specialRateEventText(e: SettlementEvent, isArabic: boolean): string | null {
+  if (e.action !== 'special_rate_changed') return null;
+  const { from, to, special } = (e.details ?? {}) as { from?: string | null; to?: string | null; special?: boolean };
+  const title = special
+    ? isArabic ? 'سعر صرف خاص' : 'Special exchange rate'
+    : isArabic ? 'العودة إلى سعر الصرف العام' : 'Back to the global exchange rate';
+  const change = from && to ? (isArabic ? `من ${rateText(from)} إلى ${rateText(to)}` : `from ${rateText(from)} to ${rateText(to)}`) : to ? rateText(to) : null;
+  return `${title}${change ? `: ${change}` : ''}${e.actorName ? ` · ${e.actorName}` : ''}`;
 }
 
 export const SETTLEMENT_EVENT_LABEL: Record<string, string> = {

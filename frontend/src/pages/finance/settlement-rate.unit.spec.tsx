@@ -7,10 +7,12 @@ import { StrictMode } from 'react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const settlementsApi = vi.hoisted(() => ({ get: vi.fn(), eligible: vi.fn(), leftOut: vi.fn(), refresh: vi.fn(), issue: vi.fn(), settle: vi.fn() }));
+const settlementsApi = vi.hoisted(() => ({ get: vi.fn(), eligible: vi.fn(), leftOut: vi.fn(), refresh: vi.fn(), issue: vi.fn(), settle: vi.fn(), setRate: vi.fn(), addItems: vi.fn() }));
+const moneyApi = vi.hoisted(() => ({ rate: vi.fn() }));
 const auth = vi.hoisted(() => ({ role: 'super_admin' }));
 const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }));
 vi.mock('../../api/settlements', () => ({ SettlementsApi: settlementsApi }));
+vi.mock('../../api/money', async (real) => ({ ...(await real<object>()), MoneyApi: moneyApi }));
 vi.mock('../../auth/AuthContext', () => ({ useAuth: () => ({ user: { id: 'u1', role: auth.role } }) }));
 vi.mock('../../components/ToastProvider', () => ({ useToast: () => toast }));
 
@@ -64,6 +66,7 @@ beforeEach(() => {
   auth.role = 'super_admin';
   settlementsApi.eligible.mockResolvedValue([]);
   settlementsApi.leftOut.mockResolvedValue([]);
+  moneyApi.rate.mockResolvedValue({ newSypPerUsd: '140', source: 'manual', sourceName: null, since: '2026-12-28T10:00:00Z', mode: 'manual', setBy: 'Rana' });
 });
 afterEach(cleanup);
 
@@ -259,5 +262,151 @@ describe('D-173 after issuing', () => {
     fireEvent.change(await screen.findByTestId('settlement-payment-reference'), { target: { value: 'BANK-1' } });
     expect(screen.getByTestId('settlement-settle')).toBeDisabled();
     expect(screen.getByTestId('settlement-settle')).toHaveAttribute('title', 'Paying a settlement with both currencies is not ready yet.');
+  });
+});
+
+/** The example draft on the global rate, and at a special rate of 130. */
+const onGlobal = () => ({ ...lira({}), ownSypPerUsd: null, rateChoice: { special: null, global: '140' } });
+const at130 = (over: object = {}) => ({
+  ...lira({ newSypPerUsd: '130', now: '130', from: 'settlement' }, { shipping: '330', packing: '130', net: '2510' }),
+  ownSypPerUsd: '130',
+  rateChoice: { special: '130', global: '140' },
+  ...over,
+});
+const noOrders = (over: object = {}) => ({ ...lira({}), lines: [], parts: [], rate: null, ownSypPerUsd: null, rateChoice: null, ...over });
+const NO_RATE_ORDER = { sourceType: 'oms_order', sourceId: 'o1', code: 'no_rate', description: 'Order OMS-1', reason: { en: 'There is no exchange rate.', ar: '' } };
+
+describe('D-174 a special rate for one settlement', () => {
+  const box = () => screen.findByTestId('settlement-rate-box');
+  const type = async (rate: string) => {
+    fireEvent.click(within(await box()).getByRole('button', { name: 'Special rate for this settlement' }));
+    fireEvent.change(screen.getByLabelText('SYP for one dollar'), { target: { value: rate } });
+    fireEvent.click(within(await box()).getByRole('button', { name: 'Save' }));
+  };
+
+  it('the box says the global rate and its source; saving 130 shows the total before and after, and the mark', async () => {
+    settlementsApi.get.mockResolvedValueOnce(onGlobal()).mockResolvedValue(at130());
+    settlementsApi.setRate.mockResolvedValue(at130());
+    mount();
+    expect(within(await box()).getByRole('button', { name: 'Global rate: 140' })).toHaveAttribute('aria-pressed', 'true');
+    expect(await screen.findByText('Typed by hand')).toBeInTheDocument();
+    expect(within(await box()).queryByText('Special rate')).toBeNull();
+    await type('130');
+    const result = await screen.findByTestId('settlement-rate-result');
+    expect(result).toHaveTextContent('Before: Emdad owes the client 2,480 SYP');
+    expect(result).toHaveTextContent('Now: Emdad owes the client 2,510 SYP');
+    expect(settlementsApi.setRate).toHaveBeenCalledWith('s1', { newSypPerUsd: '130' });
+    expect(within(await box()).getByText('Special rate')).toBeInTheDocument();
+    expect(screen.getByTestId('settlement-rate')).toHaveTextContent('Exchange rate: 130 SYP for one dollar');
+  });
+
+  it.each(['13850', '19.99', '', 'abc'])('"%s" is refused beside the field and nothing is sent', async (typed) => {
+    settlementsApi.get.mockResolvedValue(onGlobal());
+    mount();
+    await type(typed);
+    expect(screen.getByText('Between 20 and 2,000 SYP for one dollar')).toHaveClass('text-danger-600');
+    expect(settlementsApi.setRate).not.toHaveBeenCalled();
+  });
+
+  it('more than 25% away: asks once with both numbers, and saves after yes', async () => {
+    settlementsApi.get.mockResolvedValue(onGlobal());
+    settlementsApi.setRate
+      .mockRejectedValueOnce(Object.assign(new Error('big'), { code: 'RATE_BIG_CHANGE', fields: { current: '140', next: '185' } }))
+      .mockResolvedValue(at130());
+    mount();
+    await type('185');
+    expect(await screen.findByText(/185 SYP for one dollar.*140.*more than 25%/)).toBeInTheDocument();
+    expect(settlementsApi.setRate).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole('button', { name: 'Yes, this is right' }));
+    await waitFor(() => expect(settlementsApi.setRate).toHaveBeenLastCalledWith('s1', { newSypPerUsd: '185', confirmBigChange: true }));
+  });
+
+  it('back to the global rate', async () => {
+    settlementsApi.get.mockResolvedValueOnce(at130()).mockResolvedValue(onGlobal());
+    settlementsApi.setRate.mockResolvedValue(onGlobal());
+    mount();
+    fireEvent.click(within(await box()).getByRole('button', { name: 'Global rate: 140' }));
+    expect(settlementsApi.setRate).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Back to the global rate' }));
+    await waitFor(() => expect(settlementsApi.setRate).toHaveBeenCalledWith('s1', { newSypPerUsd: null }));
+    expect(await screen.findByTestId('settlement-rate-result')).toHaveTextContent('Now: Emdad owes the client 2,480 SYP');
+  });
+
+  it.each(['wh_manager', 'finance'])('%s sees the rate and the mark, and no field', async (role) => {
+    auth.role = role;
+    settlementsApi.get.mockResolvedValue(at130());
+    mount();
+    expect(await box()).toHaveTextContent('130 SYP for one dollar');
+    expect(within(await box()).getByText('Special rate')).toBeInTheDocument();
+    expect(await box()).toHaveTextContent('Global rate: 140');
+    expect(within(await box()).queryByRole('button')).toBeNull();
+    expect(moneyApi.rate).not.toHaveBeenCalled();
+  });
+
+  it('issued: no box, the mark stays beside the rate', async () => {
+    settlementsApi.get.mockResolvedValue(at130({ status: 'issued', rateChoice: null, rate: { newSypPerUsd: '130', from: 'settlement', fixedAt: '2026-12-28T10:00:00Z', moved: false, now: '130' } }));
+    mount();
+    expect(await screen.findByTestId('settlement-rate')).toHaveTextContent(/130 SYP for one dollar, fixed when this settlement was issued.*Special rate/);
+    expect(screen.queryByTestId('settlement-rate-box')).toBeNull();
+  });
+
+  it('the Issue window has the mark, and the cancel field says what a new one starts with', async () => {
+    settlementsApi.get.mockResolvedValue(at130());
+    mount();
+    expect(await screen.findByText('A new settlement starts with the global exchange rate.')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('settlement-issue'));
+    expect(within(await screen.findByTestId('issue-window')).getByText('Special rate')).toBeInTheDocument();
+  });
+
+  it('on the global rate: no mark in the window, nothing beside the cancel field', async () => {
+    settlementsApi.get.mockResolvedValue(onGlobal());
+    mount();
+    fireEvent.click(await screen.findByTestId('settlement-issue'));
+    expect(within(await screen.findByTestId('issue-window')).queryByText('Special rate')).toBeNull();
+    expect(screen.queryByText('A new settlement starts with the global exchange rate.')).toBeNull();
+  });
+
+  it('no global rate and orders left out for it: a super admin gets the box; at the special rate the orders are added', async () => {
+    settlementsApi.get.mockResolvedValueOnce(noOrders()).mockResolvedValue(noOrders({ ownSypPerUsd: '130', rateChoice: { special: '130', global: null } }));
+    settlementsApi.leftOut.mockResolvedValueOnce([NO_RATE_ORDER]).mockResolvedValue([]);
+    settlementsApi.setRate.mockResolvedValue(noOrders({ ownSypPerUsd: '130', rateChoice: { special: '130', global: null } }));
+    mount();
+    expect(within(await box()).getByRole('button', { name: 'Global rate: none' })).toBeInTheDocument();
+    const item = { sourceType: 'oms_order', lineType: 'oms_order', description: 'Order', currency: 'SYP_NEW' };
+    settlementsApi.eligible.mockResolvedValue([
+      { ...item, sourceId: 'o1' },
+      { ...item, sourceId: 'o2', ruleSnapshot: { flags: ['fee_not_fixed'] } },
+      { ...item, sourceId: 'o3', currency: 'USD' },
+    ]);
+    await type('130');
+    settlementsApi.addItems.mockResolvedValue(at130());
+    fireEvent.click(await screen.findByRole('button', { name: 'Add the SYP orders (1)' }));
+    await waitFor(() => expect(settlementsApi.addItems).toHaveBeenCalledWith('s1', [{ sourceType: 'oms_order', sourceId: 'o1' }]));
+  });
+
+  it('a draft in dollars alone, or an order left out for another reason: no box', async () => {
+    settlementsApi.get.mockResolvedValue(dollars({ ownSypPerUsd: null, rateChoice: null }));
+    settlementsApi.leftOut.mockResolvedValue([{ ...NO_RATE_ORDER, code: 'fee_rule_missing' }]);
+    mount();
+    expect(await screen.findByTestId('settlement-left-out')).toBeInTheDocument();
+    expect(screen.queryByTestId('settlement-rate-box')).toBeNull();
+  });
+
+  it('the history says who changed it, from what to what', async () => {
+    const event = { reason: null, lineId: null, actorId: 'u1', actorName: 'Rana', createdAt: '2026-12-28T10:00:00Z', action: 'special_rate_changed' };
+    settlementsApi.get.mockResolvedValue(
+      at130({
+        events: [
+          { ...event, id: 'e1', details: { from: '140', to: '130', special: true } },
+          { ...event, id: 'e2', details: { from: '130', to: '150', special: false } },
+          { ...event, id: 'e3', details: { from: null, to: '130', special: true } },
+        ],
+      }),
+    );
+    mount();
+    const history = await screen.findByTestId('settlement-history');
+    expect(history).toHaveTextContent('Special exchange rate: from 140 to 130 · Rana');
+    expect(history).toHaveTextContent('Back to the global exchange rate: from 130 to 150 · Rana');
+    expect(history).toHaveTextContent('Special exchange rate: 130 · Rana');
   });
 });

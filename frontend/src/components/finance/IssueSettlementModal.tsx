@@ -1,8 +1,9 @@
 import { Alert } from '@ds';
+import { StatusPill } from '@ds5';
 
 import type { SettlementPart, SettlementRate } from '../../api/settlements';
 import { rateText } from '../../lib/exchange-rate';
-import { adminOwesText } from '../../lib/settlements';
+import { adminOwesText, SPECIAL_RATE_LABEL } from '../../lib/settlements';
 import { Button } from '../Button';
 import { Modal } from '../Modal';
 
@@ -46,7 +47,10 @@ export function IssueSettlementModal({
     >
       <div className="space-y-3 text-sm" data-testid="issue-window">
         {changed && <Alert variant="warning">{changed}</Alert>}
-        <div>{t(`Exchange rate: ${rateText(rate.newSypPerUsd)} SYP for one dollar`, `سعر الصرف: ${rateText(rate.newSypPerUsd)} ل.س لكل دولار`)}</div>
+        <div>
+          {t(`Exchange rate: ${rateText(rate.newSypPerUsd)} SYP for one dollar`, `سعر الصرف: ${rateText(rate.newSypPerUsd)} ل.س لكل دولار`)}{' '}
+          {rate.from === 'settlement' && <StatusPill tone="info">{t(SPECIAL_RATE_LABEL.en, SPECIAL_RATE_LABEL.ar)}</StatusPill>}
+        </div>
         <div className="font-medium">
           {parts.map((p) => (
             <div key={p.currency} data-testid="issue-amount">

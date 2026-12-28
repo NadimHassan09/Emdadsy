@@ -1,5 +1,5 @@
-import { BadRequestException, ConflictException, Inject, Injectable, NotFoundException, Optional } from '@nestjs/common';
-import { CodRecordStatus, Prisma, Settlement, SettlementLine, SettlementLineType, SettlementStatus } from '@prisma/client';
+import { BadRequestException, ConflictException, ForbiddenException, Inject, Injectable, NotFoundException, Optional } from '@nestjs/common';
+import { CodRecordStatus, Prisma, Settlement, SettlementEvent, SettlementLine, SettlementLineType, SettlementStatus } from '@prisma/client';
 
 import { readCompanyIdCatalogFilter } from '../../common/auth/company-read-scope';
 import { AuthPrincipal } from '../../common/auth/current-user.types';
@@ -15,6 +15,7 @@ import type { OrderCurrency } from '../../common/money/order-currency';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { withTenantRls } from '../../common/prisma/tenant-rls';
 import { legacyOrderCodStatus } from '../cod/cod-lifecycle';
+import { isBigChange, parseTypedRate } from '../money/rate-rules';
 import {
   EligibilitySource,
   EligibleItem,
@@ -36,7 +37,7 @@ import {
   whoOwes,
 } from './settlement-rules';
 import { buildSettlementExport } from './settlement-export';
-import type { IssueSettlementDto } from './settlements.dto';
+import type { IssueSettlementDto, SettlementRateDto } from './settlements.dto';
 import { AmountEditInput, itemAmountsWithOverrides, lineAfterAmountEdit, planAmountEdit } from './settlement-amounts';
 import { buildClientCopy } from './settlement-client-copy';
 import { countLines, lineCurrency, settlementParts, settlementPartViews, type LineCount } from './settlement-parts';
@@ -44,7 +45,17 @@ import { buildStatement } from './settlement-statement';
 import { loadLineDetails } from './settlement-line-details';
 import { isLateCodLine, lateCodReason } from './late-cod';
 import { recomputeSettlementTotals, syncOrderEditCorrections } from './order-edit-money';
-import { feesInDollarsView, lineMoneyFor, NO_RATE_TEXT, NoUsableRateException, rateInUse, rateView, SettlementRateChangedException } from './settlement-lira';
+import {
+  askBeforeBigChange,
+  feesInDollarsView,
+  lineMoneyFor,
+  NO_RATE_TEXT,
+  NoUsableRateException,
+  rateChoice,
+  rateInUse,
+  rateView,
+  SettlementRateChangedException,
+} from './settlement-lira';
 import { buildDashboard, notifyClient } from './settlement-dashboard';
 import type { TabularExportFormat } from '../../common/utils/tabular-export.util';
 
@@ -67,6 +78,8 @@ export const SETTLEMENT_ACTIONS = {
   LINE_REFRESHED: 'line_refreshed',
   /** D-172: a draft counted again because the exchange rate moved; internal, no client reads a rate. */
   RATE_CHANGED: 'rate_changed',
+  /** D-174: a super admin chose a special rate, or went back to the global one; internal too. */
+  SPECIAL_RATE_CHANGED: 'special_rate_changed',
   ISSUED: 'issued',
   SETTLED: 'settled',
   CANCELLED: 'cancelled',
@@ -164,7 +177,8 @@ export class SettlementsService {
     const lineCount = countLines(s.lines);
     const view = adminSettlementView(s, lineCount);
     // D-172: only a settlement with lira has a rate, and only a super admin reads the dollars behind its fees.
-    const rate = lineCount.SYP_NEW > 0 ? rateView(s, globalRate === undefined ? await liveRate(tx, s) : globalRate) : null;
+    const hasRate = lineCount.SYP_NEW > 0 || s.ownSypPerUsd !== null;
+    const rateNow = !hasRate ? null : globalRate === undefined ? await liveRate(tx, s) : globalRate;
     const dollarsAt = canSeeDollars(user) ? s.newSypPerUsd : null;
     const liraLines = s.lines.filter((l) => !l.removedAt && lineCurrency(l) === 'SYP_NEW');
     // Milestone 11 (FIN-0125..FIN-0127): the statement views, reconciling to the same net. D-171: one per currency.
@@ -172,7 +186,8 @@ export class SettlementsService {
       buildStatement(s.lines.filter((l) => lineCurrency(l) === currency), 'admin', details, currency);
     return {
       ...view,
-      rate,
+      rate: lineCount.SYP_NEW > 0 ? rateView(s, rateNow) : null,
+      rateChoice: hasRate && s.status === 'draft' ? rateChoice(s, rateNow) : null,
       parts: view.parts.map((p) => ({
         ...p,
         ...(dollarsAt && p.currency === 'SYP_NEW' ? { feesUsd: feesInDollarsView(liraLines, dollarsAt) } : {}),
@@ -180,7 +195,7 @@ export class SettlementsService {
       })),
       company: s.company,
       lines: s.lines.map((l) => adminLineView(l, dollarsAt)),
-      events: s.events,
+      events: await withRateAuthors(tx, s.events),
       statement: view.net === null ? null : statementOf('USD'),
     };
   }
@@ -664,6 +679,35 @@ export class SettlementsService {
   }
 
   /**
+   * D-174: a special exchange rate for one draft, or null to follow the global one again. Every lira fee is counted
+   * again; no other settlement and no global setting is touched. From here `rateInUse` alone says which rate counts.
+   */
+  async setRate(user: AuthPrincipal, id: string, dto: SettlementRateDto) {
+    if (!canSeeDollars(user)) throw new ForbiddenException('This action requires super admin access.');
+    const special = dto.newSypPerUsd === null ? null : parseTypedRate(dto.newSypPerUsd);
+    return this.mutate(user, id, async (tx, s) => {
+      if (s.status !== 'draft') {
+        throw new InvalidStateException(
+          'The exchange rate of an issued settlement cannot change. Cancel it and build a new one. / لا يتغير سعر صرف تسوية صادرة. ألغِها وابنِ تسوية جديدة.',
+        );
+      }
+      if (special ? s.ownSypPerUsd?.eq(special) : !s.ownSypPerUsd) return;
+      const globalRate = await activeNewSypPerUsd(tx);
+      if (!special && !globalRate) throw new NoUsableRateException();
+      if (special && globalRate && !dto.confirmBigChange && isBigChange(globalRate, special)) throw askBeforeBigChange(globalRate, special);
+      const hasLira = (await currenciesOn(tx, s.id)).has('SYP_NEW');
+      // Without SYP orders a draft at the global rate keeps no rate, like one that was just built.
+      const next = special ?? (hasLira ? globalRate : null);
+      await tx.settlement.update({ where: { id: s.id }, data: { ownSypPerUsd: special, newSypPerUsd: next } });
+      await this.reviewSources(tx, { ...s, ownSypPerUsd: special }, user, globalRate, { logRate: false });
+      const from = s.newSypPerUsd?.toString() ?? null;
+      const to = next?.toString() ?? null;
+      await this.event(tx, s, user, SETTLEMENT_ACTIONS.SPECIAL_RATE_CHANGED, null, { from, to, special: special !== null });
+      await this.audit(tx, user, FINANCE_AUDIT_ACTIONS.SETTLEMENT_SPECIAL_RATE_CHANGED, s, null, { newSypPerUsd: from, special: s.ownSypPerUsd !== null }, { newSypPerUsd: to, special: special !== null });
+    });
+  }
+
+  /**
    * FIN-0098: Draft -> Issued (the client sees it from now on). D-173: with lira orders the person sends the rate and the
    * lira total they read. The same as now: the rate is fixed on the settlement. Not the same: nothing is saved.
    */
@@ -1016,8 +1060,15 @@ export class SettlementsService {
    * FIN-0104: Draft lines follow their source; Issued lines are flagged. Returns the number of lines
    * still flagged afterwards. D-172: the lira lines of a draft follow the rate too; without a rate they keep
    * their last amounts. D-173: after that they stay at the fixed rate. `globalRate`: when the caller has read it already.
+   * `logRate`: false when the caller writes the history of the rate itself.
    */
-  private async reviewSources(tx: Tx, s: LockedSettlement, user: AuthPrincipal, globalRate?: Prisma.Decimal | null): Promise<number> {
+  private async reviewSources(
+    tx: Tx,
+    s: LockedSettlement,
+    user: AuthPrincipal,
+    globalRate?: Prisma.Decimal | null,
+    { logRate = true }: { logRate?: boolean } = {},
+  ): Promise<number> {
     const lines = await tx.settlementLine.findMany({
       where: {
         settlementId: s.id,
@@ -1056,7 +1107,8 @@ export class SettlementsService {
         continue;
       }
       if (s.status === 'draft') {
-        await tx.settlementLine.update({ where: { id: line.id }, data: { ...next.data, sourceChangedAt: null, sourceChange: null } });
+        // `updateMany`: one statement a line, so a new rate on 100 lines stays under a second.
+        await tx.settlementLine.updateMany({ where: { id: line.id }, data: { ...next.data, sourceChangedAt: null, sourceChange: null } });
         // The rate has one entry for the whole draft (below); a line has its own when the order changed.
         if (rateMoved && s.newSypPerUsd && isLira(line) && !differs(this.amountsFor(now.item, s.newSypPerUsd, line).money)) continue;
         await this.event(tx, s, user, SETTLEMENT_ACTIONS.LINE_REFRESHED, 'Source changed (draft refresh)', {
@@ -1074,7 +1126,7 @@ export class SettlementsService {
     }
     if (rateMoved && s.status === 'draft') {
       await tx.settlement.update({ where: { id: s.id }, data: { newSypPerUsd: rate } });
-      if (s.newSypPerUsd) {
+      if (s.newSypPerUsd && logRate) {
         await this.event(tx, s, user, SETTLEMENT_ACTIONS.RATE_CHANGED, null, { from: s.newSypPerUsd.toString(), to: rate.toString() });
       }
     }
@@ -1143,6 +1195,16 @@ const liveRate = async (tx: Tx, s: Pick<Settlement, 'rateFixedAt'>) => (s.rateFi
 async function currenciesOn(tx: Tx, settlementId: string): Promise<Set<OrderCurrency>> {
   const rows = await tx.settlementLine.groupBy({ by: ['currency'], where: { settlementId, removedAt: null } });
   return new Set(rows.map(lineCurrency));
+}
+
+/** D-174: the history names the person who chose a special rate. */
+async function withRateAuthors(tx: Tx, events: SettlementEvent[]): Promise<Array<SettlementEvent & { actorName?: string }>> {
+  const byRate = (e: SettlementEvent) => e.action === SETTLEMENT_ACTIONS.SPECIAL_RATE_CHANGED;
+  const ids = [...new Set(events.filter(byRate).flatMap((e) => e.actorId ?? []))];
+  if (!ids.length) return events;
+  const people = await tx.user.findMany({ where: { id: { in: ids } }, select: { id: true, fullName: true } });
+  const names = new Map(people.map((p) => [p.id, p.fullName]));
+  return events.map((e) => (byRate(e) ? { ...e, actorName: names.get(e.actorId ?? '') } : e));
 }
 
 const isLira = (x: { currency: string }): boolean => lineCurrency(x) === 'SYP_NEW';

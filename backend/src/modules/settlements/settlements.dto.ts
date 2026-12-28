@@ -13,6 +13,7 @@ import {
   Max,
   MaxLength,
   Min,
+  ValidateIf,
   ValidateNested,
 } from 'class-validator';
 
@@ -91,6 +92,17 @@ export class LineAmountsDto {
 export class IssueSettlementDto {
   @IsOptional() @IsString() @Matches(/^-?\d{1,12}$/, { message: 'Enter a whole number of SYP.' }) expectedNetSyp?: string;
   @IsOptional() @IsString() @Matches(/^\d{1,6}(\.\d{1,6})?$/, { message: 'Enter an exchange rate like 140.' }) expectedRate?: string;
+}
+
+/** D-174: a special rate for this settlement as typed, or null for the global one. The service checks the number. */
+export class SettlementRateDto {
+  @ValidateIf((dto: SettlementRateDto) => dto.newSypPerUsd !== null)
+  @IsString()
+  @MaxLength(20)
+  newSypPerUsd!: string | null;
+
+  /** The person answered "Yes, this is right" to a rate more than 25% away from the global one. */
+  @IsOptional() @IsBoolean() confirmBigChange?: boolean;
 }
 
 export class SettleDto {

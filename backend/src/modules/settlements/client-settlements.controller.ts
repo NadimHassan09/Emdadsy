@@ -76,7 +76,7 @@ export function clientSettlementView(s: {
 }
 
 /** Settlement history entries the client never sees (carrier data is internal, I-03; so is the exchange rate, D-172). */
-export const INTERNAL_EVENT_ACTIONS = new Set<string>(['carrier_cost_edited', 'rate_changed']);
+export const INTERNAL_EVENT_ACTIONS = new Set<string>(['carrier_cost_edited', 'rate_changed', 'special_rate_changed']);
 
 export function clientLineView(l: SettlementLine) {
   return {

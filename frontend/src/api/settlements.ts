@@ -49,6 +49,8 @@ export type SettlementEvent = {
   lineId: string | null;
   details: Record<string, unknown> | null;
   actorId: string | null;
+  /** Only on a special rate (D-174). */
+  actorName?: string;
   createdAt: string;
 };
 
@@ -91,6 +93,8 @@ type SettlementRow = (SingleTotals | NoSingleTotals) & {
   cancelReason: string | null;
   company?: { id: string; name: string };
   lineCount?: number;
+  /** D-174: the special exchange rate of this settlement, null when it follows the global one. */
+  ownSypPerUsd?: string | null;
 };
 
 /** D-171: `parts` has the totals of each currency, lira first. */
@@ -143,6 +147,8 @@ export type SettlementDetail = SettlementRow & {
   parts: Array<SettlementPart & { statement: Statement; feesUsd?: FeesUsd }>;
   /** Null without lira orders. */
   rate?: SettlementRate | null;
+  /** D-174: what a draft can use. Null when it has no SYP orders and no special rate. */
+  rateChoice?: { special: string | null; global: string | null } | null;
 };
 
 /** Why an order is left out: no plan rule (D-111), no exchange rate (D-172), or saved with the old code SYP (D-171). */
@@ -221,6 +227,10 @@ export const SettlementsApi = {
   /** P-007: the client's saved choice for sorting and grouping that PDF. */
   pdfLayout(id: string) {
     return api.get<SettlementPdfDefault>(`/finance/settlements/${id}/pdf-layout`).then((r) => r.data);
+  },
+  /** D-174: a special exchange rate for this draft, or null for the global one. */
+  setRate(id: string, body: { newSypPerUsd: string | null; confirmBigChange?: boolean }) {
+    return api.put<SettlementDetail>(`/finance/settlements/${id}/rate`, body).then((r) => r.data);
   },
   savePdfLayout(id: string, layout: SettlementPdfLayout) {
     return api.put<SettlementPdfDefault>(`/finance/settlements/${id}/pdf-layout`, layout).then((r) => r.data);

@@ -2347,3 +2347,22 @@ The decisions of the order side (rate, switch, order entry, COD, carriers) come 
   the shop and sends it no message. Real shops cannot reach this: new orders are not in lira before B10 and B11.
 - Not changed: issuing a settlement in dollars alone. No migration.
 - Tests: `test:integration:lira-b`, `settlement-lira`, `settlement-rate` (admin).
+
+## D-174 A special exchange rate for one settlement (member B 2026-12-28)
+- Status: approved by the owner as task B4 of the lira plan.
+- Problem: a shop can agree on another rate for one settlement. Then one settlement could have two rates.
+- Decision:
+  1. A super admin can type a special rate on the page of a draft. The most specific one wins: a settlement with its own
+     rate never follows the global one, typed or read from an API. `rateInUse` decides it and the database refuses another
+     rate over it (`chk_settlements_own_rate_wins`).
+  2. It counts for that settlement alone. No other settlement and nothing on the Carriers page changes. A cancelled one that
+     is built again starts at the global rate.
+  3. The limits are those of the global rate: 20 to 2,000 (`RATE_RANGE`), and a question when it is more than 25% away from
+     the global rate (`RATE_BIG_CHANGE`). Going back to the global rate asks nothing. Without a global rate it is refused.
+  4. Saving counts every lira fee again. COD and COD fee stay, and so do the dollars and the orders themselves.
+  5. Without any global rate, a special one is enough to add the lira orders and to issue.
+  6. After issuing the rate is fixed (D-173): cancel the settlement and build a new one.
+  7. Staff see the mark "Special rate" on the draft, in the Issue window and in the list. The history says who changed it, from
+     what to what. The shop reads none of it: the entry `special_rate_changed` is internal.
+- Not changed: settlements without a special rate. No migration.
+- Tests: `test:integration:lira-b`, `settlements.special-rate`, `settlement-rate` and `settlement-parts` (admin).

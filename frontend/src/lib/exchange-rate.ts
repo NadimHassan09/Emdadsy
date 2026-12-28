@@ -1,3 +1,4 @@
+import type { RateSource } from '../api/money';
 import type { LocalizedMessage } from './ui-i18n';
 
 /** 138.5 is written "138.50", 145 is written "145": the way people say a rate. */
@@ -13,6 +14,13 @@ export function isRateTyped(text: string): boolean {
 }
 
 export const RATE_RANGE_TEXT: LocalizedMessage = ['Between 20 and 2,000 SYP for one dollar', 'بين 20 و 2,000 ل.س لكل دولار'];
+
+/** Where the global rate comes from. */
+export function rateSourceText(rate: { source: RateSource; sourceName: string | null }): LocalizedMessage {
+  if (rate.source === 'manual') return ['Typed by hand', 'أُدخل يدويًا'];
+  if (rate.source === 'cbs_bulletin') return ['Central Bank of Syria', 'مصرف سورية المركزي'];
+  return rate.sourceName ?? ['Own API', 'مصدر مضاف'];
+}
 
 /** Why a rate could not be read, by the reason the server gives (`RATE_API_…` in an answer, bare in the settings). */
 const API_REASON: Record<string, LocalizedMessage> = {
