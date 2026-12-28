@@ -2320,6 +2320,7 @@ The decisions of the order side (rate, switch, order entry, COD, carriers) come 
   6. The dollars behind lira fees are only in the answers to super admins.
   7. An order edited while it is on a draft: its new dollar shipping fee goes on the line at the draft's rate.
 - Closed until its task is done, each with a message: issuing a settlement with lira (B3); typing amounts on a lira line,
-  because a typed fee is also saved on the order in dollars (B6). A settlement issued in dollars takes no lira order.
+  because a typed fee is also saved on the order in dollars (B6); the client copy and the Excel file, which say dollars or
+  no currency (B10). A settlement issued in dollars takes no lira order.
 - Not changed: dollar settlements. No migration.
 - Tests: `test:integration:lira-b`, `settlement-lira`, `settlement-rate` (admin).

@@ -231,6 +231,9 @@ export const liraFeesCases: LiraCase[] = [
       const { order, draft } = await example(w);
       const line = draft.lines[0].id;
       await assert.rejects(service(w).issue(w.admin, draft.id), /SYP.*not ready yet/);
+      // Both files say "US dollars", or no currency at all, until B10.
+      await assert.rejects(service(w).clientPdfData(w.admin, draft.id), /SYP.*not ready yet/);
+      await assert.rejects(service(w).exportOne(w.admin, draft.id, 'xlsx'), /SYP.*not ready yet/);
       await assert.rejects(service(w).editShippingFee(w.admin, draft.id, line, { shippingFee: '300', reason: 'agreed' }), /SYP.*not ready yet/);
       await assert.rejects(service(w).editAmounts(w.admin, draft.id, line, { shippingFee: '300', reason: 'agreed' }), /SYP.*not ready yet/);
       assert.equal(String((await w.prisma.omsOrder.findUniqueOrThrow({ where: { id: order.omsOrderId } })).shippingFee), '2.5');

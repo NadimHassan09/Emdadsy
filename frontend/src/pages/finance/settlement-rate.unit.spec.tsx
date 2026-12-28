@@ -113,6 +113,8 @@ describe('D-172 the exchange rate of a draft', () => {
     mount();
     await screen.findByTestId('settlement-net');
     expect(screen.queryByTestId('settlement-rate')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Export Excel' })).toBeEnabled();
+    expect(screen.getByTestId('settlement-print-client-link')).toBeInTheDocument();
   });
 });
 
@@ -133,12 +135,15 @@ describe('D-172 the amounts of the SYP block', () => {
     expect(screen.getByTestId('settlement-statement').textContent).not.toContain('$');
   });
 
-  it('what is not ready yet is not offered: typing amounts, issuing', async () => {
+  it('what is not ready yet is not offered: typing amounts, issuing, the files that say dollars', async () => {
     settlementsApi.get.mockResolvedValue(lira({}));
     mount();
     expect(await screen.findByTestId('settlement-line-remove')).toBeInTheDocument();
     expect(screen.queryByTestId('settlement-line-edit-amounts')).toBeNull();
     expect(screen.getByTestId('settlement-issue')).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Export Excel' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Print client copy' })).toBeDisabled();
+    expect(screen.getByTestId('settlement-print-link')).toHaveAttribute('href', '/finance/settlements/s1/print');
     expect(screen.getByText('Amount (USD)')).toBeInTheDocument();
   });
 

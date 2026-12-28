@@ -203,6 +203,7 @@ export class SettlementsService {
       });
       if (!s) throw new NotFoundException('Settlement not found.');
       this.companyAccess.validateResourceOwnership(user, s);
+      refuseLiraFile(s.lines);
       return {
         copy: buildClientCopy(s, await loadLineDetails(tx, s.lines)),
         layout: chosenPdfLayout(chosen, s.company.settlementPdfLayout),
@@ -261,6 +262,7 @@ export class SettlementsService {
       });
       if (!s) throw new NotFoundException('Settlement not found.');
       this.companyAccess.validateResourceOwnership(user, s);
+      refuseLiraFile(s.lines);
       return buildSettlementExport(
         format,
         { ...s, companyName: s.company.name },
@@ -1103,6 +1105,12 @@ const leftOutWithoutRate = (i: EligibleItem): LeftOutItem => ({
 function refuseLiraEdit(line: { currency: string }): void {
   if (!isLira(line)) return;
   throw new InvalidStateException('Typing amounts on SYP orders is not ready yet. / كتابة المبالغ لطلبات الليرة السورية غير جاهزة بعد.');
+}
+
+/** Until B10: the client's paper says that every amount is in dollars, and the Excel file names no currency. */
+function refuseLiraFile(lines: Array<{ currency: string; removedAt: Date | null }>): void {
+  if (!lines.some((l) => !l.removedAt && isLira(l))) return;
+  throw new InvalidStateException('The client copy and the Excel file of a settlement with SYP orders are not ready yet. / نسخة العميل وملف Excel لتسوية فيها طلبات بالليرة السورية غير جاهزين بعد.');
 }
 
 type DollarPrices = Pick<SettlementLine, 'shippingFeeUsd' | 'fulfillmentFeeUsd' | 'subscriptionFeeUsd'>;
