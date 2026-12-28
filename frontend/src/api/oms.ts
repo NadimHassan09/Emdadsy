@@ -1808,6 +1808,7 @@ export const CodApi = {
     createdTo?: string;
     amountMin?: number;
     amountMax?: number;
+    amountCurrency?: 'USD' | 'SYP';
     limit?: number;
     offset?: number;
   } = {}): Promise<PageResult<CodRecord>> {
@@ -1830,7 +1831,14 @@ export const CodApi = {
   statusCounts(params: Record<string, string | number | undefined> = {}) {
     const { status: _ignored, limit: _l, offset: _o, ...rest } = params;
     return api
-      .get<Record<CodRecordStatus | 'all', number> & { amounts?: Partial<Record<CodRecordStatus | 'allValid', string>> }>(
+      .get<
+        Record<CodRecordStatus | 'all', number> & {
+          /** Dollars only. */
+          amounts?: Partial<Record<CodRecordStatus | 'allValid', string>>;
+          /** D-165: every currency on its own. */
+          byCurrency?: Array<{ status: CodRecordStatus; currency: string; count: number; amount: string }>;
+        }
+      >(
         '/cod/records/status-counts',
         { params: rest },
       )

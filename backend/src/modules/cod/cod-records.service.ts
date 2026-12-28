@@ -7,7 +7,10 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { readManagedUsdToSypRate, toAccountAmount } from '../financial/account-currency';
+import { compareCurrency, shownCode, totalText } from '../../common/money/currency-totals';
+import { parseOrderCurrency, storedCurrency } from '../../common/money/order-currency';
+import { assertWholeLiraAmount } from '../../common/money/request-currency';
+import { readManagedUsdToSypRate, toAccountAmount, type AccountAmount } from '../financial/account-currency';
 import { ConfigService } from '@nestjs/config';
 import {
   CodGenerationStatus,
@@ -213,6 +216,8 @@ export class CodRecordsService {
   }
 
   private resolveListFilter(user: AuthPrincipal, query: ListCodRecordsQueryDto): CodListFilterInput {
+    const amountCurrency = query.amountCurrency ? parseOrderCurrency(query.amountCurrency) : undefined;
+    if (amountCurrency === null) throw new BadRequestException('The currency of the amount must be USD or SYP. / عملة المبلغ يجب أن تكون USD أو SYP.');
     const companyId = readCompanyIdCatalogFilter(
       this.companyAccess,
       user,
@@ -227,6 +232,7 @@ export class CodRecordsService {
       createdTo: query.createdTo,
       amountMin: query.amountMin,
       amountMax: query.amountMax,
+      amountCurrency,
     };
   }
 
@@ -257,21 +263,29 @@ export class CodRecordsService {
   async statusCounts(user: AuthPrincipal, query: ListCodRecordsQueryDto) {
     const where = withCodPageVisibility(buildCodStatusCountWhere(this.resolveListFilter(user, query)));
     return withTenantRls(this.prisma, user, async (tx) => {
-      const rows = await tx.codRecord.groupBy({ by: ['status'], where, _count: { _all: true }, _sum: { originalAmount: true } });
+      const rows = await tx.codRecord.groupBy({ by: ['status', 'currency'], where, _count: { _all: true }, _sum: { originalAmount: true } });
       // FIN-0128 (D-103): current amount per status (original + adjustments); the total leaves Invalid COD out.
       const adj = await Promise.all(
         rows.map((r) =>
-          tx.codAdjustment.aggregate({ where: { codRecord: { AND: [where, { status: r.status }] } }, _sum: { amount: true } }),
+          tx.codAdjustment.aggregate({
+            where: { codRecord: { AND: [where, { status: r.status, currency: r.currency }] } },
+            _sum: { amount: true },
+          }),
         ),
       );
+      // D-165: `amounts` keeps its shape and holds dollars only; `byCurrency` has every currency on its own.
       const amounts: Partial<Record<CodRecordStatus, string>> = {};
       let valid = new Prisma.Decimal(0);
-      rows.forEach((r, i) => {
+      const byCurrency = rows.map((r, i) => {
         const amount = new Prisma.Decimal(r._sum.originalAmount ?? 0).plus(adj[i]._sum.amount ?? 0);
-        amounts[r.status] = amount.toFixed(2);
-        if (r.status !== 'invalidated') valid = valid.plus(amount);
+        if (r.currency === 'USD') {
+          amounts[r.status] = amount.toFixed(2);
+          if (r.status !== 'invalidated') valid = valid.plus(amount);
+        }
+        return { status: r.status, currency: r.currency, count: r._count._all, amount: totalText(amount, r.currency) };
       });
-      return { ...toCodStatusCounts(rows), amounts: { ...amounts, allValid: valid.toFixed(2) } as Partial<Record<CodRecordStatus, string>> & { allValid: string } };
+      byCurrency.sort((a, b) => compareCurrency(a.currency, b.currency) || a.status.localeCompare(b.status));
+      return { ...toCodStatusCounts(rows), byCurrency, amounts: { ...amounts, allValid: valid.toFixed(2) } as Partial<Record<CodRecordStatus, string>> & { allValid: string } };
     });
   }
 
@@ -373,6 +387,7 @@ export class CodRecordsService {
       ],
       rows: records.map((r) => ({
         ...r,
+        currency: shownCode(r.currency),
         availableAt: r.availableAt ? new Date(r.availableAt) : null,
         paidOutAt: r.paidOutAt ? new Date(r.paidOutAt) : null,
       })),
@@ -480,7 +495,11 @@ export class CodRecordsService {
     }
 
     // The finance account is USD only: convert the COD to USD before it counts as pending.
-    const accountAmount = toAccountAmount(amount, order.currency, await readManagedUsdToSypRate(this.prisma));
+    // D-165: a lira COD has no dollar value and never waits for a rate; only the retired ledger used that value.
+    const lira = storedCurrency(order.currency) === 'SYP_NEW';
+    const accountAmount: Pick<AccountAmount, 'fxRate' | 'fxSource'> & { amount: Prisma.Decimal | null } | null = lira
+      ? { amount: null, fxRate: null, fxSource: null }
+      : toAccountAmount(amount, order.currency, await readManagedUsdToSypRate(this.prisma));
     if (!accountAmount) {
       return fail(
         'No USD/SYP exchange rate is available, so this SYP COD cannot be added to the client account. Set the rate on Carriers first.',
@@ -503,7 +522,7 @@ export class CodRecordsService {
           },
           include: INCLUDE,
         });
-        if (legacyLedgerLive()) {
+        if (legacyLedgerLive() && accountAmount.amount) {
           await tx.clientFinancialAccount.upsert({
             where: { companyId: order.companyId },
             create: {
@@ -931,6 +950,7 @@ export class CodRecordsService {
     // FIN-0049: never a default reason.
     const reason = dto.reason?.trim() ?? '';
     if (reason.length < 3) throw new BadRequestException(COD_ADJUSTMENT_REASON_MESSAGE);
+    assertWholeLiraAmount(storedCurrency(existing.currency), 'amount', dto.amount);
     // D-027: a COD is never 0 or below, so a correction must leave it above 0.
     const sums = await this.prisma.codAdjustment.aggregate({ where: { codRecordId: id }, _sum: { amount: true } });
     const nextAmount = existing.originalAmount.plus(sums._sum.amount ?? 0).plus(dto.amount);
@@ -1093,6 +1113,7 @@ export class CodRecordsService {
           companyId: true,
           status: true,
           paymentMethod: true,
+          currency: true,
           codAmount: true,
           lines: { select: { productId: true, requestedQuantity: true, unitPrice: true } },
         },
@@ -1118,6 +1139,7 @@ export class CodRecordsService {
       }
       const deduction = broken.length ? brokenUnitsDeduction(order.lines, broken) : null;
       const next = resolveNewCodAmount({ current, typed: broken.length ? null : dto.amount, brokenDeduction: deduction });
+      assertWholeLiraAmount(storedCurrency(record?.currency ?? order.currency), broken.length ? 'brokenUnits' : 'amount', next.toNumber());
       const diff = next.sub(current);
       const kind = broken.length ? 'broken_units' : 'set_amount';
       const payload = {

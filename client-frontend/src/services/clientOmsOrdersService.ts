@@ -182,7 +182,10 @@ export interface ClientCodReportPage {
   offset: number;
   summary: {
     orderCount: number;
+    /** Dollars only. */
     totalCodAmount: string;
+    /** D-165: one total per currency. */
+    totals?: Array<{ currency: string; amount: string }>;
     statusCounts?: Record<string, number>;
   };
 }

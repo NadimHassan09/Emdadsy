@@ -25,6 +25,8 @@ import {
   fetchClientCodReport,
   type ClientCodReportRow,
 } from '../services/clientOmsOrdersService';
+import { totalTexts } from '../../../shared/lib/currency-totals';
+import { moneyText } from '../../../shared/lib/money-text';
 
 function labelText(label: string, isArabic: boolean): string {
   if (!isArabic) return label;
@@ -90,7 +92,7 @@ export function CodReportsPage(): ReactElement {
   });
 
   const summary = summaryQuery.data;
-  const currencyHint = pagination.rows.find((r) => r.currency)?.currency;
+  const lang = isArabic ? 'ar' : 'en';
 
   const statusCards: StatusCardItem[] = useMemo(() => {
     const counts = summary?.statusCounts;
@@ -202,12 +204,13 @@ export function CodReportsPage(): ReactElement {
             </div>
             {t('Total COD amount')}
           </div>
-          <div className="text-3xl font-bold text-text-strong">
-            {summaryQuery.isPending
+          {/* D-165: a line per currency; lira and dollars are never added. */}
+          <div className="text-3xl font-bold text-text-strong" data-testid="cod-total">
+            {summaryQuery.isPending || !summary
               ? '—'
-              : summary?.totalCodAmount != null
-                ? `${summary.totalCodAmount}${currencyHint ? ` ${currencyHint}` : ''}`
-                : '—'}
+              : summary.totals?.length
+                ? totalTexts(summary.totals, isArabic).map((text) => <div key={text}><bdi>{text}</bdi></div>)
+                : '0'}
           </div>
         </Card>
       </div>
@@ -271,8 +274,8 @@ export function CodReportsPage(): ReactElement {
                     >
                       <td className="px-5 py-3.5 font-semibold text-text-strong font-mono">{row.orderNumber}</td>
                       <td className="px-5 py-3.5 text-text-body">{row.recipientName ?? '—'}</td>
-                      <td className="px-5 py-3.5 font-medium text-text-strong">
-                        {row.codAmount != null ? `${row.codAmount}${row.currency ? ` ${row.currency}` : ''}` : '—'}
+                      <td className="whitespace-nowrap px-5 py-3.5 font-medium text-text-strong">
+                        <bdi>{moneyText(row.codAmount, row.currency, lang)}</bdi>
                       </td>
                       <td className="px-5 py-3.5">{row.codStatus ? <StatusBadge status={row.codStatus} /> : '—'}</td>
                       <td className="px-5 py-3.5 text-end text-text-muted text-xs">{new Date(row.createdAt).toLocaleDateString()}</td>

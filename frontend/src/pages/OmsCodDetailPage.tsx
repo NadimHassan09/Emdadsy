@@ -23,6 +23,8 @@ import {
 import { QK } from '../constants/query-keys';
 import { tr, isArabicUi } from '../lib/ui-text';
 import { codEditLinesFromOrder } from '../lib/cod-amount-edit';
+import { moneyText } from '../../../shared/lib/money-text';
+import { currencyMark, formCurrency } from '../../../shared/lib/order-form-currency';
 
 const canEditCodRole = (role: string | undefined | null) => !!role && COD_ZERO_ROLES.includes(role);
 
@@ -54,10 +56,7 @@ function Field({ label, value }: { label: string; value: ReactNode }) {
   );
 }
 
-function fmtMoney(value: string | null | undefined, currency?: string | null): string {
-  if (!value) return '—';
-  return `${value}${currency ? ` ${currency}` : ''}`;
-}
+const fmtMoney = (value: string | null | undefined, currency?: string | null) => moneyText(value, currency, isArabicUi() ? 'ar' : 'en');
 
 function fmtDate(value: string | null | undefined): string {
   if (!value) return '—';
@@ -228,7 +227,7 @@ export function OmsCodDetailPage() {
                   value={`${fmtDate(record.invalidatedAt)}${record.invalidationReason ? ` — ${record.invalidationReason}` : ''}`}
                 />
               ) : null}
-              <Field label={tr('Currency', 'العملة')} value={record.currency || '—'} />
+              <Field label={tr('Currency', 'العملة')} value={currencyMark(formCurrency(record.currency), isArabicUi())} />
               <Field
                 label={tr('Original amount', 'المبلغ الأصلي')}
                 value={fmtMoney(record.originalAmount, record.currency)}
