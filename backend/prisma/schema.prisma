@@ -954,6 +954,8 @@ model BillingCycle {
   rateSnapshot  Json               @default("{}") @map("rate_snapshot") @db.JsonB
   createdAt     DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt     DateTime           @default(now()) @map("updated_at") @db.Timestamptz(6)
+  /// D-160: USD or SYP_NEW.
+  currency String @default("USD") @db.VarChar(8)
 
   company     Company     @relation(fields: [companyId], references: [id])
   billingPlan BillingPlan @relation(fields: [billingPlanId], references: [id])
@@ -1884,6 +1886,8 @@ model InboundOrder {
   createdBy           String             @map("created_by") @db.Uuid
   createdAt           DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt           DateTime           @default(now()) @map("updated_at") @db.Timestamptz(6)
+  /// D-160: USD or SYP_NEW.
+  currency String @default("USD") @db.VarChar(8)
 
   company           Company                   @relation(fields: [companyId], references: [id])
   creator           User                      @relation("InboundCreatedBy", fields: [createdBy], references: [id])
@@ -2135,6 +2139,8 @@ model OmsOrder {
   createdBy                    String                @map("created_by") @db.Uuid
   createdAt                    DateTime              @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt                    DateTime              @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  /// D-160: NEW lira for one dollar on the day the order was created. Only for the estimate people see.
+  feeEstimateRate Decimal? @map("fee_estimate_rate") @db.Decimal(18, 6)
 
   company           Company                   @relation(fields: [companyId], references: [id])
   outboundOrder     OutboundOrder?            @relation(fields: [outboundOrderId], references: [id], onDelete: SetNull)
@@ -2432,6 +2438,24 @@ model Settlement {
   cancelledAt      DateTime?        @map("cancelled_at") @db.Timestamptz(6)
   cancelledBy      String?          @map("cancelled_by") @db.Uuid
   cancelReason     String?          @map("cancel_reason")
+  /// D-160: the lira part. The fields without Syp are the dollar part. Nothing adds the two.
+  codTotalSyp         Decimal   @default(0) @map("cod_total_syp") @db.Decimal(14, 2)
+  chargesTotalSyp     Decimal   @default(0) @map("charges_total_syp") @db.Decimal(14, 2)
+  adjustmentsTotalSyp Decimal   @default(0) @map("adjustments_total_syp") @db.Decimal(14, 2)
+  netSyp              Decimal   @default(0) @map("net_syp") @db.Decimal(14, 2)
+  /// NEW lira for one dollar, in use for the lira part: moves with a draft, fixed when issued.
+  newSypPerUsd        Decimal?  @map("new_syp_per_usd") @db.Decimal(18, 6)
+  rateSource          String?   @map("rate_source") @db.VarChar(64)
+  rateFixedAt         DateTime? @map("rate_fixed_at") @db.Timestamptz(6)
+  /// A rate typed for this settlement only. Null: it follows the global rate. When set, it always wins.
+  ownSypPerUsd        Decimal?  @map("own_syp_per_usd") @db.Decimal(18, 6)
+  /// Each currency is paid on its own.
+  sypPaymentReference String?   @map("syp_payment_reference")
+  sypPaidAt           DateTime? @map("syp_paid_at") @db.Timestamptz(6)
+  sypPaidBy           String?   @map("syp_paid_by") @db.Uuid
+  usdPaymentReference String?   @map("usd_payment_reference")
+  usdPaidAt           DateTime? @map("usd_paid_at") @db.Timestamptz(6)
+  usdPaidBy           String?   @map("usd_paid_by") @db.Uuid
 
   company    Company           @relation(fields: [companyId], references: [id], onDelete: Restrict)
   lines      SettlementLine[]
@@ -2481,6 +2505,12 @@ model SettlementLine {
   correctionSourceId String?           @map("correction_source_id") @db.Uuid
   correctionKind     String?           @map("correction_kind") @db.VarChar(24)
   correctionAmount   Decimal?          @map("correction_amount") @db.Decimal(14, 2)
+  /// D-160: USD or SYP_NEW.
+  currency String @default("USD") @db.VarChar(8)
+  /// The exact dollar price behind a lira amount. Null on a dollar line and on an amount typed in lira.
+  shippingFeeUsd     Decimal? @map("shipping_fee_usd") @db.Decimal(14, 2)
+  fulfillmentFeeUsd  Decimal? @map("fulfillment_fee_usd") @db.Decimal(14, 2)
+  subscriptionFeeUsd Decimal? @map("subscription_fee_usd") @db.Decimal(14, 2)
 
   settlement   Settlement       @relation(fields: [settlementId], references: [id], onDelete: Restrict)
   company      Company          @relation(fields: [companyId], references: [id], onDelete: Restrict)
@@ -2512,6 +2542,8 @@ model OrderEditCorrection {
   reason         String
   createdBy      String   @map("created_by") @db.Uuid
   createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  /// D-160: USD or SYP_NEW.
+  currency String @default("USD") @db.VarChar(8)
 
   company      Company         @relation(fields: [companyId], references: [id], onDelete: Restrict)
   correctsLine SettlementLine? @relation(fields: [correctsLineId], references: [id], onDelete: Restrict)
@@ -3042,6 +3074,10 @@ model ShippingProvider {
   webhooksEnabled Boolean @default(true) @map("webhooks_enabled")
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  /// D-160: may it collect lira? Null means the built-in answer in carrier-money.ts.
+  liraCodAllowed Boolean?  @map("lira_cod_allowed")
+  /// D-160: a carrier that is no longer offered; its old shipments stay readable.
+  retiredAt DateTime? @map("retired_at") @db.Timestamptz(6)
 
   connection ShippingProviderConnection?
   shipments  CarrierShipment[]
@@ -3821,4 +3857,47 @@ model OrderIntakeLog {
   @@index([externalOrderId], map: "idx_order_intake_logs_external")
   @@index([orderNumber], map: "idx_order_intake_logs_order_number")
   @@map("order_intake_logs")
+}
+
+/// D-160: every exchange rate read from an API or typed. NEW lira for one US dollar.
+model FxRate {
+  id           String    @id @default(uuid()) @db.Uuid
+  source       String    @db.VarChar(16)
+  bulletinDate DateTime? @map("bulletin_date") @db.Date
+  buy          Decimal?  @db.Decimal(18, 6)
+  sell         Decimal?  @db.Decimal(18, 6)
+  newSypPerUsd Decimal   @map("new_syp_per_usd") @db.Decimal(18, 6)
+  status       String    @db.VarChar(20)
+  note         String?
+  createdBy    String?   @map("created_by") @db.Uuid
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  decidedBy    String?   @map("decided_by") @db.Uuid
+  decidedAt    DateTime? @map("decided_at") @db.Timestamptz(6)
+
+  @@index([createdAt(sort: Desc)], map: "idx_fx_rates_created_at")
+  @@map("fx_rates")
+}
+
+/// D-160: one row. The currency new orders get, and how the rate is chosen.
+model MoneySettings {
+  id                String    @id @default("default")
+  orderCurrency     String    @default("USD") @map("order_currency") @db.VarChar(8)
+  switchedAt        DateTime? @map("switched_at") @db.Timestamptz(6)
+  switchedBy        String?   @map("switched_by") @db.Uuid
+  rateMode          String    @default("manual") @map("rate_mode") @db.VarChar(16)
+  activeRateId      String?   @map("active_rate_id") @db.Uuid
+  rateApiKind       String    @default("central_bank") @map("rate_api_kind") @db.VarChar(16)
+  rateApiName       String?   @map("rate_api_name") @db.VarChar(80)
+  rateApiUrl        String?   @map("rate_api_url")
+  rateApiPath       String?   @map("rate_api_path") @db.VarChar(200)
+  rateApiKeyHeader  String?   @map("rate_api_key_header") @db.VarChar(80)
+  /// Encrypted. Never sent to the browser.
+  rateApiKeyEnc     String?   @map("rate_api_key_enc")
+  /// The service still counts in the old lira: divide by 100.
+  rateApiOldLira    Boolean   @default(false) @map("rate_api_old_lira")
+  rateApiCheckedAt  DateTime? @map("rate_api_checked_at") @db.Timestamptz(6)
+  rateApiError      String?   @map("rate_api_error")
+  updatedAt         DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@map("money_settings")
 }
