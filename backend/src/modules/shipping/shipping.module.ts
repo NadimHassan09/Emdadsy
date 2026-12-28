@@ -7,6 +7,7 @@ import { AuthModule } from '../auth/auth.module';
 import { RealtimeModule } from '../realtime/realtime.module';
 import { InventoryModule } from '../inventory/inventory.module';
 import { CodModule } from '../cod/cod.module';
+import { MoneyModule } from '../money/money.module';
 import { BulkShippingService } from './bulk-shipping.service';
 import { AddressResolveService } from './address-resolve.service';
 import { BabelAddressAdapter } from './providers/babel-express/babel-address.adapter';
@@ -48,6 +49,7 @@ import { ReleaseCatchUpService } from './release-catch-up.service';
     RealtimeModule,
     InventoryModule,
     CodModule,
+    MoneyModule,
   ],
   controllers: [ShippingController, ShippingWebhookController, ShippingFeeController, CarrierEventsController, ReleaseCatchUpController],
   providers: [

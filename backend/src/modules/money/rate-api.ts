@@ -5,6 +5,7 @@ import { assertSafeOutboundUrl } from '../../common/security/ssrf-guard';
 import { readJsonPath } from '../shipping/fx-custom-config';
 import { parseBulletin } from './cbs-bulletin';
 import { RateApiError } from './rate-api.error';
+import { RATE_MAX, RATE_MIN } from './rate-rules';
 
 /** Where "new lira for one dollar" is read from: the ready-made Central Bank page, or an API that was added. */
 export type RateApi =
@@ -22,8 +23,6 @@ export type RateApi =
     };
 
 export const CENTRAL_BANK_URL = 'https://cb.gov.sy/fx/4';
-export const RATE_MIN = 20;
-export const RATE_MAX = 2_000;
 /** Above RATE_MAX and up to here, the service still counts in old lira. */
 const OLD_LIRA_MAX = 200_000;
 const OLD_PER_NEW = 100;

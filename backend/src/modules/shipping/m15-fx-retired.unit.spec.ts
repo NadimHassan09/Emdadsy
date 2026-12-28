@@ -42,7 +42,7 @@ function service(stored: ReturnType<typeof row> | null) {
       upsert: jest.fn(async () => stored),
     },
   };
-  const svc = new ShippingFxService(prisma as never, { logBestEffort: jest.fn() } as never);
+  const svc = new ShippingFxService(prisma as never, {} as never);
   const fetchImpl = jest.fn();
   (svc as unknown as { fetchImpl: unknown }).fetchImpl = fetchImpl;
   return { svc, prisma, fetchImpl };

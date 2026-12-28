@@ -37,6 +37,7 @@ import { ProductsModule } from './modules/products/products.module';
 import { UsersModule } from './modules/users/users.module';
 import { WarehousesModule } from './modules/warehouses/warehouses.module';
 import { WarehouseWorkflowModule } from './modules/warehouse-workflow/warehouse-workflow.module';
+import { MoneyModule } from './modules/money/money.module';
 import { NotificationsModule } from './modules/notifications/notifications.module';
 import { RealtimeModule } from './modules/realtime/realtime.module';
 import { AiProvidersModule } from './modules/ai-providers/ai-providers.module';
@@ -111,6 +112,7 @@ import { FinancialModule } from './modules/financial/financial.module';
     FinanceModule,
     SettlementsModule,
     OmsReturnsModule,
+    MoneyModule,
     ShippingModule,
     SettingsModule,
     PdfModule,
