@@ -217,7 +217,7 @@ export const liraIssueCases: LiraCase[] = [
     }),
   },
   {
-    name: 'B3: until B7 the money of a paid SYP order is not edited, and until B6 its line is not corrected by typing: 50 SYP is never $50',
+    name: 'B3: until B7 the money of a paid SYP order is not edited, and its line is not corrected by typing: 50 SYP is never $50',
     run: at('USD', 140, async (w) => {
       const { shop, order, draft } = await example(w);
       const s = await issue(w, draft);

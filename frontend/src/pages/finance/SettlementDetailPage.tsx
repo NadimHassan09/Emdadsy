@@ -12,12 +12,13 @@ import { Link, useParams } from 'react-router-dom';
 import { Card, ListPageHeader } from '@ds';
 
 import { moneyText } from '../../../../shared/lib/money-text';
-import { SettlementsApi, type SettlementDetail } from '../../api/settlements';
+import { SettlementsApi, type SettlementCurrency, type SettlementDetail } from '../../api/settlements';
 import { useAuth } from '../../auth/AuthContext';
 import { Button } from '../../components/Button';
 import { useToast } from '../../components/ToastProvider';
 import {
   currencyPaidEventText,
+  losesTypedAmounts,
   reasonProblem,
   SETTLEMENT_EVENT_LABEL,
   settlementActions,
@@ -49,6 +50,7 @@ export function SettlementDetailPage() {
   const [reason, setReason] = useState('');
   const [desc, setDesc] = useState('');
   const [amount, setAmount] = useState('');
+  const [customCurrency, setCustomCurrency] = useState<SettlementCurrency | ''>('');
   const [lineReason, setLineReason] = useState('');
   const [reference, setReference] = useState('');
   const [cancelReason, setCancelReason] = useState('');
@@ -123,14 +125,16 @@ export function SettlementDetailPage() {
   const write = canWrite && can.editLines;
   const active = s.lines.filter((l) => !l.removedAt);
   const removed = s.lines.filter((l) => l.removedAt);
-  // D-175: a paid currency can never change again; the other one still can.
-  const isPaid = (currency: string) => s.parts.some((p) => p.currency === currency && p.payment);
   const paymentText = settlementPaymentText(s);
-  const customProblem = isPaid('USD')
-    ? t('The dollar part is paid. Add the line to the next settlement.', 'قسم الدولار مدفوع. أضف السطر إلى التسوية التالية.')
+  // D-176: a custom line has the one open currency; with two of them the person chooses.
+  const openCurrencies = s.parts.filter((p) => !p.payment).map((p) => p.currency);
+  const asksCurrency = openCurrencies.length > 1;
+  const lineCurrency = asksCurrency ? customCurrency : openCurrencies[0] ?? 'USD';
+  const customProblem = !lineCurrency
+    ? t('Choose SYP or dollars.', 'اختر الليرة السورية أو الدولار.')
     : !desc.trim()
     ? t('Describe the line.', 'صف السطر.')
-    : signedAmountProblem(amount, isArabic) ?? reasonProblem(reason, true, isArabic);
+    : signedAmountProblem(amount, isArabic, lineCurrency) ?? reasonProblem(reason, true, isArabic);
   const lineReasonProblem = reasonProblem(lineReason, can.reasonRequired, isArabic);
 
   // Owner request (2026-12-07): the old mixed line table is gone; the draft line buttons sit on the rows of
@@ -154,17 +158,15 @@ export function SettlementDetailPage() {
             >
               {t('Remove', 'إزالة')}
             </Button>
-            {l.currency !== 'SYP_NEW' && (
-              <Button
-                size="sm"
-                variant="secondary"
-                data-testid="settlement-line-edit-amounts"
-                disabled={run.isPending}
-                onClick={() => setAmountsLine(l.id)}
-              >
-                {t('Edit amounts', 'تعديل المبالغ')}
-              </Button>
-            )}
+            <Button
+              size="sm"
+              variant="secondary"
+              data-testid="settlement-line-edit-amounts"
+              disabled={run.isPending}
+              onClick={() => setAmountsLine(l.id)}
+            >
+              {t('Edit amounts', 'تعديل المبالغ')}
+            </Button>
             {l.sourceChangedAt && (
               <Button
                 size="sm"
@@ -281,6 +283,7 @@ export function SettlementDetailPage() {
           line={lineById.get(amountsLine)!}
           isArabic={isArabic}
           pending={run.isPending}
+          showCarrierCost={isSuperAdmin || lineById.get(amountsLine)!.currency !== 'SYP_NEW'}
           onClose={() => setAmountsLine(null)}
           onSave={async (body) => {
             try {
@@ -318,9 +321,28 @@ export function SettlementDetailPage() {
               <input data-testid="settlement-custom-description" className={input} value={desc} onChange={(e) => setDesc(e.target.value)} />
             </label>
             <label className="flex flex-col gap-1 text-sm">
-              {hasLira ? t('Amount (USD)', 'المبلغ (دولار)') : t('Amount', 'المبلغ')}
-              <input data-testid="settlement-custom-amount" className={input} value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="-10.00" />
+              {!hasLira || !lineCurrency
+                ? t('Amount', 'المبلغ')
+                : lineCurrency === 'SYP_NEW'
+                ? t('Amount (SYP)', 'المبلغ (ل.س)')
+                : t('Amount (USD)', 'المبلغ (دولار)')}
+              <input data-testid="settlement-custom-amount" className={input} value={amount} onChange={(e) => setAmount(e.target.value)} placeholder={lineCurrency === 'SYP_NEW' ? '-500' : '-10.00'} />
             </label>
+            {asksCurrency && (
+              <label className="flex flex-col gap-1 text-sm">
+                {t('Currency', 'العملة')}
+                <select
+                  data-testid="settlement-custom-currency"
+                  className={input}
+                  value={customCurrency === 'SYP_NEW' ? 'SYP' : customCurrency}
+                  onChange={(e) => setCustomCurrency(e.target.value === 'SYP' ? 'SYP_NEW' : e.target.value === 'USD' ? 'USD' : '')}
+                >
+                  <option value="">{t('Choose', 'اختر')}</option>
+                  <option value="SYP">{t('SYP', 'ل.س')}</option>
+                  <option value="USD">{t('USD', 'دولار')}</option>
+                </select>
+              </label>
+            )}
             <label className="flex min-w-[14rem] flex-1 flex-col gap-1 text-sm">
               {t('Reason', 'السبب')}
               <input data-testid="settlement-custom-reason" className={input} value={reason} onChange={(e) => setReason(e.target.value)} />
@@ -331,7 +353,13 @@ export function SettlementDetailPage() {
               title={customProblem ?? undefined}
               onClick={() =>
                 run.mutate(async () => {
-                  const r = await SettlementsApi.addCustomLine(s.id, { description: desc.trim(), amount: amount.trim(), reason: reason.trim() });
+                  const r = await SettlementsApi.addCustomLine(s.id, {
+                    description: desc.trim(),
+                    amount: amount.trim(),
+                    reason: reason.trim(),
+                    ...(hasLira ? { currency: lineCurrency === 'SYP_NEW' ? ('SYP' as const) : ('USD' as const) } : {}),
+                  });
+                  setCustomCurrency('');
                   setDesc('');
                   setAmount('');
                   setReason('');
@@ -380,6 +408,11 @@ export function SettlementDetailPage() {
                   {s.ownSypPerUsd && (
                     <span className="text-xs text-text-muted">
                       {t('A new settlement starts with the global exchange rate.', 'تبدأ التسوية الجديدة بسعر الصرف العام.')}
+                    </span>
+                  )}
+                  {active.some(losesTypedAmounts) && (
+                    <span className="text-xs text-text-muted">
+                      {t('The fees typed by hand on this settlement are lost.', 'تضيع الرسوم المكتوبة يدوياً في هذه التسوية.')}
                     </span>
                   )}
                 </label>

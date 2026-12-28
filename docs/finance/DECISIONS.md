@@ -2382,7 +2382,27 @@ The decisions of the order side (rate, switch, order entry, COD, carriers) come 
   4. The open half can still change, with a reason, and a changed order there never blocks paying the other half.
   5. The two results are never subtracted from each other, also when Emdad owes one and the shop owes the other.
   6. The finance dashboard does not count paid dollars as owed.
-- Not ready yet: a correction in lira (B6), changing the COD or a fee of an order that is already paid in lira (B7), and what
+- Not ready yet: a correction in lira (B7), changing the COD or a fee of an order that is already paid in lira (B7), and what
   the shop sees of a settlement with lira (B10).
 - Not changed: a settlement in one currency has one reference and one button, as before. No migration.
 - Tests: `test:integration:lira-b`, `settlement-parts`, `settlements.special-rate`, `settlement-pay-each` (admin).
+
+## D-176 Amounts typed by hand on a lira line (member B 2026-12-28)
+- Status: approved by the owner as task B6 of the lira plan.
+- Problem: a shipping fee typed on a settlement is also saved on the order (FIN-0214), and the order's fee is in dollars. 300
+  lira would have become $300. Typed amounts had no currency, and a custom line was always in dollars.
+- Decision:
+  1. On a lira line every typed amount is whole lira (`WHOLE_LIRA`), and it belongs to that settlement alone. A typed shipping
+     fee is never written on the order. A typed 0 is a gift and stays 0.
+  2. A typed fee has no dollar price behind it (`*_fee_usd` is empty) and does not follow the exchange rate. The other fees of
+     the same line still do.
+  3. "Back to the calculated price" (`calculated` on `PATCH .../lines/:lineId/amounts`) takes typed fees away again: the price
+     is counted at the rate of the settlement, the fixed one after issuing. It needs a reason, like every edit.
+  4. A changed COD still goes to the COD record and the order, because both are in lira.
+  5. The carrier's cost stays in dollars. On a lira line only a super admin may change it.
+  6. A custom line has a currency. It is the one of the settlement; with both on it, or both open, the person chooses. A lira
+     line on a dollar draft gives that draft a rate. A settlement issued in dollars alone takes no lira.
+  7. Cancelling loses the typed fees, and the page says so. The settlement's history keeps the currency of each typed amount.
+- Not ready yet: a correction line for an order that is already paid in lira (B7).
+- Not changed: dollar lines, also in a settlement with both. No migration.
+- Tests: `test:integration:lira-b`, `settlements.typed-amounts`, `settlement-typed-amounts` (admin).

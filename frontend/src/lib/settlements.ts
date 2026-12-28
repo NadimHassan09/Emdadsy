@@ -1,6 +1,6 @@
 import { moneyText } from '../../../shared/lib/money-text';
 import { omsCommercialStatusLabel } from './oms-commercial-status';
-import type { SettlementEvent, SettlementPart, SettlementStatus, WhoOwes } from '../api/settlements';
+import type { SettlementEvent, SettlementLine, SettlementPart, SettlementStatus, WhoOwes } from '../api/settlements';
 import { rateText } from './exchange-rate';
 
 /** FIN-0098: what an admin may do on a settlement in each status. */
@@ -40,11 +40,23 @@ export function reasonProblem(reason: string, required: boolean, isArabic: boole
 }
 
 /** Custom and correction amounts: signed, at most 2 decimals, never 0. */
-export function signedAmountProblem(amount: string, isArabic: boolean): string | null {
+export function signedAmountProblem(amount: string, isArabic: boolean, currency?: string): string | null {
   const t = amount.trim();
+  // D-176: lira has no cents.
+  if (currency === 'SYP_NEW' && !/^-?\d+$/.test(t)) return isArabic ? 'أدخل عدداً صحيحاً من الليرات، مثل 500 أو ‎-500.' : 'Enter a whole number of SYP, like 500 or -500.';
   if (!/^-?\d+(\.\d{1,2})?$/.test(t)) return isArabic ? 'أدخل مبلغاً مثل 12.50 أو ‎-12.50.' : 'Enter an amount like 12.50 or -12.50.';
   if (Number(t) === 0) return isArabic ? 'لا يمكن أن يكون المبلغ 0.' : 'The amount cannot be 0.';
   return null;
+}
+
+/** D-176: was this fee of the line typed by hand on the settlement? */
+export function isTypedAmount(line: Pick<SettlementLine, 'shippingFeeEdited' | 'amountOverrides'>, field: string): boolean {
+  return field === 'shippingFee' ? line.shippingFeeEdited : line.amountOverrides?.[field] !== undefined;
+}
+
+/** Typed fees that a cancelled settlement takes with it. The shipping fee of a dollar order is saved on the order. */
+export function losesTypedAmounts(line: Pick<SettlementLine, 'currency' | 'shippingFeeEdited' | 'amountOverrides'>): boolean {
+  return Object.keys(line.amountOverrides ?? {}).length > 0 || (line.currency === 'SYP_NEW' && line.shippingFeeEdited);
 }
 
 type PartPayment = Pick<SettlementPart, 'currency' | 'payment'>;

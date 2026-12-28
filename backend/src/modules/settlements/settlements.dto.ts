@@ -17,6 +17,8 @@ import {
   ValidateNested,
 } from 'class-validator';
 
+import { CALCULATED_FIELDS, type CalculatedField } from './settlement-amounts';
+
 const STATUSES = ['draft', 'issued', 'settled', 'cancelled'] as const;
 const SOURCE_TYPES = ['oms_order', 'inbound_order', 'outbound_order', 'billing_cycle'] as const;
 
@@ -59,6 +61,9 @@ export class CustomLineDto {
   @IsString() @MaxLength(300) description!: string;
   @IsString() @Matches(/^-?\d+(\.\d{1,2})?$/, { message: 'Enter an amount like 12.50 or -12.50.' }) amount!: string;
   @IsString() @MaxLength(500) reason!: string;
+
+  /** D-176: needed when the settlement has both currencies. */
+  @IsOptional() @IsIn(['SYP', 'USD']) currency?: 'SYP' | 'USD';
 }
 
 export class CorrectionLineDto {
@@ -85,6 +90,8 @@ export class LineAmountsDto {
   @IsOptional() @IsString() @Matches(AMOUNT, { message: AMOUNT_MESSAGE }) carrierCost?: string;
   @IsOptional() @IsString() @Matches(AMOUNT, { message: AMOUNT_MESSAGE }) subscriptionFee?: string;
   @IsOptional() @IsString() @Matches(/^-?\d+(\.\d{1,2})?$/, { message: 'Enter an amount like 12.50 or -12.50.' }) adjustment?: string;
+  /** D-176: "Back to the calculated price", on a lira line: the typed amounts to take away. */
+  @IsOptional() @IsArray() @ArrayMaxSize(CALCULATED_FIELDS.length) @IsIn(CALCULATED_FIELDS, { each: true }) calculated?: CalculatedField[];
   @IsString() @MaxLength(500) reason!: string;
 }
 

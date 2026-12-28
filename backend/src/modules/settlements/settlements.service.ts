@@ -11,6 +11,7 @@ import { FINANCE_AUDIT_ACTIONS, FinanceAuditAction, recordFinanceAudit } from '.
 import { assertSettlementsEnabled } from '../../common/finance/go-live-switch';
 import { roundMoney, toDecimal } from '../../common/money/money';
 import { activeNewSypPerUsd, canSeeDollars } from '../../common/money/money-settings';
+import { assertWholeLiraAmount } from '../../common/money/request-currency';
 import type { OrderCurrency } from '../../common/money/order-currency';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { withTenantRls } from '../../common/prisma/tenant-rls';
@@ -38,7 +39,19 @@ import {
 } from './settlement-rules';
 import { buildSettlementExport } from './settlement-export';
 import type { IssueSettlementDto, SettleDto, SettlementRateDto } from './settlements.dto';
-import { AmountEditInput, itemAmountsWithOverrides, lineAfterAmountEdit, planAmountEdit } from './settlement-amounts';
+import {
+  AMOUNT_FIELDS,
+  type AmountEditInput,
+  type AmountField,
+  CALCULATED_FIELDS,
+  type CalculatedField,
+  isTyped,
+  itemAmountsWithOverrides,
+  lineAfterAmountEdit,
+  planAmountEdit,
+  type TypedAmounts,
+  withoutTyped,
+} from './settlement-amounts';
 import { buildClientCopy } from './settlement-client-copy';
 import {
   countLines,
@@ -461,11 +474,7 @@ export class SettlementsService {
       const added: string[] = [];
       const now = await this.resolveAll(s.companyId, refs, tx);
       const lira = [...now.values()].some((i) => i && isLira(i));
-      if (lira && s.status === 'issued' && !s.rateFixedAt) {
-        throw new InvalidStateException(
-          'This settlement is issued in dollars. SYP orders go on the next settlement. / صدرت هذه التسوية بالدولار. تضاف طلبات الليرة السورية إلى التسوية التالية.',
-        );
-      }
+      if (lira) assertTakesLira(s);
       const newSypPerUsd = lira ? rateInUse(s, await liveRate(tx, s)).newSypPerUsd : null;
       for (const ref of refs) {
         const item = now.get(refKey(ref)) ?? null;
@@ -501,20 +510,27 @@ export class SettlementsService {
   }
 
   /** FIN-0096: a custom line (+ = Emdad owes the client, - = the client owes Emdad), always with a reason. */
-  async addCustomLine(user: AuthPrincipal, id: string, dto: { description: string; amount: number | string; reason: string }) {
+  async addCustomLine(
+    user: AuthPrincipal,
+    id: string,
+    dto: { description: string; amount: number | string; reason: string; currency?: 'SYP' | 'USD' },
+  ) {
     return this.mutate(user, id, async (tx, s) => {
       const why = validReason(dto.reason);
       if (!why) throw new BadRequestException(SETTLEMENT_REASON_MESSAGE);
       const description = dto.description?.trim();
       if (!description) throw new BadRequestException('Describe the line.');
-      assertPartOpen({ currency: 'USD' }, s);
-      const amount = this.nonZeroAmount(dto.amount);
+      const currency = await this.customLineCurrency(tx, s, dto.currency);
+      assertPartOpen({ currency }, s);
+      const amount = this.nonZeroAmount(dto.amount, currency);
+      if (currency === 'SYP_NEW') await this.startLira(tx, s);
       const a = lineAmounts({ adjustment: amount });
       const line = await tx.settlementLine.create({
         data: {
           settlementId: s.id,
           companyId: s.companyId,
           lineType: 'custom',
+          currency,
           description,
           adjustment: a.adjustment,
           net: a.net,
@@ -522,8 +538,25 @@ export class SettlementsService {
           createdBy: user.id,
         },
       });
-      await this.event(tx, s, user, SETTLEMENT_ACTIONS.CUSTOM_LINE_ADDED, why, { lineId: line.id, amount: a.adjustment.toFixed(2) }, line.id);
+      await this.event(tx, s, user, SETTLEMENT_ACTIONS.CUSTOM_LINE_ADDED, why, { lineId: line.id, amount: a.adjustment.toFixed(2), currency }, line.id);
     });
+  }
+
+  /** D-176: a settlement in one currency answers it alone; with both, the person says which one. */
+  private async customLineCurrency(tx: Tx, s: LockedSettlement, given?: 'SYP' | 'USD'): Promise<OrderCurrency> {
+    if (given) return CURRENCY_OF[given];
+    const on = [...(await currenciesOn(tx, s.id))];
+    if (on.length > 1) throw new BadRequestException('Choose SYP or dollars. / اختر الليرة السورية أو الدولار.');
+    return on[0] ?? 'USD';
+  }
+
+  /** The first lira on a dollar draft: from here the settlement has a rate, as it would with a lira order. */
+  private async startLira(tx: Tx, s: LockedSettlement): Promise<void> {
+    assertTakesLira(s);
+    if (s.newSypPerUsd) return;
+    const { newSypPerUsd } = rateInUse(s, await liveRate(tx, s));
+    if (!newSypPerUsd) throw new NoUsableRateException();
+    await tx.settlement.update({ where: { id: s.id }, data: { newSypPerUsd } });
   }
 
   /**
@@ -548,7 +581,7 @@ export class SettlementsService {
       if (!isLinePaid(original, original.settlement) || original.removedAt) {
         throw new InvalidStateException('Only a line of a Settled settlement, or of a currency that is already paid, is corrected with a correction line. / لا يصحَّح بسطر تصحيح إلا سطر من تسوية مسددة أو من عملة مدفوعة.');
       }
-      refuseLiraEdit(original);
+      refuseLiraCorrection(original);
       assertPartOpen({ currency: 'USD' }, s);
       const amount = this.nonZeroAmount(dto.amount);
       const a = lineAmounts({ adjustment: amount });
@@ -580,6 +613,7 @@ export class SettlementsService {
   /**
    * FIN-0214: on a Draft or Issued settlement an admin may change the shipping fee charged for an
    * order, with a reason; the line, the totals and the margin follow, and the order keeps the new fee.
+   * D-176: on a lira line it is lira of this settlement alone, so the order keeps its dollar price.
    */
   async editShippingFee(user: AuthPrincipal, id: string, lineId: string, dto: { shippingFee: number | string; reason: string }) {
     return this.mutate(user, id, async (tx, s) => {
@@ -589,7 +623,7 @@ export class SettlementsService {
       if (line.lineType !== 'oms_order' || !line.sourceId) {
         throw new BadRequestException('Only an OMS order line has a shipping fee.');
       }
-      refuseLiraEdit(line);
+      if (isLira(line)) return this.typeAmounts(tx, s, user, line, { shippingFee: dto.shippingFee }, why);
       const fee = toDecimal(dto.shippingFee);
       if (!/^\d+(\.\d{1,2})?$/.test(String(dto.shippingFee).trim()) || fee.isNegative()) {
         throw new BadRequestException('Enter a shipping fee like 3.50 (0 or more, at most 2 decimals).');
@@ -621,13 +655,15 @@ export class SettlementsService {
    * always with a reason. The COD goes through an audited COD correction and the order; the shipping fee
    * through the order (FIN-0214); the other fees are kept as overrides a refresh never reverts. The
    * line's net and the totals follow; a settlement event and a finance audit row keep the reason.
+   * D-176: on a lira line only the COD leaves this settlement; `typeAmounts` does the rest.
    */
-  async editAmounts(user: AuthPrincipal, id: string, lineId: string, dto: AmountEditInput & { reason: string }) {
+  async editAmounts(user: AuthPrincipal, id: string, lineId: string, dto: AmountEditInput & { calculated?: CalculatedField[]; reason: string }) {
     return this.mutate(user, id, async (tx, s) => {
       const why = validReason(dto.reason);
       if (!why) throw new BadRequestException(SETTLEMENT_REASON_MESSAGE);
       const line = await this.activeLine(tx, s, lineId);
-      refuseLiraEdit(line);
+      if (isLira(line)) return this.typeAmounts(tx, s, user, line, dto, why);
+      if (dto.calculated?.length) throw new BadRequestException('Only an amount typed on a SYP line goes back to the calculated price. / لا يعود إلى السعر المحسوب إلا مبلغ مكتوب على سطر بالليرة السورية.');
       const plan = planAmountEdit(line, dto);
       const next = lineAfterAmountEdit(line, plan);
       if (plan.codAmount !== undefined) await this.correctCod(tx, s, line, plan.codAmount, why, user);
@@ -667,6 +703,67 @@ export class SettlementsService {
         before: { ...next.before, settlementId: s.id, settlementNumber: s.number },
         after: { ...next.after, changed: next.changed, settlementId: s.id, settlementNumber: s.number },
       });
+    });
+  }
+
+  /**
+   * D-176: amounts typed on a lira line, in whole lira. They stay on this settlement: a typed fee has no dollar price
+   * behind it any more and is never written on the order, whose fee is in dollars. A changed COD is in lira on both
+   * sides, so it goes to the COD record and the order. `calculated` takes typed amounts away again.
+   */
+  private async typeAmounts(
+    tx: Tx,
+    s: LockedSettlement,
+    user: AuthPrincipal,
+    line: LineWithCod,
+    dto: AmountEditInput & { calculated?: CalculatedField[] },
+    why: string,
+  ): Promise<void> {
+    const has = (f: AmountField) => String(dto[f] ?? '').trim() !== '';
+    if ((has('carrierCost') || dto.calculated?.includes('carrierCost')) && !canSeeDollars(user)) {
+      throw new ForbiddenException('This action requires super admin access.');
+    }
+    if (dto.calculated?.some(has)) throw new BadRequestException('Type an amount or go back to the calculated price, not both. / اكتب مبلغاً أو ارجع إلى السعر المحسوب، لا الاثنين معاً.');
+    const back = CALCULATED_FIELDS.filter((f) => dto.calculated?.includes(f) && isTyped(line, f));
+    const plan = back.length && !AMOUNT_FIELDS.some(has) ? {} : planAmountEdit(line, dto);
+    if (plan.codAmount !== undefined) await this.correctCod(tx, s, line, plan.codAmount, why, user);
+
+    let start = line;
+    if (back.length) {
+      const now = await this.currentItem(tx, s.companyId, line);
+      if (!now.ok) throw new InvalidStateException(`${now.problem}. Remove the line instead.`);
+      const kept = withoutTyped(line, back);
+      const own = this.amountsFor(now.item, s.newSypPerUsd, kept).data;
+      start = { ...kept, ...Object.fromEntries(back.map((f) => [f, own[f]])) };
+      if (back.includes('shippingFee')) start.shippingFeeUsd = own.shippingFeeUsd;
+      if (back.includes('fulfillmentFee')) start.fulfillmentFeeUsd = own.fulfillmentFeeUsd;
+      if (back.includes('subscriptionFee')) start.subscriptionFeeUsd = own.subscriptionFeeUsd;
+    }
+    const next = lineAfterAmountEdit(start, plan);
+    const { before } = lineAfterAmountEdit(line, {});
+    const { amountOverrides, ...amounts } = next.data;
+    await tx.settlementLine.update({
+      where: { id: line.id },
+      data: {
+        ...amounts,
+        shippingFeeUsd: plan.shippingFee ? null : start.shippingFeeUsd,
+        fulfillmentFeeUsd: plan.fulfillmentFee ? null : start.fulfillmentFeeUsd,
+        subscriptionFeeUsd: plan.subscriptionFee ? null : start.subscriptionFeeUsd,
+        amountOverrides: amountOverrides ?? Prisma.DbNull,
+      },
+    });
+    const changed = AMOUNT_FIELDS.filter((f) => next.changed.includes(f) || back.some((b) => b === f));
+    const details = { currency: line.currency, changed, ...(back.length ? { calculated: back } : {}) };
+    const action = changed.every((f) => f === 'carrierCost') ? SETTLEMENT_ACTIONS.CARRIER_COST_EDITED : SETTLEMENT_ACTIONS.AMOUNTS_EDITED;
+    await this.event(tx, s, user, action, why, { lineId: line.id, ...details, before, after: next.after }, line.id);
+    await recordFinanceAudit(tx, user, {
+      action: FINANCE_AUDIT_ACTIONS.SETTLEMENT_LINE_AMOUNTS_EDITED,
+      resourceType: 'settlement_line',
+      resourceId: line.id,
+      companyId: s.companyId,
+      reason: why,
+      before: { ...before, settlementId: s.id, settlementNumber: s.number },
+      after: { ...next.after, ...details, settlementId: s.id, settlementNumber: s.number },
     });
   }
 
@@ -950,10 +1047,11 @@ export class SettlementsService {
     return why;
   }
 
-  private nonZeroAmount(raw: number | string): Prisma.Decimal {
+  private nonZeroAmount(raw: number | string, currency: OrderCurrency = 'USD'): Prisma.Decimal {
     const text = String(raw ?? '').trim();
     if (!/^-?\d+(\.\d{1,2})?$/.test(text)) throw new BadRequestException('Enter an amount like 12.50 or -12.50 (at most 2 decimals).');
     const v = toDecimal(text);
+    assertWholeLiraAmount(currency, 'amount', v.toNumber());
     if (v.isZero()) throw new BadRequestException('The amount cannot be 0.');
     return v;
   }
@@ -968,16 +1066,17 @@ export class SettlementsService {
   /**
    * FIN-0104 + D-143: the source's amounts, with an edited shipping fee and the overrides kept. D-170: a line
    * that takes the COD of its order also takes the COD record, so the payment settles it. D-172: the dollar fees of a
-   * lira item are in lira here, with the exact dollars beside them.
+   * lira item are in lira here, with the exact dollars beside them. D-176: a typed amount has no dollar price.
    */
   private amountsFor(
     item: EligibleItem,
     newSypPerUsd: Prisma.Decimal | null,
-    keep?: Pick<SettlementLine, 'shippingFee' | 'shippingFeeEdited' | 'amountOverrides'>,
+    keep?: TypedAmounts,
   ) {
     const own = lineMoneyFor(item, newSypPerUsd);
     const v = itemAmountsWithOverrides({ ...own, carrierCost: item.carrierCost }, keep);
     const a = lineAmounts(v);
+    const priceOf = (f: 'shippingFee' | 'fulfillmentFee' | 'subscriptionFee') => (keep && isTyped(keep, f) ? null : own[`${f}Usd`]);
     return {
       data: {
         codAmount: a.codAmount,
@@ -985,9 +1084,9 @@ export class SettlementsService {
         shippingFee: a.shippingFee,
         codFee: a.codFee,
         subscriptionFee: a.subscriptionFee,
-        shippingFeeUsd: own.shippingFeeUsd,
-        fulfillmentFeeUsd: own.fulfillmentFeeUsd,
-        subscriptionFeeUsd: own.subscriptionFeeUsd,
+        shippingFeeUsd: priceOf('shippingFee'),
+        fulfillmentFeeUsd: priceOf('fulfillmentFee'),
+        subscriptionFeeUsd: priceOf('subscriptionFee'),
         net: a.net,
         carrierCost: v.carrierCost == null ? null : roundMoney(v.carrierCost),
         ruleSnapshot: item.ruleSnapshot as Prisma.InputJsonValue,
@@ -1138,7 +1237,9 @@ export class SettlementsService {
       include: WITH_COD_ORDER,
     });
     let flagged = 0;
-    const rate = lines.some(isLira) ? rateInUse(s, globalRate === undefined ? await liveRate(tx, s) : globalRate).newSypPerUsd : null;
+    // D-176: a draft whose only lira is a custom line follows the rate too, or it could never be issued.
+    const hasLira = lines.some(isLira) || (!!s.newSypPerUsd && (await currenciesOn(tx, s.id)).has('SYP_NEW'));
+    const rate = hasLira ? rateInUse(s, globalRate === undefined ? await liveRate(tx, s) : globalRate).newSypPerUsd : null;
     const rateMoved = !!rate && !s.newSypPerUsd?.eq(rate);
     const resolved = await this.resolveAll(
       s.companyId,
@@ -1305,10 +1406,18 @@ const leftOutWithoutRate = (i: EligibleItem): LeftOutItem => ({
   reason: NO_RATE_TEXT,
 });
 
-/** Until typed amounts are whole lira of the settlement alone (B6): a typed fee is also saved on the order, in dollars. */
-function refuseLiraEdit(line: { currency: string }): void {
+/** Until B7: a correction line is in dollars. */
+function refuseLiraCorrection(line: { currency: string }): void {
   if (!isLira(line)) return;
-  throw new InvalidStateException('Typing amounts on SYP orders is not ready yet. / كتابة المبالغ لطلبات الليرة السورية غير جاهزة بعد.');
+  throw new InvalidStateException('Correcting a SYP order that is already paid is not ready yet. / تصحيح طلب مدفوع بالليرة السورية غير جاهز بعد.');
+}
+
+/** A settlement that was issued without a rate can never take lira. */
+function assertTakesLira(s: LockedSettlement): void {
+  if (s.status !== 'issued' || s.rateFixedAt) return;
+  throw new InvalidStateException(
+    'This settlement is issued in dollars. SYP orders go on the next settlement. / صدرت هذه التسوية بالدولار. تضاف طلبات الليرة السورية إلى التسوية التالية.',
+  );
 }
 
 /** Until B10: the client's paper says that every amount is in dollars, and the Excel file names no currency. */

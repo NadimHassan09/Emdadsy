@@ -120,15 +120,16 @@ describe('D-175 paying each currency on the settlement page', () => {
     await waitFor(() => expect(settlementsApi.settle).toHaveBeenCalledWith('s1', 'R-2', 'USD'));
   });
 
-  it('the dollars are paid: a custom line, which is in dollars, is not offered and says why', async () => {
+  it('the dollars are paid: a custom line goes to the open part, in SYP, and nobody is asked for the currency', async () => {
     settlementsApi.get.mockResolvedValue(issued({ SYP_NEW: null, USD: paid('R-2') }));
     mount();
     fireEvent.change(await screen.findByTestId('settlement-custom-description'), { target: { value: 'Gift' } });
     fireEvent.change(screen.getByTestId('settlement-custom-amount'), { target: { value: '5' } });
     fireEvent.change(screen.getByTestId('settlement-custom-reason'), { target: { value: 'agreed' } });
     expect(screen.getByTestId('settlement-status')).toHaveTextContent('Issued. Dollars paid, SYP open');
-    expect(screen.getByTestId('settlement-custom-add')).toBeDisabled();
-    expect(screen.getByTestId('settlement-custom-add')).toHaveAttribute('title', 'The dollar part is paid. Add the line to the next settlement.');
+    expect(screen.queryByTestId('settlement-custom-currency')).toBeNull();
+    expect(screen.getByLabelText('Amount (SYP)')).toHaveValue('5');
+    expect(screen.getByTestId('settlement-custom-add')).toBeEnabled();
   });
 
   it.each(['SYP_NEW', 'USD'] as const)('%s alone: one reference and one button, as before', async (currency) => {

@@ -139,7 +139,7 @@ export const liraPayEachCases: LiraCase[] = [
       const { shop, s } = await mixed(w);
       const half = await pay(w, s.id, 'USD');
       const why = /USD part of this settlement is paid/;
-      await assert.rejects(service(w).addCustomLine(w.admin, s.id, { description: 'Gift', amount: '5', reason: 'agreed' }), why);
+      await assert.rejects(service(w).addCustomLine(w.admin, s.id, { description: 'Gift', amount: '5', reason: 'agreed', currency: 'USD' }), why);
       await assert.rejects(service(w).removeLine(w.admin, s.id, linesOf(half, 'USD')[0].id, 'agreed'), why);
       const more = await createDemoOrder(w.prisma, { ...ORDER, companyId: shop.id });
       const added = await service(w).addItems(w.admin, s.id, [{ sourceType: 'oms_order', sourceId: more.omsOrderId }], 'forgotten');
@@ -252,7 +252,7 @@ export const liraPayEachCases: LiraCase[] = [
     name: 'B5 11: Emdad owes 2,480 SYP and the shop owes $20.00: two results, each with its direction',
     run: at('USD', 140, async (w) => {
       const { draft } = await example(w);
-      const s = await issue(w, await service(w).addCustomLine(w.admin, draft.id, { description: 'Boxes', amount: '-20', reason: 'agreed' }));
+      const s = await issue(w, await service(w).addCustomLine(w.admin, draft.id, { description: 'Boxes', amount: '-20', reason: 'agreed', currency: 'USD' }));
       const done = [await pay(w, s.id, 'SYP'), await pay(w, s.id, 'USD')][1];
       assert.deepEqual(done.parts.map((p) => [p.net, p.whoOwes, p.payment?.reference]), [['2480', 'emdad_owes_client', 'R-1'], ['-20.00', 'client_owes_emdad', 'R-2']]);
     }),

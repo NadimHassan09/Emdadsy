@@ -138,15 +138,15 @@ describe('D-172 the amounts of the SYP block', () => {
     expect(screen.getByTestId('settlement-statement').textContent).not.toContain('$');
   });
 
-  it('what is not ready yet is not offered: typing amounts, the files that say dollars', async () => {
+  it('what is not ready yet is not offered: the files that say dollars; amounts are typed (D-176)', async () => {
     settlementsApi.get.mockResolvedValue(lira({}));
     mount();
     expect(await screen.findByTestId('settlement-line-remove')).toBeInTheDocument();
-    expect(screen.queryByTestId('settlement-line-edit-amounts')).toBeNull();
+    expect(screen.getByTestId('settlement-line-edit-amounts')).toBeEnabled();
     expect(screen.getByRole('button', { name: 'Export Excel' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Print client copy' })).toBeDisabled();
     expect(screen.getByTestId('settlement-print-link')).toHaveAttribute('href', '/finance/settlements/s1/print');
-    expect(screen.getByText('Amount (USD)')).toBeInTheDocument();
+    expect(screen.getByText('Amount (SYP)')).toBeInTheDocument();
   });
 
   it('items ready to settle: a lira order in lira, a dollar order as before', async () => {

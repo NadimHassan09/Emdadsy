@@ -40,7 +40,9 @@ export type SettlementLine = {
 
 /** D-143: the money amounts of a line an admin can edit. */
 export type LineAmountField = 'codAmount' | 'codFee' | 'fulfillmentFee' | 'shippingFee' | 'carrierCost' | 'subscriptionFee' | 'adjustment';
-export type LineAmountsBody = Partial<Record<LineAmountField, string>> & { reason: string };
+/** D-176: the typed amounts of a SYP line that can go back to the calculated price. */
+export type CalculatedField = Exclude<LineAmountField, 'codAmount' | 'adjustment'>;
+export type LineAmountsBody = Partial<Record<LineAmountField, string>> & { calculated?: CalculatedField[]; reason: string };
 
 export type SettlementEvent = {
   id: string;
@@ -268,7 +270,8 @@ export const SettlementsApi = {
       >('/finance/settlements', body)
       .then((r) => r.data);
   },
-  addCustomLine(id: string, body: { description: string; amount: string; reason: string }) {
+  /** D-176: `currency` when the settlement has SYP on it. */
+  addCustomLine(id: string, body: { description: string; amount: string; reason: string; currency?: 'SYP' | 'USD' }) {
     return api.post<SettlementDetail>(`/finance/settlements/${id}/custom-lines`, body).then((r) => r.data);
   },
   addCorrectionLine(id: string, body: { correctsLineId: string; amount: string; reason: string; description?: string }) {

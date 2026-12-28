@@ -5,6 +5,7 @@ import { liraFeesCases } from './lira-b2.cases';
 import { liraIssueCases } from './lira-b3.cases';
 import { liraSpecialRateCases } from './lira-b4.cases';
 import { liraPayEachCases } from './lira-b5.cases';
+import { liraTypedAmountsCases } from './lira-b6.cases';
 import { runLiraSuite } from './lira-harness';
 
-void runLiraSuite('lira-b', [...liraPartsCases, ...liraFeesCases, ...liraIssueCases, ...liraSpecialRateCases, ...liraPayEachCases], closeLiraApp);
+void runLiraSuite('lira-b', [...liraPartsCases, ...liraFeesCases, ...liraIssueCases, ...liraSpecialRateCases, ...liraPayEachCases, ...liraTypedAmountsCases], closeLiraApp);
