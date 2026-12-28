@@ -39,6 +39,8 @@ export type EligibleItem = EligibleItemRef & {
   carrierCost?: string | number | null;
   /** The billing rule that produced the amounts (FIN-0092, R-062). */
   ruleSnapshot: Record<string, unknown>;
+  /** D-170: the order was paid as a returned order; the item is its COD and COD fee only (`late-cod.ts`). */
+  lateCod?: { paidLineId: string; settlementNumber: string };
 };
 
 export type EligibilityPeriod = { from?: Date | null; to?: Date | null };

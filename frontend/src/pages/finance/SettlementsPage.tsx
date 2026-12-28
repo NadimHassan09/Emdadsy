@@ -112,10 +112,11 @@ export function SettlementsPage() {
       if (s.built) {
         const left = s.built.skippedWithoutPrice;
         const noRule = s.built.skippedNoRule ?? 0;
+        const corrected = s.built.skippedCorrected ?? 0;
         toast.success(
           t(
-            `Draft ${s.number} built with ${s.built.added} item(s)${left ? `; ${left} left out (fee not fixed)` : ''}${noRule ? `; ${noRule} left out (fee missing: no plan rule, see Needs attention)` : ''}.`,
-            `تم بناء المسودة ${s.number} بعدد ${s.built.added} عنصر${left ? `؛ استُبعد ${left} (الرسوم غير مثبتة)` : ''}${noRule ? `؛ استُبعد ${noRule} (لا توجد قاعدة رسوم، راجع يحتاج انتباه)` : ''}.`,
+            `Draft ${s.number} built with ${s.built.added} item(s)${left ? `; ${left} left out (fee not fixed)` : ''}${noRule ? `; ${noRule} left out (fee missing: no plan rule, see Needs attention)` : ''}${corrected ? `; ${corrected} left out (corrected by hand before, check it in the draft)` : ''}.`,
+            `تم بناء المسودة ${s.number} بعدد ${s.built.added} عنصر${left ? `؛ استُبعد ${left} (الرسوم غير مثبتة)` : ''}${noRule ? `؛ استُبعد ${noRule} (لا توجد قاعدة رسوم، راجع يحتاج انتباه)` : ''}${corrected ? `؛ استُبعد ${corrected} (صُحّح يدوياً من قبل، راجعه في المسودة)` : ''}.`,
           ),
         );
       } else {

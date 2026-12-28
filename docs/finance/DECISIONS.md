@@ -2258,3 +2258,27 @@ Rules:
 The decisions of the order side (rate, switch, order entry, COD, carriers) come before this sentence.
 
 <!-- D-170 to D-179: member B writes below this line -->
+
+## D-170 The COD of an order that was settled as returned and delivered later (member B 2026-12-28)
+- Status: repair of a loss (this COD was never paid to the shop, or was paid and stayed open). The rules below are
+  approved when its pull request is merged.
+- Problem: an order came back and went on a settlement with its fees only. It was shipped again and delivered. A line of a
+  settled settlement never changes and an order has one live line, so its COD had no place to go. On a draft or issued
+  settlement the line took the COD amount but not the COD record, so the COD stayed Available after it was paid.
+- Decision:
+  1. That settlement is already paid: the COD goes on the shop's next settlement with its COD fee, and nothing else (the
+     other fees were charged). It is a correction line of the paid line that carries the COD record, so paying it settles
+     and locks the COD. The builder adds it, and it stands under "Items ready to settle". The shop reads it among its
+     orders, with the number of the settlement that charged the fees.
+  2. That settlement is a draft or issued: the same line takes the COD and its record. The database allows this one
+     change of a line: from no COD to the Available COD of its own order.
+  3. Never twice. A paid line that already has a COD amount is not paid again. An order that got a correction in the
+     shop's favour is left out by the builder and shown to staff, who add it only if the COD was not paid yet. A COD paid
+     by a free custom line cannot be recognised: the old orders are counted and checked by hand before the release.
+  4. The COD moves back to Pending, or the order comes back again: nothing is paid for it.
+  5. Editing the COD of such an order (D-151) follows the COD: it corrects the COD record until the COD is paid, and only
+     then stores a difference. The shipping fee still goes to the next settlement, because it was charged.
+  6. A COD that is edited while its record waits for the next delivery (invalidated) keeps the new amount.
+- Not changed: settled settlements, and the rows of old orders. No repair of old data runs with this change.
+- Migration: `20270303120000_cod_link_on_open_line` (one function, no rows).
+- Tests: `test:integration:d170`, `late-cod`, `d143-line-amounts-modal`, `oms-order-edit`, `m10b-draft-builder`.

@@ -2882,7 +2882,7 @@ export class OmsOrdersService {
       updated.status === OmsOrderStatus.delivered &&
       updated.paymentMethod === 'COD' &&
       existing.paymentMethod !== 'COD' &&
-      money?.state !== 'settled'
+      (money?.codState ?? money?.state) !== 'settled'
     ) {
       await this.cod.generateForDeliveredOrder(user, updated.id);
     }

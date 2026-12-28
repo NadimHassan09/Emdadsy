@@ -385,9 +385,10 @@ function EligibleItemsPanel({
               <tbody>
                 {items.map((i) => {
                   const noPrice = i.ruleSnapshot?.flags?.includes('fee_not_fixed');
+                  const correctedBefore = i.ruleSnapshot?.flags?.includes('cod_corrected_before');
                   const cell = (v: string | number | undefined) => (v == null ? '—' : Number(v).toFixed(2));
                   return (
-                    <tr key={i.sourceId} data-testid="settlement-eligible-row" className={noPrice ? 'bg-amber-50 dark:bg-amber-900/30' : undefined}>
+                    <tr key={i.sourceId} data-testid="settlement-eligible-row" className={noPrice || correctedBefore ? 'bg-amber-50 dark:bg-amber-900/30' : undefined}>
                       <td>
                         <input
                           type="checkbox"
@@ -403,6 +404,22 @@ function EligibleItemsPanel({
                       </td>
                       <td>
                         {i.description}
+                        {i.lateCod && (
+                          <div className="text-xs text-text-muted">
+                            {t(
+                              `Delivered after its return: ${i.lateCod.settlementNumber} already charged its other fees`,
+                              `سُلّم بعد إرجاعه: رسومه الأخرى محتسبة في ${i.lateCod.settlementNumber}`,
+                            )}
+                          </div>
+                        )}
+                        {correctedBefore && (
+                          <div className="text-xs text-status-warning-fg">
+                            {t(
+                              'Corrected by hand before: left out by the builder. Add it only if its COD was not paid yet',
+                              'صُحّح يدوياً من قبل: لا يضيفه البناء. أضفه فقط إذا لم يُدفع تحصيله بعد',
+                            )}
+                          </div>
+                        )}
                         {noPrice && (
                           <div className="text-xs text-status-warning-fg">
                             {t('Fee not fixed: left out by the builder; added at 0 if you add it', 'الرسوم غير مثبتة: لا يضيفها البناء؛ تضاف بقيمة 0 إن أضفتها')}

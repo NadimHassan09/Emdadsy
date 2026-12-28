@@ -1,5 +1,7 @@
 import { Prisma } from '@prisma/client';
 
+import { isLateCodLine } from './late-cod';
+
 /**
  * Owner request (2026-12-07): the per-type settlement tables show what the client expects to see on a
  * line, like the client's own invoice sheet: the recipient (OMS orders only), the products and the order
@@ -24,7 +26,7 @@ export type LineDetails = {
 const DELIVERED = new Set<string>(['delivered', 'completed']);
 const RETURNED = new Set<string>(['returned', 'return_pending_receipt']);
 
-type LineRef = { sourceType: string | null; sourceId: string | null };
+type LineRef = { sourceType: string | null; sourceId: string | null; lineType?: string; codRecordId?: string | null };
 
 type Db = Pick<Prisma.TransactionClient, 'omsOrder' | 'inboundOrder' | '$queryRaw'>;
 
@@ -38,21 +40,26 @@ export function productsText(lines: Array<{ name: string; quantity: Prisma.Decim
   return lines.map((l) => `${l.name} ×${qty(l.quantity)}`).join(', ');
 }
 
-/** Details per source id, for the order lines of a settlement (subscription and custom lines have none). */
+/**
+ * Details per source id, for the order lines of a settlement (subscription and custom lines have none).
+ * D-170: the line that pays the COD of a later delivery has no source; its order's details are under the COD id.
+ */
 export async function loadLineDetails(db: Db, lines: LineRef[]): Promise<Map<string, LineDetails>> {
   const ids = (type: string) => [
     ...new Set(lines.filter((l) => l.sourceType === type && l.sourceId).map((l) => l.sourceId as string)),
   ];
   const omsIds = ids('oms_order');
+  const codIds = lines.filter((l) => l.lineType && isLateCodLine({ lineType: l.lineType, codRecordId: l.codRecordId })).map((l) => l.codRecordId as string);
   const inboundIds = ids('inbound_order');
   const outboundIds = ids('outbound_order');
   const out = new Map<string, LineDetails>();
 
-  if (omsIds.length) {
+  if (omsIds.length || codIds.length) {
     const rows = await db.omsOrder.findMany({
-      where: { id: { in: omsIds } },
+      where: codIds.length ? { OR: [{ id: { in: omsIds } }, { codRecord: { id: { in: codIds } } }] } : { id: { in: omsIds } },
       select: {
         id: true,
+        ...(codIds.length ? { codRecord: { select: { id: true } } } : {}),
         status: true,
         recipientName: true,
         city: true,
@@ -64,7 +71,7 @@ export async function loadLineDetails(db: Db, lines: LineRef[]): Promise<Map<str
       },
     });
     for (const r of rows) {
-      out.set(r.id, {
+      const details: LineDetails = {
         recipient: r.recipientName ?? null,
         city: r.city?.trim() || null,
         doneAt: DELIVERED.has(r.status) ? r.deliveredAt : RETURNED.has(r.status) ? r.returnedAt : null,
@@ -72,7 +79,10 @@ export async function loadLineDetails(db: Db, lines: LineRef[]): Promise<Map<str
         shippedAt: r.outForDeliveryAt,
         products: productsText(r.lines.map((l) => ({ name: l.product.name, quantity: l.requestedQuantity }))),
         orderStatus: r.status,
-      });
+      };
+      out.set(r.id, details);
+      const codId = (r as { codRecord?: { id: string } | null }).codRecord?.id;
+      if (codId && codIds.includes(codId)) out.set(codId, details);
     }
   }
 
