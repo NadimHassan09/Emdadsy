@@ -8,10 +8,13 @@
  *   then corrected again to 25     -> cod +5 (total -4; nothing is counted twice)
  *   shipping fee 3 paid, correct 5 -> shipping_fee -2
  * The percentage COD fee follows the corrected COD and is shown as its own amount.
+ * D-177: every amount is in the currency of the order. In lira the COD fee is whole, and a new shipping fee is given
+ * as lira at the rate of the settlement that charged it, so 350 charged and $4.00 at 140 -> -210.
  */
 import { Prisma } from '@prisma/client';
 
 import { MoneyInput, roundMoney, toDecimal } from '../../common/money/money';
+import { codFeeInLira, type OrderCurrency } from '../../common/money/order-currency';
 
 export type CorrectionKind = 'cod' | 'cod_fee' | 'shipping_fee';
 export const CORRECTION_KINDS: readonly CorrectionKind[] = ['cod', 'cod_fee', 'shipping_fee'];
@@ -59,6 +62,7 @@ export function planCorrections(
   now: EffectiveAmounts,
   next: { cod?: Prisma.Decimal; shippingFee?: Prisma.Decimal },
   codFeePercent: Prisma.Decimal | null,
+  currency: OrderCurrency = 'USD',
 ): CorrectionRow[] {
   const rows: CorrectionRow[] = [];
   const add = (kind: CorrectionKind, oldValue: Prisma.Decimal, newValue: Prisma.Decimal) => {
@@ -68,7 +72,7 @@ export function planCorrections(
   if (next.cod) {
     const cod = roundMoney(next.cod);
     add('cod', now.cod, cod);
-    if (codFeePercent) add('cod_fee', now.codFee, roundMoney(cod.mul(codFeePercent).div(100)));
+    if (codFeePercent) add('cod_fee', now.codFee, currency === 'SYP_NEW' ? codFeeInLira(cod, codFeePercent) : roundMoney(cod.mul(codFeePercent).div(100)));
   }
   if (next.shippingFee) add('shipping_fee', now.shippingFee, roundMoney(next.shippingFee));
   return rows;
@@ -86,9 +90,11 @@ export function correctionDescription(p: {
   latestValue: MoneyInput;
   amount: MoneyInput;
   settlementNumber: string | null;
+  currency?: OrderCurrency;
 }): string {
   const to = roundMoney(p.latestValue);
   const from = to.minus(signed(p.kind, roundMoney(p.amount)));
   const where = p.settlementNumber ? ` after ${p.settlementNumber}` : '';
-  return `Order ${p.orderNumber} edited${where}: ${LABEL[p.kind]} ${from.toFixed(2)} -> ${to.toFixed(2)}`;
+  const change = p.currency === 'SYP_NEW' ? `${from.toFixed(0)} -> ${to.toFixed(0)} SYP` : `${from.toFixed(2)} -> ${to.toFixed(2)}`;
+  return `Order ${p.orderNumber} edited${where}: ${LABEL[p.kind]} ${change}`;
 }

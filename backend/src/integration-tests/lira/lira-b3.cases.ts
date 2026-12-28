@@ -217,7 +217,7 @@ export const liraIssueCases: LiraCase[] = [
     }),
   },
   {
-    name: 'B3: until B7 the money of a paid SYP order is not edited, and its line is not corrected by typing: 50 SYP is never $50',
+    name: 'B3: the money of a paid SYP order is corrected in SYP on the next settlement (B7): 50 SYP is never $50',
     run: at('USD', 140, async (w) => {
       const { shop, order, draft } = await example(w);
       const s = await issue(w, draft);
@@ -230,12 +230,17 @@ export const liraIssueCases: LiraCase[] = [
       await w.prisma.omsOrder.update({ where: { id: order.omsOrderId }, data: { shippingFee: '4.00' } });
       const paid = await pay(w, s.id);
 
-      await assert.rejects(apply({ cod: { before: '3000', after: '3050' } }), /paid in SYP.*not ready yet/);
-      await assert.rejects(apply({ shippingFee: { before: '4.00', after: '5.00' } }), /paid in SYP.*not ready yet/);
-      assert.equal(await w.prisma.orderEditCorrection.count({ where: { sourceId: order.omsOrderId } }), 0);
+      const before = await saved(w, paid.id);
+      // +50, and 1% of 3,050 is 31 whole SYP instead of 30; then 700 instead of 560.
+      assert.equal((await apply({ cod: { before: '3000', after: '3050' } })).nextSettlementAmount, '49.00');
+      assert.equal((await apply({ shippingFee: { before: '4.00', after: '5.00' } })).nextSettlementAmount, '-140.00');
+      const stored = await w.prisma.orderEditCorrection.findMany({ where: { sourceId: order.omsOrderId } });
+      assert.deepEqual(stored.map((c) => c.currency), ['SYP_NEW', 'SYP_NEW', 'SYP_NEW']);
+      assert.equal(await saved(w, paid.id), before);
       await createDemoOrder(w.prisma, { ...ORDER, companyId: shop.id });
       const next = await build(w, shop.id);
-      await assert.rejects(service(w).addCorrectionLine(w.admin, next.id, { correctsLineId: paid.lines[0].id, amount: '300', reason: 'agreed' }), /SYP.*not ready yet/);
+      const typed = await service(w).addCorrectionLine(w.admin, next.id, { correctsLineId: paid.lines[0].id, amount: '300', reason: 'agreed' });
+      assert.deepEqual([typed.parts.length, Number(lira(typed).net) - Number(lira(next).net)], [1, 300]);
     }),
   },
   {

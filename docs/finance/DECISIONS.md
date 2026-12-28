@@ -2382,8 +2382,7 @@ The decisions of the order side (rate, switch, order entry, COD, carriers) come 
   4. The open half can still change, with a reason, and a changed order there never blocks paying the other half.
   5. The two results are never subtracted from each other, also when Emdad owes one and the shop owes the other.
   6. The finance dashboard does not count paid dollars as owed.
-- Not ready yet: a correction in lira (B7), changing the COD or a fee of an order that is already paid in lira (B7), and what
-  the shop sees of a settlement with lira (B10).
+- Not ready yet: what the shop sees of a settlement with lira (B10). Corrections in lira came with D-177.
 - Not changed: a settlement in one currency has one reference and one button, as before. No migration.
 - Tests: `test:integration:lira-b`, `settlement-parts`, `settlements.special-rate`, `settlement-pay-each` (admin).
 
@@ -2403,6 +2402,28 @@ The decisions of the order side (rate, switch, order entry, COD, carriers) come 
   6. A custom line has a currency. It is the one of the settlement; with both on it, or both open, the person chooses. A lira
      line on a dollar draft gives that draft a rate. A settlement issued in dollars alone takes no lira.
   7. Cancelling loses the typed fees, and the page says so. The settlement's history keeps the currency of each typed amount.
-- Not ready yet: a correction line for an order that is already paid in lira (B7).
 - Not changed: dollar lines, also in a settlement with both. No migration.
 - Tests: `test:integration:lira-b`, `settlements.typed-amounts`, `settlement-typed-amounts` (admin).
+
+## D-177 An order edited on a settlement or after it was paid, in lira (member B 2026-12-28)
+- Status: approved by the owner as task B7 of the lira plan.
+- Problem: the difference of an order edited after payment (D-151) had no currency. A shipping price is in dollars and the
+  paid line is in lira, so $1.50 more would have become 1.50 lira. Until now such an edit was refused.
+- Decision:
+  1. Not paid yet: the line takes the new dollar price at the rate of its settlement, the fixed one after issuing. The new
+     price replaces an amount typed by hand, so the line follows the rate again. A changed COD leaves a typed fee alone.
+  2. Paid: the difference is the new price at the rate of the settlement that charged it, rounded to 10, minus what the shop
+     was really charged so far, typed amounts and earlier corrections included. $2.50 to $4.00 at 140 is -210, whatever the
+     rate is today. It is stored in lira and never meets a rate again.
+  3. The COD difference is exact lira, and the COD fee follows it in whole lira.
+  4. A correction has the currency of its order and goes in that block of the shop's next settlement, also when the draft has
+     only the other currency. The first lira gives the draft a rate. Without a rate the lira correction waits and the dollars
+     can still be issued.
+  5. A paid settlement never changes. Cancelling the settlement that holds a correction makes it wait again, once.
+  6. With fees and COD on two settlements (D-170), each part follows its own settlement and that settlement's rate.
+  7. A correction line typed by staff has the currency of the line it corrects.
+  8. An order paid without any settlement has no rate: a changed lira fee is refused, and staff add a custom line instead. The
+     same for an order that still has the old code `SYP`.
+- To know: after a typed 300, a price that is changed and then changed back ends at the calculated price, not at 300.
+- Not changed: dollar orders. No migration.
+- Tests: `test:integration:lira-b`, `order-edit-money.rules`, `lira-order-edit` (admin).

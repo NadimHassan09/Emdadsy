@@ -300,14 +300,15 @@ export function nextSettlementNote(money: OmsEditMoney | null | undefined, isAra
  * The order is already settled: what this edit adds to the client's next settlement, client view
  * (+ = EMDAD owes the client). Null when the order is not settled or its money does not change. D-170: the COD
  * counts only when it was paid itself, not when only the fees of the returned order were. A changed dollar
- * price of a lira order becomes lira only at that settlement, so its amount is not known here.
+ * price of a lira order counts at the rate of the settlement that charged it, which this window does not know: the
+ * server answers with the amount after saving (D-177).
  */
 export function nextSettlementDifference(
   before: OmsOrderFormValues,
   v: OmsOrderFormValues,
   ctx: Pick<OmsEditContext, 'money'>,
   currency: FormCurrency = 'USD',
-): number | 'at_settlement' | null {
+): number | 'after_saving' | null {
   if (ctx.money.state !== 'settled') return null;
   const cod = (x: OmsOrderFormValues, amount: string) => (x.paymentMethod === 'COD' ? Number(amount || 0) : 0);
   const oldCod = cod(before, before.codAmount);
@@ -316,7 +317,7 @@ export function nextSettlementDifference(
   const lira = currency === 'SYP';
   const codFee = (x: number) => (lira ? Math.round((x * pct) / 100) : money((x * pct) / 100));
   const fee = Number(v.shippingFee || 0) - Number(before.shippingFee || 0);
-  if (lira && fee !== 0) return 'at_settlement';
+  if (lira && fee !== 0) return 'after_saving';
   const codPaid = (ctx.money.codState ?? ctx.money.state) === 'settled';
   const diff = money((codPaid ? newCod - oldCod - (codFee(newCod) - codFee(oldCod)) : 0) - fee);
   return diff === 0 ? null : diff;

@@ -162,7 +162,7 @@ export const liraPayEachCases: LiraCase[] = [
     }),
   },
   {
-    name: 'B5 7: SYP paid: the COD or fee of one of its orders is not changed (until B7), prepaid too; the edit window says it is paid',
+    name: 'B5 7: SYP paid: a changed COD or fee of one of its orders goes to the next settlement in SYP (B7), prepaid too; the edit window says it is paid',
     run: at('USD', 140, async (w) => {
       const { shop, orders, s } = await mixed(w);
       await pay(w, s.id, 'SYP');
@@ -171,8 +171,8 @@ export const liraPayEachCases: LiraCase[] = [
         assert.equal((await w.prisma.$transaction((tx) => orderMoneyState(tx, 'oms_order', o.omsOrderId))).state, 'settled');
         const edit = { sourceType: 'oms_order' as const, sourceId: o.omsOrderId, companyId: shop.id, orderNumber: o.orderNumber, reason: 'Edited' };
         const apply = (money: object) => w.prisma.$transaction((tx) => applyOrderEditMoney(tx, w.admin, { ...edit, ...money }));
-        await assert.rejects(apply({ shippingFee: { before: '2.50', after: '4.00' } }), /already paid in SYP.*not ready yet/);
-        if (o === orders[0]) await assert.rejects(apply({ cod: { before: '3000', after: '3050' } }), /already paid in SYP.*not ready yet/);
+        assert.equal((await apply({ shippingFee: { before: '2.50', after: '4.00' } })).nextSettlementAmount, '-210.00');
+        if (o === orders[0]) assert.equal((await apply({ cod: { before: '3000', after: '3050' } })).nextSettlementAmount, '49.00');
       }
       assert.equal(await saved(w, s.id), before);
     }),
@@ -266,9 +266,9 @@ export const liraPayEachCases: LiraCase[] = [
       const correct = (lineId: string) => service(w).addCorrectionLine(w.admin, next.id, { correctsLineId: lineId, amount: '-3', reason: 'agreed' });
       assert.equal((await correct(linesOf(half, 'USD')[0].id)).net, '-3.00');
       await assert.rejects(correct(linesOf(half, 'SYP')[0].id), /Only a line of a Settled settlement, or of a currency that is already paid/);
-      // The paid SYP line gets its own correction in B6; until then it says so instead of "not paid".
       await pay(w, s.id, 'SYP');
-      await assert.rejects(correct(linesOf(half, 'SYP')[0].id), /SYP.*not ready yet/);
+      const both = await correct(linesOf(half, 'SYP')[0].id);
+      assert.deepEqual([part(both, 'SYP').net, part(both, 'USD').net], ['-3', '-3.00']);
     }),
   },
   {

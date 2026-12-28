@@ -458,7 +458,8 @@ export class SettlementsService {
       }
       // D-151: differences of orders edited after they were settled go on the client's next settlement.
       const corrections = await syncOrderEditCorrections(tx, user, s);
-      if (built && built.skippedNoRate > 0 && built.added + corrections === 0) throw new NoUsableRateException();
+      if (built) built.skippedNoRate += corrections.withoutRate;
+      if (built && built.skippedNoRate > 0 && built.added + corrections.touched === 0) throw new NoUsableRateException();
       const detail = await this.detail(tx, user, s.id, globalRate);
       return built ? { ...detail, built } : detail;
     }).catch((err) => {
@@ -562,6 +563,7 @@ export class SettlementsService {
   /**
    * FIN-0099 (D-003): a mistake in a Settled settlement is corrected by a line in the client's next
    * (Draft or Issued) settlement, linked to the original line, with a reason. The Settled one never changes.
+   * D-177: in the currency of the original line.
    */
   async addCorrectionLine(
     user: AuthPrincipal,
@@ -581,15 +583,17 @@ export class SettlementsService {
       if (!isLinePaid(original, original.settlement) || original.removedAt) {
         throw new InvalidStateException('Only a line of a Settled settlement, or of a currency that is already paid, is corrected with a correction line. / لا يصحَّح بسطر تصحيح إلا سطر من تسوية مسددة أو من عملة مدفوعة.');
       }
-      refuseLiraCorrection(original);
-      assertPartOpen({ currency: 'USD' }, s);
-      const amount = this.nonZeroAmount(dto.amount);
+      const currency = lineCurrency(original);
+      assertPartOpen({ currency }, s);
+      const amount = this.nonZeroAmount(dto.amount, currency);
+      if (currency === 'SYP_NEW') await this.startLira(tx, s);
       const a = lineAmounts({ adjustment: amount });
       const line = await tx.settlementLine.create({
         data: {
           settlementId: s.id,
           companyId: s.companyId,
           lineType: 'correction',
+          currency,
           description: dto.description?.trim() || `Correction of ${original.settlement.number}: ${original.description}`,
           adjustment: a.adjustment,
           net: a.net,
@@ -604,7 +608,7 @@ export class SettlementsService {
         user,
         SETTLEMENT_ACTIONS.CORRECTION_LINE_ADDED,
         why,
-        { lineId: line.id, correctsLineId: original.id, correctsSettlement: original.settlement.number, amount: a.adjustment.toFixed(2) },
+        { lineId: line.id, correctsLineId: original.id, correctsSettlement: original.settlement.number, amount: a.adjustment.toFixed(2), currency },
         line.id,
       );
     });
@@ -1405,12 +1409,6 @@ const leftOutWithoutRate = (i: EligibleItem): LeftOutItem => ({
   description: i.description,
   reason: NO_RATE_TEXT,
 });
-
-/** Until B7: a correction line is in dollars. */
-function refuseLiraCorrection(line: { currency: string }): void {
-  if (!isLira(line)) return;
-  throw new InvalidStateException('Correcting a SYP order that is already paid is not ready yet. / تصحيح طلب مدفوع بالليرة السورية غير جاهز بعد.');
-}
 
 /** A settlement that was issued without a rate can never take lira. */
 function assertTakesLira(s: LockedSettlement): void {
