@@ -22,9 +22,19 @@ export async function setRate(prisma: PrismaClient, newSypPerUsd: number | null)
 
 /** How many SQL statements `fn` runs. */
 export async function countQueries(ctx: LiraCtx, fn: () => Promise<unknown>): Promise<number> {
-  const before = ctx.queries();
+  const before = await settled(ctx);
   await fn();
-  return ctx.queries() - before;
+  return (await settled(ctx)) - before;
+}
+
+/** Prisma reports a query a moment after it is done, so the count is read only when no report came for 40 ms. */
+async function settled(ctx: LiraCtx): Promise<number> {
+  for (let last = -1; ; ) {
+    const now = ctx.queries();
+    if (now === last) return now;
+    last = now;
+    await new Promise((r) => setTimeout(r, 40));
+  }
 }
 
 /** `LIRA_ONLY="A5"` runs only the cases whose name contains it, while working on them; CI runs all. */
