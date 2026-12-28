@@ -20,6 +20,8 @@ import { OmsOrderStatus, OutboundOrderStatus, Prisma, PrismaClient, UserRole, Us
 import { AppModule } from '../app.module';
 import { AuthPrincipal } from '../common/auth/current-user.types';
 import { CodRecordsService } from '../modules/cod/cod-records.service';
+import { EligibilityService } from '../modules/finance/eligibility/eligibility.service';
+import { Milestone9EligibilitySource } from '../modules/finance/eligibility/settlement-eligibility.source';
 import { OmsOrdersService } from '../modules/oms/oms-orders.service';
 import { OmsReturnsService } from '../modules/oms-returns/oms-returns.service';
 import { buildClientCopy } from '../modules/settlements/settlement-client-copy';
@@ -471,6 +473,33 @@ async function main() {
     const paid = await pay(s, 'ONCE');
     assert.equal(paid.net, await owedInAll(o));
     await paidAndLocked(o, s.id);
+  });
+
+  it('13', 'every settlement step needs one database connection, so steps at the same moment never wait for each other', async () => {
+    const url = new URL(process.env.DATABASE_URL!);
+    url.searchParams.set('connection_limit', '1');
+    url.searchParams.set('pool_timeout', '2');
+    const one = new PrismaClient({ datasources: { db: { url: url.toString() } } });
+    // The same services on a client with a single connection: a second one inside a transaction times out.
+    const on = <T extends object>(service: T, own: object): T => Object.assign(Object.create(Object.getPrototypeOf(service)), service, own);
+    const eligibility = on(app.get(EligibilityService, { strict: false }), { prisma: one });
+    const single = on(settlements, { prisma: one, source: new Milestone9EligibilitySource(one as never, eligibility) });
+    try {
+      const { o, companyId } = await deliveredAfter('settled', 'undo');
+      const s = await single.createDraft(owner, { companyId, build: true });
+      const line = lineOf(s);
+      await single.removeLine(owner, s.id, line.id);
+      await single.addItems(owner, s.id, [{ sourceType: 'oms_order', sourceId: o.id }]);
+      await single.refresh(owner, s.id);
+      const issued = await single.issue(owner, s.id);
+      await edit(o, { codAmount: 20 });
+      await single.applySourceChange(owner, s.id, lineOf(issued).id, 'The COD was edited');
+      const paid = await single.settle(owner, s.id, { paymentReference: 'ONE' });
+      assert.deepEqual([paid.status, paid.net], ['settled', '18.00']);
+      await paidAndLocked(o, s.id);
+    } finally {
+      await one.$disconnect();
+    }
   });
 
   const chosen = jobs.filter((j) => !only.length || only.includes(j.no));

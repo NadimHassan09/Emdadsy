@@ -291,7 +291,7 @@ export class SettlementsService {
     const s = await this.prisma.settlement.findUnique({ where: { id } });
     if (!s) throw new NotFoundException('Settlement not found.');
     this.companyAccess.validateResourceOwnership(user, s);
-    return this.source.list(s.companyId, eligibilityPeriod(s));
+    return this.source.list(s.companyId, eligibilityPeriod(s), this.prisma);
   }
 
   /** D-111: orders left out of this settlement's eligible items, with the reason. */
@@ -301,7 +301,7 @@ export class SettlementsService {
     const s = await this.prisma.settlement.findUnique({ where: { id } });
     if (!s) throw new NotFoundException('Settlement not found.');
     this.companyAccess.validateResourceOwnership(user, s);
-    return this.source.listLeftOut ? this.source.listLeftOut(s.companyId, eligibilityPeriod(s)) : [];
+    return this.source.listLeftOut ? this.source.listLeftOut(s.companyId, eligibilityPeriod(s), this.prisma) : [];
   }
 
   // ------------------------------------------------------------------ writes
@@ -341,7 +341,7 @@ export class SettlementsService {
       if (dto.build) {
         // FIN-0094 (D-107, D-108): every eligible unsettled item of the client in the period, at its fixed
         // price; an item whose fee is not fixed yet is left out (listed, never guessed).
-        const pick = builderPick(await this.source.list(s.companyId, eligibilityPeriod(s)));
+        const pick = builderPick(await this.source.list(s.companyId, eligibilityPeriod(s), tx));
         const added: string[] = [];
         for (const item of pick.take) added.push((await this.insertSourcedLine(tx, s, item, user)).id);
         if (added.length) {
@@ -354,7 +354,7 @@ export class SettlementsService {
           await this.recomputeTotals(tx, s.id);
         }
         // D-111: orders whose fee was fixed without a plan rule are never eligible; say how many.
-        const noRule = this.source.listLeftOut ? await this.source.listLeftOut(dto.companyId, eligibilityPeriod(s)) : [];
+        const noRule = this.source.listLeftOut ? await this.source.listLeftOut(dto.companyId, eligibilityPeriod(s), tx) : [];
         built = {
           added: added.length,
           skippedWithoutPrice: pick.skipped.length,
@@ -377,7 +377,7 @@ export class SettlementsService {
     return this.mutate(user, id, async (tx, s) => {
       const why = this.reasonFor(s.status, reason);
       const added: string[] = [];
-      const now = await this.resolveAll(s.companyId, refs);
+      const now = await this.resolveAll(s.companyId, refs, tx);
       for (const ref of refs) {
         const item = now.get(refKey(ref)) ?? null;
         if (!item || item.companyId !== s.companyId) {
@@ -886,7 +886,7 @@ export class SettlementsService {
       }
     }
     const ref = itemRefOf(line);
-    const item = !ref ? null : resolved ? resolved.get(refKey(ref)) ?? null : await this.source.resolve(companyId, ref);
+    const item = !ref ? null : resolved ? resolved.get(refKey(ref)) ?? null : await this.source.resolve(companyId, ref, tx);
     if (!item || isLateCodLine(line) !== !!item.lateCod) return { ok: false, problem: 'The item is no longer eligible' };
     return { ok: true, item };
   }
@@ -908,6 +908,7 @@ export class SettlementsService {
     const resolved = await this.resolveAll(
       s.companyId,
       lines.flatMap((l) => itemRefOf(l) ?? []),
+      tx,
     );
     for (const line of lines) {
       const now = await this.currentItem(tx, s.companyId, line, resolved);
@@ -947,11 +948,11 @@ export class SettlementsService {
   }
 
   /** D-107: one eligibility read for many items when the source supports it, else one per item. */
-  private async resolveAll(companyId: string, refs: EligibleItemRef[]): Promise<Map<string, EligibleItem | null>> {
+  private async resolveAll(companyId: string, refs: EligibleItemRef[], tx: Tx): Promise<Map<string, EligibleItem | null>> {
     if (!refs.length) return new Map();
-    if (this.source.resolveMany) return this.source.resolveMany(companyId, refs);
+    if (this.source.resolveMany) return this.source.resolveMany(companyId, refs, tx);
     const out = new Map<string, EligibleItem | null>();
-    for (const r of refs) out.set(refKey(r), await this.source.resolve(companyId, r));
+    for (const r of refs) out.set(refKey(r), await this.source.resolve(companyId, r, tx));
     return out;
   }
 
