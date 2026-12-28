@@ -39,6 +39,8 @@ export type CheckResult = { result: 'off' | 'same' | 'changed' | 'waiting' | 'fa
 const ROW = { id: 'default' } as const;
 const SILENT_MS = 5 * 24 * 60 * 60 * 1000;
 
+const OWN_SERVICE_HOURS = 3;
+
 /** D-161: where the rate is read from, the switch between "by hand" and "from an API", and the hourly check. */
 @Injectable()
 export class RateApiService {
@@ -149,6 +151,18 @@ export class RateApiService {
       await tx.moneySettings.update({ where: ROW, data: { rateApiCheckedAt: new Date(), rateApiError: null } });
     });
     return this.settings();
+  }
+
+  /**
+   * The hourly job. Another service than the Central Bank is read every 3 hours: free ones count the reads
+   * (LiraScope: 300 a month), and the official rate moves once a day at most.
+   */
+  async scheduledCheck(now = new Date()): Promise<CheckResult> {
+    if (now.getUTCHours() % OWN_SERVICE_HOURS !== 0) {
+      const s = await this.prisma.moneySettings.findUniqueOrThrow({ where: ROW, select: { rateApiKind: true } });
+      if (s.rateApiKind === 'custom') return { result: 'off' };
+    }
+    return this.check(null);
   }
 
   /**

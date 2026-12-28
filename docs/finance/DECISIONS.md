@@ -2141,7 +2141,8 @@ Rules:
   3. A change of more than 25% is saved by hand only after "Yes, this is right". From an API it waits for a super admin,
      who gets a notification; the old rate stays in use meanwhile. A refused rate is not asked about again.
   4. By hand or from an API is one switch. Turning to the API asks with both numbers and needs a good answer. The API is
-     the Central Bank's page or an own JSON service; it is read every hour at minute 10, on one server, and never while the
+     the Central Bank's page or an own JSON service; it is read every hour at minute 10 (an own service every
+     3 hours, because free ones count the reads), on one server, and never while the
      switch is by hand. A failure is stored and shown and changes nothing; after 5 days without a good answer the super
      admins get one notice.
   5. The key of an own service is stored encrypted, is never sent to a browser or the audit log, and is used only for the

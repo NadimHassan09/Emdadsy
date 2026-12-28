@@ -182,6 +182,19 @@ describe('(A2) the rate, from an API', () => {
     expect(screen.queryByText(/The API says/)).toBeNull();
   });
 
+  it('LiraScope is one click: nothing to type, and it still needs a good test', async () => {
+    show();
+    await openApi();
+    fireEvent.click(button('Add an API'));
+    fireEvent.click(button('Fill in LiraScope'));
+    expect(screen.getByLabelText('Address')).toHaveValue('https://lirascope.syria-cloud.sy/api/v1/rates/latest?currencies=USD');
+    expect(button('Use this rate')).toBeDisabled();
+    fireEvent.click(button('Test'));
+    await waitFor(() => expect(MoneyApi.testApi).toHaveBeenCalledWith({
+      kind: 'custom', name: 'LiraScope', url: 'https://lirascope.syria-cloud.sy/api/v1/rates/latest?currencies=USD', path: 'cbsRates.0.sell', oldLira: false,
+    }));
+  });
+
   it('a service in old lira: says it, offers to divide by 100, and tests again that way', async () => {
     show();
     await openApi();
