@@ -15,7 +15,7 @@ export type CarrierFeeOriginal = { amount: string; currency: string | null; miss
 
 /**
  * Owner rule 2026-12-12 (all carriers, also future ones): the carrier fee is shown in the currency the
- * carrier charges, amount + currency ("3.80 USD", "425.00 new SYP"), never only as a USD conversion and
+ * carrier charges, amount + currency ("3.80 USD", "425.00 SYP"), never only as a USD conversion and
  * never blank because there is no exchange rate (Babel charges SYP_NEW and its cell was "—").
  * `unknown` = the carrier gave no currency, so none is shown.
  */

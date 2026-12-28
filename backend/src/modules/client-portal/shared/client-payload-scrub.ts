@@ -4,10 +4,11 @@ import { scrubCarrierNames } from '../oms/client-carrier-scrub';
 /**
  * Last-line-of-defence scrubber for client-facing payloads: removes carrier cost, margin/profit
  * and raw carrier shipment data anywhere in the object tree (clients never see EMDAD's cost side).
+ * D-160: and the rate a lira order's fee estimate was made with (a client sees the lira amount, never a rate).
  * Only plain objects and arrays are walked; Prisma Decimals, Dates and other class instances are kept as-is.
  */
 const INTERNAL_KEY =
-  /^(\w*carrierCost\w*|\w*carrier_cost\w*|\w*margin\w*|\w*profit\w*|emdadProfit\w*|shippingCost(Currency|Source)?|shippingQuoted(Price|Currency)|rawResultMeta|carrierShipments|internalNotes?|adminNotes?)$/i;
+  /^(\w*carrierCost\w*|\w*carrier_cost\w*|\w*margin\w*|\w*profit\w*|emdadProfit\w*|shippingCost(Currency|Source)?|shippingQuoted(Price|Currency)|rawResultMeta|carrierShipments|internalNotes?|adminNotes?|feeEstimateRate)$/i;
 
 /**
  * Owner rule: the client never learns of the carrier. Every field that exists only because a carrier does is
