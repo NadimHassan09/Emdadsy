@@ -351,6 +351,11 @@ export class ClientOmsOrdersService {
     return stripClientCarrierCosts(result as Record<string, unknown>) as unknown as typeof result;
   }
 
+  /** The currency of new orders (D-167). */
+  newOrderCurrency() {
+    return this.omsOrders.newOrderCurrency();
+  }
+
   async createFromApi(
     client: ClientPrincipal,
     dto: CreateClientOmsOrderDto & {

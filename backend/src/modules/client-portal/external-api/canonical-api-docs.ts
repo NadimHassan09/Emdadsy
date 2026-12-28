@@ -1,5 +1,7 @@
 import { ApiCredentialScope } from '@prisma/client';
 
+import { outsideCode, type OrderCurrency } from '../../../common/money/order-currency';
+
 export const API_BASE_URL = 'https://client.emdadsy.com/api/v1';
 
 export type CanonicalApiDocs = {
@@ -22,7 +24,11 @@ export const AUTH_ALTERNATIVE = `Authorization: Bearer YOUR_API_KEY:YOUR_API_SEC
 const READ_PARITY =
   'Read responses mirror Client Portal screens only (list columns + detail page). Admin-only warehouse fields are never returned.';
 
-export function canonicalApiDocs(scope: ApiCredentialScope): CanonicalApiDocs {
+/** `currency`: what new orders are in now (D-167); the online-orders example and rules follow it. */
+export function canonicalApiDocs(scope: ApiCredentialScope, currency: OrderCurrency = 'USD'): CanonicalApiDocs {
+  const lira = currency === 'SYP_NEW';
+  const code = outsideCode(currency);
+  const price = lira ? 1500 : 25;
   if (scope === 'inbound') {
     return {
       scope,
@@ -231,6 +237,7 @@ export function canonicalApiDocs(scope: ApiCredentialScope): CanonicalApiDocs {
   "countryCode": "963",
   "recipientPhone": "944123456",
   "paymentMethod": "COD",
+  "currency": "${code}",
   "notes": "",
   "address": {
     "governorate": "دمشق",
@@ -239,7 +246,7 @@ export function canonicalApiDocs(scope: ApiCredentialScope): CanonicalApiDocs {
     "street": "Street 4, building 12"
   },
   "lines": [
-    { "sku": "SKU-100", "quantity": 2, "unitPrice": 25 }
+    { "sku": "SKU-100", "quantity": 2, "unitPrice": ${price} }
   ]
 }`,
     responseExample: `{
@@ -256,8 +263,8 @@ export function canonicalApiDocs(scope: ApiCredentialScope): CanonicalApiDocs {
     "requiredShipDate": "2026-08-22T00:00:00.000Z",
     "warehouseStatus": "waiting_for_shipping_details",
     "paymentMethod": "COD",
-    "subtotal": "1",
-    "currency": "USD",
+    "subtotal": "${price}",
+    "currency": "${code}",
     "codStatus": "pending",
     "lines": [
       {
@@ -265,8 +272,8 @@ export function canonicalApiDocs(scope: ApiCredentialScope): CanonicalApiDocs {
         "sku": "SKU-100",
         "productName": "Product",
         "quantity": 1,
-        "unitPrice": 1,
-        "lineTotal": 1
+        "unitPrice": ${price},
+        "lineTotal": ${price}
       }
     ],
     "timeline": [{ "eventType": "oms.created", "createdAt": "2026-08-22T10:46:55.000Z" }],
@@ -296,6 +303,18 @@ export function canonicalApiDocs(scope: ApiCredentialScope): CanonicalApiDocs {
         required: 'Yes',
         description: 'COD, Prepaid, or Credit.',
       },
+      lira
+        ? {
+            name: 'currency',
+            required: 'Yes, "SYP"',
+            description:
+              'New orders are in new Syrian pounds: send "SYP", with every unitPrice in new Syrian pounds. quantity x unitPrice must be a whole number too. An order without it, or in another currency, is refused.',
+          }
+        : {
+            name: 'currency',
+            required: 'No ("USD")',
+            description: 'New orders are in US dollars. Send "USD" or leave it out. An order in another currency is refused.',
+          },
       {
         name: 'address.*',
         required: 'Yes (governorate, city, neighborhood); street is optional',
@@ -306,7 +325,7 @@ export function canonicalApiDocs(scope: ApiCredentialScope): CanonicalApiDocs {
         name: 'lines[].sku / quantity / unitPrice',
         required: 'Yes (unitPrice is optional for Prepaid)',
         description:
-          'SKU lines; unitPrice whole number ≥ 0; currency always USD. A Prepaid order has no amount to collect: leave unitPrice out.',
+          'SKU lines; unitPrice whole number ≥ 0, in the currency of the order. A Prepaid order has no amount to collect: leave unitPrice out.',
       },
       {
         name: 'Refusals (HTTP 400)',

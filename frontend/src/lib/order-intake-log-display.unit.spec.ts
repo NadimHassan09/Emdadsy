@@ -8,6 +8,7 @@ import {
   outcomeTone,
   prettyJsonString,
   transportWarnings,
+  sentCurrencyLabel,
 } from './order-intake-log-display';
 
 describe('order-intake-log-display', () => {
@@ -49,5 +50,16 @@ describe('order-intake-log-display', () => {
   it('formats received time with seconds', () => {
     expect(formatReceivedAt('not a date')).toBe('not a date');
     expect(formatReceivedAt('2026-12-18T10:20:30')).toBe('2026-12-18 10:20:30');
+  });
+});
+
+describe('D-167 the currency an order arrived with', () => {
+  it('is shown as sent; an order that named none says so, in both languages', () => {
+    expect(sentCurrencyLabel('SYP')).toBe('SYP');
+    expect(sentCurrencyLabel('EUR', true)).toBe('EUR');
+    expect(sentCurrencyLabel('none')).toBe('no currency');
+    expect(sentCurrencyLabel('none', true)).toBe('بلا عملة');
+    expect(sentCurrencyLabel(null)).toBeNull();
+    expect(sentCurrencyLabel(undefined)).toBeNull();
   });
 });

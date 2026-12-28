@@ -20,6 +20,7 @@ import {
   prettyJson,
   prettyJsonString,
   transportWarnings,
+  sentCurrencyLabel,
 } from '../lib/order-intake-log-display';
 import { defaultHomePath } from '../lib/rbac';
 
@@ -173,6 +174,7 @@ function DetailBody({
             [t('Recipient', 'المستلم'), d.recipientName ?? '—'],
             [t('Phone', 'الهاتف'), d.recipientPhone ?? '—'],
             ['COD', d.codAmount ?? '—'],
+            [t('Currency sent', 'العملة المرسلة'), sentCurrencyLabel(d.currency, isArabic) ?? '—'],
           ]}
         />
       </Section>

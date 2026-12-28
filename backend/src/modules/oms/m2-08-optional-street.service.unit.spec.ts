@@ -121,6 +121,7 @@ describe('M2-08 optional street — saving orders', () => {
         callback({
           $executeRaw: jest.fn().mockResolvedValue(0),
           $queryRaw: jest.fn().mockResolvedValue([]),
+          moneySettings: { findUnique: jest.fn().mockResolvedValue({ orderCurrency: 'USD' }) }, // D-160: new orders in dollars
           omsOrder: {
             findUnique: jest.fn().mockImplementation(() => Promise.resolve(existing)),
             findFirst: jest.fn().mockResolvedValue(null),

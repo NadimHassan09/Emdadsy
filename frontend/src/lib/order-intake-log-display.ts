@@ -40,6 +40,12 @@ export function outcomeTone(outcome: string): OutcomeTone {
   return OUTCOME_TONES[outcome as OrderIntakeOutcome] ?? 'neutral';
 }
 
+/** D-167: the currency as it was sent, so nobody has to guess later what an amount meant. */
+export function sentCurrencyLabel(currency: string | null | undefined, isArabic = false): string | null {
+  if (!currency) return null;
+  return currency === 'none' ? (isArabic ? 'بلا عملة' : 'no currency') : currency;
+}
+
 /** True when the Content-Length header and the bytes actually received are both known and differ. */
 export function hasLengthMismatch(contentLengthHeader: number | null, bytesReceived: number | null): boolean {
   if (contentLengthHeader == null || bytesReceived == null) return false;
