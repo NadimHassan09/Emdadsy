@@ -39,6 +39,15 @@ After opening: `emdad-prod rollback` (previous code, same database) is safe beca
 (rules below). One exception: once orders in the new Syrian pound exist, it refuses to start a release from
 before the lira, which would read 3,000 lira as 3,000 dollars. Then switch new orders to dollars and repair
 with a new release. Tests: `bash ops/server/tests/rollback-lira.test.sh`.
+
+**The daily check of the lira.** `emdad-prod lira-check` prints eleven counts and only reads. Every count must be 0:
+lines in another currency than their order, totals that mix lira and dollars, a paid COD that is not settled, a fee
+that is not its dollar price at the settlement's rate, and so on. Lines 7, 8 and 10 (a shipping fee of 0, a fee above
+100 dollars, no rate that day) may be right for one order: look at it and write down why. Right after a release and
+before `emdad-prod open`, run `emdad-prod lira-check <db>_pre_<commit12>` (the copy `emdad-prod status` shows): line 11
+then says how many dollar orders, CODs and settlements the release itself changed. Later it would count people's work.
+On staging: `emdad-staging lira-check`. Tests: `ops/server/tests/lira-check.test.sh`, where each count is seen wrong once.
+
 `emdad-prod rollback --with-database` is for a release that damaged data, by the
 owner's decision only: the newer database is kept as `<db>_damaged_<time>` for manual recovery.
 

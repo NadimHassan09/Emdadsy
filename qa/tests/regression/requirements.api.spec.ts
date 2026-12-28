@@ -4,6 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { newApi, itemsOf, unwrap, ZERO_UUID } from '../../lib/api';
+import { currencyLeaks } from '../../lib/client-money';
 import { note, blocked } from '../../lib/tags';
 import { creds } from '../../lib/env';
 import { as, getJson, list, collect, num, src, clientCompanyId } from './_rg';
@@ -132,15 +133,15 @@ test.describe('RG requirements — API', () => {
     expect(GOVS.filter((g) => !hay.includes(norm(g))), 'governorates missing from the template').toEqual([]);
   });
 
-  test('[RG-120] USD inside; carriers keep their own currency; clients never see SYP (owner #4/#5) @blocking @P0', async () => {
-    note('S: 06 RG-120 (SYS-CUR-*); owner 15 Nov A-03', 'client payloads contain no SYP; admin carrier-cost records state the carrier currency/amount next to the USD value', ['new SYP only with carriers']);
+  test('[RG-120] USD inside; carriers keep their own currency; a shop reads each order in its own currency (D-160; owner #4/#5) @blocking @P0', async () => {
+    note('S: 06 RG-120 (SYS-CUR-*); owner 15 Nov A-03', 'client answers: no dollar or rate on a lira row, no SYP on a dollar row; admin carrier-cost records state the carrier currency/amount next to the USD value', ['new SYP only with carriers']);
     const cl = await as('CLIENTADMIN');
     const leaks: string[] = [];
     for (const p of ['client/finances/account', 'client/billing/summary', 'client/billing/invoices', 'client/oms/orders?limit=30', 'client/oms/cod-report']) {
       const r = await cl.api.get(p, { headers: cl.h });
-      if (r.status() < 400 && /\bSYP\b|ل\.س|new_syp/i.test(await r.text())) leaks.push(p);
+      if (r.status() < 400) leaks.push(...currencyLeaks(unwrap(await r.json())).map((x) => `${p} ${x}`));
     }
-    expect(leaks).toEqual([]);
+    expect(leaks.slice(0, 20)).toEqual([]);
     const ad = await as('SUPERADMIN');
     const costs = await list(ad, 'finance/carrier-costs?limit=50');
     if (!costs.length) blocked('no carrier-cost rows on staging');
