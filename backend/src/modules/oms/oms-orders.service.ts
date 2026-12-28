@@ -4761,6 +4761,7 @@ export class OmsOrdersService {
       if (user.companyId && order.companyId !== user.companyId) {
         throw new ForbiddenException('Access to company resource denied.');
       }
+      assertMaySetDollarFee(storedCurrency(order.currency), user);
 
       const previousFee = order.shippingFee != null ? order.shippingFee : new Prisma.Decimal(0);
       const newFee = new Prisma.Decimal(dto.shippingFee);

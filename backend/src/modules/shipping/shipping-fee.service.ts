@@ -489,7 +489,8 @@ export class ShippingFeeService {
     if (!order) throw new NotFoundException('Order not found.');
     return {
       clientShippingRate: order.shippingFee?.toString() ?? null,
-      clientShippingCurrency: order.currency,
+      // D-160: the fee is in dollars on lira orders too. Only an old row in "SYP" keeps its own code.
+      clientShippingCurrency: storedCurrency(order.currency) ? 'USD' : order.currency,
       clientShippingRateAppliedAt: order.clientShippingRateAppliedAt,
       clientShippingRateBreakdown: order.clientShippingRateBreakdown,
       // Owner 2026-12-12: the quote of the shipment that is live now (fixed at send); before any

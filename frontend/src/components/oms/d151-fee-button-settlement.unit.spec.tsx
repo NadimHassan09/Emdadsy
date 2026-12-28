@@ -8,6 +8,8 @@ import { OmsApi } from '../../api/oms';
 import { ToastProvider } from '../ToastProvider';
 import { OmsEditShippingFeeModal } from './OmsEditShippingFeeModal';
 
+vi.mock('../../auth/AuthContext', () => ({ useAuth: () => ({ user: { role: 'super_admin' } }) }));
+
 const order = (id: string) => ({ id, orderNumber: `OMS-${id}`, shippingFee: '5.00', currency: 'USD' });
 const settled = (nextSettlementAmount: string) => ({ state: 'settled', settlementNumber: 'SET-1', nextSettlementAmount, draftNumber: null });
 const saved = (id: string, editMoney?: object) => ({

@@ -3,6 +3,7 @@ import { useMutation } from '@tanstack/react-query';
 
 import { Alert, Badge, Button, Modal, TextField } from '@ds';
 import { OmsApi, type OmsBulkShippingFeeResponse } from '../../api/oms';
+import { useAuth } from '../../auth/AuthContext';
 import { useToast } from '../ToastProvider';
 import { nextSettlementNote } from '../../lib/oms-order-edit';
 import { hasFeeReason } from '../../lib/shipping-fee-rates';
@@ -40,6 +41,11 @@ function getOrderShippingFee(order: EditableShippingFeeOrder | undefined): numbe
   return parseNum(raw);
 }
 
+const isLira = (o: EditableShippingFeeOrder | undefined) => o?.currency === 'SYP_NEW';
+
+/** The fee of a lira order is in dollars too (D-160). */
+const feeCurrency = (o: EditableShippingFeeOrder | undefined) => (isLira(o) ? 'USD' : o?.currency || 'USD');
+
 function formatFee(amount: number, currency: string = 'USD'): string {
   const cur = (currency || 'USD').toUpperCase();
   return `${amount.toFixed(2)} ${cur}`;
@@ -68,6 +74,10 @@ export function OmsEditShippingFeeModal({
   isArabic = isArabicUi(),
 }: OmsEditShippingFeeModalProps) {
   const toast = useToast();
+  const { user } = useAuth();
+  // D-164: on a lira order the dollar price is for super admins only.
+  const mayEdit = (o: EditableShippingFeeOrder) => !isLira(o) || user?.role === 'super_admin';
+  const onlySuperAdmin = isArabic ? 'يستطيع مدير النظام فقط تغيير هذا السعر.' : 'Only a super admin can change this price.';
 
   // Active editable orders list (allows user to delete/remove an order from the modal)
   const [activeOrders, setActiveOrders] = useState<EditableShippingFeeOrder[]>([]);
@@ -123,7 +133,10 @@ export function OmsEditShippingFeeModal({
 
   const isSingle = orders.length === 1 && activeOrders.length === 1;
   const singleOrder = activeOrders[0] ?? orders[0];
-  const initialCurrency = orders[0]?.currency || 'USD';
+  const editable = activeOrders.filter(mayEdit);
+  const orderOf = (id: string) => orders.find((o) => o.id === id);
+  const noteFor = (o: EditableShippingFeeOrder | undefined, money: Parameters<typeof nextSettlementNote>[0]) =>
+    nextSettlementNote(money, isArabic, isLira(o) ? 'SYP' : 'USD');
 
   // Remove order from active batch
   const handleRemoveOrder = (orderId: string) => {
@@ -142,7 +155,7 @@ export function OmsEditShippingFeeModal({
     }
     setIndividualValues((prev) => {
       const next = { ...prev };
-      activeOrders.forEach((o) => {
+      editable.forEach((o) => {
         next[o.id] = {
           fee: String(num),
           reason: next[o.id]?.reason || '',
@@ -178,7 +191,7 @@ export function OmsEditShippingFeeModal({
       const saved = isArabic
         ? `تم تحديث رسوم الشحن للطلب ${data.orderNumber} بنجاح.`
         : `Shipping fee updated for order ${data.orderNumber}.`;
-      toast.success([saved, nextSettlementNote(data.editMoney, isArabic)].filter(Boolean).join(' '));
+      toast.success([saved, noteFor(singleOrder, data.editMoney)].filter(Boolean).join(' '));
       onSuccess?.();
       onClose();
     },
@@ -190,11 +203,11 @@ export function OmsEditShippingFeeModal({
   // Bulk mutation (operates on activeOrders with individual values)
   const bulkMut = useMutation({
     mutationFn: async () => {
-      if (activeOrders.length === 0) {
+      if (editable.length === 0) {
         throw new Error(isArabic ? 'لا توجد طلبات لتعديلها.' : 'No orders selected for adjustment.');
       }
 
-      const items = activeOrders.map((o) => {
+      const items = editable.map((o) => {
         const val = individualValues[o.id];
         const num = parseFloat(val?.fee?.trim() ?? '0');
         if (isNaN(num) || num < 0) {
@@ -220,8 +233,8 @@ export function OmsEditShippingFeeModal({
       if ((res.failed ?? 0) === 0) {
         toast.success(
           isArabic
-            ? `تم تحديث رسوم الشحن لـ ${res.updated ?? activeOrders.length} طلب بنجاح.`
-            : `Successfully updated shipping fees for ${res.updated ?? activeOrders.length} orders.`,
+            ? `تم تحديث رسوم الشحن لـ ${res.updated ?? editable.length} طلب بنجاح.`
+            : `Successfully updated shipping fees for ${res.updated ?? editable.length} orders.`,
         );
       } else {
         toast.error(
@@ -243,7 +256,7 @@ export function OmsEditShippingFeeModal({
   const singleCurrentFee = getOrderShippingFee(singleOrder);
   const singleNewFee = parseNum(commonFee);
   const singleDiff = singleNewFee - singleCurrentFee;
-  const singleDiffInfo = formatDiff(singleDiff, singleOrder?.currency || 'USD');
+  const singleDiffInfo = formatDiff(singleDiff, feeCurrency(singleOrder));
 
   return (
     <Modal
@@ -289,8 +302,8 @@ export function OmsEditShippingFeeModal({
                 />
                 <span>
                   {isArabic
-                    ? `النتيجة: تم تحديث ${result.updated ?? (result as any).successCount ?? 0} من أصل ${result.requested ?? activeOrders.length} طلب بنجاح.`
-                    : `Result: ${result.updated ?? (result as any).successCount ?? 0} of ${result.requested ?? activeOrders.length} orders updated successfully.`}
+                    ? `النتيجة: تم تحديث ${result.updated ?? (result as any).successCount ?? 0} من أصل ${result.requested ?? editable.length} طلب بنجاح.`
+                    : `Result: ${result.updated ?? (result as any).successCount ?? 0} of ${result.requested ?? editable.length} orders updated successfully.`}
                 </span>
               </div>
               {(result.failed ?? (result as any).failureCount ?? 0) > 0 && (
@@ -341,9 +354,9 @@ export function OmsEditShippingFeeModal({
                     <tbody>
                       {(result.updatedOrders ?? (result as any).results ?? []).map((u: any) => {
                         const diffVal = Number(u.difference ?? 0);
-                        const cur = initialCurrency;
+                        const cur = feeCurrency(orderOf(u.id));
                         const diffInfo = formatDiff(diffVal, cur);
-                        const next = nextSettlementNote(u.editMoney, isArabic);
+                        const next = noteFor(orderOf(u.id), u.editMoney);
                         return (
                           <tr key={u.id}>
                             <td>
@@ -400,19 +413,28 @@ export function OmsEditShippingFeeModal({
               )}
             </div>
 
+            {!mayEdit(singleOrder) ? (
+              <>
+                <Alert variant="info">{onlySuperAdmin}</Alert>
+                <div className="flex justify-end pt-2">
+                  <Button variant="secondary" onClick={onClose}>{isArabic ? 'إغلاق' : 'Close'}</Button>
+                </div>
+              </>
+            ) : (
+              <>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div className="rounded-xl border border-border-subtle p-3 bg-surface">
                 <div className="text-xs text-text-muted">{isArabic ? 'الرسوم الحالية' : 'Current Fee'}</div>
                 <div className="mt-1 font-semibold text-base text-text-strong">
-                  {formatFee(singleCurrentFee, singleOrder.currency || 'USD')}
+                  {formatFee(singleCurrentFee, feeCurrency(singleOrder))}
                 </div>
               </div>
               <div className="sm:col-span-2">
                 <TextField
                   label={
                     isArabic
-                      ? `الرسوم الجديدة (${singleOrder.currency || 'USD'})`
-                      : `New Fee (${singleOrder.currency || 'USD'})`
+                      ? `الرسوم الجديدة (${feeCurrency(singleOrder)})`
+                      : `New Fee (${feeCurrency(singleOrder)})`
                   }
                   type="number"
                   step="0.01"
@@ -464,6 +486,8 @@ export function OmsEditShippingFeeModal({
                 {isArabic ? 'حفظ التعديل' : 'Save Fee'}
               </Button>
             </div>
+              </>
+            )}
           </div>
         ) : (
           /* ─── BULK EDITING VIEW: TABLE WITH PER-ROW INPUTS (Default & Primary) ─── */
@@ -472,8 +496,8 @@ export function OmsEditShippingFeeModal({
               <div className="flex items-center gap-2">
                 <Badge tone="brand">
                   {isArabic
-                    ? `${activeOrders.length} طلبات مختارة للتعديل`
-                    : `${activeOrders.length} orders selected for edit`}
+                    ? `${editable.length} طلبات مختارة للتعديل`
+                    : `${editable.length} orders selected for edit`}
                 </Badge>
                 {orders.length > activeOrders.length && (
                   <span className="text-xs text-text-muted">
@@ -483,7 +507,7 @@ export function OmsEditShippingFeeModal({
               </div>
 
               {/* Quick Fill Tool (Optional Helper) */}
-              {activeOrders.length > 1 && (
+              {editable.length > 1 && (
                 <div className="flex items-center gap-1.5 rounded-lg border border-border-subtle bg-surface-sunken p-1.5 text-xs">
                   <span className="text-text-muted text-[11px] whitespace-nowrap">
                     {isArabic ? 'تعيين سعر موحد سريع:' : 'Quick uniform fee:'}
@@ -554,18 +578,43 @@ export function OmsEditShippingFeeModal({
                     </thead>
                     <tbody>
                       {activeOrders.map((o) => {
+                        const removeCell = (
+                          <td className="text-center">
+                            <button
+                              type="button"
+                              title={isArabic ? 'إزالة هذا الطلب من التعديل' : 'Remove order from adjustment'}
+                              onClick={() => handleRemoveOrder(o.id)}
+                              className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-text-muted hover:text-danger-600 hover:bg-danger-50 dark:hover:bg-danger-950/40 transition-colors cursor-pointer"
+                            >
+                              <i className="fa-solid fa-trash-can text-xs" aria-hidden="true" />
+                            </button>
+                          </td>
+                        );
+                        if (!mayEdit(o)) {
+                          return (
+                            <tr key={o.id}>
+                              <td>{o.orderNumber}</td>
+                              {/* Beside the name, so a phone shows it without scrolling the table. */}
+                              <td colSpan={4} className="font-sans">
+                                {o.clientName || o.company?.name || '—'}
+                                <div className="max-w-[10rem] whitespace-normal text-xs text-text-muted sm:max-w-none">{onlySuperAdmin}</div>
+                              </td>
+                              {removeCell}
+                            </tr>
+                          );
+                        }
                         const oldF = getOrderShippingFee(o);
                         const rowVal = individualValues[o.id]?.fee ?? String(oldF);
                         const newF = parseNum(rowVal);
                         const diff = newF - oldF;
-                        const diffInfo = formatDiff(diff, o.currency || 'USD');
+                        const diffInfo = formatDiff(diff, feeCurrency(o));
 
                         return (
                           <tr key={o.id}>
                             <td>{o.orderNumber}</td>
                             <td className="font-sans">{o.clientName || o.company?.name || '—'}</td>
                             <td className="ed-right ed-num text-text-muted">
-                              {formatFee(oldF, o.currency || 'USD')}
+                              {formatFee(oldF, feeCurrency(o))}
                             </td>
                             <td>
                               <input
@@ -599,16 +648,7 @@ export function OmsEditShippingFeeModal({
                             >
                               {diffInfo.text}
                             </td>
-                            <td className="text-center">
-                              <button
-                                type="button"
-                                title={isArabic ? 'إزالة هذا الطلب من التعديل' : 'Remove order from adjustment'}
-                                onClick={() => handleRemoveOrder(o.id)}
-                                className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-text-muted hover:text-danger-600 hover:bg-danger-50 dark:hover:bg-danger-950/40 transition-colors cursor-pointer"
-                              >
-                                <i className="fa-solid fa-trash-can text-xs" aria-hidden="true" />
-                              </button>
-                            </td>
+                            {removeCell}
                           </tr>
                         );
                       })}
@@ -627,8 +667,8 @@ export function OmsEditShippingFeeModal({
                 <div className="text-xs space-y-1">
                   <p>
                     {isArabic
-                      ? `أنت على وشك حفظ وتطبيق الأسعار الجديدة لـ ${activeOrders.length} طلب.`
-                      : `You are about to save and apply the new shipping fees for ${activeOrders.length} orders.`}
+                      ? `أنت على وشك حفظ وتطبيق الأسعار الجديدة لـ ${editable.length} طلب.`
+                      : `You are about to save and apply the new shipping fees for ${editable.length} orders.`}
                   </p>
                   <p className="font-semibold">
                     {isArabic
@@ -644,13 +684,13 @@ export function OmsEditShippingFeeModal({
               <Button variant="secondary" onClick={onClose} disabled={isPending}>
                 {isArabic ? 'إلغاء' : 'Cancel'}
               </Button>
-              {activeOrders.length > 0 && (
+              {editable.length > 0 && (
                 <>
                   {!confirmStep ? (
                     <Button
                       onClick={() => {
                         // Validate all rows
-                        for (const o of activeOrders) {
+                        for (const o of editable) {
                           const val = individualValues[o.id]?.fee?.trim() ?? '';
                           const num = parseFloat(val);
                           if (val === '' || isNaN(num) || num < 0) {
@@ -683,8 +723,8 @@ export function OmsEditShippingFeeModal({
                       className="!bg-purple-600 hover:!bg-purple-700 !text-white font-bold"
                     >
                       {isArabic
-                        ? `تأكيد التعديل (${activeOrders.length})`
-                        : `Confirm Adjustments (${activeOrders.length})`}
+                        ? `تأكيد التعديل (${editable.length})`
+                        : `Confirm Adjustments (${editable.length})`}
                     </Button>
                   )}
                 </>

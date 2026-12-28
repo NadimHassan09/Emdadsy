@@ -13,6 +13,10 @@ function order(outbound: Record<string, unknown>, shipments: unknown[] = []) {
 const svc = (o: unknown) => new ShippingFeeService({ omsOrder: { findUnique: jest.fn().mockResolvedValue(o) } } as never);
 
 describe('order page carrier quote', () => {
+  it.each([['USD', 'USD'], ['SYP_NEW', 'USD'], ['SYP', 'SYP']])('(A6) the shipping fee of an order in %s is an amount in %s', async (currency, expected) => {
+    const res = await svc({ ...order({}), shippingFee: 2.5, currency }).carrierCostHistoryForOrder('oms-1');
+    expect(res).toMatchObject({ clientShippingRate: '2.5', clientShippingCurrency: expected });
+  });
   it('Joud: a 0 saved quote is no quote', async () => {
     const res = await svc(order({ shippingQuotedPrice: 0, shippingQuotedCurrency: 'SYP' })).carrierCostHistoryForOrder('oms-1');
     expect(res).toMatchObject({ carrierQuote: null, carrierQuoteCurrency: null });
