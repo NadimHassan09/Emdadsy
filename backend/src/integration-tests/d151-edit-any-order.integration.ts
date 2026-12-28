@@ -15,6 +15,7 @@
  *   11. COD <-> prepaid after delivery; 12. old ship date stays, a new one must be today or later.
  *   13. the webhook and the polling of every carrier update status and movement and never change an edited detail.
  *   14. the "Adjust shipping fee" button (single, bulk) and Needs attention follow the money rules above.
+ *   15. a returned order that is shipped again: the fee of the extra attempt follows the same money rules.
  *
  * Run: npm run test:integration:d151
  */
@@ -109,16 +110,16 @@ async function main() {
   const [binA, binB] = [await newLoc('A'), await newLoc('B')];
   await newLoc('Returns');
 
-  const newProduct = async (stockA: number, stockB = 0) => {
+  const newProduct = async (stockA: number, stockB = 0, companyId = company.id) => {
     const sku = `S-${randomUUID().slice(0, 8)}`.toUpperCase();
     const p = await prisma.product.create({
-      data: { companyId: company.id, sku, name: sku, uom: 'piece', trackingType: 'none', status: 'active', weightKg: 1, lengthCm: 10, widthCm: 10, heightCm: 10 },
+      data: { companyId, sku, name: sku, uom: 'piece', trackingType: 'none', status: 'active', weightKg: 1, lengthCm: 10, widthCm: 10, heightCm: 10 },
       select: { id: true },
     });
     for (const [loc, q] of [[binA, stockA], [binB, stockB]] as const) {
       if (q) {
         await prisma.$executeRaw`INSERT INTO current_stock (company_id, product_id, location_id, warehouse_id, quantity_on_hand, status)
-          VALUES (${company.id}::uuid, ${p.id}::uuid, ${loc.id}::uuid, ${warehouse.id}::uuid, ${q}, 'available')`;
+          VALUES (${companyId}::uuid, ${p.id}::uuid, ${loc.id}::uuid, ${warehouse.id}::uuid, ${q}, 'available')`;
       }
     }
     return p.id;
@@ -167,10 +168,10 @@ async function main() {
     });
     return { ...order, outbound: ob };
   }
-  const takeFromStock = async (outboundId: string, productId: string, locationId: string, qty: number) => {
+  const takeFromStock = async (outboundId: string, productId: string, locationId: string, qty: number, companyId = company.id) => {
     await prisma.currentStock.updateMany({ where: { productId, locationId }, data: { quantityOnHand: { decrement: qty } } });
     await prisma.inventoryLedger.create({
-      data: { companyId: company.id, productId, fromLocationId: locationId, movementType: 'outbound_pick', quantity: D(qty), referenceType: 'outbound_order', referenceId: outboundId, operatorId: admin.id },
+      data: { companyId, productId, fromLocationId: locationId, movementType: 'outbound_pick', quantity: D(qty), referenceType: 'outbound_order', referenceId: outboundId, operatorId: admin.id },
     });
   };
   const L = (productId: string, requestedQuantity: number, unitPrice?: number) => ({ productId, requestedQuantity, ...(unitPrice == null ? {} : { unitPrice }) });
@@ -532,6 +533,84 @@ async function main() {
     await missing.bulkCorrect(owner, { ids: [marker.id], value: '2.50', reason: 'Price found' } as never);
     assert.equal(Number((await read(late.id)).shippingFee), 2.5);
     assert.deepEqual(active(await settlements.createDraft(owner, { companyId: lateClient.id })), [['shipping_fee', '-2.50']]);
+  }
+
+  console.log('15) a returned order shipped again: the fee of the extra attempt reaches the settlement');
+  {
+    // The application's own eligibility here: a returned order is on a settlement with its fees only.
+    const real = app.get(SettlementsService, { strict: false });
+    const comeBack = async (id: string) => {
+      await orders.markReturned(id, owner);
+      await orders.confirmReturnReceipt(id, owner);
+    };
+    const returned = async (companyId: string, fee = 5) => {
+      const p = await newProduct(5, 0, companyId);
+      const o = await newOrder({ status: 'out_for_delivery', companyId, outbound: 'shipped', shipped: true, lines: [[p, 1, 30]], fee });
+      await takeFromStock(o.outbound!.id, p, binA.id, 1, companyId);
+      await comeBack(o.id);
+      return o;
+    };
+    const shipAgain = (id: string) => orders.rollbackReturn(id, owner, { targetStatus: 'ready_to_ship' });
+    /** The parcel leaves with the new waybill (the warehouse steps are covered by the finance suite). */
+    const leaves = async (o: { id: string; outbound: { id: string } | null }) => {
+      await prisma.outboundOrder.update({ where: { id: o.outbound!.id }, data: { status: 'shipped' } });
+      await prisma.omsOrder.update({ where: { id: o.id }, data: { status: 'out_for_delivery' } });
+    };
+    const draftWith = async (companyId: string, orderId: string) => {
+      const s = await real.createDraft(owner, { companyId });
+      return real.addItems(owner, s.id, [{ sourceType: 'oms_order', sourceId: orderId }]);
+    };
+    const feeOnLine = async (settlementId: string) => {
+      const s = await real.get(owner, settlementId);
+      return [s.lines[0].shippingFee, s.net];
+    };
+
+    // Paid: the extra attempt waits for the next settlement, once; the paid one never changes.
+    const paidClient = await newCompany('reship-paid');
+    const paid = await returned(paidClient.id);
+    const s1 = await draftWith(paidClient.id, paid.id);
+    assert.equal(s1.net, '-5.00', 'a returned order is charged its fees only');
+    await real.issue(owner, s1.id);
+    const settled = await real.settle(owner, s1.id, { paymentReference: 'R-1' });
+    const paidJson = JSON.stringify([settled.net, settled.lines]);
+    await shipAgain(paid.id);
+    assert.equal(Number((await read(paid.id)).shippingFee), 10, 'one more attempt: 5 -> 10');
+    const next = await real.createDraft(owner, { companyId: paidClient.id });
+    assert.deepEqual(active(next), [['shipping_fee', '-5.00']], 'the second attempt goes to the next settlement');
+    await shipAgain(paid.id).catch(() => undefined);
+    assert.deepEqual(active(await real.get(owner, next.id)), [['shipping_fee', '-5.00']], 'pressed twice: charged once');
+    await leaves(paid);
+    await comeBack(paid.id);
+    await shipAgain(paid.id);
+    assert.equal(Number((await read(paid.id)).shippingFee), 15);
+    assert.deepEqual(active(await real.get(owner, next.id)), [['shipping_fee', '-10.00']], 'the open Draft follows the third attempt');
+    const unchanged = await real.get(owner, s1.id);
+    assert.equal(JSON.stringify([unchanged.net, unchanged.lines]), paidJson, 'the paid settlement never changes');
+
+    // Draft, then Issued: the line follows at once, and once the parcel is back the payment needs no review.
+    const openClient = await newCompany('reship-open');
+    const open = await returned(openClient.id);
+    const s2 = await draftWith(openClient.id, open.id);
+    await shipAgain(open.id);
+    assert.deepEqual(await feeOnLine(s2.id), ['10.00', '-10.00'], 'the draft follows without Refresh');
+    await leaves(open);
+    await comeBack(open.id);
+    await real.issue(owner, s2.id);
+    await shipAgain(open.id);
+    assert.deepEqual(await feeOnLine(s2.id), ['15.00', '-15.00'], 'the issued settlement follows');
+    await leaves(open);
+    await comeBack(open.id);
+    assert.equal((await real.settle(owner, s2.id, { paymentReference: 'R-2' })).net, '-15.00', 'paid without a review');
+    assert.equal(await prisma.orderEditCorrection.count({ where: { companyId: openClient.id } }), 0, 'nothing is charged again later');
+
+    // On no settlement: only the order changes, and its first settlement has the whole fee.
+    const freeClient = await newCompany('reship-free');
+    const free = await returned(freeClient.id);
+    await shipAgain(free.id);
+    assert.equal(await prisma.orderEditCorrection.count({ where: { sourceId: free.id } }), 0);
+    await leaves(free);
+    await comeBack(free.id);
+    assert.equal((await draftWith(freeClient.id, free.id)).net, '-10.00');
   }
 
   console.log('D-151 edit any order: all checks passed.');

@@ -489,6 +489,14 @@ describe('OmsReturnsService - rollbackReturn', () => {
           returnedAt: null,
         }),
       });
+
+      // D-151: settlement, then order, then stock, as settling does; the first query is the stock check.
+      const locks = prismaMock.$queryRaw.mock.calls.slice(1).map(([q]: [any]) => (q.sql ?? q.join('?')) as string);
+      expect(locks.map((sql: string) => /FROM (settlements|oms_orders|current_stock)/.exec(sql)?.[1])).toEqual([
+        'settlements',
+        'oms_orders',
+        'current_stock',
+      ]);
     });
   });
 });
