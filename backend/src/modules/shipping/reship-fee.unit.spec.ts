@@ -1,5 +1,8 @@
 import { Prisma } from '@prisma/client';
 
+jest.mock('../settlements/order-edit-money', () => ({ applyOrderEditMoney: jest.fn().mockResolvedValue(undefined) }));
+
+import { applyOrderEditMoney } from '../settlements/order-edit-money';
 import { addReshipFeeInTx, decideReshipFee } from './reship-fee';
 
 const D = (v: string) => new Prisma.Decimal(v);
@@ -50,6 +53,7 @@ describe('D-138 A2.2: the client shipping fee is charged per shipping attempt', 
 
 describe('D-138 A2.2: addReshipFeeInTx writes the fee, the audit row and the order event', () => {
   const actor = { id: 'u1', email: 'a@x.test', role: 'super_admin' } as never;
+  beforeEach(() => jest.mocked(applyOrderEditMoney).mockClear());
 
   function tx(order: object | null, existingEvent = false) {
     return {
@@ -67,6 +71,7 @@ describe('D-138 A2.2: addReshipFeeInTx writes the fee, the audit row and the ord
   const order = {
     id: 'o1',
     companyId: 'c1',
+    orderNumber: 'OMS-1',
     outboundOrderId: 'ob1',
     shippingFee: D('2'),
     clientShippingRateAppliedAt: FIXED,
@@ -90,10 +95,25 @@ describe('D-138 A2.2: addReshipFeeInTx writes the fee, the audit row and the ord
     expect(ev.payload).toMatchObject({ omsReturnId: 'r1', previousFee: '2.00', newFee: '4.00' });
   });
 
+  it('tells the settlement the order is on about the extra attempt (D-151)', async () => {
+    const t = tx(order);
+    await addReshipFeeInTx(t as never, { omsOrderId: 'o1', omsReturnId: 'r1', actor });
+    expect(applyOrderEditMoney).toHaveBeenCalledTimes(1);
+    expect(applyOrderEditMoney).toHaveBeenCalledWith(t, actor, {
+      sourceType: 'oms_order',
+      sourceId: 'o1',
+      companyId: 'c1',
+      orderNumber: 'OMS-1',
+      shippingFee: { before: D('2'), after: D('4') },
+      reason: 'Re-ship fee added: one more shipping attempt',
+    });
+  });
+
   it('the same rollback never adds the fee twice', async () => {
     const t = tx(order, true);
     expect(await addReshipFeeInTx(t as never, { omsOrderId: 'o1', omsReturnId: 'r1', actor })).toEqual({ added: false });
     expect(t.omsOrder.update).not.toHaveBeenCalled();
+    expect(applyOrderEditMoney).not.toHaveBeenCalled();
   });
 
   it('a fee that is not fixed changes nothing and says why in the order history', async () => {

@@ -51,6 +51,7 @@ import {
   nextOmsReturnAdminAction,
 } from './oms-return-admin-stages';
 import { addReshipFeeInTx } from '../shipping/reship-fee';
+import { lockSettlementOfOrder } from '../settlements/order-edit-money';
 import { isOmsReturnEligibleStatus, omsStatusBeforeReturn } from '../oms/oms-return-eligibility';
 import {
   applyReturnAdjustmentInTx,
@@ -2911,6 +2912,10 @@ export class OmsReturnsService {
     const unlink = carrierUnlinkPatch();
 
     await this.prisma.$transaction(async (tx) => {
+      // Settlement first, then the order, as settling does: a payment waits for the fee added in Step I (D-151).
+      await lockSettlementOfOrder(tx, 'oms_order', order.id);
+      await tx.$queryRaw`SELECT id FROM oms_orders WHERE id = ${order.id}::uuid FOR UPDATE`;
+
       // Step A: Lock and verify stock availability
       for (const movement of receiptMovements) {
         const lid = movement.lotId;
