@@ -1,15 +1,14 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
 
-import { AuditLogService } from '../../common/audit/audit-log.service';
+import { AuthPrincipal } from '../../common/auth/current-user.types';
 import { PrismaService } from '../../common/prisma/prisma.service';
+import { FxRatesService } from '../money/fx-rates.service';
 
 /**
- * USD/SYP rate settings: manual only (FIN-0221, D-023, D-061).
- *
- * The automatic exchange-rate module is retired: nothing fetches a rate from the internet, there is no
- * custom source and no refresh. Every SYP conversion uses the rate a super admin entered. A rate that was
- * fetched automatically before the retirement stays readable as history (`retiredAutomaticRate`) but is
- * never used for a conversion. `fx-source.ts` and `fx-custom-config.ts` are no longer imported by the app.
+ * The rate as older code reads it: OLD pounds for one dollar (13850 means 138.50), whether it was typed or read
+ * from an API. D-161 (`modules/money`) decides it. A rate fetched automatically before FIN-0221 stays readable as
+ * history (`retiredAutomaticRate`) and is never used for a conversion.
  */
 export type FxSettingsView = {
   mode: 'manual';
@@ -26,15 +25,13 @@ export type FxSettingsView = {
   updatedAt: string | null;
 };
 
-type Actor = { id: string; email?: string | null; role?: string | null; fullName?: string | null };
-
 @Injectable()
 export class ShippingFxService {
   static readonly ROW_ID = 'default';
 
   constructor(
     private readonly prisma: PrismaService,
-    private readonly audit: AuditLogService,
+    private readonly rates: FxRatesService,
   ) {}
 
   async getSettings(): Promise<FxSettingsView> {
@@ -44,41 +41,13 @@ export class ShippingFxService {
     return this.toView(row);
   }
 
-  async saveManual(rate: number, user: Actor) {
-    if (!Number.isFinite(rate) || rate <= 0) {
-      throw new BadRequestException('Enter a positive USD to SYP rate.');
-    }
-    const previous = await this.prisma.shippingFxSettings.findUnique({
-      where: { id: ShippingFxService.ROW_ID },
-    });
-    const row = await this.prisma.shippingFxSettings.upsert({
-      where: { id: ShippingFxService.ROW_ID },
-      create: {
-        id: ShippingFxService.ROW_ID,
-        mode: 'manual',
-        manualRate: rate,
-        updatedByUserId: user.id,
-        lastError: null,
-      },
-      update: {
-        mode: 'manual',
-        manualRate: rate,
-        updatedByUserId: user.id,
-        lastError: null,
-      },
-    });
-    await this.audit.logBestEffort({
-      actorId: user.id,
-      actorEmail: user.email || `user-${user.id}@unknown.local`,
-      actorName: user.fullName || user.email || user.id,
-      actorRole: user.role || 'admin',
-      action: 'shipping_fx_manual',
-      resourceType: 'shipping_fx_settings',
-      resourceId: ShippingFxService.ROW_ID,
-      previousState: previous ? { mode: previous.mode, manualRate: previous.manualRate?.toString() } : null,
-      newState: { mode: 'manual', manualRate: rate, direction: '1 USD = R SYP' },
-    });
-    return this.toView(row);
+  /**
+   * The old way in, still used by an admin tab opened before D-161: it counts the OLD pound (14500 means 145).
+   * The rate itself is saved by the one service that knows the rules.
+   */
+  async saveManual(oldPoundsPerUsd: number, user: AuthPrincipal): Promise<FxSettingsView> {
+    await this.rates.saveManual(new Prisma.Decimal(oldPoundsPerUsd).div(100).toString(), user);
+    return this.getSettings();
   }
 
   /** Rate allowed for a COD conversion: the admin's manual rate, or null when none is entered. */

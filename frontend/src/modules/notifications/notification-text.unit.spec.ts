@@ -26,6 +26,8 @@ const CASES: Array<[string, string, string, string[]]> = [
   ['product_needs_measuring', 'Products to measure', '4 received product(s) have no weight and dimensions. Measure them.', ['4']],
   ['settlement_issued', 'Settlement STL-2026-0004 issued', 'Settlement STL-2026-0004 is ready to review: Emdad owes you $120.50.', ['STL-2026-0004', '$120.50']],
   ['settlement_settled', 'Settlement STL-2026-0004 settled', 'Settlement STL-2026-0004 is settled (payment reference TX9): you owe Emdad $5.00.', ['STL-2026-0004', 'TX9', '$5.00']],
+  ['admin_rate_waiting', 'New exchange rate waiting', 'The exchange rate would move from 138.5 to 175 SYP. It waits for your approval.', ['138.5', '175']],
+  ['admin_rate_silent', 'Exchange rate not updated for 5 days', 'The exchange rate could not be read for 5 days. The last rate is still in use.', ['5']],
   ['admin_billing_invoice_generated', 'Invoice generated', 'Acme: invoice INV-2026-0005 was issued for the billing cycle.', ['INV-2026-0005']],
   ['client_billing_invoice_generated', 'Invoice generated', 'Your invoice INV-2026-0005 has been generated and is ready for review.', ['INV-2026-0005']],
   ['admin_billing_invoice_overdue', 'Invoice overdue', 'Acme: invoice INV-2026-0005 is past payment terms.', ['INV-2026-0005']],

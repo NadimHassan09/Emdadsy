@@ -35,8 +35,11 @@ merge to main ──CD──▶ emdad-staging <sha>        build, back up, migra
 ```
 
 While the site is closed nothing writes to the database, so going back inside the window is exact.
-After opening: `emdad-prod rollback` (previous code, same database) is always safe because migrations
-only add (rules below). `emdad-prod rollback --with-database` is for a release that damaged data, by the
+After opening: `emdad-prod rollback` (previous code, same database) is safe because migrations only add
+(rules below). One exception: once orders in the new Syrian pound exist, it refuses to start a release from
+before the lira, which would read 3,000 lira as 3,000 dollars. Then switch new orders to dollars and repair
+with a new release. Tests: `bash ops/server/tests/rollback-lira.test.sh`.
+`emdad-prod rollback --with-database` is for a release that damaged data, by the
 owner's decision only: the newer database is kept as `<db>_damaged_<time>` for manual recovery.
 
 Right after `open`, run the carrier catch-up for the window start (admin → Admin → Carrier catch-up, the

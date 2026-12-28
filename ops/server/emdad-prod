@@ -383,6 +383,7 @@ rollback() {
   prev=$(ls -1dt "$RELEASES"/*/.ok 2>/dev/null | sed 's:/\.ok$::' | grep -vx "$live" | head -n1 || true)
   [ -n "$prev" ] || die "no previous release kept on the server"
   say "live: $(basename "$live")  ->  previous: $(basename "$prev")"
+  [ "$with_db" = --with-database ] || refuse_if_lira "$live" "$prev"
   if [ "$with_db" = --with-database ]; then
     db=$(db_name "$live"); copy="${db}_pre_$(basename "$live" | cut -c1-12)"
     [ -n "$(psql_in "$live" postgres -c "SELECT 1 FROM pg_database WHERE datname='$copy'")" ] || die "no database copy $copy"

@@ -142,6 +142,31 @@ psql_in() {
   dc "$dir" exec -T db psql -v ON_ERROR_STOP=1 -X -qAt -U "$(db_user "$dir")" -d "$db" "$@"
 }
 
+# Rows of orders and settlements in the new Syrian pound. Columns that this database does not have yet count as
+# nothing. Carrier costs are left out: some were already stored in lira before EMDAD's own orders were.
+lira_rows() { # lira_rows <release dir>
+  psql_in "$1" "$(db_name "$1")" <<'SQL'
+SELECT coalesce(sum((xpath('/row/n/text()',
+         query_to_xml(format('SELECT count(*) AS n FROM %I WHERE currency = ''SYP_NEW''', table_name), false, true, '')))[1]::text::bigint), 0)
+  FROM information_schema.columns
+ WHERE table_schema = current_schema() AND column_name = 'currency'
+   AND table_name IN ('oms_orders', 'outbound_orders', 'inbound_orders', 'cod_records', 'billing_cycles',
+                      'settlement_lines', 'order_edit_corrections');
+SQL
+}
+
+LIRA_MIGRATION=20270301120000_new_syrian_lira
+# An older program without the lira migration would read 3,000 lira as 3,000 dollars.
+refuse_if_lira() { # refuse_if_lira <live release dir> <older release dir>
+  local n
+  [ -d "$1/backend/prisma/migrations/$LIRA_MIGRATION" ] || return 0
+  [ ! -d "$2/backend/prisma/migrations/$LIRA_MIGRATION" ] || return 0
+  n=$(lira_rows "$1") && [[ "$n" =~ ^[0-9]+$ ]] || die "could not count the rows in the new Syrian pound, so nothing was changed"
+  [ "$n" = 0 ] && return 0
+  die "$n rows in the new Syrian pound exist, and $(basename "$2") would read them as dollars. Nothing was changed.
+  Switch new orders to dollars (admin portal) and repair with a new release."
+}
+
 backup_database() { # backup_database <release dir> <label> -> prints the dump path (nothing if no database yet)
   local dir="$1" label="$2" out
   db_running "$dir" || return 0

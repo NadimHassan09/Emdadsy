@@ -2131,6 +2131,30 @@ Rules:
 
 <!-- D-161 to D-169: member A writes below this line -->
 
+## D-161 The exchange rate, where it comes from, and the switch of new orders (client 2026-12-27, member A 2026-12-28)
+- Status: approved (points 1, 3 and 8 of D-160 made exact)
+- Decision:
+  1. A rate is new lira for one dollar, between 20 and 2,000, with at most 4 decimals and Western digits. One rate is in
+     use; every rate that was used, waits or was refused stays in the history (`fx_rates`) with who and when.
+  2. One service writes it, in one transaction that holds the `money_settings` row: the history row, the rate in use and
+     `shipping_fx_settings.manual_rate` (old lira, x 100), which older code still reads.
+  3. A change of more than 25% is saved by hand only after "Yes, this is right". From an API it waits for a super admin,
+     who gets a notification; the old rate stays in use meanwhile. A refused rate is not asked about again.
+  4. By hand or from an API is one switch. Turning to the API asks with both numbers and needs a good answer. The API is
+     the Central Bank's page or an own JSON service; it is read every hour at minute 10, on one server, and never while the
+     switch is by hand. A failure is stored and shown and changes nothing; after 5 days without a good answer the super
+     admins get one notice.
+  5. The key of an own service is stored encrypted, is never sent to a browser or the audit log, and is used only for the
+     address it was typed for. Only public https addresses are read, with no redirect, 15 seconds and 1 MB at most.
+  6. The currency of new orders is one switch on its own page. It needs a rate, no waiting rate, a yes to the connected
+     carriers that may not collect lira, and a typed word. Going back to dollars is always possible. Orders keep the
+     currency they were made in.
+  7. Production refuses the switch to lira while `LIRA_RELEASE_READY` is false (`modules/money/lira-ready.ts`).
+  8. A warehouse manager reads the rate; only a super admin changes it or sees the switch. A shop can ask only for the
+     currency of new orders: no rate, no date, no name.
+- Tests: `rate-rules`, `cbs-bulletin`, `rate-api`, `money.controller`, `lira-exchange-rate`, `lira-order-currency`,
+  `lira-carriers-tabs`, `test:integration:lira-a` (A1 to A3), `ops/server/tests/rollback-lira.test.sh`.
+
 The decisions of the order side (rate, switch, order entry, COD, carriers) come before this sentence.
 
 <!-- D-170 to D-179: member B writes below this line -->

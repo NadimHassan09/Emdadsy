@@ -51,6 +51,8 @@ jobs:
         run: bash ops/server/tests/notice.test.sh
       - name: Image clean-up (keeps every release's images for rollback) self-tests
         run: bash ops/server/tests/image-cleanup.test.sh
+      - name: Rollback guard (never an older program on lira orders) self-tests
+        run: bash ops/server/tests/rollback-lira.test.sh
 
   finance-tree:
     name: Finance problem tree (validator + self-tests)
@@ -138,6 +140,9 @@ jobs:
         run: npx prisma migrate deploy
       - name: Seed test data
         run: npm run db:seed
+      - name: Rollback guard, counting on a real database
+        working-directory: .
+        run: LIRA_TEST_PSQL="psql postgresql://postgres:postgres@localhost:5432/wms_db" bash ops/server/tests/rollback-lira.test.sh
       # Each suite runs even if an earlier one failed, so one run reports every failure.
       - run: npm run test:integration:sprint2
       - if: ${{ !cancelled() }}

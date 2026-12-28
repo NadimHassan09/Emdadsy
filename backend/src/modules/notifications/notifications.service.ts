@@ -446,6 +446,42 @@ export class NotificationsService implements OnApplicationBootstrap {
     return createdCount;
   }
 
+  /**
+   * D-161: something about the exchange rate that only a super admin can decide. Once per record; with `onceSince`,
+   * once after that moment (a record can go silent, recover, and go silent again).
+   */
+  async notifySuperAdmins(input: {
+    type: 'admin_rate_waiting' | 'admin_rate_silent';
+    title: string;
+    body: string;
+    referenceType: 'exchange_rate';
+    referenceId: string;
+    onceSince?: Date;
+  }): Promise<number> {
+    const { onceSince, ...notice } = input;
+    const created = await this.prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`notif:${input.type}`}))`;
+      const already = await tx.notification.findFirst({
+        where: {
+          type: input.type,
+          ...(onceSince ? { createdAt: { gt: onceSince } } : { referenceId: input.referenceId }),
+        },
+        select: { id: true },
+      });
+      if (already) return 0;
+      const people = await tx.user.findMany({
+        where: { status: UserStatus.active, role: UserRole.super_admin },
+        select: { id: true },
+      });
+      await tx.notification.createMany({
+        data: people.map((p) => ({ userId: p.id, channel: NotificationChannel.in_app, ...notice })),
+      });
+      return people.length;
+    });
+    if (created > 0) await this.emitRecentAdminNotifications(notice);
+    return created;
+  }
+
   /** Notify warehouse staff when a client order awaits approval. */
   async notifyAdminsPendingApproval(input: {
     companyId: string;
