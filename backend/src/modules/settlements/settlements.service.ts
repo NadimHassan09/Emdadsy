@@ -682,7 +682,7 @@ export class SettlementsService {
       const flagged = await this.reviewSources(tx, s, user, globalRate);
       if (flagged > 0) {
         throw new SourcesChangedException(
-          `${flagged} line(s) need review before issuing (their source changed). Press "Check sources". / ${flagged} سطر يحتاج إلى مراجعة قبل الإصدار (تغيّر المصدر). اضغط "فحص المصادر".`,
+          `${flagged} line(s) need review before issuing (their source changed). Press "Check sources", then "Remove" or "Apply source change" on the marked line. / ${flagged} سطر يحتاج إلى مراجعة قبل الإصدار (تغيّر المصدر). اضغط "فحص المصادر"، ثم "إزالة" أو "تطبيق تغيير المصدر" على السطر المعلّم.`,
         );
       }
       const { net, netSyp } = await recomputeSettlementTotals(tx, s.id);
@@ -722,7 +722,7 @@ export class SettlementsService {
       const flagged = await this.reviewSources(tx, s, user);
       if (flagged > 0) {
         throw new SourcesChangedException(
-          `${flagged} line(s) need review before settling (their source changed). Press "Check sources". / ${flagged} سطر يحتاج إلى مراجعة قبل الدفع (تغيّر المصدر). اضغط "فحص المصادر".`,
+          `${flagged} line(s) need review before settling (their source changed). Press "Check sources", then "Remove" or "Apply source change" on the marked line. / ${flagged} سطر يحتاج إلى مراجعة قبل الدفع (تغيّر المصدر). اضغط "فحص المصادر"، ثم "إزالة" أو "تطبيق تغيير المصدر" على السطر المعلّم.`,
         );
       }
       const totals = await recomputeSettlementTotals(tx, s.id);

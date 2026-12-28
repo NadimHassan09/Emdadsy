@@ -2338,7 +2338,7 @@ The decisions of the order side (rate, switch, order entry, COD, carriers) come 
   3. A lira order added later to a settlement issued with lira takes its fixed rate. One issued in dollars alone still
      takes no lira order.
   4. When issuing or paying is refused because an order changed, the line is now marked at once. Before, the refusal also
-     undid the marks. This holds for dollars too.
+     undid the marks. This holds for dollars too. The refusal says which buttons solve it.
   5. Paying fills the payment fields of the settlement's currency, next to the single payment reference.
 - Closed until its task is done, each with a message: paying a settlement with both currencies (B5); a correction line for a
   paid lira line (B6); changing the COD or shipping fee of an order already paid in lira, because the difference would

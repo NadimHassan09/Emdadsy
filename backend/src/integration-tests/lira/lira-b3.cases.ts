@@ -109,7 +109,7 @@ export const liraIssueCases: LiraCase[] = [
       const s = await issue(w, draft);
       await setRate(w.prisma, 150);
       await changeCod(w, order.codRecordId!, 100);
-      await assert.rejects(pay(w, s.id), /1 line\(s\) need review/);
+      await assert.rejects(pay(w, s.id), /1 line\(s\) need review.*"Apply source change" on the marked line/);
       const marked = await service(w).get(w.admin, s.id);
       assert.deepEqual([marked.status, !!marked.lines[0].sourceChangedAt, amounts(marked)], ['issued', true, [3000, 30, 350, 140, 2480]]);
       assert.equal((await codOf(w, order.codRecordId!)).status, 'available');
