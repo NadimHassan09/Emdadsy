@@ -258,7 +258,7 @@ export const liraRateApiCases: LiraCase[] = [
         const row = await prisma.moneySettings.findUniqueOrThrow({ where: { id: 'default' } });
         assert.ok(row.rateApiKeyEnc && !row.rateApiKeyEnc.includes(KEY));
         assert.equal(w.encryption.decrypt(row.rateApiKeyEnc), KEY);
-        const seen = JSON.stringify([saved, await w.api.settings(), await w.rates.history(), w.audits]);
+        const seen = JSON.stringify([saved, await w.api.settings(), await w.rates.history(), await w.audits()]);
         assert.ok(!seen.includes(KEY) && !seen.includes(row.rateApiKeyEnc));
 
         // Saved again without the key, at the same address: the saved key is used.
@@ -270,6 +270,9 @@ export const liraRateApiCases: LiraCase[] = [
         assert.equal(await codeOf(w.api.test(moved)), 'RATE_KEY_NEEDED');
         assert.equal(await codeOf(w.api.save(moved, w.admin)), 'RATE_KEY_NEEDED');
         assert.equal(w.asked.length, asked);
+        // Some services take the key in the address; the audit log is read by more roles than the settings.
+        await w.api.save({ ...OWN, url: `${OWN.url}?apikey=${KEY}` }, w.admin);
+        assert.ok(!JSON.stringify(await w.audits()).includes(KEY));
         // Without a key header the key is forgotten.
         assert.equal((await w.api.save(OWN, w.admin)).hasKey, false);
       }),

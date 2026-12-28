@@ -323,7 +323,7 @@ function sourceChanged(): ConflictException {
   return new ConflictException({ code: 'RATE_SOURCE_CHANGED', message: 'Somebody changed the source meanwhile. Test it again. / تغيّر المصدر أثناء ذلك. اختبره مرة أخرى.' });
 }
 
-/** For the audit log: everything but the key. */
+/** For the audit log, which more roles read: no key, and of the address only the site, because some carry a key. */
 function auditOf(s: Settings): object {
-  return { kind: s.rateApiKind, name: s.rateApiName, url: s.rateApiUrl, path: s.rateApiPath, oldLira: s.rateApiOldLira, hasKey: s.rateApiKeyEnc !== null };
+  return { kind: s.rateApiKind, name: s.rateApiName, site: hostOf(s.rateApiUrl), path: s.rateApiPath, oldLira: s.rateApiOldLira, hasKey: s.rateApiKeyEnc !== null };
 }

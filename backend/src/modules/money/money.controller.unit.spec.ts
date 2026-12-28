@@ -110,6 +110,10 @@ describe('(A2) money/rate/api: roles and what a form may send', () => {
     expect(rateApi.test).not.toHaveBeenCalled();
   });
 
+  it('a private address gets past the form rule, so the address guard answers it with the true reason', async () => {
+    expect(await ask('super_admin', 'POST', '/money/rate/api/test', { ...OWN, url: 'https://localhost/rates' })).toBe(200);
+  });
+
   it('the Central Bank needs nothing but its name', async () => {
     expect(await ask('super_admin', 'PUT', '/money/rate/api', { kind: 'central_bank' })).toBe(200);
   });

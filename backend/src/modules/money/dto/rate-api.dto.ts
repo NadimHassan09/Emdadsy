@@ -14,7 +14,7 @@ export class RateApiDto {
 
   /** Public https addresses only; the reader checks where the name points to. */
   @ValidateIf(isCustom)
-  @IsUrl({ require_protocol: true, protocols: ['https'] }, { message: 'The address must start with https://. / يجب أن يبدأ العنوان بـ https://.' })
+  @IsUrl({ require_protocol: true, protocols: ['https'], require_tld: false }, { message: 'The address must start with https://. / يجب أن يبدأ العنوان بـ https://.' })
   @MaxLength(2000)
   url?: string;
 

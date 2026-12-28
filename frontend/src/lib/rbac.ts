@@ -279,8 +279,16 @@ const NAV_CATALOG: Array<NavItemDef & { roles: InternalRole[]; feature?: keyof N
     labelKey: 'Backups',
     iconKey: 'Backups',
     to: '/backups',
-    match: (p) => p.startsWith('/backups') || p.startsWith('/settings'),
+    match: (p) => p.startsWith('/backups') || (p.startsWith('/settings') && !p.startsWith('/settings/order-currency')),
     roles: ADMIN_ROLES,
+  },
+  {
+    // D-161: which currency new orders get.
+    labelKey: 'Order currency',
+    iconKey: 'Billing',
+    to: '/settings/order-currency',
+    match: (p) => p.startsWith('/settings/order-currency'),
+    roles: ['super_admin'],
   },
   {
     labelKey: 'Carriers',
@@ -333,6 +341,7 @@ function routeGroup(pathname: string): string {
   if (p.startsWith('/audit-logs')) return 'audit-logs';
   if (p.startsWith('/order-intake-logs')) return 'order-intake-logs';
   if (p.startsWith('/notifications')) return 'notifications';
+  if (p.startsWith('/settings/order-currency')) return 'order-currency';
   if (p.startsWith('/backups') || p.startsWith('/settings')) return 'backups';
   if (p.startsWith('/shipping')) return 'shipping';
   if (p.startsWith('/profile')) return 'profile';
@@ -368,6 +377,7 @@ const ROUTE_GROUP_ROLES: Record<string, InternalRole[]> = {
   'order-intake-logs': ['super_admin', 'wh_manager'],
   notifications: [...ALL_ROLES, ...FIXED_RO],
   settings: ADMIN_ROLES,
+  'order-currency': ['super_admin'],
   backups: ADMIN_ROLES,
   shipping: ADMIN_ROLES,
   profile: [...ALL_ROLES, ...FIXED_RO],

@@ -3,13 +3,12 @@ import assert from 'node:assert/strict';
 
 import type { PrismaClient } from '@prisma/client';
 
+import { AuditLogService } from '../../common/audit/audit-log.service';
 import { activeNewSypPerUsd } from '../../common/money/money-settings';
 import { FxRatesService } from '../../modules/money/fx-rates.service';
 import { ShippingFxService } from '../../modules/shipping/shipping-fx.service';
 import { seedAdminId } from '../finance/finance-fixtures';
 import type { LiraCase } from './lira-harness';
-
-export type Audit = { action: string; newState?: unknown; previousState?: unknown };
 
 /** Puts the rate, its settings and its history back as they were. */
 export async function keepingRate(prisma: PrismaClient, fn: () => Promise<void>): Promise<void> {
@@ -31,8 +30,14 @@ export async function keepingRate(prisma: PrismaClient, fn: () => Promise<void>)
 }
 
 export async function rateServices(prisma: PrismaClient) {
-  const audits: Audit[] = [];
-  const audit = { logTx: async (_tx: unknown, row: Audit) => void audits.push(row), fromPrincipal: (u: object, row: object) => ({ ...u, ...row }) };
+  // The real audit log: a row it cannot store stops the change, so a stand-in here would hide that.
+  const audit = new AuditLogService(prisma as never, new Proxy({}, { get: () => () => undefined }) as never);
+  const all = () =>
+    prisma.$queryRaw<Array<{ id: string; action: string; previousState: unknown; newState: unknown }>>`
+      SELECT id, action, previous_state AS "previousState", new_state AS "newState" FROM audit_logs
+      WHERE resource_type = 'money_settings' ORDER BY created_at, id`;
+  const old = new Set((await all()).map((a) => a.id));
+  const audits = async () => (await all()).filter((a) => !old.has(a.id));
   const rates = new FxRatesService(prisma as never, audit as never);
   const id = await seedAdminId(prisma);
   const row = await prisma.user.findUniqueOrThrow({ where: { id } });
@@ -68,7 +73,7 @@ export const liraRateCases: LiraCase[] = [
         assert.ok(new Date(view.since) >= before);
         const [newest] = await rates.history();
         assert.deepEqual([newest.newSypPerUsd, newest.source, newest.status, newest.by, newest.inUse], ['138.5', 'manual', 'usable', adminName, true]);
-        assert.equal(audits.length, 1, 'one audit row');
+        assert.equal((await audits()).length, 1, 'one audit row');
         assert.deepEqual(await rates.current(), view);
       }),
   },
@@ -84,7 +89,7 @@ export const liraRateCases: LiraCase[] = [
         }
         assert.equal(await prisma.fxRate.count(), rows);
         assert.equal(await stored(prisma), '13850.000000');
-        assert.equal(audits.length, 1);
+        assert.equal((await audits()).length, 1);
       }),
   },
   {

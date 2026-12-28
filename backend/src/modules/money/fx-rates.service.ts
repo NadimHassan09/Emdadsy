@@ -39,6 +39,8 @@ type Tx = Prisma.TransactionClient;
 type FxRow = Prisma.FxRateGetPayload<object>;
 
 const ROW = { id: 'default' } as const;
+/** The audit log names a record by a uuid; the settings row has none. */
+const AUDIT_ID = '00000000-0000-4000-8000-0000000000e1';
 /** `shipping_fx_settings.manual_rate` counts the old pound: 100 old = 1 new. */
 const OLD_PER_NEW = 100;
 
@@ -147,7 +149,7 @@ export class FxRatesService {
   }
 
   async log(tx: Tx, user: AuthPrincipal | null, action: string, previousState: object | null, newState: object): Promise<void> {
-    const row = { action, resourceType: 'money_settings', resourceId: ROW.id, previousState, newState };
+    const row = { action, resourceType: 'money_settings', resourceId: AUDIT_ID, previousState, newState };
     await this.audit.logTx(
       tx,
       user

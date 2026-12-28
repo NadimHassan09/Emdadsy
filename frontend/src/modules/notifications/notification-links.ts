@@ -18,6 +18,7 @@ export function adminNotificationHref(notification: AppNotification): string | u
   if (referenceType === 'billing_cycle') {
     return `/billing/dashboard`;
   }
+  if (referenceType === 'exchange_rate') return '/shipping/companies?tab=rate';
   if (!referenceId) return undefined;
 
   switch (referenceType) {

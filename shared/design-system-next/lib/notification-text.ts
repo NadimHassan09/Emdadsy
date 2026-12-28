@@ -203,6 +203,19 @@ const RULES: Record<string, Rule> = {
     fallback: fixed('Received products have no weight and dimensions.', 'توجد منتجات مستلمة بلا وزن وأبعاد.'),
   },
 
+  admin_rate_waiting: {
+    title: fixed('New exchange rate waiting', 'سعر صرف جديد بانتظار قرارك'),
+    pattern: /^The exchange rate would move from ([\d.]+) to ([\d.]+) SYP\. It waits for your approval\.$/,
+    body: (m) => ({ en: m.input ?? '', ar: `سيتغير سعر الصرف من ${m[1]} إلى ${m[2]} ل.س. هو بانتظار موافقتك.` }),
+    fallback: fixed('A new exchange rate waits for your approval.', 'سعر صرف جديد بانتظار موافقتك.'),
+  },
+  admin_rate_silent: {
+    title: fixed('Exchange rate not updated for 5 days', 'لم يتحدث سعر الصرف منذ 5 أيام'),
+    pattern: /^The exchange rate could not be read for 5 days\. The last rate is still in use\.$/,
+    body: (m) => ({ en: m.input ?? '', ar: 'تعذّرت قراءة سعر الصرف منذ 5 أيام. آخر سعر ما زال مستخدمًا.' }),
+    fallback: fixed('The exchange rate could not be read for 5 days.', 'تعذّرت قراءة سعر الصرف منذ 5 أيام.'),
+  },
+
   admin_billing_invoice_generated: {
     title: fixed('Invoice generated', 'صدرت فاتورة'),
     pattern: /^(.*?): invoice (\S+) was issued for the billing cycle\.$/,

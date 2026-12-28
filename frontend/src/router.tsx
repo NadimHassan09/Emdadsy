@@ -103,6 +103,7 @@ const BackupHistoryPage       = lazyPage(() => import('./pages/settings/BackupHi
 const BackupSchedulesPage     = lazyPage(() => import('./pages/settings/BackupSchedulesPage'), 'BackupSchedulesPage');
 const BackupRetentionPage     = lazyPage(() => import('./pages/settings/BackupRetentionPage'), 'BackupRetentionPage');
 const BackupHealthPage        = lazyPage(() => import('./pages/settings/BackupHealthPage'), 'BackupHealthPage');
+const OrderCurrencyPage       = lazyPage(() => import('./pages/settings/OrderCurrencyPage'), 'OrderCurrencyPage');
 const GoogleOAuthSettingsPage  = lazyPage(() => import('./pages/settings/GoogleOAuthSettingsPage'), 'GoogleOAuthSettingsPage');
 const BackupGoogleDrivePage   = lazyPage(() => import('./pages/settings/BackupGoogleDrivePage'), 'BackupGoogleDrivePage');
 const ShippingCompaniesPage   = lazyPage(() => import('./pages/shipping/ShippingCompaniesPage'), 'ShippingCompaniesPage');
@@ -293,6 +294,7 @@ export const router = createBrowserRouter([
         path: 'settings',
         children: [
           { index: true, element: <Navigate to="/backups" replace /> },
+          { path: 'order-currency', element: <OrderCurrencyPage /> },
           { path: 'backups', element: <Navigate to="/backups" replace /> },
           { path: 'backups/upload', element: <Navigate to="/backups" replace /> },
           { path: 'backups/restore', element: <Navigate to="/backups" replace /> },

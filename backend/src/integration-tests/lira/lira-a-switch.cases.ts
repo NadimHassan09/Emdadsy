@@ -59,7 +59,7 @@ export const liraSwitchCases: LiraCase[] = [
         assert.deepEqual([now.currency, now.switchedBy], ['SYP_NEW', w.adminName]);
         assert.ok(new Date(now.switchedAt!) >= before);
         assert.equal(await currentOrderCurrency(prisma), 'SYP_NEW');
-        assert.deepEqual(w.audits.map((a) => [a.action, a.previousState, a.newState]), [
+        assert.deepEqual((await w.audits()).map((a) => [a.action, a.previousState, a.newState]), [
           ['order_currency_switched', { currency: 'USD' }, { currency: 'SYP_NEW' }],
         ]);
 
@@ -87,7 +87,7 @@ export const liraSwitchCases: LiraCase[] = [
         await setRate(prisma, null);
         assert.equal(await codeOf(w.service.switchTo(toLira, w.admin)), 'NO_RATE');
         assert.equal(await currentOrderCurrency(prisma), 'USD');
-        assert.equal(w.audits.length, 0);
+        assert.equal((await w.audits()).length, 0);
       }),
   },
   {
@@ -118,7 +118,7 @@ export const liraSwitchCases: LiraCase[] = [
       world(prisma, async (w) => {
         const answers = await Promise.all([codeOf(w.service.switchTo(toLira, w.admin)), codeOf(w.service.switchTo(toLira, w.admin))]);
         assert.deepEqual(answers.sort(), ['ALREADY_SWITCHED', 'accepted']);
-        assert.equal(w.audits.length, 1);
+        assert.equal((await w.audits()).length, 1);
       }),
   },
   {
