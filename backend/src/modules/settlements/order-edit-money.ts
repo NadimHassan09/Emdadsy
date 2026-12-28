@@ -4,7 +4,7 @@
  *   - on no settlement, or on a Draft: the COD record gets an audited correction of the difference and the
  *     draft line follows at once;
  *   - on an Issued settlement (not paid yet): the same, and that settlement's line and totals follow;
- *   - on a Settled settlement: the COD record and the settlement never change. The difference is stored and
+ *   - on a Settled settlement, or in a currency of it that is already paid (D-175): the COD record and the settlement never change. The difference is stored and
  *     added to the client's next settlement (`syncOrderEditCorrections`).
  * D-170: an order paid as a returned order has its fees on that Settled settlement and its COD elsewhere: not
  * paid yet, or on the later line that carries it. Each part then follows its own place.
@@ -19,7 +19,7 @@ import { MoneyInput, roundMoney } from '../../common/money/money';
 import { feeInLira } from '../../common/money/order-currency';
 import { paidWithoutCod } from './late-cod';
 import { AmountEditPlan, codFeePercentOf, lineAfterAmountEdit, readAmountOverrides } from './settlement-amounts';
-import { lineCurrency, settlementTotalsByCurrency } from './settlement-parts';
+import { isLinePaid, lineCurrency, settlementTotalsByCurrency } from './settlement-parts';
 import { lineAmounts } from './settlement-rules';
 import {
   CorrectionKind,
@@ -38,9 +38,12 @@ export type EditMoneyState = 'none' | 'draft' | 'issued' | 'settled';
 const AUTO_REASON = 'Order edited after it was settled';
 
 type ActiveLine = SettlementLine & {
-  settlement: { id: string; number: string; status: 'draft' | 'issued' | 'settled' | 'cancelled'; newSypPerUsd: Prisma.Decimal | null };
+  settlement: Pick<Settlement, 'id' | 'number' | 'status' | 'newSypPerUsd' | 'sypPaidAt' | 'usdPaidAt'>;
 };
-const WITH_SETTLEMENT = { settlement: { select: { id: true, number: true, status: true, newSypPerUsd: true } } } satisfies Prisma.SettlementLineInclude;
+const WITH_SETTLEMENT = { settlement: { select: { id: true, number: true, status: true, newSypPerUsd: true, sypPaidAt: true, usdPaidAt: true } } } satisfies Prisma.SettlementLineInclude;
+
+/** D-175: where the money of a line is. A paid currency is `settled`, also while the other currency is open. */
+const stateOf = (l: ActiveLine): EditMoneyState => (isLinePaid(l, l.settlement) ? 'settled' : (l.settlement.status as EditMoneyState));
 
 async function activeLineOf(tx: Tx, sourceType: EditMoneySource, sourceId: string): Promise<ActiveLine | null> {
   return (await tx.settlementLine.findFirst({
@@ -57,8 +60,8 @@ async function codPlaceOf(
   codStatus: CodRecordStatus | undefined,
 ): Promise<{ line: ActiveLine | null; state: EditMoneyState }> {
   const codPaid = codStatus === CodRecordStatus.settled || codStatus === CodRecordStatus.paid_out;
-  const place = (l: ActiveLine | null) => ({ line: l, state: l ? (l.settlement.status as EditMoneyState) : codPaid ? ('settled' as const) : ('none' as const) });
-  if (line?.settlement.status !== 'settled' || !paidWithoutCod(line)) return place(line);
+  const place = (l: ActiveLine | null) => ({ line: l, state: l ? stateOf(l) : codPaid ? ('settled' as const) : ('none' as const) });
+  if (!line || stateOf(line) !== 'settled' || !paidWithoutCod(line)) return place(line);
   const own = (await tx.settlementLine.findFirst({
     where: { lineType: 'correction', codRecord: { omsOrderId: sourceId }, removedAt: null },
     include: WITH_SETTLEMENT,
@@ -93,7 +96,7 @@ export async function orderMoneyState(tx: Tx, sourceType: EditMoneySource, sourc
       ? await tx.codRecord.findUnique({ where: { omsOrderId: sourceId }, select: { status: true } })
       : null;
   const paid = cod?.status === CodRecordStatus.settled || cod?.status === CodRecordStatus.paid_out;
-  const state: EditMoneyState = line ? (line.settlement.status as EditMoneyState) : paid ? 'settled' : 'none';
+  const state: EditMoneyState = line ? stateOf(line) : paid ? 'settled' : 'none';
   const codPlace = await codPlaceOf(tx, sourceId, line, cod?.status);
   const fixed = codPlace.line ?? line;
   const pct = fixed && readAmountOverrides(fixed.amountOverrides).codFee === undefined ? codFeePercentOf(fixed.ruleSnapshot) : null;
@@ -144,7 +147,7 @@ export async function applyOrderEditMoney(
       : null;
   const codCurrent = cod ? cod.adjustments.reduce((t, a) => t.plus(a.amount), cod.originalAmount) : null;
   const codPaid = cod?.status === CodRecordStatus.settled || cod?.status === CodRecordStatus.paid_out;
-  const state: EditMoneyState = line ? (line.settlement.status as EditMoneyState) : codPaid ? 'settled' : 'none';
+  const state: EditMoneyState = line ? stateOf(line) : codPaid ? 'settled' : 'none';
   const codPlace = await codPlaceOf(tx, p.sourceId, line, cod?.status);
   const result: OrderEditMoneyResult = {
     state,
@@ -225,7 +228,7 @@ export async function applyOrderEditMoney(
     }
   }
   // A line that is not paid yet follows at once.
-  const isOpen = (l: ActiveLine | null): l is ActiveLine => l?.settlement.status === 'draft' || l?.settlement.status === 'issued';
+  const isOpen = (l: ActiveLine | null): l is ActiveLine => !!l && ['draft', 'issued'].includes(stateOf(l));
   const codPlan: AmountEditPlan =
     codAfter && isOpen(codPlace.line) && codPlace.line.codRecordId && !codAfter.equals(codPlace.line.codAmount) ? { codAmount: codAfter } : {};
   const feePlan: AmountEditPlan = isOpen(line) && p.shippingFee && !feeDelta.isZero() ? { shippingFee: roundMoney(p.shippingFee.after) } : {};

@@ -2366,3 +2366,23 @@ The decisions of the order side (rate, switch, order entry, COD, carriers) come 
      what to what. The shop reads none of it: the entry `special_rate_changed` is internal.
 - Not changed: settlements without a special rate. No migration.
 - Tests: `test:integration:lira-b`, `settlements.special-rate`, `settlement-rate` and `settlement-parts` (admin).
+
+## D-175 Each currency of a settlement is paid on its own (member B 2026-12-28)
+- Status: approved by the owner as task B5 of the lira plan.
+- Problem: a settlement with lira and dollars has two totals that are paid at different moments, and one reference cannot say
+  which one was paid. Until now paying it was refused.
+- Decision:
+  1. Every currency has its own payment: reference, date and person. Paying one checks only the orders of that currency and
+     makes only their CODs Settled. The currency must be named while two are open (`POST /finance/settlements/:id/settle`).
+  2. When nothing is open any more the settlement is Settled in the same step, also when the last open line is removed. Its
+     reference is the one reference, or `SYP: R-1 / USD: R-2`. Until then it stays Issued and reads "SYP paid, dollars open".
+  3. A paid half is as closed as a paid settlement (`isLinePaid`, `PAID_LINE`): its lines are not edited, removed, added or
+     refreshed, the settlement is not cancelled, its orders are not cancelled, and new plan prices do not touch them. A change
+     to one of its orders waits for the next settlement. The database refuses the same.
+  4. The open half can still change, with a reason, and a changed order there never blocks paying the other half.
+  5. The two results are never subtracted from each other, also when Emdad owes one and the shop owes the other.
+  6. The finance dashboard does not count paid dollars as owed.
+- Not ready yet: a correction in lira (B6), changing the COD or a fee of an order that is already paid in lira (B7), and what
+  the shop sees of a settlement with lira (B10).
+- Not changed: a settlement in one currency has one reference and one button, as before. No migration.
+- Tests: `test:integration:lira-b`, `settlement-parts`, `settlements.special-rate`, `settlement-pay-each` (admin).

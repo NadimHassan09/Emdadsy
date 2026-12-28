@@ -37,6 +37,31 @@ export function countLines(lines: Pick<SettlementLine, 'currency' | 'removedAt'>
   return count;
 }
 
+export type PaidDates = Pick<Settlement, 'status' | 'sypPaidAt' | 'usdPaidAt'>;
+
+/** D-175: a line can never change again once its currency was paid, also while the other currency is still open. */
+export function isLinePaid(line: { currency: string }, s: PaidDates): boolean {
+  return s.status === 'settled' || !!(lineCurrency(line) === 'SYP_NEW' ? s.sypPaidAt : s.usdPaidAt);
+}
+
+/** `isLinePaid` for a database question. */
+export const PAID_LINE = {
+  OR: [
+    { settlement: { status: 'settled' } },
+    { currency: 'SYP_NEW', settlement: { sypPaidAt: { not: null } } },
+    { currency: 'USD', settlement: { usdPaidAt: { not: null } } },
+  ],
+} satisfies Prisma.SettlementLineWhereInput;
+
+/** The currency as people read it. */
+export const currencyLabel = (currency: OrderCurrency) => (currency === 'SYP_NEW' ? 'SYP' : 'USD');
+
+/** The one payment reference of a settlement that is closed: `R-1`, or `SYP: R-1 / USD: R-2`. */
+export function joinedReference(parts: Array<Pick<SettlementPart, 'currency' | 'payment'>>): string {
+  const paid = parts.flatMap((p) => (p.payment ? [{ currency: p.currency, reference: p.payment.reference }] : []));
+  return paid.length === 1 ? paid[0].reference : paid.map((p) => `${currencyLabel(p.currency)}: ${p.reference}`).join(' / ');
+}
+
 /** What to save: the dollar lines in the old total columns, the lira lines in the Syp columns. */
 export function settlementTotalsByCurrency(lines: SettlementLine[]): Pick<Settlement, DollarTotals | LiraTotals> {
   const of = (currency: OrderCurrency) => settlementTotals(lines.filter((l) => lineCurrency(l) === currency));
@@ -50,7 +75,7 @@ export function settlementTotalsByCurrency(lines: SettlementLine[]): Pick<Settle
   };
 }
 
-const payment = (reference: string | null, paidAt: Date | null) => (reference && paidAt ? { reference, paidAt } : null);
+export const payment = (reference: string | null, paidAt: Date | null) => (reference && paidAt ? { reference, paidAt } : null);
 
 /** Lira first, then dollars. A part exists when it has at least one line that is not removed. */
 export function settlementParts(s: Pick<Settlement, DollarTotals | LiraTotals | Payments>, lineCount: LineCount): SettlementPart[] {

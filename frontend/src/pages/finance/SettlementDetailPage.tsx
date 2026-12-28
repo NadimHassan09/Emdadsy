@@ -17,10 +17,12 @@ import { useAuth } from '../../auth/AuthContext';
 import { Button } from '../../components/Button';
 import { useToast } from '../../components/ToastProvider';
 import {
+  currencyPaidEventText,
   reasonProblem,
   SETTLEMENT_EVENT_LABEL,
-  SETTLEMENT_STATUS_LABEL,
   settlementActions,
+  settlementPaymentText,
+  settlementStatusText,
   signedAmountProblem,
   specialRateEventText,
 } from '../../lib/settlements';
@@ -121,7 +123,12 @@ export function SettlementDetailPage() {
   const write = canWrite && can.editLines;
   const active = s.lines.filter((l) => !l.removedAt);
   const removed = s.lines.filter((l) => l.removedAt);
-  const customProblem = !desc.trim()
+  // D-175: a paid currency can never change again; the other one still can.
+  const isPaid = (currency: string) => s.parts.some((p) => p.currency === currency && p.payment);
+  const paymentText = settlementPaymentText(s);
+  const customProblem = isPaid('USD')
+    ? t('The dollar part is paid. Add the line to the next settlement.', 'قسم الدولار مدفوع. أضف السطر إلى التسوية التالية.')
+    : !desc.trim()
     ? t('Describe the line.', 'صف السطر.')
     : signedAmountProblem(amount, isArabic) ?? reasonProblem(reason, true, isArabic);
   const lineReasonProblem = reasonProblem(lineReason, can.reasonRequired, isArabic);
@@ -180,8 +187,8 @@ export function SettlementDetailPage() {
         icon="fa-scale-balanced"
         subtitle={
           <span data-testid="settlement-status">
-            {t(SETTLEMENT_STATUS_LABEL[s.status].en, SETTLEMENT_STATUS_LABEL[s.status].ar)}
-            {s.paymentReference ? ` · ${t('Payment', 'الدفع')}: ${s.paymentReference}` : ''}
+            {settlementStatusText(s, isArabic)}
+            {paymentText ? ` · ${t('Payment', 'الدفع')}: ${paymentText}` : ''}
             {s.cancelReason ? ` · ${t('Reason', 'السبب')}: ${s.cancelReason}` : ''}
           </span>
         }
@@ -235,13 +242,15 @@ export function SettlementDetailPage() {
       <SettlementTotals
         settlement={s}
         isArabic={isArabic}
+        pending={run.isPending}
+        onPay={canWrite && can.settle ? (currency, paid) => run.mutate(() => SettlementsApi.settle(s.id, paid, currency)) : undefined}
         statement={(statement, part) => (
           <SettlementStatementView
             statement={statement}
             currency={part?.currency}
             dollars={part?.feesUsd && { total: part.feesUsd, ofLine: (lineId) => lineById.get(lineId)?.feesUsd }}
             isArabic={isArabic}
-            lineActions={write ? lineActions : undefined}
+            lineActions={write && !part?.payment ? lineActions : undefined}
           />
         )}
       />
@@ -348,7 +357,7 @@ export function SettlementDetailPage() {
                 {t('Issue to the client', 'إصدار للعميل')}
               </Button>
             )}
-            {can.settle && (
+            {can.settle && s.parts.length <= 1 && (
               <>
                 <label className="flex flex-col gap-1 text-sm">
                   {t('Payment reference', 'مرجع الدفع')}
@@ -356,8 +365,7 @@ export function SettlementDetailPage() {
                 </label>
                 <Button
                   data-testid="settlement-settle"
-                  disabled={!reference.trim() || run.isPending || s.parts.length > 1}
-                  title={s.parts.length > 1 ? t('Paying a settlement with both currencies is not ready yet.', 'دفع تسوية فيها العملتان غير جاهز بعد.') : undefined}
+                  disabled={!reference.trim() || run.isPending}
                   onClick={() => run.mutate(() => SettlementsApi.settle(s.id, reference.trim()))}
                 >
                   {t('Mark settled (final)', 'تأكيد التسديد (نهائي)')}
@@ -407,7 +415,7 @@ export function SettlementDetailPage() {
         <ul className="px-3 pb-3 text-sm" data-testid="settlement-history">
           {s.events.map((e) => (
             <li key={e.id}>
-              {new Date(e.createdAt).toLocaleString()} · {specialRateEventText(e, isArabic) ?? SETTLEMENT_EVENT_LABEL[e.action] ?? e.action}
+              {new Date(e.createdAt).toLocaleString()} · {specialRateEventText(e, isArabic) ?? currencyPaidEventText(e, isArabic) ?? SETTLEMENT_EVENT_LABEL[e.action] ?? e.action}
               {e.reason ? ` · ${e.reason}` : ''}
             </li>
           ))}

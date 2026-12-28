@@ -191,7 +191,7 @@ export const liraIssueCases: LiraCase[] = [
     }),
   },
   {
-    name: 'B3 13: both currencies, the rate moves while the window is open: not issued; the SYP moves and the dollars do not; paying waits for B5',
+    name: 'B3 13: both currencies, the rate moves while the window is open: not issued; the SYP moves and the dollars do not',
     run: at('USD', 140, async (w) => {
       const { shop } = await createDemoSet(w.prisma, 'mixed');
       const draft = await build(w, shop.id);
@@ -203,8 +203,6 @@ export const liraIssueCases: LiraCase[] = [
       assert.equal(usd(fresh), usd(draft));
       const s = await issue(w, fresh);
       assert.deepEqual([s.status, lira(s).net, usd(s)], ['issued', lira(fresh).net, usd(draft)]);
-      await assert.rejects(pay(w, s.id), /both currencies.*not ready yet/);
-      assert.equal((await service(w).get(w.admin, s.id)).status, 'issued');
     }),
   },
   {

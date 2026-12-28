@@ -107,4 +107,7 @@ export class SettlementRateDto {
 
 export class SettleDto {
   @IsString() @MaxLength(200) paymentReference!: string;
+
+  /** D-175: which currency was paid. Needed while two of them are open. */
+  @IsOptional() @IsIn(['SYP', 'USD']) currency?: 'SYP' | 'USD';
 }

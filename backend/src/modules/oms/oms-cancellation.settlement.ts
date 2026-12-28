@@ -9,10 +9,11 @@
 import { Prisma } from '@prisma/client';
 
 import { InvalidStateException } from '../../common/errors/domain-exceptions';
+import { isLinePaid } from '../settlements/settlement-parts';
 
-export type SettlementHold = { number: string; status: 'draft' | 'issued' | 'settled' };
+export type SettlementHold = { number: string; status: 'draft' | 'issued' | 'settled'; paid: boolean };
 
-/** The settlement (Draft, Issued or Settled) that holds a live line of this order, if any; Settled first. */
+/** The settlement (Draft, Issued or Settled) that holds a live line of this order, if any; a paid one first (D-175). */
 export async function settlementHoldingOrder(
   tx: Prisma.TransactionClient,
   order: { id: string; outboundOrderId: string | null },
@@ -27,13 +28,13 @@ export async function settlementHoldingOrder(
         { codRecord: { omsOrderId: order.id } },
       ],
     },
-    select: { settlement: { select: { number: true, status: true } } },
+    select: { currency: true, settlement: { select: { number: true, status: true, sypPaidAt: true, usdPaidAt: true } } },
   });
   if (!lines.length) return null;
   const rank = { settled: 0, issued: 1, draft: 2 } as const;
   const sorted = lines
-    .map((l) => l.settlement as SettlementHold)
-    .sort((a, b) => rank[a.status] - rank[b.status]);
+    .map((l) => ({ number: l.settlement.number, status: l.settlement.status as SettlementHold['status'], paid: isLinePaid(l, l.settlement) }))
+    .sort((a, b) => Number(b.paid) - Number(a.paid) || rank[a.status] - rank[b.status]);
   return sorted[0];
 }
 
@@ -43,6 +44,12 @@ export function settlementCancelMessage(s: SettlementHold): string {
     return (
       `This order is on the settled settlement ${s.number}, so it cannot be cancelled. / ` +
       `هذا الطلب ضمن التسوية المسددة ${s.number} ولا يمكن إلغاؤه.`
+    );
+  }
+  if (s.paid) {
+    return (
+      `This order is already paid on settlement ${s.number}, so it cannot be cancelled. / ` +
+      `هذا الطلب مدفوع في التسوية ${s.number} ولا يمكن إلغاؤه.`
     );
   }
   return (

@@ -1,7 +1,7 @@
 import { Prisma, type Settlement, type SettlementLine } from '@prisma/client';
 
 import { lineAmounts } from './settlement-rules';
-import { settlementPartViews, settlementParts, settlementTotalsByCurrency } from './settlement-parts';
+import { isLinePaid, joinedReference, settlementPartViews, settlementParts, settlementTotalsByCurrency } from './settlement-parts';
 
 const D = (v: string | number) => new Prisma.Decimal(v);
 const line = (currency: string, cod: string | number, over: Partial<SettlementLine> = {}) =>
@@ -58,5 +58,28 @@ describe('D-171 one settlement, one total per currency', () => {
 
   it('a line of an unknown currency is refused, never counted as dollars', () => {
     expect(() => settlementTotalsByCurrency([line('SYP', 10)])).toThrow(/currency/i);
+  });
+});
+
+describe('D-175 each currency is paid on its own', () => {
+  const [lira, dollars] = [{ currency: 'SYP_NEW' }, { currency: 'USD' }];
+  const paidAt = new Date('2026-12-28T10:00:00Z');
+
+  it.each([
+    ['issued', {}, false, false],
+    ['issued', { sypPaidAt: paidAt }, true, false],
+    ['issued', { usdPaidAt: paidAt }, false, true],
+    ['settled', {}, true, true],
+    ['draft', {}, false, false],
+    ['cancelled', {}, false, false],
+  ] as const)('%s %j: lira paid %s, dollars paid %s', (status, over, liraPaid, dollarsPaid) => {
+    const s = settlement({ status, ...over });
+    expect([isLinePaid(lira, s), isLinePaid(dollars, s)]).toEqual([liraPaid, dollarsPaid]);
+  });
+
+  it('the reference of the closed settlement: one alone as it is, two with their currency', () => {
+    const paid = (currency: 'SYP_NEW' | 'USD', reference: string) => ({ currency, payment: { reference, paidAt } });
+    expect(joinedReference([paid('SYP_NEW', 'R-1')])).toBe('R-1');
+    expect(joinedReference([paid('SYP_NEW', 'R-1'), paid('USD', 'R-2')])).toBe('SYP: R-1 / USD: R-2');
   });
 });

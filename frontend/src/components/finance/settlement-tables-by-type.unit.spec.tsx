@@ -95,7 +95,7 @@ describe('settlement tables by type (owner 2026-12-07)', () => {
   it('the detail page no longer has the mixed lines table and passes the draft buttons to the tables', () => {
     const page = readFileSync(resolve(__dirname, '../../pages/finance/SettlementDetailPage.tsx'), 'utf8');
     expect(page).not.toContain('<DataTable');
-    expect(page).toContain('lineActions={write ? lineActions : undefined}');
+    expect(page).toContain('lineActions={write && !part?.payment ? lineActions : undefined}');
     expect(page).toContain('settlement-line-remove');
   });
 });

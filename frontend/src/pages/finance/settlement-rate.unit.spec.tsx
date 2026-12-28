@@ -254,15 +254,6 @@ describe('D-173 after issuing', () => {
     fireEvent.click(screen.getByTestId('settlement-settle'));
     expect(await screen.findByText('Apply source change')).toBeInTheDocument();
   });
-
-  it('both currencies: paying is not offered yet, with the reason', async () => {
-    const s = issuedAt140();
-    settlementsApi.get.mockResolvedValue({ ...s, parts: [...s.parts, { ...s.parts[0], currency: 'USD' }] });
-    mount();
-    fireEvent.change(await screen.findByTestId('settlement-payment-reference'), { target: { value: 'BANK-1' } });
-    expect(screen.getByTestId('settlement-settle')).toBeDisabled();
-    expect(screen.getByTestId('settlement-settle')).toHaveAttribute('title', 'Paying a settlement with both currencies is not ready yet.');
-  });
 });
 
 /** The example draft on the global rate, and at a special rate of 130. */

@@ -6,7 +6,7 @@ import { SettlementClientPdfService } from './settlement-client-pdf';
 import { SettlementsController } from './settlements.controller';
 import { SettlementsService } from './settlements.service';
 
-const settlements = { setRate: jest.fn() };
+const settlements = { setRate: jest.fn(), settle: jest.fn() };
 let app: INestApplication;
 let base = '';
 let role = 'super_admin';
@@ -66,4 +66,27 @@ describe('(B4) PUT /finance/settlements/:id/rate', () => {
       expect(settlements.setRate).not.toHaveBeenCalled();
     },
   );
+});
+
+describe('(B5) POST /finance/settlements/:id/settle', () => {
+  const pay = async (body: unknown, as = 'finance') => {
+    role = as;
+    const headers = { 'content-type': 'application/json' };
+    return (await fetch(`${base}/finance/settlements/${ID}/settle`, { method: 'POST', headers, body: JSON.stringify(body) })).status;
+  };
+  beforeEach(() => settlements.settle.mockReset().mockResolvedValue({}));
+
+  it('the currency may be SYP, USD or left out', async () => {
+    for (const body of [{ paymentReference: 'R-1' }, { paymentReference: 'R-1', currency: 'SYP' }, { paymentReference: 'R-2', currency: 'USD' }]) {
+      expect(await pay(body)).toBe(201);
+      expect(settlements.settle).toHaveBeenLastCalledWith(expect.anything(), ID, body);
+    }
+  });
+
+  it.each(['SYP_NEW', 'EUR', '', 1])('the currency %j is refused before anything is read', async (currency) => {
+    expect(await pay({ paymentReference: 'R-1', currency })).toBe(400);
+    expect(settlements.settle).not.toHaveBeenCalled();
+  });
+
+  it('somebody who only reads gets 403', async () => expect(await pay({ paymentReference: 'R-1' }, 'viewer')).toBe(403));
 });

@@ -33,7 +33,7 @@ import {
 } from '@ds5';
 import { useFilters } from '../../hooks/useFilters';
 import { useFiltersFromAddress } from '../../hooks/useFiltersFromAddress';
-import { adminOwesText, SETTLEMENT_STATUS_LABEL, SPECIAL_RATE_LABEL } from '../../lib/settlements';
+import { adminOwesText, currencyPaidLabel, halfPaid, SETTLEMENT_STATUS_LABEL, SPECIAL_RATE_LABEL } from '../../lib/settlements';
 import { moneyText } from '../../../../shared/lib/money-text';
 import { serverText } from '../../lib/ui-text';
 import { ClientFilterSelect } from '../../components/ClientFilterSelect';
@@ -175,6 +175,7 @@ export function SettlementsPage() {
       render: (s) => (
         <span className="ed-pills">
           <StatusPill tone={STATUS_TONE[s.status]}>{statusLabel(s.status)}</StatusPill>
+          {halfPaid(s) ? <StatusPill tone="info" icon="circle-check">{currencyPaidLabel(halfPaid(s)?.currency, isArabic)}</StatusPill> : null}
           {s.ownSypPerUsd ? <StatusPill tone="info" icon="badge-dollar">{t(SPECIAL_RATE_LABEL.en, SPECIAL_RATE_LABEL.ar)}</StatusPill> : null}
         </span>
       ),

@@ -9,6 +9,7 @@ import {
   resolveOpenMissingValue,
 } from '../../finance/missing-values/missing-values.service';
 import { OUTBOUND_LEFT_STATUSES } from '../../finance/eligibility/eligibility-rules';
+import { PAID_LINE } from '../../settlements/settlement-parts';
 import { buildRateSnapshotFromPlan } from '../billing-rate-snapshot.util';
 import {
   ORDER_TYPE_KIND,
@@ -131,7 +132,7 @@ export async function writePlanRules(
 /**
  * D-111: once the client's active plan has rules, every fee that was fixed without one (so at 0,
  * `missingRule` / `missingPlan`) is fixed now from the stored weight and units, with an audit row.
- * A snapshot that had a rule is never changed (D-004), nor is an order already on a Settled settlement.
+ * A snapshot that had a rule is never changed (D-004), nor is an order whose settlement line is already paid (D-175).
  */
 async function fixSnapshotsWithoutRule(
   tx: Tx,
@@ -154,7 +155,7 @@ async function fixSnapshotsWithoutRule(
   const settled = new Set(
     (
       await tx.settlementLine.findMany({
-        where: { companyId: plan.companyId, removedAt: null, sourceId: { in: snapshots.map((s) => s.orderId) }, settlement: { status: 'settled' } },
+        where: { companyId: plan.companyId, removedAt: null, sourceId: { in: snapshots.map((s) => s.orderId) }, ...PAID_LINE },
         select: { sourceId: true },
       })
     ).map((l) => l.sourceId),

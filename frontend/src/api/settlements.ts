@@ -296,8 +296,9 @@ export const SettlementsApi = {
   issue(id: string, seen?: { expectedNetSyp: string; expectedRate: string }) {
     return api.post<SettlementDetail>(`/finance/settlements/${id}/issue`, seen).then((r) => r.data);
   },
-  settle(id: string, paymentReference: string) {
-    return api.post<SettlementDetail>(`/finance/settlements/${id}/settle`, { paymentReference }).then((r) => r.data);
+  /** D-175: `currency` when the settlement has two of them; each is paid on its own. */
+  settle(id: string, paymentReference: string, currency?: 'SYP' | 'USD') {
+    return api.post<SettlementDetail>(`/finance/settlements/${id}/settle`, { paymentReference, currency }).then((r) => r.data);
   },
   cancel(id: string, reason: string) {
     return api.post<SettlementDetail>(`/finance/settlements/${id}/cancel`, { reason }).then((r) => r.data);

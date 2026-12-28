@@ -1,6 +1,6 @@
 import { moneyText } from '../../../shared/lib/money-text';
 import { omsCommercialStatusLabel } from './oms-commercial-status';
-import type { SettlementEvent, SettlementStatus, WhoOwes } from '../api/settlements';
+import type { SettlementEvent, SettlementPart, SettlementStatus, WhoOwes } from '../api/settlements';
 import { rateText } from './exchange-rate';
 
 /** FIN-0098: what an admin may do on a settlement in each status. */
@@ -45,6 +45,42 @@ export function signedAmountProblem(amount: string, isArabic: boolean): string |
   if (!/^-?\d+(\.\d{1,2})?$/.test(t)) return isArabic ? 'أدخل مبلغاً مثل 12.50 أو ‎-12.50.' : 'Enter an amount like 12.50 or -12.50.';
   if (Number(t) === 0) return isArabic ? 'لا يمكن أن يكون المبلغ 0.' : 'The amount cannot be 0.';
   return null;
+}
+
+type PartPayment = Pick<SettlementPart, 'currency' | 'payment'>;
+
+/** D-175: the currency that is paid while the other one is open; null in every other case. */
+export function halfPaid(s: { status: SettlementStatus; parts?: PartPayment[] }): PartPayment | null {
+  if (s.status !== 'issued') return null;
+  return s.parts?.find((p) => p.payment) ?? null;
+}
+
+/** "SYP paid", "Dollars paid". */
+export function currencyPaidLabel(currency: string | undefined, isArabic: boolean): string {
+  if (currency === 'USD') return isArabic ? 'الدولار مدفوع' : 'Dollars paid';
+  return isArabic ? 'الليرة السورية مدفوعة' : 'SYP paid';
+}
+
+/** The status in words: "Issued", or "Issued. SYP paid, dollars open". */
+export function settlementStatusText(s: { status: SettlementStatus; parts?: PartPayment[] }, isArabic: boolean): string {
+  const status = SETTLEMENT_STATUS_LABEL[s.status][isArabic ? 'ar' : 'en'];
+  const paid = halfPaid(s);
+  if (!paid) return status;
+  const open = paid.currency === 'USD' ? (isArabic ? 'والليرة السورية مفتوحة' : ', SYP open') : isArabic ? 'والدولار مفتوح' : ', dollars open';
+  return `${status}. ${currencyPaidLabel(paid.currency, isArabic)}${isArabic ? ' ' : ''}${open}`;
+}
+
+/** The payment reference; of a half paid settlement "SYP: R-1". */
+export function settlementPaymentText(s: { status: SettlementStatus; paymentReference: string | null; parts?: PartPayment[] }): string | null {
+  const paid = halfPaid(s);
+  return s.paymentReference ?? (paid?.payment ? `${paid.currency === 'USD' ? 'USD' : 'SYP'}: ${paid.payment.reference}` : null);
+}
+
+/** D-175: "SYP paid: R-1 · Rana". Null for every other entry. */
+export function currencyPaidEventText(e: SettlementEvent, isArabic: boolean): string | null {
+  if (e.action !== 'currency_paid') return null;
+  const { currency, paymentReference } = (e.details ?? {}) as { currency?: string; paymentReference?: string };
+  return `${currencyPaidLabel(currency, isArabic)}${paymentReference ? `: ${paymentReference}` : ''}${e.actorName ? ` · ${e.actorName}` : ''}`;
 }
 
 /** D-174: the mark of a settlement that does not follow the global exchange rate. */

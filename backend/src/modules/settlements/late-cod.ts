@@ -13,6 +13,7 @@
 import { Prisma } from '@prisma/client';
 
 import type { EligibleItem } from './eligibility-source';
+import { PAID_LINE } from './settlement-parts';
 
 type Db = Pick<Prisma.TransactionClient, 'settlementLine' | 'orderEditCorrection'>;
 
@@ -41,7 +42,7 @@ export async function withLateCod(db: Db, companyId: string, items: EligibleItem
   const ids = items.filter((i) => i.sourceType === 'oms_order' && i.codRecordId).map((i) => i.sourceId);
   if (!ids.length) return items;
   const lines = await db.settlementLine.findMany({
-    where: { companyId, sourceType: 'oms_order', sourceId: { in: ids }, removedAt: null, settlement: { status: 'settled' } },
+    where: { companyId, sourceType: 'oms_order', sourceId: { in: ids }, removedAt: null, ...PAID_LINE },
     select: {
       id: true,
       sourceId: true,
