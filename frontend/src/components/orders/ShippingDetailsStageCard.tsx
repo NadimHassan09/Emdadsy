@@ -7,7 +7,7 @@ import { Alert, Button } from '@ds5';
 import { ConfirmModal } from '../ConfirmModal';
 import { CarrierShippingDetailsForm } from '../shipping/CarrierShippingDetailsForm';
 import { stripPackedErrorBlock } from '../../lib/safe-error-text';
-import { parsePackedShipmentError } from '../shipping/ShipmentErrorActions';
+import { parsePackedShipmentError, parseShipmentError, shipmentErrorText } from '../shipping/ShipmentErrorActions';
 import {
   buildCarrierShippingFormFromOrder,
   carrierFormToSavePayload,
@@ -47,7 +47,7 @@ export function ShippingDetailsStageCard({
   const qc = useQueryClient();
   const carrierMethod = order.shippingMethod === 'carrier';
   const latestShipment = order.carrierShipments?.[0] ?? null;
-  const sendError = parsePackedShipmentError(latestShipment?.lastErrorSafe);
+  const sendError = shipmentErrorText(parsePackedShipmentError(latestShipment?.lastErrorSafe));
   const shipmentCreated = latestShipment?.status === 'created';
   const detailsLocked = shipmentCreated;
 
@@ -114,7 +114,7 @@ export function ShippingDetailsStageCard({
       setEditing(false);
       invalidate();
     },
-    onError: (err: Error) => toast.error(err.message),
+    onError: (err: Error) => toast.error(shipmentErrorText(parseShipmentError(err, err.message)).problem),
   });
 
   const completeMut = useMutation({
@@ -238,9 +238,9 @@ export function ShippingDetailsStageCard({
             </Alert>
           ) : carrierMethod && latestShipment?.status === 'failed' ? (
             <Alert tone="danger" title={tr('Carrier send failed', 'فشل الإرسال إلى الناقل')}>
-              {sendError?.message || tr('Submission failed. Fix details and Send again.', 'فشل الإرسال. صحّح التفاصيل وأرسل مجددًا.')}
-              {sendError?.requiredAction ? (
-                <div className="ed-help">{sendError.requiredAction}</div>
+              {sendError.problem || tr('Submission failed. Fix details and Send again.', 'فشل الإرسال. صحّح التفاصيل وأرسل مجددًا.')}
+              {sendError.action ? (
+                <div className="ed-help">{sendError.action}</div>
               ) : null}
             </Alert>
           ) : null}
