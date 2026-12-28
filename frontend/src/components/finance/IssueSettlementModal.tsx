@@ -49,7 +49,7 @@ export function IssueSettlementModal({
         {changed && <Alert variant="warning">{changed}</Alert>}
         <div>
           {t(`Exchange rate: ${rateText(rate.newSypPerUsd)} SYP for one dollar`, `سعر الصرف: ${rateText(rate.newSypPerUsd)} ل.س لكل دولار`)}{' '}
-          {rate.from === 'settlement' && <StatusPill tone="info">{t(SPECIAL_RATE_LABEL.en, SPECIAL_RATE_LABEL.ar)}</StatusPill>}
+          {rate.from === 'settlement' && <StatusPill tone="info" icon="badge-dollar">{t(SPECIAL_RATE_LABEL.en, SPECIAL_RATE_LABEL.ar)}</StatusPill>}
         </div>
         <div className="font-medium">
           {parts.map((p) => (

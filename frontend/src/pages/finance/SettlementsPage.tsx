@@ -175,7 +175,7 @@ export function SettlementsPage() {
       render: (s) => (
         <span className="ed-pills">
           <StatusPill tone={STATUS_TONE[s.status]}>{statusLabel(s.status)}</StatusPill>
-          {s.ownSypPerUsd ? <StatusPill tone="info">{t(SPECIAL_RATE_LABEL.en, SPECIAL_RATE_LABEL.ar)}</StatusPill> : null}
+          {s.ownSypPerUsd ? <StatusPill tone="info" icon="badge-dollar">{t(SPECIAL_RATE_LABEL.en, SPECIAL_RATE_LABEL.ar)}</StatusPill> : null}
         </span>
       ),
     },

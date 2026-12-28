@@ -46,7 +46,7 @@ export function SettlementRateNote({ rate, open, counted, isArabic }: { rate: Se
       {rate.fixedAt
         ? t(`Exchange rate: ${at}, fixed when this settlement was issued`, `سعر الصرف: ${at}، ثُبّت عند إصدار هذه التسوية`)
         : t(`Exchange rate: ${at}`, `سعر الصرف: ${at}`)}{' '}
-      {rate.from === 'settlement' && <StatusPill tone="info">{t(SPECIAL_RATE_LABEL.en, SPECIAL_RATE_LABEL.ar)}</StatusPill>}
+      {rate.from === 'settlement' && <StatusPill tone="info" icon="badge-dollar">{t(SPECIAL_RATE_LABEL.en, SPECIAL_RATE_LABEL.ar)}</StatusPill>}
     </div>
   );
 }
