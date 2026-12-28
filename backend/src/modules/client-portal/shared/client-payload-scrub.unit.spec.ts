@@ -32,6 +32,12 @@ describe('scrubInternalKeys', () => {
       { eventType: 'shipping_fee.adjusted', payload: { newShippingFee: '8' } },
     ]);
   });
+  it('D-160 a client gets the estimated fee, never the rate it was made with', () => {
+    const out = scrubInternalKeys({
+      data: [{ orderNumber: 'X', shippingFeeEstimate: '350', feeEstimateRate: '138.5', omsOrder: { feeEstimateRate: '138.5' } }],
+    });
+    expect(out).toEqual({ data: [{ orderNumber: 'X', shippingFeeEstimate: '350', omsOrder: {} }] });
+  });
   it('keeps Dates and null', () => {
     const d = new Date();
     expect(scrubInternalKeys({ d, n: null }).d).toBe(d);

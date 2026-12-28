@@ -1,8 +1,8 @@
 /**
  * The three currencies EMDAD distinguishes (mirrors backend common/money/currency.ts):
  * USD, SYP = the OLD Syrian pound (the code stored on existing data), SYP_NEW = the NEW Syrian pound.
- * 1 new pound = 100 old pounds. A carrier receives the currency it uses; here we only show the same
- * value in all three.
+ * 1 new pound = 100 old pounds. A carrier receives the currency it uses.
+ * D-160: people see one Syrian lira, written SYP / ل.س. The two codes stay apart in the data only.
  */
 export type Currency = 'USD' | 'SYP' | 'SYP_NEW';
 
@@ -26,8 +26,8 @@ export function currencyFamily(value: string | null | undefined): 'USD' | 'SYP' 
 
 export const CURRENCY_LABEL: Record<Currency, { en: string; ar: string; short: { en: string; ar: string } }> = {
   USD: { en: 'US dollar', ar: 'دولار أمريكي', short: { en: 'USD', ar: '$' } },
-  SYP: { en: 'old Syrian pound', ar: 'ليرة سورية قديمة', short: { en: 'old SYP', ar: 'ل.س قديمة' } },
-  SYP_NEW: { en: 'new Syrian pound', ar: 'ليرة سورية جديدة', short: { en: 'new SYP', ar: 'ل.س جديدة' } },
+  SYP: { en: 'old Syrian pound', ar: 'ليرة سورية قديمة', short: { en: 'SYP', ar: 'ل.س' } },
+  SYP_NEW: { en: 'new Syrian pound', ar: 'ليرة سورية جديدة', short: { en: 'SYP', ar: 'ل.س' } },
 };
 
 function unitsPerUsd(currency: Currency, usdToOldSypRate: number): number {
@@ -67,7 +67,7 @@ export function allCurrencyValues(
   };
 }
 
-/** "$2.50", "300 ل.س جديدة" or "30,000 ل.س قديمة" (English: "300 new SYP"). */
+/** "$2.50" or "300 ل.س" (English: "300 SYP"). */
 export function formatMoney(amount: number, currency: string | null | undefined, isArabic = false): string {
   const c = normalizeCurrency(currency);
   if (c === 'USD') {
@@ -78,17 +78,14 @@ export function formatMoney(amount: number, currency: string | null | undefined,
   return `${n} ${label}`;
 }
 
-/** Same value in the other two currencies, for a secondary line: "≈ $2.31 · 30,000 old SYP". */
+/** Same value in the other currency, for a secondary line: lira in dollars ("≈ $2.31"), dollars in lira. */
 export function formatEquivalents(
   amount: number,
   currency: string | null | undefined,
   usdToOldSypRate: number | null | undefined,
   isArabic = false,
 ): string | null {
-  const own = normalizeCurrency(currency);
-  const values = allCurrencyValues(amount, currency, usdToOldSypRate);
-  const parts = (['USD', 'SYP_NEW', 'SYP'] as Currency[])
-    .filter((c) => c !== own && values[c] != null)
-    .map((c) => formatMoney(values[c] as number, c, isArabic));
-  return parts.length > 0 ? `≈ ${parts.join(' · ')}` : null;
+  const other: Currency = isSyrianPound(currency) ? 'USD' : 'SYP_NEW';
+  const value = convertMoney(amount, currency, other, usdToOldSypRate);
+  return value === null ? null : `≈ ${formatMoney(value, other, isArabic)}`;
 }

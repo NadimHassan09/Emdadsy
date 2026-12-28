@@ -24,10 +24,14 @@ describe('money', () => {
     expect(v.USD).toBeCloseTo(2.3077, 3);
   });
 
+  // D-160: there is one Syrian lira for people, and its name is SYP. Nothing shows the old pound any more.
   it('labels the unit of every pound amount', () => {
-    expect(formatMoney(300, 'SYP_NEW')).toBe('300 new SYP');
-    expect(formatMoney(30000, 'SYP')).toBe('30,000 old SYP');
+    expect(formatMoney(300, 'SYP_NEW')).toBe('300 SYP');
+    expect(formatMoney(30000, 'SYP')).toBe('30,000 SYP');
     expect(formatMoney(2.5, 'USD')).toBe('$2.50');
-    expect(formatEquivalents(300, 'SYP_NEW', RATE)).toBe('≈ $2.31 · 30,000 old SYP');
+    expect(formatEquivalents(300, 'SYP_NEW', RATE)).toBe('≈ $2.31');
+    expect(formatEquivalents(20, 'USD', RATE)).toBe('≈ 2,600 SYP');
+    // An amount stored with the old code never shows a second SYP number beside it.
+    expect(formatEquivalents(30000, 'SYP', RATE)).toBe('≈ $2.31');
   });
 });

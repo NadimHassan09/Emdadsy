@@ -20,7 +20,7 @@ import {
 } from '../../lib/carrier-costs-view';
 import { useDebouncedValue } from '../../../../shared/design-system-next/lib/use-debounced-value';
 
-/** A carrier fee as the carrier charged it: "3.80 USD", "425.00 new SYP". */
+/** A carrier fee as the carrier charged it: "3.80 USD", "425.00 SYP". */
 const feeText = (amount: string, currency: string | null | undefined) =>
   carrierFeeCell(null, { amount, currency: currency ?? null }, isArabicUi()).text;
 
