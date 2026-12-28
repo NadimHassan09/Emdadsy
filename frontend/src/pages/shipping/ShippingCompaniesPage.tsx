@@ -55,7 +55,7 @@ export function ShippingCompaniesPage() {
         ) : null}
       </div>
 
-      {open === 'carriers' ? <CarrierApisPanel canMutate /> : null}
+      {open === 'carriers' ? <CarrierApisPanel canMutate canAllowLira={isSuperAdmin} /> : null}
       {open === 'pickup' ? <PickupAddressPanel canEdit={isSuperAdmin} /> : null}
       {open === 'rate' ? <ExchangeRatePanel canEdit={isSuperAdmin} /> : null}
     </div>

@@ -1,16 +1,16 @@
-import { carrierSypUnit, rateForCarrierUnit, sypUnitOfRate } from './carrier-currency';
+import { carrierPriceCurrency, carrierSypUnit, rateForCarrierUnit, sypUnitOfRate } from './carrier-currency';
 import { resolveCollectionForService } from './provider-cod';
 import { comparableValueUsd, toComparableUsd, type FxRateSnapshot } from './currency-conversion';
 
 const snapshot: FxRateSnapshot = { usdToSypRate: 13000, source: 'test', timestamp: '2026-11-03T00:00:00Z' };
 
 describe('carrier SYP unit', () => {
-  it('knows Babel as new pound and leaves unconfirmed carriers alone', () => {
-    expect(carrierSypUnit('BABEL_EXPRESS')).toBe('new');
-    expect(carrierSypUnit('babel_express')).toBe('new');
-    expect(carrierSypUnit('SENA_EXPRESS')).toBe('new');
-    expect(carrierSypUnit('SILA_SY')).toBeNull();
-    expect(carrierSypUnit(null)).toBeNull();
+  // D-160, rule C2 (2026-12-27): SYP is the new lira for every carrier. Before, only Babel and Sena were known.
+  it.each(['BABEL_EXPRESS', 'babel_express', 'SILA_SY', 'FATIH_CARGO', 'DELIVERY_JOUD', null])('reads the pounds of %s as new lira', (code) => {
+    expect(carrierSypUnit(code)).toBe('new');
+    expect(carrierPriceCurrency(code, ' syp ')).toBe('SYP_NEW');
+    expect(carrierPriceCurrency(code, 'SYP_NEW')).toBe('SYP_NEW');
+    expect(carrierPriceCurrency(code, 'usd')).toBe('USD');
   });
 
   it('reads the unit of a rate from its size and refuses the ambiguous middle', () => {
@@ -30,7 +30,8 @@ describe('carrier SYP unit', () => {
 
   it('prices Babel 300 new SYP near 2.3 USD instead of 0.023', () => {
     expect(toComparableUsd(300, 'SYP', snapshot, 'new')).toBeCloseTo(2.307, 2);
-    expect(toComparableUsd(300, 'SYP', snapshot)).toBeCloseTo(0.023, 3);
+    // D-160: also when nobody says the unit.
+    expect(toComparableUsd(300, 'SYP', snapshot)).toBeCloseTo(2.307, 2);
     expect(
       comparableValueUsd({ price: 300, currency: 'SYP', providerCode: 'BABEL_EXPRESS' }, snapshot),
     ).toBeCloseTo(2.307, 2);

@@ -35,6 +35,12 @@ export type ConstraintInput = {
   collectionMode?: 'all' | 'explicit' | null;
 };
 
+/** The label of a courier that is documented to collect dollars only, by any of its names; else null. */
+export function dollarsOnlyCourier(name: string | null | undefined): string | null {
+  const rule = CARRIER_CONSTRAINTS.find((c) => c.codCurrencies && !c.codCurrencies.includes('SYP') && c.match.test(name ?? ''));
+  return rule?.label ?? null;
+}
+
 /** Returns a user-facing reason when the shipment breaks a documented limit, else null. */
 export function carrierConstraintViolation(input: ConstraintInput): string | null {
   const name = `${input.serviceName ?? ''} ${input.carrierName ?? ''}`;

@@ -18,6 +18,16 @@ export class ReviewCarrierEventDto {
   note?: string;
 }
 
+/** D-168: may this carrier collect a lira COD? The value and the reason are checked in the service. */
+export class SetProviderLiraCodDto {
+  @IsBoolean()
+  allowed!: boolean;
+
+  @IsString()
+  @MaxLength(500)
+  reason!: string;
+}
+
 /** M1-01b (FIN-0220): switch one carrier's webhook updates on or off. The reason length is checked in the service. */
 export class SetProviderWebhooksDto {
   @IsBoolean()

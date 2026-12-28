@@ -1,3 +1,4 @@
+import { wireCurrencyCode } from '../../../../common/money/currency';
 import { BadRequestException, Injectable, Logger } from '@nestjs/common';
 import type {
   NormalizedTrackingEvent,
@@ -202,7 +203,7 @@ export class FatihCargoAdapter implements ShippingProvider {
 
     const codAmount =
       input.codAmount && Number.isFinite(Number(input.codAmount)) ? Number(input.codAmount) : 0;
-    const currency = (input.currency || 'USD').trim().toUpperCase() || 'USD';
+    const currency = wireCurrencyCode(input.currency, 'USD').toUpperCase();
 
     const body: Record<string, unknown> = {
       recipient: {

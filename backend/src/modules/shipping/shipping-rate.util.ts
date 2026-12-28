@@ -2,6 +2,7 @@ import {
   comparableValueUsd,
   effectiveComparableCost,
   getFxRateSnapshot,
+  rankingValues,
   type FxRateSnapshot,
 } from './currency-conversion';
 import { carrierSypUnit, type SypUnit } from './carrier-currency';
@@ -97,10 +98,10 @@ export function annotateRateQuotes(
     };
   });
 
-  const priced = enriched.filter((q) => q.available && Number.isFinite(q.comparableValueUsd));
-  const minNormPrice = priced.length
-    ? Math.min(...priced.map((q) => q.comparableValueUsd as number))
-    : null;
+  const priced = enriched.filter((q) => q.available && Number.isFinite(q.price));
+  const values = rankingValues(priced.map((q) => ({ amount: q.effectiveCostAmount, currency: q.effectiveCostCurrency })), snapshot);
+  const rank = new Map(priced.map((q, i) => [q, values?.[i] ?? NaN]));
+  const minNormPrice = values?.length ? Math.min(...values) : null;
   const withEta = enriched.filter(
     (q) =>
       q.available &&
@@ -115,20 +116,15 @@ export function annotateRateQuotes(
     const isCheapest =
       minNormPrice != null &&
       q.available &&
-      Math.abs((q.comparableValueUsd as number) - minNormPrice) < 1e-6;
+      Math.abs((rank.get(q) ?? NaN) - minNormPrice) < 1e-6;
     const isFastest =
       minEta != null && q.available && q.estimatedDeliveryMax === minEta;
     return {
-      ...q,
-      isCheapest,
-      isFastest,
-      isRecommended: isCheapest,
+      quote: { ...q, isCheapest, isFastest, isRecommended: isCheapest },
+      // Not offered, no price, or no rate to compare with: after the ranked ones, in the order they came.
+      place: Number.isFinite(rank.get(q)) ? (rank.get(q) as number) : Infinity,
     };
   });
 
-  return [...annotated].sort((a, b) => {
-    const pA = Number.isFinite(a.comparableValueUsd) ? (a.comparableValueUsd as number) : 999999;
-    const pB = Number.isFinite(b.comparableValueUsd) ? (b.comparableValueUsd as number) : 999999;
-    return pA - pB;
-  });
+  return annotated.sort((a, b) => (a.place === b.place ? 0 : a.place - b.place)).map((r) => r.quote);
 }

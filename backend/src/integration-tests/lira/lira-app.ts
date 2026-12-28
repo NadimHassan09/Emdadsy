@@ -1,12 +1,14 @@
 /** One running app and one shop for the lira cases that go through the real services. */
 import 'reflect-metadata';
-import { randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 
 import type { INestApplicationContext } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { UserRole, UserStatus, type PrismaClient } from '@prisma/client';
 
 process.env.BACKUP_ENABLED = 'false';
+// Only encrypts the made-up carrier logins of these cases.
+process.env.CREDENTIALS_ENCRYPTION_KEY ??= randomBytes(32).toString('base64');
 process.env.ALLOCATE_ON_ORDER_CREATE = 'true';
 process.env.FINANCE_SETTLEMENTS_ENABLED = 'true';
 

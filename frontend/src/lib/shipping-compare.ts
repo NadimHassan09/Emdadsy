@@ -11,22 +11,12 @@ export type FxRateSnapshot = {
   timestamp: string;
 };
 
-export const FX_FALLBACK_USD_TO_SYP = 14500;
-
-/**
- * Syrian-pound unit a carrier itself uses (mirrors backend carrier-currency.ts). The carrier
- * is the source of truth; a carrier that is not listed keeps the platform unit.
- */
+/** D-160, rule C2: "SYP" from any carrier is the new lira (mirrors backend carrier-currency.ts). */
 export type SypUnit = 'new' | 'old';
 export { OLD_SYP_PER_NEW_SYP };
-const CARRIER_SYP_UNITS: Record<string, SypUnit> = {
-  BABEL_EXPRESS: 'new',
-  SENA_EXPRESS: 'new', // owner decision 3 Nov 2026, not yet confirmed by Sena
-};
 
-export function carrierSypUnit(providerCode?: string | null): SypUnit | null {
-  const key = providerCode?.trim().toUpperCase();
-  return key ? CARRIER_SYP_UNITS[key] ?? null : null;
+export function carrierSypUnit(_providerCode?: string | null): SypUnit {
+  return 'new';
 }
 
 function sypUnitOfRate(rate: number): SypUnit | null {
@@ -50,7 +40,7 @@ export function setManagedFxSnapshot(snapshot: FxRateSnapshot | null): void {
   managedFxSnapshot = snapshot;
 }
 
-/** Prefer the managed rate, then Vite env; fall back to known default with explicit source. */
+/** The managed rate, else the build's own, else none (0): then dollars and lira are not compared (D-168). */
 export function getClientFxSnapshot(): FxRateSnapshot {
   if (managedFxSnapshot) return managedFxSnapshot;
   const raw = (import.meta as { env?: Record<string, string> }).env?.VITE_USD_TO_SYP_RATE;
@@ -65,12 +55,13 @@ export function getClientFxSnapshot(): FxRateSnapshot {
     }
   }
   return {
-    usdToSypRate: FX_FALLBACK_USD_TO_SYP,
-    source: 'fallback:DEFAULT_USD_TO_SYP_RATE',
+    usdToSypRate: 0,
+    source: 'none',
     timestamp: new Date().toISOString(),
   };
 }
 
+/** Dollars of a price. Lira needs the rate: NaN without one, never a built-in rate. */
 export function toComparableUsd(
   amount: number,
   currency: string | undefined,
@@ -78,13 +69,23 @@ export function toComparableUsd(
   sypUnit?: SypUnit | null,
 ): number {
   if (!Number.isFinite(amount)) return Infinity;
-  const curr = normalizeCurrency(currency);
-  const platformRate = snapshot.usdToSypRate > 0 ? snapshot.usdToSypRate : FX_FALLBACK_USD_TO_SYP;
-  // The new pound is named explicitly: 1 new = 100 old, whatever carrier it came from.
-  if (curr === 'SYP_NEW') return amount / (platformRate / OLD_SYP_PER_NEW_SYP);
-  if (curr === 'SYP') return amount / rateForCarrierUnit(platformRate, sypUnit);
-  return amount;
+  if (normalizeCurrency(currency) === 'USD') return amount;
+  return snapshot.usdToSypRate > 0 ? amount / rateForCarrierUnit(snapshot.usdToSypRate, sypUnit ?? 'new') : NaN;
 }
+
+/** Dollars and lira side by side with no rate between them: such a list is shown in the order it came, unranked. */
+export function cannotCompare(
+  quotes: ReadonlyArray<{ price: number; currency: string; available?: boolean }>,
+  snapshot: FxRateSnapshot = getClientFxSnapshot(),
+): boolean {
+  if (snapshot.usdToSypRate > 0) return false;
+  return new Set(quotes.filter((q) => q.available !== false && q.price > 0).map((q) => currencyFamily(q.currency))).size > 1;
+}
+
+export const CANNOT_COMPARE = {
+  en: 'Prices are in dollars and in lira, and no exchange rate is set, so they are not compared. Set the rate on Carriers, Exchange rate.',
+  ar: 'الأسعار بالدولار وبالليرة ولا يوجد سعر صرف، لذلك لا تتم المقارنة بينها. أدخل السعر في صفحة الناقلين، سعر الصرف.',
+} as const;
 
 export function effectiveComparableCost(input: {
   price: number;
@@ -259,36 +260,38 @@ export function annotateQuotesForUi<
 > {
   const enriched = quotes.map((q) => {
     const cost = effectiveComparableCost(q);
-    const comparable = comparableValueUsd(q, snapshot);
     return {
       ...q,
-      comparableValueUsd: comparable,
+      comparableValueUsd: comparableValueUsd(q, snapshot),
       effectiveCostAmount: cost.amount,
       effectiveCostCurrency: cost.currency,
     };
   });
+  const unranked = cannotCompare(
+    enriched.map((q) => ({ price: q.effectiveCostAmount, currency: q.effectiveCostCurrency, available: q.available })),
+    snapshot,
+  );
+  // Without a rate, prices in one currency are still ranked by their own amounts.
+  const rankOf = (q: (typeof enriched)[number]) => (snapshot.usdToSypRate > 0 ? q.comparableValueUsd : q.effectiveCostAmount);
   // A zero price means the carrier returned no real price (e.g. sandbox), not free shipping:
   // it must never win "cheapest" nor be recommended.
-  const hasRealPrice = (q: { comparableValueUsd: number }) =>
-    Number.isFinite(q.comparableValueUsd) && q.comparableValueUsd > 0;
+  const hasRealPrice = (q: (typeof enriched)[number]) => Number.isFinite(rankOf(q)) && rankOf(q) > 0;
   const available = enriched.filter((q) => (q.available !== false) && hasRealPrice(q));
-  const min = available.length
-    ? Math.min(...available.map((q) => q.comparableValueUsd))
-    : null;
+  const min = available.length && !unranked ? Math.min(...available.map(rankOf)) : null;
   return enriched
     .map((q) => {
       const isCheapest =
         min != null &&
         (q.available !== false) &&
         hasRealPrice(q) &&
-        Math.abs(q.comparableValueUsd - min) < 1e-6;
+        Math.abs(rankOf(q) - min) < 1e-6;
       return { ...q, isCheapest, isRecommended: isCheapest };
     })
     .sort((a, b) => {
       const aReal = hasRealPrice(a);
       const bReal = hasRealPrice(b);
       if (aReal !== bReal) return aReal ? -1 : 1;
-      return a.comparableValueUsd - b.comparableValueUsd;
+      return unranked ? 0 : rankOf(a) - rankOf(b);
     });
 }
 

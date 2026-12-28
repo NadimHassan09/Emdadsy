@@ -1,5 +1,4 @@
 import { currencyFamily, normalizeCurrency } from '../../common/money/currency';
-import { carrierSypUnit } from './carrier-currency';
 import { convertCodCollection, normalizeMoneyCurrency, type CodCollection } from './cod-collection';
 import { BABEL_EXPRESS_CODE, SILA_SY_CODE } from './shipping.constants';
 
@@ -125,20 +124,17 @@ export function resolveCollectionForService(input: {
     };
   }
 
-  const orderCurrency = normalizeMoneyCurrency(input.orderCurrency);
+  // D-160: "SYP" is the new lira, for the order and for what every carrier collects.
+  const lira = (code: string | null | undefined) => (currencyFamily(code) === 'SYP' ? 'SYP_NEW' : normalizeMoneyCurrency(code));
+  const orderCurrency = lira(input.orderCurrency);
   const requested = input.requestedCurrency
-    ? normalizeMoneyCurrency(input.requestedCurrency)
+    ? lira(input.requestedCurrency)
     : orderCurrency;
   // All keeps the order currency. Explicit uses the currency the user selected.
   // Fee currency is not an input and does not choose the target.
   // Owner 2026-12-12: no carrier is forced to Syrian pounds any more. Sena was (2026-12-09), but its
   // merchant account currency is USD and it refused the converted SYP COD, so it gets the USD COD.
-  const target: CollectionCurrency = input.mode === 'explicit' ? requested : orderCurrency;
-
-  // A carrier collects pounds in its own unit: USD stays USD; pounds become that carrier's pound.
-  const unit = carrierSypUnit(input.providerCode);
-  const collectionCurrency =
-    currencyFamily(target) === 'SYP' && unit ? (unit === 'new' ? 'SYP_NEW' : 'SYP') : target;
+  const collectionCurrency: CollectionCurrency = input.mode === 'explicit' ? requested : orderCurrency;
   const converted = convertCodCollection({
     orderAmount,
     orderCurrency,

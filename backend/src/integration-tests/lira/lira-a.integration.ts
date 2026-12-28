@@ -1,5 +1,6 @@
 /** D-160. Member A adds cases here. */
 import { lira0Cases } from './lira-0.cases';
+import { liraCarrierCases, liraCarrierPriceCases, liraShippingFormCases } from './lira-a-carrier.cases';
 import { liraCreateCases } from './lira-a-create.cases';
 import { liraEditCases } from './lira-a-edit.cases';
 import { liraCodCases } from './lira-a-cod.cases';
@@ -12,4 +13,4 @@ import { liraSwitchCases } from './lira-a-switch.cases';
 import { closeLiraApp } from './lira-app';
 import { runLiraSuite } from './lira-harness';
 
-void runLiraSuite('lira-a', [...lira0Cases, ...liraRateCases, ...liraRateApiCases, ...liraSwitchCases, ...liraCreateCases, ...liraEditCases, ...liraFeeCases, ...liraCodCases, ...liraImportCases, ...liraApiCases], closeLiraApp);
+void runLiraSuite('lira-a', [...lira0Cases, ...liraRateCases, ...liraRateApiCases, ...liraSwitchCases, ...liraCreateCases, ...liraEditCases, ...liraFeeCases, ...liraCodCases, ...liraImportCases, ...liraApiCases, ...liraCarrierCases, ...liraShippingFormCases, ...liraCarrierPriceCases], closeLiraApp);

@@ -36,6 +36,7 @@ import { PackingSummaryPanel, ShippingCartonEditor } from './ShippingCartonEdito
 import { ShippingCarrierCards } from './ShippingCarrierCards';
 import { ResolvedDeliveryLocationPreview } from './ResolvedDeliveryLocationPreview';
 import { tr } from '../../lib/ui-text';
+import { moneyText } from '../../../../shared/lib/money-text';
 
 type Props = {
   value: CarrierShippingFormValue;
@@ -383,7 +384,7 @@ export function CarrierShippingDetailsForm({
 
   const selectedAvailable = Boolean(
     value.shippingProviderCode &&
-      quotes.some((q) => q.carrierId === value.shippingProviderCode) &&
+      quotes.some((q) => q.carrierId === value.shippingProviderCode && q.available !== false) &&
       hubReady &&
       !hubQuoteStale &&
       !ratesQuery.isError,
@@ -661,7 +662,20 @@ export function CarrierShippingDetailsForm({
           <p className="text-sm text-text-muted">{tr('Envelope shipments use a single 1 kg part; package breakdown is not required.', 'شحنات المغلف تستخدم جزءًا واحدًا بوزن 1 كغ؛ لا يلزم تفصيل الطرود.')}</p>
         )}
 
-        <div>
+        {value.codFixed ? (
+          <div data-testid="cod-to-collect">
+            <div className="text-xs font-medium text-text-muted">{tr('COD to collect', 'مبلغ التحصيل')}</div>
+            <div className="mt-1 text-sm font-semibold tabular-nums text-text-strong">
+              {codAmount ? <bdi>{moneyText(codAmount, value.currency, isArabic ? 'ar' : 'en')}</bdi> : tr('Nothing to collect', 'لا يوجد مبلغ للتحصيل')}
+            </div>
+            {codAmount ? (
+              <p className="mt-0.5 text-[11px] text-text-faint">
+                {tr('Sent to the carrier exactly as it is.', 'يُرسل إلى الناقل كما هو.')}
+              </p>
+            ) : null}
+          </div>
+        ) : (
+        <div data-testid="cod-currency-choice">
           <div className="mb-1.5 text-xs font-medium text-text-muted">
             COD currency / عملة التحصيل
           </div>
@@ -671,7 +685,7 @@ export function CarrierShippingDetailsForm({
             onChange={(collectionCurrency) => onChange(patch(value, { collectionCurrency }))}
             options={[
               { value: 'USD', label: 'USD' },
-              { value: 'SYP', label: 'ليرة جديدة · New SYP' },
+              { value: 'SYP', label: isArabic ? 'ل.س' : 'SYP' },
             ]}
           />
           <p className="mt-1 text-[11px] text-text-faint">
@@ -683,6 +697,7 @@ export function CarrierShippingDetailsForm({
               : tr('Collection currency for the carrier. Changing it converts the amount with the USD/SYP rate and leaves the original order value unchanged.', 'عملة التحصيل للناقل. تغييرها يحوّل المبلغ بسعر USD/SYP ويُبقي قيمة الطلب الأصلية دون تغيير.')}
           </p>
         </div>
+        )}
 
         <div>
           <div className="mb-1.5 text-xs font-medium text-text-muted">{tr('Delivery type', 'نوع التسليم')}</div>
@@ -755,7 +770,7 @@ export function CarrierShippingDetailsForm({
               [
                 { value: 'all', label: 'All' },
                 { value: 'USD', label: 'USD' },
-                { value: 'SYP', label: 'ليرة جديدة · New SYP' },
+                { value: 'SYP', label: isArabic ? 'ل.س' : 'SYP' },
               ] as const
             ).map((opt) => (
               <button

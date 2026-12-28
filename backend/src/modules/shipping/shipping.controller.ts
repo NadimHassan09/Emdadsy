@@ -48,7 +48,7 @@ import { ShippingFeeService } from './shipping-fee.service';
 import { ShippingTrackingService } from './shipping-tracking.service';
 import { ShippingProviderRegistry } from './shipping-provider.registry';
 import { CarrierEventsService } from './carrier-events.service';
-import { SetProviderWebhooksDto } from './dto/carrier-events.dto';
+import { SetProviderLiraCodDto, SetProviderWebhooksDto } from './dto/carrier-events.dto';
 
 class ResolveBabelNeighbourhoodDto {
   @Type(() => Number)
@@ -109,6 +109,18 @@ export class ShippingController {
     @CurrentUser() user: AuthPrincipal,
   ) {
     return this.carrierEvents.setProviderWebhooks(code, user, body ?? {});
+  }
+
+  /** D-168: "May collect lira" for one carrier. Super admin only (checked in the service), with a reason, audited. */
+  @Patch('providers/:code/lira-cod')
+  async setProviderLiraCod(
+    @Param('code') code: string,
+    @Body() body: SetProviderLiraCodDto,
+    @CurrentUser() user: AuthPrincipal,
+  ) {
+    const result = await this.carrierEvents.setProviderLiraCod(code, user, body ?? {});
+    this.shipping.forgetQuotes();
+    return result;
   }
 
   @Get('fx')

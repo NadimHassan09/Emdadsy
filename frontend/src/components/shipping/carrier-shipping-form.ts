@@ -6,6 +6,7 @@ import type {
   ShippingPayer,
 } from '../../api/shipping';
 import type { ClientQuoteFingerprint } from '../../lib/shipping-compare';
+import { formCurrency } from '../../../../shared/lib/order-form-currency';
 import {
   mapPayerForCarrier,
   resolvePaymentModeFromPayer,
@@ -54,6 +55,8 @@ export type CarrierShippingFormValue = {
   currency: ShippingCurrency;
   /** Carrier collection currency. Separate from the order currency. */
   collectionCurrency?: ShippingCurrency;
+  /** Not a dollar order (D-168): its COD goes out exactly as saved, so no collection currency is offered or sent. */
+  codFixed?: boolean;
   deliveryType: ShippingDeliveryType;
   shippingPayer: ShippingPayer;
   shippingProviderCode: string;
@@ -205,7 +208,7 @@ export function buildCarrierShippingFormFromOrder(order: OutboundOrder): Carrier
   const savedPkg = order.shippingPackageType;
   const savedDelivery = order.shippingDeliveryType;
   const savedPayer = order.shippingPayer;
-  const savedCurrency = (order.omsOrder?.currency ?? order.currency ?? 'USD').trim().toUpperCase();
+  const currency = formCurrency(order.omsOrder?.currency ?? order.currency);
   const carrierCode = (order.shippingProviderCode ?? '').trim();
   const paymentMode = resolvePaymentModeFromPayer(savedPayer);
   const shippingPayer: ShippingPayer = carrierCode
@@ -221,7 +224,8 @@ export function buildCarrierShippingFormFromOrder(order: OutboundOrder): Carrier
     packageCount: String(cartons.length),
     cartons,
     catalog,
-    currency: savedCurrency === 'SYP' ? 'SYP' : 'USD',
+    currency,
+    codFixed: currency !== 'USD',
     deliveryType: savedDelivery === 'hub' ? 'hub' : 'address',
     shippingPayer,
     shippingProviderCode: (order.shippingProviderCode ?? '').trim(),
@@ -482,8 +486,12 @@ export function carrierFormToSavePayload(
     district: form.district.trim() || null,
     addressLine1: form.addressLine1.trim() || null,
     addressLine2: form.addressLine2.trim() || null,
-    codCollectionCurrency:
-      codCurrencyLockedFor(form.shippingProviderCode) ?? (form.collectionCurrency || form.currency || 'USD'),
+    ...(form.codFixed
+      ? {}
+      : {
+          codCollectionCurrency:
+            codCurrencyLockedFor(form.shippingProviderCode) ?? (form.collectionCurrency || form.currency || 'USD'),
+        }),
     ...(form.quoteFingerprint?.amount != null &&
     Number.isFinite(Number(form.quoteFingerprint.amount))
       ? {

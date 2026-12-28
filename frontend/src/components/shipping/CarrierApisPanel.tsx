@@ -10,6 +10,7 @@ import { Button } from '../Button';
 import { ConfirmModal } from '../ConfirmModal';
 import { TextField } from '../TextField';
 import { useToast } from '../ToastProvider';
+import { CarrierLiraSwitch } from './CarrierLiraSwitch';
 import { CarrierWebhookSwitch } from './CarrierWebhookSwitch';
 import { parsePackedShipmentError } from './ShipmentErrorActions';
 import { formatTimestamp } from './format-timestamp';
@@ -23,9 +24,11 @@ function connectionCardClass(connected: boolean): string {
 function ProviderCard({
   provider,
   canMutate,
+  canAllowLira,
 }: {
   provider: ShippingProviderAdminView;
   canMutate: boolean;
+  canAllowLira: boolean;
 }) {
   const toast = useToast();
   const queryClient = useQueryClient();
@@ -359,6 +362,7 @@ function ProviderCard({
       {provider.supportsWebhooks ? (
         <CarrierWebhookSwitch provider={provider} canMutate={canMutate} isArabic={isArabic} />
       ) : null}
+      <CarrierLiraSwitch provider={provider} canMutate={canAllowLira} isArabic={isArabic} />
 
       {canMutate && isSila ? (
         <ConfirmModal
@@ -435,8 +439,8 @@ function ProviderCard({
   );
 }
 
-/** The carrier accounts: connect, test, webhook. */
-export function CarrierApisPanel({ canMutate }: { canMutate: boolean }) {
+/** The carrier accounts: connect, test, webhook, and who may collect lira (super admins decide). */
+export function CarrierApisPanel({ canMutate, canAllowLira }: { canMutate: boolean; canAllowLira: boolean }) {
   const { t } = useWmsTranslation();
   const providersQuery = useQuery({
     queryKey: QK.shipping.providers,
@@ -471,7 +475,7 @@ export function CarrierApisPanel({ canMutate }: { canMutate: boolean }) {
       </SectionContainer>
 
       {(providersQuery.data ?? []).map((provider) => (
-        <ProviderCard key={provider.code} provider={provider} canMutate={canMutate} />
+        <ProviderCard key={provider.code} provider={provider} canMutate={canMutate} canAllowLira={canAllowLira} />
       ))}
     </>
   );

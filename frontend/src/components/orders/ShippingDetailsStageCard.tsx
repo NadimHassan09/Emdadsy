@@ -21,7 +21,8 @@ import { useToast } from '../ToastProvider';
 import { QK } from '../../constants/query-keys';
 import { invalidateWorkflowTasksInventory } from '../../lib/invalidate-wms-queries';
 import { formatStoredPayerLabel } from '../../lib/shipping-payer';
-import { tr } from '../../lib/ui-text';
+import { isArabicUi, tr } from '../../lib/ui-text';
+import { currencyMark, formCurrency } from '../../../../shared/lib/order-form-currency';
 
 type Props = {
   order: OutboundOrder;
@@ -307,7 +308,7 @@ export function ShippingDetailsStageCard({
                   <DetailRow label={tr('Delivery', 'التسليم')} value={deliveryLabel} />
                   <DetailRow
                     label={tr('Currency', 'العملة')}
-                    value={(order.currency ?? 'USD').trim() || 'USD'}
+                    value={currencyMark(formCurrency(order.currency), isArabicUi())}
                   />
                   <DetailRow
                     label={tr('Payer', 'الدافع')}

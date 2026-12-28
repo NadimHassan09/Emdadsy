@@ -1,4 +1,4 @@
-import { isSyrianPound, normalizeCurrency } from '../../../../common/money/currency';
+import { isSyrianPound } from '../../../../common/money/currency';
 import type {
   ShippingCreateShipmentInput,
   ShippingParty,
@@ -135,8 +135,8 @@ export function mapCreateShipmentPayload(input: ShippingCreateShipmentInput) {
       cod: {
         amount: input.codAmount,
         currency: resolveBabelCodCurrency(input.currency),
-        // Babel reads a SYP amount as old pounds unless told it is new ones.
-        ...(isSyrianPound(input.currency) ? { isNewSYP: normalizeCurrency(input.currency) === 'SYP_NEW' } : {}),
+        // Babel reads a SYP amount as old pounds unless told it is new ones. D-160: SYP is always the new lira.
+        ...(isSyrianPound(input.currency) ? { isNewSYP: true } : {}),
       },
       payer: resolveBabelPayer(input.payer),
       ...(input.reference ? { reference: input.reference } : {}),

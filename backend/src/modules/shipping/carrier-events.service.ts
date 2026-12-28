@@ -1,5 +1,6 @@
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
+import { mayCollectLira } from './carrier-money';
 import { REMOVED_MOVEMENT_ROW_STATUS } from './movement-entries';
 
 import { AuditLogService } from '../../common/audit/audit-log.service';
@@ -230,13 +231,7 @@ export class CarrierEventsService {
       throw new BadRequestException('Say whether webhook updates should be on or off.');
     }
     const enabled = body.enabled;
-    const reason = typeof body.reason === 'string' ? body.reason.trim() : '';
-    if (reason.length < CARRIER_UPDATES_REASON_MIN) {
-      throw new BadRequestException(`Give a reason (at least ${CARRIER_UPDATES_REASON_MIN} characters).`);
-    }
-    if (reason.length > CARRIER_UPDATES_REASON_MAX) {
-      throw new BadRequestException(`The reason is too long (at most ${CARRIER_UPDATES_REASON_MAX} characters).`);
-    }
+    const reason = this.checkedReason(body.reason);
     const providerCode = String(code ?? '').trim().toUpperCase();
     const provider = await this.prisma.shippingProvider.findUnique({ where: { code: providerCode } });
     if (!provider) throw new NotFoundException(`Shipping provider "${providerCode}" not found.`);
@@ -262,6 +257,52 @@ export class CarrierEventsService {
       });
     }
     return { ok: true, code: provider.code, enabled, changed };
+  }
+
+  /**
+   * D-168: "May collect lira" on a carrier's card. Super admin only, with a reason, audited. Off is also the
+   * emergency brake: the next lira COD for this carrier is refused before any call to it.
+   */
+  async setProviderLiraCod(code: string, user: AuthPrincipal, body: { allowed?: unknown; reason?: unknown }) {
+    if (user.role !== 'super_admin') {
+      throw new ForbiddenException('Only a super admin can say whether a carrier may collect lira.');
+    }
+    if (typeof body?.allowed !== 'boolean') {
+      throw new BadRequestException('Say whether collecting lira should be on or off.');
+    }
+    const allowed = body.allowed;
+    const reason = this.checkedReason(body.reason);
+    const providerCode = String(code ?? '').trim().toUpperCase();
+    const provider = await this.prisma.shippingProvider.findUnique({ where: { code: providerCode } });
+    if (!provider) throw new NotFoundException(`Shipping provider "${providerCode}" not found.`);
+    const before = mayCollectLira(provider.code, provider.liraCodAllowed);
+    if (before !== allowed) {
+      await this.prisma.$transaction(async (tx) => {
+        await tx.shippingProvider.update({ where: { id: provider.id }, data: { liraCodAllowed: allowed } });
+        await this.audit.logTx(
+          tx,
+          this.audit.fromPrincipal(user, {
+            action: allowed ? 'SHIPPING_PROVIDER_LIRA_COD_ON' : 'SHIPPING_PROVIDER_LIRA_COD_OFF',
+            resourceType: 'shipping_provider',
+            resourceId: provider.id,
+            previousState: { liraCodAllowed: before },
+            newState: { liraCodAllowed: allowed, reason, providerCode: provider.code },
+          }),
+        );
+      });
+    }
+    return { ok: true, code: provider.code, allowed, changed: before !== allowed };
+  }
+
+  private checkedReason(value: unknown): string {
+    const reason = typeof value === 'string' ? value.trim() : '';
+    if (reason.length < CARRIER_UPDATES_REASON_MIN) {
+      throw new BadRequestException(`Give a reason (at least ${CARRIER_UPDATES_REASON_MIN} characters).`);
+    }
+    if (reason.length > CARRIER_UPDATES_REASON_MAX) {
+      throw new BadRequestException(`The reason is too long (at most ${CARRIER_UPDATES_REASON_MAX} characters).`);
+    }
+    return reason;
   }
 
   /** A staff member looked at a flagged carrier event (super_admin, wh_manager). */

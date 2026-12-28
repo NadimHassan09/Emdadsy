@@ -5,10 +5,21 @@ import type {
   ShippingRateQuote,
 } from '../../api/shipping';
 import type { ShippingCurrency } from './carrier-shipping-form';
-import { annotateQuotesForUi, quotePriceText } from '../../lib/shipping-compare';
-import { formatEquivalents, formatMoney } from '../../lib/money';
+import { annotateQuotesForUi, CANNOT_COMPARE, cannotCompare, quotePriceText } from '../../lib/shipping-compare';
+import { convertMoney, isSyrianPound } from '../../lib/money';
 import { useManagedFxSnapshot } from '../../hooks/useManagedFxSnapshot';
-import { tr } from '../../lib/ui-text';
+import { isArabicUi, tr } from '../../lib/ui-text';
+import { bilingualPart } from '../../../../shared/lib/bilingual';
+import { moneyText } from '../../../../shared/lib/money-text';
+
+const priceText = (amount: number, currency: string) => moneyText(amount, currency, isArabicUi() ? 'ar' : 'en');
+
+/** The same price in the other currency, for comparison only; nothing without a rate. */
+function equivalentText(quote: { price: number; currency: string }, rate: number): string | null {
+  const other = isSyrianPound(quote.currency) ? 'USD' : 'SYP_NEW';
+  const value = convertMoney(quote.price, quote.currency, other, rate);
+  return value === null || quote.price <= 0 ? null : `≈ ${priceText(other === 'SYP_NEW' ? Math.round(value) : Number(value.toFixed(2)), other)}`;
+}
 
 function useQuoteAge(quotedAtMs: number | undefined): string | null {
   const [now, setNow] = useState(() => Date.now());
@@ -80,6 +91,8 @@ export function ShippingCarrierCards({
     return annotateQuotesForUi(valid, fx);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [quotes, loading, fx.usdToSypRate, fx.source]);
+  const unranked = cannotCompare(sortedQuotes, fx);
+  const refused = loading ? [] : quotes.filter((q) => !q.available && q.unavailableReason);
 
   return (
     <div className="space-y-4">
@@ -87,7 +100,11 @@ export function ShippingCarrierCards({
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border-subtle/70 pb-2.5">
         <div>
           <div className="text-xs font-extrabold uppercase tracking-wider text-status-success-fg ">{tr('Carriers', 'الناقلون')}</div>
+          {unranked ? (
+            <p className="mt-0.5 text-xs text-status-warning-fg" data-testid="quotes-not-compared">{tr(CANNOT_COMPARE.en, CANNOT_COMPARE.ar)}</p>
+          ) : (
           <p className="text-xs text-text-muted mt-0.5">{tr('Available shipping options for your shipment (sorted by price - lowest first).', 'خيارات الشحن المتاحة لشحنتك (مرتبة حسب السعر - الأقل أولًا).')}</p>
+          )}
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {quoteAge && !loading ? (
@@ -201,11 +218,11 @@ export function ShippingCarrierCards({
                         <span className="mb-1 rounded-md bg-brand-600 px-2 py-0.5 text-[10px] font-bold text-white uppercase tracking-wide shadow-2xs">{tr('Best Price', 'أفضل سعر')}</span>
                       ) : null}
                       <div className="text-base sm:text-lg font-extrabold text-status-info-fg tabular-nums">
-                        {quotePriceText(quote, typeof document !== 'undefined' && document.documentElement.dir === 'rtl', formatMoney)}
+                        <bdi>{quotePriceText(quote, isArabicUi(), priceText)}</bdi>
                       </div>
                       {/* The same value in the other two currencies, for comparison only. */}
                       <div className="text-[10px] text-text-muted tabular-nums">
-                        {formatEquivalents(quote.price, quote.currency, fx.usdToSypRate)}
+                        <bdi>{equivalentText(quote, fx.usdToSypRate)}</bdi>
                       </div>
                     </div>
                   </div>
@@ -319,10 +336,24 @@ export function ShippingCarrierCards({
         </div>
       ) : null}
 
+      {/* A carrier that cannot take this order is named with its reason, so nobody looks for it. */}
+      {refused.length > 0 ? (
+        <div className="text-xs text-text-muted" data-testid="quotes-refused">
+          <div className="font-semibold text-text-body">{tr('Not available for this order', 'غير متاحة لهذا الطلب')}</div>
+          <ul className="mt-1 space-y-1">
+            {refused.map((q) => (
+              <li key={`${q.carrierId}:${q.serviceId}`}>
+                <bdi className="font-medium text-text-body">{q.serviceName || q.carrierName}</bdi>: {bilingualPart(q.unavailableReason!, isArabicUi())}
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+
       {/* Bottom Info Banner */}
       <div className="flex items-center gap-2.5 rounded-xl border border-status-info-border bg-status-info-bg p-3 text-xs text-status-info-fg ">
         <i className="fa-solid fa-circle-info text-sm text-status-info-fg shrink-0" aria-hidden="true" />
-        <span>{tr('Prices are sorted from lowest to highest. Shipping options are retrieved from all connected providers (Babel Express, Sila-SY.com, etc.).', 'الأسعار مرتبة من الأقل إلى الأعلى. تُجلب خيارات الشحن من جميع المزوّدين المتصلين (Babel Express وSila-SY.com وغيرها).')}</span>
+        <span>{unranked ? '' : tr('Prices are sorted from lowest to highest. ', 'الأسعار مرتبة من الأقل إلى الأعلى. ')}{tr('Shipping options are retrieved from all connected providers (Babel Express, Sila-SY.com, etc.).', 'تُجلب خيارات الشحن من جميع المزوّدين المتصلين (Babel Express وSila-SY.com وغيرها).')}</span>
       </div>
     </div>
   );

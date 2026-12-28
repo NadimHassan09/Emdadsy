@@ -99,6 +99,7 @@ import {
   calculateOrderVolume,
   shippingPrismaData,
 } from '../shipping/shipping-config.util';
+import { assertCollectionChoice } from '../shipping/cod-collection';
 import { shippingFailureFields, type ShippingFailure } from '../shipping/shipping-error';
 import { ShippingService } from '../shipping/shipping.service';
 import { toAvatarPublicUrl } from '../media/avatar-url';
@@ -1697,6 +1698,7 @@ export class OutboundService {
     assertWholeLiraAmount(storedCurrency(order.currency), 'codAmount', dto.codAmount);
     // D-159: a prepaid order has no COD; the shipping details never write one.
     const prepaid = effectivePaymentMethod(order.omsOrder, order) === 'PREPAID';
+    if (dto.codCollectionCurrency && !prepaid) assertCollectionChoice(order.omsOrder?.currency ?? order.currency);
     if (order.status !== OutboundOrderStatus.waiting_for_shipping_details) {
       if (
         order.status === OutboundOrderStatus.waiting_for_shipping_method ||

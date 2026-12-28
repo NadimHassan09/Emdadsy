@@ -2218,6 +2218,27 @@ Rules:
   4. The API documentation follows the switch. The intake log shows the currency each order arrived with, or "no currency".
 - Tests: `external-oms-refusals`, `order-intake-log`, `test:integration:lira-a` (A9).
 
+## D-168 Lira with the carriers (member A 2026-12-28)
+- Status: approved
+- Decision:
+  1. "SYP" from or to any carrier is the new lira. Nothing sent to a carrier or shown to a person says `SYP_NEW`. A Babel
+     price that says it is old lira is divided by 100.
+  2. A lira COD goes to the carrier exactly as it is saved, on a send and on a re-ship. It is never converted, and staff
+     cannot choose another currency for it (`LIRA_COD_IS_FIXED`). A dollar order may still be collected in lira.
+  3. One gate (`codForCarrier`) stands before every send, re-ship, price list and bulk send. It refuses a lira COD for a
+     carrier whose "May collect lira" switch is off, for a courier that collects dollars only, and for an old row with the
+     code SYP. Prepaid orders have nothing to collect and are never refused. Joud's direct connection starts with the
+     switch off, because its request names no currency.
+  4. The switch is on the Carriers page. Only a super admin changes it, with a reason, and it is written in the audit log.
+  5. A shipping fee is added to a COD only when both are in the same currency; otherwise the order is not sent.
+  6. Carrier prices in dollars and in lira are compared by the managed rate only. There is no built-in rate any more:
+     without a rate nothing is recommended across currencies, and the screen says why. Estimates are one line per currency.
+  7. For a lira COD, Sila is asked for lira prices. A courier that answers in dollars is listed as not available in lira.
+  8. The waybill and its Excel list name the lira in full ("ليرة سورية جديدة"). When the recipient of a lira order pays
+     the shipping and the carrier's price is in another currency, the paper says so without an amount.
+- Tests: `carrier-money`, `carrier-dollar-requests`, `carrier-currency`, `waybill-cod-fee`, `oms-waybill-layout`,
+  `lira-shipping-form`, `lira-carrier-switch`, `lira-carrier-prices`, `test:integration:lira-a` (A10 to A12).
+
 The decisions of the order side (rate, switch, order entry, COD, carriers) come before this sentence.
 
 <!-- D-170 to D-179: member B writes below this line -->
