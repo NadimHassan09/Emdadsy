@@ -515,6 +515,7 @@ async function measuredAfterFirstInbound() {
   });
   const inbound = await prisma.inboundOrder.create({
     data: {
+      currency: 'USD',
       companyId: FINANCE_TEST_COMPANY_ID,
       expectedArrivalDate: new Date(),
       createdBy: await seedAdminId(prisma),

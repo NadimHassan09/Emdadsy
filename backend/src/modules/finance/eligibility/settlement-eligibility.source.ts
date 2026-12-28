@@ -123,7 +123,7 @@ export class Milestone9EligibilitySource implements EligibilitySource {
         sourceId: c.cycleId,
         lineType: 'subscription_cycle',
         companyId,
-        currency: 'USD',
+        currency: c.currency,
         description: `Subscription ${c.startsAt.toISOString().slice(0, 10)} to ${c.endsAt.toISOString().slice(0, 10)}`,
         occurredAt: c.startsAt,
         subscriptionFee: c.subscriptionFee,

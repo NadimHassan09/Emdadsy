@@ -5,6 +5,7 @@ import {
 } from '@nestjs/common';
 import { CompanyStatus, Prisma } from '@prisma/client';
 
+import { currentOrderCurrency } from '../../common/money/money-settings';
 import { AuthPrincipal } from '../../common/auth/current-user.types';
 import { InvalidStateException } from '../../common/errors/domain-exceptions';
 import { CompanyAccessService } from '../../common/company-access/company-access.service';
@@ -473,6 +474,7 @@ export class BillingPlansService {
         data: {
           companyId: plan.companyId,
           billingPlanId: plan.id,
+          currency: await currentOrderCurrency(tx),
           startsAt,
           endsAt,
           status: 'active',

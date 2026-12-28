@@ -2427,3 +2427,20 @@ The decisions of the order side (rate, switch, order entry, COD, carriers) come 
 - To know: after a typed 300, a price that is changed and then changed back ends at the calculated price, not at 300.
 - Not changed: dollar orders. No migration.
 - Tests: `test:integration:lira-b`, `order-edit-money.rules`, `lira-order-edit` (admin).
+
+## D-178 Inbound orders and subscriptions have a currency (member B 2026-12-29)
+- Status: approved by the owner as task B8 of the lira plan.
+- Problem: an inbound order and a subscription cycle were always saved as dollars, so after the switch to lira their fees would
+  still be charged in dollars.
+- Decision:
+  1. Both get the currency that new orders have at the moment they are made (D-160), and keep it. An inbound order made before
+     the switch and received after it stays in dollars.
+  2. A cycle keeps its currency until it ends, also when the plan's prices are edited in the middle. The next one, started by
+     itself or by hand, gets the currency of the moment it is created.
+  3. Their prices stay in dollars. The settlement turns them into lira at its own rate, like the other fees (D-172).
+  4. Without a rate a lira subscription or inbound order waits, and the dollars can still be settled.
+  5. The shop reads `SYP` on its inbound orders, never the code of the database.
+- `currency` has no default in `schema.prisma` for these two tables, so the compiler names every place that forgets it. The
+  database keeps its default.
+- Not changed: rows made before; the old invoices, which count in dollars. No migration.
+- Tests: `test:integration:lira-b`.

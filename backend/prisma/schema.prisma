@@ -954,8 +954,8 @@ model BillingCycle {
   rateSnapshot  Json               @default("{}") @map("rate_snapshot") @db.JsonB
   createdAt     DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt     DateTime           @default(now()) @map("updated_at") @db.Timestamptz(6)
-  /// D-160: USD or SYP_NEW.
-  currency String @default("USD") @db.VarChar(8)
+  /// D-160: USD or SYP_NEW. No default here (D-178), so the code that makes one must say it.
+  currency String @db.VarChar(8)
 
   company     Company     @relation(fields: [companyId], references: [id])
   billingPlan BillingPlan @relation(fields: [billingPlanId], references: [id])
@@ -1886,8 +1886,8 @@ model InboundOrder {
   createdBy           String             @map("created_by") @db.Uuid
   createdAt           DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt           DateTime           @default(now()) @map("updated_at") @db.Timestamptz(6)
-  /// D-160: USD or SYP_NEW.
-  currency String @default("USD") @db.VarChar(8)
+  /// D-160: USD or SYP_NEW. No default here (D-178), so the code that makes one must say it.
+  currency String @db.VarChar(8)
 
   company           Company                   @relation(fields: [companyId], references: [id])
   creator           User                      @relation("InboundCreatedBy", fields: [createdBy], references: [id])

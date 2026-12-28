@@ -8,6 +8,7 @@ import {
 import { ConfigService } from '@nestjs/config';
 import { InboundOrderStatus, Prisma, ProductUom, WarehouseTaskStatus, WarehouseTaskType } from '@prisma/client';
 
+import { currentOrderCurrency } from '../../common/money/money-settings';
 import { readCompanyIdCatalogFilter } from '../../common/auth/company-read-scope';
 import { AuthPrincipal } from '../../common/auth/current-user.types';
 import { CompanyAccessService } from '../../common/company-access/company-access.service';
@@ -225,6 +226,8 @@ export class InboundService {
     const order = await tx.inboundOrder.create({
       data: {
         companyId,
+        // D-178: the currency of this day, also when the goods arrive after the switch.
+        currency: await currentOrderCurrency(tx),
         status: opts?.pendingClientApproval ? InboundOrderStatus.pending_approval : undefined,
         expectedArrivalDate: new Date(dto.expectedArrivalDate),
         clientReference: dto.clientReference,
