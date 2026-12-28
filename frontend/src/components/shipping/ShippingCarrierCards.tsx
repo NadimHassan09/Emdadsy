@@ -4,6 +4,7 @@ import type {
   ShippingRateError,
   ShippingRateQuote,
 } from '../../api/shipping';
+import { useAuth } from '../../auth/AuthContext';
 import type { ShippingCurrency } from './carrier-shipping-form';
 import { annotateQuotesForUi, CANNOT_COMPARE, cannotCompare, quotePriceText } from '../../lib/shipping-compare';
 import { convertMoney, isSyrianPound } from '../../lib/money';
@@ -60,6 +61,7 @@ type Props = {
   disabled?: boolean;
   emptyHint?: string | null;
   providersLoading?: boolean;
+  /** The order's currency. On a lira order only a super admin reads dollars beside a lira price (D-160). */
   preferredCurrency?: ShippingCurrency;
   quotedAtMs?: number;
   onRefresh?: () => void;
@@ -78,11 +80,14 @@ export function ShippingCarrierCards({
   disabled = false,
   emptyHint = null,
   providersLoading = false,
+  preferredCurrency = 'USD',
   quotedAtMs,
   onRefresh,
 }: Props) {
   // Sort by effective comparable cost (FX-aware), never raw cross-currency numbers
   const fx = useManagedFxSnapshot();
+  const { user } = useAuth();
+  const hidesDollars = isSyrianPound(preferredCurrency) && user?.role !== 'super_admin';
   const quoteAge = useQuoteAge(quotedAtMs);
   const sortedQuotes = useMemo(() => {
     if (loading) return [];
@@ -219,9 +224,9 @@ export function ShippingCarrierCards({
                       <div className="text-base sm:text-lg font-extrabold text-status-info-fg tabular-nums">
                         <bdi>{quotePriceText(quote, isArabicUi(), priceText)}</bdi>
                       </div>
-                      {/* The same value in the other two currencies, for comparison only. */}
+                      {/* The same value in the other currency, for comparison only. */}
                       <div className="text-[10px] text-text-muted tabular-nums">
-                        <bdi>{equivalentText(quote, fx.usdToSypRate)}</bdi>
+                        <bdi>{hidesDollars && isSyrianPound(quote.currency) ? null : equivalentText(quote, fx.usdToSypRate)}</bdi>
                       </div>
                     </div>
                   </div>

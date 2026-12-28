@@ -2233,6 +2233,7 @@ Rules:
   5. A shipping fee is added to a COD only when both are in the same currency; otherwise the order is not sent.
   6. Carrier prices in dollars and in lira are compared by the managed rate only. There is no built-in rate any more:
      without a rate nothing is recommended across currencies, and the screen says why. Estimates are one line per currency.
+     On a lira order only a super admin reads the dollar value beside a lira price.
   7. For a lira COD, Sila is asked for lira prices. A courier that answers in dollars is listed as not available in lira.
   8. The waybill and its Excel list name the lira in full ("ليرة سورية جديدة"). When the recipient of a lira order pays
      the shipping and the carrier's price is in another currency, the paper says so without an amount.

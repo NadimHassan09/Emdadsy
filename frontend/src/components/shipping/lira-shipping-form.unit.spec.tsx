@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /** D-168 (task A11): saving shipping details can never change a lira COD. */
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -13,6 +13,9 @@ import { ToastProvider } from '../ToastProvider';
 import { BulkShippingProcessingModal } from './BulkShippingProcessingModal';
 import { CarrierShippingDetailsForm } from './CarrierShippingDetailsForm';
 import { ShippingCarrierCards } from './ShippingCarrierCards';
+
+const signedIn = vi.hoisted(() => ({ role: 'super_admin' }));
+vi.mock('../../auth/AuthContext', () => ({ useAuth: () => ({ user: { role: signedIn.role } }) }));
 
 const order = (currency: string | null, over: object = {}) =>
   ({ id: 'o1', currency, codAmount: '3000', lines: [], shippingProviderCode: 'BABEL_EXPRESS', ...over }) as unknown as OutboundOrder;
@@ -80,6 +83,7 @@ describe('carrier prices on the screens (A12)', () => {
   });
   afterEach(() => {
     cleanup();
+    signedIn.role = 'super_admin';
     setManagedFxSnapshot(null);
     vi.restoreAllMocks();
   });
@@ -93,6 +97,18 @@ describe('carrier prices on the screens (A12)', () => {
     expect(container.textContent).toContain('480 SYP');
     expect(container.textContent).toContain('$3.50');
     expect(container.textContent).not.toMatch(/SYP_NEW|old/i);
+  });
+  it.each([
+    ['super_admin', 'SYP', true],
+    ['wh_manager', 'SYP', false],
+    ['wh_manager', 'USD', true],
+  ] as const)('dollars beside a lira price: %s on a %s order sees them: %s', async (role, preferredCurrency, seen) => {
+    signedIn.role = role;
+    setManagedFxSnapshot({ usdToSypRate: 12000, source: 'manual', timestamp: '' });
+    vi.spyOn(ShippingApi, 'getFx').mockResolvedValue({ usable: true, activeRate: 12000 } as never);
+    const { container } = wrap(<ShippingCarrierCards providers={[]} quotes={[quote('BABEL_EXPRESS', 480, 'SYP_NEW')] as never} errors={[]} selectedCarrierId="" selectedServiceId="" onSelect={() => undefined} preferredCurrency={preferredCurrency} />);
+    expect(await screen.findByText('480 SYP')).toBeTruthy();
+    await waitFor(() => expect(container.textContent?.includes('$4.00')).toBe(seen));
   });
   it.each([[false, 'Not available for this order', /Joud: Cannot take lira\.$/], [true, 'غير متاحة لهذا الطلب', /Joud: لا يحصّل بالليرة\.$/]])('a carrier that cannot take the order is named with its reason (Arabic: %s)', (arabic, title, line) => {
     document.documentElement.dir = arabic ? 'rtl' : 'ltr';
