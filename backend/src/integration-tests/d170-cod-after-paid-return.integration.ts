@@ -202,7 +202,7 @@ async function main() {
     });
     it('5', `Issued first (${way}): staff take the new amounts, then the same line pays the COD once`, async () => {
       const { o, s1 } = await deliveredAfter('issued', way);
-      await assert.rejects(() => settlements.settle(owner, s1.id, { paymentReference: 'EARLY' }), /need review/, 'the shop saw other amounts');
+      await assert.rejects(() => settlements.settle(owner, s1.id, { paymentReference: 'EARLY' }), /need review .*"Check sources".* \/ .*"فحص المصادر"/, 'the shop saw other amounts');
       const s = await settlements.applySourceChange(owner, s1.id, s1.lines[0].id, 'Delivered in the end');
       assert.equal(lineOf(s).codRecordId, (await codOf(o)).id, 'the line is linked to the COD');
       const paid = await pay(s, 'ISSUED');
@@ -257,7 +257,7 @@ async function main() {
       const line = lineOf(s);
       if (status === 'issued') await settlements.issue(owner, s.id);
       await comeBack(o);
-      await assert.rejects(() => (status === 'draft' ? settlements.issue(owner, s.id) : settlements.settle(owner, s.id, { paymentReference: 'NO' })), /need review/);
+      await assert.rejects(() => (status === 'draft' ? settlements.issue(owner, s.id) : settlements.settle(owner, s.id, { paymentReference: 'NO' })), /need review .*"Check sources".* \/ .*"فحص المصادر"/);
       await settlements.removeLine(owner, s.id, line.id, 'Came back');
       assert.equal(codLines(await settlements.get(owner, s.id)).length, 0);
       assert.equal(codLines(await build(companyId)).length, 0, 'and no later settlement pays it');

@@ -1,4 +1,5 @@
 import { useMutation, useQuery, keepPreviousData } from '@tanstack/react-query';
+import { isAxiosError } from 'axios';
 import { useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 
@@ -33,6 +34,7 @@ import {
 import { useFilters } from '../../hooks/useFilters';
 import { useFiltersFromAddress } from '../../hooks/useFiltersFromAddress';
 import { adminOwesText, SETTLEMENT_STATUS_LABEL } from '../../lib/settlements';
+import { serverText } from '../../lib/ui-text';
 import { ClientFilterSelect } from '../../components/ClientFilterSelect';
 
 const PAGE_SIZE = 25;
@@ -44,10 +46,9 @@ const INITIAL_FILTERS: { status: SettlementStatus | ''; companyId: string; page:
 const WRITERS = new Set(['super_admin', 'wh_manager', 'finance']);
 const STATUS_TONE: Record<SettlementStatus, Tone> = { draft: 'neutral', issued: 'info', settled: 'success', cancelled: 'danger' };
 
+/** Why the server refused. The API client turns its reason into a plain Error; an AxiosError came without one. */
 export function apiErrorMessage(err: unknown, fallback: string): string {
-  const e = err as { response?: { data?: { error?: { message?: string }; message?: string | string[] } } };
-  const m = e.response?.data?.error?.message ?? e.response?.data?.message;
-  return Array.isArray(m) ? m.join(' ') : m ?? fallback;
+  return err instanceof Error && !isAxiosError(err) && err.message ? serverText(err.message) : fallback;
 }
 
 /** "$1,234.50" from an API amount string; the sign is said in words next to it, never shown. */

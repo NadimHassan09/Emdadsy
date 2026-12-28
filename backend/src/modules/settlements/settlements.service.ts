@@ -604,7 +604,9 @@ export class SettlementsService {
       if (s.status !== 'draft') throw new InvalidStateException('Only a Draft settlement can be issued.');
       const flagged = await this.reviewSources(tx, s, user);
       if (flagged > 0) {
-        throw new InvalidStateException(`${flagged} line(s) need review before issuing (their source changed).`);
+        throw new InvalidStateException(
+          `${flagged} line(s) need review before issuing (their source changed). Press "Check sources". / ${flagged} سطر يحتاج إلى مراجعة قبل الإصدار (تغيّر المصدر). اضغط "فحص المصادر".`,
+        );
       }
       const lines = await tx.settlementLine.count({ where: { settlementId: s.id, removedAt: null } });
       if (lines === 0) throw new InvalidStateException('Add at least one line before issuing.');
@@ -629,7 +631,9 @@ export class SettlementsService {
       if (s.status !== 'issued') throw new InvalidStateException('Only an Issued settlement can be settled.');
       const flagged = await this.reviewSources(tx, s, user);
       if (flagged > 0) {
-        throw new InvalidStateException(`${flagged} line(s) need review before settling (their source changed).`);
+        throw new InvalidStateException(
+          `${flagged} line(s) need review before settling (their source changed). Press "Check sources". / ${flagged} سطر يحتاج إلى مراجعة قبل الدفع (تغيّر المصدر). اضغط "فحص المصادر".`,
+        );
       }
       const totals = await this.recomputeTotals(tx, s.id);
       const now = new Date();
