@@ -33,7 +33,7 @@ export function SettlementRateNote({ rate, open, counted, isArabic }: { rate: Se
       ),
     );
   }
-  if (counted) {
+  if (open && counted) {
     return note(
       'info',
       t(`The exchange rate is now ${at}. The SYP amounts were counted again.`, `سعر الصرف الآن ${at}. أعيد حساب مبالغ الليرة السورية.`),
@@ -41,7 +41,9 @@ export function SettlementRateNote({ rate, open, counted, isArabic }: { rate: Se
   }
   return (
     <div className="text-sm text-text-muted" data-testid="settlement-rate">
-      {t(`Exchange rate: ${at}`, `سعر الصرف: ${at}`)}
+      {rate.fixedAt
+        ? t(`Exchange rate: ${at}, fixed when this settlement was issued`, `سعر الصرف: ${at}، ثُبّت عند إصدار هذه التسوية`)
+        : t(`Exchange rate: ${at}`, `سعر الصرف: ${at}`)}
     </div>
   );
 }

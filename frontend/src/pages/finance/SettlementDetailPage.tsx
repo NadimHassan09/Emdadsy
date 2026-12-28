@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 
+import { IssueSettlementModal } from '../../components/finance/IssueSettlementModal';
 import { LineAmountsModal } from '../../components/finance/LineAmountsModal';
 import { SettlementRateNote } from '../../components/finance/SettlementRateNote';
 import { SettlementStatementView } from '../../components/finance/SettlementStatementView';
@@ -50,14 +51,42 @@ export function SettlementDetailPage() {
   // D-143: the line whose amounts are being edited (modal).
   const [amountsLine, setAmountsLine] = useState<string | null>(null);
 
-  const run = useMutation({
-    mutationFn: (fn: () => Promise<SettlementDetail>) => fn(),
-    onSuccess: (data) => {
-      qc.setQueryData(['finance', 'settlements', id], data);
-      void qc.invalidateQueries({ queryKey: ['finance', 'settlements'] });
-      toast.success(t('Saved.', 'تم الحفظ.'));
+  const saved = (data: SettlementDetail) => {
+    qc.setQueryData(['finance', 'settlements', id], data);
+    void qc.invalidateQueries({ queryKey: ['finance', 'settlements'] });
+    toast.success(t('Saved.', 'تم الحفظ.'));
+  };
+  const refused = (err: unknown) => {
+    toast.error(apiErrorMessage(err, t('The change was refused.', 'تم رفض التغيير.')));
+    // D-173: a refusal can mark the line whose order changed; the page shows it without a reload.
+    void qc.invalidateQueries({ queryKey: ['finance', 'settlements', id], exact: true });
+  };
+  const run = useMutation({ mutationFn: (fn: () => Promise<SettlementDetail>) => fn(), onSuccess: saved, onError: refused });
+
+  // D-173: the window that shows the rate and the amount before issuing. `changed`: why it asks a second time.
+  const [issueWindow, setIssueWindow] = useState<{ changed: string | null } | null>(null);
+  const issue = useMutation({
+    mutationFn: async (seen: { expectedNetSyp: string; expectedRate: string }) => {
+      try {
+        return { data: await SettlementsApi.issue(id, seen), changed: null };
+      } catch (err) {
+        if ((err as { code?: string }).code !== 'SETTLEMENT_RATE_CHANGED') throw err;
+        return { data: await SettlementsApi.refresh(id), changed: apiErrorMessage(err, t('The amount changed.', 'تغيّر المبلغ.')) };
+      }
     },
-    onError: (err) => toast.error(apiErrorMessage(err, t('The change was refused.', 'تم رفض التغيير.'))),
+    onSuccess: ({ data, changed }) => {
+      if (changed) {
+        qc.setQueryData(['finance', 'settlements', id], data);
+        setIssueWindow({ changed });
+      } else {
+        setIssueWindow(null);
+        saved(data);
+      }
+    },
+    onError: (err) => {
+      setIssueWindow(null);
+      refused(err);
+    },
   });
 
   // D-172: a draft follows the exchange rate. Reading never writes, so the page asks for it, once per new rate.
@@ -233,6 +262,18 @@ export function SettlementDetailPage() {
         />
       )}
 
+      {canWrite && can.issue && issueWindow && s.rate && (
+        <IssueSettlementModal
+          parts={s.parts}
+          rate={s.rate}
+          changed={issueWindow.changed}
+          pending={issue.isPending}
+          isArabic={isArabic}
+          onClose={() => setIssueWindow(null)}
+          onIssue={() => issue.mutate({ expectedNetSyp: s.parts.find((p) => p.currency === 'SYP_NEW')!.net, expectedRate: s.rate!.newSypPerUsd })}
+        />
+      )}
+
       {active.length === 0 && <div className="p-3 text-sm text-text-muted">{t('No lines yet.', 'لا توجد سطور بعد.')}</div>}
 
       {write && (
@@ -279,9 +320,8 @@ export function SettlementDetailPage() {
             {can.issue && (
               <Button
                 data-testid="settlement-issue"
-                disabled={run.isPending || active.length === 0 || hasLira}
-                title={hasLira ? t('Issuing a settlement with SYP orders is not ready yet.', 'إصدار تسوية فيها طلبات بالليرة السورية غير جاهز بعد.') : undefined}
-                onClick={() => run.mutate(() => SettlementsApi.issue(s.id))}
+                disabled={run.isPending || followRate.isPending || active.length === 0}
+                onClick={() => (s.rate ? setIssueWindow({ changed: null }) : run.mutate(() => SettlementsApi.issue(s.id)))}
               >
                 {t('Issue to the client', 'إصدار للعميل')}
               </Button>
@@ -294,7 +334,8 @@ export function SettlementDetailPage() {
                 </label>
                 <Button
                   data-testid="settlement-settle"
-                  disabled={!reference.trim() || run.isPending}
+                  disabled={!reference.trim() || run.isPending || s.parts.length > 1}
+                  title={s.parts.length > 1 ? t('Paying a settlement with both currencies is not ready yet.', 'دفع تسوية فيها العملتان غير جاهز بعد.') : undefined}
                   onClick={() => run.mutate(() => SettlementsApi.settle(s.id, reference.trim()))}
                 >
                   {t('Mark settled (final)', 'تأكيد التسديد (نهائي)')}

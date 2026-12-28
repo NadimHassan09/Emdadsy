@@ -22,6 +22,18 @@ export class NoUsableRateException extends DomainException {
   }
 }
 
+/** D-173: the amount or the rate is not the one the person saw in the Issue window, so nothing was issued. */
+export class SettlementRateChangedException extends DomainException {
+  constructor(now: { newSypPerUsd: string; netSyp: string }) {
+    super(
+      'SETTLEMENT_RATE_CHANGED',
+      'The exchange rate or the amount changed, so nothing was issued. Check the new amount and press Issue again. / تغيّر سعر الصرف أو المبلغ، فلم تُصدر التسوية. راجع المبلغ الجديد ثم اضغط إصدار مرة أخرى.',
+      HttpStatus.CONFLICT,
+      now,
+    );
+  }
+}
+
 export type LineMoney = Record<'codAmount' | 'codFee' | 'shippingFee' | 'fulfillmentFee' | 'subscriptionFee', Prisma.Decimal> &
   Record<'shippingFeeUsd' | 'fulfillmentFeeUsd' | 'subscriptionFeeUsd', Prisma.Decimal | null>;
 
@@ -57,9 +69,15 @@ export function lineMoneyFor(item: EligibleItem, newSypPerUsd: Prisma.Decimal | 
 
 export type RateInUse = { newSypPerUsd: Prisma.Decimal | null; from: 'global' | 'settlement' };
 
-/** The only place that decides which rate counts for a settlement: its own rate, else the global one. */
-export function rateInUse(s: Pick<Settlement, 'ownSypPerUsd'>, globalRate: Prisma.Decimal | null): RateInUse {
-  return s.ownSypPerUsd ? { newSypPerUsd: s.ownSypPerUsd, from: 'settlement' } : { newSypPerUsd: globalRate, from: 'global' };
+type RateFields = Pick<Settlement, 'ownSypPerUsd' | 'newSypPerUsd' | 'rateFixedAt'>;
+
+/**
+ * The only place that decides which rate counts for a settlement: its own rate, else the one fixed when it was issued
+ * (D-173), else the global one.
+ */
+export function rateInUse(s: RateFields, globalRate: Prisma.Decimal | null): RateInUse {
+  if (s.ownSypPerUsd) return { newSypPerUsd: s.ownSypPerUsd, from: 'settlement' };
+  return { newSypPerUsd: s.rateFixedAt ? s.newSypPerUsd : globalRate, from: 'global' };
 }
 
 export type FeesInDollars = Record<'codFee' | 'shipping' | 'packing' | 'subscription', Prisma.Decimal>;
@@ -83,8 +101,8 @@ export function feesInDollarsView(lines: Omit<LineMoney, 'codAmount'>[], newSypP
   return { codFee: total('codFee'), shipping: total('shipping'), packing: total('packing'), subscription: total('subscription') };
 }
 
-/** What staff read about the rate of a draft with lira lines: the one its amounts were counted with, and today's. */
-export function rateView(s: Pick<Settlement, 'status' | 'newSypPerUsd' | 'ownSypPerUsd' | 'rateFixedAt'>, globalRate: Prisma.Decimal | null) {
+/** What staff read about the rate of a settlement with lira lines: the one its amounts were counted with, and the one in use. */
+export function rateView(s: RateFields & Pick<Settlement, 'status'>, globalRate: Prisma.Decimal | null) {
   if (!s.newSypPerUsd) return null;
   const { newSypPerUsd: now, from } = rateInUse(s, globalRate);
   const open = s.status === 'draft';
@@ -94,7 +112,7 @@ export function rateView(s: Pick<Settlement, 'status' | 'newSypPerUsd' | 'ownSyp
     fixedAt: s.rateFixedAt,
     /** The draft's amounts are still at another rate than today's. */
     moved: open && now !== null && !now.eq(s.newSypPerUsd),
-    /** The rate in use today; null when there is none. */
+    /** The rate in use: today's for a draft, the fixed one after that. Null when there is none. */
     now: now?.toString() ?? null,
   };
 }

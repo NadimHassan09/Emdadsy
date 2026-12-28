@@ -13,6 +13,7 @@
 import { CodRecordStatus, Prisma, Settlement, SettlementLine } from '@prisma/client';
 
 import { AuthPrincipal } from '../../common/auth/current-user.types';
+import { InvalidStateException } from '../../common/errors/domain-exceptions';
 import { FINANCE_AUDIT_ACTIONS, recordFinanceAudit } from '../../common/finance/finance-audit';
 import { MoneyInput, roundMoney } from '../../common/money/money';
 import { feeInLira } from '../../common/money/order-currency';
@@ -158,6 +159,12 @@ export async function applyOrderEditMoney(
   const paidCod = !codDelta.isZero() && codPlace.state === 'settled';
   const paidFee = !feeDelta.isZero() && state === 'settled';
   if (paidCod || paidFee) {
+    // Until B7: the correction would be a dollar line, and 50 lira would be paid as 50 dollars.
+    if (cod?.currency === 'SYP_NEW' || [line, codPlace.line].some((l) => l && lineCurrency(l) === 'SYP_NEW')) {
+      throw new InvalidStateException(
+        'This order is already paid in SYP. Changing its COD or shipping fee now is not ready yet. / هذا الطلب مدفوع بالليرة السورية. تغيير التحصيل أو رسوم الشحن بعد الدفع غير جاهز بعد.',
+      );
+    }
     const earlier = await tx.orderEditCorrection.findMany({ where: { sourceId: p.sourceId }, select: { kind: true, difference: true } });
     const stored: CorrectionRow[] = [];
     const store = async (paid: ActiveLine | null, next: { cod?: Prisma.Decimal; shippingFee?: Prisma.Decimal }) => {

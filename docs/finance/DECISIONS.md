@@ -2319,8 +2319,31 @@ The decisions of the order side (rate, switch, order entry, COD, carriers) come 
   5. A new dollar price that rounds to the same lira is saved without a "changed" entry.
   6. The dollars behind lira fees are only in the answers to super admins.
   7. An order edited while it is on a draft: its new dollar shipping fee goes on the line at the draft's rate.
-- Closed until its task is done, each with a message: issuing a settlement with lira (B3); typing amounts on a lira line,
+- Closed until its task is done, each with a message: issuing a settlement with lira (B3, replaced by D-173); typing amounts on a lira line,
   because a typed fee is also saved on the order in dollars (B6); the client copy and the Excel file, which say dollars or
   no currency (B10). A settlement issued in dollars takes no lira order.
 - Not changed: dollar settlements. No migration.
+- Tests: `test:integration:lira-b`, `settlement-lira`, `settlement-rate` (admin).
+
+## D-173 Issuing fixes the exchange rate (member B 2026-12-28)
+- Status: approved by the owner as task B3 of the lira plan.
+- Problem: a draft follows the rate. Without a fixed one, the shop could get another amount than staff saw, and a rate
+  change could stop a payment.
+- Decision:
+  1. Issuing a settlement with lira orders opens a window with the rate and the amounts. The press sends the rate and the
+     lira total the person read. If either is not the same any more, nothing is saved (409 `SETTLEMENT_RATE_CHANGED`) and
+     the window shows the new amounts and asks again. Without a rate: 409 `NO_USABLE_RATE`, it stays a draft.
+  2. The rate is saved with where it came from (`manual`, `api`, or `settlement`) and when. After that every check uses the
+     fixed rate, never the one of the day. Paying needs no rate.
+  3. A lira order added later to a settlement issued with lira takes its fixed rate. One issued in dollars alone still
+     takes no lira order.
+  4. When issuing or paying is refused because an order changed, the line is now marked at once. Before, the refusal also
+     undid the marks. This holds for dollars too.
+  5. Paying fills the payment fields of the settlement's currency, next to the single payment reference.
+- Closed until its task is done, each with a message: paying a settlement with both currencies (B5); a correction line for a
+  paid lira line (B6); changing the COD or shipping fee of an order already paid in lira, because the difference would
+  be paid in dollars (B7).
+- Until B10 the shop's page, message, PDF and Excel can only say dollars, so a settlement issued with lira is not shown to
+  the shop and sends it no message. Real shops cannot reach this: new orders are not in lira before B10 and B11.
+- Not changed: issuing a settlement in dollars alone. No migration.
 - Tests: `test:integration:lira-b`, `settlement-lira`, `settlement-rate` (admin).

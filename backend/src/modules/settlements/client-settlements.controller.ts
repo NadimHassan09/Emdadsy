@@ -22,6 +22,8 @@ import { reportLang } from '../../pdf/report-document';
 
 /** I-04: the client never sees a Draft; Cancelled stays visible only if it had been Issued. */
 const CLIENT_VISIBLE: Prisma.SettlementWhereInput = {
+  // D-173: until B10 these pages and files can only say dollars, so a settlement issued with lira is not shown.
+  rateFixedAt: null,
   OR: [{ status: { in: ['issued', 'settled'] } }, { status: 'cancelled', issuedAt: { not: null } }],
 };
 

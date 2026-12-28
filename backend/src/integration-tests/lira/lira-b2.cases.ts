@@ -11,23 +11,23 @@ import { at } from './lira-a-create.cases';
 import type { LiraWorld } from './lira-app';
 import { countQueries, setRate, type LiraCase } from './lira-harness';
 
-const service = (w: LiraWorld) => w.app.get(SettlementsService, { strict: false });
-const build = (w: LiraWorld, companyId: string) => service(w).createDraft(w.admin, { companyId, build: true });
-type Detail = Awaited<ReturnType<SettlementsService['get']>>;
+export const service = (w: LiraWorld) => w.app.get(SettlementsService, { strict: false });
+export const build = (w: LiraWorld, companyId: string) => service(w).createDraft(w.admin, { companyId, build: true });
+export type Detail = Awaited<ReturnType<SettlementsService['get']>>;
 
 const NO_RATE = /There is no exchange rate\. A super admin sets it on the Carriers page\./;
-const ORDER: DemoOrder = { currency: 'SYP_NEW', cod: '3000', shippingUsd: '2.50', packingUsd: '1.00', codFeePercent: '1', estimateRate: '120' };
+export const ORDER: DemoOrder = { currency: 'SYP_NEW', cod: '3000', shippingUsd: '2.50', packingUsd: '1.00', codFeePercent: '1', estimateRate: '120' };
 const textOf = (answer: unknown) =>
   JSON.stringify(answer).replace(/\d{4}-\d\d-\d\dT[\d:.]+Z|[0-9a-f]{8}-[0-9a-f-]{27}|(STL|OMS|OUT)-\d{4}-\d+/g, '');
 const parts = (s: Detail) => s.parts.map((p) => [p.currency, p.lines, p.codTotal, p.chargesTotal, p.net]);
 /** COD, COD fee, shipping, packing, net of the first line. */
-const amounts = (s: Detail, i = 0) => [s.lines[i].codAmount, s.lines[i].codFee, s.lines[i].shippingFee, s.lines[i].fulfillmentFee, s.lines[i].net].map(Number);
-const saved = async (w: LiraWorld, id: string) => {
+export const amounts = (s: Detail, i = 0) => [s.lines[i].codAmount, s.lines[i].codFee, s.lines[i].shippingFee, s.lines[i].fulfillmentFee, s.lines[i].net].map(Number);
+export const saved = async (w: LiraWorld, id: string) => {
   const { updatedAt: _u, ...s } = await w.prisma.settlement.findUniqueOrThrow({ where: { id }, include: { lines: { orderBy: { id: 'asc' } }, events: { orderBy: { id: 'asc' } } } });
   return JSON.stringify(s);
 };
 const actions = (s: Detail) => s.events.map((e) => e.action);
-async function example(w: LiraWorld) {
+export async function example(w: LiraWorld) {
   const { shop, orders } = await createDemoSet(w.prisma, 'example');
   return { shop, order: orders[0], draft: await build(w, shop.id) };
 }
@@ -226,11 +226,10 @@ export const liraFeesCases: LiraCase[] = [
     }),
   },
   {
-    name: 'B2: until B3 and B6 a lira settlement is not issued and its amounts are not typed: the order keeps its dollar price',
+    name: 'B2: until B6 the amounts of a lira settlement are not typed: the order keeps its dollar price',
     run: at('USD', 140, async (w) => {
       const { order, draft } = await example(w);
       const line = draft.lines[0].id;
-      await assert.rejects(service(w).issue(w.admin, draft.id), /SYP.*not ready yet/);
       // Both files say "US dollars", or no currency at all, until B10.
       await assert.rejects(service(w).clientPdfData(w.admin, draft.id), /SYP.*not ready yet/);
       await assert.rejects(service(w).exportOne(w.admin, draft.id, 'xlsx'), /SYP.*not ready yet/);

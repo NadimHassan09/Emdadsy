@@ -12,6 +12,7 @@ import {
   CorrectionLineDto,
   CreateSettlementDto,
   CustomLineDto,
+  IssueSettlementDto,
   LineAmountsDto,
   ListSettlementsQueryDto,
   ReasonDto,
@@ -194,8 +195,8 @@ export class SettlementsController {
 
   @Post(':id/issue')
   @FinanceAccess('write')
-  issue(@CurrentUser() user: AuthPrincipal, @Param('id', ParseUUIDPipe) id: string) {
-    return this.settlements.issue(user, id);
+  issue(@CurrentUser() user: AuthPrincipal, @Param('id', ParseUUIDPipe) id: string, @Body() dto: IssueSettlementDto) {
+    return this.settlements.issue(user, id, dto);
   }
 
   @Post(':id/settle')

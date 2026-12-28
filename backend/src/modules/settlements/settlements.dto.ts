@@ -87,6 +87,12 @@ export class LineAmountsDto {
   @IsString() @MaxLength(500) reason!: string;
 }
 
+/** D-173: what the person read in the Issue window. Required when the settlement has lira orders. */
+export class IssueSettlementDto {
+  @IsOptional() @IsString() @Matches(/^-?\d{1,12}$/, { message: 'Enter a whole number of SYP.' }) expectedNetSyp?: string;
+  @IsOptional() @IsString() @Matches(/^\d{1,6}(\.\d{1,6})?$/, { message: 'Enter an exchange rate like 140.' }) expectedRate?: string;
+}
+
 export class SettleDto {
   @IsString() @MaxLength(200) paymentReference!: string;
 }

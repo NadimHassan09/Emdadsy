@@ -2,12 +2,12 @@
 /** D-172 (task B2): the exchange rate on the settlement page, lira amounts with their currency, and the dollars of a super admin. */
 import '@testing-library/jest-dom/vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { StrictMode } from 'react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const settlementsApi = vi.hoisted(() => ({ get: vi.fn(), eligible: vi.fn(), leftOut: vi.fn(), refresh: vi.fn() }));
+const settlementsApi = vi.hoisted(() => ({ get: vi.fn(), eligible: vi.fn(), leftOut: vi.fn(), refresh: vi.fn(), issue: vi.fn(), settle: vi.fn() }));
 const auth = vi.hoisted(() => ({ role: 'super_admin' }));
 const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }));
 vi.mock('../../api/settlements', () => ({ SettlementsApi: settlementsApi }));
@@ -135,12 +135,11 @@ describe('D-172 the amounts of the SYP block', () => {
     expect(screen.getByTestId('settlement-statement').textContent).not.toContain('$');
   });
 
-  it('what is not ready yet is not offered: typing amounts, issuing, the files that say dollars', async () => {
+  it('what is not ready yet is not offered: typing amounts, the files that say dollars', async () => {
     settlementsApi.get.mockResolvedValue(lira({}));
     mount();
     expect(await screen.findByTestId('settlement-line-remove')).toBeInTheDocument();
     expect(screen.queryByTestId('settlement-line-edit-amounts')).toBeNull();
-    expect(screen.getByTestId('settlement-issue')).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Export Excel' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Print client copy' })).toBeDisabled();
     expect(screen.getByTestId('settlement-print-link')).toHaveAttribute('href', '/finance/settlements/s1/print');
@@ -158,5 +157,107 @@ describe('D-172 the amounts of the SYP block', () => {
     const rows = await screen.findAllByTestId('settlement-eligible-row');
     expect(within(rows[0]).getAllByRole('cell').slice(2).map((c) => c.textContent)).toEqual(['3,000 SYP', '140 SYP', '350 SYP', '30 SYP', '—']);
     expect(within(rows[1]).getAllByRole('cell').slice(2).map((c) => c.textContent)).toEqual(['45.50', '1.00', '2.50', '0.46', '—']);
+  });
+});
+
+const RATE_CHANGED = Object.assign(new Error('The exchange rate or the amount changed, so nothing was issued. Check the new amount and press Issue again. / عربي'), { code: 'SETTLEMENT_RATE_CHANGED' });
+const issuedAt140 = () => ({ ...lira({ fixedAt: '2026-12-28T10:00:00Z' }), status: 'issued' });
+/** The same settlement in dollars alone, as the server answers it. */
+function dollars(over: object = {}) {
+  const s = lira({});
+  const [p] = s.parts;
+  return { ...s, ...p, lines: s.lines.map((l) => ({ ...l, currency: 'USD' })), parts: [{ ...p, currency: 'USD' }], rate: null, ...over };
+}
+
+describe('D-173 issuing with SYP orders', () => {
+  const open = async () => {
+    fireEvent.click(await screen.findByTestId('settlement-issue'));
+    return screen.findByTestId('issue-window');
+  };
+
+  it('a window says the rate and the amount first, and sends exactly those', async () => {
+    settlementsApi.get.mockResolvedValue(lira({}));
+    settlementsApi.issue.mockResolvedValue(issuedAt140());
+    mount();
+    const window = await open();
+    expect(window).toHaveTextContent('140 SYP for one dollar');
+    expect(window).toHaveTextContent('Emdad owes the client 2,480 SYP');
+    expect(window).toHaveTextContent('After this the amount no longer follows the exchange rate.');
+    expect(settlementsApi.issue).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByTestId('issue-confirm'));
+    await waitFor(() => expect(screen.queryByTestId('issue-window')).toBeNull());
+    expect(settlementsApi.issue).toHaveBeenCalledWith('s1', { expectedNetSyp: '2480', expectedRate: '140' });
+  });
+
+  it('the rate moved meanwhile: the window stays, says so, shows 2,440 and asks again', async () => {
+    settlementsApi.get.mockResolvedValue(lira({}));
+    settlementsApi.issue.mockRejectedValueOnce(RATE_CHANGED).mockResolvedValue({ ...at150(), status: 'issued' });
+    settlementsApi.refresh.mockResolvedValue(at150());
+    mount();
+    const window = await open();
+    fireEvent.click(screen.getByTestId('issue-confirm'));
+    await waitFor(() => expect(window).toHaveTextContent('Emdad owes the client 2,440 SYP'));
+    expect(window).toHaveTextContent('150 SYP for one dollar');
+    expect(window).toHaveTextContent('nothing was issued. Check the new amount and press Issue again.');
+    fireEvent.click(screen.getByTestId('issue-confirm'));
+    await waitFor(() => expect(settlementsApi.issue).toHaveBeenLastCalledWith('s1', { expectedNetSyp: '2440', expectedRate: '150' }));
+  });
+
+  it('both currencies: both totals, one under the other, never added', async () => {
+    const s = lira({});
+    const usd = { ...s.parts[0], currency: 'USD', net: '78.60', adminAmount: '-78.60' };
+    settlementsApi.get.mockResolvedValue({ ...s, parts: [...s.parts, usd] });
+    mount();
+    expect(within(await open()).getAllByTestId('issue-amount').map((e) => e.textContent)).toEqual(['Emdad owes the client 2,480 SYP', 'Emdad owes the client $78.60']);
+  });
+
+  it('refused for another reason: the window closes, the reason shows and the page is read again', async () => {
+    settlementsApi.get.mockResolvedValue(lira({}));
+    settlementsApi.issue.mockRejectedValue(new Error('1 line(s) need review'));
+    mount();
+    await open();
+    const reads = settlementsApi.get.mock.calls.length;
+    fireEvent.click(screen.getByTestId('issue-confirm'));
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('1 line(s) need review'));
+    expect(screen.queryByTestId('issue-window')).toBeNull();
+    await waitFor(() => expect(settlementsApi.get.mock.calls.length).toBeGreaterThan(reads));
+  });
+
+  it('dollars alone: issued at once, as before', async () => {
+    settlementsApi.get.mockResolvedValue(dollars());
+    settlementsApi.issue.mockResolvedValue(dollars({ status: 'issued' }));
+    mount();
+    fireEvent.click(await screen.findByTestId('settlement-issue'));
+    await waitFor(() => expect(settlementsApi.issue).toHaveBeenCalledWith('s1'));
+    expect(screen.queryByTestId('issue-window')).toBeNull();
+  });
+});
+
+describe('D-173 after issuing', () => {
+  it('the page says that the rate is fixed', async () => {
+    settlementsApi.get.mockResolvedValue(issuedAt140());
+    mount();
+    expect(await screen.findByTestId('settlement-rate')).toHaveTextContent('Exchange rate: 140 SYP for one dollar, fixed when this settlement was issued');
+  });
+
+  it('paying is refused because an order changed: the page is read again, so the marked line shows by itself', async () => {
+    const marked = issuedAt140();
+    marked.lines[0] = { ...marked.lines[0], sourceChangedAt: '2026-12-28T11:00:00Z' } as never;
+    settlementsApi.get.mockResolvedValueOnce(issuedAt140()).mockResolvedValue(marked);
+    settlementsApi.settle.mockRejectedValue(new Error('1 line(s) need review'));
+    mount();
+    fireEvent.change(await screen.findByTestId('settlement-payment-reference'), { target: { value: 'BANK-1' } });
+    expect(screen.queryByText('Apply source change')).toBeNull();
+    fireEvent.click(screen.getByTestId('settlement-settle'));
+    expect(await screen.findByText('Apply source change')).toBeInTheDocument();
+  });
+
+  it('both currencies: paying is not offered yet, with the reason', async () => {
+    const s = issuedAt140();
+    settlementsApi.get.mockResolvedValue({ ...s, parts: [...s.parts, { ...s.parts[0], currency: 'USD' }] });
+    mount();
+    fireEvent.change(await screen.findByTestId('settlement-payment-reference'), { target: { value: 'BANK-1' } });
+    expect(screen.getByTestId('settlement-settle')).toBeDisabled();
+    expect(screen.getByTestId('settlement-settle')).toHaveAttribute('title', 'Paying a settlement with both currencies is not ready yet.');
   });
 });

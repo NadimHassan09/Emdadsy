@@ -76,9 +76,14 @@ describe('B2 the fees in dollars, for super admins', () => {
 
 describe('B2 the rate of a settlement', () => {
   it('follows the global rate; its own rate wins; none is none', () => {
-    expect(rateInUse({ ownSypPerUsd: null }, D(140))).toEqual({ newSypPerUsd: D(140), from: 'global' });
-    expect(rateInUse({ ownSypPerUsd: D(130) }, D(140))).toEqual({ newSypPerUsd: D(130), from: 'settlement' });
-    expect(rateInUse({ ownSypPerUsd: null }, null)).toEqual({ newSypPerUsd: null, from: 'global' });
+    const DRAFT = { newSypPerUsd: D(135), rateFixedAt: null };
+    expect(rateInUse({ ...DRAFT, ownSypPerUsd: null }, D(140))).toEqual({ newSypPerUsd: D(140), from: 'global' });
+    expect(rateInUse({ ...DRAFT, ownSypPerUsd: D(130) }, D(140))).toEqual({ newSypPerUsd: D(130), from: 'settlement' });
+    expect(rateInUse({ ...DRAFT, ownSypPerUsd: null }, null)).toEqual({ newSypPerUsd: null, from: 'global' });
+    // Issued (D-173): the rate it was issued with, whatever the global one does.
+    for (const global of [D(150), null]) {
+      expect(rateInUse({ ...DRAFT, ownSypPerUsd: null, rateFixedAt: new Date() }, global)).toEqual({ newSypPerUsd: D(135), from: 'global' });
+    }
   });
 });
 

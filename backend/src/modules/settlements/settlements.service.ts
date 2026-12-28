@@ -36,6 +36,7 @@ import {
   whoOwes,
 } from './settlement-rules';
 import { buildSettlementExport } from './settlement-export';
+import type { IssueSettlementDto } from './settlements.dto';
 import { AmountEditInput, itemAmountsWithOverrides, lineAfterAmountEdit, planAmountEdit } from './settlement-amounts';
 import { buildClientCopy } from './settlement-client-copy';
 import { countLines, lineCurrency, settlementParts, settlementPartViews, type LineCount } from './settlement-parts';
@@ -43,7 +44,7 @@ import { buildStatement } from './settlement-statement';
 import { loadLineDetails } from './settlement-line-details';
 import { isLateCodLine, lateCodReason } from './late-cod';
 import { recomputeSettlementTotals, syncOrderEditCorrections } from './order-edit-money';
-import { feesInDollarsView, lineMoneyFor, NO_RATE_TEXT, NoUsableRateException, rateInUse, rateView } from './settlement-lira';
+import { feesInDollarsView, lineMoneyFor, NO_RATE_TEXT, NoUsableRateException, rateInUse, rateView, SettlementRateChangedException } from './settlement-lira';
 import { buildDashboard, notifyClient } from './settlement-dashboard';
 import type { TabularExportFormat } from '../../common/utils/tabular-export.util';
 
@@ -163,7 +164,7 @@ export class SettlementsService {
     const lineCount = countLines(s.lines);
     const view = adminSettlementView(s, lineCount);
     // D-172: only a settlement with lira has a rate, and only a super admin reads the dollars behind its fees.
-    const rate = lineCount.SYP_NEW > 0 ? rateView(s, globalRate === undefined ? await activeNewSypPerUsd(tx) : globalRate) : null;
+    const rate = lineCount.SYP_NEW > 0 ? rateView(s, globalRate === undefined ? await liveRate(tx, s) : globalRate) : null;
     const dollarsAt = canSeeDollars(user) ? s.newSypPerUsd : null;
     const liraLines = s.lines.filter((l) => !l.removedAt && lineCurrency(l) === 'SYP_NEW');
     // Milestone 11 (FIN-0125..FIN-0127): the statement views, reconciling to the same net. D-171: one per currency.
@@ -431,12 +432,12 @@ export class SettlementsService {
       const added: string[] = [];
       const now = await this.resolveAll(s.companyId, refs, tx);
       const lira = [...now.values()].some((i) => i && isLira(i));
-      if (lira && s.status === 'issued') {
+      if (lira && s.status === 'issued' && !s.rateFixedAt) {
         throw new InvalidStateException(
           'This settlement is issued in dollars. SYP orders go on the next settlement. / صدرت هذه التسوية بالدولار. تضاف طلبات الليرة السورية إلى التسوية التالية.',
         );
       }
-      const newSypPerUsd = lira ? rateInUse(s, await activeNewSypPerUsd(tx)).newSypPerUsd : null;
+      const newSypPerUsd = lira ? rateInUse(s, await liveRate(tx, s)).newSypPerUsd : null;
       for (const ref of refs) {
         const item = now.get(refKey(ref)) ?? null;
         if (!item || item.companyId !== s.companyId) {
@@ -511,6 +512,7 @@ export class SettlementsService {
       if (original.settlement.status !== 'settled' || original.removedAt) {
         throw new InvalidStateException('Only a line of a Settled settlement is corrected with a correction line.');
       }
+      refuseLiraEdit(original);
       const amount = this.nonZeroAmount(dto.amount);
       const a = lineAmounts({ adjustment: amount });
       const line = await tx.settlementLine.create({
@@ -661,28 +663,43 @@ export class SettlementsService {
     });
   }
 
-  /** FIN-0098: Draft -> Issued (the client sees it from now on). */
-  async issue(user: AuthPrincipal, id: string) {
+  /**
+   * FIN-0098: Draft -> Issued (the client sees it from now on). D-173: with lira orders the person sends the rate and the
+   * lira total they read. The same as now: the rate is fixed on the settlement. Not the same: nothing is saved.
+   */
+  async issue(user: AuthPrincipal, id: string, seen: IssueSettlementDto = {}) {
     return this.mutate(user, id, async (tx, s) => {
       if (s.status !== 'draft') throw new InvalidStateException('Only a Draft settlement can be issued.');
-      // Until issuing fixes the rate (B3).
-      if (await tx.settlementLine.count({ where: { settlementId: s.id, removedAt: null, currency: 'SYP_NEW' } })) {
-        throw new InvalidStateException('Issuing a settlement with SYP orders is not ready yet. / إصدار تسوية فيها طلبات بالليرة السورية غير جاهز بعد.');
+      const currencies = await currenciesOn(tx, s.id);
+      if (!currencies.size) throw new InvalidStateException('Add at least one line before issuing.');
+      const hasLira = currencies.has('SYP_NEW');
+      if (hasLira && !(seen.expectedNetSyp && seen.expectedRate)) {
+        throw new BadRequestException('Open the Issue window and check the SYP amount first. / افتح نافذة الإصدار وراجع مبلغ الليرة السورية أولاً.');
       }
-      const flagged = await this.reviewSources(tx, s, user);
+      const globalRate = hasLira ? await activeNewSypPerUsd(tx) : null;
+      const rate = hasLira ? rateInUse(s, globalRate).newSypPerUsd : null;
+      if (hasLira && !rate) throw new NoUsableRateException();
+      const flagged = await this.reviewSources(tx, s, user, globalRate);
       if (flagged > 0) {
-        throw new InvalidStateException(
+        throw new SourcesChangedException(
           `${flagged} line(s) need review before issuing (their source changed). Press "Check sources". / ${flagged} سطر يحتاج إلى مراجعة قبل الإصدار (تغيّر المصدر). اضغط "فحص المصادر".`,
         );
       }
-      const lines = await tx.settlementLine.count({ where: { settlementId: s.id, removedAt: null } });
-      if (lines === 0) throw new InvalidStateException('Add at least one line before issuing.');
-      await recomputeSettlementTotals(tx, s.id);
-      const issued = await tx.settlement.update({ where: { id: s.id }, data: { status: 'issued', issuedAt: new Date(), issuedBy: user.id } });
-      // Q-36 (D-104): the client is told in the app, in the same transaction.
-      await notifyClient(tx, s, 'issued', issued.net);
-      await this.event(tx, s, user, SETTLEMENT_ACTIONS.ISSUED, null, { net: issued.net.toFixed(2) });
-      await this.audit(tx, user, FINANCE_AUDIT_ACTIONS.SETTLEMENT_STATUS_CHANGED, s, null, { status: 'draft' }, { status: 'issued', net: issued.net.toFixed(2) });
+      const { net, netSyp } = await recomputeSettlementTotals(tx, s.id);
+      const now = new Date();
+      let fixed: Pick<Prisma.SettlementUpdateInput, 'newSypPerUsd' | 'rateSource' | 'rateFixedAt'> = {};
+      if (rate) {
+        if (!rate.eq(seen.expectedRate!) || !netSyp.eq(seen.expectedNetSyp!)) {
+          throw new SettlementRateChangedException({ newSypPerUsd: rate.toString(), netSyp: netSyp.toFixed(0) });
+        }
+        fixed = { newSypPerUsd: rate, rateSource: s.ownSypPerUsd ? 'settlement' : s.globalRateSource, rateFixedAt: now };
+      }
+      await tx.settlement.update({ where: { id: s.id }, data: { status: 'issued', issuedAt: now, issuedBy: user.id, ...fixed } });
+      const amounts = { net: net.toFixed(2), ...(rate ? { netSyp: netSyp.toFixed(0), newSypPerUsd: rate.toString() } : {}) };
+      // Q-36 (D-104): the client is told in the app, in the same transaction. With lira only from B10: the message says dollars.
+      if (!hasLira) await notifyClient(tx, s, 'issued', net);
+      await this.event(tx, s, user, SETTLEMENT_ACTIONS.ISSUED, null, amounts);
+      await this.audit(tx, user, FINANCE_AUDIT_ACTIONS.SETTLEMENT_STATUS_CHANGED, s, null, { status: 'draft' }, { status: 'issued', ...amounts });
     }, { skipTotals: true });
   }
 
@@ -696,9 +713,15 @@ export class SettlementsService {
     if (!reference) throw new BadRequestException('Enter the payment reference. / أدخل مرجع الدفع.');
     return this.mutate(user, id, async (tx, s) => {
       if (s.status !== 'issued') throw new InvalidStateException('Only an Issued settlement can be settled.');
+      const currencies = await currenciesOn(tx, s.id);
+      const hasLira = currencies.has('SYP_NEW');
+      // Until B5: one reference cannot say which currency was paid.
+      if (currencies.size > 1) {
+        throw new InvalidStateException('Paying a settlement with both currencies, SYP and USD, is not ready yet. / دفع تسوية فيها العملتان، الليرة السورية والدولار، غير جاهز بعد.');
+      }
       const flagged = await this.reviewSources(tx, s, user);
       if (flagged > 0) {
-        throw new InvalidStateException(
+        throw new SourcesChangedException(
           `${flagged} line(s) need review before settling (their source changed). Press "Check sources". / ${flagged} سطر يحتاج إلى مراجعة قبل الدفع (تغيّر المصدر). اضغط "فحص المصادر".`,
         );
       }
@@ -706,7 +729,15 @@ export class SettlementsService {
       const now = new Date();
       await tx.settlement.update({
         where: { id: s.id },
-        data: { status: 'settled', settledAt: now, settledBy: user.id, paymentReference: reference },
+        data: {
+          status: 'settled',
+          settledAt: now,
+          settledBy: user.id,
+          paymentReference: reference,
+          ...(hasLira
+            ? { sypPaymentReference: reference, sypPaidAt: now, sypPaidBy: user.id }
+            : { usdPaymentReference: reference, usdPaidAt: now, usdPaidBy: user.id }),
+        },
       });
       const codLines = await tx.settlementLine.findMany({
         where: { settlementId: s.id, removedAt: null, codRecordId: { not: null } },
@@ -728,16 +759,17 @@ export class SettlementsService {
           },
         });
       }
-      await notifyClient(tx, s, 'settled', totals.net, reference);
+      const amounts = { net: totals.net.toFixed(2), ...(hasLira ? { netSyp: totals.netSyp.toFixed(0) } : {}) };
+      if (!s.rateFixedAt) await notifyClient(tx, s, 'settled', totals.net, reference);
       await this.event(tx, s, user, SETTLEMENT_ACTIONS.SETTLED, null, {
         paymentReference: reference,
-        net: totals.net.toFixed(2),
+        ...amounts,
         codSettled: codLines.length,
       });
       await this.audit(tx, user, FINANCE_AUDIT_ACTIONS.SETTLEMENT_STATUS_CHANGED, s, null, { status: 'issued' }, {
         status: 'settled',
         paymentReference: reference,
-        net: totals.net.toFixed(2),
+        ...amounts,
       });
     }, { skipTotals: true });
   }
@@ -777,7 +809,8 @@ export class SettlementsService {
       return await withTenantRls(this.prisma, user, async (tx) => {
         const locked = await tx.$queryRaw<LockedSettlement[]>`
           SELECT id, company_id AS "companyId", number, status::text AS status,
-                 new_syp_per_usd AS "newSypPerUsd", own_syp_per_usd AS "ownSypPerUsd"
+                 new_syp_per_usd AS "newSypPerUsd", own_syp_per_usd AS "ownSypPerUsd", rate_fixed_at AS "rateFixedAt",
+                 (SELECT rate_mode FROM money_settings WHERE id = 'default') AS "globalRateSource"
           FROM settlements WHERE id = ${id}::uuid FOR UPDATE`;
         const s = locked[0];
         if (!s) throw new NotFoundException('Settlement not found.');
@@ -794,7 +827,17 @@ export class SettlementsService {
         return this.detail(tx, user, s.id);
       });
     } catch (err) {
+      if (err instanceof SourcesChangedException) await this.markChangedLines(user, id);
       throw mapDbError(err);
+    }
+  }
+
+  /** D-173: the refusal undid the marks with everything else, so they are saved on their own: the page shows which line changed. */
+  private async markChangedLines(user: AuthPrincipal, id: string): Promise<void> {
+    try {
+      await this.mutate(user, id, async (tx, s) => void (await this.reviewSources(tx, s, user)));
+    } catch {
+      // Somebody issued, paid or cancelled it in between. The refusal itself is still the answer.
     }
   }
 
@@ -923,7 +966,7 @@ export class SettlementsService {
     await tx.omsOrder.update({ where: { id: cod.omsOrderId }, data: { codAmount: amount, codAmountManual: true } });
   }
 
-  private async insertSourcedLine(tx: Tx, s: LockedSettlement, item: EligibleItem, user: AuthPrincipal, newSypPerUsd: Prisma.Decimal | null) {
+  private async insertSourcedLine(tx: Tx, s: Omit<LockedSettlement, 'globalRateSource'>, item: EligibleItem, user: AuthPrincipal, newSypPerUsd: Prisma.Decimal | null) {
     if (!SOURCED_LINE_TYPES.includes(item.lineType)) throw new BadRequestException('Unknown item type.');
     if (item.codRecordId) {
       const cod = await tx.codRecord.findUnique({ where: { id: item.codRecordId } });
@@ -972,9 +1015,9 @@ export class SettlementsService {
   /**
    * FIN-0104: Draft lines follow their source; Issued lines are flagged. Returns the number of lines
    * still flagged afterwards. D-172: the lira lines of a draft follow the rate too; without a rate they keep
-   * their last amounts.
+   * their last amounts. D-173: after that they stay at the fixed rate. `globalRate`: when the caller has read it already.
    */
-  private async reviewSources(tx: Tx, s: LockedSettlement, user: AuthPrincipal): Promise<number> {
+  private async reviewSources(tx: Tx, s: LockedSettlement, user: AuthPrincipal, globalRate?: Prisma.Decimal | null): Promise<number> {
     const lines = await tx.settlementLine.findMany({
       where: {
         settlementId: s.id,
@@ -984,7 +1027,7 @@ export class SettlementsService {
       include: WITH_COD_ORDER,
     });
     let flagged = 0;
-    const rate = lines.some(isLira) ? rateInUse(s, await activeNewSypPerUsd(tx)).newSypPerUsd : null;
+    const rate = lines.some(isLira) ? rateInUse(s, globalRate === undefined ? await liveRate(tx, s) : globalRate).newSypPerUsd : null;
     const rateMoved = !!rate && !s.newSypPerUsd?.eq(rate);
     const resolved = await this.resolveAll(
       s.companyId,
@@ -1082,7 +1125,25 @@ export class SettlementsService {
   }
 }
 
-type LockedSettlement = { id: string; companyId: string; number: string; status: SettlementStatus } & Pick<Settlement, 'newSypPerUsd' | 'ownSypPerUsd'>;
+type LockedSettlement = {
+  id: string;
+  companyId: string;
+  number: string;
+  status: SettlementStatus;
+  /** How the global rate is set now: 'manual' or 'api'. */
+  globalRateSource: string | null;
+} & Pick<Settlement, 'newSypPerUsd' | 'ownSypPerUsd' | 'rateFixedAt'>;
+
+/** Issuing or paying is refused because the source of a line changed. */
+class SourcesChangedException extends InvalidStateException {}
+
+/** The global rate, not read when the settlement has a fixed one. */
+const liveRate = async (tx: Tx, s: Pick<Settlement, 'rateFixedAt'>) => (s.rateFixedAt ? null : activeNewSypPerUsd(tx));
+
+async function currenciesOn(tx: Tx, settlementId: string): Promise<Set<OrderCurrency>> {
+  const rows = await tx.settlementLine.groupBy({ by: ['currency'], where: { settlementId, removedAt: null } });
+  return new Set(rows.map(lineCurrency));
+}
 
 const isLira = (x: { currency: string }): boolean => lineCurrency(x) === 'SYP_NEW';
 
@@ -1191,7 +1252,7 @@ export function mapDbError(err: unknown): unknown {
     return new ConflictException('This item is already on another settlement. / هذا العنصر موجود في تسوية أخرى.');
   }
   const message = err instanceof Error ? err.message : '';
-  const m = message.match(/(A (settled|cancelled) settlement cannot change\.|The lines of a \w+ settlement cannot change\.|This COD is settled and cannot change\.|A COD becomes settled only through its Settled settlement\.)/);
+  const m = message.match(/(A (settled|cancelled) settlement cannot change\.|The lines of a \w+ settlement cannot change\.|This COD is settled and cannot change\.|A COD becomes settled only through its Settled settlement\.|The exchange rate of an issued settlement cannot change\.)/);
   if (m && !(err instanceof InvalidStateException)) return new InvalidStateException(m[1]);
   return err;
 }

@@ -282,8 +282,9 @@ export const SettlementsApi = {
   refresh(id: string) {
     return api.post<SettlementDetail>(`/finance/settlements/${id}/refresh`).then((r) => r.data);
   },
-  issue(id: string) {
-    return api.post<SettlementDetail>(`/finance/settlements/${id}/issue`).then((r) => r.data);
+  /** D-173: with SYP orders on it, `seen` is the amount and the rate the person read. */
+  issue(id: string, seen?: { expectedNetSyp: string; expectedRate: string }) {
+    return api.post<SettlementDetail>(`/finance/settlements/${id}/issue`, seen).then((r) => r.data);
   },
   settle(id: string, paymentReference: string) {
     return api.post<SettlementDetail>(`/finance/settlements/${id}/settle`, { paymentReference }).then((r) => r.data);
