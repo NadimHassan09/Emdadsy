@@ -2156,6 +2156,68 @@ Rules:
 - Tests: `rate-rules`, `cbs-bulletin`, `rate-api`, `money.controller`, `lira-exchange-rate`, `lira-order-currency`,
   `lira-carriers-tabs`, `test:integration:lira-a` (A1 to A3), `ops/server/tests/rollback-lira.test.sh`.
 
+## D-162 A new order is made in the currency of the switch (client 2026-12-27, member A 2026-12-28)
+- Status: approved (point 6 of D-160 made exact)
+- Decision:
+  1. Every way to make an online order (staff form, shop form, sheet, Excel, API) sends the currency its prices were
+     typed in. The server compares it with the switch inside the transaction that saves the order. Another currency is
+     refused (`ORDER_CURRENCY_CHANGED`) and nothing is saved. While orders are in dollars an empty currency still passes;
+     in lira it does not.
+  2. A form that is refused, or a draft from before the switch, empties its prices and says why. It never converts them.
+  3. Lira prices, discounts, COD and quantity x price are whole numbers.
+  4. The rate of the moment is written once on a lira order (`fee_estimate_rate`). It is for the estimate only and never
+     changes. An order can be made without a rate; its estimate is then empty.
+- Tests: `request-currency`, `lira-order-form`, `lira-shop-order-form`, `test:integration:lira-a` (A4).
+
+## D-163 An edit never changes the currency of an order (member A 2026-12-28)
+- Status: approved
+- Decision: an edit may repeat the order's own currency; any other is refused (`ORDER_CURRENCY_FIXED`). New amounts are in
+  the order's currency, also when the switch has moved. Old dollar orders keep their dollars and decimals. An old row with
+  the code SYP is not guessed: it keeps its code and its amounts.
+- Tests: `lira-order-edit`, `test:integration:lira-a` (A5).
+
+## D-164 The shipping fee of a lira order is kept in dollars (D-160 point 5, member A 2026-12-28)
+- Status: approved
+- Decision: `oms_orders.shipping_fee` is dollars on every order. On a lira order only a super admin sees or sets it
+  (`DOLLAR_PRICE_FORBIDDEN` for the others), in the edit form, the fee window, the bulk window and "Needs attention".
+  Others read that the price is in dollars and that a super admin changes it. Dollar orders stay as they were.
+- Tests: `lira-fee-window`, `carrier-quote-display`, `test:integration:lira-a` (A6).
+
+## D-165 COD of a lira order, and totals (member A 2026-12-28)
+- Status: approved
+- Decision:
+  1. A COD in lira is made at delivery without any rate and without a dollar amount. It is whole lira, also after a
+     correction or a part return (half up).
+  2. Two currencies are never one number: every total, on a screen, in a file or in an answer, is one per currency. The
+     old fields that hold one number hold the dollars.
+  3. An amount filter works inside one currency.
+- Replaces: the rule that a COD needs a rate to be booked (D-061), for lira orders.
+- Tests: `cod-export.util`, `lira-cod-page` (both portals), `test:integration:lira-a` (A7).
+
+## D-166 A file says its currency (member A 2026-12-28)
+- Status: approved
+- Decision:
+  1. The Excel template carries its currency in the hidden stamp and in the price heading, and both must agree. A file
+     from before is in dollars and stays good while orders are in dollars. The lira template has a new version number, so
+     an older program refuses it instead of reading lira as dollars.
+  2. A file in another currency than new orders is refused whole (`IMPORT_TEMPLATE_CURRENCY`), in the check and again at
+     the import. A lira row that is not whole is refused with its row and column.
+  3. The staff CSV must name the lira. Exports write the currency in full; on a lira order the dollar columns are filled
+     for super admins only. A shop's Google sheet has a currency column.
+- Tests: `m2-04-template`, `client-sheets-rows`, `lira-import-window` (both portals), `test:integration:lira-a` (A8).
+
+## D-167 An order by API names its currency (member A 2026-12-28)
+- Status: approved
+- Decision:
+  1. While orders are in lira, `currency` is required and must be `SYP`; while they are in dollars it may be `USD` or left
+     out. Anything else is refused at `fields.currency`, together with the order's other mistakes (D-148), and the answer
+     says what to send.
+  2. The same `externalOrderId` sent again gives back the old order in its own currency.
+  3. Answers say `SYP` or `USD`, never the database code. The shipping fee of a lira order is empty in them until it is
+     given in lira with its state (D-160 point 5).
+  4. The API documentation follows the switch. The intake log shows the currency each order arrived with, or "no currency".
+- Tests: `external-oms-refusals`, `order-intake-log`, `test:integration:lira-a` (A9).
+
 The decisions of the order side (rate, switch, order entry, COD, carriers) come before this sentence.
 
 <!-- D-170 to D-179: member B writes below this line -->

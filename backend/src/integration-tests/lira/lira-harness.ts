@@ -30,7 +30,7 @@ export async function countQueries(ctx: LiraCtx, fn: () => Promise<unknown>): Pr
 /** `LIRA_ONLY="A5"` runs only the cases whose name contains it, while working on them; CI runs all. */
 export async function runLiraSuite(title: string, all: LiraCase[], after?: () => Promise<void>): Promise<void> {
   const cases = all.filter((c) => c.name.includes(process.env.LIRA_ONLY ?? ''));
-  if (!cases.length) throw new Error(`No case matches ${process.env.LIRA_ONLY}.`);
+  if (process.env.LIRA_ONLY && !cases.length) throw new Error(`No case matches ${process.env.LIRA_ONLY}.`);
   const host = new URL(process.env.DATABASE_URL ?? '').hostname.replace(/^\[|\]$/g, '');
   if (!LOCAL_HOSTS.includes(host)) throw new Error(`Refusing to run ${title} against ${host}.`);
   const prisma = new PrismaClient({ log: [{ emit: 'event', level: 'query' }] });
