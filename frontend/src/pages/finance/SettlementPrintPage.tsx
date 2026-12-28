@@ -7,6 +7,7 @@ import { SettlementsApi } from '../../api/settlements';
 import { Button } from '../../components/Button';
 import { SettlementClientPdf } from '../../components/finance/SettlementClientPdf';
 import { SettlementStatementView } from '../../components/finance/SettlementStatementView';
+import { partTitle } from '../../components/finance/SettlementTotals';
 import { adminOwesText, SETTLEMENT_STATUS_LABEL } from '../../lib/settlements';
 
 /**
@@ -63,11 +64,24 @@ export function SettlementPrintPage() {
           { label: t('Period', 'الفترة'), value: <span dir="ltr">{`${day(s.periodFrom)} → ${day(s.periodTo)}`}</span> },
           { label: t('Payment reference', 'مرجع الدفع'), value: s.paymentReference ?? '—' },
         ]}
-        result={adminOwesText(s.adminAmount, s.whoOwes, isArabic)}
+        result={
+          s.net !== null
+            ? adminOwesText(s.adminAmount, s.whoOwes, isArabic)
+            : s.parts.map((p) => <div key={p.currency}>{adminOwesText(p.adminAmount, p.whoOwes, isArabic, p.currency)}</div>)
+        }
         resultTestId="settlement-print-result"
         footer={<span>{new Date().toISOString().slice(0, 10)}</span>}
       >
-        <SettlementStatementView statement={s.statement} isArabic={isArabic} printAll />
+        {s.statement ? (
+          <SettlementStatementView statement={s.statement} isArabic={isArabic} printAll />
+        ) : (
+          s.parts.map((p) => (
+            <section key={p.currency}>
+              <h2 className="font-semibold">{partTitle(p.currency, isArabic)}</h2>
+              <SettlementStatementView statement={p.statement} isArabic={isArabic} printAll />
+            </section>
+          ))
+        )}
       </PrintDocument>
       <style>{`
         @media print {

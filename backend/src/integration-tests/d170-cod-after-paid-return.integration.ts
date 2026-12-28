@@ -170,7 +170,7 @@ async function main() {
 
   /** COD 30 - COD fee 3 - fulfillment 1 - the shipping fee the order has now. */
   const owedInAll = async (o: Order) => D(30).minus(3).minus(1).minus((await prisma.omsOrder.findUniqueOrThrow({ where: { id: o.id } })).shippingFee!).toFixed(2);
-  const sum = (...s: Array<{ net: string }>) => s.reduce((t, x) => t.plus(x.net), D(0)).toFixed(2);
+  const sum = (...s: Array<{ net: string | null }>) => s.reduce((t, x) => t.plus(x.net!), D(0)).toFixed(2);
 
   const jobs: Array<{ no: string; name: string; run: () => Promise<void> }> = [];
   const it = (no: string, name: string, run: () => Promise<void>) => jobs.push({ no, name, run });
@@ -216,12 +216,12 @@ async function main() {
   it('1', 'the shop reads the COD on the order itself, and no carrier data', async () => {
     const { o, companyId, s1 } = await deliveredAfter('settled');
     const next = await build(companyId);
-    const row = next.statement.tables.find((t) => t.key === 'oms')!.rows[0];
+    const row = next.statement!.tables.find((t) => t.key === 'oms')!.rows[0];
     assert.ok(row, 'the line is in the orders table');
     assert.deepEqual([row.description, row.recipient, row.orderStatus, row.codAmount], [`Order ${o.orderNumber}`, 'Test Recipient', 'delivered', '30.00']);
     assert.match(row.reason ?? '', new RegExp(s1.number), 'the reason names the settlement that charged its fees');
     assert.deepEqual((row as { flags?: string[] }).flags, [], 'fees of 0 are right here: no warning');
-    assert.equal(next.statement.reconciles, true);
+    assert.equal(next.statement!.reconciles, true);
     const copy = buildClientCopy({ ...(await prisma.settlement.findUniqueOrThrow({ where: { id: next.id }, include: { company: true, lines: true } })) } as never);
     assert.ok(!/carrier|snapshot|margin/i.test(JSON.stringify(copy)));
   });

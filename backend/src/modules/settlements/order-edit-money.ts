@@ -17,7 +17,8 @@ import { FINANCE_AUDIT_ACTIONS, recordFinanceAudit } from '../../common/finance/
 import { MoneyInput, roundMoney } from '../../common/money/money';
 import { paidWithoutCod } from './late-cod';
 import { AmountEditPlan, codFeePercentOf, lineAfterAmountEdit, readAmountOverrides } from './settlement-amounts';
-import { lineAmounts, settlementTotals } from './settlement-rules';
+import { settlementTotalsByCurrency } from './settlement-parts';
+import { lineAmounts } from './settlement-rules';
 import {
   CorrectionKind,
   CorrectionRow,
@@ -307,8 +308,9 @@ async function addToOpenDraft(tx: Tx, user: AuthPrincipal, p: { companyId: strin
   return drafts.find((d) => d.id === held?.settlementId)?.number ?? null;
 }
 
+/** The only place that saves the totals of a settlement (D-171: one set per currency). */
 export async function recomputeSettlementTotals(tx: Tx, settlementId: string) {
-  const totals = settlementTotals(await tx.settlementLine.findMany({ where: { settlementId } }));
+  const totals = settlementTotalsByCurrency(await tx.settlementLine.findMany({ where: { settlementId } }));
   await tx.settlement.update({ where: { id: settlementId }, data: totals });
   return totals;
 }

@@ -2,7 +2,9 @@ import { Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 
 import { orderCarrierCost } from '../../../common/finance/carrier-cost';
+import { totalText } from '../../../common/money/currency-totals';
 import { roundMoney, toDecimal } from '../../../common/money/money';
+import { codFeeInLira, type OrderCurrency } from '../../../common/money/order-currency';
 import { PrismaService } from '../../../common/prisma/prisma.service';
 import { subscriptionItems } from '../../billing/plan/plan-store';
 import type {
@@ -11,10 +13,11 @@ import type {
   EligibleItem as SettlementItem,
   EligibleItemRef,
   EligibleSourceType,
+  LeftOutItem,
 } from '../../settlements/eligibility-source';
 import { withLateCod } from '../../settlements/late-cod';
 import { SHIPMENT_COST_SELECT } from '../../shipping/carrier-cost.store';
-import { feeRuleMissingText, inPeriod, type EligibleKind } from './eligibility-rules';
+import { EXCLUSION_REASON_TEXT, feeRuleMissingText, inPeriod, SYP_NOT_READY_TEXT, type EligibleKind } from './eligibility-rules';
 import { EligibilityService, type EligibleItem } from './eligibility.service';
 
 type Db = Prisma.TransactionClient | PrismaService;
@@ -26,6 +29,9 @@ const SOURCE_TYPE: Record<EligibleKind, Exclude<EligibleSourceType, 'billing_cyc
 };
 
 const DESCRIPTION: Record<EligibleKind, string> = { inbound: 'Inbound', outbound: 'Outbound', oms: 'Order' };
+
+/** D-171: no settlement takes a lira order until its fees can be turned into lira (B2). */
+const notReady = (i: EligibleItem): boolean => i.flags.includes('syp_not_ready');
 
 /**
  * Milestone 9 eligibility behind the Milestone 10 `EligibilitySource` contract
@@ -69,15 +75,22 @@ export class Milestone9EligibilitySource implements EligibilitySource {
     return all.filter((i) => (i.lateCod ? !codsOnLines.has(i.codRecordId!) : !taken.has(`${i.sourceType}:${i.sourceId}`)));
   }
 
-  /** D-111: orders left out because the plan had no rule for their type, not on a line yet. */
+  /** Orders left out, not on a line yet: no plan rule for their type (D-111), lira, or an unknown currency (D-171). */
   async listLeftOut(companyId: string, period?: SettlementPeriod | null, db: Db = this.prisma) {
-    const { feeRuleMissing } = await this.eligibility.splitByPrice(companyId, period?.from ?? null, period?.to ?? null, db);
-    const out = feeRuleMissing.map((i) => ({
+    const { items, feeRuleMissing, oldCurrency } = await this.eligibility.splitByPrice(companyId, period?.from ?? null, period?.to ?? null, db);
+    type Left = Pick<EligibleItem, 'kind' | 'sourceId' | 'orderNumber'>;
+    const leftOut = (i: Left, code: LeftOutItem['code'], reason: LeftOutItem['reason']): LeftOutItem => ({
       sourceType: SOURCE_TYPE[i.kind],
       sourceId: i.sourceId,
+      code,
       description: `${DESCRIPTION[i.kind]} ${i.orderNumber}`,
-      reason: feeRuleMissingText(i.kind),
-    }));
+      reason,
+    });
+    const out = [
+      ...oldCurrency.map((i) => leftOut(i, 'old_currency', EXCLUSION_REASON_TEXT.old_currency)),
+      ...feeRuleMissing.map((i) => leftOut(i, 'fee_rule_missing', feeRuleMissingText(i.kind))),
+      ...items.filter(notReady).map((i) => leftOut(i, 'syp_not_ready', SYP_NOT_READY_TEXT)),
+    ];
     if (!out.length) return out;
     const onLines = await db.settlementLine.findMany({
       where: { companyId, removedAt: null, sourceId: { in: out.map((i) => i.sourceId) } },
@@ -103,9 +116,9 @@ export class Milestone9EligibilitySource implements EligibilitySource {
   }
 
   private async all(companyId: string, period: SettlementPeriod, db: Db): Promise<SettlementItem[]> {
-    const items = await this.eligibility.listEligibleItems(companyId, period.from ?? null, period.to ?? null, db);
+    const items = (await this.eligibility.listEligibleItems(companyId, period.from ?? null, period.to ?? null, db)).filter((i) => !notReady(i));
     const carrierCosts = await this.carrierCosts(db, items);
-    const out = await withLateCod(db, companyId, items.map((i) => this.toSettlementItem(i, carrierCosts.get(i.sourceId) ?? null)));
+    const out = await withLateCod(db, companyId, items.map((i) => settlementItem(i, carrierCosts.get(i.sourceId) ?? null)));
 
     for (const c of await subscriptionItems(db as Prisma.TransactionClient, companyId)) {
       if (!inPeriod(c.startsAt, period.from ?? null, period.to ?? null)) continue;
@@ -114,6 +127,7 @@ export class Milestone9EligibilitySource implements EligibilitySource {
         sourceId: c.cycleId,
         lineType: 'subscription_cycle',
         companyId,
+        currency: 'USD',
         description: `Subscription ${c.startsAt.toISOString().slice(0, 10)} to ${c.endsAt.toISOString().slice(0, 10)}`,
         occurredAt: c.startsAt,
         subscriptionFee: c.subscriptionFee,
@@ -121,46 +135,6 @@ export class Milestone9EligibilitySource implements EligibilitySource {
       });
     }
     return out;
-  }
-
-  private toSettlementItem(i: EligibleItem, carrierCost: string | null): SettlementItem {
-    const codFee =
-      i.cod && i.price ? roundMoney(toDecimal(i.cod.currentAmount).mul(i.price.codFeePercent).div(100)).toFixed(2) : undefined;
-    const occurredAt = i.eligibleAt ?? i.leftWarehouseAt ?? i.price?.fixedAt ?? new Date(0);
-    return {
-      sourceType: SOURCE_TYPE[i.kind],
-      sourceId: i.sourceId,
-      lineType: SOURCE_TYPE[i.kind],
-      companyId: i.companyId,
-      description: `${DESCRIPTION[i.kind]} ${i.orderNumber}`,
-      occurredAt,
-      codRecordId: i.cod?.codRecordId ?? null,
-      ...(i.cod ? { codAmount: i.cod.currentAmount } : {}),
-      ...(i.price ? { fulfillmentFee: i.price.fulfillmentFee } : {}),
-      ...(i.kind !== 'inbound' && i.shippingFee !== null ? { shippingFee: i.shippingFee } : {}),
-      ...(codFee !== undefined ? { codFee } : {}),
-      carrierCost: i.kind === 'inbound' ? null : carrierCost,
-      ruleSnapshot: {
-        eligibility: i.basis,
-        eligibleAt: i.eligibleAt?.toISOString() ?? null,
-        leftWarehouseAt: i.leftWarehouseAt?.toISOString() ?? null,
-        flags: i.flags,
-        feeSnapshot: i.price
-          ? {
-              snapshotId: i.price.snapshotId,
-              billingPlanId: i.price.billingPlanId,
-              fixedAt: i.price.fixedAt.toISOString(),
-              weightKg: i.price.weightKg,
-              units: i.price.units,
-              weightSteps: i.price.weightSteps,
-              unitSteps: i.price.unitSteps,
-              fulfillmentFee: i.price.fulfillmentFee,
-              codFeePercent: i.price.codFeePercent,
-              rule: i.price.rule,
-            }
-          : null,
-      },
-    };
   }
 
   /** USD carrier cost (all shipments, D-138) of each OMS / outbound item's outbound order. */
@@ -184,4 +158,49 @@ export class Milestone9EligibilitySource implements EligibilitySource {
     }
     return out;
   }
+}
+
+/** The COD fee in the currency of the COD: whole lira, or dollars with 2 decimals (half-up, D-030 (3)). */
+const codFeeOf = (currency: OrderCurrency, cod: string, percent: string): string =>
+  totalText(currency === 'SYP_NEW' ? codFeeInLira(cod, percent) : roundMoney(toDecimal(cod).mul(percent).div(100)), currency);
+
+/** The settlement item of an eligible order, at its fixed amounts. */
+export function settlementItem(i: EligibleItem, carrierCost: string | null): SettlementItem {
+  const codFee = i.cod && i.price ? codFeeOf(i.currency, i.cod.currentAmount, i.price.codFeePercent) : undefined;
+  const occurredAt = i.eligibleAt ?? i.leftWarehouseAt ?? i.price?.fixedAt ?? new Date(0);
+  return {
+    sourceType: SOURCE_TYPE[i.kind],
+    sourceId: i.sourceId,
+    lineType: SOURCE_TYPE[i.kind],
+    companyId: i.companyId,
+    currency: i.currency,
+    description: `${DESCRIPTION[i.kind]} ${i.orderNumber}`,
+    occurredAt,
+    codRecordId: i.cod?.codRecordId ?? null,
+    ...(i.cod ? { codAmount: i.cod.currentAmount } : {}),
+    ...(i.price ? { fulfillmentFee: i.price.fulfillmentFee } : {}),
+    ...(i.kind !== 'inbound' && i.shippingFee !== null ? { shippingFee: i.shippingFee } : {}),
+    ...(codFee !== undefined ? { codFee } : {}),
+    carrierCost: i.kind === 'inbound' ? null : carrierCost,
+    ruleSnapshot: {
+      eligibility: i.basis,
+      eligibleAt: i.eligibleAt?.toISOString() ?? null,
+      leftWarehouseAt: i.leftWarehouseAt?.toISOString() ?? null,
+      flags: i.flags,
+      feeSnapshot: i.price
+        ? {
+            snapshotId: i.price.snapshotId,
+            billingPlanId: i.price.billingPlanId,
+            fixedAt: i.price.fixedAt.toISOString(),
+            weightKg: i.price.weightKg,
+            units: i.price.units,
+            weightSteps: i.price.weightSteps,
+            unitSteps: i.price.unitSteps,
+            fulfillmentFee: i.price.fulfillmentFee,
+            codFeePercent: i.price.codFeePercent,
+            rule: i.price.rule,
+          }
+        : null,
+    },
+  };
 }

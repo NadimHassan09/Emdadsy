@@ -14,9 +14,12 @@
  *    recomputed from today's plan.
  *  - Every read uses the `db` it is given. Inside a transaction that is the transaction: a second
  *    connection there makes settlement actions of the same moment wait for each other until they time out.
- *  - Every amount is in USD; `carrierCost` is internal and never shown to the client.
+ *  - D-171: the COD and the COD fee are in the item's `currency`; every other fee is in USD. `carrierCost` is
+ *    USD, internal and never shown to the client.
  */
 import { Prisma, SettlementLineType } from '@prisma/client';
+
+import type { OrderCurrency } from '../../common/money/order-currency';
 
 export const SETTLEMENT_ELIGIBILITY_SOURCE = Symbol('SETTLEMENT_ELIGIBILITY_SOURCE');
 
@@ -28,6 +31,8 @@ export type EligibleItemRef = { sourceType: EligibleSourceType; sourceId: string
 export type EligibleItem = EligibleItemRef & {
   lineType: Exclude<SettlementLineType, 'custom' | 'correction'>;
   companyId: string;
+  /** The currency of the order; its settlement line gets the same. */
+  currency: OrderCurrency;
   description: string;
   /** When the item became chargeable (left the warehouse, COD available, cycle start...). */
   occurredAt: Date;
@@ -58,11 +63,15 @@ export interface EligibilitySource {
    * entry means not eligible. The settlement module falls back to `resolve` per item without it.
    */
   resolveMany?(companyId: string, refs: EligibleItemRef[], db: EligibilityDb): Promise<Map<string, EligibleItem | null>>;
-  /** Optional (D-111): orders that would be eligible but are left out, with the reason. Never addable. */
+  /** Optional (D-111, D-171): orders that would be eligible but are left out, with the reason. Never addable. */
   listLeftOut?(companyId: string, period: EligibilityPeriod | undefined, db: EligibilityDb): Promise<LeftOutItem[]>;
 }
 
-export type LeftOutItem = EligibleItemRef & { description: string; reason: { en: string; ar: string } };
+export type LeftOutItem = EligibleItemRef & {
+  code: 'fee_rule_missing' | 'syp_not_ready' | 'old_currency';
+  description: string;
+  reason: { en: string; ar: string };
+};
 
 export const refKey = (ref: EligibleItemRef) => `${ref.sourceType}:${ref.sourceId}`;
 

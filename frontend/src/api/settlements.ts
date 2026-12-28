@@ -49,14 +49,9 @@ export type SettlementEvent = {
   createdAt: string;
 };
 
-export type Settlement = {
-  id: string;
-  companyId: string;
-  number: string;
-  status: SettlementStatus;
-  periodFrom: string | null;
-  periodTo: string | null;
-  notes: string | null;
+/** The totals of one currency. */
+export type SettlementMoney = {
+  currency: SettlementCurrency;
   codTotal: string;
   chargesTotal: string;
   adjustmentsTotal: string;
@@ -65,6 +60,22 @@ export type Settlement = {
   /** Admin view: + = the client owes Emdad. */
   adminAmount: string;
   whoOwes: WhoOwes;
+};
+export type SettlementCurrency = 'USD' | 'SYP_NEW';
+export type SettlementPart = SettlementMoney & { lines: number; payment: { reference: string; paidAt: string } | null };
+
+/** The single totals are for a settlement in dollars alone. With lira on it they are null: read `parts`. */
+type SingleTotals = Omit<SettlementMoney, 'currency'>;
+type NoSingleTotals = { [K in keyof SingleTotals]: null };
+
+type SettlementRow = (SingleTotals | NoSingleTotals) & {
+  id: string;
+  companyId: string;
+  number: string;
+  status: SettlementStatus;
+  periodFrom: string | null;
+  periodTo: string | null;
+  notes: string | null;
   paymentReference: string | null;
   createdAt: string;
   issuedAt: string | null;
@@ -74,6 +85,9 @@ export type Settlement = {
   company?: { id: string; name: string };
   lineCount?: number;
 };
+
+/** D-171: `parts` has the totals of each currency, lira first. */
+export type Settlement = SettlementRow & { parts: SettlementPart[] };
 
 /** FIN-0127: what an admin should look at on a line. */
 export type LineFlag = 'zero_fee' | 'missing_carrier_cost' | 'negative_margin' | 'source_changed';
@@ -114,7 +128,22 @@ export type Statement = {
   reconciles: boolean;
 };
 
-export type SettlementDetail = Settlement & { lines: SettlementLine[]; events: SettlementEvent[]; statement: Statement };
+export type SettlementDetail = SettlementRow & {
+  lines: SettlementLine[];
+  events: SettlementEvent[];
+  /** Null when there is lira on the settlement: every part has its own. */
+  statement: Statement | null;
+  parts: Array<SettlementPart & { statement: Statement }>;
+};
+
+/** Why an order is left out: no plan rule (D-111), lira, or saved with the old code SYP (D-171). */
+export type LeftOutItem = {
+  sourceType: string;
+  sourceId: string;
+  code: 'fee_rule_missing' | 'syp_not_ready' | 'old_currency';
+  description: string;
+  reason: { en: string; ar: string };
+};
 
 export type SettlementTotals = { count: number; codTotal: string; chargesTotal: string; adjustmentsTotal: string; net: string };
 
@@ -196,10 +225,10 @@ export const SettlementsApi = {
       Array.isArray(r.data) ? r.data : r.data.items ?? [],
     );
   },
-  /** D-111: orders left out because the plan has no rule for their type. */
+  /** Orders that no settlement takes by itself, with the reason. */
   leftOut(id: string) {
     return api
-      .get<Array<{ sourceType: string; sourceId: string; description: string; reason: { en: string; ar: string } }>>(`/finance/settlements/${id}/left-out`)
+      .get<LeftOutItem[]>(`/finance/settlements/${id}/left-out`)
       .then((r) => r.data);
   },
   addItems(id: string, items: Array<{ sourceType: string; sourceId: string }>, reason?: string) {
@@ -212,7 +241,11 @@ export const SettlementsApi = {
   },
   create(body: { companyId: string; periodFrom?: string; periodTo?: string; notes?: string; build?: boolean }) {
     return api
-      .post<SettlementDetail & { built?: { added: number; skippedWithoutPrice: number; skippedNoRule?: number; skippedCorrected?: number } }>('/finance/settlements', body)
+      .post<
+        SettlementDetail & {
+          built?: { added: number; skippedWithoutPrice: number; skippedNoRule?: number; skippedCorrected?: number; skippedSypNotReady?: number; skippedOldCurrency?: number };
+        }
+      >('/finance/settlements', body)
       .then((r) => r.data);
   },
   addCustomLine(id: string, body: { description: string; amount: string; reason: string }) {

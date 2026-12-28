@@ -2282,3 +2282,25 @@ The decisions of the order side (rate, switch, order entry, COD, carriers) come 
 - Not changed: settled settlements, and the rows of old orders. No repair of old data runs with this change.
 - Migration: `20270303120000_cod_link_on_open_line` (one function, no rows).
 - Tests: `test:integration:d170`, `late-cod`, `d143-line-amounts-modal`, `oms-order-edit`, `m10b-draft-builder`.
+
+## D-171 One settlement, one sum per currency (member B 2026-12-28)
+- Status: approved by the owner as task B1 of the lira plan.
+- Problem: a settlement had one set of totals for all its lines, so a lira line and a dollar line were added
+  (3,000 + 45.50 = 3,045.50). The eligible items did the same with the COD.
+- Decision:
+  1. A shop still has one settlement. Lira and dollars are two parts of it, lira first, each with its own COD, charges,
+     adjustments, net and statement. Nothing adds the two.
+  2. The dollar totals stay in the old columns, the lira totals in the `_syp` columns. One function saves them, for a
+     settlement and for an order edit.
+  3. A settlement in dollars alone reads as before. With a lira line on it the single totals of the staff answers are
+     null and `parts` has the amounts, so no reader takes the dollars for the whole.
+  4. A line takes the currency of its order.
+  5. Until fees can be turned into lira (B2), no settlement takes a lira order. It is listed with "SYP orders: not ready
+     yet".
+  6. An order with the old code `SYP`, or whose COD has another currency than the order, is never settled by itself. It is
+     listed with "Saved before the change: a super admin must decide". Which lira was meant is never guessed.
+- Effect to know: an order with the old code `SYP` that is already on an open settlement is now shown as no longer
+  eligible, and must be removed before that settlement is issued.
+- Not changed: settled settlements. No migration, and no repair of old rows.
+- Practice data: `lira-demo.js example|mixed` creates a shop with orders. It runs only where demo data is allowed.
+- Tests: `test:integration:lira-b`, `settlement-parts` (backend and admin), `lira-demo`.

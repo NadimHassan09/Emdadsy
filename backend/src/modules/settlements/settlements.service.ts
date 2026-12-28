@@ -10,6 +10,7 @@ import { chosenPdfLayout, savedPdfLayout, type SettlementPdfLayout } from './set
 import { FINANCE_AUDIT_ACTIONS, FinanceAuditAction, recordFinanceAudit } from '../../common/finance/finance-audit';
 import { assertSettlementsEnabled } from '../../common/finance/go-live-switch';
 import { roundMoney, toDecimal } from '../../common/money/money';
+import type { OrderCurrency } from '../../common/money/order-currency';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { withTenantRls } from '../../common/prisma/tenant-rls';
 import { legacyOrderCodStatus } from '../cod/cod-lifecycle';
@@ -17,6 +18,7 @@ import {
   EligibilitySource,
   EligibleItem,
   EligibleItemRef,
+  LeftOutItem,
   NoEligibilitySource,
   refKey,
   SETTLEMENT_ELIGIBILITY_SOURCE,
@@ -28,7 +30,6 @@ import {
   presentNet,
   reasonRequired,
   settlementNumber,
-  settlementTotals,
   SOURCED_LINE_TYPES,
   validReason,
   whoOwes,
@@ -36,10 +37,11 @@ import {
 import { buildSettlementExport } from './settlement-export';
 import { AmountEditInput, itemAmountsWithOverrides, lineAfterAmountEdit, planAmountEdit } from './settlement-amounts';
 import { buildClientCopy } from './settlement-client-copy';
+import { countLines, lineCurrency, settlementParts, settlementPartViews, type LineCount } from './settlement-parts';
 import { buildStatement } from './settlement-statement';
 import { loadLineDetails } from './settlement-line-details';
 import { isLateCodLine, lateCodReason } from './late-cod';
-import { syncOrderEditCorrections } from './order-edit-money';
+import { recomputeSettlementTotals, syncOrderEditCorrections } from './order-edit-money';
 import { buildDashboard, notifyClient } from './settlement-dashboard';
 import type { TabularExportFormat } from '../../common/utils/tabular-export.util';
 
@@ -98,7 +100,7 @@ export class SettlementsService {
           orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
           skip: (page - 1) * limit,
           take: limit,
-          include: { company: { select: { id: true, name: true } }, _count: { select: { lines: { where: { removedAt: null } } } } },
+          include: { company: { select: { id: true, name: true } } },
         }),
         tx.settlement.count({ where }),
       ]);
@@ -109,8 +111,18 @@ export class SettlementsService {
         _count: { _all: true },
       });
       const dec = (d: Prisma.Decimal | null) => new Prisma.Decimal(d ?? 0);
+      const counted = await tx.settlementLine.groupBy({
+        by: ['settlementId', 'currency'],
+        where: { settlementId: { in: rows.map((s) => s.id) }, removedAt: null },
+        _count: { _all: true },
+      });
+      const lineCounts = new Map<string, LineCount>(rows.map((s) => [s.id, { USD: 0, SYP_NEW: 0 }]));
+      for (const c of counted) lineCounts.get(c.settlementId)![lineCurrency(c)] += c._count._all;
       return {
-        items: rows.map((s) => ({ ...adminSettlementView(s), company: s.company, lineCount: s._count.lines })),
+        items: rows.map((s) => {
+          const count = lineCounts.get(s.id)!;
+          return { ...adminSettlementView(s, count), company: s.company, lineCount: count.USD + count.SYP_NEW };
+        }),
         totals: {
           count: sum._count._all,
           codTotal: dec(sum._sum.codTotal).toFixed(2),
@@ -142,13 +154,18 @@ export class SettlementsService {
     });
     if (!s) throw new NotFoundException('Settlement not found.');
     this.companyAccess.validateResourceOwnership(user, s);
+    const details = await loadLineDetails(tx, s.lines);
+    const view = adminSettlementView(s, countLines(s.lines));
+    // Milestone 11 (FIN-0125..FIN-0127): the statement views, reconciling to the same net. D-171: one per currency.
+    const statementOf = (currency: OrderCurrency) =>
+      buildStatement(s.lines.filter((l) => lineCurrency(l) === currency), 'admin', details, currency);
     return {
-      ...adminSettlementView(s),
+      ...view,
+      parts: view.parts.map((p) => ({ ...p, statement: statementOf(p.currency) })),
       company: s.company,
       lines: s.lines.map(adminLineView),
       events: s.events,
-      // Milestone 11 (FIN-0125..FIN-0127): the statement views, reconciling to the same net.
-      statement: buildStatement(s.lines, 'admin', await loadLineDetails(tx, s.lines)),
+      statement: view.net === null ? null : statementOf('USD'),
     };
   }
 
@@ -294,7 +311,7 @@ export class SettlementsService {
     return this.source.list(s.companyId, eligibilityPeriod(s), this.prisma);
   }
 
-  /** D-111: orders left out of this settlement's eligible items, with the reason. */
+  /** D-111, D-171: orders left out of this settlement's eligible items, with the reason. */
   async leftOut(user: AuthPrincipal, id: string) {
     assertSettlementsEnabled();
     assertFinanceLevel(user, 'write');
@@ -337,7 +354,9 @@ export class SettlementsService {
       });
       await this.event(tx, s, user, SETTLEMENT_ACTIONS.CREATED, null, { periodFrom, periodTo, build: !!dto.build });
       await this.audit(tx, user, FINANCE_AUDIT_ACTIONS.SETTLEMENT_CREATED, s, null, null, { status: s.status, number: s.number });
-      let built: { added: number; skippedWithoutPrice: number; skippedNoRule: number; skippedCorrected: number } | undefined;
+      let built:
+        | { added: number; skippedWithoutPrice: number; skippedNoRule: number; skippedCorrected: number; skippedSypNotReady: number; skippedOldCurrency: number }
+        | undefined;
       if (dto.build) {
         // FIN-0094 (D-107, D-108): every eligible unsettled item of the client in the period, at its fixed
         // price; an item whose fee is not fixed yet is left out (listed, never guessed).
@@ -351,15 +370,18 @@ export class SettlementsService {
             skippedWithoutPrice: pick.skipped.map((i) => ({ sourceType: i.sourceType, sourceId: i.sourceId })),
             ...(pick.corrected.length ? { skippedCorrected: pick.corrected.map((i) => ({ sourceType: i.sourceType, sourceId: i.sourceId })) } : {}),
           });
-          await this.recomputeTotals(tx, s.id);
+          await recomputeSettlementTotals(tx, s.id);
         }
-        // D-111: orders whose fee was fixed without a plan rule are never eligible; say how many.
-        const noRule = this.source.listLeftOut ? await this.source.listLeftOut(dto.companyId, eligibilityPeriod(s), tx) : [];
+        // D-111, D-171: orders that are never added by themselves; say how many, by reason.
+        const leftOut = this.source.listLeftOut ? await this.source.listLeftOut(dto.companyId, eligibilityPeriod(s), tx) : [];
+        const leftOutFor = (code: LeftOutItem['code']) => leftOut.filter((i) => i.code === code).length;
         built = {
           added: added.length,
           skippedWithoutPrice: pick.skipped.length,
-          skippedNoRule: noRule.length,
+          skippedNoRule: leftOutFor('fee_rule_missing'),
           skippedCorrected: pick.corrected.length,
+          skippedSypNotReady: leftOutFor('syp_not_ready'),
+          skippedOldCurrency: leftOutFor('old_currency'),
         };
       }
       // D-151: differences of orders edited after they were settled go on the client's next settlement.
@@ -610,7 +632,7 @@ export class SettlementsService {
       }
       const lines = await tx.settlementLine.count({ where: { settlementId: s.id, removedAt: null } });
       if (lines === 0) throw new InvalidStateException('Add at least one line before issuing.');
-      await this.recomputeTotals(tx, s.id);
+      await recomputeSettlementTotals(tx, s.id);
       const issued = await tx.settlement.update({ where: { id: s.id }, data: { status: 'issued', issuedAt: new Date(), issuedBy: user.id } });
       // Q-36 (D-104): the client is told in the app, in the same transaction.
       await notifyClient(tx, s, 'issued', issued.net);
@@ -635,7 +657,7 @@ export class SettlementsService {
           `${flagged} line(s) need review before settling (their source changed). Press "Check sources". / ${flagged} سطر يحتاج إلى مراجعة قبل الدفع (تغيّر المصدر). اضغط "فحص المصادر".`,
         );
       }
-      const totals = await this.recomputeTotals(tx, s.id);
+      const totals = await recomputeSettlementTotals(tx, s.id);
       const now = new Date();
       await tx.settlement.update({
         where: { id: s.id },
@@ -685,7 +707,7 @@ export class SettlementsService {
         where: { settlementId: s.id, removedAt: null },
         data: { removedAt: now, removedBy: user.id, removeReason: `Settlement cancelled: ${why}` },
       });
-      await this.recomputeTotals(tx, s.id);
+      await recomputeSettlementTotals(tx, s.id);
       await tx.settlement.update({
         where: { id: s.id },
         data: { status: 'cancelled', cancelledAt: now, cancelledBy: user.id, cancelReason: why },
@@ -722,7 +744,7 @@ export class SettlementsService {
           );
         }
         await fn(tx, s);
-        if (!opts.skipTotals) await this.recomputeTotals(tx, s.id);
+        if (!opts.skipTotals) await recomputeSettlementTotals(tx, s.id);
         return this.detail(tx, user, s.id);
       });
     } catch (err) {
@@ -859,6 +881,7 @@ export class SettlementsService {
       data: {
         settlementId: s.id,
         companyId: s.companyId,
+        currency: item.currency,
         ...(item.lateCod
           ? { lineType: 'correction' as const, correctsLineId: item.lateCod.paidLineId, reason: lateCodReason(item.lateCod.settlementNumber) }
           : { lineType: item.lineType, sourceType: item.sourceType, sourceId: item.sourceId }),
@@ -956,13 +979,6 @@ export class SettlementsService {
     return out;
   }
 
-  private async recomputeTotals(tx: Tx, settlementId: string) {
-    const lines = await tx.settlementLine.findMany({ where: { settlementId } });
-    const totals = settlementTotals(lines);
-    await tx.settlement.update({ where: { id: settlementId }, data: totals });
-    return totals;
-  }
-
   private async event(
     tx: Tx,
     s: { id: string; companyId: string },
@@ -1022,17 +1038,24 @@ function lineMoney(l: Pick<SettlementLine, 'codAmount' | 'fulfillmentFee' | 'shi
 
 type MoneyFields = 'net' | 'codTotal' | 'chargesTotal' | 'adjustmentsTotal';
 
-/** Admin view: amounts as stored plus the admin sign (+ = the client owes Emdad). */
-export function adminSettlementView<T extends Pick<Settlement, MoneyFields>>(s: T) {
-  const { company: _c, lines: _l, events: _e, _count: _n, ...rest } = s as T & Record<string, unknown>;
+/**
+ * Admin view: amounts as stored plus the admin sign (+ = the client owes Emdad). D-171: `parts` has the totals of
+ * each currency. The single fields are for a settlement in dollars alone; with lira on it they are null, so
+ * nobody reads half of the money as if it were all.
+ */
+export function adminSettlementView<T extends Settlement>(s: T, lineCount: LineCount) {
+  const { company: _c, lines: _l, events: _e, ...rest } = s as T & Record<string, unknown>;
+  const dollarsAlone = lineCount.SYP_NEW === 0;
+  const single = (amount: Prisma.Decimal) => (dollarsAlone ? amount.toFixed(2) : null);
   return {
-    ...(rest as Omit<T, MoneyFields | 'company' | 'lines' | 'events' | '_count'>),
-    codTotal: s.codTotal.toFixed(2),
-    chargesTotal: s.chargesTotal.toFixed(2),
-    adjustmentsTotal: s.adjustmentsTotal.toFixed(2),
-    net: s.net.toFixed(2),
-    adminAmount: presentNet(s.net, 'admin').toFixed(2),
-    whoOwes: whoOwes(s.net),
+    ...(rest as Omit<T, MoneyFields | 'company' | 'lines' | 'events'>),
+    codTotal: single(s.codTotal),
+    chargesTotal: single(s.chargesTotal),
+    adjustmentsTotal: single(s.adjustmentsTotal),
+    net: single(s.net),
+    adminAmount: single(presentNet(s.net, 'admin')),
+    whoOwes: dollarsAlone ? whoOwes(s.net) : null,
+    parts: settlementPartViews(settlementParts(s, lineCount)),
   };
 }
 
@@ -1046,7 +1069,8 @@ export function adminLineView(l: SettlementLine) {
     subscriptionFee: l.subscriptionFee.toFixed(2),
     adjustment: l.adjustment.toFixed(2),
     carrierCost: l.carrierCost?.toFixed(2) ?? null,
-    margin: l.carrierCost == null ? null : l.shippingFee.minus(l.carrierCost).toFixed(2),
+    // The carrier cost is in dollars, so a lira line has no margin yet.
+    margin: l.carrierCost == null || lineCurrency(l) !== 'USD' ? null : l.shippingFee.minus(l.carrierCost).toFixed(2),
     net: l.net.toFixed(2),
     lineType: l.lineType as SettlementLineType,
   };

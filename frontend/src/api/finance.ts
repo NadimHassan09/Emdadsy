@@ -392,6 +392,8 @@ export type EligibleItemRow = {
   status: string;
   paymentMethod: string | null;
   shippingFee: string | null;
+  /** D-171: the currency of the order. Its shipping and fulfillment fees are in dollars. */
+  currency: 'USD' | 'SYP_NEW';
   cod: { codRecordId: string; currentAmount: string; currency: string; availableAt: string | null } | null;
   price: {
     snapshotId: string;
@@ -422,7 +424,9 @@ export type EligibilityPreview = {
     byKind: { inbound: number; outbound: number; oms: number };
     fulfillmentFees: string;
     shippingFees: string;
-    cod: string;
+    /** In dollars alone; null when there is lira. `codByCurrency` has every currency. */
+    cod: string | null;
+    codByCurrency: Array<{ currency: string; amount: string }>;
     withoutPrice: number;
   };
   excluded: ExcludedItemRow[];

@@ -4,6 +4,8 @@ import { BillingChargeKind, Prisma } from '@prisma/client';
 import { AuthPrincipal } from '../../../common/auth/current-user.types';
 import { assertFinanceLevel } from '../../../common/auth/finance-level.guard';
 import { CompanyAccessService } from '../../../common/company-access/company-access.service';
+import { totalsByCurrency, totalText } from '../../../common/money/currency-totals';
+import { storedCurrency, type OrderCurrency } from '../../../common/money/order-currency';
 import { PrismaService } from '../../../common/prisma/prisma.service';
 import { withTenantRls } from '../../../common/prisma/tenant-rls';
 import {
@@ -48,7 +50,9 @@ export type EligibleItemFlag =
   /** The order has no recorded "left the warehouse" moment (FIN-0076). */
   | 'left_warehouse_missing'
   /** The snapshot counted a product without weight as 0 kg (D-030 (7)). */
-  | 'unmeasured_lines';
+  | 'unmeasured_lines'
+  /** D-171: a lira order; it satisfies the rules, and no settlement takes it yet. */
+  | 'syp_not_ready';
 
 export type EligibleItem = {
   kind: EligibleKind;
@@ -56,6 +60,8 @@ export type EligibleItem = {
   sourceId: string;
   orderNumber: string;
   companyId: string;
+  /** D-171: the currency of the order: its COD and COD fee. Every other fee is in dollars. */
+  currency: OrderCurrency;
   basis: EligibilityBasis;
   /** The moment the item became eligible (the period filter uses it). */
   eligibleAt: Date | null;
@@ -72,6 +78,10 @@ export type EligibleItem = {
   price: EligiblePriceSnapshot | null;
   flags: EligibleItemFlag[];
 };
+
+/** An item whose order has the old code SYP, or whose order and COD disagree: null, never guessed. */
+type CollectedItem = Omit<EligibleItem, 'currency'> & { currency: OrderCurrency | null };
+const hasCurrency = (i: CollectedItem): i is EligibleItem => i.currency !== null;
 
 export type ExcludedItem = {
   kind: EligibleKind;
@@ -127,7 +137,7 @@ export class EligibilityService {
     periodStart?: Date | null,
     periodEnd?: Date | null,
     db: Db = this.prisma,
-  ): Promise<EligibleItem[]> {
+  ): Promise<CollectedItem[]> {
     const period = { from: periodStart ?? null, to: periodEnd ?? null };
     const [inbound, outbound, oms] = await Promise.all([
       this.inboundCandidates(db, companyId, period),
@@ -135,7 +145,7 @@ export class EligibilityService {
       this.omsCandidates(db, companyId),
     ]);
 
-    const items: EligibleItem[] = [];
+    const items: CollectedItem[] = [];
     for (const o of inbound) {
       const d = inboundEligibility(o);
       if (!d.eligible || !inPeriod(d.eligibleAt, period.from, period.to)) continue;
@@ -161,9 +171,10 @@ export class EligibilityService {
         d.basis === 'oms_delivered_cod_available' && o.codRecord
           ? {
               codRecordId: o.codRecord.id,
-              currentAmount: o.codRecord.originalAmount
-                .add(o.codRecord.adjustments.reduce((s, a) => s.add(a.amount), new Prisma.Decimal(0)))
-                .toFixed(2),
+              currentAmount: totalText(
+                o.codRecord.adjustments.reduce((s, a) => s.add(a.amount), o.codRecord.originalAmount),
+                o.codRecord.currency,
+              ),
               currency: o.codRecord.currency,
               availableAt: o.codRecord.availableAt,
             }
@@ -184,18 +195,24 @@ export class EligibilityService {
   }
 
   /**
-   * D-111: the items that satisfy the order rules but whose fee was fixed without a plan rule. They are
-   * never eligible; every consumer gets this from here and can show them with the reason.
+   * The items that satisfy the order rules, and the ones that are still never eligible: D-111, the fee was fixed
+   * without a plan rule; D-171, the currency is not known. Every consumer gets this from here and can show them
+   * with the reason.
    */
   async splitByPrice(
     companyId: string,
     periodStart?: Date | null,
     periodEnd?: Date | null,
     db: Db = this.prisma,
-  ): Promise<{ items: EligibleItem[]; feeRuleMissing: EligibleItem[] }> {
-    const all = await this.collectItems(companyId, periodStart, periodEnd, db);
-    const missing = all.filter((i) => i.price && feeRuleMissing(i.price.rule));
-    return { items: all.filter((i) => !missing.includes(i)), feeRuleMissing: missing };
+  ): Promise<{ items: EligibleItem[]; feeRuleMissing: EligibleItem[]; oldCurrency: CollectedItem[] }> {
+    const collected = await this.collectItems(companyId, periodStart, periodEnd, db);
+    const all = collected.filter(hasCurrency);
+    const missing = new Set(all.filter((i) => i.price && feeRuleMissing(i.price.rule)));
+    return {
+      items: all.filter((i) => !missing.has(i)),
+      feeRuleMissing: [...missing],
+      oldCurrency: collected.filter((i) => !hasCurrency(i)),
+    };
   }
 
   /** Admin preview (Finance > Eligible items): eligible items, totals and recent excluded orders. */
@@ -213,8 +230,17 @@ export class EligibilityService {
     }
 
     return withTenantRls(this.prisma, user, async (tx) => {
-      const { items, feeRuleMissing: unpriced } = await this.splitByPrice(query.companyId, from, to, tx);
+      const { items, feeRuleMissing: unpriced, oldCurrency } = await this.splitByPrice(query.companyId, from, to, tx);
       const excluded = [
+        ...oldCurrency.map((i) => ({
+          kind: i.kind,
+          sourceId: i.sourceId,
+          orderNumber: i.orderNumber,
+          status: i.status,
+          reason: 'old_currency' as const,
+          reasonText: EXCLUSION_REASON_TEXT.old_currency,
+          updatedAt: i.eligibleAt ?? new Date(0),
+        })),
         ...unpriced.map((i) => ({
           kind: i.kind,
           sourceId: i.sourceId,
@@ -228,6 +254,7 @@ export class EligibilityService {
       ];
       const sum = (pick: (i: EligibleItem) => string | null | undefined) =>
         items.reduce((s, i) => s.add(pick(i) ?? '0'), new Prisma.Decimal(0)).toFixed(2);
+      const codByCurrency = totalsByCurrency(items.flatMap((i) => (i.cod ? [{ currency: i.currency, amount: new Prisma.Decimal(i.cod.currentAmount) }] : [])));
       return {
         companyId: query.companyId,
         period: { from, to },
@@ -241,7 +268,9 @@ export class EligibilityService {
           },
           fulfillmentFees: sum((i) => i.price?.fulfillmentFee),
           shippingFees: sum((i) => i.shippingFee),
-          cod: sum((i) => i.cod?.currentAmount),
+          /** D-171: for dollars alone; null when there is lira. `codByCurrency` always has every currency. */
+          cod: codByCurrency.some((c) => c.currency !== 'USD') ? null : sum((i) => i.cod?.currentAmount),
+          codByCurrency,
           withoutPrice: items.filter((i) => i.flags.includes('fee_not_fixed')).length,
         },
         excluded,
@@ -299,7 +328,7 @@ export class EligibilityService {
   private inboundCandidates(db: Db, companyId: string, period: EligibilityPeriod) {
     return db.inboundOrder.findMany({
       where: { companyId, status: 'completed', ...periodWhere('completedAt', period) },
-      select: { id: true, orderNumber: true, companyId: true, status: true, completedAt: true },
+      select: { id: true, orderNumber: true, companyId: true, status: true, currency: true, completedAt: true },
     });
   }
 
@@ -316,6 +345,7 @@ export class EligibilityService {
         orderNumber: true,
         companyId: true,
         status: true,
+        currency: true,
         shippedAt: true,
         paymentMethod: true,
         shippingFee: true,
@@ -346,11 +376,14 @@ export class EligibilityService {
 
   private item(
     kind: EligibleKind,
-    o: { id: string; orderNumber: string; companyId: string; status: string },
+    o: { id: string; orderNumber: string; companyId: string; status: string; currency: string | null },
     d: Extract<EligibilityDecision, { eligible: true }>,
     rest: Pick<EligibleItem, 'leftWarehouseAt' | 'outboundOrderId' | 'paymentMethod' | 'shippingFee' | 'cod'>,
-  ): EligibleItem {
+  ): CollectedItem {
     const flags: EligibleItemFlag[] = [];
+    const ofOrder = storedCurrency(o.currency);
+    const currency = rest.cod && storedCurrency(rest.cod.currency) !== ofOrder ? null : ofOrder;
+    if (currency === 'SYP_NEW') flags.push('syp_not_ready');
     if (!d.eligibleAt) flags.push('date_missing');
     if (kind !== 'inbound' && !rest.leftWarehouseAt) flags.push('left_warehouse_missing');
     return {
@@ -358,6 +391,7 @@ export class EligibilityService {
       sourceId: o.id,
       orderNumber: o.orderNumber,
       companyId: o.companyId,
+      currency,
       basis: d.basis,
       eligibleAt: d.eligibleAt,
       status: o.status,
@@ -368,7 +402,7 @@ export class EligibilityService {
   }
 
   /** Joins the fee snapshot fixed for each order (one query per kind). */
-  private async attachPrices(db: Db, items: EligibleItem[]) {
+  private async attachPrices(db: Db, items: CollectedItem[]) {
     for (const kind of ['inbound', 'outbound', 'oms'] as const) {
       const ofKind = items.filter((i) => i.kind === kind);
       if (!ofKind.length) continue;
@@ -406,6 +440,7 @@ const OMS_SELECT = {
   orderNumber: true,
   companyId: true,
   status: true,
+  currency: true,
   paymentMethod: true,
   deliveredAt: true,
   returnedAt: true,

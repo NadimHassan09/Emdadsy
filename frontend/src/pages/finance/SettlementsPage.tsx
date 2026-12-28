@@ -1,10 +1,10 @@
 import { useMutation, useQuery, keepPreviousData } from '@tanstack/react-query';
 import { isAxiosError } from 'axios';
-import { useState } from 'react';
+import { Fragment, useState, type ReactNode } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 
 import { CompaniesApi } from '../../api/companies';
-import { SettlementsApi, type Settlement, type SettlementStatus } from '../../api/settlements';
+import { SettlementsApi, type Settlement, type SettlementMoney, type SettlementStatus } from '../../api/settlements';
 import { useAuth } from '../../auth/AuthContext';
 import { SectionSubNavCard } from '../../components/SectionSubNavCard';
 import { useClaimSectionNav } from '../../components/section-nav-ownership';
@@ -34,6 +34,7 @@ import {
 import { useFilters } from '../../hooks/useFilters';
 import { useFiltersFromAddress } from '../../hooks/useFiltersFromAddress';
 import { adminOwesText, SETTLEMENT_STATUS_LABEL } from '../../lib/settlements';
+import { moneyText } from '../../../../shared/lib/money-text';
 import { serverText } from '../../lib/ui-text';
 import { ClientFilterSelect } from '../../components/ClientFilterSelect';
 
@@ -114,10 +115,12 @@ export function SettlementsPage() {
         const left = s.built.skippedWithoutPrice;
         const noRule = s.built.skippedNoRule ?? 0;
         const corrected = s.built.skippedCorrected ?? 0;
+        const lira = s.built.skippedSypNotReady ?? 0;
+        const old = s.built.skippedOldCurrency ?? 0;
         toast.success(
           t(
-            `Draft ${s.number} built with ${s.built.added} item(s)${left ? `; ${left} left out (fee not fixed)` : ''}${noRule ? `; ${noRule} left out (fee missing: no plan rule, see Needs attention)` : ''}${corrected ? `; ${corrected} left out (corrected by hand before, check it in the draft)` : ''}.`,
-            `تم بناء المسودة ${s.number} بعدد ${s.built.added} عنصر${left ? `؛ استُبعد ${left} (الرسوم غير مثبتة)` : ''}${noRule ? `؛ استُبعد ${noRule} (لا توجد قاعدة رسوم، راجع يحتاج انتباه)` : ''}${corrected ? `؛ استُبعد ${corrected} (صُحّح يدوياً من قبل، راجعه في المسودة)` : ''}.`,
+            `Draft ${s.number} built with ${s.built.added} item(s)${left ? `; ${left} left out (fee not fixed)` : ''}${noRule ? `; ${noRule} left out (fee missing: no plan rule, see Needs attention)` : ''}${corrected ? `; ${corrected} left out (corrected by hand before, check it in the draft)` : ''}${lira ? `; ${lira} left out (SYP orders: not ready yet)` : ''}${old ? `; ${old} left out (saved before the change: a super admin must decide)` : ''}.`,
+            `تم بناء المسودة ${s.number} بعدد ${s.built.added} عنصر${left ? `؛ استُبعد ${left} (الرسوم غير مثبتة)` : ''}${noRule ? `؛ استُبعد ${noRule} (لا توجد قاعدة رسوم، راجع يحتاج انتباه)` : ''}${corrected ? `؛ استُبعد ${corrected} (صُحّح يدوياً من قبل، راجعه في المسودة)` : ''}${lira ? `؛ استُبعد ${lira} (طلبات الليرة السورية: غير جاهزة بعد)` : ''}${old ? `؛ استُبعد ${old} (حُفظ قبل التغيير: القرار لمدير النظام)` : ''}.`,
           ),
         );
       } else {
@@ -140,6 +143,20 @@ export function SettlementsPage() {
   const period = (s: Settlement) =>
     s.periodFrom || s.periodTo ? `${formatDate(s.periodFrom, isArabic)} – ${formatDate(s.periodTo, isArabic)}` : t('Any time', 'كل الفترات');
 
+  const abs = (amount: string, currency: string) =>
+    currency === 'USD' ? usd(amount) : moneyText(Math.abs(Number(amount)), currency, isArabic ? 'ar' : 'en');
+  /** D-171: one amount for a settlement in dollars alone, else one under the other for each currency. */
+  const perCurrency = (s: Settlement, show: (m: SettlementMoney) => ReactNode) =>
+    s.net !== null ? (
+      show({ ...s, currency: 'USD' })
+    ) : (
+      <span className="ed-cell-stack">
+        {s.parts.map((p) => (
+          <Fragment key={p.currency}>{show(p)}</Fragment>
+        ))}
+      </span>
+    );
+
   const columns: DataColumn<Settlement>[] = [
     {
       key: 'number',
@@ -158,28 +175,28 @@ export function SettlementsPage() {
       render: (s) => <StatusPill tone={STATUS_TONE[s.status]}>{statusLabel(s.status)}</StatusPill>,
     },
     { key: 'lines', label: t('Lines', 'السطور'), align: 'right', render: (s) => <span className="ed-num">{s.lineCount ?? 0}</span> },
-    { key: 'cod', label: t('COD collected', 'التحصيل'), align: 'right', render: (s) => <span className="ed-num">{usd(s.codTotal)}</span> },
+    { key: 'cod', label: t('COD collected', 'التحصيل'), align: 'right', render: (s) => perCurrency(s, (m) => <span className="ed-num">{abs(m.codTotal, m.currency)}</span>) },
     {
       key: 'amount',
       label: t('Balance', 'الرصيد'),
       align: 'right',
-      render: (s) => (
-        <span title={adminOwesText(s.adminAmount, s.whoOwes, isArabic)}>
+      render: (s) => perCurrency(s, (m) => (
+        <span title={adminOwesText(m.adminAmount, m.whoOwes, isArabic, m.currency)}>
           <BalanceAmount
             align="end"
             testId="settlement-row-amount"
-            amount={usd(s.adminAmount)}
-            owes={s.whoOwes}
+            amount={abs(m.adminAmount, m.currency)}
+            owes={m.whoOwes}
             who={
-              s.whoOwes === 'client_owes_emdad'
+              m.whoOwes === 'client_owes_emdad'
                 ? t('Client owes Emdad', 'العميل يدين لإمداد')
-                : s.whoOwes === 'emdad_owes_client'
+                : m.whoOwes === 'emdad_owes_client'
                   ? t('Emdad owes the client', 'إمداد تدين للعميل')
                   : t('Nothing owed', 'لا مستحقات')
             }
           />
         </span>
-      ),
+      )),
     },
     {
       key: 'created',

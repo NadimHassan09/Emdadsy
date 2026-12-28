@@ -3,6 +3,7 @@ import { useState } from 'react';
 
 import { LineAmountsModal } from '../../components/finance/LineAmountsModal';
 import { SettlementStatementView } from '../../components/finance/SettlementStatementView';
+import { SettlementTotals } from '../../components/finance/SettlementTotals';
 import { Link, useParams } from 'react-router-dom';
 
 import { Card, ListPageHeader } from '@ds';
@@ -12,7 +13,6 @@ import { useAuth } from '../../auth/AuthContext';
 import { Button } from '../../components/Button';
 import { useToast } from '../../components/ToastProvider';
 import {
-  adminOwesText,
   reasonProblem,
   SETTLEMENT_EVENT_LABEL,
   SETTLEMENT_STATUS_LABEL,
@@ -150,26 +150,13 @@ export function SettlementDetailPage() {
         </Link>
       </div>
 
-      <Card>
-        <div className="grid grid-cols-2 gap-3 p-3 text-sm md:grid-cols-5">
-          <div>{t('COD total', 'إجمالي التحصيل')}<div className="text-lg font-semibold">{s.codTotal}</div></div>
-          <div>{t('Charges', 'الرسوم')}<div className="text-lg font-semibold">{s.chargesTotal}</div></div>
-          <div>{t('Adjustments', 'التعديلات')}<div className="text-lg font-semibold">{s.adjustmentsTotal}</div></div>
-          <div>{t('Net (client view)', 'الصافي (من جهة العميل)')}<div className="text-lg font-semibold" data-testid="settlement-net">{s.net}</div></div>
-          <div className="md:col-span-1">
-            {t('Result', 'النتيجة')}
-            <div className="text-lg font-semibold" data-testid="settlement-owes">{adminOwesText(s.adminAmount, s.whoOwes, isArabic)}</div>
-          </div>
-        </div>
-      </Card>
-
-      {s.statement && (
-        <Card>
-          <div className="p-3">
-            <SettlementStatementView statement={s.statement} isArabic={isArabic} lineActions={write ? lineActions : undefined} />
-          </div>
-        </Card>
-      )}
+      <SettlementTotals
+        settlement={s}
+        isArabic={isArabic}
+        statement={(statement) => (
+          <SettlementStatementView statement={statement} isArabic={isArabic} lineActions={write ? lineActions : undefined} />
+        )}
+      />
 
       {write && s.status === 'draft' && <LeftOutPanel settlementId={s.id} isArabic={isArabic} />}
 
@@ -446,17 +433,20 @@ function EligibleItemsPanel({
   );
 }
 
-/** D-111: orders the plan has no rule for are never eligible; they are listed here so nothing is silent. */
+/** Orders that no settlement takes by itself (D-111, D-171), each with its reason, so nothing is silent. */
 function LeftOutPanel({ settlementId, isArabic }: { settlementId: string; isArabic: boolean }) {
   const t = (en: string, ar: string) => (isArabic ? ar : en);
   const q = useQuery({ queryKey: ['finance', 'settlements', settlementId, 'left-out'], queryFn: () => SettlementsApi.leftOut(settlementId) });
   const items = q.data ?? [];
   if (!items.length) return null;
+  const feeMissing = items.filter((i) => i.code === 'fee_rule_missing').length;
   return (
     <Card>
       <div className="p-3 text-sm" data-testid="settlement-left-out">
         <div className="mb-2 font-medium text-status-warning-fg">
-          {t(`${items.length} order(s) left out: fee missing`, `استُبعد ${items.length} طلب: الرسوم مفقودة`)}
+          {feeMissing === items.length
+            ? t(`${items.length} order(s) left out: fee missing`, `استُبعد ${items.length} طلب: الرسوم مفقودة`)
+            : t(`${items.length} order(s) left out`, `استُبعد ${items.length} طلب`)}
         </div>
         <ul className="space-y-1">
           {items.map((i) => (
@@ -465,9 +455,11 @@ function LeftOutPanel({ settlementId, isArabic }: { settlementId: string; isArab
             </li>
           ))}
         </ul>
-        <Link to="/finance/needs-attention" className="mt-2 inline-block text-brand-600 underline" data-testid="settlement-left-out-link">
-          {t('Open Needs attention', 'فتح يحتاج انتباه')}
-        </Link>
+        {feeMissing > 0 && (
+          <Link to="/finance/needs-attention" className="mt-2 inline-block text-brand-600 underline" data-testid="settlement-left-out-link">
+            {t('Open Needs attention', 'فتح يحتاج انتباه')}
+          </Link>
+        )}
       </div>
     </Card>
   );

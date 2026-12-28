@@ -1,3 +1,4 @@
+import { moneyText } from '../../../shared/lib/money-text';
 import { omsCommercialStatusLabel } from './oms-commercial-status';
 import type { SettlementStatus, WhoOwes } from '../api/settlements';
 
@@ -22,11 +23,12 @@ export const SETTLEMENT_STATUS_LABEL: Record<SettlementStatus, { en: string; ar:
 };
 
 /** R-080: the admin sees -net, so + means the client owes Emdad. */
-export function adminOwesText(adminAmount: string, whoOwes: WhoOwes, isArabic: boolean): string {
+export function adminOwesText(adminAmount: string, whoOwes: WhoOwes, isArabic: boolean, currency = 'USD'): string {
   const abs = adminAmount.replace(/^-/, '');
+  const amount = currency === 'USD' ? `$${abs}` : moneyText(abs, currency, isArabic ? 'ar' : 'en');
   if (whoOwes === 'even') return isArabic ? 'لا مستحقات' : 'Nothing owed';
-  if (whoOwes === 'client_owes_emdad') return isArabic ? `العميل يدين لإمداد بـ $${abs}` : `Client owes Emdad $${abs}`;
-  return isArabic ? `إمداد تدين للعميل بـ $${abs}` : `Emdad owes the client $${abs}`;
+  if (whoOwes === 'client_owes_emdad') return isArabic ? `العميل يدين لإمداد بـ ${amount}` : `Client owes Emdad ${amount}`;
+  return isArabic ? `إمداد تدين للعميل بـ ${amount}` : `Emdad owes the client ${amount}`;
 }
 
 export const REASON_MIN = 3;

@@ -57,6 +57,7 @@ class D143Source implements EligibilitySource {
       ...ref,
       lineType: 'oms_order',
       companyId,
+      currency: 'USD',
       description: `Order ${order.orderNumber}`,
       occurredAt: cod.availableAt ?? new Date(),
       codRecordId: cod.id,
@@ -77,6 +78,7 @@ class D143Source implements EligibilitySource {
       ...ref,
       lineType,
       companyId,
+      currency: 'USD',
       description: `${lineType} ${ref.sourceId.slice(0, 6)}`,
       occurredAt: new Date(),
       ruleSnapshot: { test: 'd143' },
@@ -122,7 +124,7 @@ export function d143Cases(prisma: PrismaClient): Case[] {
             assert.equal(l.net, '4.50');
             assert.equal(d.net, '4.50');
             assert.equal(d.chargesTotal, '5.50');
-            assert.equal(d.statement.summary.net, '-4.50', 'the admin statement shows the admin sign');
+            assert.equal(d.statement!.summary.net, '-4.50', 'the admin statement shows the admin sign');
             const ev = d.events.filter((e) => e.action === 'amounts_edited');
             assert.equal(ev.length, 1);
             assert.equal(ev[0].reason, 'agreed with client');

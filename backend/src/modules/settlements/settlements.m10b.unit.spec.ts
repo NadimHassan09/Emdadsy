@@ -15,6 +15,7 @@ function item(sourceId: string, flags: string[] = []): EligibleItem {
     sourceId,
     lineType: 'oms_order',
     companyId: 'c-1',
+    currency: 'USD',
     description: `Order ${sourceId}`,
     occurredAt: new Date('2026-12-01T10:00:00Z'),
     codAmount: '20.00',

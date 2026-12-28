@@ -37,6 +37,8 @@ export type ExclusionReason =
   | 'not_completed'
   /** Outbound has not left the warehouse yet. */
   | 'not_dispatched'
+  /** D-171: saved with the code SYP before D-160. Which lira was meant is never guessed. */
+  | 'old_currency'
   /** Outbound fulfilled outside the warehouse: no fulfillment by Emdad. */
   | 'externally_fulfilled'
   /** OMS order still in progress (processing, shipped, out for delivery, failed delivery). */
@@ -209,8 +211,12 @@ export const EXCLUSION_REASON_TEXT: Record<ExclusionReason, { en: string; ar: st
   cod_missing: { en: 'COD record missing: use Retry COD', ar: 'سجل التحصيل مفقود: استخدم إعادة إنشاء التحصيل' },
   already_settled: { en: 'COD already settled', ar: 'تمت تسوية مبلغ التحصيل مسبقاً' },
   fee_rule_missing: { en: 'Fee missing: plan has no rule for this order type', ar: 'الرسوم مفقودة: لا توجد في الخطة قاعدة لهذا النوع من الطلبات' },
+  old_currency: { en: 'Saved before the change: a super admin must decide', ar: 'حُفظ قبل التغيير: القرار لمدير النظام' },
   return_not_received: { en: 'Return not received by the warehouse yet', ar: 'لم يستلم المستودع المرتجع بعد' },
 };
+
+/** D-171: until lira orders can be settled (B2). */
+export const SYP_NOT_READY_TEXT = { en: 'SYP orders: not ready yet', ar: 'طلبات الليرة السورية: غير جاهزة بعد' };
 
 const MISSING_TYPE: Record<EligibleKind, { en: string; ar: string }> = {
   inbound: { en: 'inbound', ar: 'الوارد' },

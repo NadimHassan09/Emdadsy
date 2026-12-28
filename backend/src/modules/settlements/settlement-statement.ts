@@ -9,7 +9,9 @@
  */
 import { Prisma } from '@prisma/client';
 
+import { totalText } from '../../common/money/currency-totals';
 import { roundMoney, sumMoney } from '../../common/money/money';
+import type { OrderCurrency } from '../../common/money/order-currency';
 import { isLateCodLine } from './late-cod';
 import type { LineDetails } from './settlement-line-details';
 import { presentNet, whoOwes } from './settlement-rules';
@@ -39,6 +41,8 @@ export type StatementLineInput = {
   shippingFeeEdited?: boolean;
   sourceChangedAt?: Date | null;
   removedAt: Date | null;
+  /** D-160: USD or SYP_NEW. */
+  currency?: string;
 };
 
 /** FIN-0127: what an admin should look at on a line (never shown to the client). */
@@ -69,7 +73,8 @@ export function tableOf(lineType: string): TableKey {
 /** D-170: the COD of a later delivery stands with the online orders, not under "other". */
 const tableOfLine = (l: StatementLineInput): TableKey => (isLateCodLine(l) ? 'oms' : tableOf(l.lineType));
 
-const m = (d: D) => d.toFixed(2);
+/** The carrier cost is in dollars, so only a dollar line can be compared with it. */
+const inDollars = (l: StatementLineInput) => (l.currency ?? 'USD') === 'USD';
 
 export function lineFlags(l: StatementLineInput): LineFlag[] {
   const flags: LineFlag[] = [];
@@ -81,12 +86,13 @@ export function lineFlags(l: StatementLineInput): LineFlag[] {
   else if ((t === 'oms' || t === 'outbound') && l.shippingFee.isZero()) flags.push('zero_fee');
   else if (t === 'subscription' && l.subscriptionFee.isZero()) flags.push('zero_fee');
   if ((t === 'oms' || t === 'outbound') && l.carrierCost == null) flags.push('missing_carrier_cost');
-  if (l.carrierCost != null && l.shippingFee.minus(l.carrierCost).isNegative()) flags.push('negative_margin');
+  if (l.carrierCost != null && inDollars(l) && l.shippingFee.minus(l.carrierCost).isNegative()) flags.push('negative_margin');
   if (l.sourceChangedAt) flags.push('source_changed');
   return flags;
 }
 
 export function statementLine(l: StatementLineInput, audience: Audience, details?: LineDetails | null) {
+  const m = (d: D) => totalText(d, l.currency ?? 'USD');
   const base = {
     id: l.id,
     lineType: l.lineType,
@@ -117,8 +123,8 @@ export function statementLine(l: StatementLineInput, audience: Audience, details
   if (audience === 'client') return base;
   return {
     ...base,
-    carrierCost: l.carrierCost == null ? null : m(l.carrierCost),
-    margin: l.carrierCost == null ? null : m(l.shippingFee.minus(l.carrierCost)),
+    carrierCost: l.carrierCost == null ? null : l.carrierCost.toFixed(2),
+    margin: l.carrierCost == null || !inDollars(l) ? null : m(l.shippingFee.minus(l.carrierCost)),
     flags: lineFlags(l),
   };
 }
@@ -130,7 +136,10 @@ export function buildStatement(
   audience: Audience,
   /** Recipient, products and order status per source id, or per COD of a later delivery (loadLineDetails); display only. */
   details?: Map<string, LineDetails>,
+  /** D-171: the one currency of these lines. A settlement with two currencies has two statements. */
+  currency: OrderCurrency = 'USD',
 ) {
+  const m = (d: D) => totalText(d, currency);
   const active = lines.filter((l) => !l.removedAt);
   const sum = (pick: (l: StatementLineInput) => D, of = active) => sumMoney(of.map((l) => roundMoney(pick(l))));
 

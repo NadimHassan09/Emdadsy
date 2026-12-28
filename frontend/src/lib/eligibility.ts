@@ -10,7 +10,7 @@ export type EligibilityBasis =
   | 'oms_delivered_cod_available'
   | 'oms_delivered_no_cod'
   | 'oms_returned';
-export type EligibleItemFlag = 'fee_not_fixed' | 'date_missing' | 'left_warehouse_missing' | 'unmeasured_lines';
+export type EligibleItemFlag = 'fee_not_fixed' | 'date_missing' | 'left_warehouse_missing' | 'unmeasured_lines' | 'syp_not_ready';
 
 type Text = { en: string; ar: string };
 
@@ -33,6 +33,7 @@ export const FLAG_LABEL: Record<EligibleItemFlag, Text> = {
   date_missing: { en: 'Eligibility date unknown', ar: 'تاريخ الأهلية غير معروف' },
   left_warehouse_missing: { en: 'Departure time not recorded', ar: 'وقت المغادرة غير مسجل' },
   unmeasured_lines: { en: 'Product without weight counted as 0 kg', ar: 'منتج بدون وزن احتُسب 0 كغ' },
+  syp_not_ready: { en: 'SYP orders: not ready yet', ar: 'طلبات الليرة السورية: غير جاهزة بعد' },
 };
 
 export function label(t: Text | undefined, isArabic: boolean, fallback = '—'): string {
