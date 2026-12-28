@@ -2861,7 +2861,7 @@ export class OmsOrdersService {
                   activeCarrierShipment.trackingNumber ??
                   null,
                 carrierNote:
-                  'Order fields updated in EMDAD only. Babel/Sila/Sena have no edit API — cancel the carrier shipment and resend if the carrier must see the change. Delivery Joud supports edit_order separately.',
+                  'Order fields updated in EMDAD only. Babel/Sila have no edit API — cancel the carrier shipment and resend if the carrier must see the change. Delivery Joud supports edit_order separately.',
               }
             : {}),
         },

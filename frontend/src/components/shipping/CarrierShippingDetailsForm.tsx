@@ -19,12 +19,10 @@ import { useDebounced } from '../../lib/useDebounced';
 import { CascadingAddressSelector } from '../CascadingAddressSelector';
 import { TextField } from '../TextField';
 import {
-  codCurrencyLockedFor,
   getBabelPackingValidationError,
   hasOverPacking,
   isBabelProvider,
   packingSummary,
-  providerSupportedCurrencies,
   resizeCartons,
   toBabelPartsFromCartons,
   totalCartonsVolumeCbm,
@@ -165,8 +163,6 @@ export function CarrierShippingDetailsForm({
   );
 
   const isBabel = isBabelProvider(value.shippingProviderCode);
-  // Owner 2026-12-12: a carrier that accepts one COD currency (Sena: USD) has it locked.
-  const lockedCodCurrency = codCurrencyLockedFor(value.shippingProviderCode);
   const partsCount = value.cartons.length;
   const weightKg =
     value.packageType === 'envelope' ? 1 : totalCartonsWeightKg(value.cartons, value.catalog);
@@ -680,8 +676,8 @@ export function CarrierShippingDetailsForm({
             COD currency / عملة التحصيل
           </div>
           <PillToggle<ShippingCurrency>
-            disabled={readOnly || lockedCodCurrency != null}
-            value={lockedCodCurrency ?? (value.collectionCurrency || value.currency)}
+            disabled={readOnly}
+            value={value.collectionCurrency || value.currency}
             onChange={(collectionCurrency) => onChange(patch(value, { collectionCurrency }))}
             options={[
               { value: 'USD', label: 'USD' },
@@ -689,12 +685,7 @@ export function CarrierShippingDetailsForm({
             ]}
           />
           <p className="mt-1 text-[11px] text-text-faint">
-            {lockedCodCurrency
-              ? tr(
-                  `This carrier collects COD only in ${lockedCodCurrency}. The COD is sent as it is, with no conversion.`,
-                  `الناقل هذه تحصّل فقط بـ ${lockedCodCurrency}. يُرسل مبلغ التحصيل كما هو دون تحويل.`,
-                )
-              : tr('Collection currency for the carrier. Changing it converts the amount with the USD/SYP rate and leaves the original order value unchanged.', 'عملة التحصيل للناقل. تغييرها يحوّل المبلغ بسعر USD/SYP ويُبقي قيمة الطلب الأصلية دون تغيير.')}
+            {tr('Collection currency for the carrier. Changing it converts the amount with the USD/SYP rate and leaves the original order value unchanged.', 'عملة التحصيل للناقل. تغييرها يحوّل المبلغ بسعر USD/SYP ويُبقي قيمة الطلب الأصلية دون تغيير.')}
           </p>
         </div>
         )}
@@ -825,7 +816,6 @@ export function CarrierShippingDetailsForm({
           emptyHint={emptyHint}
           providersLoading={providersQuery.isLoading}
           preferredCurrency={value.currency}
-          getSupportedCurrencies={providerSupportedCurrencies}
           quotedAtMs={ratesQuery.isSuccess ? ratesQuery.dataUpdatedAt : undefined}
           onRefresh={readOnly ? undefined : () => { void ratesQuery.refetch(); }}
         />

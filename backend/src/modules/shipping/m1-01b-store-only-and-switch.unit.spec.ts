@@ -177,7 +177,8 @@ describe('M1-01b FIN-0219 U4 polling and catch-up sync are store-only', () => {
     );
     await scheduler.handlePeriodicTrackingSync();
     const where = findMany.mock.calls[0][0].where;
-    expect(where.provider).toEqual({ webhooksEnabled: true });
+    // D-169: a retired carrier is not asked either.
+    expect(where.provider).toEqual({ webhooksEnabled: true, retiredAt: null });
     expect(where.NOT).toEqual({ outboundOrder: { omsOrder: { carrierUpdatesDisabledAt: { not: null } } } });
     expect(sync).toHaveBeenCalledWith('AWB-1', 'DELIVERY_JOUD');
     // The scheduler has no way to apply anything: it only calls the store-only sync and bumps counters.

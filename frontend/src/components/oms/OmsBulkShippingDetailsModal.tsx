@@ -266,11 +266,7 @@ export function OmsBulkShippingDetailsModal({
       { value: 'manual', label: isArabic ? 'شحن يدوي (Manual)' : 'Manual shipping' },
     ];
     for (const p of activeProviders) {
-      const displayName =
-        p.code === 'SENA_EXPRESS'
-          ? (isArabic ? 'شركة سينا (SENA Express)' : 'SENA Express')
-          : (p.name || p.code);
-      opts.push({ value: p.code, label: displayName });
+      opts.push({ value: p.code, label: p.name || p.code });
     }
     // Common Sila courier labels that appear in serviceName
     for (const name of [
@@ -281,9 +277,6 @@ export function OmsBulkShippingDetailsModal({
       'Karam',
       'كرم',
       'DELIVEROO',
-      'شركة سينا',
-      'سينا',
-      'SENA',
     ]) {
       if (!opts.some((o) => o.value.toUpperCase() === name.toUpperCase())) {
         opts.push({ value: name, label: name });

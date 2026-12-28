@@ -65,26 +65,6 @@ export type CarrierShippingFormValue = {
   quoteFingerprint?: ClientQuoteFingerprint | null;
 };
 
-export function providerSupportedCurrencies(providerCode: string): ShippingCurrency[] {
-  const code = providerCode.trim().toUpperCase();
-  // Owner 2026-12-12: Sena's merchant account currency is USD; it refuses SYP COD.
-  if (code === 'SENA_EXPRESS') return ['USD'];
-  if (code === 'BABEL_EXPRESS' || code === 'BABEL') return ['USD', 'SYP'];
-  return ['USD', 'SYP'];
-}
-
-/** The only COD currency a carrier accepts, when it accepts just one (Sena: USD); otherwise null. */
-export function codCurrencyLockedFor(providerCode: string | null | undefined): ShippingCurrency | null {
-  const supported = providerSupportedCurrencies(providerCode ?? '');
-  return supported.length === 1 ? supported[0] : null;
-}
-
-export function currencyAfterCarrierSelect(providerCode: string): ShippingCurrency {
-  const supported = providerSupportedCurrencies(providerCode);
-  if (supported.length === 1 && supported[0] === 'SYP') return 'SYP';
-  return 'USD';
-}
-
 export function newLineId(): string {
   return `ln-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 }
@@ -489,8 +469,7 @@ export function carrierFormToSavePayload(
     ...(form.codFixed
       ? {}
       : {
-          codCollectionCurrency:
-            codCurrencyLockedFor(form.shippingProviderCode) ?? (form.collectionCurrency || form.currency || 'USD'),
+          codCollectionCurrency: form.collectionCurrency || form.currency || 'USD',
         }),
     ...(form.quoteFingerprint?.amount != null &&
     Number.isFinite(Number(form.quoteFingerprint.amount))

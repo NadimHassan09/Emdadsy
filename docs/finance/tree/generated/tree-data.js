@@ -10773,15 +10773,7 @@ window.PROBLEM_TREE = {
      "kind": "unit",
      "gate": "backend",
      "cases": [
-      "FIN-0207 Fatih and Sena map their documented statuses"
-     ]
-    },
-    {
-     "file": "backend/src/modules/shipping/providers/sena-express/sena-express.mapper.unit.spec.ts",
-     "kind": "unit",
-     "gate": "backend",
-     "cases": [
-      "FIN-0207 maps lost, damaged and problem outcomes to unknown (recorded and flagged)"
+      "FIN-0207 Fatih maps its documented statuses"
      ]
     }
    ],

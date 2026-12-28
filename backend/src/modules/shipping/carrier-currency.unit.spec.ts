@@ -50,29 +50,28 @@ describe('carrier SYP unit', () => {
       usdToSypRate: 13000,
     };
     const babel = resolveCollectionForService({ ...base, providerCode: 'BABEL_EXPRESS' });
-    const sena = resolveCollectionForService({ ...base, providerCode: 'SENA_EXPRESS' });
+    const fatih = resolveCollectionForService({ ...base, providerCode: 'FATIH_CARGO' });
     expect(babel.ok && babel.amount).toBe(2600);
-    expect(sena.ok && sena.amount).toBe(2600);
+    expect(fatih.ok && fatih.amount).toBe(2600);
   });
 });
 
-// Owner 2026-12-12: Sena's merchant dashboard shows the account currency USD and Sena refused the
-// converted SYP COD. The 2026-12-09 conversion is removed: Sena gets the USD COD like other carriers.
-describe('Sena collects COD in USD, unconverted (owner 2026-12-12)', () => {
+// Owner 2026-12-12: no carrier is forced to lira. The USD COD of an order goes out as it is.
+describe('A USD COD goes out unconverted (owner 2026-12-12)', () => {
   const base = { orderAmount: 20, orderCurrency: 'USD', usdToSypRate: 13000, rateSource: 'manual', rateAt: '2026-12-09' };
 
   it('sends the USD COD as it is (no conversion to new SYP)', () => {
-    const r = resolveCollectionForService({ ...base, providerCode: 'SENA_EXPRESS', mode: 'all' as const });
+    const r = resolveCollectionForService({ ...base, providerCode: 'FATIH_CARGO', mode: 'all' as const });
     expect(r).toMatchObject({ ok: true, amount: 20, currency: 'USD', converted: false });
   });
 
   it('keeps USD when USD was chosen explicitly', () => {
-    const r = resolveCollectionForService({ ...base, providerCode: 'SENA_EXPRESS', mode: 'explicit' as const, requestedCurrency: 'USD' });
+    const r = resolveCollectionForService({ ...base, providerCode: 'FATIH_CARGO', mode: 'explicit' as const, requestedCurrency: 'USD' });
     expect(r).toMatchObject({ ok: true, amount: 20, currency: 'USD', converted: false });
   });
 
-  it('needs no exchange rate to send to Sena', () => {
-    const r = resolveCollectionForService({ ...base, providerCode: 'SENA_EXPRESS', mode: 'all' as const, usdToSypRate: null });
+  it('needs no exchange rate', () => {
+    const r = resolveCollectionForService({ ...base, providerCode: 'FATIH_CARGO', mode: 'all' as const, usdToSypRate: null });
     expect(r).toMatchObject({ ok: true, amount: 20, currency: 'USD' });
   });
 

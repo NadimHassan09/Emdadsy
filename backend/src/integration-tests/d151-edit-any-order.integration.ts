@@ -424,7 +424,8 @@ async function main() {
   }
 
   console.log('13) every carrier keeps moving the order and never undoes an edit');
-  for (const providerCode of ['SILA_SY', 'BABEL_EXPRESS', 'FATIH_CARGO', 'SENA_EXPRESS', 'DELIVERY_JOUD']) {
+  // D-169: SENA_EXPRESS is retired; its webhook answers 410 (test:integration:lira-a, A14).
+  for (const providerCode of ['SILA_SY', 'BABEL_EXPRESS', 'FATIH_CARGO', 'DELIVERY_JOUD']) {
     // Polling only fills the movement log, by the owner's own rule (D-127.1/.2): it moves nothing.
     for (const [sourceType, applies] of [['webhook', true], ['poll', false]] as const) {
       const p = await newProduct(10);

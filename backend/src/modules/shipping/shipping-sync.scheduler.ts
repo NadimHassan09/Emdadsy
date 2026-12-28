@@ -43,7 +43,8 @@ export class ShippingSyncScheduler {
           // FIN-0209 (Q-34): orders whose carrier updates are stopped are not polled.
           NOT: { outboundOrder: { omsOrder: { carrierUpdatesDisabledAt: { not: null } } } },
           // M1-01b (FIN-0220): a carrier whose "Webhook updates" switch is off is not polled either.
-          provider: { webhooksEnabled: true },
+          // D-169: and a retired carrier has nobody left to ask.
+          provider: { webhooksEnabled: true, retiredAt: null },
           AND: [
             {
               OR: [

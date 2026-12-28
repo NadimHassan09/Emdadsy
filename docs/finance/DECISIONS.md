@@ -2239,6 +2239,21 @@ Rules:
 - Tests: `carrier-money`, `carrier-dollar-requests`, `carrier-currency`, `waybill-cod-fee`, `oms-waybill-layout`,
   `lira-shipping-form`, `lira-carrier-switch`, `lira-carrier-prices`, `test:integration:lira-a` (A10 to A12).
 
+## D-169 Sena retired, and the safety net of the lira (member A 2026-12-28)
+- Status: approved
+- Decision:
+  1. Sena is offered nowhere: not on Carriers, in a shipping form, in bulk shipping or in a filter. A send, a re-ship, a
+     bulk send and a new connection are refused with "This carrier is not offered any more", and a refused send is shown on
+     the order. Its webhook address answers 410, and the status check passes it by.
+  2. Its row stays (`shipping_providers.retired_at`), so an order with an old Sena shipment opens with its label, history
+     and waybill. The shop still never reads the name.
+  3. Once orders in lira exist, `emdad-prod rollback` refuses a release from before the lira.
+  4. `emdad-prod lira-check` counts what must never happen: a line in another currency than its order, lira and dollars in
+     one total, a paid COD that is not settled, and eight more. It only reads.
+  5. The release checks SYS-CUR-001 and RG-120 turn around: a shop reads no dollar, no rate and no database code on a lira
+     order, and no SYP on a dollar order. An address that does not answer fails the check instead of being skipped.
+- Tests: `test:integration:lira-a` (A14), `retired-sena`, `lira-check.test.sh`, `rollback-lira.test.sh`, `client-money` (QA).
+
 The decisions of the order side (rate, switch, order entry, COD, carriers) come before this sentence.
 
 <!-- D-170 to D-179: member B writes below this line -->

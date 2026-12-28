@@ -79,15 +79,12 @@ const babelEvent = (o, body) => fake('POST', `/_control/babel/${o.awb}/event`, b
   await stepLog(o, 'poll', () => poll(o));
 }
 
-// 5) SENA: out for delivery, refused, in return, returned to sender (signed webhooks).
+// 5) Babel: refused at the door and returned; and one delivered (signed webhooks).
 {
   const o = by('OMS-2026-00006');
-  for (const st of ['out_for_delivery', 'refused', 'delivery_attempts_completed', 'in_return', 'returned_to_sender']) {
-    await stepLog(o, `SENA ${st}`, () => fake('POST', `/_control/sena/${o.awb}/event`, { status: st }));
-  }
+  for (const code of ['OutForDelivery', 'ReturnedToSender']) await stepLog(o, `Babel ${code}`, () => babelEvent(o, { code }));
   const d = by('OMS-2026-00007');
-  await stepLog(d, 'SENA out_for_delivery', () => fake('POST', `/_control/sena/${d.awb}/event`, { status: 'out_for_delivery' }));
-  await stepLog(d, 'SENA delivered (COD collected)', () => fake('POST', `/_control/sena/${d.awb}/event`, { status: 'delivered' }));
+  for (const code of ['OutForDelivery', 'Delivered']) await stepLog(d, `Babel ${code}`, () => babelEvent(d, { code }));
 }
 
 // 6) Sila: courier barcode, delivered (two events), then an OLD event arriving late.

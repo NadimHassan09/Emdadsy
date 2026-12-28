@@ -1,11 +1,22 @@
 /** D-168 (task A10): the real send, re-ship and bulk job, with the real adapters over a connection that stays here. */
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+import type { HttpException } from '@nestjs/common';
 
 import { EncryptionService } from '../../common/crypto/encryption.service';
 import { OutboundService } from '../../modules/outbound/outbound.service';
+import { ClientOmsOrdersService } from '../../modules/client-portal/oms/client-oms-orders.service';
+import { OmsOrdersService } from '../../modules/oms/oms-orders.service';
+import { OmsWaybillService } from '../../modules/oms/oms-waybill.service';
 import { BulkShippingService } from '../../modules/shipping/bulk-shipping.service';
+import { CarrierEventsService } from '../../modules/shipping/carrier-events.service';
 import { ShippingController } from '../../modules/shipping/shipping.controller';
 import { ShippingProviderRegistry } from '../../modules/shipping/shipping-provider.registry';
+import { ShippingSyncScheduler } from '../../modules/shipping/shipping-sync.scheduler';
+import { ShippingTrackingService } from '../../modules/shipping/shipping-tracking.service';
+import { ShippingWebhookController } from '../../modules/shipping/shipping-webhook.controller';
 import { ShippingService } from '../../modules/shipping/shipping.service';
 import { ADAPTERS, recordingHttp, TARABUT, type Courier } from './carrier-http';
 import { at, refusalOf } from './lira-a-create.cases';
@@ -390,6 +401,94 @@ export const liraCarrierPriceCases: LiraCase[] = [
       assert.deepEqual(asked.sort(), ['SYP', 'USD']);
       assert.equal((await sila(NO_COD)).available, true);
       assert.equal((await sila({ codAmount: 45.5, currency: 'USD', collectionMode: 'all' })).available, true);
+    }),
+  },
+];
+
+const RETIRED = /not offered any more.*لم يعد متاحاً/;
+/** The name or the code, but not "webhookSENAbled". */
+const SENA = /\bsena(_|\b)|سينا/i;
+const retireSql = () => readFileSync(join(__dirname, '../../../prisma/migrations/20270302120000_retire_sena/migration.sql'), 'utf8');
+
+/** Sena as it is in a database from before the release: switched on and connected; then the release's migration runs. */
+async function senaRetired(w: LiraWorld) {
+  const row = await w.prisma.shippingProvider.upsert({
+    where: { code: 'SENA_EXPRESS' },
+    create: { code: 'SENA_EXPRESS', name: 'شركة سينا (SENA Express)', enabled: true },
+    update: { enabled: true, webhooksEnabled: true, retiredAt: null },
+  });
+  const secret = w.app.get(EncryptionService).encrypt('sena_mk_test');
+  const data = { status: 'connected' as const, encryptedUsername: secret, encryptedPassword: secret, webhookSecret: 'sena_test' };
+  await w.prisma.shippingProviderConnection.upsert({ where: { providerId: row.id }, create: { providerId: row.id, ...data }, update: data });
+  await w.prisma.$executeRawUnsafe(retireSql());
+  shipping(w).forgetQuotes();
+  return w.prisma.shippingProvider.findUniqueOrThrow({ where: { id: row.id } });
+}
+
+export const liraRetiredCarrierCases: LiraCase[] = [
+  {
+    name: 'A14 1, 5: Sena is retired by the migration: on no list, and refused by name on every way to send',
+    run: withCarriersAt('USD', 120, async (w) => {
+      const box = await carriers(w);
+      const before = await w.prisma.shippingProvider.findMany({ where: { code: { not: 'SENA_EXPRESS' } }, orderBy: { code: 'asc' } });
+      const row = await senaRetired(w);
+      assert.deepEqual([row.enabled, row.webhooksEnabled, row.retiredAt instanceof Date], [false, false, true]);
+      assert.deepEqual(await w.prisma.shippingProvider.findMany({ where: { code: { not: 'SENA_EXPRESS' } }, orderBy: { code: 'asc' } }), before);
+      await shipping(w).ensureSeedProviders();
+      assert.equal((await w.prisma.shippingProvider.findUniqueOrThrow({ where: { id: row.id } })).enabled, false, 'a restart does not bring it back');
+
+      const o = await ready(w, 'SENA_EXPRESS', DOLLARS(w), { shippingServiceId: null });
+      const bulk = w.app.get(BulkShippingService);
+      const lists = [await w.app.get(ShippingController).listProviders(), await prices(w, NO_COD), (await bulk.preview([o.outboundId])).selectableProviders, await w.app.get(ShippingController).carrierFilterOptions()];
+      assert.doesNotMatch(JSON.stringify(lists), SENA);
+
+      await shipping(w).ensureShipmentForOutbound(o.outboundId);
+      const failed = await shipment(w, o.outboundId);
+      assert.equal(failed.status, 'failed');
+      assert.match(failed.lastErrorSafe ?? '', RETIRED);
+      assert.match((await shipping(w).reshipOutboundWithCarrier({ outboundOrderId: o.outboundId })).message ?? '', RETIRED);
+      assert.match((await refusalOf(bulk.confirmAndStart(w.admin.id, [{ outboundOrderId: o.outboundId, providerCode: 'SENA_EXPRESS' }] as never))).message ?? '', RETIRED);
+      assert.match((await refusalOf(w.app.get(ShippingController).connect('SENA_EXPRESS', { username: 'x' }, w.admin))).message ?? '', RETIRED);
+      assert.doesNotMatch(JSON.stringify(box.sent), SENA);
+    }),
+  },
+  {
+    name: 'A14 2, 3, 4, 6: an old Sena shipment opens with its history and waybill, the shop never reads the name, its webhook is 410 and moves nothing, the status check passes it by',
+    run: withCarriersAt('USD', 120, async (w) => {
+      const row = await senaRetired(w);
+      const o = await ready(w, 'SENA_EXPRESS', DOLLARS(w), { status: 'shipped' });
+      const awb = `SENA-${o.id.slice(0, 8)}`;
+      const old = await w.prisma.carrierShipment.create({ data: { outboundOrderId: o.outboundId, providerId: row.id, providerCode: 'SENA_EXPRESS', externalAwb: awb, trackingNumber: awb, status: 'created' } });
+      await w.prisma.carrierShipmentEvent.create({
+        data: { carrierShipmentId: old.id, omsOrderId: o.id, providerCode: 'SENA_EXPRESS', awb, eventType: 'status', sourceType: 'webhook', originalCarrierStatus: 'with_courier', normalizedStatus: 'in_transit', eventDescription: 'SENA has the parcel', eventTimestamp: new Date('2026-12-01'), payloadHash: awb, payload: {} },
+      });
+      const seen = await w.app.get(OmsWaybillService).getWaybillData(o.id, w.admin);
+      assert.equal(seen.carrierTrackingNumber, awb);
+      const staff = JSON.stringify(await w.app.get(OmsOrdersService).findByIdForStaff(o.id, w.admin));
+      assert.match(staff, new RegExp(awb));
+      const history = JSON.stringify(await w.app.get(CarrierEventsService).list(o.id, w.admin));
+      assert.match(history, /with_courier/);
+      const shop = JSON.stringify(await w.app.get(ClientOmsOrdersService).findOne(w.client, o.id));
+      assert.doesNotMatch(shop, SENA);
+
+      const before = await w.read(o.id);
+      const hook = w.app.get(ShippingWebhookController);
+      const refused = await hook.handleWebhook('SENA_EXPRESS', {}, { shipment_number: awb, status: 'delivered' }, {} as never).then(() => null, (e: HttpException) => e);
+      assert.deepEqual([refused?.getStatus(), RETIRED.test(refused?.message ?? '')], [410, true]);
+      const asked = w.app.get(ShippingTrackingService);
+      const calls: string[] = [];
+      const real = asked.syncShipmentByAwb.bind(asked);
+      asked.syncShipmentByAwb = async (a: string, code?: string) => { calls.push(a); return real(a, code); };
+      try {
+        await w.app.get(ShippingSyncScheduler).handlePeriodicTrackingSync();
+      } finally {
+        asked.syncShipmentByAwb = real;
+      }
+      assert.equal(calls.includes(awb), false);
+      const byHand = await real(awb, 'SENA_EXPRESS');
+      assert.deepEqual([byHand.success, RETIRED.test(byHand.message ?? '')], [false, true]);
+      const after = await w.read(o.id);
+      assert.deepEqual([after.status, after.updatedAt], [before.status, before.updatedAt]);
     }),
   },
 ];

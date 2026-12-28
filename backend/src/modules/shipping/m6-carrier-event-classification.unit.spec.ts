@@ -9,7 +9,6 @@ import {
 } from './carrier-event-classification';
 import { BabelExpressAdapter } from './providers/babel-express/babel-express.adapter';
 import { mapFatihStatusToNormalized } from './providers/fatih-cargo/fatih-cargo.mapper';
-import { mapSenaStatusToNormalized } from './providers/sena-express/sena-express.mapper';
 import { mapSilaStatus } from './providers/sila-sy/sila-sy.adapter';
 import type { NormalizedTrackingStatus } from './shipping-provider.interface';
 
@@ -100,11 +99,22 @@ const EXPECTED: Record<string, Record<string, 'pre_handover' | 'post_handover' |
   },
 };
 
+/** D-169: Sena is retired. This is how its old events were stored, so its old shipments keep reading the same. */
+const SENA_STORED: Record<string, NormalizedTrackingStatus> = {
+  pending: 'in_transit', awaiting_pickup: 'in_transit', awaiting_address_confirmation: 'in_transit', on_hold: 'in_transit',
+  customer_confirmed: 'in_transit', merchant_pickup_scanned: 'in_transit', picked_up: 'in_transit',
+  warehouse_pickup_received: 'in_transit', logistic_partner_assigned: 'in_transit',
+  out_for_delivery: 'out_for_delivery', delivered: 'delivered', reverse_return: 'delivery_failed', cancelled: 'cancelled',
+  in_return: 'returning_to_sender', warehouse_return_received: 'returning_to_sender', return_handed_to_courier: 'returning_to_sender',
+  returned_to_sender: 'returned_to_sender', shipment_lost: 'unknown', shipment_damaged: 'unknown', delivered_with_issues: 'unknown',
+  cod_mismatch: 'unknown', under_investigation: 'unknown', out_of_delivery_area: 'unknown',
+};
+
 function normalizedFor(provider: string, status: string): NormalizedTrackingStatus {
   if (provider === SILA) return mapSilaStatus(status).normalized;
   if (provider === BABEL) return status === 'Created' ? 'in_transit' : babelWebhookStatus(status);
   if (provider === FATIH) return mapFatihStatusToNormalized(status);
-  return mapSenaStatusToNormalized(status);
+  return SENA_STORED[status] ?? 'unknown';
 }
 
 describe('Milestone 6 carrier event classification (D-016)', () => {
@@ -238,19 +248,10 @@ describe('Milestone 6 carrier event classification (D-016)', () => {
     expect(mapSilaStatus('anything_else').normalized).toBe('unknown');
   });
 
-  it('FIN-0207 Fatih and Sena map their documented statuses', () => {
+  it('FIN-0207 Fatih maps its documented statuses', () => {
     expect(mapFatihStatusToNormalized('pending')).toBe('in_transit');
     expect(mapFatihStatusToNormalized('lost')).toBe('unknown');
     expect(mapFatihStatusToNormalized('damaged')).toBe('unknown');
     expect(mapFatihStatusToNormalized('returning')).toBe('returning_to_sender');
-    for (const s of ['merchant_pickup_scanned', 'picked_up', 'warehouse_pickup_received', 'logistic_partner_assigned', 'on_hold']) {
-      expect([s, mapSenaStatusToNormalized(s)]).toEqual([s, 'in_transit']);
-    }
-    expect(mapSenaStatusToNormalized('warehouse_return_received')).toBe('returning_to_sender');
-    expect(mapSenaStatusToNormalized('return_handed_to_courier')).toBe('returning_to_sender');
-    expect(mapSenaStatusToNormalized('reverse_return')).toBe('delivery_failed');
-    for (const s of ['shipment_lost', 'shipment_damaged', 'delivered_with_issues', 'cod_mismatch', 'under_investigation', 'out_of_delivery_area']) {
-      expect([s, mapSenaStatusToNormalized(s)]).toEqual([s, 'unknown']);
-    }
   });
 });

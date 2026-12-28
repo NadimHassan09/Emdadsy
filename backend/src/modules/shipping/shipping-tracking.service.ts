@@ -60,7 +60,7 @@ import {
   withSilaCancelMeta,
   type SilaCancelMeta,
 } from './providers/sila-sy/sila-meta.util';
-import { BABEL_EXPRESS_CODE, SILA_SY_CODE } from './shipping.constants';
+import { BABEL_EXPRESS_CODE, isRetiredCarrier, RETIRED_CARRIER_MESSAGE, SILA_SY_CODE } from './shipping.constants';
 import { applyCarrierCostEvent, catchUpShipmentQuotes } from './carrier-cost.store';
 import {
   CANCEL_STARTS_RETURN_FROM,
@@ -1323,6 +1323,8 @@ export class ShippingTrackingService implements OnApplicationBootstrap {
       return { success: false, message: 'Carrier updates are stopped for this order.' };
     }
 
+    if (isRetiredCarrier(shipment.providerCode)) return { success: false, message: RETIRED_CARRIER_MESSAGE };
+
     // M1-01b (FIN-0220): a carrier whose "Webhook updates" switch is off is not polled either.
     if ((shipment.provider as { webhooksEnabled?: boolean } | null)?.webhooksEnabled === false) {
       return { success: false, message: 'Webhook updates are switched off for this carrier.' };
@@ -1906,6 +1908,16 @@ export class ShippingTrackingService implements OnApplicationBootstrap {
       };
     }
 
+    if (isRetiredCarrier(providerCode)) {
+      return {
+        success: false,
+        status: 'refused',
+        message: RETIRED_CARRIER_MESSAGE,
+        orderId: omsOrder.id,
+        orderNumber: omsOrder.orderNumber,
+        errorCode: 'retired_carrier',
+      };
+    }
     const adapter = this.registry.get(providerCode);
     const credentials = this.credentialsFromConnection(activeShipment.provider?.connection);
 

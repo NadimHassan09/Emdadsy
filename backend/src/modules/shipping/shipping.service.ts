@@ -33,9 +33,9 @@ import {
   DELIVERY_JOUD_CODE,
   FATIH_CARGO_CODE,
   SILA_SY_CODE,
-  SENA_EXPRESS_CODE,
   ShippingProviderRegistry,
 } from './shipping-provider.registry';
+import { isRetiredCarrier, RETIRED_CARRIER_MESSAGE } from './shipping.constants';
 import {
   displayNameForProviderCode,
   normalizeCourierDisplayName,
@@ -253,7 +253,6 @@ export class ShippingService implements OnModuleInit {
     const seed = [
       { code: BABEL_EXPRESS_CODE, name: 'Babel Express' },
       { code: SILA_SY_CODE, name: 'Sila-SY.com' },
-      { code: SENA_EXPRESS_CODE, name: 'شركة سينا (SENA Express)' },
       { code: DELIVERY_JOUD_CODE, name: 'Delivery Joud (Deliveroo Joud)' },
       { code: FATIH_CARGO_CODE, name: 'الفاتح للشحن (Fatih Cargo)' },
     ];
@@ -680,7 +679,7 @@ export class ShippingService implements OnModuleInit {
                 ? Math.max(...dto.parts.map((p) => Number(p.weight) || 0))
                 : null,
               codAmount: dto.codAmount,
-              // The currency COD is collected in (Sena: USD, owner 2026-12-12).
+              // The currency COD is collected in.
               codCurrency: dto.currency,
               collectionMode: dto.collectionMode ?? 'explicit',
             });
@@ -866,6 +865,7 @@ export class ShippingService implements OnModuleInit {
     if (!code) {
       throw new BadRequestException('shippingProviderCode is required when shippingMethod=carrier.');
     }
+    if (isRetiredCarrier(code)) throw new BadRequestException(RETIRED_CARRIER_MESSAGE);
     if (!this.registry.has(code)) {
       throw new BadRequestException(`Shipping provider "${code}" is not registered.`);
     }
@@ -996,6 +996,7 @@ export class ShippingService implements OnModuleInit {
 
   async listProviders(): Promise<ShippingProviderAdminView[]> {
     const rows = await this.prisma.shippingProvider.findMany({
+      where: { retiredAt: null },
       orderBy: { name: 'asc' },
       include: {
         connection: {
@@ -1022,7 +1023,7 @@ export class ShippingService implements OnModuleInit {
     const cleanUser = username.trim();
     const cleanPass =
       password?.trim() ||
-      (code === SILA_SY_CODE || code === SENA_EXPRESS_CODE || code === FATIH_CARGO_CODE ? 'N/A' : '');
+      (code === SILA_SY_CODE || code === FATIH_CARGO_CODE ? 'N/A' : '');
     const cleanSecret = webhookSecret?.trim() || undefined;
 
     const adapter = this.registry.get(code);
@@ -1273,9 +1274,11 @@ export class ShippingService implements OnModuleInit {
     try {
       provider = await this.requireProvider(providerCode);
     } catch (err) {
+      // A carrier that is switched off or retired still has its row: the refusal is shown on the order.
+      const row = await this.prisma.shippingProvider.findUnique({ where: { code: providerCode }, select: { id: true } });
       await this.persistFailedShipment({
         outboundOrderId,
-        providerId: null,
+        providerId: row?.id ?? null,
         providerCode,
         error: safeErrorMessage(err),
       });
@@ -2201,6 +2204,7 @@ export class ShippingService implements OnModuleInit {
   }
 
   private async requireProvider(code: string) {
+    if (isRetiredCarrier(code)) throw new BadRequestException(RETIRED_CARRIER_MESSAGE);
     const provider = await this.prisma.shippingProvider.findUnique({ where: { code } });
     if (!provider || !provider.enabled) {
       throw new NotFoundException(`Shipping provider "${code}" not found.`);
@@ -2343,6 +2347,7 @@ export class ShippingService implements OnModuleInit {
       };
     }
 
+    if (isRetiredCarrier(providerCode)) return { ok: false, message: RETIRED_CARRIER_MESSAGE };
     let provider;
     try {
       provider = await this.requireProvider(providerCode);

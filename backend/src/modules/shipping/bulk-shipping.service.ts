@@ -30,7 +30,9 @@ import {
 } from './bulk-shipping.eligibility';
 import {
   BULK_SHIPPING_CONCURRENCY,
+  isRetiredCarrier,
   MANUAL_SHIPPING_CODE,
+  RETIRED_CARRIER_MESSAGE,
 } from './shipping.constants';
 import { ShippingProviderRegistry } from './shipping-provider.registry';
 import { bulkSelectionPatch } from './bulk-shipping.selection';
@@ -287,6 +289,7 @@ export class BulkShippingService {
 
     for (const item of items) {
       const code = item.providerCode.trim().toUpperCase();
+      if (isRetiredCarrier(code)) throw new BadRequestException(RETIRED_CARRIER_MESSAGE);
       if (code !== MANUAL_SHIPPING_CODE && !this.registry.has(code)) {
         throw new BadRequestException(`Unsupported shipping provider: ${code}`);
       }

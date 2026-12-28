@@ -132,8 +132,7 @@ export function resolveCollectionForService(input: {
     : orderCurrency;
   // All keeps the order currency. Explicit uses the currency the user selected.
   // Fee currency is not an input and does not choose the target.
-  // Owner 2026-12-12: no carrier is forced to Syrian pounds any more. Sena was (2026-12-09), but its
-  // merchant account currency is USD and it refused the converted SYP COD, so it gets the USD COD.
+  // Owner 2026-12-12: no carrier is forced to Syrian pounds.
   const collectionCurrency: CollectionCurrency = input.mode === 'explicit' ? requested : orderCurrency;
   const converted = convertCodCollection({
     orderAmount,

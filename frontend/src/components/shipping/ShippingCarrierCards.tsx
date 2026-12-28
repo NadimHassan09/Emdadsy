@@ -61,7 +61,6 @@ type Props = {
   emptyHint?: string | null;
   providersLoading?: boolean;
   preferredCurrency?: ShippingCurrency;
-  getSupportedCurrencies?: (providerCode: string) => ShippingCurrency[];
   quotedAtMs?: number;
   onRefresh?: () => void;
 };

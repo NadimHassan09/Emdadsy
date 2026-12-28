@@ -1,7 +1,7 @@
 import { carrierConstraintViolation } from './carrier-constraints';
 import { mapCreateShipmentPayload } from './providers/babel-express/babel-shipment.mapper';
 import type { ShippingCreateShipmentInput } from './shipping-provider.interface';
-import { BABEL_EXPRESS_CODE, SENA_EXPRESS_CODE, SILA_SY_CODE } from './shipping.constants';
+import { BABEL_EXPRESS_CODE, SILA_SY_CODE } from './shipping.constants';
 import {
   classifyShippingError,
   type ShippingFailure,
@@ -84,7 +84,6 @@ export function preflightCarrierShipment(input: PreflightInput): PreflightResult
   if (constraint) return stop(constraint, input);
   if (code === BABEL_EXPRESS_CODE) return preflightBabel(input);
   if (code === SILA_SY_CODE) return preflightSila(input);
-  if (code === SENA_EXPRESS_CODE) return preflightSena(input);
   return {
     ok: true,
     payload: {
@@ -93,40 +92,6 @@ export function preflightCarrierShipment(input: PreflightInput): PreflightResult
       payer: input.payer ?? null,
       codAmount: input.codAmount ?? 0,
       codCurrency: input.codCurrency ?? null,
-    },
-  };
-}
-
-function preflightSena(input: PreflightInput): PreflightResult {
-  if (!input.receiverName?.trim()) {
-    return stop('customer_name is required', input);
-  }
-  if (!input.receiverPhone?.trim()) {
-    return stop('customer_phone is required', input);
-  }
-  const addr = (input.receiverAddress ?? input.receiverNeighborhood ?? '').trim();
-  if (!addr) {
-    return stop('address is required', input);
-  }
-  const city = (input.receiverCity ?? input.receiverNeighborhood ?? '').trim();
-  if (!city) {
-    return stop('city is required', input);
-  }
-  const amount = Number(input.codAmount ?? 0);
-  if (amount > 0 && !input.codCurrency?.trim()) {
-    return stop('currency is required when cod_amount > 0', input);
-  }
-  return {
-    ok: true,
-    payload: {
-      provider: SENA_EXPRESS_CODE,
-      reference: input.reference ?? null,
-      customer_name: input.receiverName.trim(),
-      customer_phone: input.receiverPhone.trim(),
-      city,
-      address: addr,
-      cod_amount: amount,
-      currency: input.codCurrency ?? null,
     },
   };
 }

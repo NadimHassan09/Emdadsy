@@ -27,14 +27,6 @@ describe('carrierConstraintViolation', () => {
     ).toBeNull();
   });
 
-  // Owner 2026-12-12: Sena's merchant dashboard shows the account currency USD; SYP COD is refused.
-  it('allows Sena USD COD and blocks SYP COD (both pounds)', () => {
-    const base = { serviceName: 'شركة سينا - المركز الرئيسي', codAmount: 20, collectionMode: 'explicit' as const };
-    expect(carrierConstraintViolation({ ...base, codCurrency: 'USD' })).toBeNull();
-    expect(carrierConstraintViolation({ ...base, codCurrency: 'SYP' })).toMatch(/USD only/);
-    expect(carrierConstraintViolation({ ...base, codCurrency: 'SYP_NEW' })).toMatch(/USD only/);
-  });
-
   it('ignores couriers without documented limits', () => {
     expect(carrierConstraintViolation({ serviceName: 'TARABUT', weightKg: 500 })).toBeNull();
   });

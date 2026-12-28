@@ -172,7 +172,8 @@ test.describe('SEC-WH webhooks', () => {
     for (const code of ['sila', 'babel', 'sena', 'delivery_joud', 'fatih', ZERO_UUID]) {
       for (const h of [{}, { 'X-Signature': 'bad', 'X-Timestamp': '1' }]) {
         const r = await api.post(`shipping/webhooks/${code}`, { headers: h, data: { status: 'delivered', awb: 'QA-NONE' } });
-        expect([400, 401, 403, 404], `${code} → ${r.status()}`).toContain(r.status());
+        // D-169: Sena is retired, its address answers 410.
+        expect(code === 'sena' ? [410] : [400, 401, 403, 404], `${code} → ${r.status()}`).toContain(r.status());
       }
     }
   });

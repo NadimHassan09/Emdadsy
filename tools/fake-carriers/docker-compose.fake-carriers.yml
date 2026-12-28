@@ -8,7 +8,6 @@ services:
       - "host.docker.internal:host-gateway"
     environment:
       BABEL_BASE_URL: http://host.docker.internal:4010/babel/api/v1/webservice.php
-      SENA_EXPRESS_BASE_URL: http://host.docker.internal:4010/sena/api/v1/merchant
       SILA_SY_BASE_URL: http://host.docker.internal:4010/sila/functions/v1/public-api
       FATIH_CARGO_BASE_URL: http://host.docker.internal:4010/fatih/api/v2
       DELIVERY_JOUD_BASE_URL: http://host.docker.internal:4010/joud

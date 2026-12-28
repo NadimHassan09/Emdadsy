@@ -25,7 +25,7 @@ describe('the saved shipping details', () => {
     expect(save(order(null, { omsOrder: { currency: 'SYP_NEW' } }))).not.toHaveProperty('codCollectionCurrency');
   });
   it('a lira order given to a carrier that collects one currency is not turned into it', () => {
-    expect(save(order('SYP_NEW', { shippingProviderCode: 'SENA_EXPRESS' }))).not.toHaveProperty('codCollectionCurrency');
+    expect(save(order('SYP_NEW', { shippingProviderCode: 'FATIH_CARGO' }))).not.toHaveProperty('codCollectionCurrency');
   });
   it('a row from before with the code SYP is not converted either', () => {
     expect(save(order('SYP'))).not.toHaveProperty('codCollectionCurrency');

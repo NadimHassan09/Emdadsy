@@ -8,7 +8,6 @@ import { decideCarrierCostUpdate } from '../../../backend/src/modules/shipping/c
 import { MockCarrierAdapter } from '../../../backend/src/modules/shipping/providers/mock-carrier/mock-carrier.adapter';
 import { newApi } from '../../lib/api';
 import { verifySilaSignature } from '../../../backend/src/modules/shipping/providers/sila-sy/sila-webhook.util';
-import { verifySenaSignature } from '../../../backend/src/modules/shipping/providers/sena-express/sena-express.webhook.util';
 import { MOCK_CARRIER_CODE } from '../../../backend/src/modules/shipping/shipping.constants';
 import { note, blocked } from '../../lib/tags';
 
@@ -16,12 +15,10 @@ const SNAP = { usdToSypRate: 14500, source: 'test', timestamp: '2026-11-14T10:00
 
 test.describe('UT carrier layer (2.2)', () => {
   test('[UT-CAR-001] eligibility: weight limit and COD currency per carrier; Babel region exclusions @nonblocking @P1', () => {
-    note('C: carrier-constraints.ts (documented courier limits) + plan 2.2', 'Karam >10 kg ineligible with reason; Sena USD COD ineligible; Mersal SYP COD ineligible; Babel excludes Raqqa/Deir ez-Zor/Hasakah/Suwayda', ['Babel region exclusions are not implemented in carrier-constraints.ts (feature gap, soft assertion)']);
+    note('C: carrier-constraints.ts (documented courier limits) + plan 2.2', 'Karam >10 kg ineligible with reason; Mersal SYP COD ineligible; Babel excludes Raqqa/Deir ez-Zor/Hasakah/Suwayda', ['Babel region exclusions are not implemented in carrier-constraints.ts (feature gap, soft assertion)']);
     expect(carrierConstraintViolation({ serviceName: 'Karam Express', weightKg: 10.5 })).toMatch(/at most 10 kg/);
     expect(carrierConstraintViolation({ serviceName: 'Karam Express', weightKg: 10 })).toBeNull();
     expect(carrierConstraintViolation({ serviceName: 'كرم', weightKg: 3, maxPartWeightKg: 11 })).toMatch(/10 kg/);
-    expect(carrierConstraintViolation({ serviceName: 'Sena', codAmount: 5, codCurrency: 'USD', collectionMode: 'explicit' })).toMatch(/SYP only/);
-    expect(carrierConstraintViolation({ serviceName: 'Sena', codAmount: 5, codCurrency: 'SYP_NEW', collectionMode: 'explicit' })).toBeNull();
     expect(carrierConstraintViolation({ serviceName: 'Mersal', codAmount: 5, codCurrency: 'SYP', collectionMode: 'explicit' })).toMatch(/USD only/);
     expect(carrierConstraintViolation({ serviceName: 'Mersal', codAmount: 0, codCurrency: 'SYP', collectionMode: 'explicit' })).toBeNull();
     expect(carrierConstraintViolation({ serviceName: 'Unknown Courier', weightKg: 999 })).toBeNull();
@@ -105,29 +102,26 @@ test.describe('UT carrier layer (2.2)', () => {
 
 test.describe('UT shipping webhook (2.2)', () => {
   test('[UT-WH-001] webhook: unknown provider 404; bad/missing signature 401; HMAC compare constant-time; body limit configured @blocking @P0', async () => {
-    note('C: shipping-webhook.controller + sila/sena verify utils + main.ts limit', '404 unknown, 401 invalid/missing secret, valid HMAC accepted; replay window absent (observation)', ['controller uses parameter decorators so it is exercised over HTTP (staging API) instead of imported']);
+    note('C: shipping-webhook.controller + sila verify util + main.ts limit', '404 unknown, 401 invalid/missing secret, valid HMAC accepted; retired carrier 410 (D-169)', ['controller uses parameter decorators so it is exercised over HTTP (staging API) instead of imported']);
     const api = await newApi();
     let unknown;
     try { unknown = await api.post('shipping/webhooks/QA-NO-SUCH-PROVIDER', { data: { qa: true } }); } catch { blocked('staging API unreachable at QA_API_URL'); }
     expect(unknown!.status()).toBe(404);
     const bad = await api.post('shipping/webhooks/SILA_SY', { data: { event: 'qa.invalid' }, headers: { 'x-sila-signature': 'deadbeef' } });
     expect(bad.status()).toBe(401);
-    const none = await api.post('shipping/webhooks/SENA_EXPRESS', { data: { event: 'qa.invalid' } });
+    const none = await api.post('shipping/webhooks/FATIH_CARGO', { data: { event: 'qa.invalid' } });
     expect(none.status()).toBe(401);
+    const retired = await api.post('shipping/webhooks/SENA_EXPRESS', { data: { event: 'qa.invalid' } });
+    expect(retired.status()).toBe(410);
     const body = '{"event":"x"}';
     const sig = createHmac('sha256', 'k').update(body).digest('hex');
     expect(verifySilaSignature(body, sig, 'k')).toBe(true);
     expect(verifySilaSignature(body, sig.replace(/.$/, sig.endsWith('0') ? '1' : '0'), 'k')).toBe(false);
     expect(verifySilaSignature(body, '', 'k')).toBe(false);
     expect(verifySilaSignature(body, sig, undefined)).toBe(false);
-    expect(verifySenaSignature({ 'x-sena-signature': `sha256=${sig}` } as any, body, 'k')).toBe(true);
-    expect(verifySenaSignature({ 'x-sena-signature': 'sha256=00' } as any, body, 'k')).toBe(false);
     const fs = await import('node:fs');
     const path = await import('node:path');
     const main = fs.readFileSync(path.resolve(__dirname, '../../../backend/src/main.ts'), 'utf8');
     expect(main).toMatch(/HTTP_JSON_BODY_LIMIT/);
-    const oldSig = createHmac('sha256', 'k').update(`1.${body}`).digest('hex');
-    const replayOk = verifySenaSignature({ 'x-sena-signature': `sha256=${oldSig}`, 'x-sena-timestamp': '1' } as any, body, 'k');
-    test.info().annotations.push({ type: 'observation', description: `Sena signature with a 1970 timestamp verifies=${replayOk} (no replay window)` });
   });
 });

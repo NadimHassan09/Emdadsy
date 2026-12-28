@@ -19,8 +19,6 @@ import { DeliveryJoudHttpClient } from './providers/delivery-joud/delivery-joud.
 import { FatihCargoAdapter } from './providers/fatih-cargo/fatih-cargo.adapter';
 import { FatihCargoHttpClient } from './providers/fatih-cargo/fatih-cargo.http-client';
 import { MockCarrierAdapter } from './providers/mock-carrier/mock-carrier.adapter';
-import { SenaExpressAdapter } from './providers/sena-express/sena-express.adapter';
-import { SenaExpressHttpClient } from './providers/sena-express/sena-express.http-client';
 import { SilaSyAdapter } from './providers/sila-sy/sila-sy.adapter';
 import { SilaSyHttpClient } from './providers/sila-sy/sila-sy.http-client';
 import { ShippingController } from './shipping.controller';
@@ -58,8 +56,6 @@ import { ReleaseCatchUpService } from './release-catch-up.service';
     BabelExpressAdapter,
     BabelAddressAdapter,
     BabelGeoSyncService,
-    SenaExpressHttpClient,
-    SenaExpressAdapter,
     SilaSyHttpClient,
     SilaSyAdapter,
     DeliveryJoudHttpClient,
@@ -89,7 +85,6 @@ import { ReleaseCatchUpService } from './release-catch-up.service';
     BabelGeoSyncService,
     BabelExpressAdapter,
     BabelAddressAdapter,
-    SenaExpressAdapter,
     SilaSyAdapter,
     DeliveryJoudAdapter,
     FatihCargoAdapter,
