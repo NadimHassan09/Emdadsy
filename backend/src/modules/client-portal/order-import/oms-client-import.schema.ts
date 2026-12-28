@@ -1,10 +1,11 @@
 import { rowsToCsv } from '../../oms/oms-orders-csv.util';
+import { LIRA_PRICE_HEADING } from './oms-import-template.columns';
 import type { HeaderAliasMap } from './order-import.grouping';
 
 /**
  * Client Portal OMS import columns.
  * `product_name` is documentation-only (ignored by the importer).
- * Currency is fixed to USD — not accepted as a CSV column.
+ * The currency is in the template's stamp and its price heading (D-166), not in a column.
  */
 export const OMS_CLIENT_IMPORT_HEADERS = [
   'order_number',
@@ -40,7 +41,7 @@ export const OMS_CLIENT_IMPORT_ALIASES: HeaderAliasMap = {
   sku: ['product_sku', 'product sku'],
   product_name: ['product', 'item_name', 'product name'],
   quantity: ['qty', 'requested_quantity'],
-  unit_price: ['price', 'unit price', 'unit price (usd)'],
+  unit_price: ['price', 'unit price', 'unit price (usd)', LIRA_PRICE_HEADING],
   // M2-04: the ship date is three columns in the template.
   ship_day: ['ship day'],
   ship_month: ['ship month'],

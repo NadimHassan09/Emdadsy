@@ -34,6 +34,7 @@ function setup(lookupBoundary: jest.Mock) {
   const oms = {
     resolveImportCompanyId: () => 'co-1',
     assertBillingAllowed: async () => undefined,
+    newOrderCurrency: async () => 'USD',
     findProductsBySkus: async () => [{ id: 'p1', sku: 'SKU-1', uom: ProductUom.piece }],
     findExistingByExternalReference: async () => null,
     findPossibleDuplicateOrders: async () => [],

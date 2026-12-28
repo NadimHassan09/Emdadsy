@@ -86,6 +86,7 @@ describe('M2-08 optional street — Excel import', () => {
     const oms = {
       resolveImportCompanyId: jest.fn().mockReturnValue('co-1'),
       assertBillingAllowed: jest.fn().mockResolvedValue(undefined),
+      newOrderCurrency: jest.fn().mockResolvedValue('USD'),
       findProductsBySkus: jest
         .fn()
         .mockResolvedValue([{ id: 'prod-1', sku: 'SKU-1', uom: ProductUom.piece }]),

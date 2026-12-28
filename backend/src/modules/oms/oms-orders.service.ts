@@ -22,7 +22,8 @@ import {
   normalizeCancelReason,
 } from './oms-cancellation.rules';
 import { randomUUID } from 'node:crypto';
-import { storedCurrency } from '../../common/money/order-currency';
+import { currentOrderCurrency } from '../../common/money/money-settings';
+import { storedCurrency, type OrderCurrency } from '../../common/money/order-currency';
 import {
   assertMaySetDollarFee,
   assertSameCurrency,
@@ -748,6 +749,11 @@ export class OmsOrdersService {
       },
       select: { id: true, sku: true, companyId: true, status: true, uom: true },
     });
+  }
+
+  /** D-166: the currency an import file must be in now. */
+  newOrderCurrency(): Promise<OrderCurrency> {
+    return currentOrderCurrency(this.prisma);
   }
 
   /** M2-04: the trader's active products for the SKU drop-down of the import template. */

@@ -63,6 +63,10 @@ export const liraCodCases: LiraCase[] = [
       ]);
       assert.deepEqual([counts.amounts.available, counts.amounts.allValid, counts.available, counts.all], ['45.50', '45.50', 2, 2]);
       assert.doesNotMatch(JSON.stringify(counts), MIXED);
+      // A correction in one currency changes only that currency's total.
+      await set(w, lira.codId, 2500);
+      await set(w, dollar.codId, 40.25);
+      assert.deepEqual((await cod(w).statusCounts(w.admin, mine(w))).byCurrency.map((r) => r.amount), ['40.25', '2500']);
 
       const calls = () => countQueries(ctx, () => cod(w).statusCounts(w.admin, mine(w)));
       const listCalls = () => countQueries(ctx, () => cod(w).list(w.admin, mine(w)));

@@ -168,6 +168,7 @@ describe('M2-04 part 2: preview before import', () => {
     const oms = {
       resolveImportCompanyId: jest.fn().mockReturnValue('co-1'),
       assertBillingAllowed: jest.fn().mockResolvedValue(undefined),
+      newOrderCurrency: jest.fn().mockResolvedValue('USD'),
       findProductsBySkus: jest.fn().mockResolvedValue([
         { id: 'prod-1', sku: 'SKU-1', uom: ProductUom.piece },
         { id: 'prod-2', sku: 'SKU-2', uom: ProductUom.piece },
