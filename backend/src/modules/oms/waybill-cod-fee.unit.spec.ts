@@ -2,6 +2,8 @@
  * Owner 2026-12-16: the waybill shows the order COD only and prints a shipping fee only when the buyer
  * pays it; exports keep COD, EMDAD's shipping fee and the carrier fee in separate columns (no summed total).
  */
+import * as XLSX from 'xlsx';
+
 import { OmsWaybillService, waybillRecipientFeeText, waybillRecipientShippingFee } from './oms-waybill.service';
 import { ADMIN_OMS_EXPORT_COLUMNS, adminOrderedColumnIds } from './admin-order-export.columns';
 import { exportCarrierFee } from './oms-orders-csv.service';
@@ -10,6 +12,8 @@ import {
   orderedColumnIds,
 } from '../client-portal/order-export/client-order-export.columns';
 import type { OmsWaybillData } from './oms-order.types';
+
+const LIRA = 'ليرة سورية جديدة';
 
 describe('waybill shipping fee: only when the buyer pays', () => {
   const shipment = { shippingCost: '25000', currency: 'SYP_NEW', quotedAmount: '20000', quotedCurrency: 'SYP_NEW' };
@@ -26,7 +30,7 @@ describe('waybill shipping fee: only when the buyer pays', () => {
     expect(waybillRecipientShippingFee({ shippingPayer: 'receiver' }, shipment)).toEqual({
       show: true,
       amount: 25000,
-      currency: 'SYP_NEW',
+      currency: LIRA, // D-160: paper says the full name, never the database code
     });
   });
 
@@ -46,7 +50,7 @@ describe('waybill shipping fee: only when the buyer pays', () => {
     const fee = waybillRecipientShippingFee({ shippingPayer: 'receiver' }, null);
     expect(fee).toEqual({ show: true, amount: null, currency: null });
     expect(waybillRecipientFeeText(fee)).toBe('يدفعها المستلم');
-    expect(waybillRecipientFeeText({ amount: 25000, currency: 'SYP_NEW' })).toBe('25,000 SYP_NEW');
+    expect(waybillRecipientFeeText({ amount: 25000, currency: LIRA })).toBe(`25,000 ${LIRA}`);
   });
 });
 
@@ -97,10 +101,59 @@ describe('waybill HTML', () => {
   });
 
   it('buyer pays: the fee cell shows the carrier fee', async () => {
-    const html = await service.labelHtml(base({ show: true, amount: 25000, currency: 'SYP_NEW' }));
+    const html = await service.labelHtml(base({ show: true, amount: 25000, currency: LIRA }));
     expect(html).toContain('أجور الشحن على المستلم');
-    expect(codTable(html)).toContain('25,000 SYP_NEW');
+    expect(codTable(html)).toContain(`25,000 ${LIRA}`);
     expect(codTable(html)).not.toContain('48.5');
+  });
+});
+
+describe('D-168 the waybill of a lira order (A13)', () => {
+  const order = (over: object = {}) => ({
+    id: 'o1', companyId: 'c1', orderNumber: 'OMS-1', createdAt: new Date('2026-12-28'), status: 'READY_TO_SHIP', company: { id: 'c1', name: 'Co' }, lines: [],
+    recipientName: 'R', recipientPhone: '1', city: 'دمشق', paymentMethod: 'COD', codAmount: '3000', currency: 'SYP_NEW', shippingFee: '3.5', shippingPayer: 'sender',
+    outboundOrderId: 'b1', outboundOrder: { id: 'b1', carrierShipments: [] as object[] }, ...over,
+  });
+  const fee = (shippingCost: string, currency: string | null) =>
+    ({ shippingPayer: 'receiver', outboundOrder: { id: 'b1', carrierShipments: [{ id: 's1', status: 'created', externalAwb: 'A1', shippingCost, currency }] } });
+  const user = { role: 'super_admin', companyId: null } as never;
+  const made = async (over: object = {}) => {
+    const row = order(over);
+    const s = new OmsWaybillService({ omsOrder: { findUnique: async () => row, findFirst: async () => row, findMany: async () => [row] }, shippingOriginAddress: { findUnique: async () => null }, carrierShipment: { findFirst: async () => row.outboundOrder.carrierShipments[0] ?? null } } as never, {} as never);
+    const data = await s.getWaybillData('o1', user);
+    const sheet = XLSX.read((await s.exportWaybillsExcel(['o1'], user)).buffer).Sheets['البولايص'];
+    return { data, html: await s.labelHtml(data), row: XLSX.utils.sheet_to_json<Record<string, unknown>>(sheet)[0] };
+  };
+  /** The page without its embedded font. */
+  const words = (html: string) => html.slice(html.indexOf('</style>')).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
+
+  it('COD 3,000 and the full name, on the paper and in the list (two columns); the database code nowhere', async () => {
+    const { data, html, row } = await made();
+    expect(words(html)).toContain(`3,000 ${LIRA}`);
+    expect([row['مبلغ COD'], row['العملة']]).toEqual([3000, LIRA]);
+    expect(JSON.stringify([data, row]) + html).not.toContain('SYP_NEW');
+  });
+  it('prepaid: "prepaid" in Arabic, no COD and no currency beside it', async () => {
+    const { html, row } = await made({ paymentMethod: 'PREPAID', codAmount: null });
+    expect(words(html)).toContain('مدفوع مسبقاً');
+    expect(words(html)).not.toContain('التحصيل عند الاستلام');
+    expect(row['مبلغ COD']).toBe('—');
+  });
+  it.each(['USD', 'EUR', null])('the recipient pays and the carrier priced it in %s: said without an amount', async (currency) => {
+    const { html, row } = await made(fee('3.5', currency));
+    expect(words(html)).toContain('يدفعها المستلم');
+    expect(words(html)).not.toContain('3.5');
+    expect(row['أجور الشحن على المستلم']).toBe('يدفعها المستلم');
+  });
+  it.each(['SYP_NEW', 'SYP'])('the recipient pays 480 %s: 480 and the name', async (currency) => {
+    const { html, row } = await made(fee('480', currency));
+    expect(words(html)).toContain(`480 ${LIRA}`);
+    expect(row['أجور الشحن على المستلم']).toBe(`480 ${LIRA}`);
+  });
+  it('a dollar order: 45.5 USD and 3.5 USD as before', async () => {
+    const { html, row } = await made({ codAmount: '45.50', currency: 'USD', ...fee('3.5', 'USD') });
+    expect(words(html)).toMatch(/45\.5 USD.*3\.5 USD/);
+    expect([row['مبلغ COD'], row['العملة'], row['أجور الشحن على المستلم']]).toEqual([45.5, 'USD', '3.5 USD']);
   });
 });
 
