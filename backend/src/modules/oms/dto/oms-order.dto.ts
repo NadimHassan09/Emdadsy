@@ -22,7 +22,7 @@ import { optionalStreetTransform } from '../../../common/utils/optional-street';
 import { IsUuidLoose } from '../../../common/validators/is-uuid-loose';
 import { IsRecipientName, IsRecipientPhone } from '../../../common/validators/is-recipient-contact';
 import { ShippingConfigDto } from '../../shipping/dto/shipping-config.dto';
-import { IsTraderCurrency } from '../../../common/money/usd-only';
+import { IsOrderCurrencyCode } from '../../../common/money/request-currency';
 
 /** Treat empty string / null as omitted so optional UUID fields do not fail validation. */
 function emptyToUndefined({ value }: { value: unknown }): unknown {
@@ -123,8 +123,8 @@ export class CreateOmsOrderDto extends ShippingConfigDto {
   @Min(0)
   shippingFee?: number;
 
-  /** FIN-0004: USD only. */
-  @IsTraderCurrency()
+  /** D-162: the currency the prices were typed in. An edit never changes it. */
+  @IsOrderCurrencyCode()
   currency?: string;
 
   @IsOptional()
@@ -242,8 +242,8 @@ export class UpdateOmsOrderDto extends ShippingConfigDto {
   @Type(() => CreateOmsOrderLineDto)
   lines?: CreateOmsOrderLineDto[];
 
-  /** FIN-0004: USD only. */
-  @IsTraderCurrency()
+  /** D-162: the currency the prices were typed in. An edit never changes it. */
+  @IsOrderCurrencyCode()
   currency?: string;
 
   /** Legacy only: set null to unlink. Prefer approve flow to create outbound. */

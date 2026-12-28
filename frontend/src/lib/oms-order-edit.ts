@@ -8,9 +8,10 @@ import { createInternationalPhoneValue, type InternationalPhoneValue } from '@ds
 import type { OmsEditContext, OmsEditMoney, OmsOrderDetail, OmsPaymentMethod, UpdateOmsOrderInput } from '../api/oms';
 import { validateSyrianAddressHierarchy } from '../data/syria-address';
 import { DEFAULT_PHONE_COUNTRY, isValidRecipientName, phoneFromStoredValue } from '../../../shared/lib/recipient-contact';
+import { currencyMark, liraLineProblem, type FormCurrency } from '../../../shared/lib/order-form-currency';
 import { streetForUpdate } from '../../../shared/lib/order-street';
 import { isYmdOnOrAfterLocalToday, localCalendarDateYmd } from './order-planning-dates';
-import { tr } from './ui-text';
+import { isArabicUi, tr } from './ui-text';
 
 export interface OmsFormLine {
   key: string;
@@ -139,7 +140,7 @@ const PIN = ['deliveryLat', 'deliveryLng'] as const;
  * The first problem of the form, or null. With `before` (an edit) only what was changed is checked, so an
  * old order with, for example, a past ship date can still get a new phone number.
  */
-export function omsFormProblem(v: OmsOrderFormValues, before?: OmsOrderFormValues): string | null {
+export function omsFormProblem(v: OmsOrderFormValues, before?: OmsOrderFormValues, currency: FormCurrency = 'USD'): string | null {
   const changed = (f: keyof OmsOrderFormValues) => !before || v[f] !== before[f];
   if (!before && !v.companyId) return tr('Pick a client.', 'اختر عميلًا.');
   if (changed('recipientName')) {
@@ -167,6 +168,9 @@ export function omsFormProblem(v: OmsOrderFormValues, before?: OmsOrderFormValue
     if (v.paymentMethod === 'COD' && (shownCod(v).trim() === '' || bad(shownCod(v)))) {
       return tr('Enter a COD amount of 0 or more.', 'أدخل مبلغ تحصيل 0 أو أكثر.');
     }
+    if (currency === 'SYP' && v.paymentMethod === 'COD' && shownCod(v) !== before.codAmount && !Number.isInteger(Number(shownCod(v)))) {
+      return tr('Amounts in lira are whole numbers, without decimals.', 'المبالغ بالليرة أرقام صحيحة بدون كسور.');
+    }
     if (bad(v.shippingFee)) return tr('Enter a shipping fee of 0 or more.', 'أدخل رسوم شحن 0 أو أكثر.');
   }
   const lines = filled(v.lines);
@@ -183,6 +187,8 @@ export function omsFormProblem(v: OmsOrderFormValues, before?: OmsOrderFormValue
     if (l.unitPrice.trim() === '' ? v.paymentMethod !== 'PREPAID' && !hadNoPrice : !(Number(l.unitPrice) >= 0)) {
       return tr('Each product line needs a valid price.', 'يحتاج كل بند منتج إلى سعر صالح.');
     }
+    const whole = l.unitPrice.trim() === '' ? null : liraLineProblem(currency, Number(l.requestedQuantity), Number(l.unitPrice));
+    if (whole) return tr(whole.en, whole.ar);
   }
   return null;
 }
@@ -201,6 +207,7 @@ export function omsOrderEdit(
   before: OmsOrderFormValues,
   v: OmsOrderFormValues,
   productName: (productId: string) => string,
+  currency: FormCurrency = 'USD',
 ): { input: UpdateOmsOrderInput; changes: OmsEditChange[] } {
   const input: UpdateOmsOrderInput = {};
   const changes: OmsEditChange[] = [];
@@ -269,38 +276,46 @@ export function omsOrderEdit(
   }
   if (Number(v.shippingFee || 0) !== Number(before.shippingFee || 0)) {
     input.shippingFee = Number(v.shippingFee || 0);
-    say(tr('Shipping fee', 'رسوم الشحن'), before.shippingFee, String(input.shippingFee));
+    // On a lira order this is EMDAD's own price, in dollars; the field exists for super admins only.
+    say(currency === 'SYP' ? tr(LIRA_FEE_LABEL.en, LIRA_FEE_LABEL.ar) : tr('Shipping fee', 'رسوم الشحن'), before.shippingFee, String(input.shippingFee));
   }
   return { input, changes };
 }
 
-export const signedUsd = (n: number) => `${n > 0 ? '+' : ''}${n.toFixed(2)} USD`;
+export const LIRA_FEE_LABEL = { en: 'Shipping price in dollars', ar: 'سعر الشحن بالدولار' } as const;
+
+export const signedMoney = (n: number, currency: FormCurrency = 'USD') =>
+  `${n > 0 ? '+' : ''}${currency === 'SYP' ? n.toLocaleString('en-US', { maximumFractionDigits: 0 }) : n.toFixed(2)} ${currencyMark(currency, isArabicUi())}`;
 
 /** "-1.50 USD goes to the client's next settlement." after a saved change, or null when nothing goes there. */
-export function nextSettlementNote(money: OmsEditMoney | null | undefined, isArabic: boolean): string | null {
+export function nextSettlementNote(money: OmsEditMoney | null | undefined, isArabic: boolean, currency: FormCurrency = 'USD'): string | null {
   const amount = Number(money?.nextSettlementAmount ?? 0);
   if (!amount) return null;
   return isArabic
-    ? `سيُضاف \u2066${signedUsd(amount)}\u2069 إلى التسوية القادمة للعميل.` // isolated: the sign stays before the number
-    : `${signedUsd(amount)} goes to the client's next settlement.`;
+    ? `سيُضاف \u2066${signedMoney(amount, currency)}\u2069 إلى التسوية القادمة للعميل.` // isolated: the sign stays before the number
+    : `${signedMoney(amount, currency)} goes to the client's next settlement.`;
 }
 
 /**
  * The order is already settled: what this edit adds to the client's next settlement, client view
- * (+ = EMDAD owes the client). Null when the order is not settled or its money does not change.
+ * (+ = EMDAD owes the client). Null when the order is not settled or its money does not change. A changed dollar
+ * price of a lira order becomes lira only at that settlement, so its amount is not known here.
  */
 export function nextSettlementDifference(
   before: OmsOrderFormValues,
   v: OmsOrderFormValues,
   ctx: Pick<OmsEditContext, 'money'>,
-): number | null {
+  currency: FormCurrency = 'USD',
+): number | 'at_settlement' | null {
   if (ctx.money.state !== 'settled') return null;
   const cod = (x: OmsOrderFormValues, amount: string) => (x.paymentMethod === 'COD' ? Number(amount || 0) : 0);
   const oldCod = cod(before, before.codAmount);
   const newCod = cod(v, shownCod(v));
   const pct = Number(ctx.money.codFeePercent ?? 0);
-  const codFee = (x: number) => money((x * pct) / 100);
+  const lira = currency === 'SYP';
+  const codFee = (x: number) => (lira ? Math.round((x * pct) / 100) : money((x * pct) / 100));
   const fee = Number(v.shippingFee || 0) - Number(before.shippingFee || 0);
+  if (lira && fee !== 0) return 'at_settlement';
   const diff = money(newCod - oldCod - (codFee(newCod) - codFee(oldCod)) - fee);
   return diff === 0 ? null : diff;
 }

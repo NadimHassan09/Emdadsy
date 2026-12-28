@@ -3,6 +3,7 @@ import { BadRequestException, Injectable, NotFoundException } from '@nestjs/comm
 import { Prisma } from '@prisma/client';
 
 import { effectiveCarrierCost, orderCarrierCostTotals } from '../../common/finance/carrier-cost';
+import { storedCurrency } from '../../common/money/order-currency';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { flagMissingValue, resolveOpenMissingValue } from '../finance/missing-values/missing-values.service';
 import {
@@ -315,8 +316,8 @@ export class ShippingFeeService {
     const weightKg = this.billableWeightKg(order);
     if (weightKg == null) return skipped('missing_weight');
 
-    const orderCurrency = (order.currency || 'USD').toUpperCase();
-    if (orderCurrency !== (settings?.currency ?? 'USD').toUpperCase()) return skipped('currency_mismatch');
+    // D-160: the price list is in dollars, and so is the fee of a lira order. Only an old row in "SYP" has no answer.
+    if (storedCurrency(order.currency) === null) return skipped('currency_mismatch');
 
     const quote = policyOrBadRequest(() =>
       quoteClientShippingRate({

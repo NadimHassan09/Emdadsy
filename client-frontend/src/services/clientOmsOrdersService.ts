@@ -51,7 +51,8 @@ export interface CreateClientOmsOrderInput {
   notes?: string;
   storeChannel?: string;
   paymentMethod?: ClientOmsPaymentMethod;
-  currency?: string;
+  /** The currency the prices were typed in; the server refuses another one than the switch's. */
+  currency: 'USD' | 'SYP';
   lines: CreateClientOmsOrderLineInput[];
 }
 

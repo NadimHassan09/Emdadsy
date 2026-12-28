@@ -432,6 +432,9 @@ export interface OmsOrderListItem {
   total?: string | null;
   currency?: string | null;
   shippingFee?: string | number | null;
+  /** D-160, lira orders: the shipping fee in lira, and whether it is an estimate, final, or not known yet. */
+  shippingFeeLira?: string | null;
+  shippingFeeState?: 'estimate' | 'final' | 'at_settlement' | null;
   /** Owner 2026-12-12: the COD amount of the order (list column). */
   codAmount?: string | null;
   /** Owner 2026-12-12: what EMDAD pays the carrier, in USD (admin only; null when unknown). */
