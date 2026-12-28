@@ -7,6 +7,8 @@ import { Modal } from '../Modal';
 
 /** D-143: the amounts each line type has (the server checks the same list). */
 export function LINE_AMOUNT_FIELDS(line: Pick<SettlementLine, 'lineType' | 'codRecordId'>): LineAmountField[] {
+  // D-170: a correction line that pays a COD has only that COD and its fee.
+  if (line.lineType === 'correction' && line.codRecordId) return ['codAmount', 'codFee'];
   switch (line.lineType) {
     case 'oms_order':
       return line.codRecordId

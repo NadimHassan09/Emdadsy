@@ -104,6 +104,16 @@ describe('(D-151) OMS order edit', () => {
     expect(nextSettlementDifference(v, next, money('draft'))).toBeNull();
     expect(nextSettlementDifference(v, { ...v, notes: 'x' }, money('settled'))).toBeNull();
   });
+
+  it('(D-170) fees settled, COD not paid yet: only a changed fee goes to the next settlement', () => {
+    const v = order();
+    const money = (codState: string) => ({ money: { state: 'settled', codState, settlementNumber: 'S-1', codFeePercent: '10' } }) as never;
+    const next = { ...v, codFollows: false, codAmount: '20' };
+    expect(nextSettlementDifference(v, next, money('none'))).toBeNull();
+    expect(nextSettlementDifference(v, next, money('issued'))).toBeNull();
+    expect(nextSettlementDifference(v, { ...next, shippingFee: '5' }, money('none'))).toBe(-2);
+    expect(nextSettlementDifference(v, next, money('settled'))).toBe(-8.1);
+  });
 });
 
 describe('(D-159) a prepaid order has no amount', () => {

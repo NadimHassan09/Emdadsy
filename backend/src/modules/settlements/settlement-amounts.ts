@@ -18,6 +18,7 @@ import { BadRequestException } from '@nestjs/common';
 import { Prisma, SettlementLineType } from '@prisma/client';
 
 import { MoneyInput, roundMoney, toDecimal } from '../../common/money/money';
+import { isLateCodLine } from './late-cod';
 import { lineAmounts } from './settlement-rules';
 
 export const AMOUNT_FIELDS = ['codAmount', 'codFee', 'fulfillmentFee', 'shippingFee', 'carrierCost', 'subscriptionFee', 'adjustment'] as const;
@@ -49,6 +50,7 @@ const FIELDS_BY_TYPE: Record<SettlementLineType, AmountField[]> = {
 
 /** The amounts an admin may edit on a line of this type (COD only when the line settles a COD). */
 export function editableAmountFields(line: { lineType: SettlementLineType; codRecordId: string | null }): AmountField[] {
+  if (isLateCodLine(line)) return ['codAmount', 'codFee'];
   const fields = FIELDS_BY_TYPE[line.lineType] ?? [];
   return line.lineType === 'oms_order' && !line.codRecordId ? fields.filter((f) => f !== 'codAmount') : [...fields];
 }

@@ -33,6 +33,7 @@
     "test:integration:p008": "ts-node --transpile-only src/integration-tests/p008-inbound-edit-lines.integration.ts",
     "test:integration:p009": "ts-node --transpile-only src/integration-tests/p009-resume-delivery.integration.ts",
     "test:integration:d159": "ts-node --transpile-only src/integration-tests/d159-prepaid-no-cod.integration.ts",
+    "test:integration:d170": "ts-node --transpile-only src/integration-tests/d170-cod-after-paid-return.integration.ts",
     "test:integration:lira-a": "ts-node --transpile-only src/integration-tests/lira/lira-a.integration.ts",
     "test:integration:lira-b": "ts-node --transpile-only src/integration-tests/lira/lira-b.integration.ts",
     "test:integration:client-no-carrier": "ts-node --transpile-only src/integration-tests/client-no-carrier.integration.ts",

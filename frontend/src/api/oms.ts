@@ -805,6 +805,8 @@ export interface OmsEditContext {
   stockStage: 'lines_only' | 'before_picking' | 'reserved' | 'sent';
   money: {
     state: 'none' | 'draft' | 'issued' | 'settled';
+    /** D-170: where the COD is, when the order's fees were settled as a returned order; else the same as `state`. */
+    codState?: 'none' | 'draft' | 'issued' | 'settled';
     settlementNumber: string | null;
     codFeePercent: string | null;
   };

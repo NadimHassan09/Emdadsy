@@ -12,6 +12,7 @@ import type {
   EligibleItemRef,
   EligibleSourceType,
 } from '../../settlements/eligibility-source';
+import { withLateCod } from '../../settlements/late-cod';
 import { SHIPMENT_COST_SELECT } from '../../shipping/carrier-cost.store';
 import { feeRuleMissingText, inPeriod, type EligibleKind } from './eligibility-rules';
 import { EligibilityService, type EligibleItem } from './eligibility.service';
@@ -41,7 +42,8 @@ const DESCRIPTION: Record<EligibleKind, string> = { inbound: 'Inbound', outbound
  *   the order, the COD fee = current Available COD x the COD % fixed in the snapshot (half-up, 2
  *   decimals, D-030 (3)); the carrier cost (internal) is the USD cost of the active carrier shipment.
  * - An item without a fixed fee has no `fulfillmentFee` and `ruleSnapshot.flags` names why; nothing is
- *   guessed. An item without a known moment uses the moment it left the warehouse or its fee was
+ *   guessed. D-170: an order that was paid as a returned order and delivered later is its COD and COD fee
+ *   only (`lateCod`), until a line carries that COD. An item without a known moment uses the moment it left the warehouse or its fee was
  *   fixed, and is flagged `date_missing`.
  */
 @Injectable()
@@ -55,11 +57,16 @@ export class Milestone9EligibilitySource implements EligibilitySource {
     const all = await this.all(companyId, period ?? {}, db);
     if (!all.length) return all;
     const onLines = await db.settlementLine.findMany({
-      where: { companyId, removedAt: null, sourceId: { in: all.map((i) => i.sourceId) } },
-      select: { sourceType: true, sourceId: true },
+      where: {
+        companyId,
+        removedAt: null,
+        OR: [{ sourceId: { in: all.map((i) => i.sourceId) } }, { codRecordId: { in: all.flatMap((i) => i.codRecordId ?? []) } }],
+      },
+      select: { sourceType: true, sourceId: true, codRecordId: true },
     });
     const taken = new Set(onLines.map((l) => `${l.sourceType}:${l.sourceId}`));
-    return all.filter((i) => !taken.has(`${i.sourceType}:${i.sourceId}`));
+    const codsOnLines = new Set(onLines.map((l) => l.codRecordId));
+    return all.filter((i) => (i.lateCod ? !codsOnLines.has(i.codRecordId!) : !taken.has(`${i.sourceType}:${i.sourceId}`)));
   }
 
   /** D-111: orders left out because the plan had no rule for their type, not on a line yet. */
@@ -98,7 +105,7 @@ export class Milestone9EligibilitySource implements EligibilitySource {
   private async all(companyId: string, period: SettlementPeriod, db: Db): Promise<SettlementItem[]> {
     const items = await this.eligibility.listEligibleItems(companyId, period.from ?? null, period.to ?? null, db);
     const carrierCosts = await this.carrierCosts(db, items);
-    const out = items.map((i) => this.toSettlementItem(i, carrierCosts.get(i.sourceId) ?? null));
+    const out = await withLateCod(db, companyId, items.map((i) => this.toSettlementItem(i, carrierCosts.get(i.sourceId) ?? null)));
 
     for (const c of await subscriptionItems(db as Prisma.TransactionClient, companyId)) {
       if (!inPeriod(c.startsAt, period.from ?? null, period.to ?? null)) continue;

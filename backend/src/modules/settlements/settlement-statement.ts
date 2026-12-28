@@ -10,6 +10,7 @@
 import { Prisma } from '@prisma/client';
 
 import { roundMoney, sumMoney } from '../../common/money/money';
+import { isLateCodLine } from './late-cod';
 import type { LineDetails } from './settlement-line-details';
 import { presentNet, whoOwes } from './settlement-rules';
 
@@ -22,6 +23,7 @@ export type StatementLineInput = {
   lineType: string;
   sourceType: string | null;
   sourceId: string | null;
+  codRecordId?: string | null;
   description: string;
   occurredAt: Date | null;
   codAmount: D;
@@ -64,10 +66,15 @@ export function tableOf(lineType: string): TableKey {
   return 'other';
 }
 
+/** D-170: the COD of a later delivery stands with the online orders, not under "other". */
+const tableOfLine = (l: StatementLineInput): TableKey => (isLateCodLine(l) ? 'oms' : tableOf(l.lineType));
+
 const m = (d: D) => d.toFixed(2);
 
 export function lineFlags(l: StatementLineInput): LineFlag[] {
   const flags: LineFlag[] = [];
+  // D-170: its other fees and its carrier cost are on the settlement that paid the returned order.
+  if (isLateCodLine(l)) return l.sourceChangedAt ? ['source_changed'] : [];
   const t = tableOf(l.lineType);
   // K section 3: a 0 fee is highlighted so the admin changes it by hand.
   if ((t === 'oms' || t === 'inbound' || t === 'outbound') && l.fulfillmentFee.isZero()) flags.push('zero_fee');
@@ -83,7 +90,7 @@ export function statementLine(l: StatementLineInput, audience: Audience, details
   const base = {
     id: l.id,
     lineType: l.lineType,
-    table: tableOf(l.lineType),
+    table: tableOfLine(l),
     sourceType: l.sourceType,
     sourceId: l.sourceId,
     description: l.description,
@@ -121,7 +128,7 @@ export type StatementLine = ReturnType<typeof statementLine>;
 export function buildStatement(
   lines: StatementLineInput[],
   audience: Audience,
-  /** Recipient, products and order status per source id (loadLineDetails); display only. */
+  /** Recipient, products and order status per source id, or per COD of a later delivery (loadLineDetails); display only. */
   details?: Map<string, LineDetails>,
 ) {
   const active = lines.filter((l) => !l.removedAt);
@@ -139,11 +146,11 @@ export function buildStatement(
   const net = sum((l) => l.net);
 
   const tables = (Object.keys(TABLE_COLUMNS) as TableKey[]).map((key) => {
-    const rows = active.filter((l) => tableOf(l.lineType) === key);
+    const rows = active.filter((l) => tableOfLine(l) === key);
     return {
       key,
       columns: audience === 'admin' && (key === 'oms' || key === 'outbound') ? [...TABLE_COLUMNS[key], 'carrierCost', 'margin'] : TABLE_COLUMNS[key],
-      rows: rows.map((l) => statementLine(l, audience, l.sourceId ? details?.get(l.sourceId) : null)),
+      rows: rows.map((l) => statementLine(l, audience, details?.get(l.sourceId ?? l.codRecordId ?? ''))),
       net: m(presentNet(sum((l) => l.net, rows), audience)),
     };
   });
@@ -151,7 +158,7 @@ export function buildStatement(
   // Each view computes the net its own way; all must agree (I-06).
   const views = {
     summary: codCollected.minus(charges).plus(adjustments),
-    overview: sumMoney(tables.map((t) => sum((l) => l.net, active.filter((l) => tableOf(l.lineType) === t.key)))),
+    overview: sumMoney(tables.map((t) => sum((l) => l.net, active.filter((l) => tableOfLine(l) === t.key)))),
     lines: net,
   };
   const reconciles = views.summary.equals(views.overview) && views.overview.equals(views.lines);

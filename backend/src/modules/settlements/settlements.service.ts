@@ -38,6 +38,7 @@ import { AmountEditInput, itemAmountsWithOverrides, lineAfterAmountEdit, planAmo
 import { buildClientCopy } from './settlement-client-copy';
 import { buildStatement } from './settlement-statement';
 import { loadLineDetails } from './settlement-line-details';
+import { isLateCodLine, lateCodReason } from './late-cod';
 import { syncOrderEditCorrections } from './order-edit-money';
 import { buildDashboard, notifyClient } from './settlement-dashboard';
 import type { TabularExportFormat } from '../../common/utils/tabular-export.util';
@@ -290,7 +291,7 @@ export class SettlementsService {
     const s = await this.prisma.settlement.findUnique({ where: { id } });
     if (!s) throw new NotFoundException('Settlement not found.');
     this.companyAccess.validateResourceOwnership(user, s);
-    return this.source.list(s.companyId, eligibilityPeriod(s));
+    return this.source.list(s.companyId, eligibilityPeriod(s), this.prisma);
   }
 
   /** D-111: orders left out of this settlement's eligible items, with the reason. */
@@ -300,7 +301,7 @@ export class SettlementsService {
     const s = await this.prisma.settlement.findUnique({ where: { id } });
     if (!s) throw new NotFoundException('Settlement not found.');
     this.companyAccess.validateResourceOwnership(user, s);
-    return this.source.listLeftOut ? this.source.listLeftOut(s.companyId, eligibilityPeriod(s)) : [];
+    return this.source.listLeftOut ? this.source.listLeftOut(s.companyId, eligibilityPeriod(s), this.prisma) : [];
   }
 
   // ------------------------------------------------------------------ writes
@@ -336,11 +337,11 @@ export class SettlementsService {
       });
       await this.event(tx, s, user, SETTLEMENT_ACTIONS.CREATED, null, { periodFrom, periodTo, build: !!dto.build });
       await this.audit(tx, user, FINANCE_AUDIT_ACTIONS.SETTLEMENT_CREATED, s, null, null, { status: s.status, number: s.number });
-      let built: { added: number; skippedWithoutPrice: number; skippedNoRule: number } | undefined;
+      let built: { added: number; skippedWithoutPrice: number; skippedNoRule: number; skippedCorrected: number } | undefined;
       if (dto.build) {
         // FIN-0094 (D-107, D-108): every eligible unsettled item of the client in the period, at its fixed
         // price; an item whose fee is not fixed yet is left out (listed, never guessed).
-        const pick = builderPick(await this.source.list(s.companyId, eligibilityPeriod(s)));
+        const pick = builderPick(await this.source.list(s.companyId, eligibilityPeriod(s), tx));
         const added: string[] = [];
         for (const item of pick.take) added.push((await this.insertSourcedLine(tx, s, item, user)).id);
         if (added.length) {
@@ -348,12 +349,18 @@ export class SettlementsService {
             lineIds: added,
             builder: true,
             skippedWithoutPrice: pick.skipped.map((i) => ({ sourceType: i.sourceType, sourceId: i.sourceId })),
+            ...(pick.corrected.length ? { skippedCorrected: pick.corrected.map((i) => ({ sourceType: i.sourceType, sourceId: i.sourceId })) } : {}),
           });
           await this.recomputeTotals(tx, s.id);
         }
         // D-111: orders whose fee was fixed without a plan rule are never eligible; say how many.
-        const noRule = this.source.listLeftOut ? await this.source.listLeftOut(dto.companyId, eligibilityPeriod(s)) : [];
-        built = { added: added.length, skippedWithoutPrice: pick.skipped.length, skippedNoRule: noRule.length };
+        const noRule = this.source.listLeftOut ? await this.source.listLeftOut(dto.companyId, eligibilityPeriod(s), tx) : [];
+        built = {
+          added: added.length,
+          skippedWithoutPrice: pick.skipped.length,
+          skippedNoRule: noRule.length,
+          skippedCorrected: pick.corrected.length,
+        };
       }
       // D-151: differences of orders edited after they were settled go on the client's next settlement.
       await syncOrderEditCorrections(tx, user, s);
@@ -370,7 +377,7 @@ export class SettlementsService {
     return this.mutate(user, id, async (tx, s) => {
       const why = this.reasonFor(s.status, reason);
       const added: string[] = [];
-      const now = await this.resolveAll(s.companyId, refs);
+      const now = await this.resolveAll(s.companyId, refs, tx);
       for (const ref of refs) {
         const item = now.get(refKey(ref)) ?? null;
         if (!item || item.companyId !== s.companyId) {
@@ -597,7 +604,9 @@ export class SettlementsService {
       if (s.status !== 'draft') throw new InvalidStateException('Only a Draft settlement can be issued.');
       const flagged = await this.reviewSources(tx, s, user);
       if (flagged > 0) {
-        throw new InvalidStateException(`${flagged} line(s) need review before issuing (their source changed).`);
+        throw new InvalidStateException(
+          `${flagged} line(s) need review before issuing (their source changed). Press "Check sources". / ${flagged} سطر يحتاج إلى مراجعة قبل الإصدار (تغيّر المصدر). اضغط "فحص المصادر".`,
+        );
       }
       const lines = await tx.settlementLine.count({ where: { settlementId: s.id, removedAt: null } });
       if (lines === 0) throw new InvalidStateException('Add at least one line before issuing.');
@@ -622,7 +631,9 @@ export class SettlementsService {
       if (s.status !== 'issued') throw new InvalidStateException('Only an Issued settlement can be settled.');
       const flagged = await this.reviewSources(tx, s, user);
       if (flagged > 0) {
-        throw new InvalidStateException(`${flagged} line(s) need review before settling (their source changed).`);
+        throw new InvalidStateException(
+          `${flagged} line(s) need review before settling (their source changed). Press "Check sources". / ${flagged} سطر يحتاج إلى مراجعة قبل الدفع (تغيّر المصدر). اضغط "فحص المصادر".`,
+        );
       }
       const totals = await this.recomputeTotals(tx, s.id);
       const now = new Date();
@@ -735,13 +746,16 @@ export class SettlementsService {
     return v;
   }
 
-  private async activeLine(tx: Tx, settlementId: string, lineId: string): Promise<SettlementLine> {
-    const line = await tx.settlementLine.findFirst({ where: { id: lineId, settlementId, removedAt: null } });
+  private async activeLine(tx: Tx, settlementId: string, lineId: string): Promise<LineWithCod> {
+    const line = await tx.settlementLine.findFirst({ where: { id: lineId, settlementId, removedAt: null }, include: WITH_COD_ORDER });
     if (!line) throw new NotFoundException('Line not found on this settlement.');
     return line;
   }
 
-  /** FIN-0104 + D-143: the source's amounts, with an edited shipping fee and the overrides kept. */
+  /**
+   * FIN-0104 + D-143: the source's amounts, with an edited shipping fee and the overrides kept. D-170: a line
+   * that takes the COD of its order also takes the COD record, so the payment settles it.
+   */
   private amountsFor(item: EligibleItem, keep?: Pick<SettlementLine, 'shippingFee' | 'shippingFeeEdited' | 'amountOverrides'>) {
     const v = itemAmountsWithOverrides(item, keep);
     const a = lineAmounts(v);
@@ -756,6 +770,7 @@ export class SettlementsService {
         carrierCost: v.carrierCost == null ? null : roundMoney(v.carrierCost),
         ruleSnapshot: item.ruleSnapshot as Prisma.InputJsonValue,
         description: item.description,
+        ...(item.codRecordId ? { codRecordId: item.codRecordId } : {}),
       },
       money: {
         codAmount: a.codAmount.toFixed(2),
@@ -844,10 +859,9 @@ export class SettlementsService {
       data: {
         settlementId: s.id,
         companyId: s.companyId,
-        lineType: item.lineType,
-        sourceType: item.sourceType,
-        sourceId: item.sourceId,
-        codRecordId: item.codRecordId ?? null,
+        ...(item.lateCod
+          ? { lineType: 'correction' as const, correctsLineId: item.lateCod.paidLineId, reason: lateCodReason(item.lateCod.settlementNumber) }
+          : { lineType: item.lineType, sourceType: item.sourceType, sourceId: item.sourceId }),
         occurredAt: item.occurredAt,
         createdBy: user.id,
         ...a.data,
@@ -859,7 +873,7 @@ export class SettlementsService {
   private async currentItem(
     tx: Tx,
     companyId: string,
-    line: SettlementLine,
+    line: LineWithCod,
     resolved?: Map<string, EligibleItem | null>,
   ): Promise<{ ok: true; item: EligibleItem } | { ok: false; problem: string }> {
     if (line.codRecordId) {
@@ -871,9 +885,9 @@ export class SettlementsService {
         return { ok: false, problem: `The COD is now ${cod?.status ?? 'missing'}` };
       }
     }
-    const ref = line.sourceType && line.sourceId ? { sourceType: line.sourceType as EligibleItemRef['sourceType'], sourceId: line.sourceId } : null;
-    const item = !ref ? null : resolved ? resolved.get(refKey(ref)) ?? null : await this.source.resolve(companyId, ref);
-    if (!item) return { ok: false, problem: 'The item is no longer eligible' };
+    const ref = itemRefOf(line);
+    const item = !ref ? null : resolved ? resolved.get(refKey(ref)) ?? null : await this.source.resolve(companyId, ref, tx);
+    if (!item || isLateCodLine(line) !== !!item.lateCod) return { ok: false, problem: 'The item is no longer eligible' };
     return { ok: true, item };
   }
 
@@ -883,14 +897,18 @@ export class SettlementsService {
    */
   private async reviewSources(tx: Tx, s: LockedSettlement, user: AuthPrincipal): Promise<number> {
     const lines = await tx.settlementLine.findMany({
-      where: { settlementId: s.id, removedAt: null, lineType: { in: SOURCED_LINE_TYPES } },
+      where: {
+        settlementId: s.id,
+        removedAt: null,
+        OR: [{ lineType: { in: SOURCED_LINE_TYPES } }, { lineType: 'correction', codRecordId: { not: null } }],
+      },
+      include: WITH_COD_ORDER,
     });
     let flagged = 0;
     const resolved = await this.resolveAll(
       s.companyId,
-      lines
-        .filter((l) => l.sourceType && l.sourceId)
-        .map((l) => ({ sourceType: l.sourceType as EligibleItemRef['sourceType'], sourceId: l.sourceId as string })),
+      lines.flatMap((l) => itemRefOf(l) ?? []),
+      tx,
     );
     for (const line of lines) {
       const now = await this.currentItem(tx, s.companyId, line, resolved);
@@ -904,7 +922,11 @@ export class SettlementsService {
       const next = this.amountsFor(now.item, line);
       const changed = JSON.stringify(next.money) !== JSON.stringify(lineMoney(line));
       if (!changed) {
-        if (line.sourceChangedAt) await tx.settlementLine.update({ where: { id: line.id }, data: { sourceChangedAt: null, sourceChange: null } });
+        // D-170: a line that took the COD amount before D-170 did not take the COD itself.
+        const link = !line.codRecordId && now.item.codRecordId ? { codRecordId: now.item.codRecordId } : null;
+        if (line.sourceChangedAt || link) {
+          await tx.settlementLine.update({ where: { id: line.id }, data: { sourceChangedAt: null, sourceChange: null, ...link } });
+        }
         continue;
       }
       if (s.status === 'draft') {
@@ -926,11 +948,11 @@ export class SettlementsService {
   }
 
   /** D-107: one eligibility read for many items when the source supports it, else one per item. */
-  private async resolveAll(companyId: string, refs: EligibleItemRef[]): Promise<Map<string, EligibleItem | null>> {
+  private async resolveAll(companyId: string, refs: EligibleItemRef[], tx: Tx): Promise<Map<string, EligibleItem | null>> {
     if (!refs.length) return new Map();
-    if (this.source.resolveMany) return this.source.resolveMany(companyId, refs);
+    if (this.source.resolveMany) return this.source.resolveMany(companyId, refs, tx);
     const out = new Map<string, EligibleItem | null>();
-    for (const r of refs) out.set(refKey(r), await this.source.resolve(companyId, r));
+    for (const r of refs) out.set(refKey(r), await this.source.resolve(companyId, r, tx));
     return out;
   }
 
@@ -977,6 +999,15 @@ export class SettlementsService {
 }
 
 type LockedSettlement = { id: string; companyId: string; number: string; status: SettlementStatus };
+
+const WITH_COD_ORDER = { codRecord: { select: { omsOrderId: true } } } satisfies Prisma.SettlementLineInclude;
+type LineWithCod = SettlementLine & { codRecord: { omsOrderId: string } | null };
+
+/** The eligible item a line follows; the COD of a later delivery (D-170) follows its order. */
+function itemRefOf(line: LineWithCod): EligibleItemRef | null {
+  if (isLateCodLine(line)) return line.codRecord ? { sourceType: 'oms_order', sourceId: line.codRecord.omsOrderId } : null;
+  return line.sourceType && line.sourceId ? { sourceType: line.sourceType as EligibleItemRef['sourceType'], sourceId: line.sourceId } : null;
+}
 
 function lineMoney(l: Pick<SettlementLine, 'codAmount' | 'fulfillmentFee' | 'shippingFee' | 'codFee' | 'subscriptionFee' | 'net'>) {
   return {

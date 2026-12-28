@@ -6,6 +6,8 @@
  *   - on an Issued settlement (not paid yet): the same, and that settlement's line and totals follow;
  *   - on a Settled settlement: the COD record and the settlement never change. The difference is stored and
  *     added to the client's next settlement (`syncOrderEditCorrections`).
+ * D-170: an order paid as a returned order has its fees on that Settled settlement and its COD elsewhere: not
+ * paid yet, or on the later line that carries it. Each part then follows its own place.
  * The order row itself is written by the caller.
  */
 import { CodRecordStatus, Prisma, SettlementLine } from '@prisma/client';
@@ -13,6 +15,7 @@ import { CodRecordStatus, Prisma, SettlementLine } from '@prisma/client';
 import { AuthPrincipal } from '../../common/auth/current-user.types';
 import { FINANCE_AUDIT_ACTIONS, recordFinanceAudit } from '../../common/finance/finance-audit';
 import { MoneyInput, roundMoney } from '../../common/money/money';
+import { paidWithoutCod } from './late-cod';
 import { AmountEditPlan, codFeePercentOf, lineAfterAmountEdit, readAmountOverrides } from './settlement-amounts';
 import { lineAmounts, settlementTotals } from './settlement-rules';
 import {
@@ -40,15 +43,39 @@ async function activeLineOf(tx: Tx, sourceType: EditMoneySource, sourceId: strin
   })) as ActiveLine | null;
 }
 
+/** Where the order's COD is: on the order's own line, or apart from its fees (D-170). */
+async function codPlaceOf(
+  tx: Tx,
+  sourceId: string,
+  line: ActiveLine | null,
+  codStatus: CodRecordStatus | undefined,
+): Promise<{ line: ActiveLine | null; state: EditMoneyState }> {
+  const codPaid = codStatus === CodRecordStatus.settled || codStatus === CodRecordStatus.paid_out;
+  const place = (l: ActiveLine | null) => ({ line: l, state: l ? (l.settlement.status as EditMoneyState) : codPaid ? ('settled' as const) : ('none' as const) });
+  if (line?.settlement.status !== 'settled' || !paidWithoutCod(line)) return place(line);
+  const own = (await tx.settlementLine.findFirst({
+    where: { lineType: 'correction', codRecord: { omsOrderId: sourceId }, removedAt: null },
+    include: { settlement: { select: { id: true, number: true, status: true } } },
+  })) as ActiveLine | null;
+  if (own) return place(own);
+  // Before D-170 an edit of such an order already sent a COD to the next settlement: it stays there.
+  const edited = await tx.orderEditCorrection.aggregate({ where: { sourceId, kind: 'cod' }, _sum: { difference: true } });
+  return edited._sum.difference?.gt(0) ? place(line) : place(null);
+}
+
 /**
- * Locks the settlement the order is on before the order row, in the same order as settling does
+ * Locks the settlements the order is on before the order row, in the same order as settling does
  * (settlement, then order), so an edit and a payment of the same settlement wait for each other.
  */
 export async function lockSettlementOfOrder(tx: Tx, sourceType: EditMoneySource, sourceId: string): Promise<void> {
   await tx.$queryRaw`
     SELECT s.id FROM settlements s
     WHERE s.id IN (SELECT l.settlement_id FROM settlement_lines l
-                   WHERE l.source_type = ${sourceType} AND l.source_id = ${sourceId}::uuid AND l.removed_at IS NULL)
+                   WHERE l.source_type = ${sourceType} AND l.source_id = ${sourceId}::uuid AND l.removed_at IS NULL
+                   UNION ALL
+                   SELECT l.settlement_id FROM settlement_lines l JOIN cod_records c ON c.id = l.cod_record_id
+                   WHERE ${sourceType} = 'oms_order' AND c.oms_order_id = ${sourceId}::uuid AND l.removed_at IS NULL)
+    ORDER BY s.id
     FOR UPDATE`;
 }
 
@@ -61,12 +88,23 @@ export async function orderMoneyState(tx: Tx, sourceType: EditMoneySource, sourc
       : null;
   const paid = cod?.status === CodRecordStatus.settled || cod?.status === CodRecordStatus.paid_out;
   const state: EditMoneyState = line ? (line.settlement.status as EditMoneyState) : paid ? 'settled' : 'none';
-  const pct = line && readAmountOverrides(line.amountOverrides).codFee === undefined ? codFeePercentOf(line.ruleSnapshot) : null;
-  return { state, settlementNumber: line?.settlement.number ?? null, codFeePercent: pct?.toString() ?? null };
+  const codPlace = await codPlaceOf(tx, sourceId, line, cod?.status);
+  const fixed = codPlace.line ?? line;
+  const pct = fixed && readAmountOverrides(fixed.amountOverrides).codFee === undefined ? codFeePercentOf(fixed.ruleSnapshot) : null;
+  const paidOn = [line, codPlace.state === 'settled' ? codPlace.line : null].flatMap((l) => l?.settlement.number ?? []);
+  return {
+    state,
+    settlementNumber: [...new Set(paidOn)].join(', ') || null,
+    codFeePercent: pct?.toString() ?? null,
+    /** D-170: where the COD is; differs from `state` when the order was paid as a returned order. */
+    codState: codPlace.state,
+  };
 }
 
 export type OrderEditMoneyResult = {
   state: EditMoneyState;
+  /** D-170: where the COD is; differs from `state` when the order was paid as a returned order. */
+  codState?: EditMoneyState;
   settlementNumber: string | null;
   /** Amount that goes to the client's next settlement because of this edit (client view). */
   nextSettlementAmount: string | null;
@@ -101,76 +139,93 @@ export async function applyOrderEditMoney(
   const codCurrent = cod ? cod.adjustments.reduce((t, a) => t.plus(a.amount), cod.originalAmount) : null;
   const codPaid = cod?.status === CodRecordStatus.settled || cod?.status === CodRecordStatus.paid_out;
   const state: EditMoneyState = line ? (line.settlement.status as EditMoneyState) : codPaid ? 'settled' : 'none';
+  const codPlace = await codPlaceOf(tx, p.sourceId, line, cod?.status);
   const result: OrderEditMoneyResult = {
     state,
+    codState: codPlace.state,
     settlementNumber: line?.settlement.number ?? null,
     nextSettlementAmount: null,
     draftNumber: null,
   };
   if (codDelta.isZero() && feeDelta.isZero()) return result;
 
-  if (state === 'settled') {
+  // Already paid: the settlement and its COD stay, the difference waits for the client's next settlement.
+  const paidCod = !codDelta.isZero() && codPlace.state === 'settled';
+  const paidFee = !feeDelta.isZero() && state === 'settled';
+  if (paidCod || paidFee) {
     const earlier = await tx.orderEditCorrection.findMany({ where: { sourceId: p.sourceId }, select: { kind: true, difference: true } });
-    const now = effectiveAmounts(
-      line
-        ? { cod: line.codAmount, codFee: line.codFee, shippingFee: line.shippingFee }
-        : // Paid before settlements existed: only its COD is known.
-          { cod: codCurrent ?? 0, codFee: 0, shippingFee: p.shippingFee?.before ?? 0 },
-      line ? earlier : earlier.filter((c) => c.kind !== 'shipping_fee'),
-    );
-    const overridden = line ? readAmountOverrides(line.amountOverrides).codFee !== undefined : true;
-    const rows = planCorrections(
-      now,
-      {
-        ...(codDelta.isZero() ? {} : { cod: movedCod(now.cod, codDelta) }),
-        ...(feeDelta.isZero() ? {} : { shippingFee: movedCod(now.shippingFee, feeDelta) }),
-      },
-      line && !overridden ? codFeePercentOf(line.ruleSnapshot) : null,
-    );
-    if (rows.length) {
-      await storeCorrections(tx, user, p, rows, line);
-      result.nextSettlementAmount = rows.reduce((t, r) => t.plus(r.difference), new Prisma.Decimal(0)).toFixed(2);
+    const stored: CorrectionRow[] = [];
+    const store = async (paid: ActiveLine | null, next: { cod?: Prisma.Decimal; shippingFee?: Prisma.Decimal }) => {
+      const now = effectiveAmounts(
+        paid
+          ? { cod: paid.codAmount, codFee: paid.codFee, shippingFee: paid.shippingFee }
+          : // Paid before settlements existed: only its COD is known.
+            { cod: codCurrent ?? 0, codFee: 0, shippingFee: p.shippingFee?.before ?? 0 },
+        paid ? earlier : earlier.filter((c) => c.kind !== 'shipping_fee'),
+      );
+      const overridden = paid ? readAmountOverrides(paid.amountOverrides).codFee !== undefined : true;
+      const rows = planCorrections(
+        now,
+        {
+          ...(next.cod ? { cod: movedCod(now.cod, next.cod) } : {}),
+          ...(next.shippingFee ? { shippingFee: movedCod(now.shippingFee, next.shippingFee) } : {}),
+        },
+        paid && !overridden ? codFeePercentOf(paid.ruleSnapshot) : null,
+      );
+      if (rows.length) await storeCorrections(tx, user, p, rows, paid);
+      stored.push(...rows);
+    };
+    if (paidCod) await store(codPlace.line, { cod: codDelta });
+    if (paidFee) await store(line, { shippingFee: feeDelta });
+    if (stored.length) {
+      result.nextSettlementAmount = stored.reduce((t, r) => t.plus(r.difference), new Prisma.Decimal(0)).toFixed(2);
       result.draftNumber = await addToOpenDraft(tx, user, p);
     }
-    return result;
   }
 
   // Not paid yet: the COD record is corrected by the difference (never rewritten).
   let codAfter: Prisma.Decimal | null = null;
-  if (cod && codCurrent && !codDelta.isZero() && (cod.status === CodRecordStatus.pending || cod.status === CodRecordStatus.available)) {
-    codAfter = movedCod(codCurrent, codDelta);
-    const diff = codAfter.minus(codCurrent);
-    if (!diff.isZero()) {
-      await tx.codAdjustment.create({ data: { codRecordId: cod.id, amount: diff, reason: p.reason, createdBy: user.id } });
+  if (!codDelta.isZero() && !paidCod) {
+    // An invalidated record waits for the next delivery and comes back with this amount (D-170).
+    const open: CodRecordStatus[] = [CodRecordStatus.pending, CodRecordStatus.available, CodRecordStatus.invalidated];
+    if (cod && codCurrent && open.includes(cod.status)) {
+      codAfter = movedCod(codCurrent, codDelta);
+      const diff = codAfter.minus(codCurrent);
+      if (!diff.isZero()) {
+        await tx.codAdjustment.create({ data: { codRecordId: cod.id, amount: diff, reason: p.reason, createdBy: user.id } });
+      }
+    }
+    if (p.sourceType === 'oms_order') {
+      await recordFinanceAudit(tx, user, {
+        action: FINANCE_AUDIT_ACTIONS.COD_ADJUSTED,
+        resourceType: cod ? 'cod_record' : 'oms_order',
+        resourceId: cod ? cod.id : p.sourceId,
+        companyId: p.companyId,
+        reason: p.reason,
+        before: { currentAmount: codCurrent?.toFixed(2) ?? null, orderCodAmount: roundMoney(p.cod!.before).toFixed(2) },
+        after: {
+          currentAmount: (codAfter ?? codCurrent)?.toFixed(2) ?? null,
+          orderCodAmount: roundMoney(p.cod!.after).toFixed(2),
+          adjustment: codDelta.toFixed(2),
+          kind: 'order_edit',
+        },
+      });
     }
   }
-  if (p.sourceType === 'oms_order' && !codDelta.isZero()) {
-    await recordFinanceAudit(tx, user, {
-      action: FINANCE_AUDIT_ACTIONS.COD_ADJUSTED,
-      resourceType: cod ? 'cod_record' : 'oms_order',
-      resourceId: cod ? cod.id : p.sourceId,
-      companyId: p.companyId,
-      reason: p.reason,
-      before: { currentAmount: codCurrent?.toFixed(2) ?? null, orderCodAmount: roundMoney(p.cod!.before).toFixed(2) },
-      after: {
-        currentAmount: (codAfter ?? codCurrent)?.toFixed(2) ?? null,
-        orderCodAmount: roundMoney(p.cod!.after).toFixed(2),
-        adjustment: codDelta.toFixed(2),
-        kind: 'order_edit',
-      },
-    });
-  }
-  if (line && (state === 'draft' || state === 'issued')) {
-    const plan: AmountEditPlan = {};
-    if (codAfter && line.codRecordId && !codAfter.equals(line.codAmount)) plan.codAmount = codAfter;
-    if (p.shippingFee && !feeDelta.isZero()) plan.shippingFee = roundMoney(p.shippingFee.after);
-    if (Object.keys(plan).length) await followOnLine(tx, user, line, plan, p.reason);
-  }
+  // A line that is not paid yet follows at once.
+  const isOpen = (l: ActiveLine | null): l is ActiveLine => l?.settlement.status === 'draft' || l?.settlement.status === 'issued';
+  const codPlan: AmountEditPlan =
+    codAfter && isOpen(codPlace.line) && codPlace.line.codRecordId && !codAfter.equals(codPlace.line.codAmount) ? { codAmount: codAfter } : {};
+  const feePlan: AmountEditPlan = isOpen(line) && p.shippingFee && !feeDelta.isZero() ? { shippingFee: roundMoney(p.shippingFee.after) } : {};
+  const apart = codPlace.line?.id !== line?.id;
+  if (isOpen(line)) await followOnLine(tx, user, line, apart ? feePlan : { ...codPlan, ...feePlan }, p.reason);
+  if (apart && isOpen(codPlace.line)) await followOnLine(tx, user, codPlace.line, codPlan, p.reason);
   return result;
 }
 
 /** A Draft or Issued line takes the order's new amounts, with a settlement event and the new totals. */
 async function followOnLine(tx: Tx, user: AuthPrincipal, line: ActiveLine, plan: AmountEditPlan, reason: string) {
+  if (!Object.keys(plan).length) return;
   const next = lineAfterAmountEdit(line, plan);
   const { amountOverrides: _kept, shippingFeeEdited: _same, ...amounts } = next.data;
   await tx.settlementLine.update({ where: { id: line.id }, data: amounts });

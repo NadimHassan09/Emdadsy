@@ -133,6 +133,8 @@ export type EligibleItem = {
   subscriptionFee?: string | number;
   /** Milestone 9 flags, e.g. `fee_not_fixed` (D-108: the builder leaves those out). */
   ruleSnapshot?: { flags?: string[] } & Record<string, unknown>;
+  /** D-170: only the COD and COD fee of an order whose other fees were settled when it came back. */
+  lateCod?: { settlementNumber: string };
 };
 
 type Bucket = { amount: string; count: number };
@@ -210,7 +212,7 @@ export const SettlementsApi = {
   },
   create(body: { companyId: string; periodFrom?: string; periodTo?: string; notes?: string; build?: boolean }) {
     return api
-      .post<SettlementDetail & { built?: { added: number; skippedWithoutPrice: number; skippedNoRule?: number } }>('/finance/settlements', body)
+      .post<SettlementDetail & { built?: { added: number; skippedWithoutPrice: number; skippedNoRule?: number; skippedCorrected?: number } }>('/finance/settlements', body)
       .then((r) => r.data);
   },
   addCustomLine(id: string, body: { description: string; amount: string; reason: string }) {

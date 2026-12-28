@@ -38,7 +38,11 @@ describe('D-143 the fields each line type shows', () => {
     expect(LINE_AMOUNT_FIELDS(line({ lineType: 'inbound_order' }))).toEqual(['fulfillmentFee']);
     expect(LINE_AMOUNT_FIELDS(line({ lineType: 'subscription_cycle' }))).toEqual(['subscriptionFee']);
     expect(LINE_AMOUNT_FIELDS(line({ lineType: 'custom' }))).toEqual(['adjustment']);
-    expect(LINE_AMOUNT_FIELDS(line({ lineType: 'correction' }))).toEqual(['adjustment']);
+    expect(LINE_AMOUNT_FIELDS(line({ lineType: 'correction', codRecordId: null }))).toEqual(['adjustment']);
+  });
+
+  it('D-170 the COD of a later delivery: its COD and COD fee, nothing else', () => {
+    expect(LINE_AMOUNT_FIELDS(line({ lineType: 'correction', codRecordId: 'cod-1' }))).toEqual(['codAmount', 'codFee']);
   });
 
   it('D-143 an OMS order line shows COD, COD fee, fulfillment, shipping and carrier cost, prefilled', () => {

@@ -32,4 +32,11 @@ describe('FIN-0095 items ready to settle', () => {
     expect(page).toContain('settlement-eligible-add');
     expect(page).toMatch(/codFee/);
   });
+
+  it('D-170 a COD of a later delivery names the settlement that charged its fees; one corrected by hand is left to staff', () => {
+    const page = src('pages/finance/SettlementDetailPage.tsx');
+    expect(page).toContain('i.lateCod.settlementNumber');
+    expect(page).toContain("includes('cod_corrected_before')");
+    expect(src('pages/finance/SettlementsPage.tsx')).toContain('s.built.skippedCorrected');
+  });
 });
