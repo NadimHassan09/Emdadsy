@@ -97,12 +97,12 @@ describe('D-171 the settlement page', () => {
 
   it('left out: each order with its reason; "Needs attention" only for a missing fee', async () => {
     settlementsApi.get.mockResolvedValue(dollars);
-    const lira = { sourceType: 'oms_order', sourceId: 'o1', code: 'syp_not_ready', description: 'Order OMS-1', reason: { en: 'SYP orders: not ready yet', ar: '' } };
+    const lira = { sourceType: 'oms_order', sourceId: 'o1', code: 'no_rate', description: 'Order OMS-1', reason: { en: 'There is no exchange rate. A super admin sets it on the Carriers page.', ar: '' } };
     settlementsApi.leftOut.mockResolvedValue([lira]);
     const first = mount('/finance/settlements/s1');
     const box = await screen.findByTestId('settlement-left-out');
     expect(box).toHaveTextContent('1 order(s) left out');
-    expect(box).toHaveTextContent('Order OMS-1 · SYP orders: not ready yet');
+    expect(box).toHaveTextContent('Order OMS-1 · There is no exchange rate. A super admin sets it on the Carriers page.');
     expect(box).not.toHaveTextContent(/fee missing/i);
     expect(screen.queryByTestId('settlement-left-out-link')).toBeNull();
     first.unmount();
@@ -145,8 +145,8 @@ describe('D-171 the page of eligible items', () => {
       companyId: 'c1',
       items: [
         item({ sourceId: 'a', orderNumber: 'OMS-1', currency: 'USD', cod: cod('45.50', 'USD') }),
-        item({ sourceId: 'b', orderNumber: 'OMS-2', currency: 'SYP_NEW', cod: cod('3000', 'SYP_NEW'), flags: ['syp_not_ready'] }),
-        item({ sourceId: 'c', orderNumber: 'OMS-3', currency: 'SYP_NEW', cod: null, flags: ['syp_not_ready'] }),
+        item({ sourceId: 'b', orderNumber: 'OMS-2', currency: 'SYP_NEW', cod: cod('3000', 'SYP_NEW') }),
+        item({ sourceId: 'c', orderNumber: 'OMS-3', currency: 'SYP_NEW', cod: null }),
       ],
       totals: { count: 3, byKind: {}, fulfillmentFees: '3.00', shippingFees: '7.50', cod: null, codByCurrency: [{ currency: 'USD', amount: '45.50' }, { currency: 'SYP_NEW', amount: '3000' }], withoutPrice: 0 },
       excluded: [],
@@ -160,7 +160,7 @@ describe('D-171 the page of eligible items', () => {
     await screen.findByText('OMS-1');
     expect(screen.getAllByTestId('eligible-currency').map((c) => c.textContent).sort()).toEqual(['SYP', 'SYP', 'USD']);
     expect(screen.getByText('3,000 SYP (fee 1.00%)')).toBeInTheDocument();
-    expect(screen.getAllByText('SYP orders: not ready yet')).toHaveLength(2);
+    expect(screen.queryByText(/not ready yet/)).toBeNull();
     const totals = screen.getByTestId('eligibility-totals');
     expect(totals).toHaveTextContent('45.50 USD');
     expect(totals).toHaveTextContent('3,000 SYP');

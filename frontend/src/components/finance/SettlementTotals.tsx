@@ -42,7 +42,7 @@ export function SettlementTotals({
 }: {
   settlement: SettlementDetail;
   isArabic: boolean;
-  statement: (s: SettlementDetail['parts'][number]['statement']) => ReactNode;
+  statement: (s: SettlementDetail['parts'][number]['statement'], part?: SettlementDetail['parts'][number]) => ReactNode;
 }) {
   if (s.net !== null) {
     return (
@@ -65,7 +65,7 @@ export function SettlementTotals({
           <section data-testid={`settlement-part-${p.currency === 'USD' ? 'USD' : 'SYP'}`}>
             <h2 className="px-3 pt-3 font-semibold">{partTitle(p.currency, isArabic)}</h2>
             <TotalsGrid money={p} isArabic={isArabic} />
-            <div className="p-3">{statement(p.statement)}</div>
+            <div className="p-3">{statement(p.statement, p)}</div>
           </section>
         </Card>
       ))}

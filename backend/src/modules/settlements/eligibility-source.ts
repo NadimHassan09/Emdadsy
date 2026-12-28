@@ -68,7 +68,7 @@ export interface EligibilitySource {
 }
 
 export type LeftOutItem = EligibleItemRef & {
-  code: 'fee_rule_missing' | 'syp_not_ready' | 'old_currency';
+  code: 'fee_rule_missing' | 'no_rate' | 'old_currency';
   description: string;
   reason: { en: string; ar: string };
 };

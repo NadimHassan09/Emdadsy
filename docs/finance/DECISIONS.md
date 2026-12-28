@@ -2295,8 +2295,7 @@ The decisions of the order side (rate, switch, order entry, COD, carriers) come 
   3. A settlement in dollars alone reads as before. With a lira line on it the single totals of the staff answers are
      null and `parts` has the amounts, so no reader takes the dollars for the whole.
   4. A line takes the currency of its order.
-  5. Until fees can be turned into lira (B2), no settlement takes a lira order. It is listed with "SYP orders: not ready
-     yet".
+  5. Until fees can be turned into lira (B2), no settlement takes a lira order. Replaced by D-172.
   6. An order with the old code `SYP`, or whose COD has another currency than the order, is never settled by itself. It is
      listed with "Saved before the change: a super admin must decide". Which lira was meant is never guessed.
 - Effect to know: an order with the old code `SYP` that is already on an open settlement is now shown as no longer
@@ -2304,3 +2303,23 @@ The decisions of the order side (rate, switch, order entry, COD, carriers) come 
 - Not changed: settled settlements. No migration, and no repair of old rows.
 - Practice data: `lira-demo.js example|mixed` creates a shop with orders. It runs only where demo data is allowed.
 - Tests: `test:integration:lira-b`, `settlement-parts` (backend and admin), `lira-demo`.
+
+## D-172 Lira orders join the draft, their dollar fees at the rate in use (member B 2026-12-28)
+- Status: approved by the owner as task B2 of the lira plan.
+- Problem: shipping, packing and subscription are dollar prices, and a lira order is paid in lira.
+- Decision:
+  1. One press takes the orders of both currencies. COD and COD fee are lira already and never meet a rate. Every other fee
+     becomes lira, each rounded to the nearest 10 (at least 10 when there is a fee). The exact dollars stay beside it.
+  2. A draft saves the rate it was counted with (`new_syp_per_usd`). `rateInUse` alone decides which rate counts. The
+     rate of the day an order was made plays no part.
+  3. Reading never writes. When somebody who may edit opens a draft whose rate moved, the page asks for a check once. All its
+     lira lines are then at one rate, also when one order is added later. The history gets one entry, which no client sees.
+  4. Without a rate the dollar orders go on and the lira orders are listed as left out. A shop with only lira orders gets no
+     settlement (409 `NO_USABLE_RATE`). An existing draft keeps its last amounts.
+  5. A new dollar price that rounds to the same lira is saved without a "changed" entry.
+  6. The dollars behind lira fees are only in the answers to super admins.
+  7. An order edited while it is on a draft: its new dollar shipping fee goes on the line at the draft's rate.
+- Closed until its task is done, each with a message: issuing a settlement with lira (B3); typing amounts on a lira line,
+  because a typed fee is also saved on the order in dollars (B6). A settlement issued in dollars takes no lira order.
+- Not changed: dollar settlements. No migration.
+- Tests: `test:integration:lira-b`, `settlement-lira`, `settlement-rate` (admin).

@@ -10,14 +10,15 @@
  * paid yet, or on the later line that carries it. Each part then follows its own place.
  * The order row itself is written by the caller.
  */
-import { CodRecordStatus, Prisma, SettlementLine } from '@prisma/client';
+import { CodRecordStatus, Prisma, Settlement, SettlementLine } from '@prisma/client';
 
 import { AuthPrincipal } from '../../common/auth/current-user.types';
 import { FINANCE_AUDIT_ACTIONS, recordFinanceAudit } from '../../common/finance/finance-audit';
 import { MoneyInput, roundMoney } from '../../common/money/money';
+import { feeInLira } from '../../common/money/order-currency';
 import { paidWithoutCod } from './late-cod';
 import { AmountEditPlan, codFeePercentOf, lineAfterAmountEdit, readAmountOverrides } from './settlement-amounts';
-import { settlementTotalsByCurrency } from './settlement-parts';
+import { lineCurrency, settlementTotalsByCurrency } from './settlement-parts';
 import { lineAmounts } from './settlement-rules';
 import {
   CorrectionKind,
@@ -35,12 +36,15 @@ export type EditMoneyState = 'none' | 'draft' | 'issued' | 'settled';
 
 const AUTO_REASON = 'Order edited after it was settled';
 
-type ActiveLine = SettlementLine & { settlement: { id: string; number: string; status: 'draft' | 'issued' | 'settled' | 'cancelled' } };
+type ActiveLine = SettlementLine & {
+  settlement: { id: string; number: string; status: 'draft' | 'issued' | 'settled' | 'cancelled'; newSypPerUsd: Prisma.Decimal | null };
+};
+const WITH_SETTLEMENT = { settlement: { select: { id: true, number: true, status: true, newSypPerUsd: true } } } satisfies Prisma.SettlementLineInclude;
 
 async function activeLineOf(tx: Tx, sourceType: EditMoneySource, sourceId: string): Promise<ActiveLine | null> {
   return (await tx.settlementLine.findFirst({
     where: { sourceType, sourceId, removedAt: null },
-    include: { settlement: { select: { id: true, number: true, status: true } } },
+    include: WITH_SETTLEMENT,
   })) as ActiveLine | null;
 }
 
@@ -56,7 +60,7 @@ async function codPlaceOf(
   if (line?.settlement.status !== 'settled' || !paidWithoutCod(line)) return place(line);
   const own = (await tx.settlementLine.findFirst({
     where: { lineType: 'correction', codRecord: { omsOrderId: sourceId }, removedAt: null },
-    include: { settlement: { select: { id: true, number: true, status: true } } },
+    include: WITH_SETTLEMENT,
   })) as ActiveLine | null;
   if (own) return place(own);
   // Before D-170 an edit of such an order already sent a COD to the next settlement: it stays there.
@@ -225,11 +229,14 @@ export async function applyOrderEditMoney(
 }
 
 /** A Draft or Issued line takes the order's new amounts, with a settlement event and the new totals. */
-async function followOnLine(tx: Tx, user: AuthPrincipal, line: ActiveLine, plan: AmountEditPlan, reason: string) {
-  if (!Object.keys(plan).length) return;
+async function followOnLine(tx: Tx, user: AuthPrincipal, line: ActiveLine, edit: AmountEditPlan, reason: string) {
+  if (!Object.keys(edit).length) return;
+  // D-172: the order's shipping fee is in dollars; a lira line takes it at its settlement's rate.
+  const usd = lineCurrency(line) === 'SYP_NEW' ? edit.shippingFee : undefined;
+  const plan = usd ? { ...edit, shippingFee: feeInLira(usd, line.settlement.newSypPerUsd ?? 0) } : edit;
   const next = lineAfterAmountEdit(line, plan);
   const { amountOverrides: _kept, shippingFeeEdited: _same, ...amounts } = next.data;
-  await tx.settlementLine.update({ where: { id: line.id }, data: amounts });
+  await tx.settlementLine.update({ where: { id: line.id }, data: { ...amounts, ...(usd ? { shippingFeeUsd: usd } : {}) } });
   await recomputeSettlementTotals(tx, line.settlementId);
   await tx.settlementEvent.create({
     data: {
@@ -309,9 +316,9 @@ async function addToOpenDraft(tx: Tx, user: AuthPrincipal, p: { companyId: strin
 }
 
 /** The only place that saves the totals of a settlement (D-171: one set per currency). */
-export async function recomputeSettlementTotals(tx: Tx, settlementId: string) {
+export async function recomputeSettlementTotals(tx: Tx, settlementId: string, rate: Partial<Pick<Settlement, 'newSypPerUsd'>> = {}) {
   const totals = settlementTotalsByCurrency(await tx.settlementLine.findMany({ where: { settlementId } }));
-  await tx.settlement.update({ where: { id: settlementId }, data: totals });
+  await tx.settlement.update({ where: { id: settlementId }, data: { ...totals, ...rate } });
   return totals;
 }
 

@@ -11,6 +11,9 @@ export type SettlementLine = {
   lineType: 'oms_order' | 'inbound_order' | 'outbound_order' | 'subscription_cycle' | 'custom' | 'correction';
   sourceType: string | null;
   sourceId: string | null;
+  currency?: SettlementCurrency;
+  /** D-172: on a lira line, for super admins only. */
+  feesUsd?: FeesUsd;
   /** The COD this line settles (OMS orders with an Available COD only). */
   codRecordId?: string | null;
   description: string;
@@ -62,6 +65,10 @@ export type SettlementMoney = {
   whoOwes: WhoOwes;
 };
 export type SettlementCurrency = 'USD' | 'SYP_NEW';
+/** D-172: the fees of lira orders in dollars. */
+export type FeesUsd = { codFee: string; shipping: string; packing: string; subscription: string };
+/** D-172: the rate the lira amounts are at (`newSypPerUsd`) and the one in use today (`now`, null when there is none). */
+export type SettlementRate = { newSypPerUsd: string; from: 'global' | 'settlement'; fixedAt: string | null; moved: boolean; now: string | null };
 export type SettlementPart = SettlementMoney & { lines: number; payment: { reference: string; paidAt: string } | null };
 
 /** The single totals are for a settlement in dollars alone. With lira on it they are null: read `parts`. */
@@ -133,14 +140,16 @@ export type SettlementDetail = SettlementRow & {
   events: SettlementEvent[];
   /** Null when there is lira on the settlement: every part has its own. */
   statement: Statement | null;
-  parts: Array<SettlementPart & { statement: Statement }>;
+  parts: Array<SettlementPart & { statement: Statement; feesUsd?: FeesUsd }>;
+  /** Null without lira orders. */
+  rate?: SettlementRate | null;
 };
 
-/** Why an order is left out: no plan rule (D-111), lira, or saved with the old code SYP (D-171). */
+/** Why an order is left out: no plan rule (D-111), no exchange rate (D-172), or saved with the old code SYP (D-171). */
 export type LeftOutItem = {
   sourceType: string;
   sourceId: string;
-  code: 'fee_rule_missing' | 'syp_not_ready' | 'old_currency';
+  code: 'fee_rule_missing' | 'no_rate' | 'old_currency';
   description: string;
   reason: { en: string; ar: string };
 };
@@ -153,6 +162,7 @@ export type EligibleItem = {
   sourceType: string;
   sourceId: string;
   lineType: string;
+  currency?: SettlementCurrency;
   description: string;
   occurredAt?: string;
   codAmount?: string | number;
@@ -243,7 +253,7 @@ export const SettlementsApi = {
     return api
       .post<
         SettlementDetail & {
-          built?: { added: number; skippedWithoutPrice: number; skippedNoRule?: number; skippedCorrected?: number; skippedSypNotReady?: number; skippedOldCurrency?: number };
+          built?: { added: number; skippedWithoutPrice: number; skippedNoRule?: number; skippedCorrected?: number; skippedNoRate?: number; skippedOldCurrency?: number };
         }
       >('/finance/settlements', body)
       .then((r) => r.data);

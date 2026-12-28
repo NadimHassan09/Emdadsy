@@ -56,6 +56,7 @@ export const SETTLEMENT_EVENT_LABEL: Record<string, string> = {
   amounts_edited: 'Amounts edited',
   carrier_cost_edited: 'Carrier cost edited (internal)',
   line_refreshed: 'Line updated from its source',
+  rate_changed: 'Exchange rate changed',
   issued: 'Issued',
   settled: 'Settled',
   cancelled: 'Cancelled',

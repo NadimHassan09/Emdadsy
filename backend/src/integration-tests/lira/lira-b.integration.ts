@@ -1,6 +1,7 @@
 /** D-160. Member B adds cases here. */
 import { closeLiraApp } from './lira-app';
 import { liraPartsCases } from './lira-b.cases';
+import { liraFeesCases } from './lira-b2.cases';
 import { runLiraSuite } from './lira-harness';
 
-void runLiraSuite('lira-b', [...liraPartsCases], closeLiraApp);
+void runLiraSuite('lira-b', [...liraPartsCases, ...liraFeesCases], closeLiraApp);

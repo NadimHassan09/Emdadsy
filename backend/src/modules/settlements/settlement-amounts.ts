@@ -18,7 +18,9 @@ import { BadRequestException } from '@nestjs/common';
 import { Prisma, SettlementLineType } from '@prisma/client';
 
 import { MoneyInput, roundMoney, toDecimal } from '../../common/money/money';
+import { codFeeInLira } from '../../common/money/order-currency';
 import { isLateCodLine } from './late-cod';
+import { lineCurrency } from './settlement-parts';
 import { lineAmounts } from './settlement-rules';
 
 export const AMOUNT_FIELDS = ['codAmount', 'codFee', 'fulfillmentFee', 'shippingFee', 'carrierCost', 'subscriptionFee', 'adjustment'] as const;
@@ -71,6 +73,7 @@ export function readAmountOverrides(json: unknown): AmountOverrides {
 
 export type EditableLine = {
   lineType: SettlementLineType;
+  currency: string;
   codRecordId: string | null;
   codAmount: Prisma.Decimal;
   fulfillmentFee: Prisma.Decimal;
@@ -140,7 +143,7 @@ export function lineAfterAmountEdit(line: EditableLine, plan: AmountEditPlan) {
   // The source's COD fee is the current COD x the fixed COD %; it follows a new COD unless edited.
   if (plan.codAmount !== undefined && plan.codFee === undefined && overrides.codFee === undefined) {
     const pct = codFeePercentOf(line.ruleSnapshot);
-    if (pct) codFee = roundMoney(codAmount.mul(pct).div(100));
+    if (pct) codFee = lineCurrency(line) === 'SYP_NEW' ? codFeeInLira(codAmount, pct) : roundMoney(codAmount.mul(pct).div(100));
   }
   const a = lineAmounts({
     codAmount,

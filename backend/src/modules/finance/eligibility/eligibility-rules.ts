@@ -215,9 +215,6 @@ export const EXCLUSION_REASON_TEXT: Record<ExclusionReason, { en: string; ar: st
   return_not_received: { en: 'Return not received by the warehouse yet', ar: 'لم يستلم المستودع المرتجع بعد' },
 };
 
-/** D-171: until lira orders can be settled (B2). */
-export const SYP_NOT_READY_TEXT = { en: 'SYP orders: not ready yet', ar: 'طلبات الليرة السورية: غير جاهزة بعد' };
-
 const MISSING_TYPE: Record<EligibleKind, { en: string; ar: string }> = {
   inbound: { en: 'inbound', ar: 'الوارد' },
   outbound: { en: 'outbound', ar: 'الصادر' },

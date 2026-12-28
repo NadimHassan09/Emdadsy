@@ -78,7 +78,7 @@ export function SettlementPrintPage() {
           s.parts.map((p) => (
             <section key={p.currency}>
               <h2 className="font-semibold">{partTitle(p.currency, isArabic)}</h2>
-              <SettlementStatementView statement={p.statement} isArabic={isArabic} printAll />
+              <SettlementStatementView statement={p.statement} currency={p.currency} isArabic={isArabic} printAll />
             </section>
           ))
         )}

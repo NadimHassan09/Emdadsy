@@ -22,7 +22,7 @@ const textOf = (answer: unknown) =>
   JSON.stringify(answer).replace(/\d{4}-\d\d-\d\dT[\d:.]+Z|[0-9a-f]{8}-[0-9a-f-]{27}|(STL|OMS|OUT)-\d{4}-\d+/g, '');
 const parts = (s: { parts?: Array<{ currency: string; lines: number; codTotal: string }> }) => (s.parts ?? []).map((p) => [p.currency, p.lines, p.codTotal]);
 
-/** A draft with dollar lines from the builder and lira lines put in by the test (B2 adds them by itself). */
+/** A draft with dollar lines from the builder and lira lines put in by the test, so any lira amount can be tried. */
 async function draftWith(w: LiraWorld, dollars: string[], lira: number[]) {
   const shop = await createDemoShop(w.prisma);
   for (const cod of dollars) await createDemoOrder(w.prisma, { ...FEES, companyId: shop.id, currency: 'USD', cod });
@@ -42,20 +42,20 @@ async function draftWith(w: LiraWorld, dollars: string[], lira: number[]) {
 
 export const liraPartsCases: LiraCase[] = [
   {
-    name: 'B1 1, 3: the mixed shop: only the 3 dollar orders are settled; 6 lira orders are not ready; the old row waits for a super admin',
-    run: at('USD', 120, async (w) => {
+    name: 'B1 1, 3: the mixed shop without a rate: only the 3 dollar orders are settled; 6 lira orders wait for the rate; the old row waits for a super admin',
+    run: at('USD', null, async (w) => {
       const { shop, orders } = await createDemoSet(w.prisma, 'mixed');
       const s = await service(w).createDraft(w.admin, { companyId: shop.id, build: true });
       assert.deepEqual([s.lines.length, s.codTotal, parts(s)], [3, '90.00', [['USD', 3, '90.00']]]);
-      assert.deepEqual((s as { built?: unknown }).built, { added: 3, skippedWithoutPrice: 0, skippedNoRule: 0, skippedCorrected: 0, skippedSypNotReady: 6, skippedOldCurrency: 1 });
+      assert.deepEqual((s as { built?: unknown }).built, { added: 3, skippedWithoutPrice: 0, skippedNoRule: 0, skippedCorrected: 0, skippedNoRate: 6, skippedOldCurrency: 1 });
       const left = await service(w).leftOut(w.admin, s.id);
       const texts = left.map((l) => l.reason.en).sort();
-      assert.deepEqual(texts, [...Array(6).fill('SYP orders: not ready yet'), 'Saved before the change: a super admin must decide']);
+      assert.deepEqual(texts, ['Saved before the change: a super admin must decide', ...Array(6).fill('There is no exchange rate. A super admin sets it on the Carriers page.')]);
       assert.equal(left.find((l) => l.code === 'old_currency')?.sourceId, orders[8].omsOrderId);
       assert.doesNotMatch(textOf(s), /6,?590/);
       // Neither can be put on it by hand.
-      for (const o of [orders[0], orders[8]]) {
-        await assert.rejects(service(w).addItems(w.admin, s.id, [{ sourceType: 'oms_order', sourceId: o.omsOrderId }]), /not eligible/);
+      for (const [o, why] of [[orders[0], /no exchange rate/], [orders[8], /not eligible/]] as const) {
+        await assert.rejects(service(w).addItems(w.admin, s.id, [{ sourceType: 'oms_order', sourceId: o.omsOrderId }]), why);
       }
     }),
   },
@@ -67,7 +67,7 @@ export const liraPartsCases: LiraCase[] = [
       assert.doesNotMatch(textOf(page), /6,?590|456,?590/);
       assert.deepEqual(page.items.map((i) => i.currency).sort(), [...Array(6).fill('SYP_NEW'), 'USD', 'USD', 'USD']);
       assert.deepEqual([page.totals.cod, page.totals.codByCurrency], [null, [{ currency: 'USD', amount: '90.00' }, { currency: 'SYP_NEW', amount: '6500' }]]);
-      assert.ok(page.items.every((i) => (i.currency === 'SYP_NEW') === i.flags.includes('syp_not_ready')));
+      assert.ok(page.items.every((i) => i.flags.length === 0));
       const old = page.excluded.find((e) => e.sourceId === orders[8].omsOrderId);
       assert.deepEqual([old?.reason, old?.reasonText.en], ['old_currency', 'Saved before the change: a super admin must decide']);
     }),

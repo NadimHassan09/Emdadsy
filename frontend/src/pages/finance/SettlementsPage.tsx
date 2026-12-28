@@ -115,12 +115,12 @@ export function SettlementsPage() {
         const left = s.built.skippedWithoutPrice;
         const noRule = s.built.skippedNoRule ?? 0;
         const corrected = s.built.skippedCorrected ?? 0;
-        const lira = s.built.skippedSypNotReady ?? 0;
+        const lira = s.built.skippedNoRate ?? 0;
         const old = s.built.skippedOldCurrency ?? 0;
         toast.success(
           t(
-            `Draft ${s.number} built with ${s.built.added} item(s)${left ? `; ${left} left out (fee not fixed)` : ''}${noRule ? `; ${noRule} left out (fee missing: no plan rule, see Needs attention)` : ''}${corrected ? `; ${corrected} left out (corrected by hand before, check it in the draft)` : ''}${lira ? `; ${lira} left out (SYP orders: not ready yet)` : ''}${old ? `; ${old} left out (saved before the change: a super admin must decide)` : ''}.`,
-            `تم بناء المسودة ${s.number} بعدد ${s.built.added} عنصر${left ? `؛ استُبعد ${left} (الرسوم غير مثبتة)` : ''}${noRule ? `؛ استُبعد ${noRule} (لا توجد قاعدة رسوم، راجع يحتاج انتباه)` : ''}${corrected ? `؛ استُبعد ${corrected} (صُحّح يدوياً من قبل، راجعه في المسودة)` : ''}${lira ? `؛ استُبعد ${lira} (طلبات الليرة السورية: غير جاهزة بعد)` : ''}${old ? `؛ استُبعد ${old} (حُفظ قبل التغيير: القرار لمدير النظام)` : ''}.`,
+            `Draft ${s.number} built with ${s.built.added} item(s)${left ? `; ${left} left out (fee not fixed)` : ''}${noRule ? `; ${noRule} left out (fee missing: no plan rule, see Needs attention)` : ''}${corrected ? `; ${corrected} left out (corrected by hand before, check it in the draft)` : ''}${lira ? `; ${lira} left out (SYP orders: there is no exchange rate)` : ''}${old ? `; ${old} left out (saved before the change: a super admin must decide)` : ''}.`,
+            `تم بناء المسودة ${s.number} بعدد ${s.built.added} عنصر${left ? `؛ استُبعد ${left} (الرسوم غير مثبتة)` : ''}${noRule ? `؛ استُبعد ${noRule} (لا توجد قاعدة رسوم، راجع يحتاج انتباه)` : ''}${corrected ? `؛ استُبعد ${corrected} (صُحّح يدوياً من قبل، راجعه في المسودة)` : ''}${lira ? `؛ استُبعد ${lira} (طلبات الليرة السورية: لا يوجد سعر صرف)` : ''}${old ? `؛ استُبعد ${old} (حُفظ قبل التغيير: القرار لمدير النظام)` : ''}.`,
           ),
         );
       } else {

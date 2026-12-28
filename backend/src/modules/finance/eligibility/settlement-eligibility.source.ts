@@ -17,7 +17,7 @@ import type {
 } from '../../settlements/eligibility-source';
 import { withLateCod } from '../../settlements/late-cod';
 import { SHIPMENT_COST_SELECT } from '../../shipping/carrier-cost.store';
-import { EXCLUSION_REASON_TEXT, feeRuleMissingText, inPeriod, SYP_NOT_READY_TEXT, type EligibleKind } from './eligibility-rules';
+import { EXCLUSION_REASON_TEXT, feeRuleMissingText, inPeriod, type EligibleKind } from './eligibility-rules';
 import { EligibilityService, type EligibleItem } from './eligibility.service';
 
 type Db = Prisma.TransactionClient | PrismaService;
@@ -29,9 +29,6 @@ const SOURCE_TYPE: Record<EligibleKind, Exclude<EligibleSourceType, 'billing_cyc
 };
 
 const DESCRIPTION: Record<EligibleKind, string> = { inbound: 'Inbound', outbound: 'Outbound', oms: 'Order' };
-
-/** D-171: no settlement takes a lira order until its fees can be turned into lira (B2). */
-const notReady = (i: EligibleItem): boolean => i.flags.includes('syp_not_ready');
 
 /**
  * Milestone 9 eligibility behind the Milestone 10 `EligibilitySource` contract
@@ -75,9 +72,9 @@ export class Milestone9EligibilitySource implements EligibilitySource {
     return all.filter((i) => (i.lateCod ? !codsOnLines.has(i.codRecordId!) : !taken.has(`${i.sourceType}:${i.sourceId}`)));
   }
 
-  /** Orders left out, not on a line yet: no plan rule for their type (D-111), lira, or an unknown currency (D-171). */
+  /** Orders left out, not on a line yet: no plan rule for their type (D-111) or an unknown currency (D-171). */
   async listLeftOut(companyId: string, period?: SettlementPeriod | null, db: Db = this.prisma) {
-    const { items, feeRuleMissing, oldCurrency } = await this.eligibility.splitByPrice(companyId, period?.from ?? null, period?.to ?? null, db);
+    const { feeRuleMissing, oldCurrency } = await this.eligibility.splitByPrice(companyId, period?.from ?? null, period?.to ?? null, db);
     type Left = Pick<EligibleItem, 'kind' | 'sourceId' | 'orderNumber'>;
     const leftOut = (i: Left, code: LeftOutItem['code'], reason: LeftOutItem['reason']): LeftOutItem => ({
       sourceType: SOURCE_TYPE[i.kind],
@@ -89,7 +86,6 @@ export class Milestone9EligibilitySource implements EligibilitySource {
     const out = [
       ...oldCurrency.map((i) => leftOut(i, 'old_currency', EXCLUSION_REASON_TEXT.old_currency)),
       ...feeRuleMissing.map((i) => leftOut(i, 'fee_rule_missing', feeRuleMissingText(i.kind))),
-      ...items.filter(notReady).map((i) => leftOut(i, 'syp_not_ready', SYP_NOT_READY_TEXT)),
     ];
     if (!out.length) return out;
     const onLines = await db.settlementLine.findMany({
@@ -116,7 +112,7 @@ export class Milestone9EligibilitySource implements EligibilitySource {
   }
 
   private async all(companyId: string, period: SettlementPeriod, db: Db): Promise<SettlementItem[]> {
-    const items = (await this.eligibility.listEligibleItems(companyId, period.from ?? null, period.to ?? null, db)).filter((i) => !notReady(i));
+    const items = await this.eligibility.listEligibleItems(companyId, period.from ?? null, period.to ?? null, db);
     const carrierCosts = await this.carrierCosts(db, items);
     const out = await withLateCod(db, companyId, items.map((i) => settlementItem(i, carrierCosts.get(i.sourceId) ?? null)));
 

@@ -21,6 +21,7 @@ type Line = Parameters<typeof lineAfterAmountEdit>[0];
 function line(over: Partial<Line> = {}): Line {
   return {
     lineType: 'oms_order',
+    currency: 'USD',
     codRecordId: 'cod-1',
     codAmount: D('10.00'),
     fulfillmentFee: D('1.00'),

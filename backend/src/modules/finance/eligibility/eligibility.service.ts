@@ -50,9 +50,7 @@ export type EligibleItemFlag =
   /** The order has no recorded "left the warehouse" moment (FIN-0076). */
   | 'left_warehouse_missing'
   /** The snapshot counted a product without weight as 0 kg (D-030 (7)). */
-  | 'unmeasured_lines'
-  /** D-171: a lira order; it satisfies the rules, and no settlement takes it yet. */
-  | 'syp_not_ready';
+  | 'unmeasured_lines';
 
 export type EligibleItem = {
   kind: EligibleKind;
@@ -383,7 +381,6 @@ export class EligibilityService {
     const flags: EligibleItemFlag[] = [];
     const ofOrder = storedCurrency(o.currency);
     const currency = rest.cod && storedCurrency(rest.cod.currency) !== ofOrder ? null : ofOrder;
-    if (currency === 'SYP_NEW') flags.push('syp_not_ready');
     if (!d.eligibleAt) flags.push('date_missing');
     if (kind !== 'inbound' && !rest.leftWarehouseAt) flags.push('left_warehouse_missing');
     return {

@@ -1,13 +1,15 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import { LineAmountsModal } from '../../components/finance/LineAmountsModal';
+import { SettlementRateNote } from '../../components/finance/SettlementRateNote';
 import { SettlementStatementView } from '../../components/finance/SettlementStatementView';
 import { SettlementTotals } from '../../components/finance/SettlementTotals';
 import { Link, useParams } from 'react-router-dom';
 
 import { Card, ListPageHeader } from '@ds';
 
+import { moneyText } from '../../../../shared/lib/money-text';
 import { SettlementsApi, type SettlementDetail } from '../../api/settlements';
 import { useAuth } from '../../auth/AuthContext';
 import { Button } from '../../components/Button';
@@ -58,6 +60,21 @@ export function SettlementDetailPage() {
     onError: (err) => toast.error(apiErrorMessage(err, t('The change was refused.', 'تم رفض التغيير.'))),
   });
 
+  // D-172: a draft follows the exchange rate. Reading never writes, so the page asks for it, once per new rate.
+  const followRate = useMutation({
+    mutationFn: () => SettlementsApi.refresh(id),
+    onSuccess: (data) => qc.setQueryData(['finance', 'settlements', id], data),
+    onError: (err) => toast.error(apiErrorMessage(err, t('The amounts could not be counted at the new exchange rate.', 'تعذر حساب المبالغ على سعر الصرف الجديد.'))),
+  });
+  const newRate = canWrite && s?.rate?.moved ? s.rate.now : null;
+  const askedFor = useRef<string | null>(null);
+  const { mutate: countAgain } = followRate;
+  useEffect(() => {
+    if (!newRate || askedFor.current === newRate) return;
+    askedFor.current = newRate;
+    countAgain();
+  }, [newRate, countAgain]);
+
   if (q.isLoading) return <div className="p-4">{t('Loading…', 'جارٍ التحميل…')}</div>;
   if (!s) return <div className="p-4">{t('Settlement not found.', 'التسوية غير موجودة.')}</div>;
 
@@ -72,6 +89,7 @@ export function SettlementDetailPage() {
 
   // Owner request (2026-12-07): the old mixed line table is gone; the draft line buttons sit on the rows of
   // the per-type tables instead (same buttons, same rules).
+  const hasLira = s.parts.some((p) => p.currency !== 'USD');
   const lineById = new Map(s.lines.map((l) => [l.id, l] as const));
   const lineActions = (row: { id: string }) => {
     const l = lineById.get(row.id);
@@ -89,15 +107,17 @@ export function SettlementDetailPage() {
             >
               {t('Remove', 'إزالة')}
             </Button>
-            <Button
-              size="sm"
-              variant="secondary"
-              data-testid="settlement-line-edit-amounts"
-              disabled={run.isPending}
-              onClick={() => setAmountsLine(l.id)}
-            >
-              {t('Edit amounts', 'تعديل المبالغ')}
-            </Button>
+            {l.currency !== 'SYP_NEW' && (
+              <Button
+                size="sm"
+                variant="secondary"
+                data-testid="settlement-line-edit-amounts"
+                disabled={run.isPending}
+                onClick={() => setAmountsLine(l.id)}
+              >
+                {t('Edit amounts', 'تعديل المبالغ')}
+              </Button>
+            )}
             {l.sourceChangedAt && (
               <Button
                 size="sm"
@@ -150,11 +170,19 @@ export function SettlementDetailPage() {
         </Link>
       </div>
 
+      {s.rate && <SettlementRateNote rate={s.rate} open={s.status === 'draft'} counted={followRate.isSuccess} isArabic={isArabic} />}
+
       <SettlementTotals
         settlement={s}
         isArabic={isArabic}
-        statement={(statement) => (
-          <SettlementStatementView statement={statement} isArabic={isArabic} lineActions={write ? lineActions : undefined} />
+        statement={(statement, part) => (
+          <SettlementStatementView
+            statement={statement}
+            currency={part?.currency}
+            dollars={part?.feesUsd && { total: part.feesUsd, ofLine: (lineId) => lineById.get(lineId)?.feesUsd }}
+            isArabic={isArabic}
+            lineActions={write ? lineActions : undefined}
+          />
         )}
       />
 
@@ -209,7 +237,7 @@ export function SettlementDetailPage() {
               <input data-testid="settlement-custom-description" className={input} value={desc} onChange={(e) => setDesc(e.target.value)} />
             </label>
             <label className="flex flex-col gap-1 text-sm">
-              {t('Amount', 'المبلغ')}
+              {hasLira ? t('Amount (USD)', 'المبلغ (دولار)') : t('Amount', 'المبلغ')}
               <input data-testid="settlement-custom-amount" className={input} value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="-10.00" />
             </label>
             <label className="flex min-w-[14rem] flex-1 flex-col gap-1 text-sm">
@@ -240,7 +268,12 @@ export function SettlementDetailPage() {
         <Card>
           <div className="flex flex-wrap items-end gap-3 p-3">
             {can.issue && (
-              <Button data-testid="settlement-issue" disabled={run.isPending || active.length === 0} onClick={() => run.mutate(() => SettlementsApi.issue(s.id))}>
+              <Button
+                data-testid="settlement-issue"
+                disabled={run.isPending || active.length === 0 || hasLira}
+                title={hasLira ? t('Issuing a settlement with SYP orders is not ready yet.', 'إصدار تسوية فيها طلبات بالليرة السورية غير جاهز بعد.') : undefined}
+                onClick={() => run.mutate(() => SettlementsApi.issue(s.id))}
+              >
                 {t('Issue to the client', 'إصدار للعميل')}
               </Button>
             )}
@@ -285,7 +318,7 @@ export function SettlementDetailPage() {
           <ul className="px-3 pb-3 text-sm">
             {removed.map((l) => (
               <li key={l.id}>
-                {l.description} · {l.net} {l.removeReason ? `· ${l.removeReason}` : ''}
+                {l.description} · {l.currency === 'SYP_NEW' ? moneyText(l.net, l.currency, isArabic ? 'ar' : 'en') : l.net} {l.removeReason ? `· ${l.removeReason}` : ''}
               </li>
             ))}
           </ul>
@@ -373,7 +406,8 @@ function EligibleItemsPanel({
                 {items.map((i) => {
                   const noPrice = i.ruleSnapshot?.flags?.includes('fee_not_fixed');
                   const correctedBefore = i.ruleSnapshot?.flags?.includes('cod_corrected_before');
-                  const cell = (v: string | number | undefined) => (v == null ? '—' : Number(v).toFixed(2));
+                  const cell = (v: string | number | undefined) =>
+                    v == null ? '—' : i.currency === 'SYP_NEW' ? moneyText(v, i.currency, isArabic ? 'ar' : 'en') : Number(v).toFixed(2);
                   return (
                     <tr key={i.sourceId} data-testid="settlement-eligible-row" className={noPrice || correctedBefore ? 'bg-amber-50 dark:bg-amber-900/30' : undefined}>
                       <td>
