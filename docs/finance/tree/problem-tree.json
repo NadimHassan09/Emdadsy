@@ -1710,7 +1710,7 @@
       "dependsOn": [],
       "classification": "partial",
       "why": "Rates are entered by hand (owner P10); an automatic source adds complexity.",
-      "expected": "No rate is fetched from the internet: no automatic mode, no custom source, no source test endpoint, no refresh; every SYP conversion uses the rate a super admin entered; an old automatic rate is shown as read-only history and never used (D-061).",
+      "expected": "No rate is fetched from the internet: no automatic mode, no custom source, no source test endpoint, no refresh; every SYP conversion uses the rate a super admin entered; an old automatic rate is shown as read-only history and never used (D-061). D-160, D-161: the client asked for an API again (2026-12-27). The retired module stays gone; the money module may read the rate from the Central Bank page or an own service, only when a super admin chooses it.",
       "affects": [
         "SVC.shipping-fx"
       ],
@@ -1760,7 +1760,7 @@
           "kind": "unit",
           "gate": "frontend",
           "cases": [
-            "FIN-0221 the exchange-rate card offers only the manual rate"
+            "FIN-0221, changed by D-160: the retired source test stays gone; a rate comes from the money module only"
           ]
         }
       ],

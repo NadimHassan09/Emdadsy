@@ -70,7 +70,7 @@ const EXPECTED = {
   'FIN-0102': 'Admins may edit an Issued settlement; every edit is audited and the client sees the change history; no finalize step besides Settled.',
   'FIN-0103': 'No carried-forward amounts: every settlement stands alone; once Settled nothing about its orders or fees can be edited; a later correction is a manual correction line in a new settlement. The dashboard shows no carried-forward figure.',
   'FIN-0151': 'Consumption = on-hand stock x product volume (stored, or L x W x H / 1e6); a product without a positive length, width and height counts 0 m3 and is listed by name and SKU (D-009 marker) in the admin plan storage panel, the admin invoice storage view and the client billing page; no rate, amount or invoice line is derived from volume (D-060).',
-  'FIN-0221': 'No rate is fetched from the internet: no automatic mode, no custom source, no source test endpoint, no refresh; every SYP conversion uses the rate a super admin entered; an old automatic rate is shown as read-only history and never used (D-061).',
+  'FIN-0221': 'No rate is fetched from the internet: no automatic mode, no custom source, no source test endpoint, no refresh; every SYP conversion uses the rate a super admin entered; an old automatic rate is shown as read-only history and never used (D-061). D-160, D-161: the client asked for an API again (2026-12-27). The retired module stays gone; the money module may read the rate from the Central Bank page or an own service, only when a super admin chooses it.',
   'FIN-0150': 'Volume is informational only and never charged (Q-20): consumption shown from stock; reserved-volume and excess-volume fees are not used in any charge.',
   'FIN-0023': 'The custom weight thresholds of a pricing group (included kg, increment kg, charge per increment) are saved and used by the fee calculation for that group; the default policy stays the global one.',
   'FIN-0050': 'A partial return reduces the current COD to the collected amount; the order shows a "partially delivered" marker (not a status) in both portals (FIN-0222).',
@@ -735,7 +735,7 @@ const TESTS = {
     ]),
     M15DB(['FIN-0221 FIN-0034 an SYP carrier cost converts with the rate an admin entered; an old automatic rate is history only']),
     { file: 'frontend/src/components/billing/m15-resource-volume.unit.spec.tsx', kind: 'unit', gate: 'frontend', cases: [
-      'FIN-0221 the exchange-rate card offers only the manual rate',
+      'FIN-0221, changed by D-160: the retired source test stays gone; a rate comes from the money module only',
     ] },
   ],
   // FIN-0034 closes with FIN-0221: SYP carrier cost conversion with the admin rate, on one database.
