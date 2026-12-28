@@ -128,6 +128,7 @@ describe('OMS Orders Validation Parity (F-01, F-03, F-08)', () => {
         const tx = {
           $executeRaw: jest.fn().mockResolvedValue(0),
           $queryRaw: jest.fn().mockResolvedValue([]),
+          moneySettings: { findUnique: jest.fn().mockResolvedValue({ orderCurrency: 'USD' }) }, // D-160: new orders in dollars
           omsOrder: {
             findUnique: jest.fn().mockResolvedValue(existingRecord),
             findFirst: jest.fn().mockResolvedValue(null),

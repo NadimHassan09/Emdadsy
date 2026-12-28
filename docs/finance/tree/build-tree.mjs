@@ -52,7 +52,7 @@ const EXPECTED = {
   'FIN-0049': 'A manual correction needs a reason (at least 3 characters, never a default) and is refused on a paid out, settled, returned or invalidated COD; the original amount never changes. Correction lines inside an Issued settlement follow D-003 in Milestone 10.',
   'FIN-0006': 'One audit pattern (recordFinanceAudit): who, when, why, before and after, written in the same transaction as the change; manual corrections need a reason. COD changes and missing-value corrections use it; later milestones (charges, plans, settlements) use the same helper.',
   'FIN-0009': 'A missing financial value gets a safe default and a marker (finance_missing_values), finance writers are notified, and the Needs attention page lists, filters and bulk-corrects them (value checked, reason required, audited). Fields become correctable when their milestone registers them.',
-  'FIN-0004': 'Every client-facing amount is USD; a new order, price or COD in another currency is refused with a clear message. Carrier costs may be USD or SYP (FIN-0213).',
+  'FIN-0004': 'Every client-facing amount is USD; a new order, price or COD in another currency is refused with a clear message. Carrier costs may be USD or SYP (FIN-0213). D-160, D-162: new orders are in the currency of the switch, dollars or new lira; a request in another currency is refused, and an order keeps its currency.',
   'FIN-0005': 'Half-up to 2 decimals per line; totals = sum of rounded lines; one shared money helper used by every calculation.',
   'FIN-0032': 'Fixed when the order leaves the warehouse (D-004); edits before that recalculate; afterwards only an admin edit with a reason inside a Draft or Issued settlement (FIN-0214) or a correction line.',
   'FIN-0033': 'The shipping fee charged to the client is USD only (D-008, FIN-0004); non-USD carrier costs are handled by FIN-0213.',
@@ -1149,9 +1149,9 @@ const TESTS = {
     ] },
     db(['FIN-0003 client invoice list never shows drafts or internal fields']),
   ],
-  'FIN-0004': [{ file: 'backend/src/common/money/usd-only.unit.spec.ts', kind: 'unit', gate: 'backend', cases: [
-    'FIN-0004 orders in another currency are refused with a clear message',
-    'FIN-0004 USD in any letter case, or no currency, is accepted',
+  'FIN-0004': [{ file: 'backend/src/common/money/request-currency.unit.spec.ts', kind: 'unit', gate: 'backend', cases: [
+    'FIN-0004 a currency or none reaches the service, which compares it with the switch or the order',
+    'FIN-0004 something that is no text, or a long text, is refused',
   ] }],
   'FIN-0005': [{ file: 'backend/src/common/money/money.unit.spec.ts', kind: 'unit', gate: 'backend', cases: [
     'FIN-0005 half-up to 2 decimals, including the binary edge cases',

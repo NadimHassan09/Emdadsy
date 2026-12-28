@@ -5,6 +5,7 @@ import { randomUUID } from 'crypto';
 import { ClientPrincipal } from '../../../common/auth/client-principal.types';
 import { AuthPrincipal } from '../../../common/auth/current-user.types';
 import { clientAuthPrincipal } from '../../../common/auth/client-auth-principal';
+import { isWholeLira, outsideCode } from '../../../common/money/order-currency';
 import { calendarTodayYmdServerLocal } from '../../../common/utils/order-planning-date';
 import { CreateOmsOrderDto } from '../../oms/dto/oms-order.dto';
 import { checkOmsDeliveryLocationLocally, resolveOmsDeliveryLocation } from '../../oms/oms-delivery-resolution';
@@ -12,7 +13,8 @@ import { OmsOrdersService } from '../../oms/oms-orders.service';
 import { ShippingGeoService } from '../../shipping/shipping-geo.service';
 import { OMS_ORDER_LEVEL_FIELDS } from './oms-client-import.schema';
 import { buildOmsImportTemplateXlsx } from './import-template-xlsx';
-import { readOmsTemplateRows } from './oms-template-reader';
+import { readOmsTemplate } from './oms-template-reader';
+import { templateCurrencyError } from './oms-import-template-stamp';
 import { assertDiscreteUomPositiveIntegerQuantity } from '../../../common/utils/discrete-uom-quantity';
 import { IMPORT_ADDRESS_FIELDS, matchImportAddress, type AddressChoices } from './oms-address-matcher';
 import {
@@ -64,7 +66,7 @@ export class OmsClientImportService {
   /** M2-04: the template lists the trader's own products in its SKU drop-down. */
   async getImportTemplateXlsx(companyId: string) {
     const products = await this.omsOrders.listProductsForImportTemplate(companyId);
-    return buildOmsImportTemplateXlsx(products);
+    return buildOmsImportTemplateXlsx(products, await this.omsOrders.newOrderCurrency());
   }
 
   /** Admin download: the admin picks the client company first. */
@@ -266,7 +268,9 @@ export class OmsClientImportService {
     const companyId = this.omsOrders.resolveImportCompanyId(user, companyIdRaw);
     await this.omsOrders.assertBillingAllowed(companyId);
     // M2-04: only our template is accepted (stamp + version), read from its header row.
-    const dataRows = readOmsTemplateRows(fileBuffer, originalName);
+    const { currency, rows: dataRows } = readOmsTemplate(fileBuffer, originalName);
+    // D-166: asked in the preview and again in the import, because the switch may move between them.
+    if (currency !== (await this.omsOrders.newOrderCurrency())) throw templateCurrencyError();
     const groups = groupRowsByOrderNumber(dataRows, 'order_number', OMS_ORDER_LEVEL_FIELDS, {
       allowMissingOrderNumber: true,
     });
@@ -422,8 +426,11 @@ export class OmsClientImportService {
         // D-159: a prepaid order has no amount, so its price may stay empty.
         const priceRaw = line.values.unit_price ?? '';
         const noPrice = paymentResult.ok && paymentResult.value === 'PREPAID' && !priceRaw.trim();
-        const priceResult = noPrice ? ({ ok: true, value: undefined } as const) : validateImportUnitPrice(priceRaw);
+        const priceResult = noPrice ? ({ ok: true, value: undefined } as const) : validateImportUnitPrice(priceRaw, currency);
         if (!priceResult.ok) problem(priceResult.message, 'unit_price', line.rowNumber);
+        else if (currency === 'SYP_NEW' && quantity !== null && !isWholeLira(new Prisma.Decimal(priceResult.value ?? 0).mul(quantity))) {
+          problem('Quantity x price must be a whole number of lira. / الكمية × السعر يجب أن يكون عدداً صحيحاً بالليرة.', 'unit_price', line.rowNumber);
+        }
 
         if (product && !seenProductIds.has(product.id) && quantity !== null && priceResult.ok) {
           lines.push({ productId: product.id, requestedQuantity: quantity, unitPrice: priceResult.value });
@@ -472,7 +479,7 @@ export class OmsClientImportService {
         notes: group.fields.notes || undefined,
         storeChannel: group.fields.store_channel || undefined,
         paymentMethod: paymentResult.value,
-        currency: 'USD',
+        currency: outsideCode(currency),
         externalReference: orderRef ?? undefined,
         clientReference: orderRef ?? undefined,
         shippingReceiverLat: delivery.lat ?? undefined,

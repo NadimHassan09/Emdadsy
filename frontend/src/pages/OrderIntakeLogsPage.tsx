@@ -22,6 +22,7 @@ import {
   formatReceivedAt,
   outcomeLabel,
   outcomeTone,
+  sentCurrencyLabel,
 } from '../lib/order-intake-log-display';
 import { defaultHomePath } from '../lib/rbac';
 import { useDebounced } from '../lib/useDebounced';
@@ -127,8 +128,15 @@ export function OrderIntakeLogsPage() {
       },
       {
         header: t('COD', 'COD'),
-        accessor: (r) => <span className="font-mono text-xs">{r.codAmount ?? '—'}</span>,
-        width: '80px',
+        accessor: (r) => (
+          <div>
+            <span className="font-mono text-xs">{r.codAmount ?? '—'}</span>
+            {r.currency ? (
+              <div className="whitespace-nowrap text-[11px] text-text-muted">{sentCurrencyLabel(r.currency, isArabic)}</div>
+            ) : null}
+          </div>
+        ),
+        width: '96px',
       },
       {
         header: t('Client IP', 'عنوان IP'),

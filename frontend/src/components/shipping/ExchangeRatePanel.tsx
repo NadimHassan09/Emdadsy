@@ -53,7 +53,7 @@ export function ExchangeRatePanel({ canEdit }: { canEdit: boolean }) {
       header: t(['State', 'الحالة']),
       accessor: (r) => (r.inUse ? <strong className="whitespace-nowrap text-status-success-fg">{t(['In use', 'مُستخدم الآن'])}</strong> : t(STATUS[r.status])),
     },
-    { header: t(['By', 'بواسطة']), accessor: (r) => r.by ?? t(['Hourly check', 'الفحص كل ساعة']) },
+    { header: t(['By', 'بواسطة']), accessor: (r) => r.by ?? t(['Automatic check', 'الفحص التلقائي']) },
     { header: t(['Time', 'الوقت']), accessor: (r) => formatTimestamp(r.at) },
   ];
 
@@ -194,7 +194,11 @@ function RateSettings({ rate }: { rate: RateView | null }) {
           {mode === 'api' ? (
             <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
               <p className="text-sm text-text-body">
-                {t(['Read every hour. Last good answer:', 'يُقرأ كل ساعة. آخر رد سليم:'])} {formatTimestamp(lastGoodAt)}
+                {t(
+                  settings.data?.kind === 'custom'
+                    ? ['Read every 3 hours. Last good answer:', 'يُقرأ كل 3 ساعات. آخر رد سليم:']
+                    : ['Read every hour. Last good answer:', 'يُقرأ كل ساعة. آخر رد سليم:'],
+                )} {formatTimestamp(lastGoodAt)}
               </p>
               <Button type="button" size="sm" variant="secondary" loading={checkNow.isPending} onClick={() => checkNow.mutate()}>
                 {t(['Check now', 'افحص الآن'])}

@@ -1,5 +1,7 @@
 import { createHash } from 'crypto';
 
+import { outsideCode, parseOrderCurrency } from '../../common/money/order-currency';
+
 /**
  * D-149: pure helpers of the order intake log. Every attempt to create an OMS order is recorded with
  * what arrived exactly as it arrived, what the system processed, who sent it and from where, the
@@ -220,6 +222,18 @@ function codFromLines(b: Record<string, unknown>): string | null {
 function importedOrderNumber(data: Record<string, unknown>): unknown {
   const list = data.createdOrderNumbers;
   return Array.isArray(list) && list.length === 1 ? list[0] : null;
+}
+
+/**
+ * D-167: the currency an order arrived with, or 'none', so that later nobody has to guess what a shop's 45 meant.
+ * Read from the kept body, so it is there for older orders too. Import files say it in the file, not in the body.
+ */
+export function intakeCurrency(channel: string, body: unknown): string | null {
+  if (!['api', 'client_form', 'admin_form'].includes(channel) || !body || typeof body !== 'object') return null;
+  const sent = (body as Record<string, unknown>).currency;
+  if (sent === undefined || sent === null || (typeof sent === 'string' && sent.trim() === '')) return 'none';
+  const known = parseOrderCurrency(sent);
+  return known ? outsideCode(known) : str(sent, 16);
 }
 
 /** Order facts read from what was sent (for the list and search) and from the answer. */

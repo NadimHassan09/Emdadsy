@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient, keepPreviousData } from '@tanstack/react-query';
-import { useEffect, useMemo, useState } from 'react';
+import { Fragment, useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 
 import { useAuth } from '../auth/AuthContext';
@@ -36,6 +36,10 @@ import { getReturnStatusOptions, getReturnStatusDisplay } from '../lib/oms-retur
 import { CompaniesApi } from '../api/companies';
 import { COD_STATUS_LABELS, type CodRecord, type CodRecordStatus, type OmsReturn } from '../api/oms';
 import { CodApi, OmsReturnsApi } from '../api/oms';
+import { MONEY_QK, MoneyApi } from '../api/money';
+import { sumPerCurrency, totalTexts, type CurrencyAmount } from '../../../shared/lib/currency-totals';
+import { moneyText } from '../../../shared/lib/money-text';
+import { formCurrency } from '../../../shared/lib/order-form-currency';
 import { Modal } from '../components/Modal';
 import { QK } from '../constants/query-keys';
 import { buildCodListParams } from '../lib/oms-cod-list-params';
@@ -89,9 +93,19 @@ function useIsArabic(): boolean {
   );
 }
 
-function fmtMoney(value: string | null | undefined, currency?: string | null): string {
-  if (!value) return '—';
-  return `${value}${currency ? ` ${currency}` : ''}`;
+/** "$45.50 and 3,000 SYP": each amount keeps its own reading direction. */
+function Totals({ totals, isArabic }: { totals: readonly CurrencyAmount[]; isArabic: boolean }) {
+  const texts = totalTexts(totals.length ? totals : [{ currency: 'USD', amount: 0 }], isArabic);
+  return (
+    <>
+      {texts.map((text, i) => (
+        <Fragment key={text}>
+          {i > 0 ? (isArabic ? ' و ' : ' and ') : null}
+          <bdi>{text}</bdi>
+        </Fragment>
+      ))}
+    </>
+  );
 }
 
 const COD_RECORD_STATUS_OPTIONS: { value: CodRecordStatus; label: string }[] = [
@@ -138,6 +152,7 @@ const COD_FILTER_DEFAULTS = {
   createdTo: '',
   amountMin: '',
   amountMax: '',
+  amountCurrency: '',
 };
 
 const OMS_RETURNS_FILTER_DEFAULTS = {
@@ -184,7 +199,10 @@ export function OmsCodPage() {
   });
   const companies = companiesQuery.data ?? [];
 
-  const listParams = useMemo(() => buildCodListParams(appliedFilters), [appliedFilters]);
+  // D-165: an amount filter works inside one currency and starts on the one of new orders.
+  const orderCurrency = useQuery({ queryKey: MONEY_QK.orderCurrency, queryFn: MoneyApi.orderCurrency });
+  const currentCurrency = formCurrency(orderCurrency.data?.currency);
+  const listParams = useMemo(() => buildCodListParams(appliedFilters, currentCurrency), [appliedFilters, currentCurrency]);
 
   const pagination = useChunkedServerPagination<CodRecord>({
     chunkSize: CHUNK_SIZE_STANDARD,
@@ -201,6 +219,16 @@ export function OmsCodPage() {
   });
   const counts = countsQuery.data;
 
+  /** The amounts of one status (all valid ones without), a line per currency. */
+  const amountsOf = (status?: CodRecordStatus) =>
+    sumPerCurrency((counts?.byCurrency ?? []).filter((r) => (status ? r.status === status : r.status !== 'invalidated')));
+  const amountsSub = (status?: CodRecordStatus) => {
+    if (!counts?.byCurrency) return undefined;
+    const totals = amountsOf(status);
+    if (!totals.length) return status ? undefined : moneyText(0, 'USD', isArabic ? 'ar' : 'en');
+    return totalTexts(totals, isArabic).map((text) => <span key={text} className="block"><bdi>{text}</bdi></span>);
+  };
+
   const codStatusItems: StatusCardItem[] = useMemo(
     () => [
       {
@@ -209,14 +237,14 @@ export function OmsCodPage() {
         count: counts?.all,
         tone: 'neutral',
         icon: 'grid',
-        sub: counts?.amounts?.allValid != null ? `$${counts.amounts.allValid}` : undefined,
+        sub: amountsSub(),
         title: t('COD of delivered orders', 'تحصيل الطلبات المسلّمة'),
       },
-      { value: 'pending', label: t('Pending', 'معلق'), count: counts?.pending, tone: 'warning', icon: 'hourglass', sub: counts?.amounts?.pending != null ? `$${counts.amounts.pending}` : undefined },
-      { value: 'available', label: t('Available', 'متاح'), count: counts?.available, tone: 'info', icon: 'wallet', sub: counts?.amounts?.available != null ? `$${counts.amounts.available}` : undefined },
+      { value: 'pending', label: t('Pending', 'معلق'), count: counts?.pending, tone: 'warning', icon: 'hourglass', sub: amountsSub('pending') },
+      { value: 'available', label: t('Available', 'متاح'), count: counts?.available, tone: 'info', icon: 'wallet', sub: amountsSub('available') },
       { value: 'paid_out', label: isArabic ? COD_STATUS_LABELS.paid_out.ar : COD_STATUS_LABELS.paid_out.en, count: counts?.paid_out, tone: 'success', icon: 'send' },
       // D-140: no Returned / Invalid cards: the COD page shows only orders that are Delivered now.
-      { value: 'settled', label: t('Settled', 'مسوّى'), count: counts?.settled, tone: 'teal', icon: 'handshake', sub: counts?.amounts?.settled != null ? `$${counts.amounts.settled}` : undefined },
+      { value: 'settled', label: t('Settled', 'مسوّى'), count: counts?.settled, tone: 'teal', icon: 'handshake', sub: amountsSub('settled') },
     ],
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [counts, isArabic],
@@ -341,13 +369,13 @@ export function OmsCodPage() {
         </span>
       ),
     },
-    { key: 'original', label: t('Original', 'الأصلي'), align: 'right', render: (row) => <span className="ed-num">{fmtMoney(row.originalAmount, row.currency)}</span> },
+    { key: 'original', label: t('Original', 'الأصلي'), align: 'right', render: (row) => <span className="ed-num">{moneyText(row.originalAmount, row.currency, isArabic ? 'ar' : 'en')}</span> },
     {
       key: 'current',
       label: t('Current', 'الحالي'),
       align: 'right',
       render: (row) => (
-        <span className={row.currentAmount !== row.originalAmount ? 'ed-num ed-strong' : 'ed-num'}>{fmtMoney(row.currentAmount, row.currency)}</span>
+        <span className={row.currentAmount !== row.originalAmount ? 'ed-num ed-strong' : 'ed-num'}>{moneyText(row.currentAmount, row.currency, isArabic ? 'ar' : 'en')}</span>
       ),
     },
     {
@@ -405,10 +433,12 @@ export function OmsCodPage() {
     chips.push({ key: 'from', label: t('Created from', 'من تاريخ'), value: appliedFilters.createdFrom, onRemove: () => applyPatch({ createdFrom: '' }) });
   if (appliedFilters.createdTo)
     chips.push({ key: 'to', label: t('Created to', 'إلى تاريخ'), value: appliedFilters.createdTo, onRemove: () => applyPatch({ createdTo: '' }) });
+  const amountCurrency = formCurrency(appliedFilters.amountCurrency || currentCurrency);
+  const amountChip = (value: string) => moneyText(value, amountCurrency, isArabic ? 'ar' : 'en');
   if (appliedFilters.amountMin)
-    chips.push({ key: 'min', label: t('Amount from', 'المبلغ من'), value: appliedFilters.amountMin, onRemove: () => applyPatch({ amountMin: '' }) });
+    chips.push({ key: 'min', label: t('Amount from', 'المبلغ من'), value: amountChip(appliedFilters.amountMin), onRemove: () => applyPatch({ amountMin: '' }) });
   if (appliedFilters.amountMax)
-    chips.push({ key: 'max', label: t('Amount to', 'المبلغ إلى'), value: appliedFilters.amountMax, onRemove: () => applyPatch({ amountMax: '' }) });
+    chips.push({ key: 'max', label: t('Amount to', 'المبلغ إلى'), value: amountChip(appliedFilters.amountMax), onRemove: () => applyPatch({ amountMax: '' }) });
   const moreCount = ['createdFrom', 'createdTo', 'amountMin', 'amountMax'].filter((k) => appliedFilters[k as keyof typeof appliedFilters]).length;
 
   const scanTone: Record<string, Tone> = { pending: 'warning', available: 'info' };
@@ -420,6 +450,12 @@ export function OmsCodPage() {
       </Field>
       <Field label={t('Amount to', 'المبلغ إلى')} htmlFor="cod-filter-max">
         <Input id="cod-filter-max" type="number" min={0} value={draftFilters.amountMax ?? ''} onChange={(e) => setDraft({ amountMax: e.target.value })} />
+      </Field>
+      <Field label={t('Currency of the amount', 'عملة المبلغ')} htmlFor="cod-filter-currency">
+        <Select id="cod-filter-currency" value={draftFilters.amountCurrency || currentCurrency} onChange={(e) => setDraft({ amountCurrency: e.target.value })}>
+          <option value="SYP">{t('Syrian lira (SYP)', 'ليرة سورية (ل.س)')}</option>
+          <option value="USD">{t('US dollars (USD)', 'دولار أمريكي (USD)')}</option>
+        </Select>
       </Field>
     </>
   );
@@ -520,11 +556,11 @@ export function OmsCodPage() {
       <div className="ed-stack-sm">
         <StatusCards label={t('COD status', 'حالة COD')} items={codStatusItems} value={appliedFilters.status} onChange={handleSelectCodStatus} />
         {/* D-140: the cards and totals cover only COD of orders that are Delivered now. */}
-        {counts?.amounts && (
+        {counts?.byCurrency && (
           <p className="ed-cell-sub ed-num" data-testid="cod-amounts-line">
-            {isArabic ? 'إجمالي التحصيل (الطلبات المسلّمة)' : 'COD total (delivered orders)'}: {counts.amounts.allValid}
+            {isArabic ? 'إجمالي التحصيل (الطلبات المسلّمة)' : 'COD total (delivered orders)'}: <Totals totals={amountsOf()} isArabic={isArabic} />
             {' · '}
-            {isArabic ? 'مسوّى' : 'Settled'}: {counts.amounts.settled ?? '0.00'}
+            {isArabic ? 'مسوّى' : 'Settled'}: <Totals totals={amountsOf('settled')} isArabic={isArabic} />
           </p>
         )}
       </div>

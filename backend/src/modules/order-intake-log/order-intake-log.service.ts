@@ -4,7 +4,7 @@ import { Prisma } from '@prisma/client';
 
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { ListOrderIntakeLogsQueryDto } from './dto/list-order-intake-logs-query.dto';
-import { ORDER_INTAKE_RETENTION_DAYS, intakeChanges, parseJsonOrNull } from './order-intake-record';
+import { ORDER_INTAKE_RETENTION_DAYS, intakeChanges, intakeCurrency, parseJsonOrNull } from './order-intake-record';
 
 const SUMMARY_SELECT = {
   id: true,
@@ -170,6 +170,14 @@ export class OrderIntakeLogService {
           select: { id: true, orderNumber: true },
         })
       : [];
+    // Only the currency of each kept body, never the whole bodies: they can be large.
+    const sent = rows.length
+      ? await this.prisma.$queryRaw<Array<{ id: string; body: unknown }>>`
+          SELECT id, jsonb_build_object('currency', parsed_body->'currency') AS body
+            FROM order_intake_logs
+           WHERE id = ANY(${rows.map((r) => r.id)}::uuid[]) AND jsonb_typeof(parsed_body) = 'object'`
+      : [];
+    const bodies = new Map(sent.map((r) => [r.id, r.body]));
     const orderIds = new Map(orders.map((o) => [o.orderNumber, o.id]));
     const names = new Map(companies.map((c) => [c.id, c.name]));
     return rows.map((r) => ({
@@ -192,6 +200,7 @@ export class OrderIntakeLogService {
       recipientName: r.recipientName,
       recipientPhone: r.recipientPhone,
       codAmount: r.codAmount,
+      currency: intakeCurrency(r.channel, bodies.get(r.id)),
       errorMessage: r.errorMessage,
     }));
   }

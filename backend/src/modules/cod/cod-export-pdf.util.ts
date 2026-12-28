@@ -11,13 +11,17 @@ import {
   type ReportColumn,
   type ReportLang,
 } from '../../pdf/report-document';
+import { shownCode } from '../../common/money/currency-totals';
+import { currencyText } from '../../common/money/order-currency';
 import { groupRows, sortRows } from '../../pdf/report-order';
 import type { CodReportLayout } from './cod-report-layout';
 import {
   ALL_CLIENTS_LABEL,
   buildCodReportView,
+  codCurrencyBlocks,
   collectionStatusLabel,
   displayRecipientName,
+  hasLira,
   parseCodAmount,
   payoutStatusLabel,
   summarizeCodRecords,
@@ -99,6 +103,9 @@ export function codReportDay(value: Date | string | null | undefined): string {
   return Number.isNaN(date.getTime()) ? '—' : date.toISOString().slice(0, 10);
 }
 
+const money = (value: number, currency: string) =>
+  currency === 'SYP_NEW' ? ltr(value.toLocaleString('en-US', { maximumFractionDigits: 0 })) : plainMoney(value);
+
 type Key = (r: CodExportRecord) => string | number | Date | null;
 const dateOf = (value: Date | string | null | undefined) => (value ? new Date(value) : null);
 const cityOf = (r: CodExportRecord) => r.city?.trim() || null;
@@ -140,11 +147,17 @@ export function buildCodReportHtml(params: {
   const status = (label: string) => t.status[label] ?? label;
   const empty: CodCurrencySummary = { currency: 'USD', recordCount: 0, collected: 0, paidOut: 0, collectedUnpaid: 0, uncollected: 0, returned: 0 };
 
+  // D-165: with lira on the paper every currency has its full name; a report without it stays as it was.
+  const named = hasLira(view.records);
+  const unit = (currency: string) => (currency === 'SYP_NEW' && lang === 'ar' ? 'ل.س' : shownCode(currency));
   // One block per currency: amounts of different currencies are never added.
   const totals = (view.summary.byCurrency.length ? view.summary.byCurrency : [empty])
     .map((c) => {
-      const row = (label: string, value: number, cls = '') => `<tr><td>${esc(label)}</td><td class="${cls}">${plainMoney(value)}</td></tr>`;
-      return `<div class="result"><span>${esc(t.collected)}</span><strong><bdi dir="ltr">${plainMoney(c.collected)} ${esc(c.currency)}</bdi></strong></div>
+      const row = (label: string, value: number, cls = '') => `<tr><td>${esc(label)}</td><td class="${cls}">${money(value, c.currency)}</td></tr>`;
+      const amount = named
+        ? `${money(c.collected, c.currency)} ${esc(currencyText(c.currency, lang))}`
+        : `<bdi dir="ltr">${plainMoney(c.collected)} ${esc(c.currency)}</bdi>`;
+      return `<div class="result"><span>${esc(t.collected)}</span><strong>${amount}</strong></div>
   <table class="sum"><tbody>${row(t.paidOut, c.paidOut)}${row(t.collectedUnpaid, c.collectedUnpaid, 'plus')}${row(t.uncollected, c.uncollected)}${
     c.returned ? row(t.returned, c.returned) : ''
   }</tbody></table>`;
@@ -152,14 +165,11 @@ export function buildCodReportHtml(params: {
     .join('');
 
   const { sort, dir = 'asc', group = 'none' } = params.layout ?? {};
-  const sorted = sort ? sortRows(view.records, SORT_KEY[sort], dir, SORT_KEY.number) : view.records;
-  const groups = group === 'none' ? null : groupRows(sorted, GROUP_KEY[group], group === sort ? dir : 'asc');
-  const records = groups?.flat() ?? sorted;
   /** Per currency. A status group holds one kind of amount; any other group says how much of it was collected. */
   const groupAmount = (list: CodExportRecord[]) => {
     const amounts = summarizeCodRecords(list)
       .byCurrency.map((c) => ({ currency: c.currency, value: group === 'status' ? c.collected + c.uncollected + c.returned : c.collected }))
-      .map((c) => `${plainMoney(c.value)} <small>${esc(c.currency)}</small>`)
+      .map((c) => `${money(c.value, c.currency)} <small>${esc(unit(c.currency))}</small>`)
       .join(' + ');
     return group === 'status' ? amounts : `${esc(t.groupCollected)} ${amounts}`;
   };
@@ -179,9 +189,9 @@ export function buildCodReportHtml(params: {
     { label: t.city, width: 10, cell: (r) => `<bdi>${esc(r.city?.trim() || '—')}</bdi>` },
     {
       label: t.amount,
-      width: fitWidth(12, view.records.map((r) => `${amountText(parseCodAmount(r.currentAmount))}${r.currency}`)),
+      width: fitWidth(12, view.records.map((r) => `${amountText(parseCodAmount(r.currentAmount))}${unit(r.currency)}`)),
       kind: 'number',
-      cell: (r) => `<b>${plainMoney(parseCodAmount(r.currentAmount))}</b> <small>${esc(r.currency)}</small>`,
+      cell: (r) => `<b>${money(parseCodAmount(r.currentAmount), r.currency)}</b> <small>${esc(unit(r.currency))}</small>`,
     },
     {
       label: t.collection,
@@ -196,6 +206,19 @@ export function buildCodReportHtml(params: {
     { label: t.payoutDate, width: 11.5, kind: 'date', cell: (r) => ltr(codReportDay(r.paidOutAt)) },
   ];
 
+  const section = (list: CodExportRecord[]) => {
+    const sorted = sort ? sortRows(list, SORT_KEY[sort], dir, SORT_KEY.number) : list;
+    const groups = group === 'none' ? null : groupRows(sorted, GROUP_KEY[group], group === sort ? dir : 'asc');
+    return reportSection({
+      tone: 'plus',
+      title: named ? `${t.section}: ${currencyText(list[0].currency, lang)}` : t.section,
+      count: t.count(list.length),
+      columns,
+      rows: (groups?.flat() ?? sorted).map((r) => columns.map((c) => c.cell(r))),
+      groups: groups?.map((g) => ({ title: groupTitle(g[0]), count: t.count(g.length), size: g.length, note: groupAmount(g) })),
+    });
+  };
+
   return reportDocument({
     lang,
     brand: params.brand,
@@ -207,14 +230,7 @@ export function buildCodReportHtml(params: {
     ],
     body: `${totals}${
       view.records.length
-        ? reportSection({
-            tone: 'plus',
-            title: t.section,
-            count: t.count(view.records.length),
-            columns,
-            rows: records.map((r) => columns.map((c) => c.cell(r))),
-            groups: groups?.map((g) => ({ title: groupTitle(g[0]), count: t.count(g.length), size: g.length, note: groupAmount(g) })),
-          })
+        ? codCurrencyBlocks(view.records).map(section).join('')
         : `<p class="empty">${esc(t.empty)}</p>`
     }`,
   });

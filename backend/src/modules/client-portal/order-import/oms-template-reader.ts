@@ -1,5 +1,6 @@
 import { BadRequestException, PayloadTooLargeException } from '@nestjs/common';
 
+import type { OrderCurrency } from '../../../common/money/order-currency';
 import { normalizeHeader } from '../../oms/oms-orders-csv.util';
 import { mapHeaderRow, rowValues } from './order-import.grouping';
 import { CLIENT_IMPORT_MAX_FILE_BYTES, CLIENT_IMPORT_MAX_ROWS } from './order-import.limits';
@@ -8,10 +9,11 @@ import {
   OMS_CLIENT_IMPORT_ALIASES,
   OMS_CLIENT_IMPORT_REQUIRED_COLUMNS,
 } from './oms-client-import.schema';
+import { LIRA_PRICE_HEADING } from './oms-import-template.columns';
 import {
   OMS_TEMPLATE_STAMP_SHEET,
-  assertCurrentTemplate,
   readTemplateStamp,
+  templateCurrency,
   templateRequiredError,
 } from './oms-import-template-stamp';
 
@@ -49,8 +51,9 @@ function cleanHeader(raw: string): string {
  * must be there with the current version, otherwise the upload window is told what to do
  * (IMPORT_TEMPLATE_REQUIRED / IMPORT_TEMPLATE_OUTDATED). Only the Orders and stamp sheets are
  * parsed (the hidden location lists are skipped), and rows keep their real Excel row numbers.
+ * The answer says in which currency the prices were typed (D-166).
  */
-export function readOmsTemplateRows(fileBuffer: Buffer, originalName?: string): SpreadsheetRow[] {
+export function readOmsTemplate(fileBuffer: Buffer, originalName?: string): { currency: OrderCurrency; rows: SpreadsheetRow[] } {
   if (fileBuffer.byteLength > CLIENT_IMPORT_MAX_FILE_BYTES) {
     throw new PayloadTooLargeException('Import file must be 5 MB or smaller.');
   }
@@ -71,7 +74,7 @@ export function readOmsTemplateRows(fileBuffer: Buffer, originalName?: string): 
   } catch {
     throw templateRequiredError();
   }
-  assertCurrentTemplate(readTemplateStamp(workbook.Sheets[OMS_TEMPLATE_STAMP_SHEET]));
+  const currency = templateCurrency(readTemplateStamp(workbook.Sheets[OMS_TEMPLATE_STAMP_SHEET]));
 
   const sheet = workbook.Sheets[ORDERS_SHEET];
   if (!sheet || !sheet['!ref']) {
@@ -108,6 +111,11 @@ export function readOmsTemplateRows(fileBuffer: Buffer, originalName?: string): 
     }
   }
 
+  // D-166: the heading the shop read while typing must say the same currency as the stamp.
+  const priceHeading = cleanHeader(rows[headerIndex]![indexByField.unit_price!] ?? '');
+  const readsLira = normalizeHeader(priceHeading) === normalizeHeader(LIRA_PRICE_HEADING);
+  if (readsLira !== (currency === 'SYP_NEW')) throw templateRequiredError();
+
   const ignored = new Set(['product_name']);
   const dataRows: SpreadsheetRow[] = [];
   for (let i = headerIndex + 1; i < rows.length; i++) {
@@ -124,5 +132,5 @@ export function readOmsTemplateRows(fileBuffer: Buffer, originalName?: string): 
       `Import has ${dataRows.length} data rows; maximum is ${CLIENT_IMPORT_MAX_ROWS}.`,
     );
   }
-  return dataRows;
+  return { currency, rows: dataRows };
 }

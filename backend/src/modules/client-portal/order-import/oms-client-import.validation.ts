@@ -15,6 +15,7 @@ import {
   recipientPhoneParts,
   countryDisplayName,
 } from '../../../common/validators/recipient-contact';
+import { isWholeLira, type OrderCurrency } from '../../../common/money/order-currency';
 import { IMPORT_ADDRESS_FIELDS, type ImportAddressField } from './oms-address-matcher';
 import { excelSerialToYmd } from './spreadsheet.parse';
 
@@ -404,9 +405,10 @@ export function validateImportPositiveQuantity(
   return { ok: true, value: n };
 }
 
-/** M2-04 — unit price: decimals allowed like the order form (up to 4 places, 0 or more). */
+/** M2-04 — unit price: decimals allowed like the order form (up to 4 places, 0 or more). Lira prices are whole (D-166). */
 export function validateImportUnitPrice(
   raw: string,
+  currency: OrderCurrency = 'USD',
 ): { ok: true; value: number } | { ok: false; message: string } {
   const value = normalizeImportNumberText(raw);
   if (!value) {
@@ -421,6 +423,9 @@ export function validateImportUnitPrice(
   const n = Number(value);
   if (!Number.isFinite(n) || n < 0) {
     return { ok: false, message: 'Unit price cannot be negative.' };
+  }
+  if (currency === 'SYP_NEW' && !isWholeLira(value)) {
+    return { ok: false, message: 'Unit price in lira must be a whole number, for example 1500. / سعر القطعة بالليرة رقم صحيح بدون كسور.' };
   }
   if (n > 99_999_999) {
     return { ok: false, message: 'Unit price must not exceed 99,999,999.' };

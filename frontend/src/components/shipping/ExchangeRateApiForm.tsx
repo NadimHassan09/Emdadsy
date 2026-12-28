@@ -12,6 +12,16 @@ import { ConfirmModal } from '../ConfirmModal';
 import { TextField } from '../TextField';
 import { useToast } from '../ToastProvider';
 
+/** Free, without a key, and it repeats the Central Bank's own numbers (checked 2026-12-28: 138.50 on both). */
+const LIRASCOPE = {
+  name: 'LiraScope',
+  url: 'https://lirascope.syria-cloud.sy/api/v1/rates/latest?currencies=USD',
+  path: 'cbsRates.0.sell',
+  keyHeader: '',
+  key: '',
+  oldLira: false,
+};
+
 type RefusedError = Error & { code?: string; fields?: Record<string, string> };
 type Kind = RateApiInput['kind'];
 
@@ -106,6 +116,13 @@ export function ExchangeRateApiForm({ saved, current, onSaved }: { saved: RateAp
 
       {kind === 'custom' ? (
         <div className="grid gap-3 md:grid-cols-2">
+          <div className="flex flex-wrap items-center gap-2 text-sm text-text-muted md:col-span-2">
+            <span>{t(['If the Central Bank page stops answering:', 'إذا توقفت صفحة المصرف المركزي عن الرد:'])}</span>
+            <Button type="button" size="sm" variant="secondary" onClick={() => change(LIRASCOPE)}>
+              {t(['Fill in LiraScope', 'املأ بيانات LiraScope'])}
+            </Button>
+            <span>{t(["a free service that repeats the Central Bank's rate.", 'خدمة مجانية تعيد نشر سعر المصرف المركزي.'])}</span>
+          </div>
           <TextField label={t(['Name', 'الاسم'])} required maxLength={80} {...field('name')} aria-label={t(['Name', 'الاسم'])} />
           <TextField
             label={t(['Address', 'العنوان'])}

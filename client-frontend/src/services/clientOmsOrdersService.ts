@@ -51,7 +51,8 @@ export interface CreateClientOmsOrderInput {
   notes?: string;
   storeChannel?: string;
   paymentMethod?: ClientOmsPaymentMethod;
-  currency?: string;
+  /** The currency the prices were typed in; the server refuses another one than the switch's. */
+  currency: 'USD' | 'SYP';
   lines: CreateClientOmsOrderLineInput[];
 }
 
@@ -181,7 +182,10 @@ export interface ClientCodReportPage {
   offset: number;
   summary: {
     orderCount: number;
+    /** Dollars only. */
     totalCodAmount: string;
+    /** D-165: one total per currency. */
+    totals?: Array<{ currency: string; amount: string }>;
     statusCounts?: Record<string, number>;
   };
 }

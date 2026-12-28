@@ -66,7 +66,7 @@ export class ExternalOmsLineDto {
 /**
  * External OMS create — same business fields as Client Portal create + CSV import.
  * `product_name` is not accepted (product is resolved by SKU only).
- * Currency is always USD.
+ * The currency is named by the sender (D-167).
  */
 export class ExternalCreateOmsOrderDto {
   /** Customer reference / idempotency key (CSV: order_number). */
@@ -127,6 +127,10 @@ export class ExternalCreateOmsOrderDto {
     message: 'paymentMethod must be exactly one of: COD, Prepaid, or Credit.',
   })
   paymentMethod!: OmsPaymentMethod;
+
+  /** D-167: "SYP" or "USD". Any value reaches the service, which names it together with the order's other mistakes. */
+  @IsOptional()
+  currency?: unknown;
 
   @IsOptional()
   @IsString()

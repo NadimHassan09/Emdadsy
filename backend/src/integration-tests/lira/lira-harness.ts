@@ -22,12 +22,25 @@ export async function setRate(prisma: PrismaClient, newSypPerUsd: number | null)
 
 /** How many SQL statements `fn` runs. */
 export async function countQueries(ctx: LiraCtx, fn: () => Promise<unknown>): Promise<number> {
-  const before = ctx.queries();
+  const before = await settled(ctx);
   await fn();
-  return ctx.queries() - before;
+  return (await settled(ctx)) - before;
 }
 
-export async function runLiraSuite(title: string, cases: LiraCase[]): Promise<void> {
+/** Prisma reports a query a moment after it is done, so the count is read only when no report came for 40 ms. */
+async function settled(ctx: LiraCtx): Promise<number> {
+  for (let last = -1; ; ) {
+    const now = ctx.queries();
+    if (now === last) return now;
+    last = now;
+    await new Promise((r) => setTimeout(r, 40));
+  }
+}
+
+/** `LIRA_ONLY="A5"` runs only the cases whose name contains it, while working on them; CI runs all. */
+export async function runLiraSuite(title: string, all: LiraCase[], after?: () => Promise<void>): Promise<void> {
+  const cases = all.filter((c) => c.name.includes(process.env.LIRA_ONLY ?? ''));
+  if (process.env.LIRA_ONLY && !cases.length) throw new Error(`No case matches ${process.env.LIRA_ONLY}.`);
   const host = new URL(process.env.DATABASE_URL ?? '').hostname.replace(/^\[|\]$/g, '');
   if (!LOCAL_HOSTS.includes(host)) throw new Error(`Refusing to run ${title} against ${host}.`);
   const prisma = new PrismaClient({ log: [{ emit: 'event', level: 'query' }] });
@@ -47,10 +60,12 @@ export async function runLiraSuite(title: string, cases: LiraCase[]): Promise<vo
       }
     }
   } finally {
+    await after?.();
     await setOrderCurrency(prisma as unknown as PrismaClient, saved.orderCurrency === 'SYP_NEW' ? 'SYP_NEW' : 'USD');
     await setRate(prisma as unknown as PrismaClient, savedRate?.manualRate == null ? null : Number(savedRate.manualRate) / 100);
     await prisma.$disconnect();
   }
   console.log(`${title}: ${cases.length - failed} passed, ${failed} failed`);
-  if (failed) process.exit(1);
+  // The app leaves timers behind; the suite is finished here.
+  process.exit(failed ? 1 : 0);
 }

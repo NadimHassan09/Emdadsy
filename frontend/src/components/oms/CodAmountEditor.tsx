@@ -11,11 +11,13 @@ import {
   type CodEditLine,
   type CodEditMode,
 } from '../../lib/cod-amount-edit';
-import { tr } from '../../lib/ui-text';
+import { isArabicUi, tr } from '../../lib/ui-text';
+import { moneyText } from '../../../../shared/lib/money-text';
+import { currencyMark, formCurrency } from '../../../../shared/lib/order-form-currency';
 import { Button } from '../Button';
 import { Modal } from '../Modal';
 
-const fmt = (n: number, currency: string) => `${n.toFixed(2)} ${currency}`;
+const fmt = (n: number, currency: string) => moneyText(n, currency, isArabicUi() ? 'ar' : 'en');
 
 /**
  * D-146: the fields of a COD change: a new amount (0 allowed) or the broken units per product, and the
@@ -37,6 +39,8 @@ export function CodAmountFields({
   idPrefix?: string;
 }) {
   const next = nextCodAmount(current, lines, draft);
+  const lira = formCurrency(currency) === 'SYP';
+  const mark = currencyMark(formCurrency(currency), isArabicUi());
   const setMode = (mode: CodEditMode) => onChange({ ...draft, mode });
   const tab = (mode: CodEditMode, label: string) => (
     <button
@@ -63,13 +67,13 @@ export function CodAmountFields({
       {draft.mode === 'amount' ? (
         <label className="block">
           <span className="mb-1 block text-xs font-medium text-text-muted">
-            {tr(`New COD (${currency}), 0 allowed`, `مبلغ التحصيل الجديد (${currency})، يُسمح بـ 0`)}
+            {tr(`New COD (${mark}), 0 allowed`, `مبلغ التحصيل الجديد (${mark})، يُسمح بـ 0`)}
           </span>
           <input
             type="number"
             min="0"
-            step="0.01"
-            inputMode="decimal"
+            step={lira ? '1' : '0.01'}
+            inputMode={lira ? 'numeric' : 'decimal'}
             className="ed-input w-full"
             value={draft.amount}
             onChange={(e) => onChange({ ...draft, amount: e.target.value })}
@@ -98,7 +102,7 @@ export function CodAmountFields({
                 <tr key={l.productId} className="border-t border-slate-100">
                   <td className="py-1 pe-2">{l.label}</td>
                   <td className="py-1">{l.quantity}</td>
-                  <td className="py-1">{l.unitPrice == null ? '—' : l.unitPrice}</td>
+                  <td className="py-1">{l.unitPrice == null ? '—' : fmt(l.unitPrice, currency)}</td>
                   <td className="py-1">
                     <input
                       type="number"
@@ -194,7 +198,7 @@ export function CodAmountModal({
     onError: (e: Error) => setError(e.message),
   });
 
-  const problem = codEditProblem(current, lines, draft);
+  const problem = codEditProblem(current, lines, draft, currency);
   const touched = draft.amount !== '' || draft.reason !== '' || Object.values(draft.broken).some((v) => v !== '');
 
   return (

@@ -27,7 +27,7 @@ export const ADMIN_OMS_EXPORT_COLUMNS: AdminExportColumnDef[] = [
   // orders page. The old "Total" / "Subtotal" (products + shipping fee) are gone: they added the fee to COD.
   { id: 'cod_amount', labelEn: 'COD amount', labelAr: 'مبلغ COD' },
   { id: 'currency', labelEn: 'Currency', labelAr: 'العملة' },
-  { id: 'shipping_fee', labelEn: 'EMDAD shipping fee', labelAr: 'أجور شحن إمداد' },
+  { id: 'shipping_fee', labelEn: 'EMDAD shipping fee (USD)', labelAr: 'أجور شحن إمداد (دولار)' },
   { id: 'carrier_fee', labelEn: 'Carrier fee', labelAr: 'أجور الناقل' },
   { id: 'line_count', labelEn: 'Line count', labelAr: 'عدد البنود' },
   { id: 'total_quantity', labelEn: 'Total quantity', labelAr: 'إجمالي الكمية' },

@@ -1,15 +1,16 @@
 /**
  * M2-04 — online orders are imported only from the EMDAD Excel template. Both portals show the
- * same notice before upload, accept the same file type, and explain the same two refusals the
- * server sends (IMPORT_TEMPLATE_REQUIRED / IMPORT_TEMPLATE_OUTDATED).
+ * same notice before upload, accept the same file type, and explain the same refusals the
+ * server sends (IMPORT_TEMPLATE_REQUIRED / IMPORT_TEMPLATE_OUTDATED / IMPORT_TEMPLATE_CURRENCY).
  */
 
 export type ImportUiLanguage = 'en' | 'ar';
-export type TemplateProblem = 'required' | 'outdated';
+export type TemplateProblem = 'required' | 'outdated' | 'currency';
 export type ImportUiText = { title: string; body: string };
 
 export const IMPORT_TEMPLATE_REQUIRED = 'IMPORT_TEMPLATE_REQUIRED';
 export const IMPORT_TEMPLATE_OUTDATED = 'IMPORT_TEMPLATE_OUTDATED';
+export const IMPORT_TEMPLATE_CURRENCY = 'IMPORT_TEMPLATE_CURRENCY';
 
 /** Fallback name when the download response has no file name. */
 export const ONLINE_ORDERS_TEMPLATE_FILENAME = 'EMDAD-online-orders-template.xlsx';
@@ -64,6 +65,21 @@ const PROBLEM: Record<TemplateProblem, Record<ImportUiLanguage, ImportUiText>> =
         'نزّل أحدث قالب، وانسخ طلباتك إليه، ثم ارفعه من جديد.',
     },
   },
+  // D-166: copying the old prices is exactly the mistake, so this text asks to type them again.
+  currency: {
+    en: {
+      title: 'The prices in this file are in another currency',
+      body:
+        'New orders use a different currency than this file. ' +
+        'Download the latest template, copy your orders into it and type the prices again in the currency shown on the price column.',
+    },
+    ar: {
+      title: 'أسعار هذا الملف بعملة أخرى',
+      body:
+        'الطلبات الجديدة بعملة غير عملة هذا الملف. ' +
+        'نزّل أحدث قالب، وانسخ طلباتك إليه، واكتب الأسعار من جديد بالعملة المكتوبة على عمود السعر.',
+    },
+  },
 };
 
 export function onlineOrdersTemplateNotice(lang: ImportUiLanguage): ImportUiText {
@@ -79,5 +95,6 @@ export function templateProblemOf(err: unknown): TemplateProblem | null {
   const code = typeof err === 'object' && err !== null ? (err as { code?: unknown }).code : undefined;
   if (code === IMPORT_TEMPLATE_REQUIRED) return 'required';
   if (code === IMPORT_TEMPLATE_OUTDATED) return 'outdated';
+  if (code === IMPORT_TEMPLATE_CURRENCY) return 'currency';
   return null;
 }

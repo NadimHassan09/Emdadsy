@@ -117,7 +117,10 @@ export function ClientOrderImportModal({
       onImported();
     },
     onError: (err: Error) => {
-      setProblem(templateProblemOf(err));
+      const p = templateProblemOf(err);
+      // D-166: the whole file was refused, so nothing in it is ready any more.
+      if (p) setPreview(null);
+      setProblem(p);
       setError(err.message);
     },
   });

@@ -23,6 +23,8 @@ export type OrderIntakeLogSummary = {
   recipientName: string | null;
   recipientPhone: string | null;
   codAmount: string | null;
+  /** D-167: the currency the order arrived with, 'none', or null when it is not known (files, unreadable bodies). */
+  currency?: string | null;
   errorMessage: string | null;
 };
 

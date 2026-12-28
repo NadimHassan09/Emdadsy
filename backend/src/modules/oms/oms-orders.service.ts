@@ -22,6 +22,16 @@ import {
   normalizeCancelReason,
 } from './oms-cancellation.rules';
 import { randomUUID } from 'node:crypto';
+import { currentOrderCurrency } from '../../common/money/money-settings';
+import { storedCurrency, type OrderCurrency } from '../../common/money/order-currency';
+import {
+  assertMaySetDollarFee,
+  assertSameCurrency,
+  assertWholeLiraAmount,
+  assertWholeLiraLines,
+  estimateRate,
+  newOrderMoney,
+} from '../../common/money/request-currency';
 import {
   OmsOrderStatus,
   OutboundOrderStatus,
@@ -741,6 +751,11 @@ export class OmsOrdersService {
     });
   }
 
+  /** D-166: the currency an import file must be in now. */
+  newOrderCurrency(): Promise<OrderCurrency> {
+    return currentOrderCurrency(this.prisma);
+  }
+
   /** M2-04: the trader's active products for the SKU drop-down of the import template. */
   async listProductsForImportTemplate(companyId: string): Promise<Array<{ sku: string; name: string }>> {
     return this.prisma.product.findMany({
@@ -763,7 +778,7 @@ export class OmsOrdersService {
     assertOmsCreatePaymentMethodRequired(dto.paymentMethod);
     // M2-08: the street is optional — no street check here.
     if (dto.outboundOrderId) {
-      await this.assertOutboundLinkable(user, dto.outboundOrderId, companyId);
+      await this.assertOutboundLinkable(user, dto.outboundOrderId, companyId, undefined, dto.currency);
     }
     const seenProductIds = new Set<string>();
     for (const l of dto.lines) {
@@ -880,7 +895,7 @@ export class OmsOrdersService {
     }
 
     if (dto.outboundOrderId) {
-      await this.assertOutboundLinkable(user, dto.outboundOrderId, companyId);
+      await this.assertOutboundLinkable(user, dto.outboundOrderId, companyId, undefined, dto.currency);
     }
 
     let canonicalCity = dto.city?.trim() || null;
@@ -1104,6 +1119,9 @@ export class OmsOrdersService {
     }
 
     const order = await withTenantRls(this.prisma, user, async (tx) => {
+      const money = await newOrderMoney(tx, dto.currency);
+      assertWholeLiraLines(money.currency, dto.lines);
+      if (dto.shippingFee != null) assertMaySetDollarFee(money.currency, user);
       const created = await tx.omsOrder.create({
         data: {
           companyId,
@@ -1128,7 +1146,8 @@ export class OmsOrdersService {
           subtotal,
           shippingFee: dto.shippingFee != null ? shippingFee : undefined,
           codAmount: derivedCod ?? undefined,
-          currency: dto.currency ?? 'USD',
+          currency: money.currency,
+          feeEstimateRate: money.feeEstimateRate,
           codStatus: codStatus ?? undefined,
           storeChannel: dto.storeChannel,
           externalReference: dto.externalReference,
@@ -1328,6 +1347,7 @@ export class OmsOrdersService {
     const strict = opts?.strict === true;
     const skipStockCheck = opts?.skipStockCheck === true;
     const existing = await this.resolveOrder(id, user);
+    if (dto.shippingFee != null) assertMaySetDollarFee(storedCurrency(existing.currency), user);
 
     if (existing.needsInformation) {
       throw new InvalidStateException(
@@ -2063,6 +2083,12 @@ export class OmsOrdersService {
     // D-151 (owner 2026-12-20): staff edit every field in any status; only the client never changes.
     // Clients keep the M1-07 rules (D-131, D-004), enforced here and not only in the form.
     const staff = actorRole !== 'client';
+    // D-163: the order keeps its currency; its prices are whole when it is in lira, and its dollar fee is for super admins.
+    const currency = storedCurrency(existing.currency);
+    assertSameCurrency(dto.currency, existing.currency);
+    assertWholeLiraAmount(currency, 'codAmount', dto.codAmount);
+    assertWholeLiraLines(currency, dto.lines ?? []);
+    if (dto.shippingFee != null) assertMaySetDollarFee(currency, user);
     const editFacts = this.editFactsFor(existing);
     if (dto.codAmount !== undefined && !staff) {
       throw new ForbiddenException('Only warehouse staff can type the COD amount.');
@@ -2255,7 +2281,7 @@ export class OmsOrdersService {
           'Manual outbound linking is deprecated. Approve the OMS order to generate a warehouse order.',
         );
       }
-      await this.assertOutboundLinkable(user, dto.outboundOrderId, existing.companyId, existing.id);
+      await this.assertOutboundLinkable(user, dto.outboundOrderId, existing.companyId, existing.id, existing.currency);
     }
 
     // The shipping lock only trips on a real change: a key sent with its stored value (or the phone
@@ -2596,7 +2622,6 @@ export class OmsOrdersService {
                   (nextPayment === 'COD' ? existing.codStatus : null),
               }
             : {}),
-          currency: dto.currency,
           storeChannel: dto.storeChannel,
           externalReference: dto.externalReference,
           ...(incompletePatch.needsInformation === false
@@ -3818,6 +3843,7 @@ export class OmsOrdersService {
     },
   ) {
     const o = params.outbound;
+    const feeEstimateRate = await estimateRate(tx, storedCurrency(o.currency));
     const created = await tx.omsOrder.create({
       data: {
         companyId: o.companyId,
@@ -3840,6 +3866,7 @@ export class OmsOrdersService {
         shippingFee: o.shippingFee ?? undefined,
         codAmount: o.codAmount ?? undefined,
         currency: o.currency ?? 'USD',
+        feeEstimateRate,
         codStatus: o.codStatus as never,
         allocationStatus: o.allocationStatus as never,
         storeChannel: o.storeChannel,
@@ -4471,11 +4498,14 @@ export class OmsOrdersService {
     outboundOrderId: string,
     companyId: string,
     excludeOmsOrderId?: string,
+    currency?: string | null,
   ) {
     const outbound = await this.outbound.findById(outboundOrderId, user);
     if (outbound.companyId !== companyId) {
       throw new BadRequestException('Outbound order must belong to the same company.');
     }
+    // The warehouse order takes the amounts of the online order, so both are in one currency.
+    assertSameCurrency(currency ?? 'USD', outbound.currency);
     const existing = await this.prisma.omsOrder.findFirst({
       where: {
         outboundOrderId,
@@ -4737,6 +4767,7 @@ export class OmsOrdersService {
       if (user.companyId && order.companyId !== user.companyId) {
         throw new ForbiddenException('Access to company resource denied.');
       }
+      assertMaySetDollarFee(storedCurrency(order.currency), user);
 
       const previousFee = order.shippingFee != null ? order.shippingFee : new Prisma.Decimal(0);
       const newFee = new Prisma.Decimal(dto.shippingFee);

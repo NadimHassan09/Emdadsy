@@ -1,3 +1,4 @@
+import { formCurrency } from '../../../shared/lib/order-form-currency';
 import { tr } from './ui-text';
 
 /**
@@ -62,7 +63,7 @@ export function nextCodAmount(current: number, lines: CodEditLine[], draft: CodE
 }
 
 /** Why the draft cannot be saved, or null. */
-export function codEditProblem(current: number, lines: CodEditLine[], draft: CodEditDraft): string | null {
+export function codEditProblem(current: number, lines: CodEditLine[], draft: CodEditDraft, currency?: string | null): string | null {
   if (draft.mode === 'broken') {
     for (const line of lines) {
       const raw = (draft.broken[line.productId] ?? '').trim();
@@ -93,6 +94,9 @@ export function codEditProblem(current: number, lines: CodEditLine[], draft: Cod
     if (n < 0) return tr('The COD cannot be below 0.', 'لا يمكن أن يكون المبلغ أقل من 0.');
   }
   const next = nextCodAmount(current, lines, draft);
+  if (next !== null && formCurrency(currency) === 'SYP' && !Number.isInteger(next)) {
+    return tr('Amounts in lira are whole numbers.', 'المبالغ بالليرة أرقام صحيحة بدون كسور.');
+  }
   if (next !== null && next === round(current)) {
     return tr('The new COD is the same as the current one.', 'المبلغ الجديد مطابق للمبلغ الحالي.');
   }

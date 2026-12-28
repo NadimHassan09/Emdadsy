@@ -159,7 +159,7 @@ describe('order exports: COD and fees apart', () => {
 
   it('carrier fee cell keeps the carrier currency', () => {
     expect(exportCarrierFee({ carrierCost: { originalAmount: '25000', originalCurrency: 'SYP_NEW' } })).toBe(
-      '25000 SYP_NEW',
+      '25000 SYP', // D-166: a file never shows the database code
     );
     expect(exportCarrierFee({ carrierCost: null })).toBe('');
   });

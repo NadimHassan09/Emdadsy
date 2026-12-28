@@ -41,7 +41,6 @@ export function omsOrderDataFromExtras(
   | 'subtotal'
   | 'shippingFee'
   | 'codAmount'
-  | 'currency'
   | 'codStatus'
 > {
   if (!extras) return {};
@@ -66,7 +65,6 @@ export function omsOrderDataFromExtras(
       extras.shippingFee != null ? new Prisma.Decimal(extras.shippingFee) : undefined,
     codAmount:
       extras.codAmount != null ? new Prisma.Decimal(extras.codAmount) : undefined,
-    currency: extras.currency ?? 'USD',
     codStatus: codPending,
   };
 }

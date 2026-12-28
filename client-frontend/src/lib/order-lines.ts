@@ -1,3 +1,5 @@
+import { liraLineProblem, type FormCurrency } from '../../../shared/lib/order-form-currency';
+
 export type DraftOrderLine = { productId: string; requestedQuantity: string; unitPrice: string };
 export type OrderLineInput = { productId: string; requestedQuantity: number; unitPrice?: number | null };
 
@@ -9,7 +11,7 @@ export type OrderLineInput = { productId: string; requestedQuantity: number; uni
 export function orderLinesFromDraft(
   draft: DraftOrderLine[],
   paymentMethod: string,
-  opts: { edit?: boolean } = {},
+  opts: { edit?: boolean; currency?: FormCurrency } = {},
 ): { lines: OrderLineInput[]; error?: undefined } | { error: string; lines?: undefined } {
   const lines: OrderLineInput[] = [];
   for (const l of draft) {
@@ -22,6 +24,8 @@ export function orderLinesFromDraft(
     if (noPrice ? paymentMethod !== 'PREPAID' : !(price >= 0) || !Number.isFinite(price)) {
       return { error: 'Each product line needs a valid price.' };
     }
+    const whole = noPrice ? null : liraLineProblem(opts.currency ?? 'USD', requestedQuantity, price);
+    if (whole) return { error: whole.en };
     lines.push({ productId: l.productId, requestedQuantity, ...(!noPrice ? { unitPrice: price } : opts.edit ? { unitPrice: null } : {}) });
   }
   return { lines };

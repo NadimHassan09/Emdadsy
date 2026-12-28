@@ -32,6 +32,7 @@ describe('ExternalOmsService lifecycle consistency (F-05)', () => {
         lines: [],
       }),
       confirm: jest.fn(),
+      newOrderCurrency: jest.fn().mockResolvedValue('USD'),
     };
 
     geoService = {

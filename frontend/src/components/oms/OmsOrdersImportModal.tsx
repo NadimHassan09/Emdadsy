@@ -150,6 +150,8 @@ export function OmsOrdersImportModal({ open, onClose, onImported }: Props) {
     },
     onError: (err: Error) => {
       const p = templateProblemOf(err);
+      // D-166: the whole file was refused, so nothing in it is ready any more.
+      if (p) setPreview(null);
       setProblem(p);
       if (!p) toast.error(err.message);
     },

@@ -17,7 +17,7 @@ export class RateApiScheduler {
   @Cron('10 * * * *')
   async tick(): Promise<void> {
     try {
-      await this.cronLeader.runExclusive('exchange-rate-check', 120, () => this.rateApi.check(null));
+      await this.cronLeader.runExclusive('exchange-rate-check', 120, () => this.rateApi.scheduledCheck());
     } catch (err) {
       this.logger.error('The hourly exchange rate check failed', err);
     }

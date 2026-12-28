@@ -187,11 +187,52 @@ describe('M2-04 online-orders template', () => {
   it("T10: the template a trader downloads lists only that trader's products", async () => {
     const listForTemplate = jest.fn().mockResolvedValue(PRODUCTS);
     const service = new OmsClientImportService(
-      { listProductsForImportTemplate: listForTemplate } as unknown as OmsOrdersService,
+      { listProductsForImportTemplate: listForTemplate, newOrderCurrency: async () => 'USD' } as unknown as OmsOrdersService,
       {} as ShippingGeoService,
     );
     const file = await service.getImportTemplateXlsx('company-7');
     expect(listForTemplate).toHaveBeenCalledWith('company-7');
     expect(file.filename).toBe(OMS_TEMPLATE_FILENAME);
   }, 120_000);
+
+  describe('D-166: the template in new Syrian pounds', () => {
+    let lira: ExcelJS.Workbook;
+    beforeAll(async () => {
+      lira = await loadExcel((await buildOmsImportTemplateXlsx(PRODUCTS, 'SYP_NEW')).buffer);
+    }, 120_000);
+
+    it('L1: the price heading names the new Syrian pound in full, in both sheets, and no text says dollars', () => {
+      for (const name of ['Orders', 'Example']) {
+        const heading = JSON.stringify(lira.getWorksheet(name)!.getCell('L2').value);
+        expect(heading).toContain('سعر القطعة بالليرة السورية الجديدة');
+        expect(heading).toContain('SYP');
+      }
+      const words: string[] = [];
+      lira.eachSheet((ws) => ws.name.startsWith('_') || ws.eachRow((row) => row.eachCell((c) => {
+        words.push(JSON.stringify(c.value ?? ''), JSON.stringify(c.note ?? ''));
+      })));
+      const text = words.join('\n');
+      expect(text).not.toMatch(/US dollar|\(USD\)|بالدولار|SYP_NEW/);
+    });
+
+    it('L2: price cells show whole numbers and Excel itself refuses a fraction', () => {
+      const orders = lira.getWorksheet('Orders')!;
+      expect(orders.getColumn(12).numFmt).toBe('#,##0');
+      expect((orders as any).dataValidations.find('L3')?.type).toBe('whole');
+      const examples = [3, 4].map((r) => lira.getWorksheet('Example')!.getCell(`L${r}`).value);
+      for (const v of examples) expect(Number.isInteger(v) && Number(v) >= 100).toBe(true);
+    });
+
+    it('L3: the stamp says the currency, and its version is one that code from before refuses', () => {
+      const s = lira.getWorksheet('_emdad')!;
+      expect(s.getCell('A3').value).toBe('currency');
+      expect(s.getCell('B3').value).toBe('SYP');
+      expect(s.getCell('B2').value).toBeGreaterThan(OMS_TEMPLATE_VERSION);
+    });
+
+    it('L4: in dollars the template keeps its version and now says USD', () => {
+      const s = wb.getWorksheet('_emdad')!;
+      expect([s.getCell('B2').value, s.getCell('B3').value]).toEqual([OMS_TEMPLATE_VERSION, 'USD']);
+    });
+  });
 });

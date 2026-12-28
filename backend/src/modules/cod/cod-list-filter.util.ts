@@ -1,5 +1,7 @@
 import { CodRecordStatus, Prisma } from '@prisma/client';
 
+import type { OrderCurrency } from '../../common/money/order-currency';
+
 export type CodListFilterInput = {
   companyId?: string;
   status?: CodRecordStatus;
@@ -9,6 +11,8 @@ export type CodListFilterInput = {
   createdTo?: string;
   amountMin?: number;
   amountMax?: number;
+  /** D-165: 1,000 lira is not 1,000 dollars, so an amount is compared inside one currency. Without one: dollars. */
+  amountCurrency?: OrderCurrency;
 };
 
 /** Shared COD list/export filter. Auth must already resolve `companyId`. */
@@ -27,6 +31,7 @@ export function buildCodRecordWhere(query: CodListFilterInput): Prisma.CodRecord
     }
   }
   if (query.amountMin != null || query.amountMax != null) {
+    where.currency = query.amountCurrency ?? 'USD';
     where.originalAmount = {};
     if (query.amountMin != null) where.originalAmount.gte = query.amountMin;
     if (query.amountMax != null) where.originalAmount.lte = query.amountMax;

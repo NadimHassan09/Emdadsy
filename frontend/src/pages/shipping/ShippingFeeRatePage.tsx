@@ -1412,7 +1412,7 @@ export function ShippingFeeRatePage() {
 
                 <div>
                   <label className="text-xs font-bold text-text-muted block mb-1">
-                    {t(['Base delivery rate', 'سعر التوصيل الأساسي'])} <span className="text-status-danger-fg">*</span>
+                    {t(['Base delivery rate (USD)', 'سعر التوصيل الأساسي (دولار)'])} <span className="text-status-danger-fg">*</span>
                   </label>
                   <input
                     type="number"
@@ -1953,11 +1953,10 @@ export function ShippingFeeRatePage() {
               }}
             >
               <div className="grid grid-cols-2 gap-3">
-                <TextField
-                  label={t(['Currency', 'العملة'])}
-                  value={currency}
-                  onChange={(e) => setCurrency(e.target.value)}
-                />
+                {/* D-160: the server refuses any other currency here, so it is said and not asked. */}
+                <p className="col-span-2 text-sm text-text-muted">
+                  {t(['Every price here is in US dollars (USD), for orders in lira too.', 'كل الأسعار هنا بالدولار الأمريكي (USD)، وللطلبات بالليرة أيضاً.'])}
+                </p>
                 <TextField
                   label={t(['Base weight included (kg)', 'الوزن الأساسي المشمول (كغ)'])}
                   value={baseWeightKg}
@@ -1971,7 +1970,7 @@ export function ShippingFeeRatePage() {
                   inputMode="decimal"
                 />
                 <TextField
-                  label={t(['Charge per increment', 'مبلغ الزيادة'])}
+                  label={t(['Charge per increment (USD)', 'مبلغ الزيادة (دولار)'])}
                   value={incrementCharge}
                   onChange={(e) => setIncrementCharge(e.target.value)}
                   inputMode="decimal"

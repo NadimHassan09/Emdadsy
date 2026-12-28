@@ -1,5 +1,5 @@
 import { useQueries, useQuery } from '@tanstack/react-query';
-import { useMemo, type ReactElement } from 'react';
+import { useMemo, useState, type ReactElement } from 'react';
 
 import { InternationalPhoneInput, RecipientNameInput, Textarea } from '@ds';
 import { IconButton } from '@ds5';
@@ -10,9 +10,11 @@ import type { Product } from '../../api/products';
 import { ProductsApi } from '../../api/products';
 import { QK } from '../../constants/query-keys';
 import { addressAreaChanged } from '../../lib/address-area';
-import { emptyOmsLine, omsLinesTotal, shownCod, type OmsFormLine, type OmsOrderFormValues } from '../../lib/oms-order-edit';
+import { emptyOmsLine, LIRA_FEE_LABEL, omsLinesTotal, shownCod, type OmsFormLine, type OmsOrderFormValues } from '../../lib/oms-order-edit';
 import { localCalendarDateYmd } from '../../lib/order-planning-dates';
-import { tr } from '../../lib/ui-text';
+import { isArabicUi, tr } from '../../lib/ui-text';
+import { moneyText, SHIPPING_FEE_STATE, type ShippingFeeState } from '../../../../shared/lib/money-text';
+import { currencyMark, type FormCurrency } from '../../../../shared/lib/order-form-currency';
 import { CascadingAddressSelector } from '../CascadingAddressSelector';
 import { Combobox } from '../Combobox';
 import { DeliveryLocationMap } from '../DeliveryLocationMap';
@@ -82,6 +84,17 @@ function formatAvailable(n: number | undefined): string {
 
 const clampNonNegativeQty = (raw: string): string => (raw !== '' && Number(raw) < 0 ? '0' : raw);
 
+/** "300 SYP. Estimate. …", or when it is calculated. Dollars are never written here. */
+function LiraFee({ amount, state }: { amount?: string | null; state?: ShippingFeeState | null }): ReactElement {
+  const words = SHIPPING_FEE_STATE[amount && state ? state : 'at_settlement'];
+  return (
+    <>
+      {amount ? <><bdi className="font-semibold">{moneyText(amount, 'SYP', isArabicUi() ? 'ar' : 'en')}</bdi>. </> : null}
+      {tr(words.en, words.ar)}
+    </>
+  );
+}
+
 /**
  * The OMS order form: Shipping information, Order details, Products. The creation page and the edit
  * window (D-151) both render this, so an order is edited on the same form it was created with. The edit
@@ -95,6 +108,8 @@ export function OmsOrderFormFields({
   loading = false,
   submitted = false,
   showMoney = true,
+  currency,
+  liraFee,
 }: {
   values: OmsOrderFormValues;
   onChange: (patch: Partial<OmsOrderFormValues>) => void;
@@ -103,6 +118,10 @@ export function OmsOrderFormFields({
   loading?: boolean;
   submitted?: boolean;
   showMoney?: boolean;
+  /** The currency of the prices; null while it is not known, and then no price can be typed. */
+  currency: FormCurrency | null;
+  /** A lira order: its shipping price is in dollars, for super admins only. The others see the estimate in lira. */
+  liraFee?: { mayEdit: boolean; amount?: string | null; state?: ShippingFeeState | null };
 }): ReactElement {
   const toast = useToast();
   const { available: availabilityByProduct, shortIds } = stock;
@@ -136,6 +155,10 @@ export function OmsOrderFormFields({
   const linesSum = omsLinesTotal(v.lines);
   // D-159: a prepaid order has no amount, so its products need no price.
   const prepaid = v.paymentMethod === 'PREPAID';
+  const mark = currency ? currencyMark(currency, isArabicUi()) : '';
+  const withMark = (text: string) => (mark ? `${text} (${mark})` : text);
+  const step = currency === 'SYP' ? '1' : '0.01';
+  const [savedFee] = useState(v.shippingFee);
   const totalItems = [...requested(v.lines).values()].reduce((t, n) => t + n, 0);
 
   return (
@@ -245,10 +268,10 @@ export function OmsOrderFormFields({
           {edit && showMoney && v.paymentMethod === 'COD' ? (
             <div>
               <TextField
-                label={tr('COD amount (USD)', 'مبلغ الدفع عند الاستلام (USD)')}
+                label={withMark(tr('COD amount', 'مبلغ الدفع عند الاستلام'))}
                 type="number"
                 min={0}
-                step="0.01"
+                step={step}
                 required
                 data-testid="oms-form-cod"
                 value={shownCod(v)}
@@ -270,17 +293,30 @@ export function OmsOrderFormFields({
               ) : null}
             </div>
           ) : null}
-          {edit && showMoney ? (
-            <TextField
-              label={tr('Shipping fee (USD)', 'رسوم الشحن (USD)')}
-              type="number"
-              min={0}
-              step="0.01"
-              data-testid="oms-form-fee"
-              value={v.shippingFee}
-              onChange={(e) => set({ shippingFee: e.target.value })}
-              disabled={loading}
-            />
+          {edit && showMoney && (!liraFee || liraFee.mayEdit) ? (
+            <div>
+              <TextField
+                label={`${liraFee ? tr(LIRA_FEE_LABEL.en, LIRA_FEE_LABEL.ar) : tr('Shipping fee', 'رسوم الشحن')} (USD)`}
+                type="number"
+                min={0}
+                step="0.01"
+                data-testid="oms-form-fee"
+                value={v.shippingFee}
+                onChange={(e) => set({ shippingFee: e.target.value })}
+                disabled={loading}
+              />
+              {liraFee ? (
+                <p className="mt-1 text-xs text-text-muted" data-testid="oms-form-fee-lira">
+                  {v.shippingFee === savedFee ? <>{tr('In lira:', 'بالليرة:')} <LiraFee {...liraFee} /></> : tr('The estimate in lira is updated when you save.', 'يُحدَّث التقدير بالليرة عند الحفظ.')}
+                </p>
+              ) : null}
+            </div>
+          ) : null}
+          {edit && showMoney && liraFee && !liraFee.mayEdit ? (
+            <div>
+              <span className="mb-1 block text-xs font-medium text-text-muted">{tr('Shipping fee', 'رسوم الشحن')}</span>
+              <p className="text-sm text-text-strong" data-testid="oms-form-fee-lira"><LiraFee {...liraFee} /></p>
+            </div>
           ) : null}
         </div>
         <Textarea
@@ -305,12 +341,16 @@ export function OmsOrderFormFields({
                 *
               </span>
             </span>
-            <span className="text-[10px] font-bold uppercase tracking-[0.08em] text-text-muted">{tr('Unit price', 'سعر الوحدة')}{prepaid ? null : <span aria-hidden="true" className="ms-0.5 text-danger-600">
+            <span className="text-[10px] font-bold uppercase tracking-[0.08em] text-text-muted">{withMark(tr('Unit price', 'سعر الوحدة'))}{prepaid ? null : <span aria-hidden="true" className="ms-0.5 text-danger-600">
                 *
               </span>}
             </span>
             <span className="sr-only">{tr('Remove', 'إزالة')}</span>
           </div>
+
+          {showMoney && mark ? (
+            <p className="text-xs text-text-muted sm:hidden">{tr(`Prices are in ${mark}`, `الأسعار بـ ${mark}`)}</p>
+          ) : null}
 
           {v.lines.map((line) => {
             const uom = productById.get(line.productId)?.uom ?? known.get(line.productId)?.uom;
@@ -373,12 +413,12 @@ export function OmsOrderFormFields({
                   <TextField
                     type="number"
                     min={0}
-                    step="0.01"
+                    step={step}
                     aria-label={tr('Unit price', 'سعر الوحدة')}
                     value={line.unitPrice}
                     onChange={(e) => setLine(line.key, { unitPrice: e.target.value })}
                     required={!edit && !prepaid}
-                    disabled={loading || !line.productId}
+                    disabled={loading || !line.productId || !currency}
                     placeholder={line.productId ? (prepaid ? tr('Optional', 'اختياري') : tr('Enter price', 'أدخل السعر')) : tr('Select a product first', 'اختر منتجًا أولًا')}
                   />
                 ) : (
@@ -421,7 +461,7 @@ export function OmsOrderFormFields({
               <>
                 <span className="mx-2 text-border-strong">·</span>{tr('Subtotal:', 'المجموع الفرعي:')}{' '}
             <span className="font-semibold tabular-nums text-text-strong">
-              {prepaid && linesSum === 0 ? '—' : `${linesSum.toLocaleString(undefined, { maximumFractionDigits: 2 })} USD`}
+              {prepaid && linesSum === 0 ? '—' : `${linesSum.toLocaleString(undefined, { maximumFractionDigits: 2 })} ${mark}`}
             </span>
               </>
             ) : null}

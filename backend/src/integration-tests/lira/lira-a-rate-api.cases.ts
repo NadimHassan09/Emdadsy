@@ -69,6 +69,23 @@ async function build(prisma: PrismaClient) {
 
 export const liraRateApiCases: LiraCase[] = [
   {
+    name: 'A2: the Central Bank is read every hour, another service every 3 hours (LiraScope allows 300 reads a month)',
+    run: async ({ prisma }) =>
+      world(prisma, async (w) => {
+        const day = async () => {
+          const before = w.asked.length;
+          for (let h = 0; h < 24; h++) await w.api.scheduledCheck(new Date(Date.UTC(2026, 11, 28, h, 10)));
+          return w.asked.length - before;
+        };
+        assert.equal(await day(), 0, 'by hand: nothing is read');
+        await w.turnOn('145');
+        assert.equal(await day(), 24);
+        w.answers({ newSypPerUsd: '145', date: null });
+        await w.api.save(OWN, w.admin);
+        assert.equal(await day(), 8);
+      }),
+  },
+  {
     name: 'A2 10, 11: turning to the API asks with the number it says; turning back keeps the last rate',
     run: async ({ prisma }) =>
       world(prisma, async (w) => {

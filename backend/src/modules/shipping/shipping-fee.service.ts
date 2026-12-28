@@ -3,6 +3,7 @@ import { BadRequestException, Injectable, NotFoundException } from '@nestjs/comm
 import { Prisma } from '@prisma/client';
 
 import { effectiveCarrierCost, orderCarrierCostTotals } from '../../common/finance/carrier-cost';
+import { storedCurrency } from '../../common/money/order-currency';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { flagMissingValue, resolveOpenMissingValue } from '../finance/missing-values/missing-values.service';
 import {
@@ -315,8 +316,8 @@ export class ShippingFeeService {
     const weightKg = this.billableWeightKg(order);
     if (weightKg == null) return skipped('missing_weight');
 
-    const orderCurrency = (order.currency || 'USD').toUpperCase();
-    if (orderCurrency !== (settings?.currency ?? 'USD').toUpperCase()) return skipped('currency_mismatch');
+    // D-160: the price list is in dollars, and so is the fee of a lira order. Only an old row in "SYP" has no answer.
+    if (storedCurrency(order.currency) === null) return skipped('currency_mismatch');
 
     const quote = policyOrBadRequest(() =>
       quoteClientShippingRate({
@@ -488,7 +489,8 @@ export class ShippingFeeService {
     if (!order) throw new NotFoundException('Order not found.');
     return {
       clientShippingRate: order.shippingFee?.toString() ?? null,
-      clientShippingCurrency: order.currency,
+      // D-160: the fee is in dollars on lira orders too. Only an old row in "SYP" keeps its own code.
+      clientShippingCurrency: storedCurrency(order.currency) ? 'USD' : order.currency,
       clientShippingRateAppliedAt: order.clientShippingRateAppliedAt,
       clientShippingRateBreakdown: order.clientShippingRateBreakdown,
       // Owner 2026-12-12: the quote of the shipment that is live now (fixed at send); before any

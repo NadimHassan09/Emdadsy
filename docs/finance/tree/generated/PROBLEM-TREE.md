@@ -285,7 +285,7 @@ flowchart LR
 - Kind / status: leaf · done · broken
 - Parent: FIN-0001
 - Why it matters: Fees refuse orders whose currency differs from the fee currency, so those orders are never charged.
-- Expected behaviour: Every client-facing amount is USD; a new order, price or COD in another currency is refused with a clear message. Carrier costs may be USD or SYP (FIN-0213).
+- Expected behaviour: Every client-facing amount is USD; a new order, price or COD in another currency is refused with a clear message. Carrier costs may be USD or SYP (FIN-0213). D-160, D-162: new orders are in the currency of the switch, dollars or new lira; a request in another currency is refused, and an order keeps its currency.
 - Needed by: FIN-0033
 - Affects: SVC.shipping-fee, SVC.cod, SVC.settlements
 - Decisions: D-008
@@ -295,7 +295,7 @@ flowchart LR
 - requirement (owner: DECISIONS.md D-008 (approved, P8)): Client-facing amounts USD only; carrier fees USD or SYP, internal.
 - requirement (owner: TARGET.md Q-11 (answered, owner P9, 2026-12-02)): Every amount between Emdad and the trader is USD only (new orders in another currency are refused). Carrier costs may be USD or SYP; an SYP cost keeps its original SYP amount plus a USD equivalent from a reliable exchange-rate source, both stored. Admins compare the shipping fee charged with the USD carrier cost per order and may edit the shipping fee during settlement processing. Never shown to the trader.
 - Verification: Unit tests of conversion with a recorded rate; database test of a non-USD order reaching a settlement.
-- Test (unit, gate backend): `backend/src/common/money/usd-only.unit.spec.ts`: FIN-0004 orders in another currency are refused with a clear message; FIN-0004 USD in any letter case, or no currency, is accepted
+- Test (unit, gate backend): `backend/src/common/money/request-currency.unit.spec.ts`: FIN-0004 a currency or none reaches the service, which compares it with the switch or the order; FIN-0004 something that is no text, or a long text, is refused
 
 ### FIN-0005 One rounding rule for every financial amount
 

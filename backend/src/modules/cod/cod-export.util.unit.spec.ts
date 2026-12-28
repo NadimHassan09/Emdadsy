@@ -297,3 +297,47 @@ describe('COD PDF export HTML', () => {
     expect(html).not.toContain('Total COD records');
   });
 });
+
+describe('D-165 COD report with new lira', () => {
+  const rows = [
+    rec({ id: '1', status: 'available', currentAmount: '3000', currency: 'SYP_NEW', orderNumber: 'OMS-L1' }),
+    rec({ id: '2', status: 'available', currentAmount: '45.5', currency: 'USD', orderNumber: 'OMS-D1' }),
+    rec({ id: '3', status: 'pending', currentAmount: '500', currency: 'SYP_NEW', orderNumber: 'OMS-L2' }),
+  ];
+  const brand = { companyName: 'EMDAD', companyNameAr: 'إمداد', logoDataUri: '', fontFaceCss: '' };
+  const plain = (html: string) => html.slice(html.indexOf('<body')).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
+
+  it('Excel: a sheet per currency with only its records; every sheet has all totals; lira without decimals', async () => {
+    const book = new ExcelJS.Workbook();
+    await book.xlsx.load((await buildCodReportWorkbook({ records: rows, clientLabel: 'Shop' })) as never);
+    expect(book.worksheets.map((s) => s.name)).toEqual(['COD US dollars', 'COD new Syrian pounds']);
+    const text = (i: number) => {
+      const out: string[] = [];
+      book.worksheets[i].eachRow((r) => r.eachCell((c) => out.push(String(c.value))));
+      return out;
+    };
+    expect(text(0)).toEqual(expect.arrayContaining(['US dollars', 'new Syrian pounds', 'OMS-D1', 'COD records, US dollars']));
+    expect(text(0)).not.toContain('OMS-L1');
+    expect(text(1)).toEqual(expect.arrayContaining(['OMS-L1', 'OMS-L2', '3000', 'COD records, new Syrian pounds']));
+    expect(text(1)).not.toContain('OMS-D1');
+    book.worksheets[1].eachRow((r) => {
+      if (r.getCell(1).value === 'OMS-L1') expect(r.getCell(3).numFmt).toBe('#,##0');
+    });
+  });
+
+  it.each([
+    ['ar', '3,000 ليرة سورية جديدة', '45.50 دولار أمريكي', 'سجلات التحصيل: ليرة سورية جديدة', '3,000 ل.س'],
+    ['en', '3,000 new Syrian pounds', '45.50 US dollars', 'COD records: new Syrian pounds', '3,000 SYP'],
+  ] as const)('PDF (%s): a total and a table per currency, with its full name', (lang, lira, dollar, title, cell) => {
+    const text = plain(buildCodReportHtml({ records: rows, clientLabel: 'Shop', brand, lang, layout: { sort: 'amount', dir: 'desc' } }));
+    for (const w of [lira, dollar, title, cell]) expect(text).toContain(w);
+    expect([...text.matchAll(/OMS-[DL]\d/g)].map((m) => m[0])).toEqual(['OMS-D1', 'OMS-L1', 'OMS-L2']); // currency first, then amount
+    expect(text).not.toMatch(/SYP_NEW|3,?045|3,?545/);
+  });
+
+  it('a report in one lira block still says its currency', () => {
+    const text = plain(buildCodReportHtml({ records: [rows[0]], clientLabel: 'Shop', brand, lang: 'en' }));
+    expect(text).toContain('3,000 new Syrian pounds');
+    expect(text).not.toContain('US dollars');
+  });
+});

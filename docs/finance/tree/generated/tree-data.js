@@ -313,7 +313,7 @@ window.PROBLEM_TREE = {
    "dependsOn": [],
    "classification": "broken",
    "why": "Fees refuse orders whose currency differs from the fee currency, so those orders are never charged.",
-   "expected": "Every client-facing amount is USD; a new order, price or COD in another currency is refused with a clear message. Carrier costs may be USD or SYP (FIN-0213).",
+   "expected": "Every client-facing amount is USD; a new order, price or COD in another currency is refused with a clear message. Carrier costs may be USD or SYP (FIN-0213). D-160, D-162: new orders are in the currency of the switch, dollars or new lira; a request in another currency is refused, and an order keeps its currency.",
    "affects": [
     "SVC.shipping-fee",
     "SVC.cod",
@@ -354,12 +354,12 @@ window.PROBLEM_TREE = {
    "verify": "Unit tests of conversion with a recorded rate; database test of a non-USD order reaching a settlement.",
    "tests": [
     {
-     "file": "backend/src/common/money/usd-only.unit.spec.ts",
+     "file": "backend/src/common/money/request-currency.unit.spec.ts",
      "kind": "unit",
      "gate": "backend",
      "cases": [
-      "FIN-0004 orders in another currency are refused with a clear message",
-      "FIN-0004 USD in any letter case, or no currency, is accepted"
+      "FIN-0004 a currency or none reaches the service, which compares it with the switch or the order",
+      "FIN-0004 something that is no text, or a long text, is refused"
      ]
     }
    ],
