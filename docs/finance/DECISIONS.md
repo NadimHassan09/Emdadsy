@@ -2218,6 +2218,43 @@ Rules:
   4. The API documentation follows the switch. The intake log shows the currency each order arrived with, or "no currency".
 - Tests: `external-oms-refusals`, `order-intake-log`, `test:integration:lira-a` (A9).
 
+## D-168 Lira with the carriers (member A 2026-12-28)
+- Status: approved
+- Decision:
+  1. "SYP" from or to any carrier is the new lira. Nothing sent to a carrier or shown to a person says `SYP_NEW`. A Babel
+     price that says it is old lira is divided by 100.
+  2. A lira COD goes to the carrier exactly as it is saved, on a send and on a re-ship. It is never converted, and staff
+     cannot choose another currency for it (`LIRA_COD_IS_FIXED`). A dollar order may still be collected in lira.
+  3. One gate (`codForCarrier`) stands before every send, re-ship, price list and bulk send. It refuses a lira COD for a
+     carrier whose "May collect lira" switch is off, for a courier that collects dollars only, and for an old row with the
+     code SYP. Prepaid orders have nothing to collect and are never refused. Joud's direct connection starts with the
+     switch off, because its request names no currency.
+  4. The switch is on the Carriers page. Only a super admin changes it, with a reason, and it is written in the audit log.
+  5. A shipping fee is added to a COD only when both are in the same currency; otherwise the order is not sent.
+  6. Carrier prices in dollars and in lira are compared by the managed rate only. There is no built-in rate any more:
+     without a rate nothing is recommended across currencies, and the screen says why. Estimates are one line per currency.
+     On a lira order only a super admin reads the dollar value beside a lira price.
+  7. For a lira COD, Sila is asked for lira prices. A courier that answers in dollars is listed as not available in lira.
+  8. The waybill and its Excel list name the lira in full ("ليرة سورية جديدة"). When the recipient of a lira order pays
+     the shipping and the carrier's price is in another currency, the paper says so without an amount.
+- Tests: `carrier-money`, `carrier-dollar-requests`, `carrier-currency`, `waybill-cod-fee`, `oms-waybill-layout`,
+  `lira-shipping-form`, `lira-carrier-switch`, `lira-carrier-prices`, `test:integration:lira-a` (A10 to A12).
+
+## D-169 Sena retired, and the safety net of the lira (member A 2026-12-28)
+- Status: approved
+- Decision:
+  1. Sena is offered nowhere: not on Carriers, in a shipping form, in bulk shipping or in a filter. A send, a re-ship, a
+     bulk send and a new connection are refused with "This carrier is not offered any more", and a refused send is shown on
+     the order. Its webhook address answers 410, and the status check passes it by.
+  2. Its row stays (`shipping_providers.retired_at`), so an order with an old Sena shipment opens with its label, history
+     and waybill. The shop still never reads the name.
+  3. Once orders in lira exist, `emdad-prod rollback` refuses a release from before the lira.
+  4. `emdad-prod lira-check` counts what must never happen: a line in another currency than its order, lira and dollars in
+     one total, a paid COD that is not settled, and eight more. It only reads.
+  5. The release checks SYS-CUR-001 and RG-120 turn around: a shop reads no dollar, no rate and no database code on a lira
+     order, and no SYP on a dollar order. An address that does not answer fails the check instead of being skipped.
+- Tests: `test:integration:lira-a` (A14), `retired-sena`, `lira-check.test.sh`, `rollback-lira.test.sh`, `client-money` (QA).
+
 The decisions of the order side (rate, switch, order entry, COD, carriers) come before this sentence.
 
 <!-- D-170 to D-179: member B writes below this line -->

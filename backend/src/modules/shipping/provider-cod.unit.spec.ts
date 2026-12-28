@@ -88,7 +88,8 @@ describe('resolveCollectionForService', () => {
       mode: 'all',
       usdToSypRate: 100,
     });
-    expect(result).toMatchObject({ ok: true, amount: 100, currency: 'SYP', converted: false });
+    // D-160: a carrier's pounds are the new lira.
+    expect(result).toMatchObject({ ok: true, amount: 100, currency: 'SYP_NEW', converted: false });
   });
 
   it('converts an explicit currency change and reports a missing FX rate', () => {
@@ -110,9 +111,9 @@ describe('resolveCollectionForService', () => {
       orderCurrency: 'USD',
       requestedCurrency: 'SYP',
       mode: 'explicit',
-      usdToSypRate: 100,
+      usdToSypRate: 10000,
     });
-    expect(result).toMatchObject({ ok: true, currency: 'SYP', converted: true, amount: 5800 });
+    expect(result).toMatchObject({ ok: true, currency: 'SYP_NEW', converted: true, amount: 5800 });
   });
 
   it('does not mark an unknown service unavailable from a local whitelist', () => {

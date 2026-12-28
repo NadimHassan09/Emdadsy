@@ -1,13 +1,11 @@
 /**
  * Currency conversion for shipping rate comparison.
  *
- * Source today: env USD_TO_SYP_RATE (or built-in fallback). This is an explicit
- * abstraction so recommendation never compares raw cross-currency numbers, and so
- * the rate source can later swap (admin config / external feed) without changing
- * call sites. Do not treat the fallback as a silent permanent product FX feed.
+ * The callers pass the managed rate (Carriers, Exchange rate). A recommendation never compares raw
+ * cross-currency numbers: without a rate, dollars and lira are not ranked against each other.
  */
 
-import { normalizeCurrency, OLD_SYP_PER_NEW_SYP } from '../../common/money/currency';
+import { currencyFamily, normalizeCurrency } from '../../common/money/currency';
 import { carrierSypUnit, rateForCarrierUnit, type SypUnit } from './carrier-currency';
 
 export type ComparisonCurrency = 'USD';
@@ -20,58 +18,52 @@ export type FxRateSnapshot = {
   expiresAt?: string;
 };
 
-export const FX_FALLBACK_USD_TO_SYP = 14500;
 export const FX_SOURCE_ENV = 'env:USD_TO_SYP_RATE';
-export const FX_SOURCE_FALLBACK = 'fallback:DEFAULT_USD_TO_SYP_RATE';
+/** No rate is known. Prices in dollars and in lira are then not compared; no built-in rate stands in (D-168). */
+export const FX_SOURCE_NONE = 'none';
 
-export function readUsdToSypRateFromEnv(
-  env: NodeJS.ProcessEnv = process.env,
-): { rate: number; source: string } {
-  const envVal = env.USD_TO_SYP_RATE;
-  if (envVal) {
-    const parsed = Number(envVal);
-    if (Number.isFinite(parsed) && parsed > 0) {
-      return { rate: parsed, source: FX_SOURCE_ENV };
-    }
-  }
-  return { rate: FX_FALLBACK_USD_TO_SYP, source: FX_SOURCE_FALLBACK };
+function rateFromEnv(env: NodeJS.ProcessEnv): number {
+  const parsed = Number(env.USD_TO_SYP_RATE);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
 }
 
-/** Snapshot of the FX rate at comparison/quote time. */
+/** The rate for a comparison that was not given the managed one: the environment's, or none (0). */
 export function getFxRateSnapshot(
   env: NodeJS.ProcessEnv = process.env,
   now: Date = new Date(),
 ): FxRateSnapshot {
-  const { rate, source } = readUsdToSypRateFromEnv(env);
+  const rate = rateFromEnv(env);
   return {
     usdToSypRate: rate,
-    source,
+    source: rate ? FX_SOURCE_ENV : FX_SOURCE_NONE,
     timestamp: now.toISOString(),
   };
 }
 
 /**
  * Normalize a money amount to USD for cross-currency comparison.
- * SYP is divided by usdToSypRate; unknown currencies are treated as USD.
+ * Lira (always the new one, D-160) needs the rate: NaN without one. Unknown currencies are treated as USD.
  */
 export function toComparableUsd(
   amount: number,
   currency: string | undefined,
   snapshot: FxRateSnapshot,
-  /** Pound unit of the carrier that quoted the amount; omitted keeps the platform unit. */
+  /** Pound unit of the amount; omitted means the new one. */
   sypUnit?: SypUnit | null,
 ): number {
   if (!Number.isFinite(amount)) return Infinity;
-  const curr = normalizeCurrency(currency);
-  const platformRate = snapshot.usdToSypRate > 0 ? snapshot.usdToSypRate : FX_FALLBACK_USD_TO_SYP;
-  if (curr === 'SYP_NEW') {
-    // Explicitly the new pound: 1 new = 100 old, whatever carrier it came from.
-    return amount / (platformRate / OLD_SYP_PER_NEW_SYP);
-  }
-  if (curr === 'SYP') {
-    return amount / rateForCarrierUnit(platformRate, sypUnit);
-  }
-  return amount;
+  if (normalizeCurrency(currency) === 'USD') return amount;
+  const rate = snapshot.usdToSypRate;
+  return rate > 0 ? amount / rateForCarrierUnit(rate, sypUnit ?? 'new') : NaN;
+}
+
+/**
+ * Numbers that rank these costs: dollars when the rate is known, the amounts themselves when all of them are in one
+ * currency, and null when dollars and lira cannot be compared because there is no rate.
+ */
+export function rankingValues(costs: Array<{ amount: number; currency: string }>, snapshot: FxRateSnapshot): number[] | null {
+  if (snapshot.usdToSypRate > 0) return costs.map((c) => toComparableUsd(c.amount, c.currency, snapshot));
+  return new Set(costs.map((c) => currencyFamily(c.currency))).size > 1 ? null : costs.map((c) => c.amount);
 }
 
 /**

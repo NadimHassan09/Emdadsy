@@ -19,10 +19,12 @@ test.describe('RG requirements — static / unit', () => {
     expect((union.match(/'[a-z_]+'/g) ?? []).length, 'distinct normalized tracking statuses').toBeGreaterThanOrEqual(4);
   });
 
-  test('[RG-103] Sena integration (A3/A7) — sandbox adapter, mapper, webhook suites green @blocking @P1', async () => {
-    note('S: 06 RG-103 (E2E-CAR-001)', 'sena adapter/mapper/webhook unit suites pass and the provider is registered. No live/sandbox call is made from this test.');
-    expect(await jestProblems(['providers/sena-express'])).toEqual([]);
-    expect(/SENA_EXPRESS_CODE/.test(src('backend/src/modules/shipping/shipping-provider.registry.ts')), 'source guard'.concat(' — expected ', String(/SENA_EXPRESS_CODE/))).toBeTruthy();
+  test('[RG-103] Sena is retired (D-169): not registered, webhook answers 410, old shipments keep their label @blocking @P1', async () => {
+    note('S: 06 RG-103 (E2E-CAR-001)', 'the provider is not registered and the webhook refuses it; the label of old shipments stays');
+    expect(await jestProblems(['shipping/shipping-provider.registry', 'shipping/m6-carrier-event-classification'])).toEqual([]);
+    expect(src('backend/src/modules/shipping/shipping-provider.registry.ts')).not.toMatch(/sena/i);
+    expect(src('backend/src/modules/shipping/shipping-webhook.controller.ts')).toMatch(/isRetiredCarrier\(code\)\) throw new GoneException/);
+    expect(src('backend/src/modules/shipping/shipping-carrier-resolver.ts')).toMatch(/SENA Express/);
   });
 
   test('[RG-104] Sila guidance 9 points (A4) @blocking @P1', async () => {

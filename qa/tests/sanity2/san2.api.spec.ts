@@ -156,10 +156,10 @@ test.describe('SAN plan checks', () => {
     blocked('UI-only: covered by layout battery (admin-mobile project)');
   });
 
-  test('[SAN-017] Webhook reachable: unsigned POST /shipping/webhooks/SENA_EXPRESS rejected 400/401/403, not 5xx @blocking @P2', async () => {
+  test('[SAN-017] Webhook reachable: unsigned POST /shipping/webhooks/FATIH_CARGO rejected 400/401/403, not 5xx @blocking @P2', async () => {
     note('S: doc 07', '4xx');
     const api = await newApi();
-    const r = await api.post('shipping/webhooks/SENA_EXPRESS', { data: { status: 'delivered', awb: 'QA-NONE' } });
+    const r = await api.post('shipping/webhooks/FATIH_CARGO', { data: { status: 'delivered', awb: 'QA-NONE' } });
     expect([400, 401, 403]).toContain(r.status());
   });
 });

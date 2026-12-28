@@ -3,9 +3,9 @@ import {
   effectiveComparableCost,
   getFxRateSnapshot,
   toComparableUsd,
-  FX_FALLBACK_USD_TO_SYP,
   FX_SOURCE_ENV,
-  FX_SOURCE_FALLBACK,
+  FX_SOURCE_NONE,
+  rankingValues,
 } from './currency-conversion';
 
 describe('currency-conversion', () => {
@@ -21,16 +21,25 @@ describe('currency-conversion', () => {
     expect(fromEnv.source).toBe(FX_SOURCE_ENV);
     expect(fromEnv.timestamp).toMatch(/^\d{4}-/);
 
-    const fallback = getFxRateSnapshot({} as NodeJS.ProcessEnv);
-    expect(fallback.usdToSypRate).toBe(FX_FALLBACK_USD_TO_SYP);
-    expect(fallback.source).toBe(FX_SOURCE_FALLBACK);
+    // D-168: no built-in rate stands in for a missing one.
+    const none = getFxRateSnapshot({} as NodeJS.ProcessEnv);
+    expect(none).toMatchObject({ usdToSypRate: 0, source: FX_SOURCE_NONE });
   });
 
   it('normalizes SYP vs USD for comparison', () => {
-    // 100 SYP ≈ 0.0069 USD; 2 USD is much more expensive
-    expect(toComparableUsd(100, 'SYP', snap)).toBeCloseTo(100 / 14500, 6);
+    // D-160: SYP is the new lira, so 100 SYP is about 0.69 USD (it was read as 0.0069).
+    expect(toComparableUsd(100, 'SYP', snap)).toBeCloseTo(100 / 145, 6);
     expect(toComparableUsd(2, 'USD', snap)).toBe(2);
     expect(toComparableUsd(100, 'SYP', snap)).toBeLessThan(toComparableUsd(2, 'USD', snap));
+  });
+
+  it('ranks dollars and lira by the rate only; one currency by its own amounts', () => {
+    const mixed = [{ amount: 3.5, currency: 'USD' }, { amount: 480, currency: 'SYP' }];
+    const at = (usdToSypRate: number) => ({ ...snap, usdToSypRate });
+    expect(rankingValues(mixed, at(14000))!.map((v) => v.toFixed(2))).toEqual(['3.50', '3.43']);
+    expect(rankingValues(mixed, at(0))).toBeNull();
+    expect(rankingValues([{ amount: 595, currency: 'SYP' }, { amount: 480, currency: 'SYP_NEW' }], at(0))).toEqual([595, 480]);
+    expect(rankingValues([], at(0))).toEqual([]);
   });
 
   it('effectiveComparableCost prefers preferred currency from prices[]', () => {

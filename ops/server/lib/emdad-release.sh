@@ -155,6 +155,15 @@ SELECT coalesce(sum((xpath('/row/n/text()',
 SQL
 }
 
+# The daily check of the lira: eleven counts that must be 0 (lib/lira-check.sql). It only reads. With a copy of the
+# database from before a release it also compares the dollar rows, which is only right before people work again.
+lira_check() { # lira_check <release dir> [copy of the database]
+  local sql="$1/ops/server/lib/lira-check.sql"
+  [ -f "$sql" ] || { echo "the release $(basename "$1") has no lira check" >&2; return 1; }
+  if [ -n "${2:-}" ]; then psql_in "$1" "$(db_name "$1")" -F ' | ' -v before="$2" < "$sql"
+  else psql_in "$1" "$(db_name "$1")" -F ' | ' < "$sql"; fi
+}
+
 LIRA_MIGRATION=20270301120000_new_syrian_lira
 # An older program without the lira migration would read 3,000 lira as 3,000 dollars.
 refuse_if_lira() { # refuse_if_lira <live release dir> <older release dir>

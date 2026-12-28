@@ -29,6 +29,8 @@ export type ShippingProviderAdminView = {
   supportsWebhooks: boolean;
   /** M1-01b (FIN-0220): off = this carrier's webhooks are stored, never applied. */
   webhooksEnabled?: boolean;
+  /** D-168: may this carrier collect a COD in lira? */
+  liraCodAllowed?: boolean;
 };
 
 export type RegisterShippingWebhookResult = {
@@ -541,6 +543,19 @@ export const ShippingApi = {
       .then((r) => r.data);
   },
 
+  /** D-168: let a carrier collect lira, or stop it (super admin only, reason 3 to 500 characters). */
+  setProviderLiraCod(
+    code: string,
+    body: { allowed: boolean; reason: string },
+  ): Promise<{ ok: boolean; code: string; allowed: boolean; changed: boolean }> {
+    return api
+      .patch<{ ok: boolean; code: string; allowed: boolean; changed: boolean }>(
+        `/shipping/providers/${encodeURIComponent(code)}/lira-cod`,
+        body,
+      )
+      .then((r) => r.data);
+  },
+
   registerWebhook(
     code: string,
     body: { webhookUrl: string; secret?: string },
@@ -742,6 +757,8 @@ export type BulkShippingSelectableProvider = {
 
 export type BulkShippingPreviewResult = {
   lines: BulkShippingPreviewLine[];
+  /** D-168: one estimate per currency; the single total only when there is one currency. */
+  estimatedTotals?: Array<{ currency: string; amount: string }>;
   estimatedTotalCost: number | null;
   estimatedCurrency: string | null;
   selectableProviders: BulkShippingSelectableProvider[];
@@ -787,6 +804,7 @@ export type BulkShippingJobView = {
   failedCount: number;
   skippedCount: number;
   progressPercent: number;
+  estimatedTotals?: Array<{ currency: string; amount: string }>;
   estimatedTotalCost: string | null;
   estimatedCurrency: string | null;
   errorMessage: string | null;

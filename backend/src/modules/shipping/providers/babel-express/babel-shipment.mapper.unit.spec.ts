@@ -184,7 +184,8 @@ describe('babel-shipment.mapper', () => {
     expect(mapCreateShipmentPayload({ ...base, currency: 'SYP' }).shipment.cod).toEqual({
       amount: 2600,
       currency: 'SYP',
-      isNewSYP: false,
+      // D-160: SYP is the new lira everywhere; Babel is never told old lira again.
+      isNewSYP: true,
     });
     expect(mapCreateShipmentPayload({ ...base, currency: 'USD' }).shipment.cod).toEqual({
       amount: 2600,

@@ -2427,8 +2427,7 @@ flowchart LR
 - defect (code: backend/src/modules/shipping/providers/fatih-cargo/fatih-cargo.mapper.ts:160-185): Fatih pending -> in_transit; lost / damaged -> unknown.
 - defect (code: backend/src/modules/shipping/providers/sena-express/sena-express.mapper.ts:150-190): Sena pending / awaiting_pickup -> in_transit; lost / damaged -> delivery failed; real codes shipment_lost, refused_receipt, failed_delivery unknown.
 - Verification: Unit test per documented status (gate backend).
-- Test (unit, gate backend): `backend/src/modules/shipping/m6-carrier-event-classification.unit.spec.ts`: FIN-0207 Fatih and Sena map their documented statuses
-- Test (unit, gate backend): `backend/src/modules/shipping/providers/sena-express/sena-express.mapper.unit.spec.ts`: FIN-0207 maps lost, damaged and problem outcomes to unknown (recorded and flagged)
+- Test (unit, gate backend): `backend/src/modules/shipping/m6-carrier-event-classification.unit.spec.ts`: FIN-0207 Fatih maps its documented statuses
 
 ### FIN-0208 Carrier corrections of Delivered are applied through the normal lifecycle
 

@@ -1,4 +1,4 @@
-import { currencyFamily, formatMoney as formatMoneyLib } from '../../lib/money';
+import { currencyFamily } from '../../lib/money';
 import {
   activeHiddenFilterCount,
   canRemoveBulkRow,
@@ -45,6 +45,8 @@ import {
 import {
   annotateQuotesForUi,
   applyQuoteCurrency,
+  CANNOT_COMPARE,
+  cannotCompare,
   buildClientDestinationKey,
   BULK_RATES_FETCH_CONCURRENCY,
   createClientQuoteFingerprint,
@@ -63,10 +65,8 @@ import {
   type RateCurrencyFilter,
 } from '../../lib/shipping-compare';
 import { isArabicUi } from '../../lib/ui-text';
-
-function formatMoney(price: number, currency: string): string {
-  return formatMoneyLib(price, currency);
-}
+import { bilingualPart } from '../../../../shared/lib/bilingual';
+import { moneyText } from '../../../../shared/lib/money-text';
 
 type Props = {
   open: boolean;
@@ -266,11 +266,7 @@ export function OmsBulkShippingDetailsModal({
       { value: 'manual', label: isArabic ? 'شحن يدوي (Manual)' : 'Manual shipping' },
     ];
     for (const p of activeProviders) {
-      const displayName =
-        p.code === 'SENA_EXPRESS'
-          ? (isArabic ? 'شركة سينا (SENA Express)' : 'SENA Express')
-          : (p.name || p.code);
-      opts.push({ value: p.code, label: displayName });
+      opts.push({ value: p.code, label: p.name || p.code });
     }
     // Common Sila courier labels that appear in serviceName
     for (const name of [
@@ -281,9 +277,6 @@ export function OmsBulkShippingDetailsModal({
       'Karam',
       'كرم',
       'DELIVEROO',
-      'شركة سينا',
-      'سينا',
-      'SENA',
     ]) {
       if (!opts.some((o) => o.value.toUpperCase() === name.toUpperCase())) {
         opts.push({ value: name, label: name });
@@ -560,12 +553,10 @@ export function OmsBulkShippingDetailsModal({
               payerFilterRef.current === 'keep'
                 ? resolvePaymentModeFromPayer(form.shippingPayer)
                 : payerFilterRef.current;
-            const collectionCurrency =
-              collectionFilterRef.current !== 'all'
-                ? collectionFilterRef.current
-                : form.currency;
-            const collectionMode: 'all' | 'explicit' =
-              collectionFilterRef.current === 'all' ? 'all' : 'explicit';
+            // D-168: only a dollar order may be collected in another currency.
+            const collectIn = form.codFixed ? 'all' : collectionFilterRef.current;
+            const collectionCurrency = collectIn !== 'all' ? collectIn : form.currency;
+            const collectionMode: 'all' | 'explicit' = collectIn === 'all' ? 'all' : 'explicit';
             const rateCurrency =
               currencyFilterRef.current === 'all' ? undefined : currencyFilterRef.current;
             const rateKey = JSON.stringify({
@@ -794,7 +785,7 @@ export function OmsBulkShippingDetailsModal({
       customerName: order.recipientName ?? target.customerName,
       customerPhone: order.recipientPhone ?? target.customerPhone,
       city: order.city ?? target.city,
-      total: order.total ? `${order.total} ${order.currency ?? ''}`.trim() : '—',
+      total: moneyText(order.total, order.currency, isArabic ? 'ar' : 'en'),
       outboundOrder: undefined,
       quotesLoading: Boolean(target.outboundOrderId),
       ratesRequested: false,
@@ -870,7 +861,7 @@ export function OmsBulkShippingDetailsModal({
         city: order.city ?? '—',
         district: '',
         destinationAddress: order.city ?? '—',
-        total: order.total ? `${order.total} ${order.currency ?? ''}`.trim() : '—',
+        total: moneyText(order.total, order.currency, isArabic ? 'ar' : 'en'),
         quotesLoading: Boolean(outboundId),
         quotesError: outboundId
           ? null
@@ -958,7 +949,7 @@ export function OmsBulkShippingDetailsModal({
           shippingQuotedPrice: row.selectedPrice ?? null,
           shippingQuotedCurrency: row.selectedCurrency ?? null,
           codCollectionCurrency:
-            collectionFilterRef.current === 'all' ? null : collectionFilterRef.current,
+            form.codFixed || collectionFilterRef.current === 'all' ? null : collectionFilterRef.current,
         } as Parameters<typeof OutboundApi.saveShippingDetails>[1],
         outbound.companyId,
       );
@@ -1425,7 +1416,7 @@ export function OmsBulkShippingDetailsModal({
             shippingQuotedPrice: target.selectedPrice ?? null,
             shippingQuotedCurrency: target.selectedCurrency ?? null,
             codCollectionCurrency:
-              collectionFilterRef.current === 'all' ? null : collectionFilterRef.current,
+              form.codFixed || collectionFilterRef.current === 'all' ? null : collectionFilterRef.current,
           } as Parameters<typeof OutboundApi.saveShippingDetails>[1],
           outbound.companyId,
         );
@@ -1796,7 +1787,7 @@ export function OmsBulkShippingDetailsModal({
                       [
                         { value: 'all', labelAr: 'الكل', labelEn: 'All' },
                         { value: 'USD', labelAr: 'USD', labelEn: 'USD' },
-                        { value: 'SYP', labelAr: 'ليرة جديدة', labelEn: 'New SYP' },
+                        { value: 'SYP', labelAr: 'ل.س', labelEn: 'SYP' },
                       ] as const
                     ).map((opt) => (
                       <button
@@ -1822,7 +1813,7 @@ export function OmsBulkShippingDetailsModal({
                       [
                         { value: 'all', labelAr: 'الكل', labelEn: 'All' },
                         { value: 'USD', labelAr: 'USD', labelEn: 'USD' },
-                        { value: 'SYP', labelAr: 'ليرة جديدة', labelEn: 'New SYP' },
+                        { value: 'SYP', labelAr: 'ل.س', labelEn: 'SYP' },
                       ] as const
                     ).map((opt) => (
                       <button
@@ -1849,6 +1840,11 @@ export function OmsBulkShippingDetailsModal({
           ) : null}
         </div>
 
+        {rows.some((r) => cannotCompare(r.quotes)) ? (
+          <p className="text-xs text-status-warning-fg" data-testid="quotes-not-compared">
+            {isArabic ? CANNOT_COMPARE.ar : CANNOT_COMPARE.en}
+          </p>
+        ) : null}
         {ratesProgress && ratesProgress.total > 0 && showRatesProgressBar(companyFilter) && (
           <div className="rounded-xl border border-sky-200 bg-sky-50/80 dark:border-sky-900 dark:bg-sky-950/30 px-4 py-3">
             {(() => {
@@ -2183,7 +2179,7 @@ export function OmsBulkShippingDetailsModal({
                                   </div>
                                   <div className="mt-1.5 flex items-baseline justify-between gap-1">
                                     <span className="text-xs font-extrabold text-status-info-fg tabular-nums">
-                                      {quotePriceText(q, isArabic, formatMoney)}
+                                      <bdi>{quotePriceText(q, isArabic, (price, currency) => moneyText(price, currency, isArabic ? 'ar' : 'en'))}</bdi>
                                     </span>
                                     <span className="text-[10px] text-text-muted">
                                       {q.deliveryType === 'hub'
@@ -2197,7 +2193,7 @@ export function OmsBulkShippingDetailsModal({
                                   </div>
                                   {q.available === false && q.unavailableReason && (
                                     <span className="mt-1 block text-[10px] text-status-warning-fg">
-                                      {q.unavailableReason}
+                                      {bilingualPart(q.unavailableReason, isArabic)}
                                     </span>
                                   )}
                                 </button>

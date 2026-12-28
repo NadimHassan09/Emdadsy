@@ -10,6 +10,7 @@ import { Button } from '../Button';
 import { ConfirmModal } from '../ConfirmModal';
 import { TextField } from '../TextField';
 import { useToast } from '../ToastProvider';
+import { CarrierLiraSwitch } from './CarrierLiraSwitch';
 import { CarrierWebhookSwitch } from './CarrierWebhookSwitch';
 import { parsePackedShipmentError } from './ShipmentErrorActions';
 import { formatTimestamp } from './format-timestamp';
@@ -23,9 +24,11 @@ function connectionCardClass(connected: boolean): string {
 function ProviderCard({
   provider,
   canMutate,
+  canAllowLira,
 }: {
   provider: ShippingProviderAdminView;
   canMutate: boolean;
+  canAllowLira: boolean;
 }) {
   const toast = useToast();
   const queryClient = useQueryClient();
@@ -37,13 +40,11 @@ function ProviderCard({
   const [updatedSecret, setUpdatedSecret] = useState('');
   const [disconnectOpen, setDisconnectOpen] = useState(false);
   const [webhookOpen, setWebhookOpen] = useState(false);
-  const [senaSecretModalOpen, setSenaSecretModalOpen] = useState(false);
+  const [secretModalOpen, setSecretModalOpen] = useState(false);
 
   const isSila = provider.code === 'SILA_SY';
-  const isSena = provider.code === 'SENA_EXPRESS';
   const isFatih = provider.code === 'FATIH_CARGO';
-  const usesApiKeyAuth = isSila || isSena || isFatih;
-  const supportsManualWebhookSecret = isSena || isFatih;
+  const usesApiKeyAuth = isSila || isFatih;
 
   const connectMutation = useMutation({
     mutationFn: () =>
@@ -51,7 +52,7 @@ function ProviderCard({
         username,
         password: usesApiKeyAuth ? (password.trim() || 'N/A') : password,
         webhookSecret:
-          supportsManualWebhookSecret && webhookSecret.trim() ? webhookSecret.trim() : undefined,
+          isFatih && webhookSecret.trim() ? webhookSecret.trim() : undefined,
       }),
     onSuccess: () => {
       setUsername('');
@@ -74,14 +75,14 @@ function ProviderCard({
       ? `${window.location.origin}/api/shipping/webhooks/${provider.code}`
       : `/api/shipping/webhooks/${provider.code}`;
 
-  const updateSenaSecretMutation = useMutation({
+  const updateSecretMutation = useMutation({
     mutationFn: () =>
       ShippingApi.registerWebhook(provider.code, {
         webhookUrl,
         secret: updatedSecret.trim(),
       }),
     onSuccess: (result) => {
-      setSenaSecretModalOpen(false);
+      setSecretModalOpen(false);
       setUpdatedSecret('');
       toast.success(
         result.message ||
@@ -197,12 +198,12 @@ function ProviderCard({
                 {t(['Register webhook', 'تسجيل الويب هوك'])}
               </Button>
             ) : null}
-            {supportsManualWebhookSecret ? (
+            {isFatih ? (
               <Button
                 variant="secondary"
                 onClick={() => {
                   setUpdatedSecret('');
-                  setSenaSecretModalOpen(true);
+                  setSecretModalOpen(true);
                 }}
               >
                 {t(['Configure Webhook Secret', 'ضبط سر الويب هوك'])}
@@ -274,21 +275,17 @@ function ProviderCard({
             value={username}
             autoComplete="off"
             placeholder={
-              isSila ? 'sila_live_...' : isSena ? 'e.g. sena_api_key_...' : isFatih ? 'fc_live_...' : ''
+              isSila ? 'sila_live_...' : isFatih ? 'fc_live_...' : ''
             }
             onChange={(e) => setUsername(e.target.value)}
           />
-          {supportsManualWebhookSecret ? (
+          {isFatih ? (
             <TextField
               label={t(['Webhook Secret (Optional)', 'سر الويب هوك (اختياري)'])}
               type="password"
               value={webhookSecret}
               autoComplete="new-password"
-              placeholder={
-                isFatih
-                  ? t(['Webhook secret from Fatih store portal', 'سر الويب هوك من لوحة متجر الفاتح'])
-                  : t(['Webhook secret from SENA settings', 'سر الويب هوك من إعدادات سينا'])
-              }
+              placeholder={t(['Webhook secret from Fatih store portal', 'سر الويب هوك من لوحة متجر الفاتح'])}
               onChange={(e) => setWebhookSecret(e.target.value)}
             />
           ) : !usesApiKeyAuth ? (
@@ -314,7 +311,7 @@ function ProviderCard({
             <p className="text-xs font-medium uppercase tracking-wide text-text-muted">
               {t(['Webhook receive URL', 'عنوان استقبال الويب هوك'])}
             </p>
-            {supportsManualWebhookSecret && (
+            {isFatih && (
               <span
                 className={`inline-flex items-center rounded px-2 py-0.5 text-xs font-medium ${
                   provider.webhookRegistered
@@ -335,22 +332,17 @@ function ProviderCard({
                   'Copy this URL into Fatih store Webhooks, then save the whsec_ signing secret here.',
                   'انسخ هذا الرابط إلى إشعارات لوحة متجر الفاتح، ثم احفظ سر التوقيع whsec_ هنا.',
                 ])
-              : isSena
-                ? t([
-                    'Copy this URL and configure it in SENA merchant dashboard under Settings > API / Webhooks along with your Webhook Secret.',
-                    'انسخ هذا الرابط واضبطه في لوحة تحكم تاجر SENA تحت إعدادات الربط والـ Webhook مع سر التوقيع الخاص بك.',
-                  ])
-                : provider.webhookRegistered
-                  ? t(['Signing secret is stored on the server.', 'سر التوقيع محفوظ على الخادم.'])
-                  : isSila
-                    ? t([
-                        'Not registered at Sila yet. Register writes the URL to Sila and stores the secret here.',
-                        'غير مسجّل عند صلة بعد. التسجيل يكتب العنوان عند صلة ويحفظ السر هنا.',
-                      ])
-                    : t([
-                        'Babel webhook registration is disabled until dummy receive and signature checks pass.',
-                        'تسجيل ويب هوك بابل متوقف حتى نجاح الاستقبال الوهمي والتحقق من التوقيع.',
-                      ])}
+              : provider.webhookRegistered
+                ? t(['Signing secret is stored on the server.', 'سر التوقيع محفوظ على الخادم.'])
+                : isSila
+                  ? t([
+                      'Not registered at Sila yet. Register writes the URL to Sila and stores the secret here.',
+                      'غير مسجّل عند صلة بعد. التسجيل يكتب العنوان عند صلة ويحفظ السر هنا.',
+                    ])
+                  : t([
+                      'Babel webhook registration is disabled until dummy receive and signature checks pass.',
+                      'تسجيل ويب هوك بابل متوقف حتى نجاح الاستقبال الوهمي والتحقق من التوقيع.',
+                    ])}
           </p>
         </div>
       ) : null}
@@ -359,6 +351,7 @@ function ProviderCard({
       {provider.supportsWebhooks ? (
         <CarrierWebhookSwitch provider={provider} canMutate={canMutate} isArabic={isArabic} />
       ) : null}
+      <CarrierLiraSwitch provider={provider} canMutate={canAllowLira} isArabic={isArabic} />
 
       {canMutate && isSila ? (
         <ConfirmModal
@@ -377,37 +370,28 @@ function ProviderCard({
         </ConfirmModal>
       ) : null}
 
-      {canMutate && supportsManualWebhookSecret ? (
+      {canMutate && isFatih ? (
         <ConfirmModal
-          open={senaSecretModalOpen}
-          title={
-            isFatih
-              ? t(['Configure Fatih Webhook Secret', 'ضبط سر ويب هوك الفاتح'])
-              : t(['Configure SENA Webhook Secret', 'ضبط سر ويب هوك SENA'])
-          }
+          open={secretModalOpen}
+          title={t(['Configure Fatih Webhook Secret', 'ضبط سر ويب هوك الفاتح'])}
           confirmLabel={t(['Save Secret', 'حفظ السر'])}
           cancelLabel={t(['Cancel', 'إلغاء'])}
-          loading={updateSenaSecretMutation.isPending}
-          onConfirm={() => updateSenaSecretMutation.mutate()}
-          onClose={() => setSenaSecretModalOpen(false)}
+          loading={updateSecretMutation.isPending}
+          onConfirm={() => updateSecretMutation.mutate()}
+          onClose={() => setSecretModalOpen(false)}
         >
           <div className="space-y-3">
             <p className="text-sm text-text-muted">
-              {isFatih
-                ? t([
-                    'Paste the whsec_ signing secret shown once when you add the webhook URL in the Fatih store portal.',
-                    'الصق سر التوقيع whsec_ الذي يظهر مرة واحدة عند إضافة رابط الويب هوك في لوحة متجر الفاتح.',
-                  ])
-                : t([
-                    'Enter the Webhook Secret provided by SENA merchant settings. This will be used to verify the x-sena-signature HMAC on incoming events.',
-                    'أدخل سر الويب هوك المتاح في إعدادات تاجر SENA للتحقق من توقيع HMAC x-sena-signature على الإشعارات الواردة.',
-                  ])}
+              {t([
+                'Paste the whsec_ signing secret shown once when you add the webhook URL in the Fatih store portal.',
+                'الصق سر التوقيع whsec_ الذي يظهر مرة واحدة عند إضافة رابط الويب هوك في لوحة متجر الفاتح.',
+              ])}
             </p>
             <TextField
               label={t(['Webhook Secret', 'سر الويب هوك'])}
               type="password"
               value={updatedSecret}
-              placeholder={isFatih ? 'whsec_...' : 'e.g. sena_sec_...'}
+              placeholder="whsec_..."
               onChange={(e) => setUpdatedSecret(e.target.value)}
             />
           </div>
@@ -435,8 +419,8 @@ function ProviderCard({
   );
 }
 
-/** The carrier accounts: connect, test, webhook. */
-export function CarrierApisPanel({ canMutate }: { canMutate: boolean }) {
+/** The carrier accounts: connect, test, webhook, and who may collect lira (super admins decide). */
+export function CarrierApisPanel({ canMutate, canAllowLira }: { canMutate: boolean; canAllowLira: boolean }) {
   const { t } = useWmsTranslation();
   const providersQuery = useQuery({
     queryKey: QK.shipping.providers,
@@ -471,7 +455,7 @@ export function CarrierApisPanel({ canMutate }: { canMutate: boolean }) {
       </SectionContainer>
 
       {(providersQuery.data ?? []).map((provider) => (
-        <ProviderCard key={provider.code} provider={provider} canMutate={canMutate} />
+        <ProviderCard key={provider.code} provider={provider} canMutate={canMutate} canAllowLira={canAllowLira} />
       ))}
     </>
   );

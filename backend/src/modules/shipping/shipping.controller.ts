@@ -41,14 +41,14 @@ import { ResolveAddressFromPinDto } from './dto/resolve-address-from-pin.dto';
 import { ResolveAddressFromNamesDto } from './dto/resolve-address-from-names.dto';
 import { BabelExpressAdapter } from './providers/babel-express/babel-express.adapter';
 import { BabelGeoSyncService } from './providers/babel-express/babel-geo-sync.service';
-import { BABEL_EXPRESS_CODE, FATIH_CARGO_CODE, SENA_EXPRESS_CODE } from './shipping.constants';
+import { BABEL_EXPRESS_CODE, FATIH_CARGO_CODE, isRetiredCarrier, RETIRED_CARRIER_MESSAGE } from './shipping.constants';
 import { ShippingFxService } from './shipping-fx.service';
 import { ShippingService } from './shipping.service';
 import { ShippingFeeService } from './shipping-fee.service';
 import { ShippingTrackingService } from './shipping-tracking.service';
 import { ShippingProviderRegistry } from './shipping-provider.registry';
 import { CarrierEventsService } from './carrier-events.service';
-import { SetProviderWebhooksDto } from './dto/carrier-events.dto';
+import { SetProviderLiraCodDto, SetProviderWebhooksDto } from './dto/carrier-events.dto';
 
 class ResolveBabelNeighbourhoodDto {
   @Type(() => Number)
@@ -109,6 +109,18 @@ export class ShippingController {
     @CurrentUser() user: AuthPrincipal,
   ) {
     return this.carrierEvents.setProviderWebhooks(code, user, body ?? {});
+  }
+
+  /** D-168: "May collect lira" for one carrier. Super admin only (checked in the service), with a reason, audited. */
+  @Patch('providers/:code/lira-cod')
+  async setProviderLiraCod(
+    @Param('code') code: string,
+    @Body() body: SetProviderLiraCodDto,
+    @CurrentUser() user: AuthPrincipal,
+  ) {
+    const result = await this.carrierEvents.setProviderLiraCod(code, user, body ?? {});
+    this.shipping.forgetQuotes();
+    return result;
   }
 
   @Get('fx')
@@ -287,7 +299,8 @@ export class ShippingController {
     @Body() body: RegisterShippingWebhookDto,
   ) {
     const code = providerCode.toUpperCase().trim();
-    if (code === SENA_EXPRESS_CODE || code === FATIH_CARGO_CODE) {
+    if (isRetiredCarrier(code)) return { ok: false, message: RETIRED_CARRIER_MESSAGE };
+    if (code === FATIH_CARGO_CODE) {
       const secret = body.secret?.trim();
       if (!secret) {
         return { ok: false, message: 'Webhook secret is required.' };
@@ -306,10 +319,7 @@ export class ShippingController {
         ok: true,
         secretSaved: true,
         secretPrefix: `${secret.slice(0, 6)}…`,
-        message:
-          code === FATIH_CARGO_CODE
-            ? 'Fatih Cargo webhook secret saved successfully.'
-            : 'SENA Express webhook secret saved successfully.',
+        message: 'Fatih Cargo webhook secret saved successfully.',
       };
     }
     const adapter = this.registry.get(code);

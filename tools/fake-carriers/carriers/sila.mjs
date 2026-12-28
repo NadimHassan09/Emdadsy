@@ -68,10 +68,11 @@ export function createSila(store) {
   const ok = (res, status, data, meta) => send(res, status, { success: true, data, ...(meta ? { meta } : {}), request_id: rid() });
   const fail = (res, status, code, message, details) => send(res, status, { success: false, error: { code, message, ...(details ? { details } : {}) }, request_id: rid() });
 
+  // D-160: SYP is the new lira (110 to the dollar here).
   function quoteFor(area, weight, currency) {
     return COURIERS.map((c) => ({
       courier_id: c.courier_id, name: c.name, logo: null,
-      delivery_fee: currency === 'SYP' ? Math.round((c.base + c.perKg * Math.max(0, weight - 1)) * 110) * 100 : Number((c.base + c.perKg * Math.max(0, weight - 1)).toFixed(2)),
+      delivery_fee: currency === 'SYP' ? Math.round((c.base + c.perKg * Math.max(0, weight - 1)) * 110) : Number((c.base + c.perKg * Math.max(0, weight - 1)).toFixed(2)),
       currency, estimated_days: c.estimated_days, coverage_note: null,
       supports_home_delivery: c.supports_home_delivery, supports_pickup_at_branch: c.supports_pickup_at_branch,
       requires_branch: c.requires_branch, branches: c.branches,

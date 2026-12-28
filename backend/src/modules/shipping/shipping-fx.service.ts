@@ -42,7 +42,7 @@ export class ShippingFxService {
   }
 
   /**
-   * The old way in, still used by an admin tab opened before D-161: it counts the OLD pound (14500 means 145).
+   * The old way in, still used by an admin tab opened before D-161: it counts the OLD pound (13850 means 138.50).
    * The rate itself is saved by the one service that knows the rules.
    */
   async saveManual(oldPoundsPerUsd: number, user: AuthPrincipal): Promise<FxSettingsView> {

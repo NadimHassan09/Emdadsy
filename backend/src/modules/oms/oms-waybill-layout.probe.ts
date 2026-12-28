@@ -35,6 +35,11 @@ const PROD_MAX = {
   cod: 10_000,
 };
 
+const LIRA_MAX = {
+  codAmount: 99_999_999, currency: 'ليرة سورية جديدة', shippingFee: 3.5, paymentMethod: 'COD', total: 0,
+  recipientShippingFee: { show: true, amount: 25_000, currency: 'ليرة سورية جديدة' },
+};
+
 const text = (seed: string, length: number) => seed.repeat(Math.ceil(length / seed.length)).slice(0, length);
 
 function fixture(productCount: number, over: Partial<OmsWaybillData> = {}): OmsWaybillData {
@@ -245,6 +250,12 @@ const INSPECT = `(() => {
       range.selectNodeContents(th);
       return new Set([...range.getClientRects()].filter((r) => r.width > 0).map((r) => Math.round(r.top))).size > 1;
     }).map((th) => th.textContent.trim());
+    // The COD amount and its currency (two sizes of text) share one line.
+    for (const cell of w.querySelectorAll('[data-cod]')) {
+      const spans = [...cell.children].map((s) => s.getBoundingClientRect());
+      const parts = [...cell.children].flatMap((s) => [...s.getClientRects()]);
+      if (parts.length > spans.length || Math.max(...spans.map((r) => r.top)) >= Math.min(...spans.map((r) => r.bottom))) brokenHeaders.push(describe(cell));
+    }
     const qrs = [...w.querySelectorAll('.qr-slot img')].map((i) => i.getBoundingClientRect().height / PX_PER_MM);
     const pageEl = w.querySelector('[data-page]');
     const orderEl = w.querySelector('.cont-order') || w;
@@ -381,6 +392,9 @@ async function main(): Promise<void> {
           financials: { codAmount: 1_234_567.89, currency: 'SYP', shippingFee: 25_000, paymentMethod: 'COD', total: 1_234_567.89 },
         } as never),
       ),
+      // D-168: the largest lira COD with the full currency name, beside a fee the recipient pays.
+      lira: await single(fixture(2, { financials: LIRA_MAX } as never)),
+      liraProdMax: await single({ ...prodMax, financials: LIRA_MAX } as never),
       // One product, the longest street and notes: the notes move, the product stays on label 1.
       notesOnly: await single(withRecipient(fixture(1), { address: LONG_ADDRESS, instructions: text('يرجى الاتصال قبل الوصول بساعة ', PROD_MAX.notes) })),
       // Nothing real is this large: the last resort (scale the label down) keeps it whole.

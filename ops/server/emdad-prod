@@ -18,6 +18,9 @@
 #   emdad-prod rollback --with-database
 #                                      also put back the database copy taken just before the live release
 #                                      (writes since then are NOT in it; the newer database is kept aside)
+#   emdad-prod lira-check [<db copy>]  the daily check of the lira: eleven counts that must be 0. Only reads.
+#                                      With <db>_pre_<commit12>, right after a release and before opening:
+#                                      also that no dollar order, COD or settlement changed
 #   emdad-prod logs [service]          follow container logs
 #   emdad-prod maintenance notice <in-min> <expected-min> | clear | close | open | status
 #   emdad-prod cutover <commit>        ONE TIME: move production from PM2 + host PostgreSQL to Docker.
@@ -614,10 +617,11 @@ case "$cmd" in
   cancel)       cancel ;;
   status)       status ;;
   rollback)     rollback "${2:-}" ;;
+  lira-check)   live=$(current_release); [ -n "$live" ] || die "no live release"; lira_check "$live" "${2:-}" ;;
   logs)         live=$(current_release); [ -n "$live" ] || die "no live release"; dc "$live" logs -f --tail=100 ${2:-} ;;
   maintenance)  shift; maintenance_cmd "$@" ;;
   cutover)      cutover "${2:-}" ;;
   _run-cutover) run_cutover "${2:-}" ;;
   destroy-test-instance) destroy_test_instance ;;
-  *) die "usage: emdad-prod prepare|publish|open|abort|cancel|status|rollback|logs|maintenance|cutover|destroy-test-instance (see the top of this file)" ;;
+  *) die "usage: emdad-prod prepare|publish|open|abort|cancel|status|rollback|lira-check|logs|maintenance|cutover|destroy-test-instance (see the top of this file)" ;;
 esac

@@ -14,6 +14,8 @@ import {
 } from '@prisma/client';
 
 import { effectivePaymentMethod } from '../../common/finance/order-payment';
+import { isSyrianPound, wireCurrencyCode } from '../../common/money/currency';
+import { parseOrderCurrency, storedCurrency } from '../../common/money/order-currency';
 import { EncryptionService } from '../../common/crypto/encryption.service';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { RealtimeService } from '../realtime/realtime.service';
@@ -21,18 +23,19 @@ import { composeDestinationAddress } from '../oms/oms-order.mapper';
 import { BabelAddressAdapter } from './providers/babel-express/babel-address.adapter';
 import { AddressResolveService } from './address-resolve.service';
 import { carrierPriceCurrency, carrierSypUnit } from './carrier-currency';
-import { convertCodCollection } from './cod-collection';
+import { assertCollectionChoice, convertCodCollection } from './cod-collection';
+import { FX_SOURCE_NONE, type FxRateSnapshot } from './currency-conversion';
 import { ShippingFxService } from './shipping-fx.service';
 import { BabelApiError } from './providers/babel-express/babel-express.http-client';
-import { parsePhoneForBabel, resolveBabelCodCurrency } from './providers/babel-express/babel-shipment.mapper';
+import { parsePhoneForBabel } from './providers/babel-express/babel-shipment.mapper';
 import {
   BABEL_EXPRESS_CODE,
   DELIVERY_JOUD_CODE,
   FATIH_CARGO_CODE,
   SILA_SY_CODE,
-  SENA_EXPRESS_CODE,
   ShippingProviderRegistry,
 } from './shipping-provider.registry';
+import { isRetiredCarrier, RETIRED_CARRIER_MESSAGE } from './shipping.constants';
 import {
   displayNameForProviderCode,
   normalizeCourierDisplayName,
@@ -43,6 +46,7 @@ import { mergeShipmentRawMeta } from './providers/sila-sy/sila-meta.util';
 import { assertCarrierShippingReady, type ShippingConfigFields } from './shipping-config.util';
 import {
   classifyShippingError,
+  codRefusalFailure,
   mayCreateShipment,
   packShippingError,
   phoneTail,
@@ -58,6 +62,7 @@ import type {
   ShippingQuoteInput,
   ShippingQuoteResult,
 } from './shipping-provider.interface';
+import { CodRefusedError, codForCarrier, feeInCodCurrency, mayCollectLira, type WireCod } from './carrier-money';
 import { resolveCollectionForService } from './provider-cod';
 import { recordShipmentQuoteAndInitialFee } from './carrier-cost.store';
 import {
@@ -92,6 +97,8 @@ export type ShippingProviderAdminView = {
   supportsWebhooks: boolean;
   /** M1-01b (FIN-0220): the per-carrier "Webhook updates" switch. Off = webhooks stored, never applied. */
   webhooksEnabled: boolean;
+  /** D-168: may this carrier collect a lira COD? The super admin's answer, else the built-in one. */
+  liraCodAllowed: boolean;
 };
 
 function maskUsername(username: string | null | undefined): string | null {
@@ -246,7 +253,6 @@ export class ShippingService implements OnModuleInit {
     const seed = [
       { code: BABEL_EXPRESS_CODE, name: 'Babel Express' },
       { code: SILA_SY_CODE, name: 'Sila-SY.com' },
-      { code: SENA_EXPRESS_CODE, name: 'شركة سينا (SENA Express)' },
       { code: DELIVERY_JOUD_CODE, name: 'Delivery Joud (Deliveroo Joud)' },
       { code: FATIH_CARGO_CODE, name: 'الفاتح للشحن (Fatih Cargo)' },
     ];
@@ -335,11 +341,13 @@ export class ShippingService implements OnModuleInit {
     if (effectivePaymentMethod(order.omsOrder, order) === 'PREPAID') return this.clearCodCollection(outboundOrderId);
     const originalAmount = Number(order.omsOrder?.codAmount ?? order.codAmount ?? 0);
     const originalCurrency = order.omsOrder?.currency?.trim() || order.currency || 'USD';
+    assertCollectionChoice(originalCurrency);
     const rate = await this.fx.usableRate();
     const converted = convertCodCollection({
       orderAmount: originalAmount,
       orderCurrency: originalCurrency,
-      collectionCurrency,
+      // D-160: "SYP" chosen on the form is the new lira.
+      collectionCurrency: parseOrderCurrency(collectionCurrency) ?? collectionCurrency,
       usdToSypRate: rate?.rate ?? null,
       rateSource: rate?.source ?? null,
       rateAt: rate?.at ?? null,
@@ -451,6 +459,7 @@ export class ShippingService implements OnModuleInit {
         rows: Array<{
           code: string;
           name: string;
+          liraCodAllowed: boolean | null;
           connection: {
             status: ShippingProviderConnectionStatus;
             encryptedUsername: string | null;
@@ -599,6 +608,7 @@ export class ShippingService implements OnModuleInit {
 
     const quotes: ShippingRateQuote[] = [];
     const errors: ShippingRateError[] = [];
+    const liraCod = Number(dto.codAmount) > 0 && parseOrderCurrency(dto.currency) === 'SYP_NEW';
     const pickup =
       (dto.pickupType ?? 'address') === 'hub' ? undefined : await this.getConfiguredPickupParty();
 
@@ -631,7 +641,8 @@ export class ShippingService implements OnModuleInit {
             city: dto.city,
             neighborhood: dto.neighborhood,
             codAmount: dto.codAmount ?? undefined,
-            currency: dto.rateCurrency ?? undefined,
+            // D-168: a lira COD is quoted in lira, so a fee added to it is the same money.
+            currency: dto.rateCurrency ? wireCurrencyCode(dto.rateCurrency) : liraCod ? 'SYP' : undefined,
             ...(dto.hubId?.trim() ? { hubId: dto.hubId.trim() } : {}),
             ...(dto.parts && dto.parts.length > 0
               ? {
@@ -660,7 +671,7 @@ export class ShippingService implements OnModuleInit {
           for (const res of rawResults) {
             if (res.shippable === false) continue;
             const quotedDeliveryType = res.effectiveDeliveryType ?? dto.deliveryType;
-            const constraintReason = carrierConstraintViolation({
+            const constraintReason = (liraCod ? this.liraRefusal(row, res, dto) : null) ?? carrierConstraintViolation({
               serviceName: res.serviceName,
               carrierName: res.providerName ?? row.name,
               weightKg: dto.weightKg,
@@ -668,7 +679,7 @@ export class ShippingService implements OnModuleInit {
                 ? Math.max(...dto.parts.map((p) => Number(p.weight) || 0))
                 : null,
               codAmount: dto.codAmount,
-              // The currency COD is collected in (Sena: USD, owner 2026-12-12).
+              // The currency COD is collected in.
               codCurrency: dto.currency,
               collectionMode: dto.collectionMode ?? 'explicit',
             });
@@ -717,9 +728,26 @@ export class ShippingService implements OnModuleInit {
 
     return {
       inSelectedArea: hasCoords ? true : null,
-      quotes: annotateRateQuotes(quotes),
+      quotes: annotateRateQuotes(quotes, { snapshot: await this.comparisonRate() }),
       errors,
     };
+  }
+
+  /** Why this carrier or courier may not collect the lira COD of a quote request, else null. */
+  private liraRefusal(
+    provider: { code: string; name: string; liraCodAllowed: boolean | null },
+    quote: ShippingQuoteResult,
+    dto: QuoteShippingRatesDto,
+  ): string | null {
+    const cod = codForCarrier({
+      providerCode: provider.code, courierName: `${quote.serviceName ?? ''} ${provider.name}`, codAmount: dto.codAmount, orderCurrency: 'SYP_NEW', liraAllowed: provider.liraCodAllowed,
+    });
+    if (!cod.ok) return `${cod.reason.en} / ${cod.reason.ar}`;
+    // Sila asks each of its couriers for a lira price; one that answers in dollars does not work in lira.
+    if (provider.code === SILA_SY_CODE && !isSyrianPound(quote.currency)) {
+      return 'This courier is not available in lira. / هذا الناقل غير متاح بالليرة.';
+    }
+    return null;
   }
 
   /**
@@ -837,6 +865,7 @@ export class ShippingService implements OnModuleInit {
     if (!code) {
       throw new BadRequestException('shippingProviderCode is required when shippingMethod=carrier.');
     }
+    if (isRetiredCarrier(code)) throw new BadRequestException(RETIRED_CARRIER_MESSAGE);
     if (!this.registry.has(code)) {
       throw new BadRequestException(`Shipping provider "${code}" is not registered.`);
     }
@@ -967,6 +996,7 @@ export class ShippingService implements OnModuleInit {
 
   async listProviders(): Promise<ShippingProviderAdminView[]> {
     const rows = await this.prisma.shippingProvider.findMany({
+      where: { retiredAt: null },
       orderBy: { name: 'asc' },
       include: {
         connection: {
@@ -993,7 +1023,7 @@ export class ShippingService implements OnModuleInit {
     const cleanUser = username.trim();
     const cleanPass =
       password?.trim() ||
-      (code === SILA_SY_CODE || code === SENA_EXPRESS_CODE || code === FATIH_CARGO_CODE ? 'N/A' : '');
+      (code === SILA_SY_CODE || code === FATIH_CARGO_CODE ? 'N/A' : '');
     const cleanSecret = webhookSecret?.trim() || undefined;
 
     const adapter = this.registry.get(code);
@@ -1244,9 +1274,11 @@ export class ShippingService implements OnModuleInit {
     try {
       provider = await this.requireProvider(providerCode);
     } catch (err) {
+      // A carrier that is switched off or retired still has its row: the refusal is shown on the order.
+      const row = await this.prisma.shippingProvider.findUnique({ where: { code: providerCode }, select: { id: true } });
       await this.persistFailedShipment({
         outboundOrderId,
-        providerId: null,
+        providerId: row?.id ?? null,
         providerCode,
         error: safeErrorMessage(err),
       });
@@ -1429,11 +1461,12 @@ export class ShippingService implements OnModuleInit {
     }
 
     let codAmount = originalAmount;
-    let codCurrency = resolveBabelCodCurrency(orderCurrency);
+    let collectedIn: string | null = orderCurrency;
     let fxRate: number | null = null;
     let fxSource: string | null = null;
     let fxAt: string | null = null;
-    if (isCod) {
+    // Staff may choose to collect a dollar order in lira. A lira COD is never converted (D-168).
+    if (isCod && storedCurrency(orderCurrency) === 'USD') {
       const rate = await this.fx.usableRate();
       const converted = resolveCollectionForService({
         providerCode,
@@ -1469,11 +1502,20 @@ export class ShippingService implements OnModuleInit {
         return;
       }
       codAmount = converted.amount;
-      codCurrency = converted.currency;
+      collectedIn = converted.currency;
       fxRate = converted.rate;
       fxSource = converted.source;
       fxAt = converted.rateAt;
     }
+    const serviceForCod = order.shippingServiceId ?? order.omsOrder?.shippingServiceId ?? null;
+    const wire = this.codFor(provider, serviceForCod, isCod ? codAmount : 0, collectedIn);
+    if (!wire.ok) {
+      const refusal = codRefusalFailure(wire, { correlationId: order.omsOrder?.orderNumber ?? order.orderNumber });
+      await this.failClaim(claimId, outboundOrderId, order.companyId, order.status, refusal.message, refusal);
+      return;
+    }
+    codAmount = wire.amount;
+    const codCurrency = wire.currency;
 
     const pickup = await this.getConfiguredPickupParty();
     if (!pickup) {
@@ -1675,16 +1717,7 @@ export class ShippingService implements OnModuleInit {
           // Non-COD: amount 0 disables COD per Babel OpenAPI. COD: business amount + currency.
           codAmount: isCod && Number.isFinite(codAmount) ? codAmount : 0,
           currency: codCurrency,
-          carrierShippingFee: (() => {
-            const fee =
-              order.shippingQuotedPrice != null ? Number(order.shippingQuotedPrice) : NaN;
-            const feeCurrency = (order.shippingQuotedCurrency ?? '').trim().toUpperCase();
-            if (!Number.isFinite(fee) || fee < 0) return null;
-            if (feeCurrency && feeCurrency !== (codCurrency ?? '').trim().toUpperCase()) {
-              return null;
-            }
-            return fee;
-          })(),
+          carrierShippingFee: feeInCodCurrency(order.shippingQuotedPrice, order.shippingQuotedCurrency, codCurrency),
           items: (order.lines ?? []).map((line) => ({
             name: line.product?.name ?? 'item',
             quantity: Math.max(1, Number(line.requestedQuantity) || 1),
@@ -1781,7 +1814,7 @@ export class ShippingService implements OnModuleInit {
       this.emitOutboundShippingUpdate(order.companyId, outboundOrderId, order.status);
     } catch (err) {
       const raw = safeErrorMessage(err);
-      const failure = classifyShippingError(raw, {
+      const failure = err instanceof CodRefusedError ? codRefusalFailure(err.refusal, { correlationId: reference }) : classifyShippingError(raw, {
         providerCode: provider.code,
         correlationId: reference,
         payer: order.shippingPayer,
@@ -1873,6 +1906,29 @@ export class ShippingService implements OnModuleInit {
         failure,
       );
     }
+  }
+
+  /** D-168: the one gate for what this carrier is told to collect; also knows the courier behind an aggregator. */
+  private codFor(
+    provider: { code: string; name: string; liraCodAllowed: boolean | null },
+    serviceId: string | null,
+    codAmount: number,
+    orderCurrency: string | null,
+  ): WireCod {
+    const courier = confirmedCarrierDisplayName({ providerCode: provider.code, providerName: provider.name, serviceId, raw: null });
+    return codForCarrier({ providerCode: provider.code, courierName: courier, codAmount, orderCurrency, liraAllowed: provider.liraCodAllowed });
+  }
+
+  /** The rate prices are compared by: the managed one, or none (0); no built-in rate stands in for it. */
+  private async comparisonRate(): Promise<FxRateSnapshot> {
+    const rate = await this.fx.usableRate();
+    return { usdToSypRate: rate?.rate ?? 0, source: rate?.source ?? FX_SOURCE_NONE, timestamp: rate?.at ?? new Date().toISOString() };
+  }
+
+  /** Prices are kept for a minute; a carrier's setting that changed must be seen at once. */
+  forgetQuotes(): void {
+    this.rateCache.clear();
+    this.providersQuoteCache = null;
   }
 
   /**
@@ -2143,10 +2199,12 @@ export class ShippingService implements OnModuleInit {
       webhookRegistered: Boolean(conn?.webhookSecret?.trim()),
       supportsWebhooks: Boolean(adapter?.capabilities?.supportsWebhooks),
       webhooksEnabled: provider.webhooksEnabled !== false,
+      liraCodAllowed: mayCollectLira(provider.code, provider.liraCodAllowed),
     };
   }
 
   private async requireProvider(code: string) {
+    if (isRetiredCarrier(code)) throw new BadRequestException(RETIRED_CARRIER_MESSAGE);
     const provider = await this.prisma.shippingProvider.findUnique({ where: { code } });
     if (!provider || !provider.enabled) {
       throw new NotFoundException(`Shipping provider "${code}" not found.`);
@@ -2289,6 +2347,7 @@ export class ShippingService implements OnModuleInit {
       };
     }
 
+    if (isRetiredCarrier(providerCode)) return { ok: false, message: RETIRED_CARRIER_MESSAGE };
     let provider;
     try {
       provider = await this.requireProvider(providerCode);
@@ -2354,9 +2413,15 @@ export class ShippingService implements OnModuleInit {
     const paymentMethod = effectivePaymentMethod(oms, order);
     const isCod = paymentMethod === 'COD';
     const rawCodAmount = oms?.codAmount != null ? oms.codAmount : order.codAmount;
-    const codAmount = isCod && rawCodAmount != null ? Number(rawCodAmount) : 0;
     const orderCurrency = oms?.currency?.trim() ? oms.currency : order.currency;
-    const codCurrency = resolveBabelCodCurrency(orderCurrency);
+    const wire = this.codFor(
+      provider,
+      order.shippingServiceId ?? oms?.shippingServiceId ?? null,
+      isCod && rawCodAmount != null ? Number(rawCodAmount) : 0,
+      orderCurrency,
+    );
+    if (!wire.ok) return { ok: false, message: wire.reason.en };
+    const { amount: codAmount, currency: codCurrency } = wire;
 
     // Reshipment requires a fresh unique reference to prevent duplicate rejection by carrier
     const reference = `${oms?.orderNumber ?? order.orderNumber}-R${Date.now().toString().slice(-4)}`;
@@ -2441,16 +2506,7 @@ export class ShippingService implements OnModuleInit {
           payer: order.shippingPayer || 'sender',
           codAmount: isCod && Number.isFinite(codAmount) ? codAmount : 0,
           currency: codCurrency,
-          carrierShippingFee: (() => {
-            const fee =
-              order.shippingQuotedPrice != null ? Number(order.shippingQuotedPrice) : NaN;
-            const feeCurrency = (order.shippingQuotedCurrency ?? '').trim().toUpperCase();
-            if (!Number.isFinite(fee) || fee < 0) return null;
-            if (feeCurrency && feeCurrency !== (codCurrency ?? '').trim().toUpperCase()) {
-              return null;
-            }
-            return fee;
-          })(),
+          carrierShippingFee: feeInCodCurrency(order.shippingQuotedPrice, order.shippingQuotedCurrency, codCurrency),
           items: (order.lines ?? []).map((line) => ({
             name: line.product?.name ?? 'item',
             quantity: Math.max(1, Number(line.requestedQuantity) || 1),
@@ -2498,7 +2554,7 @@ export class ShippingService implements OnModuleInit {
       (params.order.shippingProviderCode ?? '').trim().toUpperCase() === params.providerCode.trim().toUpperCase();
     // A 0 price means the carrier gave no real price (Joud), never free shipping.
     if (sameCarrier && Number.isFinite(saved) && saved > 0 && params.order.shippingQuotedCurrency?.trim()) {
-      return { amount: saved, currency: params.order.shippingQuotedCurrency.trim().toUpperCase() };
+      return { amount: saved, currency: carrierPriceCurrency(params.providerCode, params.order.shippingQuotedCurrency) };
     }
     try {
       const options = params.adapter.getServiceOptions
@@ -2509,7 +2565,7 @@ export class ShippingService implements OnModuleInit {
         (wanted ? options.find((o) => (o.serviceId ?? '').trim() === wanted) : undefined) ??
         (options.length === 1 || !wanted ? options[0] : undefined);
       if (!pick || !Number.isFinite(pick.price) || pick.price <= 0 || pick.restrictions?.includes('area_fee_unknown')) return null;
-      return { amount: pick.price, currency: pick.currency?.trim() ? pick.currency.trim().toUpperCase() : null };
+      return { amount: pick.price, currency: pick.currency?.trim() ? carrierPriceCurrency(params.providerCode, pick.currency) : null };
     } catch (err) {
       this.logger.warn(`sendTimeQuote: ${params.providerCode} quote failed: ${safeErrorMessage(err)}`);
       return null;

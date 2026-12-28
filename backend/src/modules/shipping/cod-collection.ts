@@ -1,4 +1,18 @@
+import { BadRequestException } from '@nestjs/common';
+
+import { storedCurrency } from '../../common/money/order-currency';
 import { convertMoney, currencyFamily, normalizeCurrency, type Currency } from '../../common/money/currency';
+
+/** D-168: only a dollar order may be collected in another currency. A lira COD goes out exactly as it is saved. */
+export function assertCollectionChoice(orderCurrency: string | null | undefined): void {
+  if (storedCurrency(orderCurrency) === 'USD') return;
+  throw new BadRequestException({
+    code: 'LIRA_COD_IS_FIXED',
+    message:
+      'The COD of a lira order is collected exactly as it is, so it has no collection currency. Reload the page and save again. / مبلغ تحصيل الطلب بالليرة يُحصَّل كما هو، ولا تُختار له عملة تحصيل. أعد تحميل الصفحة ثم احفظ مرة أخرى.',
+  });
+}
+
 /** Whole Syrian pounds. 58 * 12345.67 = 716048.86, which rounds to 716049. */
 export function roundWholeSyp(amount: number): number {
   return Math.round(amount);

@@ -1,5 +1,5 @@
 import { stripPackedErrorBlock } from '../../lib/safe-error-text';
-import { parsePackedShipmentError } from '../shipping/ShipmentErrorActions';
+import { parsePackedShipmentError, parseShipmentError, shipmentErrorText } from '../shipping/ShipmentErrorActions';
 import { useState, useEffect, useMemo } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Modal } from '../Modal';
@@ -149,7 +149,7 @@ export function OmsSingleShippingModal({
       );
       invalidate();
     },
-    onError: (err: Error) => toast.error(err.message),
+    onError: (err: Error) => toast.error(shipmentErrorText(parseShipmentError(err, err.message)).problem),
   });
 
   const completeMut = useMutation({
@@ -309,7 +309,7 @@ export function OmsSingleShippingModal({
               </Alert>
             ) : latestShipment?.status === 'failed' ? (
               <Alert variant="error" title={isArabic ? 'فشل إرسال الشحنة للناقل' : 'Carrier Send Failed'}>
-                {stripPackedErrorBlock(latestShipment.lastErrorSafe) || parsePackedShipmentError(latestShipment.lastErrorSafe)?.message ||
+                {shipmentErrorText(parsePackedShipmentError(latestShipment.lastErrorSafe)).problem ||
                   (isArabic
                     ? 'تعذر إرسال الشحنة. يرجى مراجعة الحقول وإعادة المحاولة.'
                     : 'Submission failed. Please verify the shipping details and send again.')}

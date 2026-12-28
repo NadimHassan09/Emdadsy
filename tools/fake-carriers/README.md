@@ -12,12 +12,11 @@ FAKE_WEBHOOK_TARGET=http://127.0.0.1:28300 node ...    # where webhooks really g
 | Carrier | Base URL to set on the backend | Auth the fake accepts (fake values) | Built from |
 |---|---|---|---|
 | Babel Express | `BABEL_BASE_URL=http://host:4010/babel/api/v1/webservice.php` | Basic `emdad.reseller` / `Babel-Fake-2026` (`BABEL_ACCOUNTS`) | Babel's published OpenAPI + webhooks.yaml, plus production behaviour (below) |
-| SENA Express | `SENA_EXPRESS_BASE_URL=http://host:4010/sena/api/v1/merchant` | `X-SENA-API-Key: sena_mk_7Qd2Lx9VbR4pT1zW8nE3` (`SENA_API_KEYS`) | SENA's merchant integration guide (PDF) |
 | Sila | `SILA_SY_BASE_URL=http://host:4010/sila/functions/v1/public-api` | `X-API-Key: sila_live_4f8K2mQx7RtB9vLc3NpZ6wYd1HsJ0aEu` (`SILA_API_KEYS`) | Sila's integration guide for Emdad (PDF); tracking rows follow our adapter |
 | Fatih Cargo | `FATIH_CARGO_BASE_URL=http://host:4010/fatih/api/v2` | `Bearer fck_live_Hn3Wq8Zr5Tb2Ym7Kp4Vd` (`FATIH_API_KEYS`) | **No public docs** (login-only). Follows our adapter's types and Standard Webhooks signing |
 | Delivery Joud | `DELIVERY_JOUD_BASE_URL=http://host:4010/joud` | JSON-RPC `login` `emdad.wh@joud`, `password` `Joud-Fake-2026`, db `deliveroojoud` (`JOUD_ACCOUNTS`) | **No public docs** (Olivery). Follows our adapter and the live shapes it notes. No webhooks |
 
-`docker-compose.fake-carriers.yml` is an overlay that sets all five URLs on a throwaway stack.
+`docker-compose.fake-carriers.yml` is an overlay that sets the URLs on a throwaway stack.
 
 ## Babel production behaviours reproduced on purpose
 
@@ -37,11 +36,10 @@ FAKE_WEBHOOK_TARGET=http://127.0.0.1:28300 node ...    # where webhooks really g
 GET  /_control/log                          webhook deliveries with status and response
 GET  /_control/{carrier}/shipments          what the carrier has on file
 POST /_control/{carrier}/{id}/event         carrier-side change; sends the signed webhook unless "webhook": false
-POST /_control/sena/webhook                 {url, secret}: SENA/Fatih set these in their dashboard
-POST /_control/fatih/webhook                {url, secret}
+POST /_control/fatih/webhook                {url, secret}: Fatih's own dashboard setting
 ```
 
-Event bodies: Babel `{code, text?, statusText?, location?, details?, close?}`; SENA `{status}`;
+Event bodies: Babel `{code, text?, statusText?, location?, details?, close?}`;
 Sila `{status}` or `{courier_barcode}`; Fatih `{status}`; Joud `{status}` (Arabic status name, no webhook).
 
 Webhooks: carriers require https at registration while the local backend is plain http.

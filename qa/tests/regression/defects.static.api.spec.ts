@@ -56,11 +56,9 @@ test.describe('RG defects — static / unit', () => {
     expect(/neighbourhood/i.test(err) && /requiredAction/.test(err), 'classifier must map neighbourhood failures to a requiredAction').toBeTruthy();
   });
 
-  test('[RG-007] zero-priced quote is never recommended and sorts last; Sena out-of-zone not priced 0 (D-008/D-022) @blocking @P1', async () => {
-    note('S: 06 RG-007 / D-008, D-022', 'sena mapper + bulk eligibility unit suites pass; matchSenaZone no longer falls back to zones[0] when several zones exist');
-    expect(await jestProblems(['providers/sena-express', 'shipping/bulk-shipping.eligibility'])).toEqual([]);
-    const m = src('backend/src/modules/shipping/providers/sena-express/sena-express.mapper.ts');
-    expect(/zones\.length === 1 \? zones\[0\] : null/.test(m), 'source guard'.concat(' — expected ', String(/zones\.length === 1 \? zones\[0\] : null/))).toBeTruthy();
+  test('[RG-007] zero-priced quote is never recommended and sorts last (D-008/D-022) @blocking @P1', async () => {
+    note('S: 06 RG-007 / D-008, D-022', 'bulk eligibility unit suite passes (the Sena half went with Sena, D-169)');
+    expect(await jestProblems(['shipping/bulk-shipping.eligibility'])).toEqual([]);
   });
 
   test('[RG-010] error toast stays 9 s, has a dismiss button and is wide (D-011) @blocking @P3', async () => {
@@ -91,7 +89,7 @@ test.describe('RG defects — static / unit', () => {
     if (r.status() >= 400) expect(await r.text()).toMatch(/[A-Za-z؀-ۿ ]{12,}/);
   });
 
-  test('[RG-012] rate request carries COD currency; Sena only if currency supported; carrier amounts keep their unit; new/old SYP 1:100 (D-013/D-017) @blocking @P0', async () => {
+  test('[RG-012] rate request carries COD currency; carrier amounts keep their unit; new/old SYP 1:100 (D-013/D-017) @blocking @P0', async () => {
     note('S: 06 RG-012 / D-013, D-017; owner 15 Nov (new SYP only with carriers; carrier is source of truth for unit)', 'currency/COD/rate unit suites pass; the 100:1 constant exists');
     expect(await jestProblems(['shipping/carrier-currency', 'shipping/currency-conversion', 'shipping/provider-cod', 'shipping/shipping-rate.util'])).toEqual([]);
     const all = ['carrier-currency.ts', 'currency-conversion.ts'].map((f) => path.join(REPO, 'backend/src/modules/shipping', f)).filter((f) => fs.existsSync(f)).map((f) => fs.readFileSync(f, 'utf8')).join('\n');

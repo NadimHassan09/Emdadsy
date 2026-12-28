@@ -123,6 +123,7 @@ describe('shipping waybill label layout', () => {
       part: { 'OMS-2026-03301': 3 }, prodMax: { 'OMS-2026-03301': 5 }, noSpaces: { 'OMS-2026-03301': 3 },
       latin: { 'OMS-2026-03301': 3 }, empty: { 'OMS-2026-03301': 0 }, markup: { 'OMS-2026-03301': 2 },
       bigNumbers: { 'OMS-2026-03301': 6 }, notesOnly: { 'OMS-2026-03301': 1 }, absurd: { 'OMS-2026-03301': 2 },
+      lira: { 'OMS-2026-03301': 2 }, liraProdMax: { 'OMS-2026-03301': 5 },
       bulk: { 'OMS-B-1': 3, 'OMS-B-2': 4, 'OMS-B-3': 24, 'OMS-B-4': 5 },
     };
     for (const [name, c] of Object.entries(r)) expectSound(name, c, counts[name]);
@@ -130,11 +131,13 @@ describe('shipping waybill label layout', () => {
     for (const [n, c] of Object.entries(sweep)) expectSound(`sweep ${n}`, c, { 'OMS-2026-03301': Number(n) });
 
     // Everyday labels stay one page with the full-size QR; the production screenshot order is one label.
-    for (const name of ['one', 'dual', 'awaitingCarrier', 'two', 'three', 'screenshot', 'long', 'latin', 'empty', 'markup', 'bigNumbers']) {
+    for (const name of ['one', 'dual', 'awaitingCarrier', 'two', 'three', 'screenshot', 'long', 'latin', 'empty', 'markup', 'bigNumbers', 'lira']) {
       expect({ name, labels: r[name].labels.length }).toEqual({ name, labels: 1 });
     }
     expect(r.one.labels[0].qrMm).toBeGreaterThan(22);
     for (const marker of ['محمد الحريري', 'Mr jad', 'USD', 'منتج تجريبي 1', 'توقيع المستلم', 'EMD-OMS-2026-03301']) expect(r.one.text).toContain(marker);
+    // D-168: the largest lira COD is printed whole, on one line (data-cod is in the one-line check).
+    expect(r.lira.text).toContain('99,999,999 ليرة سورية جديدة');
     // Markup in a name is printed as text, not run.
     expect(r.markup.text).toContain('<img src=x onerror=alert(1)>');
     // Continuation: numbered, says so on the first label, and products that fit stay on label 1.
@@ -148,7 +151,7 @@ describe('shipping waybill label layout', () => {
       ...Object.entries(real).flatMap(([name, c]) => (c.labels.some((l) => l.zoomed) ? [name] : [])),
       ...Object.entries(sweep).flatMap(([name, c]) => (c.labels.some((l) => l.zoomed) ? [`sweep ${name}`] : [])),
     ];
-    expect(zoomed.filter((name) => !['prodMax', 'absurd', 'bulk'].includes(name))).toEqual([]);
+    expect(zoomed.filter((name) => !['prodMax', 'liraProdMax', 'absurd', 'bulk'].includes(name))).toEqual([]);
     // The real worst production orders fit on at most 2 labels.
     for (const [name, c] of Object.entries(real)) expect({ name, labels: Math.min(c.labels.length, 3) }).toEqual({ name, labels: Math.min(c.labels.length, 2) });
     // More products never means fewer labels, and up to 8 products fit on one label.

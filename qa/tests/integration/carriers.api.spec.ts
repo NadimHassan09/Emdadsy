@@ -35,14 +35,16 @@ test.describe('IT-CAR carriers', () => {
   });
 
   test('[IT-CAR-006] webhook endpoint: unknown provider 404; unsigned/invalid-signature never accepted; oversize body rejected @blocking @P0', async () => {
-    note('C: POST /shipping/webhooks/:providerCode (public)', 'unknown provider → 404; unsigned call to SENA_EXPRESS → 400/401/403 (never 200); 2 MB body → 4xx; never 5xx', ['A-WEBHOOK-AUTH']);
+    note('C: POST /shipping/webhooks/:providerCode (public)', 'unknown provider → 404; unsigned call to FATIH_CARGO → 400/401/403 (never 200); retired SENA_EXPRESS → 410 (D-169); 2 MB body → 4xx; never 5xx', ['A-WEBHOOK-AUTH']);
     const api = await newApi();
     const bad: string[] = [];
     const u = await api.post('shipping/webhooks/qa-no-such-provider', { data: { id: 'qa' } });
     if (u.status() !== 404) bad.push(`unknown provider → ${u.status()}`);
-    const s = await api.post('shipping/webhooks/SENA_EXPRESS', { data: { id: 'qa-unsigned', status: 'delivered' }, headers: { 'x-signature': 'invalid' } });
-    if (![400, 401, 403, 404].includes(s.status())) bad.push(`unsigned SENA webhook → ${s.status()}`);
-    const big = await api.post('shipping/webhooks/SENA_EXPRESS', { data: { blob: 'x'.repeat(2 * 1024 * 1024) } });
+    const s = await api.post('shipping/webhooks/FATIH_CARGO', { data: { id: 'qa-unsigned', status: 'delivered' }, headers: { 'x-signature': 'invalid' } });
+    if (![400, 401, 403, 404].includes(s.status())) bad.push(`unsigned FATIH webhook → ${s.status()}`);
+    const retired = await api.post('shipping/webhooks/SENA_EXPRESS', { data: { id: 'qa-retired', status: 'delivered' } });
+    if (retired.status() !== 410) bad.push(`retired SENA webhook → ${retired.status()}`);
+    const big = await api.post('shipping/webhooks/FATIH_CARGO', { data: { blob: 'x'.repeat(2 * 1024 * 1024) } });
     if (big.status() < 400 || big.status() >= 500) bad.push(`2MB body → ${big.status()}`);
     expect(bad).toEqual([]);
     // duplicate id / out-of-order / replay window need a valid signature → covered when sandbox secret is available (IT-CAR-001)

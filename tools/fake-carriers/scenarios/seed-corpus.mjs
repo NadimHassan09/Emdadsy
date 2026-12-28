@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Builds a realistic client account on the THROWAWAY stack (never staging or production):
 // a Damascus perfume and soap shop with its billing plan (subscription, per-order fees, COD fee),
-// real-looking products received into stock, our shipping fee groups, and the five carrier connections
+// real-looking products received into stock, our shipping fee groups, and the carrier connections
 // pointed at the fake carrier server. Idempotent enough to re-run: it reuses what it finds by name.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -58,7 +58,6 @@ const FEE_GROUPS = [
 
 const CARRIERS = [
   { code: 'BABEL_EXPRESS', username: 'emdad.reseller', password: 'Babel-Fake-2026', webhook: true },
-  { code: 'SENA_EXPRESS', username: 'sena_mk_7Qd2Lx9VbR4pT1zW8nE3', password: '', secret: 'sena_whsec_Rk2Vq9Xb4Lp7Tn1Zs6Wd3Hm8', dashboard: 'sena' },
   { code: 'SILA_SY', username: 'sila_live_4f8K2mQx7RtB9vLc3NpZ6wYd1HsJ0aEu', password: '', webhook: true },
   { code: 'FATIH_CARGO', username: 'fck_live_Hn3Wq8Zr5Tb2Ym7Kp4Vd', password: '', secret: `whsec_${Buffer.from('fatih-dashboard-signing-key-2026-emdad').toString('base64')}`, dashboard: 'fatih' },
   { code: 'DELIVERY_JOUD', username: 'emdad.wh@joud', password: 'Joud-Fake-2026' },

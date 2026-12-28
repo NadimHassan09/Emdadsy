@@ -1,5 +1,6 @@
 import { ReactNode } from 'react';
 
+import { tr } from '../lib/ui-text';
 import { Button } from './Button';
 import { Modal } from './Modal';
 
@@ -23,8 +24,8 @@ export function ConfirmModal({
   open,
   title,
   children,
-  confirmLabel = 'Confirm',
-  cancelLabel = 'Cancel',
+  confirmLabel = tr('Confirm', 'تأكيد'),
+  cancelLabel = tr('Cancel', 'إلغاء'),
   danger,
   cancelVariant,
   cancelClassName,
