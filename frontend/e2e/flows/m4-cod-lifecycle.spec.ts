@@ -32,7 +32,7 @@ test.describe('M4 COD lifecycle (browser)', () => {
     await expect(save).toBeDisabled();
 
     await amount.fill('8');
-    await expect(dialog.getByText(/new COD: 8/)).toBeVisible();
+    await expect(dialog.getByText(/new COD: \$8\.00/)).toBeVisible();
     await save.click();
     await expect(dialog).toBeHidden();
     await expect(fieldValue(page, 'Current amount')).toContainText('8');
@@ -81,8 +81,9 @@ test.describe('M4 COD lifecycle (browser)', () => {
     await client.goto('/my-profits');
     const codRow = client.getByRole('row').filter({ hasText: order.orderNumber });
     await expect(codRow).toBeVisible();
-    await expect(codRow).toContainText(/(^|[^\d.])5(\.00)?\s*USD/);
-    await expect(codRow).not.toContainText(/(^|[^\d.])10(\.00)?\s*USD/);
+    // D-165: amounts read "$5.00", so a lira amount can never be mistaken for one.
+    await expect(codRow).toContainText('$5.00');
+    await expect(codRow).not.toContainText('$10.00');
     await clientCtx.close();
 
     // Return the last unit: the order is returned and the COD becomes returned.

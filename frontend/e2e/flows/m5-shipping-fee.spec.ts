@@ -155,20 +155,20 @@ test.describe('M5 shipping fee (browser)', () => {
     await loginAdmin(page);
     await page.goto('/shipping/fee-rates');
 
-    // Change the currency, then Cancel: reopening shows the saved USD, not the unsaved EUR.
+    // Change a value, then Cancel: reopening shows the saved one. D-164: the currency is said, not asked.
     await openSettings(page);
-    await page.getByLabel('Currency', { exact: true }).fill('EUR');
+    await expect(page.getByText(/Every price here is in US dollars \(USD\)/)).toBeVisible();
+    await expect(page.getByLabel('Currency', { exact: true })).toHaveCount(0);
+    await page.getByLabel('Base weight included (kg)').fill('9');
     await page.getByRole('button', { name: 'Cancel', exact: true }).click();
     await expect(page.getByText('System Weight & Currency Settings')).toBeHidden();
-    await expect(page.locator('main')).not.toContainText('EUR');
     await openSettings(page);
-    await expect(page.getByLabel('Currency', { exact: true })).toHaveValue('USD');
     await expect(page.getByLabel('Base weight included (kg)')).toHaveValue('3');
 
     // Saving another currency is refused and nothing changes.
-    await page.getByLabel('Currency', { exact: true }).fill('EUR');
-    await page.getByRole('button', { name: 'Save Settings' }).click();
-    await expect(page.getByText(/Shipping fees are charged in USD only/).first()).toBeVisible();
+    await expect(api(request, 'PUT', '/shipping/fee-rates/settings', { ...SETTINGS, currency: 'EUR' })).rejects.toThrow(
+      /Shipping fees are charged in USD only/,
+    );
     const config = await api<any>(request, 'GET', '/shipping/fee-rates');
     expect(config.settings.currency).toBe('USD');
   });
