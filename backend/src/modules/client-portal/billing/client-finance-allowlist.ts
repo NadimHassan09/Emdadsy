@@ -120,6 +120,17 @@ export function toClientInvoice(invoice: Row) {
   return out;
 }
 
+/** D-181: with new orders in SYP the shop sees no dollar price: the plan's dates and space, and how much it used. */
+export function withoutPrices(plan: Row | null, usage: Row[]) {
+  const { id, companyId, active, cycleLengthDays, reservedVolume, reservedWeight, createdAt, updatedAt } = plan ?? {};
+  return {
+    plan: plan && { id, companyId, active, cycleLengthDays, reservedVolume, reservedWeight, createdAt, updatedAt },
+    usage: usage.map(({ fulfillmentFees: _fees, ...used }) => used),
+    // An invoice is from the old money system, in dollars; the shop still finds it on the invoices page.
+    currentInvoice: null,
+  };
+}
+
 export function toClientPlan(plan: Row | null | undefined) {
   if (!plan) return null;
   const out: Row = pick(plan, CLIENT_PLAN_FIELDS);

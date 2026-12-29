@@ -214,6 +214,8 @@ export function BillingPage(): ReactElement {
   const summary = summaryQuery.data;
   const plan = summary?.plan ?? null;
   const cycle = summary?.currentCycle ?? null;
+  // D-181: with new orders in SYP the server sends no dollar price, and the page has no place for one.
+  const showPrices = plan?.fixedSubscriptionFee != null;
   const storage = overviewQuery.data?.storage;
   const cycleStart = cycle?.startsAt;
   const cycleEnd = cycle?.endsAt;
@@ -389,13 +391,15 @@ export function BillingPage(): ReactElement {
                 ) : null}
               </div>
               <div className="mt-5 grid grid-cols-2 sm:grid-cols-4 gap-4">
-                <div>
-                  <div className="text-xs text-text-muted">{t('Price')}</div>
-                  <div className="text-lg font-bold text-text-strong mt-0.5">
-                    {plan ? formatDecimal(plan.fixedSubscriptionFee) : '—'}{' '}
-                    <span className="text-sm font-normal text-text-faint">{CURRENCY}</span>
+                {showPrices ? (
+                  <div>
+                    <div className="text-xs text-text-muted">{t('Price')}</div>
+                    <div className="text-lg font-bold text-text-strong mt-0.5">
+                      {formatDecimal(plan?.fixedSubscriptionFee)}{' '}
+                      <span className="text-sm font-normal text-text-faint">{CURRENCY}</span>
+                    </div>
                   </div>
-                </div>
+                ) : null}
                 <div>
                   <div className="text-xs text-text-muted">{t('Billing cycle')}</div>
                   <div className="text-sm font-semibold text-text-strong mt-1">
@@ -408,18 +412,20 @@ export function BillingPage(): ReactElement {
                     {formatDate(estimatedDate)}
                   </div>
                 </div>
-                <div>
-                  <div className="text-xs text-text-muted">{t('COD fee')}</div>
-                  <div className="text-sm font-semibold text-text-strong mt-1" data-testid="client-plan-cod-fee">
-                    {plan ? `${formatDecimal(plan.codFeePercent ?? '0', 2)}% ${t('of collected COD')}` : '—'}
+                {showPrices ? (
+                  <div>
+                    <div className="text-xs text-text-muted">{t('COD fee')}</div>
+                    <div className="text-sm font-semibold text-text-strong mt-1" data-testid="client-plan-cod-fee">
+                      {`${formatDecimal(plan?.codFeePercent ?? '0', 2)}% ${t('of collected COD')}`}
+                    </div>
                   </div>
-                </div>
+                ) : null}
               </div>
             </div>
           </Card>
 
           {/* FIN-0144 — Your rates and the fees fixed this cycle (read only, never carrier cost) */}
-          {plan ? (
+          {plan && showPrices ? (
             <Card className="p-5" data-testid="client-plan-rates">
               <SectionHeader
                 title={t('Your order fees')}

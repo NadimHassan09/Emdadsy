@@ -997,7 +997,7 @@ export function EcommerceOrdersPage(): ReactElement {
                           </div>
                         </td>
                         <td className="px-5 py-3.5 font-medium text-text-strong tabular-nums" data-testid="client-order-cod">
-                          {moneyCell(row.codAmount, 'USD')}
+                          <bdi>{moneyCell(row.codAmount, row.currency || 'USD', isArabic)}</bdi>
                         </td>
                       </tr>
                     );

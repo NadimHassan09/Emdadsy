@@ -5,10 +5,11 @@ import { scrubCarrierNames } from '../oms/client-carrier-scrub';
  * Last-line-of-defence scrubber for client-facing payloads: removes carrier cost, margin/profit
  * and raw carrier shipment data anywhere in the object tree (clients never see EMDAD's cost side).
  * D-160: and the rate a lira order's fee estimate was made with (a client sees the lira amount, never a rate).
+ * D-181: and what the carrier was told to collect, and the dollar price list behind the shipping fee.
  * Only plain objects and arrays are walked; Prisma Decimals, Dates and other class instances are kept as-is.
  */
 const INTERNAL_KEY =
-  /^(\w*carrierCost\w*|\w*carrier_cost\w*|\w*margin\w*|\w*profit\w*|emdadProfit\w*|shippingCost(Currency|Source)?|shippingQuoted(Price|Currency)|rawResultMeta|carrierShipments|internalNotes?|adminNotes?|feeEstimateRate)$/i;
+  /^(\w*carrierCost\w*|\w*carrier_cost\w*|\w*margin\w*|\w*profit\w*|emdadProfit\w*|shippingCost(Currency|Source)?|shippingQuoted(Price|Currency)|rawResultMeta|carrierShipments|internalNotes?|adminNotes?|feeEstimateRate|codFxRate|codCollection\w*|clientShippingRate(GroupId|WeightKg|Breakdown))$/i;
 
 /**
  * Owner rule: the client never learns of the carrier. Every field that exists only because a carrier does is
@@ -77,6 +78,22 @@ function clientSafePayload(value: unknown, key = ''): unknown {
   return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, clientSafePayload(v, k)]));
 }
 
+/**
+ * D-181: the history tells a client that the shipping fee was changed, not the old and the new amount: they are dollars
+ * and never what the client pays on a lira order. The reason of a fee change is the staff's own text and may hold them.
+ */
+const FEE_NUMBERS = /^(previousShippingFee|newShippingFee|shippingFeeDelta|difference|nextSettlementAmount)$/;
+
+function withoutFeeNumbers(type: string, payload: Record<string, unknown>): Record<string, unknown> {
+  const kept = Object.entries(payload).filter(([k]) => !FEE_NUMBERS.test(k) && !(k === 'reason' && type === 'shipping_fee.adjusted'));
+  const out = Object.fromEntries(kept);
+  if (isPlain(out.changes)) {
+    const { shippingFee: _dollars, ...changes } = out.changes;
+    out.changes = changes;
+  }
+  return out;
+}
+
 /** Order events whose staff comment is internal (D-127.5): a failed attempt and any staff movement entry. */
 const STAFF_COMMENT_EVENTS = new Set(['order.failed_attempt', 'order.movement_entry']);
 
@@ -127,7 +144,7 @@ export function clientTimelineEvents<T>(value: T): T {
     if (!isPlain(ev)) return ev;
     const type = String(ev.eventType ?? ev.event_type ?? '');
     if (type.startsWith('carrier.')) return { ...ev, payload: null };
-    return isPlain(ev.payload) ? { ...ev, payload: clientSafePayload(scrubInternalKeys(ev.payload)) } : ev;
+    return isPlain(ev.payload) ? { ...ev, payload: clientSafePayload(scrubInternalKeys(withoutFeeNumbers(type, ev.payload))) } : ev;
   });
   return stripFailedAttemptComments(cleaned) as unknown as T;
 }

@@ -2486,3 +2486,22 @@ The decisions of the order side (rate, switch, order entry, COD, carriers) come 
   says it, but nothing can hide it there.
 - Not changed: settlements in dollars alone, drafts (never shown to the shop). No migration.
 - Tests: `settlement-client-lira`, `test:integration:lira-b` (B10), `settlements-lira` and `notification-text-client` (portal).
+
+## D-181 A shop reads a SYP order in SYP only (member B 2026-12-29)
+- Status: approved by the owner as task B11 of the lira plan.
+- Problem: the shipping fee of a lira order is stored in dollars. The shop's order page printed "2.50 SYP_NEW", its list called
+  every COD dollars, the history sent the old and the new dollar fee, and the subscription page shows dollar prices.
+- Decision:
+  1. The shop reads the shipping fee in SYP with a state. Before the settlement: an estimate, the dollar fee at the rate of the
+     creation day, so it does not move with the rate. On an issued or paid settlement: final, what was really charged with its
+     issued corrections. A draft tells the shop nothing; a cancelled settlement brings the estimate back.
+  2. No fee, a fee of 0 or no rate of the creation day: "Calculated at the settlement", never 0. Cancelled and never charged: "-".
+  3. The answer filter does this for every answer to a shop, so a new page cannot forget it. An order it cannot look up gets an
+     empty fee, never dollars. The API and the Excel file use the same function; it is one query for a whole page.
+  4. An order row from before D-160 (code SYP) shows no fee: its fee was dollars under a SYP label.
+  5. The history says that the fee was changed, without amounts and without the reason staff typed. This is for dollar orders too.
+  6. What a carrier was told to collect, and the price list behind the fee, are never sent to a shop.
+  7. While new orders are in SYP, the subscription answer and page have no price, COD percentage or order fee.
+  8. The Excel file has the state beside the fee, and the currency, also when they were not ticked. Dollars alone: as before.
+- Not changed: dollar orders, the staff's pages (B12), the invoices of the old money system. No migration.
+- Tests: `shop-lira-orders` (backend and portal), `test:integration:lira-b` (B11; one case opens every route of a shop).

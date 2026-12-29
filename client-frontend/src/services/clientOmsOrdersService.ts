@@ -1,4 +1,5 @@
 import type { ClientLatestMovement, ClientOrderContentsLine } from '../lib/client-order-columns';
+import type { ShippingFeeState } from '../../../shared/lib/money-text';
 import { apiClient } from './apiClient';
 
 export type ClientOmsCodStatus = 'pending' | 'collected' | 'remitted' | 'settled' | 'returned';
@@ -117,6 +118,8 @@ export interface ClientOmsOrderDetail {
   paymentMethod?: string | null;
   subtotal?: string | null;
   shippingFee?: string | null;
+  /** D-181: only on a SYP order: whether `shippingFee` (in SYP) is an estimate, the final amount or not known yet. */
+  shippingFeeState?: ShippingFeeState | null;
   codAmount?: string | null;
   currency?: string | null;
   codStatus?: ClientOmsCodStatus | null;

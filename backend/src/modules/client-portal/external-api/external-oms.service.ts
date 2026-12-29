@@ -4,6 +4,8 @@ import { Prisma } from '@prisma/client';
 import { ClientPrincipal } from '../../../common/auth/client-principal.types';
 import { shownCode } from '../../../common/money/currency-totals';
 import { isWholeLira, outsideCode, parseOrderCurrency, type OrderCurrency } from '../../../common/money/order-currency';
+import { withShopFees } from '../../../common/money/shipping-fee-view';
+import { PrismaService } from '../../../common/prisma/prisma.service';
 import { calendarTodayYmdServerLocal } from '../../../common/utils/order-planning-date';
 import { bboxCentroid } from '../../shipping/geo-polygon.util';
 import { ShippingGeoService } from '../../shipping/shipping-geo.service';
@@ -70,14 +72,20 @@ function shopAnswer<T extends { currency: string | null; shippingFee?: string | 
   const hideFee = view.currency === 'SYP_NEW' && 'shippingFee' in view && !('shippingFeeState' in view);
   return { ...view, currency: shownCode(view.currency), ...(hideFee ? { shippingFee: null } : {}) };
 }
-const shopOrder = (order: Parameters<typeof publicOmsOrder>[0]) => shopAnswer(publicOmsOrder(order));
 
 @Injectable()
 export class ExternalOmsService {
   constructor(
     private readonly oms: ClientOmsOrdersService,
     private readonly geo: ShippingGeoService,
+    private readonly prisma?: PrismaService,
   ) {}
+
+  /** D-181: a lira order says its shipping fee in lira, with its state. */
+  private async shopOrder(order: Parameters<typeof publicOmsOrder>[0]) {
+    const [shown] = await withShopFees(this.prisma, [order]);
+    return shopAnswer(publicOmsOrder(shown));
+  }
 
   async create(client: ClientPrincipal, dto: ExternalCreateOmsOrderDto) {
     const orderNumberResult = validateImportOrderNumber(dto.externalOrderId);
@@ -91,7 +99,7 @@ export class ExternalOmsService {
     const existing = await this.oms.findByExternalReference(client, externalOrderId);
     if (existing) {
       const order = await this.oms.findOne(client, existing.id);
-      return { ...shopOrder(order), idempotentReplay: true };
+      return { ...(await this.shopOrder(order)), idempotentReplay: true };
     }
 
     // D-148: collect every problem of the order and refuse once, naming each field and its fix.
@@ -237,13 +245,13 @@ export class ExternalOmsService {
         })),
       });
       // Creation initial status aligns with Manual and Import: waiting_for_confirmation.
-      return { ...shopOrder(created), idempotentReplay: false };
+      return { ...(await this.shopOrder(created)), idempotentReplay: false };
     } catch (err) {
       if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
         const again = await this.oms.findByExternalReference(client, externalOrderId);
         if (again) {
           const order = await this.oms.findOne(client, again.id);
-          return { ...shopOrder(order), idempotentReplay: true };
+          return { ...(await this.shopOrder(order)), idempotentReplay: true };
         }
       }
       // The switch moved between our check and the save.
@@ -257,8 +265,9 @@ export class ExternalOmsService {
 
   async list(client: ClientPrincipal, query: ListClientOmsOrdersQueryDto) {
     const page = await this.oms.list(client, query);
+    const items = await withShopFees(this.prisma, page.items);
     return {
-      items: page.items.map((row) => shopAnswer(publicOmsOrderListItem(row as never))),
+      items: items.map((row) => shopAnswer(publicOmsOrderListItem(row as never))),
       total: page.total,
       limit: page.limit,
       offset: page.offset,
@@ -267,21 +276,21 @@ export class ExternalOmsService {
 
   async findOne(client: ClientPrincipal, id: string) {
     const order = await this.oms.findOne(client, id);
-    return shopOrder(order);
+    return this.shopOrder(order);
   }
 
   async findByExternalOrderId(client: ClientPrincipal, externalOrderId: string) {
     const existing = await this.oms.findByExternalReference(client, externalOrderId.trim());
     if (!existing) return null;
     const order = await this.oms.findOne(client, existing.id);
-    return shopOrder(order);
+    return this.shopOrder(order);
   }
 
   async findByOrderNumber(client: ClientPrincipal, orderNumber: string) {
     const existing = await this.oms.findByOrderNumber(client, orderNumber.trim());
     if (!existing) return null;
     const order = await this.oms.findOne(client, existing.id);
-    return shopOrder(order);
+    return this.shopOrder(order);
   }
 
   /** Single-mode lookup: UUID id, portal orderNumber, or externalOrderId. */

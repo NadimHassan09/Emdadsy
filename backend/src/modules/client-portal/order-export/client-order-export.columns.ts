@@ -24,6 +24,8 @@ export const CLIENT_OMS_EXPORT_COLUMNS: ClientExportColumnDef[] = [
   // Owner 2026-12-16: COD and EMDAD's shipping fee are separate (the old "Total" added the fee to the COD).
   { id: 'cod_amount', labelEn: 'COD amount', labelAr: 'مبلغ التحصيل (COD)' },
   { id: 'shipping_fee', labelEn: 'EMDAD shipping fee', labelAr: 'أجور شحن إمداد' },
+  // D-181: only a SYP order has a state; a dollar order leaves it empty.
+  { id: 'shipping_fee_state', labelEn: 'Shipping fee: estimate or final', labelAr: 'أجور الشحن: تقديرية أو نهائية' },
   { id: 'product_name', labelEn: 'Product name', labelAr: 'اسم المنتج' },
   { id: 'product_weight', labelEn: 'Product weight (kg)', labelAr: 'وزن المنتج (كغ)' },
   { id: 'currency', labelEn: 'Currency', labelAr: 'العملة' },
