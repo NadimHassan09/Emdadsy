@@ -103,18 +103,17 @@ describe('M1-01b U8 client movement: label only', () => {
     expect(out.location).toBeNull();
     expect(out.originalDescription).toBeNull();
     expect(out.code).toBeNull();
-    expect(res.awb).toBeNull();
-    expect(res.providerName).toBeNull();
-    expect(res.providerCode).toBeNull();
+    for (const key of ['awb', 'providerName', 'providerCode']) expect(res).not.toHaveProperty(key);
     // Staff-only fields never reach the client.
     expect(text).not.toContain('staffLabels');
     expect(text).not.toContain('canAddEntry');
     expect(text).not.toContain('entryId');
     expect(text).not.toContain('recordedOnly');
     expect(text).not.toContain('sourceKind');
-    // The old response shape is kept (Member 2's latest-movement column and older clients).
-    expect(Object.keys(res).sort()).toEqual(expect.arrayContaining(['awb', 'events', 'providerCode', 'providerName', 'statusLabel']));
-    for (const e of res.events) expect(Object.keys(e)).toEqual(expect.arrayContaining(['timestamp', 'title', 'notes', 'source', 'color']));
+    expect(Object.keys(res)).toEqual(expect.arrayContaining(['events', 'statusLabel']));
+    for (const e of res.events) expect(Object.keys(e)).toEqual(expect.arrayContaining(['timestamp', 'title', 'notes', 'color']));
+    // D-185: nor who recorded a step.
+    for (const e of res.events) expect(e).not.toHaveProperty('source');
   });
 
   it.each(['تم تكوين شحنة متابعة', 'في مركز الناقل', 'money_received', 'سمع بابل وفصل الاتصال'])(
@@ -145,7 +144,7 @@ describe('M1-01b U8 client movement: label only', () => {
     const service = new ClientOmsOrdersService({} as never, omsOrders as never, {} as never);
     const res = (await service.getShippingMovement(client, 'o-1')) as Record<string, any>;
     expect(JSON.stringify(res)).not.toContain('STAFF-ONLY-COMMENT');
-    const staff = res.events.find((e: any) => e.source === 'emdad');
+    const staff = res.events.find((e: any) => e.labelEn === 'Contacted the customer, no answer');
     expect(staff).toEqual(
       expect.objectContaining({ title: 'تم التواصل مع العميل ولم يتم الرد', labelEn: 'Contacted the customer, no answer', notes: null }),
     );
@@ -189,7 +188,7 @@ describe('M1-01b U8 client movement: label only', () => {
     const text = JSON.stringify(res.timeline);
     for (const leaked of ['BABEL_EXPRESS', 'AWB-9', 'raw', 'STAFF-ONLY-COMMENT']) expect(text).not.toContain(leaked);
     expect(res.timeline.map((e: any) => e.eventType)).toEqual([
-      'carrier.tracking.in_transit',
+      'shipment.update',
       'order.movement_entry',
       'order.failed_attempt',
     ]);

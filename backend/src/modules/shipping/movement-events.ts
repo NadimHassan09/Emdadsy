@@ -396,6 +396,7 @@ export function withArrivalStages(events: UnifiedShipmentMovementEvent[]): Unifi
  * comment, a location (it can name a hub), a carrier code or a recorded-only entry (D-127.5).
  * D-154: with the reason of a failed contact or delivery, in our own words (movement-reason.ts).
  * `title` stays (it now holds the label) so the response shape is backward compatible.
+ * D-185: `source` is not sent: a client is not told that a step came from somebody else than EMDAD.
  */
 /** A step key without any carrier name: `babel_en_route` -> `en_route`, `generic_in_transit` -> `in_transit`. */
 export function clientStyleKey(labelKey: string | null | undefined): string | null {
@@ -419,7 +420,6 @@ export function toClientMovementEvent(event: UnifiedShipmentMovementEvent): Unif
     // the client gets the same step without the carrier prefix, for its icon (owner 2026-12-16).
     styleKey: clientStyleKey(event.labelKey),
     color: event.color,
-    source: event.source,
     location: null,
     notes: null,
     code: null,

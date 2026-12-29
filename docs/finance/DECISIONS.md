@@ -2580,3 +2580,16 @@ The decisions of the order side (rate, switch, order entry, COD, carriers) come 
 - To know: the shop portal has no assistant; the assistant is for super admins today. The rules hold for the other roles already.
 - Not changed: the shop's dashboard, which has had a COD total per currency since D-181. No migration.
 - Tests: `lira-b14-reports`, `report-figures`, `lira-b14-dashboards`, `ai-assistant`, `assistant-manual`, `test:integration:lira-b` (B14).
+
+## D-185 No trace of a carrier in the data a client receives (owner 2026-12-30)
+- Status: approved by the owner. Completes the rule "for a client, EMDAD is the carrier" (D-127.5, D-154).
+- Problem: no page showed it, but the data behind the pages did: `source: "carrier"` on the latest movement, events named
+  `carrier.*` in the order's history (also in the API), and empty `carrier`, `awb` and `provider...` fields. The guard test allowed them.
+- Decision:
+  1. An event named after a carrier reaches a client as `shipment.update`, without a payload. The last filter of every client answer
+     does it, so the answer after a cancel or an edit is covered too. A change of carrier is not sent at all.
+  2. The latest movement says `source: "step"` or `"status"`. A movement step does not say who recorded it.
+  3. A field about a carrier is not sent, not even empty. The API's order has no `carrier` field any more; it was never in the API
+     guide and always null since 2026-12-27. `trackingNumber` stays, always null.
+- Not changed: what staff receive, and every page of the portal. No migration.
+- Tests: `client-no-carrier`, `no-carrier-fields` (portal), `test:integration:client-no-carrier` (no exceptions any more).

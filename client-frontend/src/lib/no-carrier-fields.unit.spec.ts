@@ -24,6 +24,14 @@ describe('client portal: no carrier number', () => {
     }
   });
 
+  it('nothing the server sends is recognised by the word carrier (D-185)', () => {
+    const root = resolve(process.cwd(), 'src');
+    const hits = files(root)
+      .filter((p) => /\.tsx?$/.test(p) && !/\.(spec|test)\./.test(p))
+      .filter((p) => /['"`]carrier\b/i.test(readFileSync(p, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')));
+    expect(hits.map((p) => p.slice(root.length + 1))).toEqual([]);
+  });
+
   it('no page or component mentions a tracking or waybill number', () => {
     const root = resolve(process.cwd(), 'src');
     const hits = files(root)

@@ -7,7 +7,6 @@ import { latestMovementText } from './client-order-columns';
 /** D-154: the client reads the step and the reason in our own words; the section never shows an API message. */
 describe('D-154 latest movement in the client Orders table', () => {
   const m = {
-    source: 'carrier' as const,
     text: 'محاولة تسليم غير ناجحة',
     textEn: 'Unsuccessful delivery attempt',
     reasonAr: 'رفض العميل الاستلام',

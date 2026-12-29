@@ -147,6 +147,8 @@ describe('D-154 what leaves the API for a client', () => {
         ? mergeStoredRows([], [row])
         : labelLiveEvents(BABEL_EXPRESS_CODE, [{ timestamp: at, title: text, originalDescription: text, code: 'DeliveryFailed', location: 'مركز حلب', source: 'carrier', color: 'error' }]);
     const out = toClientMovementEvent(event);
+    // Who wrote a step, EMDAD or somebody else, is not told to a client.
+    expect(out).not.toHaveProperty('source');
     expect(out.reasonAr).toBe('ذهب المندوب إلى العنوان، ورفض العميل الاستلام');
     expect(JSON.stringify(out)).not.toMatch(/بابل|babel|مركز حلب|اتصلوا|فشل التسليم بعد/i);
   });

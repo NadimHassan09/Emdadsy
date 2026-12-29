@@ -1,4 +1,4 @@
-import { clientSafeText, scrubInternalKeys } from './client-payload-scrub';
+import { clientSafeText, clientTimelineEvents, scrubInternalKeys } from './client-payload-scrub';
 import { clientReturnView } from './client-return-view';
 import { publicOmsOrder, publicOutboundOrder } from '../external-api/public-order.serialize';
 import {
@@ -21,6 +21,33 @@ describe('client never learns of the carrier: fields', () => {
       orderNumber: 'OUT-1', trackingNumber: null, shippedAt, omsOrder: { id: 'o', city: 'دمشق' }, lines: [{ sku: 'A', trackingType: 'none' }],
     });
   });
+});
+
+describe('client never learns of the carrier: the names of events', () => {
+  const events = [
+    { id: 'e1', eventType: 'carrier.updates_disabled', payload: { reason: 'x' } },
+    { id: 'e2', eventType: 'carrier.tracking.in_transit', payload: { providerCode: 'BABEL_EXPRESS', awb: '9' } },
+    { id: 'e3', eventType: 'order.carrier_changed', payload: { from: 'A', to: 'B' } },
+    { id: 'e4', eventType: 'oms.delivered', payload: null },
+  ];
+  const shown = [
+    { id: 'e1', eventType: 'shipment.update', payload: null },
+    { id: 'e2', eventType: 'shipment.update', payload: null },
+    { id: 'e4', eventType: 'oms.delivered', payload: null },
+  ];
+
+  it('one neutral name for all of them, in whatever order the two filters run', () => {
+    expect(clientTimelineEvents(events)).toEqual(shown);
+    expect(clientTimelineEvents(scrubInternalKeys(events))).toEqual(shown);
+    expect(scrubInternalKeys(clientTimelineEvents(events))).toEqual(shown);
+  });
+
+  it('also in an answer that only passes the last filter, such as the one after a cancel or an edit', () => {
+    expect(scrubInternalKeys({ id: 'o', timeline: events })).toEqual({ id: 'o', timeline: shown });
+    expect(scrubInternalKeys({ event_type: 'carrier.order_delivered', metadata: { awb: '9' } })).toEqual({ event_type: 'shipment.update', metadata: null });
+  });
+
+  it('the list staff read is not changed', () => expect(events[0].eventType).toBe('carrier.updates_disabled'));
 });
 
 describe('client never learns of the carrier: text', () => {
@@ -72,10 +99,11 @@ describe('client never learns of the carrier: returns', () => {
 });
 
 describe('client never learns of the carrier: API and exports', () => {
-  it('the API keeps the carrier and trackingNumber keys, always null', () => {
+  it('the API has no carrier field; trackingNumber stays, always null', () => {
     const order = { id: 'x', orderNumber: 'N', carrier: 'Babel', trackingNumber: '123' } as never;
     for (const view of [publicOmsOrder(order), publicOutboundOrder(order)]) {
-      expect(view).toMatchObject({ carrier: null, trackingNumber: null });
+      expect(view).toHaveProperty('trackingNumber', null);
+      expect(JSON.stringify(view)).not.toMatch(/carrier/i);
     }
   });
 

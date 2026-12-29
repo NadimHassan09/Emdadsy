@@ -546,7 +546,7 @@ describe('P-010 review round 4 (Neon)', () => {
 
     it('a flagged transit event is shown as before', () => {
       const transit = { description: 'الشحنة في الطريق', normalizedStatus: 'in_transit', labelKey: 'generic_in_transit', labelAr: 'في الطريق', at: null, needsReview: true };
-      expect(clientLatestMovement({ status: 'shipped', lastCarrierEvent: transit })).toMatchObject({ source: 'carrier', text: 'في الطريق' });
+      expect(clientLatestMovement({ status: 'shipped', lastCarrierEvent: transit })).toMatchObject({ source: 'step', text: 'في الطريق' });
     });
 
     it('an unconfirmed or lost cancel under review shows the order status, never "stopped" or "cancelled"', () => {

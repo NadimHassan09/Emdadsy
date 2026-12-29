@@ -26,9 +26,6 @@ function render(data: ClientOmsShippingMovementResult): string {
 }
 
 const data: ClientOmsShippingMovementResult = {
-  awb: null,
-  providerName: null,
-  providerCode: null,
   events: [
     {
       timestamp: '2026-12-18T10:45:00.000Z',
@@ -50,7 +47,6 @@ const data: ClientOmsShippingMovementResult = {
       labelEn: 'The shipment is on its way to the delivery city',
       styleKey: 'in_transit',
       color: 'info',
-      source: 'carrier',
       notes: null,
       location: null,
     },

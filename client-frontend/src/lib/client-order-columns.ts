@@ -13,7 +13,7 @@ export type ClientOrderContentsLine = {
 
 export type ClientLatestMovement =
   | {
-      source: 'carrier';
+      source: 'step';
       text: string | null;
       textEn?: string | null;
       reasonAr?: string | null;
@@ -42,7 +42,7 @@ export function contentsText(
 }
 
 /** Carrier tracking codes (shipping NormalizedTrackingStatus), never shown raw. */
-const CARRIER_CODE_LABELS: Record<string, { en: string; ar: string }> = {
+const STEP_CODE_LABELS: Record<string, { en: string; ar: string }> = {
   in_transit: { en: 'In transit', ar: 'قيد النقل' },
   out_for_delivery: { en: 'Out for delivery', ar: 'خارج للتسليم' },
   delivered: { en: 'Delivered', ar: 'تم التسليم' },
@@ -61,7 +61,7 @@ export function latestMovementText(m: ClientLatestMovement | null | undefined, i
   const step = clean(isArabic ? m.text : m.textEn) || clean(m.text);
   const reason = clean(isArabic ? m.reasonAr : m.reasonEn);
   if (step) return reason ? `${step}: ${reason}` : step;
-  const label = m.code ? CARRIER_CODE_LABELS[m.code] : undefined;
+  const label = m.code ? STEP_CODE_LABELS[m.code] : undefined;
   if (label) return isArabic ? label.ar : label.en;
   return isArabic ? 'تحديث من الشحن' : 'Shipping update';
 }
@@ -90,7 +90,7 @@ export function contentsSummary(
 }
 
 /** Carrier code → the Status badge's own key, so the dot means what the badge colours mean. */
-const CARRIER_CODE_BADGE: Record<string, string> = {
+const STEP_CODE_BADGE: Record<string, string> = {
   in_transit: 'shipped',
   out_for_delivery: 'out for delivery',
   delivered: 'delivered',
@@ -106,7 +106,7 @@ const CARRIER_CODE_BADGE: Record<string, string> = {
 export function latestMovementTone(m: ClientLatestMovement | null | undefined): string {
   if (!m) return 'draft';
   if (m.source === 'status') return clientOmsCommercialStatusBadgeKey(m.status);
-  return (m.code && CARRIER_CODE_BADGE[m.code]) || 'shipped';
+  return (m.code && STEP_CODE_BADGE[m.code]) || 'shipped';
 }
 
 const RELATIVE_STEPS: Array<[Intl.RelativeTimeFormatUnit, number]> = [

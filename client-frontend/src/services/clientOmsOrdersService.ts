@@ -281,7 +281,6 @@ export type ClientShipmentMovementEvent = {
   notes?: string | null;
   color?: 'default' | 'info' | 'success' | 'error' | 'warning';
   code?: string | null;
-  source?: 'carrier' | 'emdad';
   /** M1-01b (D-127): the EMDAD label. `title` holds the Arabic label; nothing else of the entry is shown. */
   labelKey?: string;
   /** The step without a carrier prefix (icon and colour, same as the admin). */
@@ -298,7 +297,6 @@ export type ClientShipmentMovementEvent = {
 };
 
 export type ClientOmsShippingMovementResult = {
-  awb: string | null;
   isDelivered?: boolean;
   statusLabel?: string;
   statusColor?: string;
@@ -308,9 +306,6 @@ export type ClientOmsShippingMovementResult = {
   lookupState?: 'ok' | 'not_found' | 'error' | null;
   shipmentState?: 'active' | 'cancelled' | 'superseded' | null;
   cancellationUnconfirmed?: boolean;
-  /** Always null for clients — company name must not appear. */
-  providerName?: null;
-  providerCode?: null;
 };
 
 /** Full carrier tracking history (not OMS milestones). Provider name omitted by API. */
